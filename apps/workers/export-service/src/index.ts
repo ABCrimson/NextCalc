@@ -132,8 +132,8 @@ app.use('*', logger());
 /**
  * Global error handler
  */
-app.onError((err, c) => {
-  console.error('Unhandled error:', err);
+app.onError((c) => {
+  console.error('Unhandled error:', c.error);
 
   return c.json(
     {

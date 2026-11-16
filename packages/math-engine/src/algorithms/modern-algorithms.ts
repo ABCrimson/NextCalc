@@ -123,7 +123,7 @@ export class ScaledDotProductAttention {
   }
 
   private softmax(vector: Vector): Vector {
-    const max = vector.reduce((a, b) => (b > a ? b : a), -Infinity);
+    const max = vector.reduce((a, b) => Math.max(a, b), -Infinity);
     const exps = vector.map((x) => Math.exp(x - max));
     const sum = exps.reduce((a, b) => a + b, 0);
     return exps.map((x) => x / sum);
@@ -649,7 +649,7 @@ export class KnowledgeDistillation {
 
   private softmax(logits: Vector, temperature: number): Vector {
     const scaled = logits.map((l) => l / temperature);
-    const max = scaled.reduce((a, b) => (b > a ? b : a), -Infinity);
+    const max = scaled.reduce((a, b) => Math.max(a, b), -Infinity);
     const exps = scaled.map((l) => Math.exp(l - max));
     const sum = exps.reduce((a, b) => a + b, 0);
     return exps.map((e) => e / sum);

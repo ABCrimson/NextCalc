@@ -151,17 +151,12 @@ renderer.render(config);
 ```typescript
 import { adaptiveSample1D, defaultSamplingConfig } from '@nextcalc/plot-engine';
 
-const result = adaptiveSample1D(
-  (x) => Math.sin(10 * x) / x,
-  -5,
-  5,
-  {
-    ...defaultSamplingConfig,
-    initialSamples: 100,
-    maxDepth: 5,
-    angleTolerance: 0.1,
-  }
-);
+const result = adaptiveSample1D((x) => Math.sin(10 * x) / x, -5, 5, {
+  ...defaultSamplingConfig,
+  initialSamples: 100,
+  maxDepth: 5,
+  angleTolerance: 0.1,
+});
 
 console.log(`Sampled ${result.sampleCount} points in ${result.elapsedTime}ms`);
 ```
@@ -237,9 +232,7 @@ import { Plot2D, Plot3D, PlotContainer, PlotControls } from '@/components/plots'
 function MyPlot() {
   const config: Plot2DCartesianConfig = {
     type: '2d-cartesian',
-    functions: [
-      { fn: (x) => x * x, label: 'y = x²' },
-    ],
+    functions: [{ fn: (x) => x * x, label: 'y = x²' }],
     viewport: { xMin: -5, xMax: 5, yMin: 0, yMax: 25 },
     // ... axis config
   };
@@ -265,11 +258,11 @@ function MyPlot() {
 
 The engine automatically selects the best available renderer:
 
-| Priority | Backend | Use Case |
-|----------|---------|----------|
-| 1 | WebGPU | Primary GPU-accelerated 2D rendering with WGSL shaders |
-| 2 | WebGL 2 | 2D rendering with GLSL shaders |
-| 3 | Canvas 2D | Software fallback for legacy browsers |
+| Priority | Backend   | Use Case                                               |
+| -------- | --------- | ------------------------------------------------------ |
+| 1        | WebGPU    | Primary GPU-accelerated 2D rendering with WGSL shaders |
+| 2        | WebGL 2   | 2D rendering with GLSL shaders                         |
+| 3        | Canvas 2D | Software fallback for legacy browsers                  |
 
 ```typescript
 import { createBest2DRenderer } from '@nextcalc/plot-engine';

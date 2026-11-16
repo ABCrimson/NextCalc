@@ -65,10 +65,10 @@ app.use('*', logger());
 /**
  * Global error handler
  */
-app.onError((err, c) => {
-  // Log the full error server-side, but never leak err.message to the client
+app.onError((c) => {
+  // Log the full error server-side, but never leak the error message to the client
   // (matches export-service and rate-limiter, which return generic 500 bodies).
-  console.error('Unhandled error:', err);
+  console.error('Unhandled error:', c.error);
 
   return c.json(createErrorResponse('Internal server error', 'INTERNAL_ERROR'), 500);
 });

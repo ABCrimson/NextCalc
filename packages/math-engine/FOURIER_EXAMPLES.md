@@ -1,6 +1,7 @@
 # Fourier Analysis Module - Usage Examples
 
 ## Table of Contents
+
 1. [Fast Fourier Transform (FFT)](#fast-fourier-transform)
 2. [Spectral Analysis](#spectral-analysis)
 3. [Fourier Series Expansion](#fourier-series-expansion)
@@ -21,9 +22,8 @@ const sampleRate = 8000; // Hz
 const duration = 1; // second
 const frequency = 440; // Hz
 
-const signal = Array.from(
-  { length: sampleRate * duration },
-  (_, i) => Math.sin(2 * Math.PI * frequency * i / sampleRate)
+const signal = Array.from({ length: sampleRate * duration }, (_, i) =>
+  Math.sin((2 * Math.PI * frequency * i) / sampleRate),
 );
 
 const spectrum = fft(signal, sampleRate);
@@ -64,16 +64,18 @@ const samples = 1024;
 const signal = Array.from({ length: samples }, (_, i) => {
   const t = i / sampleRate;
   return (
-    Math.sin(2 * Math.PI * 50 * t) +      // 50 Hz
+    Math.sin(2 * Math.PI * 50 * t) + // 50 Hz
     0.5 * Math.sin(2 * Math.PI * 120 * t) + // 120 Hz
-    0.3 * Math.sin(2 * Math.PI * 200 * t)   // 200 Hz
+    0.3 * Math.sin(2 * Math.PI * 200 * t) // 200 Hz
   );
 });
 
 const peaks = findDominantFrequencies(signal, sampleRate, 5);
 
 peaks.forEach((peak, i) => {
-  console.log(`Peak ${i + 1}: ${peak.frequency.toFixed(1)} Hz, magnitude: ${peak.magnitude.toFixed(2)}`);
+  console.log(
+    `Peak ${i + 1}: ${peak.frequency.toFixed(1)} Hz, magnitude: ${peak.magnitude.toFixed(2)}`,
+  );
 });
 
 // Output:
@@ -110,8 +112,9 @@ psd.frequencies.forEach((freq, i) => {
 import { autocorrelation } from '@nextcalc/math-engine/fourier';
 
 // Signal with hidden periodicity
-const signal = Array.from({ length: 100 }, (_, i) =>
-  Math.sin(2 * Math.PI * i / 10) + 0.5 * Math.random()
+const signal = Array.from(
+  { length: 100 },
+  (_, i) => Math.sin((2 * Math.PI * i) / 10) + 0.5 * Math.random(),
 );
 
 const acf = autocorrelation(signal);
@@ -139,7 +142,7 @@ console.log(`Detected period: ${period} samples`);
 import { fourierSeries } from '@nextcalc/math-engine/fourier';
 
 // Define square wave function
-const squareWave = (x: number) => Math.sin(x) >= 0 ? 1 : -1;
+const squareWave = (x: number) => (Math.sin(x) >= 0 ? 1 : -1);
 
 // Compute Fourier series with 50 terms
 const series = fourierSeries(squareWave, {
@@ -206,8 +209,8 @@ const series = fourierSeries(customFunc, {
 });
 
 // Use reconstruction to evaluate anywhere
-const testPoints = [0, Math.PI / 2, Math.PI, 3 * Math.PI / 2];
-testPoints.forEach(x => {
+const testPoints = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2];
+testPoints.forEach((x) => {
   console.log(`f(${x.toFixed(2)}) ≈ ${series.reconstruct(x).toFixed(4)}`);
 });
 ```
@@ -222,12 +225,12 @@ import { applyWindow, fft, type WindowFunction } from '@nextcalc/math-engine/fou
 // Non-integer frequency (causes spectral leakage)
 const sampleRate = 1000;
 const signal = Array.from({ length: 1024 }, (_, i) =>
-  Math.sin(2 * Math.PI * 10.5 * i / sampleRate)
+  Math.sin((2 * Math.PI * 10.5 * i) / sampleRate),
 );
 
 const windows: WindowFunction[] = ['rectangular', 'hamming', 'hann', 'blackman', 'bartlett'];
 
-windows.forEach(windowType => {
+windows.forEach((windowType) => {
   const windowed = applyWindow(signal, windowType);
   const spectrum = fft(windowed, sampleRate);
 
@@ -285,10 +288,12 @@ function analyzeAudio(samples: number[], sampleRate: number) {
 
   // Identify frequency ranges
   const bass = psd.psd.filter((_, i) => psd.frequencies[i]! < 250).reduce((a, b) => a + b, 0);
-  const mid = psd.psd.filter((_, i) => {
-    const f = psd.frequencies[i]!;
-    return f >= 250 && f < 4000;
-  }).reduce((a, b) => a + b, 0);
+  const mid = psd.psd
+    .filter((_, i) => {
+      const f = psd.frequencies[i]!;
+      return f >= 250 && f < 4000;
+    })
+    .reduce((a, b) => a + b, 0);
   const treble = psd.psd.filter((_, i) => psd.frequencies[i]! >= 4000).reduce((a, b) => a + b, 0);
 
   return {
@@ -304,10 +309,13 @@ function analyzeAudio(samples: number[], sampleRate: number) {
 const audioSamples = loadAudioFile('sample.wav');
 const analysis = analyzeAudio(audioSamples, 44100);
 
-console.log('Dominant frequencies:', analysis.peaks.map(p => `${p.frequency.toFixed(1)} Hz`));
-console.log(`Bass: ${(100 * analysis.bassEnergy / analysis.totalPower).toFixed(1)}%`);
-console.log(`Mid: ${(100 * analysis.midEnergy / analysis.totalPower).toFixed(1)}%`);
-console.log(`Treble: ${(100 * analysis.trebleEnergy / analysis.totalPower).toFixed(1)}%`);
+console.log(
+  'Dominant frequencies:',
+  analysis.peaks.map((p) => `${p.frequency.toFixed(1)} Hz`),
+);
+console.log(`Bass: ${((100 * analysis.bassEnergy) / analysis.totalPower).toFixed(1)}%`);
+console.log(`Mid: ${((100 * analysis.midEnergy) / analysis.totalPower).toFixed(1)}%`);
+console.log(`Treble: ${((100 * analysis.trebleEnergy) / analysis.totalPower).toFixed(1)}%`);
 ```
 
 ### Vibration Analysis
@@ -324,8 +332,8 @@ function detectMachineVibration(accelerometerData: number[], sampleRate: number)
 
   const anomalies: Array<{ frequency: number; power: number }> = [];
 
-  rotationalFrequencies.forEach(targetFreq => {
-    const idx = psd.frequencies.findIndex(f => Math.abs(f - targetFreq) < tolerance);
+  rotationalFrequencies.forEach((targetFreq) => {
+    const idx = psd.frequencies.findIndex((f) => Math.abs(f - targetFreq) < tolerance);
     if (idx !== -1 && psd.psd[idx]! > threshold) {
       anomalies.push({
         frequency: psd.frequencies[idx]!,
@@ -384,7 +392,7 @@ function benchmarkFFT() {
   console.log('FFT Performance Benchmarks:');
   console.log('Size\tFFT (ms)\tDFT (ms)\tSpeedup');
 
-  sizes.forEach(n => {
+  sizes.forEach((n) => {
     const signal = Array.from({ length: n }, () => Math.random());
 
     // Benchmark FFT
@@ -423,7 +431,7 @@ try {
 
 try {
   // Invalid Fourier series config
-  fourierSeries(x => x, { period: -1, terms: 10 });
+  fourierSeries((x) => x, { period: -1, terms: 10 });
 } catch (error) {
   console.error('Error:', error.message);
   // Output: Error: Period must be positive

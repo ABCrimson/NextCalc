@@ -25,9 +25,9 @@ NextCalc Pro is a comprehensive scientific calculator and mathematical visualiza
 
 ## Latest Updates
 
-### Evergreen bump (2026-08-27, post-v1.5.2, unreleased)
+### Evergreen bump (2026-11-16, post-v1.5.2, unreleased)
 
-63 dependency bumps landed after the v1.5.2 release: **Next.js 16.4 canary**, **TypeScript 7.1-dev now gates all 10 packages** (the last two TS 6.0.x holdouts — `web` and `plot-engine` — migrated once TS 7.1 shipped its JS API and the three.js TSL checker hang was fixed upstream), **Prisma 8.1 dev**, **Vitest 5 RC**, **pnpm 12**, Hono 4.13, KaTeX 0.18, Motion 13, radix-ui 1.7 rc — with the full 4,550-test suite green.
+Every dependency was re-pinned to its newest release on any channel on top of the 2026-08-27 bump (63 bumps; **TypeScript 7.1-dev gates all 10 packages** — the last two TS 6.0.x holdouts, `web` and `plot-engine`, migrated once TS 7.1 shipped its JS API and the three.js TSL checker hang was fixed upstream): **Next.js 16.5 canary** (still `next build --webpack`, because `@serwist/next` does not support Turbopack), **Prisma 8.1 dev**, **Vitest 5.1**, **pnpm 12.21**, **Hono 5 RC**, `@sentry/nextjs` 11, KaTeX 0.19, Motion 14, radix-ui 1.8 rc, Biome 2.6 (now formats Markdown too). `rxjs` stays at 8.0.0-alpha.14 because the RxJS 9 beta breaks `@apollo/client`; CI and the Workers run Node 27.0.0-alpha.0.1.0 while the root `engines.node` is `>=26.0.0` (Vercel builds on its latest 26.x).
 
 ### v1.5.x releases
 
@@ -73,18 +73,18 @@ NextCalc Pro is a comprehensive scientific calculator and mathematical visualiza
 
 | Category | Technology |
 |:---------|:-----------|
-| Framework | Next.js 16.4 canary + React 19.3 canary |
+| Framework | Next.js 16.5 canary + React 19.3 canary |
 | Language | TypeScript 7.1-dev native (all 10 packages) -- see [[Architecture]] |
 | Styling | Tailwind CSS 4.3 (OKLCH) |
-| State | Zustand 5.0 |
-| 3D | Three.js 0.185-line |
+| State | Zustand 5.1 |
+| 3D | Three.js 0.187-line |
 | ORM | Prisma 8.1 dev |
-| GraphQL | Apollo Server 5.5 / Client 4.3 |
+| GraphQL | Apollo Server 5.5 / Client 4.4 alpha |
 | Cache | Upstash Redis |
-| Workers | Hono 4.13 on Cloudflare |
-| Build | Turborepo 2.10 canary |
-| Testing | Vitest 5 RC + Playwright 1.63 alpha |
-| Linting | Biome 2.x |
+| Workers | Hono 5.0 rc on Cloudflare |
+| Build | Turborepo 2.11 canary |
+| Testing | Vitest 5.1 + Playwright 1.66 alpha |
+| Linting | Biome 2.6 |
 | Package manager | pnpm 12 |
 
 > Exact pinned versions live in each package's `package.json`.

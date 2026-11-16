@@ -1,0 +1,31 @@
+{
+  "holds": [
+    {
+      "kind": "npm",
+      "name": "rxjs",
+      "pin": "8.0.0-alpha.14",
+      "file": "apps/web/package.json",
+      "field": "dependencies",
+      "reason": "rxjs 9 (9.0.0-beta.0 and 9.0.0-beta.1, the newest channel `next`) drops the RxJS 7 Observable, operators and schedulers in favour of the web-platform Observable (node_modules/rxjs/MIGRATION.md). @apollo/client 4.4.0-alpha.1 (newest) imports 29 RxJS 7 names (EMPTY, asapScheduler, observeOn, map, shareReplay, ...) from 'rxjs' and declares peer rxjs ^7.3.0, so it cannot load. 8.0.0-alpha.14 is the newest build that loads (baseline-proven). The same pin is the pnpm-workspace.yaml `overrides.rxjs`.",
+      "evidence": "2026-11-16, rxjs 9.0.0-beta.1 installed: `cd apps/web && node --input-type=module -e \"import('@apollo/client')\"` -> SyntaxError: The requested module 'rxjs' does not provide an export named 'EMPTY'; tsc: lib/graphql/client.ts(160,28) TS7006 (no Observable constructor signature). rxjs 9.0.0-beta.0 dist/esm/index.d.ts has no EMPTY/asapScheduler/shareReplay either. With 8.0.0-alpha.14 the same import prints OK. Lift when @apollo/client declares rxjs ^9."
+    },
+    {
+      "kind": "node",
+      "name": "node",
+      "file": "package.json",
+      "field": "engines",
+      "pin": ">=26.0.0",
+      "reason": "Vercel builds nextcalc-pro (apps/web) and reads engines.node as a semver range over the majors it offers (26.x default, 24.x, 22.x); the newest channel 27.0.0-alpha.0.1.0, or any exact patch pin, cannot be provisioned there. >=26.0.0 maps to the latest 26.x on Vercel (its docs map >=22.0.0 to latest 26.x) while still admitting the 27.0.0-alpha.0.1.0 that .nvmrc, CI and the Workers pin, so pnpm prints no engine mismatch there. Lift when Vercel offers 27.x.",
+      "evidence": "https://vercel.com/docs/functions/runtimes/node-js/node-js-versions (read 2026-11-16): 'Current available versions are: 26.x (default), 24.x, 22.x. Only major versions are available.' Vercel project prj_fOseyi4qcIxJl9zNjKL8mbExcWB0 nodeVersion=24.x (get_project 2026-11-16)."
+    },
+    {
+      "kind": "npm",
+      "name": "prisma",
+      "pin": "8.1.0-dev.12",
+      "file": "packages/database/package.json",
+      "field": "devDependencies",
+      "reason": "Not behind: the sweep ranks prisma by its dist-tags, where `dev` now points at the 8.0 rc line (8.0.0-rc.34-dev.189). 8.1.0-dev.12 (2026-11-13) is a higher minor, is the `dev` head of @prisma/client and @prisma/adapter-neon, and exists for prisma and every @prisma/* transitive, so CLI, client and adapter stay one coherent version. Moving to 8.0.0-rc.34-dev.189 would downgrade the CLI below the client.",
+      "evidence": "registry 2026-11-16: prisma dist-tags dev=8.0.0-rc.34-dev.189, latest=8.0.0-rc.34; prisma@8.1.0-dev.12, @prisma/client@8.1.0-dev.12 (dist-tag dev), @prisma/adapter-neon@8.1.0-dev.12 (dist-tag dev) all published 2026-11-13; `prisma generate` -> Generated Prisma Client (8.1.0-dev.12). Re-check when an 8.1 tag appears on prisma."
+    }
+  ]
+}

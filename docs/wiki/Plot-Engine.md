@@ -23,7 +23,7 @@ const renderer = await createBest2DRenderer(canvas);
 
 - **WebGPU 2D Renderer** -- Priority backend; WGSL shaders for cartesian/polar/parametric/implicit/vector-field plots
 - **WebGL 2D Renderer** -- Lightweight (~15KB target), GLSL shaders
-- **Three.js 0.185-line 3D Renderer** -- Surface plots, parametric curves (lazy-loaded, ~563KB target)
+- **Three.js 0.187-line 3D Renderer** -- Surface plots, parametric curves (lazy-loaded, ~563KB target)
 - **Canvas 2D Fallback** -- Cartesian, polar, parametric for legacy browsers
 - **Adaptive Sampling** -- Recursive subdivision for smooth curves
 - **Interactive Controls** -- 2D: pan, zoom (mouse, touch, keyboard); 3D: orbit/rotate camera

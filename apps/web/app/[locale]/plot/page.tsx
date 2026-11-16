@@ -472,6 +472,20 @@ function PresetChip({ label, onClick, accentGradient, isActive = false }: Preset
   );
 }
 
+/** Preset chip group with category label + wrap */
+function PresetGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="mb-4">
+      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest mb-2 flex items-center gap-1.5">
+        <span className="h-px flex-1 bg-border/50" />
+        {label}
+        <span className="h-px flex-1 bg-border/50" />
+      </p>
+      <div className="flex flex-wrap gap-1.5">{children}</div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Page component
 // ---------------------------------------------------------------------------
@@ -789,24 +803,6 @@ export default function PlotsExamplesPage() {
       }),
     [relationDefinitions, relationSliderValues, t],
   );
-
-  // ---------------------------------------------------------------------------
-  // Shared rendering helpers
-  // ---------------------------------------------------------------------------
-
-  /** Preset chip group with category label + wrap */
-  function PresetGroup({ label, children }: { label: string; children: ReactNode }) {
-    return (
-      <div className="mb-4">
-        <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest mb-2 flex items-center gap-1.5">
-          <span className="h-px flex-1 bg-border/50" />
-          {label}
-          <span className="h-px flex-1 bg-border/50" />
-        </p>
-        <div className="flex flex-wrap gap-1.5">{children}</div>
-      </div>
-    );
-  }
 
   return (
     <div className="relative min-h-screen">

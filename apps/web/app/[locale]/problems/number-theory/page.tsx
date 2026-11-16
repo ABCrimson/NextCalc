@@ -3383,6 +3383,7 @@ function CollatzPanel() {
         return;
       }
       const seq = collatz(n);
+      // biome-ignore lint/complexity/useMathMinMax: operands are bigint; Math.max accepts only number
       const peak = seq.reduce((m, v) => (v > m ? v : m), n);
       setResult({ n, seq, peak, steps: seq.length - 1 });
     } catch {

@@ -3,7 +3,7 @@
 </div>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Next.js-16.4-000?logo=nextdotjs&logoColor=white" alt="Next.js" />
+  <img src="https://img.shields.io/badge/Next.js-16.5-000?logo=nextdotjs&logoColor=white" alt="Next.js" />
   <img src="https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=white" alt="React" />
   <img src="https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/github/actions/workflow/status/ABCrimson/NextCalc/ci.yml?branch=main&label=CI&logo=github" alt="CI" />
@@ -18,17 +18,17 @@
 > [!NOTE]
 > **Current release: v1.5.2** — forum SSR now executes GraphQL in-process (no more "Post not found" streams), the admin profile renders its Architect tier, and the forum background became a compositor-only OKLCH aurora — on top of v1.5.1's hotfixes (avatars, comment upvotes, comment posting, Lorenz particles, ODE auto-fit, PDE 3D colormap) and the 2026-07 evergreen sweep. Full detail in [CHANGELOG.md](CHANGELOG.md).
 
-> **Evergreen bump (2026-08-27, unreleased):** 63 dependency bumps landed post-v1.5.2 — Next.js 16.4 canary, TypeScript 7.1-dev (the native Go compiler now gates **all 10 packages**; the last two TS 6 holdouts migrated), Prisma 8.1 dev, Vitest 5 RC, pnpm 12 — with the full 4,550-test suite green.
+> **Evergreen bump (2026-11-16, unreleased):** every dependency re-pinned to its newest release on any channel, on top of the 2026-08-27 bump (63 bumps; TypeScript 7.1-dev gates **all 10 packages**) — Next.js 16.5 canary (still `next build --webpack`: `@serwist/next` does not support Turbopack), Hono 5 RC, `@sentry/nextjs` 11, Motion 14, Vitest 5.1, Biome 2.6 (now formats Markdown too), pnpm 12.21, Node 27 alpha for CI and the Workers. `rxjs` stays at 8.0.0-alpha.14 because the RxJS 9 beta breaks `@apollo/client`.
 
 <details>
 <summary><strong>Highlights</strong></summary>
 
 | Category | Improvements |
 |:---------|:-------------|
-| **Dependencies** | Next.js 16.4 canary, React 19.3 canary, TypeScript 7.1-dev native (all 10 packages), GraphQL 17, Apollo 5.5, Prisma 8.1 dev, Three.js 0.185-line, Biome 2.x, Turbo 2.10 canary, Vitest 5 RC, Wrangler 4.x, pnpm 12 |
+| **Dependencies** | Next.js 16.5 canary, React 19.3 canary, TypeScript 7.1-dev native (all 10 packages), GraphQL 17, Apollo 5.5, Prisma 8.1 dev, Three.js 0.187-line, Biome 2.6, Turbo 2.11 canary, Vitest 5.1, Wrangler 4.x, pnpm 12 |
 | **Newest idioms** | TSL-compute Lorenz particles, GTAO SSAO, next-intl `useFormatter`, serwist 10, tagged-PDF export (modern-pdf-lib), modern-cmdk command palette |
 | **Lint sweep** | Biome 2.x — 2,222 warnings + 221 infos → 0 warnings (real fixes; only documented, principled overrides) |
-| **CI/CD** | Node 26, TypeScript 7 native typecheck gates all 10 packages (single job, no advisory track), gate green |
+| **CI/CD** | Node 27 alpha, TypeScript 7 native typecheck gates all 10 packages (single job, no advisory track), gate green |
 
 </details>
 
@@ -140,24 +140,24 @@ graph TB
 | Category | Technology | Version |
 |:---------|:-----------|:--------|
 | Language | TypeScript | 7.1-dev native (all 10 packages) |
-| Framework | Next.js | 16.4 canary |
+| Framework | Next.js | 16.5 canary |
 | UI Library | React | 19.3 canary |
 | Styling | Tailwind CSS | 4.3 |
-| Components | Radix UI (unified) | 1.7 rc |
-| Animation | Motion (`motion/react`) | 13.x |
-| State | Zustand | 5.0 |
+| Components | Radix UI (unified) | 1.8 rc |
+| Animation | Motion (`motion/react`) | 14.x |
+| State | Zustand | 5.1 |
 | Math | Math.js | 15.2 |
-| 3D Rendering | Three.js | 0.185-line |
-| LaTeX | KaTeX | 0.18 |
+| 3D Rendering | Three.js | 0.187-line |
+| LaTeX | KaTeX | 0.19 |
 | ORM | Prisma | 8.1 dev |
 | Auth | NextAuth + jose | 5.0 / 6.2 |
-| GraphQL | Apollo Server / Client | 5.5 / 4.3 |
+| GraphQL | Apollo Server / Client | 5.5 / 4.4 alpha |
 | GraphQL spec | graphql | 17 |
-| Cache | Upstash Redis | 1.38 |
-| Workers | Hono on Cloudflare | 4.13 |
-| Build | Turborepo | 2.10 canary |
-| Linting | Biome | 2.x |
-| Testing | Vitest + Playwright | 5.0 rc / 1.63 alpha |
+| Cache | Upstash Redis | 1.41 |
+| Workers | Hono on Cloudflare | 5.0 rc |
+| Build | Turborepo | 2.11 canary |
+| Linting | Biome | 2.6 |
+| Testing | Vitest + Playwright | 5.1 / 1.66 alpha |
 
 > Exact pinned versions live in each package's `package.json`.
 
@@ -279,7 +279,7 @@ pnpm dev
 # Open http://localhost:3005
 ```
 
-> **Prerequisites**: Node.js >= 24.0.0 (CI runs Node 26), pnpm >= 12
+> **Prerequisites**: Node.js >= 26 (root `engines.node` `>=26.0.0`; Vercel builds on its latest 26.x; CI, `.nvmrc` and the Workers use 27.0.0-alpha.0.1.0), pnpm 12.21.0
 
 ---
 

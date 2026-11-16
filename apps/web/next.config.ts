@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { withSentryConfig } from '@sentry/nextjs';
+import { withSentryConfig } from '@sentry/nextjs/config';
 import withSerwistInit from '@serwist/next';
 import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
@@ -141,8 +141,9 @@ const withSerwist = withSerwistInit({
 });
 
 export default withSentryConfig(withSerwist(withNextIntl(nextConfig)), {
-  // Sentry webpack plugin options
-  // https://github.com/getsentry/sentry-webpack-plugin#options
+  // Sentry build options (SentryBuildOptions: webpack and Turbopack builds).
+  // Types: node_modules/@sentry/nextjs/build/types/config/types.d.ts
+  // https://docs.sentry.io/platforms/javascript/guides/nextjs/configuration/
 
   // Suppress source map upload logs during build
   silent: true,
@@ -152,10 +153,9 @@ export default withSentryConfig(withSerwist(withNextIntl(nextConfig)), {
   ...(process.env['SENTRY_AUTH_TOKEN'] ? { authToken: process.env['SENTRY_AUTH_TOKEN'] } : {}),
 
   // Tree-shake Sentry debug logging statements to reduce bundle size
-  webpack: {
-    treeshake: {
-      removeDebugLogging: true,
-    },
+  // (top-level option: applies to both webpack and Turbopack builds)
+  bundleSizeOptimizations: {
+    excludeDebugStatements: true,
   },
 
   // Prevent source maps from being sent to the client

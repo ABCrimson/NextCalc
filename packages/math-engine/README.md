@@ -15,32 +15,32 @@ Core mathematical computation library for NextCalc Pro: expression parsing, symb
 
 Each row is an importable subpath, e.g. `import { differentiate } from '@nextcalc/math-engine/symbolic'`. The bare package entry point (`@nextcalc/math-engine`) re-exports the most commonly used functions across modules.
 
-| Subpath | Description |
-|:--------|:-------------|
-| `.` (root) | Barrel re-export of the most commonly used functions across all modules |
-| `./parser` | Expression tokenizer, AST builder (`NodeType` enum, `createConstantNode()`/`createSymbolNode()`/`createOperatorNode()`), evaluator |
-| `./symbolic` | Symbolic differentiation, integration (15+ rules), simplification, Taylor series, limits |
-| `./cas` | Computer algebra system core -- pattern matching, expression simplification |
-| `./matrix` | Linear algebra: multiplication, inverse, eigenvalues, decompositions |
-| `./solver` | Algebraic + ODE equation solving |
-| `./stats` | Statistics, distributions, regression |
-| `./complex` | Complex number arithmetic (`Complex` class) |
-| `./units` | Unit conversion engine (SI + imperial) |
-| `./fourier` | FFT, IFFT, spectral analysis, Fourier series -- see [FOURIER_EXAMPLES.md](FOURIER_EXAMPLES.md) |
-| `./graph-theory` | Graph algorithms: MST (Kruskal/Prim), topological sort, SCC (Tarjan/Kosaraju), max flow + min cut, TSP heuristics, coloring, bipartite/cycle checks -- see [GRAPH_THEORY_EXAMPLES.md](GRAPH_THEORY_EXAMPLES.md) |
-| `./game-theory` | Nash equilibrium, dominant strategies |
-| `./chaos` | Lorenz attractor, bifurcation maps |
-| `./calculus` | Vector calculus, line/surface integrals |
-| `./differential` | Differential equations (ODE/PDE support) |
-| `./algorithms` | Sorting, searching, shortest paths (Dijkstra, A*, Bellman-Ford, Floyd-Warshall), PageRank, cryptography (RSA, Miller-Rabin), quantum simulation, ML algorithms |
-| `./knowledge` | Mathematical knowledge base (formulas, theorems) |
-| `./problems` | Practice problem generation |
-| `./problems/templates` | Seeded problem-template engine for randomized drill practice |
-| `./equivalence` | CAS answer-equivalence grading (`checkEquivalence`, `checkGradedAnswer`) |
-| `./trace` | StepTrace -- structured, rule-tagged step-by-step emission (`DISPLAY_RULES`, `limitWithSteps`) |
-| `./prover` | Logic core + proof search (BFS/DFS/iterative deepening) |
-| `./content` | Educational content (lessons, LaTeX/Markdown explanations) |
-| `./wasm` | Arbitrary precision arithmetic (`getWASMManager()`, `getHighPrecision()`) -- scaffolded, no native build yet |
+| Subpath                | Description                                                                                                                                                                                                     |
+| :--------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.` (root)             | Barrel re-export of the most commonly used functions across all modules                                                                                                                                         |
+| `./parser`             | Expression tokenizer, AST builder (`NodeType` enum, `createConstantNode()`/`createSymbolNode()`/`createOperatorNode()`), evaluator                                                                              |
+| `./symbolic`           | Symbolic differentiation, integration (15+ rules), simplification, Taylor series, limits                                                                                                                        |
+| `./cas`                | Computer algebra system core -- pattern matching, expression simplification                                                                                                                                     |
+| `./matrix`             | Linear algebra: multiplication, inverse, eigenvalues, decompositions                                                                                                                                            |
+| `./solver`             | Algebraic + ODE equation solving                                                                                                                                                                                |
+| `./stats`              | Statistics, distributions, regression                                                                                                                                                                           |
+| `./complex`            | Complex number arithmetic (`Complex` class)                                                                                                                                                                     |
+| `./units`              | Unit conversion engine (SI + imperial)                                                                                                                                                                          |
+| `./fourier`            | FFT, IFFT, spectral analysis, Fourier series -- see [FOURIER_EXAMPLES.md](FOURIER_EXAMPLES.md)                                                                                                                  |
+| `./graph-theory`       | Graph algorithms: MST (Kruskal/Prim), topological sort, SCC (Tarjan/Kosaraju), max flow + min cut, TSP heuristics, coloring, bipartite/cycle checks -- see [GRAPH_THEORY_EXAMPLES.md](GRAPH_THEORY_EXAMPLES.md) |
+| `./game-theory`        | Nash equilibrium, dominant strategies                                                                                                                                                                           |
+| `./chaos`              | Lorenz attractor, bifurcation maps                                                                                                                                                                              |
+| `./calculus`           | Vector calculus, line/surface integrals                                                                                                                                                                         |
+| `./differential`       | Differential equations (ODE/PDE support)                                                                                                                                                                        |
+| `./algorithms`         | Sorting, searching, shortest paths (Dijkstra, A*, Bellman-Ford, Floyd-Warshall), PageRank, cryptography (RSA, Miller-Rabin), quantum simulation, ML algorithms                                                  |
+| `./knowledge`          | Mathematical knowledge base (formulas, theorems)                                                                                                                                                                |
+| `./problems`           | Practice problem generation                                                                                                                                                                                     |
+| `./problems/templates` | Seeded problem-template engine for randomized drill practice                                                                                                                                                    |
+| `./equivalence`        | CAS answer-equivalence grading (`checkEquivalence`, `checkGradedAnswer`)                                                                                                                                        |
+| `./trace`              | StepTrace -- structured, rule-tagged step-by-step emission (`DISPLAY_RULES`, `limitWithSteps`)                                                                                                                  |
+| `./prover`             | Logic core + proof search (BFS/DFS/iterative deepening)                                                                                                                                                         |
+| `./content`            | Educational content (lessons, LaTeX/Markdown explanations)                                                                                                                                                      |
+| `./wasm`               | Arbitrary precision arithmetic (`getWASMManager()`, `getHighPrecision()`) -- scaffolded, no native build yet                                                                                                    |
 
 Two additional source directories, `src/algebra/` and `src/number-theory/`, don't have dedicated subpath exports -- they're consumed through the root entry point and through `./algorithms` respectively.
 

@@ -1,15 +1,15 @@
 /**
- * Apollo Server 5.5.1 — Next.js Route Handler
+ * Apollo Server 5.5.2 — Next.js Route Handler
  *
  * Provides a createHandler() factory that accepts an auth function,
  * enabling the real NextAuth auth() to be injected at runtime from
  * the web app's route handler.
  *
  * Dependencies:
- * - @apollo/server 5.5.1
+ * - @apollo/server 5.5.2
  * - @as-integrations/next 4.1.0
- * - graphql 17.0.1
- * - Prisma 7
+ * - graphql 17.1.0
+ * - Prisma 8
  */
 
 import { startServerAndCreateNextHandler } from '@as-integrations/next';

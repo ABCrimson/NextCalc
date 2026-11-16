@@ -27,9 +27,9 @@ The GitHub repository is connected to Vercel. Push to `main` triggers a producti
 |:--------|:------|
 | Framework | Next.js |
 | Root Directory | `apps/web` |
-| Build Command | `cd ../.. && pnpm build --filter=@nextcalc/web` |
-| Install Command | `cd ../.. && pnpm install` |
-| Node.js Version | 24.x |
+| Build Command | `cd ../.. && npx --yes pnpm@12.21.0 --filter @nextcalc/database db:generate && npx --yes pnpm@12.21.0 build --filter=@nextcalc/web` (from the committed `vercel.json`) |
+| Install Command | `cd ../.. && npx --yes pnpm@12.21.0 install --frozen-lockfile` |
+| Node.js Version | `>=26.0.0`, from the root `engines.node` (Vercel builds on its latest 26.x; the dashboard project setting reads 24.x) |
 
 ### Environment Variables
 
@@ -54,7 +54,7 @@ cd apps/workers/export-service && pnpm run deploy
 cd apps/workers/rate-limiter && pnpm run deploy
 ```
 
-Or via GitHub Actions: `.github/workflows/deploy-workers.yml` triggers on changes to `apps/workers/` and `pnpm-lock.yaml`, and supports `workflow_dispatch` for manual runs. Requires `CLOUDFLARE_API_TOKEN` GitHub secret. Each worker deploys independently (`fail-fast: false`). Uses `actions/checkout@v7` and `actions/setup-node@v6`.
+Or via GitHub Actions: `.github/workflows/deploy-workers.yml` triggers on changes to `apps/workers/` and `pnpm-lock.yaml`, and supports `workflow_dispatch` for manual runs. Requires `CLOUDFLARE_API_TOKEN` GitHub secret. Each worker deploys independently (`fail-fast: false`). Uses `actions/checkout@v7.0.1` and `actions/setup-node@v7.1.0`.
 
 ### Worker URLs
 
@@ -76,7 +76,7 @@ Or via GitHub Actions: `.github/workflows/deploy-workers.yml` triggers on change
 4. **Test** -- Vitest
 5. **Build** -- Turborepo (all packages). Requires `AUTH_SECRET` env var for NextAuth.
 
-**CI tooling**: `actions/checkout@v7`, `actions/setup-node@v6`, and `pnpm/action-setup@v6` (pnpm 12, resolved from the `packageManager` field). CI runs on Node 26, while the Vercel runtime caps at Node 24.x.
+**CI tooling**: `actions/checkout@v7.0.1`, `actions/setup-node@v7.1.0`, and `pnpm/action-setup@v6.1.1` (pnpm 12.21.0, resolved from the `packageManager` field). CI runs on Node 27.0.0-alpha.0.1.0, while Vercel builds on its latest 26.x (the root `engines.node` is `>=26.0.0`).
 
 ---
 

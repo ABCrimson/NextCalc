@@ -41,9 +41,10 @@ This guide covers deploying NextCalc Pro to production: the web app on Vercel an
 |---------|-------|
 | Framework Preset | Next.js |
 | Root Directory | `apps/web` |
-| Build Command | `cd ../.. && pnpm build --filter=@nextcalc/web` |
-| Install Command | `cd ../.. && pnpm install` |
+| Build Command | `cd ../.. && npx --yes pnpm@12.21.0 --filter @nextcalc/database db:generate && npx --yes pnpm@12.21.0 build --filter=@nextcalc/web` (pnpm is bootstrapped through `npx`, pinned to the `packageManager` version) |
+| Install Command | `cd ../.. && npx --yes pnpm@12.21.0 install --frozen-lockfile` |
 | Output Directory | `.next` |
+| Node.js Version | `>=26.0.0`, from the root `engines.node` (Vercel maps it to its latest 26.x, since it offers no 27; `.nvmrc` and CI use 27.0.0-alpha.0.1.0; the dashboard project setting reads 24.x) |
 
 5. Add environment variables (see [reference below](#environment-variables-reference))
 6. Click "Deploy"
@@ -230,8 +231,8 @@ The CI pipeline (`.github/workflows/ci.yml`) runs 5 jobs on every push to `main`
 | **Test** | `pnpm turbo run test` (Vitest, with 300s timeout) | 10 min |
 
 **Key details:**
-- Actions: `actions/checkout@v7`, `actions/setup-node@v6`, `pnpm/action-setup@v6`
-- Node 26 (the `engines.node` floor stays `>=24` for Vercel's cap), pnpm 12 (resolved from the `packageManager` field) with `--frozen-lockfile`
+- Actions: `actions/checkout@v7.0.1`, `actions/setup-node@v7.1.0`, `pnpm/action-setup@v6.1.1`, `actions/cache@v6.1.0`
+- Node 27.0.0-alpha.0.1.0 (`NODE_VERSION` in `ci.yml`; the root `engines.node` is `>=26.0.0`, which Vercel builds on its latest 26.x), pnpm 12.21.0 (resolved from the `packageManager` field) with `--frozen-lockfile`
 - `AUTH_SECRET: ci-build-placeholder` must be set in the Build step (NextAuth requires it at build time)
 - Turbo remote caching via `TURBO_TOKEN` / `TURBO_TEAM` secrets
 - Test step handles Vitest cleanup timeout (exit code 124 treated as success)

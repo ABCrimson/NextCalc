@@ -4,7 +4,7 @@ The main product surface: a Next.js 16 App Router frontend serving the scientifi
 
 ## Tech Stack
 
-- **Framework:** Next.js 16 (App Router, Turbopack dev / Webpack build), React 19.3
+- **Framework:** Next.js 16.5 canary (App Router, Turbopack dev / Webpack build -- `@serwist/next` 10.0.0-preview.14 does not support Turbopack, so `next build --webpack`), React 19.3 canary
 - **Language:** TypeScript 7.1-dev native (the Go-based compiler) -- this package was one of two former TS 6.0.x holdouts, unblocked and migrated 2026-08-27 once the TS 7.1 JS API shipped for Next.js's build-time type checker and `graphql-codegen` (see [DEVELOPMENT.md](../../DEVELOPMENT.md#typescript))
 - **Styling:** Tailwind CSS 4 (CSS-first `@theme` config, OKLCH color tokens)
 - **Components:** Radix UI (unified `radix-ui` package) + shadcn/ui (CLI-installed, lives in `components/ui/`)
@@ -73,7 +73,7 @@ apps/web/
 ├── e2e/                       # Playwright end-to-end specs
 ├── __tests__/                 # Vitest unit + accessibility tests
 ├── codegen.ts                 # GraphQL Code Generator config
-├── next.config.ts             # Next.js config (wraps withSerwist + withNextIntl + Sentry)
+├── next.config.ts             # Next.js config (wraps withSerwist + withNextIntl + withSentryConfig from `@sentry/nextjs/config`)
 ├── auth.ts / auth.config.ts   # NextAuth v5 setup
 └── proxy.ts                   # Locale detection + redirect (Next.js 16 renamed middleware.ts -> proxy.ts)
 ```
@@ -82,7 +82,7 @@ apps/web/
 
 ```bash
 pnpm dev                 # Turbopack dev server on port 3005
-pnpm build                # Production build (Webpack -- see next.config.ts)
+pnpm build                # Production build (`next build --webpack`: @serwist/next does not support Turbopack)
 pnpm start                 # Serve the production build
 pnpm test                  # Vitest unit tests
 pnpm test:e2e               # Playwright end-to-end tests

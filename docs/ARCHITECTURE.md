@@ -104,7 +104,7 @@ GPU-accelerated mathematical visualization engine.
 | `export/` | PNG, SVG, CSV export |
 | `types/` | Plot configuration types |
 
-**Tech:** Three.js 0.185-line, WebGL 2, WebGPU (progressive enhancement); TypeScript 7.1-dev native (the former TS 6.0.x holdout migrated 2026-08-27 -- see [DEVELOPMENT.md](../DEVELOPMENT.md#typescript))
+**Tech:** Three.js 0.187-line, WebGL 2, WebGPU (progressive enhancement); TypeScript 7.1-dev native (the former TS 6.0.x holdout migrated 2026-08-27 -- see [DEVELOPMENT.md](../DEVELOPMENT.md#typescript))
 
 ### @nextcalc/database
 
@@ -153,7 +153,7 @@ Three edge microservices deployed to Cloudflare's global network:
 | export-service | LaTeX to PDF/PNG/SVG conversion | 8788 | R2 bucket |
 | rate-limiter | API quota enforcement (sliding window) | 8789 | Durable Object (+ KV id index) |
 
-**Tech:** Hono 4.13, Wrangler 4.x, Zod, TypeScript 7 native
+**Tech:** Hono 5.0 RC, Wrangler 4.x, Zod, TypeScript 7 native
 
 ## Data Flow
 

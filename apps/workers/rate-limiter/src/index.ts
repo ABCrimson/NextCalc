@@ -151,8 +151,8 @@ app.use('*', logger());
 // Error handler
 // ---------------------------------------------------------------------------
 
-app.onError((err, c) => {
-  console.error('Unhandled error:', err);
+app.onError((c) => {
+  console.error('Unhandled error:', c.error);
   return c.json(
     {
       success: false,

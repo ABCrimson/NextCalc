@@ -1,6 +1,7 @@
 # Graph Theory Algorithms - Usage Examples
 
 ## Table of Contents
+
 1. [Minimum Spanning Tree](#minimum-spanning-tree)
 2. [Topological Sort](#topological-sort)
 3. [Strongly Connected Components](#strongly-connected-components)
@@ -23,11 +24,11 @@ const networkGraph: Graph = {
   vertices: 5,
   edges: [
     [0, 1, 10], // City A to B: 10 km
-    [0, 2, 6],  // City A to C: 6 km
-    [0, 3, 5],  // City A to D: 5 km
+    [0, 2, 6], // City A to C: 6 km
+    [0, 3, 5], // City A to D: 5 km
     [1, 3, 15], // City B to D: 15 km
-    [2, 3, 4],  // City C to D: 4 km
-    [1, 4, 8],  // City B to E: 8 km
+    [2, 3, 4], // City C to D: 4 km
+    [1, 4, 8], // City B to E: 8 km
     [3, 4, 12], // City D to E: 12 km
   ],
 };
@@ -354,7 +355,7 @@ const waterNetwork: Graph = {
     [3, 2, 9],
     [3, 5, 20], // Pump 3 to sink
     [4, 3, 7],
-    [4, 5, 4],  // Pump 4 to sink
+    [4, 5, 4], // Pump 4 to sink
   ],
   directed: true,
 };
@@ -386,7 +387,7 @@ import { maxFlow } from '@nextcalc/math-engine/graph-theory';
 function solveJobAssignment(
   workers: number,
   jobs: number,
-  canDo: Array<[number, number]> // [worker, job] pairs
+  canDo: Array<[number, number]>, // [worker, job] pairs
 ) {
   // Build flow network
   const source = 0;
@@ -437,7 +438,14 @@ function solveJobAssignment(
 const assignments = solveJobAssignment(
   3, // 3 workers
   3, // 3 jobs
-  [[1, 1], [1, 2], [2, 2], [2, 3], [3, 1], [3, 3]]
+  [
+    [1, 1],
+    [1, 2],
+    [2, 2],
+    [2, 3],
+    [3, 1],
+    [3, 3],
+  ],
 );
 
 console.log('Job assignments:');
@@ -458,9 +466,15 @@ const cityGraph: Graph = {
   vertices: 5,
   edges: [
     // Complete graph: all pairwise distances
-    [0, 1, 10], [0, 2, 15], [0, 3, 20], [0, 4, 25],
-    [1, 2, 35], [1, 3, 25], [1, 4, 30],
-    [2, 3, 30], [2, 4, 10],
+    [0, 1, 10],
+    [0, 2, 15],
+    [0, 3, 20],
+    [0, 4, 25],
+    [1, 2, 35],
+    [1, 3, 25],
+    [1, 4, 30],
+    [2, 3, 30],
+    [2, 4, 10],
     [3, 4, 15],
   ],
 };
@@ -497,10 +511,7 @@ console.log(`Better heuristic: ${better}`);
 ```typescript
 import { tsp } from '@nextcalc/math-engine/graph-theory';
 
-function optimizeDeliveryRoute(
-  locations: Array<{ lat: number; lon: number }>,
-  depot: number
-) {
+function optimizeDeliveryRoute(locations: Array<{ lat: number; lon: number }>, depot: number) {
   // Build distance matrix using Haversine formula
   const n = locations.length;
   const edges: Array<[number, number, number]> = [];
@@ -517,22 +528,18 @@ function optimizeDeliveryRoute(
 
   // Rotate tour to start from depot
   const depotIdx = tour.path.indexOf(depot);
-  const rotatedPath = [
-    ...tour.path.slice(depotIdx, -1),
-    ...tour.path.slice(0, depotIdx),
-    depot,
-  ];
+  const rotatedPath = [...tour.path.slice(depotIdx, -1), ...tour.path.slice(0, depotIdx), depot];
 
   return {
     path: rotatedPath,
     distance: tour.distance,
-    locations: rotatedPath.map(i => locations[i]!),
+    locations: rotatedPath.map((i) => locations[i]!),
   };
 }
 
 function haversineDistance(
   p1: { lat: number; lon: number },
-  p2: { lat: number; lon: number }
+  p2: { lat: number; lon: number },
 ): number {
   const R = 6371; // Earth radius in km
   const dLat = ((p2.lat - p1.lat) * Math.PI) / 180;
@@ -541,9 +548,9 @@ function haversineDistance(
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos((p1.lat * Math.PI) / 180) *
-    Math.cos((p2.lat * Math.PI) / 180) *
-    Math.sin(dLon / 2) *
-    Math.sin(dLon / 2);
+      Math.cos((p2.lat * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
 
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
@@ -650,7 +657,7 @@ function compileOrder(modules: Module[]): string[] {
 
   const edges: Array<[number, number, number]> = [];
   modules.forEach((mod, i) => {
-    mod.dependencies.forEach(dep => {
+    mod.dependencies.forEach((dep) => {
       const depId = nameToId.get(dep);
       if (depId !== undefined) {
         edges.push([depId, i, 1]); // Dependency -> Module
@@ -666,7 +673,7 @@ function compileOrder(modules: Module[]): string[] {
 
   try {
     const order = topologicalSort(graph);
-    return order.map(id => modules[id]!.name);
+    return order.map((id) => modules[id]!.name);
   } catch {
     throw new Error('Circular dependency detected in modules');
   }
@@ -694,7 +701,7 @@ function benchmarkGraphAlgorithms() {
   console.log('Graph Algorithm Performance:');
   console.log('Size\tKruskal\tPrim\tTarjan');
 
-  sizes.forEach(n => {
+  sizes.forEach((n) => {
     // Generate random graph
     const edges: Array<[number, number, number]> = [];
     for (let i = 0; i < n * 3; i++) {

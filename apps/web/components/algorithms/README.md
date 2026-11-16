@@ -37,6 +37,7 @@ Beyond these flagship demos, the module also exports `ZKPComputeVisualizer`, gra
 Interactive visualization of transformer attention mechanism.
 
 **Features:**
+
 - Multi-head attention matrix heatmap
 - Adjustable parameters (heads, d_model, sequence length)
 - Real-time attention score computation
@@ -45,6 +46,7 @@ Interactive visualization of transformer attention mechanism.
 - Educational explanations of self-attention
 
 **Usage:**
+
 ```tsx
 import { TransformerVisualizer } from '@/components/algorithms';
 
@@ -55,7 +57,7 @@ export default function TransformerPage() {
         numHeads: 8,
         dModel: 512,
         sequenceLength: 16,
-        tokens: ['The', 'quick', 'brown', 'fox']
+        tokens: ['The', 'quick', 'brown', 'fox'],
       }}
       showExplanations={true}
       animationSpeed="normal"
@@ -68,6 +70,7 @@ export default function TransformerPage() {
 ```
 
 **Props:**
+
 - `initialConfig?: Partial<TransformerConfig>` - Initial transformer configuration
 - `onAttentionComputed?: (heads: ReadonlyArray<AttentionHead>) => void` - Callback when attention is computed
 - `showExplanations?: boolean` - Show educational tabs (default: true)
@@ -75,6 +78,7 @@ export default function TransformerPage() {
 - `className?: string` - Custom CSS class
 
 **Keyboard Shortcuts:**
+
 - Arrow keys: Navigate cells
 - Space: Toggle animation
 - R: Reset configuration
@@ -84,6 +88,7 @@ export default function TransformerPage() {
 Interactive demonstration of zero-knowledge proofs using Schnorr protocol.
 
 **Features:**
+
 - Step-by-step protocol execution
 - Prover/Verifier role-playing mode
 - Real-time parameter visualization
@@ -91,6 +96,7 @@ Interactive demonstration of zero-knowledge proofs using Schnorr protocol.
 - Educational explanations of ZKP concepts
 
 **Usage:**
+
 ```tsx
 import { ZKPDemo } from '@/components/algorithms';
 
@@ -108,12 +114,14 @@ export default function ZKPPage() {
 ```
 
 **Props:**
+
 - `showExplanations?: boolean` - Show educational tabs (default: true)
 - `animationSpeed?: AnimationSpeed` - Animation speed preset (default: 'normal')
 - `onProofCompleted?: (verified: boolean) => void` - Callback when proof completes
 - `className?: string` - Custom CSS class
 
 **Protocol Steps:**
+
 1. Setup: Generate prover secret and public key
 2. Commitment: Prover commits to random value
 3. Challenge: Verifier sends random challenge
@@ -125,6 +133,7 @@ export default function ZKPPage() {
 Quantum circuit simulator with visual state representation.
 
 **Features:**
+
 - Visual quantum state vector display
 - Circuit diagram with gate visualization
 - Hadamard, Pauli-X, CNOT gates
@@ -133,6 +142,7 @@ Quantum circuit simulator with visual state representation.
 - Preset circuits (Bell state, GHZ, superposition)
 
 **Usage:**
+
 ```tsx
 import { QuantumSimulator } from '@/components/algorithms';
 
@@ -151,6 +161,7 @@ export default function QuantumPage() {
 ```
 
 **Props:**
+
 - `initialQubits?: number` - Initial number of qubits (default: 3)
 - `showExplanations?: boolean` - Show educational tabs (default: true)
 - `animationSpeed?: AnimationSpeed` - Animation speed preset (default: 'normal')
@@ -158,6 +169,7 @@ export default function QuantumPage() {
 - `className?: string` - Custom CSS class
 
 **Available Gates:**
+
 - **H (Hadamard)**: Creates superposition
 - **X (Pauli-X)**: Quantum NOT gate
 - **CNOT**: Controlled-NOT for entanglement
@@ -167,6 +179,7 @@ export default function QuantumPage() {
 Interactive graph builder with real-time PageRank computation.
 
 **Features:**
+
 - Drag-and-drop graph building
 - Visual node size based on PageRank
 - Edge creation and removal
@@ -175,6 +188,7 @@ Interactive graph builder with real-time PageRank computation.
 - Graph statistics and metrics
 
 **Usage:**
+
 ```tsx
 import { PageRankExplorer } from '@/components/algorithms';
 
@@ -182,7 +196,7 @@ export default function PageRankPage() {
   return (
     <PageRankExplorer
       initialGraph={{
-        dampingFactor: 0.85
+        dampingFactor: 0.85,
       }}
       showExplanations={true}
       animationSpeed="normal"
@@ -195,6 +209,7 @@ export default function PageRankPage() {
 ```
 
 **Props:**
+
 - `initialGraph?: Partial<Graph>` - Initial graph configuration
 - `showExplanations?: boolean` - Show educational tabs (default: true)
 - `animationSpeed?: AnimationSpeed` - Animation speed preset (default: 'normal')
@@ -202,6 +217,7 @@ export default function PageRankPage() {
 - `className?: string` - Custom CSS class
 
 **Preset Graphs:**
+
 - **Linear**: Chain of nodes
 - **Star**: Hub-and-spoke structure
 - **Cycle**: Circular graph
@@ -214,6 +230,7 @@ export default function PageRankPage() {
 MAML (Model-Agnostic Meta-Learning) algorithm visualization.
 
 **Features:**
+
 - Inner/outer loop visualization
 - Task-specific adaptation display
 - Loss landscape plots
@@ -222,6 +239,7 @@ MAML (Model-Agnostic Meta-Learning) algorithm visualization.
 - Multiple task visualization
 
 **Usage:**
+
 ```tsx
 import { MetaLearningPlayground } from '@/components/algorithms';
 
@@ -232,7 +250,7 @@ export default function MetaLearningPage() {
         innerSteps: 5,
         outerSteps: 20,
         innerLearningRate: 0.01,
-        outerLearningRate: 0.01
+        outerLearningRate: 0.01,
       }}
       showExplanations={true}
       animationSpeed="normal"
@@ -245,6 +263,7 @@ export default function MetaLearningPage() {
 ```
 
 **Props:**
+
 - `initialConfig?: Partial<MAMLState>` - Initial MAML configuration
 - `showExplanations?: boolean` - Show educational tabs (default: true)
 - `animationSpeed?: AnimationSpeed` - Animation speed preset (default: 'normal')
@@ -271,22 +290,26 @@ const invalid = createAttentionScore(1.5); // ✗ Throws error
 Components target WCAG 2.2 AA. Automated coverage is an `axe-core` check on the ZKP commitment-cell grid (`apps/web/__tests__/accessibility/zkp-grid.a11y.test.tsx`), which renders `ZKPComputeVisualizer` and runs `axe(container)` with the default rule set (WCAG A/AA).
 
 ### Keyboard Navigation
+
 - **Tab/Shift+Tab**: Navigate interactive elements
 - **Enter/Space**: Activate buttons
 - **Escape**: Close modals/dialogs
 - **Arrow keys**: Navigate grids/lists (where applicable)
 
 ### Screen Readers
+
 - All interactive elements have `aria-label` or `aria-labelledby`
 - Dynamic content uses `aria-live` regions
 - Form controls associated with labels
 - Semantic HTML (`<button>`, `<nav>`, etc.)
 
 ### Focus Management
+
 - Visible focus indicators (2px ring)
 - Logical tab order
 
 ### Color & Contrast
+
 - Minimum contrast ratios met
 - Information not conveyed by color alone
 - Dark mode with proper contrast
@@ -346,11 +369,7 @@ const useAlgorithmStore = create<AlgorithmStore>((set) => ({
 export default function Page() {
   const setAttentionHeads = useAlgorithmStore((s) => s.setAttentionHeads);
 
-  return (
-    <TransformerVisualizer
-      onAttentionComputed={setAttentionHeads}
-    />
-  );
+  return <TransformerVisualizer onAttentionComputed={setAttentionHeads} />;
 }
 ```
 
@@ -376,8 +395,8 @@ export default function TransformerPage() {
 import dynamic from 'next/dynamic';
 
 const TransformerVisualizer = dynamic(
-  () => import('@/components/algorithms').then(mod => mod.TransformerVisualizer),
-  { ssr: false, loading: () => <p>Loading...</p> }
+  () => import('@/components/algorithms').then((mod) => mod.TransformerVisualizer),
+  { ssr: false, loading: () => <p>Loading...</p> },
 );
 
 export default function Page() {
@@ -441,9 +460,7 @@ export default function AlgorithmsPage() {
     <div className="container mx-auto py-12 space-y-8">
       <div>
         <h1 className="text-4xl font-bold mb-2">Algorithm Visualizations</h1>
-        <p className="text-muted-foreground">
-          Interactive demonstrations of advanced algorithms
-        </p>
+        <p className="text-muted-foreground">Interactive demonstrations of advanced algorithms</p>
       </div>
 
       <Tabs defaultValue="transformer">

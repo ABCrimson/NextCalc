@@ -195,8 +195,8 @@ X-RateLimit-Tier: pro
 
 ### Prerequisites
 
-- Node.js 24+ (26 recommended)
-- pnpm 12+
+- Node.js 27.0.0-alpha.0.1.0 (the Workers' `engines.node`; matches `.nvmrc` and CI)
+- pnpm 12.21.0
 - Cloudflare account
 - Wrangler CLI 4.x (see each worker's `package.json` for the exact pin)
 
@@ -307,7 +307,7 @@ pnpm run deploy
 ### CI/CD Workflow
 
 The GitHub Actions deploy workflow (`deploy-workers.yml`) supports:
-- **CI actions**: actions/checkout@v7, actions/setup-node@v6, and pnpm/action-setup@v6
+- **CI actions**: actions/checkout@v7.0.1, actions/setup-node@v7.1.0, and pnpm/action-setup@v6.1.1
 - **Lockfile trigger**: Deployments automatically trigger on `pnpm-lock.yaml` changes affecting workers
 - **Manual dispatch**: Supports `workflow_dispatch` for on-demand deployments
 

@@ -10,6 +10,7 @@ This directory contains the WebAssembly module for arbitrary precision arithmeti
 ### Windows
 
 1. **Install Emscripten SDK:**
+
    ```bash
    # Clone the Emscripten SDK
    git clone https://github.com/emscripten-core/emsdk.git C:\emsdk
@@ -28,6 +29,7 @@ This directory contains the WebAssembly module for arbitrary precision arithmeti
 2. **Install MPFR and GMP:**
 
    The easiest way is to use the Emscripten ports system:
+
    ```bash
    # The build script will automatically use Emscripten ports
    # No manual installation needed
@@ -85,6 +87,7 @@ pnpm --filter @nextcalc/math-engine wasm:docker
 ## Output
 
 The build produces two files in `packages/math-engine/src/wasm/`:
+
 - `mpfr.wasm` - The WebAssembly binary (target: < 2MB)
 - `mpfr.js` - JavaScript loader and glue code
 
@@ -209,6 +212,7 @@ pnpm test
 ### Build fails with "emcc: command not found"
 
 **Solution:** Make sure Emscripten is installed and activated:
+
 ```bash
 # Windows
 C:\emsdk\emsdk_env.bat
@@ -220,6 +224,7 @@ source ~/emsdk/emsdk_env.sh
 ### WASM module fails to load
 
 **Solution:** Check browser console for specific error. Common issues:
+
 1. WASM file not found - verify build completed successfully
 2. CORS errors - make sure WASM is served with correct MIME type
 3. Memory errors - increase `INITIAL_MEMORY` in build script
@@ -227,6 +232,7 @@ source ~/emsdk/emsdk_env.sh
 ### Incorrect results
 
 **Solution:**
+
 1. Verify precision is set correctly: `await manager.setPrecision(256)`
 2. Check for rounding mode (default: MPFR_RNDN - round to nearest)
 3. Ensure proper memory cleanup with `.free()` calls

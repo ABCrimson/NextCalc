@@ -17,8 +17,8 @@ Backend GraphQL API for NextCalc Pro, built with Apollo Server, Prisma, and Next
 
 ## Prerequisites
 
-- Node.js 24+ (26 recommended)
-- pnpm 12+
+- Node.js >= 26 (root `engines.node` `>=26.0.0`; Vercel builds on its latest 26.x; `.nvmrc`, CI and the Workers use 27.0.0-alpha.0.1.0)
+- pnpm 12.21.0
 - PostgreSQL database (Neon recommended)
 - Upstash Redis account (free tier)
 
@@ -39,6 +39,7 @@ cp .env.example .env
 ```
 
 **Required:**
+
 - `DATABASE_URL` - Neon PostgreSQL connection string
 - `NEXTAUTH_SECRET` - Random 32+ character string
 - `GOOGLE_CLIENT_ID` & `GOOGLE_CLIENT_SECRET` - Google OAuth credentials
@@ -388,6 +389,7 @@ pnpm --filter @nextcalc/database db:migrate:deploy
 ### Environment Variables
 
 Set in Vercel dashboard:
+
 - All variables from `.env.example`
 - `NODE_ENV=production`
 - Update URLs to production domains

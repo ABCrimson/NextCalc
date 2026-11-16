@@ -10,7 +10,7 @@ Three edge microservices deployed to Cloudflare's global network for sub-50ms re
 | Export Service | `export.nextcalc.io` | LaTeX to PDF/PNG/SVG | R2 bucket |
 | Rate Limiter | `ratelimit.nextcalc.io` | API quota enforcement | Durable Object (+ KV index) |
 
-**Tech**: Hono 4.13, Wrangler 4.x, Zod, TypeScript 7 native, strict mode
+**Tech**: Hono 5.0 RC, Wrangler 4.x, Zod, TypeScript 7 native, strict mode
 
 ---
 
@@ -97,7 +97,7 @@ cd apps/workers/export-service && pnpm run deploy
 cd apps/workers/rate-limiter && pnpm run deploy
 ```
 
-**CI/CD:** Push to `apps/workers/**` or `pnpm-lock.yaml` on `main` triggers `.github/workflows/deploy-workers.yml`. Also supports `workflow_dispatch` for manual runs. Requires the `CLOUDFLARE_API_TOKEN` GitHub secret (the account is hardcoded as `account_id` in each `wrangler.jsonc`, so no `CLOUDFLARE_ACCOUNT_ID` secret is needed). Each worker deploys independently (`fail-fast: false`). Uses `actions/checkout@v7` and `actions/setup-node@v6`.
+**CI/CD:** Push to `apps/workers/**` or `pnpm-lock.yaml` on `main` triggers `.github/workflows/deploy-workers.yml`. Also supports `workflow_dispatch` for manual runs. Requires the `CLOUDFLARE_API_TOKEN` GitHub secret (the account is hardcoded as `account_id` in each `wrangler.jsonc`, so no `CLOUDFLARE_ACCOUNT_ID` secret is needed). Each worker deploys independently (`fail-fast: false`). Uses `actions/checkout@v7.0.1` and `actions/setup-node@v7.1.0`.
 
 > **Note:** Use `pnpm run deploy` (not `pnpm deploy`) — pnpm treats `deploy` as a built-in command.
 
@@ -107,7 +107,7 @@ All workers have OpenTelemetry observability enabled in `wrangler.jsonc`. Monito
 
 ## Security (v1.1.0+)
 
-- **Sanitized error responses**: The export-service and rate-limiter no longer leak internal `err.message` to clients — their `onError` handlers return generic messages with appropriate HTTP status codes. (The cas-service `onError` handler still includes `err.message` in its 500 body; sanitizing it is pending.)
+- **Sanitized error responses**: None of the three workers leaks internal error messages to clients — their `onError` handlers return generic messages with appropriate HTTP status codes. Under Hono 5 these handlers are middleware-style `(c) => …` functions that log the error from `c.error`.
 - **Timing-safe admin auth**: Admin key comparison uses timing-safe SHA-256 hashing + constant-time XOR comparison to prevent timing attacks.
 - **No information disclosure**: `prettyJSON` middleware removed from all workers to prevent verbose JSON output that could reveal internal structure.
 - **CORS hardening**: Origins validated against `ALLOWED_ORIGINS` environment variable. Requests from unlisted origins are rejected.

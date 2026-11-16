@@ -425,11 +425,11 @@ export default function ChaosTheoryPage() {
                       <div className="text-cyan-400 font-semibold">{t('rRange')}</div>
                       <div className="text-muted-foreground font-mono">
                         {bifurcationData
-                          .reduce((min, p) => (p.r < min ? p.r : min), bifurcationData[0]?.r ?? 0)
+                          .reduce((min, p) => Math.min(min, p.r), bifurcationData[0]?.r ?? 0)
                           .toFixed(2)}
                         {' – '}
                         {bifurcationData
-                          .reduce((max, p) => (p.r > max ? p.r : max), bifurcationData[0]?.r ?? 0)
+                          .reduce((max, p) => Math.max(max, p.r), bifurcationData[0]?.r ?? 0)
                           .toFixed(2)}
                       </div>
                     </div>

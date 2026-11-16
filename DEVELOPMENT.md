@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- **Node.js** 24+ (26 recommended; on this machine `C:\Program Files\nodejs\node.exe` is v26.8.1 — the old `C:\nvm4w` install no longer exists)
+- **Node.js** >= 26 (root `engines.node` `>=26.0.0`; Vercel builds on its latest 26.x; `.nvmrc`, CI and the Workers' `engines.node` use 27.0.0-alpha.0.1.0; on this machine `C:\Program Files\nodejs\node.exe` is v26.13.0 — the old `C:\nvm4w` install no longer exists)
 - **pnpm** 12 (the `packageManager` field in the root `package.json` pins the exact version -- do not restate it here)
 
 > [!NOTE]
