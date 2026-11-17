@@ -36,6 +36,8 @@ const PINNED: ReadonlyArray<readonly [string, string]> = [
   ['(2^3)^2', '(2^3)^2'],
   ['log(x, 2)', 'ln(x)/ln(2)'],
   ['tan(x) = 0', 'tan(x) = 0'],
+  ['"-2"^2', '"-2"^2'],
+  ['"3" + x', '"3" + x'],
 ];
 
 describe('formatAst (spec 3.1)', () => {
@@ -46,6 +48,16 @@ describe('formatAst (spec 3.1)', () => {
   it.each(PINNED)('round-trips %s structurally', (input) => {
     const ast = read(input);
     expect(read(formatAst(ast))).toEqual(ast);
+  });
+});
+
+describe('formatAst nested relations', () => {
+  it('keeps the grouping of a relation inside a relation', () => {
+    const relations = parseRelationSystem('(a == b) == c');
+    expect(relations).toHaveLength(1);
+    const [relation] = relations;
+    if (relation === undefined) throw new Error('no relation');
+    expect(parseRelationSystem(formatAst(relation))).toEqual(relations);
   });
 });
 

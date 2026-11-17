@@ -41,7 +41,9 @@ const wrap = (ast: ExpressionNode): string => `(${formatAst(ast)})`;
 
 export function formatAst(node: ExpressionNode): string {
   if (isConstantNode(node)) {
-    return typeof node.value === 'number' ? formatNumber(node.value) : String(node.value);
+    if (typeof node.value === 'number') return formatNumber(node.value);
+    // A mathjs string literal parses back to the same string constant; bare text would not.
+    return typeof node.value === 'string' ? JSON.stringify(node.value) : String(node.value);
   }
   if (isSymbolNode(node)) return node.name;
   if (isUnaryOperatorNode(node)) {
@@ -61,7 +63,8 @@ export function formatAst(node: ExpressionNode): string {
   if (isFunctionNode(node)) return `${node.fn}(${node.args.map(formatAst).join(', ')})`;
   if (isRelationalNode(node)) {
     const [left, right] = node.args;
-    return `${formatAst(left)} ${node.op} ${formatAst(right)}`;
+    const side = (n: ExpressionNode): string => (isRelationalNode(n) ? wrap(n) : formatAst(n));
+    return `${side(left)} ${node.op} ${side(right)}`;
   }
   return '';
 }
