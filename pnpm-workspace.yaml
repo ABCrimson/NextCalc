@@ -23,7 +23,7 @@ catalog:
   rxjs: "8.0.0-alpha.14"
   three: 0.187.0
   tsx: 4.23.15
-  typescript: "7.1.0-dev.20261116.1"
+  typescript: "7.1.0-dev.20261117.1"
   vitest: 5.1.0
   wrangler: 4.163.0
   zod: 4.6.7
@@ -78,13 +78,13 @@ minimumReleaseAgeExclude:
   - "@sentry/server-utils@11.13.0"
   - "@sentry/vercel-edge@11.13.0"
   - "@testing-library/user-event@14.6.12"
-  - "@typescript/typescript-darwin-arm64@7.1.0-dev.20261116.1"
-  - "@typescript/typescript-darwin-x64@7.1.0-dev.20261116.1"
-  - "@typescript/typescript-linux-arm@7.1.0-dev.20261116.1"
-  - "@typescript/typescript-linux-arm64@7.1.0-dev.20261116.1"
-  - "@typescript/typescript-linux-x64@7.1.0-dev.20261116.1"
-  - "@typescript/typescript-win32-arm64@7.1.0-dev.20261116.1"
-  - "@typescript/typescript-win32-x64@7.1.0-dev.20261116.1"
+  - "@typescript/typescript-darwin-arm64@7.1.0-dev.20261117.1"
+  - "@typescript/typescript-darwin-x64@7.1.0-dev.20261117.1"
+  - "@typescript/typescript-linux-arm@7.1.0-dev.20261117.1"
+  - "@typescript/typescript-linux-arm64@7.1.0-dev.20261117.1"
+  - "@typescript/typescript-linux-x64@7.1.0-dev.20261117.1"
+  - "@typescript/typescript-win32-arm64@7.1.0-dev.20261117.1"
+  - "@typescript/typescript-win32-x64@7.1.0-dev.20261117.1"
   - axe-core@4.14.1-canary.e80f6b7 || 4.14.1
   - miniflare@5.20261116.0-beta
   - minimatch@11.0.9
@@ -93,7 +93,7 @@ minimumReleaseAgeExclude:
   - playwright-core@1.66.0-alpha-2026-11-17
   - playwright@1.66.0-alpha-2026-11-17
   - sql-escaper@1.7.0
-  - typescript@7.1.0-dev.20261116.1
+  - typescript@7.1.0-dev.20261117.1
   - workerd@1.20261116.1
   - wrangler@4.163.0
   - graphql-subscriptions@3.1.0
