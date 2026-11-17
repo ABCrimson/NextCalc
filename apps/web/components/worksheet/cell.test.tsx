@@ -1,4 +1,4 @@
-import type { MathCell } from '@nextcalc/types';
+import type { MathCell } from '@nextcalc/contracts';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

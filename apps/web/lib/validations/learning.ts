@@ -70,7 +70,7 @@ export const MAX_WORKSHEET_CELLS_JSON_LENGTH = 512_000;
 export const SaveWorksheetSchema = z.object({
   worksheetId: z.string().optional(),
   title: z.string().min(1).max(255),
-  // JSON array written with worksheetJsonReplacer (@nextcalc/types), minimum "[]"
+  // JSON array written with worksheetJsonReplacer (@nextcalc/contracts), minimum "[]"
   cells: z.string().min(2).max(MAX_WORKSHEET_CELLS_JSON_LENGTH),
   expectedVersion: z.coerce.number().int().min(0).default(0),
 });

@@ -1,4 +1,4 @@
-import { MAX_WORKSHEET_CELLS, type WorksheetCell } from '@nextcalc/types';
+import { MAX_WORKSHEET_CELLS, type WorksheetCell } from '@nextcalc/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useWorksheetStore, type WorksheetDocument } from '@/lib/stores/worksheet-store';
 

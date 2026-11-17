@@ -1,6 +1,6 @@
 'use client';
 
-import { worksheetJsonReplacer } from '@nextcalc/types';
+import { worksheetJsonReplacer } from '@nextcalc/contracts';
 import { Loader2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';

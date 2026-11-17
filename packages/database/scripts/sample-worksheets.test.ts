@@ -10,7 +10,7 @@ import {
   type WorksheetCell,
   worksheetCellsSchema,
   worksheetJsonReplacer,
-} from '@nextcalc/types';
+} from '@nextcalc/contracts';
 import { SAMPLE_WORKSHEET_CONTENTS } from './sample-worksheets';
 
 /** The variable bindings the assignment cells of a sample record, by name. */

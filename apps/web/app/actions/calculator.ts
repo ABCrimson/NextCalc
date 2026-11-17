@@ -6,7 +6,7 @@
  */
 
 import { evaluate as mathEvaluate } from '@nextcalc/math-engine';
-import type { ComputeMode } from '@nextcalc/types';
+import type { ComputeMode } from '@/types/calculator';
 
 export interface CalculationResult {
   success: boolean;

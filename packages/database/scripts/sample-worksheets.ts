@@ -2,14 +2,14 @@
  * Cell contents of the sample worksheets that seed-samples.ts writes.
  *
  * Side-effect free, so tests can import it without opening a database. Every
- * worksheet is a bare array of cells in the shared shape of `@nextcalc/types`
+ * worksheet is a bare array of cells in the shared shape of `@nextcalc/contracts`
  * (`worksheetCellSchema`), the same shape the web editor stores, so a seeded
  * worksheet opens in the editor and saves back through the API unchanged.
  * Sample variables are bound by assignment cells (`a = 1`), one binding per
  * cell, the way the editor records them.
  */
 
-import type { MathCell, TextCell, WorksheetCell } from '@nextcalc/types';
+import type { MathCell, TextCell, WorksheetCell } from '@nextcalc/contracts';
 
 /** Fixed timestamp (2026-11-16T00:00:00Z) so re-seeding writes identical content. */
 const SEEDED_AT = Date.UTC(2026, 10, 16);

@@ -41,6 +41,7 @@ import {
   type SharePayload,
 } from '@/lib/share';
 import { cn } from '@/lib/utils';
+import type { ComputeMode } from '@/types/calculator';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -53,7 +54,7 @@ export interface ShareButtonProps {
   /** The evaluated result (stringified). Optional — omitted if no result yet. */
   readonly result?: string;
   /** Current calculator mode. */
-  readonly mode?: 'exact' | 'approximate';
+  readonly mode?: ComputeMode;
   /** Current angle mode. */
   readonly angle?: 'deg' | 'rad';
   /** Additional CSS class names for the trigger button wrapper. */

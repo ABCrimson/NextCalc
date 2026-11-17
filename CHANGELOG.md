@@ -7,6 +7,7 @@ All notable changes to NextCalc Pro are documented in this file.
 ### Changed
 - The GraphQL library moved from `apps/api` (`@nextcalc/api`) to `packages/graphql` (`@nextcalc/graphql`); apps/web still mounts it in-process at `/api/graphql`.
 - The GraphQL schema has one source, `packages/graphql/src/graphql/schema.ts`: web codegen reads it (`pnpm turbo run codegen`), and `schema.graphql` with its parity test is gone.
+- `packages/types` (`@nextcalc/types`) is now `packages/contracts` (`@nextcalc/contracts`): the Zod worksheet cell schemas shared by web, graphql and the database seed; the calculator-only types moved to `apps/web/types/calculator.ts`.
 
 ## [1.5.2] - 2026-07-11
 

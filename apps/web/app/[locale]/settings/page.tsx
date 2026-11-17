@@ -1,6 +1,5 @@
 'use client';
 
-import type { AngleMode } from '@nextcalc/types';
 import {
   Calculator,
   Download,
@@ -38,12 +37,11 @@ import {
 import { useSetThousandsSeparator, useThousandsSeparator } from '@/lib/stores/settings-store';
 import { setTheme, type ThemePreference, useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
+import type { AngleMode, ComputeMode } from '@/types/calculator';
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-
-type ComputeMode = 'exact' | 'approximate';
 
 /** Keys of the `settings` messages that describe a shortcut. */
 type ShortcutMessageKey =

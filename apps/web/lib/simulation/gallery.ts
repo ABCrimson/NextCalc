@@ -8,7 +8,11 @@
  * @module lib/simulation/gallery
  */
 
-import { type SimulationCell, type SimulationKind, simulationCellSchema } from '@nextcalc/types';
+import {
+  type SimulationCell,
+  type SimulationKind,
+  simulationCellSchema,
+} from '@nextcalc/contracts';
 
 /**
  * True when an unknown cell JSON blob is a valid simulation cell under the

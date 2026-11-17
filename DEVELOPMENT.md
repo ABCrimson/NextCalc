@@ -170,7 +170,7 @@ packages/
   plot-engine/ -> @nextcalc/plot-engine  (visualization engine)
   database/    -> @nextcalc/database     (Prisma schema + client)
   graphql/     -> @nextcalc/graphql      (GraphQL library, mounted by web at /api/graphql)
-  types/       -> @nextcalc/types        (shared TypeScript types)
+  contracts/   -> @nextcalc/contracts    (Zod schemas shared by web, graphql and the database seed)
   tsconfig/    -> @nextcalc/tsconfig     (shared tsconfig presets)
 ```
 
@@ -179,7 +179,7 @@ packages/
 ```typescript
 import { evaluateExpression } from '@nextcalc/math-engine';
 import { WebGL2DRenderer } from '@nextcalc/plot-engine';
-import type { CalculatorState } from '@nextcalc/types';
+import type { WorksheetCell } from '@nextcalc/contracts';
 import { prisma } from '@nextcalc/database';
 ```
 

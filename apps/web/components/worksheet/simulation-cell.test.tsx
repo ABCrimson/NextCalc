@@ -10,7 +10,7 @@
  * simple `fireEvent.change`.
  */
 
-import { SIMULATION_KINDS, type SimulationCell } from '@nextcalc/types';
+import { SIMULATION_KINDS, type SimulationCell } from '@nextcalc/contracts';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

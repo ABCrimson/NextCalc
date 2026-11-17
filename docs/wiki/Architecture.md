@@ -23,12 +23,12 @@ Browser Client (Next.js 16 + React 19.3)
 @nextcalc/web
   +-- @nextcalc/math-engine
   +-- @nextcalc/plot-engine
-  |     +-- @nextcalc/math-engine
   +-- @nextcalc/database
+  |     +-- @nextcalc/contracts   (dev: seed scripts)
   +-- @nextcalc/graphql
   |     +-- @nextcalc/database
-  |     +-- @nextcalc/types
-  +-- @nextcalc/types
+  |     +-- @nextcalc/contracts
+  +-- @nextcalc/contracts
 
 @nextcalc/cas-service     (standalone, uses mathjs)
 @nextcalc/export-service  (standalone, uses KaTeX + @cf-wasm/resvg + modern-pdf-lib)
@@ -40,12 +40,12 @@ Internal packages ship source (just-in-time packages) and have no build step: ev
 `transit` task keeps the `typecheck` and `test` caches keyed on the sources of a package's
 dependencies while those tasks run in parallel:
 
-- `@nextcalc/types` (no deps)
+- `@nextcalc/contracts` (depends on zod)
 - `@nextcalc/tsconfig` (shared tsconfig presets; a devDependency of every workspace, so a preset change invalidates every `typecheck` cache)
 - `@nextcalc/math-engine` (depends on mathjs)
-- `@nextcalc/database` (depends on Prisma + Neon adapter)
-- `@nextcalc/plot-engine` (depends on math-engine, Three.js)
-- `@nextcalc/graphql` (depends on database and types)
+- `@nextcalc/database` (depends on Prisma + Neon adapter; its seed scripts use contracts as a devDependency)
+- `@nextcalc/plot-engine` (depends on Three.js)
+- `@nextcalc/graphql` (depends on database and contracts)
 - `@nextcalc/web` (depends on all above; the only package with a build)
 
 ## Data Flow
@@ -79,7 +79,7 @@ Client --> Cloudflare Worker --> Rate Limit Check (Durable Object)
 
 | Decision | Rationale |
 |:---------|:----------|
-| Monorepo (pnpm + Turborepo) | Shared types, coordinated builds |
+| Monorepo (pnpm + Turborepo) | Shared contracts, coordinated builds |
 | Next.js App Router | Server Components, streaming, nested layouts |
 | OKLCH colors | Perceptually uniform, P3 gamut |
 | Prisma in shared package | Single schema, reusable across web and API |

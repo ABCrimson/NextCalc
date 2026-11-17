@@ -1,12 +1,12 @@
 'use client';
 
-import type { HistoryEntry } from '@nextcalc/types';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { AnimatePresence, m } from 'motion/react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { memo, useDeferredValue, useMemo, useRef } from 'react';
 import { Card } from '@/components/ui/card';
 import { formatResultWithSeparators, useThousandsSeparator } from '@/lib/stores/settings-store';
+import type { HistoryEntry } from '@/types/calculator';
 
 interface HistoryProps {
   entries: readonly HistoryEntry[];

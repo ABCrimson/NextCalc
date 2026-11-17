@@ -3,11 +3,11 @@
  * localStorage persistence.
  */
 
-import type { HistoryEntry } from '@nextcalc/types';
 import { act, renderHook } from '@testing-library/react';
 import { print } from 'graphql';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SAVE_CALCULATION_MUTATION } from '@/lib/graphql/operations';
+import type { HistoryEntry } from '@/types/calculator';
 
 const mockEvaluate = vi.fn();
 vi.mock('@/lib/workers/compute-manager', () => ({

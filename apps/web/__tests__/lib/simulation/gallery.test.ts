@@ -1,4 +1,4 @@
-import type { MathCell, SimulationCell, SimulationKind, TextCell } from '@nextcalc/types';
+import type { MathCell, SimulationCell, SimulationKind, TextCell } from '@nextcalc/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   filterGalleryWorksheets,
@@ -13,7 +13,7 @@ interface Worksheet {
 
 let nextId = 0;
 
-/** A simulation cell in the stored worksheet shape (`@nextcalc/types`). */
+/** A simulation cell in the stored worksheet shape (`@nextcalc/contracts`). */
 function simCell(sim: SimulationKind): SimulationCell {
   nextId += 1;
   return {

@@ -8,13 +8,13 @@
  * - deleteWorksheet: soft delete
  */
 
-import { prisma } from '@nextcalc/database';
 import {
   parseStoredWorksheetCells,
   type WorksheetCell,
   worksheetCellsSchema,
   worksheetJsonReviver,
-} from '@nextcalc/types';
+} from '@nextcalc/contracts';
+import { prisma } from '@nextcalc/database';
 import { revalidatePath } from 'next/cache';
 import { auth } from '@/auth';
 import type { ActionResult } from '@/lib/actions/types';

@@ -178,7 +178,7 @@ NextCalc/
 │   ├── plot-engine/           # GPU visualization engine
 │   ├── database/              # Prisma 8 shared package
 │   ├── graphql/               # GraphQL library (Apollo Server 5.5), mounted by web at /api/graphql
-│   ├── types/                 # Shared TypeScript types
+│   ├── contracts/             # Zod schemas shared by web, graphql and the database seed
 │   └── tsconfig/              # Shared tsconfig presets
 └── docs/                      # Documentation
 ```

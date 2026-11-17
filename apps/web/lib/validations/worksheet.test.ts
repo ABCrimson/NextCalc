@@ -2,7 +2,7 @@ import {
   variableBindingSchema,
   worksheetJsonReplacer,
   worksheetJsonReviver,
-} from '@nextcalc/types';
+} from '@nextcalc/contracts';
 import { describe, expect, it } from 'vitest';
 
 function roundTrip(value: unknown): unknown {

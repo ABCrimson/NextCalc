@@ -1,4 +1,4 @@
-import type { WorksheetCell } from '@nextcalc/types';
+import type { WorksheetCell } from '@nextcalc/contracts';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

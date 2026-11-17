@@ -1,6 +1,5 @@
 'use client';
 
-import type { CalculatorAction } from '@nextcalc/types';
 import { BarChart3, Sigma } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -16,6 +15,7 @@ import {
   useCalculatorState,
   useCalculatorStatus,
 } from '@/lib/stores/calculator-store';
+import type { CalculatorAction } from '@/types/calculator';
 import { Display } from './display';
 import { History } from './history';
 import { Keyboard } from './keyboard';

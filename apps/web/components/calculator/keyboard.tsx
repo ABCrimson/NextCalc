@@ -1,9 +1,9 @@
 'use client';
 
-import type { AngleMode, CalculatorAction } from '@nextcalc/types';
 import { m } from 'motion/react';
 import { type Messages, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useId, useRef } from 'react';
+import type { AngleMode, CalculatorAction } from '@/types/calculator';
 
 // ---------------------------------------------------------------------------
 // Types

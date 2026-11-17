@@ -30,8 +30,8 @@ packages/database/                      @ABCrimson
 # GraphQL library — schema, resolvers, dataloaders; mounted by apps/web at /api/graphql
 packages/graphql/                       @ABCrimson
 
-# Shared TypeScript types
-packages/types/                         @ABCrimson
+# Worksheet cell contract (Zod schemas shared by web, graphql and the database seed)
+packages/contracts/                     @ABCrimson
 
 # Shared TypeScript configuration — base, next, library and worker presets
 packages/tsconfig/                      @ABCrimson

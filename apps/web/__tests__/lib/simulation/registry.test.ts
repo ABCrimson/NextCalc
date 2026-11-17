@@ -1,4 +1,4 @@
-import { SIMULATION_KINDS } from '@nextcalc/types';
+import { SIMULATION_KINDS } from '@nextcalc/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PARAMS,

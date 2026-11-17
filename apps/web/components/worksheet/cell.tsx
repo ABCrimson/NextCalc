@@ -23,14 +23,14 @@
  *   - Reduced motion follows the app-wide MotionConfig reducedMotion=user
  */
 
-import { evaluate as evaluateExpr } from '@nextcalc/math-engine';
 import type {
   MathCell,
   PlotCell,
   TextCell,
   VariableBinding,
   WorksheetCell as WorksheetCellType,
-} from '@nextcalc/types';
+} from '@nextcalc/contracts';
+import { evaluate as evaluateExpr } from '@nextcalc/math-engine';
 import {
   AlertCircle,
   AlignLeft,

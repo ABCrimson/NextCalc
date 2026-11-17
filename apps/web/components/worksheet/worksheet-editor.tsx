@@ -22,7 +22,7 @@
  *     under the key "worksheet-storage" after every mutation.
  */
 
-import { MAX_WORKSHEET_CELLS, type WorksheetCell } from '@nextcalc/types';
+import { MAX_WORKSHEET_CELLS, type WorksheetCell } from '@nextcalc/contracts';
 import {
   AlignLeft,
   BookOpen,

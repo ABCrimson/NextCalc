@@ -31,9 +31,9 @@
  * (modern-pdf-lib WASM in workerd is already known-blocked upstream).
  */
 
+import { SIMULATION_KINDS, type SimulationCell, type SimulationKind } from '@nextcalc/contracts';
 import { LorenzAttractor } from '@nextcalc/math-engine/chaos';
 import { detectBestBackend, type RenderBackend } from '@nextcalc/plot-engine';
-import { SIMULATION_KINDS, type SimulationCell, type SimulationKind } from '@nextcalc/types';
 import { AlertCircle, Info, Loader2, Pause, Play, RotateCcw, X, Zap } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import {

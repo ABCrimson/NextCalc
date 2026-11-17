@@ -9,7 +9,7 @@
  * @see https://zod.dev
  */
 
-import { MAX_WORKSHEET_CELLS, parseStoredWorksheetCells } from '@nextcalc/types';
+import { MAX_WORKSHEET_CELLS, parseStoredWorksheetCells } from '@nextcalc/contracts';
 import { z } from 'zod';
 import { ValidationError } from './errors';
 
@@ -54,7 +54,7 @@ export type UpdateUserProfileInput = z.infer<typeof updateUserProfileSchema>;
 
 /**
  * A worksheet's `content` in its stored form: a JSON array of cells in the
- * shape of `@nextcalc/types` `worksheetCellSchema`, with bigint and
+ * shape of `@nextcalc/contracts` `worksheetCellSchema`, with bigint and
  * non-finite variable values tagged by `worksheetJsonReplacer`. It is checked
  * in its decoded form and kept as sent, so the tags survive into the jsonb
  * column and the web editor reads the row back unchanged.
@@ -70,7 +70,7 @@ const storedWorksheetContentSchema = z
     }
   })
   .describe(
-    `Worksheet cell array (@nextcalc/types worksheetCellSchema), at most ${MAX_WORKSHEET_CELLS} cells`,
+    `Worksheet cell array (@nextcalc/contracts worksheetCellSchema), at most ${MAX_WORKSHEET_CELLS} cells`,
   );
 
 export const createWorksheetSchema = z.object({

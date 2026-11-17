@@ -238,7 +238,7 @@ export const typeDefs = gql`
     title: String!
     description: String
 
-    "Worksheet cells: a JSON array of cells in the shape of the @nextcalc/types worksheetCellSchema (discriminated on kind), at most 1000 cells; bigint and non-finite variable values carry the $bigint / $number tags of worksheetJsonReplacer"
+    "Worksheet cells: a JSON array of cells in the shape of the @nextcalc/contracts worksheetCellSchema (discriminated on kind), at most 1000 cells; bigint and non-finite variable values carry the $bigint / $number tags of worksheetJsonReplacer"
     content: JSON!
     visibility: WorksheetVisibility!
     views: Int!
@@ -494,7 +494,7 @@ export const typeDefs = gql`
     title: String!
     description: String
 
-    "Worksheet cells: a JSON array of cells in the shape of the @nextcalc/types worksheetCellSchema (discriminated on kind), at most 1000 cells; bigint and non-finite variable values carry the $bigint / $number tags of worksheetJsonReplacer"
+    "Worksheet cells: a JSON array of cells in the shape of the @nextcalc/contracts worksheetCellSchema (discriminated on kind), at most 1000 cells; bigint and non-finite variable values carry the $bigint / $number tags of worksheetJsonReplacer"
     content: JSON!
     visibility: WorksheetVisibility = PRIVATE
     folderId: ID
@@ -507,7 +507,7 @@ export const typeDefs = gql`
     title: String
     description: String
 
-    "Worksheet cells: a JSON array of cells in the shape of the @nextcalc/types worksheetCellSchema (discriminated on kind), at most 1000 cells; bigint and non-finite variable values carry the $bigint / $number tags of worksheetJsonReplacer"
+    "Worksheet cells: a JSON array of cells in the shape of the @nextcalc/contracts worksheetCellSchema (discriminated on kind), at most 1000 cells; bigint and non-finite variable values carry the $bigint / $number tags of worksheetJsonReplacer"
     content: JSON
     visibility: WorksheetVisibility
     folderId: ID

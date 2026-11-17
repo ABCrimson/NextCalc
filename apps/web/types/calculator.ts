@@ -13,7 +13,7 @@ export interface CalculatorState {
   readonly current: string;
   readonly result: number | string | null;
   readonly history: readonly HistoryEntry[];
-  readonly mode: 'exact' | 'approximate';
+  readonly mode: ComputeMode;
   /** Current angle mode for trig functions. Defaults to 'deg'. */
   readonly angleMode: AngleMode;
   /** Stored memory value. Null means the memory register is empty. */
@@ -33,7 +33,7 @@ export type CalculatorAction =
   | { readonly type: 'BUTTON_CLICK'; readonly payload: string }
   | { readonly type: 'CLEAR' }
   | { readonly type: 'EVALUATE' }
-  | { readonly type: 'SET_MODE'; readonly payload: 'exact' | 'approximate' }
+  | { readonly type: 'SET_MODE'; readonly payload: ComputeMode }
   | { readonly type: 'SET_ANGLE_MODE'; readonly payload: AngleMode }
   | { readonly type: 'MEMORY_ADD' }
   | { readonly type: 'MEMORY_RECALL' }

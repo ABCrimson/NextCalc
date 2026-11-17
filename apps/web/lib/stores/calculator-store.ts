@@ -9,7 +9,6 @@
  * @see https://immerjs.github.io/immer/
  */
 
-import type { CalculatorAction, CalculatorState, HistoryEntry } from '@nextcalc/types';
 import { print } from 'graphql';
 import type { WritableDraft } from 'immer';
 import { create } from 'zustand';
@@ -18,6 +17,7 @@ import { immer } from 'zustand/middleware/immer';
 import type { SaveCalculationMutationVariables } from '@/lib/graphql/generated/graphql';
 import { SAVE_CALCULATION_MUTATION } from '@/lib/graphql/operations';
 import { getComputeManager } from '@/lib/workers/compute-manager';
+import type { CalculatorAction, CalculatorState, HistoryEntry } from '@/types/calculator';
 
 /** The codegen SaveCalculation document as the query string sent over fetch. */
 const SAVE_CALCULATION_QUERY = print(SAVE_CALCULATION_MUTATION);

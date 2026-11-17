@@ -11,8 +11,10 @@
  * @module lib/share
  */
 
+import type { ComputeMode } from '@/types/calculator';
+
 /** Canonical calculator modes that may appear in shared URLs. */
-export type ShareMode = 'exact' | 'approximate';
+export type ShareMode = ComputeMode;
 
 /** Canonical angle modes that may appear in shared URLs. */
 export type ShareAngleMode = 'deg' | 'rad';

@@ -1,7 +1,7 @@
-import type { HistoryEntry } from '@nextcalc/types';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSettingsStore } from '@/lib/stores/settings-store';
+import type { HistoryEntry } from '@/types/calculator';
 import { History } from './history';
 
 const intl = vi.hoisted(() => ({ locale: 'en' }));

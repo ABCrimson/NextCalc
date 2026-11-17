@@ -8,7 +8,7 @@
  * operating on in-memory data.
  */
 
-import { worksheetJsonReplacer } from '@nextcalc/types';
+import { worksheetJsonReplacer } from '@nextcalc/contracts';
 import { describe, expect, it } from 'vitest';
 import { ValidationError } from '../../lib/errors';
 import {
@@ -49,7 +49,7 @@ function fakeCuid(): string {
   return 'tz4a98xxat96iws9zmbrgj3a';
 }
 
-/** A text cell in the stored worksheet shape (`@nextcalc/types`). */
+/** A text cell in the stored worksheet shape (`@nextcalc/contracts`). */
 function textCell(id: string, content = 'notes') {
   return { id, kind: 'text', content, createdAt: 1, updatedAt: 1 };
 }

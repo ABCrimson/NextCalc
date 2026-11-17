@@ -14,13 +14,13 @@
  * @module lib/simulation/registry
  */
 
-import { SIMULATION_KINDS, type SimulationKind } from '@nextcalc/types';
+import { SIMULATION_KINDS, type SimulationKind } from '@nextcalc/contracts';
 import type { Messages } from 'next-intl';
 import type { FieldEquationType } from '@/app/[locale]/solver/ode/GpuDirectionField';
 import { INITIAL_CONDITION_TYPES } from './initial-conditions';
 
 // ---------------------------------------------------------------------------
-// Kinds (SIMULATION_KINDS and SimulationKind come from @nextcalc/types, shared
+// Kinds (SIMULATION_KINDS and SimulationKind come from @nextcalc/contracts, shared
 // with the worksheet cell schema)
 // ---------------------------------------------------------------------------
 

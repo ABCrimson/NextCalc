@@ -10,7 +10,7 @@
  * Every step looks rows up by a natural key first, so re-running the script
  * leaves existing rows in place instead of failing or duplicating them. The
  * worksheet cells come from sample-worksheets.ts, in the shared cell shape of
- * `@nextcalc/types`; a worksheet that already exists keeps its stored content.
+ * `@nextcalc/contracts`; a worksheet that already exists keeps its stored content.
  *
  * The script refuses to run unless DATABASE_URL points at a local host. The
  * shared client uses the Neon serverless driver, which dials wss://<host>/v2 and
@@ -22,8 +22,8 @@
  *   pnpm db:seed:samples -- --allow-remote-database   # Neon development branch
  */
 
+import type { WorksheetCell } from '@nextcalc/contracts';
 import type { Prisma } from '@nextcalc/database';
-import type { WorksheetCell } from '@nextcalc/types';
 import { SAMPLE_WORKSHEET_CONTENTS } from './sample-worksheets';
 import { ALLOW_REMOTE_FLAG, openSeedDatabase } from './seed-env';
 

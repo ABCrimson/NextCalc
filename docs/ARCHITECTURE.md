@@ -39,12 +39,12 @@ graph TB
 @nextcalc/web
   ├── @nextcalc/math-engine
   ├── @nextcalc/plot-engine
-  │     └── @nextcalc/math-engine
   ├── @nextcalc/database
+  │     └── @nextcalc/contracts   (dev: seed scripts)
   ├── @nextcalc/graphql
   │     ├── @nextcalc/database
-  │     └── @nextcalc/types
-  └── @nextcalc/types
+  │     └── @nextcalc/contracts
+  └── @nextcalc/contracts
 
 @nextcalc/cas-service     (standalone, uses mathjs directly)
 @nextcalc/export-service  (standalone, uses KaTeX + resvg + modern-pdf-lib)
@@ -56,12 +56,12 @@ Internal packages ship source (just-in-time packages) and have no build step: ev
 `transit` task keeps the `typecheck` and `test` caches keyed on the sources of a package's
 dependencies while those tasks run in parallel:
 
-- `@nextcalc/types` (no deps)
+- `@nextcalc/contracts` (depends on zod)
 - `@nextcalc/tsconfig` (shared tsconfig presets; a devDependency of every workspace, so a preset change invalidates every `typecheck` cache)
 - `@nextcalc/math-engine` (depends on mathjs)
-- `@nextcalc/database` (depends on Prisma + Neon adapter)
-- `@nextcalc/plot-engine` (depends on math-engine, Three.js)
-- `@nextcalc/graphql` (depends on database and types)
+- `@nextcalc/database` (depends on Prisma + Neon adapter; its seed scripts use contracts as a devDependency)
+- `@nextcalc/plot-engine` (depends on Three.js)
+- `@nextcalc/graphql` (depends on database and contracts)
 - `@nextcalc/web` (depends on all above; the only package with a build)
 
 ## Package Descriptions
@@ -142,11 +142,11 @@ GraphQL library mounted in-process by the Next.js app (`apps/web`) through route
 
 **Tech:** Apollo Server 5.5, GraphQL 17, DataLoader 2.2, Zod, TypeScript 7 native
 
-### @nextcalc/types
+### @nextcalc/contracts
 
-Shared TypeScript type definitions used across the monorepo.
+Zod schemas and the types inferred from them for the worksheet cell contract shared by web, graphql and the database seed.
 
-**Exports:** `CalculatorState`, `HistoryEntry`, `CalculatorAction`, `AngleMode`, `ComputeMode` (all from `src/calculator.ts`, re-exported via `src/index.ts`).
+**Exports:** `worksheetCellSchema`, `worksheetCellsSchema`, the per-kind cell schemas, `SIMULATION_KINDS`, `MAX_WORKSHEET_CELLS`, `worksheetJsonReplacer` / `worksheetJsonReviver`, `parseStoredWorksheetCells` and the inferred `WorksheetCell` types (all from `src/worksheet.ts`, re-exported via `src/index.ts`). The calculator-only types live in `apps/web/types/calculator.ts`.
 
 ### Cloudflare Workers
 
@@ -296,7 +296,7 @@ The canonical, up-to-date list of DataLoaders and what each batches lives in [do
 
 | Decision | Rationale |
 |----------|-----------|
-| Monorepo (pnpm + Turborepo) | Shared types, coordinated builds, single version control |
+| Monorepo (pnpm + Turborepo) | Shared contracts, coordinated builds, single version control |
 | Next.js App Router | Server Components, streaming, nested layouts |
 | OKLCH colors | Perceptually uniform, P3 gamut, better than HSL for design |
 | Prisma in shared package | Single schema, reusable across web and API |

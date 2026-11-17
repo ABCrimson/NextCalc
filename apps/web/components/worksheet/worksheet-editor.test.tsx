@@ -5,7 +5,7 @@
  * mocked with a promise the test resolves, so the pending window is observable.
  */
 
-import { MAX_WORKSHEET_CELLS } from '@nextcalc/types';
+import { MAX_WORKSHEET_CELLS } from '@nextcalc/contracts';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

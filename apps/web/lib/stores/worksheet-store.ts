@@ -20,7 +20,7 @@ import {
   worksheetCellSchema,
   worksheetJsonReplacer,
   worksheetJsonReviver,
-} from '@nextcalc/types';
+} from '@nextcalc/contracts';
 import { create } from 'zustand';
 import { createJSONStorage, devtools, persist } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';

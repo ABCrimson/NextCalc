@@ -29,7 +29,7 @@
 
 'use client';
 
-import { parseStoredWorksheetCells, type WorksheetCell } from '@nextcalc/types';
+import { parseStoredWorksheetCells, type WorksheetCell } from '@nextcalc/contracts';
 import { print } from 'graphql';
 import { useCallback, useEffect, useRef } from 'react';
 import { WORKSHEET_SYNC_QUERY, WORKSHEET_UPDATED_SUBSCRIPTION } from '@/lib/graphql/operations';
