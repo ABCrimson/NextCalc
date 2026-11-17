@@ -75,7 +75,8 @@ export function startBudget(budgetMs: number, now: () => number): BudgetClock {
   let spent = false; // latched: once the budget is hit, it stays hit (spec 3.7)
   return {
     exhausted: () => {
-      spent ||= now() - start >= budgetMs;
+      const hit = now() - start >= budgetMs; // read once per call, even when already latched
+      spent ||= hit;
       return spent;
     },
     elapsed: () => now() - start,
