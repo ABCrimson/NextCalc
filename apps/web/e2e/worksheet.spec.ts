@@ -44,14 +44,13 @@ test.describe('Worksheet Page', () => {
   });
 
   test('worksheet editor area is visible', async ({ page }) => {
-    // The WorksheetClientWrapper dynamically loads the editor
-    // Look for any cell interface, input, or the editor container
+    // WorksheetClientWrapper loads the editor with a dynamic import (ssr: false), so the first cell
+    // interface arrives after hydration: the timeout covers that load. The assertion is on the
+    // editor alone: `main` is visible before the editor exists and would prove nothing.
     const editor = page
       .locator('[data-testid="worksheet-editor"], [role="textbox"], textarea, .worksheet-cell')
       .first();
-    // Give extra time since this is a dynamic import with ssr: false. Either the
-    // editor itself becomes visible, or at minimum the worksheet main container does.
-    await expect(editor.or(page.locator('main'))).toBeVisible({ timeout: 15000 });
+    await expect(editor).toBeVisible({ timeout: 15000 });
   });
 
   test('page has proper background elements', async ({ page }) => {
