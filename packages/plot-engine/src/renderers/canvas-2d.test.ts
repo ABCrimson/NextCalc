@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
+import { resolveTheme } from '../scene/theme';
 import type {
   AxisConfig,
   Plot2DCartesianConfig,
   Plot2DParametricConfig,
   Plot2DPolarConfig,
 } from '../types/index';
+import { parseColor } from '../utils/color';
 import { CartesianSampleCache } from '../utils/sample-cache';
 import { Canvas2DRenderer } from './canvas-2d';
 
@@ -278,5 +280,83 @@ describe('Canvas2DRenderer parametric sampling (plot-engine-20)', () => {
       .map(({ args }) => args[0] as number);
     expect(xs.length).toBeGreaterThan(1001);
     for (let i = 1; i < xs.length; i++) expect(xs[i]!).toBeGreaterThan(xs[i - 1]!);
+  });
+});
+
+describe('Canvas2DRenderer theme and line widths (plot-engine-18, plot-engine-29)', () => {
+  /** A 2D context stand-in that logs every call and every property write in order. */
+  function styleRecorder() {
+    const log: Array<{ op: string; value: unknown }> = [];
+    const ctx = new Proxy({} as Record<string | symbol, unknown>, {
+      get: (_target, key) =>
+        typeof key === 'string'
+          ? (...args: unknown[]) => {
+              log.push({ op: key, value: args });
+              return key === 'measureText' ? { width: 0 } : undefined;
+            }
+          : undefined,
+      set: (_target, key, value) => {
+        log.push({ op: `set:${String(key)}`, value });
+        return true;
+      },
+    });
+    return { ctx: ctx as unknown as CanvasRenderingContext2D, log };
+  }
+
+  async function render(config: Plot2DCartesianConfig) {
+    const { ctx, log } = styleRecorder();
+    const canvas = {
+      width: 800,
+      height: 600,
+      getContext: () => ctx,
+    } as unknown as HTMLCanvasElement;
+    const renderer = new Canvas2DRenderer(canvas);
+    await renderer.initialize();
+    renderer.render(config);
+    return log;
+  }
+
+  const config = (
+    functions: Plot2DCartesianConfig['functions'],
+    theme?: 'dark' | 'light',
+  ): Plot2DCartesianConfig => ({
+    type: '2d-cartesian',
+    functions,
+    viewport: { xMin: -5, xMax: 5, yMin: -5, yMax: 5 },
+    xAxis: noGridAxis(1),
+    yAxis: noGridAxis(1),
+    ...(theme ? { theme } : {}),
+  });
+
+  /** The strokeStyle and lineWidth in force at the last stroke(). */
+  function lastStroke(log: Array<{ op: string; value: unknown }>) {
+    const at = log.map(({ op }) => op).lastIndexOf('stroke');
+    const before = log.slice(0, at);
+    const style = before.findLast(({ op }) => op === 'set:strokeStyle')!.value as string;
+    const width = before.findLast(({ op }) => op === 'set:lineWidth')!.value as number;
+    return { style, width };
+  }
+
+  it('strokes a user colour verbatim at the style width', async () => {
+    const log = await render(
+      config([{ fn: (x) => x, style: { line: { color: '#808080', width: 4 } } }]),
+    );
+    const { style, width } = lastStroke(log);
+    expect(parseColor(style)).toEqual({ r: 128 / 255, g: 128 / 255, b: 128 / 255, a: 1 });
+    expect(width).toBe(4);
+  });
+
+  it('strokes a series without a colour in the theme palette colour, 2 px wide', async () => {
+    const log = await render(config([{ fn: (x) => x }]));
+    const { style, width } = lastStroke(log);
+    expect(parseColor(style)).toEqual(parseColor(resolveTheme({}).palette[0]!));
+    expect(width).toBe(2);
+  });
+
+  it.each(['dark', 'light'] as const)('clears to the %s theme background', async (theme) => {
+    const log = await render(config([], theme));
+    const fill = log.find(({ op }) => op === 'set:fillStyle')!.value as string;
+    expect(parseColor(fill)).toEqual(resolveTheme({ theme }).background);
+    expect(log.find(({ op }) => op === 'fillRect')).toBeDefined();
   });
 });

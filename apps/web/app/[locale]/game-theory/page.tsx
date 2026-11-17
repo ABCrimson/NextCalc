@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { analyzeGame as analyzePayoffs, type GameAnalysis } from './analyze';
 import { PRESETS_2x2, PRESETS_3x3, type Preset, type PresetKey } from './presets';
 
@@ -298,24 +298,32 @@ export default function GameTheoryPage() {
                 <CardDescription>{t('gameSetupDesc')}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-5">
-                {/* Matrix size tabs */}
+                {/* Matrix size */}
                 <div className="space-y-2">
-                  <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    {t('matrixSize')}
-                  </Label>
-                  <Tabs
-                    value={gridSize.toString()}
-                    onValueChange={(v) => changeGridSize(Number(v) as 2 | 3)}
+                  <p
+                    id="matrix-size-label"
+                    className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
                   >
-                    <TabsList className="grid w-full grid-cols-2 bg-muted/50 border border-border">
-                      <TabsTrigger value="2" className="text-sm">
-                        {t('twoByTwo')}
-                      </TabsTrigger>
-                      <TabsTrigger value="3" className="text-sm">
-                        {t('threeByThree')}
-                      </TabsTrigger>
-                    </TabsList>
-                  </Tabs>
+                    {t('matrixSize')}
+                  </p>
+                  <ToggleGroup
+                    type="single"
+                    value={gridSize.toString()}
+                    // Re-pressing the current item reports ''; the group keeps its value.
+                    onValueChange={(v) => {
+                      if (v === '2') changeGridSize(2);
+                      else if (v === '3') changeGridSize(3);
+                    }}
+                    aria-labelledby="matrix-size-label"
+                    className="grid w-full grid-cols-2 bg-muted/50 border border-border"
+                  >
+                    <ToggleGroupItem value="2" className="text-sm">
+                      {t('twoByTwo')}
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="3" className="text-sm">
+                      {t('threeByThree')}
+                    </ToggleGroupItem>
+                  </ToggleGroup>
                 </div>
 
                 {/* Preset list */}

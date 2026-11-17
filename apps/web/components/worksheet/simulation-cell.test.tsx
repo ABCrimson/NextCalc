@@ -10,11 +10,11 @@
  * simple `fireEvent.change`.
  */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { SIMULATION_KINDS, type SimulationCell } from '@nextcalc/types';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_PARAMS } from '@/lib/simulation/registry';
-import type { SimulationCell } from '@/lib/stores/worksheet-store';
+import { DEFAULT_PARAMS, SIM_REGISTRY } from '@/lib/simulation/registry';
 import { useWorksheetStore } from '@/lib/stores/worksheet-store';
 import { SimulationCellContent } from './simulation-cell';
 
@@ -131,6 +131,26 @@ describe('SimulationCellContent', () => {
 
   afterEach(() => {
     getStore().resetWorksheet();
+  });
+
+  it('picks the simulation kind from a named radio group whose radios control no panel', () => {
+    const cell = addSimulationCell(); // default kind: pde-heat
+    render(<SimulationCellContent cell={cell} cellIndex={0} />);
+
+    const group = screen.getByRole('radiogroup', { name: 'label' });
+    const radios = within(group).getAllByRole('radio');
+    expect(radios.map((radio) => radio.textContent)).toEqual(
+      SIMULATION_KINDS.map((kind) => SIM_REGISTRY[kind].labelKey),
+    );
+    for (const radio of radios) {
+      expect(radio).not.toHaveAttribute('aria-controls');
+    }
+    expect(
+      within(group).getByRole('radio', { name: SIM_REGISTRY['pde-heat'].labelKey }),
+    ).toBeChecked();
+
+    fireEvent.click(within(group).getByRole('radio', { name: SIM_REGISTRY.lorenz.labelKey }));
+    expect(readCell(cell.id).sim).toBe('lorenz');
   });
 
   it('renders one slider per param spec declared in SIM_REGISTRY for the cell kind', async () => {

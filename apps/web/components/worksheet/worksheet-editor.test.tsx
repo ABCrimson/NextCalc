@@ -5,7 +5,8 @@
  * mocked with a promise the test resolves, so the pending window is observable.
  */
 
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { MAX_WORKSHEET_CELLS } from '@nextcalc/types';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { setWorksheetVisibility } from '@/app/actions/worksheet';
@@ -157,5 +158,30 @@ describe('WorksheetEditor add-cell strips', () => {
       'math',
       'plot',
     ]);
+  });
+});
+
+describe('WorksheetEditor cell limit', () => {
+  it('tells the user when the worksheet is full instead of dropping the click silently', async () => {
+    const { addCell } = useWorksheetStore.getState();
+    while (useWorksheetStore.getState().worksheet.cells.length < MAX_WORKSHEET_CELLS) {
+      if (addCell('text') === null) throw new Error('addCell refused a cell below the limit');
+    }
+    render(<WorksheetEditor />);
+    const status = screen.getByRole('status', { name: '' });
+    expect(status).toBeEmptyDOMElement();
+
+    const top = screen.getByRole('toolbar', { name: 'Add cell at the beginning' });
+    fireEvent.click(within(top).getByRole('button', { name: 'Add text cell' }));
+
+    expect(useWorksheetStore.getState().worksheet.cells).toHaveLength(MAX_WORKSHEET_CELLS);
+    expect(status).toHaveTextContent(
+      `limits.cells:${JSON.stringify({ max: MAX_WORKSHEET_CELLS })}`,
+    );
+
+    const first = useWorksheetStore.getState().worksheet.cells[0];
+    if (!first) throw new Error('cell missing');
+    act(() => useWorksheetStore.getState().deleteCell(first.id));
+    expect(status).toBeEmptyDOMElement();
   });
 });

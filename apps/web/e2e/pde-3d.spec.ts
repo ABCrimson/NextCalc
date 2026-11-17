@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { message } from './messages';
 
 test.describe('PDE 3D Solver Page', () => {
   test.beforeEach(async ({ page }) => {
@@ -16,11 +17,12 @@ test.describe('PDE 3D Solver Page', () => {
   });
 
   test('equation selector is present', async ({ page }) => {
-    // The 3D PDE page has equation type selection (tabs or buttons)
-    const equationSelector = page
-      .getByRole('tab')
-      .or(page.getByRole('button', { name: /heat|wave/i }));
-    await expect(equationSelector.first()).toBeVisible({ timeout: 10000 });
+    // The 3D PDE page selects the equation with a radio group
+    const equation = page.getByRole('radiogroup', { name: message('pde.3d.equation') });
+    await expect(equation.getByRole('radio', { name: message('pde.heat') })).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(equation.getByRole('radio', { name: message('pde.wave') })).toBeVisible();
   });
 
   test('canvas element is present for 3D rendering', async ({ page }) => {

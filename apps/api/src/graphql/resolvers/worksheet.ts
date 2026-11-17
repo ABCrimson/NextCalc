@@ -407,7 +407,7 @@ export const worksheetResolvers = {
         data: {
           title: input.title,
           ...(input.description !== undefined ? { description: input.description } : {}),
-          content: input.content as object,
+          content: input.content,
           visibility: input.visibility || 'PRIVATE',
           ...(input.folderId !== undefined ? { folderId: input.folderId } : {}),
           userId: user.id,
@@ -472,7 +472,7 @@ export const worksheetResolvers = {
         data: {
           ...(input.title !== undefined ? { title: input.title } : {}),
           ...(input.description !== undefined ? { description: input.description } : {}),
-          ...(input.content !== undefined ? { content: input.content as object } : {}),
+          ...(input.content !== undefined ? { content: input.content } : {}),
           ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
           ...(input.folderId !== undefined ? { folderId: input.folderId } : {}),
           // Optimistic-concurrency revision — schema documents version as

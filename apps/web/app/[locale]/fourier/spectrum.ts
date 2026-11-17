@@ -30,7 +30,7 @@ export interface SpectrumResult {
   phases: number[];
   /** Spacing between adjacent bins in Hz. */
   binWidth: number;
-  /** Number of points the transform ran on (the FFT pads to a power of two). */
+  /** Number of points the transform ran on (the input length). */
   transformLength: number;
 }
 
@@ -97,10 +97,9 @@ export function generateSignal(
 /**
  * Single-sided amplitude spectrum of a real signal.
  *
- * The FFT zero-pads to the next power of two `n`, so its bins sit at
- * `k · fs / n`; the DFT runs on the signal as given, with bins at `k · fs / L`.
- * Both are scaled by the original length `L` (the number of non-zero samples),
- * so a sinusoid of amplitude A centred on a bin reads A, and the DC bin is not doubled.
+ * The FFT and the DFT both run on the signal as given (length `n`), with bins at
+ * `k · fs / n`, so the two agree to rounding error. Both are scaled by `n`, so a
+ * sinusoid of amplitude A centred on a bin reads A, and the DC bin is not doubled.
  */
 export function computeSpectrum(
   inputSignal: number[],
@@ -117,7 +116,7 @@ export function computeSpectrum(
   if (algo === 'fft') {
     const result = fft(inputSignal, sampleRate);
     const n = result.frequencies.length;
-    const half = n / 2;
+    const half = Math.ceil(n / 2);
     return {
       frequencies: result.frequencies.slice(0, half),
       magnitudes: result.magnitude.slice(0, half).map((mag, k) => mag * scale(k)),
@@ -128,7 +127,7 @@ export function computeSpectrum(
   }
 
   const bins = dft(inputSignal);
-  const half = Math.floor(length / 2);
+  const half = Math.ceil(length / 2);
   const frequencies: number[] = [];
   const magnitudes: number[] = [];
   const phases: number[] = [];

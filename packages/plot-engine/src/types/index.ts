@@ -3,6 +3,8 @@
  * @module types
  */
 
+import type { PlotTheme } from '../scene/theme';
+
 /** 2D point in Cartesian coordinates */
 export interface Point2D {
   x: number;
@@ -55,7 +57,9 @@ export type Color = string | { r: number; g: number; b: number; a?: number };
 
 /** Line style options */
 export interface LineStyle {
+  /** Line width in canvas (backing-store) pixels, on every 2D backend */
   width: number;
+  /** Line colour, drawn exactly as given */
   color: Color;
   opacity?: number;
 }
@@ -110,6 +114,8 @@ export interface Plot2DCartesianConfig {
   viewport: Omit<Viewport, 'zMin' | 'zMax'>;
   xAxis: AxisConfig;
   yAxis: AxisConfig;
+  /** Colour scheme the plot is drawn in (default `'dark'`); see `scene/theme`. */
+  theme?: PlotTheme;
   title?: string;
 }
 
@@ -125,6 +131,8 @@ export interface Plot2DPolarConfig {
   rRange: { min: number; max: number };
   /** Center offset for panning the polar plot (defaults to {x:0, y:0}) */
   center?: { x: number; y: number };
+  /** Colour scheme the plot is drawn in (default `'dark'`); see `scene/theme`. */
+  theme?: PlotTheme;
   title?: string;
 }
 
@@ -139,6 +147,8 @@ export interface Plot2DParametricConfig {
   }>;
   tRange: { min: number; max: number };
   viewport: Omit<Viewport, 'zMin' | 'zMax'>;
+  /** Colour scheme the plot is drawn in (default `'dark'`); see `scene/theme`. */
+  theme?: PlotTheme;
   title?: string;
 }
 
@@ -247,6 +257,8 @@ export interface Plot2DRelationConfig {
   resolution?: { x: number; y: number };
   xAxis?: AxisConfig;
   yAxis?: AxisConfig;
+  /** Colour scheme the plot is drawn in (default `'dark'`); see `scene/theme`. */
+  theme?: PlotTheme;
   title?: string;
 }
 
@@ -290,6 +302,8 @@ export interface Plot2DVectorFieldConfig {
   xAxis?: AxisConfig;
   /** Y-axis configuration */
   yAxis?: AxisConfig;
+  /** Colour scheme the plot is drawn in (default `'dark'`); see `scene/theme`. */
+  theme?: PlotTheme;
   title?: string;
 }
 
@@ -313,7 +327,7 @@ export interface Plot3DParametricCurveConfig {
   /** Visual styling */
   style?: {
     line?: {
-      /** Line width (limited by WebGL) */
+      /** Line width in CSS pixels (default 2) */
       width?: number;
       /** Line color */
       color?: string;

@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Link } from '@/i18n/navigation';
 import { TOPICS, type TopicDefinition } from '@/lib/learn/topics';
-import { useBookmarksStore } from '@/lib/stores/bookmarks-store';
+import { useBookmarksStore, useIsBookmarked } from '@/lib/stores/bookmarks-store';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -233,7 +233,7 @@ function TopicCard({ definition, definitionCount, shouldReduceMotion }: TopicCar
   const href = `/learn/${slug}`;
   const bookmarkId = `topic:${slug}`;
   const toggleBookmark = useBookmarksStore((s) => s.toggleBookmark);
-  const isBookmarked = useBookmarksStore((s) => s.bookmarks.some((b) => b.id === bookmarkId));
+  const isBookmarked = useIsBookmarked(bookmarkId);
 
   const hoverProps = shouldReduceMotion ? {} : { whileHover: { scale: 1.025, y: -3 } as const };
 
@@ -306,15 +306,24 @@ function TopicCard({ definition, definitionCount, shouldReduceMotion }: TopicCar
           <CardContent>
             <ul className="space-y-2" aria-label={t('availableContent', { topic })}>
               <li className="flex items-center gap-2 text-sm">
-                <CheckCircle2 className="size-4 text-green-400 shrink-0" aria-hidden="true" />
+                <CheckCircle2
+                  className="size-4 text-green-800 dark:text-green-400 shrink-0"
+                  aria-hidden="true"
+                />
                 <span className="text-muted-foreground">{t('coreDefinitions')}</span>
               </li>
               <li className="flex items-center gap-2 text-sm">
-                <CheckCircle2 className="size-4 text-green-400 shrink-0" aria-hidden="true" />
+                <CheckCircle2
+                  className="size-4 text-green-800 dark:text-green-400 shrink-0"
+                  aria-hidden="true"
+                />
                 <span className="text-muted-foreground">{t('keyTheorems')}</span>
               </li>
               <li className="flex items-center gap-2 text-sm">
-                <CheckCircle2 className="size-4 text-green-400 shrink-0" aria-hidden="true" />
+                <CheckCircle2
+                  className="size-4 text-green-800 dark:text-green-400 shrink-0"
+                  aria-hidden="true"
+                />
                 <span className="text-muted-foreground">{t('practiceProblems')}</span>
               </li>
             </ul>
@@ -384,7 +393,9 @@ export function LearnContent({ topics, definitionCounts }: LearnContentProps) {
         >
           <m.div variants={statsItemVariants}>
             <StatCard
-              icon={<BookOpen className="size-5 text-blue-400" aria-hidden="true" />}
+              icon={
+                <BookOpen className="size-5 text-blue-700 dark:text-blue-400" aria-hidden="true" />
+              }
               title={t('topicsCovered')}
               value={visibleTopics.length}
               label={t('mathematicalDomains')}
@@ -393,7 +404,12 @@ export function LearnContent({ topics, definitionCounts }: LearnContentProps) {
 
           <m.div variants={statsItemVariants}>
             <StatCard
-              icon={<TrendingUp className="size-5 text-purple-400" aria-hidden="true" />}
+              icon={
+                <TrendingUp
+                  className="size-5 text-purple-700 dark:text-purple-400"
+                  aria-hidden="true"
+                />
+              }
               title={t('definitions')}
               value={totalDefinitions}
               label={t('conceptsToExplore')}
@@ -402,7 +418,9 @@ export function LearnContent({ topics, definitionCounts }: LearnContentProps) {
 
           <m.div variants={statsItemVariants}>
             <StatCard
-              icon={<Award className="size-5 text-green-400" aria-hidden="true" />}
+              icon={
+                <Award className="size-5 text-green-800 dark:text-green-400" aria-hidden="true" />
+              }
               title={t('learningPaths')}
               value={12}
               label={t('structuredCourses')}

@@ -29,6 +29,8 @@ vi.mock('next/dynamic', () => ({ default: () => () => null }));
 
 import ChaosTheoryPage from './page';
 
+const DARK_ONLY = /from-\w+-950|text-\w+-(100|200|300)\b|oklch\(/;
+
 describe('chaos page', () => {
   beforeEach(() => {
     logisticCtor.mockClear();
@@ -99,5 +101,29 @@ describe('chaos page', () => {
     // At most the column already in flight finishes; the other r-values never run.
     expect(logisticCtor.mock.calls.length).toBeLessThanOrEqual(callsAtUnmount + 1);
     expect(logisticCtor.mock.calls.length).toBeLessThan(500);
+  });
+
+  it('renders the about cards with theme tokens, not dark-only hues', () => {
+    render(<ChaosTheoryPage />);
+    const section = screen
+      .getByRole('heading', { level: 2, name: 'aboutTitle' })
+      .closest('section');
+    expect(section).not.toBeNull();
+    const nodes = [...(section?.querySelectorAll('[class]') ?? [])];
+    expect(nodes.filter((el) => DARK_ONLY.test(el.getAttribute('class') ?? ''))).toEqual([]);
+    const cards = nodes.filter((el) => el.querySelector(':scope > h3'));
+    expect(cards).toHaveLength(4);
+    for (const card of cards) expect(card.className).toContain('bg-card');
+  });
+});
+
+describe('chaos page slider names', () => {
+  it('names every Lorenz slider thumb by its visible label', () => {
+    render(<ChaosTheoryPage />);
+    expect(screen.getByRole('slider', { name: /prandtlNumber/ })).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: /rayleighNumber/ })).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: /geometricFactor/ })).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: /timeSteps/ })).toBeInTheDocument();
+    for (const slider of screen.getAllByRole('slider')) expect(slider).toHaveAccessibleName();
   });
 });

@@ -107,8 +107,8 @@ export interface FactorizationAnswer {
 /**
  * Machine-gradable answer attached to a generated problem instance.
  *
- * - `solutions` — the exact real roots of `equation` (computed via the
- *   closed-form solver), order-insensitive multiset for grading.
+ * - `solutions` — the real roots of `equation` that the solver returns,
+ *   order-insensitive multiset for grading.
  * - `expression` — a canonical expression; student input is graded via
  *   CAS equivalence checking. `allowConstantOfIntegration` marks an
  *   indefinite integral, whose answer may carry a trailing `+ C`.
@@ -350,19 +350,21 @@ export class TemplateEngine {
 
   /**
    * Turn a canonical spec into a graded answer.
-   * For `solutions`, roots are computed via the exact closed-form solver;
-   * if no real closed-form solution can be supported, no graded answer is
-   * attached (grading falls back to the display answer, never guesses).
+   * For `solutions`, the roots come from the solver; only a root set made of
+   * real roots is graded. An identity (all reals), a contradiction (no
+   * solution), a set with a non-real root, an empty set, or an equation the
+   * solver rejects attaches no graded answer (grading falls back to the
+   * display answer, never guesses).
    */
   private computeGraded(spec: CanonicalSpec): GradedAnswer | undefined {
     switch (spec.kind) {
       case 'solutions': {
         try {
-          const solutions = solve(spec.equation, spec.variable);
+          const result = solve(spec.equation, spec.variable);
+          if (result.kind !== 'set') return undefined;
           const values: number[] = [];
-          for (const sol of solutions) {
+          for (const sol of result.roots) {
             if (typeof sol.value === 'number') {
-              if (!Number.isFinite(sol.value)) return undefined;
               values.push(sol.value);
             } else if (sol.value instanceof Complex) {
               if (Math.abs(sol.value.imag) > 1e-9) return undefined;

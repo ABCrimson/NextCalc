@@ -24,7 +24,8 @@
  *
  * // Minimax for zero-sum game
  * const minimax = new MinimaxSolver();
- * const bestMove = minimax.solve(gameTree, depth);
+ * const value = minimax.solve(gameTree, depth); // minimax value of payoffs[0]
+ * const best = minimax.findBestMove(gameTree, depth); // { action, value } or null
  * ```
  */
 
@@ -468,91 +469,150 @@ export class NormalFormGame {
 // ============================================================================
 
 /**
- * Minimax solver for zero-sum games
+ * Options for {@link MinimaxSolver}
+ */
+export interface MinimaxOptions {
+  /** Static evaluation of payoffs[0] at a non-terminal node when the depth limit is reached */
+  readonly evaluate?: (node: GameNode) => number;
+}
+
+/**
+ * Minimax solver for two-player zero-sum games.
+ *
+ * Player 0 maximises `payoffs[0]` and player 1 minimises it; the turn order comes from
+ * `GameNode.player`.
  */
 export class MinimaxSolver {
   /**
-   * Solve game tree using minimax algorithm
+   * Value of a game tree under optimal play (alpha-beta pruned).
    *
-   * @param node - Current game tree node
-   * @param depth - Maximum search depth
-   * @param maximizingPlayer - Whether current player is maximizing
-   * @param alpha - Alpha value for alpha-beta pruning
-   * @param beta - Beta value for alpha-beta pruning
-   * @returns Best value for current player
+   * @param node - Root of the game tree
+   * @param depth - Search depth, a non-negative integer
+   * @param options - `evaluate` scores non-terminal nodes at the depth limit
+   * @returns The minimax value of `payoffs[0]`
+   * @throws RangeError for an invalid depth, a malformed node, or a non-terminal node at the
+   * depth limit when `options.evaluate` is missing
    */
-  solve(
+  solve(node: GameNode, depth: number, options?: MinimaxOptions): number {
+    assertDepth(depth);
+    return this.search(node, depth, -Infinity, Infinity, options?.evaluate);
+  }
+
+  /**
+   * Best move from a position: the maximising action for player 0, the minimising one for player 1.
+   *
+   * @returns `null` for a terminal node
+   * @throws RangeError for an invalid depth, a malformed node, or `depth` 0 at a non-terminal node
+   */
+  findBestMove(
     node: GameNode,
     depth: number,
-    maximizingPlayer = true,
-    alpha = -Infinity,
-    beta = Infinity,
-  ): number {
-    // Terminal node or depth limit
-    if (depth === 0 || node.player === -1) {
-      return node.payoffs?.[0] ?? 0;
+    options?: MinimaxOptions,
+  ): {
+    action: string;
+    value: number;
+  } | null {
+    assertDepth(depth);
+    if (node.player === -1) {
+      return null;
     }
 
-    if (maximizingPlayer) {
-      let maxEval = -Infinity;
+    const children = checkedChildren(node);
+    if (depth === 0) {
+      throw new RangeError('depth must be at least 1 to choose a move');
+    }
 
-      for (const child of node.children ?? []) {
-        const evaluation = this.solve(child, depth - 1, false, alpha, beta);
-        maxEval = Math.max(maxEval, evaluation);
-        alpha = Math.max(alpha, evaluation);
+    const maximizing = node.player === 0;
+    let bestValue = maximizing ? -Infinity : Infinity;
+    let bestIndex = 0;
+
+    for (let i = 0; i < children.length; i++) {
+      const value = this.search(children[i]!, depth - 1, -Infinity, Infinity, options?.evaluate);
+
+      if (maximizing ? value > bestValue : value < bestValue) {
+        bestValue = value;
+        bestIndex = i;
+      }
+    }
+
+    return { action: node.actions[bestIndex]!, value: bestValue };
+  }
+
+  private search(
+    node: GameNode,
+    depth: number,
+    alpha: number,
+    beta: number,
+    evaluate: ((node: GameNode) => number) | undefined,
+  ): number {
+    if (node.player === -1) {
+      const payoff = node.payoffs?.[0];
+      if (payoff === undefined) {
+        throw new RangeError('terminal node has no payoffs');
+      }
+      return payoff;
+    }
+
+    const children = checkedChildren(node);
+
+    if (depth === 0) {
+      if (evaluate === undefined) {
+        throw new RangeError('depth limit reached at a non-terminal node; pass evaluate');
+      }
+      return evaluate(node);
+    }
+
+    if (node.player === 0) {
+      let best = -Infinity;
+
+      for (const child of children) {
+        best = Math.max(best, this.search(child, depth - 1, alpha, beta, evaluate));
+        alpha = Math.max(alpha, best);
 
         if (beta <= alpha) {
           break; // Beta cutoff
         }
       }
 
-      return maxEval;
+      return best;
     }
 
-    let minEval = Infinity;
+    let best = Infinity;
 
-    for (const child of node.children ?? []) {
-      const evaluation = this.solve(child, depth - 1, true, alpha, beta);
-      minEval = Math.min(minEval, evaluation);
-      beta = Math.min(beta, evaluation);
+    for (const child of children) {
+      best = Math.min(best, this.search(child, depth - 1, alpha, beta, evaluate));
+      beta = Math.min(beta, best);
 
       if (beta <= alpha) {
         break; // Alpha cutoff
       }
     }
 
-    return minEval;
+    return best;
   }
+}
 
-  /**
-   * Find best move from current position
-   */
-  findBestMove(
-    node: GameNode,
-    depth: number,
-  ): {
-    action: string;
-    value: number;
-  } | null {
-    if (!node.children || node.children.length === 0) {
-      return null;
-    }
-
-    let bestValue = -Infinity;
-    let bestAction = node.actions[0] ?? '';
-
-    for (let i = 0; i < node.children.length; i++) {
-      const child = node.children[i]!;
-      const value = this.solve(child, depth - 1, false);
-
-      if (value > bestValue) {
-        bestValue = value;
-        bestAction = node.actions[i] ?? '';
-      }
-    }
-
-    return { action: bestAction, value: bestValue };
+function assertDepth(depth: number): void {
+  if (!Number.isInteger(depth) || depth < 0) {
+    throw new RangeError(`depth must be a non-negative integer, got ${depth}`);
   }
+}
+
+/** Children of a non-terminal node, validated against its player and actions */
+function checkedChildren(node: GameNode): ReadonlyArray<GameNode> {
+  if (node.player !== 0 && node.player !== 1) {
+    throw new RangeError(`player must be 0, 1 or -1, got ${node.player}`);
+  }
+  const children = node.children;
+  if (children === undefined || children.length === 0) {
+    throw new RangeError('non-terminal node has no children');
+  }
+  if (children.length !== node.actions.length) {
+    throw new RangeError(
+      `non-terminal node has ${children.length} children for ${node.actions.length} actions`,
+    );
+  }
+  return children;
 }
 
 // ============================================================================

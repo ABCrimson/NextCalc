@@ -29,6 +29,8 @@ vi.mock('@/components/fourier/frequency-spectrum-renderer', () => ({
 import FourierAnalysisPage from './page';
 import { generateSignal } from './spectrum';
 
+const DARK_ONLY = /from-\w+-950|text-\w+-(100|200|300)\b|oklch\(/;
+
 const DEFAULT_PARAMS = {
   sampleSize: 128,
   sampleRate: 44100,
@@ -56,9 +58,21 @@ describe('FourierAnalysisPage', () => {
     const square = encode(generateSignal('square', DEFAULT_PARAMS));
     expect(screen.getByTestId('time-signal').textContent).toBe(square);
 
-    await user.click(screen.getByRole('tab', { name: 'dftNaive' }));
-    expect(screen.getByRole('tab', { name: 'dftNaive' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(screen.getByRole('radio', { name: 'dftNaive' }));
+    expect(screen.getByRole('radio', { name: 'dftNaive' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('time-signal').textContent).toBe(square);
+  });
+
+  it('offers the algorithm as a labelled radio group whose radios control nothing', () => {
+    render(<FourierAnalysisPage />);
+    const group = screen.getByRole('radiogroup', { name: 'algorithm' });
+    const fft = screen.getByRole('radio', { name: 'fftFast' });
+    const dft = screen.getByRole('radio', { name: 'dftNaive' });
+    expect(group).toContainElement(fft);
+    expect(group).toContainElement(dft);
+    expect(fft).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByRole('tab', { name: 'fftFast' })).toBeNull();
+    for (const radio of [fft, dft]) expect(radio).not.toHaveAttribute('aria-controls');
   });
 
   it('keeps a custom signal and analyses it as typed', () => {
@@ -70,10 +84,11 @@ describe('FourierAnalysisPage', () => {
     expect(screen.getByTestId('time-signal').textContent).toBe(
       encode([1, 0, -1, 0, 1, 0, -1, 0, 1, 0]),
     );
-    // 10 samples pad to 16 for the FFT: 8 bins spaced 44100 / 16 Hz apart.
+    // The FFT runs on the 10 samples as given (no zero-padding): floor(10 / 2) = 5
+    // single-sided bins spaced 44100 / 10 Hz apart.
     const spectrum = JSON.parse(screen.getByTestId('spectrum').textContent ?? '{}');
-    expect(spectrum.n).toBe(8);
-    expect(spectrum.f1).toBeCloseTo(44100 / 16, 9);
+    expect(spectrum.n).toBe(5);
+    expect(spectrum.f1).toBeCloseTo(44100 / 10, 9);
   });
 
   it('hydrates without a server/client text mismatch', async () => {
@@ -89,5 +104,27 @@ describe('FourierAnalysisPage', () => {
     });
     expect(errors).toEqual([]);
     container.remove();
+  });
+
+  it('renders the about cards with theme tokens, not dark-only hues', () => {
+    render(<FourierAnalysisPage />);
+    const section = screen
+      .getByRole('heading', { level: 2, name: 'aboutTitle' })
+      .closest('section');
+    expect(section).not.toBeNull();
+    const nodes = [...(section?.querySelectorAll('[class]') ?? [])];
+    expect(nodes.filter((el) => DARK_ONLY.test(el.getAttribute('class') ?? ''))).toEqual([]);
+    const cards = nodes.filter((el) => el.querySelector(':scope > h3'));
+    expect(cards).toHaveLength(4);
+    for (const card of cards) expect(card.className).toContain('bg-card');
+  });
+});
+
+describe('FourierAnalysisPage slider names', () => {
+  it('names every slider thumb by its visible label', () => {
+    render(<FourierAnalysisPage />);
+    const sliders = screen.getAllByRole('slider');
+    expect(sliders).toHaveLength(6);
+    for (const slider of sliders) expect(slider).toHaveAccessibleName();
   });
 });

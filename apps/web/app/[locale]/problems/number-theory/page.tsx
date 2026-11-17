@@ -27,6 +27,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { DisplayMath, MathRenderer } from '@/components/ui/math-renderer';
 import { cn } from '@/lib/utils';
+import { useSupportsWebGPU } from '../../use-supports-webgpu';
 
 // =============================================================================
 // WEBGPU DETECTION
@@ -903,7 +904,7 @@ function RenderModeBadge({ mode }: { mode: 'WebGPU' | 'Canvas 2D' }) {
       <span
         className={`text-xs px-1.5 py-0.5 rounded font-mono backdrop-blur-sm border ${
           mode === 'WebGPU'
-            ? 'bg-violet-900/60 border-violet-500/40 text-violet-300'
+            ? 'bg-violet-100/60 dark:bg-violet-900/60 border-violet-500/40 text-violet-800 dark:text-violet-300'
             : 'bg-muted/60 border-border text-muted-foreground'
         }`}
       >
@@ -2038,6 +2039,7 @@ function SieveCanvas({ cells, limit, currentPrime }: SieveCanvasProps) {
 // =============================================================================
 
 function SievePanel() {
+  const webgpu = useSupportsWebGPU();
   // Configuration
   const [limitInput, setLimitInput] = useState(200);
   const [speed, setSpeed] = useState(500); // ms per step
@@ -2301,8 +2303,8 @@ function SievePanel() {
       )
     : [];
 
-  const computeBackend = gpuMode && supportsWebGPU ? 'WebGPU Compute' : 'CPU';
-  const renderBackend = supportsWebGPU ? 'WebGPU Render' : 'Canvas 2D';
+  const computeBackend = gpuMode && webgpu ? 'WebGPU Compute' : 'CPU';
+  const renderBackend = webgpu ? 'WebGPU Render' : 'Canvas 2D';
 
   return (
     <div className="space-y-6">
@@ -2428,7 +2430,10 @@ function SievePanel() {
         <Card className="border-cyan-500/30">
           <CardContent className="pt-4 pb-3">
             <p className="text-xs text-muted-foreground">Current prime</p>
-            <p className="text-2xl font-bold font-mono text-cyan-400" suppressHydrationWarning>
+            <p
+              className="text-2xl font-bold font-mono text-cyan-700 dark:text-cyan-400"
+              suppressHydrationWarning
+            >
               {sieveState.currentPrime > 0 ? sieveState.currentPrime : '—'}
             </p>
           </CardContent>
@@ -2436,7 +2441,10 @@ function SievePanel() {
         <Card className="border-green-500/30">
           <CardContent className="pt-4 pb-3">
             <p className="text-xs text-muted-foreground">Primes found</p>
-            <p className="text-2xl font-bold font-mono text-green-400" suppressHydrationWarning>
+            <p
+              className="text-2xl font-bold font-mono text-green-800 dark:text-green-400"
+              suppressHydrationWarning
+            >
               {sieveState.primeCount}
             </p>
           </CardContent>
@@ -2444,7 +2452,10 @@ function SievePanel() {
         <Card className="border-blue-500/30">
           <CardContent className="pt-4 pb-3">
             <p className="text-xs text-muted-foreground">Step</p>
-            <p className="text-2xl font-bold font-mono text-blue-400" suppressHydrationWarning>
+            <p
+              className="text-2xl font-bold font-mono text-blue-700 dark:text-blue-400"
+              suppressHydrationWarning
+            >
               {sieveState.factorIdx} / {sieveState.factors.length}
             </p>
           </CardContent>
@@ -2452,7 +2463,10 @@ function SievePanel() {
         <Card className="border-violet-500/30">
           <CardContent className="pt-4 pb-3">
             <p className="text-xs text-muted-foreground">Elapsed</p>
-            <p className="text-2xl font-bold font-mono text-violet-400" suppressHydrationWarning>
+            <p
+              className="text-2xl font-bold font-mono text-violet-700 dark:text-violet-400"
+              suppressHydrationWarning
+            >
               {elapsedMs < 1000 ? `${elapsedMs}ms` : `${(elapsedMs / 1000).toFixed(1)}s`}
             </p>
           </CardContent>
@@ -2473,7 +2487,7 @@ function SievePanel() {
                 <div className="flex items-center gap-3 flex-wrap">
                   <Badge
                     variant="outline"
-                    className="font-mono text-amber-400 border-amber-500/40 text-base px-3 py-1"
+                    className="font-mono text-amber-800 dark:text-amber-400 border-amber-500/40 text-base px-3 py-1"
                   >
                     p = {sieveState.currentPrime}
                   </Badge>
@@ -2485,7 +2499,9 @@ function SievePanel() {
                       {sieveState.currentPrime * sieveState.currentPrime}
                     </strong>{' '}
                     — computed via{' '}
-                    <span className="text-violet-400 font-mono text-xs">{computeBackend}</span>
+                    <span className="text-violet-700 dark:text-violet-400 font-mono text-xs">
+                      {computeBackend}
+                    </span>
                   </p>
                 </div>
               </CardContent>
@@ -2496,7 +2512,7 @@ function SievePanel() {
           <m.div key="done" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }}>
             <Card className="border-green-500/30 bg-green-500/5">
               <CardContent className="py-3 px-4">
-                <p className="text-sm text-green-400 font-medium">
+                <p className="text-sm text-green-800 dark:text-green-400 font-medium">
                   Sieve complete. Found <strong>{sieveState.primeCount}</strong> primes up to{' '}
                   <strong>{safeLimit}</strong> in {elapsedMs}ms ({computeBackend}).
                 </p>
@@ -2512,11 +2528,11 @@ function SievePanel() {
           <div className="flex items-center justify-between">
             <CardTitle className="text-base">Number Grid</CardTitle>
             <div className="flex gap-2 text-xs">
-              <span className="px-2 py-0.5 rounded font-mono backdrop-blur-sm border bg-violet-900/40 border-violet-500/30 text-violet-300">
+              <span className="px-2 py-0.5 rounded font-mono backdrop-blur-sm border bg-violet-100/60 dark:bg-violet-900/40 border-violet-500/30 text-violet-800 dark:text-violet-300">
                 {renderBackend}
               </span>
-              {gpuMode && supportsWebGPU && (
-                <span className="px-2 py-0.5 rounded font-mono backdrop-blur-sm border bg-cyan-900/40 border-cyan-500/30 text-cyan-300">
+              {gpuMode && webgpu && (
+                <span className="px-2 py-0.5 rounded font-mono backdrop-blur-sm border bg-cyan-100/60 dark:bg-cyan-900/40 border-cyan-500/30 text-cyan-800 dark:text-cyan-300">
                   GPU Compute
                 </span>
               )}
@@ -3506,6 +3522,7 @@ type TabId = (typeof TABS)[number]['id'];
 
 export default function NumberTheoryPage() {
   const t = useTranslations('numberTheory');
+  const webgpu = useSupportsWebGPU();
   const [activeTab, setActiveTab] = useState<TabId>('prime');
   const ActiveComponent = TABS.find((tab) => tab.id === activeTab)?.component ?? PrimeChecker;
 
@@ -3529,10 +3546,10 @@ export default function NumberTheoryPage() {
 
         <div className="flex flex-wrap gap-2 mt-4">
           <DisplayMath expression="\mathbb{Z} / n\mathbb{Z} \quad \varphi(n) \quad \gcd(a,b) \quad p \in \mathbb{P}" />
-          {supportsWebGPU && (
+          {webgpu && (
             <Badge
               variant="outline"
-              className="gap-1 backdrop-blur-sm bg-violet-500/10 border-violet-500/40 text-violet-300 text-xs"
+              className="gap-1 backdrop-blur-sm bg-violet-500/10 border-violet-500/40 text-violet-800 dark:text-violet-300 text-xs"
             >
               {t('webgpuActive')}
             </Badge>
@@ -3590,8 +3607,8 @@ export default function NumberTheoryPage() {
           <MathRenderer expression="O(\log \min(a,b))" displayMode={false} />. Modular
           exponentiation: <MathRenderer expression="O(\log k)" displayMode={false} />.
         </p>
-        {supportsWebGPU && (
-          <p className="text-violet-400/60">
+        {webgpu && (
+          <p className="text-violet-700 dark:text-violet-400">
             WebGPU rendering active: Sieve grid, Fibonacci bars, and Collatz trajectories are
             GPU-accelerated.
           </p>

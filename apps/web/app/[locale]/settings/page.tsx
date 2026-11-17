@@ -122,7 +122,7 @@ function ShortcutRow({ keys, description }: KeyboardShortcut) {
       <dd className="flex items-center gap-1 shrink-0 m-0">
         {keys.map((k, i) => (
           <span key={k} className="flex items-center gap-1">
-            {i > 0 && <span className="text-muted-foreground/50 text-xs select-none">+</span>}
+            {i > 0 && <span className="text-muted-foreground text-xs select-none">+</span>}
             <KeyBadge label={k} />
           </span>
         ))}
@@ -274,7 +274,10 @@ export default function SettingsPage() {
         >
           <div className="flex items-center gap-3 mb-3">
             <div className="p-2.5 rounded-xl bg-linear-to-br/oklab from-violet-500/20 to-indigo-500/20 border border-violet-500/30">
-              <Settings className="size-6 text-violet-400" aria-hidden="true" />
+              <Settings
+                className="size-6 text-violet-700 dark:text-violet-400"
+                aria-hidden="true"
+              />
             </div>
             <h1 className="text-3xl font-bold heading-gradient">{t('title')}</h1>
           </div>
@@ -290,7 +293,10 @@ export default function SettingsPage() {
               <CardHeader className="pb-4">
                 <div className="flex items-center gap-2.5">
                   <div className="p-1.5 rounded-lg bg-linear-to-br/oklab from-violet-500/15 to-purple-500/15 border border-violet-500/25">
-                    <Palette className="size-4 text-violet-400" aria-hidden="true" />
+                    <Palette
+                      className="size-4 text-violet-700 dark:text-violet-400"
+                      aria-hidden="true"
+                    />
                   </div>
                   <CardTitle className="text-base font-semibold text-foreground">
                     {t('appearance')}
@@ -341,7 +347,10 @@ export default function SettingsPage() {
               <CardHeader className="pb-4">
                 <div className="flex items-center gap-2.5">
                   <div className="p-1.5 rounded-lg bg-linear-to-br/oklab from-emerald-500/15 to-teal-500/15 border border-emerald-500/25">
-                    <Calculator className="size-4 text-emerald-400" aria-hidden="true" />
+                    <Calculator
+                      className="size-4 text-emerald-700 dark:text-emerald-400"
+                      aria-hidden="true"
+                    />
                   </div>
                   <CardTitle className="text-base font-semibold text-foreground">
                     {t('calculatorDefaults')}
@@ -441,7 +450,10 @@ export default function SettingsPage() {
               <CardHeader className="pb-4">
                 <div className="flex items-center gap-2.5">
                   <div className="p-1.5 rounded-lg bg-linear-to-br/oklab from-amber-500/15 to-orange-500/15 border border-amber-500/25">
-                    <Download className="size-4 text-amber-400" aria-hidden="true" />
+                    <Download
+                      className="size-4 text-amber-800 dark:text-amber-400"
+                      aria-hidden="true"
+                    />
                   </div>
                   <CardTitle className="text-base font-semibold text-foreground">
                     {t('data')}
@@ -500,7 +512,10 @@ export default function SettingsPage() {
               <CardHeader className="pb-4">
                 <div className="flex items-center gap-2.5">
                   <div className="p-1.5 rounded-lg bg-linear-to-br/oklab from-rose-500/15 to-pink-500/15 border border-rose-500/25">
-                    <Keyboard className="size-4 text-rose-400" aria-hidden="true" />
+                    <Keyboard
+                      className="size-4 text-rose-700 dark:text-rose-400"
+                      aria-hidden="true"
+                    />
                   </div>
                   <CardTitle className="text-base font-semibold text-foreground">
                     {t('keyboardShortcuts')}

@@ -5,101 +5,42 @@
  * Manages cells, variable scope across cells, auto-save, and export.
  */
 
+import {
+  MAX_WORKSHEET_CELLS,
+  type MathCell,
+  type PlotCell,
+  plotCellSchema,
+  type SimulationCell,
+  type SimulationKind,
+  simulationCellSchema,
+  type TextCell,
+  type VariableBinding,
+  variableBindingSchema,
+  type WorksheetCell,
+  worksheetCellSchema,
+  worksheetJsonReplacer,
+  worksheetJsonReviver,
+} from '@nextcalc/types';
 import { create } from 'zustand';
 import { createJSONStorage, devtools, persist } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 import { useShallow } from 'zustand/react/shallow';
-import { DEFAULT_PARAMS, DEFAULT_PRESET, type SimulationKind } from '@/lib/simulation/registry';
+import { DEFAULT_PARAMS, DEFAULT_PRESET } from '@/lib/simulation/registry';
 import { generateId } from '@/lib/utils';
-import {
-  worksheetCellSchema,
-  worksheetDocumentSchema,
-  worksheetJsonReplacer,
-  worksheetJsonReviver,
-} from '@/lib/validations/worksheet';
-
-export type { SimulationKind };
+import { worksheetDocumentSchema } from '@/lib/validations/worksheet';
 
 // ---------------------------------------------------------------------------
 // Domain types
 // ---------------------------------------------------------------------------
 
 /** Discriminated union for cell kind */
-export type CellKind = 'math' | 'text' | 'plot' | 'simulation';
+export type CellKind = WorksheetCell['kind'];
 
 /** Evaluation state for math/plot cells */
-export type EvalStatus = 'idle' | 'pending' | 'success' | 'error';
+export type EvalStatus = MathCell['status'];
 
 /** Gallery visibility (mirrors the Prisma WorksheetVisibility enum) */
 export type WorksheetVisibility = 'PRIVATE' | 'UNLISTED' | 'PUBLIC';
-
-/** A single variable binding produced by a math cell */
-export interface VariableBinding {
-  name: string;
-  value: number | bigint | string;
-}
-
-/** Base cell fields shared across all cell kinds */
-interface BaseCellFields {
-  readonly id: string;
-  readonly createdAt: number;
-  updatedAt: number;
-}
-
-/** Math computation cell */
-export interface MathCell extends BaseCellFields {
-  kind: 'math';
-  /** Raw expression the user typed */
-  input: string;
-  /** Stringified numeric result */
-  result: string | null;
-  /** LaTeX representation of the expression */
-  latex: string | null;
-  /** Variable assignments produced by this cell (e.g. "x = 5") */
-  variables: VariableBinding[];
-  status: EvalStatus;
-  errorMessage: string | null;
-}
-
-/** Rich text / markdown cell */
-export interface TextCell extends BaseCellFields {
-  kind: 'text';
-  /** Raw markdown content */
-  content: string;
-}
-
-/** Inline 2D plot cell */
-export interface PlotCell extends BaseCellFields {
-  kind: 'plot';
-  /** Comma-separated function expressions, e.g. "sin(x), cos(x)" */
-  expressions: string;
-  xMin: number;
-  xMax: number;
-  yMin: number;
-  yMax: number;
-  status: EvalStatus;
-  errorMessage: string | null;
-}
-
-/**
- * GPU/CPU simulation cell (PDE heatmap, Lorenz attractor, direction field).
- *
- * Serialization invariant: ONLY plain presets/params (strings + numbers) are
- * stored — never GPU buffers, trajectories, or runtime state. Whether the
- * simulation is currently running (plus fps/backend) lives in component
- * state inside SimulationCellContent and is intentionally NOT persisted.
- */
-export interface SimulationCell extends BaseCellFields {
-  kind: 'simulation';
-  /** Which simulation to mount (see lib/simulation/registry) */
-  sim: SimulationKind;
-  /** Preset name within the sim kind (initial condition / equation preset) */
-  preset: string;
-  /** Slider-bound numeric parameters (α, σ, ρ, β, μ, …) */
-  params: Record<string, number>;
-}
-
-export type WorksheetCell = MathCell | TextCell | PlotCell | SimulationCell;
 
 /** Serialisable worksheet document (for JSON export / localStorage) */
 export interface WorksheetDocument {
@@ -121,8 +62,10 @@ interface WorksheetStore {
   /**
    * Adds a cell of `kind` and returns its id: after the cell `afterId`, at
    * the beginning for `null`, at the end for `undefined` or an unknown id.
+   * Returns `null` and changes nothing when the worksheet already holds
+   * `MAX_WORKSHEET_CELLS` cells.
    */
-  addCell: (kind: CellKind, afterId?: string | null) => string;
+  addCell: (kind: CellKind, afterId?: string | null) => string | null;
   deleteCell: (id: string) => void;
   moveCellUp: (id: string) => void;
   moveCellDown: (id: string) => void;
@@ -131,16 +74,19 @@ interface WorksheetStore {
   updateMathInput: (id: string, input: string) => void;
   updateTextContent: (id: string, content: string) => void;
   updatePlotExpressions: (id: string, expressions: string) => void;
+  /** Ignores a viewport with a bound the document schema rejects (a non-finite number). */
   updatePlotViewport: (
     id: string,
     viewport: { xMin: number; xMax: number; yMin: number; yMax: number },
   ) => void;
+  /** Ignores a preset or params the document schema rejects (non-finite values, over-long names). */
   updateSimulation: (
     id: string,
     patch: { sim?: SimulationKind; preset?: string; params?: Record<string, number> },
   ) => void;
 
   // Evaluation (called by components, not by the store itself)
+  /** Records a result; bindings whose name the document schema rejects are dropped. */
   setMathResult: (id: string, result: string, latex: string, variables: VariableBinding[]) => void;
   setMathError: (id: string, message: string) => void;
   setMathPending: (id: string) => void;
@@ -195,7 +141,8 @@ interface WorksheetStore {
   applyPeerSnapshot: (snapshot: unknown) => boolean;
   /**
    * Merges peer cells last-write-wins on `updatedAt`, writing them verbatim
-   * (remote timestamps preserved, no re-stamping). Invalid cells are skipped.
+   * (remote timestamps preserved, no re-stamping). Invalid cells are skipped,
+   * and so are new cells once the worksheet holds `MAX_WORKSHEET_CELLS`.
    * Returns the ids of the cells that were applied.
    */
   applyRemoteCells: (
@@ -290,6 +237,94 @@ function touchWorksheet(ws: WorksheetDocument): void {
 }
 
 // ---------------------------------------------------------------------------
+// Persistence
+// ---------------------------------------------------------------------------
+
+/** Version of the `worksheet-storage` envelope; bump it with a `migrate` step. */
+const WORKSHEET_STORAGE_VERSION = 1;
+
+/** Longest title `worksheetDocumentSchema` accepts; titles are clamped to it. */
+const MAX_WORKSHEET_TITLE =
+  worksheetDocumentSchema.shape.title.maxLength ?? Number.POSITIVE_INFINITY;
+
+/** The four viewport bounds of a plot cell, as the document schema checks them. */
+const plotViewportSchema = plotCellSchema.pick({ xMin: true, xMax: true, yMin: true, yMax: true });
+
+/**
+ * Longest binding name `variableBindingSchema` accepts. `setMathResult` drops longer
+ * bindings; check a name against it before evaluating to tell the user why.
+ */
+export const MAX_BINDING_NAME =
+  variableBindingSchema.shape.name.maxLength ?? Number.POSITIVE_INFINITY;
+
+const WORKSHEET_VISIBILITIES = ['PRIVATE', 'UNLISTED', 'PUBLIC'] as const;
+
+/** The part of the store kept in localStorage. */
+interface PersistedWorksheet {
+  worksheet: WorksheetDocument;
+  worksheetId: string | null;
+  version: number;
+  visibility: WorksheetVisibility;
+}
+
+function isWorksheetVisibility(value: unknown): value is WorksheetVisibility {
+  return WORKSHEET_VISIBILITIES.some((visibility) => visibility === value);
+}
+
+/**
+ * Validates a stored payload (bigint bindings already revived by the
+ * storage's `worksheetJsonReviver`): the document against
+ * `worksheetDocumentSchema`, the metadata by type. `null` when any part is
+ * malformed.
+ */
+function readPersistedWorksheet(persisted: unknown): PersistedWorksheet | null {
+  if (typeof persisted !== 'object' || persisted === null) return null;
+  const fields: Partial<Record<keyof PersistedWorksheet, unknown>> = persisted;
+  const { worksheet, worksheetId, version, visibility } = fields;
+  const document = worksheetDocumentSchema.safeParse(worksheet);
+  if (
+    !document.success ||
+    !(worksheetId === null || typeof worksheetId === 'string') ||
+    !(typeof version === 'number' && Number.isInteger(version) && version >= 0) ||
+    !isWorksheetVisibility(visibility)
+  ) {
+    return null;
+  }
+  return { worksheet: document.data, worksheetId, version, visibility };
+}
+
+function freshPersistedWorksheet(): PersistedWorksheet {
+  return { worksheet: createWorksheet(), worksheetId: null, version: 0, visibility: 'PRIVATE' };
+}
+
+/**
+ * Upgrades an envelope written at an older version. Version 0 (written
+ * before versioning) has today's shape and is validated like any other
+ * payload; a malformed payload or an unknown version yields a fresh worksheet.
+ */
+function migratePersistedWorksheet(persisted: unknown, fromVersion: number): PersistedWorksheet {
+  return (fromVersion === 0 && readPersistedWorksheet(persisted)) || freshPersistedWorksheet();
+}
+
+/**
+ * Puts a stored payload back into the store after validating it. A missing
+ * payload keeps the current state; a malformed one is discarded, so the
+ * store keeps its current state (at start-up the fresh worksheet with
+ * `worksheetId` null and `version` 0).
+ */
+function mergePersistedWorksheet(persisted: unknown, current: WorksheetStore): WorksheetStore {
+  if (persisted === undefined) return current;
+  const saved = readPersistedWorksheet(persisted);
+  if (saved === null) {
+    if (process.env.NODE_ENV === 'development') {
+      console.warn('worksheet-storage: discarded a malformed stored worksheet');
+    }
+    return current;
+  }
+  return { ...current, ...saved };
+}
+
+// ---------------------------------------------------------------------------
 // Store
 // ---------------------------------------------------------------------------
 
@@ -307,6 +342,7 @@ export const useWorksheetStore = create<WorksheetStore>()(
         // Cell CRUD
         // ---------------------------------------------------------------
         addCell: (kind, afterId) => {
+          if (get().worksheet.cells.length >= MAX_WORKSHEET_CELLS) return null;
           const cell = makeCell(kind);
           set((draft) => {
             const cells = draft.worksheet.cells;
@@ -413,6 +449,7 @@ export const useWorksheetStore = create<WorksheetStore>()(
         },
 
         updatePlotViewport: (id, viewport) => {
+          if (!plotViewportSchema.safeParse(viewport).success) return;
           set((draft) => {
             const cell = draft.worksheet.cells.find((c) => c.id === id);
             if (cell?.kind !== 'plot') return;
@@ -437,10 +474,16 @@ export const useWorksheetStore = create<WorksheetStore>()(
               cell.preset = DEFAULT_PRESET(patch.sim);
               cell.params = DEFAULT_PARAMS(patch.sim);
             }
-            if (patch.preset !== undefined) {
+            if (
+              patch.preset !== undefined &&
+              simulationCellSchema.shape.preset.safeParse(patch.preset).success
+            ) {
               cell.preset = patch.preset;
             }
-            if (patch.params !== undefined) {
+            if (
+              patch.params !== undefined &&
+              simulationCellSchema.shape.params.safeParse(patch.params).success
+            ) {
               cell.params = patch.params;
             }
             cell.updatedAt = Date.now();
@@ -467,7 +510,7 @@ export const useWorksheetStore = create<WorksheetStore>()(
             if (cell?.kind !== 'math') return;
             cell.result = result;
             cell.latex = latex;
-            cell.variables = variables;
+            cell.variables = variables.filter((b) => b.name.length <= MAX_BINDING_NAME);
             cell.status = 'success';
             cell.errorMessage = null;
             cell.updatedAt = Date.now();
@@ -503,7 +546,7 @@ export const useWorksheetStore = create<WorksheetStore>()(
         // ---------------------------------------------------------------
         setTitle: (title) => {
           set((draft) => {
-            draft.worksheet.title = title;
+            draft.worksheet.title = title.slice(0, MAX_WORKSHEET_TITLE);
             touchWorksheet(draft.worksheet);
             draft.isDirty = true;
           });
@@ -595,6 +638,7 @@ export const useWorksheetStore = create<WorksheetStore>()(
               const incoming = parsed.data;
               const idx = target.findIndex((c) => c.id === incoming.id);
               if (idx === -1) {
+                if (target.length >= MAX_WORKSHEET_CELLS) continue;
                 target.push(incoming);
               } else if (incoming.updatedAt >= (target[idx]?.updatedAt ?? 0)) {
                 target[idx] = incoming;
@@ -605,7 +649,7 @@ export const useWorksheetStore = create<WorksheetStore>()(
             }
             const remoteUpdatedAt = meta?.updatedAt ?? 0;
             if (typeof meta?.title === 'string' && remoteUpdatedAt >= draft.worksheet.updatedAt) {
-              draft.worksheet.title = meta.title;
+              draft.worksheet.title = meta.title.slice(0, MAX_WORKSHEET_TITLE);
             }
             if (applied.length > 0 || remoteUpdatedAt > draft.worksheet.updatedAt) {
               draft.worksheet.updatedAt = Math.max(draft.worksheet.updatedAt, remoteUpdatedAt);
@@ -621,15 +665,18 @@ export const useWorksheetStore = create<WorksheetStore>()(
         hydrate: (data) => {
           set((draft) => {
             const fork = data.fork === true;
+            const decoded = JSON.parse(
+              JSON.stringify(data.cells, worksheetJsonReplacer),
+              worksheetJsonReviver,
+            ) as WorksheetCell[];
             draft.worksheet = {
               // A fork is a brand-new local document — give it its own id so
               // it never aliases the source worksheet.
               id: fork ? generateId() : data.worksheetId,
               title: data.title,
-              cells: JSON.parse(
-                JSON.stringify(data.cells, worksheetJsonReplacer),
-                worksheetJsonReviver,
-              ) as WorksheetCell[],
+              // A worksheet always holds at least one cell (the API allows an
+              // empty list; the document schema does not).
+              cells: decoded.length > 0 ? decoded : [makeCell('math')],
               createdAt: Date.now(),
               updatedAt: Date.now(),
             };
@@ -665,13 +712,17 @@ export const useWorksheetStore = create<WorksheetStore>()(
           replacer: worksheetJsonReplacer,
           reviver: worksheetJsonReviver,
         }),
-        // Persist the whole worksheet document
-        partialize: (store) => ({
+        // Persist the whole worksheet document; `merge` validates it on every
+        // rehydrate, after the reviver has restored bigint bindings.
+        partialize: (store): PersistedWorksheet => ({
           worksheet: store.worksheet,
           worksheetId: store.worksheetId,
           version: store.version,
           visibility: store.visibility,
         }),
+        version: WORKSHEET_STORAGE_VERSION,
+        migrate: migratePersistedWorksheet,
+        merge: mergePersistedWorksheet,
       },
     ),
     {

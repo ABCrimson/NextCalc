@@ -60,7 +60,7 @@ export function NewPostClient() {
           >
             <div className="flex items-center gap-3">
               <div className="p-2.5 rounded-xl bg-linear-to-br/oklab from-indigo-500/20 to-purple-500/20 border border-indigo-500/30 backdrop-blur-sm">
-                <PenLine className="size-6 text-indigo-400" />
+                <PenLine className="size-6 text-indigo-700 dark:text-indigo-400" />
               </div>
               <div>
                 <h1 className="text-2xl font-bold text-foreground">{t('newDiscussion')}</h1>

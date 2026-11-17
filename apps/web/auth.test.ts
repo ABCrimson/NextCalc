@@ -59,6 +59,41 @@ const attackerToken: JWT = {
   picture: null,
 };
 
+describe('auth session callback', () => {
+  type SessionParams = Parameters<
+    NonNullable<NonNullable<NextAuthConfig['callbacks']>['session']>
+  >[0];
+
+  async function runSession(token: JWT): Promise<{ user: Record<string, unknown> }> {
+    await import('./auth');
+    const session = captured.config?.callbacks?.session;
+    if (!session) throw new Error('session callback not registered');
+    const params = {
+      session: { user: { id: '', role: UserRole.USER }, expires: '' },
+      token,
+    } as unknown as SessionParams;
+    return (await session(params)) as unknown as { user: Record<string, unknown> };
+  }
+
+  it('exposes missing profile fields as null, not empty strings', async () => {
+    const token = { id: 'u1', role: UserRole.USER, version: 0 } as JWT;
+    const { user } = await runSession(token);
+
+    expect(user['image']).toBeNull();
+    expect(user['name']).toBeNull();
+    expect(user['email']).toBeNull();
+    expect(user['id']).toBe('u1');
+  });
+
+  it('passes present profile fields through', async () => {
+    const { user } = await runSession({ ...attackerToken, picture: '/a.png' });
+
+    expect(user['image']).toBe('/a.png');
+    expect(user['name']).toBe('Attacker');
+    expect(user['email']).toBe('attacker@example.com');
+  });
+});
+
 describe('auth jwt callback', () => {
   beforeEach(() => {
     findUnique.mockReset();

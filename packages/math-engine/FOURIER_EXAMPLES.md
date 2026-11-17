@@ -31,7 +31,24 @@ const spectrum = fft(signal, sampleRate);
 // Find dominant frequency
 const maxIdx = spectrum.magnitude.indexOf(Math.max(...spectrum.magnitude));
 console.log(`Peak frequency: ${spectrum.frequencies[maxIdx]} Hz`);
-// Output: Peak frequency: 440 Hz
+// Output: Peak frequency: 440 Hz (8000 samples at 8000 Hz give 1 Hz bins)
+```
+
+### Transform length and zero-padding
+
+`fft` returns the exact length-N DFT of its input for any N: power-of-two lengths use radix-2
+Cooley-Tukey, every other length uses Bluestein's algorithm. The result has N bins at
+`k * sampleRate / N`. Zero-padding is opt-in through `padTo`, which must be an integer no smaller
+than the signal length (otherwise a `RangeError` is thrown):
+
+```typescript
+import { fft } from '@nextcalc/math-engine/fourier';
+
+const signal = [1, 2, 3, 4, 5];
+
+fft(signal).real.length; // 5
+fft(signal, 1000, { padTo: 8 }).frequencies[1]; // 125 (bins at k * 1000 / 8)
+fft(signal, 1000, { padTo: 4 }); // RangeError: padTo below the signal length
 ```
 
 ### Signal Reconstruction

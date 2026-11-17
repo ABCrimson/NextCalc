@@ -38,7 +38,10 @@ export default function ErrorPage({
   }, [error]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4 bg-linear-to-br/oklab from-background via-background/95 to-background">
+    <div
+      data-testid="locale-error-boundary"
+      className="flex min-h-screen items-center justify-center p-4 bg-linear-to-br/oklab from-background via-background/95 to-background"
+    >
       <m.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
@@ -50,7 +53,7 @@ export default function ErrorPage({
             <div className="flex justify-center">
               <div className="rounded-full bg-red-500/20 p-4">
                 <svg
-                  className="size-12 text-red-400"
+                  className="size-12 text-red-700 dark:text-red-400"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -77,19 +80,21 @@ export default function ErrorPage({
             {/* Error Details (Development only) */}
             {process.env.NODE_ENV === 'development' && (
               <Card className="p-4 bg-background/50 border-border text-left">
-                <p className="text-sm font-mono text-red-400 break-all mb-2">{error.message}</p>
+                <p className="text-sm font-mono text-red-700 dark:text-red-400 break-all mb-2">
+                  {error.message}
+                </p>
                 {error.stack && (
                   <details className="mt-2">
                     <summary className="text-xs text-muted-foreground cursor-pointer hover:text-foreground/80">
                       {t('error.viewStackTrace')}
                     </summary>
-                    <pre className="text-xs text-muted-foreground/70 mt-2 overflow-x-auto max-h-32 overflow-y-auto">
+                    <pre className="text-xs text-muted-foreground mt-2 overflow-x-auto max-h-32 overflow-y-auto">
                       {error.stack}
                     </pre>
                   </details>
                 )}
                 {error.digest && (
-                  <p className="text-xs text-muted-foreground/70 mt-2">
+                  <p className="text-xs text-muted-foreground mt-2">
                     {t('error.errorId', { id: error.digest })}
                   </p>
                 )}

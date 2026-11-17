@@ -52,7 +52,7 @@ export default function NotFound() {
 
           {/* Suggested Actions */}
           <div className="space-y-4">
-            <p className="text-sm text-muted-foreground/70 font-medium">
+            <p className="text-sm text-muted-foreground font-medium">
               {t('error.notFound.helpfulLinks')}
             </p>
 

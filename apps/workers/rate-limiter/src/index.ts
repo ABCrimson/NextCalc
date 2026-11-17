@@ -32,7 +32,6 @@ import { cors } from 'hono/cors';
 import { defineMiddleware } from 'hono/factory';
 import { logger } from 'hono/logger';
 import { z } from 'zod';
-import { ipRateLimitMiddleware } from './middleware/ratelimit.js';
 import { getRecommendedTier, RATE_LIMIT_CONFIGS } from './utils/sliding-window.js';
 
 // Re-export the DO class so Wrangler can locate it as a named export of the
@@ -509,21 +508,6 @@ app.get(
         500,
       );
     }
-  },
-);
-
-// ---------------------------------------------------------------------------
-// Example protected route (IP-based rate limiting)
-// ---------------------------------------------------------------------------
-
-app.get(
-  '/example/protected',
-  async (c, next) => {
-    const middleware = ipRateLimitMiddleware(c.env.RATE_LIMITER, 'free');
-    return middleware(c, next);
-  },
-  (c) => {
-    return c.json({ success: true, message: 'This endpoint is rate limited' });
   },
 );
 

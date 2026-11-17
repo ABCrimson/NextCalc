@@ -6,7 +6,6 @@
  */
 
 import { z } from 'zod';
-import { MAX_WORKSHEET_CELLS, worksheetCellSchema } from './worksheet';
 
 // ============================================================================
 // Problem Schemas
@@ -68,16 +67,10 @@ export const BookmarkToggleSchema = z.object({
 /** Upper bound on a saved worksheet's serialised cell list, in characters. */
 export const MAX_WORKSHEET_CELLS_JSON_LENGTH = 512_000;
 
-/**
- * A worksheet's cell list, validated after decoding with `worksheetJsonReviver`
- * both when it is saved and when it is loaded back for the editor.
- */
-export const WorksheetCellsSchema = z.array(worksheetCellSchema).max(MAX_WORKSHEET_CELLS);
-
 export const SaveWorksheetSchema = z.object({
   worksheetId: z.string().optional(),
   title: z.string().min(1).max(255),
-  // JSON array written with worksheetJsonReplacer, minimum "[]"
+  // JSON array written with worksheetJsonReplacer (@nextcalc/types), minimum "[]"
   cells: z.string().min(2).max(MAX_WORKSHEET_CELLS_JSON_LENGTH),
   expectedVersion: z.coerce.number().int().min(0).default(0),
 });

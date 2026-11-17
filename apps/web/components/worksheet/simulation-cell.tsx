@@ -33,6 +33,7 @@
 
 import { LorenzAttractor } from '@nextcalc/math-engine/chaos';
 import { detectBestBackend, type RenderBackend } from '@nextcalc/plot-engine';
+import { SIMULATION_KINDS, type SimulationCell, type SimulationKind } from '@nextcalc/types';
 import { AlertCircle, Info, Loader2, Pause, Play, RotateCcw, X, Zap } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import {
@@ -53,7 +54,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   generateInitialCondition,
   isInitialConditionType,
@@ -64,11 +65,9 @@ import {
   getSimParams,
   isSimulationKind,
   SIM_REGISTRY,
-  SIMULATION_KINDS,
-  type SimulationKind,
   sanitizeSimParams,
 } from '@/lib/simulation/registry';
-import { type SimulationCell, useWorksheetActions } from '@/lib/stores/worksheet-store';
+import { useWorksheetActions } from '@/lib/stores/worksheet-store';
 import { cn } from '@/lib/utils';
 
 // ---------------------------------------------------------------------------
@@ -309,15 +308,19 @@ export function SimulationCellContent({ cell, cellIndex }: SimulationCellContent
   return (
     <div className="space-y-3">
       {/* (1) Sim-kind segmented control */}
-      <Tabs value={cell.sim} onValueChange={handleSimChange}>
-        <TabsList className="h-8 w-full sm:w-auto" aria-label={t('label')}>
-          {SIMULATION_KINDS.map((kind) => (
-            <TabsTrigger key={kind} value={kind} className="text-xs px-2.5">
-              {t(SIM_REGISTRY[kind].labelKey)}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+      <ToggleGroup
+        type="single"
+        value={cell.sim}
+        onValueChange={handleSimChange}
+        className="h-8 w-full sm:w-auto"
+        aria-label={t('label')}
+      >
+        {SIMULATION_KINDS.map((kind) => (
+          <ToggleGroupItem key={kind} value={kind} className="text-xs px-2.5">
+            {t(SIM_REGISTRY[kind].labelKey)}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
 
       <div className="flex flex-wrap items-center gap-2">
         {/* (2) Preset select */}

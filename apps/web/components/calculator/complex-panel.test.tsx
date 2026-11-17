@@ -5,6 +5,14 @@ import { describe, expect, it, vi } from 'vitest';
 import en from '@/messages/en.json';
 import { renderWithIntl } from '@/test/renderWithIntl';
 import { argumentOf, ComplexPanel, complexPower, parseRectangular } from './complex-panel';
+import {
+  duplicateIds,
+  readPanelSource,
+  themeBlindColours,
+  themeBlindSourceLines,
+  unresolvedReferences,
+  urlReferenceCount,
+} from './test-dom-audit';
 
 vi.unmock('next-intl');
 
@@ -61,6 +69,7 @@ const complexPanel = {
     zeroPower: '0 raised to a power whose real part is not positive is undefined',
     logOfZero: 'The logarithm of zero is undefined',
     calculation: 'Calculation error',
+    overflow: 'The result overflows: its magnitude is too large to show.',
   },
   result: {
     heading: 'Result',
@@ -221,6 +230,39 @@ describe('ComplexPanel', () => {
     });
   });
 
+  describe('legend', () => {
+    it('keeps the series colour on the swatch and the label text in the foreground colour', async () => {
+      const user = userEvent.setup();
+      const { container } = renderPanel();
+      await user.click(screen.getByRole('button', { name: /^Calculate / }));
+      await screen.findByRole('img', { name: /^Argand diagram: / });
+      const labels = [...container.querySelectorAll('span.font-bold')].filter((el) =>
+        el.textContent?.trim().endsWith(':'),
+      );
+      expect(labels.length).toBeGreaterThanOrEqual(3);
+      for (const label of labels) {
+        expect(label.hasAttribute('style'), label.textContent ?? '').toBe(false);
+        expect(label.classList.contains('text-foreground')).toBe(true);
+      }
+    });
+  });
+
+  describe('diagram text', () => {
+    it('draws every svg label in a theme token, never in a series hue', async () => {
+      const user = userEvent.setup();
+      renderPanel();
+      await user.click(screen.getByRole('button', { name: /^Calculate / }));
+      const svg = await screen.findByRole('img', { name: /^Argand diagram: / });
+      const texts = [...svg.querySelectorAll('text')];
+      expect(texts.length).toBeGreaterThan(3);
+      for (const text of texts) {
+        expect(text.getAttribute('fill'), text.textContent ?? '').toMatch(
+          /^var\(--color-(muted-)?foreground\)$/,
+        );
+      }
+    });
+  });
+
   describe('error announcements', () => {
     it('announces a binary calculation error through a live alert region with a localized message', async () => {
       const user = userEvent.setup();
@@ -280,6 +322,20 @@ describe('ComplexPanel', () => {
     });
   });
 
+  describe('overflow', () => {
+    it('shows the overflow message for exp(1000) instead of a crash or a generic error', async () => {
+      await openUnaryAndCalculate(/^Exponential/, '1000');
+      const alerts = await screen.findAllByRole('alert');
+      expect(alerts.some((a) => a.textContent === complexPanel.errors.overflow)).toBe(true);
+      expect(screen.queryByRole('heading', { name: 'Result' })).toBeNull();
+    });
+
+    it('rejects an input that overflows to Infinity as invalid', async () => {
+      await openUnaryAndCalculate(/^Exponential/, '1e400');
+      expect(screen.getAllByText(complexPanel.input.invalidComplex).length).toBeGreaterThan(0);
+    });
+  });
+
   describe('copy feedback', () => {
     it('leaves no pending timer after unmounting following a copy', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -322,6 +378,39 @@ describe('ComplexPanel', () => {
       const alert = await screen.findByRole('alert');
       expect(alert.textContent).toBe(complexPanel.result.copyFailed);
       expect(consoleError).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('two instances on one page', () => {
+    it('share no DOM id, resolve every reference inside their own instance and use theme-aware colours', async () => {
+      const user = userEvent.setup();
+      const { container } = renderWithIntl(
+        <>
+          <section aria-label="first">
+            <ComplexPanel />
+          </section>
+          <section aria-label="second">
+            <ComplexPanel />
+          </section>
+        </>,
+        { messages },
+      );
+      for (const button of screen.getAllByRole('button', { name: /^Calculate / })) {
+        await user.click(button);
+      }
+      expect(await screen.findAllByRole('img', { name: /^Argand diagram: / })).toHaveLength(2);
+
+      expect(duplicateIds(container)).toEqual([]);
+      for (const name of ['first', 'second']) {
+        const instance = screen.getByRole('region', { name });
+        expect(urlReferenceCount(instance)).toBeGreaterThan(0);
+        expect(unresolvedReferences(instance)).toEqual([]);
+      }
+      expect(themeBlindColours(container)).toEqual([]);
+    });
+
+    it('holds no dark-only or pale colour literal in its source', () => {
+      expect(themeBlindSourceLines(readPanelSource('complex-panel.tsx'))).toEqual([]);
     });
   });
 

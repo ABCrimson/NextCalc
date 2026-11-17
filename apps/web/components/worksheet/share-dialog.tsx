@@ -64,8 +64,12 @@ interface StatusPillProps {
 function StatusPill({ status }: StatusPillProps) {
   const config = {
     idle: { label: 'Solo mode', color: 'text-muted-foreground', dot: 'bg-muted-foreground/50' },
-    connecting: { label: 'Connecting…', color: 'text-amber-400', dot: 'bg-amber-400' },
-    live: { label: 'Live', color: 'text-emerald-400', dot: 'bg-emerald-400' },
+    connecting: {
+      label: 'Connecting…',
+      color: 'text-amber-700 dark:text-amber-400',
+      dot: 'bg-amber-400',
+    },
+    live: { label: 'Live', color: 'text-emerald-700 dark:text-emerald-400', dot: 'bg-emerald-400' },
     error: { label: 'Connection error', color: 'text-destructive', dot: 'bg-destructive' },
   } satisfies Record<CollabStatus, { label: string; color: string; dot: string }>;
 
@@ -182,7 +186,7 @@ function CollaboratorAvatarRow({ peers, localName, localColor }: CollaboratorAva
   const displayName = localName || youLabel;
   if (peers.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground/70 italic">
+      <p className="text-sm text-muted-foreground italic">
         No other collaborators yet. Share the link below to invite others.
       </p>
     );
@@ -202,7 +206,7 @@ function CollaboratorAvatarRow({ peers, localName, localColor }: CollaboratorAva
         </span>
         <span className="text-xs text-muted-foreground">
           {displayName}
-          {localName && <span className="text-muted-foreground/50"> ({youLabel})</span>}
+          {localName && <span className="text-muted-foreground"> ({youLabel})</span>}
         </span>
       </li>
 
@@ -218,7 +222,7 @@ function CollaboratorAvatarRow({ peers, localName, localColor }: CollaboratorAva
           </span>
           <span className="text-xs text-muted-foreground">{peer.name}</span>
           {peer.activeCellId && (
-            <span className="text-xs text-muted-foreground/50 italic">editing</span>
+            <span className="text-xs text-muted-foreground italic">editing</span>
           )}
         </li>
       ))}
@@ -310,9 +314,7 @@ function ShareDialogContent({ onClose }: ShareDialogContentProps) {
           disabled={isActive}
         />
         {isActive && (
-          <p className="text-xs text-muted-foreground/70">
-            Disconnect to change your display name.
-          </p>
+          <p className="text-xs text-muted-foreground">Disconnect to change your display name.</p>
         )}
       </div>
 
@@ -322,7 +324,7 @@ function ShareDialogContent({ onClose }: ShareDialogContentProps) {
           <h3 className="text-sm font-medium flex items-center gap-1.5 text-foreground">
             <Users className="size-3.5 text-muted-foreground" aria-hidden="true" />
             Collaborators
-            <span className="text-xs text-muted-foreground/70 font-normal bg-muted px-1.5 py-0.5 rounded-full">
+            <span className="text-xs text-muted-foreground font-normal bg-muted px-1.5 py-0.5 rounded-full">
               {remotePeers.length + 1}
             </span>
           </h3>
@@ -352,7 +354,7 @@ function ShareDialogContent({ onClose }: ShareDialogContentProps) {
             />
             <CopyButton value={shareUrl} label="Copy share link to clipboard" />
           </div>
-          <p className="text-xs text-muted-foreground/70">
+          <p className="text-xs text-muted-foreground">
             Anyone with this link can join the same collaboration session on their device (requires
             WebSocket server) or in another tab on this device (works offline via BroadcastChannel).
           </p>

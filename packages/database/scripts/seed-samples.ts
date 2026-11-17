@@ -8,7 +8,9 @@
  * - Three audit log entries
  *
  * Every step looks rows up by a natural key first, so re-running the script
- * leaves existing rows in place instead of failing or duplicating them.
+ * leaves existing rows in place instead of failing or duplicating them. The
+ * worksheet cells come from sample-worksheets.ts, in the shared cell shape of
+ * `@nextcalc/types`; a worksheet that already exists keeps its stored content.
  *
  * The script refuses to run unless DATABASE_URL points at a local host. The
  * shared client uses the Neon serverless driver, which dials wss://<host>/v2 and
@@ -21,11 +23,23 @@
  */
 
 import type { Prisma } from '@nextcalc/database';
+import type { WorksheetCell } from '@nextcalc/types';
+import { SAMPLE_WORKSHEET_CONTENTS } from './sample-worksheets';
 import { ALLOW_REMOTE_FLAG, openSeedDatabase } from './seed-env';
 
 const { prisma, UserRole, WorksheetVisibility } = await openSeedDatabase({
   requireLocalHost: !process.argv.includes(ALLOW_REMOTE_FLAG),
 });
+
+/**
+ * A sample cell array in its stored JSON form. The samples bind only finite
+ * numbers, so plain JSON is that form: no value needs the bigint or
+ * non-finite tags of `worksheetJsonReplacer` (`JSON.stringify` throws on a
+ * bigint, so a sample that ever binds one fails loudly here).
+ */
+function toStoredContent(cells: readonly WorksheetCell[]): Prisma.InputJsonValue {
+  return JSON.parse(JSON.stringify(cells));
+}
 
 async function seed() {
   console.log('🌱 Seeding database with sample data...\n');
@@ -119,29 +133,7 @@ async function seed() {
     const worksheet1 = await findOrCreateWorksheet({
       title: 'Quadratic Equations',
       description: 'Solving quadratic equations with the quadratic formula',
-      content: {
-        cells: [
-          {
-            id: 'cell-1',
-            type: 'markdown',
-            content: '# Quadratic Equations\n\nSolving ax² + bx + c = 0',
-          },
-          {
-            id: 'cell-2',
-            type: 'calculation',
-            expression: '(-b + sqrt(b^2 - 4*a*c)) / (2*a)',
-            variables: { a: 1, b: -5, c: 6 },
-            result: '3',
-          },
-          {
-            id: 'cell-3',
-            type: 'calculation',
-            expression: '(-b - sqrt(b^2 - 4*a*c)) / (2*a)',
-            variables: { a: 1, b: -5, c: 6 },
-            result: '2',
-          },
-        ],
-      },
+      content: toStoredContent(SAMPLE_WORKSHEET_CONTENTS.quadratic),
       visibility: WorksheetVisibility.PUBLIC,
       userId: testUser.id,
       folderId: mathFolder.id,
@@ -150,22 +142,7 @@ async function seed() {
     const worksheet2 = await findOrCreateWorksheet({
       title: 'Trigonometric Identities',
       description: 'Common trig identities and calculations',
-      content: {
-        cells: [
-          {
-            id: 'cell-1',
-            type: 'markdown',
-            content: '# Trigonometric Identities\n\n## Pythagorean Identity',
-          },
-          {
-            id: 'cell-2',
-            type: 'calculation',
-            expression: 'sin(x)^2 + cos(x)^2',
-            variables: { x: Math.PI / 4 },
-            result: '1',
-          },
-        ],
-      },
+      content: toStoredContent(SAMPLE_WORKSHEET_CONTENTS.trigonometric),
       visibility: WorksheetVisibility.PUBLIC,
       userId: testUser.id,
       folderId: mathFolder.id,
@@ -174,22 +151,7 @@ async function seed() {
     const worksheet3 = await findOrCreateWorksheet({
       title: 'Kinematic Equations',
       description: 'Physics motion calculations',
-      content: {
-        cells: [
-          {
-            id: 'cell-1',
-            type: 'markdown',
-            content: '# Kinematic Equations\n\n## Distance with acceleration',
-          },
-          {
-            id: 'cell-2',
-            type: 'calculation',
-            expression: 'v0 * t + 0.5 * a * t^2',
-            variables: { v0: 10, t: 5, a: 9.8 },
-            result: '172.5',
-          },
-        ],
-      },
+      content: toStoredContent(SAMPLE_WORKSHEET_CONTENTS.kinematic),
       visibility: WorksheetVisibility.UNLISTED,
       userId: testUser.id,
       folderId: physicsFolder.id,

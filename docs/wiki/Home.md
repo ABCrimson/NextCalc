@@ -27,7 +27,7 @@ NextCalc Pro is a comprehensive scientific calculator and mathematical visualiza
 
 ### Evergreen bump (2026-11-16, post-v1.5.2, unreleased)
 
-Every dependency was re-pinned to its newest release on any channel on top of the 2026-08-27 bump (63 bumps; **TypeScript 7.1-dev gates all 10 packages** — the last two TS 6.0.x holdouts, `web` and `plot-engine`, migrated once TS 7.1 shipped its JS API and the three.js TSL checker hang was fixed upstream): **Next.js 16.5 canary** (still `next build --webpack`, because `@serwist/next` does not support Turbopack), **Prisma 8.1 dev**, **Vitest 5.1**, **pnpm 12.21**, **Hono 5 RC**, `@sentry/nextjs` 11, KaTeX 0.19, Motion 14, radix-ui 1.8 rc, Biome 2.6 (now formats Markdown too). `rxjs` stays at 8.0.0-alpha.14 because the RxJS 9 beta breaks `@apollo/client`; CI and the Workers run Node 27.0.0-alpha.0.1.0 while the root `engines.node` is `>=26.0.0` (Vercel builds on its latest 26.x).
+Every dependency was re-pinned to its newest release on any channel on top of the 2026-08-27 bump (63 bumps; **TypeScript 7.1-dev gates all 10 packages** — the last two TS 6.0.x holdouts, `web` and `plot-engine`, migrated once TS 7.1 shipped its JS API and the three.js TSL checker hang was fixed upstream): **Next.js 16.5 canary** (still `next build --webpack`, because `@serwist/next` does not support Turbopack), **Prisma 8.1 dev**, **Vitest 5.1**, **pnpm 12.21**, **Hono 5 RC**, `@sentry/nextjs` 11, KaTeX 0.19, Motion 14, radix-ui 1.8 rc, Biome 2.6 (now formats Markdown too). `rxjs` stays at 8.0.0-alpha.14 because the RxJS 9 beta breaks `@apollo/client`; CI and the Workers run Node 27.0.0-alpha.0.1.1 while the root `engines.node` is `>=26.0.0` (Vercel builds on its latest 26.x).
 
 ### v1.5.x releases
 

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { message } from './messages';
+import { message, messagePattern } from './messages';
 
 test.describe('Complex Number Calculator Page', () => {
   test.beforeEach(async ({ page }) => {
@@ -14,8 +14,10 @@ test.describe('Complex Number Calculator Page', () => {
   });
 
   test('feature badges are displayed', async ({ page }) => {
-    await expect(page.getByText(message('complex.badge.rectPolar'), { exact: true })).toBeVisible();
-    await expect(page.getByText(message('complex.badge.argand'), { exact: true })).toBeVisible();
+    // The badges are spans in the hero; the Argand card repeats the title as an h3.
+    const badge = (key: string) => page.locator('span').filter({ hasText: messagePattern(key) });
+    await expect(badge('complex.badge.rectPolar')).toBeVisible();
+    await expect(badge('complex.badge.argand')).toBeVisible();
   });
 
   test('supported operations section is visible', async ({ page }) => {

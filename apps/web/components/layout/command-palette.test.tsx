@@ -17,10 +17,19 @@ import { CommandPalette } from './command-palette';
 describe('CommandPalette', () => {
   beforeEach(() => push.mockClear());
 
-  it('renders translated trigger text instead of English literals', () => {
+  it('names the trigger by its visible text (WCAG 2.5.3) and announces the dialog and shortcut', () => {
     render(<CommandPalette />);
-    const trigger = screen.getByRole('button', { name: 't:commandPalette.trigger' });
+    const trigger = screen.getByRole('button', { name: 't:commandPalette.triggerLabel' });
     expect(trigger).toHaveTextContent('t:commandPalette.triggerLabel');
+    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(trigger).toHaveAttribute('aria-keyshortcuts', 'Control+K Meta+K');
+  });
+
+  it('positions and styles the dialog element itself, so it has a box of its own', async () => {
+    render(<CommandPalette />);
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+    const dialog = await screen.findByRole('dialog', { name: 't:commandPalette.title' });
+    expect(dialog).toHaveClass('fixed', 'left-1/2', 'top-[15vh]', 'w-[92vw]', 'rounded-2xl');
   });
 
   it('navigates through the locale-aware router with a locale-free href', async () => {

@@ -8,6 +8,10 @@
 import type { RefObject } from 'react';
 import { useEffect, useState } from 'react';
 
+/**
+ * WebGPU availability for device acquisition; false on the server. Rendering reads
+ * `useSupportsWebGPU()` instead, so the hydration render matches the server HTML.
+ */
 export const supportsWebGPU = typeof navigator !== 'undefined' && 'gpu' in navigator;
 
 /**

@@ -4,6 +4,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderWithIntl } from '@/test/renderWithIntl';
 import { EigenPanel } from './eigen-panel';
 import { eigenPanelMessages } from './eigen-panel.test-messages';
+import {
+  duplicateIds,
+  readPanelSource,
+  themeBlindColours,
+  themeBlindSourceLines,
+  unresolvedReferences,
+  urlReferenceCount,
+} from './test-dom-audit';
 
 vi.unmock('next-intl');
 
@@ -77,6 +85,57 @@ describe('EigenPanel complex eigenvalues', () => {
     expect(screen.getByLabelText('Eigenvalue 2 equals 2')).toBeTruthy();
     expect(screen.queryByText(eigenPanelMessages.eigenPanel.complexNotice)).toBeNull();
   });
+
+  it('keeps the components table text in the foreground colour, the series hue on a swatch', async () => {
+    const user = userEvent.setup();
+    const { container } = renderPanel();
+    await user.click(screen.getByRole('radio', { name: '4×4' }));
+    await user.click(screen.getByRole('button', { name: /compute eigenvalues/i }));
+    const table = await screen.findByRole(
+      'table',
+      { name: eigenPanelMessages.eigenPanel.componentsTableLabel },
+      { timeout: 15_000 },
+    );
+    expect(container.querySelectorAll('th[style],td[style]')).toHaveLength(0);
+    // The DOM environment drops oklch() from React style objects, so the class is the
+    // assertion that bites: every series cell is foreground text.
+    const seriesCells = [...table.querySelectorAll('tr')].flatMap((row) =>
+      [...row.querySelectorAll('th,td')].slice(1),
+    );
+    expect(seriesCells.length).toBeGreaterThan(4);
+    for (const cell of seriesCells) {
+      expect(cell.classList.contains('text-foreground'), cell.textContent ?? '').toBe(true);
+    }
+    const seriesHeaders = [...table.querySelectorAll('th')].slice(1);
+    expect(seriesHeaders.length).toBe(4);
+    for (const th of seriesHeaders) {
+      expect(th.querySelectorAll('[aria-hidden="true"][class~="size-2.5"]')).toHaveLength(1);
+    }
+  });
+});
+
+describe('EigenPanel plot text', () => {
+  it.each(['2×2', '3×3', '4×4'])(
+    'draws every %s plot label in a theme token, never in a series hue',
+    async (size) => {
+      const user = userEvent.setup();
+      const { container } = renderPanel();
+      await user.click(screen.getByRole('radio', { name: size }));
+      await user.click(screen.getByRole('button', { name: /compute eigenvalues/i }));
+      await screen.findByRole(
+        'region',
+        { name: 'Eigendecomposition results' },
+        { timeout: 15_000 },
+      );
+      const texts = [...container.querySelectorAll('svg text')];
+      expect(texts.some((t) => /^v\d$/.test(t.textContent ?? ''))).toBe(true);
+      for (const text of texts) {
+        expect(text.getAttribute('fill'), text.textContent ?? '').toMatch(
+          /^var\(--color-(muted-)?foreground\)$/,
+        );
+      }
+    },
+  );
 });
 
 describe('EigenPanel input validation', () => {
@@ -136,5 +195,46 @@ describe('EigenPanel keyboard access', () => {
     });
     await user.keyboard('{/ArrowRight}');
     expect(screen.getByLabelText('Row 3, column 3')).toBeTruthy();
+  });
+});
+
+describe('EigenPanel on a page with another instance', () => {
+  it('shares no DOM id and resolves every reference inside its own instance at each size', async () => {
+    const user = userEvent.setup();
+    const { container } = renderWithIntl(
+      <>
+        <section aria-label="first">
+          <EigenPanel />
+        </section>
+        <section aria-label="second">
+          <EigenPanel />
+        </section>
+      </>,
+      { messages: eigenPanelMessages },
+    );
+    const instances = ['first', 'second'].map((name) => screen.getByRole('region', { name }));
+
+    const plots = [
+      ['2×2', eigenPanelMessages.eigenPanel.vis2dSvgLabel],
+      ['3×3', eigenPanelMessages.eigenPanel.vis3dSvgLabel],
+      ['4×4', eigenPanelMessages.eigenPanel.vis4dSvgLabel],
+    ] as const;
+    for (const [size, plotLabel] of plots) {
+      for (const instance of instances) {
+        await user.click(within(instance).getByRole('radio', { name: size }));
+        await user.click(within(instance).getByRole('button', { name: /compute eigenvalues/i }));
+      }
+      for (const instance of instances) {
+        await within(instance).findByRole('img', { name: plotLabel }, { timeout: 15_000 });
+        expect(urlReferenceCount(instance)).toBeGreaterThan(0);
+        expect(unresolvedReferences(instance)).toEqual([]);
+      }
+      expect(duplicateIds(container)).toEqual([]);
+      expect(themeBlindColours(container)).toEqual([]);
+    }
+  });
+
+  it('holds no dark-only or pale colour literal in its source', () => {
+    expect(themeBlindSourceLines(readPanelSource('eigen-panel.tsx'))).toEqual([]);
   });
 });

@@ -9,6 +9,7 @@
  * @see https://zod.dev
  */
 
+import { MAX_WORKSHEET_CELLS, parseStoredWorksheetCells } from '@nextcalc/types';
 import { z } from 'zod';
 import { ValidationError } from './errors';
 
@@ -51,21 +52,31 @@ export type UpdateUserProfileInput = z.infer<typeof updateUserProfileSchema>;
 // WORKSHEET SCHEMAS
 // ============================================================================
 
-const worksheetCellSchema = z.object({
-  id: z.string(),
-  type: z.enum(['expression', 'markdown', 'plot']),
-  content: z.string(),
-  result: z.string().optional(),
-});
-
-const worksheetContentSchema = z.object({
-  cells: z.array(worksheetCellSchema).max(100), // Limit 100 cells per worksheet
-});
+/**
+ * A worksheet's `content` in its stored form: a JSON array of cells in the
+ * shape of `@nextcalc/types` `worksheetCellSchema`, with bigint and
+ * non-finite variable values tagged by `worksheetJsonReplacer`. It is checked
+ * in its decoded form and kept as sent, so the tags survive into the jsonb
+ * column and the web editor reads the row back unchanged.
+ */
+const storedWorksheetContentSchema = z
+  .array(z.json())
+  .max(MAX_WORKSHEET_CELLS)
+  .superRefine((content, ctx) => {
+    const decoded = parseStoredWorksheetCells(content);
+    if (decoded.success) return;
+    for (const issue of decoded.error.issues) {
+      ctx.addIssue({ code: 'custom', message: issue.message, path: issue.path });
+    }
+  })
+  .describe(
+    `Worksheet cell array (@nextcalc/types worksheetCellSchema), at most ${MAX_WORKSHEET_CELLS} cells`,
+  );
 
 export const createWorksheetSchema = z.object({
   title: z.string().trim().min(1).max(255),
   description: z.string().trim().max(1000).optional(),
-  content: worksheetContentSchema,
+  content: storedWorksheetContentSchema,
   visibility: z.enum(['PRIVATE', 'UNLISTED', 'PUBLIC']).optional(),
   folderId: idSchema.optional(),
 });
@@ -75,7 +86,7 @@ export type CreateWorksheetInput = z.infer<typeof createWorksheetSchema>;
 export const updateWorksheetSchema = z.object({
   title: z.string().trim().min(1).max(255).optional(),
   description: z.string().trim().max(1000).optional(),
-  content: worksheetContentSchema.optional(),
+  content: storedWorksheetContentSchema.optional(),
   visibility: z.enum(['PRIVATE', 'UNLISTED', 'PUBLIC']).optional(),
   folderId: idSchema.nullable().optional(),
 });
@@ -174,11 +185,23 @@ export const calculationSchema = z.object({
   expression: z.string().min(1).max(10000),
   variables: z.record(z.string(), z.unknown()).optional(),
   precision: z.number().int().min(1).max(64).optional(),
+});
+
+export type CalculationInput = z.infer<typeof calculationSchema>;
+
+/**
+ * A history entry as the calculator showed it. `result` comes from the client
+ * because the calculator evaluates with its angle unit and exact mode, which
+ * the server's evaluator does not know.
+ */
+export const saveCalculationSchema = z.object({
+  expression: z.string().min(1).max(10000),
+  result: z.string().min(1).max(10000),
   mode: z.enum(['approximate', 'exact', 'scientific']).nullish(),
   latex: z.string().max(10000).nullish(),
 });
 
-export type CalculationInput = z.infer<typeof calculationSchema>;
+export type SaveCalculationInput = z.infer<typeof saveCalculationSchema>;
 
 // ============================================================================
 // FILTER SCHEMAS

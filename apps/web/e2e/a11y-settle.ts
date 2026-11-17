@@ -1,0 +1,53 @@
+import type { Page } from '@playwright/test';
+
+/** Consecutive animation frames with no inline-style change that count as settled. */
+const STILL_FRAMES = 15;
+/** Upper bound on the inline-style stability wait, in milliseconds. */
+const SETTLE_CAP_MS = 5000;
+
+/**
+ * Brings the page to its resting state before an axe scan, so colour contrast is measured on
+ * resting colours rather than on partial-opacity blends mid-entrance: reduced motion emulated,
+ * fonts loaded, every `whileInView` entrance triggered by one scroll pass, every finite Web
+ * Animation finished, and every inline style unchanged for {@link STILL_FRAMES} consecutive frames,
+ * capped at {@link SETTLE_CAP_MS} ms. Motion writes its opacity frames into inline styles and, under
+ * `MotionConfig reducedMotion="user"`, still runs opacity fades, which `document.getAnimations()`
+ * does not list; the inline-style wait covers them.
+ */
+export async function settleForAxe(page: Page): Promise<void> {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(
+    async ({ stillFrames, capMs }) => {
+      const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await document.fonts.ready;
+      for (
+        let y = 0;
+        y < document.documentElement.scrollHeight;
+        y += Math.max(200, innerHeight / 2)
+      ) {
+        scrollTo(0, y);
+        await frame();
+        await frame();
+      }
+      scrollTo(0, 0);
+      const finite = document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY);
+      await Promise.all(finite.map((a) => a.finished.catch(() => undefined)));
+      await frame();
+      await frame();
+      const snapshot = () =>
+        Array.from(document.querySelectorAll('[style]'), (e) => e.getAttribute('style')).join('|');
+      const start = performance.now();
+      let last = snapshot();
+      let still = 0;
+      while (still < stillFrames && performance.now() - start < capMs) {
+        await frame();
+        const now = snapshot();
+        still = now === last ? still + 1 : 0;
+        last = now;
+      }
+    },
+    { stillFrames: STILL_FRAMES, capMs: SETTLE_CAP_MS },
+  );
+}

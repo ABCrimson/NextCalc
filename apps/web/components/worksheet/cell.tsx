@@ -3,10 +3,11 @@
 /**
  * WorksheetCell — individual cell for the Jupyter-like worksheet.
  *
- * Supports three cell kinds:
+ * Supports four cell kinds:
  *   - math   : expression input + KaTeX result + variable assignment
  *   - text   : markdown textarea with a rendered preview
  *   - plot   : inline 2D WebGL plot with expression input + viewport controls
+ *   - simulation : an interactive simulation with parameter controls (simulation-cell.tsx)
  *
  * Accessibility:
  *   - Each cell is a labelled region (a section with an aria-label)
@@ -23,6 +24,13 @@
  */
 
 import { evaluate as evaluateExpr } from '@nextcalc/math-engine';
+import type {
+  MathCell,
+  PlotCell,
+  TextCell,
+  VariableBinding,
+  WorksheetCell as WorksheetCellType,
+} from '@nextcalc/types';
 import {
   AlertCircle,
   AlignLeft,
@@ -39,6 +47,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import dynamic from 'next/dynamic';
+import { useTranslations } from 'next-intl';
 import {
   type ComponentType,
   type KeyboardEvent,
@@ -58,13 +67,9 @@ import { MathRenderer } from '@/components/ui/math-renderer';
 import { Textarea } from '@/components/ui/textarea';
 import { localActiveCellRef, usePeersOnCell } from '@/lib/stores/collab-store';
 import {
-  type MathCell,
-  type PlotCell,
-  type TextCell,
+  MAX_BINDING_NAME,
   useWorksheetActions,
   useWorksheetCells,
-  type VariableBinding,
-  type WorksheetCell as WorksheetCellType,
 } from '@/lib/stores/worksheet-store';
 import { cn } from '@/lib/utils';
 import { expressionToLatex, parseAssignment } from './expression-latex';
@@ -104,14 +109,15 @@ const SimulationCellContent = dynamic<SimulationCellContentProps>(
 // ---------------------------------------------------------------------------
 // Cell kind badge
 // ---------------------------------------------------------------------------
+// Labels come from the `worksheet.cellKind` messages.
 const kindMeta = {
-  math: { icon: Code2, label: 'Math', color: 'text-blue-400' },
-  text: { icon: AlignLeft, label: 'Text', color: 'text-emerald-400' },
-  plot: { icon: TrendingUp, label: 'Plot', color: 'text-purple-400' },
-  simulation: { icon: Zap, label: 'Simulation', color: 'text-cyan-400' },
+  math: { icon: Code2, color: 'text-blue-700 dark:text-blue-400' },
+  text: { icon: AlignLeft, color: 'text-emerald-700 dark:text-emerald-400' },
+  plot: { icon: TrendingUp, color: 'text-purple-700 dark:text-purple-400' },
+  simulation: { icon: Zap, color: 'text-cyan-700 dark:text-cyan-400' },
 } as const satisfies Record<
-  string,
-  { icon: ComponentType<{ className?: string }>; label: string; color: string }
+  WorksheetCellType['kind'],
+  { icon: ComponentType<{ className?: string }>; color: string }
 >;
 
 // ---------------------------------------------------------------------------
@@ -147,6 +153,7 @@ interface MathCellContentProps {
 }
 
 function MathCellContent({ cell, cellIndex, getVariablesUpTo }: MathCellContentProps) {
+  const t = useTranslations('worksheet');
   const { updateMathInput, setMathPending, setMathResult, setMathError } = useWorksheetActions();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [isPending, startTransition] = useTransition();
@@ -177,6 +184,10 @@ function MathCellContent({ cell, cellIndex, getVariablesUpTo }: MathCellContentP
         const newBindings: VariableBinding[] = [];
 
         const assignment = parseAssignment(input);
+        if (assignment && assignment.name.length > MAX_BINDING_NAME) {
+          setMathError(cell.id, t('limits.bindingName', { max: MAX_BINDING_NAME }));
+          return;
+        }
 
         if (assignment) {
           // Evaluate the RHS in current scope
@@ -220,7 +231,7 @@ function MathCellContent({ cell, cellIndex, getVariablesUpTo }: MathCellContentP
         setMathError(cell.id, err instanceof Error ? err.message : 'Evaluation failed');
       }
     });
-  }, [cell.id, cell.input, getVariablesUpTo, setMathError, setMathPending, setMathResult]);
+  }, [cell.id, cell.input, getVariablesUpTo, setMathError, setMathPending, setMathResult, t]);
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -261,7 +272,7 @@ function MathCellContent({ cell, cellIndex, getVariablesUpTo }: MathCellContentP
           autoCorrect="off"
           autoCapitalize="off"
         />
-        <kbd className="absolute bottom-2 right-2 hidden sm:inline-flex items-center gap-1 text-xs text-muted-foreground/60 pointer-events-none select-none">
+        <kbd className="absolute bottom-2 right-2 hidden sm:inline-flex items-center gap-1 text-xs text-muted-foreground pointer-events-none select-none">
           <span className="font-sans">Shift</span>
           <span>+</span>
           <span>Enter</span>
@@ -308,7 +319,7 @@ function MathCellContent({ cell, cellIndex, getVariablesUpTo }: MathCellContentP
                 {/* Numeric result */}
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs text-muted-foreground font-mono">=</span>
-                  <span className="font-mono font-semibold text-emerald-400 text-sm break-all">
+                  <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400 text-sm break-all">
                     {cell.result}
                   </span>
                 </div>
@@ -424,7 +435,7 @@ function TextCellContent({ cell, cellIndex }: TextCellContentProps) {
         <div
           className={cn(
             'relative rounded-lg p-3 pr-12 min-h-[3rem] transition-colors duration-200 hover:bg-muted/30',
-            cell.content ? '' : 'text-muted-foreground/50 italic',
+            cell.content ? '' : 'text-muted-foreground italic',
           )}
         >
           {cell.content ? (
@@ -874,11 +885,17 @@ export const WorksheetCell = memo(function WorksheetCell({
   isLast,
   getVariablesUpTo,
 }: WorksheetCellProps) {
+  const t = useTranslations('worksheet');
   const { deleteCell, moveCellUp, moveCellDown } = useWorksheetActions();
   const meta = kindMeta[cell.kind];
   const Icon = meta.icon;
+  const kindLabel = t(`cellKind.${cell.kind}`);
 
-  const cellLabel = `${meta.label} cell ${cellIndex + 1} of ${totalCells}`;
+  const cellLabel = t('cellPosition', {
+    kind: kindLabel,
+    index: cellIndex + 1,
+    total: totalCells,
+  });
 
   // Remote collaborator presence on this cell
   const editingPeers = usePeersOnCell(cell.id);
@@ -935,7 +952,7 @@ export const WorksheetCell = memo(function WorksheetCell({
                   <span style={{ color: peer.color }}>{peer.name}</span>
                 </span>
               ))}
-              <span className="text-muted-foreground/70 ml-0.5">editing…</span>
+              <span className="text-muted-foreground ml-0.5">editing…</span>
             </div>
           </m.div>
         )}
@@ -950,8 +967,8 @@ export const WorksheetCell = memo(function WorksheetCell({
             aria-hidden="true"
           />
           <Icon className={cn('size-3.5', meta.color)} aria-hidden="true" />
-          <span className={cn('text-xs font-medium', meta.color)}>{meta.label}</span>
-          <span className="text-xs text-muted-foreground/50 font-mono">[{cellIndex + 1}]</span>
+          <span className={cn('text-xs font-medium', meta.color)}>{kindLabel}</span>
+          <span className="text-xs text-muted-foreground font-mono">[{cellIndex + 1}]</span>
         </div>
 
         {/* Controls */}

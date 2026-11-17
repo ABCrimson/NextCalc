@@ -180,17 +180,23 @@ export default function MLAlgorithmsPage() {
           </div>
           <p className="text-lg text-muted-foreground">{t('subtitle')}</p>
           <div className="flex flex-wrap gap-2 mt-4">
-            <Badge variant="outline" className="border-blue-500/50 text-blue-400 bg-blue-500/10">
+            <Badge
+              variant="outline"
+              className="border-accent-plot/50 text-accent-plot-fg bg-accent-plot/10"
+            >
               <Zap className="size-3 mr-1" />
               {t('simclr')}
             </Badge>
             <Badge
               variant="outline"
-              className="border-purple-500/50 text-purple-400 bg-purple-500/10"
+              className="border-accent-symbolic/50 text-accent-symbolic-fg bg-accent-symbolic/10"
             >
               {t('alibiAttention')}
             </Badge>
-            <Badge variant="outline" className="border-pink-500/50 text-pink-400 bg-pink-500/10">
+            <Badge
+              variant="outline"
+              className="border-accent-complex/50 text-accent-complex-fg bg-accent-complex/10"
+            >
               {t('selfSupervised')}
             </Badge>
           </div>
@@ -220,18 +226,23 @@ export default function MLAlgorithmsPage() {
               {/* SimCLR Controls */}
               <Card className="backdrop-blur-md bg-card/50 border-border">
                 <CardHeader>
-                  <CardTitle className="text-blue-400">{t('simclrParameters')}</CardTitle>
+                  <CardTitle className="text-blue-700 dark:text-blue-400">
+                    {t('simclrParameters')}
+                  </CardTitle>
                   <CardDescription>{t('simclrParametersDesc')}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
                   {/* Temperature */}
                   <div className="space-y-2">
-                    <Label htmlFor="temperature">
+                    <Label id="temperature-label" htmlFor="temperature">
                       {t('temperature')}:{' '}
-                      <span className="text-blue-400 font-mono">{temperature.toFixed(2)}</span>
+                      <span className="text-blue-700 dark:text-blue-400 font-mono">
+                        {temperature.toFixed(2)}
+                      </span>
                     </Label>
                     <Slider
                       id="temperature"
+                      aria-labelledby="temperature-label"
                       min={0.1}
                       max={2.0}
                       step={0.1}
@@ -245,11 +256,15 @@ export default function MLAlgorithmsPage() {
 
                   {/* Batch Size */}
                   <div className="space-y-2">
-                    <Label htmlFor="batch-size">
-                      {t('batchSize')}: <span className="text-blue-400 font-mono">{batchSize}</span>
+                    <Label id="batch-size-label" htmlFor="batch-size">
+                      {t('batchSize')}:{' '}
+                      <span className="text-blue-700 dark:text-blue-400 font-mono">
+                        {batchSize}
+                      </span>
                     </Label>
                     <Slider
                       id="batch-size"
+                      aria-labelledby="batch-size-label"
                       min={2}
                       max={16}
                       step={2}
@@ -263,12 +278,15 @@ export default function MLAlgorithmsPage() {
 
                   {/* Embedding Dimension */}
                   <div className="space-y-2">
-                    <Label htmlFor="embedding-dim">
+                    <Label id="embedding-dim-label" htmlFor="embedding-dim">
                       {t('embeddingDim')}:{' '}
-                      <span className="text-blue-400 font-mono">{embeddingDim}</span>
+                      <span className="text-blue-700 dark:text-blue-400 font-mono">
+                        {embeddingDim}
+                      </span>
                     </Label>
                     <Slider
                       id="embedding-dim"
+                      aria-labelledby="embedding-dim-label"
                       min={4}
                       max={32}
                       step={4}
@@ -286,9 +304,11 @@ export default function MLAlgorithmsPage() {
                   </Button>
 
                   {contrastiveResult && (
-                    <div className="p-4 bg-linear-to-br/oklab from-blue-950/40 to-purple-900/40 border border-blue-500/40 rounded-lg backdrop-blur-sm">
-                      <div className="font-semibold text-blue-300 mb-2">Loss Value</div>
-                      <div className="text-3xl font-mono font-bold text-purple-200">
+                    <div className="p-4 bg-linear-to-br/oklab from-blue-100/60 dark:from-blue-950/40 to-purple-100/60 dark:to-purple-900/40 border border-blue-500/40 rounded-lg backdrop-blur-sm">
+                      <div className="font-semibold text-blue-800 dark:text-blue-300 mb-2">
+                        Loss Value
+                      </div>
+                      <div className="text-3xl font-mono font-bold text-purple-800 dark:text-purple-200">
                         {contrastiveResult.loss.toFixed(4)}
                       </div>
                       <p className="text-xs text-muted-foreground mt-2">
@@ -302,7 +322,9 @@ export default function MLAlgorithmsPage() {
               {/* SimCLR Visualization */}
               <Card className="backdrop-blur-md bg-card/50 border-border">
                 <CardHeader>
-                  <CardTitle className="text-purple-400">Similarity Matrix</CardTitle>
+                  <CardTitle className="text-purple-700 dark:text-purple-400">
+                    Similarity Matrix
+                  </CardTitle>
                   <CardDescription>Cosine similarity between augmented views</CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -402,18 +424,23 @@ export default function MLAlgorithmsPage() {
               {/* AliBI Controls */}
               <Card className="backdrop-blur-md bg-card/50 border-border">
                 <CardHeader>
-                  <CardTitle className="text-purple-400">{t('alibiParameters')}</CardTitle>
+                  <CardTitle className="text-purple-700 dark:text-purple-400">
+                    {t('alibiParameters')}
+                  </CardTitle>
                   <CardDescription>{t('alibiParametersDesc')}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
                   {/* Sequence Length */}
                   <div className="space-y-2">
-                    <Label htmlFor="seq-length">
+                    <Label id="seq-length-label" htmlFor="seq-length">
                       {t('seqLength')}:{' '}
-                      <span className="text-purple-400 font-mono">{seqLength}</span>
+                      <span className="text-purple-700 dark:text-purple-400 font-mono">
+                        {seqLength}
+                      </span>
                     </Label>
                     <Slider
                       id="seq-length"
+                      aria-labelledby="seq-length-label"
                       min={4}
                       max={32}
                       step={4}
@@ -427,11 +454,15 @@ export default function MLAlgorithmsPage() {
 
                   {/* Number of Heads */}
                   <div className="space-y-2">
-                    <Label htmlFor="num-heads">
-                      {t('numHeads')}: <span className="text-purple-400 font-mono">{numHeads}</span>
+                    <Label id="num-heads-label" htmlFor="num-heads">
+                      {t('numHeads')}:{' '}
+                      <span className="text-purple-700 dark:text-purple-400 font-mono">
+                        {numHeads}
+                      </span>
                     </Label>
                     <Slider
                       id="num-heads"
+                      aria-labelledby="num-heads-label"
                       min={1}
                       max={8}
                       step={1}
@@ -453,20 +484,20 @@ export default function MLAlgorithmsPage() {
 
                   {attentionResult && (
                     <div className="space-y-3">
-                      <div className="p-4 bg-linear-to-br/oklab from-purple-950/40 to-pink-900/40 border border-purple-500/40 rounded-lg backdrop-blur-sm">
-                        <div className="font-semibold text-purple-300 mb-2">
+                      <div className="p-4 bg-linear-to-br/oklab from-purple-100/60 dark:from-purple-950/40 to-pink-100/60 dark:to-pink-900/40 border border-purple-500/40 rounded-lg backdrop-blur-sm">
+                        <div className="font-semibold text-purple-800 dark:text-purple-300 mb-2">
                           Attention Statistics
                         </div>
                         <div className="space-y-1 text-sm">
                           <div className="flex justify-between">
                             <span className="text-muted-foreground">Max Score:</span>
-                            <span className="font-mono text-pink-300">
+                            <span className="font-mono text-pink-800 dark:text-pink-300">
                               {Math.max(...attentionResult.scores.flat()).toFixed(3)}
                             </span>
                           </div>
                           <div className="flex justify-between">
                             <span className="text-muted-foreground">Min Score:</span>
-                            <span className="font-mono text-pink-300">
+                            <span className="font-mono text-pink-800 dark:text-pink-300">
                               {Math.min(...attentionResult.scores.flat()).toFixed(3)}
                             </span>
                           </div>
@@ -480,7 +511,9 @@ export default function MLAlgorithmsPage() {
               {/* AliBI Visualization */}
               <Card className="backdrop-blur-md bg-card/50 border-border">
                 <CardHeader>
-                  <CardTitle className="text-pink-400">Attention Heatmap</CardTitle>
+                  <CardTitle className="text-pink-700 dark:text-pink-400">
+                    Attention Heatmap
+                  </CardTitle>
                   <CardDescription>
                     ALiBi-biased causal attention weights (head 0, softmax rows sum to 1)
                   </CardDescription>
@@ -592,7 +625,7 @@ export default function MLAlgorithmsPage() {
               className="group relative p-6 rounded-xl overflow-hidden border backdrop-blur-md transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5"
               style={{
                 background:
-                  'linear-gradient(135deg, oklch(0.18 0.03 264 / 0.5), oklch(0.16 0.025 264 / 0.4))',
+                  'linear-gradient(135deg, light-dark(oklch(0.65 0.22 264 / 0.06), oklch(0.18 0.03 264 / 0.5)), light-dark(oklch(0.65 0.22 264 / 0.03), oklch(0.16 0.025 264 / 0.4)))',
                 borderColor: 'oklch(0.65 0.22 264 / 0.4)',
                 boxShadow: '0 0 20px oklch(0.55 0.27 264 / 0.12)',
               }}
@@ -621,12 +654,15 @@ export default function MLAlgorithmsPage() {
                   />
                   <h3
                     className="text-lg font-semibold min-w-0 break-words"
-                    style={{ color: 'oklch(0.78 0.18 264)' }}
+                    style={{ color: 'light-dark(oklch(0.48 0.14 264), oklch(0.78 0.18 264))' }}
                   >
                     Contrastive Learning
                   </h3>
                 </div>
-                <p className="text-sm" style={{ color: 'oklch(0.75 0.08 264)' }}>
+                <p
+                  className="text-sm"
+                  style={{ color: 'light-dark(oklch(0.45 0.06 264), oklch(0.75 0.08 264))' }}
+                >
                   Self-supervised learning paradigm that learns representations by contrasting
                   positive and negative examples. Powers models like CLIP, SimCLR, and MoCo.
                   Achieves impressive results without labeled data by learning invariances through
@@ -639,7 +675,7 @@ export default function MLAlgorithmsPage() {
               className="group relative p-6 rounded-xl overflow-hidden border backdrop-blur-md transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5"
               style={{
                 background:
-                  'linear-gradient(135deg, oklch(0.18 0.03 300 / 0.5), oklch(0.16 0.025 300 / 0.4))',
+                  'linear-gradient(135deg, light-dark(oklch(0.65 0.22 300 / 0.06), oklch(0.18 0.03 300 / 0.5)), light-dark(oklch(0.65 0.22 300 / 0.03), oklch(0.16 0.025 300 / 0.4)))',
                 borderColor: 'oklch(0.63 0.20 300 / 0.4)',
                 boxShadow: '0 0 20px oklch(0.58 0.22 300 / 0.12)',
               }}
@@ -668,12 +704,15 @@ export default function MLAlgorithmsPage() {
                   />
                   <h3
                     className="text-lg font-semibold min-w-0 break-words"
-                    style={{ color: 'oklch(0.78 0.16 300)' }}
+                    style={{ color: 'light-dark(oklch(0.48 0.14 300), oklch(0.78 0.16 300))' }}
                   >
                     Efficient Transformers
                   </h3>
                 </div>
-                <p className="text-sm" style={{ color: 'oklch(0.75 0.08 300)' }}>
+                <p
+                  className="text-sm"
+                  style={{ color: 'light-dark(oklch(0.45 0.06 300), oklch(0.75 0.08 300))' }}
+                >
                   AliBI is one of many innovations making Transformers more efficient. Others
                   include Flash Attention (memory optimization), Linformer (linear attention), and
                   Reformer (locality-sensitive hashing). These enable processing longer sequences.
@@ -685,7 +724,7 @@ export default function MLAlgorithmsPage() {
               className="group relative p-6 rounded-xl overflow-hidden border backdrop-blur-md transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5"
               style={{
                 background:
-                  'linear-gradient(135deg, oklch(0.18 0.03 155 / 0.5), oklch(0.16 0.025 155 / 0.4))',
+                  'linear-gradient(135deg, light-dark(oklch(0.65 0.22 155 / 0.06), oklch(0.18 0.03 155 / 0.5)), light-dark(oklch(0.65 0.22 155 / 0.03), oklch(0.16 0.025 155 / 0.4)))',
                 borderColor: 'oklch(0.65 0.18 155 / 0.4)',
                 boxShadow: '0 0 20px oklch(0.65 0.18 155 / 0.12)',
               }}
@@ -714,12 +753,15 @@ export default function MLAlgorithmsPage() {
                   />
                   <h3
                     className="text-lg font-semibold min-w-0 break-words"
-                    style={{ color: 'oklch(0.78 0.15 155)' }}
+                    style={{ color: 'light-dark(oklch(0.48 0.14 155), oklch(0.78 0.15 155))' }}
                   >
                     Applications
                   </h3>
                 </div>
-                <p className="text-sm" style={{ color: 'oklch(0.75 0.07 155)' }}>
+                <p
+                  className="text-sm"
+                  style={{ color: 'light-dark(oklch(0.45 0.06 155), oklch(0.75 0.07 155))' }}
+                >
                   Contrastive learning: Image retrieval, few-shot learning, representation learning.
                   AliBI: Language models (BLOOM), long-document understanding, efficient inference.
                   Both techniques are foundational to modern foundation models.
@@ -731,7 +773,7 @@ export default function MLAlgorithmsPage() {
               className="group relative p-6 rounded-xl overflow-hidden border backdrop-blur-md transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5"
               style={{
                 background:
-                  'linear-gradient(135deg, oklch(0.18 0.03 25 / 0.5), oklch(0.16 0.025 25 / 0.4))',
+                  'linear-gradient(135deg, light-dark(oklch(0.65 0.22 355 / 0.06), oklch(0.18 0.03 25 / 0.5)), light-dark(oklch(0.65 0.22 355 / 0.03), oklch(0.16 0.025 25 / 0.4)))',
                 borderColor: 'oklch(0.65 0.20 355 / 0.4)',
                 boxShadow: '0 0 20px oklch(0.65 0.20 355 / 0.12)',
               }}
@@ -760,12 +802,15 @@ export default function MLAlgorithmsPage() {
                   />
                   <h3
                     className="text-lg font-semibold min-w-0 break-words"
-                    style={{ color: 'oklch(0.78 0.16 355)' }}
+                    style={{ color: 'light-dark(oklch(0.48 0.14 355), oklch(0.78 0.16 355))' }}
                   >
                     Why It Matters
                   </h3>
                 </div>
-                <p className="text-sm" style={{ color: 'oklch(0.75 0.07 355)' }}>
+                <p
+                  className="text-sm"
+                  style={{ color: 'light-dark(oklch(0.45 0.06 355), oklch(0.75 0.07 355))' }}
+                >
                   These algorithms represent the cutting edge of ML research. Contrastive learning
                   reduces reliance on labeled data. Efficient attention mechanisms make large models
                   practical. Together, they&apos;re democratizing access to powerful AI.

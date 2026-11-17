@@ -56,29 +56,43 @@ function guestLinkHref(): string | null {
 }
 
 describe('sign-in page callbackUrl handling', () => {
-  it('keeps a same-origin callback path on the guest link and the provider sign-in', () => {
-    search.value = 'callbackUrl=%2Fde%2Fsettings';
+  it('keeps a same-origin public callback path on the guest link and the provider sign-in', () => {
+    search.value = 'callbackUrl=%2Fde%2Fforum';
     render(<SignInPage />);
-    expect(guestLinkHref()).toBe('/de/settings');
+    expect(guestLinkHref()).toBe('/de/forum');
     fireEvent.click(screen.getByRole('button', { name: 'continueWithGithub' }));
-    expect(signIn).toHaveBeenCalledWith('github', { redirectTo: '/de/settings' });
+    expect(signIn).toHaveBeenCalledWith('github', { redirectTo: '/de/forum' });
   });
 
   it('does not prefix a locale-prefixed callback path a second time', () => {
-    search.value = 'callbackUrl=%2Fen%2Fprofile';
+    search.value = 'callbackUrl=%2Fen%2Fcalculator';
     render(<SignInPage />);
-    expect(guestLinkHref()).toBe('/en/profile');
+    expect(screen.getByRole('link', { name: 'continueWithout' })).toHaveAttribute(
+      'href',
+      '/en/calculator',
+    );
   });
+
+  it.each(['/en/settings', '/en/profile', '/de/forum/new'])(
+    'sends a guest home instead of back to the protected callback %s',
+    (callback) => {
+      search.value = `callbackUrl=${encodeURIComponent(callback)}`;
+      render(<SignInPage />);
+      expect(screen.getByRole('link', { name: 'continueWithout' })).toHaveAttribute('href', '/en');
+      fireEvent.click(screen.getByRole('button', { name: 'continueWithGithub' }));
+      expect(signIn).toHaveBeenCalledWith('github', { redirectTo: callback });
+    },
+  );
 
   it.each([
     'callbackUrl=/%5Cevil.example',
     'callbackUrl=//evil.example',
     'callbackUrl=https://evil.example/',
     'callbackUrl=/..//evil.example',
-  ])('sends %s to / instead of another origin', (query) => {
+  ])('sends %s home instead of another origin', (query) => {
     search.value = query;
     render(<SignInPage />);
-    expect(guestLinkHref()).toBe('/');
+    expect(guestLinkHref()).toBe('/en');
     fireEvent.click(screen.getByRole('button', { name: 'continueWithGoogle' }));
     expect(signIn).toHaveBeenCalledWith('google', { redirectTo: '/' });
   });

@@ -123,12 +123,17 @@ describe('Series - Known Series', () => {
     expect(result!.radiusOfConvergence).toBe(Infinity);
   });
 
-  it('should return exact logarithm series', () => {
-    const result = getKnownSeries('ln', 'x', { terms: 5 });
+  it('should return the ln(1+x) series under the name log1p', () => {
+    const result = getKnownSeries('log1p', 'x', { terms: 5 });
 
     expect(result).toBeDefined();
     expect(result!.terms.length).toBe(5);
     expect(result!.radiusOfConvergence).toBe(1);
+  });
+
+  it('returns null for ln and log: ln(x) has no Maclaurin series', () => {
+    expect(getKnownSeries('ln', 'x', { terms: 5 })).toBeNull();
+    expect(getKnownSeries('log', 'x', { terms: 5 })).toBeNull();
   });
 
   it('should return exact tangent series', () => {
@@ -725,6 +730,25 @@ describe('Series - Taylor loop robustness', () => {
     expect(() => taylorSeries(expr, 'x', { center: 0, terms: 1 })).toThrow(/Not analytic/);
   });
 
+  it('reports the distance to the branch point as the radius of ln(x) at a > 0', () => {
+    // ln(x) = ln a + sum (-1)^(k+1) (x-a)^k / (k a^k), radius a
+    const expr = createFunctionNode('ln', [createSymbolNode('x')]);
+    const at2 = taylorSeries(expr, 'x', { center: 2, terms: 4 });
+    expect(at2.radiusOfConvergence).toBe(2);
+    const at5 = taylorSeries(createFunctionNode('log', [createSymbolNode('x')]), 'x', {
+      center: 5,
+      terms: 3,
+    });
+    expect(at5.radiusOfConvergence).toBe(5);
+  });
+
+  it('reports no radius for ln(x) at a non-positive centre', () => {
+    const expr = createFunctionNode('ln', [createSymbolNode('x')]);
+    expect(() => taylorSeries(expr, 'x', { center: 0, terms: 3 })).toThrow(SeriesError);
+    const neg = createFunctionNode('ln', [createSymbolNode('x')]);
+    expect(() => taylorSeries(neg, 'x', { center: -1, terms: 3 })).toThrow(SeriesError);
+  });
+
   it('treats rounding noise as zero: sin(x) around π has no constant or x^2 term', () => {
     const expr = createFunctionNode('sin', [createSymbolNode('x')]);
     const result = taylorSeries(expr, 'x', { center: Math.PI, terms: 3 });
@@ -836,7 +860,7 @@ describe('astToLatex - constant rendering', () => {
 
   it.each([
     [1 / 3, String.raw`\frac{1}{3}`],
-    [-2 / 3, String.raw`\frac{-2}{3}`],
+    [-2 / 3, String.raw`-\frac{2}{3}`],
     [3 / 40, String.raw`\frac{3}{40}`],
     [22 / 7, String.raw`\frac{22}{7}`],
     [355 / 113, String.raw`\frac{355}{113}`],

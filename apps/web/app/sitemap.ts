@@ -1,14 +1,20 @@
 import type { MetadataRoute } from 'next';
 import { routing } from '@/i18n/routing';
+import { TOPICS } from '@/lib/learn/topics';
 import { APP_URL } from './[locale]/seo';
 
 /**
- * Dynamic sitemap generator for NextCalc Pro.
+ * Sitemap for NextCalc Pro.
  *
- * Generates sitemap entries for all static routes across every locale in `routing.locales`.
- * Dynamic routes (forum posts, shared calculations, learn topics, problem IDs)
- * are excluded here — they should be served from a database-backed dynamic
- * sitemap segment in production.
+ * Lists exactly the public pages, once per locale in `routing.locales`, each with
+ * hreflang alternates: the static routes below plus one page per learn topic
+ * (`TOPICS`, the same table the topic page pre-renders from).
+ *
+ * Forum posts, shared calculations and problem detail pages are omitted on purpose:
+ * posts and calculations are user content, and the problem browser links database rows by slug
+ * (the math-engine bank ids resolve only as a fallback for old URLs).
+ * Private and session-only routes are named in `PRIVATE_ROUTES` and marked noindex.
+ * The sitemap is a single file; `generateSitemaps` is needed only above 50,000 URLs.
  *
  * @see https://nextjs.org/docs/app/api-reference/file-conventions/metadata/sitemap
  */
@@ -22,8 +28,21 @@ interface RouteConfig {
 }
 
 /**
- * All static routes in the application, organized by category.
- * Dynamic routes ([id], [topic], [code]) are excluded.
+ * Pages that exist but are deliberately not listed: sign-in and the session-only pages (noindex)
+ * and the service worker offline fallback `/~offline`.
+ */
+export const PRIVATE_ROUTES = [
+  '/auth/signin',
+  '/profile',
+  '/settings',
+  '/forum/new',
+  '/worksheets',
+  '/~offline',
+] as const;
+
+/**
+ * All public static routes in the application, organized by category.
+ * Dynamic routes ([id], [topic], [code]) are excluded; learn topics are added separately.
  */
 const staticRoutes: RouteConfig[] = [
   // ─── Homepage ───────────────────────────────────────────────────────
@@ -71,14 +90,10 @@ const staticRoutes: RouteConfig[] = [
 
   // ─── Community ──────────────────────────────────────────────────────
   { path: '/forum', changeFrequency: 'daily', priority: 0.7 },
-  { path: '/forum/new', changeFrequency: 'monthly', priority: 0.3 },
 
-  // ─── User ───────────────────────────────────────────────────────────
+  // ─── Tools ──────────────────────────────────────────────────────────
   { path: '/worksheet', changeFrequency: 'weekly', priority: 0.6 },
-  { path: '/worksheets', changeFrequency: 'weekly', priority: 0.6 },
-  { path: '/auth/signin', changeFrequency: 'yearly', priority: 0.2 },
-  { path: '/profile', changeFrequency: 'monthly', priority: 0.3 },
-  { path: '/settings', changeFrequency: 'yearly', priority: 0.2 },
+  { path: '/gpu-lab', changeFrequency: 'weekly', priority: 0.7 },
 ];
 
 /**
@@ -104,7 +119,16 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const entries: MetadataRoute.Sitemap = [];
   const now = new Date();
 
-  for (const route of staticRoutes) {
+  const routes: RouteConfig[] = [
+    ...staticRoutes,
+    ...TOPICS.map(({ slug }) => ({
+      path: `/learn/${slug}`,
+      changeFrequency: 'monthly' as const,
+      priority: 0.6,
+    })),
+  ];
+
+  for (const route of routes) {
     for (const locale of routing.locales) {
       entries.push({
         url: `${APP_URL}/${locale}${route.path}`,

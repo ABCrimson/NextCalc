@@ -1,3 +1,4 @@
+import { SIMULATION_KINDS } from '@nextcalc/types';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PARAMS,
@@ -6,7 +7,6 @@ import {
   getSimParams,
   isSimulationKind,
   SIM_REGISTRY,
-  SIMULATION_KINDS,
   sanitizeSimParams,
 } from '@/lib/simulation/registry';
 import de from '@/messages/de.json';

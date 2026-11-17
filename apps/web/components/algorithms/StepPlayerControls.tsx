@@ -2,7 +2,7 @@
 
 /**
  * Playback controls shared by the graph visualizers: play/pause, step forward,
- * reset, a speed slider and a progress slider, all driven by a `StepPlayer`.
+ * reset, a step-delay slider and a progress slider, all driven by a `StepPlayer`.
  */
 
 import { Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
@@ -15,8 +15,10 @@ export interface StepPlayerControlsProps {
   player: StepPlayer;
   /** Number of steps in the run. */
   total: number;
+  /** Delay between steps in milliseconds; a larger value plays more slowly. */
   speedMs: number;
   onSpeedChange: (ms: number) => void;
+  /** Bounds and increment of the step-delay slider, in milliseconds. */
   speedRange: { min: number; max: number; step: number };
 }
 
@@ -69,13 +71,13 @@ export function StepPlayerControls({
 
       <div className="space-y-2">
         <div className="flex justify-between">
-          <span className="text-sm font-medium">{t('player.speed')}</span>
+          <span className="text-sm font-medium">{t('player.stepDelay')}</span>
           <span className="text-sm text-muted-foreground">
-            {t('player.speedValue', { ms: speedMs })}
+            {t('player.stepDelayValue', { ms: speedMs })}
           </span>
         </div>
         <Slider
-          aria-label={t('player.speed')}
+          aria-label={t('player.stepDelay')}
           value={[speedMs]}
           onValueChange={([v]) => v !== undefined && onSpeedChange(v)}
           min={speedRange.min}

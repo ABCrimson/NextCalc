@@ -34,6 +34,16 @@ describe('InstallPWA', () => {
     expect(screen.getByRole('complementary')).toBeTruthy();
   });
 
+  it('names the install button by its visible text (WCAG 2.5.3 Label in Name)', () => {
+    render(<InstallPWA />);
+    firePrompt();
+    // The global next-intl mock echoes keys: the visible text is pwa.install.
+    const install = screen.getByRole('button', { name: 'install' });
+    expect(install).toHaveTextContent('install');
+    expect(install).not.toHaveAttribute('aria-label');
+    expect(install).toHaveAccessibleDescription('installDescription');
+  });
+
   it('persists dismissal so the toast does not return on the next visit', () => {
     const first = render(<InstallPWA />);
     firePrompt();

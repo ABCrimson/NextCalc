@@ -976,3 +976,110 @@ describe('Matrix reference properties (me-numeric-76)', () => {
     );
   });
 });
+
+describe('powerIteration is deterministic and reports non-convergence (me-numeric-11)', () => {
+  it('returns identical converged results on two runs of [[4,1],[2,3]], eigenvalue 5', () => {
+    const m = new Matrix([
+      [4, 1],
+      [2, 3],
+    ]);
+    const first = m.powerIteration();
+    const second = m.powerIteration();
+    expect(first.kind).toBe('converged');
+    expect(second.kind).toBe('converged');
+    if (first.kind !== 'converged' || second.kind !== 'converged') return;
+    // Characteristic polynomial l^2 - 7l + 10 = (l - 5)(l - 2).
+    expect(first.eigenvalue).toBeCloseTo(5, 8);
+    expect(second.eigenvalue).toBe(first.eigenvalue);
+    expect(second.iterations).toBe(first.iterations);
+    expect(second.eigenvector.equals(first.eigenvector, 0)).toBe(true);
+    // The eigenvector satisfies A v = lambda v.
+    const residual = m.multiply(first.eigenvector).subtract(first.eigenvector.scale(5));
+    expect(residual.frobeniusNorm()).toBeLessThan(1e-5);
+  });
+
+  it('reports notConverged for a dominant pair +-1', () => {
+    const result = new Matrix([
+      [1, 0],
+      [0, -1],
+    ]).powerIteration();
+    expect(result.kind).toBe('notConverged');
+    if (result.kind !== 'notConverged') return;
+    expect(result.iterations).toBe(100);
+  });
+
+  it('reports notConverged for the complex pair +-i', () => {
+    const result = new Matrix([
+      [0, -1],
+      [1, 0],
+    ]).powerIteration();
+    expect(result.kind).toBe('notConverged');
+  });
+
+  it('converges to 2 with eigenvector +-e1 for diag(2, 1)', () => {
+    const result = new Matrix([
+      [2, 0],
+      [0, 1],
+    ]).powerIteration();
+    expect(result.kind).toBe('converged');
+    if (result.kind !== 'converged') return;
+    expect(result.eigenvalue).toBeCloseTo(2, 8);
+    expect(Math.abs(result.eigenvector.get(0, 0))).toBeCloseTo(1, 4);
+    expect(result.eigenvector.get(1, 0)).toBeCloseTo(0, 4);
+  });
+
+  it.each([
+    [
+      [
+        [3, -2],
+        [-2, 3],
+      ],
+      5,
+    ],
+    [
+      [
+        [5, -4],
+        [-4, 5],
+      ],
+      9,
+    ],
+  ])(
+    'finds the dominant eigenvalue of [[a, b], [b, a]] with equal row sums: %j -> %d',
+    (rows, expected) => {
+      // Eigenvalues a + b (vector ones) and a - b; the dominant one is not the ones eigenvalue.
+      const result = new Matrix(rows).powerIteration();
+      expect(result.kind).toBe('converged');
+      if (result.kind !== 'converged') return;
+      expect(result.eigenvalue).toBeCloseTo(expected, 8);
+    },
+  );
+
+  it('converges to 3 on the path Laplacian (eigenvalues 3, 1, 0)', () => {
+    const result = new Matrix([
+      [1, -1, 0],
+      [-1, 2, -1],
+      [0, -1, 1],
+    ]).powerIteration();
+    expect(result.kind).toBe('converged');
+    if (result.kind !== 'converged') return;
+    expect(result.eigenvalue).toBeCloseTo(3, 8);
+  });
+
+  it('restarts from a basis vector when the start vector lies in the null space', () => {
+    // Rank-1 matrix [[s2, -s1], [0, 0]] annihilates the start (s1, s2); its eigenvalues are s2 and 0.
+    const phi = (Math.sqrt(5) - 1) / 2;
+    const s1 = 1 + (phi % 1);
+    const s2 = 1 + ((2 * phi) % 1);
+    const result = new Matrix([
+      [s2, -s1],
+      [0, 0],
+    ]).powerIteration();
+    expect(result.kind).toBe('converged');
+    if (result.kind !== 'converged') return;
+    expect(result.eigenvalue).toBeCloseTo(s2, 8);
+  });
+
+  it('throws for a non-square matrix', () => {
+    expect(() => new Matrix([[1, 2, 3]]).powerIteration()).toThrow();
+  });
+});

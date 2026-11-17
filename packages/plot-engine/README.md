@@ -280,12 +280,19 @@ const renderer = await createBest2DRenderer(canvas);
 // Automatically picks WebGPU > WebGL2 > Canvas2D
 ```
 
+Every 2D backend resolves the config's `theme` (`'dark'` by default, or
+`'light'`) through one `resolveTheme` step: a colour you set is drawn exactly as
+given, and a series without one takes the theme palette's colour. Line widths
+(`style.line.width`, default 2) are canvas (backing-store) pixels on all three
+2D backends; 3D curve widths are CSS pixels.
+
 ## Architecture
 
 ```
 @nextcalc/plot-engine
 ├── types/           # TypeScript type definitions
-├── renderers/       # WebGL 2D, Three.js 3D, Canvas 2D fallback
+├── renderers/       # WebGPU 2D, WebGL 2D, Three.js 3D, Canvas 2D fallback
+├── scene/           # Shared 2D theme (resolveTheme, seriesColor, LINE_WIDTHS)
 ├── sampling/        # Adaptive sampling algorithms
 ├── controls/        # Interactive controls (pan, zoom, rotate)
 ├── export/          # PNG, SVG, CSV export

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "description": "Build the web app after its typecheck: `next build` rewrites .next/types, which tsc reads through tsconfig `include`",
+      "dependsOn": ["$TURBO_EXTENDS$", "typecheck"]
+    }
+  }
+}

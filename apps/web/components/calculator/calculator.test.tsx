@@ -4,10 +4,12 @@
  */
 
 import { type EvaluationContext, evaluate } from '@nextcalc/math-engine';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCalculatorStore, useCalculatorStore } from '@/lib/stores/calculator-store';
+import en from '@/messages/en.json';
+import { renderWithIntl } from '@/test/renderWithIntl';
 import { Calculator } from './calculator';
 
 // The URL the calculator restores share params from; each test may replace it.
@@ -34,9 +36,12 @@ vi.mock('@/lib/workers/compute-manager', () => ({
   }),
 }));
 
-// Accessible names of the display parts. The global next-intl mock echoes the
-// message key ("expression", "display"); the shipped catalogue reads
-// "Current expression" and "Calculator display". Both match.
+// The calculator renders through the shipped English catalogue, so every
+// accessible name below is the one users hear.
+vi.unmock('next-intl');
+
+// Accessible names of the display parts: "Current expression" and
+// "Calculator display".
 const EXPRESSION_LABEL = /^(current )?expression$/i;
 const DISPLAY_LABEL = /^(calculator )?display$/i;
 
@@ -62,7 +67,7 @@ describe('Calculator Component', () => {
   });
 
   it('renders calculator components', () => {
-    render(<Calculator />);
+    renderWithIntl(<Calculator />);
 
     // Check that main components are present
     expect(screen.getByRole('region', { name: DISPLAY_LABEL })).toBeInTheDocument();
@@ -71,7 +76,7 @@ describe('Calculator Component', () => {
 
   it('handles number input', async () => {
     const user = userEvent.setup();
-    render(<Calculator />);
+    renderWithIntl(<Calculator />);
 
     // Click number buttons — digit aria-labels are just the digit
     const button2 = screen.getByRole('button', { name: '2' });
@@ -85,7 +90,7 @@ describe('Calculator Component', () => {
 
   it('performs basic arithmetic calculation', async () => {
     const user = userEvent.setup();
-    render(<Calculator />);
+    renderWithIntl(<Calculator />);
 
     // Input: 2 + 2
     await user.click(screen.getByRole('button', { name: '2' }));
@@ -105,7 +110,7 @@ describe('Calculator Component', () => {
 
   it('clears calculator when C button is pressed', async () => {
     const user = userEvent.setup();
-    render(<Calculator />);
+    renderWithIntl(<Calculator />);
 
     // Input some numbers
     await user.click(screen.getByRole('button', { name: '5' }));
@@ -123,7 +128,7 @@ describe('Calculator Component', () => {
 
   it('handles keyboard input', async () => {
     const user = userEvent.setup();
-    render(<Calculator />);
+    renderWithIntl(<Calculator />);
 
     // Type using keyboard
     await user.keyboard('5+3');
@@ -135,7 +140,7 @@ describe('Calculator Component', () => {
 
   it('handles Enter key for evaluation', async () => {
     const user = userEvent.setup();
-    render(<Calculator />);
+    renderWithIntl(<Calculator />);
 
     // Type expression and press Enter - use button clicks for reliable input
     await user.click(screen.getByRole('button', { name: '1' }));
@@ -156,7 +161,7 @@ describe('Calculator Component', () => {
 
   it('shows pending state during calculation', async () => {
     const user = userEvent.setup();
-    render(<Calculator />);
+    renderWithIntl(<Calculator />);
 
     // Input and evaluate
     await user.click(screen.getByRole('button', { name: '2' }));
@@ -168,7 +173,7 @@ describe('Calculator Component', () => {
   });
 
   it('has proper ARIA labels for accessibility', () => {
-    render(<Calculator />);
+    renderWithIntl(<Calculator />);
 
     // Check for important ARIA labels
     expect(screen.getByRole('region', { name: DISPLAY_LABEL })).toBeInTheDocument();
@@ -180,10 +185,10 @@ describe('Calculator Component', () => {
 
   it('handles special functions', async () => {
     const user = userEvent.setup();
-    render(<Calculator />);
+    renderWithIntl(<Calculator />);
 
-    // Click sin button — aria-label is "sine"
-    await user.click(screen.getByRole('button', { name: /^sine$/i }));
+    // The sin key's name is its face text followed by its description.
+    await user.click(screen.getByRole('button', { name: /^sin, sine$/i }));
 
     await waitFor(() => {
       expect(screen.getByLabelText(EXPRESSION_LABEL)).toHaveTextContent('sin');
@@ -192,7 +197,7 @@ describe('Calculator Component', () => {
 
   it('puts every key in the tab order as a native button inside labelled groups', async () => {
     const user = userEvent.setup();
-    render(<Calculator />);
+    renderWithIntl(<Calculator />);
 
     const keyboard = screen.getByRole('group', { name: /calculator keyboard/i });
     expect(keyboard).toHaveAccessibleDescription(/scientific calculator keyboard active/i);
@@ -218,7 +223,7 @@ describe('Calculator Component', () => {
 
   it('keeps the keys enabled while an evaluation runs, so typing is never lost', async () => {
     const user = userEvent.setup();
-    render(<Calculator />);
+    renderWithIntl(<Calculator />);
 
     await press(user, '5', /equals/i);
     useCalculatorStore.setState({ status: 'evaluating' });
@@ -234,36 +239,36 @@ describe('Calculator Component', () => {
 
   it('shows an error for an invalid expression and clears it with the clear key', async () => {
     const user = userEvent.setup();
-    render(<Calculator />);
+    renderWithIntl(<Calculator />);
 
     await press(user, /plus/i, /equals/i);
 
     await waitFor(() => expect(useCalculatorStore.getState().status).toBe('error'));
     expect(useCalculatorStore.getState().state.result).toBeNull();
-    expect(screen.getByRole('group', { name: /^result/i })).toHaveTextContent('error');
+    expect(screen.getByRole('group', { name: /^result/i })).toHaveTextContent(en.common.error);
 
     await press(user, /clear all/i);
     expect(useCalculatorStore.getState().status).toBe('idle');
     expect(screen.getByRole('group', { name: /^(result|no ?result)/i })).not.toHaveTextContent(
-      'error',
+      en.common.error,
     );
   });
 
   it('evaluates trig in degrees while the DEG indicator is shown', async () => {
     const user = userEvent.setup();
-    render(<Calculator />);
+    renderWithIntl(<Calculator />);
 
     // Default angle mode is DEG: sin(30°) = 1/2 (radians would give -0.988)
-    await press(user, /^sine$/i, '3', '0', ')', /equals/i);
+    await press(user, /^sin, sine$/i, '3', '0', ')', /equals/i);
 
     await waitFor(() => expect(shownResult()).toBeCloseTo(0.5, 10));
   });
 
   it('evaluates trig in radians after toggling to RAD', async () => {
     const user = userEvent.setup();
-    render(<Calculator />);
+    renderWithIntl(<Calculator />);
 
-    await press(user, /angle mode: degrees/i, /^sine$/i, '3', '0', ')', /equals/i);
+    await press(user, /angle mode: degrees/i, /^sin, sine$/i, '3', '0', ')', /equals/i);
 
     // sin(30 rad) = -0.98803162409...
     await waitFor(() => expect(shownResult()).toBeCloseTo(Math.sin(30), 6));
@@ -271,7 +276,7 @@ describe('Calculator Component', () => {
 
   it('computes a base-10 logarithm with the log key', async () => {
     const user = userEvent.setup();
-    render(<Calculator />);
+    renderWithIntl(<Calculator />);
 
     await press(user, /base-10 logarithm/i, '1', '0', '0', ')', /equals/i);
 
@@ -280,7 +285,7 @@ describe('Calculator Component', () => {
 
   it('computes combinations with the nCr key', async () => {
     const user = userEvent.setup();
-    render(<Calculator />);
+    renderWithIntl(<Calculator />);
 
     await press(user, /combinations/i, '5', ',', '2', ')', /equals/i);
 
@@ -291,21 +296,21 @@ describe('Calculator Component', () => {
   // One key sequence per SCIENTIFIC_ROW key, in the default DEG mode, each
   // checked against its closed form.
   it.each<[string, (string | RegExp)[], number]>([
-    ['sine: sin(30°) = 1/2', [/^sine$/i, '3', '0', ')'], 0.5],
-    ['cosine: cos(60°) = 1/2', [/^cosine$/i, '6', '0', ')'], 0.5],
-    ['tangent: tan(45°) = 1', [/^tangent$/i, '4', '5', ')'], 1],
+    ['sine: sin(30°) = 1/2', [/^sin, sine$/i, '3', '0', ')'], 0.5],
+    ['cosine: cos(60°) = 1/2', [/^cos, cosine$/i, '6', '0', ')'], 0.5],
+    ['tangent: tan(45°) = 1', [/^tan, tangent$/i, '4', '5', ')'], 1],
     ['log: log10(1000) = 3', [/base-10 logarithm/i, '1', '0', '0', '0', ')'], 3],
     ['ln: ln(e) = 1', [/natural logarithm/i, /euler's number/i, ')'], 1],
     ['exp: exp(1) = e', [/exponential/i, '1', ')'], Math.E],
     ['sqrt: sqrt(9) = 3', [/square root/i, '9', ')'], 3],
-    ['square: 7^2 = 49', ['7', /^square$/i], 49],
+    ['square: 7^2 = 49', ['7', /^x², square$/i], 49],
     ['abs: |-5| = 5', [/absolute value/i, /minus/i, '5', ')'], 5],
     ['factorial: 5! = 120', ['5', /factorial/i], 120],
     ['nCr: C(6, 3) = 20', [/combinations/i, '6', ',', '3', ')'], 20],
     ['mod: 7 mod 3 = 1', ['7', /modulo/i, '3'], 1],
   ])('%s', async (_name, keys, expected) => {
     const user = userEvent.setup();
-    render(<Calculator />);
+    renderWithIntl(<Calculator />);
 
     await press(user, ...keys, /equals/i);
 
@@ -315,7 +320,7 @@ describe('Calculator Component', () => {
   describe('share link restore', () => {
     it('restores the whole shared expression when no result is shared', async () => {
       searchParamsRef.current = new URLSearchParams({ expr: '2+3*4' });
-      render(<Calculator />);
+      renderWithIntl(<Calculator />);
 
       await waitFor(() =>
         expect(screen.getByLabelText(EXPRESSION_LABEL)).toHaveTextContent('2+3*4'),
@@ -325,7 +330,7 @@ describe('Calculator Component', () => {
     it('restores the shared expression and evaluates it in the shared angle mode', async () => {
       const user = userEvent.setup();
       searchParamsRef.current = new URLSearchParams({ expr: 'sin(30)', angle: 'rad' });
-      render(<Calculator />);
+      renderWithIntl(<Calculator />);
 
       await waitFor(() =>
         expect(screen.getByLabelText(EXPRESSION_LABEL)).toHaveTextContent('sin(30)'),
@@ -340,7 +345,7 @@ describe('Calculator Component', () => {
   describe('global keyboard listener', () => {
     it('leaves Ctrl/Cmd zoom shortcuts to the browser', async () => {
       const user = userEvent.setup();
-      render(<Calculator />);
+      renderWithIntl(<Calculator />);
 
       await user.keyboard('{Control>}-{/Control}{Control>}0{/Control}{Meta>}={/Meta}');
       await user.keyboard('{Alt>}5{/Alt}');
@@ -350,7 +355,7 @@ describe('Calculator Component', () => {
 
     it('does not take keys typed in an editable element or a dialog', async () => {
       const user = userEvent.setup();
-      render(
+      renderWithIntl(
         <>
           <Calculator />
           <div contentEditable suppressContentEditableWarning data-testid="editor" />
@@ -383,7 +388,7 @@ describe('Calculator Component', () => {
     it('does not evaluate on Enter when focus is on a control outside the keypad', async () => {
       const user = userEvent.setup();
       const onOutside = vi.fn();
-      render(
+      renderWithIntl(
         <>
           <Calculator />
           <button type="button" onClick={onOutside}>
@@ -404,7 +409,7 @@ describe('Calculator Component', () => {
 
     it('evaluates on Enter when the page body has focus', async () => {
       const user = userEvent.setup();
-      render(<Calculator />);
+      renderWithIntl(<Calculator />);
 
       await user.keyboard('6*7');
       (document.activeElement as HTMLElement | null)?.blur();

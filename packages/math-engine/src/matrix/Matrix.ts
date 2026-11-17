@@ -18,6 +18,16 @@ function luDeterminant(f: LuFactorization): number {
   return det;
 }
 
+/** Outcome of `Matrix.powerIteration`: a converged real dominant pair, or the last estimate. */
+export type PowerIterationResult =
+  | {
+      readonly kind: 'converged';
+      readonly eigenvalue: number;
+      readonly eigenvector: Matrix;
+      readonly iterations: number;
+    }
+  | { readonly kind: 'notConverged'; readonly estimate: number; readonly iterations: number };
+
 /**
  * Matrix class with immutable operations
  */
@@ -550,51 +560,85 @@ export class Matrix {
   }
 
   /**
-   * Compute dominant eigenvalue and eigenvector using power iteration
-   * Returns { eigenvalue, eigenvector } for the largest eigenvalue
+   * Power iteration for the dominant eigenpair of a square matrix.
+   *
+   * The method finds a real dominant eigenvalue only, with a real eigenvector. It is
+   * deterministic: it starts from v_i = 1 + frac((i + 1) * phi), phi = (sqrt(5) - 1) / 2,
+   * normalised, a vector chosen so that eigenvectors with constant entries or with sign or
+   * mirror symmetry are not the start (an all-ones start would return a non-dominant
+   * eigenvalue for matrices whose rows share one sum). When A * v has norm below `tolerance`
+   * at the first step, it restarts once from the basis vector e_k with k the index of the
+   * column of largest norm.
+   *
+   * The iteration is `converged` when the Rayleigh quotient settles
+   * (|lambda_k - lambda_{k-1}| <= tolerance * max(1, |lambda_k|)) and the residual
+   * ||A v - lambda v|| is at most sqrt(tolerance) * max(1, |lambda|). A dominant pair
+   * +-lambda, a dominant complex pair, or too slow a ratio between the two largest
+   * moduli never satisfies both within `maxIterations`; the result is then
+   * `notConverged` with the last Rayleigh quotient as `estimate`.
+   *
+   * @throws if the matrix is not square
    */
-  powerIteration(
-    maxIterations = 100,
-    tolerance = 1e-10,
-  ): { eigenvalue: number; eigenvector: Matrix } {
+  powerIteration(maxIterations = 100, tolerance = 1e-10): PowerIterationResult {
     if (this.rows !== this.cols) {
       throw new Error('Eigenvalues only defined for square matrices');
     }
 
     const n = this.rows;
-
-    // Start with random vector
-    let v = Matrix.random(n, 1, -1, 1);
-
-    // Normalize
-    let norm = v.frobeniusNorm();
-    v = v.scale(1 / norm);
-
+    const phi = (Math.sqrt(5) - 1) / 2;
+    const start = new Matrix(Array.from({ length: n }, (_, i) => [1 + (((i + 1) * phi) % 1)]));
+    let v = start.scale(1 / start.frobeniusNorm());
+    let restarted = false;
     let eigenvalue = 0;
-    let prevEigenvalue = 0;
+    let prevEigenvalue = Number.NaN;
 
-    for (let iter = 0; iter < maxIterations; iter++) {
-      // v_new = A * v
-      const vNew = this.multiply(v);
+    for (let iter = 1; iter <= maxIterations; iter++) {
+      const w = this.multiply(v);
+      const norm = w.frobeniusNorm();
 
-      // Compute eigenvalue (Rayleigh quotient)
-      eigenvalue = vNew.transpose().multiply(v).get(0, 0);
+      if (norm < tolerance) {
+        if (iter === 1 && !restarted) {
+          // The start vector is annihilated: restart once from e_k, k = argmax column norm.
+          restarted = true;
+          v = Matrix.zeros(n, 1).set(this.dominantColumnIndex(), 0, 1);
+          iter = 0;
+          continue;
+        }
+        // v is (numerically) in the null space: eigenvalue 0 with eigenvector v.
+        return { kind: 'converged', eigenvalue: 0, eigenvector: v, iterations: iter };
+      }
 
-      // Normalize
-      norm = vNew.frobeniusNorm();
-      if (norm < tolerance) break;
-
-      v = vNew.scale(1 / norm);
-
-      // Check convergence
-      if (Math.abs(eigenvalue - prevEigenvalue) < tolerance) {
-        break;
+      // Rayleigh quotient of the unit vector v.
+      eigenvalue = w.transpose().multiply(v).get(0, 0);
+      const scale = Math.max(1, Math.abs(eigenvalue));
+      const residual = w.subtract(v.scale(eigenvalue)).frobeniusNorm();
+      if (
+        Math.abs(eigenvalue - prevEigenvalue) <= tolerance * scale &&
+        residual <= Math.sqrt(tolerance) * scale
+      ) {
+        return { kind: 'converged', eigenvalue, eigenvector: v, iterations: iter };
       }
 
       prevEigenvalue = eigenvalue;
+      v = w.scale(1 / norm);
     }
 
-    return { eigenvalue, eigenvector: v };
+    return { kind: 'notConverged', estimate: eigenvalue, iterations: maxIterations };
+  }
+
+  /** Index of the column with the largest Euclidean norm (first on ties). */
+  private dominantColumnIndex(): number {
+    let best = 0;
+    let bestNorm = -1;
+    for (let j = 0; j < this.cols; j++) {
+      let sum = 0;
+      for (let i = 0; i < this.rows; i++) sum += this.data[i]![j]! ** 2;
+      if (sum > bestNorm) {
+        bestNorm = sum;
+        best = j;
+      }
+    }
+    return best;
   }
 
   /**

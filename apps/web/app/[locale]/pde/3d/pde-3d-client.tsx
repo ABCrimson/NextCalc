@@ -42,7 +42,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { COLORMAP_NAMES, type ColormapName } from '@/lib/solvers/colormaps';
 import {
   createInitialCondition3D,
@@ -295,7 +295,7 @@ export function PDE3DClient() {
         <header className="mb-6">
           <div className="flex items-center gap-3 mb-2">
             <div className="p-2 rounded-xl bg-linear-to-br/oklab from-violet-500/20 to-cyan-500/20 border border-violet-500/30">
-              <Box className="size-7 text-violet-400" aria-hidden="true" />
+              <Box className="size-7 text-violet-700 dark:text-violet-400" aria-hidden="true" />
             </div>
             <div>
               <h1 className="text-3xl sm:text-4xl font-bold bg-linear-to-r/oklab from-violet-400 via-blue-400 to-cyan-400 bg-clip-text text-transparent">
@@ -307,7 +307,7 @@ export function PDE3DClient() {
 
           <div className="flex flex-wrap gap-2 mt-3">
             <Badge variant="outline" className="gap-1 backdrop-blur-sm bg-muted/50 border-border">
-              <Box className="size-3 text-violet-400" aria-hidden="true" />
+              <Box className="size-3 text-violet-700 dark:text-violet-400" aria-hidden="true" />
               {t('3d.gridCubed', { size: gridSize })}
             </Badge>
             <Badge variant="outline" className="backdrop-blur-sm bg-muted/50 border-border">
@@ -316,7 +316,7 @@ export function PDE3DClient() {
             {msPerStep > 0 && (
               <Badge
                 variant="outline"
-                className="gap-1 backdrop-blur-sm bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                className="gap-1 backdrop-blur-sm bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400"
               >
                 <Timer className="size-3" aria-hidden="true" />
                 {t('3d.msPerStep', { ms: msPerStep.toFixed(1) })}
@@ -332,27 +332,34 @@ export function PDE3DClient() {
             {/* Equation selector */}
             <Card className="backdrop-blur-xl bg-card/40 border-border/50">
               <CardHeader className="pb-3">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <Sparkles className="size-4 text-violet-400" aria-hidden="true" />
+                <CardTitle id="pde3d-equation-title" className="text-sm flex items-center gap-2">
+                  <Sparkles
+                    className="size-4 text-violet-700 dark:text-violet-400"
+                    aria-hidden="true"
+                  />
                   {t('3d.equation')}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <Tabs
+                <ToggleGroup
+                  type="single"
                   value={equationType}
-                  onValueChange={(v) => setEquationType(v as EquationType)}
+                  // Re-pressing the current item reports ''; the group keeps its value.
+                  onValueChange={(v) => {
+                    if (v === 'heat' || v === 'wave') setEquationType(v);
+                  }}
+                  aria-labelledby="pde3d-equation-title"
+                  className="grid w-full grid-cols-2 bg-muted/50"
                 >
-                  <TabsList className="grid w-full grid-cols-2 bg-muted/50">
-                    <TabsTrigger value="heat" className="gap-1.5">
-                      <Flame className="size-3.5" aria-hidden="true" />
-                      {t('heat')}
-                    </TabsTrigger>
-                    <TabsTrigger value="wave" className="gap-1.5">
-                      <Radio className="size-3.5" aria-hidden="true" />
-                      {t('wave')}
-                    </TabsTrigger>
-                  </TabsList>
-                </Tabs>
+                  <ToggleGroupItem value="heat" className="gap-1.5">
+                    <Flame className="size-3.5" aria-hidden="true" />
+                    {t('heat')}
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="wave" className="gap-1.5">
+                    <Radio className="size-3.5" aria-hidden="true" />
+                    {t('wave')}
+                  </ToggleGroupItem>
+                </ToggleGroup>
                 <p className="text-xs text-muted-foreground font-mono">
                   {equationType === 'heat'
                     ? 'du/dt = a * nabla^2(u)'
@@ -369,10 +376,11 @@ export function PDE3DClient() {
               <CardContent className="space-y-5">
                 {/* Grid size */}
                 <div className="space-y-2">
-                  <Label className="text-xs">
+                  <Label id="pde3d-gridsize-label" className="text-xs">
                     {t('3d.gridSizeLabel', { size: gridSize, cells: format.number(gridSize ** 3) })}
                   </Label>
                   <Slider
+                    aria-labelledby="pde3d-gridsize-label"
                     min={32}
                     max={128}
                     step={8}
@@ -387,10 +395,11 @@ export function PDE3DClient() {
                 {/* Alpha or c */}
                 {equationType === 'heat' ? (
                   <div className="space-y-2">
-                    <Label className="text-xs">
+                    <Label id="pde3d-diffusivity-label" className="text-xs">
                       {t('3d.diffusivityLabel', { value: alpha.toFixed(2) })}
                     </Label>
                     <Slider
+                      aria-labelledby="pde3d-diffusivity-label"
                       min={0.01}
                       max={0.5}
                       step={0.01}
@@ -403,10 +412,11 @@ export function PDE3DClient() {
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    <Label className="text-xs">
+                    <Label id="pde3d-wavespeed-label" className="text-xs">
                       {t('3d.waveSpeedLabel', { value: waveC.toFixed(2) })}
                     </Label>
                     <Slider
+                      aria-labelledby="pde3d-wavespeed-label"
                       min={0.1}
                       max={2.0}
                       step={0.05}
@@ -426,12 +436,21 @@ export function PDE3DClient() {
 
                 {/* Initial condition */}
                 <div className="space-y-2">
-                  <Label className="text-xs">{t('initialCondition')}</Label>
+                  <Label htmlFor="pde3d-initial-condition" className="text-xs">
+                    {t('initialCondition')}
+                  </Label>
                   <Select
                     value={initialCondition}
-                    onValueChange={(v) => setInitialCondition(v as InitialCondition3D)}
+                    onValueChange={(v) => {
+                      if (v === 'gaussian' || v === 'randomHotspots' || v === 'planeWave') {
+                        setInitialCondition(v);
+                      }
+                    }}
                   >
-                    <SelectTrigger className="bg-muted/50 border-border/50">
+                    <SelectTrigger
+                      id="pde3d-initial-condition"
+                      className="bg-muted/50 border-border/50"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -447,34 +466,45 @@ export function PDE3DClient() {
             {/* Render mode controls */}
             <Card className="backdrop-blur-xl bg-card/40 border-border/50">
               <CardHeader className="pb-3">
-                <CardTitle className="text-sm">{t('3d.visualization')}</CardTitle>
+                <CardTitle id="pde3d-visualization-title" className="text-sm">
+                  {t('3d.visualization')}
+                </CardTitle>
               </CardHeader>
               <CardContent className="space-y-5">
                 {/* Render mode */}
-                <Tabs value={renderMode} onValueChange={(v) => setRenderMode(v as RenderMode)}>
-                  <TabsList className="grid w-full grid-cols-3 bg-muted/50">
-                    <TabsTrigger value="isosurface" className="text-xs gap-1">
-                      <Box className="size-3" aria-hidden="true" />
-                      {t('3d.modeIso')}
-                    </TabsTrigger>
-                    <TabsTrigger value="slices" className="text-xs gap-1">
-                      <Layers className="size-3" aria-hidden="true" />
-                      {t('3d.modeSlices')}
-                    </TabsTrigger>
-                    <TabsTrigger value="pointcloud" className="text-xs gap-1">
-                      <Sparkles className="size-3" aria-hidden="true" />
-                      {t('3d.modePoints')}
-                    </TabsTrigger>
-                  </TabsList>
-                </Tabs>
+                <ToggleGroup
+                  type="single"
+                  value={renderMode}
+                  // Re-pressing the current item reports ''; the group keeps its value.
+                  onValueChange={(v) => {
+                    if (v === 'isosurface' || v === 'slices' || v === 'pointcloud')
+                      setRenderMode(v);
+                  }}
+                  aria-labelledby="pde3d-visualization-title"
+                  className="grid w-full grid-cols-3 bg-muted/50"
+                >
+                  <ToggleGroupItem value="isosurface" className="text-xs gap-1">
+                    <Box className="size-3" aria-hidden="true" />
+                    {t('3d.modeIso')}
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="slices" className="text-xs gap-1">
+                    <Layers className="size-3" aria-hidden="true" />
+                    {t('3d.modeSlices')}
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="pointcloud" className="text-xs gap-1">
+                    <Sparkles className="size-3" aria-hidden="true" />
+                    {t('3d.modePoints')}
+                  </ToggleGroupItem>
+                </ToggleGroup>
 
                 {/* Isovalue slider (isosurface mode) */}
                 {renderMode === 'isosurface' && (
                   <div className="space-y-2">
-                    <Label className="text-xs">
+                    <Label id="pde3d-isovalue-label" className="text-xs">
                       {t('3d.isovalueLabel', { value: isovalue.toFixed(2) })}
                     </Label>
                     <Slider
+                      aria-labelledby="pde3d-isovalue-label"
                       min={0.01}
                       max={1.0}
                       step={0.01}
@@ -491,10 +521,11 @@ export function PDE3DClient() {
                 {renderMode === 'slices' && (
                   <div className="space-y-3">
                     <div className="space-y-1">
-                      <Label className="text-xs">
+                      <Label id="pde3d-slice-x-label" className="text-xs">
                         {t('3d.sliceLabel', { axis: 'X', value: slicePositions[0].toFixed(2) })}
                       </Label>
                       <Slider
+                        aria-labelledby="pde3d-slice-x-label"
                         min={0}
                         max={1}
                         step={0.01}
@@ -506,10 +537,11 @@ export function PDE3DClient() {
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">
+                      <Label id="pde3d-slice-y-label" className="text-xs">
                         {t('3d.sliceLabel', { axis: 'Y', value: slicePositions[1].toFixed(2) })}
                       </Label>
                       <Slider
+                        aria-labelledby="pde3d-slice-y-label"
                         min={0}
                         max={1}
                         step={0.01}
@@ -521,10 +553,11 @@ export function PDE3DClient() {
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">
+                      <Label id="pde3d-slice-z-label" className="text-xs">
                         {t('3d.sliceLabel', { axis: 'Z', value: slicePositions[2].toFixed(2) })}
                       </Label>
                       <Slider
+                        aria-labelledby="pde3d-slice-z-label"
                         min={0}
                         max={1}
                         step={0.01}
@@ -540,9 +573,17 @@ export function PDE3DClient() {
 
                 {/* Colormap */}
                 <div className="space-y-2">
-                  <Label className="text-xs">{t('3d.colormap')}</Label>
-                  <Select value={colormap} onValueChange={(v) => setColormap(v as ColormapName)}>
-                    <SelectTrigger className="bg-muted/50 border-border/50">
+                  <Label htmlFor="pde3d-colormap" className="text-xs">
+                    {t('3d.colormap')}
+                  </Label>
+                  <Select
+                    value={colormap}
+                    onValueChange={(v) => {
+                      const name = COLORMAP_NAMES.find((candidate) => candidate === v);
+                      if (name !== undefined) setColormap(name);
+                    }}
+                  >
+                    <SelectTrigger id="pde3d-colormap" className="bg-muted/50 border-border/50">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

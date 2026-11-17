@@ -1,43 +1,31 @@
 /**
  * WebGPU Compute Shader Accelerator for Zero-Knowledge Proof Operations.
  *
- * Two compute kernels:
+ * One compute kernel, **Batch Schnorr Verification** (`batch_verify`):
+ * verifies N Schnorr round transcripts in parallel.  Each invocation checks
+ * g^s ≡ t · y^c (mod p) with square-and-multiply modular exponentiation and
+ * writes a u32 result (1 = verified, 0 = failed).
  *
- * 1. **Modular Exponentiation** (`mod_exp`):
- *    Computes base^exp mod n for N independent tasks simultaneously using
- *    the square-and-multiply algorithm.  This is the hot inner loop in
- *    discrete-log ZKP verification (Schnorr / Pedersen).
+ * Note on 32-bit arithmetic in WGSL:
+ * WGSL has no u64 and its u32 multiplication wraps modulo 2^32, so a
+ * plain `(a * b) % m` overflows once a·b ≥ 2^32.  `mulmod` therefore
+ * uses shift-and-add (Russian-peasant) multiplication: every intermediate
+ * is a sum of two residues, which stays below 2m < 2^32 for any m < 2^31
+ * (the demo prime is p = 32_452_843 < 2^25).  `emulateWgslModPow` and
+ * `emulateWgslBatchVerify` mirror the kernel with u32 wrap semantics so
+ * the arithmetic is unit-tested against BigInt without a GPU.
  *
- *    Note on 32-bit arithmetic in WGSL:
- *    WGSL has no u64 and its u32 multiplication wraps modulo 2^32, so a
- *    plain `(a * b) % m` overflows once a·b ≥ 2^32.  `mulmod` therefore
- *    uses shift-and-add (Russian-peasant) multiplication: every intermediate
- *    is a sum of two residues, which stays below 2m < 2^32 for any m < 2^31
- *    (the demo prime is p = 32_452_843 < 2^25).  `emulateWgslModPow` and
- *    `emulateWgslBatchVerify` mirror the kernels with u32 wrap semantics so
- *    the arithmetic is unit-tested against BigInt without a GPU.
- *
- * 2. **Batch Schnorr Verification** (`batch_verify`):
- *    Verifies N Schnorr round transcripts in parallel.
- *    Each workgroup item checks:  g^s ≡ t · y^c  (mod p)
- *    and writes a u32 result (1 = verified, 0 = failed).
+ * The adapter, device, shader module and pipeline are acquired once
+ * (`getZkpGpu`) and reused by every call; per-call buffers are destroyed.
+ * `cpuBatchVerify` runs the same 32-bit algorithm as the kernel, so the
+ * GPU-versus-CPU timings compare like with like; `referenceBatchVerify`
+ * (BigInt) is the correctness reference for both.
  *
  * WebGPU types come from @webgpu/types (referenced in types/webgpu.d.ts).
  * Falls back gracefully when WebGPU is unavailable.
  */
 
 // ─── Public types ─────────────────────────────────────────────────────────────
-
-export interface ModExpTask {
-  base: number;
-  exp: number;
-  mod: number;
-}
-
-export interface ModExpResult {
-  results: number[];
-  gpuMs: number;
-}
 
 export interface SchnorrRound {
   /** g^r mod p — the commitment */
@@ -57,15 +45,21 @@ export interface SchnorrRound {
 export interface BatchVerifyResult {
   /** true = verified, false = failed for each round */
   verified: boolean[];
-  /** Wall-clock ms for the operation */
-  gpuMs: number;
+  /**
+   * Wall-clock ms of the verification itself.  On the GPU this is submit to
+   * readback map (buffer creation and pipeline compilation are excluded); on
+   * the CPU it is the 32-bit kernel mirror over all rounds.
+   */
+  elapsedMs: number;
+  /** GPU kernel ms from a timestamp query; set only when the device supports `timestamp-query`. */
+  kernelMs?: number;
   usedGPU: boolean;
 }
 
 // ─── WGSL: shared modular arithmetic ─────────────────────────────────────────
 
 /**
- * `mulmod` and `modpow` shared by both kernels.  Correct for any modulus
+ * `mulmod` and `modpow` used by the kernel.  Correct for any modulus
  * 1 ≤ m < 2^31: `r + a` and `a + a` are sums of two residues below m, so no
  * u32 operation wraps.  Mirrored line for line by `emulateWgslMulMod` and
  * `emulateWgslModPow` below; change both together.
@@ -100,33 +94,6 @@ fn modpow(base_in: u32, exp_in: u32, m: u32) -> u32 {
     b = mulmod(b, b, m);
   }
   return result;
-}
-`;
-
-// ─── WGSL: Modular Exponentiation ────────────────────────────────────────────
-
-/**
- * Task struct layout (std140, 4-byte per field):
- *   base(u32), exp(u32), mod(u32), _pad(u32) → 16 bytes per task
- */
-const MOD_EXP_WGSL = /* wgsl */ `
-struct Task {
-  base : u32,
-  exp  : u32,
-  mod  : u32,
-  _pad : u32,
-}
-
-@group(0) @binding(0) var<storage, read>       tasks   : array<Task>;
-@group(0) @binding(1) var<storage, read_write> results : array<u32>;
-
-${MODPOW_WGSL}
-@compute @workgroup_size(256)
-fn mod_exp(@builtin(global_invocation_id) id: vec3u) {
-  let idx = id.x;
-  if (idx >= arrayLength(&tasks)) { return; }
-  let t = tasks[idx];
-  results[idx] = modpow(t.base, t.exp, t.mod);
 }
 `;
 
@@ -177,115 +144,67 @@ function navigatorHasGPU(nav: Navigator): nav is NavigatorWithGPU {
   return 'gpu' in nav;
 }
 
-// ─── Device acquisition helper ────────────────────────────────────────────────
+// ─── Cached device, shader and pipeline ──────────────────────────────────────
 
-async function acquireDevice(): Promise<GPUDevice | null> {
+interface ZkpGpu {
+  device: GPUDevice;
+  pipeline: GPUComputePipeline;
+  layout: GPUBindGroupLayout;
+}
+
+/** Created once by `getZkpGpu`; cleared when the device is lost so the next call reacquires. */
+let zkpGpu: Promise<ZkpGpu | null> | undefined;
+
+async function createZkpGpu(): Promise<ZkpGpu | null> {
   if (typeof navigator === 'undefined' || !navigatorHasGPU(navigator)) return null;
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) return null;
-  return adapter.requestDevice({ label: 'NextCalc ZKP device' });
-}
-
-// ─── Public API ───────────────────────────────────────────────────────────────
-
-/**
- * Run N modular-exponentiation tasks on the GPU.
- * Returns null when WebGPU is unavailable.
- */
-export async function gpuModExp(tasks: ModExpTask[]): Promise<ModExpResult | null> {
-  const device = await acquireDevice();
-  if (!device) return null;
-
-  const t0 = performance.now();
-  const n = tasks.length;
-
-  // Task buffer: 4 × u32 = 16 bytes per task
-  const taskBuf = device.createBuffer({
-    label: 'modexp tasks',
-    size: n * 16,
-    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+  const device = await adapter.requestDevice({
+    label: 'NextCalc ZKP device',
+    requiredFeatures: adapter.features.has('timestamp-query') ? ['timestamp-query'] : [],
   });
-  const taskData = new Uint32Array(n * 4);
-  for (let i = 0; i < n; i++) {
-    taskData[i * 4] = tasks[i]?.base ?? 0;
-    taskData[i * 4 + 1] = tasks[i]?.exp ?? 0;
-    taskData[i * 4 + 2] = tasks[i]?.mod ?? 1;
-    taskData[i * 4 + 3] = 0;
-  }
-  device.queue.writeBuffer(taskBuf, 0, taskData.buffer);
-
-  // Result buffer: u32 per task
-  const resultBuf = device.createBuffer({
-    label: 'modexp results',
-    size: n * 4,
-    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+  void device.lost.then(() => {
+    zkpGpu = undefined;
   });
-  const readBuf = device.createBuffer({
-    label: 'modexp readback',
-    size: n * 4,
-    usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
-  });
-
-  const shader = device.createShaderModule({ code: MOD_EXP_WGSL });
-  const bgl = device.createBindGroupLayout({
+  const layout = device.createBindGroupLayout({
     entries: [
-      {
-        binding: 0,
-        visibility: GPUShaderStage.COMPUTE,
-        buffer: { type: 'read-only-storage' as GPUBufferBindingType },
-      },
-      {
-        binding: 1,
-        visibility: GPUShaderStage.COMPUTE,
-        buffer: { type: 'storage' as GPUBufferBindingType },
-      },
+      { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+      { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
     ],
   });
   const pipeline = await device.createComputePipelineAsync({
-    layout: device.createPipelineLayout({ bindGroupLayouts: [bgl] }),
-    compute: { module: shader, entryPoint: 'mod_exp' },
+    layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
+    compute: {
+      module: device.createShaderModule({ code: BATCH_VERIFY_WGSL }),
+      entryPoint: 'batch_verify',
+    },
   });
-  const bg = device.createBindGroup({
-    layout: bgl,
-    entries: [
-      { binding: 0, resource: { buffer: taskBuf } },
-      { binding: 1, resource: { buffer: resultBuf } },
-    ],
-  });
-
-  const enc = device.createCommandEncoder();
-  const pass = enc.beginComputePass();
-  pass.setPipeline(pipeline);
-  pass.setBindGroup(0, bg);
-  pass.dispatchWorkgroups(Math.ceil(n / 256));
-  pass.end();
-  enc.copyBufferToBuffer(resultBuf, 0, readBuf, 0, n * 4);
-  device.queue.submit([enc.finish()]);
-
-  await readBuf.mapAsync(GPUMapMode.READ);
-  const raw = new Uint32Array(readBuf.getMappedRange().slice(0));
-  readBuf.unmap();
-
-  const gpuMs = performance.now() - t0;
-
-  taskBuf.destroy();
-  resultBuf.destroy();
-  readBuf.destroy();
-  device.destroy();
-
-  return { results: Array.from(raw), gpuMs };
+  return { device, pipeline, layout };
 }
+
+/** The shared GPU objects, or null when WebGPU is unavailable or device creation failed. */
+function getZkpGpu(): Promise<ZkpGpu | null> {
+  zkpGpu ??= createZkpGpu().catch(() => null);
+  return zkpGpu;
+}
+
+/** True when a WebGPU device, shader and pipeline can be created. */
+export async function isWebGPUAvailable(): Promise<boolean> {
+  return (await getZkpGpu()) !== null;
+}
+
+// ─── Public API ───────────────────────────────────────────────────────────────
 
 /**
  * Batch-verify N Schnorr rounds on the GPU.
  * Returns null when WebGPU is unavailable — caller must use CPU path.
  */
 export async function gpuBatchVerify(rounds: SchnorrRound[]): Promise<BatchVerifyResult | null> {
-  const device = await acquireDevice();
-  if (!device) return null;
-
-  const t0 = performance.now();
+  const gpu = await getZkpGpu();
+  if (!gpu) return null;
+  const { device, pipeline, layout } = gpu;
   const n = rounds.length;
+  const timed = device.features.has('timestamp-query');
 
   // Round buffer: 8 × u32 = 32 bytes per round
   const roundBuf = device.createBuffer({
@@ -294,18 +213,9 @@ export async function gpuBatchVerify(rounds: SchnorrRound[]): Promise<BatchVerif
     usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
   });
   const roundData = new Uint32Array(n * 8);
-  for (let i = 0; i < n; i++) {
-    const rnd = rounds[i];
-    if (!rnd) continue;
-    roundData[i * 8] = rnd.t;
-    roundData[i * 8 + 1] = rnd.c;
-    roundData[i * 8 + 2] = rnd.s;
-    roundData[i * 8 + 3] = rnd.y;
-    roundData[i * 8 + 4] = rnd.g;
-    roundData[i * 8 + 5] = rnd.p;
-    roundData[i * 8 + 6] = 0;
-    roundData[i * 8 + 7] = 0;
-  }
+  rounds.forEach((rnd, i) => {
+    roundData.set([rnd.t, rnd.c, rnd.s, rnd.y, rnd.g, rnd.p, 0, 0], i * 8);
+  });
   device.queue.writeBuffer(roundBuf, 0, roundData.buffer);
 
   const verifiedBuf = device.createBuffer({
@@ -318,59 +228,86 @@ export async function gpuBatchVerify(rounds: SchnorrRound[]): Promise<BatchVerif
     size: n * 4,
     usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
   });
-
-  const shader = device.createShaderModule({ code: BATCH_VERIFY_WGSL });
-  const bgl = device.createBindGroupLayout({
-    entries: [
-      {
-        binding: 0,
-        visibility: GPUShaderStage.COMPUTE,
-        buffer: { type: 'read-only-storage' as GPUBufferBindingType },
-      },
-      {
-        binding: 1,
-        visibility: GPUShaderStage.COMPUTE,
-        buffer: { type: 'storage' as GPUBufferBindingType },
-      },
-    ],
-  });
-  const pipeline = await device.createComputePipelineAsync({
-    layout: device.createPipelineLayout({ bindGroupLayouts: [bgl] }),
-    compute: { module: shader, entryPoint: 'batch_verify' },
-  });
   const bg = device.createBindGroup({
-    layout: bgl,
+    layout,
     entries: [
       { binding: 0, resource: { buffer: roundBuf } },
       { binding: 1, resource: { buffer: verifiedBuf } },
     ],
   });
 
+  // Two timestamps (pass begin, pass end) resolved into a 16-byte buffer.
+  const querySet = timed ? device.createQuerySet({ type: 'timestamp', count: 2 }) : undefined;
+  const resolveBuf = querySet
+    ? device.createBuffer({
+        label: 'schnorr timestamps',
+        size: 16,
+        usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC,
+      })
+    : undefined;
+  const timeReadBuf = querySet
+    ? device.createBuffer({
+        label: 'schnorr timestamp readback',
+        size: 16,
+        usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+      })
+    : undefined;
+
   const enc = device.createCommandEncoder();
-  const pass = enc.beginComputePass();
+  const pass = enc.beginComputePass(
+    querySet
+      ? {
+          timestampWrites: {
+            querySet,
+            beginningOfPassWriteIndex: 0,
+            endOfPassWriteIndex: 1,
+          },
+        }
+      : undefined,
+  );
   pass.setPipeline(pipeline);
   pass.setBindGroup(0, bg);
   pass.dispatchWorkgroups(Math.ceil(n / 256));
   pass.end();
   enc.copyBufferToBuffer(verifiedBuf, 0, readBuf, 0, n * 4);
-  device.queue.submit([enc.finish()]);
+  if (querySet && resolveBuf && timeReadBuf) {
+    enc.resolveQuerySet(querySet, 0, 2, resolveBuf, 0);
+    enc.copyBufferToBuffer(resolveBuf, 0, timeReadBuf, 0, 16);
+  }
+  const commands = enc.finish();
 
+  const t0 = performance.now();
+  device.queue.submit([commands]);
   await readBuf.mapAsync(GPUMapMode.READ);
+  const elapsedMs = performance.now() - t0;
+
   const raw = new Uint32Array(readBuf.getMappedRange().slice(0));
   readBuf.unmap();
 
-  const gpuMs = performance.now() - t0;
+  let kernelMs: number | undefined;
+  if (timeReadBuf) {
+    await timeReadBuf.mapAsync(GPUMapMode.READ);
+    const [begin, end] = new BigUint64Array(timeReadBuf.getMappedRange().slice(0));
+    timeReadBuf.unmap();
+    if (begin !== undefined && end !== undefined && end >= begin) {
+      kernelMs = Number(end - begin) / 1e6;
+    }
+  }
 
   roundBuf.destroy();
   verifiedBuf.destroy();
   readBuf.destroy();
-  device.destroy();
+  querySet?.destroy();
+  resolveBuf?.destroy();
+  timeReadBuf?.destroy();
 
-  return {
-    verified: Array.from(raw).map((v) => v === 1),
-    gpuMs,
+  const result: BatchVerifyResult = {
+    verified: Array.from(raw, (v) => v === 1),
+    elapsedMs,
     usedGPU: true,
   };
+  if (kernelMs !== undefined) result.kernelMs = kernelMs;
+  return result;
 }
 
 // ─── u32 emulation of the WGSL kernels ───────────────────────────────────────
@@ -415,30 +352,37 @@ export function emulateWgslBatchVerify(rounds: SchnorrRound[]): boolean[] {
 }
 
 /**
- * CPU fallback for batch Schnorr verification (pure TypeScript BigInt).
+ * CPU path for batch Schnorr verification.  It times `emulateWgslBatchVerify`,
+ * the 32-bit algorithm the kernel runs, so GPU and CPU timings compare the
+ * same work.
  */
 export function cpuBatchVerify(rounds: SchnorrRound[]): BatchVerifyResult {
   const t0 = performance.now();
+  const verified = emulateWgslBatchVerify(rounds);
+  return { verified, elapsedMs: performance.now() - t0, usedGPU: false };
+}
 
-  const cpuModPow = (base: number, exp: number, mod: number): number => {
-    if (mod === 1) return 0;
-    let result = 1n;
-    let b = BigInt(base) % BigInt(mod);
-    let e = BigInt(exp);
+/**
+ * Correctness reference for batch Schnorr verification: exact BigInt
+ * arithmetic, independent of the 32-bit kernel and its emulation.
+ */
+export function referenceBatchVerify(rounds: SchnorrRound[]): boolean[] {
+  const modPow = (base: number, exp: number, mod: number): bigint => {
     const m = BigInt(mod);
+    if (m === 1n) return 0n;
+    let result = 1n;
+    let b = BigInt(base) % m;
+    let e = BigInt(exp);
     while (e > 0n) {
       if (e % 2n === 1n) result = (result * b) % m;
       e >>= 1n;
       b = (b * b) % m;
     }
-    return Number(result);
+    return result;
   };
-
-  const verified = rounds.map((r) => {
-    const left = cpuModPow(r.g, r.s, r.p);
-    const right = Number((BigInt(r.t) * BigInt(cpuModPow(r.y, r.c, r.p))) % BigInt(r.p));
+  return rounds.map((r) => {
+    const left = modPow(r.g, r.s, r.p);
+    const right = (BigInt(r.t) * modPow(r.y, r.c, r.p)) % BigInt(r.p);
     return left === right;
   });
-
-  return { verified, gpuMs: performance.now() - t0, usedGPU: false };
 }

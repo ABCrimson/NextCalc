@@ -25,18 +25,22 @@ vi.mock('./UnifiedGraphRenderer', () => ({
 const { MSTVisualizer } = await import('./MSTVisualizer');
 
 describe('MSTVisualizer', () => {
-  it('names its sliders and every preset tab', () => {
+  it('names its sliders and every preset radio', () => {
     render(<MSTVisualizer />);
 
-    expect(screen.getByRole('slider', { name: 'player.speed' })).toBeTruthy();
+    expect(screen.getByRole('slider', { name: 'player.stepDelay' })).toBeTruthy();
     expect(screen.getByRole('slider', { name: 'player.progress' })).toBeTruthy();
-    expect(screen.getByRole('tablist', { name: 'player.graphPreset' })).toBeTruthy();
-    const names = screen.getAllByRole('tab').map((tab) => tab.getAttribute('aria-label'));
+    expect(screen.getByRole('radiogroup', { name: 'player.graphPreset' })).toBeTruthy();
+    const names = screen.getAllByRole('radio').map((radio) => radio.getAttribute('aria-label'));
     expect(names).toEqual([
       'mst.viz.presets.simpleNetwork.name',
       'mst.viz.presets.complexNetwork.name',
       'mst.viz.presets.denseGraph.name',
     ]);
+    // A preset picker controls no panel: no aria-controls pointing at an unmounted id
+    for (const radio of screen.getAllByRole('radio')) {
+      expect(radio).not.toHaveAttribute('aria-controls');
+    }
   });
 
   it('announces the step after Step forward and reports the finished tree', () => {

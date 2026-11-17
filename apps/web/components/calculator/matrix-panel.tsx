@@ -16,6 +16,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { MathRenderer } from '@/components/ui/math-renderer';
+import { computeEigen, type Eigenvalue, formatEigenvalue } from './eigen-math';
 
 /**
  * Matrix Operations Panel
@@ -43,11 +45,136 @@ import { Label } from '@/components/ui/label';
  * <MatrixPanel />
  */
 
-type MatrixResult = {
-  type: 'matrix' | 'scalar';
-  value: number[][] | number;
-  latex?: string;
-};
+type Grid = readonly (readonly number[])[];
+
+/** The slices of the engine's Matrix this panel reads (the engine loads on demand). */
+type ToArray = { toArray(): number[][] };
+type QrSource = { qrDecomposition(): { Q: ToArray; R: ToArray } };
+type LuSource = { lu(): { L: ToArray; U: ToArray; P: ToArray } };
+
+/**
+ * What an operation produced, one variant per shape of answer. `label` is LaTeX source
+ * naming the quantity; LaTeX of the value itself is derived at render time (resultToLatex).
+ */
+type MatrixResult =
+  | { readonly kind: 'matrix'; readonly label: string; readonly value: Grid }
+  | { readonly kind: 'scalar'; readonly label: string; readonly value: number }
+  | { readonly kind: 'eigenvalues'; readonly values: readonly Eigenvalue[] }
+  | {
+      readonly kind: 'factorisation';
+      /** LaTeX of the identity the factors satisfy, e.g. `PA = LU`. */
+      readonly label: string;
+      readonly factors: readonly { readonly name: string; readonly value: Grid }[];
+    }
+  | {
+      readonly kind: 'basis';
+      readonly space: 'null' | 'column';
+      /** Each vector as its entries; empty when the space is trivial. */
+      readonly vectors: Grid;
+    };
+
+/** Relative tolerance for treating two eigenvalue moduli as equal. */
+const MODULUS_TOLERANCE = 1e-6;
+
+/**
+ * Every distinct eigenvalue of maximal modulus (so [[0,1],[1,0]] gives 1 and -1,
+ * [[0,-1],[1,0]] gives ±i), from the QR eigensolver.
+ */
+function dominantEigenvalues(matrix: number[][]): MatrixResult {
+  const { eigenvalues } = computeEigen(matrix);
+  const modulus = (lam: Eigenvalue) => Math.hypot(lam.re, lam.im);
+  const top = Math.max(0, ...eigenvalues.map(modulus));
+  const values = eigenvalues.filter(
+    (lam) => top - modulus(lam) <= MODULUS_TOLERANCE * Math.max(1, top),
+  );
+  return { kind: 'eigenvalues', values };
+}
+
+/** A number at 12 significant digits, so 0.1 + 0.2 shows as 0.3 and 0 as 0. */
+function formatValue(x: number): string {
+  if (Number.isNaN(x)) return 'NaN';
+  if (!Number.isFinite(x)) return x > 0 ? 'Infinity' : '-Infinity';
+  return String(Number(x.toPrecision(12)));
+}
+
+/** The same number as LaTeX source. */
+function latexValue(x: number): string {
+  if (Number.isNaN(x)) return String.raw`\mathrm{NaN}`;
+  if (!Number.isFinite(x)) return `${x < 0 ? '-' : ''}${String.raw`\infty`}`;
+  return formatValue(x).replace(
+    /e([+-]?)(\d+)/,
+    (_m, sign: string, digits: string) =>
+      `${String.raw`\times 10^{`}${sign === '-' ? '-' : ''}${digits}}`,
+  );
+}
+
+/** LaTeX source of a grid of numbers as a bmatrix. */
+function bmatrix(grid: Grid): string {
+  const rows = grid.map((row) => row.map(latexValue).join(' & ')).join(String.raw` \\ `);
+  return String.raw`\begin{bmatrix} ${rows} \end{bmatrix}`;
+}
+
+/** A vector as a one-column grid. */
+function column(vector: readonly number[]): Grid {
+  return vector.map((v) => [v]);
+}
+
+/** The distinct eigenvalue labels of an eigenvalues result, e.g. `1, -1`. */
+function eigenvalueList(values: readonly Eigenvalue[]): string {
+  return [...new Set(values.map(formatEigenvalue))].join(', ');
+}
+
+/** LaTeX source of a result, derived from its data; empty when there is nothing to typeset. */
+function resultToLatex(result: MatrixResult): string {
+  switch (result.kind) {
+    case 'matrix':
+      return `${result.label} = ${bmatrix(result.value)}`;
+    case 'scalar':
+      return `${result.label} = ${latexValue(result.value)}`;
+    case 'eigenvalues':
+      return String.raw`\lambda = ` + eigenvalueList(result.values);
+    case 'factorisation':
+      return `${result.label}: ${result.factors
+        .map((f) => `${f.name} = ${bmatrix(f.value)}`)
+        .join(String.raw` \quad `)}`;
+    case 'basis':
+      return result.vectors.length === 0
+        ? ''
+        : String.raw`\left\{ ` +
+            result.vectors.map((v) => bmatrix(column(v))).join(String.raw`, \; `) +
+            String.raw` \right\}`;
+    default: {
+      const unreachable: never = result;
+      return unreachable;
+    }
+  }
+}
+
+/** Plain text for the clipboard: tab-separated rows, each factor or vector on its own block or line. */
+function resultToText(result: MatrixResult): string {
+  const rowsOf = (grid: Grid) => grid.map((row) => row.join('\t')).join('\n');
+  switch (result.kind) {
+    case 'matrix':
+      return rowsOf(result.value);
+    case 'scalar':
+      return formatValue(result.value);
+    case 'eigenvalues':
+      return `λ = ${eigenvalueList(result.values)}`;
+    case 'factorisation':
+      return result.factors.map((f) => `${f.name}\n${rowsOf(f.value)}`).join('\n\n');
+    case 'basis':
+      return result.vectors.map((v) => v.join('\t')).join('\n');
+    default: {
+      const unreachable: never = result;
+      return unreachable;
+    }
+  }
+}
+
+/** The entries of a column-vector matrix. */
+function vectorOf(m: { toArray(): number[][] }): number[] {
+  return m.toArray().map((row) => row[0] ?? 0);
+}
 
 type MatrixOperation =
   | 'add'
@@ -214,10 +341,10 @@ export function MatrixPanel() {
    * Copy result to matrix input
    */
   const copyResultToMatrix = (target: 'A' | 'B') => {
-    if (result?.type !== 'matrix') return;
+    if (result?.kind !== 'matrix') return;
 
     requestRef.current += 1;
-    const resultMatrix = result.value as number[][];
+    const resultMatrix = result.value.map((row) => [...row]);
 
     // The target takes the result's shape; the other matrix keeps its own
     if (target === 'A') {
@@ -244,296 +371,129 @@ export function MatrixPanel() {
 
         const A = new Matrix(matrixA);
         const B = new Matrix(matrixB);
+        const grid = (label: string, m: ToArray): MatrixResult => ({
+          kind: 'matrix',
+          label,
+          value: m.toArray(),
+        });
+        const scalar = (label: string, value: number): MatrixResult => ({
+          kind: 'scalar',
+          label,
+          value,
+        });
+        const qr = (m: QrSource): MatrixResult => {
+          const { Q, R } = m.qrDecomposition();
+          return {
+            kind: 'factorisation',
+            label: 'A = QR',
+            factors: [
+              { name: 'Q', value: Q.toArray() },
+              { name: 'R', value: R.toArray() },
+            ],
+          };
+        };
+        const lu = (m: LuSource): MatrixResult => {
+          const { L, U, P } = m.lu();
+          return {
+            kind: 'factorisation',
+            label: 'PA = LU',
+            factors: [
+              { name: 'P', value: P.toArray() },
+              { name: 'L', value: L.toArray() },
+              { name: 'U', value: U.toArray() },
+            ],
+          };
+        };
 
         let operationResult: MatrixResult;
 
         switch (operation) {
-          case 'add': {
-            const resultMatrix = A.add(B);
+          case 'add':
+            operationResult = grid('A + B', A.add(B));
+            break;
+          case 'subtract':
+            operationResult = grid('A - B', A.subtract(B));
+            break;
+          case 'multiply':
+            operationResult = grid(String.raw`A \times B`, A.multiply(B));
+            break;
+          case 'transpose-a':
+            operationResult = grid('A^{T}', A.transpose());
+            break;
+          case 'transpose-b':
+            operationResult = grid('B^{T}', B.transpose());
+            break;
+          case 'determinant-a':
+            operationResult = scalar(String.raw`\det(A)`, A.determinant());
+            break;
+          case 'determinant-b':
+            operationResult = scalar(String.raw`\det(B)`, B.determinant());
+            break;
+          case 'inverse-a':
+            operationResult = grid('A^{-1}', A.inverse());
+            break;
+          case 'inverse-b':
+            operationResult = grid('B^{-1}', B.inverse());
+            break;
+          case 'trace-a':
+            operationResult = scalar(String.raw`\operatorname{tr}(A)`, A.trace());
+            break;
+          case 'trace-b':
+            operationResult = scalar(String.raw`\operatorname{tr}(B)`, B.trace());
+            break;
+          case 'rank-a':
+            operationResult = scalar(String.raw`\operatorname{rank}(A)`, A.rank());
+            break;
+          case 'rank-b':
+            operationResult = scalar(String.raw`\operatorname{rank}(B)`, B.rank());
+            break;
+          case 'frobenius-norm-a':
+            operationResult = scalar(String.raw`\lVert A \rVert_F`, A.frobeniusNorm());
+            break;
+          case 'frobenius-norm-b':
+            operationResult = scalar(String.raw`\lVert B \rVert_F`, B.frobeniusNorm());
+            break;
+          case 'condition-number-a':
+            operationResult = scalar(String.raw`\kappa(A)`, A.conditionNumber());
+            break;
+          case 'condition-number-b':
+            operationResult = scalar(String.raw`\kappa(B)`, B.conditionNumber());
+            break;
+          case 'qr-a':
+            operationResult = qr(A);
+            break;
+          case 'qr-b':
+            operationResult = qr(B);
+            break;
+          case 'lu-a':
+            operationResult = lu(A);
+            break;
+          case 'lu-b':
+            operationResult = lu(B);
+            break;
+          case 'eigenvalue-a':
+            operationResult = dominantEigenvalues(A.toArray());
+            break;
+          case 'eigenvalue-b':
+            operationResult = dominantEigenvalues(B.toArray());
+            break;
+          case 'nullspace-a':
             operationResult = {
-              type: 'matrix',
-              value: resultMatrix.toArray(),
-              latex: resultMatrix.toLatex(),
+              kind: 'basis',
+              space: 'null',
+              vectors: A.nullspace().map(vectorOf),
             };
             break;
-          }
-
-          case 'subtract': {
-            const resultMatrix = A.subtract(B);
+          case 'columnspace-a':
             operationResult = {
-              type: 'matrix',
-              value: resultMatrix.toArray(),
-              latex: resultMatrix.toLatex(),
+              kind: 'basis',
+              space: 'column',
+              vectors: A.columnSpace().map(vectorOf),
             };
             break;
-          }
-
-          case 'multiply': {
-            const resultMatrix = A.multiply(B);
-            operationResult = {
-              type: 'matrix',
-              value: resultMatrix.toArray(),
-              latex: resultMatrix.toLatex(),
-            };
+          case 'gramschmidt-a':
+            operationResult = grid(String.raw`\operatorname{GS}(A)`, A.gramSchmidt());
             break;
-          }
-
-          case 'transpose-a': {
-            const resultMatrix = A.transpose();
-            operationResult = {
-              type: 'matrix',
-              value: resultMatrix.toArray(),
-              latex: resultMatrix.toLatex(),
-            };
-            break;
-          }
-
-          case 'transpose-b': {
-            const resultMatrix = B.transpose();
-            operationResult = {
-              type: 'matrix',
-              value: resultMatrix.toArray(),
-              latex: resultMatrix.toLatex(),
-            };
-            break;
-          }
-
-          case 'determinant-a': {
-            const det = A.determinant();
-            operationResult = {
-              type: 'scalar',
-              value: det,
-              latex: det.toString(),
-            };
-            break;
-          }
-
-          case 'determinant-b': {
-            const det = B.determinant();
-            operationResult = {
-              type: 'scalar',
-              value: det,
-              latex: det.toString(),
-            };
-            break;
-          }
-
-          case 'inverse-a': {
-            const resultMatrix = A.inverse();
-            operationResult = {
-              type: 'matrix',
-              value: resultMatrix.toArray(),
-              latex: resultMatrix.toLatex(),
-            };
-            break;
-          }
-
-          case 'inverse-b': {
-            const resultMatrix = B.inverse();
-            operationResult = {
-              type: 'matrix',
-              value: resultMatrix.toArray(),
-              latex: resultMatrix.toLatex(),
-            };
-            break;
-          }
-
-          // NEW OPERATIONS
-
-          case 'trace-a': {
-            const trace = A.trace();
-            operationResult = {
-              type: 'scalar',
-              value: trace,
-              latex: trace.toString(),
-            };
-            break;
-          }
-
-          case 'trace-b': {
-            const trace = B.trace();
-            operationResult = {
-              type: 'scalar',
-              value: trace,
-              latex: trace.toString(),
-            };
-            break;
-          }
-
-          case 'rank-a': {
-            const rank = A.rank();
-            operationResult = {
-              type: 'scalar',
-              value: rank,
-              latex: rank.toString(),
-            };
-            break;
-          }
-
-          case 'rank-b': {
-            const rank = B.rank();
-            operationResult = {
-              type: 'scalar',
-              value: rank,
-              latex: rank.toString(),
-            };
-            break;
-          }
-
-          case 'frobenius-norm-a': {
-            const norm = A.frobeniusNorm();
-            operationResult = {
-              type: 'scalar',
-              value: norm,
-              latex: norm.toString(),
-            };
-            break;
-          }
-
-          case 'frobenius-norm-b': {
-            const norm = B.frobeniusNorm();
-            operationResult = {
-              type: 'scalar',
-              value: norm,
-              latex: norm.toString(),
-            };
-            break;
-          }
-
-          case 'condition-number-a': {
-            const cond = A.conditionNumber();
-            operationResult = {
-              type: 'scalar',
-              value: cond,
-              latex: cond.toString(),
-            };
-            break;
-          }
-
-          case 'condition-number-b': {
-            const cond = B.conditionNumber();
-            operationResult = {
-              type: 'scalar',
-              value: cond,
-              latex: cond.toString(),
-            };
-            break;
-          }
-
-          case 'qr-a': {
-            const { Q } = A.qrDecomposition();
-            // Display Q matrix (R can be accessed separately)
-            operationResult = {
-              type: 'matrix',
-              value: Q.toArray(),
-              latex: `Q = ${Q.toLatex()}`,
-            };
-            break;
-          }
-
-          case 'qr-b': {
-            const { Q } = B.qrDecomposition();
-            operationResult = {
-              type: 'matrix',
-              value: Q.toArray(),
-              latex: `Q = ${Q.toLatex()}`,
-            };
-            break;
-          }
-
-          case 'lu-a': {
-            const { L } = A.lu();
-            // Display L matrix (U and P can be accessed separately)
-            operationResult = {
-              type: 'matrix',
-              value: L.toArray(),
-              latex: `L = ${L.toLatex()}`,
-            };
-            break;
-          }
-
-          case 'lu-b': {
-            const { L } = B.lu();
-            operationResult = {
-              type: 'matrix',
-              value: L.toArray(),
-              latex: `L = ${L.toLatex()}`,
-            };
-            break;
-          }
-
-          case 'eigenvalue-a': {
-            const { eigenvalue } = A.powerIteration();
-            operationResult = {
-              type: 'scalar',
-              value: eigenvalue,
-              latex: `λ = ${eigenvalue.toFixed(6)}`,
-            };
-            break;
-          }
-
-          case 'eigenvalue-b': {
-            const { eigenvalue } = B.powerIteration();
-            operationResult = {
-              type: 'scalar',
-              value: eigenvalue,
-              latex: `λ = ${eigenvalue.toFixed(6)}`,
-            };
-            break;
-          }
-
-          case 'nullspace-a': {
-            const basis = A.nullspace();
-            if (basis.length === 0) {
-              operationResult = {
-                type: 'scalar',
-                value: 0,
-                latex: t('latex.nullspaceTrivial'),
-              };
-            } else if (basis[0]) {
-              // Display first basis vector
-              operationResult = {
-                type: 'matrix',
-                value: basis[0].toArray(),
-                latex: t('latex.basisVector', { count: basis.length }),
-              };
-            } else {
-              throw new Error(t('errors.invalidBasis'));
-            }
-            break;
-          }
-
-          case 'columnspace-a': {
-            const basis = A.columnSpace();
-            if (basis.length === 0) {
-              operationResult = {
-                type: 'scalar',
-                value: 0,
-                latex: t('latex.columnSpaceEmpty'),
-              };
-            } else if (basis[0]) {
-              // Display first basis vector
-              operationResult = {
-                type: 'matrix',
-                value: basis[0].toArray(),
-                latex: t('latex.basisVector', { count: basis.length }),
-              };
-            } else {
-              throw new Error(t('errors.invalidBasis'));
-            }
-            break;
-          }
-
-          case 'gramschmidt-a': {
-            const Q = A.gramSchmidt();
-            operationResult = {
-              type: 'matrix',
-              value: Q.toArray(),
-              latex: Q.toLatex(),
-            };
-            break;
-          }
-
           default:
             throw new Error(`Unknown operation: ${operation}`);
         }
@@ -554,16 +514,7 @@ export function MatrixPanel() {
     if (!result) return;
 
     try {
-      let textToCopy: string;
-
-      if (result.type === 'scalar') {
-        textToCopy = result.value.toString();
-      } else {
-        const matrix = result.value as number[][];
-        textToCopy = matrix.map((row) => row.join('\t')).join('\n');
-      }
-
-      await navigator.clipboard.writeText(textToCopy);
+      await navigator.clipboard.writeText(resultToText(result));
       if (!mountedRef.current) return;
       setCopiedResult(true);
       if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
@@ -673,13 +624,115 @@ export function MatrixPanel() {
     );
   };
 
+  /** A numeric grid of cells, announced as one group. */
+  const renderGrid = (grid: Grid, ariaLabel: string) => {
+    const numRows = grid.length;
+    const numCols = grid[0]?.length ?? 0;
+    return (
+      <div className="overflow-x-auto">
+        <fieldset
+          aria-label={ariaLabel}
+          className="m-0 min-w-0 border-0 grid gap-1 p-4 bg-muted rounded-lg"
+          style={{ gridTemplateColumns: `repeat(${numCols || 1}, minmax(0, 1fr))` }}
+        >
+          {Array.from({ length: numRows * numCols }, (_, k) => {
+            const i = Math.floor(k / numCols);
+            const j = k % numCols;
+            return (
+              <div
+                key={`r${i}c${j}`}
+                className="p-2 text-center font-mono text-sm bg-background rounded border"
+              >
+                {(grid[i]?.[j] ?? 0).toFixed(4)}
+              </div>
+            );
+          })}
+        </fieldset>
+      </div>
+    );
+  };
+
+  /** One typeset matrix with its numeric grid underneath. */
+  const renderTypeset = (expression: string, grid: Grid, ariaLabel: string, key?: string) => (
+    <div key={key} className="space-y-2">
+      <MathRenderer expression={expression} displayMode />
+      {renderGrid(grid, ariaLabel)}
+    </div>
+  );
+
+  /** The body of a result that is not a single number. */
+  const renderBody = (shown: MatrixResult) => {
+    switch (shown.kind) {
+      case 'matrix':
+        return renderTypeset(
+          `${shown.label} = ${bmatrix(shown.value)}`,
+          shown.value,
+          t('result.matrixAria'),
+        );
+      case 'factorisation':
+        return (
+          <div className="space-y-4">
+            <MathRenderer expression={shown.label} displayMode />
+            {shown.factors.map((factor) =>
+              renderTypeset(
+                `${factor.name} = ${bmatrix(factor.value)}`,
+                factor.value,
+                `${t('result.matrixAria')} ${factor.name}`,
+                factor.name,
+              ),
+            )}
+          </div>
+        );
+      case 'basis': {
+        const heading = shown.space === 'null' ? t('result.nullBasis') : t('result.columnBasis');
+        if (shown.vectors.length === 0) {
+          return (
+            <p className="p-4 bg-muted rounded-lg text-sm">
+              {shown.space === 'null' ? t('latex.nullspaceTrivial') : t('latex.columnSpaceEmpty')}
+            </p>
+          );
+        }
+        const count = shown.vectors.length;
+        return (
+          <div className="space-y-2">
+            <p className="text-sm font-semibold">{heading}</p>
+            <ol className="space-y-4">
+              {shown.vectors.map((vector, index) => (
+                // The basis is a fixed list for the lifetime of the result, so the index is its identity.
+                // biome-ignore lint/suspicious/noArrayIndexKey: vectors have no id and never reorder
+                <li key={index} className="space-y-2">
+                  <p className="text-xs text-muted-foreground">
+                    {t('result.basisVector', { index: index + 1, count })}
+                  </p>
+                  {renderTypeset(
+                    `v_{${index + 1}} = ${bmatrix(column(vector))}`,
+                    column(vector),
+                    `${t('result.matrixAria')} v${index + 1}`,
+                  )}
+                </li>
+              ))}
+            </ol>
+          </div>
+        );
+      }
+      case 'scalar':
+      case 'eigenvalues':
+        return null;
+      default: {
+        const unreachable: never = shown;
+        return unreachable;
+      }
+    }
+  };
+
   /**
    * Render result display with LaTeX support
    */
   const renderResult = () => {
     if (!result) return null;
+    const latex = resultToLatex(result);
 
-    if (result.type === 'scalar') {
+    if (result.kind === 'scalar' || result.kind === 'eigenvalues') {
       return (
         <section
           className="p-6 bg-muted rounded-lg relative overflow-hidden"
@@ -689,7 +742,9 @@ export function MatrixPanel() {
             {t('result.label')}
           </div>
           <div className="text-3xl font-mono overflow-x-auto whitespace-nowrap pr-10 scrollbar-none">
-            {(result.value as number).toFixed(8)}
+            {result.kind === 'scalar'
+              ? formatValue(result.value)
+              : `λ = ${eigenvalueList(result.values)}`}
           </div>
           <Button
             variant="ghost"
@@ -704,11 +759,20 @@ export function MatrixPanel() {
               <Copy className="size-4" />
             )}
           </Button>
+          {latex && (
+            <details className="text-sm mt-3">
+              <summary className="cursor-pointer font-semibold hover:text-primary">
+                {t('result.latex')}
+              </summary>
+              <div className="mt-2 p-3 bg-background rounded border overflow-x-auto break-all">
+                <code className="font-mono text-xs">{latex}</code>
+              </div>
+            </details>
+          )}
         </section>
       );
     }
 
-    const matrix = result.value as number[][];
     return (
       <div className="space-y-2">
         <div className="flex items-center justify-between">
@@ -721,15 +785,19 @@ export function MatrixPanel() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuLabel>{t('result.copyTo')}</DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => copyResultToMatrix('A')}>
-                  {t('matrixLabel', { label: 'A' })}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => copyResultToMatrix('B')}>
-                  {t('matrixLabel', { label: 'B' })}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
+                {result.kind === 'matrix' && (
+                  <>
+                    <DropdownMenuLabel>{t('result.copyTo')}</DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => copyResultToMatrix('A')}>
+                      {t('matrixLabel', { label: 'A' })}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => copyResultToMatrix('B')}>
+                      {t('matrixLabel', { label: 'B' })}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                  </>
+                )}
                 <DropdownMenuItem onClick={copyToClipboard}>
                   <Copy className="size-4 mr-2" />
                   {t('result.copyToClipboard')}
@@ -738,40 +806,14 @@ export function MatrixPanel() {
             </DropdownMenu>
           </div>
         </div>
-        <div className="overflow-x-auto">
-          <fieldset
-            aria-label={t('result.matrixAria')}
-            className="m-0 min-w-0 border-0 grid gap-1 p-4 bg-muted rounded-lg"
-            style={{
-              gridTemplateColumns: `repeat(${matrix[0]?.length || 1}, minmax(0, 1fr))`,
-            }}
-          >
-            {(() => {
-              const numRows = matrix.length;
-              const numCols = matrix[0]?.length ?? 0;
-              return Array.from({ length: numRows * numCols }, (_, k) => {
-                const i = Math.floor(k / numCols);
-                const j = k % numCols;
-                const val = matrix[i]?.[j] ?? 0;
-                return (
-                  <div
-                    key={`r${i}c${j}`}
-                    className="p-2 text-center font-mono text-sm bg-background rounded border"
-                  >
-                    {val.toFixed(4)}
-                  </div>
-                );
-              });
-            })()}
-          </fieldset>
-        </div>
-        {result.latex && (
+        {renderBody(result)}
+        {latex && (
           <details className="text-sm">
             <summary className="cursor-pointer font-semibold hover:text-primary">
               {t('result.latex')}
             </summary>
-            <div className="mt-2 p-3 bg-background rounded border font-mono text-xs overflow-x-auto break-all">
-              {result.latex}
+            <div className="mt-2 p-3 bg-background rounded border overflow-x-auto break-all">
+              <code className="font-mono text-xs">{latex}</code>
             </div>
           </details>
         )}
@@ -801,7 +843,7 @@ export function MatrixPanel() {
           {renderMatrix(matrixA, 'A', 'A')}
           {renderMatrix(matrixB, 'B', 'B')}
         </div>
-        <Button variant="outline" onClick={resetToIdentity} aria-label={t('reset.aria')}>
+        <Button variant="outline" onClick={resetToIdentity}>
           {t('reset.button')}
         </Button>
 
@@ -815,82 +857,79 @@ export function MatrixPanel() {
               onClick={() => performOperation('add')}
               disabled={!sameShape || isPending}
               title={hintFor(sameShape, t('operations.addNeedsSameShape'))}
-              aria-label={t('operations.addAria')}
             >
-              A + B
+              A + B<span className="sr-only"> {t('operations.addAria')}</span>
             </Button>
             <Button
               variant="outline"
               onClick={() => performOperation('subtract')}
               disabled={!sameShape || isPending}
               title={hintFor(sameShape, t('operations.subtractNeedsSameShape'))}
-              aria-label={t('operations.subtractAria')}
             >
-              A − B
+              A − B<span className="sr-only"> {t('operations.subtractAria')}</span>
             </Button>
             <Button
               variant="outline"
               onClick={() => performOperation('multiply')}
               disabled={!canMultiply || isPending}
               title={hintFor(canMultiply, t('operations.multiplyNeedsCompatible'))}
-              aria-label={t('operations.multiplyAria')}
             >
-              A × B
+              A × B<span className="sr-only"> {t('operations.multiplyAria')}</span>
             </Button>
 
             <Button
               variant="outline"
               onClick={() => performOperation('transpose-a')}
               disabled={isPending}
-              aria-label={t('operations.transposeAria', { label: 'A' })}
             >
               A<sup>T</sup>
+              <span className="sr-only"> {t('operations.transposeAria', { label: 'A' })}</span>
             </Button>
             <Button
               variant="outline"
               onClick={() => performOperation('transpose-b')}
               disabled={isPending}
-              aria-label={t('operations.transposeAria', { label: 'B' })}
             >
               B<sup>T</sup>
+              <span className="sr-only"> {t('operations.transposeAria', { label: 'B' })}</span>
             </Button>
 
             <Button
               variant="outline"
               onClick={() => performOperation('determinant-a')}
               disabled={!isSquareA || isPending}
-              aria-label={t('operations.determinantAria', { label: 'A' })}
               title={hintFor(isSquareA, t('operations.determinantNeedsSquare'))}
             >
               det(A)
+              <span className="sr-only"> {t('operations.determinantAria', { label: 'A' })}</span>
             </Button>
             <Button
               variant="outline"
               onClick={() => performOperation('determinant-b')}
               disabled={!isSquareB || isPending}
-              aria-label={t('operations.determinantAria', { label: 'B' })}
               title={hintFor(isSquareB, t('operations.determinantNeedsSquare'))}
             >
               det(B)
+              <span className="sr-only"> {t('operations.determinantAria', { label: 'B' })}</span>
             </Button>
 
             <Button
               variant="outline"
               onClick={() => performOperation('inverse-a')}
               disabled={!isSquareA || isPending}
-              aria-label={t('operations.inverseAria', { label: 'A' })}
               title={hintFor(isSquareA, t('operations.inverseNeedsSquare'))}
             >
               A<sup>-1</sup>
+              <span className="sr-only"> {t('operations.inverseAria', { label: 'A' })}</span>
             </Button>
             <Button
               variant="outline"
               onClick={() => performOperation('inverse-b')}
               disabled={!isSquareB || isPending}
-              aria-label={t('operations.inverseAria', { label: 'B' })}
               title={hintFor(isSquareB, t('operations.inverseNeedsSquare'))}
             >
               B<sup>-1</sup>
+              <span className="sr-only"> {t('operations.inverseAria', { label: 'B' })}</span>
             </Button>
           </div>
 

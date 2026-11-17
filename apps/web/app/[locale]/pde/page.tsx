@@ -25,7 +25,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   generateInitialCondition,
   type InitialConditionType,
@@ -246,7 +246,7 @@ export default function PDESolverPage() {
         <header className="mb-8">
           <div className="flex items-center gap-3 mb-2">
             <div className="p-2 rounded-xl bg-linear-to-br/oklab from-orange-500/20 to-red-500/20 border border-orange-500/30">
-              <Flame className="size-8 text-orange-400" />
+              <Flame className="size-8 text-orange-700 dark:text-orange-400" />
             </div>
             <div>
               <h1 className="text-4xl font-bold bg-linear-to-r/oklab from-orange-400 via-red-400 to-pink-400 bg-clip-text text-transparent">
@@ -257,7 +257,7 @@ export default function PDESolverPage() {
           </div>
           <div className="flex flex-wrap gap-2 mt-4">
             <Badge variant="outline" className="gap-1 backdrop-blur-sm bg-muted/50 border-border">
-              <Zap className="size-3 text-yellow-400" />
+              <Zap className="size-3 text-yellow-800 dark:text-yellow-400" />
               {t('webgpuAccelerated')}
             </Badge>
             <Badge variant="outline" className="backdrop-blur-sm bg-muted/50 border-border">
@@ -272,7 +272,7 @@ export default function PDESolverPage() {
             {computeTime > 0 && (
               <Badge
                 variant="outline"
-                className="gap-1 backdrop-blur-sm bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                className="gap-1 backdrop-blur-sm bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400"
               >
                 <Sparkles className="size-3" />
                 {t('solvedIn', { ms: computeTime.toFixed(0) })}
@@ -287,7 +287,7 @@ export default function PDESolverPage() {
             <Card className="backdrop-blur-md bg-card/50 border-border">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <Settings className="size-5 text-blue-400" />
+                  <Settings className="size-5 text-blue-700 dark:text-blue-400" />
                   {t('solverConfiguration')}
                 </CardTitle>
                 <CardDescription>{t('solverConfigurationDesc')}</CardDescription>
@@ -295,22 +295,28 @@ export default function PDESolverPage() {
               <CardContent className="space-y-6">
                 {/* Equation Type */}
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium">{t('equationType')}</Label>
-                  <Tabs
+                  <p id="equation-type-label" className="text-sm font-medium">
+                    {t('equationType')}
+                  </p>
+                  <ToggleGroup
+                    type="single"
                     value={equationType}
-                    onValueChange={(v) => setEquationType(v as EquationType)}
+                    // Re-pressing the current item reports ''; the group keeps its value.
+                    onValueChange={(v) => {
+                      if (v === 'heat' || v === 'wave') setEquationType(v);
+                    }}
+                    aria-labelledby="equation-type-label"
+                    className="grid w-full grid-cols-2 bg-muted/50"
                   >
-                    <TabsList className="grid w-full grid-cols-2 bg-muted/50">
-                      <TabsTrigger value="heat" className="gap-2">
-                        <Flame className="size-4" />
-                        {t('heat')}
-                      </TabsTrigger>
-                      <TabsTrigger value="wave" className="gap-2">
-                        <Radio className="size-4" />
-                        {t('wave')}
-                      </TabsTrigger>
-                    </TabsList>
-                  </Tabs>
+                    <ToggleGroupItem value="heat" className="gap-2">
+                      <Flame className="size-4" aria-hidden="true" />
+                      {t('heat')}
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="wave" className="gap-2">
+                      <Radio className="size-4" aria-hidden="true" />
+                      {t('wave')}
+                    </ToggleGroupItem>
+                  </ToggleGroup>
                   <p className="text-xs text-muted-foreground font-mono">
                     {equationType === 'heat' ? t('heatFormula') : t('waveFormula')}
                   </p>
@@ -318,11 +324,12 @@ export default function PDESolverPage() {
 
                 {/* Grid Size */}
                 <div className="space-y-2">
-                  <Label htmlFor="grid-size" className="text-sm font-medium">
+                  <Label id="grid-size-label" htmlFor="grid-size" className="text-sm font-medium">
                     {t('gridResolution', { size: gridSize })}
                   </Label>
                   <Slider
                     id="grid-size"
+                    aria-labelledby="grid-size-label"
                     min={20}
                     max={100}
                     step={10}
@@ -335,11 +342,12 @@ export default function PDESolverPage() {
 
                 {/* Time Steps */}
                 <div className="space-y-2">
-                  <Label htmlFor="time-steps" className="text-sm font-medium">
+                  <Label id="time-steps-label" htmlFor="time-steps" className="text-sm font-medium">
                     {t('timeStepsLabel', { count: timeSteps })}
                   </Label>
                   <Slider
                     id="time-steps"
+                    aria-labelledby="time-steps-label"
                     min={50}
                     max={500}
                     step={50}
@@ -352,11 +360,12 @@ export default function PDESolverPage() {
                 {/* Equation-specific parameters */}
                 {equationType === 'heat' ? (
                   <div className="space-y-2">
-                    <Label htmlFor="diffusion" className="text-sm font-medium">
+                    <Label id="diffusion-label" htmlFor="diffusion" className="text-sm font-medium">
                       {t('diffusionCoeffLabel', { value: diffusionCoeff.toFixed(2) })}
                     </Label>
                     <Slider
                       id="diffusion"
+                      aria-labelledby="diffusion-label"
                       min={0.01}
                       max={0.3}
                       step={0.01}
@@ -371,11 +380,16 @@ export default function PDESolverPage() {
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    <Label htmlFor="wave-speed" className="text-sm font-medium">
+                    <Label
+                      id="wave-speed-label"
+                      htmlFor="wave-speed"
+                      className="text-sm font-medium"
+                    >
                       {t('waveSpeedLabel', { value: waveSpeed.toFixed(2) })}
                     </Label>
                     <Slider
                       id="wave-speed"
+                      aria-labelledby="wave-speed-label"
                       min={0.5}
                       max={2.0}
                       step={0.1}
@@ -392,11 +406,16 @@ export default function PDESolverPage() {
 
                 {/* Playback Speed */}
                 <div className="space-y-2">
-                  <Label htmlFor="playback-speed" className="text-sm font-medium">
+                  <Label
+                    id="playback-speed-label"
+                    htmlFor="playback-speed"
+                    className="text-sm font-medium"
+                  >
                     {t('playbackSpeed', { value: playbackSpeed.toFixed(1) })}
                   </Label>
                   <Slider
                     id="playback-speed"
+                    aria-labelledby="playback-speed-label"
                     min={0.25}
                     max={4.0}
                     step={0.25}
@@ -506,7 +525,7 @@ export default function PDESolverPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <CardTitle className="flex items-center gap-2">
-                    <Zap className="size-5 text-yellow-400" />
+                    <Zap className="size-5 text-yellow-800 dark:text-yellow-400" />
                     {t('solutionHeatmap')}
                   </CardTitle>
                   <CardDescription className="mt-1">
@@ -551,32 +570,34 @@ export default function PDESolverPage() {
                     >
                       {isPlaying ? (
                         <>
-                          <Pause className="size-4 mr-2" />
+                          <Pause className="size-4 mr-2" aria-hidden="true" />
                           {t('pause')}
                         </>
                       ) : (
                         <>
-                          <Play className="size-4 mr-2" />
+                          <Play className="size-4 mr-2" aria-hidden="true" />
                           {t('play')}
                         </>
                       )}
                     </Button>
                     <Button
                       onClick={resetAnimation}
+                      aria-label={t('reset')}
                       variant="outline"
                       className="backdrop-blur-sm bg-muted/50 border-border hover:bg-muted/70"
                       disabled={isComputing}
                     >
-                      <RotateCcw className="size-4" />
+                      <RotateCcw className="size-4" aria-hidden="true" />
                     </Button>
                   </div>
 
                   {/* Time Scrubber */}
                   <div className="space-y-2">
-                    <Label className="text-sm font-medium">
+                    <p id="time-scrubber-label" className="text-sm font-medium">
                       {t('timeStep', { step: currentStep })}
-                    </Label>
+                    </p>
                     <Slider
+                      aria-labelledby="time-scrubber-label"
                       value={[currentStep]}
                       onValueChange={([value]) => setCurrentStep(value ?? 0)}
                       min={0}
@@ -630,39 +651,43 @@ export default function PDESolverPage() {
         {/* Educational Content */}
         <section className="mt-12 space-y-6">
           <div className="flex items-center gap-2 mb-4">
-            <Info className="size-5 text-blue-400" />
+            <Info className="size-5 text-blue-700 dark:text-blue-400" />
             <h2 className="text-2xl font-semibold">{t('aboutTitle')}</h2>
           </div>
 
           <div className="grid gap-6 md:grid-cols-2">
-            <div className="group relative p-6 rounded-lg bg-linear-to-br/oklab from-orange-950/40 to-orange-900/40 border border-orange-500/40 hover:border-orange-400/70 transition-all duration-300 backdrop-blur-sm">
-              <h3 className="text-lg font-semibold mb-2 text-orange-300 flex items-center gap-2">
+            <div className="group relative p-6 rounded-lg bg-linear-to-br/oklab from-orange-100/60 dark:from-orange-950/40 to-orange-100/60 dark:to-orange-900/40 border border-orange-500/40 hover:border-orange-400/70 transition-all duration-300 backdrop-blur-sm">
+              <h3 className="text-lg font-semibold mb-2 text-orange-800 dark:text-orange-300 flex items-center gap-2">
                 <Flame className="size-5" />
                 {t('heatEquation')}
               </h3>
-              <p className="text-sm text-orange-200/80">{t('heatAbout')}</p>
+              <p className="text-sm text-orange-800 dark:text-orange-200/80">{t('heatAbout')}</p>
             </div>
 
-            <div className="group relative p-6 rounded-lg bg-linear-to-br/oklab from-blue-950/40 to-blue-900/40 border border-blue-500/40 hover:border-blue-400/70 transition-all duration-300 backdrop-blur-sm">
-              <h3 className="text-lg font-semibold mb-2 text-blue-300 flex items-center gap-2">
+            <div className="group relative p-6 rounded-lg bg-linear-to-br/oklab from-blue-100/60 dark:from-blue-950/40 to-blue-100/60 dark:to-blue-900/40 border border-blue-500/40 hover:border-blue-400/70 transition-all duration-300 backdrop-blur-sm">
+              <h3 className="text-lg font-semibold mb-2 text-blue-800 dark:text-blue-300 flex items-center gap-2">
                 <Radio className="size-5" />
                 {t('waveEquation')}
               </h3>
-              <p className="text-sm text-blue-200/80">{t('waveAbout')}</p>
+              <p className="text-sm text-blue-800 dark:text-blue-200/80">{t('waveAbout')}</p>
             </div>
 
-            <div className="group relative p-6 rounded-lg bg-linear-to-br/oklab from-purple-950/40 to-purple-900/40 border border-purple-500/40 hover:border-purple-400/70 transition-all duration-300 backdrop-blur-sm">
-              <h3 className="text-lg font-semibold mb-2 text-purple-300">
+            <div className="group relative p-6 rounded-lg bg-linear-to-br/oklab from-purple-100/60 dark:from-purple-950/40 to-purple-100/60 dark:to-purple-900/40 border border-purple-500/40 hover:border-purple-400/70 transition-all duration-300 backdrop-blur-sm">
+              <h3 className="text-lg font-semibold mb-2 text-purple-800 dark:text-purple-300">
                 {t('finiteDifference')}
               </h3>
-              <p className="text-sm text-purple-200/80">{t('finiteDifferenceAbout')}</p>
+              <p className="text-sm text-purple-800 dark:text-purple-200/80">
+                {t('finiteDifferenceAbout')}
+              </p>
             </div>
 
-            <div className="group relative p-6 rounded-lg bg-linear-to-br/oklab from-emerald-950/40 to-emerald-900/40 border border-emerald-500/40 hover:border-emerald-400/70 transition-all duration-300 backdrop-blur-sm">
-              <h3 className="text-lg font-semibold mb-2 text-emerald-300">
+            <div className="group relative p-6 rounded-lg bg-linear-to-br/oklab from-emerald-100/60 dark:from-emerald-950/40 to-emerald-100/60 dark:to-emerald-900/40 border border-emerald-500/40 hover:border-emerald-400/70 transition-all duration-300 backdrop-blur-sm">
+              <h3 className="text-lg font-semibold mb-2 text-emerald-800 dark:text-emerald-300">
                 {t('applicationsTitle')}
               </h3>
-              <p className="text-sm text-emerald-200/80">{t('applicationsAbout')}</p>
+              <p className="text-sm text-emerald-800 dark:text-emerald-200/80">
+                {t('applicationsAbout')}
+              </p>
             </div>
           </div>
         </section>

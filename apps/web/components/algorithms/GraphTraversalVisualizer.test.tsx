@@ -6,13 +6,21 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { GraphNode } from './UnifiedGraphRenderer';
 
-const rendererProps: { current: { ariaLabel?: string; ariaDescribedBy?: string } | null } = {
+const rendererProps: {
+  current: { nodes: GraphNode[]; ariaLabel?: string; ariaDescribedBy?: string } | null;
+} = {
   current: null,
 };
 
-vi.mock('./UnifiedGraphRenderer', () => ({
-  UnifiedGraphRenderer: (props: { ariaLabel?: string; ariaDescribedBy?: string }) => {
+vi.mock('./UnifiedGraphRenderer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./UnifiedGraphRenderer')>()),
+  UnifiedGraphRenderer: (props: {
+    nodes: GraphNode[];
+    ariaLabel?: string;
+    ariaDescribedBy?: string;
+  }) => {
     rendererProps.current = props;
     return null;
   },
@@ -21,17 +29,19 @@ vi.mock('./UnifiedGraphRenderer', () => ({
 const { GraphTraversalVisualizer } = await import('./GraphTraversalVisualizer');
 
 describe('GraphTraversalVisualizer', () => {
-  it('names its sliders and every tab', () => {
+  it('names its sliders and every radio', () => {
     render(<GraphTraversalVisualizer />);
 
-    expect(screen.getByRole('slider', { name: 'player.speed' })).toBeTruthy();
+    expect(screen.getByRole('slider', { name: 'player.stepDelay' })).toBeTruthy();
     expect(screen.getByRole('slider', { name: 'player.progress' })).toBeTruthy();
-    expect(screen.getByRole('tablist', { name: 'graphTraversal.viz.structure' })).toBeTruthy();
-    for (const tab of screen.getAllByRole('tab')) {
-      expect(tab.textContent || tab.getAttribute('aria-label')).toBeTruthy();
+    expect(screen.getByRole('radiogroup', { name: 'graphTraversal.viz.structure' })).toBeTruthy();
+    for (const radio of screen.getAllByRole('radio')) {
+      // A preset picker controls no panel: no aria-controls pointing at an unmounted id
+      expect(radio).not.toHaveAttribute('aria-controls');
+      expect(radio.textContent || radio.getAttribute('aria-label')).toBeTruthy();
     }
     expect(
-      screen.getByRole('tab', { name: 'graphTraversal.viz.presets.cyclicGraph.name' }),
+      screen.getByRole('radio', { name: 'graphTraversal.viz.presets.cyclicGraph.name' }),
     ).toBeTruthy();
   });
 
@@ -47,6 +57,18 @@ describe('GraphTraversalVisualizer', () => {
     // The binary tree has 7 nodes, all reachable from the root.
     for (let i = 0; i < 20; i++) fireEvent.click(stepForward);
     expect(status.textContent).toBe('graphTraversal.viz.complete:{"count":7}');
+  });
+
+  it('paints queued nodes as frontier, keeping the path colour for found paths', () => {
+    render(<GraphTraversalVisualizer />);
+    fireEvent.click(screen.getByRole('button', { name: 'controls.stepForward' }));
+
+    // Binary tree, BFS, step 2: node 1 is visited, node 2 is expanded, node 3 waits in the queue.
+    const byId = new Map(rendererProps.current?.nodes.map((n) => [n.id, n.state]));
+    expect(byId.get('2')).toBe('current');
+    expect(byId.get('3')).toBe('frontier');
+    expect([...byId.values()]).not.toContain('path');
+    expect(screen.getByRole('list', { name: 'legend.label' })).toBeTruthy();
   });
 
   it('gives the canvas a name and points its description at the instructions', () => {

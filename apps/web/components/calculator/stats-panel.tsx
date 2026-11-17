@@ -1,9 +1,10 @@
 'use client';
 
+import type { RegressionResult as EngineRegressionResult } from '@nextcalc/math-engine/stats';
 import { AlertCircle, BarChart3, Check, Copy, Sparkles, TrendingUp, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { MouseEvent, ReactNode } from 'react';
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -251,6 +252,7 @@ interface HoveredStat {
 
 function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
   const t = useTranslations('stats');
+  const uid = useId();
   const { min, max, q1, q2, q3, iqr } = stats;
   const [hoveredStat, setHoveredStat] = useState<HoveredStat | null>(null);
 
@@ -301,7 +303,7 @@ function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
       >
         <title>{t('boxPlotVisualization')}</title>
         <defs>
-          <linearGradient id="boxFill" x1="0" y1="0" x2="1" y2="0">
+          <linearGradient id={`${uid}-box-fill`} x1="0" y1="0" x2="1" y2="0">
             <stop offset="0%" stopColor={colorPrimary} stopOpacity="0.15" />
             <stop offset="50%" stopColor={colorViolet} stopOpacity="0.18" />
             <stop offset="100%" stopColor={colorPrimary} stopOpacity="0.15" />
@@ -338,7 +340,7 @@ function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
           y={midY - 18}
           width={scale(q3) - scale(q1)}
           height={36}
-          fill="url(#boxFill)"
+          fill={`url(#${uid}-box-fill)`}
           stroke={colorPrimary}
           strokeWidth="2"
           rx="5"
@@ -657,6 +659,7 @@ type DerivedError =
  * Main Statistics Panel Component
  */
 export function StatsPanel() {
+  const uid = useId();
   const [isPending, startTransition] = useTransition();
 
   // Single dataset state
@@ -815,7 +818,7 @@ export function StatsPanel() {
     }
 
     try {
-      let regression: Parameters<typeof statsModule.predict>[0] | undefined;
+      let regression: EngineRegressionResult | undefined;
       if (regressionType === 'linear') {
         regression = statsModule.linearRegression(xData, yData);
       } else if (regressionType === 'polynomial') {
@@ -827,11 +830,7 @@ export function StatsPanel() {
       if (!regression) {
         return { value: null, error: { kind: 'noRegression' } };
       }
-      const predicted = statsModule.predict(regression, predictionX);
-      return {
-        value: typeof predicted === 'number' ? predicted : (predicted[0] ?? null),
-        error: null,
-      };
+      return { value: statsModule.predict(regression, predictionX), error: null };
     } catch (err) {
       return {
         value: null,
@@ -1121,9 +1120,12 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
         )}
 
         {/* ── Data Input Section ─────────────────────────────────────── */}
-        <section aria-labelledby="data-input-heading" className="space-y-4">
+        <section aria-labelledby={`${uid}-data-input-heading`} className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 id="data-input-heading" className="text-base font-semibold text-foreground">
+            <h2
+              id={`${uid}-data-input-heading`}
+              className="text-base font-semibold text-foreground"
+            >
               {t('dataInput')}
             </h2>
             {data.length > 0 && (
@@ -1210,19 +1212,22 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
 
         {/* ── Descriptive Statistics Display ─────────────────────────── */}
         {descriptiveStats && (
-          <section aria-labelledby="descriptive-stats-heading" className="space-y-4">
+          <section aria-labelledby={`${uid}-descriptive-stats-heading`} className="space-y-4">
             <SectionDivider />
 
             <div className="flex items-center justify-between pt-1">
-              <h2 id="descriptive-stats-heading" className="text-lg font-semibold text-foreground">
+              <h2
+                id={`${uid}-descriptive-stats-heading`}
+                className="text-lg font-semibold text-foreground"
+              >
                 {t('descriptive')}
               </h2>
               <label
-                htmlFor="sample-toggle"
+                htmlFor={`${uid}-sample-toggle`}
                 className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer select-none"
               >
                 <input
-                  id="sample-toggle"
+                  id={`${uid}-sample-toggle`}
                   type="checkbox"
                   checked={useSampleStats}
                   onChange={(e) => setUseSampleStats(e.target.checked)}
@@ -1386,7 +1391,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
         )}
 
         {/* ── Regression Analysis Section ────────────────────────────── */}
-        <section aria-labelledby="regression-heading" className="space-y-4">
+        <section aria-labelledby={`${uid}-regression-heading`} className="space-y-4">
           <SectionDivider />
 
           <div className="flex items-center gap-2.5 pt-1">
@@ -1400,21 +1405,21 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
             >
               <TrendingUp className="size-4" style={{ color: 'oklch(0.63 0.20 300)' }} />
             </div>
-            <h2 id="regression-heading" className="text-lg font-semibold text-foreground">
+            <h2 id={`${uid}-regression-heading`} className="text-lg font-semibold text-foreground">
               {t('regressionAnalysis')}
             </h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="x-values" className="text-sm font-medium text-foreground">
+              <Label htmlFor={`${uid}-x-values`} className="text-sm font-medium text-foreground">
                 {t('xValues')}
                 <span className="ml-1 text-xs text-muted-foreground font-normal">
                   {t('independent')}
                 </span>
               </Label>
               <Input
-                id="x-values"
+                id={`${uid}-x-values`}
                 placeholder="1, 2, 3, 4, 5"
                 value={xInput}
                 onChange={(e) => setXInput(e.target.value)}
@@ -1423,14 +1428,14 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="y-values" className="text-sm font-medium text-foreground">
+              <Label htmlFor={`${uid}-y-values`} className="text-sm font-medium text-foreground">
                 {t('yValues')}
                 <span className="ml-1 text-xs text-muted-foreground font-normal">
                   {t('dependent')}
                 </span>
               </Label>
               <Input
-                id="y-values"
+                id={`${uid}-y-values`}
                 placeholder="2, 4, 6, 8, 10"
                 value={yInput}
                 onChange={(e) => setYInput(e.target.value)}
@@ -1441,7 +1446,10 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
 
           <div className="flex flex-wrap gap-3">
             <div className="flex-1 min-w-[200px] space-y-2">
-              <Label htmlFor="regression-type" className="text-sm font-medium text-foreground">
+              <Label
+                htmlFor={`${uid}-regression-type`}
+                className="text-sm font-medium text-foreground"
+              >
                 {t('regressionType')}
               </Label>
               <Select
@@ -1450,7 +1458,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
                   setRegressionType(v as 'linear' | 'polynomial' | 'exponential')
                 }
               >
-                <SelectTrigger id="regression-type" aria-label={t('regressionTypeAria')}>
+                <SelectTrigger id={`${uid}-regression-type`} aria-label={t('regressionTypeAria')}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -1463,14 +1471,17 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
 
             {regressionType === 'polynomial' && (
               <div className="w-32 space-y-2">
-                <Label htmlFor="poly-degree" className="text-sm font-medium text-foreground">
+                <Label
+                  htmlFor={`${uid}-poly-degree`}
+                  className="text-sm font-medium text-foreground"
+                >
                   {t('degree')}
                 </Label>
                 <Select
                   value={polynomialDegree.toString()}
                   onValueChange={(v) => setPolynomialDegree(parseInt(v, 10))}
                 >
-                  <SelectTrigger id="poly-degree" aria-label={t('degreeAria')}>
+                  <SelectTrigger id={`${uid}-poly-degree`} aria-label={t('degreeAria')}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

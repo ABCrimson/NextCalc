@@ -629,7 +629,6 @@
       "incorrectTitle": "Pas tout à fait exact",
       "incorrectMessage": "Relisez votre travail et réessayez. Si vous êtes bloqué, demandez un indice.",
       "checkAnswer": "Vérifier la réponse",
-      "checkAnswerAria": "Vérifier la réponse",
       "clear": "Effacer",
       "clearAria": "Effacer la réponse",
       "solutionSteps": "Étapes de la solution",
@@ -761,6 +760,33 @@
     "loadingEditor": "Chargement de l'éditeur de feuilles de calcul...",
     "collab": {
       "you": "vous"
+    },
+    "limits": {
+      "cells": "Cette feuille de calcul contient déjà {max, number} cellules, le maximum enregistrable. Supprimez une cellule pour en ajouter une autre.",
+      "bindingName": "Un nom de variable peut comporter au plus {max, number} caractères."
+    },
+    "cellKind": {
+      "math": "Maths",
+      "text": "Texte",
+      "plot": "Graphique",
+      "simulation": "Simulation"
+    },
+    "cellPosition": "Cellule {kind} {index, number} sur {total, number}",
+    "empty": {
+      "title": "Votre feuille de calcul est vide",
+      "description": "Ajoutez des cellules pour commencer à calculer. Les cellules de maths évaluent des expressions et partagent leurs variables avec les cellules suivantes.",
+      "label": {
+        "math": "Cellule de maths",
+        "text": "Cellule de texte",
+        "plot": "Cellule de graphique",
+        "simulation": "Cellule de simulation"
+      },
+      "add": {
+        "math": "Ajouter une cellule de maths",
+        "text": "Ajouter une cellule de texte",
+        "plot": "Ajouter une cellule de graphique",
+        "simulation": "Ajouter une cellule de simulation"
+      }
     }
   },
   "settings": {
@@ -1173,7 +1199,7 @@
       "webgpuBullet3": "mulmod 32 bits avec découpage 16 bits pour éviter le dépassement en WGSL",
       "webgpuBullet4": "Exponentiation modulaire par élévations au carré et multiplications en WGSL",
       "webgpuBullet5": "Lecture du tampon de stockage GPU via <code>mapAsync</code>",
-      "cpuBullet1": "Élévations au carré et multiplications en BigInt TypeScript pur",
+      "cpuBullet1": "Exponentiation 32 bits en TypeScript, le même algorithme que le noyau GPU",
       "cpuBullet2": "Évaluation séquentielle : un tour à la fois",
       "cpuBullet3": "Même exactitude, utilisé pour comparer les temps",
       "cpuBullet4": "Activé automatiquement lorsqu’aucun adaptateur WebGPU n’est disponible",
@@ -1186,7 +1212,9 @@
         "mpc": "Calcul multipartite sécurisé",
         "rollups": "Mise à l’échelle de couche 2 avec zkRollup",
         "verifiableComputation": "Calcul vérifiable"
-      }
+      },
+      "timingBasis": "Les durées sont mesurées à l'horloge, de la soumission à la lecture du résultat pour le GPU, et avec le même algorithme 32 bits sur le CPU ; la préparation du GPU et la compilation du pipeline sont exclues.",
+      "kernelTime": "Noyau GPU"
     },
     "landing": {
       "transformers": {
@@ -1269,7 +1297,8 @@
         "visited": "visité",
         "path": "sur le chemin",
         "start": "départ",
-        "end": "arrivée"
+        "end": "arrivée",
+        "frontier": "sur la frontière"
       }
     },
     "pageRankGraph": {
@@ -1278,7 +1307,13 @@
     },
     "pageRankExplorer": {
       "removeNode": "Supprimer le nœud {label}",
-      "recompute": "Recalculer les rangs"
+      "recompute": "Recalculer les rangs",
+      "selected": "Sélectionné : {label}",
+      "linkTarget": "Lier vers…",
+      "addLink": "Ajouter un lien",
+      "outgoingLinks": "Liens sortants",
+      "removeLink": "Supprimer le lien vers {label}",
+      "noOutgoingLinks": "Aucun lien sortant"
     },
     "zkpDemo": {
       "toggleSecret": "Afficher ou masquer le secret",
@@ -1309,15 +1344,15 @@
     "player": {
       "play": "Lecture",
       "pause": "Pause",
-      "speed": "Vitesse",
-      "speedValue": "{ms} ms",
       "progress": "Progression",
       "stepOf": "Étape {current} sur {total}",
       "controls": "Commandes",
       "statistics": "Statistiques",
       "status": "État de l'algorithme",
       "graphPreset": "Graphe prédéfini",
-      "interactiveVisualization": "Visualisation interactive"
+      "interactiveVisualization": "Visualisation interactive",
+      "stepDelay": "Délai entre étapes",
+      "stepDelayValue": "{ms} ms par étape"
     },
     "transformer": {
       "title": "Visualiseur d'attention du Transformer",
@@ -1408,6 +1443,16 @@
           "keyboard": "<strong>Raccourci clavier :</strong> appuyez sur Entrée dans le champ de phrase pour découper en tokens. Survolez une cellule de la carte thermique, ou donnez-lui le focus, pour mettre en évidence les arcs d’attention de cette requête dans le diagramme de flux."
         }
       }
+    },
+    "legend": {
+      "label": "États des nœuds",
+      "unvisited": "Non visité",
+      "frontier": "Frontière (en attente)",
+      "current": "Courant",
+      "visited": "Visité",
+      "path": "Sur le chemin",
+      "start": "Départ",
+      "end": "Arrivée"
     }
   },
   "symbolic": {
@@ -1786,6 +1831,14 @@
             "title": "Classer comme polynôme de degré supérieur",
             "detail": "L'équation est de degré 4 ou plus ; une recherche numérique des racines remplace une formule fermée."
           }
+        },
+        "rootExcluded": {
+          "title": "Exclure une racine hors du domaine",
+          "detail": "En substituant {variable} = {root} dans l’équation initiale, celle-ci n’est pas définie : ce n’est donc pas une solution."
+        },
+        "rootRejected": {
+          "title": "Rejeter une racine qui ne passe pas la vérification",
+          "detail": "En substituant {variable} = {root} dans l’équation initiale, les deux membres diffèrent : ce n’est donc pas une solution."
         }
       },
       "linear": {
@@ -3435,7 +3488,6 @@
     "installDescription": "Accès rapide et utilisation hors ligne",
     "dismissLabel": "Fermer l'invite d'installation",
     "dismissTitle": "Fermer (Échap)",
-    "installAriaLabel": "Installer NextCalc Pro comme application",
     "installing": "Installation...",
     "installingAnnouncement": "Installation de NextCalc Pro...",
     "benefitOffline": "Fonctionne hors ligne",
@@ -3537,7 +3589,6 @@
     "verifiedNumerically": "Vérifié numériquement"
   },
   "commandPalette": {
-    "trigger": "Ouvrir la palette de commandes (Ctrl+K)",
     "triggerLabel": "Rechercher...",
     "title": "Palette de commandes",
     "description": "Rechercher des pages, des actions de la calculatrice et des calculs récents",
@@ -3696,8 +3747,6 @@
       "searchAria": "Rechercher des formules par nom, description ou mot-clé",
       "clearSearch": "Effacer la recherche",
       "categories": "Catégories",
-      "filterBy": "Filtrer par {category}",
-      "filterByActive": "Filtrer par {category}, actuellement actif",
       "summary": "<strong>{shown}</strong> formules affichées sur {total}",
       "summaryInCategories": "<strong>{shown}</strong> formules affichées sur {total} dans <strong>{categories}</strong> {categories, plural, one {catégorie} other {catégories}}",
       "filteredResults": "Résultats filtrés",
@@ -3710,7 +3759,6 @@
       "tipAria": "Astuce",
       "tipTitle": "Utiliser cette bibliothèque",
       "tipBody": "Cliquez sur une carte de formule pour copier son expression en texte brut dans le presse-papiers, prête à coller dans la calculatrice, la feuille de travail ou vos propres notes. Utilisez la zone de recherche pour trouver des formules par nom, description ou mot-clé (par ex. « quadratique », « Bayes » ou « déterminant »). Les catégories permettent de se limiter à une branche précise des mathématiques ou de la physique.",
-      "cardAria": "{name} : {description}. Cliquez pour copier l’expression.",
       "copied": "Copié !"
     },
     "items": {
@@ -4060,8 +4108,6 @@
     "calculating": "Calcul en cours...",
     "calculateDerivative": "Calculer d/d{variable}",
     "calculateIntegral": "Calculer ∫ d{variable}",
-    "derivativeAriaLabel": "Calculer la dérivée de {expression} par rapport à {variable}",
-    "integralAriaLabel": "Calculer l’intégrale de {expression} par rapport à {variable}",
     "differentiateFailed": "Impossible de dériver l’expression",
     "integrateFailed": "Impossible d’intégrer l’expression",
     "calculationResult": "Résultat du calcul",
@@ -4122,8 +4168,7 @@
     "columnsAria": "Nombre de colonnes de la matrice {label}",
     "cellAria": "{label} ligne {row} colonne {col}",
     "reset": {
-      "button": "Réinitialiser à l'identité",
-      "aria": "Réinitialiser les matrices à l'identité"
+      "button": "Réinitialiser à l'identité"
     },
     "operations": {
       "heading": "Opérations",
@@ -4153,11 +4198,11 @@
       "frobenius": "Norme de Frobenius ||A||_F",
       "condition": "κ(A) - Mesure de la stabilité numérique",
       "conditionNeedsSquare": "Le conditionnement exige une matrice carrée",
-      "qr": "Décomposition QR (renvoie la matrice Q)",
-      "lu": "Décomposition LU (renvoie la matrice L)",
+      "qr": "Décomposition QR A = QR (affiche Q et R)",
+      "lu": "Décomposition LU PA = LU (affiche P, L et U)",
       "luNeedsSquare": "La LU exige une matrice carrée",
       "gramSchmidt": "Orthogonalisation de Gram-Schmidt",
-      "eigenvalue": "Valeur propre dominante par la méthode de la puissance",
+      "eigenvalue": "Valeurs propres de plus grand module, par l'algorithme QR",
       "eigenvalueNeedsSquare": "Les valeurs propres exigent une matrice carrée",
       "nullspace": "Vecteurs de base du noyau",
       "columnSpace": "Vecteurs de base de l'espace des colonnes"
@@ -4170,17 +4215,18 @@
       "copyTo": "Copier le résultat vers",
       "copyToClipboard": "Copier dans le presse-papiers",
       "matrixAria": "Matrice résultat",
-      "latex": "Représentation LaTeX"
+      "latex": "Représentation LaTeX",
+      "nullBasis": "Base du noyau",
+      "columnBasis": "Base de l'espace des colonnes",
+      "basisVector": "Vecteur de base {index} sur {count}"
     },
     "errors": {
       "operationFailed": "L'opération a échoué",
-      "copyFailed": "Échec de la copie dans le presse-papiers",
-      "invalidBasis": "Base invalide"
+      "copyFailed": "Échec de la copie dans le presse-papiers"
     },
     "latex": {
       "nullspaceTrivial": "Noyau : trivial (uniquement le vecteur nul)",
-      "columnSpaceEmpty": "Espace des colonnes : vide",
-      "basisVector": "Vecteur de base 1 sur {count}"
+      "columnSpaceEmpty": "Espace des colonnes : vide"
     },
     "help": {
       "title": "Guide des opérations sur les matrices",
@@ -4203,12 +4249,12 @@
       "decompositions": {
         "heading": "Décompositions de matrices",
         "qr": "<strong>Décomposition QR QR(A) :</strong> factorise A = QR, où Q est orthogonale (Q<sup>T</sup>Q = I) et R triangulaire supérieure. Utilisée pour les problèmes de moindres carrés et les algorithmes de valeurs propres.",
-        "lu": "<strong>Décomposition LU LU(A) :</strong> factorise A = PLU, où P est une permutation, L triangulaire inférieure et U triangulaire supérieure. Efficace pour résoudre des systèmes linéaires. Uniquement pour les matrices carrées.",
+        "lu": "<strong>Décomposition LU LU(A) :</strong> factorise PA = LU, où P est une permutation, L triangulaire inférieure et U triangulaire supérieure. Efficace pour résoudre des systèmes linéaires. Uniquement pour les matrices carrées.",
         "gramSchmidt": "<strong>Gram-Schmidt GS(A) :</strong> orthogonalise les vecteurs colonnes de A avec le procédé classique de Gram-Schmidt. Produit une base orthonormée de l’espace des colonnes."
       },
       "eigen": {
         "heading": "Valeurs propres et vecteurs propres",
-        "eigenvalue": "<strong>Valeur propre λ(A) :</strong> calcule la valeur propre dominante par la méthode de la puissance. Uniquement pour les matrices carrées. Converge vers la valeur propre de plus grand module. λv = Av pour le vecteur propre v."
+        "eigenvalue": "<strong>Valeur propre λ(A) :</strong> calcule toutes les valeurs propres par l'algorithme QR et affiche celles de plus grand module, réelles ou complexes (par exemple 1 et -1, ou ±i). Uniquement pour les matrices carrées. λv = Av pour le vecteur propre v."
       },
       "subspaces": {
         "heading": "Sous-espaces",
@@ -4269,7 +4315,8 @@
       "divisionByZero": "Division par zéro impossible",
       "zeroPower": "0 élevé à une puissance dont la partie réelle n’est pas positive n’est pas défini",
       "calculation": "Erreur de calcul",
-      "logOfZero": "Le logarithme de zéro n’est pas défini"
+      "logOfZero": "Le logarithme de zéro n’est pas défini",
+      "overflow": "Le résultat déborde : son module est trop grand pour être affiché."
     },
     "result": {
       "heading": "Résultat",

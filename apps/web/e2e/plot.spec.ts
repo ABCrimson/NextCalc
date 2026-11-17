@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { message } from './messages';
 
 test.describe('Plot Page', () => {
   test.beforeEach(async ({ page }) => {
@@ -20,8 +21,10 @@ test.describe('Plot Page', () => {
   });
 
   test('function input field exists and accepts expressions', async ({ page }) => {
-    // The FunctionInput component renders text inputs for function expressions
-    const input = page.locator('input[type="text"]').first();
+    // The function panel's expression field is a textbox named by its label.
+    const input = page
+      .getByRole('textbox', { name: message('plots.functionPanel.expressionField') })
+      .first();
     await expect(input).toBeVisible({ timeout: 10000 });
     await input.clear();
     await input.fill('x^2');

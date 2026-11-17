@@ -120,6 +120,28 @@ function ResultCell({ value }: { value: number }) {
 }
 
 // ---------------------------------------------------------------------------
+// Plot colours
+// ---------------------------------------------------------------------------
+
+/**
+ * Eigenvector hues, indexed by eigenvector, for arrows and swatches only (text uses
+ * semantic utilities). Each value reaches at least 3:1 contrast against --color-card in
+ * both the light and the dark theme, the WCAG floor for graphical objects; axes and grid
+ * use the muted-foreground and border colours.
+ */
+const PLOT_COLOURS = [
+  'oklch(0.60 0.14 264)',
+  'oklch(0.58 0.14 155)',
+  'oklch(0.60 0.14 70)',
+  'oklch(0.60 0.14 320)',
+] as const;
+
+/** The colour of eigenvector `idx`, cycling through `PLOT_COLOURS`. */
+function plotColour(idx: number): string {
+  return PLOT_COLOURS[idx % PLOT_COLOURS.length] ?? PLOT_COLOURS[0];
+}
+
+// ---------------------------------------------------------------------------
 // 2D SVG eigenvector visualisation (2×2 matrices) — plain Canvas 2D via SVG.
 // Uses only SVG/DOM, no WebGPU.
 // ---------------------------------------------------------------------------
@@ -133,6 +155,7 @@ function EigenVectorVisualisation2D({
   eigenvectors: number[][];
 }) {
   const t = useTranslations('eigenPanel');
+  const uid = useId();
   const W = 280;
   const H = 280;
   const cx = W / 2;
@@ -166,8 +189,6 @@ function EigenVectorVisualisation2D({
     );
   }
 
-  const arrowColors = ['oklch(0.55 0.27 264)', 'oklch(0.65 0.20 155)'];
-
   const arrows = eigenvectors.slice(0, 2).map((ev, idx) => {
     const vx = ev[0] ?? 0;
     const vy = ev[1] ?? 0;
@@ -179,7 +200,7 @@ function EigenVectorVisualisation2D({
     const y2 = cy - vy * scale; // SVG Y flipped
     const tx2 = cx + tx * scale;
     const ty2 = cy - ty * scale;
-    const color = arrowColors[idx] ?? 'oklch(0.55 0.27 264)';
+    const color = plotColour(idx);
 
     return (
       <g key={idx}>
@@ -190,7 +211,7 @@ function EigenVectorVisualisation2D({
           y2={y2}
           stroke={color}
           strokeWidth={2.5}
-          markerEnd={`url(#arrowhead-${idx})`}
+          markerEnd={`url(#${uid}-arrowhead-${idx})`}
         />
         <line
           x1={cx}
@@ -206,7 +227,7 @@ function EigenVectorVisualisation2D({
           x={x2 + 6}
           y={y2 - 6}
           fontSize={11}
-          fill={color}
+          fill="var(--color-foreground)"
           fontFamily="monospace"
           aria-hidden="true"
           tabIndex={-1}
@@ -233,10 +254,10 @@ function EigenVectorVisualisation2D({
       >
         <title>{t('vis2dTitle')}</title>
         <defs>
-          {arrowColors.map((color, i) => (
+          {PLOT_COLOURS.slice(0, 2).map((color, i) => (
             <marker
               key={color}
-              id={`arrowhead-${i}`}
+              id={`${uid}-arrowhead-${i}`}
               markerWidth="10"
               markerHeight="8"
               refX="9"
@@ -289,6 +310,7 @@ function EigenVectorVisualisation3D({
   eigenvectors: number[][];
 }) {
   const t = useTranslations('eigenPanel');
+  const uid = useId();
   const W = 320;
   const H = 300;
   const cx = W / 2;
@@ -304,12 +326,7 @@ function EigenVectorVisualisation3D({
     return [cx + sx * scale, cy + sy * scale];
   }
 
-  // Draw the three isometric axes
-  const axisColors = [
-    'oklch(0.65 0.18 25)', // X — reddish
-    'oklch(0.65 0.20 155)', // Y — greenish
-    'oklch(0.55 0.27 264)', // Z — blueish
-  ] as const;
+  // Draw the three isometric axes, told apart by their x/y/z labels
   const axisLabels = ['x', 'y', 'z'] as const;
 
   const axesElems = (
@@ -320,9 +337,9 @@ function EigenVectorVisualisation3D({
     ] as const
   ).map(([ax, ay, az], i) => {
     const [ex, ey] = project(ax, ay, az);
-    const color = axisColors[i]!;
+    const color = 'var(--color-muted-foreground)';
     return (
-      <g key={`axis-${i}`} opacity={0.45}>
+      <g key={`axis-${i}`}>
         <line
           x1={cx}
           y1={cy}
@@ -347,8 +364,6 @@ function EigenVectorVisualisation3D({
     );
   });
 
-  const evColors = ['oklch(0.72 0.22 264)', 'oklch(0.72 0.20 155)', 'oklch(0.72 0.20 40)'] as const;
-
   const arrows = eigenvectors.slice(0, 3).map((ev, idx) => {
     const vx = ev[0] ?? 0;
     const vy = ev[1] ?? 0;
@@ -356,7 +371,7 @@ function EigenVectorVisualisation3D({
     const lam = eigenvalues[idx] ?? 1;
     const [ex, ey] = project(vx, vy, vz);
     const [tx, ty] = project(vx * lam, vy * lam, vz * lam);
-    const color = evColors[idx] ?? evColors[0]!;
+    const color = plotColour(idx);
 
     return (
       <g key={idx}>
@@ -368,7 +383,7 @@ function EigenVectorVisualisation3D({
           y2={ey}
           stroke={color}
           strokeWidth={2.5}
-          markerEnd={`url(#arrowhead3d-${idx})`}
+          markerEnd={`url(#${uid}-arrowhead3d-${idx})`}
         />
         {/* Transformed (λv) */}
         <line
@@ -385,7 +400,7 @@ function EigenVectorVisualisation3D({
           x={ex + 5}
           y={ey - 4}
           fontSize={10}
-          fill={color}
+          fill="var(--color-foreground)"
           fontFamily="monospace"
           aria-hidden="true"
           tabIndex={-1}
@@ -412,10 +427,10 @@ function EigenVectorVisualisation3D({
       >
         <title>{t('vis3dTitle')}</title>
         <defs>
-          {evColors.map((color, i) => (
+          {PLOT_COLOURS.slice(0, 3).map((color, i) => (
             <marker
               key={color}
-              id={`arrowhead3d-${i}`}
+              id={`${uid}-arrowhead3d-${i}`}
               markerWidth="10"
               markerHeight="8"
               refX="9"
@@ -451,18 +466,12 @@ function EigenVectorVisualisation4D({
   eigenvectors: number[][];
 }) {
   const t = useTranslations('eigenPanel');
+  const uid = useId();
   const W = 320;
   const H = 240;
   const cx = W / 2;
   const cy = H / 2;
   const scale = 70;
-
-  const evColors = [
-    'oklch(0.72 0.22 264)',
-    'oklch(0.72 0.20 155)',
-    'oklch(0.72 0.20 40)',
-    'oklch(0.65 0.18 320)',
-  ] as const;
 
   // Grid lines (light)
   const gridLines: ReactElement[] = [];
@@ -500,7 +509,7 @@ function EigenVectorVisualisation4D({
     const ey = cy - vy * scale;
     const tx = cx + vx * lam * scale;
     const ty = cy - vy * lam * scale;
-    const color = evColors[idx] ?? evColors[0]!;
+    const color = plotColour(idx);
 
     return (
       <g key={idx}>
@@ -511,7 +520,7 @@ function EigenVectorVisualisation4D({
           y2={ey}
           stroke={color}
           strokeWidth={2}
-          markerEnd={`url(#arrowhead4d-${idx})`}
+          markerEnd={`url(#${uid}-arrowhead4d-${idx})`}
         />
         <line
           x1={cx}
@@ -527,7 +536,7 @@ function EigenVectorVisualisation4D({
           x={ex + 4}
           y={ey - 4}
           fontSize={10}
-          fill={color}
+          fill="var(--color-foreground)"
           fontFamily="monospace"
           aria-hidden="true"
           tabIndex={-1}
@@ -558,10 +567,10 @@ function EigenVectorVisualisation4D({
         >
           <title>{t('vis4dTitle')}</title>
           <defs>
-            {evColors.map((color, i) => (
+            {PLOT_COLOURS.map((color, i) => (
               <marker
                 key={color}
-                id={`arrowhead4d-${i}`}
+                id={`${uid}-arrowhead4d-${i}`}
                 markerWidth="10"
                 markerHeight="8"
                 refX="9"
@@ -607,10 +616,17 @@ function EigenVectorVisualisation4D({
                 {t('componentHeader')}
               </th>
               {eigenvectors.map((_, idx) => {
-                const color = evColors[idx] ?? evColors[0]!;
+                const color = plotColour(idx);
                 return (
-                  <th key={idx} className="p-2 text-center font-semibold" style={{ color }}>
-                    v{idx + 1} (λ={formatNum(round(eigenvalues[idx] ?? 0, 4))})
+                  <th key={idx} className="p-2 text-center font-semibold text-foreground">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        className="inline-block size-2.5 rounded-full"
+                        style={{ background: color }}
+                        aria-hidden="true"
+                      />
+                      v{idx + 1} (λ={formatNum(round(eigenvalues[idx] ?? 0, 4))})
+                    </span>
                   </th>
                 );
               })}
@@ -620,14 +636,11 @@ function EigenVectorVisualisation4D({
             {componentLabels.map((label) => (
               <tr key={label} className="border-b border-border/50 last:border-0">
                 <td className="p-2 text-muted-foreground">{label}</td>
-                {eigenvectors.map((ev, ci) => {
-                  const color = evColors[ci] ?? evColors[0]!;
-                  return (
-                    <td key={ci} className="p-2 text-center tabular-nums" style={{ color }}>
-                      {formatNum(round(ev[componentLabels.indexOf(label)] ?? 0, 6))}
-                    </td>
-                  );
-                })}
+                {eigenvectors.map((ev, ci) => (
+                  <td key={ci} className="p-2 text-center tabular-nums text-foreground">
+                    {formatNum(round(ev[componentLabels.indexOf(label)] ?? 0, 6))}
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>
@@ -666,13 +679,9 @@ function EigenvalueItem({ lam, idx }: { lam: Eigenvalue; idx: number }) {
   return (
     <m.li
       variants={fadeSlide}
-      className={cn(
-        'p-3 rounded-lg border flex items-center gap-3',
-        'bg-linear-to-r/oklab from-violet-950/30 to-indigo-950/30',
-        'border-violet-500/40',
-      )}
+      className="p-3 rounded-lg border border-border bg-muted flex items-center gap-3"
     >
-      <Badge variant="outline" className="font-mono text-xs border-violet-500/50">
+      <Badge variant="outline" className="font-mono text-xs border-border">
         λ<sub>{idx + 1}</sub>
       </Badge>
       <MathRenderer
@@ -687,19 +696,12 @@ function EigenvalueItem({ lam, idx }: { lam: Eigenvalue; idx: number }) {
 function EigenvectorCard({ ev, idx, lam }: { ev: number[]; idx: number; lam: number }) {
   const t = useTranslations('eigenPanel');
   return (
-    <m.div
-      variants={fadeSlide}
-      className={cn(
-        'p-4 rounded-lg border min-w-0',
-        'bg-linear-to-br/oklab from-emerald-950/20 to-teal-950/20',
-        'border-emerald-500/30',
-      )}
-    >
+    <m.div variants={fadeSlide} className="p-4 rounded-lg border border-border bg-muted min-w-0">
       <div className="text-xs text-muted-foreground mb-3 flex items-center gap-1.5 leading-normal">
         <span className="shrink-0">{t('eigenvectorFor', { index: idx + 1 })}</span>
         <MathRenderer
           expression={`\\lambda_{${idx + 1}} = ${formatNum(round(lam, 4))}`}
-          className="text-emerald-300 shrink-0"
+          className="text-foreground shrink-0"
         />
       </div>
       <ol aria-label={t('eigenvectorComponents', { index: idx + 1 })} className="space-y-1.5 mb-3">
@@ -747,7 +749,7 @@ export function EigenPanel() {
   // Id of the latest compute request. Editing the matrix, changing its size or
   // unmounting bumps it, so a compute that finishes afterwards is dropped.
   const requestRef = useRef(0);
-  const gridId = useId();
+  const uid = useId();
 
   useEffect(
     () => () => {
@@ -889,10 +891,10 @@ export function EigenPanel() {
       }
 
       e.preventDefault();
-      const target = document.getElementById(`${gridId}-${nextRow}-${nextCol}`);
+      const target = document.getElementById(`${uid}-cell-${nextRow}-${nextCol}`);
       (target as HTMLInputElement | null)?.focus();
     },
-    [gridId, size],
+    [uid, size],
   );
 
   // ---------------------------------------------------------------------------
@@ -900,7 +902,7 @@ export function EigenPanel() {
   // ---------------------------------------------------------------------------
 
   return (
-    <Card className="border-violet-500/30 shadow-[0_0_20px_oklch(0.55_0.27_264/0.12)]">
+    <Card>
       <CardHeader>
         <div className="flex items-center gap-3">
           <span className="text-2xl" aria-hidden="true">
@@ -916,14 +918,14 @@ export function EigenPanel() {
       <CardContent className="space-y-6">
         {/* ---- Size selector ------------------------------------------- */}
         <div className="flex items-center gap-3 flex-wrap">
-          <span className="text-sm font-medium text-foreground" id="size-label">
+          <span className="text-sm font-medium text-foreground" id={`${uid}-size-label`}>
             {t('sizeLabel')}
           </span>
           <RadioGroup.Root
             value={String(size)}
             onValueChange={(v) => handleSizeChange(Number(v) as MatrixSize)}
             orientation="horizontal"
-            aria-labelledby="size-label"
+            aria-labelledby={`${uid}-size-label`}
             className="flex gap-2"
           >
             {([2, 3, 4] as const).map((n) => (
@@ -933,7 +935,6 @@ export function EigenPanel() {
                 className={cn(
                   buttonVariants({ variant: size === n ? 'default' : 'outline', size: 'sm' }),
                   'w-14 font-mono',
-                  size === n && 'shadow-[0_0_8px_oklch(0.55_0.27_264/0.5)]',
                 )}
               >
                 {n}×{n}
@@ -973,7 +974,7 @@ export function EigenPanel() {
         {/* ---- Matrix input grid --------------------------------------- */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold text-foreground" id="matrix-grid-label">
+            <span className="text-sm font-semibold text-foreground">
               {t('matrixHeading', { size })}
             </span>
             <Badge variant="outline" className="font-mono text-xs">
@@ -995,7 +996,7 @@ export function EigenPanel() {
                 return (
                   <Input
                     key={`r${ri}c${ci}`}
-                    id={`${gridId}-${ri}-${ci}`}
+                    id={`${uid}-cell-${ri}-${ci}`}
                     type="text"
                     inputMode="decimal"
                     autoComplete="off"
@@ -1019,14 +1020,7 @@ export function EigenPanel() {
         <Button
           onClick={handleCompute}
           disabled={isPending}
-          className={cn(
-            'w-full sm:w-auto',
-            'bg-linear-to-r/oklab from-violet-600 to-indigo-600',
-            'hover:from-violet-500 hover:to-indigo-500',
-            'text-white shadow-[0_0_12px_oklch(0.55_0.27_264/0.4)]',
-            'hover:shadow-[0_0_20px_oklch(0.55_0.27_264/0.6)]',
-            isPending && 'animate-pulse',
-          )}
+          className={cn('w-full sm:w-auto', isPending && 'animate-pulse')}
           aria-busy={isPending}
           aria-live="polite"
         >
@@ -1093,12 +1087,12 @@ export function EigenPanel() {
                       initial="hidden"
                       animate="visible"
                       exit="exit"
-                      className="p-4 rounded-lg bg-violet-950/20 border border-violet-500/30 overflow-x-auto"
+                      className="p-4 rounded-lg bg-muted border border-border overflow-x-auto"
                     >
                       <MathRenderer
                         expression={result.charPolyLatex}
                         displayMode
-                        className="text-violet-200"
+                        className="text-foreground"
                       />
                     </m.div>
                   )}
@@ -1109,7 +1103,7 @@ export function EigenPanel() {
               <m.section variants={fadeSlide} className="space-y-3">
                 <h4 className="text-sm font-semibold text-foreground flex items-center gap-2">
                   <span
-                    className="inline-flex items-center justify-center size-5 rounded-full bg-violet-600 text-white text-xs"
+                    className="inline-flex items-center justify-center size-5 rounded-full bg-foreground text-background text-xs"
                     aria-hidden="true"
                   >
                     λ
@@ -1142,7 +1136,7 @@ export function EigenPanel() {
                 <m.section variants={fadeSlide} className="space-y-3">
                   <h4 className="text-sm font-semibold text-foreground flex items-center gap-2">
                     <span
-                      className="inline-flex items-center justify-center size-5 rounded-full bg-emerald-600 text-white text-xs"
+                      className="inline-flex items-center justify-center size-5 rounded-full bg-foreground text-background text-xs"
                       aria-hidden="true"
                     >
                       v
@@ -1198,7 +1192,7 @@ export function EigenPanel() {
                   className={cn(
                     'flex items-center gap-2 text-sm font-semibold',
                     result.isDiagonalisable
-                      ? 'text-amber-300 hover:text-amber-200'
+                      ? 'text-foreground hover:text-muted-foreground'
                       : 'text-muted-foreground cursor-default',
                     'transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring rounded-sm',
                   )}
@@ -1213,7 +1207,7 @@ export function EigenPanel() {
                   )}
                   {t('diagHeading')}
                   {result.isDiagonalisable ? (
-                    <Badge className="ml-1 bg-amber-600/80 text-white border-0 text-xs">
+                    <Badge variant="outline" className="ml-1 border-border text-foreground text-xs">
                       {t('diagPossible')}
                     </Badge>
                   ) : (
@@ -1230,13 +1224,13 @@ export function EigenPanel() {
                       initial="hidden"
                       animate="visible"
                       exit="exit"
-                      className="space-y-4 p-4 rounded-lg bg-amber-950/20 border border-amber-500/30"
+                      className="space-y-4 p-4 rounded-lg bg-muted border border-border"
                     >
                       <p className="text-xs text-muted-foreground">{t('diagExplanation')}</p>
 
                       {/* P matrix */}
                       <div className="space-y-1">
-                        <span className="text-xs font-semibold text-amber-300">
+                        <span className="text-xs font-semibold text-foreground">
                           {t('pHeading')}
                         </span>
                         <div className="overflow-x-auto">
@@ -1250,7 +1244,7 @@ export function EigenPanel() {
 
                       {/* D matrix */}
                       <div className="space-y-1">
-                        <span className="text-xs font-semibold text-amber-300">
+                        <span className="text-xs font-semibold text-foreground">
                           {t('dHeading')}
                         </span>
                         <div className="overflow-x-auto">
@@ -1264,7 +1258,7 @@ export function EigenPanel() {
 
                       {/* P inverse */}
                       <div className="space-y-1">
-                        <span className="text-xs font-semibold text-amber-300">P⁻¹:</span>
+                        <span className="text-xs font-semibold text-foreground">P⁻¹:</span>
                         <div className="overflow-x-auto">
                           <MathRenderer
                             expression={`P^{-1} = ${matrixLatex(result.Pinv)}`}

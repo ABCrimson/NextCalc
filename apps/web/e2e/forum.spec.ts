@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { DB_TAG } from './database';
 import { en } from './nav-locators';
 
 const postLinks = (page: Page) =>
@@ -11,7 +12,9 @@ test.describe('Forum Page', () => {
   });
 
   test('page loads with Community heading', async ({ page }) => {
-    await expect(page.getByRole('heading', { name: /community/i })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('heading', { name: en.forum.title, level: 1 })).toBeVisible({
+      timeout: 10000,
+    });
   });
 
   test('search input is present', async ({ page }) => {
@@ -37,8 +40,8 @@ test.describe('Forum Page', () => {
     await expect(page.getByRole('button', { name: /new post/i })).toBeVisible({ timeout: 10000 });
   });
 
-  test('post cards are displayed', async ({ page }) => {
-    // Requires a reachable GraphQL API that serves at least one post.
+  test('post cards are displayed', { tag: DB_TAG }, async ({ page }) => {
+    // The list is served from the database through the GraphQL API.
     await expect(postLinks(page).first()).toBeVisible({ timeout: 10000 });
   });
 
@@ -55,8 +58,8 @@ test.describe('Forum Page', () => {
     await expect(page.getByText(/community guidelines/i)).toBeVisible({ timeout: 10000 });
   });
 
-  test('search filters posts', async ({ page }) => {
-    // Requires a reachable GraphQL API that serves at least one post.
+  test('search filters posts', { tag: DB_TAG }, async ({ page }) => {
+    // Filtering needs at least one post from the database to start from.
     await expect(postLinks(page).first()).toBeVisible({ timeout: 10000 });
     await page.getByPlaceholder(/search discussions/i).fill('nonexistent-query-xyz123');
     await expect(page.getByText(en.forum.noDiscussions, { exact: true })).toBeVisible();

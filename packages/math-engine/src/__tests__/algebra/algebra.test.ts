@@ -70,6 +70,7 @@ describe('Group Theory — groups.ts', () => {
         (a, b) => (a + b) % 4,
         0,
         (a) => (4 - a) % 4,
+        (a) => a,
       );
 
       expect(result.isGroup).toBe(true);
@@ -87,6 +88,7 @@ describe('Group Theory — groups.ts', () => {
         (a, b) => (a + b) % 4,
         0,
         (a) => (4 - a) % 4,
+        (a) => a,
       );
 
       expect(result.isGroup).toBe(false);
@@ -101,6 +103,7 @@ describe('Group Theory — groups.ts', () => {
         (a, b) => (a + b) % 3,
         1,
         (a) => (3 - a) % 3,
+        (a) => a,
       );
 
       expect(result.isGroup).toBe(false);
@@ -114,6 +117,7 @@ describe('Group Theory — groups.ts', () => {
         (a, b) => (a + b) % 4,
         0,
         () => 0,
+        (a) => a,
       );
 
       expect(result.isGroup).toBe(false);
@@ -372,7 +376,13 @@ describe('Group Theory — groups.ts', () => {
 
     it('passes group axiom verification for D_3', () => {
       const d3 = createDihedralGroup(3);
-      const result = verifyGroupAxioms([...d3.elements], d3.operation, d3.identity, d3.inverse);
+      const result = verifyGroupAxioms(
+        [...d3.elements],
+        d3.operation,
+        d3.identity,
+        d3.inverse,
+        d3.key,
+      );
 
       expect(result.isGroup).toBe(true);
     });
@@ -565,9 +575,10 @@ describe('Group Theory — groups.ts', () => {
 
     it('image of φ: Z_4 → Z_2 (x ↦ x mod 2) is all of Z_2', () => {
       const z4 = createCyclicGroup(4);
+      const z2 = createCyclicGroup(2);
       const phi = (x: number) => x % 2;
 
-      const img = image(z4, phi);
+      const img = image(z4, z2, phi);
       expect([...img].sort()).toEqual([0, 1]);
     });
 
@@ -575,7 +586,7 @@ describe('Group Theory — groups.ts', () => {
       const z6 = createCyclicGroup(6);
       const trivial = (_x: number) => 0;
 
-      const img = image(z6, trivial);
+      const img = image(z6, z6, trivial);
       expect(img).toEqual([0]);
     });
 
@@ -585,7 +596,7 @@ describe('Group Theory — groups.ts', () => {
       const phi = (x: number) => x % 3;
 
       const ker = kernel(z6, z3, phi);
-      const img = image(z6, phi);
+      const img = image(z6, z3, phi);
 
       expect(ker.length * img.length).toBe(z6.order);
     });
@@ -1089,7 +1100,8 @@ describe('Field Theory — fields.ts', () => {
       const f5 = createFiniteField(5);
 
       expect(f5.name).toBe('F_5');
-      expect(f5.elements).toEqual([0, 1, 2, 3, 4]);
+      expect([...f5.elements]).toEqual([0, 1, 2, 3, 4]);
+      expect(f5.order).toBe(5);
       expect(f5.zero).toBe(0);
       expect(f5.one).toBe(1);
       expect(f5.characteristic).toBe(5);
@@ -1600,7 +1612,7 @@ describe('Field Theory — fields.ts', () => {
       const z3 = createCyclicGroup(3);
       const phi = (x: number) => x % 3;
 
-      const img = image(z6, phi);
+      const img = image(z6, z3, phi);
       expect(isSubgroup(z3, [...img])).toBe(true);
     });
 
@@ -1675,7 +1687,13 @@ describe('Field Theory — fields.ts', () => {
     it('D_n passes group axiom verification for several n', () => {
       for (const n of [3, 4, 5, 6]) {
         const dn = createDihedralGroup(n);
-        const result = verifyGroupAxioms([...dn.elements], dn.operation, dn.identity, dn.inverse);
+        const result = verifyGroupAxioms(
+          [...dn.elements],
+          dn.operation,
+          dn.identity,
+          dn.inverse,
+          dn.key,
+        );
         expect(result.isGroup).toBe(true);
       }
     });

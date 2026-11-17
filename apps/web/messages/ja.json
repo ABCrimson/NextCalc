@@ -629,7 +629,6 @@
       "incorrectTitle": "惜しい、不正解です",
       "incorrectMessage": "解答を見直して、もう一度試してください。行き詰まったらヒントを使ってみましょう。",
       "checkAnswer": "答えを確認",
-      "checkAnswerAria": "答えを確認",
       "clear": "クリア",
       "clearAria": "解答をクリア",
       "solutionSteps": "解答の手順",
@@ -761,6 +760,33 @@
     "loadingEditor": "ワークシートエディターを読み込み中...",
     "collab": {
       "you": "あなた"
+    },
+    "limits": {
+      "cells": "このワークシートには既に保存できる上限の {max, number} 個のセルがあります。新しいセルを追加するにはセルを削除してください。",
+      "bindingName": "変数名は最大 {max, number} 文字までです。"
+    },
+    "cellKind": {
+      "math": "数式",
+      "text": "テキスト",
+      "plot": "グラフ",
+      "simulation": "シミュレーション"
+    },
+    "cellPosition": "{kind}セル {index, number} / {total, number}",
+    "empty": {
+      "title": "ワークシートは空です",
+      "description": "セルを追加して計算を始めましょう。数式セルは式を評価し、変数を後続のセルと共有します。",
+      "label": {
+        "math": "数式セル",
+        "text": "テキストセル",
+        "plot": "グラフセル",
+        "simulation": "シミュレーションセル"
+      },
+      "add": {
+        "math": "数式セルを追加",
+        "text": "テキストセルを追加",
+        "plot": "グラフセルを追加",
+        "simulation": "シミュレーションセルを追加"
+      }
     }
   },
   "settings": {
@@ -1173,7 +1199,7 @@
       "webgpuBullet3": "WGSLでのオーバーフローを避けるため、16ビット分割による32ビットmulmod",
       "webgpuBullet4": "WGSLによる二乗乗算法のべき乗剰余",
       "webgpuBullet5": "<code>mapAsync</code>によるGPUストレージバッファの読み戻し",
-      "cpuBullet1": "純粋なTypeScriptのBigInt二乗乗算法",
+      "cpuBullet1": "TypeScript による 32 ビットの二乗乗算法（GPU カーネルと同じアルゴリズム）",
       "cpuBullet2": "逐次評価：1ラウンドずつ処理",
       "cpuBullet3": "正しさは同一で、処理時間の比較に使用",
       "cpuBullet4": "WebGPUアダプターが利用できない場合に自動で有効化",
@@ -1186,7 +1212,9 @@
         "mpc": "安全なマルチパーティ計算",
         "rollups": "zkRollupによるレイヤー2スケーリング",
         "verifiableComputation": "検証可能な計算"
-      }
+      },
+      "timingBasis": "時間は実時間です。GPU は送信から結果のマップまで、CPU は同じ 32 ビットアルゴリズムの実行時間で、GPU の準備とパイプラインのコンパイルは含みません。",
+      "kernelTime": "GPU カーネル"
     },
     "landing": {
       "transformers": {
@@ -1269,7 +1297,8 @@
         "visited": "訪問済み",
         "path": "経路上",
         "start": "開始",
-        "end": "終了"
+        "end": "終了",
+        "frontier": "フロンティア上"
       }
     },
     "pageRankGraph": {
@@ -1278,7 +1307,13 @@
     },
     "pageRankExplorer": {
       "removeNode": "ノード {label} を削除",
-      "recompute": "ランクを再計算"
+      "recompute": "ランクを再計算",
+      "selected": "選択中: {label}",
+      "linkTarget": "リンク先…",
+      "addLink": "リンクを追加",
+      "outgoingLinks": "発リンク",
+      "removeLink": "{label} へのリンクを削除",
+      "noOutgoingLinks": "発リンクはありません"
     },
     "zkpDemo": {
       "toggleSecret": "シークレットの表示と非表示を切り替え",
@@ -1309,15 +1344,15 @@
     "player": {
       "play": "再生",
       "pause": "一時停止",
-      "speed": "速度",
-      "speedValue": "{ms} ミリ秒",
       "progress": "進行状況",
       "stepOf": "ステップ {current} / {total}",
       "controls": "操作",
       "statistics": "統計",
       "status": "アルゴリズムの状態",
       "graphPreset": "グラフのプリセット",
-      "interactiveVisualization": "インタラクティブな可視化"
+      "interactiveVisualization": "インタラクティブな可視化",
+      "stepDelay": "ステップの間隔",
+      "stepDelayValue": "1ステップあたり {ms} ミリ秒"
     },
     "transformer": {
       "title": "Transformer アテンション可視化",
@@ -1408,6 +1443,16 @@
           "keyboard": "<strong>キーボードショートカット:</strong> 文の入力欄で Enter キーを押すとトークン化されます。ヒートマップのセルにホバーまたはフォーカスすると、そのクエリのアテンションの弧がフロー図で強調表示されます。"
         }
       }
+    },
+    "legend": {
+      "label": "ノードの状態",
+      "unvisited": "未訪問",
+      "frontier": "フロンティア（待機中）",
+      "current": "現在",
+      "visited": "訪問済み",
+      "path": "経路上",
+      "start": "開始",
+      "end": "終了"
     }
   },
   "symbolic": {
@@ -1786,6 +1831,14 @@
             "title": "高次多項式として分類する",
             "detail": "この方程式は次数4以上なので、閉じた公式の代わりに数値的な求根法を用います。"
           }
+        },
+        "rootExcluded": {
+          "title": "定義域外の解を除外する",
+          "detail": "{variable} = {root} を元の方程式に代入すると定義されないため、解ではありません。"
+        },
+        "rootRejected": {
+          "title": "検算を満たさない解を棄却する",
+          "detail": "{variable} = {root} を元の方程式に代入すると両辺が等しくならないため、解ではありません。"
         }
       },
       "linear": {
@@ -3435,7 +3488,6 @@
     "installDescription": "すばやくアクセスでき、オフラインでも使えます",
     "dismissLabel": "インストールの案内を閉じる",
     "dismissTitle": "閉じる (Esc)",
-    "installAriaLabel": "NextCalc Pro をアプリとしてインストール",
     "installing": "インストール中...",
     "installingAnnouncement": "NextCalc Pro をインストールしています...",
     "benefitOffline": "オフラインで動作",
@@ -3537,7 +3589,6 @@
     "verifiedNumerically": "数値的に検証済み"
   },
   "commandPalette": {
-    "trigger": "コマンドパレットを開く (Ctrl+K)",
     "triggerLabel": "検索...",
     "title": "コマンドパレット",
     "description": "ページ、電卓の操作、最近の計算を検索",
@@ -3696,8 +3747,6 @@
       "searchAria": "名前、説明、タグで公式を検索",
       "clearSearch": "検索をクリア",
       "categories": "カテゴリ",
-      "filterBy": "{category}で絞り込む",
-      "filterByActive": "{category}で絞り込む（現在有効）",
       "summary": "{total}件中<strong>{shown}</strong>件の公式を表示",
       "summaryInCategories": "{categories}カテゴリで、{total}件中<strong>{shown}</strong>件の公式を表示",
       "filteredResults": "絞り込み結果",
@@ -3710,7 +3759,6 @@
       "tipAria": "ヒント",
       "tipTitle": "このライブラリの使い方",
       "tipBody": "公式カードをクリックすると、その式のプレーンテキストがクリップボードにコピーされ、電卓やワークシート、ご自身のメモにそのまま貼り付けられます。検索ボックスでは、名前・説明・キーワード（例：「二次」「ベイズ」「行列式」）で公式を探せます。カテゴリで数学や物理の特定の分野に絞り込むこともできます。",
-      "cardAria": "{name}：{description}。クリックすると式をコピーします。",
       "copied": "コピーしました！"
     },
     "items": {
@@ -4060,8 +4108,6 @@
     "calculating": "計算中...",
     "calculateDerivative": "d/d{variable} を計算",
     "calculateIntegral": "∫ d{variable} を計算",
-    "derivativeAriaLabel": "{expression} の {variable} についての導関数を計算",
-    "integralAriaLabel": "{expression} の {variable} についての積分を計算",
     "differentiateFailed": "式を微分できませんでした",
     "integrateFailed": "式を積分できませんでした",
     "calculationResult": "計算結果",
@@ -4122,8 +4168,7 @@
     "columnsAria": "行列 {label} の列数",
     "cellAria": "{label} の {row} 行 {col} 列",
     "reset": {
-      "button": "単位行列に戻す",
-      "aria": "行列を単位行列に戻す"
+      "button": "単位行列に戻す"
     },
     "operations": {
       "heading": "演算",
@@ -4153,11 +4198,11 @@
       "frobenius": "フロベニウスノルム ||A||_F",
       "condition": "κ(A) - 数値的安定性の尺度",
       "conditionNeedsSquare": "条件数には正方行列が必要です",
-      "qr": "QR分解（Q行列を返します）",
-      "lu": "LU分解（L行列を返します）",
+      "qr": "QR 分解 A = QR(Q と R を表示)",
+      "lu": "LU 分解 PA = LU(P、L、U を表示)",
       "luNeedsSquare": "LU分解には正方行列が必要です",
       "gramSchmidt": "グラム・シュミットの直交化",
-      "eigenvalue": "べき乗法による絶対値最大の固有値",
+      "eigenvalue": "QR 法による絶対値最大の固有値",
       "eigenvalueNeedsSquare": "固有値には正方行列が必要です",
       "nullspace": "零空間の基底ベクトル",
       "columnSpace": "列空間の基底ベクトル"
@@ -4170,17 +4215,18 @@
       "copyTo": "結果のコピー先",
       "copyToClipboard": "クリップボードにコピー",
       "matrixAria": "結果の行列",
-      "latex": "LaTeX表現"
+      "latex": "LaTeX表現",
+      "nullBasis": "零空間の基底",
+      "columnBasis": "列空間の基底",
+      "basisVector": "基底ベクトル {index}/{count}"
     },
     "errors": {
       "operationFailed": "演算に失敗しました",
-      "copyFailed": "クリップボードにコピーできませんでした",
-      "invalidBasis": "無効な基底です"
+      "copyFailed": "クリップボードにコピーできませんでした"
     },
     "latex": {
       "nullspaceTrivial": "零空間: 自明（零ベクトルのみ）",
-      "columnSpaceEmpty": "列空間: 空",
-      "basisVector": "基底ベクトル 1 / {count}"
+      "columnSpaceEmpty": "列空間: 空"
     },
     "help": {
       "title": "行列演算ガイド",
@@ -4203,12 +4249,12 @@
       "decompositions": {
         "heading": "行列分解",
         "qr": "<strong>QR分解 QR(A):</strong> A = QR に分解します。Qは直交行列（Q<sup>T</sup>Q = I）、Rは上三角行列です。最小二乗問題や固有値アルゴリズムに使われます。",
-        "lu": "<strong>LU分解 LU(A):</strong> A = PLU に分解します。Pは置換行列、Lは下三角行列、Uは上三角行列です。連立一次方程式を効率よく解けます。正方行列のみ。",
+        "lu": "<strong>LU分解 LU(A):</strong> PA = LU に分解します。Pは置換行列、Lは下三角行列、Uは上三角行列です。連立一次方程式を効率よく解けます。正方行列のみ。",
         "gramSchmidt": "<strong>グラム・シュミット GS(A):</strong> 古典的グラム・シュミット法でAの列ベクトルを直交化し、列空間の正規直交基底を作ります。"
       },
       "eigen": {
         "heading": "固有値と固有ベクトル",
-        "eigenvalue": "<strong>固有値 λ(A):</strong> べき乗法で絶対値最大の固有値を求めます。正方行列のみ。絶対値が最大の固有値に収束します。固有ベクトル v に対して λv = Av です。"
+        "eigenvalue": "<strong>固有値 λ(A):</strong> QR 法ですべての固有値を求め、絶対値が最大のもの(実数でも複素数でも。例: 1 と -1、または ±i)を表示します。正方行列のみ。固有ベクトル v に対して λv = Av です。"
       },
       "subspaces": {
         "heading": "部分空間",
@@ -4269,7 +4315,8 @@
       "divisionByZero": "ゼロでは除算できません",
       "zeroPower": "実部が正でない数によるゼロのべき乗は定義されません",
       "calculation": "計算エラー",
-      "logOfZero": "ゼロの対数は定義されません"
+      "logOfZero": "ゼロの対数は定義されません",
+      "overflow": "結果がオーバーフローしました。絶対値が大きすぎて表示できません。"
     },
     "result": {
       "heading": "結果",

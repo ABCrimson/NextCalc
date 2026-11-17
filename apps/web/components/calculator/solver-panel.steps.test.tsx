@@ -78,7 +78,9 @@ async function solveIn(tab: RegExp, label: string, input: string, variable?: str
     await user.click(await screen.findByRole('option', { name: variable }));
   }
 
-  await user.click(screen.getByRole('button', { name: `${label}: ${input}` }));
+  const solve = screen.getByRole('button', { name: 'Show Steps' });
+  expect(solve).toHaveAccessibleDescription(`${label}: ${input}`);
+  await user.click(solve);
   const region = await screen.findByRole('region', { name: 'Step-by-step solution' });
   await user.click(within(region).getByRole('button', { name: 'Expand all steps' }));
   return region;

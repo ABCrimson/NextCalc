@@ -25,7 +25,7 @@ import {
 } from '../../lib/cursor-pagination';
 import { RateLimitError, ValidationError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
-import { calculationSchema, validate } from '../../lib/validation';
+import { calculationSchema, saveCalculationSchema, validate } from '../../lib/validation';
 
 /** Length in seconds of one Query.calculate rate-limit window. */
 const CALC_WINDOW_SECONDS = 60;
@@ -480,28 +480,21 @@ export const calculationResolvers = {
     /**
      * Save calculation to history
      *
-     * Evaluates the expression server-side, then persists the entry to the
-     * CalculationHistory table so it appears in the user's history across
-     * sessions and devices.
+     * Persists the entry to the CalculationHistory table so it appears in the
+     * user's history across sessions and devices. The stored result is the one
+     * the calculator displayed: it evaluates with its angle unit and exact mode,
+     * which this server's evaluator does not know, so re-evaluating here would
+     * store a different answer (`sin(30)` in degrees, `1/3` in exact mode).
      */
     saveCalculation: async (
       _parent: unknown,
       args: {
-        input: {
-          expression: string;
-          variables?: Record<string, unknown>;
-          precision?: number;
-          mode?: string | null;
-          latex?: string | null;
-        };
+        input: { expression: string; result: string; mode?: string | null; latex?: string | null };
       },
       context: GraphQLContext,
     ) => {
       const user = requireAuth(context);
-      const input = validate(calculationSchema, args.input);
-
-      // Evaluate expression server-side so the stored result is authoritative.
-      const { result } = performCalculation(input.expression, input.variables, input.precision);
+      const input = validate(saveCalculationSchema, args.input);
 
       const mode = input.mode ?? 'approximate';
 
@@ -509,7 +502,7 @@ export const calculationResolvers = {
         data: {
           userId: user.id,
           expression: input.expression,
-          result,
+          result: input.result,
           mode,
           ...(input.latex ? { latex: input.latex } : {}),
         },
@@ -529,7 +522,7 @@ export const calculationResolvers = {
         userId: row.userId,
         expression: row.expression,
         result: row.result,
-        variables: input.variables ?? {},
+        variables: {},
         timestamp: row.createdAt,
       };
     },

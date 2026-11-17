@@ -80,8 +80,12 @@ interface Category {
   id: CategoryId;
   label: string;
   icon: LucideIcon;
-  /** Tailwind colour token applied to accent elements */
-  accent: string;
+  /** Tailwind border and fill of the selected filter chip */
+  chip: string;
+  /** Tailwind fill and border of the Calculate button, with its hover state */
+  button: string;
+  /** Tailwind fill and border of the result panel */
+  panel: string;
   /** Tailwind gradient string for the card background */
   gradient: string;
   /** Tailwind border colour */
@@ -117,10 +121,14 @@ const CATEGORIES: Category[] = [
     id: 'finance',
     label: 'Finance',
     icon: DollarSign,
-    accent: 'emerald',
-    gradient: 'from-emerald-950/50 to-emerald-900/40',
+    chip: 'border-emerald-500/50 bg-emerald-500/15',
+    button:
+      'bg-emerald-500/15 border-emerald-500/30 hover:bg-emerald-500/25 hover:border-emerald-500/50',
+    panel: 'bg-emerald-500/10 border-emerald-500/25',
+    gradient:
+      'from-emerald-100/60 dark:from-emerald-950/50 to-emerald-100/60 dark:to-emerald-900/40',
     border: 'border-emerald-500/30 hover:border-emerald-400/60',
-    text: 'text-emerald-300',
+    text: 'text-emerald-800 dark:text-emerald-300',
     iconBg: 'bg-emerald-500/10',
     templates: [
       {
@@ -218,10 +226,12 @@ const CATEGORIES: Category[] = [
     id: 'science',
     label: 'Science',
     icon: FlaskConical,
-    accent: 'blue',
-    gradient: 'from-blue-950/50 to-blue-900/40',
+    chip: 'border-blue-500/50 bg-blue-500/15',
+    button: 'bg-blue-500/15 border-blue-500/30 hover:bg-blue-500/25 hover:border-blue-500/50',
+    panel: 'bg-blue-500/10 border-blue-500/25',
+    gradient: 'from-blue-100/60 dark:from-blue-950/50 to-blue-100/60 dark:to-blue-900/40',
     border: 'border-blue-500/30 hover:border-blue-400/60',
-    text: 'text-blue-300',
+    text: 'text-blue-800 dark:text-blue-300',
     iconBg: 'bg-blue-500/10',
     templates: [
       {
@@ -308,10 +318,13 @@ const CATEGORIES: Category[] = [
     id: 'engineering',
     label: 'Engineering',
     icon: Wrench,
-    accent: 'orange',
-    gradient: 'from-orange-950/50 to-orange-900/40',
+    chip: 'border-orange-500/50 bg-orange-500/15',
+    button:
+      'bg-orange-500/15 border-orange-500/30 hover:bg-orange-500/25 hover:border-orange-500/50',
+    panel: 'bg-orange-500/10 border-orange-500/25',
+    gradient: 'from-orange-100/60 dark:from-orange-950/50 to-orange-100/60 dark:to-orange-900/40',
     border: 'border-orange-500/30 hover:border-orange-400/60',
-    text: 'text-orange-300',
+    text: 'text-orange-800 dark:text-orange-300',
     iconBg: 'bg-orange-500/10',
     templates: [
       {
@@ -397,10 +410,13 @@ const CATEGORIES: Category[] = [
     id: 'statistics',
     label: 'Statistics',
     icon: BarChart2,
-    accent: 'purple',
-    gradient: 'from-purple-950/50 to-purple-900/40',
+    chip: 'border-purple-500/50 bg-purple-500/15',
+    button:
+      'bg-purple-500/15 border-purple-500/30 hover:bg-purple-500/25 hover:border-purple-500/50',
+    panel: 'bg-purple-500/10 border-purple-500/25',
+    gradient: 'from-purple-100/60 dark:from-purple-950/50 to-purple-100/60 dark:to-purple-900/40',
     border: 'border-purple-500/30 hover:border-purple-400/60',
-    text: 'text-purple-300',
+    text: 'text-purple-800 dark:text-purple-300',
     iconBg: 'bg-purple-500/10',
     templates: [
       {
@@ -492,10 +508,12 @@ const CATEGORIES: Category[] = [
     id: 'education',
     label: 'Education',
     icon: GraduationCap,
-    accent: 'rose',
-    gradient: 'from-rose-950/50 to-rose-900/40',
+    chip: 'border-rose-500/50 bg-rose-500/15',
+    button: 'bg-rose-500/15 border-rose-500/30 hover:bg-rose-500/25 hover:border-rose-500/50',
+    panel: 'bg-rose-500/10 border-rose-500/25',
+    gradient: 'from-rose-100/60 dark:from-rose-950/50 to-rose-100/60 dark:to-rose-900/40',
     border: 'border-rose-500/30 hover:border-rose-400/60',
-    text: 'text-rose-300',
+    text: 'text-rose-800 dark:text-rose-300',
     iconBg: 'bg-rose-500/10',
     templates: [
       {
@@ -600,13 +618,21 @@ interface TemplateCardState {
 
 interface TemplateCardProps {
   template: Template;
-  accent: string;
+  button: string;
+  panel: string;
   text: string;
   iconBg: string;
   animationDelay: number;
 }
 
-function TemplateCard({ template, accent, text, iconBg, animationDelay }: TemplateCardProps) {
+function TemplateCard({
+  template,
+  button,
+  panel,
+  text,
+  iconBg,
+  animationDelay,
+}: TemplateCardProps) {
   const baseId = useId();
   const [state, setState] = useState<TemplateCardState>({
     inputs: {},
@@ -765,7 +791,7 @@ function TemplateCard({ template, accent, text, iconBg, animationDelay }: Templa
                   />
                   {field.unit && (
                     <span
-                      className="absolute right-2.5 text-xs text-muted-foreground/70 pointer-events-none select-none"
+                      className="absolute right-2.5 text-xs text-muted-foreground pointer-events-none select-none"
                       aria-hidden="true"
                     >
                       {field.unit}
@@ -785,8 +811,7 @@ function TemplateCard({ template, accent, text, iconBg, animationDelay }: Templa
             className={[
               'flex-1 flex items-center justify-center gap-1.5',
               'px-3 py-2 rounded-md text-sm font-medium',
-              `bg-${accent}-500/15 ${text} border border-${accent}-500/30`,
-              `hover:bg-${accent}-500/25 hover:border-${accent}-500/50`,
+              `border ${button} ${text}`,
               'transition-colors duration-150',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
             ].join(' ')}
@@ -821,7 +846,7 @@ function TemplateCard({ template, accent, text, iconBg, animationDelay }: Templa
               aria-live="assertive"
             >
               <AlertCircle className="size-4 text-destructive shrink-0 mt-0.5" aria-hidden="true" />
-              <p className="text-xs text-destructive leading-snug">{state.error}</p>
+              <p className="text-xs text-foreground leading-snug">{state.error}</p>
             </m.div>
           )}
 
@@ -832,7 +857,7 @@ function TemplateCard({ template, accent, text, iconBg, animationDelay }: Templa
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
               transition={{ duration: 0.2 }}
-              className={`flex items-center gap-2 px-3 py-2.5 rounded-lg bg-${accent}-500/10 border border-${accent}-500/25`}
+              className={`flex items-center gap-2 px-3 py-2.5 rounded-lg border ${panel}`}
               role="status"
               aria-live="polite"
               aria-label={`Result: ${template.resultLabel} = ${resultStr}${template.resultUnit ? ` ${template.resultUnit}` : ''}`}
@@ -894,7 +919,8 @@ function CategorySection({ category, baseDelay }: CategorySectionProps) {
           <TemplateCard
             key={template.id}
             template={template}
-            accent={category.accent}
+            button={category.button}
+            panel={category.panel}
             text={category.text}
             iconBg={category.iconBg}
             animationDelay={baseDelay + idx * 0.06}
@@ -927,7 +953,7 @@ function CategoryTab({ category, isSelected, onClick }: CategoryTabProps) {
         'border transition-all duration-200 whitespace-nowrap',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
         isSelected
-          ? `${category.text} border-${category.accent}-500/50 bg-${category.accent}-500/15`
+          ? `${category.text} ${category.chip}`
           : 'text-muted-foreground border-border bg-transparent hover:text-foreground hover:border-border/80 hover:bg-muted/30',
       ].join(' ')}
     >

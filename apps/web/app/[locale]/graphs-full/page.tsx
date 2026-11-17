@@ -1526,16 +1526,18 @@ export default function GraphAlgorithmsPage() {
               <CardContent className="space-y-5">
                 {/* Algorithm */}
                 <div className="space-y-1.5">
-                  <Label>{t('config.algorithm')}</Label>
+                  <Label htmlFor="graph-algorithm">{t('config.algorithm')}</Label>
                   <Select
                     value={algorithm}
                     onValueChange={(v) => {
-                      setAlgorithm(v as AlgorithmId);
+                      const meta = ALGORITHMS.find((a) => a.id === v);
+                      if (meta === undefined) return;
+                      setAlgorithm(meta.id);
                       setResult(null);
                       setErrorMsg(null);
                     }}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger id="graph-algorithm">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1560,9 +1562,9 @@ export default function GraphAlgorithmsPage() {
                   <div className="grid grid-cols-2 gap-3">
                     {currentAlgoMeta.needsStart && (
                       <div className="space-y-1.5">
-                        <Label>{t('config.startNode')}</Label>
+                        <Label htmlFor="graph-start-node">{t('config.startNode')}</Label>
                         <Select value={startNode} onValueChange={setStartNode}>
-                          <SelectTrigger>
+                          <SelectTrigger id="graph-start-node">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -1577,9 +1579,9 @@ export default function GraphAlgorithmsPage() {
                     )}
                     {currentAlgoMeta.needsEnd && (
                       <div className="space-y-1.5">
-                        <Label>{t('config.endNode')}</Label>
+                        <Label htmlFor="graph-end-node">{t('config.endNode')}</Label>
                         <Select value={endNode} onValueChange={setEndNode}>
-                          <SelectTrigger>
+                          <SelectTrigger id="graph-end-node">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -1624,7 +1626,7 @@ export default function GraphAlgorithmsPage() {
                 {weightIssue === 'negative' && (
                   <p
                     role="alert"
-                    className="rounded-md bg-destructive/10 border border-destructive/30 px-3 py-2 text-xs text-destructive"
+                    className="rounded-md bg-destructive/10 border border-destructive/30 px-3 py-2 text-xs text-foreground"
                   >
                     {t('negativeWeightUnsupported', {
                       algorithm: t(`algorithms.${currentAlgoMeta.id}.short`),
@@ -1634,7 +1636,7 @@ export default function GraphAlgorithmsPage() {
                 {weightIssue === 'negative-undirected' && (
                   <p
                     role="alert"
-                    className="rounded-md bg-destructive/10 border border-destructive/30 px-3 py-2 text-xs text-destructive"
+                    className="rounded-md bg-destructive/10 border border-destructive/30 px-3 py-2 text-xs text-foreground"
                   >
                     {t('negativeUndirectedEdge', {
                       algorithm: t(`algorithms.${currentAlgoMeta.id}.short`),
@@ -1644,7 +1646,7 @@ export default function GraphAlgorithmsPage() {
 
                 {/* Error message */}
                 {errorMsg && (
-                  <div className="rounded-md bg-destructive/10 border border-destructive/30 px-3 py-2 text-xs text-destructive">
+                  <div className="rounded-md bg-destructive/10 border border-destructive/30 px-3 py-2 text-xs text-foreground">
                     {errorMsg}
                   </div>
                 )}
@@ -1655,7 +1657,7 @@ export default function GraphAlgorithmsPage() {
                   <div className="rounded-lg border border-border bg-background/40 p-3 space-y-2">
                     <div className="grid grid-cols-3 gap-2">
                       <Select value={edgeFrom} onValueChange={setEdgeFrom}>
-                        <SelectTrigger className="h-8 text-xs">
+                        <SelectTrigger aria-label={t('addEdge.from')} className="h-8 text-xs">
                           <SelectValue placeholder={t('addEdge.from')} />
                         </SelectTrigger>
                         <SelectContent>
@@ -1667,7 +1669,7 @@ export default function GraphAlgorithmsPage() {
                         </SelectContent>
                       </Select>
                       <Select value={edgeTo} onValueChange={setEdgeTo}>
-                        <SelectTrigger className="h-8 text-xs">
+                        <SelectTrigger aria-label={t('addEdge.to')} className="h-8 text-xs">
                           <SelectValue placeholder={t('addEdge.to')} />
                         </SelectTrigger>
                         <SelectContent>
@@ -2293,14 +2295,14 @@ export default function GraphAlgorithmsPage() {
             >
               <Card className={glassPanel}>
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-lg text-emerald-500 dark:text-emerald-400">
+                  <CardTitle className="text-lg text-emerald-800 dark:text-emerald-400">
                     {t('results.title')}
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   {result.type === 'shortest-path' && (
                     <div className="p-4 rounded-lg bg-linear-to-br/oklab from-emerald-500/10 to-emerald-500/5 border border-emerald-500/25">
-                      <p className="text-sm font-semibold text-emerald-500 mb-3">
+                      <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-400 mb-3">
                         {t('results.shortestPath')}
                       </p>
                       <div className="space-y-2">
@@ -2312,11 +2314,16 @@ export default function GraphAlgorithmsPage() {
                             {result.path && result.path.length > 0 ? (
                               result.path.map((nodeId, i) => (
                                 <span key={nodeId} className="flex items-center gap-1">
-                                  <span className="inline-flex items-center justify-center size-7 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-500 font-mono font-bold text-sm">
+                                  <span className="inline-flex items-center justify-center size-7 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-800 dark:text-emerald-400 font-mono font-bold text-sm">
                                     {nodeId}
                                   </span>
                                   {i < (result.path?.length ?? 0) - 1 && (
-                                    <span className="text-emerald-500/50 text-xs">→</span>
+                                    <span
+                                      className="text-emerald-500/50 text-xs"
+                                      aria-hidden="true"
+                                    >
+                                      →
+                                    </span>
                                   )}
                                 </span>
                               ))
@@ -2331,7 +2338,7 @@ export default function GraphAlgorithmsPage() {
                           <span className="text-xs text-muted-foreground w-24">
                             {t('results.totalDistance')}
                           </span>
-                          <span className="font-mono font-bold text-emerald-500">
+                          <span className="font-mono font-bold text-emerald-800 dark:text-emerald-400">
                             {result.distance === Infinity
                               ? t('results.unreachable')
                               : result.distance?.toFixed(2)}
@@ -2343,7 +2350,7 @@ export default function GraphAlgorithmsPage() {
 
                   {result.type === 'traversal' && result.order && (
                     <div className="p-4 rounded-lg bg-linear-to-br/oklab from-emerald-500/10 to-emerald-500/5 border border-emerald-500/25">
-                      <p className="text-sm font-semibold text-emerald-500 mb-3">
+                      <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-400 mb-3">
                         {t('results.traversalOrder', {
                           algorithm: t(`algorithms.${algorithm}.short`),
                         })}
@@ -2351,11 +2358,13 @@ export default function GraphAlgorithmsPage() {
                       <div className="flex items-center gap-1 flex-wrap">
                         {result.order.map((nodeId, i) => (
                           <span key={nodeId} className="flex items-center gap-1">
-                            <span className="inline-flex items-center justify-center size-7 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-500 font-mono font-bold text-sm">
+                            <span className="inline-flex items-center justify-center size-7 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-800 dark:text-emerald-400 font-mono font-bold text-sm">
                               {nodeId}
                             </span>
                             {i < result.order!.length - 1 && (
-                              <span className="text-emerald-500/50 text-xs">→</span>
+                              <span className="text-emerald-500/50 text-xs" aria-hidden="true">
+                                →
+                              </span>
                             )}
                           </span>
                         ))}
@@ -2371,17 +2380,19 @@ export default function GraphAlgorithmsPage() {
 
                   {result.type === 'topological' && result.order && (
                     <div className="p-4 rounded-lg bg-linear-to-br/oklab from-purple-500/10 to-purple-500/5 border border-purple-500/25">
-                      <p className="text-sm font-semibold text-purple-500 mb-3">
+                      <p className="text-sm font-semibold text-purple-800 dark:text-purple-400 mb-3">
                         {t('results.topoOrder')}
                       </p>
                       <div className="flex items-center gap-1 flex-wrap">
                         {result.order.map((nodeId, i) => (
                           <span key={nodeId} className="flex items-center gap-1">
-                            <span className="inline-flex items-center justify-center size-7 rounded-full bg-purple-500/20 border border-purple-500/40 text-purple-500 font-mono font-bold text-sm">
+                            <span className="inline-flex items-center justify-center size-7 rounded-full bg-purple-500/20 border border-purple-500/40 text-purple-800 dark:text-purple-400 font-mono font-bold text-sm">
                               {nodeId}
                             </span>
                             {i < result.order!.length - 1 && (
-                              <span className="text-purple-500/50 text-xs">→</span>
+                              <span className="text-purple-500/50 text-xs" aria-hidden="true">
+                                →
+                              </span>
                             )}
                           </span>
                         ))}
@@ -2398,12 +2409,12 @@ export default function GraphAlgorithmsPage() {
                       <div className="space-y-2">
                         {result.components.map((component, i) => {
                           const colors = [
-                            'text-emerald-500 bg-emerald-500/20 border-emerald-500/40',
-                            'text-orange-500 bg-orange-500/20 border-orange-500/40',
-                            'text-purple-500 bg-purple-500/20 border-purple-500/40',
-                            'text-yellow-500 bg-yellow-500/20 border-yellow-500/40',
-                            'text-cyan-500 bg-cyan-500/20 border-cyan-500/40',
-                            'text-rose-500 bg-rose-500/20 border-rose-500/40',
+                            'text-emerald-800 dark:text-emerald-400 bg-emerald-500/20 border-emerald-500/40',
+                            'text-orange-800 dark:text-orange-400 bg-orange-500/20 border-orange-500/40',
+                            'text-purple-800 dark:text-purple-400 bg-purple-500/20 border-purple-500/40',
+                            'text-yellow-800 dark:text-yellow-400 bg-yellow-500/20 border-yellow-500/40',
+                            'text-cyan-800 dark:text-cyan-400 bg-cyan-500/20 border-cyan-500/40',
+                            'text-rose-800 dark:text-rose-400 bg-rose-500/20 border-rose-500/40',
                           ];
                           const colorClass = colors[i % colors.length] ?? colors[0]!;
                           return (
@@ -2600,12 +2611,12 @@ export default function GraphAlgorithmsPage() {
               >
                 <h3
                   className={`text-base font-semibold mb-2
-                    ${accent === 'blue' ? 'text-blue-500 dark:text-blue-400' : ''}
-                    ${accent === 'emerald' ? 'text-emerald-500 dark:text-emerald-400' : ''}
-                    ${accent === 'purple' ? 'text-purple-500 dark:text-purple-400' : ''}
-                    ${accent === 'rose' ? 'text-rose-500 dark:text-rose-400' : ''}
-                    ${accent === 'amber' ? 'text-amber-500 dark:text-amber-400' : ''}
-                    ${accent === 'cyan' ? 'text-cyan-500 dark:text-cyan-400' : ''}
+                    ${accent === 'blue' ? 'text-blue-700 dark:text-blue-400' : ''}
+                    ${accent === 'emerald' ? 'text-emerald-700 dark:text-emerald-400' : ''}
+                    ${accent === 'purple' ? 'text-purple-700 dark:text-purple-400' : ''}
+                    ${accent === 'rose' ? 'text-rose-700 dark:text-rose-400' : ''}
+                    ${accent === 'amber' ? 'text-amber-800 dark:text-amber-400' : ''}
+                    ${accent === 'cyan' ? 'text-cyan-700 dark:text-cyan-400' : ''}
                   `}
                 >
                   {t(`about.${key}.title`)}

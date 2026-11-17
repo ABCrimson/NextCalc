@@ -601,7 +601,7 @@ export function Plot2D({
             <div
               className="
               px-3 py-2 rounded-xl
-              bg-background/80 backdrop-blur-md
+              bg-background
               border border-border
               shadow-[0_4px_16px_oklch(0_0_0_/_0.4)]
             "

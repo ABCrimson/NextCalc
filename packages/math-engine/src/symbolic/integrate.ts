@@ -463,9 +463,16 @@ function liateRank(expr: ExpressionNode, variable: string): number {
 interface IntegrationRule {
   name: string;
   pattern: (expr: ExpressionNode, variable: string) => boolean;
-  apply: (expr: ExpressionNode, variable: string) => ExpressionNode;
+  apply: (expr: ExpressionNode, variable: string, ctx: IntegrationContext) => ExpressionNode;
   priority: number;
 }
+
+/**
+ * Recursion state threaded through every rule application. `ibpDepth` counts the nested
+ * integration-by-parts steps on the current path; rules forward the context they received
+ * to every recursive `integrate` call.
+ */
+type IntegrationContext = Readonly<{ ibpDepth: number }>;
 
 /**
  * Integration engine with pattern matching
@@ -701,13 +708,14 @@ class IntegrationEngine {
         const k = linearSlope(arg, variable);
         return k !== null && k !== 0;
       },
-      apply: (expr, variable) => {
+      apply: (expr, variable, ctx) => {
         if (!isFunctionNode(expr)) throw new Error('Affine-argument rule requires a function');
         const arg = expr.args[0]!;
         const k = linearSlope(arg, variable)!;
         const outer = this.integrate(
           createFunctionNode(expr.fn, [createSymbolNode(variable)]),
           variable,
+          ctx,
         );
         const composed = substitute(outer, variable, arg);
         return k === 1
@@ -1054,7 +1062,7 @@ class IntegrationEngine {
         // (i.e. one can be differentiated away while the other can be integrated)
         return leftRank !== rightRank;
       },
-      apply: (expr, variable) => {
+      apply: (expr, variable, ctx) => {
         const { constant, factors } = flattenMultiply(expr);
         const varFactors = factors.filter((f) => containsVariable(f, variable));
 
@@ -1066,7 +1074,7 @@ class IntegrationEngine {
             ? [varFactors[0]!, varFactors[1]!]
             : [varFactors[1]!, varFactors[0]!];
 
-        const ibpResult = this.applyIBP(u, dv, variable, 0);
+        const ibpResult = this.applyIBP(u, dv, variable, ctx.ibpDepth);
 
         // Re-apply the overall constant factor (scalar extracted from the tree)
         if (constant === 1) return ibpResult;
@@ -1093,7 +1101,7 @@ class IntegrationEngine {
     }
 
     // v = ∫dv
-    const v = this.integrate(dv, variable);
+    const v = this.integrate(dv, variable, { ibpDepth: depth });
     // du = d(u)/dx
     const du = differentiate(u, variable);
 
@@ -1132,35 +1140,11 @@ class IntegrationEngine {
           createSymbolNode(variable),
         ] as const);
       } else {
-        // Rebuild the product with the extracted constant and try integration.
-        // The constant-multiple rule (priority 2) or IBP rule (priority 3) will
-        // handle the result.  Pass depth+1 into IBP via the patched apply closure.
+        // Rebuild the product with the extracted constant and integrate it one level deeper.
+        // The constant-multiple rule (priority 2) or IBP rule (priority 3) handles the result;
+        // the context carries the incremented depth to any nested integration by parts.
         const vduExpr = buildProduct(vduFlat.constant, vduFlat.factors);
-
-        const ibpRule = this.rules.find((r) => r.name === 'integration-by-parts');
-        if (ibpRule) {
-          const origApply = ibpRule.apply;
-          ibpRule.apply = (e, v2) => {
-            const { constant: c2, factors: fs2 } = flattenMultiply(e);
-            const varFs = fs2.filter((f) => containsVariable(f, v2));
-            const lR = liateRank(varFs[0]!, v2);
-            const rR = liateRank(varFs[1]!, v2);
-            const [u2, dv2] = lR <= rR ? [varFs[0]!, varFs[1]!] : [varFs[1]!, varFs[0]!];
-            const ibpRes = this.applyIBP(u2, dv2, v2, depth + 1);
-            if (c2 === 1) return ibpRes;
-            return createOperatorNode('*', 'multiply', [createConstantNode(c2), ibpRes] as const);
-          };
-          try {
-            integralVdu = this.integrate(vduExpr, variable);
-          } finally {
-            ibpRule.apply = origApply;
-          }
-        } else {
-          integralVdu = this.integrate(
-            createOperatorNode('*', 'multiply', [v, du] as const),
-            variable,
-          );
-        }
+        integralVdu = this.integrate(vduExpr, variable, { ibpDepth: depth + 1 });
       }
     } catch (error) {
       throw new Error(
@@ -1179,13 +1163,13 @@ class IntegrationEngine {
       name: 'sum-rule',
       priority: 1,
       pattern: (expr, _variable) => isOperatorNode(expr) && expr.op === '+',
-      apply: (expr, variable) => {
+      apply: (expr, variable, ctx) => {
         if (!isOperatorNode(expr)) throw new Error('Sum rule requires an operator node');
         const [left, right] = expr.args;
 
         return createOperatorNode('+', 'add', [
-          this.integrate(left, variable),
-          this.integrate(right, variable),
+          this.integrate(left, variable, ctx),
+          this.integrate(right, variable, ctx),
         ] as const);
       },
     });
@@ -1195,13 +1179,13 @@ class IntegrationEngine {
       name: 'difference-rule',
       priority: 1,
       pattern: (expr, _variable) => isOperatorNode(expr) && expr.op === '-',
-      apply: (expr, variable) => {
+      apply: (expr, variable, ctx) => {
         if (!isOperatorNode(expr)) throw new Error('Difference rule requires an operator node');
         const [left, right] = expr.args;
 
         return createOperatorNode('-', 'subtract', [
-          this.integrate(left, variable),
-          this.integrate(right, variable),
+          this.integrate(left, variable, ctx),
+          this.integrate(right, variable, ctx),
         ] as const);
       },
     });
@@ -1235,24 +1219,30 @@ class IntegrationEngine {
         if (varCount === 0) return false;
         return constant !== 1 || varCount < factors.length || varCount === 1;
       },
-      apply: (expr, variable) => {
+      apply: (expr, variable, ctx) => {
         const { constant, factors } = flattenMultiply(expr);
         const varFactors = factors.filter((f) => containsVariable(f, variable));
         const freeFactors = factors.filter((f) => !containsVariable(f, variable));
 
         return createOperatorNode('*', 'multiply', [
           buildProduct(constant, freeFactors),
-          this.integrate(buildProduct(1, varFactors), variable),
+          this.integrate(buildProduct(1, varFactors), variable, ctx),
         ] as const);
       },
     });
   }
 
+  /** Insert a rule keeping `rules` in descending priority; equal priorities keep insertion order. */
   addRule(rule: IntegrationRule) {
-    this.rules.push(rule);
+    const at = this.rules.findIndex((r) => r.priority < rule.priority);
+    this.rules.splice(at === -1 ? this.rules.length : at, 0, rule);
   }
 
-  integrate(integrand: ExpressionNode, variable: string): ExpressionNode {
+  integrate(
+    integrand: ExpressionNode,
+    variable: string,
+    ctx: IntegrationContext = { ibpDepth: 0 },
+  ): ExpressionNode {
     const expr = normalizeIntegrand(integrand, variable);
 
     // Check for special (non-elementary) functions that have symbolic representations.
@@ -1264,11 +1254,9 @@ class IntegrationEngine {
     }
 
     // Try each rule in priority order (highest priority first)
-    const sortedRules = [...this.rules].sort((a, b) => b.priority - a.priority);
-
-    for (const rule of sortedRules) {
+    for (const rule of this.rules) {
       if (rule.pattern(expr, variable)) {
-        return rule.apply(expr, variable);
+        return rule.apply(expr, variable, ctx);
       }
     }
 

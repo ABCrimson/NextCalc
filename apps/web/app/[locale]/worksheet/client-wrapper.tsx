@@ -1,5 +1,6 @@
 'use client';
 
+import { worksheetJsonReplacer } from '@nextcalc/types';
 import { Loader2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
@@ -21,7 +22,6 @@ import { loadWorksheet, saveWorksheet } from '@/app/actions/worksheet';
 import { Button } from '@/components/ui/button';
 import type { ActionResult } from '@/lib/actions/types';
 import { useWorksheetStore, type WorksheetDocument } from '@/lib/stores/worksheet-store';
-import { worksheetJsonReplacer } from '@/lib/validations/worksheet';
 
 function EditorLoading() {
   const t = useTranslations('worksheet');
@@ -245,7 +245,7 @@ export function WorksheetClientWrapper({
       {loadErrorCode !== null && (
         <p
           role="alert"
-          className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+          className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-foreground"
         >
           {t('loadFailed')} {t(ERROR_KEYS[loadErrorCode])}
         </p>
@@ -253,7 +253,7 @@ export function WorksheetClientWrapper({
       {saveErrorCode !== null && (
         <p
           role="alert"
-          className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+          className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-foreground"
         >
           {t('notSaved')} {t(ERROR_KEYS[saveErrorCode])}
         </p>

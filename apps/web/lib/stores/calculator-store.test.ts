@@ -5,7 +5,9 @@
 
 import type { HistoryEntry } from '@nextcalc/types';
 import { act, renderHook } from '@testing-library/react';
+import { print } from 'graphql';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SAVE_CALCULATION_MUTATION } from '@/lib/graphql/operations';
 
 const mockEvaluate = vi.fn();
 vi.mock('@/lib/workers/compute-manager', () => ({
@@ -287,12 +289,14 @@ describe('EVALUATE', () => {
     expect(history.find((e) => e.id === 'old-0')).toBeDefined();
   });
 
-  it('persists the calculation through the GraphQL API after a successful evaluation', async () => {
-    mockEvaluate.mockResolvedValue(99);
-    useCalculatorStore.setState({ state: { ...state(), current: '99' } });
+  it('persists the calculation through the GraphQL API after a successful evaluation when server sync is on', async () => {
+    mockEvaluate.mockResolvedValue(5);
+    useCalculatorStore.getState().setServerSync(true);
+    useCalculatorStore.setState({ state: { ...state(), current: '2+3' } });
 
     await dispatch({ type: 'EVALUATE' });
 
+    expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledWith(
       '/api/graphql',
       expect.objectContaining({
@@ -300,11 +304,44 @@ describe('EVALUATE', () => {
         headers: { 'Content-Type': 'application/json' },
       }),
     );
+    const init = vi.mocked(fetch).mock.calls[0]?.[1];
+    const body = JSON.parse(String(init?.body));
+    // The request carries the codegen document, so schema drift fails codegen.
+    expect(body.query).toBe(print(SAVE_CALCULATION_MUTATION));
+    // The saved result is the one the calculator displayed and put in its history.
+    expect(body.variables).toEqual({
+      input: { expression: '2+3', result: '5', mode: 'approximate' },
+    });
+    expect(state().history[0]).toMatchObject({ expression: '2+3', result: '5' });
     // The stub keeps its resolved value after the per-test mock clear
     await expect(vi.mocked(fetch).mock.results[0]?.value).resolves.toEqual({ ok: true });
   });
 
+  it('sends a bigint result as its exact decimal string, as the history shows it', async () => {
+    mockEvaluate.mockResolvedValue(BigInt('9007199254740993'));
+    useCalculatorStore.getState().setServerSync(true);
+    useCalculatorStore.setState({ state: { ...state(), current: '9007199254740992+1' } });
+
+    await dispatch({ type: 'EVALUATE' });
+
+    const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0]?.[1]?.body));
+    expect(body.variables.input.result).toBe('9007199254740993');
+    expect(state().history[0]?.result).toBe('9007199254740993');
+  });
+
+  it('does not contact the API while server sync is off (anonymous users)', async () => {
+    mockEvaluate.mockResolvedValue(99);
+    useCalculatorStore.setState({ state: { ...state(), current: '99' } });
+
+    await dispatch({ type: 'EVALUATE' });
+
+    expect(useCalculatorStore.getState().serverSync).toBe(false);
+    expect(state().result).toBe(99);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('does not persist a failed evaluation', async () => {
+    useCalculatorStore.getState().setServerSync(true);
     mockEvaluate.mockRejectedValue(new Error('parse failure'));
     useCalculatorStore.setState({ state: { ...state(), current: 'invalid$$' } });
 
@@ -396,10 +433,55 @@ describe('persistence', () => {
     expect(Object.keys(useCalculatorStore.getState()).sort()).toEqual([
       'clearHistory',
       'dispatch',
+      'serverSync',
       'setExpression',
+      'setServerSync',
       'state',
       'status',
     ]);
+  });
+
+  it('writes the envelope at version 1 and leaves server sync out of storage', () => {
+    useCalculatorStore.getState().setServerSync(true);
+    void dispatch({ type: 'SET_ANGLE_MODE', payload: 'rad' });
+
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+    expect(stored.version).toBe(1);
+    expect(stored.state).not.toHaveProperty('serverSync');
+  });
+
+  it('migrates a version-0 envelope of the same shape and rewrites it at version 1', async () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        state: { history: [entry, { id: 7 }], angleMode: 'rad', mode: 'exact', memory: 5 },
+        version: 0,
+      }),
+    );
+
+    await useCalculatorStore.persist.rehydrate();
+
+    expect(state()).toMatchObject({ history: [entry], angleMode: 'rad', mode: 'exact', memory: 5 });
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null').version).toBe(1);
+  });
+
+  it('keeps the initial state for an envelope from an unknown version', async () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        state: { history: [entry], angleMode: 'rad', mode: 'exact', memory: 5 },
+        version: 99,
+      }),
+    );
+
+    await useCalculatorStore.persist.rehydrate();
+
+    expect(state()).toMatchObject({
+      history: [],
+      angleMode: 'deg',
+      mode: 'approximate',
+      memory: null,
+    });
   });
 
   it('round-trips through localStorage', async () => {

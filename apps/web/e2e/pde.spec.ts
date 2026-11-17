@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { message } from './messages';
 
 test.describe('PDE Solver Page', () => {
   test.beforeEach(async ({ page }) => {
@@ -17,8 +18,11 @@ test.describe('PDE Solver Page', () => {
   });
 
   test('equation type selector (Heat/Wave) is present', async ({ page }) => {
-    await expect(page.getByRole('tab', { name: /Heat/i })).toBeVisible({ timeout: 10000 });
-    await expect(page.getByRole('tab', { name: /Wave/i })).toBeVisible();
+    const group = page.getByRole('radiogroup', { name: message('pde.equationType') });
+    await expect(group.getByRole('radio', { name: message('pde.heat') })).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(group.getByRole('radio', { name: message('pde.wave') })).toBeVisible();
   });
 
   test('grid resolution slider is present', async ({ page }) => {

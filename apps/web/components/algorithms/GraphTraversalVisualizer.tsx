@@ -24,7 +24,8 @@ import { useId, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { GraphLegend } from './GraphLegend';
 import { runTraversal, TRAVERSAL_PRESETS, type TraversalType } from './graph-algorithms';
 import { StepPlayerControls } from './StepPlayerControls';
 import {
@@ -66,7 +67,7 @@ export function GraphTraversalVisualizer() {
       } else if (algorithmState.visited.has(node.id)) {
         state = 'visited';
       } else if (algorithmState.queue.includes(node.id)) {
-        state = 'path'; // Use path color for queued nodes
+        state = 'frontier';
       }
 
       if (node.id === startNode) state = 'start';
@@ -174,6 +175,7 @@ export function GraphTraversalVisualizer() {
                 ariaDescribedBy={instructionsId}
               />
             </div>
+            <GraphLegend states={['unvisited', 'frontier', 'current', 'visited', 'start']} />
           </CardContent>
         </Card>
 
@@ -189,25 +191,26 @@ export function GraphTraversalVisualizer() {
                 <span id={algorithmLabelId} className="text-sm font-medium">
                   {t('graphTraversal.viz.algorithm')}
                 </span>
-                <Tabs
+                <ToggleGroup
+                  type="single"
                   value={traversalType}
                   onValueChange={(v) => {
                     if (v !== 'bfs' && v !== 'dfs') return;
                     setTraversalType(v);
                     player.reset();
                   }}
+                  aria-labelledby={algorithmLabelId}
+                  className="grid w-full grid-cols-2"
                 >
-                  <TabsList aria-labelledby={algorithmLabelId} className="grid w-full grid-cols-2">
-                    <TabsTrigger value="bfs">
-                      <Layers className="size-4 mr-2" aria-hidden="true" />
-                      BFS
-                    </TabsTrigger>
-                    <TabsTrigger value="dfs">
-                      <TrendingDown className="size-4 mr-2" aria-hidden="true" />
-                      DFS
-                    </TabsTrigger>
-                  </TabsList>
-                </Tabs>
+                  <ToggleGroupItem value="bfs">
+                    <Layers className="size-4 mr-2" aria-hidden="true" />
+                    BFS
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="dfs">
+                    <TrendingDown className="size-4 mr-2" aria-hidden="true" />
+                    DFS
+                  </ToggleGroupItem>
+                </ToggleGroup>
               </div>
 
               {/* Graph Preset */}
@@ -215,7 +218,8 @@ export function GraphTraversalVisualizer() {
                 <span id={structureLabelId} className="text-sm font-medium">
                   {t('graphTraversal.viz.structure')}
                 </span>
-                <Tabs
+                <ToggleGroup
+                  type="single"
                   value={selectedPreset.toString()}
                   onValueChange={(v) => {
                     const index = Number.parseInt(v, 10);
@@ -225,19 +229,19 @@ export function GraphTraversalVisualizer() {
                     setStartNode(next.start);
                     player.reset();
                   }}
+                  aria-labelledby={structureLabelId}
+                  className="grid w-full grid-cols-3"
                 >
-                  <TabsList aria-labelledby={structureLabelId} className="grid w-full grid-cols-3">
-                    {TRAVERSAL_PRESETS.map((graph, i) => (
-                      <TabsTrigger
-                        key={graph.key}
-                        value={i.toString()}
-                        aria-label={t(`graphTraversal.viz.presets.${graph.key}.name`)}
-                      >
-                        {i + 1}
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                </Tabs>
+                  {TRAVERSAL_PRESETS.map((graph, i) => (
+                    <ToggleGroupItem
+                      key={graph.key}
+                      value={i.toString()}
+                      aria-label={t(`graphTraversal.viz.presets.${graph.key}.name`)}
+                    >
+                      {i + 1}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
                 <p className="text-sm text-muted-foreground">
                   {t(`graphTraversal.viz.presets.${preset.key}.description`)}
                 </p>

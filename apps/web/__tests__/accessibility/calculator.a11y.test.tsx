@@ -176,8 +176,8 @@ describe('Accessibility Tests (axe, WCAG A/AA rules)', () => {
     const mockOnInput = vi.fn();
     const { getByRole, getAllByRole, getByText } = render(<Keyboard onInput={mockOnInput} />);
 
-    const keyboard = getByRole('group', { name: 'Calculator keyboard' });
-    const instructions = getByText(/calculator keyboard active/i);
+    const keyboard = getByRole('group', { name: 'keyboard' });
+    const instructions = getByText('keyboardSrInstructions');
     expect(keyboard).toHaveAttribute('aria-describedby', instructions.id);
 
     // 7 utility + 12 scientific + 4 rows of 5 numeric/operator keys, every one a native button
@@ -215,6 +215,6 @@ describe('Accessibility Tests (axe, WCAG A/AA rules)', () => {
     // Should have screen reader only instructions
     const srOnly = container.querySelector('.sr-only');
     expect(srOnly).toBeInTheDocument();
-    expect(srOnly?.textContent).toMatch(/calculator keyboard active/i);
+    expect(srOnly?.textContent).toBe('keyboardSrInstructions');
   });
 });

@@ -1,5 +1,9 @@
+import {
+  variableBindingSchema,
+  worksheetJsonReplacer,
+  worksheetJsonReviver,
+} from '@nextcalc/types';
 import { describe, expect, it } from 'vitest';
-import { variableBindingSchema, worksheetJsonReplacer, worksheetJsonReviver } from './worksheet';
 
 function roundTrip(value: unknown): unknown {
   return JSON.parse(JSON.stringify(value, worksheetJsonReplacer), worksheetJsonReviver);

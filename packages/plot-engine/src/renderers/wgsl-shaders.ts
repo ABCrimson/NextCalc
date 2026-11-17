@@ -1,11 +1,11 @@
 /**
  * WGSL Shader Library for WebGPU 2D Mathematical Plot Rendering
  *
- * Only shaders actually compiled and drawn by WebGPU2DRenderer live here:
- * a basic Cartesian line shader, a solid-color grid shader, a region-fill
- * shader for relation plots (per-pixel sign(F) shading), and an axis shader.
- * Polar curves are converted to Cartesian points on the CPU in f64 and drawn
- * with the Cartesian line shader.
+ * Only shaders actually compiled and drawn by WebGPU2DRenderer live here: a
+ * thick-line shader that strokes every line (curves, relation boundaries,
+ * grid, axes, arrows), and a region-fill shader for relation plots (per-pixel
+ * sign(F) shading). Polar curves are converted to Cartesian points on the CPU
+ * in f64 and drawn with the line shader.
  *
  * Vertex positions are relative to the viewport centre: the renderer
  * subtracts the centre in f64 before narrowing to f32 and the scene matrix
@@ -41,7 +41,7 @@ export interface WGSLShaderSource {
 /**
  * The WGSL struct text for the per-scene uniform block.
  * Bind: @group(0) @binding(0)
- * Layout: mvpMatrix (mat4x4), resolution (vec2), time, padding.
+ * Layout: mvpMatrix (mat4x4), resolution (vec2, canvas pixels), time, padding.
  */
 const SCENE_UNIFORMS_STRUCT = /* wgsl */ `
 struct SceneUniforms {
@@ -54,97 +54,109 @@ struct SceneUniforms {
 `;
 
 /**
- * The WGSL struct text for the per-draw color block.
+ * The WGSL struct text for the per-draw block (32 bytes):
+ *   color     : vec4<f32> (offset  0)
+ *   lineWidth : f32       (offset 16) line width in canvas pixels
+ *   feather   : f32       (offset 20) half-width of the anti-aliased edge in pixels
+ *   _pad      : vec2<f32> (offset 24)
  * Bind: @group(1) @binding(0)
  */
 const DRAW_UNIFORMS_STRUCT = /* wgsl */ `
 struct DrawUniforms {
-  color : vec4<f32>,
+  color     : vec4<f32>,
+  lineWidth : f32,
+  feather   : f32,
+  _pad      : vec2<f32>,
 }
 @group(1) @binding(0) var<uniform> draw : DrawUniforms;
 `;
 
 // ---------------------------------------------------------------------------
-// 1. Basic Cartesian line shader
-// Mirrors GLSL cartesianLineShader
+// 1. Thick-line shader (instanced screen-space quads)
+//
+// Each instance is one segment p0 -> p1 (instance-stepped vertex attributes
+// at locations 0 and 1); draw(6, segmentCount) emits six corners per
+// instance. The vertex stage expands the segment in screen space by
+// lineWidth / 2 + feather pixels on every side (scene.resolution converts
+// clip space to pixels), and the fragment stage keeps the round-capped
+// capsule around the segment with a smoothstep edge, so consecutive segments
+// of a strip join without gaps. Mirrors GLSL lineShader.
 // ---------------------------------------------------------------------------
 
-export const cartesianLineShaderWGSL: WGSLShaderSource = {
-  name: 'cartesian-line',
+export const lineShaderWGSL: WGSLShaderSource = {
+  name: 'line',
 
   vertex: /* wgsl */ `
 ${SCENE_UNIFORMS_STRUCT}
 ${DRAW_UNIFORMS_STRUCT}
 
 struct VertexIn {
-  @location(0) position : vec2<f32>,
+  @builtin(vertex_index) corner : u32,
+  @location(0) p0 : vec2<f32>,
+  @location(1) p1 : vec2<f32>,
 }
 
 struct VertexOut {
   @builtin(position) clipPosition : vec4<f32>,
-  @location(0) vColor : vec4<f32>,
+  // (along, across) of the corner in pixels from p0
+  @location(0) local : vec2<f32>,
+  @location(1) segLength : f32,
 }
 
 @vertex
 fn vsMain(in: VertexIn) -> VertexOut {
+  let c0 = scene.mvpMatrix * vec4<f32>(in.p0, 0.0, 1.0);
+  let c1 = scene.mvpMatrix * vec4<f32>(in.p1, 0.0, 1.0);
+  let halfRes = 0.5 * scene.resolution;
+  let s0 = c0.xy / c0.w * halfRes;
+  let s1 = c1.xy / c1.w * halfRes;
+  let delta = s1 - s0;
+  let len = length(delta);
+  let dir = select(vec2<f32>(1.0, 0.0), delta / max(len, 1e-6), len > 1e-6);
+  let normal = vec2<f32>(-dir.y, dir.x);
+  let radius = 0.5 * draw.lineWidth + draw.feather;
+
+  // Corners 0..5 as two triangles: bit k of 22 says corner k is at the p1
+  // end, bit k of 52 says it is on the +normal side.
+  let atEnd = f32((22u >> in.corner) & 1u);
+  let side = f32((52u >> in.corner) & 1u) * 2.0 - 1.0;
+  let along = mix(-radius, len + radius, atEnd);
+  let across = side * radius;
+
   var out: VertexOut;
-  out.clipPosition = scene.mvpMatrix * vec4<f32>(in.position, 0.0, 1.0);
-  out.vColor       = draw.color;
+  let screen = s0 + dir * along + normal * across;
+  out.clipPosition = vec4<f32>(screen / halfRes, 0.0, 1.0);
+  out.local = vec2<f32>(along, across);
+  out.segLength = len;
   return out;
 }
 `,
 
   fragment: /* wgsl */ `
+${DRAW_UNIFORMS_STRUCT}
+
 struct FragIn {
-  @location(0) vColor : vec4<f32>,
+  @location(0) local : vec2<f32>,
+  @location(1) segLength : f32,
 }
 
 @fragment
 fn fsMain(in: FragIn) -> @location(0) vec4<f32> {
-  return in.vColor;
+  // Distance to the segment p0 -> p1 (round caps past either end).
+  let beyond = in.local.x - clamp(in.local.x, 0.0, in.segLength);
+  let dist = length(vec2<f32>(beyond, in.local.y));
+  let halfWidth = 0.5 * draw.lineWidth;
+  let coverage = 1.0 - smoothstep(halfWidth - draw.feather, halfWidth + draw.feather, dist);
+  if (coverage <= 0.0) {
+    discard;
+  }
+  return vec4<f32>(draw.color.rgb, draw.color.a * coverage);
 }
 `,
 };
 
 // ---------------------------------------------------------------------------
-// 2. Grid shader (solid-color lines for Cartesian and polar grids)
-// Mirrors GLSL gridShader
-// ---------------------------------------------------------------------------
-
-export const gridShaderWGSL: WGSLShaderSource = {
-  name: 'grid',
-
-  vertex: /* wgsl */ `
-${SCENE_UNIFORMS_STRUCT}
-
-struct VertexIn {
-  @location(0) position : vec2<f32>,
-}
-
-struct VertexOut {
-  @builtin(position) clipPosition : vec4<f32>,
-}
-
-@vertex
-fn vsMain(in: VertexIn) -> VertexOut {
-  var out: VertexOut;
-  out.clipPosition = scene.mvpMatrix * vec4<f32>(in.position, 0.0, 1.0);
-  return out;
-}
-`,
-
-  fragment: /* wgsl */ `
-${DRAW_UNIFORMS_STRUCT}
-
-@fragment
-fn fsMain() -> @location(0) vec4<f32> {
-  return draw.color;
-}
-`,
-};
-
-// ---------------------------------------------------------------------------
-// 3. Region fill shader (per-pixel sign(F) shading for relation plots)
+// 2. Region fill shader (per-pixel sign(F) shading for relation plots)
 //
 // Draws a viewport-covering quad in math space; the fragment stage samples
 // one or more scalar fields F_k from an r32float texture_2d_array and shades
@@ -230,42 +242,6 @@ fn fsMain(@location(0) mathPos: vec2<f32>) -> @location(0) vec4<f32> {
   }
 
   return vec4<f32>(region.fillColor.rgb, region.fillColor.a * mask);
-}
-`,
-};
-
-// ---------------------------------------------------------------------------
-// 4. Axis shader (solid-colour lines for the x=0 and y=0 axes)
-// ---------------------------------------------------------------------------
-
-export const axisShaderWGSL: WGSLShaderSource = {
-  name: 'axis',
-
-  vertex: /* wgsl */ `
-${SCENE_UNIFORMS_STRUCT}
-
-struct VertexIn {
-  @location(0) position : vec2<f32>,
-}
-
-struct VertexOut {
-  @builtin(position) clipPosition : vec4<f32>,
-}
-
-@vertex
-fn vsMain(in: VertexIn) -> VertexOut {
-  var out: VertexOut;
-  out.clipPosition = scene.mvpMatrix * vec4<f32>(in.position, 0.0, 1.0);
-  return out;
-}
-`,
-
-  fragment: /* wgsl */ `
-${DRAW_UNIFORMS_STRUCT}
-
-@fragment
-fn fsMain() -> @location(0) vec4<f32> {
-  return draw.color;
 }
 `,
 };

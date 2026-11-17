@@ -8,22 +8,25 @@
  * @module lib/simulation/gallery
  */
 
-/** Narrow an unknown cell JSON blob to a simulation cell shape. */
-export function isSimulationCellData(cell: unknown): cell is { kind: 'simulation'; sim: string } {
-  return (
-    typeof cell === 'object' &&
-    cell !== null &&
-    'kind' in cell &&
-    cell.kind === 'simulation' &&
-    'sim' in cell &&
-    typeof cell.sim === 'string'
-  );
+import { type SimulationCell, type SimulationKind, simulationCellSchema } from '@nextcalc/types';
+
+/**
+ * True when an unknown cell JSON blob is a valid simulation cell under the
+ * shared worksheet cell schema (a known `sim` kind, finite params, ids and
+ * timestamps). A simulation cell holds only strings and finite numbers, so its
+ * stored JSON form needs no decoding.
+ */
+export function isSimulationCellData(cell: unknown): cell is SimulationCell {
+  return simulationCellSchema.safeParse(cell).success;
 }
 
-/** Unique simulation kinds present in a worksheet's content JSON. */
-export function simKindsOf(content: unknown): string[] {
+/**
+ * Unique simulation kinds present in a worksheet's content JSON (its cell
+ * array). Malformed cells, and content that is not an array, contribute none.
+ */
+export function simKindsOf(content: unknown): SimulationKind[] {
   const cells: readonly unknown[] = Array.isArray(content) ? content : [];
-  const kinds = new Set<string>();
+  const kinds = new Set<SimulationKind>();
   for (const cell of cells) {
     if (isSimulationCellData(cell)) {
       kinds.add(cell.sim);
@@ -35,7 +38,7 @@ export function simKindsOf(content: unknown): string[] {
 /** A worksheet paired with the distinct simulation kinds it contains. */
 export interface GalleryItem<T> {
   worksheet: T;
-  simKinds: string[];
+  simKinds: SimulationKind[];
 }
 
 /**

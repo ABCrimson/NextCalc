@@ -15,7 +15,7 @@ function gpuAnswers(verdict: boolean): void {
   gpuMock.mockImplementation(
     async (rounds: SchnorrRound[]): Promise<BatchVerifyResult> => ({
       verified: rounds.map(() => verdict),
-      gpuMs: 1,
+      elapsedMs: 1,
       usedGPU: true,
     }),
   );

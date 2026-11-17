@@ -20,7 +20,9 @@ test.describe('Mobile Responsiveness', () => {
     await page.goto('/forum');
     await page.waitForLoadState('domcontentloaded');
 
-    await expect(page.getByRole('heading', { name: /community/i })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('heading', { name: en.forum.title, level: 1 })).toBeVisible({
+      timeout: 10000,
+    });
 
     // Verify no horizontal overflow
     const bodyWidth = await page.evaluate(() => document.body.scrollWidth);
@@ -77,7 +79,7 @@ test.describe('Mobile Responsiveness', () => {
     await page.goto('/matrix');
     await page.waitForLoadState('domcontentloaded');
 
-    await expect(page.getByRole('heading', { name: /matrix operations/i })).toBeVisible({
+    await expect(page.getByRole('heading', { name: en.matrix.pageTitle, level: 1 })).toBeVisible({
       timeout: 10000,
     });
 

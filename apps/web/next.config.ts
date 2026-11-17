@@ -4,6 +4,7 @@ import withSerwistInit from '@serwist/next';
 import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
 import { offlinePrecacheEntries } from './app/sw-offline';
+import { legacyRedirects } from './lib/legacy-redirects';
 import { stackEnv } from './lib/stack-env';
 
 /**
@@ -11,7 +12,7 @@ import { stackEnv } from './lib/stack-env';
  *
  * Key Features:
  * - React Compiler (automatic memoization at build time)
- * - The `use cache` directive (via the deprecated `experimental.useCache`; see below)
+ * - The `use cache` directive (via `experimental.useCache`, deprecated but still read; see below)
  * - Turbopack dev (filesystem cache on by default); webpack production builds, because
  *   @serwist/next injects the service worker through a webpack plugin
  *
@@ -66,11 +67,14 @@ const nextConfig: NextConfig = {
 
   // Experimental features
   experimental: {
-    // Enables the 'use cache' directive for per-function caching. The flag is
-    // deprecated in favour of top-level `cacheComponents`. No route segment
-    // config (`dynamic`, `revalidate`, `fetchCache`) remains to block that
-    // switch, but `cacheComponents` also turns on instant-navigation validation
-    // for every route, so it is its own migration (see the installed
+    // Enables the 'use cache' directive for per-function caching. Next 16 marks
+    // the flag `@deprecated` in favour of top-level `cacheComponents` and logs
+    // "`experimental.useCache` is deprecated" when it loads this config, but
+    // still honours it (next/dist/server/config.js); the version-16 upgrade
+    // guide lists it as removed. No route segment config (`dynamic`,
+    // `revalidate`, `fetchCache`) remains to block the switch, but
+    // `cacheComponents` also turns on instant-navigation validation for every
+    // route, so it is its own migration (see the installed
     // next/dist/docs/01-app/02-guides/migrating-to-cache-components.md).
     useCache: true,
 
@@ -85,7 +89,12 @@ const nextConfig: NextConfig = {
     ],
   },
 
-  // Security headers for routes not covered by middleware
+  // Retired route aliases answer with a real 308 (see lib/legacy-redirects.ts).
+  redirects() {
+    return legacyRedirects();
+  },
+
+  // Security headers for routes the proxy (proxy.ts) does not cover
   async headers() {
     return [
       {

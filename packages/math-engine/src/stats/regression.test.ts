@@ -2,12 +2,13 @@
  * Unit tests for regression analysis
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   exponentialRegression,
   linearRegression,
   polynomialRegression,
   predict,
+  type RegressionResult,
 } from './regression';
 
 describe('Regression Analysis', () => {
@@ -151,6 +152,30 @@ describe('Regression Analysis', () => {
     });
   });
 
+  describe('result discriminant', () => {
+    it('tags each result with its kind', () => {
+      expect(linearRegression([1, 2, 3], [2, 4, 6]).kind).toBe('linear');
+      expect(polynomialRegression([1, 2, 3, 4], [1, 4, 9, 16], 2).kind).toBe('polynomial');
+      expect(exponentialRegression([0, 1, 2], [1, 2, 4]).kind).toBe('exponential');
+    });
+
+    it('predict has a number overload and a number[] overload', () => {
+      const m = linearRegression([1, 2, 3], [2, 4, 6]);
+      expectTypeOf(predict(m, 2)).toEqualTypeOf<number>();
+      expectTypeOf(predict(m, [1, 2])).toEqualTypeOf<number[]>();
+      expectTypeOf<RegressionResult['kind']>().toEqualTypeOf<
+        'linear' | 'polynomial' | 'exponential'
+      >();
+      expect(predict(m, 2)).toBeCloseTo(4, 12);
+    });
+
+    it('evaluates a polynomial model by Horner at array inputs', () => {
+      const m = polynomialRegression([0, 1, 2, 3, 4], [1, 3, 9, 19, 33], 2);
+      const horner = (x: number) => m.coefficients.reduceRight((acc, c) => acc * x + c, 0);
+      expect(predict(m, [0, 1])).toEqual([horner(0), horner(1)]);
+    });
+  });
+
   describe('predict', () => {
     it('predicts from linear regression', () => {
       const x = [1, 2, 3, 4, 5];
@@ -166,7 +191,7 @@ describe('Regression Analysis', () => {
       const y = [2, 4, 6, 8, 10];
       const model = linearRegression(x, y);
 
-      const predictions = predict(model, [6, 7, 8]) as number[];
+      const predictions = predict(model, [6, 7, 8]);
       expect(predictions[0]).toBeCloseTo(12, 10);
       expect(predictions[1]).toBeCloseTo(14, 10);
       expect(predictions[2]).toBeCloseTo(16, 10);
@@ -186,7 +211,7 @@ describe('Regression Analysis', () => {
       const y = [1, 2, 4, 8];
       const model = exponentialRegression(x, y);
 
-      const prediction = predict(model, 4) as number;
+      const prediction = predict(model, 4);
       expect(prediction).toBeCloseTo(16, 1);
     });
 
@@ -195,7 +220,7 @@ describe('Regression Analysis', () => {
       const y = [1, 4, 9, 16, 25];
       const model = polynomialRegression(x, y, 2);
 
-      const predictions = predict(model, [6, 7]) as number[];
+      const predictions = predict(model, [6, 7]);
       expect(predictions[0]).toBeCloseTo(36, 5);
       expect(predictions[1]).toBeCloseTo(49, 5);
     });

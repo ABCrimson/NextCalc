@@ -11,7 +11,13 @@ import {
   createSymbolNode,
 } from '../parser/ast';
 import { TraceCollector } from '../trace/step-trace';
-import { limit } from './limits';
+import { type LimitResult, limit } from './limits';
+
+/** The value of a finite limit; fails the test for any other kind. */
+function finiteValue(result: LimitResult): number {
+  if (result.kind !== 'finite') throw new Error(`expected a finite limit, got ${result.kind}`);
+  return result.value;
+}
 
 describe('Limits - Direct Substitution', () => {
   it('should compute simple polynomial limit', () => {
@@ -20,8 +26,7 @@ describe('Limits - Direct Substitution', () => {
 
     const result = limit(expr, 'x', { point: 2 });
 
-    expect(result.value).toBe(4);
-    expect(result.exists).toBe(true);
+    expect(finiteValue(result)).toBe(4);
     expect(result.method).toBe('direct');
   });
 
@@ -30,8 +35,7 @@ describe('Limits - Direct Substitution', () => {
     const expr = createConstantNode(42);
     const result = limit(expr, 'x', { point: 5 });
 
-    expect(result.value).toBe(42);
-    expect(result.exists).toBe(true);
+    expect(finiteValue(result)).toBe(42);
     expect(result.method).toBe('direct');
   });
 
@@ -44,8 +48,7 @@ describe('Limits - Direct Substitution', () => {
 
     const result = limit(expr, 'x', { point: 3 });
 
-    expect(result.value).toBe(7);
-    expect(result.exists).toBe(true);
+    expect(finiteValue(result)).toBe(7);
   });
 });
 
@@ -59,8 +62,7 @@ describe('Limits - Known Patterns', () => {
 
     const result = limit(expr, 'x', { point: 0 });
 
-    expect(result.value).toBe(1);
-    expect(result.exists).toBe(true);
+    expect(finiteValue(result)).toBe(1);
     expect(result.method).toBe('pattern');
   });
 
@@ -76,8 +78,7 @@ describe('Limits - Known Patterns', () => {
 
     const result = limit(expr, 'x', { point: 0 });
 
-    expect(result.value).toBe(0);
-    expect(result.exists).toBe(true);
+    expect(finiteValue(result)).toBe(0);
     expect(result.method).toBe('pattern');
   });
 
@@ -90,8 +91,7 @@ describe('Limits - Known Patterns', () => {
 
     const result = limit(expr, 'x', { point: 0 });
 
-    expect(result.value).toBe(1);
-    expect(result.exists).toBe(true);
+    expect(finiteValue(result)).toBe(1);
     expect(result.method).toBe('pattern');
   });
 
@@ -107,8 +107,7 @@ describe('Limits - Known Patterns', () => {
 
     const result = limit(expr, 'x', { point: 'infinity' });
 
-    expect(result.value).toBeCloseTo(Math.E, 5);
-    expect(result.exists).toBe(true);
+    expect(finiteValue(result)).toBeCloseTo(Math.E, 5);
     expect(result.method).toBe('pattern');
   });
 });
@@ -124,8 +123,7 @@ describe("Limits - L'Hôpital's Rule", () => {
 
     const result = limit(expr, 'x', { point: 0, includeSteps: true });
 
-    expect(result.value).toBeCloseTo(1, 5);
-    expect(result.exists).toBe(true);
+    expect(finiteValue(result)).toBeCloseTo(1, 5);
   });
 
   it("should handle x²/(1-cos(x)) with multiple L'Hôpital applications", () => {
@@ -142,8 +140,7 @@ describe("Limits - L'Hôpital's Rule", () => {
 
     const result = limit(expr, 'x', { point: 0 });
 
-    expect(typeof result.value).toBe('number');
-    expect(result.exists).toBe(true);
+    expect(result.kind).toBe('finite');
   });
 });
 
@@ -154,8 +151,7 @@ describe('Limits - At Infinity', () => {
 
     const result = limit(expr, 'x', { point: 'infinity' });
 
-    expect(result.value).toBeCloseTo(0, 5);
-    expect(result.exists).toBe(true);
+    expect(finiteValue(result)).toBeCloseTo(0, 5);
   });
 
   it('should compute limit of polynomial as x → ∞', () => {
@@ -164,8 +160,7 @@ describe('Limits - At Infinity', () => {
 
     const result = limit(expr, 'x', { point: 'infinity' });
 
-    expect(result.value).toBe('infinity');
-    expect(result.exists).toBe(true);
+    expect(result).toMatchObject({ kind: 'infinite', sign: 1 });
   });
 
   it('should compute limit at negative infinity', () => {
@@ -174,8 +169,7 @@ describe('Limits - At Infinity', () => {
 
     const result = limit(expr, 'x', { point: '-infinity' });
 
-    expect(result.value).toBeCloseTo(0, 5);
-    expect(result.exists).toBe(true);
+    expect(finiteValue(result)).toBeCloseTo(0, 5);
   });
 });
 
@@ -185,8 +179,7 @@ describe('Limits - One-sided Limits', () => {
     const expr = createSymbolNode('x');
     const result = limit(expr, 'x', { point: 2, direction: 'left' });
 
-    expect(result.value).toBeCloseTo(2, 5);
-    expect(result.exists).toBe(true);
+    expect(finiteValue(result)).toBeCloseTo(2, 5);
   });
 
   it('should compute right-hand limit', () => {
@@ -194,8 +187,7 @@ describe('Limits - One-sided Limits', () => {
     const expr = createSymbolNode('x');
     const result = limit(expr, 'x', { point: 2, direction: 'right' });
 
-    expect(result.value).toBeCloseTo(2, 5);
-    expect(result.exists).toBe(true);
+    expect(finiteValue(result)).toBeCloseTo(2, 5);
   });
 });
 
@@ -205,8 +197,7 @@ describe('Limits - Trigonometric Functions', () => {
     const expr = createFunctionNode('sin', [createSymbolNode('x')]);
     const result = limit(expr, 'x', { point: 0 });
 
-    expect(result.value).toBeCloseTo(0, 5);
-    expect(result.exists).toBe(true);
+    expect(finiteValue(result)).toBeCloseTo(0, 5);
   });
 
   it('should compute limit of cos(x) as x → 0', () => {
@@ -214,8 +205,7 @@ describe('Limits - Trigonometric Functions', () => {
     const expr = createFunctionNode('cos', [createSymbolNode('x')]);
     const result = limit(expr, 'x', { point: 0 });
 
-    expect(result.value).toBeCloseTo(1, 5);
-    expect(result.exists).toBe(true);
+    expect(finiteValue(result)).toBeCloseTo(1, 5);
   });
 });
 
@@ -227,8 +217,7 @@ describe('Limits - Edge Cases', () => {
     const result = limit(expr, 'x', { point: 0 });
 
     // Left and right limits differ (-∞ and ∞), so the two-sided limit does not exist
-    expect(result.value).toBe('DNE');
-    expect(result.exists).toBe(false);
+    expect(result.kind).toBe('dne');
   });
 
   it('should provide steps when requested', () => {
@@ -250,20 +239,17 @@ const pow = (base: Parameters<typeof limit>[0], n: number) =>
 describe('Limits - Poles (series stage respects direction and order parity)', () => {
   it('1/x at 0 from the left is -infinity', () => {
     const result = limit(over(createConstantNode(1), x()), 'x', { point: 0, direction: 'left' });
-    expect(result.value).toBe('-infinity');
-    expect(result.exists).toBe(true);
+    expect(result).toMatchObject({ kind: 'infinite', sign: -1 });
   });
 
   it('1/x at 0 from the right is +infinity', () => {
     const result = limit(over(createConstantNode(1), x()), 'x', { point: 0, direction: 'right' });
-    expect(result.value).toBe('infinity');
-    expect(result.exists).toBe(true);
+    expect(result).toMatchObject({ kind: 'infinite', sign: 1 });
   });
 
   it('1/x^2 at 0 is +infinity from both sides (even order gap)', () => {
     const result = limit(over(createConstantNode(1), pow(x(), 2)), 'x', { point: 0 });
-    expect(result.value).toBe('infinity');
-    expect(result.exists).toBe(true);
+    expect(result).toMatchObject({ kind: 'infinite', sign: 1 });
   });
 
   it('-1/x^2 at 0 is -infinity from the left (even order gap keeps the sign)', () => {
@@ -271,38 +257,35 @@ describe('Limits - Poles (series stage respects direction and order parity)', ()
       point: 0,
       direction: 'left',
     });
-    expect(result.value).toBe('-infinity');
+    expect(result).toMatchObject({ kind: 'infinite', sign: -1 });
   });
 
   it('sin(x)/x^2 at 0 does not exist two-sided (odd order gap)', () => {
     const result = limit(over(createFunctionNode('sin', [x()]), pow(x(), 2)), 'x', { point: 0 });
-    expect(result.value).toBe('DNE');
-    expect(result.exists).toBe(false);
+    expect(result.kind).toBe('dne');
   });
 });
 
 describe('Limits - Discontinuous functions', () => {
   it('floor(x) at 0 does not exist two-sided (jump from -1 to 0)', () => {
     const result = limit(createFunctionNode('floor', [x()]), 'x', { point: 0 });
-    expect(result.value).toBe('DNE');
-    expect(result.exists).toBe(false);
+    expect(result.kind).toBe('dne');
   });
 
   it('floor(x) at 0 from the left is -1 and from the right is 0', () => {
     const fx = createFunctionNode('floor', [x()]);
-    expect(limit(fx, 'x', { point: 0, direction: 'left' }).value).toBe(-1);
-    expect(limit(fx, 'x', { point: 0, direction: 'right' }).value).toBe(0);
+    expect(finiteValue(limit(fx, 'x', { point: 0, direction: 'left' }))).toBe(-1);
+    expect(finiteValue(limit(fx, 'x', { point: 0, direction: 'right' }))).toBe(0);
   });
 
   it('ceil(x) at 2 from the right is 3', () => {
     const result = limit(createFunctionNode('ceil', [x()]), 'x', { point: 2, direction: 'right' });
-    expect(result.value).toBe(3);
+    expect(finiteValue(result)).toBe(3);
   });
 
   it('floor(x) at 0.5 is 0 (continuous there)', () => {
     const result = limit(createFunctionNode('floor', [x()]), 'x', { point: 0.5 });
-    expect(result.value).toBe(0);
-    expect(result.exists).toBe(true);
+    expect(finiteValue(result)).toBe(0);
   });
 });
 
@@ -313,39 +296,43 @@ describe('Limits - Numerical fallback', () => {
       createFunctionNode('sin', [over(createConstantNode(1), x())]),
     ]);
     const result = limit(expr, 'x', { point: 0 });
-    expect(result.value).toBeCloseTo(0, 6);
-    expect(result.exists).toBe(true);
+    expect(finiteValue(result)).toBeCloseTo(0, 6);
   });
 
   it('log(x) at 0 from the right diverges to -infinity', () => {
     const result = limit(createFunctionNode('log', [x()]), 'x', { point: 0, direction: 'right' });
-    expect(result.value).toBe('-infinity');
-    expect(result.exists).toBe(true);
+    expect(result).toMatchObject({ kind: 'infinite', sign: -1 });
   });
 
   it('log(x) at infinity diverges to infinity', () => {
-    expect(limit(parse('log(x)'), 'x', { point: 'infinity' }).value).toBe('infinity');
+    expect(limit(parse('log(x)'), 'x', { point: 'infinity' })).toMatchObject({
+      kind: 'infinite',
+      sign: 1,
+    });
   });
 
   it('slowly converging tails are not reported as divergent', () => {
     // (x - x^0.9)/x = 1 - x^-0.1 -> 1 as x -> infinity; ceil(x) - x^0.1 -> 1 as x -> 0+
-    expect(limit(parse('(x - x^0.9)/x'), 'x', { point: 'infinity' }).value).not.toBe('infinity');
-    expect(limit(parse('ceil(x) - x^0.1'), 'x', { point: 0, direction: 'right' }).value).not.toBe(
-      'infinity',
-    );
+    expect(limit(parse('(x - x^0.9)/x'), 'x', { point: 'infinity' })).not.toMatchObject({
+      kind: 'infinite',
+    });
+    expect(
+      limit(parse('ceil(x) - x^0.1'), 'x', { point: 0, direction: 'right' }),
+    ).not.toMatchObject({
+      kind: 'infinite',
+    });
   });
 
   it("abs away from its corner keeps L'Hôpital: abs(x+5)*(1-cos(x))/x^2 at 0 is 2.5", () => {
     // |0 + 5| * lim (1 - cos x)/x^2 = 5 * 1/2
     const result = limit(parse('abs(x+5)*(1-cos(x))/x^2'), 'x', { point: 0 });
-    expect(result.value).toBeCloseTo(2.5, 10);
+    expect(finiteValue(result)).toBeCloseTo(2.5, 10);
     expect(result.method).toBe('lhopital');
   });
 
   it('abs(x)/x at 0 does not exist (sides converge to -1 and 1)', () => {
     const result = limit(over(createFunctionNode('abs', [x()]), x()), 'x', { point: 0 });
-    expect(result.value).toBe('DNE');
-    expect(result.exists).toBe(false);
+    expect(result.kind).toBe('dne');
   });
 
   it('abs(x)/x at 0 from the right is 1', () => {
@@ -353,20 +340,19 @@ describe('Limits - Numerical fallback', () => {
       point: 0,
       direction: 'right',
     });
-    expect(result.value).toBeCloseTo(1, 8);
+    expect(finiteValue(result)).toBeCloseTo(1, 8);
   });
 });
 
 describe('Limits - Poles reached after cancellation', () => {
   it('x/x^2 at 0 does not exist two-sided (simplifies to a simple pole)', () => {
     const result = limit(over(x(), pow(x(), 2)), 'x', { point: 0 });
-    expect(result.value).toBe('DNE');
-    expect(result.exists).toBe(false);
+    expect(result.kind).toBe('dne');
   });
 
   it('x/x^3 at 0 is +infinity (double pole)', () => {
     const result = limit(over(x(), pow(x(), 3)), 'x', { point: 0 });
-    expect(result.value).toBe('infinity');
+    expect(result).toMatchObject({ kind: 'infinite', sign: 1 });
   });
 });
 
@@ -374,51 +360,48 @@ describe('Limits - quotients whose denominator vanishes are never direct', () =>
   it('(1-cos(x))/abs(x)^2 at 0 is 1/2 (abs(x)^2 = x^2 is smooth)', () => {
     // Taylor: 1 - cos(x) = x^2/2 - x^4/24 + ..., so the ratio tends to 1/2.
     const result = limit(parse('(1-cos(x))/abs(x)^2'), 'x', { point: 0 });
-    expect(result.value).toBeCloseTo(0.5, 10);
-    expect(result.exists).toBe(true);
+    expect(finiteValue(result)).toBeCloseTo(0.5, 10);
     expect(result.method).not.toBe('direct');
   });
 
   it('abs(x)^4/x^4 at 0 is 1 by the same identity', () => {
     const result = limit(parse('abs(x)^4/x^4'), 'x', { point: 0 });
-    expect(result.value).toBeCloseTo(1, 10);
+    expect(finiteValue(result)).toBeCloseTo(1, 10);
   });
 
   it('sin(x)/abs(x) at 0 does not exist two-sided (sides tend to -1 and 1)', () => {
     const result = limit(parse('sin(x)/abs(x)'), 'x', { point: 0 });
-    expect(result.value).toBe('DNE');
-    expect(result.exists).toBe(false);
+    expect(result.kind).toBe('dne');
   });
 
   it('a vanishing quotient nested in a sum is not substituted: 1 + sin(x)/abs(x) from the right is 2', () => {
     const result = limit(parse('1 + sin(x)/abs(x)'), 'x', { point: 0, direction: 'right' });
-    expect(result.value).toBeCloseTo(2, 5);
+    expect(finiteValue(result)).toBeCloseTo(2, 5);
   });
 
   // Negative powers divide just as '/' does. Taylor references at 0:
   // sin(x)^2 = x^2 - x^4/3 + ..., 1 - cos(x) = x^2/2 - x^4/24 + ...
   it('sin(x)^2*abs(x)^(-2) at 0 is 1', () => {
     const result = limit(parse('sin(x)^2*abs(x)^(-2)'), 'x', { point: 0 });
-    expect(result.value).toBeCloseTo(1, 10);
+    expect(finiteValue(result)).toBeCloseTo(1, 10);
     expect(result.method).not.toBe('direct');
   });
 
   it('(1-cos(x))*abs(x)^(-2) at 0 is 1/2', () => {
     const result = limit(parse('(1-cos(x))*abs(x)^(-2)'), 'x', { point: 0 });
-    expect(result.value).toBeCloseTo(0.5, 10);
+    expect(finiteValue(result)).toBeCloseTo(0.5, 10);
     expect(result.method).not.toBe('direct');
   });
 
   it('(1-cos(x))/abs(x^2) at 0 is 1/2 (abs(x^2) = x^2)', () => {
     const result = limit(parse('(1-cos(x))/abs(x^2)'), 'x', { point: 0 });
-    expect(result.value).toBeCloseTo(0.5, 10);
-    expect(result.exists).toBe(true);
+    expect(finiteValue(result)).toBeCloseTo(0.5, 10);
     expect(result.method).not.toBe('direct');
   });
 
   it('sin(x)*abs(x)^(-1) at 0 does not exist two-sided (sides tend to -1 and 1)', () => {
     const result = limit(parse('sin(x)*abs(x)^(-1)'), 'x', { point: 0 });
-    expect(result.value).toBe('DNE');
+    expect(result.kind).toBe('dne');
     expect(result.method).not.toBe('direct');
   });
 });
@@ -427,50 +410,49 @@ describe('a small nonzero denominator is substituted', () => {
   it('1/x^2 at 1e-7 is 1e14', () => {
     const result = limit(parse('1/x^2'), 'x', { point: 1e-7 });
     expect(result.method).toBe('direct');
-    expect(Number(result.value) / 1e14).toBeCloseTo(1, 9);
+    expect(finiteValue(result) / 1e14).toBeCloseTo(1, 9);
   });
 
   it('sin(x)/x^2 at 1e-7 is sin(1e-7)/1e-14', () => {
     const result = limit(parse('sin(x)/x^2'), 'x', { point: 1e-7 });
     expect(result.method).toBe('direct');
-    expect(Number(result.value) / (Math.sin(1e-7) / 1e-14)).toBeCloseTo(1, 9);
+    expect(finiteValue(result) / (Math.sin(1e-7) / 1e-14)).toBeCloseTo(1, 9);
   });
 
   it('1/exp(-x^2) at 6 is e^36', () => {
     const result = limit(parse('1/exp(-x^2)'), 'x', { point: 6 });
     expect(result.method).toBe('direct');
-    expect(Number(result.value) / Math.exp(36)).toBeCloseTo(1, 9);
+    expect(finiteValue(result) / Math.exp(36)).toBeCloseTo(1, 9);
   });
 
   it('1/(x-1) at 1+1e-13 is 1/((1+1e-13)-1)', () => {
     const point = 1 + 1e-13;
     const result = limit(parse('1/(x-1)'), 'x', { point });
     expect(result.method).toBe('direct');
-    expect(Number(result.value) / (1 / (point - 1))).toBeCloseTo(1, 9);
+    expect(finiteValue(result) / (1 / (point - 1))).toBeCloseTo(1, 9);
   });
 });
 
 describe('Limits - unary minus', () => {
   it('-x at 3 is -3 by substitution', () => {
     const result = limit(parse('-x'), 'x', { point: 3 });
-    expect(result.value).toBe(-3);
+    expect(finiteValue(result)).toBe(-3);
     expect(result.method).toBe('direct');
   });
 
   it('-sin(x)/x at 0 is -1', () => {
     const result = limit(parse('-sin(x)/x'), 'x', { point: 0 });
-    expect(result.value).toBeCloseTo(-1, 10);
-    expect(result.exists).toBe(true);
+    expect(finiteValue(result)).toBeCloseTo(-1, 10);
   });
 
   it('exp(-x) at infinity is 0', () => {
     const result = limit(parse('exp(-x)'), 'x', { point: 'infinity' });
-    expect(result.value).toBe(0);
+    expect(finiteValue(result)).toBe(0);
   });
 
   it('-1/x at 0 from the right is -infinity', () => {
     const result = limit(parse('-1/x'), 'x', { point: 0, direction: 'right' });
-    expect(result.value).toBe('-infinity');
+    expect(result).toMatchObject({ kind: 'infinite', sign: -1 });
   });
 });
 
@@ -483,5 +465,29 @@ describe('the limit.setup trace step shows the input expression', () => {
       const setup = trace.steps.find((s) => s.ruleId === 'limit.setup');
       expect(setup?.before, source).toBe(input);
     }
+  });
+});
+
+describe('result kinds (me-symbolic-42)', () => {
+  it('gives each kind only its own fields: 1/x at 0 does not exist, from the right it is +infinity', () => {
+    const twoSided = limit(parse('1/x'), 'x', { point: 0 });
+    expect(twoSided.kind).toBe('dne');
+    expect(twoSided).not.toHaveProperty('value');
+    expect(twoSided).not.toHaveProperty('exists');
+    const right = limit(parse('1/x'), 'x', { point: 0, direction: 'right' });
+    expect(right).toMatchObject({ kind: 'infinite', sign: 1 });
+    expect(right).not.toHaveProperty('value');
+  });
+
+  it('reports 1/x^2 at 0 as +infinity and sin(x)/x at 0 as the finite value 1', () => {
+    expect(limit(parse('1/x^2'), 'x', { point: 0 })).toMatchObject({ kind: 'infinite', sign: 1 });
+    expect(limit(parse('sin(x)/x'), 'x', { point: 0 })).toMatchObject({
+      kind: 'finite',
+      value: 1,
+    });
+  });
+
+  it('reports the oscillating sin(1/x) at 0 as unknown, not as dne', () => {
+    expect(limit(parse('sin(1/x)'), 'x', { point: 0 }).kind).toBe('unknown');
   });
 });

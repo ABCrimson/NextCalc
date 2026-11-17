@@ -3,7 +3,8 @@
  * running animation cannot be left writing ranks for a graph that changed.
  */
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ANIMATION_DURATIONS, createEdgeId, createNodeId, createPageRankScore } from './types';
 
@@ -15,6 +16,31 @@ vi.mock('./PageRankGraphRenderer', () => ({
     rendererProps.current = props;
     return null;
   },
+}));
+
+// Radix Select portals its listbox and needs pointer events happy-dom lacks;
+// a native <select> drives the same onValueChange contract.
+vi.mock('@/components/ui/select', () => ({
+  Select: ({
+    value,
+    onValueChange,
+    children,
+  }: {
+    value: string;
+    onValueChange: (value: string) => void;
+    children: ReactNode;
+  }) => (
+    <select aria-label="linkTarget" value={value} onChange={(e) => onValueChange(e.target.value)}>
+      <option value="" />
+      {children}
+    </select>
+  ),
+  SelectTrigger: () => null,
+  SelectValue: () => null,
+  SelectContent: ({ children }: { children: ReactNode }) => <>{children}</>,
+  SelectItem: ({ value, children }: { value: string; children: ReactNode }) => (
+    <option value={value}>{children}</option>
+  ),
 }));
 
 const { PageRankExplorer } = await import('./PageRankExplorer');
@@ -35,6 +61,11 @@ const LINEAR = (() => {
   }));
   return { nodes, edges, dampingFactor: 0.85 };
 })();
+
+/** Edges the renderer received on its latest render. */
+function rendererEdges(): Array<{ source: string; target: string }> {
+  return (rendererProps.current?.['edges'] ?? []) as Array<{ source: string; target: string }>;
+}
 
 function statValue(label: string): string {
   const row = screen.getByText(label).parentElement;
@@ -178,5 +209,108 @@ describe('PageRankExplorer slider names', () => {
     render(<PageRankExplorer initialGraph={LINEAR} showExplanations={false} />);
     expect(screen.getByRole('slider', { name: 'Damping Factor' })).toBeInTheDocument();
     expect(screen.getByRole('slider', { name: 'Iterations' })).toBeInTheDocument();
+  });
+});
+
+describe('PageRankExplorer link editing', () => {
+  const select = (id: string) => {
+    const onInteraction = rendererProps.current?.['onInteraction'] as (i: {
+      type: 'click';
+      nodeId: string;
+    }) => void;
+    act(() => onInteraction({ type: 'click', nodeId: id }));
+  };
+  const edgeCount = () => rendererEdges().length;
+
+  it('shows one picker and the outgoing list for a large graph, not one button per node', () => {
+    render(<PageRankExplorer initialGraph={LINEAR} showExplanations={false} />);
+    fireEvent.click(screen.getByRole('button', { name: /large \(100 nodes\)/i }));
+    select('node-0');
+
+    expect(screen.getAllByRole('combobox')).toHaveLength(1);
+    expect(screen.queryAllByRole('button', { name: /^Link to/ })).toHaveLength(0);
+    expect(screen.getByText('outgoingLinks')).toBeInTheDocument();
+    expect(screen.getAllByRole('button').length).toBeLessThan(150);
+  });
+
+  it('adds a link through the picker and removes it with the row button', () => {
+    render(<PageRankExplorer initialGraph={LINEAR} showExplanations={false} />);
+    select('node-0');
+    expect(edgeCount()).toBe(3);
+
+    // A already links to B: B is not offered, D is.
+    const picker = screen.getByRole('combobox');
+    expect(within(picker).queryByRole('option', { name: 'B' })).toBeNull();
+    fireEvent.change(picker, { target: { value: 'node-3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'addLink' }));
+    expect(edgeCount()).toBe(4);
+
+    const maxWithLink = statValue('Max Rank:');
+    fireEvent.click(screen.getByRole('button', { name: /removeLink.*"label":"D"/ }));
+    expect(edgeCount()).toBe(3);
+    expect(statValue('Max Rank:')).not.toBe(maxWithLink);
+    expect(screen.getByRole('button', { name: /removeLink.*"label":"B"/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /removeLink.*"label":"D"/ })).toBeNull();
+  });
+
+  it('ignores a picked target that stops being a candidate after a preset load', () => {
+    render(<PageRankExplorer initialGraph={LINEAR} showExplanations={false} />);
+    select('node-0');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'node-3' } });
+    // The web preset reuses ids and already links node-0 to node-3.
+    fireEvent.click(screen.getByRole('button', { name: /web/i }));
+    const before = edgeCount();
+    const add = screen.getByRole('button', { name: 'addLink' });
+    expect(add).toBeDisabled();
+    fireEvent.click(add);
+    expect(edgeCount()).toBe(before);
+    expect(before).toBe(9);
+  });
+
+  it('shows the empty state for a node without outgoing links', () => {
+    render(<PageRankExplorer initialGraph={LINEAR} showExplanations={false} />);
+    select('node-3');
+    expect(screen.getByText('noOutgoingLinks')).toBeInTheDocument();
+  });
+});
+
+describe('PageRankExplorer presets', () => {
+  const loadLarge = () => {
+    fireEvent.click(screen.getByRole('button', { name: /large \(50 nodes\)/i }));
+    return rendererEdges().map((e) => `${e.source}>${e.target}`);
+  };
+
+  it('builds large50 deterministically on every load', () => {
+    render(<PageRankExplorer initialGraph={LINEAR} showExplanations={false} />);
+    const first = loadLarge();
+    fireEvent.click(screen.getByRole('button', { name: /linear/i }));
+    expect(loadLarge()).toEqual(first);
+    expect(first.length).toBeGreaterThan(50);
+  });
+
+  it('builds large50 identically in a fresh module instance', async () => {
+    const { unmount } = render(<PageRankExplorer initialGraph={LINEAR} showExplanations={false} />);
+    const first = loadLarge();
+    unmount();
+
+    vi.resetModules();
+    const fresh = await import('./PageRankExplorer');
+    render(<fresh.PageRankExplorer initialGraph={LINEAR} showExplanations={false} />);
+    expect(loadLarge()).toEqual(first);
+  });
+
+  it('caps the damping slider below 1', () => {
+    render(<PageRankExplorer initialGraph={LINEAR} showExplanations={false} />);
+    expect(screen.getByRole('slider', { name: 'Damping Factor' })).toHaveAttribute(
+      'aria-valuemax',
+      '0.99',
+    );
+  });
+
+  it('clamps an initial damping factor of 1 to 0.99', () => {
+    render(
+      <PageRankExplorer initialGraph={{ ...LINEAR, dampingFactor: 1 }} showExplanations={false} />,
+    );
+    expect(screen.getByText('0.99')).toBeInTheDocument();
   });
 });

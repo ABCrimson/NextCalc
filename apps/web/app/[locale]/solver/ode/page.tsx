@@ -46,12 +46,14 @@ import {
 } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { useSupportsWebGPU } from '../../use-supports-webgpu';
 import {
   DirectionFieldLegend,
   type FieldEquationType,
   GpuDirectionField,
 } from './GpuDirectionField';
-import { type ODEGPUResources, supportsWebGPU, useODEGPU } from './ode-gpu';
+import { type ODEGPUResources, useODEGPU } from './ode-gpu';
 
 // ============================================================================
 // TYPES
@@ -831,7 +833,7 @@ function DirectionFieldCanvas({
         <span
           className={`text-xs px-1.5 py-0.5 rounded font-mono backdrop-blur-sm border ${
             renderMode === 'WebGPU'
-              ? 'bg-violet-900/60 border-violet-500/40 text-violet-300'
+              ? 'bg-violet-100/60 dark:bg-violet-900/60 border-violet-500/40 text-violet-800 dark:text-violet-300'
               : 'bg-muted/60 border-border text-muted-foreground'
           }`}
         >
@@ -1064,7 +1066,7 @@ function PhasePlaneCanvas({
         <span
           className={`text-xs px-1.5 py-0.5 rounded font-mono backdrop-blur-sm border ${
             renderMode === 'WebGPU'
-              ? 'bg-violet-900/60 border-violet-500/40 text-violet-300'
+              ? 'bg-violet-100/60 dark:bg-violet-900/60 border-violet-500/40 text-violet-800 dark:text-violet-300'
               : 'bg-muted/60 border-border text-muted-foreground'
           }`}
         >
@@ -1257,7 +1259,7 @@ function SolutionCurveCanvas({
         <span
           className={`text-xs px-1.5 py-0.5 rounded font-mono backdrop-blur-sm border ${
             renderMode === 'WebGPU'
-              ? 'bg-violet-900/60 border-violet-500/40 text-violet-300'
+              ? 'bg-violet-100/60 dark:bg-violet-900/60 border-violet-500/40 text-violet-800 dark:text-violet-300'
               : 'bg-muted/60 border-border text-muted-foreground'
           }`}
         >
@@ -1317,18 +1319,20 @@ function SolutionTable({ points, odeType, maxRows = 20 }: SolutionTableProps) {
               </td>
               {isSystem ? (
                 <>
-                  <td className="px-4 py-1.5 text-blue-400">{(pt as SystemPoint).x.toFixed(6)}</td>
-                  <td className="px-4 py-1.5 text-orange-400">
+                  <td className="px-4 py-1.5 text-blue-700 dark:text-blue-400">
+                    {(pt as SystemPoint).x.toFixed(6)}
+                  </td>
+                  <td className="px-4 py-1.5 text-orange-700 dark:text-orange-400">
                     {(pt as SystemPoint).y.toFixed(6)}
                   </td>
                 </>
               ) : (
                 <>
-                  <td className="px-4 py-1.5 text-blue-400">
+                  <td className="px-4 py-1.5 text-blue-700 dark:text-blue-400">
                     {(pt as SolutionPoint).y.toFixed(6)}
                   </td>
                   {odeType === 'second-order' && (
-                    <td className="px-4 py-1.5 text-orange-400">
+                    <td className="px-4 py-1.5 text-orange-700 dark:text-orange-400">
                       {((pt as SolutionPoint).yPrime ?? 0).toFixed(6)}
                     </td>
                   )}
@@ -1421,6 +1425,8 @@ function presetToGpuEquationType(key: string): FieldEquationType {
 
 export default function ODESolverPage() {
   const t = useTranslations('solver');
+  const tCommon = useTranslations('common');
+  const supportsWebGPU = useSupportsWebGPU();
   const [odeType, setODEType] = useState<ODEType>('first-order');
   const [method, setMethod] = useState<NumericalMethod>('rk4');
   const [equation, setEquation] = useState('y*(1-y)');
@@ -1624,7 +1630,7 @@ export default function ODESolverPage() {
         <header className="mb-8">
           <div className="flex items-center gap-3 mb-2">
             <div className="p-2 rounded-xl bg-linear-to-br/oklab from-violet-500/20 to-blue-500/20 border border-violet-500/30">
-              <Activity className="size-8 text-violet-400" />
+              <Activity className="size-8 text-violet-700 dark:text-violet-400" />
             </div>
             <div>
               <h1 className="text-4xl font-bold bg-linear-to-r/oklab from-violet-400 via-blue-400 to-cyan-400 bg-clip-text text-transparent">
@@ -1635,7 +1641,7 @@ export default function ODESolverPage() {
           </div>
           <div className="flex flex-wrap gap-2 mt-4">
             <Badge variant="outline" className="gap-1 backdrop-blur-sm bg-muted/50 border-border">
-              <Zap className="size-3 text-yellow-400" />
+              <Zap className="size-3 text-yellow-800 dark:text-yellow-400" />
               {t('ode.rk4Euler')}
             </Badge>
             <Badge variant="outline" className="backdrop-blur-sm bg-muted/50 border-border">
@@ -1650,7 +1656,7 @@ export default function ODESolverPage() {
             {supportsWebGPU && (
               <Badge
                 variant="outline"
-                className="gap-1 backdrop-blur-sm bg-violet-500/10 border-violet-500/40 text-violet-300"
+                className="gap-1 backdrop-blur-sm bg-violet-500/10 border-violet-500/40 text-violet-800 dark:text-violet-300"
               >
                 <Zap className="size-3" />
                 WebGPU
@@ -1666,7 +1672,7 @@ export default function ODESolverPage() {
             <Card className="backdrop-blur-md bg-card/50 border-border">
               <CardHeader className="pb-3">
                 <CardTitle className="text-base flex items-center gap-2">
-                  <Zap className="size-4 text-yellow-400" />
+                  <Zap className="size-4 text-yellow-800 dark:text-yellow-400" />
                   Quick Presets
                 </CardTitle>
               </CardHeader>
@@ -1679,7 +1685,7 @@ export default function ODESolverPage() {
                       onClick={() => applyPreset(key)}
                       className={`text-left px-3 py-2 rounded-lg text-sm transition-all border ${
                         selectedPreset === key
-                          ? 'bg-violet-500/20 border-violet-500/50 text-violet-300'
+                          ? 'bg-violet-500/20 border-violet-500/50 text-violet-800 dark:text-violet-300'
                           : 'bg-muted/30 border-border hover:bg-muted/50 text-foreground/80'
                       }`}
                     >
@@ -1697,32 +1703,38 @@ export default function ODESolverPage() {
             <Card className="backdrop-blur-md bg-card/50 border-border">
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
-                  <Settings className="size-4 text-blue-400" />
+                  <Settings className="size-4 text-blue-700 dark:text-blue-400" />
                   Configuration
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium">Equation Type</Label>
-                  <Tabs
+                  <p id="ode-type-label" className="text-sm font-medium">
+                    Equation Type
+                  </p>
+                  {/* Re-pressing the current item reports ''; the group keeps its value. */}
+                  <ToggleGroup
+                    type="single"
                     value={odeType}
+                    aria-labelledby="ode-type-label"
+                    className="grid w-full grid-cols-3 bg-muted/50 h-auto"
                     onValueChange={(v) => {
-                      setODEType(v as ODEType);
-                      clearTrajectories();
+                      if (v === 'first-order' || v === 'second-order' || v === 'system') {
+                        setODEType(v);
+                        clearTrajectories();
+                      }
                     }}
                   >
-                    <TabsList className="grid w-full grid-cols-3 bg-muted/50 h-auto">
-                      <TabsTrigger value="first-order" className="text-xs py-1.5">
-                        1st Order
-                      </TabsTrigger>
-                      <TabsTrigger value="second-order" className="text-xs py-1.5">
-                        2nd Order
-                      </TabsTrigger>
-                      <TabsTrigger value="system" className="text-xs py-1.5">
-                        System
-                      </TabsTrigger>
-                    </TabsList>
-                  </Tabs>
+                    <ToggleGroupItem value="first-order" className="text-xs py-1.5">
+                      1st Order
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="second-order" className="text-xs py-1.5">
+                      2nd Order
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="system" className="text-xs py-1.5">
+                      System
+                    </ToggleGroupItem>
+                  </ToggleGroup>
                 </div>
 
                 <div className="space-y-2">
@@ -1789,7 +1801,7 @@ export default function ODESolverPage() {
                     </>
                   )}
                   {hasParseError && (
-                    <p className="text-xs text-red-400">
+                    <p className="text-xs text-red-700 dark:text-red-400">
                       {'message' in compiledF
                         ? `Eq1: ${compiledF.message}`
                         : compiledG && 'message' in compiledG
@@ -1835,11 +1847,12 @@ export default function ODESolverPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium">
+                  <Label id="ode-interval-label" className="text-sm font-medium">
                     {odeType === 'system' ? 'Time span: [0, ' : 'Interval: [x₀, '}
                     {tEnd}]
                   </Label>
                   <Slider
+                    aria-labelledby="ode-interval-label"
                     min={1}
                     max={50}
                     step={0.5}
@@ -1850,8 +1863,11 @@ export default function ODESolverPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium">Step size h = {stepSize}</Label>
+                  <Label id="ode-step-size-label" className="text-sm font-medium">
+                    Step size h = {stepSize}
+                  </Label>
                   <Slider
+                    aria-labelledby="ode-step-size-label"
                     min={0.001}
                     max={0.5}
                     step={0.001}
@@ -1865,9 +1881,16 @@ export default function ODESolverPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium">Numerical Method</Label>
-                  <Select value={method} onValueChange={(v) => setMethod(v as NumericalMethod)}>
-                    <SelectTrigger className="bg-background/50">
+                  <Label htmlFor="ode-method" className="text-sm font-medium">
+                    Numerical Method
+                  </Label>
+                  <Select
+                    value={method}
+                    onValueChange={(v) => {
+                      if (v === 'rk4' || v === 'euler') setMethod(v);
+                    }}
+                  >
+                    <SelectTrigger id="ode-method" className="bg-background/50">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1883,20 +1906,21 @@ export default function ODESolverPage() {
                     className="flex-1 bg-violet-600 hover:bg-violet-500 text-white border-0"
                     disabled={hasParseError}
                   >
-                    <Play className="size-4 mr-2" />
+                    <Play className="size-4 mr-2" aria-hidden="true" />
                     Solve
                   </Button>
                   <Button
                     variant="outline"
                     onClick={clearTrajectories}
+                    aria-label={tCommon('clear')}
                     className="backdrop-blur-sm bg-muted/30 border-border"
                   >
-                    <RotateCcw className="size-4" />
+                    <RotateCcw className="size-4" aria-hidden="true" />
                   </Button>
                 </div>
 
                 {error && (
-                  <p className="text-xs text-red-400 p-2 bg-red-900/20 rounded border border-red-800/30">
+                  <p className="text-xs text-red-700 dark:text-red-400 p-2 bg-red-100/60 dark:bg-red-900/20 rounded border border-red-800/30">
                     {error}
                   </p>
                 )}
@@ -1956,16 +1980,19 @@ export default function ODESolverPage() {
             <Card className="backdrop-blur-md bg-card/50 border-border">
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm flex items-center gap-2">
-                  <Layers className="size-4 text-emerald-400" />
+                  <Layers className="size-4 text-emerald-700 dark:text-emerald-400" />
                   Direction Field
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <Label className="text-sm text-muted-foreground">Show field</Label>
+                  <Label id="ode-show-field-label" className="text-sm text-muted-foreground">
+                    Show field
+                  </Label>
                   <button
                     type="button"
                     role="switch"
+                    aria-labelledby="ode-show-field-label"
                     aria-checked={showDirectionField}
                     onClick={() => setShowDirectionField((v) => !v)}
                     className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
@@ -1983,7 +2010,7 @@ export default function ODESolverPage() {
                 {showDirectionField && (
                   <>
                     <div className="space-y-1">
-                      <Label className="text-xs text-muted-foreground">
+                      <Label id="ode-field-opacity-label" className="text-xs text-muted-foreground">
                         Opacity: {Math.round(directionFieldOpacity * 100)}%
                       </Label>
                       <Slider
@@ -1993,7 +2020,7 @@ export default function ODESolverPage() {
                         value={[directionFieldOpacity]}
                         onValueChange={([v]) => setDirectionFieldOpacity(v ?? 0.4)}
                         className="py-1"
-                        aria-label="Direction field opacity"
+                        aria-labelledby="ode-field-opacity-label"
                       />
                     </div>
                     <DirectionFieldLegend />
@@ -2087,7 +2114,7 @@ export default function ODESolverPage() {
                 <CardHeader className="pb-0">
                   <div className="flex items-center justify-between">
                     <CardTitle className="flex items-center gap-2">
-                      <Activity className="size-5 text-violet-400" />
+                      <Activity className="size-5 text-violet-700 dark:text-violet-400" />
                       {odeType === 'system'
                         ? 'Phase Plane'
                         : odeType === 'first-order'
@@ -2246,46 +2273,58 @@ export default function ODESolverPage() {
         {/* EDUCATIONAL CONTENT */}
         <section className="mt-12 space-y-6">
           <div className="flex items-center gap-2 mb-4">
-            <Info className="size-5 text-blue-400" />
+            <Info className="size-5 text-blue-700 dark:text-blue-400" />
             <h2 className="text-2xl font-semibold">{t('ode.aboutTitle')}</h2>
           </div>
 
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-            <div className="group p-5 rounded-lg bg-linear-to-br/oklab from-blue-950/40 to-blue-900/40 border border-blue-500/40 hover:border-blue-400/70 transition-all duration-300 backdrop-blur-sm">
-              <h3 className="text-base font-semibold mb-2 text-blue-300">Euler Method</h3>
-              <p className="text-xs text-blue-200/80 font-mono mb-2">yₙ₊₁ = yₙ + h·f(xₙ,yₙ)</p>
-              <p className="text-xs text-blue-200/70">
+            <div className="group p-5 rounded-lg bg-linear-to-br/oklab from-blue-100/60 dark:from-blue-950/40 to-blue-100/60 dark:to-blue-900/40 border border-blue-500/40 hover:border-blue-400/70 transition-all duration-300 backdrop-blur-sm">
+              <h3 className="text-base font-semibold mb-2 text-blue-800 dark:text-blue-300">
+                Euler Method
+              </h3>
+              <p className="text-xs text-blue-800 dark:text-blue-200/80 font-mono mb-2">
+                yₙ₊₁ = yₙ + h·f(xₙ,yₙ)
+              </p>
+              <p className="text-xs text-blue-800 dark:text-blue-200/70">
                 First-order method. Global error O(h). Simple and intuitive but accumulates error
                 quickly. Good for understanding the concept.
               </p>
             </div>
 
-            <div className="group p-5 rounded-lg bg-linear-to-br/oklab from-violet-950/40 to-violet-900/40 border border-violet-500/40 hover:border-violet-400/70 transition-all duration-300 backdrop-blur-sm">
-              <h3 className="text-base font-semibold mb-2 text-violet-300">Runge-Kutta 4</h3>
-              <p className="text-xs text-violet-200/80 font-mono mb-2">
+            <div className="group p-5 rounded-lg bg-linear-to-br/oklab from-violet-100/60 dark:from-violet-950/40 to-violet-100/60 dark:to-violet-900/40 border border-violet-500/40 hover:border-violet-400/70 transition-all duration-300 backdrop-blur-sm">
+              <h3 className="text-base font-semibold mb-2 text-violet-800 dark:text-violet-300">
+                Runge-Kutta 4
+              </h3>
+              <p className="text-xs text-violet-800 dark:text-violet-200/80 font-mono mb-2">
                 Uses 4 slope evaluations per step
               </p>
-              <p className="text-xs text-violet-200/70">
+              <p className="text-xs text-violet-800 dark:text-violet-200/70">
                 Fourth-order method. Global error O(h⁴). The gold standard for general-purpose ODE
                 solving. 4 function evaluations per step, dramatically more accurate than Euler.
               </p>
             </div>
 
-            <div className="group p-5 rounded-lg bg-linear-to-br/oklab from-emerald-950/40 to-emerald-900/40 border border-emerald-500/40 hover:border-emerald-400/70 transition-all duration-300 backdrop-blur-sm">
-              <h3 className="text-base font-semibold mb-2 text-emerald-300">Phase Plane</h3>
-              <p className="text-xs text-emerald-200/80 font-mono mb-2">Plot of (x, y) over time</p>
-              <p className="text-xs text-emerald-200/70">
+            <div className="group p-5 rounded-lg bg-linear-to-br/oklab from-emerald-100/60 dark:from-emerald-950/40 to-emerald-100/60 dark:to-emerald-900/40 border border-emerald-500/40 hover:border-emerald-400/70 transition-all duration-300 backdrop-blur-sm">
+              <h3 className="text-base font-semibold mb-2 text-emerald-800 dark:text-emerald-300">
+                Phase Plane
+              </h3>
+              <p className="text-xs text-emerald-800 dark:text-emerald-200/80 font-mono mb-2">
+                Plot of (x, y) over time
+              </p>
+              <p className="text-xs text-emerald-800 dark:text-emerald-200/70">
                 For autonomous systems, the phase plane reveals long-term behavior without plotting
                 vs time. Fixed points, limit cycles, and separatrices are immediately visible.
               </p>
             </div>
 
-            <div className="group p-5 rounded-lg bg-linear-to-br/oklab from-orange-950/40 to-orange-900/40 border border-orange-500/40 hover:border-orange-400/70 transition-all duration-300 backdrop-blur-sm">
-              <h3 className="text-base font-semibold mb-2 text-orange-300">Direction Field</h3>
-              <p className="text-xs text-orange-200/80 font-mono mb-2">
+            <div className="group p-5 rounded-lg bg-linear-to-br/oklab from-orange-100/60 dark:from-orange-950/40 to-orange-100/60 dark:to-orange-900/40 border border-orange-500/40 hover:border-orange-400/70 transition-all duration-300 backdrop-blur-sm">
+              <h3 className="text-base font-semibold mb-2 text-orange-800 dark:text-orange-300">
+                Direction Field
+              </h3>
+              <p className="text-xs text-orange-800 dark:text-orange-200/80 font-mono mb-2">
                 Slope arrows at grid points
               </p>
-              <p className="text-xs text-orange-200/70">
+              <p className="text-xs text-orange-800 dark:text-orange-200/70">
                 For first-order ODEs, each arrow shows the direction of the solution at that point.
                 Solution curves are always tangent to the arrows — they cannot cross each other.
               </p>
@@ -2299,9 +2338,11 @@ export default function ODESolverPage() {
               </h3>
               <p className="text-sm text-muted-foreground mb-2">
                 A second-order ODE{' '}
-                <code className="text-violet-400 text-xs">y'' = f(x, y, y')</code> is converted to a
-                first-order system by introducing{' '}
-                <code className="text-violet-400 text-xs">v = y'</code>:
+                <code className="text-violet-700 dark:text-violet-400 text-xs">
+                  y'' = f(x, y, y')
+                </code>{' '}
+                is converted to a first-order system by introducing{' '}
+                <code className="text-violet-700 dark:text-violet-400 text-xs">v = y'</code>:
               </p>
               <div className="font-mono text-xs space-y-1 text-foreground/80 bg-muted/30 p-3 rounded">
                 <div>u' = v</div>
@@ -2316,23 +2357,25 @@ export default function ODESolverPage() {
               <h3 className="text-base font-semibold mb-3 text-foreground">Supported Syntax</h3>
               <div className="font-mono text-xs space-y-1 text-foreground/80 bg-muted/30 p-3 rounded">
                 <div>
-                  <span className="text-blue-400">x^2</span> or{' '}
-                  <span className="text-blue-400">x**2</span> — power
+                  <span className="text-blue-700 dark:text-blue-400">x^2</span> or{' '}
+                  <span className="text-blue-700 dark:text-blue-400">x**2</span> — power
                 </div>
                 <div>
-                  <span className="text-blue-400">sin, cos, tan</span> — trig
+                  <span className="text-blue-700 dark:text-blue-400">sin, cos, tan</span> — trig
                 </div>
                 <div>
-                  <span className="text-blue-400">exp, ln, log</span> — exponential
+                  <span className="text-blue-700 dark:text-blue-400">exp, ln, log</span> —
+                  exponential
                 </div>
                 <div>
-                  <span className="text-blue-400">sqrt, abs, sign</span> — misc
+                  <span className="text-blue-700 dark:text-blue-400">sqrt, abs, sign</span> — misc
                 </div>
                 <div>
-                  <span className="text-blue-400">pi, e</span> — constants
+                  <span className="text-blue-700 dark:text-blue-400">pi, e</span> — constants
                 </div>
                 <div>
-                  <span className="text-blue-400">sinh, cosh, tanh</span> — hyperbolic
+                  <span className="text-blue-700 dark:text-blue-400">sinh, cosh, tanh</span> —
+                  hyperbolic
                 </div>
               </div>
             </div>

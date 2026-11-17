@@ -1,7 +1,10 @@
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { routing } from '@/i18n/routing';
+import { TOPICS } from '@/lib/learn/topics';
 import { APP_URL } from './[locale]/seo';
-import sitemap from './sitemap';
+import sitemap, { PRIVATE_ROUTES } from './sitemap';
 
 describe('sitemap', () => {
   const entries = sitemap();
@@ -28,6 +31,49 @@ describe('sitemap', () => {
     for (const e of entries) {
       expect(e.url.endsWith('/algorithms/crypto')).toBe(false);
       expect(e.url.endsWith('/algorithms/graphs')).toBe(false);
+    }
+  });
+
+  it('lists every static page or names it in PRIVATE_ROUTES', () => {
+    const pages: string[] = [];
+    const walk = (dir: string, route: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isFile() && entry.name === 'page.tsx') pages.push(route);
+        else if (entry.isDirectory() && !entry.name.startsWith('[')) {
+          walk(join(dir, entry.name), `${route}/${entry.name}`);
+        }
+      }
+    };
+    walk(join(__dirname, '[locale]'), '');
+    expect(pages.length).toBeGreaterThan(30);
+
+    const listedPaths = new Set(
+      entries.map((e) => e.url.replace(`${APP_URL}/${routing.defaultLocale}`, '')),
+    );
+    const privateRoutes: readonly string[] = PRIVATE_ROUTES;
+    for (const route of pages) {
+      const listed = listedPaths.has(route);
+      const priv = privateRoutes.includes(route);
+      expect({ route, exactlyOne: listed !== priv }).toEqual({ route, exactlyOne: true });
+    }
+  });
+
+  it('lists no private route', () => {
+    for (const e of entries) {
+      for (const route of PRIVATE_ROUTES) expect(e.url.endsWith(route)).toBe(false);
+    }
+  });
+
+  it('lists every learn topic in every locale with alternates', () => {
+    expect(TOPICS.length).toBeGreaterThan(0);
+    for (const { slug } of TOPICS) {
+      for (const locale of routing.locales) {
+        const entry = entries.find((e) => e.url === `${APP_URL}/${locale}/learn/${slug}`);
+        expect(entry).toBeDefined();
+        const languages = entry?.alternates?.languages as Record<string, string> | undefined;
+        expect(languages?.[locale]).toBe(`${APP_URL}/${locale}/learn/${slug}`);
+        expect(languages?.['x-default']).toBe(`${APP_URL}/${routing.defaultLocale}/learn/${slug}`);
+      }
     }
   });
 

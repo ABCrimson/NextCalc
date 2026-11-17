@@ -629,7 +629,6 @@
       "incorrectTitle": "Not quite right",
       "incorrectMessage": "Review your work and try again. Consider requesting a hint if you are stuck.",
       "checkAnswer": "Check Answer",
-      "checkAnswerAria": "Check answer",
       "clear": "Clear",
       "clearAria": "Clear answer",
       "solutionSteps": "Solution Steps",
@@ -761,6 +760,33 @@
     "loadingEditor": "Loading worksheet editor...",
     "collab": {
       "you": "you"
+    },
+    "limits": {
+      "cells": "This worksheet already has {max, number} cells, the most it can save. Delete a cell to add another.",
+      "bindingName": "A variable name can be at most {max, number} characters long."
+    },
+    "cellKind": {
+      "math": "Math",
+      "text": "Text",
+      "plot": "Plot",
+      "simulation": "Simulation"
+    },
+    "cellPosition": "{kind} cell {index, number} of {total, number}",
+    "empty": {
+      "title": "Your worksheet is empty",
+      "description": "Add cells to start computing. Math cells evaluate expressions and share variables with subsequent cells.",
+      "label": {
+        "math": "Math cell",
+        "text": "Text cell",
+        "plot": "Plot cell",
+        "simulation": "Simulation cell"
+      },
+      "add": {
+        "math": "Add a math cell",
+        "text": "Add a text cell",
+        "plot": "Add a plot cell",
+        "simulation": "Add a simulation cell"
+      }
     }
   },
   "settings": {
@@ -1173,7 +1199,7 @@
       "webgpuBullet3": "32-bit mulmod with 16-bit split to avoid WGSL overflow",
       "webgpuBullet4": "Square-and-multiply modular exponentiation in WGSL",
       "webgpuBullet5": "GPU storage buffer readback via <code>mapAsync</code>",
-      "cpuBullet1": "Pure TypeScript BigInt square-and-multiply",
+      "cpuBullet1": "TypeScript 32-bit square-and-multiply, the same algorithm as the GPU kernel",
       "cpuBullet2": "Sequential evaluation — one round at a time",
       "cpuBullet3": "Identical correctness, used for timing comparison",
       "cpuBullet4": "Auto-activated when WebGPU adapter unavailable",
@@ -1186,7 +1212,9 @@
         "mpc": "Secure Multi-Party Computation",
         "rollups": "zkRollup Layer-2 Scaling",
         "verifiableComputation": "Verifiable Computation"
-      }
+      },
+      "timingBasis": "Times are wall-clock from submit to result map for the GPU, and the same 32-bit algorithm run on the CPU; GPU setup and pipeline compilation are excluded.",
+      "kernelTime": "GPU kernel"
     },
     "landing": {
       "transformers": {
@@ -1269,7 +1297,8 @@
         "visited": "visited",
         "path": "on path",
         "start": "start",
-        "end": "end"
+        "end": "end",
+        "frontier": "on the frontier"
       }
     },
     "pageRankGraph": {
@@ -1278,7 +1307,13 @@
     },
     "pageRankExplorer": {
       "removeNode": "Remove node {label}",
-      "recompute": "Recompute ranks"
+      "recompute": "Recompute ranks",
+      "selected": "Selected: {label}",
+      "linkTarget": "Link to…",
+      "addLink": "Add link",
+      "outgoingLinks": "Outgoing links",
+      "removeLink": "Remove link to {label}",
+      "noOutgoingLinks": "No outgoing links"
     },
     "zkpDemo": {
       "toggleSecret": "Show or hide the secret",
@@ -1309,15 +1344,15 @@
     "player": {
       "play": "Play",
       "pause": "Pause",
-      "speed": "Speed",
-      "speedValue": "{ms} ms",
       "progress": "Progress",
       "stepOf": "Step {current} of {total}",
       "controls": "Controls",
       "statistics": "Statistics",
       "status": "Algorithm status",
       "graphPreset": "Graph preset",
-      "interactiveVisualization": "Interactive visualization"
+      "interactiveVisualization": "Interactive visualization",
+      "stepDelay": "Step delay",
+      "stepDelayValue": "{ms} ms per step"
     },
     "transformer": {
       "title": "Transformer Attention Visualizer",
@@ -1408,6 +1443,16 @@
           "keyboard": "<strong>Keyboard shortcut:</strong> Press Enter in the sentence field to tokenize. Hover or focus any heatmap cell to highlight that query’s attention arcs in the flow diagram."
         }
       }
+    },
+    "legend": {
+      "label": "Node states",
+      "unvisited": "Unvisited",
+      "frontier": "Frontier (waiting)",
+      "current": "Current",
+      "visited": "Visited",
+      "path": "On path",
+      "start": "Start",
+      "end": "End"
     }
   },
   "symbolic": {
@@ -1786,6 +1831,14 @@
             "title": "Classify as a higher-degree polynomial",
             "detail": "The equation has degree 4 or higher, so numerical root-finding is used instead of a closed-form formula."
           }
+        },
+        "rootExcluded": {
+          "title": "Exclude a root outside the domain",
+          "detail": "Substituting {variable} = {root} into the original equation leaves it undefined, so it is not a solution."
+        },
+        "rootRejected": {
+          "title": "Reject a root that fails the check",
+          "detail": "Substituting {variable} = {root} into the original equation leaves the two sides unequal, so it is not a solution."
         }
       },
       "linear": {
@@ -3435,7 +3488,6 @@
     "installDescription": "Get quick access and work offline",
     "dismissLabel": "Dismiss install prompt",
     "dismissTitle": "Dismiss (Escape)",
-    "installAriaLabel": "Install NextCalc Pro as an app",
     "installing": "Installing...",
     "installingAnnouncement": "Installing NextCalc Pro...",
     "benefitOffline": "Works offline",
@@ -3537,7 +3589,6 @@
     "verifiedNumerically": "Verified numerically"
   },
   "commandPalette": {
-    "trigger": "Open command palette (Ctrl+K)",
     "triggerLabel": "Search...",
     "title": "Command palette",
     "description": "Search pages, calculator actions, and recent calculations",
@@ -3696,8 +3747,6 @@
       "searchAria": "Search formulas by name, description, or tag",
       "clearSearch": "Clear search",
       "categories": "Categories",
-      "filterBy": "Filter by {category}",
-      "filterByActive": "Filter by {category}, currently active",
       "summary": "Showing <strong>{shown}</strong> of {total} formulas",
       "summaryInCategories": "Showing <strong>{shown}</strong> of {total} formulas in <strong>{categories}</strong> {categories, plural, one {category} other {categories}}",
       "filteredResults": "Filtered Results",
@@ -3710,7 +3759,6 @@
       "tipAria": "Tip",
       "tipTitle": "Using This Library",
       "tipBody": "Click any formula card to copy its plain-text expression to the clipboard — ready to paste into the calculator, worksheet, or your own notes. Use the search box to find formulas by name, description, or keyword (e.g. “quadratic”, “Bayes”, or “determinant”). Category chips let you narrow down to a specific branch of mathematics or physics.",
-      "cardAria": "{name}: {description}. Click to copy expression.",
       "copied": "Copied!"
     },
     "items": {
@@ -4060,8 +4108,6 @@
     "calculating": "Calculating...",
     "calculateDerivative": "Calculate d/d{variable}",
     "calculateIntegral": "Calculate ∫ d{variable}",
-    "derivativeAriaLabel": "Calculate derivative of {expression} with respect to {variable}",
-    "integralAriaLabel": "Calculate integral of {expression} with respect to {variable}",
     "differentiateFailed": "Failed to differentiate expression",
     "integrateFailed": "Failed to integrate expression",
     "calculationResult": "Calculation result",
@@ -4122,8 +4168,7 @@
     "columnsAria": "Number of columns in matrix {label}",
     "cellAria": "{label} row {row} column {col}",
     "reset": {
-      "button": "Reset to Identity",
-      "aria": "Reset matrices to identity"
+      "button": "Reset to Identity"
     },
     "operations": {
       "heading": "Operations",
@@ -4153,11 +4198,11 @@
       "frobenius": "Frobenius norm ||A||_F",
       "condition": "κ(A) - Numerical stability measure",
       "conditionNeedsSquare": "Condition number requires square matrix",
-      "qr": "QR decomposition (returns Q matrix)",
-      "lu": "LU decomposition (returns L matrix)",
+      "qr": "QR decomposition A = QR (shows Q and R)",
+      "lu": "LU decomposition PA = LU (shows P, L and U)",
       "luNeedsSquare": "LU requires square matrix",
       "gramSchmidt": "Gram-Schmidt orthogonalization",
-      "eigenvalue": "Dominant eigenvalue via power iteration",
+      "eigenvalue": "Eigenvalues of largest modulus, via the QR algorithm",
       "eigenvalueNeedsSquare": "Eigenvalues require square matrix",
       "nullspace": "Nullspace basis vectors",
       "columnSpace": "Column space basis vectors"
@@ -4170,17 +4215,18 @@
       "copyTo": "Copy Result To",
       "copyToClipboard": "Copy to Clipboard",
       "matrixAria": "Result matrix",
-      "latex": "LaTeX Representation"
+      "latex": "LaTeX Representation",
+      "nullBasis": "Basis of the null space",
+      "columnBasis": "Basis of the column space",
+      "basisVector": "Basis vector {index} of {count}"
     },
     "errors": {
       "operationFailed": "Operation failed",
-      "copyFailed": "Failed to copy to clipboard",
-      "invalidBasis": "Invalid basis"
+      "copyFailed": "Failed to copy to clipboard"
     },
     "latex": {
       "nullspaceTrivial": "Nullspace: trivial (only the zero vector)",
-      "columnSpaceEmpty": "Column space: empty",
-      "basisVector": "Basis vector 1 of {count}"
+      "columnSpaceEmpty": "Column space: empty"
     },
     "help": {
       "title": "Matrix Operations Guide",
@@ -4203,12 +4249,12 @@
       "decompositions": {
         "heading": "Matrix Decompositions",
         "qr": "<strong>QR Decomposition QR(A):</strong> Factorizes A = QR where Q is orthogonal (Q<sup>T</sup>Q = I) and R is upper triangular. Used for solving least squares problems and eigenvalue algorithms.",
-        "lu": "<strong>LU Decomposition LU(A):</strong> Factorizes A = PLU where P is permutation, L is lower triangular, U is upper triangular. Efficient for solving linear systems. Only for square matrices.",
+        "lu": "<strong>LU Decomposition LU(A):</strong> Factorizes PA = LU where P is permutation, L is lower triangular, U is upper triangular. Efficient for solving linear systems. Only for square matrices.",
         "gramSchmidt": "<strong>Gram-Schmidt GS(A):</strong> Orthogonalizes column vectors of A using classical Gram-Schmidt process. Produces orthonormal basis for column space."
       },
       "eigen": {
         "heading": "Eigenvalues & Eigenvectors",
-        "eigenvalue": "<strong>Eigenvalue λ(A):</strong> Computes dominant eigenvalue using power iteration method. For square matrices only. Converges to eigenvalue with largest absolute value. λv = Av for eigenvector v."
+        "eigenvalue": "<strong>Eigenvalue λ(A):</strong> Computes every eigenvalue with the QR algorithm and shows those of largest modulus, real or complex (for example 1 and -1, or ±i). Square matrices only. λv = Av for eigenvector v."
       },
       "subspaces": {
         "heading": "Subspaces",
@@ -4269,7 +4315,8 @@
       "divisionByZero": "Cannot divide by zero",
       "zeroPower": "0 raised to a power whose real part is not positive is undefined",
       "calculation": "Calculation error",
-      "logOfZero": "The logarithm of zero is undefined"
+      "logOfZero": "The logarithm of zero is undefined",
+      "overflow": "The result overflows: its magnitude is too large to show."
     },
     "result": {
       "heading": "Result",

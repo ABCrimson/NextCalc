@@ -102,20 +102,22 @@ export interface PowerSpectralDensity {
 /**
  * Fast Fourier Transform using Cooley-Tukey algorithm
  *
- * Computes the Discrete Fourier Transform using the divide-and-conquer FFT algorithm.
- * Input length must be a power of 2 (will zero-pad if necessary).
+ * Returns the exact length-N Discrete Fourier Transform of the input, for any N:
+ * power-of-two lengths run an iterative radix-2 Cooley-Tukey kernel, every other
+ * length runs Bluestein's chirp-z algorithm on top of it. The result has N bins at
+ * `k * sampleRate / N`; nothing is padded unless `options.padTo` asks for it.
  *
  * Time Complexity: O(n log n)
  * Space Complexity: O(n)
  *
- * Algorithm:
- * 1. Divide signal into even and odd indexed samples
- * 2. Recursively compute FFT of each half
- * 3. Combine using twiddle factors: W_N^k = e^(-2πik/N)
- *
- * @param signal - Input signal (real values)
+ * @param signal - Input signal (real values), at least one sample
  * @param sampleRate - Sample rate in Hz (default: 1.0)
+ * @param options - `padTo`: zero-pad the signal to exactly this length before the
+ *   transform (bins then sit at `k * sampleRate / padTo`). Must be an integer
+ *   no smaller than `signal.length`, otherwise a `RangeError` is thrown.
  * @returns FFT result with magnitude, phase, and frequency bins
+ * @throws Error when the signal is empty
+ * @throws RangeError when `padTo` is not an integer or is below `signal.length`
  *
  * @example
  * // Analyze a 440 Hz sine wave sampled at 8000 Hz
@@ -127,27 +129,36 @@ export interface PowerSpectralDensity {
  * const peakIdx = result.magnitude.indexOf(Math.max(...result.magnitude));
  * console.log(`Peak at ${result.frequencies[peakIdx]} Hz`);
  */
-export function fft(signal: number[], sampleRate = 1.0): FFTResult {
+export function fft(
+  signal: number[],
+  sampleRate = 1.0,
+  options?: { readonly padTo?: number },
+): FFTResult {
   // Validate input
   if (signal.length === 0) {
     throw new Error('Input signal cannot be empty');
   }
 
-  // Ensure length is power of 2 (zero-pad if necessary)
-  const n = nextPowerOfTwo(signal.length);
-  const paddedSignal = [...signal, ...Array(n - signal.length).fill(0)];
+  const padTo = options?.padTo;
+  if (padTo !== undefined && (!Number.isInteger(padTo) || padTo < signal.length)) {
+    throw new RangeError(
+      `padTo must be an integer >= the signal length (${signal.length}), got ${padTo}`,
+    );
+  }
+  const n = padTo ?? signal.length;
 
-  // Convert to complex numbers
-  const complexSignal: ComplexSample[] = paddedSignal.map((x) => ({ real: x, imag: 0 }));
-
-  // Perform FFT
-  const result = fftComplex(complexSignal);
+  const reIn = new Float64Array(n);
+  for (let i = 0; i < signal.length; i++) {
+    reIn[i] = signal[i]!;
+  }
+  const { re, im } = fftTyped(reIn, new Float64Array(n));
 
   // Extract components
-  const real = result.map((c) => c.real);
-  const imag = result.map((c) => c.imag);
-  const magnitude = result.map((c) => Math.sqrt(c.real * c.real + c.imag * c.imag));
-  const phase = result.map((c) => Math.atan2(c.imag, c.real));
+  const real = Array.from(re);
+  const imag = Array.from(im);
+  // re and im are the two halves of one length-N transform, so imag[k] exists for every index k of real.
+  const magnitude = real.map((r, k) => Math.sqrt(r * r + imag[k]! * imag[k]!));
+  const phase = real.map((r, k) => Math.atan2(imag[k]!, r));
 
   // Generate frequency bins
   const frequencies = Array.from({ length: n }, (_, k) => (k * sampleRate) / n);
@@ -363,22 +374,15 @@ function fftRadix2(reIn: Float64Array, imIn: Float64Array): { re: Float64Array; 
 }
 
 /**
- * Real-signal fast path: zero-pads a real signal to the next power of two
- * and runs the typed-array FFT core directly, skipping the ComplexSample[]
- * boxing that `fft()`/`fftComplex()` do for their public API.
+ * Real-signal fast path: runs the typed-array FFT core on a real signal at its
+ * exact length, skipping the ComplexSample[] boxing of `fftComplex()`.
  *
  * @param signal - Real-valued input signal
- * @returns Real and imaginary parts of the transformed (zero-padded) signal
+ * @returns Real and imaginary parts of the length-N transform
  */
 function fftRealTyped(signal: number[]): { re: Float64Array; im: Float64Array } {
-  const n = nextPowerOfTwo(signal.length);
-  const reIn = new Float64Array(n);
-  for (let i = 0; i < signal.length; i++) {
-    reIn[i] = signal[i]!;
-  }
-  const imIn = new Float64Array(n); // Zero-initialized
-
-  return fftTyped(reIn, imIn);
+  const reIn = Float64Array.from(signal);
+  return fftTyped(reIn, new Float64Array(signal.length));
 }
 
 /**
@@ -696,8 +700,8 @@ function generateWindow(n: number, windowType: WindowFunction, symmetric: boolea
 /**
  * Compute Power Spectral Density
  *
- * Estimates power distribution across frequencies using Welch's method
- * (averaged periodograms with overlapping segments).
+ * Estimates the power distribution across frequencies with one windowed
+ * periodogram of the whole signal (no segmenting or averaging).
  *
  * PSD[k] = |X[k]|² / (Fs * N)
  *
@@ -705,6 +709,7 @@ function generateWindow(n: number, windowType: WindowFunction, symmetric: boolea
  * @param sampleRate - Sample rate in Hz
  * @param windowType - Window function to apply (periodic form)
  * @returns Power spectral density
+ * @throws Error when the signal is empty
  *
  * @example
  * const psd = powerSpectralDensity(signal, 1000, 'hamming');
@@ -715,6 +720,10 @@ export function powerSpectralDensity(
   sampleRate = 1.0,
   windowType: WindowFunction = 'hann',
 ): PowerSpectralDensity {
+  if (signal.length === 0) {
+    throw new Error('Input signal cannot be empty');
+  }
+
   // Apply the periodic window form (denominator N), the correct one for spectral estimation
   const windowed = applyWindow(signal, windowType, false);
 

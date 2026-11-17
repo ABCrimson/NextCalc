@@ -16,6 +16,7 @@ export async function generateMetadata({
   return {
     title: t('newDiscussion'),
     description: t('newDiscussionSubtitle'),
+    robots: { index: false, follow: false },
   };
 }
 

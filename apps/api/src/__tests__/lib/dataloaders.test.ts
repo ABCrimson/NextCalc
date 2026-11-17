@@ -134,7 +134,7 @@ function makeWorksheet(id: string, overrides: Record<string, unknown> = {}) {
     id,
     title: `Worksheet ${id}`,
     description: null,
-    content: { cells: [] },
+    content: [],
     visibility: 'PRIVATE' as const,
     folderId: null,
     userId: 'user1',

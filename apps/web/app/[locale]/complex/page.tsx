@@ -104,19 +104,26 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
           {/* Feature badges */}
           <div className="flex flex-wrap gap-2 mt-4">
             {[
-              { label: t('badge.rectPolar'), color: '264' },
-              { label: t('badge.argand'), color: '300' },
-              { label: t('badge.latex'), color: '155' },
-              { label: t('badge.history'), color: '30' },
-            ].map(({ label, color }) => (
+              {
+                label: t('badge.rectPolar'),
+                tone: 'bg-accent-plot/10 border-accent-plot/35 text-accent-plot-fg',
+              },
+              {
+                label: t('badge.argand'),
+                tone: 'bg-accent-symbolic/10 border-accent-symbolic/35 text-accent-symbolic-fg',
+              },
+              {
+                label: t('badge.latex'),
+                tone: 'bg-accent-solver/10 border-accent-solver/35 text-accent-solver-fg',
+              },
+              {
+                label: t('badge.history'),
+                tone: 'bg-accent-units/10 border-accent-units/35 text-accent-units-fg',
+              },
+            ].map(({ label, tone }) => (
               <span
                 key={label}
-                className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium border"
-                style={{
-                  background: `oklch(0.65 0.18 ${color} / 0.10)`,
-                  borderColor: `oklch(0.65 0.18 ${color} / 0.35)`,
-                  color: `oklch(0.78 0.18 ${color})`,
-                }}
+                className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium border ${tone}`}
               >
                 {label}
               </span>
@@ -148,7 +155,7 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
               className="group relative p-6 rounded-xl overflow-hidden border transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5"
               style={{
                 background:
-                  'linear-gradient(135deg, oklch(0.18 0.03 264 / 0.5), oklch(0.16 0.025 264 / 0.4))',
+                  'linear-gradient(135deg, light-dark(oklch(0.65 0.22 264 / 0.06), oklch(0.18 0.03 264 / 0.5)), light-dark(oklch(0.65 0.22 264 / 0.03), oklch(0.16 0.025 264 / 0.4)))',
                 borderColor: 'oklch(0.65 0.22 264 / 0.4)',
                 boxShadow: '0 0 20px oklch(0.55 0.27 264 / 0.15)',
               }}
@@ -175,17 +182,23 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
                       boxShadow: '0 0 8px oklch(0.65 0.22 264 / 0.8)',
                     }}
                   />
-                  <h3 className="text-lg font-semibold" style={{ color: 'oklch(0.78 0.18 264)' }}>
+                  <h3
+                    className="text-lg font-semibold"
+                    style={{ color: 'light-dark(oklch(0.48 0.14 264), oklch(0.78 0.18 264))' }}
+                  >
                     {t('binaryOps')}
                   </h3>
                 </div>
-                <ul className="text-sm space-y-1.5" style={{ color: 'oklch(0.75 0.08 264)' }}>
+                <ul
+                  className="text-sm space-y-1.5"
+                  style={{ color: 'light-dark(oklch(0.45 0.06 264), oklch(0.75 0.08 264))' }}
+                >
                   <li className="flex items-center gap-2">
                     <span
                       className="font-mono text-xs px-1.5 py-0.5 rounded"
                       style={{
                         background: 'oklch(0.65 0.22 264 / 0.15)',
-                        color: 'oklch(0.80 0.18 264)',
+                        color: 'light-dark(oklch(0.48 0.14 264), oklch(0.80 0.18 264))',
                       }}
                     >
                       +
@@ -197,7 +210,7 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
                       className="font-mono text-xs px-1.5 py-0.5 rounded"
                       style={{
                         background: 'oklch(0.65 0.22 264 / 0.15)',
-                        color: 'oklch(0.80 0.18 264)',
+                        color: 'light-dark(oklch(0.48 0.14 264), oklch(0.80 0.18 264))',
                       }}
                     >
                       &minus;
@@ -209,7 +222,7 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
                       className="font-mono text-xs px-1.5 py-0.5 rounded"
                       style={{
                         background: 'oklch(0.65 0.22 264 / 0.15)',
-                        color: 'oklch(0.80 0.18 264)',
+                        color: 'light-dark(oklch(0.48 0.14 264), oklch(0.80 0.18 264))',
                       }}
                     >
                       &times;
@@ -221,7 +234,7 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
                       className="font-mono text-xs px-1.5 py-0.5 rounded"
                       style={{
                         background: 'oklch(0.65 0.22 264 / 0.15)',
-                        color: 'oklch(0.80 0.18 264)',
+                        color: 'light-dark(oklch(0.48 0.14 264), oklch(0.80 0.18 264))',
                       }}
                     >
                       &divide;
@@ -233,7 +246,7 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
                       className="font-mono text-xs px-1.5 py-0.5 rounded"
                       style={{
                         background: 'oklch(0.65 0.22 264 / 0.15)',
-                        color: 'oklch(0.80 0.18 264)',
+                        color: 'light-dark(oklch(0.48 0.14 264), oklch(0.80 0.18 264))',
                       }}
                     >
                       ^
@@ -249,7 +262,7 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
               className="group relative p-6 rounded-xl overflow-hidden border transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5"
               style={{
                 background:
-                  'linear-gradient(135deg, oklch(0.18 0.03 300 / 0.5), oklch(0.16 0.025 300 / 0.4))',
+                  'linear-gradient(135deg, light-dark(oklch(0.65 0.22 300 / 0.06), oklch(0.18 0.03 300 / 0.5)), light-dark(oklch(0.65 0.22 300 / 0.03), oklch(0.16 0.025 300 / 0.4)))',
                 borderColor: 'oklch(0.63 0.20 300 / 0.4)',
                 boxShadow: '0 0 20px oklch(0.58 0.22 300 / 0.15)',
               }}
@@ -276,11 +289,17 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
                       boxShadow: '0 0 8px oklch(0.63 0.20 300 / 0.8)',
                     }}
                   />
-                  <h3 className="text-lg font-semibold" style={{ color: 'oklch(0.78 0.16 300)' }}>
+                  <h3
+                    className="text-lg font-semibold"
+                    style={{ color: 'light-dark(oklch(0.48 0.14 300), oklch(0.78 0.16 300))' }}
+                  >
                     {t('unaryFunctions')}
                   </h3>
                 </div>
-                <ul className="text-sm space-y-1.5" style={{ color: 'oklch(0.75 0.08 300)' }}>
+                <ul
+                  className="text-sm space-y-1.5"
+                  style={{ color: 'light-dark(oklch(0.45 0.06 300), oklch(0.75 0.08 300))' }}
+                >
                   <li>{t('unary.conjNeg')}</li>
                   <li>{t('unary.modArg')}</li>
                   <li>{t('unary.sqrt')}</li>
@@ -295,7 +314,7 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
               className="group relative p-6 rounded-xl overflow-hidden border transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5"
               style={{
                 background:
-                  'linear-gradient(135deg, oklch(0.18 0.03 155 / 0.5), oklch(0.16 0.025 155 / 0.4))',
+                  'linear-gradient(135deg, light-dark(oklch(0.65 0.22 155 / 0.06), oklch(0.18 0.03 155 / 0.5)), light-dark(oklch(0.65 0.22 155 / 0.03), oklch(0.16 0.025 155 / 0.4)))',
                 borderColor: 'oklch(0.65 0.18 155 / 0.4)',
                 boxShadow: '0 0 20px oklch(0.65 0.18 155 / 0.15)',
               }}
@@ -322,11 +341,17 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
                       boxShadow: '0 0 8px oklch(0.65 0.18 155 / 0.8)',
                     }}
                   />
-                  <h3 className="text-lg font-semibold" style={{ color: 'oklch(0.78 0.15 155)' }}>
+                  <h3
+                    className="text-lg font-semibold"
+                    style={{ color: 'light-dark(oklch(0.48 0.14 155), oklch(0.78 0.15 155))' }}
+                  >
                     {t('numberForms')}
                   </h3>
                 </div>
-                <ul className="text-sm space-y-1.5" style={{ color: 'oklch(0.75 0.07 155)' }}>
+                <ul
+                  className="text-sm space-y-1.5"
+                  style={{ color: 'light-dark(oklch(0.45 0.06 155), oklch(0.75 0.07 155))' }}
+                >
                   <li>{t('forms.rect')}</li>
                   <li>{t('forms.polar')}</li>
                   <li>{t('forms.exp')}</li>
@@ -341,7 +366,7 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
               className="group relative p-6 rounded-xl overflow-hidden border transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5"
               style={{
                 background:
-                  'linear-gradient(135deg, oklch(0.18 0.03 30 / 0.5), oklch(0.16 0.025 30 / 0.4))',
+                  'linear-gradient(135deg, light-dark(oklch(0.65 0.22 30 / 0.06), oklch(0.18 0.03 30 / 0.5)), light-dark(oklch(0.65 0.22 30 / 0.03), oklch(0.16 0.025 30 / 0.4)))',
                 borderColor: 'oklch(0.65 0.20 30 / 0.4)',
                 boxShadow: '0 0 20px oklch(0.65 0.20 30 / 0.15)',
               }}
@@ -368,11 +393,17 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
                       boxShadow: '0 0 8px oklch(0.65 0.20 30 / 0.8)',
                     }}
                   />
-                  <h3 className="text-lg font-semibold" style={{ color: 'oklch(0.78 0.16 30)' }}>
+                  <h3
+                    className="text-lg font-semibold"
+                    style={{ color: 'light-dark(oklch(0.48 0.14 30), oklch(0.78 0.16 30))' }}
+                  >
                     {t('argandDiagram')}
                   </h3>
                 </div>
-                <ul className="text-sm space-y-1.5" style={{ color: 'oklch(0.75 0.07 30)' }}>
+                <ul
+                  className="text-sm space-y-1.5"
+                  style={{ color: 'light-dark(oklch(0.45 0.06 30), oklch(0.75 0.07 30))' }}
+                >
                   <li>{t('argand.svg')}</li>
                   <li>{t('argand.vectors')}</li>
                   <li>{t('argand.projections')}</li>
@@ -433,7 +464,7 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
                 key={label}
                 className="group relative p-4 rounded-xl border transition-all duration-200 hover:scale-[1.005]"
                 style={{
-                  background: `linear-gradient(135deg, oklch(0.18 0.02 ${accent} / 0.3), oklch(0.14 0.015 250 / 0.6))`,
+                  background: `linear-gradient(135deg, light-dark(oklch(0.65 0.18 ${accent} / 0.05), oklch(0.18 0.02 ${accent} / 0.3)), light-dark(transparent, oklch(0.14 0.015 250 / 0.6)))`,
                   borderColor: `oklch(0.65 0.18 ${accent} / 0.25)`,
                 }}
               >
@@ -441,7 +472,9 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
                   <div className="flex-1 min-w-0">
                     <span
                       className="text-xs font-semibold uppercase tracking-wider"
-                      style={{ color: `oklch(0.75 0.18 ${accent})` }}
+                      style={{
+                        color: `light-dark(oklch(0.48 0.14 ${accent}), oklch(0.75 0.18 ${accent}))`,
+                      }}
                     >
                       {label}
                     </span>
@@ -450,7 +483,9 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
                   <div className="text-right">
                     <p
                       className="font-mono text-sm font-bold"
-                      style={{ color: `oklch(0.82 0.18 ${accent})` }}
+                      style={{
+                        color: `light-dark(oklch(0.48 0.14 ${accent}), oklch(0.82 0.18 ${accent}))`,
+                      }}
                     >
                       = {result}
                     </p>
@@ -480,7 +515,7 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
             className="relative p-6 rounded-xl border overflow-hidden"
             style={{
               background:
-                'linear-gradient(135deg, oklch(0.18 0.025 264 / 0.4), oklch(0.16 0.02 300 / 0.3))',
+                'linear-gradient(135deg, light-dark(oklch(0.65 0.22 264 / 0.06), oklch(0.18 0.025 264 / 0.4)), light-dark(oklch(0.65 0.22 300 / 0.03), oklch(0.16 0.02 300 / 0.3)))',
               borderColor: 'oklch(0.60 0.18 264 / 0.3)',
             }}
           >
@@ -514,8 +549,17 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
                   body: t('tip.results'),
                 },
               ].map(({ title, body }) => (
-                <p key={title} className="text-sm" style={{ color: 'oklch(0.75 0.05 264)' }}>
-                  <strong style={{ color: 'oklch(0.82 0.15 264)' }}>{title}:</strong> {body}
+                <p
+                  key={title}
+                  className="text-sm"
+                  style={{ color: 'light-dark(oklch(0.45 0.06 264), oklch(0.75 0.05 264))' }}
+                >
+                  <strong
+                    style={{ color: 'light-dark(oklch(0.48 0.14 264), oklch(0.82 0.15 264))' }}
+                  >
+                    {title}:
+                  </strong>{' '}
+                  {body}
                 </p>
               ))}
             </div>

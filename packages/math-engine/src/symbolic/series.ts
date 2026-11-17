@@ -259,7 +259,9 @@ export function maclaurinSeries(
  * Returns pre-computed series for elementary functions for better
  * performance and exactness.
  *
- * @param functionName - Name of the function
+ * @param functionName - Name of the function; 'log1p' yields the series of
+ *   ln(1+x) (radius 1). 'ln' and 'log' return null: ln(x) has no Maclaurin
+ *   series, so callers expand it with taylorSeries around a centre a > 0.
  * @param variable - Variable name
  * @param config - Expansion configuration
  * @returns Series expansion or null if not a known function
@@ -287,9 +289,8 @@ export function getKnownSeries(
       return getCosineSeries(variable, terms);
     case 'exp':
       return getExponentialSeries(variable, terms);
-    case 'ln':
-    case 'log':
-      return getLogarithmSeries(variable, terms);
+    case 'log1p':
+      return getLog1pSeries(variable, terms);
     case 'tan':
       return getTangentSeries(variable, terms);
     case 'sec':
@@ -455,10 +456,10 @@ function getExponentialSeries(variable: string, terms: number): SeriesResult {
 }
 
 /**
- * Natural logarithm series: ln(1+x) = x - x^2/2 + x^3/3 - x^4/4 + ...
- * Valid for |x| < 1
+ * Maclaurin series of ln(1+x) = x - x^2/2 + x^3/3 - x^4/4 + ...
+ * Valid for |x| < 1 (radius of convergence 1).
  */
-function getLogarithmSeries(variable: string, terms: number): SeriesResult {
+function getLog1pSeries(variable: string, terms: number): SeriesResult {
   const seriesTerms: ExpressionNode[] = [];
   const x = createSymbolNode(variable);
 
@@ -1307,8 +1308,8 @@ function evaluateAtPoint(expr: ExpressionNode, variable: string, point: number):
       if (typeof val === 'number') return val;
     }
   } catch {
-    // simplify() rejects some constant expressions (e.g. a division by
-    // zero); the numerical evaluator below still reports them as ±∞/NaN.
+    // simplify() may reject or leave unfolded some constant expressions (e.g.
+    // a division by zero); the numerical evaluator below reports them as ±∞/NaN.
   }
 
   // Fallback: use numerical evaluator for cases where simplify
@@ -1420,7 +1421,13 @@ function estimateRadiusOfConvergence(
     if (!arg) return undefined;
 
     // For f(g(x)), if g(x) = x and center = 0, use known values
-    if (isSymbolNode(arg) && arg.name === variable && center === 0) {
+    if (isSymbolNode(arg) && arg.name === variable) {
+      // ln(x) = ln a + sum (-1)^(k+1) (x-a)^k / (k a^k): the nearest
+      // singularity is the branch point 0, at distance a.
+      if (expr.fn === 'ln' || expr.fn === 'log') {
+        return center > 0 ? center : undefined;
+      }
+      if (center !== 0) return undefined;
       switch (expr.fn) {
         case 'sin':
         case 'cos':
@@ -1428,9 +1435,6 @@ function estimateRadiusOfConvergence(
         case 'sinh':
         case 'cosh':
           return Infinity;
-        case 'ln':
-        case 'log':
-          return 1; // for ln(1+x)
         case 'tan':
         case 'sec':
         case 'tanh':
@@ -1454,92 +1458,22 @@ function estimateRadiusOfConvergence(
 /**
  * Generate a LaTeX representation of a series from its term AST nodes.
  *
- * Terms are joined with '+' or '-' (the sign of each term is detected by
- * inspecting the leading coefficient so that we can write
- * "x - \frac{x^{3}}{6}" instead of "x + -\frac{x^{3}}{6}").
+ * The terms are printed as one sum through {@link astToLatex}, whose sign
+ * rules write a negated term as subtraction ("x - \frac{x^{3}}{6}", never
+ * "x + -\frac{x^{3}}{6}").
  *
  * A trailing "+ \cdots" is appended, and if the center is non-zero an
  * annotation "\\text{ around } variable = center" is added.
  */
 function generateSeriesLatex(terms: ExpressionNode[], variable: string, center: number): string {
-  if (terms.length === 0) {
-    const centerStr = center === 0 ? '' : ` \\text{ around } ${variable} = ${center}`;
-    return `0 + \\cdots${centerStr}`;
-  }
-
-  /**
-   * Determine the leading numeric sign of a term node.
-   * Returns -1 when the outermost structure is clearly negative
-   * (a unary minus, or a multiply whose left child is a negative constant);
-   * otherwise returns 1.
-   */
-  function leadingSign(node: ExpressionNode): -1 | 1 {
-    if (isUnaryOperatorNode(node) && node.op === '-') return -1;
-    if (isConstantNode(node)) {
-      const v = node.value;
-      return typeof v === 'number' && v < 0 ? -1 : 1;
-    }
-    if (isOperatorNode(node) && node.op === '*') {
-      const [left] = node.args;
-      if (isConstantNode(left)) {
-        const v = left.value;
-        return typeof v === 'number' && v < 0 ? -1 : 1;
-      }
-    }
-    return 1;
-  }
-
-  /**
-   * Negate the outermost leading factor of a node so we can render it
-   * after a '-' operator without a redundant sign.
-   * e.g. a term "(-1/6) * x^3" becomes "(1/6) * x^3".
-   */
-  function negateLeadingConstant(node: ExpressionNode): ExpressionNode {
-    if (isUnaryOperatorNode(node) && node.op === '-') {
-      // Strip the unary minus
-      return node.args[0];
-    }
-    if (isConstantNode(node)) {
-      const v = node.value;
-      if (typeof v === 'number') return createConstantNode(-v);
-    }
-    if (isOperatorNode(node) && node.op === '*') {
-      const [left, right] = node.args;
-      if (isConstantNode(left)) {
-        const v = left.value;
-        if (typeof v === 'number') {
-          return createOperatorNode('*', 'multiply', [createConstantNode(-v), right]);
-        }
-      }
-    }
-    // Cannot negate cleanly — return as-is (the caller will keep the '-')
-    return node;
-  }
-
-  const parts: string[] = [];
-
-  for (let i = 0; i < terms.length; i++) {
-    const term = terms[i];
-    if (!term) continue;
-
-    if (i === 0) {
-      // First term: render unconditionally, let its own sign appear.
-      parts.push(astToLatex(term));
-    } else {
-      const sign = leadingSign(term);
-      if (sign === -1) {
-        // Render as "- positiveVersion" so we get "- \frac{x^3}{6}"
-        // instead of "+ -\frac{x^3}{6}".
-        const positive = negateLeadingConstant(term);
-        parts.push(`- ${astToLatex(positive)}`);
-      } else {
-        parts.push(`+ ${astToLatex(term)}`);
-      }
-    }
-  }
-
   const centerStr = center === 0 ? '' : ` \\text{ around } ${variable} = ${center}`;
-  return `${parts.join(' ')} + \\cdots${centerStr}`;
+  const [first, ...rest] = terms;
+  if (first === undefined) return `0 + \\cdots${centerStr}`;
+  const sum = rest.reduce<ExpressionNode>(
+    (partial, term) => createOperatorNode('+', 'add', [partial, term]),
+    first,
+  );
+  return `${astToLatex(sum)} + \\cdots${centerStr}`;
 }
 
 /**

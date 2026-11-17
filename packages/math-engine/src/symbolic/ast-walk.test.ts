@@ -38,13 +38,13 @@ describe('substitute', () => {
   });
 
   it('replaces under a unary minus with an expression', () => {
-    expect(astToString(substitute(parse('-(x+1)'), 'x', parse('y*2')))).toBe('-(((y * 2) + 1))');
+    expect(astToString(substitute(parse('-(x+1)'), 'x', parse('y*2')))).toBe('(-((y * 2) + 1))');
   });
 
   it('replaces both sides of a relation', () => {
     const relation = createRelationalNode('<', [parse('-x'), parse('x^2')]);
     const result = substitute(relation, 'x', createSymbolNode('t'));
-    expect(astToString(result)).toBe('(-(t) < (t)^(2))');
+    expect(astToString(result)).toBe('((-t) < (t)^(2))');
     expect(containsVariable(result, 'x')).toBe(false);
   });
 

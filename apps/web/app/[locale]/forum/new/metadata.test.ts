@@ -17,6 +17,7 @@ describe('new forum post metadata', () => {
     expect(meta).toEqual({
       title: 'forum.newDiscussion',
       description: 'forum.newDiscussionSubtitle',
+      robots: { index: false, follow: false },
     });
   });
 });

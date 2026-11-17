@@ -211,7 +211,7 @@ export default function ForumPage() {
             <div className="flex items-center gap-4 mb-3">
               <div className="relative">
                 <div className="p-3 rounded-2xl bg-linear-to-br/oklab from-indigo-500/20 via-purple-500/20 to-pink-500/20 border border-indigo-500/30 backdrop-blur-sm">
-                  <MessageSquare className="size-9 text-indigo-400" />
+                  <MessageSquare className="size-9 text-indigo-700 dark:text-indigo-400" />
                 </div>
                 <div className="absolute inset-0 rounded-2xl bg-linear-to-br/oklab from-indigo-500/10 to-pink-500/10 blur-xl animate-pulse" />
               </div>
@@ -229,21 +229,21 @@ export default function ForumPage() {
                 variant="outline"
                 className="gap-1.5 py-1 px-3 backdrop-blur-sm bg-muted/30 border-border text-foreground"
               >
-                <MessageSquare className="size-3.5 text-indigo-400" />
+                <MessageSquare className="size-3.5 text-indigo-700 dark:text-indigo-400" />
                 {t('discussions', { count: totalPosts })}
               </Badge>
               <Badge
                 variant="outline"
                 className="gap-1.5 py-1 px-3 backdrop-blur-sm bg-muted/30 border-border text-foreground"
               >
-                <Users className="size-3.5 text-purple-400" />
+                <Users className="size-3.5 text-purple-700 dark:text-purple-400" />
                 {t('contributorsLoaded', { count: totalContributors })}
               </Badge>
               <Badge
                 variant="outline"
                 className="gap-1.5 py-1 px-3 backdrop-blur-sm bg-muted/30 border-border text-foreground"
               >
-                <MessageSquare className="size-3.5 text-pink-400" />
+                <MessageSquare className="size-3.5 text-pink-700 dark:text-pink-400" />
                 {t('repliesLoaded', { count: totalComments })}
               </Badge>
             </div>
@@ -350,7 +350,7 @@ export default function ForumPage() {
               {error && !loading && (
                 <div className="rounded-2xl border border-destructive/30 p-6 bg-destructive/10 backdrop-blur-md text-center">
                   <AlertCircle className="size-10 mx-auto text-destructive mb-3" />
-                  <p className="text-sm text-destructive">{t('loadError')}</p>
+                  <p className="text-sm text-foreground">{t('loadError')}</p>
                   <p className="text-xs text-muted-foreground mt-1">{t('loadErrorHint')}</p>
                 </div>
               )}
@@ -368,9 +368,7 @@ export default function ForumPage() {
                     <div className="text-center py-16">
                       <Search className="size-12 mx-auto text-muted-foreground/30 mb-4" />
                       <p className="text-muted-foreground">{t('noDiscussions')}</p>
-                      <p className="text-xs text-muted-foreground/60 mt-1">
-                        {t('noDiscussionsHint')}
-                      </p>
+                      <p className="text-xs text-muted-foreground mt-1">{t('noDiscussionsHint')}</p>
                     </div>
                   )}
                 </div>
@@ -414,7 +412,7 @@ export default function ForumPage() {
               <Card className="backdrop-blur-md bg-card/50 border-border">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-sm flex items-center gap-2">
-                    <Hash className="size-4 text-indigo-400" />
+                    <Hash className="size-4 text-indigo-700 dark:text-indigo-400" />
                     {t('popularTopics')}
                   </CardTitle>
                 </CardHeader>
@@ -443,9 +441,9 @@ export default function ForumPage() {
               </Card>
 
               {/* Community guidelines */}
-              <Card className="backdrop-blur-md bg-linear-to-br/oklab from-indigo-950/40 to-purple-950/40 border-indigo-500/30">
+              <Card className="backdrop-blur-md bg-linear-to-br/oklab from-indigo-100/60 dark:from-indigo-950/40 to-purple-100/60 dark:to-purple-950/40 border-indigo-500/30">
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-sm flex items-center gap-2 text-indigo-300">
+                  <CardTitle className="text-sm flex items-center gap-2 text-indigo-800 dark:text-indigo-300">
                     <Sparkles className="size-4" />
                     {t('communityGuidelines')}
                   </CardTitle>
@@ -458,8 +456,10 @@ export default function ForumPage() {
                     { icon: Zap, text: t('guideline.useLatex') },
                   ].map(({ icon: Icon, text }) => (
                     <div key={text} className="flex items-start gap-2">
-                      <Icon className="size-3.5 mt-0.5 text-indigo-400/80 shrink-0" />
-                      <span className="text-xs text-indigo-200/70">{text}</span>
+                      <Icon className="size-3.5 mt-0.5 text-indigo-700 dark:text-indigo-400 shrink-0" />
+                      <span className="text-xs text-indigo-800 dark:text-indigo-200/70">
+                        {text}
+                      </span>
                     </div>
                   ))}
                 </CardContent>
@@ -469,7 +469,7 @@ export default function ForumPage() {
               <Card className="backdrop-blur-md bg-card/50 border-border">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-sm flex items-center gap-2">
-                    <Award className="size-4 text-amber-400" />
+                    <Award className="size-4 text-amber-800 dark:text-amber-400" />
                     {t('topContributors')}
                   </CardTitle>
                 </CardHeader>

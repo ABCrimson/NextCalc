@@ -19,7 +19,8 @@ const rendererProps: {
   current: null,
 };
 
-vi.mock('./UnifiedGraphRenderer', () => ({
+vi.mock('./UnifiedGraphRenderer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./UnifiedGraphRenderer')>()),
   UnifiedGraphRenderer: (props: {
     nodes: GraphNode[];
     edges: GraphEdge[];
@@ -85,12 +86,7 @@ describe('DijkstraVisualizer', () => {
   it('runs the City Network preset from NYC to LA', () => {
     render(<DijkstraVisualizer />);
 
-    fireEvent.mouseDown(
-      screen.getByRole('tab', { name: 'dijkstra.viz.presets.cityNetwork.name' }),
-      {
-        button: 0,
-      },
-    );
+    fireEvent.click(screen.getByRole('radio', { name: 'dijkstra.viz.presets.cityNetwork.name' }));
 
     const nodes = rendererProps.current!.nodes;
     expect(nodes.find((n) => n.id === 'NYC')?.state).toBe('start');
@@ -103,14 +99,38 @@ describe('DijkstraVisualizer', () => {
     expect(screen.getAllByText('dijkstra.viz.pathFound:{"distance":30}')).toHaveLength(2);
   });
 
-  it('names its sliders and every preset tab', () => {
+  it('paints a discovered but unsettled node as frontier', () => {
+    render(<DijkstraVisualizer />);
+    fireEvent.click(screen.getByRole('button', { name: 'controls.stepForward' }));
+
+    const preset = DIJKSTRA_PRESETS[0];
+    const step = runDijkstra(preset.nodes, preset.edges, preset.start, preset.end)[1]!;
+    const expected = preset.nodes
+      .filter(
+        (n) =>
+          n.id !== preset.start &&
+          n.id !== preset.end &&
+          n.id !== step.current &&
+          !step.visited.has(n.id) &&
+          Number.isFinite(step.distances.get(n.id)),
+      )
+      .map((n) => n.id);
+    expect(expected.length).toBeGreaterThan(0);
+    const states = new Map(rendererProps.current?.nodes.map((n) => [n.id, n.state]));
+    for (const id of expected) expect(states.get(id)).toBe('frontier');
+    expect(screen.getByRole('list', { name: 'legend.label' })).toBeTruthy();
+  });
+
+  it('names its sliders and every preset radio', () => {
     render(<DijkstraVisualizer />);
 
-    expect(screen.getByRole('slider', { name: 'player.speed' })).toBeTruthy();
+    expect(screen.getByRole('slider', { name: 'player.stepDelay' })).toBeTruthy();
     expect(screen.getByRole('slider', { name: 'player.progress' })).toBeTruthy();
-    expect(screen.getByRole('tablist', { name: 'player.graphPreset' })).toBeTruthy();
-    for (const tab of screen.getAllByRole('tab')) {
-      expect(tab.getAttribute('aria-label')).toMatch(/^dijkstra\.viz\.presets\.\w+\.name$/);
+    expect(screen.getByRole('radiogroup', { name: 'player.graphPreset' })).toBeTruthy();
+    for (const radio of screen.getAllByRole('radio')) {
+      // A preset picker controls no panel: no aria-controls pointing at an unmounted id
+      expect(radio).not.toHaveAttribute('aria-controls');
+      expect(radio.getAttribute('aria-label')).toMatch(/^dijkstra\.viz\.presets\.\w+\.name$/);
     }
   });
 

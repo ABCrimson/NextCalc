@@ -5,9 +5,12 @@
  *
  * Architecture:
  *   - Reads from useWorksheetStore (Zustand + Immer + localStorage persist)
- *   - Renders a vertical list of WorksheetCell components with Framer Motion
+ *   - Renders a vertical list of WorksheetCell components with Motion (motion/react)
  *     layout animations (AnimatePresence handles mount/unmount)
- *   - Toolbar: title editing, add-cell buttons, export JSON, reset
+ *   - Toolbar: title editing, export and import JSON, reset
+ *   - Add-cell strips (before the first cell and after each), the empty state and the
+ *     mobile FAB add cells; a polite status line says when the worksheet is full
+ *     (MAX_WORKSHEET_CELLS)
  *   - Variables sidebar: shows all bindings accumulated so far
  *
  * Keyboard shortcuts:
@@ -19,6 +22,7 @@
  *     under the key "worksheet-storage" after every mutation.
  */
 
+import { MAX_WORKSHEET_CELLS, type WorksheetCell } from '@nextcalc/types';
 import {
   AlignLeft,
   BookOpen,
@@ -59,7 +63,6 @@ import {
   useWorksheetId,
   useWorksheetTitle,
   useWorksheetVisibility,
-  type WorksheetCell,
 } from '@/lib/stores/worksheet-store';
 import { cn } from '@/lib/utils';
 import { WorksheetCell as CellComponent } from './cell';
@@ -211,7 +214,7 @@ function Toolbar({ titleInputId }: ToolbarProps) {
       {/* Action buttons */}
       <nav className="flex items-center gap-2 flex-wrap" aria-label="Worksheet actions">
         {/* Auto-save indicator */}
-        <span className="hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground/70 mr-2">
+        <span className="hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground mr-2">
           <Save className="size-3" aria-hidden="true" />
           Auto-saved
         </span>
@@ -298,15 +301,17 @@ function Toolbar({ titleInputId }: ToolbarProps) {
 // ---------------------------------------------------------------------------
 // Add-cell button strip — appears above the first cell and after each cell
 // ---------------------------------------------------------------------------
+/** Adds a cell of `kind` after `afterId` (`null`: at the beginning; omitted: at the end). */
+type AddCellHandler = (kind: CellKind, afterId?: string | null) => void;
+
 interface AddCellStripProps {
   /** The cell the new one follows; `null` inserts at the beginning. */
   afterId: string | null;
   label: string;
+  onAdd: AddCellHandler;
 }
 
-function AddCellStrip({ afterId, label }: AddCellStripProps) {
-  const { addCell } = useWorksheetActions();
-
+function AddCellStrip({ afterId, label, onAdd }: AddCellStripProps) {
   const kinds: Array<{ kind: CellKind; icon: ReactNode; label: string }> = [
     {
       kind: 'math',
@@ -346,7 +351,7 @@ function AddCellStrip({ afterId, label }: AddCellStripProps) {
           variant="ghost"
           size="sm"
           className="h-7 px-2 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-          onClick={() => addCell(kind, afterId)}
+          onClick={() => onAdd(kind, afterId)}
           aria-label={`${kindLabel}${afterId ? ' after current cell' : ''}`}
         >
           {icon}
@@ -437,14 +442,19 @@ function VariablesSidebar({ cells }: { cells: readonly WorksheetCell[] }) {
               )}
             >
               <div className="flex items-center gap-2">
-                <code className="font-mono font-semibold text-blue-300">{b.name}</code>
-                <span className="text-xs text-muted-foreground/60">from cell [{b.cellIndex}]</span>
+                <code className="font-mono font-semibold text-blue-700 dark:text-blue-300">
+                  {b.name}
+                </code>
+                <span className="text-xs text-muted-foreground">from cell [{b.cellIndex}]</span>
                 {b.shadowed && (
-                  <span className="text-xs text-muted-foreground/60">(overridden below)</span>
+                  <span className="text-xs text-muted-foreground">(overridden below)</span>
                 )}
               </div>
               <code
-                className={cn('font-mono text-emerald-400 text-xs', b.shadowed && 'line-through')}
+                className={cn(
+                  'font-mono text-emerald-700 dark:text-emerald-400 text-xs',
+                  b.shadowed && 'line-through',
+                )}
               >
                 {b.value}
               </code>
@@ -459,7 +469,39 @@ function VariablesSidebar({ cells }: { cells: readonly WorksheetCell[] }) {
 // ---------------------------------------------------------------------------
 // Empty state
 // ---------------------------------------------------------------------------
-function EmptyState({ onAdd }: { onAdd: (kind: CellKind) => void }) {
+const EMPTY_STATE_KINDS = [
+  { kind: 'math', icon: Code2, color: 'text-blue-400', label: 'label.math', add: 'add.math' },
+  {
+    kind: 'text',
+    icon: AlignLeft,
+    color: 'text-emerald-400',
+    label: 'label.text',
+    add: 'add.text',
+  },
+  {
+    kind: 'plot',
+    icon: TrendingUp,
+    color: 'text-purple-400',
+    label: 'label.plot',
+    add: 'add.plot',
+  },
+  {
+    kind: 'simulation',
+    icon: Zap,
+    color: 'text-cyan-400',
+    label: 'label.simulation',
+    add: 'add.simulation',
+  },
+] as const satisfies ReadonlyArray<{
+  kind: CellKind;
+  icon: unknown;
+  color: string;
+  label: `label.${CellKind}`;
+  add: `add.${CellKind}`;
+}>;
+
+function EmptyState({ onAdd }: { onAdd: AddCellHandler }) {
+  const t = useTranslations('worksheet.empty');
   return (
     <m.div
       initial={{ opacity: 0, y: 12 }}
@@ -467,42 +509,19 @@ function EmptyState({ onAdd }: { onAdd: (kind: CellKind) => void }) {
       className="flex flex-col items-center justify-center py-16 text-center"
     >
       <BookOpen className="size-12 text-muted-foreground/30 mb-4" aria-hidden="true" />
-      <h2 className="text-lg font-semibold mb-1 text-muted-foreground">Your worksheet is empty</h2>
-      <p className="text-sm text-muted-foreground/70 mb-6 max-w-xs">
-        Add cells to start computing. Math cells evaluate expressions and share variables with
-        subsequent cells.
-      </p>
+      <h2 className="text-lg font-semibold mb-1 text-muted-foreground">{t('title')}</h2>
+      <p className="text-sm text-muted-foreground mb-6 max-w-xs">{t('description')}</p>
       <div className="flex flex-wrap gap-3 justify-center">
-        {[
-          { kind: 'math' as CellKind, icon: Code2, label: 'Math cell', color: 'text-blue-400' },
-          {
-            kind: 'text' as CellKind,
-            icon: AlignLeft,
-            label: 'Text cell',
-            color: 'text-emerald-400',
-          },
-          {
-            kind: 'plot' as CellKind,
-            icon: TrendingUp,
-            label: 'Plot cell',
-            color: 'text-purple-400',
-          },
-          {
-            kind: 'simulation' as CellKind,
-            icon: Zap,
-            label: 'Simulation cell',
-            color: 'text-cyan-400',
-          },
-        ].map(({ kind, icon: Icon, label, color }) => (
+        {EMPTY_STATE_KINDS.map(({ kind, icon: Icon, color, label, add }) => (
           <Button
             key={kind}
             variant="outline"
             className="gap-2"
             onClick={() => onAdd(kind)}
-            aria-label={`Add a ${kind} cell`}
+            aria-label={t(add)}
           >
             <Icon className={cn('size-4', color)} aria-hidden="true" />
-            {label}
+            {t(label)}
           </Button>
         ))}
       </div>
@@ -515,8 +534,19 @@ function EmptyState({ onAdd }: { onAdd: (kind: CellKind) => void }) {
 // ---------------------------------------------------------------------------
 export function WorksheetEditor() {
   const cells = useWorksheetCells();
+  const t = useTranslations('worksheet');
   const { addCell, getVariablesUpTo } = useWorksheetActions();
   const titleInputId = useId();
+  // The store refuses a cell past MAX_WORKSHEET_CELLS; this notice says so.
+  const [limitNotice, setLimitNotice] = useState('');
+
+  const handleAddCell = useCallback<AddCellHandler>(
+    (kind, afterId) => {
+      const id = addCell(kind, afterId);
+      setLimitNotice(id === null ? t('limits.cells', { max: MAX_WORKSHEET_CELLS }) : '');
+    },
+    [addCell, t],
+  );
 
   // Stable callback to avoid closure capture issues with cell IDs
   const handleGetVariables = useCallback((id: string) => getVariablesUpTo(id), [getVariablesUpTo]);
@@ -525,13 +555,17 @@ export function WorksheetEditor() {
     <div className="max-w-4xl mx-auto px-4 py-8">
       <Toolbar titleInputId={titleInputId} />
 
+      <p role="status" className="mb-2 text-sm text-muted-foreground empty:hidden">
+        {cells.length >= MAX_WORKSHEET_CELLS ? limitNotice : ''}
+      </p>
+
       <div className="space-y-1">
         {cells.length === 0 ? (
-          <EmptyState onAdd={(kind) => addCell(kind)} />
+          <EmptyState onAdd={handleAddCell} />
         ) : (
           <>
             {/* Top add-cell strip */}
-            <AddCellStrip afterId={null} label="Add cell at the beginning" />
+            <AddCellStrip afterId={null} label="Add cell at the beginning" onAdd={handleAddCell} />
 
             <AnimatePresence initial={false}>
               {cells.map((cell, index) => (
@@ -552,7 +586,11 @@ export function WorksheetEditor() {
                     getVariablesUpTo={handleGetVariables}
                   />
                   {/* Add-cell strip after each cell */}
-                  <AddCellStrip afterId={cell.id} label={`Add cell after cell ${index + 1}`} />
+                  <AddCellStrip
+                    afterId={cell.id}
+                    label={`Add cell after cell ${index + 1}`}
+                    onAdd={handleAddCell}
+                  />
                 </m.div>
               ))}
             </AnimatePresence>
@@ -568,7 +606,7 @@ export function WorksheetEditor() {
       )}
 
       {/* Floating add-cell FAB for mobile */}
-      <AddCellFAB />
+      <AddCellFAB onAdd={handleAddCell} />
     </div>
   );
 }
@@ -576,8 +614,7 @@ export function WorksheetEditor() {
 // ---------------------------------------------------------------------------
 // Floating action button — quick add for mobile
 // ---------------------------------------------------------------------------
-function AddCellFAB() {
-  const { addCell } = useWorksheetActions();
+function AddCellFAB({ onAdd }: { onAdd: AddCellHandler }) {
   const [open, setOpen] = useState(false);
 
   const items: Array<{ kind: CellKind; icon: ReactNode; label: string; color: string }> = [
@@ -631,7 +668,7 @@ function AddCellFAB() {
                   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                 )}
                 onClick={() => {
-                  addCell(kind);
+                  onAdd(kind);
                   setOpen(false);
                 }}
                 aria-label={label}

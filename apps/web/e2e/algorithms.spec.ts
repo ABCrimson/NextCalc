@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { message } from './messages';
 
 test.describe('Algorithms Hub Page', () => {
   test.beforeEach(async ({ page }) => {
@@ -23,9 +24,16 @@ test.describe('Algorithms Hub Page', () => {
   });
 
   test('algorithm cards are displayed', async ({ page }) => {
-    await expect(page.getByText(/Transformer Attention/i)).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText(/Fourier Analysis/i)).toBeVisible();
-    await expect(page.getByText(/Game Theory/i)).toBeVisible();
+    // Each card is headed by its title; the filter chips repeat category names as plain text.
+    await expect(
+      page.getByRole('heading', { name: message('algorithms.landing.transformers.title') }),
+    ).toBeVisible({ timeout: 10000 });
+    await expect(
+      page.getByRole('heading', { name: message('algorithms.landing.fourier.title') }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: message('algorithms.landing.gameTheory.title') }),
+    ).toBeVisible();
   });
 
   test('algorithm count is shown', async ({ page }) => {

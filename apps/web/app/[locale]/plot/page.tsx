@@ -839,7 +839,7 @@ export default function PlotsExamplesPage() {
               <div>
                 <div className="flex items-center gap-3 mb-2">
                   <div className="p-2 rounded-lg bg-linear-to-br/oklab from-cyan-500/20 to-blue-500/20 border border-cyan-500/30">
-                    <Layers className="size-6 text-cyan-400" />
+                    <Layers className="size-6 text-cyan-700 dark:text-cyan-400" />
                   </div>
                   <h1 className="text-3xl font-bold heading-gradient">{t('pageTitle')}</h1>
                 </div>
@@ -848,21 +848,21 @@ export default function PlotsExamplesPage() {
               <div className="flex flex-wrap gap-2 ml-14 md:ml-0">
                 <Badge
                   variant="outline"
-                  className="border-cyan-500/30 text-cyan-300 bg-cyan-500/10"
+                  className="border-accent-algorithms/30 text-accent-algorithms-fg bg-accent-algorithms/10"
                 >
                   <Zap className="size-3 mr-1" />
                   {t('badge.fps')}
                 </Badge>
                 <Badge
                   variant="outline"
-                  className="border-purple-500/30 text-purple-300 bg-purple-500/10"
+                  className="border-accent-symbolic/30 text-accent-symbolic-fg bg-accent-symbolic/10"
                 >
                   <Activity className="size-3 mr-1" />
                   {t('badge.interactive')}
                 </Badge>
                 <Badge
                   variant="outline"
-                  className="border-blue-500/30 text-blue-300 bg-blue-500/10"
+                  className="border-accent-plot/30 text-accent-plot-fg bg-accent-plot/10"
                 >
                   <Maximize2 className="size-3 mr-1" />
                   {t('badge.responsive')}
@@ -1163,7 +1163,7 @@ const config = {
                   <div className="relative p-5 rounded-xl bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)]">
                     <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-green-500/5 to-teal-500/5 pointer-events-none" />
                     <div className="relative">
-                      <h3 className="text-sm font-semibold text-green-100 mb-3 flex items-center gap-2">
+                      <h3 className="text-sm font-semibold text-green-800 dark:text-green-100 mb-3 flex items-center gap-2">
                         <span className="size-1.5 rounded-full bg-green-400 shadow-[0_0_8px_oklch(0.596_0.1274_163.23_/_0.6)]" />
                         x(t) Function
                       </h3>
@@ -1183,7 +1183,7 @@ const config = {
                   <div className="relative p-5 rounded-xl bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)]">
                     <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-teal-500/5 to-cyan-500/5 pointer-events-none" />
                     <div className="relative">
-                      <h3 className="text-sm font-semibold text-teal-100 mb-3 flex items-center gap-2">
+                      <h3 className="text-sm font-semibold text-teal-800 dark:text-teal-100 mb-3 flex items-center gap-2">
                         <span className="size-1.5 rounded-full bg-teal-400 shadow-[0_0_8px_oklch(0.7038_0.123_182.5_/_0.6)]" />
                         y(t) Function
                       </h3>
@@ -1438,17 +1438,17 @@ const config = {
           <m.div
             whileHover={{ y: -8, scale: 1.02 }}
             transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-            className="group relative p-6 rounded-xl overflow-hidden bg-linear-to-br/oklab from-blue-950/40 to-blue-900/40 border border-blue-500/40 hover:border-blue-400/70 shadow-[0_0_20px_oklch(0.6231_0.188_259.81_/_0.2)] hover:shadow-[0_0_35px_oklch(0.6231_0.188_259.81_/_0.4)] transition-all duration-300"
+            className="group relative p-6 rounded-xl overflow-hidden bg-linear-to-br/oklab from-blue-100/60 dark:from-blue-950/40 to-blue-100/60 dark:to-blue-900/40 border border-blue-500/40 hover:border-blue-400/70 shadow-[0_0_20px_oklch(0.6231_0.188_259.81_/_0.2)] hover:shadow-[0_0_35px_oklch(0.6231_0.188_259.81_/_0.4)] transition-all duration-300"
           >
             <div className="absolute inset-0 bg-linear-to-br/oklab from-blue-500/5 to-blue-600/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
             <div className="relative">
               <div className="flex items-center gap-3 mb-3">
                 <div className="p-2 rounded-lg bg-blue-500/20 border border-blue-500/40">
-                  <Zap className="size-5 text-blue-300" />
+                  <Zap className="size-5 text-blue-800 dark:text-blue-300" />
                 </div>
-                <h3 className="font-semibold text-blue-300">Performance</h3>
+                <h3 className="font-semibold text-blue-800 dark:text-blue-300">Performance</h3>
               </div>
-              <ul className="text-sm text-blue-200/80 space-y-2">
+              <ul className="text-sm text-blue-800 dark:text-blue-200/80 space-y-2">
                 {[
                   '60fps for 10k+ points (2D)',
                   'Sub-50ms initialization',
@@ -1467,17 +1467,17 @@ const config = {
           <m.div
             whileHover={{ y: -8, scale: 1.02 }}
             transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-            className="group relative p-6 rounded-xl overflow-hidden bg-linear-to-br/oklab from-emerald-950/40 to-emerald-900/40 border border-emerald-500/40 hover:border-emerald-400/70 shadow-[0_0_20px_oklch(0.6959_0.1491_162.48_/_0.2)] hover:shadow-[0_0_35px_oklch(0.6959_0.1491_162.48_/_0.4)] transition-all duration-300"
+            className="group relative p-6 rounded-xl overflow-hidden bg-linear-to-br/oklab from-emerald-100/60 dark:from-emerald-950/40 to-emerald-100/60 dark:to-emerald-900/40 border border-emerald-500/40 hover:border-emerald-400/70 shadow-[0_0_20px_oklch(0.6959_0.1491_162.48_/_0.2)] hover:shadow-[0_0_35px_oklch(0.6959_0.1491_162.48_/_0.4)] transition-all duration-300"
           >
             <div className="absolute inset-0 bg-linear-to-br/oklab from-emerald-500/5 to-emerald-600/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
             <div className="relative">
               <div className="flex items-center gap-3 mb-3">
                 <div className="p-2 rounded-lg bg-emerald-500/20 border border-emerald-500/40">
-                  <Activity className="size-5 text-emerald-300" />
+                  <Activity className="size-5 text-emerald-800 dark:text-emerald-300" />
                 </div>
-                <h3 className="font-semibold text-emerald-300">Features</h3>
+                <h3 className="font-semibold text-emerald-800 dark:text-emerald-300">Features</h3>
               </div>
-              <ul className="text-sm text-emerald-200/80 space-y-2">
+              <ul className="text-sm text-emerald-800 dark:text-emerald-200/80 space-y-2">
                 {[
                   'Adaptive sampling',
                   'Interactive controls',
@@ -1496,17 +1496,17 @@ const config = {
           <m.div
             whileHover={{ y: -8, scale: 1.02 }}
             transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-            className="group relative p-6 rounded-xl overflow-hidden bg-linear-to-br/oklab from-purple-950/40 to-purple-900/40 border border-purple-500/40 hover:border-purple-400/70 shadow-[0_0_20px_oklch(0.6268_0.2325_303.9_/_0.2)] hover:shadow-[0_0_35px_oklch(0.6268_0.2325_303.9_/_0.4)] transition-all duration-300"
+            className="group relative p-6 rounded-xl overflow-hidden bg-linear-to-br/oklab from-purple-100/60 dark:from-purple-950/40 to-purple-100/60 dark:to-purple-900/40 border border-purple-500/40 hover:border-purple-400/70 shadow-[0_0_20px_oklch(0.6268_0.2325_303.9_/_0.2)] hover:shadow-[0_0_35px_oklch(0.6268_0.2325_303.9_/_0.4)] transition-all duration-300"
           >
             <div className="absolute inset-0 bg-linear-to-br/oklab from-purple-500/5 to-purple-600/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
             <div className="relative">
               <div className="flex items-center gap-3 mb-3">
                 <div className="p-2 rounded-lg bg-purple-500/20 border border-purple-500/40">
-                  <Layers className="size-5 text-purple-300" />
+                  <Layers className="size-5 text-purple-800 dark:text-purple-300" />
                 </div>
-                <h3 className="font-semibold text-purple-300">Coordinates</h3>
+                <h3 className="font-semibold text-purple-800 dark:text-purple-300">Coordinates</h3>
               </div>
-              <ul className="text-sm text-purple-200/80 space-y-2">
+              <ul className="text-sm text-purple-800 dark:text-purple-200/80 space-y-2">
                 {[
                   'Cartesian (x, y)',
                   'Polar (r, θ)',

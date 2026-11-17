@@ -14,23 +14,15 @@
  * @module lib/simulation/registry
  */
 
+import { SIMULATION_KINDS, type SimulationKind } from '@nextcalc/types';
 import type { Messages } from 'next-intl';
 import type { FieldEquationType } from '@/app/[locale]/solver/ode/GpuDirectionField';
 import { INITIAL_CONDITION_TYPES } from './initial-conditions';
 
 // ---------------------------------------------------------------------------
-// Kinds
+// Kinds (SIMULATION_KINDS and SimulationKind come from @nextcalc/types, shared
+// with the worksheet cell schema)
 // ---------------------------------------------------------------------------
-
-export const SIMULATION_KINDS = [
-  'pde-heat',
-  'pde-wave',
-  'pde-laplace',
-  'lorenz',
-  'direction-field',
-] as const;
-
-export type SimulationKind = (typeof SIMULATION_KINDS)[number];
 
 /** Runtime guard for deserialized cell data (DB/JSON may carry unknown kinds). */
 export function isSimulationKind(value: string): value is SimulationKind {

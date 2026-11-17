@@ -1,3 +1,4 @@
+import type { WorksheetCell } from '@nextcalc/types';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -5,7 +6,7 @@ vi.mock('@/lib/graphql/sse-client', () => ({ getSseClient: () => null }));
 
 import { useWorksheetCollab } from '@/lib/hooks/use-worksheet-collab';
 import { useCollabStore } from '@/lib/stores/collab-store';
-import { useWorksheetStore, type WorksheetCell } from '@/lib/stores/worksheet-store';
+import { useWorksheetStore } from '@/lib/stores/worksheet-store';
 
 class FakeChannel {
   static instances: FakeChannel[] = [];

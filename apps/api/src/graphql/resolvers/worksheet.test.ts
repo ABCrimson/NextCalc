@@ -146,7 +146,9 @@ const worksheet = (id: string, userId: string, visibility: string, folderId: str
   id,
   title: `title-${id}`,
   description: null,
-  content: { cells: [], secret: `content-${id}` },
+  content: [
+    { id: `cell-${id}`, kind: 'text', content: `content-${id}`, createdAt: 1, updatedAt: 1 },
+  ],
   visibility,
   views: 0,
   version: 0,
@@ -584,9 +586,35 @@ describe('worksheet shares (api-database-types-34)', () => {
 
     const row = privateShare();
     if (row) row['permission'] = 'EDIT';
-    const edited = await run(edit, user(COLLAB_ID), { id: PRIVATE_WS, input: { title: 'e' } });
+    const content = [
+      { id: 'c1', kind: 'text', content: 'edited', createdAt: 1, updatedAt: 2 },
+      {
+        id: 'c2',
+        kind: 'math',
+        input: 'n = 2^64',
+        result: '18446744073709551616',
+        latex: null,
+        variables: [{ name: 'n', value: { $bigint: '18446744073709551616' } }],
+        status: 'success',
+        errorMessage: null,
+        createdAt: 1,
+        updatedAt: 2,
+      },
+    ];
+    const edited = await run(edit, user(COLLAB_ID), {
+      id: PRIVATE_WS,
+      input: { title: 'e', content },
+    });
     expect(edited.errors).toBeUndefined();
     expect(edited.data).toEqual({ updateWorksheet: { id: PRIVATE_WS, title: 'e' } });
+    // The cell array is stored as sent, bigint tag included.
+    expect(db.worksheet.find((w) => w['id'] === PRIVATE_WS)?.['content']).toEqual(content);
+
+    const legacy = await run(edit, user(COLLAB_ID), {
+      id: PRIVATE_WS,
+      input: { content: { cells: [] } },
+    });
+    expect(legacy.errors?.[0]?.extensions?.['code']).toBe('BAD_USER_INPUT');
   });
 
   it('keeps visibility and folder changes with the owner', async () => {

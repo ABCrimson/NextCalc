@@ -11,9 +11,7 @@ import { LogisticMapRenderer } from '@/components/chaos/logistic-map-renderer';
 function Lorenz3DLoading() {
   const t = useTranslations('chaos');
   return (
-    <div className="h-full flex items-center justify-center text-muted-foreground">
-      {t('loading3d')}
-    </div>
+    <div className="h-full flex items-center justify-center text-white/60">{t('loading3d')}</div>
   );
 }
 
@@ -40,6 +38,10 @@ interface Point3D {
   y: number;
   z: number;
 }
+
+/** Theme-aware card for the about section: semantic tokens only, no hue. */
+const ABOUT_CARD =
+  'group relative p-6 rounded-xl bg-card text-card-foreground border border-border hover:border-foreground/40 transition-all duration-300';
 
 /** Glass-morphism card class applied consistently across all panels. */
 const GLASS_CARD =
@@ -262,12 +264,15 @@ export default function ChaosTheoryPage() {
                 </CardHeader>
                 <CardContent className="space-y-6">
                   <div className="space-y-2">
-                    <Label htmlFor="sigma" className="text-foreground">
+                    <Label id="sigma-label" htmlFor="sigma" className="text-foreground">
                       σ ({t('prandtlNumber')}):{' '}
-                      <span className="text-cyan-400 font-mono">{sigma.toFixed(2)}</span>
+                      <span className="text-cyan-700 dark:text-cyan-400 font-mono">
+                        {sigma.toFixed(2)}
+                      </span>
                     </Label>
                     <Slider
                       id="sigma"
+                      aria-labelledby="sigma-label"
                       min={0}
                       max={20}
                       step={0.5}
@@ -278,12 +283,15 @@ export default function ChaosTheoryPage() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="rho" className="text-foreground">
+                    <Label id="rho-label" htmlFor="rho" className="text-foreground">
                       ρ ({t('rayleighNumber')}):{' '}
-                      <span className="text-purple-400 font-mono">{rho.toFixed(2)}</span>
+                      <span className="text-purple-700 dark:text-purple-400 font-mono">
+                        {rho.toFixed(2)}
+                      </span>
                     </Label>
                     <Slider
                       id="rho"
+                      aria-labelledby="rho-label"
                       min={0}
                       max={50}
                       step={1}
@@ -294,12 +302,15 @@ export default function ChaosTheoryPage() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="beta" className="text-foreground">
+                    <Label id="beta-label" htmlFor="beta" className="text-foreground">
                       β ({t('geometricFactor')}):{' '}
-                      <span className="text-rose-400 font-mono">{beta.toFixed(2)}</span>
+                      <span className="text-rose-700 dark:text-rose-400 font-mono">
+                        {beta.toFixed(2)}
+                      </span>
                     </Label>
                     <Slider
                       id="beta"
+                      aria-labelledby="beta-label"
                       min={0}
                       max={10}
                       step={0.1}
@@ -310,12 +321,15 @@ export default function ChaosTheoryPage() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="steps" className="text-foreground">
+                    <Label id="steps-label" htmlFor="steps" className="text-foreground">
                       {t('timeSteps')}:{' '}
-                      <span className="text-amber-400 font-mono">{format.number(timeSteps)}</span>
+                      <span className="text-amber-800 dark:text-amber-400 font-mono">
+                        {format.number(timeSteps)}
+                      </span>
                     </Label>
                     <Slider
                       id="steps"
+                      aria-labelledby="steps-label"
                       min={100}
                       max={5000}
                       step={100}
@@ -357,7 +371,7 @@ export default function ChaosTheoryPage() {
               <Card className={GLASS_CARD}>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2 text-foreground">
-                    <Zap className="size-5 text-cyan-400" />
+                    <Zap className="size-5 text-cyan-700 dark:text-cyan-400" />
                     {t('trajectory3d')}
                   </CardTitle>
                   <CardDescription>{t('trajectory3dDesc')}</CardDescription>
@@ -367,7 +381,7 @@ export default function ChaosTheoryPage() {
                     {lorenzData.length > 0 ? (
                       <Lorenz3DRenderer data={lorenzData} />
                     ) : (
-                      <div className="h-full flex items-center justify-center text-muted-foreground">
+                      <div className="h-full flex items-center justify-center text-white/60">
                         {t('clickSimulate')}
                       </div>
                     )}
@@ -377,9 +391,21 @@ export default function ChaosTheoryPage() {
                     <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
                       {(
                         [
-                          { label: t('xRange'), color: 'text-cyan-400', key: 'x' },
-                          { label: t('yRange'), color: 'text-purple-400', key: 'y' },
-                          { label: t('zRange'), color: 'text-rose-400', key: 'z' },
+                          {
+                            label: t('xRange'),
+                            color: 'text-cyan-700 dark:text-cyan-400',
+                            key: 'x',
+                          },
+                          {
+                            label: t('yRange'),
+                            color: 'text-purple-700 dark:text-purple-400',
+                            key: 'y',
+                          },
+                          {
+                            label: t('zRange'),
+                            color: 'text-rose-700 dark:text-rose-400',
+                            key: 'z',
+                          },
                         ] as const
                       ).map(({ label, color, key }) => (
                         <div
@@ -412,12 +438,15 @@ export default function ChaosTheoryPage() {
                 </CardHeader>
                 <CardContent className="space-y-6">
                   <div className="space-y-2">
-                    <Label htmlFor="r" className="text-foreground">
+                    <Label id="r-label" htmlFor="r" className="text-foreground">
                       {t('growthRate')}:{' '}
-                      <span className="text-emerald-400 font-mono">{r.toFixed(3)}</span>
+                      <span className="text-emerald-700 dark:text-emerald-400 font-mono">
+                        {r.toFixed(3)}
+                      </span>
                     </Label>
                     <Slider
                       id="r"
+                      aria-labelledby="r-label"
                       min={0}
                       max={4}
                       step={0.01}
@@ -433,12 +462,13 @@ export default function ChaosTheoryPage() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="iterations" className="text-foreground">
+                    <Label id="iterations-label" htmlFor="iterations" className="text-foreground">
                       {t('iterations')}:{' '}
-                      <span className="text-sky-400 font-mono">{iterations}</span>
+                      <span className="text-sky-700 dark:text-sky-400 font-mono">{iterations}</span>
                     </Label>
                     <Slider
                       id="iterations"
+                      aria-labelledby="iterations-label"
                       min={10}
                       max={500}
                       step={10}
@@ -464,7 +494,7 @@ export default function ChaosTheoryPage() {
                     {logisticData.length > 0 ? (
                       <LogisticMapRenderer data={logisticData} title="x(n)" />
                     ) : (
-                      <div className="h-full flex items-center justify-center text-muted-foreground">
+                      <div className="h-full flex items-center justify-center text-white/60">
                         {t('simulateToSee')}
                       </div>
                     )}
@@ -479,7 +509,7 @@ export default function ChaosTheoryPage() {
             <Card className={GLASS_CARD}>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-foreground">
-                  <GitBranch className="size-5 text-emerald-400" />
+                  <GitBranch className="size-5 text-emerald-700 dark:text-emerald-400" />
                   {t('bifurcation')}
                 </CardTitle>
                 <CardDescription>{t('bifurcationDesc')}</CardDescription>
@@ -500,7 +530,7 @@ export default function ChaosTheoryPage() {
                   {bifurcationData.length > 0 ? (
                     <BifurcationDiagramRenderer data={bifurcationData} enableGPU={true} />
                   ) : (
-                    <div className="h-full flex items-center justify-center text-muted-foreground">
+                    <div className="h-full flex items-center justify-center text-white/60">
                       {isBifurcating
                         ? `${t('computingBifurcation')} ${format.number(bifurcationProgress, { style: 'percent' })}`
                         : t('clickRegenerate')}
@@ -511,13 +541,17 @@ export default function ChaosTheoryPage() {
                 {bifurcationData.length > 0 && (
                   <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
                     <div className="p-2 bg-background/50 rounded border border-border">
-                      <div className="text-emerald-400 font-semibold">{t('totalPoints')}</div>
+                      <div className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                        {t('totalPoints')}
+                      </div>
                       <div className="text-muted-foreground font-mono">
                         {format.number(bifurcationData.length)}
                       </div>
                     </div>
                     <div className="p-2 bg-background/50 rounded border border-border">
-                      <div className="text-cyan-400 font-semibold">{t('rRange')}</div>
+                      <div className="text-cyan-700 dark:text-cyan-400 font-semibold">
+                        {t('rRange')}
+                      </div>
                       <div className="text-muted-foreground font-mono">
                         {bifurcationRRange.min.toFixed(2)}
                         {' – '}
@@ -536,28 +570,32 @@ export default function ChaosTheoryPage() {
           <h2 className="text-2xl font-semibold text-foreground">{t('aboutTitle')}</h2>
 
           <div className="grid gap-6 md:grid-cols-2">
-            <div className="group relative p-6 rounded-xl bg-linear-to-br/oklab from-cyan-950/40 to-cyan-900/30 border border-cyan-500/30 hover:border-cyan-400/60 transition-all duration-300 shadow-[0_4px_24px_oklch(0_0_0_/_0.3)]">
-              <h3 className="text-lg font-semibold mb-2 text-cyan-300">{t('lorenz')}</h3>
-              <p className="text-sm text-cyan-200/75 leading-relaxed">{t('lorenzAbout')}</p>
+            <div className={ABOUT_CARD}>
+              <h3 className="text-lg font-semibold mb-2 text-foreground">{t('lorenz')}</h3>
+              <p className="text-sm text-muted-foreground leading-relaxed">{t('lorenzAbout')}</p>
             </div>
 
-            <div className="group relative p-6 rounded-xl bg-linear-to-br/oklab from-purple-950/40 to-purple-900/30 border border-purple-500/30 hover:border-purple-400/60 transition-all duration-300 shadow-[0_4px_24px_oklch(0_0_0_/_0.3)]">
-              <h3 className="text-lg font-semibold mb-2 text-purple-300">
+            <div className={ABOUT_CARD}>
+              <h3 className="text-lg font-semibold mb-2 text-foreground">
                 {t('strangeAttractors')}
               </h3>
-              <p className="text-sm text-purple-200/75 leading-relaxed">
+              <p className="text-sm text-muted-foreground leading-relaxed">
                 {t('strangeAttractorsAbout')}
               </p>
             </div>
 
-            <div className="group relative p-6 rounded-xl bg-linear-to-br/oklab from-emerald-950/40 to-emerald-900/30 border border-emerald-500/30 hover:border-emerald-400/60 transition-all duration-300 shadow-[0_4px_24px_oklch(0_0_0_/_0.3)]">
-              <h3 className="text-lg font-semibold mb-2 text-emerald-300">{t('logistic')}</h3>
-              <p className="text-sm text-emerald-200/75 leading-relaxed">{t('logisticAbout')}</p>
+            <div className={ABOUT_CARD}>
+              <h3 className="text-lg font-semibold mb-2 text-foreground">{t('logistic')}</h3>
+              <p className="text-sm text-muted-foreground leading-relaxed">{t('logisticAbout')}</p>
             </div>
 
-            <div className="group relative p-6 rounded-xl bg-linear-to-br/oklab from-rose-950/40 to-rose-900/30 border border-rose-500/30 hover:border-rose-400/60 transition-all duration-300 shadow-[0_4px_24px_oklch(0_0_0_/_0.3)]">
-              <h3 className="text-lg font-semibold mb-2 text-rose-300">{t('applicationsTitle')}</h3>
-              <p className="text-sm text-rose-200/75 leading-relaxed">{t('applicationsAbout')}</p>
+            <div className={ABOUT_CARD}>
+              <h3 className="text-lg font-semibold mb-2 text-foreground">
+                {t('applicationsTitle')}
+              </h3>
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                {t('applicationsAbout')}
+              </p>
             </div>
           </div>
         </section>

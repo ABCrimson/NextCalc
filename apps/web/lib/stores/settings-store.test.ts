@@ -1,9 +1,10 @@
 /**
  * formatResultWithSeparators: grouping must never change a digit.
+ * Settings persistence: the versioned envelope and its migration.
  */
 
-import { describe, expect, it } from 'vitest';
-import { formatResultWithSeparators } from './settings-store';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { formatResultWithSeparators, useSettingsStore } from './settings-store';
 
 describe('formatResultWithSeparators', () => {
   it.each([
@@ -46,5 +47,44 @@ describe('formatResultWithSeparators', () => {
     expect(formatResultWithSeparators('12345678901234567890', false, 'en-US')).toBe(
       '12345678901234567890',
     );
+  });
+});
+
+describe('settings persistence', () => {
+  const STORAGE_KEY = 'nextcalc-user-settings-store';
+
+  beforeEach(() => {
+    localStorage.clear();
+    useSettingsStore.setState({ thousandsSeparator: false });
+  });
+
+  it('writes the settings in an envelope at version 1', () => {
+    useSettingsStore.getState().setThousandsSeparator(true);
+
+    const envelope = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+    expect(envelope).toEqual({ state: { thousandsSeparator: true }, version: 1 });
+  });
+
+  it('migrates a version-0 envelope with a boolean thousandsSeparator', async () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ state: { thousandsSeparator: true }, version: 0 }),
+    );
+
+    await useSettingsStore.persist.rehydrate();
+
+    expect(useSettingsStore.getState().thousandsSeparator).toBe(true);
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null').version).toBe(1);
+  });
+
+  it('falls back to the default for a version-0 envelope with a malformed value', async () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ state: { thousandsSeparator: 'yes' }, version: 0 }),
+    );
+
+    await useSettingsStore.persist.rehydrate();
+
+    expect(useSettingsStore.getState().thousandsSeparator).toBe(false);
   });
 });

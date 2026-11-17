@@ -206,7 +206,9 @@ function PostDetailContent({ id }: PostDetailClientProps) {
             className="size-full rounded-full object-cover"
           />
         ) : (
-          <span className="text-indigo-300">{getInitials(postAuthor?.name)}</span>
+          <span className="text-indigo-800 dark:text-indigo-300">
+            {getInitials(postAuthor?.name)}
+          </span>
         )}
       </div>
       <div>
@@ -252,7 +254,7 @@ function PostDetailContent({ id }: PostDetailClientProps) {
       {postMissing && (
         <div className="rounded-2xl border border-destructive/30 p-6 bg-destructive/10 backdrop-blur-md text-center">
           <AlertCircle className="size-10 mx-auto text-destructive mb-3" />
-          <p className="text-sm text-destructive">{t('postNotFound')}</p>
+          <p className="text-sm text-foreground">{t('postNotFound')}</p>
           <p className="text-xs text-muted-foreground mt-1">{t('postNotFoundHint')}</p>
           <Button variant="outline" className="mt-4" onClick={() => router.push('/forum')}>
             {t('backToForum')}
@@ -264,7 +266,7 @@ function PostDetailContent({ id }: PostDetailClientProps) {
       {error && !post && !postMissing && (
         <div className="rounded-2xl border border-destructive/30 p-6 bg-destructive/10 backdrop-blur-md text-center">
           <AlertCircle className="size-10 mx-auto text-destructive mb-3" />
-          <p className="text-sm text-destructive">{t('postLoadError')}</p>
+          <p className="text-sm text-foreground">{t('postLoadError')}</p>
           <p className="text-xs text-muted-foreground mt-1">{t('loadErrorHint')}</p>
           <div className="mt-4 flex items-center justify-center gap-2">
             <Button
@@ -318,7 +320,7 @@ function PostDetailContent({ id }: PostDetailClientProps) {
                   {post.isPinned && (
                     <Badge
                       variant="outline"
-                      className="gap-1 text-[10px] py-0 h-5 bg-amber-500/10 border-amber-500/30 text-amber-400"
+                      className="gap-1 text-[10px] py-0 h-5 bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-400"
                     >
                       <Pin className="size-2.5" />
                       {t('pinned')}
@@ -327,7 +329,7 @@ function PostDetailContent({ id }: PostDetailClientProps) {
                   {post.isClosed && (
                     <Badge
                       variant="outline"
-                      className="gap-1 text-[10px] py-0 h-5 bg-red-500/10 border-red-500/30 text-red-400"
+                      className="gap-1 text-[10px] py-0 h-5 bg-red-500/10 border-red-500/30 text-red-700 dark:text-red-400"
                     >
                       <Lock className="size-2.5" />
                       {t('closed')}
@@ -402,7 +404,7 @@ function PostDetailContent({ id }: PostDetailClientProps) {
           {/* Comments section */}
           <div className="rounded-2xl border border-border p-6 backdrop-blur-md bg-card/50 space-y-4">
             <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
-              <MessageSquare className="size-5 text-indigo-400" />
+              <MessageSquare className="size-5 text-indigo-700 dark:text-indigo-400" />
               {t('commentsCount', {
                 count: post.commentCount ?? post.comments.length,
               })}
@@ -421,7 +423,7 @@ function PostDetailContent({ id }: PostDetailClientProps) {
               <div className="text-center py-8">
                 <MessageSquare className="size-10 mx-auto text-muted-foreground/30 mb-3" />
                 <p className="text-sm text-muted-foreground">{t('noCommentsYet')}</p>
-                <p className="text-xs text-muted-foreground/60 mt-1">{t('beFirstComment')}</p>
+                <p className="text-xs text-muted-foreground mt-1">{t('beFirstComment')}</p>
               </div>
             )}
 
@@ -475,7 +477,7 @@ function PostDetailContent({ id }: PostDetailClientProps) {
                             `/auth/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`,
                           );
                         }}
-                        className="text-indigo-400 hover:text-indigo-300 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        className="text-indigo-700 dark:text-indigo-400 hover:text-indigo-300 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                       >
                         {tAuth('signIn')}
                       </button>{' '}

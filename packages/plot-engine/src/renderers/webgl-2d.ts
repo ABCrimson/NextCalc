@@ -2,7 +2,8 @@
  * Modern WebGL 2.0 Renderer for 2D Mathematical Plots
  *
  * Performance Optimizations:
- * - Vertex Array Objects (VAO) for efficient state management
+ * - Every line (curves, grid, axes, arrows) drawn as instanced, anti-aliased
+ *   screen-space quads, so `LineStyle.width` holds on every platform
  * - Reusable vertex buffers with smart pooling
  * - WebGL context loss recovery
  * - Adaptive sampling (curvature-aware subdivision) for Cartesian functions,
@@ -25,8 +26,16 @@ import {
   defaultSamplingConfig,
   splitSampleSegments,
 } from '../sampling/adaptive';
+import {
+  LINE_FEATHER_PX,
+  LINE_WIDTHS,
+  type PlotTheme,
+  type ResolvedPlotTheme,
+  resolveTheme,
+  seriesColor,
+} from '../scene/theme';
 import type {
-  Color,
+  AxisConfig,
   IRenderer,
   PerformanceMetrics,
   Plot2DCartesianConfig,
@@ -41,7 +50,7 @@ import type {
   Viewport,
 } from '../types/index';
 import { BufferPool } from '../utils/buffer-pool';
-import { parseColor } from '../utils/color';
+import { parseColor, type RGBA } from '../utils/color';
 import { dashPolyline, dashScaleFor } from '../utils/dash';
 import { gridLines } from '../utils/grid-lines';
 import {
@@ -57,7 +66,7 @@ import { pushArrowSegments } from './arrows';
 import { polarSample } from './curve-samples';
 import { POLAR_GRID } from './polar-grid';
 import { polarViewport } from './polar-viewport';
-import { axisShader, cartesianLineShader, gridShader } from './shaders';
+import { fillShader, lineShader } from './shaders';
 
 /** Dash/gap length for strict-inequality boundaries, in CSS pixels. */
 const STRICT_DASH_PX = 10;
@@ -70,10 +79,19 @@ const POLAR_SAMPLES = 1000;
 const PARAMETRIC_INITIAL_SAMPLES = 1000;
 
 /**
- * Most lines per axis of the grid drawn behind parametric plots, which have no
- * axis config: about ten, as a nice 1/2/5 step allows.
+ * Most lines per axis of the grid drawn behind parametric and axis-less
+ * relation plots, which have no axis config: about ten, as a nice 1/2/5 step allows.
  */
 const SIMPLE_GRID_LINES = 10;
+
+/** Bytes of one packed point (two f32). */
+const POINT_BYTES = 8;
+
+/** Instance stride of a strip: consecutive segments share a point. */
+const STRIP_STRIDE = POINT_BYTES;
+
+/** Instance stride of a line list: each segment has its own two points. */
+const LIST_STRIDE = 2 * POINT_BYTES;
 
 /**
  * Pushes one line segment per grid position: vertical lines at `xs` spanning
@@ -92,7 +110,7 @@ function pushGridSegments(
 /**
  * Packs polyline segments back-to-back into one `[x, y, ...]` vertex array
  * and records the `[first, count)` draw range of each segment, so each one
- * is stroked as its own LINE_STRIP from a shared buffer. `origin` is
+ * is stroked as its own instanced strip from a shared buffer. `origin` is
  * subtracted from every point in f64 before it narrows to f32.
  */
 function packSegments(
@@ -120,16 +138,6 @@ function packSegments(
 }
 
 /**
- * VAO state management for efficient rendering
- */
-interface VAOState {
-  vao: WebGLVertexArrayObject;
-  buffer: WebGLBuffer;
-  vertexCount: number;
-  attributes: Map<string, { location: number; size: number; type: number }>;
-}
-
-/**
  * Modern WebGL 2.0 renderer implementation with advanced features
  */
 export class WebGL2DRenderer implements IRenderer {
@@ -143,8 +151,13 @@ export class WebGL2DRenderer implements IRenderer {
   /** Byte size of the last upload into each live vertex buffer (`memoryUsage`). */
   private bufferBytes = new Map<WebGLBuffer, number>();
 
-  // VAO cache for efficient state management
-  private vaoCache: Map<string, VAOState> = new Map();
+  // One VAO per program. The attribute pointers are re-set on every draw,
+  // because the pool may hand back a different buffer each time.
+  private lineVao: WebGLVertexArrayObject | null = null;
+  private fillVao: WebGLVertexArrayObject | null = null;
+
+  /** Theme of the frame being drawn, resolved once per render(). */
+  private theme: ResolvedPlotTheme = resolveTheme({});
 
   // Adaptive-sample cache for Cartesian y = f(x) functions, keyed by
   // function identity, x-domain, y-span and CSS pixel size (see utils/sample-cache.ts)
@@ -267,7 +280,8 @@ export class WebGL2DRenderer implements IRenderer {
         // Re-initialize resources
         this.bufferPool = new BufferPool(this.gl!, 32, 30000);
         this.shaderCache = new ShaderCache(this.gl!);
-        this.vaoCache.clear();
+        this.lineVao = null;
+        this.fillVao = null;
 
         await this.compileShaders();
         this.setupGLState();
@@ -291,9 +305,8 @@ export class WebGL2DRenderer implements IRenderer {
 
     // Only compile shaders that are actually used by a draw call below.
     const shadersToCompile = [
-      { name: 'cartesian-line', source: cartesianLineShader },
-      { name: 'grid', source: gridShader },
-      { name: 'axis', source: axisShader },
+      { name: 'line', source: lineShader },
+      { name: 'fill', source: fillShader },
     ];
 
     for (const { name, source } of shadersToCompile) {
@@ -322,18 +335,12 @@ export class WebGL2DRenderer implements IRenderer {
     );
     this.gl.blendEquation(this.gl.FUNC_ADD);
 
-    // Modern dark background with subtle blue tint (matches UI theme)
-    this.gl.clearColor(0.02, 0.02, 0.05, 1.0); // rgb(5, 5, 13) - darker, cleaner
-
     // Disable depth and stencil testing (2D only)
     this.gl.disable(this.gl.DEPTH_TEST);
     this.gl.disable(this.gl.STENCIL_TEST);
 
     // Enable scissor test for clipping (useful for zoomed plots)
     this.gl.disable(this.gl.SCISSOR_TEST);
-
-    // Set line width (note: WebGL only guarantees 1.0, implementation-dependent)
-    this.gl.lineWidth(1.0);
 
     // WebGL 2 handles MSAA via the canvas `antialias` context attribute.
     // No runtime extension needed.
@@ -366,10 +373,7 @@ export class WebGL2DRenderer implements IRenderer {
     this.metrics.drawCalls = 0;
     this.metrics.pointCount = 0;
 
-    // Clear canvas
-    this.gl.clear(this.gl.COLOR_BUFFER_BIT);
-
-    // Render based on plot type
+    // Render based on plot type; each branch resolves the theme and clears
     try {
       switch (config.type) {
         case '2d-cartesian':
@@ -406,11 +410,22 @@ export class WebGL2DRenderer implements IRenderer {
     }
   }
 
+  /** Resolves the frame's theme from `config` and clears the canvas to its background. */
+  private beginFrame(config: { readonly theme?: PlotTheme }): void {
+    if (!this.gl) return;
+    this.theme = resolveTheme(config);
+    const { r, g, b, a } = this.theme.background;
+    this.gl.clearColor(r, g, b, a);
+    this.gl.clear(this.gl.COLOR_BUFFER_BIT);
+  }
+
   /**
    * Renders a 2D Cartesian plot with grid and axes
    */
   private renderCartesian(config: Plot2DCartesianConfig): void {
     if (!this.gl || !this.shaderCache || !this.bufferPool) return;
+
+    this.beginFrame(config);
 
     // Update view matrix for viewport
     this.updateViewMatrix(config.viewport);
@@ -419,7 +434,7 @@ export class WebGL2DRenderer implements IRenderer {
     this.renderGrid(config);
 
     // Render axes
-    this.renderAxes(config);
+    this.renderAxes(config.viewport);
 
     // Render each function
     config.functions.forEach((func, i) => {
@@ -432,6 +447,8 @@ export class WebGL2DRenderer implements IRenderer {
    */
   private renderPolar(config: Plot2DPolarConfig): void {
     if (!this.gl || !this.shaderCache || !this.bufferPool) return;
+
+    this.beginFrame(config);
 
     // Calculate viewport from polar ranges with optional center offset for panning
     // (widened along the longer canvas side so circles stay round)
@@ -460,10 +477,13 @@ export class WebGL2DRenderer implements IRenderer {
   private renderParametric(config: Plot2DParametricConfig): void {
     if (!this.gl || !this.shaderCache || !this.bufferPool) return;
 
+    this.beginFrame(config);
+
     this.updateViewMatrix(config.viewport);
 
-    // Render simple grid
+    // Render simple grid and the axes
     this.renderGridSimple(config.viewport);
+    this.renderAxes(config.viewport);
 
     // Render each parametric curve
     config.functions.forEach((func, i) => {
@@ -493,10 +513,8 @@ export class WebGL2DRenderer implements IRenderer {
     // The sampler emits NaN-y break markers at poles/domain gaps
     this.strokeSegments(
       splitSampleSegments(points),
-      `function-line-${functionIndex}`,
-      style?.line?.color ?? '#06b6d4', // Cyan-500 - vibrant modern color
-      2.0,
-      style?.line?.width ?? 3.0,
+      seriesColor(this.theme, style?.line?.color, functionIndex),
+      style?.line?.width ?? LINE_WIDTHS.curve,
     );
   }
 
@@ -520,10 +538,8 @@ export class WebGL2DRenderer implements IRenderer {
 
     this.strokeSegments(
       splitSampleSegments(points),
-      `polar-${functionIndex}`,
-      style?.line?.color ?? '#a855f7', // Purple-500
-      2.2,
-      style?.line?.width ?? 3.0,
+      seriesColor(this.theme, style?.line?.color, functionIndex),
+      style?.line?.width ?? LINE_WIDTHS.curve,
     );
   }
 
@@ -555,100 +571,117 @@ export class WebGL2DRenderer implements IRenderer {
 
     this.strokeSegments(
       splitSampleSegments(points),
-      `parametric-${functionIndex}`,
-      style?.line?.color ?? '#10b981', // Emerald-500
-      2.2,
-      style?.line?.width ?? 3.0,
+      seriesColor(this.theme, style?.line?.color, functionIndex),
+      style?.line?.width ?? LINE_WIDTHS.curve,
     );
   }
 
   /**
-   * Strokes curve segments through the cartesian-line program with the
-   * scale-only matrix. The segments are packed back-to-back into one vertex
+   * Strokes polylines. The segments are packed back-to-back into one vertex
    * buffer, relative to the viewport centre, and each one is drawn as its own
-   * LINE_STRIP range, so a discontinuity is never bridged.
-   *
-   * @param vaoKey VAO cache key, unique per curve so curves never share a VAO
-   * @param brightness Factor applied to the color's RGB (capped at 1) for the dark theme
+   * instanced range (one instance per consecutive point pair), so a
+   * discontinuity is never bridged.
    */
-  private strokeSegments(
-    segments: Point2D[][],
-    vaoKey: string,
-    color: Color,
-    brightness: number,
-    width: number,
-  ): void {
-    if (!this.gl || !this.shaderCache || !this.bufferPool) return;
+  private strokeSegments(segments: Point2D[][], color: RGBA, width: number): void {
     if (segments.length === 0) return;
 
     const { vertices, ranges, vertexCount } = packSegments(segments, this.viewCenter);
     this.metrics.pointCount += vertexCount;
 
-    const shader = this.shaderCache.compile('cartesian-line', cartesianLineShader);
+    this.drawLines(
+      vertices,
+      STRIP_STRIDE,
+      ranges
+        .filter((range) => range.count >= 2)
+        .map((range) => ({ first: range.first, instances: range.count - 1 })),
+      color,
+      width,
+    );
+  }
+
+  /**
+   * Strokes independent line segments: each consecutive point pair of
+   * `points` is one segment (grids, axes, arrows, dashed boundaries).
+   */
+  private strokeLineList(points: Point2D[], color: RGBA, width: number): void {
+    if (points.length < 2) return;
+    this.drawLines(
+      this.packPoints(points),
+      LIST_STRIDE,
+      [{ first: 0, instances: Math.floor(points.length / 2) }],
+      color,
+      width,
+    );
+  }
+
+  /**
+   * Uploads `vertices` and draws thick lines through the instanced line
+   * program: each instance reads its segment p0 → p1 from the buffer, starting
+   * at vertex `first` of each run and stepping `stride` bytes per instance.
+   * The strip stride (one point) makes consecutive instances share a point;
+   * the list stride (two points) makes them independent.
+   */
+  private drawLines(
+    vertices: Float32Array,
+    stride: typeof STRIP_STRIDE | typeof LIST_STRIDE,
+    runs: { first: number; instances: number }[],
+    color: RGBA,
+    width: number,
+  ): void {
+    const gl = this.gl;
+    if (!gl || !this.shaderCache || !this.bufferPool) return;
+    if (runs.length === 0) return;
+
+    const shader = this.shaderCache.compile('line', lineShader);
+    const p0 = shader.attributes.get('a_p0');
+    const p1 = shader.attributes.get('a_p1');
+    if (p0 === undefined || p1 === undefined) return;
+
+    this.lineVao ??= gl.createVertexArray();
+    if (!this.lineVao) return;
+
     const buffer = this.bufferPool.acquire(vertices.byteLength);
+    // Binds ARRAY_BUFFER, which the vertexAttribPointer calls below capture.
+    this.uploadVertices(buffer.buffer, vertices, gl.DYNAMIC_DRAW);
 
-    this.uploadVertices(buffer.buffer, vertices, this.gl.DYNAMIC_DRAW);
+    gl.bindVertexArray(this.lineVao);
+    gl.useProgram(shader.program);
+    this.setMatrixUniform(shader.uniforms.get('u_matrix'));
 
-    let vaoState = this.vaoCache.get(vaoKey);
-    if (!vaoState) {
-      const vao = this.gl.createVertexArray();
-      if (!vao) return;
-      vaoState = {
-        vao,
-        buffer: buffer.buffer,
-        vertexCount,
-        attributes: new Map(),
-      };
-      this.vaoCache.set(vaoKey, vaoState);
-    }
-
-    // Bind the VAO and re-run vertexAttribPointer on EVERY use (cache hit or
-    // miss). A VAO only captures whichever buffer was ARRAY_BUFFER-bound at
-    // the moment vertexAttribPointer() was called — the buffer pool can (and
-    // does, under pool churn or multiple functions) hand back a *different*
-    // underlying WebGLBuffer than the one this VAO was last configured
-    // against. Rebinding ARRAY_BUFFER above does NOT retroactively update an
-    // already-created VAO's attribute binding, so skipping this on cache-hit
-    // silently reads stale/garbage geometry.
-    this.gl.bindVertexArray(vaoState.vao);
-    const posLoc = shader.attributes.get('a_position');
-    if (posLoc !== undefined) {
-      this.gl.enableVertexAttribArray(posLoc);
-      this.gl.vertexAttribPointer(posLoc, 2, this.gl.FLOAT, false, 0, 0);
-      vaoState.attributes.set('a_position', { location: posLoc, size: 2, type: this.gl.FLOAT });
-    }
-    vaoState.buffer = buffer.buffer;
-    vaoState.vertexCount = vertexCount;
-
-    this.gl.useProgram(shader.program);
-
-    const matrixLoc = shader.uniforms.get('u_matrix');
+    const resolutionLoc = shader.uniforms.get('u_resolution');
+    if (resolutionLoc) gl.uniform2f(resolutionLoc, this.canvas.width, this.canvas.height);
+    const widthLoc = shader.uniforms.get('u_lineWidth');
+    if (widthLoc) gl.uniform1f(widthLoc, width);
+    const featherLoc = shader.uniforms.get('u_feather');
+    if (featherLoc) gl.uniform1f(featherLoc, LINE_FEATHER_PX);
     const colorLoc = shader.uniforms.get('u_color');
+    if (colorLoc) gl.uniform4f(colorLoc, color.r, color.g, color.b, color.a);
 
-    if (matrixLoc && this.relativeViewMatrix && this.projectionMatrix) {
-      const mvp = multiply(this.projectionMatrix, this.relativeViewMatrix);
-      this.gl.uniformMatrix4fv(matrixLoc, false, mvp);
-    }
+    gl.enableVertexAttribArray(p0);
+    gl.enableVertexAttribArray(p1);
+    gl.vertexAttribDivisor(p0, 1);
+    gl.vertexAttribDivisor(p1, 1);
 
-    if (colorLoc) {
-      const rgba = parseColor(color);
-      this.gl.uniform4f(
-        colorLoc,
-        Math.min(rgba.r * brightness, 1.0),
-        Math.min(rgba.g * brightness, 1.0),
-        Math.min(rgba.b * brightness, 1.0),
-        rgba.a,
-      );
-    }
-
-    this.gl.lineWidth(width);
-    for (const range of ranges) {
-      this.gl.drawArrays(this.gl.LINE_STRIP, range.first, range.count);
+    for (const run of runs) {
+      const offset = run.first * POINT_BYTES;
+      gl.vertexAttribPointer(p0, 2, gl.FLOAT, false, stride, offset);
+      gl.vertexAttribPointer(p1, 2, gl.FLOAT, false, stride, offset + POINT_BYTES);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, run.instances);
       this.metrics.drawCalls++;
     }
 
-    this.gl.bindVertexArray(null);
+    gl.bindVertexArray(null);
     this.bufferPool.release(buffer);
+  }
+
+  /** Sets a `u_matrix` uniform to the projection times the scale-only view matrix. */
+  private setMatrixUniform(location: WebGLUniformLocation | undefined): void {
+    if (!this.gl || !location || !this.relativeViewMatrix || !this.projectionMatrix) return;
+    this.gl.uniformMatrix4fv(
+      location,
+      false,
+      multiply(this.projectionMatrix, this.relativeViewMatrix),
+    );
   }
 
   /**
@@ -659,21 +692,18 @@ export class WebGL2DRenderer implements IRenderer {
   private renderRelation(config: Plot2DRelationConfig): void {
     if (!this.gl || !this.shaderCache || !this.bufferPool) return;
 
+    this.beginFrame(config);
+
     const { viewport, resolution = DEFAULT_FIELD_RESOLUTION } = config;
     this.updateViewMatrix(viewport);
 
-    // Render grid and axes if provided (synthetic-cartesian pattern)
+    // Grid and axes when the config has axes, else the simple grid and axes
     if (config.xAxis && config.yAxis) {
-      const cartesianConfig: Plot2DCartesianConfig = {
-        type: '2d-cartesian',
-        functions: [],
-        viewport,
-        xAxis: config.xAxis,
-        yAxis: config.yAxis,
-      };
-      this.renderGrid(cartesianConfig);
-      this.renderAxes(cartesianConfig);
+      this.renderAxisGrid(viewport, config.xAxis, config.yAxis);
+    } else {
+      this.renderGridSimple(viewport);
     }
+    this.renderAxes(viewport);
 
     // Explicit y = f(x) functions rendered alongside the relations
     const explicit = config.explicitFunctions ?? [];
@@ -686,13 +716,8 @@ export class WebGL2DRenderer implements IRenderer {
       this.fieldCache.get(rel.field, viewport, resolution),
     );
 
-    const defaultColors = ['#06b6d4', '#a855f7', '#10b981', '#f59e0b', '#ef4444'];
-    const lineColorOf = (index: number): string => {
-      const rel = config.relations[index]!;
-      return rel.style?.line?.color && typeof rel.style.line.color === 'string'
-        ? rel.style.line.color
-        : (defaultColors[index % defaultColors.length] ?? '#06b6d4');
-    };
+    const lineColorOf = (index: number): RGBA =>
+      seriesColor(this.theme, config.relations[index]?.style?.line?.color, index);
 
     // --- Region fills -----------------------------------------------------
     // Resolve entries into layer sets; each set's grids are combined into a
@@ -741,11 +766,9 @@ export class WebGL2DRenderer implements IRenderer {
       );
       if (triangles.length === 0) continue;
 
-      const rel = config.relations[indices[0]!]!;
-      const fill = rel.style?.fill;
-      const fillColor =
-        fill && typeof fill.color === 'string' ? fill.color : lineColorOf(indices[0]!);
-      this.renderTriangles(triangles, fillColor, fill?.opacity ?? 0.25);
+      const fill = config.relations[indices[0]!]!.style?.fill;
+      const fillColor = fill ? parseColor(fill.color) : lineColorOf(indices[0]!);
+      this.renderTriangles(triangles, { ...fillColor, a: fillColor.a * (fill?.opacity ?? 0.25) });
     }
 
     // --- Boundary contours -------------------------------------------------
@@ -758,21 +781,27 @@ export class WebGL2DRenderer implements IRenderer {
       const field = fields[i]!;
       const contours = marchingSquares(field, 0, field.dx, field.dy, viewport);
       const strict = rel.op === '<' || rel.op === '>';
-      const width = rel.style?.line?.width ?? 2;
+      const width = rel.style?.line?.width ?? LINE_WIDTHS.curve;
       const color = lineColorOf(i);
 
+      const solid: Point2D[][] = [];
       let totalPoints = 0;
       for (const contour of contours) {
         if (contour.points.length < 2) continue;
         totalPoints += contour.points.length;
         if (strict) {
           const dashes = dashPolyline(contour.points, STRICT_DASH_PX, STRICT_GAP_PX, dashScale);
-          if (dashes.length >= 2) this.renderLineList(dashes, { color, width });
+          if (dashes.length >= 2) this.strokeLineList(dashes, color, width);
         } else {
-          this.renderLineSegment(contour.points, { color, width });
+          solid.push(contour.points);
         }
       }
-      this.metrics.pointCount += totalPoints;
+      if (solid.length > 0) {
+        // strokeSegments counts its own points
+        this.strokeSegments(solid, color, width);
+      } else {
+        this.metrics.pointCount += totalPoints;
+      }
     });
   }
 
@@ -782,21 +811,16 @@ export class WebGL2DRenderer implements IRenderer {
   private renderVectorField(config: Plot2DVectorFieldConfig): void {
     if (!this.gl || !this.shaderCache || !this.bufferPool) return;
 
+    this.beginFrame(config);
+
     const { field, viewport, resolution = { x: 20, y: 20 }, style } = config;
 
     this.updateViewMatrix(viewport);
 
     // Render grid and axes if provided
     if (config.xAxis && config.yAxis) {
-      const cartesianConfig: Plot2DCartesianConfig = {
-        type: '2d-cartesian',
-        functions: [],
-        viewport,
-        xAxis: config.xAxis,
-        yAxis: config.yAxis,
-      };
-      this.renderGrid(cartesianConfig);
-      this.renderAxes(cartesianConfig);
+      this.renderAxisGrid(viewport, config.xAxis, config.yAxis);
+      this.renderAxes(viewport);
     }
 
     const dx = (viewport.xMax - viewport.xMin) / resolution.x;
@@ -804,9 +828,9 @@ export class WebGL2DRenderer implements IRenderer {
     const scale = style?.arrow?.scale ?? 0.5;
     const normalize = style?.arrow?.normalize ?? false;
     const headSize = style?.arrow?.headSize ?? 0.2;
-    const color = style?.arrow?.color ?? '#2563eb';
+    const color = parseColor(style?.arrow?.color ?? this.theme.arrow);
 
-    // Every arrow (shaft + two barbs) goes into ONE LINES draw.
+    // Every arrow (shaft + two barbs) goes into ONE instanced line-list draw.
     const segments: Point2D[] = [];
     let totalArrows = 0;
 
@@ -848,249 +872,82 @@ export class WebGL2DRenderer implements IRenderer {
       }
     }
 
-    this.renderLineList(segments, { color, width: 1 });
+    this.strokeLineList(segments, color, LINE_WIDTHS.arrow);
     this.metrics.pointCount += totalArrows;
-  }
-
-  /**
-   * Renders a polyline as one LINE_STRIP (helper for relation boundary contours)
-   */
-  private renderLineSegment(
-    points: Point2D[],
-    lineStyle?: { width?: number; color?: string; opacity?: number },
-  ): void {
-    if (!this.gl || !this.shaderCache || !this.bufferPool) return;
-    if (points.length < 2) return;
-
-    const vertices = this.packPoints(points);
-
-    const shader = this.shaderCache.compile('cartesian-line', cartesianLineShader);
-    const buffer = this.bufferPool.acquire(vertices.byteLength);
-
-    this.uploadVertices(buffer.buffer, vertices, this.gl.DYNAMIC_DRAW);
-
-    const vao = this.gl.createVertexArray();
-    if (vao) {
-      this.gl.bindVertexArray(vao);
-
-      const posLoc = shader.attributes.get('a_position');
-      if (posLoc !== undefined) {
-        this.gl.enableVertexAttribArray(posLoc);
-        this.gl.vertexAttribPointer(posLoc, 2, this.gl.FLOAT, false, 0, 0);
-      }
-    }
-
-    this.gl.useProgram(shader.program);
-
-    const matrixLoc = shader.uniforms.get('u_matrix');
-    const colorLoc = shader.uniforms.get('u_color');
-
-    if (matrixLoc && this.relativeViewMatrix && this.projectionMatrix) {
-      const mvp = multiply(this.projectionMatrix, this.relativeViewMatrix);
-      this.gl.uniformMatrix4fv(matrixLoc, false, mvp);
-    }
-
-    if (colorLoc) {
-      const color = parseColor(lineStyle?.color ?? '#f59e0b');
-      const opacity = lineStyle?.opacity ?? 1.0;
-      this.gl.uniform4f(colorLoc, color.r * 1.5, color.g * 1.5, color.b * 1.5, opacity);
-    }
-
-    this.gl.lineWidth(lineStyle?.width ?? 2.5);
-    this.gl.drawArrays(this.gl.LINE_STRIP, 0, points.length);
-    this.metrics.drawCalls++;
-
-    if (vao) {
-      this.gl.deleteVertexArray(vao);
-    }
-    this.gl.bindVertexArray(null);
-    this.bufferPool.release(buffer);
   }
 
   /**
    * Renders a filled triangle list (relation region fills). Vertices are a
    * flat [x, y, ...] math-space array (marchingSquaresFilledTriangles
-   * output); blending is enabled at init so `opacity` yields translucency.
+   * output); blending is enabled at init so the colour's alpha yields translucency.
    */
-  private renderTriangles(vertices: Float32Array, color: string, opacity: number): void {
-    if (!this.gl || !this.shaderCache || !this.bufferPool) return;
+  private renderTriangles(vertices: Float32Array, color: RGBA): void {
+    const gl = this.gl;
+    if (!gl || !this.shaderCache || !this.bufferPool) return;
     if (vertices.length < 6) return;
 
-    const shader = this.shaderCache.compile('cartesian-line', cartesianLineShader);
+    const shader = this.shaderCache.compile('fill', fillShader);
+    const position = shader.attributes.get('a_position');
+    if (position === undefined) return;
+
+    this.fillVao ??= gl.createVertexArray();
+    if (!this.fillVao) return;
+
     const buffer = this.bufferPool.acquire(vertices.byteLength);
+    this.uploadVertices(buffer.buffer, vertices, gl.DYNAMIC_DRAW);
 
-    this.uploadVertices(buffer.buffer, vertices, this.gl.DYNAMIC_DRAW);
+    gl.bindVertexArray(this.fillVao);
+    gl.enableVertexAttribArray(position);
+    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
 
-    const vao = this.gl.createVertexArray();
-    if (vao) {
-      this.gl.bindVertexArray(vao);
-
-      const posLoc = shader.attributes.get('a_position');
-      if (posLoc !== undefined) {
-        this.gl.enableVertexAttribArray(posLoc);
-        this.gl.vertexAttribPointer(posLoc, 2, this.gl.FLOAT, false, 0, 0);
-      }
-    }
-
-    this.gl.useProgram(shader.program);
-
-    const matrixLoc = shader.uniforms.get('u_matrix');
+    gl.useProgram(shader.program);
+    this.setMatrixUniform(shader.uniforms.get('u_matrix'));
     const colorLoc = shader.uniforms.get('u_color');
+    if (colorLoc) gl.uniform4f(colorLoc, color.r, color.g, color.b, color.a);
 
-    if (matrixLoc && this.relativeViewMatrix && this.projectionMatrix) {
-      const mvp = multiply(this.projectionMatrix, this.relativeViewMatrix);
-      this.gl.uniformMatrix4fv(matrixLoc, false, mvp);
-    }
-
-    if (colorLoc) {
-      const parsed = parseColor(color);
-      this.gl.uniform4f(colorLoc, parsed.r, parsed.g, parsed.b, opacity * parsed.a);
-    }
-
-    this.gl.drawArrays(this.gl.TRIANGLES, 0, vertices.length / 2);
+    gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 2);
     this.metrics.drawCalls++;
 
-    if (vao) {
-      this.gl.deleteVertexArray(vao);
-    }
-    this.gl.bindVertexArray(null);
+    gl.bindVertexArray(null);
     this.bufferPool.release(buffer);
   }
 
   /**
-   * Renders independent line segments in LINES mode (dashed boundaries —
-   * each consecutive point pair is one dash from dashPolyline).
-   */
-  private renderLineList(
-    points: Point2D[],
-    lineStyle?: { width?: number; color?: string; opacity?: number },
-  ): void {
-    if (!this.gl || !this.shaderCache || !this.bufferPool) return;
-    if (points.length < 2) return;
-
-    const vertices = this.packPoints(points);
-
-    const shader = this.shaderCache.compile('cartesian-line', cartesianLineShader);
-    const buffer = this.bufferPool.acquire(vertices.byteLength);
-
-    this.uploadVertices(buffer.buffer, vertices, this.gl.DYNAMIC_DRAW);
-
-    const vao = this.gl.createVertexArray();
-    if (vao) {
-      this.gl.bindVertexArray(vao);
-
-      const posLoc = shader.attributes.get('a_position');
-      if (posLoc !== undefined) {
-        this.gl.enableVertexAttribArray(posLoc);
-        this.gl.vertexAttribPointer(posLoc, 2, this.gl.FLOAT, false, 0, 0);
-      }
-    }
-
-    this.gl.useProgram(shader.program);
-
-    const matrixLoc = shader.uniforms.get('u_matrix');
-    const colorLoc = shader.uniforms.get('u_color');
-
-    if (matrixLoc && this.relativeViewMatrix && this.projectionMatrix) {
-      const mvp = multiply(this.projectionMatrix, this.relativeViewMatrix);
-      this.gl.uniformMatrix4fv(matrixLoc, false, mvp);
-    }
-
-    if (colorLoc) {
-      // Same dark-theme brightening as renderLineSegment for visual parity
-      // between solid and dashed boundaries.
-      const color = parseColor(lineStyle?.color ?? '#f59e0b');
-      const opacity = lineStyle?.opacity ?? 1.0;
-      this.gl.uniform4f(colorLoc, color.r * 1.5, color.g * 1.5, color.b * 1.5, opacity);
-    }
-
-    this.gl.lineWidth(lineStyle?.width ?? 2.5);
-    this.gl.drawArrays(this.gl.LINES, 0, points.length);
-    this.metrics.drawCalls++;
-
-    if (vao) {
-      this.gl.deleteVertexArray(vao);
-    }
-    this.gl.bindVertexArray(null);
-    this.bufferPool.release(buffer);
-  }
-
-  /**
-   * Renders grid for Cartesian plots (standard method)
+   * Renders the grid of a Cartesian plot: vertical lines at the x axis's step,
+   * horizontal ones at the y axis's, in the axis config's grid colour.
    */
   private renderGrid(config: Plot2DCartesianConfig): void {
-    if (!this.gl || !this.shaderCache || !this.bufferPool) return;
+    this.renderAxisGrid(config.viewport, config.xAxis, config.yAxis);
+  }
 
-    const viewport = config.viewport;
+  /**
+   * Renders the grid of an axis config in its own colour, verbatim, at its
+   * opacity; nothing when the x axis's grid is disabled. gridLines substitutes
+   * a nice step for an invalid or too-dense one.
+   */
+  private renderAxisGrid(
+    viewport: Omit<Viewport, 'zMin' | 'zMax'>,
+    xAxis: AxisConfig,
+    yAxis: AxisConfig,
+  ): void {
+    if (!xAxis.grid.enabled) return;
+
     const lines: Point2D[] = [];
-
-    // Vertical lines at the x axis's step, horizontal ones at the y axis's;
-    // gridLines substitutes a nice step for an invalid or too-dense one.
     pushGridSegments(
       lines,
       viewport,
-      gridLines(viewport.xMin, viewport.xMax, config.xAxis.grid.majorStep),
-      gridLines(viewport.yMin, viewport.yMax, config.yAxis.grid.majorStep),
+      gridLines(viewport.xMin, viewport.xMax, xAxis.grid.majorStep),
+      gridLines(viewport.yMin, viewport.yMax, yAxis.grid.majorStep),
     );
 
-    if (lines.length === 0) return;
-
-    const vertices = this.packPoints(lines);
-
-    const shader = this.shaderCache.compile('grid', gridShader);
-    const buffer = this.bufferPool.acquire(vertices.byteLength);
-
-    this.uploadVertices(buffer.buffer, vertices, this.gl.STATIC_DRAW);
-
-    const vao = this.gl.createVertexArray();
-    if (vao) {
-      this.gl.bindVertexArray(vao);
-
-      const posLoc = shader.attributes.get('a_position');
-      if (posLoc !== undefined) {
-        this.gl.enableVertexAttribArray(posLoc);
-        this.gl.vertexAttribPointer(posLoc, 2, this.gl.FLOAT, false, 0, 0);
-      }
-    }
-
-    this.gl.useProgram(shader.program);
-
-    const matrixLoc = shader.uniforms.get('u_matrix');
-    const colorLoc = shader.uniforms.get('u_color');
-
-    if (matrixLoc && this.relativeViewMatrix && this.projectionMatrix) {
-      const mvp = multiply(this.projectionMatrix, this.relativeViewMatrix);
-      this.gl.uniformMatrix4fv(matrixLoc, false, mvp);
-    }
-
-    if (colorLoc) {
-      const color = parseColor(config.xAxis.grid.color);
-      // Much brighter, more visible grid with modern cyan tint
-      this.gl.uniform4f(
-        colorLoc,
-        Math.min(color.r * 4.0 + 0.15, 1.0), // Add cyan tint
-        Math.min(color.g * 4.0 + 0.15, 1.0),
-        Math.min(color.b * 4.0 + 0.25, 1.0), // Extra blue
-        config.xAxis.grid.opacity * 0.6, // More opaque
-      );
-    }
-
-    this.gl.drawArrays(this.gl.LINES, 0, lines.length);
-    this.metrics.drawCalls++;
-
-    if (vao) {
-      this.gl.deleteVertexArray(vao);
-    }
-    this.gl.bindVertexArray(null);
-    this.bufferPool.release(buffer);
+    const color = parseColor(xAxis.grid.color);
+    this.strokeLineList(lines, { ...color, a: color.a * xAxis.grid.opacity }, LINE_WIDTHS.grid);
   }
 
   /**
    * Renders polar grid (concentric circles and radial lines)
    */
   private renderPolarGrid(config: Plot2DPolarConfig): void {
-    if (!this.gl || !this.shaderCache || !this.bufferPool) return;
-
     const rMax = config.rRange.max;
     const { circles: numCircles, rays: numRadialLines } = POLAR_GRID;
     const lines: Point2D[] = [];
@@ -1115,58 +972,14 @@ export class WebGL2DRenderer implements IRenderer {
       lines.push({ x: 0, y: 0 }, { x: rMax * Math.cos(theta), y: rMax * Math.sin(theta) });
     }
 
-    if (lines.length === 0) return;
-
-    const vertices = this.packPoints(lines);
-
-    const shader = this.shaderCache.compile('grid', gridShader);
-    const buffer = this.bufferPool.acquire(vertices.byteLength);
-
-    this.uploadVertices(buffer.buffer, vertices, this.gl.STATIC_DRAW);
-
-    const vao = this.gl.createVertexArray();
-    if (vao) {
-      this.gl.bindVertexArray(vao);
-
-      const posLoc = shader.attributes.get('a_position');
-      if (posLoc !== undefined) {
-        this.gl.enableVertexAttribArray(posLoc);
-        this.gl.vertexAttribPointer(posLoc, 2, this.gl.FLOAT, false, 0, 0);
-      }
-    }
-
-    this.gl.useProgram(shader.program);
-
-    const matrixLoc = shader.uniforms.get('u_matrix');
-    const colorLoc = shader.uniforms.get('u_color');
-
-    if (matrixLoc && this.relativeViewMatrix && this.projectionMatrix) {
-      const mvp = multiply(this.projectionMatrix, this.relativeViewMatrix);
-      this.gl.uniformMatrix4fv(matrixLoc, false, mvp);
-    }
-
-    if (colorLoc) {
-      // Vibrant purple/magenta grid for polar plots
-      this.gl.uniform4f(colorLoc, 0.8, 0.5, 1.0, 0.5);
-    }
-
-    this.gl.lineWidth(1.5);
-    this.gl.drawArrays(this.gl.LINES, 0, lines.length);
-    this.metrics.drawCalls++;
-
-    if (vao) {
-      this.gl.deleteVertexArray(vao);
-    }
-    this.gl.bindVertexArray(null);
-    this.bufferPool.release(buffer);
+    this.strokeLineList(lines, this.theme.grid, LINE_WIDTHS.grid);
   }
 
   /**
-   * Renders simple Cartesian grid for parametric plots
+   * Renders the theme-coloured grid of a plot without an axis config
+   * (parametric and axis-less relation plots)
    */
-  private renderGridSimple(viewport: Viewport): void {
-    if (!this.gl || !this.shaderCache || !this.bufferPool) return;
-
+  private renderGridSimple(viewport: Omit<Viewport, 'zMin' | 'zMax'>): void {
     const lines: Point2D[] = [];
 
     // A NaN step asks gridLines for a nice step per axis
@@ -1177,67 +990,13 @@ export class WebGL2DRenderer implements IRenderer {
       gridLines(viewport.yMin, viewport.yMax, Number.NaN, SIMPLE_GRID_LINES),
     );
 
-    // Add axes
-    if (viewport.yMin <= 0 && viewport.yMax >= 0) {
-      lines.push({ x: viewport.xMin, y: 0 }, { x: viewport.xMax, y: 0 });
-    }
-    if (viewport.xMin <= 0 && viewport.xMax >= 0) {
-      lines.push({ x: 0, y: viewport.yMin }, { x: 0, y: viewport.yMax });
-    }
-
-    if (lines.length === 0) return;
-
-    const vertices = this.packPoints(lines);
-
-    const shader = this.shaderCache.compile('grid', gridShader);
-    const buffer = this.bufferPool.acquire(vertices.byteLength);
-
-    this.uploadVertices(buffer.buffer, vertices, this.gl.STATIC_DRAW);
-
-    const vao = this.gl.createVertexArray();
-    if (vao) {
-      this.gl.bindVertexArray(vao);
-
-      const posLoc = shader.attributes.get('a_position');
-      if (posLoc !== undefined) {
-        this.gl.enableVertexAttribArray(posLoc);
-        this.gl.vertexAttribPointer(posLoc, 2, this.gl.FLOAT, false, 0, 0);
-      }
-    }
-
-    this.gl.useProgram(shader.program);
-
-    const matrixLoc = shader.uniforms.get('u_matrix');
-    const colorLoc = shader.uniforms.get('u_color');
-
-    if (matrixLoc && this.relativeViewMatrix && this.projectionMatrix) {
-      const mvp = multiply(this.projectionMatrix, this.relativeViewMatrix);
-      this.gl.uniformMatrix4fv(matrixLoc, false, mvp);
-    }
-
-    if (colorLoc) {
-      // Bright cyan grid for parametric plots
-      this.gl.uniform4f(colorLoc, 0.4, 0.8, 1.0, 0.4);
-    }
-
-    this.gl.lineWidth(1.5);
-    this.gl.drawArrays(this.gl.LINES, 0, lines.length);
-    this.metrics.drawCalls++;
-
-    if (vao) {
-      this.gl.deleteVertexArray(vao);
-    }
-    this.gl.bindVertexArray(null);
-    this.bufferPool.release(buffer);
+    this.strokeLineList(lines, this.theme.grid, LINE_WIDTHS.grid);
   }
 
   /**
-   * Renders axes with enhanced visibility
+   * Renders the x = 0 and y = 0 axes in the theme's axis colour
    */
-  private renderAxes(config: Plot2DCartesianConfig): void {
-    if (!this.gl || !this.shaderCache || !this.bufferPool) return;
-
-    const viewport = config.viewport;
+  private renderAxes(viewport: Omit<Viewport, 'zMin' | 'zMax'>): void {
     const lines: Point2D[] = [];
 
     // X-axis
@@ -1250,50 +1009,7 @@ export class WebGL2DRenderer implements IRenderer {
       lines.push({ x: 0, y: viewport.yMin }, { x: 0, y: viewport.yMax });
     }
 
-    if (lines.length === 0) return;
-
-    const vertices = this.packPoints(lines);
-
-    const shader = this.shaderCache.compile('axis', axisShader);
-    const buffer = this.bufferPool.acquire(vertices.byteLength);
-
-    this.uploadVertices(buffer.buffer, vertices, this.gl.STATIC_DRAW);
-
-    const vao = this.gl.createVertexArray();
-    if (vao) {
-      this.gl.bindVertexArray(vao);
-
-      const posLoc = shader.attributes.get('a_position');
-      if (posLoc !== undefined) {
-        this.gl.enableVertexAttribArray(posLoc);
-        this.gl.vertexAttribPointer(posLoc, 2, this.gl.FLOAT, false, 0, 0);
-      }
-    }
-
-    this.gl.useProgram(shader.program);
-
-    const matrixLoc = shader.uniforms.get('u_matrix');
-    const colorLoc = shader.uniforms.get('u_color');
-
-    if (matrixLoc && this.relativeViewMatrix && this.projectionMatrix) {
-      const mvp = multiply(this.projectionMatrix, this.relativeViewMatrix);
-      this.gl.uniformMatrix4fv(matrixLoc, false, mvp);
-    }
-
-    if (colorLoc) {
-      // Vibrant bright cyan for axes - highly visible
-      this.gl.uniform4f(colorLoc, 0.3, 0.9, 1.0, 1.0);
-    }
-
-    this.gl.lineWidth(2.5);
-    this.gl.drawArrays(this.gl.LINES, 0, lines.length);
-    this.metrics.drawCalls++;
-
-    if (vao) {
-      this.gl.deleteVertexArray(vao);
-    }
-    this.gl.bindVertexArray(null);
-    this.bufferPool.release(buffer);
+    this.strokeLineList(lines, this.theme.axis, LINE_WIDTHS.axis);
   }
 
   /**
@@ -1397,11 +1113,11 @@ export class WebGL2DRenderer implements IRenderer {
 
     // Dispose VAOs
     if (this.gl) {
-      for (const vaoState of this.vaoCache.values()) {
-        this.gl.deleteVertexArray(vaoState.vao);
-      }
+      if (this.lineVao) this.gl.deleteVertexArray(this.lineVao);
+      if (this.fillVao) this.gl.deleteVertexArray(this.fillVao);
     }
-    this.vaoCache.clear();
+    this.lineVao = null;
+    this.fillVao = null;
     this.sampleCache.clear();
     this.fieldCache.clear();
     this.bufferBytes.clear();

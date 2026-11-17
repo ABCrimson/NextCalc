@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Trash2,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import { m } from 'motion/react';
 import { useTranslations } from 'next-intl';
@@ -18,6 +19,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -32,6 +40,7 @@ import {
   pageRankStep,
   ranksById,
 } from './pagerank-step';
+import { seededRandom } from './transformer-attention';
 import {
   ANIMATION_DURATIONS,
   type AnimationSpeed,
@@ -94,16 +103,30 @@ function toScores(ranks: Map<PageRankNodeId, number>): Map<PageRankNodeId, PageR
   return scores;
 }
 
+/** Largest damping factor offered: d = 1 leaves PageRank undefined on reducible graphs. */
+const MAX_DAMPING = 0.99;
+
+function clampDamping(value: number): number {
+  return Math.min(Math.max(value, 0), MAX_DAMPING);
+}
+
+/** A preset graph as labels plus index-based weighted edges. */
+interface PresetGraph {
+  dampingFactor: number;
+  nodeLabels: string[];
+  edgeList: Array<[number, number, number]>;
+}
+
 /**
- * Generate a large random graph for stress testing
+ * Generate a large pseudo-random graph for stress testing. The same seed always
+ * yields the same graph.
  */
 function generateLargeGraph(
   numNodes: number,
-  edgeProbability: number = 0.1,
-): {
-  nodeLabels: string[];
-  edgeList: Array<[number, number, number]>;
-} {
+  edgeProbability: number,
+  seed: number,
+): Pick<PresetGraph, 'nodeLabels' | 'edgeList'> {
+  const random = seededRandom(seed);
   const nodeLabels: string[] = [];
   const edgeList: Array<[number, number, number]> = [];
 
@@ -115,7 +138,7 @@ function generateLargeGraph(
   // Generate random edges
   for (let i = 0; i < numNodes; i++) {
     for (let j = 0; j < numNodes; j++) {
-      if (i !== j && Math.random() < edgeProbability) {
+      if (i !== j && random() < edgeProbability) {
         edgeList.push([i, j, 1]);
       }
     }
@@ -133,69 +156,69 @@ function generateLargeGraph(
 /**
  * Preset graph templates
  */
-const PRESET_GRAPHS: Record<
-  string,
-  Omit<PageRankGraph, 'nodes' | 'edges'> & {
-    nodeLabels: string[];
-    edgeList: Array<[number, number, number]>;
-  }
-> = {
+const PRESET_GRAPHS: Record<string, { build: () => PresetGraph }> = {
   linear: {
-    dampingFactor: 0.85,
-    nodeLabels: ['A', 'B', 'C', 'D'],
-    edgeList: [
-      [0, 1, 1],
-      [1, 2, 1],
-      [2, 3, 1],
-    ],
+    build: () => ({
+      dampingFactor: 0.85,
+      nodeLabels: ['A', 'B', 'C', 'D'],
+      edgeList: [
+        [0, 1, 1],
+        [1, 2, 1],
+        [2, 3, 1],
+      ],
+    }),
   },
   star: {
-    dampingFactor: 0.85,
-    nodeLabels: ['Hub', 'A', 'B', 'C', 'D'],
-    edgeList: [
-      [0, 1, 1],
-      [0, 2, 1],
-      [0, 3, 1],
-      [0, 4, 1],
-      [1, 0, 1],
-      [2, 0, 1],
-      [3, 0, 1],
-      [4, 0, 1],
-    ],
+    build: () => ({
+      dampingFactor: 0.85,
+      nodeLabels: ['Hub', 'A', 'B', 'C', 'D'],
+      edgeList: [
+        [0, 1, 1],
+        [0, 2, 1],
+        [0, 3, 1],
+        [0, 4, 1],
+        [1, 0, 1],
+        [2, 0, 1],
+        [3, 0, 1],
+        [4, 0, 1],
+      ],
+    }),
   },
   cycle: {
-    dampingFactor: 0.85,
-    nodeLabels: ['A', 'B', 'C', 'D', 'E'],
-    edgeList: [
-      [0, 1, 1],
-      [1, 2, 1],
-      [2, 3, 1],
-      [3, 4, 1],
-      [4, 0, 1],
-    ],
+    build: () => ({
+      dampingFactor: 0.85,
+      nodeLabels: ['A', 'B', 'C', 'D', 'E'],
+      edgeList: [
+        [0, 1, 1],
+        [1, 2, 1],
+        [2, 3, 1],
+        [3, 4, 1],
+        [4, 0, 1],
+      ],
+    }),
   },
   web: {
-    dampingFactor: 0.85,
-    nodeLabels: ['Home', 'About', 'Blog', 'Contact', 'Products'],
-    edgeList: [
-      [0, 1, 1],
-      [0, 2, 1],
-      [0, 3, 1],
-      [0, 4, 1],
-      [1, 0, 1],
-      [2, 0, 1],
-      [2, 4, 1],
-      [3, 0, 1],
-      [4, 2, 1],
-    ],
+    build: () => ({
+      dampingFactor: 0.85,
+      nodeLabels: ['Home', 'About', 'Blog', 'Contact', 'Products'],
+      edgeList: [
+        [0, 1, 1],
+        [0, 2, 1],
+        [0, 3, 1],
+        [0, 4, 1],
+        [1, 0, 1],
+        [2, 0, 1],
+        [2, 4, 1],
+        [3, 0, 1],
+        [4, 2, 1],
+      ],
+    }),
   },
   large50: {
-    dampingFactor: 0.85,
-    ...generateLargeGraph(50, 0.08),
+    build: () => ({ dampingFactor: 0.85, ...generateLargeGraph(50, 0.08, 50) }),
   },
   large100: {
-    dampingFactor: 0.85,
-    ...generateLargeGraph(100, 0.04),
+    build: () => ({ dampingFactor: 0.85, ...generateLargeGraph(100, 0.04, 100) }),
   },
 };
 
@@ -229,14 +252,14 @@ export function PageRankExplorer({
       return {
         nodes: initialGraph.nodes,
         edges: initialGraph.edges ?? [],
-        dampingFactor: initialGraph.dampingFactor ?? 0.85,
+        dampingFactor: clampDamping(initialGraph.dampingFactor ?? 0.85),
       };
     }
 
     // Default: 'web' preset laid out on a 800x600 canvas
     const defaultWidth = 800;
     const defaultHeight = 600;
-    const preset = PRESET_GRAPHS['web'];
+    const preset = PRESET_GRAPHS['web']?.build();
 
     // Guard: preset must exist (it always does, but the Record type is wide)
     if (!preset) {
@@ -271,12 +294,13 @@ export function PageRankExplorer({
     return {
       nodes: defaultNodes,
       edges: defaultEdges,
-      dampingFactor: preset.dampingFactor,
+      dampingFactor: clampDamping(preset.dampingFactor),
     };
   });
 
   const [ranks, setRanks] = useState<Map<PageRankNodeId, PageRankScore>>(new Map());
   const [selectedNode, setSelectedNode] = useState<PageRankNodeId | null>(null);
+  const [linkTarget, setLinkTarget] = useState<string>('');
   const [isAnimating, setIsAnimating] = useState<boolean>(false);
   const [currentIteration, setCurrentIteration] = useState<number>(0);
   const [iterations, setIterations] = useState<number>(20);
@@ -368,6 +392,7 @@ export function PageRankExplorer({
   const handleGraphInteraction = useCallback((interaction: GraphInteraction) => {
     if (interaction.type === 'click' && interaction.nodeId) {
       setSelectedNode(interaction.nodeId);
+      setLinkTarget('');
     }
   }, []);
 
@@ -470,10 +495,18 @@ export function PageRankExplorer({
     [],
   );
 
+  // Remove edge: the graph change recomputes the ranks through the effect on `graph`
+  const removeEdge = useCallback((source: PageRankNodeId, target: PageRankNodeId) => {
+    setGraph((prev) => ({
+      ...prev,
+      edges: prev.edges.filter((e) => !(e.source === source && e.target === target)),
+    }));
+  }, []);
+
   // Load preset graph
   const loadPreset = useCallback(
     (presetName: string) => {
-      const preset = PRESET_GRAPHS[presetName];
+      const preset = PRESET_GRAPHS[presetName]?.build();
       if (!preset) return;
 
       // Prefer measured container dimensions, fall back to renderer dimensions
@@ -509,7 +542,7 @@ export function PageRankExplorer({
       setGraph({
         nodes,
         edges,
-        dampingFactor: preset.dampingFactor,
+        dampingFactor: clampDamping(preset.dampingFactor),
       });
     },
     [rendererDimensions.width, rendererDimensions.height],
@@ -539,6 +572,19 @@ export function PageRankExplorer({
     (nodeId: PageRankNodeId) => graph.nodes.find((n) => n.id === nodeId),
     [graph.nodes],
   );
+
+  // Link-target candidates: only nodes the selection does not already link to
+  const outgoingEdges = useMemo(
+    () => graph.edges.filter((e) => e.source === selectedNode),
+    [graph.edges, selectedNode],
+  );
+  const linkCandidates = useMemo(() => {
+    const linked = new Set(outgoingEdges.map((e) => e.target));
+    return graph.nodes.filter((n) => n.id !== selectedNode && !linked.has(n.id));
+  }, [graph.nodes, outgoingEdges, selectedNode]);
+  // A picked target stays valid only while it is still a candidate (a preset load or
+  // a node deletion can invalidate it)
+  const activeLinkTarget = linkCandidates.some((n) => n.id === linkTarget) ? linkTarget : '';
 
   // Calculate statistics
   const statistics = useMemo(() => {
@@ -645,26 +691,64 @@ export function PageRankExplorer({
 
               {/* Selected Node Actions */}
               {selectedNode && (
-                <div className="mt-4 flex gap-2">
-                  <Badge variant="secondary">Selected: {getNode(selectedNode)?.label}</Badge>
-                  {graph.nodes.map((node) => {
-                    if (node.id === selectedNode) return null;
-                    const edgeExists = graph.edges.some(
-                      (e) => e.source === selectedNode && e.target === node.id,
-                    );
-
-                    return (
-                      <Button
-                        key={node.id}
-                        variant="outline"
-                        size="sm"
-                        onClick={() => addEdge(selectedNode, node.id)}
-                        disabled={edgeExists || isAnimating}
-                      >
-                        Link to {node.label}
-                      </Button>
-                    );
-                  })}
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <Badge variant="secondary">
+                    {t('selected', { label: getNode(selectedNode)?.label ?? '' })}
+                  </Badge>
+                  <Select
+                    value={activeLinkTarget}
+                    onValueChange={setLinkTarget}
+                    disabled={isAnimating}
+                  >
+                    <SelectTrigger aria-label={t('linkTarget')} className="w-40">
+                      <SelectValue placeholder={t('linkTarget')} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {linkCandidates.map((node) => (
+                        <SelectItem key={node.id} value={node.id}>
+                          {node.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      addEdge(selectedNode, createNodeId(activeLinkTarget));
+                      setLinkTarget('');
+                    }}
+                    disabled={isAnimating || activeLinkTarget === ''}
+                  >
+                    {t('addLink')}
+                  </Button>
+                  <div className="basis-full space-y-1">
+                    <p className="text-sm font-medium">{t('outgoingLinks')}</p>
+                    {outgoingEdges.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">{t('noOutgoingLinks')}</p>
+                    ) : (
+                      <ul className="flex flex-wrap gap-2">
+                        {outgoingEdges.map((edge) => {
+                          const label = getNode(edge.target)?.label ?? '';
+                          return (
+                            <li key={edge.id} className="flex items-center gap-1 text-sm">
+                              <span>{label}</span>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="size-6 p-0"
+                                onClick={() => removeEdge(edge.source, edge.target)}
+                                disabled={isAnimating}
+                                aria-label={t('removeLink', { label })}
+                              >
+                                <X className="size-3" aria-hidden="true" />
+                              </Button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
                 </div>
               )}
             </CardContent>
@@ -760,11 +844,11 @@ export function PageRankExplorer({
                   id="damping"
                   aria-labelledby="damping-label"
                   min={0}
-                  max={1}
-                  step={0.05}
+                  max={MAX_DAMPING}
+                  step={0.01}
                   value={[graph.dampingFactor]}
                   onValueChange={([value]: number[]) =>
-                    setGraph((prev) => ({ ...prev, dampingFactor: value ?? 0.85 }))
+                    setGraph((prev) => ({ ...prev, dampingFactor: clampDamping(value ?? 0.85) }))
                   }
                   disabled={isAnimating}
                 />

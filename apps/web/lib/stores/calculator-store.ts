@@ -10,52 +10,44 @@
  */
 
 import type { CalculatorAction, CalculatorState, HistoryEntry } from '@nextcalc/types';
+import { print } from 'graphql';
 import type { WritableDraft } from 'immer';
 import { create } from 'zustand';
 import { devtools, persist } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
+import type { SaveCalculationMutationVariables } from '@/lib/graphql/generated/graphql';
+import { SAVE_CALCULATION_MUTATION } from '@/lib/graphql/operations';
 import { getComputeManager } from '@/lib/workers/compute-manager';
 
-// ---------------------------------------------------------------------------
-// GraphQL mutation (inline to avoid an Apollo hard-dependency in the store)
-// ---------------------------------------------------------------------------
-
-const SAVE_CALCULATION_MUTATION = `
-  mutation SaveCalculation($input: CalculationInput!) {
-    saveCalculation(input: $input) {
-      id
-      expression
-      result
-      timestamp
-    }
-  }
-`;
+/** The codegen SaveCalculation document as the query string sent over fetch. */
+const SAVE_CALCULATION_QUERY = print(SAVE_CALCULATION_MUTATION);
 
 /**
- * Persist a completed calculation to the database via the GraphQL API.
+ * Saves a completed calculation, with the result the calculator displayed, to
+ * the signed-in user's server history via the GraphQL API. The store calls it only while `serverSync` is on, which
+ * the session provider sets for authenticated sessions, so anonymous users
+ * never contact the API.
  *
- * Fire-and-forget: failures are silently swallowed so that a network or auth
- * error never disrupts the local calculator UX. The local in-memory history
- * entry is always committed first, before this function is called.
- *
- * Only executed in browser environments. Unauthenticated users receive a
- * GraphQL UNAUTHENTICATED error which is silently ignored — local history
- * continues to work for all users.
+ * Fire-and-forget: a network or server error is swallowed, so it never
+ * disturbs the calculator. The local history entry is committed regardless.
+ * Browser only.
  */
 async function persistCalculation(
   expression: string,
+  result: string,
   mode: CalculatorState['mode'],
 ): Promise<void> {
   if (typeof window === 'undefined') return;
 
+  const variables: SaveCalculationMutationVariables = { input: { expression, result, mode } };
   try {
     await fetch('/api/graphql', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         operationName: 'SaveCalculation',
-        query: SAVE_CALCULATION_MUTATION,
-        variables: { input: { expression, mode } },
+        query: SAVE_CALCULATION_QUERY,
+        variables,
       }),
     });
   } catch {
@@ -74,6 +66,13 @@ interface CalculatorStore {
    * result is then `null`), `'idle'` otherwise. Not persisted.
    */
   status: EvaluationStatus;
+  /**
+   * Whether successful evaluations are also saved to the server history.
+   * On only for an authenticated session; not persisted.
+   */
+  serverSync: boolean;
+  /** Turns saving evaluations to the server history on or off. */
+  setServerSync: (enabled: boolean) => void;
   /**
    * Applies an action. Every action except evaluation commits its state
    * synchronously, so consecutive dispatches never read a stale state.
@@ -209,27 +208,59 @@ function isHistoryEntry(item: unknown): item is HistoryEntry {
   );
 }
 
+/** Version of the `calculator-storage` envelope; bump it with a `migrate` step. */
+const CALCULATOR_STORAGE_VERSION = 1;
+
+/**
+ * Reads a stored payload field by field, keeping only well-formed values;
+ * any other field takes its value from `fallback`.
+ */
+function readPersisted(
+  persisted: unknown,
+  fallback: PersistedCalculatorState,
+): PersistedCalculatorState {
+  if (typeof persisted !== 'object' || persisted === null) return fallback;
+  const saved: Partial<Record<keyof PersistedCalculatorState, unknown>> = persisted;
+  const { history, angleMode, mode, memory } = saved;
+
+  return {
+    history: Array.isArray(history) ? history.filter(isHistoryEntry) : fallback.history,
+    angleMode: angleMode === 'deg' || angleMode === 'rad' ? angleMode : fallback.angleMode,
+    mode: mode === 'exact' || mode === 'approximate' ? mode : fallback.mode,
+    memory:
+      memory === null || (typeof memory === 'number' && Number.isFinite(memory))
+        ? memory
+        : fallback.memory,
+  };
+}
+
+function persistedPart(state: CalculatorState): PersistedCalculatorState {
+  return {
+    history: state.history,
+    angleMode: state.angleMode,
+    mode: state.mode,
+    memory: state.memory,
+  };
+}
+
+/**
+ * Upgrades an envelope written at an older version. Version 0 (written
+ * before versioning) has today's shape and is read field by field; an
+ * unknown version yields the initial values.
+ */
+function migratePersisted(persisted: unknown, fromVersion: number): PersistedCalculatorState {
+  const initial = persistedPart(initialState);
+  return fromVersion === 0 ? readPersisted(persisted, initial) : initial;
+}
+
 /**
  * Reads the localStorage payload back under `state`, keeping only
  * well-formed values; anything else keeps the current value.
  */
 function mergePersisted(persisted: unknown, current: CalculatorStore): CalculatorStore {
-  if (typeof persisted !== 'object' || persisted === null) return current;
-  const saved = persisted as Partial<Record<keyof PersistedCalculatorState, unknown>>;
-  const { history, angleMode, mode, memory } = saved;
-
   return {
     ...current,
-    state: {
-      ...current.state,
-      history: Array.isArray(history) ? history.filter(isHistoryEntry) : current.state.history,
-      angleMode: angleMode === 'deg' || angleMode === 'rad' ? angleMode : current.state.angleMode,
-      mode: mode === 'exact' || mode === 'approximate' ? mode : current.state.mode,
-      memory:
-        memory === null || (typeof memory === 'number' && Number.isFinite(memory))
-          ? memory
-          : current.state.memory,
-    },
+    state: { ...current.state, ...readPersisted(persisted, persistedPart(current.state)) },
   };
 }
 
@@ -242,7 +273,14 @@ type Evaluation =
     }
   | { readonly ok: false };
 
-async function evaluateExpression(state: CalculatorState): Promise<Evaluation> {
+/**
+ * Evaluates `state.current` on the compute worker. With `serverSync` on, a
+ * successful result is also saved to the server history.
+ */
+async function evaluateExpression(
+  state: CalculatorState,
+  serverSync: boolean,
+): Promise<Evaluation> {
   try {
     // Use compute worker for evaluation (non-blocking)
     const computeManager = getComputeManager();
@@ -253,10 +291,10 @@ async function evaluateExpression(state: CalculatorState): Promise<Evaluation> {
 
     const resultStr = typeof result === 'bigint' ? result.toString() : String(result);
 
-    // Persist to the database asynchronously — fire-and-forget.
-    // This does not block the local state update and silently swallows any
-    // network or auth errors so the calculator always responds immediately.
-    void persistCalculation(state.current, state.mode);
+    // Fire-and-forget: the local state update never waits for the server.
+    if (serverSync) {
+      void persistCalculation(state.current, resultStr, state.mode);
+    }
 
     return {
       ok: true,
@@ -290,6 +328,12 @@ export const useCalculatorStore = create<CalculatorStore>()(
         return {
           state: initialState,
           status: 'idle',
+          serverSync: false,
+          setServerSync: (enabled) => {
+            set((draft) => {
+              draft.serverSync = enabled;
+            });
+          },
           dispatch: async (action) => {
             const before = get().state;
 
@@ -311,7 +355,7 @@ export const useCalculatorStore = create<CalculatorStore>()(
               draft.status = 'evaluating';
             });
 
-            const evaluation = await evaluateExpression(before);
+            const evaluation = await evaluateExpression(before, get().serverSync);
 
             set((draft) => {
               if (evaluation.ok) {
@@ -341,13 +385,11 @@ export const useCalculatorStore = create<CalculatorStore>()(
       {
         name: 'calculator-storage',
         // The store nests its data under `state`; storage keeps the flat
-        // persisted fields and `merge` puts them back under `state`.
-        partialize: (store): PersistedCalculatorState => ({
-          history: store.state.history,
-          angleMode: store.state.angleMode,
-          mode: store.state.mode,
-          memory: store.state.memory,
-        }),
+        // persisted fields and `merge` puts them back under `state`. `status`
+        // and `serverSync` stay out of storage.
+        partialize: (store): PersistedCalculatorState => persistedPart(store.state),
+        version: CALCULATOR_STORAGE_VERSION,
+        migrate: migratePersisted,
         merge: mergePersisted,
       },
     ),
@@ -373,5 +415,5 @@ export const useCalculatorMemory = () => useCalculatorStore((store) => store.sta
 
 // Reset function for testing - resets store to initial state
 export const resetCalculatorStore = () => {
-  useCalculatorStore.setState({ state: initialState, status: 'idle' });
+  useCalculatorStore.setState({ state: initialState, status: 'idle', serverSync: false });
 };

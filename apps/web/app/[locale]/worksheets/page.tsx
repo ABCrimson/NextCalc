@@ -6,6 +6,7 @@ import { type WorksheetSummary, WorksheetsPageClient } from './worksheets-page-c
 export const metadata: Metadata = {
   title: 'My Worksheets',
   description: 'Your saved mathematical notebooks — search, organize, and manage worksheets.',
+  robots: { index: false, follow: false },
 };
 
 /**

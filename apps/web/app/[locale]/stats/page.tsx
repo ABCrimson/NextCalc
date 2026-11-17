@@ -96,19 +96,20 @@ export default async function StatsPage() {
             >
               {(
                 [
-                  { label: t('badge.descriptive'), color: 'oklch(0.65 0.22 264)' },
-                  { label: t('badge.regression'), color: 'oklch(0.63 0.20 300)' },
-                  { label: t('badge.boxPlot'), color: 'oklch(0.65 0.18 155)' },
-                  { label: t('badge.predictions'), color: 'oklch(0.78 0.18 80)' },
+                  { label: t('badge.descriptive'), color: 'oklch(0.65 0.22 264)', hue: 264 },
+                  { label: t('badge.regression'), color: 'oklch(0.63 0.20 300)', hue: 300 },
+                  { label: t('badge.boxPlot'), color: 'oklch(0.65 0.18 155)', hue: 155 },
+                  { label: t('badge.predictions'), color: 'oklch(0.78 0.18 80)', hue: 80 },
                 ] as const
-              ).map(({ label, color }) => (
+              ).map(({ label, color, hue }) => (
                 <li
                   key={label}
                   className="text-xs font-medium px-3 py-1 rounded-full border"
                   style={{
                     background: `${color.replace(')', ' / 0.10)')}`,
                     borderColor: `${color.replace(')', ' / 0.25)')}`,
-                    color,
+                    // Text takes a dark ink of the badge hue in the light theme and a light one in the dark.
+                    color: `light-dark(oklch(0.48 0.14 ${hue}), oklch(0.78 0.16 ${hue}))`,
                   }}
                 >
                   {label}

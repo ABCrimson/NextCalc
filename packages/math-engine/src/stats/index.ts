@@ -58,4 +58,5 @@ export {
   type PolynomialRegressionResult,
   polynomialRegression,
   predict,
+  type RegressionResult,
 } from './regression';

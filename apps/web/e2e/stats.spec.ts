@@ -14,26 +14,26 @@ test.describe('Statistical Analysis Page', () => {
   });
 
   test('feature badges are displayed', async ({ page }) => {
-    await expect(page.getByText(message('stats.badge.descriptive'), { exact: true })).toBeVisible();
-    await expect(page.getByText(message('stats.badge.regression'), { exact: true })).toBeVisible();
+    const features = page.getByRole('listitem');
+    await expect(features.filter({ hasText: message('stats.badge.descriptive') })).toBeVisible();
+    await expect(features.filter({ hasText: message('stats.badge.regression') })).toBeVisible();
   });
 
   test('the calculate button enables once data is entered', async ({ page }) => {
-    // The data-input section's first button runs the descriptive statistics; the
-    // tabs above it have the tab role, so it is the calculate button.
-    const dataInput = page.locator('section[aria-labelledby="data-input-heading"]');
-    const calculate = dataInput.getByRole('button').first();
+    const dataInput = page.getByRole('region', { name: message('stats.dataInput') });
+    const calculate = dataInput.getByRole('button', { name: message('stats.calculateStatistics') });
     await expect(calculate).toBeDisabled();
     await dataInput.getByRole('textbox').fill('1, 2, 3, 4, 5');
     await expect(calculate).toBeEnabled();
   });
 
   test('computes the mean 2 of the data 1, 2, 3', async ({ page }) => {
-    const dataInput = page.locator('section[aria-labelledby="data-input-heading"]');
+    const dataInput = page.getByRole('region', { name: message('stats.dataInput') });
+    const calculate = dataInput.getByRole('button', { name: message('stats.calculateStatistics') });
     await dataInput.getByRole('textbox').fill('1, 2, 3');
-    await dataInput.getByRole('button').first().click();
+    await calculate.click();
 
-    const descriptive = page.locator('section[aria-labelledby="descriptive-stats-heading"]');
+    const descriptive = page.getByRole('region', { name: message('stats.descriptive') });
     const mean = descriptive
       .getByText(message('stats.mean'), { exact: true })
       .locator('xpath=following-sibling::p');

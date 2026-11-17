@@ -62,6 +62,8 @@ describe('PostDetailClient error and author states', () => {
     queryResult = { data: undefined, error: new Error('Failed to fetch') };
     render(<PostDetailClient id="p1" />);
     expect(screen.getByText('postLoadError')).toBeTruthy();
+    // Body text on the bg-destructive/10 panel is foreground ink (globals.test.ts proves the ratio).
+    expect(screen.getByText('postLoadError')).toHaveClass('text-foreground');
     expect(screen.queryByText('postNotFound')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'retry' }));
     expect(refetch).toHaveBeenCalledTimes(1);
@@ -77,6 +79,7 @@ describe('PostDetailClient error and author states', () => {
     };
     render(<PostDetailClient id="p1" />);
     expect(screen.getByText('postNotFound')).toBeTruthy();
+    expect(screen.getByText('postNotFound')).toHaveClass('text-foreground');
     expect(screen.queryByText('postLoadError')).toBeNull();
     expect(screen.queryByRole('button', { name: 'retry' })).toBeNull();
   });

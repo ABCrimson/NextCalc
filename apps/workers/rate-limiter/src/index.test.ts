@@ -265,6 +265,22 @@ describe('Unknown routes', () => {
     const json = (await res.json()) as { error: { code: string } };
     expect(json.error.code).toBe('NOT_FOUND');
   });
+
+  it('serves no demo route: GET /example/protected is 404 and creates no Durable Object', async () => {
+    const env = createTestEnv();
+    const res = await makeRequest(
+      '/example/protected',
+      { headers: { 'CF-Connecting-IP': '203.0.113.7' } },
+      env,
+    );
+    expect(res.status).toBe(404);
+
+    const json = (await res.json()) as { error: { code: string; path: string } };
+    expect(json.error.code).toBe('NOT_FOUND');
+    expect(json.error.path).toBe('/example/protected');
+    expect(env.RATE_LIMITER.idFromName).not.toHaveBeenCalled();
+    expect(env.RATE_LIMITER.get).not.toHaveBeenCalled();
+  });
 });
 
 // ---------------------------------------------------------------------------

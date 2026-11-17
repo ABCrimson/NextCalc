@@ -146,7 +146,7 @@ export function SharedCalculationView({ shared }: SharedCalculationViewProps) {
 
             {/* Plain expression */}
             <div className="rounded-lg bg-muted/60 border border-border px-4 py-3 mb-6">
-              <p className="text-xs text-muted-foreground/70 mb-1 font-medium">{t('expression')}</p>
+              <p className="text-xs text-muted-foreground mb-1 font-medium">{t('expression')}</p>
               <p className="text-sm font-mono text-foreground select-all break-all">
                 {shared.expression}
               </p>

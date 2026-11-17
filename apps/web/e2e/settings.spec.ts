@@ -1,9 +1,19 @@
 import { expect, test } from '@playwright/test';
+import { AUTH_ENV_SKIP_REASON, AUTH_TAG, hasAuthEnv } from './auth-state';
 
-test.describe('Settings Page', () => {
+// /settings is a protected route (proxy.ts), so a signed-out visitor is sent to sign-in.
+test('signed out: /settings redirects to sign-in with a callback to settings', async ({ page }) => {
+  await page.goto('/settings');
+  await expect(page).toHaveURL(/\/en\/auth\/signin\?callbackUrl=%2Fen%2Fsettings/);
+});
+
+test.describe('Settings Page', { tag: AUTH_TAG }, () => {
+  test.skip(!hasAuthEnv, AUTH_ENV_SKIP_REASON);
+
   test.beforeEach(async ({ page }) => {
     await page.goto('/settings');
     await page.waitForLoadState('domcontentloaded');
+    await expect(page).toHaveURL(/\/en\/settings$/);
   });
 
   test('page loads with heading visible', async ({ page }) => {

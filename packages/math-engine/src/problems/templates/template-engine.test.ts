@@ -8,7 +8,7 @@ import { checkGradedAnswer } from '../../equivalence/equivalence';
 import { evaluate } from '../../parser';
 import { allTemplates, registerAllTemplates } from './index';
 import { createSeededRandom, randomSeedString } from './seeded-rng';
-import { narrow, type TemplateParams, templateEngine } from './template-engine';
+import { narrow, TemplateEngine, type TemplateParams, templateEngine } from './template-engine';
 
 beforeAll(() => {
   registerAllTemplates();
@@ -476,5 +476,37 @@ describe('generated text is fully substituted (50-seed sweep)', () => {
         }
       }
     }
+  });
+});
+
+describe('solutions graded answers follow the solver result kind', () => {
+  const engineFor = (equation: string): TemplateEngine => {
+    const engine = new TemplateEngine();
+    engine.register({
+      id: 'solutions-kind',
+      category: 'algebra',
+      difficulty: 1,
+      template: equation,
+      parameters: [],
+      solution: () => ({ answer: '', steps: [] }),
+      hints: [],
+      commonMistakes: [],
+      canonical: () => ({ kind: 'solutions', equation, variable: 'x' }),
+    });
+    return engine;
+  };
+
+  it('grades the real roots of a root set: x^2 - 1 = 0 gives -1 and 1', () => {
+    const graded = engineFor('x^2 - 1 = 0').generate('solutions-kind', 'seed').graded;
+    expect(graded?.kind).toBe('solutions');
+    if (graded?.kind !== 'solutions') return;
+    expect([...graded.values].sort((a, b) => a - b)).toEqual([-1, 1]);
+  });
+
+  it.each([
+    ['0*x = 0', 'all reals'],
+    ['0*x = 1', 'no solution'],
+  ])('attaches no graded answer to %s (%s)', (equation) => {
+    expect(engineFor(equation).generate('solutions-kind', 'seed').graded).toBeUndefined();
   });
 });

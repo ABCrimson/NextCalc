@@ -36,9 +36,7 @@ export {
 export { WebGPU2DRenderer } from './renderers/webgpu-2d';
 // WGSL shaders (WebGPU)
 export {
-  axisShaderWGSL,
-  cartesianLineShaderWGSL,
-  gridShaderWGSL,
+  lineShaderWGSL,
   regionFillShaderWGSL,
   type WGSLShaderSource,
 } from './renderers/wgsl-shaders';
@@ -55,6 +53,15 @@ export {
   splitSampleSegments,
   uniformSample1D,
 } from './sampling/index';
+// Theme
+export {
+  LINE_FEATHER_PX,
+  LINE_WIDTHS,
+  type PlotTheme,
+  type ResolvedPlotTheme,
+  resolveTheme,
+  seriesColor,
+} from './scene/theme';
 // Types
 export * from './types/index';
 

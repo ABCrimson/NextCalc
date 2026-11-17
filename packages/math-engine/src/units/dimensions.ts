@@ -129,9 +129,10 @@ const BASE_UNIT_LABELS = ['m', 'kg', 's', 'A', 'K', 'mol', 'cd'] as const;
 /**
  * Output style for `formatDimension`.
  * - `unicode` (default): `⋅` between factors and superscript powers, e.g. `m⋅kg/s²`.
- * - `ascii`: `*` between numerator factors, one `/` per denominator factor and `^` powers,
- *   e.g. `kg/m/s^2`; with integer powers and at least one numerator factor the result
- *   parses back through `findUnit` to the same dimension.
+ * - `ascii`: `*` between factors, `^` powers and one `/` before the denominator, which is
+ *   parenthesised when it has several factors, e.g. `kg/(m*s^2)`; with integer powers and
+ *   at least one numerator factor the result parses back through `findUnit` to the same
+ *   dimension.
  */
 export interface FormatDimensionOptions {
   readonly style?: 'unicode' | 'ascii';
@@ -164,7 +165,9 @@ export function formatDimension(dim: Dimension, options: FormatDimensionOptions 
   if (negative.length === 0) {
     return numerator;
   }
-  return `${numerator}/${negative.join(ascii ? '/' : '⋅')}`;
+  if (!ascii) return `${numerator}/${negative.join('⋅')}`;
+  const denominator = negative.join('*');
+  return negative.length === 1 ? `${numerator}/${denominator}` : `${numerator}/(${denominator})`;
 }
 
 /** Render a positive exponent: superscript or `^n` for integers, `^(p/q)` otherwise. */

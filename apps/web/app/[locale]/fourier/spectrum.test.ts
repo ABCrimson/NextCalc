@@ -43,27 +43,36 @@ describe('generateSignal', () => {
 });
 
 describe('computeSpectrum', () => {
-  it('labels zero-padded FFT bins with the padded length (192 samples pad to 256)', () => {
+  it('keeps the top bin of an odd-length signal', () => {
+    const fs = 1000;
+    const s = Array.from({ length: 5 }, (_, i) => 0.7 * Math.cos((2 * Math.PI * 2 * i) / 5));
+    for (const algo of ['fft', 'dft'] as const) {
+      const r = computeSpectrum(s, algo, fs);
+      expect(r.frequencies).toHaveLength(3);
+      expect(r.frequencies[2]).toBeCloseTo(400, 9);
+      expect(r.magnitudes[2]).toBeCloseTo(0.7, 9);
+    }
+  });
+
+  it('gives the FFT and the DFT of 192 samples the same 96 bins at FS / 192', () => {
     const signal = sine(192, 440);
     const fftSpectrum = computeSpectrum(signal, 'fft', FS);
     const dftSpectrum = computeSpectrum(signal, 'dft', FS);
 
-    // One FFT bin per padded sample up to Nyquist: 256 / 2 bins spaced FS / 256 apart.
-    expect(fftSpectrum.frequencies).toHaveLength(128);
-    expect(fftSpectrum.frequencies[1]).toBeCloseTo(FS / 256, 9);
+    expect(fftSpectrum.frequencies).toHaveLength(96);
     expect(dftSpectrum.frequencies).toHaveLength(96);
-    expect(dftSpectrum.frequencies[1]).toBeCloseTo(FS / 192, 9);
-
-    // FFT and DFT agree on the peak frequency within one (coarser) bin.
-    expect(Math.abs(peak(fftSpectrum).frequency - peak(dftSpectrum).frequency)).toBeLessThanOrEqual(
-      FS / 192,
-    );
-    expect(Math.abs(peak(fftSpectrum).frequency - 440)).toBeLessThanOrEqual(FS / 256);
+    expect(fftSpectrum.binWidth).toBeCloseTo(FS / 192, 9);
+    expect(fftSpectrum.transformLength).toBe(192);
+    expect(fftSpectrum.frequencies[1]).toBeCloseTo(FS / 192, 9);
+    for (let k = 0; k < 96; k++) {
+      expect(fftSpectrum.frequencies[k]).toBeCloseTo(dftSpectrum.frequencies[k] ?? Number.NaN, 9);
+      expect(fftSpectrum.magnitudes[k]).toBeCloseTo(dftSpectrum.magnitudes[k] ?? Number.NaN, 9);
+    }
   });
 
-  it('recovers the amplitude of a sinusoid centred on a bin of both grids', () => {
-    // f = 3·FS/192 = 4·FS/256 sits exactly on DFT bin 3 and padded-FFT bin 4,
-    // where the closed-form single-sided amplitude equals the sine amplitude.
+  it('recovers the amplitude of a sinusoid centred on a bin', () => {
+    // f = 3·FS/192 sits exactly on bin 3, where the closed-form single-sided
+    // amplitude equals the sine amplitude.
     const f = (3 * FS) / 192;
     const signal = sine(192, f, 0.7);
     const fftPeak = peak(computeSpectrum(signal, 'fft', FS));

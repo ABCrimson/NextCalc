@@ -1,14 +1,19 @@
 /**
- * Tests for WebGL2DRenderer's polar and parametric curve drawing: each run of
- * defined samples must be stroked as its own LINE_STRIP range, so a gap where
- * the function is undefined is never bridged (plot-engine-09).
+ * Tests for WebGL2DRenderer's drawing: each run of defined samples must be
+ * stroked as its own instanced strip range, so a gap where the function is
+ * undefined is never bridged (plot-engine-09); every line is an instanced
+ * thick-line draw (plot-engine-18) in the shared theme's colours, with user
+ * colours verbatim (plot-engine-29).
  *
  * The draw helpers need only a WebGL2 context, a shader cache and a buffer
  * pool, so the tests install recording stand-ins for those three instead of
- * initialising a real context.
+ * initialising a real context. An instanced draw is recorded as a strip (an
+ * instance stride of one point) or a list (a stride of two points) over the
+ * `[first, first + count)` points of the uploaded buffer.
  */
 
 import { describe, expect, it, vi } from 'vitest';
+import { resolveTheme } from '../scene/theme';
 import type {
   AxisConfig,
   Plot2DCartesianConfig,
@@ -59,6 +64,10 @@ function drawHarness(): {
   compiled: string[];
   events: string[];
   viewports: number[][];
+  colors: { uniform: string; rgba: number[] }[];
+  widths: number[];
+  clears: number[][];
+  lineWidthCalls: number[];
 } {
   const strips: StripRecord[] = [];
   const lists: StripRecord[] = [];
@@ -66,26 +75,60 @@ function drawHarness(): {
   const compiled: string[] = [];
   const events: string[] = [];
   const viewports: number[][] = [];
-  const LINE_STRIP = 3;
-  const LINES = 1;
+  const colors: { uniform: string; rgba: number[] }[] = [];
+  const widths: number[] = [];
+  const clears: number[][] = [];
+  const lineWidthCalls: number[] = [];
+  const TRIANGLES = 4;
+  const POINT_BYTES = 8;
+  // The pointer of a_p0 (location 0) as last set: [stride, offset] in bytes.
+  let p0Pointer: [number, number] = [0, 0];
 
   // Any WebGL method is a no-op except the ones the assertions read.
   const gl = new Proxy(
     {
-      LINE_STRIP,
-      LINES,
+      TRIANGLES,
       ARRAY_BUFFER: 0x8892,
       DYNAMIC_DRAW: 0x88e8,
       FLOAT: 0x1406,
+      COLOR_BUFFER_BIT: 0x4000,
       createVertexArray: () => ({}),
       isBuffer: () => true,
       bufferData: (_target: number, data: Float32Array) => {
         uploads.push(data.slice());
       },
-      drawArrays: (mode: number, first: number, count: number) => {
-        events.push('drawArrays');
-        if (mode === LINE_STRIP) strips.push({ first, count });
-        if (mode === LINES) lists.push({ first, count });
+      vertexAttribPointer: (
+        location: number,
+        _size: number,
+        _type: number,
+        _normalized: boolean,
+        stride: number,
+        offset: number,
+      ) => {
+        if (location === 0) p0Pointer = [stride, offset];
+      },
+      drawArrays: () => {
+        events.push('draw');
+      },
+      drawArraysInstanced: (mode: number, _first: number, count: number, instances: number) => {
+        events.push('draw');
+        if (mode !== TRIANGLES || count !== 6) return;
+        const [stride, offset] = p0Pointer;
+        const first = offset / POINT_BYTES;
+        if (stride === POINT_BYTES) strips.push({ first, count: instances + 1 });
+        if (stride === 2 * POINT_BYTES) lists.push({ first, count: instances * 2 });
+      },
+      uniform4f: (location: { name: string }, ...rgba: number[]) => {
+        colors.push({ uniform: location.name, rgba });
+      },
+      uniform1f: (location: { name: string }, value: number) => {
+        if (location.name === 'u_lineWidth') widths.push(value);
+      },
+      clearColor: (...rgba: number[]) => {
+        clears.push(rgba);
+      },
+      lineWidth: (width: number) => {
+        lineWidthCalls.push(width);
       },
       viewport: (...args: number[]) => {
         viewports.push(args);
@@ -96,10 +139,15 @@ function drawHarness(): {
     },
   );
 
+  const uniformNames = ['u_matrix', 'u_color', 'u_resolution', 'u_lineWidth', 'u_feather'];
   const program = {
     program: {},
-    attributes: new Map([['a_position', 0]]),
-    uniforms: new Map<string, object>(),
+    attributes: new Map([
+      ['a_p0', 0],
+      ['a_p1', 1],
+      ['a_position', 2],
+    ]),
+    uniforms: new Map(uniformNames.map((name) => [name, { name }])),
   };
 
   const canvas = document.createElement('canvas');
@@ -121,7 +169,20 @@ function drawHarness(): {
     release: () => undefined,
     cleanup: () => undefined,
   };
-  return { renderer, harness, strips, lists, uploads, compiled, events, viewports };
+  return {
+    renderer,
+    harness,
+    strips,
+    lists,
+    uploads,
+    compiled,
+    events,
+    viewports,
+    colors,
+    widths,
+    clears,
+    lineWidthCalls,
+  };
 }
 
 function axis(majorStep: number): AxisConfig {
@@ -197,7 +258,7 @@ describe('WebGL2DRenderer curve gaps (plot-engine-09)', () => {
 });
 
 describe('WebGL2DRenderer vector field batching (plot-engine-14)', () => {
-  it('strokes every arrow in one LINES draw', () => {
+  it('strokes every arrow in one instanced line-list draw', () => {
     const { harness, lists, uploads } = drawHarness();
     harness.renderVectorField({
       type: '2d-vector-field',
@@ -341,7 +402,7 @@ describe('WebGL2DRenderer relative-to-centre vertices (plot-engine-31)', () => {
     expect(new Set(ys).size).toBeGreaterThan(500);
     expect(Math.max(...ys)).toBeCloseTo(1e-4, 9);
     expect(compiled).not.toContain('polar-line');
-    expect(compiled).toContain('cartesian-line');
+    expect(compiled).toContain('line');
     // Drawn with the scale-only matrix.
     expect(harness.relativeViewMatrix![12]).toBe(0);
   });
@@ -400,9 +461,10 @@ describe('WebGL2DRenderer grid bounds (plot-engine-10)', () => {
       tRange: { min: 0, max: 1 },
       viewport: { xMin: -1e5, xMax: 1e5, yMin: -1, yMax: 1 },
     });
-    expect(uploads).toHaveLength(1);
-    // Grid lines plus the two axis lines.
-    expect(uploads[0]!.length).toBeLessThanOrEqual(GRID_FLOAT_BOUND + 8);
+    // The grid lines, then the two axis lines in their own draw.
+    expect(uploads).toHaveLength(2);
+    expect(uploads[0]!.length).toBeLessThanOrEqual(GRID_FLOAT_BOUND);
+    expect(uploads[1]!.length).toBe(8);
   });
 });
 
@@ -473,8 +535,8 @@ describe('WebGL2DRenderer frame export (plot-engine-05, plot-engine-46)', () => 
     renderer.drawFrameInto(ctx, 320, 240);
 
     expect(events.at(-1)).toBe('drawImage');
-    expect(events.filter((e) => e === 'drawArrays').length).toBeGreaterThan(0);
-    expect(events.indexOf('drawArrays')).toBeLessThan(events.indexOf('drawImage'));
+    expect(events.filter((e) => e === 'draw').length).toBeGreaterThan(0);
+    expect(events.indexOf('draw')).toBeLessThan(events.indexOf('drawImage'));
     expect(drawImage).toHaveBeenCalledExactlyOnceWith(renderer.canvas, 0, 0, 320, 240);
   });
 });
@@ -520,3 +582,56 @@ describe('WebGL2DRenderer memory metric (plot-engine-44)', () => {
 interface Metrics {
   getMetrics(): { memoryUsage: number };
 }
+
+describe('WebGL2DRenderer theme and line widths (plot-engine-18, plot-engine-29)', () => {
+  const viewport = { xMin: -1, xMax: 1, yMin: -1, yMax: 1 };
+
+  it('draws a user colour verbatim, not brightened', () => {
+    const { renderer, colors } = drawHarness();
+    renderer.render(
+      cartesian(viewport, 0.5, 0.5, [
+        { fn: (x) => x, style: { line: { color: '#808080', width: 2 } } },
+      ]),
+    );
+    const curve = colors.at(-1)!;
+    expect(curve.uniform).toBe('u_color');
+    expect(curve.rgba).toEqual([128 / 255, 128 / 255, 128 / 255, 1]);
+  });
+
+  it('draws a series without a colour in the theme palette colour', () => {
+    const { renderer, colors } = drawHarness();
+    renderer.render(cartesian(viewport, 0.5, 0.5, [{ fn: (x) => x }, { fn: (x) => -x }]));
+    const palette = resolveTheme({}).palette;
+    const hex = (rgba: number[]) =>
+      `#${rgba
+        .slice(0, 3)
+        .map((c) =>
+          Math.round(c * 255)
+            .toString(16)
+            .padStart(2, '0'),
+        )
+        .join('')}`;
+    expect(colors.slice(-2).map((c) => hex(c.rgba))).toEqual([palette[0], palette[1]]);
+  });
+
+  it.each(['dark', 'light'] as const)('clears to the %s theme background', (theme) => {
+    const { renderer, clears } = drawHarness();
+    renderer.render({ ...cartesian(viewport, 0.5), theme });
+    const { r, g, b, a } = resolveTheme({ theme }).background;
+    expect(clears).toEqual([[r, g, b, a]]);
+  });
+
+  it('strokes with instanced quads at the style width and never calls gl.lineWidth', () => {
+    const { renderer, events, widths, lineWidthCalls, strips } = drawHarness();
+    renderer.render(
+      cartesian(viewport, 0.5, 0.5, [
+        { fn: (x) => x, style: { line: { color: '#fff', width: 4 } } },
+      ]),
+    );
+    expect(lineWidthCalls).toEqual([]);
+    expect(events.length).toBeGreaterThan(0);
+    expect(strips.length).toBeGreaterThan(0);
+    // Grid 1 px, axes 1.5 px, then the curve at its own width.
+    expect(widths).toEqual([1, 1.5, 4]);
+  });
+});

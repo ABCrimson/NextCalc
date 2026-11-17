@@ -1,4 +1,5 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import type { MathCell } from '@nextcalc/types';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const plotConfigs: Array<{
@@ -19,7 +20,7 @@ vi.mock('@/components/ui/math-renderer', () => ({
 }));
 
 import { useCollabStore } from '@/lib/stores/collab-store';
-import { type MathCell, useWorksheetStore } from '@/lib/stores/worksheet-store';
+import { MAX_BINDING_NAME, useWorksheetStore } from '@/lib/stores/worksheet-store';
 import { WorksheetCell } from './cell';
 
 beforeEach(() => {
@@ -30,6 +31,7 @@ beforeEach(() => {
 function renderTextCell(content: string) {
   const { addCell, updateTextContent } = useWorksheetStore.getState();
   const id = addCell('text');
+  if (id === null) throw new Error('addCell refused the text cell');
   updateTextContent(id, content);
   const cell = useWorksheetStore.getState().worksheet.cells.find((c) => c.id === id);
   if (!cell) throw new Error('cell missing');
@@ -99,6 +101,12 @@ describe('math cell live regions', () => {
     );
     expect(screen.getByRole('alert')).toBe(alert);
     expect(within(alert).getByText('Undefined symbol y')).toBeInTheDocument();
+  });
+
+  it('renders the result with a light-theme contrast variant', () => {
+    const props = mathCellProps({ input: '2 + 3', status: 'success', result: '5' });
+    render(<WorksheetCell {...props} />);
+    expect(screen.getByText('5')).toHaveClass('text-emerald-700', 'dark:text-emerald-400');
   });
 });
 
@@ -185,5 +193,59 @@ describe('plot cell ticks', () => {
     await waitFor(() => expect(plotConfigs.at(-1)?.xAxis.grid.color).toBe('#6b7280'));
     act(() => document.documentElement.setAttribute('data-theme', 'dark'));
     await waitFor(() => expect(plotConfigs.at(-1)?.xAxis.grid.color).toBe('#9ca3af'));
+  });
+});
+
+/** Renders the store's current copy of cell `id`, so store writes reach the component. */
+function LiveCell({ id }: { id: string }) {
+  const cell = useWorksheetStore((s) => s.worksheet.cells.find((c) => c.id === id));
+  if (!cell) return null;
+  return (
+    <WorksheetCell
+      cell={cell}
+      cellIndex={0}
+      totalCells={1}
+      isFirst
+      isLast
+      getVariablesUpTo={() => ({})}
+    />
+  );
+}
+
+describe('math cell binding-name limit', () => {
+  it('refuses a binding name longer than MAX_BINDING_NAME and says why', async () => {
+    const { addCell, updateMathInput } = useWorksheetStore.getState();
+    const id = addCell('math');
+    if (id === null) throw new Error('addCell refused the math cell');
+    updateMathInput(id, `${'a'.repeat(MAX_BINDING_NAME + 1)} = 2`);
+    render(<LiveCell id={id} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Run cell 1' }));
+
+    const alert = screen.getByRole('alert');
+    await waitFor(() =>
+      expect(alert).toHaveTextContent(
+        `limits.bindingName:${JSON.stringify({ max: MAX_BINDING_NAME })}`,
+      ),
+    );
+    const cell = useWorksheetStore.getState().worksheet.cells.find((c) => c.id === id);
+    expect(cell?.kind === 'math' && cell.variables).toEqual([]);
+  });
+
+  it('still binds a name of exactly MAX_BINDING_NAME characters', async () => {
+    const { addCell, updateMathInput } = useWorksheetStore.getState();
+    const id = addCell('math');
+    if (id === null) throw new Error('addCell refused the math cell');
+    const name = 'a'.repeat(MAX_BINDING_NAME);
+    updateMathInput(id, `${name} = 2`);
+    render(<LiveCell id={id} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Run cell 1' }));
+
+    await waitFor(() => {
+      const cell = useWorksheetStore.getState().worksheet.cells.find((c) => c.id === id);
+      expect(cell?.kind === 'math' && cell.variables).toEqual([{ name, value: 2 }]);
+    });
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement();
   });
 });

@@ -27,7 +27,7 @@ For full setup instructions (database, OAuth, environment variables), see [docs/
 
 ### Prerequisites
 
-- **Node.js** >= 26 (root `engines.node` `>=26.0.0`; Vercel builds on its latest 26.x; `.nvmrc`, CI and the Workers use 27.0.0-alpha.0.1.0)
+- **Node.js** >= 26 (root `engines.node` `>=26.0.0`; Vercel builds on its latest 26.x; `.nvmrc`, CI and the Workers use 27.0.0-alpha.0.1.1)
 - **pnpm** 12.21.0 (the `packageManager` pin)
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for the full command reference, project structure, and detailed code-style conventions (TypeScript strict mode, React 19.3 patterns, Biome 2.6, semantic color tokens, focus rings).

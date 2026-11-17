@@ -5,9 +5,13 @@
  */
 
 import * as matchers from '@testing-library/jest-dom/matchers';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { toHaveNoViolations } from 'jest-axe';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
+
+// Panels load through dynamic import; under a parallel gate (other packages' tests and builds
+// on the same cores) a chunk can take longer than Testing Library's 1 s default to resolve.
+configure({ asyncUtilTimeout: 5000 });
 
 // Extend Vitest's expect with jest-dom matchers
 expect.extend(matchers);

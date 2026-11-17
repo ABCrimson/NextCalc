@@ -2,12 +2,14 @@
  * Tests for symbolic simplification engine
  */
 
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import {
+  createConstantNode,
   createRelationalNode,
   createSymbolNode,
   type ExpressionNode,
   isConstantNode,
+  isOperatorNode,
 } from '../parser/ast';
 import { evaluate } from '../parser/evaluator';
 import { parse } from '../parser/parser';
@@ -429,14 +431,12 @@ describe('Symbolic Simplification', () => {
       expect(astToString(simplified)).toBe('x');
     });
 
-    it('should handle division by zero protection', () => {
-      const expr = parse('5 / 0');
-      expect(() => simplify(expr)).toThrow('Division by zero');
+    it('leaves a quotient by a constant zero unfolded', () => {
+      expect(astToString(simplify(parse('5 / 0')))).toBe('(5 / 0)');
     });
 
-    it('should handle modulo by zero protection', () => {
-      const expr = parse('5 % 0');
-      expect(() => simplify(expr)).toThrow('Modulo by zero');
+    it('leaves a remainder by a constant zero unfolded', () => {
+      expect(astToString(simplify(parse('5 % 0')))).toBe('(5 % 0)');
     });
 
     it('should handle negative exponents', () => {
@@ -464,14 +464,14 @@ describe('like-term and like-factor collection', () => {
     ['1 + x - x', '1'],
     ['x - x', '0'],
     ['2*x + 3*x', '(5 * x)'],
-    ['x - 2*x', '(-1 * x)'],
+    ['x - 2*x', '(-x)'],
     ['2 + x + 3', '(x + 5)'],
     ['x + y - x + 2*y', '(3 * y)'],
     ['x*y/x', 'y'],
     ['2*x*3', '(6 * x)'],
     ['(1+x)/(1+x)^4', '((1 + x))^(-3)'],
     ['x*y/x^2', '(y / x)'],
-    ['-2*(1+x)/(1+x)^4', '(-2 / ((1 + x))^(3))'],
+    ['-2*(1+x)/(1+x)^4', '(-(2 / ((1 + x))^(3)))'],
   ])('simplify(%s) = %s', (source, expected) => {
     expect(astToString(simplify(parse(source)))).toBe(expected);
   });
@@ -543,9 +543,106 @@ describe('abs of a numeric constant', () => {
   });
 
   it('does not fold 0 / abs(0) to 0: the denominator is zero', () => {
-    expect(() => simplify(parse('0 / abs(0)'))).toThrow('Division by zero');
-    expect(() => simplify(substitute(parse('(1-cos(x))/abs(x)^2'), 'x', parse('0')))).toThrow(
-      'Division by zero',
+    expect(astToString(simplify(parse('0 / abs(0)')))).toBe('(0 / 0)');
+    expect(astToString(simplify(substitute(parse('(1-cos(x))/abs(x)^2'), 'x', parse('0'))))).toBe(
+      '(0 / 0)',
     );
+  });
+});
+
+describe('exact constant arithmetic', () => {
+  /** The exact rational `p/q` a simplified constant denotes, or null for any other node. */
+  function exactValue(node: ExpressionNode): { p: number; q: number } | null {
+    if (isConstantNode(node) && typeof node.value === 'number' && Number.isInteger(node.value)) {
+      return { p: node.value, q: 1 };
+    }
+    if (isOperatorNode(node) && node.op === '/') {
+      const [num, den] = node.args;
+      if (
+        isConstantNode(num) &&
+        isConstantNode(den) &&
+        typeof num.value === 'number' &&
+        typeof den.value === 'number' &&
+        Number.isInteger(num.value) &&
+        Number.isInteger(den.value)
+      ) {
+        return { p: num.value, q: den.value };
+      }
+    }
+    return null;
+  }
+
+  it.each([
+    // Hand-computed reference values, reduced to lowest terms with the sign on p.
+    ['1/3', { p: 1, q: 3 }],
+    ['1/3 + 1/6', { p: 1, q: 2 }],
+    ['1/3 - 1/2', { p: -1, q: 6 }],
+    ['2/3 * 9/4', { p: 3, q: 2 }],
+    ['(1/3) / (2/9)', { p: 3, q: 2 }],
+    ['-(1/3)', { p: -1, q: 3 }],
+    ['(2/3)^2', { p: 4, q: 9 }],
+    ['2^(-3)', { p: 1, q: 8 }],
+    ['(2/3)^(-2)', { p: 9, q: 4 }],
+    ['abs(-1/3)', { p: 1, q: 3 }],
+    ['7/2 % 2', { p: 3, q: 2 }],
+    ['6/3', { p: 2, q: 1 }],
+    ['1/3 + 1/3 + 1/3', { p: 1, q: 1 }],
+  ])('simplify(%s) is exactly %o', (source, expected) => {
+    const simplified = simplify(parse(source));
+    expect(exactValue(simplified)).toEqual(expected);
+    expect(evalClosed(simplified)).toBeCloseTo(expected.p / expected.q, 15);
+  });
+
+  it('folds 6/3 to the integer constant 2', () => {
+    expect(simplify(parse('6/3'))).toEqual(createConstantNode(2));
+  });
+
+  it('prints 1/3 as a quotient and evaluates it to one third', () => {
+    const simplified = simplify(parse('1/3'));
+    expect(astToString(simplified)).toBe('(1 / 3)');
+    expect(evalClosed(simplified)).toBe(1 / 3);
+  });
+
+  it('keeps the coefficient of 2/4*x exact: x/2', () => {
+    expect(astToString(simplify(parse('2/4*x')))).toBe('(x / 2)');
+  });
+
+  it('collects fractional coefficients exactly: x/3 + x/6 = x/2, x/3 - x/3 = 0', () => {
+    expect(astToString(simplify(parse('x/3 + x/6')))).toBe('(x / 2)');
+    expect(astToString(simplify(parse('2*x/3 + x/6')))).toBe('((5 * x) / 6)');
+    expect(astToString(simplify(parse('x/3 - (1/3)*x')))).toBe('0');
+  });
+
+  it('keeps a constant zero divisor as a quotient node without throwing', () => {
+    const simplified = simplify(parse('x/0'));
+    assert(isOperatorNode(simplified));
+    expect(simplified.op).toBe('/');
+    expect(simplified.args[1]).toEqual(createConstantNode(0));
+    expect(() => simplify(parse('5 % 0'))).not.toThrow();
+    expect(() => simplify(parse('x % 0'))).not.toThrow();
+  });
+
+  it('keeps a non-integer float constant a float', () => {
+    expect(simplify(parse('0.5 + 1/4'))).toEqual(createConstantNode(0.75));
+    expect(simplify(parse('1.5 * x * 2'))).toEqual(parse('3 * x'));
+  });
+
+  it('falls back to a float when the exact value leaves the safe-integer range', () => {
+    const simplified = simplify(parse('1 / 3^40'));
+    expect(isConstantNode(simplified)).toBe(true);
+    expect(evalClosed(simplified)).toBeCloseTo(3 ** -40, 30);
+  });
+
+  it('keeps 0^negative as before: Infinity', () => {
+    expect(simplify(parse('0^(-1)'))).toEqual(createConstantNode(Number.POSITIVE_INFINITY));
+  });
+
+  it.each([
+    ['(3/2)^700', 1.5 ** 700],
+    ['(2/3)^700', (2 / 3) ** 700],
+    ['(3/2)^1024', 1.5 ** 1024],
+  ])('converts %s to a finite float when both parts exceed the double range', (source, ref) => {
+    expect(() => simplify(parse(source))).not.toThrow();
+    expect(evalClosed(simplify(parse(source))) / ref).toBeCloseTo(1, 12);
   });
 });

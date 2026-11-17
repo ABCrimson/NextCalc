@@ -48,6 +48,183 @@ function getNumericValue(node: ExpressionNode): number | null {
   return null;
 }
 
+// ============================================================================
+// EXACT CONSTANTS: rationals for integer constants and constant fractions
+// ============================================================================
+
+/** An exact rational `num/den`, always with `den > 0` and `gcd(|num|, den) = 1`. */
+interface Rational {
+  readonly num: bigint;
+  readonly den: bigint;
+}
+
+/**
+ * The value of a constant subexpression: an exact Rational when it is built from
+ * integer constants, a float as soon as a non-integer float constant takes part.
+ */
+type Coefficient = Rational | number;
+
+const ZERO: Rational = { num: 0n, den: 1n };
+const ONE: Rational = { num: 1n, den: 1n };
+const MINUS_ONE: Rational = { num: -1n, den: 1n };
+const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
+/** Largest |exponent| folded exactly; a larger one folds to a float. */
+const MAX_EXACT_EXPONENT = 1024n;
+
+function bigintGcd(a: bigint, b: bigint): bigint {
+  let x = a < 0n ? -a : a;
+  let y = b < 0n ? -b : b;
+  while (y !== 0n) [x, y] = [y, x % y];
+  return x;
+}
+
+/** `num/den` in lowest terms with the sign on the numerator; `den` must not be 0. */
+function rational(num: bigint, den: bigint): Rational {
+  const sign = den < 0n ? -1n : 1n;
+  const divisor = bigintGcd(num, den);
+  return { num: (sign * num) / divisor, den: (sign * den) / divisor };
+}
+
+function isSafe(value: bigint): boolean {
+  return value >= -MAX_SAFE && value <= MAX_SAFE;
+}
+
+function toFloat(c: Coefficient): number {
+  if (typeof c === 'number') return c;
+  const num = Number(c.num);
+  const den = Number(c.den);
+  if (Number.isFinite(num) && Number.isFinite(den)) return num / den;
+  // A part beyond the double range: take a 64-bit bigint quotient, then scale by 2^-shift.
+  const sign = c.num < 0n ? -1 : 1;
+  const magnitude = c.num < 0n ? -c.num : c.num;
+  const shift = c.den.toString(2).length - magnitude.toString(2).length + 64;
+  const quotient =
+    shift >= 0 ? (magnitude << BigInt(shift)) / c.den : magnitude / (c.den << BigInt(-shift));
+  const half = Math.trunc(shift / 2);
+  return sign * Number(quotient) * 2 ** -half * 2 ** -(shift - half);
+}
+
+function isZero(c: Coefficient): boolean {
+  return typeof c === 'number' ? c === 0 : c.num === 0n;
+}
+
+function isOne(c: Coefficient): boolean {
+  return typeof c === 'number' ? c === 1 : c.num === 1n && c.den === 1n;
+}
+
+function signOf(c: Coefficient): number {
+  if (typeof c === 'number') return Math.sign(c);
+  return c.num > 0n ? 1 : c.num < 0n ? -1 : 0;
+}
+
+function negate(c: Coefficient): Coefficient {
+  return typeof c === 'number' ? -c : { num: -c.num, den: c.den };
+}
+
+function addCoefficients(a: Coefficient, b: Coefficient): Coefficient {
+  if (typeof a === 'number' || typeof b === 'number') return toFloat(a) + toFloat(b);
+  return rational(a.num * b.den + b.num * a.den, a.den * b.den);
+}
+
+function multiplyCoefficients(a: Coefficient, b: Coefficient): Coefficient {
+  if (typeof a === 'number' || typeof b === 'number') return toFloat(a) * toFloat(b);
+  return rational(a.num * b.num, a.den * b.den);
+}
+
+/** `a / b`, or null when `b` is zero. */
+function divideCoefficients(a: Coefficient, b: Coefficient): Coefficient | null {
+  if (isZero(b)) return null;
+  if (typeof a === 'number' || typeof b === 'number') return toFloat(a) / toFloat(b);
+  return rational(a.num * b.den, a.den * b.num);
+}
+
+/** `a % b` with JavaScript's truncating sign rule, or null when `b` is zero. */
+function moduloCoefficients(a: Coefficient, b: Coefficient): Coefficient | null {
+  if (isZero(b)) return null;
+  if (typeof a === 'number' || typeof b === 'number') return toFloat(a) % toFloat(b);
+  // Over the common denominator a.den·b.den, a % b = (A % B) / (a.den·b.den).
+  return rational((a.num * b.den) % (b.num * a.den), a.den * b.den);
+}
+
+/**
+ * `base ^ exponent`: exact for a rational base and an integer exponent up to
+ * MAX_EXACT_EXPONENT, a float otherwise. `0 ^ negative` is the float Infinity.
+ */
+function powerCoefficients(base: Coefficient, exponent: Coefficient): Coefficient {
+  if (
+    typeof base !== 'number' &&
+    typeof exponent !== 'number' &&
+    exponent.den === 1n &&
+    exponent.num <= MAX_EXACT_EXPONENT &&
+    exponent.num >= -MAX_EXACT_EXPONENT &&
+    !(base.num === 0n && exponent.num < 0n)
+  ) {
+    const e = exponent.num;
+    return e >= 0n
+      ? rational(base.num ** e, base.den ** e)
+      : rational(base.den ** -e, base.num ** -e);
+  }
+  return toFloat(base) ** toFloat(exponent);
+}
+
+/** Fold `left op right` for two constants; null when the divisor of `/` or `%` is zero. */
+function foldConstants(op: Operator, left: Coefficient, right: Coefficient): Coefficient | null {
+  switch (op) {
+    case '+':
+      return addCoefficients(left, right);
+    case '-':
+      return addCoefficients(left, negate(right));
+    case '*':
+      return multiplyCoefficients(left, right);
+    case '/':
+      return divideCoefficients(left, right);
+    case '%':
+      return moduloCoefficients(left, right);
+    case '^':
+      return powerCoefficients(left, right);
+  }
+}
+
+/**
+ * The constant a node denotes: a safe-integer or bigint ConstantNode, a constant
+ * fraction `p/q` (nested or signed), or a float ConstantNode. Null for anything
+ * else, and for a fraction whose divisor is zero.
+ */
+function coefficientOf(node: ExpressionNode): Coefficient | null {
+  if (isConstantNode(node)) {
+    const value = node.value;
+    if (typeof value === 'bigint') return { num: value, den: 1n };
+    if (typeof value !== 'number') return null;
+    return Number.isSafeInteger(value) ? { num: BigInt(value), den: 1n } : value;
+  }
+  if (isUnaryOperatorNode(node) && (node.op === '-' || node.op === '+')) {
+    const inner = coefficientOf(node.args[0]);
+    if (inner === null) return null;
+    return node.op === '-' ? negate(inner) : inner;
+  }
+  if (isOperatorNode(node) && node.op === '/') {
+    const num = coefficientOf(node.args[0]);
+    const den = num === null ? null : coefficientOf(node.args[1]);
+    return num === null || den === null ? null : divideCoefficients(num, den);
+  }
+  return null;
+}
+
+/**
+ * The node for a constant: an integer ConstantNode when the denominator is 1,
+ * `p / q` (sign on p) for a proper fraction, and a float ConstantNode for a float
+ * or for a fraction whose parts leave the safe-integer range.
+ */
+function constantNodeOf(c: Coefficient): ExpressionNode {
+  if (typeof c === 'number') return createConstantNode(c);
+  if (c.den === 1n) return createConstantNode(Number(c.num));
+  if (!isSafe(c.num) || !isSafe(c.den)) return createConstantNode(toFloat(c));
+  return createOperatorNode('/', 'divide', [
+    createConstantNode(Number(c.num)),
+    createConstantNode(Number(c.den)),
+  ] as const);
+}
+
 /**
  * Check if two AST nodes are structurally equal
  */
@@ -124,7 +301,11 @@ function isSubtraction(node: ExpressionNode): node is OperatorWith<'-'> {
  * Simplify an expression using algebraic rules
  *
  * Applies the following simplifications:
- * - Constant folding: 2 + 3 → 5
+ * - Constant folding: 2 + 3 → 5, exact for integer constants and constant
+ *   fractions (1/3 + 1/6 → 1/2, printed as the quotient node `1 / 2`); a float
+ *   constant makes the fold a float (0.5 + 1/4 → 0.75)
+ * - A constant zero divisor leaves the quotient unfolded: x/0 and 5 % 0 stay as
+ *   they are (no throw); evaluating them still reports the division by zero
  * - Identity rules: x + 0 → x, x * 1 → x, x * 0 → 0
  * - Power rules: x^0 → 1, x^1 → x
  * - Combine like terms: 2x + 3x → 5x
@@ -187,19 +368,19 @@ function simplifyOnce(expr: ExpressionNode): ExpressionNode {
 /**
  * Simplify unary operator nodes
  *
- * Folds unary minus/plus applied directly to a constant into a ConstantNode so
- * that downstream rules (e.g. simplifyPower) can extract a numeric value via
- * getNumericValue().  For non-constant operands the operand is simplified
- * recursively and the unary node is preserved.
+ * Folds unary minus applied directly to a constant into the constant itself
+ * (-(3) → -3, -(1/3) → -1/3) so that downstream rules see a plain constant.
+ * For non-constant operands the operand is simplified recursively and the unary
+ * node is preserved.
  */
 function simplifyUnaryOperator(node: UnaryOperatorNode): ExpressionNode {
   const operand = simplifyOnce(node.args[0]);
 
   if (node.op === '-') {
     // Constant folding: -(3) → -3
-    const val = getNumericValue(operand);
-    if (val !== null) {
-      return createConstantNode(-val);
+    const value = coefficientOf(operand);
+    if (value !== null) {
+      return constantNodeOf(negate(value));
     }
     // Preserve as unary minus with simplified operand
     return createUnaryOperatorNode('-', node.fn, [operand] as const);
@@ -222,8 +403,20 @@ function simplifyOperator(node: OperatorNode): ExpressionNode {
   const leftSimp = simplifyOnce(left);
   const rightSimp = simplifyOnce(right);
 
-  const leftVal = getNumericValue(leftSimp);
-  const rightVal = getNumericValue(rightSimp);
+  const leftConst = coefficientOf(leftSimp);
+  const rightConst = coefficientOf(rightSimp);
+
+  // Constant folding: 2 + 3 → 5, 1/3 + 1/6 → 1/2. A zero divisor keeps the node.
+  if (leftConst !== null && rightConst !== null) {
+    const folded = foldConstants(node.op, leftConst, rightConst);
+    return folded === null
+      ? createOperatorNode(node.op, node.fn, [leftSimp, rightSimp] as const)
+      : constantNodeOf(folded);
+  }
+
+  // At most one side is constant here; the helpers apply identity rules to it.
+  const leftVal = leftConst === null ? null : toFloat(leftConst);
+  const rightVal = rightConst === null ? null : toFloat(rightConst);
 
   switch (node.op) {
     case '+':
@@ -252,11 +445,6 @@ function simplifyAddition(
   leftVal: number | null,
   rightVal: number | null,
 ): ExpressionNode {
-  // Constant folding: 2 + 3 = 5
-  if (leftVal !== null && rightVal !== null) {
-    return createConstantNode(leftVal + rightVal);
-  }
-
   // Identity: 0 + x = x
   if (leftVal === 0) return right;
 
@@ -280,11 +468,6 @@ function simplifySubtraction(
   leftVal: number | null,
   rightVal: number | null,
 ): ExpressionNode {
-  // Constant folding: 5 - 3 = 2
-  if (leftVal !== null && rightVal !== null) {
-    return createConstantNode(leftVal - rightVal);
-  }
-
   // Identity: x - 0 = x
   if (rightVal === 0) return left;
 
@@ -311,11 +494,6 @@ function simplifyMultiplication(
   leftVal: number | null,
   rightVal: number | null,
 ): ExpressionNode {
-  // Constant folding: 2 * 3 = 6
-  if (leftVal !== null && rightVal !== null) {
-    return createConstantNode(leftVal * rightVal);
-  }
-
   // Zero property: 0 * x = 0
   if (leftVal === 0 || rightVal === 0) {
     return createConstantNode(0);
@@ -353,13 +531,8 @@ function simplifyDivision(
   leftVal: number | null,
   rightVal: number | null,
 ): ExpressionNode {
-  // Constant folding: 6 / 2 = 3
-  if (leftVal !== null && rightVal !== null) {
-    if (rightVal === 0) {
-      throw new Error('Division by zero');
-    }
-    return createConstantNode(leftVal / rightVal);
-  }
+  // A constant zero divisor: x/0 has no simpler form, so the quotient stays as it is.
+  if (rightVal === 0) return createOperatorNode('/', 'divide', [left, right] as const);
 
   // Identity: 0 / x = 0 (x ≠ 0)
   if (leftVal === 0) return createConstantNode(0);
@@ -389,11 +562,6 @@ function simplifyPower(
   baseVal: number | null,
   expVal: number | null,
 ): ExpressionNode {
-  // Constant folding: 2^3 = 8
-  if (baseVal !== null && expVal !== null) {
-    return createConstantNode(baseVal ** expVal);
-  }
-
   // Identity: x^0 = 1
   if (expVal === 0) return createConstantNode(1);
 
@@ -414,20 +582,23 @@ function simplifyPower(
   // x^(a*b) again when a*b is an even integer.
   if (isPower(base)) {
     const [innerBase, innerExp] = base.args;
-    const innerExpVal = getNumericValue(innerExp);
+    const innerExpConst = coefficientOf(innerExp);
+    const innerExpVal = innerExpConst === null ? null : toFloat(innerExpConst);
     const outerIsInteger = expVal !== null && Number.isInteger(expVal);
     const innerIsEvenInteger =
       innerExpVal !== null && Number.isInteger(innerExpVal) && innerExpVal % 2 === 0;
+    const expConst = coefficientOf(exponent);
 
-    if (innerExpVal !== null && expVal !== null) {
-      const product = innerExpVal * expVal;
-      const productIsEvenInteger = Number.isInteger(product) && product % 2 === 0;
+    if (innerExpConst !== null && expConst !== null) {
+      const product = multiplyCoefficients(innerExpConst, expConst);
+      const productVal = toFloat(product);
+      const productIsEvenInteger = Number.isInteger(productVal) && productVal % 2 === 0;
       const foldedBase =
         outerIsInteger || !innerIsEvenInteger || productIsEvenInteger
           ? innerBase
           : createFunctionNode('abs', [innerBase]);
-      if (product === 1) return foldedBase;
-      return createOperatorNode('^', 'pow', [foldedBase, createConstantNode(product)] as const);
+      if (isOne(product)) return foldedBase;
+      return createOperatorNode('^', 'pow', [foldedBase, constantNodeOf(product)] as const);
     }
 
     if (outerIsInteger || (innerExpVal !== null && !innerIsEvenInteger)) {
@@ -450,15 +621,10 @@ function simplifyModulo(
   leftVal: number | null,
   rightVal: number | null,
 ): ExpressionNode {
-  // Constant folding: 7 % 3 = 1
-  if (leftVal !== null && rightVal !== null) {
-    if (rightVal === 0) {
-      throw new Error('Modulo by zero');
-    }
-    return createConstantNode(leftVal % rightVal);
-  }
+  // A constant zero divisor: x % 0 has no simpler form, so the remainder stays as it is.
+  if (rightVal === 0) return createOperatorNode('%', 'modulo', [left, right] as const);
 
-  // Identity: 0 % x = 0
+  // Identity: 0 % x = 0 (x ≠ 0)
   if (leftVal === 0) return createConstantNode(0);
 
   return createOperatorNode('%', 'modulo', [left, right] as const);
@@ -503,11 +669,17 @@ function simplifyFunction(node: FunctionNode): ExpressionNode {
     }
   }
 
-  // abs(c) = |c| for a numeric constant; abs(-x) = abs(x)
+  // abs(c) = |c| for a numeric constant (exact for a fraction); abs(-x) = abs(x)
   if (node.fn === 'abs') {
     const arg = simplifiedArgs[0];
-    const argVal = arg ? getNumericValue(arg) : null;
-    if (argVal !== null) return createConstantNode(Math.abs(argVal));
+    const argConst = arg ? coefficientOf(arg) : null;
+    if (argConst !== null) {
+      return constantNodeOf(
+        typeof argConst === 'number'
+          ? Math.abs(argConst)
+          : { num: argConst.num < 0n ? -argConst.num : argConst.num, den: argConst.den },
+      );
+    }
     if (arg && isMultiplication(arg)) {
       const left = arg.args[0];
       const right = arg.args[1];
@@ -710,81 +882,115 @@ function cancelDivision(
 
 /** One signed term of a flattened sum: `coefficient · rest`, or a number when `rest` is null. */
 interface SumTerm {
-  coefficient: number;
+  coefficient: Coefficient;
   rest: ExpressionNode | null;
 }
 
-/** Split a term into its numeric coefficient and the remaining factor (null for a number). */
+/**
+ * Split a term into its constant coefficient and the remaining factor (null for
+ * a constant): `3*x → 3·x`, `2*x/3 → 2/3·x`, `-(x/6) → -1/6·x`.
+ */
 function splitCoefficient(node: ExpressionNode): SumTerm {
-  const value = getNumericValue(node);
+  const value = coefficientOf(node);
   if (value !== null) return { coefficient: value, rest: null };
 
   if (isUnaryOperatorNode(node)) {
     const inner = splitCoefficient(node.args[0]);
-    return node.op === '-' ? { coefficient: -inner.coefficient, rest: inner.rest } : inner;
+    return node.op === '-' ? { coefficient: negate(inner.coefficient), rest: inner.rest } : inner;
   }
 
   if (isMultiplication(node)) {
     const [left, right] = node.args;
-    const leftVal = getNumericValue(left);
-    if (leftVal !== null) {
+    const leftConst = coefficientOf(left);
+    if (leftConst !== null) {
       const inner = splitCoefficient(right);
-      return { coefficient: leftVal * inner.coefficient, rest: inner.rest };
+      return { coefficient: multiplyCoefficients(leftConst, inner.coefficient), rest: inner.rest };
     }
-    const rightVal = getNumericValue(right);
-    if (rightVal !== null) {
+    const rightConst = coefficientOf(right);
+    if (rightConst !== null) {
       const inner = splitCoefficient(left);
-      return { coefficient: rightVal * inner.coefficient, rest: inner.rest };
+      return { coefficient: multiplyCoefficients(rightConst, inner.coefficient), rest: inner.rest };
     }
   }
 
-  return { coefficient: 1, rest: node };
+  if (isOperatorNode(node) && node.op === '/') {
+    const divisor = coefficientOf(node.args[1]);
+    if (divisor !== null) {
+      const inner = splitCoefficient(node.args[0]);
+      const coefficient = divideCoefficients(inner.coefficient, divisor);
+      if (coefficient !== null) return { coefficient, rest: inner.rest };
+    }
+  }
+
+  return { coefficient: ONE, rest: node };
 }
 
 /** Flatten a chain of `+`, `-` and unary minus into signed terms. */
-function flattenSum(node: ExpressionNode, sign: number, out: SumTerm[]): void {
+function flattenSum(node: ExpressionNode, negated: boolean, out: SumTerm[]): void {
   if (isAddition(node) || isSubtraction(node)) {
-    flattenSum(node.args[0], sign, out);
-    flattenSum(node.args[1], isSubtraction(node) ? -sign : sign, out);
+    flattenSum(node.args[0], negated, out);
+    flattenSum(node.args[1], isSubtraction(node) ? !negated : negated, out);
     return;
   }
   if (isUnaryOperatorNode(node)) {
-    flattenSum(node.args[0], node.op === '-' ? -sign : sign, out);
+    flattenSum(node.args[0], node.op === '-' ? !negated : negated, out);
     return;
   }
   const term = splitCoefficient(node);
-  out.push({ coefficient: sign * term.coefficient, rest: term.rest });
+  out.push(negated ? { coefficient: negate(term.coefficient), rest: term.rest } : term);
 }
 
-/** `c · rest` in the engine's usual shape: a constant, `rest`, or `c * rest`. */
-function scaledTerm(coefficient: number, rest: ExpressionNode | null): ExpressionNode {
-  if (rest === null) return createConstantNode(coefficient);
-  if (coefficient === 1) return rest;
-  return createOperatorNode('*', 'multiply', [createConstantNode(coefficient), rest] as const);
+/**
+ * `c · rest` in the engine's usual shape: a constant, `rest`, `c * rest`, or for
+ * an exact fraction p/q the quotient `rest / q` or `(p * rest) / q`.
+ */
+function scaledTerm(coefficient: Coefficient, rest: ExpressionNode | null): ExpressionNode {
+  if (rest === null) return constantNodeOf(coefficient);
+  if (isOne(coefficient)) return rest;
+  if (
+    typeof coefficient !== 'number' &&
+    coefficient.den !== 1n &&
+    isSafe(coefficient.num) &&
+    isSafe(coefficient.den)
+  ) {
+    const numerator =
+      coefficient.num === 1n
+        ? rest
+        : createOperatorNode('*', 'multiply', [
+            createConstantNode(Number(coefficient.num)),
+            rest,
+          ] as const);
+    return createOperatorNode('/', 'divide', [
+      numerator,
+      createConstantNode(Number(coefficient.den)),
+    ] as const);
+  }
+  return createOperatorNode('*', 'multiply', [constantNodeOf(coefficient), rest] as const);
 }
 
 /**
  * Collect like terms across a whole sum: `1 + x - x → 1`, `2x + 3x - x → 4x`,
- * `2 + x + 3 → x + 5`. Terms keep the order of their first occurrence and the
- * folded constant goes last. Returns null when nothing combines, so a sum
- * with distinct terms keeps its shape.
+ * `2 + x + 3 → x + 5`, `x/3 + x/6 → x/2`. Coefficients add exactly while they
+ * are rationals. Terms keep the order of their first occurrence and the folded
+ * constant goes last. Returns null when nothing combines, so a sum with
+ * distinct terms keeps its shape.
  */
 function collectSum(node: ExpressionNode): ExpressionNode | null {
   const terms: SumTerm[] = [];
-  flattenSum(node, 1, terms);
+  flattenSum(node, false, terms);
 
-  let constant = 0;
+  let constant: Coefficient = ZERO;
   let constantCount = 0;
-  const groups: { coefficient: number; rest: ExpressionNode }[] = [];
+  const groups: { coefficient: Coefficient; rest: ExpressionNode }[] = [];
   for (const term of terms) {
     const rest = term.rest;
     if (rest === null) {
-      constant += term.coefficient;
+      constant = addCoefficients(constant, term.coefficient);
       constantCount++;
       continue;
     }
     const group = groups.find((g) => astEquals(g.rest, rest));
-    if (group) group.coefficient += term.coefficient;
+    if (group) group.coefficient = addCoefficients(group.coefficient, term.coefficient);
     else groups.push({ coefficient: term.coefficient, rest });
   }
 
@@ -792,47 +998,50 @@ function collectSum(node: ExpressionNode): ExpressionNode | null {
 
   let result: ExpressionNode | null = null;
   for (const group of groups) {
-    if (group.coefficient !== 0) result = appendTerm(result, group.coefficient, group.rest);
+    if (!isZero(group.coefficient)) result = appendTerm(result, group.coefficient, group.rest);
   }
-  if (constant !== 0 || result === null) result = appendTerm(result, constant, null);
+  if (!isZero(constant) || result === null) result = appendTerm(result, constant, null);
   return result;
 }
 
 /** `sum ± |c|·rest`, or just `c·rest` when the sum is still empty. */
 function appendTerm(
   sum: ExpressionNode | null,
-  coefficient: number,
+  coefficient: Coefficient,
   rest: ExpressionNode | null,
 ): ExpressionNode {
   if (sum === null) return scaledTerm(coefficient, rest);
-  return coefficient < 0
-    ? createOperatorNode('-', 'subtract', [sum, scaledTerm(-coefficient, rest)] as const)
+  return signOf(coefficient) < 0
+    ? createOperatorNode('-', 'subtract', [sum, scaledTerm(negate(coefficient), rest)] as const)
     : createOperatorNode('+', 'add', [sum, scaledTerm(coefficient, rest)] as const);
 }
 
-/** A flattened product: `numerator / denominator` times `base^exponent` factors. */
+/** A flattened product: a constant coefficient times `base^exponent` factors. */
 interface ProductParts {
-  /** Product of the numeric constants in the numerator (and the sign of unary minuses). */
-  numerator: number;
-  /** Product of the numeric constants in the denominator. */
-  denominator: number;
-  /** Number of numeric constants folded into `numerator` and `denominator`. */
+  /**
+   * Product of the constants in the numerator divided by those in the
+   * denominator (with the sign of unary minuses): exact while every constant is
+   * an integer or a constant fraction.
+   */
+  coefficient: Coefficient;
+  /** Number of constants folded into `coefficient`. */
   numbers: number;
-  factors: { base: ExpressionNode; exponent: number }[];
+  factors: { base: ExpressionNode; exponent: Coefficient }[];
 }
 
 /**
  * Flatten a chain of `*`, `/` and unary minus. `sign` is 1 in a numerator and -1
- * in a denominator. Returns false when a numeric divisor is zero.
+ * in a denominator. Returns false when a constant divisor is zero.
  */
 function flattenProduct(node: ExpressionNode, sign: 1 | -1, parts: ProductParts): boolean {
-  const value = getNumericValue(node);
+  const value = coefficientOf(node);
   if (value !== null) {
     if (sign === 1) {
-      parts.numerator *= value;
+      parts.coefficient = multiplyCoefficients(parts.coefficient, value);
     } else {
-      if (value === 0) return false;
-      parts.denominator *= value;
+      const quotient = divideCoefficients(parts.coefficient, value);
+      if (quotient === null) return false;
+      parts.coefficient = quotient;
     }
     parts.numbers++;
     return true;
@@ -847,17 +1056,20 @@ function flattenProduct(node: ExpressionNode, sign: 1 | -1, parts: ProductParts)
     );
   }
   if (isUnaryOperatorNode(node) && node.op === '-') {
-    parts.numerator = -parts.numerator;
+    parts.coefficient = negate(parts.coefficient);
     return flattenProduct(node.args[0], sign, parts);
   }
   if (isPower(node)) {
-    const exponent = getNumericValue(node.args[1]);
+    const exponent = coefficientOf(node.args[1]);
     if (exponent !== null) {
-      parts.factors.push({ base: node.args[0], exponent: sign * exponent });
+      parts.factors.push({
+        base: node.args[0],
+        exponent: sign === 1 ? exponent : negate(exponent),
+      });
       return true;
     }
   }
-  parts.factors.push({ base: node, exponent: sign });
+  parts.factors.push({ base: node, exponent: sign === 1 ? ONE : MINUS_ONE });
   return true;
 }
 
@@ -874,50 +1086,46 @@ function productOf(nodes: readonly ExpressionNode[]): ExpressionNode | null {
  * Collect like factors across a whole product or quotient: `x*y/x → y`,
  * `2*(1+x)/(1+x)^4 → 2/(1+x)^3`, `2*x*3 → 6*x`, `6*x/4 → 3*x/2`. Exponents of
  * equal bases are added and factors whose exponent reaches zero cancel (as
- * `x/x → 1` does, for a non-zero x). Numeric constants fold into a numerator and
- * a denominator kept apart, reduced by their gcd when both are integers, so an
- * exact rational stays exact (`x/49*49 → x`); a non-integer pair folds into one
- * float. Returns null when nothing combines.
+ * `x/x → 1` does, for a non-zero x). Constants fold into one exact rational
+ * coefficient p/q in lowest terms (`x/49*49 → x`, `(1/2)*x → x/2`), printed as
+ * `p * … / (q * …)`; once a non-integer float constant takes part the
+ * coefficient is one float. Returns null when nothing combines.
  */
 function collectProduct(node: ExpressionNode): ExpressionNode | null {
-  const parts: ProductParts = { numerator: 1, denominator: 1, numbers: 0, factors: [] };
+  const parts: ProductParts = { coefficient: ONE, numbers: 0, factors: [] };
   if (!flattenProduct(node, 1, parts)) return null;
 
-  const groups: { base: ExpressionNode; exponent: number }[] = [];
+  const groups: { base: ExpressionNode; exponent: Coefficient }[] = [];
   for (const factor of parts.factors) {
     const group = groups.find((g) => astEquals(g.base, factor.base));
-    if (group) group.exponent += factor.exponent;
+    if (group) group.exponent = addCoefficients(group.exponent, factor.exponent);
     else groups.push({ ...factor });
   }
 
-  if (groups.length >= parts.factors.length && parts.numbers <= 1) return null;
-  if (parts.numerator === 0) return createConstantNode(0);
+  const coefficient = parts.coefficient;
+  const isFraction = typeof coefficient !== 'number' && coefficient.den !== 1n;
+  if (groups.length >= parts.factors.length && parts.numbers <= 1 && !isFraction) return null;
+  if (isZero(coefficient)) return createConstantNode(0);
 
-  let num = parts.numerator;
-  let den = parts.denominator;
-  if (Number.isInteger(num) && Number.isInteger(den)) {
-    const divisor = gcd(Math.abs(num), Math.abs(den));
-    num /= divisor;
-    den /= divisor;
-  } else {
-    num /= den;
-    den = 1;
-  }
-  if (den < 0) {
-    num = -num;
-    den = -den;
+  // The numerator and denominator constants: p and q of an exact coefficient
+  // whose parts are safe integers, otherwise one float with q = 1.
+  let num = toFloat(coefficient);
+  let den = 1;
+  if (typeof coefficient !== 'number' && isSafe(coefficient.num) && isSafe(coefficient.den)) {
+    num = Number(coefficient.num);
+    den = Number(coefficient.den);
   }
 
-  const power = (base: ExpressionNode, exponent: number): ExpressionNode =>
-    exponent === 1
+  const power = (base: ExpressionNode, exponent: Coefficient): ExpressionNode =>
+    isOne(exponent)
       ? base
-      : createOperatorNode('^', 'pow', [base, createConstantNode(exponent)] as const);
+      : createOperatorNode('^', 'pow', [base, constantNodeOf(exponent)] as const);
   const numeratorFactors = groups
-    .filter((g) => g.exponent > 0)
+    .filter((g) => signOf(g.exponent) > 0)
     .map((g) => power(g.base, g.exponent));
   const denominator = productOf([
     ...(den !== 1 ? [createConstantNode(den)] : []),
-    ...groups.filter((g) => g.exponent < 0).map((g) => power(g.base, -g.exponent)),
+    ...groups.filter((g) => signOf(g.exponent) < 0).map((g) => power(g.base, negate(g.exponent))),
   ]);
 
   const product = productOf(numeratorFactors);

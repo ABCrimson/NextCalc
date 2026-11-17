@@ -77,7 +77,7 @@ interface GeometryHarness {
   renderParametricSurface(config: Plot3DParametricSurfaceConfig): void;
   renderParametricCurve(config: Plot3DParametricCurveConfig): void;
   scene: THREE.Scene | null;
-  currentMesh: THREE.Mesh | THREE.Line | null;
+  currentMesh: THREE.Mesh | null;
 }
 
 function geometryHarness(): GeometryHarness {
@@ -88,7 +88,7 @@ function geometryHarness(): GeometryHarness {
 }
 
 /** Indices of the triangles in an indexed geometry, three per triangle. */
-function triangleIndices(mesh: THREE.Mesh | THREE.Line | null): number[] {
+function triangleIndices(mesh: THREE.Mesh | null): number[] {
   const index = mesh?.geometry.getIndex();
   return index ? Array.from(index.array as ArrayLike<number>) : [];
 }
@@ -170,18 +170,18 @@ describe('WebGL3DRenderer surface geometry (plot-engine-06)', () => {
 });
 
 describe('WebGL3DRenderer curve gaps (plot-engine-09)', () => {
-  /** Largest distance between the two ends of any drawn line piece. */
-  function longestPiece(line: THREE.Line): number {
-    const pos = line.geometry.getAttribute('position');
-    const step = line instanceof THREE.LineSegments ? 2 : 1;
+  /** Largest distance between the two ends of any drawn wide-line segment. */
+  function longestPiece(line: THREE.Mesh): number {
+    const start = line.geometry.getAttribute('instanceStart');
+    const end = line.geometry.getAttribute('instanceEnd');
     let longest = 0;
-    for (let k = 0; k + 1 < pos.count; k += step) {
+    for (let k = 0; k < start.count; k++) {
       longest = Math.max(
         longest,
         Math.hypot(
-          pos.getX(k + 1) - pos.getX(k),
-          pos.getY(k + 1) - pos.getY(k),
-          pos.getZ(k + 1) - pos.getZ(k),
+          end.getX(k) - start.getX(k),
+          end.getY(k) - start.getY(k),
+          end.getZ(k) - start.getZ(k),
         ),
       );
     }
@@ -218,7 +218,50 @@ describe('WebGL3DRenderer curve gaps (plot-engine-09)', () => {
       functions: gapFunctions,
       tRange: { min: -1, max: 1 },
     });
-    expect(longestPiece(h.currentMesh as THREE.Line)).toBeLessThan(0.01);
+    expect(longestPiece(h.currentMesh!)).toBeLessThan(0.01);
+  });
+});
+
+describe('WebGL3DRenderer curve width (plot-engine-18)', () => {
+  const functions = { x: (t: number) => t, y: () => 0, z: (t: number) => t };
+  const tRange = { min: -1, max: 1 };
+
+  it('draws a line curve with Line2NodeMaterial at the style width in pixels', () => {
+    const h = geometryHarness();
+    h.renderParametricCurve({
+      type: '3d-parametric-curve',
+      functions,
+      tRange,
+      style: { line: { width: 5, color: '#ff0000' } },
+    });
+    const material = h.currentMesh!.material;
+    expect(material).toBeInstanceOf(THREE.Line2NodeMaterial);
+    const line = material as THREE.Line2NodeMaterial;
+    expect(line.linewidth).toBe(5);
+    expect(line.worldUnits).toBe(false);
+  });
+
+  it('counts the wide-line instance buffer once in the memory metric', () => {
+    const renderer = new WebGL3DRenderer(document.createElement('canvas'));
+    const h = renderer as unknown as GeometryHarness;
+    h.scene = new THREE.Scene();
+    h.renderParametricCurve({ type: '3d-parametric-curve', functions, tRange });
+    const geometry = h.currentMesh!.geometry;
+    // instanceStart and instanceEnd are two views of one interleaved buffer
+    // of six floats (start and end xyz) per segment.
+    const segments = geometry.getAttribute('instanceStart').count;
+    const template =
+      geometry.getIndex()!.array.byteLength +
+      geometry.getAttribute('position').array.byteLength +
+      geometry.getAttribute('uv').array.byteLength;
+    expect(segments).toBeGreaterThan(0);
+    expect(renderer.getMetrics().memoryUsage).toBe(template + segments * 6 * 4);
+  });
+
+  it('defaults the line width to 2 pixels', () => {
+    const h = geometryHarness();
+    h.renderParametricCurve({ type: '3d-parametric-curve', functions, tRange });
+    expect((h.currentMesh!.material as THREE.Line2NodeMaterial).linewidth).toBe(2);
   });
 });
 
@@ -226,9 +269,9 @@ describe('WebGL3DRenderer curve colours (plot-engine-26)', () => {
   const functions = { x: (t: number) => t, y: () => 0, z: (t: number) => t };
   const tRange = { min: -1, max: 1 };
 
-  function lineColour(mesh: THREE.Mesh | THREE.Line | null): THREE.Color {
+  function lineColour(mesh: THREE.Mesh | null): THREE.Color {
     if (!mesh) throw new Error('no mesh was built');
-    return (mesh.material as THREE.LineBasicMaterial | THREE.MeshStandardMaterial).color;
+    return (mesh.material as THREE.Line2NodeMaterial | THREE.MeshStandardMaterial).color;
   }
 
   it.each([
@@ -557,7 +600,7 @@ interface FrameHarness {
   renderer: { setPixelRatio: Mock; setSize: Mock; render: Mock } | null;
   scene: THREE.Scene | null;
   camera: THREE.PerspectiveCamera | null;
-  currentMesh: THREE.Mesh | THREE.Line | null;
+  currentMesh: THREE.Mesh | null;
 }
 
 function frameHarness(canvas = document.createElement('canvas')) {

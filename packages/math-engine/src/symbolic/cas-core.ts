@@ -14,8 +14,7 @@
 
 import type { ExpressionNode } from '../parser/ast';
 import { parse } from '../parser/parser';
-import type { Solution } from '../solver/solve';
-import { solve } from '../solver/solve';
+import { type SolveResult, solve } from '../solver/solve';
 import { differentiate } from './differentiate';
 import {
   analyzeExpression,
@@ -220,19 +219,18 @@ export class CAS {
   }
 
   /**
-   * Solve equation
+   * Solve an equation (`lhs = rhs`, or an expression taken as `expr = 0`); the value is the
+   * solver's {@link SolveResult}. Parse errors and relations other than `=` fail the result.
    */
   solve(
     equation: string | ExpressionNode,
     variable = 'x',
     options?: { method?: 'auto' | 'numerical'; initialGuess?: number },
-  ): CASResult<ReadonlyArray<Solution>> {
+  ): CASResult<SolveResult> {
     try {
-      const node = typeof equation === 'string' ? parse(equation) : equation;
-      const solutions = solve(node, variable, options);
       return {
         success: true,
-        value: solutions,
+        value: solve(equation, variable, options),
       };
     } catch (error) {
       return {

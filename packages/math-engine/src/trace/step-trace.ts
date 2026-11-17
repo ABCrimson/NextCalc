@@ -71,6 +71,9 @@ export const RULE_IDS = [
   'numeric.newton',
   'numeric.converged',
   'numeric.failed',
+  // — candidate roots checked in the original equation —
+  'equation.rootExcluded',
+  'equation.rootRejected',
   // — final answers —
   'answer.single',
   'answer.multiple',

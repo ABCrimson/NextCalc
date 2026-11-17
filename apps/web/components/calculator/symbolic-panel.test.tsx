@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithIntl } from '@/test/renderWithIntl';
 import { SymbolicPanel } from './symbolic-panel';
+import { duplicateIds, unresolvedReferences } from './test-dom-audit';
 
 vi.unmock('next-intl');
 
@@ -77,8 +78,6 @@ const messages = {
     calculating: 'Calculating...',
     calculateDerivative: 'Calculate d/d{variable}',
     calculateIntegral: 'Calculate ∫ d{variable}',
-    derivativeAriaLabel: 'Calculate derivative of {expression} with respect to {variable}',
-    integralAriaLabel: 'Calculate integral of {expression} with respect to {variable}',
     differentiateFailed: 'Failed to differentiate expression',
     integrateFailed: 'Failed to integrate expression',
     calculationResult: 'Calculation result',
@@ -141,6 +140,22 @@ vi.mock('@nextcalc/math-engine/symbolic', async (importOriginal) => {
   };
 });
 
+describe('SymbolicPanel — calculate buttons', () => {
+  it('names each calculate button by the text it shows (WCAG 2.5.3 Label in Name)', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+
+    const derivative = screen.getByRole('button', { name: 'Calculate d/dx' });
+    expect(derivative).toHaveTextContent('Calculate d/dx');
+    expect(derivative).not.toHaveAttribute('aria-label');
+
+    await user.click(screen.getByRole('tab', { name: /^Integrate/ }));
+    const integral = screen.getByRole('button', { name: 'Calculate ∫ dx' });
+    expect(integral).toHaveTextContent('Calculate ∫ dx');
+    expect(integral).not.toHaveAttribute('aria-label');
+  });
+});
+
 describe('SymbolicPanel — step solution variable', () => {
   it('computes the derivative steps with respect to the chosen variable', async () => {
     solveWithStepsSpy.calls.length = 0;
@@ -150,9 +165,7 @@ describe('SymbolicPanel — step solution variable', () => {
     fireEvent.change(screen.getAllByLabelText('With respect to')[0] as HTMLElement, {
       target: { value: 'y' },
     });
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Calculate derivative of x*y with respect to y' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Calculate d/dy' }));
 
     await waitFor(() => expect(solveWithStepsSpy.calls).toHaveLength(1));
     const call = solveWithStepsSpy.calls[0];
@@ -173,9 +186,7 @@ describe('SymbolicPanel — step solution variable', () => {
 
     fireEvent.change(screen.getByLabelText(/^Integrand f/), { target: { value: 'cos(t)' } });
     fireEvent.change(screen.getByLabelText('With respect to'), { target: { value: 't' } });
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Calculate integral of cos(t) with respect to t' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Calculate ∫ dt' }));
 
     await waitFor(() => expect(solveWithStepsSpy.calls).toHaveLength(1));
     const call = solveWithStepsSpy.calls[0];
@@ -202,7 +213,7 @@ describe('SymbolicPanel — final answer LaTeX keeps grouping', () => {
     fireEvent.change(screen.getByLabelText(/^Function f/), { target: { value: 'x - (x^2 + x)' } });
     await user.click(
       screen.getByRole('button', {
-        name: 'Calculate derivative of x - (x^2 + x) with respect to x',
+        name: 'Calculate d/dx',
       }),
     );
     await user.click(await screen.findByRole('button', { name: 'Show Steps' }));
@@ -218,13 +229,11 @@ describe('SymbolicPanel — final answer LaTeX keeps grouping', () => {
     await user.click(screen.getByRole('tab', { name: /^Integrate/ }));
 
     fireEvent.change(screen.getByLabelText(/^Integrand f/), { target: { value: 'x - (x^2 + x)' } });
-    await user.click(
-      screen.getByRole('button', { name: 'Calculate integral of x - (x^2 + x) with respect to x' }),
-    );
+    await user.click(screen.getByRole('button', { name: 'Calculate ∫ dx' }));
     await user.click(await screen.findByRole('button', { name: 'Show Steps' }));
 
     await expectFinalAnswerTex(
-      String.raw`\int x - \left(x^{2} + x\right) \, dx = -1 \cdot \frac{x^{3}}{3} + C`,
+      String.raw`\int x - \left(x^{2} + x\right) \, dx = -\frac{x^{3}}{3} + C`,
     );
   });
 });
@@ -235,9 +244,7 @@ describe('SymbolicPanel — results belong to their tab', () => {
     renderPanel();
 
     fireEvent.change(screen.getByLabelText(/^Function f/), { target: { value: 'x^2' } });
-    await user.click(
-      screen.getByRole('button', { name: 'Calculate derivative of x^2 with respect to x' }),
-    );
+    await user.click(screen.getByRole('button', { name: 'Calculate d/dx' }));
     expect(await screen.findByRole('region', { name: 'Calculation result' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: /^Integrate/ }));
@@ -255,9 +262,7 @@ describe('SymbolicPanel — results belong to their tab', () => {
     await user.click(screen.getByRole('tab', { name: /^Integrate/ }));
 
     fireEvent.change(screen.getByLabelText(/^Integrand f/), { target: { value: 'x^x' } });
-    await user.click(
-      screen.getByRole('button', { name: 'Calculate integral of x^x with respect to x' }),
-    );
+    await user.click(screen.getByRole('button', { name: 'Calculate ∫ dx' }));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: /^Differentiate/ }));
@@ -274,9 +279,7 @@ describe('SymbolicPanel — variable input', () => {
     fireEvent.change(screen.getAllByLabelText('With respect to')[0] as HTMLElement, {
       target: { value: '' },
     });
-    await user.click(
-      screen.getByRole('button', { name: 'Calculate derivative of x^2 with respect to x' }),
-    );
+    await user.click(screen.getByRole('button', { name: 'Calculate d/dx' }));
 
     const region = await screen.findByRole('region', { name: 'Calculation result' });
     // d/dx x^2 = 2x; with an empty variable the derivative was 0
@@ -288,9 +291,7 @@ describe('SymbolicPanel — variable input', () => {
     renderPanel();
 
     fireEvent.change(screen.getByLabelText(/^Function f/), { target: { value: 'sin(x)' } });
-    await user.click(
-      screen.getByRole('button', { name: 'Calculate derivative of sin(x) with respect to x' }),
-    );
+    await user.click(screen.getByRole('button', { name: 'Calculate d/dx' }));
 
     const region = await screen.findByRole('region', { name: 'Calculation result' });
     expect(region.textContent).toContain('d/dx [sin(x)] = cos(x)');
@@ -305,9 +306,7 @@ describe('SymbolicPanel — variable input', () => {
     fireEvent.change(screen.getAllByLabelText('With respect to')[0] as HTMLElement, {
       target: { value: 't' },
     });
-    await user.click(
-      screen.getByRole('button', { name: 'Calculate derivative of t^2 with respect to t' }),
-    );
+    await user.click(screen.getByRole('button', { name: 'Calculate d/dt' }));
 
     await screen.findByRole('region', { name: 'Calculation result' });
     expect(screen.getByText(/Analysis computed over t ∈/)).toBeInTheDocument();
@@ -362,9 +361,7 @@ describe('SymbolicPanel — stale computations', () => {
 
     fireEvent.change(input, { target: { value: 'x^2' } });
     const releaseOlder = holdNextComputation();
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Calculate derivative of x^2 with respect to x' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Calculate d/dx' }));
 
     // Let the older run reach its held parser import before the newer run is armed
     await act(async () => {
@@ -374,9 +371,7 @@ describe('SymbolicPanel — stale computations', () => {
     // Editing the field supersedes the older run and frees the button again
     fireEvent.change(input, { target: { value: 'x^3' } });
     const releaseNewer = holdNextComputation();
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Calculate derivative of x^3 with respect to x' }),
-    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Calculate d/dx' }));
 
     await finish(releaseNewer);
     const region = await screen.findByRole('region', { name: 'Calculation result' });
@@ -395,16 +390,12 @@ describe('SymbolicPanel — stale computations', () => {
 
     fireEvent.change(input, { target: { value: 'x^2' } });
     const release = holdNextComputation();
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Calculate derivative of x^2 with respect to x' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Calculate d/dx' }));
     fireEvent.change(input, { target: { value: 'x^3' } });
 
     await finish(release);
     expect(screen.queryByRole('region', { name: 'Calculation result' })).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Calculate derivative of x^3 with respect to x' }),
-    ).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Calculate d/dx' })).toBeEnabled();
   });
 });
 
@@ -419,7 +410,7 @@ describe('SymbolicPanel — copy feedback timer', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     await user.click(
       screen.getByRole('button', {
-        name: 'Calculate derivative of x^2 + sin(x) with respect to x',
+        name: 'Calculate d/dx',
       }),
     );
     await user.click(await screen.findByRole('button', { name: 'Show Steps' }));
@@ -452,5 +443,42 @@ describe('SymbolicPanel — copy feedback timer', () => {
       vi.advanceTimersByTime(2000);
     });
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('SymbolicPanel on a page with another instance', () => {
+  it('shares no DOM id and resolves every label, description and control reference inside its own instance', async () => {
+    const user = userEvent.setup();
+    const { container } = renderWithIntl(
+      <>
+        <section aria-label="first">
+          <SymbolicPanel />
+        </section>
+        <section aria-label="second">
+          <SymbolicPanel />
+        </section>
+      </>,
+      { messages },
+    );
+    const instances = ['first', 'second'].map((name) => screen.getByRole('region', { name }));
+    for (const instance of instances) {
+      expect(within(instance).getByLabelText(/^Function f/)).toBeTruthy();
+      await user.click(
+        within(instance).getByRole('button', {
+          name: 'Calculate d/dx',
+        }),
+      );
+      await user.click(await within(instance).findByRole('button', { name: 'Show Steps' }));
+      expect(
+        within(instance)
+          .getByRole('button', { expanded: true, name: /Hide/ })
+          .getAttribute('aria-controls'),
+      ).toBeTruthy();
+    }
+
+    expect(duplicateIds(container)).toEqual([]);
+    for (const instance of instances) {
+      expect(unresolvedReferences(instance)).toEqual([]);
+    }
   });
 });

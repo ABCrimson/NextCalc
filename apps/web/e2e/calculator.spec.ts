@@ -8,6 +8,23 @@ function keypad(page: Page) {
   return page.getByRole('group', { name: calc.keyboard, exact: true });
 }
 
+/** A keypad button's accessible name: the key face, then its `calc` description when it has one. */
+function keyName(face: string, description: string): string {
+  return `${face}, ${description}`;
+}
+
+/** Accessible names of the described keypad keys; digits are named by their face alone. */
+const keys = {
+  multiply: keyName('*', calc.multiply),
+  equals: keyName('=', calc.equals),
+  sine: keyName('sin', calc.sine),
+  sqrt: keyName('√', calc.sqrt),
+  pi: keyName('π', calc.pi),
+  clearAll: keyName('C', calc.clearAll),
+  angleDeg: keyName('DEG', calc.angleDeg),
+  angleRad: keyName('RAD', calc.angleRad),
+} as const;
+
 /** One keypad button by its accessible name. */
 function key(page: Page, name: string) {
   return keypad(page).getByRole('button', { name, exact: true });
@@ -70,7 +87,7 @@ test.describe('Calculator - Basic Operations', () => {
   test('should handle keypad input', async ({ page }) => {
     await openCalculator(page);
 
-    for (const name of ['7', calc.multiply, '6', calc.equals]) {
+    for (const name of ['7', keys.multiply, '6', keys.equals]) {
       await key(page, name).click();
     }
 
@@ -114,9 +131,9 @@ test.describe('Calculator - Advanced Features', () => {
   test('should compute scientific functions', async ({ page }) => {
     await openCalculator(page);
 
-    await key(page, calc.sine).click();
+    await key(page, keys.sine).click();
     await page.keyboard.type('0)');
-    await key(page, calc.equals).click();
+    await key(page, keys.equals).click();
 
     await expect(result(page)).toHaveText('0');
   });
@@ -126,9 +143,9 @@ test.describe('Calculator - Advanced Features', () => {
 
     // 2^3 + sqrt(16) = 8 + 4 = 12
     await page.keyboard.type('2^3+');
-    await key(page, calc.sqrt).click();
+    await key(page, keys.sqrt).click();
     await page.keyboard.type('16)');
-    await key(page, calc.equals).click();
+    await key(page, keys.equals).click();
 
     await expect(result(page)).toHaveText('12');
   });
@@ -148,33 +165,33 @@ test.describe('Calculator - Angle Mode', () => {
     await openCalculator(page);
 
     // Default mode is degrees: the toggle offers to switch to radians.
-    const toggle = key(page, calc.angleDeg);
+    const toggle = key(page, keys.angleDeg);
     await expect(toggle).toHaveText('DEG');
 
     // DEG: sin(90) = 1.
-    await key(page, calc.sine).click();
+    await key(page, keys.sine).click();
     await page.keyboard.type('90)');
-    await key(page, calc.equals).click();
+    await key(page, keys.equals).click();
     expect(await numericResult(page)).toBeCloseTo(1, 9);
 
     // RAD: sin(90) = Math.sin(90) = 0.8939966636...
-    await key(page, calc.clearAll).click();
+    await key(page, keys.clearAll).click();
     await expect(result(page)).toHaveCount(0);
     await toggle.click();
-    await expect(key(page, calc.angleRad)).toHaveText('RAD');
-    await key(page, calc.sine).click();
+    await expect(key(page, keys.angleRad)).toHaveText('RAD');
+    await key(page, keys.sine).click();
     await page.keyboard.type('90)');
-    await key(page, calc.equals).click();
+    await key(page, keys.equals).click();
     expect(await numericResult(page)).toBeCloseTo(Math.sin(90), 9);
     await expect(result(page)).toHaveText(/^0\.8939966636/);
 
     // RAD: sin(pi/2) = 1.
-    await key(page, calc.clearAll).click();
+    await key(page, keys.clearAll).click();
     await expect(result(page)).toHaveCount(0);
-    await key(page, calc.sine).click();
-    await key(page, calc.pi).click();
+    await key(page, keys.sine).click();
+    await key(page, keys.pi).click();
     await page.keyboard.type('/2)');
-    await key(page, calc.equals).click();
+    await key(page, keys.equals).click();
     expect(await numericResult(page)).toBeCloseTo(1, 9);
   });
 });
@@ -267,20 +284,23 @@ test.describe('Responsive Design', () => {
 });
 
 test.describe('Theme', () => {
-  test('should toggle dark/light mode', async ({ page }) => {
+  test('should toggle dark/light mode', async ({ page, baseURL }) => {
+    // Start from an explicit light preference: from `system` the first click can
+    // resolve to the theme already shown. The root layout reads the `theme` cookie.
+    if (!baseURL) throw new Error('baseURL is required');
+    await page.context().addCookies([{ name: 'theme', value: 'light', url: baseURL }]);
     await page.goto('/');
 
-    // Look for theme toggle (always present in the navigation bar)
-    const themeToggle = page
-      .locator('[aria-label*="theme" i], button:has-text("Dark"), button:has-text("Light")')
-      .first();
-    await expect(themeToggle).toBeVisible({ timeout: 10000 });
+    const html = page.locator('html');
+    await expect(html).toHaveAttribute('data-theme', 'light');
 
+    // The toggle in the navigation bar is named after the theme it switches to.
+    const themeToggle = page.getByRole('button', {
+      name: en.theme.switchTo.replace('{theme}', en.theme.dark),
+    });
+    await expect(themeToggle).toBeVisible({ timeout: 10000 });
     await themeToggle.click();
 
-    // Check theme changed
-    const html = page.locator('html');
-    const className = await html.getAttribute('class');
-    expect(className).toMatch(/dark|light/);
+    await expect(html).toHaveAttribute('data-theme', 'dark');
   });
 });

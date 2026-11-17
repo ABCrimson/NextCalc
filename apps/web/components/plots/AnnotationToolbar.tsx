@@ -102,17 +102,20 @@ function ToolbarButton({
     'disabled:opacity-40 disabled:pointer-events-none',
   ];
 
+  // Theme tokens keep each state legible in both themes: the destructive label
+  // is foreground text beside a destructive icon, the active state uses the
+  // plot accent.
   const style = isDestructive
-    ? 'text-red-400 border-red-800/60 bg-red-950/40 hover:bg-red-900/60 hover:border-red-700'
+    ? 'text-foreground border-destructive/60 bg-destructive/10 hover:bg-destructive/20 hover:border-destructive [&_svg]:text-destructive'
     : isActive
-      ? 'text-cyan-200 border-cyan-500/70 bg-cyan-950/60 shadow-[0_0_8px_oklch(0.7148_0.1257_215.22_/_0.25)]'
+      ? 'text-accent-plot-fg border-accent-plot/70 bg-accent-plot/10 shadow-sm shadow-accent-plot/25'
       : 'text-muted-foreground border-border bg-background/50 hover:bg-background/80 hover:text-foreground hover:border-border';
 
   return (
     <m.button
       type="button"
       title={title}
-      aria-label={title}
+      aria-description={title}
       aria-pressed={isActive}
       disabled={disabled}
       onClick={onClick}
@@ -223,15 +226,15 @@ export function AnnotationToolbar({
             exit="exit"
             className="
               flex items-center gap-2 px-3 py-1.5 rounded-md overflow-hidden
-              text-xs text-cyan-300
-              bg-cyan-950/40 border border-cyan-800/50
+              text-xs text-accent-plot-fg
+              bg-accent-plot/10 border border-accent-plot/30
             "
             role="status"
             aria-live="polite"
           >
             <MousePointerClick className="size-3.5 shrink-0 animate-pulse" />
             <span>{t(hintKey)}</span>
-            <span className="ml-auto text-[10px] text-cyan-400/60 shrink-0">
+            <span className="ml-auto text-[10px] text-muted-foreground shrink-0">
               {t('escToCancel')}
             </span>
           </m.div>

@@ -8,8 +8,8 @@
  * What it does:
  * 1. Generates N Schnorr protocol rounds (commitment → challenge → response).
  * 2. Runs the WebGPU batch_verify compute kernel (when available) and the CPU
- *    verifier, and cross-checks the GPU verdicts against the CPU ones: on any
- *    disagreement the CPU verdicts are shown and the mismatch is flagged.
+ *    verifier, and cross-checks the GPU verdicts against the BigInt reference ones: on any
+ *    disagreement the BigInt reference verdicts are shown and the mismatch is flagged.
  * 3. Renders a live animated grid of "commitment cells" — each cell shows its
  *    state (pending → verifying → verified / failed) with OKLCH colour tokens.
  * 4. Displays a side-by-side CPU vs GPU timing comparison.
@@ -33,6 +33,8 @@ import {
   type BatchVerifyResult,
   cpuBatchVerify,
   gpuBatchVerify,
+  isWebGPUAvailable,
+  referenceBatchVerify,
   type SchnorrRound,
 } from './webgpu-zkp';
 
@@ -147,7 +149,7 @@ export function ZKPComputeVisualizer({
   const [phase, setPhase] = useState<'idle' | 'generating' | 'gpu' | 'cpu' | 'revealing' | 'done'>(
     'idle',
   );
-  /** Rounds where the GPU verdict differs from the CPU verdict (0 when no GPU ran). */
+  /** Rounds where the GPU verdict differs from the BigInt reference verdict (0 when no GPU ran). */
   const [gpuMismatches, setGpuMismatches] = useState(0);
   const [webGPUSupported, setWebGPUSupported] = useState<boolean | null>(null);
   const [selectedCell, setSelectedCell] = useState<number | null>(null);
@@ -177,18 +179,18 @@ export function ZKPComputeVisualizer({
 
   // ── WebGPU detection ───────────────────────────────────────────────────────
   useEffect(() => {
-    const check = async () => {
-      if (typeof navigator === 'undefined' || !('gpu' in navigator)) {
-        setWebGPUSupported(false);
-        return;
-      }
-      const nav = navigator as Navigator & {
-        gpu: { requestAdapter(): Promise<unknown | null> };
-      };
-      const adapter = await nav.gpu.requestAdapter();
-      setWebGPUSupported(adapter !== null);
+    let active = true;
+    isWebGPUAvailable().then(
+      (ok) => {
+        if (active) setWebGPUSupported(ok);
+      },
+      () => {
+        if (active) setWebGPUSupported(false);
+      },
+    );
+    return () => {
+      active = false;
     };
-    check().catch(() => setWebGPUSupported(false));
   }, []);
 
   // ── Build rounds + initial cells ───────────────────────────────────────────
@@ -253,15 +255,14 @@ export function ZKPComputeVisualizer({
     // ── CPU pass: timing comparison and ground truth for the GPU verdicts ───
     setPhase('cpu');
     const cpuRes = cpuBatchVerify(rounds);
-    const mismatches = gpuRes
-      ? cpuRes.verified.filter((ok, i) => gpuRes.verified[i] !== ok).length
-      : 0;
+    const reference = referenceBatchVerify(rounds);
+    const mismatches = gpuRes ? reference.filter((ok, i) => gpuRes.verified[i] !== ok).length : 0;
     setGpuResult(gpuRes);
     setCpuResult(cpuRes);
     setGpuMismatches(mismatches);
 
-    // GPU verdicts are shown only when every one agrees with the CPU.
-    const verdicts = gpuRes && mismatches === 0 ? gpuRes.verified : cpuRes.verified;
+    // GPU verdicts are shown only when every one agrees with the BigInt reference.
+    const verdicts = gpuRes && mismatches === 0 ? gpuRes.verified : reference;
     const applyVerdicts = (start: number, end: number) =>
       setCells((prev) =>
         prev.map((cell, i) => {
@@ -302,8 +303,8 @@ export function ZKPComputeVisualizer({
     const pending = total - verified - failed;
     // A speedup for wrong answers is meaningless: none is shown when the GPU disagreed.
     const speedup =
-      gpuResult && cpuResult && gpuResult.gpuMs > 0 && gpuMismatches === 0
-        ? cpuResult.gpuMs / gpuResult.gpuMs
+      gpuResult && cpuResult && gpuResult.elapsedMs > 0 && gpuMismatches === 0
+        ? cpuResult.elapsedMs / gpuResult.elapsedMs
         : null;
     return { total, verified, failed, pending, speedup };
   }, [cells, gpuResult, cpuResult, gpuMismatches]);
@@ -634,7 +635,15 @@ export function ZKPComputeVisualizer({
                         GPU
                       </dt>
                       <dd className="text-sm font-bold font-mono text-emerald-300">
-                        {gpuResult.gpuMs.toFixed(2)}ms
+                        {gpuResult.elapsedMs.toFixed(2)}ms
+                      </dd>
+                    </div>
+                  )}
+                  {gpuResult?.kernelMs !== undefined && (
+                    <div className="flex items-center justify-between">
+                      <dt className="text-xs text-muted-foreground">{t('kernelTime')}</dt>
+                      <dd className="text-sm font-bold font-mono text-emerald-300">
+                        {gpuResult.kernelMs.toFixed(3)}ms
                       </dd>
                     </div>
                   )}
@@ -645,7 +654,7 @@ export function ZKPComputeVisualizer({
                         CPU
                       </dt>
                       <dd className="text-sm font-bold font-mono text-amber-300">
-                        {cpuResult.gpuMs.toFixed(2)}ms
+                        {cpuResult.elapsedMs.toFixed(2)}ms
                       </dd>
                     </div>
                   )}
@@ -664,6 +673,7 @@ export function ZKPComputeVisualizer({
                     </p>
                   )}
                 </dl>
+                <p className="text-[11px] text-muted-foreground mt-2">{t('timingBasis')}</p>
                 {gpuMismatches > 0 && (
                   <p className="text-[11px] text-red-400 flex items-start gap-1 mt-2" role="alert">
                     <Info className="size-3 mt-0.5 shrink-0" aria-hidden="true" />

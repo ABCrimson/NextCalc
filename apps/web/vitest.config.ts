@@ -68,10 +68,14 @@ export default defineConfig({
     // Mirrors tsconfig `paths` "@/*". Vite 8's `resolve.tsconfigPaths` stays off:
     // it would apply every tsconfig path, and @nextcalc/math-engine and
     // @nextcalc/plot-engine map to built dist, so tests would run stale builds.
-    // @nextcalc/types is imported only as types. Vitest resolves workspace
-    // packages to their source through their package.json `exports`.
+    // Vitest resolves the workspace dependencies to their source through their
+    // package.json `exports`. @nextcalc/types is not a dependency of this
+    // package (tsconfig `paths` maps it for tsc and Next.js), and it carries
+    // runtime values (the worksheet cell schemas), so it is aliased to its
+    // source entry here.
     alias: {
       '@': resolve(import.meta.dirname, './'),
+      '@nextcalc/types': resolve(import.meta.dirname, '../../packages/types/src/index.ts'),
     },
   },
 });

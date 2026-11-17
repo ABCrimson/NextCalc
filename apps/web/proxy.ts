@@ -22,6 +22,7 @@ import NextAuth from 'next-auth';
 import createIntlMiddleware from 'next-intl/middleware';
 import type { Options } from 'nosecone';
 import { routing } from '@/i18n/routing';
+import { isProtectedPath, splitLocale } from '@/lib/auth/protected-routes';
 import { safeCallbackUrl } from '@/lib/auth/safe-callback';
 import { authConfig } from './auth.config';
 
@@ -76,17 +77,7 @@ const noseconeConfig: Options = {
 /** next-intl locale middleware — resolves locale from the URL prefix, NEXT_LOCALE cookie or Accept-Language */
 const handleI18nRouting = createIntlMiddleware(routing);
 
-/** Routes that require a session, without the locale prefix; each also covers its sub-paths */
-const protectedRoutes = ['/worksheets', '/settings', '/forum/new', '/profile'];
-
 const signInPath = '/auth/signin';
-
-/** Matches the locale prefix of a pathname (`/de`, `/de/...`) and captures the locale */
-const localePrefix = new RegExp(`^/(${routing.locales.join('|')})(?=/|$)`);
-
-function isProtected(path: string): boolean {
-  return protectedRoutes.some((route) => path === route || path.startsWith(`${route}/`));
-}
 
 /** A 307 redirect carrying the security headers, so the CSP also covers redirect responses */
 function redirectTo(url: URL, securityHeaders: Headers): Response {
@@ -118,11 +109,11 @@ export default auth((req) => {
   // ---- Step 3: Auth checks on locale-prefixed paths ----
   // An unprefixed path gets next-intl's redirect to its locale first; the
   // follow-up request carries the locale and is checked here.
-  const locale = localePrefix.exec(pathname)?.[1];
-  if (locale) {
-    const path = pathname.slice(locale.length + 1) || '/';
+  const localized = splitLocale(pathname);
+  if (localized) {
+    const { locale, path } = localized;
 
-    if (isProtected(path) && !isLoggedIn) {
+    if (isProtectedPath(path) && !isLoggedIn) {
       const signInUrl = new URL(`/${locale}${signInPath}`, req.url);
       signInUrl.searchParams.set('callbackUrl', pathname);
       return redirectTo(signInUrl, securityHeaders);

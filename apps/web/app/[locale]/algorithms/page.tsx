@@ -321,19 +321,19 @@ function AlgorithmsView({ searchParams }: { searchParams: URLSearchParams }) {
             </p>
 
             <div className="flex flex-wrap items-center justify-center gap-4 text-sm">
-              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-blue-500/10 text-blue-300 border border-blue-500/20">
+              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-accent-plot/10 text-accent-plot-fg border border-accent-plot/20">
                 <Brain className="size-4" aria-hidden="true" />
                 <span>{t('category.machineLearning')}</span>
               </div>
-              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-purple-500/10 text-purple-300 border border-purple-500/20">
+              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-accent-symbolic/10 text-accent-symbolic-fg border border-accent-symbolic/20">
                 <Shield className="size-4" aria-hidden="true" />
                 <span>{t('category.cryptography')}</span>
               </div>
-              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
+              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-accent-solver/10 text-accent-solver-fg border border-accent-solver/20">
                 <Atom className="size-4" aria-hidden="true" />
                 <span>{t('category.quantumComputing')}</span>
               </div>
-              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20">
+              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-accent-units/10 text-accent-units-fg border border-accent-units/20">
                 <Network className="size-4" aria-hidden="true" />
                 <span>{t('category.graphTheory')}</span>
               </div>

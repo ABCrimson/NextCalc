@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { StatsPanel } from './stats-panel';
+import { duplicateIds, unresolvedReferences, urlReferenceCount } from './test-dom-audit';
 
 /**
  * Mock the math-engine module
@@ -90,15 +91,17 @@ vi.mock('@nextcalc/math-engine/stats', () => ({
       if (pred === undefined || yi === undefined) return sum;
       return sum + (yi - pred) ** 2;
     }, 0);
-    return { slope, intercept, r2: 1 - rss / tss };
+    return { kind: 'linear' as const, slope, intercept, r2: 1 - rss / tss };
   },
   polynomialRegression: () => ({
+    kind: 'polynomial' as const,
     coefficients: [1, 2, 3],
     r2: 0.95,
   }),
   exponentialRegression: (_x: number[], y: number[]) => {
     if (y.some((v) => v <= 0)) throw new Error('y values must be positive');
     return {
+      kind: 'exponential' as const,
       a: 1,
       b: 0.5,
       r2: 0.92,
@@ -846,5 +849,35 @@ describe('StatsPanel error surfacing', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('Two instances on one page', () => {
+    it('share no DOM id and resolve every reference inside their own instance', async () => {
+      const user = userEvent.setup();
+      const { container } = render(
+        <>
+          <section aria-label="first">
+            <StatsPanel />
+          </section>
+          <section aria-label="second">
+            <StatsPanel />
+          </section>
+        </>,
+      );
+      const instances = ['first', 'second'].map((name) => screen.getByRole('region', { name }));
+      for (const instance of instances) {
+        await user.type(
+          await within(instance).findByPlaceholderText(/manualPlaceholder/i),
+          '1, 2, 3, 4, 5{Enter}',
+        );
+        await within(instance).findByRole('img', { name: /boxPlotLabel/ });
+      }
+
+      expect(duplicateIds(container)).toEqual([]);
+      for (const instance of instances) {
+        expect(urlReferenceCount(instance)).toBeGreaterThan(0);
+        expect(unresolvedReferences(instance)).toEqual([]);
+      }
+    });
   });
 });

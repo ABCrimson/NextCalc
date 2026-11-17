@@ -154,7 +154,7 @@ export function ProblemSolverClient({
       {submitError !== null && (
         <p
           role="alert"
-          className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+          className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-foreground"
         >
           {submitError}
         </p>
@@ -162,7 +162,7 @@ export function ProblemSolverClient({
       {hintFailed && (
         <p
           role="alert"
-          className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+          className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-foreground"
         >
           {t('hintUnavailable')}
         </p>

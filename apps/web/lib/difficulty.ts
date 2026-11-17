@@ -2,8 +2,8 @@
  * Single difficulty vocabulary for the web app.
  *
  * Problem data carries a numeric rank (1 easiest .. 5 hardest). Every UI that
- * shows a difficulty maps the rank through this module so names, order and badge
- * variants cannot diverge between components.
+ * shows a difficulty maps the rank through this module so names and order
+ * cannot diverge between components.
  */
 
 /** Difficulty rank, 1 (easiest) to 5 (hardest). */
@@ -11,9 +11,6 @@ export type DifficultyRank = 1 | 2 | 3 | 4 | 5;
 
 /** Difficulty name; also the `problems.difficulty.*` message key. */
 export type DifficultyName = 'beginner' | 'intermediate' | 'advanced' | 'expert' | 'master';
-
-/** Badge variants (`components/ui/badge.tsx`) that carry a difficulty colour. */
-export type DifficultyBadgeVariant = DifficultyName;
 
 const NAMES = ['beginner', 'intermediate', 'advanced', 'expert', 'master'] as const;
 
@@ -30,9 +27,4 @@ export function toDifficultyRank(n: number): DifficultyRank {
 /** Maps a rank to its difficulty name. */
 export function difficultyName(rank: DifficultyRank): DifficultyName {
   return NAMES[rank - 1] ?? 'beginner';
-}
-
-/** Maps a rank to the matching `Badge` variant. */
-export function difficultyBadgeVariant(rank: DifficultyRank): DifficultyBadgeVariant {
-  return difficultyName(rank);
 }

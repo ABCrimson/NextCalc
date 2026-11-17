@@ -99,3 +99,19 @@ describe('GameTheoryPage payoff inputs', () => {
     expect(document.querySelectorAll('main')).toHaveLength(0);
   });
 });
+
+describe('GameTheoryPage matrix size', () => {
+  it('picks the size from a single-select group that cannot be emptied', async () => {
+    const user = userEvent.setup();
+    render(<GameTheoryPage />);
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getByRole('radiogroup', { name: 'matrixSize' })).toBeInTheDocument();
+    const three = screen.getByRole('radio', { name: 'threeByThree' });
+    expect(screen.getByRole('radio', { name: 'twoByTwo' })).toBeChecked();
+    await user.click(three);
+    expect(three).toBeChecked();
+    await user.click(three);
+    expect(three).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'twoByTwo' })).not.toBeChecked();
+  });
+});

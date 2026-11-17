@@ -106,7 +106,7 @@ describe('Calculator UI flow (compute engine mocked)', () => {
       { timeout: 3000 },
     );
 
-    await user.click(screen.getByRole('button', { name: /clear all/i }));
+    await user.click(screen.getByRole('button', { name: 'C, clearAll' }));
 
     await user.keyboard('10*5');
     await user.keyboard('{Enter}');
@@ -139,7 +139,7 @@ describe('Calculator UI flow (compute engine mocked)', () => {
       { timeout: 3000 },
     );
 
-    await user.click(screen.getByRole('button', { name: /clear all/i }));
+    await user.click(screen.getByRole('button', { name: 'C, clearAll' }));
 
     // calc.loadCalculation ("Load calculation: {expression} equals {result}"), echoed by the
     // global next-intl mock with its values
@@ -175,7 +175,7 @@ describe('Calculator UI flow (compute engine mocked)', () => {
         { timeout: 3000 },
       );
 
-      await user.click(screen.getByRole('button', { name: /clear all/i }));
+      await user.click(screen.getByRole('button', { name: 'C, clearAll' }));
       await waitFor(() => {
         expect(screen.getByLabelText('expression').textContent).toBe(EMPTY_EXPRESSION);
       });

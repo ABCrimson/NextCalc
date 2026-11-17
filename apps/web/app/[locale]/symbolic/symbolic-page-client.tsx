@@ -257,7 +257,7 @@ export function SymbolicPageClient() {
                 style={{
                   background: `oklch(0.65 0.18 ${hue} / 0.10)`,
                   borderColor: `oklch(0.65 0.18 ${hue} / 0.35)`,
-                  color: `oklch(0.78 0.18 ${hue})`,
+                  color: `light-dark(oklch(0.48 0.14 ${hue}), oklch(0.78 0.18 ${hue}))`,
                 }}
               >
                 {t(key)}
@@ -277,16 +277,7 @@ export function SymbolicPageClient() {
 
         {/* Features section */}
         <section className="mt-14 space-y-6" aria-labelledby="features-heading">
-          <h2
-            id="features-heading"
-            className="text-2xl font-semibold"
-            style={{
-              background: 'linear-gradient(90deg, oklch(0.85 0.015 250), oklch(0.62 0.22 295))',
-              backgroundClip: 'text',
-              WebkitBackgroundClip: 'text',
-              color: 'transparent',
-            }}
-          >
+          <h2 id="features-heading" className="text-2xl font-semibold heading-gradient">
             Features
           </h2>
 
@@ -318,7 +309,7 @@ export function SymbolicPageClient() {
                       style={{
                         background: 'oklch(0.65 0.22 45 / 0.15)',
                         borderColor: 'oklch(0.65 0.22 45 / 0.35)',
-                        color: 'oklch(0.78 0.20 45)',
+                        color: 'light-dark(oklch(0.48 0.14 45), oklch(0.78 0.20 45))',
                       }}
                     >
                       New
@@ -346,7 +337,7 @@ export function SymbolicPageClient() {
                 key={card.title}
                 className="group relative p-6 rounded-xl overflow-hidden border backdrop-blur-md bg-card/50 transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5"
                 style={{
-                  background: `linear-gradient(135deg, oklch(0.18 0.03 ${card.hue} / 0.45), oklch(0.16 0.025 ${card.hue} / 0.35))`,
+                  background: `linear-gradient(135deg, light-dark(oklch(0.65 0.20 ${card.hue} / 0.06), oklch(0.18 0.03 ${card.hue} / 0.45)), light-dark(oklch(0.65 0.20 ${card.hue} / 0.03), oklch(0.16 0.025 ${card.hue} / 0.35)))`,
                   borderColor: `oklch(0.62 0.20 ${card.hue} / 0.35)`,
                   boxShadow: `0 0 18px oklch(0.55 0.22 ${card.hue} / 0.14)`,
                   animation: `symbolic-card-up 0.45s cubic-bezier(0.22,1,0.36,1) ${idx * 0.12}s both`,
@@ -379,7 +370,9 @@ export function SymbolicPageClient() {
                     />
                     <h3
                       className="text-lg font-semibold flex flex-wrap items-center gap-2 min-w-0"
-                      style={{ color: `oklch(0.78 0.16 ${card.hue})` }}
+                      style={{
+                        color: `light-dark(oklch(0.48 0.14 ${card.hue}), oklch(0.78 0.16 ${card.hue}))`,
+                      }}
                     >
                       <span className="shrink-0" aria-hidden="true">
                         {card.symbol}
@@ -392,7 +385,7 @@ export function SymbolicPageClient() {
                         style={{
                           background: `oklch(0.65 0.20 ${card.badgeHue} / 0.15)`,
                           borderColor: `oklch(0.65 0.20 ${card.badgeHue} / 0.35)`,
-                          color: `oklch(0.78 0.18 ${card.badgeHue})`,
+                          color: `light-dark(oklch(0.44 0.13 ${card.badgeHue}), oklch(0.78 0.18 ${card.badgeHue}))`,
                         }}
                       >
                         {card.badge}
@@ -400,7 +393,12 @@ export function SymbolicPageClient() {
                     </h3>
                   </div>
 
-                  <p className="text-sm" style={{ color: `oklch(0.72 0.06 ${card.hue})` }}>
+                  <p
+                    className="text-sm"
+                    style={{
+                      color: `light-dark(oklch(0.45 0.06 ${card.hue}), oklch(0.72 0.06 ${card.hue}))`,
+                    }}
+                  >
                     {card.description}
                   </p>
                 </div>
@@ -411,16 +409,7 @@ export function SymbolicPageClient() {
 
         {/* Example Usage section */}
         <section className="mt-14" aria-labelledby="examples-heading">
-          <h2
-            id="examples-heading"
-            className="text-2xl font-semibold mb-6"
-            style={{
-              background: 'linear-gradient(90deg, oklch(0.85 0.015 250), oklch(0.62 0.22 295))',
-              backgroundClip: 'text',
-              WebkitBackgroundClip: 'text',
-              color: 'transparent',
-            }}
-          >
+          <h2 id="examples-heading" className="text-2xl font-semibold mb-6 heading-gradient">
             Example Usage
           </h2>
 
@@ -430,20 +419,30 @@ export function SymbolicPageClient() {
                 key={input}
                 className="group relative p-4 rounded-xl border backdrop-blur-md bg-card/50 transition-all duration-200 hover:scale-[1.005]"
                 style={{
-                  background: `linear-gradient(135deg, oklch(0.18 0.02 ${hue} / 0.30), oklch(0.14 0.015 250 / 0.55))`,
+                  background: `linear-gradient(135deg, light-dark(oklch(0.65 0.18 ${hue} / 0.05), oklch(0.18 0.02 ${hue} / 0.30)), light-dark(transparent, oklch(0.14 0.015 250 / 0.55)))`,
                   borderColor: `oklch(0.62 0.18 ${hue} / 0.25)`,
                   animation: `symbolic-card-up 0.45s cubic-bezier(0.22,1,0.36,1) ${idx * 0.12}s both`,
                 }}
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="font-mono text-sm text-foreground/80 overflow-x-auto">
-                    <span className="font-semibold" style={{ color: `oklch(0.78 0.18 ${hue})` }}>
+                    <span
+                      className="font-semibold"
+                      style={{
+                        color: `light-dark(oklch(0.48 0.14 ${hue}), oklch(0.78 0.18 ${hue}))`,
+                      }}
+                    >
                       Input:
                     </span>{' '}
                     {input}
                   </div>
                   <div className="font-mono text-sm text-foreground/80 overflow-x-auto">
-                    <span className="font-semibold" style={{ color: `oklch(0.78 0.18 ${hue})` }}>
+                    <span
+                      className="font-semibold"
+                      style={{
+                        color: `light-dark(oklch(0.48 0.14 ${hue}), oklch(0.78 0.18 ${hue}))`,
+                      }}
+                    >
                       {label}:
                     </span>{' '}
                     {output}

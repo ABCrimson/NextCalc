@@ -99,11 +99,18 @@ export const {
     },
     async session({ session, token }) {
       if (token && session.user) {
-        session.user.id = token.id;
-        session.user.role = token.role;
-        session.user.email = token.email ?? '';
-        session.user.name = token.name ?? '';
-        session.user.image = token.picture ?? '';
+        // Return a fresh user object: the callback's parameter type also covers the
+        // database-session shape whose user.email is a non-null string.
+        return {
+          ...session,
+          user: {
+            id: token.id,
+            role: token.role,
+            email: token.email ?? null,
+            name: token.name ?? null,
+            image: token.picture ?? null,
+          },
+        };
       }
       return session;
     },

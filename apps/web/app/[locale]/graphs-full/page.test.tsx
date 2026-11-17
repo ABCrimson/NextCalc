@@ -86,3 +86,14 @@ describe('graphs-full landmarks and copy', () => {
     expect(screen.getByText('proof.dijkstraExplanation')).toBeTruthy();
   });
 });
+
+describe('graphs-full picker names', () => {
+  it('names every select trigger by its visible label', () => {
+    render(<GraphAlgorithmsPage />);
+    expect(screen.getByRole('combobox', { name: 'config.algorithm' })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'config.startNode' })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'config.endNode' })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'addEdge.from' })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'addEdge.to' })).toBeTruthy();
+  });
+});

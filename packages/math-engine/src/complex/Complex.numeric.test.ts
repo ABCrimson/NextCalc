@@ -1,8 +1,10 @@
 /**
  * Numerical-robustness tests for Complex: scaled division, exact integer
- * powers, Kahan's square root and LaTeX number rendering.
+ * powers, Kahan's square root, LaTeX number rendering and the C11 Annex G
+ * overflow and special-value behaviour.
  */
 
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { Complex } from './Complex';
 
@@ -10,6 +12,160 @@ import { Complex } from './Complex';
 function close(actual: number, expected: number, rel = 1e-14): boolean {
   return Math.abs(actual - expected) <= rel * Math.abs(expected);
 }
+
+describe('Complex overflow (C11 Annex G)', () => {
+  it('exp overflows to a complex infinity instead of throwing', () => {
+    const w = new Complex(1000, 0).exp();
+    expect(w.isInfinite()).toBe(true);
+    expect(w.real).toBe(Infinity);
+    // G.6.3.1: cexp(x + i0) keeps the zero imaginary part
+    expect(Object.is(w.imag, 0)).toBe(true);
+  });
+
+  it('exp follows G.6.3.1 on infinite real parts', () => {
+    // cexp(+Inf + iy) = +Inf·cis(y) and cexp(-Inf + iy) = +0·cis(y) for finite y != 0
+    const up = new Complex(Infinity, 2).exp();
+    expect(up.real).toBe(-Infinity); // cos 2 < 0
+    expect(up.imag).toBe(Infinity); // sin 2 > 0
+    const down = new Complex(-Infinity, 2).exp();
+    expect(down.isZero()).toBe(true);
+  });
+
+  it('exp keeps a finite result whose e^Re(z) factor alone overflows', () => {
+    // e^709.9 > MAX_VALUE, but e^709.9·cos(π/3) = e^708.9·(e·cos(π/3)) < MAX_VALUE
+    const w = new Complex(709.9, Math.PI / 3).exp();
+    expect(w.isFinite()).toBe(true);
+    expect(close(w.real, Math.exp(708.9) * (Math.E * Math.cos(Math.PI / 3)), 1e-13)).toBe(true);
+  });
+
+  it('sin overflows with the signs of sin(a)cosh(b) and cos(a)sinh(b)', () => {
+    // cosh(800) and sinh(800) exceed MAX_VALUE; sin(1) > 0 and cos(1) > 0
+    const w = new Complex(1, 800).sin();
+    expect(w.isInfinite()).toBe(true);
+    expect(w.real).toBe(Infinity);
+    expect(w.imag).toBe(Infinity);
+  });
+
+  it('sin and cos match the real-arithmetic formulas below the overflow threshold', () => {
+    const s = new Complex(1, 400).sin();
+    expect(close(s.real, Math.sin(1) * Math.cosh(400))).toBe(true);
+    expect(close(s.imag, Math.cos(1) * Math.sinh(400))).toBe(true);
+    const c = new Complex(1, 400).cos();
+    expect(close(c.real, Math.cos(1) * Math.cosh(400))).toBe(true);
+    expect(close(c.imag, -Math.sin(1) * Math.sinh(400))).toBe(true);
+  });
+
+  it('cos keeps a finite result whose cosh factor alone overflows', () => {
+    // cosh(711) > MAX_VALUE, cosh(711)·cos(π/3) = e^705·(e^6/2·cos(π/3)) < MAX_VALUE
+    const w = new Complex(Math.PI / 3, 711).cos();
+    expect(w.isFinite()).toBe(false); // the imaginary part -sin(π/3)sinh(711) overflows
+    expect(close(w.real, Math.exp(705) * ((Math.exp(6) / 2) * Math.cos(Math.PI / 3)), 1e-13)).toBe(
+      true,
+    );
+    expect(w.imag).toBe(-Infinity);
+  });
+
+  it('sinh and cosh follow G.6.2.5 and G.6.2.4 on the real axis', () => {
+    const sh = new Complex(1000, 0).sinh();
+    expect(sh.real).toBe(Infinity);
+    expect(Object.is(sh.imag, 0)).toBe(true);
+    // ccosh(-1000 + i0) = cosh(1000) + i·sinh(-1000)·(+0) = +Inf - i0
+    const ch = new Complex(-1000, 0).cosh();
+    expect(ch.real).toBe(Infinity);
+    expect(Object.is(ch.imag, -0)).toBe(true);
+  });
+
+  it('tan of a large imaginary argument is i, not NaN', () => {
+    const w = new Complex(0, 1000).tan();
+    expect(Math.abs(w.real)).toBeLessThanOrEqual(1e-15);
+    expect(Math.abs(w.imag - 1)).toBeLessThanOrEqual(1e-15);
+    const v = new Complex(0.5, -400).tan();
+    expect(Math.abs(v.real)).toBeLessThanOrEqual(1e-15);
+    expect(v.imag).toBe(-1);
+  });
+
+  it('tan matches the closed form just past the asymptotic branch', () => {
+    // Re tan = 2 sin(2a)e^(-2|b|) and Im tan = sign(b) for |b| > 20 (G.6.2.6 ctanh asymptote).
+    // Reference: tan(a+bi) = (sin 2a + i sinh 2b)/(cos 2a + cosh 2b), cancellation-free at b = 21
+    const w = new Complex(0.7, 21).tan();
+    const den = Math.cos(1.4) + Math.cosh(42);
+    expect(close(w.real, Math.sin(1.4) / den)).toBe(true);
+    expect(w.imag).toBe(Math.sinh(42) / den);
+  });
+
+  it('tan(z) equals sin(z)/cos(z) to 1e-12 relative for |Re z|, |Im z| <= 20 (property)', () => {
+    const part = fc.double({ min: -20, max: 20, noNaN: true });
+    fc.assert(
+      fc.property(part, part, (a, b) => {
+        const z = new Complex(a, b);
+        const ref = z.sin().divide(z.cos());
+        const diff = z.tan().subtract(ref).magnitude;
+        expect(diff).toBeLessThanOrEqual(1e-12 * ref.magnitude);
+      }),
+      { seed: 20261116, numRuns: 1000 },
+    );
+  });
+
+  it('multiply recovers an infinity instead of NaN (G.5.1)', () => {
+    const w = new Complex(Infinity, 0).multiply(new Complex(1, 1));
+    expect(w.isInfinite()).toBe(true);
+    expect(w.real).toBe(Infinity);
+    expect(w.imag).toBe(Infinity);
+    // ac - bd = Inf - Inf in the textbook formula; the direction (∞+∞i)(1+i) = ∞·2i
+    const v = new Complex(Infinity, Infinity).multiply(new Complex(1, 1));
+    expect(v.real).toBe(0);
+    expect(v.imag).toBe(Infinity);
+    // Inf·0 component: (∞ + 0i)·i = ∞i
+    const u = new Complex(Infinity, 0).multiply(Complex.i);
+    expect(u.real).toBe(0);
+    expect(u.imag).toBe(Infinity);
+  });
+
+  it('multiply rescales finite operands whose partial products overflow', () => {
+    // (1e300 + 1e300i)^2 = 2e600·i: the real part is exactly zero, the imaginary part overflows
+    const z = new Complex(1e300, 1e300);
+    const w = z.multiply(z);
+    expect(w.real).toBe(0);
+    expect(w.imag).toBe(Infinity);
+    // (2^1000 + 2^1000 i)(2^30 + (2^30 - 1)i): ac = 2^1030 and bd = 2^1030 - 2^1000 both
+    // overflow, yet the real part ac - bd = 2^1000 is finite (every product is exact)
+    const p = new Complex(2 ** 1000, 2 ** 1000).multiply(new Complex(2 ** 30, 2 ** 30 - 1));
+    expect(p.real).toBe(2 ** 1000);
+    expect(p.imag).toBe(Infinity);
+  });
+
+  it('multiply keeps a representable part finite when one partial product overflows alone', () => {
+    // (2^512 + 2^510 i)^2: ac = 2^1024 overflows on its own (no ∞ - ∞), yet the real part
+    // a² - b² = 2^1024 - 2^1020 = 15·2^1020 and the imaginary part 2ab = 2^1023 are both
+    // representable (written as 15 * 2 ** 1020 because the literal 2 ** 1024 is already ∞)
+    const z = new Complex(2 ** 512, 2 ** 510);
+    const w = z.multiply(z);
+    expect(w.real).toBe(15 * 2 ** 1020);
+    expect(w.imag).toBe(2 ** 1023);
+    expect(z.pow(2)).toEqual(w);
+  });
+
+  it('rejects infinity times zero as NaN with a RangeError', () => {
+    expect(() => new Complex(Infinity, 0).multiply(Complex.zero)).toThrow(RangeError);
+    expect(() => new Complex(Infinity, 0).add(new Complex(-Infinity, 0))).toThrow(RangeError);
+  });
+
+  it('pow returns the complex infinity when an integer power overflows', () => {
+    const w = new Complex(1.5, 1.3).pow(5000);
+    expect(w.isInfinite()).toBe(true);
+    expect(w).toEqual(Complex.infinity);
+    // The reciprocal of an overflowing power is zero; an underflowing one is infinite
+    expect(new Complex(1.5, 1.3).pow(-5000).isZero()).toBe(true);
+    expect(new Complex(0.5, 0.25).pow(-5000).isInfinite()).toBe(true);
+  });
+
+  it('sqrt of an infinity follows G.6.4.2 instead of recursing', () => {
+    expect(new Complex(Infinity, 3).sqrt()).toEqual(new Complex(Infinity, 0));
+    expect(new Complex(-Infinity, 3).sqrt()).toEqual(new Complex(0, Infinity));
+    expect(new Complex(-Infinity, -3).sqrt()).toEqual(new Complex(0, -Infinity));
+    expect(new Complex(2, -Infinity).sqrt()).toEqual(new Complex(Infinity, -Infinity));
+  });
+});
 
 describe('Complex.divide (Smith scaling)', () => {
   it('divides by a tiny non-zero divisor without a false division by zero', () => {

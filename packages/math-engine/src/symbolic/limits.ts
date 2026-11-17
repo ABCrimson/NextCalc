@@ -16,6 +16,7 @@
 
 import type { ExpressionNode, OperatorNode } from '../parser/ast';
 import {
+  assertNever,
   createConstantNode,
   createFunctionNode,
   createOperatorNode,
@@ -43,9 +44,11 @@ export type LimitDirection = 'left' | 'right' | 'both';
 export type LimitPoint = number | 'infinity' | '-infinity';
 
 /**
- * Limit value result
+ * Working value of the internal strategies: a number, a signed infinity, `'DNE'` (one-sided
+ * limits disagree) or `'undefined'` (no conclusion). {@link toLimitResult} maps it to the public
+ * {@link LimitResult} union at the module boundary.
  */
-export type LimitValue = number | 'infinity' | '-infinity' | 'undefined' | 'DNE';
+type RawLimitValue = number | 'infinity' | '-infinity' | 'undefined' | 'DNE';
 
 /**
  * Indeterminate form types
@@ -89,22 +92,50 @@ export interface LimitConfig {
   _skipAlgebraic?: boolean;
 }
 
-/**
- * Result of limit computation
- */
-export interface LimitResult {
-  /** The limit value */
-  value: LimitValue;
-  /** Whether the limit exists */
-  exists: boolean;
+/** Fields every {@link LimitResult} carries, whatever its kind. */
+export interface LimitResultInfo {
   /** Method used to compute the limit */
-  method: LimitMethod;
+  readonly method: LimitMethod;
   /** Indeterminate form encountered (if any) */
-  indeterminateForm?: IndeterminateForm | undefined;
+  readonly indeterminateForm?: IndeterminateForm | undefined;
   /** Step-by-step explanation */
-  steps?: readonly string[] | undefined;
+  readonly steps?: readonly string[] | undefined;
   /** LaTeX representation of the result */
-  latex?: string | undefined;
+  readonly latex?: string | undefined;
+}
+
+/**
+ * Result of limit computation, discriminated by `kind`:
+ * - `finite`: the limit exists and equals `value`;
+ * - `infinite`: the expression grows without bound with the given `sign`;
+ * - `dne`: the limit does not exist because the one-sided limits disagree;
+ * - `unknown`: no method reached a conclusion (failed evaluation, oscillation, no convergence).
+ */
+export type LimitResult = LimitResultInfo &
+  (
+    | { readonly kind: 'finite'; readonly value: number }
+    | { readonly kind: 'infinite'; readonly sign: 1 | -1 }
+    | { readonly kind: 'dne' }
+    | { readonly kind: 'unknown' }
+  );
+
+/** Map an internal working value and its metadata to the public {@link LimitResult}. */
+function toLimitResult(value: RawLimitValue, info: LimitResultInfo): LimitResult {
+  if (typeof value === 'number') {
+    return Number.isNaN(value) ? { ...info, kind: 'unknown' } : { ...info, kind: 'finite', value };
+  }
+  switch (value) {
+    case 'infinity':
+      return { ...info, kind: 'infinite', sign: 1 };
+    case '-infinity':
+      return { ...info, kind: 'infinite', sign: -1 };
+    case 'DNE':
+      return { ...info, kind: 'dne' };
+    case 'undefined':
+      return { ...info, kind: 'unknown' };
+    default:
+      return assertNever(value);
+  }
 }
 
 /**
@@ -129,8 +160,7 @@ export interface LimitResult {
  * // lim (x→0) sin(x)/x = 1
  * const expr = parse("sin(x) / x");
  * const result = limit(expr, 'x', { point: 0 });
- * console.log(result.value); // 1
- * console.log(result.method); // 'pattern'
+ * console.log(result); // { kind: 'finite', value: 1, method: 'pattern', ... }
  * ```
  */
 export function limit(input: ExpressionNode, variable: string, config: LimitConfig): LimitResult {
@@ -176,13 +206,11 @@ export function limit(input: ExpressionNode, variable: string, config: LimitConf
       pattern: patternResult.pattern ?? '',
       value: formatValueParam(patternResult.value),
     });
-    return {
-      value: patternResult.value,
-      exists: true,
+    return toLimitResult(patternResult.value, {
       method: 'pattern',
       indeterminateForm: patternResult.form,
       steps: includeSteps ? steps : undefined,
-    };
+    });
   }
 
   // floor, ceil, round and % jump, and abs has a corner: direct substitution
@@ -199,12 +227,10 @@ export function limit(input: ExpressionNode, variable: string, config: LimitConf
     trace?.emit('limit.direct', expr, limitValueToNode(directResult.value), {
       value: formatValueParam(directResult.value),
     });
-    return {
-      value: directResult.value,
-      exists: directResult.value !== 'undefined' && directResult.value !== 'DNE',
+    return toLimitResult(directResult.value, {
       method: 'direct',
       steps: includeSteps ? steps : undefined,
-    };
+    });
   }
 
   // Step 3: Try algebraic simplification (skip if already simplified to prevent recursion)
@@ -239,13 +265,11 @@ export function limit(input: ExpressionNode, variable: string, config: LimitConf
       trace,
     );
     if (lhopitalResult.success) {
-      return {
-        value: lhopitalResult.value,
-        exists: true,
+      return toLimitResult(lhopitalResult.value, {
         method: 'lhopital',
         indeterminateForm,
         steps: includeSteps ? steps : undefined,
-      };
+      });
     }
   }
 
@@ -269,13 +293,11 @@ export function limit(input: ExpressionNode, variable: string, config: LimitConf
       trace?.emit('limit.seriesResult', expr, limitValueToNode(seriesResult.value), {
         value: formatValueParam(seriesResult.value),
       });
-      return {
-        value: seriesResult.value,
-        exists: seriesResult.value !== 'DNE',
+      return toLimitResult(seriesResult.value, {
         method: 'series',
         ...(indeterminateForm !== 'none' ? { indeterminateForm } : {}),
         steps: includeSteps ? steps : undefined,
-      };
+      });
     }
   }
 
@@ -297,12 +319,10 @@ export function limit(input: ExpressionNode, variable: string, config: LimitConf
     });
   }
 
-  return {
-    value: numericalResult.value,
-    exists: numericalResult.value !== 'undefined' && numericalResult.value !== 'DNE',
+  return toLimitResult(numericalResult.value, {
     method: 'numerical',
     steps: includeSteps ? steps : undefined,
-  };
+  });
 }
 
 /**
@@ -310,11 +330,11 @@ export function limit(input: ExpressionNode, variable: string, config: LimitConf
  * Non-numeric values map to the corresponding IEEE constants so that the
  * node is still a plain ConstantNode (NaN encodes "undefined"/"DNE").
  */
-function formatValueParam(value: LimitValue): string {
+function formatValueParam(value: RawLimitValue): string {
   return typeof value === 'number' ? formatTraceNumber(value) : formatLimitValue(value);
 }
 
-function limitValueToNode(value: LimitValue): ExpressionNode {
+function limitValueToNode(value: RawLimitValue): ExpressionNode {
   if (typeof value === 'number') return createConstantNode(value);
   if (value === 'infinity') return createConstantNode(Number.POSITIVE_INFINITY);
   if (value === '-infinity') return createConstantNode(Number.NEGATIVE_INFINITY);
@@ -327,19 +347,18 @@ function limitValueToNode(value: LimitValue): ExpressionNode {
 
 interface SubstitutionResult {
   success: boolean;
-  value: LimitValue;
-  numeratorValue?: LimitValue;
-  denominatorValue?: LimitValue;
+  value: RawLimitValue;
+  numeratorValue?: RawLimitValue;
+  denominatorValue?: RawLimitValue;
 }
 
 /**
  * Attempt direct substitution.
  *
  * For quotient expressions, numerator and denominator are evaluated separately
- * BEFORE attempting to evaluate the full expression. This prevents the
- * division-by-zero exception that simplify() throws on 0/0 from being caught
- * and swallowing the indeterminate form information needed by
- * detectIndeterminateForm().
+ * BEFORE attempting to evaluate the full expression: the full quotient at a
+ * 0/0 point has no value, and only the separate values carry the
+ * indeterminate form that detectIndeterminateForm() needs.
  */
 function tryDirectSubstitution(
   expr: ExpressionNode,
@@ -350,8 +369,8 @@ function tryDirectSubstitution(
 ): SubstitutionResult {
   // For quotient expressions, evaluate numerator and denominator independently
   // so we can track the indeterminate form even when the full expression throws.
-  let numeratorValue: LimitValue | undefined;
-  let denominatorValue: LimitValue | undefined;
+  let numeratorValue: RawLimitValue | undefined;
+  let denominatorValue: RawLimitValue | undefined;
 
   if (isOperatorNode(expr) && expr.op === '/') {
     const [numerator, denominator] = expr.args;
@@ -411,7 +430,7 @@ function tryDirectSubstitution(
       ...(denominatorValue !== undefined ? { denominatorValue } : {}),
     };
   } catch {
-    // evaluateAtPoint threw (e.g. division by zero inside simplify()).
+    // evaluateAtPoint threw (simplify() rejected the substituted tree).
     // Return the separately-evaluated numerator/denominator so that
     // detectIndeterminateForm() can still identify 0/0 or ∞/∞.
     return {
@@ -426,18 +445,20 @@ function tryDirectSubstitution(
 /**
  * Evaluate expression at a specific point.
  *
- * Uses two-stage evaluation:
+ * Uses staged evaluation:
  * 1. Symbolic simplification via simplify() — handles exact cases such as
  *    sin(0)=0, cos(0)=1, and constant arithmetic folding.
- * 2. Numerical fallback via evaluate() — handles transcendental functions at
- *    arbitrary non-zero points (e.g. sin(ε), cos(ε)) that simplify() leaves
- *    as un-reduced FunctionNodes.
+ * 1b. At a finite point, numerical evaluation of a simplified tree that is
+ *    not a constant node (simplify() keeps p/0 as a quotient of constants).
+ * 2. Numerical fallback via evaluate() on the substituted tree — handles
+ *    transcendental functions at arbitrary non-zero points (e.g. sin(ε),
+ *    cos(ε)) that simplify() leaves as un-reduced FunctionNodes.
  *
  * For infinity limits, substitutes Infinity/-Infinity directly so that
  * Math.pow(Infinity, 2) = Infinity propagates correctly through simplify(),
  * giving the correct 'infinity' result for divergent expressions.
  */
-function evaluateAtPoint(expr: ExpressionNode, variable: string, point: LimitPoint): LimitValue {
+function evaluateAtPoint(expr: ExpressionNode, variable: string, point: LimitPoint): RawLimitValue {
   // Convert limit point to a numeric substitution value.
   // Using the actual Infinity constant (rather than a large finite proxy like 1e10)
   // ensures that divergent expressions such as x^2 correctly fold to Infinity
@@ -458,35 +479,38 @@ function evaluateAtPoint(expr: ExpressionNode, variable: string, point: LimitPoi
   // Stage 1: check whether symbolic simplification produced a constant node
   if (isConstantNode(simplified)) {
     const val = simplified.value;
-    if (typeof val === 'number') {
-      if (Number.isNaN(val)) return 'undefined';
-      if (!Number.isFinite(val)) {
-        return val > 0 ? 'infinity' : '-infinity';
-      }
-      return val;
-    }
+    if (typeof val === 'number') return rawFromNumber(val);
   }
 
-  // Stage 2: numerical fallback for transcendental expressions at non-zero
-  // finite points. simplify() only reduces trig functions at exactly 0
-  // (e.g. sin(0)=0, cos(0)=1). For nearby points like sin(1e-6), the result
-  // remains a FunctionNode. The full evaluator handles these numerically.
   if (Number.isFinite(numericPoint)) {
+    // Stage 1b: simplify() leaves some variable-free trees unfolded, such as a
+    // quotient p/q of two constants with q = 0; evaluate that tree numerically.
+    if (!isConstantNode(simplified)) {
+      const folded = evaluate(simplified, { variables: {}, mode: 'approximate' });
+      if (folded.success && typeof folded.value === 'number') return rawFromNumber(folded.value);
+    }
+
+    // Stage 2: numerical fallback for transcendental expressions at non-zero
+    // finite points. simplify() only reduces trig functions at exactly 0
+    // (e.g. sin(0)=0, cos(0)=1). For nearby points like sin(1e-6), the result
+    // remains a FunctionNode. The full evaluator handles these numerically.
     const evalResult = evaluate(substituted, {
       variables: {},
       mode: 'approximate',
     });
     if (evalResult.success && typeof evalResult.value === 'number') {
-      const val = evalResult.value;
-      if (Number.isNaN(val)) return 'undefined';
-      if (!Number.isFinite(val)) {
-        return val > 0 ? 'infinity' : '-infinity';
-      }
-      return val;
+      return rawFromNumber(evalResult.value);
     }
   }
 
   return 'undefined';
+}
+
+/** A computed number as a working value: NaN has no value, ±Infinity is a signed infinity. */
+function rawFromNumber(value: number): RawLimitValue {
+  if (Number.isNaN(value)) return 'undefined';
+  if (!Number.isFinite(value)) return value > 0 ? 'infinity' : '-infinity';
+  return value;
 }
 
 // ============================================================================
@@ -524,7 +548,7 @@ function detectIndeterminateForm(result: SubstitutionResult): IndeterminateForm 
 
 interface LhopitalResult {
   success: boolean;
-  value: LimitValue;
+  value: RawLimitValue;
 }
 
 /**
@@ -613,7 +637,7 @@ function tryLhopitalsRule(
 
 interface SeriesExpansionResult {
   success: boolean;
-  value: LimitValue;
+  value: RawLimitValue;
 }
 
 /**
@@ -729,8 +753,8 @@ function trySeriesExpansion(
         // left its sign is (-1)^k, so an odd k gives opposite infinities.
         const rightSign = Math.sign(numLeading.coefficient / denLeading.coefficient);
         const leftSign = -effectiveNumPower % 2 === 0 ? rightSign : -rightSign;
-        const toInfinity = (sign: number): LimitValue => (sign > 0 ? 'infinity' : '-infinity');
-        const value: LimitValue =
+        const toInfinity = (sign: number): RawLimitValue => (sign > 0 ? 'infinity' : '-infinity');
+        const value: RawLimitValue =
           direction === 'right'
             ? toInfinity(rightSign)
             : direction === 'left'
@@ -906,7 +930,7 @@ function evaluateTermNumerically(
 
 interface PatternResult {
   success: boolean;
-  value: LimitValue;
+  value: RawLimitValue;
   form?: IndeterminateForm;
   /** Human-readable pattern name (plain text, ICU-safe) */
   pattern?: string;
@@ -1100,7 +1124,7 @@ function tryAlgebraicSimplification(
 // ============================================================================
 
 interface NumericalResult {
-  value: LimitValue;
+  value: RawLimitValue;
 }
 
 /** Sampling offsets h = 10^-k (or |x| = 10^k at infinity) for k = 3..8. */
@@ -1226,12 +1250,12 @@ function estimateSide(values: readonly number[], tolerance: number): SideEstimat
   return { kind: 'unknown' };
 }
 
-function sideValue(estimate: KnownSideEstimate): LimitValue {
+function sideValue(estimate: KnownSideEstimate): RawLimitValue {
   if (estimate.kind === 'finite') return estimate.value;
   return estimate.sign > 0 ? 'infinity' : '-infinity';
 }
 
-function combineSides(estimates: readonly SideEstimate[], tolerance: number): LimitValue {
+function combineSides(estimates: readonly SideEstimate[], tolerance: number): RawLimitValue {
   const known = estimates.filter(
     (estimate): estimate is KnownSideEstimate => estimate.kind !== 'unknown',
   );
@@ -1496,7 +1520,7 @@ function formatPoint(point: LimitPoint): string {
 /**
  * Format limit value for display
  */
-function formatLimitValue(value: LimitValue): string {
+function formatLimitValue(value: RawLimitValue): string {
   if (value === 'infinity') return '∞';
   if (value === '-infinity') return '-∞';
   if (value === 'undefined' || value === 'DNE') return 'undefined';

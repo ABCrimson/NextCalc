@@ -2,6 +2,7 @@
  * Comprehensive tests for Game Theory
  */
 
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   createBattleOfSexes,
@@ -468,8 +469,9 @@ describe('Minimax Algorithm', () => {
         ],
       };
 
+      // max(min(3, 5), min(2, 4)) = 3
       const value = solver.solve(node, 2);
-      expect(value).toBeDefined();
+      expect(value).toBe(3);
     });
 
     it('should find best move', () => {
@@ -528,8 +530,109 @@ describe('Minimax Algorithm', () => {
         ],
       };
 
+      // max(min(3, 5), min(2, 9), min(1, 6)) = 3
       const value = solver.solve(node, 2);
-      expect(value).toBeDefined();
+      expect(value).toBe(3);
+    });
+
+    it('matches exhaustive minimax on random trees', () => {
+      type Tree = number | { readonly children: ReadonlyArray<Tree>; readonly player: 0 | 1 };
+
+      const treeArb = (depth: number): fc.Arbitrary<Tree> =>
+        depth === 0
+          ? fc.integer({ min: -20, max: 20 })
+          : fc.oneof(
+              fc.integer({ min: -20, max: 20 }),
+              fc.record({
+                player: fc.constantFrom<0 | 1>(0, 1),
+                children: fc.array(
+                  fc.constant(null).chain(() => treeArb(depth - 1)),
+                  { minLength: 1, maxLength: 3 },
+                ),
+              }),
+            );
+
+      const toNode = (tree: Tree): GameNode =>
+        typeof tree === 'number'
+          ? { player: -1, actions: [], payoffs: [tree, -tree] }
+          : {
+              player: tree.player,
+              actions: tree.children.map((_, i) => `a${i}`),
+              children: tree.children.map(toNode),
+            };
+
+      const reference = (tree: Tree): number => {
+        if (typeof tree === 'number') return tree;
+        const values = tree.children.map(reference);
+        return tree.player === 0 ? Math.max(...values) : Math.min(...values);
+      };
+
+      const solver = new MinimaxSolver();
+      fc.assert(
+        fc.property(treeArb(4), (tree) => {
+          expect(solver.solve(toNode(tree), 4)).toBe(reference(tree));
+        }),
+        { numRuns: 300 },
+      );
+    });
+  });
+
+  describe('Turn order and truncated searches', () => {
+    const terminal = (v: number): GameNode => ({ player: -1, actions: [], payoffs: [v, -v] });
+
+    it('minimises payoffs[0] for player 1', () => {
+      const solver = new MinimaxSolver();
+      const node: GameNode = {
+        player: 1,
+        actions: ['x', 'y', 'z'],
+        children: [terminal(3), terminal(7), terminal(5)],
+      };
+
+      expect(solver.solve(node, 1)).toBe(3);
+      expect(solver.findBestMove(node, 1)).toEqual({ action: 'x', value: 3 });
+    });
+
+    it('returns null from findBestMove at a terminal node', () => {
+      expect(new MinimaxSolver().findBestMove(terminal(1), 1)).toBeNull();
+    });
+
+    it('throws at the depth limit without evaluate and uses evaluate when given', () => {
+      const solver = new MinimaxSolver();
+      const node: GameNode = { player: 0, actions: ['a'], children: [terminal(1)] };
+
+      expect(() => solver.solve(node, 0)).toThrow(RangeError);
+      expect(() => solver.solve(node, 0)).toThrow(
+        'depth limit reached at a non-terminal node; pass evaluate',
+      );
+      expect(solver.solve(node, 0, { evaluate: () => 42 })).toBe(42);
+      const inner: GameNode = { player: 1, actions: ['b'], children: [node] };
+      expect(solver.findBestMove(inner, 1, { evaluate: () => 42 })).toEqual({
+        action: 'b',
+        value: 42,
+      });
+    });
+
+    it('throws for a non-terminal node without children or with mismatched actions', () => {
+      const solver = new MinimaxSolver();
+
+      expect(() => solver.solve({ player: 0, actions: [], children: [] }, 1)).toThrow(RangeError);
+      expect(() => solver.solve({ player: 0, actions: ['a'] }, 1)).toThrow(RangeError);
+      expect(() =>
+        solver.solve({ player: 0, actions: ['a', 'b'], children: [terminal(1)] }, 1),
+      ).toThrow(RangeError);
+    });
+
+    it('throws for a terminal node without payoffs', () => {
+      expect(() => new MinimaxSolver().solve({ player: -1, actions: [] }, 1)).toThrow(RangeError);
+    });
+
+    it('rejects a depth that is not a non-negative integer', () => {
+      const solver = new MinimaxSolver();
+      const node = terminal(1);
+
+      expect(() => solver.solve(node, -1)).toThrow(RangeError);
+      expect(() => solver.solve(node, 1.5)).toThrow(RangeError);
+      expect(() => solver.solve(node, Number.NaN)).toThrow(RangeError);
     });
   });
 });

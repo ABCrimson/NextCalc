@@ -76,7 +76,7 @@ function UserProfileContent({ id }: UserProfileClientProps) {
       {!error && !user && (
         <div className="rounded-2xl border border-destructive/30 p-6 bg-destructive/10 backdrop-blur-md text-center">
           <AlertCircle className="size-10 mx-auto text-destructive mb-3" />
-          <p className="text-sm text-destructive">{t('userNotFound')}</p>
+          <p className="text-sm text-foreground">{t('userNotFound')}</p>
           <p className="text-xs text-muted-foreground mt-1">{t('userNotFoundHint')}</p>
           <Button variant="outline" className="mt-4" onClick={() => router.push('/forum')}>
             {t('backToForum')}
@@ -88,7 +88,7 @@ function UserProfileContent({ id }: UserProfileClientProps) {
       {error && !user && (
         <div className="rounded-2xl border border-destructive/30 p-6 bg-destructive/10 backdrop-blur-md text-center">
           <AlertCircle className="size-10 mx-auto text-destructive mb-3" />
-          <p className="text-sm text-destructive">{t('userNotFound')}</p>
+          <p className="text-sm text-foreground">{t('userNotFound')}</p>
           <p className="text-xs text-muted-foreground mt-1">{t('userNotFoundHint')}</p>
           <Button variant="outline" className="mt-4" onClick={() => router.push('/forum')}>
             {t('backToForum')}
@@ -203,9 +203,7 @@ function UserProfileContent({ id }: UserProfileClientProps) {
               <div className="rounded-2xl border border-border p-6 backdrop-blur-md bg-card/50 text-center">
                 <Clock className="size-10 mx-auto text-muted-foreground/30 mb-3" />
                 <p className="text-sm text-muted-foreground">{t('activityComingSoon')}</p>
-                <p className="text-xs text-muted-foreground/60 mt-1">
-                  {t('activityComingSoonHint')}
-                </p>
+                <p className="text-xs text-muted-foreground mt-1">{t('activityComingSoonHint')}</p>
               </div>
             </TabsContent>
           </Tabs>

@@ -24,7 +24,8 @@ import { useId, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { GraphLegend } from './GraphLegend';
 import { DIJKSTRA_PRESETS, runDijkstra } from './graph-algorithms';
 import { StepPlayerControls } from './StepPlayerControls';
 import {
@@ -66,6 +67,8 @@ export function DijkstraVisualizer() {
         state = 'current';
       } else if (algorithmState?.visited.has(node.id)) {
         state = 'visited';
+      } else if (Number.isFinite(algorithmState?.distances.get(node.id) ?? Infinity)) {
+        state = 'frontier';
       }
 
       // Override for start/end nodes
@@ -184,6 +187,9 @@ export function DijkstraVisualizer() {
                 ariaDescribedBy={instructionsId}
               />
             </div>
+            <GraphLegend
+              states={['unvisited', 'frontier', 'current', 'visited', 'path', 'start', 'end']}
+            />
           </CardContent>
         </Card>
 
@@ -200,7 +206,8 @@ export function DijkstraVisualizer() {
                 <span id={presetLabelId} className="text-sm font-medium">
                   {t('player.graphPreset')}
                 </span>
-                <Tabs
+                <ToggleGroup
+                  type="single"
                   value={selectedPreset.toString()}
                   onValueChange={(v) => {
                     const index = Number.parseInt(v, 10);
@@ -211,19 +218,19 @@ export function DijkstraVisualizer() {
                     setEndNode(next.end);
                     player.reset();
                   }}
+                  aria-labelledby={presetLabelId}
+                  className="grid w-full grid-cols-3"
                 >
-                  <TabsList aria-labelledby={presetLabelId} className="grid w-full grid-cols-3">
-                    {DIJKSTRA_PRESETS.map((graph, i) => (
-                      <TabsTrigger
-                        key={graph.key}
-                        value={i.toString()}
-                        aria-label={t(`dijkstra.viz.presets.${graph.key}.name`)}
-                      >
-                        {i + 1}
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                </Tabs>
+                  {DIJKSTRA_PRESETS.map((graph, i) => (
+                    <ToggleGroupItem
+                      key={graph.key}
+                      value={i.toString()}
+                      aria-label={t(`dijkstra.viz.presets.${graph.key}.name`)}
+                    >
+                      {i + 1}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
                 <p className="text-sm text-muted-foreground">
                   {t(`dijkstra.viz.presets.${preset.key}.description`)}
                 </p>

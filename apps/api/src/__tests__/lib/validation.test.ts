@@ -8,6 +8,7 @@
  * operating on in-memory data.
  */
 
+import { worksheetJsonReplacer } from '@nextcalc/types';
 import { describe, expect, it } from 'vitest';
 import { ValidationError } from '../../lib/errors';
 import {
@@ -22,6 +23,7 @@ import {
   markdownSchema,
   nameSchema,
   paginationSchema,
+  saveCalculationSchema,
   shareCalculationSchema,
   shareWorksheetSchema,
   textSchema,
@@ -47,13 +49,48 @@ function fakeCuid(): string {
   return 'tz4a98xxat96iws9zmbrgj3a';
 }
 
+/** A text cell in the stored worksheet shape (`@nextcalc/types`). */
+function textCell(id: string, content = 'notes') {
+  return { id, kind: 'text', content, createdAt: 1, updatedAt: 1 };
+}
+
+/**
+ * A cell array as the web editor stores it: a math cell whose bigint binding
+ * is tagged by `worksheetJsonReplacer`, a text cell and a simulation cell.
+ */
+function editorCells(): unknown {
+  const cells = [
+    {
+      id: 'm1',
+      kind: 'math',
+      input: 'n = 2^64',
+      result: '18446744073709551616',
+      latex: null,
+      variables: [{ name: 'n', value: 18446744073709551616n }],
+      status: 'success',
+      errorMessage: null,
+      createdAt: 1,
+      updatedAt: 2,
+    },
+    textCell('t1', '# Notes'),
+    {
+      id: 's1',
+      kind: 'simulation',
+      sim: 'lorenz',
+      preset: 'classic',
+      params: { sigma: 10, rho: 28, beta: 8 / 3 },
+      createdAt: 1,
+      updatedAt: 1,
+    },
+  ];
+  return JSON.parse(JSON.stringify(cells, worksheetJsonReplacer));
+}
+
 /** Builds a minimal valid worksheet input. */
 function validWorksheetInput() {
   return {
     title: 'My worksheet',
-    content: {
-      cells: [{ id: '1', type: 'expression' as const, content: '2+2' }],
-    },
+    content: [textCell('1', '2+2')],
   };
 }
 
@@ -264,30 +301,66 @@ describe('Domain schemas', () => {
       expect(createWorksheetSchema.safeParse(noContent).success).toBe(false);
     });
 
-    it('rejects more than 100 cells', () => {
-      const cells = Array.from({ length: 101 }, (_, i) => ({
-        id: String(i),
-        type: 'expression' as const,
-        content: `${i}+1`,
-      }));
-      const input = { ...validWorksheetInput(), content: { cells } };
+    it('rejects more than 1000 cells', () => {
+      const cells = Array.from({ length: 1_001 }, (_, i) => textCell(String(i)));
+      const input = { ...validWorksheetInput(), content: cells };
       expect(createWorksheetSchema.safeParse(input).success).toBe(false);
     });
 
-    it('accepts exactly 100 cells', () => {
-      const cells = Array.from({ length: 100 }, (_, i) => ({
-        id: String(i),
-        type: 'expression' as const,
-        content: `${i}+1`,
-      }));
-      const input = { ...validWorksheetInput(), content: { cells } };
+    it('accepts exactly 1000 cells', () => {
+      const cells = Array.from({ length: 1_000 }, (_, i) => textCell(String(i)));
+      const input = { ...validWorksheetInput(), content: cells };
       expect(createWorksheetSchema.safeParse(input).success).toBe(true);
     });
 
-    it('rejects invalid cell type', () => {
+    it('accepts a cell array in the web editor stored form, kept as sent', () => {
+      const content = editorCells();
+      const result = createWorksheetSchema.safeParse({ ...validWorksheetInput(), content });
+      expect(result.success).toBe(true);
+      // Stored as sent: the bigint binding keeps its JSON tag.
+      expect(JSON.stringify(result.data?.content)).toContain('{"$bigint":"18446744073709551616"}');
+    });
+
+    it('accepts an empty cell array', () => {
+      const input = { ...validWorksheetInput(), content: [] };
+      expect(createWorksheetSchema.safeParse(input).success).toBe(true);
+    });
+
+    it('rejects the legacy { cells: [...] } object', () => {
+      const input = { ...validWorksheetInput(), content: { cells: [textCell('1')] } };
+      expect(createWorksheetSchema.safeParse(input).success).toBe(false);
+    });
+
+    it('rejects a legacy type-discriminated cell', () => {
       const input = {
         ...validWorksheetInput(),
-        content: { cells: [{ id: '1', type: 'unknown', content: 'x' }] },
+        content: [{ id: '1', type: 'expression', content: '2+2' }],
+      };
+      expect(createWorksheetSchema.safeParse(input).success).toBe(false);
+    });
+
+    it('rejects invalid cell kind', () => {
+      const input = {
+        ...validWorksheetInput(),
+        content: [{ ...textCell('1'), kind: 'unknown' }],
+      };
+      expect(createWorksheetSchema.safeParse(input).success).toBe(false);
+    });
+
+    it('rejects a simulation cell with an unknown sim kind', () => {
+      const input = {
+        ...validWorksheetInput(),
+        content: [
+          {
+            id: 's',
+            kind: 'simulation',
+            sim: 'quantum-foam',
+            preset: 'p',
+            params: {},
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ],
       };
       expect(createWorksheetSchema.safeParse(input).success).toBe(false);
     });
@@ -310,6 +383,14 @@ describe('Domain schemas', () => {
 
     it('accepts empty object (all optional)', () => {
       expect(updateWorksheetSchema.safeParse({}).success).toBe(true);
+    });
+
+    it('accepts web editor content sent back unchanged', () => {
+      expect(updateWorksheetSchema.safeParse({ content: editorCells() }).success).toBe(true);
+    });
+
+    it('rejects the legacy { cells: [...] } object', () => {
+      expect(updateWorksheetSchema.safeParse({ content: { cells: [] } }).success).toBe(false);
     });
   });
 
@@ -510,12 +591,6 @@ describe('Domain schemas', () => {
       expect(calculationSchema.safeParse({ expression: '2+2' }).success).toBe(true);
     });
 
-    it('accepts null mode and latex', () => {
-      expect(
-        calculationSchema.safeParse({ expression: '2+2', mode: null, latex: null }).success,
-      ).toBe(true);
-    });
-
     it('accepts expression with optional fields', () => {
       const input = { expression: 'x+1', variables: { x: 5 }, precision: 32 };
       expect(calculationSchema.safeParse(input).success).toBe(true);
@@ -536,24 +611,56 @@ describe('Domain schemas', () => {
       expect(calculationSchema.safeParse(input).success).toBe(false);
     });
 
+    it('strips the history-only fields, which belong to saveCalculationSchema', () => {
+      expect(calculationSchema.parse({ expression: '2+2', mode: 'exact', latex: 'x' })).toEqual({
+        expression: '2+2',
+      });
+    });
+  });
+
+  // ---------- saveCalculationSchema ----------
+  describe('saveCalculationSchema', () => {
+    const saved = { expression: 'sin(30)', result: '0.5' };
+
+    it('accepts an expression with the result the calculator displayed', () => {
+      expect(saveCalculationSchema.parse(saved)).toEqual(saved);
+    });
+
+    it('rejects a missing, empty or over-10000-character result', () => {
+      expect(saveCalculationSchema.safeParse({ expression: '2+2' }).success).toBe(false);
+      expect(saveCalculationSchema.safeParse({ ...saved, result: '' }).success).toBe(false);
+      expect(saveCalculationSchema.safeParse({ ...saved, result: '1'.repeat(10000) }).success).toBe(
+        true,
+      );
+      expect(saveCalculationSchema.safeParse({ ...saved, result: '1'.repeat(10001) }).success).toBe(
+        false,
+      );
+    });
+
+    it('accepts null mode and latex', () => {
+      expect(saveCalculationSchema.safeParse({ ...saved, mode: null, latex: null }).success).toBe(
+        true,
+      );
+    });
+
     it.each(['approximate', 'exact', 'scientific'])('accepts mode %s', (mode) => {
-      expect(calculationSchema.safeParse({ expression: '2+2', mode }).success).toBe(true);
+      expect(saveCalculationSchema.safeParse({ ...saved, mode }).success).toBe(true);
     });
 
     it('rejects a mode outside the enum, including one over the 50-char column', () => {
-      expect(calculationSchema.safeParse({ expression: '2+2', mode: 'bogus' }).success).toBe(false);
-      expect(calculationSchema.safeParse({ expression: '2+2', mode: 'x'.repeat(51) }).success).toBe(
+      expect(saveCalculationSchema.safeParse({ ...saved, mode: 'bogus' }).success).toBe(false);
+      expect(saveCalculationSchema.safeParse({ ...saved, mode: 'x'.repeat(51) }).success).toBe(
         false,
       );
     });
 
     it('accepts latex up to 10000 chars and rejects longer', () => {
-      expect(
-        calculationSchema.safeParse({ expression: '2+2', latex: 'x'.repeat(10000) }).success,
-      ).toBe(true);
-      expect(
-        calculationSchema.safeParse({ expression: '2+2', latex: 'x'.repeat(10001) }).success,
-      ).toBe(false);
+      expect(saveCalculationSchema.safeParse({ ...saved, latex: 'x'.repeat(10000) }).success).toBe(
+        true,
+      );
+      expect(saveCalculationSchema.safeParse({ ...saved, latex: 'x'.repeat(10001) }).success).toBe(
+        false,
+      );
     });
   });
 
@@ -806,14 +913,14 @@ describe('validate()', () => {
       // Missing required cell fields triggers nested path errors
       validate(createWorksheetSchema, {
         title: 'Test',
-        content: { cells: [{ id: '1' }] },
+        content: [{ id: '1', kind: 'text' }],
       });
       expect.fail('should have thrown');
     } catch (error) {
       expect(error).toBeInstanceOf(ValidationError);
       const ve = error as InstanceType<typeof ValidationError>;
       const fieldErrors = ve.extensions?.['validationErrors'] as Record<string, string[]>;
-      // Should have paths like "content.cells.0.type" or "content.cells.0.content"
+      // Should have paths like "content.0.content" or "content.0.createdAt"
       const paths = Object.keys(fieldErrors);
       const hasNestedPath = paths.some((p) => p.includes('.'));
       expect(hasNestedPath).toBe(true);

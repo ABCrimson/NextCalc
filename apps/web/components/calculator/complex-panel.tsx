@@ -4,7 +4,7 @@ import { Complex } from '@nextcalc/math-engine/complex';
 import { AlertCircle, ArrowLeftRight, Check, Copy, RefreshCw, Zap } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -256,10 +256,28 @@ class DivisionByZeroError extends Error {
 }
 
 /**
+ * Raised by the panel when a result has an infinite part (the engine returns a
+ * complex infinity on overflow); mapped to a localized message.
+ */
+class ComplexOverflowError extends Error {
+  constructor() {
+    super('The result overflows');
+    this.name = 'ComplexOverflowError';
+  }
+}
+
+/** Returns a finite result, or throws ComplexOverflowError for a complex infinity. */
+function finiteResult(z: Complex): Complex {
+  if (!z.isFinite()) throw new ComplexOverflowError();
+  return z;
+}
+
+/**
  * Raise a complex base to a complex exponent. A zero base follows the
  * principal-value limits: 0^0 = 1, 0^w = 0 when Re(w) > 0, and every other
- * exponent is undefined. A non-zero base uses repeated multiplication for an
- * integer exponent and exp(w * ln z) otherwise.
+ * exponent is undefined. A non-zero base uses the engine's binary
+ * exponentiation for an integer exponent and exp(w * ln z) otherwise; an
+ * overflow yields a complex infinity, which the caller reports.
  */
 export function complexPower(base: Complex, exponent: Complex): Complex {
   if (base.isZero()) {
@@ -280,38 +298,31 @@ export function argumentOf(z: Complex): { degrees: number; radians: number } {
   return { degrees: (z.argument * 180) / Math.PI, radians: z.argument };
 }
 
+/** An input is usable only when both parts are finite (`1e400` parses to Infinity). */
 function toComplex(cv: ComplexValue): Complex | null {
-  try {
-    return new Complex(cv.real, cv.imag);
-  } catch {
-    return null;
-  }
+  if (!Number.isFinite(cv.real) || !Number.isFinite(cv.imag)) return null;
+  return new Complex(cv.real, cv.imag);
 }
 
 // ---------------------------------------------------------------------------
-// OKLCH color palette for complex number points
+// Plot colours for the Argand diagram's data marks
 // ---------------------------------------------------------------------------
 
-/** Vivid OKLCH colors keyed to semantic roles */
-const POINT_COLORS = {
-  z1: 'oklch(0.70 0.22 264)', // Blue — real-axis association
-  z2: 'oklch(0.72 0.20 300)', // Purple — imaginary-axis association
-  result: 'oklch(0.72 0.20 155)', // Emerald — result/magnitude association
-  unaryInput: 'oklch(0.70 0.22 264)',
-  unaryResult: 'oklch(0.72 0.20 155)',
-} as const;
-
-/** Glow / fill versions at reduced opacity */
-const POINT_GLOW = {
-  z1: 'oklch(0.70 0.22 264 / 0.35)',
-  z2: 'oklch(0.72 0.20 300 / 0.35)',
-  result: 'oklch(0.72 0.20 155 / 0.35)',
-  unaryInput: 'oklch(0.70 0.22 264 / 0.35)',
-  unaryResult: 'oklch(0.72 0.20 155 / 0.35)',
+/**
+ * Hues for the plotted marks only (chrome and text use semantic utilities). Each value
+ * reaches at least 3:1 contrast against --color-card in both the light and the dark
+ * theme, the WCAG floor for graphical objects.
+ */
+const PLOT_COLOURS = {
+  z1: 'oklch(0.60 0.14 264)',
+  z2: 'oklch(0.62 0.14 320)',
+  result: 'oklch(0.58 0.14 155)',
+  unaryInput: 'oklch(0.60 0.14 264)',
+  unaryResult: 'oklch(0.58 0.14 155)',
 } as const;
 
 // ---------------------------------------------------------------------------
-// Argand Diagram — massively upgraded SVG visualization
+// Argand diagram: operands and result on the complex plane, axes and grid in theme tokens
 // ---------------------------------------------------------------------------
 
 interface ArgandPoint {
@@ -319,8 +330,8 @@ interface ArgandPoint {
   id: string;
   z: Complex;
   label: string;
+  /** A `PLOT_COLOURS` value. */
   color: string;
-  glowColor: string;
 }
 
 interface ArgandDiagramProps {
@@ -329,23 +340,29 @@ interface ArgandDiagramProps {
   height?: number;
 }
 
+/** Axes and ticks in the muted ink, grid and frame in the border colour, on the card surface. */
+const AXIS_INK = 'var(--color-muted-foreground)';
+const GRID_INK = 'var(--color-border)';
+const PLOT_SURFACE = 'var(--color-card)';
+
 /**
- * Premium SVG Argand diagram with:
- * - OKLCH gradient fills, glow effects, animated transitions
- * - Quadrant shading, radial grid lines
- * - Per-point tooltips on hover
- * - Projection lines with gradient fade
- * - Animated entry for each point
+ * SVG Argand diagram: a square grid with labelled axes, the unit circle, one vector per
+ * point with its projections onto both axes, and a Re/Im tooltip on pointer hover. Every
+ * SVG id carries this instance's `useId()` prefix, so two diagrams on a page never share
+ * a marker or clip path.
  */
 function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps) {
   const t = useTranslations('complexPanel.argand');
+  const uid = useId();
+  const clipRef = `url(#${uid}-plot-clip)`;
   const [hoveredPoint, setHoveredPoint] = useState<string | null>(null);
   const padding = { top: 36, right: 48, bottom: 36, left: 48 };
   const innerW = width - padding.left - padding.right;
   const innerH = height - padding.top - padding.bottom;
 
-  const allReals = points.map((p) => p.z.real);
-  const allImags = points.map((p) => p.z.imag);
+  const finitePoints = points.filter((p) => p.z.isFinite());
+  const allReals = finitePoints.map((p) => p.z.real);
+  const allImags = finitePoints.map((p) => p.z.imag);
   const rawMax = Math.max(1, ...allReals.map(Math.abs), ...allImags.map(Math.abs));
   // Round up to a nice tick value so the grid looks clean
   const tickStep = rawMax <= 1 ? 1 : rawMax <= 3 ? 1 : rawMax <= 6 ? 2 : rawMax <= 12 ? 3 : 5;
@@ -368,7 +385,7 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
     ticks.push(t * tickStep);
   }
 
-  // Radius for radial (unit circle or maxAbs circle) in SVG pixels
+  // Radius of the unit circle in SVG pixels
   const unitR = 1 * scale;
 
   return (
@@ -384,31 +401,11 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
       style={{ fontFamily: 'var(--font-mono, monospace)' }}
     >
       <defs>
-        {/* Background for the plot area */}
-        <radialGradient id="argand-bg" cx="50%" cy="50%" r="55%">
-          <stop offset="0%" stopColor="oklch(0.22 0.025 264)" stopOpacity="0.4" />
-          <stop offset="100%" stopColor="oklch(0.14 0.015 250)" stopOpacity="0.0" />
-        </radialGradient>
-
-        {/* Quadrant gradient fills */}
-        <radialGradient id="quad-fill" cx="50%" cy="50%" r="60%">
-          <stop offset="0%" stopColor="oklch(0.65 0.22 264)" stopOpacity="0.04" />
-          <stop offset="100%" stopColor="oklch(0.65 0.22 264)" stopOpacity="0" />
-        </radialGradient>
-
-        {/* Per-point glow gradients */}
-        {points.map((p) => (
-          <radialGradient key={`glow-${p.id}`} id={`glow-${p.id}`} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor={p.color} stopOpacity="0.5" />
-            <stop offset="100%" stopColor={p.color} stopOpacity="0" />
-          </radialGradient>
-        ))}
-
-        {/* Arrow marker defs — one per point color */}
+        {/* Arrow marker defs — one per point colour */}
         {points.map((p) => (
           <marker
             key={`arrow-${p.id}`}
-            id={`arrow-${p.id}`}
+            id={`${uid}-arrow-${p.id}`}
             markerWidth="8"
             markerHeight="8"
             refX="6"
@@ -416,30 +413,27 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
             orient="auto"
             markerUnits="strokeWidth"
           >
-            <path d="M0,0 L0,6 L8,3 z" fill={p.color} fillOpacity="0.9" />
+            <path d="M0,0 L0,6 L8,3 z" fill={p.color} />
           </marker>
         ))}
 
         {/* Clip the plot region */}
-        <clipPath id="plot-clip">
+        <clipPath id={`${uid}-plot-clip`}>
           <rect x={padding.left} y={padding.top} width={innerW} height={innerH} rx="6" />
         </clipPath>
       </defs>
 
-      {/* Plot area background */}
+      {/* Plot area */}
       <rect
         x={padding.left}
         y={padding.top}
         width={innerW}
         height={innerH}
         rx="6"
-        fill="url(#argand-bg)"
-        stroke="oklch(0.65 0.22 264 / 0.15)"
+        fill={PLOT_SURFACE}
+        stroke={GRID_INK}
         strokeWidth="1"
       />
-
-      {/* Radial background glow at origin */}
-      <circle cx={cx} cy={cy} r={Math.min(innerW, innerH) * 0.45} fill="url(#quad-fill)" />
 
       {/* Unit circle — subtle guide */}
       {unitR > 8 && (
@@ -448,23 +442,24 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
           cy={cy}
           r={unitR}
           fill="none"
-          stroke="oklch(0.65 0.22 264 / 0.12)"
+          stroke={AXIS_INK}
+          strokeOpacity="0.5"
           strokeWidth="1"
           strokeDasharray="4 4"
-          clipPath="url(#plot-clip)"
+          clipPath={clipRef}
         />
       )}
 
-      {/* Grid lines — major */}
+      {/* Grid lines — major; the axes (t = 0) in muted ink */}
       {ticks.map((t) => (
-        <g key={`grid-${t}`} clipPath="url(#plot-clip)">
+        <g key={`grid-${t}`} clipPath={clipRef}>
           {/* Vertical */}
           <line
             x1={toSvgX(t)}
             y1={padding.top}
             x2={toSvgX(t)}
             y2={padding.top + innerH}
-            stroke={t === 0 ? 'oklch(0.75 0.10 264 / 0.55)' : 'oklch(0.65 0.05 264 / 0.20)'}
+            stroke={t === 0 ? AXIS_INK : GRID_INK}
             strokeWidth={t === 0 ? 1.5 : 1}
           />
           {/* Horizontal */}
@@ -473,7 +468,7 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
             y1={toSvgY(t)}
             x2={padding.left + innerW}
             y2={toSvgY(t)}
-            stroke={t === 0 ? 'oklch(0.75 0.10 264 / 0.55)' : 'oklch(0.65 0.05 264 / 0.20)'}
+            stroke={t === 0 ? AXIS_INK : GRID_INK}
             strokeWidth={t === 0 ? 1.5 : 1}
           />
         </g>
@@ -482,13 +477,14 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
       {/* Sub-grid (half-steps when tickStep > 1) */}
       {tickStep > 1 &&
         Array.from({ length: tickCount * 2 }, (_, i) => i - tickCount + 0.5).map((t) => (
-          <g key={`subgrid-${t}`} clipPath="url(#plot-clip)">
+          <g key={`subgrid-${t}`} clipPath={clipRef}>
             <line
               x1={toSvgX(t * tickStep)}
               y1={padding.top}
               x2={toSvgX(t * tickStep)}
               y2={padding.top + innerH}
-              stroke="oklch(0.65 0.05 264 / 0.08)"
+              stroke={GRID_INK}
+              strokeOpacity="0.5"
               strokeWidth="0.5"
             />
             <line
@@ -496,7 +492,8 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
               y1={toSvgY(t * tickStep)}
               x2={padding.left + innerW}
               y2={toSvgY(t * tickStep)}
-              stroke="oklch(0.65 0.05 264 / 0.08)"
+              stroke={GRID_INK}
+              strokeOpacity="0.5"
               strokeWidth="0.5"
             />
           </g>
@@ -505,11 +502,11 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
       {/* Axis arrow heads */}
       <polygon
         points={`${padding.left + innerW + 7},${cy} ${padding.left + innerW},${cy - 5} ${padding.left + innerW},${cy + 5}`}
-        fill="oklch(0.75 0.10 264 / 0.7)"
+        fill={AXIS_INK}
       />
       <polygon
         points={`${cx},${padding.top - 7} ${cx - 5},${padding.top} ${cx + 5},${padding.top}`}
-        fill="oklch(0.75 0.10 264 / 0.7)"
+        fill={AXIS_INK}
       />
 
       {/* Axis labels */}
@@ -517,18 +514,12 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
         x={padding.left + innerW + 10}
         y={cy + 4}
         fontSize="11"
-        fill="oklch(0.80 0.15 264)"
+        fill={AXIS_INK}
         fontWeight="600"
       >
         Re
       </text>
-      <text
-        x={cx + 6}
-        y={padding.top - 10}
-        fontSize="11"
-        fill="oklch(0.80 0.15 264)"
-        fontWeight="600"
-      >
+      <text x={cx + 6} y={padding.top - 10} fontSize="11" fill={AXIS_INK} fontWeight="600">
         Im
       </text>
 
@@ -542,7 +533,7 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
             y={cy + 16}
             textAnchor="middle"
             fontSize="9"
-            fill="oklch(0.65 0.08 264)"
+            fill={AXIS_INK}
           >
             {t}
           </text>
@@ -558,7 +549,7 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
             y1={cy - 3}
             x2={toSvgX(t)}
             y2={cy + 3}
-            stroke="oklch(0.65 0.08 264 / 0.5)"
+            stroke={AXIS_INK}
             strokeWidth="1"
           />
         ))}
@@ -573,7 +564,7 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
             y={toSvgY(t) + 3.5}
             textAnchor="end"
             fontSize="9"
-            fill="oklch(0.65 0.08 264)"
+            fill={AXIS_INK}
           >
             {t}i
           </text>
@@ -589,14 +580,14 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
             y1={toSvgY(t)}
             x2={cx + 3}
             y2={toSvgY(t)}
-            stroke="oklch(0.65 0.08 264 / 0.5)"
+            stroke={AXIS_INK}
             strokeWidth="1"
           />
         ))}
 
-      {/* Origin dot */}
-      <circle cx={cx} cy={cy} r="3" fill="oklch(0.80 0.10 264)" fillOpacity="0.6" />
-      <text x={cx + 5} y={cy + 13} fontSize="8" fill="oklch(0.60 0.06 264)">
+      {/* Origin */}
+      <circle cx={cx} cy={cy} r="3" fill={AXIS_INK} />
+      <text x={cx + 5} y={cy + 13} fontSize="8" fill={AXIS_INK}>
         O
       </text>
 
@@ -616,10 +607,7 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
 
         return (
           <g key={p.id}>
-            {/* Glow bloom behind point */}
-            {isHovered && <circle cx={px} cy={py} r={20} fill={`url(#glow-${p.id})`} />}
-
-            {/* Projection lines with gradient fade */}
+            {/* Projection lines onto both axes */}
             <line
               x1={px}
               y1={cy}
@@ -627,7 +615,7 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
               y2={py}
               stroke={p.color}
               strokeWidth={isHovered ? 1.5 : 1}
-              strokeOpacity={isHovered ? 0.55 : 0.3}
+              strokeOpacity={isHovered ? 0.8 : 0.5}
               strokeDasharray="4 4"
             />
             <line
@@ -637,15 +625,15 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
               y2={py}
               stroke={p.color}
               strokeWidth={isHovered ? 1.5 : 1}
-              strokeOpacity={isHovered ? 0.55 : 0.3}
+              strokeOpacity={isHovered ? 0.8 : 0.5}
               strokeDasharray="4 4"
             />
 
             {/* Projection endpoint dots on axes */}
             {len > 2 && (
               <>
-                <circle cx={px} cy={cy} r="2.5" fill={p.color} fillOpacity="0.5" />
-                <circle cx={cx} cy={py} r="2.5" fill={p.color} fillOpacity="0.5" />
+                <circle cx={px} cy={cy} r="2.5" fill={p.color} fillOpacity="0.7" />
+                <circle cx={cx} cy={py} r="2.5" fill={p.color} fillOpacity="0.7" />
               </>
             )}
 
@@ -658,29 +646,20 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
                 y2={lineEndY}
                 stroke={p.color}
                 strokeWidth={isHovered ? 2.5 : 2}
-                strokeOpacity="0.90"
-                markerEnd={`url(#arrow-${p.id})`}
-                style={{ transition: 'stroke-width 0.15s ease' }}
+                markerEnd={`url(#${uid}-arrow-${p.id})`}
               />
             )}
 
-            {/* Point dot with inner glow ring */}
-            <circle
-              cx={px}
-              cy={py}
-              r={isHovered ? 8 : 6}
-              fill={p.glowColor}
-              style={{ transition: 'r 0.15s ease' }}
-            />
+            {/* Point halo and dot */}
+            <circle cx={px} cy={py} r={isHovered ? 8 : 6} fill={p.color} fillOpacity="0.25" />
             {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer-only highlight target; each point's value is in the svg aria-label */}
             <circle
               cx={px}
               cy={py}
               r={isHovered ? 5 : 4.5}
               fill={p.color}
-              stroke="oklch(0.14 0.015 250)"
+              stroke={PLOT_SURFACE}
               strokeWidth="1.5"
-              style={{ transition: 'r 0.15s ease' }}
               onMouseEnter={() => setHoveredPoint(p.id)}
               onMouseLeave={() => setHoveredPoint(null)}
               className="cursor-pointer"
@@ -691,9 +670,8 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
               x={px + 9}
               y={py - 8}
               fontSize="11"
-              fill={p.color}
+              fill="var(--color-foreground)"
               fontWeight="700"
-              style={{ textShadow: `0 0 6px ${p.color}` }}
             >
               {p.label}
             </text>
@@ -707,15 +685,26 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
                   width={100}
                   height={30}
                   rx="5"
-                  fill="oklch(0.16 0.025 250)"
+                  fill={PLOT_SURFACE}
                   stroke={p.color}
-                  strokeOpacity="0.4"
                   strokeWidth="1"
                 />
-                <text x={px + 18} y={py + 17} fontSize="9" fill={p.color} fontWeight="600">
+                <text
+                  x={px + 18}
+                  y={py + 17}
+                  fontSize="9"
+                  fill="var(--color-foreground)"
+                  fontWeight="600"
+                >
                   Re: {fmt(p.z.real)}
                 </text>
-                <text x={px + 18} y={py + 29} fontSize="9" fill={p.color} fontWeight="600">
+                <text
+                  x={px + 18}
+                  y={py + 29}
+                  fontSize="9"
+                  fill="var(--color-foreground)"
+                  fontWeight="600"
+                >
                   Im: {fmt(p.z.imag)}
                 </text>
               </g>
@@ -728,7 +717,7 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
 }
 
 // ---------------------------------------------------------------------------
-// ResultDisplay component — enhanced with OKLCH colors
+// ResultDisplay component
 // ---------------------------------------------------------------------------
 
 interface ResultDisplayProps {
@@ -776,32 +765,24 @@ function ResultDisplay({ result }: ResultDisplayProps) {
     text: string;
     latex: string;
     key: string;
-    accent: string;
-    hue: string;
   }> = [
     {
       label: t('rectangular'),
       text: result.rectangular,
       latex: result.latex.rectangular,
       key: 'rect',
-      accent: '264',
-      hue: 'blue',
     },
     {
       label: t('polar'),
       text: result.polar,
       latex: result.latex.polar,
       key: 'polar',
-      accent: '300',
-      hue: 'purple',
     },
     {
       label: t('exponential'),
       text: result.exponential,
       latex: result.latex.exponential,
       key: 'exp',
-      accent: '155',
-      hue: 'emerald',
     },
   ];
 
@@ -818,40 +799,27 @@ function ResultDisplay({ result }: ResultDisplayProps) {
           initial={{ opacity: 0, x: -8 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ delay: idx * 0.06, duration: 0.3 }}
-          className="group flex items-center justify-between gap-3 p-3 rounded-xl border transition-all duration-200"
-          style={{
-            background: `linear-gradient(135deg, oklch(0.18 0.025 ${row.accent} / 0.3), oklch(0.14 0.015 250 / 0.5))`,
-            borderColor: `oklch(0.60 0.18 ${row.accent} / 0.25)`,
-          }}
+          className="group flex items-center justify-between gap-3 p-3 rounded-xl border border-border bg-muted"
         >
           <div className="flex-1 min-w-0">
-            <p
-              className="text-xs font-semibold mb-1 uppercase tracking-wide"
-              style={{ color: `oklch(0.72 0.15 ${row.accent})` }}
-            >
+            <p className="text-xs font-semibold mb-1 uppercase tracking-wide text-muted-foreground">
               {row.label}
             </p>
-            <div className="text-sm font-mono overflow-x-auto">
+            <div className="text-sm font-mono overflow-x-auto text-foreground">
               <MathRenderer expression={row.latex} displayMode={false} />
             </div>
           </div>
           <Button
             variant="ghost"
             size="icon"
-            className="size-8 shrink-0 transition-all duration-150"
-            style={
-              copied === row.key
-                ? { color: 'oklch(0.72 0.20 155)', background: 'oklch(0.65 0.18 155 / 0.12)' }
-                : undefined
-            }
+            className={cn(
+              'size-8 shrink-0',
+              copied === row.key ? 'bg-background text-foreground' : 'text-muted-foreground',
+            )}
             onClick={() => handleCopy(row.text, row.key)}
             aria-label={t('copy', { form: row.label })}
           >
-            {copied === row.key ? (
-              <Check className="size-4" />
-            ) : (
-              <Copy className="size-4 text-muted-foreground" />
-            )}
+            {copied === row.key ? <Check className="size-4" /> : <Copy className="size-4" />}
           </Button>
         </m.div>
       ))}
@@ -870,33 +838,15 @@ function ResultDisplay({ result }: ResultDisplayProps) {
         transition={{ delay: 0.22, duration: 0.3 }}
         className="grid grid-cols-2 gap-3 pt-1"
       >
-        <div
-          className="p-3 rounded-xl border"
-          style={{
-            background:
-              'linear-gradient(135deg, oklch(0.18 0.025 155 / 0.3), oklch(0.14 0.015 250 / 0.4))',
-            borderColor: 'oklch(0.65 0.18 155 / 0.3)',
-          }}
-        >
-          <p className="text-xs font-semibold mb-1" style={{ color: 'oklch(0.72 0.15 155)' }}>
-            {t('modulus')}
-          </p>
-          <p className="text-base font-mono font-bold" style={{ color: 'oklch(0.85 0.15 155)' }}>
+        <div className="p-3 rounded-xl border border-border bg-muted">
+          <p className="text-xs font-semibold mb-1 text-muted-foreground">{t('modulus')}</p>
+          <p className="text-base font-mono font-bold text-foreground">
             {fmt(result.value.magnitude)}
           </p>
         </div>
-        <div
-          className="p-3 rounded-xl border"
-          style={{
-            background:
-              'linear-gradient(135deg, oklch(0.18 0.025 30 / 0.3), oklch(0.14 0.015 250 / 0.4))',
-            borderColor: 'oklch(0.65 0.18 30 / 0.3)',
-          }}
-        >
-          <p className="text-xs font-semibold mb-1" style={{ color: 'oklch(0.72 0.15 30)' }}>
-            {t('argument')}
-          </p>
-          <p className="text-base font-mono font-bold" style={{ color: 'oklch(0.85 0.15 30)' }}>
+        <div className="p-3 rounded-xl border border-border bg-muted">
+          <p className="text-xs font-semibold mb-1 text-muted-foreground">{t('argument')}</p>
+          <p className="text-base font-mono font-bold text-foreground">
             {fmt((result.value.argument * 180) / Math.PI)}&deg;
           </p>
         </div>
@@ -906,7 +856,7 @@ function ResultDisplay({ result }: ResultDisplayProps) {
 }
 
 // ---------------------------------------------------------------------------
-// ArgandDiagramCard — wraps the diagram with premium styling
+// ArgandDiagramCard — the diagram with a title bar and a legend
 // ---------------------------------------------------------------------------
 
 interface ArgandDiagramCardProps {
@@ -920,35 +870,12 @@ function ArgandDiagramCard({ points }: ArgandDiagramCardProps) {
       initial={{ opacity: 0, scale: 0.97 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.4, ease: [0.4, 0, 0.2, 1] }}
-      className="relative rounded-2xl border overflow-hidden"
-      style={{
-        background:
-          'linear-gradient(135deg, oklch(0.16 0.03 264 / 0.6), oklch(0.14 0.02 250 / 0.7))',
-        borderColor: 'oklch(0.65 0.22 264 / 0.2)',
-        boxShadow:
-          '0 0 30px oklch(0.55 0.27 264 / 0.12), inset 0 1px 0 oklch(0.80 0.10 264 / 0.08)',
-      }}
+      className="relative rounded-2xl border border-border bg-card overflow-hidden"
     >
       {/* Header bar */}
-      <div
-        className="flex items-center justify-between px-4 py-3 border-b"
-        style={{ borderColor: 'oklch(0.65 0.22 264 / 0.15)' }}
-      >
-        <div className="flex items-center gap-2">
-          <div
-            className="size-2 rounded-full"
-            style={{
-              background: 'oklch(0.65 0.22 264)',
-              boxShadow: '0 0 6px oklch(0.65 0.22 264 / 0.8)',
-            }}
-          />
-          <h3 className="text-sm font-semibold" style={{ color: 'oklch(0.82 0.15 264)' }}>
-            {t('title')}
-          </h3>
-        </div>
-        <span className="text-xs" style={{ color: 'oklch(0.55 0.06 264)' }}>
-          {t('subtitle')}
-        </span>
+      <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+        <h3 className="text-sm font-semibold text-foreground">{t('title')}</h3>
+        <span className="text-xs text-muted-foreground">{t('subtitle')}</span>
       </div>
 
       {/* SVG plot */}
@@ -956,23 +883,19 @@ function ArgandDiagramCard({ points }: ArgandDiagramCardProps) {
         <ArgandDiagram points={points} width={420} height={320} />
       </div>
 
-      {/* Legend */}
-      <div
-        className="flex flex-wrap justify-center gap-4 px-4 py-3 border-t"
-        style={{ borderColor: 'oklch(0.65 0.22 264 / 0.12)' }}
-      >
+      {/* Legend: the swatch carries the point's plot colour; the text stays foreground */}
+      <div className="flex flex-wrap justify-center gap-4 px-4 py-3 border-t border-border">
         {points.map((p) => (
           <span
             key={p.id}
-            className="flex items-center gap-1.5 text-xs font-mono"
-            style={{ color: 'oklch(0.70 0.06 264)' }}
+            className="flex items-center gap-1.5 text-xs font-mono text-muted-foreground"
           >
             <span
               className="inline-block size-2.5 rounded-full"
-              style={{ background: p.color, boxShadow: `0 0 5px ${p.glowColor}` }}
+              style={{ background: p.color }}
               aria-hidden="true"
             />
-            <span style={{ color: p.color, fontWeight: 700 }}>{p.label}:</span>
+            <span className="font-bold text-foreground">{p.label}:</span>
             {toRectangular(p.z)}
           </span>
         ))}
@@ -982,12 +905,11 @@ function ArgandDiagramCard({ points }: ArgandDiagramCardProps) {
 }
 
 // ---------------------------------------------------------------------------
-// ComplexInput component — unchanged logic, improved visual treatment
+// ComplexInput component
 // ---------------------------------------------------------------------------
 
 interface ComplexInputProps {
   label: string;
-  id: string;
   mode: InputMode;
   onModeChange: (mode: InputMode) => void;
   rectValue: string;
@@ -998,13 +920,10 @@ interface ComplexInputProps {
   onPolarThetaChange: (v: string) => void;
   parsed: Complex | null;
   error: string | null;
-  /** OKLCH hue for accent coloring (0-360) */
-  accentHue?: string;
 }
 
 function ComplexInput({
   label,
-  id,
   mode,
   onModeChange,
   rectValue,
@@ -1015,43 +934,28 @@ function ComplexInput({
   onPolarThetaChange,
   parsed,
   error,
-  accentHue = '264',
 }: ComplexInputProps) {
   const t = useTranslations('complexPanel.input');
+  const id = useId();
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <Label
-          htmlFor={id}
-          className="text-sm font-bold"
-          style={{ color: `oklch(0.82 0.18 ${accentHue})` }}
-        >
+        <Label htmlFor={id} className="text-sm font-bold text-foreground">
           {label}
         </Label>
-        <div
-          className="flex items-center gap-0.5 text-xs rounded-lg overflow-hidden border"
-          style={{ borderColor: `oklch(0.60 0.18 ${accentHue} / 0.25)` }}
-        >
+        <div className="flex items-center gap-0.5 text-xs rounded-lg overflow-hidden border border-border">
           {(['rectangular', 'polar'] as InputMode[]).map((m) => (
             <button
               key={m}
               type="button"
               onClick={() => onModeChange(m)}
-              className="px-2.5 py-1 transition-all duration-150"
-              style={
-                mode === m
-                  ? {
-                      background: `oklch(0.60 0.18 ${accentHue} / 0.20)`,
-                      color: `oklch(0.82 0.18 ${accentHue})`,
-                      fontWeight: 700,
-                    }
-                  : {
-                      color: 'var(--color-muted-foreground)',
-                    }
-              }
+              className={cn(
+                'px-2.5 py-1 transition-colors duration-150',
+                mode === m ? 'bg-muted text-foreground font-bold' : 'text-muted-foreground',
+              )}
               aria-pressed={mode === m}
             >
-              {m === 'rectangular' ? 'a+bi' : 'r\u2220\u03b8'}
+              {m === 'rectangular' ? 'a+bi' : 'r∠θ'}
             </button>
           ))}
         </div>
@@ -1068,9 +972,6 @@ function ComplexInput({
               'font-mono',
               error && 'border-destructive focus-visible:outline-destructive',
             )}
-            style={
-              !error && parsed ? { borderColor: `oklch(0.60 0.18 ${accentHue} / 0.4)` } : undefined
-            }
             aria-describedby={error ? `${id}-error` : `${id}-hint`}
             aria-invalid={!!error}
           />
@@ -1112,9 +1013,7 @@ function ComplexInput({
       )}
 
       {parsed && !error && (
-        <p className="text-xs font-mono" style={{ color: `oklch(0.68 0.12 ${accentHue})` }}>
-          = {toRectangular(parsed)}
-        </p>
+        <p className="text-xs font-mono text-muted-foreground">= {toRectangular(parsed)}</p>
       )}
     </div>
   );
@@ -1186,7 +1085,7 @@ const UNARY_OPS: readonly UnaryOp[] = [
  * Provides:
  * - Binary operations on two complex numbers (add, subtract, multiply, divide, power)
  * - Unary operations on one complex number
- * - Premium Argand diagram with OKLCH colors, glow, and hover tooltips
+ * - Argand diagram of the operands and result, with Re/Im tooltips on hover
  * - Results in rectangular, polar, and exponential forms with KaTeX
  * - Operation history
  */
@@ -1344,6 +1243,7 @@ export function ComplexPanel() {
       if (err instanceof DivisionByZeroError) return t('errors.divisionByZero');
       if (err instanceof ZeroPowerError) return t('errors.zeroPower');
       if (err instanceof LogOfZeroError) return t('errors.logOfZero');
+      if (err instanceof ComplexOverflowError) return t('errors.overflow');
       return t('errors.calculation');
     },
     [t],
@@ -1395,7 +1295,7 @@ export function ComplexPanel() {
         }
       }
 
-      const res = buildResult(resultZ);
+      const res = buildResult(finiteResult(resultZ));
       setBinaryResult(res);
 
       const entry: HistoryEntry = {
@@ -1462,7 +1362,7 @@ export function ComplexPanel() {
           break;
       }
 
-      const res = buildResult(resultZ);
+      const res = buildResult(finiteResult(resultZ));
       setUnaryResult(res);
       setUnaryNote(note);
 
@@ -1489,24 +1389,21 @@ export function ComplexPanel() {
         id: 'z1',
         z: parsedZ1,
         label: Z1_LABEL,
-        color: POINT_COLORS.z1,
-        glowColor: POINT_GLOW.z1,
+        color: PLOT_COLOURS.z1,
       });
     if (parsedZ2)
       pts.push({
         id: 'z2',
         z: parsedZ2,
         label: Z2_LABEL,
-        color: POINT_COLORS.z2,
-        glowColor: POINT_GLOW.z2,
+        color: PLOT_COLOURS.z2,
       });
     if (binaryResult)
       pts.push({
         id: 'result',
         z: binaryResult.value,
         label: t('argand.result'),
-        color: POINT_COLORS.result,
-        glowColor: POINT_GLOW.result,
+        color: PLOT_COLOURS.result,
       });
     return pts;
   }, [t, parsedZ1, parsedZ2, binaryResult]);
@@ -1518,16 +1415,14 @@ export function ComplexPanel() {
         id: 'z',
         z: parsedUZ,
         label: 'z',
-        color: POINT_COLORS.unaryInput,
-        glowColor: POINT_GLOW.unaryInput,
+        color: PLOT_COLOURS.unaryInput,
       });
     if (unaryResult && unaryNote === null)
       pts.push({
         id: 'result',
         z: unaryResult.value,
         label: t('argand.result'),
-        color: POINT_COLORS.unaryResult,
-        glowColor: POINT_GLOW.unaryResult,
+        color: PLOT_COLOURS.unaryResult,
       });
     return pts;
   }, [t, parsedUZ, unaryResult, unaryNote]);
@@ -1583,41 +1478,17 @@ export function ComplexPanel() {
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, ease: [0.4, 0, 0.2, 1] }}
-      className="w-full rounded-2xl border overflow-hidden"
-      style={{
-        background:
-          'linear-gradient(135deg, oklch(0.18 0.025 264 / 0.55), oklch(0.15 0.018 250 / 0.70))',
-        borderColor: 'oklch(0.65 0.22 264 / 0.20)',
-        boxShadow:
-          '0 0 40px oklch(0.55 0.27 264 / 0.10), 0 1px 0 oklch(0.80 0.10 264 / 0.06) inset',
-        backdropFilter: 'blur(12px)',
-      }}
+      className="w-full rounded-2xl border border-border bg-card overflow-hidden"
     >
       {/* Panel header */}
-      <div
-        className="flex items-center gap-3 px-6 py-4 border-b"
-        style={{ borderColor: 'oklch(0.65 0.22 264 / 0.15)' }}
-      >
-        <div
-          className="flex items-center justify-center size-10 rounded-xl"
-          style={{
-            background:
-              'linear-gradient(135deg, oklch(0.65 0.22 264 / 0.25), oklch(0.58 0.22 300 / 0.25))',
-            border: '1px solid oklch(0.65 0.22 264 / 0.30)',
-          }}
-        >
-          <span
-            className="text-2xl font-mono leading-none"
-            style={{ color: 'oklch(0.82 0.18 264)' }}
-            aria-hidden="true"
-          >
+      <div className="flex items-center gap-3 px-6 py-4 border-b border-border">
+        <div className="flex items-center justify-center size-10 rounded-xl border border-border bg-muted">
+          <span className="text-2xl font-mono leading-none text-foreground" aria-hidden="true">
             &#x2102;
           </span>
         </div>
         <div>
-          <h2 className="text-lg font-bold" style={{ color: 'oklch(0.90 0.10 264)' }}>
-            {t('title')}
-          </h2>
+          <h2 className="text-lg font-bold text-foreground">{t('title')}</h2>
           <p className="text-xs text-muted-foreground">{t('subtitle')}</p>
         </div>
       </div>
@@ -1625,19 +1496,12 @@ export function ComplexPanel() {
       {/* Tabs */}
       <div className="p-5">
         <Tabs defaultValue="binary">
-          <TabsList
-            className="grid w-full grid-cols-3 mb-6 p-1 rounded-xl"
-            style={{
-              background: 'oklch(0.12 0.02 250 / 0.6)',
-              border: '1px solid oklch(0.65 0.22 264 / 0.15)',
-            }}
-          >
+          <TabsList className="grid w-full grid-cols-3 mb-6 p-1 rounded-xl border border-border bg-muted">
             {(['binary', 'unary', 'history'] as const).map((tab) => (
               <TabsTrigger
                 key={tab}
                 value={tab}
                 className="rounded-lg text-sm transition-all duration-200 data-[state=active]:shadow-sm"
-                style={{}}
               >
                 {t(`tabs.${tab}`)}
               </TabsTrigger>
@@ -1655,12 +1519,7 @@ export function ComplexPanel() {
                   key={ex.description}
                   type="button"
                   onClick={() => loadBinaryExample(ex)}
-                  className="px-3 py-1 rounded-lg text-xs font-mono border transition-all duration-150 hover:scale-105"
-                  style={{
-                    background: 'oklch(0.65 0.22 264 / 0.08)',
-                    borderColor: 'oklch(0.65 0.22 264 / 0.25)',
-                    color: 'oklch(0.78 0.15 264)',
-                  }}
+                  className="px-3 py-1 rounded-lg text-xs font-mono border border-border bg-muted text-foreground transition-colors duration-150 hover:bg-background"
                 >
                   {ex.description}
                 </button>
@@ -1669,17 +1528,9 @@ export function ComplexPanel() {
 
             {/* Inputs grid */}
             <div className="grid gap-6 md:grid-cols-[1fr_auto_1fr]">
-              <div
-                className="p-4 rounded-xl border"
-                style={{
-                  background:
-                    'linear-gradient(135deg, oklch(0.16 0.03 264 / 0.4), oklch(0.14 0.02 250 / 0.3))',
-                  borderColor: 'oklch(0.65 0.22 264 / 0.20)',
-                }}
-              >
+              <div className="p-4 rounded-xl border border-border bg-muted">
                 <ComplexInput
                   label={Z1_LABEL}
-                  id="z1"
                   mode={z1Mode}
                   onModeChange={handleZ1ModeChange}
                   rectValue={z1Rect}
@@ -1699,7 +1550,6 @@ export function ComplexPanel() {
                   }}
                   parsed={parsedZ1}
                   error={z1Error}
-                  accentHue="264"
                 />
               </div>
 
@@ -1714,22 +1564,12 @@ export function ComplexPanel() {
                         setBinaryOp(op);
                         setBinaryResult(null);
                       }}
-                      className="size-10 rounded-lg text-lg font-bold transition-all duration-150 border"
-                      style={
+                      className={cn(
+                        'size-10 rounded-lg text-lg font-bold transition-colors duration-150 border',
                         binaryOp === op
-                          ? {
-                              background:
-                                'linear-gradient(135deg, oklch(0.55 0.27 264 / 0.25), oklch(0.58 0.22 300 / 0.20))',
-                              borderColor: 'oklch(0.65 0.22 264 / 0.60)',
-                              color: 'oklch(0.85 0.18 264)',
-                              boxShadow: '0 0 12px oklch(0.65 0.22 264 / 0.3)',
-                            }
-                          : {
-                              background: 'oklch(0.18 0.02 250 / 0.4)',
-                              borderColor: 'oklch(0.40 0.02 250 / 0.4)',
-                              color: 'var(--color-muted-foreground)',
-                            }
-                      }
+                          ? 'border-foreground bg-muted text-foreground'
+                          : 'border-border bg-background text-muted-foreground',
+                      )}
                       aria-label={t(`binaryOps.${op}`)}
                       aria-pressed={binaryOp === op}
                     >
@@ -1749,17 +1589,9 @@ export function ComplexPanel() {
                 </Button>
               </div>
 
-              <div
-                className="p-4 rounded-xl border"
-                style={{
-                  background:
-                    'linear-gradient(135deg, oklch(0.16 0.03 300 / 0.4), oklch(0.14 0.02 250 / 0.3))',
-                  borderColor: 'oklch(0.63 0.20 300 / 0.20)',
-                }}
-              >
+              <div className="p-4 rounded-xl border border-border bg-muted">
                 <ComplexInput
                   label={Z2_LABEL}
-                  id="z2"
                   mode={z2Mode}
                   onModeChange={handleZ2ModeChange}
                   rectValue={z2Rect}
@@ -1779,7 +1611,6 @@ export function ComplexPanel() {
                   }}
                   parsed={parsedZ2}
                   error={z2Error}
-                  accentHue="300"
                 />
               </div>
             </div>
@@ -1787,17 +1618,7 @@ export function ComplexPanel() {
             {/* Calculate button */}
             <button
               type="button"
-              className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-semibold text-sm transition-all duration-200 border hover:scale-[1.01] hover:-translate-y-0.5 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:translate-y-0"
-              style={{
-                background:
-                  parsedZ1 && parsedZ2
-                    ? 'linear-gradient(135deg, oklch(0.55 0.27 264), oklch(0.58 0.22 300))'
-                    : 'oklch(0.25 0.02 250)',
-                borderColor:
-                  parsedZ1 && parsedZ2 ? 'oklch(0.65 0.22 264 / 0.5)' : 'oklch(0.35 0.02 250)',
-                color: parsedZ1 && parsedZ2 ? 'oklch(1.0 0 0)' : 'oklch(0.45 0.02 250)',
-                boxShadow: parsedZ1 && parsedZ2 ? '0 0 20px oklch(0.55 0.27 264 / 0.35)' : 'none',
-              }}
+              className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-semibold text-sm transition-opacity duration-200 border border-foreground bg-foreground text-background disabled:opacity-40 disabled:cursor-not-allowed"
               onClick={handleBinaryCalculate}
               disabled={!parsedZ1 || !parsedZ2}
             >
@@ -1831,17 +1652,8 @@ export function ComplexPanel() {
                   transition={{ duration: 0.35 }}
                   className="space-y-5"
                 >
-                  <div
-                    className="rounded-xl border p-4"
-                    style={{
-                      background: 'oklch(0.14 0.02 250 / 0.5)',
-                      borderColor: 'oklch(0.65 0.22 264 / 0.15)',
-                    }}
-                  >
-                    <h3
-                      className="text-xs font-semibold mb-3 uppercase tracking-wider"
-                      style={{ color: 'oklch(0.68 0.10 264)' }}
-                    >
+                  <div className="rounded-xl border border-border bg-background p-4">
+                    <h3 className="text-xs font-semibold mb-3 uppercase tracking-wider text-muted-foreground">
                       {t('result.heading')}
                     </h3>
                     <ResultDisplay result={binaryResult} />
@@ -1863,12 +1675,7 @@ export function ComplexPanel() {
                   key={ex.op}
                   type="button"
                   onClick={() => loadUnaryExample(ex)}
-                  className="px-3 py-1 rounded-lg text-xs font-mono border transition-all duration-150 hover:scale-105"
-                  style={{
-                    background: 'oklch(0.58 0.22 300 / 0.08)',
-                    borderColor: 'oklch(0.63 0.20 300 / 0.25)',
-                    color: 'oklch(0.78 0.15 300)',
-                  }}
+                  className="px-3 py-1 rounded-lg text-xs font-mono border border-border bg-muted text-foreground transition-colors duration-150 hover:bg-background"
                 >
                   {ex.label ?? t('unaryExampleConjugate', { z: ex.z })}
                 </button>
@@ -1876,17 +1683,9 @@ export function ComplexPanel() {
             </div>
 
             {/* Input */}
-            <div
-              className="p-4 rounded-xl border"
-              style={{
-                background:
-                  'linear-gradient(135deg, oklch(0.16 0.03 264 / 0.4), oklch(0.14 0.02 250 / 0.3))',
-                borderColor: 'oklch(0.65 0.22 264 / 0.20)',
-              }}
-            >
+            <div className="p-4 rounded-xl border border-border bg-muted">
               <ComplexInput
                 label="z"
-                id="uz"
                 mode={uzMode}
                 onModeChange={handleUZModeChange}
                 rectValue={uzRect}
@@ -1906,7 +1705,6 @@ export function ComplexPanel() {
                 }}
                 parsed={parsedUZ}
                 error={uzError}
-                accentHue="264"
               />
             </div>
 
@@ -1924,22 +1722,12 @@ export function ComplexPanel() {
                       setUnaryOp(op);
                       setUnaryResult(null);
                     }}
-                    className="px-3 py-2 rounded-lg text-xs font-medium transition-all duration-150 border text-left"
-                    style={
+                    className={cn(
+                      'px-3 py-2 rounded-lg text-xs font-medium transition-colors duration-150 border text-left',
                       unaryOp === op
-                        ? {
-                            background:
-                              'linear-gradient(135deg, oklch(0.58 0.22 300 / 0.25), oklch(0.55 0.27 264 / 0.20))',
-                            borderColor: 'oklch(0.63 0.20 300 / 0.55)',
-                            color: 'oklch(0.85 0.16 300)',
-                            boxShadow: '0 0 10px oklch(0.63 0.20 300 / 0.25)',
-                          }
-                        : {
-                            background: 'oklch(0.18 0.02 250 / 0.4)',
-                            borderColor: 'oklch(0.35 0.02 250 / 0.4)',
-                            color: 'var(--color-muted-foreground)',
-                          }
-                    }
+                        ? 'border-foreground bg-muted text-foreground'
+                        : 'border-border bg-background text-muted-foreground',
+                    )}
                     aria-pressed={unaryOp === op}
                   >
                     {t(`unaryOps.${op}`)}
@@ -1951,15 +1739,7 @@ export function ComplexPanel() {
             {/* Calculate button */}
             <button
               type="button"
-              className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-semibold text-sm transition-all duration-200 border hover:scale-[1.01] hover:-translate-y-0.5 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:translate-y-0"
-              style={{
-                background: parsedUZ
-                  ? 'linear-gradient(135deg, oklch(0.58 0.22 300), oklch(0.55 0.27 264))'
-                  : 'oklch(0.25 0.02 250)',
-                borderColor: parsedUZ ? 'oklch(0.63 0.20 300 / 0.5)' : 'oklch(0.35 0.02 250)',
-                color: parsedUZ ? 'oklch(1.0 0 0)' : 'oklch(0.45 0.02 250)',
-                boxShadow: parsedUZ ? '0 0 20px oklch(0.58 0.22 300 / 0.35)' : 'none',
-              }}
+              className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-semibold text-sm transition-opacity duration-200 border border-foreground bg-foreground text-background disabled:opacity-40 disabled:cursor-not-allowed"
               onClick={handleUnaryCalculate}
               disabled={!parsedUZ}
             >
@@ -1993,26 +1773,12 @@ export function ComplexPanel() {
                   transition={{ duration: 0.35 }}
                   className="space-y-5"
                 >
-                  <div
-                    className="rounded-xl border p-4"
-                    style={{
-                      background: 'oklch(0.14 0.02 250 / 0.5)',
-                      borderColor: 'oklch(0.63 0.20 300 / 0.15)',
-                    }}
-                  >
-                    <h3
-                      className="text-xs font-semibold mb-3 uppercase tracking-wider"
-                      style={{ color: 'oklch(0.68 0.10 300)' }}
-                    >
+                  <div className="rounded-xl border border-border bg-background p-4">
+                    <h3 className="text-xs font-semibold mb-3 uppercase tracking-wider text-muted-foreground">
                       {t('result.heading')}
                     </h3>
                     {unaryNote && (
-                      <p
-                        className="mb-3 font-mono text-sm"
-                        style={{ color: 'oklch(0.85 0.15 30)' }}
-                      >
-                        {unaryNote}
-                      </p>
+                      <p className="mb-3 font-mono text-sm text-foreground">{unaryNote}</p>
                     )}
                     <ResultDisplay result={unaryResult} />
                   </div>
@@ -2028,18 +1794,8 @@ export function ComplexPanel() {
           <TabsContent value="history" className="space-y-3">
             {history.length === 0 ? (
               <div className="text-center py-16 text-muted-foreground">
-                <div
-                  className="size-16 rounded-2xl mx-auto mb-4 flex items-center justify-center"
-                  style={{
-                    background: 'oklch(0.65 0.22 264 / 0.08)',
-                    border: '1px solid oklch(0.65 0.22 264 / 0.15)',
-                  }}
-                >
-                  <span
-                    className="text-3xl font-mono"
-                    style={{ color: 'oklch(0.55 0.10 264)' }}
-                    aria-hidden="true"
-                  >
+                <div className="size-16 rounded-2xl mx-auto mb-4 flex items-center justify-center border border-border bg-muted">
+                  <span className="text-3xl font-mono text-muted-foreground" aria-hidden="true">
                     &#x2102;
                   </span>
                 </div>
@@ -2069,20 +1825,12 @@ export function ComplexPanel() {
                       initial={{ opacity: 0, x: -12 }}
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ duration: 0.25, delay: idx * 0.02 }}
-                      className="rounded-xl border p-3 transition-colors duration-150"
-                      style={{
-                        background:
-                          'linear-gradient(135deg, oklch(0.16 0.025 264 / 0.3), oklch(0.14 0.015 250 / 0.4))',
-                        borderColor: 'oklch(0.65 0.22 264 / 0.15)',
-                      }}
+                      className="rounded-xl border border-border bg-muted p-3"
                     >
                       <p className="text-xs font-mono text-muted-foreground mb-1.5 truncate">
                         {describeOperation(entry.operation)}
                       </p>
-                      <p
-                        className="text-sm font-mono font-bold"
-                        style={{ color: 'oklch(0.85 0.15 264)' }}
-                      >
+                      <p className="text-sm font-mono font-bold text-foreground">
                         = {entry.result.rectangular}
                       </p>
                       <p className="text-xs text-muted-foreground mt-0.5">
@@ -2097,27 +1845,14 @@ export function ComplexPanel() {
         </Tabs>
 
         {/* Reference card */}
-        <details
-          className="text-sm rounded-xl border mt-4 overflow-hidden"
-          style={{
-            background: 'oklch(0.14 0.018 250 / 0.5)',
-            borderColor: 'oklch(0.65 0.22 264 / 0.15)',
-          }}
-        >
-          <summary
-            className="cursor-pointer font-semibold px-4 py-3 transition-colors hover:text-primary select-none"
-            style={{ color: 'oklch(0.78 0.12 264)' }}
-          >
+        <details className="text-sm rounded-xl border border-border bg-muted mt-4 overflow-hidden">
+          <summary className="cursor-pointer font-semibold px-4 py-3 text-foreground select-none">
             {t('reference.title')}
           </summary>
-          <div
-            className="px-4 pb-4 space-y-3 border-t pt-3"
-            style={{ borderColor: 'oklch(0.65 0.22 264 / 0.12)' }}
-          >
+          <div className="px-4 pb-4 space-y-3 border-t border-border pt-3">
             <div className="grid sm:grid-cols-2 gap-4">
               {[
                 {
-                  hue: '264',
                   title: t('reference.forms.title'),
                   items: [
                     t('reference.forms.rectangular'),
@@ -2126,7 +1861,6 @@ export function ComplexPanel() {
                   ],
                 },
                 {
-                  hue: '300',
                   title: t('reference.identities.title'),
                   items: [
                     'i² = −1',
@@ -2136,7 +1870,6 @@ export function ComplexPanel() {
                   ],
                 },
                 {
-                  hue: '155',
                   title: t('reference.arithmetic.title'),
                   items: [
                     t('reference.arithmetic.add'),
@@ -2145,24 +1878,18 @@ export function ComplexPanel() {
                   ],
                 },
                 {
-                  hue: '30',
                   title: t('reference.conjugate.title'),
                   items: ['z̄ of a+bi = a−bi', 'z·z̄ = |z|²', 'arg(z) ∈ (−π, π] = (−180°, 180°]'],
                 },
-              ].map(({ hue, title, items }) => (
-                <div key={hue}>
-                  <p
-                    className="font-semibold mb-1 text-xs"
-                    style={{ color: `oklch(0.78 0.15 ${hue})` }}
-                  >
-                    {title}
-                  </p>
+              ].map(({ title, items }) => (
+                <div key={title}>
+                  <p className="font-semibold mb-1 text-xs text-foreground">{title}</p>
                   <ul className="text-xs space-y-1 text-muted-foreground">
                     {items.map((item) => (
                       <li key={item} className="flex items-start gap-1.5">
                         <span
-                          className="mt-1.5 size-1 rounded-full shrink-0"
-                          style={{ background: `oklch(0.65 0.15 ${hue} / 0.7)` }}
+                          className="mt-1.5 size-1 rounded-full shrink-0 bg-muted-foreground"
+                          aria-hidden="true"
                         />
                         {item}
                       </li>

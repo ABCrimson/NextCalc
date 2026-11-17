@@ -200,7 +200,6 @@ export function InstallPWA() {
           disabled={isInstalling}
           size="lg"
           className="w-full bg-white text-primary hover:bg-white/90 shadow-md font-semibold"
-          aria-label={t('installAriaLabel')}
           aria-describedby="install-pwa-description"
         >
           <Download className="mr-2 size-5" aria-hidden="true" />

@@ -1,6 +1,6 @@
 'use client';
 
-import { astToLatex, type ExpressionNode, evaluate } from '@nextcalc/math-engine';
+import { astToLatex, evaluate } from '@nextcalc/math-engine';
 import type { SolutionStep } from '@nextcalc/math-engine/symbolic';
 import { AlertCircle, Check, ChevronDown, ChevronUp, Copy, Info, ListOrdered } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
@@ -170,8 +170,9 @@ interface StepCardProps {
  */
 function StepCard({ step, index, isExpanded, onToggle, isFinal }: StepCardProps) {
   const t = useTranslations('symbolicPanel');
-  const headerId = useId();
-  const bodyId = useId();
+  const uid = useId();
+  const headerId = `${uid}-header`;
+  const bodyId = `${uid}-body`;
 
   return (
     <m.div
@@ -191,7 +192,7 @@ function StepCard({ step, index, isExpanded, onToggle, isFinal }: StepCardProps)
         type="button"
         onClick={onToggle}
         aria-expanded={isExpanded}
-        aria-controls={bodyId}
+        aria-controls={isExpanded ? bodyId : undefined}
         className={cn(
           'w-full flex items-start gap-3 px-4 py-3 text-left',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
@@ -501,6 +502,7 @@ type Operation = 'differentiate' | 'integrate';
  */
 export function SymbolicPanel() {
   const t = useTranslations('symbolicPanel');
+  const uid = useId();
   const [expression, setExpression] = useState('x^2 + sin(x)');
   const [variable, setVariable] = useState('x');
   const [result, setResult] = useState<string | null>(null);
@@ -577,10 +579,12 @@ export function SymbolicPanel() {
       setSteps(solution.steps.map(toRenderedStep));
       setStepsTimeMs(elapsed);
 
-      // The final answer is the one the steps arrive at
-      const { answer } = solution;
+      // The final answer is the one the steps arrive at; derivatives and
+      // integrals always answer with an expression
       const answerLatex = astToLatex(
-        typeof answer === 'number' || Array.isArray(answer) ? quick : (answer as ExpressionNode),
+        solution.problemType === ProblemType.Equation || solution.problemType === ProblemType.Limit
+          ? quick
+          : solution.answer,
       );
       setFinalLatex(
         operation === 'differentiate'
@@ -697,7 +701,7 @@ export function SymbolicPanel() {
       size="sm"
       onClick={() => setShowSteps((v) => !v)}
       aria-expanded={showSteps}
-      aria-controls="symbolic-steps-panel"
+      aria-controls={showSteps ? `${uid}-steps` : undefined}
       className="gap-2"
     >
       <ListOrdered className="size-4" aria-hidden="true" />
@@ -709,7 +713,7 @@ export function SymbolicPanel() {
     <AnimatePresence initial={false}>
       {showSteps && (
         <m.div
-          id="symbolic-steps-panel"
+          id={`${uid}-steps`}
           key="steps"
           initial={{ opacity: 0, height: 0 }}
           animate={{ opacity: 1, height: 'auto' }}
@@ -756,11 +760,11 @@ export function SymbolicPanel() {
           {/* Input section */}
           <div className="space-y-4">
             <div>
-              <Label htmlFor="expression" className="text-base">
+              <Label htmlFor={`${uid}-expression`} className="text-base">
                 {t('functionLabel', { variable: effectiveVariable })}
               </Label>
               <Input
-                id="expression"
+                id={`${uid}-expression`}
                 value={expression}
                 onChange={(e) => {
                   setExpression(e.target.value);
@@ -769,19 +773,19 @@ export function SymbolicPanel() {
                 }}
                 placeholder="x^2 + sin(x)"
                 className="font-mono mt-2"
-                aria-describedby="expression-help"
+                aria-describedby={`${uid}-expression-help`}
               />
-              <p id="expression-help" className="text-xs text-muted-foreground mt-1">
+              <p id={`${uid}-expression-help`} className="text-xs text-muted-foreground mt-1">
                 {t('expressionHelp')}
               </p>
             </div>
 
             <div className="flex items-center gap-4">
-              <Label htmlFor="variable" className="text-base">
+              <Label htmlFor={`${uid}-variable`} className="text-base">
                 {t('withRespectTo')}
               </Label>
               <Input
-                id="variable"
+                id={`${uid}-variable`}
                 value={variable}
                 onChange={(e) => {
                   setVariable(e.target.value);
@@ -798,7 +802,6 @@ export function SymbolicPanel() {
               onClick={handleDifferentiate}
               className="w-full"
               disabled={isCalculating || !expression.trim()}
-              aria-label={t('derivativeAriaLabel', { expression, variable: effectiveVariable })}
             >
               {isCalculating
                 ? t('calculating')
@@ -918,11 +921,11 @@ export function SymbolicPanel() {
           {/* Input section */}
           <div className="space-y-4">
             <div>
-              <Label htmlFor="expression-int" className="text-base">
+              <Label htmlFor={`${uid}-expression-int`} className="text-base">
                 {t('integrandLabel', { variable: effectiveVariable })}
               </Label>
               <Input
-                id="expression-int"
+                id={`${uid}-expression-int`}
                 value={expression}
                 onChange={(e) => {
                   setExpression(e.target.value);
@@ -931,19 +934,19 @@ export function SymbolicPanel() {
                 }}
                 placeholder="x^2 + sin(x)"
                 className="font-mono mt-2"
-                aria-describedby="expression-int-help"
+                aria-describedby={`${uid}-expression-int-help`}
               />
-              <p id="expression-int-help" className="text-xs text-muted-foreground mt-1">
+              <p id={`${uid}-expression-int-help`} className="text-xs text-muted-foreground mt-1">
                 {t('integrandHelp')}
               </p>
             </div>
 
             <div className="flex items-center gap-4">
-              <Label htmlFor="variable-int" className="text-base">
+              <Label htmlFor={`${uid}-variable-int`} className="text-base">
                 {t('withRespectTo')}
               </Label>
               <Input
-                id="variable-int"
+                id={`${uid}-variable-int`}
                 value={variable}
                 onChange={(e) => {
                   setVariable(e.target.value);
@@ -960,7 +963,6 @@ export function SymbolicPanel() {
               onClick={handleIntegrate}
               className="w-full"
               disabled={isCalculating || !expression.trim()}
-              aria-label={t('integralAriaLabel', { expression, variable: effectiveVariable })}
             >
               {isCalculating
                 ? t('calculating')

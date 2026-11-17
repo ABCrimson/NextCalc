@@ -20,9 +20,16 @@ function ruleIds(steps: ReadonlyArray<SolutionStep>): ReadonlyArray<TraceRuleId 
   return steps.map((s) => s.ruleId);
 }
 
-function numericValues(answer: unknown): number[] {
-  const solutions = answer as ReadonlyArray<Solution>;
-  return solutions
+/** The roots of an equation whose answer is a root set. */
+function roots(solution: StepSolution): readonly Solution[] {
+  if (solution.problemType !== ProblemType.Equation || solution.answer.kind !== 'set') {
+    throw new Error('expected an equation answered by a root set');
+  }
+  return solution.answer.roots;
+}
+
+function numericValues(solution: StepSolution): number[] {
+  return roots(solution)
     .map((s) => s.value)
     .filter((v): v is number => typeof v === 'number')
     .sort((a, b) => a - b);
@@ -47,7 +54,7 @@ describe('solveWithSteps — ruleId tagging', () => {
     expect(ids).toContain('linear.divide');
     expect(ids).toContain('answer.single');
 
-    expect(numericValues(solution.answer)).toEqual([2]);
+    expect(numericValues(solution)).toEqual([2]);
   });
 
   it("traces factoring for 'x^2 + 5*x + 6 = 0'", () => {
@@ -61,7 +68,7 @@ describe('solveWithSteps — ruleId tagging', () => {
     expect(ids).toContain('quadratic.solveFactors');
     expect(ids).toContain('answer.multiple');
 
-    expect(numericValues(solution.answer)).toEqual([-3, -2]);
+    expect(numericValues(solution)).toEqual([-3, -2]);
   });
 
   it("traces the quadratic formula for 'x^2 - 3*x + 1 = 0'", () => {
@@ -73,7 +80,7 @@ describe('solveWithSteps — ruleId tagging', () => {
     // Irrational roots — factoring must NOT be claimed
     expect(ids).not.toContain('quadratic.factor');
 
-    const values = numericValues(solution.answer);
+    const values = numericValues(solution);
     expect(values[0]).toBeCloseTo((3 - Math.sqrt(5)) / 2, 8);
     expect(values[1]).toBeCloseTo((3 + Math.sqrt(5)) / 2, 8);
   });
@@ -84,7 +91,8 @@ describe('solveWithSteps — ruleId tagging', () => {
     const ids = ruleIds(solution.steps);
     expect(ids).toContain('quadratic.complexRoots');
 
-    const solutions = solution.answer as ReadonlyArray<Solution>;
+    const solutions = roots(solution);
+    expect(solution.answer).toMatchObject({ kind: 'set', complete: true });
     expect(solutions).toHaveLength(2);
     expect(solutions[0]?.value).toBeInstanceOf(Complex);
   });
@@ -102,7 +110,7 @@ describe('solveWithSteps — rational equations', () => {
     // Root 2.5 does not zero the denominator — nothing is extraneous
     expect(ids).not.toContain('rational.extraneousExcluded');
 
-    expect(numericValues(solution.answer)).toEqual([2.5]);
+    expect(numericValues(solution)).toEqual([2.5]);
   });
 
   it("excludes the extraneous root of 'x/(x - 2) - 2/(x - 2) = 0'", () => {
@@ -117,7 +125,7 @@ describe('solveWithSteps — rational equations', () => {
     const excluded = solution.steps.find((s) => s.ruleId === 'rational.extraneousExcluded');
     expect(excluded?.params?.['root']).toBe('2');
 
-    expect(solution.answer).toEqual([]);
+    expect(solution.answer).toEqual({ kind: 'none' });
   });
 });
 
@@ -153,7 +161,7 @@ describe('limitWithSteps', () => {
     const solution = limitWithSteps('sin(x)/x', 'x', { point: 0 });
 
     expect(solution.problemType).toBe('Limit');
-    expect(solution.answer).toBe(1);
+    expect(solution.answer).toMatchObject({ kind: 'finite', value: 1 });
 
     const ids = ruleIds(solution.steps);
     expect(ids).toContain('limit.setup');
@@ -164,7 +172,7 @@ describe('limitWithSteps', () => {
   it("resolves (exp(x) - 1)/x at 0 via L'Hôpital with a differentiate step", () => {
     const solution = limitWithSteps('(exp(x) - 1)/x', 'x', { point: 0 });
 
-    expect(solution.answer).toBe(1);
+    expect(solution.answer).toMatchObject({ kind: 'finite', value: 1 });
 
     const ids = ruleIds(solution.steps);
     expect(ids).toContain('limit.lhopital');
@@ -175,13 +183,13 @@ describe('limitWithSteps', () => {
   it('resolves x^2 + 1 at 2 by direct substitution', () => {
     const solution = limitWithSteps('x^2 + 1', 'x', { point: 2 });
 
-    expect(solution.answer).toBe(5);
+    expect(solution.answer).toMatchObject({ kind: 'finite', value: 5 });
     expect(ruleIds(solution.steps)).toContain('limit.direct');
   });
 
   it('resolves 1/x at infinity to 0', () => {
     const solution = limitWithSteps('1/x', 'x', { point: 'infinity' });
-    expect(solution.answer).toBe(0);
+    expect(solution.answer).toMatchObject({ kind: 'finite', value: 0 });
   });
 
   it('marks steps with the Limit category and \\lim LaTeX notation', () => {
@@ -202,15 +210,16 @@ describe('limitWithSteps', () => {
   it('renders one-sided limits with a direction superscript', () => {
     const solution = limitWithSteps('x^2 + 1', 'x', { point: 2, direction: 'right' });
     expect(solution.steps[0]?.latex).toContain('2^{+}');
-    expect(solution.answer).toBe(5);
+    expect(solution.answer).toMatchObject({ kind: 'finite', value: 5 });
   });
 });
 
 /** Value of an expression answer at the given variables. */
-function answerAt(answer: StepSolution['answer'], variables: Record<string, number>): number {
-  if (typeof answer === 'number') return answer;
-  if (!('type' in answer)) return Number.NaN;
-  const result = evaluate(answer, { variables, mode: 'approximate' });
+function answerAt(solution: StepSolution, variables: Record<string, number>): number {
+  if (solution.problemType === ProblemType.Equation || solution.problemType === ProblemType.Limit) {
+    return Number.NaN;
+  }
+  const result = evaluate(solution.answer, { variables, mode: 'approximate' });
   return result.success ? Number(result.value) : Number.NaN;
 }
 
@@ -223,7 +232,7 @@ describe('solveWithSteps — Integral mode', () => {
     expect(final?.category).toBe(StepCategory.FinalAnswer);
     expect(final?.latex).toMatch(/\+ C$/);
     // F(x) = x^3/3 + 3x^2/2, so F(2) - F(1) = 7/3 + 9/2
-    const definite = answerAt(solution.answer, { x: 2 }) - answerAt(solution.answer, { x: 1 });
+    const definite = answerAt(solution, { x: 2 }) - answerAt(solution, { x: 1 });
     expect(definite).toBeCloseTo(7 / 3 + 9 / 2, 12);
   });
 
@@ -231,13 +240,13 @@ describe('solveWithSteps — Integral mode', () => {
     const solution = solveWithSteps('∫ sin(t) dt');
     expect(solution.problemType).toBe(ProblemType.Integral);
     expect(solution.steps[0]?.latex).toContain('dt');
-    expect(answerAt(solution.answer, { t: 0.7 })).toBeCloseTo(-Math.cos(0.7), 12);
+    expect(answerAt(solution, { t: 0.7 })).toBeCloseTo(-Math.cos(0.7), 12);
   });
 
   it('integrates with an explicit ProblemType.Integral and a unary minus integrand', () => {
     const solution = solveWithSteps('-exp(-x)', ProblemType.Integral);
     expect(solution.problemType).toBe(ProblemType.Integral);
-    expect(answerAt(solution.answer, { x: 0.4 })).toBeCloseTo(Math.exp(-0.4), 12);
+    expect(answerAt(solution, { x: 0.4 })).toBeCloseTo(Math.exp(-0.4), 12);
   });
 });
 
@@ -246,7 +255,7 @@ describe('solveWithSteps — d/dt', () => {
     const solution = solveWithSteps('d/dt t^3 + x*t');
     expect(solution.problemType).toBe(ProblemType.Derivative);
     // d/dt = 3t^2 + x; at t = 2, x = 5 that is 17
-    expect(answerAt(solution.answer, { t: 2, x: 5 })).toBeCloseTo(17, 12);
+    expect(answerAt(solution, { t: 2, x: 5 })).toBeCloseTo(17, 12);
     expect(solution.steps.some((s) => s.category === StepCategory.Differentiation)).toBe(true);
   });
 });

@@ -430,3 +430,51 @@ describe('UnifiedGraphRenderer simulation state', () => {
     expect(first[1]).toBeLessThanOrEqual(550);
   });
 });
+
+describe('UnifiedGraphRenderer frontier nodes', () => {
+  it('strokes a frontier node with a dash and resets the dash afterwards', () => {
+    const setLineDash = vi.fn();
+    const ctx = makeContextStub();
+    Object.defineProperty(ctx, 'setLineDash', { value: setLineDash });
+    getContextSpy.mockImplementation((kind: string) => (kind === '2d' ? ctx : null));
+    render(
+      <UnifiedGraphRenderer
+        nodes={[
+          { id: 'A', label: 'A', x: 100, y: 100, state: 'frontier' },
+          { id: 'B', label: 'B', x: 300, y: 100, state: 'unvisited' },
+        ]}
+        edges={[]}
+        config={{ enablePhysics: false }}
+        showParticles={false}
+      />,
+    );
+    act(() => {
+      flushFrames(5);
+    });
+    expect(setLineDash).toHaveBeenCalledWith([4, 3]);
+    expect(setLineDash).toHaveBeenCalledWith([]);
+    const dashCalls = setLineDash.mock.calls.filter(([pattern]) => pattern.length > 0);
+    const resetCalls = setLineDash.mock.calls.filter(([pattern]) => pattern.length === 0);
+    // One dashed stroke per frame, and every dash is reset before the next node.
+    expect(resetCalls.length).toBe(dashCalls.length);
+  });
+
+  it('never dashes a graph without frontier nodes', () => {
+    const setLineDash = vi.fn();
+    const ctx = makeContextStub();
+    Object.defineProperty(ctx, 'setLineDash', { value: setLineDash });
+    getContextSpy.mockImplementation((kind: string) => (kind === '2d' ? ctx : null));
+    render(
+      <UnifiedGraphRenderer
+        nodes={NODES}
+        edges={[]}
+        config={{ enablePhysics: false }}
+        showParticles={false}
+      />,
+    );
+    act(() => {
+      flushFrames(5);
+    });
+    expect(setLineDash).not.toHaveBeenCalled();
+  });
+});

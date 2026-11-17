@@ -29,6 +29,7 @@
 
 'use client';
 
+import { parseStoredWorksheetCells, type WorksheetCell } from '@nextcalc/types';
 import { print } from 'graphql';
 import { useCallback, useEffect, useRef } from 'react';
 import { WORKSHEET_SYNC_QUERY, WORKSHEET_UPDATED_SUBSCRIPTION } from '@/lib/graphql/operations';
@@ -41,7 +42,7 @@ import {
   useCollabActions,
   useCollabStore,
 } from '@/lib/stores/collab-store';
-import { useWorksheetStore, type WorksheetCell } from '@/lib/stores/worksheet-store';
+import { useWorksheetStore } from '@/lib/stores/worksheet-store';
 
 // ---------------------------------------------------------------------------
 // Protocol types
@@ -345,7 +346,10 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
       // Skip if we already applied this (or a newer) remote revision.
       if (incomingUpdatedAt <= lastRemoteUpdatedAtRef.current) return false;
 
-      if (!Array.isArray(updated.content)) return false;
+      // The server row is untrusted input: decode and validate it like
+      // loadWorksheet does, and drop a revision that fails the cell schema.
+      const parsed = parseStoredWorksheetCells(updated.content);
+      if (!parsed.success) return false;
 
       const localStore = useWorksheetStore.getState();
       // LWW: only adopt the remote snapshot when it is strictly newer locally.
@@ -355,11 +359,10 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
         return false;
       }
 
-      const cells = updated.content as WorksheetCell[];
       localStore.hydrate({
         worksheetId: updated.id,
         title: updated.title,
-        cells,
+        cells: parsed.data,
         version: version ?? localStore.version,
       });
       lastRemoteUpdatedAtRef.current = incomingUpdatedAt;

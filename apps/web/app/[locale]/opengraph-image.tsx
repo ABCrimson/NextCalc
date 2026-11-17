@@ -1,13 +1,18 @@
 import { ImageResponse } from 'next/og';
-import { hasLocale } from 'next-intl';
-import { getTranslations } from 'next-intl/server';
-import { routing } from '@/i18n/routing';
+import { createTranslator, hasLocale } from 'next-intl';
+import { type Locale, routing } from '@/i18n/routing';
 
 /**
  * Dynamic Open Graph image for NextCalc Pro.
  *
  * Generates a 1200x630 branded OG image using Next.js ImageResponse API.
- * Gradient stops are sRGB hex: #2563EB is oklch(0.546 0.215 263), #3B82F6 is oklch(0.623 0.188 260).
+ * Every colour is sRGB (hex or rgba) because Satori's colour parser does not read oklch():
+ * #2563EB (rgb(37, 99, 235)) is oklch(0.546 0.215 263), #3B82F6 is oklch(0.623 0.188 260).
+ * Satori renders onto a flat background, so no backdrop filters are used.
+ *
+ * Next calls generateImageMetadata outside next-intl's request scope, where
+ * `getTranslations` from next-intl/server throws, so both functions translate with
+ * `createTranslator` over the locale's own `og` messages.
  *
  * @see https://nextjs.org/docs/app/api-reference/file-conventions/metadata/opengraph-image
  */
@@ -15,16 +20,33 @@ import { routing } from '@/i18n/routing';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
+const ogMessages = {
+  en: async () => (await import('../../messages/en.json')).default.og,
+  ru: async () => (await import('../../messages/ru.json')).default.og,
+  es: async () => (await import('../../messages/es.json')).default.og,
+  uk: async () => (await import('../../messages/uk.json')).default.og,
+  de: async () => (await import('../../messages/de.json')).default.og,
+  fr: async () => (await import('../../messages/fr.json')).default.og,
+  ja: async () => (await import('../../messages/ja.json')).default.og,
+  zh: async () => (await import('../../messages/zh.json')).default.og,
+} satisfies Record<Locale, () => Promise<Record<string, string>>>;
+
+async function ogTranslator(requested: string) {
+  const locale = hasLocale(routing.locales, requested) ? requested : routing.defaultLocale;
+  return createTranslator({
+    locale,
+    messages: { og: await ogMessages[locale]() },
+    namespace: 'og',
+  });
+}
+
 export async function generateImageMetadata({ params }: { params: { locale: string } }) {
-  const locale = hasLocale(routing.locales, params.locale) ? params.locale : routing.defaultLocale;
-  const t = await getTranslations({ locale, namespace: 'og' });
+  const t = await ogTranslator(params.locale);
   return [{ id: 'default', alt: `NextCalc Pro - ${t('tagline')}`, size, contentType }];
 }
 
 export default async function OGImage({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale: requested } = await params;
-  const locale = hasLocale(routing.locales, requested) ? requested : routing.defaultLocale;
-  const t = await getTranslations({ locale, namespace: 'og' });
+  const t = await ogTranslator((await params).locale);
   const features = [t('pillSymbolic'), t('pillGpu'), t('pillWasm'), t('pillCas')];
 
   return new ImageResponse(
@@ -118,7 +140,7 @@ export default async function OGImage({ params }: { params: Promise<{ locale: st
             borderRadius: '22px',
             background: 'linear-gradient(135deg, #2563EB 0%, #7C3AED 100%)',
             marginBottom: '32px',
-            boxShadow: '0 8px 32px oklch(0.5461 0.2152 262.88 / 0.4), 0 0 0 1px oklch(1 0 0 / 0.1)',
+            boxShadow: '0 8px 32px rgba(37, 99, 235, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.1)',
           }}
         >
           <div
@@ -189,7 +211,6 @@ export default async function OGImage({ params }: { params: Promise<{ locale: st
                 fontSize: '18px',
                 fontWeight: 500,
                 color: 'rgba(255, 255, 255, 0.85)',
-                backdropFilter: 'blur(8px)',
               }}
             >
               {feature}

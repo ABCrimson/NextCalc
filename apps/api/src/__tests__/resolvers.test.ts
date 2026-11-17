@@ -96,7 +96,7 @@ const mockWorksheet = {
   id: 'ws1',
   title: 'My Worksheet',
   description: 'A test worksheet',
-  content: { cells: [] },
+  content: [],
   visibility: 'PRIVATE' as const,
   folderId: null,
   userId: 'user1',
@@ -668,7 +668,7 @@ describe('Worksheet Resolvers', () => {
       await expect(
         worksheetResolvers.Mutation.createWorksheet(
           null,
-          { input: { title: 'Test', content: {} } },
+          { input: { title: 'Test', content: [] } },
           anonContext(),
         ),
       ).rejects.toThrow('must be signed in');
@@ -680,9 +680,10 @@ describe('Worksheet Resolvers', () => {
       prisma.worksheet.findMany.mockResolvedValue([]);
       const ctx = userContext(prisma);
 
+      const content = [{ id: 'c1', kind: 'text', content: '# Notes', createdAt: 1, updatedAt: 1 }];
       const result = await worksheetResolvers.Mutation.createWorksheet(
         null,
-        { input: { title: 'New Worksheet', content: { cells: [] } } },
+        { input: { title: 'New Worksheet', content } },
         ctx,
       );
       expect(result).toEqual(mockWorksheet);
@@ -690,6 +691,7 @@ describe('Worksheet Resolvers', () => {
         expect.objectContaining({
           data: expect.objectContaining({
             title: 'New Worksheet',
+            content,
             userId: 'user1',
             visibility: 'PRIVATE',
           }),
@@ -706,7 +708,7 @@ describe('Worksheet Resolvers', () => {
       await expect(
         worksheetResolvers.Mutation.createWorksheet(
           null,
-          { input: { title: 'X', content: { cells: [] }, folderId: CUID_FOLDER1 } },
+          { input: { title: 'X', content: [], folderId: CUID_FOLDER1 } },
           ctx,
         ),
       ).rejects.toThrow('not found');
@@ -720,7 +722,7 @@ describe('Worksheet Resolvers', () => {
       await expect(
         worksheetResolvers.Mutation.createWorksheet(
           null,
-          { input: { title: 'X', content: { cells: [] }, folderId: CUID_FOLDER2 } },
+          { input: { title: 'X', content: [], folderId: CUID_FOLDER2 } },
           ctx,
         ),
       ).rejects.toThrow('not found');
@@ -1523,17 +1525,17 @@ describe('Calculation Resolvers', () => {
       await expect(
         calculationResolvers.Mutation.saveCalculation(
           null,
-          { input: { expression: '1+1' } },
+          { input: { expression: '1+1', result: '2' } },
           anonContext(),
         ),
       ).rejects.toThrow('must be signed in');
     });
 
-    it('evaluates the expression and returns a saved calculation object', async () => {
+    it('stores the displayed result and returns a saved calculation object', async () => {
       const ctx = userContext();
       const result = await calculationResolvers.Mutation.saveCalculation(
         null,
-        { input: { expression: '4 * 4' } },
+        { input: { expression: '4 * 4', result: '16' } },
         ctx,
       );
       expect(result.result).toBe('16');
@@ -1542,11 +1544,15 @@ describe('Calculation Resolvers', () => {
       expect(result.id).toMatch(/^calc_/);
     });
 
-    it('throws a Calculation error when expression is invalid', async () => {
+    it('throws a validation error when the result is empty', async () => {
       const ctx = userContext();
       await expect(
-        calculationResolvers.Mutation.saveCalculation(null, { input: { expression: '???' } }, ctx),
-      ).rejects.toThrow('Calculation error');
+        calculationResolvers.Mutation.saveCalculation(
+          null,
+          { input: { expression: '4 * 4', result: '' } },
+          ctx,
+        ),
+      ).rejects.toMatchObject({ extensions: { code: 'BAD_USER_INPUT' } });
     });
   });
 

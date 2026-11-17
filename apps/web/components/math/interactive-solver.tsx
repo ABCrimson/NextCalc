@@ -311,7 +311,6 @@ export function InteractiveSolver({
                   disabled={!answer.trim() || (answerChecked && isCorrect) || isSubmitting}
                   aria-busy={isSubmitting}
                   className="flex-1 sm:flex-none"
-                  aria-label={t('checkAnswerAria')}
                 >
                   <CheckCircle2 className="size-4 mr-2" />
                   {isSubmitting ? t('checking') : t('checkAnswer')}
@@ -660,7 +659,7 @@ function HintCard({ hint, index, isRevealed, onReveal, disabled }: HintCardProps
             onClick={onReveal}
             disabled={disabled}
             className="w-full"
-            aria-label={t('revealHintAria', { number: index + 1 })}
+            aria-description={t('revealHintAria', { number: index + 1 })}
           >
             <Eye className="size-3 mr-2" />
             {t('revealHint')}

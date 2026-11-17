@@ -5,6 +5,7 @@
  * errors only to admins.
  */
 
+import { buildASTSchema, parse, validate } from 'graphql';
 import { evaluate } from 'mathjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,6 +19,7 @@ vi.mock('../../lib/cache', () => ({
 }));
 
 import type { GraphQLContext } from '../../lib/context';
+import { typeDefs } from '../schema';
 import { calculationResolvers, MAX_RESULT_ELEMENTS } from './calculation';
 
 const user = (role: 'USER' | 'ADMIN') =>
@@ -215,7 +217,7 @@ describe('Query.calculate rate bucket', () => {
   });
 });
 
-describe('Mutation.saveCalculation validation', () => {
+describe('Mutation.saveCalculation', () => {
   const create = vi.fn();
   const saveContext = () =>
     ({
@@ -240,7 +242,7 @@ describe('Mutation.saveCalculation validation', () => {
     await expect(
       calculationResolvers.Mutation.saveCalculation(
         null,
-        { input: { expression: '1+1', mode: 'bogus' } },
+        { input: { expression: '1+1', result: '2', mode: 'bogus' } },
         saveContext(),
       ),
     ).rejects.toMatchObject({ extensions: { code: 'BAD_USER_INPUT' } });
@@ -251,7 +253,7 @@ describe('Mutation.saveCalculation validation', () => {
     await expect(
       calculationResolvers.Mutation.saveCalculation(
         null,
-        { input: { expression: '1+1', latex: 'x'.repeat(10001) } },
+        { input: { expression: '1+1', result: '2', latex: 'x'.repeat(10001) } },
         saveContext(),
       ),
     ).rejects.toMatchObject({ extensions: { code: 'BAD_USER_INPUT' } });
@@ -261,7 +263,7 @@ describe('Mutation.saveCalculation validation', () => {
   it('stores the default mode and the validated values', async () => {
     await calculationResolvers.Mutation.saveCalculation(
       null,
-      { input: { expression: '1+1', latex: '1+1' } },
+      { input: { expression: '1+1', result: '2', latex: '1+1' } },
       saveContext(),
     );
     expect(create.mock.calls[0]?.[0].data).toMatchObject({
@@ -276,7 +278,7 @@ describe('Mutation.saveCalculation validation', () => {
   it('accepts null mode and latex as omitted', async () => {
     await calculationResolvers.Mutation.saveCalculation(
       null,
-      { input: { expression: '1+1', mode: null, latex: null } },
+      { input: { expression: '1+1', result: '2', mode: null, latex: null } },
       saveContext(),
     );
     const data = create.mock.calls[0]?.[0].data;
@@ -287,10 +289,70 @@ describe('Mutation.saveCalculation validation', () => {
   it('does not spend the calculate bucket', async () => {
     await calculationResolvers.Mutation.saveCalculation(
       null,
-      { input: { expression: '1+1' } },
+      { input: { expression: '1+1', result: '2' } },
       saveContext(),
     );
     expect(rateLimit).not.toHaveBeenCalled();
+  });
+
+  // The calculator evaluates in degrees by default and in exact mode on request; the server's
+  // evaluator knows neither, so the stored result must be the one the user was shown.
+  it('stores the result the client displayed, not a server re-evaluation', async () => {
+    await calculationResolvers.Mutation.saveCalculation(
+      null,
+      { input: { expression: 'sin(30)', result: '0.5', mode: 'approximate' } },
+      saveContext(),
+    );
+    await calculationResolvers.Mutation.saveCalculation(
+      null,
+      { input: { expression: '1/3', result: '1/3', mode: 'exact' } },
+      saveContext(),
+    );
+    expect(create.mock.calls[0]?.[0].data).toMatchObject({ expression: 'sin(30)', result: '0.5' });
+    expect(create.mock.calls[1]?.[0].data).toMatchObject({
+      expression: '1/3',
+      result: '1/3',
+      mode: 'exact',
+    });
+  });
+
+  it.each([
+    ['an empty', ''],
+    ['an over-10000-character', '1'.repeat(10001)],
+  ])('rejects %s result before touching the database', async (_label, result) => {
+    await expect(
+      calculationResolvers.Mutation.saveCalculation(
+        null,
+        { input: { expression: '1+1', result } },
+        saveContext(),
+      ),
+    ).rejects.toMatchObject({ extensions: { code: 'BAD_USER_INPUT' } });
+    expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe('SaveCalculationInput in the executed schema', () => {
+  const schema = buildASTSchema(typeDefs);
+  const errorsFor = (input: string) =>
+    validate(schema, parse(`mutation { saveCalculation(input: ${input}) { id } }`)).map(
+      (e) => e.message,
+    );
+
+  it('requires the displayed result', () => {
+    expect(errorsFor('{ expression: "1+1" }')).toEqual([
+      'Expected value of type "SaveCalculationInput" to include required field "result", found: { expression: "1+1" }.',
+    ]);
+    expect(errorsFor('{ expression: "1+1", result: "2", mode: "exact" }')).toEqual([]);
+  });
+
+  it('keeps calculate free of the history-only fields', () => {
+    const errors = validate(
+      schema,
+      parse('{ calculate(input: { expression: "1+1", mode: "exact" }) { result } }'),
+    ).map((e) => e.message);
+    expect(errors).toEqual([
+      'Expected value of type "CalculationInput" not to include unknown field "mode", found: { expression: "1+1", mode: "exact" }.',
+    ]);
   });
 });
 

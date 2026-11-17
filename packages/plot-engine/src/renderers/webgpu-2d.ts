@@ -7,6 +7,10 @@
  *   - One GPUDevice per renderer instance
  *   - GPUCanvasContext with preferred format (bgra8unorm or rgba8unorm)
  *   - Per-shader-type GPURenderPipeline objects, created once at init time
+ *   - Every line (curves, grid, axes, arrows) drawn as instanced, anti-aliased
+ *     screen-space quads (triangle-list, six vertices per segment instance),
+ *     so `LineStyle.width` holds; colours come from the shared theme step
+ *     (scene/theme) and a user's colour is drawn verbatim
  *   - Two-tier bind group system:
  *       Group 0 – SceneUniforms (mvpMatrix[64] + resolution[8] + time[4] + pad[4])
  *                 Created ONCE per frame, cached until view/resize changes
@@ -31,8 +35,15 @@ import {
   defaultSamplingConfig,
   splitSampleSegments,
 } from '../sampling/adaptive';
+import {
+  LINE_FEATHER_PX,
+  LINE_WIDTHS,
+  type ResolvedPlotTheme,
+  resolveTheme,
+  seriesColor,
+} from '../scene/theme';
 import type {
-  Color,
+  AxisConfig,
   IRenderer,
   PerformanceMetrics,
   Plot2DCartesianConfig,
@@ -45,7 +56,7 @@ import type {
   RenderBackend,
   Viewport,
 } from '../types/index';
-import { parseColor } from '../utils/color';
+import { parseColor, type RGBA } from '../utils/color';
 import { dashPolyline, dashScaleFor } from '../utils/dash';
 import { gridLines } from '../utils/grid-lines';
 import type { ScalarField, ScalarGrid } from '../utils/implicit-field';
@@ -62,16 +73,11 @@ import { polarSample } from './curve-samples';
 import { POLAR_GRID } from './polar-grid';
 import { polarViewport } from './polar-viewport';
 import type { WGSLShaderSource } from './wgsl-shaders';
-import {
-  axisShaderWGSL,
-  cartesianLineShaderWGSL,
-  gridShaderWGSL,
-  regionFillShaderWGSL,
-} from './wgsl-shaders';
+import { lineShaderWGSL, regionFillShaderWGSL } from './wgsl-shaders';
 
 /**
- * Most lines per axis of the grid drawn behind parametric plots, which have no
- * axis config: about ten, as a nice 1/2/5 step allows.
+ * Most lines per axis of the grid drawn behind parametric and axis-less
+ * relation plots, which have no axis config: about ten, as a nice 1/2/5 step allows.
  */
 const SIMPLE_GRID_LINES = 10;
 
@@ -91,10 +97,31 @@ const SCENE_UNIFORM_BYTES = 80;
 
 /**
  * DrawUniforms buffer layout (bytes), matching the WGSL struct:
- *   color : vec4<f32> = 16 bytes (offset 0)
- * Total: 16 bytes
+ *   color     : vec4<f32> = 16 bytes (offset  0)
+ *   lineWidth : f32       =  4 bytes (offset 16) canvas pixels
+ *   feather   : f32       =  4 bytes (offset 20) canvas pixels
+ *   _pad      : vec2<f32> =  8 bytes (offset 24)
+ * Total: 32 bytes
  */
-const DRAW_UNIFORM_BYTES = 16;
+const DRAW_UNIFORM_BYTES = 32;
+
+/** Bytes of one packed point (two f32). */
+const POINT_BYTES = 8;
+
+/**
+ * Names of the line pipelines. All draw {@link lineShaderWGSL}; the strip
+ * pipeline reads p0/p1 from two instance-stepped views of one point buffer
+ * (offset by one point), the list pipelines read both from one point pair per
+ * instance. The list pipelines differ only in label, which names grid, axis
+ * and curve draws apart in GPU captures.
+ */
+const LINE_STRIP_PIPELINE = 'cartesian-line';
+type LineListPipeline = 'cartesian-line-list' | 'grid-list' | 'axis-list';
+const LINE_LIST_PIPELINES: readonly LineListPipeline[] = [
+  'cartesian-line-list',
+  'grid-list',
+  'axis-list',
+];
 
 /**
  * Dynamic-offset stride of one draw-uniform slot in the per-frame ring
@@ -279,6 +306,9 @@ export class WebGPU2DRenderer implements IRenderer {
   /** The last config handed to render(); recovery redraws it. */
   private lastConfig: PlotConfig | null = null;
   private deviceLostCallback: (() => void) | null = null;
+
+  /** Theme of the frame being drawn, resolved once per render(). */
+  private theme: ResolvedPlotTheme = resolveTheme({});
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -564,33 +594,19 @@ export class WebGPU2DRenderer implements IRenderer {
   // ---------------------------------------------------------------------------
 
   /**
-   * Builds every pipeline the renderer draws with: a line-strip pipeline per
-   * line shader, a line-list variant (`<name>-list`) for grids, axes and
+   * Builds every pipeline the renderer draws with: the instanced line-strip
+   * pipeline, the instanced line-list pipelines for grids, axes, arrows and
    * dashed boundaries, and the region-fill pipeline. All are built in
    * parallel with `createRenderPipelineAsync`, which rejects on failure.
    */
   private async compilePipelines(): Promise<void> {
     if (!this.device) return;
 
-    const stripShaders: WGSLShaderSource[] = [
-      cartesianLineShaderWGSL,
-      gridShaderWGSL,
-      axisShaderWGSL,
-    ];
-    const listShaders: WGSLShaderSource[] = [
-      gridShaderWGSL,
-      axisShaderWGSL,
-      cartesianLineShaderWGSL,
-    ];
-
     const jobs: Array<[string, Promise<CompiledPipeline>]> = [
-      ...stripShaders.map((s): [string, Promise<CompiledPipeline>] => [
-        s.name,
-        this.createLinePipeline(s),
-      ]),
-      ...listShaders.map((s): [string, Promise<CompiledPipeline>] => [
-        `${s.name}-list`,
-        this.createLineListPipeline(s),
+      [LINE_STRIP_PIPELINE, this.createLinePipeline(LINE_STRIP_PIPELINE, 'strip')],
+      ...LINE_LIST_PIPELINES.map((name): [string, Promise<CompiledPipeline>] => [
+        name,
+        this.createLinePipeline(name, 'list'),
       ]),
       [regionFillShaderWGSL.name, this.createRegionPipeline(regionFillShaderWGSL)],
     ];
@@ -668,41 +684,68 @@ export class WebGPU2DRenderer implements IRenderer {
   }
 
   /**
-   * Creates a render pipeline for a simple line shader.
-   * Vertex format: two f32 components (x, y) per vertex.
+   * Creates an instanced thick-line pipeline over {@link lineShaderWGSL}
+   * (triangle-list, six vertices per segment instance).
+   *
+   * - `strip`: slot 0 and slot 1 are the same point buffer bound one point
+   *   apart, both stepped per instance, so instance i is the segment from
+   *   point i to point i + 1.
+   * - `list`: one slot stepped per instance over point pairs, so instance i is
+   *   the segment from point 2i to point 2i + 1.
    */
-  private async createLinePipeline(shader: WGSLShaderSource): Promise<CompiledPipeline> {
+  private async createLinePipeline(
+    label: string,
+    layout: 'strip' | 'list',
+  ): Promise<CompiledPipeline> {
     const device = this.device!;
 
     const pipelineLayout = device.createPipelineLayout({
-      label: `${shader.name}-layout`,
+      label: `${label}-layout`,
       bindGroupLayouts: [this.sceneBindGroupLayout!, this.drawBindGroupLayout!],
     });
 
     const vertModule = device.createShaderModule({
-      label: `${shader.name}-vert`,
-      code: shader.vertex,
+      label: `${label}-vert`,
+      code: lineShaderWGSL.vertex,
     });
 
     const fragModule = device.createShaderModule({
-      label: `${shader.name}-frag`,
-      code: shader.fragment,
+      label: `${label}-frag`,
+      code: lineShaderWGSL.fragment,
     });
 
+    const buffers: GPUVertexBufferLayout[] =
+      layout === 'strip'
+        ? [
+            {
+              arrayStride: POINT_BYTES,
+              stepMode: 'instance',
+              attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }],
+            },
+            {
+              arrayStride: POINT_BYTES,
+              stepMode: 'instance',
+              attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x2' }],
+            },
+          ]
+        : [
+            {
+              arrayStride: 2 * POINT_BYTES,
+              stepMode: 'instance',
+              attributes: [
+                { shaderLocation: 0, offset: 0, format: 'float32x2' },
+                { shaderLocation: 1, offset: POINT_BYTES, format: 'float32x2' },
+              ],
+            },
+          ];
+
     const pipeline = await device.createRenderPipelineAsync({
-      label: shader.name,
+      label,
       layout: pipelineLayout,
       vertex: {
         module: vertModule,
         entryPoint: 'vsMain',
-        buffers: [
-          {
-            // position: vec2<f32> only – 8 bytes per vertex
-            arrayStride: 8,
-            stepMode: 'vertex',
-            attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }],
-          },
-        ],
+        buffers,
       },
       fragment: {
         module: fragModule,
@@ -726,72 +769,7 @@ export class WebGPU2DRenderer implements IRenderer {
         ],
       },
       primitive: {
-        topology: 'line-strip',
-      },
-    });
-
-    return { pipeline, bindGroupLayout: this.drawBindGroupLayout! };
-  }
-
-  /**
-   * Creates a render pipeline that uses LINES topology (for grid rendering).
-   * Vertex format: two f32 components.
-   */
-  private async createLineListPipeline(shader: WGSLShaderSource): Promise<CompiledPipeline> {
-    const device = this.device!;
-
-    const pipelineLayout = device.createPipelineLayout({
-      label: `${shader.name}-list-layout`,
-      bindGroupLayouts: [this.sceneBindGroupLayout!, this.drawBindGroupLayout!],
-    });
-
-    const vertModule = device.createShaderModule({
-      label: `${shader.name}-list-vert`,
-      code: shader.vertex,
-    });
-
-    const fragModule = device.createShaderModule({
-      label: `${shader.name}-list-frag`,
-      code: shader.fragment,
-    });
-
-    const pipeline = await device.createRenderPipelineAsync({
-      label: `${shader.name}-list`,
-      layout: pipelineLayout,
-      vertex: {
-        module: vertModule,
-        entryPoint: 'vsMain',
-        buffers: [
-          {
-            arrayStride: 8,
-            stepMode: 'vertex',
-            attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }],
-          },
-        ],
-      },
-      fragment: {
-        module: fragModule,
-        entryPoint: 'fsMain',
-        targets: [
-          {
-            format: this.preferredFormat,
-            blend: {
-              color: {
-                srcFactor: 'src-alpha',
-                dstFactor: 'one-minus-src-alpha',
-                operation: 'add',
-              },
-              alpha: {
-                srcFactor: 'one',
-                dstFactor: 'one-minus-src-alpha',
-                operation: 'add',
-              },
-            },
-          },
-        ],
-      },
-      primitive: {
-        topology: 'line-list',
+        topology: 'triangle-list',
       },
     });
 
@@ -819,8 +797,10 @@ export class WebGPU2DRenderer implements IRenderer {
     this.frameId++;
 
     // The scene uniforms (MVP) must describe THIS call's viewport before any
-    // draw is encoded, so resolve it up front.
-    this.updateViewMatrix(this.frameViewport(config));
+    // draw is encoded, and the clear needs the theme, so resolve both up front.
+    const frame = this.frameSetup(config);
+    this.theme = frame.theme;
+    this.updateViewMatrix(frame.viewport);
 
     const startTime = performance.now();
     this.metrics.drawCalls = 0;
@@ -848,7 +828,7 @@ export class WebGPU2DRenderer implements IRenderer {
       colorAttachments: [
         {
           view,
-          clearValue: { r: 0.02, g: 0.02, b: 0.05, a: 1.0 },
+          clearValue: this.theme.background,
           loadOp: 'clear',
           storeOp: 'store',
         },
@@ -907,66 +887,49 @@ export class WebGPU2DRenderer implements IRenderer {
   // ---------------------------------------------------------------------------
 
   private renderCartesian(pass: GPURenderPassEncoder, config: Plot2DCartesianConfig): void {
-    // Grid
-    this.drawGrid(
-      pass,
-      config.viewport,
-      config.xAxis.grid.majorStep,
-      config.yAxis.grid.majorStep,
-      config.xAxis.grid.color,
-      config.xAxis.grid.opacity,
-    );
-
-    // Axes
+    this.drawGrid(pass, config.viewport, config.xAxis, config.yAxis);
     this.drawAxes(pass, config.viewport);
 
-    // Functions
-    const defaultColors = ['#06b6d4', '#a855f7', '#10b981', '#f59e0b', '#ef4444'];
-    for (let i = 0; i < config.functions.length; i++) {
-      const func = config.functions[i];
-      if (!func) continue;
-      const colorStr = func.style?.line?.color
-        ? typeof func.style.line.color === 'string'
-          ? func.style.line.color
-          : '#06b6d4'
-        : (defaultColors[i % defaultColors.length] ?? '#06b6d4');
-
-      this.drawFunction2D(pass, func.fn, config.viewport, colorStr);
-    }
+    config.functions.forEach((func, i) => {
+      this.drawFunction2D(
+        pass,
+        func.fn,
+        config.viewport,
+        seriesColor(this.theme, func.style?.line?.color, i),
+        func.style?.line?.width ?? LINE_WIDTHS.curve,
+      );
+    });
   }
 
   private renderPolar(pass: GPURenderPassEncoder, config: Plot2DPolarConfig): void {
     this.drawPolarGrid(pass, config.rRange.max);
 
-    const defaultColors = ['#a855f7', '#06b6d4', '#10b981', '#f59e0b'];
-    for (let i = 0; i < config.functions.length; i++) {
-      const func = config.functions[i];
-      if (!func) continue;
-      const colorStr = func.style?.line?.color
-        ? typeof func.style.line.color === 'string'
-          ? func.style.line.color
-          : '#a855f7'
-        : (defaultColors[i % defaultColors.length] ?? '#a855f7');
-
-      this.drawPolarFunction(pass, func.fn, config.thetaRange, colorStr);
-    }
+    config.functions.forEach((func, i) => {
+      this.drawPolarFunction(
+        pass,
+        func.fn,
+        config.thetaRange,
+        seriesColor(this.theme, func.style?.line?.color, i),
+        func.style?.line?.width ?? LINE_WIDTHS.curve,
+      );
+    });
   }
 
   private renderParametric(pass: GPURenderPassEncoder, config: Plot2DParametricConfig): void {
     this.drawSimpleGrid(pass, config.viewport);
+    this.drawAxes(pass, config.viewport);
 
-    const defaultColors = ['#10b981', '#06b6d4', '#a855f7', '#f59e0b'];
-    for (let i = 0; i < config.functions.length; i++) {
-      const func = config.functions[i];
-      if (!func) continue;
-      const colorStr = func.style?.line?.color
-        ? typeof func.style.line.color === 'string'
-          ? func.style.line.color
-          : '#10b981'
-        : (defaultColors[i % defaultColors.length] ?? '#10b981');
-
-      this.drawParametricCurve(pass, func.x, func.y, config.tRange, config.viewport, colorStr);
-    }
+    config.functions.forEach((func, i) => {
+      this.drawParametricCurve(
+        pass,
+        func.x,
+        func.y,
+        config.tRange,
+        config.viewport,
+        seriesColor(this.theme, func.style?.line?.color, i),
+        func.style?.line?.width ?? LINE_WIDTHS.curve,
+      );
+    });
   }
 
   /**
@@ -977,32 +940,25 @@ export class WebGPU2DRenderer implements IRenderer {
   private renderRelation(pass: GPURenderPassEncoder, config: Plot2DRelationConfig): void {
     const { viewport, resolution = DEFAULT_FIELD_RESOLUTION } = config;
 
+    // Grid and axes when the config has axes, else the simple grid and axes
     if (config.xAxis && config.yAxis) {
-      this.drawGrid(
-        pass,
-        viewport,
-        config.xAxis.grid.majorStep,
-        config.yAxis.grid.majorStep,
-        config.xAxis.grid.color,
-        config.xAxis.grid.opacity,
-      );
-      this.drawAxes(pass, viewport);
+      this.drawGrid(pass, viewport, config.xAxis, config.yAxis);
+    } else {
+      this.drawSimpleGrid(pass, viewport);
     }
+    this.drawAxes(pass, viewport);
 
     // Explicit y = f(x) functions rendered alongside the relations
-    const defaultColors = ['#06b6d4', '#a855f7', '#10b981', '#f59e0b', '#ef4444'];
     const explicit = config.explicitFunctions ?? [];
-    for (let i = 0; i < explicit.length; i++) {
-      const func = explicit[i];
-      if (!func) continue;
-      const colorStr = func.style?.line?.color
-        ? typeof func.style.line.color === 'string'
-          ? func.style.line.color
-          : '#06b6d4'
-        : (defaultColors[i % defaultColors.length] ?? '#06b6d4');
-
-      this.drawFunction2D(pass, func.fn, viewport, colorStr);
-    }
+    explicit.forEach((func, i) => {
+      this.drawFunction2D(
+        pass,
+        func.fn,
+        viewport,
+        seriesColor(this.theme, func.style?.line?.color, i),
+        func.style?.line?.width ?? LINE_WIDTHS.curve,
+      );
+    });
 
     // Sample every relation's field once (cached per fn identity + viewport)
     const fields = config.relations.map((rel) =>
@@ -1051,11 +1007,8 @@ export class WebGPU2DRenderer implements IRenderer {
       const field = fields[i]!;
       const contours = marchingSquares(field, 0, field.dx, field.dy, viewport);
 
-      const colorStr = rel.style?.line?.color
-        ? typeof rel.style.line.color === 'string'
-          ? rel.style.line.color
-          : '#06b6d4'
-        : (defaultColors[i % defaultColors.length] ?? '#06b6d4');
+      const color = seriesColor(this.theme, rel.style?.line?.color, i);
+      const width = rel.style?.line?.width ?? LINE_WIDTHS.curve;
       const strict = rel.op === '<' || rel.op === '>';
 
       for (const contour of contours) {
@@ -1064,17 +1017,9 @@ export class WebGPU2DRenderer implements IRenderer {
         if (strict) {
           const dashes = dashPolyline(contour.points, STRICT_DASH_PX, STRICT_GAP_PX, dashScale);
           if (dashes.length < 2) continue;
-          // Match drawLineStrip's dark-theme brightening for visual parity
-          // between solid and dashed boundaries.
-          const c = parseColor(colorStr);
-          this.drawLineList(pass, dashes, 'cartesian-line', [
-            Math.min(c.r * 2.0, 1.0),
-            Math.min(c.g * 2.0, 1.0),
-            Math.min(c.b * 2.0, 1.0),
-            c.a,
-          ]);
+          this.drawLineList(pass, dashes, 'cartesian-line-list', color, width);
         } else {
-          this.drawLineStrip(pass, contour.points, 'cartesian-line', colorStr);
+          this.drawLineStrip(pass, contour.points, color, width);
         }
       }
     }
@@ -1116,16 +1061,13 @@ export class WebGPU2DRenderer implements IRenderer {
     const dirs: Array<1 | -1> = combine ? [1] : indices.map(dirOf);
     const combinedDirs = combine ? indices.map(dirOf).join() : '';
 
-    // Region uniforms — fill style comes from the set's first entry
+    // Region uniforms — fill style comes from the set's first entry; without
+    // a fill colour the region takes the entry's boundary colour
     const firstRel = config.relations[indices[0]!]!;
     const fill = firstRel.style?.fill;
-    const fillColorStr =
-      fill && typeof fill.color === 'string'
-        ? fill.color
-        : firstRel.style?.line && typeof firstRel.style.line.color === 'string'
-          ? firstRel.style.line.color
-          : '#06b6d4';
-    const fillColor = parseColor(fillColorStr);
+    const fillColor = fill
+      ? parseColor(fill.color)
+      : seriesColor(this.theme, firstRel.style?.line?.color, indices[0]!);
     const fillOpacity = fill?.opacity ?? 0.25;
 
     const uniformData = new ArrayBuffer(REGION_UNIFORM_BYTES);
@@ -1350,14 +1292,7 @@ export class WebGPU2DRenderer implements IRenderer {
     const { field, viewport, resolution = { x: 20, y: 20 }, style } = config;
 
     if (config.xAxis && config.yAxis) {
-      this.drawGrid(
-        pass,
-        viewport,
-        config.xAxis.grid.majorStep,
-        config.yAxis.grid.majorStep,
-        config.xAxis.grid.color,
-        config.xAxis.grid.opacity,
-      );
+      this.drawGrid(pass, viewport, config.xAxis, config.yAxis);
       this.drawAxes(pass, viewport);
     }
 
@@ -1366,9 +1301,9 @@ export class WebGPU2DRenderer implements IRenderer {
     const scale = style?.arrow?.scale ?? 0.5;
     const normalize = style?.arrow?.normalize ?? false;
     const headSize = style?.arrow?.headSize ?? 0.2;
-    const color = style?.arrow?.color ?? '#2563eb';
+    const color = parseColor(style?.arrow?.color ?? this.theme.arrow);
 
-    // Every arrow (shaft + two barbs) goes into ONE line-list draw.
+    // Every arrow (shaft + two barbs) goes into ONE instanced line-list draw.
     const segments: Point2D[] = [];
     let arrowCount = 0;
 
@@ -1404,14 +1339,7 @@ export class WebGPU2DRenderer implements IRenderer {
       }
     }
 
-    // Same dark-theme brightening as drawLineStrip for visual parity.
-    const c = parseColor(color);
-    this.drawLineList(pass, segments, 'cartesian-line', [
-      Math.min(c.r * 2.0, 1.0),
-      Math.min(c.g * 2.0, 1.0),
-      Math.min(c.b * 2.0, 1.0),
-      c.a,
-    ]);
+    this.drawLineList(pass, segments, 'cartesian-line-list', color, LINE_WIDTHS.arrow);
     this.metrics.pointCount += arrowCount;
   }
 
@@ -1421,15 +1349,16 @@ export class WebGPU2DRenderer implements IRenderer {
 
   /**
    * Evaluates fn(x) over the viewport x range, then draws the resulting
-   * polyline using the cartesian-line pipeline. The sampler emits NaN-y
-   * break markers at poles/domain gaps — each contiguous segment is drawn as
-   * its own strip so discontinuities are never bridged.
+   * polyline as instanced strips. The sampler emits NaN-y break markers at
+   * poles/domain gaps — each contiguous segment is drawn as its own strip so
+   * discontinuities are never bridged.
    */
   private drawFunction2D(
     pass: GPURenderPassEncoder,
     fn: (x: number) => number,
     viewport: Viewport,
-    colorStr: string,
+    color: RGBA,
+    width: number,
   ): void {
     const points = this.sampleCache.get(fn, viewport.xMin, viewport.xMax, {
       yMin: viewport.yMin,
@@ -1439,13 +1368,12 @@ export class WebGPU2DRenderer implements IRenderer {
     });
     for (const segment of splitSampleSegments(points)) {
       this.metrics.pointCount += segment.length;
-      this.drawLineStrip(pass, segment, 'cartesian-line', colorStr);
+      this.drawLineStrip(pass, segment, color, width);
     }
   }
 
   /**
-   * Evaluates polar function r = fn(theta), then draws using the
-   * cartesian-line pipeline. The (r, theta) -> (x, y) conversion runs on the
+   * Evaluates polar function r = fn(theta), then draws it as instanced strips. The (r, theta) -> (x, y) conversion runs on the
    * CPU in f64, so it stays exact once the vertices are made relative to the
    * viewport centre.
    * Angles where r throws or is non-finite become break markers, and each
@@ -1455,7 +1383,8 @@ export class WebGPU2DRenderer implements IRenderer {
     pass: GPURenderPassEncoder,
     fn: (theta: number) => number,
     thetaRange: { min: number; max: number },
-    colorStr: string,
+    color: RGBA,
+    width: number,
   ): void {
     const samples = 1000;
     const dTheta = (thetaRange.max - thetaRange.min) / samples;
@@ -1468,7 +1397,7 @@ export class WebGPU2DRenderer implements IRenderer {
 
     for (const segment of splitSampleSegments(points)) {
       this.metrics.pointCount += segment.length;
-      this.drawLineStrip(pass, segment, 'cartesian-line', colorStr);
+      this.drawLineStrip(pass, segment, color, width);
     }
   }
 
@@ -1486,7 +1415,8 @@ export class WebGPU2DRenderer implements IRenderer {
     yFn: (t: number) => number,
     tRange: { min: number; max: number },
     viewport: Viewport,
-    colorStr: string,
+    color: RGBA,
+    width: number,
   ): void {
     const { points } = adaptiveSampleParametric2D(
       xFn,
@@ -1503,7 +1433,7 @@ export class WebGPU2DRenderer implements IRenderer {
 
     for (const segment of splitSampleSegments(points)) {
       this.metrics.pointCount += segment.length;
-      this.drawLineStrip(pass, segment, 'cartesian-line', colorStr);
+      this.drawLineStrip(pass, segment, color, width);
     }
   }
 
@@ -1531,47 +1461,38 @@ export class WebGPU2DRenderer implements IRenderer {
   }
 
   /**
-   * Draws a Cartesian grid using line-list topology: vertical lines every
-   * `xStep` and horizontal lines every `yStep` (see {@link gridVertices}).
+   * Draws the grid of an axis config: vertical lines every x step and
+   * horizontal lines every y step (see {@link gridVertices}), in the config's
+   * grid colour, verbatim, at its opacity; nothing when the x axis's grid is
+   * disabled.
    */
   private drawGrid(
     pass: GPURenderPassEncoder,
     viewport: Viewport,
-    xStep: number,
-    yStep: number,
-    gridColor: Color,
-    gridOpacity: number,
+    xAxis: AxisConfig,
+    yAxis: AxisConfig,
   ): void {
-    const lines = this.gridVertices(viewport, xStep, yStep);
-    if (lines.length === 0) return;
-
-    const colorStr = typeof gridColor === 'string' ? gridColor : '#334155';
-    const parsedColor = parseColor(colorStr);
-    const r = Math.min(parsedColor.r * 4.0 + 0.15, 1.0);
-    const g = Math.min(parsedColor.g * 4.0 + 0.15, 1.0);
-    const b = Math.min(parsedColor.b * 4.0 + 0.25, 1.0);
-    const a = gridOpacity * 0.6;
-
-    this.drawLineList(pass, lines, 'grid', [r, g, b, a]);
+    if (!xAxis.grid.enabled) return;
+    const lines = this.gridVertices(viewport, xAxis.grid.majorStep, yAxis.grid.majorStep);
+    const color = parseColor(xAxis.grid.color);
+    this.drawLineList(
+      pass,
+      lines,
+      'grid-list',
+      { ...color, a: color.a * xAxis.grid.opacity },
+      LINE_WIDTHS.grid,
+    );
   }
 
   /**
-   * Draws a simple Cartesian grid plus the axes (for parametric plots, which
-   * carry no axis config). The steps are left to {@link gridLines}, which
-   * picks a nice step with at most {@link SIMPLE_GRID_LINES} lines per axis.
+   * Draws the theme-coloured grid of a plot without an axis config
+   * (parametric and axis-less relation plots). The steps are left to
+   * {@link gridLines}, which picks a nice step with at most
+   * {@link SIMPLE_GRID_LINES} lines per axis.
    */
   private drawSimpleGrid(pass: GPURenderPassEncoder, viewport: Viewport): void {
     const lines = this.gridVertices(viewport, Number.NaN, Number.NaN, SIMPLE_GRID_LINES);
-
-    if (viewport.yMin <= 0 && viewport.yMax >= 0) {
-      lines.push({ x: viewport.xMin, y: 0 }, { x: viewport.xMax, y: 0 });
-    }
-    if (viewport.xMin <= 0 && viewport.xMax >= 0) {
-      lines.push({ x: 0, y: viewport.yMin }, { x: 0, y: viewport.yMax });
-    }
-
-    if (lines.length === 0) return;
-    this.drawLineList(pass, lines, 'grid', [0.4, 0.8, 1.0, 0.4]);
+    this.drawLineList(pass, lines, 'grid-list', this.theme.grid, LINE_WIDTHS.grid);
   }
 
   /**
@@ -1599,12 +1520,11 @@ export class WebGPU2DRenderer implements IRenderer {
       lines.push({ x: 0, y: 0 }, { x: rMax * Math.cos(theta), y: rMax * Math.sin(theta) });
     }
 
-    if (lines.length === 0) return;
-    this.drawLineList(pass, lines, 'grid', [0.8, 0.5, 1.0, 0.5]);
+    this.drawLineList(pass, lines, 'grid-list', this.theme.grid, LINE_WIDTHS.grid);
   }
 
   /**
-   * Draws X and Y axes (lines through origin) for the given viewport.
+   * Draws the x = 0 and y = 0 axes in the theme's axis colour.
    */
   private drawAxes(pass: GPURenderPassEncoder, viewport: Viewport): void {
     const lines: Point2D[] = [];
@@ -1616,8 +1536,7 @@ export class WebGPU2DRenderer implements IRenderer {
       lines.push({ x: 0, y: viewport.yMin }, { x: 0, y: viewport.yMax });
     }
 
-    if (lines.length === 0) return;
-    this.drawLineList(pass, lines, 'axis', [0.3, 0.9, 1.0, 1.0]);
+    this.drawLineList(pass, lines, 'axis-list', this.theme.axis, LINE_WIDTHS.axis);
   }
 
   // ---------------------------------------------------------------------------
@@ -1625,16 +1544,53 @@ export class WebGPU2DRenderer implements IRenderer {
   // ---------------------------------------------------------------------------
 
   /**
-   * Uploads points to a vertex buffer and records a line-strip draw call.
+   * Uploads a polyline and records one instanced draw of its segments: the
+   * point buffer is bound to slot 0 and, one point later, to slot 1, so
+   * instance i strokes point i to point i + 1.
    */
   private drawLineStrip(
     pass: GPURenderPassEncoder,
     points: Point2D[],
-    pipelineName: string,
-    colorStr: string,
+    color: RGBA,
+    width: number,
   ): void {
     if (!this.device || points.length < 2) return;
 
+    const compiled = this.pipelines.get(LINE_STRIP_PIPELINE);
+    if (!compiled) return;
+
+    const vertexData = this.pointsToFloat32(points);
+    const vertexBuffer = this.acquireVertexBuffer(vertexData.byteLength);
+    this.device.queue.writeBuffer(vertexBuffer, 0, vertexData);
+
+    // Write this draw's uniforms into its own ring slot and bind the shared
+    // draw bind group at that slot's dynamic offset.
+    const slotOffset = this.writeDrawUniforms(color, width);
+
+    pass.setPipeline(compiled.pipeline);
+    pass.setBindGroup(0, this.frameSceneBindGroup!);
+    pass.setBindGroup(1, this.drawBindGroup!, [slotOffset]);
+    pass.setVertexBuffer(0, vertexBuffer, 0, vertexData.byteLength - POINT_BYTES);
+    pass.setVertexBuffer(1, vertexBuffer, POINT_BYTES, vertexData.byteLength - POINT_BYTES);
+    pass.draw(6, points.length - 1);
+
+    this.metrics.drawCalls++;
+  }
+
+  /**
+   * Uploads line-list vertex pairs and records one instanced draw: each
+   * consecutive pair of points is an independent segment.
+   */
+  private drawLineList(
+    pass: GPURenderPassEncoder,
+    points: Point2D[],
+    pipelineName: LineListPipeline,
+    color: RGBA,
+    width: number,
+  ): void {
+    if (!this.device || points.length < 2) return;
+
+    // Line-list pipelines are built by compilePipelines() at initialisation
     const compiled = this.pipelines.get(pipelineName);
     if (!compiled) return;
 
@@ -1644,52 +1600,13 @@ export class WebGPU2DRenderer implements IRenderer {
 
     // Write this draw's uniforms into its own ring slot and bind the shared
     // draw bind group at that slot's dynamic offset.
-    const color = parseColor(colorStr);
-    const slotOffset = this.writeDrawUniforms([
-      Math.min(color.r * 2.0, 1.0),
-      Math.min(color.g * 2.0, 1.0),
-      Math.min(color.b * 2.0, 1.0),
-      color.a,
-    ]);
+    const slotOffset = this.writeDrawUniforms(color, width);
 
     pass.setPipeline(compiled.pipeline);
     pass.setBindGroup(0, this.frameSceneBindGroup!);
     pass.setBindGroup(1, this.drawBindGroup!, [slotOffset]);
-    pass.setVertexBuffer(0, vertexBuffer);
-    pass.draw(points.length);
-
-    this.metrics.drawCalls++;
-  }
-
-  /**
-   * Uploads line-list vertex pairs and records a LINES draw call.
-   * Each consecutive pair of points is an independent line segment.
-   */
-  private drawLineList(
-    pass: GPURenderPassEncoder,
-    points: Point2D[],
-    pipelineName: string,
-    rgba: [number, number, number, number],
-  ): void {
-    if (!this.device || points.length < 2) return;
-
-    // Line-list variants are built by compilePipelines() at initialisation
-    const compiled = this.pipelines.get(`${pipelineName}-list`);
-    if (!compiled) return;
-
-    const vertexData = this.pointsToFloat32(points);
-    const vertexBuffer = this.acquireVertexBuffer(vertexData.byteLength);
-    this.device.queue.writeBuffer(vertexBuffer, 0, vertexData);
-
-    // Write this draw's uniforms into its own ring slot and bind the shared
-    // draw bind group at that slot's dynamic offset.
-    const slotOffset = this.writeDrawUniforms(rgba);
-
-    pass.setPipeline(compiled.pipeline);
-    pass.setBindGroup(0, this.frameSceneBindGroup!);
-    pass.setBindGroup(1, this.drawBindGroup!, [slotOffset]);
-    pass.setVertexBuffer(0, vertexBuffer);
-    pass.draw(points.length);
+    pass.setVertexBuffer(0, vertexBuffer, 0, vertexData.byteLength);
+    pass.draw(6, Math.floor(points.length / 2));
 
     this.metrics.drawCalls++;
   }
@@ -1726,12 +1643,12 @@ export class WebGPU2DRenderer implements IRenderer {
   }
 
   /**
-   * Writes draw-call-specific parameters into the next free 256-byte slot of
-   * the per-frame ring buffer and returns that slot's byte offset for use as
-   * a dynamic bind-group offset. The ring grows (doubling) when a frame
-   * records more draws than the current capacity.
+   * Writes a draw's colour and line width (with the shared feather) into the
+   * next free 256-byte slot of the per-frame ring buffer and returns that
+   * slot's byte offset for use as a dynamic bind-group offset. The ring grows
+   * (doubling) when a frame records more draws than the current capacity.
    */
-  private writeDrawUniforms(rgba: [number, number, number, number]): number {
+  private writeDrawUniforms(color: RGBA, lineWidth: number): number {
     if (!this.device || !this.drawUniformBuffer) return 0;
 
     if (this.drawSlotIndex >= this.drawUniformCapacity) {
@@ -1742,11 +1659,13 @@ export class WebGPU2DRenderer implements IRenderer {
 
     const data = new Float32Array(DRAW_UNIFORM_BYTES / 4);
 
-    // color (vec4) at offset 0
-    data[0] = rgba[0];
-    data[1] = rgba[1];
-    data[2] = rgba[2];
-    data[3] = rgba[3];
+    // color (vec4) at offset 0, lineWidth at 16, feather at 20; _pad stays zero
+    data[0] = color.r;
+    data[1] = color.g;
+    data[2] = color.b;
+    data[3] = color.a;
+    data[4] = lineWidth;
+    data[5] = LINE_FEATHER_PX;
 
     this.device.queue.writeBuffer(this.drawUniformBuffer, slotOffset, data);
     return slotOffset;
@@ -1811,25 +1730,28 @@ export class WebGPU2DRenderer implements IRenderer {
   // ---------------------------------------------------------------------------
 
   /**
-   * The math-space rectangle a frame shows: the config's viewport, or for
-   * polar plots the square of half-width `rRange.max` around `center`,
-   * widened along the longer canvas side so circles stay round.
+   * The theme of a frame and the math-space rectangle it shows: the config's
+   * viewport, or for polar plots the square of half-width `rRange.max` around
+   * `center`, widened along the longer canvas side so circles stay round.
    */
-  private frameViewport(config: PlotConfig): Viewport {
+  private frameSetup(config: PlotConfig): { viewport: Viewport; theme: ResolvedPlotTheme } {
     switch (config.type) {
       case '2d-polar':
-        return polarViewport(
-          config.center?.x ?? 0,
-          config.center?.y ?? 0,
-          config.rRange.max,
-          this.canvas.width,
-          this.canvas.height,
-        );
+        return {
+          viewport: polarViewport(
+            config.center?.x ?? 0,
+            config.center?.y ?? 0,
+            config.rRange.max,
+            this.canvas.width,
+            this.canvas.height,
+          ),
+          theme: resolveTheme(config),
+        };
       case '2d-cartesian':
       case '2d-parametric':
       case '2d-relation':
       case '2d-vector-field':
-        return config.viewport;
+        return { viewport: config.viewport, theme: resolveTheme(config) };
       default:
         throw new Error(
           `WebGPU2DRenderer: unsupported plot type "${(config as PlotConfig).type}". ` +

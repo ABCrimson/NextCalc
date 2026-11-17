@@ -109,9 +109,37 @@ describe('millerRabin', () => {
     expect(millerRabin(1000)).toBe(false);
   });
 
-  it('handles Carmichael number 561 with enough rounds', () => {
-    // 561 = 3 * 11 * 17 is composite; with 10 rounds should detect it
-    expect(millerRabin(561, 10)).toBe(false);
+  it('rejects Carmichael numbers', () => {
+    for (const n of [561, 41041, 825265]) expect(millerRabin(n)).toBe(false);
+  });
+
+  it('rejects strong pseudoprimes to the first prime bases', () => {
+    // 3215031751 is a strong pseudoprime to bases 2, 3, 5 and 7 (OEIS A014233).
+    expect(millerRabin(3215031751)).toBe(false);
+    // 3825123056546413051 is a strong pseudoprime to bases 2..23 (OEIS A014233).
+    expect(millerRabin(3825123056546413051n)).toBe(false);
+  });
+
+  it('accepts a large bigint prime', () => {
+    expect(millerRabin(2305843009213693951n)).toBe(true); // 2^61 - 1
+  });
+
+  it('matches a sieve over 1..10000', () => {
+    const primes = new Set(sieveOfEratosthenes(10000));
+    for (let n = 1; n <= 10000; n++) expect(millerRabin(n)).toBe(primes.has(n));
+  });
+
+  it('is deterministic across repeated calls', () => {
+    const results = new Set(Array.from({ length: 50 }, () => millerRabin(3215031751)));
+    expect([...results]).toEqual([false]);
+  });
+
+  it('returns false for negative integers and throws RangeError for non-integers', () => {
+    expect(millerRabin(-7)).toBe(false);
+    expect(millerRabin(-7n)).toBe(false);
+    expect(() => millerRabin(2.5)).toThrow(RangeError);
+    expect(() => millerRabin(Number.NaN)).toThrow(RangeError);
+    expect(() => millerRabin(Number.POSITIVE_INFINITY)).toThrow(RangeError);
   });
 });
 

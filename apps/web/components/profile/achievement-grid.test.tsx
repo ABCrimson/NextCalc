@@ -42,3 +42,28 @@ describe('AchievementGrid badge slot', () => {
     expect(container.querySelector('svg')).toBeNull();
   });
 });
+
+describe('AchievementGrid type badge', () => {
+  const render1 = (type: string) =>
+    render(<AchievementGrid achievements={[{ ...base, type, icon: null, badgeUrl: null }]} />)
+      .container;
+
+  it('renders a beginner achievement through DifficultyBadge', () => {
+    const badge = render1('beginner').querySelector('[data-slot="badge"]');
+    expect(badge?.getAttribute('aria-label')).toBe('badgeLabel:{"level":"beginner"}');
+    expect(badge?.className).not.toContain('bg-secondary');
+  });
+
+  it('maps the research type to the master difficulty', () => {
+    const badge = render1('Research').querySelector('[data-slot="badge"]');
+    expect(badge?.getAttribute('aria-label')).toBe('badgeLabel:{"level":"master"}');
+  });
+
+  it('renders an unknown type as the secondary Badge with the raw type text', () => {
+    const badge = render1('streak').querySelector('[data-slot="badge"]');
+    expect(badge?.tagName).toBe('SPAN');
+    expect(badge?.className).toContain('bg-secondary');
+    expect(badge?.textContent).toBe('streak');
+    expect(badge?.hasAttribute('aria-label')).toBe(false);
+  });
+});

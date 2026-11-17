@@ -18,16 +18,34 @@
 
 import type { ExpressionNode } from '../parser/ast';
 import {
+  assertNever,
   createConstantNode,
+  createFunctionNode,
   createOperatorNode,
+  createSymbolNode,
   isConstantNode,
   isFunctionNode,
   isOperatorNode,
   isSymbolNode,
+  isUnaryOperatorNode,
 } from '../parser/ast';
 import { evaluate } from '../parser/evaluator';
-import { extractVariables, parse } from '../parser/parser';
-import { Complex, type Solution, solve } from '../solver/solve';
+import {
+  extractVariables,
+  isRelationalExpression,
+  parse,
+  parseRelationSystem,
+} from '../parser/parser';
+import { extractPolynomial, extractRationalFunction, type Polynomial } from '../solver/polynomial';
+import {
+  type Complex,
+  isPolynomialRoot,
+  polynomialResidual,
+  type Solution,
+  type SolveResult,
+  solve,
+  solvePolynomial,
+} from '../solver/solve';
 import {
   curateTrace,
   formatTraceNumber,
@@ -36,11 +54,11 @@ import {
   type TraceRuleId,
   type TraceStep,
 } from '../trace/step-trace';
-import { containsVariable } from './ast-walk';
+import { containsVariable, someNode } from './ast-walk';
 import { differentiate } from './differentiate';
 import { analyzeExpression } from './expression-tree';
 import { astToString, integrate } from './integrate';
-import { type LimitDirection, type LimitPoint, limit } from './limits';
+import { type LimitDirection, type LimitPoint, type LimitResult, limit } from './limits';
 import { astToLatex } from './series';
 import { astEquals, expand, factor, simplify } from './simplify';
 
@@ -97,21 +115,33 @@ export const StepCategory = {
 } as const;
 export type StepCategory = (typeof StepCategory)[keyof typeof StepCategory];
 
-/**
- * Complete solution with steps
- */
-export interface StepSolution {
+/** Fields every {@link StepSolution} carries, whatever its problem type. */
+interface StepSolutionBase {
   /** Original problem */
   readonly problem: string;
-  /** Problem type */
-  readonly problemType: ProblemType;
   /** All solution steps */
   readonly steps: ReadonlyArray<SolutionStep>;
-  /** Final answer */
-  readonly answer: ExpressionNode | number | ReadonlyArray<Solution>;
   /** Total time (for performance tracking) */
   readonly timeMs?: number;
 }
+
+/**
+ * Complete solution with steps, discriminated by `problemType`: an equation's answer is the
+ * solver's {@link SolveResult}, a limit's is a {@link LimitResult}, and every other problem's is
+ * the resulting expression.
+ */
+export type StepSolution = StepSolutionBase &
+  (
+    | { readonly problemType: typeof ProblemType.Equation; readonly answer: SolveResult }
+    | { readonly problemType: typeof ProblemType.Limit; readonly answer: LimitResult }
+    | {
+        readonly problemType: Exclude<
+          ProblemType,
+          typeof ProblemType.Equation | typeof ProblemType.Limit
+        >;
+        readonly answer: ExpressionNode;
+      }
+  );
 
 /**
  * Problem type classification
@@ -255,121 +285,335 @@ function collectVariableDenominators(expr: ExpressionNode, variable: string): Ex
   return [...found.values()];
 }
 
-/**
- * Sample offsets used for finite-difference degree detection. The extra
- * non-integer offsets let classification succeed for expressions with a
- * pole at an integer sample point (e.g. the LCD product of a rational
- * equation, which is undefined exactly at the excluded values).
- */
-const SAMPLE_OFFSETS = [0, 0.1357, 0.2468] as const;
+/** Trigonometric and hyperbolic functions that mark a trigonometric equation. */
+const TRIG_FUNCTIONS: ReadonlySet<string> = new Set([
+  'sin',
+  'cos',
+  'tan',
+  'asin',
+  'acos',
+  'atan',
+  'sinh',
+  'cosh',
+  'tanh',
+]);
+const EXPONENTIAL_FUNCTIONS: ReadonlySet<string> = new Set(['exp']);
+const LOG_FUNCTIONS: ReadonlySet<string> = new Set(['log', 'ln', 'log10', 'log2']);
+/** Functions whose presence keeps an equation with a variable denominator on the Newton path. */
+const RATIONAL_BLOCKING_FUNCTIONS: ReadonlySet<string> = new Set([
+  'sin',
+  'cos',
+  'tan',
+  'exp',
+  'log',
+  'ln',
+]);
+
+type PrimaryTrigFunction = 'sin' | 'cos' | 'tan';
+
+function isPrimaryTrigFunction(name: string): name is PrimaryTrigFunction {
+  return name === 'sin' || name === 'cos' || name === 'tan';
+}
 
 /**
- * Detect the degree / family of a polynomial-like residual expression.
- * The `expr` here is the LHS after moving everything to the left (LHS − RHS).
+ * The first of sin, cos or tan called in the tree, walking operands left to right; `sin` when
+ * none is called (the equation is trigonometric through another function such as atan).
+ */
+function primaryTrigFunction(expr: ExpressionNode): PrimaryTrigFunction {
+  let found: PrimaryTrigFunction = 'sin';
+  someNode(expr, (node) => {
+    if (!isFunctionNode(node) || !isPrimaryTrigFunction(node.fn)) return false;
+    found = node.fn;
+    return true;
+  });
+  return found;
+}
+
+/** True when the tree calls a function whose name is in `names`. */
+function callsFunctionIn(expr: ExpressionNode, names: ReadonlySet<string>): boolean {
+  return someNode(expr, (node) => isFunctionNode(node) && names.has(node.fn));
+}
+
+/**
+ * Structural test: true when `expr` is built from terms free of `variable`, the variable
+ * itself, `+`, `-`, `*`, division by a term free of `variable` and powers whose exponent is a
+ * constant non-negative integer: a polynomial in `variable`, of any degree and with any constant
+ * terms (it names the family of a polynomial whose coefficients {@link extractPolynomial} does not
+ * deliver, such as one of degree above its limit).
+ */
+function isPolynomialIn(expr: ExpressionNode, variable: string): boolean {
+  if (!containsVariable(expr, variable)) return true;
+  if (isSymbolNode(expr)) return true;
+  if (isUnaryOperatorNode(expr)) return isPolynomialIn(expr.args[0], variable);
+  if (!isOperatorNode(expr)) return false;
+  const [left, right] = expr.args;
+  switch (expr.op) {
+    case '+':
+    case '-':
+    case '*':
+      return isPolynomialIn(left, variable) && isPolynomialIn(right, variable);
+    case '/':
+      return isPolynomialIn(left, variable) && !containsVariable(right, variable);
+    case '^': {
+      if (containsVariable(right, variable) || !isPolynomialIn(left, variable)) return false;
+      const exponent = evalAt(right, variable, 0);
+      return exponent !== null && Number.isInteger(exponent) && exponent >= 0;
+    }
+    case '%':
+      return false;
+  }
+}
+
+/** Functions with a pole where another function vanishes: tan, sec at cos = 0; cot, csc at sin = 0. */
+const HIDDEN_DENOMINATORS: ReadonlyMap<string, 'sin' | 'cos'> = new Map([
+  ['tan', 'cos'],
+  ['sec', 'cos'],
+  ['cot', 'sin'],
+  ['csc', 'sin'],
+]);
+
+/**
+ * Every sub-expression in `variable` that must not vanish for `expr` to be defined: the
+ * denominators of its divisions and the hidden denominators of tan, sec, cot and csc.
+ * Floating-point evaluation next to such a pole stays finite, so a pole is found through
+ * its denominator, not through the value of `expr`.
+ */
+function domainDenominators(expr: ExpressionNode, variable: string): ExpressionNode[] {
+  const found = new Map<string, ExpressionNode>();
+  for (const d of collectVariableDenominators(expr, variable)) found.set(astToString(d), d);
+  const walk = (node: ExpressionNode): void => {
+    if (isFunctionNode(node)) {
+      const hidden = HIDDEN_DENOMINATORS.get(node.fn);
+      const [arg] = node.args;
+      if (hidden !== undefined && arg !== undefined && containsVariable(arg, variable)) {
+        const d = createFunctionNode(hidden, [arg]);
+        found.set(astToString(d), d);
+      }
+    }
+    for (const child of node.args ?? []) walk(child);
+  };
+  walk(expr);
+  return [...found.values()];
+}
+
+/**
+ * Tolerance of the candidate check. A candidate `r` of the equation `f = 0` (`f` = LHS − RHS as
+ * written) is checked in one of two ways.
  *
- * @param checkRational - when false, skip the rational-equation check
- *   (used when reclassifying the already-multiplied LCD product, which may
- *   still contain division nodes symbolically but is polynomial numerically).
+ * When `f` is itself a polynomial ({@link extractPolynomial}), f(r) is evaluated exactly
+ * ({@link polynomialResidual}) and `r` is kept when it passes the back-substitution bound of
+ * {@link isPolynomialRoot}, |f(r)| ≤ 16·ε·Σ|a_i|·|r|^i (a tolerance scaled to the size of the
+ * equation's terms at `r`), or, for a real `r` from the numerical search, its acceptance test
+ * |f(r)| ≤ 1e-6 · max(1, |f′(r)|) with the exact f(r). Otherwise it is rejected: the decision
+ * involves no rounding of f(r).
+ *
+ * Otherwise a real `r` is
+ * - excluded when `f(r)` is undefined, or a domain denominator `d` lies within
+ *   `poleTol · max(1, |r|)` of a zero, measured as {@link distanceToZero} (`r` is at, or
+ *   rounds to, a point outside the domain). The distance is `|d(r)| / |d′(r)|`, so it does not
+ *   change when `d` is scaled;
+ * - undecided when the rounding noise of evaluating `f` at `r`, N = 16·ε·M(r) with M the
+ *   magnitude of `f` ({@link magnitudeOf}), is too large to place `r` within the relative band
+ *   `1e-6 · max(1, |r|)` of a root, that is N / |f′(r)| exceeds it;
+ * - kept when `|f(r)| ≤ 1e-6 · max(1, |f′(r)|) + N`: the Newton correction `f/f′` that would move
+ *   `r` onto a root is at most 1e-6, the acceptance test the numerical solver applies, up to the
+ *   rounding noise of the evaluation; rejected otherwise.
+ * `f′` is a central difference with step `1e-6 · max(1, |r|)`. Complex candidates of a
+ * non-polynomial `f` are kept: the real-domain check does not apply to them.
+ */
+const CANDIDATE_CHECK_TOL = 1e-6;
+
+/** Rounding-noise factor of the candidate check: N = 16·ε·M(r). */
+const EVALUATION_NOISE = 16 * Number.EPSILON;
+
+/** Pole tolerance for roots of a complete (closed-form) set, which are accurate to rounding. */
+const CLOSED_FORM_POLE_TOL = 1e-9;
+
+/**
+ * Distance from `root` to the nearest zero of `d`, estimated by the Newton step
+ * `|d(root)| / |d′(root)|` with `d′` a central difference of step
+ * `CANDIDATE_CHECK_TOL · max(1, |root|)` (one-sided when only one side is defined). Returns 0
+ * when `d(root)` is undefined or 0, and `Infinity` when no slope is available or it is 0.
+ */
+function distanceToZero(d: ExpressionNode, variable: string, root: number): number {
+  const dValue = evalAt(d, variable, root);
+  if (dValue === null || dValue === 0) return 0;
+  const h = CANDIDATE_CHECK_TOL * Math.max(1, Math.abs(root));
+  const above = evalAt(d, variable, root + h);
+  const below = evalAt(d, variable, root - h);
+  let slope: number;
+  if (above !== null && below !== null) slope = Math.abs(above - below) / (2 * h);
+  else if (above !== null) slope = Math.abs(above - dValue) / h;
+  else if (below !== null) slope = Math.abs(dValue - below) / h;
+  else return Number.POSITIVE_INFINITY;
+  return slope === 0 ? Number.POSITIVE_INFINITY : Math.abs(dValue) / slope;
+}
+
+/** Verdict of {@link checkCandidate}. */
+type CandidateVerdict = 'kept' | 'excluded' | 'rejected' | 'undecided';
+
+/**
+ * The magnitude expression of `expr`: the same tree on absolute values, with every subtraction
+ * an addition, every constant and the variable taken in absolute value, a quotient as the
+ * magnitude of its numerator over the absolute value of its denominator, and any other node (a
+ * function call, `%`) as the absolute value of the node itself. Its value M(r) bounds the size of
+ * the intermediate results when `expr` is evaluated at `r`, so ε·M(r) is the scale of the
+ * rounding error of that evaluation.
+ */
+function magnitudeOf(expr: ExpressionNode, variable: string): ExpressionNode {
+  const abs = (node: ExpressionNode) => createFunctionNode('abs', [node]);
+  if (isConstantNode(expr) || isSymbolNode(expr) || isFunctionNode(expr)) return abs(expr);
+  if (isUnaryOperatorNode(expr)) return magnitudeOf(expr.args[0], variable);
+  if (!isOperatorNode(expr)) return abs(expr);
+  const [left, right] = expr.args;
+  switch (expr.op) {
+    case '+':
+    case '-':
+      return createOperatorNode('+', 'add', [
+        magnitudeOf(left, variable),
+        magnitudeOf(right, variable),
+      ] as const);
+    case '*':
+      return createOperatorNode('*', 'multiply', [
+        magnitudeOf(left, variable),
+        magnitudeOf(right, variable),
+      ] as const);
+    case '/':
+      return createOperatorNode('/', 'divide', [magnitudeOf(left, variable), abs(right)] as const);
+    case '^':
+      return containsVariable(right, variable)
+        ? abs(expr)
+        : createOperatorNode('^', 'pow', [magnitudeOf(left, variable), right] as const);
+    case '%':
+      return abs(expr);
+  }
+}
+
+/** The candidate check of {@link CANDIDATE_CHECK_TOL} for one candidate. */
+function checkCandidate(
+  original: ExpressionNode,
+  originalPolynomial: Polynomial | null,
+  denominators: readonly ExpressionNode[],
+  variable: string,
+  root: number | Complex,
+  poleTol: number,
+): CandidateVerdict {
+  if (originalPolynomial !== null) {
+    if (isPolynomialRoot(originalPolynomial, root)) return 'kept';
+    if (typeof root !== 'number') return 'rejected';
+    const slope = originalPolynomial.coefficients.reduceRight(
+      (acc, a, i) => (i === 0 ? acc : acc * root + i * a),
+      0,
+    );
+    return polynomialResidual(originalPolynomial, root) <=
+      CANDIDATE_CHECK_TOL * Math.max(1, Math.abs(slope))
+      ? 'kept'
+      : 'rejected';
+  }
+  if (typeof root !== 'number') return 'kept';
+  const scale = Math.max(1, Math.abs(root));
+  const value = evalAt(original, variable, root);
+  const outsideDomain = denominators.some(
+    (d) => distanceToZero(d, variable, root) <= poleTol * scale,
+  );
+  if (value === null || outsideDomain) return 'excluded';
+  const h = CANDIDATE_CHECK_TOL * scale;
+  const above = evalAt(original, variable, root + h);
+  const below = evalAt(original, variable, root - h);
+  const slope = above !== null && below !== null ? Math.abs(above - below) / (2 * h) : 0;
+  const noise = EVALUATION_NOISE * (evalAt(magnitudeOf(original, variable), variable, root) ?? 0);
+  if (noise > CANDIDATE_CHECK_TOL * scale * slope) return 'undecided';
+  return Math.abs(value) <= CANDIDATE_CHECK_TOL * Math.max(1, slope) + noise ? 'kept' : 'rejected';
+}
+
+/**
+ * Equation family of a residual, with its polynomial when a closed-form path applies: the
+ * polynomial of degree ≤ 1, 2 or 3 extracted from the tree for `linear`, `quadratic` and `cubic`.
+ */
+type EquationClass =
+  | { readonly type: 'linear' | 'quadratic' | 'cubic'; readonly polynomial: Polynomial }
+  | {
+      readonly type: Exclude<EquationType, 'linear' | 'quadratic' | 'cubic'>;
+      readonly polynomial: null;
+    };
+
+/** The closed-form class of a polynomial of degree ≤ 3 (degree ≤ 1 is linear); null above. */
+function polynomialClass(polynomial: Polynomial): EquationClass | null {
+  const degree = polynomial.coefficients.length - 1;
+  if (degree <= 1) return { type: 'linear', polynomial };
+  if (degree === 2) return { type: 'quadratic', polynomial };
+  if (degree === 3) return { type: 'cubic', polynomial };
+  return null;
+}
+
+/** The expression `Σ coefficients[i]·variable^i`, highest power first; 0 for no coefficients. */
+function polynomialNode(coefficients: readonly number[], variable: string): ExpressionNode {
+  const x = createSymbolNode(variable);
+  const terms = coefficients.flatMap((c, i): ExpressionNode[] => {
+    if (c === 0) return [];
+    if (i === 0) return [createConstantNode(c)];
+    const power = i === 1 ? x : createOperatorNode('^', 'pow', [x, createConstantNode(i)] as const);
+    return [
+      c === 1
+        ? power
+        : createOperatorNode('*', 'multiply', [createConstantNode(c), power] as const),
+    ];
+  });
+  const [first, ...rest] = terms.toReversed();
+  if (first === undefined) return createConstantNode(0);
+  return rest.reduce<ExpressionNode>(
+    (sum, term) => createOperatorNode('+', 'add', [sum, term] as const),
+    first,
+  );
+}
+
+/**
+ * Detect the family of a residual expression (the LHS after moving everything to the left,
+ * LHS − RHS). Degree and coefficients come from the structure of the tree
+ * ({@link extractPolynomial}): a polynomial of degree ≤ 3 takes its closed-form path, a
+ * polynomial whose coefficients are not extracted (degree above the limit, a constant the
+ * evaluator does not fold) is `higher-polynomial`, and anything else (abs, floor, sqrt, x^0.5,
+ * x^-1) is solved numerically.
+ *
+ * @param checkRational - when false, skip the rational-equation check (used when reclassifying
+ *   the already-multiplied LCD product, which may still contain division nodes symbolically); a
+ *   tree that is then not a polynomial is classified `rational` and solved numerically.
  */
 function detectEquationType(
   expr: ExpressionNode,
   variable: string,
   checkRational = true,
-): EquationType {
-  const exprStr = astToString(expr);
-
-  // Rational check runs first: a variable in a denominator makes the finite
-  // difference sampling below unreliable (poles). Denominators containing
+): EquationClass {
+  // A variable in a denominator marks a rational equation. Denominators containing
   // transcendental functions stay on the Newton path by design.
   if (
     checkRational &&
     hasVariableDenominator(expr, variable) &&
-    !/\b(sin|cos|tan|exp|log|ln)\b/.test(exprStr)
+    !callsFunctionIn(expr, RATIONAL_BLOCKING_FUNCTIONS)
   ) {
-    return 'rational';
+    return { type: 'rational', polynomial: null };
   }
 
   // Check for transcendental functions
-  if (/\b(sin|cos|tan|asin|acos|atan|sinh|cosh|tanh)\b/.test(exprStr)) {
-    return 'trigonometric';
+  if (callsFunctionIn(expr, TRIG_FUNCTIONS)) return { type: 'trigonometric', polynomial: null };
+  if (callsFunctionIn(expr, EXPONENTIAL_FUNCTIONS)) {
+    return { type: 'exponential', polynomial: null };
   }
-  if (/\bexp\b/.test(exprStr)) {
-    return 'exponential';
+  if (callsFunctionIn(expr, LOG_FUNCTIONS)) return { type: 'logarithmic', polynomial: null };
+  if (
+    someNode(
+      expr,
+      (n) => isOperatorNode(n) && n.op === '^' && containsVariable(n.args[1], variable),
+    )
+  ) {
+    return { type: 'exponential', polynomial: null };
   }
-  if (/\b(log|ln|log10|log2)\b/.test(exprStr)) {
-    return 'logarithmic';
-  }
 
-  // Polynomial degree detection by sampling. Retry with shifted sample
-  // grids when a sample point is undefined (pole of a cancelled factor).
-  for (const offset of SAMPLE_OFFSETS) {
-    const type = classifyByFiniteDifferences(expr, variable, offset);
-    if (type !== null) return type;
-  }
-  return 'transcendental';
-}
-
-/**
- * Relative tolerance for finite differences: a difference counts as zero
- * when it is within the floating rounding noise of the samples (64 ulps of
- * the largest sample magnitude).
- */
-const FINITE_DIFFERENCE_REL_TOL = 64 * Number.EPSILON;
-
-/**
- * Finite-difference polynomial degree classification on the uniform grid
- * `offset, offset+1, …, offset+4`. Returns null when any sample is
- * undefined (caller retries with a different offset).
- */
-function classifyByFiniteDifferences(
-  expr: ExpressionNode,
-  variable: string,
-  offset: number,
-): EquationType | null {
-  try {
-    const c0 = evalAt(expr, variable, offset);
-    const c1 = evalAt(expr, variable, offset + 1);
-    const c2 = evalAt(expr, variable, offset + 2);
-    const c3 = evalAt(expr, variable, offset + 3);
-    const c4 = evalAt(expr, variable, offset + 4);
-
-    if (c0 === null || c1 === null || c2 === null || c3 === null || c4 === null) {
-      return null;
-    }
-
-    // Finite differences to detect degree
-    const d1 = c1 - c0;
-    const d2 = c2 - c1;
-    const d3 = c3 - c2;
-    const d4 = c4 - c3;
-
-    // Second differences (for quadratic: constant second diff)
-    const dd1 = d2 - d1;
-    const dd2 = d3 - d2;
-    const dd3 = d4 - d3;
-
-    // Third differences (for cubic: constant third diff)
-    const ddd1 = dd2 - dd1;
-    const ddd2 = dd3 - dd2;
-
-    // Tolerance relative to the sample magnitude, so scaling the equation
-    // (1e-9·x² − 1e-9 = 0, 1e9·x² + 0.1x − 3 = 0) does not change its degree
-    const tol =
-      FINITE_DIFFERENCE_REL_TOL *
-      Math.max(Math.abs(c0), Math.abs(c1), Math.abs(c2), Math.abs(c3), Math.abs(c4));
-
-    if (Math.abs(d1) <= tol && Math.abs(d2) <= tol) return 'linear'; // constant
-    if (Math.abs(dd1 - dd2) <= tol && Math.abs(dd1) > tol) return 'quadratic';
-    if (Math.abs(ddd1 - ddd2) <= tol && Math.abs(ddd1) > tol) return 'cubic';
-    if (Math.abs(ddd1) > tol) return 'higher-polynomial';
-
-    // Fall-through: try linear
-    if (Math.abs(dd1) <= tol) return 'linear';
-
-    return 'transcendental';
-  } catch {
-    return null;
-  }
+  const polynomial = extractPolynomial(expr, variable);
+  const closedForm = polynomial === null ? null : polynomialClass(polynomial);
+  if (closedForm !== null) return closedForm;
+  if (isPolynomialIn(expr, variable)) return { type: 'higher-polynomial', polynomial: null };
+  return { type: checkRational ? 'transcendental' : 'rational', polynomial: null };
 }
 
 function evalAt(expr: ExpressionNode, variable: string, x: number): number | null {
@@ -433,12 +677,28 @@ function rootValueToString(value: number | { real: number; imag: number }): stri
   return `${rStr} ${imag > 0 ? '+' : '-'} ${iStr}i`;
 }
 
-/** Format a set of solutions as a joined LaTeX string */
-function solutionsToLatex(solutions: ReadonlyArray<Solution>, variable: string): string {
-  if (solutions.length === 0) return '\\text{No real solutions}';
-  return solutions
-    .map((s) => rootToLatex(s.value as number | { real: number; imag: number }, variable))
-    .join(' \\;,\\quad ');
+/** Format the roots of a `set` result as a joined LaTeX string */
+function solutionsToLatex(roots: ReadonlyArray<Solution>, variable: string): string {
+  if (roots.length === 0) return '\\text{No real solutions}';
+  return roots.map((s) => rootToLatex(s.value, variable)).join(' \\;,\\quad ');
+}
+
+/**
+ * The two sides of an equation, parsed once through the shared relation parser (`=` and `==`
+ * are both equality). Text without a relation is taken as `expr = 0`, as {@link solve} does.
+ * Inequalities and chained relations (`a = b = c`) are not single equations and throw a
+ * `RangeError` worded as {@link solve}'s.
+ */
+function parseEquationSides(problem: string): readonly [ExpressionNode, ExpressionNode] {
+  if (!isRelationalExpression(problem)) return [parse(problem), createConstantNode(0)];
+  const [relation, ...rest] = parseRelationSystem(problem);
+  if (relation === undefined || rest.length > 0) {
+    throw new RangeError(`solve() handles a single equation, not a chain: ${problem}`);
+  }
+  if (relation.op !== '=') {
+    throw new RangeError(`solve() handles equations only, not the relation '${relation.op}'`);
+  }
+  return relation.args;
 }
 
 // ============================================================================
@@ -499,14 +759,17 @@ export class StepSolver {
   // --------------------------------------------------------------------------
 
   private detectProblemType(problem: string): ProblemType {
-    if (problem.includes('=') && !problem.includes('d/d')) {
-      return ProblemType.Equation;
+    // A limit's `x->a` arrow carries a '>', so limits are recognized before relations.
+    if (/^\s*lim/.test(problem)) {
+      return ProblemType.Limit;
     }
     if (problem.includes('d/d') || problem.includes('derivative')) {
       return ProblemType.Derivative;
     }
-    if (/^\s*lim/.test(problem)) {
-      return ProblemType.Limit;
+    // Any relation (`=`, `==`, `<`, `<=`, …) is routed to the equation solver, which accepts
+    // a single equation and rejects the rest with a RangeError.
+    if (isRelationalExpression(problem)) {
+      return ProblemType.Equation;
     }
     if (problem.includes('integrate') || problem.includes('∫')) {
       return ProblemType.Integral;
@@ -577,13 +840,7 @@ export class StepSolver {
   private solveEquation(problem: string, requestedVariable?: string): StepSolution {
     const steps: SolutionStep[] = [];
 
-    // — Parse LHS and RHS —
-    const eqParts = problem.split('=').map((s) => s.trim());
-    if (eqParts.length !== 2) throw new Error('Invalid equation format');
-    const lhsStr = eqParts[0] ?? '';
-    const rhsStr = eqParts[1] ?? '';
-    const lhs = parse(lhsStr);
-    const rhs = parse(rhsStr);
+    const [lhs, rhs] = parseEquationSides(problem);
     const variable =
       requestedVariable ?? inferVariable(createOperatorNode('-', 'subtract', [lhs, rhs] as const));
 
@@ -623,7 +880,18 @@ export class StepSolver {
     }
 
     // Step 3: Detect equation type and produce type-specific steps
-    const eqType = detectEquationType(simplified, variable);
+    // The equation as written is read first: its constants are exact there, while simplify may
+    // fold a large integer power such as 3^40 into a double. An equation that is a rational
+    // function as written, with a variable denominator, is rational whatever simplify cancels.
+    const residualPolynomial = extractPolynomial(residual, variable);
+    const residualRational =
+      residualPolynomial === null ? extractRationalFunction(residual, variable) : null;
+    const equationClass: EquationClass =
+      (residualPolynomial === null ? null : polynomialClass(residualPolynomial)) ??
+      (residualRational !== null && residualRational.denominator.coefficients.length >= 2
+        ? { type: 'rational', polynomial: null }
+        : detectEquationType(simplified, variable));
+    const eqType = equationClass.type;
 
     steps.push(
       this.createStep(
@@ -639,77 +907,254 @@ export class StepSolver {
     );
 
     // Step 4+: Type-specific solving steps
-    let solutions: ReadonlyArray<Solution>;
+    let result: SolveResult;
 
-    switch (eqType) {
+    switch (equationClass.type) {
       case 'linear':
-        solutions = this.solveLinearWithSteps(simplified, variable, steps, lhsStr, rhsStr);
+        result = this.solveLinearWithSteps(simplified, equationClass.polynomial, variable, steps);
         break;
       case 'quadratic':
-        solutions = this.solveQuadraticWithSteps(simplified, variable, steps);
+        result = this.solveQuadraticWithSteps(
+          simplified,
+          equationClass.polynomial,
+          variable,
+          steps,
+        );
         break;
       case 'cubic':
-        solutions = this.solveCubicWithSteps(simplified, variable, steps);
+        result = this.solveCubicWithSteps(simplified, equationClass.polynomial, variable, steps);
         break;
       case 'rational':
-        solutions = this.solveRationalWithSteps(simplified, variable, steps);
+        result = this.solveRationalWithSteps(simplified, residual, variable, steps);
         break;
       case 'trigonometric':
-        solutions = this.solveTrigWithSteps(simplified, variable, steps, problem);
+        result = this.solveTrigWithSteps(simplified, variable, steps);
         break;
       default:
-        solutions = this.solveNumericalWithSteps(simplified, variable, steps, eqType);
+        result = this.solveNumericalWithSteps(simplified, variable, steps, eqType);
         break;
     }
 
-    // Final answer step
-    const finalLatex = solutionsToLatex(solutions, variable);
-    const solutionsParam = solutions.map((s) => solutionValueToParam(s.value)).join(', ');
-    steps.push(
-      this.createStep(
+    // Simplification may cancel a factor or merge powers and so drop a domain restriction
+    // (x^2/x → x): every candidate goes back into the equation as written.
+    result = this.checkCandidatesInOriginal(residual, result, variable, steps);
+
+    // An equation that is neither a polynomial nor a rational function as written was solved in
+    // its simplified form, which may differ from it in domain or branch ((x^4)^(1/2) → x^2): no
+    // answer about it is definitive, and only real candidates that survive the check are reported.
+    if (residualPolynomial === null && residualRational === null) {
+      result =
+        result.kind === 'set'
+          ? {
+              kind: 'set',
+              roots: result.roots.filter((r) => typeof r.value === 'number'),
+              complete: false,
+            }
+          : { kind: 'set', roots: [], complete: false };
+    }
+
+    // No path here enumerates every root once the variable sits inside a function
+    // (abs, floor, sin, ...), so such a set is never complete.
+    if (
+      someNode(
         simplified,
-        simplified,
-        'Final Answer',
-        solutions.length === 0
-          ? 'No real solutions'
-          : solutions.length === 1
-            ? '1 solution found'
-            : `${solutions.length} solutions found`,
-        solutions.length === 0
-          ? 'This equation has no real solutions.'
-          : `The solution${solutions.length > 1 ? 's are' : ' is'}: ${finalLatex}`,
-        StepCategory.FinalAnswer,
-        finalLatex,
-        solutions.length === 0
-          ? { ruleId: 'answer.none' }
-          : solutions.length === 1
+        (n) => isFunctionNode(n) && n.args.some((a) => containsVariable(a, variable)),
+      )
+    ) {
+      result =
+        result.kind === 'set'
+          ? { ...result, complete: false }
+          : { kind: 'set', roots: [], complete: false };
+    }
+
+    steps.push(this.finalAnswerStep(simplified, result, variable));
+
+    return { problem, problemType: ProblemType.Equation, steps, answer: result };
+  }
+
+  /**
+   * Substitute every candidate of a root set into `original` (LHS − RHS as written) with
+   * {@link checkCandidate}, and drop the excluded, rejected and undecided ones with a step each.
+   * Removing points outside the domain keeps a complete set complete; a rejected root means a
+   * path returned a non-root, and an undecided one could not be confirmed in floating point, so
+   * in both cases the set is no longer claimed complete (and is never turned into `none`).
+   */
+  private checkCandidatesInOriginal(
+    original: ExpressionNode,
+    result: SolveResult,
+    variable: string,
+    steps: SolutionStep[],
+  ): SolveResult {
+    if (result.kind !== 'set' || result.roots.length === 0) return result;
+    const originalPolynomial = extractPolynomial(original, variable);
+    const denominators = domainDenominators(original, variable);
+    const poleTol = result.complete ? CLOSED_FORM_POLE_TOL : CANDIDATE_CHECK_TOL;
+    const kept: Solution[] = [];
+    let unconfirmed = false;
+    for (const candidate of result.roots) {
+      const rootValue = candidate.value;
+      const verdict = checkCandidate(
+        original,
+        originalPolynomial,
+        denominators,
+        variable,
+        rootValue,
+        poleTol,
+      );
+      if (verdict === 'kept') {
+        kept.push(candidate);
+        continue;
+      }
+      unconfirmed ||= verdict !== 'excluded';
+      const root =
+        typeof rootValue === 'number' ? formatDecimal(rootValue) : rootValueToString(rootValue);
+      const rootParam = solutionValueToParam(rootValue);
+      steps.push(
+        verdict === 'undecided'
+          ? this.createStep(
+              original,
+              original,
+              'Unconfirmed root',
+              `${variable} = ${root} cannot be confirmed`,
+              `Substituting ${variable} = ${root} into the original equation cannot decide whether ` +
+                `the two sides are equal: the rounding error of the evaluation is larger than the ` +
+                `difference it would have to detect, so the value is not reported as a solution.`,
+              StepCategory.Evaluation,
+              `${variable} \\overset{?}{=} ${root}`,
+            )
+          : verdict === 'excluded'
+            ? this.createStep(
+                original,
+                original,
+                'Exclude root',
+                `${variable} = ${root} is outside the domain`,
+                `Substituting ${variable} = ${root} into the original equation leaves it undefined ` +
+                  `(a denominator vanishes or a function is outside its domain), so it is not a solution.`,
+                StepCategory.Evaluation,
+                `${variable} \\neq ${root}`,
+                {
+                  ruleId: 'equation.rootExcluded',
+                  params: { root: rootParam, variable },
+                },
+              )
+            : this.createStep(
+                original,
+                original,
+                'Reject root',
+                `${variable} = ${root} does not satisfy the equation`,
+                `Substituting ${variable} = ${root} into the original equation leaves the two sides ` +
+                  `unequal, so it is not a solution.`,
+                StepCategory.Evaluation,
+                `${variable} \\neq ${root}`,
+                {
+                  ruleId: 'equation.rootRejected',
+                  params: { root: rootParam, variable },
+                },
+              ),
+      );
+    }
+    if (kept.length === result.roots.length) return result;
+    const complete = result.complete && !unconfirmed;
+    if (kept.length === 0 && complete) return { kind: 'none' };
+    return { kind: 'set', roots: kept, complete };
+  }
+
+  /**
+   * The final answer step of an equation, by result kind: every real number (`linear.allReals`),
+   * no solution (`answer.none`), roots found (`answer.single` / `answer.multiple`), or no
+   * solution established (no rule id).
+   */
+  private finalAnswerStep(
+    expr: ExpressionNode,
+    result: SolveResult,
+    variable: string,
+  ): SolutionStep {
+    switch (result.kind) {
+      case 'allReals':
+        return this.createStep(
+          expr,
+          expr,
+          'Final Answer',
+          'All real numbers are solutions',
+          `The equation holds for every value of ${variable}.`,
+          StepCategory.FinalAnswer,
+          `${variable} \\in \\mathbb{R}`,
+          { ruleId: 'linear.allReals' },
+        );
+      case 'none':
+        return this.createStep(
+          expr,
+          expr,
+          'Final Answer',
+          'No solutions',
+          'No value of the variable satisfies this equation.',
+          StepCategory.FinalAnswer,
+          '\\text{No solution}',
+          { ruleId: 'answer.none' },
+        );
+      case 'set': {
+        const { roots, complete } = result;
+        if (roots.length === 0) {
+          return complete
+            ? this.createStep(
+                expr,
+                expr,
+                'Final Answer',
+                'No real solutions',
+                'This equation has no real solutions.',
+                StepCategory.FinalAnswer,
+                '\\text{No real solutions}',
+                { ruleId: 'answer.none' },
+              )
+            : this.createStep(
+                expr,
+                expr,
+                'Final Answer',
+                'No solution found',
+                'No solution was established; the equation may still have solutions this method does not reach.',
+                StepCategory.FinalAnswer,
+                '\\text{No solution found}',
+              );
+        }
+        const finalLatex = solutionsToLatex(roots, variable);
+        const solutionsParam = roots.map((s) => solutionValueToParam(s.value)).join(', ');
+        const found = roots.length === 1 ? '1 solution found' : `${roots.length} solutions found`;
+        return this.createStep(
+          expr,
+          expr,
+          'Final Answer',
+          found,
+          `The solution${roots.length > 1 ? 's are' : ' is'}: ${finalLatex}` +
+            (complete ? '' : ' (other solutions may exist).'),
+          StepCategory.FinalAnswer,
+          finalLatex,
+          roots.length === 1
             ? { ruleId: 'answer.single', params: { solution: solutionsParam, variable } }
             : {
                 ruleId: 'answer.multiple',
-                params: { count: solutions.length, solutions: solutionsParam, variable },
+                params: { count: roots.length, solutions: solutionsParam, variable },
               },
-      ),
-    );
-
-    return { problem, problemType: ProblemType.Equation, steps, answer: solutions };
+        );
+      }
+      default:
+        return assertNever(result);
+    }
   }
 
   // ---- Linear equation: ax + b = 0  →  x = -b/a ----
 
+  /**
+   * Steps for a polynomial of degree ≤ 1, `a·x + b` with `a` and `b` from the tree. The answer
+   * is {@link solvePolynomial}'s: the root −b/a (rounded once from the exact quotient), `none` or
+   * `allReals` for a constant; a constant with an inexact coefficient goes to the numerical path.
+   */
   private solveLinearWithSteps(
     expr: ExpressionNode,
+    poly: Polynomial,
     variable: string,
     steps: SolutionStep[],
-    _lhsStr: string,
-    _rhsStr: string,
-  ): ReadonlyArray<Solution> {
-    // Extract a, b by evaluation
-    const b = evalAt(expr, variable, 0);
-    const ab = evalAt(expr, variable, 1);
-    if (b === null || ab === null) {
-      return this.solveNumericalWithSteps(expr, variable, steps, 'linear');
-    }
-    const a = ab - b;
+  ): SolveResult {
+    const [b = 0, a = 0] = poly.coefficients;
 
     // Step: identify coefficients
     steps.push(
@@ -721,7 +1166,7 @@ export class StepSolver {
         `The equation is in the form ${variable}·a + b = 0. ` +
           `Here a = ${a} (coefficient of ${variable}) and b = ${b} (constant term).`,
         StepCategory.Identification,
-        `${a} \\cdot ${variable} + \\left(${b}\\right) = 0`,
+        `${polynomialLatex([a, b], variable)} = 0`,
         {
           ruleId: 'linear.coefficients',
           params: { a: formatTraceNumber(a), b: formatTraceNumber(b), variable },
@@ -729,27 +1174,27 @@ export class StepSolver {
       ),
     );
 
-    if (Math.abs(a) < 1e-10) {
-      // Degenerate case
-      const noSol = Math.abs(b) > 1e-10;
+    const result = solvePolynomial(poly);
+    if (result === null) return this.solveNumericalWithSteps(expr, variable, steps, 'linear');
+
+    if (result.kind === 'none') {
+      // Degenerate case: 0 = b. The final answer step states the outcome; a
+      // contradiction gets the reason (b ≠ 0) first.
       steps.push(
         this.createStep(
           expr,
           expr,
           'Degenerate',
-          noSol ? 'No solutions' : 'All real numbers are solutions',
-          noSol
-            ? `The coefficient of ${variable} is 0 and the constant ${b} ≠ 0, so there is no solution.`
-            : `Both coefficients are 0, so every value of ${variable} is a solution.`,
-          StepCategory.FinalAnswer,
-          noSol ? '\\text{No solution}' : `${variable} \\in \\mathbb{R}`,
-          noSol
-            ? { ruleId: 'linear.noSolution', params: { b: formatTraceNumber(b) } }
-            : { ruleId: 'linear.allReals' },
+          'The variable cancels',
+          `The coefficient of ${variable} is 0 and the constant ${b} ≠ 0, so there is no solution.`,
+          StepCategory.Evaluation,
+          '\\text{No solution}',
+          { ruleId: 'linear.noSolution', params: { b: formatTraceNumber(b) } },
         ),
       );
-      return solve(expr, variable);
+      return result;
     }
+    if (result.kind !== 'set') return result;
 
     // Step: isolate the variable term
     steps.push(
@@ -760,7 +1205,7 @@ export class StepSolver {
         `Isolate the ${variable} term`,
         `Subtract the constant term from both sides: ${a} ${variable} = ${-b}.`,
         StepCategory.Isolation,
-        `${a} ${variable} = ${-b}`,
+        `${polynomialLatex([a, 0], variable)} = ${formatDecimal(-b)}`,
         {
           ruleId: 'linear.isolate',
           params: { a: formatTraceNumber(a), negB: formatTraceNumber(-b), variable },
@@ -769,7 +1214,9 @@ export class StepSolver {
     );
 
     // Step: divide by coefficient
-    const xVal = -b / a;
+    const [root] = result.roots;
+    if (root === undefined || typeof root.value !== 'number') return result;
+    const xVal = root.value;
     const xLatex = Number.isInteger(xVal) ? String(xVal) : `\\frac{${-b}}{${a}}`;
 
     steps.push(
@@ -788,30 +1235,25 @@ export class StepSolver {
       ),
     );
 
-    return [{ value: xVal, multiplicity: 1 }];
+    return result;
   }
 
   // ---- Quadratic equation: ax² + bx + c = 0 ----
 
+  /**
+   * Steps for the quadratic `a·x² + b·x + c` with `a`, `b`, `c` from the tree. The answer is
+   * {@link solvePolynomial}'s (sign-stable formula, exact discriminant); the steps show the
+   * factorization when the discriminant is a perfect square, the quadratic formula otherwise.
+   */
   private solveQuadraticWithSteps(
     expr: ExpressionNode,
+    poly: Polynomial,
     variable: string,
     steps: SolutionStep[],
-  ): ReadonlyArray<Solution> {
-    // Extract a, b, c by evaluation
-    const c = evalAt(expr, variable, 0);
-    const v1 = evalAt(expr, variable, 1);
-    const v2 = evalAt(expr, variable, 2);
-    if (c === null || v1 === null || v2 === null) {
-      return this.solveNumericalWithSteps(expr, variable, steps, 'quadratic');
-    }
-    const a = (v2 + c - 2 * v1) / 2;
-    const b = v1 - c - a;
+  ): SolveResult {
+    const [c = 0, b = 0, a = 1] = poly.coefficients;
 
     // Step: identify coefficients
-    const aStr = formatCoeff(a);
-    const bStr = formatCoeff(b);
-    const cStr = formatCoeff(c);
     steps.push(
       this.createStep(
         expr,
@@ -821,7 +1263,7 @@ export class StepSolver {
         `The equation is in standard form a${variable}² + b${variable} + c = 0. ` +
           `Here a = ${a}, b = ${b}, c = ${c}.`,
         StepCategory.Identification,
-        `${aStr}${variable}^{2} ${b >= 0 ? '+' : ''} ${bStr}${variable} ${c >= 0 ? '+' : ''} ${cStr} = 0`,
+        `${polynomialLatex([a, b, c], variable)} = 0`,
         {
           ruleId: 'quadratic.coefficients',
           params: {
@@ -834,22 +1276,30 @@ export class StepSolver {
       ),
     );
 
-    // Step: try factoring (integer roots only)
+    const result = solvePolynomial(poly);
+    if (result === null || result.kind !== 'set') {
+      return result ?? this.solveNumericalWithSteps(expr, variable, steps, 'quadratic');
+    }
+    const realRoots = result.roots.flatMap((s) => (typeof s.value === 'number' ? [s.value] : []));
+    const complexRoot = result.roots.flatMap((s) =>
+      typeof s.value === 'number' ? [] : [s.value],
+    )[0];
+
+    // Step: try factoring when the discriminant is a perfect square
     const discriminant = b * b - 4 * a * c;
     const sqrtD = Math.sqrt(Math.max(0, discriminant));
-    const root1 = (-b + sqrtD) / (2 * a);
-    const root2 = (-b - sqrtD) / (2 * a);
-    const canFactor = discriminant >= 0 && Math.abs(sqrtD - Math.round(sqrtD)) < 1e-9;
+    const canFactor =
+      discriminant >= 0 && Math.abs(sqrtD - Math.round(sqrtD)) < 1e-9 && realRoots.length > 0;
 
     if (canFactor) {
-      const r1 = Math.round(root1 * 1e9) / 1e9;
-      const r2 = Math.round(root2 * 1e9) / 1e9;
+      const r1 = realRoots[0] ?? 0;
+      const r2 = realRoots[1] ?? r1;
 
       // Show factoring step
       const f1Latex = `\\left(${variable} ${r1 <= 0 ? '+' : '-'} ${Math.abs(r1)}\\right)`;
       const f2Latex =
         r1 === r2 ? `^{2}` : `\\left(${variable} ${r2 <= 0 ? '+' : '-'} ${Math.abs(r2)}\\right)`;
-      const aPrefix = a !== 1 ? `${a} \\cdot ` : '';
+      const aPrefix = a === 1 ? '' : a === -1 ? '-' : `${a} \\cdot `;
 
       steps.push(
         this.createStep(
@@ -926,14 +1376,7 @@ export class StepSolver {
         );
       }
 
-      const solutions: Solution[] =
-        r1 === r2
-          ? [{ value: r1, multiplicity: 2 }]
-          : [
-              { value: r1, multiplicity: 1 },
-              { value: r2, multiplicity: 1 },
-            ];
-      return solutions;
+      return result;
     }
 
     // Cannot factor nicely → use the quadratic formula
@@ -944,7 +1387,7 @@ export class StepSolver {
         'Quadratic Formula',
         'Apply the quadratic formula',
         `Since the discriminant Δ = b² − 4ac = (${b})² − 4·(${a})·(${c}) = ${discriminant} ` +
-          `${discriminant >= 0 ? 'is non-negative, the formula gives real solutions' : 'is negative, the solutions are complex'}.`,
+          `${complexRoot === undefined ? 'is non-negative, the formula gives real solutions' : 'is negative, the solutions are complex'}.`,
         StepCategory.Formula,
         `${variable} = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a} = \\frac{${-b} \\pm \\sqrt{${discriminant}}}{${2 * a}}`,
         {
@@ -959,10 +1402,10 @@ export class StepSolver {
       ),
     );
 
-    if (discriminant >= 0) {
-      const sqrtVal = Math.sqrt(discriminant);
-      const r1exact = (-b + sqrtVal) / (2 * a);
-      const r2exact = (-b - sqrtVal) / (2 * a);
+    if (complexRoot === undefined) {
+      const r1exact = realRoots[0];
+      const r2exact = realRoots[1] ?? r1exact;
+      if (r1exact === undefined || r2exact === undefined) return result;
 
       steps.push(
         this.createStep(
@@ -984,19 +1427,12 @@ export class StepSolver {
           },
         ),
       );
-
-      if (Math.abs(r1exact - r2exact) < 1e-10) {
-        return [{ value: r1exact, multiplicity: 2 }];
-      }
-      return [
-        { value: r1exact, multiplicity: 1 },
-        { value: r2exact, multiplicity: 1 },
-      ];
+      return result;
     }
 
     // Complex roots
-    const realPart = -b / (2 * a);
-    const imagPart = Math.sqrt(-discriminant) / (2 * a);
+    const realPart = complexRoot.real;
+    const imagPart = Math.abs(complexRoot.imag);
 
     steps.push(
       this.createStep(
@@ -1020,32 +1456,24 @@ export class StepSolver {
       ),
     );
 
-    return [
-      { value: new Complex(realPart, imagPart), multiplicity: 1 },
-      { value: new Complex(realPart, -imagPart), multiplicity: 1 },
-    ];
+    return result;
   }
 
   // ---- Cubic equation  ----
 
+  /**
+   * Steps for the cubic `a·x³ + b·x² + c·x + d` with its coefficients from the tree. The answer
+   * is {@link solvePolynomial}'s: the depressed cubic solved by the trigonometric form (three real
+   * roots) or the sign-stable cube-root form (one real root), each root polished by Newton on the
+   * original cubic and checked by back-substitution.
+   */
   private solveCubicWithSteps(
     expr: ExpressionNode,
+    poly: Polynomial,
     variable: string,
     steps: SolutionStep[],
-  ): ReadonlyArray<Solution> {
-    // Extract coefficients a, b, c, d from ax³ + bx² + cx + d = 0
-    const d = evalAt(expr, variable, 0);
-    const v1 = evalAt(expr, variable, 1);
-    const v2 = evalAt(expr, variable, 2);
-    const v3 = evalAt(expr, variable, 3);
-
-    if (d === null || v1 === null || v2 === null || v3 === null) {
-      return this.solveNumericalWithSteps(expr, variable, steps, 'cubic');
-    }
-
-    const a = (v3 - 3 * v2 + 3 * v1 - d) / 6;
-    const b = (v2 - 2 * v1 + d) / 2 - 3 * a;
-    const c = v1 - d - a - b;
+  ): SolveResult {
+    const [d = 0, c = 0, b = 0, a = 1] = poly.coefficients;
 
     steps.push(
       this.createStep(
@@ -1056,7 +1484,7 @@ export class StepSolver {
         `The equation is in standard form a${variable}³ + b${variable}² + c${variable} + d = 0 ` +
           `with a = ${formatDecimal(a)}, b = ${formatDecimal(b)}, c = ${formatDecimal(c)}, d = ${formatDecimal(d)}.`,
         StepCategory.Identification,
-        `${formatCoeff(a)}${variable}^{3} + ${formatCoeff(b)}${variable}^{2} + ${formatCoeff(c)}${variable} + ${formatDecimal(d)} = 0`,
+        `${polynomialLatex([a, b, c, d], variable)} = 0`,
         {
           ruleId: 'cubic.coefficients',
           params: {
@@ -1083,7 +1511,7 @@ export class StepSolver {
         `Substituting ${variable} = t − (${formatDecimal(b / (3 * a))}) transforms the cubic into the depressed form ` +
           `t³ + pt + q = 0 where p = ${formatDecimal(p)} and q = ${formatDecimal(q)}.`,
         StepCategory.Substitution,
-        `t^3 + ${formatDecimal(p)} \\cdot t + ${formatDecimal(q)} = 0`,
+        `${polynomialLatex([1, 0, p, q], 't')} = 0`,
         {
           ruleId: 'cubic.depress',
           params: {
@@ -1095,8 +1523,20 @@ export class StepSolver {
       ),
     );
 
-    // Cardano's discriminant Δ = −4p³ − 27q²
+    const result = solvePolynomial(poly);
+    if (result === null) return this.solveNumericalWithSteps(expr, variable, steps, 'cubic');
+    if (result.kind !== 'set') return result;
+    const solutions = result.roots;
+
+    // The discriminant Δ = −4p³ − 27q² as a number; the root structure stated is the one the
+    // closed form established (from the exact discriminant when the coefficients are exact).
     const delta = -4 * p * p * p - 27 * q * q;
+    const realCount = solutions.filter((s) => typeof s.value === 'number').length;
+    const structure = solutions.some((s) => (s.multiplicity ?? 1) > 1)
+      ? 'the cubic has a repeated root.'
+      : realCount === 3
+        ? 'the cubic has three distinct real roots.'
+        : 'the cubic has one real root and two complex conjugate roots.';
 
     steps.push(
       this.createStep(
@@ -1104,20 +1544,12 @@ export class StepSolver {
         expr,
         'Discriminant',
         'Compute the cubic discriminant',
-        `Δ = −4p³ − 27q² = ${formatDecimal(delta)}. ` +
-          (delta > 0
-            ? 'Since Δ > 0, the cubic has three distinct real roots.'
-            : delta === 0
-              ? 'Since Δ = 0, the cubic has a repeated root.'
-              : 'Since Δ < 0, the cubic has one real root and two complex conjugate roots.'),
+        `Δ = −4p³ − 27q² = ${formatDecimal(delta)}, so ${structure}`,
         StepCategory.Identification,
         `\\Delta = -4p^3 - 27q^2 = ${formatDecimal(delta)}`,
         { ruleId: 'cubic.discriminant', params: { delta: formatTraceNumber(delta) } },
       ),
     );
-
-    // Delegate numerical computation to the solver for exact values
-    const solutions = solve(expr, variable);
 
     const solutionLatex = solutions
       .map((s, i) => rootToLatex(s.value, `${variable}_{${i + 1}}`))
@@ -1128,8 +1560,10 @@ export class StepSolver {
         expr,
         expr,
         'Compute roots',
-        'Solve for the roots numerically',
-        `Applying Cardano's formula and back-substituting gives the roots: ` +
+        'Solve the depressed cubic',
+        `Solving the depressed cubic (the trigonometric form when it has three real roots, the ` +
+          `sign-stable cube-root form otherwise), refining each root by Newton's method on the ` +
+          `original cubic and back-substituting gives the roots: ` +
           solutions.map((s) => rootToLatex(s.value, variable)).join(', ') +
           '.',
         StepCategory.Evaluation,
@@ -1144,17 +1578,23 @@ export class StepSolver {
       ),
     );
 
-    return solutions;
+    return result;
   }
 
   // ---- Rational equation: clear denominators, delegate, check extraneous ----
 
   private solveRationalWithSteps(
     expr: ExpressionNode,
+    original: ExpressionNode,
     variable: string,
     steps: SolutionStep[],
-  ): ReadonlyArray<Solution> {
-    const denominators = collectVariableDenominators(expr, variable);
+  ): SolveResult {
+    // simplify may cancel every variable denominator (x^2/x → x); the equation as written keeps them.
+    const simplifiedDenominators = collectVariableDenominators(expr, variable);
+    const denominators =
+      simplifiedDenominators.length > 0
+        ? simplifiedDenominators
+        : collectVariableDenominators(original, variable);
     if (denominators.length === 0) {
       // Defensive: classification said rational but no denominator found
       return this.solveNumericalWithSteps(expr, variable, steps, 'rational');
@@ -1187,18 +1627,42 @@ export class StepSolver {
       product = createOperatorNode('*', 'multiply', [product, d] as const);
     }
 
-    // Best-effort cancelled form for display and delegation. Correctness
-    // does not depend on symbolic cancellation: the delegated solvers work
-    // numerically via sampling, which is valid wherever the product is
-    // defined (it extends continuously across the cleared poles).
+    // The cleared equation is the numerator N of the equation written as one fraction N/D
+    // (extractRationalFunction, read from the equation as written): its roots that are not poles
+    // are the solutions. When the tree is no rational function, the product is simplified for
+    // display and delegation; when simplify leaves a variable denominator, the raw product is
+    // kept, which is undefined at the cleared poles, so the delegated solver may find no root
+    // there, or one only near a pole, which the domain check below excludes.
+    const fraction =
+      extractRationalFunction(original, variable) ?? extractRationalFunction(expr, variable);
+    if (fraction !== null && fraction.numerator.coefficients.length === 0) {
+      // N = 0: the equation holds wherever it is defined, which is no finite root set.
+      steps.push(
+        this.createStep(
+          expr,
+          expr,
+          'Identity on the domain',
+          'The numerator is identically zero',
+          `Written as one fraction, the equation has numerator 0, so every value of ${variable} ` +
+            `except the zeros of the denominators (${denominatorsParam}) solves it.`,
+          StepCategory.Evaluation,
+          denominators.map((d) => `${astToLatex(d)} \\neq 0`).join(' \\;,\\quad '),
+        ),
+      );
+      return { kind: 'set', roots: [], complete: false };
+    }
     let cleared: ExpressionNode = product;
-    try {
-      const simplified = simplify(expand(product));
-      if (!hasVariableDenominator(simplified, variable)) {
-        cleared = simplified;
+    if (fraction !== null) {
+      cleared = polynomialNode(fraction.numerator.coefficients, variable);
+    } else {
+      try {
+        const simplified = simplify(expand(product));
+        if (!hasVariableDenominator(simplified, variable)) {
+          cleared = simplified;
+        }
+      } catch {
+        // keep the raw product
       }
-    } catch {
-      // keep the raw product
     }
 
     const lcdParam = denominators.map((d) => astToString(d)).join(' · ');
@@ -1217,25 +1681,40 @@ export class StepSolver {
     );
 
     // Reclassify the cleared equation (rational check disabled: the raw
-    // product may still contain division nodes symbolically even though it
-    // is polynomial numerically) and delegate to the matching step solver.
-    const clearedType = detectEquationType(cleared, variable, false);
+    // product may still contain division nodes symbolically, and it is a rational function
+    // is polynomial away from its poles) and delegate to the matching step solver.
+    const clearedClass =
+      (fraction === null ? null : polynomialClass(fraction.numerator)) ??
+      detectEquationType(cleared, variable, false);
 
-    let candidates: ReadonlyArray<Solution>;
-    switch (clearedType) {
+    let clearedResult: SolveResult;
+    switch (clearedClass.type) {
       case 'linear':
-        candidates = this.solveLinearWithSteps(cleared, variable, steps, '', '');
+        clearedResult = this.solveLinearWithSteps(
+          cleared,
+          clearedClass.polynomial,
+          variable,
+          steps,
+        );
         break;
       case 'quadratic':
-        candidates = this.solveQuadraticWithSteps(cleared, variable, steps);
+        clearedResult = this.solveQuadraticWithSteps(
+          cleared,
+          clearedClass.polynomial,
+          variable,
+          steps,
+        );
         break;
       case 'cubic':
-        candidates = this.solveCubicWithSteps(cleared, variable, steps);
+        clearedResult = this.solveCubicWithSteps(cleared, clearedClass.polynomial, variable, steps);
         break;
       default:
-        candidates = this.solveNumericalWithSteps(cleared, variable, steps, clearedType);
+        clearedResult = this.solveNumericalWithSteps(cleared, variable, steps, clearedClass.type);
         break;
     }
+    // Only a root set has candidates to check against the domain restrictions.
+    if (clearedResult.kind !== 'set') return clearedResult;
+    const candidates = clearedResult.roots;
 
     // Extraneous-root check: evaluate every original denominator at each
     // candidate; roots that zero a denominator are outside the domain.
@@ -1246,10 +1725,11 @@ export class StepSolver {
         continue;
       }
       const rootValue = candidate.value;
-      const zeroedDenominator = denominators.some((d) => {
-        const denomValue = evalAt(d, variable, rootValue);
-        return denomValue !== null && Math.abs(denomValue) < 1e-9;
-      });
+      const poleTol = clearedResult.complete ? CLOSED_FORM_POLE_TOL : CANDIDATE_CHECK_TOL;
+      const poleScale = Math.max(1, Math.abs(rootValue));
+      const zeroedDenominator = denominators.some(
+        (d) => distanceToZero(d, variable, rootValue) <= poleTol * poleScale,
+      );
       if (zeroedDenominator) {
         steps.push(
           this.createStep(
@@ -1279,16 +1759,20 @@ export class StepSolver {
         expr,
         'Check candidates',
         'Verify candidates against the domain restrictions',
-        kept.length === candidates.length
-          ? `All ${candidates.length === 1 ? 'candidate satisfies' : 'candidates satisfy'} the domain restrictions — none are extraneous.`
-          : `${kept.length} of ${candidates.length} candidate${candidates.length === 1 ? '' : 's'} satisfy the domain restrictions; the rest are extraneous.`,
+        candidates.length === 0
+          ? 'No candidate solutions were found, so none can be checked against the domain restrictions.'
+          : kept.length === candidates.length
+            ? `All ${candidates.length === 1 ? 'candidate satisfies' : 'candidates satisfy'} the domain restrictions — none are extraneous.`
+            : `${kept.length} of ${candidates.length} candidate${candidates.length === 1 ? '' : 's'} satisfy the domain restrictions; the rest are extraneous.`,
         StepCategory.Evaluation,
         kept.length === 0 ? '\\text{No valid solutions remain}' : solutionsToLatex(kept, variable),
         { ruleId: 'rational.checkExtraneous', params: { kept: kept.length } },
       ),
     );
 
-    return kept;
+    // Excluding every root of a complete set leaves no solution at all.
+    if (kept.length === 0 && clearedResult.complete) return { kind: 'none' };
+    return { kind: 'set', roots: kept, complete: clearedResult.complete };
   }
 
   // ---- Trigonometric equation ----
@@ -1297,13 +1781,8 @@ export class StepSolver {
     expr: ExpressionNode,
     variable: string,
     steps: SolutionStep[],
-    _originalProblem: string,
-  ): ReadonlyArray<Solution> {
-    const exprStr = astToString(expr);
-
-    // Identify the primary trig function present
-    const trigMatch = exprStr.match(/\b(sin|cos|tan)\b/);
-    const trigFn = trigMatch ? trigMatch[1] : 'sin';
+  ): SolveResult {
+    const trigFn = primaryTrigFunction(expr);
 
     steps.push(
       this.createStep(
@@ -1315,7 +1794,7 @@ export class StepSolver {
           `We isolate the trigonometric expression and then apply the inverse ${trigFn} function.`,
         StepCategory.Identification,
         `${astToLatex(expr)} = 0`,
-        { ruleId: 'trig.identify', params: { fn: trigFn ?? 'sin', variable } },
+        { ruleId: 'trig.identify', params: { fn: trigFn, variable } },
       ),
     );
 
@@ -1334,7 +1813,7 @@ export class StepSolver {
           }.`,
         StepCategory.Isolation,
         `\\${trigFn}(${variable}) = k`,
-        { ruleId: 'trig.isolate', params: { fn: trigFn ?? 'sin', variable } },
+        { ruleId: 'trig.isolate', params: { fn: trigFn, variable } },
       ),
     );
 
@@ -1358,12 +1837,14 @@ export class StepSolver {
           : trigFn === 'cos'
             ? `${variable} = \\arccos(k) + 2\\pi n \\quad \\text{or} \\quad ${variable} = -\\arccos(k) + 2\\pi n`
             : `${variable} = \\arctan(k) + \\pi n`,
-        { ruleId: 'trig.inverse', params: { fn: trigFn ?? 'sin', variable } },
+        { ruleId: 'trig.inverse', params: { fn: trigFn, variable } },
       ),
     );
 
     // Numerical principal solution
-    const solutions = solve(expr, variable);
+    const result = solve(expr, variable);
+    if (result.kind !== 'set') return result;
+    const solutions = result.roots;
 
     const numLatex =
       solutions.length > 0
@@ -1391,7 +1872,7 @@ export class StepSolver {
       ),
     );
 
-    return solutions;
+    return result;
   }
 
   // ---- Numerical fallback ----
@@ -1401,7 +1882,7 @@ export class StepSolver {
     variable: string,
     steps: SolutionStep[],
     eqType: string,
-  ): ReadonlyArray<Solution> {
+  ): SolveResult {
     steps.push(
       this.createStep(
         expr,
@@ -1419,35 +1900,27 @@ export class StepSolver {
 
     // Run the solver with a trace attached so the converged-iteration count
     // can be surfaced in the step description.
-    let solutions: ReadonlyArray<Solution>;
-    let iterations: string | number = '≤ 100';
-    try {
-      const trace = new TraceCollector();
-      solutions = solve(expr, variable, { trace });
-      const converged = trace.steps.find((s) => s.ruleId === 'numeric.converged');
-      const traceIterations = converged?.params['iterations'];
-      if (traceIterations !== undefined) iterations = traceIterations;
-    } catch {
+    const trace = new TraceCollector();
+    const result = solve(expr, variable, { trace });
+    if (result.kind !== 'set') return result;
+    if (result.roots.length === 0) {
       steps.push(
         this.createStep(
           expr,
           expr,
           'No convergence',
           'Newton-Raphson did not converge',
-          'The Newton-Raphson iteration did not converge for the default initial guess. ' +
-            'The equation may have no real solution near the starting point.',
+          'No Newton-Raphson run converged to a root.',
           StepCategory.Evaluation,
           '\\text{No convergence}',
           { ruleId: 'numeric.failed' },
         ),
       );
-      return [];
+      return result;
     }
-
-    const numLatex =
-      solutions.length > 0
-        ? solutions.map((s) => rootToLatex(s.value, variable)).join(', \\quad ')
-        : '\\text{No convergence}';
+    const solutions = result.roots;
+    const iterations =
+      trace.steps.find((s) => s.ruleId === 'numeric.converged')?.params['iterations'] ?? '≤ 100';
 
     steps.push(
       this.createStep(
@@ -1455,12 +1928,10 @@ export class StepSolver {
         expr,
         'Converged',
         'Newton-Raphson converged to a solution',
-        solutions.length > 0
-          ? `The iteration converged in under 100 steps. ` +
-              `Solutions: ${solutions.map((s) => rootToLatex(s.value, variable)).join(', ')}.`
-          : 'The Newton-Raphson iteration did not converge for the default initial guess.',
+        `The iteration converged in under 100 steps. ` +
+          `Solutions: ${solutions.map((s) => rootToLatex(s.value, variable)).join(', ')}.`,
         StepCategory.Evaluation,
-        numLatex,
+        solutions.map((s) => rootToLatex(s.value, variable)).join(', \\quad '),
         {
           ruleId: 'numeric.converged',
           params: {
@@ -1471,7 +1942,7 @@ export class StepSolver {
       ),
     );
 
-    return solutions;
+    return result;
   }
 
   // ---- Label helpers ----
@@ -1495,12 +1966,12 @@ export class StepSolver {
     const explanations: Record<EquationType, string> = {
       linear: `A linear equation has exactly one solution (unless degenerate). We solve it by isolating ${variable}.`,
       quadratic: `A quadratic equation can have 0, 1, or 2 real solutions. We try factoring first; if the discriminant is not a perfect square, we apply the quadratic formula.`,
-      cubic: `A cubic equation has exactly 1 or 3 real solutions. We use the Tschirnhaus-Vieta substitution to convert it to a depressed cubic and apply Cardano's formula.`,
+      cubic: `A cubic equation has 1 or 3 real solutions, counted with multiplicity 1 to 3. We use the Tschirnhaus-Vieta substitution to convert it to a depressed cubic, solve that by the trigonometric form (three real roots) or the sign-stable cube-root form of Cardano's formula (one real root), and refine each root by Newton's method.`,
       'higher-polynomial': `Higher-degree polynomial equations are solved numerically using Newton-Raphson iteration.`,
       rational: `The unknown appears in a denominator. We record the domain restrictions (denominators must not be zero), multiply both sides by the denominators to clear the fractions, solve the resulting polynomial equation, and check every candidate root against the restrictions to exclude extraneous solutions.`,
       trigonometric: `Trigonometric equations are solved by isolating the trig function, computing the principal value using the inverse function, and then applying the appropriate periodicity formula.`,
-      exponential: `Exponential equations are solved by taking the natural logarithm of both sides.`,
-      logarithmic: `Logarithmic equations are solved by exponentiating both sides with the appropriate base.`,
+      exponential: `Exponential equations are solved numerically using Newton-Raphson iteration.`,
+      logarithmic: `Logarithmic equations are solved numerically using Newton-Raphson iteration.`,
       transcendental: `Transcendental equations (mixing polynomials and transcendental functions) are solved numerically using Newton-Raphson iteration.`,
     };
     return explanations[type];
@@ -2074,11 +2545,22 @@ function identifyIntegralRule(
   };
 }
 
-/** Format a coefficient for LaTeX: omit 1, show −1 as − */
-function formatCoeff(n: number): string {
-  if (n === 1) return '';
-  if (n === -1) return '-';
-  return formatDecimal(n);
+/** LaTeX for a polynomial, highest power first: zero terms dropped, a unit coefficient on a power prints as nothing or a leading minus, a negative term as subtraction. */
+function polynomialLatex(coefficients: readonly number[], variable: string): string {
+  const degree = coefficients.length - 1;
+  let out = '';
+  coefficients.forEach((coefficient, index) => {
+    if (coefficient === 0) return;
+    const power = degree - index;
+    const magnitude = formatDecimal(Math.abs(coefficient));
+    const base = power === 0 ? '' : power === 1 ? variable : `${variable}^{${power}}`;
+    const term = `${power > 0 && magnitude === '1' ? '' : magnitude}${base}`;
+    out =
+      out === ''
+        ? `${coefficient < 0 ? '-' : ''}${term}`
+        : `${out} ${coefficient < 0 ? '-' : '+'} ${term}`;
+  });
+  return out === '' ? '0' : out;
 }
 
 /** Compact decimal formatting — no trailing zeros */
@@ -2289,7 +2771,7 @@ function limitStepText(step: TraceStep, variable: string, lim: string): LimitSte
  * @example
  * ```typescript
  * const solution = limitWithSteps('sin(x)/x', 'x', { point: 0 });
- * solution.answer; // 1
+ * solution.answer; // { kind: 'finite', value: 1, method: 'pattern' }
  * solution.steps.map((s) => s.ruleId); // ['limit.setup', 'limit.pattern', 'limit.value']
  * ```
  */
@@ -2326,53 +2808,13 @@ export function limitWithSteps(
     };
   });
 
-  // Final answer step — limit.value | limit.infinite | limit.dne
-  const exprLatex = astToLatex(expr);
-  let finalRuleId: TraceRuleId;
-  let finalParams: TraceParams;
-  let valueLatex: string;
-  let description: string;
-  let explanation: string;
-  let answer: number;
-
-  if (result.value === 'infinity' || result.value === '-infinity') {
-    const sign = result.value === 'infinity' ? '∞' : '-∞';
-    finalRuleId = 'limit.infinite';
-    finalParams = { sign };
-    valueLatex = result.value === 'infinity' ? '\\infty' : '-\\infty';
-    description = 'The limit is infinite';
-    explanation = `The expression grows without bound: the limit is ${sign}.`;
-    answer = result.value === 'infinity' ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY;
-  } else if (typeof result.value === 'number') {
-    const valueParam = formatTraceNumber(result.value);
-    finalRuleId = 'limit.value';
-    finalParams = { value: valueParam };
-    valueLatex = valueParam;
-    description = `The limit is ${valueParam}`;
-    explanation = `Combining the steps above, the limit evaluates to ${valueParam}.`;
-    answer = result.value;
-  } else {
-    finalRuleId = 'limit.dne';
-    finalParams = {};
-    valueLatex = '\\text{DNE}';
-    description = 'The limit does not exist';
-    explanation =
-      'No finite or infinite limit could be established — the limit does not exist (or could not be determined).';
-    answer = Number.NaN;
-  }
-
   stepNumber += 1;
   steps.push({
     stepNumber,
     from: expr,
-    to: createConstantNode(answer),
     operation: 'Final Answer',
-    description,
-    explanation,
     category: StepCategory.FinalAnswer,
-    latex: `${lim} ${exprLatex} = ${valueLatex}`,
-    ruleId: finalRuleId,
-    params: finalParams,
+    ...limitFinalStep(result, `${lim} ${astToLatex(expr)}`, expr),
   });
 
   const endTime = performance.now();
@@ -2380,7 +2822,62 @@ export function limitWithSteps(
     problem: expression,
     problemType: ProblemType.Limit,
     steps,
-    answer,
+    answer: result,
     timeMs: endTime - startTime,
   };
+}
+
+/**
+ * The kind-specific part of a limit's final answer step: `limit.value` for a finite limit,
+ * `limit.infinite` for an infinite one, `limit.dne` when the one-sided limits disagree. An
+ * undetermined limit has no rule id of its own, so its step carries the English text only.
+ */
+function limitFinalStep(
+  result: LimitResult,
+  limitLatex: string,
+  expr: ExpressionNode,
+): Pick<SolutionStep, 'to' | 'description' | 'explanation' | 'latex' | 'ruleId' | 'params'> {
+  switch (result.kind) {
+    case 'finite': {
+      const value = formatTraceNumber(result.value);
+      return {
+        to: createConstantNode(result.value),
+        description: `The limit is ${value}`,
+        explanation: `Combining the steps above, the limit evaluates to ${value}.`,
+        latex: `${limitLatex} = ${value}`,
+        ruleId: 'limit.value',
+        params: { value },
+      };
+    }
+    case 'infinite': {
+      const sign = result.sign > 0 ? '∞' : '-∞';
+      return {
+        to: createConstantNode(result.sign * Number.POSITIVE_INFINITY),
+        description: 'The limit is infinite',
+        explanation: `The expression grows without bound: the limit is ${sign}.`,
+        latex: `${limitLatex} = ${result.sign > 0 ? '\\infty' : '-\\infty'}`,
+        ruleId: 'limit.infinite',
+        params: { sign },
+      };
+    }
+    case 'dne':
+      return {
+        to: expr,
+        description: 'The limit does not exist',
+        explanation: 'The one-sided limits differ, so the two-sided limit does not exist.',
+        latex: `${limitLatex} = \\text{DNE}`,
+        ruleId: 'limit.dne',
+        params: {},
+      };
+    case 'unknown':
+      return {
+        to: expr,
+        description: 'The limit could not be determined',
+        explanation:
+          'Neither the symbolic methods nor numerical sampling reached a conclusion about this limit.',
+        latex: `${limitLatex} \\text{ is undetermined}`,
+      };
+    default:
+      return assertNever(result);
+  }
 }

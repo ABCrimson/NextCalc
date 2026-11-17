@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   cpuBatchVerify,
   emulateWgslBatchVerify,
   emulateWgslModPow,
   emulateWgslMulMod,
+  referenceBatchVerify,
   type SchnorrRound,
 } from './webgpu-zkp';
 
@@ -88,7 +89,154 @@ describe('WGSL modpow (u32 wrap-around emulation)', () => {
       });
     }
     const emulated = emulateWgslBatchVerify(rounds);
-    expect(emulated).toEqual(cpuBatchVerify(rounds).verified);
+    expect(emulated).toEqual(referenceBatchVerify(rounds));
+    expect(cpuBatchVerify(rounds).verified).toEqual(referenceBatchVerify(rounds));
     expect(emulated.filter((ok, i) => ok !== (i % 7 !== 0))).toHaveLength(0);
+  });
+});
+
+function sampleRounds(count: number): SchnorrRound[] {
+  const next = rng(99);
+  return Array.from({ length: count }, (_, i) => {
+    const x = (next() % 1_000_000) + 1;
+    const r = (next() % 1_000_000) + 1;
+    const c = (next() % 1_000_000) + 1;
+    const s = Number((BigInt(r) + BigInt(c) * BigInt(x)) % BigInt(P - 1));
+    return {
+      t: bigModPow(G, r, P),
+      c,
+      s: i % 5 === 0 ? (s + 1) % P : s,
+      y: bigModPow(G, x, P),
+      g: G,
+      p: P,
+    };
+  });
+}
+
+describe('cpuBatchVerify', () => {
+  it('reports elapsedMs and agrees with the BigInt reference', () => {
+    const rounds = sampleRounds(40);
+    const res = cpuBatchVerify(rounds);
+    expect(res.usedGPU).toBe(false);
+    expect(res.elapsedMs).toBeGreaterThanOrEqual(0);
+    expect(res).not.toHaveProperty('gpuMs');
+    expect(res.verified).toEqual(referenceBatchVerify(rounds));
+    expect(res.verified.filter(Boolean)).toHaveLength(32);
+  });
+});
+
+/** A fake navigator.gpu that counts acquisitions and answers every round with 1. */
+function installFakeGpu(features: string[]) {
+  const counts = { adapter: 0, device: 0, pipeline: 0, destroyedDevice: 0, submits: 0 };
+  const requestedFeatures: string[][] = [];
+  const buffer = (size: number) => {
+    const data = new ArrayBuffer(size);
+    new Uint32Array(data).fill(1);
+    return {
+      destroy: vi.fn(),
+      mapAsync: vi.fn(async () => undefined),
+      getMappedRange: () => data,
+      unmap: vi.fn(),
+    };
+  };
+  const device = {
+    features: new Set(features),
+    lost: new Promise(() => undefined),
+    queue: { writeBuffer: vi.fn(), submit: vi.fn(() => void counts.submits++) },
+    createBuffer: ({ size }: { size: number }) => buffer(size),
+    createBindGroupLayout: () => ({}),
+    createPipelineLayout: () => ({}),
+    createShaderModule: () => ({}),
+    createComputePipelineAsync: async () => {
+      counts.pipeline++;
+      return {};
+    },
+    createBindGroup: () => ({}),
+    createQuerySet: () => ({ destroy: vi.fn() }),
+    createCommandEncoder: () => ({
+      beginComputePass: () => ({
+        setPipeline: vi.fn(),
+        setBindGroup: vi.fn(),
+        dispatchWorkgroups: vi.fn(),
+        end: vi.fn(),
+      }),
+      copyBufferToBuffer: vi.fn(),
+      resolveQuerySet: vi.fn(),
+      finish: () => ({}),
+    }),
+    destroy: vi.fn(() => void counts.destroyedDevice++),
+  };
+  const gpu = {
+    requestAdapter: async () => {
+      counts.adapter++;
+      return {
+        features: new Set(features),
+        requestDevice: async (d: { requiredFeatures?: string[] }) => {
+          counts.device++;
+          requestedFeatures.push(d.requiredFeatures ?? []);
+          return device;
+        },
+      };
+    },
+  };
+  vi.stubGlobal('navigator', { gpu });
+  vi.stubGlobal('GPUBufferUsage', {
+    STORAGE: 1,
+    COPY_DST: 2,
+    COPY_SRC: 4,
+    MAP_READ: 8,
+    QUERY_RESOLVE: 16,
+  });
+  vi.stubGlobal('GPUMapMode', { READ: 1 });
+  vi.stubGlobal('GPUShaderStage', { COMPUTE: 4 });
+  return { counts, requestedFeatures };
+}
+
+describe('GPU acquisition', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it('creates one adapter, device and pipeline for repeated calls and never destroys the device', async () => {
+    vi.resetModules();
+    const { counts } = installFakeGpu([]);
+    const mod = await import('./webgpu-zkp');
+    const first = await mod.gpuBatchVerify(sampleRounds(8));
+    const second = await mod.gpuBatchVerify(sampleRounds(8));
+    expect(await mod.isWebGPUAvailable()).toBe(true);
+    expect(counts).toMatchObject({
+      adapter: 1,
+      device: 1,
+      pipeline: 1,
+      destroyedDevice: 0,
+      submits: 2,
+    });
+    expect(first?.usedGPU).toBe(true);
+    expect(first?.elapsedMs).toBeGreaterThanOrEqual(0);
+    expect(first?.kernelMs).toBeUndefined();
+    expect(second?.verified).toHaveLength(8);
+  });
+
+  it('requests timestamp-query only when the adapter has it and reports kernelMs', async () => {
+    vi.resetModules();
+    const { requestedFeatures } = installFakeGpu(['timestamp-query']);
+    const mod = await import('./webgpu-zkp');
+    const res = await mod.gpuBatchVerify(sampleRounds(4));
+    expect(requestedFeatures).toEqual([['timestamp-query']]);
+    expect(res?.kernelMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it('reports no GPU when navigator.gpu is absent', async () => {
+    vi.resetModules();
+    vi.stubGlobal('navigator', {});
+    const mod = await import('./webgpu-zkp');
+    expect(await mod.isWebGPUAvailable()).toBe(false);
+    expect(await mod.gpuBatchVerify(sampleRounds(2))).toBeNull();
+  });
+
+  it('no longer exports gpuModExp', async () => {
+    const mod = await import('./webgpu-zkp');
+    expect(mod).not.toHaveProperty('gpuModExp');
   });
 });

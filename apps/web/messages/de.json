@@ -629,7 +629,6 @@
       "incorrectTitle": "Nicht ganz richtig",
       "incorrectMessage": "Prüfe deine Lösung und versuche es erneut. Wenn du nicht weiterkommst, fordere einen Hinweis an.",
       "checkAnswer": "Antwort prüfen",
-      "checkAnswerAria": "Antwort prüfen",
       "clear": "Leeren",
       "clearAria": "Antwort leeren",
       "solutionSteps": "Lösungsschritte",
@@ -761,6 +760,33 @@
     "loadingEditor": "Arbeitsblatt-Editor wird geladen...",
     "collab": {
       "you": "du"
+    },
+    "limits": {
+      "cells": "Dieses Arbeitsblatt hat bereits {max, number} Zellen, das Maximum, das gespeichert werden kann. Lösche eine Zelle, um eine neue hinzuzufügen.",
+      "bindingName": "Ein Variablenname darf höchstens {max, number} Zeichen lang sein."
+    },
+    "cellKind": {
+      "math": "Mathe",
+      "text": "Text",
+      "plot": "Diagramm",
+      "simulation": "Simulation"
+    },
+    "cellPosition": "{kind}-Zelle {index, number} von {total, number}",
+    "empty": {
+      "title": "Dein Arbeitsblatt ist leer",
+      "description": "Füge Zellen hinzu, um mit dem Rechnen zu beginnen. Mathe-Zellen werten Ausdrücke aus und teilen Variablen mit den folgenden Zellen.",
+      "label": {
+        "math": "Mathe-Zelle",
+        "text": "Textzelle",
+        "plot": "Diagrammzelle",
+        "simulation": "Simulationszelle"
+      },
+      "add": {
+        "math": "Mathe-Zelle hinzufügen",
+        "text": "Textzelle hinzufügen",
+        "plot": "Diagrammzelle hinzufügen",
+        "simulation": "Simulationszelle hinzufügen"
+      }
     }
   },
   "settings": {
@@ -1173,7 +1199,7 @@
       "webgpuBullet3": "32-Bit-Mulmod mit 16-Bit-Aufteilung, um Überläufe in WGSL zu vermeiden",
       "webgpuBullet4": "Modulare Exponentiation per Square-and-Multiply in WGSL",
       "webgpuBullet5": "Rücklesen des GPU-Speicherpuffers über <code>mapAsync</code>",
-      "cpuBullet1": "Reines TypeScript-BigInt-Square-and-Multiply",
+      "cpuBullet1": "32-Bit-Square-and-Multiply in TypeScript, derselbe Algorithmus wie der GPU-Kernel",
       "cpuBullet2": "Sequenzielle Auswertung – eine Runde nach der anderen",
       "cpuBullet3": "Identische Korrektheit, dient dem Zeitvergleich",
       "cpuBullet4": "Wird automatisch aktiviert, wenn kein WebGPU-Adapter verfügbar ist",
@@ -1186,7 +1212,9 @@
         "mpc": "Sichere Mehrparteienberechnung",
         "rollups": "zkRollup-Layer-2-Skalierung",
         "verifiableComputation": "Verifizierbare Berechnung"
-      }
+      },
+      "timingBasis": "Die Zeiten sind Wanduhrzeiten von der Übergabe bis zur Ergebnisabbildung auf der GPU und derselbe 32-Bit-Algorithmus auf der CPU; GPU-Einrichtung und Pipeline-Kompilierung sind nicht enthalten.",
+      "kernelTime": "GPU-Kernel"
     },
     "landing": {
       "transformers": {
@@ -1269,7 +1297,8 @@
         "visited": "besucht",
         "path": "auf dem Pfad",
         "start": "Start",
-        "end": "Ziel"
+        "end": "Ziel",
+        "frontier": "an der Grenze"
       }
     },
     "pageRankGraph": {
@@ -1278,7 +1307,13 @@
     },
     "pageRankExplorer": {
       "removeNode": "Knoten {label} entfernen",
-      "recompute": "Ränge neu berechnen"
+      "recompute": "Ränge neu berechnen",
+      "selected": "Ausgewählt: {label}",
+      "linkTarget": "Verlinken mit…",
+      "addLink": "Link hinzufügen",
+      "outgoingLinks": "Ausgehende Links",
+      "removeLink": "Link zu {label} entfernen",
+      "noOutgoingLinks": "Keine ausgehenden Links"
     },
     "zkpDemo": {
       "toggleSecret": "Geheimnis ein- oder ausblenden",
@@ -1309,15 +1344,15 @@
     "player": {
       "play": "Abspielen",
       "pause": "Pause",
-      "speed": "Geschwindigkeit",
-      "speedValue": "{ms} ms",
       "progress": "Fortschritt",
       "stepOf": "Schritt {current} von {total}",
       "controls": "Steuerung",
       "statistics": "Statistik",
       "status": "Algorithmusstatus",
       "graphPreset": "Graph-Vorlage",
-      "interactiveVisualization": "Interaktive Visualisierung"
+      "interactiveVisualization": "Interaktive Visualisierung",
+      "stepDelay": "Schrittverzögerung",
+      "stepDelayValue": "{ms} ms pro Schritt"
     },
     "transformer": {
       "title": "Transformer-Attention-Visualisierer",
@@ -1408,6 +1443,16 @@
           "keyboard": "<strong>Tastenkürzel:</strong> Drücke Enter im Satzfeld, um zu tokenisieren. Fahre über eine beliebige Heatmap-Zelle oder fokussiere sie, um die Attention-Bögen dieser Query im Flussdiagramm hervorzuheben."
         }
       }
+    },
+    "legend": {
+      "label": "Knotenzustände",
+      "unvisited": "Unbesucht",
+      "frontier": "Grenze (wartend)",
+      "current": "Aktuell",
+      "visited": "Besucht",
+      "path": "Auf dem Pfad",
+      "start": "Start",
+      "end": "Ziel"
     }
   },
   "symbolic": {
@@ -1786,6 +1831,14 @@
             "title": "Als Polynom höheren Grades einordnen",
             "detail": "Die Gleichung hat Grad 4 oder höher; anstelle einer geschlossenen Formel wird numerische Nullstellensuche verwendet."
           }
+        },
+        "rootExcluded": {
+          "title": "Eine Wurzel außerhalb des Definitionsbereichs ausschließen",
+          "detail": "Setzt man {variable} = {root} in die ursprüngliche Gleichung ein, ist sie nicht definiert, also ist es keine Lösung."
+        },
+        "rootRejected": {
+          "title": "Eine Wurzel verwerfen, die die Probe nicht besteht",
+          "detail": "Setzt man {variable} = {root} in die ursprüngliche Gleichung ein, sind beide Seiten ungleich, also ist es keine Lösung."
         }
       },
       "linear": {
@@ -3435,7 +3488,6 @@
     "installDescription": "Schneller Zugriff und Arbeiten offline",
     "dismissLabel": "Installationshinweis schließen",
     "dismissTitle": "Schließen (Esc)",
-    "installAriaLabel": "NextCalc Pro als App installieren",
     "installing": "Wird installiert...",
     "installingAnnouncement": "NextCalc Pro wird installiert...",
     "benefitOffline": "Funktioniert offline",
@@ -3537,7 +3589,6 @@
     "verifiedNumerically": "Numerisch verifiziert"
   },
   "commandPalette": {
-    "trigger": "Befehlspalette öffnen (Strg+K)",
     "triggerLabel": "Suchen ...",
     "title": "Befehlspalette",
     "description": "Seiten, Rechneraktionen und letzte Berechnungen durchsuchen",
@@ -3696,8 +3747,6 @@
       "searchAria": "Formeln nach Name, Beschreibung oder Schlagwort suchen",
       "clearSearch": "Suche löschen",
       "categories": "Kategorien",
-      "filterBy": "Nach {category} filtern",
-      "filterByActive": "Nach {category} filtern, derzeit aktiv",
       "summary": "<strong>{shown}</strong> von {total} Formeln angezeigt",
       "summaryInCategories": "<strong>{shown}</strong> von {total} Formeln in <strong>{categories}</strong> {categories, plural, one {Kategorie} other {Kategorien}} angezeigt",
       "filteredResults": "Gefilterte Ergebnisse",
@@ -3710,7 +3759,6 @@
       "tipAria": "Tipp",
       "tipTitle": "So nutzen Sie die Sammlung",
       "tipBody": "Klicken Sie auf eine Formelkarte, um den Ausdruck als Klartext in die Zwischenablage zu kopieren — bereit zum Einfügen in den Rechner, das Arbeitsblatt oder Ihre eigenen Notizen. Mit dem Suchfeld finden Sie Formeln nach Name, Beschreibung oder Stichwort (z. B. „quadratisch“, „Bayes“ oder „Determinante“). Über die Kategorien grenzen Sie die Auswahl auf ein bestimmtes Gebiet der Mathematik oder Physik ein.",
-      "cardAria": "{name}: {description}. Klicken, um den Ausdruck zu kopieren.",
       "copied": "Kopiert!"
     },
     "items": {
@@ -4060,8 +4108,6 @@
     "calculating": "Berechnung läuft...",
     "calculateDerivative": "d/d{variable} berechnen",
     "calculateIntegral": "∫ d{variable} berechnen",
-    "derivativeAriaLabel": "Ableitung von {expression} nach {variable} berechnen",
-    "integralAriaLabel": "Integral von {expression} nach {variable} berechnen",
     "differentiateFailed": "Der Ausdruck konnte nicht abgeleitet werden",
     "integrateFailed": "Der Ausdruck konnte nicht integriert werden",
     "calculationResult": "Berechnungsergebnis",
@@ -4122,8 +4168,7 @@
     "columnsAria": "Anzahl der Spalten in Matrix {label}",
     "cellAria": "{label} Zeile {row} Spalte {col}",
     "reset": {
-      "button": "Auf Einheitsmatrix zurücksetzen",
-      "aria": "Matrizen auf Einheitsmatrizen zurücksetzen"
+      "button": "Auf Einheitsmatrix zurücksetzen"
     },
     "operations": {
       "heading": "Operationen",
@@ -4153,11 +4198,11 @@
       "frobenius": "Frobenius-Norm ||A||_F",
       "condition": "κ(A) - Maß für die numerische Stabilität",
       "conditionNeedsSquare": "Die Konditionszahl erfordert eine quadratische Matrix",
-      "qr": "QR-Zerlegung (liefert die Matrix Q)",
-      "lu": "LU-Zerlegung (liefert die Matrix L)",
+      "qr": "QR-Zerlegung A = QR (zeigt Q und R)",
+      "lu": "LU-Zerlegung PA = LU (zeigt P, L und U)",
       "luNeedsSquare": "LU erfordert eine quadratische Matrix",
       "gramSchmidt": "Gram-Schmidt-Orthogonalisierung",
-      "eigenvalue": "Dominanter Eigenwert per Potenzmethode",
+      "eigenvalue": "Eigenwerte mit dem größten Betrag per QR-Algorithmus",
       "eigenvalueNeedsSquare": "Eigenwerte erfordern eine quadratische Matrix",
       "nullspace": "Basisvektoren des Kerns",
       "columnSpace": "Basisvektoren des Spaltenraums"
@@ -4170,17 +4215,18 @@
       "copyTo": "Ergebnis kopieren nach",
       "copyToClipboard": "In die Zwischenablage kopieren",
       "matrixAria": "Ergebnismatrix",
-      "latex": "LaTeX-Darstellung"
+      "latex": "LaTeX-Darstellung",
+      "nullBasis": "Basis des Nullraums",
+      "columnBasis": "Basis des Spaltenraums",
+      "basisVector": "Basisvektor {index} von {count}"
     },
     "errors": {
       "operationFailed": "Operation fehlgeschlagen",
-      "copyFailed": "Kopieren in die Zwischenablage fehlgeschlagen",
-      "invalidBasis": "Ungültige Basis"
+      "copyFailed": "Kopieren in die Zwischenablage fehlgeschlagen"
     },
     "latex": {
       "nullspaceTrivial": "Kern: trivial (nur der Nullvektor)",
-      "columnSpaceEmpty": "Spaltenraum: leer",
-      "basisVector": "Basisvektor 1 von {count}"
+      "columnSpaceEmpty": "Spaltenraum: leer"
     },
     "help": {
       "title": "Leitfaden zu Matrixoperationen",
@@ -4203,12 +4249,12 @@
       "decompositions": {
         "heading": "Matrixzerlegungen",
         "qr": "<strong>QR-Zerlegung QR(A):</strong> Zerlegt A = QR, wobei Q orthogonal (Q<sup>T</sup>Q = I) und R eine obere Dreiecksmatrix ist. Wird für Kleinste-Quadrate-Probleme und Eigenwertalgorithmen verwendet.",
-        "lu": "<strong>LU-Zerlegung LU(A):</strong> Zerlegt A = PLU, wobei P eine Permutation, L eine untere und U eine obere Dreiecksmatrix ist. Effizient zum Lösen linearer Gleichungssysteme. Nur für quadratische Matrizen.",
+        "lu": "<strong>LU-Zerlegung LU(A):</strong> Zerlegt PA = LU, wobei P eine Permutation, L eine untere und U eine obere Dreiecksmatrix ist. Effizient zum Lösen linearer Gleichungssysteme. Nur für quadratische Matrizen.",
         "gramSchmidt": "<strong>Gram-Schmidt GS(A):</strong> Orthogonalisiert die Spaltenvektoren von A mit dem klassischen Gram-Schmidt-Verfahren. Liefert eine Orthonormalbasis des Spaltenraums."
       },
       "eigen": {
         "heading": "Eigenwerte und Eigenvektoren",
-        "eigenvalue": "<strong>Eigenwert λ(A):</strong> Berechnet den dominanten Eigenwert mit der Potenzmethode. Nur für quadratische Matrizen. Konvergiert gegen den Eigenwert mit dem größten Betrag. λv = Av für den Eigenvektor v."
+        "eigenvalue": "<strong>Eigenwert λ(A):</strong> Berechnet alle Eigenwerte mit dem QR-Algorithmus und zeigt die mit dem größten Betrag, reell oder komplex (zum Beispiel 1 und -1 oder ±i). Nur für quadratische Matrizen. λv = Av für den Eigenvektor v."
       },
       "subspaces": {
         "heading": "Unterräume",
@@ -4269,7 +4315,8 @@
       "divisionByZero": "Division durch null ist nicht möglich",
       "zeroPower": "0 hoch einer Zahl, deren Realteil nicht positiv ist, ist nicht definiert",
       "calculation": "Berechnungsfehler",
-      "logOfZero": "Der Logarithmus von null ist nicht definiert"
+      "logOfZero": "Der Logarithmus von null ist nicht definiert",
+      "overflow": "Das Ergebnis läuft über: Sein Betrag ist zu groß für die Anzeige."
     },
     "result": {
       "heading": "Ergebnis",

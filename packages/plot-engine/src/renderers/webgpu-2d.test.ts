@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resolveTheme } from '../scene/theme';
 import type {
   AxisConfig,
   Plot2DCartesianConfig,
@@ -15,7 +16,9 @@ import { WebGPU2DRenderer } from './webgpu-2d';
  * A recording stand-in for the WebGPU API: enough of GPUDevice, GPUQueue,
  * GPUCommandEncoder, GPURenderPassEncoder and GPUCanvasContext for
  * WebGPU2DRenderer to initialise and encode frames, with every buffer write
- * and draw call captured for assertions.
+ * and draw call captured for assertions. A draw records the points uploaded
+ * to the vertex buffer in slot 0 (`vertices`, `pointCount`) and its instance
+ * count: a line draw is six vertices per segment instance.
  */
 interface MockBuffer {
   label: string;
@@ -26,7 +29,11 @@ interface MockBuffer {
 interface DrawRecord {
   pipeline: string;
   vertexCount: number;
+  instanceCount: number;
+  /** The points written to the slot-0 vertex buffer, `[x, y, ...]`. */
   vertices: Float32Array;
+  pointCount: number;
+  clearValue: GPUColorDict | undefined;
 }
 
 interface GpuHarness {
@@ -101,20 +108,23 @@ function makeDevice(opts: DeviceOptions) {
       let pipeline = '';
       let vertexBuffer: MockBuffer | undefined;
       return {
-        beginRenderPass: vi.fn(() => ({
+        beginRenderPass: vi.fn((desc: { colorAttachments: { clearValue?: GPUColorDict }[] }) => ({
           setPipeline: (p: { label: string }) => {
             pipeline = p.label;
           },
           setBindGroup: vi.fn(),
-          setVertexBuffer: (_slot: number, b: MockBuffer) => {
-            vertexBuffer = b;
+          setVertexBuffer: (slot: number, b: MockBuffer) => {
+            if (slot === 0) vertexBuffer = b;
           },
-          draw: (vertexCount: number) => {
-            const data = vertexBuffer ? vertexData.get(vertexBuffer) : undefined;
+          draw: (vertexCount: number, instanceCount = 1) => {
+            const data = (vertexBuffer && vertexData.get(vertexBuffer)) ?? new Float32Array(0);
             opts.draws.push({
               pipeline,
               vertexCount,
-              vertices: (data ?? new Float32Array(0)).slice(0, vertexCount * 2),
+              instanceCount,
+              vertices: data.slice(),
+              pointCount: data.length / 2,
+              clearValue: desc.colorAttachments[0]?.clearValue,
             });
           },
           end: vi.fn(),
@@ -590,8 +600,9 @@ describe('WebGPU2DRenderer vector field batching (plot-engine-14)', () => {
 
     const arrows = gpu.draws.filter((d) => d.pipeline === 'cartesian-line-list');
     expect(arrows).toHaveLength(1);
-    // (4 + 1)^2 arrows, six line-list vertices each.
-    expect(arrows[0]!.vertexCount).toBe(25 * 6);
+    // (4 + 1)^2 arrows, six line-list points (three segment instances) each.
+    expect(arrows[0]!.pointCount).toBe(25 * 6);
+    expect(arrows[0]!.instanceCount).toBe(25 * 3);
     // The first arrow's shaft starts at the first grid point (0, 0), which is
     // (-2, -2) relative to the viewport centre (plot-engine-31).
     expect(Array.from(arrows[0]!.vertices.slice(0, 2))).toEqual([-2, -2]);
@@ -820,7 +831,7 @@ describe('WebGPU2DRenderer pipelines and draw uniforms (plot-engine-27)', () => 
     expect(gpu.calls.filter((c) => c.includes('polar-line'))).toEqual([]);
   });
 
-  it('binds a draw uniform block holding only the colour', async () => {
+  it('binds a draw uniform block of colour, line width and feather', async () => {
     const gpu = installGpu();
     const renderer = new WebGPU2DRenderer(gpu.canvas);
     await renderer.initialize();
@@ -832,7 +843,7 @@ describe('WebGPU2DRenderer pipelines and draw uniforms (plot-engine-27)', () => 
     const draw = layouts.find(
       (b: { hasDynamicOffset?: boolean } | undefined) => b?.hasDynamicOffset,
     );
-    expect(draw?.minBindingSize).toBe(16);
+    expect(draw?.minBindingSize).toBe(32);
   });
 });
 
@@ -842,7 +853,7 @@ describe('WebGPU2DRenderer grid lines (plot-engine-10)', () => {
 
   const gridDraws = (draws: DrawRecord[]) => draws.filter((d) => d.pipeline === 'grid-list');
   const gridVertexCount = (draws: DrawRecord[]) =>
-    gridDraws(draws).reduce((sum, d) => sum + d.vertexCount, 0);
+    gridDraws(draws).reduce((sum, d) => sum + d.pointCount, 0);
 
   function withSteps(
     viewport: Plot2DCartesianConfig['viewport'],
@@ -898,7 +909,7 @@ describe('WebGPU2DRenderer grid lines (plot-engine-10)', () => {
     const v = grid!.vertices;
     let vertical = 0;
     let horizontal = 0;
-    for (let k = 0; k < grid!.vertexCount; k += 2) {
+    for (let k = 0; k < grid!.pointCount; k += 2) {
       const [x0, y0, x1, y1] = [v[k * 2], v[k * 2 + 1], v[k * 2 + 2], v[k * 2 + 3]];
       if (x0 === x1) vertical++;
       else if (y0 === y1) horizontal++;
@@ -924,15 +935,18 @@ describe('WebGPU2DRenderer grid lines (plot-engine-10)', () => {
     const v = grid!.vertices;
     let vertical = 0;
     let horizontal = 0;
-    for (let k = 0; k < grid!.vertexCount; k += 2) {
+    for (let k = 0; k < grid!.pointCount; k += 2) {
       const [x0, y0, x1, y1] = [v[k * 2], v[k * 2 + 1], v[k * 2 + 2], v[k * 2 + 3]];
       if (x0 === x1) vertical++;
       else if (y0 === y1) horizontal++;
     }
-    // gridLines(-10, 10, NaN, SIMPLE_GRID_LINES = 10) picks step 5: -10, -5, 0, 5, 10,
-    // plus one axis line per direction.
-    expect(vertical).toBe(6);
-    expect(horizontal).toBe(6);
+    // gridLines(-10, 10, NaN, SIMPLE_GRID_LINES = 10) picks step 5: -10, -5, 0, 5, 10;
+    // the axes are their own draw.
+    expect(vertical).toBe(5);
+    expect(horizontal).toBe(5);
+    const axes = gpu.draws.filter((d) => d.pipeline === 'axis-list');
+    expect(axes).toHaveLength(1);
+    expect(axes[0]!.pointCount).toBe(4);
   });
 
   it('bounds the parametric grid of a [-1e5, 1e5] viewport', async () => {
@@ -992,7 +1006,7 @@ describe('WebGPU2DRenderer adaptive parametric sampling (plot-engine-20)', () =>
 
     const strips = curveDraws(gpu.draws);
     expect(strips).toHaveLength(1);
-    expect(strips[0]!.vertexCount).toBeGreaterThan(1001);
+    expect(strips[0]!.pointCount).toBeGreaterThan(1001);
     // Refinement inserts points in increasing t, so x = t stays sorted.
     const xs = Array.from(strips[0]!.vertices.filter((_, k) => k % 2 === 0));
     for (let k = 1; k < xs.length; k++) expect(xs[k]!).toBeGreaterThanOrEqual(xs[k - 1]!);
@@ -1108,5 +1122,80 @@ describe('WebGPU2DRenderer device request and memory (plot-engine-42, plot-engin
 
     renderer.dispose();
     expect(renderer.getMetrics().memoryUsage).toBe(0);
+  });
+});
+
+describe('WebGPU2DRenderer theme and line widths (plot-engine-18, plot-engine-29)', () => {
+  const viewport = { xMin: -10, xMax: 10, yMin: -5, yMax: 5 };
+
+  /** The draw-uniform slots written this test, eight floats each. */
+  function drawUniformWrites(gpu: GpuHarness): Float32Array[] {
+    return gpu.device.queue.writeBuffer.mock.calls
+      .filter(([target]: [MockBuffer]) => target.label === 'DrawUniforms-ring')
+      .map((call: unknown[]) => new Float32Array(call[2] as Float32Array));
+  }
+
+  function styled(color: string, width: number): Plot2DCartesianConfig {
+    return {
+      ...cartesian(viewport),
+      functions: [{ fn: (x: number) => x, style: { line: { color, width } } }],
+    };
+  }
+
+  it('builds every line pipeline with triangle-list topology', async () => {
+    const gpu = installGpu();
+    await new WebGPU2DRenderer(gpu.canvas).initialize();
+    const topologies = new Map(
+      gpu.device.createRenderPipelineAsync.mock.calls.map(
+        ([desc]: [{ label: string; primitive: { topology: string } }]) => [
+          desc.label,
+          desc.primitive.topology,
+        ],
+      ),
+    );
+    for (const name of ['cartesian-line', 'cartesian-line-list', 'grid-list', 'axis-list']) {
+      expect(topologies.get(name)).toBe('triangle-list');
+    }
+    expect([...topologies.values()]).not.toContain('line-strip');
+    expect([...topologies.values()]).not.toContain('line-list');
+  });
+
+  it('writes the style line width into the draw uniforms and draws six vertices per segment', async () => {
+    const gpu = installGpu();
+    const renderer = new WebGPU2DRenderer(gpu.canvas);
+    await renderer.initialize();
+
+    renderer.render(styled('#ffffff', 4));
+
+    const curve = drawUniformWrites(gpu).at(-1)!;
+    expect(curve).toHaveLength(8);
+    expect(curve[4]).toBe(4);
+    expect(curve[5]).toBeGreaterThan(0);
+    const strip = gpu.draws.find((d) => d.pipeline === 'cartesian-line')!;
+    expect(strip.vertexCount).toBe(6);
+    expect(strip.instanceCount).toBe(strip.pointCount - 1);
+  });
+
+  it('draws a user colour verbatim, not brightened', async () => {
+    const gpu = installGpu();
+    const renderer = new WebGPU2DRenderer(gpu.canvas);
+    await renderer.initialize();
+
+    renderer.render(styled('#808080', 2));
+
+    const curve = drawUniformWrites(gpu).at(-1)!;
+    expect(Array.from(curve.slice(0, 4))).toEqual(
+      Array.from(new Float32Array([128 / 255, 128 / 255, 128 / 255, 1])),
+    );
+  });
+
+  it.each(['dark', 'light'] as const)('clears to the %s theme background', async (theme) => {
+    const gpu = installGpu();
+    const renderer = new WebGPU2DRenderer(gpu.canvas);
+    await renderer.initialize();
+
+    renderer.render({ ...cartesian(viewport), theme });
+
+    expect(gpu.draws[0]!.clearValue).toEqual(resolveTheme({ theme }).background);
   });
 });

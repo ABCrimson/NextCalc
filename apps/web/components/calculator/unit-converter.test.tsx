@@ -5,6 +5,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { mergeMessages } from '@/i18n/merge-messages';
 import en from '@/messages/en.json';
 import { renderWithIntl } from '@/test/renderWithIntl';
+import {
+  duplicateIds,
+  readPanelSource,
+  themeBlindColours,
+  themeBlindSourceLines,
+  unresolvedReferences,
+} from './test-dom-audit';
 import { CATEGORIES, type CategoryKey, convertValue, UnitConverter } from './unit-converter';
 
 vi.unmock('next-intl');
@@ -39,12 +46,13 @@ function resultText() {
     .trim();
 }
 
+/** The restore descriptions of the recent-conversion buttons, in order. */
 function recentItems() {
   const list = screen.queryByRole('list', { name: 'Recent conversions' });
   return list
     ? within(list)
         .getAllByRole('button')
-        .map((b) => b.getAttribute('aria-label'))
+        .map((b) => b.getAttribute('title'))
     : [];
 }
 
@@ -81,6 +89,20 @@ describe('UnitConverter exact factors', () => {
   });
 });
 
+describe('UnitConverter common conversions', () => {
+  it('names each common-conversion button by its visible label and describes the units', async () => {
+    const user = userEvent.setup();
+    render(<UnitConverter />);
+    const button = screen.getByRole('button', { name: 'mi → km' });
+    expect(button).not.toHaveAttribute('aria-label');
+    expect(button).toHaveAccessibleDescription('Set mile to kilometer');
+
+    await user.click(button);
+    expect(unitSelect('from').value).toBe('mile');
+    expect(unitSelect('to').value).toBe('kilometer');
+  });
+});
+
 describe('UnitConverter recent conversions', () => {
   it('records one entry per committed value, not one per keystroke', async () => {
     const user = userEvent.setup();
@@ -88,6 +110,10 @@ describe('UnitConverter recent conversions', () => {
     await user.clear(valueInput());
     await user.type(valueInput(), '123{Enter}');
     expect(recentItems()).toEqual(['Restore: 123 m to 403.5433071 ft']);
+    // WCAG 2.5.3 Label in Name: the name is the visible "from → to" text.
+    const item = screen.getByRole('button', { description: 'Restore: 123 m to 403.5433071 ft' });
+    expect(item).not.toHaveAttribute('aria-label');
+    expect(item).toHaveAccessibleName('123 m → 403.5433071 ft');
   });
 
   it('does not record a conversion with the previous category units after a category switch', async () => {
@@ -111,7 +137,7 @@ describe('UnitConverter recent conversions', () => {
     await user.clear(valueInput());
     await user.type(valueInput(), '7');
 
-    await user.click(screen.getByRole('button', { name: 'Restore: 5 m to 16.40419948 ft' }));
+    await user.click(screen.getByRole('button', { description: 'Restore: 5 m to 16.40419948 ft' }));
     expect(
       screen.getByRole('button', { name: 'Length conversions' }).getAttribute('aria-pressed'),
     ).toBe('true');
@@ -271,5 +297,45 @@ describe('UnitConverter localisation', () => {
         .getAllByRole('option')
         .map((o) => o.textContent),
     ).toEqual(['Seemeile (nmi)']);
+  });
+});
+
+describe('UnitConverter on a page with another instance', () => {
+  it('shares no DOM id and resolves every label and control reference inside its own instance', () => {
+    const { container } = render(
+      <>
+        <section aria-label="first">
+          <UnitConverter />
+        </section>
+        <section aria-label="second">
+          <UnitConverter />
+        </section>
+      </>,
+    );
+    expect(duplicateIds(container)).toEqual([]);
+    for (const name of ['first', 'second']) {
+      const instance = screen.getByRole('region', { name });
+      expect(unresolvedReferences(instance)).toEqual([]);
+      expect(within(instance).getByLabelText('Value to convert')).toBeTruthy();
+    }
+  });
+
+  it('marks the selected category with aria-pressed and one neutral class set, in no palette colour', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<UnitConverter />);
+    for (const key of Object.keys(CATEGORIES) as CategoryKey[]) {
+      const label = key.charAt(0).toUpperCase() + key.slice(1);
+      const chip = screen.getByRole('button', { name: `${label} conversions` });
+      await user.click(chip);
+      expect(chip.getAttribute('aria-pressed')).toBe('true');
+      expect(chip.className).toContain('border-foreground bg-muted text-foreground');
+      expect(chip.className).not.toMatch(/-(?:[a-z]+)-\d{2,3}\b/);
+      expect(themeBlindColours(container)).toEqual([]);
+    }
+    expect(Object.values(CATEGORIES).some((c) => 'accentClass' in c)).toBe(false);
+  });
+
+  it('holds no dark-only or pale colour literal in its source', () => {
+    expect(themeBlindSourceLines(readPanelSource('unit-converter.tsx'))).toEqual([]);
   });
 });

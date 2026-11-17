@@ -837,12 +837,12 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
 
       {/* Bottom interaction hint */}
       {isInteracting && (
-        <div className="absolute bottom-3 left-3 text-[10px] text-cyan-400/60 font-mono bg-black/50 backdrop-blur-sm px-2 py-1 rounded pointer-events-none">
+        <div className="absolute bottom-3 left-3 text-[10px] text-cyan-400/80 font-mono bg-black/80 backdrop-blur-sm px-2 py-1 rounded pointer-events-none">
           {t('hintInteracting')}
         </div>
       )}
       {!isInteracting && (
-        <div className="absolute bottom-3 left-3 text-[10px] text-white/30 font-mono pointer-events-none">
+        <div className="absolute bottom-3 left-3 text-[10px] text-white/60 font-mono bg-black/80 px-2 py-1 rounded pointer-events-none">
           {t('hintIdle')}
         </div>
       )}

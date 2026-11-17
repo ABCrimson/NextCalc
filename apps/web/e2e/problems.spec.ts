@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { DB_TAG } from './database';
 import { message } from './messages';
 
-test.describe('Problems Page', () => {
+// The page server-renders the problem library from the database; without one the
+// route renders the error boundary, so every test here needs it.
+test.describe('Problems Page', { tag: DB_TAG }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/problems');
     await page.waitForLoadState('domcontentloaded');

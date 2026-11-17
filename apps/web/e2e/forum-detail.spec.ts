@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { DB_TAG } from './database';
 
 test.describe('Forum Detail Page', () => {
-  test('navigating from forum list to a post detail page', async ({ page }) => {
+  test('navigating from forum list to a post detail page', { tag: DB_TAG }, async ({ page }) => {
     await page.goto('/forum');
     await page.waitForLoadState('domcontentloaded');
 

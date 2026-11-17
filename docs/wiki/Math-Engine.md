@@ -117,7 +117,7 @@ const ranks = pageRank([[1, 2], [2], [0]]);
 import { isPrime, millerRabin, primeFactorize, modPow, crt } from '@nextcalc/math-engine';
 
 isPrime(104729); // true
-millerRabin(104729, 20); // true
+millerRabin(104729); // true
 primeFactorize(360); // PrimeFactorization { factors: Map { 2 => 3, 3 => 2, 5 => 1 }, n: 360 }
 modPow(2, 10, 1000); // 24
 ```

@@ -15,7 +15,7 @@
       "file": "package.json",
       "field": "engines",
       "pin": ">=26.0.0",
-      "reason": "Vercel builds nextcalc-pro (apps/web) and reads engines.node as a semver range over the majors it offers (26.x default, 24.x, 22.x); the newest channel 27.0.0-alpha.0.1.0, or any exact patch pin, cannot be provisioned there. >=26.0.0 maps to the latest 26.x on Vercel (its docs map >=22.0.0 to latest 26.x) while still admitting the 27.0.0-alpha.0.1.0 that .nvmrc, CI and the Workers pin, so pnpm prints no engine mismatch there. Lift when Vercel offers 27.x.",
+      "reason": "Vercel builds nextcalc-pro (apps/web) and reads engines.node as a semver range over the majors it offers (26.x default, 24.x, 22.x); the newest channel 27.0.0-alpha.0.1.1, or any exact patch pin, cannot be provisioned there. >=26.0.0 maps to the latest 26.x on Vercel (its docs map >=22.0.0 to latest 26.x) while still admitting the 27.0.0-alpha.0.1.1 that .nvmrc, CI and the Workers pin, so pnpm prints no engine mismatch there. Lift when Vercel offers 27.x.",
       "evidence": "https://vercel.com/docs/functions/runtimes/node-js/node-js-versions (read 2026-11-16): 'Current available versions are: 26.x (default), 24.x, 22.x. Only major versions are available.' Vercel project prj_fOseyi4qcIxJl9zNjKL8mbExcWB0 nodeVersion=24.x (get_project 2026-11-16)."
     },
     {

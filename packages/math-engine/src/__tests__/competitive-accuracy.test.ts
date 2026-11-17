@@ -25,9 +25,11 @@ const evalAt = (expr: ReturnType<typeof parse>, x: number): number => {
 
 describe('competitive accuracy benchmark', () => {
   it('01a solves 2x^2 - 3x - 5 = 0 → x = 5/2, -1', () => {
-    const sols = solve('2*x^2 - 3*x - 5 = 0')
-      .map((s) => Number(s.value))
-      .sort((a, b) => a - b);
+    const result = solve('2*x^2 - 3*x - 5 = 0');
+    expect(result.kind).toBe('set');
+    if (result.kind !== 'set') return;
+    expect(result.complete).toBe(true);
+    const sols = result.roots.map((s) => Number(s.value)).sort((a, b) => a - b);
     expect(sols).toHaveLength(2);
     expect(sols[0]).toBeCloseTo(-1, 9);
     expect(sols[1]).toBeCloseTo(2.5, 9);
@@ -70,7 +72,10 @@ describe('competitive accuracy benchmark', () => {
   });
 
   it('04 computes lim x→0 sin(x)/x = 1', () => {
-    expect(Number(limit(parse('sin(x)/x'), 'x', { point: 0 }).value)).toBeCloseTo(1, 9);
+    const result = limit(parse('sin(x)/x'), 'x', { point: 0 });
+    expect(result.kind).toBe('finite');
+    if (result.kind !== 'finite') return;
+    expect(result.value).toBeCloseTo(1, 9);
   });
 
   it("05 solves y' = y, y(0) = 1 numerically → e at x = 1", () => {
@@ -104,11 +109,13 @@ describe('competitive accuracy benchmark', () => {
   });
 
   it('06c finds the dominant eigenvalue 5 of [[4,1],[2,3]]', () => {
-    const { eigenvalue } = new Matrix([
+    const result = new Matrix([
       [4, 1],
       [2, 3],
     ]).powerIteration();
-    expect(eigenvalue).toBeCloseTo(5, 6);
+    expect(result.kind).toBe('converged');
+    if (result.kind !== 'converged') return;
+    expect(result.eigenvalue).toBeCloseTo(5, 6);
   });
 
   it('07 computes mean/population σ/sample s of {2,4,4,4,5,5,7,9}', () => {
@@ -135,7 +142,10 @@ describe('competitive accuracy benchmark', () => {
   });
 
   it('EC1 computes the limit through a removable discontinuity: lim x→1 (x²-1)/(x-1) = 2', () => {
-    expect(Number(limit(parse('(x^2 - 1)/(x - 1)'), 'x', { point: 1 }).value)).toBeCloseTo(2, 9);
+    const result = limit(parse('(x^2 - 1)/(x - 1)'), 'x', { point: 1 });
+    expect(result.kind).toBe('finite');
+    if (result.kind !== 'finite') return;
+    expect(result.value).toBeCloseTo(2, 9);
   });
 
   it('EC3 computes i^i = e^(-π/2) on the principal branch', () => {

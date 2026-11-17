@@ -8,6 +8,8 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: t('title'),
     description: t('description'),
+    // The service worker's offline fallback is not content: keep it out of search indexes.
+    robots: { index: false, follow: false },
   };
 }
 

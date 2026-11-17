@@ -3,7 +3,7 @@
  *
  * Comprehensive prime number operations:
  * - Prime generation (Sieve of Eratosthenes, Sieve of Atkin)
- * - Primality testing (deterministic and probabilistic)
+ * - Primality testing (trial division and deterministic Miller-Rabin)
  * - Prime factorization (Trial division, Pollard's rho)
  * - Prime counting function π(x)
  * - Goldbach conjecture verification
@@ -11,8 +11,6 @@
  *
  * @module number-theory/primes
  */
-
-import { modPow } from './modular';
 
 /**
  * Prime factorization result
@@ -55,53 +53,6 @@ export function isPrime(n: number): boolean {
   }
 
   return true;
-}
-
-/**
- * Miller-Rabin probabilistic primality test
- *
- * Time Complexity: O(k log³ n) where k is number of rounds
- * Error probability: 4^(-k)
- *
- * Suitable for large numbers
- *
- * @param n - Number to test
- * @param rounds - Number of test rounds (higher = more accurate)
- * @returns True if n is probably prime
- *
- * @example
- * millerRabin(561, 5); // false (561 is Carmichael number)
- * millerRabin(7919, 5); // true
- */
-export function millerRabin(n: number, rounds = 5): boolean {
-  if (n < 2) return false;
-  if (n === 2 || n === 3) return true;
-  if (n % 2 === 0) return false;
-
-  // Write n-1 as 2^r * d
-  let d = n - 1;
-  let r = 0;
-  while (d % 2 === 0) {
-    d /= 2;
-    r++;
-  }
-
-  // Witness loop
-  witnessLoop: for (let i = 0; i < rounds; i++) {
-    const a = 2 + Math.floor(Math.random() * (n - 3));
-    let x = modPow(a, d, n);
-
-    if (x === 1 || x === n - 1) continue;
-
-    for (let j = 0; j < r - 1; j++) {
-      x = modPow(x, 2, n);
-      if (x === n - 1) continue witnessLoop;
-    }
-
-    return false; // Composite
-  }
-
-  return true; // Probably prime
 }
 
 /**
@@ -411,6 +362,36 @@ export function isPrimeBigInt(n: bigint): boolean {
     return false;
   }
   return true;
+}
+
+/**
+ * Deterministic Miller-Rabin primality test
+ *
+ * Tests the fixed witnesses 2, 3, 5, ..., 41 (the first thirteen primes), which is a
+ * proof of primality for every n < 3.317 × 10^24 (Sorenson & Webster, 2015). That
+ * covers every safe integer, so a `number` result is exact. For a `bigint` above that
+ * bound a `true` result means n is a strong probable prime to those bases. The result
+ * never varies between calls.
+ *
+ * Time Complexity: O(log³ n)
+ *
+ * @param n - Integer to test (negative values and 0, 1 are not prime)
+ * @returns True if n is prime
+ * @throws RangeError if n is a non-integer or non-finite number
+ *
+ * @example
+ * millerRabin(561); // false (561 is a Carmichael number)
+ * millerRabin(7919); // true
+ * millerRabin(2305843009213693951n); // true (2^61 - 1)
+ */
+export function millerRabin(n: number): boolean;
+export function millerRabin(n: bigint): boolean;
+export function millerRabin(n: number | bigint): boolean {
+  if (typeof n === 'bigint') return isPrimeBigInt(n);
+  if (!Number.isInteger(n)) {
+    throw new RangeError(`millerRabin requires an integer, received ${n}`);
+  }
+  return isPrimeBigInt(BigInt(n));
 }
 
 /**

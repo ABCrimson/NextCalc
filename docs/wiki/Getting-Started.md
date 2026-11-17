@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- **Node.js** >= 26 (root `engines.node` `>=26.0.0`; Vercel builds on its latest 26.x; `.nvmrc`, CI and the Workers use 27.0.0-alpha.0.1.0)
+- **Node.js** >= 26 (root `engines.node` `>=26.0.0`; Vercel builds on its latest 26.x; `.nvmrc`, CI and the Workers use 27.0.0-alpha.0.1.1)
 - **pnpm** 12.21.0 (the `packageManager` pin)
 
 ## Installation

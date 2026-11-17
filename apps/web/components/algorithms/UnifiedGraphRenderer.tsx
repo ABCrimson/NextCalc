@@ -132,11 +132,14 @@ export interface GraphNode {
   vy?: number;
   fx?: number;
   fy?: number;
-  state?: 'unvisited' | 'current' | 'visited' | 'path' | 'start' | 'end';
+  state?: 'unvisited' | 'frontier' | 'current' | 'visited' | 'path' | 'start' | 'end';
   weight?: number;
   heuristic?: number;
   distance?: number;
 }
+
+/** Every visual state a node can take. */
+export type NodeState = NonNullable<GraphNode['state']>;
 
 export interface GraphEdge {
   id: EdgeId;
@@ -184,39 +187,53 @@ export interface UnifiedGraphRendererProps {
 // Color Palette
 // ============================================================================
 
-const COLORS = {
-  node: {
-    unvisited: {
-      fill: 'rgba(147, 197, 253, 0.9)',
-      stroke: 'rgba(96, 165, 250, 1)',
-      glow: 'rgba(96, 165, 250, 0.4)',
-    },
-    current: {
-      fill: 'rgba(251, 191, 36, 0.95)',
-      stroke: 'rgba(245, 158, 11, 1)',
-      glow: 'rgba(245, 158, 11, 0.6)',
-    },
-    visited: {
-      fill: 'rgba(196, 181, 253, 0.9)',
-      stroke: 'rgba(167, 139, 250, 1)',
-      glow: 'rgba(167, 139, 250, 0.3)',
-    },
-    path: {
-      fill: 'rgba(134, 239, 172, 0.95)',
-      stroke: 'rgba(74, 222, 128, 1)',
-      glow: 'rgba(74, 222, 128, 0.5)',
-    },
-    start: {
-      fill: 'rgba(252, 165, 165, 0.95)',
-      stroke: 'rgba(248, 113, 113, 1)',
-      glow: 'rgba(248, 113, 113, 0.5)',
-    },
-    end: {
-      fill: 'rgba(134, 239, 172, 0.95)',
-      stroke: 'rgba(34, 197, 94, 1)',
-      glow: 'rgba(34, 197, 94, 0.6)',
-    },
+/** Dash pattern of the stroke that marks a frontier node. */
+export const FRONTIER_DASH: readonly number[] = [4, 3];
+
+/** Node fill, stroke and glow per state; the canvas and the legend read the same table. */
+export const NODE_STATE_STYLE: Readonly<
+  Record<NodeState, { readonly fill: string; readonly stroke: string; readonly glow: string }>
+> = {
+  unvisited: {
+    fill: 'rgba(147, 197, 253, 0.9)',
+    stroke: 'rgba(96, 165, 250, 1)',
+    glow: 'rgba(96, 165, 250, 0.4)',
   },
+  // Unvisited fill with an amber dashed stroke; drawn without glow.
+  frontier: {
+    fill: 'rgba(147, 197, 253, 0.9)',
+    stroke: 'rgba(245, 158, 11, 1)',
+    glow: 'rgba(245, 158, 11, 0)',
+  },
+  current: {
+    fill: 'rgba(251, 191, 36, 0.95)',
+    stroke: 'rgba(245, 158, 11, 1)',
+    glow: 'rgba(245, 158, 11, 0.6)',
+  },
+  visited: {
+    fill: 'rgba(196, 181, 253, 0.9)',
+    stroke: 'rgba(167, 139, 250, 1)',
+    glow: 'rgba(167, 139, 250, 0.3)',
+  },
+  path: {
+    fill: 'rgba(134, 239, 172, 0.95)',
+    stroke: 'rgba(74, 222, 128, 1)',
+    glow: 'rgba(74, 222, 128, 0.5)',
+  },
+  start: {
+    fill: 'rgba(252, 165, 165, 0.95)',
+    stroke: 'rgba(248, 113, 113, 1)',
+    glow: 'rgba(248, 113, 113, 0.5)',
+  },
+  end: {
+    fill: 'rgba(134, 239, 172, 0.95)',
+    stroke: 'rgba(34, 197, 94, 1)',
+    glow: 'rgba(34, 197, 94, 0.6)',
+  },
+};
+
+const COLORS = {
+  node: NODE_STATE_STYLE,
   edge: {
     unvisited: 'rgba(148, 163, 184, 0.5)',
     current: 'rgba(251, 191, 36, 0.9)',
@@ -558,15 +575,18 @@ export function UnifiedGraphRenderer({
       const colors = COLORS.node[state];
       const isHovered = hoveredNode === node.id;
       const radius = isHovered ? nodeRadius * 1.1 : nodeRadius;
-      ctx.shadowBlur = isHovered ? 20 : 12;
+      const isFrontier = state === 'frontier';
+      ctx.shadowBlur = isFrontier ? 0 : isHovered ? 20 : 12;
       ctx.shadowColor = colors.glow;
       ctx.fillStyle = colors.fill;
       ctx.strokeStyle = colors.stroke;
-      ctx.lineWidth = isHovered ? 3 : 2;
+      ctx.lineWidth = isFrontier || !isHovered ? 2 : 3;
       ctx.beginPath();
       ctx.arc(x, y, radius, 0, Math.PI * 2);
       ctx.fill();
+      if (isFrontier) ctx.setLineDash([...FRONTIER_DASH]);
       ctx.stroke();
+      if (isFrontier) ctx.setLineDash([]);
       ctx.shadowBlur = 0;
 
       if (showLabels) {

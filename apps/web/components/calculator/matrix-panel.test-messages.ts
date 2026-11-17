@@ -21,7 +21,6 @@ export const matrixPanelMessages = {
   cellAria: '{label} row {row} column {col}',
   reset: {
     button: 'Reset to Identity',
-    aria: 'Reset matrices to identity',
   },
   operations: {
     heading: 'Operations',
@@ -51,11 +50,11 @@ export const matrixPanelMessages = {
     frobenius: 'Frobenius norm ||A||_F',
     condition: 'κ(A) - Numerical stability measure',
     conditionNeedsSquare: 'Condition number requires square matrix',
-    qr: 'QR decomposition (returns Q matrix)',
-    lu: 'LU decomposition (returns L matrix)',
+    qr: 'QR decomposition A = QR (shows Q and R)',
+    lu: 'LU decomposition PA = LU (shows P, L and U)',
     luNeedsSquare: 'LU requires square matrix',
     gramSchmidt: 'Gram-Schmidt orthogonalization',
-    eigenvalue: 'Dominant eigenvalue via power iteration',
+    eigenvalue: 'Eigenvalues of largest modulus, via the QR algorithm',
     eigenvalueNeedsSquare: 'Eigenvalues require square matrix',
     nullspace: 'Nullspace basis vectors',
     columnSpace: 'Column space basis vectors',
@@ -69,16 +68,17 @@ export const matrixPanelMessages = {
     copyToClipboard: 'Copy to Clipboard',
     matrixAria: 'Result matrix',
     latex: 'LaTeX Representation',
+    nullBasis: 'Basis of the null space',
+    columnBasis: 'Basis of the column space',
+    basisVector: 'Basis vector {index} of {count}',
   },
   errors: {
     operationFailed: 'Operation failed',
     copyFailed: 'Failed to copy to clipboard',
-    invalidBasis: 'Invalid basis',
   },
   latex: {
     nullspaceTrivial: 'Nullspace: trivial (only the zero vector)',
     columnSpaceEmpty: 'Column space: empty',
-    basisVector: 'Basis vector 1 of {count}',
   },
   help: {
     title: 'Matrix Operations Guide',
@@ -110,14 +110,14 @@ export const matrixPanelMessages = {
     decompositions: {
       heading: 'Matrix Decompositions',
       qr: '<strong>QR Decomposition QR(A):</strong> Factorizes A = QR where Q is orthogonal (Q<sup>T</sup>Q = I) and R is upper triangular. Used for solving least squares problems and eigenvalue algorithms.',
-      lu: '<strong>LU Decomposition LU(A):</strong> Factorizes A = PLU where P is permutation, L is lower triangular, U is upper triangular. Efficient for solving linear systems. Only for square matrices.',
+      lu: '<strong>LU Decomposition LU(A):</strong> Factorizes PA = LU where P is permutation, L is lower triangular, U is upper triangular. Efficient for solving linear systems. Only for square matrices.',
       gramSchmidt:
         '<strong>Gram-Schmidt GS(A):</strong> Orthogonalizes column vectors of A using classical Gram-Schmidt process. Produces orthonormal basis for column space.',
     },
     eigen: {
       heading: 'Eigenvalues & Eigenvectors',
       eigenvalue:
-        '<strong>Eigenvalue λ(A):</strong> Computes dominant eigenvalue using power iteration method. For square matrices only. Converges to eigenvalue with largest absolute value. λv = Av for eigenvector v.',
+        '<strong>Eigenvalue λ(A):</strong> Computes every eigenvalue with the QR algorithm and shows those of largest modulus, real or complex (for example 1 and -1, or ±i). Square matrices only. λv = Av for eigenvector v.',
     },
     subspaces: {
       heading: 'Subspaces',

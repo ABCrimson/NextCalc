@@ -9,18 +9,21 @@
  */
 
 import { prisma } from '@nextcalc/database';
+import {
+  parseStoredWorksheetCells,
+  type WorksheetCell,
+  worksheetCellsSchema,
+  worksheetJsonReviver,
+} from '@nextcalc/types';
 import { revalidatePath } from 'next/cache';
 import { auth } from '@/auth';
 import type { ActionResult } from '@/lib/actions/types';
-import type { WorksheetCell } from '@/lib/stores/worksheet-store';
 import {
   DeleteWorksheetSchema,
   LoadWorksheetSchema,
   SaveWorksheetSchema,
   SetWorksheetVisibilitySchema,
-  WorksheetCellsSchema,
 } from '@/lib/validations/learning';
-import { worksheetJsonReviver } from '@/lib/validations/worksheet';
 
 // ---------------------------------------------------------------------------
 // saveWorksheet
@@ -72,7 +75,7 @@ export async function saveWorksheet(
       return { success: false, error: 'Invalid cells JSON', code: 'INVALID' };
     }
 
-    if (!Array.isArray(cells) || !WorksheetCellsSchema.safeParse(decoded).success) {
+    if (!Array.isArray(cells) || !worksheetCellsSchema.safeParse(decoded).success) {
       return { success: false, error: 'Invalid worksheet cells', code: 'INVALID' };
     }
 
@@ -227,14 +230,8 @@ export async function loadWorksheet(
     }
 
     // Stored content is validated before it reaches the editor: a malformed
-    // row is refused instead of crashing every viewer of the worksheet. A
-    // binding `value` of `null` is a non-finite number that plain JSON wrote
-    // as `null` before the replacer tagged it, so it decodes to NaN.
-    const cells = WorksheetCellsSchema.safeParse(
-      JSON.parse(JSON.stringify(worksheet.content), (key, value) =>
-        key === 'value' && value === null ? Number.NaN : worksheetJsonReviver(key, value),
-      ),
-    );
+    // row is refused instead of crashing every viewer of the worksheet.
+    const cells = parseStoredWorksheetCells(worksheet.content);
     if (!cells.success) {
       console.error('loadWorksheet: invalid stored cells', worksheet.id, cells.error.issues);
       return { success: false, error: 'Worksheet data is invalid', code: 'INVALID' };

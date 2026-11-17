@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { difficultyBadgeVariant, difficultyName, toDifficultyRank } from './difficulty';
+import { difficultyName, toDifficultyRank } from './difficulty';
 
 describe('toDifficultyRank', () => {
   it.each([
@@ -21,15 +21,14 @@ describe('toDifficultyRank', () => {
   });
 });
 
-describe('difficultyName and difficultyBadgeVariant', () => {
+describe('difficultyName', () => {
   it.each([
     [1, 'beginner'],
     [2, 'intermediate'],
     [3, 'advanced'],
     [4, 'expert'],
     [5, 'master'],
-  ] as const)('rank %s is %s for both name and badge variant', (rank, name) => {
+  ] as const)('rank %s is %s', (rank, name) => {
     expect(difficultyName(rank)).toBe(name);
-    expect(difficultyBadgeVariant(rank)).toBe(name);
   });
 });

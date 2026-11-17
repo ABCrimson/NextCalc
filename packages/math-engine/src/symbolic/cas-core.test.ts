@@ -36,4 +36,27 @@ describe('CAS facade', () => {
     expect(cas).toBeInstanceOf(CAS);
     expect('applyRules' in cas).toBe(false);
   });
+
+  it('solve returns the solver result: a complete set, all reals, or none', () => {
+    const cas = createCAS();
+    expect(cas.solve('x^2 - 1 = 0')).toEqual({
+      success: true,
+      value: {
+        kind: 'set',
+        roots: [
+          { value: 1, multiplicity: 1 },
+          { value: -1, multiplicity: 1 },
+        ],
+        complete: true,
+      },
+    });
+    expect(cas.solve('0*x = 0')).toEqual({ success: true, value: { kind: 'allReals' } });
+    expect(cas.solve('0*x = 1')).toEqual({ success: true, value: { kind: 'none' } });
+  });
+
+  it('solve fails the result for an inequality instead of throwing', () => {
+    const result = createCAS().solve('x <= 2');
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/equations only/);
+  });
 });

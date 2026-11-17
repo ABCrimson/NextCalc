@@ -129,12 +129,20 @@ describe('Constant Folding', () => {
     expect(getNumericValue(result)).toBe(1);
   });
 
-  it('throws on division by zero', () => {
-    expect(() => simplify(div(num(5), num(0)))).toThrow('Division by zero');
+  it('leaves 5 / 0 unfolded', () => {
+    expect(simplify(div(num(5), num(0)))).toEqual(div(num(5), num(0)));
   });
 
-  it('throws on modulo by zero', () => {
-    expect(() => simplify(mod(num(5), num(0)))).toThrow('Modulo by zero');
+  it('leaves 5 % 0 unfolded', () => {
+    expect(simplify(mod(num(5), num(0)))).toEqual(mod(num(5), num(0)));
+  });
+
+  it('folds 1 / 3 to the exact quotient node 1 / 3, not a float', () => {
+    expect(simplify(div(num(1), num(3)))).toEqual(div(num(1), num(3)));
+  });
+
+  it('folds 4 / -6 to -2 / 3 with the sign on the numerator', () => {
+    expect(simplify(div(num(4), num(-6)))).toEqual(div(num(-2), num(3)));
   });
 });
 

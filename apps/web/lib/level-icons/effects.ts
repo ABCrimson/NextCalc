@@ -367,6 +367,21 @@ export interface AnimationSpec {
 }
 
 /**
+ * Hue distance between consecutive keyframes of the hue cycle. Browsers
+ * interpolate `stop-color` between keyframes in OKLab, so each step is a
+ * straight chord across the hue circle and the chroma at mid-step is
+ * C * cos(step / 2): 15 degrees keeps it at or above 0.991 C (a 60 degree step
+ * would dip to 0.866 C, six grey-ward pulses per cycle). A registered
+ * `@property --h <angle>` is not used: `@property` inside an SVG document
+ * rendered as `<img>` is not verified across Chromium, WebKit and Gecko, and an
+ * unregistered custom property animates discretely.
+ */
+export const HUE_STEP_DEG = 15;
+
+/** Keyframes per full hue turn, both ends included. */
+const HUE_KEYFRAMES = 360 / HUE_STEP_DEG + 1;
+
+/**
  * CSS animations inside the SVG (work in `<img>` and inline alike) instead of
  * SMIL, so `prefers-reduced-motion` can switch them off.
  */
@@ -377,9 +392,9 @@ export function animationStyle(spec: AnimationSpec): SceneNode {
   if (cycle) {
     cycle.stops.forEach((stop, i) => {
       const name = `${spec.prefix}hue${i}`;
-      const frames = Array.from({ length: 7 }, (_, k) => {
-        const pct = Math.round((k / 6) * 1000) / 10;
-        return `${pct}%{stop-color:${oklch(stop.lightness, stop.chroma, stop.hue + k * 60)}}`;
+      const frames = Array.from({ length: HUE_KEYFRAMES }, (_, k) => {
+        const pct = Math.round((k / (HUE_KEYFRAMES - 1)) * 1000) / 10;
+        return `${pct}%{stop-color:${oklch(stop.lightness, stop.chroma, stop.hue + k * HUE_STEP_DEG)}}`;
       }).join('');
       rules.push(`@keyframes ${name}{${frames}}`);
       rules.push(`#${stop.id}{animation:${name} ${cycle.durationSec}s linear infinite}`);

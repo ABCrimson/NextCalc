@@ -1,5 +1,11 @@
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { type Bookmark, useBookmarksStore } from '@/lib/stores/bookmarks-store';
+import {
+  type Bookmark,
+  useBookmarksByType,
+  useBookmarksStore,
+  useIsBookmarked,
+} from '@/lib/stores/bookmarks-store';
 
 const makeBookmark = (
   id: string,
@@ -75,14 +81,27 @@ describe('bookmarks-store', () => {
     });
   });
 
-  describe('isBookmarked', () => {
+  describe('useIsBookmarked', () => {
     it('returns true for an existing bookmark', () => {
       useBookmarksStore.getState().addBookmark(makeBookmark('topic:algebra'));
-      expect(useBookmarksStore.getState().isBookmarked('topic:algebra')).toBe(true);
+      const { result } = renderHook(() => useIsBookmarked('topic:algebra'));
+      expect(result.current).toBe(true);
     });
 
     it('returns false for a non-existent bookmark', () => {
-      expect(useBookmarksStore.getState().isBookmarked('nonexistent')).toBe(false);
+      const { result } = renderHook(() => useIsBookmarked('nonexistent'));
+      expect(result.current).toBe(false);
+    });
+
+    it('re-renders when the bookmark is added and removed', () => {
+      const { result } = renderHook(() => useIsBookmarked('topic:algebra'));
+      expect(result.current).toBe(false);
+
+      act(() => useBookmarksStore.getState().addBookmark(makeBookmark('topic:algebra')));
+      expect(result.current).toBe(true);
+
+      act(() => useBookmarksStore.getState().removeBookmark('topic:algebra'));
+      expect(result.current).toBe(false);
     });
   });
 
@@ -99,7 +118,7 @@ describe('bookmarks-store', () => {
     });
   });
 
-  describe('getBookmarksByType', () => {
+  describe('useBookmarksByType', () => {
     it('filters bookmarks by type', () => {
       const store = useBookmarksStore.getState();
       store.addBookmark(makeBookmark('topic:algebra', 'topic'));
@@ -107,15 +126,77 @@ describe('bookmarks-store', () => {
       store.addBookmark(makeBookmark('topic:calculus', 'topic'));
       store.addBookmark(makeBookmark('prob:integral', 'problem'));
 
-      const topics = useBookmarksStore.getState().getBookmarksByType('topic');
-      expect(topics).toHaveLength(2);
-      expect(topics.every((b) => b.type === 'topic')).toBe(true);
+      const { result } = renderHook(() => useBookmarksByType('topic'));
+      expect(result.current).toHaveLength(2);
+      expect(result.current.every((b) => b.type === 'topic')).toBe(true);
     });
 
     it('returns empty array when no bookmarks of type exist', () => {
       useBookmarksStore.getState().addBookmark(makeBookmark('topic:algebra', 'topic'));
-      const formulas = useBookmarksStore.getState().getBookmarksByType('formula');
-      expect(formulas).toHaveLength(0);
+      const { result } = renderHook(() => useBookmarksByType('formula'));
+      expect(result.current).toHaveLength(0);
+    });
+
+    it('re-renders after addBookmark and keeps its identity across unrelated changes', () => {
+      let renders = 0;
+      const { result } = renderHook(() => {
+        renders += 1;
+        return useBookmarksByType('topic');
+      });
+      expect(result.current).toHaveLength(0);
+
+      act(() => useBookmarksStore.getState().addBookmark(makeBookmark('topic:algebra', 'topic')));
+      expect(result.current.map((b) => b.id)).toEqual(['topic:algebra']);
+
+      const before = result.current;
+      const rendersBefore = renders;
+      act(() =>
+        useBookmarksStore.getState().addBookmark(makeBookmark('def:derivative', 'definition')),
+      );
+      expect(result.current).toBe(before);
+      expect(renders).toBe(rendersBefore);
+    });
+  });
+
+  describe('persistence', () => {
+    const STORAGE_KEY = 'nextcalc-bookmarks-store';
+    const stored = { ...makeBookmark('topic:algebra'), createdAt: 1 };
+
+    beforeEach(() => {
+      localStorage.clear();
+    });
+
+    it('writes the bookmarks in an envelope at version 1', () => {
+      useBookmarksStore.getState().addBookmark(makeBookmark('topic:algebra'));
+      const envelope = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+      expect(envelope.version).toBe(1);
+      expect(Object.keys(envelope.state)).toEqual(['bookmarks']);
+    });
+
+    it('migrates a version-0 envelope, keeping only well-formed bookmarks', async () => {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          state: { bookmarks: [stored, { id: 7, type: 'topic' }, { ...stored, type: 'video' }] },
+          version: 0,
+        }),
+      );
+
+      await useBookmarksStore.persist.rehydrate();
+
+      expect(useBookmarksStore.getState().bookmarks).toEqual([stored]);
+      expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null').version).toBe(1);
+    });
+
+    it('drops a version-0 envelope whose bookmarks are not an array', async () => {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ state: { bookmarks: 'nope' }, version: 0 }),
+      );
+
+      await useBookmarksStore.persist.rehydrate();
+
+      expect(useBookmarksStore.getState().bookmarks).toEqual([]);
     });
   });
 

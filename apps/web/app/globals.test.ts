@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { compile } from 'tailwindcss';
 import { describe, expect, it } from 'vitest';
+import { chipContrast, contrast, type Oklch } from './wcag-contrast';
 
 const css = readFileSync(resolve(import.meta.dirname, 'globals.css'), 'utf8');
 
@@ -18,8 +19,6 @@ function block(opener: string): string {
   throw new Error(`unbalanced block after ${opener}`);
 }
 
-type Oklch = readonly [l: number, c: number, h: number];
-
 /** `--color-*: oklch(L C H)` tokens of a block (alpha-carrying or derived values are skipped). */
 function tokens(body: string): Map<string, Oklch> {
   const out = new Map<string, Oklch>();
@@ -29,86 +28,6 @@ function tokens(body: string): Map<string, Oklch> {
     out.set(m[1] ?? '', [l, Number(m[4]), Number(m[5])]);
   }
   return out;
-}
-
-// ── OKLCH → sRGB (CSS Color 4: OKLab matrices and the sRGB gamut-mapping algorithm) ──
-
-type Vec3 = [number, number, number];
-
-function oklabToLinearSrgb([l, a, b]: Vec3): Vec3 {
-  const l_ = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const m_ = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const s_ = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  return [
-    4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
-    -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
-    -0.0041960863 * l_ - 0.7034186147 * m_ + 1.707614701 * s_,
-  ];
-}
-
-function linearSrgbToOklab([r, g, b]: Vec3): Vec3 {
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  return [
-    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-  ];
-}
-
-const toLab = ([l, c, h]: Oklch): Vec3 => {
-  const rad = (h * Math.PI) / 180;
-  return [l, c * Math.cos(rad), c * Math.sin(rad)];
-};
-const inGamut = (v: Vec3) => v.every((x) => x >= -1e-6 && x <= 1 + 1e-6);
-const clip = (v: Vec3): Vec3 => v.map((x) => Math.min(1, Math.max(0, x))) as Vec3;
-const deltaEOK = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-
-/** CSS Color 4 §13.2 gamut mapping (binary search on OKLCH chroma, JND 0.02). */
-function toLinearSrgb(color: Oklch): Vec3 {
-  const [l, c, h] = color;
-  if (l >= 1) return [1, 1, 1];
-  if (l <= 0) return [0, 0, 0];
-  const direct = oklabToLinearSrgb(toLab(color));
-  if (inGamut(direct)) return direct;
-  const JND = 0.02;
-  const first = clip(direct);
-  if (deltaEOK(linearSrgbToOklab(first), toLab(color)) < JND) return first;
-  let min = 0;
-  let max = c;
-  let minInGamut = true;
-  while (max - min > 1e-4) {
-    const chroma = (min + max) / 2;
-    const candidate = oklabToLinearSrgb(toLab([l, chroma, h]));
-    if (minInGamut && inGamut(candidate)) {
-      min = chroma;
-      continue;
-    }
-    const clipped = clip(candidate);
-    const e = deltaEOK(linearSrgbToOklab(clipped), toLab([l, chroma, h]));
-    if (e < JND) {
-      if (JND - e < 1e-4) return clipped;
-      minInGamut = false;
-      min = chroma;
-    } else {
-      max = chroma;
-    }
-  }
-  return clip(oklabToLinearSrgb(toLab([l, min, h])));
-}
-
-/** WCAG 2.2 relative luminance of the 8-bit-encoded sRGB colour. */
-function luminance(color: Oklch): number {
-  const encode = (x: number) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
-  const decode = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
-  const [r, g, b] = toLinearSrgb(color).map((x) => decode(Math.round(encode(x) * 255) / 255));
-  return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0);
-}
-
-function contrast(a: Oklch, b: Oklch): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
 }
 
 const light = tokens(block('@theme {'));
@@ -171,6 +90,101 @@ describe('theme token pairs meet WCAG 2.2 AA', () => {
       expect(contrast(token(theme, fg), token(theme, bg))).toBeGreaterThanOrEqual(min);
     });
   }
+});
+
+describe('page badge chips meet WCAG 2.2 AA text contrast', () => {
+  // Badge chips paint `text-<accent>-fg` on `bg-<accent>/10` (and `text-primary` on
+  // `bg-primary/10`) over the page background or a card.
+  const chips: Array<[string, string]> = [
+    ...ACCENTS.map((accent): [string, string] => [`accent-${accent}-fg`, `accent-${accent}`]),
+    ['primary', 'primary'],
+  ];
+  for (const [name, theme] of [
+    ['light', light],
+    ['dark', dark],
+  ] as const) {
+    for (const surface of ['background', 'card']) {
+      it.each(chips)(`${name}: %s on %s/10 over ${surface} ≥ 4.5:1`, (text, fill) => {
+        expect(
+          chipContrast(token(theme, text), token(theme, fill), 0.1, token(theme, surface)),
+        ).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+  }
+});
+
+describe('destructive alert panels meet WCAG 2.2 AA', () => {
+  // Forum error panels paint their message on `bg-destructive/10` over the page background or a
+  // card. `text-destructive` there is only 3.87:1 in the light theme, so the message uses
+  // `text-foreground`; the icon and border keep `destructive` (non-text, 3:1 per WCAG 1.4.11).
+  for (const [name, theme] of [
+    ['light', light],
+    ['dark', dark],
+  ] as const) {
+    for (const surface of ['background', 'card']) {
+      it(`${name}: foreground on destructive/10 over ${surface} ≥ 4.5:1`, () => {
+        expect(
+          chipContrast(
+            token(theme, 'foreground'),
+            token(theme, 'destructive'),
+            0.1,
+            token(theme, surface),
+          ),
+        ).toBeGreaterThanOrEqual(4.5);
+      });
+      it(`${name}: destructive icon on destructive/10 over ${surface} ≥ 3:1`, () => {
+        expect(
+          chipContrast(
+            token(theme, 'destructive'),
+            token(theme, 'destructive'),
+            0.1,
+            token(theme, surface),
+          ),
+        ).toBeGreaterThanOrEqual(3);
+      });
+    }
+  }
+
+  it('light: destructive text on destructive/10 is below 4.5:1, which rules it out for the message', () => {
+    expect(
+      chipContrast(
+        token(light, 'destructive'),
+        token(light, 'destructive'),
+        0.1,
+        token(light, 'background'),
+      ),
+    ).toBeLessThan(4.5);
+  });
+
+  it.each([
+    '[locale]/forum/page.tsx',
+    '[locale]/forum/user/[id]/user-profile-client.tsx',
+    '[locale]/forum/[id]/post-detail-client.tsx',
+    '[locale]/templates/page.tsx',
+  ])('%s sets no destructive-coloured message text on a destructive/10 panel', (file) => {
+    const source = readFileSync(resolve(import.meta.dirname, file), 'utf8');
+    const panels = source.split('bg-destructive/10').slice(1);
+    expect(panels.length).toBeGreaterThan(0);
+    for (const panel of panels) {
+      const message = /<p className="([^"]*)"/.exec(panel)?.[1] ?? '';
+      expect(message.split(' ')).toContain('text-foreground');
+      expect(message.split(' ')).not.toContain('text-destructive');
+    }
+  });
+
+  it.each([
+    '[locale]/auth/signin/page.tsx',
+    '[locale]/graphs-full/page.tsx',
+    '[locale]/problems/[id]/problem-solver-client.tsx',
+    '[locale]/worksheet/client-wrapper.tsx',
+  ])('%s keeps text-destructive off every destructive/10 panel', (file) => {
+    const src = readFileSync(resolve(import.meta.dirname, file), 'utf8');
+    const panels = [...src.matchAll(/className="([^"]*)"/g)]
+      .map((m) => (m[1] ?? '').split(/\s+/))
+      .filter((c) => c.includes('bg-destructive/10'));
+    expect(panels.length).toBeGreaterThan(0);
+    for (const c of panels) expect(c).not.toContain('text-destructive');
+  });
 });
 
 describe('color-scheme follows the in-app theme', () => {

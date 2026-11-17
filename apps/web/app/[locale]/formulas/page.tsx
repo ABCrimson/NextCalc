@@ -17,7 +17,7 @@ import {
 import { AnimatePresence, m } from 'motion/react';
 import { type Messages, useTranslations } from 'next-intl';
 import type { ComponentType } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { MathRenderer } from '@/components/ui/math-renderer';
 import { cn } from '@/lib/utils';
 
@@ -576,71 +576,34 @@ const FORMULAS: FormulaEntry[] = [
 // Category Metadata
 // ---------------------------------------------------------------------------
 
+/** Neutral chip class shared by every category; the icon and label identify the category. */
+const CATEGORY_CHIP = 'border-border bg-muted text-foreground';
+
 interface CategoryMeta {
   icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>;
-  gradient: string;
-  border: string;
-  chip: string;
-  glow: string;
-  text: string;
 }
 
 const CATEGORY_META: Record<FormulaCategory, CategoryMeta> = {
   algebra: {
     icon: FunctionSquare,
-    gradient: 'from-blue-950/40 to-blue-900/40',
-    border: 'border-blue-500/40 hover:border-blue-400/60',
-    chip: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
-    glow: 'hover:shadow-[0_0_24px_oklch(0.6231_0.188_259.81_/_0.3)]',
-    text: 'text-blue-300',
   },
   trigonometry: {
     icon: Triangle,
-    gradient: 'from-purple-950/40 to-purple-900/40',
-    border: 'border-purple-500/40 hover:border-purple-400/60',
-    chip: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
-    glow: 'hover:shadow-[0_0_24px_oklch(0.6268_0.2325_303.9_/_0.3)]',
-    text: 'text-purple-300',
   },
   calculus: {
     icon: InfinityIcon,
-    gradient: 'from-emerald-950/40 to-emerald-900/40',
-    border: 'border-emerald-500/40 hover:border-emerald-400/60',
-    chip: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-    glow: 'hover:shadow-[0_0_24px_oklch(0.6959_0.1491_162.48_/_0.3)]',
-    text: 'text-emerald-300',
   },
   'linear-algebra': {
     icon: Grid3x3,
-    gradient: 'from-amber-950/40 to-amber-900/40',
-    border: 'border-amber-500/40 hover:border-amber-400/60',
-    chip: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-    glow: 'hover:shadow-[0_0_24px_oklch(0.7686_0.1647_70.08_/_0.3)]',
-    text: 'text-amber-300',
   },
   statistics: {
     icon: BarChart3,
-    gradient: 'from-cyan-950/40 to-cyan-900/40',
-    border: 'border-cyan-500/40 hover:border-cyan-400/60',
-    chip: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30',
-    glow: 'hover:shadow-[0_0_24px_oklch(0.7148_0.1257_215.22_/_0.3)]',
-    text: 'text-cyan-300',
   },
   physics: {
     icon: Zap,
-    gradient: 'from-rose-950/40 to-rose-900/40',
-    border: 'border-rose-500/40 hover:border-rose-400/60',
-    chip: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-    glow: 'hover:shadow-[0_0_24px_oklch(0.645_0.2154_16.44_/_0.3)]',
-    text: 'text-rose-300',
   },
   geometry: {
     icon: Circle,
-    gradient: 'from-orange-950/40 to-orange-900/40',
-    border: 'border-orange-500/40 hover:border-orange-400/60',
-    chip: 'bg-orange-500/15 text-orange-300 border-orange-500/30',
-    glow: 'hover:shadow-[0_0_24px_oklch(0.7049_0.1867_47.6_/_0.3)]',
-    text: 'text-orange-300',
   },
 } satisfies Record<FormulaCategory, CategoryMeta>;
 
@@ -668,6 +631,8 @@ function FormulaCard({ formula, index }: FormulaCardProps) {
   const name = t(`items.${formula.id}.name`);
   const description = t(`items.${formula.id}.description`);
   const [copied, setCopied] = useState(false);
+  const descriptionId = useId();
+  const hintId = useId();
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const meta = CATEGORY_META[formula.category];
   const CategoryIcon = meta.icon;
@@ -709,28 +674,15 @@ function FormulaCard({ formula, index }: FormulaCardProps) {
       }}
       className={cn(
         'group relative flex flex-col gap-3 p-5 rounded-xl border transition-all duration-300 overflow-hidden cursor-pointer',
-        `bg-linear-to-br/oklab ${meta.gradient}`,
-        meta.border,
-        meta.glow,
-        'shadow-[0_2px_8px_oklch(0_0_0_/_0.25)]',
+        'bg-card text-card-foreground border-border hover:border-foreground/40',
       )}
-      onClick={handleCopy}
-      role="button"
-      tabIndex={0}
-      aria-label={t('ui.cardAria', { name, description })}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          void handleCopy();
-        }
-      }}
     >
       {/* Top row: category chip + copy icon */}
       <div className="flex items-center justify-between gap-2">
         <span
           className={cn(
             'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium border',
-            meta.chip,
+            CATEGORY_CHIP,
           )}
           aria-hidden="true"
         >
@@ -745,7 +697,7 @@ function FormulaCard({ formula, index }: FormulaCardProps) {
           className={cn(
             'shrink-0 flex items-center justify-center size-7 rounded-lg transition-colors duration-200',
             copied
-              ? 'bg-emerald-500/20 text-emerald-400'
+              ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-400'
               : 'bg-muted/20 text-muted-foreground group-hover:text-foreground group-hover:bg-muted/40',
           )}
         >
@@ -758,12 +710,28 @@ function FormulaCard({ formula, index }: FormulaCardProps) {
       </div>
 
       {/* Formula name */}
-      <h3 className={cn('text-sm font-semibold leading-tight', meta.text)}>{name}</h3>
+      {/* Formula name: the card's one control. Its stretched ::after makes the whole card
+          the hit area; the accessible name is the visible title (WCAG 2.5.3). */}
+      <h3 className="text-sm font-semibold leading-tight text-foreground">
+        <button
+          type="button"
+          onClick={() => void handleCopy()}
+          aria-describedby={`${descriptionId} ${hintId}`}
+          className="text-left rounded-sm cursor-pointer after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          {name}
+        </button>
+      </h3>
+      <span id={hintId} className="sr-only">
+        {t('ui.copyHint')}
+      </span>
 
       {/* KaTeX rendered formula */}
       <div
         className="rounded-lg bg-background/40 backdrop-blur-sm border border-border/30 px-3 py-3 overflow-x-auto"
-        aria-hidden="true"
+        // Inert: the title button is the card's one control, so the focusable display
+        // equation leaves the tab order and the accessibility tree.
+        inert
       >
         <MathRenderer
           expression={formula.latex}
@@ -774,7 +742,9 @@ function FormulaCard({ formula, index }: FormulaCardProps) {
       </div>
 
       {/* Description */}
-      <p className="text-xs text-foreground/70 leading-relaxed line-clamp-2">{description}</p>
+      <p id={descriptionId} className="text-xs text-foreground/70 leading-relaxed line-clamp-2">
+        {description}
+      </p>
 
       {/* Copied feedback overlay */}
       <AnimatePresence>
@@ -785,11 +755,11 @@ function FormulaCard({ formula, index }: FormulaCardProps) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
-            className="absolute inset-0 flex items-center justify-center bg-emerald-950/60 backdrop-blur-sm rounded-xl pointer-events-none"
+            className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm rounded-xl pointer-events-none"
             aria-live="polite"
             aria-atomic="true"
           >
-            <span className="flex items-center gap-2 px-4 py-2 bg-emerald-900/80 border border-emerald-500/40 rounded-full text-emerald-300 text-sm font-medium">
+            <span className="flex items-center gap-2 px-4 py-2 bg-card border border-border rounded-full text-card-foreground text-sm font-medium">
               <Check className="size-4" aria-hidden="true" />
               {t('ui.copied')}
             </span>
@@ -933,7 +903,7 @@ export default function FormulasPage() {
                     key={cat}
                     className={cn(
                       'flex items-center gap-1.5 px-3 py-1.5 rounded-full border',
-                      meta.chip,
+                      CATEGORY_CHIP,
                     )}
                   >
                     <Icon className="size-3.5" aria-hidden="true" />
@@ -1024,15 +994,12 @@ export default function FormulasPage() {
                         key={cat}
                         onClick={() => toggleCategory(cat)}
                         aria-pressed={isActive}
-                        aria-label={t(isActive ? 'ui.filterByActive' : 'ui.filterBy', {
-                          category: t(`categories.${cat}`),
-                        })}
                         className={cn(
                           'flex items-center justify-between w-full px-3 py-2 rounded-lg text-sm font-medium',
                           'border transition-all duration-200',
                           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                           isActive
-                            ? cn(meta.chip, 'border-transparent shadow-sm')
+                            ? 'border-foreground bg-muted text-foreground shadow-sm'
                             : 'bg-background border-border text-foreground hover:border-border/80 hover:bg-muted/30',
                         )}
                       >
@@ -1043,7 +1010,7 @@ export default function FormulasPage() {
                         <span
                           className={cn(
                             'text-xs px-1.5 py-0.5 rounded-full',
-                            isActive ? 'bg-white/10' : 'bg-muted/50 text-muted-foreground',
+                            isActive ? 'bg-foreground/10' : 'bg-muted/50 text-muted-foreground',
                           )}
                         >
                           {count}

@@ -26,7 +26,7 @@ export function ZeroKnowledgeContent() {
         aria-label={t('webgpuAvailable')}
       >
         <div className="p-2 rounded-lg bg-indigo-500/15 border border-indigo-500/25 shrink-0">
-          <Zap className="size-4 text-indigo-400" aria-hidden="true" />
+          <Zap className="size-4 text-indigo-700 dark:text-indigo-400" aria-hidden="true" />
         </div>
         <div className="min-w-0">
           <p className="text-sm font-semibold text-foreground">{t('webgpuAvailable')}</p>
@@ -77,42 +77,61 @@ export function ZeroKnowledgeContent() {
               aria-label={t('webgpuBackendLabel')}
             >
               <div className="flex items-center gap-2 mb-2">
-                <Zap className="size-4 text-emerald-400" aria-hidden="true" />
+                <Zap className="size-4 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
                 <span className="text-sm font-semibold text-foreground">{t('webgpuPrimary')}</span>
               </div>
               <ul className="space-y-1 text-xs text-muted-foreground list-none">
                 <li className="flex items-start gap-1.5">
-                  <span className="text-emerald-400 mt-0.5 shrink-0" aria-hidden="true">
+                  <span
+                    className="text-emerald-700 dark:text-emerald-400 mt-0.5 shrink-0"
+                    aria-hidden="true"
+                  >
                     •
                   </span>
                   {t.rich('webgpuBullet1', {
-                    code: (chunks) => <code className="text-emerald-300">{chunks}</code>,
+                    code: (chunks) => (
+                      <code className="text-emerald-800 dark:text-emerald-300">{chunks}</code>
+                    ),
                   })}
                 </li>
                 <li className="flex items-start gap-1.5">
-                  <span className="text-emerald-400 mt-0.5 shrink-0" aria-hidden="true">
+                  <span
+                    className="text-emerald-700 dark:text-emerald-400 mt-0.5 shrink-0"
+                    aria-hidden="true"
+                  >
                     •
                   </span>
                   {t('webgpuBullet2')}
                 </li>
                 <li className="flex items-start gap-1.5">
-                  <span className="text-emerald-400 mt-0.5 shrink-0" aria-hidden="true">
+                  <span
+                    className="text-emerald-700 dark:text-emerald-400 mt-0.5 shrink-0"
+                    aria-hidden="true"
+                  >
                     •
                   </span>
                   {t('webgpuBullet3')}
                 </li>
                 <li className="flex items-start gap-1.5">
-                  <span className="text-emerald-400 mt-0.5 shrink-0" aria-hidden="true">
+                  <span
+                    className="text-emerald-700 dark:text-emerald-400 mt-0.5 shrink-0"
+                    aria-hidden="true"
+                  >
                     •
                   </span>
                   {t('webgpuBullet4')}
                 </li>
                 <li className="flex items-start gap-1.5">
-                  <span className="text-emerald-400 mt-0.5 shrink-0" aria-hidden="true">
+                  <span
+                    className="text-emerald-700 dark:text-emerald-400 mt-0.5 shrink-0"
+                    aria-hidden="true"
+                  >
                     •
                   </span>
                   {t.rich('webgpuBullet5', {
-                    code: (chunks) => <code className="text-emerald-300">{chunks}</code>,
+                    code: (chunks) => (
+                      <code className="text-emerald-800 dark:text-emerald-300">{chunks}</code>
+                    ),
                   })}
                 </li>
               </ul>
@@ -120,30 +139,42 @@ export function ZeroKnowledgeContent() {
 
             <section className={`${GLASS_CARD} rounded-xl p-4`} aria-label={t('cpuBackendLabel')}>
               <div className="flex items-center gap-2 mb-2">
-                <Cpu className="size-4 text-amber-400" aria-hidden="true" />
+                <Cpu className="size-4 text-amber-800 dark:text-amber-400" aria-hidden="true" />
                 <span className="text-sm font-semibold text-foreground">{t('cpuFallback')}</span>
               </div>
               <ul className="space-y-1 text-xs text-muted-foreground list-none">
                 <li className="flex items-start gap-1.5">
-                  <span className="text-amber-400 mt-0.5 shrink-0" aria-hidden="true">
+                  <span
+                    className="text-amber-800 dark:text-amber-400 mt-0.5 shrink-0"
+                    aria-hidden="true"
+                  >
                     •
                   </span>
                   {t('cpuBullet1')}
                 </li>
                 <li className="flex items-start gap-1.5">
-                  <span className="text-amber-400 mt-0.5 shrink-0" aria-hidden="true">
+                  <span
+                    className="text-amber-800 dark:text-amber-400 mt-0.5 shrink-0"
+                    aria-hidden="true"
+                  >
                     •
                   </span>
                   {t('cpuBullet2')}
                 </li>
                 <li className="flex items-start gap-1.5">
-                  <span className="text-amber-400 mt-0.5 shrink-0" aria-hidden="true">
+                  <span
+                    className="text-amber-800 dark:text-amber-400 mt-0.5 shrink-0"
+                    aria-hidden="true"
+                  >
                     •
                   </span>
                   {t('cpuBullet3')}
                 </li>
                 <li className="flex items-start gap-1.5">
-                  <span className="text-amber-400 mt-0.5 shrink-0" aria-hidden="true">
+                  <span
+                    className="text-amber-800 dark:text-amber-400 mt-0.5 shrink-0"
+                    aria-hidden="true"
+                  >
                     •
                   </span>
                   {t('cpuBullet4')}

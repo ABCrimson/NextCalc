@@ -8,7 +8,6 @@ interface FeatureCard {
   key: keyof Messages['matrix']['cards'];
   symbol: string;
   symbolIsMono: boolean;
-  hue: number;
 }
 
 const FEATURE_CARDS: FeatureCard[] = [
@@ -16,37 +15,31 @@ const FEATURE_CARDS: FeatureCard[] = [
     key: 'basicOperations',
     symbol: '+',
     symbolIsMono: false,
-    hue: 264,
   },
   {
     key: 'matrixMultiplication',
     symbol: '×',
     symbolIsMono: false,
-    hue: 300,
   },
   {
     key: 'determinant',
     symbol: '|A|',
     symbolIsMono: true,
-    hue: 155,
   },
   {
     key: 'matrixInverse',
     symbol: 'A⁻¹',
     symbolIsMono: true,
-    hue: 0,
   },
   {
     key: 'transpose',
     symbol: 'Aᵀ',
     symbolIsMono: true,
-    hue: 60,
   },
   {
     key: 'specialMatrices',
     symbol: 'I',
     symbolIsMono: false,
-    hue: 200,
   },
 ];
 
@@ -85,62 +78,23 @@ export function MatrixFeatureCards() {
         <m.div
           key={card.key}
           variants={cardVariants}
-          className="group relative p-6 rounded-xl overflow-hidden border transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5 backdrop-blur-md"
-          style={{
-            background: `linear-gradient(135deg, oklch(0.18 0.03 ${card.hue} / 0.5), oklch(0.16 0.025 ${card.hue} / 0.4))`,
-            borderColor: `oklch(0.65 0.20 ${card.hue} / 0.4)`,
-            boxShadow: `0 0 20px oklch(0.65 0.20 ${card.hue} / 0.18)`,
-          }}
+          className="p-6 rounded-xl border border-border bg-card min-w-0"
         >
-          {/* Hover shimmer overlay */}
-          <div
-            className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-xl"
-            style={{
-              background: `linear-gradient(135deg, oklch(0.65 0.20 ${card.hue} / 0.07), transparent)`,
-            }}
-          />
-
-          {/* Corner accent radial */}
-          <div
-            className="absolute top-0 right-0 size-24 rounded-bl-full opacity-20 pointer-events-none"
-            style={{
-              background: `radial-gradient(circle at top right, oklch(0.65 0.20 ${card.hue} / 0.5), transparent)`,
-            }}
-          />
-
-          {/* Content */}
-          <div className="relative min-w-0">
-            {/* Glowing dot + title */}
-            <div className="flex items-center gap-2.5 mb-3">
-              <div
-                className="size-2 rounded-full shrink-0"
-                style={{
-                  background: `oklch(0.65 0.20 ${card.hue})`,
-                  boxShadow: `0 0 8px oklch(0.65 0.20 ${card.hue} / 0.8)`,
-                }}
-              />
-              <span
-                className={`text-lg font-mono font-bold shrink-0${card.symbolIsMono ? '' : ' not-italic'}`}
-                style={{ color: `oklch(0.75 0.20 ${card.hue})` }}
-                aria-hidden="true"
-              >
-                {card.symbol}
-              </span>
-              <h3
-                className="text-base font-semibold truncate"
-                style={{ color: `oklch(0.80 0.16 ${card.hue})` }}
-              >
-                {t(`${card.key}.title`)}
-              </h3>
-            </div>
-
-            <p
-              className="text-sm leading-relaxed"
-              style={{ color: `oklch(0.74 0.08 ${card.hue})` }}
+          <div className="flex items-center gap-2.5 mb-3">
+            <span
+              className={`text-lg font-mono font-bold shrink-0 text-foreground${card.symbolIsMono ? '' : ' not-italic'}`}
+              aria-hidden="true"
             >
-              {t(`${card.key}.description`)}
-            </p>
+              {card.symbol}
+            </span>
+            <h3 className="text-base font-semibold truncate text-foreground">
+              {t(`${card.key}.title`)}
+            </h3>
           </div>
+
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            {t(`${card.key}.description`)}
+          </p>
         </m.div>
       ))}
     </m.div>

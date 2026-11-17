@@ -2,8 +2,19 @@ import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 // Chromium only exposes WebGPU on every platform behind this flag; the other
-// engines ignore launch args they do not know.
-test.use({ launchOptions: { args: ['--enable-unsafe-webgpu'] } });
+// engines ignore launch args they do not know. Chromium runs as full Chromium in
+// new headless mode (channel `chromium`): the default headless shell destroys the
+// WebGPU device about a second after it is created, so a WebGPU-drawn plot could
+// never be read back for export there.
+test.use({
+  channel: [
+    async ({ browserName }, use) => {
+      await use(browserName === 'chromium' ? 'chromium' : undefined);
+    },
+    { scope: 'worker' },
+  ],
+  launchOptions: { args: ['--enable-unsafe-webgpu'] },
+});
 
 test.describe('Plot export', () => {
   test('exported PNG is not blank', async ({ page, browserName }, testInfo) => {
@@ -32,10 +43,18 @@ test.describe('Plot export', () => {
     await expect(page.locator('canvas').first()).toBeVisible({ timeout: 10_000 });
 
     await page.getByRole('button', { name: 'Export plot' }).click();
-    await page.getByRole('menuitem', { name: /PNG image/i }).click();
+    // The PNG item stays disabled, marked "(loading)", until the plot's renderer
+    // is ready, and a disabled sub-trigger ignores ArrowRight.
+    const pngItem = page.getByRole('menuitem', { name: /PNG image/i });
+    await expect(pngItem).toBeEnabled({ timeout: 10_000 });
+    // The scale items sit in a submenu. Opening it with the keyboard avoids the
+    // race between a pointer click on the sub-trigger and the submenu closing.
+    await pngItem.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.getByRole('menuitem', { name: /1x/ }).focus();
 
     const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('menuitem', { name: /1x/ }).click();
+    await page.keyboard.press('Enter');
     const download = await downloadPromise;
 
     expect(download.suggestedFilename()).toMatch(/\.png$/i);

@@ -2,6 +2,13 @@
  * AST printers shared by the symbolic modules: `astToLatex` for display and
  * `astToString` for fully parenthesized infix text.
  *
+ * Both printers follow the same sign typography: a product whose constant
+ * coefficient is exactly -1 prints as a leading minus (`-x^{3}`), a
+ * coefficient of exactly 1 is not printed, a quotient with a negated
+ * numerator prints its sign in front of the fraction (`-\frac{x^{3}}{3}`), a
+ * negated summand prints as subtraction (`a - x`), and parentheses stay
+ * wherever dropping them would change the meaning (`(-x)^{2}`).
+ *
  * @module @nextcalc/math-engine/symbolic/print
  */
 
@@ -14,6 +21,7 @@ import type {
 } from '../parser/ast';
 import {
   createConstantNode,
+  createOperatorNode,
   isConstantNode,
   isFunctionNode,
   isOperatorNode,
@@ -22,6 +30,83 @@ import {
   isUnaryOperatorNode,
   visit,
 } from '../parser/ast';
+
+// ============================================================================
+// SIGNS
+// ============================================================================
+
+/** True when `node` is the numeric constant `value` (number or bigint). */
+function isConstantEqualTo(node: ExpressionNode, value: number): boolean {
+  if (!isConstantNode(node)) return false;
+  const v = node.value;
+  return typeof v === 'bigint' ? v === BigInt(value) : v === value;
+}
+
+/**
+ * The magnitude of a node that reads as a negation, or `undefined` when the
+ * node does not read as one.
+ *
+ * A node reads as a negation when it is a unary minus, a negative numeric
+ * constant, a product whose left factor reads as a negation, or a quotient
+ * whose numerator reads as a negation. The magnitude is the node with that
+ * leading sign removed, so `-1 * x` gives `x`, `-3 * x` gives `3 * x` and
+ * `(-x^3) / 3` gives `x^3 / 3`; the node equals the negated magnitude.
+ *
+ * @param node - The node to inspect.
+ * @returns The magnitude `m` with `node = -m`, or `undefined`.
+ */
+export function negatedMagnitude(node: ExpressionNode): ExpressionNode | undefined {
+  if (isUnaryOperatorNode(node)) {
+    return node.op === '-' ? node.args[0] : undefined;
+  }
+  if (isConstantNode(node)) {
+    const v = node.value;
+    if (typeof v === 'number' && v < 0) return createConstantNode(-v);
+    if (typeof v === 'bigint' && v < 0n) return createConstantNode(-v);
+    return undefined;
+  }
+  if (isOperatorNode(node) && (node.op === '*' || node.op === '/')) {
+    const [left, right] = node.args;
+    if (node.op === '*' && isConstantEqualTo(left, 1)) return negatedMagnitude(right);
+    const magnitude = negatedMagnitude(left);
+    if (node.op === '/') {
+      const denominator = negatedMagnitude(right);
+      if (denominator !== undefined) {
+        // n / (-d) = -(n / d); (-n) / (-d) does not read as a negation.
+        if (magnitude !== undefined) return undefined;
+        return isConstantEqualTo(denominator, 1)
+          ? left
+          : createOperatorNode('/', node.fn, [left, denominator]);
+      }
+    }
+    if (magnitude === undefined) return undefined;
+    if (node.op === '*' && isConstantEqualTo(magnitude, 1)) return right;
+    return createOperatorNode(node.op, node.fn, [magnitude, right]);
+  }
+  return undefined;
+}
+
+/** True when `node` is the constant -1, as a negative constant or as a unary minus of 1. */
+function isMinusOne(node: ExpressionNode): boolean {
+  const magnitude = negatedMagnitude(node);
+  return magnitude !== undefined && isConstantEqualTo(magnitude, 1);
+}
+
+/**
+ * The quotient of a fraction whose numerator and denominator both read as
+ * negations, with both signs removed (`(-x) / (-y)` gives `x / y`), or
+ * `undefined` when either side does not read as a negation. A denominator
+ * magnitude of 1 leaves the numerator magnitude alone.
+ */
+function positiveQuotient(node: OperatorNode): ExpressionNode | undefined {
+  const [left, right] = node.args;
+  const numerator = negatedMagnitude(left);
+  const denominator = negatedMagnitude(right);
+  if (numerator === undefined || denominator === undefined) return undefined;
+  return isConstantEqualTo(denominator, 1)
+    ? numerator
+    : createOperatorNode('/', node.fn, [numerator, denominator]);
+}
 
 // ============================================================================
 // LATEX
@@ -117,9 +202,8 @@ function formatConstantLatex(value: number | bigint | string): string {
   let remainder = absVal - Math.floor(absVal);
   for (let step = 0; step < 40; step++) {
     if (p > 0 && Math.abs(p / q - absVal) < 1e-9) {
-      const num = sign * p;
-      if (q === 1) return num.toString();
-      return `\\frac{${num}}{${q}}`;
+      if (q === 1) return (sign * p).toString();
+      return `${sign < 0 ? '-' : ''}\\frac{${p}}{${q}}`;
     }
     if (remainder < 1e-12) break;
     const inverse = 1 / remainder;
@@ -188,22 +272,21 @@ function nodeToLatex(node: ExpressionNode, parentPrecedence = 0): string {
     },
 
     visitUnaryOperator(n: UnaryOperatorNode): string {
-      const operand = nodeToLatex(n.args[0], 25);
-      if (n.op === '-') {
-        // Wrap in parens when nested inside something that binds tighter
-        // than addition/subtraction to avoid ambiguity.
-        const result = `-${operand}`;
-        return parentPrecedence > 10 ? `\\left(${result}\\right)` : result;
-      }
-      return operand;
+      if (n.op === '-') return negationToLatex(n.args[0], parentPrecedence);
+      return nodeToLatex(n.args[0], 25);
     },
 
     visitOperator(n: OperatorNode): string {
       const prec = operatorPrecedence(n.op);
       const [left, right] = n.args;
 
-      // Division: render as \frac{numerator}{denominator}
+      // Division: render as \frac{numerator}{denominator}, with the sign of a
+      // negated numerator in front of the fraction.
       if (n.op === '/') {
+        const magnitude = negatedMagnitude(n);
+        if (magnitude !== undefined) return negationToLatex(magnitude, parentPrecedence);
+        const positive = positiveQuotient(n);
+        if (positive !== undefined) return nodeToLatex(positive, parentPrecedence);
         // \frac{...}{...} never needs outer parentheses because its
         // horizontal bar is an implicit grouping.
         const num = nodeToLatex(left, 0);
@@ -214,12 +297,17 @@ function nodeToLatex(node: ExpressionNode, parentPrecedence = 0): string {
 
       // Exponentiation: render as {base}^{exponent}
       if (n.op === '^') {
-        // The base must be parenthesized when it is itself a binary
-        // operation (including another power) or a unary minus.
-        const baseNeedsParens = isOperatorNode(left) || isUnaryOperatorNode(left);
-        const baseStr = baseNeedsParens
-          ? `\\left(${nodeToLatex(left, 0)}\\right)`
-          : nodeToLatex(left, 30);
+        // The base must be parenthesized when it is not a single token: a
+        // binary operation (including another power), a unary operation, a
+        // negative constant (-2^{2} means -(2^{2})), or a constant that prints
+        // as anything but an unsigned decimal (\frac{1}{3}, 1.5e-7).
+        const bareBase = nodeToLatex(left, 30);
+        const baseNeedsParens =
+          isOperatorNode(left) ||
+          isUnaryOperatorNode(left) ||
+          negatedMagnitude(left) !== undefined ||
+          (isConstantNode(left) && !/^\d+(?:\.\d+)?$/.test(bareBase));
+        const baseStr = baseNeedsParens ? `\\left(${nodeToLatex(left, 0)}\\right)` : bareBase;
         // The exponent is always braced in LaTeX so no extra parens needed.
         const expStr = nodeToLatex(right, 0);
         const power = `${baseStr}^{${expStr}}`;
@@ -228,33 +316,24 @@ function nodeToLatex(node: ExpressionNode, parentPrecedence = 0): string {
         return parentPrecedence > 30 ? `\\left(${power}\\right)` : power;
       }
 
-      // Addition and subtraction
       if (n.op === '+' || n.op === '-') {
-        const leftStr = nodeToLatex(left, prec);
-        // The right operand of '-' only needs parens if it itself is an
-        // additive expression (otherwise '-' already groups it correctly).
-        let rightStr: string;
-        if (n.op === '-') {
-          const needsParens = isOperatorNode(right) && (right.op === '+' || right.op === '-');
-          rightStr = needsParens
-            ? `\\left(${nodeToLatex(right, 0)}\\right)`
-            : nodeToLatex(right, prec);
-        } else {
-          rightStr = nodeToLatex(right, prec);
-        }
-
-        const expr = `${leftStr} ${n.op} ${rightStr}`;
-        // Wrap in parens when this additive expression appears inside a
-        // higher-precedence context (*, /, ^).
-        return parentPrecedence > prec ? `\\left(${expr}\\right)` : expr;
+        return additiveToLatex(n.op, left, right, parentPrecedence);
       }
 
-      // Multiplication: use \cdot between two generic subexpressions,
-      // but elide the operator when the left factor is a numeric constant
-      // and the right factor is a symbol or a power thereof (e.g. 3x, 3x^2).
+      // Multiplication: a coefficient of 1 is not printed and a coefficient
+      // of -1 prints as a leading minus. Otherwise use \cdot between two
+      // generic subexpressions, but elide the operator when the left factor
+      // is a numeric constant and the right factor is a symbol or a power
+      // thereof (e.g. 3x, 3x^2).
       if (n.op === '*') {
-        const leftStr = nodeToLatex(left, prec);
-        const rightStr = nodeToLatex(right, prec);
+        if (isConstantEqualTo(left, 1)) return nodeToLatex(right, parentPrecedence);
+        if (isMinusOne(left)) return negationToLatex(right, parentPrecedence);
+        // A leading minus on the left factor negates the whole product, so
+        // that factor needs no parentheses; a right factor that prints with
+        // a leading minus does.
+        const leftStr = nodeToLatex(left, negatedMagnitude(left) === undefined ? prec : 10);
+        const rawRight = nodeToLatex(right, prec);
+        const rightStr = rawRight.startsWith('-') ? `\\left(${rawRight}\\right)` : rawRight;
 
         const isLeftNumeric = isConstantNode(left);
         const isRightSymbolOrPower =
@@ -325,13 +404,59 @@ function nodeToLatex(node: ExpressionNode, parentPrecedence = 0): string {
   });
 }
 
+/**
+ * LaTeX for `-operand`. The operand is printed at product precedence, so a
+ * sum or a modulo is parenthesized while a product, quotient or power is not
+ * (`-x^{2}` means `-(x^{2})`); an operand that itself prints with a leading
+ * minus is parenthesized. The negation is parenthesized inside anything that
+ * binds tighter than addition.
+ */
+function negationToLatex(operand: ExpressionNode, parentPrecedence: number): string {
+  const inner = nodeToLatex(operand, operatorPrecedence('*'));
+  const negation = inner.startsWith('-') ? `-\\left(${inner}\\right)` : `-${inner}`;
+  return parentPrecedence > operatorPrecedence('+') ? `\\left(${negation}\\right)` : negation;
+}
+
+/**
+ * LaTeX for `left + right` or `left - right`. A right operand that reads as a
+ * negation flips the operator, so `a + (-x)` prints as `a - x` and
+ * `a - (-x)` as `a + x`. The right operand of a subtraction is parenthesized
+ * when it is itself a sum or difference.
+ */
+function additiveToLatex(
+  op: '+' | '-',
+  left: ExpressionNode,
+  right: ExpressionNode,
+  parentPrecedence: number,
+): string {
+  const magnitude = negatedMagnitude(right);
+  if (magnitude !== undefined) {
+    return additiveToLatex(op === '+' ? '-' : '+', left, magnitude, parentPrecedence);
+  }
+  const prec = operatorPrecedence('+');
+  const leftStr = nodeToLatex(left, prec);
+  const rightIsAdditive = isOperatorNode(right) && (right.op === '+' || right.op === '-');
+  const rightStr =
+    op === '-' && rightIsAdditive
+      ? `\\left(${nodeToLatex(right, 0)}\\right)`
+      : nodeToLatex(right, prec);
+  const expr = `${leftStr} ${op} ${rightStr}`;
+  // Wrap in parens when this additive expression appears inside a
+  // higher-precedence context (*, /, ^).
+  return parentPrecedence > prec ? `\\left(${expr}\\right)` : expr;
+}
+
 // ============================================================================
 // INFIX TEXT
 // ============================================================================
 
 /**
- * Convert an AST node to a human-readable infix string.
- * Useful for debugging and for displaying results to the user.
+ * Convert an AST node to fully parenthesized infix text that the package's
+ * parser reads back to the same expression. Every binary operation is
+ * wrapped in parentheses, a power prints as `(base)^(exponent)`, a negation
+ * prints as `(-operand)`, and the sign rules of the module header apply:
+ * `-1 * x` prints as `(-x)`, `1 * x` as `x`, `(-x) / 3` as `(-(x / 3))` and
+ * `a + (-x)` as `(a - x)`.
  */
 export function astToString(node: ExpressionNode): string {
   if (isConstantNode(node)) {
@@ -343,13 +468,37 @@ export function astToString(node: ExpressionNode): string {
   }
 
   if (isUnaryOperatorNode(node)) {
-    const operandStr = astToString(node.args[0]);
-    return `${node.op}(${operandStr})`;
+    if (node.op === '-') return negationToString(node.args[0]);
+    return `${node.op}(${astToString(node.args[0])})`;
   }
 
   if (isOperatorNode(node)) {
-    const leftStr = astToString(node.args[0]);
-    const rightStr = astToString(node.args[1]);
+    const [left, right] = node.args;
+
+    if (node.op === '*') {
+      if (isConstantEqualTo(left, 1)) return astToString(right);
+      if (isMinusOne(left)) return negationToString(right);
+    }
+
+    if (node.op === '/') {
+      const magnitude = negatedMagnitude(node);
+      if (magnitude !== undefined) return negationToString(magnitude);
+      const positive = positiveQuotient(node);
+      if (positive !== undefined) return astToString(positive);
+    }
+
+    if (node.op === '+' || node.op === '-') {
+      const magnitude = negatedMagnitude(right);
+      if (magnitude !== undefined) {
+        const flipped = node.op === '+' ? '-' : '+';
+        return astToString(
+          createOperatorNode(flipped, flipped === '+' ? 'add' : 'subtract', [left, magnitude]),
+        );
+      }
+    }
+
+    const leftStr = astToString(left);
+    const rightStr = astToString(right);
 
     if (node.op === '^') {
       return `(${leftStr})^(${rightStr})`;
@@ -367,4 +516,28 @@ export function astToString(node: ExpressionNode): string {
   }
 
   return String(node);
+}
+
+/** `(-operand)`, with the operand in parentheses unless its text is delimited already. */
+function negationToString(operand: ExpressionNode): string {
+  const text = astToString(operand);
+  return isSelfDelimited(operand) ? `(-${text})` : `(-(${text}))`;
+}
+
+/**
+ * True when the {@link astToString} text of `node` can follow a prefix minus
+ * without parentheses: a symbol, a function call, a non-negative constant, a
+ * negation, or a binary operation other than a power (those print wrapped).
+ */
+function isSelfDelimited(node: ExpressionNode): boolean {
+  if (isSymbolNode(node) || isFunctionNode(node) || isRelationalNode(node)) return true;
+  if (isConstantNode(node)) return negatedMagnitude(node) === undefined;
+  if (isUnaryOperatorNode(node)) return node.op === '-';
+  if (isOperatorNode(node)) {
+    const [left, right] = node.args;
+    if (node.op === '^') return false;
+    if (node.op === '*' && isConstantEqualTo(left, 1)) return isSelfDelimited(right);
+    return true;
+  }
+  return false;
 }

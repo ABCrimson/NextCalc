@@ -31,10 +31,7 @@ test.describe('Symbolic Mathematics Page', () => {
     await page.getByRole('textbox', { name: functionLabel() }).fill('sin(x)');
     await page
       .getByRole('button', {
-        name: message('symbolicPanel.derivativeAriaLabel', {
-          expression: 'sin(x)',
-          variable: 'x',
-        }),
+        name: message('symbolicPanel.calculateDerivative', { variable: 'x' }),
         exact: true,
       })
       .click();

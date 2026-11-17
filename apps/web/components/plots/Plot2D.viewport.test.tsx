@@ -249,7 +249,7 @@ describe('Plot2D viewport and render scheduling', () => {
 
     const canvas = screen.getByRole('img', { name: 'plot2d.canvasLabel' });
     vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 400));
-    fireEvent.click(screen.getByRole('button', { name: 'addLabelTitle' }));
+    fireEvent.click(screen.getByRole('button', { name: 'addLabel' }));
     // A quarter of the way across and down the 2:1 frame [-10, 10] x [-5, 5].
     fireEvent.click(canvas, { button: 0, clientX: 200, clientY: 100 });
 

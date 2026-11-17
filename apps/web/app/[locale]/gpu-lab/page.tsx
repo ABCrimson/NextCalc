@@ -119,7 +119,7 @@ function GalleryCard({
             className={[
               'inline-flex items-center gap-1 rounded-full px-2 py-0.5',
               'bg-linear-to-r/oklab from-cyan-500/15 to-blue-500/15',
-              'border border-cyan-500/30 text-[11px] font-medium text-cyan-300',
+              'border border-cyan-500/30 text-[11px] font-medium text-cyan-800 dark:text-cyan-300',
             ].join(' ')}
           >
             <Zap className="size-3" aria-hidden="true" />
@@ -196,7 +196,7 @@ export default async function GpuLabPage({ params }: PageProps) {
               ].join(' ')}
               aria-hidden="true"
             >
-              <Zap className="size-5 text-cyan-400" />
+              <Zap className="size-5 text-cyan-700 dark:text-cyan-400" />
             </span>
             <h1 className="text-3xl font-bold text-foreground">{t('title')}</h1>
           </div>

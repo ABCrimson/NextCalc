@@ -32,6 +32,7 @@ import {
   OffsetUnitError,
   SI_UNITS,
   TEMPERATURE_UNITS,
+  UnitParseError,
 } from './units';
 
 // ============================================================================
@@ -181,9 +182,12 @@ describe('formatDimension', () => {
     expect(formatDimension([12, 0, 0, 0, 0, 0, 0])).toBe('m¹²');
   });
 
-  it('formats in ascii style with ^ powers and one / per denominator factor', () => {
+  it('formats in ascii style with ^ powers and several denominator factors grouped', () => {
     expect(formatDimension(DERIVED_DIMENSIONS.force, { style: 'ascii' })).toBe('m*kg/s^2');
-    expect(formatDimension(DERIVED_DIMENSIONS.pressure, { style: 'ascii' })).toBe('kg/m/s^2');
+    const pressure = formatDimension(DERIVED_DIMENSIONS.pressure, { style: 'ascii' });
+    expect(pressure).toBe('kg/(m*s^2)');
+    // The ascii form parses back through findUnit to the same dimension
+    expect(findUnit(pressure)?.dimension).toEqual(DERIVED_DIMENSIONS.pressure);
     expect(formatDimension(DERIVED_DIMENSIONS.frequency, { style: 'ascii' })).toBe('1/s');
     expect(formatDimension(DIMENSIONLESS, { style: 'ascii' })).toBe('1');
   });
@@ -565,23 +569,14 @@ describe('multiplyQuantities', () => {
   });
 
   it('labels an SI result with an SI unit even when only a scaled unit shares the dimension', () => {
-    // A registered non-SI volume unit must not label the SI-valued product m·m·m.
-    ALL_UNITS['liter'] = {
-      name: 'liter',
-      symbol: 'L',
-      dimension: DERIVED_DIMENSIONS.volume,
-      toSI: 0.001,
-    };
-    try {
-      expect(findUnitByDimension(DERIVED_DIMENSIONS.volume)).toBeNull();
-      const area = multiplyQuantities(createQuantity(2, 'm'), createQuantity(3, 'm'));
-      const volume = multiplyQuantities(area, createQuantity(4, 'm'));
-      expect(volume.value).toBeCloseTo(24, 9);
-      expect(volume.unit.toSI).toBe(1);
-      expect(volume.unit.symbol).toBe('m^3');
-    } finally {
-      delete ALL_UNITS['liter'];
-    }
+    // The registered litre (0.001 m^3) must not label the SI-valued product m·m·m.
+    expect(findUnit('L')?.toSI).toBe(0.001);
+    expect(findUnitByDimension(DERIVED_DIMENSIONS.volume)).toBeNull();
+    const area = multiplyQuantities(createQuantity(2, 'm'), createQuantity(3, 'm'));
+    const volume = multiplyQuantities(area, createQuantity(4, 'm'));
+    expect(volume.value).toBeCloseTo(24, 9);
+    expect(volume.unit.toSI).toBe(1);
+    expect(volume.unit.symbol).toBe('m^3');
   });
 
   it('resolves a registered SI unit when the product matches its dimension', () => {
@@ -602,7 +597,7 @@ describe('multiplyQuantities', () => {
   it('gives a composite symbol with several denominator factors that parses back to the same dimension', () => {
     // kg·A × Pa = kg²·A/(m·s²): no registered unit, so the result gets a composite unit.
     const result = multiplyQuantities(createQuantity(1, 'kg*A'), createQuantity(1, 'Pa'));
-    expect(result.unit.symbol).toBe('kg^2*A/m/s^2');
+    expect(result.unit.symbol).toBe('kg^2*A/(m*s^2)');
     expect(findUnit(result.unit.symbol)?.dimension).toEqual(result.unit.dimension);
   });
 });
@@ -662,10 +657,9 @@ describe('compound unit expressions', () => {
     expect(compound.toSI).toBeCloseTo(newton.toSI, 12);
   });
 
-  it('evaluates left-to-right for chained division', () => {
-    // m/s/s === m/s^2
-    const chained = findUnit('m/s/s');
-    expect(chained?.dimension).toEqual([1, 0, -2, 0, 0, 0, 0]);
+  it('rejects chained division without parentheses as ambiguous', () => {
+    expect(() => findUnit('m/s/s')).toThrow(UnitParseError);
+    expect(findUnit('m/(s*s)')?.dimension).toEqual([1, 0, -2, 0, 0, 0, 0]);
   });
 
   it('rejects offset (temperature) units inside compounds', () => {
@@ -676,5 +670,102 @@ describe('compound unit expressions', () => {
     expect(findUnit('flurbs/h')).toBeNull();
     expect(findUnit('km//h')).toBeNull();
     expect(findUnit('km/')).toBeNull();
+  });
+});
+
+describe('SI prefixes', () => {
+  it.each([
+    ['mm', 1e-3, [1, 0, 0, 0, 0, 0, 0]],
+    ['µs', 1e-6, [0, 0, 1, 0, 0, 0, 0]],
+    ['\u03BCs', 1e-6, [0, 0, 1, 0, 0, 0, 0]],
+    ['GHz', 1e9, [0, 0, -1, 0, 0, 0, 0]],
+    ['Qm', 1e30, [1, 0, 0, 0, 0, 0, 0]],
+    ['rm', 1e-27, [1, 0, 0, 0, 0, 0, 0]],
+    ['qm', 1e-30, [1, 0, 0, 0, 0, 0, 0]],
+    ['Rm', 1e27, [1, 0, 0, 0, 0, 0, 0]],
+    ['hPa', 100, [-1, 1, -2, 0, 0, 0, 0]],
+    ['dam', 10, [1, 0, 0, 0, 0, 0, 0]],
+    ['mL', 1e-6, [3, 0, 0, 0, 0, 0, 0]],
+    ['mg', 1e-6, [0, 1, 0, 0, 0, 0, 0]],
+    ['keV', 1.602176634e-16, [2, 1, -2, 0, 0, 0, 0]],
+  ] as const)('resolves %s with factor %s', (symbol, factor, dimension) => {
+    const unit = findUnit(symbol);
+    expect(unit).not.toBeNull();
+    expect(unit?.toSI).toBeCloseTo(factor, 12);
+    expect((unit?.toSI ?? Number.NaN) / factor).toBeCloseTo(1, 12);
+    expect(unit?.dimension).toEqual(dimension);
+  });
+
+  it('prefers exact matches over prefix readings', () => {
+    expect(findUnit('min')?.toSI).toBe(60);
+    expect(findUnit('Pa')?.name).toBe('pascal');
+    expect(findUnit('cd')?.name).toBe('candela');
+    expect(findUnit('h')?.toSI).toBe(3600);
+  });
+
+  it('does not prefix non-prefixable units', () => {
+    expect(findUnit('kmi')).toBeNull();
+    expect(findUnit('mft')).toBeNull();
+    expect(findUnit('k°C')).toBeNull();
+    expect(findUnit('mmin')).toBeNull();
+    expect(findUnit('kkg')).toBeNull();
+  });
+
+  it('keeps every registered symbol and name unique', () => {
+    const keys = Object.values(ALL_UNITS).flatMap((unit) => [unit.symbol, unit.name]);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe('compound unit grammar', () => {
+  it('parses J/(kg·K) as specific heat capacity', () => {
+    const unit = findUnit('J/(kg·K)');
+    expect(unit?.dimension).toEqual([2, 0, -2, 0, -1, 0, 0]);
+    expect(unit?.toSI).toBe(1);
+  });
+
+  it('parses kg/(m·s²) as pascal with factor 1', () => {
+    const unit = findUnit('kg/(m·s²)');
+    const pascal = findUnit('Pa');
+    expect(unit?.dimension).toEqual(pascal?.dimension);
+    expect(unit?.toSI).toBe(1);
+    if (!unit || !pascal) throw new Error('units missing');
+    expect(convertUnit(createQuantity(5, 'kg/(m·s²)'), pascal).value).toBe(5);
+  });
+
+  it('treats superscript and ASCII powers alike', () => {
+    expect(findUnit('m·s⁻¹')?.dimension).toEqual(findUnit('m/s')?.dimension);
+    expect(findUnit('m²')?.dimension).toEqual(findUnit('m^2')?.dimension);
+    expect(findUnit('s⁻²')?.dimension).toEqual(findUnit('s^-2')?.dimension);
+  });
+
+  it('accepts dot, middle dot and space as multiplication', () => {
+    expect(findUnit('N.m')?.dimension).toEqual([2, 1, -2, 0, 0, 0, 0]);
+    expect(findUnit('N·m')?.dimension).toEqual([2, 1, -2, 0, 0, 0, 0]);
+    expect(findUnit('N m')?.dimension).toEqual([2, 1, -2, 0, 0, 0, 0]);
+    expect(findUnit('km / h')?.toSI).toBeCloseTo(1000 / 3600, 12);
+  });
+
+  it('applies prefixes inside compounds', () => {
+    expect(findUnit('mm/µs')?.toSI).toBeCloseTo(1e3, 9);
+  });
+
+  it('applies a power to a parenthesised group', () => {
+    expect(findUnit('(m/s)^2')?.dimension).toEqual([2, 0, -2, 0, 0, 0, 0]);
+  });
+
+  it('throws UnitParseError for a second solidus at the same level', () => {
+    expect(() => findUnit('J/kg*K')).toThrow(UnitParseError);
+    expect(() => findUnit('m/s/s')).toThrow(/position 4/);
+    expect(() => findUnit('m/s*kg')).toThrow(UnitParseError);
+    expect(() => findUnit('J/kg*K')).toThrow(expect.objectContaining({ name: 'UnitParseError' }));
+  });
+
+  it('returns null for malformed expressions', () => {
+    expect(findUnit('(m')).toBeNull();
+    expect(findUnit('m)')).toBeNull();
+    expect(findUnit('m^')).toBeNull();
+    expect(findUnit('m^0')).toBeNull();
+    expect(findUnit('()')).toBeNull();
   });
 });

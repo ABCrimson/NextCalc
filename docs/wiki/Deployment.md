@@ -77,7 +77,7 @@ Or via GitHub Actions: `.github/workflows/deploy-workers.yml` triggers on change
 
 Pull requests run typecheck, test and build only for the packages their changes affect (`turbo --affected`); pushes to `main` run the full graph.
 
-**CI tooling**: `actions/checkout@v7.0.1`, `actions/setup-node@v7.1.0`, and `pnpm/action-setup@v6.1.1` (pnpm 12.21.0, resolved from the `packageManager` field). CI runs on Node 27.0.0-alpha.0.1.0, while Vercel builds on its latest 26.x (the root `engines.node` is `>=26.0.0`).
+**CI tooling**: `actions/checkout@v7.0.1`, `actions/setup-node@v7.1.0`, and `pnpm/action-setup@v6.1.1` (pnpm 12.21.0, resolved from the `packageManager` field). CI runs on Node 27.0.0-alpha.0.1.1, while Vercel builds on its latest 26.x (the root `engines.node` is `>=26.0.0`).
 
 ---
 

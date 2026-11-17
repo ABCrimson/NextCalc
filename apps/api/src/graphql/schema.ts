@@ -237,6 +237,8 @@ export const typeDefs = gql`
     id: ID!
     title: String!
     description: String
+
+    "Worksheet cells: a JSON array of cells in the shape of the @nextcalc/types worksheetCellSchema (discriminated on kind), at most 1000 cells; bigint and non-finite variable values carry the $bigint / $number tags of worksheetJsonReplacer"
     content: JSON!
     visibility: WorksheetVisibility!
     views: Int!
@@ -491,6 +493,8 @@ export const typeDefs = gql`
   input CreateWorksheetInput {
     title: String!
     description: String
+
+    "Worksheet cells: a JSON array of cells in the shape of the @nextcalc/types worksheetCellSchema (discriminated on kind), at most 1000 cells; bigint and non-finite variable values carry the $bigint / $number tags of worksheetJsonReplacer"
     content: JSON!
     visibility: WorksheetVisibility = PRIVATE
     folderId: ID
@@ -502,6 +506,8 @@ export const typeDefs = gql`
   input UpdateWorksheetInput {
     title: String
     description: String
+
+    "Worksheet cells: a JSON array of cells in the shape of the @nextcalc/types worksheetCellSchema (discriminated on kind), at most 1000 cells; bigint and non-finite variable values carry the $bigint / $number tags of worksheetJsonReplacer"
     content: JSON
     visibility: WorksheetVisibility
     folderId: ID
@@ -575,7 +581,16 @@ export const typeDefs = gql`
     expression: String!
     variables: JSON
     precision: Int = 16
-    "Calculator mode: approximate, exact, or scientific (used when persisting to history)"
+  }
+
+  """
+  A calculator history entry as the calculator displayed it
+  """
+  input SaveCalculationInput {
+    expression: String!
+    "The result the calculator showed (evaluated with its angle unit and mode)"
+    result: String!
+    "Calculator mode: approximate, exact, or scientific"
     mode: String
     "Optional LaTeX representation of the expression"
     latex: String
@@ -943,7 +958,7 @@ export const typeDefs = gql`
     """
     Save calculation to history
     """
-    saveCalculation(input: CalculationInput!): CalculationHistory!
+    saveCalculation(input: SaveCalculationInput!): CalculationHistory!
 
     """
     Clear calculation history

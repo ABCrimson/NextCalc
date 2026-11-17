@@ -23,7 +23,7 @@ describe('polynomialRegression on offset x (calendar years)', () => {
     expect(relErr(result.coefficients[0], 4e6)).toBeLessThan(1e-9);
     expect(relErr(result.coefficients[1], -4000)).toBeLessThan(1e-9);
     expect(relErr(result.coefficients[2], 1)).toBeLessThan(1e-9);
-    const fitted = predict(result, years) as number[];
+    const fitted = predict(result, years);
     fitted.forEach((v, i) => {
       expect(Math.abs(v - (y[i] ?? Number.NaN))).toBeLessThan(1e-6);
     });
@@ -38,7 +38,7 @@ describe('polynomialRegression on offset x (calendar years)', () => {
     expect(relErr(result.coefficients[1], 1.2e7)).toBeLessThan(1e-9);
     expect(relErr(result.coefficients[2], -6000)).toBeLessThan(1e-9);
     expect(relErr(result.coefficients[3], 1)).toBeLessThan(1e-9);
-    const fitted = predict(result, years) as number[];
+    const fitted = predict(result, years);
     fitted.forEach((v, i) => {
       expect(Math.abs(v - (y[i] ?? Number.NaN))).toBeLessThan(1e-3);
     });

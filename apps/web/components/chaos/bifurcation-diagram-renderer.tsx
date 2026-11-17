@@ -1170,7 +1170,7 @@ export function BifurcationDiagramRenderer({
                     <div className="text-[11px] font-mono font-semibold text-white/85">
                       {t(`presets.names.${preset.id}`)}
                     </div>
-                    <div className="text-[9px] font-mono text-white/35 mt-0.5">
+                    <div className="text-[9px] font-mono text-white/60 mt-0.5">
                       {preset.equation} |{' '}
                       {t('presets.range', {
                         rMin: format.number(preset.rMin),
@@ -1243,7 +1243,7 @@ export function BifurcationDiagramRenderer({
                     </button>
                   ))}
                 </div>
-                <p className="text-[10px] font-mono text-white/35 italic">
+                <p className="text-[10px] font-mono text-white/60 italic">
                   {MAP_META[mapType].description}
                 </p>
               </div>
@@ -1322,7 +1322,7 @@ export function BifurcationDiagramRenderer({
                 />
               </div>
 
-              <p className="text-[9px] text-white/25 font-mono leading-relaxed">
+              <p className="text-[9px] text-white/60 font-mono leading-relaxed">
                 {t('controls.hint')}
               </p>
             </div>

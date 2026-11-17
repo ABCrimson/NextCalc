@@ -49,7 +49,7 @@ function LiveIndicator() {
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.8 }}
       transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-xs font-semibold text-emerald-400"
+      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-xs font-semibold text-emerald-700 dark:text-emerald-400"
       role="status"
       aria-label="Collaboration is live"
       aria-live="polite"
@@ -234,8 +234,8 @@ export function CollabBar() {
           className={cn(
             'gap-2 text-xs h-8 transition-all duration-200',
             isLive &&
-              'border-emerald-500/40 text-emerald-400 hover:text-emerald-300 hover:border-emerald-500/60',
-            isConnecting && 'border-amber-500/40 text-amber-400',
+              'border-emerald-500/40 text-emerald-700 hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-300 hover:border-emerald-500/60',
+            isConnecting && 'border-amber-500/40 text-amber-700 dark:text-amber-400',
           )}
           onClick={handleOpenDialog}
           aria-label={
@@ -256,7 +256,9 @@ export function CollabBar() {
             <span
               className={cn(
                 'inline-flex items-center justify-center size-4 rounded-full text-[10px] font-bold',
-                isLive ? 'bg-emerald-500/20 text-emerald-400' : 'bg-muted text-muted-foreground',
+                isLive
+                  ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-400'
+                  : 'bg-muted text-muted-foreground',
               )}
               aria-hidden="true"
             >

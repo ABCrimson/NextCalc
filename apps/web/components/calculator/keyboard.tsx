@@ -2,6 +2,7 @@
 
 import type { AngleMode, CalculatorAction } from '@nextcalc/types';
 import { m } from 'motion/react';
+import { type Messages, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useId, useRef } from 'react';
 
 // ---------------------------------------------------------------------------
@@ -30,11 +31,19 @@ type ButtonKind =
   | 'memory'
   | 'angle-toggle';
 
+/** A `calc` message whose value is a plain string, usable as a key description. */
+type CalcDescriptionKey = {
+  [K in keyof Messages['calc']]: Messages['calc'][K] extends string ? K : never;
+}[keyof Messages['calc']];
+
 interface CalcButton {
   /** Visible label on the key face. */
   readonly label: string;
-  /** Accessible name override (defaults to label when omitted). */
-  readonly ariaLabel?: string;
+  /**
+   * `calc` message that describes the key. The accessible name is the face
+   * text followed by this description; without one it is the face text alone.
+   */
+  readonly ariaKey?: CalcDescriptionKey;
   readonly kind: ButtonKind;
   /**
    * The string payload sent as BUTTON_CLICK.
@@ -53,10 +62,10 @@ interface CalcButton {
  * These sit above the scientific functions to make their special nature clear.
  */
 const UTILITY_ROW: readonly CalcButton[] = [
-  { label: 'DEG', ariaLabel: 'Toggle angle mode: currently degrees', kind: 'angle-toggle' },
-  { label: 'M+', ariaLabel: 'Memory add: add result to memory', kind: 'memory' },
-  { label: 'MR', ariaLabel: 'Memory recall: insert stored value', kind: 'memory' },
-  { label: 'MC', ariaLabel: 'Memory clear: erase stored value', kind: 'memory' },
+  { label: 'DEG', kind: 'angle-toggle' },
+  { label: 'M+', ariaKey: 'memoryAdd', kind: 'memory' },
+  { label: 'MR', ariaKey: 'memoryRecall', kind: 'memory' },
+  { label: 'MC', ariaKey: 'memoryClear', kind: 'memory' },
   { label: '(', kind: 'scientific', payload: '(' },
   { label: ')', kind: 'scientific', payload: ')' },
   { label: ',', kind: 'scientific', payload: ',' },
@@ -67,18 +76,18 @@ const UTILITY_ROW: readonly CalcButton[] = [
  * "sin(" which the math engine can parse.
  */
 const SCIENTIFIC_ROW: readonly CalcButton[] = [
-  { label: 'sin', ariaLabel: 'sine', kind: 'scientific', payload: 'sin(' },
-  { label: 'cos', ariaLabel: 'cosine', kind: 'scientific', payload: 'cos(' },
-  { label: 'tan', ariaLabel: 'tangent', kind: 'scientific', payload: 'tan(' },
-  { label: 'log', ariaLabel: 'base-10 logarithm', kind: 'scientific', payload: 'log10(' },
-  { label: 'ln', ariaLabel: 'natural logarithm', kind: 'scientific', payload: 'ln(' },
-  { label: 'exp', ariaLabel: 'exponential e to the x', kind: 'scientific', payload: 'exp(' },
-  { label: '√', ariaLabel: 'square root', kind: 'scientific', payload: 'sqrt(' },
-  { label: 'x²', ariaLabel: 'square', kind: 'scientific', payload: '^2' },
-  { label: '|x|', ariaLabel: 'absolute value', kind: 'scientific', payload: 'abs(' },
-  { label: 'n!', ariaLabel: 'factorial', kind: 'scientific', payload: '!' },
-  { label: 'nCr', ariaLabel: 'combinations n choose r', kind: 'scientific', payload: 'nCr(' },
-  { label: 'mod', ariaLabel: 'modulo', kind: 'scientific', payload: '%' },
+  { label: 'sin', ariaKey: 'sine', kind: 'scientific', payload: 'sin(' },
+  { label: 'cos', ariaKey: 'cosine', kind: 'scientific', payload: 'cos(' },
+  { label: 'tan', ariaKey: 'tangent', kind: 'scientific', payload: 'tan(' },
+  { label: 'log', ariaKey: 'log', kind: 'scientific', payload: 'log10(' },
+  { label: 'ln', ariaKey: 'ln', kind: 'scientific', payload: 'ln(' },
+  { label: 'exp', ariaKey: 'exp', kind: 'scientific', payload: 'exp(' },
+  { label: '√', ariaKey: 'sqrt', kind: 'scientific', payload: 'sqrt(' },
+  { label: 'x²', ariaKey: 'square', kind: 'scientific', payload: '^2' },
+  { label: '|x|', ariaKey: 'abs', kind: 'scientific', payload: 'abs(' },
+  { label: 'n!', ariaKey: 'factorial', kind: 'scientific', payload: '!' },
+  { label: 'nCr', ariaKey: 'combinations', kind: 'scientific', payload: 'nCr(' },
+  { label: 'mod', ariaKey: 'modulo', kind: 'scientific', payload: '%' },
 ] as const;
 
 /**
@@ -89,29 +98,29 @@ const NUMERIC_ROWS: readonly (readonly CalcButton[])[] = [
     { label: '7', kind: 'digit', payload: '7' },
     { label: '8', kind: 'digit', payload: '8' },
     { label: '9', kind: 'digit', payload: '9' },
-    { label: '/', ariaLabel: 'divide', kind: 'operator', payload: '/' },
-    { label: '^', ariaLabel: 'power', kind: 'operator', payload: '^' },
+    { label: '/', ariaKey: 'divide', kind: 'operator', payload: '/' },
+    { label: '^', ariaKey: 'power', kind: 'operator', payload: '^' },
   ],
   [
     { label: '4', kind: 'digit', payload: '4' },
     { label: '5', kind: 'digit', payload: '5' },
     { label: '6', kind: 'digit', payload: '6' },
-    { label: '*', ariaLabel: 'multiply', kind: 'operator', payload: '*' },
-    { label: 'π', ariaLabel: 'pi', kind: 'scientific', payload: 'pi' },
+    { label: '*', ariaKey: 'multiply', kind: 'operator', payload: '*' },
+    { label: 'π', ariaKey: 'pi', kind: 'scientific', payload: 'pi' },
   ],
   [
     { label: '1', kind: 'digit', payload: '1' },
     { label: '2', kind: 'digit', payload: '2' },
     { label: '3', kind: 'digit', payload: '3' },
-    { label: '-', ariaLabel: 'minus', kind: 'operator', payload: '-' },
-    { label: 'e', ariaLabel: "Euler's number", kind: 'scientific', payload: 'e' },
+    { label: '-', ariaKey: 'minus', kind: 'operator', payload: '-' },
+    { label: 'e', ariaKey: 'euler', kind: 'scientific', payload: 'e' },
   ],
   [
     { label: '0', kind: 'digit', payload: '0' },
-    { label: '.', ariaLabel: 'decimal point', kind: 'digit', payload: '.' },
-    { label: '=', ariaLabel: 'equals', kind: 'equals' },
-    { label: '+', ariaLabel: 'plus', kind: 'operator', payload: '+' },
-    { label: 'C', ariaLabel: 'clear all', kind: 'clear' },
+    { label: '.', ariaKey: 'decimalPoint', kind: 'digit', payload: '.' },
+    { label: '=', ariaKey: 'equals', kind: 'equals' },
+    { label: '+', ariaKey: 'plus', kind: 'operator', payload: '+' },
+    { label: 'C', ariaKey: 'clearAll', kind: 'clear' },
   ],
 ] as const;
 
@@ -172,6 +181,7 @@ export function Keyboard({
   angleMode = 'deg',
   memory = null,
 }: KeyboardProps) {
+  const t = useTranslations('calc');
   const keyboardRef = useRef<HTMLDivElement>(null);
   const instructionsId = useId();
 
@@ -268,9 +278,14 @@ export function Keyboard({
     const isAngleToggle = btn.kind === 'angle-toggle';
     // For the angle toggle, show the CURRENT mode so users know what is active
     const faceLabel = isAngleToggle ? angleMode.toUpperCase() : btn.label;
-    const ariaLabel = isAngleToggle
-      ? `Angle mode: ${angleMode === 'deg' ? 'degrees' : 'radians'}. Click to switch.`
-      : (btn.ariaLabel ?? btn.label);
+    // The name starts with the face text (WCAG 2.5.3 Label in Name) and the
+    // translated description follows it.
+    const description = isAngleToggle
+      ? t(angleMode === 'deg' ? 'angleDeg' : 'angleRad')
+      : btn.ariaKey
+        ? t(btn.ariaKey)
+        : undefined;
+    const ariaLabel = description ? `${faceLabel}, ${description}` : faceLabel;
 
     // Memory recall is disabled when nothing is stored
     const isMrDisabled = btn.label === 'MR' && memory === null;
@@ -316,9 +331,7 @@ export function Keyboard({
     <>
       {/* Screen reader instructions */}
       <p id={instructionsId} className="sr-only">
-        Scientific calculator keyboard active. Use number keys, operators, and Enter to calculate.
-        Press Escape to clear. Memory functions: M plus, M R, M C. Toggle angle mode with the DEG or
-        RAD button.
+        {t('keyboardSrInstructions')}
       </p>
 
       {/* Memory indicator — shows stored value when memory is non-null */}
@@ -327,7 +340,7 @@ export function Keyboard({
           className="flex items-center gap-1.5 text-xs text-violet-400 font-mono mb-1"
           role="status"
           aria-live="polite"
-          aria-label={`Memory contains ${memory}`}
+          aria-label={t('memoryContains', { value: memory })}
         >
           <span className="inline-block size-2 rounded-full bg-violet-400" aria-hidden="true" />M ={' '}
           {memory}
@@ -341,7 +354,7 @@ export function Keyboard({
         transition={{ duration: 0.5, delay: 0.2, ease: [0.4, 0, 0.2, 1] }}
         className="space-y-2"
         role="group"
-        aria-label="Calculator keyboard"
+        aria-label={t('keyboard')}
         aria-describedby={instructionsId}
       >
         {/* ---------------------------------------------------------------- */}
@@ -351,7 +364,7 @@ export function Keyboard({
           className="grid gap-2"
           style={{ gridTemplateColumns: `repeat(${UTILITY_ROW.length}, minmax(0, 1fr))` }}
           role="group"
-          aria-label="Utility controls"
+          aria-label={t('utilityControls')}
         >
           {UTILITY_ROW.map((btn, colIdx) => renderButton(btn, 0, colIdx))}
         </div>
@@ -359,7 +372,7 @@ export function Keyboard({
         {/* ---------------------------------------------------------------- */}
         {/* Row 2: Scientific functions (12 buttons, 6 per sub-row)           */}
         {/* ---------------------------------------------------------------- */}
-        <div role="group" aria-label="Scientific functions" className="space-y-2">
+        <div role="group" aria-label={t('scientificFunctions')} className="space-y-2">
           <div className="grid grid-cols-6 gap-2">
             {SCIENTIFIC_ROW.slice(0, 6).map((btn, colIdx) => renderButton(btn, 1, colIdx))}
           </div>

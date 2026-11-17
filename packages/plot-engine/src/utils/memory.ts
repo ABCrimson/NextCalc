@@ -4,37 +4,17 @@
  * Browsers expose no portable GPU memory query, and the JS heap size
  * (`performance.memory`) is a Chrome-only, deprecated number that says nothing
  * about the GPU. Each renderer therefore sums the byte sizes of the buffers and
- * textures it allocates, using the helpers below.
+ * textures it allocates. Vertex and index arrays are counted by the renderer
+ * itself, once per distinct array, because interleaved attributes (the start
+ * and end of a wide line) share one array across attributes; texture data is
+ * counted with the helper below.
  *
  * @module utils/memory
  */
 
-/** The parts of a `THREE.BufferAttribute` that carry its storage size. */
-interface AttributeLike {
-  readonly array: { readonly byteLength: number };
-}
-
-/** The parts of a `THREE.BufferGeometry` that carry its storage size. */
-export interface GeometryLike {
-  readonly attributes: Readonly<Record<string, AttributeLike>>;
-  readonly index: AttributeLike | null;
-}
-
 /** The parts of a `THREE.Texture` whose pixel data lives in typed arrays. */
 export interface TextureLike {
   readonly image: unknown;
-}
-
-/**
- * Bytes of vertex and index data a geometry uploads to the GPU: the sum of
- * every attribute array and the index array.
- */
-export function geometryBytes(geometry: GeometryLike): number {
-  let bytes = geometry.index?.array.byteLength ?? 0;
-  for (const attribute of Object.values(geometry.attributes)) {
-    bytes += attribute.array.byteLength;
-  }
-  return bytes;
 }
 
 /**

@@ -31,6 +31,28 @@ interface UserSettingsActions {
 type UserSettingsStore = UserSettingsState & UserSettingsActions;
 
 // ---------------------------------------------------------------------------
+// Persistence
+// ---------------------------------------------------------------------------
+
+/** Version of the stored envelope; bump it with a `migrate` step. */
+const SETTINGS_STORAGE_VERSION = 1;
+
+const DEFAULT_SETTINGS: UserSettingsState = { thousandsSeparator: false };
+
+/**
+ * Upgrades an envelope written at an older version. Version 0 (written
+ * before versioning) has today's shape: a boolean `thousandsSeparator` is
+ * kept. Anything else yields the defaults.
+ */
+function migrateSettings(persisted: unknown, fromVersion: number): UserSettingsState {
+  if (fromVersion !== 0 || typeof persisted !== 'object' || persisted === null) {
+    return DEFAULT_SETTINGS;
+  }
+  const { thousandsSeparator }: { thousandsSeparator?: unknown } = persisted;
+  return typeof thousandsSeparator === 'boolean' ? { thousandsSeparator } : DEFAULT_SETTINGS;
+}
+
+// ---------------------------------------------------------------------------
 // Store
 // ---------------------------------------------------------------------------
 
@@ -38,7 +60,7 @@ export const useSettingsStore = create<UserSettingsStore>()(
   devtools(
     persist(
       (set) => ({
-        thousandsSeparator: false,
+        ...DEFAULT_SETTINGS,
 
         setThousandsSeparator: (enabled: boolean) => {
           set({ thousandsSeparator: enabled }, false, 'setThousandsSeparator');
@@ -46,6 +68,11 @@ export const useSettingsStore = create<UserSettingsStore>()(
       }),
       {
         name: 'nextcalc-user-settings-store',
+        partialize: (store): UserSettingsState => ({
+          thousandsSeparator: store.thousandsSeparator,
+        }),
+        version: SETTINGS_STORAGE_VERSION,
+        migrate: migrateSettings,
       },
     ),
     {

@@ -1,11 +1,11 @@
 /**
  * Forum Shared Constants, Types, and Utilities
  *
- * Centralizes the OKLCH hue generation, tag styling, tier config,
+ * Centralizes the OKLCH hue generation, tag styling, role badges,
  * and formatting helpers used across all forum components.
  */
 
-import { Award, type LucideIcon, Sparkles, Zap } from 'lucide-react';
+import { Award, type LucideIcon, Sparkles } from 'lucide-react';
 import type { FragmentType } from '@/lib/graphql/generated';
 import type { USER_SUMMARY_FRAGMENT } from '@/lib/graphql/operations';
 
@@ -161,49 +161,31 @@ export function getTagStyle(tagName: string): string {
 }
 
 // ============================================================================
-// TIER SYSTEM
+// ROLE BADGES
 // ============================================================================
 
+/**
+ * Author badge shown next to a forum user. It encodes the user's staff role
+ * only. Activity-based reputation is not modelled; the API exposes
+ * `forumPostCount` and `level`, which a later feature could use.
+ */
 export interface TierConfig {
   label: string;
   color: string;
   icon: LucideIcon | null;
-  glow: string;
 }
 
-export const TIER_CONFIG: Record<string, TierConfig> = {
-  newcomer: { label: 'Newcomer', color: 'text-muted-foreground', icon: null, glow: '' },
-  contributor: {
-    label: 'Contributor',
-    color: 'text-blue-400',
-    icon: Zap,
-    glow: 'shadow-[0_0_8px_oklch(0.65_0.22_264/0.3)]',
-  },
-  expert: {
-    label: 'Expert',
-    color: 'text-purple-400',
-    icon: Award,
-    glow: 'shadow-[0_0_12px_oklch(0.63_0.20_300/0.4)]',
-  },
-  legend: {
-    label: 'Legend',
-    color: 'text-amber-400',
-    icon: Sparkles,
-    glow: 'shadow-[0_0_16px_oklch(0.75_0.18_70/0.5)]',
-  },
-} as const;
-
-const DEFAULT_TIER: TierConfig = {
-  label: 'Newcomer',
-  color: 'text-muted-foreground',
-  icon: null,
-  glow: '',
+export const ROLE_BADGE: Readonly<Record<'member' | 'moderator' | 'admin', TierConfig>> = {
+  member: { label: 'Member', color: 'text-muted-foreground', icon: null },
+  moderator: { label: 'Moderator', color: 'text-foreground', icon: Award },
+  admin: { label: 'Admin', color: 'text-foreground', icon: Sparkles },
 };
 
+/** Maps an API user role to its badge: `ADMIN` and `MODERATOR` are staff, every other role is a member. */
 export function getTierFromRole(role: string): TierConfig {
-  if (role === 'ADMIN') return TIER_CONFIG['legend'] ?? DEFAULT_TIER;
-  if (role === 'MODERATOR') return TIER_CONFIG['expert'] ?? DEFAULT_TIER;
-  return TIER_CONFIG['contributor'] ?? DEFAULT_TIER;
+  if (role === 'ADMIN') return ROLE_BADGE.admin;
+  if (role === 'MODERATOR') return ROLE_BADGE.moderator;
+  return ROLE_BADGE.member;
 }
 
 // ============================================================================

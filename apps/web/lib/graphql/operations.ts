@@ -84,7 +84,7 @@ export const GPU_LAB_WORKSHEETS_QUERY = graphql(`
 
 /** Save a calculation to history */
 export const SAVE_CALCULATION_MUTATION = graphql(`
-  mutation SaveCalculation($input: CalculationInput!) {
+  mutation SaveCalculation($input: SaveCalculationInput!) {
     saveCalculation(input: $input) {
       id
       expression

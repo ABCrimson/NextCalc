@@ -25,9 +25,9 @@ test.describe('Equation Solver Page', () => {
   test('solves x^2 - 5x + 6 = 0 to x = 2 and x = 3', async ({ page }) => {
     const panel = page.getByRole('tabpanel');
     await panel.getByRole('textbox').fill(EQUATION);
-    // The solve button is named "<mode label>: <input>", so the entered equation
-    // after the colon finds it without depending on the mode label's wording.
-    await panel.getByRole('button', { name: /:\s*x\^2 - 5\*x \+ 6 = 0$/ }).click();
+    // The solve button's accessible name is its visible label (WCAG 2.5.3); the
+    // mode and the entered equation are its accessible description.
+    await panel.getByRole('button', { name: message('solver.showSteps'), exact: true }).click();
 
     // The solution renders below the tabs in the same card; its final-answer callout is the last region there.
     const card = page.locator('[data-slot="card"]').filter({ has: page.getByRole('tablist') });

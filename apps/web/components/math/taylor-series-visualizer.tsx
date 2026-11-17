@@ -36,7 +36,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import type { ReactNode } from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { AnalysisFunction } from '@/components/plots/PlotAnalysisPanel';
 import { PlotAnalysisPanel } from '@/components/plots/PlotAnalysisPanel';
 import { Badge } from '@/components/ui/badge';
@@ -675,6 +675,7 @@ function TaylorPlot({
   showAllOrders,
 }: TaylorPlotProps) {
   const svgRef = useRef<SVGSVGElement>(null);
+  const clipId = `${useId()}-plot-clip`;
 
   const dims: PlotDimensions = {
     width: 720,
@@ -814,7 +815,7 @@ function TaylorPlot({
               <feMergeNode in="SourceGraphic" />
             </feMerge>
           </filter>
-          <clipPath id="plot-clip">
+          <clipPath id={clipId}>
             <rect
               x={dims.paddingLeft}
               y={dims.paddingTop}
@@ -835,7 +836,7 @@ function TaylorPlot({
         />
 
         {/* Vertical grid lines */}
-        <g clipPath="url(#plot-clip)">
+        <g clipPath={`url(#${clipId})`}>
           {xTicks.map((t) => {
             const [sx] = worldToSvg(t, 0, bounds, dims);
             const isOrigin = Math.abs(t) < 0.001;

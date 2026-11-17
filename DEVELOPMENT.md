@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- **Node.js** >= 26 (root `engines.node` `>=26.0.0`; Vercel builds on its latest 26.x; `.nvmrc`, CI and the Workers' `engines.node` use 27.0.0-alpha.0.1.0; on this machine `C:\Program Files\nodejs\node.exe` is v26.13.0 — the old `C:\nvm4w` install no longer exists)
+- **Node.js** >= 26 (root `engines.node` `>=26.0.0`; Vercel builds on its latest 26.x; `.nvmrc`, CI and the Workers' `engines.node` use 27.0.0-alpha.0.1.1; on this machine `C:\Program Files\nodejs\node.exe` is v26.13.0 — the old `C:\nvm4w` install no longer exists)
 - **pnpm** 12 (the `packageManager` field in the root `package.json` pins the exact version -- do not restate it here)
 
 > [!NOTE]
@@ -85,6 +85,30 @@ pnpm test                          # Run all tests (Vitest)
 pnpm test --filter @nextcalc/web   # Test web only
 pnpm --filter @nextcalc/web test:e2e  # E2E tests (Playwright)
 ```
+
+### Browser Smoke Check (what CI runs on every pull request)
+
+The `Browser smoke` job in `.github/workflows/ci.yml` builds the web app and loads it in Chromium
+with `apps/web/e2e/smoke.spec.ts`. To run the same check locally (Git Bash or any POSIX shell):
+
+```bash
+export CI=1 \
+  DATABASE_URL=postgresql://e2e:e2e@127.0.0.1:1/e2e \
+  DIRECT_DATABASE_URL=postgresql://e2e:e2e@127.0.0.1:1/e2e \
+  AUTH_SECRET=local-smoke-placeholder \
+  AUTH_URL=http://localhost:3005 \
+  AUTH_TRUST_HOST=true \
+  NEXT_PUBLIC_APP_URL=http://localhost:3005
+pnpm turbo run build --filter="@nextcalc/web..."
+pnpm --filter @nextcalc/web exec playwright install chromium
+pnpm --filter @nextcalc/web exec playwright test e2e/smoke.spec.ts --project=chromium
+```
+
+With `CI` set, `playwright.config.ts` serves the production build with `next start` on port 3005
+instead of reusing a dev server, so the build step must run first. When `apps/web/.env.local` exists,
+keep the database variables overridden as above: Next.js reads `process.env` before `.env.local`, so
+the exported values win and the smoke run never reaches the database configured there.
+`NEXT_PUBLIC_APP_URL` is inlined at build time, so it must be set for the build as well as the run.
 
 ### Linting and Formatting
 

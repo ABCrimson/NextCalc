@@ -1,6 +1,8 @@
 'use client';
 
-import type { ExpressionNode, NodeType } from '@nextcalc/math-engine/parser';
+import type { ExpressionNode } from '@nextcalc/math-engine/parser';
+import type { Solution } from '@nextcalc/math-engine/solver';
+import type { StepSolution } from '@nextcalc/math-engine/symbolic';
 import {
   AlertCircle,
   BookOpen,
@@ -340,30 +342,21 @@ function toAstShape(node: unknown): AstNodeShape | null {
   return n;
 }
 
-/** Format a Solution (from solve.ts) to a LaTeX string */
-function solutionToLatex(sol: { value: unknown }): string {
+/** Format one root of a solver root set as a LaTeX string */
+function solutionToLatex(sol: Solution): string {
   const v = sol.value;
   if (typeof v === 'number') {
-    if (!Number.isFinite(v)) return '\\text{infinite solutions}';
     // Round-trip: trim trailing zeros
-    const str = v.toFixed(10).replace(/\.?0+$/, '');
-    return str;
+    return v.toFixed(10).replace(/\.?0+$/, '');
   }
-  // Complex number shape { real, imag, toString }
-  if (v && typeof v === 'object') {
-    const c = v as { real?: number; imag?: number };
-    if (c.real !== undefined && c.imag !== undefined) {
-      const r = c.real.toFixed(6).replace(/\.?0+$/, '');
-      const absI = Math.abs(c.imag)
-        .toFixed(6)
-        .replace(/\.?0+$/, '');
-      if (c.imag === 0) return r;
-      if (c.real === 0) return `${absI}i`;
-      const sign = c.imag > 0 ? '+' : '-';
-      return `${r} ${sign} ${absI}i`;
-    }
-  }
-  return String(v);
+  const r = v.real.toFixed(6).replace(/\.?0+$/, '');
+  const absI = Math.abs(v.imag)
+    .toFixed(6)
+    .replace(/\.?0+$/, '');
+  if (v.imag === 0) return r;
+  if (v.real === 0) return `${absI}i`;
+  const sign = v.imag > 0 ? '+' : '-';
+  return `${r} ${sign} ${absI}i`;
 }
 
 /** Validate an expression string is non-empty */
@@ -1251,9 +1244,7 @@ export function SolverPanel() {
           const renderedSteps = stepSolution.steps.map((s) =>
             localizeStep(s, t, solverMessages, astToLatex),
           );
-          // The final step's LaTeX is the full "lim … = value" statement —
-          // limit values ('infinity'/'DNE') must not flow through the numeric
-          // answer formatter.
+          // The final step's LaTeX states the limit for every LimitResult kind: "lim … = value", "= ±∞", "= DNE", or "lim … is undetermined".
           const finalLatex = renderedSteps.at(-1)?.latex ?? '';
 
           if (!isCurrent()) return;
@@ -1347,7 +1338,7 @@ export function SolverPanel() {
         );
 
         // Build final answer LaTeX
-        const finalLatex = buildFinalLatex(stepSolution.answer, varName, astToLatex);
+        const finalLatex = buildFinalLatex(stepSolution, varName, astToLatex, t('noSolutions'));
 
         // Raw parseable expression for the "Check my work" panel.
         // For equations the canonical must be the actual solved root — a
@@ -1360,27 +1351,19 @@ export function SolverPanel() {
         // For simplify/derivative the canonical is the resulting expression.
         let finalRaw: string | null = null;
         try {
-          if (mode === 'equation') {
-            const solutions = stepSolution.answer;
-            if (Array.isArray(solutions) && solutions.length === 1) {
-              const value = (solutions[0] as { value: unknown } | undefined)?.value;
-              if (typeof value === 'number' && Number.isFinite(value)) {
+          if (stepSolution.problemType === ProblemType.Equation) {
+            const answer = stepSolution.answer;
+            const [only, ...others] = answer.kind === 'set' ? answer.roots : [];
+            if (only !== undefined && others.length === 0) {
+              const value = only.value;
+              if (typeof value === 'number') {
                 finalRaw = String(value);
-              } else if (
-                value !== null &&
-                typeof value === 'object' &&
-                'real' in value &&
-                'imag' in value &&
-                Math.abs((value as { imag: number }).imag) < 1e-9
-              ) {
-                finalRaw = String((value as { real: number }).real);
+              } else if (Math.abs(value.imag) < 1e-9) {
+                finalRaw = String(value.real);
               }
             }
-          } else {
-            const answer = stepSolution.answer;
-            if (isExpressionNode(answer)) {
-              finalRaw = symbolic.astToString(answer);
-            }
+          } else if (stepSolution.problemType !== ProblemType.Limit) {
+            finalRaw = symbolic.astToString(stepSolution.answer);
           }
         } catch {
           finalRaw = null;
@@ -1579,7 +1562,7 @@ export function SolverPanel() {
                   onClick={handleSolve}
                   disabled={!canSolve}
                   className="flex-1"
-                  aria-label={`${meta.label}: ${input}`}
+                  aria-description={`${meta.label}: ${input}`}
                   aria-busy={isPending}
                 >
                   {isPending ? (
@@ -1590,7 +1573,7 @@ export function SolverPanel() {
                   ) : (
                     <>
                       <BookOpen className="size-4 mr-2" aria-hidden="true" />
-                      Show Steps
+                      {t('showSteps')}
                     </>
                   )}
                 </Button>
@@ -1689,66 +1672,56 @@ function buildProblemInput(
   }
 }
 
-/**
- * Every ExpressionNode kind. `satisfies Record<NodeType, true>` keeps the table
- * complete and exact against the engine's type without importing the engine
- * eagerly (it loads on demand).
- */
-const EXPRESSION_NODE_TYPES = {
-  ConstantNode: true,
-  SymbolNode: true,
-  OperatorNode: true,
-  UnaryOperatorNode: true,
-  FunctionNode: true,
-  RelationalNode: true,
-} as const satisfies Record<NodeType, true>;
-
-/** Runtime check that a solver answer is an AST node: an object whose `type` is a NodeType. */
-function isExpressionNode(value: unknown): value is ExpressionNode {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'type' in value &&
-    typeof value.type === 'string' &&
-    Object.hasOwn(EXPRESSION_NODE_TYPES, value.type)
-  );
+/** Plain text inside `\text{…}`: LaTeX braces are escaped and backslashes dropped. */
+function latexText(text: string): string {
+  return `\\text{${text.replaceAll('\\', '').replace(/[{}]/g, (brace) => `\\${brace}`)}}`;
 }
 
 /**
- * Converts the `answer` field from a StepSolution into a display LaTeX string.
- * The answer can be an ExpressionNode, a number, or an array of Solutions.
+ * Converts the answer of a StepSolution into a display LaTeX string: an
+ * equation's root set, all reals or no solution, or an expression. A limit
+ * shows its final step's statement of the limit (a value, ±∞, DNE, or undetermined).
  */
-function buildFinalLatex(answer: unknown, variable: VariableName, toLatex: ToLatex): string {
-  if (answer === null || answer === undefined) return '\\text{No answer}';
-
-  // Array of solutions from equation solver
-  if (Array.isArray(answer)) {
-    if (answer.length === 0) return '\\text{No solutions}';
-
-    const parts = answer.map((sol: { value: unknown; multiplicity?: number }) => {
-      const valLatex = solutionToLatex(sol);
-      const mult =
-        sol.multiplicity !== undefined && sol.multiplicity > 1
-          ? ` \\; (\\text{multiplicity } ${sol.multiplicity})`
-          : '';
-      return `${variable} = ${valLatex}${mult}`;
-    });
-
-    return parts.length === 1 ? (parts[0] ?? '\\text{No answer}') : parts.join(' \\;,\\quad ');
+function buildFinalLatex(
+  stepSolution: StepSolution,
+  variable: VariableName,
+  toLatex: ToLatex,
+  noSolutionsText: string,
+): string {
+  switch (stepSolution.problemType) {
+    case 'Equation': {
+      const answer = stepSolution.answer;
+      switch (answer.kind) {
+        case 'allReals':
+          return `${variable} \\in \\mathbb{R}`;
+        case 'none':
+          return latexText(noSolutionsText);
+        case 'set': {
+          // An incomplete set shows the roots the numerical search found.
+          if (answer.roots.length === 0) return latexText(noSolutionsText);
+          return answer.roots
+            .map((sol) => {
+              const mult =
+                sol.multiplicity !== undefined && sol.multiplicity > 1
+                  ? ` \\; (\\text{multiplicity } ${sol.multiplicity})`
+                  : '';
+              return `${variable} = ${solutionToLatex(sol)}${mult}`;
+            })
+            .join(' \\;,\\quad ');
+        }
+        default:
+          return assertNever(answer);
+      }
+    }
+    case 'Limit':
+      return stepSolution.steps.at(-1)?.latex ?? '';
+    default:
+      return toLatex(stepSolution.answer);
   }
+}
 
-  // Number (e.g. numeric evaluation result)
-  if (typeof answer === 'number') {
-    if (!Number.isFinite(answer)) return '\\text{Diverges}';
-    return answer.toFixed(10).replace(/\.?0+$/, '');
-  }
-
-  // ExpressionNode — convert through the engine's LaTeX converter
-  if (isExpressionNode(answer)) {
-    return toLatex(answer);
-  }
-
-  return String(answer);
+function assertNever(value: never): never {
+  throw new Error(`Unhandled solver answer: ${JSON.stringify(value)}`);
 }
 
 /**

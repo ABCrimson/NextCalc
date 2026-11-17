@@ -37,11 +37,11 @@ test.describe('Fourier Analysis Page', () => {
     await expect(page.getByText(message('fourier.frequencyN', { n: 2 }))).toBeVisible();
   });
 
-  test('algorithm tabs offer FFT and DFT with FFT selected', async ({ page }) => {
-    const fft = page.getByRole('tab', { name: message('fourier.fftFast'), exact: true });
-    const dft = page.getByRole('tab', { name: message('fourier.dftNaive'), exact: true });
-    await expect(fft).toHaveAttribute('aria-selected', 'true');
-    await expect(dft).toHaveAttribute('aria-selected', 'false');
+  test('algorithm options offer FFT and DFT with FFT selected', async ({ page }) => {
+    const fft = page.getByRole('radio', { name: message('fourier.fftFast'), exact: true });
+    const dft = page.getByRole('radio', { name: message('fourier.dftNaive'), exact: true });
+    await expect(fft).toBeChecked();
+    await expect(dft).not.toBeChecked();
   });
 
   test('preset signal buttons are present', async ({ page }) => {
@@ -72,12 +72,12 @@ test.describe('Fourier Analysis Page', () => {
 
   // The timing chip renders only after hydration and shows the algorithm that produced the
   // spectrum (page.tsx, the `hydrated &&` block). 'FFT' and 'DFT' as exact text match only that
-  // chip: the tabs read 'FFT (Fast)' and 'DFT (Naive)', and the badge reads 'FFT O(n log n)'.
+  // chip: the algorithm radios read 'FFT (Fast)' and 'DFT (Naive)', and the badge reads 'FFT O(n log n)'.
   test('the naive DFT finds the same peak bin', async ({ page }) => {
-    const dft = page.getByRole('tab', { name: message('fourier.dftNaive'), exact: true });
+    const dft = page.getByRole('radio', { name: message('fourier.dftNaive'), exact: true });
     await expect(page.getByText('FFT', { exact: true })).toBeVisible();
     await dft.click();
-    await expect(dft).toHaveAttribute('aria-selected', 'true');
+    await expect(dft).toBeChecked();
     await expect(page.getByText('DFT', { exact: true })).toBeVisible();
     const peak = message('fourier.spectrumRenderer.peak', {
       value: message('fourier.spectrumRenderer.hertz', { value: DOMINANT_BIN_HZ }),

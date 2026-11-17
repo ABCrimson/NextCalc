@@ -22,9 +22,10 @@ import { AlertCircle, Calculator, Loader2 } from 'lucide-react';
 import NextLink from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { signIn as nextAuthSignIn } from 'next-auth/react';
-import { type Messages, useTranslations } from 'next-intl';
+import { type Messages, useLocale, useTranslations } from 'next-intl';
 import { type ComponentType, Suspense, useEffect, useState } from 'react';
 import { Link } from '@/i18n/navigation';
+import { guestHref } from '@/lib/auth/protected-routes';
 import { safeCallbackUrl } from '@/lib/auth/safe-callback';
 import { cn } from '@/lib/utils';
 
@@ -128,6 +129,7 @@ export default function SignInPage() {
 
 function SignInContent() {
   const t = useTranslations('auth');
+  const locale = useLocale();
   const searchParams = useSearchParams();
   // Every in-app sender passes a relative path, so no origin is given: the
   // result is then the same on the server and the client render.
@@ -207,9 +209,9 @@ function SignInContent() {
           <div
             role="alert"
             aria-live="assertive"
-            className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+            className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-foreground"
           >
-            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
             <p>{errorMessage || redirectError}</p>
           </div>
         )}
@@ -259,10 +261,10 @@ function SignInContent() {
           </div>
         </div>
 
-        {/* Guest option — safeCallbackUrl guarantees only a same-origin path. Senders pass a locale-prefixed path (/en/forum/new; signIn in lib/auth/hooks prefixes an unprefixed one), so the plain next/link keeps it as is, where the locale-aware Link would prefix again (/en/en/forum/new). A hand-typed unprefixed path is still redirected to its locale by the proxy's i18n routing. */}
+        {/* Guest option — safeCallbackUrl guarantees only a same-origin path, and guestHref sends a guest to the localized home (/en) when that path is / or a protected route, which would only lead back here. Senders pass a locale-prefixed path (/en/forum; signIn in lib/auth/hooks prefixes an unprefixed one), so the plain next/link keeps it as is, where the locale-aware Link would prefix again (/en/en/forum). A hand-typed unprefixed path is redirected to its locale by the proxy's i18n routing. */}
         <div className="text-center">
           <NextLink
-            href={callbackUrl}
+            href={guestHref(callbackUrl, locale)}
             className={cn(
               'text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring rounded',

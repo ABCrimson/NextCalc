@@ -71,6 +71,8 @@ function calculateR2(yActual: number[], yPredicted: number[]): number {
  * Result of linear regression analysis
  */
 export interface LinearRegressionResult {
+  /** Discriminant for {@link RegressionResult} */
+  readonly kind: 'linear';
   /** Slope of the line (m in y = mx + b) */
   slope: number;
   /** Y-intercept (b in y = mx + b) */
@@ -92,7 +94,7 @@ export interface LinearRegressionResult {
  *
  * @example
  * linearRegression([1, 2, 3, 4, 5], [2, 4, 5, 4, 5])
- * // { slope: 0.6, intercept: 2.2, r2: 0.47 }
+ * // { kind: 'linear', slope: 0.6, intercept: 2.2, r2: 0.47 }
  */
 export function linearRegression(x: number[], y: number[]): LinearRegressionResult {
   validateRegressionData(x, y, 'linearRegression');
@@ -129,13 +131,15 @@ export function linearRegression(x: number[], y: number[]): LinearRegressionResu
   const yPredicted = x.map((xi) => slope * xi + intercept);
   const r2 = calculateR2(y, yPredicted);
 
-  return { slope, intercept, r2 };
+  return { kind: 'linear', slope, intercept, r2 };
 }
 
 /**
  * Result of polynomial regression analysis
  */
 export interface PolynomialRegressionResult {
+  /** Discriminant for {@link RegressionResult} */
+  readonly kind: 'polynomial';
   /** Polynomial coefficients [a0, a1, a2, ...] where y = a0 + a1*x + a2*x² + ... */
   coefficients: number[];
   /** Coefficient of determination (0 to 1) */
@@ -301,13 +305,15 @@ export function polynomialRegression(
 
   const r2 = calculateR2(y, yPredicted);
 
-  return { coefficients, r2, conditionNumber };
+  return { kind: 'polynomial', coefficients, r2, conditionNumber };
 }
 
 /**
  * Result of exponential regression analysis
  */
 export interface ExponentialRegressionResult {
+  /** Discriminant for {@link RegressionResult} */
+  readonly kind: 'exponential';
   /** Coefficient a in y = a * e^(b*x) */
   a: number;
   /** Coefficient b in y = a * e^(b*x) */
@@ -329,7 +335,7 @@ export interface ExponentialRegressionResult {
  *
  * @example
  * exponentialRegression([0, 1, 2, 3], [1, 2.7, 7.4, 20.1])
- * // Approximates y = e^x, returns { a: ~1, b: ~1, r2: ~0.99 }
+ * // Approximates y = e^x, returns { kind: 'exponential', a: ~1, b: ~1, r2: ~0.99 }
  */
 export function exponentialRegression(x: number[], y: number[]): ExponentialRegressionResult {
   validateRegressionData(x, y, 'exponentialRegression');
@@ -353,50 +359,55 @@ export function exponentialRegression(x: number[], y: number[]): ExponentialRegr
   const yPredicted = x.map((xi) => a * Math.exp(b * xi));
   const r2 = calculateR2(y, yPredicted);
 
-  return { a, b, r2 };
+  return { kind: 'exponential', a, b, r2 };
 }
+
+/** Any regression result; discriminated by `kind`. */
+export type RegressionResult =
+  | LinearRegressionResult
+  | PolynomialRegressionResult
+  | ExponentialRegressionResult;
 
 /**
  * Predicts y value(s) from a regression model.
  *
  * @param regression - Regression result from linearRegression, polynomialRegression, or exponentialRegression
  * @param x - X value(s) to predict at
- * @returns Predicted y value(s)
+ * @returns Predicted y value(s): a number for a number input, an array for an array input
  *
  * @example
  * const model = linearRegression([1, 2, 3], [2, 4, 6]);
  * predict(model, 4); // ~8
  * predict(model, [4, 5]); // [~8, ~10]
  */
+export function predict(regression: RegressionResult, x: number): number;
+export function predict(regression: RegressionResult, x: readonly number[]): number[];
 export function predict(
-  regression: LinearRegressionResult | PolynomialRegressionResult | ExponentialRegressionResult,
-  x: number | number[],
+  regression: RegressionResult,
+  x: number | readonly number[],
 ): number | number[] {
   const predictSingle = (xi: number): number => {
-    if ('slope' in regression) {
-      // Linear regression
-      return regression.slope * xi + regression.intercept;
-    } else if ('coefficients' in regression) {
-      // Polynomial regression
-      let result = 0;
-      for (let i = 0; i < regression.coefficients.length; i++) {
-        const coeff = regression.coefficients[i];
-        if (coeff !== undefined) {
-          result += coeff * xi ** i;
+    switch (regression.kind) {
+      case 'linear':
+        return regression.slope * xi + regression.intercept;
+      case 'polynomial': {
+        let result = 0;
+        for (let i = 0; i < regression.coefficients.length; i++) {
+          const coeff = regression.coefficients[i];
+          if (coeff !== undefined) {
+            result += coeff * xi ** i;
+          }
         }
+        return result;
       }
-      return result;
-    } else if ('a' in regression && 'b' in regression) {
-      // Exponential regression
-      return regression.a * Math.exp(regression.b * xi);
-    } else {
-      throw new Error('predict: Unknown regression type');
+      case 'exponential':
+        return regression.a * Math.exp(regression.b * xi);
+      default: {
+        const unreachable: never = regression;
+        throw new Error(`predict: Unknown regression type ${JSON.stringify(unreachable)}`);
+      }
     }
   };
 
-  if (Array.isArray(x)) {
-    return x.map(predictSingle);
-  } else {
-    return predictSingle(x);
-  }
+  return typeof x === 'number' ? predictSingle(x) : x.map(predictSingle);
 }

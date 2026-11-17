@@ -629,7 +629,6 @@
       "incorrectTitle": "答案不太对",
       "incorrectMessage": "请检查你的解答后再试一次。如果卡住了，可以请求提示。",
       "checkAnswer": "检查答案",
-      "checkAnswerAria": "检查答案",
       "clear": "清除",
       "clearAria": "清除答案",
       "solutionSteps": "解题步骤",
@@ -761,6 +760,33 @@
     "loadingEditor": "正在加载工作表编辑器...",
     "collab": {
       "you": "你"
+    },
+    "limits": {
+      "cells": "此工作表已有 {max, number} 个单元格，这是可保存的上限。请删除一个单元格后再添加。",
+      "bindingName": "变量名最多只能有 {max, number} 个字符。"
+    },
+    "cellKind": {
+      "math": "数学",
+      "text": "文本",
+      "plot": "图表",
+      "simulation": "模拟"
+    },
+    "cellPosition": "{kind}单元格 {index, number} / {total, number}",
+    "empty": {
+      "title": "你的工作表是空的",
+      "description": "添加单元格即可开始计算。数学单元格会对表达式求值，并与后续单元格共享变量。",
+      "label": {
+        "math": "数学单元格",
+        "text": "文本单元格",
+        "plot": "图表单元格",
+        "simulation": "模拟单元格"
+      },
+      "add": {
+        "math": "添加数学单元格",
+        "text": "添加文本单元格",
+        "plot": "添加图表单元格",
+        "simulation": "添加模拟单元格"
+      }
     }
   },
   "settings": {
@@ -1173,7 +1199,7 @@
       "webgpuBullet3": "采用 16 位拆分的 32 位 mulmod，避免 WGSL 溢出",
       "webgpuBullet4": "WGSL 中的平方乘模幂运算",
       "webgpuBullet5": "通过 <code>mapAsync</code> 回读 GPU 存储缓冲区",
-      "cpuBullet1": "纯 TypeScript BigInt 平方乘算法",
+      "cpuBullet1": "TypeScript 32 位平方-乘法，与 GPU 内核算法相同",
       "cpuBullet2": "顺序计算：每次一轮",
       "cpuBullet3": "正确性相同，用于时间对比",
       "cpuBullet4": "WebGPU 适配器不可用时自动启用",
@@ -1186,7 +1212,9 @@
         "mpc": "安全多方计算",
         "rollups": "zkRollup 二层扩容",
         "verifiableComputation": "可验证计算"
-      }
+      },
+      "timingBasis": "时间为实际耗时：GPU 为从提交到结果映射，CPU 运行相同的 32 位算法；不含 GPU 初始化和管线编译。",
+      "kernelTime": "GPU 内核"
     },
     "landing": {
       "transformers": {
@@ -1269,7 +1297,8 @@
         "visited": "已访问",
         "path": "在路径上",
         "start": "起点",
-        "end": "终点"
+        "end": "终点",
+        "frontier": "在边界上"
       }
     },
     "pageRankGraph": {
@@ -1278,7 +1307,13 @@
     },
     "pageRankExplorer": {
       "removeNode": "删除节点 {label}",
-      "recompute": "重新计算排名"
+      "recompute": "重新计算排名",
+      "selected": "已选择：{label}",
+      "linkTarget": "链接到…",
+      "addLink": "添加链接",
+      "outgoingLinks": "出链",
+      "removeLink": "移除指向 {label} 的链接",
+      "noOutgoingLinks": "没有出链"
     },
     "zkpDemo": {
       "toggleSecret": "显示或隐藏密钥",
@@ -1309,15 +1344,15 @@
     "player": {
       "play": "播放",
       "pause": "暂停",
-      "speed": "速度",
-      "speedValue": "{ms} 毫秒",
       "progress": "进度",
       "stepOf": "第 {current} 步，共 {total} 步",
       "controls": "控制",
       "statistics": "统计",
       "status": "算法状态",
       "graphPreset": "预设图",
-      "interactiveVisualization": "交互式可视化"
+      "interactiveVisualization": "交互式可视化",
+      "stepDelay": "步骤延迟",
+      "stepDelayValue": "每步 {ms} 毫秒"
     },
     "transformer": {
       "title": "Transformer 注意力可视化",
@@ -1408,6 +1443,16 @@
           "keyboard": "<strong>键盘快捷键：</strong>在句子输入框中按 Enter 即可分词。悬停或聚焦任意热力图单元格，可在流向图中高亮该查询的注意力弧线。"
         }
       }
+    },
+    "legend": {
+      "label": "节点状态",
+      "unvisited": "未访问",
+      "frontier": "边界（等待中）",
+      "current": "当前",
+      "visited": "已访问",
+      "path": "在路径上",
+      "start": "起点",
+      "end": "终点"
     }
   },
   "symbolic": {
@@ -1786,6 +1831,14 @@
             "title": "归类为高次多项式",
             "detail": "该方程次数为4次或更高,需使用数值求根法而非封闭公式求解。"
           }
+        },
+        "rootExcluded": {
+          "title": "排除定义域之外的根",
+          "detail": "将 {variable} = {root} 代入原方程后方程无定义，因此它不是解。"
+        },
+        "rootRejected": {
+          "title": "舍弃未通过检验的根",
+          "detail": "将 {variable} = {root} 代入原方程后两边不相等，因此它不是解。"
         }
       },
       "linear": {
@@ -3435,7 +3488,6 @@
     "installDescription": "快速访问，离线也能使用",
     "dismissLabel": "关闭安装提示",
     "dismissTitle": "关闭 (Esc)",
-    "installAriaLabel": "将 NextCalc Pro 安装为应用",
     "installing": "正在安装...",
     "installingAnnouncement": "正在安装 NextCalc Pro...",
     "benefitOffline": "支持离线使用",
@@ -3537,7 +3589,6 @@
     "verifiedNumerically": "已通过数值验证"
   },
   "commandPalette": {
-    "trigger": "打开命令面板 (Ctrl+K)",
     "triggerLabel": "搜索...",
     "title": "命令面板",
     "description": "搜索页面、计算器操作和最近的计算",
@@ -3696,8 +3747,6 @@
       "searchAria": "按名称、描述或标签搜索公式",
       "clearSearch": "清除搜索",
       "categories": "分类",
-      "filterBy": "按{category}筛选",
-      "filterByActive": "按{category}筛选，当前已启用",
       "summary": "显示 {total} 个公式中的 <strong>{shown}</strong> 个",
       "summaryInCategories": "在 <strong>{categories}</strong> 个分类中显示 {total} 个公式中的 <strong>{shown}</strong> 个",
       "filteredResults": "筛选结果",
@@ -3710,7 +3759,6 @@
       "tipAria": "提示",
       "tipTitle": "如何使用本库",
       "tipBody": "点击任意公式卡片，即可将其纯文本表达式复制到剪贴板，方便粘贴到计算器、工作表或您自己的笔记中。在搜索框中可按名称、描述或关键词（如“二次”“贝叶斯”“行列式”）查找公式。使用分类标签可缩小到数学或物理的某个具体分支。",
-      "cardAria": "{name}：{description}。点击复制表达式。",
       "copied": "已复制！"
     },
     "items": {
@@ -4060,8 +4108,6 @@
     "calculating": "计算中...",
     "calculateDerivative": "计算 d/d{variable}",
     "calculateIntegral": "计算 ∫ d{variable}",
-    "derivativeAriaLabel": "计算 {expression} 对 {variable} 的导数",
-    "integralAriaLabel": "计算 {expression} 对 {variable} 的积分",
     "differentiateFailed": "无法对该表达式求导",
     "integrateFailed": "无法对该表达式积分",
     "calculationResult": "计算结果",
@@ -4122,8 +4168,7 @@
     "columnsAria": "矩阵 {label} 的列数",
     "cellAria": "{label} 第 {row} 行第 {col} 列",
     "reset": {
-      "button": "重置为单位矩阵",
-      "aria": "将矩阵重置为单位矩阵"
+      "button": "重置为单位矩阵"
     },
     "operations": {
       "heading": "运算",
@@ -4153,11 +4198,11 @@
       "frobenius": "弗罗贝尼乌斯范数 ||A||_F",
       "condition": "κ(A) - 数值稳定性的度量",
       "conditionNeedsSquare": "条件数要求方阵",
-      "qr": "QR 分解（返回矩阵 Q）",
-      "lu": "LU 分解（返回矩阵 L）",
+      "qr": "QR 分解 A = QR(显示 Q 和 R)",
+      "lu": "LU 分解 PA = LU(显示 P、L 和 U)",
       "luNeedsSquare": "LU 分解要求方阵",
       "gramSchmidt": "格拉姆-施密特正交化",
-      "eigenvalue": "用幂迭代法求主特征值",
+      "eigenvalue": "用 QR 算法求模最大的特征值",
       "eigenvalueNeedsSquare": "特征值要求方阵",
       "nullspace": "零空间的基向量",
       "columnSpace": "列空间的基向量"
@@ -4170,17 +4215,18 @@
       "copyTo": "将结果复制到",
       "copyToClipboard": "复制到剪贴板",
       "matrixAria": "结果矩阵",
-      "latex": "LaTeX 表示"
+      "latex": "LaTeX 表示",
+      "nullBasis": "零空间的基",
+      "columnBasis": "列空间的基",
+      "basisVector": "第 {index} 个基向量(共 {count} 个)"
     },
     "errors": {
       "operationFailed": "运算失败",
-      "copyFailed": "复制到剪贴板失败",
-      "invalidBasis": "基无效"
+      "copyFailed": "复制到剪贴板失败"
     },
     "latex": {
       "nullspaceTrivial": "零空间：平凡（仅零向量）",
-      "columnSpaceEmpty": "列空间：空",
-      "basisVector": "第 1 个基向量，共 {count} 个"
+      "columnSpaceEmpty": "列空间：空"
     },
     "help": {
       "title": "矩阵运算指南",
@@ -4203,12 +4249,12 @@
       "decompositions": {
         "heading": "矩阵分解",
         "qr": "<strong>QR 分解 QR(A)：</strong>将 A 分解为 A = QR，其中 Q 为正交矩阵 (Q<sup>T</sup>Q = I)，R 为上三角矩阵，用于最小二乘问题和特征值算法。",
-        "lu": "<strong>LU 分解 LU(A)：</strong>将 A 分解为 A = PLU，其中 P 为置换矩阵，L 为下三角矩阵，U 为上三角矩阵，可高效求解线性方程组，仅适用于方阵。",
+        "lu": "<strong>LU 分解 LU(A)：</strong>将 A 分解为 PA = LU，其中 P 为置换矩阵，L 为下三角矩阵，U 为上三角矩阵，可高效求解线性方程组，仅适用于方阵。",
         "gramSchmidt": "<strong>格拉姆-施密特 GS(A)：</strong>用经典格拉姆-施密特过程对 A 的列向量正交化，得到列空间的标准正交基。"
       },
       "eigen": {
         "heading": "特征值与特征向量",
-        "eigenvalue": "<strong>特征值 λ(A)：</strong>用幂迭代法计算主特征值，仅适用于方阵，收敛到绝对值最大的特征值。对特征向量 v 有 λv = Av。"
+        "eigenvalue": "<strong>特征值 λ(A)：</strong>用 QR 算法计算全部特征值，并显示模最大的特征值，实数或复数均可（例如 1 和 -1，或 ±i）。仅适用于方阵。对特征向量 v 有 λv = Av。"
       },
       "subspaces": {
         "heading": "子空间",
@@ -4269,7 +4315,8 @@
       "divisionByZero": "不能除以零",
       "zeroPower": "0 的实部不为正的幂没有定义",
       "calculation": "计算错误",
-      "logOfZero": "零的对数没有定义"
+      "logOfZero": "零的对数没有定义",
+      "overflow": "结果溢出：其模太大，无法显示。"
     },
     "result": {
       "heading": "结果",

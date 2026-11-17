@@ -23,6 +23,8 @@
  * @module renderers/webgl-3d
  */
 
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -42,7 +44,7 @@ import type {
 } from '../types/index';
 import { getColorFromMap, parseColor, type RGBA } from '../utils/color';
 import { hashPlot3DConfig, isPlot3DConfig, type Plot3DConfig } from '../utils/config-hash-3d';
-import { geometryBytes, textureBytes } from '../utils/memory';
+import { textureBytes } from '../utils/memory';
 import {
   type CubemapResolution,
   type CubemapWorkerRequest,
@@ -54,6 +56,32 @@ import { sampleCurve3DRuns } from './curve-samples';
 
 /** Curve colour when a style gives none or one that cannot be resolved. */
 const DEFAULT_CURVE_COLOR: RGBA = { r: 0x25 / 255, g: 0x63 / 255, b: 0xeb / 255, a: 1 };
+
+/** Default width of a 3D curve drawn as a line, in CSS pixels. */
+const CURVE_LINE_WIDTH_PX = 2;
+
+/** Width of the X/Y/Z axes, in CSS pixels. */
+const AXIS_LINE_WIDTH_PX = 2;
+
+/**
+ * The X (red), Y (green) and Z (blue) axes from the origin, `size` units
+ * long, as wide lines with the colours of three's AxesHelper (each axis
+ * shades towards its tip). Unlike AxesHelper's LineBasicMaterial, whose
+ * `linewidth` WebGPURenderer ignores, Line2NodeMaterial draws them
+ * {@link AXIS_LINE_WIDTH_PX} wide.
+ */
+function makeAxesLines(size: number): LineSegments2 {
+  const geometry = new LineSegmentsGeometry()
+    .setPositions([0, 0, 0, size, 0, 0, 0, 0, 0, 0, size, 0, 0, 0, 0, 0, 0, size])
+    .setColors([1, 0, 0, 1, 0.6, 0, 0, 1, 0, 0.6, 1, 0, 0, 0, 1, 0, 0.6, 1]);
+  const material = new THREE.Line2NodeMaterial({
+    vertexColors: true,
+    linewidth: AXIS_LINE_WIDTH_PX,
+    worldUnits: false,
+    toneMapped: false,
+  });
+  return new LineSegments2(geometry, material);
+}
 
 /**
  * Resolves a style colour (any syntax {@link parseColor} understands) to a
@@ -100,17 +128,21 @@ function gridTriangleIndices(rows: number, cols: number, valid: Uint8Array): Uin
 }
 
 /**
- * Converts runs of math-space curve points into THREE positions (y-up: math
- * z maps to THREE Y) as a line-segment pair list, so separate runs are never
- * joined by a segment.
+ * Converts runs of math-space curve points into flat THREE positions (y-up:
+ * math z maps to THREE Y) as a line-segment pair list `[ax, ay, az, bx, by,
+ * bz, ...]`, so separate runs are never joined by a segment.
  */
-function runsToSegmentPairs(runs: Point3D[][]): THREE.Vector3[] {
-  const pairs: THREE.Vector3[] = [];
+function runsToSegmentPairs(runs: Point3D[][]): Float32Array {
+  let segments = 0;
+  for (const run of runs) segments += Math.max(0, run.length - 1);
+  const pairs = new Float32Array(segments * 6);
+  let o = 0;
   for (const run of runs) {
     for (let k = 1; k < run.length; k++) {
       const a = run[k - 1]!;
       const b = run[k]!;
-      pairs.push(new THREE.Vector3(a.x, a.z, a.y), new THREE.Vector3(b.x, b.z, b.y));
+      pairs.set([a.x, a.z, a.y, b.x, b.z, b.y], o);
+      o += 6;
     }
   }
   return pairs;
@@ -443,7 +475,7 @@ export class WebGL3DRenderer implements IRenderer {
   private scene: THREE.Scene | null = null;
   private camera: THREE.PerspectiveCamera | null = null;
   private renderer: WebGPURenderer | null = null;
-  private currentMesh: THREE.Mesh | THREE.Line | null = null;
+  private currentMesh: THREE.Mesh | null = null;
   private currentWireframe: THREE.LineSegments | null = null;
   private axisLabelGroup: THREE.Group | null = null;
 
@@ -574,12 +606,8 @@ export class WebGL3DRenderer implements IRenderer {
       }
       this.scene.add(gridHelper);
 
-      // Axes helper (X=red, Y=green, Z=blue) — scaled 4x
-      const axesHelper = new THREE.AxesHelper(20);
-      if (!Array.isArray(axesHelper.material)) {
-        (axesHelper.material as THREE.LineBasicMaterial).linewidth = 2;
-      }
-      this.scene.add(axesHelper);
+      // Axes (X=red, Y=green, Z=blue) — 20 units long, AXIS_LINE_WIDTH_PX wide
+      this.scene.add(makeAxesLines(20));
 
       // Sprite-based axis labels positioned just beyond each axis tip.
       // The THREE.js scene uses y-up, so our mathematical Z maps to THREE Y.
@@ -1344,15 +1372,18 @@ export class WebGL3DRenderer implements IRenderer {
 
       this.currentMesh = tube;
     } else {
-      // One LineSegments object holds every run without joining them
-      const geometry = new THREE.BufferGeometry().setFromPoints(runsToSegmentPairs(runs));
+      // One wide-line segment list holds every run without joining them;
+      // Line2NodeMaterial draws each segment as a screen-space quad, so the
+      // width (CSS pixels) holds on every WebGPURenderer backend.
+      const geometry = new LineSegmentsGeometry().setPositions(runsToSegmentPairs(runs));
 
-      const material = new THREE.LineBasicMaterial({
+      const material = new THREE.Line2NodeMaterial({
         color: toThreeColor(style?.line?.color),
-        linewidth: style?.line?.width ?? 2,
+        linewidth: style?.line?.width ?? CURVE_LINE_WIDTH_PX,
+        worldUnits: false,
       });
 
-      const line = new THREE.LineSegments(geometry, material);
+      const line = new LineSegments2(geometry, material);
       this.scene.add(line);
 
       this.currentMesh = line;
@@ -1528,19 +1559,28 @@ export class WebGL3DRenderer implements IRenderer {
 
   /**
    * Bytes of vertex, index and environment-map data the scene holds. Material
-   * textures and render targets are not counted.
+   * textures and render targets are not counted. Each array counts once: the
+   * start and end attributes of a wide line are two views of one interleaved
+   * instance buffer.
    */
   private gpuBytes(): number {
-    let bytes = this.envMap ? textureBytes(this.envMap) : 0;
+    const arrays = new Set<{ readonly byteLength: number }>();
     this.scene?.traverse((child) => {
       if (
         child instanceof THREE.Mesh ||
         child instanceof THREE.Line ||
         child instanceof THREE.Points
       ) {
-        bytes += geometryBytes(child.geometry);
+        const geometry = child.geometry;
+        const index = geometry.getIndex();
+        if (index) arrays.add(index.array);
+        for (const name of Object.keys(geometry.attributes)) {
+          arrays.add(geometry.getAttribute(name).array);
+        }
       }
     });
+    let bytes = this.envMap ? textureBytes(this.envMap) : 0;
+    for (const array of arrays) bytes += array.byteLength;
     return bytes;
   }
 

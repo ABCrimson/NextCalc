@@ -6,13 +6,21 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { GraphNode } from './UnifiedGraphRenderer';
 
-const rendererProps: { current: { ariaLabel?: string; ariaDescribedBy?: string } | null } = {
+const rendererProps: {
+  current: { nodes: GraphNode[]; ariaLabel?: string; ariaDescribedBy?: string } | null;
+} = {
   current: null,
 };
 
-vi.mock('./UnifiedGraphRenderer', () => ({
-  UnifiedGraphRenderer: (props: { ariaLabel?: string; ariaDescribedBy?: string }) => {
+vi.mock('./UnifiedGraphRenderer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./UnifiedGraphRenderer')>()),
+  UnifiedGraphRenderer: (props: {
+    nodes: GraphNode[];
+    ariaLabel?: string;
+    ariaDescribedBy?: string;
+  }) => {
     rendererProps.current = props;
     return null;
   },
@@ -36,19 +44,23 @@ describe('AStarVisualizer', () => {
     expect(badge?.textContent).toBe('14');
   });
 
-  it('names every slider, select and tab', () => {
+  it('names every slider, select and preset radio', () => {
     render(<AStarVisualizer />);
 
-    expect(screen.getByRole('slider', { name: 'player.speed' })).toBeTruthy();
+    expect(screen.getByRole('slider', { name: 'player.stepDelay' })).toBeTruthy();
     expect(screen.getByRole('slider', { name: 'player.progress' })).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'astar.viz.heuristic' })).toBeTruthy();
-    expect(screen.getByRole('tablist', { name: 'astar.viz.scenario' })).toBeTruthy();
-    const names = screen.getAllByRole('tab').map((tab) => tab.getAttribute('aria-label'));
+    expect(screen.getByRole('radiogroup', { name: 'astar.viz.scenario' })).toBeTruthy();
+    const names = screen.getAllByRole('radio').map((radio) => radio.getAttribute('aria-label'));
     expect(names).toEqual([
       'astar.viz.presets.simpleMaze',
       'astar.viz.presets.complexMaze',
       'astar.viz.presets.openField',
     ]);
+    // A preset picker controls no panel: no aria-controls pointing at an unmounted id
+    for (const radio of screen.getAllByRole('radio')) {
+      expect(radio).not.toHaveAttribute('aria-controls');
+    }
   });
 
   it('announces the step in a polite status region after Step forward', () => {
@@ -61,6 +73,16 @@ describe('AStarVisualizer', () => {
 
     expect(status.textContent).not.toBe(before);
     expect(status.textContent).toMatch(/^player\.stepOf:\{"current":2,/);
+  });
+
+  it('paints open-set nodes as frontier, never as the node being expanded', () => {
+    render(<AStarVisualizer />);
+    fireEvent.click(screen.getByRole('button', { name: 'controls.stepForward' }));
+
+    const states = rendererProps.current?.nodes.map((n) => n.state) ?? [];
+    expect(states).toContain('frontier');
+    expect(states.filter((s) => s === 'current').length).toBeLessThanOrEqual(1);
+    expect(screen.getByRole('list', { name: 'legend.label' })).toBeTruthy();
   });
 
   it('gives the canvas a name and points its description at the instructions', () => {

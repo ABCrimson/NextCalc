@@ -54,7 +54,7 @@ describe('integrate', () => {
       const result = integrate('sin(x)', 'x');
       const resultStr = astToString(result);
       expect(resultStr).toContain('cos');
-      expect(resultStr).toContain('-1');
+      expect(resultStr).toBe('(-cos(x))');
     });
 
     it('integrates cos(x) to sin(x)', () => {
@@ -406,4 +406,62 @@ describe('a factor of 1 beside a single variable factor', () => {
       }
     },
   );
+});
+
+describe('nested integration by parts (me-symbolic-32)', () => {
+  const at = (expr: string | ExpressionNode, x: number): number => {
+    const result = evaluate(expr, { variables: { x } });
+    return result.success ? Number(result.value) : Number.NaN;
+  };
+
+  /** d/dx of the antiderivative (central difference) equals the integrand at five points. */
+  const expectAntiderivative = (f: string) => {
+    const antiderivative = integrate(f, 'x');
+    for (const x of [0.5, 0.9, 1.25, 1.6, 2]) {
+      const h = 1e-4;
+      const derivative = (at(antiderivative, x + h) - at(antiderivative, x - h)) / (2 * h);
+      const scale = Math.max(1, Math.abs(at(f, x)));
+      expect(Math.abs(derivative - at(f, x)) / scale, `${f} at x = ${x}`).toBeLessThan(1e-6);
+    }
+    return antiderivative;
+  };
+
+  it('integrates x^2*sin(x) to -x^2 cos x + 2x sin x + 2 cos x', () => {
+    const antiderivative = expectAntiderivative('x^2*sin(x)');
+    for (const x of [0.5, 1, 2]) {
+      const closedForm = -(x ** 2) * Math.cos(x) + 2 * x * Math.sin(x) + 2 * Math.cos(x);
+      // The antiderivative is fixed up to a constant; compare differences against x = 0.
+      const delta = at(antiderivative, x) - at(antiderivative, 0);
+      expect(delta).toBeCloseTo(closedForm - 2 * Math.cos(0), 9);
+    }
+  });
+
+  it('integrates x^4*e^x through four by-parts levels', () => {
+    expectAntiderivative('x^4*exp(x)');
+  });
+
+  it('still rejects x^6*e^x with the depth error', () => {
+    expect(() => integrate('x^6*exp(x)', 'x')).toThrow(/integration by parts failed/);
+    let cause: unknown;
+    try {
+      integrate('x^6*exp(x)', 'x');
+    } catch (error) {
+      cause = error;
+    }
+    let root = cause;
+    while (root instanceof Error && root.cause !== undefined) root = root.cause;
+    expect(root instanceof Error ? root.message : root).toBe(
+      'Integration by parts exceeded maximum depth',
+    );
+  });
+
+  it('integrates a sum whose terms each recurse into by parts', () => {
+    expectAntiderivative('(x^2*sin(x)) + (x*exp(x))');
+  });
+
+  it('is reentrant: repeated and interleaved integrations agree', () => {
+    const first = astToString(integrate('x^2*sin(x)', 'x'));
+    integrate('x*exp(x)', 'x');
+    expect(astToString(integrate('x^2*sin(x)', 'x'))).toBe(first);
+  });
 });

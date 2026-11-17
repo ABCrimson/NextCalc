@@ -119,7 +119,7 @@ describe('SolverPanel — Limit tab (StepTrace)', () => {
           to: null,
         },
       ],
-      answer: 1,
+      answer: { kind: 'finite', value: 1, method: 'pattern' },
       timeMs: 1,
     });
 
@@ -127,9 +127,10 @@ describe('SolverPanel — Limit tab (StepTrace)', () => {
     await user.click(screen.getByRole('tab', { name: /limit/i }));
 
     const pointInput = screen.getByLabelText('Approach point');
-    // The Solve button's aria-label is `${meta.label}: ${input}` (overrides
-    // its visible "Show Steps" text) — in Limit mode meta.label is "Limit".
-    const solveButton = screen.getByRole('button', { name: /^limit:/i });
+    // The Solve button is named by its visible "Show Steps" text; its
+    // description carries `${meta.label}: ${input}` — in Limit mode meta.label is "Limit".
+    const solveButton = screen.getByRole('button', { name: 'Show Steps' });
+    expect(solveButton).toHaveAccessibleDescription(/^limit:/i);
 
     const cases: Array<[string, number | 'infinity' | '-infinity']> = [
       ['3', 3],
@@ -164,7 +165,7 @@ describe('SolverPanel — Limit tab (StepTrace)', () => {
 
     const pointInput = screen.getByLabelText('Approach point');
     fireEvent.change(pointInput, { target: { value: 'banana' } });
-    await user.click(screen.getByRole('button', { name: /^limit:/i }));
+    await user.click(screen.getByRole('button', { name: 'Show Steps' }));
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
@@ -199,14 +200,16 @@ describe('SolverPanel — ruleId localization (localizeStep)', () => {
           to: null,
         },
       ],
-      answer: [{ value: 2, multiplicity: 1 }],
+      answer: { kind: 'set', roots: [{ value: 2, multiplicity: 1 }], complete: true },
       timeMs: 1,
     });
 
     render(<SolverPanel />);
-    // Default mode is "equation"; the Solve button's aria-label is
-    // `${meta.label}: ${input}` (overrides its visible "Show Steps" text).
-    await user.click(screen.getByRole('button', { name: /^solve equation:/i }));
+    // Default mode is "equation"; the Solve button is named by its visible
+    // "Show Steps" text and described by `${meta.label}: ${input}`.
+    const solveButton = screen.getByRole('button', { name: 'Show Steps' });
+    expect(solveButton).toHaveAccessibleDescription(/^solve equation: /i);
+    await user.click(solveButton);
 
     // en.json solver.stepRules.linear.divide.title (no placeholders).
     await waitFor(() => {
@@ -237,12 +240,12 @@ describe('SolverPanel — ruleId localization (localizeStep)', () => {
           to: null,
         },
       ],
-      answer: [{ value: 2, multiplicity: 1 }],
+      answer: { kind: 'set', roots: [{ value: 2, multiplicity: 1 }], complete: true },
       timeMs: 1,
     });
 
     render(<SolverPanel />);
-    await user.click(screen.getByRole('button', { name: /^solve equation:/i }));
+    await user.click(screen.getByRole('button', { name: 'Show Steps' }));
 
     await waitFor(() => {
       expect(screen.getByText('Untranslated engine description')).toBeInTheDocument();
@@ -270,7 +273,7 @@ describe('SolverPanel — async hygiene', () => {
         to: null,
       },
     ],
-    answer: [{ value: 2, multiplicity: 1 }],
+    answer: { kind: 'set', roots: [{ value: 2, multiplicity: 1 }], complete: true },
     timeMs: 1,
   };
 
@@ -287,7 +290,7 @@ describe('SolverPanel — async hygiene', () => {
   it('drops the result of a solve that a tab switch superseded', async () => {
     render(<SolverPanel />);
     // The engine loads asynchronously, so the tab switch lands before the solve resolves.
-    fireEvent.click(screen.getByRole('button', { name: /^solve equation:/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show Steps' }));
     fireEvent.mouseDown(screen.getByRole('tab', { name: /simplify/i }), { button: 0 });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -304,7 +307,7 @@ describe('SolverPanel — async hygiene', () => {
     });
     const { container } = render(<SolverPanel />);
     await user.click(screen.getByRole('tab', { name: /limit/i }));
-    await user.click(screen.getByRole('button', { name: /^limit:/i }));
+    await user.click(screen.getByRole('button', { name: 'Show Steps' }));
     await screen.findByRole('region', { name: 'Step-by-step solution' });
     const labelled = [...container.querySelectorAll('[aria-label]')].map(
       (el) => el.getAttribute('aria-label') ?? '',
@@ -318,7 +321,7 @@ describe('SolverPanel — async hygiene', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     const view = render(<SolverPanel />);
-    await user.click(screen.getByRole('button', { name: /^solve equation:/i }));
+    await user.click(screen.getByRole('button', { name: 'Show Steps' }));
     const copy = await screen.findByRole('button', { name: 'Copy final answer to clipboard' });
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     await act(async () => {
@@ -331,5 +334,58 @@ describe('SolverPanel — async hygiene', () => {
     expect(vi.getTimerCount()).toBe(1);
     view.unmount();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('SolverPanel — equation final answer follows the SolveResult kind', () => {
+  const equationWith = (answer: unknown) => ({
+    problem: '0*x = 0',
+    problemType: 'Equation',
+    steps: [
+      {
+        stepNumber: 1,
+        description: 'Only step',
+        explanation: 'Detail',
+        operation: 'Final Answer',
+        category: 'FinalAnswer',
+        latex: 'x',
+        to: null,
+      },
+    ],
+    answer,
+    timeMs: 1,
+  });
+
+  beforeEach(() => {
+    mockSolveWithSteps.mockReset();
+  });
+
+  it.each([
+    [{ kind: 'allReals' }, String.raw`x \in \mathbb{R}`],
+    [{ kind: 'none' }, String.raw`\text{No solutions found}`],
+    [{ kind: 'set', roots: [], complete: false }, String.raw`\text{No solutions found}`],
+    [
+      {
+        kind: 'set',
+        roots: [
+          { value: 1, multiplicity: 1 },
+          { value: 3, multiplicity: 1 },
+        ],
+        complete: false,
+      },
+      String.raw`x = 1 \;,\quad x = 3`,
+    ],
+  ])('renders %j as %s', async (answer, expected) => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    mockSolveWithSteps.mockReturnValue(equationWith(answer));
+    render(<SolverPanel />);
+    await user.click(screen.getByRole('button', { name: 'Show Steps' }));
+    const copy = await screen.findByRole('button', { name: 'Copy final answer to clipboard' });
+    await act(async () => {
+      fireEvent.click(copy);
+    });
+    expect(writeText).toHaveBeenCalledWith(expected);
   });
 });

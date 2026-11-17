@@ -5,6 +5,8 @@ import { m } from 'motion/react';
 import { useFormatter } from 'next-intl';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
+import { DifficultyBadge } from '@/components/ui/difficulty-badge';
+import type { DifficultyName } from '@/lib/difficulty';
 
 interface Achievement {
   id: string;
@@ -21,36 +23,14 @@ interface AchievementGridProps {
   achievements: Achievement[];
 }
 
-function getTypeBadgeVariant(
-  type: string,
-):
-  | 'default'
-  | 'secondary'
-  | 'outline'
-  | 'beginner'
-  | 'intermediate'
-  | 'advanced'
-  | 'expert'
-  | 'research' {
-  const map: Record<
-    string,
-    | 'default'
-    | 'secondary'
-    | 'outline'
-    | 'beginner'
-    | 'intermediate'
-    | 'advanced'
-    | 'expert'
-    | 'research'
-  > = {
-    beginner: 'beginner',
-    intermediate: 'intermediate',
-    advanced: 'advanced',
-    expert: 'expert',
-    research: 'research',
-  };
-  return map[type.toLowerCase()] ?? 'secondary';
-}
+/** Achievement types that name a difficulty; `research` is the rank-5 level, `master`. */
+const DIFFICULTY_TYPES = new Map<string, DifficultyName>([
+  ['beginner', 'beginner'],
+  ['intermediate', 'intermediate'],
+  ['advanced', 'advanced'],
+  ['expert', 'expert'],
+  ['research', 'master'],
+]);
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -134,9 +114,16 @@ export function AchievementGrid({ achievements }: AchievementGridProps) {
             </p>
 
             {/* Type badge */}
-            <Badge variant={getTypeBadgeVariant(achievement.type)} className="mb-2 capitalize">
-              {achievement.type}
-            </Badge>
+            {(() => {
+              const difficulty = DIFFICULTY_TYPES.get(achievement.type.toLowerCase());
+              return difficulty ? (
+                <DifficultyBadge level={difficulty} size="sm" className="mb-2" />
+              ) : (
+                <Badge variant="secondary" className="mb-2 capitalize">
+                  {achievement.type}
+                </Badge>
+              );
+            })()}
 
             {/* Points */}
             <p className="text-xs font-medium text-primary">+{achievement.points} pts</p>

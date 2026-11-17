@@ -116,7 +116,7 @@ const worksheet = (id: string, visibility: 'PUBLIC' | 'PRIVATE', secret: string)
   id,
   title: `title-${id}`,
   description: null,
-  content: { cells: [], secret },
+  content: [{ id: `cell-${id}`, kind: 'text', content: secret, createdAt: 1, updatedAt: 1 }],
   visibility,
   views: 0,
   version: 0,

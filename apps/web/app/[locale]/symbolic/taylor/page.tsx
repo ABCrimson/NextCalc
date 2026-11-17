@@ -125,7 +125,7 @@ export default async function TaylorSeriesPage() {
                   {item.name}
                 </h3>
                 <p className="text-xs text-muted-foreground font-mono">{item.formula}</p>
-                <p className="text-xs text-muted-foreground/70 mt-1">{item.convergence}</p>
+                <p className="text-xs text-muted-foreground mt-1">{item.convergence}</p>
               </div>
             ))}
           </div>

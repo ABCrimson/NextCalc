@@ -8,24 +8,31 @@ import { evaluate } from '../parser/evaluator';
 import { parseRelationSystem } from '../parser/parser';
 import { createSeededRandom } from '../problems/templates/seeded-rng';
 import { TraceCollector } from '../trace/step-trace';
-import { Complex, solve, solveInRange } from './solve';
+import { Complex, type Solution, type SolveResult, solve, solveInRange } from './solve';
+
+/** The roots of a `set` result, after checking that its completeness flag is `complete`. */
+function setRoots(result: SolveResult, complete: boolean): readonly Solution[] {
+  assert(result.kind === 'set', `expected a root set, got ${result.kind}`);
+  expect(result.complete).toBe(complete);
+  return result.roots;
+}
 
 describe('solve', () => {
   describe('linear equations', () => {
     it('solves x - 5 = 0', () => {
-      const solutions = solve('x - 5', 'x');
+      const solutions = setRoots(solve('x - 5', 'x'), true);
       expect(solutions).toHaveLength(1);
       expect(solutions[0]?.value).toBeCloseTo(5, 10);
     });
 
     it('solves 2*x + 4 = 0', () => {
-      const solutions = solve('2*x + 4', 'x');
+      const solutions = setRoots(solve('2*x + 4', 'x'), true);
       expect(solutions).toHaveLength(1);
       expect(solutions[0]?.value).toBeCloseTo(-2, 10);
     });
 
     it('solves equation with both sides: x + 3 = 7', () => {
-      const solutions = solve('x + 3 = 7', 'x');
+      const solutions = setRoots(solve('x + 3 = 7', 'x'), true);
       expect(solutions).toHaveLength(1);
       expect(solutions[0]?.value).toBeCloseTo(4, 10);
     });
@@ -33,7 +40,7 @@ describe('solve', () => {
 
   describe('quadratic equations', () => {
     it('solves x^2 - 4 = 0', () => {
-      const solutions = solve('x^2 - 4', 'x');
+      const solutions = setRoots(solve('x^2 - 4', 'x'), true);
       expect(solutions).toHaveLength(2);
 
       const values = solutions.map((s) => s.value as number).sort((a, b) => a - b);
@@ -42,14 +49,14 @@ describe('solve', () => {
     });
 
     it('solves x^2 - 4*x + 4 = 0 (repeated root)', () => {
-      const solutions = solve('x^2 - 4*x + 4', 'x');
+      const solutions = setRoots(solve('x^2 - 4*x + 4', 'x'), true);
       expect(solutions).toHaveLength(1);
       expect(solutions[0]?.value).toBeCloseTo(2, 8);
       expect(solutions[0]?.multiplicity).toBe(2);
     });
 
     it('solves x^2 + 1 = 0 (complex roots)', () => {
-      const solutions = solve('x^2 + 1', 'x');
+      const solutions = setRoots(solve('x^2 + 1', 'x'), true);
       expect(solutions).toHaveLength(2);
 
       const [s1, s2] = solutions.map((solution) => solution.value);
@@ -63,7 +70,7 @@ describe('solve', () => {
     });
 
     it('solves 2*x^2 - 8 = 0', () => {
-      const solutions = solve('2*x^2 - 8', 'x');
+      const solutions = setRoots(solve('2*x^2 - 8', 'x'), true);
       expect(solutions).toHaveLength(2);
 
       const values = solutions.map((s) => s.value as number).sort((a, b) => a - b);
@@ -74,27 +81,30 @@ describe('solve', () => {
 
   describe('transcendental equations', () => {
     it('solves exp(x) - 2 = 0 numerically', () => {
-      const solutions = solve('exp(x) - 2', 'x', { method: 'numerical' });
+      const solutions = setRoots(solve('exp(x) - 2', 'x', { method: 'numerical' }), false);
       expect(solutions).toHaveLength(1);
       expect(solutions[0]?.value).toBeCloseTo(Math.log(2), 8);
     });
 
     it('solves sin(x) = 0 with initial guess near pi', () => {
-      const solutions = solve('sin(x)', 'x', {
-        method: 'numerical',
-        initialGuess: 3,
-      });
+      const solutions = setRoots(
+        solve('sin(x)', 'x', {
+          method: 'numerical',
+          initialGuess: 3,
+        }),
+        false,
+      );
       expect(solutions).toHaveLength(1);
       expect(solutions[0]?.value).toBeCloseTo(Math.PI, 6);
     });
   });
 
   describe('classification by structural degree (me-core-01)', () => {
-    const realRoots = (solutions: ReturnType<typeof solve>) =>
+    const realRoots = (solutions: readonly Solution[]) =>
       solutions.map((s) => s.value as number).sort((a, b) => a - b);
 
     it('solves the cubic x^3 - 3x^2 + 2x, which agrees with the zero line at 0, 1, 2', () => {
-      const roots = realRoots(solve('x^3 - 3*x^2 + 2*x', 'x'));
+      const roots = realRoots(setRoots(solve('x^3 - 3*x^2 + 2*x', 'x'), true));
       expect(roots).toHaveLength(3);
       expect(roots[0]).toBeCloseTo(0, 8);
       expect(roots[1]).toBeCloseTo(1, 8);
@@ -102,7 +112,7 @@ describe('solve', () => {
     });
 
     it('solves the quartic x(x-1)(x-2)(x-3), which agrees with the zero parabola at 0..3', () => {
-      const roots = realRoots(solve('x*(x-1)*(x-2)*(x-3)', 'x'));
+      const roots = realRoots(setRoots(solve('x*(x-1)*(x-2)*(x-3)', 'x'), false));
       expect(roots).toHaveLength(4);
       [0, 1, 2, 3].forEach((r, i) => {
         expect(roots[i]).toBeCloseTo(r, 8);
@@ -110,7 +120,7 @@ describe('solve', () => {
     });
 
     it('does not report sin(pi*x) as an identity; every root returned is an integer', () => {
-      const solutions = solve('sin(pi*x)', 'x');
+      const solutions = setRoots(solve('sin(pi*x)', 'x'), false);
       expect(solutions.length).toBeGreaterThan(0);
       for (const s of solutions) {
         expect(Number.isFinite(s.value as number)).toBe(true);
@@ -119,24 +129,22 @@ describe('solve', () => {
     });
 
     it('still reports a true identity (x - x) as all reals and a contradiction as no solution', () => {
-      expect(solve('x - x', 'x')).toEqual([
-        { value: Number.POSITIVE_INFINITY, multiplicity: Number.POSITIVE_INFINITY },
-      ]);
-      expect(solve('x - x + 3', 'x')).toEqual([]);
+      expect(solve('x - x', 'x')).toEqual({ kind: 'allReals' });
+      expect(solve('x - x + 3', 'x')).toEqual({ kind: 'none' });
     });
 
     it('solves a degree-2 polynomial written as a product, (x-1)*(x+3)', () => {
-      expect(realRoots(solve('(x-1)*(x+3)', 'x'))).toEqual([-3, 1]);
+      expect(realRoots(setRoots(solve('(x-1)*(x+3)', 'x'), true))).toEqual([-3, 1]);
     });
 
     it('returns the triple root of (x-1)^3 = x^3 - 3x^2 + 3x - 1 once', () => {
-      const solutions = solve('x^3-3*x^2+3*x-1', 'x');
+      const solutions = setRoots(solve('x^3-3*x^2+3*x-1', 'x'), true);
       expect(solutions).toHaveLength(1);
       expect(Math.abs((solutions[0]?.value as number) - 1)).toBeLessThanOrEqual(1e-4);
     });
 
     it('solves (x+1)^3 - x^3 = 3x^2 + 3x + 1, whose cubic terms cancel, in closed form', () => {
-      const solutions = solve('(x+1)^3 - x^3', 'x');
+      const solutions = setRoots(solve('(x+1)^3 - x^3', 'x'), true);
       expect(solutions).toHaveLength(2);
       const imags: number[] = [];
       for (const s of solutions) {
@@ -151,9 +159,7 @@ describe('solve', () => {
     });
 
     it('reports x^3 - x^3, whose terms cancel, as all reals', () => {
-      expect(solve('x^3 - x^3', 'x')).toEqual([
-        { value: Number.POSITIVE_INFINITY, multiplicity: Number.POSITIVE_INFINITY },
-      ]);
+      expect(solve('x^3 - x^3', 'x')).toEqual({ kind: 'allReals' });
     });
   });
 
@@ -172,7 +178,7 @@ describe('solve', () => {
         const planted = [...roots].sort((a, b) => a - b);
         const equation = planted.map((r) => `(x - (${r}))`).join('*');
 
-        const found = solve(equation, 'x')
+        const found = setRoots(solve(equation, 'x'), true)
           .map((s) => s.value as number)
           .sort((a, b) => a - b);
 
@@ -185,21 +191,25 @@ describe('solve', () => {
     });
 
     it.each([
-      ['cos(x) - x', 0.7390851332151607],
-      ['x*exp(x) - 1', 0.5671432904097838],
-      ['x^3 + x - 1', 0.6823278038280193],
-    ])('solves %s in auto mode: the root satisfies |f(r)| < 1e-9', (equation, reference) => {
-      const solutions = solve(equation, 'x');
-      expect(solutions.length).toBeGreaterThan(0);
-      const real = solutions.map((s) => s.value as number).filter(Number.isFinite);
-      expect(real.some((r) => Math.abs(r - reference) < 1e-8)).toBe(true);
-      for (const r of real) {
-        expect(residual(equation, r)).toBeLessThan(1e-9);
-      }
-    });
+      ['cos(x) - x', 0.7390851332151607, false],
+      ['x*exp(x) - 1', 0.5671432904097838, false],
+      // A cubic has a closed form: its set is complete (one real root, a complex pair)
+      ['x^3 + x - 1', 0.6823278038280193, true],
+    ])(
+      'solves %s in auto mode: the root satisfies |f(r)| < 1e-9',
+      (equation, reference, complete) => {
+        const solutions = setRoots(solve(equation, 'x'), complete);
+        expect(solutions.length).toBeGreaterThan(0);
+        const real = solutions.flatMap((s) => (typeof s.value === 'number' ? [s.value] : []));
+        expect(real.some((r) => Math.abs(r - reference) < 1e-8)).toBe(true);
+        for (const r of real) {
+          expect(residual(equation, r)).toBeLessThan(1e-9);
+        }
+      },
+    );
 
     it('solves 1/x - 2 = 0, which is singular at the default guess 0', () => {
-      const [only, ...rest] = solve('1/x - 2', 'x');
+      const [only, ...rest] = setRoots(solve('1/x - 2', 'x'), false);
       expect(rest).toHaveLength(0);
       expect(only?.value as number).toBeCloseTo(0.5, 9);
     });
@@ -207,7 +217,7 @@ describe('solve', () => {
 
   describe('non-finite probes (me-core-02)', () => {
     it('solves ln(x) = 0 to x = 1 instead of returning NaN', () => {
-      const solutions = solve('ln(x)', 'x');
+      const solutions = setRoots(solve('ln(x)', 'x'), false);
       expect(solutions.length).toBeGreaterThan(0);
       for (const s of solutions) {
         expect(Number.isFinite(s.value as number)).toBe(true);
@@ -218,13 +228,13 @@ describe('solve', () => {
 
   describe('fallback outside the domain of the initial guess (me-core-03)', () => {
     it('solves 1/x - 2 = 0 although f is undefined at the default guess 0', () => {
-      const solutions = solve('1/x - 2', 'x');
+      const solutions = setRoots(solve('1/x - 2', 'x'), false);
       expect(solutions).toHaveLength(1);
       expect(solutions[0]?.value).toBeCloseTo(0.5, 10);
     });
 
     it('solves 1/x - 2 = 0 by the forced numerical method from guess 0', () => {
-      const solutions = solve('1/x - 2', 'x', { method: 'numerical' });
+      const solutions = setRoots(solve('1/x - 2', 'x', { method: 'numerical' }), false);
       expect(solutions).toHaveLength(1);
       expect(solutions[0]?.value).toBeCloseTo(0.5, 10);
     });
@@ -232,19 +242,19 @@ describe('solve', () => {
 
   describe('equation syntax (me-core-05)', () => {
     it('accepts a double-equals equation', () => {
-      const solutions = solve('x == 2', 'x');
+      const solutions = setRoots(solve('x == 2', 'x'), true);
       expect(solutions).toHaveLength(1);
       expect(solutions[0]?.value).toBeCloseTo(2, 10);
     });
 
     it('keeps the full right-hand side of a single equation', () => {
-      const solutions = solve('2*x = 3 + 1', 'x');
+      const solutions = setRoots(solve('2*x = 3 + 1', 'x'), true);
       expect(solutions).toHaveLength(1);
       expect(solutions[0]?.value).toBeCloseTo(2, 10);
     });
 
     it('solves an equation passed as a relational AST node', () => {
-      const roots = solve(parseRelationSystem('x^2 = 9')[0]!, 'x')
+      const roots = setRoots(solve(parseRelationSystem('x^2 = 9')[0]!, 'x'), true)
         .map((s) => s.value as number)
         .sort((a, b) => a - b);
       expect(roots).toHaveLength(2);
@@ -262,7 +272,52 @@ describe('solve', () => {
     });
   });
 
+  describe('result shape (me-core-04)', () => {
+    it('reports 0*x = 0 as all reals and 0*x = 1 as no solution, with no sentinel root', () => {
+      expect(solve('0*x = 0', 'x')).toEqual({ kind: 'allReals' });
+      expect(solve('0*x = 1', 'x')).toEqual({ kind: 'none' });
+    });
+
+    it('marks closed-form roots complete: x^2 - 1 = 0 is exactly {-1, 1}', () => {
+      const roots = setRoots(solve('x^2 - 1 = 0', 'x'), true);
+      expect(roots.map((s) => s.value).sort()).toEqual([-1, 1]);
+    });
+
+    it('marks numerically found roots incomplete: x^4 - 10x^3 + 35x^2 - 50x + 24 = (x-1)(x-2)(x-3)(x-4)', () => {
+      const roots = setRoots(solve('x^4 - 10*x^3 + 35*x^2 - 50*x + 24 = 0', 'x'), false)
+        .map((s) => s.value as number)
+        .sort((a, b) => a - b);
+      expect(roots).toHaveLength(4);
+      [1, 2, 3, 4].forEach((r, i) => {
+        expect(roots[i]).toBeCloseTo(r, 8);
+      });
+    });
+
+    it('returns an empty incomplete set for exp(x) = -1 instead of throwing, and traces the failure', () => {
+      const trace = new TraceCollector();
+      expect(solve('exp(x) = -1', 'x', { trace })).toEqual({
+        kind: 'set',
+        roots: [],
+        complete: false,
+      });
+      expect(trace.steps.map((s) => s.ruleId)).toContain('numeric.failed');
+      expect(solve('exp(x) = -1', 'x', { method: 'numerical' })).toEqual({
+        kind: 'set',
+        roots: [],
+        complete: false,
+      });
+    });
+
+    it('returns an empty incomplete set when the equation has no derivative rule (x! = 6)', () => {
+      expect(solve('x! = 6', 'x')).toEqual({ kind: 'set', roots: [], complete: false });
+    });
+  });
+
   describe('solveInRange', () => {
+    it('returns no roots instead of throwing when the equation has no derivative rule', () => {
+      expect(solveInRange('floor(x) - 0.5', 'x', 0, 3, 3)).toEqual([]);
+    });
+
     it('finds multiple solutions for sin(x) in [0, 2π]', () => {
       const solutions = solveInRange('sin(x)', 'x', 0, 2 * Math.PI, 20);
 
@@ -276,12 +331,16 @@ describe('solve', () => {
 
       expect(hasZero || hasPi).toBe(true);
     });
+
+    it('returns no solutions for exp(x) + 1, where no start converges', () => {
+      expect(solveInRange('exp(x) + 1', 'x', -2, 2, 4)).toEqual([]);
+    });
   });
 
   describe('step tracing (opt-in)', () => {
     it('emits quadratic trace events with before/after ASTs', () => {
       const trace = new TraceCollector();
-      const solutions = solve('x^2 - 4', 'x', { trace });
+      const solutions = setRoots(solve('x^2 - 4', 'x', { trace }), true);
 
       const ids = trace.steps.map((s) => s.ruleId);
       expect(ids).toContain('quadratic.coefficients');

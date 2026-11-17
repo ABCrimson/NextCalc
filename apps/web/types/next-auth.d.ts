@@ -12,9 +12,10 @@ declare module 'next-auth' {
   interface Session {
     user: {
       id: string;
-      email: string;
-      name: string;
-      image: string;
+      // OAuth profiles may omit email, name and image, so they are null when absent.
+      email: string | null;
+      name: string | null;
+      image: string | null;
       role: UserRole;
     };
   }

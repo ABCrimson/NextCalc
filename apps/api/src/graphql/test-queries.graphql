@@ -209,19 +209,27 @@ mutation CreateWorksheet($input: CreateWorksheetInput!) {
 #   "input": {
 #     "title": "My New Worksheet",
 #     "description": "This is a test worksheet",
-#     "content": {
-#       "cells": [
-#         {
-#           "type": "HEADING",
-#           "content": "# Welcome to NextCalc"
-#         },
-#         {
-#           "type": "CALCULATION",
-#           "content": "2 + 2",
-#           "result": "4"
-#         }
-#       ]
-#     },
+#     "content": [
+#       {
+#         "id": "cell-1",
+#         "kind": "text",
+#         "content": "# Welcome to NextCalc",
+#         "createdAt": 1763251200000,
+#         "updatedAt": 1763251200000
+#       },
+#       {
+#         "id": "cell-2",
+#         "kind": "math",
+#         "input": "2 + 2",
+#         "result": "4",
+#         "latex": null,
+#         "variables": [],
+#         "status": "success",
+#         "errorMessage": null,
+#         "createdAt": 1763251200000,
+#         "updatedAt": 1763251200000
+#       }
+#     ],
 #     "visibility": "PRIVATE"
 #   }
 # }
@@ -352,7 +360,7 @@ query GetCalculationHistory($limit: Int = 50, $offset: Int = 0) {
 }
 
 # Save calculation to history
-mutation SaveCalculation($input: CalculationInput!) {
+mutation SaveCalculation($input: SaveCalculationInput!) {
   saveCalculation(input: $input) {
     id
     expression

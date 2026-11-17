@@ -10,7 +10,7 @@ import {
   useMessages,
   useTranslations,
 } from 'next-intl';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -124,8 +124,6 @@ function isUnitConverterKey(messages: unknown, key: string): key is UnitConverte
 export interface CategoryDef {
   /** Unicode emoji used as a visual icon */
   readonly icon: string;
-  /** Tailwind accent color class for the active category chip */
-  readonly accentClass: string;
   readonly units: readonly UnitDef[];
   readonly commonConversions: ReadonlyArray<{ from: string; to: string; label: string }>;
   /** Number of reference facts, read from `unitConverter.facts.<category>.<index>` */
@@ -157,7 +155,6 @@ const POUND_FORCE = POUND * 9.80665;
 export const CATEGORIES: Record<CategoryKey, CategoryDef> = {
   length: {
     icon: '📏',
-    accentClass: 'bg-blue-500/20 text-blue-300 border-blue-500/40 hover:bg-blue-500/30',
     units: [
       { name: 'nanometer', id: 'nanometer', symbol: 'nm', toSI: 1e-9, searchTerms: ['nm', 'nano'] },
       {
@@ -206,7 +203,6 @@ export const CATEGORIES: Record<CategoryKey, CategoryDef> = {
 
   mass: {
     icon: '⚖️',
-    accentClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30',
     units: [
       { name: 'milligram', id: 'milligram', symbol: 'mg', toSI: 1e-6, searchTerms: ['mg'] },
       { name: 'gram', id: 'gram', symbol: 'g', toSI: 1e-3, searchTerms: ['g', 'grams'] },
@@ -246,7 +242,6 @@ export const CATEGORIES: Record<CategoryKey, CategoryDef> = {
 
   temperature: {
     icon: '🌡️',
-    accentClass: 'bg-rose-500/20 text-rose-300 border-rose-500/40 hover:bg-rose-500/30',
     units: [
       // Kelvin is the SI base: K = K × 1
       { name: 'kelvin', id: 'kelvin', symbol: 'K', toSI: 1, searchTerms: ['k', 'kelvin'] },
@@ -282,7 +277,6 @@ export const CATEGORIES: Record<CategoryKey, CategoryDef> = {
 
   volume: {
     icon: '🧴',
-    accentClass: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40 hover:bg-cyan-500/30',
     units: [
       {
         name: 'milliliter',
@@ -347,7 +341,6 @@ export const CATEGORIES: Record<CategoryKey, CategoryDef> = {
 
   area: {
     icon: '⬜',
-    accentClass: 'bg-amber-500/20 text-amber-300 border-amber-500/40 hover:bg-amber-500/30',
     units: [
       {
         name: 'sq millimeter',
@@ -419,7 +412,6 @@ export const CATEGORIES: Record<CategoryKey, CategoryDef> = {
 
   speed: {
     icon: '🚀',
-    accentClass: 'bg-orange-500/20 text-orange-300 border-orange-500/40 hover:bg-orange-500/30',
     units: [
       {
         name: 'meter/second',
@@ -475,7 +467,6 @@ export const CATEGORIES: Record<CategoryKey, CategoryDef> = {
 
   time: {
     icon: '⏱️',
-    accentClass: 'bg-purple-500/20 text-purple-300 border-purple-500/40 hover:bg-purple-500/30',
     units: [
       {
         name: 'millisecond',
@@ -509,7 +500,6 @@ export const CATEGORIES: Record<CategoryKey, CategoryDef> = {
 
   data: {
     icon: '💾',
-    accentClass: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40 hover:bg-indigo-500/30',
     units: [
       { name: 'bit', id: 'bit', symbol: 'b', toSI: 1, searchTerms: ['b', 'bit'] },
       { name: 'byte', id: 'byte', symbol: 'B', toSI: 8, searchTerms: ['B', 'byte'] },
@@ -575,7 +565,6 @@ export const CATEGORIES: Record<CategoryKey, CategoryDef> = {
 
   pressure: {
     icon: '🔵',
-    accentClass: 'bg-sky-500/20 text-sky-300 border-sky-500/40 hover:bg-sky-500/30',
     units: [
       { name: 'pascal', id: 'pascal', symbol: 'Pa', toSI: 1, searchTerms: ['pa', 'pascal'] },
       {
@@ -633,7 +622,6 @@ export const CATEGORIES: Record<CategoryKey, CategoryDef> = {
 
   energy: {
     icon: '⚡',
-    accentClass: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40 hover:bg-yellow-500/30',
     units: [
       { name: 'joule', id: 'joule', symbol: 'J', toSI: 1, searchTerms: ['j', 'joule'] },
       {
@@ -704,7 +692,6 @@ export const CATEGORIES: Record<CategoryKey, CategoryDef> = {
 
   force: {
     icon: '💪',
-    accentClass: 'bg-red-500/20 text-red-300 border-red-500/40 hover:bg-red-500/30',
     units: [
       { name: 'newton', id: 'newton', symbol: 'N', toSI: 1, searchTerms: ['n', 'newton'] },
       {
@@ -748,7 +735,6 @@ export const CATEGORIES: Record<CategoryKey, CategoryDef> = {
 
   angle: {
     icon: '📐',
-    accentClass: 'bg-teal-500/20 text-teal-300 border-teal-500/40 hover:bg-teal-500/30',
     units: [
       {
         name: 'degree',
@@ -966,10 +952,10 @@ function CategoryChip({ categoryKey, category, isActive, onSelect }: CategoryChi
       aria-pressed={isActive}
       aria-label={t('categoryAria', { category: label })}
       className={cn(
-        'flex flex-col items-center gap-1 rounded-lg border px-2 py-2 text-xs font-medium transition-all duration-150',
+        'flex flex-col items-center gap-1 rounded-lg border px-2 py-2 text-xs font-medium transition-colors duration-150',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
         isActive
-          ? cn(category.accentClass, 'ring-1 ring-current')
+          ? 'border-foreground bg-muted text-foreground'
           : 'border-border bg-background text-muted-foreground hover:bg-muted',
       )}
     >
@@ -987,7 +973,6 @@ function CategoryChip({ categoryKey, category, isActive, onSelect }: CategoryChi
 }
 
 interface UnitSelectProps {
-  id: string;
   label: string;
   /** Which side of the conversion the field belongs to; selects its accessible names */
   side: 'from' | 'to';
@@ -999,7 +984,6 @@ interface UnitSelectProps {
 }
 
 function UnitSelect({
-  id,
   label,
   side,
   units,
@@ -1010,6 +994,7 @@ function UnitSelect({
 }: UnitSelectProps) {
   const t = useTranslations('unitConverter');
   const locale = useLocale();
+  const id = useId();
   const filtered = useMemo(() => {
     if (!search.trim()) return units;
     const q = search.toLocaleLowerCase(locale);
@@ -1024,7 +1009,7 @@ function UnitSelect({
 
   return (
     <div className="space-y-2">
-      <Label htmlFor={`search-${id}`} className="text-sm font-semibold text-foreground">
+      <Label htmlFor={`${id}-search`} className="text-sm font-semibold text-foreground">
         {label}
       </Label>
       <div className="relative">
@@ -1033,7 +1018,7 @@ function UnitSelect({
           aria-hidden="true"
         />
         <Input
-          id={`search-${id}`}
+          id={`${id}-search`}
           type="text"
           placeholder={t('searchPlaceholder')}
           value={search}
@@ -1077,6 +1062,7 @@ function UnitSelect({
 
 export function UnitConverter() {
   const t = useTranslations('unitConverter');
+  const uid = useId();
   const unitConverterMessages = useMessages().unitConverter;
   const format = useFormatter();
   const [category, setCategory] = useState<CategoryKey>('length');
@@ -1197,11 +1183,11 @@ export function UnitConverter() {
 
         {/* Value input */}
         <div className="space-y-1.5">
-          <Label htmlFor="unit-value" className="text-sm font-semibold text-foreground">
+          <Label htmlFor={`${uid}-value`} className="text-sm font-semibold text-foreground">
             {t('value')}
           </Label>
           <Input
-            id="unit-value"
+            id={`${uid}-value`}
             type="number"
             step="any"
             value={inputValue}
@@ -1219,7 +1205,6 @@ export function UnitConverter() {
         {/* From / Swap / To */}
         <div className="grid md:grid-cols-[1fr_auto_1fr] gap-3 items-start">
           <UnitSelect
-            id="from-unit"
             label={t('from')}
             side="from"
             units={units}
@@ -1254,7 +1239,6 @@ export function UnitConverter() {
           </div>
 
           <UnitSelect
-            id="to-unit"
             label={t('to')}
             side="to"
             units={units}
@@ -1268,14 +1252,14 @@ export function UnitConverter() {
         {/* Result */}
         {result !== null && (
           <section
-            className="rounded-lg border-2 border-primary/20 bg-linear-to-br/oklab from-primary/5 to-primary/10 p-5"
+            className="rounded-lg border border-border bg-muted p-5"
             aria-label={t('resultAria')}
             aria-live="polite"
           >
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1">
               {t('result')}
             </p>
-            <p className="text-3xl font-mono break-all text-primary">
+            <p className="text-3xl font-mono break-all text-foreground">
               {result}
               <span className="ml-2 text-xl">{toDef.symbol}</span>
             </p>
@@ -1310,7 +1294,7 @@ export function UnitConverter() {
                   size="sm"
                   onClick={() => applyCommonConversion(conv.from, conv.to)}
                   className="font-mono text-xs h-8 justify-start px-2"
-                  aria-label={t('commonSetAria', {
+                  title={t('commonSetAria', {
                     from: displayName(conv.from),
                     to: displayName(conv.to),
                   })}
@@ -1340,7 +1324,7 @@ export function UnitConverter() {
                       'text-muted-foreground hover:bg-muted hover:text-foreground transition-colors',
                       'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring',
                     )}
-                    aria-label={t('restoreAria', { from: item.fromLabel, to: item.toLabel })}
+                    title={t('restoreAria', { from: item.fromLabel, to: item.toLabel })}
                   >
                     <span>{item.fromLabel}</span>
                     <span className="mx-1.5 text-muted-foreground/50">→</span>

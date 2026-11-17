@@ -454,7 +454,7 @@ describe('ComputerAlgebraSystem', () => {
       factorsTo('x^3 - x^2 + x - 1', '(x - 1) * (x^2 + 1)');
       factorsTo('x^2 - x', 'x * (x - 1)');
       factorsTo('6*x^2 - 5*x + 1', '(3*x - 1) * (2*x - 1)');
-      expect(astToString(cas.factor('-x^2 + 4', 'x'))).toBe('((-1 * (x + 2)) * (x - 2))');
+      expect(astToString(cas.factor('-x^2 + 4', 'x'))).toBe('((-(x + 2)) * (x - 2))');
       factorsTo('x^5 - x^4', 'x^4 * (x - 1)');
     });
 

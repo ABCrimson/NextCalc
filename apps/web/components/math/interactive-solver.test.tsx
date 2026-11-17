@@ -167,7 +167,7 @@ describe('InteractiveSolver submission and hint state', () => {
     render(<InteractiveSolver problem={problem} onSubmitAnswer={onSubmitAnswer} isSubmitting />);
     const area = screen.getByLabelText('Answer input area');
     fireEvent.change(area, { target: { value: '2x' } });
-    const submit = screen.getByRole('button', { name: 'Check answer' });
+    const submit = screen.getByRole('button', { name: /checking/i });
     expect(submit).toBeDisabled();
     expect(submit).toHaveAttribute('aria-busy', 'true');
     fireEvent.click(submit);
@@ -178,13 +178,16 @@ describe('InteractiveSolver submission and hint state', () => {
   it('enables the submit button when not submitting', () => {
     render(<InteractiveSolver problem={problem} />);
     fireEvent.change(screen.getByLabelText('Answer input area'), { target: { value: '2x' } });
-    expect(screen.getByRole('button', { name: 'Check answer' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /Check Answer/ })).toBeEnabled();
   });
 
   it('disables every hint button and Alt+H while hintPending', () => {
     const onRequestHint = vi.fn();
     render(<InteractiveSolver problem={problem} onRequestHint={onRequestHint} hintPending />);
-    expect(screen.getByRole('button', { name: 'Reveal hint 1' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Reveal Hint' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Reveal Hint' })).toHaveAccessibleDescription(
+      'Reveal hint 1',
+    );
     fireEvent.keyDown(screen.getByLabelText('Answer input area'), { code: 'KeyH', altKey: true });
     expect(onRequestHint).not.toHaveBeenCalled();
   });

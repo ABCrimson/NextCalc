@@ -29,6 +29,28 @@ function setCell(matrix: 'A' | 'B', row: number, col: number, value: number) {
   });
 }
 
+describe('MatrixPanel operation button names', () => {
+  // The name is the visible text (a superscript counts as its own word) followed by a
+  // visually hidden description, so speech input can use what is on screen (WCAG 2.5.3).
+  it('starts every operation button name with its visible text (WCAG 2.5.3)', () => {
+    render(<MatrixPanel />);
+    for (const name of [
+      'Reset to Identity',
+      'A + B Add matrix A and B',
+      'A − B Subtract matrix B from A',
+      'A × B Multiply matrix A and B',
+      'A T Transpose matrix A',
+      'B T Transpose matrix B',
+      'det(A) Calculate determinant of A',
+      'det(B) Calculate determinant of B',
+      'A -1 Calculate inverse of A',
+      'B -1 Calculate inverse of B',
+    ]) {
+      expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    }
+  });
+});
+
 describe('MatrixPanel per-matrix dimensions', () => {
   it('multiplies a 2x3 by a 3x2', async () => {
     const user = userEvent.setup();
@@ -140,8 +162,8 @@ function fillMatrix(label: 'A' | 'B', data: number[][]) {
 }
 
 /** The rows of the displayed result matrix, read from its grid. */
-function readResult(): number[][] {
-  const group = screen.getByRole('group', { name: /result matrix/i });
+function readResult(name: string | RegExp = /result matrix/i): number[][] {
+  const group = screen.getByRole('group', { name });
   const cells = within(group)
     .getAllByText(/\d/)
     .map((c) => Number(c.textContent));
@@ -228,8 +250,9 @@ describe('MatrixPanel QR(A) (unmocked engine)', () => {
       fillMatrix('A', a);
 
       await user.click(screen.getByText('QR(A)'));
-      await screen.findByRole('group', { name: /result matrix/i });
-      const shown = readResult();
+      await screen.findByRole('group', { name: 'Result matrix Q' });
+      const shown = readResult('Result matrix Q');
+      const shownR = readResult('Result matrix R');
       expect(shown).toHaveLength(m);
       for (const row of shown) expect(row).toHaveLength(m);
 
@@ -250,6 +273,7 @@ describe('MatrixPanel QR(A) (unmocked engine)', () => {
         });
       R.toArray().forEach((row, i) => {
         row.forEach((v, j) => {
+          expect(Math.abs(v - (shownR[i]?.[j] ?? Number.NaN))).toBeLessThan(5e-5);
           if (i > j) expect(Math.abs(v)).toBeLessThan(1e-9);
         });
       });
@@ -286,7 +310,7 @@ describe('MatrixPanel condition number (unmocked engine)', () => {
     await user.click(screen.getByText('κ(A)'));
 
     const region = await screen.findByRole('region', { name: 'Result' });
-    expect(within(region).getByText('1.00000000')).toBeTruthy();
+    expect(within(region).getByText('1')).toBeTruthy();
   });
 });
 
@@ -320,5 +344,226 @@ describe('MatrixPanel copy feedback timer', () => {
       setSpy.mockRestore();
       clearSpy.mockRestore();
     }
+  });
+});
+
+describe('MatrixPanel eigenvalues (unmocked engine)', () => {
+  it('shows both eigenvalues of maximal modulus for [[0,1],[1,0]]', async () => {
+    const user = userEvent.setup();
+    render(<MatrixPanel />);
+    fillMatrix('A', [
+      [0, 1],
+      [1, 0],
+    ]);
+
+    await user.click(screen.getByText('λ(A)'));
+
+    const region = await screen.findByRole('region', { name: 'Result' });
+    expect(within(region).getByText('λ = 1, -1')).toBeTruthy();
+  });
+
+  it('shows the complex pair of [[0,-1],[1,0]] as ±i', async () => {
+    const user = userEvent.setup();
+    render(<MatrixPanel />);
+    fillMatrix('A', [
+      [0, -1],
+      [1, 0],
+    ]);
+
+    await user.click(screen.getByText('λ(A)'));
+
+    const region = await screen.findByRole('region', { name: 'Result' });
+    expect(within(region).getByText('λ = 0 + 1i, 0 - 1i')).toBeTruthy();
+  });
+
+  it('shows the single dominant eigenvalue 5 of [[4,1],[2,3]]', async () => {
+    const user = userEvent.setup();
+    render(<MatrixPanel />);
+    fillMatrix('A', [
+      [4, 1],
+      [2, 3],
+    ]);
+
+    await user.click(screen.getByText('λ(A)'));
+
+    const region = await screen.findByRole('region', { name: 'Result' });
+    expect(within(region).getByText('λ = 5')).toBeTruthy();
+  });
+});
+
+describe('MatrixPanel result kinds (unmocked engine)', () => {
+  const product = (x: number[][], y: number[][]) =>
+    x.map((row) => y[0]?.map((_, j) => row.reduce((s, v, k) => s + v * (y[k]?.[j] ?? 0), 0)) ?? []);
+
+  it('shows both Q and R for the QR of a 2x2 matrix', async () => {
+    const user = userEvent.setup();
+    render(<MatrixPanel />);
+    const a = [
+      [1, 2],
+      [3, 4],
+    ];
+    fillMatrix('A', a);
+
+    await user.click(screen.getByText('QR(A)'));
+    await screen.findByRole('group', { name: 'Result matrix Q' });
+
+    const q = readResult('Result matrix Q');
+    const r = readResult('Result matrix R');
+    product(q, r).forEach((row, i) => {
+      row.forEach((v, j) => {
+        expect(v).toBeCloseTo(a[i]?.[j] ?? Number.NaN, 3);
+      });
+    });
+    expect(Math.abs(r[1]?.[0] ?? 1)).toBeLessThan(1e-9);
+  });
+
+  it('shows P, L and U for the LU of a matrix, with PA = LU', async () => {
+    const user = userEvent.setup();
+    render(<MatrixPanel />);
+    const a = [
+      [1, 2],
+      [3, 4],
+    ];
+    fillMatrix('A', a);
+
+    await user.click(screen.getByText('LU(A)'));
+    await screen.findByRole('group', { name: 'Result matrix U' });
+
+    const p = readResult('Result matrix P');
+    const l = readResult('Result matrix L');
+    const u = readResult('Result matrix U');
+    const pa = product(p, a);
+    product(l, u).forEach((row, i) => {
+      row.forEach((v, j) => {
+        expect(v).toBeCloseTo(pa[i]?.[j] ?? Number.NaN, 3);
+      });
+    });
+  });
+
+  it('lists the single null-space vector of [[1,2],[2,4]]', async () => {
+    const user = userEvent.setup();
+    render(<MatrixPanel />);
+    fillMatrix('A', [
+      [1, 2],
+      [2, 4],
+    ]);
+
+    await user.click(screen.getByText('null(A)'));
+
+    const items = await screen.findAllByRole('listitem');
+    expect(items).toHaveLength(1);
+    const [x = Number.NaN, y = Number.NaN] = within(items[0] as HTMLElement)
+      .getAllByText(/\d/)
+      .filter((c) => c.classList.contains('font-mono'))
+      .map((c) => Number(c.textContent));
+    expect(x + 2 * y).toBeCloseTo(0, 3);
+    expect(Math.abs(x) + Math.abs(y)).toBeGreaterThan(0.1);
+  });
+
+  it('lists both null-space vectors of a rank-1 3x3 matrix', async () => {
+    const user = userEvent.setup();
+    render(<MatrixPanel />);
+    fillMatrix('A', [
+      [1, 2, 3],
+      [2, 4, 6],
+      [3, 6, 9],
+    ]);
+
+    await user.click(screen.getByText('null(A)'));
+
+    const items = await screen.findAllByRole('listitem');
+    expect(items).toHaveLength(2);
+    for (const item of items) {
+      const [x = Number.NaN, y = Number.NaN, z = Number.NaN] = within(item)
+        .getAllByText(/\d/)
+        .filter((c) => c.classList.contains('font-mono'))
+        .map((c) => Number(c.textContent));
+      expect(x + 2 * y + 3 * z).toBeCloseTo(0, 3);
+    }
+  });
+
+  it('says the null space is trivial in words, not as a zero scalar', async () => {
+    const user = userEvent.setup();
+    render(<MatrixPanel />);
+
+    await user.click(screen.getByText('null(A)'));
+
+    expect(await screen.findByText('Nullspace: trivial (only the zero vector)')).toBeTruthy();
+    expect(screen.queryByText('0.00000000')).toBeNull();
+    expect(screen.queryByRole('listitem')).toBeNull();
+  });
+
+  it('says the column space is empty for the zero matrix', async () => {
+    const user = userEvent.setup();
+    render(<MatrixPanel />);
+    await user.click(screen.getAllByText('Preset')[0] as HTMLElement);
+    await user.click(await screen.findByRole('menuitem', { name: /zero matrix/i }));
+
+    await user.click(screen.getByText('col(A)'));
+
+    expect(await screen.findByText('Column space: empty')).toBeTruthy();
+  });
+
+  it('shows the determinant of [[1,2],[3,4]] as -2', async () => {
+    const user = userEvent.setup();
+    render(<MatrixPanel />);
+    fillMatrix('A', [
+      [1, 2],
+      [3, 4],
+    ]);
+
+    await user.click(screen.getByRole('button', { name: /determinant of a/i }));
+
+    const region = await screen.findByRole('region', { name: 'Result' });
+    expect(within(region).getByText('-2')).toBeTruthy();
+    expect(within(region).queryByText('-2.00000000')).toBeNull();
+  });
+
+  it('shows the LaTeX source of a result in a code element', async () => {
+    const user = userEvent.setup();
+    render(<MatrixPanel />);
+
+    await user.click(screen.getByRole('button', { name: /transpose matrix a/i }));
+    await screen.findByRole('group', { name: /result matrix/i });
+
+    const code = document.querySelector('details code');
+    expect(code?.textContent).toBe(
+      String.raw`A^{T} = \begin{bmatrix} 1 & 0 \\ 0 & 1 \end{bmatrix}`,
+    );
+  });
+
+  it('copies both factors of a QR result, each named', async () => {
+    const user = userEvent.setup();
+    render(<MatrixPanel />);
+    fillMatrix('A', [
+      [1, 2],
+      [3, 4],
+    ]);
+
+    await user.click(screen.getByText('QR(A)'));
+    await screen.findByRole('group', { name: 'Result matrix Q' });
+    await user.click(screen.getByRole('button', { name: /result options/i }));
+    await user.click(await screen.findByRole('menuitem', { name: /copy to clipboard/i }));
+
+    const copied = await navigator.clipboard.readText();
+    const { Q, R } = new Matrix([
+      [1, 2],
+      [3, 4],
+    ]).qrDecomposition();
+    const rows = (m: Matrix) =>
+      m
+        .toArray()
+        .map((row) => row.join('\t'))
+        .join('\n');
+    expect(copied).toBe(`Q\n${rows(Q)}\n\nR\n${rows(R)}`);
+  });
+
+  it('documents LU as PA = LU in the help text', async () => {
+    const user = userEvent.setup();
+    render(<MatrixPanel />);
+    await user.click(screen.getByText(matrixPanelMessages.help.title));
+    const help = screen.getByText(matrixPanelMessages.help.title).closest('details');
+    expect(help?.textContent).toContain('PA = LU');
+    expect(help?.textContent).not.toContain('A = PLU');
   });
 });

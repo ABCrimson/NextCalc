@@ -118,12 +118,60 @@ describe('Fast Fourier Transform (FFT)', () => {
     expect(peaks[1]?.frequency).toBeCloseTo(120, 0);
   });
 
-  it('should zero-pad to power of two', () => {
-    const signal = [1, 2, 3, 4, 5];
-    const result = fft(signal);
+  it('returns N bins for N = 5', () => {
+    const result = fft([1, 2, 3, 4, 5]);
+    expect(result.magnitude.length).toBe(5);
+    expect(result.frequencies).toHaveLength(5);
+  });
 
-    // Should pad to 8 (next power of 2)
+  it('zero-pads to exactly padTo when asked', () => {
+    const result = fft([1, 2, 3, 4, 5], 8, { padTo: 8 });
     expect(result.magnitude.length).toBe(8);
+    expect(result.frequencies[1]).toBeCloseTo(1, 12);
+    const reference = dft([1, 2, 3, 4, 5, 0, 0, 0]);
+    for (let k = 0; k < 8; k++) {
+      expect(result.real[k]).toBeCloseTo(reference[k]!.real, 9);
+      expect(result.imag[k]).toBeCloseTo(reference[k]!.imag, 9);
+    }
+  });
+
+  it('rejects a padTo below N or not an integer', () => {
+    const x = [1, 2, 3, 4, 5];
+    expect(() => fft(x, 1, { padTo: 4 })).toThrow(RangeError);
+    expect(() => fft(x, 1, { padTo: 6.5 })).toThrow(RangeError);
+    expect(() => fft(x, 1, { padTo: Number.NaN })).toThrow(RangeError);
+  });
+
+  describe('length N = 1000 (not a power of two)', () => {
+    const x = Array.from({ length: 1000 }, (_, k) => Math.sin(0.37 * k) + 0.1 * (k % 7));
+
+    it('returns exactly 1000 bins spaced sampleRate / 1000', () => {
+      const result = fft(x, 1000);
+      expect(result.real).toHaveLength(1000);
+      expect(result.frequencies).toHaveLength(1000);
+      expect(result.frequencies[1]).toBeCloseTo(1, 12);
+    });
+
+    it('equals the direct DFT bin by bin to 1e-9 of the peak magnitude', () => {
+      const result = fft(x);
+      const reference = dft(x);
+      const peak = Math.max(...reference.map((c) => Math.hypot(c.real, c.imag)));
+      for (let k = 0; k < 1000; k++) {
+        expect(Math.abs(result.real[k]! - reference[k]!.real)).toBeLessThanOrEqual(1e-9 * peak);
+        expect(Math.abs(result.imag[k]! - reference[k]!.imag)).toBeLessThanOrEqual(1e-9 * peak);
+      }
+    });
+
+    it('round-trips to length 1000 within 1e-10', () => {
+      const spectrum = fft(x);
+      const back = ifft(spectrum.real, spectrum.imag);
+      expect(back).toHaveLength(1000);
+      expect(arraysApproxEqual(back, x, 1e-10)).toBe(true);
+    });
+
+    it('throws RangeError for padTo = 999', () => {
+      expect(() => fft(x, 1, { padTo: 999 })).toThrow(RangeError);
+    });
   });
 
   it('should handle empty input', () => {
@@ -182,9 +230,8 @@ describe('Inverse Fast Fourier Transform (IFFT)', () => {
     const spectrum = fft(signal);
     const reconstructed = ifft(spectrum.real, spectrum.imag);
 
-    // Trim to original length (FFT may have padded)
-    const trimmed = reconstructed.slice(0, signal.length);
-    expect(arraysApproxEqual(trimmed, signal, 1e-10)).toBe(true);
+    expect(reconstructed).toHaveLength(signal.length);
+    expect(arraysApproxEqual(reconstructed, signal, 1e-10)).toBe(true);
   });
 
   it('should throw on mismatched array lengths', () => {
@@ -392,6 +439,10 @@ describe('Window Functions', () => {
 // ============================================================================
 
 describe('Power Spectral Density', () => {
+  it('throws on an empty signal', () => {
+    expect(() => powerSpectralDensity([], 100)).toThrow('Input signal cannot be empty');
+  });
+
   it('should compute PSD', () => {
     const signal = generateSine(10, 100, 1);
     const psd = powerSpectralDensity(signal, 100, 'hann');
@@ -409,6 +460,14 @@ describe('Power Spectral Density', () => {
 
     // Should be approximately equal (scaling factors may differ)
     expect(psd.totalPower).toBeGreaterThan(0);
+  });
+
+  it('uses the exact length: N = 100 gives 51 bins spaced sampleRate / 100', () => {
+    const psd = powerSpectralDensity(new Array(100).fill(1), 100);
+    expect(psd.frequencies).toHaveLength(51);
+    expect(psd.psd).toHaveLength(51);
+    expect(psd.frequencies[1]).toBeCloseTo(1, 12);
+    expect(psd.frequencies[50]).toBeCloseTo(50, 12);
   });
 
   it('should return only positive frequencies', () => {
@@ -683,22 +742,20 @@ describe('FFT twiddle cache (me-numeric-53)', () => {
 });
 
 describe('FFT round trip (property)', () => {
-  it('ifft(fft(x)) reproduces x to 1e-9 relative, zero-padded to a power of two', () => {
+  it('ifft(fft(x)) reproduces x to 1e-9 relative at the same length, for lengths 1..300', () => {
     fc.assert(
       fc.property(
-        fc.array(fc.double({ min: -1e3, max: 1e3, noNaN: true }), { minLength: 1, maxLength: 64 }),
+        fc.array(fc.double({ min: -1e3, max: 1e3, noNaN: true }), { minLength: 1, maxLength: 300 }),
         (x) => {
           const spectrum = fft(x);
           const back = ifft(spectrum.real, spectrum.imag);
           const scale = Math.max(1, ...x.map(Math.abs));
-          expect(back.length).toBe(nextPow2(x.length));
+          expect(spectrum.real.length).toBe(x.length);
+          expect(back.length).toBe(x.length);
           for (let i = 0; i < x.length; i++) {
             expect(Math.abs((back[i] ?? Number.NaN) - (x[i] ?? 0))).toBeLessThanOrEqual(
               1e-9 * scale,
             );
-          }
-          for (let i = x.length; i < back.length; i++) {
-            expect(Math.abs(back[i] ?? Number.NaN)).toBeLessThanOrEqual(1e-9 * scale);
           }
         },
       ),
@@ -706,9 +763,3 @@ describe('FFT round trip (property)', () => {
     );
   });
 });
-
-function nextPow2(n: number): number {
-  let p = 1;
-  while (p < n) p *= 2;
-  return p;
-}

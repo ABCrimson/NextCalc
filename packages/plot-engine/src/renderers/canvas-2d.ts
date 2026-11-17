@@ -9,6 +9,8 @@
  * Limitations vs GPU renderers:
  * - No instanced grid rendering (drawn line-by-line instead)
  * - No vector-field support (throws descriptive error)
+ * - Polar plots get the x = 0 and y = 0 axes, not the GPU renderers' polar grid
+ * - Strict-inequality dash lengths are canvas pixels (CSS pixels on the GPUs)
  * - Lower throughput for high-density plots (>10k points)
  *
  * @module renderers/canvas-2d
@@ -19,7 +21,15 @@ import {
   defaultSamplingConfig,
   splitSampleSegments,
 } from '../sampling/adaptive';
+import {
+  LINE_WIDTHS,
+  type PlotTheme,
+  type ResolvedPlotTheme,
+  resolveTheme,
+  seriesColor,
+} from '../scene/theme';
 import type {
+  AxisConfig,
   Color,
   IRenderer,
   PerformanceMetrics,
@@ -31,6 +41,7 @@ import type {
   RenderBackend,
   Viewport,
 } from '../types/index';
+import { parseColor, type RGBA, rgbaToString } from '../utils/color';
 import { gridLines } from '../utils/grid-lines';
 import {
   combineIntersectionGrids,
@@ -48,12 +59,14 @@ const STRICT_GAP_PX = 6;
 /** Most lines per axis of the grid behind parametric and axis-less relation plots, as in webgl-2d: about ten, as a nice 1/2/5 step allows. */
 const SIMPLE_GRID_LINES = 10;
 
-/** Resolve a Color union to a CSS string */
-function colorToCSS(c: Color | undefined, fallback: string): string {
-  if (!c) return fallback;
-  if (typeof c === 'string') return c;
-  const a = c.a ?? 1;
-  return `rgba(${c.r},${c.g},${c.b},${a})`;
+/** `color` with its alpha scaled by `opacity`. */
+function withOpacity(color: RGBA, opacity: number): RGBA {
+  return { ...color, a: color.a * opacity };
+}
+
+/** CSS colour of series `index`: the user's colour verbatim, else the theme palette's. */
+function seriesCSS(theme: ResolvedPlotTheme, explicit: Color | undefined, index: number): string {
+  return rgbaToString(seriesColor(theme, explicit, index));
 }
 
 export class Canvas2DRenderer implements IRenderer {
@@ -67,6 +80,8 @@ export class Canvas2DRenderer implements IRenderer {
   private pointCount = 0;
   private drawCalls = 0;
   private lastConfig: PlotConfig | null = null;
+  /** Theme of the frame being drawn, resolved once per render(). */
+  private theme: ResolvedPlotTheme = resolveTheme({});
 
   // Adaptive-sample cache for Cartesian y = f(x) functions, keyed by
   // function identity, x-domain, y-span and CSS pixel size (see utils/sample-cache.ts)
@@ -170,27 +185,26 @@ export class Canvas2DRenderer implements IRenderer {
     return this.canvas.height - ((y - vp.yMin) / (vp.yMax - vp.yMin)) * this.canvas.height;
   }
 
-  /** Clear canvas with background color */
-  private clear(bgColor?: string): void {
+  /** Resolves the frame's theme from `config` and clears the canvas to its background. */
+  private beginFrame(config: { readonly theme?: PlotTheme }): void {
+    this.theme = resolveTheme(config);
     const ctx = this.ctx!;
-    ctx.fillStyle = bgColor ?? '#0a0a0a';
+    ctx.fillStyle = rgbaToString(this.theme.background);
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     this.drawCalls++;
   }
 
-  /** Draw grid lines */
+  /** Draw grid lines in `color` (alpha included) */
   private drawGrid(
     vp: Omit<Viewport, 'zMin' | 'zMax'>,
-    gridColor: string,
-    gridOpacity: number,
+    color: RGBA,
     majorStepX: number,
     majorStepY: number,
     maxLines?: number,
   ): void {
     const ctx = this.ctx!;
-    ctx.strokeStyle = gridColor;
-    ctx.globalAlpha = gridOpacity;
-    ctx.lineWidth = 0.5;
+    ctx.strokeStyle = rgbaToString(color);
+    ctx.lineWidth = LINE_WIDTHS.grid;
 
     // Vertical grid lines — batched into a single path for one stroke call
     ctx.beginPath();
@@ -211,15 +225,31 @@ export class Canvas2DRenderer implements IRenderer {
     }
     ctx.stroke();
     this.drawCalls++;
-
-    ctx.globalAlpha = 1;
   }
 
-  /** Draw axes */
-  private drawAxes(vp: Omit<Viewport, 'zMin' | 'zMax'>, color: string): void {
+  /**
+   * Draws the grid of an axis config in its own colour, verbatim, at its
+   * opacity; nothing when the x axis's grid is disabled.
+   */
+  private drawAxisGrid(
+    vp: Omit<Viewport, 'zMin' | 'zMax'>,
+    xAxis: AxisConfig,
+    yAxis: AxisConfig,
+  ): void {
+    if (!xAxis.grid.enabled) return;
+    this.drawGrid(
+      vp,
+      withOpacity(parseColor(xAxis.grid.color), xAxis.grid.opacity),
+      xAxis.grid.majorStep,
+      yAxis.grid.majorStep,
+    );
+  }
+
+  /** Draw the x = 0 and y = 0 axes in the theme's axis colour */
+  private drawAxes(vp: Omit<Viewport, 'zMin' | 'zMax'>): void {
     const ctx = this.ctx!;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = rgbaToString(this.theme.axis);
+    ctx.lineWidth = LINE_WIDTHS.axis;
 
     // X axis (if in viewport)
     if (vp.yMin <= 0 && vp.yMax >= 0) {
@@ -250,42 +280,18 @@ export class Canvas2DRenderer implements IRenderer {
     const ctx = this.ctx!;
     const vp = config.viewport;
 
-    this.clear();
+    this.beginFrame(config);
 
     // Grid
-    if (config.xAxis.grid.enabled) {
-      this.drawGrid(
-        vp,
-        colorToCSS(config.xAxis.grid.color, 'rgba(255,255,255,0.1)'),
-        config.xAxis.grid.opacity,
-        config.xAxis.grid.majorStep,
-        config.yAxis.grid.majorStep,
-      );
-    }
+    this.drawAxisGrid(vp, config.xAxis, config.yAxis);
 
     // Axes
-    this.drawAxes(vp, 'rgba(255,255,255,0.6)');
+    this.drawAxes(vp);
 
     // Functions
-    const defaultColors = [
-      '#38bdf8',
-      '#f472b6',
-      '#a78bfa',
-      '#34d399',
-      '#fb923c',
-      '#f87171',
-    ] as const;
-    let colorIdx = 0;
-    for (const fn of config.functions) {
-      const lineColor = colorToCSS(
-        fn.style?.line?.color,
-        defaultColors[colorIdx % defaultColors.length] ?? '#38bdf8',
-      );
-      colorIdx++;
-      const lineWidth = fn.style?.line?.width ?? 2;
-
-      ctx.strokeStyle = lineColor;
-      ctx.lineWidth = lineWidth;
+    for (const [i, fn] of config.functions.entries()) {
+      ctx.strokeStyle = seriesCSS(this.theme, fn.style?.line?.color, i);
+      ctx.lineWidth = fn.style?.line?.width ?? LINE_WIDTHS.curve;
       ctx.lineJoin = 'round';
       ctx.beginPath();
 
@@ -335,7 +341,7 @@ export class Canvas2DRenderer implements IRenderer {
     yAxis: Plot2DCartesianConfig['yAxis'],
   ): void {
     const ctx = this.ctx!;
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.fillStyle = rgbaToString(this.theme.label);
     ctx.font = '10px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
@@ -375,18 +381,12 @@ export class Canvas2DRenderer implements IRenderer {
     // Widened along the longer canvas side so circles stay round.
     const vp = polarViewport(cx, cy, rMax, this.canvas.width, this.canvas.height);
 
-    this.clear();
-    this.drawAxes(vp, 'rgba(255,255,255,0.3)');
+    this.beginFrame(config);
+    this.drawAxes(vp);
 
-    const defaultPolarColors = ['#38bdf8', '#f472b6', '#a78bfa', '#34d399'] as const;
-    let pColorIdx = 0;
-    for (const fn of config.functions) {
-      ctx.strokeStyle = colorToCSS(
-        fn.style?.line?.color,
-        defaultPolarColors[pColorIdx % defaultPolarColors.length] ?? '#38bdf8',
-      );
-      pColorIdx++;
-      ctx.lineWidth = fn.style?.line?.width ?? 2;
+    for (const [index, fn] of config.functions.entries()) {
+      ctx.strokeStyle = seriesCSS(this.theme, fn.style?.line?.color, index);
+      ctx.lineWidth = fn.style?.line?.width ?? LINE_WIDTHS.curve;
       ctx.beginPath();
 
       const steps = 720;
@@ -437,19 +437,13 @@ export class Canvas2DRenderer implements IRenderer {
     const ctx = this.ctx!;
     const vp = config.viewport;
 
-    this.clear();
-    this.drawGrid(vp, 'rgba(255,255,255,0.1)', 0.3, Number.NaN, Number.NaN, SIMPLE_GRID_LINES);
-    this.drawAxes(vp, 'rgba(255,255,255,0.6)');
+    this.beginFrame(config);
+    this.drawGrid(vp, this.theme.grid, Number.NaN, Number.NaN, SIMPLE_GRID_LINES);
+    this.drawAxes(vp);
 
-    const defaultParamColors = ['#38bdf8', '#f472b6', '#a78bfa', '#34d399'] as const;
-    let paramColorIdx = 0;
-    for (const fn of config.functions) {
-      ctx.strokeStyle = colorToCSS(
-        fn.style?.line?.color,
-        defaultParamColors[paramColorIdx % defaultParamColors.length] ?? '#38bdf8',
-      );
-      paramColorIdx++;
-      ctx.lineWidth = fn.style?.line?.width ?? 2;
+    for (const [index, fn] of config.functions.entries()) {
+      ctx.strokeStyle = seriesCSS(this.theme, fn.style?.line?.color, index);
+      ctx.lineWidth = fn.style?.line?.width ?? LINE_WIDTHS.curve;
       ctx.beginPath();
 
       // Adaptive sampling refined in CSS pixels; break markers split the
@@ -490,43 +484,20 @@ export class Canvas2DRenderer implements IRenderer {
     const ctx = this.ctx!;
     const { viewport, resolution = DEFAULT_FIELD_RESOLUTION } = config;
 
-    this.clear();
+    this.beginFrame(config);
 
     if (config.xAxis && config.yAxis) {
-      if (config.xAxis.grid.enabled) {
-        this.drawGrid(
-          viewport,
-          colorToCSS(config.xAxis.grid.color, 'rgba(255,255,255,0.1)'),
-          config.xAxis.grid.opacity,
-          config.xAxis.grid.majorStep,
-          config.yAxis.grid.majorStep,
-        );
-      }
+      this.drawAxisGrid(viewport, config.xAxis, config.yAxis);
     } else {
-      this.drawGrid(
-        viewport,
-        'rgba(255,255,255,0.1)',
-        0.3,
-        Number.NaN,
-        Number.NaN,
-        SIMPLE_GRID_LINES,
-      );
+      this.drawGrid(viewport, this.theme.grid, Number.NaN, Number.NaN, SIMPLE_GRID_LINES);
     }
-    this.drawAxes(viewport, 'rgba(255,255,255,0.6)');
+    this.drawAxes(viewport);
 
     // Explicit y = f(x) functions rendered alongside the relations
-    const defaultColors = ['#38bdf8', '#f472b6', '#a78bfa', '#34d399'] as const;
     const explicit = config.explicitFunctions ?? [];
-    let colorIdx = 0;
-    for (const fn of explicit) {
-      const lineColor = colorToCSS(
-        fn.style?.line?.color,
-        defaultColors[colorIdx % defaultColors.length] ?? '#38bdf8',
-      );
-      colorIdx++;
-
-      ctx.strokeStyle = lineColor;
-      ctx.lineWidth = fn.style?.line?.width ?? 2;
+    for (const [index, fn] of explicit.entries()) {
+      ctx.strokeStyle = seriesCSS(this.theme, fn.style?.line?.color, index);
+      ctx.lineWidth = fn.style?.line?.width ?? LINE_WIDTHS.curve;
       ctx.lineJoin = 'round';
       ctx.setLineDash([]);
       ctx.beginPath();
@@ -564,13 +535,8 @@ export class Canvas2DRenderer implements IRenderer {
       this.fieldCache.get(rel.field, viewport, resolution),
     );
 
-    const relationColors = ['#06b6d4', '#a855f7', '#10b981', '#f59e0b', '#ef4444'];
-    const lineColorOf = (index: number): string => {
-      const rel = config.relations[index]!;
-      return rel.style?.line?.color && typeof rel.style.line.color === 'string'
-        ? rel.style.line.color
-        : (relationColors[index % relationColors.length] ?? '#06b6d4');
-    };
+    const lineColorOf = (index: number): RGBA =>
+      seriesColor(this.theme, config.relations[index]?.style?.line?.color, index);
 
     // --- Region fills (batched Path2D per layer set) ----------------------
     const fillable = config.relations
@@ -627,14 +593,14 @@ export class Canvas2DRenderer implements IRenderer {
         path.closePath();
       }
 
-      const rel = config.relations[indices[0]!]!;
-      const fill = rel.style?.fill;
-      ctx.globalAlpha = fill?.opacity ?? 0.25;
-      ctx.fillStyle = fill
-        ? colorToCSS(fill.color, lineColorOf(indices[0]!))
-        : lineColorOf(indices[0]!);
+      const fill = config.relations[indices[0]!]!.style?.fill;
+      ctx.fillStyle = rgbaToString(
+        withOpacity(
+          fill ? parseColor(fill.color) : lineColorOf(indices[0]!),
+          fill?.opacity ?? 0.25,
+        ),
+      );
       ctx.fill(path);
-      ctx.globalAlpha = 1;
       this.drawCalls++;
     }
 
@@ -643,7 +609,13 @@ export class Canvas2DRenderer implements IRenderer {
       const field = fields[i]!;
       const contours = marchingSquares(field, 0, field.dx, field.dy, viewport);
       const strict = rel.op === '<' || rel.op === '>';
-      this.strokeContours(contours, viewport, lineColorOf(i), rel.style?.line?.width ?? 2, strict);
+      this.strokeContours(
+        contours,
+        viewport,
+        rgbaToString(lineColorOf(i)),
+        rel.style?.line?.width ?? LINE_WIDTHS.curve,
+        strict,
+      );
     });
   }
 

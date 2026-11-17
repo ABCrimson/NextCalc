@@ -505,7 +505,10 @@ function PracticePageInner() {
               style={{ color: 'oklch(0.72 0.22 55)' }}
               aria-hidden="true"
             />
-            <span className="text-sm font-medium" style={{ color: 'oklch(0.72 0.22 55)' }}>
+            <span
+              className="text-sm font-medium"
+              style={{ color: 'light-dark(oklch(0.48 0.14 55), oklch(0.72 0.22 55))' }}
+            >
               {t('skillTraining')}
             </span>
           </div>

@@ -127,4 +127,21 @@ describe('TaylorSeriesVisualizer', () => {
     expect(screen.getByText('5 / 5')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Play animation' })).toBeInTheDocument();
   });
+
+  it('gives each plot its own clip path, so two visualizers on one page clip independently', async () => {
+    const { container } = render(
+      <>
+        <TaylorSeriesVisualizer />
+        <TaylorSeriesVisualizer />
+      </>,
+    );
+    expect(await screen.findAllByText('1 / 5')).toHaveLength(2);
+
+    const clipIds = [...container.querySelectorAll('clipPath')].map((clip) => clip.id);
+    expect(clipIds).toHaveLength(2);
+    expect(new Set(clipIds).size).toBe(2);
+    for (const id of clipIds) {
+      expect(container.querySelectorAll(`[clip-path="url(#${id})"]`)).toHaveLength(1);
+    }
+  });
 });

@@ -26,14 +26,17 @@ describe('Complex Numbers', () => {
       expect(z.imag).toBe(3);
     });
 
-    it('throws on NaN', () => {
-      expect(() => new Complex(NaN, 0)).toThrow();
-      expect(() => new Complex(0, NaN)).toThrow();
+    it('throws a RangeError on NaN', () => {
+      expect(() => new Complex(NaN, 0)).toThrow(RangeError);
+      expect(() => new Complex(0, NaN)).toThrow(RangeError);
     });
 
-    it('throws on Infinity', () => {
-      expect(() => new Complex(Infinity, 0)).toThrow();
-      expect(() => new Complex(0, Infinity)).toThrow();
+    it('accepts infinite parts as a complex infinity (C11 Annex G)', () => {
+      expect(new Complex(Infinity, 0).isInfinite()).toBe(true);
+      expect(new Complex(0, -Infinity).isInfinite()).toBe(true);
+      expect(new Complex(Infinity, 0).isFinite()).toBe(false);
+      expect(new Complex(3, 4).isFinite()).toBe(true);
+      expect(new Complex(3, 4).isInfinite()).toBe(false);
     });
   });
 

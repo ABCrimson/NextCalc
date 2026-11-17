@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   computeSpectrum,
   type FourierAlgorithm,
@@ -19,6 +20,10 @@ import {
   generateSignal,
   type SignalSource,
 } from './spectrum';
+
+/** Theme-aware card for the about section: semantic tokens only, no hue. */
+const ABOUT_CARD =
+  'group relative p-6 rounded-xl bg-card text-card-foreground border border-border hover:border-foreground/40 transition-all duration-300';
 
 const subscribeNoop = () => () => {};
 
@@ -86,7 +91,7 @@ export default function FourierAnalysisPage() {
         <header className="mb-8">
           <div className="flex items-center gap-3 mb-2">
             <div className="p-2 rounded-xl bg-linear-to-br/oklab from-emerald-500/20 to-purple-500/20 border border-emerald-500/30">
-              <Activity className="size-8 text-emerald-400" />
+              <Activity className="size-8 text-emerald-700 dark:text-emerald-400" />
             </div>
             <h1 className="text-4xl font-bold bg-linear-to-r/oklab from-emerald-400 via-cyan-400 to-purple-400 bg-clip-text text-transparent">
               {t('title')}
@@ -94,12 +99,15 @@ export default function FourierAnalysisPage() {
           </div>
           <p className="text-lg text-foreground/80">{t('subtitle')}</p>
           <div className="flex gap-2 mt-4 flex-wrap">
-            <Badge variant="outline" className="border-cyan-500/50 text-cyan-400 bg-cyan-500/10">
+            <Badge
+              variant="outline"
+              className="border-cyan-500/50 text-cyan-700 dark:text-cyan-400 bg-cyan-500/10"
+            >
               {t('fpsRendering')}
             </Badge>
             <Badge
               variant="outline"
-              className="border-purple-500/50 text-purple-400 bg-purple-500/10"
+              className="border-purple-500/50 text-purple-700 dark:text-purple-400 bg-purple-500/10"
             >
               FFT O(n log n)
             </Badge>
@@ -110,7 +118,9 @@ export default function FourierAnalysisPage() {
           {/* Control Panel */}
           <Card className="lg:col-span-1 bg-linear-to-br/oklab from-background/90 to-card/90 border-border backdrop-blur-xl">
             <CardHeader>
-              <CardTitle className="text-emerald-400">{t('signalGenerator')}</CardTitle>
+              <CardTitle className="text-emerald-700 dark:text-emerald-400">
+                {t('signalGenerator')}
+              </CardTitle>
               <CardDescription className="text-muted-foreground">
                 {t('signalGeneratorDesc')}
               </CardDescription>
@@ -118,11 +128,13 @@ export default function FourierAnalysisPage() {
             <CardContent className="space-y-6">
               {/* Sample Size Slider */}
               <div className="space-y-2">
-                <Label htmlFor="sample-size" className="text-foreground/80">
-                  {t('sampleSize')}: <span className="text-cyan-400 font-mono">{sampleSize}</span>
+                <Label id="sample-size-label" htmlFor="sample-size" className="text-foreground/80">
+                  {t('sampleSize')}:{' '}
+                  <span className="text-cyan-700 dark:text-cyan-400 font-mono">{sampleSize}</span>
                 </Label>
                 <Slider
                   id="sample-size"
+                  aria-labelledby="sample-size-label"
                   min={64}
                   max={1024}
                   step={64}
@@ -130,17 +142,20 @@ export default function FourierAnalysisPage() {
                   onValueChange={([value]) => setSampleSize(value ?? 128)}
                   className="w-full"
                 />
-                <p className="text-xs text-muted-foreground/70">{t('higherValues')}</p>
+                <p className="text-xs text-muted-foreground">{t('higherValues')}</p>
               </div>
 
               {/* Sample Rate Slider */}
               <div className="space-y-2">
-                <Label htmlFor="sample-rate" className="text-foreground/80">
+                <Label id="sample-rate-label" htmlFor="sample-rate" className="text-foreground/80">
                   {t('sampleRate')}:{' '}
-                  <span className="text-cyan-400 font-mono">{sampleRate} Hz</span>
+                  <span className="text-cyan-700 dark:text-cyan-400 font-mono">
+                    {sampleRate} Hz
+                  </span>
                 </Label>
                 <Slider
                   id="sample-rate"
+                  aria-labelledby="sample-rate-label"
                   min={8000}
                   max={48000}
                   step={1000}
@@ -148,24 +163,27 @@ export default function FourierAnalysisPage() {
                   onValueChange={([value]) => setSampleRate(value ?? 44100)}
                   className="w-full"
                 />
-                <p className="text-xs text-muted-foreground/70">
+                <p className="text-xs text-muted-foreground">
                   {t('nyquistMax', { freq: format.number(sampleRate / 2) })}
                 </p>
               </div>
 
               {/* Frequency Controls */}
               <div className="space-y-4 p-4 rounded-lg bg-muted/50 border border-border">
-                <h3 className="text-sm font-semibold text-emerald-400">
+                <h3 className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
                   {t('frequencyComponents')}
                 </h3>
 
                 <div className="space-y-2">
-                  <Label htmlFor="freq1" className="text-foreground/80">
+                  <Label id="freq1-label" htmlFor="freq1" className="text-foreground/80">
                     {t('frequencyN', { n: 1 })}:{' '}
-                    <span className="text-cyan-400 font-mono">{frequency1} Hz</span>
+                    <span className="text-cyan-700 dark:text-cyan-400 font-mono">
+                      {frequency1} Hz
+                    </span>
                   </Label>
                   <Slider
                     id="freq1"
+                    aria-labelledby="freq1-label"
                     min={20}
                     max={2000}
                     step={10}
@@ -176,12 +194,15 @@ export default function FourierAnalysisPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="amp1" className="text-foreground/80">
+                  <Label id="amp1-label" htmlFor="amp1" className="text-foreground/80">
                     Amplitude 1:{' '}
-                    <span className="text-cyan-400 font-mono">{amplitude1.toFixed(2)}</span>
+                    <span className="text-cyan-700 dark:text-cyan-400 font-mono">
+                      {amplitude1.toFixed(2)}
+                    </span>
                   </Label>
                   <Slider
                     id="amp1"
+                    aria-labelledby="amp1-label"
                     min={0}
                     max={1}
                     step={0.05}
@@ -192,12 +213,15 @@ export default function FourierAnalysisPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="freq2" className="text-foreground/80">
+                  <Label id="freq2-label" htmlFor="freq2" className="text-foreground/80">
                     {t('frequencyN', { n: 2 })}:{' '}
-                    <span className="text-cyan-400 font-mono">{frequency2} Hz</span>
+                    <span className="text-cyan-700 dark:text-cyan-400 font-mono">
+                      {frequency2} Hz
+                    </span>
                   </Label>
                   <Slider
                     id="freq2"
+                    aria-labelledby="freq2-label"
                     min={20}
                     max={2000}
                     step={10}
@@ -208,12 +232,15 @@ export default function FourierAnalysisPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="amp2" className="text-foreground/80">
+                  <Label id="amp2-label" htmlFor="amp2" className="text-foreground/80">
                     Amplitude 2:{' '}
-                    <span className="text-cyan-400 font-mono">{amplitude2.toFixed(2)}</span>
+                    <span className="text-cyan-700 dark:text-cyan-400 font-mono">
+                      {amplitude2.toFixed(2)}
+                    </span>
                   </Label>
                   <Slider
                     id="amp2"
+                    aria-labelledby="amp2-label"
                     min={0}
                     max={1}
                     step={0.05}
@@ -226,28 +253,37 @@ export default function FourierAnalysisPage() {
 
               {/* Algorithm Selection */}
               <div className="space-y-2">
-                <Label className="text-foreground/80">{t('algorithm')}</Label>
-                <Tabs value={algorithm} onValueChange={(v) => setAlgorithm(v as 'fft' | 'dft')}>
-                  <TabsList className="grid w-full grid-cols-2 bg-muted/50">
-                    <TabsTrigger value="fft" className="data-[state=active]:bg-emerald-500/20">
-                      {t('fftFast')}
-                    </TabsTrigger>
-                    <TabsTrigger value="dft" className="data-[state=active]:bg-emerald-500/20">
-                      {t('dftNaive')}
-                    </TabsTrigger>
-                  </TabsList>
-                </Tabs>
-                <p className="text-xs text-muted-foreground/70">{t('algorithmComplexity')}</p>
+                <p id="fourier-algorithm-label" className="text-sm font-medium text-foreground/80">
+                  {t('algorithm')}
+                </p>
+                <ToggleGroup
+                  type="single"
+                  value={algorithm}
+                  // Re-pressing the current item reports ''; the group keeps its value.
+                  onValueChange={(v) => {
+                    if (v === 'fft' || v === 'dft') setAlgorithm(v);
+                  }}
+                  aria-labelledby="fourier-algorithm-label"
+                  className="grid w-full grid-cols-2 bg-muted/50"
+                >
+                  <ToggleGroupItem value="fft" className="data-[state=on]:bg-emerald-500/20">
+                    {t('fftFast')}
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="dft" className="data-[state=on]:bg-emerald-500/20">
+                    {t('dftNaive')}
+                  </ToggleGroupItem>
+                </ToggleGroup>
+                <p className="text-xs text-muted-foreground">{t('algorithmComplexity')}</p>
                 {hydrated && (
                   <div className="flex items-center gap-2 mt-1 px-3 py-2 rounded-lg bg-muted/60 border border-border">
-                    <Clock className="size-3.5 text-cyan-400 shrink-0" />
-                    <span className="text-xs font-mono text-cyan-300">
+                    <Clock className="size-3.5 text-cyan-700 dark:text-cyan-400 shrink-0" />
+                    <span className="text-xs font-mono text-cyan-800 dark:text-cyan-300">
                       {algorithmTiming.algorithm.toUpperCase()}
                     </span>
                     <span className="text-xs text-muted-foreground">
                       {algorithmTiming.sampleCount} samples in
                     </span>
-                    <span className="text-xs font-mono font-semibold text-emerald-400">
+                    <span className="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-400">
                       {algorithmTiming.durationMs < 1
                         ? `${(algorithmTiming.durationMs * 1000).toFixed(0)} µs`
                         : `${algorithmTiming.durationMs.toFixed(2)} ms`}
@@ -318,7 +354,7 @@ export default function FourierAnalysisPage() {
             {/* Time Domain Visualization */}
             <Card className="bg-linear-to-br/oklab from-background/90 to-card/90 border-border backdrop-blur-xl">
               <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-cyan-400">
+                <CardTitle className="flex items-center gap-2 text-cyan-700 dark:text-cyan-400">
                   <Waves className="size-5" />
                   {t('timeDomainSignal')}
                 </CardTitle>
@@ -335,7 +371,7 @@ export default function FourierAnalysisPage() {
                   {signal.length > 0 ? (
                     <TimeDomainRenderer signal={signal} sampleRate={sampleRate} />
                   ) : (
-                    <div className="h-full flex items-center justify-center text-muted-foreground/70">
+                    <div className="h-full flex items-center justify-center text-muted-foreground">
                       {t('generateOrInput')}
                     </div>
                   )}
@@ -347,7 +383,7 @@ export default function FourierAnalysisPage() {
             {frequencyData && (
               <Card className="bg-linear-to-br/oklab from-background/90 to-card/90 border-border backdrop-blur-xl">
                 <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-purple-400">
+                  <CardTitle className="flex items-center gap-2 text-purple-700 dark:text-purple-400">
                     <Waves className="size-5" />
                     {t('frequencySpectrum')}
                   </CardTitle>
@@ -407,28 +443,28 @@ export default function FourierAnalysisPage() {
           <h2 className="text-2xl font-semibold text-foreground">{t('aboutTitle')}</h2>
 
           <div className="grid gap-6 md:grid-cols-2">
-            <div className="group relative p-6 rounded-lg bg-linear-to-br/oklab from-emerald-950/40 to-emerald-900/40 border border-emerald-500/40 hover:border-emerald-400/70 transition-all duration-300">
-              <h3 className="text-lg font-semibold mb-2 text-emerald-300">{t('fftTitle')}</h3>
-              <p className="text-sm text-emerald-200/80">{t('fftAbout')}</p>
+            <div className={ABOUT_CARD}>
+              <h3 className="text-lg font-semibold mb-2 text-foreground">{t('fftTitle')}</h3>
+              <p className="text-sm text-muted-foreground">{t('fftAbout')}</p>
             </div>
 
-            <div className="group relative p-6 rounded-lg bg-linear-to-br/oklab from-purple-950/40 to-purple-900/40 border border-purple-500/40 hover:border-purple-400/70 transition-all duration-300">
-              <h3 className="text-lg font-semibold mb-2 text-purple-300">
+            <div className={ABOUT_CARD}>
+              <h3 className="text-lg font-semibold mb-2 text-foreground">
                 {t('applicationsTitle')}
               </h3>
-              <p className="text-sm text-purple-200/80">{t('applicationsAbout')}</p>
+              <p className="text-sm text-muted-foreground">{t('applicationsAbout')}</p>
             </div>
 
-            <div className="group relative p-6 rounded-lg bg-linear-to-br/oklab from-cyan-950/40 to-cyan-900/40 border border-cyan-500/40 hover:border-cyan-400/70 transition-all duration-300">
-              <h3 className="text-lg font-semibold mb-2 text-cyan-300">
+            <div className={ABOUT_CARD}>
+              <h3 className="text-lg font-semibold mb-2 text-foreground">
                 {t('frequencyResolution')}
               </h3>
-              <p className="text-sm text-cyan-200/80">{t('frequencyResolutionAbout')}</p>
+              <p className="text-sm text-muted-foreground">{t('frequencyResolutionAbout')}</p>
             </div>
 
-            <div className="group relative p-6 rounded-lg bg-linear-to-br/oklab from-indigo-950/40 to-indigo-900/40 border border-indigo-500/40 hover:border-indigo-400/70 transition-all duration-300">
-              <h3 className="text-lg font-semibold mb-2 text-indigo-300">{t('nyquistTheorem')}</h3>
-              <p className="text-sm text-indigo-200/80">{t('nyquistTheoremAbout')}</p>
+            <div className={ABOUT_CARD}>
+              <h3 className="text-lg font-semibold mb-2 text-foreground">{t('nyquistTheorem')}</h3>
+              <p className="text-sm text-muted-foreground">{t('nyquistTheoremAbout')}</p>
             </div>
           </div>
         </section>

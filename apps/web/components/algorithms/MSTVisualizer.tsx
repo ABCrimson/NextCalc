@@ -24,7 +24,7 @@ import { useId, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { cn } from '@/lib/utils';
 import { MST_PRESETS, runKruskal } from './graph-algorithms';
 import { StepPlayerControls } from './StepPlayerControls';
@@ -146,25 +146,28 @@ export function MSTVisualizer() {
                 <span id={presetLabelId} className="text-sm font-medium">
                   {t('player.graphPreset')}
                 </span>
-                <Tabs
+                <ToggleGroup
+                  type="single"
                   value={selectedPreset.toString()}
                   onValueChange={(v) => {
+                    // Pressing the selected item again reports ''; the selection stays
+                    if (v === '') return;
                     setSelectedPreset(Number.parseInt(v, 10));
                     player.reset();
                   }}
+                  aria-labelledby={presetLabelId}
+                  className="grid w-full grid-cols-3"
                 >
-                  <TabsList aria-labelledby={presetLabelId} className="grid w-full grid-cols-3">
-                    {MST_PRESETS.map((graph, i) => (
-                      <TabsTrigger
-                        key={graph.key}
-                        value={i.toString()}
-                        aria-label={t(`mst.viz.presets.${graph.key}.name`)}
-                      >
-                        {i + 1}
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                </Tabs>
+                  {MST_PRESETS.map((graph, i) => (
+                    <ToggleGroupItem
+                      key={graph.key}
+                      value={i.toString()}
+                      aria-label={t(`mst.viz.presets.${graph.key}.name`)}
+                    >
+                      {i + 1}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
                 <p className="text-sm text-muted-foreground">
                   {t(`mst.viz.presets.${preset.key}.description`)}
                 </p>

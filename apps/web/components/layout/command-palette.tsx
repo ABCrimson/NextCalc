@@ -163,7 +163,8 @@ export function CommandPalette({ className }: CommandPaletteProps) {
 
   return (
     <>
-      {/* Trigger button — surfaced inside the Navigation bar via props.className */}
+      {/* Trigger button — surfaced inside the Navigation bar via props.className. Its
+          accessible name is its visible text (WCAG 2.5.3); aria-keyshortcuts carries the shortcut. */}
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -175,7 +176,7 @@ export function CommandPalette({ className }: CommandPaletteProps) {
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
           className,
         )}
-        aria-label={t('commandPalette.trigger')}
+        aria-haspopup="dialog"
         aria-keyshortcuts="Control+K Meta+K"
       >
         <Search className="size-3.5 shrink-0" aria-hidden="true" />
@@ -189,7 +190,8 @@ export function CommandPalette({ className }: CommandPaletteProps) {
         </kbd>
       </button>
 
-      {/* modern-cmdk dialog — Radix-backed (portal, focus trap, overlay). */}
+      {/* modern-cmdk dialog — Radix-backed (portal, focus trap, overlay). `className`
+          styles the role="dialog" element (Dialog.Content) itself. */}
       <Command.Dialog
         open={open}
         onOpenChange={setOpen}
@@ -197,7 +199,7 @@ export function CommandPalette({ className }: CommandPaletteProps) {
         description={t('commandPalette.description')}
         loop
         overlayClassName="fixed inset-0 z-[100] bg-background/60 backdrop-blur-sm"
-        contentClassName={cn(
+        className={cn(
           'fixed left-1/2 top-[15vh] z-[101] w-[92vw] max-w-xl -translate-x-1/2',
           'overflow-hidden rounded-2xl border border-border/60',
           'bg-popover/95 backdrop-blur-xl shadow-2xl shadow-primary/10 ring-1 ring-white/5',

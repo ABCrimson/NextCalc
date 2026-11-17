@@ -33,7 +33,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { GraphLegend } from './GraphLegend';
 import {
   ASTAR_SCENARIOS,
   generateGridGraph,
@@ -87,7 +88,7 @@ export function AStarVisualizer() {
       } else if (algorithmState.closedSet.has(node.id)) {
         state = 'visited';
       } else if (algorithmState.openSet.has(node.id)) {
-        state = 'current';
+        state = 'frontier';
       }
 
       if (node.id === scenario.start) state = 'start';
@@ -202,6 +203,9 @@ export function AStarVisualizer() {
                 ariaDescribedBy={instructionsId}
               />
             </div>
+            <GraphLegend
+              states={['unvisited', 'frontier', 'current', 'visited', 'path', 'start', 'end']}
+            />
           </CardContent>
         </Card>
 
@@ -217,25 +221,28 @@ export function AStarVisualizer() {
                 <span id={scenarioLabelId} className="text-sm font-medium">
                   {t('astar.viz.scenario')}
                 </span>
-                <Tabs
+                <ToggleGroup
+                  type="single"
                   value={selectedPreset.toString()}
                   onValueChange={(v) => {
+                    // Pressing the selected item again reports ''; the selection stays
+                    if (v === '') return;
                     setSelectedPreset(Number.parseInt(v, 10));
                     player.reset();
                   }}
+                  aria-labelledby={scenarioLabelId}
+                  className="grid w-full grid-cols-3"
                 >
-                  <TabsList aria-labelledby={scenarioLabelId} className="grid w-full grid-cols-3">
-                    {ASTAR_SCENARIOS.map((preset, i) => (
-                      <TabsTrigger
-                        key={preset.key}
-                        value={i.toString()}
-                        aria-label={t(`astar.viz.presets.${preset.key}`)}
-                      >
-                        {i + 1}
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                </Tabs>
+                  {ASTAR_SCENARIOS.map((preset, i) => (
+                    <ToggleGroupItem
+                      key={preset.key}
+                      value={i.toString()}
+                      aria-label={t(`astar.viz.presets.${preset.key}`)}
+                    >
+                      {i + 1}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
               </div>
 
               {/* Heuristic */}
