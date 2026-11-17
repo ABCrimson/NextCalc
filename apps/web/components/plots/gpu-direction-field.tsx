@@ -26,10 +26,11 @@
  * - Zero `any` / `as any`.
  * - React 19.3: no forwardRef, no displayName.
  *
- * @module app/solver/ode/GpuDirectionField
+ * @module components/plots/gpu-direction-field
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { eqParams, eqTypeToInt, type FieldEquationType } from '@/lib/simulation/direction-field';
 
 // ============================================================================
 // GPUSHADERSTAGE NUMERIC CONSTANTS (SSR-safe)
@@ -41,14 +42,6 @@ const GPU_STAGE_COMPUTE = 0x4;
 // ============================================================================
 // TYPES
 // ============================================================================
-
-/** Supported ODE equation types for the direction field shader. */
-export type FieldEquationType =
-  | 'custom'
-  | 'lotka-volterra'
-  | 'van-der-pol'
-  | 'stable-spiral'
-  | 'pendulum';
 
 export interface GpuDirectionFieldProps {
   /** Canvas width/height in logical pixels (field is square). */
@@ -383,38 +376,6 @@ function isWebGPUAvailable(): boolean {
   return (
     typeof navigator !== 'undefined' && typeof (navigator as { gpu?: unknown }).gpu !== 'undefined'
   );
-}
-
-/** Equation type → integer selector passed to WGSL shader. */
-function eqTypeToInt(eq: FieldEquationType): number {
-  switch (eq) {
-    case 'lotka-volterra':
-      return 1;
-    case 'van-der-pol':
-      return 2;
-    case 'stable-spiral':
-      return 3;
-    case 'pendulum':
-      return 4;
-    default:
-      return 0;
-  }
-}
-
-/** Default shader parameters for each equation type. */
-function eqParams(eq: FieldEquationType): [number, number] {
-  switch (eq) {
-    case 'lotka-volterra':
-      return [1.5, 1.0]; // a=1.5, b=1.0
-    case 'van-der-pol':
-      return [1.0, 0.0]; // mu=1.0
-    case 'stable-spiral':
-      return [0.1, 0.0]; // alpha=0.1
-    case 'pendulum':
-      return [0.1, 0.0]; // gamma=0.1
-    default:
-      return [0.0, 0.0];
-  }
 }
 
 /**

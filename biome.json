@@ -159,6 +159,50 @@
       }
     },
     {
+      "includes": ["apps/web/components/**", "apps/web/test/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@/app/**", "../**/app/**"],
+                    "message": "Nothing outside app/ imports app/ (D9): app/ holds routes and framework entry points. Move what is shared into lib/ (logic, server actions, constants), components/ (UI) or test/ (test helpers) and import it from there."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/lib/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@/app/**", "../**/app/**"],
+                    "message": "Nothing outside app/ imports app/ (D9): app/ holds routes and framework entry points. Move what is shared into lib/ (logic, server actions, constants), components/ (UI) or test/ (test helpers) and import it from there."
+                  },
+                  {
+                    "group": ["@/components/**", "../**/components/**"],
+                    "message": "lib/ never imports components/ (D9): lib/ is the layer below the UI. Move the shared logic down into lib/ and let the component import it from there."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["apps/web/components/calculator/keyboard.tsx"],
       "linter": {
         "rules": {

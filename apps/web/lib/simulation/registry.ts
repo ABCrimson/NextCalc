@@ -16,7 +16,7 @@
 
 import { SIMULATION_KINDS, type SimulationKind } from '@nextcalc/contracts';
 import type { Messages } from 'next-intl';
-import type { FieldEquationType } from '@/app/[locale]/solver/ode/GpuDirectionField';
+import type { FieldEquationType } from './direction-field';
 import { INITIAL_CONDITION_TYPES } from './initial-conditions';
 
 // ---------------------------------------------------------------------------
@@ -73,13 +73,13 @@ export interface DirectionFieldPreset {
   readonly xMax: number;
   readonly yMin: number;
   readonly yMax: number;
-  /** CPU fallbacks mirroring the WGSL evalSystem cases in GpuDirectionField */
+  /** CPU fallbacks mirroring the WGSL evalSystem cases in components/plots/gpu-direction-field.tsx */
   readonly f: (x: number, y: number, params: Readonly<Record<string, number>>) => number;
   readonly g: (x: number, y: number, params: Readonly<Record<string, number>>) => number;
 }
 
 // ---------------------------------------------------------------------------
-// Direction-field presets (mirror GpuDirectionField.tsx WGSL evalSystem)
+// Direction-field presets (mirror the WGSL evalSystem in components/plots/gpu-direction-field.tsx)
 // ---------------------------------------------------------------------------
 
 export const DIRECTION_FIELD_PRESETS: Record<string, DirectionFieldPreset> = {

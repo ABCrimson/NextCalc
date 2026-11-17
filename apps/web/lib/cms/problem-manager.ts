@@ -7,6 +7,8 @@
  * @module cms/problem-manager
  */
 
+import 'server-only';
+
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { type Difficulty, type Prisma, type Problem, prisma } from '@nextcalc/database';

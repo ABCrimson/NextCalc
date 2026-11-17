@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  buildLevelIconScene,
-  ICON_SIZE,
-  LEVEL_101_VARIANTS,
-  LEVEL_ICON_FILES,
-  levelIconSvg,
-} from './index';
-import type { SceneNode } from './serialize';
+import { ICON_SIZE } from '../svg-scene/geometry';
+import type { SceneNode } from '../svg-scene/serialize';
+import { buildLevelIconScene, LEVEL_101_VARIANTS, LEVEL_ICON_FILES, levelIconSvg } from './index';
 
 function walk(node: SceneNode, visit: (n: SceneNode) => void): void {
   visit(node);

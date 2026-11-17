@@ -1,5 +1,6 @@
 /**
- * Scene model + SVG serializer for the level icons.
+ * Scene model + SVG serializer, shared by the level icons and the brand favicons
+ * (`lib/brand/`).
  *
  * The icon art is authored ONCE as a framework-free scene tree (`SceneNode`).
  * Two consumers render it:

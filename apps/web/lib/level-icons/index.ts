@@ -7,13 +7,13 @@
  * `User.image` rows reference. Both outputs are therefore pixel-identical.
  */
 
-import { ICON_SIZE, levelPalette, tierIndex } from './palette';
-import { el, type SceneNode, serializeSvg } from './serialize';
+import { ICON_SIZE } from '../svg-scene/geometry';
+import { el, type SceneNode, serializeSvg } from '../svg-scene/serialize';
+import { levelPalette, tierIndex } from './palette';
 import { TIER_BUILDERS, type TierScene } from './tiers';
 import { buildVariant101, type Icon101Variant, LEVEL_101_VARIANTS } from './variants';
 
-export { ICON_SIZE } from './palette';
-export { fmt, type SceneNode, serializeSvg } from './serialize';
+export { fmt, type SceneNode, serializeSvg } from '../svg-scene/serialize';
 export { type Icon101Variant, isIcon101Variant, LEVEL_101_VARIANTS } from './variants';
 
 export const MIN_LEVEL = 1;

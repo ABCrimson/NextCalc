@@ -1,6 +1,6 @@
 /**
  * Result shape of the learning, worksheet and profile Server Actions
- * (`app/actions/{problems,learn,practice,profile,worksheet}.ts`) and of
+ * (`lib/actions/{problems,learn,practice,profile,worksheet}.ts`) and of
  * `auth-actions.ts`.
  *
  * It lives outside the `'use server'` modules so client components, tests and

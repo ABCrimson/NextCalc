@@ -2,9 +2,9 @@
 
 import type { Definition } from '@nextcalc/math-engine/knowledge';
 import { useActionState, useCallback, useOptimistic, useTransition } from 'react';
-import type { ToggleBookmarkResult } from '@/app/actions/learn';
-import { toggleBookmark } from '@/app/actions/learn';
 import { KnowledgeExplorer } from '@/components/math/knowledge-explorer';
+import type { ToggleBookmarkResult } from '@/lib/actions/learn';
+import { toggleBookmark } from '@/lib/actions/learn';
 import type { ActionResult } from '@/lib/actions/types';
 
 interface BookmarkExplorerClientProps {

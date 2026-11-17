@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { compile } from 'tailwindcss';
 import { describe, expect, it } from 'vitest';
-import { chipContrast, contrast, type Oklch } from './wcag-contrast';
+import { chipContrast, contrast, type Oklch } from '@/test/wcag-contrast';
 
 const css = readFileSync(resolve(import.meta.dirname, 'globals.css'), 'utf8');
 

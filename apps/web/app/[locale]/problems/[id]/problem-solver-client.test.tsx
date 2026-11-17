@@ -2,10 +2,10 @@ import { getProblem } from '@nextcalc/math-engine/problems';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { requestHint, submitAnswer } from '@/app/actions/problems';
+import { requestHint, submitAnswer } from '@/lib/actions/problems';
 import { ProblemSolverClient } from './problem-solver-client';
 
-vi.mock('@/app/actions/problems', () => ({
+vi.mock('@/lib/actions/problems', () => ({
   submitAnswer: vi.fn(),
   requestHint: vi.fn(async () => ({ success: false })),
 }));

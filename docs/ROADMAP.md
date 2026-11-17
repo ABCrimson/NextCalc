@@ -298,7 +298,7 @@ All technical debt items have been addressed as of v1.0.0:
 - [x] 10 named tiers (Novice → Transcendent) + admin-only Architect (L101)
 - [x] OKLCH color progression per level, XP formatting helpers
 - [x] Programmatic crystal SVG component (`LevelIcon`) with 10 visual tiers
-- [x] Pre-generated 103 SVG files via `scripts/generate-level-icons.ts` (runtime DB data — `User.image` avatar URLs; restored after the 2026-07 sweep deleted them). Since 2026-08 the art lives in `lib/level-icons/` and is shared by the script and the live `LevelIcon` component (one source of truth); ~~`LevelIconStatic`~~ removed
+- [x] Pre-generated 103 SVG files via `scripts/generate-level-icons.ts` (runtime DB data — `User.image` avatar URLs; restored after the 2026-07 sweep deleted them). Since 2026-08 the art lives in `lib/level-icons/`; since 2026-11 its shared scene model lives in `lib/svg-scene/` and is shared by the script and the live `LevelIcon` component (one source of truth); ~~`LevelIconStatic`~~ removed
 - [x] 3 L101 special variants: Prismatic Crown, Cosmic Nexus, Phoenix Crystal
 - [x] Level icon as default avatar in navigation and profile
 - [x] XP bar with tier name display in profile HeroCard

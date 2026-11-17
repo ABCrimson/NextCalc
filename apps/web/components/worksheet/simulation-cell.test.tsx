@@ -43,7 +43,7 @@ vi.mock('@/components/chaos/lorenz-3d-renderer', () => ({
   ),
 }));
 
-vi.mock('@/app/[locale]/solver/ode/GpuDirectionField', () => ({
+vi.mock('@/components/plots/gpu-direction-field', () => ({
   GpuDirectionField: (props: { equationType: string; params: number[] }) => (
     <div
       data-testid="direction-field"

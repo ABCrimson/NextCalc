@@ -12,14 +12,14 @@ import {
   useState,
   useTransition,
 } from 'react';
+import { InteractiveSolver } from '@/components/math/interactive-solver';
+import { useRouter } from '@/i18n/navigation';
 import type {
   RequestHintResult,
   SubmitAnswerErrorCode,
   SubmitAnswerResult,
-} from '@/app/actions/problems';
-import { requestHint, submitAnswer } from '@/app/actions/problems';
-import { InteractiveSolver } from '@/components/math/interactive-solver';
-import { useRouter } from '@/i18n/navigation';
+} from '@/lib/actions/problems';
+import { requestHint, submitAnswer } from '@/lib/actions/problems';
 import type { ActionResult } from '@/lib/actions/types';
 
 interface ProblemSolverClientProps {

@@ -14,7 +14,7 @@ import { WorksheetCell } from './cell';
 import { WorksheetEditor } from './worksheet-editor';
 
 vi.unmock('next-intl');
-vi.mock('@/app/actions/worksheet', () => ({ setWorksheetVisibility: vi.fn() }));
+vi.mock('@/lib/actions/worksheet', () => ({ setWorksheetVisibility: vi.fn() }));
 vi.mock('./collab-bar', () => ({ CollabBar: () => null }));
 
 const messages = {

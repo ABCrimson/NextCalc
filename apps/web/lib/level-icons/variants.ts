@@ -5,11 +5,18 @@
  *   phoenix-crystal  a gem rising on flame wings, embers drifting upward
  */
 
-import { animationStyle, bloom, embers, flames, orbitRing, sparkle, spikes } from './effects';
-import { gem, gemTableStopIds } from './gem';
-import { oklch, polar, starPoints } from './geometry';
-import { CENTER as C } from './palette';
-import { el, fmt } from './serialize';
+import {
+  animationStyle,
+  bloom,
+  embers,
+  flames,
+  orbitRing,
+  sparkle,
+  spikes,
+} from '../svg-scene/effects';
+import { gem, gemTableStopIds } from '../svg-scene/gem';
+import { CENTER as C, oklch, polar, starPoints } from '../svg-scene/geometry';
+import { el, fmt } from '../svg-scene/serialize';
 import type { IdFn, TierScene } from './tiers';
 
 export const LEVEL_101_VARIANTS = ['prismatic-crown', 'cosmic-nexus', 'phoenix-crystal'] as const;

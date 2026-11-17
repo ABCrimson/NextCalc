@@ -4,7 +4,6 @@ import { Check, Globe, Grid3x3, LogIn, LogOut, Menu, Settings, Sparkles, User } 
 import Image from 'next/image';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { CLEAR_USER_CACHES_MESSAGE } from '@/app/sw-caching';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -17,6 +16,7 @@ import { Link, usePathname, useRouter } from '@/i18n/navigation';
 import type { Locale } from '@/i18n/routing';
 import { signIn, signOut, useSession } from '@/lib/auth/hooks';
 import { findActiveHref, routesIn } from '@/lib/nav/routes';
+import { CLEAR_USER_CACHES_MESSAGE } from '@/lib/sw/messages';
 import { cn } from '@/lib/utils';
 import { CommandPalette } from './command-palette';
 import { ThemeToggle } from './theme-toggle';

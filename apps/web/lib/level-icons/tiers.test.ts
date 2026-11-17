@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { CENTER } from '../svg-scene/geometry';
+import type { SceneNode } from '../svg-scene/serialize';
 import { buildLevelIconScene, LEVEL_101_VARIANTS, levelIconFileName, levelIconSvg } from './index';
-import { CENTER, tierIndex, tierProgress } from './palette';
-import type { SceneNode } from './serialize';
+import { tierIndex, tierProgress } from './palette';
 import { TIER_BUILDERS } from './tiers';
 
 const REPRESENTATIVE_LEVELS = [1, 11, 21, 31, 41, 51, 61, 71, 81, 91];

@@ -3,8 +3,8 @@
  * Generate Level Icons — the 103 static SVG avatar files.
  *
  * Outputs public/icons/levels/level-001.svg … level-100.svg plus the three
- * level-101 Architect variants. The art lives in `lib/level-icons` (shared with
- * the live `LevelIcon` React component); this script only writes files.
+ * level-101 Architect variants. The art lives in `lib/level-icons` and `lib/svg-scene`
+ * (shared with the live `LevelIcon` React component); this script only writes files.
  *
  * Usage (from apps/web):  pnpm icons:levels   (= tsx scripts/generate-level-icons.ts)
  */

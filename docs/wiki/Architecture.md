@@ -166,7 +166,7 @@ Custom geometric crystal favicon using the OKLCH glass-morphism design language.
 - **XP Formula**: RS3-style `sum(floor(i + 300 * 2^(i/7)) / 4)` — exponential curve, 100 levels
 - **10 Tiers**: Novice (1-10), Apprentice (11-20), Journeyman (21-30), Adept (31-40), Expert (41-50), Master (51-60), Grandmaster (61-70), Legend (71-80), Mythic (81-90), Transcendent (91-100)
 - **Admin Tier**: Architect (L101) — admin-only, 3 special icon variants
-- **Level Icons**: Programmatic crystal SVGs rendered live by the `LevelIcon` component. The 103 pre-generated SVGs in `public/icons/levels/` are **runtime data** — production `User.image` avatar rows reference them by URL (v1.5.0 deleted them as "dead code" and broke every avatar; they were restored in v1.5.1). Since 2026-08 the art lives in `lib/level-icons/`, shared by the generator script (`pnpm icons:levels`) and the live component — one source of truth
+- **Level Icons**: Programmatic crystal SVGs rendered live by the `LevelIcon` component. The 103 pre-generated SVGs in `public/icons/levels/` are **runtime data** — production `User.image` avatar rows reference them by URL (v1.5.0 deleted them as "dead code" and broke every avatar; they were restored in v1.5.1). Since 2026-08 the art lives in `lib/level-icons/`; since 2026-11 its shared scene model lives in `lib/svg-scene/` (scene model, serializer, gem and effect builders, also used by `lib/brand/`), shared by the generator script (`pnpm icons:levels`) and the live component — one source of truth
 - **OKLCH Colors**: Per-level hue progression through full spectrum, per-tier CSS classes
 - **Files**: `apps/web/components/profile/level-utils.ts`, `level-icon.tsx`
 

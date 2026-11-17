@@ -21,6 +21,8 @@
  * Reserve RSC queries for static or initial page data.
  */
 
+import 'server-only';
+
 import { SchemaLink } from '@apollo/client/link/schema';
 import {
   ApolloClient,

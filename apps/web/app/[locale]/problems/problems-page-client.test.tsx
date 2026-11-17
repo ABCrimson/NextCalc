@@ -9,7 +9,7 @@ const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('@/i18n/navigation', () => ({
   useRouter: () => ({ push, replace: vi.fn() }),
 }));
-vi.mock('@/app/actions/problems', () => ({ toggleFavorite: vi.fn() }));
+vi.mock('@/lib/actions/problems', () => ({ toggleFavorite: vi.fn() }));
 // A stub browser: one button per problem that selects it
 vi.mock('@/components/problems/problem-browser', () => ({
   ProblemBrowser: (props: { problems: Problem[]; onProblemSelect: (p: Problem) => void }) => (

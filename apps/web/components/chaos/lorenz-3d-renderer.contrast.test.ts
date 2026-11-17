@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { encoded, luminanceOfEncoded, parseOklch } from '@/app/wcag-contrast';
+import { encoded, luminanceOfEncoded, parseOklch } from '@/test/wcag-contrast';
 
 type Rgb = readonly [number, number, number];
 

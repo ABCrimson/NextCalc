@@ -1,9 +1,18 @@
 /**
- * Geometry + OKLCH color helpers shared by every level-icon tier.
+ * Geometry + OKLCH color helpers shared by every level-icon tier and the brand favicons.
  *
  * Angles are in degrees, SVG convention (0° = +x, 90° = +y / down), so the
  * top of a shape is at -90°.
  */
+
+// The canvas and light constants live here, not in the level-icon palette: the shared
+// scene builders (`gem.ts`, `effects.ts`) and `lib/brand` need them, and this layer must not
+// depend on the level icons.
+export const ICON_SIZE = 64;
+export const CENTER = ICON_SIZE / 2;
+
+/** Light direction for every gem (upper-left), SVG degrees. */
+export const LIGHT_ANGLE = -125;
 
 const DEG = Math.PI / 180;
 

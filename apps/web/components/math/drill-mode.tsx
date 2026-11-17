@@ -34,12 +34,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  completePracticeSession,
-  type PracticeSessionResult,
-  type StartSessionResult,
-  startPracticeSession,
-} from '@/app/actions/practice';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DifficultyBadge } from '@/components/ui/difficulty-badge';
@@ -55,6 +49,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import {
+  completePracticeSession,
+  type PracticeSessionResult,
+  type StartSessionResult,
+  startPracticeSession,
+} from '@/lib/actions/practice';
 import type { ActionResult } from '@/lib/actions/types';
 import { cn } from '@/lib/utils';
 

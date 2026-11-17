@@ -3,10 +3,10 @@
 import { m, useReducedMotion } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { useActionState, useMemo } from 'react';
-import type { ToggleFavoriteResult } from '@/app/actions/problems';
-import { toggleFavorite } from '@/app/actions/problems';
 import { ProblemBrowser } from '@/components/problems/problem-browser';
 import { useRouter } from '@/i18n/navigation';
+import type { ToggleFavoriteResult } from '@/lib/actions/problems';
+import { toggleFavorite } from '@/lib/actions/problems';
 import type { ActionResult } from '@/lib/actions/types';
 import type { Problem } from '@/types/problems';
 

@@ -9,7 +9,7 @@ import {
   luminanceOfEncoded,
   type Oklch,
   parseOklch,
-} from './wcag-contrast';
+} from '@/test/wcag-contrast';
 
 /**
  * Page-level colour pairs that WCAG 2.2 AA checks in both themes: the Tailwind palette pairs

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CLEAR_USER_CACHES_MESSAGE } from '@/app/sw-caching';
+import { CLEAR_USER_CACHES_MESSAGE } from '@/lib/sw/messages';
 
 const { signOutMock, order } = vi.hoisted(() => ({
   signOutMock: vi.fn(),

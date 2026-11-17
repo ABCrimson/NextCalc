@@ -13,14 +13,14 @@ import {
   useRef,
   useState,
 } from 'react';
+import { Button } from '@/components/ui/button';
+import type { ActionResult } from '@/lib/actions/types';
 import type {
   LoadWorksheetResult,
   SaveWorksheetResult,
   WorksheetErrorCode,
-} from '@/app/actions/worksheet';
-import { loadWorksheet, saveWorksheet } from '@/app/actions/worksheet';
-import { Button } from '@/components/ui/button';
-import type { ActionResult } from '@/lib/actions/types';
+} from '@/lib/actions/worksheet';
+import { loadWorksheet, saveWorksheet } from '@/lib/actions/worksheet';
 import { useWorksheetStore, type WorksheetDocument } from '@/lib/stores/worksheet-store';
 
 function EditorLoading() {

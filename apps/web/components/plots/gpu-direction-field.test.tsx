@@ -1,6 +1,6 @@
 import { render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GpuDirectionField } from './GpuDirectionField';
+import { GpuDirectionField } from './gpu-direction-field';
 
 function createFakeDevice() {
   const buffer = () => ({ destroy: vi.fn() });

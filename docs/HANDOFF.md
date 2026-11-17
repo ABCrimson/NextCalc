@@ -34,7 +34,7 @@ StepTrace layer emits structured, rule-tagged steps from the solver's own rewrit
 ### 5. GPU Lab — PR #81 (roadmap #6 + slider animation)
 WebGPU sims (PDE heat/wave/laplace, Lorenz, direction fields) as slider-driven worksheet cells persisting through autosave/share codes; public `/gpu-lab` gallery with fork-on-open; Desmos-style play/pause/speed animation on plot sliders.
 - UI: `apps/web/components/worksheet/simulation-cell.tsx`, `apps/web/lib/simulation/registry.ts` (param specs; `sanitizeSimParams` clamps untrusted stored params — keep using it for any new param path), `apps/web/app/[locale]/gpu-lab/`, `apps/web/components/plot/variable-sliders.tsx` (`stepSliderValue`)
-- Server: `setWorksheetVisibility` action (atomic ownership check) in `apps/web/app/actions/worksheet.ts`; i18n under `gpuLab.*` / `worksheet.simulation.*` / `plots.sliders.*`.
+- Server: `setWorksheetVisibility` action (atomic ownership check) in `apps/web/lib/actions/worksheet.ts`; i18n under `gpuLab.*` / `worksheet.simulation.*` / `plots.sliders.*`.
 
 ## Quality/review state
 

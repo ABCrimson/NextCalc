@@ -6,7 +6,6 @@ import { AnimatePresence, m } from 'motion/react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import type { FormEvent } from 'react';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
-import { setAvatarIcon } from '@/app/actions/profile';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -19,6 +18,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Link } from '@/i18n/navigation';
+import { setAvatarIcon } from '@/lib/actions/profile';
 import { useUser } from '@/lib/auth/hooks';
 import { UPDATE_PROFILE_MUTATION } from '@/lib/graphql/operations';
 import { AVATAR_ICONS } from '@/lib/profile/avatar-icons';

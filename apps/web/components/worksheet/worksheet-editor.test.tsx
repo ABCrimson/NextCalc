@@ -9,11 +9,11 @@ import { MAX_WORKSHEET_CELLS } from '@nextcalc/contracts';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { setWorksheetVisibility } from '@/app/actions/worksheet';
+import { setWorksheetVisibility } from '@/lib/actions/worksheet';
 import { useWorksheetStore } from '@/lib/stores/worksheet-store';
 import { WorksheetEditor } from './worksheet-editor';
 
-vi.mock('@/app/actions/worksheet', () => ({
+vi.mock('@/lib/actions/worksheet', () => ({
   setWorksheetVisibility: vi.fn(),
 }));
 vi.mock('./cell', () => ({ WorksheetCell: () => <div data-testid="cell" /> }));

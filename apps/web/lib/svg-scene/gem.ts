@@ -11,6 +11,7 @@
 
 import {
   facetLight,
+  LIGHT_ANGLE,
   lerp,
   oklch,
   type Point,
@@ -19,7 +20,6 @@ import {
   polygonVertices,
   ringFacets,
 } from './geometry';
-import { LIGHT_ANGLE } from './palette';
 import { el, type SceneNode } from './serialize';
 
 export interface GemOptions {

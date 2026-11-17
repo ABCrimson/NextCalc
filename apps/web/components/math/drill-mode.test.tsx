@@ -3,11 +3,11 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { completePracticeSession, startPracticeSession } from '@/app/actions/practice';
+import { completePracticeSession, startPracticeSession } from '@/lib/actions/practice';
 import { DrillMode } from './drill-mode';
 
 // Server actions touch auth/prisma — mock them (drill must work signed-out)
-vi.mock('@/app/actions/practice', () => ({
+vi.mock('@/lib/actions/practice', () => ({
   startPracticeSession: vi.fn(async () => ({
     success: false,
     error: 'Sign in to save practice progress',

@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { chipContrast, type Oklch } from '@/app/wcag-contrast';
+import { chipContrast, type Oklch } from '@/test/wcag-contrast';
 import { AnnotationToolbar } from './AnnotationToolbar';
 
 describe('AnnotationToolbar localized text', () => {

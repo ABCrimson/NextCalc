@@ -32,6 +32,7 @@ import {
 import { useTranslations } from 'next-intl';
 import type { MouseEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DirectionFieldLegend, GpuDirectionField } from '@/components/plots/gpu-direction-field';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -47,12 +48,8 @@ import {
 import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import type { FieldEquationType } from '@/lib/simulation/direction-field';
 import { useSupportsWebGPU } from '../../use-supports-webgpu';
-import {
-  DirectionFieldLegend,
-  type FieldEquationType,
-  GpuDirectionField,
-} from './GpuDirectionField';
 import { type ODEGPUResources, useODEGPU } from './ode-gpu';
 
 // ============================================================================

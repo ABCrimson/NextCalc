@@ -5,7 +5,7 @@ import { BookmarkExplorerClient } from './bookmark-explorer-client';
 
 const { toggleBookmark } = vi.hoisted(() => ({ toggleBookmark: vi.fn() }));
 
-vi.mock('@/app/actions/learn', () => ({ toggleBookmark }));
+vi.mock('@/lib/actions/learn', () => ({ toggleBookmark }));
 
 vi.mock('@/components/math/knowledge-explorer', () => ({
   KnowledgeExplorer: ({

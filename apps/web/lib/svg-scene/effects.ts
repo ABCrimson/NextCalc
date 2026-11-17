@@ -4,8 +4,7 @@
  * the CSS animation stylesheet (hue cycling / twinkle, reduced-motion aware).
  */
 
-import { facetLight, oklch, pointsAttr, polar, starPoints } from './geometry';
-import { CENTER, LIGHT_ANGLE } from './palette';
+import { CENTER, facetLight, LIGHT_ANGLE, oklch, pointsAttr, polar, starPoints } from './geometry';
 import { el, fmt, type SceneNode } from './serialize';
 
 export interface Layered {

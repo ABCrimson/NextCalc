@@ -22,8 +22,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { PracticeSessionResult, StartSessionResult } from '@/app/actions/practice';
-import { completePracticeSession, startPracticeSession } from '@/app/actions/practice';
 import { DrillMode } from '@/components/math/drill-mode';
 import { type PracticeMetrics, PracticeMode } from '@/components/math/practice-mode';
 import { Button } from '@/components/ui/button';
@@ -36,6 +34,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import type { PracticeSessionResult, StartSessionResult } from '@/lib/actions/practice';
+import { completePracticeSession, startPracticeSession } from '@/lib/actions/practice';
 import type { ActionResult } from '@/lib/actions/types';
 import { sampleWithoutReplacement } from './sample-problems';
 

@@ -3,12 +3,12 @@ import { getProblem } from '@nextcalc/math-engine/problems';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { requestHint, submitAnswer } from '@/app/actions/problems';
+import { requestHint, submitAnswer } from '@/lib/actions/problems';
 import { HintRequestSchema } from '@/lib/validations/learning';
 import { ProblemSolverClient } from './problem-solver-client';
 import { toSolverProblem } from './resolve-problem';
 
-vi.mock('@/app/actions/problems', () => ({
+vi.mock('@/lib/actions/problems', () => ({
   submitAnswer: vi.fn(),
   requestHint: vi.fn(),
 }));

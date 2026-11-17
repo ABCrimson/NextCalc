@@ -1,11 +1,9 @@
 import type { PrecacheEntry, SerwistGlobalConfig } from 'serwist';
 import { addEventListeners, createSerwist, RuntimeCache } from 'serwist';
-import {
-  CLEAR_USER_CACHES_MESSAGE,
-  clearRuntimeCaches,
-  LEGACY_API_CACHE,
-  runtimeCaching,
-} from './sw-caching';
+// Relative specifiers only: @serwist/next bundles this file through its own webpack
+// child compilation, and its types and docs do not promise that the `@/` alias resolves there.
+import { CLEAR_USER_CACHES_MESSAGE } from '../lib/sw/messages';
+import { clearRuntimeCaches, LEGACY_API_CACHE, runtimeCaching } from './sw-caching';
 import { offlineFallbackEntries } from './sw-offline';
 
 declare global {

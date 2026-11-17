@@ -99,7 +99,7 @@ const Lorenz3DRenderer = dynamic(
 
 const GpuDirectionField = dynamic(
   () =>
-    import('@/app/[locale]/solver/ode/GpuDirectionField').then((m) => ({
+    import('@/components/plots/gpu-direction-field').then((m) => ({
       default: m.GpuDirectionField,
     })),
   { ssr: false, loading: () => <RendererLoading /> },

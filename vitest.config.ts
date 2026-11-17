@@ -1,5 +1,19 @@
-import { resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
 import { configDefaults, defineConfig } from 'vitest/config';
+
+// `server-only` is a marker package: its `exports` map sends the `react-server` condition to an empty
+// module and every other condition to `index.js`, which throws. Vitest does not run with the
+// `react-server` condition, and adding that condition globally would also switch React itself to its
+// server build, so the web project aliases the package to its own `empty.js`. The package's `exports`
+// map does not list `./empty.js`, so the file is located next to the entry that `require.resolve`
+// returns, resolved from the web package that declares the dependency.
+const serverOnlyEmpty = resolve(
+  dirname(
+    createRequire(resolve(import.meta.dirname, 'apps/web/package.json')).resolve('server-only'),
+  ),
+  'empty.js',
+);
 
 /**
  * The one Vitest configuration for the monorepo.
@@ -36,6 +50,8 @@ export default defineConfig({
           // source through their package.json `exports`.
           alias: {
             '@': resolve(import.meta.dirname, 'apps/web'),
+            // Server-only modules (`import 'server-only'`) stay importable in tests; see serverOnlyEmpty.
+            'server-only': serverOnlyEmpty,
           },
         },
         test: {

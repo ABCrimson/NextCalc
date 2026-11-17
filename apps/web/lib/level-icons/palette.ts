@@ -1,20 +1,14 @@
 /**
  * Per-tier color + scale parameters for the level icons.
  *
- * Hue comes from the single source of truth (`getLevelHue`), so the icons,
+ * Hue comes from the single source of truth (`getLevelHue` in `hue.ts`), so the icons,
  * badges and XP bars always agree. Chroma and lightness escalate with tier so
  * the progression reads stone → emerald → sapphire → amethyst → gold → ember →
  * ruby → prism, and every level inside a tier still gets its own hue.
  */
 
-import { getLevelHue } from '../../components/profile/level-utils';
-import { clamp, lerp } from './geometry';
-
-export const ICON_SIZE = 64;
-export const CENTER = ICON_SIZE / 2;
-
-/** Light direction for every gem (upper-left), SVG degrees. */
-export const LIGHT_ANGLE = -125;
+import { clamp, lerp } from '../svg-scene/geometry';
+import { getLevelHue } from './hue';
 
 export interface TierStyle {
   /** 1-based tier index (1 = Novice … 10 = Transcendent, 11 = Architect). */

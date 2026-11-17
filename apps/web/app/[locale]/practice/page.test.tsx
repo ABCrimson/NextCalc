@@ -22,7 +22,7 @@ vi.mock('motion/react', () => {
   );
   return { m: { div: passthrough }, useReducedMotion: () => true };
 });
-vi.mock('@/app/actions/practice', () => ({ startPracticeSession, completePracticeSession }));
+vi.mock('@/lib/actions/practice', () => ({ startPracticeSession, completePracticeSession }));
 vi.mock('@/components/math/drill-mode', () => ({ DrillMode: () => null }));
 vi.mock('@/components/math/practice-mode', () => ({
   PracticeMode: (props: Record<string, unknown> & { onComplete: (m: unknown) => void }) => {

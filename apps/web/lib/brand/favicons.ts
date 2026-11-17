@@ -9,10 +9,10 @@
  * `scripts/generate-favicons.ts`.
  */
 
-import { bloom, sparkle } from '../level-icons/effects';
-import { gem } from '../level-icons/gem';
-import { oklch, polygonPoints, starPoints } from '../level-icons/geometry';
-import { el, fmt, type SceneNode, serializeSvg } from '../level-icons/serialize';
+import { bloom, sparkle } from '../svg-scene/effects';
+import { gem } from '../svg-scene/gem';
+import { oklch, polygonPoints, starPoints } from '../svg-scene/geometry';
+import { el, fmt, type SceneNode, serializeSvg } from '../svg-scene/serialize';
 
 export const FAVICON_SIZE = 512;
 const S = FAVICON_SIZE;

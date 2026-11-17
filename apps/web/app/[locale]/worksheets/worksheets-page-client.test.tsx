@@ -6,7 +6,7 @@ import { type WorksheetSummary, WorksheetsPageClient } from './worksheets-page-c
 
 const deleteWorksheet = vi.hoisted(() => vi.fn());
 
-vi.mock('@/app/actions/worksheet', () => ({ deleteWorksheet }));
+vi.mock('@/lib/actions/worksheet', () => ({ deleteWorksheet }));
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ children, href, ...rest }: { children: ReactNode; href: string }) => (
     <a href={href} {...rest}>

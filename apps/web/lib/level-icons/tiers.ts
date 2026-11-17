@@ -26,11 +26,11 @@ import {
   shard,
   sparkle,
   spikes,
-} from './effects';
-import { gem, gemTableStopIds } from './gem';
-import { oklch, polar, starPoints } from './geometry';
-import { CENTER as C, type LevelPalette } from './palette';
-import { el, type SceneNode } from './serialize';
+} from '../svg-scene/effects';
+import { gem, gemTableStopIds } from '../svg-scene/gem';
+import { CENTER as C, oklch, polar, starPoints } from '../svg-scene/geometry';
+import { el, type SceneNode } from '../svg-scene/serialize';
+import type { LevelPalette } from './palette';
 
 export interface TierScene {
   readonly defs: readonly SceneNode[];
