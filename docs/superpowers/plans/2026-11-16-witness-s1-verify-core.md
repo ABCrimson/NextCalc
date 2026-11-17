@@ -83,7 +83,7 @@ Every path is repository-relative. `V/` abbreviates `packages/math-engine/src/ve
 | `V/probe.ts` | `probePoints`, `approxEqual`, `isClean`, `deriveSeed`, `startBudget`, `BudgetClock` (3.7) | 4 |
 | `V/probe.test.ts` | Point layout, tolerance, cleanliness (2.1 row 9) | 4 |
 | `V/interp.ts` | `evalReal`, `evalDual`, `compileReal`, `LOG_SEMANTICS`, `INTERP_CONSTANTS`, `containsFunction`, `Interval`, `InterpContext`, `Dual` (Task 5); `evalInterval`, `nonFiniteCause`, `nextUp`, `nextDown`, `piMultiplesIn`, `excludesZero` (Task 6) | 5, 6 |
-| `V/interp.test.ts` | Conventions, mathjs oracle, dual numbers, `containsFunction` (17 tests after Task 5); interval facts and containment (27 after Task 6) | 5, 6 |
+| `V/interp.test.ts` | Conventions, mathjs oracle, dual numbers, `containsFunction` (19 tests after Task 5); interval facts and containment (33 after Task 6) | 5, 6 |
 | `V/poly.ts` | Sparse polynomials, `univariate`, `polyNearlyEqual`, `findWitnessPoint`, `polyVariables` (Task 7); `sturmSequence`, `countRealRoots`, `complexHorner`, `polyGcd`, `rationalFunctionLimit`, the dense helpers and `STURM_*` limits (Task 8) | 7, 8 |
 | `V/poly.test.ts` | Kernel tests (3.8): 12 after Task 7, 22 after Task 8 | 7, 8 |
 | `V/roots.ts` | `rootsClaimFromSolveResult`, `claimKindLabel`, `readEquation`, `verifyRoots` steps 1-4 (Task 9); steps 5-7, `certifiedRoots` and `certifiedDecimal` (Task 10) | 9, 10 |
@@ -1567,7 +1567,7 @@ export const INTERP_CONSTANTS: ReadonlyMap<string, number>; // pi, π, e, tau, �
 export function containsFunction(ast: ExpressionNode, names: ReadonlySet<string>): boolean; // additive helper
 ```
 
-Semantics (3.8, quoted): constants `pi`, `π`, `e`, `tau`, `τ`, `phi`, `φ`; binary `+ − * / ^ %`; unary `−` and `+`; every name in `MathFunction` except `Si`, `Ci` and `li` (NaN), which now includes the two-argument `nCr` and `nPr` (added by the fix wave, `parser/parser.ts` `FUNCTION_ARITY`). With `angleUnit: 'deg'` the arguments of `sin`, `cos`, `tan`, `sec`, `csc`, `cot` are reduced exactly modulo 360 (exact values at multiples of 90°, NaN at poles such as tan(90°), never a huge finite number) and the results of `asin`, `acos`, `atan`, `asec`, `acsc`, `acot` by 180/π; `sinh`, `cosh`, `tanh` are unaffected. `x^y` with x < 0 and non-integer y is NaN. Pinned conventions: `acot(x)` is π/2 − atan(x); `round` is `Math.round`; `%` is floored modulo (me-core-12 has landed: `parser/evaluator.ts:155-161`); `log(x, b)` is ln x / ln b (the parser already rewrites a typed `log(x, b)` to `ln(x)/ln(b)`, `parser/parser.ts` `convertFunctionNode`, so only a hand-built AST reaches the two-argument case); `factorial` only for integers 0..170, from the exact BigInt product rounded once; `nCr(n, r)` and `nPr(n, r)` only for integers 0 ≤ r ≤ n (the engine's domain, `parser/evaluator.ts` `combinatoric`), exact in BigInt and rounded once, Infinity past the double range; `cot` is 1/tan (the engine and mathjs both compute it so; cos/sin differs in the last ulp, which the oracle amplifies through ill-conditioned compositions); `erf` from the series of Abramowitz and Stegun 7.1.6, within 2e-15 relative on (0, 6) (measured maximum 2.0e-15 (1.995e-15 at x = 4.816, measured against a 64-140 digit reference on 2026-11-17)), which meets spec 3.8's requirement as the controller's ruling restates it ("2e-15 relative", spec-delta entry 24; the spec's earlier 1e-15 was short of what the series reaches); the test bound is 2e-15, and Task 6 widens erf enclosures by 1e-14, which still encloses the true value. A variable binding shadows a constant of the same name, as in the engine. A symbol is looked up with `Object.hasOwn`, so `constructor` is an unknown symbol. A non-finite operand or argument never yields a finite result (ruling 10): `1/(1+1/x)` at 0 is NaN, not 0; a non-finite result still propagates. `evalDual` follows the same rule, and a NaN derivative stays NaN through a zero inner derivative (ruling 11: `sqrt(x^2)` at 0 has derivative NaN; a 0 there would be a wrong value, a NaN is fail-safe). The mathjs oracle skips a case where evalReal is NaN, mathjs is finite and a proper subtree is non-finite (mathjs lets 1/Infinity be 0).
+Semantics (3.8, quoted): constants `pi`, `π`, `e`, `tau`, `τ`, `phi`, `φ`; binary `+ − * / ^ %`; unary `−` and `+`; every name in `MathFunction` except `Si`, `Ci` and `li` (NaN), which now includes the two-argument `nCr` and `nPr` (added by the fix wave, `parser/parser.ts` `FUNCTION_ARITY`). With `angleUnit: 'deg'` the arguments of `sin`, `cos`, `tan`, `sec`, `csc`, `cot` are reduced exactly by quadrant (modulo 360, then the nearest multiple of 90°, so tiny negative angles keep their precision; exact values at multiples of 90°, NaN at poles such as tan(90°), never a huge finite number) and the results of `asin`, `acos`, `atan`, `asec`, `acsc`, `acot` by 180/π; `sinh`, `cosh`, `tanh` are unaffected. `x^y` with x < 0 and non-integer y is NaN. Pinned conventions: `acot(x)` is π/2 − atan(x); `round` is `Math.round`; `%` is floored modulo (me-core-12 has landed: `parser/evaluator.ts:155-161`); `log(x, b)` is ln x / ln b (the parser already rewrites a typed `log(x, b)` to `ln(x)/ln(b)`, `parser/parser.ts` `convertFunctionNode`, so only a hand-built AST reaches the two-argument case); `factorial` only for integers 0..170, from the exact BigInt product rounded once; `nCr(n, r)` and `nPr(n, r)` only for integers 0 ≤ r ≤ n (the engine's domain, `parser/evaluator.ts` `combinatoric`), exact in BigInt and rounded once, Infinity past the double range; `cot` is 1/tan (the engine and mathjs both compute it so; cos/sin differs in the last ulp, which the oracle amplifies through ill-conditioned compositions); `erf` from the series of Abramowitz and Stegun 7.1.6, within 3e-15 relative on (0, 6) (measured maximum 2.38e-15 at x = 5.9076, 90-digit reference, 2026-11-17), which meets spec 3.8's requirement as the controller's ruling restates it ("3e-15 relative", spec-delta entry 24; the spec's earlier 1e-15 was short of what the series reaches); the test pins 2e-15 at x = 0.5, -1 and 2 only, and Task 6 widens erf enclosures by 1e-14, which still encloses the true value. A variable binding shadows a constant of the same name, as in the engine. A symbol is looked up with `Object.hasOwn`, so `constructor` is an unknown symbol. A non-finite operand or argument never yields a finite result (ruling 10): `1/(1+1/x)` at 0 is NaN, not 0; a non-finite result still propagates. `evalDual` follows the same rule, and a NaN derivative stays NaN through a zero inner derivative (ruling 11: `sqrt(x^2)` at 0 has derivative NaN; a 0 there would be a wrong value, a NaN is fail-safe). `abs` at 0, `floor` and `ceil` at integers and `round` at half-integers have a NaN derivative (ruling 13). The mathjs oracle skips a case where evalReal is NaN, mathjs is not NaN and a proper subtree is non-finite in both evaluators (mathjs lets 1/Infinity be 0).
 
 `evalDual` for u^v (3.8): if v's derivative part is 0 and v.v is an integer, d = v·u^(v−1)·u′ for any sign of u (d = 0 when v.v = 0); if v's derivative part is 0 and v.v is not an integer, the same formula for u > 0 and NaN otherwise; if v depends on `wrt`, d = u^v·(v′·ln u + v·u′/u) for u > 0 and NaN otherwise.
 
@@ -1605,11 +1605,16 @@ const at = (s: string, x?: number, ctx: (v: InterpContext['vars']) => InterpCont
 const relClose = (a: number, b: number, tol: number) =>
   Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
 
-/** True when some proper subtree of `ast` evaluates to a non-finite number at `x`. */
-function hasNonFiniteProperSubtree(ast: ExpressionNode, x: number): boolean {
-  return (ast.args ?? []).some(
-    (child) => !Number.isFinite(evalReal(child, rad({ x }))) || hasNonFiniteProperSubtree(child, x),
-  );
+/** True when some proper subtree of `ast` is non-finite at `x` in both evalReal and mathjs. */
+function sharedNonFiniteProperSubtree(ast: ExpressionNode, x: number): boolean {
+  return (ast.args ?? []).some((child) => {
+    const theirs: unknown = mathjs.evaluate(formatAst(child), { x });
+    const theirsNonFinite = typeof theirs !== 'number' || !Number.isFinite(theirs);
+    return (
+      (!Number.isFinite(evalReal(child, rad({ x }))) && theirsNonFinite) ||
+      sharedNonFiniteProperSubtree(child, x)
+    );
+  });
 }
 
 /** Random ASTs of depth <= maxDepth over x (spec 3.8 property tests). */
@@ -1731,6 +1736,19 @@ describe('evalReal conventions (3.8)', () => {
     expect(evalDual(parse('tan(x)'), deg({ x: 90 }), 'x').d).toBeNaN();
   });
 
+  it('reduces small and near-quadrant degree angles without rounding (ruling 13)', () => {
+    const slope = Math.PI / 180;
+    for (const x of [1e-15, -1e-15]) {
+      expect(relClose(at('sin(x)/x', x, deg), slope, 1e-12)).toBe(true);
+    }
+    expect(relClose(at('cos(x)/(x+90)', -90 - 1.4210854715202004e-14, deg), slope, 1e-12)).toBe(
+      true,
+    );
+    const small = at('sin(x)', -1e-10, deg);
+    const truth = Math.sin((-1e-10 * Math.PI) / 180);
+    expect(Math.abs(small - truth)).toBeLessThanOrEqual(1e-15 * Math.abs(truth));
+  });
+
   it('agrees with the engine on log (a semantics change must break the build)', () => {
     for (const s of ['log(e)', 'log(100)', 'log(8, 2)']) {
       const r = engineEvaluate(parse(s), { variables: {} });
@@ -1770,14 +1788,15 @@ describe('evalReal conventions (3.8)', () => {
         (ast, x) => {
           const mine = evalReal(ast, rad({ x }));
           const theirs: unknown = mathjs.evaluate(formatAst(ast), { x });
-          // Convention exclusion (ruling 10): evalReal never turns a non-finite operand into a finite
-          // value, while mathjs lets 1/Infinity be 0, so a NaN here with a non-finite proper
-          // subtree is the documented difference, not an error.
+          // Convention exclusion (rulings 10 and 13): evalReal never turns a non-finite operand into a
+          // finite value, while mathjs lets 1/Infinity be 0 and goes on from there (even to
+          // +-Infinity). A NaN here is the documented difference only when a proper subtree is
+          // non-finite in both evaluators; one-sided non-finiteness stays a real disagreement.
           if (
             Number.isNaN(mine) &&
             typeof theirs === 'number' &&
-            Number.isFinite(theirs) &&
-            hasNonFiniteProperSubtree(ast, x)
+            !Number.isNaN(theirs) &&
+            sharedNonFiniteProperSubtree(ast, x)
           ) {
             return;
           }
@@ -1815,6 +1834,19 @@ describe('evalDual (3.8)', () => {
     // sqrt(x^2) = abs(x) is not differentiable at 0: a derivative of 0 there would be a wrong value.
     expect(Number.isNaN(evalDual(parse('sqrt(x^2)'), rad({ x: 0 }), 'x').d)).toBe(true);
     expect(Number.isNaN(evalDual(parse('sqrt(0) + x'), rad({ x: 2 }), 'x').d)).toBe(true);
+  });
+
+  it('gives NaN derivatives at the jumps of abs, floor, ceil and round (ruling 13)', () => {
+    const d = (s: string, x: number) => evalDual(parse(s), rad({ x }), 'x').d;
+    expect(d('abs(x)', 0)).toBeNaN();
+    expect(d('abs(x)', -2)).toBe(-1);
+    expect(d('floor(x)', 2)).toBeNaN();
+    expect(d('floor(x)', 2.5)).toBe(0);
+    expect(d('ceil(x)', 2)).toBeNaN();
+    expect(d('ceil(x)', 2.5)).toBe(0);
+    expect(d('round(x)', 2.5)).toBeNaN();
+    expect(d('round(x)', -0.5)).toBeNaN();
+    expect(d('round(x)', 2.4)).toBe(0);
   });
 
   it('matches the centred difference on every differentiable row', () => {
@@ -2017,19 +2049,35 @@ const QUAD_SIN = [0, 1, 0, -1] as const;
 const QUAD_COS = [1, 0, -1, 0] as const;
 
 /**
- * sin and cos of an angle in degrees. The angle is reduced modulo 360 first (`%` is exact on
- * doubles), and the multiples of 90 take their exact values, so a pole such as tan(90) is a true
- * zero cosine rather than a rounded one. Non-finite angles give NaN.
+ * sin and cos of an angle in degrees, reduced by quadrant. `a % 360` is exact on doubles, `q` is
+ * the nearest multiple of 90, and the leftover angle `e = r - 90q` (|e| <= 45) is exact (e = r
+ * when q is 0, Sterbenz's lemma otherwise), so nothing is rounded before the one radian
+ * conversion of `e`; a tiny angle of either sign keeps its relative precision, and a pole such
+ * as tan(90) is a true zero cosine. Non-finite angles give NaN.
  */
 function degSinCos(a: number): { readonly s: number; readonly c: number } {
   const r = a % 360;
-  const wrapped = r < 0 ? r + 360 : r;
-  const d = wrapped === 360 ? 0 : wrapped;
-  if (d % 90 === 0) {
-    return { s: QUAD_SIN[d / 90] ?? Number.NaN, c: QUAD_COS[d / 90] ?? Number.NaN };
+  const q = Math.round(r / 90);
+  const e = r - 90 * q;
+  const quadrant = ((q % 4) + 4) % 4;
+  if (e === 0) {
+    return { s: QUAD_SIN[quadrant] ?? Number.NaN, c: QUAD_COS[quadrant] ?? Number.NaN };
   }
-  const t = (d * Math.PI) / 180;
-  return { s: Math.sin(t), c: Math.cos(t) };
+  const t = (e * Math.PI) / 180;
+  const se = Math.sin(t);
+  const ce = Math.cos(t);
+  switch (quadrant) {
+    case 0:
+      return { s: se, c: ce };
+    case 1:
+      return { s: ce, c: -se };
+    case 2:
+      return { s: -se, c: -ce };
+    case 3:
+      return { s: -ce, c: se };
+    default:
+      return { s: Number.NaN, c: Number.NaN };
+  }
 }
 
 /** The six angle-input functions from sin and cos of the reduced angle; NaN at a pole. */
@@ -2304,13 +2352,16 @@ function applyDual(fn: string, args: readonly Dual[], unit: AngleUnit): Dual {
     case 'log2':
       return { v: Math.log2(a.v), d: a.d / (a.v * Math.LN2) };
     case 'abs':
-      return { v: Math.abs(a.v), d: Math.sign(a.v) * a.d };
+      // abs has a corner at 0: no derivative there (ruling 13).
+      return { v: Math.abs(a.v), d: a.v === 0 ? Number.NaN : Math.sign(a.v) * a.d };
     case 'ceil':
-      return { v: Math.ceil(a.v), d: 0 };
+      // Piecewise constant: a jump at every integer, so no derivative there (ruling 13).
+      return { v: Math.ceil(a.v), d: Number.isInteger(a.v) ? Number.NaN : 0 };
     case 'floor':
-      return { v: Math.floor(a.v), d: 0 };
+      return { v: Math.floor(a.v), d: Number.isInteger(a.v) ? Number.NaN : 0 };
     case 'round':
-      return { v: Math.round(a.v), d: 0 };
+      // Math.round jumps at every k + 0.5.
+      return { v: Math.round(a.v), d: Math.abs(a.v % 1) === 0.5 ? Number.NaN : 0 };
     case 'factorial':
       return { v: factorial(a.v), d: a.d === 0 ? 0 : Number.NaN };
     case 'nCr':
@@ -2398,7 +2449,7 @@ export function compileReal(
 
 - [ ] **Step 4: Verify and commit.** From the repository root, after `source .claude/run/2026-11-16/bin/env.sh`:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/interp.test.ts`
-  Expected: PASS (exit 0), `Tests  17 passed (17)`.
+  Expected: PASS (exit 0), `Tests  19 passed (19)`.
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b` (the package's `typecheck` script: `tsconfig.src.json` checks `interp.ts` with no ambient types, `tsconfig.test.json` checks the test)
   Expected: exit 0, no output (TypeScript 7.1 dev exits 2 on any error).
   Run: `pnpm.exe exec biome check --error-on-warnings packages/math-engine/src/verify`
@@ -2653,7 +2704,7 @@ describe('nonFiniteCause (3.8)', () => {
 
 - [ ] **Step 2: Run, expect RED.** From the repository root, after `source .claude/run/2026-11-16/bin/env.sh`:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/interp.test.ts`
-  Expected: FAIL (exit 1), `Tests  14 failed | 17 passed (31)`. The 17 Task 5 tests pass; each new test fails with `TypeError: nextUp is not a function` (or the same message for `piMultiplesIn`, `evalInterval` or `nonFiniteCause`). Vitest inlines source modules, so a missing named export reads as undefined; there is no SyntaxError.
+  Expected: FAIL (exit 1), `Tests  14 failed | 19 passed (33)`. The 19 Task 5 tests pass; each new test fails with `TypeError: nextUp is not a function` (or the same message for `piMultiplesIn`, `evalInterval` or `nonFiniteCause`). Vitest inlines source modules, so a missing named export reads as undefined; there is no SyntaxError.
 
 - [ ] **Step 3: Implement (literal code).** In `packages/math-engine/src/verify/interp.ts`, add `import { cmp, exactRational, mul as mulRat, type Rational, rat } from './rational';` above `import type { AngleUnit } from './types';`, then append:
 
@@ -3146,7 +3197,7 @@ Review it against the rules before committing: every `Math.*` result passes thro
 
 - [ ] **Step 4: Verify and commit.** From the repository root, after `source .claude/run/2026-11-16/bin/env.sh`:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/interp.test.ts`
-  Expected: PASS (exit 0), `Tests  31 passed (31)`. If the 2000-AST containment property fails, the shrunk counterexample names an operation whose enclosure misses the float that `evalReal` computes: widen that operation as rule 1 says, never the test.
+  Expected: PASS (exit 0), `Tests  33 passed (33)`. If the 2000-AST containment property fails, the shrunk counterexample names an operation whose enclosure misses the float that `evalReal` computes: widen that operation as rule 1 says, never the test.
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b`
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome check --error-on-warnings packages/math-engine/src/verify`
@@ -7185,7 +7236,7 @@ Mechanical tasks keep complete code (house exception). Task 6, judgment by risk,
 Disagreements between spec and tree (the tree wins for existing code; the spec text is corrected through `spec-delta.md`):
 1. next is `16.5.0-canary.53` in the tree; the spec quotes `.52`.
 2. The solver outputs that spec 3.6.1 and 2.1 rows 1 to 3 quote are those of the 2026-11-16 build; today's `solve()` returns exact closed forms for the cubics and, for (x + 5)³(x + 6), the multi-start set [−5.999999999998961, −4.999929508921385] with `complete: false`. The 2026-11-16 values are pinned as fixture data (Tasks 10, 11), today's outputs as solve states them (Task 10).
-3. Spec 3.8 asks for `erf` "from a published rational approximation"; Task 5 uses the published Abramowitz and Stegun 7.1.6 series, without a coefficient table. Measured against a 64-140 digit reference on 2026-11-17 it is within 2.0e-15 relative on (0, 6) (maximum 1.995e-15 at x = 4.816), short of the spec's 1e-15; the controller's ruling changes the spec wording to "2e-15 relative" (spec-delta entry 24), which the series meets and Task 5's test pins, and Task 6 widens erf enclosures by 1e-14, which still encloses the true value. The series is clamped at 1 because the series rounds up to 1.000000000000001 at some points of [0, 6).
+3. Spec 3.8 asks for `erf` "from a published rational approximation"; Task 5 uses the published Abramowitz and Stegun 7.1.6 series, without a coefficient table. Measured against a 90-digit reference on 2026-11-17 (200k-point scan of [4.5, 6)) it is within 3e-15 relative on (0, 6) (maximum 2.38e-15 at x = 5.9076), short of the spec's 1e-15; the controller's ruling changes the spec wording to "3e-15 relative" (spec-delta entry 24), which the series meets (Task 5's test pins 2e-15 at three points), and Task 6 widens erf enclosures by 1e-14, which still encloses the true value. The series is clamped at 1 because the series rounds up to 1.000000000000001 at some points of [0, 6).
 4. The claim adapter is `rootsClaimFromSolveResult(result: RootsClaim): RootsClaim`, a copy of solve's own claim (Global Constraint 14); the spec's `rootsClaimFromSolutions` and `isPolynomialEquation` do not exist.
 5. `Receipt.certifiedRoots[i].decimal` is null unless the receipt is proved (spec 3.6.1 line 529, over the narrower comment at 3.4 line 414).
 
