@@ -25,8 +25,9 @@ Browser Client (Next.js 16 + React 19.3)
   +-- @nextcalc/plot-engine
   |     +-- @nextcalc/math-engine
   +-- @nextcalc/database
-  +-- @nextcalc/api
+  +-- @nextcalc/graphql
   |     +-- @nextcalc/database
+  |     +-- @nextcalc/types
   +-- @nextcalc/types
 
 @nextcalc/cas-service     (standalone, uses mathjs)
@@ -44,7 +45,7 @@ dependencies while those tasks run in parallel:
 - `@nextcalc/math-engine` (depends on mathjs)
 - `@nextcalc/database` (depends on Prisma + Neon adapter)
 - `@nextcalc/plot-engine` (depends on math-engine, Three.js)
-- `@nextcalc/api` (depends on database)
+- `@nextcalc/graphql` (depends on database and types)
 - `@nextcalc/web` (depends on all above; the only package with a build)
 
 ## Data Flow
@@ -92,7 +93,7 @@ Client --> Cloudflare Worker --> Rate Limit Check (Durable Object)
 
 All GraphQL resolvers use [DataLoader](https://github.com/graphql/dataloader) to prevent N+1 query problems. DataLoader instances are created per-request in the Apollo Server context and batch database calls within a single event loop tick.
 
-**Location**: `apps/api/src/lib/dataloaders.ts`. The canonical, up-to-date list of loaders (what each batches and which resolvers use them) lives in [[GraphQL API]] -- see the [DataLoaders section](GraphQL-API#dataloaders) rather than a duplicated table here.
+**Location**: `packages/graphql/src/lib/dataloaders.ts`. The canonical, up-to-date list of loaders (what each batches and which resolvers use them) lives in [[GraphQL API]] -- see the [DataLoaders section](GraphQL-API#dataloaders) rather than a duplicated table here.
 
 **How it works**: When resolving a list of forum posts, instead of issuing one `SELECT * FROM users WHERE id = ?` per post, DataLoader collects all user IDs and issues a single `SELECT * FROM users WHERE id IN (?, ?, ...)` query.
 

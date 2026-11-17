@@ -1,6 +1,6 @@
 # @nextcalc/database
 
-Shared Prisma database package (Prisma 8 dev line) -- the single source of truth for the schema and generated client, used by both `apps/web` and `apps/api`.
+Shared Prisma database package (Prisma 8 dev line) -- the single source of truth for the schema and generated client, used by both `apps/web` and `packages/graphql`.
 
 ## Layout
 

@@ -48,7 +48,7 @@ Please encrypt sensitive details using our [PGP key](../../security/advisories) 
 To help us triage and respond quickly, please include as much of the following as possible:
 
 - **Type of vulnerability** (e.g., XSS, SQL injection, CSRF, RCE, information disclosure)
-- **Affected component** (e.g., `apps/web`, `apps/api`, `packages/math-engine`)
+- **Affected component** (e.g., `apps/web`, `packages/graphql`, `packages/math-engine`)
 - **Step-by-step reproduction instructions**
 - **Proof-of-concept or exploit code** (if available)
 - **Impact assessment** — what an attacker could achieve
@@ -77,7 +77,7 @@ For critical vulnerabilities (CVSS 9.0+), we aim to ship a fix within **72 hours
 The following are **in scope** for security reports:
 
 - `apps/web` — Next.js frontend (authentication, session handling, XSS, CSRF)
-- `apps/api` — GraphQL API (injection, authorization bypass, data exposure)
+- `packages/graphql` — GraphQL API (injection, authorization bypass, data exposure)
 - `apps/workers/` — Cloudflare Workers (rate-limiter bypass, data exfiltration)
 - `packages/math-engine` — Expression parsing (ReDoS, prototype pollution)
 - `packages/database` — Prisma schema and data access layer

@@ -174,7 +174,7 @@ UPSTASH_REDIS_REST_TOKEN="your-token"
 
 Redis is used for:
 
-- API rate limiting (Upstash Ratelimit in `apps/api`)
+- API rate limiting (Upstash Ratelimit in `packages/graphql`)
 - Application caching (hot data, user sessions)
 
 ---

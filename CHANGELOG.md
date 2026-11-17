@@ -2,6 +2,11 @@
 
 All notable changes to NextCalc Pro are documented in this file.
 
+## [Unreleased]
+
+### Changed
+- The GraphQL library moved from `apps/api` (`@nextcalc/api`) to `packages/graphql` (`@nextcalc/graphql`); apps/web still mounts it in-process at `/api/graphql`.
+
 ## [1.5.2] - 2026-07-11
 
 > Follow-up to v1.5.1: forum SSR finally delivers real content, the admin profile renders its Architect tier, and the forum background got a genuine visual upgrade.

@@ -11,7 +11,7 @@ vi.mock('@nextcalc/database', () => ({
   prisma: { user: { findUnique: vi.fn(async () => null) } },
 }));
 
-vi.mock('@nextcalc/api/server', async () => {
+vi.mock('@nextcalc/graphql/server', async () => {
   // graphql-sse runs outside Vite and loads graphql's production build; Vite's
   // `development` condition would load the separate __dev__ build, whose schema
   // graphql-sse rejects as "from another module or realm". Node's own require

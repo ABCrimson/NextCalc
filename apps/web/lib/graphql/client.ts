@@ -55,7 +55,7 @@ function offsetPaginationMerge(
 
 /**
  * Names of the operations whose root fields call `requireAuth` in the API
- * resolvers (apps/api/src/graphql/resolvers), so an anonymous or expired
+ * resolvers (packages/graphql/src/graphql/resolvers), so an anonymous or expired
  * session always gets UNAUTHENTICATED for them. Operations that are public
  * (GpuLabWorksheets, SharedCalculation, the forum reads), auth-optional
  * (ShareCalculation) or that answer FORBIDDEN instead (WorksheetSync) are not

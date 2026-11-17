@@ -41,8 +41,9 @@ graph TB
   ├── @nextcalc/plot-engine
   │     └── @nextcalc/math-engine
   ├── @nextcalc/database
-  ├── @nextcalc/api
-  │     └── @nextcalc/database
+  ├── @nextcalc/graphql
+  │     ├── @nextcalc/database
+  │     └── @nextcalc/types
   └── @nextcalc/types
 
 @nextcalc/cas-service     (standalone, uses mathjs directly)
@@ -60,7 +61,7 @@ dependencies while those tasks run in parallel:
 - `@nextcalc/math-engine` (depends on mathjs)
 - `@nextcalc/database` (depends on Prisma + Neon adapter)
 - `@nextcalc/plot-engine` (depends on math-engine, Three.js)
-- `@nextcalc/api` (depends on database)
+- `@nextcalc/graphql` (depends on database and types)
 - `@nextcalc/web` (depends on all above; the only package with a build)
 
 ## Package Descriptions
@@ -123,9 +124,9 @@ Shared Prisma database package (Prisma 8 dev line).
 
 **Tech:** Prisma 8.1 dev, @neondatabase/serverless 1.1, @prisma/adapter-neon 8.1 dev (exact pins in `packages/database/package.json`)
 
-### @nextcalc/api
+### @nextcalc/graphql
 
-GraphQL API integrated into the Next.js app via route handler.
+GraphQL library mounted in-process by the Next.js app (`apps/web`) through route handlers at `/api/graphql`.
 
 | Directory | Description |
 |-----------|-------------|
@@ -133,10 +134,10 @@ GraphQL API integrated into the Next.js app via route handler.
 | `src/lib/` | Context, DataLoaders, error handling, validation, subscriptions |
 
 **Key features:**
-- Auth is configurable via `setAuthFunction()` -- real NextAuth injected from the web route handler
+- Auth is injected per handler: `createHandler({ auth })` takes the web app's NextAuth `auth()`; the library keeps no shared auth state
 - DataLoaders for N+1 prevention (see the canonical table in [docs/wiki/GraphQL-API.md](wiki/GraphQL-API.md) for the current list)
-- Resolvers: user, worksheet, folder, calculation, forum, comment, upvote
-- Upstash Redis caching in `src/lib/cache.ts` with `invalidateByPrefix` via SCAN
+- Resolvers (`src/graphql/resolvers/`): user, worksheet, folder, calculation, shared-calculation, forum, comment, upvote, profile
+- Upstash Redis in `src/lib/cache.ts`: sliding-window rate limiting (`rateLimit`), health check (`redisHealthCheck`) and view de-duplication (`markFirstView`)
 - Exports source `.ts` files, like every internal package (no build step)
 
 **Tech:** Apollo Server 5.5, GraphQL 17, DataLoader 2.2, Zod, TypeScript 7 native
@@ -287,7 +288,7 @@ Key differences (introduced in Prisma 7, still current on the Prisma 8 dev line)
 
 ## DataLoader Architecture
 
-The API batches N+1 queries per GraphQL request lifecycle using DataLoader instances defined in `apps/api/src/lib/dataloaders.ts`, created fresh per request (via the Apollo Server context factory) to ensure proper request-scoped batching and no cross-request data leakage.
+The API batches N+1 queries per GraphQL request lifecycle using DataLoader instances defined in `packages/graphql/src/lib/dataloaders.ts`, created fresh per request (via the Apollo Server context factory) to ensure proper request-scoped batching and no cross-request data leakage.
 
 The canonical, up-to-date list of DataLoaders and what each batches lives in [docs/wiki/GraphQL-API.md](wiki/GraphQL-API.md#dataloaders) -- refer there rather than duplicating the table.
 

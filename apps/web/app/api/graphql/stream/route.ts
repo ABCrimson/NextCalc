@@ -9,9 +9,9 @@
  * @see https://github.com/enisdenjo/graphql-sse
  */
 
-import type { GraphQLContext } from '@nextcalc/api/server';
-import { createDataLoaders, RateLimitError, rateLimit, schema } from '@nextcalc/api/server';
 import { prisma } from '@nextcalc/database';
+import type { GraphQLContext } from '@nextcalc/graphql/server';
+import { createDataLoaders, RateLimitError, rateLimit, schema } from '@nextcalc/graphql/server';
 import { createHandler } from 'graphql-sse/lib/use/fetch';
 import type { Session } from 'next-auth';
 import { auth } from '@/auth';

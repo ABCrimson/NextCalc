@@ -1,13 +1,13 @@
 /**
  * GraphQL API Route
  *
- * Next.js route handler that serves the GraphQL API via Apollo Server (createHandler from @nextcalc/api).
+ * Next.js route handler that serves the GraphQL API via Apollo Server (createHandler from @nextcalc/graphql).
  * Injects the real NextAuth auth() function so the API can authenticate requests.
  *
  * Endpoint: /api/graphql
  */
 
-import { createHandler } from '@nextcalc/api';
+import { createHandler } from '@nextcalc/graphql';
 import type { NextRequest } from 'next/server';
 import { auth } from '@/auth';
 

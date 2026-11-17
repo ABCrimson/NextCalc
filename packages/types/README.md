@@ -1,10 +1,10 @@
 # @nextcalc/types
 
-Shared TypeScript type definitions used across the monorepo -- keeps the calculator's state shape consistent between `apps/web`, `apps/api`, and `packages/math-engine` without a runtime dependency between them.
+Shared TypeScript types and Zod schemas used across the monorepo -- the calculator's state shape and the stored worksheet cell shape, consumed by `apps/web`, `packages/graphql` and `packages/database`. `packages/graphql` imports the worksheet cell schema (`MAX_WORKSHEET_CELLS`, `parseStoredWorksheetCells`) at runtime for input validation; `packages/database` uses the cell types in its seed scripts.
 
 ## Contents
 
-`src/index.ts` re-exports everything from `src/calculator.ts`:
+`src/index.ts` re-exports `src/calculator.ts` and `src/worksheet.ts` (the worksheet cell schemas, `worksheetJsonReplacer` and related helpers). The calculator exports:
 
 - `AngleMode` -- `'deg' | 'rad'`
 - `ComputeMode` -- `'exact' | 'approximate'`

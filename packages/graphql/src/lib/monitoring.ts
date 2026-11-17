@@ -5,7 +5,7 @@
  * sendMetrics, sendError and sendUsage go through a single ConsoleMonitoringService
  * that writes to the structured logger.
  *
- * @module apps/api/src/lib/monitoring
+ * @module packages/graphql/src/lib/monitoring
  */
 
 import { logger } from './logger';

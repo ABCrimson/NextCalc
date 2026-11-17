@@ -119,7 +119,7 @@ Also noted (unranked): slider play-button animation (small; prerequisite polish 
 - [x] Sign-in page (`/auth/signin`)
 
 ### Backend Infrastructure
-- [x] GraphQL API with Apollo Server 5.5 + jose 6.2 JWT verification (`apps/api/`)
+- [x] GraphQL API with Apollo Server 5.5 + jose 6.2 JWT verification (`packages/graphql/`)
 - [x] Prisma shared database package (`packages/database/`, now on the Prisma 8 dev line)
 - [x] NextAuth v5 with Google + GitHub OAuth
 - [x] Upstash Redis integration (caching + rate limiting)

@@ -4,7 +4,7 @@
  * All gql-tagged operations for the NextCalc Pro frontend.
  * Used with Apollo Client hooks (useQuery, useMutation, useSuspenseQuery).
  *
- * Operations match the GraphQL schema defined in apps/api/src/graphql/schema.graphql.
+ * Operations match the GraphQL schema defined in packages/graphql/src/graphql/schema.graphql.
  */
 
 import { graphql } from '@/lib/graphql/generated';

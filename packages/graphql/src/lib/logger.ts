@@ -12,7 +12,7 @@
  * services (CloudWatch, Datadog, Loki, etc.). In development, output remains
  * JSON for consistency but at a human-readable level.
  *
- * @module apps/api/src/lib/logger
+ * @module packages/graphql/src/lib/logger
  */
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';

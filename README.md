@@ -169,7 +169,6 @@ graph TB
 NextCalc/
 ├── apps/
 │   ├── web/                   # Next.js 16 frontend (port 3005)
-│   ├── api/                   # GraphQL API (Apollo Server 5.5)
 │   └── workers/               # Cloudflare Workers
 │       ├── cas-service/       #   Symbolic math on the edge
 │       ├── export-service/    #   LaTeX to PDF/PNG/SVG export
@@ -178,6 +177,7 @@ NextCalc/
 │   ├── math-engine/           # Core math library (23 subpath modules)
 │   ├── plot-engine/           # GPU visualization engine
 │   ├── database/              # Prisma 8 shared package
+│   ├── graphql/               # GraphQL library (Apollo Server 5.5), mounted by web at /api/graphql
 │   ├── types/                 # Shared TypeScript types
 │   └── tsconfig/              # Shared tsconfig presets
 └── docs/                      # Documentation

@@ -188,7 +188,7 @@ describe('Folder name uniqueness (api-database-types-23)', () => {
   it('backs root folders with a partial unique index, since NULL parentIds never collide', async () => {
     const { readFile } = await import('node:fs/promises');
     const schema = await readFile(
-      new URL('../../../../../packages/database/prisma/schema.prisma', import.meta.url),
+      new URL('../../../../database/prisma/schema.prisma', import.meta.url),
       'utf8',
     );
     const model = schema.slice(schema.indexOf('model Folder {'));

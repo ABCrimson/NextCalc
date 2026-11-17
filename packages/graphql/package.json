@@ -1,5 +1,5 @@
 {
-  "name": "@nextcalc/api",
+  "name": "@nextcalc/graphql",
   "version": "1.5.2",
   "private": true,
   "type": "module",

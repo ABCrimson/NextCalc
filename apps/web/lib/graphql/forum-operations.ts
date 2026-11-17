@@ -4,7 +4,7 @@
  * All gql-tagged operations for the NextCalc Pro community forum.
  * Used with Apollo Client hooks (useQuery, useMutation).
  *
- * Operations match the forum-related types in apps/api/src/graphql/schema.graphql.
+ * Operations match the forum-related types in packages/graphql/src/graphql/schema.graphql.
  */
 
 import { graphql } from '@/lib/graphql/generated';

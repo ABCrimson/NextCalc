@@ -25,7 +25,7 @@
  * operations with session cookies after hydration.
  *
  * Bundling: this module must never reach the browser (it pulls in Prisma
- * and the whole @nextcalc/api server graph). client.ts imports it through
+ * and the whole @nextcalc/graphql server graph). client.ts imports it through
  * the package.json `imports` entry `#graphql/ssr-schema-link`, whose
  * `browser` condition deterministically resolves to
  * ssr-schema-link.browser.ts in browser bundles (webpack and Turbopack
@@ -33,8 +33,8 @@
  */
 
 import { SchemaLink } from '@apollo/client/link/schema';
-import { createDataLoaders, type GraphQLContext, schema } from '@nextcalc/api/server';
 import { prisma } from '@nextcalc/database';
+import { createDataLoaders, type GraphQLContext, schema } from '@nextcalc/graphql/server';
 
 /**
  * Create the SSR terminating link.

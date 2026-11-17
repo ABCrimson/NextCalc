@@ -276,7 +276,7 @@ enum UpvoteTarget {
 // (Two FKs on the same column would require every targetId to exist in BOTH
 // tables, so any COMMENT upvote violated the post FK and vice versa.)
 // Target existence is enforced in the resolver instead:
-// apps/api/src/graphql/resolvers/upvote.ts (toggleUpvote pre-checks the target).
+// packages/graphql/src/graphql/resolvers/upvote.ts (toggleUpvote pre-checks the target).
 model Upvote {
   id         String       @id @default(cuid(2))
   userId     String

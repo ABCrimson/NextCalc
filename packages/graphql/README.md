@@ -1,6 +1,6 @@
-# NextCalc Pro API
+# @nextcalc/graphql
 
-Backend GraphQL API for NextCalc Pro, built with Apollo Server, Prisma, and NextAuth.js.
+GraphQL library for NextCalc Pro (schema, resolvers, DataLoaders, subscriptions), built with Apollo Server and Prisma. It is a library, not an app: `apps/web` mounts it in-process at `/api/graphql`.
 
 ## Tech Stack
 
@@ -13,7 +13,7 @@ Backend GraphQL API for NextCalc Pro, built with Apollo Server, Prisma, and Next
 - **Language:** TypeScript 7 native (all 9 code packages are gated by the native `tsc` Go compiler -- see [DEVELOPMENT.md](../../DEVELOPMENT.md#typescript))
 - **Linting/Formatting:** Biome 2.x
 
-> Exact pinned versions: dependencies shared with other workspaces are `catalog:` pins in the [`pnpm-workspace.yaml`](../../pnpm-workspace.yaml) catalog; the rest are pinned in [`apps/api/package.json`](package.json).
+> Exact pinned versions: dependencies shared with other workspaces are `catalog:` pins in the [`pnpm-workspace.yaml`](../../pnpm-workspace.yaml) catalog; the rest are pinned in [`packages/graphql/package.json`](package.json).
 
 ## Prerequisites
 
@@ -32,10 +32,10 @@ pnpm install
 
 ### 2. Configure Environment Variables
 
-Copy `.env.example` to `.env` and fill in your credentials:
+This package has no `.env` of its own: it runs inside the web app's Node route handlers and reads the web app's environment. Copy `apps/web/.env.example` to `apps/web/.env.local` and fill in your credentials:
 
 ```bash
-cp .env.example .env
+cp apps/web/.env.example apps/web/.env.local
 ```
 
 **Required:**
@@ -70,15 +70,17 @@ pnpm --filter @nextcalc/database db:seed
 pnpm --filter @nextcalc/web dev
 ```
 
-The GraphQL endpoint is reached through the **web** dev server at http://localhost:3005/api/graphql (served by `apps/web/app/api/graphql/route.ts`, which injects the real NextAuth `auth()` via `createHandler`). This `apps/api` package has no HTTP listener, dev server or dev script; the web dev server compiles its route handlers from source. Type-check it in watch mode with `pnpm --filter @nextcalc/api exec tsc --noEmit --watch`. In development the endpoint serves the **Apollo Sandbox / landing page** (the Apollo Server 5 default).
+The GraphQL endpoint is reached through the **web** dev server at http://localhost:3005/api/graphql (served by `apps/web/app/api/graphql/route.ts`, which injects the real NextAuth `auth()` via `createHandler`). This `packages/graphql` package has no HTTP listener, dev server or dev script; the web dev server compiles its route handlers from source. Type-check it in watch mode with `pnpm --filter @nextcalc/graphql exec tsc --noEmit --watch`. In development the endpoint serves the **Apollo Sandbox / landing page** (the Apollo Server 5 default).
 
 ## Project Structure
 
 ```
-apps/api/
+packages/graphql/
 ├── src/
 │   ├── graphql/
-│   │   ├── schema.ts          # GraphQL type definitions (SDL)
+│   │   ├── schema.ts          # GraphQL type definitions (SDL) for the executable schema
+│   │   ├── schema.graphql     # The same SDL as a file, consumed by apps/web codegen (schema-parity.test.ts keeps both equal)
+│   │   ├── test-queries.graphql  # Sample operations for manual testing (exercised by test-queries.test.ts)
 │   │   └── resolvers/
 │   │       ├── index.ts       # Combined resolvers
 │   │       ├── user.ts        # User queries/mutations
@@ -94,7 +96,7 @@ apps/api/
 │   ├── lib/
 │   │   ├── context.ts         # GraphQLContext type + auth helpers (requireAuth/requireOwnership)
 │   │   ├── dataloaders.ts     # DataLoader instances (N+1 prevention) -- see docs/wiki/GraphQL-API.md for the current list
-│   │   ├── auth-stub.ts       # Configurable auth function (setAuthFunction injection point)
+│   │   ├── auth-stub.ts       # Session type of the auth function that createHandler({ auth }) receives
 │   │   ├── cache-control.ts   # Typed access to Apollo's info.cacheControl (setCacheHint without any-casts)
 │   │   ├── cache.ts           # Upstash Redis client, rate limiting, view de-duplication (markFirstView)
 │   │   ├── errors.ts          # Custom error classes
@@ -110,6 +112,7 @@ apps/api/
 │   └── index.ts               # Next.js route handler exports (createHandler factory)
 ├── package.json
 ├── tsconfig.json
+├── vitest.config.ts
 └── README.md
 ```
 
@@ -389,7 +392,7 @@ pnpm --filter @nextcalc/database db:migrate:deploy
 
 Set in Vercel dashboard:
 
-- All variables from `.env.example`
+- All variables from `apps/web/.env.example`
 - `NODE_ENV=production`
 - Update URLs to production domains
 

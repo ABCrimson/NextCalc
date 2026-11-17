@@ -65,9 +65,9 @@ pnpm dev                           # Start all packages (web on port 3005)
 pnpm dev --filter @nextcalc/web    # Start web only
 ```
 
-`@nextcalc/api` has no dev script of its own: the GraphQL endpoint is served by the web dev server.
+`@nextcalc/graphql` has no dev script of its own: the GraphQL endpoint is served by the web dev server.
 
-The GraphQL API has no standalone server: `@nextcalc/api` exports Next.js route handlers that the
+The GraphQL API has no standalone server: `@nextcalc/graphql` exports Next.js route handlers that the
 web app mounts at `/api/graphql` (`apps/web/app/api/graphql/route.ts`), so `pnpm dev --filter @nextcalc/web`
 serves it at `http://localhost:3005/api/graphql`.
 
@@ -159,7 +159,6 @@ pnpm --filter @nextcalc/math-engine typecheck  # tsc -b over tsconfig.src.json a
 ```
 apps/
   web/         -> @nextcalc/web          (Next.js frontend)
-  api/         -> @nextcalc/api          (GraphQL API)
   workers/
     cas-service/    -> @nextcalc/cas-service
     export-service/ -> @nextcalc/export-service
@@ -168,6 +167,7 @@ packages/
   math-engine/ -> @nextcalc/math-engine  (core math library)
   plot-engine/ -> @nextcalc/plot-engine  (visualization engine)
   database/    -> @nextcalc/database     (Prisma schema + client)
+  graphql/     -> @nextcalc/graphql      (GraphQL library, mounted by web at /api/graphql)
   types/       -> @nextcalc/types        (shared TypeScript types)
   tsconfig/    -> @nextcalc/tsconfig     (shared tsconfig presets)
 ```

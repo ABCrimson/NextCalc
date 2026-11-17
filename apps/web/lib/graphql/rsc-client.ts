@@ -27,8 +27,8 @@ import {
   InMemoryCache,
   registerApolloClient,
 } from '@apollo/client-integration-nextjs';
-import { createDataLoaders, type GraphQLContext, schema } from '@nextcalc/api/server';
 import { prisma } from '@nextcalc/database';
+import { createDataLoaders, type GraphQLContext, schema } from '@nextcalc/graphql/server';
 import { auth } from '@/auth';
 import { loadSessionUser } from './session-user';
 

@@ -1,7 +1,7 @@
 import type { CodegenConfig } from '@graphql-codegen/cli';
 
 const config: CodegenConfig = {
-  schema: '../api/src/graphql/schema.graphql',
+  schema: '../../packages/graphql/src/graphql/schema.graphql',
   // Test files declare throwaway operations (client.test.ts reuses CreateForumPost); they are not
   // client documents and would collide with the real operation names.
   documents: ['lib/graphql/**/*.ts', '!lib/graphql/generated/**', '!lib/graphql/**/*.test.ts'],

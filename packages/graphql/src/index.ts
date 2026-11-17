@@ -186,7 +186,7 @@ export const POST = (req: Request, _ctx: RouteContext): Promise<Response> =>
  *
  * Usage in apps/web/app/api/graphql/route.ts:
  * ```ts
- * import { createHandler } from '@nextcalc/api';
+ * import { createHandler } from '@nextcalc/graphql';
  * import { auth } from '@/auth';
  * export const { GET, POST } = createHandler({ auth });
  * ```
