@@ -19,6 +19,7 @@ import {
   containsFunction,
   evalDual,
   evalInterval,
+  evalIntervalNodes,
   evalReal,
   excludesZero,
   type InterpContext,
@@ -497,6 +498,27 @@ describe('evalInterval (3.8)', () => {
           if (!Number.isFinite(v)) return;
           const r = evalInterval(ast, deg({ x }));
           expect(r.lo <= v && v <= r.hi).toBe(true);
+        },
+      ),
+      { numRuns: 2000 },
+    );
+  }, 60_000);
+
+  it('evalIntervalNodes gives every node the enclosure evalInterval gives its subtree (controller ruling 40)', () => {
+    fc.assert(
+      fc.property(
+        astArbitrary(all, ['+', '-', '*', '/', '^', '%'], 5),
+        fc.double({ min: -5, max: 5, noNaN: true }),
+        fc.oneof(fc.constant(0), fc.double({ min: 0, max: 2, noNaN: true })),
+        fc.constantFrom(rad, deg),
+        (ast, lo, width, unit) => {
+          const ctx = unit({ x: width === 0 ? lo : { lo, hi: lo + width } });
+          const nodes = evalIntervalNodes(ast, ctx);
+          const stack: ExpressionNode[] = [ast];
+          for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+            expect(nodes.get(node)).toEqual(evalInterval(node, ctx));
+            stack.push(...(node.args ?? []));
+          }
         },
       ),
       { numRuns: 2000 },

@@ -396,6 +396,16 @@ describe('verifyRoots: rulings 34 to 36', () => {
       const r = verifyRoots(equation, 'x', set([at], false), OPTS);
       expect([equation, r.verdict]).not.toEqual([equation, 'checked']);
     }
+    // The quotients by x - 1 are about +-1 at 1 + 2^-52 and finite at both ends of the cell, which
+    // holds the jump: rule (iv) refutes them (controller rulings 36 and 39).
+    for (const equation of [
+      'abs(x-1)/(x-1) = 0',
+      '(x-1)/abs(x-1) = 0',
+      'sqrt((x-1)^2)/(x-1) + (x-1) = 0',
+    ]) {
+      const r = verifyRoots(equation, 'x', set([justAbove1], false), OPTS);
+      expect([equation, r.verdict]).toEqual([equation, 'refuted']);
+    }
     // A simple root of a continuous F still passes by (iii): F = T = 1.2e-16 at the float pi.
     expect(
       status(verifyRoots('sin(x) = 0', 'x', set([Math.PI], false), OPTS), 'roots.substitute'),
@@ -418,9 +428,34 @@ describe('verifyRoots: rulings 34 to 36', () => {
     expect(
       status(verifyRoots('ln(1 + x) = 0', 'x', set([1e-17], false), OPTS), 'roots.substitute'),
     ).toBe('pass');
+    // Controller ruling 38: an exact zero keeps its pass (the enclosure gets a 2^-1022 slack); an
+    // approximate double root at a float near a non-dyadic root stays unverified.
+    for (const [equation, at] of [
+      ['x^2 = 0', 0],
+      ['(x-1)^2 = 0', 1],
+      ['abs(x-1) = 0', 1],
+      ['acos(x) = 0', 1],
+      ['x - sin(x) = 0', 0],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', set([at], false), OPTS);
+      expect([equation, r.verdict]).toEqual([equation, 'checked']);
+    }
+    expect(verifyRoots('(x-0.1)^2 = 0', 'x', set([0.1], false), OPTS).verdict).toBe('unverified');
   });
 
-  it('refutes by rule (iv) only when no root is within h, or a pole is (ruling 36)', () => {
+  it('refutes by rule (iv) only when no root is within h, or a pole lies inside the cell with F finite at both ends (rulings 36, 39)', () => {
+    // Controller ruling 39: a claim within h of a root at a domain edge is never refuted (the cell's
+    // enclosure is unbounded, but F is undefined at one end).
+    for (const [equation, at] of [
+      ['sqrt(x - 1) = 0', 1 + 1e-11],
+      ['sqrt(2 - x) = 0', 2 - 1e-11],
+      ['sqrt(x^2 - 2) = 0', Math.SQRT2 + 1e-12],
+      ['sqrt(x)*1e6 = 0', 1e-20],
+      ['x^(1/4) = 0', 1e-16],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', set([at], false), OPTS);
+      expect([equation, r.verdict]).not.toEqual([equation, 'refuted']);
+    }
     // The solver's root of sin(10^10*x) = 0, 3.1e-13 from a true root: never refuted.
     const near = verifyRoots('sin(10^10*x) = 0', 'x', set([-9.499999999227446], false), OPTS);
     expect(near.verdict).not.toBe('refuted');
@@ -429,5 +464,21 @@ describe('verifyRoots: rulings 34 to 36', () => {
     const far = verifyRoots('x^2 = 2', 'x', set([1.41422], false), OPTS);
     expect(far.verdict).toBe('refuted');
     expect(status(far, 'roots.substitute')).toBe('fail');
+  });
+
+  it('certifies continuity in one pass per cell: 40 claims on a 1003-node F stay bounded (ruling 40)', () => {
+    // A bounded-computation test of our own pure call (the ruling-16 pattern), not a time budget:
+    // 334 sin(x) terms give F 1003 nodes; each claim k*pi passes by rule (iii), which certifies the
+    // cell. The O(n^2) per-node walk took seconds here.
+    const equation = `${Array.from({ length: 334 }, () => 'sin(x)').join(' + ')} = 0`;
+    const claims = set(
+      Array.from({ length: 40 }, (_, k) => (k + 1) * Math.PI),
+      false,
+    );
+    const start = performance.now();
+    const r = verifyRoots(equation, 'x', claims, OPTS); // now() is 0: the budget never cuts the check
+    const elapsed = performance.now() - start;
+    expect(status(r, 'roots.substitute')).toBe('pass');
+    expect(elapsed).toBeLessThan(1000);
   });
 });

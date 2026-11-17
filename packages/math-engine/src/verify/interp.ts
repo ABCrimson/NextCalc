@@ -886,6 +886,44 @@ function applyIntervalRad(fn: string, a: Interval, b: Interval | undefined): Int
 
 /** Outward-rounded interval arithmetic (spec 3.8). */
 export function evalInterval(ast: ExpressionNode, ctx: InterpContext): Interval {
+  return intervalStep(ast, ctx, (node) => evalInterval(node, ctx));
+}
+
+/**
+ * The enclosure evalInterval gives every node of `ast` (each subtree), keyed by node, from one
+ * post-order pass: one interval operation per node, so certifying every node over a cell is O(n),
+ * not O(n^2) (controller ruling 40). The walk is a loop; it never throws.
+ */
+export function evalIntervalNodes(
+  ast: ExpressionNode,
+  ctx: InterpContext,
+): ReadonlyMap<ExpressionNode, Interval> {
+  const memo = new Map<ExpressionNode, Interval>();
+  // The children of a node are evaluated before it, so the lookup always hits; evalInterval is the
+  // (unreached) fallback that keeps the value right without a non-null assertion.
+  const child = (node: ExpressionNode): Interval => memo.get(node) ?? evalInterval(node, ctx);
+  const stack: Array<{ readonly node: ExpressionNode; readonly expanded: boolean }> = [
+    { node: ast, expanded: false },
+  ];
+  for (let top = stack.pop(); top !== undefined; top = stack.pop()) {
+    const { node, expanded } = top;
+    if (memo.has(node)) continue;
+    if (expanded) {
+      memo.set(node, intervalStep(node, ctx, child));
+      continue;
+    }
+    stack.push({ node, expanded: true });
+    for (const arg of node.args ?? []) stack.push({ node: arg, expanded: false });
+  }
+  return memo;
+}
+
+/** One node of evalInterval, its operands read through `child` (direct recursion, or a memo). */
+function intervalStep(
+  ast: ExpressionNode,
+  ctx: InterpContext,
+  child: (node: ExpressionNode) => Interval,
+): Interval {
   if (isConstantNode(ast)) {
     const v = constantValue(ast.value);
     if (Number.isNaN(v)) return EMPTY;
@@ -900,12 +938,12 @@ export function evalInterval(ast: ExpressionNode, ctx: InterpContext): Interval 
     return CONSTANT_ENCLOSURES.get(ast.name) ?? WHOLE;
   }
   if (isUnaryOperatorNode(ast)) {
-    const a = evalInterval(ast.args[0], ctx);
+    const a = child(ast.args[0]);
     return ast.op === '-' ? negI(a) : a;
   }
   if (isOperatorNode(ast)) {
-    const a = evalInterval(ast.args[0], ctx);
-    const b = evalInterval(ast.args[1], ctx);
+    const a = child(ast.args[0]);
+    const b = child(ast.args[1]);
     switch (ast.op) {
       case '+':
         return addI(a, b);
@@ -922,7 +960,7 @@ export function evalInterval(ast: ExpressionNode, ctx: InterpContext): Interval 
     }
   }
   if (isFunctionNode(ast)) {
-    const args = ast.args.map((arg) => evalInterval(arg, ctx));
+    const args = ast.args.map(child);
     if (args.some(isEmpty)) return EMPTY;
     return applyInterval(ast.fn, args, ctx.angleUnit);
   }

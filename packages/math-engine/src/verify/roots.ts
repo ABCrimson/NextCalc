@@ -27,6 +27,7 @@ import {
   compileReal,
   containsFunction,
   evalInterval,
+  evalIntervalNodes,
   excludesZero,
   type InterpContext,
   type Interval,
@@ -287,6 +288,9 @@ const tolOf = (ctx: RootsContext): number => ctx.options.tolerance ?? 1e-9;
 const toleranceParam = (ctx: RootsContext): TraceParams =>
   ctx.options.tolerance === undefined ? {} : { tolerance: formatNumber(ctx.options.tolerance) };
 
+/** 2^-1022, the smallest normal double (controller rulings 22 and 38). */
+const MIN_NORMAL = 2 ** -1022;
+
 const isFiniteInterval = (i: Interval): boolean => Number.isFinite(i.lo) && Number.isFinite(i.hi);
 
 /**
@@ -295,6 +299,8 @@ const isFiniteInterval = (i: Interval): boolean => Number.isFinite(i.lo) && Numb
  * [-passTol, passTol], so the true residual at the float x is within it, not only the rounded one
  * (`2*(x + 10^20 - 10^20)` at 5000 rounds to 0); and no operation of F underflowed at x. A
  * non-finite passTol (the term sum overflowed) is no evidence: Infinity would admit every residual.
+ * The enclosure bound has a slack of 2^-1022 (controller ruling 38): evalInterval widens an exact 0
+ * by a few subnormal ulps, and at an exact root F = T = 0 makes passTol 0 (`x^2 = 0` at 0).
  */
 function withinPassTol(ctx: RootsContext, v: number, x: number): boolean {
   const passTol = tolOf(ctx) * ctx.termScale(x);
@@ -302,7 +308,7 @@ function withinPassTol(ctx: RootsContext, v: number, x: number): boolean {
   const e = evalInterval(ctx.F, pointAt(ctx, x));
   return (
     isFiniteInterval(e) &&
-    Math.max(Math.abs(e.lo), Math.abs(e.hi)) <= passTol &&
+    Math.max(Math.abs(e.lo), Math.abs(e.hi)) <= passTol + MIN_NORMAL &&
     !underflowsAnywhere(ctx.F, pointAt(ctx, x))
   );
 }
@@ -327,19 +333,27 @@ const DISCONTINUOUS_FUNCTIONS: ReadonlySet<string> = new Set([
  * variable bound to the cell is finite (not NaN), so every operation is defined and continuous on the
  * cell (evalInterval gives an infinite enclosure for an argument partly outside a domain, and for a
  * divisor or a tangent argument meeting a pole). A whole-F enclosure is not enough: atan(1/(x - 1))
- * is bounded over a cell around 1 while 1/(x - 1) is not. Iterative over the nodes; each evalInterval
- * call is bounded by the 1024-node entry cap.
+ * is bounded over a cell around 1 while 1/(x - 1) is not. One post-order pass per cell
+ * (evalIntervalNodes, controller ruling 40): O(n) interval operations, never O(n^2).
  */
 function continuousOver(ctx: RootsContext, lo: number, hi: number): boolean {
+  if (hasDiscontinuity(ctx.F)) return false;
   const cell: InterpContext = { vars: { [ctx.variable]: { lo, hi } }, angleUnit: ctx.angleUnit };
-  const stack: ExpressionNode[] = [ctx.F];
-  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
-    if (isFunctionNode(node) && DISCONTINUOUS_FUNCTIONS.has(node.fn)) return false;
-    if (isOperatorNode(node) && node.op === '%') return false;
-    if (!isFiniteInterval(evalInterval(node, cell))) return false;
-    stack.push(...(node.args ?? []));
+  for (const enclosure of evalIntervalNodes(ctx.F, cell).values()) {
+    if (!isFiniteInterval(enclosure)) return false;
   }
   return true;
+}
+
+/** True when F calls one of DISCONTINUOUS_FUNCTIONS or uses `%` (iterative, O(n)). */
+function hasDiscontinuity(F: ExpressionNode): boolean {
+  const stack: ExpressionNode[] = [F];
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    if (isFunctionNode(node) && DISCONTINUOUS_FUNCTIONS.has(node.fn)) return true;
+    if (isOperatorNode(node) && node.op === '%') return true;
+    stack.push(...(node.args ?? []));
+  }
+  return false;
 }
 
 /** The residual scale of every fail precondition (controller ruling 21): tol * max(1, T(x)). */
@@ -506,22 +520,22 @@ function decideReal(ctx: RootsContext, r: number): Decision {
     return PASS;
   }
   // (iv) Far from 0 by the residual scale, the point enclosure excludes 0, and no root is near: the
-  // enclosure over [r - h, r + h] excludes 0, or is not finite (a pole within h, as at the float
-  // nearest pi/2 for tan; controller ruling 36).
+  // enclosure over [r - h, r + h] excludes 0 (controller ruling 36), or is not finite while F is
+  // finite at both r - h and r + h, so a pole lies inside the cell, as at the float nearest pi/2
+  // for tan (ruling 39). A domain edge leaves one end undefined: undecided (`sqrt(x - 1) = 0` at
+  // 1 + 1e-11).
   if (Math.abs(v) > 1e3 * resScale(ctx, r) && excludesZero(evalInterval(ctx.F, pointAt(ctx, r)))) {
     const near = evalInterval(ctx.F, {
       vars: { [ctx.variable]: { lo: r - h, hi: r + h } },
       angleUnit: ctx.angleUnit,
     });
-    if (excludesZero(near) || !isFiniteInterval(near)) {
+    const poleInside = !isFiniteInterval(near) && Number.isFinite(below) && Number.isFinite(above);
+    if (excludesZero(near) || poleInside) {
       return { kind: 'fail', actual: formatNumber(v) };
     }
   }
   return UNDECIDED; // (v)
 }
-
-/** 2^-1022, the smallest normal double (controller ruling 22). */
-const MIN_NORMAL = 2 ** -1022;
 
 /**
  * Step 4 for a complex claim z with F polynomial: the complex Horner residual within tol times the
