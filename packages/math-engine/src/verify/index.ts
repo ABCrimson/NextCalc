@@ -4,6 +4,8 @@
  * lands with the slice that adds it; nothing else is exported from here (spec 3.1).
  */
 export { formatAst } from './format';
+export type { RootClaim, RootsClaim } from './roots';
+export { claimKindLabel, rootsClaimFromSolveResult, verifyRoots } from './roots';
 export type {
   AngleUnit,
   Assumption,
