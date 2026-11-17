@@ -145,7 +145,7 @@ describe('polyEval raises powers exactly (fix round 1, C1)', () => {
 });
 
 describe('polyFromAst bounds (fix round 1, I1)', () => {
-  it('returns null above the degree, pair or bit limits, and quickly', () => {
+  it('returns null for a degree bomb and an over-degree product, and quickly', () => {
     expect(polyFromAst(parse('((x+1)^64)^64'))).toBeNull();
     expect(polyFromAst(parse('x*x^64'))).toBeNull();
   });
@@ -154,5 +154,45 @@ describe('polyFromAst bounds (fix round 1, I1)', () => {
     for (const s of ['x^25', '(x-1)^3*(x-2)', '10^-10*x^2', 'x + 10^20', '(x+1)^64']) {
       expect(polyFromAst(parse(s))).not.toBeNull();
     }
+  });
+});
+
+describe('polyFromAst per-call budget and constant caps (fix round 2)', () => {
+  const PRIMES = [
+    3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97,
+    101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193,
+    197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307,
+    311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 421,
+    431, 433, 439, 443, 449, 457, 461, 463, 467, 479, 487, 491, 499, 503, 509, 521, 523,
+  ];
+  // p^k with every exponent at most 64 so that evalRational folds it: (p^a)^b
+  const bigPow = (p: number, bits: number): string => {
+    const k = Math.max(1, Math.floor(bits / Math.log2(p)));
+    const a = Math.min(64, k);
+    return `(${p}^${a})^${Math.max(1, Math.floor(k / a))}`;
+  };
+
+  it('returns null for a 64-term sum with ~1950-bit rational coefficients, squared', () => {
+    // Stopped by the 64-bit denominator cap at the first folded coefficient, within the default timeout.
+    const terms = Array.from(
+      { length: 64 },
+      (_, i) => `${bigPow(PRIMES[2 * i] ?? 3, 1950)}/${bigPow(PRIMES[2 * i + 1] ?? 5, 1950)}*a${i}`,
+    );
+    expect(polyFromAst(parse(`(${terms.join(' + ')})^2`))).toBeNull();
+  });
+
+  it('returns null once the cumulative pairs of one call exceed 8192', () => {
+    // 100 distinct variables squared: 100 * 100 = 10000 pairs, over POLY_MAX_PAIRS (degree is only 2).
+    const sum = Array.from({ length: 100 }, (_, i) => `a${i}`).join('+');
+    expect(polyFromAst(parse(`(${sum})^2`))).toBeNull();
+  });
+
+  it('returns null for a denominator over 64 bits', () => {
+    expect(polyFromAst(parse('(x/7+1)^30'))).toBeNull();
+  });
+
+  it('caps numerators at 4096 bits', () => {
+    expect(polyFromAst(parse('(2^64)^64*x'))).toBeNull();
+    expect(polyFromAst(parse('(2^64)^63*x'))).not.toBeNull();
   });
 });

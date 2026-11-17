@@ -115,7 +115,7 @@ export function polyEval(p: Poly, at: Readonly<Record<string, Rational>>): Ratio
       const value = Object.hasOwn(at, v) ? at[v] : undefined;
       if (value === undefined) throw new RangeError(`polyEval: no value for ${v}`);
       // The exponent comes from the polynomial's own keys (a non-negative integer), so the power is
-      // exact by construction; there is deliberately no fallback (powInt caps at 64 and would lie).
+      // exact by construction; there is deliberately no fallback (powInt returns null above 64, and any fallback would be a wrong value).
       term = mul(term, rat(value.n ** BigInt(e), value.d ** BigInt(e)));
     }
     sum = add(sum, term);
@@ -148,13 +148,25 @@ export function polyNearlyEqual(a: Poly, b: Poly): boolean {
   return true;
 }
 
-/** polyFromAst limits (spec 3.7: every check is bounded); above any of them polyFromAst returns null. */
-const POLY_MAX_DEGREE = 64; // total degree of every intermediate: deg(l)+deg(r) before '*', deg(base)*e before '^'
-const POLY_MAX_PAIRS = 4096; // |l|*|r| term pairs of one product, checked before it is built
-const POLY_MAX_BITS = 4096; // numerator and denominator bits of every folded constant and every running coefficient sum
+/**
+ * polyFromAst limits (spec 3.7: every check is bounded); above any of them polyFromAst returns null.
+ * Degree: the total degree of every intermediate (deg(l)+deg(r) before '*', deg(base)*e before '^').
+ * Pairs: the term pairs |l|*|r| summed over every product of one polyFromAst call (a per-call budget,
+ * checked before each product is built). Bits: a folded constant's or running coefficient's
+ * numerator has at most POLY_MAX_BITS bits and its denominator at most POLY_MAX_DEN_BITS bits.
+ */
+const POLY_MAX_DEGREE = 64;
+const POLY_MAX_PAIRS = 8192;
+const POLY_MAX_BITS = 4096;
+const POLY_MAX_DEN_BITS = 64;
 
 const tooBig = (c: Rational): boolean =>
-  bitLength(c.n) > POLY_MAX_BITS || bitLength(c.d) > POLY_MAX_BITS;
+  bitLength(c.n) > POLY_MAX_BITS || bitLength(c.d) > POLY_MAX_DEN_BITS;
+
+/** The pair budget of one polyFromAst call. */
+interface Budget {
+  pairs: number;
+}
 
 /** Like build, but null as soon as a running coefficient exceeds POLY_MAX_BITS. */
 function buildChecked(entries: Iterable<readonly [string, Rational]>): Poly | null {
@@ -179,9 +191,11 @@ function totalDegree(p: Poly): number {
   return d;
 }
 
-function mulChecked(a: Poly, b: Poly): Poly | null {
+function mulChecked(a: Poly, b: Poly, budget: Budget): Poly | null {
   if (totalDegree(a) + totalDegree(b) > POLY_MAX_DEGREE) return null;
-  if (a.terms.size * b.terms.size > POLY_MAX_PAIRS) return null;
+  const pairs = a.terms.size * b.terms.size;
+  if (budget.pairs + pairs > POLY_MAX_PAIRS) return null;
+  budget.pairs += pairs;
   const out: Array<[string, Rational]> = [];
   for (const [ka, ca] of a.terms) {
     const ma = parseKey(ka);
@@ -203,13 +217,17 @@ function hasVariable(ast: ExpressionNode): boolean {
 }
 
 export function polyFromAst(ast: ExpressionNode): Poly | null {
+  return fromAst(ast, { pairs: 0 });
+}
+
+function fromAst(ast: ExpressionNode, budget: Budget): Poly | null {
   if (!hasVariable(ast)) {
     const c = evalRational(ast, {});
     return c === null || tooBig(c) ? null : polyConst(c);
   }
   if (isSymbolNode(ast)) return polyVar(ast.name);
   if (isUnaryOperatorNode(ast)) {
-    const inner = polyFromAst(ast.args[0]);
+    const inner = fromAst(ast.args[0], budget);
     if (inner === null) return null;
     return ast.op === '-' ? polySub(polyConst(ZERO), inner) : inner;
   }
@@ -218,8 +236,8 @@ export function polyFromAst(ast: ExpressionNode): Poly | null {
   switch (ast.op) {
     case '+':
     case '-': {
-      const l = polyFromAst(leftAst);
-      const r = polyFromAst(rightAst);
+      const l = fromAst(leftAst, budget);
+      const r = fromAst(rightAst, budget);
       if (l === null || r === null) return null;
       return buildChecked([
         ...l.terms,
@@ -230,27 +248,27 @@ export function polyFromAst(ast: ExpressionNode): Poly | null {
       ]);
     }
     case '*': {
-      const l = polyFromAst(leftAst);
-      const r = polyFromAst(rightAst);
-      return l === null || r === null ? null : mulChecked(l, r);
+      const l = fromAst(leftAst, budget);
+      const r = fromAst(rightAst, budget);
+      return l === null || r === null ? null : mulChecked(l, r, budget);
     }
     case '/': {
       if (hasVariable(rightAst)) return null;
-      const l = polyFromAst(leftAst);
+      const l = fromAst(leftAst, budget);
       const c = evalRational(rightAst, {});
       const inv = c === null ? null : div(ONE, c);
       if (l === null || inv === null || tooBig(inv)) return null;
-      return mulChecked(l, polyConst(inv));
+      return mulChecked(l, polyConst(inv), budget);
     }
     case '^': {
       if (hasVariable(rightAst)) return null;
       const e = evalRational(rightAst, {});
       if (e === null || e.d !== 1n || e.n < 0n || e.n > 64n) return null;
-      const base = polyFromAst(leftAst);
+      const base = fromAst(leftAst, budget);
       if (base === null) return null;
       if (totalDegree(base) * Number(e.n) > POLY_MAX_DEGREE) return null;
       let result: Poly | null = polyConst(ONE);
-      for (let i = 0n; i < e.n && result !== null; i++) result = mulChecked(result, base);
+      for (let i = 0n; i < e.n && result !== null; i++) result = mulChecked(result, base, budget);
       return result;
     }
     case '%':
