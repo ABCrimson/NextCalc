@@ -68,14 +68,15 @@ Or via GitHub Actions: `.github/workflows/deploy-workers.yml` triggers on change
 
 ## CI/CD Pipeline
 
-`.github/workflows/ci.yml` runs on pushes to and pull requests against `main`, in 4 jobs; each job installs through `.github/actions/setup` (pnpm, Node from `.nvmrc`, `pnpm install --frozen-lockfile`):
+`.github/workflows/ci.yml` runs on pushes to and pull requests against `main`, in 5 jobs; each job installs through `.github/actions/setup` (pnpm, Node from `.nvmrc`, `pnpm install --frozen-lockfile`):
 
-1. **Lint** -- `pnpm check` (`biome ci --error-on-warnings .`, the whole repository)
+1. **Lint** -- `pnpm check` (`biome ci --error-on-warnings .`, the whole repository), then `pnpm exec turbo boundaries` (a `lib` package must not depend on an `app` package)
 2. **Typecheck** -- `pnpm turbo run typecheck typecheck:root` (TypeScript 7 native, see `DEVELOPMENT.md`)
 3. **Test** -- `pnpm test`, then the coverage thresholds (`turbo run //#coverage`)
 4. **Build** -- `pnpm build` (Turborepo; only the web app has a build, the internal packages ship source). Sets a placeholder `AUTH_SECRET` for NextAuth.
+5. **Browser smoke** -- builds the web app and runs `e2e/smoke.spec.ts` in Chromium against it with dummy service variables.
 
-Pull requests run typecheck, test and build only for the packages their changes affect (`turbo --affected`); pushes to `main` run the full graph.
+Pull requests run typecheck, test and build only for the tasks their changes affect (`turbo --affected`; a Markdown-only change selects none of them, except math-engine's `test`, whose docs test reads that package's Markdown and `docs/wiki/Math-Engine.md`); pushes to `main` run the full graph.
 
 **CI tooling**: `actions/checkout@v7.0.1`, `actions/setup-node@v7.1.0`, and `pnpm/action-setup@v6.1.1` (pnpm 12.21.0, resolved from the `packageManager` field). CI runs on Node 27.0.0-alpha.0.1.1, while Vercel builds on its latest 26.x (the root `engines.node` is `>=26.0.0`).
 

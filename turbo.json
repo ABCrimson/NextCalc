@@ -1,11 +1,14 @@
 {
-  "$schema": "https://turbo.build/schema.json",
+  "$schema": "./node_modules/turbo/schema.json",
   "ui": "tui",
+  "futureFlags": { "affectedUsingTaskInputs": true },
+  "boundaries": { "tags": { "lib": { "dependencies": { "deny": ["app"] } } } },
   "globalDependencies": ["**/.env.*local", ".nvmrc"],
   "tasks": {
     "build": {
       "description": "Build the web app (internal packages ship source and have no build)",
       "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
       "env": [
         "DATABASE_URL",
         "DIRECT_DATABASE_URL",
@@ -18,8 +21,6 @@
         "GITHUB_CLIENT_SECRET",
         "UPSTASH_REDIS_REST_URL",
         "UPSTASH_REDIS_REST_TOKEN",
-        "NEXT_PUBLIC_DOMAIN",
-        "NEXT_PUBLIC_PRODUCTION_URL",
         "NEXT_PUBLIC_ENABLE_PLOT_ENGINE",
         "NEXT_PUBLIC_ENABLE_WORKSHEETS",
         "NEXT_PUBLIC_ENABLE_FORUM",
@@ -36,7 +37,8 @@
     },
     "transit": {
       "description": "No-op task that lets dependent tasks run in parallel while their cache keys still change when an internal dependency's source changes: workspace packages ship source (just-in-time), so typecheck and test need no dependency build",
-      "dependsOn": ["^transit"]
+      "dependsOn": ["^transit"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"]
     },
     "dev": {
       "description": "Run dev servers (persistent, uncached)",
@@ -46,7 +48,7 @@
     "test": {
       "description": "Run unit tests across workspaces (each package selects its project of the root vitest.config.ts)",
       "dependsOn": ["transit"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts", "!**/*.md"],
       "outputs": [],
       "outputLogs": "new-only"
     },
@@ -66,6 +68,7 @@
     "typecheck": {
       "description": "Type-check all workspaces with tsc",
       "dependsOn": ["transit"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
       "outputs": []
     },
     "//#typecheck:root": {

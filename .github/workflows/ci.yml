@@ -21,7 +21,9 @@ env:
   # full graph. The browser smoke job always builds the web app (the workspace
   # packages ship source, so only web has a build). Turbo's remote cache
   # (TURBO_TOKEN) replays unchanged tasks in every job. Lint is not a turbo task:
-  # one Biome run checks the whole repo.
+  # one Biome run checks the whole repo. `--affected` filters per task: with
+  # `futureFlags.affectedUsingTaskInputs`, a Markdown-only change selects no
+  # typecheck or build task.
   TURBO_AFFECTED: ${{ github.event_name == 'pull_request' && '--affected' || '' }}
 
 # The jobs that pass `--affected` (typecheck, test, build) check out full,
@@ -45,6 +47,11 @@ jobs:
 
       - name: Biome (lint + format, whole repo)
         run: pnpm check --reporter=github
+
+      # A `lib` package must not depend on an `app` package (tags in each package's
+      # turbo.json, rule in the root turbo.json), and every import must be declared.
+      - name: Turborepo boundaries
+        run: pnpm exec turbo boundaries
 
   # ---------------------------------------------------------------------------
   # Typecheck (`turbo run typecheck typecheck:root`: each package's `typecheck` script,

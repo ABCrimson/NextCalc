@@ -57,7 +57,9 @@ graph TB
 Internal packages ship source (just-in-time packages) and have no build step: every tool resolves
 `@nextcalc/*` through each package's `exports` to its `src`. Only `@nextcalc/web` builds. Turborepo's
 `transit` task keeps the `typecheck` and `test` caches keyed on the sources of a package's
-dependencies while those tasks run in parallel:
+dependencies while those tasks run in parallel. Each package's `turbo.json` tags it `app` (web and the
+three workers) or `lib`, and `turbo boundaries` (a CI step) fails when a `lib` package depends on an `app`
+package or imports something it does not declare:
 
 - `@nextcalc/contracts` (depends on zod)
 - `@nextcalc/tsconfig` (shared tsconfig presets; a devDependency of every workspace, so a preset change invalidates every `typecheck` cache)

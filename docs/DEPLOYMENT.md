@@ -223,14 +223,15 @@ Create **separate** OAuth apps for production:
 
 ### GitHub Actions CI Pipeline
 
-The CI pipeline (`.github/workflows/ci.yml`) runs 4 jobs on every push to `main` and on pull requests. Each job installs through `.github/actions/setup` (`pnpm install --frozen-lockfile`, which generates the Prisma client). On pull requests the typecheck, test and build jobs pass `--affected`, so turbo runs only the packages the change touches; a change to a `globalDependencies` file (`.nvmrc`, `turbo.json`, the lockfile) selects every package.
+The CI pipeline (`.github/workflows/ci.yml`) runs 5 jobs on every push to `main` and on pull requests. Each job installs through `.github/actions/setup` (`pnpm install --frozen-lockfile`, which generates the Prisma client). On pull requests the typecheck, test and build jobs pass `--affected`, so turbo runs only the tasks the change touches (`futureFlags.affectedUsingTaskInputs` matches the changed files against each task's `inputs`, and `typecheck`, `test` and `build` exclude `**/*.md`, so a Markdown-only change selects none of them; math-engine's `test` override keeps every Markdown file of that package as an input, examples and `src/wasm/README.md` included, because its docs test reads `README.md` and `docs/wiki/Math-Engine.md`); a change to a `globalDependencies` file (`.nvmrc`, `turbo.json`, the lockfile) selects every package.
 
 | Job | What It Does | Timeout |
 |-----|-------------|---------|
-| **Lint** | `pnpm exec biome ci --error-on-warnings --reporter=github .` -- one Biome run that lints and format-checks every file in the repository; any warning fails it | 10 min |
-| **Typecheck** | `pnpm turbo run typecheck typecheck:root` -- TypeScript 7 native (the Go-based compiler, `7.1.0-dev` line) gates **all 9 code packages** as of 2026-08-27 (see [DEVELOPMENT.md](../DEVELOPMENT.md#typescript)). There is no separate advisory/`tsgo` job -- this single job is the real gate for every package. | 15 min |
+| **Lint** | `pnpm exec biome ci --error-on-warnings --reporter=github .` -- one Biome run that lints and format-checks every file in the repository; any warning fails it; then `pnpm exec turbo boundaries` (a `lib` package must not depend on an `app` package) | 10 min |
+| **Typecheck** | `pnpm turbo run typecheck typecheck:root` -- TypeScript 7 native (the Go-based compiler, `7.1.0-dev` line) gates **all 10 code packages** as of 2026-08-27 (see [DEVELOPMENT.md](../DEVELOPMENT.md#typescript)). There is no separate advisory/`tsgo` job -- this single job is the real gate for every package. | 15 min |
 | **Build** | `pnpm turbo run build` (requires `AUTH_SECRET` env var) | 20 min |
 | **Test** | `pnpm turbo run test` (Vitest), then `pnpm turbo run //#coverage`, which runs every Vitest project from the root and enforces the per-package coverage thresholds in the root `vitest.config.ts` | 15 min |
+| **Browser smoke** | Builds the web app and runs `e2e/smoke.spec.ts` in Chromium against it, with dummy service variables (nothing reaches a real service) | 30 min |
 
 **Key details:**
 - Actions: `actions/checkout@v7.0.1`, `actions/setup-node@v7.1.0` (with its pnpm store cache), `pnpm/action-setup@v6.1.1`
