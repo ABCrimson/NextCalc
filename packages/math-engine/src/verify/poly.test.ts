@@ -174,7 +174,7 @@ describe('polyFromAst per-call budget and constant caps (fix round 2)', () => {
   };
 
   it('returns null for a 64-term sum with ~1950-bit rational coefficients, squared', () => {
-    // Stopped by the 64-bit denominator cap at the first folded coefficient, within the default timeout.
+    // Stopped by the 72-bit denominator cap at the first folded coefficient, within the default timeout.
     const terms = Array.from(
       { length: 64 },
       (_, i) => `${bigPow(PRIMES[2 * i] ?? 3, 1950)}/${bigPow(PRIMES[2 * i + 1] ?? 5, 1950)}*a${i}`,
@@ -188,7 +188,7 @@ describe('polyFromAst per-call budget and constant caps (fix round 2)', () => {
     expect(polyFromAst(parse(`(${sum})^2`))).toBeNull();
   });
 
-  it('returns null for a denominator over 64 bits', () => {
+  it('returns null for a denominator over 72 bits', () => {
     expect(polyFromAst(parse('(x/7+1)^30'))).toBeNull();
   });
 
