@@ -85,7 +85,7 @@ Every path is repository-relative. `V/` abbreviates `packages/math-engine/src/ve
 | `V/interp.ts` | `evalReal`, `evalDual`, `compileReal`, `LOG_SEMANTICS`, `INTERP_CONSTANTS`, `containsFunction`, `Interval`, `InterpContext`, `Dual` (Task 5); `evalInterval`, `nonFiniteCause`, `nextUp`, `nextDown`, `piMultiplesIn`, `excludesZero` (Task 6) | 5, 6 |
 | `V/interp.test.ts` | Conventions, mathjs oracle, dual numbers, `containsFunction` (19 tests after Task 5); interval facts and containment (36 after Task 6) | 5, 6 |
 | `V/poly.ts` | Sparse polynomials, `univariate`, `polyNearlyEqual`, `findWitnessPoint`, `polyVariables` (Task 7); `sturmSequence`, `countRealRoots`, `complexHorner`, `polyGcd`, `rationalFunctionLimit`, the dense helpers and `STURM_*` limits (Task 8) | 7, 8 |
-| `V/poly.test.ts` | Kernel tests (3.8): 19 after Task 7, 29 after Task 8 | 7, 8 |
+| `V/poly.test.ts` | Kernel tests (3.8): 23 after Task 7, 33 after Task 8 | 7, 8 |
 | `V/roots.ts` | `rootsClaimFromSolveResult`, `claimKindLabel`, `readEquation`, `verifyRoots` steps 1-4 (Task 9); steps 5-7, `certifiedRoots` and `certifiedDecimal` (Task 10) | 9, 10 |
 | `V/roots.test.ts` | The 3.6.1 expected-results table and the S1 rows of the 2.1 table (16 tests after Task 9, 37 after Task 10) | 9, 10 |
 | `V/fixtures/audit-2026-11-16.ts` | `MUST_REFUTE`, S1 rows (6.1) | 11 |
@@ -3327,6 +3327,7 @@ Rules (3.8, quoted): `polyFromAst` is "null unless the AST is a polynomial: no f
 
 ```ts
 import { describe, expect, it } from 'vitest';
+import { createOperatorNode, createSymbolNode, type ExpressionNode } from '../parser/ast';
 import { parse } from '../parser/parser';
 import {
   findWitnessPoint,
@@ -3524,6 +3525,35 @@ describe('polyFromAst per-call budget and constant caps (fix round 2)', () => {
     expect(polyFromAst(parse('(2^64)^63*x'))).not.toBeNull();
   });
 });
+
+describe('polyFromAst node cap and 72-bit denominators (fix round 3)', () => {
+  // Built node by node, left-deep: parse() itself overflows the stack on thousands of terms.
+  const sumOf = (n: number): ExpressionNode => {
+    let node: ExpressionNode = createSymbolNode('a0');
+    for (let i = 1; i < n; i++) {
+      node = createOperatorNode('+', 'add', [node, createSymbolNode(`a${i}`)]);
+    }
+    return node;
+  };
+
+  it('admits 10^-20 (67 bits) as a constant term', () => {
+    const p = polyFromAst(parse('x + 10^-20'));
+    expect(p).not.toBeNull();
+    expect(p?.terms.get('')).toEqual(rat(1n, 10n ** 20n));
+  });
+
+  it('returns null for an 8000-term sum without a stack overflow', () => {
+    expect(polyFromAst(sumOf(8000))).toBeNull();
+  });
+
+  it('returns null quickly for a 4000-term sum', () => {
+    expect(polyFromAst(sumOf(4000))).toBeNull();
+  });
+
+  it('still accepts a 500-variable sum', () => {
+    expect(polyFromAst(sumOf(500))?.terms.size).toBe(500);
+  });
+});
 ```
 
 - [ ] **Step 2: Run, expect RED.** From the repository root (Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`):
@@ -3688,12 +3718,16 @@ export function polyNearlyEqual(a: Poly, b: Poly): boolean {
  * Degree: the total degree of every intermediate (deg(l)+deg(r) before '*', deg(base)*e before '^').
  * Pairs: the term pairs |l|*|r| summed over every product of one polyFromAst call (a per-call budget,
  * checked before each product is built). Bits: a folded constant's or running coefficient's
- * numerator has at most POLY_MAX_BITS bits and its denominator at most POLY_MAX_DEN_BITS bits.
+ * numerator has at most POLY_MAX_BITS bits and its denominator at most POLY_MAX_DEN_BITS bits
+ * (72 admits 10^-21, so 10^-20 is a legal constant). Nodes: the AST has at most POLY_MAX_NODES nodes,
+ * counted iteratively before any recursion, so a deep sum returns null instead of overflowing the
+ * stack (spec 3.7: every check is bounded).
  */
 const POLY_MAX_DEGREE = 64;
 const POLY_MAX_PAIRS = 8192;
 const POLY_MAX_BITS = 4096;
-const POLY_MAX_DEN_BITS = 64;
+const POLY_MAX_DEN_BITS = 72;
+const POLY_MAX_NODES = 1024;
 
 const tooBig = (c: Rational): boolean =>
   bitLength(c.n) > POLY_MAX_BITS || bitLength(c.d) > POLY_MAX_DEN_BITS;
@@ -3752,7 +3786,19 @@ function hasVariable(ast: ExpressionNode): boolean {
 }
 
 export function polyFromAst(ast: ExpressionNode): Poly | null {
+  if (nodeCountExceeds(ast, POLY_MAX_NODES)) return null;
   return fromAst(ast, { pairs: 0 });
+}
+
+/** True when the AST has more than limit nodes. Explicit stack, no recursion; stops past the limit. */
+function nodeCountExceeds(ast: ExpressionNode, limit: number): boolean {
+  const stack: ExpressionNode[] = [ast];
+  let count = 0;
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    if (++count > limit) return true;
+    for (const child of node.args ?? []) stack.push(child);
+  }
+  return false;
 }
 
 function fromAst(ast: ExpressionNode, budget: Budget): Poly | null {
@@ -3854,7 +3900,7 @@ export function findWitnessPoint(
 
 - [ ] **Step 4: Verify and commit.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/poly.test.ts`
-  Expected: PASS (exit 0), "Tests  19 passed (19)".
+  Expected: PASS (exit 0), "Tests  23 passed (23)".
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b` (the package `typecheck` script: `tsconfig.src.json` and `tsconfig.test.json`)
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
@@ -4268,7 +4314,7 @@ export function rationalFunctionLimit(
 
 - [ ] **Step 4: Verify and commit.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/poly.test.ts`
-  Expected: PASS (exit 0), "Tests  29 passed (29)".
+  Expected: PASS (exit 0), "Tests  33 passed (33)".
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b`
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`

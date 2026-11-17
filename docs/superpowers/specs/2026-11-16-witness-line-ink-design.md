@@ -782,7 +782,8 @@ export interface Poly { readonly terms: ReadonlyMap<string, Rational> } // key '
  *  only non-negative integer exponents up to 64 on a base that contains a variable. A variable-free
  *  subtree is folded exactly by evalRational, so `10^-10` is the rational 1/10^10. Also null when an
  *  intermediate's total degree exceeds 64, the products of one call would take more than 8192 term
- *  pairs in all, a numerator exceeds 4096 bits, or a denominator exceeds 64 bits. */
+ *  pairs in all, a numerator exceeds 4096 bits, a denominator exceeds 72 bits, or the AST has more
+ *  than 1024 nodes. */
 export function polyFromAst(ast: ExpressionNode): Poly | null;
 export function polyAdd(a: Poly, b: Poly): Poly;
 export function polySub(a: Poly, b: Poly): Poly;
