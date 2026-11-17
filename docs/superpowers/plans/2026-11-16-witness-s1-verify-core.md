@@ -6417,7 +6417,9 @@ export const MUST_REFUTE: readonly MustRefute[] = [
  * The S1 fixture calls (the 3.6.1 expected-results table and the S1 rows of the 2.1 table) and the
  * route-by-route witness re-evaluation of C2. Shared by the cross-cutting tests.
  */
-import { evalInterval, excludesZero, nonFiniteCause } from '../interp';
+import type { ExpressionNode } from '../../parser/ast';
+import { isFunctionNode, isOperatorNode } from '../../parser/ast';
+import { evalInterval, evalIntervalNodes, excludesZero, type Interval, nonFiniteCause } from '../interp';
 import {
   countRealRoots,
   denseDegree,
@@ -6520,6 +6522,48 @@ const realClaims = (claim: RootsClaim): number[] =>
 const distinctClaimed = (claim: RootsClaim): number => new Set(claimedValues(claim).map((p) => `${p.re}|${p.im}`)).size;
 const h = (r: number): number => 1e-9 * Math.max(1, Math.abs(r));
 
+/**
+ * The functions of the parser's MathFunction union (parser/ast.ts) that jump inside their domain,
+ * and `%` besides (spec 3.6.1 step 7, ruling 34). Listed here on purpose, not imported from
+ * roots.ts: the re-check stays independent of the producer.
+ */
+const JUMPING_FUNCTIONS: ReadonlySet<string> = new Set([
+  'floor',
+  'ceil',
+  'round',
+  'factorial',
+  'nCr',
+  'nPr',
+]);
+
+const isFiniteEnclosure = (i: Interval): boolean => Number.isFinite(i.lo) && Number.isFinite(i.hi);
+const holdsZero = (i: Interval): boolean => i.lo <= 0 && 0 <= i.hi;
+
+/**
+ * Re-certifies continuity of F over [lo, hi] as the step-7 producer does (rulings 34, 43, 57): F
+ * calls no jumping function and has no `%`; every node's enclosure over the cell is finite and not
+ * NaN; no `^` node has base and exponent enclosures that both hold 0 with a non-point exponent.
+ */
+function continuousOver(F: ExpressionNode, variable: string, lo: number, hi: number): boolean {
+  const stack: ExpressionNode[] = [F];
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    if (isFunctionNode(node) && JUMPING_FUNCTIONS.has(node.fn)) return false;
+    if (isOperatorNode(node) && node.op === '%') return false;
+    stack.push(...(node.args ?? []));
+  }
+  const nodes = evalIntervalNodes(F, { vars: { [variable]: { lo, hi } }, angleUnit: 'rad' });
+  for (const [node, enclosure] of nodes) {
+    if (!isFiniteEnclosure(enclosure)) return false;
+    if (isOperatorNode(node) && node.op === '^') {
+      const base = nodes.get(node.args[0]);
+      const exponent = nodes.get(node.args[1]);
+      if (base === undefined || exponent === undefined) return false;
+      if (holdsZero(base) && holdsZero(exponent) && exponent.lo !== exponent.hi) return false;
+    }
+  }
+  return true;
+}
+
 /** C2: re-evaluate a fail's witness by its route (exact, interval or structural), against the claim it refutes. */
 export function witnessReproduces(equation: string, variable: string, claim: RootsClaim, check: CheckOutcome): boolean {
   if (check.status !== 'fail') return false;
@@ -6566,13 +6610,11 @@ export function witnessReproduces(equation: string, variable: string, claim: Roo
     }
     // Task 10 step 7 rule 2: no real claim lies in [lo - h(lo), hi + h(hi)].
     if (!reals.every((r) => r < w.lo - h(w.lo) || r > w.hi + h(w.hi))) return false;
+    if (!continuousOver(read.F, variable, w.lo, w.hi)) return false;
     const at = (x: number) => evalInterval(read.F, { vars: { [variable]: x }, angleUnit: 'rad' });
     const a = at(w.lo);
     const b = at(w.hi);
-    const cell = evalInterval(read.F, { vars: { [variable]: { lo: w.lo, hi: w.hi } }, angleUnit: 'rad' });
-    return (
-      Number.isFinite(cell.lo) && Number.isFinite(cell.hi) && excludesZero(a) && excludesZero(b) && (a.lo > 0) !== (b.lo > 0)
-    );
+    return excludesZero(a) && excludesZero(b) && a.lo > 0 !== b.lo > 0;
   }
   return false; // 'bound' witnesses arrive with S4
 }
@@ -6583,6 +6625,7 @@ export function witnessReproduces(equation: string, variable: string, claim: Roo
 ```ts
 import { describe, expect, it } from 'vitest';
 import { type RootsClaim, verifyRoots } from '../roots';
+import type { CheckOutcome } from '../types';
 import { MUST_REFUTE } from './audit-2026-11-16';
 import { isRootsClaim, s1FixtureReceipts, witnessReproduces } from './receipts';
 
@@ -6632,6 +6675,60 @@ describe('witnessReproduces judges a witness against the claim (C2)', () => {
     expect(witnessReproduces(equation, 'x', claim, onClaim)).toBe(false);
   });
 });
+
+/** A hand-made step-7 sign-scan bracket fail on `lo`, `hi`; the claim is the empty some-claim. */
+function signScanFail(lo: number, hi: number): CheckOutcome {
+  return {
+    checkId: 'roots.signScan',
+    obligations: ['roots.complete'],
+    status: 'fail',
+    strength: 'exact',
+    params: {},
+    witness: { kind: 'bracket', variable: 'x', lo, hi, fLo: '0', fHi: '0' },
+  };
+}
+
+describe('witnessReproduces re-certifies continuity over a step-7 bracket (rulings 43, 57)', () => {
+  const none: RootsClaim = { kind: 'set', roots: [], complete: false };
+
+  it('a bracket across floor(x)s jump does not reproduce, a continuous one does', () => {
+    expect(witnessReproduces('floor(x) - 0.5 = 0', 'x', none, signScanFail(0.9, 1.1))).toBe(false);
+    expect(witnessReproduces('x - 0.5 = 0', 'x', none, signScanFail(0.4, 0.6))).toBe(true);
+  });
+
+  it('a bracket across 0^x - 0.5 at [0, 0.01] does not reproduce', () => {
+    expect(witnessReproduces('0^x - 0.5 = 0', 'x', none, signScanFail(0, 0.01))).toBe(false);
+  });
+
+  it('a bracket across a pole does not reproduce, though atan keeps the whole enclosure finite', () => {
+    expect(witnessReproduces('atan(1/(x - 1)) = 0', 'x', none, signScanFail(0.5, 1.5))).toBe(false);
+  });
+});
+
+describe('nonFiniteCause reads a point exactly (ruling 28, 30)', () => {
+  it('tan(x) at Math.PI/2 is a rule (iv) point witness, 1/(x-3) at 3 a pole', () => {
+    const tan = verifyRoots('tan(x) = 0', 'x', {
+      kind: 'set',
+      roots: [{ value: Math.PI / 2 }],
+      complete: false,
+    });
+    const sub = tan.checks.find((c) => c.checkId === 'roots.substitute');
+    expect(sub?.status).toBe('fail');
+    if (sub?.status === 'fail' && sub.witness.kind === 'point') {
+      expect(sub.witness.actual).not.toBe('undefined');
+    }
+    const pole = verifyRoots('1/(x-3) = 0', 'x', {
+      kind: 'set',
+      roots: [{ value: 3 }],
+      complete: false,
+    });
+    const poleSub = pole.checks.find((c) => c.checkId === 'roots.substitute');
+    expect(poleSub?.status).toBe('fail');
+    if (poleSub?.status === 'fail' && poleSub.witness.kind === 'point') {
+      expect(poleSub.witness.actual).toBe('undefined');
+    }
+  });
+});
 ```
 
 The last block pins the claim parameter: without it a roots.ts bug that bracketed the claimed 2 instead of the missing 3 would still count as reproduced (P1, C2).
@@ -6671,6 +6768,7 @@ Create `packages/math-engine/src/verify/params.test.ts`:
 ```ts
 import { describe, expect, it } from 'vitest';
 import { s1FixtureReceipts } from './fixtures/receipts';
+import { verifyRoots } from './roots';
 
 const BACKSLASH = String.fromCharCode(92);
 const FORBIDDEN = [BACKSLASH, '{', '}'];
@@ -6709,11 +6807,40 @@ describe('P9: params and witness fields are plain values', () => {
     }
   });
 });
+
+describe('P9: a string constant carrying a quote and a backslash (Task 3 minor)', () => {
+  // The equation text is: x + "a\"b\c" = 0 (a string constant holding a, a quote, b, a backslash, c).
+  const BS = String.fromCharCode(92);
+  const equation = `x + "a${BS}"b${BS}${BS}c" = 0`;
+  const receipt = verifyRoots(
+    equation,
+    'x',
+    { kind: 'set', roots: [{ value: 1 }], complete: false },
+    { now: () => 0 },
+  );
+
+  it('keeps every check param and witness plain, and the verdict unverified', () => {
+    expect(receipt.verdict).toBe('unverified');
+    for (const check of receipt.checks) {
+      for (const value of Object.values(check.params)) {
+        expect(typeof value === 'number' || !String(value).includes(BS)).toBe(true);
+      }
+    }
+  });
+
+  it('shows the constant in readAs through JSON.stringify escapes, so readAs holds backslashes', () => {
+    // Observed on 2026-11-17: format.ts prints a string constant with JSON.stringify, which adds a
+    // backslash before the quote and before the backslash. readAs is the one receipt string that is
+    // not plain for such an input; this pins that behaviour as a known gap, it does not bless it.
+    expect(receipt.readAs).toBe(equation);
+    expect(receipt.readAs.includes(BS)).toBe(true);
+  });
+});
 ```
 
 - [ ] **Step 4: Run.** The fixture code is complete, so these tests go green at once if Tasks 9 and 10 are right; a failure here is a verifier bug in `roots.ts` (or a wrong row), which you fix in `roots.ts` and report, never by editing a row's verdict.
   Run (Git Bash, repository root, after `source .claude/run/2026-11-16/bin/env.sh`): `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/fixtures/must-refute.test.ts packages/math-engine/src/verify/verdict.test.ts packages/math-engine/src/verify/params.test.ts`
-  Expected: PASS (exit 0), 3 files, 48 tests (must-refute.test.ts 35: 1 + 4 + 29 + 1; verdict.test.ts 11: the 9 of Task 1 + 2; params.test.ts 2). The last four fixture calls are the 2.1 rows 42 and 43 of revision rulings 30 and 31; none holds a fail, so the P1 sweep adds no witness for them.
+  Expected: PASS (exit 0), 3 files, 54 tests (must-refute.test.ts 39: 1 + 4 + 29 + 1 + 3 continuity + 1 exact point reading; verdict.test.ts 11: the 9 of Task 1 + 2; params.test.ts 4: 2 + 2 for the string constant holding a quote and a backslash). The last four fixture calls are the 2.1 rows 42 and 43 of revision rulings 30 and 31; none holds a fail, so the P1 sweep adds no witness for them.
 
 - [ ] **Step 5: Verify and commit.**
   Run: `pnpm.exe exec tsc -b packages/math-engine` (the package's `typecheck` script is `tsc -b`: it checks `tsconfig.src.json`, which compiles the two fixture files, and `tsconfig.test.json`, which compiles the tests)

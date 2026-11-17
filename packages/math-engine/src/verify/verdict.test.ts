@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { s1FixtureReceipts, witnessReproduces } from './fixtures/receipts';
 import type { CheckId, CheckOutcome, ObligationId, SkipReason, Strength, Witness } from './types';
 import { combineVerdict } from './verdict';
 
@@ -152,5 +153,27 @@ describe('combineVerdict (spec 3.5)', () => {
       ['roots.members'],
     );
     expect(r.verdict).toBe('unverified');
+  });
+});
+
+describe('P1 and C2: every fail in every fixture receipt carries a reproducing witness', () => {
+  const all = s1FixtureReceipts();
+
+  it('re-evaluates every witness by its route', () => {
+    for (const { call, receipt } of all) {
+      for (const check of receipt.checks.filter((c) => c.status === 'fail')) {
+        expect({
+          name: call.name,
+          check: check.checkId,
+          ok: witnessReproduces(call.equation, call.variable, call.claim, check),
+        }).toEqual({ name: call.name, check: check.checkId, ok: true });
+      }
+    }
+  });
+
+  it('a refuted receipt always holds a fail, and only a refuted one does', () => {
+    for (const { receipt } of all) {
+      expect(receipt.checks.some((c) => c.status === 'fail')).toBe(receipt.verdict === 'refuted');
+    }
   });
 });
