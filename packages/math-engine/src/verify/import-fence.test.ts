@@ -21,17 +21,31 @@ const ALLOWED = new Set([
   'problems/templates/seeded-rng', // dependency-free leaf: imports nothing
 ]);
 
-/** Runtime module specifiers of a source text; `import type` and `export type` are skipped. */
+/** The specifier reported for `import(` with an argument that is not a plain quoted string. */
+const NON_LITERAL_IMPORT = '<non-literal import()>';
+
+/**
+ * Comments become a space in one left-to-right pass that keeps every string literal whole, so a
+ * comment opener inside a string (`'/*'`, `"http://x"`) never hides the code after it. A quote cannot
+ * span a line, except in a template literal.
+ */
+const STRINGS_AND_COMMENTS =
+  /('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
+
+/**
+ * Runtime module specifiers of a source text; `import type` and `export type` are skipped. A
+ * default import named `type` is a runtime import. A dynamic import whose argument is not a plain
+ * quoted string is reported as NON_LITERAL_IMPORT, which allowed() rejects.
+ */
 export function runtimeSpecifiers(source: string): string[] {
-  const noBlockComments = source.replace(/[/][*].*?[*][/]/gs, ' ');
-  const noLineComments = noBlockComments
-    .split(NEWLINE)
-    .map((line) => line.replace(/[/][/].*$/, ''))
-    .join(' ');
-  const flat = noLineComments.replace(/[^ -~]/g, ' ');
+  const noComments = source.replace(
+    STRINGS_AND_COMMENTS,
+    (_m, str: string | undefined) => str ?? ' ',
+  );
+  const flat = noComments.replace(/\s/g, ' ').replace(/[^ -~]/g, ' ');
   const found: string[] = [];
   for (const m of flat.matchAll(
-    /(import|export)([ ]+type[ {])?[^;'"]*?from[ ]*['"]([^'"]+)['"]/g,
+    /(import|export)([ ]+type(?![ ]+from[ ]*['"])[ {*])?[^;'"]*?from[ ]*['"]([^'"]+)['"]/g,
   )) {
     if (m[2] === undefined && m[3] !== undefined) found.push(m[3]);
   }
@@ -41,6 +55,7 @@ export function runtimeSpecifiers(source: string): string[] {
   for (const m of flat.matchAll(/import[ ]*['"]([^'"]+)['"]/g)) {
     if (m[1] !== undefined) found.push(m[1]);
   }
+  for (const _m of flat.matchAll(/import[ ]*[(][ ]*(?!['"])/g)) found.push(NON_LITERAL_IMPORT);
   return found;
 }
 
@@ -58,8 +73,11 @@ function verifySources(dir: string): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name !== 'corpus') out.push(...verifySources(path));
-    } else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')) {
+      out.push(...verifySources(path)); // corpus/ included: a source there is scanned too
+    } else if (
+      /[.](ts|mts|cts|tsx)$/.test(entry.name) &&
+      !/[.]test[.](ts|mts|cts|tsx)$/.test(entry.name)
+    ) {
       out.push(path);
     }
   }
@@ -86,6 +104,30 @@ describe('the scanner', () => {
       './roots',
       '../cas/cas',
     ]);
+  });
+
+  it('reports a dynamic import whose argument is not a plain string literal', () => {
+    // allowed() rejects the marker because it does not start with a dot.
+    expect(runtimeSpecifiers('const n = import(`../cas/cas`);')).toEqual([
+      '<non-literal import()>',
+    ]);
+    expect(runtimeSpecifiers('const n = import(path);')).toEqual(['<non-literal import()>']);
+    expect(allowed(join(VERIFY_DIR, 'roots.ts'), '<non-literal import()>')).toBe(false);
+  });
+
+  it('does not take a comment opener inside a string literal for a comment', () => {
+    const src = `const g = '/*'; import { solve } from '../solver/solve'; const h = '*/';`;
+    expect(runtimeSpecifiers(src)).toEqual(['../solver/solve']);
+    const line = `const u = "http://x"; import { solve } from '../solver/solve';`;
+    expect(runtimeSpecifiers(line)).toEqual(['../solver/solve']);
+  });
+
+  it('treats a default import named type as a runtime import', () => {
+    expect(runtimeSpecifiers("import type from '../solver/solve';")).toEqual(['../solver/solve']);
+    expect(runtimeSpecifiers("import type, { a } from '../solver/solve';")).toEqual([
+      '../solver/solve',
+    ]);
+    expect(runtimeSpecifiers("import type * as S from '../solver/solve';")).toEqual([]);
   });
 
   it('applies the allowlist relative to src/', () => {

@@ -17,5 +17,10 @@ describe('P6: two calls with the same arguments give the same receipt', () => {
     const a = verifyRoots('2x - 2x = 0', 'x', { kind: 'allReals' }, { now: () => 0, seed: 's1' });
     expect(a.seed).toBe('s1');
     expect(a.verdict).toBe('proved');
+    const plain = verifyRoots('2x - 2x = 0', 'x', { kind: 'allReals' }, { now: () => 0 });
+    expect(plain.seed).not.toBe('s1');
+    expect(a.verdict).toBe(plain.verdict);
+    const idsAndStatuses = (r: Receipt) => r.checks.map((c) => [c.checkId, c.status]);
+    expect(idsAndStatuses(a)).toEqual(idsAndStatuses(plain));
   });
 });

@@ -7283,6 +7283,11 @@ describe('P6: two calls with the same arguments give the same receipt', () => {
     const a = verifyRoots('2x - 2x = 0', 'x', { kind: 'allReals' }, { now: () => 0, seed: 's1' });
     expect(a.seed).toBe('s1');
     expect(a.verdict).toBe('proved');
+    const plain = verifyRoots('2x - 2x = 0', 'x', { kind: 'allReals' }, { now: () => 0 });
+    expect(plain.seed).not.toBe('s1');
+    expect(a.verdict).toBe(plain.verdict);
+    const idsAndStatuses = (r: Receipt) => r.checks.map((c) => [c.checkId, c.status]);
+    expect(idsAndStatuses(a)).toEqual(idsAndStatuses(plain));
   });
 });
 ```
@@ -7308,12 +7313,18 @@ function steppingClock(): { readonly now: () => number; readonly calls: () => nu
 }
 
 const CUBIC = 'x^3 - 3x^2 + 2x = 0';
-const COMPLETE: RootsClaim = { kind: 'set', roots: [{ value: 0 }, { value: 1 }, { value: 2 }], complete: true };
+const COMPLETE: RootsClaim = {
+  kind: 'set',
+  roots: [{ value: 0 }, { value: 1 }, { value: 2 }],
+  complete: true,
+};
 
 describe('budget (3.7, P8)', () => {
   it('skips every check from the first one that starts after the deadline', () => {
     const clock = steppingClock();
     const r = verifyRoots(CUBIC, 'x', COMPLETE, { now: clock.now, budgetMs: 25 });
+    // roots.substitute reads skipped 'budget': its pass on roots.members lost roots.exactIsolation
+    // to the budget, and verifyRoots re-emits such a numeric pass as a budget skip (ruling 63).
     expect(r.checks.map((c) => [c.checkId, c.status === 'skipped' ? c.reason : c.status])).toEqual([
       ['roots.finite', 'pass'],
       ['roots.substitute', 'budget'],
@@ -7325,12 +7336,30 @@ describe('budget (3.7, P8)', () => {
     expect(clock.calls()).toBe(5);
   });
 
+  it('latches: now() is read at entry, once per step until the budget hits, and at the end', () => {
+    // Four steps apply to the cubic with a complete set (roots.finite, roots.substitute,
+    // roots.exactIsolation, roots.sturmCount). The counts are asserted for the cubic because the
+    // number of applicable steps depends on the claim and the equation. `budgetHit ||=
+    // clock.exhausted()` short-circuits, so once the budget latches no read happens before the
+    // final elapsed().
+    const readsFor = (budgetMs: number): number => {
+      const clock = steppingClock();
+      verifyRoots(CUBIC, 'x', COMPLETE, { now: clock.now, budgetMs });
+      return clock.calls();
+    };
+    expect(readsFor(0)).toBe(3); // entry, the first step (hits), the end
+    expect(readsFor(25)).toBe(5); // entry, three steps (the third hits at 30), the end
+    expect(readsFor(Number.POSITIVE_INFINITY)).toBe(6); // entry, four steps, the end
+  });
+
   it('never passes a check after a budget skip', () => {
     for (const budgetMs of [5, 15, 25, 35, 45]) {
       const r = verifyRoots(CUBIC, 'x', COMPLETE, { now: steppingClock().now, budgetMs });
       const first = r.checks.findIndex((c) => c.status === 'skipped' && c.reason === 'budget');
       if (first >= 0) {
-        expect(r.checks.slice(first).every((c) => c.status === 'skipped' && c.reason === 'budget')).toBe(true);
+        expect(
+          r.checks.slice(first).every((c) => c.status === 'skipped' && c.reason === 'budget'),
+        ).toBe(true);
       }
     }
   });
@@ -7361,7 +7390,7 @@ describe('budget (3.7, P8)', () => {
 });
 ```
 
-Every budget test injects its clock (`now`) and its budget (`budgetMs`), and every other `verifyRoots` call in Tasks 12 and 13 passes `now: () => 0` (revision ruling 8: no unit test relies on the real clock). The timing test of Step 4 is the one test that reads `performance.now()`: its receipts take `now: () => 0`, so no verdict or receipt depends on the real clock, but its pass or fail depends on wall time. It stays by the S1 controller's pre-flight ruling (spec 6.1 acceptance 11 requires the median assertion, and ruling 8 exists so that no verdict depends on the clock); like the two known load-sensitive tests, a failure of it under a loaded gate (`turbo run test`, `//#coverage`) is re-run once alone before it counts. The stepping clock is read once at entry (0), once before each applicable check (10 for `roots.finite`, 20 for `roots.substitute`, 30 for `roots.exactIsolation`, which is past 25), and once at the end (40): five calls. If the implementation reads the clock more often, the first test names the difference; fix the implementation to the 3.7 rule, not the test.
+Every budget test injects its clock (`now`) and its budget (`budgetMs`), and every other `verifyRoots` call in Tasks 12 and 13 passes `now: () => 0` (revision ruling 8: no unit test relies on the real clock). The timing test of Step 4 is the one test that reads `performance.now()`: its receipts take `now: () => 0`, so no verdict or receipt depends on the real clock, but its pass or fail depends on wall time. It stays by the S1 controller's pre-flight ruling (spec 6.1 acceptance 11 requires the median assertion, and ruling 8 exists so that no verdict depends on the clock); like the two known load-sensitive tests, a failure of it under a loaded gate (`turbo run test`, `//#coverage`) is re-run once alone before it counts. The stepping clock is read once at entry (0), once before each applicable check (10 for `roots.finite`, 20 for `roots.substitute`, 30 for `roots.exactIsolation`, which is past 25), and once at the end (40): five calls (the latch test pins 3, 5 and 6 reads at `budgetMs` 0, 25 and unbounded: `budgetHit ||= clock.exhausted()` stops reading once the budget latches). If the implementation reads the clock more often, the first test names the difference; fix the implementation to the 3.7 rule, not the test.
 
 The last test pins P6 ("a budget skip may only lower a verdict") against rule 1a. Without a budget, `x^2 - 2 = 0` claimed {-1.41422, 1.41422} is `unverified`: `roots.substitute` fails by the interval route (F(1.41422) = 1.82e-5 > 1e3·tol), `roots.exactIsolation` passes at j = 4 on the same obligation `roots.members`, and rule 1a re-emits the numeric fail as skipped `unstable`. Under the stepping clock with `budgetMs: 25`, `roots.exactIsolation` is skipped `budget`, so rule 1a has no exact pass to apply; Task 9 contract 9 therefore re-emits every numeric `fail` or `pass` whose obligations include an obligation of a budget-skipped exact check as `skippedFrom(check, 'budget')` before `combineVerdict`, and the verdict stays `unverified`. The same rule (controller ruling 63) is why the first test reads `roots.substitute` as skipped `budget`: its pass on `roots.members` lost `roots.exactIsolation` to the budget (amended 2026-11-17 by Task 10 fix round 4; it read `pass` before). If this test fails with `refuted`, that re-emission is missing from `roots.ts`: fix `roots.ts`, not the test.
 
@@ -7391,26 +7420,50 @@ const ALLOWED = new Set([
   'problems/templates/seeded-rng', // dependency-free leaf: imports nothing
 ]);
 
-/** Runtime module specifiers of a source text; `import type` and `export type` are skipped. */
+/** The specifier reported for `import(` with an argument that is not a plain quoted string. */
+const NON_LITERAL_IMPORT = '<non-literal import()>';
+
+/**
+ * Comments become a space in one left-to-right pass that keeps every string literal whole, so a
+ * comment opener inside a string (`'/*'`, `"http://x"`) never hides the code after it. A quote cannot
+ * span a line, except in a template literal.
+ */
+const STRINGS_AND_COMMENTS =
+  /('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
+
+/**
+ * Runtime module specifiers of a source text; `import type` and `export type` are skipped. A
+ * default import named `type` is a runtime import. A dynamic import whose argument is not a plain
+ * quoted string is reported as NON_LITERAL_IMPORT, which allowed() rejects.
+ */
 export function runtimeSpecifiers(source: string): string[] {
-  const noBlockComments = source.replace(/[/][*].*?[*][/]/gs, ' ');
-  const noLineComments = noBlockComments
-    .split(NEWLINE)
-    .map((line) => line.replace(/[/][/].*$/, ''))
-    .join(' ');
-  const flat = noLineComments.replace(/[^ -~]/g, ' ');
+  const noComments = source.replace(
+    STRINGS_AND_COMMENTS,
+    (_m, str: string | undefined) => str ?? ' ',
+  );
+  const flat = noComments.replace(/\s/g, ' ').replace(/[^ -~]/g, ' ');
   const found: string[] = [];
-  for (const m of flat.matchAll(/(import|export)([ ]+type[ {])?[^;'"]*?from[ ]*['"]([^'"]+)['"]/g)) {
+  for (const m of flat.matchAll(
+    /(import|export)([ ]+type(?![ ]+from[ ]*['"])[ {*])?[^;'"]*?from[ ]*['"]([^'"]+)['"]/g,
+  )) {
     if (m[2] === undefined && m[3] !== undefined) found.push(m[3]);
   }
-  for (const m of flat.matchAll(/import[ ]*[(][ ]*['"]([^'"]+)['"]/g)) if (m[1] !== undefined) found.push(m[1]);
-  for (const m of flat.matchAll(/import[ ]*['"]([^'"]+)['"]/g)) if (m[1] !== undefined) found.push(m[1]);
+  for (const m of flat.matchAll(/import[ ]*[(][ ]*['"]([^'"]+)['"]/g)) {
+    if (m[1] !== undefined) found.push(m[1]);
+  }
+  for (const m of flat.matchAll(/import[ ]*['"]([^'"]+)['"]/g)) {
+    if (m[1] !== undefined) found.push(m[1]);
+  }
+  for (const _m of flat.matchAll(/import[ ]*[(][ ]*(?!['"])/g)) found.push(NON_LITERAL_IMPORT);
   return found;
 }
 
 function allowed(fromFile: string, specifier: string): boolean {
   if (!specifier.startsWith('.')) return false;
-  const target = relative(SRC_DIR, resolve(dirname(fromFile), specifier)).split(sep).join('/').replace(/[.]ts$/, '');
+  const target = relative(SRC_DIR, resolve(dirname(fromFile), specifier))
+    .split(sep)
+    .join('/')
+    .replace(/[.]ts$/, '');
   return target.startsWith('verify/') || ALLOWED.has(target);
 }
 
@@ -7419,8 +7472,11 @@ function verifySources(dir: string): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name !== 'corpus') out.push(...verifySources(path));
-    } else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')) {
+      out.push(...verifySources(path)); // corpus/ included: a source there is scanned too
+    } else if (
+      /[.](ts|mts|cts|tsx)$/.test(entry.name) &&
+      !/[.]test[.](ts|mts|cts|tsx)$/.test(entry.name)
+    ) {
       out.push(path);
     }
   }
@@ -7441,7 +7497,36 @@ describe('the scanner', () => {
       "export { verifyRoots } from './roots';",
       "const m = await import('../cas/cas');",
     ].join(NEWLINE);
-    expect(runtimeSpecifiers(src)).toEqual(['../parser/parser', '../symbolic/simplify', './roots', '../cas/cas']);
+    expect(runtimeSpecifiers(src)).toEqual([
+      '../parser/parser',
+      '../symbolic/simplify',
+      './roots',
+      '../cas/cas',
+    ]);
+  });
+
+  it('reports a dynamic import whose argument is not a plain string literal', () => {
+    // allowed() rejects the marker because it does not start with a dot.
+    expect(runtimeSpecifiers('const n = import(`../cas/cas`);')).toEqual([
+      '<non-literal import()>',
+    ]);
+    expect(runtimeSpecifiers('const n = import(path);')).toEqual(['<non-literal import()>']);
+    expect(allowed(join(VERIFY_DIR, 'roots.ts'), '<non-literal import()>')).toBe(false);
+  });
+
+  it('does not take a comment opener inside a string literal for a comment', () => {
+    const src = `const g = '/*'; import { solve } from '../solver/solve'; const h = '*/';`;
+    expect(runtimeSpecifiers(src)).toEqual(['../solver/solve']);
+    const line = `const u = "http://x"; import { solve } from '../solver/solve';`;
+    expect(runtimeSpecifiers(line)).toEqual(['../solver/solve']);
+  });
+
+  it('treats a default import named type as a runtime import', () => {
+    expect(runtimeSpecifiers("import type from '../solver/solve';")).toEqual(['../solver/solve']);
+    expect(runtimeSpecifiers("import type, { a } from '../solver/solve';")).toEqual([
+      '../solver/solve',
+    ]);
+    expect(runtimeSpecifiers("import type * as S from '../solver/solve';")).toEqual([]);
   });
 
   it('applies the allowlist relative to src/', () => {
@@ -7463,18 +7548,28 @@ describe('P2: verify/ imports at runtime only the allowlist', () => {
 
   it('scans the verify sources', () => {
     expect(files.map((f) => relative(VERIFY_DIR, f).split(sep).join('/'))).toEqual(
-      expect.arrayContaining(['types.ts', 'verdict.ts', 'roots.ts', 'interp.ts', 'poly.ts', 'fixtures/receipts.ts']),
+      expect.arrayContaining([
+        'types.ts',
+        'verdict.ts',
+        'roots.ts',
+        'interp.ts',
+        'poly.ts',
+        'fixtures/receipts.ts',
+      ]),
     );
   });
 
-  it.each(files.map((f) => [relative(VERIFY_DIR, f).split(sep).join('/'), f]))('%s', (_name, file) => {
-    const bad = runtimeSpecifiers(readFileSync(file, 'utf8')).filter((s) => !allowed(file, s));
-    expect(bad).toEqual([]);
-  });
+  it.each(files.map((f) => [relative(VERIFY_DIR, f).split(sep).join('/'), f]))(
+    '%s',
+    (_name, file) => {
+      const bad = runtimeSpecifiers(readFileSync(file, 'utf8')).filter((s) => !allowed(file, s));
+      expect(bad).toEqual([]);
+    },
+  );
 });
 ```
 
-`runtimeSpecifiers` is exported only so the file reads as a module; nothing imports it. The allow-list holds exactly three targets: the parser, the AST and `problems/templates/seeded-rng` (revision ruling 6, Global Constraint 13). `seeded-rng.ts` is allowed because it imports nothing (a dependency-free leaf), not because the verify core is its only user: on 2026-11-17 its runtime importers are `problems/templates/template-engine.ts`, `problems/templates/index.ts`, `equivalence/equivalence.ts` and `symbolic/integrate-multi.ts`, and several test files (`solver/solve.test.ts` among them) import it; no runtime file under `solver/` does (`grep -rn "seeded-rng" packages/math-engine/src --include=*.ts`). `probe.ts` (Task 4) is its only importer under `verify/`. Adding any other target to `ALLOWED` needs a new ruling.
+`runtimeSpecifiers` is exported only so the file reads as a module; nothing imports it. The scanner strips comments in one pass that keeps string literals whole, treats `import type from` as a runtime import, and reports a dynamic `import(` with a non-literal argument as `<non-literal import()>` (which `allowed()` rejects); it scans every `.ts`, `.mts`, `.cts` and `.tsx` non-test file under `verify/`, `corpus/` included (Task 12 fix round 1). The allow-list holds exactly three targets: the parser, the AST and `problems/templates/seeded-rng` (revision ruling 6, Global Constraint 13). `seeded-rng.ts` is allowed because it imports nothing (a dependency-free leaf), not because the verify core is its only user: on 2026-11-17 its runtime importers are `problems/templates/template-engine.ts`, `problems/templates/index.ts`, `equivalence/equivalence.ts` and `symbolic/integrate-multi.ts`, and several test files (`solver/solve.test.ts` among them) import it; no runtime file under `solver/` does (`grep -rn "seeded-rng" packages/math-engine/src --include=*.ts`). `probe.ts` (Task 4) is its only importer under `verify/`. Adding any other target to `ALLOWED` needs a new ruling.
 
 - [ ] **Step 4: Timing (6.1, acceptance 11).** Create `packages/math-engine/src/verify/roots.timing.test.ts`:
 
@@ -7484,7 +7579,11 @@ import { verifyRoots } from './roots';
 
 describe('verifyRoots timing (6.1)', () => {
   it('has a median under 5 ms on the cubic (20 ms when CI is set)', () => {
-    const claim = { kind: 'set', roots: [{ value: 0 }, { value: 1 }, { value: 2 }], complete: true } as const;
+    const claim = {
+      kind: 'set',
+      roots: [{ value: 0 }, { value: 1 }, { value: 2 }],
+      complete: true,
+    } as const;
     // Ruling 8: the budget clock is injected (it never runs out), so only the measurement below
     // reads the real clock; the receipt itself never depends on it.
     const opts = { now: () => 0 } as const;
@@ -7499,6 +7598,10 @@ describe('verifyRoots timing (6.1)', () => {
     const median = ((times[24] ?? 0) + (times[25] ?? 0)) / 2;
     expect(median).toBeLessThan(process.env['CI'] ? 20 : 5);
   });
+
+  // The linear-cost bounds are not repeated here: roots.test.ts holds the continuity certificate's
+  // (ruling 40: 334 sin terms, 40 claims, under 1000 ms), the sign scan's, the Sturm count's and the
+  // degree-64 polynomial cell certificate's (ruling 59), each under 1000 ms.
 });
 ```
 
@@ -7506,7 +7609,7 @@ Spec 6.1 says to replace this with the Vitest 5 benchmark API "once verified (0.
 
 - [ ] **Step 5: Run.**
   Run (Git Bash, repository root, after `source .claude/run/2026-11-16/bin/env.sh`): `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/determinism.test.ts packages/math-engine/src/verify/budget.test.ts packages/math-engine/src/verify/import-fence.test.ts packages/math-engine/src/verify/roots.timing.test.ts`
-  Expected: PASS (exit 0), 4 files. Counts: determinism 30 (29 fixture calls + 1), budget 6 (2 + 3 + 1), import fence 3 plus one per scanned non-test file (`index.ts`, `types.ts`, `verdict.ts`, `rational.ts`, `format.ts`, `probe.ts`, `interp.ts`, `poly.ts`, `roots.ts`, `fixtures/audit-2026-11-16.ts`, `fixtures/receipts.ts`: 11, so 14), timing 1.
+  Expected: PASS (exit 0), 4 files. Counts: determinism 30 (29 fixture calls + 1), budget 7 (2 + 1 latch + 3 + 1), import fence 6 plus one per scanned non-test file (`index.ts`, `types.ts`, `verdict.ts`, `rational.ts`, `format.ts`, `probe.ts`, `interp.ts`, `poly.ts`, `roots.ts`, `fixtures/audit-2026-11-16.ts`, `fixtures/receipts.ts`: 11, so 17), timing 1; 55 tests in all (amended in Task 12 fix round 1: the latch test and the scanner evasion tests).
 
 - [ ] **Step 6: Demonstrate the fence (acceptance 5; run after Step 7).** Add the line `import { solve } from '../solver/solve';` at the top of `packages/math-engine/src/verify/format.ts`, then run:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/import-fence.test.ts`
@@ -7535,7 +7638,7 @@ MSG
   Run: `pnpm.exe exec tsc -b packages/math-engine`
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome check --error-on-warnings packages/math-engine/src/verify`
-  Expected: exit 0, no diagnostics. As written, `budget.test.ts`, `import-fence.test.ts` and `roots.timing.test.ts` have lines over the 100-column `lineWidth`, so Biome reports `format` only: run `pnpm.exe exec biome check --write packages/math-engine/src/verify` and re-run the check.
+  Expected: exit 0, no diagnostics. The code blocks above are already Biome-formatted; if Biome reports `format` only, run `pnpm.exe exec biome check --write packages/math-engine/src/verify` and re-run the check.
 
 ```bash
 git add packages/math-engine/src/verify/determinism.test.ts packages/math-engine/src/verify/budget.test.ts packages/math-engine/src/verify/import-fence.test.ts packages/math-engine/src/verify/roots.timing.test.ts
