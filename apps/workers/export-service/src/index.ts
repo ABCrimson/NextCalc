@@ -25,7 +25,7 @@ import { cors } from 'hono/cors';
 import { defineMiddleware } from 'hono/factory';
 import { verify } from 'hono/jwt';
 import { logger } from 'hono/logger';
-import { z } from 'zod';
+import { type ZodType, z } from 'zod';
 
 // LatexRenderError comes from math-svg.js: the route tests mock svg-internal.js
 import { LatexRenderError } from './handlers/math-svg.js';
@@ -33,7 +33,7 @@ import { exportToPdf, validateLatexSyntax } from './handlers/pdf.js';
 import { exportToPng, getRecommendedDpi } from './handlers/png.js';
 import { exportToSvg } from './handlers/svg.js';
 import { pdfExportSchema, pngExportSchema, svgExportSchema } from './schemas.js';
-import { r2ConfigFromEnv } from './utils/r2.js';
+import { type R2S3Config, r2ConfigFromEnv } from './utils/r2.js';
 
 /**
  * Worker bindings come from `Cloudflare.Env`: generated from wrangler.jsonc
@@ -206,11 +206,97 @@ app.get('/', (c) => {
 });
 
 /**
+ * Registers `POST /export/<format>`: validates the JSON body with `schema` (a body that fails
+ * answers 400 with `validateJson`'s envelope from @nextcalc/worker-kit, before the handler runs),
+ * rejects LaTeX that fails `validateLatexSyntax` (400 INVALID_LATEX), exports into the private bucket only for a
+ * user identified by a verified token (the public bucket otherwise), and answers
+ * `{ success: true, data }` with the exporter's result. Any failure inside the handler is logged
+ * and answers 500 EXPORT_ERROR.
+ *
+ * `mapsLatexError` is true for the raster routes (PDF, PNG): their renderer throws
+ * `LatexRenderError` for TeX it cannot typeset, which is the client's fault, so it answers
+ * 400 INVALID_LATEX with the renderer's message. The SVG route passes false: its KaTeX render
+ * runs with `throwOnError: false` (svg-internal.ts), so TeX errors are drawn instead of thrown and
+ * any error there stays 500 EXPORT_ERROR.
+ */
+function exportRoute<T extends ZodType<{ latex: string }>>(
+  format: 'pdf' | 'png' | 'svg',
+  schema: T,
+  exporter: (
+    request: z.output<T> & { userId?: string },
+    bucket: R2Bucket,
+    maxFileSize: number,
+    isPrivate: boolean,
+    r2Config: R2S3Config | undefined,
+  ) => Promise<unknown>,
+  mapsLatexError: boolean,
+): void {
+  app.post(`/export/${format}`, validateJson(schema), async (c) => {
+    try {
+      const validated = c.req.valid('json');
+
+      // Validate LaTeX syntax
+      if (!validateLatexSyntax(validated.latex)) {
+        return c.json(
+          {
+            success: false,
+            error: {
+              message: 'Invalid LaTeX syntax',
+              code: 'INVALID_LATEX',
+            },
+          },
+          400,
+        );
+      }
+
+      // Private bucket only for a user identified by a verified token
+      const userId = c.get('userId');
+      const isPrivate = userId !== undefined;
+      const bucket = isPrivate ? c.env.EXPORTS_PRIVATE : c.env.EXPORTS_PUBLIC;
+      const r2Config = r2ConfigFromEnv(c.env);
+
+      const maxFileSize = parseInt(c.env.MAX_FILE_SIZE || '5242880', 10);
+
+      const result = await exporter(
+        { ...validated, ...(userId !== undefined ? { userId } : {}) },
+        bucket,
+        maxFileSize,
+        isPrivate,
+        r2Config,
+      );
+
+      return c.json({
+        success: true,
+        data: result,
+      });
+    } catch (error) {
+      if (mapsLatexError && error instanceof LatexRenderError) {
+        return c.json(
+          { success: false, error: { message: error.message, code: 'INVALID_LATEX' } },
+          400,
+        );
+      }
+      console.error(`Error in /export/${format}:`, error);
+      return c.json(
+        {
+          success: false,
+          error: {
+            message: `Failed to export ${format.toUpperCase()}`,
+            code: 'EXPORT_ERROR',
+          },
+        },
+        500,
+      );
+    }
+  });
+}
+
+/**
  * Export LaTeX expression to PDF
  *
  * @route POST /export/pdf
- * @body {latex: string, options?: PdfExportOptions}
- * @returns PDF download URL
+ * @body pdfExportSchema (src/schemas.ts)
+ * @returns PdfExportResult (handlers/pdf.ts): the stored file's download URL and metadata
  *
  * @example
  * POST /export/pdf
@@ -223,72 +309,14 @@ app.get('/', (c) => {
  *   }
  * }
  */
-app.post('/export/pdf', validateJson(pdfExportSchema), async (c) => {
-  try {
-    const validated = c.req.valid('json');
-
-    // Validate LaTeX syntax
-    if (!validateLatexSyntax(validated.latex)) {
-      return c.json(
-        {
-          success: false,
-          error: {
-            message: 'Invalid LaTeX syntax',
-            code: 'INVALID_LATEX',
-          },
-        },
-        400,
-      );
-    }
-
-    // Private bucket only for a user identified by a verified token
-    const userId = c.get('userId');
-    const isPrivate = userId !== undefined;
-    const bucket = isPrivate ? c.env.EXPORTS_PRIVATE : c.env.EXPORTS_PUBLIC;
-    const r2Config = r2ConfigFromEnv(c.env);
-
-    const maxFileSize = parseInt(c.env.MAX_FILE_SIZE || '5242880', 10);
-
-    // Export to PDF
-    const result = await exportToPdf(
-      { ...validated, ...(userId !== undefined ? { userId } : {}) },
-      bucket,
-      maxFileSize,
-      isPrivate,
-      r2Config,
-    );
-
-    return c.json({
-      success: true,
-      data: result,
-    });
-  } catch (error) {
-    if (error instanceof LatexRenderError) {
-      return c.json(
-        { success: false, error: { message: error.message, code: 'INVALID_LATEX' } },
-        400,
-      );
-    }
-    console.error('Error in /export/pdf:', error);
-    return c.json(
-      {
-        success: false,
-        error: {
-          message: 'Failed to export PDF',
-          code: 'EXPORT_ERROR',
-        },
-      },
-      500,
-    );
-  }
-});
+exportRoute('pdf', pdfExportSchema, exportToPdf, true);
 
 /**
  * Export LaTeX expression to PNG
  *
  * @route POST /export/png
- * @body {latex: string, options?: PngExportOptions}
- * @returns PNG download URL
+ * @body pngExportSchema (src/schemas.ts)
+ * @returns PngExportResult (handlers/png.ts): the stored file's download URL and metadata
  *
  * @example
  * POST /export/png
@@ -302,72 +330,14 @@ app.post('/export/pdf', validateJson(pdfExportSchema), async (c) => {
  *   }
  * }
  */
-app.post('/export/png', validateJson(pngExportSchema), async (c) => {
-  try {
-    const validated = c.req.valid('json');
-
-    // Validate LaTeX syntax
-    if (!validateLatexSyntax(validated.latex)) {
-      return c.json(
-        {
-          success: false,
-          error: {
-            message: 'Invalid LaTeX syntax',
-            code: 'INVALID_LATEX',
-          },
-        },
-        400,
-      );
-    }
-
-    // Private bucket only for a user identified by a verified token
-    const userId = c.get('userId');
-    const isPrivate = userId !== undefined;
-    const bucket = isPrivate ? c.env.EXPORTS_PRIVATE : c.env.EXPORTS_PUBLIC;
-    const r2Config = r2ConfigFromEnv(c.env);
-
-    const maxFileSize = parseInt(c.env.MAX_FILE_SIZE || '5242880', 10);
-
-    // Export to PNG
-    const result = await exportToPng(
-      { ...validated, ...(userId !== undefined ? { userId } : {}) },
-      bucket,
-      maxFileSize,
-      isPrivate,
-      r2Config,
-    );
-
-    return c.json({
-      success: true,
-      data: result,
-    });
-  } catch (error) {
-    if (error instanceof LatexRenderError) {
-      return c.json(
-        { success: false, error: { message: error.message, code: 'INVALID_LATEX' } },
-        400,
-      );
-    }
-    console.error('Error in /export/png:', error);
-    return c.json(
-      {
-        success: false,
-        error: {
-          message: 'Failed to export PNG',
-          code: 'EXPORT_ERROR',
-        },
-      },
-      500,
-    );
-  }
-});
+exportRoute('png', pngExportSchema, exportToPng, true);
 
 /**
  * Export LaTeX expression to SVG
  *
  * @route POST /export/svg
- * @body {latex: string, options?: SvgExportOptions}
- * @returns SVG download URL
+ * @body svgExportSchema (src/schemas.ts)
+ * @returns SvgExportResult (handlers/svg.ts): the stored file's download URL and metadata
  *
  * @example
  * POST /export/svg
@@ -380,59 +350,7 @@ app.post('/export/png', validateJson(pngExportSchema), async (c) => {
  *   }
  * }
  */
-app.post('/export/svg', validateJson(svgExportSchema), async (c) => {
-  try {
-    const validated = c.req.valid('json');
-
-    // Validate LaTeX syntax
-    if (!validateLatexSyntax(validated.latex)) {
-      return c.json(
-        {
-          success: false,
-          error: {
-            message: 'Invalid LaTeX syntax',
-            code: 'INVALID_LATEX',
-          },
-        },
-        400,
-      );
-    }
-
-    // Private bucket only for a user identified by a verified token
-    const userId = c.get('userId');
-    const isPrivate = userId !== undefined;
-    const bucket = isPrivate ? c.env.EXPORTS_PRIVATE : c.env.EXPORTS_PUBLIC;
-    const r2Config = r2ConfigFromEnv(c.env);
-
-    const maxFileSize = parseInt(c.env.MAX_FILE_SIZE || '5242880', 10);
-
-    // Export to SVG
-    const result = await exportToSvg(
-      { ...validated, ...(userId !== undefined ? { userId } : {}) },
-      bucket,
-      maxFileSize,
-      isPrivate,
-      r2Config,
-    );
-
-    return c.json({
-      success: true,
-      data: result,
-    });
-  } catch (error) {
-    console.error('Error in /export/svg:', error);
-    return c.json(
-      {
-        success: false,
-        error: {
-          message: 'Failed to export SVG',
-          code: 'EXPORT_ERROR',
-        },
-      },
-      500,
-    );
-  }
-});
+exportRoute('svg', svgExportSchema, exportToSvg, false);
 
 /**
  * Get recommended DPI for different use cases

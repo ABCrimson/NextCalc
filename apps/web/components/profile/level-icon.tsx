@@ -19,13 +19,8 @@
  */
 
 import { createElement, type ReactElement, useId } from 'react';
-import {
-  buildLevelIconScene,
-  clampLevel,
-  fmt,
-  type Icon101Variant,
-  type SceneNode,
-} from '@/lib/level-icons';
+import { buildLevelIconScene, clampLevel, type Icon101Variant } from '@/lib/level-icons';
+import { fmt, type SceneNode } from '@/lib/svg-scene/serialize';
 
 export type { Icon101Variant };
 

@@ -13,7 +13,6 @@ import { levelPalette, tierIndex } from './palette';
 import { TIER_BUILDERS, type TierScene } from './tiers';
 import { buildVariant101, type Icon101Variant, LEVEL_101_VARIANTS } from './variants';
 
-export { fmt, type SceneNode, serializeSvg } from '../svg-scene/serialize';
 export { type Icon101Variant, isIcon101Variant, LEVEL_101_VARIANTS } from './variants';
 
 export const MIN_LEVEL = 1;

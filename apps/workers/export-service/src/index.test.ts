@@ -150,7 +150,7 @@ vi.mock('modern-pdf-lib', () => {
 });
 
 import { LatexRenderError } from './handlers/math-svg.js';
-import { generateRasterSvgFromLatex } from './handlers/svg-internal.js';
+import { generateRasterSvgFromLatex, generateSvgFromLatex } from './handlers/svg-internal.js';
 import app from './index.js';
 
 // ---------------------------------------------------------------------------
@@ -806,6 +806,25 @@ describe('A TeX error from the raster renderer is a client error', () => {
       expect(json.error.code).toBe('EXPORT_ERROR');
     },
   );
+});
+
+describe('The SVG route does not map a renderer TeX error', () => {
+  it('/export/svg answers 500 EXPORT_ERROR even for a LatexRenderError', async () => {
+    vi.mocked(generateSvgFromLatex).mockRejectedValueOnce(
+      new LatexRenderError('Missing close brace'),
+    );
+    const res = await postJson('/export/svg', { latex: 'a & b' });
+    expect(res.status).toBe(500);
+
+    const json = (await res.json()) as {
+      success: boolean;
+      error: { code: string; message: string };
+    };
+    expect(json).toEqual({
+      success: false,
+      error: { code: 'EXPORT_ERROR', message: 'Failed to export SVG' },
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------

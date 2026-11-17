@@ -168,7 +168,7 @@
               "options": {
                 "patterns": [
                   {
-                    "group": ["@/app/**", "../**/app/**"],
+                    "group": ["@/app", "@/app/**", "../**/app", "../**/app/**"],
                     "message": "Nothing outside app/ imports app/ (D9): app/ holds routes and framework entry points. Move what is shared into lib/ (logic, server actions, constants), components/ (UI) or test/ (test helpers) and import it from there."
                   }
                 ]
@@ -188,7 +188,7 @@
               "options": {
                 "patterns": [
                   {
-                    "group": ["@/app/**", "../**/app/**"],
+                    "group": ["@/app", "@/app/**", "../**/app", "../**/app/**"],
                     "message": "Nothing outside app/ imports app/ (D9): app/ holds routes and framework entry points. Move what is shared into lib/ (logic, server actions, constants), components/ (UI) or test/ (test helpers) and import it from there."
                   },
                   {

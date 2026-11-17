@@ -124,6 +124,8 @@ pnpm format                        # Write Biome formatting
 pnpm typecheck                     # turbo run typecheck
 ```
 
+apps/web layering is a Biome rule (`style.noRestrictedImports` overrides in `biome.json`): `components/`, `test/` and `lib/` never import `app/` (`@/app`, `@/app/**`, `../**/app`, `../**/app/**`), and `lib/` never imports `components/`. The rule reads `import` and `export ... from` specifiers, so a `require()` call goes unseen (the codebase is ESM), and root config files such as `apps/web/next.config.ts` (which imports `./app/sw-offline`, Serwist's convention) are outside it.
+
 ### Database
 
 ```bash
