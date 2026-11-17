@@ -932,13 +932,12 @@ function underflowed(node: ExpressionNode, ctx: InterpContext): boolean {
     const [left, right] = node.args;
     if (node.op === '*') return nonZero(left) && nonZero(right);
     if (node.op === '+' || node.op === '-') {
-      const operands = [left, right];
-      return (
-        operands.every((c) => {
-          const v = evalReal(c, ctx);
-          return Number.isFinite(v) && (v === 0 || underflowed(c, ctx));
-        }) && operands.some((c) => underflowed(c, ctx))
-      );
+      // One underflow test per operand: testing twice doubles the work at every term of a chain.
+      const flags = [left, right].map((c) => {
+        const v = evalReal(c, ctx);
+        return { ok: Number.isFinite(v), zero: v === 0, under: underflowed(c, ctx) };
+      });
+      return flags.every((f) => f.ok && (f.zero || f.under)) && flags.some((f) => f.under);
     }
     const r = evalReal(right, ctx);
     if (node.op === '%') return underflowed(left, ctx) && Number.isFinite(r) && r !== 0;

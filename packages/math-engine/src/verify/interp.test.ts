@@ -523,4 +523,22 @@ describe('nonFiniteCause (3.8)', () => {
     expect(nonFiniteCause(parse('tan(x)'), deg({ x: 90 }))).toBe('pole');
     expect(nonFiniteCause(parse('csc(x)'), deg({ x: 180 }))).toBe('pole');
   });
+
+  it('tests a long sum of underflowed terms for underflow in polynomial time (ruling 16)', () => {
+    // Revision ruling 8 forbids real-clock tests that hang on a time budget; this one times only our
+    // own call, with a generous bound: an underflow test that recurses twice per operand takes
+    // minutes on this 30-term chain (2.5 to 4 s already at 22 terms), the fixed one milliseconds.
+    const n = 30;
+    const terms = [
+      ...Array.from({ length: n / 2 }, () => '+ exp(-745)'),
+      ...Array.from({ length: n / 2 }, () => '- exp(-745)'),
+    ];
+    const ast = parse(`ln(0 ${terms.join(' ')})`);
+    const start = performance.now();
+    const c = nonFiniteCause(ast, rad({ x: 0 }));
+    const elapsed = performance.now() - start;
+    expect(elapsed).toBeLessThan(1000);
+    expect(c).not.toBe('pole');
+    expect(c).not.toBe('domain');
+  });
 });

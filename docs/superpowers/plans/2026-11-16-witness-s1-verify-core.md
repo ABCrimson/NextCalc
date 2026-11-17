@@ -83,7 +83,7 @@ Every path is repository-relative. `V/` abbreviates `packages/math-engine/src/ve
 | `V/probe.ts` | `probePoints`, `approxEqual`, `isClean`, `deriveSeed`, `startBudget`, `BudgetClock` (3.7) | 4 |
 | `V/probe.test.ts` | Point layout, tolerance, cleanliness (2.1 row 9) | 4 |
 | `V/interp.ts` | `evalReal`, `evalDual`, `compileReal`, `LOG_SEMANTICS`, `INTERP_CONSTANTS`, `containsFunction`, `Interval`, `InterpContext`, `Dual` (Task 5); `evalInterval`, `nonFiniteCause`, `nextUp`, `nextDown`, `piMultiplesIn`, `excludesZero` (Task 6) | 5, 6 |
-| `V/interp.test.ts` | Conventions, mathjs oracle, dual numbers, `containsFunction` (19 tests after Task 5); interval facts and containment (35 after Task 6) | 5, 6 |
+| `V/interp.test.ts` | Conventions, mathjs oracle, dual numbers, `containsFunction` (19 tests after Task 5); interval facts and containment (36 after Task 6) | 5, 6 |
 | `V/poly.ts` | Sparse polynomials, `univariate`, `polyNearlyEqual`, `findWitnessPoint`, `polyVariables` (Task 7); `sturmSequence`, `countRealRoots`, `complexHorner`, `polyGcd`, `rationalFunctionLimit`, the dense helpers and `STURM_*` limits (Task 8) | 7, 8 |
 | `V/poly.test.ts` | Kernel tests (3.8): 12 after Task 7, 22 after Task 8 | 7, 8 |
 | `V/roots.ts` | `rootsClaimFromSolveResult`, `claimKindLabel`, `readEquation`, `verifyRoots` steps 1-4 (Task 9); steps 5-7, `certifiedRoots` and `certifiedDecimal` (Task 10) | 9, 10 |
@@ -2731,12 +2731,30 @@ describe('nonFiniteCause (3.8)', () => {
     expect(nonFiniteCause(parse('tan(x)'), deg({ x: 90 }))).toBe('pole');
     expect(nonFiniteCause(parse('csc(x)'), deg({ x: 180 }))).toBe('pole');
   });
+
+  it('tests a long sum of underflowed terms for underflow in polynomial time (ruling 16)', () => {
+    // Revision ruling 8 forbids real-clock tests that hang on a time budget; this one times only our
+    // own call, with a generous bound: an underflow test that recurses twice per operand takes
+    // minutes on this 30-term chain (2.5 to 4 s already at 22 terms), the fixed one milliseconds.
+    const n = 30;
+    const terms = [
+      ...Array.from({ length: n / 2 }, () => '+ exp(-745)'),
+      ...Array.from({ length: n / 2 }, () => '- exp(-745)'),
+    ];
+    const ast = parse(`ln(0 ${terms.join(' ')})`);
+    const start = performance.now();
+    const c = nonFiniteCause(ast, rad({ x: 0 }));
+    const elapsed = performance.now() - start;
+    expect(elapsed).toBeLessThan(1000);
+    expect(c).not.toBe('pole');
+    expect(c).not.toBe('domain');
+  });
 });
 ```
 
 - [ ] **Step 2: Run, expect RED.** From the repository root, after `source .claude/run/2026-11-16/bin/env.sh`:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/interp.test.ts`
-  Expected: FAIL (exit 1), `Tests  16 failed | 19 passed (35)`. The 19 Task 5 tests pass; each new test fails with `TypeError: nextUp is not a function` (or the same message for `piMultiplesIn`, `evalInterval` or `nonFiniteCause`). Vitest inlines source modules, so a missing named export reads as undefined; there is no SyntaxError.
+  Expected: FAIL (exit 1), `Tests  17 failed | 19 passed (36)`. The 19 Task 5 tests pass; each new test fails with `TypeError: nextUp is not a function` (or the same message for `piMultiplesIn`, `evalInterval` or `nonFiniteCause`). Vitest inlines source modules, so a missing named export reads as undefined; there is no SyntaxError.
 
 - [ ] **Step 3: Implement (literal code).** In `packages/math-engine/src/verify/interp.ts`, add `import { cmp, exactRational, mul as mulRat, type Rational, rat } from './rational';` above `import type { AngleUnit } from './types';`, change the file's header comment from "numbers and (Task 6) outward-rounded intervals." to "numbers, outward-rounded intervals and the non-finite cause of a point value.", then append:
 
@@ -3139,13 +3157,12 @@ function underflowed(node: ExpressionNode, ctx: InterpContext): boolean {
     const [left, right] = node.args;
     if (node.op === '*') return nonZero(left) && nonZero(right);
     if (node.op === '+' || node.op === '-') {
-      const operands = [left, right];
-      return (
-        operands.every((c) => {
-          const v = evalReal(c, ctx);
-          return Number.isFinite(v) && (v === 0 || underflowed(c, ctx));
-        }) && operands.some((c) => underflowed(c, ctx))
-      );
+      // One underflow test per operand: testing twice doubles the work at every term of a chain.
+      const flags = [left, right].map((c) => {
+        const v = evalReal(c, ctx);
+        return { ok: Number.isFinite(v), zero: v === 0, under: underflowed(c, ctx) };
+      });
+      return flags.every((f) => f.ok && (f.zero || f.under)) && flags.some((f) => f.under);
     }
     const r = evalReal(right, ctx);
     if (node.op === '%') return underflowed(left, ctx) && Number.isFinite(r) && r !== 0;
@@ -3257,7 +3274,7 @@ Review it against the rules before committing: every `Math.*` result passes thro
 
 - [ ] **Step 4: Verify and commit.** From the repository root, after `source .claude/run/2026-11-16/bin/env.sh`:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/interp.test.ts`
-  Expected: PASS (exit 0), `Tests  35 passed (35)`. If either 2000-AST containment property fails, the shrunk counterexample names an operation whose enclosure misses the float that `evalReal` computes: widen that operation as rule 1 says, never the test.
+  Expected: PASS (exit 0), `Tests  36 passed (36)`. If either 2000-AST containment property fails, the shrunk counterexample names an operation whose enclosure misses the float that `evalReal` computes: widen that operation as rule 1 says, never the test.
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b`
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome check --error-on-warnings packages/math-engine/src/verify`
