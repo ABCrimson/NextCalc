@@ -54,15 +54,15 @@ Grade **A** means verified in the installed package this session (2026-11-16) at
 | API | Installed version | Grade | Where, or what to check |
 |---|---|---|---|
 | React `<ViewTransition>`, `addTransitionType` | react 19.3.0-canary-df6aa4ec-20261112 | A | `node_modules/react/cjs/react.production.js` exports both |
-| View transitions work in the App Router with no configuration; `experimental.viewTransition` was removed in 16.3.0 | next 16.5.0-canary.52 | A | `node_modules/next/dist/docs/01-app/02-guides/view-transitions.md:50`; `.../02-guides/upgrading/version-16.md:1272` |
-| `<Link transitionTypes>` on `next/link` | next 16.5.0-canary.52 | A | `view-transitions.md:226`. Whether next-intl's `Link` from `@/i18n/navigation` forwards it: V (needed only in 2.2) |
-| `next/font/google` options `subsets`, `preload`, `axes` | next 16.5.0-canary.52 | A | `node_modules/next/dist/docs/01-app/03-api-reference/02-components/font.md:89-196` |
+| View transitions work in the App Router with no configuration; `experimental.viewTransition` was removed in 16.3.0 | next 16.5.0-canary.53 | A | `node_modules/next/dist/docs/01-app/02-guides/view-transitions.md:50`; `.../02-guides/upgrading/version-16.md:1272` |
+| `<Link transitionTypes>` on `next/link` | next 16.5.0-canary.53 | A | `view-transitions.md:226`. Whether next-intl's `Link` from `@/i18n/navigation` forwards it: V (needed only in 2.2) |
+| `next/font/google` options `subsets`, `preload`, `axes` | next 16.5.0-canary.53 | A | `node_modules/next/dist/docs/01-app/03-api-reference/02-components/font.md:89-196` |
 | IBM Plex Sans: weights 100-700 plus `variable`; axes `wdth` 75-100 and `wght` 100-700; subsets cyrillic, cyrillic-ext, greek, latin, latin-ext, vietnamese | font data shipped in next | A | `node_modules/next/dist/compiled/@next/font/dist/google/font-data.json` |
 | IBM Plex Mono: static weights 100-700, **no variable axis and no `greek` subset** | same | A | same file; the consequence is in section 5.3 |
 | Source Serif 4: variable; axes `opsz` 8-60 and `wght` 200-900; subsets include cyrillic and greek | same | A | same file |
 | STIX Two Math: weight 400 only, **no variable axis, empty subset list**; `next/font/google` requires `weight: '400'` (without it the build fails with "Missing weight") and sets `preload: false` itself for a font with no subsets | same; next | A | same file; `next/dist/compiled/@next/font/dist/google/validate-google-font-function-call.js:23-26`, `:46-53` |
 | IBM Plex Sans JP (subsets cyrillic, latin, latin-ext; static weights 100-700, no `variable`) and Noto Sans SC (variable) | same | A (presence) / V (CJK glyph delivery with `preload: false`) | same file |
-| `next/font` `weight` is required for a font that is not variable (so IBM Plex Sans JP needs an explicit `weight`) | next 16.5.0-canary.52 | A | `node_modules/next/dist/docs/01-app/03-api-reference/02-components/font.md:121` |
+| `next/font` `weight` is required for a font that is not variable (so IBM Plex Sans JP needs an explicit `weight`) | next 16.5.0-canary.53 | A | `node_modules/next/dist/docs/01-app/03-api-reference/02-components/font.md:121` |
 | KaTeX option `output` with values `html`, `mathml`, `htmlAndMathml`; options `throwOnError`, `trust`. With `throwOnError: false` KaTeX does not throw but renders invalid LaTeX as its source with error markup | katex 0.19.1 | A | `node_modules/katex/types/katex.d.ts:86`, `:102-110`, `:190` |
 | Tailwind treats `light-dark(...)` as a colour value | tailwindcss 4.3.5 | A | `node_modules/tailwindcss/dist/lib.js` (the colour-function regex includes `light-dark`) |
 | `compile(css, { base, loadStylesheet })` from `tailwindcss`, returning `build(candidates)` (used in-process by the contrast test, 5.2) | tailwindcss 4.3.5 | A | `node_modules/tailwindcss/dist/lib.d.mts` |
