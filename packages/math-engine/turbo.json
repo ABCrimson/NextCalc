@@ -4,11 +4,11 @@
   "tags": ["lib"],
   "tasks": {
     "test": {
-      "description": "Unit tests; inputs keep this package's Markdown because test/docs-snippets.test.ts reads README.md and the wiki page, and a later positive glob cannot re-include a file that !**/*.md excluded, so this override replaces the root inputs instead of extending them",
+      "description": "Unit tests; inputs keep this package's Markdown because test/docs-snippets.test.ts reads README.md and docs/reference/math-engine.md, and a later positive glob cannot re-include a file that !**/*.md excluded, so this override replaces the root inputs instead of extending them",
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/vitest.config.ts",
-        "$TURBO_ROOT$/docs/wiki/Math-Engine.md"
+        "$TURBO_ROOT$/docs/reference/math-engine.md"
       ]
     }
   }

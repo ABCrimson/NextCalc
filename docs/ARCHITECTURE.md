@@ -141,7 +141,7 @@ GraphQL library mounted in-process by the Next.js app (`apps/web`) through route
 
 **Key features:**
 - Auth is injected per handler: `createHandler({ auth })` takes the web app's NextAuth `auth()`; the library keeps no shared auth state
-- DataLoaders for N+1 prevention (see the canonical table in [docs/wiki/GraphQL-API.md](wiki/GraphQL-API.md) for the current list)
+- DataLoaders for N+1 prevention (see the canonical table in [reference/graphql.md](./reference/graphql.md#dataloaders) for the current list)
 - Resolvers (`src/graphql/resolvers/`): user, worksheet, folder, calculation, shared-calculation, forum, comment, upvote, profile
 - Upstash Redis in `src/lib/cache.ts`: sliding-window rate limiting (`rateLimit`), health check (`redisHealthCheck`) and view de-duplication (`markFirstView`)
 - Exports source `.ts` files, like every internal package (no build step)
@@ -229,6 +229,22 @@ flowchart TD
 **Adapter:** @auth/prisma-adapter for database persistence
 **Important:** Only providers with configured credentials are registered (conditional push in `auth.config.ts`)
 
+## Security Considerations
+
+### IDOR Protection
+
+Mutations that modify user-owned resources check ownership before proceeding: the resolver compares the authenticated user's id with the row's `userId` (`requireOwnership` in `packages/graphql/src/lib/context.ts`, or `isOwnerOrAdmin` in the worksheet resolvers). For example, `updateWorksheet` and `deleteWorksheet` reject a user who does not own the worksheet. Admin users bypass the check for moderation.
+
+**Affected resolvers**: worksheet, folder, forum post, comment, profile.
+
+### Subscription Authentication
+
+Subscriptions travel over Server-Sent Events (graphql-sse) at `/api/graphql/stream` (`apps/web/app/api/graphql/stream/route.ts`). Its context factory resolves the NextAuth session with `auth()` for each operation and loads the user, or sets `user: null` when signed out; resolver-level subscription checks (e.g. `userWorksheetsChanged`) reject unauthenticated or cross-user subscriptions.
+
+### Rate Limiter Security
+
+The Cloudflare rate-limiter Worker compares SHA-256 digests of the presented and the expected API key (a custom `timingSafeEqual` helper in `apps/workers/rate-limiter/src/index.ts`, since the Web Crypto API has no native timing-safe compare), which prevents timing-based side-channel attacks on the shared secret.
+
 ## Styling System
 
 ### OKLCH Color Architecture
@@ -272,6 +288,14 @@ Custom geometric crystal favicon using the OKLCH glass-morphism design language.
 
 Theme colors: `#3B47FF` (primary), `#0F1629` (background) -- derived from `oklch(0.55 0.27 264)`.
 
+### Level System
+
+- **XP formula:** RS3-style `XP(L) = floor(sum_{i=1}^{L-1} floor(i + 300 * 2^(i/7)) / 4)` (`xpForLevel` in `apps/web/components/profile/level-utils.ts`), an exponential curve over 100 levels
+- **10 tiers:** Novice (1-10), Apprentice (11-20), Journeyman (21-30), Adept (31-40), Expert (41-50), Master (51-60), Grandmaster (61-70), Legend (71-80), Mythic (81-90), Transcendent (91-100)
+- **Admin tier:** Architect (level 101), admin-only, with 3 special icon variants
+- **Level icons:** the `LevelIcon` component (`apps/web/components/profile/level-icon.tsx`) renders programmatic crystal SVGs live from `apps/web/lib/level-icons/`, whose scene model, serializer, gem and effect builders live in `apps/web/lib/svg-scene/` (also used by `apps/web/lib/brand/`). The generator script (`pnpm icons:levels` in `apps/web`) writes the same art to `apps/web/public/icons/levels/`. Those 103 pre-generated SVGs are **runtime data**: production `User.image` avatar rows reference them by URL, so deleting them as "dead code" breaks every avatar (v1.5.0 did and v1.5.1 restored them)
+- **OKLCH colors:** per-level hue progression through the full spectrum, per-tier CSS classes
+
 ## State Management
 
 - **Zustand 5.0** -- Global state with immer middleware for calculator, worksheets, collaboration
@@ -298,11 +322,20 @@ Key differences (introduced in Prisma 7, still current on the Prisma 8 dev line)
 - **Generator name**: Use `prisma-client` (not `prisma-client-js`).
 - **Re-exports**: When re-exporting from the generated client, you must also `export * from './generated/prisma/models'` to allow TypeScript declaration emit in consuming packages.
 
+Generator settings in `packages/database/prisma/schema.prisma`:
+
+| Setting | Description |
+|---------|-------------|
+| `compilerBuild = "fast"` | Speed-optimized query compiler (larger footprint, suited to Node.js) |
+| `previewFeatures = ["partialIndexes"]` | Filtered indexes with `where:` conditions, used for the non-deleted-row indexes on worksheets, forum posts, comments and problems (plus one partial unique index for root folder names) |
+
 ## DataLoader Architecture
 
 The API batches N+1 queries per GraphQL request lifecycle using DataLoader instances defined in `packages/graphql/src/lib/dataloaders.ts`, created fresh per request (via the Apollo Server context factory) to ensure proper request-scoped batching and no cross-request data leakage.
 
-The canonical, up-to-date list of DataLoaders and what each batches lives in [docs/wiki/GraphQL-API.md](wiki/GraphQL-API.md#dataloaders) -- refer there rather than duplicating the table.
+The canonical, up-to-date list of DataLoaders and what each batches lives in [reference/graphql.md](./reference/graphql.md#dataloaders) -- refer there rather than duplicating the table.
+
+When a list of forum posts resolves, instead of one `SELECT * FROM users WHERE id = ?` per post, DataLoader collects every user ID requested within the same event-loop tick and issues one `SELECT * FROM users WHERE id IN (?, ?, ...)` query.
 
 ## Key Design Decisions
 
@@ -346,7 +379,8 @@ The canonical, up-to-date list of DataLoaders and what each batches lives in [do
 
 1. Create `apps/web/messages/{code}.json` (copy from `en.json`)
 2. Add the locale to `apps/web/i18n/routing.ts` (`defineRouting({ locales: [...] })`)
-3. Translate all keys
+3. Register the locale in the `messageImports` map in `apps/web/i18n/request.ts` (e.g. `{code}: () => import('../messages/{code}.json')`), otherwise its messages do not load
+4. Translate all keys
 
 ## Performance Targets
 

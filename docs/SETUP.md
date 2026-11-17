@@ -171,7 +171,15 @@ Create **separate** OAuth apps for production:
 | "Can't reach database server" | Check connection string, ensure `?sslmode=require`, wake Neon project |
 | "P3014: Could not create shadow database" | Neon cannot create a shadow database: run `migrate dev` (`db:migrate`) against a local database, and apply migrations to Neon with `db:migrate:deploy` |
 | Connection pooling issues | Use pooled connection string: `?sslmode=require&pgbouncer=true` |
-| Missing Prisma client | Run `pnpm --filter @nextcalc/database db:generate` |
+| Missing Prisma client, or unresolved `@nextcalc/database` imports | Run `pnpm --filter @nextcalc/database db:generate`; the `prisma-client` generator writes to `packages/database/src/generated/prisma/` |
+| "No database host or connection string" or connection timeouts | Check `DATABASE_URL` in `apps/web/.env.local` and the `?sslmode=require` suffix; free-tier Neon projects suspend after 5 minutes of inactivity, so make sure the project is active. The `PrismaNeon` adapter (Prisma 7+) takes a config object `{ connectionString }`, not a Pool instance |
+
+### Install
+
+| Error | Solution |
+|-------|----------|
+| Install or build fails on an unreviewed postinstall script | pnpm 11+ (this repo runs the pinned pnpm 12) requires an `allowBuilds` map in `pnpm-workspace.yaml` for packages with postinstall scripts (`esbuild`, `prisma`, `sharp` and the others are already listed); the older `pnpm.onlyBuiltDependencies` field in `package.json` is not reliably supported there |
+| `pnpm` not found (Windows) | See the Windows note under Prerequisites in [DEVELOPMENT.md](../DEVELOPMENT.md#prerequisites) |
 
 ### OAuth
 
@@ -191,4 +199,5 @@ Exact dependency versions live in each package's `package.json`; see the Tech St
 ## Next Steps
 
 1. Continue to [DEPLOYMENT.md](./DEPLOYMENT.md) for production deployment
-2. Start development: `pnpm dev`
+2. Start development: `pnpm dev` (the web app is on `http://localhost:3005`); prerequisites, commands and the environment setup are in [DEVELOPMENT.md](../DEVELOPMENT.md)
+3. For the system design and the GraphQL API see [ARCHITECTURE.md](./ARCHITECTURE.md) and [reference/graphql.md](./reference/graphql.md)

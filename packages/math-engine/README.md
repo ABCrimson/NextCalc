@@ -66,7 +66,7 @@ import { dijkstra, pageRank } from '@nextcalc/math-engine/algorithms';
 import { fft, fourierSeries } from '@nextcalc/math-engine/fourier';
 ```
 
-See [examples/fourier.md](examples/fourier.md) and [examples/graph-theory.md](examples/graph-theory.md) for worked, module-specific examples, and [docs/wiki/Math-Engine.md](../../docs/wiki/Math-Engine.md) for the full API reference including AST types, BigInt-safety notes, and performance characteristics.
+See [examples/fourier.md](examples/fourier.md) and [examples/graph-theory.md](examples/graph-theory.md) for worked, module-specific examples, and [docs/reference/math-engine.md](../../docs/reference/math-engine.md) for the full API reference including AST types, BigInt-safety notes, and performance characteristics.
 
 ## Commands
 

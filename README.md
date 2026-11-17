@@ -41,7 +41,7 @@
 <p align="center">
   <a href="https://nextcalc.io"><strong>Live Demo</strong></a> &nbsp;&middot;&nbsp;
   <a href="#-quick-start">Quick Start</a> &nbsp;&middot;&nbsp;
-  <a href="https://github.com/ABCrimson/NextCalc/wiki">Wiki</a> &nbsp;&middot;&nbsp;
+  <a href="docs/README.md">Docs</a> &nbsp;&middot;&nbsp;
   <a href="docs/ROADMAP.md">Roadmap</a>
 </p>
 
@@ -295,7 +295,7 @@ pnpm dev
 | **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** | Deployment guide for Vercel and Cloudflare |
 | **[docs/ROADMAP.md](docs/ROADMAP.md)** | Feature roadmap and backlog |
 | **[CHANGELOG.md](CHANGELOG.md)** | Version history |
-| **[Wiki](https://github.com/ABCrimson/NextCalc/wiki)** | Full reference: API, math engine, database schema |
+| **[docs/README.md](docs/README.md)** | Documentation index: API, math engine and database schema reference |
 
 ---
 

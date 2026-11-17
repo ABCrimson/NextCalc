@@ -101,7 +101,7 @@ Chrome 123+, Edge 123+, Firefox 129+ and Safari 17.5+, declared as the `browsers
 
 ## Internationalization
 
-8 locales via `next-intl`: `en` (source of truth), `ru`, `es`, `uk`, `de`, `fr`, `ja`, `zh`. Routing lives in `i18n/routing.ts` (`defineRouting`), request-scoped message loading in `i18n/request.ts`, and locale detection/redirect in `proxy.ts`. Translation keys are not at full parity across all locales -- see [docs/wiki/Internationalization.md](../../docs/wiki/Internationalization.md) for the current per-locale key counts.
+8 locales via `next-intl`: `en` (source of truth), `ru`, `es`, `uk`, `de`, `fr`, `ja`, `zh`. Routing lives in `i18n/routing.ts` (`defineRouting`), request-scoped message loading in `i18n/request.ts`, and locale detection/redirect in `proxy.ts`. Translation keys are not at full parity across all locales -- see [docs/reference/i18n.md](../../docs/reference/i18n.md) for the current per-locale key counts.
 
 ## GraphQL Codegen
 
@@ -116,4 +116,4 @@ The app is an installable PWA via `@serwist/next`: `next.config.ts` wraps the Ne
 - [ARCHITECTURE.md](../../docs/ARCHITECTURE.md) -- system-wide architecture and design decisions
 - [DEVELOPMENT.md](../../DEVELOPMENT.md) -- monorepo developer guide
 - [docs/SETUP.md](../../docs/SETUP.md) -- database and OAuth setup
-- [docs/wiki](https://github.com/ABCrimson/NextCalc/wiki) -- full reference wiki
+- [docs/README.md](../../docs/README.md) -- documentation index and reference pages

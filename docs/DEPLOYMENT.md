@@ -1,6 +1,6 @@
 # NextCalc Pro - Deployment Guide
 
-This guide covers deploying NextCalc Pro to production: the web app on Vercel and the three Cloudflare Workers.
+This guide covers deploying NextCalc Pro to production ([nextcalc.io](https://nextcalc.io)): the web app on Vercel and the three Cloudflare Workers.
 
 ## Table of Contents
 
@@ -223,7 +223,7 @@ Create **separate** OAuth apps for production:
 
 ### GitHub Actions CI Pipeline
 
-The CI pipeline (`.github/workflows/ci.yml`) runs 5 jobs on every push to `main` and on pull requests. Each job installs through `.github/actions/setup` (`pnpm install --frozen-lockfile`, which generates the Prisma client). On pull requests the typecheck, test and build jobs pass `--affected`, so turbo runs only the tasks the change touches (`futureFlags.affectedUsingTaskInputs` matches the changed files against each task's `inputs`, and `typecheck`, `test` and `build` exclude `**/*.md`, so a Markdown-only change selects none of them; math-engine's `test` override keeps every Markdown file of that package as an input, examples and `src/wasm/README.md` included, because its docs test reads `README.md` and `docs/wiki/Math-Engine.md`); a change to a `globalDependencies` file (`.nvmrc`, `turbo.json`, the lockfile) selects every package.
+The CI pipeline (`.github/workflows/ci.yml`) runs 5 jobs on every push to `main` and on pull requests. Each job installs through `.github/actions/setup` (`pnpm install --frozen-lockfile`, which generates the Prisma client). On pull requests the typecheck, test and build jobs pass `--affected`, so turbo runs only the tasks the change touches (`futureFlags.affectedUsingTaskInputs` matches the changed files against each task's `inputs`, and `typecheck`, `test` and `build` exclude `**/*.md`, so a Markdown-only change selects none of them; math-engine's `test` override keeps every Markdown file of that package as an input, examples and `src/wasm/README.md` included, because its docs test reads `README.md` and `docs/reference/math-engine.md`); a change to a `globalDependencies` file (`.nvmrc`, `turbo.json`, the lockfile) selects every package.
 
 | Job | What It Does | Timeout |
 |-----|-------------|---------|
@@ -243,10 +243,10 @@ The CI pipeline (`.github/workflows/ci.yml`) runs 5 jobs on every push to `main`
 ### Workers Deploy Workflow
 
 The worker deploy pipeline (`.github/workflows/deploy-workers.yml`) triggers on:
-- Push to `main` with changes in `apps/workers/**` or `pnpm-lock.yaml`
+- Push to `main` with changes in `apps/workers/**`, `packages/tsconfig/**`, `packages/worker-kit/**`, `vitest.config.ts`, `pnpm-lock.yaml` or `pnpm-workspace.yaml`
 - Manual `workflow_dispatch`
 
-Deploys all 3 workers in parallel via matrix strategy (`fail-fast: false`).
+The three workers run as a matrix (`fail-fast: false`). On a push each worker deploys only if `turbo query affected` reports it affected by the pushed commits (the others are skipped); a manual `workflow_dispatch` (the workflow has no inputs) deploys all three.
 
 ### Vercel Integration
 
@@ -369,7 +369,7 @@ vercel --prod    # Direct production deploy
 
 ### Method 4: GitHub Actions
 
-The CI workflow (`.github/workflows/ci.yml`) runs lint, typecheck, test, and build on every push to `main` and on pull requests — it has no `workflow_dispatch` trigger and does **not** deploy anything. Workers are deployed via `.github/workflows/deploy-workers.yml`, which runs automatically on changes to `apps/workers/**` (or `pnpm-lock.yaml`) and can also be triggered manually:
+The CI workflow (`.github/workflows/ci.yml`) runs lint, typecheck, test, and build on every push to `main` and on pull requests — it has no `workflow_dispatch` trigger and does **not** deploy anything. Workers are deployed via `.github/workflows/deploy-workers.yml`, which runs automatically on changes to `apps/workers/**`, the worker-facing packages and the lockfile or workspace file (the exact list is the `paths` filter in that workflow) and can also be triggered manually:
 
 ```bash
 gh workflow run deploy-workers.yml

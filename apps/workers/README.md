@@ -536,7 +536,7 @@ MIT License - see LICENSE file
 
 ## Support
 
-- Wiki: [github.com/ABCrimson/NextCalc/wiki](https://github.com/ABCrimson/NextCalc/wiki)
+- Docs: [docs/README.md](../../docs/README.md)
 - Issues: [github.com/ABCrimson/NextCalc/issues](https://github.com/ABCrimson/NextCalc/issues)
 
 ---

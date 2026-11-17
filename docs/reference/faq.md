@@ -79,7 +79,7 @@ Check root directory setting in Vercel. Should be `apps/web`.
 
 ### OAuth redirect mismatch
 
-Verify `NEXTAUTH_URL` matches your deployment URL exactly. Create separate OAuth apps for production vs development.
+Verify `AUTH_URL` (or its legacy alias `NEXTAUTH_URL`) matches your deployment URL exactly. Create separate OAuth apps for production vs development.
 
 ### KV/R2 not found (Workers)
 
@@ -107,4 +107,4 @@ Sub-50ms global latency for symbolic math operations. The CAS worker runs on Clo
 
 ### Why Prisma in a shared package?
 
-Single schema definition, reusable across the web app and API. Generated client is shared via `@nextcalc/database`.
+Single schema definition, reusable across the web app and `@nextcalc/graphql`. Generated client is shared via `@nextcalc/database`.

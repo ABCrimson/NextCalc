@@ -149,6 +149,8 @@ Filtered indexes that only include non-deleted records. PostgreSQL automatically
 |:-----------|:------|:--------|:-------|
 | `worksheets_userId_visibility_active_idx` | Worksheet | userId, visibility | `deletedAt IS NULL` |
 | `worksheets_createdAt_active_idx` | Worksheet | createdAt DESC | `deletedAt IS NULL` |
+| `worksheets_userId_updatedAt_active_idx` | Worksheet | userId, updatedAt DESC | `deletedAt IS NULL` |
+| `worksheets_visibility_views_active_idx` | Worksheet | visibility, views DESC, updatedAt DESC | `deletedAt IS NULL` |
 | `forum_posts_createdAt_active_idx` | ForumPost | createdAt DESC | `deletedAt IS NULL` |
 | `forum_posts_isPinned_createdAt_active_idx` | ForumPost | isPinned, createdAt DESC | `deletedAt IS NULL` |
 | `comments_postId_active_idx` | Comment | postId | `deletedAt IS NULL` |

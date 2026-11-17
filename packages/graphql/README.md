@@ -94,7 +94,7 @@ packages/graphql/
 │   │       └── shared-calculation.ts  # Shared calculations
 │   ├── lib/
 │   │   ├── context.ts         # GraphQLContext type + auth helpers (requireAuth/requireOwnership)
-│   │   ├── dataloaders.ts     # DataLoader instances (N+1 prevention) -- see docs/wiki/GraphQL-API.md for the current list
+│   │   ├── dataloaders.ts     # DataLoader instances (N+1 prevention) -- see docs/reference/graphql.md for the current list
 │   │   ├── auth-stub.ts       # Session type of the auth function that createHandler({ auth }) receives
 │   │   ├── cache-control.ts   # Typed access to Apollo's info.cacheControl (setCacheHint without any-casts)
 │   │   ├── cache.ts           # Upstash Redis client, rate limiting, view de-duplication (markFirstView)
@@ -330,7 +330,7 @@ pnpm --filter @nextcalc/database exec prisma db push --force-reset
 
 ### Optimization Strategies
 
-1. **DataLoaders** - batch and cache database queries within each request; see [docs/wiki/GraphQL-API.md](../../docs/wiki/GraphQL-API.md#dataloaders) for the canonical, current list
+1. **DataLoaders** - batch and cache database queries within each request; see [docs/reference/graphql.md](../../docs/reference/graphql.md#dataloaders) for the canonical, current list
 2. **Indexes** - Optimize common query patterns
 3. **Connection pooling** - Neon serverless driver
 4. **Cursor pagination** - Efficient for large datasets

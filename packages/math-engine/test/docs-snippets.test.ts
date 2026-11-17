@@ -1,6 +1,6 @@
 /**
- * Doc-test: every ```typescript block in the package README and the wiki
- * Math-Engine page is executed against the source, so an example can not drift
+ * Doc-test: every ```typescript block in the package README and the reference
+ * math-engine page is executed against the source, so an example can not drift
  * from the real signatures.
  *
  * Each block's `import { ... } from '<spec>'` lines are rewritten into
@@ -95,7 +95,7 @@ async function run(snippet: Snippet): Promise<Bindings> {
 
 const snippets = [
   ...extractSnippets('README', readDoc('../README.md')),
-  ...extractSnippets('wiki', readDoc('../../../docs/wiki/Math-Engine.md')),
+  ...extractSnippets('reference', readDoc('../../../docs/reference/math-engine.md')),
 ];
 
 function find(doc: string, heading: string): Snippet {
@@ -115,7 +115,7 @@ beforeAll(async () => {
 describe('documentation snippets execute', () => {
   it('finds the documented blocks', () => {
     expect(snippets.filter((s) => s.doc === 'README').length).toBeGreaterThanOrEqual(2);
-    expect(snippets.filter((s) => s.doc === 'wiki').length).toBeGreaterThanOrEqual(7);
+    expect(snippets.filter((s) => s.doc === 'reference').length).toBeGreaterThanOrEqual(7);
   });
 
   it.each(snippets.map((s) => [`${s.doc}: ${s.heading}`, s] as const))(
@@ -129,7 +129,7 @@ describe('documentation snippets execute', () => {
 describe('documented results are true', () => {
   it('evaluate returns an EvaluationResult with the bound variable', async () => {
     for (const [doc, heading] of [
-      ['wiki', 'Expression Parsing'],
+      ['reference', 'Expression Parsing'],
       ['README', 'Usage Examples'],
     ] as const) {
       const out = await run(find(doc, heading));
@@ -139,18 +139,18 @@ describe('documented results are true', () => {
   });
 
   it('derivative of x^3 + 2x^2 + x is 3x^2 + 4x + 1 (21 at x = 2)', async () => {
-    const out = await run(find('wiki', 'Symbolic Differentiation'));
+    const out = await run(find('reference', 'Symbolic Differentiation'));
     expect(out.atTwo).toEqual({ success: true, value: 21 });
   });
 
   it('antiderivative of x ln x is x^2/2 ln x - x^2/4 (-1/4 at x = 1)', async () => {
-    const out = await run(find('wiki', 'Symbolic Integration'));
+    const out = await run(find('reference', 'Symbolic Integration'));
     const { value } = out.atOne as { value: number };
     expect(value).toBeCloseTo(-0.25, 12);
   });
 
   it('sin(x) series through degree 5 evaluates to 1 - 1/6 + 1/120 at x = 1', async () => {
-    const out = await run(find('wiki', 'Taylor Series'));
+    const out = await run(find('reference', 'Taylor Series'));
     const series = out.series as { terms: readonly unknown[] };
     expect(series.terms).toHaveLength(3);
     const { value } = out.atOne as { value: number };
@@ -160,7 +160,7 @@ describe('documented results are true', () => {
   });
 
   it('graph example: shortest path 0-2-1, MST weight 3, PageRank sums to 1', async () => {
-    const out = await run(find('wiki', 'Graph Algorithms'));
+    const out = await run(find('reference', 'Graph Algorithms'));
     expect(out.shortest).toMatchObject({ path: [0, 2, 1], distance: 3 });
     expect(out.mst).toMatchObject({ totalWeight: 3, isConnected: true });
     const { ranks, converged } = out.ranks as { ranks: readonly number[]; converged: boolean };

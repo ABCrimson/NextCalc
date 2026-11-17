@@ -20,7 +20,7 @@ Parked pending changes outside this repo's control. Each has a concrete resume c
 ## Other Open Items
 
 - [ ] Verify Cloudflare R2 bucket provisioning + S3 secrets for export-service (`apps/workers/export-service/wrangler.jsonc` still carries a create-buckets TODO)
-- [ ] Complete i18n key parity — locales are not all at full parity with `en` (see [docs/wiki/Internationalization.md](wiki/Internationalization.md) for current counts)
+- [ ] Complete i18n key parity — locales are not all at full parity with `en` (see [docs/reference/i18n.md](./reference/i18n.md) for current counts)
 - [ ] Upstream: `modern-xlsx` ships without its wasm-bindgen JS glue and fails to import/bundle — XLSX export stays deferred until a working release lands
 - [ ] Upstream: `modern-pdf-lib` ships no `.wasm` binaries in its published dist (`initWasm` always falls back to pure-JS, which still produces valid PDFs) — expose `.wasm` so consumers can pass `pngWasm`/`deflateWasm`
 - [ ] serwist PWA offline-nav fallback — service-worker registration and precaching are verified, but the offline-navigation fallback still needs a smoke test against the deployed site (local `next start` + `git restore public/sw.js` desyncs the precache manifest, so this isn't verifiable headlessly)

@@ -176,7 +176,7 @@ enum ErrorCode {
 
 ## DataLoaders
 
-This is the canonical, up-to-date list of DataLoader instances (defined in `packages/graphql/src/lib/dataloaders.ts`, created fresh per-request for N+1 prevention). Other docs (root `ARCHITECTURE.md`, `packages/graphql/README.md`, `docs/wiki/Architecture.md`) link here instead of duplicating this table -- update it first if the loader set changes.
+This is the canonical, up-to-date list of DataLoader instances (defined in `packages/graphql/src/lib/dataloaders.ts`, created fresh per-request for N+1 prevention). Other docs (`docs/ARCHITECTURE.md`, `packages/graphql/README.md`) link here instead of duplicating this table -- update it first if the loader set changes.
 
 | DataLoader | Batches |
 |:-----------|:--------|
