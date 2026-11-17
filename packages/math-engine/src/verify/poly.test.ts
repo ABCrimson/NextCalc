@@ -7,7 +7,9 @@ import {
   polyEquals,
   polyEval,
   polyFromAst,
+  polyMul,
   polyNearlyEqual,
+  polySub,
   polyVariables,
   univariate,
 } from './poly';
@@ -131,5 +133,26 @@ describe('findWitnessPoint (the exact witness search)', () => {
 
   it('gives up above 3 variables', () => {
     expect(findWitnessPoint(['a', 'b', 'c', 'd'], () => true)).toBeNull();
+  });
+});
+
+describe('polyEval raises powers exactly (fix round 1, C1)', () => {
+  it('does not fall back to zero for exponents above 64', () => {
+    expect(polyEval(polyMul(P('x^64'), P('x')), { x: rat(2n) })).toEqual(rat(2n ** 65n));
+    const x66 = polyMul(P('x^33'), P('x^33'));
+    expect(polyEval(polySub(x66, P('x^2')), { x: rat(1n) })).toEqual(rat(0n));
+  });
+});
+
+describe('polyFromAst bounds (fix round 1, I1)', () => {
+  it('returns null above the degree, pair or bit limits, and quickly', () => {
+    expect(polyFromAst(parse('((x+1)^64)^64'))).toBeNull();
+    expect(polyFromAst(parse('x*x^64'))).toBeNull();
+  });
+
+  it('still accepts every plan need', () => {
+    for (const s of ['x^25', '(x-1)^3*(x-2)', '10^-10*x^2', 'x + 10^20', '(x+1)^64']) {
+      expect(polyFromAst(parse(s))).not.toBeNull();
+    }
   });
 });
