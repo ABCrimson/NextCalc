@@ -780,7 +780,9 @@ export function evalRational(ast: ExpressionNode, vars: Readonly<Record<string, 
 export interface Poly { readonly terms: ReadonlyMap<string, Rational> } // key 'x^2*y'; '' for the constant
 /** null unless the AST is a polynomial: no function calls, no pi or e, only constant divisors,
  *  only non-negative integer exponents up to 64 on a base that contains a variable. A variable-free
- *  subtree is folded exactly by evalRational, so `10^-10` is the rational 1/10^10. */
+ *  subtree is folded exactly by evalRational, so `10^-10` is the rational 1/10^10. Also null when an
+ *  intermediate's total degree exceeds 64, a product would take more than 4096 term pairs, or a
+ *  coefficient exceeds 4096 bits (numerator or denominator). */
 export function polyFromAst(ast: ExpressionNode): Poly | null;
 export function polyAdd(a: Poly, b: Poly): Poly;
 export function polySub(a: Poly, b: Poly): Poly;

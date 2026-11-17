@@ -85,7 +85,7 @@ Every path is repository-relative. `V/` abbreviates `packages/math-engine/src/ve
 | `V/interp.ts` | `evalReal`, `evalDual`, `compileReal`, `LOG_SEMANTICS`, `INTERP_CONSTANTS`, `containsFunction`, `Interval`, `InterpContext`, `Dual` (Task 5); `evalInterval`, `nonFiniteCause`, `nextUp`, `nextDown`, `piMultiplesIn`, `excludesZero` (Task 6) | 5, 6 |
 | `V/interp.test.ts` | Conventions, mathjs oracle, dual numbers, `containsFunction` (19 tests after Task 5); interval facts and containment (36 after Task 6) | 5, 6 |
 | `V/poly.ts` | Sparse polynomials, `univariate`, `polyNearlyEqual`, `findWitnessPoint`, `polyVariables` (Task 7); `sturmSequence`, `countRealRoots`, `complexHorner`, `polyGcd`, `rationalFunctionLimit`, the dense helpers and `STURM_*` limits (Task 8) | 7, 8 |
-| `V/poly.test.ts` | Kernel tests (3.8): 12 after Task 7, 22 after Task 8 | 7, 8 |
+| `V/poly.test.ts` | Kernel tests (3.8): 15 after Task 7, 25 after Task 8 | 7, 8 |
 | `V/roots.ts` | `rootsClaimFromSolveResult`, `claimKindLabel`, `readEquation`, `verifyRoots` steps 1-4 (Task 9); steps 5-7, `certifiedRoots` and `certifiedDecimal` (Task 10) | 9, 10 |
 | `V/roots.test.ts` | The 3.6.1 expected-results table and the S1 rows of the 2.1 table (16 tests after Task 9, 37 after Task 10) | 9, 10 |
 | `V/fixtures/audit-2026-11-16.ts` | `MUST_REFUTE`, S1 rows (6.1) | 11 |
@@ -3299,7 +3299,7 @@ MSG
 **Tier:** mechanical
 
 **Interfaces:**
-- Consumes: Task 2 (`Rational`, `rat`, `add`, `mul`, `div`, `cmp`, `powInt`, `toNumber`, `evalRational`); `INTERP_CONSTANTS` (Task 5); from the tree: `type ExpressionNode`, `isOperatorNode`, `isSymbolNode`, `isUnaryOperatorNode` (`packages/math-engine/src/parser/ast.ts`) and, in the test only, `parse(expression: string): ExpressionNode` (`packages/math-engine/src/parser/parser.ts`). `ExpressionNode` is a closed union of six node kinds with no `ParenthesisNode` (`ast.ts`, `NodeType`): the parser flattens parentheses (`convertMathJSNode` in `parser.ts`), so no unwrapping is needed. `OperatorNode.args` is `readonly [ExpressionNode, ExpressionNode]` and `Operator` is `'+' | '-' | '*' | '/' | '^' | '%'`, so the `switch` in `polyFromAst` is exhaustive. Imports stay inside the P2 fence (`../parser/ast`, `./interp`, `./rational`); nothing from `solver/` (its `polynomial.ts` is the producer's extraction, and this is the independent one).
+- Consumes: Task 2 (`Rational`, `rat`, `add`, `mul`, `div`, `cmp`, `bitLength`, `toNumber`, `evalRational`); `INTERP_CONSTANTS` (Task 5); from the tree: `type ExpressionNode`, `isOperatorNode`, `isSymbolNode`, `isUnaryOperatorNode` (`packages/math-engine/src/parser/ast.ts`) and, in the test only, `parse(expression: string): ExpressionNode` (`packages/math-engine/src/parser/parser.ts`). `ExpressionNode` is a closed union of six node kinds with no `ParenthesisNode` (`ast.ts`, `NodeType`): the parser flattens parentheses (`convertMathJSNode` in `parser.ts`), so no unwrapping is needed. `OperatorNode.args` is `readonly [ExpressionNode, ExpressionNode]` and `Operator` is `'+' | '-' | '*' | '/' | '^' | '%'`, so the `switch` in `polyFromAst` is exhaustive. Imports stay inside the P2 fence (`../parser/ast`, `./interp`, `./rational`); nothing from `solver/` (its `polynomial.ts` is the producer's extraction, and this is the independent one).
 - Produces (used by Tasks 8, 9, 10 and Plans 3/4 `*.polynomialIdentity`, `identity.polynomial`):
 
 ```ts
@@ -3335,7 +3335,9 @@ import {
   polyEquals,
   polyEval,
   polyFromAst,
+  polyMul,
   polyNearlyEqual,
+  polySub,
   polyVariables,
   univariate,
 } from './poly';
@@ -3461,6 +3463,27 @@ describe('findWitnessPoint (the exact witness search)', () => {
     expect(findWitnessPoint(['a', 'b', 'c', 'd'], () => true)).toBeNull();
   });
 });
+
+describe('polyEval raises powers exactly (fix round 1, C1)', () => {
+  it('does not fall back to zero for exponents above 64', () => {
+    expect(polyEval(polyMul(P('x^64'), P('x')), { x: rat(2n) })).toEqual(rat(2n ** 65n));
+    const x66 = polyMul(P('x^33'), P('x^33'));
+    expect(polyEval(polySub(x66, P('x^2')), { x: rat(1n) })).toEqual(rat(0n));
+  });
+});
+
+describe('polyFromAst bounds (fix round 1, I1)', () => {
+  it('returns null above the degree, pair or bit limits, and quickly', () => {
+    expect(polyFromAst(parse('((x+1)^64)^64'))).toBeNull();
+    expect(polyFromAst(parse('x*x^64'))).toBeNull();
+  });
+
+  it('still accepts every plan need', () => {
+    for (const s of ['x^25', '(x-1)^3*(x-2)', '10^-10*x^2', 'x + 10^20', '(x+1)^64']) {
+      expect(polyFromAst(parse(s))).not.toBeNull();
+    }
+  });
+});
 ```
 
 - [ ] **Step 2: Run, expect RED.** From the repository root (Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`):
@@ -3477,7 +3500,17 @@ describe('findWitnessPoint (the exact witness search)', () => {
 import type { ExpressionNode } from '../parser/ast';
 import { isOperatorNode, isSymbolNode, isUnaryOperatorNode } from '../parser/ast';
 import { INTERP_CONSTANTS } from './interp';
-import { add, cmp, div, evalRational, mul, powInt, type Rational, rat, toNumber } from './rational';
+import {
+  add,
+  bitLength,
+  cmp,
+  div,
+  evalRational,
+  mul,
+  type Rational,
+  rat,
+  toNumber,
+} from './rational';
 
 export interface Poly {
   readonly terms: ReadonlyMap<string, Rational>;
@@ -3576,7 +3609,9 @@ export function polyEval(p: Poly, at: Readonly<Record<string, Rational>>): Ratio
     for (const [v, e] of parseKey(k)) {
       const value = Object.hasOwn(at, v) ? at[v] : undefined;
       if (value === undefined) throw new RangeError(`polyEval: no value for ${v}`);
-      term = mul(term, powInt(value, e) ?? ZERO);
+      // The exponent comes from the polynomial's own keys (a non-negative integer), so the power is
+      // exact by construction; there is deliberately no fallback (powInt caps at 64 and would lie).
+      term = mul(term, rat(value.n ** BigInt(e), value.d ** BigInt(e)));
     }
     sum = add(sum, term);
   }
@@ -3608,9 +3643,55 @@ export function polyNearlyEqual(a: Poly, b: Poly): boolean {
   return true;
 }
 
+/** polyFromAst limits (spec 3.7: every check is bounded); above any of them polyFromAst returns null. */
+const POLY_MAX_DEGREE = 64; // total degree of every intermediate: deg(l)+deg(r) before '*', deg(base)*e before '^'
+const POLY_MAX_PAIRS = 4096; // |l|*|r| term pairs of one product, checked before it is built
+const POLY_MAX_BITS = 4096; // numerator and denominator bits of every folded constant and every running coefficient sum
+
+const tooBig = (c: Rational): boolean =>
+  bitLength(c.n) > POLY_MAX_BITS || bitLength(c.d) > POLY_MAX_BITS;
+
+/** Like build, but null as soon as a running coefficient exceeds POLY_MAX_BITS. */
+function buildChecked(entries: Iterable<readonly [string, Rational]>): Poly | null {
+  const terms = new Map<string, Rational>();
+  for (const [k, c] of entries) {
+    const prev = terms.get(k);
+    const sum = prev === undefined ? c : add(prev, c);
+    if (tooBig(sum)) return null;
+    if (sum.n === 0n) terms.delete(k);
+    else terms.set(k, sum);
+  }
+  return { terms };
+}
+
+function totalDegree(p: Poly): number {
+  let d = 0;
+  for (const k of p.terms.keys()) {
+    let sum = 0;
+    for (const e of parseKey(k).values()) sum += e;
+    d = Math.max(d, sum);
+  }
+  return d;
+}
+
+function mulChecked(a: Poly, b: Poly): Poly | null {
+  if (totalDegree(a) + totalDegree(b) > POLY_MAX_DEGREE) return null;
+  if (a.terms.size * b.terms.size > POLY_MAX_PAIRS) return null;
+  const out: Array<[string, Rational]> = [];
+  for (const [ka, ca] of a.terms) {
+    const ma = parseKey(ka);
+    for (const [kb, cb] of b.terms) {
+      const m = new Map(ma);
+      for (const [v, e] of parseKey(kb)) m.set(v, (m.get(v) ?? 0) + e);
+      out.push([keyOf(m), mul(ca, cb)]);
+    }
+  }
+  return buildChecked(out);
+}
+
 const CONSTANT_NAMES: ReadonlySet<string> = new Set(INTERP_CONSTANTS.keys());
 
-/** The parser flattens parentheses (parser.ts convertMathJSNode), so no node wraps another. */
+/** The parser flattens parentheses (parser.ts convertMathJSNode), so no parenthesis node wraps another. */
 function hasVariable(ast: ExpressionNode): boolean {
   if (isSymbolNode(ast)) return !CONSTANT_NAMES.has(ast.name);
   return (ast.args ?? []).some(hasVariable);
@@ -3619,7 +3700,7 @@ function hasVariable(ast: ExpressionNode): boolean {
 export function polyFromAst(ast: ExpressionNode): Poly | null {
   if (!hasVariable(ast)) {
     const c = evalRational(ast, {});
-    return c === null ? null : polyConst(c);
+    return c === null || tooBig(c) ? null : polyConst(c);
   }
   if (isSymbolNode(ast)) return polyVar(ast.name);
   if (isUnaryOperatorNode(ast)) {
@@ -3631,19 +3712,30 @@ export function polyFromAst(ast: ExpressionNode): Poly | null {
   const [leftAst, rightAst] = ast.args;
   switch (ast.op) {
     case '+':
-    case '-':
-    case '*': {
+    case '-': {
       const l = polyFromAst(leftAst);
       const r = polyFromAst(rightAst);
       if (l === null || r === null) return null;
-      return ast.op === '+' ? polyAdd(l, r) : ast.op === '-' ? polySub(l, r) : polyMul(l, r);
+      return buildChecked([
+        ...l.terms,
+        ...[...r.terms].map(([k, c]): [string, Rational] => [
+          k,
+          ast.op === '-' ? rat(-c.n, c.d) : c,
+        ]),
+      ]);
+    }
+    case '*': {
+      const l = polyFromAst(leftAst);
+      const r = polyFromAst(rightAst);
+      return l === null || r === null ? null : mulChecked(l, r);
     }
     case '/': {
       if (hasVariable(rightAst)) return null;
       const l = polyFromAst(leftAst);
       const c = evalRational(rightAst, {});
       const inv = c === null ? null : div(ONE, c);
-      return l === null || inv === null ? null : polyMul(l, polyConst(inv));
+      if (l === null || inv === null || tooBig(inv)) return null;
+      return mulChecked(l, polyConst(inv));
     }
     case '^': {
       if (hasVariable(rightAst)) return null;
@@ -3651,8 +3743,9 @@ export function polyFromAst(ast: ExpressionNode): Poly | null {
       if (e === null || e.d !== 1n || e.n < 0n || e.n > 64n) return null;
       const base = polyFromAst(leftAst);
       if (base === null) return null;
-      let result = polyConst(ONE);
-      for (let i = 0n; i < e.n; i++) result = polyMul(result, base);
+      if (totalDegree(base) * Number(e.n) > POLY_MAX_DEGREE) return null;
+      let result: Poly | null = polyConst(ONE);
+      for (let i = 0n; i < e.n && result !== null; i++) result = mulChecked(result, base);
       return result;
     }
     case '%':
@@ -3703,7 +3796,7 @@ export function findWitnessPoint(
 
 - [ ] **Step 4: Verify and commit.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/poly.test.ts`
-  Expected: PASS (exit 0), "Tests  12 passed (12)".
+  Expected: PASS (exit 0), "Tests  15 passed (15)".
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b` (the package `typecheck` script: `tsconfig.src.json` and `tsconfig.test.json`)
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
@@ -4116,7 +4209,7 @@ export function rationalFunctionLimit(
 
 - [ ] **Step 4: Verify and commit.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/poly.test.ts`
-  Expected: PASS (exit 0), "Tests  22 passed (22)".
+  Expected: PASS (exit 0), "Tests  25 passed (25)".
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b`
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
