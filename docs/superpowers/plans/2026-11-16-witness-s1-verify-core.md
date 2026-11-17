@@ -5427,19 +5427,20 @@ MSG
 3. Else, for the first claim whose j = 5 bracket counts 0: fail, witness `point` at r, expected `'0'`, actual `formatRational(denseEval(dense, rationalFromNumber(r)))` (never `'0'`: a zero at r would lie in the bracket); params add `x: formatNumber(r)`, `actual`.
 4. Else skipped `inconclusive` with `halfWidth` the largest hⱼ chosen so far, or `'0'`.
 
-**Step 6, `roots.sturmCount`** (exact, `roots.complete`; `set` with `complete: true`, or `none`). Skipped `unsupported` when F is not univariate polynomial or is the zero polynomial; `too-large` as above. Otherwise, with N = `countRealRoots(seq, null, null)` and D0 = `denseDegree(denseDivide(dense, g).q)` with `g = polyGcd(dense, denseDerivative(dense), STURM_MAX_BITS)` (g is non-null whenever the sequence was non-null, and then the same division already ran within the cap), R = the number of distinct real claims (0 for `none`), C = the number of claims after merging complex claims within 1e-9 and real claims within h (all claims), U = the number of pairwise different claimed values before any merging (exact equality of (re, im)):
+**Step 6, `roots.sturmCount`** (exact, `roots.complete`; `set` with `complete: true`, or `none`). Skipped `unsupported` when F is not univariate polynomial or is the zero polynomial; `too-large` as above. Otherwise, with N = `countRealRoots(seq, null, null)` and D0 = `denseDegree(denseDivide(dense, g).q)` with `g = polyGcd(dense, denseDerivative(dense), STURM_MAX_BITS)` (g is non-null whenever the sequence was non-null, and then the same division already ran within the cap), R = the number of distinct real claims (0 for `none`), C = the number of claims after merging complex claims within 1e-9 and real claims within h (all claims), U = the number of pairwise different claimed values before any merging (exact equality of (re, im)), and the brackets of step 5's ladder over the distinct real claims (`isolateGroups(groups, seq)`, shared with step 5, controller ruling 46; run here as well when complex claims made step 5 skip `unsupported`; when step 5 ran its ladder, its `state.brackets` is that same result and is reused):
 1. If the claim contains a complex value and U < D0: fail, witness `value`, expected `String(D0)`, actual `String(U)` (3.6.1: "a root is certainly missing").
-2. If R < N: search for an unclaimed root by bisection. Let k be the least integer ≥ 0 with 2^k ≥ the Cauchy bound B = 1 + max over i < n of abs(aᵢ/aₙ) (computed exactly), and start from (−2^k, 2^k], which holds every real root (all ends are dyadic). Depth-first, left half first, skipping intervals with count 0: an interval (lo, hi] with count c = 1 and hi − lo ≤ 1e-6 is the witness interval when no real claim r lies in [lo − h(r), hi + h(r)], and is dropped when one does; every other interval with c ≥ 1 is split at its midpoint into (lo, mid] and (mid, hi]. (Dropping a wider c = 1 interval because a claim lies in it would lose a root beside a claim: for (x − 2)(x − 3) claimed {2}, the interval (2, 4] holds 3 and touches the claim 2.) If the exact F(hi) is 0 for the witness interval, replace it by (hi − w, hi + w] with w = hi − lo and re-check that its count is 1 and that it holds no claim. If both ends survive `exactRational(toNumber(end))` equal to the end (they are dyadic, so they do unless B exceeds about 2^33), fail with witness `bracket` `{ variable, lo: toNumber(lo), hi: toNumber(hi), fLo: formatRational(F(lo)), fHi: formatRational(F(hi)) }`. Any other outcome of the search gives skipped `inconclusive`.
+2. If R < N: search for an unclaimed root by bisection. Let k be the least integer ≥ 0 with 2^k ≥ the Cauchy bound B = 1 + max over i < n of abs(aᵢ/aₙ) (computed exactly), and start from (−2^k, 2^k], which holds every real root (all ends are dyadic). Depth-first, left half first, skipping intervals with count 0: an interval (lo, hi] with count c = 1 and hi − lo ≤ 1e-6 is the witness interval when no real claim r lies in [lo − h(r), hi + h(r)] and it meets no step-5 bracket b in a part that holds a root (with lo₂ = max(lo, b.lo) and hi₂ = min(hi, b.hi): lo₂ < hi₂ and `countRealRoots(seq, lo₂, hi₂) >= 1`, controller ruling 48: that one root is b's isolated, claimed root), and is dropped when either holds (the same test applies to the centred interval below); every other interval with c ≥ 1 is split at its midpoint into (lo, mid] and (mid, hi]. (Dropping a wider c = 1 interval because a claim lies in it would lose a root beside a claim: for (x − 2)(x − 3) claimed {2}, the interval (2, 4] holds 3 and touches the claim 2.) If the exact F(hi) is 0 for the witness interval, replace it by (hi − w, hi + w] with w = hi − lo and re-check that its count is 1 and that it holds no claim. If both ends survive `exactRational(toNumber(end))` equal to the end (they are dyadic, so they do unless B exceeds about 2^33), fail with witness `bracket` `{ variable, lo: toNumber(lo), hi: toNumber(hi), fLo: formatRational(F(lo)), fHi: formatRational(F(hi)) }`. Any other outcome of the search gives skipped `inconclusive`, and so does a search that visits more than `MAX_BISECTION_INTERVALS` = 4096 intervals (3.7: every check is bounded; `findUnclaimedRoot` is exported with an optional cap for the test that pins it). The float comparison of the claim test may use rounded ends far out (about 2^33 and beyond); a fail never does, because the float-exact test gates the witness.
 3. Else, if any claim is undecided: skipped `inconclusive`.
-4. Else pass when R = N and, if the claim contains a complex value, C = D0. Any other disagreement gives skipped `inconclusive` (3.6.1: "more real claims than N, which `roots.exactIsolation` judges per claim").
+4. Else pass when R = N, every real group has its own step-5 bracket (`brackets.size === R`, controller ruling 46: two claims h apart around one root, as `x^2 - 4x + 3 = 0` claimed {1, 1.000000003}, count R = N = 2 while the root 3 is unclaimed) and, if the claim contains a complex value, C = D0. Any other disagreement gives skipped `inconclusive` (3.6.1: "more real claims than N, which `roots.exactIsolation` judges per claim").
 Params always `{ roots: N, claims: R }` (`{ roots: 0, claims: R }` when skipped before N is known).
 
 **Step 7, `roots.signScan`** (numeric, `roots.complete`). Emitted only for `set` with `complete: true` or `none`, and only when step 6 was skipped `unsupported` because F is not univariate polynomial, or skipped `too-large` (3.6.1: "runs only when step 6 cannot"). Its `applies` is decided statically, so a budget skip never changes it: the claim kind matches and (`ctx.dense === null`, or the degree exceeds `STURM_MAX_DEGREE`, or `sturmSequence(dense, STURM_MAX_BITS)` is null); when the budget runs out before step 6, step 7 is emitted as skipped `budget` exactly when it applies. Window D (3.6.1): the Cauchy bound [−B, B] for polynomial F; otherwise [−10, 10], widened to [−1.1·m, 1.1·m] when the largest claimed absolute real root m exceeds 10; `options.domain` overrides (3.7). Record the assumption `domain.window` with `{ lo: formatNumber(lo), hi: formatNumber(hi) }`.
 1. Evaluate F at the 2001 points xᵢ = lo + i·(hi − lo)/2000 with `ctx.f`. Fewer than `MIN_CLEAN_SAMPLES` clean values: skipped `insufficient-samples`.
-2. For each neighbour pair (a, b) of clean values with strictly opposite signs and no real claim in [a − h(a), b + h(b)]: it is certified when abs(F(a)) > 1e3·resScale(a) and abs(F(b)) > 1e3·resScale(b) (the residual scale, never the pass tolerance: controller ruling 21), F is certified continuous on the cell [a, b] by Task 9's continuity certificate `continuousOver(ctx, a, b)`, called once per candidate cell (one post-order `evalIntervalNodes` pass, O(n) interval operations per cell, controller ruling 40: up to 2000 cells, so a per-node `evalInterval` walk would be unbounded in practice) (controller ruling 34: F calls none of `DISCONTINUOUS_FUNCTIONS` (`floor`, `ceil`, `round`, `factorial`, `nCr`, `nPr`) and has no `%`, and every node's enclosure with the variable bound to [a, b] is finite and not NaN; a finite whole-F cell enclosure is not enough, since `atan(1/(x-1)) + 2*(x-1)` is bounded across its jump at 1 and has no root), and the point enclosures at a and at b exclude 0 with opposite signs. The first certified pair fails with witness `bracket` `{ variable, lo: a, hi: b, fLo: formatNumber(F(a)), fHi: formatNumber(F(b)) }`, params add `a`, `b`. An uncertified pair is ignored when abs(F) rises toward the gap from both sides (abs F(x₍ᵢ₋₁₎) < abs F(a) and abs F(x₍ᵢ₊₂₎) < abs F(b), both clean), and otherwise marks the scan inconclusive.
+2. For each neighbour pair (a, b) of clean values with strictly opposite signs and no real claim in [a − h(a), b + h(b)]: it is certified when abs(F(a)) > 1e3·resScale(a) and abs(F(b)) > 1e3·resScale(b) (the residual scale, never the pass tolerance: controller ruling 21), F is certified continuous on the cell [a, b] by Task 9's continuity certificate `continuousOver(ctx, a, b)`, called once per candidate cell (one post-order `evalIntervalNodes` pass, O(n) interval operations per cell, controller ruling 40: up to 2000 cells, so a per-node `evalInterval` walk would be unbounded in practice) (controller ruling 34: F calls none of `DISCONTINUOUS_FUNCTIONS` (`floor`, `ceil`, `round`, `factorial`, `nCr`, `nPr`) and has no `%`, and every node's enclosure with the variable bound to [a, b] is finite and not NaN; a finite whole-F cell enclosure is not enough, since `atan(1/(x-1)) + 2*(x-1)` is bounded across its jump at 1 and has no root), and the point enclosures at a and at b exclude 0 with opposite signs. The first certified pair fails with witness `bracket` `{ variable, lo: a, hi: b, fLo: formatNumber(F(a)), fHi: formatNumber(F(b)) }`, params add `a`, `b`. Neighbour pairs are adjacent clean grid points (D3). An uncertified pair marks the scan inconclusive (D2, controller ruling 49: 3.6.1's pole exemption, abs F rising toward the gap, could only change the outcome for a polynomial, the one F that can pass, and a polynomial has no pole).
+Rules 2a, 3 and the pass concern polynomial F only (controller ruling 49): for F not polynomial (`ctx.poly === null`) the scan returns skipped `inconclusive` after rule 2. A polynomial also returns skipped `inconclusive` there unless every one of the 2001 values is clean (controller ruling 47: `10^12*(x-1.9)^2*(x^23 - 0.5^23) = 0` claimed {0.5} hides its double root 1.9 where abs F > 1e12, with 401 clean samples) and the window contains its Cauchy window [−B, B] (D4).
 2a. A clean grid point xᵢ with abs(F(xᵢ)) ≤ resScale(xᵢ) (spec-delta 25 writes 1e-9·max(1, T(xᵢ)); they agree unless `options.tolerance` is set; an inconclusive trigger keeps the floor, controller ruling 21) and no real claim within Δ + h(xᵢ) of it (Δ = (hi − lo)/2000, the grid step) marks the scan inconclusive; it never fails. (A zero that lands exactly on a grid point gives no strictly opposite pair for rule 2 and, when F changes sign across it, no minimum without a sign change for rule 3: for `x^25 - x = 0` on [−2, 2] the point x₅₀₀ is exactly −1 with F = 0, and without this rule the scan would pass with −1 unclaimed.)
-3. For each interior i where abs F(xᵢ) ≤ both clean neighbours and the neighbours do not change sign: refine abs F by 30 golden-section steps on [xᵢ₋₁, xᵢ₊₁]; if the minimum is ≤ 1e-9·max(1, T(x*)) (the residual scale) and no real claim lies within 1e-6·max(1, abs(x*)), mark the scan inconclusive (3.6.1 (b)).
-4. If marked: skipped `inconclusive`. Else, F not polynomial (`ctx.poly === null`, whatever `ctx.polyReason`: `too-large` only names why the polynomial was not built, and `x^(2^-70)` reads `too-large` without being a polynomial, so a decision "F is a polynomial" never reads `polyReason`): skipped `inconclusive` (3.6.1 (c): "can fail but never pass"). Else pass. Params `{ samples: cleanCount, lo, hi }`; the outcome's `samples` is the clean count.
+3. The candidates are `scanMinima(values, clean)`: each maximal run [from, to] of clean grid values with equal abs F whose clean neighbours x_(from−1) and x_(to+1) both have larger abs F and do not change sign (a single point is "abs F(xᵢ) ≤ both clean neighbours"; a plateau of float ties, as abs F = 1 around 0 for `x^25 - 1`, is one candidate, and a run falling on one side is none). More than `MAX_SCAN_MINIMA` = 62 candidates marks the scan inconclusive (controller ruling 49: 2001 grid values plus 32 golden-section evaluations per candidate stay within the 4001 interpreter evaluations of 3.7). Otherwise refine abs F by 30 golden-section steps on [x_(from−1), x_(to+1)]; if the minimum is ≤ 1e-9·max(1, T(x*)) (the residual scale) and no real claim lies within 1e-6·max(1, abs(x*)), mark the scan inconclusive (3.6.1 (b)).
+4. If marked: skipped `inconclusive`. (F not polynomial, `ctx.poly === null` whatever `ctx.polyReason` — `too-large` only names why the polynomial was not built, and `x^(2^-70)` reads `too-large` without being a polynomial, so a decision "F is a polynomial" never reads `polyReason` — was already skipped `inconclusive` above: 3.6.1 (c), "can fail but never pass".) Else pass. Params `{ samples: cleanCount, lo, hi }`; the outcome's `samples` is the clean count.
 
 **Multiplicity and `certifiedRoots`** (3.6.1). Present when the claim is a `set` and `ctx.dense` is non-null, one entry per distinct real claim in claim order, `value` the first claim of the group (so `[]`, never undefined, for such a set with no real claim). When `roots.exactIsolation` passed for the claim's group and the receipt verdict is `proved`: `decimal` = `certifiedDecimal(bracket.lo, bracket.hi)`; otherwise `decimal` is null (3.6.1: "A root whose `decimal` is null (its receipt is not Proved) is shown as the claim gives it"; Task 1's doc comment on `decimal` states the same rule). Compute `certifiedRoots` after `combineVerdict`, since the decimal needs the verdict. The multiplicity rule needs only the step-5 bracket: when `roots.exactIsolation` passed, the certified multiplicity = 1 + the number of i ≥ 1 for which gᵢ = `polyGcd(gᵢ₋₁, denseDerivative(gᵢ₋₁), STURM_MAX_BITS)` (g₀ = dense, stopping when degree < 1) has a root in the bracket (`countRealRoots(sturmSequence(gᵢ, STURM_MAX_BITS), lo, hi) >= 1`; a null from either call makes `multiplicity` null); `multiplicity` = the claim's own multiplicity when it equals the certified value, else null. When step 5 did not pass: `decimal` and `multiplicity` are null.
 
@@ -5690,11 +5691,126 @@ Notes the implementer must not "fix" in the tests: the cubic's `0` claim has the
 
 - [ ] **Step 3: Implement** steps 5 to 7, `certifiedRoots` and `certifiedDecimal` by the rules above, inserting the three steps into `ROOT_STEPS` after `substituteStep` in the order exactIsolation, sturmCount, signScan. The obligations of Task 9 do not change.
 
-  Implementer deviations (2026-11-17, recorded for review). (1) Three Task 9 tests asserted verdicts reached before step 5 existed; with step 5 they change as 3.6.1 and contract 9 specify, so their assertions were amended in the Task 9 block above (count unchanged at 48): `1.7e308*x - 1.7e308*x + 5 = 0` {1} unverified → refuted (F is exactly 5; `roots.exactIsolation` fails); `x^2 = 0` {0} and `(x-1)^2 = 0` {1} checked → proved, `(x-0.1)^2 = 0` {0.1} unverified → proved (each bracket at h₀ holds exactly one root; `roots.substitute` still passes, resp. stays `inconclusive`); `x^2 = 2` {1.41422} refuted → unverified (exact isolation passes at j = 4, rule 1a re-emits the substitute fail as `unstable`, as contract 9's P6 example states). (2) Step 7 rule 2: an uncertified pair marks the scan inconclusive whenever F is a polynomial; the pole test (abs F rising toward the gap) only ignores a pair for non-polynomial F, which can never pass, because a polynomial has no pole and ignoring a sign change there could pass with a root unclaimed (a false Checked). (3) Step 7 rule 2 pairs neighbouring clean values (adjacent in the list of clean grid points), so a sign change across unclean grid points is still seen; with no unclean point between them this is the grid-neighbour rule. (4) Step 7 rule 4: a polynomial passes only when the window contains its Cauchy window [−B, B], so an `options.domain` narrower than B (3.7) gives skipped `inconclusive`, never a completeness pass over part of ℝ. (5) Step 6 rule 2: the bisection visits at most 4096 intervals (3.7: every check is bounded), then gives skipped `inconclusive`; a centred witness interval whose re-check fails is dropped and the search continues.
+  Implementer deviations (2026-11-17, recorded for review). (1) Three Task 9 tests asserted verdicts reached before step 5 existed; with step 5 they change as 3.6.1 and contract 9 specify, so their assertions were amended in the Task 9 block above (count unchanged at 48): `1.7e308*x - 1.7e308*x + 5 = 0` {1} unverified → refuted (F is exactly 5; `roots.exactIsolation` fails); `x^2 = 0` {0} and `(x-1)^2 = 0` {1} checked → proved, `(x-0.1)^2 = 0` {0.1} unverified → proved (each bracket at h₀ holds exactly one root; `roots.substitute` still passes, resp. stays `inconclusive`); `x^2 = 2` {1.41422} refuted → unverified (exact isolation passes at j = 4, rule 1a re-emits the substitute fail as `unstable`, as contract 9's P6 example states). (2) Step 7 rule 2: an uncertified pair always marks the scan inconclusive (fix round 1, controller ruling 49, which dropped the then-dead `ctx.poly === null` pole branch): the pole test (abs F rising toward the gap) could only change the outcome for a polynomial, which has no pole, and ignoring a sign change there could pass with a root unclaimed (a false Checked). (3) Step 7 rule 2 pairs neighbouring clean values (adjacent in the list of clean grid points), so a sign change across unclean grid points is still seen; with no unclean point between them this is the grid-neighbour rule. (4) Step 7 rule 4: a polynomial passes only when the window contains its Cauchy window [−B, B], so an `options.domain` narrower than B (3.7) gives skipped `inconclusive`, never a completeness pass over part of ℝ. (5) Step 6 rule 2: the bisection visits at most 4096 intervals (3.7: every check is bounded), then gives skipped `inconclusive`; a centred witness interval whose re-check fails is dropped and the search continues.
+
+  Fix round 1 (2026-11-17, review of 3edca35; controller rulings 45 to 49). Code: `isolateGroups` (step 5's ladder, shared by steps 5 and 6), step 6 rule 4's bracket test and rule 2's bracket drop, step 7's clean-sample requirement, `scanMinima` with `MAX_SCAN_MINIMA` = 62, the dropped pole branch, and the exported `findUnclaimedRoot` (optional cap) and `MAX_BISECTION_INTERVALS` (all in the contract above). Tests: the imports gain `import { sturmSequence } from './poly';` above `./rational`, `cmp` beside `rat` from `./rational`, and `findUnclaimedRoot`, `MAX_BISECTION_INTERVALS`, `MAX_SCAN_MINIMA` and `scanMinima` in the `./roots` import (Biome order: `certifiedDecimal`, `claimKindLabel`, `findUnclaimedRoot`, `MAX_BISECTION_INTERVALS`, `MAX_SCAN_MINIMA`, `type RootsClaim`, `rootsClaimFromSolveResult`, `scanMinima`, `verifyRoots`), and this block is appended after the `certifiedDecimal` block (7 tests; the file then has 55, the `verify/` directory 225). RED against 3edca35: `Tests  5 failed | 50 passed (55)` (rulings 46, 47 and 48 fail their assertions, ruling 49 and D5 on the missing exports; the D2 and D4 pins already held). D5 is pinned with a stubbed cap: `polyFromAst` caps a denominator at 72 bits, so no deep cluster such as `2^-2100` can be written as input.
+
+```ts
+describe('verifyRoots: Task 10 fix round 1 (controller rulings 45 to 49)', () => {
+  it('passes a complete count only when the R real groups sit at R different roots (ruling 46)', () => {
+    // Two claims h apart around one root and none at the other: R = N = 2, but one root is unclaimed.
+    for (const [equation, roots] of [
+      ['x^2 - 4x + 3 = 0', [1, 1.000000003]],
+      ['x^2 - 201x + 10100 = 0', [100, 100.00002]],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', set([...roots], true), OPTS);
+      expect([equation, reason(r, 'roots.sturmCount')]).toEqual([equation, 'inconclusive']);
+      expect([equation, r.verdict]).not.toEqual([equation, 'checked']);
+      expect([equation, r.verdict]).not.toEqual([equation, 'proved']);
+    }
+    // A complex claim skips step 5, yet step 6 still isolates the real groups: x^3 + x {0, +-i}.
+    const mixed = set([0, { real: 0, imag: 1 }, { real: 0, imag: -1 }], true);
+    expect(status(verifyRoots('x^3 + x = 0', 'x', mixed, OPTS), 'roots.sturmCount')).toBe('pass');
+  });
+
+  it('passes a polynomial sign scan only when every sample is clean (ruling 47)', () => {
+    // The double root 1.9 hides where abs(F) > 1e12: only 401 of 2001 samples are clean.
+    const r = verifyRoots('10^12*(x-1.9)^2*(x^23 - 0.5^23) = 0', 'x', set([0.5], true), OPTS);
+    expect(reason(r, 'roots.signScan')).toBe('inconclusive');
+    expect(r.verdict).not.toBe('checked');
+  });
+
+  it('never bisects to a root that a step-5 bracket already isolates (ruling 48)', () => {
+    // The claim -4.999929508921385 is 7e-5 from the triple root -5: its j = 5 bracket isolates it.
+    const r = verifyRoots(
+      '(x+5)^3*(x+6)*(x-1) = 0',
+      'x',
+      set([-4.999929508921385, -6], true),
+      OPTS,
+    );
+    expect(status(r, 'roots.exactIsolation')).toBe('pass');
+    expect(r.verdict).toBe('refuted');
+    const w = witness(r, 'roots.sturmCount');
+    expect(w?.kind === 'bracket' && w.lo < 1 && 1 <= w.hi).toBe(true);
+    // Every root listed (1 and 1 + 1e-10 merge into one group within h): never refuted.
+    const listed = verifyRoots(
+      '(x+5)^3*(x-1)*(x-1-10^-10) = 0',
+      'x',
+      set([-4.999929508921385, 1, 1.0000000001], true),
+      OPTS,
+    );
+    expect(listed.verdict).not.toBe('refuted');
+    // A root 5e-5 beyond the only claim's bracket is still found.
+    expect(verifyRoots('(x-1)*(x-1.00005) = 0', 'x', set([1], true), OPTS).verdict).toBe('refuted');
+  });
+
+  it('bounds the sign scan: rule 3 refines at most MAX_SCAN_MINIMA minima (ruling 49)', () => {
+    // At most 2001 grid values plus 32 golden-section evaluations per minimum.
+    expect(2001 + MAX_SCAN_MINIMA * 32).toBeLessThanOrEqual(4001);
+    // A plateau of equal abs(F) bounded by larger values is one minimum; a run falling on one side is none.
+    const values = [5, 3, 3, 3, 4, 2, 2, 1, 6];
+    expect(
+      scanMinima(
+        values,
+        values.map(() => true),
+      ),
+    ).toEqual([
+      { from: 1, to: 3 },
+      { from: 7, to: 7 },
+    ]);
+    // An unclean neighbour, or a sign change across the run, rules a point out.
+    expect(scanMinima([5, 1, 5], [true, true, false])).toEqual([]);
+    expect(scanMinima([5, 1, -5], [true, true, true])).toEqual([]);
+    // x^25 - 1 on its Cauchy window [-2, 2]: abs(F) = 1 on a plateau around 0 that falls toward 1.
+    const xs = Array.from({ length: 2001 }, (_, i) => -2 + (i * 4) / 2000);
+    const flat = xs.map((x) => x ** 25 - 1);
+    expect(
+      scanMinima(
+        flat,
+        flat.map((v) => Math.abs(v) <= 1e12),
+      ).length,
+    ).toBeLessThanOrEqual(MAX_SCAN_MINIMA);
+    // The 1605-character non-polynomial F of the review: rules 2a and 3 never run for it.
+    const terms = Array.from({ length: 110 }, (_, k) => `cos(${k + 50}*x)^2`).join(' + ');
+    const start = performance.now();
+    const slow = verifyRoots(`${terms} + 1 = 0`, 'x', { kind: 'none' }, OPTS);
+    const elapsed = performance.now() - start;
+    expect(reason(slow, 'roots.signScan')).toBe('inconclusive');
+    expect(elapsed).toBeLessThan(1000);
+  });
+
+  it('pins D2: a polynomial sign change that is not interval-certified is never passed over', () => {
+    // Root 1e-4 between the grid points 0 and 0.002: abs(F(0)) = 1e-7 is under the 1e3 bar.
+    const r = verifyRoots('x^25 + 0.001*x - 0.0000001 = 0', 'x', { kind: 'none' }, OPTS);
+    expect(reason(r, 'roots.signScan')).toBe('inconclusive');
+    expect(r.verdict).toBe('unverified');
+  });
+
+  it('pins D4: a domain narrower than the Cauchy window gives no completeness pass', () => {
+    const empty = set([], true);
+    const r = verifyRoots('x^25 - 1 = 0', 'x', empty, { ...OPTS, domain: [-0.5, 0.5] });
+    expect(reason(r, 'roots.signScan')).toBe('inconclusive');
+    expect(r.verdict).not.toBe('checked');
+  });
+
+  it('pins D5: the bisection gives up at its interval cap (a stubbed cap)', () => {
+    // (x - 2)(x - 3) claimed {2}: the search reaches the root 3 in a few dozen intervals; a stubbed cap
+    // of 10 stops it first, and a null search is skipped `inconclusive` by roots.sturmCount (rule 2).
+    const dense = [rat(6n), rat(-5n), rat(1n)];
+    const seq = sturmSequence(dense) ?? [];
+    expect(MAX_BISECTION_INTERVALS).toBe(4096);
+    const found = findUnclaimedRoot(dense, seq, [2], []);
+    expect(found !== null && cmp(found.lo, rat(3n)) < 0 && cmp(rat(3n), found.hi) <= 0).toBe(true);
+    expect(findUnclaimedRoot(dense, seq, [2], [], 10)).toBeNull();
+  });
+});
+```
+
+  Row changes of fix round 1 (the 58-row table of the first round, re-run): one row changes, and its verdict does not: `x^3 - 3x^2 + 2x = 0` {0, 1.001, 2} complete keeps `refuted` (exactIsolation fails), and its `roots.sturmCount` goes from pass to skipped `inconclusive` (1.001 has no bracket). Every spec 3.6.1 Expected row is unchanged; `x^2 + 1` {±i}, `x^3 + x` {0, ±i} and the complex `solve()` outputs keep their `roots.sturmCount` pass.
 
 - [ ] **Step 4: Verify and commit.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/roots.test.ts`
-  Expected: PASS (exit 0), `Tests  48 passed (48)` (26 from Task 9, 22 here).
+  Expected: PASS (exit 0), `Tests  55 passed (55)` (26 from Task 9, 22 here, 7 from fix round 1); the whole `verify/` directory (`src/verify`) shows 8 files and 225 tests.
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b`
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome format --write packages/math-engine/src/verify/roots.ts packages/math-engine/src/verify/roots.test.ts`, then `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
@@ -8179,7 +8295,7 @@ Re-filled on 2026-11-17 for the revised plan (slices p1 to p6 after the wave C a
 |---|---|
 | 0.3 moving tree | Global Constraint 1; every task re-reads its files |
 | 6.1 acceptance 1: `verifyRoots` resolves from `apps/web` | 1 (source `exports` entry), 14 Step 4 (web typecheck; no engine build exists), 15 (glyph-coverage imports it at run time) |
-| 6.1 acceptance 2: every 3.6.1 row; the 2026-11-16 solver double and triple roots proved with 1.000000, 1.000000, −5.00; S1 rows of 2.1 | 9, 10 (`roots.test.ts`, 48 tests), 11 (`S1_FIXTURE_CALLS`, 29 calls) |
+| 6.1 acceptance 2: every 3.6.1 row; the 2026-11-16 solver double and triple roots proved with 1.000000, 1.000000, −5.00; S1 rows of 2.1 | 9, 10 (`roots.test.ts`, 55 tests), 11 (`S1_FIXTURE_CALLS`, 29 calls) |
 | 6.1 acceptance 3: `MUST_REFUTE` rows refuted, witnesses reproduce | 11 |
 | 6.1 acceptance 4: corpus guard | 13 |
 | 6.1 acceptance 5: import fence fails on a forbidden import, demonstrated | 12 (Step 6) |
