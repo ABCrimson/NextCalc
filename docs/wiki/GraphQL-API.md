@@ -135,60 +135,9 @@ The API is served at `/api/graphql` via Apollo Server 5.5 integrated into the Ne
 
 ## Key Types
 
-### User
-```graphql
-type User {
-  id: ID!
-  email: String!
-  name: String
-  image: String
-  bio: String
-  role: UserRole!
-  worksheets(limit: Int = 20, offset: Int = 0, visibility: WorksheetVisibility): [Worksheet!]!
-  folders: [Folder!]!
-  worksheetCount: Int!
-  forumPosts(limit: Int = 20, offset: Int = 0): [ForumPost!]!
-  createdAt: DateTime!
-  updatedAt: DateTime!
-}
-```
-
-### Worksheet
-```graphql
-type Worksheet {
-  id: ID!
-  title: String!
-  description: String
-  content: JSON!
-  visibility: WorksheetVisibility!
-  views: Int!
-  user: User!
-  folder: Folder
-  shares: [WorksheetShare!]!
-  createdAt: DateTime!
-  updatedAt: DateTime!
-}
-```
-
-### ForumPost
-```graphql
-type ForumPost {
-  id: ID!
-  title: String!
-  content: String!
-  tags: [String!]!
-  views: Int!
-  isPinned: Boolean!
-  isClosed: Boolean!
-  user: User!
-  comments: [Comment!]!
-  commentCount: Int!
-  upvoteCount: Int!
-  hasUpvoted: Boolean!
-  createdAt: DateTime!
-  updatedAt: DateTime!
-}
-```
+The field-level shape of every type has one source, the `typeDefs` template in
+[packages/graphql/src/graphql/schema.ts](../../packages/graphql/src/graphql/schema.ts); the client types generated
+from it are in `apps/web/lib/graphql/generated/graphql.ts`.
 
 ### Pagination
 

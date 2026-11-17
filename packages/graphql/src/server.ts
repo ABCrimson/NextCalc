@@ -13,7 +13,6 @@
 import { ApolloServer } from '@apollo/server';
 import { unwrapResolverError } from '@apollo/server/errors';
 import { ApolloServerPluginCacheControl } from '@apollo/server/plugin/cacheControl';
-import { ApolloServerPluginDrainHttpServer } from '@apollo/server/plugin/drainHttpServer';
 import {
   ApolloServerPluginLandingPageLocalDefault,
   ApolloServerPluginLandingPageProductionDefault,
@@ -84,7 +83,7 @@ const formatError = (
 /**
  * Create Apollo Server instance
  */
-export function createApolloServer(httpServer?: import('node:http').Server) {
+export function createApolloServer() {
   return new ApolloServer<GraphQLContext>({
     schema,
     introspection: isDevelopment,
@@ -92,9 +91,6 @@ export function createApolloServer(httpServer?: import('node:http').Server) {
     // 10,000,000 field selections (fragment fan-out) before any plugin walks it.
     maxRecursiveSelections: true,
     plugins: [
-      // Graceful shutdown (production with HTTP server)
-      ...(httpServer ? [ApolloServerPluginDrainHttpServer({ httpServer })] : []),
-
       // Landing page
       isDevelopment
         ? ApolloServerPluginLandingPageLocalDefault({

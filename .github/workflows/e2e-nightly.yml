@@ -37,7 +37,7 @@ jobs:
       - name: Build the web app
         env:
           AUTH_SECRET: ci-e2e-placeholder
-        run: pnpm turbo run build --filter="@nextcalc/web..."
+        run: pnpm turbo run build --filter=@nextcalc/web
 
       - name: Install Playwright browsers
         run: pnpm --filter @nextcalc/web exec playwright install --with-deps

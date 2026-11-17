@@ -155,28 +155,6 @@ function buildHandler(authFn: () => Promise<Session | null>) {
   });
 }
 
-/** Stub auth — always unauthenticated. Used by the default GET/POST exports. */
-const stubAuth = async (): Promise<Session | null> => null;
-
-// Default handler (uses stub auth — for testing or standalone use). Built
-// lazily on first request so processes that only use createHandler() never
-// construct (and start) a second ApolloServer.
-let defaultHandler: ((req: Request) => Promise<Response>) | undefined;
-
-function getDefaultHandler(): (req: Request) => Promise<Response> {
-  defaultHandler ??= buildHandler(stubAuth);
-  return defaultHandler;
-}
-
-/**
- * Default GET/POST exports for backward compatibility.
- * These use the stub auth (always returns null user).
- */
-export const GET = (req: Request, _ctx: RouteContext): Promise<Response> =>
-  getDefaultHandler()(req);
-export const POST = (req: Request, _ctx: RouteContext): Promise<Response> =>
-  getDefaultHandler()(req);
-
 /**
  * Handler factory with auth injection.
  *

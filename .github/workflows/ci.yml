@@ -149,7 +149,7 @@ jobs:
       # needs the production build in .next; the workspace packages the app
       # imports ship source, so only the web build runs; apps/web/turbo.json makes it wait for web's typecheck.
       - name: Build the web app
-        run: pnpm turbo run build --filter="@nextcalc/web..."
+        run: pnpm turbo run build --filter=@nextcalc/web
 
       # The browser cache is keyed on the installed @playwright/test version,
       # which decides the browser build it downloads.

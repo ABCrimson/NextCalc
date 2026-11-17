@@ -16,6 +16,7 @@ All notable changes to NextCalc Pro are documented in this file.
 
 ### Removed
 - `@vitest/ui` from apps/web (no script used it).
+- The unused standalone-server code in `@nextcalc/graphql`: the default `GET` / `POST` exports (with `stubAuth` and `getDefaultHandler`) and the `httpServer` parameter of `createApolloServer()` with its `ApolloServerPluginDrainHttpServer` entry. The library is only consumed in-process through `createHandler({ auth })`.
 
 ## [1.5.2] - 2026-07-11
 
