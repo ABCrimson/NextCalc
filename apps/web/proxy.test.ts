@@ -162,4 +162,46 @@ describe('proxy matcher', () => {
   it('still runs on localized pages', () => {
     expect(matches('/en/settings')).toBe(true);
   });
+
+  // Files served at the root without a locale: a match would redirect them to an HTML
+  // page under /<locale>/ and crawlers or browsers would never get the file.
+  it.each([
+    '/sitemap.xml',
+    '/robots.txt',
+    '/apple-touch-icon.png',
+    '/favicon-16.png',
+    '/favicon-32.png',
+    '/favicon.ico',
+    '/icon.svg',
+    '/favicons/favicon-1-prism-core.svg',
+  ])('leaves %s to Next.js', (url) => {
+    expect(matches(url)).toBe(false);
+  });
+
+  // The proxy still owns the sitemap and robots files of a locale prefix, and any page
+  // whose path only starts like an excluded file.
+  it.each([
+    '/',
+    '/en',
+    '/fr',
+    '/en/settings',
+    '/de/plot',
+    '/sitemap',
+    '/sitemaps',
+    '/sitemap.xml/extra',
+    '/robots',
+    '/robots-guide',
+    '/robots.txt.html',
+    '/apple-touch-icon',
+    '/favicon-guide',
+    // a dot in the excluded names matches only a dot
+    '/sitemapXxml',
+    '/robotsXtxt',
+    '/apple-touch-iconXpng',
+    '/favicon-16Xpng',
+    '/en/sitemap.xml',
+    '/en/robots.txt',
+  ])('still runs on %s', (url) => {
+    expect(matches(url)).toBe(true);
+  });
 });
