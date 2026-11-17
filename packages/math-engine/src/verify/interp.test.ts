@@ -14,7 +14,19 @@ import {
 import { evaluate as engineEvaluate } from '../parser/evaluator';
 import { parse } from '../parser/parser';
 import { formatAst } from './format';
-import { compileReal, containsFunction, evalDual, evalReal, type InterpContext } from './interp';
+import {
+  compileReal,
+  containsFunction,
+  evalDual,
+  evalInterval,
+  evalReal,
+  excludesZero,
+  type InterpContext,
+  nextDown,
+  nextUp,
+  nonFiniteCause,
+  piMultiplesIn,
+} from './interp';
 
 // mathjs 15.2.0 types its factory map as `Record<string, FactoryFunctionMap>` members, so under
 // noUncheckedIndexedAccess `all` reads as possibly undefined; the guard narrows it without a `!`.
@@ -322,5 +334,161 @@ describe('containsFunction', () => {
     const names: ReadonlySet<string> = new Set(['floor', 'round']);
     expect(containsFunction(parse('x + 2*floor(x/2)'), names)).toBe(true);
     expect(containsFunction(parse('sin(x)^2 + 1'), names)).toBe(false);
+  });
+});
+
+describe('nextUp and nextDown', () => {
+  it('step by one float', () => {
+    expect(nextUp(1)).toBe(1 + Number.EPSILON);
+    expect(nextDown(1)).toBe(1 - Number.EPSILON / 2);
+    expect(nextUp(0)).toBe(Number.MIN_VALUE);
+    expect(nextUp(-Number.MIN_VALUE) === 0).toBe(true);
+    expect(nextUp(Number.MAX_VALUE)).toBe(Number.POSITIVE_INFINITY);
+    expect(nextDown(-Number.MAX_VALUE)).toBe(Number.NEGATIVE_INFINITY);
+    expect(nextUp(Number.POSITIVE_INFINITY)).toBe(Number.POSITIVE_INFINITY);
+  });
+});
+
+describe('piMultiplesIn (exact pole and extremum test)', () => {
+  it('does not treat the float nearest pi/2 as a pole', () => {
+    expect(piMultiplesIn(Math.PI / 2, Math.PI / 2, 0.5).ks).toEqual([]);
+  });
+  it('finds pi inside the enclosure of the typed pi', () => {
+    expect(piMultiplesIn(Math.PI, nextUp(Math.PI), 0).ks).toEqual([1]);
+  });
+  it('finds 0 exactly and reports huge ranges as unbounded', () => {
+    expect(piMultiplesIn(-1, 1, 0).ks).toEqual([0]);
+    expect(piMultiplesIn(0, 2 ** 21, 0).unbounded).toBe(true);
+    expect(piMultiplesIn(0, 7.5, 0).ks).toEqual([0, 1, 2]);
+    expect(piMultiplesIn(0, 8, 0).unbounded).toBe(true);
+    expect(piMultiplesIn(1e20, 1e20, 0.5).unbounded).toBe(true);
+  });
+});
+
+describe('evalInterval (3.8)', () => {
+  const iv = (s: string, vars: InterpContext['vars'] = {}) => evalInterval(parse(s), rad(vars));
+
+  it('encloses point constants so sin(pi) contains 0', () => {
+    const s = iv('sin(pi)');
+    expect(s.lo <= 0 && 0 <= s.hi).toBe(true);
+  });
+
+  it('keeps tan at the float nearest pi/2 finite and away from 0', () => {
+    const t = iv('tan(x)', { x: Math.PI / 2 });
+    expect(excludesZero(t)).toBe(true);
+    expect(t.lo <= 16331239353195370 && 16331239353195370 <= t.hi).toBe(true);
+  });
+
+  it('meets the poles of the typed pi', () => {
+    for (const s of ['csc(pi)', 'cot(pi)', '1/sin(pi)', 'tan(pi/2)']) {
+      expect(iv(s)).toEqual({ lo: Number.NEGATIVE_INFINITY, hi: Number.POSITIVE_INFINITY });
+    }
+  });
+
+  it('gives a half-infinite enclosure for 1/x^2 over a panel touching 0', () => {
+    const r = iv('1/x^2', { x: { lo: 0, hi: 2.5e-4 } });
+    expect(r.hi).toBe(Number.POSITIVE_INFINITY);
+    expect(r.lo).toBeLessThanOrEqual(1.6e7);
+    expect(r.lo).toBeGreaterThan(1.6e7 * (1 - 1e-12));
+  });
+
+  it('marks domain errors empty and straddles whole', () => {
+    expect(Number.isNaN(iv('sqrt(x)', { x: -2 }).lo)).toBe(true);
+    expect(iv('sqrt(x)', { x: { lo: -1, hi: 1 } })).toEqual({
+      lo: Number.NEGATIVE_INFINITY,
+      hi: Number.POSITIVE_INFINITY,
+    });
+    expect(excludesZero({ lo: Number.NaN, hi: Number.NaN })).toBe(false);
+    const p = iv('x^(4/2)', { x: -3 });
+    expect(p.lo <= 9 && 9 <= p.hi).toBe(true);
+    expect(Number.isNaN(iv('nCr(x, 2)', { x: 2.5 }).lo)).toBe(true);
+    const c = iv('nCr(52, 5)');
+    expect(c.lo <= 2598960 && 2598960 <= c.hi).toBe(true);
+  });
+
+  it('encloses acot(x) = pi/2 - atan(x) past the cancellation near 0', () => {
+    const r = iv('acot(x)', { x: 1e20 });
+    expect(r.lo <= 1e-20 && 1e-20 <= r.hi).toBe(true);
+  });
+
+  it('keeps the rounding of sin((x + 10^11) - 10^11) - sin(x) inside an enclosure of 0 (2.1 row 40)', () => {
+    for (const x of [-4.2, -1.234, 0.5, 3.3]) {
+      const r = iv('sin((x + 10^11) - 10^11) - sin(x)', { x });
+      expect(r.lo <= 0 && 0 <= r.hi).toBe(true);
+    }
+  });
+
+  it('contains the evalReal value at 2000 random ASTs', () => {
+    const all: readonly MathFunction[] = [
+      'sin',
+      'cos',
+      'tan',
+      'sec',
+      'csc',
+      'cot',
+      'asin',
+      'acos',
+      'atan',
+      'asec',
+      'acsc',
+      'acot',
+      'sinh',
+      'cosh',
+      'tanh',
+      'sqrt',
+      'cbrt',
+      'exp',
+      'log',
+      'ln',
+      'log10',
+      'log2',
+      'abs',
+      'ceil',
+      'floor',
+      'round',
+      'factorial',
+      'erf',
+    ];
+    fc.assert(
+      fc.property(
+        astArbitrary(all, ['+', '-', '*', '/', '^', '%'], 4),
+        fc.double({ min: -5, max: 5, noNaN: true }),
+        (ast, x) => {
+          const v = evalReal(ast, rad({ x }));
+          if (!Number.isFinite(v)) return;
+          const r = evalInterval(ast, rad({ x }));
+          expect(r.lo <= v && v <= r.hi).toBe(true);
+        },
+      ),
+      { numRuns: 2000 },
+    );
+  }, 60_000);
+});
+
+describe('nonFiniteCause (3.8)', () => {
+  const cause = (s: string, x: number) => nonFiniteCause(parse(s), rad({ x }));
+
+  it('classifies the three reference cases', () => {
+    expect(cause('sqrt(x)^2 - x', -2)).toBe('domain');
+    expect(cause('1/(x - 0.005)', 0.005)).toBe('pole');
+    expect(cause('exp(x)*(x - 1000)', 1000)).toBe('overflow');
+  });
+
+  it('classifies the other structural causes and is null when finite', () => {
+    expect(cause('x^2', 3)).toBeNull();
+    expect(cause('tan(x)', Math.PI / 2)).toBeNull();
+    expect(cause('ln(x)', 0)).toBe('pole');
+    expect(cause('asin(x)', 2)).toBe('domain');
+    expect(cause('x^0.5', -1)).toBe('domain');
+    expect(cause('y + x', 1)).toBe('overflow');
+    expect(cause('x^(0.3/0.1)', -2)).toBe('overflow');
+    expect(cause('nCr(x, 2)', 2.5)).toBe('domain');
+    // An operand that underflowed is no zero of the true expression, so no pole.
+    expect(cause('ln(exp(x)) - x', -800)).toBe('overflow');
+    expect(cause('ln(x^2)', 1e-170)).toBe('overflow');
+    expect(cause('1/(2*exp(x)^2)', -400)).toBe('overflow');
+    expect(cause('cot(exp(x))', -800)).toBe('overflow');
+    expect(cause('x^(-2)', 0)).toBe('pole');
+    expect(cause('1/(0*x)', 1)).toBe('pole');
   });
 });

@@ -1,6 +1,6 @@
 /**
  * Independent float64 interpreter over ExpressionNode (spec 3.8): real values, forward-mode dual
- * numbers and (Task 6) outward-rounded intervals. Written from the mathematical definitions, not
+ * numbers, outward-rounded intervals and the non-finite cause of a point value. Written from the mathematical definitions, not
  * ported from parser/evaluator.ts, symbolic/* or cas/* (import fence, P2).
  */
 import type { ExpressionNode } from '../parser/ast';
@@ -11,6 +11,7 @@ import {
   isSymbolNode,
   isUnaryOperatorNode,
 } from '../parser/ast';
+import { cmp, exactRational, mul as mulRat, type Rational, rat } from './rational';
 import type { AngleUnit } from './types';
 
 export interface Interval {
@@ -531,4 +532,487 @@ export function compileReal(
     vars[variable] = x;
     return evalReal(ast, context);
   };
+}
+
+const BITS = new DataView(new ArrayBuffer(8));
+
+export function nextUp(x: number): number {
+  if (Number.isNaN(x) || x === Number.POSITIVE_INFINITY) return x;
+  if (x === 0) return Number.MIN_VALUE;
+  BITS.setFloat64(0, x);
+  const bits = BITS.getBigUint64(0);
+  BITS.setBigUint64(0, x > 0 ? bits + 1n : bits - 1n);
+  return BITS.getFloat64(0);
+}
+
+export function nextDown(x: number): number {
+  return -nextUp(-x);
+}
+
+const down2 = (x: number): number => nextDown(nextDown(x));
+const up2 = (x: number): number => nextUp(nextUp(x));
+const EMPTY: Interval = { lo: Number.NaN, hi: Number.NaN };
+const WHOLE: Interval = { lo: Number.NEGATIVE_INFINITY, hi: Number.POSITIVE_INFINITY };
+const isEmpty = (i: Interval): boolean => Number.isNaN(i.lo) || Number.isNaN(i.hi);
+const point = (x: number): Interval => (Number.isNaN(x) ? EMPTY : { lo: x, hi: x });
+
+export function excludesZero(i: Interval): boolean {
+  return i.lo > 0 || i.hi < 0;
+}
+
+/** 0 * (+-Infinity) is 0 in interval products. */
+const times = (a: number, b: number): number => (a === 0 || b === 0 ? 0 : a * b);
+
+function addI(a: Interval, b: Interval): Interval {
+  if (isEmpty(a) || isEmpty(b)) return EMPTY;
+  const lo = a.lo + b.lo;
+  const hi = a.hi + b.hi;
+  return {
+    lo: Number.isNaN(lo) ? Number.NEGATIVE_INFINITY : nextDown(lo),
+    hi: Number.isNaN(hi) ? Number.POSITIVE_INFINITY : nextUp(hi),
+  };
+}
+
+function negI(a: Interval): Interval {
+  return { lo: -a.hi, hi: -a.lo };
+}
+
+function mulI(a: Interval, b: Interval): Interval {
+  if (isEmpty(a) || isEmpty(b)) return EMPTY;
+  const p = [times(a.lo, b.lo), times(a.lo, b.hi), times(a.hi, b.lo), times(a.hi, b.hi)];
+  return { lo: nextDown(Math.min(...p)), hi: nextUp(Math.max(...p)) };
+}
+
+function recipI(b: Interval): Interval {
+  if (isEmpty(b)) return EMPTY;
+  if (b.lo > 0 || b.hi < 0) return { lo: nextDown(1 / b.hi), hi: nextUp(1 / b.lo) };
+  if (b.lo === 0 && b.hi === 0) return WHOLE;
+  if (b.lo === 0) return { lo: nextDown(1 / b.hi), hi: Number.POSITIVE_INFINITY };
+  if (b.hi === 0) return { lo: Number.NEGATIVE_INFINITY, hi: nextUp(1 / b.lo) };
+  return WHOLE;
+}
+
+function divI(a: Interval, b: Interval): Interval {
+  if (isEmpty(a) || isEmpty(b)) return EMPTY;
+  if (b.lo <= 0 && b.hi >= 0 && !(b.lo === 0 || b.hi === 0)) return WHOLE;
+  if (b.lo === 0 && b.hi === 0) return WHOLE;
+  return mulI(a, recipI(b));
+}
+
+/** Integers k with (k + offset)*pi possibly in [lo, hi]; exact, from Math.PI < pi < nextUp(Math.PI). */
+export function piMultiplesIn(
+  lo: number,
+  hi: number,
+  offset: 0 | 0.5,
+): { readonly ks: readonly number[]; readonly unbounded: boolean } {
+  // Past 2^50, lo / Math.PI is no longer within a fraction of 1 of lo/pi, and k++ stops counting
+  // past 2^53; a width of 8 or more holds multiples of both parities for either offset, so the scan
+  // would decide nothing: report such enclosures as unbounded (sin, cos give [-1, 1]; tan, sec,
+  // csc, cot give [-inf, inf]).
+  if (
+    !Number.isFinite(lo) ||
+    !Number.isFinite(hi) ||
+    Math.abs(lo) > 2 ** 50 ||
+    Math.abs(hi) > 2 ** 50 ||
+    hi - lo >= 8
+  ) {
+    return { ks: [], unbounded: true };
+  }
+  const loR = exactRational(lo);
+  const hiR = exactRational(hi);
+  const p0 = exactRational(Math.PI);
+  const p1 = exactRational(nextUp(Math.PI));
+  if (loR === null || hiR === null || p0 === null || p1 === null)
+    return { ks: [], unbounded: true };
+  const ks: number[] = [];
+  const first = Math.floor(lo / Math.PI - offset) - 1;
+  const last = Math.ceil(hi / Math.PI - offset) + 1;
+  for (let k = first; k <= last; k++) {
+    const m: Rational = rat(BigInt(2 * k + 2 * offset), 2n);
+    if (m.n === 0n) {
+      if (lo <= 0 && 0 <= hi) ks.push(k);
+      continue;
+    }
+    const x0 = mulRat(m, p0);
+    const x1 = mulRat(m, p1);
+    const a = cmp(x0, x1) < 0 ? x0 : x1;
+    const b = cmp(x0, x1) < 0 ? x1 : x0;
+    if (cmp(b, loR) <= 0 || cmp(a, hiR) >= 0) continue;
+    ks.push(k);
+  }
+  return { ks, unbounded: false };
+}
+
+const ONE: Interval = { lo: 1, hi: 1 };
+const UNIT: Interval = { lo: -1, hi: 1 };
+const PI_I: Interval = { lo: Math.PI, hi: nextUp(Math.PI) };
+const TAU_I: Interval = { lo: 2 * Math.PI, hi: nextUp(2 * Math.PI) };
+const PHI_I: Interval = { lo: nextDown(PHI), hi: nextUp(PHI) };
+/** Math.PI / 2 is exact (a halving) and lies below pi/2. */
+const HALF_PI_I: Interval = { lo: Math.PI / 2, hi: nextUp(Math.PI / 2) };
+const DEG_IN: Interval = { lo: down2(Math.PI / 180), hi: up2(Math.PI / 180) };
+const DEG_OUT: Interval = { lo: down2(180 / Math.PI), hi: up2(180 / Math.PI) };
+
+/** Enclosures of the named constants (rule 2); the names are those of INTERP_CONSTANTS. */
+const CONSTANT_ENCLOSURES: ReadonlyMap<string, Interval> = new Map([
+  ['pi', PI_I],
+  ['π', PI_I],
+  ['e', { lo: Math.E, hi: nextUp(Math.E) }],
+  ['tau', TAU_I],
+  ['τ', TAU_I],
+  ['phi', PHI_I],
+  ['φ', PHI_I],
+]);
+
+const containsZero = (i: Interval): boolean => i.lo <= 0 && 0 <= i.hi;
+const isPoint = (i: Interval): boolean => i.lo === i.hi;
+
+function subI(a: Interval, b: Interval): Interval {
+  return addI(a, negI(b));
+}
+
+/** a^n for an integer n >= 1 (rule 4). */
+function intPowI(a: Interval, n: number): Interval {
+  const lo = a.lo ** n;
+  const hi = a.hi ** n;
+  if (n % 2 === 1) return { lo: down2(lo), hi: up2(hi) };
+  if (a.lo >= 0) return { lo: Math.max(0, down2(lo)), hi: up2(hi) };
+  if (a.hi <= 0) return { lo: Math.max(0, down2(hi)), hi: up2(lo) };
+  return { lo: 0, hi: up2(Math.max(lo, hi)) };
+}
+
+/** Rule 4. */
+function powI(a: Interval, e: Interval): Interval {
+  if (isEmpty(a) || isEmpty(e)) return EMPTY;
+  if (isPoint(e) && Number.isInteger(e.lo)) {
+    const n = e.lo;
+    if (n === 0) return ONE;
+    return n > 0 ? intPowI(a, n) : divI(ONE, intPowI(a, -n));
+  }
+  if (a.hi < 0) return Math.ceil(e.lo) > e.hi ? EMPTY : WHOLE;
+  if (a.lo < 0) return WHOLE;
+  const corners = [a.lo ** e.lo, a.lo ** e.hi, a.hi ** e.lo, a.hi ** e.hi];
+  // 1 ** Infinity is NaN in JavaScript: no information, never empty.
+  if (corners.some(Number.isNaN)) return WHOLE;
+  return { lo: Math.max(0, down2(Math.min(...corners))), hi: up2(Math.max(...corners)) };
+}
+
+/** Rule 7. */
+function modI(a: Interval, b: Interval): Interval {
+  if (isEmpty(a) || isEmpty(b)) return EMPTY;
+  if (containsZero(b)) return WHOLE;
+  if (isPoint(a) && isPoint(b)) {
+    const r = flooredMod(a.lo, b.lo);
+    return Number.isNaN(r) ? EMPTY : { lo: down2(r), hi: up2(r) };
+  }
+  return b.lo > 0 ? { lo: 0, hi: b.hi } : { lo: b.lo, hi: 0 };
+}
+
+/** Map an increasing (or decreasing) function over the endpoints, two ulp outward. */
+function monotoneI(a: Interval, f: (x: number) => number, increasing: boolean): Interval {
+  const fl = f(a.lo);
+  const fh = f(a.hi);
+  return increasing ? { lo: down2(fl), hi: up2(fh) } : { lo: down2(fh), hi: up2(fl) };
+}
+
+/** True when the argument enclosure may hold a multiple (k + offset)*pi, or is too wide to tell. */
+function meetsPiMultiple(a: Interval, offset: 0 | 0.5): boolean {
+  const { ks, unbounded } = piMultiplesIn(a.lo, a.hi, offset);
+  return unbounded || ks.length > 0;
+}
+
+/** sin (offset 0.5) and cos (offset 0): extrema at (k + offset)*pi, a maximum for even k. */
+function sinCosI(a: Interval, offset: 0 | 0.5, f: (x: number) => number): Interval {
+  if (a.hi - a.lo >= 7) return UNIT;
+  const { ks, unbounded } = piMultiplesIn(a.lo, a.hi, offset);
+  if (unbounded) return UNIT;
+  const fl = f(a.lo);
+  const fh = f(a.hi);
+  return {
+    lo: ks.some((k) => k % 2 !== 0) ? -1 : Math.max(-1, down2(Math.min(fl, fh))),
+    hi: ks.some((k) => k % 2 === 0) ? 1 : Math.min(1, up2(Math.max(fl, fh))),
+  };
+}
+
+function asinAcosI(a: Interval, increasing: boolean, f: (x: number) => number): Interval {
+  if (a.hi < -1 || a.lo > 1) return EMPTY;
+  if (a.lo < -1 || a.hi > 1) return WHOLE;
+  return monotoneI(a, f, increasing);
+}
+
+/** ln, log10, log2 and one-argument log. */
+function logI(a: Interval, f: (x: number) => number): Interval {
+  if (a.hi < 0) return EMPTY;
+  if (a.lo < 0 || a.hi === 0) return WHOLE;
+  if (a.lo === 0) return { lo: Number.NEGATIVE_INFINITY, hi: up2(f(a.hi)) };
+  return monotoneI(a, f, true);
+}
+
+function applyInterval(fn: string, args: readonly Interval[], unit: AngleUnit): Interval {
+  const raw = args[0];
+  if (raw === undefined) return EMPTY;
+  const a = unit === 'deg' && ANGLE_IN.has(fn) ? mulI(raw, DEG_IN) : raw;
+  const inner = applyIntervalRad(fn, a, args[1]);
+  return unit === 'deg' && ANGLE_OUT.has(fn) ? mulI(inner, DEG_OUT) : inner;
+}
+
+function applyIntervalRad(fn: string, a: Interval, b: Interval | undefined): Interval {
+  switch (fn) {
+    case 'sin':
+      return sinCosI(a, 0.5, Math.sin);
+    case 'cos':
+      return sinCosI(a, 0, Math.cos);
+    case 'tan':
+      return meetsPiMultiple(a, 0.5) ? WHOLE : monotoneI(a, Math.tan, true);
+    case 'sec':
+      return meetsPiMultiple(a, 0.5) ? WHOLE : divI(ONE, sinCosI(a, 0, Math.cos));
+    case 'csc':
+      return meetsPiMultiple(a, 0) ? WHOLE : divI(ONE, sinCosI(a, 0.5, Math.sin));
+    case 'cot':
+      return meetsPiMultiple(a, 0) ? WHOLE : monotoneI(a, (x) => 1 / Math.tan(x), false);
+    case 'asin':
+      return asinAcosI(a, true, Math.asin);
+    case 'acos':
+      return asinAcosI(a, false, Math.acos);
+    case 'asec':
+      return asinAcosI(divI(ONE, a), false, Math.acos);
+    case 'acsc':
+      return asinAcosI(divI(ONE, a), true, Math.asin);
+    case 'atan':
+      return monotoneI(a, Math.atan, true);
+    case 'acot':
+      // pi/2 - atan(a) by interval subtraction: near 0 the float subtraction cancels, so two ulp of
+      // the result would not cover the error of Math.PI / 2.
+      return subI(HALF_PI_I, monotoneI(a, Math.atan, true));
+    case 'sinh':
+      return monotoneI(a, Math.sinh, true);
+    case 'tanh':
+      return monotoneI(a, Math.tanh, true);
+    case 'cbrt':
+      return monotoneI(a, Math.cbrt, true);
+    case 'exp': {
+      const r = monotoneI(a, Math.exp, true);
+      return { lo: Math.max(0, r.lo), hi: r.hi };
+    }
+    case 'cosh': {
+      if (containsZero(a)) return { lo: 1, hi: up2(Math.max(Math.cosh(a.lo), Math.cosh(a.hi))) };
+      const m = Math.min(Math.abs(a.lo), Math.abs(a.hi));
+      const M = Math.max(Math.abs(a.lo), Math.abs(a.hi));
+      return { lo: Math.max(1, down2(Math.cosh(m))), hi: up2(Math.cosh(M)) };
+    }
+    case 'sqrt':
+      if (a.hi < 0) return EMPTY;
+      if (a.lo < 0) return WHOLE;
+      return { lo: Math.max(0, down2(Math.sqrt(a.lo))), hi: up2(Math.sqrt(a.hi)) };
+    case 'log':
+      return b === undefined ? logI(a, Math.log) : divI(logI(a, Math.log), logI(b, Math.log));
+    case 'ln':
+      return logI(a, Math.log);
+    case 'log10':
+      return logI(a, Math.log10);
+    case 'log2':
+      return logI(a, Math.log2);
+    case 'abs':
+      if (a.lo >= 0) return a;
+      if (a.hi <= 0) return negI(a);
+      return { lo: 0, hi: Math.max(-a.lo, a.hi) };
+    case 'ceil':
+      return { lo: Math.ceil(a.lo), hi: Math.ceil(a.hi) };
+    case 'floor':
+      return { lo: Math.floor(a.lo), hi: Math.floor(a.hi) };
+    case 'round':
+      return { lo: Math.round(a.lo), hi: Math.round(a.hi) };
+    case 'factorial': {
+      if (a.hi < 0) return EMPTY;
+      if (!isPoint(a)) return WHOLE;
+      const v = factorial(a.lo);
+      return Number.isNaN(v) ? EMPTY : { lo: down2(v), hi: up2(v) };
+    }
+    case 'nCr':
+    case 'nPr': {
+      if (b === undefined) return EMPTY;
+      if (!isPoint(a) || !isPoint(b)) return WHOLE;
+      const v = choose(fn, a.lo, b.lo);
+      return Number.isNaN(v) ? EMPTY : { lo: down2(v), hi: up2(v) };
+    }
+    case 'erf': {
+      const lo = erf(a.lo);
+      const hi = erf(a.hi);
+      return {
+        lo: Math.max(-1, down2(lo - 1e-14 * Math.abs(lo))),
+        hi: Math.min(1, up2(hi + 1e-14 * Math.abs(hi))),
+      };
+    }
+    default:
+      return WHOLE; // Si, Ci, li and unknown names: no information
+  }
+}
+
+/** Outward-rounded interval arithmetic (spec 3.8). */
+export function evalInterval(ast: ExpressionNode, ctx: InterpContext): Interval {
+  if (isConstantNode(ast)) {
+    const v = constantValue(ast.value);
+    if (Number.isNaN(v)) return EMPTY;
+    return Number.isInteger(v) && Math.abs(v) <= 2 ** 53
+      ? point(v)
+      : { lo: nextDown(v), hi: nextUp(v) };
+  }
+  if (isSymbolNode(ast)) {
+    const bound = lookup(ctx, ast.name);
+    if (typeof bound === 'number') return point(bound);
+    if (bound !== undefined) return bound;
+    return CONSTANT_ENCLOSURES.get(ast.name) ?? WHOLE;
+  }
+  if (isUnaryOperatorNode(ast)) {
+    const a = evalInterval(ast.args[0], ctx);
+    return ast.op === '-' ? negI(a) : a;
+  }
+  if (isOperatorNode(ast)) {
+    const a = evalInterval(ast.args[0], ctx);
+    const b = evalInterval(ast.args[1], ctx);
+    switch (ast.op) {
+      case '+':
+        return addI(a, b);
+      case '-':
+        return subI(a, b);
+      case '*':
+        return mulI(a, b);
+      case '/':
+        return divI(a, b);
+      case '^':
+        return powI(a, b);
+      case '%':
+        return modI(a, b);
+    }
+  }
+  if (isFunctionNode(ast)) {
+    const args = ast.args.map((arg) => evalInterval(arg, ctx));
+    if (args.some(isEmpty)) return EMPTY;
+    return applyInterval(ast.fn, args, ctx.angleUnit);
+  }
+  return WHOLE; // a RelationalNode has no value: no information
+}
+
+type Structural = 'domain' | 'pole';
+
+/** The smallest normal float; below it a float may be a non-zero value rounded toward 0. */
+const MIN_NORMAL = 2 ** -1022;
+/** Functions whose value is below MIN_NORMAL only when their argument is (f(t) ~ c*t near 0). */
+const TINY_AT_TINY: ReadonlySet<string> = new Set([
+  'sqrt',
+  'cbrt',
+  'abs',
+  'sin',
+  'tan',
+  'asin',
+  'atan',
+  'sinh',
+  'tanh',
+]);
+
+/**
+ * True when evalReal(node) is below MIN_NORMAL only because a non-zero value underflowed: exp of a
+ * finite argument, or a product, quotient or power of finite operands that are non-zero or
+ * themselves underflowed. Such a node is not a zero of the true expression, so it is no pole of
+ * the node above it (3.7: overflow never counts, and neither does underflow).
+ */
+function underflowed(node: ExpressionNode, ctx: InterpContext): boolean {
+  if (!(Math.abs(evalReal(node, ctx)) < MIN_NORMAL)) return false;
+  const nonZero = (child: ExpressionNode): boolean => {
+    const v = evalReal(child, ctx);
+    return Number.isFinite(v) && (v !== 0 || underflowed(child, ctx));
+  };
+  if (isUnaryOperatorNode(node)) return underflowed(node.args[0], ctx);
+  if (isOperatorNode(node)) {
+    const [left, right] = node.args;
+    if (node.op === '*') return nonZero(left) && nonZero(right);
+    if (node.op !== '/' && node.op !== '^') return false;
+    const r = evalReal(right, ctx);
+    return nonZero(left) && Number.isFinite(r) && r !== 0;
+  }
+  if (!isFunctionNode(node)) return false;
+  const arg = node.args[0];
+  if (arg === undefined) return false;
+  if (node.fn === 'exp') return Number.isFinite(evalReal(arg, ctx));
+  return TINY_AT_TINY.has(node.fn) && underflowed(arg, ctx);
+}
+
+/** The structural cause a node itself adds, read from the enclosures of its arguments. */
+function ownCause(ast: ExpressionNode, ctx: InterpContext): Structural | null {
+  if (isOperatorNode(ast)) {
+    const [left, right] = ast.args;
+    const a = evalInterval(left, ctx);
+    const b = evalInterval(right, ctx);
+    if (ast.op === '/' || ast.op === '%') {
+      return containsZero(b) && !underflowed(right, ctx) ? 'pole' : null;
+    }
+    if (ast.op !== '^') return null;
+    if (isPoint(b) && Number.isInteger(b.lo)) {
+      return b.lo < 0 && containsZero(a) && !underflowed(left, ctx) ? 'pole' : null;
+    }
+    if (a.hi < 0) return Math.ceil(b.lo) > b.hi ? 'domain' : null;
+    return containsZero(a) && b.hi < 0 && !underflowed(left, ctx) ? 'pole' : null;
+  }
+  if (!isFunctionNode(ast)) return null;
+  const raw = ast.args[0];
+  if (raw === undefined) return null;
+  const scaled = evalInterval(raw, ctx);
+  const a = ctx.angleUnit === 'deg' && ANGLE_IN.has(ast.fn) ? mulI(scaled, DEG_IN) : scaled;
+  const second = ast.args[1];
+  switch (ast.fn) {
+    case 'sqrt':
+      return a.hi < 0 ? 'domain' : null;
+    case 'log':
+    case 'ln':
+    case 'log10':
+    case 'log2': {
+      if (a.hi < 0) return 'domain';
+      if (containsZero(a)) return underflowed(raw, ctx) ? null : 'pole';
+      if (second === undefined) return null;
+      const base = evalInterval(second, ctx);
+      if (base.hi < 0) return 'domain';
+      return containsZero(logI(base, Math.log)) ? 'pole' : null;
+    }
+    case 'asin':
+    case 'acos':
+      return a.hi < -1 || a.lo > 1 ? 'domain' : null;
+    case 'asec':
+    case 'acsc':
+      return a.lo > -1 && a.hi < 1 ? 'domain' : null;
+    case 'tan':
+    case 'sec':
+      return piMultiplesIn(a.lo, a.hi, 0.5).ks.length > 0 ? 'pole' : null;
+    case 'csc':
+    case 'cot':
+      return piMultiplesIn(a.lo, a.hi, 0).ks.length > 0 && !underflowed(raw, ctx) ? 'pole' : null;
+    case 'factorial':
+      return isPoint(a) && Number.isNaN(factorial(a.lo)) ? 'domain' : null;
+    case 'nCr':
+    case 'nPr': {
+      if (second === undefined) return null;
+      const r = evalInterval(second, ctx);
+      return isPoint(a) && isPoint(r) && Number.isNaN(choose(ast.fn, a.lo, r.lo)) ? 'domain' : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** null when evalReal(node) is finite; else the first structural cause found below, else the node's own. */
+function structuralCause(ast: ExpressionNode, ctx: InterpContext): Structural | null {
+  if (Number.isFinite(evalReal(ast, ctx))) return null;
+  for (const child of ast.args ?? []) {
+    const c = structuralCause(child, ctx);
+    if (c !== null) return c;
+  }
+  return ownCause(ast, ctx);
+}
+
+/** Why evalReal is not finite at a point: 'domain', 'pole', else 'overflow'; null when finite. */
+export function nonFiniteCause(
+  ast: ExpressionNode,
+  ctx: InterpContext,
+): 'domain' | 'pole' | 'overflow' | null {
+  if (Number.isFinite(evalReal(ast, ctx))) return null;
+  return structuralCause(ast, ctx) ?? 'overflow';
 }
