@@ -396,15 +396,15 @@ describe('verifyRoots: rulings 34 to 36', () => {
       const r = verifyRoots(equation, 'x', set([at], false), OPTS);
       expect([equation, r.verdict]).not.toEqual([equation, 'checked']);
     }
-    // The quotients by x - 1 are about +-1 at 1 + 2^-52 and finite at both ends of the cell, which
-    // holds the jump: rule (iv) refutes them (controller rulings 36 and 39).
+    // The quotients by x - 1 are about +-1 at 1 + 2^-52 and at r + h alike, so abs(F(r)) is not the
+    // peak of the cell and rule (iv) leaves them undecided: never checked (controller ruling 41).
     for (const equation of [
       'abs(x-1)/(x-1) = 0',
       '(x-1)/abs(x-1) = 0',
       'sqrt((x-1)^2)/(x-1) + (x-1) = 0',
     ]) {
       const r = verifyRoots(equation, 'x', set([justAbove1], false), OPTS);
-      expect([equation, r.verdict]).toEqual([equation, 'refuted']);
+      expect([equation, r.verdict]).not.toEqual([equation, 'checked']);
     }
     // A simple root of a continuous F still passes by (iii): F = T = 1.2e-16 at the float pi.
     expect(
@@ -443,7 +443,7 @@ describe('verifyRoots: rulings 34 to 36', () => {
     expect(verifyRoots('(x-0.1)^2 = 0', 'x', set([0.1], false), OPTS).verdict).toBe('unverified');
   });
 
-  it('refutes by rule (iv) only when no root is within h, or a pole lies inside the cell with F finite at both ends (rulings 36, 39)', () => {
+  it('refutes by rule (iv) only when no root is within h, or the cell is unbounded with F finite at both ends and peaking at the claim (rulings 36, 39, 41)', () => {
     // Controller ruling 39: a claim within h of a root at a domain edge is never refuted (the cell's
     // enclosure is unbounded, but F is undefined at one end).
     for (const [equation, at] of [
@@ -456,6 +456,17 @@ describe('verifyRoots: rulings 34 to 36', () => {
       const r = verifyRoots(equation, 'x', set([at], false), OPTS);
       expect([equation, r.verdict]).not.toEqual([equation, 'refuted']);
     }
+    // Controller ruling 41: interval dependency alone makes these cells unbounded (the denominator
+    // (x - c)^2 + eps never vanishes) and a root lies 1e-6 or 1e-5 away; F does not peak at the
+    // claim, so (iv) does not refute. The float nearest pi/2 (2.1 row 4) peaks and stays refuted.
+    for (const [equation, at] of [
+      ['(x - 10000.000001)/(x^2 - 20000*x + 100000000.001) = 0', 10000],
+      ['(x - 100000.00001)/(x^2 - 200000*x + 10000000000.01) = 0', 100000],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', set([at], false), OPTS);
+      expect([equation, r.verdict]).not.toEqual([equation, 'refuted']);
+    }
+    expect(verifyRoots('tan(x) = 0', 'x', set([Math.PI / 2], false), OPTS).verdict).toBe('refuted');
     // The solver's root of sin(10^10*x) = 0, 3.1e-13 from a true root: never refuted.
     const near = verifyRoots('sin(10^10*x) = 0', 'x', set([-9.499999999227446], false), OPTS);
     expect(near.verdict).not.toBe('refuted');

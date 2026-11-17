@@ -519,18 +519,24 @@ function decideReal(ctx: RootsContext, r: number): Decision {
   ) {
     return PASS;
   }
-  // (iv) Far from 0 by the residual scale, the point enclosure excludes 0, and no root is near: the
-  // enclosure over [r - h, r + h] excludes 0 (controller ruling 36), or is not finite while F is
-  // finite at both r - h and r + h, so a pole lies inside the cell, as at the float nearest pi/2
-  // for tan (ruling 39). A domain edge leaves one end undefined: undecided (`sqrt(x - 1) = 0` at
-  // 1 + 1e-11).
+  // (iv) Refute when abs(F(r)) is above 1e3 times the residual scale, the point enclosure excludes
+  // 0, and the enclosure over the cell [r - h, r + h] excludes 0 (controller ruling 36) or is
+  // unbounded with F finite at both r - h and r + h and largest in absolute value at r (rulings 39
+  // and 41). An unbounded cell enclosure does not prove a pole: interval dependency overestimates
+  // too. A domain edge leaves one end undefined (`sqrt(x - 1) = 0` at 1 + 1e-11), and dependency
+  // with a root nearby leaves F smaller at r than at an end; both stay undecided. The float nearest
+  // pi/2 for tan peaks at 1.6e16 against about 6e8 at the ends and is refuted.
   if (Math.abs(v) > 1e3 * resScale(ctx, r) && excludesZero(evalInterval(ctx.F, pointAt(ctx, r)))) {
     const near = evalInterval(ctx.F, {
       vars: { [ctx.variable]: { lo: r - h, hi: r + h } },
       angleUnit: ctx.angleUnit,
     });
-    const poleInside = !isFiniteInterval(near) && Number.isFinite(below) && Number.isFinite(above);
-    if (excludesZero(near) || poleInside) {
+    const peaksAtClaim =
+      !isFiniteInterval(near) &&
+      Number.isFinite(below) &&
+      Number.isFinite(above) &&
+      Math.abs(v) > Math.max(Math.abs(below), Math.abs(above));
+    if (excludesZero(near) || peaksAtClaim) {
       return { kind: 'fail', actual: formatNumber(v) };
     }
   }
