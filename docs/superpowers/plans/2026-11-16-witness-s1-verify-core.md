@@ -4758,18 +4758,18 @@ There is no `isPolynomialEquation` (ruling 2 of the revision: `complete` is solv
 **Contracts this task fixes (spec 3.6, 3.6.1, 3.7; decisions marked D are listed under Known judgment calls).**
 
 1. **The claim is solve's own statement** (revision ruling 2; replaces the spec 3.6 sentinel table and its rule `complete = isPolynomialEquation(...)`). `rootsClaimFromSolveResult(result)` copies the result as solve states it: `allReals` and `none` unchanged; `set` keeps `complete` and the roots in order, each root as a plain object `{ value, multiplicity? }` whose complex value becomes the plain `{ real, imag }` (so a claim survives structured cloning to a worker in S4), with `multiplicity` present only when the result has it. It reads no flag of its own and decides nothing. `verifyRoots` never trusts `complete`: a `set` with `complete: true` only adds the `roots.complete` obligation, which steps 6 and 7 (Task 10) establish by exact isolation and the Sturm count or refute; a `set` with `complete: false` (for example the quartic below, which the multi-start solver returns incomplete) is claimed as an incomplete set, and the receipt may still prove each member. Re-read `solver/solve.ts:64-82` when the slice starts; the adapter test below pins the encoding against the live `solve()`, so a changed encoding fails a test (spec R3).
-2. **Reading the input** (the same reading as solve's `toZeroForm`, `solver/solve.ts:764-774`). If `isRelationalExpression(text)`, call `parseRelationSystem(text)`; it must return exactly one `RelationalNode` with `op === '='`, else the input is unreadable (`parseRelationSystem` normalises a lone `=` to `==` itself). For a relation, lhs and rhs are the `RelationalNode`'s args and F = `createOperatorNode('-', 'subtract', [lhs, rhs])`. Otherwise F = `parse(text)` (not wrapped in a subtraction), lhs = F and rhs = `createConstantNode(0)` (from `../parser/ast`, `ast.ts:170`). `readEquation` implements this reading and returns null instead of throwing. A null gives the parse-error receipt (3.6): `readAs` is the raw text, the only check is `roots.finite` skipped `unsupported` with params `{ count }`, assumptions `[domain.real]`, the obligations of the claim kind, verdict from `combineVerdict` (so `unverified`), seed `options.seed ?? 'solve|' + text + '|' + claimText`. `verifyRoots` never throws.
-2a. **Entry gates** (revision ruling 32: "`verifyRoots` caps the AST at 1024 nodes at entry (the polyFromAst cap) and returns the well-formedness check skipped `too-large`, so no recursive evaluator can overflow the stack; `tol` options are validated (finite, positive) at entry"). After a successful read, in this order: (1) F has more than 1024 nodes, counted with an explicit stack and never recursively (as `poly.ts` counts them; the count includes the subtraction node of contract 2, so `x + x + ... + x = 0` with 512 terms has 1025 nodes and with 511 terms 1023): the receipt's checks are every check that applies to the claim kind, in step order, each skipped `too-large` with its skip params (contract 11); (2) `options.tolerance` is present and `!(Number.isFinite(t) && t > 0)`: the same receipt with reason `unsupported`. Chosen design (the brief left it open): every applicable check is skipped with the gate's reason, so the receipt lists the same checks a normal call would; nothing evaluates F (no `formatAst`, `polyFromAstChecked`, `extractVariables` or interpreter call), so `readAs` is the raw text and the seed is `options.seed ?? 'solve|' + text + '|' + claimText`, as for the parse error; assumptions `[domain.real]`; obligations of the claim kind; verdict `unverified` from `combineVerdict`; `elapsedMs` from the clock. The applicable checks are decided as in contract 9 with `poly` and `dense` null: `set` gives `roots.finite`, `roots.substitute` and (Task 10) `roots.exactIsolation`, plus `roots.sturmCount` and `roots.signScan` when complete; `allReals` gives `roots.finite`, `roots.identicallyZero`, `roots.allRealsProbe`; `none` gives `roots.finite`, `roots.sturmCount`, `roots.signScan` (whose skip window is then the non-polynomial D of Task 10). `verifyRoots` never throws.
+2. **Reading the input** (the same reading as solve's `toZeroForm`, `solver/solve.ts:764-774`). If `isRelationalExpression(text)`, call `parseRelationSystem(text)`; it must return exactly one `RelationalNode` with `op === '='`, else the input is unreadable (`parseRelationSystem` normalises a lone `=` to `==` itself). For a relation, lhs and rhs are the `RelationalNode`'s args and F = `createOperatorNode('-', 'subtract', [lhs, rhs])`. Otherwise F = `parse(text)` (not wrapped in a subtraction), lhs = F and rhs = `createConstantNode(0)` (from `../parser/ast`, `ast.ts:170`). `readEquation` implements this reading and returns null instead of throwing; empty or blank text (`text.trim() === ''`) is unreadable too (controller ruling 37). The variable is validated first: unless `parse(variable)` is a `SymbolNode` whose name is exactly `variable` (so `'\theta'` and `'{x}'` are rejected), the input is unreadable (controller ruling 37). A null gives the parse-error receipt (3.6): `readAs` is the raw text, the only check is `roots.finite` skipped `unsupported` with params `{ count }`, assumptions `[domain.real]`, the obligations of the claim kind, verdict from `combineVerdict` (so `unverified`), seed `options.seed ?? 'solve|' + text + '|' + claimText`. `verifyRoots` never throws.
+2a. **Entry gates** (revision ruling 32: "`verifyRoots` caps the AST at 1024 nodes at entry (the polyFromAst cap) and returns the well-formedness check skipped `too-large`, so no recursive evaluator can overflow the stack; `tol` options are validated (finite, positive) at entry"). After a successful read, in this order: (1) F has more than 1024 nodes, counted with an explicit stack and never recursively (as `poly.ts` counts them; the count includes the subtraction node of contract 2, so `x + x + ... + x = 0` with 512 terms has 1025 nodes and with 511 terms 1023): the receipt's checks are every check that applies to the claim kind, in step order, each skipped `too-large` with its skip params (contract 11); (2) `options.tolerance` is present and `!(Number.isFinite(t) && t > 0 && t <= 1e-6)` (controller ruling 37: a looser pass tolerance is no evidence), or `options.domain` is present and is not a finite window (`[lo, hi]` with lo and hi finite, lo < hi and hi − lo finite, controller ruling 37; `[-1.7e308, 1.7e308]` fails the last test): the same receipt with reason `unsupported`. Chosen design (the brief left it open): every applicable check is skipped with the gate's reason, so the receipt lists the same checks a normal call would; nothing evaluates F (no `formatAst`, `polyFromAstChecked`, `extractVariables` or interpreter call), so `readAs` is the raw text and the seed is `options.seed ?? 'solve|' + text + '|' + claimText`, as for the parse error; assumptions `[domain.real]`; obligations of the claim kind; verdict `unverified` from `combineVerdict`; `elapsedMs` from the clock. The applicable checks are decided as in contract 9 with `poly` and `dense` null: `set` gives `roots.finite`, `roots.substitute` and (Task 10) `roots.exactIsolation`, plus `roots.sturmCount` and `roots.signScan` when complete; `allReals` gives `roots.finite`, `roots.identicallyZero`, `roots.allRealsProbe`; `none` gives `roots.finite`, `roots.sturmCount`, `roots.signScan` (whose skip window is then the non-polynomial D of Task 10). `verifyRoots` never throws.
 3. **`input`** is `{ equation, variable }` with the raw strings. **`readAs`** is `formatAst(lhs) + ' = ' + formatAst(rhs)` (an implicit `= 0` reads `formatAst(F) + ' = 0'`, and the seed uses that unwrapped F). **Seed** (3.7): `options.seed ?? deriveSeed('solve', F, claimText)`.
 4. **Claim text** (D): set: `x = v1, v2, ...` where a real value is `formatNumber(v)` and a complex value is `formatNumber(re) + ' + ' + formatNumber(im) + 'i'` (or ` - ` with the absolute imaginary part; a zero real part prints only the imaginary term, `1i`, `-1i`), followed by ` (all real solutions)` when complete with real values only, ` (all solutions, complex included)` when complete with a complex value, ` (solutions found)` when not complete; an empty `some` set reads `x: none found (solutions found)`; `allReals` reads `every real x`; `none` reads `no real solution`; an empty set with `complete: true` reads `x: no solution (all real solutions)` (with the actual variable name in place of x everywhere), and `claimKindLabel` gives it `complete`. A value object with `imag === 0` is the real claim `real` everywhere in this file.
 5. **`claimKindLabel`**: `set` complete with a complex value gives `completeComplex`; `set` complete otherwise gives `complete`; `set` not complete gives `some`; `allReals` and `none` give their own kind.
 6. **Free variables** (D): `extractVariables(F)` minus `variable`. If any remain, every check except `roots.finite` is emitted as skipped `unsupported`, with its params as below.
 7. **Assumptions** (3.6 preamble), in `ASSUMPTION_IDS` order, each with params `{}` unless stated: `angle.radians` (or `angle.degrees` when `options.angleUnit === 'deg'`) when F calls `sin cos tan sec csc cot asin acos atan asec acsc acot`; `log.natural` when F calls `log`; `domain.real` always; `domain.window` with `{ lo, hi }` when `roots.signScan` ran (Task 10); `precision.float64` when a numeric check ran (status `pass` or `fail`, or skipped with `inconclusive`, `insufficient-samples` or `unstable`); `claim.some` when the claim is a `set` that is not complete.
 8. **Numbers** (3.6.1; revision ruling 30, controller rulings 21 and 22): h(r) = 1e-9·max(1, abs(r)). T(x), the term scale: flatten the top-level `+` and binary `−` chain of lhs and of rhs (no expansion; unary minus is not flattened), evaluate each term with `evalReal` at x and sum the absolute values. Two quantities, named apart in the code (`passTol`, `resScale`) and never interchanged:
-   - the **pass tolerance** passTol(x) = `(options.tolerance ?? 1e-9)`·T(x), with no floor, governs every rule where a small residual is evidence for a pass (step 3's pass and its "exceeded" bookkeeping, step 4 rule (ii)), always together with `!underflowsAnywhere(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit })` (Step A2): a residual that is small only because an operation underflowed is no evidence; and passTol(x) must be finite (recorded by the Task 9 implementer: when the term sum overflows to Infinity, as in `1.7e308*x - 1.7e308*x + 5 = 0` at 1 where F = 5, abs(F) ≤ Infinity would pass a false claim);
+   - the **pass tolerance** passTol(x) = `(options.tolerance ?? 1e-9)`·T(x), with no floor, governs every rule where a small residual is evidence for a pass (step 3's pass and its "exceeded" bookkeeping, step 4 rule (ii)), always together with `!underflowsAnywhere(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit })` (Step A2): a residual that is small only because an operation underflowed is no evidence; passTol(x) must be finite (recorded by the Task 9 implementer: when the term sum overflows to Infinity, as in `1.7e308*x - 1.7e308*x + 5 = 0` at 1 where F = 5, abs(F) ≤ Infinity would pass a false claim); and the point enclosure E = `evalInterval(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit })` must be finite with max(abs(E.lo), abs(E.hi)) ≤ passTol(x) (controller ruling 35, which revises ledger ruling 29): E encloses the true F at the float x, so a pass certifies the true residual, not only the rounded one (`2*(x + 10^20 - 10^20) = 0` at 5000 rounds to F = 0, but its enclosure is about ±1.6e5);
    - the **residual scale** resScale(x) = `(options.tolerance ?? 1e-9)`·max(1, T(x)) governs every fail precondition (the 1e3 bar of steps 3 and 4 (iv), Task 10 step 7 rule 2) and every inconclusive trigger (Task 10 step 7 rules 2a and 3). Ruling 30 rewrites only the pass rule: dropping the floor from a fail precondition would newly interval-refute solver approximations near 0 that 2.1 row 3 and property (f) require never refuted (controller ruling 21).
-   - The complex Horner pass (step 4) uses 1e-9·Σ abs(aᵢ)·abs(z)ⁱ with no floor, the normal-term rule of controller ruling 22, and a finite residual and term sum (ruling 32: a non-finite float evaluation is undecided, never a pass).
-   `options.tolerance` is validated at entry (contract 2a).
+   - The complex Horner pass (step 4) uses `(options.tolerance ?? 1e-9)`·Σ abs(aᵢ)·abs(z)ⁱ (controller ruling 37) with no floor, the normal-term rule of controller ruling 22, and a finite residual and term sum (ruling 32: a non-finite float evaluation is undecided, never a pass).
+   `options.tolerance` is validated at entry (contract 2a: finite, positive, at most 1e-6).
 9. **The pipeline and the budget** (3.7 "Budget"). `const clock = startBudget(options.budgetMs ?? DEFAULT_BUDGET_MS, options.now ?? (() => performance.now()))` calls `now()` once at entry. The checks run in step order (1 to 7). Before each check that applies to the claim kind, if `clock.exhausted()` (one `now()` call), that check and every later applicable check is emitted as `skippedFrom(<the check with its skip params>, 'budget')`, and nothing more runs. `elapsedMs` is `clock.elapsed()` (one final `now()` call). After the pipeline and before `combineVerdict`: if any check was emitted skipped `budget`, re-emit every numeric `fail` whose obligations include an obligation of a budget-skipped `exact` check as `skippedFrom(fail, 'budget')`, so a budget skip never chooses between rule 1a's unverified and refuted (P6: a budget skip may only lower a verdict). Example: `x^2 - 2 = 0` claimed `{-1.41422, 1.41422}` complete is unverified without a budget (exactIsolation passes at j = 4, substitute fails by interval, rule 1a) and must stay unverified when the budget cuts exactIsolation; Task 12's budget test pins it. Represent the pipeline as an ordered array so Task 10 inserts steps 5 to 7 after `roots.substitute` without touching steps 1 to 4:
 
 ```ts
@@ -4805,14 +4805,14 @@ const ROOT_STEPS: readonly RootsStep[] = [finiteStep, identicallyZeroStep, allRe
 ```
 
 10. **Obligations** (3.6.1, quoted): "`set`: `roots.wellFormed` and `roots.members`, plus `roots.complete` when `complete` is true. `allReals`: `roots.wellFormed` and `roots.identity`. `none`: `roots.wellFormed` and `roots.complete`." The receipt's `checks` are `combineVerdict(...).checks`.
-11. **Params per check** (P5, P9, 4.4; D). Line params are present on every outcome of the check; a `fail` adds the fail params. Counts are numbers; every other value is a string from `formatNumber`, `formatRational`, or the literal `'undefined'`. A skipped outcome (budget, unsupported, free variables, or any skip before the check computed its value) carries its line params with these values: `count` = number of claimed values, `claims` = distinct real claims, `roots: 0`, `samples: 0`, `lo`/`hi` = `formatNumber` of the window the check would use (allRealsProbe: `options.domain ?? [-5, 5]`; signScan: window D of Task 10), `halfWidth: '0'` (P5: sampling checks always carry `samples`, `lo` and `hi`, which the ICU summaries of Tasks 14 and 15 need).
+11. **Params per check** (P5, P9, 4.4; D). Line params are present on every outcome of the check; a `fail` adds the fail params. Counts are numbers; every other value is a string from `formatNumber`, `formatRational`, or the literal `'undefined'`. A skipped outcome (budget, unsupported, free variables, or any skip before the check computed its value) carries its line params with these values: `count` = number of claimed values, `claims` = distinct real claims, `roots: 0`, `samples: 0`, `lo`/`hi` = `formatNumber` of the window the check would use (allRealsProbe: `options.domain ?? [-5, 5]`; signScan: window D of Task 10), `halfWidth: '0'` (P5: sampling checks always carry `samples`, `lo` and `hi`, which the ICU summaries of Tasks 14 and 15 need). When `options.tolerance` is given, `roots.allRealsProbe` and `roots.substitute` also carry `tolerance` = `formatNumber(options.tolerance)` on every outcome (controller ruling 37, P5), so the receipt shows the tolerance a pass used; absent the option there is no `tolerance` param. It is an extra ICU argument present only when the option is given, so no message names it: an ICU message ignores an argument it does not name, Tasks 14 and 15 need no new key, and Task 14's test "uses only the params a check emits" keeps its line-param lists without `tolerance` (a message naming it would miss the argument on every default call). The receipt object carries it, so the tolerance a pass used is on record (P5).
 
 | Check | Line params | Added on fail | Witness on fail |
 |---|---|---|---|
 | `roots.finite` | `count` (claimed values; 0 for `allReals`, `none`, parse error) | `value` | `value`: expected `'a finite number'`, actual `formatNumber(v)` |
 | `roots.identicallyZero` | none | `x`, `actual` | `point` at `{ [variable]: k }`, expected `'0'`, actual `formatRational(F(k))` |
-| `roots.allRealsProbe` | `samples`, `lo`, `hi` | `x`, `actual` | `point`, expected `'0'`, actual `'undefined'` (structural) or `formatNumber(F(x))` |
-| `roots.substitute` | `count` | `x`, `actual` | `point`, expected `'0'`, actual `'undefined'` or `formatNumber(F(r))` |
+| `roots.allRealsProbe` | `samples`, `lo`, `hi`, plus `tolerance` when the option is given | `x`, `actual` | `point`, expected `'0'`, actual `'undefined'` (structural) or `formatNumber(F(x))` |
+| `roots.substitute` | `count`, plus `tolerance` when the option is given | `x`, `actual` | `point`, expected `'0'`, actual `'undefined'` or `formatNumber(F(r))` |
 | `roots.exactIsolation` (Task 10) | `count`, `halfWidth` | `x`, `actual` | `point`, expected `'0'`, actual `formatRational(F(r))` exact |
 | `roots.sturmCount` (Task 10) | `roots`, `claims` | none | `value` (expected D0, actual distinct claims) or `bracket` |
 | `roots.signScan` (Task 10) | `samples`, `lo`, `hi` | `a`, `b` | `bracket` |
@@ -4821,11 +4821,11 @@ const ROOT_STEPS: readonly RootsStep[] = [finiteStep, identicallyZeroStep, allRe
 
 1. `roots.finite` (exact, obligation `roots.wellFormed`; every claim kind). For `set`, walk the claimed values in order (a complex value contributes both parts). Fail (structural) at the first claimed real value or complex part that is NaN or ±Infinity, with the witness of the table. Otherwise pass. `allReals` and `none` always pass with `count: 0`.
 2. `roots.identicallyZero` (exact, `roots.identity`; `allReals` only). `ctx.poly === null` gives skipped `too-large` when `ctx.polyReason === 'too-large'` (ruling 32: a size cap is never `unsupported`) and skipped `unsupported` otherwise. `polyIsZero` gives pass. Otherwise `findWitnessPoint([variable], at => polyEval(poly, at).n !== 0n)`: a point gives the fail of the table (k = 0, 1, −1, 2, −2, ...); null gives skipped `inconclusive`.
-3. `roots.allRealsProbe` (numeric, `roots.identity`; `allReals` only). Window `options.domain ?? [-5, 5]` (3.7 "Windows"), points `probePoints({ variables: [variable], count: options.samples ?? DEFAULT_SAMPLES, window }, seed, 'roots.allRealsProbe')`. For each point in order: v = f(x). If v is not finite, `nonFiniteCause(F, { vars: { [variable]: x }, angleUnit })`: `domain` or `pole` fails at once (structural; a pole is proved exactly, Step A2); `overflow` and `unresolved` drop the point. If `!isClean(v)` drop it. Else the point is clean: if abs(v) > 1e3·resScale(x) and `excludesZero(evalInterval(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit }))`, fail at once (interval route); else if abs(v) > passTol(x) or `underflowsAnywhere(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit })`, remember "exceeded" (that probe is no evidence for the pass, ruling 30: `exp(-x-30) = 0` has abs(F) = T at every probe). After the loop: fewer than `MIN_CLEAN_SAMPLES` clean points gives skipped `insufficient-samples`; "exceeded" gives skipped `inconclusive`; F calling `floor`, `ceil` or `round` gives skipped `inconclusive` (3.7 "Non-analytic functions"); otherwise pass. `samples` (outcome field and param) is the clean count.
+3. `roots.allRealsProbe` (numeric, `roots.identity`; `allReals` only). Window `options.domain ?? [-5, 5]` (3.7 "Windows"), points `probePoints({ variables: [variable], count: options.samples ?? DEFAULT_SAMPLES, window }, seed, 'roots.allRealsProbe')`. For each point in order: v = f(x). If v is not finite, `nonFiniteCause(F, { vars: { [variable]: x }, angleUnit })`: `domain` or `pole` fails at once (structural; a pole is proved exactly, Step A2); `overflow` and `unresolved` drop the point. If `!isClean(v)` drop it. Else the point is clean: if abs(v) > 1e3·resScale(x) and `excludesZero(evalInterval(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit }))`, fail at once (interval route); else if the probe does not pass by the pass tolerance of contract 8 (abs(v) ≤ passTol(x) with passTol finite, the point enclosure within ±passTol(x) (controller ruling 35), and no `underflowsAnywhere(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit })`), remember "exceeded" (that probe is no evidence for the pass, ruling 30: `exp(-x-30) = 0` has abs(F) = T at every probe; ruling 35: `sin(x + 10^20 - 10^20) = 0` rounds to F = 0 at every probe while its enclosures are wide). After the loop: fewer than `MIN_CLEAN_SAMPLES` clean points gives skipped `insufficient-samples`; "exceeded" gives skipped `inconclusive`; F calling `floor`, `ceil` or `round` gives skipped `inconclusive` (3.7 "Non-analytic functions"); otherwise pass. `samples` (outcome field and param) is the clean count.
 4. `roots.substitute` (numeric, `roots.members`; `set` only). An empty claim gives skipped `unsupported` (D). F not polynomial with any complex claim gives skipped `unsupported` (3.6.1), or `too-large` when `ctx.polyReason === 'too-large'` (ruling 32). For each claim in order, decide pass, fail or undecided:
    - a non-finite real claim or complex part is undecided (D; `roots.finite` already failed it);
-   - real r: "(i) Structural: fail if F is not finite at r because of a domain error or a pole (an overflow ... leaves this claim undecided)": `nonFiniteCause` `domain` or `pole` fails (a pole is proved exactly, Step A2), `overflow` and `unresolved` leave the claim undecided (ruling 31). (ii) Pass if abs(F(r)) ≤ passTol(r) and `!underflowsAnywhere(ctx.F, { vars: { [ctx.variable]: r }, angleUnit: ctx.angleUnit })` (ruling 30: no floor, and no underflow anywhere in F's evaluation at r). "(iii) Pass if F(r − h) and F(r + h) are finite with opposite signs and abs(F) grows away from r: max(abs F(r − h), abs F(r + h)) ≤ min(abs F(r − 4h), abs F(r + 4h)). (iv) Fail if abs(F(r)) > 1e3·tol(r) and the `evalInterval` enclosure of F at r excludes 0 ... (v) Otherwise the claim is undecided", where tol(r) of (iv) is resScale(r), the residual scale with its floor of 1 (controller ruling 21) (the enclosure in (i) and (iv) is `evalInterval(ctx.F, { vars: { [ctx.variable]: r }, angleUnit: ctx.angleUnit })`). A simple root at an inexact float passes by (iii) (`sin(x) = 0` at `Math.PI`: abs(F) = T = 1.2e-16 misses (ii), the sign change passes); an even-multiplicity root at an inexact float that neither rule reaches is undecided, which C1 allows;
-   - complex z = (re, im) with polynomial F: w = `complexHorner(dense, z)`; pass if `Math.hypot(w.re, w.im)` ≤ 1e-9·Σ abs(aᵢ)·abs(z)ⁱ, with no floor (ruling 30), and every term abs(aᵢ)·abs(z)ⁱ with aᵢ ≠ 0 and i ≥ 1 is exactly 0 only when z = 0 and otherwise at least 2^−1022 (controller ruling 22: for `x^2 = 0` claimed 1e-200·i both sides underflow to 0, and 0 ≤ 0 would pass) (with `abs(z) = Math.hypot(re, im)` and abs(aᵢ) from `toNumber`), and `Number.isFinite(Math.hypot(w.re, w.im))` and the term sum Σ abs(aᵢ)·abs(z)ⁱ is finite (ruling 32: `complexHorner` returns NaN components when a coefficient or an intermediate of its float evaluation is not finite, and Infinity ≤ Infinity must never pass); otherwise undecided.
+   - real r: "(i) Structural: fail if F is not finite at r because of a domain error or a pole (an overflow ... leaves this claim undecided)": `nonFiniteCause` `domain` or `pole` fails (a pole is proved exactly, Step A2), `overflow` and `unresolved` leave the claim undecided (ruling 31). (ii) Pass if abs(F(r)) ≤ passTol(r) (finite), the point enclosure of F at r is finite and within ±passTol(r) (controller ruling 35), and `!underflowsAnywhere(ctx.F, { vars: { [ctx.variable]: r }, angleUnit: ctx.angleUnit })` (ruling 30: no floor, and no underflow anywhere in F's evaluation at r). "(iii) Pass if F(r − h) and F(r + h) are finite with opposite signs and abs(F) grows away from r: max(abs F(r − h), abs F(r + h)) ≤ min(abs F(r − 4h), abs F(r + 4h))", and F is certified continuous on the cell X = [r − 4h, r + 4h] (controller ruling 34): F calls none of `floor`, `ceil`, `round`, `factorial`, `nCr`, `nPr` (the discontinuous members of the `MathFunction` union, `parser/ast.ts`; module constant `DISCONTINUOUS_FUNCTIONS`) and has no `%` operator, and `evalInterval` with the variable bound to X is finite (not NaN) at every node of F, walked iteratively (an argument enclosure partly outside a domain, a divisor meeting 0 and a tangent argument meeting a pole all give an infinite enclosure). A whole-F enclosure is not enough: `floor(x) - 0.5` over a cell around 1 is [−0.5, 0.5] and `atan(1/(x-1)) + 2*(x-1)` is bounded around 1, yet both jump there and have no root. "(iv) Fail if abs(F(r)) > 1e3·tol(r) and the `evalInterval` enclosure of F at r excludes 0", and the enclosure of F with the variable bound to [r − h, r + h] excludes 0 or is not finite (controller ruling 36: with a root within h, as the solver's −9.499999999227446 for `sin(10^10*x) = 0` 3.1e-13 from one, the claim is undecided; the non-finite branch keeps 2.1 row 4, whose cell holds tan's pole). "(v) Otherwise the claim is undecided", where tol(r) of (iv) is resScale(r), the residual scale with its floor of 1 (controller ruling 21) (the point enclosure in (i), (ii) and (iv) is `evalInterval(ctx.F, { vars: { [ctx.variable]: r }, angleUnit: ctx.angleUnit })`). A simple root at an inexact float passes by (iii) (`sin(x) = 0` at `Math.PI`: abs(F) = T = 1.2e-16 misses (ii), the certified sign change passes; `sin(x) = 0` at 0 has F = T = 0 but the point enclosure ±1e-323, wider than passTol = 0, so it too passes by (iii); `ln(1 + x) = 0` at 1e-17 likewise passes by (iii), its true root 0 lying within h); an even-multiplicity root at an inexact float that neither rule reaches is undecided, which C1 allows;
+   - complex z = (re, im) with polynomial F: w = `complexHorner(dense, z)`; pass if `Math.hypot(w.re, w.im)` ≤ `(options.tolerance ?? 1e-9)`·Σ abs(aᵢ)·abs(z)ⁱ (controller ruling 37), with no floor (ruling 30), and every term abs(aᵢ)·abs(z)ⁱ with aᵢ ≠ 0 and i ≥ 1 is exactly 0 only when z = 0 and otherwise at least 2^−1022 (controller ruling 22: for `x^2 = 0` claimed 1e-200·i both sides underflow to 0, and 0 ≤ 0 would pass) (with `abs(z) = Math.hypot(re, im)` and abs(aᵢ) from `toNumber`), and `Number.isFinite(Math.hypot(w.re, w.im))` and the term sum Σ abs(aᵢ)·abs(z)ⁱ is finite (ruling 32: `complexHorner` returns NaN components when a coefficient or an intermediate of its float evaluation is not finite, and Infinity ≤ Infinity must never pass); otherwise undecided.
    The first failing claim makes the check fail with its witness (rule 3 of 3.5); otherwise any undecided claim makes it skipped `inconclusive`; otherwise pass.
 
 - [ ] **Step 1: Failing tests.** Create `packages/math-engine/src/verify/roots.test.ts`. Every call passes `now: () => 0` (P6).
@@ -4837,12 +4837,16 @@ import { claimKindLabel, type RootsClaim, rootsClaimFromSolveResult, verifyRoots
 import type { CheckId, CheckOutcome, Receipt } from './types';
 
 const OPTS = { now: () => 0 } as const;
-const set = (values: ReadonlyArray<number | { real: number; imag: number }>, complete: boolean): RootsClaim => ({
+const set = (
+  values: ReadonlyArray<number | { real: number; imag: number }>,
+  complete: boolean,
+): RootsClaim => ({
   kind: 'set',
   roots: values.map((value) => ({ value })),
   complete,
 });
-const check = (r: Receipt, id: CheckId): CheckOutcome | undefined => r.checks.find((c) => c.checkId === id);
+const check = (r: Receipt, id: CheckId): CheckOutcome | undefined =>
+  r.checks.find((c) => c.checkId === id);
 const status = (r: Receipt, id: CheckId) => check(r, id)?.status;
 const reason = (r: Receipt, id: CheckId) => {
   const c = check(r, id);
@@ -4858,7 +4862,11 @@ describe('rootsClaimFromSolveResult (the claim is what solve() states)', () => {
     // A test file may import the solver (the import fence of Task 12 scans non-test files only).
     expect(rootsClaimFromSolveResult(solve('x - x', 'x'))).toStrictEqual({ kind: 'allReals' });
     expect(rootsClaimFromSolveResult(solve('x - x + 3', 'x'))).toStrictEqual({ kind: 'none' });
-    expect(rootsClaimFromSolveResult(solve('e^x = -1', 'x'))).toStrictEqual({ kind: 'set', roots: [], complete: false });
+    expect(rootsClaimFromSolveResult(solve('e^x = -1', 'x'))).toStrictEqual({
+      kind: 'set',
+      roots: [],
+      complete: false,
+    });
     expect(rootsClaimFromSolveResult(solve('x^2 + 1 = 0', 'x'))).toStrictEqual({
       kind: 'set',
       roots: [
@@ -4867,7 +4875,9 @@ describe('rootsClaimFromSolveResult (the claim is what solve() states)', () => {
       ],
       complete: true,
     });
-    expect(rootsClaimFromSolveResult({ kind: 'set', roots: [{ value: 2 }], complete: false })).toStrictEqual({
+    expect(
+      rootsClaimFromSolveResult({ kind: 'set', roots: [{ value: 2 }], complete: false }),
+    ).toStrictEqual({
       kind: 'set',
       roots: [{ value: 2 }],
       complete: false,
@@ -4897,18 +4907,40 @@ describe('verifyRoots: the receipt envelope', () => {
   });
 
   it('writes the claim text per kind', () => {
-    expect(verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', set([0, 1, 2], true), OPTS).claim).toBe('x = 0, 1, 2 (all real solutions)');
-    expect(verifyRoots('x^2 + 1 = 0', 'x', set([{ real: 0, imag: 1 }, { real: 0, imag: -1 }], true), OPTS).claim).toBe(
-      'x = 1i, -1i (all solutions, complex included)',
+    expect(verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', set([0, 1, 2], true), OPTS).claim).toBe(
+      'x = 0, 1, 2 (all real solutions)',
     );
-    expect(verifyRoots('sin(x) = 0', 'x', set([0], false), OPTS).claim).toBe('x = 0 (solutions found)');
-    expect(verifyRoots('e^x = -1', 'x', set([], false), OPTS).claim).toBe('x: none found (solutions found)');
+    expect(
+      verifyRoots(
+        'x^2 + 1 = 0',
+        'x',
+        set(
+          [
+            { real: 0, imag: 1 },
+            { real: 0, imag: -1 },
+          ],
+          true,
+        ),
+        OPTS,
+      ).claim,
+    ).toBe('x = 1i, -1i (all solutions, complex included)');
+    expect(verifyRoots('sin(x) = 0', 'x', set([0], false), OPTS).claim).toBe(
+      'x = 0 (solutions found)',
+    );
+    expect(verifyRoots('e^x = -1', 'x', set([], false), OPTS).claim).toBe(
+      'x: none found (solutions found)',
+    );
     expect(verifyRoots('x^2 + 1 = 0', 'x', { kind: 'none' }, OPTS).claim).toBe('no real solution');
   });
 
   it('records the assumptions in ASSUMPTION_IDS order', () => {
     const tan = verifyRoots('tan(x) = 0', 'x', set([-Math.PI / 2, Math.PI / 2], false), OPTS);
-    expect(tan.assumptions.map((a) => a.id)).toEqual(['angle.radians', 'domain.real', 'precision.float64', 'claim.some']);
+    expect(tan.assumptions.map((a) => a.id)).toEqual([
+      'angle.radians',
+      'domain.real',
+      'precision.float64',
+      'claim.some',
+    ]);
     const cubic = verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', { kind: 'allReals' }, OPTS);
     expect(cubic.assumptions.map((a) => a.id)).toEqual(['domain.real', 'precision.float64']);
     const log = verifyRoots('log(x) = 0', 'x', set([1], false), OPTS);
@@ -4920,7 +4952,12 @@ describe('verifyRoots: the 3.6.1 rows decided by steps 1 to 4', () => {
   it('refutes the pre-fix cubic allReals output by identicallyZero at x = -1 (me-core-01)', () => {
     const r = verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', { kind: 'allReals' }, OPTS);
     expect(r.verdict).toBe('refuted');
-    expect(witness(r, 'roots.identicallyZero')).toEqual({ kind: 'point', at: { x: -1 }, expected: '0', actual: '-6' });
+    expect(witness(r, 'roots.identicallyZero')).toEqual({
+      kind: 'point',
+      at: { x: -1 },
+      expected: '0',
+      actual: '-6',
+    });
     expect(check(r, 'roots.identicallyZero')?.params).toEqual({ x: '-1', actual: '-6' });
     expect(status(r, 'roots.allRealsProbe')).toBe('fail');
     expect(r.obligations).toEqual([
@@ -4932,7 +4969,11 @@ describe('verifyRoots: the 3.6.1 rows decided by steps 1 to 4', () => {
   it('refutes ln(x) = 0 claimed [NaN] by roots.finite (me-core-02)', () => {
     const r = verifyRoots('ln(x) = 0', 'x', set([Number.NaN], false), OPTS);
     expect(r.verdict).toBe('refuted');
-    expect(witness(r, 'roots.finite')).toEqual({ kind: 'value', expected: 'a finite number', actual: 'NaN' });
+    expect(witness(r, 'roots.finite')).toEqual({
+      kind: 'value',
+      expected: 'a finite number',
+      actual: 'NaN',
+    });
     expect(check(r, 'roots.finite')?.params).toEqual({ count: 1, value: 'NaN' });
     expect(reason(r, 'roots.substitute')).toBe('inconclusive');
   });
@@ -5007,6 +5048,24 @@ describe('verifyRoots: Review Focus inputs', () => {
       },
     ]);
     expect(r.assumptions.map((a) => a.id)).toEqual(['domain.real']);
+    // Ruling 37 (M7, M9): a variable that is not a plain symbol, and empty input, read as a parse error.
+    for (const [equation, variable] of [
+      ['x^2 = 1', '\\theta'],
+      ['x^2 = 1', '{x}'],
+      ['', 'x'],
+      ['   ', 'x'],
+    ] as const) {
+      const bad = verifyRoots(equation, variable, set([1, -1], true), OPTS);
+      expect([equation, variable, bad.verdict, bad.readAs]).toEqual([
+        equation,
+        variable,
+        'unverified',
+        equation,
+      ]);
+      expect(bad.checks.map((c) => [c.checkId, c.status === 'skipped' && c.reason])).toEqual([
+        ['roots.finite', 'unsupported'],
+      ]);
+    }
   });
 
   it('a second free variable skips everything but roots.finite (Review Focus 1)', () => {
@@ -5059,6 +5118,10 @@ describe('verifyRoots: revision rulings 30 to 32', () => {
       expect([equation, overflow.verdict]).toEqual([equation, 'unverified']);
       expect(reason(overflow, 'roots.substitute')).toBe('inconclusive');
     }
+    // Ruling 37 (M4): a term sum that overflows to Infinity is no pass tolerance (F = 5 at 1).
+    const sumOverflow = verifyRoots('1.7e308*x - 1.7e308*x + 5 = 0', 'x', set([1], false), OPTS);
+    expect(sumOverflow.verdict).toBe('unverified');
+    expect(reason(sumOverflow, 'roots.substitute')).toBe('inconclusive');
   });
 
   it('never refutes where only the float divisor is 0, and still refutes a proved pole (ruling 31, 2.1 row 43)', () => {
@@ -5068,11 +5131,20 @@ describe('verifyRoots: revision rulings 30 to 32', () => {
       ['1/ln(1 + exp(-1/x^2)) = 0', 0.1],
     ] as const) {
       const r = verifyRoots(equation, 'x', set([at], false), OPTS);
-      expect([equation, r.verdict, reason(r, 'roots.substitute')]).toEqual([equation, 'unverified', 'inconclusive']);
+      expect([equation, r.verdict, reason(r, 'roots.substitute')]).toEqual([
+        equation,
+        'unverified',
+        'inconclusive',
+      ]);
     }
     const pole = verifyRoots('1/(x-1) = 0', 'x', set([1], false), OPTS);
     expect(pole.verdict).toBe('refuted');
-    expect(witness(pole, 'roots.substitute')).toEqual({ kind: 'point', at: { x: 1 }, expected: '0', actual: 'undefined' });
+    expect(witness(pole, 'roots.substitute')).toEqual({
+      kind: 'point',
+      at: { x: 1 },
+      expected: '0',
+      actual: 'undefined',
+    });
   });
 
   it('skips an F over 1024 nodes as too-large at entry and reads a polynomial size cap as too-large (ruling 32)', () => {
@@ -5083,24 +5155,118 @@ describe('verifyRoots: revision rulings 30 to 32', () => {
     expect(big.checks.length).toBeGreaterThan(0);
     expect(big.checks.every((c) => c.status === 'skipped' && c.reason === 'too-large')).toBe(true);
     expect(check(big, 'roots.finite')?.params).toEqual({ count: 1 });
-    expect(status(verifyRoots(`${sum(511)} = 0`, 'x', set([0], false), OPTS), 'roots.finite')).toBe('pass'); // 1023 nodes
+    expect(status(verifyRoots(`${sum(511)} = 0`, 'x', set([0], false), OPTS), 'roots.finite')).toBe(
+      'pass',
+    ); // 1023 nodes
     const capped = verifyRoots('10^-22*x - 10^-22*x = 0', 'x', { kind: 'allReals' }, OPTS); // a 74-bit denominator
     expect(reason(capped, 'roots.identicallyZero')).toBe('too-large');
   });
 
-  it('skips every check as unsupported when the tolerance is not a finite positive number (ruling 32)', () => {
-    for (const tolerance of [Number.NaN, 0, -1e-9, Number.POSITIVE_INFINITY]) {
+  it('skips every check as unsupported when the tolerance is not a finite positive number at most 1e-6, or the domain is not a finite window (rulings 32, 37)', () => {
+    for (const tolerance of [Number.NaN, 0, -1e-9, Number.POSITIVE_INFINITY, 1e-5]) {
       const r = verifyRoots('x^2 = 1', 'x', set([1, -1], true), { ...OPTS, tolerance });
       expect(r.verdict).toBe('unverified');
-      expect(r.checks.every((c) => c.status === 'skipped' && c.reason === 'unsupported')).toBe(true);
+      expect(r.checks.every((c) => c.status === 'skipped' && c.reason === 'unsupported')).toBe(
+        true,
+      );
       expect(check(r, 'roots.finite')?.params).toEqual({ count: 2 });
     }
-    expect(status(verifyRoots('x^2 = 1', 'x', set([1, -1], true), { ...OPTS, tolerance: 1e-6 }), 'roots.substitute')).toBe('pass');
+    const loose = verifyRoots('x^2 = 1', 'x', set([1, -1], true), { ...OPTS, tolerance: 1e-6 });
+    expect(status(loose, 'roots.substitute')).toBe('pass');
+    // Ruling 37 (M5): a given tolerance is shown on the checks it governs.
+    expect(check(loose, 'roots.substitute')?.params).toEqual({ count: 2, tolerance: '0.000001' });
+    const probe = verifyRoots(
+      '2x - 2x = 0',
+      'x',
+      { kind: 'allReals' },
+      { ...OPTS, tolerance: 1e-6 },
+    );
+    expect(check(probe, 'roots.allRealsProbe')?.params).toEqual({
+      samples: 24,
+      lo: '-5',
+      hi: '5',
+      tolerance: '0.000001',
+    });
+    // Ruling 37 (M6): the complex pass uses the given tolerance (residual about 2e-7, term sum 2).
+    const near = set([{ real: 1e-7, imag: 1 }], false);
+    expect(reason(verifyRoots('x^2 + 1 = 0', 'x', near, OPTS), 'roots.substitute')).toBe(
+      'inconclusive',
+    );
+    expect(
+      status(
+        verifyRoots('x^2 + 1 = 0', 'x', near, { ...OPTS, tolerance: 1e-6 }),
+        'roots.substitute',
+      ),
+    ).toBe('pass');
+    // Ruling 37 (M8): the probe window must be finite with lo < hi and a finite width.
+    for (const domain of [
+      [-1.7e308, 1.7e308],
+      [1, 0],
+      [Number.NaN, 1],
+      [0, Number.POSITIVE_INFINITY],
+    ] as const) {
+      const r = verifyRoots('2x - 2x = 0', 'x', { kind: 'allReals' }, { ...OPTS, domain });
+      expect([domain, r.verdict]).toEqual([domain, 'unverified']);
+      expect(r.checks.every((c) => c.status === 'skipped' && c.reason === 'unsupported')).toBe(
+        true,
+      );
+    }
+  });
+});
+
+describe('verifyRoots: rulings 34 to 36', () => {
+  it('never checks a sign change across a jump or a pole: rule (iii) needs a continuity certificate (ruling 34)', () => {
+    const justAbove1 = 1.0000000000000002;
+    for (const [equation, at] of [
+      ['floor(x) - 0.5 = 0', 1],
+      ['round(x) - 0.5 = 0', 0.5],
+      ['ceil(x) - 0.5 = 0', 0],
+      ['abs(x-1)/(x-1) = 0', justAbove1],
+      ['(x-1)/abs(x-1) = 0', justAbove1],
+      ['sqrt((x-1)^2)/(x-1) + (x-1) = 0', justAbove1],
+      ['atan(1/(x-1)) + 2*(x-1) = 0', justAbove1],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', set([at], false), OPTS);
+      expect([equation, r.verdict]).not.toEqual([equation, 'checked']);
+    }
+    // A simple root of a continuous F still passes by (iii): F = T = 1.2e-16 at the float pi.
+    expect(
+      status(verifyRoots('sin(x) = 0', 'x', set([Math.PI], false), OPTS), 'roots.substitute'),
+    ).toBe('pass');
+  });
+
+  it('never checks a residual whose point enclosure exceeds the pass tolerance (ruling 35)', () => {
+    for (const [equation, claim] of [
+      ['2*(x + 10^20 - 10^20) = 0', set([5000], false)],
+      ['sin(x + 10^20 - 10^20) = 0', set([3], false)],
+      ['sin(x + 10^20 - 10^20) = 0', { kind: 'allReals' }],
+      ['exp(x + 10^20 - 10^20) = 1', { kind: 'allReals' }],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', claim, OPTS);
+      expect([equation, r.verdict]).not.toEqual([equation, 'checked']);
+      expect([equation, r.verdict]).not.toEqual([equation, 'proved']);
+    }
+    // Ruling 29 revised: F = T = 0 in float at 1e-17 but the enclosure is wider, so (ii) no longer
+    // passes; the true root 0 lies within h and F is continuous there, so (iii) passes instead.
+    expect(
+      status(verifyRoots('ln(1 + x) = 0', 'x', set([1e-17], false), OPTS), 'roots.substitute'),
+    ).toBe('pass');
+  });
+
+  it('refutes by rule (iv) only when no root is within h, or a pole is (ruling 36)', () => {
+    // The solver's root of sin(10^10*x) = 0, 3.1e-13 from a true root: never refuted.
+    const near = verifyRoots('sin(10^10*x) = 0', 'x', set([-9.499999999227446], false), OPTS);
+    expect(near.verdict).not.toBe('refuted');
+    expect(reason(near, 'roots.substitute')).toBe('inconclusive');
+    // 1.41422 is 6e-6 from sqrt(2), far beyond h: still refuted.
+    const far = verifyRoots('x^2 = 2', 'x', set([1.41422], false), OPTS);
+    expect(far.verdict).toBe('refuted');
+    expect(status(far, 'roots.substitute')).toBe('fail');
   });
 });
 ```
 
-Every expectation of this block was derived on 2026-11-17 by a scratch model of steps 3 and 4 over the landed kernels (`C:/Users/alber/.claude-tmp/s1/c2/a1/rederive-output.txt` and `extra-output.txt`): `exp(-x)` at 30 F = T = 9.36e-14, at 1000 F = 0 with an underflowed `exp`; `exp(-1000*x^2) + 1 = 1` at 1 F = 0, T = 2, underflowed; `exp(-x-30) = 0` misses the pass tolerance at all 24 clean probes and never reaches the 1e3 bar; `x^2 = 0` at 1e-200·i has a zero term sum; Task 6's `nonFiniteCause` gives 'pole' for the three divisors that Step A2 turns into 'unresolved'; `10^-22*x - 10^-22*x` has no polynomial (74-bit denominator) and its probe passes, so its verdict is `checked` (not asserted here).
+Every expectation of this block was derived on 2026-11-17 by a scratch model of steps 3 and 4 over the landed kernels (`C:/Users/alber/.claude-tmp/s1/c2/a1/rederive-output.txt` and `extra-output.txt`): `exp(-x)` at 30 F = T = 9.36e-14, at 1000 F = 0 with an underflowed `exp`; `exp(-1000*x^2) + 1 = 1` at 1 F = 0, T = 2, underflowed; `exp(-x-30) = 0` misses the pass tolerance at all 24 clean probes and never reaches the 1e3 bar; `x^2 = 0` at 1e-200·i has a zero term sum; Task 6's `nonFiniteCause` gives 'pole' for the three divisors that Step A2 turns into 'unresolved'; `10^-22*x - 10^-22*x` has no polynomial (74-bit denominator) and its probe passes, so its verdict is `checked` (not asserted here). The block is the committed file after fix round 1 (controller rulings 34 to 37, 2026-11-17; Biome-formatted), whose new rows were re-derived through the real code: the seven ruling-34 repros (`floor(x) - 0.5 = 0` {1}, `round(x) - 0.5 = 0` {0.5}, `ceil(x) - 0.5 = 0` {0}, and `abs(x-1)/(x-1)`, `(x-1)/abs(x-1)`, `sqrt((x-1)^2)/(x-1) + (x-1)`, `atan(1/(x-1)) + 2*(x-1)`, each `= 0` at 1.0000000000000002) were checked by the sign rule and are now unverified, except the three whose cell around 1 is not finite and whose point enclosure excludes 0 (`abs(x-1)/(x-1)`, `(x-1)/abs(x-1)`, `sqrt((x-1)^2)/(x-1) + (x-1)`: F is about ±1 there), which rule (iv) now refutes, correctly; the four ruling-35 repros were checked and are now unverified (`2*(x + 10^20 - 10^20)` at 5000 has F = 0 but the enclosure ±163840; `sin(x + 10^20 - 10^20)` at 3 has the enclosure [−1, 1]); `sin(10^10*x) = 0` at −9.499999999227446 was refuted and is now unverified (ruling 36); `ln(1 + x) = 0` at 1e-17 stays checked, now by the certified sign change (iii) instead of (ii). No row of the 3.6.1 "Expected results" table changes its deciding outcome for `roots.substitute` or `roots.allRealsProbe`.
 
 - [ ] **Step 2: Run, expect RED.** From the repository root (Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`):
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/roots.test.ts`
@@ -5147,10 +5313,10 @@ export { claimKindLabel, rootsClaimFromSolveResult, verifyRoots } from './roots'
 
 - [ ] **Step 5: Verify and commit.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/roots.test.ts`
-  Expected: PASS (exit 0), `Tests  22 passed (22)` (16 for steps 1 to 4 and the Review Focus inputs, 6 for revision rulings 30 to 32).
+  Expected: PASS (exit 0), `Tests  25 passed (25)` (16 for steps 1 to 4 and the Review Focus inputs, 6 for revision rulings 30 to 32, 3 for controller rulings 34 to 36; the ruling-37 minors sit inside existing tests). The whole `verify/` directory (`src/verify`) shows 8 files and 194 tests at this step.
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b` (the package's `typecheck` script: the solution `tsconfig.json` builds `tsconfig.src.json` and `tsconfig.test.json`)
   Expected: exit 0, no output (TypeScript 7.1 exits 2 on a type error).
-  Run: `pnpm.exe exec biome format --write packages/math-engine/src/verify/roots.ts packages/math-engine/src/verify/roots.test.ts packages/math-engine/src/verify/index.ts` (the test code above is written for reading; several lines exceed the repository's Biome `lineWidth` of 100 and the formatter wraps them without changing a token), then `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
+  Run: `pnpm.exe exec biome check --write packages/math-engine/src/verify/roots.ts packages/math-engine/src/verify/roots.test.ts packages/math-engine/src/verify/index.ts` (`check`, not `format`: the formatter alone does not apply `assist/source/organizeImports` to the named imports of the new file, and `biome ci` then reports "Sort the imported names"), then `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
   Expected: exit 0, `Checked <n> files in <t>ms. No fixes applied.`
 
 ```bash
@@ -5172,7 +5338,7 @@ MSG
 **Tier:** judgment (the bisection witness, the claim merging and the digit rule decide Proved; an error here is a false Proved or a false Refuted)
 
 **Interfaces:**
-- Consumes: Task 9 (`RootsContext` with `polyReason`, `PipelineState`, `RootsStep`, `ROOT_STEPS`, h, T, `resScale` (contract 8; steps 5 to 7 never use `passTol`), the entry gates of contract 2a, the params table); Task 2 (`rationalFromNumber`, `exactRational`, `toNumber`, `cmp`, `rat`, `sub`, `add`, `mul`); Task 3 (`formatNumber`, `formatRational`); Task 5 (`containsFunction`, `compileReal`); Task 6 (`evalInterval`, `excludesZero`); Task 8 (`sturmSequence`, `countRealRoots`, `polyGcd`, `denseDivide`, `denseDerivative`, `denseDegree`, `denseEval`, `maxCoefficientBits`, `STURM_MAX_DEGREE`, `STURM_MAX_BITS`); Task 1 (`MIN_CLEAN_SAMPLES`); Task 4 (`isClean`); Task 2 also `div` (the exact Cauchy bound of step 6 rule 2 and the step-7 window).
+- Consumes: Task 9 (`RootsContext` with `polyReason`, `PipelineState`, `RootsStep`, `ROOT_STEPS`, h, T, `resScale` (contract 8; steps 5 to 7 never use `passTol`), the continuity certificate `continuousOver(ctx, lo, hi)` and `DISCONTINUOUS_FUNCTIONS` (step 4 (iii), controller ruling 34; internal to `roots.ts`), the entry gates of contract 2a, the params table); Task 2 (`rationalFromNumber`, `exactRational`, `toNumber`, `cmp`, `rat`, `sub`, `add`, `mul`); Task 3 (`formatNumber`, `formatRational`); Task 5 (`containsFunction`, `compileReal`); Task 6 (`evalInterval`, `excludesZero`); Task 8 (`sturmSequence`, `countRealRoots`, `polyGcd`, `denseDivide`, `denseDerivative`, `denseDegree`, `denseEval`, `maxCoefficientBits`, `STURM_MAX_DEGREE`, `STURM_MAX_BITS`); Task 1 (`MIN_CLEAN_SAMPLES`); Task 4 (`isClean`); Task 2 also `div` (the exact Cauchy bound of step 6 rule 2 and the step-7 window).
 - Produces (used by Task 11 to 13, Task 17 and Plan 3): `Receipt.certifiedRoots` filled per the rules below; additive export `certifiedDecimal(lo: Rational, hi: Rational): string` (not in the barrel).
 
 **Shared rules for steps 5 to 7.**
@@ -5195,7 +5361,7 @@ Params always `{ roots: N, claims: R }` (`{ roots: 0, claims: R }` when skipped 
 
 **Step 7, `roots.signScan`** (numeric, `roots.complete`). Emitted only for `set` with `complete: true` or `none`, and only when step 6 was skipped `unsupported` because F is not univariate polynomial, or skipped `too-large` (3.6.1: "runs only when step 6 cannot"). Its `applies` is decided statically, so a budget skip never changes it: the claim kind matches and (`ctx.dense === null`, or the degree exceeds `STURM_MAX_DEGREE`, or `sturmSequence(dense, STURM_MAX_BITS)` is null); when the budget runs out before step 6, step 7 is emitted as skipped `budget` exactly when it applies. Window D (3.6.1): the Cauchy bound [−B, B] for polynomial F; otherwise [−10, 10], widened to [−1.1·m, 1.1·m] when the largest claimed absolute real root m exceeds 10; `options.domain` overrides (3.7). Record the assumption `domain.window` with `{ lo: formatNumber(lo), hi: formatNumber(hi) }`.
 1. Evaluate F at the 2001 points xᵢ = lo + i·(hi − lo)/2000 with `ctx.f`. Fewer than `MIN_CLEAN_SAMPLES` clean values: skipped `insufficient-samples`.
-2. For each neighbour pair (a, b) of clean values with strictly opposite signs and no real claim in [a − h(a), b + h(b)]: it is certified when F calls none of `floor`, `ceil`, `round` and contains no `%` operator, abs(F(a)) > 1e3·resScale(a) and abs(F(b)) > 1e3·resScale(b) (the residual scale, never the pass tolerance: controller ruling 21), the cell enclosure `evalInterval(F, { vars: { [variable]: { lo: a, hi: b } }, angleUnit })` has finite ends, and the point enclosures at a and at b exclude 0 with opposite signs. The first certified pair fails with witness `bracket` `{ variable, lo: a, hi: b, fLo: formatNumber(F(a)), fHi: formatNumber(F(b)) }`, params add `a`, `b`. An uncertified pair is ignored when abs(F) rises toward the gap from both sides (abs F(x₍ᵢ₋₁₎) < abs F(a) and abs F(x₍ᵢ₊₂₎) < abs F(b), both clean), and otherwise marks the scan inconclusive.
+2. For each neighbour pair (a, b) of clean values with strictly opposite signs and no real claim in [a − h(a), b + h(b)]: it is certified when abs(F(a)) > 1e3·resScale(a) and abs(F(b)) > 1e3·resScale(b) (the residual scale, never the pass tolerance: controller ruling 21), F is certified continuous on the cell [a, b] by Task 9's continuity certificate `continuousOver(ctx, a, b)` (controller ruling 34: F calls none of `DISCONTINUOUS_FUNCTIONS` (`floor`, `ceil`, `round`, `factorial`, `nCr`, `nPr`) and has no `%`, and every node's enclosure with the variable bound to [a, b] is finite and not NaN; a finite whole-F cell enclosure is not enough, since `atan(1/(x-1)) + 2*(x-1)` is bounded across its jump at 1 and has no root), and the point enclosures at a and at b exclude 0 with opposite signs. The first certified pair fails with witness `bracket` `{ variable, lo: a, hi: b, fLo: formatNumber(F(a)), fHi: formatNumber(F(b)) }`, params add `a`, `b`. An uncertified pair is ignored when abs(F) rises toward the gap from both sides (abs F(x₍ᵢ₋₁₎) < abs F(a) and abs F(x₍ᵢ₊₂₎) < abs F(b), both clean), and otherwise marks the scan inconclusive.
 2a. A clean grid point xᵢ with abs(F(xᵢ)) ≤ resScale(xᵢ) (spec-delta 25 writes 1e-9·max(1, T(xᵢ)); they agree unless `options.tolerance` is set; an inconclusive trigger keeps the floor, controller ruling 21) and no real claim within Δ + h(xᵢ) of it (Δ = (hi − lo)/2000, the grid step) marks the scan inconclusive; it never fails. (A zero that lands exactly on a grid point gives no strictly opposite pair for rule 2 and, when F changes sign across it, no minimum without a sign change for rule 3: for `x^25 - x = 0` on [−2, 2] the point x₅₀₀ is exactly −1 with F = 0, and without this rule the scan would pass with −1 unclaimed.)
 3. For each interior i where abs F(xᵢ) ≤ both clean neighbours and the neighbours do not change sign: refine abs F by 30 golden-section steps on [xᵢ₋₁, xᵢ₊₁]; if the minimum is ≤ 1e-9·max(1, T(x*)) (the residual scale) and no real claim lies within 1e-6·max(1, abs(x*)), mark the scan inconclusive (3.6.1 (b)).
 4. If marked: skipped `inconclusive`. Else, F not polynomial (`ctx.poly === null`, whatever `ctx.polyReason`: `too-large` only names why the polynomial was not built, and `x^(2^-70)` reads `too-large` without being a polynomial, so a decision "F is a polynomial" never reads `polyReason`): skipped `inconclusive` (3.6.1 (c): "can fail but never pass"). Else pass. Params `{ samples: cleanCount, lo, hi }`; the outcome's `samples` is the clean count.
@@ -5364,6 +5530,14 @@ describe('verifyRoots: the 3.6.1 rows decided by steps 5 to 7', () => {
     expect(r.assumptions.map((a) => a.id)).toContain('domain.window');
   });
 
+  it('never refutes atan(1/(x-1)) + 2*(x-1) = 0 claimed none: a jump is no root (controller ruling 34)', () => {
+    // F is bounded across its jump at 1 and has no real root; only a continuity certificate over the
+    // cell (every node finite: 1/(x - 1) is not) keeps the sign change there from refuting.
+    const r = verifyRoots('atan(1/(x-1)) + 2*(x-1) = 0', 'x', { kind: 'none' }, OPTS);
+    expect(r.verdict).not.toBe('refuted');
+    expect(reason(r, 'roots.signScan')).toBe('inconclusive');
+  });
+
   it('proves none for x^2 + 1 = 0 and refutes none for x^2 - 1 = 0', () => {
     expect(verifyRoots('x^2 + 1 = 0', 'x', { kind: 'none' }, OPTS).verdict).toBe('proved');
     const r = verifyRoots('x^2 - 1 = 0', 'x', { kind: 'none' }, OPTS);
@@ -5437,13 +5611,13 @@ Notes the implementer must not "fix" in the tests: the cubic's `0` claim has the
 
 - [ ] **Step 2: Run, expect RED.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/roots.test.ts`
-  Expected: FAIL (exit 1) in a single run. The 22 Task 9 tests pass. The `certifiedDecimal` test fails with `TypeError: certifiedDecimal is not a function` (Vitest inlines source modules, so a missing named export reads as undefined; there is no SyntaxError). The new `verifyRoots` rows fail their assertions because `roots.exactIsolation`, `roots.sturmCount` and `roots.signScan` are absent from the receipts (status undefined) and `certifiedRoots` is undefined. A row whose assertions all hold before Task 10 (for example a `refuted` verdict already reached by `roots.substitute`) may pass; the summary reads `Tests  <f> failed | <p> passed (43)` with f ≥ 1.
+  Expected: FAIL (exit 1) in a single run. The 25 Task 9 tests pass. The `certifiedDecimal` test fails with `TypeError: certifiedDecimal is not a function` (Vitest inlines source modules, so a missing named export reads as undefined; there is no SyntaxError). The new `verifyRoots` rows fail their assertions because `roots.exactIsolation`, `roots.sturmCount` and `roots.signScan` are absent from the receipts (status undefined) and `certifiedRoots` is undefined. A row whose assertions all hold before Task 10 (for example a `refuted` verdict already reached by `roots.substitute`) may pass; the summary reads `Tests  <f> failed | <p> passed (47)` with f ≥ 1.
 
 - [ ] **Step 3: Implement** steps 5 to 7, `certifiedRoots` and `certifiedDecimal` by the rules above, inserting the three steps into `ROOT_STEPS` after `substituteStep` in the order exactIsolation, sturmCount, signScan. The obligations of Task 9 do not change.
 
 - [ ] **Step 4: Verify and commit.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/roots.test.ts`
-  Expected: PASS (exit 0), `Tests  43 passed (43)` (22 from Task 9, 21 here).
+  Expected: PASS (exit 0), `Tests  47 passed (47)` (25 from Task 9, 22 here).
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b`
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome format --write packages/math-engine/src/verify/roots.ts packages/math-engine/src/verify/roots.test.ts`, then `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
@@ -7928,7 +8102,7 @@ Re-filled on 2026-11-17 for the revised plan (slices p1 to p6 after the wave C a
 |---|---|
 | 0.3 moving tree | Global Constraint 1; every task re-reads its files |
 | 6.1 acceptance 1: `verifyRoots` resolves from `apps/web` | 1 (source `exports` entry), 14 Step 4 (web typecheck; no engine build exists), 15 (glyph-coverage imports it at run time) |
-| 6.1 acceptance 2: every 3.6.1 row; the 2026-11-16 solver double and triple roots proved with 1.000000, 1.000000, −5.00; S1 rows of 2.1 | 9, 10 (`roots.test.ts`, 43 tests), 11 (`S1_FIXTURE_CALLS`, 29 calls) |
+| 6.1 acceptance 2: every 3.6.1 row; the 2026-11-16 solver double and triple roots proved with 1.000000, 1.000000, −5.00; S1 rows of 2.1 | 9, 10 (`roots.test.ts`, 47 tests), 11 (`S1_FIXTURE_CALLS`, 29 calls) |
 | 6.1 acceptance 3: `MUST_REFUTE` rows refuted, witnesses reproduce | 11 |
 | 6.1 acceptance 4: corpus guard | 13 |
 | 6.1 acceptance 5: import fence fails on a forbidden import, demonstrated | 12 (Step 6) |
