@@ -57,8 +57,7 @@ minimumReleaseAgeExclude:
   - '@typescript/typescript-linux-x64@7.1.0-dev.20261116.1'
   - '@typescript/typescript-win32-arm64@7.1.0-dev.20261116.1'
   - '@typescript/typescript-win32-x64@7.1.0-dev.20261116.1'
-  - axe-core@4.14.1
-  - axe-core@4.14.1-canary.e80f6b7
+  - axe-core@4.14.1-canary.e80f6b7 || 4.14.1
   - miniflare@5.20261116.0-beta
   - minimatch@11.0.9
   - next@16.5.0-canary.53
@@ -66,10 +65,11 @@ minimumReleaseAgeExclude:
   - playwright-core@1.66.0-alpha-2026-11-16
   - playwright@1.66.0-alpha-2026-11-16
   - sql-escaper@1.7.0
-  - typed-query-selector@2.12.4
   - typescript@7.1.0-dev.20261116.1
   - workerd@1.20261116.1
   - wrangler@4.163.0
+  - graphql-subscriptions@3.1.0
+  - vite@8.4.0-beta.1
 
 # Force a single React copy (deduplicate the 19.3 canary across all consumers).
 # rxjs: force 8 for @apollo/client (its runtime is rxjs-8-compatible; the <8 peer pin is cosmetic).
@@ -79,10 +79,10 @@ overrides:
   react: '19.3.0-canary-df6aa4ec-20261112'
   react-dom: '19.3.0-canary-df6aa4ec-20261112'
   rxjs: '8.0.0-alpha.14'
-  # graphql 17: force across @apollo/server (peer ^16.11.0) and graphql-subscriptions
-  # (peer ^15.7.2 || ^16.0.0); graphql-ws, graphql-sse, graphql-scalars and @graphql-tools/*
-  # already accept 17. Their code uses graphql's public API, which is 17-compatible
-  # (no @defer in this app).
+  # graphql 17: force across @apollo/server 5.5.2 (peer ^16.11.0), the one consumer whose
+  # range still excludes 17; graphql-subscriptions 3.1.0 (^15.7.2 || ^16.0.0 || ^17.0.0),
+  # graphql-ws, graphql-sse, graphql-scalars and @graphql-tools/* already accept 17. Apollo's
+  # code uses graphql's public API, which is 17-compatible (no @defer in this app).
   graphql: '17.1.0'
 
 # Silence peer-range warnings that strict semver raises for prerelease pins.

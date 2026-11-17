@@ -150,7 +150,7 @@ graph TB
 | 3D Rendering | Three.js | 0.187-line |
 | LaTeX | KaTeX | 0.19 |
 | ORM | Prisma | 8.1 dev |
-| Auth | NextAuth + jose | 5.0 / 6.2 |
+| Auth | NextAuth | 5.0 beta |
 | GraphQL | Apollo Server / Client | 5.5 / 4.4 alpha |
 | GraphQL spec | graphql | 17 |
 | Cache | Upstash Redis | 1.41 |

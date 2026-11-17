@@ -100,9 +100,9 @@ All mutations that modify user-owned resources validate ownership before proceed
 
 **Affected resolvers**: worksheet, folder, forum post, comment, profile.
 
-### JWT Verification
+### Subscription Authentication
 
-WebSocket subscriptions authenticate via JWT tokens passed in the connection `connectionParams`. The token is verified using `jose.jwtVerify()` with the `NEXTAUTH_SECRET` key, ensuring subscriptions cannot be opened without a valid session.
+Subscriptions travel over Server-Sent Events (graphql-sse) at `/api/graphql/stream` (`apps/web/app/api/graphql/stream/route.ts`). Its context factory resolves the NextAuth session with `auth()` for each operation and loads the user, or sets `user: null` when signed out; resolver-level subscription checks (e.g. `userWorksheetsChanged`) reject unauthenticated or cross-user subscriptions.
 
 ### Rate Limiter Security
 

@@ -2,9 +2,10 @@
   "name": "@nextcalc/rate-limiter",
   "version": "1.5.2",
   "private": true,
-  "description": "Rate limiting microservice for NextCalc Pro - enforces API quotas using Cloudflare KV",
+  "description": "Rate limiting microservice for NextCalc Pro - per-identifier sliding-window quotas in a Durable Object",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "wrangler dev --var ALLOWED_ORIGINS:http://localhost:3005",
+    "cf-typegen": "wrangler types --strict-vars=false",
     "deploy": "wrangler deploy",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -4,14 +4,15 @@ import { configDefaults, defineConfig } from 'vitest/config';
 /**
  * Vitest configuration for @nextcalc/web.
  *
- * Vitest runs on Vite 7, whose transform is esbuild, so JSX is compiled with
- * the automatic runtime here (tsconfig keeps `jsx: preserve` for Next.js).
+ * Vitest runs on Vite 8, whose transform is Oxc (the `esbuild` option is
+ * deprecated and ignored), so JSX is compiled with the automatic runtime here
+ * via `oxc.jsx` (tsconfig keeps `jsx: preserve` for Next.js).
  *
  * @see https://vitest.dev/config/
  */
 export default defineConfig({
-  esbuild: {
-    jsx: 'automatic',
+  oxc: {
+    jsx: { runtime: 'automatic' },
   },
   test: {
     // Test environment

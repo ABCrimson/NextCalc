@@ -62,10 +62,10 @@ pnpm --filter @nextcalc/database db:seed
 ### 4. Start Development Server
 
 ```bash
-pnpm dev
+pnpm --filter @nextcalc/web dev
 ```
 
-The GraphQL endpoint is reached through the **web** dev server at http://localhost:3005/api/graphql (served by `apps/web/app/api/graphql/route.ts`, which injects the real NextAuth `auth()` via `createHandler`). This `apps/api` package has no HTTP listener of its own — its `dev` script (`tsx watch src/index.ts`) only watches and re-evaluates the exported route handlers. In development the endpoint serves the **Apollo Sandbox / landing page** (the Apollo Server 5 default).
+The GraphQL endpoint is reached through the **web** dev server at http://localhost:3005/api/graphql (served by `apps/web/app/api/graphql/route.ts`, which injects the real NextAuth `auth()` via `createHandler`). This `apps/api` package has no HTTP listener and no `dev` script of its own; the web dev server compiles its route handlers from source. In development the endpoint serves the **Apollo Sandbox / landing page** (the Apollo Server 5 default).
 
 ## Project Structure
 
@@ -283,14 +283,14 @@ Rate limiting is Redis-backed (Upstash) with a 60-second sliding window. Fails o
 ## Testing
 
 ```bash
-# Run all tests
+# Run all tests once
 pnpm test
 
-# Run with coverage
+# Run once with v8 coverage
 pnpm test:coverage
 
 # Watch mode
-pnpm test --watch
+pnpm test:watch
 ```
 
 ## Database Management

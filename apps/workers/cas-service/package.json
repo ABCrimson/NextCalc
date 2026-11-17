@@ -4,7 +4,8 @@
   "private": true,
   "description": "Computer Algebra System microservice for NextCalc Pro - symbolic math operations on Cloudflare Edge",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "wrangler dev --var ALLOWED_ORIGINS:http://localhost:3005",
+    "cf-typegen": "wrangler types --strict-vars=false",
     "deploy": "wrangler deploy",
     "test": "vitest run",
     "test:watch": "vitest",

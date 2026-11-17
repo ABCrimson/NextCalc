@@ -9,12 +9,13 @@
     }
   },
   "scripts": {
-    "dev": "next dev --turbopack --port 3005",
+    "dev": "next dev --port 3005",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
-    "test": "vitest",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "typecheck": "next typegen && tsc --noEmit",
@@ -36,7 +37,6 @@
     "@sentry/nextjs": "11.13.0",
     "@serwist/next": "10.0.0-preview.14",
     "@tanstack/react-virtual": "3.14.26",
-    "@upstash/redis": "1.41.0",
     "@vercel/analytics": "2.1.0-canary.5",
     "@vercel/speed-insights": "2.1.0",
     "class-variance-authority": "0.7.1",
@@ -90,6 +90,7 @@
     "sharp": "0.35.5",
     "tsx": "4.23.15",
     "typescript": "7.1.0-dev.20261116.1",
+    "vite": "8.4.0-beta.1",
     "vitest": "5.1.0"
   }
 }

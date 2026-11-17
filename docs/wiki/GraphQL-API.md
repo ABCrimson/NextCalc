@@ -10,7 +10,7 @@ The API is served at `/api/graphql` via Apollo Server 5.5 integrated into the Ne
 
 - OAuth providers: Google, GitHub (via NextAuth v5)
 - Session: JWT (HTTP-only cookie, 30-day expiry)
-- WebSocket JWT verification via `jose.jwtVerify()` with NEXTAUTH_SECRET
+- Subscriptions (graphql-sse at `/api/graphql/stream`) resolve the same NextAuth session via `auth()`
 - Queries marked with `@auth` require a valid session
 - IDOR protection: worksheet queries enforce ownership (admin-only cross-user access)
 
@@ -291,16 +291,9 @@ A recursive selection set analyzer calculates depth-weighted complexity scores f
 - **Default limit**: 1000 complexity points per query (`queryComplexityPlugin(1000)`)
 - **Introspection**: Not separately exempt; introspection is only enabled in development
 
-### JWT Verification (WebSocket)
+### Subscription Authentication (SSE)
 
-WebSocket subscriptions authenticate via `jose.jwtVerify()` using the `NEXTAUTH_SECRET` (or `AUTH_SECRET`) as the symmetric key. Invalid or expired tokens do not reject the connection by default — `onConnect` returns `true` and the connection proceeds with an unauthenticated context (`user: null`). The optional require-auth check in `onConnect` is commented out. Resolver-level subscription filters (e.g. `userWorksheetsChanged`) still enforce that `context.user` is present and matches the subscription target.
-
-```typescript
-const { payload } = await jwtVerify(
-  token,
-  new TextEncoder().encode(process.env.NEXTAUTH_SECRET)
-);
-```
+Subscriptions are served over Server-Sent Events by graphql-sse at `/api/graphql/stream` (`apps/web/app/api/graphql/stream/route.ts`); there is no WebSocket transport. The route's `context` factory resolves the NextAuth session with `auth()` for each operation and loads the user from Prisma; a signed-out request gets an unauthenticated context (`user: null`) rather than a rejected stream. Resolver-level subscription checks (e.g. `userWorksheetsChanged`) still enforce that `context.user` is present and matches the subscription target.
 
 ### Error Sanitization
 

@@ -25,7 +25,7 @@ From the repository root:
 pnpm --filter @nextcalc/math-engine wasm:docker
 ```
 
-This runs `docker build -f Dockerfile.wasm -o ./src/wasm/compiled .` in
+This runs `docker build -f wasm.Dockerfile -o ./src/wasm/compiled .` in
 `packages/math-engine`. The image's `builder` stage runs `wasm-build.sh release`
 (the one script that holds the `emcc` invocation); the final `output` stage
 exports only `mpfr.js` and `mpfr.wasm`.
