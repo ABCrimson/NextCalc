@@ -85,7 +85,7 @@ Every path is repository-relative. `V/` abbreviates `packages/math-engine/src/ve
 | `V/interp.ts` | `evalReal`, `evalDual`, `compileReal`, `LOG_SEMANTICS`, `INTERP_CONSTANTS`, `containsFunction`, `Interval`, `InterpContext`, `Dual` (Task 5); `evalInterval`, `nonFiniteCause`, `nextUp`, `nextDown`, `piMultiplesIn`, `excludesZero` (Task 6) | 5, 6 |
 | `V/interp.test.ts` | Conventions, mathjs oracle, dual numbers, `containsFunction` (19 tests after Task 5); interval facts and containment (36 after Task 6) | 5, 6 |
 | `V/poly.ts` | Sparse polynomials, `univariate`, `polyNearlyEqual`, `findWitnessPoint`, `polyVariables` (Task 7); `sturmSequence`, `countRealRoots`, `complexHorner`, `polyGcd`, `rationalFunctionLimit`, the dense helpers and `STURM_*` limits (Task 8) | 7, 8 |
-| `V/poly.test.ts` | Kernel tests (3.8): 15 after Task 7, 25 after Task 8 | 7, 8 |
+| `V/poly.test.ts` | Kernel tests (3.8): 19 after Task 7, 29 after Task 8 | 7, 8 |
 | `V/roots.ts` | `rootsClaimFromSolveResult`, `claimKindLabel`, `readEquation`, `verifyRoots` steps 1-4 (Task 9); steps 5-7, `certifiedRoots` and `certifiedDecimal` (Task 10) | 9, 10 |
 | `V/roots.test.ts` | The 3.6.1 expected-results table and the S1 rows of the 2.1 table (16 tests after Task 9, 37 after Task 10) | 9, 10 |
 | `V/fixtures/audit-2026-11-16.ts` | `MUST_REFUTE`, S1 rows (6.1) | 11 |
@@ -3473,7 +3473,7 @@ describe('polyEval raises powers exactly (fix round 1, C1)', () => {
 });
 
 describe('polyFromAst bounds (fix round 1, I1)', () => {
-  it('returns null above the degree, pair or bit limits, and quickly', () => {
+  it('returns null for a degree bomb and an over-degree product, and quickly', () => {
     expect(polyFromAst(parse('((x+1)^64)^64'))).toBeNull();
     expect(polyFromAst(parse('x*x^64'))).toBeNull();
   });
@@ -3482,6 +3482,46 @@ describe('polyFromAst bounds (fix round 1, I1)', () => {
     for (const s of ['x^25', '(x-1)^3*(x-2)', '10^-10*x^2', 'x + 10^20', '(x+1)^64']) {
       expect(polyFromAst(parse(s))).not.toBeNull();
     }
+  });
+});
+
+describe('polyFromAst per-call budget and constant caps (fix round 2)', () => {
+  const PRIMES = [
+    3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97,
+    101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193,
+    197, 199, 211, 223, 227, 229, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293, 307,
+    311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 379, 383, 389, 397, 401, 409, 419, 421,
+    431, 433, 439, 443, 449, 457, 461, 463, 467, 479, 487, 491, 499, 503, 509, 521, 523,
+  ];
+  // p^k with every exponent at most 64 so that evalRational folds it: (p^a)^b
+  const bigPow = (p: number, bits: number): string => {
+    const k = Math.max(1, Math.floor(bits / Math.log2(p)));
+    const a = Math.min(64, k);
+    return `(${p}^${a})^${Math.max(1, Math.floor(k / a))}`;
+  };
+
+  it('returns null for a 64-term sum with ~1950-bit rational coefficients, squared', () => {
+    // Stopped by the 64-bit denominator cap at the first folded coefficient, within the default timeout.
+    const terms = Array.from(
+      { length: 64 },
+      (_, i) => `${bigPow(PRIMES[2 * i] ?? 3, 1950)}/${bigPow(PRIMES[2 * i + 1] ?? 5, 1950)}*a${i}`,
+    );
+    expect(polyFromAst(parse(`(${terms.join(' + ')})^2`))).toBeNull();
+  });
+
+  it('returns null once the cumulative pairs of one call exceed 8192', () => {
+    // 100 distinct variables squared: 100 * 100 = 10000 pairs, over POLY_MAX_PAIRS (degree is only 2).
+    const sum = Array.from({ length: 100 }, (_, i) => `a${i}`).join('+');
+    expect(polyFromAst(parse(`(${sum})^2`))).toBeNull();
+  });
+
+  it('returns null for a denominator over 64 bits', () => {
+    expect(polyFromAst(parse('(x/7+1)^30'))).toBeNull();
+  });
+
+  it('caps numerators at 4096 bits', () => {
+    expect(polyFromAst(parse('(2^64)^64*x'))).toBeNull();
+    expect(polyFromAst(parse('(2^64)^63*x'))).not.toBeNull();
   });
 });
 ```
@@ -3610,7 +3650,7 @@ export function polyEval(p: Poly, at: Readonly<Record<string, Rational>>): Ratio
       const value = Object.hasOwn(at, v) ? at[v] : undefined;
       if (value === undefined) throw new RangeError(`polyEval: no value for ${v}`);
       // The exponent comes from the polynomial's own keys (a non-negative integer), so the power is
-      // exact by construction; there is deliberately no fallback (powInt caps at 64 and would lie).
+      // exact by construction; there is deliberately no fallback (powInt returns null above 64, and any fallback would be a wrong value).
       term = mul(term, rat(value.n ** BigInt(e), value.d ** BigInt(e)));
     }
     sum = add(sum, term);
@@ -3643,13 +3683,25 @@ export function polyNearlyEqual(a: Poly, b: Poly): boolean {
   return true;
 }
 
-/** polyFromAst limits (spec 3.7: every check is bounded); above any of them polyFromAst returns null. */
-const POLY_MAX_DEGREE = 64; // total degree of every intermediate: deg(l)+deg(r) before '*', deg(base)*e before '^'
-const POLY_MAX_PAIRS = 4096; // |l|*|r| term pairs of one product, checked before it is built
-const POLY_MAX_BITS = 4096; // numerator and denominator bits of every folded constant and every running coefficient sum
+/**
+ * polyFromAst limits (spec 3.7: every check is bounded); above any of them polyFromAst returns null.
+ * Degree: the total degree of every intermediate (deg(l)+deg(r) before '*', deg(base)*e before '^').
+ * Pairs: the term pairs |l|*|r| summed over every product of one polyFromAst call (a per-call budget,
+ * checked before each product is built). Bits: a folded constant's or running coefficient's
+ * numerator has at most POLY_MAX_BITS bits and its denominator at most POLY_MAX_DEN_BITS bits.
+ */
+const POLY_MAX_DEGREE = 64;
+const POLY_MAX_PAIRS = 8192;
+const POLY_MAX_BITS = 4096;
+const POLY_MAX_DEN_BITS = 64;
 
 const tooBig = (c: Rational): boolean =>
-  bitLength(c.n) > POLY_MAX_BITS || bitLength(c.d) > POLY_MAX_BITS;
+  bitLength(c.n) > POLY_MAX_BITS || bitLength(c.d) > POLY_MAX_DEN_BITS;
+
+/** The pair budget of one polyFromAst call. */
+interface Budget {
+  pairs: number;
+}
 
 /** Like build, but null as soon as a running coefficient exceeds POLY_MAX_BITS. */
 function buildChecked(entries: Iterable<readonly [string, Rational]>): Poly | null {
@@ -3674,9 +3726,11 @@ function totalDegree(p: Poly): number {
   return d;
 }
 
-function mulChecked(a: Poly, b: Poly): Poly | null {
+function mulChecked(a: Poly, b: Poly, budget: Budget): Poly | null {
   if (totalDegree(a) + totalDegree(b) > POLY_MAX_DEGREE) return null;
-  if (a.terms.size * b.terms.size > POLY_MAX_PAIRS) return null;
+  const pairs = a.terms.size * b.terms.size;
+  if (budget.pairs + pairs > POLY_MAX_PAIRS) return null;
+  budget.pairs += pairs;
   const out: Array<[string, Rational]> = [];
   for (const [ka, ca] of a.terms) {
     const ma = parseKey(ka);
@@ -3698,13 +3752,17 @@ function hasVariable(ast: ExpressionNode): boolean {
 }
 
 export function polyFromAst(ast: ExpressionNode): Poly | null {
+  return fromAst(ast, { pairs: 0 });
+}
+
+function fromAst(ast: ExpressionNode, budget: Budget): Poly | null {
   if (!hasVariable(ast)) {
     const c = evalRational(ast, {});
     return c === null || tooBig(c) ? null : polyConst(c);
   }
   if (isSymbolNode(ast)) return polyVar(ast.name);
   if (isUnaryOperatorNode(ast)) {
-    const inner = polyFromAst(ast.args[0]);
+    const inner = fromAst(ast.args[0], budget);
     if (inner === null) return null;
     return ast.op === '-' ? polySub(polyConst(ZERO), inner) : inner;
   }
@@ -3713,8 +3771,8 @@ export function polyFromAst(ast: ExpressionNode): Poly | null {
   switch (ast.op) {
     case '+':
     case '-': {
-      const l = polyFromAst(leftAst);
-      const r = polyFromAst(rightAst);
+      const l = fromAst(leftAst, budget);
+      const r = fromAst(rightAst, budget);
       if (l === null || r === null) return null;
       return buildChecked([
         ...l.terms,
@@ -3725,27 +3783,27 @@ export function polyFromAst(ast: ExpressionNode): Poly | null {
       ]);
     }
     case '*': {
-      const l = polyFromAst(leftAst);
-      const r = polyFromAst(rightAst);
-      return l === null || r === null ? null : mulChecked(l, r);
+      const l = fromAst(leftAst, budget);
+      const r = fromAst(rightAst, budget);
+      return l === null || r === null ? null : mulChecked(l, r, budget);
     }
     case '/': {
       if (hasVariable(rightAst)) return null;
-      const l = polyFromAst(leftAst);
+      const l = fromAst(leftAst, budget);
       const c = evalRational(rightAst, {});
       const inv = c === null ? null : div(ONE, c);
       if (l === null || inv === null || tooBig(inv)) return null;
-      return mulChecked(l, polyConst(inv));
+      return mulChecked(l, polyConst(inv), budget);
     }
     case '^': {
       if (hasVariable(rightAst)) return null;
       const e = evalRational(rightAst, {});
       if (e === null || e.d !== 1n || e.n < 0n || e.n > 64n) return null;
-      const base = polyFromAst(leftAst);
+      const base = fromAst(leftAst, budget);
       if (base === null) return null;
       if (totalDegree(base) * Number(e.n) > POLY_MAX_DEGREE) return null;
       let result: Poly | null = polyConst(ONE);
-      for (let i = 0n; i < e.n && result !== null; i++) result = mulChecked(result, base);
+      for (let i = 0n; i < e.n && result !== null; i++) result = mulChecked(result, base, budget);
       return result;
     }
     case '%':
@@ -3796,7 +3854,7 @@ export function findWitnessPoint(
 
 - [ ] **Step 4: Verify and commit.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/poly.test.ts`
-  Expected: PASS (exit 0), "Tests  15 passed (15)".
+  Expected: PASS (exit 0), "Tests  19 passed (19)".
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b` (the package `typecheck` script: `tsconfig.src.json` and `tsconfig.test.json`)
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
@@ -3864,7 +3922,9 @@ import {
   polyEval,
   polyFromAst,
   polyGcd,
+  polyMul,
   polyNearlyEqual,
+  polySub,
   polyVariables,
   rationalFunctionLimit,
   sturmSequence,
@@ -3990,7 +4050,6 @@ import {
   evalRational,
   gcdBig,
   mul,
-  powInt,
   type Rational,
   rat,
   sub,
@@ -4209,7 +4268,7 @@ export function rationalFunctionLimit(
 
 - [ ] **Step 4: Verify and commit.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/poly.test.ts`
-  Expected: PASS (exit 0), "Tests  25 passed (25)".
+  Expected: PASS (exit 0), "Tests  29 passed (29)".
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b`
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
