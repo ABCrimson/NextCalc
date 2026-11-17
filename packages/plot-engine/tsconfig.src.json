@@ -1,0 +1,10 @@
+{
+  "extends": "@nextcalc/tsconfig/library.json",
+  "compilerOptions": {
+    // Renderers draw to a DOM canvas through WebGL or WebGPU and read no Node globals.
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["@webgpu/types"]
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "src/**/*.test.ts"]
+}

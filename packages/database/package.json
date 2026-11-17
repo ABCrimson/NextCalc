@@ -36,6 +36,7 @@
     "@prisma/client": "8.1.0-dev.12"
   },
   "devDependencies": {
+    "@nextcalc/tsconfig": "workspace:*",
     "@nextcalc/types": "workspace:*",
     "@types/node": "catalog:",
     "dotenv": "18.0.10",

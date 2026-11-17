@@ -40,6 +40,7 @@ Internal packages ship source (just-in-time packages) and have no build step: ev
 dependencies while those tasks run in parallel:
 
 - `@nextcalc/types` (no deps)
+- `@nextcalc/tsconfig` (shared tsconfig presets; a devDependency of every workspace, so a preset change invalidates every `typecheck` cache)
 - `@nextcalc/math-engine` (depends on mathjs)
 - `@nextcalc/database` (depends on Prisma + Neon adapter)
 - `@nextcalc/plot-engine` (depends on math-engine, Three.js)

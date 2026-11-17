@@ -223,12 +223,12 @@ Create **separate** OAuth apps for production:
 
 ### GitHub Actions CI Pipeline
 
-The CI pipeline (`.github/workflows/ci.yml`) runs 4 jobs on every push to `main` and on pull requests. Each job installs through `.github/actions/setup` (`pnpm install --frozen-lockfile`, which generates the Prisma client). On pull requests the typecheck, test and build jobs pass `--affected`, so turbo runs only the packages the change touches; a change to a `globalDependencies` file (root `tsconfig.json`, `.nvmrc`, `turbo.json`, the lockfile) selects every package.
+The CI pipeline (`.github/workflows/ci.yml`) runs 4 jobs on every push to `main` and on pull requests. Each job installs through `.github/actions/setup` (`pnpm install --frozen-lockfile`, which generates the Prisma client). On pull requests the typecheck, test and build jobs pass `--affected`, so turbo runs only the packages the change touches; a change to a `globalDependencies` file (`.nvmrc`, `turbo.json`, the lockfile) selects every package.
 
 | Job | What It Does | Timeout |
 |-----|-------------|---------|
 | **Lint** | `pnpm exec biome ci --error-on-warnings --reporter=github .` -- one Biome run that lints and format-checks every file in the repository; any warning fails it | 10 min |
-| **Typecheck** | `pnpm turbo run typecheck` -- TypeScript 7 native (the Go-based compiler, `7.1.0-dev` line) gates **all 10 packages** as of 2026-08-27 (see [DEVELOPMENT.md](../DEVELOPMENT.md#typescript)). There is no separate advisory/`tsgo` job -- this single job is the real gate for every package. | 15 min |
+| **Typecheck** | `pnpm turbo run typecheck` -- TypeScript 7 native (the Go-based compiler, `7.1.0-dev` line) gates **all 9 code packages** as of 2026-08-27 (see [DEVELOPMENT.md](../DEVELOPMENT.md#typescript)). There is no separate advisory/`tsgo` job -- this single job is the real gate for every package. | 15 min |
 | **Build** | `pnpm turbo run build` (requires `AUTH_SECRET` env var) | 20 min |
 | **Test** | `pnpm turbo run test` (Vitest), then `pnpm turbo run test:coverage`, which enforces the `vitest.config.ts` coverage thresholds of the packages that define that script (api, plot-engine, the three workers) | 15 min |
 

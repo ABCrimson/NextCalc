@@ -17,8 +17,8 @@ export default defineConfig({
     // Include test files co-located with source
     include: ['src/**/*.test.ts'],
 
-    // Type errors in tests and benchmarks are caught by `pnpm typecheck`, which also
-    // runs `tsc --noEmit -p tsconfig.test.json`. Vitest's own `typecheck` option is for
+    // Type errors in tests and benchmarks are caught by `pnpm typecheck`, which runs
+    // `tsc -b` over tsconfig.src.json and tsconfig.test.json. Vitest's own `typecheck` option is for
     // `*.test-d.ts` type tests and stays off.
 
     // Coverage configuration

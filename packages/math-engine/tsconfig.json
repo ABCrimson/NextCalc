@@ -1,15 +1,7 @@
 {
-  "extends": "../../tsconfig.json",
-  "compilerOptions": {
-    "verbatimModuleSyntax": true,
-    "erasableSyntaxOnly": true,
-    "lib": ["ESNext", "WebWorker"],
-    "target": "ESNext",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "noEmit": true,
-    "types": []
-  },
-  "include": ["src/**/*"],
-  "exclude": ["node_modules", "src/**/*.test.ts", "src/wasm/native/**"]
+  // Solution file for `tsc -b` (TypeScript 7 build mode): sources and tests have different
+  // environments, so each gets its own non-composite, noEmit project. The two never reference
+  // each other, because a reference to a project that disables emit fails with TS6310.
+  "files": [],
+  "references": [{ "path": "./tsconfig.src.json" }, { "path": "./tsconfig.test.json" }]
 }

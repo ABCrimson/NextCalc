@@ -73,6 +73,7 @@
     "@axe-core/playwright": "4.14.1-b75ee10.0.sha-b75ee10",
     "@graphql-codegen/cli": "8.0.0",
     "@graphql-typed-document-node/core": "3.2.0",
+    "@nextcalc/tsconfig": "workspace:*",
     "@playwright/test": "1.66.0-alpha-2026-11-16",
     "@tailwindcss/postcss": "4.3.5",
     "@testing-library/jest-dom": "7.0.1",

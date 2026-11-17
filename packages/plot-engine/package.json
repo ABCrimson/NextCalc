@@ -42,12 +42,13 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc -b"
   },
   "dependencies": {
     "three": "catalog:"
   },
   "devDependencies": {
+    "@nextcalc/tsconfig": "workspace:*",
     "@types/node": "catalog:",
     "@types/three": "catalog:",
     "@webgpu/types": "catalog:",

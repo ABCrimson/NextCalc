@@ -1,14 +1,10 @@
 {
-  "extends": "../../tsconfig.json",
+  "extends": "@nextcalc/tsconfig/next.json",
   "compilerOptions": {
-    "verbatimModuleSyntax": true,
-    "types": ["@serwist/next/typings"],
+    // WebWorker joins the DOM libs because the Serwist service worker (app/sw.ts) and the
+    // dedicated workers are type-checked in this one project.
     "lib": ["ESNext", "DOM", "DOM.Iterable", "WebWorker"],
-    "plugins": [
-      {
-        "name": "next"
-      }
-    ],
+    "types": ["@serwist/next/typings"],
     "paths": {
       "@/*": ["./*"]
     },

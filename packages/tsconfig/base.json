@@ -1,11 +1,11 @@
 {
   "compilerOptions": {
     "target": "ESNext",
-    "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
     "allowJs": false,
+
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
@@ -17,8 +17,6 @@
     "exactOptionalPropertyTypes": true,
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,
-
-    /* TypeScript 5.6+ strictness */
     "noUncheckedSideEffectImports": true,
     "strictBuiltinIteratorReturn": true,
 
@@ -26,9 +24,6 @@
     "forceConsistentCasingInFileNames": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
-    "skipLibCheck": true,
-    "jsx": "preserve",
-    "incremental": true
-  },
-  "exclude": ["node_modules", "dist", ".next", ".turbo"]
+    "skipLibCheck": true
+  }
 }

@@ -1,0 +1,9 @@
+{
+  "name": "@nextcalc/tsconfig",
+  "version": "1.5.2",
+  "private": true,
+  "description": "Shared TypeScript configuration: one strictness base plus next, library and worker presets",
+  "exports": {
+    "./*.json": "./*.json"
+  }
+}

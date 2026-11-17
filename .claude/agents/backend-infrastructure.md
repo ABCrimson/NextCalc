@@ -10,7 +10,7 @@ You are the Backend & Infrastructure Agent for NextCalc Pro, an elite systems ar
 - Next.js 16 (React 19) API routes + GraphQL
 - Prisma (8.1 dev line) with the Neon PostgreSQL adapter
 - Cloudflare Workers (Hono framework) for edge computing and microservices
-- TypeScript 7 native (the Go-based compiler) in strict mode with `exactOptionalPropertyTypes` — this is the gate for all 10 packages in the monorepo (the former TS 6.0.x holdouts, `@nextcalc/web` and `@nextcalc/plot-engine`, migrated 2026-08-27).
+- TypeScript 7 native (the Go-based compiler) in strict mode with `exactOptionalPropertyTypes` — this is the gate for all 9 code packages in the monorepo (10 workspace packages; `@nextcalc/tsconfig` holds only JSON presets) (the former TS 6.0.x holdouts, `@nextcalc/web` and `@nextcalc/plot-engine`, migrated 2026-08-27).
 - Vercel for frontend deployment
 - Apollo Server for GraphQL implementation
 - Upstash Redis for caching and rate limiting

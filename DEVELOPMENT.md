@@ -151,7 +151,7 @@ pnpm --filter @nextcalc/rate-limiter dev     # http://localhost:8789
 
 ```bash
 pnpm --filter @nextcalc/math-engine test     # Run math engine tests
-pnpm --filter @nextcalc/math-engine typecheck  # tsc --noEmit (packages ship source; there is no build step)
+pnpm --filter @nextcalc/math-engine typecheck  # tsc -b over tsconfig.src.json and tsconfig.test.json (packages ship source; there is no build step)
 ```
 
 ## Monorepo Package Map
@@ -169,6 +169,7 @@ packages/
   plot-engine/ -> @nextcalc/plot-engine  (visualization engine)
   database/    -> @nextcalc/database     (Prisma schema + client)
   types/       -> @nextcalc/types        (shared TypeScript types)
+  tsconfig/    -> @nextcalc/tsconfig     (shared tsconfig presets)
 ```
 
 ### Importing Workspace Packages
@@ -191,7 +192,7 @@ import { prisma } from '@nextcalc/database';
 
 ### TypeScript
 
-TypeScript 7 (the native Go-based compiler, `tsc` built from the `typescript-go` codebase) is the `typecheck` gate for **all 10 packages** in the monorepo. The two former TS 6.0.x holdouts were unblocked and migrated (2026-08-27, on the `typescript@7.1.0-dev` line):
+TypeScript 7 (the native Go-based compiler, `tsc` built from the `typescript-go` codebase) is the `typecheck` gate for **all 9 packages with code** in the monorepo (10 workspace packages; `@nextcalc/tsconfig` holds only JSON presets). The two former TS 6.0.x holdouts were unblocked and migrated (2026-08-27, on the `typescript@7.1.0-dev` line):
 
 | Package | Was pinned to TS 6.0.x because... | Verified unblocked by... |
 |:--------|:-----------------------------------|:--------------------------|

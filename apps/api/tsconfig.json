@@ -1,18 +1,8 @@
 {
-  "extends": "../../tsconfig.json",
+  "extends": "@nextcalc/tsconfig/library.json",
   "compilerOptions": {
-    "target": "ESNext",
+    // The API runs on Node: ES libraries only, plus Node and Vitest globals for sources and tests.
     "lib": ["ESNext"],
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "resolveJsonModule": true,
-    "allowJs": true,
-    "checkJs": false,
-    "esModuleInterop": true,
-    "forceConsistentCasingInFileNames": true,
-    "verbatimModuleSyntax": true,
-    "skipLibCheck": true,
-    "noEmit": true,
     "types": ["node", "vitest/globals"]
   },
   "include": ["src/**/*"],

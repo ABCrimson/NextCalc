@@ -30,6 +30,9 @@ packages/database/                      @ABCrimson
 # Shared TypeScript types
 packages/types/                         @ABCrimson
 
+# Shared TypeScript configuration — base, next, library and worker presets
+packages/tsconfig/                      @ABCrimson
+
 # ─── Applications ────────────────────────────────────────────────────
 
 # Web frontend — Next.js 16, React 19, i18n, PWA
@@ -51,7 +54,6 @@ package.json                            @ABCrimson
 pnpm-workspace.yaml                     @ABCrimson
 pnpm-lock.yaml                          @ABCrimson
 turbo.json                              @ABCrimson
-tsconfig.json                           @ABCrimson
 biome.json                              @ABCrimson
 vercel.json                             @ABCrimson
 renovate.json                           @ABCrimson

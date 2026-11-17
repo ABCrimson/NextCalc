@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - "apps/workers/**"
+      # The workers extend packages/tsconfig/worker.json and base.json; esbuild reads target and
+      # verbatimModuleSyntax from them.
+      - "packages/tsconfig/**"
       - "pnpm-lock.yaml"
       # A catalog edit always comes with a lockfile edit; listed as well so it cannot be missed.
       - "pnpm-workspace.yaml"

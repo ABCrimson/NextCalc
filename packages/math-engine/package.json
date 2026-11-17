@@ -107,13 +107,14 @@
     "wasm:docker": "docker build -f wasm.Dockerfile -o ./src/wasm/compiled .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "typecheck": "tsc -b",
     "bench": "vitest bench"
   },
   "dependencies": {
     "mathjs": "catalog:"
   },
   "devDependencies": {
+    "@nextcalc/tsconfig": "workspace:*",
     "@types/node": "catalog:",
     "fast-check": "catalog:",
     "typescript": "catalog:",

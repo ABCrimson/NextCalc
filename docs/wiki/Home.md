@@ -10,7 +10,7 @@
 
 ## Overview
 
-NextCalc Pro is a comprehensive scientific calculator and mathematical visualization platform built as a monorepo with Next.js 16, React 19, TypeScript 7 (the native Go compiler gates all 10 packages), and GPU-accelerated rendering.
+NextCalc Pro is a comprehensive scientific calculator and mathematical visualization platform built as a monorepo with Next.js 16, React 19, TypeScript 7 (the native Go compiler gates all 9 code packages), and GPU-accelerated rendering.
 
 ### Key Numbers
 
@@ -74,7 +74,7 @@ Every dependency was re-pinned to its newest release on any channel on top of th
 | Category | Technology |
 |:---------|:-----------|
 | Framework | Next.js 16.5 canary + React 19.3 canary |
-| Language | TypeScript 7.1-dev native (all 10 packages) -- see [[Architecture]] |
+| Language | TypeScript 7.1-dev native (all 9 code packages) -- see [[Architecture]] |
 | Styling | Tailwind CSS 4.3 (OKLCH) |
 | State | Zustand 5.1 |
 | 3D | Three.js 0.187-line |

@@ -72,7 +72,7 @@ See [FOURIER_EXAMPLES.md](FOURIER_EXAMPLES.md) and [GRAPH_THEORY_EXAMPLES.md](GR
 
 ```bash
 pnpm --filter @nextcalc/math-engine test       # Vitest
-pnpm --filter @nextcalc/math-engine typecheck  # tsc --noEmit
+pnpm --filter @nextcalc/math-engine typecheck  # tsc -b (tsconfig.src.json and tsconfig.test.json)
 ```
 
 Lint and format run once for the whole repository from the root (`pnpm check`, `pnpm format`).

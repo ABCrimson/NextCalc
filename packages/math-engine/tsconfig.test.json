@@ -1,15 +1,11 @@
 {
-  "extends": "./tsconfig.json",
+  "extends": "@nextcalc/tsconfig/library.json",
   "compilerOptions": {
-    "noEmit": true,
-    "composite": false,
-    "declaration": false,
-    "declarationMap": false,
-    "sourceMap": false,
-    "rootDir": ".",
-    "tsBuildInfoFile": "./node_modules/.cache/tsconfig.test.tsbuildinfo",
-    "types": ["node"]
+    // Tests and benchmarks run under Node and import Vitest explicitly.
+    "lib": ["ESNext", "WebWorker"],
+    "types": ["node"],
+    "erasableSyntaxOnly": true
   },
-  "include": ["src/**/*", "benchmarks/**/*", "vitest.config.ts"],
+  "include": ["src/**/*.test.ts", "src/**/*.d.ts", "benchmarks/**/*", "vitest.config.ts"],
   "exclude": ["node_modules", "dist", "src/wasm/native/**"]
 }

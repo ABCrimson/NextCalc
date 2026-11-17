@@ -1,0 +1,11 @@
+{
+  "extends": "@nextcalc/tsconfig/library.json",
+  "compilerOptions": {
+    // Sources run in browsers and workers and read no Node globals: no ambient types.
+    "lib": ["ESNext", "WebWorker"],
+    "types": [],
+    "erasableSyntaxOnly": true
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "src/**/*.test.ts", "src/wasm/native/**"]
+}

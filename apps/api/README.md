@@ -10,7 +10,7 @@ Backend GraphQL API for NextCalc Pro, built with Apollo Server, Prisma, and Next
 - **Redis (Upstash):** rate limiting, view de-duplication, cross-instance subscription fan-out
 - **Rate Limiting:** Upstash Rate Limit
 - **Connection Pooling:** Neon Serverless Driver
-- **Language:** TypeScript 7 native (all 10 packages are gated by the native `tsc` Go compiler -- see [DEVELOPMENT.md](../../DEVELOPMENT.md#typescript))
+- **Language:** TypeScript 7 native (all 9 code packages are gated by the native `tsc` Go compiler -- see [DEVELOPMENT.md](../../DEVELOPMENT.md#typescript))
 - **Linting/Formatting:** Biome 2.x
 
 > Exact pinned versions: dependencies shared with other workspaces are `catalog:` pins in the [`pnpm-workspace.yaml`](../../pnpm-workspace.yaml) catalog; the rest are pinned in [`apps/api/package.json`](package.json).
