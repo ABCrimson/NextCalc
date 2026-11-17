@@ -15,7 +15,7 @@
  * @see https://nextjs.org/docs/app/api-reference/file-conventions/not-found
  */
 
-import { Calculator, Home, TrendingUp, Variable } from 'lucide-react';
+import { Home, TrendingUp, Variable } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -63,49 +63,41 @@ export default function NotFound() {
             </p>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <Link href="/" className="group">
-                <Button
-                  variant="outline"
-                  className="w-full bg-linear-to-br/oklab from-blue-900/30 to-blue-800/30 border-blue-500/40 hover:border-blue-400/70 hover:bg-blue-900/50 transition-all"
-                  size="lg"
-                >
+              <Button
+                asChild
+                variant="outline"
+                className="w-full bg-linear-to-br/oklab from-blue-900/30 to-blue-800/30 border-blue-500/40 hover:border-blue-400/70 hover:bg-blue-900/50 transition-all"
+                size="lg"
+              >
+                <Link href="/">
                   <Home className="size-5 mr-2" />
                   <span>{t('error.notFound.home' as Parameters<typeof t>[0])}</span>
-                </Button>
-              </Link>
+                </Link>
+              </Button>
 
-              <Link href="/plot" className="group">
-                <Button
-                  variant="outline"
-                  className="w-full bg-linear-to-br/oklab from-purple-900/30 to-purple-800/30 border-purple-500/40 hover:border-purple-400/70 hover:bg-purple-900/50 transition-all"
-                  size="lg"
-                >
+              <Button
+                asChild
+                variant="outline"
+                className="w-full bg-linear-to-br/oklab from-purple-900/30 to-purple-800/30 border-purple-500/40 hover:border-purple-400/70 hover:bg-purple-900/50 transition-all"
+                size="lg"
+              >
+                <Link href="/plot">
                   <TrendingUp className="size-5 mr-2" />
                   <span>{t('error.notFound.plotFunctions' as Parameters<typeof t>[0])}</span>
-                </Button>
-              </Link>
+                </Link>
+              </Button>
 
-              <Link href="/symbolic" className="group">
-                <Button
-                  variant="outline"
-                  className="w-full bg-linear-to-br/oklab from-emerald-900/30 to-emerald-800/30 border-emerald-500/40 hover:border-emerald-400/70 hover:bg-emerald-900/50 transition-all"
-                  size="lg"
-                >
+              <Button
+                asChild
+                variant="outline"
+                className="w-full bg-linear-to-br/oklab from-emerald-900/30 to-emerald-800/30 border-emerald-500/40 hover:border-emerald-400/70 hover:bg-emerald-900/50 transition-all"
+                size="lg"
+              >
+                <Link href="/symbolic">
                   <Variable className="size-5 mr-2" />
                   <span>{t('error.notFound.symbolicMath' as Parameters<typeof t>[0])}</span>
-                </Button>
-              </Link>
-
-              <Link href="/" className="group">
-                <Button
-                  variant="outline"
-                  className="w-full bg-linear-to-br/oklab from-rose-900/30 to-rose-800/30 border-rose-500/40 hover:border-rose-400/70 hover:bg-rose-900/50 transition-all"
-                  size="lg"
-                >
-                  <Calculator className="size-5 mr-2" />
-                  <span>{t('error.notFound.calculator' as Parameters<typeof t>[0])}</span>
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
           </div>
 

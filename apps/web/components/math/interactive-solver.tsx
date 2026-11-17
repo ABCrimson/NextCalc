@@ -18,11 +18,12 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { CheckWorkPanel } from '@/components/math/check-work-panel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DisplayMath } from '@/components/ui/math-renderer';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
@@ -84,10 +85,11 @@ export interface InteractiveSolverProps {
  * - High contrast support
  *
  * Keyboard shortcuts:
+ * Active while focus is inside the solver:
  * - Ctrl+Enter: Submit answer
- * - Ctrl+H: Request next hint
- * - Ctrl+S: Toggle solution visibility
- * - Escape: Close modals
+ * - Alt+H: Request next hint
+ * - Alt+S: Toggle solution visibility
+ * - Escape: Hide the solution
  */
 export function InteractiveSolver({
   problem,
@@ -149,46 +151,35 @@ export function InteractiveSolver({
     });
   }, []);
 
-  // Keyboard shortcuts
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Ctrl+Enter: Submit answer
-      if (e.ctrlKey && e.key === 'Enter' && answer.trim() && !answerChecked) {
-        e.preventDefault();
-        onSubmitAnswer?.(answer);
+  // Keyboard shortcuts, scoped to the solver section (not the window) so they
+  // never fire while focus is elsewhere on the page. Alt+letter combos use
+  // `code` so they do not depend on the layout or on Option-key characters,
+  // and avoid the browser's Ctrl+H (history) and Ctrl+S (save).
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.ctrlKey && e.key === 'Enter' && answer.trim() && !answerChecked) {
+      e.preventDefault();
+      onSubmitAnswer?.(answer);
+    } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyH') {
+      e.preventDefault();
+      const nextHintIndex = revealedHints.length;
+      if (nextHintIndex < problem.hints.length) {
+        onRequestHint?.(nextHintIndex);
       }
-      // Ctrl+H: Request hint
-      if (e.ctrlKey && e.key === 'h') {
-        e.preventDefault();
-        const nextHintIndex = revealedHints.length;
-        if (nextHintIndex < problem.hints.length) {
-          onRequestHint?.(nextHintIndex);
-        }
-      }
-      // Ctrl+S: Toggle solution
-      if (e.ctrlKey && e.key === 's') {
-        e.preventDefault();
-        setRevealState((prev) => (prev === 'hidden' ? 'full' : 'hidden'));
-      }
-      // Escape: Hide solution
-      if (e.key === 'Escape') {
-        setRevealState('hidden');
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [
-    answer,
-    answerChecked,
-    revealedHints.length,
-    problem.hints.length,
-    onSubmitAnswer,
-    onRequestHint,
-  ]);
+    } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyS') {
+      e.preventDefault();
+      setRevealState((prev) => (prev === 'hidden' ? 'full' : 'hidden'));
+    } else if (e.key === 'Escape') {
+      setRevealState('hidden');
+    }
+  };
 
   return (
-    <section className="max-w-6xl mx-auto space-y-6" aria-label="Interactive Problem Solver">
+    <section
+      className="max-w-6xl mx-auto space-y-6"
+      aria-label="Interactive Problem Solver"
+      aria-keyshortcuts="Control+Enter Alt+H Alt+S Escape"
+      onKeyDown={handleKeyDown}
+    >
       {/* Problem Header */}
       <Card className="border-l-4 border-l-primary">
         <CardHeader>
@@ -220,8 +211,8 @@ export function InteractiveSolver({
         <CardContent>
           <div className="prose prose-sm dark:prose-invert max-w-none">{problem.statement}</div>
           {problem.latex && (
-            <div className="mt-4 p-4 bg-muted/50 rounded-lg font-mono text-sm overflow-x-auto">
-              {problem.latex}
+            <div className="mt-4 p-4 bg-muted/50 rounded-lg overflow-x-auto">
+              <DisplayMath expression={problem.latex} />
             </div>
           )}
         </CardContent>
@@ -592,8 +583,8 @@ function SolutionStepCard({ step, isExpanded, onToggle }: SolutionStepCardProps)
                   </div>
                 )}
                 {step.latex && (
-                  <div className="mb-3 p-3 bg-muted/50 rounded font-mono text-sm overflow-x-auto">
-                    {step.latex}
+                  <div className="mb-3 p-3 bg-muted/50 rounded overflow-x-auto">
+                    <DisplayMath expression={step.latex} />
                   </div>
                 )}
                 <p className="text-sm text-muted-foreground">{step.explanation}</p>

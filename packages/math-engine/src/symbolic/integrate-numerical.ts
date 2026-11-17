@@ -156,7 +156,23 @@ function simpsonRule(
 }
 
 /**
+ * Running diagnostics of one adaptive Simpson integration
+ */
+interface SimpsonState {
+  /** Number of intervals split in two */
+  subdivisions: number;
+  /** Sum of the local error estimates of the accepted intervals */
+  error: number;
+  /** Whether some interval was accepted at the depth cap without meeting its tolerance */
+  depthCapped: boolean;
+}
+
+/**
  * Adaptive Simpson's rule with recursive subdivision
+ *
+ * On each interval the two-halves Simpson value S2 is compared with the whole-interval
+ * value S1. |S2 - S1| / 15 estimates the error of S2, and S2 + (S2 - S1) / 15 (the signed
+ * Richardson correction, i.e. Boole's rule) is the accepted value.
  */
 function adaptiveSimpson(
   f: FunctionEvaluator,
@@ -169,12 +185,8 @@ function adaptiveSimpson(
   fb: number,
   maxDepth: number,
   depth: number,
-  subdivisions: { count: number },
+  state: SimpsonState,
 ): number {
-  if (depth >= maxDepth) {
-    return whole;
-  }
-
   const c = (a + b) / 2;
   const d = (a + c) / 2;
   const e = (c + b) / 2;
@@ -187,17 +199,20 @@ function adaptiveSimpson(
   const right = (h / 12) * (fc + 4 * fe + fb);
   const sum = left + right;
 
-  const error = Math.abs(sum - whole) / 15; // Error estimate
+  const delta = sum - whole;
+  const localError = Math.abs(delta) / 15;
 
-  if (error <= tolerance || depth >= maxDepth) {
-    return sum + error; // Add error compensation
+  if (localError <= tolerance || depth >= maxDepth) {
+    if (localError > tolerance) state.depthCapped = true;
+    state.error += localError;
+    return sum + delta / 15;
   }
 
-  subdivisions.count++;
+  state.subdivisions++;
 
   return (
-    adaptiveSimpson(f, a, c, tolerance / 2, left, fa, fd, fc, maxDepth, depth + 1, subdivisions) +
-    adaptiveSimpson(f, c, b, tolerance / 2, right, fc, fe, fb, maxDepth, depth + 1, subdivisions)
+    adaptiveSimpson(f, a, c, tolerance / 2, left, fa, fd, fc, maxDepth, depth + 1, state) +
+    adaptiveSimpson(f, c, b, tolerance / 2, right, fc, fe, fb, maxDepth, depth + 1, state)
   );
 }
 
@@ -219,7 +234,9 @@ export function integrateAdaptiveSimpson(
 
   try {
     const initial = simpsonRule(f, a, b);
-    const subdivisions = { count: 0 };
+    const state: SimpsonState = { subdivisions: 0, error: 0, depthCapped: false };
+    // A binary subdivision tree of depth floor(log2(maxIterations)) has at most maxIterations leaves
+    const maxDepth = Math.floor(Math.log2(maxIterations));
 
     const value = adaptiveSimpson(
       f,
@@ -230,23 +247,24 @@ export function integrateAdaptiveSimpson(
       initial.fa,
       initial.fc,
       initial.fb,
-      Math.log2(maxIterations),
+      maxDepth,
       0,
-      subdivisions,
+      state,
     );
 
-    const error = tolerance * subdivisions.count;
-    const converged = subdivisions.count < maxIterations;
+    const converged = !state.depthCapped;
 
     if (!converged) {
-      warnings.push(`Maximum subdivisions (${maxIterations}) reached`);
+      warnings.push(
+        `Maximum subdivision depth reached (maxIterations ${maxIterations}) before every interval met its tolerance; error estimate ${state.error.toExponential(2)}`,
+      );
     }
 
     return {
       value,
-      error,
+      error: state.error,
       evaluations: f.getEvaluationCount(),
-      subdivisions: subdivisions.count,
+      subdivisions: state.subdivisions,
       converged,
       warnings,
     };
@@ -258,22 +276,23 @@ export function integrateAdaptiveSimpson(
 // ============ Gauss-Kronrod Quadrature ============
 
 /**
- * Gauss-Kronrod G7-K15 nodes and weights
- * 7-point Gauss rule embedded in 15-point Kronrod rule
+ * Gauss-Kronrod G7-K15 nodes and weights on [-1, 1] (non-negative half; the rule is symmetric).
+ * The 7-point Gauss nodes are the Kronrod nodes at even indices 0, 2, 4, 6.
  */
 const GK_NODES_15 = [
   0.0, 0.2077849550078985, 0.4058451513773972, 0.5860872354676911, 0.7415311855993943,
   0.8648644233597691, 0.9491079123427585, 0.9914553711208126,
-];
+] as const;
 
 const GK_WEIGHTS_15 = [
   0.2094821410847278, 0.2044329400752989, 0.1903505780647854, 0.1690047266392679,
   0.1406532597155259, 0.1047900103222502, 0.0630920926299786, 0.0229353220105292,
-];
+] as const;
 
+/** Gauss weights for the Kronrod nodes at indices 0, 2, 4, 6 */
 const GAUSS_WEIGHTS_7 = [
   0.4179591836734694, 0.3818300505051189, 0.2797053914892767, 0.1294849661688697,
-];
+] as const;
 
 /**
  * Gauss-Kronrod quadrature for interval [a, b]
@@ -286,38 +305,20 @@ function gaussKronrod15(
   const halfLength = (b - a) / 2;
   const center = (a + b) / 2;
 
-  let gaussSum = 0;
-  let kronrodSum = 0;
-
-  // Central point
+  // Central point: a node of both rules, each with its own weight
   const fc = f.evaluate(center);
-  const weight0 = GK_WEIGHTS_15[0];
-  if (weight0 !== undefined) {
-    gaussSum += weight0 * fc;
-    kronrodSum += weight0 * fc;
-  }
+  let kronrodSum = GK_WEIGHTS_15[0] * fc;
+  let gaussSum = GAUSS_WEIGHTS_7[0] * fc;
 
-  // Symmetric points
+  // Symmetric pairs ±x
   for (let i = 1; i < GK_NODES_15.length; i++) {
-    const node = GK_NODES_15[i];
-    const weight = GK_WEIGHTS_15[i];
-    if (node === undefined || weight === undefined) continue;
+    const x = halfLength * GK_NODES_15[i]!;
+    const fSum = f.evaluate(center - x) + f.evaluate(center + x);
 
-    const x = halfLength * node;
+    kronrodSum += GK_WEIGHTS_15[i]! * fSum;
 
-    const fLeft = f.evaluate(center - x);
-    const fRight = f.evaluate(center + x);
-    const fSum = fLeft + fRight;
-
-    kronrodSum += weight * fSum;
-
-    // Gauss points are at odd indices (1, 3, 5, 7)
-    if (i % 2 === 1) {
-      const gaussIdx = (i - 1) / 2;
-      const gaussWeight = GAUSS_WEIGHTS_7[gaussIdx];
-      if (gaussWeight !== undefined) {
-        gaussSum += gaussWeight * fSum;
-      }
+    if (i % 2 === 0) {
+      gaussSum += GAUSS_WEIGHTS_7[i / 2]! * fSum;
     }
   }
 
@@ -325,6 +326,56 @@ function gaussKronrod15(
     gauss: gaussSum * halfLength,
     kronrod: kronrodSum * halfLength,
   };
+}
+
+/**
+ * Subinterval of an adaptive Gauss-Kronrod integration
+ */
+interface GKInterval {
+  a: number;
+  b: number;
+  error: number;
+  value: number;
+}
+
+/**
+ * Binary max-heap of intervals keyed on their error estimate
+ */
+class IntervalMaxHeap {
+  private readonly items: GKInterval[] = [];
+
+  push(item: GKInterval): void {
+    const items = this.items;
+    items.push(item);
+    let i = items.length - 1;
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (items[parent]!.error >= items[i]!.error) break;
+      [items[parent], items[i]] = [items[i]!, items[parent]!];
+      i = parent;
+    }
+  }
+
+  pop(): GKInterval | undefined {
+    const items = this.items;
+    const top = items[0];
+    const last = items.pop();
+    if (top === undefined || last === undefined || items.length === 0) return top;
+
+    items[0] = last;
+    let i = 0;
+    for (;;) {
+      const left = 2 * i + 1;
+      const right = left + 1;
+      let largest = i;
+      if (left < items.length && items[left]!.error > items[largest]!.error) largest = left;
+      if (right < items.length && items[right]!.error > items[largest]!.error) largest = right;
+      if (largest === i) break;
+      [items[largest], items[i]] = [items[i]!, items[largest]!];
+      i = largest;
+    }
+    return top;
+  }
 }
 
 /**
@@ -343,16 +394,7 @@ export function integrateGaussKronrod(
   const f = new FunctionEvaluator(expr, variable);
   const warnings: string[] = [];
 
-  interface Interval {
-    a: number;
-    b: number;
-    error: number;
-    value: number;
-  }
-
-  const intervals: Interval[] = [];
-  let totalValue = 0;
-  let totalError = 0;
+  const intervals = new IntervalMaxHeap();
   let subdivisions = 0;
 
   // Initial interval
@@ -366,14 +408,12 @@ export function integrateGaussKronrod(
     value: initial.kronrod,
   });
 
-  totalValue = initial.kronrod;
-  totalError = initialError;
+  let totalValue = initial.kronrod;
+  let totalError = initialError;
 
-  // Adaptive refinement
-  while (intervals.length > 0 && totalError > tolerance && subdivisions < maxSubdivisions) {
-    // Find interval with largest error
-    intervals.sort((x, y) => y.error - x.error);
-    const interval = intervals.shift();
+  // Adaptive refinement: always split the interval with the largest error estimate
+  while (totalError > tolerance && subdivisions < maxSubdivisions) {
+    const interval = intervals.pop();
     if (!interval) break;
 
     // Subdivide interval
@@ -396,16 +436,9 @@ export function integrateGaussKronrod(
     subdivisions++;
   }
 
-  // Converged if error is within tolerance or within 1000x tolerance (conservative estimate)
-  // Gauss-Kronrod error estimates can be extremely conservative for smooth functions
-  // The actual numerical precision is much better than the error estimate suggests
-  const converged = totalError <= tolerance * 1000;
+  const converged = totalError <= tolerance;
 
-  if (totalError > tolerance && totalError <= tolerance * 1000) {
-    warnings.push(
-      `Conservative convergence: error estimate ${totalError.toExponential(2)} is conservative`,
-    );
-  } else if (!converged) {
+  if (!converged) {
     warnings.push(`Tolerance not achieved (error: ${totalError.toExponential(2)})`);
   }
 
@@ -422,21 +455,34 @@ export function integrateGaussKronrod(
 // ============ Romberg Integration ============
 
 /**
- * Trapezoidal rule with n intervals
+ * Refine a trapezoid estimate from 2^(level-1) to 2^level intervals.
+ *
+ * T(level) = T(level-1) / 2 + h * Σ f(new midpoints), with h = (b - a) / 2^level,
+ * so each level evaluates only the 2^(level-1) points it adds.
  */
-function trapezoidRule(f: FunctionEvaluator, a: number, b: number, n: number): number {
-  const h = (b - a) / n;
-  let sum = (f.evaluate(a) + f.evaluate(b)) / 2;
+function refineTrapezoid(
+  f: FunctionEvaluator,
+  a: number,
+  b: number,
+  previous: number,
+  level: number,
+): number {
+  const h = (b - a) / 2 ** level;
+  const newPoints = 2 ** (level - 1);
+  let midpointSum = 0;
 
-  for (let i = 1; i < n; i++) {
-    sum += f.evaluate(a + i * h);
+  for (let k = 0; k < newPoints; k++) {
+    midpointSum += f.evaluate(a + (2 * k + 1) * h);
   }
 
-  return h * sum;
+  return previous / 2 + h * midpointSum;
 }
 
 /**
  * Romberg integration with Richardson extrapolation
+ *
+ * The error figure is |R(i, i) - R(i-1, i-1)|, the difference between the two most
+ * extrapolated values, whether or not it met the tolerance.
  */
 export function integrateRomberg(
   expr: ExpressionNode,
@@ -451,62 +497,44 @@ export function integrateRomberg(
   const f = new FunctionEvaluator(expr, variable);
   const warnings: string[] = [];
 
-  const R: number[][] = [];
+  // Row 0: trapezoid rule with a single interval
+  let previousRow: number[] = [((b - a) / 2) * (f.evaluate(a) + f.evaluate(b))];
+  let error = Number.POSITIVE_INFINITY;
+  let levels = 1;
 
-  for (let i = 0; i < maxIterations; i++) {
-    R[i] = [];
-
-    // First column: trapezoidal rule with 2^i intervals
-    const n = 2 ** i;
-    const currentRow = R[i];
-    if (!currentRow) continue;
-    currentRow[0] = trapezoidRule(f, a, b, n);
+  for (let i = 1; i < maxIterations; i++) {
+    // First column: trapezoid rule with 2^i intervals
+    const currentRow: number[] = [refineTrapezoid(f, a, b, previousRow[0]!, i)];
 
     // Richardson extrapolation
     for (let j = 1; j <= i; j++) {
       const power = 4 ** j;
-      const currentRow = R[i];
-      const prevRow = R[i - 1];
-      if (!currentRow || !prevRow) continue;
-      const prevVal = currentRow[j - 1];
-      const prevRowVal = prevRow[j - 1];
-      if (prevVal === undefined || prevRowVal === undefined) continue;
-      currentRow[j] = (power * prevVal - prevRowVal) / (power - 1);
+      currentRow[j] = (power * currentRow[j - 1]! - previousRow[j - 1]!) / (power - 1);
     }
 
-    // Check convergence
-    if (i > 0) {
-      const currentRow = R[i];
-      const prevRow = R[i - 1];
-      if (!currentRow || !prevRow) continue;
-      const currentVal = currentRow[i];
-      const prevVal = prevRow[i - 1];
-      if (currentVal === undefined || prevVal === undefined) continue;
-      const error = Math.abs(currentVal - prevVal);
+    error = Math.abs(currentRow[i]! - previousRow[i - 1]!);
+    previousRow = currentRow;
+    levels = i + 1;
 
-      if (error < tolerance) {
-        return {
-          value: currentVal,
-          error,
-          evaluations: f.getEvaluationCount(),
-          subdivisions: i + 1,
-          converged: true,
-          warnings,
-        };
-      }
+    if (error < tolerance) {
+      return {
+        value: currentRow[i]!,
+        error,
+        evaluations: f.getEvaluationCount(),
+        subdivisions: levels,
+        converged: true,
+        warnings,
+      };
     }
   }
 
   warnings.push(`Maximum iterations (${maxIterations}) reached`);
 
-  const lastRow = R[maxIterations - 1];
-  const lastValue = lastRow?.[maxIterations - 1];
-
   return {
-    value: lastValue ?? 0,
-    error: tolerance,
+    value: previousRow[levels - 1]!,
+    error,
     evaluations: f.getEvaluationCount(),
-    subdivisions: maxIterations,
+    subdivisions: levels,
     converged: false,
     warnings,
   };

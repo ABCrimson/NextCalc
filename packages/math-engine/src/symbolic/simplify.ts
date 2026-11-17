@@ -407,23 +407,34 @@ function simplifyPower(
   // Identity: 1^x = 1
   if (baseVal === 1) return createConstantNode(1);
 
-  // Power of power: (x^a)^b = x^(a*b)
+  // Power of power. (x^a)^b = x^(a*b) holds for every real x where the left side
+  // is defined when b is an integer or a is not an even integer. For an even
+  // integer a and a non-integer b, x^a = |x|^a, so (x^a)^b = |x|^(a*b), which is
+  // x^(a*b) again when a*b is an even integer.
   if (isPower(base)) {
-    const innerBase = base.args[0];
-    const innerExp = base.args[1];
+    const [innerBase, innerExp] = base.args;
     const innerExpVal = getNumericValue(innerExp);
+    const outerIsInteger = expVal !== null && Number.isInteger(expVal);
+    const innerIsEvenInteger =
+      innerExpVal !== null && Number.isInteger(innerExpVal) && innerExpVal % 2 === 0;
 
     if (innerExpVal !== null && expVal !== null) {
-      return createOperatorNode('^', 'pow', [
-        innerBase,
-        createConstantNode(innerExpVal * expVal),
-      ] as const);
+      const product = innerExpVal * expVal;
+      const productIsEvenInteger = Number.isInteger(product) && product % 2 === 0;
+      const foldedBase =
+        outerIsInteger || !innerIsEvenInteger || productIsEvenInteger
+          ? innerBase
+          : createFunctionNode('abs', [innerBase]);
+      if (product === 1) return foldedBase;
+      return createOperatorNode('^', 'pow', [foldedBase, createConstantNode(product)] as const);
     }
 
-    return createOperatorNode('^', 'pow', [
-      innerBase,
-      createOperatorNode('*', 'multiply', [innerExp, exponent] as const),
-    ] as const);
+    if (outerIsInteger || (innerExpVal !== null && !innerIsEvenInteger)) {
+      return createOperatorNode('^', 'pow', [
+        innerBase,
+        createOperatorNode('*', 'multiply', [innerExp, exponent] as const),
+      ] as const);
+    }
   }
 
   return createOperatorNode('^', 'pow', [base, exponent] as const);
@@ -934,8 +945,8 @@ export function factor(expr: ExpressionNode, variable = 'x'): ExpressionNode {
  */
 function factorGCF(expr: ExpressionNode, variable: string): ExpressionNode | null {
   // Collect all terms in the expression
-  const terms = collectTerms(expr);
-  if (terms.length < 2) return null;
+  const terms = collectTerms(expr, variable);
+  if (terms === null || terms.length < 2) return null;
 
   // Find GCF of all numeric coefficients
   const coefficients = terms.map((t) => Math.abs(t.coefficient)).filter((c) => c !== 0);
@@ -1002,93 +1013,81 @@ interface PolynomialTerm {
 }
 
 /**
- * Collect terms from an expression (sum of products)
+ * Collect the addends of a sum as polynomial terms in `variable`.
+ *
+ * Returns null when any addend is not of the form c, c*v or c*v^n with v the
+ * factoring variable, so callers never rebuild an expression with a term
+ * renamed or missing.
  */
-function collectTerms(expr: ExpressionNode): PolynomialTerm[] {
+function collectTerms(expr: ExpressionNode, variable: string): PolynomialTerm[] | null {
   const terms: PolynomialTerm[] = [];
 
-  function collectAddends(node: ExpressionNode, sign: number): void {
+  function collectAddends(node: ExpressionNode, sign: number): boolean {
     if (isAddition(node)) {
-      const left = node.args[0];
-      const right = node.args[1];
-      if (left) collectAddends(left, sign);
-      if (right) collectAddends(right, sign);
-    } else if (isSubtraction(node)) {
-      const left = node.args[0];
-      const right = node.args[1];
-      if (left) collectAddends(left, sign);
-      if (right) collectAddends(right, -sign);
-    } else {
-      // Parse the term
-      const term = parseTerm(node, sign);
-      if (term) terms.push(term);
+      return collectAddends(node.args[0], sign) && collectAddends(node.args[1], sign);
     }
+    if (isSubtraction(node)) {
+      return collectAddends(node.args[0], sign) && collectAddends(node.args[1], -sign);
+    }
+    if (isUnaryOperatorNode(node) && node.op === '-') {
+      return collectAddends(node.args[0], -sign);
+    }
+    const term = parseTerm(node, sign, variable);
+    if (term === null) return false;
+    terms.push(term);
+    return true;
   }
 
-  collectAddends(expr, 1);
-  return terms;
+  return collectAddends(expr, 1) ? terms : null;
 }
 
 /**
- * Parse a single term into coefficient and variable power
+ * Power of the factoring variable in `node` (v → 1, v^n → n for integer n),
+ * or null when `node` is not such a power of `variable`.
  */
-function parseTerm(node: ExpressionNode, sign: number): PolynomialTerm | null {
+function variablePowerOf(node: ExpressionNode, variable: string): number | null {
+  if (isSymbolNode(node)) {
+    return node.name === variable ? 1 : null;
+  }
+  if (isPower(node)) {
+    const [base, exp] = node.args;
+    if (!isSymbolNode(base) || base.name !== variable) return null;
+    const expVal = getNumericValue(exp);
+    return expVal !== null && Number.isInteger(expVal) ? expVal : null;
+  }
+  return null;
+}
+
+/**
+ * Parse a single term c, v^n or c * v^n into coefficient and power of `variable`
+ */
+function parseTerm(node: ExpressionNode, sign: number, variable: string): PolynomialTerm | null {
   // Constant
   if (isConstantNode(node)) {
     const val = getNumericValue(node);
     return val !== null ? { coefficient: sign * val, variablePower: 0 } : null;
   }
 
-  // Variable (x^1)
-  if (isSymbolNode(node)) {
-    return { coefficient: sign, variablePower: 1 };
+  // v or v^n
+  const power = variablePowerOf(node, variable);
+  if (power !== null) {
+    return { coefficient: sign, variablePower: power };
   }
 
-  // Power (x^n)
-  if (isPower(node)) {
-    const base = node.args[0];
-    const exp = node.args[1];
-    if (base && isSymbolNode(base) && exp) {
-      const expVal = getNumericValue(exp);
-      if (expVal !== null && Number.isInteger(expVal)) {
-        return { coefficient: sign, variablePower: expVal };
-      }
-    }
-  }
-
-  // Multiplication (c * x^n)
+  // c * v^n or c * constant
   if (isMultiplication(node)) {
-    const left = node.args[0];
-    const right = node.args[1];
-    if (!left || !right) return null;
+    const [left, right] = node.args;
+    const coeff = getNumericValue(left);
+    if (coeff === null) return null;
 
-    // c * x
-    if (isConstantNode(left)) {
-      const coeff = getNumericValue(left);
-      if (coeff === null) return null;
+    const rightPower = variablePowerOf(right, variable);
+    if (rightPower !== null) {
+      return { coefficient: sign * coeff, variablePower: rightPower };
+    }
 
-      if (isSymbolNode(right)) {
-        return { coefficient: sign * coeff, variablePower: 1 };
-      }
-
-      if (isPower(right)) {
-        const base = right.args[0];
-        const exp = right.args[1];
-        if (base && isSymbolNode(base) && exp) {
-          const expVal = getNumericValue(exp);
-          if (expVal !== null && Number.isInteger(expVal)) {
-            return { coefficient: sign * coeff, variablePower: expVal };
-          }
-        }
-      }
-
-      // c * constant
-      if (isConstantNode(right)) {
-        const rightVal = getNumericValue(right);
-        if (rightVal !== null) {
-          return { coefficient: sign * coeff * rightVal, variablePower: 0 };
-        }
-      }
+    const rightVal = getNumericValue(right);
+    if (rightVal !== null) {
+      return { coefficient: sign * coeff * rightVal, variablePower: 0 };
     }
   }
 
@@ -1267,8 +1266,8 @@ function extractQuadraticCoefficients(
   if (!containsVariable(expr, variable)) return null;
 
   // Collect all terms in the expression
-  const terms = collectTerms(expr);
-  if (terms.length === 0) return null;
+  const terms = collectTerms(expr, variable);
+  if (terms === null || terms.length === 0) return null;
 
   // Initialize coefficients
   let a = 0; // coefficient of x^2
@@ -1354,6 +1353,11 @@ function substituteRecursive(
     const leftSub = substituteRecursive(left, variable, value);
     const rightSub = substituteRecursive(right, variable, value);
     return createOperatorNode(expr.op, expr.fn, [leftSub, rightSub] as const);
+  }
+
+  if (isUnaryOperatorNode(expr)) {
+    const operandSub = substituteRecursive(expr.args[0], variable, value);
+    return createUnaryOperatorNode(expr.op, expr.fn, [operandSub] as const);
   }
 
   if (isFunctionNode(expr)) {

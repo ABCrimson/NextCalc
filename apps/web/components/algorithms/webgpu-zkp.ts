@@ -9,11 +9,13 @@
  *    discrete-log ZKP verification (Schnorr / Pedersen).
  *
  *    Note on 32-bit arithmetic in WGSL:
- *    WGSL does not have native u64.  We emulate safe 32-bit modular
- *    multiplication by splitting the multiplicand into 16-bit halves and
- *    doing the high-half multiplication via 16 repeated doublings mod m.
- *    This is correct and avoids overflow for our 32-bit demo prime
- *    (p = 32_452_843 < 2^25).
+ *    WGSL has no u64 and its u32 multiplication wraps modulo 2^32, so a
+ *    plain `(a * b) % m` overflows once a·b ≥ 2^32.  `mulmod` therefore
+ *    uses shift-and-add (Russian-peasant) multiplication: every intermediate
+ *    is a sum of two residues, which stays below 2m < 2^32 for any m < 2^31
+ *    (the demo prime is p = 32_452_843 < 2^25).  `emulateWgslModPow` and
+ *    `emulateWgslBatchVerify` mirror the kernels with u32 wrap semantics so
+ *    the arithmetic is unit-tested against BigInt without a GPU.
  *
  * 2. **Batch Schnorr Verification** (`batch_verify`):
  *    Verifies N Schnorr round transcripts in parallel.
@@ -60,38 +62,27 @@ export interface BatchVerifyResult {
   usedGPU: boolean;
 }
 
-// ─── WGSL: Modular Exponentiation ────────────────────────────────────────────
+// ─── WGSL: shared modular arithmetic ─────────────────────────────────────────
 
 /**
- * Task struct layout (std140, 4-byte per field):
- *   base(u32), exp(u32), mod(u32), _pad(u32) → 16 bytes per task
+ * `mulmod` and `modpow` shared by both kernels.  Correct for any modulus
+ * 1 ≤ m < 2^31: `r + a` and `a + a` are sums of two residues below m, so no
+ * u32 operation wraps.  Mirrored line for line by `emulateWgslMulMod` and
+ * `emulateWgslModPow` below; change both together.
  */
-const MOD_EXP_WGSL = /* wgsl */ `
-struct Task {
-  base : u32,
-  exp  : u32,
-  mod  : u32,
-  _pad : u32,
-}
-
-@group(0) @binding(0) var<storage, read>       tasks   : array<Task>;
-@group(0) @binding(1) var<storage, read_write> results : array<u32>;
-
-/**
- * Safe 32-bit mulmod: (a * b) % m  where a, b, m < 2^25.
- * Splits a into 16-bit halves to avoid overflow in u32 arithmetic.
- */
-fn mulmod(a: u32, b: u32, m: u32) -> u32 {
-  let a_lo  : u32 = a & 0xFFFFu;
-  let a_hi  : u32 = a >> 16u;
-  let lo    : u32 = (a_lo * b) % m;
-  let mid   : u32 = (a_hi * b) % m;
-  // Multiply mid by 2^16 mod m via 16 doublings
-  var shifted: u32 = mid;
-  for (var i: u32 = 0u; i < 16u; i = i + 1u) {
-    shifted = (shifted * 2u) % m;
+const MODPOW_WGSL = /* wgsl */ `
+/** Shift-and-add mulmod: (a * b) % m without ever forming the 64-bit product. */
+fn mulmod(a_in: u32, b_in: u32, m: u32) -> u32 {
+  var a : u32 = a_in % m;
+  var b : u32 = b_in;
+  var r : u32 = 0u;
+  loop {
+    if (b == 0u) { break; }
+    if ((b & 1u) == 1u) { r = (r + a) % m; }
+    a = (a + a) % m;
+    b = b >> 1u;
   }
-  return (lo + shifted) % m;
+  return r;
 }
 
 /** Square-and-multiply modpow. */
@@ -110,7 +101,26 @@ fn modpow(base_in: u32, exp_in: u32, m: u32) -> u32 {
   }
   return result;
 }
+`;
 
+// ─── WGSL: Modular Exponentiation ────────────────────────────────────────────
+
+/**
+ * Task struct layout (std140, 4-byte per field):
+ *   base(u32), exp(u32), mod(u32), _pad(u32) → 16 bytes per task
+ */
+const MOD_EXP_WGSL = /* wgsl */ `
+struct Task {
+  base : u32,
+  exp  : u32,
+  mod  : u32,
+  _pad : u32,
+}
+
+@group(0) @binding(0) var<storage, read>       tasks   : array<Task>;
+@group(0) @binding(1) var<storage, read_write> results : array<u32>;
+
+${MODPOW_WGSL}
 @compute @workgroup_size(256)
 fn mod_exp(@builtin(global_invocation_id) id: vec3u) {
   let idx = id.x;
@@ -141,34 +151,7 @@ struct Round {
 @group(0) @binding(0) var<storage, read>       rounds   : array<Round>;
 @group(0) @binding(1) var<storage, read_write> verified : array<u32>;
 
-fn mulmod(a: u32, b: u32, m: u32) -> u32 {
-  let a_lo   : u32 = a & 0xFFFFu;
-  let a_hi   : u32 = a >> 16u;
-  let lo     : u32 = (a_lo * b) % m;
-  let mid    : u32 = (a_hi * b) % m;
-  var shifted: u32 = mid;
-  for (var i: u32 = 0u; i < 16u; i = i + 1u) {
-    shifted = (shifted * 2u) % m;
-  }
-  return (lo + shifted) % m;
-}
-
-fn modpow(base_in: u32, exp_in: u32, m: u32) -> u32 {
-  if (m == 1u) { return 0u; }
-  var result: u32 = 1u;
-  var b     : u32 = base_in % m;
-  var e     : u32 = exp_in;
-  loop {
-    if (e == 0u) { break; }
-    if ((e & 1u) == 1u) {
-      result = mulmod(result, b, m);
-    }
-    e = e >> 1u;
-    b = mulmod(b, b, m);
-  }
-  return result;
-}
-
+${MODPOW_WGSL}
 /**
  * Verify Schnorr round: g^s ≡ t·y^c (mod p)
  */
@@ -179,7 +162,7 @@ fn batch_verify(@builtin(global_invocation_id) id: vec3u) {
   let r    = rounds[idx];
   let left  : u32 = modpow(r.g, r.s, r.p);
   let yc    : u32 = modpow(r.y, r.c, r.p);
-  let right : u32 = mulmod(r.t, yc, r.p) % r.p;
+  let right : u32 = mulmod(r.t, yc, r.p);
   verified[idx] = select(0u, 1u, left == right);
 }
 `;
@@ -388,6 +371,47 @@ export async function gpuBatchVerify(rounds: SchnorrRound[]): Promise<BatchVerif
     gpuMs,
     usedGPU: true,
   };
+}
+
+// ─── u32 emulation of the WGSL kernels ───────────────────────────────────────
+
+/** WGSL u32 addition: wraps modulo 2^32. */
+const u32Add = (a: number, b: number): number => (a + b) >>> 0;
+
+/** Line-for-line u32 mirror of the WGSL `mulmod` in `MODPOW_WGSL`. */
+export function emulateWgslMulMod(aIn: number, bIn: number, m: number): number {
+  let a = (aIn >>> 0) % m;
+  let b = bIn >>> 0;
+  let r = 0;
+  while (b !== 0) {
+    if ((b & 1) === 1) r = u32Add(r, a) % m;
+    a = u32Add(a, a) % m;
+    b >>>= 1;
+  }
+  return r;
+}
+
+/** Line-for-line u32 mirror of the WGSL `modpow` in `MODPOW_WGSL`. */
+export function emulateWgslModPow(baseIn: number, expIn: number, m: number): number {
+  if (m === 1) return 0;
+  let result = 1;
+  let b = (baseIn >>> 0) % m;
+  let e = expIn >>> 0;
+  while (e !== 0) {
+    if ((e & 1) === 1) result = emulateWgslMulMod(result, b, m);
+    e >>>= 1;
+    b = emulateWgslMulMod(b, b, m);
+  }
+  return result;
+}
+
+/** u32 mirror of the `batch_verify` kernel: what the GPU returns for `rounds`. */
+export function emulateWgslBatchVerify(rounds: SchnorrRound[]): boolean[] {
+  return rounds.map((r) => {
+    const left = emulateWgslModPow(r.g, r.s, r.p);
+    const yc = emulateWgslModPow(r.y, r.c, r.p);
+    return left === emulateWgslMulMod(r.t, yc, r.p);
+  });
 }
 
 /**

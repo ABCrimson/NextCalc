@@ -4,7 +4,8 @@
 
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { buildCannedModel, fitModel, parseTildeModel } from './fit';
+import { evaluate } from '../parser';
+import { buildCannedModel, buildCannedModelSpec, fitModel, parseTildeModel } from './fit';
 import { linearRegression } from './regression';
 
 /** Asserts a fit succeeded and narrows the type. */
@@ -326,5 +327,139 @@ describe('fitModel — property-based linear recovery', () => {
       ),
       { numRuns: 50 },
     );
+  });
+});
+
+describe('fitModel — bound-hit warnings (me-numeric-26)', () => {
+  it('does not warn for a bound that only a rejected trial step overshot', () => {
+    // True b = 0.3 sits inside [-inf, 0.35]. Starting from a = 50, b = 0.01 the
+    // first trial steps overshoot the upper bound, are clamped, and are rejected.
+    const x1 = Array.from({ length: 12 }, (_, i) => i * 0.4);
+    const y1 = x1.map((x, i) => 6 * Math.exp(0.3 * x) + 0.05 * Math.sin(i * 7 + 26));
+    const fit = expectOk(
+      fitModel({ x1, y1 }, 'y1 ~ a*exp(b*x1)', {
+        bounds: { b: { max: 0.35 } },
+        initialGuess: { a: 50, b: 0.01 },
+      }),
+    );
+    expect(fit.parameters['b']).toBeLessThan(0.35 - 1e-6);
+    expect(fit.warnings.filter((w) => w.code === 'bound-hit')).toEqual([]);
+  });
+
+  it('still warns for a parameter that ends pinned at its bound', () => {
+    const x1 = [1, 2, 3, 4, 5, 6];
+    const y1 = x1.map((x) => 2 * x + 1);
+    const fit = expectOk(fitModel({ x1, y1 }, 'y1 ~ m*x1 + b', { bounds: { m: { max: 1.5 } } }));
+    expect(fit.parameters['m']).toBe(1.5);
+    expect(fit.warnings).toContainEqual({ code: 'bound-hit', name: 'm' });
+  });
+});
+
+describe('fitModel — smart seeds follow the model shape (me-numeric-27)', () => {
+  it('seeds a canned sinusoid whose letters were renamed by a column collision', () => {
+    // The x column is named "c", so the canned phase letter becomes "m".
+    const c = Array.from({ length: 80 }, (_, i) => (i * 6) / 79);
+    const y = c.map((x) => 4 * Math.sin(2.25 * x));
+    const model = buildCannedModel('sinusoidal', 'c', 'y');
+    expect(model).toBe('y ~ a*sin(b*c + m) + d');
+    const fit = expectOk(fitModel({ c, y }, model));
+    expect(fit.r2).toBeGreaterThan(0.999999);
+    expect(Math.abs(fit.parameters['b'] ?? 0)).toBeCloseTo(2.25, 6);
+  });
+
+  it('describes the seed recipe with the letter map', () => {
+    const spec = buildCannedModelSpec('logistic', 'x', 'L');
+    expect(spec.kind).toBe('logistic');
+    expect(spec.model).toBe('L ~ m/(1 + exp(-k*(x - x0)))');
+    expect(spec.letters).toEqual({ L: 'm', k: 'k', x0: 'x0' });
+  });
+
+  it('does not let the log-linear seed flip the sign of a free-typed decay', () => {
+    const x = Array.from({ length: 20 }, (_, i) => i * 0.25);
+    const y = x.map((v) => 5 * Math.exp(-0.7 * v));
+    const fit = expectOk(fitModel({ x, y }, 'y ~ a*exp(-b*x)'));
+    expect(fit.parameters['a']).toBeCloseTo(5, 6);
+    expect(fit.parameters['b']).toBeCloseTo(0.7, 6);
+  });
+});
+
+describe('fitModel — large columns (me-numeric-28)', () => {
+  it('seeds a logistic fit over a column too long to spread into Math.max', () => {
+    const n = 400_000;
+    const x = Array.from({ length: n }, (_, i) => i / n);
+    const y = x.map((v) => 5 / (1 + Math.exp(-2 * (v - 0.5))));
+    const fit = fitModel({ x, y }, 'y ~ L/(1 + exp(-k*(x - x0)))', { maxIterations: 1 });
+    expect(fit.ok).toBe(true);
+  }, 60_000);
+});
+
+describe('fitModel — convergence needs a flat gradient (me-numeric-29)', () => {
+  it('does not declare convergence from a vanishing step at a huge initial damping', () => {
+    const x1 = [1, 2, 3, 4, 5, 6, 7, 8];
+    const y1 = x1.map((x, i) => 3 * x + 2 + 0.1 * Math.sin(i * 5));
+    const fit = expectOk(
+      fitModel({ x1, y1 }, 'y1 ~ m*x1 + b', { lambdaInit: 1e12, initialGuess: { m: 0, b: 0 } }),
+    );
+    // Closed-form least squares for the same data.
+    const ls = linearRegression(x1, y1);
+    expect(fit.status).toBe('converged');
+    expect(fit.parameters['m']).toBeCloseTo(ls.slope, 6);
+    expect(fit.parameters['b']).toBeCloseTo(ls.intercept, 6);
+  });
+});
+
+describe('fitModel — standard errors at tiny magnitudes (me-numeric-30)', () => {
+  it('matches the closed-form OLS standard errors for x ~ 1e-9', () => {
+    const x1 = [1e-9, 2e-9, 3e-9, 4e-9, 5e-9, 6e-9];
+    const noise = [0.01, -0.02, 0.015, -0.01, 0.02, -0.005];
+    const y1 = x1.map((x, i) => 2e8 * x + 1 + (noise[i] ?? 0));
+    const fit = expectOk(fitModel({ x1, y1 }, 'y1 ~ m*x1 + b'));
+
+    const n = x1.length;
+    const xMean = x1.reduce((a, v) => a + v, 0) / n;
+    const sxx = x1.reduce((a, v) => a + (v - xMean) ** 2, 0);
+    const ssr = fit.residuals.reduce((a, v) => a + v * v, 0);
+    const s2 = ssr / (n - 2);
+    const seM = Math.sqrt(s2 / sxx);
+    const seB = Math.sqrt(s2 * (1 / n + xMean ** 2 / sxx));
+
+    expect(fit.standardErrors).toBeDefined();
+    expect((fit.standardErrors?.['m'] ?? 0) / seM).toBeCloseTo(1, 6);
+    expect((fit.standardErrors?.['b'] ?? 0) / seB).toBeCloseTo(1, 6);
+  });
+});
+
+describe('fitModel — compiled model evaluation (me-numeric-31)', () => {
+  it('predicts exactly what the evaluator computes for the fitted model', () => {
+    const x = Array.from({ length: 24 }, (_, i) => 0.5 + i * 0.3);
+    const y = x.map(
+      (v) => 1.5 * Math.sin(Math.PI * v) + 2 * Math.sqrt(v) - 0.5 / (1 + v) + v ** 2 * 0.01,
+    );
+    const model = 'y ~ a*sin(pi*x) + b*sqrt(x) + c/(1 + x) + d*x^2';
+    const fit = expectOk(fitModel({ x, y }, model));
+    expect(fit.r2).toBeGreaterThan(0.999999);
+    fit.predicted.forEach((value, i) => {
+      const reference = evaluate(fit.model.rhsAst, {
+        variables: { x: x[i] ?? 0, ...fit.parameters },
+      });
+      expect(reference.success).toBe(true);
+      expect(value).toBeCloseTo(Number(reference.success ? reference.value : Number.NaN), 12);
+    });
+  });
+
+  it('delegates node kinds without a direct closure to the evaluator', () => {
+    const x = Array.from({ length: 16 }, (_, i) => 0.1 + i * 0.08);
+    const y = x.map((v) => 2 / Math.cos(v) + 1);
+    const fit = expectOk(fitModel({ x, y }, 'y ~ a*sec(x) + b'));
+    expect(fit.parameters['a']).toBeCloseTo(2, 6);
+    expect(fit.parameters['b']).toBeCloseTo(1, 6);
+  });
+
+  it('fails as diverged when a row divides by zero', () => {
+    const x = [0, 1, 2, 3, 4];
+    const y = [1, 2, 3, 4, 5];
+    const fit = fitModel({ x, y }, 'y ~ a/x');
+    expect(fit.ok).toBe(false);
+    if (!fit.ok) expect(fit.status).toBe('diverged');
   });
 });

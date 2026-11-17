@@ -3,8 +3,7 @@
   "name": "nextcalc-rate-limiter",
   "account_id": "95fec9f47d9285b4ad7a28e9262bd20e",
   "main": "src/index.ts",
-  "compatibility_date": "2026-07-08",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_date": "2026-11-16",
 
   // Observability and monitoring
   "observability": {
@@ -59,12 +58,19 @@
     {
       "binding": "RATE_LIMITS",
       "id": "65390e47b1ca4604bd58e5c4078e063b",
-      // Using production namespace for preview; create a separate preview namespace if needed
+      // preview_id is the production id, so `wrangler dev --remote` writes the
+      // production index (wrangler falls back to `id` when preview_id is
+      // absent, so deleting it changes nothing). Fix: run
+      // `wrangler kv namespace create RATE_LIMITS --preview` and put the
+      // returned id here.
       "preview_id": "65390e47b1ca4604bd58e5c4078e063b"
     }
   ],
 
-  // Custom domain routing
+  // Custom domain routing. The workers.dev and preview URLs stay off so the
+  // custom domain is the only public surface.
+  "workers_dev": false,
+  "preview_urls": false,
   "routes": [
     {
       "pattern": "ratelimit.nextcalc.io",
@@ -72,8 +78,16 @@
     }
   ],
 
+  // Credentials, set with `wrangler secret put <NAME>`. Each route group fails
+  // closed: while its secret is unset it answers 503.
+  //   SERVICE_KEY — bearer token a trusted backend sends to POST /check and
+  //                 GET /status/:identifier.
+  //   ADMIN_KEY   — X-Admin-Key for /admin/reset/:identifier and /admin/keys.
+  "secrets": {
+    "required": ["SERVICE_KEY", "ADMIN_KEY"]
+  },
+
   // CORS configuration and shared variables
-  // ADMIN_KEY is set via `wrangler secret put ADMIN_KEY` (not in vars)
   "vars": {
     "ALLOWED_ORIGINS": "http://localhost:3005,https://nextcalc.io,https://nextcalc.pro"
   }

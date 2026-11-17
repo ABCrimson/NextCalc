@@ -186,13 +186,12 @@ export function prototypicalNetworks(
     let minDist = Number.POSITIVE_INFINITY;
     let predictedClass = 0;
 
-    for (let c = 0; c < prototypes.length; c++) {
-      const proto = prototypes[c]!;
-      const dist = euclideanDistance(queryEmbed, proto);
+    for (const { label, centroid } of prototypes) {
+      const dist = euclideanDistance(queryEmbed, centroid);
 
       if (dist < minDist) {
         minDist = dist;
-        predictedClass = c;
+        predictedClass = label;
       }
     }
 
@@ -203,12 +202,12 @@ export function prototypicalNetworks(
 }
 
 /**
- * Compute class prototypes (centroids)
+ * Compute one prototype (embedding centroid) per class label in the support set
  */
 function computePrototypes(
   support: Task['support'],
   embedModel: (input: ReadonlyArray<number>) => ReadonlyArray<number>,
-): ReadonlyArray<ReadonlyArray<number>> {
+): ReadonlyArray<{ readonly label: number; readonly centroid: ReadonlyArray<number> }> {
   const { inputs, labels } = support;
 
   // Group by class
@@ -225,14 +224,10 @@ function computePrototypes(
   }
 
   // Compute centroid for each class
-  const prototypes: ReadonlyArray<number>[] = [];
-
-  for (const [_label, embeds] of classSamples) {
-    const centroid = computeCentroid(embeds);
-    prototypes.push(centroid);
-  }
-
-  return prototypes;
+  return Array.from(classSamples, ([label, embeds]) => ({
+    label,
+    centroid: computeCentroid(embeds),
+  }));
 }
 
 /**
@@ -464,7 +459,7 @@ function softmax(values: ReadonlyArray<number>): ReadonlyArray<number> {
 }
 
 /**
- * Cosine similarity attention kernel
+ * Cosine similarity attention kernel; a zero-norm vector has similarity 0 with everything
  */
 export function cosineSimilarity(a: ReadonlyArray<number>, b: ReadonlyArray<number>): number {
   let dotProduct = 0;
@@ -477,5 +472,6 @@ export function cosineSimilarity(a: ReadonlyArray<number>, b: ReadonlyArray<numb
     normB += b[i]! * b[i]!;
   }
 
-  return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
+  const denom = Math.sqrt(normA) * Math.sqrt(normB);
+  return denom === 0 ? 0 : dotProduct / denom;
 }

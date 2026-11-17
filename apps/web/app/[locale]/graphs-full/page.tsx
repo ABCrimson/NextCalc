@@ -27,6 +27,24 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import {
+  type AlgorithmId,
+  astar,
+  bellmanFord,
+  bfs,
+  buildAdjacency,
+  buildDirectedAdjacency,
+  dfs,
+  dijkstra,
+  edgeWeightIssue,
+  floydWarshall,
+  type GraphEdge,
+  type GraphNode,
+  parseEdgeWeight,
+  tarjanSCC,
+  topologicalSort,
+} from './graph-algorithms';
+import { PRESETS, type PresetId } from './graph-presets';
 
 // ============================================================================
 // EDGE FLOW PARTICLE SYSTEM
@@ -272,19 +290,6 @@ function buildParticles(
 // TYPES
 // ============================================================================
 
-interface GraphNode {
-  id: string;
-  x: number;
-  y: number;
-}
-
-interface GraphEdge {
-  from: string;
-  to: string;
-  weight: number;
-  directed?: boolean;
-}
-
 interface GraphResult {
   type: 'shortest-path' | 'mst' | 'all-pairs' | 'traversal' | 'topological' | 'scc';
   path?: string[];
@@ -301,18 +306,6 @@ type ContextMenuTarget =
   | { kind: 'node'; id: string; x: number; y: number }
   | { kind: 'edge'; index: number; x: number; y: number }
   | null;
-
-type AlgorithmId =
-  | 'bfs'
-  | 'dfs'
-  | 'dijkstra'
-  | 'astar'
-  | 'bellman-ford'
-  | 'floyd'
-  | 'kruskal'
-  | 'prim'
-  | 'topo-sort'
-  | 'tarjan-scc';
 
 // SVG canvas dimensions
 const SVG_WIDTH = 540;
@@ -446,358 +439,6 @@ const ALGORITHMS: AlgorithmMeta[] = [
     directed: true,
   },
 ];
-
-// ============================================================================
-// GRAPH ALGORITHMS IMPLEMENTATIONS
-// ============================================================================
-
-function bfs(adj: Map<string, Array<{ node: string; weight: number }>>, start: string): string[] {
-  const visited = new Set<string>();
-  const order: string[] = [];
-  const queue: string[] = [start];
-  visited.add(start);
-
-  while (queue.length > 0) {
-    const current = queue.shift()!;
-    order.push(current);
-    const neighbors = adj.get(current) ?? [];
-    for (const { node: neighbor } of neighbors) {
-      if (!visited.has(neighbor)) {
-        visited.add(neighbor);
-        queue.push(neighbor);
-      }
-    }
-  }
-  return order;
-}
-
-function dfs(adj: Map<string, Array<{ node: string; weight: number }>>, start: string): string[] {
-  const visited = new Set<string>();
-  const order: string[] = [];
-
-  function dfsVisit(nodeId: string): void {
-    visited.add(nodeId);
-    order.push(nodeId);
-    const neighbors = adj.get(nodeId) ?? [];
-    for (const { node: neighbor } of neighbors) {
-      if (!visited.has(neighbor)) {
-        dfsVisit(neighbor);
-      }
-    }
-  }
-
-  dfsVisit(start);
-  return order;
-}
-
-function dijkstra(
-  adj: Map<string, Array<{ node: string; weight: number }>>,
-  start: string,
-  end: string,
-): { path: string[]; distance: number } {
-  const distances = new Map<string, number>();
-  const previous = new Map<string, string | null>();
-  const unvisited = new Set<string>();
-
-  for (const node of adj.keys()) {
-    distances.set(node, node === start ? 0 : Infinity);
-    previous.set(node, null);
-    unvisited.add(node);
-  }
-
-  while (unvisited.size > 0) {
-    let current: string | null = null;
-    let minDist = Infinity;
-    for (const node of unvisited) {
-      const dist = distances.get(node) ?? Infinity;
-      if (dist < minDist) {
-        minDist = dist;
-        current = node;
-      }
-    }
-
-    if (current === null || minDist === Infinity) break;
-    unvisited.delete(current);
-
-    const neighbors = adj.get(current) ?? [];
-    for (const { node: neighbor, weight } of neighbors) {
-      if (!unvisited.has(neighbor)) continue;
-      const altDist = (distances.get(current) ?? Infinity) + weight;
-      if (altDist < (distances.get(neighbor) ?? Infinity)) {
-        distances.set(neighbor, altDist);
-        previous.set(neighbor, current);
-      }
-    }
-  }
-
-  const path: string[] = [];
-  let curr: string | null = end;
-  while (curr !== null) {
-    path.unshift(curr);
-    if (curr === start) break;
-    curr = previous.get(curr) ?? null;
-  }
-
-  return {
-    path: path.length > 1 && path[0] === start ? path : [],
-    distance: distances.get(end) ?? Infinity,
-  };
-}
-
-function astar(
-  adj: Map<string, Array<{ node: string; weight: number }>>,
-  nodes: GraphNode[],
-  start: string,
-  end: string,
-): { path: string[]; distance: number } {
-  const nodeMap = new Map<string, GraphNode>(nodes.map((n) => [n.id, n]));
-
-  function heuristic(a: string, b: string): number {
-    const na = nodeMap.get(a);
-    const nb = nodeMap.get(b);
-    if (!na || !nb) return 0;
-    const dx = na.x - nb.x;
-    const dy = na.y - nb.y;
-    return Math.sqrt(dx * dx + dy * dy) / 60; // scale to approximate weight units
-  }
-
-  const gScore = new Map<string, number>();
-  const fScore = new Map<string, number>();
-  const previous = new Map<string, string | null>();
-  const openSet = new Set<string>();
-
-  for (const node of adj.keys()) {
-    gScore.set(node, node === start ? 0 : Infinity);
-    fScore.set(node, node === start ? heuristic(start, end) : Infinity);
-    previous.set(node, null);
-  }
-  openSet.add(start);
-
-  while (openSet.size > 0) {
-    let current: string | null = null;
-    let minF = Infinity;
-    for (const node of openSet) {
-      const f = fScore.get(node) ?? Infinity;
-      if (f < minF) {
-        minF = f;
-        current = node;
-      }
-    }
-
-    if (current === null) break;
-    if (current === end) break;
-
-    openSet.delete(current);
-
-    const neighbors = adj.get(current) ?? [];
-    for (const { node: neighbor, weight } of neighbors) {
-      const tentativeG = (gScore.get(current) ?? Infinity) + weight;
-      if (tentativeG < (gScore.get(neighbor) ?? Infinity)) {
-        previous.set(neighbor, current);
-        gScore.set(neighbor, tentativeG);
-        fScore.set(neighbor, tentativeG + heuristic(neighbor, end));
-        openSet.add(neighbor);
-      }
-    }
-  }
-
-  const path: string[] = [];
-  let curr: string | null = end;
-  while (curr !== null) {
-    path.unshift(curr);
-    if (curr === start) break;
-    curr = previous.get(curr) ?? null;
-  }
-
-  return {
-    path: path.length > 1 && path[0] === start ? path : [],
-    distance: gScore.get(end) ?? Infinity,
-  };
-}
-
-function bellmanFord(
-  _adj: Map<string, Array<{ node: string; weight: number }>>,
-  nodeIds: string[],
-  edges: GraphEdge[],
-  start: string,
-  end: string,
-): { path: string[]; distance: number; hasNegativeCycle: boolean } {
-  const distances = new Map<string, number>();
-  const previous = new Map<string, string | null>();
-
-  for (const id of nodeIds) {
-    distances.set(id, id === start ? 0 : Infinity);
-    previous.set(id, null);
-  }
-
-  // Relax edges V-1 times
-  for (let i = 0; i < nodeIds.length - 1; i++) {
-    for (const edge of edges) {
-      const u = edge.from;
-      const v = edge.to;
-      const w = edge.weight;
-      const du = distances.get(u) ?? Infinity;
-      const dv = distances.get(v) ?? Infinity;
-      if (du !== Infinity && du + w < dv) {
-        distances.set(v, du + w);
-        previous.set(v, u);
-      }
-      // Undirected: also relax reverse
-      const dv2 = distances.get(v) ?? Infinity;
-      const du2 = distances.get(u) ?? Infinity;
-      if (dv2 !== Infinity && dv2 + w < du2) {
-        distances.set(u, dv2 + w);
-        previous.set(u, v);
-      }
-    }
-  }
-
-  // Check for negative cycles
-  let hasNegativeCycle = false;
-  for (const edge of edges) {
-    const du = distances.get(edge.from) ?? Infinity;
-    const dv = distances.get(edge.to) ?? Infinity;
-    if (du !== Infinity && du + edge.weight < dv) {
-      hasNegativeCycle = true;
-    }
-  }
-
-  const path: string[] = [];
-  let curr: string | null = end;
-  while (curr !== null) {
-    path.unshift(curr);
-    if (curr === start) break;
-    curr = previous.get(curr) ?? null;
-  }
-
-  return {
-    path: path.length > 1 && path[0] === start ? path : [],
-    distance: distances.get(end) ?? Infinity,
-    hasNegativeCycle,
-  };
-}
-
-function floydWarshall(
-  adj: Map<string, Array<{ node: string; weight: number }>>,
-  nodeIds: string[],
-): number[][] {
-  const n = nodeIds.length;
-  const dist: number[][] = Array.from({ length: n }, () => Array(n).fill(Infinity));
-
-  for (let i = 0; i < n; i++) {
-    const row = dist[i];
-    if (row) row[i] = 0;
-  }
-
-  for (let i = 0; i < n; i++) {
-    const node = nodeIds[i];
-    if (!node) continue;
-    const neighbors = adj.get(node) ?? [];
-    for (const { node: neighbor, weight } of neighbors) {
-      const j = nodeIds.indexOf(neighbor);
-      const row = dist[i];
-      if (j !== -1 && row) row[j] = weight;
-    }
-  }
-
-  for (let k = 0; k < n; k++) {
-    for (let i = 0; i < n; i++) {
-      for (let j = 0; j < n; j++) {
-        const dik = dist[i]?.[k];
-        const dkj = dist[k]?.[j];
-        const dij = dist[i]?.[j];
-        if (dik !== undefined && dkj !== undefined && dij !== undefined) {
-          const row = dist[i];
-          if (dik + dkj < dij && row) row[j] = dik + dkj;
-        }
-      }
-    }
-  }
-
-  return dist;
-}
-
-function topologicalSort(
-  directedAdj: Map<string, string[]>,
-  nodeIds: string[],
-): { order: string[]; hasCycle: boolean } {
-  const inDegree = new Map<string, number>();
-  for (const id of nodeIds) inDegree.set(id, 0);
-
-  for (const [, neighbors] of Array.from(directedAdj)) {
-    for (const n of neighbors) {
-      inDegree.set(n, (inDegree.get(n) ?? 0) + 1);
-    }
-  }
-
-  const queue: string[] = [];
-  for (const [id, deg] of Array.from(inDegree)) {
-    if (deg === 0) queue.push(id);
-  }
-
-  const order: string[] = [];
-  while (queue.length > 0) {
-    const node = queue.shift()!;
-    order.push(node);
-    const neighbors = directedAdj.get(node) ?? [];
-    for (const n of neighbors) {
-      const newDeg = (inDegree.get(n) ?? 0) - 1;
-      inDegree.set(n, newDeg);
-      if (newDeg === 0) queue.push(n);
-    }
-  }
-
-  return {
-    order,
-    hasCycle: order.length !== nodeIds.length,
-  };
-}
-
-function tarjanSCC(directedAdj: Map<string, string[]>, nodeIds: string[]): string[][] {
-  const index = new Map<string, number>();
-  const lowlink = new Map<string, number>();
-  const onStack = new Map<string, boolean>();
-  const stack: string[] = [];
-  const sccs: string[][] = [];
-  let counter = 0;
-
-  function strongconnect(v: string): void {
-    index.set(v, counter);
-    lowlink.set(v, counter);
-    counter++;
-    stack.push(v);
-    onStack.set(v, true);
-
-    const neighbors = directedAdj.get(v) ?? [];
-    for (const w of neighbors) {
-      if (!index.has(w)) {
-        strongconnect(w);
-        lowlink.set(v, Math.min(lowlink.get(v) ?? 0, lowlink.get(w) ?? 0));
-      } else if (onStack.get(w)) {
-        lowlink.set(v, Math.min(lowlink.get(v) ?? 0, index.get(w) ?? 0));
-      }
-    }
-
-    if (lowlink.get(v) === index.get(v)) {
-      const scc: string[] = [];
-      let w: string;
-      do {
-        w = stack.pop()!;
-        onStack.set(w, false);
-        scc.push(w);
-      } while (w !== v);
-      sccs.push(scc);
-    }
-  }
-
-  for (const id of nodeIds) {
-    if (!index.has(id)) {
-      strongconnect(id);
-    }
-  }
-
-  return sccs;
-}
 
 // ============================================================================
 // HELPERS
@@ -1135,274 +776,6 @@ function getProofContent(
 }
 
 // ============================================================================
-// PRESET GRAPHS
-// ============================================================================
-type PresetId =
-  | 'simple-path'
-  | 'complete-k5'
-  | 'binary-tree'
-  | 'grid-3x3'
-  | 'petersen'
-  | 'random-sparse'
-  | 'dag'
-  | 'bipartite-k33'
-  | 'weighted-network'
-  | 'disconnected';
-
-interface PresetDef {
-  label: string;
-  description: string;
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-}
-
-const PRESETS: Record<PresetId, PresetDef> = {
-  'simple-path': {
-    label: 'Simple Path',
-    description: '5 nodes in a linear chain',
-    nodes: [
-      { id: 'A', x: 80, y: 170 },
-      { id: 'B', x: 180, y: 100 },
-      { id: 'C', x: 280, y: 170 },
-      { id: 'D', x: 380, y: 100 },
-      { id: 'E', x: 460, y: 170 },
-    ],
-    edges: [
-      { from: 'A', to: 'B', weight: 2 },
-      { from: 'B', to: 'C', weight: 3 },
-      { from: 'C', to: 'D', weight: 1 },
-      { from: 'D', to: 'E', weight: 4 },
-    ],
-  },
-  'complete-k5': {
-    label: 'Complete Graph K5',
-    description: 'Every node connected to every other',
-    nodes: [
-      { id: 'A', x: 270, y: 60 },
-      { id: 'B', x: 440, y: 170 },
-      { id: 'C', x: 380, y: 290 },
-      { id: 'D', x: 160, y: 290 },
-      { id: 'E', x: 100, y: 170 },
-    ],
-    edges: [
-      { from: 'A', to: 'B', weight: 3 },
-      { from: 'A', to: 'C', weight: 5 },
-      { from: 'A', to: 'D', weight: 4 },
-      { from: 'A', to: 'E', weight: 2 },
-      { from: 'B', to: 'C', weight: 2 },
-      { from: 'B', to: 'D', weight: 6 },
-      { from: 'B', to: 'E', weight: 5 },
-      { from: 'C', to: 'D', weight: 1 },
-      { from: 'C', to: 'E', weight: 7 },
-      { from: 'D', to: 'E', weight: 3 },
-    ],
-  },
-  'binary-tree': {
-    label: 'Binary Tree',
-    description: 'Complete binary tree with 7 nodes',
-    nodes: [
-      { id: 'A', x: 270, y: 60 },
-      { id: 'B', x: 160, y: 150 },
-      { id: 'C', x: 380, y: 150 },
-      { id: 'D', x: 100, y: 250 },
-      { id: 'E', x: 220, y: 250 },
-      { id: 'F', x: 320, y: 250 },
-      { id: 'G', x: 440, y: 250 },
-    ],
-    edges: [
-      { from: 'A', to: 'B', weight: 1 },
-      { from: 'A', to: 'C', weight: 1 },
-      { from: 'B', to: 'D', weight: 2 },
-      { from: 'B', to: 'E', weight: 3 },
-      { from: 'C', to: 'F', weight: 2 },
-      { from: 'C', to: 'G', weight: 4 },
-    ],
-  },
-  'grid-3x3': {
-    label: 'Grid Graph 3×3',
-    description: '9 nodes in a 3×3 grid',
-    nodes: [
-      { id: 'A', x: 140, y: 100 },
-      { id: 'B', x: 270, y: 100 },
-      { id: 'C', x: 400, y: 100 },
-      { id: 'D', x: 140, y: 190 },
-      { id: 'E', x: 270, y: 190 },
-      { id: 'F', x: 400, y: 190 },
-      { id: 'G', x: 140, y: 280 },
-      { id: 'H', x: 270, y: 280 },
-      { id: 'I', x: 400, y: 280 },
-    ],
-    edges: [
-      { from: 'A', to: 'B', weight: 1 },
-      { from: 'B', to: 'C', weight: 1 },
-      { from: 'D', to: 'E', weight: 1 },
-      { from: 'E', to: 'F', weight: 1 },
-      { from: 'G', to: 'H', weight: 1 },
-      { from: 'H', to: 'I', weight: 1 },
-      { from: 'A', to: 'D', weight: 1 },
-      { from: 'B', to: 'E', weight: 1 },
-      { from: 'C', to: 'F', weight: 1 },
-      { from: 'D', to: 'G', weight: 1 },
-      { from: 'E', to: 'H', weight: 1 },
-      { from: 'F', to: 'I', weight: 1 },
-    ],
-  },
-  petersen: {
-    label: 'Petersen Graph',
-    description: 'Classic 3-regular graph on 10 vertices',
-    nodes: [
-      { id: 'A', x: 270, y: 50 },
-      { id: 'B', x: 440, y: 175 },
-      { id: 'C', x: 375, y: 300 },
-      { id: 'D', x: 165, y: 300 },
-      { id: 'E', x: 100, y: 175 },
-      { id: 'F', x: 270, y: 130 },
-      { id: 'G', x: 360, y: 195 },
-      { id: 'H', x: 325, y: 250 },
-      { id: 'I', x: 215, y: 250 },
-      { id: 'J', x: 180, y: 195 },
-    ],
-    edges: [
-      // Outer pentagon
-      { from: 'A', to: 'B', weight: 2 },
-      { from: 'B', to: 'C', weight: 2 },
-      { from: 'C', to: 'D', weight: 2 },
-      { from: 'D', to: 'E', weight: 2 },
-      { from: 'E', to: 'A', weight: 2 },
-      // Inner pentagram spokes
-      { from: 'A', to: 'F', weight: 1 },
-      { from: 'B', to: 'G', weight: 1 },
-      { from: 'C', to: 'H', weight: 1 },
-      { from: 'D', to: 'I', weight: 1 },
-      { from: 'E', to: 'J', weight: 1 },
-      // Inner pentagram edges
-      { from: 'F', to: 'H', weight: 3 },
-      { from: 'H', to: 'J', weight: 3 },
-      { from: 'J', to: 'G', weight: 3 },
-      { from: 'G', to: 'I', weight: 3 },
-      { from: 'I', to: 'F', weight: 3 },
-    ],
-  },
-  'random-sparse': {
-    label: 'Random Sparse',
-    description: '8 nodes with sparse random connections',
-    nodes: [
-      { id: 'A', x: 120, y: 100 },
-      { id: 'B', x: 300, y: 80 },
-      { id: 'C', x: 460, y: 130 },
-      { id: 'D', x: 200, y: 220 },
-      { id: 'E', x: 380, y: 250 },
-      { id: 'F', x: 100, y: 280 },
-      { id: 'G', x: 480, y: 290 },
-      { id: 'H', x: 280, y: 300 },
-    ],
-    edges: [
-      { from: 'A', to: 'B', weight: 4 },
-      { from: 'A', to: 'D', weight: 7 },
-      { from: 'B', to: 'C', weight: 2 },
-      { from: 'B', to: 'E', weight: 5 },
-      { from: 'C', to: 'G', weight: 3 },
-      { from: 'D', to: 'F', weight: 1 },
-      { from: 'D', to: 'H', weight: 6 },
-      { from: 'E', to: 'G', weight: 2 },
-      { from: 'F', to: 'H', weight: 3 },
-      { from: 'H', to: 'E', weight: 4 },
-    ],
-  },
-  dag: {
-    label: 'DAG',
-    description: 'Directed acyclic graph for topological sort',
-    nodes: [
-      { id: 'A', x: 100, y: 170 },
-      { id: 'B', x: 230, y: 100 },
-      { id: 'C', x: 230, y: 240 },
-      { id: 'D', x: 360, y: 100 },
-      { id: 'E', x: 360, y: 240 },
-      { id: 'F', x: 460, y: 170 },
-    ],
-    edges: [
-      { from: 'A', to: 'B', weight: 1, directed: true },
-      { from: 'A', to: 'C', weight: 2, directed: true },
-      { from: 'B', to: 'D', weight: 3, directed: true },
-      { from: 'C', to: 'E', weight: 1, directed: true },
-      { from: 'D', to: 'F', weight: 2, directed: true },
-      { from: 'E', to: 'F', weight: 4, directed: true },
-      { from: 'B', to: 'E', weight: 2, directed: true },
-    ],
-  },
-  'bipartite-k33': {
-    label: 'Bipartite K₃,₃',
-    description: 'Complete bipartite graph with 3+3 nodes',
-    nodes: [
-      { id: 'L1', x: 120, y: 80 },
-      { id: 'L2', x: 120, y: 170 },
-      { id: 'L3', x: 120, y: 260 },
-      { id: 'R1', x: 420, y: 80 },
-      { id: 'R2', x: 420, y: 170 },
-      { id: 'R3', x: 420, y: 260 },
-    ],
-    edges: [
-      { from: 'L1', to: 'R1', weight: 2 },
-      { from: 'L1', to: 'R2', weight: 5 },
-      { from: 'L1', to: 'R3', weight: 3 },
-      { from: 'L2', to: 'R1', weight: 4 },
-      { from: 'L2', to: 'R2', weight: 1 },
-      { from: 'L2', to: 'R3', weight: 6 },
-      { from: 'L3', to: 'R1', weight: 7 },
-      { from: 'L3', to: 'R2', weight: 3 },
-      { from: 'L3', to: 'R3', weight: 2 },
-    ],
-  },
-  'weighted-network': {
-    label: 'Weighted Network',
-    description: '7 nodes with varied edge weights for shortest path',
-    nodes: [
-      { id: 'S', x: 80, y: 170 },
-      { id: 'A', x: 200, y: 80 },
-      { id: 'B', x: 200, y: 260 },
-      { id: 'C', x: 320, y: 130 },
-      { id: 'D', x: 320, y: 220 },
-      { id: 'E', x: 430, y: 170 },
-      { id: 'T', x: 520, y: 170 },
-    ],
-    edges: [
-      { from: 'S', to: 'A', weight: 4 },
-      { from: 'S', to: 'B', weight: 2 },
-      { from: 'A', to: 'C', weight: 5 },
-      { from: 'A', to: 'D', weight: 10 },
-      { from: 'B', to: 'D', weight: 3 },
-      { from: 'B', to: 'A', weight: 1 },
-      { from: 'C', to: 'E', weight: 3 },
-      { from: 'D', to: 'E', weight: 4 },
-      { from: 'D', to: 'C', weight: 2 },
-      { from: 'E', to: 'T', weight: 1 },
-    ],
-  },
-  disconnected: {
-    label: 'Disconnected Components',
-    description: '2 separate components: triangle + square',
-    nodes: [
-      { id: 'A', x: 100, y: 100 },
-      { id: 'B', x: 220, y: 80 },
-      { id: 'C', x: 160, y: 220 },
-      { id: 'P', x: 340, y: 90 },
-      { id: 'Q', x: 460, y: 90 },
-      { id: 'R', x: 460, y: 230 },
-      { id: 'S', x: 340, y: 230 },
-    ],
-    edges: [
-      { from: 'A', to: 'B', weight: 3 },
-      { from: 'B', to: 'C', weight: 4 },
-      { from: 'C', to: 'A', weight: 2 },
-      { from: 'P', to: 'Q', weight: 5 },
-      { from: 'Q', to: 'R', weight: 1 },
-      { from: 'R', to: 'S', weight: 6 },
-      { from: 'S', to: 'P', weight: 3 },
-    ],
-  },
-};
-
-// ============================================================================
 // CONTEXT MENU COMPONENT
 // ============================================================================
 interface ContextMenuProps {
@@ -1506,7 +879,10 @@ export default function GraphAlgorithmsPage() {
   const [hoveredNode, setHoveredNode] = useState<string | null>(null);
   const [hoveredEdge, setHoveredEdge] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuTarget>(null);
-  const [newEdgeWeight, setNewEdgeWeight] = useState(5);
+  // The add-edge weight field keeps its raw text so 0, negatives and a
+  // half-typed "-" stay visible; parseEdgeWeight yields null until it is a number.
+  const [newEdgeWeightText, setNewEdgeWeightText] = useState('5');
+  const newEdgeWeight = parseEdgeWeight(newEdgeWeightText);
   const [edgeFrom, setEdgeFrom] = useState('');
   const [edgeTo, setEdgeTo] = useState('');
   const [addingNode, setAddingNode] = useState(false);
@@ -1529,6 +905,7 @@ export default function GraphAlgorithmsPage() {
   edgesRef.current = edges;
 
   const currentAlgoMeta = ALGORITHMS.find((a) => a.id === algorithm) ?? ALGORITHMS[0]!;
+  const weightIssue = edgeWeightIssue(algorithm, edges);
 
   // -------------------------------------------------------------------------
   // Particle system: rebuild particles when result changes
@@ -1768,33 +1145,6 @@ export default function GraphAlgorithmsPage() {
   // -------------------------------------------------------------------------
   // Adjacency lists
   // -------------------------------------------------------------------------
-  const buildAdjacencyList = useCallback((): Map<
-    string,
-    Array<{ node: string; weight: number }>
-  > => {
-    const adj = new Map<string, Array<{ node: string; weight: number }>>();
-    for (const node of nodes) adj.set(node.id, []);
-    for (const edge of edges) {
-      adj.get(edge.from)?.push({ node: edge.to, weight: edge.weight });
-      if (!edge.directed) {
-        adj.get(edge.to)?.push({ node: edge.from, weight: edge.weight });
-      }
-    }
-    return adj;
-  }, [nodes, edges]);
-
-  const buildDirectedAdjacency = useCallback((): Map<string, string[]> => {
-    const adj = new Map<string, string[]>();
-    for (const node of nodes) adj.set(node.id, []);
-    for (const edge of edges) {
-      adj.get(edge.from)?.push(edge.to);
-      if (!edge.directed) {
-        adj.get(edge.to)?.push(edge.from);
-      }
-    }
-    return adj;
-  }, [nodes, edges]);
-
   // -------------------------------------------------------------------------
   // Click on canvas to add node
   // -------------------------------------------------------------------------
@@ -1892,7 +1242,7 @@ export default function GraphAlgorithmsPage() {
               (ed.from === edgeDragFrom && ed.to === targetNode.id) ||
               (ed.from === targetNode.id && ed.to === edgeDragFrom),
           );
-          if (!exists) {
+          if (!exists && newEdgeWeight !== null) {
             setEdges((prev) => [
               ...prev,
               {
@@ -1965,7 +1315,7 @@ export default function GraphAlgorithmsPage() {
   // Add edge via form
   // -------------------------------------------------------------------------
   const addEdgeFromForm = useCallback(() => {
-    if (!edgeFrom || !edgeTo || edgeFrom === edgeTo || newEdgeWeight <= 0) return;
+    if (!edgeFrom || !edgeTo || edgeFrom === edgeTo || newEdgeWeight === null) return;
     const exists = edges.some(
       (e) => (e.from === edgeFrom && e.to === edgeTo) || (e.from === edgeTo && e.to === edgeFrom),
     );
@@ -1984,8 +1334,12 @@ export default function GraphAlgorithmsPage() {
   // -------------------------------------------------------------------------
   const runAlgorithm = useCallback(() => {
     setErrorMsg(null);
+    if (weightIssue) {
+      setResult(null);
+      return;
+    }
     try {
-      const adj = buildAdjacencyList();
+      const adj = buildAdjacency(nodes, edges);
       const nodeIds = nodes.map((n) => n.id);
 
       switch (algorithm) {
@@ -2068,7 +1422,7 @@ export default function GraphAlgorithmsPage() {
         }
 
         case 'topo-sort': {
-          const dirAdj = buildDirectedAdjacency();
+          const dirAdj = buildDirectedAdjacency(nodes, edges);
           const { order, hasCycle } = topologicalSort(dirAdj, nodeIds);
           if (hasCycle) {
             setErrorMsg('Graph contains a cycle — topological sort requires a DAG.');
@@ -2078,7 +1432,7 @@ export default function GraphAlgorithmsPage() {
         }
 
         case 'tarjan-scc': {
-          const dirAdj = buildDirectedAdjacency();
+          const dirAdj = buildDirectedAdjacency(nodes, edges);
           const components = tarjanSCC(dirAdj, nodeIds);
           setResult({ type: 'scc', components });
           break;
@@ -2088,7 +1442,7 @@ export default function GraphAlgorithmsPage() {
       console.error('Graph algorithm error:', err);
       setErrorMsg('An error occurred while running the algorithm.');
     }
-  }, [algorithm, buildAdjacencyList, buildDirectedAdjacency, edges, endNode, nodes, startNode]);
+  }, [algorithm, edges, endNode, nodes, startNode, weightIssue]);
 
   // -------------------------------------------------------------------------
   // Load preset
@@ -2316,6 +1670,28 @@ export default function GraphAlgorithmsPage() {
                   Run Algorithm
                 </Button>
 
+                {/* Weight validation */}
+                {weightIssue === 'negative' && (
+                  <p
+                    role="alert"
+                    className="rounded-md bg-destructive/10 border border-destructive/30 px-3 py-2 text-xs text-destructive"
+                  >
+                    {t('negativeWeightUnsupported', {
+                      algorithm: currentAlgoMeta.label.split(' — ')[0] ?? '',
+                    })}
+                  </p>
+                )}
+                {weightIssue === 'negative-undirected' && (
+                  <p
+                    role="alert"
+                    className="rounded-md bg-destructive/10 border border-destructive/30 px-3 py-2 text-xs text-destructive"
+                  >
+                    {t('negativeUndirectedEdge', {
+                      algorithm: currentAlgoMeta.label.split(' — ')[0] ?? '',
+                    })}
+                  </p>
+                )}
+
                 {/* Error message */}
                 {errorMsg && (
                   <div className="rounded-md bg-destructive/10 border border-destructive/30 px-3 py-2 text-xs text-destructive">
@@ -2354,18 +1730,20 @@ export default function GraphAlgorithmsPage() {
                       </Select>
                       <Input
                         type="number"
-                        value={newEdgeWeight}
-                        onChange={(e) => setNewEdgeWeight(Number(e.target.value) || 1)}
+                        value={newEdgeWeightText}
+                        onChange={(e) => setNewEdgeWeightText(e.target.value)}
                         className="h-8 text-xs"
-                        min="1"
+                        step="any"
                         placeholder="Weight"
                         aria-label="Edge weight"
+                        aria-invalid={newEdgeWeight === null}
                       />
                     </div>
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={addEdgeFromForm}
+                      disabled={newEdgeWeight === null}
                       className="w-full h-8"
                     >
                       <Plus className="size-3.5 mr-1.5" />
@@ -2389,7 +1767,7 @@ export default function GraphAlgorithmsPage() {
                       )}
                       {edges.map((edge, index) => (
                         <m.li
-                          key={`${edge.from}-${edge.to}-${edge.weight}`}
+                          key={`${edge.from}-${edge.to}`}
                           initial={prefersReducedMotion ? false : { opacity: 0, height: 0 }}
                           animate={{ opacity: 1, height: 'auto' }}
                           {...(!prefersReducedMotion ? { exit: { opacity: 0, height: 0 } } : {})}
@@ -2402,9 +1780,12 @@ export default function GraphAlgorithmsPage() {
                           <Input
                             type="number"
                             value={edge.weight}
-                            onChange={(e) => updateEdgeWeight(index, Number(e.target.value) || 1)}
+                            onChange={(e) => {
+                              const weight = parseEdgeWeight(e.target.value);
+                              if (weight !== null) updateEdgeWeight(index, weight);
+                            }}
                             className="h-6 w-14 text-xs px-1.5"
-                            min="1"
+                            step="any"
                             aria-label={`Weight for edge ${edge.from} to ${edge.to}`}
                           />
                           <button

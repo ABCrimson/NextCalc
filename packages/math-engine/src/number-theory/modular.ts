@@ -16,43 +16,103 @@ import { gcd } from './gcd';
 import { isPrime, trialDivision } from './primes';
 
 // ============================================================================
+// INTERNAL HELPERS
+// ============================================================================
+
+/**
+ * Largest modulus m for which (m - 1)² < 2^53, so a float64 product of two
+ * residues is exact. Above it, products go through BigInt.
+ */
+const FLOAT_MUL_SAFE_MODULUS = 94_906_265;
+
+function assertModulus(fn: string, m: number): void {
+  if (!Number.isSafeInteger(m) || m <= 0) {
+    throw new RangeError(`${fn}: Modulus must be a positive safe integer (got ${m})`);
+  }
+}
+
+function assertSafeInteger(fn: string, name: string, value: number): void {
+  if (!Number.isSafeInteger(value)) {
+    throw new RangeError(`${fn}: ${name} must be a safe integer (got ${value})`);
+  }
+}
+
+/** Residue of a safe integer r in [0, m); `+ 0` turns a `-0` remainder into `0`. */
+function normalize(r: number, m: number): number {
+  const x = r % m;
+  return x < 0 ? x + m : x + 0;
+}
+
+/** Exact (a × b) mod m for residues a, b in [0, m). */
+function mulMod(a: number, b: number, m: number): number {
+  if (m <= FLOAT_MUL_SAFE_MODULUS) return (a * b) % m;
+  return Number((BigInt(a) * BigInt(b)) % BigInt(m));
+}
+
+// ============================================================================
 // BASIC MODULAR OPERATIONS
 // ============================================================================
 
 /**
  * Modular addition: (a + b) mod m
  *
- * @param a - First operand
- * @param b - Second operand
- * @param m - Modulus
- * @returns (a + b) mod m
+ * Exact for every safe-integer input; the result is always in [0, m).
+ *
+ * @param a - First operand (safe integer)
+ * @param b - Second operand (safe integer)
+ * @param m - Modulus (positive safe integer)
+ * @returns (a + b) mod m in [0, m)
+ * @throws RangeError if an argument is not a safe integer or m ≤ 0
  */
 export function modAdd(a: number, b: number, m: number): number {
-  return ((a % m) + (b % m)) % m;
+  assertModulus('modAdd', m);
+  assertSafeInteger('modAdd', 'a', a);
+  assertSafeInteger('modAdd', 'b', b);
+  const ra = normalize(a, m);
+  const rb = normalize(b, m);
+  return ra >= m - rb ? ra - (m - rb) : ra + rb;
 }
 
 /**
  * Modular subtraction: (a - b) mod m
  *
- * @param a - First operand
- * @param b - Second operand
- * @param m - Modulus
- * @returns (a - b) mod m
+ * Exact for every safe-integer input; the result is always in [0, m).
+ *
+ * @param a - First operand (safe integer)
+ * @param b - Second operand (safe integer)
+ * @param m - Modulus (positive safe integer)
+ * @returns (a - b) mod m in [0, m)
+ * @throws RangeError if an argument is not a safe integer or m ≤ 0
  */
 export function modSub(a: number, b: number, m: number): number {
-  return ((((a % m) - (b % m)) % m) + m) % m;
+  assertModulus('modSub', m);
+  assertSafeInteger('modSub', 'a', a);
+  assertSafeInteger('modSub', 'b', b);
+  const ra = normalize(a, m);
+  const rb = normalize(b, m);
+  return ra >= rb ? ra - rb : ra + (m - rb);
 }
 
 /**
  * Modular multiplication: (a × b) mod m
  *
- * @param a - First operand
- * @param b - Second operand
- * @param m - Modulus
- * @returns (a × b) mod m
+ * Exact for every safe-integer input: products that could exceed 2^53 are
+ * computed in BigInt. The result is always in [0, m).
+ *
+ * @param a - First operand (safe integer)
+ * @param b - Second operand (safe integer)
+ * @param m - Modulus (positive safe integer)
+ * @returns (a × b) mod m in [0, m)
+ * @throws RangeError if an argument is not a safe integer or m ≤ 0
+ *
+ * @example
+ * modMul(123456789, 987654321, 1e9 + 7); // 259106859
  */
 export function modMul(a: number, b: number, m: number): number {
-  return ((a % m) * (b % m)) % m;
+  assertModulus('modMul', m);
+  assertSafeInteger('modMul', 'a', a);
+  assertSafeInteger('modMul', 'b', b);
+  return mulMod(normalize(a, m), normalize(b, m), m);
 }
 
 /**
@@ -61,23 +121,26 @@ export function modMul(a: number, b: number, m: number): number {
  * Uses binary exponentiation for efficiency
  * Time Complexity: O(log exp)
  *
- * @param base - Base
- * @param exp - Exponent (non-negative)
- * @param m - Modulus
- * @returns (base^exp) mod m
+ * @param base - Base (safe integer)
+ * @param exp - Exponent (non-negative safe integer)
+ * @param m - Modulus (positive safe integer)
+ * @returns (base^exp) mod m in [0, m)
+ * @throws RangeError if an argument is not a safe integer, exp < 0 or m ≤ 0
  *
  * @example
  * modPow(2, 10, 1000); // 24 (2^10 = 1024 ≡ 24 mod 1000)
  * modPow(3, 5, 7); // 5 (3^5 = 243 ≡ 5 mod 7)
  */
 export function modPow(base: number, exp: number, m: number): number {
-  if (exp < 0) throw new Error('modPow: Exponent must be non-negative');
-  if (m <= 0) throw new Error('modPow: Modulus must be positive');
+  assertSafeInteger('modPow', 'base', base);
+  assertSafeInteger('modPow', 'exponent', exp);
+  if (exp < 0) throw new RangeError('modPow: Exponent must be non-negative');
+  assertModulus('modPow', m);
 
-  let b = BigInt(((base % m) + m) % m);
+  let b = BigInt(normalize(base, m));
   let e = BigInt(exp);
   const mod = BigInt(m);
-  let result = 1n;
+  let result = 1n % mod;
 
   while (e > 0n) {
     if (e & 1n) result = (result * b) % mod;
@@ -91,28 +154,42 @@ export function modPow(base: number, exp: number, m: number): number {
 /**
  * Extended Euclidean Algorithm
  *
- * Finds integers x, y such that ax + by = gcd(a, b)
+ * Finds integers x, y such that ax + by = gcd(a, b), for operands of any sign.
+ * The gcd is always non-negative. Iterative, so input size does not grow the
+ * call stack.
  *
- * @param a - First number
- * @param b - Second number
- * @returns {gcd, x, y} where ax + by = gcd
+ * @param a - First number (safe integer)
+ * @param b - Second number (safe integer)
+ * @returns {gcd, x, y} where ax + by = gcd ≥ 0
+ * @throws RangeError if an argument is not a safe integer
  *
  * @example
  * extendedGCD(30, 21); // {gcd: 3, x: -2, y: 3} (30×-2 + 21×3 = 3)
+ * extendedGCD(-30, 21); // {gcd: 3, x: 2, y: 3} (-30×2 + 21×3 = 3)
  */
 export function extendedGCD(
   a: number,
   b: number,
 ): { readonly gcd: number; readonly x: number; readonly y: number } {
-  if (b === 0) {
-    return { gcd: a, x: 1, y: 0 };
+  assertSafeInteger('extendedGCD', 'a', a);
+  assertSafeInteger('extendedGCD', 'b', b);
+
+  // Invariants: oldR = a·oldS + b·oldT and r = a·s + b·t.
+  let [oldR, r] = [a, b];
+  let [oldS, s] = [1, 0];
+  let [oldT, t] = [0, 1];
+
+  while (r !== 0) {
+    // Math.trunc matches the truncating `%`, so oldR - q·r is the JS remainder.
+    const q = Math.trunc(oldR / r);
+    [oldR, r] = [r, oldR - q * r];
+    [oldS, s] = [s, oldS - q * s];
+    [oldT, t] = [t, oldT - q * t];
   }
 
-  const { gcd, x: x1, y: y1 } = extendedGCD(b, a % b);
-  const x = y1;
-  const y = x1 - Math.floor(a / b) * y1;
-
-  return { gcd, x, y };
+  if (oldR < 0) return { gcd: -oldR, x: -oldS, y: -oldT };
+  // `+ 0` keeps -0 out of the result
+  return { gcd: oldR + 0, x: oldS + 0, y: oldT + 0 };
 }
 
 /**
@@ -131,16 +208,17 @@ export function extendedGCD(
  * modInverse(10, 17); // 12 (10×12 = 120 ≡ 1 mod 17)
  */
 export function modInverse(a: number, m: number): number {
-  if (m <= 0) throw new Error('modInverse: Modulus must be positive');
+  assertModulus('modInverse', m);
+  assertSafeInteger('modInverse', 'a', a);
 
-  a = ((a % m) + m) % m;
+  a = normalize(a, m);
   const { gcd, x } = extendedGCD(a, m);
 
   if (gcd !== 1) {
     throw new Error(`modInverse: ${a} has no inverse modulo ${m} (gcd = ${gcd})`);
   }
 
-  return ((x % m) + m) % m;
+  return normalize(x, m);
 }
 
 // ============================================================================
@@ -158,11 +236,16 @@ export function modInverse(a: number, m: number): number {
  *
  * where m₁, m₂, ..., mₙ are pairwise coprime
  *
+ * The product M and the solution are computed exactly in BigInt, so M may
+ * exceed 2^53; the solution itself must fit in a safe integer.
+ *
  * Time Complexity: O(n log M) where M = product of moduli
  *
- * @param remainders - Array of remainders [a₁, a₂, ..., aₙ]
- * @param moduli - Array of moduli [m₁, m₂, ..., mₙ]
- * @returns Solution x (mod M) where M = m₁ × m₂ × ... × mₙ
+ * @param remainders - Array of remainders [a₁, a₂, ..., aₙ] (safe integers, any sign)
+ * @param moduli - Array of moduli [m₁, m₂, ..., mₙ] (positive safe integers)
+ * @returns The unique solution x in [0, M) where M = m₁ × m₂ × ... × mₙ
+ * @throws RangeError if a modulus or remainder is not a valid safe integer, or
+ *   if x exceeds Number.MAX_SAFE_INTEGER
  *
  * @example
  * crt([2, 3, 2], [3, 5, 7]); // 23 (x ≡ 2 mod 3, x ≡ 3 mod 5, x ≡ 2 mod 7)
@@ -176,6 +259,9 @@ export function crt(remainders: ReadonlyArray<number>, moduli: ReadonlyArray<num
     throw new Error('crt: Empty input');
   }
 
+  for (const m of moduli) assertModulus('crt', m);
+  for (const a of remainders) assertSafeInteger('crt', 'remainder', a);
+
   // Check pairwise coprimality
   for (let i = 0; i < moduli.length; i++) {
     for (let j = i + 1; j < moduli.length; j++) {
@@ -187,8 +273,7 @@ export function crt(remainders: ReadonlyArray<number>, moduli: ReadonlyArray<num
     }
   }
 
-  const M = moduli.reduce((prod, m) => prod * m, 1);
-  const bigM = BigInt(M);
+  const bigM = moduli.reduce((prod, m) => prod * BigInt(m), 1n);
   let x = 0n;
 
   for (let i = 0; i < remainders.length; i++) {
@@ -196,12 +281,16 @@ export function crt(remainders: ReadonlyArray<number>, moduli: ReadonlyArray<num
     const mi = moduli[i];
     if (ai === undefined || mi === undefined) continue;
 
-    const Mi = BigInt(M) / BigInt(mi);
-    const yi = BigInt(modInverse(Number(Mi % BigInt(mi)), mi));
-    x = (x + BigInt(ai) * Mi * yi) % bigM;
+    const bigMi = BigInt(mi);
+    const Mi = bigM / bigMi;
+    const yi = BigInt(modInverse(Number(Mi % bigMi), mi));
+    x = (x + BigInt(normalize(ai, mi)) * Mi * yi) % bigM;
   }
 
-  return Number(((x % bigM) + bigM) % bigM);
+  if (x > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new RangeError(`crt: Solution ${x} exceeds Number.MAX_SAFE_INTEGER`);
+  }
+  return Number(x);
 }
 
 // ============================================================================
@@ -260,30 +349,52 @@ export function verifyEulerTheorem(a: number, n: number): boolean {
  *
  * ord_n(a) = smallest k > 0 such that a^k ≡ 1 (mod n)
  *
- * @param a - Base
- * @param n - Modulus
- * @returns Multiplicative order
+ * The order divides φ(n): starting from φ(n), each prime factor q of φ(n) is
+ * stripped while a^(order/q) ≡ 1. Cost: factoring φ(n) (O(√n)) plus
+ * O(log² n) modular exponentiations.
+ *
+ * @param a - Base (safe integer, coprime to n)
+ * @param n - Modulus (positive integer)
+ * @returns Multiplicative order (1 for n = 1)
  *
  * @example
  * multiplicativeOrder(2, 7); // 3 (2^3 = 8 ≡ 1 mod 7)
  * multiplicativeOrder(3, 7); // 6 (3 is primitive root mod 7)
  */
 export function multiplicativeOrder(a: number, n: number): number {
+  assertSafeInteger('multiplicativeOrder', 'a', a);
   if (gcd(a, n) !== 1) {
     throw new Error('multiplicativeOrder: a and n must be coprime');
   }
 
   const phi = eulerPhi(n);
-  let order = 1;
-  let power = BigInt(a) % BigInt(n);
-  const bn = BigInt(n);
+  if (n === 1) return 1;
 
-  while (power !== 1n && order <= phi) {
-    power = (power * BigInt(a)) % bn;
-    order++;
+  let order = phi;
+  for (const q of primeFactorsOf(phi)) {
+    while (order % q === 0 && modPow(a, order / q, n) === 1) {
+      order /= q;
+    }
   }
-
   return order;
+}
+
+/** Distinct prime factors of a positive integer (empty for 1). */
+function primeFactorsOf(k: number): number[] {
+  return k === 1 ? [] : [...trialDivision(k).factors.keys()];
+}
+
+/**
+ * For a unit a mod n with φ(n) = phi whose distinct prime factors are
+ * `phiPrimes`: a generates the unit group iff a^(phi/q) ≢ 1 for every q.
+ */
+function generatesUnits(
+  a: number,
+  n: number,
+  phi: number,
+  phiPrimes: ReadonlyArray<number>,
+): boolean {
+  return phiPrimes.every((q) => modPow(a, phi / q, n) !== 1);
 }
 
 // ============================================================================
@@ -304,37 +415,49 @@ export function multiplicativeOrder(a: number, n: number): number {
  * isPrimitiveRoot(2, 7); // false
  */
 export function isPrimitiveRoot(a: number, n: number): boolean {
+  assertSafeInteger('isPrimitiveRoot', 'a', a);
   if (gcd(a, n) !== 1) return false;
-  return multiplicativeOrder(a, n) === eulerPhi(n);
+  const phi = eulerPhi(n);
+  return generatesUnits(a, n, phi, primeFactorsOf(phi));
 }
 
 /**
  * Finds all primitive roots modulo n
  *
- * Primitive roots exist for n = 1, 2, 4, p^k, 2p^k (p odd prime)
+ * Primitive roots exist for n = 1, 2, 4, p^k, 2p^k (p odd prime). Finds the
+ * smallest root g, then lists g^k for every k in [1, φ(n)] with
+ * gcd(k, φ(n)) = 1, which are exactly the φ(φ(n)) primitive roots. Cost:
+ * O(φ(n) log n) after finding g.
  *
  * @param n - Modulus
- * @returns Array of primitive roots modulo n
+ * @returns Primitive roots in [1, n), ascending (empty for n = 1, whose only
+ *   residue is 0)
  *
  * @example
  * findAllPrimitiveRoots(7); // [3, 5]
  * findAllPrimitiveRoots(9); // [2, 5]
  */
 export function findAllPrimitiveRoots(n: number): ReadonlyArray<number> {
-  if (!hasPrimitiveRoot(n)) {
+  if (n === 1 || !hasPrimitiveRoot(n)) {
     return [];
   }
 
-  const roots: number[] = [];
   const phi = eulerPhi(n);
+  const phiPrimes = primeFactorsOf(phi);
 
-  for (let a = 1; a < n; a++) {
-    if (gcd(a, n) === 1 && multiplicativeOrder(a, n) === phi) {
-      roots.push(a);
-    }
+  let g = 1;
+  while (gcd(g, n) !== 1 || !generatesUnits(g, n, phi, phiPrimes)) {
+    g++;
   }
 
-  return roots;
+  const roots: number[] = [];
+  let power = g;
+  for (let k = 1; k <= phi; k++) {
+    if (gcd(k, phi) === 1) roots.push(power);
+    power = mulMod(power, g, n);
+  }
+
+  return roots.sort((x, y) => x - y);
 }
 
 /**
@@ -409,7 +532,8 @@ export function isQuadraticResidue(a: number, p: number): boolean {
  *  -1 if a is QNR mod p
  *   0 if p | a
  *
- * Uses Euler's criterion: (a/p) ≡ a^((p-1)/2) (mod p)
+ * Uses Euler's criterion: (a/p) ≡ a^((p-1)/2) (mod p) for odd p. For p = 2
+ * every unit is a square, so (a/2) = a mod 2.
  *
  * @param a - Numerator
  * @param p - Prime denominator
@@ -421,9 +545,11 @@ export function isQuadraticResidue(a: number, p: number): boolean {
  */
 export function legendreSymbol(a: number, p: number): -1 | 0 | 1 {
   if (!isPrime(p)) throw new Error('legendreSymbol: p must be prime');
+  assertSafeInteger('legendreSymbol', 'a', a);
 
-  a = ((a % p) + p) % p;
+  a = normalize(a, p);
   if (a === 0) return 0;
+  if (p === 2) return 1;
 
   const result = modPow(a, (p - 1) / 2, p);
   return result === 1 ? 1 : -1;
@@ -471,9 +597,11 @@ export function jacobiSymbol(a: number, n: number): -1 | 0 | 1 {
  *
  * Finds x such that x² ≡ a (mod p) for prime p
  *
+ * Every product is exact (see modMul), so any prime p up to 2^53 works.
+ *
  * @param a - Number to find square root of
  * @param p - Prime modulus
- * @returns Square root modulo p
+ * @returns Square root modulo p (0 for a ≡ 0)
  * @throws Error if a is not a quadratic residue
  *
  * @example
@@ -481,8 +609,11 @@ export function jacobiSymbol(a: number, n: number): -1 | 0 | 1 {
  */
 export function modSqrt(a: number, p: number): number {
   if (!isPrime(p)) throw new Error('modSqrt: p must be prime');
+  assertSafeInteger('modSqrt', 'a', a);
 
-  a = ((a % p) + p) % p;
+  a = normalize(a, p);
+  // 0 is its own root; modulo 2 every residue is its own square.
+  if (a === 0 || p === 2) return a;
 
   if (legendreSymbol(a, p) !== 1) {
     throw new Error(`modSqrt: ${a} is not a quadratic residue mod ${p}`);
@@ -520,18 +651,17 @@ export function modSqrt(a: number, p: number): number {
 
     // Find least i such that t^(2^i) = 1
     let i = 1;
-    const bp = BigInt(p);
-    let temp = (BigInt(t) * BigInt(t)) % bp;
-    while (temp !== 1n) {
-      temp = (temp * temp) % bp;
+    let temp = mulMod(t, t, p);
+    while (temp !== 1) {
+      temp = mulMod(temp, temp, p);
       i++;
     }
 
     const b = modPow(c, 2 ** (M - i - 1), p);
     M = i;
-    c = (b * b) % p;
-    t = (t * c) % p;
-    R = (R * b) % p;
+    c = mulMod(b, b, p);
+    t = mulMod(t, c, p);
+    R = mulMod(R, b, p);
   }
   throw new Error('modSqrt: Tonelli-Shanks failed to converge');
 }
@@ -559,8 +689,10 @@ export function modSqrt(a: number, p: number): number {
 export function discreteLog(a: number, b: number, p: number): number {
   if (!isPrime(p)) throw new Error('discreteLog: p must be prime');
 
-  a = ((a % p) + p) % p;
-  b = ((b % p) + p) % p;
+  assertSafeInteger('discreteLog', 'a', a);
+  assertSafeInteger('discreteLog', 'b', b);
+  a = normalize(a, p);
+  b = normalize(b, p);
 
   const m = Math.ceil(Math.sqrt(p));
 
@@ -570,7 +702,7 @@ export function discreteLog(a: number, b: number, p: number): number {
 
   for (let j = 0; j < m; j++) {
     table.set(power, j);
-    power = (power * a) % p;
+    power = mulMod(power, a, p);
   }
 
   // Giant step: compute b * (a^-m)^i for i = 0, 1, ...
@@ -584,7 +716,7 @@ export function discreteLog(a: number, b: number, p: number): number {
         return i * m + j;
       }
     }
-    gamma = (gamma * factor) % p;
+    gamma = mulMod(gamma, factor, p);
   }
 
   return -1; // No solution found

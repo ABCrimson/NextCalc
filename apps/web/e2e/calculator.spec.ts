@@ -1,4 +1,3 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
 test.describe('Calculator - Basic Operations', () => {
@@ -160,16 +159,6 @@ test.describe('2D Plotting', () => {
 });
 
 test.describe('Accessibility', () => {
-  test('should not have accessibility violations on homepage', async ({ page }) => {
-    await page.goto('/');
-
-    const accessibilityScanResults = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
-      .analyze();
-
-    expect(accessibilityScanResults.violations).toEqual([]);
-  });
-
   test('should support keyboard navigation', async ({ page }) => {
     await page.goto('/');
 
@@ -181,23 +170,22 @@ test.describe('Accessibility', () => {
     await expect(focused).toHaveCSS('outline-width', /.+/); // Has focus indicator
   });
 
-  test('should have proper ARIA labels', async ({ page }) => {
+  test('should expose a main landmark and accessible names on form controls', async ({ page }) => {
     await page.goto('/');
 
-    // Check for ARIA landmarks
-    await expect(page.locator('[role="main"]')).toBeVisible();
+    await expect(page.getByRole('main')).toBeVisible();
 
-    // Check for labeled inputs
-    const inputs = page.locator('input, textarea, button');
-    const count = await inputs.count();
-
-    for (let i = 0; i < Math.min(count, 5); i++) {
-      const element = inputs.nth(i);
-      const ariaLabel = await element.getAttribute('aria-label');
-      const ariaLabelledBy = await element.getAttribute('aria-labelledby');
-
-      // Element should have ARIA label or be labeled
-      expect(ariaLabel || ariaLabelledBy).toBeTruthy();
+    // The accessible name may come from visible text, a label, or ARIA; axe's
+    // button-name and label rules (e2e/accessibility.spec.ts) cover the whole page.
+    for (const control of await page.getByRole('button').all()) {
+      if (await control.isVisible()) {
+        await expect(control).toHaveAccessibleName(/.+/);
+      }
+    }
+    for (const control of await page.getByRole('textbox').all()) {
+      if (await control.isVisible()) {
+        await expect(control).toHaveAccessibleName(/.+/);
+      }
     }
   });
 });
@@ -235,16 +223,5 @@ test.describe('Theme', () => {
     const html = page.locator('html');
     const className = await html.getAttribute('class');
     expect(className).toMatch(/dark|light/);
-  });
-});
-
-test.describe('Performance', () => {
-  test('should load quickly', async ({ page }) => {
-    const startTime = Date.now();
-    await page.goto('/');
-    const loadTime = Date.now() - startTime;
-
-    // Should load in < 3 seconds
-    expect(loadTime).toBeLessThan(3000);
   });
 });

@@ -16,12 +16,10 @@ interface HistoryProps {
 // Memoize individual history items to prevent unnecessary re-renders
 const HistoryItem = memo(function HistoryItem({
   entry,
-  index,
   onSelect,
   thousandsSeparator,
 }: {
   entry: HistoryEntry;
-  index: number;
   onSelect?: (entry: HistoryEntry) => void;
   thousandsSeparator: boolean;
 }) {
@@ -34,11 +32,7 @@ const HistoryItem = memo(function HistoryItem({
       initial={{ opacity: 0, x: -20 }}
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: 20 }}
-      transition={{
-        duration: 0.3,
-        delay: index * 0.05,
-        ease: [0.4, 0, 0.2, 1],
-      }}
+      transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
       whileHover={{ scale: 1.02, x: 4 }}
       whileTap={{ scale: 0.98 }}
       onClick={() => onSelect?.(entry)}
@@ -86,10 +80,8 @@ export function History({ entries, onSelect }: HistoryProps) {
   const virtualizer = useVirtualizer({
     count: deferredEntries.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 110, // Estimated height of each item in pixels
+    estimateSize: () => 110, // Initial height guess; measureElement replaces it with the real height
     overscan: 5, // Render 5 extra items above/below viewport
-    // Enable smooth scrolling behavior
-    scrollMargin: 0,
     gap: 8, // Gap between items
   });
 
@@ -125,6 +117,8 @@ export function History({ entries, onSelect }: HistoryProps) {
                 return (
                   <li
                     key={entry.id}
+                    ref={virtualizer.measureElement}
+                    data-index={virtualItem.index}
                     style={{
                       position: 'absolute',
                       top: 0,
@@ -135,7 +129,6 @@ export function History({ entries, onSelect }: HistoryProps) {
                   >
                     <HistoryItem
                       entry={entry}
-                      index={virtualItem.index}
                       thousandsSeparator={thousandsSeparator}
                       {...(onSelect ? { onSelect } : {})}
                     />

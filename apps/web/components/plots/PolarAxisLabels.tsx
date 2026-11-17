@@ -1,13 +1,15 @@
 'use client';
 
 /**
- * Modernized polar axis labels overlay component for 2D polar plots
- * Features: GPU-accelerated transforms, adaptive label density, smooth animations, enhanced typography
- * Accessibility: WCAG AAA contrast, semantic HTML, proper ARIA labels
+ * Polar axis labels overlay for 2D polar plots.
+ * Tick labels are plain positioned elements; only the origin marker and the two header chips
+ * animate once, and the origin pulse stops under prefers-reduced-motion. The overlay is one
+ * image whose label summarizes the radial range.
  * @module components/plots/PolarAxisLabels
  */
 
-import { m } from 'motion/react';
+import { m, useReducedMotion } from 'motion/react';
+import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
 export interface PolarAxisLabelsProps {
@@ -31,9 +33,27 @@ function calculateAdaptiveAngularSteps(radius: number): number {
   const circumference = 2 * Math.PI * radius;
   const maxLabels = Math.floor(circumference / minLabelSpacing);
 
-  // Round to common divisions: 4, 8, 12, 16, 24
+  // Largest common division that fits: 4, 8, 12, 16, 24, 32
   const commonSteps = [4, 8, 12, 16, 24, 32];
-  return commonSteps.find((step) => step <= maxLabels) || 8;
+  return commonSteps.findLast((step) => step <= maxLabels) ?? 4;
+}
+
+function gcd(a: number, b: number): number {
+  return b === 0 ? a : gcd(b, a % b);
+}
+
+/**
+ * Label for the angle `index * 2π / divisions` as a reduced fraction of π
+ * ("0", "π/6", "2π/3", "π", "11π/6").
+ */
+export function formatPiFraction(index: number, divisions: number): string {
+  const numerator = 2 * index;
+  if (numerator === 0) return '0';
+  const divisor = gcd(numerator, divisions);
+  const n = numerator / divisor;
+  const d = divisions / divisor;
+  const top = n === 1 ? 'π' : `${n}π`;
+  return d === 1 ? top : `${top}/${d}`;
 }
 
 // Animation variants for smooth appearance
@@ -51,32 +71,6 @@ const centerPointVariants = {
   },
 };
 
-const radialLabelVariants = {
-  hidden: { opacity: 0, x: -20 },
-  visible: (i: number) => ({
-    opacity: 1,
-    x: 0,
-    transition: {
-      delay: 0.2 + i * 0.05,
-      duration: 0.3,
-      ease: [0.4, 0, 0.2, 1] as const,
-    },
-  }),
-};
-
-const angularLabelVariants = {
-  hidden: { opacity: 0, scale: 0.8 },
-  visible: (i: number) => ({
-    opacity: 1,
-    scale: 1,
-    transition: {
-      delay: 0.3 + i * 0.03,
-      duration: 0.3,
-      ease: [0.4, 0, 0.2, 1] as const,
-    },
-  }),
-};
-
 const headerVariants = {
   hidden: { opacity: 0, y: -10 },
   visible: {
@@ -91,8 +85,8 @@ const headerVariants = {
 };
 
 /**
- * Modernized Polar Axis Labels Component
- * Displays radial circles and angular divisions with beautiful animations and accessibility
+ * Polar axis labels component.
+ * Displays radial circle values and angular divisions as reduced fractions of π.
  */
 export function PolarAxisLabels({
   rRange,
@@ -102,6 +96,7 @@ export function PolarAxisLabels({
   radialSteps = 4,
   angularSteps: providedAngularSteps,
 }: PolarAxisLabelsProps) {
+  const t = useTranslations('plots');
   const centerX = width / 2;
   const centerY = height / 2;
   const maxRadius = Math.min(width, height) / 2 - 40; // Leave margin
@@ -111,6 +106,8 @@ export function PolarAxisLabels({
     () => providedAngularSteps ?? calculateAdaptiveAngularSteps(maxRadius),
     [providedAngularSteps, maxRadius],
   );
+
+  const reducedMotion = useReducedMotion();
 
   // Calculate radial tick marks (circles)
   const radialTicks = useMemo(() => {
@@ -155,17 +152,7 @@ export function PolarAxisLabels({
         const degrees = (angle * 180) / Math.PI;
         label = `${Math.round(degrees)}°`;
       } else {
-        // Format as fractions of π when possible
-        const piMultiple = angle / Math.PI;
-        if (Math.abs(piMultiple - 0) < 0.01) label = '0';
-        else if (Math.abs(piMultiple - 0.5) < 0.01) label = 'π/2';
-        else if (Math.abs(piMultiple - 1) < 0.01) label = 'π';
-        else if (Math.abs(piMultiple - 1.5) < 0.01) label = '3π/2';
-        else if (Math.abs(piMultiple - 0.25) < 0.01) label = 'π/4';
-        else if (Math.abs(piMultiple - 0.75) < 0.01) label = '3π/4';
-        else if (Math.abs(piMultiple - 1.25) < 0.01) label = '5π/4';
-        else if (Math.abs(piMultiple - 1.75) < 0.01) label = '7π/4';
-        else label = angle.toFixed(2);
+        label = formatPiFraction(i, angularSteps);
       }
 
       // Cardinal directions (0°, 90°, 180°, 270°) get special styling
@@ -177,14 +164,18 @@ export function PolarAxisLabels({
     return ticks;
   }, [angularSteps, maxRadius, centerX, centerY, showDegrees]);
 
+  const summary = t('axisSummary.polar', {
+    rMin: rRange.min.toFixed(1),
+    rMax: rRange.max.toFixed(1),
+  });
+
   return (
     <div
       className="absolute inset-0 pointer-events-none select-none"
       style={{ width, height }}
       role="img"
-      aria-label="Polar coordinate axis labels"
+      aria-label={summary}
     >
-      {/* Animated center point marker with glow effect */}
       <m.div
         variants={centerPointVariants}
         initial="hidden"
@@ -193,129 +184,98 @@ export function PolarAxisLabels({
         style={{
           left: `${centerX}px`,
           top: `${centerY}px`,
-          // GPU-accelerated transform
-          transform: 'translate(-50%, -50%) translateZ(0)',
-          willChange: 'transform',
+          transform: 'translate(-50%, -50%)',
         }}
-        aria-label="Polar origin point"
       >
-        {/* Pulsing ring effect */}
-        <m.div
-          className="absolute inset-0 rounded-full bg-cyan-400/30"
-          animate={{
-            scale: [1, 1.8, 1],
-            opacity: [0.5, 0, 0.5],
-          }}
-          transition={{
-            duration: 2,
-            repeat: Number.POSITIVE_INFINITY,
-            ease: 'easeInOut',
-          }}
-        />
+        {!reducedMotion && (
+          <m.div
+            className="absolute inset-0 rounded-full bg-cyan-400/30"
+            animate={{
+              scale: [1, 1.8, 1],
+              opacity: [0.5, 0, 0.5],
+            }}
+            transition={{
+              duration: 2,
+              repeat: Number.POSITIVE_INFINITY,
+              ease: 'easeInOut',
+            }}
+          />
+        )}
       </m.div>
 
-      {/* Radial circle labels (r values) with staggered animation */}
-      {radialTicks.map((tick, i) => (
-        <m.div
+      {radialTicks.map((tick) => (
+        <div
           key={`r-${tick.value}`}
-          custom={i}
-          variants={radialLabelVariants}
-          initial="hidden"
-          animate="visible"
           className="
-            absolute text-xs font-mono font-medium
-            text-foreground bg-background/80 backdrop-blur-sm
-            px-2 py-1 rounded-md
-            border border-cyan-500/40
-            shadow-[0_2px_8px_0_oklch(0.7148_0.1257_215.22_/_0.15)]
-          "
+              absolute text-xs font-mono font-medium
+              text-foreground bg-background/80 backdrop-blur-sm
+              px-2 py-1 rounded-md
+              border border-cyan-500/40
+              shadow-[0_2px_8px_0_oklch(0.7148_0.1257_215.22_/_0.15)]
+            "
           style={{
             left: `${centerX + tick.radius}px`,
             top: `${centerY - 4}px`,
-            // GPU-accelerated transform for smooth animations
-            transform: 'translateY(-50%) translateZ(0)',
-            willChange: 'transform, opacity',
+            transform: 'translateY(-50%)',
           }}
-          aria-label={`Radius equals ${tick.label}`}
         >
           <span className="text-cyan-300">r=</span>
           <span className="text-cyan-100">{tick.label}</span>
-        </m.div>
+        </div>
       ))}
 
-      {/* Angular labels (θ values) with staggered animation and adaptive styling */}
-      {angularTicks.map((tick, i) => (
-        <m.div
+      {angularTicks.map((tick) => (
+        <div
           key={`theta-${tick.angle}`}
-          custom={i}
-          variants={angularLabelVariants}
-          initial="hidden"
-          animate="visible"
+          data-angular-tick=""
           className={`
-            absolute text-xs font-mono px-2 py-1 rounded-md
-            backdrop-blur-sm
-            shadow-[0_2px_8px_0_oklch(0.7148_0.1257_215.22_/_0.15)]
-            ${
-              tick.isCardinal
-                ? 'text-cyan-100 bg-linear-to-br/oklab from-cyan-900/90 to-cyan-800/90 border-2 border-cyan-400/60 font-semibold'
-                : 'text-cyan-300/90 bg-background/80 border border-cyan-500/30 font-medium'
-            }
-          `}
+              absolute text-xs font-mono px-2 py-1 rounded-md
+              backdrop-blur-sm
+              shadow-[0_2px_8px_0_oklch(0.7148_0.1257_215.22_/_0.15)]
+              ${
+                tick.isCardinal
+                  ? 'text-cyan-100 bg-linear-to-br/oklab from-cyan-900/90 to-cyan-800/90 border-2 border-cyan-400/60 font-semibold'
+                  : 'text-cyan-300/90 bg-background/80 border border-cyan-500/30 font-medium'
+              }
+            `}
           style={{
             left: `${tick.x}px`,
             top: `${tick.y}px`,
-            // GPU-accelerated transform for smooth animations
-            transform: 'translate(-50%, -50%) translateZ(0)',
-            willChange: 'transform, opacity',
+            transform: 'translate(-50%, -50%)',
           }}
-          aria-label={`Angle ${tick.label}`}
         >
           {tick.label}
-        </m.div>
+        </div>
       ))}
 
-      {/* Coordinate system label with enhanced styling */}
       <m.div
         variants={headerVariants}
         initial="hidden"
         animate="visible"
         className="
-          absolute text-sm font-semibold
-          text-cyan-100 bg-linear-to-br/oklab from-background/90 to-card/90
-          backdrop-blur-md px-3 py-1.5 rounded-lg
-          border border-cyan-500/40
-          shadow-[0_4px_16px_0_oklch(0.7148_0.1257_215.22_/_0.2)]
-        "
-        style={{
-          left: '12px',
-          top: '12px',
-          transform: 'translateZ(0)',
-          willChange: 'transform, opacity',
-        }}
-        aria-label="Polar coordinate system"
+            absolute text-sm font-semibold
+            text-cyan-100 bg-linear-to-br/oklab from-background/90 to-card/90
+            backdrop-blur-md px-3 py-1.5 rounded-lg
+            border border-cyan-500/40
+            shadow-[0_4px_16px_0_oklch(0.7148_0.1257_215.22_/_0.2)]
+          "
+        style={{ left: '12px', top: '12px' }}
       >
         <span className="tracking-wide">Polar (r, θ)</span>
       </m.div>
 
-      {/* Range indicator with enhanced styling */}
       <m.div
         variants={headerVariants}
         initial="hidden"
         animate="visible"
         className="
-          absolute text-xs font-medium
-          text-foreground/80 bg-background/80 backdrop-blur-sm
-          px-3 py-1.5 rounded-lg
-          border border-border
-          shadow-[0_2px_8px_0_oklch(0_0_0_/_0.2)]
-        "
-        style={{
-          right: '12px',
-          top: '12px',
-          transform: 'translateZ(0)',
-          willChange: 'transform, opacity',
-        }}
-        aria-label={`Radial range from ${rRange.min.toFixed(1)} to ${rRange.max.toFixed(1)}`}
+            absolute text-xs font-medium
+            text-foreground/80 bg-background/80 backdrop-blur-sm
+            px-3 py-1.5 rounded-lg
+            border border-border
+            shadow-[0_2px_8px_0_oklch(0_0_0_/_0.2)]
+          "
+        style={{ right: '12px', top: '12px' }}
       >
         <span className="text-cyan-400">r</span> ∈ [{rRange.min.toFixed(1)}, {rRange.max.toFixed(1)}
         ]

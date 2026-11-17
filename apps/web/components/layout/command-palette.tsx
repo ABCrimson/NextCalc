@@ -7,7 +7,12 @@
  * compound components). The library owns the search/filter state machine,
  * fuzzy matching + ranking, keyboard navigation, list virtualization, and
  * WCAG combobox semantics (aria-activedescendant, live regions) — so this file
- * only declares the command data, the trigger button, and the global shortcut.
+ * only declares the action commands, the trigger button, and the global shortcut.
+ * Page entries come from the shared `NAV_ROUTES` registry (`@/lib/nav/routes`).
+ *
+ * Labels come from the message catalogs and navigation goes through the
+ * locale-aware router; search keywords stay English so they match in every
+ * locale.
  *
  * Sections: Pages (static navigation), Actions (calculator dispatch), and
  * Recent (calculator history). Mount once at the root layout level.
@@ -19,236 +24,37 @@
  * - Escape           Close
  */
 
-import {
-  Activity,
-  BarChart2,
-  BookOpen,
-  Box,
-  Brain,
-  Calculator,
-  Clock,
-  FileQuestion,
-  Flame,
-  FlipHorizontal,
-  Grid3x3,
-  type LucideIcon,
-  MessageSquare,
-  Network,
-  PenTool,
-  Ruler,
-  Search,
-  Sparkles,
-  Square,
-  Trash2,
-  TrendingUp,
-  Trophy,
-  Variable,
-  Wind,
-  Zap,
-} from 'lucide-react';
+import { Clock, FlipHorizontal, Search, Trash2, Zap } from 'lucide-react';
 import { Command } from 'modern-cmdk/react';
-import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useRouter } from '@/i18n/navigation';
+import { NAV_ROUTES } from '@/lib/nav/routes';
 import { useCalculatorDispatch, useCalculatorHistory } from '@/lib/stores/calculator-store';
 import { cn } from '@/lib/utils';
 
 // ---------------------------------------------------------------------------
-// Static page-navigation commands
+// Platform modifier key
 // ---------------------------------------------------------------------------
 
-const PAGE_COMMANDS = [
-  {
-    id: 'page-calculator',
-    label: 'Calculator',
-    description: 'Scientific calculator with history',
-    icon: Calculator,
-    keywords: ['calc', 'math', 'home', 'compute'],
-    href: '/',
-  },
-  {
-    id: 'page-plot',
-    label: 'Plot',
-    description: '2D and 3D function plotting',
-    icon: TrendingUp,
-    keywords: ['graph', 'chart', 'function', 'visualize'],
-    href: '/plot',
-  },
-  {
-    id: 'page-symbolic',
-    label: 'Symbolic',
-    description: 'Differentiation and integration',
-    icon: Variable,
-    keywords: ['differentiate', 'integrate', 'derive', 'calculus', 'algebra'],
-    href: '/symbolic',
-  },
-  {
-    id: 'page-matrix',
-    label: 'Matrix',
-    description: 'Linear algebra operations',
-    icon: Grid3x3,
-    keywords: ['linear', 'algebra', 'determinant', 'eigenvalue', 'vector'],
-    href: '/matrix',
-  },
-  {
-    id: 'page-solver',
-    label: 'Solver',
-    description: 'Equation solving',
-    icon: Square,
-    keywords: ['equation', 'roots', 'zeros', 'quadratic'],
-    href: '/solver',
-  },
-  {
-    id: 'page-units',
-    label: 'Units',
-    description: 'Unit conversion',
-    icon: Ruler,
-    keywords: ['convert', 'measurement', 'metric', 'imperial', 'length', 'mass'],
-    href: '/units',
-  },
-  {
-    id: 'page-stats',
-    label: 'Stats',
-    description: 'Statistical analysis and distributions',
-    icon: BarChart2,
-    keywords: ['statistics', 'probability', 'distribution', 'mean', 'variance'],
-    href: '/stats',
-  },
-  {
-    id: 'page-algorithms',
-    label: 'Algorithms',
-    description: 'Algorithm hub and categories',
-    icon: Sparkles,
-    keywords: ['algorithm', 'overview', 'hub'],
-    href: '/algorithms',
-  },
-  {
-    id: 'page-fourier',
-    label: 'Fourier',
-    description: 'FFT and frequency analysis',
-    icon: Activity,
-    keywords: ['fft', 'frequency', 'signal', 'transform', 'spectrum'],
-    href: '/fourier',
-  },
-  {
-    id: 'page-game-theory',
-    label: 'Game Theory',
-    description: 'Nash equilibrium and strategic games',
-    icon: Trophy,
-    keywords: ['nash', 'equilibrium', 'strategy', 'payoff', 'prisoner'],
-    href: '/game-theory',
-  },
-  {
-    id: 'page-chaos',
-    label: 'Chaos',
-    description: 'Lorenz attractors and chaos theory',
-    icon: Wind,
-    keywords: ['lorenz', 'attractor', 'fractal', 'bifurcation', 'butterfly'],
-    href: '/chaos',
-  },
-  {
-    id: 'page-pde',
-    label: 'PDE',
-    description: 'Partial differential equations',
-    icon: Flame,
-    keywords: ['differential', 'partial', 'heat', 'wave', 'laplace'],
-    href: '/pde',
-  },
-  {
-    id: 'page-pde-3d',
-    label: 'PDE Solver 3D',
-    description: '3D PDE solver with isosurface, slices, and point cloud',
-    icon: Box,
-    keywords: ['pde', '3d', 'heat', 'wave', 'isosurface', 'marching', 'cubes', 'voxel', 'three'],
-    href: '/pde/3d',
-  },
-  {
-    id: 'page-gpu-lab',
-    label: 'GPU Lab',
-    description: 'Public gallery of shared GPU simulations',
-    icon: Zap,
-    keywords: ['gpu', 'simulation', 'gallery', 'webgpu', 'lab', 'lorenz', 'heatmap', 'worksheet'],
-    href: '/gpu-lab',
-  },
-  {
-    id: 'page-ode',
-    label: 'ODE Solver',
-    description: 'Ordinary differential equations with phase plane',
-    icon: Activity,
-    keywords: [
-      'ode',
-      'ordinary',
-      'differential',
-      'euler',
-      'runge-kutta',
-      'rk4',
-      'phase',
-      'plane',
-      'direction',
-      'field',
-      'trajectory',
-      'lotka',
-      'volterra',
-      'pendulum',
-      'harmonic',
-    ],
-    href: '/solver/ode',
-  },
-  {
-    id: 'page-graphs',
-    label: 'Graphs',
-    description: 'Graph algorithms and visualizations',
-    icon: Network,
-    keywords: ['dijkstra', 'bfs', 'dfs', 'shortest', 'path', 'node', 'edge'],
-    href: '/graphs-full',
-  },
-  {
-    id: 'page-ml',
-    label: 'ML Algorithms',
-    description: 'Machine learning visualizations',
-    icon: Brain,
-    keywords: ['machine learning', 'neural', 'clustering', 'regression', 'kmeans'],
-    href: '/ml-algorithms',
-  },
-  {
-    id: 'page-learn',
-    label: 'Learn',
-    description: 'Interactive math learning',
-    icon: BookOpen,
-    keywords: ['tutorial', 'education', 'course', 'lesson', 'study'],
-    href: '/learn',
-  },
-  {
-    id: 'page-practice',
-    label: 'Practice',
-    description: 'Practice math problems',
-    icon: PenTool,
-    keywords: ['exercise', 'quiz', 'drill', 'exam', 'test'],
-    href: '/practice',
-  },
-  {
-    id: 'page-problems',
-    label: 'Problems',
-    description: 'Browse math problem sets',
-    icon: FileQuestion,
-    keywords: ['problem set', 'challenge', 'difficulty', 'browse'],
-    href: '/problems',
-  },
-  {
-    id: 'page-forum',
-    label: 'Forum',
-    description: 'Community discussions and Q&A',
-    icon: MessageSquare,
-    keywords: ['forum', 'community', 'discuss', 'question', 'answer', 'post', 'thread'],
-    href: '/forum',
-  },
-] as const satisfies ReadonlyArray<{
-  id: string;
-  label: string;
-  description: string;
-  icon: LucideIcon;
-  keywords: readonly string[];
-  href: string;
-}>;
+/** `navigator.userAgentData` (Chromium); absent from the DOM typings. */
+interface NavigatorWithUserAgentData extends Navigator {
+  userAgentData?: { platform?: string };
+}
+
+/** Whether the shortcut modifier is the Command key (macOS, iOS, iPadOS). */
+function detectApplePlatform(): boolean {
+  const nav = navigator as NavigatorWithUserAgentData;
+  const platform = nav.userAgentData?.platform || nav.platform || '';
+  return /mac|iphone|ipad|ipod/i.test(platform);
+}
+
+const subscribeNever = () => () => {};
+
+/** Command-key platform flag: false on the server and during hydration, then measured. */
+function useIsApplePlatform(): boolean {
+  return useSyncExternalStore(subscribeNever, detectApplePlatform, () => false);
+}
 
 // ---------------------------------------------------------------------------
 // Shared class names
@@ -294,7 +100,9 @@ interface CommandPaletteProps {
  */
 export function CommandPalette({ className }: CommandPaletteProps) {
   const [open, setOpen] = useState(false);
+  const isApple = useIsApplePlatform();
 
+  const t = useTranslations();
   const router = useRouter();
   const history = useCalculatorHistory();
   const dispatch = useCalculatorDispatch();
@@ -316,24 +124,24 @@ export function CommandPalette({ className }: CommandPaletteProps) {
     () => [
       {
         id: 'action-clear',
-        label: 'Clear Calculator',
-        description: 'Reset the current expression and result',
+        labelKey: 'commandPalette.actions.clear',
+        descKey: 'commandPalette.actions.clearDescription',
         icon: Trash2,
         keywords: ['reset', 'wipe', 'erase', 'ac', 'all clear'],
         run: () => dispatch({ type: 'CLEAR' }),
       },
       {
         id: 'action-mode-exact',
-        label: 'Switch to Exact Mode',
-        description: 'Compute results in exact symbolic form',
+        labelKey: 'commandPalette.actions.modeExact',
+        descKey: 'commandPalette.actions.modeExactDescription',
         icon: FlipHorizontal,
         keywords: ['exact', 'symbolic', 'fraction', 'rational'],
         run: () => dispatch({ type: 'SET_MODE', payload: 'exact' }),
       },
       {
         id: 'action-mode-approximate',
-        label: 'Switch to Approximate Mode',
-        description: 'Compute results as decimal approximations',
+        labelKey: 'commandPalette.actions.modeApproximate',
+        descKey: 'commandPalette.actions.modeApproximateDescription',
         icon: Zap,
         keywords: ['decimal', 'float', 'numeric', 'approximate'],
         run: () => dispatch({ type: 'SET_MODE', payload: 'approximate' }),
@@ -365,17 +173,17 @@ export function CommandPalette({ className }: CommandPaletteProps) {
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
           className,
         )}
-        aria-label="Open command palette (Ctrl+K)"
+        aria-label={t('commandPalette.trigger')}
         aria-keyshortcuts="Control+K Meta+K"
       >
         <Search className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className="flex-1 text-left">Search...</span>
+        <span className="flex-1 text-left">{t('commandPalette.triggerLabel')}</span>
         <kbd
           className="hidden lg:inline-flex items-center gap-0.5 rounded border border-border/70 bg-background px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
           aria-hidden="true"
           tabIndex={-1}
         >
-          <span className="text-[11px]">⌘</span>K
+          {isApple ? <span className="text-[11px]">⌘</span> : 'Ctrl+'}K
         </kbd>
       </button>
 
@@ -383,8 +191,8 @@ export function CommandPalette({ className }: CommandPaletteProps) {
       <Command.Dialog
         open={open}
         onOpenChange={setOpen}
-        label="Command palette"
-        description="Search pages, calculator actions, and recent calculations"
+        label={t('commandPalette.title')}
+        description={t('commandPalette.description')}
         loop
         overlayClassName="fixed inset-0 z-[100] bg-background/60 backdrop-blur-sm"
         contentClassName={cn(
@@ -397,7 +205,7 @@ export function CommandPalette({ className }: CommandPaletteProps) {
         <div className="flex items-center gap-2 border-b border-border/50 px-4">
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <Command.Input
-            placeholder="Search pages, actions, recent…"
+            placeholder={t('commandPalette.placeholder')}
             className="w-full bg-transparent py-4 text-sm text-foreground outline-none placeholder:text-muted-foreground"
           />
         </div>
@@ -405,50 +213,58 @@ export function CommandPalette({ className }: CommandPaletteProps) {
         {/* Results */}
         <Command.List className="max-h-[55vh] overflow-y-auto overflow-x-hidden p-2 scrollbar-thin">
           <Command.Empty className="py-10 text-center text-sm text-muted-foreground">
-            No results found.
+            {t('commandPalette.empty')}
           </Command.Empty>
 
           {/* Pages */}
-          <Command.Group heading="Pages" className={GROUP_CLASS}>
-            {PAGE_COMMANDS.map((page) => (
-              <Command.Item
-                key={page.id}
-                value={page.label}
-                keywords={[...page.keywords, page.description]}
-                onSelect={() => runAndClose(() => router.push(page.href))}
-                className={ITEM_CLASS}
-              >
-                <page.icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
-                <span className="font-medium">{page.label}</span>
-                <span className="ml-auto truncate pl-3 text-xs text-muted-foreground">
-                  {page.description}
-                </span>
-              </Command.Item>
-            ))}
+          <Command.Group heading={t('commandPalette.groups.pages')} className={GROUP_CLASS}>
+            {NAV_ROUTES.map((page) => {
+              const label = t(page.labelKey);
+              const description = t(page.descKey);
+              return (
+                <Command.Item
+                  key={page.href}
+                  value={label}
+                  keywords={[...page.keywords, description]}
+                  onSelect={() => runAndClose(() => router.push(page.href))}
+                  className={ITEM_CLASS}
+                >
+                  <page.icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                  <span className="font-medium">{label}</span>
+                  <span className="ml-auto truncate pl-3 text-xs text-muted-foreground">
+                    {description}
+                  </span>
+                </Command.Item>
+              );
+            })}
           </Command.Group>
 
           {/* Actions */}
-          <Command.Group heading="Actions" className={GROUP_CLASS}>
-            {actions.map((action) => (
-              <Command.Item
-                key={action.id}
-                value={action.label}
-                keywords={[...action.keywords, action.description]}
-                onSelect={() => runAndClose(action.run)}
-                className={ITEM_CLASS}
-              >
-                <action.icon className="size-4 shrink-0 text-violet-400" aria-hidden="true" />
-                <span className="font-medium">{action.label}</span>
-                <span className="ml-auto truncate pl-3 text-xs text-muted-foreground">
-                  {action.description}
-                </span>
-              </Command.Item>
-            ))}
+          <Command.Group heading={t('commandPalette.groups.actions')} className={GROUP_CLASS}>
+            {actions.map((action) => {
+              const label = t(action.labelKey);
+              const description = t(action.descKey);
+              return (
+                <Command.Item
+                  key={action.id}
+                  value={label}
+                  keywords={[...action.keywords, description]}
+                  onSelect={() => runAndClose(action.run)}
+                  className={ITEM_CLASS}
+                >
+                  <action.icon className="size-4 shrink-0 text-violet-400" aria-hidden="true" />
+                  <span className="font-medium">{label}</span>
+                  <span className="ml-auto truncate pl-3 text-xs text-muted-foreground">
+                    {description}
+                  </span>
+                </Command.Item>
+              );
+            })}
           </Command.Group>
 
           {/* Recent calculations */}
           {recent.length > 0 && (
-            <Command.Group heading="Recent" className={GROUP_CLASS}>
+            <Command.Group heading={t('commandPalette.groups.recent')} className={GROUP_CLASS}>
               {recent.map((entry) => (
                 <Command.Item
                   key={`recent-${entry.id}`}

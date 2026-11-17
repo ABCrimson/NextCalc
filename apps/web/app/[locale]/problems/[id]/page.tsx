@@ -1,5 +1,5 @@
 import { getProblemById, getRelatedProblems } from '@nextcalc/math-engine/problems';
-import { ArrowLeft, Share2 } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Link } from '@/i18n/navigation';
 import { ProblemSolverClient } from './problem-solver-client';
+import { ShareProblemButton } from './share-problem-button';
 
 /**
  * Generate metadata for individual problem page
@@ -102,10 +103,7 @@ export default async function ProblemPage({ params }: { params: Promise<{ id: st
 
       {/* Share Section */}
       <div className="mt-6 flex justify-center">
-        <Button variant="outline" size="sm">
-          <Share2 className="size-4 mr-2" />
-          {t('shareProblem')}
-        </Button>
+        <ShareProblemButton title={problem.title} text={problem.statement} />
       </div>
     </div>
   );

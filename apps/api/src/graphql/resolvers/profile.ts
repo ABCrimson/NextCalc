@@ -163,10 +163,14 @@ export const profileResolvers = {
           where: { userProgressId: userProgress.id },
           include: { topic: true },
         }),
+        // score and accuracy are nullable columns; a summary and a trend point
+        // need both, so sessions without recorded results are skipped.
         context.prisma.practiceSession.findMany({
           where: {
             userProgressId: userProgress.id,
             completedAt: { not: null },
+            score: { not: null },
+            accuracy: { not: null },
           },
           orderBy: { completedAt: 'desc' },
           take: 30,

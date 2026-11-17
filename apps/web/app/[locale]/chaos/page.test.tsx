@@ -1,0 +1,54 @@
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+
+const { logisticCtor } = vi.hoisted(() => ({ logisticCtor: vi.fn() }));
+
+vi.mock('@nextcalc/math-engine/chaos', () => ({
+  LogisticMap: class {
+    constructor(r: number) {
+      logisticCtor(r);
+    }
+    timeSeries(_x0: number, n: number) {
+      return Array.from({ length: n }, (_, i) => i / n);
+    }
+  },
+  LorenzAttractor: class {
+    simulate(steps: number) {
+      return Array.from({ length: steps }, (_, i) => ({ x: i - 3, y: 2 * i, z: -i }));
+    }
+  },
+}));
+vi.mock('@/components/chaos/bifurcation-diagram-renderer', () => ({
+  BifurcationDiagramRenderer: ({ data }: { data: unknown[] }) => (
+    <div data-testid="bifurcation">{data.length}</div>
+  ),
+}));
+vi.mock('@/components/chaos/logistic-map-renderer', () => ({ LogisticMapRenderer: () => null }));
+vi.mock('next/dynamic', () => ({ default: () => () => null }));
+
+import ChaosTheoryPage from './page';
+
+describe('chaos page', () => {
+  it('defers the bifurcation computation until its tab is opened', async () => {
+    render(<ChaosTheoryPage />);
+    // Let any timer-deferred sweep (HEAD ran it in a 16 ms setTimeout) fire first.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    // Mount runs the Lorenz and logistic simulations (one LogisticMap), not the
+    // 500-r bifurcation sweep.
+    expect(logisticCtor).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('bifurcation')).toBeNull();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'bifurcation' }));
+    await waitFor(() => expect(screen.getByTestId('bifurcation').textContent).toBe('75000'));
+    expect(logisticCtor).toHaveBeenCalledTimes(501);
+  });
+
+  it('shows the Lorenz axis ranges from a single pass over the data', async () => {
+    render(<ChaosTheoryPage />);
+    // x spans -3..1996, y 0..3998, z -1999..0 for 2000 steps
+    await waitFor(() => expect(screen.getByText(/-3\.0\s*to\s*1996\.0/)).toBeTruthy());
+  });
+});

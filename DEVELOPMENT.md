@@ -63,8 +63,11 @@ pnpm --filter @nextcalc/database db:push
 ```bash
 pnpm dev                           # Start all packages (web on port 3005)
 pnpm dev --filter @nextcalc/web    # Start web only
-pnpm dev --filter @nextcalc/api    # Start API only
 ```
+
+The GraphQL API has no standalone server: `@nextcalc/api` exports Next.js route handlers that the
+web app mounts at `/api/graphql` (`apps/web/app/api/graphql/route.ts`), so `pnpm dev --filter @nextcalc/web`
+serves it at `http://localhost:3005/api/graphql`.
 
 ### Building
 
@@ -258,7 +261,7 @@ test('no a11y violations', async () => {
 - **React DevTools** -- standard browser extension
 - **Zustand DevTools** -- built-in (enable in store config)
 - **Prisma Studio** -- `pnpm --filter @nextcalc/database db:studio` (port 5555)
-- **GraphQL Playground** -- `http://localhost:3005/api/graphql`
+- **Apollo Sandbox** (development only) -- `http://localhost:3005/api/graphql`
 
 ## Workflow
 

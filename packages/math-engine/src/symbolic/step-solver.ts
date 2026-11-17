@@ -7,6 +7,7 @@
  * - Differentiation
  * - Integration
  * - Limit computation
+ * - Expansion and factorization
  *
  * Each step includes:
  * - Mathematical transformation
@@ -25,7 +26,7 @@ import {
   isSymbolNode,
 } from '../parser/ast';
 import { evaluate } from '../parser/evaluator';
-import { parse } from '../parser/parser';
+import { extractVariables, parse } from '../parser/parser';
 import { Complex, type Solution, solve } from '../solver/solve';
 import {
   curateTrace,
@@ -37,9 +38,10 @@ import {
 } from '../trace/step-trace';
 import { differentiate } from './differentiate';
 import { analyzeExpression } from './expression-tree';
-import { astToString } from './integrate';
+import { astToString, integrate } from './integrate';
 import { type LimitDirection, type LimitPoint, limit } from './limits';
-import { astEquals, expand, simplify } from './simplify';
+import { astToLatex } from './series';
+import { astEquals, expand, factor, simplify } from './simplify';
 
 /**
  * Solution step
@@ -123,6 +125,79 @@ export const ProblemType = {
   Factorization: 'Factorization',
 } as const;
 export type ProblemType = (typeof ProblemType)[keyof typeof ProblemType];
+
+/** Options for {@link StepSolver.solve} and {@link solveWithSteps}. */
+export interface StepSolveOptions {
+  /**
+   * The variable to solve, differentiate, integrate or factor with respect
+   * to, or take a limit in. When omitted, the problem text names it where it
+   * can: a derivative's `d/dV` prefix, an integral's trailing `dV`, a limit's
+   * `lim V->a`. Failing that (and always for equations and factorizations)
+   * the variable is inferred from the expression's free variables (preferring
+   * `x`, then the alphabetically first).
+   */
+  readonly variable?: string;
+  /**
+   * Approach point and direction for a Limit problem. When omitted, the
+   * problem text must carry them: `lim x->0 sin(x)/x`, `lim x->0+ 1/x`,
+   * `lim x->inf 1/x`.
+   */
+  readonly limit?: LimitWithStepsConfig;
+}
+
+/** The variable used when none is stated and none can be inferred. */
+const DEFAULT_VARIABLE = 'x';
+
+/**
+ * Pick the variable of an expression: `x` when it occurs, otherwise the
+ * alphabetically first free variable, otherwise `x`.
+ */
+function inferVariable(source: string | ExpressionNode): string {
+  let names: string[];
+  try {
+    names = [...extractVariables(source)].sort();
+  } catch {
+    return DEFAULT_VARIABLE;
+  }
+  if (names.includes(DEFAULT_VARIABLE)) return DEFAULT_VARIABLE;
+  return names[0] ?? DEFAULT_VARIABLE;
+}
+
+/** Parse a limit approach point: a number, `inf`/`infinity`/`∞`, or their negatives. */
+function parseApproachPoint(raw: string): LimitPoint | null {
+  const text = raw.trim().toLowerCase();
+  if (text === 'inf' || text === 'infinity' || text === '∞' || text === '+inf' || text === '+∞') {
+    return 'infinity';
+  }
+  if (text === '-inf' || text === '-infinity' || text === '-∞') return '-infinity';
+  if (text === 'pi' || text === 'π') return Math.PI;
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/.test(text)) return null;
+  const value = Number(text);
+  return Number.isFinite(value) ? value : null;
+}
+
+/**
+ * Split `lim x->a expr` (also `limit`, `→`, `lim_{x->a}`) into its parts.
+ * A trailing `+` or `-` on a finite point selects a one-sided limit.
+ */
+function parseLimitProblem(
+  problem: string,
+): { variable: string; config: LimitWithStepsConfig; expression: string } | null {
+  const match = /^\s*lim(?:it)?\s*_?\{?\s*([a-zA-Z])\s*(?:->|→)\s*([^\s}]+?)\s*\}?\s+(.+)$/.exec(
+    problem,
+  );
+  if (!match) return null;
+  const [, variable = DEFAULT_VARIABLE, rawPoint = '', expression = ''] = match;
+  let pointText = rawPoint;
+  let direction: LimitDirection = 'both';
+  if (/\d[+-]$/.test(pointText)) {
+    direction = pointText.endsWith('+') ? 'right' : 'left';
+    pointText = pointText.slice(0, -1);
+  }
+  const point = parseApproachPoint(pointText);
+  if (point === null) return null;
+  return { variable, config: { point, direction }, expression: expression.trim() };
+}
 
 // ============================================================================
 // EQUATION TYPE DETECTION
@@ -245,6 +320,13 @@ function detectEquationType(
 }
 
 /**
+ * Relative tolerance for finite differences: a difference counts as zero
+ * when it is within the floating rounding noise of the samples (64 ulps of
+ * the largest sample magnitude).
+ */
+const FINITE_DIFFERENCE_REL_TOL = 64 * Number.EPSILON;
+
+/**
  * Finite-difference polynomial degree classification on the uniform grid
  * `offset, offset+1, …, offset+4`. Returns null when any sample is
  * undefined (caller retries with a different offset).
@@ -280,15 +362,19 @@ function classifyByFiniteDifferences(
     const ddd1 = dd2 - dd1;
     const ddd2 = dd3 - dd2;
 
-    const EPS = 1e-8;
+    // Tolerance relative to the sample magnitude, so scaling the equation
+    // (1e-9·x² − 1e-9 = 0, 1e9·x² + 0.1x − 3 = 0) does not change its degree
+    const tol =
+      FINITE_DIFFERENCE_REL_TOL *
+      Math.max(Math.abs(c0), Math.abs(c1), Math.abs(c2), Math.abs(c3), Math.abs(c4));
 
-    if (Math.abs(d1) < EPS && Math.abs(d2) < EPS) return 'linear'; // constant
-    if (Math.abs(dd1 - dd2) < EPS && Math.abs(dd1) > EPS) return 'quadratic';
-    if (Math.abs(ddd1 - ddd2) < EPS && Math.abs(ddd1) > EPS) return 'cubic';
-    if (Math.abs(ddd1) > EPS) return 'higher-polynomial';
+    if (Math.abs(d1) <= tol && Math.abs(d2) <= tol) return 'linear'; // constant
+    if (Math.abs(dd1 - dd2) <= tol && Math.abs(dd1) > tol) return 'quadratic';
+    if (Math.abs(ddd1 - ddd2) <= tol && Math.abs(ddd1) > tol) return 'cubic';
+    if (Math.abs(ddd1) > tol) return 'higher-polynomial';
 
     // Fall-through: try linear
-    if (Math.abs(dd1) < EPS) return 'linear';
+    if (Math.abs(dd1) <= tol) return 'linear';
 
     return 'transcendental';
   } catch {
@@ -331,10 +417,17 @@ function solutionValueToParam(value: number | Complex): string {
 
 /** Convert a numeric root value to a LaTeX string (compact) */
 function rootToLatex(value: number | { real: number; imag: number }, variable: string): string {
+  return `${variable} = ${rootValueToString(value)}`;
+}
+
+/**
+ * Format a root value compactly (`2`, `0.5`, `-0.5 + 0.866i`, `-i`). The
+ * result is valid both as LaTeX and as plain text.
+ */
+function rootValueToString(value: number | { real: number; imag: number }): string {
   if (typeof value === 'number') {
     // Trim trailing zeros
-    const s = Number.isInteger(value) ? String(value) : value.toFixed(6).replace(/\.?0+$/, '');
-    return `${variable} = ${s}`;
+    return Number.isInteger(value) ? String(value) : value.toFixed(6).replace(/\.?0+$/, '');
   }
   const { real, imag } = value;
   const rStr = Number.isInteger(real) ? String(real) : real.toFixed(4).replace(/\.?0+$/, '');
@@ -343,15 +436,11 @@ function rootToLatex(value: number | { real: number; imag: number }, variable: s
     : Math.abs(imag)
         .toFixed(4)
         .replace(/\.?0+$/, '');
-  if (imag === 0) return `${variable} = ${rStr}`;
+  if (imag === 0) return rStr;
   if (real === 0) {
-    return imag === 1
-      ? `${variable} = i`
-      : imag === -1
-        ? `${variable} = -i`
-        : `${variable} = ${imag > 0 ? '' : '-'}${iStr}i`;
+    return imag === 1 ? 'i' : imag === -1 ? '-i' : `${imag > 0 ? '' : '-'}${iStr}i`;
   }
-  return `${variable} = ${rStr} ${imag > 0 ? '+' : '-'} ${iStr}i`;
+  return `${rStr} ${imag > 0 ? '+' : '-'} ${iStr}i`;
 }
 
 /** Format a set of solutions as a joined LaTeX string */
@@ -360,94 +449,6 @@ function solutionsToLatex(solutions: ReadonlyArray<Solution>, variable: string):
   return solutions
     .map((s) => rootToLatex(s.value as number | { real: number; imag: number }, variable))
     .join(' \\;,\\quad ');
-}
-
-/**
- * Convert an ExpressionNode to a reasonably readable LaTeX string.
- * Delegates to the astNodeToLatex visitor implemented in the UI layer —
- * but we need a self-contained version here for the engine layer.
- */
-function nodeToLatex(node: ExpressionNode): string {
-  if (isConstantNode(node)) {
-    const v = node.value;
-    if (typeof v === 'number' || typeof v === 'bigint') return String(v);
-    return String(v ?? '');
-  }
-
-  if (isSymbolNode(node)) return String(node.name);
-
-  if (isOperatorNode(node)) {
-    const left = nodeToLatex(node.args[0]);
-    const right = nodeToLatex(node.args[1]);
-    const lNode = node.args[0];
-    const rNode = node.args[1];
-
-    switch (node.op) {
-      case '+':
-        return `${left} + ${right}`;
-      case '-':
-        return `${left} - ${right}`;
-      case '*': {
-        const l = opNeedsParens(lNode) ? `\\left(${left}\\right)` : left;
-        const r = opNeedsParens(rNode) ? `\\left(${right}\\right)` : right;
-        return `${l} \\cdot ${r}`;
-      }
-      case '/':
-        return `\\frac{${left}}{${right}}`;
-      case '^': {
-        const base = opNeedsParens(lNode) ? `\\left(${left}\\right)` : left;
-        return `${base}^{${right}}`;
-      }
-      default:
-        return `${left} ${node.op} ${right}`;
-    }
-  }
-
-  if (isFunctionNode(node)) {
-    const fn = String(node.fn ?? '');
-    const args = node.args.map(nodeToLatex);
-    switch (fn) {
-      case 'sin':
-        return `\\sin\\left(${args[0]}\\right)`;
-      case 'cos':
-        return `\\cos\\left(${args[0]}\\right)`;
-      case 'tan':
-        return `\\tan\\left(${args[0]}\\right)`;
-      case 'asin':
-        return `\\arcsin\\left(${args[0]}\\right)`;
-      case 'acos':
-        return `\\arccos\\left(${args[0]}\\right)`;
-      case 'atan':
-        return `\\arctan\\left(${args[0]}\\right)`;
-      case 'sqrt':
-        return `\\sqrt{${args[0]}}`;
-      case 'exp':
-        return `e^{${args[0]}}`;
-      case 'log':
-      case 'ln':
-        return `\\ln\\left(${args[0]}\\right)`;
-      case 'abs':
-        return `\\left|${args[0]}\\right|`;
-      // Special functions — use their standard upright notation
-      case 'Si':
-        return `\\operatorname{Si}\\left(${args[0]}\\right)`;
-      case 'Ci':
-        return `\\operatorname{Ci}\\left(${args[0]}\\right)`;
-      case 'li':
-        return `\\operatorname{li}\\left(${args[0]}\\right)`;
-      case 'erf':
-        return `\\operatorname{erf}\\left(${args[0]}\\right)`;
-      default:
-        return `\\operatorname{${fn}}\\left(${args.join(', ')}\\right)`;
-    }
-  }
-
-  return '?';
-}
-
-function opNeedsParens(node: ExpressionNode): boolean {
-  if (!isOperatorNode(node)) return false;
-  return node.op === '+' || node.op === '-';
 }
 
 // ============================================================================
@@ -463,7 +464,7 @@ export class StepSolver {
   /**
    * Solve a problem with step-by-step explanation
    */
-  solve(problem: string, problemType?: ProblemType): StepSolution {
+  solve(problem: string, problemType?: ProblemType, options: StepSolveOptions = {}): StepSolution {
     const startTime = performance.now();
     this.stepCounter = 0;
 
@@ -476,16 +477,27 @@ export class StepSolver {
         solution = this.solveSimplification(problem);
         break;
       case ProblemType.Equation:
-        solution = this.solveEquation(problem);
+        solution = this.solveEquation(problem, options.variable);
         break;
       case ProblemType.Derivative:
-        solution = this.solveDerivative(problem);
+        solution = this.solveDerivative(problem, options.variable);
         break;
+      case ProblemType.Integral:
+        solution = this.solveIntegral(problem, options.variable);
+        break;
+      case ProblemType.Limit:
+        // limitWithSteps measures its own time and numbers its own steps
+        return this.solveLimit(problem, options);
       case ProblemType.Expansion:
         solution = this.solveExpansion(problem);
         break;
-      default:
-        solution = this.solveSimplification(problem);
+      case ProblemType.Factorization:
+        solution = this.solveFactorization(problem, options.variable);
+        break;
+      default: {
+        const unhandled: never = detectedType;
+        throw new Error(`Unsupported problem type: ${String(unhandled)}`);
+      }
     }
 
     const endTime = performance.now();
@@ -502,6 +514,9 @@ export class StepSolver {
     }
     if (problem.includes('d/d') || problem.includes('derivative')) {
       return ProblemType.Derivative;
+    }
+    if (/^\s*lim/.test(problem)) {
+      return ProblemType.Limit;
     }
     if (problem.includes('integrate') || problem.includes('∫')) {
       return ProblemType.Integral;
@@ -531,7 +546,7 @@ export class StepSolver {
         'Original expression',
         'We begin with the given expression.',
         StepCategory.Simplification,
-        nodeToLatex(expr),
+        astToLatex(expr),
       ),
     );
 
@@ -544,7 +559,7 @@ export class StepSolver {
         `Expression type: ${analysis.type}`,
         `This is a ${analysis.type.toLowerCase()} expression with ${analysis.variables.length} variable(s).`,
         StepCategory.Identification,
-        nodeToLatex(expr),
+        astToLatex(expr),
       ),
     );
 
@@ -558,7 +573,7 @@ export class StepSolver {
         'Simplified form',
         'This is the most simplified form of the expression.',
         StepCategory.FinalAnswer,
-        nodeToLatex(simplified),
+        astToLatex(simplified),
       ),
     );
 
@@ -569,9 +584,8 @@ export class StepSolver {
   // EQUATION SOLVING  (the main enhancement)
   // --------------------------------------------------------------------------
 
-  private solveEquation(problem: string): StepSolution {
+  private solveEquation(problem: string, requestedVariable?: string): StepSolution {
     const steps: SolutionStep[] = [];
-    const variable = 'x';
 
     // — Parse LHS and RHS —
     const eqParts = problem.split('=').map((s) => s.trim());
@@ -580,6 +594,8 @@ export class StepSolver {
     const rhsStr = eqParts[1] ?? '';
     const lhs = parse(lhsStr);
     const rhs = parse(rhsStr);
+    const variable =
+      requestedVariable ?? inferVariable(createOperatorNode('-', 'subtract', [lhs, rhs] as const));
 
     // Step 1: Present the equation
     steps.push(
@@ -590,7 +606,7 @@ export class StepSolver {
         'Original equation',
         `We need to find all values of ${variable} that satisfy the equation.`,
         StepCategory.Identification,
-        `${nodeToLatex(lhs)} = ${nodeToLatex(rhs)}`,
+        `${astToLatex(lhs)} = ${astToLatex(rhs)}`,
         { ruleId: 'equation.start' },
       ),
     );
@@ -607,10 +623,10 @@ export class StepSolver {
           simplified,
           'Rearrange',
           'Move all terms to the left side',
-          `Subtract ${nodeToLatex(rhs)} from both sides so the right side equals zero. ` +
-            `This gives: ${nodeToLatex(simplified)} = 0.`,
+          `Subtract ${astToLatex(rhs)} from both sides so the right side equals zero. ` +
+            `This gives: ${astToLatex(simplified)} = 0.`,
           StepCategory.Rearrangement,
-          `${nodeToLatex(simplified)} = 0`,
+          `${astToLatex(simplified)} = 0`,
           { ruleId: 'equation.moveTermsLeft', params: { rhs: astToString(rhs) } },
         ),
       );
@@ -627,7 +643,7 @@ export class StepSolver {
         this.equationTypeLabel(eqType),
         this.equationTypeExplanation(eqType, variable),
         StepCategory.Identification,
-        `${nodeToLatex(simplified)} = 0`,
+        `${astToLatex(simplified)} = 0`,
         { ruleId: CLASSIFY_RULE_IDS[eqType] },
       ),
     );
@@ -833,10 +849,7 @@ export class StepSolver {
     const sqrtD = Math.sqrt(Math.max(0, discriminant));
     const root1 = (-b + sqrtD) / (2 * a);
     const root2 = (-b - sqrtD) / (2 * a);
-    const canFactor =
-      discriminant >= 0 &&
-      Number.isInteger(Math.round(sqrtD * 1e6) / 1e6) &&
-      Math.abs(sqrtD - Math.round(sqrtD)) < 1e-9;
+    const canFactor = discriminant >= 0 && Math.abs(sqrtD - Math.round(sqrtD)) < 1e-9;
 
     if (canFactor) {
       const r1 = Math.round(root1 * 1e9) / 1e9;
@@ -1117,10 +1130,7 @@ export class StepSolver {
     const solutions = solve(expr, variable);
 
     const solutionLatex = solutions
-      .map(
-        (s, i) =>
-          `${variable}_{${i + 1}} = ${formatDecimal(typeof s.value === 'number' ? s.value : s.value.real)}`,
-      )
+      .map((s, i) => rootToLatex(s.value, `${variable}_{${i + 1}}`))
       .join(', \\quad ');
 
     steps.push(
@@ -1130,12 +1140,7 @@ export class StepSolver {
         'Compute roots',
         'Solve for the roots numerically',
         `Applying Cardano's formula and back-substituting gives the roots: ` +
-          solutions
-            .map(
-              (s) =>
-                `${variable} = ${formatDecimal(typeof s.value === 'number' ? s.value : s.value.real)}`,
-            )
-            .join(', ') +
+          solutions.map((s) => rootToLatex(s.value, variable)).join(', ') +
           '.',
         StepCategory.Evaluation,
         solutionLatex,
@@ -1177,7 +1182,7 @@ export class StepSolver {
           `${denominators.map((d) => `${astToString(d)} ≠ 0`).join(', ')}. ` +
           `Any candidate solution violating these restrictions must be rejected as extraneous.`,
         StepCategory.Identification,
-        denominators.map((d) => `${nodeToLatex(d)} \\neq 0`).join(' \\;,\\quad '),
+        denominators.map((d) => `${astToLatex(d)} \\neq 0`).join(' \\;,\\quad '),
         {
           ruleId: 'rational.domain',
           params: { denominators: denominatorsParam, variable },
@@ -1216,7 +1221,7 @@ export class StepSolver {
         `Multiplying both sides of the equation by ${lcdParam} clears all fractions. ` +
           `The equation becomes ${astToString(cleared)} = 0, which is polynomial in ${variable}.`,
         StepCategory.Rearrangement,
-        `${nodeToLatex(cleared)} = 0`,
+        `${astToLatex(cleared)} = 0`,
         { ruleId: 'rational.multiplyLcd', params: { lcd: lcdParam } },
       ),
     );
@@ -1319,7 +1324,7 @@ export class StepSolver {
         `This is a trigonometric equation involving ${trigFn}(${variable}). ` +
           `We isolate the trigonometric expression and then apply the inverse ${trigFn} function.`,
         StepCategory.Identification,
-        `${nodeToLatex(expr)} = 0`,
+        `${astToLatex(expr)} = 0`,
         { ruleId: 'trig.identify', params: { fn: trigFn ?? 'sin', variable } },
       ),
     );
@@ -1372,12 +1377,7 @@ export class StepSolver {
 
     const numLatex =
       solutions.length > 0
-        ? solutions
-            .map(
-              (s) =>
-                `${variable} = ${formatDecimal(typeof s.value === 'number' ? s.value : s.value.real)}`,
-            )
-            .join(', \\quad ')
+        ? solutions.map((s) => rootToLatex(s.value, variable)).join(', \\quad ')
         : '\\text{No principal solution in this range}';
 
     steps.push(
@@ -1387,12 +1387,7 @@ export class StepSolver {
         'Principal value',
         'Compute the principal value solution',
         `The principal value (smallest non-negative solution) found numerically: ` +
-          solutions
-            .map(
-              (s) =>
-                `${variable} ≈ ${formatDecimal(typeof s.value === 'number' ? s.value : s.value.real)}`,
-            )
-            .join(', ') +
+          solutions.map((s) => `${variable} ≈ ${rootValueToString(s.value)}`).join(', ') +
           '.',
         StepCategory.Evaluation,
         numLatex,
@@ -1461,12 +1456,7 @@ export class StepSolver {
 
     const numLatex =
       solutions.length > 0
-        ? solutions
-            .map(
-              (s) =>
-                `${variable} = ${formatDecimal(typeof s.value === 'number' ? s.value : s.value.real)}`,
-            )
-            .join(', \\quad ')
+        ? solutions.map((s) => rootToLatex(s.value, variable)).join(', \\quad ')
         : '\\text{No convergence}';
 
     steps.push(
@@ -1477,7 +1467,7 @@ export class StepSolver {
         'Newton-Raphson converged to a solution',
         solutions.length > 0
           ? `The iteration converged in under 100 steps. ` +
-              `Solutions: ${solutions.map((s) => `${variable} = ${formatDecimal(typeof s.value === 'number' ? s.value : s.value.real)}`).join(', ')}.`
+              `Solutions: ${solutions.map((s) => rootToLatex(s.value, variable)).join(', ')}.`
           : 'The Newton-Raphson iteration did not converge for the default initial guess.',
         StepCategory.Evaluation,
         numLatex,
@@ -1530,14 +1520,16 @@ export class StepSolver {
   // DERIVATIVE
   // --------------------------------------------------------------------------
 
-  private solveDerivative(problem: string): StepSolution {
+  private solveDerivative(problem: string, requestedVariable?: string): StepSolution {
     const steps: SolutionStep[] = [];
 
+    const prefixVariable = /d\/d([a-zA-Z])/.exec(problem)?.[1];
     const exprStr = problem
-      .replace(/d\/d[a-z]\s*/g, '')
+      .replace(/d\/d[a-zA-Z]\s*/g, '')
       .replace(/derivative\s+of\s+/gi, '')
       .trim();
     const expr = parse(exprStr);
+    const variable = requestedVariable ?? prefixVariable ?? inferVariable(expr);
 
     steps.push(
       this.createStep(
@@ -1545,13 +1537,13 @@ export class StepSolver {
         expr,
         'Start',
         'Find derivative',
-        `We need to find the derivative of: ${exprStr}`,
+        `We need to find the derivative of ${exprStr} with respect to ${variable}.`,
         StepCategory.Differentiation,
-        `f(x) = ${nodeToLatex(expr)}`,
+        `f(${variable}) = ${astToLatex(expr)}`,
       ),
     );
 
-    const derivative = this.differentiateWithSteps(expr, 'x', steps);
+    const derivative = this.differentiateWithSteps(expr, variable, steps);
     const simplified = simplify(derivative);
 
     if (!astEquals(derivative, simplified)) {
@@ -1563,7 +1555,7 @@ export class StepSolver {
           'Simplify the derivative',
           'Apply algebraic simplification rules.',
           StepCategory.Simplification,
-          nodeToLatex(simplified),
+          astToLatex(simplified),
         ),
       );
     }
@@ -1576,7 +1568,7 @@ export class StepSolver {
         'Final derivative',
         'This is the derivative of the original function.',
         StepCategory.FinalAnswer,
-        `f'(x) = ${nodeToLatex(simplified)}`,
+        `f'(${variable}) = ${astToLatex(simplified)}`,
       ),
     );
 
@@ -1601,7 +1593,7 @@ export class StepSolver {
         'Expand expression',
         `We need to expand: ${exprStr}`,
         StepCategory.Expansion,
-        nodeToLatex(expr),
+        astToLatex(expr),
       ),
     );
 
@@ -1614,7 +1606,7 @@ export class StepSolver {
         'Apply distributive property',
         'Multiply out all products and apply binomial expansion where applicable.',
         StepCategory.Expansion,
-        nodeToLatex(expanded),
+        astToLatex(expanded),
       ),
     );
 
@@ -1628,7 +1620,7 @@ export class StepSolver {
           'Combine like terms',
           'Collect and combine like terms.',
           StepCategory.Simplification,
-          nodeToLatex(simplified),
+          astToLatex(simplified),
         ),
       );
     }
@@ -1641,11 +1633,198 @@ export class StepSolver {
         'Expanded form',
         'This is the fully expanded form.',
         StepCategory.FinalAnswer,
-        nodeToLatex(simplified),
+        astToLatex(simplified),
       ),
     );
 
     return { problem, problemType: ProblemType.Expansion, steps, answer: simplified };
+  }
+
+  // --------------------------------------------------------------------------
+  // INTEGRAL
+  // --------------------------------------------------------------------------
+
+  private solveIntegral(problem: string, requestedVariable?: string): StepSolution {
+    const steps: SolutionStep[] = [];
+
+    let body = problem
+      .trim()
+      .replace(/^integrate\s+(?:of\s+)?/i, '')
+      .replace(/^∫\s*/, '');
+    // A trailing differential ("x^2 dx") names the variable
+    const differential = /\s+d([a-zA-Z])$/.exec(body);
+    if (differential) body = body.slice(0, differential.index);
+    const exprStr = body.trim();
+    const expr = parse(exprStr);
+    const variable = requestedVariable ?? differential?.[1] ?? inferVariable(expr);
+    const integrandLatex = astToLatex(expr);
+
+    steps.push(
+      this.createStep(
+        expr,
+        expr,
+        'Start',
+        'Find the antiderivative',
+        `We need to find the antiderivative of ${exprStr} with respect to ${variable}.`,
+        StepCategory.Integration,
+        `\\int ${integrandLatex} \\, d${variable}`,
+      ),
+    );
+
+    const rule = identifyIntegralRule(expr, variable);
+    steps.push(
+      this.createStep(
+        expr,
+        expr,
+        'Identify rule',
+        `Apply the ${rule.name}`,
+        rule.explanation,
+        StepCategory.Identification,
+        `\\int ${integrandLatex} \\, d${variable}`,
+      ),
+    );
+
+    // Linearity: show each term's antiderivative before combining them
+    if (isOperatorNode(expr) && (expr.op === '+' || expr.op === '-')) {
+      const terms = additiveTerms(expr);
+      const termResults: Array<{ term: ExpressionNode; antiderivative: ExpressionNode }> = [];
+      try {
+        for (const term of terms) {
+          termResults.push({ term, antiderivative: simplify(integrate(term, variable)) });
+        }
+      } catch {
+        termResults.length = 0;
+      }
+      for (const { term, antiderivative } of termResults) {
+        const termRule = identifyIntegralRule(term, variable);
+        steps.push(
+          this.createStep(
+            term,
+            antiderivative,
+            'Integrate term',
+            `Integrate ${astToString(term)} by the ${termRule.name}`,
+            termRule.explanation,
+            StepCategory.Integration,
+            `\\int ${astToLatex(term)} \\, d${variable} = ${astToLatex(antiderivative)}`,
+          ),
+        );
+      }
+    }
+
+    const antiderivative = integrate(expr, variable);
+    steps.push(
+      this.createStep(
+        expr,
+        antiderivative,
+        'Integrate',
+        'Combine the antiderivative',
+        `Applying the ${rule.name} gives the antiderivative ${astToString(antiderivative)}.`,
+        StepCategory.Integration,
+        `\\int ${integrandLatex} \\, d${variable} = ${astToLatex(antiderivative)}`,
+      ),
+    );
+
+    const simplified = simplify(antiderivative);
+    if (!astEquals(antiderivative, simplified)) {
+      steps.push(
+        this.createStep(
+          antiderivative,
+          simplified,
+          'Simplify',
+          'Simplify the antiderivative',
+          'Apply algebraic simplification rules.',
+          StepCategory.Simplification,
+          astToLatex(simplified),
+        ),
+      );
+    }
+
+    steps.push(
+      this.createStep(
+        simplified,
+        simplified,
+        'Final Answer',
+        'Antiderivative (+ C)',
+        `The antiderivative is ${astToString(simplified)}, plus an arbitrary constant of integration C.`,
+        StepCategory.FinalAnswer,
+        `\\int ${integrandLatex} \\, d${variable} = ${astToLatex(simplified)} + C`,
+      ),
+    );
+
+    return { problem, problemType: ProblemType.Integral, steps, answer: simplified };
+  }
+
+  // --------------------------------------------------------------------------
+  // LIMIT
+  // --------------------------------------------------------------------------
+
+  private solveLimit(problem: string, options: StepSolveOptions): StepSolution {
+    const parsed = parseLimitProblem(problem);
+    const config = options.limit ?? parsed?.config;
+    if (!config) {
+      throw new Error(
+        'A limit needs an approach point: pass options.limit or write "lim x->a expression".',
+      );
+    }
+    const expression = parsed?.expression ?? problem;
+    const variable = options.variable ?? parsed?.variable ?? inferVariable(expression);
+    return limitWithSteps(expression, variable, config);
+  }
+
+  // --------------------------------------------------------------------------
+  // FACTORIZATION
+  // --------------------------------------------------------------------------
+
+  private solveFactorization(problem: string, requestedVariable?: string): StepSolution {
+    const steps: SolutionStep[] = [];
+
+    const exprStr = problem.replace(/^\s*factor(?:ize)?\s+(?:of\s+)?/i, '').trim();
+    const expr = parse(exprStr);
+    const variable = requestedVariable ?? inferVariable(expr);
+
+    steps.push(
+      this.createStep(
+        expr,
+        expr,
+        'Start',
+        'Factor expression',
+        `We need to factor ${exprStr} with respect to ${variable}.`,
+        StepCategory.Factorization,
+        astToLatex(expr),
+      ),
+    );
+
+    const simplified = simplify(expr);
+    const factored = factor(expr, variable);
+    const changed = !astEquals(simplified, factored);
+
+    steps.push(
+      this.createStep(
+        expr,
+        factored,
+        'Factor',
+        changed ? 'Factor the polynomial' : 'No further factorization',
+        changed
+          ? 'Look for a greatest common factor, then a difference of squares, then a factorable quadratic trinomial, and rewrite the expression as a product.'
+          : 'The expression has no common factor, difference of squares or factorable quadratic pattern, so it stays as it is.',
+        StepCategory.Factorization,
+        `${astToLatex(expr)} = ${astToLatex(factored)}`,
+      ),
+    );
+
+    steps.push(
+      this.createStep(
+        factored,
+        factored,
+        'Final Answer',
+        'Factored form',
+        'This is the factored form of the expression.',
+        StepCategory.FinalAnswer,
+        astToLatex(factored),
+      ),
+    );
+
+    return { problem, problemType: ProblemType.Factorization, steps, answer: factored };
   }
 
   // --------------------------------------------------------------------------
@@ -1663,7 +1842,7 @@ export class StepSolver {
           'Apply simplification rules',
           'Apply algebraic identities and simplification rules.',
           StepCategory.Simplification,
-          nodeToLatex(simplified),
+          astToLatex(simplified),
         ),
       );
     }
@@ -1675,7 +1854,7 @@ export class StepSolver {
     variable: string,
     steps: SolutionStep[],
   ): ExpressionNode {
-    const rule = this.identifyDerivativeRule(expr);
+    const rule = this.identifyDerivativeRule(expr, variable);
     const derivative = differentiate(expr, variable);
 
     steps.push(
@@ -1686,15 +1865,15 @@ export class StepSolver {
         `Apply ${rule}`,
         this.explainDerivativeRule(expr, rule),
         StepCategory.Differentiation,
-        `\\frac{d}{dx}\\left[${nodeToLatex(expr)}\\right] = ${nodeToLatex(derivative)}`,
+        `\\frac{d}{d${variable}}\\left[${astToLatex(expr)}\\right] = ${astToLatex(derivative)}`,
       ),
     );
 
     return derivative;
   }
 
-  private identifyDerivativeRule(expr: ExpressionNode): string {
-    if (isConstantNode(expr)) return 'constant rule';
+  private identifyDerivativeRule(expr: ExpressionNode, variable: string): string {
+    if (!containsVariable(expr, variable)) return 'constant rule';
     if (isSymbolNode(expr)) return 'power rule';
     if (isOperatorNode(expr)) {
       switch (expr.op) {
@@ -1777,6 +1956,134 @@ export class StepSolver {
 // PRIVATE UTILITY FUNCTIONS
 // ============================================================================
 
+/** The operands of a top-level chain of `+` and `-`, left to right. */
+function additiveTerms(node: ExpressionNode): ExpressionNode[] {
+  if (isOperatorNode(node) && (node.op === '+' || node.op === '-')) {
+    return [...additiveTerms(node.args[0]), ...additiveTerms(node.args[1])];
+  }
+  return [node];
+}
+
+/** Antiderivatives of the elementary functions of a bare variable. */
+const STANDARD_INTEGRALS: Readonly<Record<string, string>> = {
+  sin: '∫sin(u) du = −cos(u)',
+  cos: '∫cos(u) du = sin(u)',
+  tan: '∫tan(u) du = −ln|cos(u)|',
+  sec: '∫sec(u) du = ln|sec(u) + tan(u)|',
+  csc: '∫csc(u) du = −ln|csc(u) + cot(u)|',
+  cot: '∫cot(u) du = ln|sin(u)|',
+  sinh: '∫sinh(u) du = cosh(u)',
+  cosh: '∫cosh(u) du = sinh(u)',
+  tanh: '∫tanh(u) du = ln(cosh(u))',
+  exp: '∫e^u du = e^u',
+  log: '∫ln(u) du = u·ln(u) − u (integration by parts)',
+  ln: '∫ln(u) du = u·ln(u) − u (integration by parts)',
+  sqrt: '∫√u du = (2/3)·u^(3/2) (power rule with n = 1/2)',
+};
+
+/**
+ * Name the outermost integration rule for an integrand and explain it,
+ * written for the given variable.
+ */
+function identifyIntegralRule(
+  expr: ExpressionNode,
+  variable: string,
+): { readonly name: string; readonly explanation: string } {
+  const v = variable;
+  if (!containsVariable(expr, v)) {
+    return {
+      name: 'constant rule',
+      explanation: `The integrand does not depend on ${v}, so ∫k d${v} = k·${v}.`,
+    };
+  }
+  if (isSymbolNode(expr)) {
+    return {
+      name: 'power rule',
+      explanation: `∫${v}^n d${v} = ${v}^(n+1)/(n+1) for n ≠ −1; here n = 1, giving ${v}²/2.`,
+    };
+  }
+  if (isOperatorNode(expr)) {
+    const [left, right] = expr.args;
+    switch (expr.op) {
+      case '+':
+      case '-':
+        return {
+          name: 'sum rule',
+          explanation: `Integration is linear: ∫(f ${expr.op === '+' ? '+' : '−'} g) d${v} = ∫f d${v} ${expr.op === '+' ? '+' : '−'} ∫g d${v}, so each term is integrated separately.`,
+        };
+      case '*':
+        return !containsVariable(left, v) || !containsVariable(right, v)
+          ? {
+              name: 'constant multiple rule',
+              explanation: `A constant factor moves outside the integral: ∫c·f d${v} = c·∫f d${v}.`,
+            }
+          : {
+              name: 'integration by parts',
+              explanation: `Both factors depend on ${v}, so integrate by parts: ∫u dv = u·v − ∫v du, choosing u by the LIATE order.`,
+            };
+      case '/':
+        if (!containsVariable(right, v)) {
+          return {
+            name: 'constant multiple rule',
+            explanation: `The denominator is constant: ∫f/c d${v} = (1/c)·∫f d${v}.`,
+          };
+        }
+        if (!containsVariable(left, v) && isSymbolNode(right)) {
+          return {
+            name: 'logarithmic rule',
+            explanation: `∫1/${v} d${v} = ln|${v}|, scaled by the constant numerator.`,
+          };
+        }
+        return {
+          name: 'rational-function techniques',
+          explanation:
+            'The variable appears in the denominator: use substitution or partial fractions.',
+        };
+      case '^':
+        if (isSymbolNode(left) && left.name === v && !containsVariable(right, v)) {
+          const minusOne = isConstantNode(right) && Number(right.value) === -1;
+          return minusOne
+            ? { name: 'logarithmic rule', explanation: `∫${v}^(−1) d${v} = ln|${v}|.` }
+            : {
+                name: 'power rule',
+                explanation: `∫${v}^n d${v} = ${v}^(n+1)/(n+1) for every constant n ≠ −1.`,
+              };
+        }
+        if (!containsVariable(left, v) && isSymbolNode(right) && right.name === v) {
+          return {
+            name: 'exponential rule',
+            explanation: `For a constant base a > 0, a ≠ 1: ∫a^${v} d${v} = a^${v}/ln(a).`,
+          };
+        }
+        return {
+          name: 'substitution rule',
+          explanation: `Substitute u for the inner expression so that the integrand becomes a standard form in u.`,
+        };
+      default:
+        break;
+    }
+  }
+  if (isFunctionNode(expr)) {
+    const fn = String(expr.fn);
+    const arg = expr.args[0];
+    const standard = STANDARD_INTEGRALS[fn];
+    if (standard && arg && isSymbolNode(arg) && arg.name === v) {
+      return {
+        name: `standard integral of ${fn}`,
+        explanation: `${standard}, with u = ${v}.`,
+      };
+    }
+    return {
+      name: 'substitution rule',
+      explanation: `Substitute u for the argument of ${fn} so that ∫f(g(${v}))·g′(${v}) d${v} = ∫f(u) du.`,
+    };
+  }
+  return {
+    name: 'integration rules',
+    explanation: 'Apply the standard antiderivative rules to the integrand.',
+  };
+}
+
 /** Format a coefficient for LaTeX: omit 1, show −1 as − */
 function formatCoeff(n: number): string {
   if (n === 1) return '';
@@ -1804,10 +2111,18 @@ export function createStepSolver(): StepSolver {
 
 /**
  * Quick solve with steps
+ *
+ * @param problem - Problem text, e.g. `"x^2 - 4 = 0"`, `"d/dy x*y"`, `"lim x->0 sin(x)/x"`
+ * @param type - Problem type; detected from the text when omitted
+ * @param options - The variable and, for limits, the approach point
  */
-export function solveWithSteps(problem: string, type?: ProblemType): StepSolution {
+export function solveWithSteps(
+  problem: string,
+  type?: ProblemType,
+  options?: StepSolveOptions,
+): StepSolution {
   const solver = createStepSolver();
-  return solver.solve(problem, type);
+  return solver.solve(problem, type, options);
 }
 
 // ============================================================================
@@ -1853,8 +2168,8 @@ interface LimitStepText {
  */
 function limitStepText(step: TraceStep, variable: string, lim: string): LimitStepText {
   const str = (key: string): string => String(step.params[key] ?? '');
-  const beforeLatex = `${lim} ${nodeToLatex(step.before)}`;
-  const afterLatex = `${lim} ${nodeToLatex(step.after)}`;
+  const beforeLatex = `${lim} ${astToLatex(step.before)}`;
+  const afterLatex = `${lim} ${astToLatex(step.after)}`;
 
   switch (step.ruleId) {
     case 'limit.setup':
@@ -2022,7 +2337,7 @@ export function limitWithSteps(
   });
 
   // Final answer step — limit.value | limit.infinite | limit.dne
-  const exprLatex = nodeToLatex(expr);
+  const exprLatex = astToLatex(expr);
   let finalRuleId: TraceRuleId;
   let finalParams: TraceParams;
   let valueLatex: string;

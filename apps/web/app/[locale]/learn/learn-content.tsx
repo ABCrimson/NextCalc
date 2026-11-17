@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Link } from '@/i18n/navigation';
+import { TOPICS, type TopicDefinition } from '@/lib/learn/topics';
 import { useBookmarksStore } from '@/lib/stores/bookmarks-store';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -21,72 +22,6 @@ export interface LearnContentProps {
   topics: string[];
   /** Topic → definition count mapping (serialized from Map to plain object) */
   definitionCounts: Record<string, number>;
-}
-
-// ─── Topic Configuration ──────────────────────────────────────────────────────
-
-/**
- * Per-topic visual configuration.
- * Gradients use -400 shades for legibility on dark backgrounds.
- */
-const TOPIC_CONFIG = {
-  Calculus: {
-    color: 'from-blue-400 to-cyan-400',
-    glowColor: 'oklch(0.72 0.18 220 / 0.35)',
-    icon: '∫',
-    description: 'Derivatives, integrals, and limits',
-  },
-  Algebra: {
-    color: 'from-purple-400 to-pink-400',
-    glowColor: 'oklch(0.72 0.20 320 / 0.35)',
-    icon: 'x',
-    description: 'Equations, polynomials, and functions',
-  },
-  'Linear Algebra': {
-    color: 'from-fuchsia-400 to-purple-400',
-    glowColor: 'oklch(0.72 0.22 310 / 0.35)',
-    icon: '⟨⟩',
-    description: 'Matrices, vectors, and transformations',
-  },
-  'Number Theory': {
-    color: 'from-green-400 to-emerald-400',
-    glowColor: 'oklch(0.72 0.18 155 / 0.35)',
-    icon: 'ℕ',
-    description: 'Primes, divisibility, and modular arithmetic',
-  },
-  Topology: {
-    color: 'from-orange-400 to-red-400',
-    glowColor: 'oklch(0.72 0.18 45 / 0.35)',
-    icon: '○',
-    description: 'Spaces, continuity, and homeomorphisms',
-  },
-  Analysis: {
-    color: 'from-indigo-400 to-violet-400',
-    glowColor: 'oklch(0.72 0.20 280 / 0.35)',
-    icon: 'ε',
-    description: 'Sequences, series, and convergence',
-  },
-  Geometry: {
-    color: 'from-teal-400 to-cyan-400',
-    glowColor: 'oklch(0.72 0.16 200 / 0.35)',
-    icon: '△',
-    description: 'Shapes, angles, and spatial reasoning',
-  },
-  'Differential Equations': {
-    color: 'from-amber-400 to-orange-400',
-    glowColor: 'oklch(0.78 0.16 75 / 0.35)',
-    icon: "y'",
-    description: 'ODEs, PDEs, and solutions',
-  },
-} as const satisfies Record<
-  string,
-  { color: string; glowColor: string; icon: string; description: string }
->;
-
-type KnownTopic = keyof typeof TOPIC_CONFIG;
-
-function isKnownTopic(topic: string): topic is KnownTopic {
-  return topic in TOPIC_CONFIG;
 }
 
 // ─── Animation Variants ───────────────────────────────────────────────────────
@@ -287,16 +222,16 @@ function StatCard({ icon, title, value, label }: StatCardProps) {
 // ─── Topic Card ───────────────────────────────────────────────────────────────
 
 interface TopicCardProps {
-  topic: KnownTopic;
+  definition: TopicDefinition;
   definitionCount: number;
   shouldReduceMotion: boolean;
 }
 
-function TopicCard({ topic, definitionCount, shouldReduceMotion }: TopicCardProps) {
+function TopicCard({ definition, definitionCount, shouldReduceMotion }: TopicCardProps) {
   const t = useTranslations('learn');
-  const config = TOPIC_CONFIG[topic];
-  const href = `/learn/${topic.toLowerCase().replace(/\s+/g, '-')}`;
-  const bookmarkId = `topic:${topic.toLowerCase().replace(/\s+/g, '-')}`;
+  const { topic, slug, color, glowColor, icon, descriptionKey } = definition;
+  const href = `/learn/${slug}`;
+  const bookmarkId = `topic:${slug}`;
   const toggleBookmark = useBookmarksStore((s) => s.toggleBookmark);
   const isBookmarked = useBookmarksStore((s) => s.bookmarks.some((b) => b.id === bookmarkId));
 
@@ -308,40 +243,37 @@ function TopicCard({ topic, definitionCount, shouldReduceMotion }: TopicCardProp
         <Card className="h-full relative overflow-hidden backdrop-blur-md bg-card/50 border-border group">
           {/* Subtle gradient wash on hover */}
           <div
-            className={`absolute inset-0 opacity-0 group-hover:opacity-8 transition-opacity duration-300 bg-linear-to-br/oklab ${config.color}`}
+            className={`absolute inset-0 opacity-0 group-hover:opacity-8 transition-opacity duration-300 bg-linear-to-br/oklab ${color}`}
             aria-hidden="true"
           />
 
           <CardHeader>
             <div className="flex items-start justify-between">
-              <Link
-                href={href}
-                className="flex-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring rounded"
-              >
-                <div className="flex items-center gap-3 mb-2">
-                  {/* Gradient icon badge with glow on hover */}
-                  <div
-                    className={`size-12 rounded-lg bg-linear-to-br/oklab ${config.color} flex items-center justify-center text-white text-2xl font-bold shrink-0 transition-shadow duration-300`}
-                    style={
-                      shouldReduceMotion
-                        ? {}
-                        : ({ '--icon-glow': config.glowColor } as CSSProperties)
-                    }
-                  >
-                    <span aria-hidden="true">{config.icon}</span>
-                  </div>
-
-                  <div>
-                    <CardTitle className="text-xl group-hover:text-primary transition-colors duration-200">
-                      {topic}
-                    </CardTitle>
-                    <Badge variant="outline" className="mt-1">
-                      {t('concepts', { count: definitionCount })}
-                    </Badge>
-                  </div>
+              <div className="flex flex-1 items-center gap-3 mb-2">
+                {/* Gradient icon badge with glow on hover */}
+                <div
+                  className={`size-12 rounded-lg bg-linear-to-br/oklab ${color} flex items-center justify-center text-white text-2xl font-bold shrink-0 transition-shadow duration-300`}
+                  style={shouldReduceMotion ? {} : ({ '--icon-glow': glowColor } as CSSProperties)}
+                >
+                  <span aria-hidden="true">{icon}</span>
                 </div>
-              </Link>
-              <div className="flex items-center gap-1 shrink-0">
+
+                <div>
+                  <CardTitle className="text-xl group-hover:text-primary transition-colors duration-200">
+                    {/* The only link of the card: its ::after stretches over the whole card. */}
+                    <Link
+                      href={href}
+                      className="rounded after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    >
+                      {topic}
+                    </Link>
+                  </CardTitle>
+                  <Badge variant="outline" className="mt-1">
+                    {t('concepts', { count: definitionCount })}
+                  </Badge>
+                </div>
+              </div>
+              <div className="relative z-10 flex items-center gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={() =>
@@ -349,48 +281,40 @@ function TopicCard({ topic, definitionCount, shouldReduceMotion }: TopicCardProp
                       id: bookmarkId,
                       type: 'topic',
                       title: topic,
-                      path: `/learn/${topic.toLowerCase().replace(/\s+/g, '-')}`,
+                      path: href,
                     })
                   }
                   className="p-1.5 rounded-md hover:bg-muted/60 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   aria-label={isBookmarked ? `Remove ${topic} bookmark` : `Bookmark ${topic}`}
+                  aria-pressed={isBookmarked}
                 >
                   <Bookmark
                     className={`size-4 transition-colors ${isBookmarked ? 'fill-primary text-primary' : 'text-muted-foreground'}`}
                   />
                 </button>
-                <Link
-                  href={href}
-                  className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring rounded"
-                >
-                  <ArrowRight
-                    className="size-5 text-muted-foreground group-hover:text-primary group-hover:translate-x-1 transition-all duration-200"
-                    aria-hidden="true"
-                  />
-                </Link>
               </div>
             </div>
-            <CardDescription className="mt-2">{config.description}</CardDescription>
+            <CardDescription className="mt-2">
+              {t(`topicDescriptions.${descriptionKey}`)}
+            </CardDescription>
           </CardHeader>
 
-          <Link href={href} className="cursor-pointer">
-            <CardContent>
-              <ul className="space-y-2" aria-label={t('availableContent', { topic })}>
-                <li className="flex items-center gap-2 text-sm">
-                  <CheckCircle2 className="size-4 text-green-400 shrink-0" aria-hidden="true" />
-                  <span className="text-muted-foreground">{t('coreDefinitions')}</span>
-                </li>
-                <li className="flex items-center gap-2 text-sm">
-                  <CheckCircle2 className="size-4 text-green-400 shrink-0" aria-hidden="true" />
-                  <span className="text-muted-foreground">{t('keyTheorems')}</span>
-                </li>
-                <li className="flex items-center gap-2 text-sm">
-                  <CheckCircle2 className="size-4 text-green-400 shrink-0" aria-hidden="true" />
-                  <span className="text-muted-foreground">{t('practiceProblems')}</span>
-                </li>
-              </ul>
-            </CardContent>
-          </Link>
+          <CardContent>
+            <ul className="space-y-2" aria-label={t('availableContent', { topic })}>
+              <li className="flex items-center gap-2 text-sm">
+                <CheckCircle2 className="size-4 text-green-400 shrink-0" aria-hidden="true" />
+                <span className="text-muted-foreground">{t('coreDefinitions')}</span>
+              </li>
+              <li className="flex items-center gap-2 text-sm">
+                <CheckCircle2 className="size-4 text-green-400 shrink-0" aria-hidden="true" />
+                <span className="text-muted-foreground">{t('keyTheorems')}</span>
+              </li>
+              <li className="flex items-center gap-2 text-sm">
+                <CheckCircle2 className="size-4 text-green-400 shrink-0" aria-hidden="true" />
+                <span className="text-muted-foreground">{t('practiceProblems')}</span>
+              </li>
+            </ul>
+          </CardContent>
         </Card>
       </div>
     </m.div>
@@ -408,12 +332,13 @@ function TopicCard({ topic, definitionCount, shouldReduceMotion }: TopicCardProp
  * Accessibility:
  * - Respects prefers-reduced-motion for all Framer Motion animations.
  * - Animated background is aria-hidden and pointer-events-none.
+ * - Each topic card has one stretched title link plus the bookmark button.
  * - Topic cards use <ul>/<li> for the feature list.
  * - Focus rings on all interactive elements: focus-visible:outline-2.
  * - Heading hierarchy: h1 → h2 (section headings).
  *
  * Keyboard navigation:
- * - Tab moves through all topic card links sequentially.
+ * - Tab moves through each card's title link and bookmark button.
  * - Enter / Space activates links.
  * - No custom keyboard handlers required (native link semantics).
  */
@@ -421,7 +346,7 @@ export function LearnContent({ topics, definitionCounts }: LearnContentProps) {
   const t = useTranslations('learn');
   const shouldReduceMotion = useReducedMotion() ?? false;
 
-  const knownTopics = topics.filter(isKnownTopic);
+  const visibleTopics = TOPICS.filter((def) => topics.includes(def.topic));
   const totalDefinitions = Object.values(definitionCounts).reduce((acc, n) => acc + n, 0);
 
   return (
@@ -457,7 +382,7 @@ export function LearnContent({ topics, definitionCounts }: LearnContentProps) {
             <StatCard
               icon={<BookOpen className="size-5 text-blue-400" aria-hidden="true" />}
               title={t('topicsCovered')}
-              value={topics.length}
+              value={visibleTopics.length}
               label={t('mathematicalDomains')}
             />
           </m.div>
@@ -494,11 +419,11 @@ export function LearnContent({ topics, definitionCounts }: LearnContentProps) {
             whileInView="visible"
             viewport={{ once: true, margin: '-60px' }}
           >
-            {knownTopics.map((topic) => (
-              <m.div key={topic} variants={topicItemVariants}>
+            {visibleTopics.map((definition) => (
+              <m.div key={definition.slug} variants={topicItemVariants}>
                 <TopicCard
-                  topic={topic}
-                  definitionCount={definitionCounts[topic] ?? 0}
+                  definition={definition}
+                  definitionCount={definitionCounts[definition.topic] ?? 0}
                   shouldReduceMotion={shouldReduceMotion}
                 />
               </m.div>

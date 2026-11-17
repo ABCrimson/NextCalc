@@ -2,30 +2,29 @@
  * Database Seed Script for NextCalc Pro Learning Platform
  *
  * Seeds:
- * - 50+ Problems across all categories
- * - Topic hierarchy (categories, subcategories, topics)
- * - 20+ Algorithms with implementations
- * - Theorems and definitions
- * - Achievements
+ * - Topic hierarchy (7 categories with their subcategories and topics)
+ * - 20 problems across those categories, with hints and test cases
+ * - 5 algorithms, with implementations where available
+ * - 2 theorems
+ * - 7 achievements
+ *
+ * Topics, problems and algorithms are upserted on their unique slugs, and
+ * achievements and theorems are matched on their names, so re-running the
+ * script updates the seeded rows to this file's content instead of failing.
  *
  * Run with: pnpm db:seed
  */
 
-import path from 'node:path';
-import dotenv from 'dotenv';
-
-// Load env the same way prisma.config.ts does (first match wins per var).
-dotenv.config({ path: path.join(import.meta.dirname, '..', '..', '..', 'apps', 'web', '.env.local') });
-dotenv.config({ path: path.join(import.meta.dirname, '..', '..', '..', '.env') });
-
-import {
-  type AchievementType,
-  type AlgorithmCategory,
-  type Category,
-  type Difficulty,
-  type ProgrammingLanguage,
-  prisma,
+import type {
+  AchievementType,
+  AlgorithmCategory,
+  Category,
+  Difficulty,
+  ProgrammingLanguage,
 } from '@nextcalc/database';
+import { openSeedDatabase } from '../scripts/seed-env';
+
+const { prisma } = await openSeedDatabase();
 
 async function main() {
   console.log('Starting database seed...\n');
@@ -241,15 +240,17 @@ async function main() {
         }
         category = parent.category;
       }
-      const topic = await prisma.topic.create({
-        data: {
-          name: topicData.name,
-          slug: topicData.slug,
-          category,
-          ...(topicData.description !== undefined && { description: topicData.description }),
-          ...(topicData.definition !== undefined && { definition: topicData.definition }),
-          ...(parentId !== undefined && { parentId }),
-        },
+      const fields = {
+        name: topicData.name,
+        category,
+        ...(topicData.description !== undefined && { description: topicData.description }),
+        ...(topicData.definition !== undefined && { definition: topicData.definition }),
+        ...(parentId !== undefined && { parentId }),
+      };
+      const topic = await prisma.topic.upsert({
+        where: { slug: topicData.slug },
+        update: fields,
+        create: { slug: topicData.slug, ...fields },
       });
       topicMap.set(topicData.slug, topic.id);
 
@@ -260,7 +261,7 @@ async function main() {
   }
 
   await createTopics(topicsData);
-  console.log(`Created ${topicMap.size} topics\n`);
+  console.log(`Upserted ${topicMap.size} topics\n`);
 
   // ========================================================================
   // PROBLEMS
@@ -268,7 +269,7 @@ async function main() {
   console.log('Seeding problems...');
 
   const problems = [
-    // CALCULUS PROBLEMS (10)
+    // CALCULUS PROBLEMS
     {
       title: 'Compute the Derivative of x³ + 2x² - 5',
       slug: 'derivative-polynomial',
@@ -334,7 +335,7 @@ async function main() {
       solution: `Using integration by parts with u = x, dv = e^x dx:\n\n$$\\int x e^x \\, dx = xe^x - e^x + C$$`,
     },
 
-    // ALGEBRA PROBLEMS (10)
+    // ALGEBRA PROBLEMS
     {
       title: 'Matrix Multiplication',
       slug: 'matrix-multiplication-2x2',
@@ -368,7 +369,7 @@ async function main() {
       content: `Are these vectors linearly independent?\n\nv₁ = [1, 2, 3]\nv₂ = [4, 5, 6]\nv₃ = [7, 8, 9]`,
     },
 
-    // ALGORITHM PROBLEMS (10)
+    // ALGORITHM PROBLEMS
     {
       title: 'Implement QuickSort',
       slug: 'quicksort-implementation',
@@ -401,7 +402,7 @@ async function main() {
       content: `Implement Kruskal's algorithm to find the minimum spanning tree of a graph.`,
     },
 
-    // CRYPTOGRAPHY PROBLEMS (5)
+    // CRYPTOGRAPHY PROBLEMS
     {
       title: 'RSA Key Generation',
       slug: 'rsa-key-generation',
@@ -434,7 +435,7 @@ async function main() {
       content: `Given a message, signature, and public key, verify the digital signature.`,
     },
 
-    // GAME THEORY PROBLEMS (5)
+    // GAME THEORY PROBLEMS
     {
       title: 'Find Nash Equilibrium in 2-Player Game',
       slug: 'nash-equilibrium-2player',
@@ -456,7 +457,7 @@ async function main() {
       content: `Find the optimal mixed strategy in a zero-sum game.`,
     },
 
-    // CHAOS THEORY PROBLEMS (5)
+    // CHAOS THEORY PROBLEMS
     {
       title: 'Logistic Map Bifurcation',
       slug: 'logistic-map-bifurcation',
@@ -478,7 +479,7 @@ async function main() {
       content: `Analyze the properties of the Lorenz attractor and explain sensitive dependence on initial conditions.`,
     },
 
-    // TOPOLOGY PROBLEMS (5)
+    // TOPOLOGY PROBLEMS
     {
       title: 'Open Sets in Metric Space',
       slug: 'open-sets-metric-space',
@@ -506,43 +507,39 @@ async function main() {
       .map((slug) => topicMap.get(slug))
       .filter((id): id is string => id !== undefined);
 
-    // biome-ignore lint/suspicious/noExplicitAny: Prisma createData is built dynamically with conditional fields
-    const createData: any = {
+    const topicLinks = topicIds.map((topicId) => ({ topicId }));
+    const hints = problemData.hints ?? [];
+    const testCases = (problemData.testCases ?? []).map((tc, order) => ({ ...tc, order }));
+    const fields = {
       title: problemData.title,
-      slug: problemData.slug,
       description: problemData.description,
       difficulty: problemData.difficulty,
       content: problemData.content,
       solution: problemData.solution ?? '',
       estimatedTime: problemData.estimatedTime,
       points: problemData.points,
-      topics: {
-        create: topicIds.map((topicId) => ({ topicId })),
-      },
     };
 
-    if ('solutionCode' in problemData && problemData.solutionCode !== undefined) {
-      createData.solutionCode = problemData.solutionCode;
-    }
-
-    if ('hints' in problemData && problemData.hints) {
-      createData.hints = {
-        create: problemData.hints,
-      };
-    }
-
-    if ('testCases' in problemData && problemData.testCases) {
-      createData.testCases = {
-        create: problemData.testCases.map((tc, idx) => ({ ...tc, order: idx })),
-      };
-    }
-
-    await prisma.problem.create({
-      data: createData,
+    // On update, the topic links, hints and test cases are replaced so they match this file.
+    await prisma.problem.upsert({
+      where: { slug: problemData.slug },
+      create: {
+        slug: problemData.slug,
+        ...fields,
+        topics: { create: topicLinks },
+        hints: { create: hints },
+        testCases: { create: testCases },
+      },
+      update: {
+        ...fields,
+        topics: { deleteMany: {}, create: topicLinks },
+        hints: { deleteMany: {}, create: hints },
+        testCases: { deleteMany: {}, create: testCases },
+      },
     });
   }
 
-  console.log(`Created ${problems.length} problems\n`);
+  console.log(`Upserted ${problems.length} problems\n`);
 
   // ========================================================================
   // ALGORITHMS
@@ -661,21 +658,17 @@ function rsa_decrypt(ciphertext, private_key):
   ];
 
   for (const algoData of algorithms) {
-    const { implementations, ...rest } = algoData;
+    const { implementations = [], ...fields } = algoData;
 
-    await prisma.algorithm.create({
-      data: {
-        ...rest,
-        ...(implementations && {
-          implementations: {
-            create: implementations,
-          },
-        }),
-      },
+    // On update, the implementations are replaced so they match this file.
+    await prisma.algorithm.upsert({
+      where: { slug: fields.slug },
+      create: { ...fields, implementations: { create: implementations } },
+      update: { ...fields, implementations: { deleteMany: {}, create: implementations } },
     });
   }
 
-  console.log(`Created ${algorithms.length} algorithms\n`);
+  console.log(`Upserted ${algorithms.length} algorithms\n`);
 
   // ========================================================================
   // ACHIEVEMENTS
@@ -741,13 +734,18 @@ function rsa_decrypt(ciphertext, private_key):
     },
   ];
 
+  // Achievement names carry no unique index, so each is matched on its name. Updating in
+  // place keeps the id that users' earned achievements reference.
   for (const achievement of achievements) {
-    await prisma.achievement.create({
-      data: achievement,
-    });
+    const existing = await prisma.achievement.findFirst({ where: { name: achievement.name } });
+    if (existing) {
+      await prisma.achievement.update({ where: { id: existing.id }, data: achievement });
+    } else {
+      await prisma.achievement.create({ data: achievement });
+    }
   }
 
-  console.log(`Created ${achievements.length} achievements\n`);
+  console.log(`Upserted ${achievements.length} achievements\n`);
 
   // ========================================================================
   // THEOREMS
@@ -777,16 +775,17 @@ function rsa_decrypt(ciphertext, private_key):
     const topicId = topicMap.get(topicSlug);
 
     if (topicId) {
-      await prisma.theorem.create({
-        data: {
-          ...rest,
-          topicId,
-        },
-      });
+      // Theorem names carry no unique index, so each is matched on name and topic.
+      const existing = await prisma.theorem.findFirst({ where: { name: rest.name, topicId } });
+      if (existing) {
+        await prisma.theorem.update({ where: { id: existing.id }, data: rest });
+      } else {
+        await prisma.theorem.create({ data: { ...rest, topicId } });
+      }
     }
   }
 
-  console.log(`Created ${theorems.length} theorems\n`);
+  console.log(`Upserted ${theorems.length} theorems\n`);
 
   // ========================================================================
   // SUMMARY

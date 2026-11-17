@@ -18,14 +18,16 @@
 export interface AdamResult {
   /** Final parameters */
   readonly parameters: ReadonlyArray<number>;
-  /** Final loss value */
+  /** Loss at the returned parameters; non-finite when the run diverged */
   readonly loss: number;
   /** Number of iterations */
   readonly iterations: number;
-  /** Loss history */
+  /** Loss evaluated at every iteration, in order */
   readonly history: ReadonlyArray<number>;
-  /** Convergence flag */
+  /** Whether the gradient norm fell below the tolerance */
   readonly converged: boolean;
+  /** Whether a non-finite loss or gradient stopped the run or appeared at the returned parameters */
+  readonly diverged: boolean;
 }
 
 /**
@@ -53,6 +55,13 @@ export type LossFunction = (parameters: ReadonlyArray<number>) => {
   loss: number;
   gradient: ReadonlyArray<number>;
 };
+
+/**
+ * Whether a loss evaluation is usable for an update step
+ */
+function isFiniteStep(loss: number, gradient: ReadonlyArray<number>): boolean {
+  return Number.isFinite(loss) && gradient.every(Number.isFinite);
+}
 
 /**
  * Adam Optimizer Implementation
@@ -96,11 +105,17 @@ export function adam(
 
   const history: number[] = [];
   let converged = false;
+  let diverged = false;
 
   for (let t = 1; t <= maxIterations; t++) {
     // Compute loss and gradient
     const { loss, gradient } = lossFunction(params);
     history.push(loss);
+
+    if (!isFiniteStep(loss, gradient)) {
+      diverged = true;
+      break;
+    }
 
     // Check convergence
     const gradientNorm = Math.sqrt(gradient.reduce((sum, g) => sum + g * g, 0));
@@ -134,12 +149,16 @@ export function adam(
     }
   }
 
+  const loss = converged || diverged ? (history.at(-1) ?? Number.NaN) : lossFunction(params).loss;
+  diverged ||= !Number.isFinite(loss);
+
   return {
     parameters: params,
-    loss: history[history.length - 1] || 0,
+    loss,
     iterations: history.length,
     history,
     converged,
+    diverged,
   };
 }
 
@@ -174,10 +193,16 @@ export function adamW(
 
   const history: number[] = [];
   let converged = false;
+  let diverged = false;
 
   for (let t = 1; t <= maxIterations; t++) {
     const { loss, gradient } = lossFunction(params);
     history.push(loss);
+
+    if (!isFiniteStep(loss, gradient)) {
+      diverged = true;
+      break;
+    }
 
     const gradientNorm = Math.sqrt(gradient.reduce((sum, g) => sum + g * g, 0));
     if (gradientNorm < tolerance) {
@@ -202,12 +227,16 @@ export function adamW(
     }
   }
 
+  const loss = converged || diverged ? (history.at(-1) ?? Number.NaN) : lossFunction(params).loss;
+  diverged ||= !Number.isFinite(loss);
+
   return {
     parameters: params,
-    loss: history[history.length - 1] || 0,
+    loss,
     iterations: history.length,
     history,
     converged,
+    diverged,
   };
 }
 
@@ -241,6 +270,7 @@ export function radam(
 
   const history: number[] = [];
   let converged = false;
+  let diverged = false;
 
   // Maximum length of the approximated SMA
   const rhoInf = 2 / (1 - beta2) - 1;
@@ -248,6 +278,11 @@ export function radam(
   for (let t = 1; t <= maxIterations; t++) {
     const { loss, gradient } = lossFunction(params);
     history.push(loss);
+
+    if (!isFiniteStep(loss, gradient)) {
+      diverged = true;
+      break;
+    }
 
     const gradientNorm = Math.sqrt(gradient.reduce((sum, g) => sum + g * g, 0));
     if (gradientNorm < tolerance) {
@@ -295,12 +330,16 @@ export function radam(
     }
   }
 
+  const loss = converged || diverged ? (history.at(-1) ?? Number.NaN) : lossFunction(params).loss;
+  diverged ||= !Number.isFinite(loss);
+
   return {
     parameters: params,
-    loss: history[history.length - 1] || 0,
+    loss,
     iterations: history.length,
     history,
     converged,
+    diverged,
   };
 }
 

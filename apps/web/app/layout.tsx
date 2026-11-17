@@ -2,10 +2,11 @@ import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { getLocale } from 'next-intl/server';
 import type { ReactNode } from 'react';
 import { STACK_VERSIONS } from '@/lib/stack-versions';
+import { THEME_COLOR, themeColorSyncScript } from '@/lib/theme';
 import './globals.css';
 
 const inter = Inter({
@@ -96,17 +97,27 @@ export const metadata: Metadata = {
   applicationName: 'NextCalc Pro',
 };
 
-// Viewport configuration
-export const viewport: Viewport = {
-  width: 'device-width',
-  initialScale: 1,
-  maximumScale: 5,
-  userScalable: true,
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#F1F5F9' },
-    { media: '(prefers-color-scheme: dark)', color: '#0F1629' },
-  ],
-};
+/**
+ * Viewport configuration. `themeColor` follows the in-app theme from the `theme`
+ * cookie; first-time visitors without a cookie get the OS-scheme pair until the
+ * inline script below resolves the theme and keeps the tags in step afterwards.
+ */
+export async function generateViewport(): Promise<Viewport> {
+  const cookieTheme = (await cookies()).get('theme')?.value;
+  return {
+    width: 'device-width',
+    initialScale: 1,
+    maximumScale: 5,
+    userScalable: true,
+    themeColor:
+      cookieTheme === 'light' || cookieTheme === 'dark'
+        ? THEME_COLOR[cookieTheme]
+        : [
+            { media: '(prefers-color-scheme: light)', color: THEME_COLOR.light },
+            { media: '(prefers-color-scheme: dark)', color: THEME_COLOR.dark },
+          ],
+  };
+}
 
 /**
  * Root layout — thin shell for <html>, <head>, and <body>.
@@ -130,6 +141,8 @@ export default async function RootLayout({
   // Active locale → <html lang>. next-intl resolves it from the request;
   // required for screen readers, hyphenation, translation tooling, and SEO.
   const locale = await getLocale();
+  // The enforced CSP only runs inline scripts that carry its per-request nonce.
+  const nonce = /'nonce-([^']+)'/.exec((await headers()).get('content-security-policy') ?? '')?.[1];
 
   return (
     <html
@@ -138,20 +151,22 @@ export default async function RootLayout({
       {...(serverTheme ? { 'data-theme': serverTheme } : {})}
     >
       <head>
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-        <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content="NextCalc Pro" />
-        <meta name="mobile-web-app-capable" content="yes" />
         {/* Theme initialization — inline script as fallback for first-time visitors
             without a theme cookie. Also syncs localStorage → cookie for persistence.
             suppressHydrationWarning avoids browser-extension-induced mismatch. */}
         <script
+          nonce={nonce}
           suppressHydrationWarning
           // biome-ignore lint/security/noDangerouslySetInnerHtml: static hardcoded theme-init IIFE; no user input involved
           dangerouslySetInnerHTML={{
             __html: `(function(){try{var t=localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',t);document.cookie='theme='+t+';path=/;max-age=31536000;SameSite=Lax'}catch(e){}})()`,
           }}
+        />
+        <script
+          nonce={nonce}
+          suppressHydrationWarning
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: static theme-colour sync IIFE built from constants; no user input involved
+          dangerouslySetInnerHTML={{ __html: themeColorSyncScript() }}
         />
       </head>
       <body

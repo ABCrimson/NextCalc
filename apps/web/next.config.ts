@@ -1,51 +1,34 @@
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { withSentryConfig } from '@sentry/nextjs/config';
 import withSerwistInit from '@serwist/next';
 import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
-
-/**
- * Exact pins read straight from this package's manifest. The homepage hero
- * badges are rendered from these (see lib/stack-versions.ts) so marketing copy
- * can never drift from what actually ships — they were hardcoded literals once
- * and silently went a major version stale in production.
- */
-const pkg = JSON.parse(readFileSync(resolve(import.meta.dirname, 'package.json'), 'utf8')) as {
-  dependencies: Record<string, string>;
-  devDependencies: Record<string, string>;
-};
-
-const pin = (name: string): string => pkg.dependencies[name] ?? pkg.devDependencies[name] ?? '';
+import { stackEnv } from './lib/stack-env';
 
 /**
  * Next.js Configuration
  *
  * Key Features:
  * - React Compiler (automatic memoization at build time)
- * - Cached server functions via the use cache directive
- * - Turbopack dev with filesystem caching; webpack production builds
+ * - The `use cache` directive (via the deprecated `experimental.useCache`; see below)
+ * - Turbopack dev (filesystem cache on by default); webpack production builds, because
+ *   @serwist/next injects the service worker through a webpack plugin
  *
  * @see https://nextjs.org/docs/app/api-reference/next-config-js
  */
 const nextConfig: NextConfig = {
   reactStrictMode: true,
 
-  // Build-time constants, inlined as string literals (no package.json ever
-  // reaches the client bundle). Formatted for display by lib/stack-versions.ts.
-  env: {
-    NEXT_PUBLIC_STACK_TYPESCRIPT: pin('typescript'),
-    NEXT_PUBLIC_STACK_TAILWIND: pin('tailwindcss'),
-    NEXT_PUBLIC_STACK_REACT: pin('react'),
-    NEXT_PUBLIC_STACK_NEXT: pin('next'),
-  },
+  // Build-time constants inlined as string literals (see lib/stack-env.ts);
+  // formatted for display by lib/stack-versions.ts.
+  env: { ...stackEnv },
 
   // React Compiler — automatic memoization (stable top-level option in 16.3).
   // Manual useMemo/useCallback/memo remain valid but are no longer required
   // for new code; the compiler optimizes components at build time.
   reactCompiler: true,
 
-  // Turbopack configuration - stable in Next.js 16.0
+  // Turbopack (default dev bundler): workspace root and package aliases
   turbopack: {
     root: resolve(import.meta.dirname, '../../'),
     resolveAlias: {
@@ -65,12 +48,7 @@ const nextConfig: NextConfig = {
     },
   },
 
-  // TypeScript configuration
-  typescript: {
-    ignoreBuildErrors: false, // Enforce type safety in production
-  },
-
-  // Image optimization (required in Next.js 16)
+  // Image optimization: `qualities` lists every allowed `quality` value
   images: {
     formats: ['image/avif', 'image/webp'],
     deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],
@@ -87,12 +65,10 @@ const nextConfig: NextConfig = {
 
   // Experimental features
   experimental: {
-    // 182x faster incremental builds without CSS changes
-    turbopackFileSystemCacheForDev: true,
-
-    // Enable the 'use cache' directive for server-side data fetching functions.
-    // This allows per-function opt-in caching without conflicting with
-    // 'export const dynamic' / 'export const runtime' in API routes.
+    // Enables the 'use cache' directive for per-function caching while keeping
+    // the 'export const dynamic' route segment configs in app/api, which
+    // `cacheComponents` rejects. The flag is deprecated in favour of
+    // `cacheComponents`; migrate once those segment configs are removed.
     useCache: true,
 
     // Optimize package imports (expanded for better bundle size)

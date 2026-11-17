@@ -4,7 +4,7 @@
  * Defines validation schemas for all GraphQL inputs to ensure:
  * - Type safety at runtime
  * - Data integrity
- * - Security (sanitization, length limits)
+ * - Security (length and size limits)
  *
  * @see https://zod.dev
  */
@@ -16,7 +16,14 @@ import { ValidationError } from './errors';
 // COMMON SCHEMAS
 // ============================================================================
 
-export const idSchema = z.cuid();
+/**
+ * Every Prisma model id is `@default(cuid(2))`. A cuid2 is lowercase
+ * alphanumeric, starts with a letter and is at most 32 characters long.
+ */
+export const idSchema = z
+  .cuid2()
+  .regex(/^[a-z]/, 'Invalid cuid2: must start with a letter')
+  .max(32);
 
 export const emailSchema = z.email().max(255);
 
@@ -213,50 +220,24 @@ export type PaginationInput = z.infer<typeof paginationSchema>;
  * @param schema - Zod schema
  * @param input - Input to validate
  * @returns Validated and parsed input
- * @throws Error if validation fails
+ * @throws ValidationError whose `validationErrors` extension maps each full dot
+ *   path (`content.cells.0.type`, `_root` for the value itself) to its messages.
+ *   `z.flattenError` keys by the first path segment only, so the map is built here.
  */
 export function validate<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
 
   if (!result.success) {
     const fieldErrors: Record<string, string[]> = {};
-    for (const err of result.error.issues) {
-      const path = err.path.join('.') || '_root';
-      if (!fieldErrors[path]) fieldErrors[path] = [];
-      fieldErrors[path].push(err.message);
+    const summary: string[] = [];
+    for (const issue of result.error.issues) {
+      const path = issue.path.join('.');
+      const key = path || '_root';
+      fieldErrors[key] = [...(fieldErrors[key] ?? []), issue.message];
+      summary.push(`${path}: ${issue.message}`);
     }
-    const summary = result.error.issues
-      .map((err: z.ZodIssue) => `${err.path.join('.')}: ${err.message}`)
-      .join(', ');
-    throw new ValidationError(`Validation failed: ${summary}`, undefined, fieldErrors);
+    throw new ValidationError(`Validation failed: ${summary.join(', ')}`, undefined, fieldErrors);
   }
 
   return result.data;
-}
-
-/**
- * Sanitize HTML to prevent XSS attacks
- *
- * Strips all HTML tags except safe ones for markdown
- */
-export function sanitizeHtml(html: string): string {
-  // Basic sanitization - in production use a library like DOMPurify
-  return html
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-    .replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, '')
-    .replace(/on\w+="[^"]*"/gi, '')
-    .replace(/on\w+='[^']*'/gi, '')
-    .trim();
-}
-
-/**
- * Sanitize search query to prevent SQL injection
- *
- * Note: Prisma handles SQL injection, but we still validate
- */
-export function sanitizeSearchQuery(query: string): string {
-  return query
-    .replace(/[^\w\s-]/gi, '') // Remove special characters
-    .trim()
-    .slice(0, 100); // Limit length
 }

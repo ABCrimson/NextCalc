@@ -25,6 +25,7 @@ import { AnimatePresence, m } from 'motion/react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { AlertDialog } from 'radix-ui';
 import { useCallback, useRef, useState, useTransition } from 'react';
+import { deleteWorksheet } from '@/app/actions/worksheet';
 import { Button } from '@/components/ui/button';
 import { Link } from '@/i18n/navigation';
 
@@ -77,18 +78,26 @@ export function WorksheetsPageClient({ initialWorksheets, user }: WorksheetsPage
   const [_isPending, startTransition] = useTransition();
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState(false);
   const pendingDeleteRef = useRef<string | null>(null);
 
   // Delete handler — triggered when the user confirms in the AlertDialog
   const handleDelete = useCallback(async (id: string) => {
     setDeletingId(id);
+    setDeleteError(false);
     try {
-      const res = await fetch(`/api/worksheets/${id}`, { method: 'DELETE' });
-      if (res.ok) {
+      const formData = new FormData();
+      formData.set('worksheetId', id);
+      const result = await deleteWorksheet({ success: false, error: '' }, formData);
+      if (result.success) {
         startTransition(() => {
           setWorksheets((prev) => prev.filter((w) => w.id !== id));
         });
+      } else {
+        setDeleteError(true);
       }
+    } catch {
+      setDeleteError(true);
     } finally {
       setDeletingId(null);
     }
@@ -130,18 +139,7 @@ export function WorksheetsPageClient({ initialWorksheets, user }: WorksheetsPage
       return sortDir === 'asc' ? cmp : -cmp;
     });
 
-  // Relative time formatter
-  const relativeTime = (date: string) => {
-    const diff = Date.now() - new Date(date).getTime();
-    const minutes = Math.floor(diff / 60_000);
-    if (minutes < 1) return t('justNow');
-    if (minutes < 60) return t('minutesAgo', { count: minutes });
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return t('hoursAgo', { count: hours });
-    const days = Math.floor(hours / 24);
-    if (days < 30) return t('daysAgo', { count: days });
-    return format.dateTime(new Date(date), { month: 'short', day: 'numeric', year: 'numeric' });
-  };
+  const relativeTime = (date: string) => format.relativeTime(new Date(date));
 
   return (
     <main className="min-h-screen px-4 py-8 sm:px-6 lg:px-8 max-w-7xl mx-auto">
@@ -167,6 +165,7 @@ export function WorksheetsPageClient({ initialWorksheets, user }: WorksheetsPage
           <input
             type="text"
             placeholder={t('searchPlaceholder')}
+            aria-label={t('searchPlaceholder')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-border bg-card text-foreground text-sm placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -179,15 +178,21 @@ export function WorksheetsPageClient({ initialWorksheets, user }: WorksheetsPage
             type="button"
             onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
             className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-border bg-card text-foreground text-sm hover:bg-accent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            aria-label={t('sortDirection')}
             title={t('sortDirection')}
           >
-            {sortDir === 'desc' ? <SortDesc className="size-4" /> : <SortAsc className="size-4" />}
+            {sortDir === 'desc' ? (
+              <SortDesc className="size-4" aria-hidden="true" />
+            ) : (
+              <SortAsc className="size-4" aria-hidden="true" />
+            )}
           </button>
 
           {/* Sort field */}
           <select
             value={sortField}
             onChange={(e) => setSortField(e.target.value as SortField)}
+            aria-label={t('sortBy')}
             className="px-3 py-2.5 rounded-xl border border-border bg-card text-foreground text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             <option value="updatedAt">{t('sortUpdated')}</option>
@@ -224,6 +229,15 @@ export function WorksheetsPageClient({ initialWorksheets, user }: WorksheetsPage
           </div>
         </div>
       </div>
+
+      {deleteError && (
+        <p
+          role="alert"
+          className="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600 dark:text-red-400"
+        >
+          {t('deleteFailed')}
+        </p>
+      )}
 
       {/* Signed-out state */}
       {!user && (
@@ -307,7 +321,7 @@ export function WorksheetsPageClient({ initialWorksheets, user }: WorksheetsPage
                     type="button"
                     onClick={() => promptDelete(ws.id)}
                     disabled={deletingId === ws.id}
-                    className="absolute top-3 right-3 p-1.5 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 opacity-0 group-hover:opacity-100 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:opacity-100"
+                    className="absolute top-3 right-3 p-1.5 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:opacity-100"
                     aria-label={t('delete')}
                   >
                     {deletingId === ws.id ? (
@@ -357,7 +371,7 @@ export function WorksheetsPageClient({ initialWorksheets, user }: WorksheetsPage
                     type="button"
                     onClick={() => promptDelete(ws.id)}
                     disabled={deletingId === ws.id}
-                    className="p-1.5 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 opacity-0 group-hover:opacity-100 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:opacity-100"
+                    className="p-1.5 rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-500/10 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:opacity-100"
                     aria-label={t('delete')}
                   >
                     {deletingId === ws.id ? (

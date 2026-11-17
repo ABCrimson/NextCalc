@@ -2,12 +2,21 @@
  * Scalar-field sampling for implicit curves and inequality regions.
  *
  * `sampleScalarField` evaluates F(x, y) on a regular grid using an adaptive
- * two-level scheme: a coarse pass finds the cells where F changes sign (or is
- * NaN), only those cells receive exact fine-grid evaluations, and the rest is
- * bilinearly interpolated from the coarse corners. Sign-constant regions stay
- * sign-correct under bilinear interpolation, so downstream marching-squares
- * contours and region masks are exact while the number of field evaluations
- * drops by an order of magnitude for typical curves.
+ * two-level scheme. A coarse pass (48 cells per axis) marks a cell active when
+ * F changes sign across its corners, a corner is NaN, or F comes near zero:
+ * the smallest |corner| is within twice a local Lipschitz estimate (the
+ * steepest coarse slope over the cell and its neighbours) times half the
+ * cell diagonal. Active cells receive exact fine-grid evaluations; the rest
+ * is bilinearly interpolated from the coarse corners, which keeps their sign.
+ * The near-zero test catches closed features smaller than a coarse cell and
+ * curves that enter and leave a cell through one edge, while the number of
+ * field evaluations still drops by a large factor for typical curves.
+ *
+ * Limit: the Lipschitz estimate comes from coarse samples, so a feature
+ * whose F is near zero over a region much smaller than a coarse cell while
+ * F is large at every surrounding coarse corner (a narrow, deep spike) can
+ * still be missed; contours are exact up to that limit and to the fine-grid
+ * resolution.
  *
  * Non-finite samples stay NaN — they are *not* zeroed. Zeroing manufactured
  * fake F = 0 contours along every singularity/domain hole (the historical
@@ -20,13 +29,21 @@
 import type { Viewport } from '../types/index';
 import { getFunctionId } from './fn-identity';
 
+/** Scalar values on a regular grid, stored row-major in one typed array. */
+export interface ScalarGrid {
+  /** `values[i * cols + j]` = F(xMin + j·dx, yMin + i·dy); NaN marks an undefined sample */
+  values: Float64Array;
+  /** Number of columns (samples along x) */
+  cols: number;
+  /** Number of rows (samples along y) */
+  rows: number;
+}
+
 /** A sampled scalar field over a viewport-aligned regular grid. */
-export interface ScalarField {
-  /** Row-major values: grid[i][j] = F(xMin + j·dx, yMin + i·dy) */
-  grid: number[][];
-  /** Number of cells in x (grid has nx + 1 columns) */
+export interface ScalarField extends ScalarGrid {
+  /** Number of cells in x (the grid has nx + 1 columns) */
   nx: number;
-  /** Number of cells in y (grid has ny + 1 rows) */
+  /** Number of cells in y (the grid has ny + 1 rows) */
   ny: number;
   /** Grid spacing in x */
   dx: number;
@@ -67,10 +84,7 @@ export function sampleScalarField(
 
   const cols = nx + 1;
   const rows = ny + 1;
-  const grid: number[][] = new Array(rows);
-  for (let i = 0; i < rows; i++) {
-    grid[i] = new Array<number>(cols);
-  }
+  const values = new Float64Array(rows * cols);
 
   const xAt = (j: number) => viewport.xMin + j * dx;
   const yAt = (i: number) => viewport.yMin + i * dy;
@@ -79,10 +93,10 @@ export function sampleScalarField(
   if (nx <= COARSE_CELLS || ny <= COARSE_CELLS) {
     for (let i = 0; i < rows; i++) {
       for (let j = 0; j < cols; j++) {
-        grid[i]![j] = safeEval(fn, xAt(j), yAt(i));
+        values[i * cols + j] = safeEval(fn, xAt(j), yAt(i));
       }
     }
-    return { grid, nx, ny, dx, dy };
+    return { values, cols, rows, nx, ny, dx, dy };
   }
 
   // --- Coarse pass -----------------------------------------------------
@@ -103,6 +117,33 @@ export function sampleScalarField(
     }
   }
 
+  // --- Local Lipschitz estimate per coarse cell ------------------------
+  // slope[ci][cj] is the steepest finite-difference slope |ΔF| / length over
+  // the four edges of coarse cell (ci, cj); NaN corners are skipped.
+  const slope: Float64Array[] = new Array(COARSE_CELLS);
+  for (let ci = 0; ci < COARSE_CELLS; ci++) {
+    const row = new Float64Array(COARSE_CELLS);
+    const hy = (coarseI[ci + 1]! - coarseI[ci]!) * Math.abs(dy);
+    for (let cj = 0; cj < COARSE_CELLS; cj++) {
+      const hx = (coarseJ[cj + 1]! - coarseJ[cj]!) * Math.abs(dx);
+      const v00 = coarse[ci]![cj]!;
+      const v01 = coarse[ci]![cj + 1]!;
+      const v10 = coarse[ci + 1]![cj]!;
+      const v11 = coarse[ci + 1]![cj + 1]!;
+      let s = 0;
+      const edge = (a: number, b: number, h: number) => {
+        const d = Math.abs(b - a) / h;
+        if (d > s) s = d; // false for NaN, so NaN edges never count
+      };
+      edge(v00, v01, hx);
+      edge(v10, v11, hx);
+      edge(v00, v10, hy);
+      edge(v01, v11, hy);
+      row[cj] = s;
+    }
+    slope[ci] = row;
+  }
+
   // --- Refine / interpolate per coarse cell -----------------------------
   for (let ci = 0; ci < COARSE_CELLS; ci++) {
     const i0 = coarseI[ci]!;
@@ -120,7 +161,24 @@ export function sampleScalarField(
         Number.isNaN(v00) || Number.isNaN(v01) || Number.isNaN(v10) || Number.isNaN(v11);
       const allPositive = v00 > 0 && v01 > 0 && v10 > 0 && v11 > 0;
       const allNegative = v00 < 0 && v01 < 0 && v10 < 0 && v11 < 0;
-      const active = hasNaN || !(allPositive || allNegative);
+
+      // A sign-constant cell can still hide a zero: with |∇F| <= L inside the
+      // cell, F keeps its sign only if every point is farther than
+      // min|corner| / L from the nearest corner, and no point is farther than
+      // half the diagonal from one. L is estimated as the steepest slope over
+      // this cell and its 8 neighbours, doubled because finite differences
+      // underestimate the true gradient.
+      let lipschitz = 0;
+      for (let ni = Math.max(0, ci - 1); ni <= Math.min(COARSE_CELLS - 1, ci + 1); ni++) {
+        for (let nj = Math.max(0, cj - 1); nj <= Math.min(COARSE_CELLS - 1, cj + 1); nj++) {
+          lipschitz = Math.max(lipschitz, slope[ni]![nj]!);
+        }
+      }
+      const halfDiagonal = 0.5 * Math.hypot((j1 - j0) * dx, (i1 - i0) * dy);
+      const minCorner = Math.min(Math.abs(v00), Math.abs(v01), Math.abs(v10), Math.abs(v11));
+      const nearZero = minCorner <= 2 * lipschitz * halfDiagonal;
+
+      const active = hasNaN || !(allPositive || allNegative) || nearZero;
 
       // The cell owns fine rows [i0, i1) and cols [j0, j1); the final coarse
       // row/column also owns its trailing fine boundary line.
@@ -130,7 +188,7 @@ export function sampleScalarField(
       if (active) {
         for (let i = i0; i <= iEnd; i++) {
           for (let j = j0; j <= jEnd; j++) {
-            grid[i]![j] = safeEval(fn, xAt(j), yAt(i));
+            values[i * cols + j] = safeEval(fn, xAt(j), yAt(i));
           }
         }
       } else {
@@ -142,14 +200,14 @@ export function sampleScalarField(
           const right = v01 + (v11 - v01) * ty;
           for (let j = j0; j <= jEnd; j++) {
             const tx = dj === 0 ? 0 : (j - j0) / dj;
-            grid[i]![j] = left + (right - left) * tx;
+            values[i * cols + j] = left + (right - left) * tx;
           }
         }
       }
     }
   }
 
-  return { grid, nx, ny, dx, dy };
+  return { values, cols, rows, nx, ny, dx, dy };
 }
 
 /**
@@ -197,38 +255,78 @@ export class ScalarFieldCache {
   }
 }
 
+/** One field of an intersection and the sign that makes its inside positive. */
+export interface DirectedField {
+  field: ScalarGrid;
+  /** `1` shades where F > 0, `-1` where F < 0 */
+  dir: 1 | -1;
+}
+
+/** One memoised intersection: the layers it was built from and its result. */
+interface CombinedEntry {
+  layers: readonly DirectedField[];
+  result: ScalarGrid;
+}
+
+/** Combined grids kept per first layer; a relation set rarely has more than a few variants. */
+const COMBINED_ENTRIES_PER_FIELD = 4;
+
+/**
+ * Combined grids by the identity of their first layer's values. A sampled
+ * field never changes after sampling (ScalarFieldCache hands out the same
+ * object while it is warm), so the same tuple of fields and directions always
+ * yields the same grid and a frame that repeats it skips the rebuild. The
+ * entries die with their first field.
+ */
+const combinedGrids = new WeakMap<Float64Array, CombinedEntry[]>();
+
+function sameLayers(a: readonly DirectedField[], b: readonly DirectedField[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((layer, k) => layer.field.values === b[k]!.field.values && layer.dir === b[k]!.dir)
+  );
+}
+
 /**
  * Combines several directed scalar fields into a single intersection mask
- * field: elementwise `min(dir_k · grid_k)`. The result is positive exactly
+ * field: elementwise `min(dir_k · values_k)`. The result is positive exactly
  * where every relation holds (dir·F > 0), so the combined grid can be fed to
  * the same fill/contour machinery as a single field. NaN propagates — a hole
  * in any layer is a hole in the intersection.
+ *
+ * Results are memoised per (field objects, directions) tuple; callers must
+ * not mutate the returned grid.
  */
-export function combineIntersectionGrids(
-  layers: Array<{ grid: number[][]; dir: 1 | -1 }>,
-): number[][] {
+export function combineIntersectionGrids(layers: readonly DirectedField[]): ScalarGrid {
   const first = layers[0];
-  if (!first) return [];
+  if (!first) return { values: new Float64Array(0), cols: 0, rows: 0 };
 
-  const rows = first.grid.length;
-  const cols = first.grid[0]?.length ?? 0;
-  const out: number[][] = new Array(rows);
+  const known = combinedGrids.get(first.field.values);
+  const hit = known?.find((entry) => sameLayers(entry.layers, layers));
+  if (hit) return hit.result;
 
-  for (let i = 0; i < rows; i++) {
-    out[i] = new Array<number>(cols);
-    for (let j = 0; j < cols; j++) {
-      let min = Number.POSITIVE_INFINITY;
-      for (const layer of layers) {
-        const v = layer.dir * (layer.grid[i]?.[j] ?? Number.NaN);
-        if (Number.isNaN(v)) {
-          min = Number.NaN;
-          break;
-        }
-        if (v < min) min = v;
+  const { rows, cols } = first.field;
+  const out = new Float64Array(rows * cols);
+  for (let at = 0; at < out.length; at++) {
+    let min = Number.POSITIVE_INFINITY;
+    for (const layer of layers) {
+      const v = layer.dir * (layer.field.values[at] ?? Number.NaN);
+      if (Number.isNaN(v)) {
+        min = Number.NaN;
+        break;
       }
-      out[i]![j] = min;
+      if (v < min) min = v;
     }
+    out[at] = min;
   }
 
-  return out;
+  const result: ScalarGrid = { values: out, cols, rows };
+  const entry: CombinedEntry = { layers: [...layers], result };
+  if (known) {
+    known.push(entry);
+    if (known.length > COMBINED_ENTRIES_PER_FIELD) known.shift();
+  } else {
+    combinedGrids.set(first.field.values, [entry]);
+  }
+  return result;
 }

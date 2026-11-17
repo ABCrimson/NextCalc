@@ -1,12 +1,15 @@
 /**
  * Adaptive sampling algorithm for mathematical functions
- * Uses recursive subdivision with a turning-angle tolerance.
+ * Uses recursive subdivision with a turning-angle tolerance, measured in
+ * screen pixels when the caller passes the {@link SampleView} it draws into.
  *
  * Discontinuities are preserved: where the function throws or evaluates
  * non-finite, the samplers emit explicit break markers (`{x, y: NaN}`, see
  * {@link isSampleBreak}) instead of silently dropping the sample, so
  * consumers can split their strokes at poles and domain gaps rather than
- * bridging them with a chord.
+ * bridging them with a chord. `adaptiveSample1D` also marks poles that fall
+ * between samples: a finest-level cell whose values change sign is bisected,
+ * and a jump that does not shrink with the bracket is marked as a break.
  *
  * @module sampling/adaptive
  */
@@ -82,22 +85,115 @@ function computeAngle(p0: Point2D, p1: Point2D, p2: Point2D): number {
   return Math.acos(Math.max(-1, Math.min(1, cosAngle)));
 }
 
+/** Upper bound on bisection steps in {@link locatePole} (≈ float64 resolution). */
+const POLE_BISECTION_STEPS = 64;
+
 /**
- * Recursively subdivides a function between two points based on curvature
+ * Decides whether a finest-level cell whose endpoint values have opposite
+ * signs straddles a pole (or a sign-changing jump) rather than a steep but
+ * continuous zero crossing, and returns the located discontinuity's x, or
+ * `null` when the cell is continuous.
+ *
+ * Bisects towards the sign change. For a continuous function the jump across
+ * the bracket shrinks with the bracket (|Δy| ≤ max|f'|·width → 0), so it
+ * falls below half the starting jump within a few steps. Across a pole it
+ * grows without bound, and across a jump discontinuity it never drops below
+ * the jump height, so it survives every bisection down to float resolution.
  */
-function subdivide(
+function locatePole(
   fn: (x: number) => number,
   x0: number,
   x1: number,
   y0: number,
   y1: number,
+): number | null {
+  const initialJump = Math.abs(y1 - y0);
+  let a = x0;
+  let b = x1;
+  let ya = y0;
+  let yb = y1;
+  for (let step = 0; step < POLE_BISECTION_STEPS; step++) {
+    const m = a + (b - a) / 2;
+    if (m <= a || m >= b) break; // bracket is down to adjacent doubles
+    let ym: number;
+    try {
+      ym = fn(m);
+    } catch {
+      return m;
+    }
+    if (!Number.isFinite(ym)) return m;
+    if (ym === 0) return null; // a genuine root: continuous crossing
+    if (Math.sign(ym) === Math.sign(ya)) {
+      a = m;
+      ya = ym;
+    } else {
+      b = m;
+      yb = ym;
+    }
+    if (Math.abs(yb - ya) < initialJump / 2) return null;
+  }
+  return a + (b - a) / 2;
+}
+
+/**
+ * The screen a curve is sampled for. With a view, curvature is judged in
+ * pixels: the turning angle is measured on screen, where a curve that is
+ * nearly straight in data units can fill the plot (and vice versa), and no
+ * chord shorter than {@link MIN_SEGMENT_PIXELS} is subdivided.
+ */
+export interface SampleView {
+  /** Visible y-range of the plot, in data units. */
+  yMin: number;
+  yMax: number;
+  /** Plot area size in CSS pixels; the x-range spans `width`, the y-range `height`. */
+  width: number;
+  height: number;
+}
+
+/** Chords shorter than this many pixels are drawn as-is, never subdivided. */
+const MIN_SEGMENT_PIXELS = 0.5;
+
+/** Per-call constants of one recursive subdivision run. */
+interface SubdivisionContext {
+  fn: (x: number) => number;
+  maxDepth: number;
+  tolerance: number;
+  /** Screen pixels per data unit along x and y (1 when sampling in data units). */
+  scaleX: number;
+  scaleY: number;
+  /** Shortest chord, in scaled units, that may still be subdivided. */
+  minLength: number;
+  result: Point2D[];
+}
+
+/**
+ * Recursively subdivides a function between two points based on curvature
+ */
+function subdivide(
+  ctx: SubdivisionContext,
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
   depth: number,
-  maxDepth: number,
-  tolerance: number,
-  result: Point2D[],
 ): void {
-  // Base case: max depth reached
-  if (depth >= maxDepth) {
+  const { fn, result } = ctx;
+
+  // Base case: max depth reached. Cells only get this deep where the curve
+  // keeps bending, which is exactly where poles hide between samples (tan at
+  // π/2 + kπ, 1/(x − c) off the grid). A sign change there is checked for a
+  // discontinuity so the stroke breaks instead of drawing a vertical chord.
+  if (depth >= ctx.maxDepth) {
+    if (y0 * y1 < 0) {
+      const pole = locatePole(fn, x0, x1, y0, y1);
+      if (pole !== null) result.push({ x: pole, y: Number.NaN });
+    }
+    result.push({ x: x1, y: y1 });
+    return;
+  }
+
+  // A chord too short to show any refinement on screen is accepted as-is
+  if (Math.hypot((x1 - x0) * ctx.scaleX, (y1 - y0) * ctx.scaleY) < ctx.minLength) {
     result.push({ x: x1, y: y1 });
     return;
   }
@@ -122,13 +218,19 @@ function subdivide(
     return;
   }
 
-  // Turning angle at the probe point: 0 when the three samples are collinear,
-  // growing with curvature. Refine while the polyline bends beyond tolerance.
-  const angle = computeAngle({ x: x0, y: y0 }, { x: xProbe, y: yProbe }, { x: x1, y: y1 });
+  // Turning angle at the probe point, measured in screen space: 0 when the
+  // three samples are collinear, growing with curvature. Refine while the
+  // polyline bends beyond tolerance.
+  const { scaleX: sx, scaleY: sy } = ctx;
+  const angle = computeAngle(
+    { x: x0 * sx, y: y0 * sy },
+    { x: xProbe * sx, y: yProbe * sy },
+    { x: x1 * sx, y: y1 * sy },
+  );
 
-  if (angle > tolerance) {
-    subdivide(fn, x0, xProbe, y0, yProbe, depth + 1, maxDepth, tolerance, result);
-    subdivide(fn, xProbe, x1, yProbe, y1, depth + 1, maxDepth, tolerance, result);
+  if (angle > ctx.tolerance) {
+    subdivide(ctx, x0, xProbe, y0, yProbe, depth + 1);
+    subdivide(ctx, xProbe, x1, yProbe, y1, depth + 1);
   } else {
     // Bend is below tolerance — accept this segment as-is
     result.push({ x: x1, y: y1 });
@@ -138,15 +240,19 @@ function subdivide(
 /**
  * Samples a 1D function adaptively using recursive subdivision
  *
- * Where `fn` throws or evaluates non-finite, the output contains explicit
- * break markers (`{x, y: NaN}`, collapsed when consecutive) instead of
- * silently omitting the sample — split strokes there ({@link
- * splitSampleSegments}) so asymptotes and domain gaps are never bridged.
+ * Where `fn` throws or evaluates non-finite, and at sign-changing poles that
+ * lie between samples, the output contains explicit break markers
+ * (`{x, y: NaN}`, collapsed when consecutive) instead of silently omitting
+ * the sample — split strokes there ({@link splitSampleSegments}) so
+ * asymptotes and domain gaps are never bridged.
  *
  * @param fn Function to sample
  * @param xMin Minimum x value
  * @param xMax Maximum x value
  * @param config Sampling configuration
+ * @param view Screen the curve is drawn on. Given a view, curvature is
+ *   judged in pixels and chords under half a pixel are not subdivided;
+ *   without one, curvature is judged in data units.
  * @returns Adaptively sampled points
  */
 export function adaptiveSample1D(
@@ -154,6 +260,7 @@ export function adaptiveSample1D(
   xMin: number,
   xMax: number,
   config: SamplingConfig,
+  view?: SampleView,
 ): SamplingResult {
   const startTime = performance.now();
 
@@ -192,6 +299,17 @@ export function adaptiveSample1D(
 
   // Apply adaptive refinement between consecutive points
   const result: Point2D[] = [initialPoints[0]!];
+  const ySpan = view ? view.yMax - view.yMin : 0;
+  const screen = view && xMax > xMin && ySpan > 0 && view.width > 0 && view.height > 0;
+  const ctx: SubdivisionContext = {
+    fn,
+    maxDepth: config.maxDepth,
+    tolerance: config.angleTolerance,
+    scaleX: screen ? view.width / (xMax - xMin) : 1,
+    scaleY: screen ? view.height / ySpan : 1,
+    minLength: screen ? MIN_SEGMENT_PIXELS : 0,
+    result,
+  };
 
   for (let i = 0; i < initialPoints.length - 1; i++) {
     const p0 = initialPoints[i]!;
@@ -203,7 +321,7 @@ export function adaptiveSample1D(
       continue;
     }
 
-    subdivide(fn, p0.x, p1.x, p0.y, p1.y, 0, config.maxDepth, config.angleTolerance, result);
+    subdivide(ctx, p0.x, p1.x, p0.y, p1.y, 0);
   }
 
   return {

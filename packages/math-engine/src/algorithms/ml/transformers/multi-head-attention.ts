@@ -13,7 +13,7 @@
 
 import {
   type AttentionConfig,
-  type AttentionOutput,
+  causalAttention,
   type Matrix,
   randomWeights,
   scaledDotProductAttention,
@@ -27,8 +27,10 @@ export interface MultiHeadAttentionConfig {
   readonly modelDim: number;
   /** Number of attention heads */
   readonly numHeads: number;
-  /** Dropout probability */
+  /** Dropout probability on each head's attention weights; applies only when `training` is true */
   readonly dropout?: number;
+  /** Training mode: enables dropout. Defaults to false (inference, deterministic output) */
+  readonly training?: boolean;
 }
 
 /**
@@ -81,14 +83,8 @@ export function multiHeadAttention(
   weights: MultiHeadWeights,
   config: MultiHeadAttentionConfig,
 ): MultiHeadOutput {
-  const { modelDim, numHeads, dropout = 0 } = config;
-
-  // Validate configuration
-  if (modelDim % numHeads !== 0) {
-    throw new Error(`Model dimension ${modelDim} must be divisible by number of heads ${numHeads}`);
-  }
-
-  const headDim = modelDim / numHeads;
+  const { numHeads, dropout = 0, training = false } = config;
+  const headDim = headDimension(config);
 
   // Store outputs and weights from each head
   const headOutputs: Matrix[] = [];
@@ -101,11 +97,12 @@ export function multiHeadAttention(
     const kHead = matmul(keys, weights.wk[h]!);
     const vHead = matmul(values, weights.wv[h]!);
 
-    // Run attention for this head
+    // Run attention for this head; it throws if a projection's width is not headDim
     const attentionConfig: AttentionConfig = {
       embedDim: headDim,
       scaled: true,
       dropout,
+      training,
     };
 
     const { output, weights: attnWeights } = scaledDotProductAttention(
@@ -200,8 +197,8 @@ export function maskedMultiHeadAttention(
   weights: MultiHeadWeights,
   config: MultiHeadAttentionConfig,
 ): MultiHeadOutput {
-  const { modelDim, numHeads, dropout = 0 } = config;
-  const headDim = modelDim / numHeads;
+  const { numHeads, dropout = 0, training = false } = config;
+  const headDim = headDimension(config);
 
   const headOutputs: Matrix[] = [];
   const headWeights: Matrix[] = [];
@@ -211,10 +208,12 @@ export function maskedMultiHeadAttention(
     const kHead = matmul(keys, weights.wk[h]!);
     const vHead = matmul(values, weights.wv[h]!);
 
-    // Apply causal masking
-    const { output, weights: attnWeights } = causalMaskedAttention(qHead, kHead, vHead, {
+    // Apply causal masking; it throws if a projection's width is not headDim
+    const { output, weights: attnWeights } = causalAttention(qHead, kHead, vHead, {
       embedDim: headDim,
+      scaled: true,
       dropout,
+      training,
     });
 
     headOutputs.push(output);
@@ -232,58 +231,13 @@ export function maskedMultiHeadAttention(
 // ============================================================================
 
 /**
- * Causal masked attention (prevents attending to future)
+ * Per-head dimension d_k = modelDim / numHeads; throws unless it divides evenly
  */
-function causalMaskedAttention(
-  queries: Matrix,
-  keys: Matrix,
-  values: Matrix,
-  config: AttentionConfig,
-): AttentionOutput {
-  const { embedDim } = config;
-  const n = queries.length;
-  const m = keys.length;
-
-  // Compute scores with masking
-  const scores: number[][] = [];
-  const maskValue = -1e9;
-
-  for (let i = 0; i < n; i++) {
-    scores[i] = [];
-    for (let j = 0; j < m; j++) {
-      if (j > i) {
-        scores[i]![j] = maskValue;
-      } else {
-        let score = 0;
-        for (let k = 0; k < embedDim; k++) {
-          score += (queries[i]?.[k] ?? 0) * (keys[j]?.[k] ?? 0);
-        }
-        score /= Math.sqrt(embedDim);
-        scores[i]![j] = score;
-      }
-    }
+function headDimension({ modelDim, numHeads }: MultiHeadAttentionConfig): number {
+  if (modelDim % numHeads !== 0) {
+    throw new Error(`Model dimension ${modelDim} must be divisible by number of heads ${numHeads}`);
   }
-
-  const weights = softmax2D(scores);
-
-  // Compute output
-  const output: number[][] = [];
-  const valueDim = values[0]?.length ?? 0;
-
-  for (let i = 0; i < n; i++) {
-    output[i] = new Array(valueDim).fill(0);
-    for (let j = 0; j < m; j++) {
-      const weight = weights[i]?.[j] ?? 0;
-      for (let k = 0; k < valueDim; k++) {
-        const currentVal = output[i]?.[k];
-        if (currentVal !== undefined) {
-          output[i]![k] = currentVal + weight * (values[j]?.[k] ?? 0);
-        }
-      }
-    }
-  }
-
-  return { output, weights };
+  return modelDim / numHeads;
 }
 
 /**
@@ -332,18 +286,6 @@ function matmul(a: Matrix, b: Matrix): Matrix {
   }
 
   return result;
-}
-
-/**
- * Softmax (row-wise)
- */
-function softmax2D(matrix: number[][]): number[][] {
-  return matrix.map((row) => {
-    const maxVal = Math.max(...row);
-    const exps = row.map((x) => Math.exp(x - maxVal));
-    const sum = exps.reduce((a, b) => a + b, 0);
-    return exps.map((x) => x / sum);
-  });
 }
 
 /**

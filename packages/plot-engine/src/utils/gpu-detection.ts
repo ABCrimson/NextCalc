@@ -28,7 +28,7 @@ export interface GPUCapabilityReport {
   hasWebGPUAdapter: boolean;
   /** True if WebGL 2 context is available */
   hasWebGL2: boolean;
-  /** True if WebGL 1 context is available (sub-feature of webgl2 fallback path) */
+  /** True if a WebGL 1 context is available (probed on its own canvas) */
   hasWebGL1: boolean;
   /** GPU adapter info when WebGPU is available, otherwise null */
   adapterInfo: GPUAdapterInfo | null;
@@ -106,19 +106,9 @@ export async function probeGPUCapabilities(): Promise<GPUCapabilityReport> {
       });
       if (adapter) {
         hasWebGPUAdapter = true;
-        try {
-          // requestAdapterInfo is a newer addition and may not exist on all
-          // browser builds that support WebGPU.  Use optional chaining so the
-          // TypeScript strict check is satisfied without casting the adapter.
-          const adapterWithInfo = adapter as GPUAdapter & {
-            requestAdapterInfo?: () => Promise<GPUAdapterInfo>;
-          };
-          if (typeof adapterWithInfo.requestAdapterInfo === 'function') {
-            adapterInfo = await adapterWithInfo.requestAdapterInfo();
-          }
-        } catch {
-          // requestAdapterInfo may require user gesture in some browsers
-        }
+        // `GPUAdapter.info` is a synchronous attribute; the async
+        // `requestAdapterInfo()` method no longer exists in the spec.
+        adapterInfo = adapter.info ?? null;
       }
     } catch {
       // Adapter request threw – adapter unavailable
@@ -127,18 +117,18 @@ export async function probeGPUCapabilities(): Promise<GPUCapabilityReport> {
 
   // --- WebGL probe (always run for reporting completeness) ---
   if (typeof document !== 'undefined') {
-    const probe = document.createElement('canvas');
-
-    const gl2 = probe.getContext('webgl2');
+    // A canvas keeps the first context type it was asked for, so each version
+    // is probed on its own canvas and its context is released immediately.
+    const gl2 = document.createElement('canvas').getContext('webgl2');
     if (gl2) {
       hasWebGL2 = true;
-      const ext = gl2.getExtension('WEBGL_lose_context');
-      ext?.loseContext();
+      gl2.getExtension('WEBGL_lose_context')?.loseContext();
     }
 
-    const gl1 = probe.getContext('webgl') ?? probe.getContext('experimental-webgl');
+    const gl1 = document.createElement('canvas').getContext('webgl');
     if (gl1) {
       hasWebGL1 = true;
+      gl1.getExtension('WEBGL_lose_context')?.loseContext();
     }
   }
 
@@ -154,10 +144,14 @@ export async function probeGPUCapabilities(): Promise<GPUCapabilityReport> {
 
   // --- Build description ---
   const parts: string[] = [`Selected backend: ${backend}`];
-  if (hasWebGPUAdapter && adapterInfo) {
-    const vendor = adapterInfo.vendor ?? 'unknown vendor';
-    const device = adapterInfo.device ?? 'unknown device';
-    parts.push(`WebGPU adapter: ${vendor} / ${device}`);
+  if (hasWebGPUAdapter) {
+    if (adapterInfo) {
+      const vendor = adapterInfo.vendor || 'unknown vendor';
+      const device = adapterInfo.device || 'unknown device';
+      parts.push(`WebGPU adapter: ${vendor} / ${device}`);
+    } else {
+      parts.push('WebGPU adapter obtained');
+    }
   } else if (hasWebGPU) {
     parts.push('WebGPU API present but no adapter obtained');
   }
@@ -193,6 +187,8 @@ export function isWebGPUAvailable(): boolean {
  */
 export function isWebGL2Available(): boolean {
   if (typeof document === 'undefined') return false;
-  const probe = document.createElement('canvas');
-  return probe.getContext('webgl2') !== null;
+  const gl = document.createElement('canvas').getContext('webgl2');
+  if (!gl) return false;
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return true;
 }

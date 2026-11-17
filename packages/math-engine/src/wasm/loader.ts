@@ -3,6 +3,8 @@
  * Provides TypeScript bindings for the C++ WASM module
  */
 
+import { HighPrecisionNumber } from './wrapper';
+
 /**
  * WASM Module Interface
  */
@@ -49,152 +51,9 @@ export interface MPFRModule {
 }
 
 /**
- * MPFR Number wrapper providing high-level API
+ * Number over the MPFR module; the same class as `HighPrecisionNumber`.
  */
-export class MPFRNumber {
-  private ctx: number;
-
-  constructor(
-    private module: MPFRModule,
-    value?: string | number,
-  ) {
-    if (value !== undefined) {
-      const str = String(value);
-      const strPtr = this.allocString(str);
-      this.ctx = this.module._mpfr_from_string(strPtr, 10);
-      this.module._free(strPtr);
-    } else {
-      this.ctx = this.module._mpfr_init_default();
-    }
-  }
-
-  /**
-   * Allocate string in WASM memory
-   */
-  private allocString(str: string): number {
-    const bytes = this.module.lengthBytesUTF8(str) + 1;
-    const ptr = this.module._malloc(bytes);
-    this.module.stringToUTF8(str, ptr, bytes);
-    return ptr;
-  }
-
-  /**
-   * Convert to string representation
-   */
-  toString(base = 10, digits = 50): string {
-    const strPtr = this.module._mpfr_to_string(this.ctx, base, digits);
-    const result = this.module.UTF8ToString(strPtr);
-    this.module._free(strPtr);
-    return result;
-  }
-
-  /**
-   * Convert to JavaScript number (may lose precision)
-   */
-  toNumber(): number {
-    return parseFloat(this.toString(10, 17));
-  }
-
-  /**
-   * Arithmetic operations
-   */
-  add(other: MPFRNumber): MPFRNumber {
-    const result = new MPFRNumber(this.module);
-    this.module._mpfr_free_context(result.ctx);
-    result.ctx = this.module._mpfr_add(this.ctx, other.ctx);
-    return result;
-  }
-
-  subtract(other: MPFRNumber): MPFRNumber {
-    const result = new MPFRNumber(this.module);
-    this.module._mpfr_free_context(result.ctx);
-    result.ctx = this.module._mpfr_sub(this.ctx, other.ctx);
-    return result;
-  }
-
-  multiply(other: MPFRNumber): MPFRNumber {
-    const result = new MPFRNumber(this.module);
-    this.module._mpfr_free_context(result.ctx);
-    result.ctx = this.module._mpfr_mul(this.ctx, other.ctx);
-    return result;
-  }
-
-  divide(other: MPFRNumber): MPFRNumber {
-    const result = new MPFRNumber(this.module);
-    this.module._mpfr_free_context(result.ctx);
-    result.ctx = this.module._mpfr_div(this.ctx, other.ctx);
-    return result;
-  }
-
-  pow(exponent: MPFRNumber): MPFRNumber {
-    const result = new MPFRNumber(this.module);
-    this.module._mpfr_free_context(result.ctx);
-    result.ctx = this.module._mpfr_pow(this.ctx, exponent.ctx);
-    return result;
-  }
-
-  /**
-   * Transcendental functions
-   */
-  sin(): MPFRNumber {
-    const result = new MPFRNumber(this.module);
-    this.module._mpfr_free_context(result.ctx);
-    result.ctx = this.module._mpfr_sin(this.ctx);
-    return result;
-  }
-
-  cos(): MPFRNumber {
-    const result = new MPFRNumber(this.module);
-    this.module._mpfr_free_context(result.ctx);
-    result.ctx = this.module._mpfr_cos(this.ctx);
-    return result;
-  }
-
-  tan(): MPFRNumber {
-    const result = new MPFRNumber(this.module);
-    this.module._mpfr_free_context(result.ctx);
-    result.ctx = this.module._mpfr_tan(this.ctx);
-    return result;
-  }
-
-  exp(): MPFRNumber {
-    const result = new MPFRNumber(this.module);
-    this.module._mpfr_free_context(result.ctx);
-    result.ctx = this.module._mpfr_exp(this.ctx);
-    return result;
-  }
-
-  log(): MPFRNumber {
-    const result = new MPFRNumber(this.module);
-    this.module._mpfr_free_context(result.ctx);
-    result.ctx = this.module._mpfr_log(this.ctx);
-    return result;
-  }
-
-  sqrt(): MPFRNumber {
-    const result = new MPFRNumber(this.module);
-    this.module._mpfr_free_context(result.ctx);
-    result.ctx = this.module._mpfr_sqrt(this.ctx);
-    return result;
-  }
-
-  abs(): MPFRNumber {
-    const result = new MPFRNumber(this.module);
-    this.module._mpfr_free_context(result.ctx);
-    result.ctx = this.module._mpfr_abs(this.ctx);
-    return result;
-  }
-
-  /**
-   * Free WASM memory
-   */
-  free(): void {
-    if (this.ctx) {
-      this.module._mpfr_free_context(this.ctx);
-      this.ctx = 0;
-    }
-  }
-}
+export { HighPrecisionNumber as MPFRNumber };
 
 /**
  * WASM Module Manager
@@ -234,6 +93,7 @@ export class MPFRWASMManager {
       throw new Error(
         `Failed to load MPFR WASM module: ${error instanceof Error ? error.message : String(error)}\n` +
           'Make sure the WASM module is compiled by running: cd src/wasm/native && ./build.sh',
+        { cause: error },
       );
     }
   }
@@ -250,31 +110,22 @@ export class MPFRWASMManager {
   /**
    * Create MPFR number from value
    */
-  async createNumber(value: string | number): Promise<MPFRNumber> {
-    const module = await this.initialize();
-    return new MPFRNumber(module, value);
+  async createNumber(value: string | number | bigint): Promise<HighPrecisionNumber> {
+    return new HighPrecisionNumber(await this.initialize(), value);
   }
 
   /**
    * Create constant π
    */
-  async createPi(): Promise<MPFRNumber> {
-    const module = await this.initialize();
-    const result = new MPFRNumber(module);
-    module._mpfr_free_context(result['ctx']);
-    result['ctx'] = module._mpfr_const_pi();
-    return result;
+  async createPi(): Promise<HighPrecisionNumber> {
+    return HighPrecisionNumber.pi(await this.initialize());
   }
 
   /**
    * Create constant e
    */
-  async createE(): Promise<MPFRNumber> {
-    const module = await this.initialize();
-    const result = new MPFRNumber(module);
-    module._mpfr_free_context(result['ctx']);
-    result['ctx'] = module._mpfr_const_e();
-    return result;
+  async createE(): Promise<HighPrecisionNumber> {
+    return HighPrecisionNumber.e(await this.initialize());
   }
 }
 
@@ -322,6 +173,7 @@ export async function getHighPrecision(): Promise<MPFRModule> {
       'High-precision (MPFR) arithmetic is unavailable: the MPFR WASM module is not built. ' +
         'Run `pnpm --filter @nextcalc/math-engine build:wasm` (requires Emscripten) to enable it. ' +
         `Underlying error: ${err instanceof Error ? err.message : String(err)}`,
+      { cause: err },
     );
   }
 }

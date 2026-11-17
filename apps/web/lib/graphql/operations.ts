@@ -4,7 +4,7 @@
  * All gql-tagged operations for the NextCalc Pro frontend.
  * Used with Apollo Client hooks (useQuery, useMutation, useSuspenseQuery).
  *
- * Operations match the GraphQL schema defined in apps/api/src/graphql/schema.ts.
+ * Operations match the GraphQL schema defined in apps/api/src/graphql/schema.graphql.
  */
 
 import { graphql } from '@/lib/graphql/generated';
@@ -49,148 +49,8 @@ export const UPDATE_PROFILE_MUTATION = graphql(`
 `);
 
 // ============================================================================
-// USER QUERIES
+// WORKSHEET GALLERY QUERY
 // ============================================================================
-
-/** Get the currently authenticated user's profile */
-export const ME_QUERY = graphql(`
-  query Me {
-    me {
-      ...UserSummary
-      email
-      bio
-      role
-      createdAt
-      updatedAt
-      worksheetCount
-    }
-  }
-`);
-
-/** Get a user by ID */
-export const USER_QUERY = graphql(`
-  query User($id: ID!) {
-    user(id: $id) {
-      id
-      email
-      name
-      image
-      bio
-      role
-      createdAt
-      worksheetCount
-    }
-  }
-`);
-
-// ============================================================================
-// WORKSHEET QUERIES
-// ============================================================================
-
-/** Get a single worksheet by ID */
-export const WORKSHEET_QUERY = graphql(`
-  query Worksheet($id: ID!) {
-    worksheet(id: $id) {
-      id
-      title
-      description
-      content
-      visibility
-      views
-      createdAt
-      updatedAt
-      user {
-        ...UserSummary
-      }
-      folder {
-        id
-        name
-      }
-      shares {
-        id
-        sharedWith
-        permission
-      }
-    }
-  }
-`);
-
-/** Get paginated worksheets for the current user */
-export const WORKSHEETS_QUERY = graphql(`
-  query Worksheets(
-    $limit: Int = 20
-    $offset: Int = 0
-    $visibility: WorksheetVisibility
-    $userId: ID
-    $folderId: ID
-    $searchQuery: String
-  ) {
-    worksheets(
-      limit: $limit
-      offset: $offset
-      visibility: $visibility
-      userId: $userId
-      folderId: $folderId
-      searchQuery: $searchQuery
-    ) {
-      nodes {
-        id
-        title
-        description
-        visibility
-        views
-        createdAt
-        updatedAt
-        user {
-          ...UserSummary
-        }
-        folder {
-          id
-          name
-        }
-      }
-      pageInfo {
-        hasNextPage
-        hasPreviousPage
-        totalCount
-        currentPage
-        totalPages
-      }
-    }
-  }
-`);
-
-/** Get public worksheets (gallery) */
-export const PUBLIC_WORKSHEETS_QUERY = graphql(`
-  query PublicWorksheets(
-    $limit: Int = 20
-    $offset: Int = 0
-    $searchQuery: String
-  ) {
-    publicWorksheets(
-      limit: $limit
-      offset: $offset
-      searchQuery: $searchQuery
-    ) {
-      nodes {
-        id
-        title
-        description
-        views
-        createdAt
-        user {
-          ...UserSummary
-        }
-      }
-      pageInfo {
-        hasNextPage
-        totalCount
-        currentPage
-        totalPages
-      }
-    }
-  }
-`);
 
 /**
  * GPU Lab gallery — public worksheets WITH content so the RSC page can
@@ -219,108 +79,8 @@ export const GPU_LAB_WORKSHEETS_QUERY = graphql(`
 `);
 
 // ============================================================================
-// WORKSHEET MUTATIONS
+// CALCULATION MUTATIONS
 // ============================================================================
-
-/** Create a new worksheet */
-export const CREATE_WORKSHEET_MUTATION = graphql(`
-  mutation CreateWorksheet($input: CreateWorksheetInput!) {
-    createWorksheet(input: $input) {
-      id
-      title
-      description
-      visibility
-      createdAt
-    }
-  }
-`);
-
-/** Update an existing worksheet */
-export const UPDATE_WORKSHEET_MUTATION = graphql(`
-  mutation UpdateWorksheet($id: ID!, $input: UpdateWorksheetInput!) {
-    updateWorksheet(id: $id, input: $input) {
-      id
-      title
-      description
-      content
-      visibility
-      updatedAt
-    }
-  }
-`);
-
-/** Delete a worksheet (soft delete) */
-export const DELETE_WORKSHEET_MUTATION = graphql(`
-  mutation DeleteWorksheet($id: ID!) {
-    deleteWorksheet(id: $id)
-  }
-`);
-
-// ============================================================================
-// FOLDER QUERIES & MUTATIONS
-// ============================================================================
-
-/** Get user's folders */
-export const FOLDERS_QUERY = graphql(`
-  query Folders($userId: ID) {
-    folders(userId: $userId) {
-      id
-      name
-      description
-      createdAt
-      parent {
-        id
-        name
-      }
-      children {
-        id
-        name
-      }
-    }
-  }
-`);
-
-/** Create a new folder */
-export const CREATE_FOLDER_MUTATION = graphql(`
-  mutation CreateFolder($input: CreateFolderInput!) {
-    createFolder(input: $input) {
-      id
-      name
-      description
-    }
-  }
-`);
-
-// ============================================================================
-// CALCULATION QUERIES & MUTATIONS
-// ============================================================================
-
-/** Perform a server-side calculation */
-export const CALCULATE_QUERY = graphql(`
-  query Calculate($input: CalculationInput!) {
-    calculate(input: $input) {
-      input
-      result
-      formatted
-      variables
-      timestamp
-    }
-  }
-`);
-
-/** Get calculation history */
-export const CALCULATION_HISTORY_QUERY = graphql(`
-  query CalculationHistory($limit: Int = 50, $offset: Int = 0) {
-    calculationHistory(limit: $limit, offset: $offset) {
-      id
-      userId
-      expression
-      result
-      variables
-      timestamp
-    }
-  }
-`);
 
 /** Save a calculation to history */
 export const SAVE_CALCULATION_MUTATION = graphql(`
@@ -331,13 +91,6 @@ export const SAVE_CALCULATION_MUTATION = graphql(`
       result
       timestamp
     }
-  }
-`);
-
-/** Clear calculation history */
-export const CLEAR_CALCULATION_HISTORY_MUTATION = graphql(`
-  mutation ClearCalculationHistory {
-    clearCalculationHistory
   }
 `);
 
@@ -426,31 +179,6 @@ export const DASHBOARD_RECENT_ACTIVITY_QUERY = graphql(`
         hasNextPage
         hasPreviousPage
       }
-    }
-  }
-`);
-
-// ============================================================================
-// HEALTH QUERY
-// ============================================================================
-
-/** System health check */
-export const HEALTH_QUERY = graphql(`
-  query Health {
-    health {
-      status
-      timestamp
-      database {
-        status
-        latency
-        error
-      }
-      redis {
-        status
-        latency
-        error
-      }
-      version
     }
   }
 `);

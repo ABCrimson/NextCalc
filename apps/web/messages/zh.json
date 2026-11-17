@@ -62,7 +62,8 @@
     "templatesDescription": "即用型计算模板",
     "worksheets": "我的工作表",
     "worksheetsDescription": "查看和管理您保存的工作表",
-    "gpuLab": "GPU Lab"
+    "gpuLab": "GPU Lab",
+    "profileDescription": "你的等级、进度和活动"
   },
   "common": {
     "language": "语言",
@@ -92,7 +93,6 @@
     "all": "全部",
     "none": "无",
     "live": "实时",
-    "realTime": "实时",
     "comingSoon": "即将推出。",
     "goHome": "返回首页",
     "goBack": "返回",
@@ -174,7 +174,9 @@
     "mode": {
       "exact": "精确",
       "approximate": "近似"
-    }
+    },
+    "liveExpression": "表达式：{expression}",
+    "latexExpression": "LaTeX 表达式：{expression}"
   },
   "profile": {
     "title": "个人资料",
@@ -273,8 +275,6 @@
     "title": "社区",
     "subtitle": "分享想法、提出问题，一起探索数学",
     "discussions": "{count} 个讨论",
-    "contributors": "{count} 位贡献者",
-    "replies": "{count} 条回复",
     "search": "搜索讨论…",
     "newPost": "发新帖",
     "noDiscussions": "未找到讨论",
@@ -337,7 +337,20 @@
       "complex": "复数",
       "pde": "PDE 求解器",
       "practice": "练习题"
-    }
+    },
+    "commentError": "无法发布您的评论，请重试。",
+    "sortLabel": "讨论排序",
+    "contributorsLoaded": "已加载帖子中的 {count, plural, other {# 位贡献者}}",
+    "repliesLoaded": "已加载帖子中的 {count, plural, other {# 条回复}}",
+    "postLoadError": "无法加载此帖子",
+    "noContributorsYet": "开始贡献内容，即可在此处看到你的名字！",
+    "upvoteAria": "点赞（{count, plural, other {#个赞}}）",
+    "removeUpvoteAria": "取消点赞（{count, plural, other {#个赞}}）",
+    "signInToUpvote": "登录后才能点赞",
+    "upvoteFailed": "点赞失败",
+    "postFormDemoMode": "论坛正在演示模式下运行——没有数据库连接，帖子无法保存。",
+    "replyFailed": "无法发布你的回复，请重试。",
+    "deleteCommentFailed": "无法删除该评论，请重试。"
   },
   "learn": {
     "title": "学习中心",
@@ -388,7 +401,23 @@
     "algorithmVisualizationsHint": "关键算法的交互式可视化",
     "videoLectures": "即将推出：视频讲座",
     "videoLecturesHint": "核心概念的分步视频讲解",
-    "availableContent": "{topic} 的可用内容"
+    "availableContent": "{topic} 的可用内容",
+    "topicDescriptions": {
+      "calculus": "导数、积分与极限",
+      "algebra": "方程、多项式与函数",
+      "linearAlgebra": "矩阵、向量与变换",
+      "abstractAlgebra": "群、环与域",
+      "numberTheory": "素数、整除与模运算",
+      "topology": "空间、连续性与同胚",
+      "analysis": "数列、级数与收敛",
+      "differentialEquations": "常微分方程、偏微分方程及其解",
+      "probability": "随机变量、分布与贝叶斯定理",
+      "statistics": "估计、假设检验与统计推断",
+      "discreteMath": "组合数学、图与递归",
+      "geometry": "形状、角度与空间推理",
+      "setTheory": "集合、基数与关系",
+      "logic": "命题、量词与证明"
+    }
   },
   "practice": {
     "title": "练习模式",
@@ -510,7 +539,18 @@
       "completed": "已完成",
       "attempted": "已尝试",
       "unattempted": "未尝试"
-    }
+    },
+    "solver": {
+      "notFound": "找不到此题目。",
+      "notAutoGraded": "此题目不支持自动评分。请将你的答案与解答进行比较。",
+      "submitFailed": "无法检查你的答案，请重试。",
+      "notSaved": "你的答案已检查，但未保存到学习进度中。",
+      "checking": "正在检查你的答案…"
+    },
+    "pagination": "题目分页",
+    "pageStatus": "第 {page} 页，共 {total} 页",
+    "linkCopied": "链接已复制到剪贴板。",
+    "linkCopyFailed": "无法复制链接。请从地址栏复制。"
   },
   "worksheet": {
     "title": "工作表",
@@ -590,19 +630,25 @@
     "publish": "发布",
     "unpublish": "取消发布",
     "published": "已发布",
-    "publishHint": "请先登录并等待工作表自动保存,然后才能发布到 GPU Lab 画廊。"
+    "publishHint": "请先登录并等待工作表自动保存,然后才能发布到 GPU Lab 画廊。",
+    "autosave": {
+      "saving": "正在保存…",
+      "notSaved": "更改未保存。",
+      "loadFailed": "无法加载此工作表。",
+      "invalid": "工作表数据无效或过大。",
+      "signIn": "登录后即可保存工作表。",
+      "notFound": "该工作表已不存在。",
+      "failed": "服务器无法保存；你下次编辑时将重试保存。",
+      "conflict": "此工作表已在其他标签页或会话中被修改。请选择要保留的版本。",
+      "reload": "加载已保存的版本",
+      "overwrite": "保留我的版本",
+      "saveCopy": "将我的版本另存为副本"
+    },
+    "importFailed": "无法导入此文件。请选择从 NextCalc 以 JSON 格式导出的工作表。"
   },
   "settings": {
     "title": "设置",
-    "subtitle": "管理您的个人资料、外观和计算器默认值。",
-    "profile": "个人资料",
-    "profileDescription": "您在 NextCalc Pro 上的显示身份。目前存储在本地。",
-    "profileUsername": "用户名",
-    "profileUsernamePlaceholder": "例如 euler42",
-    "profileUsernameHint": "用于在共享工作表和论坛中识别您的身份。",
-    "profileDisplayName": "显示名称",
-    "profileDisplayNamePlaceholder": "例如 Leonhard Euler",
-    "profileDisplayNameHint": "在评论和导航栏中显示的名称。",
+    "subtitle": "管理外观、计算器默认值和您的计算历史。",
     "appearance": "外观",
     "appearanceDescription": "选择 NextCalc Pro 的外观。「系统」将跟随您的操作系统偏好。",
     "appearanceColorTheme": "颜色主题",
@@ -642,27 +688,17 @@
     "shortcutsSwitchCalc": "切换到计算器标签",
     "shortcutsSwitchSolver": "切换到求解器标签",
     "shortcutsSwitchStats": "切换到统计标签",
-    "saveAll": "保存设置",
-    "saveAutoHint": "个人资料和计算器默认值在修改时自动保存。使用此按钮确认所有设置。",
-    "saved": "设置已保存",
-    "saveFailed": "保存失败",
-    "username": "用户名",
-    "usernameHint": "用于在共享工作表和论坛中识别您的身份。",
-    "displayName": "显示名称",
-    "displayNameHint": "在评论和导航栏中显示的名称。",
     "colorTheme": "颜色主题",
     "calculatorDefaults": "计算器默认值",
     "calculatorDefaultsDescription": "这些值在每次会话中预填充计算器。",
     "exportHistory": "将历史导出为 JSON",
     "clearHistory": "清除历史",
-    "confirmClear": "确认清除？",
     "noHistory": "未找到计算历史。开始使用计算器来积累历史记录。",
     "keyboardShortcuts": "键盘快捷键",
     "keyboardShortcutsDescription": "所有全局键盘绑定的快速参考。",
-    "settingsSaved": "设置已保存",
-    "failedToSave": "保存失败",
-    "autoSaveHint": "个人资料和计算器默认值在修改时自动保存。使用此按钮确认所有设置。",
-    "saveSettings": "保存设置"
+    "clearHistoryDialogTitle": "清除计算历史？",
+    "clearHistoryDialogDescription": "这将删除此设备上保存的所有计算记录，且无法撤销。",
+    "clearHistoryCancel": "取消"
   },
   "algorithms": {
     "title": "算法",
@@ -683,8 +719,7 @@
     "heroDescription": "通过交互式可视化探索前沿算法。从机器学习 Transformer 到量子电路，通过动手实验理解复杂概念。",
     "allAlgorithms": "所有算法",
     "filteredResults": "筛选结果",
-    "algorithmCount": "找到 {count} 个算法",
-    "algorithmCountPlural": "找到 {count} 个算法",
+    "algorithmCount": "{count, plural, other {找到 # 个算法}}",
     "noAlgorithmsFound": "未找到算法",
     "noAlgorithmsHint": "请尝试调整筛选条件或搜索关键词",
     "clearAllFilters": "清除所有筛选",
@@ -719,8 +754,7 @@
       "searchAriaLabel": "按名称或描述搜索算法",
       "categories": "分类",
       "difficulty": "难度",
-      "filtersActive": "{count} 个筛选条件已激活",
-      "filtersActivePlural": "{count} 个筛选条件已激活",
+      "filtersActive": "{count, plural, other {# 个筛选器已启用}}",
       "searchingFor": "正在搜索「{query}」"
     },
     "card": {
@@ -744,13 +778,17 @@
       "spaceComplexity": "空间复杂度",
       "yearIntroduced": "提出年份",
       "tags": "标签",
-      "breadcrumbHome": "首页"
+      "breadcrumbHome": "首页",
+      "breadcrumbLabel": "面包屑导航",
+      "linkCopied": "链接已复制",
+      "linkCopyFailed": "无法复制链接"
     },
     "astar": {
       "title": "A* 搜索算法",
       "description": "A*（A-star）是一种启发式搜索算法，利用启发函数高效找到最优路径。它结合了 Dijkstra 算法（保证最优性）和贪心最优优先搜索（通过启发函数加速）的优点，适用于游戏和机器人中的路径规划。",
       "breadcrumbCategory": "图论",
-      "breadcrumbCurrent": "A* 搜索"
+      "breadcrumbCurrent": "A* 搜索",
+      "pathFound": "已找到路径：{moves} 步，代价 {cost}"
     },
     "dijkstra": {
       "title": "Dijkstra 最短路径算法",
@@ -786,7 +824,8 @@
       "title": "元学习 (MAML)",
       "description": "模型无关元学习 (MAML) 训练模型以最少的数据快速适应新任务。MAML 不是学习特定任务，而是学习可以快速微调的初始化参数。",
       "breadcrumbCategory": "机器学习",
-      "breadcrumbCurrent": "元学习"
+      "breadcrumbCurrent": "元学习",
+      "outerLoopStep": "3. 外层循环：θ = θ − β∇θ (1/N) Σ L(Tᵢ, θ'ᵢ)"
     },
     "zkp": {
       "title": "零知识证明",
@@ -799,7 +838,10 @@
       "interactiveProtocols": "交互式协议",
       "gpuAcceleration": "GPU 加速",
       "webgpuPrimary": "WebGPU 计算（首选）",
-      "cpuFallback": "CPU 回退（TypeScript）"
+      "cpuFallback": "CPU 回退（TypeScript）",
+      "gpuMismatch": "GPU 在 {count, plural, other {#}} 轮中与 CPU 结果不一致；显示 CPU 的判定结果，不报告加速比。",
+      "gpuKernelNoteTitle": "GPU 内核的工作原理：",
+      "gpuKernelNote": "每个工作组调用都使用 WGSL 中的平方乘算法独立计算 g^s mod p 和 t·y^c mod p，并通过移位加法的 mulmod 使所有中间值保持在 2^32 以下。全部 {count, plural, other {# 轮}}在 GPU 上同时运行，而 CPU 依次计算这些轮次并复核每个 GPU 判定。为便于演示，本例使用可容纳于 32 位的小素数；生产系统需要 2048 位以上的运算（如 Barretenberg / Halo2）。"
     },
     "landing": {
       "transformers": {
@@ -850,6 +892,35 @@
         "title": "ML 算法",
         "description": "机器学习算法的交互式可视化，包括神经网络、决策树和聚类。"
       }
+    },
+    "graphView": {
+      "canvasLabel": "交互式图可视化",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "resetView": "重置视图",
+      "hint": "拖动以移动节点 • 单击以选择",
+      "nodeListLabel": "图的节点",
+      "nodeItem": "选择节点 {label}，{state}",
+      "nodeItemDistance": "选择节点 {label}，{state}，距离 {distance}",
+      "state": {
+        "unvisited": "未访问",
+        "current": "当前",
+        "visited": "已访问",
+        "path": "在路径上",
+        "start": "起点",
+        "end": "终点"
+      }
+    },
+    "pageRankGraph": {
+      "canvasLabel": "PageRank 图：拖动平移，滚动缩放",
+      "nodeLabel": "{label}，排名值 {rank}"
+    },
+    "pageRankExplorer": {
+      "removeNode": "删除节点 {label}",
+      "recompute": "重新计算排名"
+    },
+    "zkpDemo": {
+      "toggleSecret": "显示或隐藏密钥"
     }
   },
   "symbolic": {
@@ -1466,7 +1537,6 @@
       "editBound": "编辑{label}(当前 {value})",
       "editBoundTitle": "点击编辑{label}",
       "sliderAria": "参数 {name},当前值 {value},范围 {min} 到 {max}",
-      "valueAria": "{name} 等于 {value}",
       "panelLabel": "参数滑块",
       "detected": "{count, plural, other {检测到 # 个参数}}"
     },
@@ -1537,6 +1607,19 @@
       "presetsLabel": "关系式预设",
       "plotTitle": "2D 关系式图",
       "plotDescription": "隐函数曲线和阴影不等式区域。拖动平移，滚动缩放。"
+    },
+    "canvasHint": {
+      "cartesian": "拖动平移 | 滚动缩放 | 按 R 重置",
+      "polar": "滚动缩放"
+    },
+    "axisSummary": {
+      "cartesian": "x 从 {xMin} 到 {xMax}，y 从 {yMin} 到 {yMax}",
+      "polar": "极坐标图，半径从 {rMin} 到 {rMax}"
+    },
+    "surfaceEditor": {
+      "unknownVariables": "未知变量：{names}。只能使用 x 和 y。",
+      "parseError": "无效的方程：{detail}",
+      "available": "可用：x, y, sin, cos, tan, sqrt, exp, log, ln, abs, ^（幂）, pi, e"
     }
   },
   "chaos": {
@@ -1600,7 +1683,101 @@
     "extinction": "灭绝",
     "stableFixedPoint": "稳定不动点",
     "periodDoubling": "倍周期",
-    "chaosRegime": "混沌区"
+    "chaosRegime": "混沌区",
+    "bifurcationRenderer": {
+      "maps": {
+        "logistic": "逻辑斯蒂映射",
+        "sine": "正弦映射",
+        "tent": "帐篷映射",
+        "cubic": "三次映射",
+        "gauss": "高斯映射",
+        "circle": "圆映射"
+      },
+      "presets": {
+        "names": {
+          "logisticClassic": "逻辑斯蒂映射(经典)",
+          "logisticFull": "逻辑斯蒂映射(完整范围)",
+          "periodDoubling": "倍周期分岔级联",
+          "onsetOfChaos": "混沌的开端",
+          "bandMerging": "带合并区域",
+          "sine": "正弦映射",
+          "cubic": "三次映射",
+          "tent": "帐篷映射",
+          "gauss": "高斯迭代映射",
+          "circle": "圆映射"
+        },
+        "button": "预设",
+        "selectLabel": "选择分岔预设",
+        "listLabel": "分岔预设",
+        "range": "r: [{rMin}, {rMax}]"
+      },
+      "axis": {
+        "rLogistic": "增长率 (r)",
+        "xLogistic": "种群 (x)",
+        "rGeneric": "参数 (r)",
+        "xGeneric": "状态 (x)",
+        "rGauss": "参数 (β)",
+        "rCircle": "参数 (Ω)"
+      },
+      "canvas": {
+        "title": "分岔图 — {map}",
+        "badge": "{points}点 · {ms}毫秒"
+      },
+      "aria": {
+        "diagramGpu": "分岔图({map}),共 {points} 个数据点。使用 WebGPU 计算加速渲染。",
+        "diagramCpu": "分岔图({map}),共 {points} 个数据点。使用 CPU 渲染。"
+      },
+      "status": {
+        "computing": "GPU 计算中…",
+        "done": "WebGPU {ms}毫秒",
+        "doneNoTime": "WebGPU",
+        "unavailable": "CPU 回退",
+        "ready": "WebGPU 就绪",
+        "cpuMode": "CPU 模式",
+        "backendLabel": "渲染后端:{status}"
+      },
+      "controls": {
+        "toggleLabel": "切换参数控件",
+        "hide": "隐藏控件",
+        "show": "映射控件",
+        "regionLabel": "分岔图控件",
+        "heading": "图表参数",
+        "mapFunction": "映射函数",
+        "rMin": "r 最小值",
+        "rMax": "r 最大值",
+        "x0": "初始条件 x₀(0 < x₀ < 1)",
+        "hint": "按 Enter 或点击输入框外部即可应用。更换映射会将范围重置为默认值。"
+      },
+      "gpuDetail": {
+        "compute": "GPU 计算:{ms}毫秒",
+        "points": "{points} 个吸引子点"
+      },
+      "loading": {
+        "title": "WebGPU 计算进行中…",
+        "detail": "并行计算 {steps} 个 r 值"
+      },
+      "zoom": {
+        "group": "缩放控件",
+        "in": "放大",
+        "out": "缩小",
+        "level": "缩放 {level} 倍",
+        "badge": "{level}倍"
+      },
+      "tooltip": {
+        "r": "r = {value}",
+        "x": "x = {value}"
+      },
+      "reset": {
+        "label": "重置视图",
+        "text": "重置"
+      },
+      "info": {
+        "points": "{points} 点",
+        "zoomHint": "滚动/捏合缩放",
+        "panHint": "拖动平移",
+        "draw": "绘制 {ms}毫秒"
+      }
+    }
   },
   "fourier": {
     "title": "Fourier 分析",
@@ -1622,7 +1799,7 @@
     "algorithmComparison": "算法对比",
     "performance": "性能",
     "duration": "耗时：{ms}ms",
-    "subtitle": "GPU 加速的时频域分析，支持交互式可视化",
+    "subtitle": "带交互式可视化的时域与频域分析",
     "signalGenerator": "信号发生器",
     "signalGeneratorDesc": "配置并生成时域信号",
     "higherValues": "更高的值 = 更好的频率分辨率",
@@ -1704,7 +1881,33 @@
       "stagHunt": "猎鹿博弈",
       "matchingPennies": "匹配硬币",
       "hawkDove": "鹰鸽博弈"
-    }
+    },
+    "strategy": {
+      "cooperate": "合作",
+      "defect": "背叛",
+      "opera": "歌剧",
+      "football": "足球",
+      "straight": "直行（鹰）",
+      "swerve": "转向（鸽）",
+      "stag": "鹿",
+      "hare": "兔",
+      "heads": "正面",
+      "tails": "反面",
+      "hawk": "鹰",
+      "dove": "鸽",
+      "optionA": "选项 A",
+      "optionB": "选项 B",
+      "volunteer": "自愿",
+      "freeRide": "搭便车",
+      "rock": "石头",
+      "paper": "布",
+      "scissors": "剪刀",
+      "strategyA": "策略 A",
+      "strategyB": "策略 B",
+      "strategyC": "策略 C"
+    },
+    "mixedEquilibrium": "混合策略均衡",
+    "expectedPayoff": "期望收益：{value}"
   },
   "pde": {
     "title": "PDE 求解器",
@@ -1779,7 +1982,9 @@
       "isosurface": "等值面",
       "sliceView": "切面视图",
       "pointCloud": "点云"
-    }
+    },
+    "effectiveR": "扩散数 r = α·Δt/Δx² = 每帧 {r}（{substeps, plural, other {# 个稳定子步}}）",
+    "effectiveCfl": "库朗数 c·Δt/Δx = {cfl}（不超过 0.707 时稳定）"
   },
   "ml": {
     "title": "现代 ML 算法",
@@ -1803,7 +2008,9 @@
   "graphs": {
     "title": "图算法",
     "subtitle": "交互式图算法可视化，支持分步动画",
-    "aboutTitle": "关于图算法"
+    "aboutTitle": "关于图算法",
+    "negativeWeightUnsupported": "{algorithm} 要求边权非负。请修改负权重，或改用 Bellman-Ford 算法。",
+    "negativeUndirectedEdge": "{algorithm} 不能使用负权无向边：它会构成负环，最短路径因此无定义。请将该边改为有向边，或将其权重改为非负。"
   },
   "error": {
     "title": "出了点问题",
@@ -1842,9 +2049,6 @@
     "redirecting": "重定向中…",
     "noAccountRequired": "基本功能无需账户",
     "continueWithout": "不登录继续使用",
-    "legalPrefix": "登录即表示您同意我们的",
-    "termsOfService": "服务条款",
-    "privacyPolicy": "隐私政策",
     "goHome": "NextCalc Pro - 返回首页",
     "signInLabel": "登录 NextCalc Pro",
     "signInOptions": "登录选项",
@@ -1859,7 +2063,9 @@
       "EmailSignin": "发送登录邮件失败。请重试。",
       "CredentialsSignin": "凭据无效。请检查后重试。",
       "SessionRequired": "您必须登录才能访问该页面。",
-      "Default": "发生了意外错误。请重试。"
+      "Default": "发生了意外错误。请重试。",
+      "redirectTimeout": "登录耗时过长。请检查 OAuth 提供商是否已配置，然后重试。",
+      "redirectFailed": "无法启动登录流程。请稍后重试。"
     }
   },
   "numberTheory": {
@@ -1869,12 +2075,24 @@
   },
   "offline": {
     "title": "您已离线",
-    "description": "请检查您的网络连接并重试。部分页面可能仍可从缓存中访问：",
-    "cachedPages": "缓存页面"
+    "description": "请检查网络连接后重试。您之前访问过的页面可能仍可从缓存中打开：",
+    "cachedPages": "已缓存的页面",
+    "noCachedPages": "此设备上尚未保存任何页面。您在联网时访问的页面将可在离线时使用。",
+    "noConnection": "无网络连接"
   },
   "pwa": {
     "install": "安装应用",
-    "installPrompt": "安装 NextCalc Pro 以实现离线访问"
+    "installPrompt": "安装 NextCalc Pro 以实现离线访问",
+    "installTitle": "安装 NextCalc Pro",
+    "installDescription": "快速访问，离线也能使用",
+    "dismissLabel": "关闭安装提示",
+    "dismissTitle": "关闭 (Esc)",
+    "installAriaLabel": "将 NextCalc Pro 安装为应用",
+    "installing": "正在安装...",
+    "installingAnnouncement": "正在安装 NextCalc Pro...",
+    "benefitOffline": "支持离线使用",
+    "benefitFast": "快速轻巧",
+    "benefitHome": "从主屏幕访问"
   },
   "accessibility": {
     "mainNavigation": "主导航",
@@ -1914,10 +2132,8 @@
     "cancel": "取消",
     "cellCount": "{count, plural, one {# 个单元格} other {# 个单元格}}",
     "views": "次浏览",
-    "justNow": "刚刚",
-    "minutesAgo": "{count, plural, one {# 分钟前} other {# 分钟前}}",
-    "hoursAgo": "{count, plural, one {# 小时前} other {# 小时前}}",
-    "daysAgo": "{count, plural, one {# 天前} other {# 天前}}"
+    "sortBy": "排序方式",
+    "deleteFailed": "无法删除该工作表，请重试。"
   },
   "home": {
     "hero": {
@@ -1966,5 +2182,65 @@
     "inconclusive": "无法验证 — 请尝试更简单的形式。",
     "verifiedSymbolically": "已通过符号验证",
     "verifiedNumerically": "已通过数值验证"
+  },
+  "commandPalette": {
+    "trigger": "打开命令面板 (Ctrl+K)",
+    "triggerLabel": "搜索...",
+    "title": "命令面板",
+    "description": "搜索页面、计算器操作和最近的计算",
+    "placeholder": "搜索页面、操作、最近记录…",
+    "empty": "未找到结果。",
+    "groups": {
+      "pages": "页面",
+      "actions": "操作",
+      "recent": "最近"
+    },
+    "actions": {
+      "clear": "清除计算器",
+      "clearDescription": "重置当前表达式和结果",
+      "modeExact": "切换到精确模式",
+      "modeExactDescription": "以精确符号形式计算结果",
+      "modeApproximate": "切换到近似模式",
+      "modeApproximateDescription": "以小数近似值计算结果"
+    },
+    "pages": {
+      "gpuLabDescription": "共享 GPU 仿真的公开画廊",
+      "learn": "学习",
+      "learnDescription": "交互式数学学习",
+      "practice": "练习",
+      "practiceDescription": "练习数学题",
+      "problems": "题库",
+      "problemsDescription": "浏览数学题集"
+    }
+  },
+  "eigenPanel": {
+    "complexNotice": "该矩阵具有共轭复数特征值。其特征向量为复向量，因此仅显示实特征值对应的特征向量，且 A 无法在实数域上对角化。",
+    "invalidCell": "第 {row} 行第 {col} 列不是数字。"
+  },
+  "topicTag": {
+    "removeTag": "移除标签“{label}”",
+    "groupLabel": "主题标签",
+    "labels": {
+      "calculus": "微积分",
+      "algebra": "代数",
+      "geometry": "几何",
+      "topology": "拓扑学",
+      "number-theory": "数论",
+      "combinatorics": "组合数学",
+      "linear-algebra": "线性代数",
+      "differential-equations": "微分方程",
+      "complex-analysis": "复分析",
+      "probability": "概率论",
+      "statistics": "统计学",
+      "logic": "逻辑",
+      "set-theory": "集合论",
+      "graph-theory": "图论"
+    }
+  },
+  "theme": {
+    "light": "浅色",
+    "dark": "深色",
+    "current": "当前主题：{theme}。按 Alt+T 切换主题。",
+    "switchTo": "切换到{theme}主题 (Alt+T)"
   }
 }

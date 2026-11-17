@@ -50,11 +50,15 @@ Two additional source directories, `src/algebra/` and `src/number-theory/`, don'
 import { parse, evaluate, differentiate, simplify } from '@nextcalc/math-engine';
 
 const ast = parse('2 * sin(x) + 3');
-evaluate(ast, { x: Math.PI / 2 }); // 5
+const result = evaluate(ast, { variables: { x: Math.PI / 2 } });
+// { success: true, value: 5 }
 
 const derivative = simplify(differentiate(parse('x^3 + 2*x^2 + x'), 'x'));
-// 3*x^2 + 4*x + 1
+const atTwo = evaluate(derivative, { variables: { x: 2 } });
+// 3*x^2 + 4*x + 1 at x = 2 -> { success: true, value: 21 }
 ```
+
+`evaluate` returns a discriminated `EvaluationResult`: `{ success: true, value }` or `{ success: false, error }`. Variables are bound through `context.variables`.
 
 ```typescript
 import { kruskal, tarjanSCC, maxFlow } from '@nextcalc/math-engine/graph-theory';

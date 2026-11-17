@@ -20,27 +20,35 @@ const alertVariants = cva(
 
 interface AlertProps extends HTMLAttributes<HTMLDivElement>, VariantProps<typeof alertVariants> {
   ref?: Ref<HTMLDivElement>;
+  /**
+   * Live-region behaviour. `assertive` renders `role="alert"` for errors that must interrupt,
+   * `polite` renders `role="status"` for updates announced at the next pause. Omitted, the alert
+   * is a static callout with no live-region role. An explicit `role` prop takes precedence.
+   */
+  live?: 'assertive' | 'polite';
 }
 
-function Alert({ className, variant, ref, ...props }: AlertProps) {
+const LIVE_ROLES = { assertive: 'alert', polite: 'status' } as const;
+
+function Alert({ className, variant, live, ref, ...props }: AlertProps) {
   return (
     <div
       data-slot="alert"
       ref={ref}
-      role="alert"
+      role={live ? LIVE_ROLES[live] : undefined}
       className={cn(alertVariants({ variant }), className)}
       {...props}
     />
   );
 }
 
-interface AlertTitleProps extends HTMLAttributes<HTMLHeadingElement> {
-  ref?: Ref<HTMLHeadingElement>;
+interface AlertTitleProps extends HTMLAttributes<HTMLDivElement> {
+  ref?: Ref<HTMLDivElement>;
 }
 
 function AlertTitle({ className, ref, ...props }: AlertTitleProps) {
   return (
-    <h5
+    <div
       data-slot="alert-title"
       ref={ref}
       className={cn('mb-1 font-medium leading-none tracking-tight', className)}
@@ -49,8 +57,8 @@ function AlertTitle({ className, ref, ...props }: AlertTitleProps) {
   );
 }
 
-interface AlertDescriptionProps extends HTMLAttributes<HTMLParagraphElement> {
-  ref?: Ref<HTMLParagraphElement>;
+interface AlertDescriptionProps extends HTMLAttributes<HTMLDivElement> {
+  ref?: Ref<HTMLDivElement>;
 }
 
 function AlertDescription({ className, ref, ...props }: AlertDescriptionProps) {

@@ -1,11 +1,20 @@
 /**
  * Calculation Resolvers
  *
- * Handles calculation operations and history management.
- * Uses mathjs for expression evaluation.
+ * Handles calculation operations and history management. Expressions are
+ * evaluated on a dedicated, limited mathjs instance: functions that parse,
+ * compile or rewrite expressions, change the instance configuration, or
+ * define units are disabled, and functions that allocate matrices, sets or
+ * strings refuse results larger than MAX_RESULT_ELEMENTS before allocating
+ * them. One evaluation may allocate at most MAX_EVALUATION_ELEMENTS elements
+ * across all guarded calls. Indexed assignment (`A[i, j] = v`) is guarded on
+ * the instance's matrix subset methods. Broadcasting, outer products, CPU time
+ * and total heap remain unbounded here; bounding them needs a worker with
+ * resourceLimits.
  */
 
-import { evaluate, format } from 'mathjs';
+import { all, create } from 'mathjs';
+import packageJson from '../../../package.json' with { type: 'json' };
 import { redisHealthCheck } from '../../lib/cache';
 import type { GraphQLContext } from '../../lib/context';
 import { requireAuth } from '../../lib/context';
@@ -17,29 +26,222 @@ import {
 import { ValidationError } from '../../lib/errors';
 import { calculationSchema, validate } from '../../lib/validation';
 
+/** Largest number of elements a single allocating call may produce. */
+export const MAX_RESULT_ELEMENTS = 100_000;
+
+/** Largest number of elements all guarded calls of one evaluation may produce together. */
+export const MAX_EVALUATION_ELEMENTS = 10 * MAX_RESULT_ELEMENTS;
+
+const math = create({ ...all });
+const { format } = math;
+
+/**
+ * Elements allocated by guarded calls in the current evaluation. `evaluate` is
+ * synchronous, so performCalculation resets it before each evaluation.
+ */
+let evaluationElements = 0;
+
+/** Flattens size arguments (numbers, arrays, matrices) to their numeric entries. */
+const sizeEntries = (args: unknown[]): unknown[] =>
+  args.flatMap((arg) => {
+    if (math.isMatrix(arg)) return (arg.toArray() as unknown[]).flat(Number.POSITIVE_INFINITY);
+    if (Array.isArray(arg)) return arg.flat(Number.POSITIVE_INFINITY);
+    return typeof arg === 'string' ? [] : [arg];
+  });
+
+/** A zero dimension still allocates its enclosing arrays, so each dimension counts at least 1. */
+const sizeProduct = (args: unknown[]): number =>
+  sizeEntries(args).reduce<number>(
+    (product, dim) => product * Math.max(1, Math.abs(Number(dim))),
+    1,
+  );
+
+/** Number of scalar entries in a value: matrix or nested array leaves, 1 for a scalar. */
+const elementCount = (value: unknown): number => {
+  if (math.isMatrix(value)) return value.size().reduce((product, dim) => product * dim, 1);
+  if (Array.isArray(value)) return value.reduce<number>((sum, item) => sum + elementCount(item), 0);
+  return 1;
+};
+
+const isSizeArgument = (value: unknown): boolean => Array.isArray(value) || math.isMatrix(value);
+
+/** Elements produced by range(start, end, step) or by the string form "start:step:end". */
+const rangeLength = (args: unknown[]): number => {
+  let [start, end, step] = args;
+  if (typeof start === 'string') {
+    const parts = start.split(':').map(Number);
+    [start, step, end] = parts.length === 3 ? parts : [parts[0], 1, parts[1]];
+  }
+  if (step === undefined || typeof step === 'boolean') step = 1;
+  const span: unknown = math.divide(math.subtract(end as number, start as number), step as number);
+  return Math.floor(Math.abs(Number(span))) + 1;
+};
+
+/** Result-size estimate per guarded function, computed from its arguments alone. */
+const RESULT_SIZE: Record<string, (args: unknown[]) => number> = {
+  zeros: sizeProduct,
+  ones: sizeProduct,
+  identity: (args) => {
+    const dims = sizeEntries(args);
+    return dims.length === 1 ? Number(dims[0]) ** 2 : sizeProduct(args);
+  },
+  random: (args) => (isSizeArgument(args[0]) ? sizeProduct([args[0]]) : 1),
+  randomInt: (args) => (isSizeArgument(args[0]) ? sizeProduct([args[0]]) : 1),
+  range: rangeLength,
+  resize: (args) => sizeProduct([args[1]]),
+  matrixFromFunction: (args) => sizeProduct([args[0]]),
+  kron: (args) => elementCount(args[0]) * elementCount(args[1]),
+  diag: (args) => {
+    const [value] = args;
+    const rank = math.isMatrix(value) ? value.size().length : Array.isArray(value) ? 1 : 0;
+    const isVector = rank === 1 && !(Array.isArray(value) && value.some(Array.isArray));
+    if (!isVector) return elementCount(value);
+    // A vector of length n on diagonal k becomes an n x (n + |k|) or (n + |k|) x n matrix.
+    const n = elementCount(value);
+    return n * (n + Math.abs(Number(args[1] ?? 0)));
+  },
+  pickRandom: (args) => {
+    const [, second] = args;
+    if (typeof second === 'object' && second !== null && !isSizeArgument(second)) {
+      return Number((second as { number?: unknown }).number ?? 1);
+    }
+    const count = args.slice(1).find((arg) => typeof arg === 'number' || math.isBigNumber(arg));
+    return count === undefined ? 1 : Number(count);
+  },
+  subset: (args) => {
+    // Only the replacement form subset(value, index, replacement) grows its value.
+    if (args.length < 3) return 0;
+    const [value, index] = args;
+    if (!(isSizeArgument(value) || typeof value === 'string')) return 1;
+    const size = math.size(value as string) as unknown as number[];
+    const maxima = (index as { max: () => unknown[] }).max();
+    const dims = Math.max(size.length, maxima.length);
+    let product = 1;
+    for (let i = 0; i < dims; i++) {
+      product *= Math.max(1, size[i] ?? 0, Number(maxima[i] ?? -1) + 1);
+    }
+    return product;
+  },
+  concat: (args) =>
+    args.reduce<number>((sum, arg) => sum + (isSizeArgument(arg) ? elementCount(arg) : 0), 0),
+  setCartesian: (args) => 2 * elementCount(args[0]) * elementCount(args[1]),
+  setPowerset: (args) => 2 ** elementCount(args[0]),
+};
+
+type MathFunction = (...args: unknown[]) => unknown;
+
+const withSizeGuard =
+  (name: string, fn: MathFunction): MathFunction =>
+  (...args) => {
+    const count = RESULT_SIZE[name]?.(args) ?? Number.NaN;
+    if (!(count <= MAX_RESULT_ELEMENTS)) {
+      throw new Error(
+        `${name}() would create ${count} elements, which exceeds the limit of ${MAX_RESULT_ELEMENTS} elements`,
+      );
+    }
+    evaluationElements += count;
+    if (evaluationElements > MAX_EVALUATION_ELEMENTS) {
+      throw new Error(
+        `The expression would create ${evaluationElements} elements, which exceeds the limit of ${MAX_EVALUATION_ELEMENTS} elements per evaluation`,
+      );
+    }
+    return fn(...args);
+  };
+
+const disabled = (name: string) => () => {
+  throw new Error(`Function ${name} is disabled`);
+};
+
+const DISABLED_FUNCTIONS = [
+  'import',
+  'createUnit',
+  'reviver',
+  'config',
+  'evaluate',
+  'parse',
+  'compile',
+  'resolve',
+  'simplify',
+  'simplifyConstant',
+  'simplifyCore',
+  'rationalize',
+  'derivative',
+];
+
+const functions = math as unknown as Record<string, MathFunction>;
+// mathjs types declare `expression` as a MathNode; at runtime it holds the parser transforms.
+const { transform: transforms } = math.expression as unknown as {
+  transform: Record<string, MathFunction | undefined>;
+};
+
+// A plain-function override drops the parser transform (1-based `concat` dim,
+// end-inclusive `a:b` ranges), so each guarded function carries its own.
+math.import(
+  Object.fromEntries(
+    Object.keys(RESULT_SIZE).map((name) => {
+      const transform = transforms[name];
+      const guarded = Object.assign(
+        withSizeGuard(name, functions[name] as MathFunction),
+        transform ? { transform: withSizeGuard(name, transform) } : {},
+      );
+      return [name, guarded];
+    }),
+  ),
+  { override: true },
+);
+
+type SubsetMethod = (this: { size: () => number[] }, ...args: unknown[]) => unknown;
+type MatrixClass = { prototype: { subset: SubsetMethod; size: () => number[] } };
+
+// Indexed assignment (`A[i, j] = v`) grows a matrix through the instance's own
+// matrix prototypes, which never call the guarded subset function. Both classes
+// are created per mathjs instance, so patching them leaves the global mathjs
+// instance untouched.
+const { DenseMatrix, SparseMatrix } = math as unknown as Record<string, MatrixClass>;
+for (const matrixClass of [DenseMatrix, SparseMatrix] as MatrixClass[]) {
+  const { prototype } = matrixClass;
+  const original = prototype.subset;
+  prototype.subset = function (this, ...args) {
+    if (args.length >= 2) {
+      const size = this.size();
+      const maxima = (args[0] as { max: () => unknown[] }).max();
+      let count = 1;
+      for (let i = 0; i < Math.max(size.length, maxima.length); i++) {
+        count *= Math.max(1, size[i] ?? 0, Number(maxima[i] ?? -1) + 1);
+      }
+      if (!(count <= MAX_RESULT_ELEMENTS)) {
+        throw new Error(
+          `subset() would create ${count} elements, which exceeds the limit of ${MAX_RESULT_ELEMENTS} elements`,
+        );
+      }
+      evaluationElements += count;
+      if (evaluationElements > MAX_EVALUATION_ELEMENTS) {
+        throw new Error(
+          `The expression would create ${evaluationElements} elements, which exceeds the limit of ${MAX_EVALUATION_ELEMENTS} elements per evaluation`,
+        );
+      }
+    }
+    return original.apply(this, args);
+  };
+}
+
+// Reading `evaluate` builds the parser, and AssignmentNode captures `subset` at
+// that moment, so the guards are imported first and the parser disabled after.
+const limitedEvaluate = math.evaluate;
+
+math.import(Object.fromEntries(DISABLED_FUNCTIONS.map((name) => [name, disabled(name)])), {
+  override: true,
+});
+
+const VALID_VAR_NAME = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+const RESERVED_NAMES = new Set([...DISABLED_FUNCTIONS, 'chain', 'typed', 'on', 'off', 'emit']);
+
 const performCalculation = (
   expression: string,
   variables?: Record<string, unknown>,
   precision = 16,
 ): { result: string; formatted: string } => {
   try {
-    const VALID_VAR_NAME = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
-    const RESERVED_NAMES = new Set([
-      'evaluate',
-      'import',
-      'createUnit',
-      'parse',
-      'simplify',
-      'derivative',
-      'compile',
-      'chain',
-      'typed',
-      'config',
-      'on',
-      'off',
-      'emit',
-    ]);
-
     if (variables) {
       for (const key of Object.keys(variables)) {
         if (!VALID_VAR_NAME.test(key)) {
@@ -51,8 +253,9 @@ const performCalculation = (
       }
     }
 
-    const scope = variables ? { ...variables } : {};
-    const raw = evaluate(expression, scope);
+    const scope = { ...variables };
+    evaluationElements = 0;
+    const raw: unknown = limitedEvaluate(expression, scope);
     const result =
       typeof raw === 'object' && raw !== null ? format(raw, { precision }) : String(raw);
     return { result, formatted: result };
@@ -206,6 +409,10 @@ export const calculationResolvers = {
 
       // Check Redis connection
       const redisHealth = await redisHealthCheck();
+      const { error: redisError, ...redisPublic } = redisHealth;
+
+      // Raw driver errors name hosts and ports, so only admins see them.
+      const isAdmin = context.user?.role === 'ADMIN';
 
       // Determine overall status:
       // - 'healthy' if DB is healthy and Redis is healthy or unconfigured
@@ -221,10 +428,10 @@ export const calculationResolvers = {
         database: {
           status: dbStatus,
           latency: dbLatency,
-          error: dbError,
+          error: isAdmin ? dbError : undefined,
         },
-        redis: redisHealth,
-        version: process.env['npm_package_version'] || '0.1.0',
+        redis: { ...redisPublic, error: isAdmin ? redisError : undefined },
+        version: packageJson.version,
       };
     },
   },

@@ -138,12 +138,18 @@ export async function uploadToR2(
     );
   }
 
-  // Upload to R2
+  // SVG is active content: opened by navigation on the exports domain it would
+  // run as a document there. An attachment disposition makes a navigation
+  // download it, while <img src> embedding keeps working.
+  const filename = key.slice(key.lastIndexOf('/') + 1);
   const object = await bucket.put(key, content, {
     httpMetadata: {
       contentType,
       // Short-lived cache — private exports are user-specific
       cacheControl: isPrivate ? 'private, max-age=3600' : 'public, max-age=86400',
+      ...(contentType === getMimeType('svg')
+        ? { contentDisposition: `attachment; filename="${filename}"` }
+        : {}),
     },
     ...(metadata ? { customMetadata: metadata } : {}),
   });

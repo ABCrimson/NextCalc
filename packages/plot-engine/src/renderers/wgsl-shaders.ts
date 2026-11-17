@@ -2,9 +2,15 @@
  * WGSL Shader Library for WebGPU 2D Mathematical Plot Rendering
  *
  * Only shaders actually compiled and drawn by WebGPU2DRenderer live here:
- * a basic Cartesian line shader, a polar line shader (coordinate conversion
- * in the vertex stage), a solid-color grid shader, a region-fill shader for
- * relation plots (per-pixel sign(F) shading), and an axis shader.
+ * a basic Cartesian line shader, a solid-color grid shader, a region-fill
+ * shader for relation plots (per-pixel sign(F) shading), and an axis shader.
+ * Polar curves are converted to Cartesian points on the CPU in f64 and drawn
+ * with the Cartesian line shader.
+ *
+ * Vertex positions are relative to the viewport centre: the renderer
+ * subtracts the centre in f64 before narrowing to f32 and the scene matrix
+ * only scales, so deep zoom keeps full precision.
+ *
  * Each shader module defines:
  *   - Struct definitions for vertex input/output and uniform blocks
  *   - @group(0) @binding(N) declarations for bind group layout consistency
@@ -35,7 +41,7 @@ export interface WGSLShaderSource {
 /**
  * The WGSL struct text for the per-scene uniform block.
  * Bind: @group(0) @binding(0)
- * Matches WebGL UBO layout: mvpMatrix (mat4x4), resolution (vec2), time, padding.
+ * Layout: mvpMatrix (mat4x4), resolution (vec2), time, padding.
  */
 const SCENE_UNIFORMS_STRUCT = /* wgsl */ `
 struct SceneUniforms {
@@ -48,24 +54,12 @@ struct SceneUniforms {
 `;
 
 /**
- * The WGSL struct text for the per-draw color/parameter block.
+ * The WGSL struct text for the per-draw color block.
  * Bind: @group(1) @binding(0)
  */
 const DRAW_UNIFORMS_STRUCT = /* wgsl */ `
 struct DrawUniforms {
-  color       : vec4<f32>,
-  lineWidth   : f32,
-  feather     : f32,
-  dashLength  : f32,
-  gapLength   : f32,
-  dashOffset  : f32,
-  minValue    : f32,
-  maxValue    : f32,
-  colorScheme : i32,
-  pointSize   : f32,
-  shape       : i32,
-  contourValue     : f32,
-  contourThickness : f32,
+  color : vec4<f32>,
 }
 @group(1) @binding(0) var<uniform> draw : DrawUniforms;
 `;
@@ -113,54 +107,7 @@ fn fsMain(in: FragIn) -> @location(0) vec4<f32> {
 };
 
 // ---------------------------------------------------------------------------
-// 2. Polar line shader (converts r,theta in vertex stage)
-// Mirrors GLSL polarLineShader
-// ---------------------------------------------------------------------------
-
-export const polarLineShaderWGSL: WGSLShaderSource = {
-  name: 'polar-line',
-
-  vertex: /* wgsl */ `
-${SCENE_UNIFORMS_STRUCT}
-${DRAW_UNIFORMS_STRUCT}
-
-struct VertexIn {
-  @location(0) polar : vec2<f32>, // (r, theta)
-}
-
-struct VertexOut {
-  @builtin(position) clipPosition : vec4<f32>,
-  @location(0) vColor : vec4<f32>,
-}
-
-@vertex
-fn vsMain(in: VertexIn) -> VertexOut {
-  let r     = in.polar.x;
-  let theta = in.polar.y;
-  let x     = r * cos(theta);
-  let y     = r * sin(theta);
-
-  var out: VertexOut;
-  out.clipPosition = scene.mvpMatrix * vec4<f32>(x, y, 0.0, 1.0);
-  out.vColor       = draw.color;
-  return out;
-}
-`,
-
-  fragment: /* wgsl */ `
-struct FragIn {
-  @location(0) vColor : vec4<f32>,
-}
-
-@fragment
-fn fsMain(in: FragIn) -> @location(0) vec4<f32> {
-  return in.vColor;
-}
-`,
-};
-
-// ---------------------------------------------------------------------------
-// 3. Grid shader (solid-color lines for Cartesian and polar grids)
+// 2. Grid shader (solid-color lines for Cartesian and polar grids)
 // Mirrors GLSL gridShader
 // ---------------------------------------------------------------------------
 
@@ -197,7 +144,7 @@ fn fsMain() -> @location(0) vec4<f32> {
 };
 
 // ---------------------------------------------------------------------------
-// 4. Region fill shader (per-pixel sign(F) shading for relation plots)
+// 3. Region fill shader (per-pixel sign(F) shading for relation plots)
 //
 // Draws a viewport-covering quad in math space; the fragment stage samples
 // one or more scalar fields F_k from an r32float texture_2d_array and shades
@@ -288,8 +235,7 @@ fn fsMain(@location(0) mathPos: vec2<f32>) -> @location(0) vec4<f32> {
 };
 
 // ---------------------------------------------------------------------------
-// 5. Axis shader (thicker lines for x=0 and y=0 axes)
-// Mirrors GLSL axisShader
+// 4. Axis shader (solid-colour lines for the x=0 and y=0 axes)
 // ---------------------------------------------------------------------------
 
 export const axisShaderWGSL: WGSLShaderSource = {

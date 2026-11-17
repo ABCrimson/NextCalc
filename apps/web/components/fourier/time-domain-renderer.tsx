@@ -10,131 +10,16 @@ interface TimeDomainRendererProps {
   sampleRate?: number;
 }
 
-// ---------------------------------------------------------------------------
-// WebGPU feature detection (safe for SSR)
-// ---------------------------------------------------------------------------
-const supportsWebGPU = typeof navigator !== 'undefined' && 'gpu' in navigator;
-
-// ---------------------------------------------------------------------------
-// WGSL shaders
-// ---------------------------------------------------------------------------
-
 /**
- * Vertex shader: positions each sample as a vertex along the waveform.
- * Fragment shader: colours each fragment with the emerald→teal→cyan→indigo→purple
- * gradient based on horizontal progress, modulated by amplitude.
- */
-const WAVEFORM_SHADER = /* wgsl */ `
-struct Uniforms {
-  startSample : f32,
-  endSample   : f32,
-  minVal      : f32,
-  maxVal      : f32,
-  plotX       : f32,
-  plotY       : f32,
-  plotW       : f32,
-  plotH       : f32,
-  canvasW     : f32,
-  canvasH     : f32,
-  totalSamples: u32,
-  _pad        : u32,
-};
-
-@group(0) @binding(0) var<uniform> uni : Uniforms;
-@group(0) @binding(1) var<storage, read> signal : array<f32>;
-
-struct VOut {
-  @builtin(position) pos : vec4<f32>,
-  @location(0)       t   : f32,   // horizontal progress [0,1]
-  @location(1)       amp : f32,   // normalised amplitude [0,1]
-};
-
-@vertex
-fn vs_main(@builtin(vertex_index) vi : u32) -> VOut {
-  var out : VOut;
-  let start = u32(uni.startSample);
-  let end   = u32(uni.endSample);
-  let idx   = start + vi;
-  if (idx > end || idx >= uni.totalSamples) {
-    out.pos = vec4<f32>(0.0, 0.0, 0.0, 1.0);
-    out.t   = 0.0;
-    out.amp = 0.0;
-    return out;
-  }
-
-  let value  = signal[idx];
-  let range  = uni.maxVal - uni.minVal;
-  let normY  = select((value - uni.minVal) / range, 0.5, range < 1e-9);
-  let normX  = f32(vi) / f32(end - start);
-
-  let cx  = uni.plotX + normX * uni.plotW;
-  let cy  = uni.plotY + uni.plotH - normY * uni.plotH;
-
-  let ndcX = (cx / uni.canvasW) * 2.0 - 1.0;
-  let ndcY = 1.0 - (cy / uni.canvasH) * 2.0;
-
-  out.pos = vec4<f32>(ndcX, ndcY, 0.0, 1.0);
-  out.t   = normX;
-  out.amp = abs(value) / max(abs(uni.minVal), abs(uni.maxVal));
-  return out;
-}
-
-@fragment
-fn fs_main(@location(0) t : f32, @location(1) amp : f32) -> @location(0) vec4<f32> {
-  // Gradient stops: emerald(160°) → teal(140°) → cyan(190°) → indigo(240°) → purple(280°)
-  var hue : f32;
-  if (t < 0.25) {
-    hue = mix(160.0, 140.0, t / 0.25);
-  } else if (t < 0.5) {
-    hue = mix(140.0, 190.0, (t - 0.25) / 0.25);
-  } else if (t < 0.75) {
-    hue = mix(190.0, 240.0, (t - 0.5) / 0.25);
-  } else {
-    hue = mix(240.0, 280.0, (t - 0.75) / 0.25);
-  }
-  let lightness = 0.50 + amp * 0.15;
-
-  // HSL → RGB inline (saturation fixed at 0.80)
-  let s = 0.80;
-  let l = clamp(lightness, 0.0, 1.0);
-  let h = hue / 60.0;
-  let c = (1.0 - abs(2.0 * l - 1.0)) * s;
-  let x = c * (1.0 - abs(h % 2.0 - 1.0));
-  var r = 0.0; var g = 0.0; var b = 0.0;
-  if      (h < 1.0) { r = c; g = x; }
-  else if (h < 2.0) { r = x; g = c; }
-  else if (h < 3.0) { g = c; b = x; }
-  else if (h < 4.0) { g = x; b = c; }
-  else if (h < 5.0) { r = x; b = c; }
-  else              { r = c; b = x; }
-  let m2 = l - c / 2.0;
-  return vec4<f32>(r + m2, g + m2, b + m2, 1.0);
-}
-`;
-
-interface GPUResources {
-  device: GPUDevice;
-  context: GPUCanvasContext;
-  pipeline: GPURenderPipeline;
-  uniformBuffer: GPUBuffer;
-  signalBuffer: GPUBuffer;
-  maxSignalLen: number;
-}
-
-/**
- * High-Performance Time Domain Signal Renderer
- *
- * Rendering path:
- * 1. WebGPU (preferred): WGSL fragment shader handles the emerald→purple gradient
- *    colour with amplitude modulation in a single draw call (line-strip).
- * 2. Canvas 2D fallback: full existing per-segment gradient implementation.
+ * Canvas 2D time-domain renderer: the waveform as hue-graded segments with glow,
+ * sample markers when zoomed in, axes, ticks and titles, plus wheel zoom, drag pan
+ * and a hover tooltip. Signals here are at most a few thousand samples, which
+ * Canvas 2D draws within a frame.
  */
 export function TimeDomainRenderer({ signal, sampleRate = 1 }: TimeDomainRendererProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number | null>(null);
-  const gpuRef = useRef<GPUResources | null>(null);
-  const webgpuActiveRef = useRef(false);
 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState(0);
@@ -147,7 +32,6 @@ export function TimeDomainRenderer({ signal, sampleRate = 1 }: TimeDomainRendere
     screenX: number;
     screenY: number;
   } | null>(null);
-  const [renderMode, setRenderMode] = useState<'webgpu' | 'canvas2d' | 'detecting'>('detecting');
 
   const signalStats = useMemo(() => {
     if (signal.length === 0) return { min: -1, max: 1, range: 2, rms: 0, peak: 0 };
@@ -160,7 +44,7 @@ export function TimeDomainRenderer({ signal, sampleRate = 1 }: TimeDomainRendere
   }, [signal]);
 
   // -------------------------------------------------------------------------
-  // Canvas 2D fallback – identical to original implementation
+  // Canvas 2D draw
   // -------------------------------------------------------------------------
   const draw2D = useCallback(() => {
     const canvas = canvasRef.current;
@@ -460,201 +344,13 @@ export function TimeDomainRenderer({ signal, sampleRate = 1 }: TimeDomainRendere
     );
   }, [signal, zoom, pan, signalStats, sampleRate]);
 
-  // -------------------------------------------------------------------------
-  // WebGPU draw
-  // -------------------------------------------------------------------------
-  const drawWebGPU = useCallback(() => {
-    const gpu = gpuRef.current;
-    const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!gpu || !canvas || !container || signal.length === 0) return;
-
-    const rect = container.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const W = Math.floor(rect.width * dpr);
-    const H = Math.floor(rect.height * dpr);
-    canvas.width = W;
-    canvas.height = H;
-    canvas.style.width = `${rect.width}px`;
-    canvas.style.height = `${rect.height}px`;
-
-    const margin = { top: 40 * dpr, right: 40 * dpr, bottom: 50 * dpr, left: 60 * dpr };
-    const plotW = W - margin.left - margin.right;
-    const plotH = H - margin.top - margin.bottom;
-
-    const visibleSamples = Math.floor(signal.length / zoom);
-    const startSample = Math.max(0, Math.min(signal.length - visibleSamples, Math.floor(pan)));
-    const endSample = Math.min(signal.length - 1, startSample + visibleSamples - 1);
-    const pointCount = endSample - startSample + 1;
-
-    // Write signal slice
-    const slice = new Float32Array(signal.slice(startSample, endSample + 1));
-    if (slice.byteLength <= gpu.signalBuffer.size) {
-      gpu.device.queue.writeBuffer(gpu.signalBuffer, 0, slice);
-    }
-
-    // Write uniforms
-    const uniformData = new Float32Array([
-      0,
-      pointCount - 1,
-      signalStats.min,
-      signalStats.max,
-      margin.left,
-      margin.top,
-      plotW,
-      plotH,
-      W,
-      H,
-    ]);
-    const uniformU32 = new Uint32Array(uniformData.buffer);
-    uniformU32[10] = pointCount;
-    uniformU32[11] = 0;
-    gpu.device.queue.writeBuffer(gpu.uniformBuffer, 0, uniformData.buffer);
-
-    const bindGroup = gpu.device.createBindGroup({
-      layout: gpu.pipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: gpu.uniformBuffer } },
-        { binding: 1, resource: { buffer: gpu.signalBuffer } },
-      ],
-    });
-
-    const texture = gpu.context.getCurrentTexture();
-    const encoder = gpu.device.createCommandEncoder();
-    const pass = encoder.beginRenderPass({
-      colorAttachments: [
-        {
-          view: texture.createView(),
-          clearValue: { r: 0.039, g: 0.059, b: 0.118, a: 1 },
-          loadOp: 'clear',
-          storeOp: 'store',
-        },
-      ],
-    });
-    pass.setPipeline(gpu.pipeline);
-    pass.setBindGroup(0, bindGroup);
-    pass.draw(pointCount);
-    pass.end();
-    gpu.device.queue.submit([encoder.finish()]);
-  }, [signal, zoom, pan, signalStats]);
-
-  // -------------------------------------------------------------------------
-  // WebGPU initialisation
-  // -------------------------------------------------------------------------
-  // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only WebGPU device/pipeline init; `signal`/`signal.length` are read once to size the initial signal buffer. Re-running on data change would destroy and rebuild the GPU device/pipelines — a separate effect (below) keeps the buffer in sync via writeBuffer.
-  useEffect(() => {
-    if (!supportsWebGPU) {
-      setRenderMode('canvas2d');
-      return;
-    }
-    let cancelled = false;
-
-    (async () => {
-      try {
-        const adapter = await navigator.gpu.requestAdapter();
-        if (!adapter || cancelled) {
-          setRenderMode('canvas2d');
-          return;
-        }
-        const device = await adapter.requestDevice();
-        if (cancelled) {
-          device.destroy();
-          return;
-        }
-        const canvas = canvasRef.current;
-        if (!canvas) {
-          device.destroy();
-          setRenderMode('canvas2d');
-          return;
-        }
-        const context = canvas.getContext('webgpu') as GPUCanvasContext | null;
-        if (!context) {
-          device.destroy();
-          setRenderMode('canvas2d');
-          return;
-        }
-
-        const format = navigator.gpu.getPreferredCanvasFormat();
-        context.configure({ device, format, alphaMode: 'opaque' });
-
-        const module = device.createShaderModule({ code: WAVEFORM_SHADER });
-        const pipeline = await device.createRenderPipelineAsync({
-          layout: 'auto',
-          vertex: { module, entryPoint: 'vs_main' },
-          fragment: { module, entryPoint: 'fs_main', targets: [{ format }] },
-          primitive: { topology: 'line-strip' },
-        });
-
-        const maxSignalLen = Math.max(signal.length, 65536);
-        const signalBuffer = device.createBuffer({
-          size: maxSignalLen * 4,
-          usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-        });
-        // Uniform: 10 f32 + 2 u32 = 48 bytes
-        const uniformBuffer = device.createBuffer({
-          size: 48,
-          usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-        });
-
-        if (signal.length > 0) {
-          device.queue.writeBuffer(signalBuffer, 0, new Float32Array(signal));
-        }
-
-        gpuRef.current = { device, context, pipeline, uniformBuffer, signalBuffer, maxSignalLen };
-
-        void device.lost.then((info) => {
-          if (info.reason !== 'destroyed') {
-            gpuRef.current = null;
-            webgpuActiveRef.current = false;
-            setRenderMode('canvas2d');
-          }
-        });
-
-        webgpuActiveRef.current = true;
-        setRenderMode('webgpu');
-      } catch {
-        setRenderMode('canvas2d');
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      const gpu = gpuRef.current;
-      if (gpu) {
-        gpu.uniformBuffer.destroy();
-        gpu.signalBuffer.destroy();
-        gpu.device.destroy();
-        gpuRef.current = null;
-      }
-      webgpuActiveRef.current = false;
-    };
-  }, []);
-
-  // Update signal buffer when signal changes
-  useEffect(() => {
-    const gpu = gpuRef.current;
-    if (!gpu || signal.length === 0) return;
-    if (signal.length * 4 <= gpu.signalBuffer.size) {
-      gpu.device.queue.writeBuffer(gpu.signalBuffer, 0, new Float32Array(signal));
-    }
-  }, [signal]);
-
-  const draw = useCallback(() => {
-    if (webgpuActiveRef.current) {
-      drawWebGPU();
-    } else {
-      draw2D();
-    }
-  }, [drawWebGPU, draw2D]);
-
   useEffect(() => {
     if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-    animationFrameRef.current = requestAnimationFrame(draw);
+    animationFrameRef.current = requestAnimationFrame(draw2D);
     return () => {
       if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
     };
-  }, [draw]);
-
+  }, [draw2D]);
   // -------------------------------------------------------------------------
   // Interaction handlers
   // -------------------------------------------------------------------------
@@ -745,21 +441,6 @@ export function TimeDomainRenderer({ signal, sampleRate = 1 }: TimeDomainRendere
         role="img"
         aria-label={`Time domain signal with ${signal.length} samples`}
       />
-
-      {/* Render mode badge */}
-      {renderMode !== 'detecting' && (
-        <div
-          className="absolute top-2 right-2 px-2 py-0.5 rounded text-[9px] font-mono pointer-events-none"
-          style={{
-            background: renderMode === 'webgpu' ? 'rgba(16,185,129,0.18)' : 'rgba(99,102,241,0.14)',
-            border: `1px solid ${renderMode === 'webgpu' ? 'rgba(16,185,129,0.4)' : 'rgba(99,102,241,0.3)'}`,
-            color: renderMode === 'webgpu' ? '#10b981' : '#818cf8',
-          }}
-          aria-hidden="true"
-        >
-          {renderMode === 'webgpu' ? 'WebGPU' : 'Canvas 2D'}
-        </div>
-      )}
 
       <AnimatePresence>
         {hoveredSample && (

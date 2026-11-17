@@ -321,10 +321,11 @@ export function GraphTraversalVisualizer() {
 
       if (node.id === startNode) state = 'start';
 
+      const visitIndex = algorithmState.order.indexOf(node.id);
       return {
         ...node,
         state,
-        label: `${node.label}${algorithmState.order.includes(node.id) ? `\n(${algorithmState.order.indexOf(node.id) + 1})` : ''}`,
+        ...(visitIndex !== -1 && { badge: `(${visitIndex + 1})` }),
       };
     });
   }, [preset.nodes, algorithmState, startNode]);

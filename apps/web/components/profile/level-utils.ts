@@ -29,7 +29,10 @@ export function xpForLevel(level: number): number {
   return Math.floor(total / 4);
 }
 
-/** Pre-computed table for fast lookup (levels 1-101). */
+/** Highest level reachable through XP; level 101 is assigned by role only. */
+export const MAX_EARNED_LEVEL = 100;
+
+/** Pre-computed table for fast lookup (levels 0-101; 101 only backs the "next level" display). */
 const XP_TABLE: number[] = Array.from({ length: 102 }, (_, i) => xpForLevel(i));
 
 /** Fast XP lookup using pre-computed table. */
@@ -39,9 +42,9 @@ export function xpForLevelCached(level: number): number {
   return XP_TABLE[level]!;
 }
 
-/** Derive level from total XP. */
+/** Derive the earned level (1-100) from total XP. */
 export function levelFromXp(xp: number): number {
-  for (let i = XP_TABLE.length - 1; i >= 0; i--) {
+  for (let i = MAX_EARNED_LEVEL; i >= 0; i--) {
     if (xp >= XP_TABLE[i]!) return i;
   }
   return 1;
@@ -50,7 +53,7 @@ export function levelFromXp(xp: number): number {
 /** Progress fraction (0-1) toward the next level. */
 export function levelProgress(xp: number): number {
   const level = levelFromXp(xp);
-  if (level >= 100) return 1;
+  if (level >= MAX_EARNED_LEVEL) return 1;
   const currentThreshold = xpForLevelCached(level);
   const nextThreshold = xpForLevelCached(level + 1);
   const range = nextThreshold - currentThreshold;
@@ -193,7 +196,8 @@ export const ARCHITECT_LEVEL = 101;
  *
  * The level system was designed with an admin-only Architect tier (L101):
  * the site owner renders as Architect regardless of earned progress, while
- * everyone else shows their `UserProgress.level` (or 1 with no progress row).
+ * everyone else shows their `UserProgress.level` (or 1 with no progress row),
+ * clamped to the highest earnable level so no non-admin displays Architect.
  * Display only — grants nothing; XP and the other progress stats stay real.
  */
 export function resolveDisplayLevel(
@@ -201,7 +205,7 @@ export function resolveDisplayLevel(
   role: string | null | undefined,
 ): number {
   if (role === 'ADMIN') return ARCHITECT_LEVEL;
-  return progressLevel ?? 1;
+  return Math.min(progressLevel ?? 1, MAX_EARNED_LEVEL);
 }
 
 // ============================================================================

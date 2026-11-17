@@ -3,8 +3,6 @@
  * @module components/algorithms/types
  */
 
-import type { ReactNode } from 'react';
-
 // Branded types for type safety
 declare const __brand: unique symbol;
 type Brand<T, TBrand extends string> = T & { [__brand]: TBrand };
@@ -25,29 +23,19 @@ export type Amplitude = Brand<{ real: number; imag: number }, 'Amplitude'>;
 export type PageRankScore = Brand<number, 'PageRankScore'>;
 
 /**
- * Branded type for node IDs
+ * Branded type for PageRank node IDs
  */
-export type NodeId = Brand<string, 'NodeId'>;
+export type PageRankNodeId = Brand<string, 'NodeId'>;
 
 /**
- * Branded type for edge IDs
+ * Branded type for PageRank edge IDs
  */
-export type EdgeId = Brand<string, 'EdgeId'>;
-
-/**
- * Step status for educational step-by-step execution
- */
-export type StepStatus = 'pending' | 'active' | 'completed' | 'error';
+export type PageRankEdgeId = Brand<string, 'EdgeId'>;
 
 /**
  * Animation speed presets
  */
 export type AnimationSpeed = 'slow' | 'normal' | 'fast' | 'instant';
-
-/**
- * Theme mode
- */
-export type ThemeMode = 'light' | 'dark' | 'high-contrast';
 
 /**
  * Transformer attention head configuration
@@ -71,31 +59,12 @@ export interface TransformerConfig {
 }
 
 /**
- * Zero-Knowledge Proof state for Schnorr protocol
- */
-export interface ZKPState {
-  readonly step: 'setup' | 'commitment' | 'challenge' | 'response' | 'verification';
-  readonly proverSecret?: bigint;
-  readonly commitment?: bigint;
-  readonly challenge?: bigint;
-  readonly response?: bigint;
-  readonly publicKey?: bigint;
-  readonly generator: bigint;
-  readonly modulus: bigint;
-}
-
-/**
- * Quantum gate types for circuit visualization
+ * Quantum gates the simulator applies: exactly the gates its circuit builder offers.
  */
 export type QuantumGate =
   | { type: 'H'; qubit: number } // Hadamard
   | { type: 'X'; qubit: number } // Pauli-X (NOT)
-  | { type: 'Y'; qubit: number } // Pauli-Y
-  | { type: 'Z'; qubit: number } // Pauli-Z
-  | { type: 'CNOT'; control: number; target: number } // Controlled-NOT
-  | { type: 'SWAP'; qubit1: number; qubit2: number }
-  | { type: 'QFT'; qubits: ReadonlyArray<number> } // Quantum Fourier Transform
-  | { type: 'MEASURE'; qubit: number };
+  | { type: 'CNOT'; control: number; target: number }; // Controlled-NOT
 
 /**
  * Quantum state representation
@@ -119,8 +88,8 @@ export interface QuantumCircuit {
 /**
  * Graph node for PageRank
  */
-export interface GraphNode {
-  readonly id: NodeId;
+export interface PageRankNode {
+  readonly id: PageRankNodeId;
   readonly label: string;
   readonly rank: PageRankScore;
   readonly position: { x: number; y: number };
@@ -129,19 +98,19 @@ export interface GraphNode {
 /**
  * Graph edge for PageRank
  */
-export interface GraphEdge {
-  readonly id: EdgeId;
-  readonly source: NodeId;
-  readonly target: NodeId;
+export interface PageRankEdge {
+  readonly id: PageRankEdgeId;
+  readonly source: PageRankNodeId;
+  readonly target: PageRankNodeId;
   readonly weight: number;
 }
 
 /**
- * Complete graph structure
+ * Complete PageRank graph structure
  */
-export interface Graph {
-  readonly nodes: ReadonlyArray<GraphNode>;
-  readonly edges: ReadonlyArray<GraphEdge>;
+export interface PageRankGraph {
+  readonly nodes: ReadonlyArray<PageRankNode>;
+  readonly edges: ReadonlyArray<PageRankEdge>;
   readonly dampingFactor: number;
 }
 
@@ -167,39 +136,6 @@ export interface MAMLState {
   readonly outerLearningRate: number;
   readonly currentTask?: MAMLTask;
   readonly adaptedParameters?: ReadonlyArray<number>;
-}
-
-/**
- * Educational step for step-by-step execution
- */
-export interface EducationalStep {
-  readonly stepId: string;
-  readonly title: string;
-  readonly description: string;
-  readonly status: StepStatus;
-  readonly code?: string;
-  readonly visualization?: ReactNode;
-}
-
-/**
- * Performance metrics for algorithm execution
- */
-export interface PerformanceMetrics {
-  readonly executionTime: number; // milliseconds
-  readonly iterations: number;
-  readonly memoryUsage?: number; // bytes
-  readonly convergenceRate?: number;
-}
-
-/**
- * Export configuration for saving visualizations
- */
-export interface ExportConfig {
-  readonly format: 'png' | 'svg' | 'json';
-  readonly width: number;
-  readonly height: number;
-  readonly includeLabels: boolean;
-  readonly backgroundColor?: string;
 }
 
 /**
@@ -230,17 +166,17 @@ export function createPageRankScore(value: number): PageRankScore {
 }
 
 /**
- * Helper to create branded NodeId
+ * Helper to create branded PageRankNodeId
  */
-export function createNodeId(id: string): NodeId {
-  return id as NodeId;
+export function createNodeId(id: string): PageRankNodeId {
+  return id as PageRankNodeId;
 }
 
 /**
- * Helper to create branded EdgeId
+ * Helper to create branded PageRankEdgeId
  */
-export function createEdgeId(id: string): EdgeId {
-  return id as EdgeId;
+export function createEdgeId(id: string): PageRankEdgeId {
+  return id as PageRankEdgeId;
 }
 
 /**
@@ -251,26 +187,4 @@ export const ANIMATION_DURATIONS: Record<AnimationSpeed, number> = {
   normal: 500,
   fast: 250,
   instant: 0,
-} as const;
-
-/**
- * Color schemes for visualizations
- */
-export const VISUALIZATION_COLORS = {
-  light: {
-    primary: 'oklch(0.55 0.27 264)',
-    secondary: 'oklch(0.58 0.22 300)',
-    success: 'oklch(0.72 0.19 155)',
-    warning: 'oklch(0.72 0.17 70)',
-    error: 'oklch(0.58 0.22 25)',
-    neutral: 'oklch(0.55 0.05 265)',
-  },
-  dark: {
-    primary: 'oklch(0.65 0.22 264)',
-    secondary: 'oklch(0.63 0.18 300)',
-    success: 'oklch(0.73 0.16 155)',
-    warning: 'oklch(0.74 0.15 70)',
-    error: 'oklch(0.58 0.18 25)',
-    neutral: 'oklch(0.62 0.04 265)',
-  },
 } as const;

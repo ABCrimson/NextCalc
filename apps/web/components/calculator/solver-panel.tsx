@@ -1,5 +1,6 @@
 'use client';
 
+import type { ExpressionNode } from '@nextcalc/math-engine/parser';
 import {
   AlertCircle,
   BookOpen,
@@ -321,117 +322,6 @@ function toAstShape(node: unknown): AstNodeShape | null {
   return n;
 }
 
-/** Convert an AST node to a LaTeX string using the visitor pattern */
-function astNodeToLatex(node: unknown): string {
-  const n = toAstShape(node);
-  if (!n) return String(node ?? '');
-
-  if (n.type === 'ConstantNode') {
-    const v = n.value;
-    if (typeof v === 'number' || typeof v === 'bigint') return String(v);
-    return String(v ?? '');
-  }
-
-  if (n.type === 'SymbolNode') {
-    return String(n.name ?? '');
-  }
-
-  if (n.type === 'OperatorNode') {
-    const args = n.args ?? [];
-    const left = astNodeToLatex(args[0]);
-    const right = astNodeToLatex(args[1]);
-    const op = String(n.op ?? '');
-
-    switch (op) {
-      case '+':
-        return `${left} + ${right}`;
-      case '-':
-        return `${left} - ${right}`;
-      case '*': {
-        // Wrap additive sub-expressions in parentheses
-        const l = needsParens(args[0]) ? `\\left(${left}\\right)` : left;
-        const r = needsParens(args[1]) ? `\\left(${right}\\right)` : right;
-        return `${l} \\cdot ${r}`;
-      }
-      case '/':
-        return `\\frac{${left}}{${right}}`;
-      case '^': {
-        const base = needsParens(args[0]) ? `\\left(${left}\\right)` : left;
-        return `${base}^{${right}}`;
-      }
-      case '%':
-        return `${left} \\bmod ${right}`;
-      default:
-        return `${left} ${op} ${right}`;
-    }
-  }
-
-  if (n.type === 'UnaryOperatorNode') {
-    const args = n.args ?? [];
-    const operand = astNodeToLatex(args[0]);
-    return `-${needsParens(args[0]) ? `\\left(${operand}\\right)` : operand}`;
-  }
-
-  if (n.type === 'FunctionNode') {
-    const fn = String(n.fn ?? '');
-    const args = (n.args ?? []).map(astNodeToLatex);
-
-    switch (fn) {
-      case 'sin':
-        return `\\sin\\left(${args[0]}\\right)`;
-      case 'cos':
-        return `\\cos\\left(${args[0]}\\right)`;
-      case 'tan':
-        return `\\tan\\left(${args[0]}\\right)`;
-      case 'asin':
-        return `\\arcsin\\left(${args[0]}\\right)`;
-      case 'acos':
-        return `\\arccos\\left(${args[0]}\\right)`;
-      case 'atan':
-        return `\\arctan\\left(${args[0]}\\right)`;
-      case 'sinh':
-        return `\\sinh\\left(${args[0]}\\right)`;
-      case 'cosh':
-        return `\\cosh\\left(${args[0]}\\right)`;
-      case 'tanh':
-        return `\\tanh\\left(${args[0]}\\right)`;
-      case 'sqrt':
-        return `\\sqrt{${args[0]}}`;
-      case 'cbrt':
-        return `\\sqrt[3]{${args[0]}}`;
-      case 'exp':
-        return `e^{${args[0]}}`;
-      case 'log':
-      case 'ln':
-        return `\\ln\\left(${args[0]}\\right)`;
-      case 'log10':
-        return `\\log_{10}\\left(${args[0]}\\right)`;
-      case 'log2':
-        return `\\log_{2}\\left(${args[0]}\\right)`;
-      case 'abs':
-        return `\\left|${args[0]}\\right|`;
-      case 'ceil':
-        return `\\lceil ${args[0]} \\rceil`;
-      case 'floor':
-        return `\\lfloor ${args[0]} \\rfloor`;
-      case 'factorial':
-        return `${args[0]}!`;
-      default:
-        return `\\operatorname{${fn}}\\left(${args.join(', ')}\\right)`;
-    }
-  }
-
-  return '?';
-}
-
-/** Return true if a node needs parentheses when used as a child of *, ^ */
-function needsParens(node: unknown): boolean {
-  const n = toAstShape(node);
-  if (n?.type !== 'OperatorNode') return false;
-  const op = String(n.op ?? '');
-  return op === '+' || op === '-';
-}
-
 /** Format a Solution (from solve.ts) to a LaTeX string */
 function solutionToLatex(sol: { value: unknown }): string {
   const v = sol.value;
@@ -467,14 +357,13 @@ function validateExpression(raw: string): ValidExpression | null {
 
 /**
  * Identify which integration rule applies to an integrand AST.
- * Returns a description string and a LaTeX representation of the rule.
+ * Returns the rule name, a plain-text explanation and a LaTeX representation of the rule.
  *
  * This inspects the outermost structure of the parsed integrand to name
  * the primary rule the integration engine will apply.
  */
 interface IntegrationRuleInfo {
   readonly ruleName: string;
-  readonly description: string;
   readonly explanation: string;
   readonly latex: string;
 }
@@ -489,7 +378,6 @@ function identifyIntegrationRule(
   // Default fallback
   const fallback: IntegrationRuleInfo = {
     ruleName: 'integration rule',
-    description: 'Apply integration rules',
     explanation:
       'Apply symbolic integration rules: power rule, trigonometric identities, ' +
       'exponential rules, and the fundamental theorem of calculus.',
@@ -503,7 +391,6 @@ function identifyIntegrationRule(
     const k = n.value;
     return {
       ruleName: 'constant rule',
-      description: `Constant rule: \\u222Bk d${varName} = k${varName}`,
       explanation:
         `The integrand is a constant (${String(k)}). By the constant rule, ` +
         `the integral of a constant k is k${varName}.`,
@@ -515,10 +402,9 @@ function identifyIntegrationRule(
   if (n.type === 'SymbolNode' && n.name === varName) {
     return {
       ruleName: 'power rule',
-      description: `Power rule: \\u222B${varName} d${varName} = ${varName}\\u00B2/2`,
       explanation:
         `The integrand is ${varName}, which is ${varName}^1. By the power rule, ` +
-        `\\u222B${varName}^n d${varName} = ${varName}^(n+1)/(n+1), so with n=1 we get ${varName}\\u00B2/2.`,
+        `∫${varName}^n d${varName} = ${varName}^(n+1)/(n+1), so with n=1 we get ${varName}²/2.`,
       latex: `\\int ${varName} \\, d${varName} = \\frac{${varName}^{2}}{2}`,
     };
   }
@@ -543,7 +429,6 @@ function identifyIntegrationRule(
         if (nVal === -1) {
           return {
             ruleName: 'logarithmic rule',
-            description: `Logarithmic rule: \\u222B1/${varName} d${varName} = ln|${varName}|`,
             explanation:
               `The integrand is ${varName}^(-1) = 1/${varName}. This is the special case of the power rule ` +
               `where n = -1, giving ln|${varName}| instead of the usual formula.`,
@@ -552,10 +437,9 @@ function identifyIntegrationRule(
         }
         return {
           ruleName: 'power rule',
-          description: `Power rule: \\u222B${varName}^n d${varName} = ${varName}^(n+1)/(n+1)`,
           explanation:
             `The integrand is ${varName}^${String(nVal)}. By the power rule, ` +
-            `\\u222B${varName}^n d${varName} = ${varName}^(n+1)/(n+1) for n \\u2260 -1.`,
+            `∫${varName}^n d${varName} = ${varName}^(n+1)/(n+1) for n ≠ -1.`,
           latex: `\\int ${varName}^{${String(nVal)}} \\, d${varName} = \\frac{${varName}^{${Number(nVal) + 1}}}{${Number(nVal) + 1}}`,
         };
       }
@@ -570,10 +454,9 @@ function identifyIntegrationRule(
         const a = base.value;
         return {
           ruleName: 'exponential rule',
-          description: `Exponential rule: \\u222B${String(a)}^${varName} d${varName} = ${String(a)}^${varName}/ln(${String(a)})`,
           explanation:
             `The integrand is ${String(a)}^${varName}. By the exponential rule for constant bases, ` +
-            `\\u222Ba^${varName} d${varName} = a^${varName}/ln(a).`,
+            `∫a^${varName} d${varName} = a^${varName}/ln(a).`,
           latex: `\\int ${String(a)}^{${varName}} \\, d${varName} = \\frac{${String(a)}^{${varName}}}{\\ln(${String(a)})}`,
         };
       }
@@ -583,10 +466,9 @@ function identifyIntegrationRule(
     if (op === '+' || op === '-') {
       return {
         ruleName: 'sum/difference rule',
-        description: `Sum/difference rule: integrate each term separately`,
         explanation:
           `The integrand is a ${op === '+' ? 'sum' : 'difference'} of terms. ` +
-          `By linearity of integration, \\u222B(f ${op} g) d${varName} = \\u222Bf d${varName} ${op} \\u222Bg d${varName}. ` +
+          `By linearity of integration, ∫(f ${op} g) d${varName} = ∫f d${varName} ${op} ∫g d${varName}. ` +
           `Each term is integrated independently.`,
         latex: `\\int \\left(${inputExpr}\\right) d${varName}`,
       };
@@ -596,11 +478,10 @@ function identifyIntegrationRule(
     if (op === '*') {
       return {
         ruleName: 'constant multiple / product rule',
-        description: `Product integration: constant factor extraction or integration by parts`,
         explanation:
           `The integrand is a product. If one factor is a constant, it can be pulled outside the integral ` +
-          `(\\u222Bc\\u00B7f d${varName} = c\\u00B7\\u222Bf d${varName}). Otherwise, integration by parts is applied: ` +
-          `\\u222Bu dv = u\\u00B7v - \\u222Bv du, using the LIATE heuristic to choose u and dv.`,
+          `(∫c·f d${varName} = c·∫f d${varName}). Otherwise, integration by parts is applied: ` +
+          `∫u dv = u·v - ∫v du, using the LIATE heuristic to choose u and dv.`,
         latex: `\\int \\left(${inputExpr}\\right) d${varName}`,
       };
     }
@@ -619,10 +500,9 @@ function identifyIntegrationRule(
       ) {
         return {
           ruleName: 'logarithmic rule',
-          description: `Logarithmic rule: \\u222B1/${varName} d${varName} = ln|${varName}|`,
           explanation:
             `The integrand is ${String(num.value)}/${varName}. Factoring out the constant: ` +
-            `${String(num.value)} \\u00B7 \\u222B1/${varName} d${varName} = ${String(num.value)} \\u00B7 ln|${varName}|.`,
+            `${String(num.value)} · ∫1/${varName} d${varName} = ${String(num.value)} · ln|${varName}|.`,
           latex: `\\int \\frac{${String(num.value)}}{${varName}} \\, d${varName} = ${String(num.value)} \\cdot \\ln|${varName}|`,
         };
       }
@@ -640,39 +520,39 @@ function identifyIntegrationRule(
     const trigIntegrals: Record<string, { result: string; explanation: string }> = {
       sin: {
         result: `-\\cos(${varName})`,
-        explanation: `The derivative of -cos(${varName}) is sin(${varName}), so \\u222Bsin(${varName}) d${varName} = -cos(${varName}).`,
+        explanation: `The derivative of -cos(${varName}) is sin(${varName}), so ∫sin(${varName}) d${varName} = -cos(${varName}).`,
       },
       cos: {
         result: `\\sin(${varName})`,
-        explanation: `The derivative of sin(${varName}) is cos(${varName}), so \\u222Bcos(${varName}) d${varName} = sin(${varName}).`,
+        explanation: `The derivative of sin(${varName}) is cos(${varName}), so ∫cos(${varName}) d${varName} = sin(${varName}).`,
       },
       tan: {
         result: `\\ln|\\sec(${varName})|`,
-        explanation: `Using the identity tan = sin/cos and substitution u = cos(${varName}), we get \\u222Btan(${varName}) d${varName} = ln|sec(${varName})|.`,
+        explanation: `Using the identity tan = sin/cos and substitution u = cos(${varName}), we get ∫tan(${varName}) d${varName} = ln|sec(${varName})|.`,
       },
       sec: {
         result: `\\ln|\\sec(${varName}) + \\tan(${varName})|`,
-        explanation: `Multiplying by (sec + tan)/(sec + tan) and substituting: \\u222Bsec(${varName}) d${varName} = ln|sec(${varName}) + tan(${varName})|.`,
+        explanation: `Multiplying by (sec + tan)/(sec + tan) and substituting: ∫sec(${varName}) d${varName} = ln|sec(${varName}) + tan(${varName})|.`,
       },
       csc: {
         result: `-\\ln|\\csc(${varName}) + \\cot(${varName})|`,
-        explanation: `Multiplying by (csc + cot)/(csc + cot) and substituting: \\u222Bcsc(${varName}) d${varName} = -ln|csc(${varName}) + cot(${varName})|.`,
+        explanation: `Multiplying by (csc + cot)/(csc + cot) and substituting: ∫csc(${varName}) d${varName} = -ln|csc(${varName}) + cot(${varName})|.`,
       },
       cot: {
         result: `\\ln|\\sin(${varName})|`,
-        explanation: `Using the identity cot = cos/sin and substitution u = sin(${varName}): \\u222Bcot(${varName}) d${varName} = ln|sin(${varName})|.`,
+        explanation: `Using the identity cot = cos/sin and substitution u = sin(${varName}): ∫cot(${varName}) d${varName} = ln|sin(${varName})|.`,
       },
       sinh: {
         result: `\\cosh(${varName})`,
-        explanation: `The derivative of cosh(${varName}) is sinh(${varName}), so \\u222Bsinh(${varName}) d${varName} = cosh(${varName}).`,
+        explanation: `The derivative of cosh(${varName}) is sinh(${varName}), so ∫sinh(${varName}) d${varName} = cosh(${varName}).`,
       },
       cosh: {
         result: `\\sinh(${varName})`,
-        explanation: `The derivative of sinh(${varName}) is cosh(${varName}), so \\u222Bcosh(${varName}) d${varName} = sinh(${varName}).`,
+        explanation: `The derivative of sinh(${varName}) is cosh(${varName}), so ∫cosh(${varName}) d${varName} = sinh(${varName}).`,
       },
       tanh: {
         result: `\\ln(\\cosh(${varName}))`,
-        explanation: `Using substitution u = cosh(${varName}): \\u222Btanh(${varName}) d${varName} = ln(cosh(${varName})).`,
+        explanation: `Using substitution u = cosh(${varName}): ∫tanh(${varName}) d${varName} = ln(cosh(${varName})).`,
       },
     };
 
@@ -682,7 +562,6 @@ function identifyIntegrationRule(
       const fnLatex = fn.length > 1 ? `\\${fn}` : fn;
       return {
         ruleName: `${fn} integral`,
-        description: `Trigonometric integral: \\u222B${fn}(${varName}) d${varName} = ${info.result.replace(/\\/g, '')}`,
         explanation: info.explanation,
         latex: `\\int ${fnLatex}\\left(${varName}\\right) d${varName} = ${info.result}`,
       };
@@ -692,10 +571,9 @@ function identifyIntegrationRule(
     if (fn === 'exp' && isSimpleVar) {
       return {
         ruleName: 'exponential rule',
-        description: `Exponential rule: \\u222Be^${varName} d${varName} = e^${varName}`,
         explanation:
           `The exponential function e^${varName} is its own antiderivative: ` +
-          `\\u222Be^${varName} d${varName} = e^${varName}.`,
+          `∫e^${varName} d${varName} = e^${varName}.`,
         latex: `\\int e^{${varName}} \\, d${varName} = e^{${varName}}`,
       };
     }
@@ -704,10 +582,9 @@ function identifyIntegrationRule(
     if ((fn === 'log' || fn === 'ln') && isSimpleVar) {
       return {
         ruleName: 'logarithm integral',
-        description: `Logarithm integral: \\u222Bln(${varName}) d${varName} = ${varName}\\u00B7ln(${varName}) - ${varName}`,
         explanation:
           `Using integration by parts with u = ln(${varName}) and dv = d${varName}: ` +
-          `\\u222Bln(${varName}) d${varName} = ${varName}\\u00B7ln(${varName}) - ${varName}.`,
+          `∫ln(${varName}) d${varName} = ${varName}·ln(${varName}) - ${varName}.`,
         latex: `\\int \\ln(${varName}) \\, d${varName} = ${varName} \\cdot \\ln(${varName}) - ${varName}`,
       };
     }
@@ -733,7 +610,6 @@ function identifyIntegrationRule(
       const info = invInfo;
       return {
         ruleName: `${fn} integral`,
-        description: `Inverse trig integral: \\u222B${fn}(${varName}) d${varName}`,
         explanation: info.explanation,
         latex: `\\int \\operatorname{${fn}}(${varName}) \\, d${varName} = ${info.result}`,
       };
@@ -743,10 +619,9 @@ function identifyIntegrationRule(
     if (fn === 'sqrt' && isSimpleVar) {
       return {
         ruleName: 'power rule',
-        description: `Power rule: \\u221A${varName} = ${varName}^(1/2)`,
         explanation:
-          `Rewrite \\u221A${varName} as ${varName}^(1/2) and apply the power rule: ` +
-          `\\u222B${varName}^(1/2) d${varName} = ${varName}^(3/2)/(3/2) = (2/3)${varName}^(3/2).`,
+          `Rewrite √${varName} as ${varName}^(1/2) and apply the power rule: ` +
+          `∫${varName}^(1/2) d${varName} = ${varName}^(3/2)/(3/2) = (2/3)${varName}^(3/2).`,
         latex: `\\int \\sqrt{${varName}} \\, d${varName} = \\frac{2}{3} ${varName}^{3/2}`,
       };
     }
@@ -796,17 +671,25 @@ interface EngineSolutionStep {
   readonly latex?: string;
   readonly ruleId?: string;
   readonly params?: Readonly<Record<string, string | number>>;
-  readonly to: unknown;
+  readonly to: ExpressionNode;
 }
+
+/** The engine's precedence-aware AST → LaTeX converter (`astToLatex`). */
+type ToLatex = (node: ExpressionNode) => string;
 
 /**
  * Localize one engine step: steps tagged with a `ruleId` whose translation
  * exists resolve through `solver.stepRules.<ruleId>.{title,detail}` with the
  * engine's plain-value params; untagged steps (derivative/integral/simplify
- * modes) keep the engine's English text.
+ * modes) keep the engine's English text. A step without LaTeX renders its
+ * `to` node through `toLatex`.
  */
-function localizeStep(step: EngineSolutionStep, t: SolverTranslator): RenderedStep {
-  const latex = step.latex ?? astNodeToLatex(step.to);
+function localizeStep(
+  step: EngineSolutionStep,
+  t: SolverTranslator,
+  toLatex: ToLatex,
+): RenderedStep {
+  const latex = step.latex ?? toLatex(step.to);
   const base = {
     stepNumber: step.stepNumber,
     operation: step.operation,
@@ -1282,9 +1165,8 @@ export function SolverPanel() {
    * Core computation: dynamically imports the math-engine and builds
    * a RenderedSolution from the StepSolution returned by the solver.
    *
-   * Integration is handled via the dedicated `integrate()` function since
-   * the StepSolver's Integral case falls through to simplification. We build
-   * synthetic steps for it to give the user meaningful feedback.
+   * Integration calls `integrate()` directly and builds its steps here,
+   * naming the rule from the panel's own `identifyIntegrationRule`.
    */
   const handleSolve = useCallback(() => {
     const validated = validateExpression(input);
@@ -1301,6 +1183,7 @@ export function SolverPanel() {
         // Dynamic import — keeps math-engine out of the initial bundle
         const symbolic = await import('@nextcalc/math-engine/symbolic');
         const { solveWithSteps, ProblemType } = symbolic;
+        const astToLatex: ToLatex = (node) => symbolic.astToLatex(node);
 
         if (mode === 'limit') {
           const point = parseLimitPoint(limitPoint);
@@ -1315,7 +1198,7 @@ export function SolverPanel() {
           });
           const elapsed = performance.now() - startTime;
 
-          const renderedSteps = stepSolution.steps.map((s) => localizeStep(s, t));
+          const renderedSteps = stepSolution.steps.map((s) => localizeStep(s, t, astToLatex));
           // The final step's LaTeX is the full "lim … = value" statement —
           // limit values ('infinity'/'DNE') must not flow through the numeric
           // answer formatter.
@@ -1332,12 +1215,11 @@ export function SolverPanel() {
         }
 
         if (mode === 'integral') {
-          // Handle integration directly — StepSolver does not have a full
-          // integration path yet, so we call integrate() and build steps manually.
+          // Integration: call integrate() and build the rule steps here.
           const { integrate, astToString } = symbolic;
           const { parse: parseMath } = await import('@nextcalc/math-engine/parser');
           const antiderivative = integrate(validated, varName);
-          const resultLatex = astNodeToLatex(antiderivative);
+          const resultLatex = astToLatex(antiderivative);
           const resultStr = astToString(antiderivative);
           const elapsed = performance.now() - startTime;
 
@@ -1399,15 +1281,17 @@ export function SolverPanel() {
         };
 
         const problemInput = buildProblemInput(validated, mode, varName);
-        const stepSolution = solveWithSteps(problemInput, typeMap[mode]);
+        const stepSolution = solveWithSteps(problemInput, typeMap[mode], { variable: varName });
         const elapsed = performance.now() - startTime;
 
         // Map SolutionStep[] → RenderedStep[] — ruleId-tagged steps localize,
         // untagged steps keep the engine's English text.
-        const renderedSteps: RenderedStep[] = stepSolution.steps.map((s) => localizeStep(s, t));
+        const renderedSteps: RenderedStep[] = stepSolution.steps.map((s) =>
+          localizeStep(s, t, astToLatex),
+        );
 
         // Build final answer LaTeX
-        const finalLatex = buildFinalLatex(stepSolution.answer, varName);
+        const finalLatex = buildFinalLatex(stepSolution.answer, varName, astToLatex);
 
         // Raw parseable expression for the "Check my work" panel.
         // For equations the canonical must be the actual solved root — a
@@ -1726,8 +1610,8 @@ export function SolverPanel() {
 
 /**
  * Adapts the raw user input string for the StepSolver based on mode.
- * For derivative/integral, the solver needs "d/dx" or "integrate" prefix
- * so the auto-detect works correctly.
+ * A derivative carries its "d/dV" prefix so the problem text states the
+ * variable; the variable is also passed explicitly as `{ variable }`.
  */
 function buildProblemInput(
   expr: ValidExpression,
@@ -1742,10 +1626,9 @@ function buildProblemInput(
       // simplification uses the expression directly
       return expr;
     case 'derivative':
-      // step-solver detects "d/dx" prefix
       return `d/d${variable} ${expr}`;
     case 'integral':
-      // step-solver detects "integrate" prefix
+      // integrals are handled by integrate() before this function is reached
       return `integrate ${expr}`;
     case 'limit':
       // limits are handled by limitWithSteps before this function is reached
@@ -1757,7 +1640,7 @@ function buildProblemInput(
  * Converts the `answer` field from a StepSolution into a display LaTeX string.
  * The answer can be an ExpressionNode, a number, or an array of Solutions.
  */
-function buildFinalLatex(answer: unknown, variable: VariableName): string {
+function buildFinalLatex(answer: unknown, variable: VariableName, toLatex: ToLatex): string {
   if (answer === null || answer === undefined) return '\\text{No answer}';
 
   // Array of solutions from equation solver
@@ -1782,9 +1665,9 @@ function buildFinalLatex(answer: unknown, variable: VariableName): string {
     return answer.toFixed(10).replace(/\.?0+$/, '');
   }
 
-  // ExpressionNode — convert via the LaTeX visitor
-  if (typeof answer === 'object' && '_brand' in (answer as object)) {
-    return astNodeToLatex(answer);
+  // ExpressionNode — convert through the engine's LaTeX converter
+  if (typeof answer === 'object' && '_brand' in answer) {
+    return toLatex(answer as ExpressionNode);
   }
 
   return String(answer);

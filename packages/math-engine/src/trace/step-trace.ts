@@ -94,7 +94,6 @@ export const RULE_IDS = [
   // — internal bookkeeping (never displayed; filtered by curateTrace) —
   'limit.lhopitalIterationCheck',
   'limit.seriesTermProbe',
-  'simplify.rewrite',
 ] as const;
 
 /** String-literal union of every emittable rule id. */
@@ -138,7 +137,6 @@ export class TraceCollector {
 const INTERNAL_RULES: ReadonlySet<TraceRuleId> = new Set<TraceRuleId>([
   'limit.lhopitalIterationCheck',
   'limit.seriesTermProbe',
-  'simplify.rewrite',
 ]);
 
 /**
@@ -161,14 +159,10 @@ const TRANSFORM_RULES: ReadonlySet<TraceRuleId> = new Set<TraceRuleId>([
   'rational.multiplyLcd',
   'limit.simplify',
   'limit.lhopitalDifferentiate',
-  'simplify.rewrite',
 ]);
 
 /** Consecutive runs of these rules collapse into a single merged step. */
-const MERGEABLE_RULES: ReadonlySet<TraceRuleId> = new Set<TraceRuleId>([
-  'limit.simplify',
-  'simplify.rewrite',
-]);
+const MERGEABLE_RULES: ReadonlySet<TraceRuleId> = new Set<TraceRuleId>(['limit.simplify']);
 
 /**
  * Reduce a raw trace to textbook-shaped steps:
@@ -200,9 +194,23 @@ export function curateTrace(steps: readonly TraceStep[]): TraceStep[] {
 /**
  * Compact decimal formatting for trace params — no trailing zeros, never
  * LaTeX. Shared by the solver and limits emitters.
+ *
+ * - |n| ≥ 1: up to six decimals (`2.5`, `123.456789`)
+ * - 1e-6 ≤ |n| < 1: six significant digits (`0.333333`, `0.0000123`)
+ * - non-zero |n| < 1e-6 and |n| ≥ 1e21: plain scientific notation with six
+ *   significant digits (`1×10^-7`, `-2.5×10^22`), so tiny values never read as 0
+ * - zero is always `0`, never `-0`
  */
 export function formatTraceNumber(n: number): string {
   if (!Number.isFinite(n)) return n > 0 ? '∞' : n < 0 ? '-∞' : 'NaN';
+  if (n === 0) return '0';
+
+  const magnitude = Math.abs(n);
+  if (magnitude < 1e-6 || magnitude >= 1e21) {
+    const [mantissa = '', exponent = ''] = n.toExponential(5).split('e');
+    return `${mantissa.replace(/\.?0+$/, '')}×10^${exponent.replace('+', '')}`;
+  }
   if (Number.isInteger(n)) return String(n);
+  if (magnitude < 1) return String(Number(n.toPrecision(6)));
   return n.toFixed(6).replace(/\.?0+$/, '');
 }

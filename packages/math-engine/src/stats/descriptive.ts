@@ -22,10 +22,58 @@ function validateData(data: number[], operationName: string): void {
 }
 
 /**
+ * Power-of-two scale for the overflow retry in {@link preciseSum} and
+ * {@link mean}: multiplying by it is exact, and it keeps partial sums of
+ * finite doubles below `Number.MAX_VALUE` for any realistic array length.
+ */
+const OVERFLOW_SCALE = 2 ** -64;
+
+/**
+ * Neumaier's improved Kahan-Babuska summation of `values[i] * scale`.
+ *
+ * Unlike plain Kahan, the compensation also captures the low-order bits of
+ * the running total when an addend is larger than it, so
+ * `[1e100, 1, -1e100]` sums to 1 instead of 0.
+ */
+function neumaierSum(values: readonly number[], scale: number): number {
+  let total = 0;
+  let compensation = 0;
+  for (const raw of values) {
+    const value = raw * scale;
+    const next = total + value;
+    compensation +=
+      Math.abs(total) >= Math.abs(value) ? total - next + value : value - next + total;
+    total = next;
+  }
+  return total + compensation;
+}
+
+/**
+ * Accurate floating-point sum of finite values.
+ *
+ * Uses the exact `Math.sumPrecise` (ES2026) when the engine provides it and
+ * otherwise Neumaier summation. When the compensated sum overflows although
+ * every term is finite, the terms are summed again scaled by an exact power of
+ * two, so the result is `±Infinity` only when the true sum overflows.
+ *
+ * @param values - Finite numbers to add
+ * @returns The sum
+ */
+export function preciseSum(values: readonly number[]): number {
+  if (typeof Math.sumPrecise === 'function') {
+    return Math.sumPrecise(values);
+  }
+  const total = neumaierSum(values, 1);
+  if (Number.isFinite(total)) return total;
+  return neumaierSum(values, OVERFLOW_SCALE) / OVERFLOW_SCALE;
+}
+
+/**
  * Calculates the arithmetic mean (average) of a dataset.
  *
- * The mean is computed using Kahan summation algorithm for improved numerical stability
- * when dealing with large datasets or values with significant magnitude differences.
+ * The sum is computed with {@link preciseSum}. When that sum overflows although
+ * the mean is representable, the mean is formed from the sum of the terms
+ * scaled by an exact power of two, so `mean([1e308, 1e308])` is 1e308.
  *
  * @param data - Array of numbers
  * @returns The arithmetic mean
@@ -38,18 +86,9 @@ function validateData(data: number[], operationName: string): void {
 export function mean(data: number[]): number {
   validateData(data, 'mean');
 
-  // Use Kahan summation for numerical stability
-  let sum = 0;
-  let compensation = 0;
-
-  for (const value of data) {
-    const y = value - compensation;
-    const temp = sum + y;
-    compensation = temp - sum - y;
-    sum = temp;
-  }
-
-  return sum / data.length;
+  const total = preciseSum(data);
+  if (Number.isFinite(total)) return total / data.length;
+  return preciseSum(data.map((value) => value * OVERFLOW_SCALE)) / data.length / OVERFLOW_SCALE;
 }
 
 /**
@@ -162,17 +201,8 @@ export function variance(data: number[], sample = true): number {
   const avg = mean(data);
   const n = sample ? data.length - 1 : data.length;
 
-  // Two-pass algorithm for better numerical stability
-  let sumSquaredDiff = 0;
-  let compensation = 0;
-
-  for (const value of data) {
-    const diff = value - avg;
-    const y = diff * diff - compensation;
-    const temp = sumSquaredDiff + y;
-    compensation = temp - sumSquaredDiff - y;
-    sumSquaredDiff = temp;
-  }
+  // Two-pass algorithm: squared deviations from the mean, summed accurately
+  const sumSquaredDiff = preciseSum(data.map((value) => (value - avg) ** 2));
 
   return sumSquaredDiff / n;
 }
@@ -259,8 +289,9 @@ export interface QuartileResult {
 /**
  * Calculates quartiles and interquartile range of a dataset.
  *
- * Uses the inclusive method (also known as Method 3) for computing quartiles,
- * which includes the median in both halves when computing Q1 and Q3 for odd-length datasets.
+ * Uses linear interpolation between order statistics (Hyndman-Fan type 7, the
+ * default of R and Excel's QUARTILE.INC): the p-th quantile sits at sorted
+ * index (n - 1) * p. Q2 is therefore the median.
  *
  * @param data - Array of numbers
  * @returns Object containing Q1, Q2 (median), Q3, and IQR
@@ -268,7 +299,7 @@ export interface QuartileResult {
  *
  * @example
  * quartiles([1, 2, 3, 4, 5, 6, 7, 8, 9])
- * // { q1: 2.5, q2: 5, q3: 7.5, iqr: 5 }
+ * // { q1: 3, q2: 5, q3: 7, iqr: 4 }
  */
 export function quartiles(data: number[]): QuartileResult {
   validateData(data, 'quartiles');
@@ -276,10 +307,7 @@ export function quartiles(data: number[]): QuartileResult {
   // Sort a copy to avoid mutating original
   const sorted = [...data].sort((a, b) => a - b);
 
-  // Q2 is the median
-  const q2 = median(sorted);
-
-  // Helper function to calculate percentile
+  // Linear-interpolation percentile on the sorted copy
   const percentile = (arr: number[], p: number): number => {
     const index = (arr.length - 1) * p;
     const lower = Math.floor(index);
@@ -295,6 +323,8 @@ export function quartiles(data: number[]): QuartileResult {
   };
 
   const q1 = percentile(sorted, 0.25);
+  // At p = 0.5 the interpolation equals the median for odd and even lengths
+  const q2 = percentile(sorted, 0.5);
   const q3 = percentile(sorted, 0.75);
 
   return {
@@ -306,7 +336,7 @@ export function quartiles(data: number[]): QuartileResult {
 }
 
 /**
- * Calculates the sum of an array of numbers using Kahan summation for numerical stability.
+ * Calculates the sum of an array of numbers with {@link preciseSum}.
  *
  * @param data - Array of numbers
  * @returns The sum of all values
@@ -322,18 +352,7 @@ export function sum(data: number[]): number {
     throw new Error('sum: Data array contains invalid values (NaN or Infinity)');
   }
 
-  // Kahan summation
-  let total = 0;
-  let compensation = 0;
-
-  for (const value of data) {
-    const y = value - compensation;
-    const temp = total + y;
-    compensation = temp - total - y;
-    total = temp;
-  }
-
-  return total;
+  return preciseSum(data);
 }
 
 /**

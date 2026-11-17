@@ -34,4 +34,17 @@ test.describe('Problems Page', () => {
     const count = await topicTags.count();
     expect(count).toBeGreaterThanOrEqual(1);
   });
+
+  test('selecting a problem card opens its detail page', async ({ page }) => {
+    const card = page.getByRole('article').first();
+    await expect(card).toBeVisible({ timeout: 10000 });
+    const title = (await card.locator('[data-slot="card-title"]').textContent())?.trim() ?? '';
+    expect(title).not.toBe('');
+    await card.click();
+
+    await expect(page).toHaveURL(/\/problems\/[^/]+$/, { timeout: 10000 });
+    await expect(page.getByRole('heading', { name: title, exact: true }).first()).toBeVisible({
+      timeout: 10000,
+    });
+  });
 });

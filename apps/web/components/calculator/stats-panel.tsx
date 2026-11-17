@@ -80,27 +80,38 @@ const EXAMPLE_DATASETS = {
 } as const;
 
 /**
- * Parse comma or space-separated numbers from string
+ * Result of parsing a free-form list of numbers.
  */
-function parseNumbers(input: string): number[] {
-  return input
-    .split(/[\s,;]+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0)
-    .map((s) => parseFloat(s))
-    .filter((n) => !Number.isNaN(n));
+interface ParsedNumbers {
+  values: number[];
+  /** Tokens that are not finite numbers, in input order. */
+  rejected: string[];
 }
 
 /**
- * Parse multi-line numbers (one per line)
+ * Parse numbers separated by whitespace (including newlines and tabs), commas
+ * or semicolons. Every token must be a finite number; the others are reported
+ * in `rejected` instead of being dropped silently.
  */
-function parseMultilineNumbers(input: string): number[] {
-  return input
-    .split('\n')
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0)
-    .map((s) => parseFloat(s))
-    .filter((n) => !Number.isNaN(n));
+function parseNumbers(input: string): ParsedNumbers {
+  const values: number[] = [];
+  const rejected: string[] = [];
+  for (const token of input.split(/[\s,;]+/)) {
+    if (token.length === 0) continue;
+    const n = Number(token);
+    if (Number.isFinite(n)) values.push(n);
+    else rejected.push(token);
+  }
+  return { values, rejected };
+}
+
+/**
+ * Describe rejected tokens for an error message.
+ */
+function describeRejected(rejected: string[]): string {
+  const shown = rejected.slice(0, 3).join(', ');
+  const more = rejected.length > 3 ? ', \u2026' : '';
+  return `${rejected.length} value${rejected.length === 1 ? '' : 's'} could not be read as numbers (${shown}${more})`;
 }
 
 /**
@@ -215,7 +226,9 @@ function StatCard({ label, value, accent, onCopy, copied }: StatCardProps) {
 
 /**
  * Box plot visualization using SVG with OKLCH palette colors.
- * Keyboard accessible via role="img" and aria-label.
+ * The svg is a single image whose aria-label states every plotted value; the
+ * transparent hover targets only drive the pointer tooltip and carry no role,
+ * label or tab stop.
  */
 interface BoxPlotProps {
   stats: Pick<DescriptiveStats, 'min' | 'max' | 'q1' | 'q2' | 'q3' | 'iqr'>;
@@ -319,7 +332,7 @@ function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
           ry="5"
         />
         {/* Invisible hit target for box body (IQR hover) */}
-        {/* biome-ignore lint/a11y/useSemanticElements: SVG <rect> cannot be replaced with <button>; role="button" is valid SVG-ARIA */}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer-only tooltip target; every value is also in the svg label and the stat cards */}
         <rect
           x={scale(q1)}
           y={midY - 18}
@@ -327,9 +340,6 @@ function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
           height={36}
           fill="transparent"
           className="cursor-pointer"
-          role="button"
-          tabIndex={0}
-          aria-label={`IQR: ${formatNumber(iqr)}`}
           onMouseEnter={handleMouseEnter('IQR', iqr)}
           onMouseMove={handleMouseMove}
           onMouseLeave={handleMouseLeave}
@@ -346,7 +356,7 @@ function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
           strokeLinecap="round"
         />
         {/* Invisible hit target for median */}
-        {/* biome-ignore lint/a11y/useSemanticElements: SVG <line> cannot be replaced with <button>; role="button" is valid SVG-ARIA */}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer-only tooltip target; every value is also in the svg label and the stat cards */}
         <line
           x1={scale(q2)}
           y1={midY - 18}
@@ -355,9 +365,6 @@ function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
           stroke="transparent"
           strokeWidth={hitTargetWidth}
           className="cursor-pointer"
-          role="button"
-          tabIndex={0}
-          aria-label={`Median: ${formatNumber(q2)}`}
           onMouseEnter={handleMouseEnter('Median (Q2)', q2)}
           onMouseMove={handleMouseMove}
           onMouseLeave={handleMouseLeave}
@@ -374,7 +381,7 @@ function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
           strokeLinecap="round"
         />
         {/* Invisible hit target for min cap */}
-        {/* biome-ignore lint/a11y/useSemanticElements: SVG <line> cannot be replaced with <button>; role="button" is valid SVG-ARIA */}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer-only tooltip target; every value is also in the svg label and the stat cards */}
         <line
           x1={scale(min)}
           y1={midY - 15}
@@ -383,9 +390,6 @@ function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
           stroke="transparent"
           strokeWidth={hitTargetWidth}
           className="cursor-pointer"
-          role="button"
-          tabIndex={0}
-          aria-label={`Min: ${formatNumber(min)}`}
           onMouseEnter={handleMouseEnter('Min', min)}
           onMouseMove={handleMouseMove}
           onMouseLeave={handleMouseLeave}
@@ -402,7 +406,7 @@ function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
           strokeLinecap="round"
         />
         {/* Invisible hit target for max cap */}
-        {/* biome-ignore lint/a11y/useSemanticElements: SVG <line> cannot be replaced with <button>; role="button" is valid SVG-ARIA */}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer-only tooltip target; every value is also in the svg label and the stat cards */}
         <line
           x1={scale(max)}
           y1={midY - 15}
@@ -411,16 +415,13 @@ function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
           stroke="transparent"
           strokeWidth={hitTargetWidth}
           className="cursor-pointer"
-          role="button"
-          tabIndex={0}
-          aria-label={`Max: ${formatNumber(max)}`}
           onMouseEnter={handleMouseEnter('Max', max)}
           onMouseMove={handleMouseMove}
           onMouseLeave={handleMouseLeave}
         />
 
         {/* Q1 edge — invisible hit target on left edge of box */}
-        {/* biome-ignore lint/a11y/useSemanticElements: SVG <line> cannot be replaced with <button>; role="button" is valid SVG-ARIA */}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer-only tooltip target; every value is also in the svg label and the stat cards */}
         <line
           x1={scale(q1)}
           y1={midY - 18}
@@ -429,16 +430,13 @@ function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
           stroke="transparent"
           strokeWidth={hitTargetWidth}
           className="cursor-pointer"
-          role="button"
-          tabIndex={0}
-          aria-label={`Q1 (25th percentile): ${formatNumber(q1)}`}
           onMouseEnter={handleMouseEnter('Q1 (25th percentile)', q1)}
           onMouseMove={handleMouseMove}
           onMouseLeave={handleMouseLeave}
         />
 
         {/* Q3 edge — invisible hit target on right edge of box */}
-        {/* biome-ignore lint/a11y/useSemanticElements: SVG <line> cannot be replaced with <button>; role="button" is valid SVG-ARIA */}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer-only tooltip target; every value is also in the svg label and the stat cards */}
         <line
           x1={scale(q3)}
           y1={midY - 18}
@@ -447,9 +445,6 @@ function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
           stroke="transparent"
           strokeWidth={hitTargetWidth}
           className="cursor-pointer"
-          role="button"
-          tabIndex={0}
-          aria-label={`Q3 (75th percentile): ${formatNumber(q3)}`}
           onMouseEnter={handleMouseEnter('Q3 (75th percentile)', q3)}
           onMouseMove={handleMouseMove}
           onMouseLeave={handleMouseLeave}
@@ -650,7 +645,7 @@ export function StatsPanel() {
   );
   const [polynomialDegree, setPolynomialDegree] = useState(2);
   const [predictionInput, setPredictionInput] = useState('');
-  const [predictionResult, setPredictionResult] = useState<number | null>(null);
+  const [predictionX, setPredictionX] = useState<number | null>(null);
 
   // UI state
   const [error, setError] = useState<string | null>(null);
@@ -706,12 +701,16 @@ export function StatsPanel() {
   /**
    * Calculate regression analysis
    */
-  const regressionResult = useMemo<RegressionResult | null>(() => {
-    if (!statsModule || xData.length === 0 || yData.length === 0) return null;
+  const regressionOutcome = useMemo<{
+    result: RegressionResult | null;
+    error: string | null;
+  }>(() => {
+    if (!statsModule || xData.length === 0 || yData.length === 0) {
+      return { result: null, error: null };
+    }
 
     if (xData.length !== yData.length) {
-      setError('X and Y data must have the same length');
-      return null;
+      return { result: null, error: 'X and Y data must have the same length' };
     }
 
     try {
@@ -749,18 +748,63 @@ export function StatsPanel() {
       const correlation = statsModule.correlation(xData, yData);
 
       return {
-        type: regressionType,
-        equation,
-        coefficients: coeffs,
-        r2,
-        quality: getRegressionQuality(r2),
-        correlation,
+        result: {
+          type: regressionType,
+          equation,
+          coefficients: coeffs,
+          r2,
+          quality: getRegressionQuality(r2),
+          correlation,
+        },
+        error: null,
       };
     } catch (err) {
-      setError(`Regression error: ${err instanceof Error ? err.message : String(err)}`);
-      return null;
+      return {
+        result: null,
+        error: `Regression error: ${err instanceof Error ? err.message : String(err)}`,
+      };
     }
   }, [statsModule, xData, yData, regressionType, polynomialDegree]);
+  const regressionResult = regressionOutcome.result;
+
+  /**
+   * Prediction for the committed X value, derived from the current regression so
+   * that changing the type, degree or data never leaves a stale value on screen.
+   */
+  const predictionOutcome = useMemo<{ value: number | null; error: string | null }>(() => {
+    if (!statsModule || !regressionResult || predictionX === null) {
+      return { value: null, error: null };
+    }
+
+    try {
+      let regression: Parameters<typeof statsModule.predict>[0] | undefined;
+      if (regressionType === 'linear') {
+        regression = statsModule.linearRegression(xData, yData);
+      } else if (regressionType === 'polynomial') {
+        regression = statsModule.polynomialRegression(xData, yData, polynomialDegree);
+      } else if (regressionType === 'exponential') {
+        regression = statsModule.exponentialRegression(xData, yData);
+      }
+
+      if (!regression) {
+        return { value: null, error: 'Unable to compute a regression for this prediction' };
+      }
+      const predicted = statsModule.predict(regression, predictionX);
+      return {
+        value: typeof predicted === 'number' ? predicted : (predicted[0] ?? null),
+        error: null,
+      };
+    } catch (err) {
+      return {
+        value: null,
+        error: `Prediction error: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+  }, [statsModule, regressionResult, predictionX, regressionType, xData, yData, polynomialDegree]);
+  const predictionResult = predictionOutcome.value;
+
+  // Errors raised by user actions take precedence over errors derived from the data.
+  const displayedError = error ?? regressionOutcome.error ?? predictionOutcome.error;
 
   /**
    * Handle data input processing
@@ -768,16 +812,19 @@ export function StatsPanel() {
   const handleProcessData = () => {
     startTransition(() => {
       setError(null);
-      const parsed =
-        inputMode === 'manual' ? parseNumbers(dataInput) : parseMultilineNumbers(dataInput);
+      const { values, rejected } = parseNumbers(dataInput);
+      if (rejected.length > 0) {
+        setError(`Invalid data: ${describeRejected(rejected)}`);
+        return;
+      }
 
-      const validated = validateDataset(parsed);
+      const validated = validateDataset(values);
       if (!validated) {
         setError('Invalid data: Please enter valid numbers');
         return;
       }
 
-      setData(parsed);
+      setData(values);
     });
   };
 
@@ -787,8 +834,14 @@ export function StatsPanel() {
   const handleProcessRegressionData = () => {
     startTransition(() => {
       setError(null);
-      const parsedX = parseNumbers(xInput);
-      const parsedY = parseNumbers(yInput);
+      const { values: parsedX, rejected: rejectedX } = parseNumbers(xInput);
+      const { values: parsedY, rejected: rejectedY } = parseNumbers(yInput);
+
+      const rejected = [...rejectedX, ...rejectedY];
+      if (rejected.length > 0) {
+        setError(`Invalid data: ${describeRejected(rejected)}`);
+        return;
+      }
 
       if (parsedX.length === 0 || parsedY.length === 0) {
         setError('Please enter valid X and Y data');
@@ -821,32 +874,14 @@ export function StatsPanel() {
   const handlePredict = () => {
     if (!statsModule || !regressionResult) return;
 
-    const xValue = parseFloat(predictionInput);
-    if (Number.isNaN(xValue)) {
+    const xValue = Number(predictionInput.trim());
+    if (predictionInput.trim() === '' || !Number.isFinite(xValue)) {
       setError('Invalid prediction input');
       return;
     }
 
-    try {
-      let regression: Parameters<typeof statsModule.predict>[0] | undefined;
-      if (regressionType === 'linear') {
-        regression = statsModule.linearRegression(xData, yData);
-      } else if (regressionType === 'polynomial') {
-        regression = statsModule.polynomialRegression(xData, yData, polynomialDegree);
-      } else if (regressionType === 'exponential') {
-        regression = statsModule.exponentialRegression(xData, yData);
-      }
-
-      if (!regression) {
-        setError('Unable to compute a regression for this prediction');
-        return;
-      }
-      const predicted = statsModule.predict(regression, xValue);
-      setPredictionResult(typeof predicted === 'number' ? predicted : (predicted[0] ?? null));
-      setError(null);
-    } catch (err) {
-      setError(`Prediction error: ${err instanceof Error ? err.message : String(err)}`);
-    }
+    setPredictionX(xValue);
+    setError(null);
   };
 
   /**
@@ -925,7 +960,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
     setXData([]);
     setYData([]);
     setPredictionInput('');
-    setPredictionResult(null);
+    setPredictionX(null);
     setError(null);
   };
 
@@ -988,22 +1023,24 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
 
       <CardContent className="space-y-6 pb-8">
         {/* Error Display */}
-        {error && (
+        {displayedError && (
           <Alert
             variant="destructive"
             className="flex items-start gap-2 border-destructive/40 bg-destructive/8"
           >
             <AlertCircle className="size-5 mt-0.5 shrink-0 text-destructive" aria-hidden="true" />
-            <div className="flex-1 text-destructive text-sm">{error}</div>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-6 shrink-0 hover:bg-destructive/15 text-destructive"
-              onClick={() => setError(null)}
-              aria-label="Dismiss error"
-            >
-              <X className="size-4" aria-hidden="true" />
-            </Button>
+            <div className="flex-1 text-destructive text-sm">{displayedError}</div>
+            {error !== null && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-6 shrink-0 hover:bg-destructive/15 text-destructive"
+                onClick={() => setError(null)}
+                aria-label="Dismiss error"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </Button>
+            )}
           </Alert>
         )}
 
@@ -1049,7 +1086,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
 
             <TabsContent value="paste" className="space-y-2 mt-3">
               <Textarea
-                placeholder="Paste data (one value per line)"
+                placeholder="Paste data (one value per line, or separated by tabs, commas, semicolons)"
                 value={dataInput}
                 onChange={(e) => setDataInput(e.target.value)}
                 className="min-h-[120px] font-mono"

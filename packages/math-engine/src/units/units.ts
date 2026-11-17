@@ -9,6 +9,8 @@ import {
   DimensionalError,
   dimensionsEqual,
   divideDimensions,
+  formatDimension,
+  isDimensionless,
   multiplyDimensions,
   powerDimension,
   SI_BASE_DIMENSIONS,
@@ -22,7 +24,27 @@ export interface UnitDefinition {
   readonly symbol: string;
   readonly dimension: Dimension;
   readonly toSI: number; // Conversion factor to SI base unit
-  readonly offset?: number; // For temperature conversions
+  /**
+   * Zero-point offset in SI units for offset scales (°C, °F): value_SI = value × toSI + offset.
+   * Such a unit denotes a point on a scale, so it takes part only in conversion, never in
+   * arithmetic or compound units.
+   */
+  readonly offset?: number;
+}
+
+/**
+ * Thrown when arithmetic is attempted on a quantity in an offset-scale unit (°C, °F).
+ * Its value is a point on a shifted scale, not a magnitude, so products and sums with it
+ * have no physical meaning; express the magnitude or increment in kelvin instead.
+ */
+export class OffsetUnitError extends Error {
+  constructor(
+    message: string,
+    public readonly unit: UnitDefinition,
+  ) {
+    super(`${message}: ${unit.symbol} is an offset-scale unit; use kelvin for this operand`);
+    this.name = 'OffsetUnitError';
+  }
 }
 
 /**
@@ -188,12 +210,13 @@ export const TEMPERATURE_UNITS: Record<string, UnitDefinition> = {
     toSI: 1,
     offset: 273.15,
   },
+  // K = (°F + 459.67) × 5/9 = °F × 5/9 + 459.67 × 5/9
   fahrenheit: {
     name: 'fahrenheit',
     symbol: '°F',
     dimension: SI_BASE_DIMENSIONS.temperature,
     toSI: 5 / 9,
-    offset: 459.67,
+    offset: (459.67 * 5) / 9,
   },
 };
 
@@ -341,19 +364,17 @@ function parseCompoundUnit(expression: string): UnitDefinition | null {
 }
 
 /**
- * Find SI unit by dimension
- * Returns the SI unit with toSI=1 that matches the dimension
+ * Find the coherent SI unit for a dimension: the registered unit with toSI = 1 and no
+ * offset, or null when none is registered. Never returns a scaled or offset unit, so a
+ * value expressed in SI units can be labelled with the result as is.
  */
 export function findUnitByDimension(dimension: Dimension): UnitDefinition | null {
-  // First try to find an exact match with toSI = 1 (SI base unit)
   for (const unit of Object.values(ALL_UNITS)) {
-    if (dimensionsEqual(unit.dimension, dimension) && unit.toSI === 1) {
-      return unit;
-    }
-  }
-  // Fall back to any unit with matching dimension
-  for (const unit of Object.values(ALL_UNITS)) {
-    if (dimensionsEqual(unit.dimension, dimension)) {
+    if (
+      unit.toSI === 1 &&
+      unit.offset === undefined &&
+      dimensionsEqual(unit.dimension, dimension)
+    ) {
       return unit;
     }
   }
@@ -361,51 +382,15 @@ export function findUnitByDimension(dimension: Dimension): UnitDefinition | null
 }
 
 /**
- * Create a composite unit from dimension
- * Generates a unit definition for derived dimensions like m²/s
+ * Create a coherent SI unit (toSI = 1) for a dimension with no registered unit.
+ * The symbol is the ASCII form from `formatDimension`, e.g. `kg^2*A/m/s^2`.
  */
 function createCompositeUnit(dimension: Dimension): UnitDefinition {
-  const labels = ['m', 'kg', 's', 'A', 'K', 'mol', 'cd'];
-  const positive: string[] = [];
-  const negative: string[] = [];
-
-  dimension.forEach((power, i) => {
-    if (power === 0) return;
-    const label = labels[i];
-    if (!label) return;
-    const abs = Math.abs(power);
-    const formatted = abs === 1 ? label : `${label}^${abs}`;
-
-    if (power > 0) {
-      positive.push(formatted);
-    } else {
-      negative.push(formatted);
-    }
-  });
-
-  let symbol: string;
-  let name: string;
-
-  if (positive.length === 0 && negative.length === 0) {
-    symbol = '';
-    name = 'dimensionless';
-  } else if (negative.length === 0) {
-    symbol = positive.join('·');
-    name = symbol;
-  } else if (positive.length === 0) {
-    symbol = `1/${negative.join('·')}`;
-    name = symbol;
-  } else {
-    symbol = `${positive.join('·')}/${negative.join('·')}`;
-    name = symbol;
+  if (isDimensionless(dimension)) {
+    return { name: 'dimensionless', symbol: '', dimension, toSI: 1 };
   }
-
-  return {
-    name,
-    symbol,
-    dimension,
-    toSI: 1,
-  };
+  const symbol = formatDimension(dimension, { style: 'ascii' });
+  return { name: symbol, symbol, dimension, toSI: 1 };
 }
 
 /**
@@ -436,7 +421,15 @@ export function convertUnit(quantity: Quantity, targetUnit: UnitDefinition): Qua
 }
 
 /**
- * Add two quantities (must have same dimension)
+ * Add two quantities of the same dimension; the result is in a's unit.
+ *
+ * `b` is an amount added to `a`, so it scales by the conversion factor alone. When `a` is
+ * an offset-scale temperature (°C, °F), `b` is a temperature increment in kelvin:
+ * 10 °C + 5 K = 15 °C. An offset-scale `b` denotes a point on a scale rather than an
+ * increment, so it is rejected.
+ *
+ * @throws DimensionalError when the dimensions differ.
+ * @throws OffsetUnitError when `b` is in an offset-scale unit.
  */
 export function addQuantities(a: Quantity, b: Quantity): Quantity {
   if (!dimensionsEqual(a.unit.dimension, b.unit.dimension)) {
@@ -446,20 +439,30 @@ export function addQuantities(a: Quantity, b: Quantity): Quantity {
       b.unit.dimension,
     );
   }
+  if (b.unit.offset !== undefined) {
+    throw new OffsetUnitError('Cannot add an offset-scale temperature', b.unit);
+  }
 
-  // Convert b to a's unit, then add
-  const bConverted = convertUnit(b, a.unit);
   return {
-    value: a.value + bConverted.value,
+    value: a.value + (b.value * b.unit.toSI) / a.unit.toSI,
     unit: a.unit,
   };
 }
 
 /**
- * Multiply two quantities
- * Result dimension is the product of input dimensions (exponents add)
+ * Multiply two quantities. The result is in SI units: its dimension is the product of the
+ * input dimensions (exponents add), labelled with the registered coherent SI unit for that
+ * dimension or else a composite SI unit.
+ *
+ * @throws OffsetUnitError when either operand is in an offset-scale unit.
  */
 export function multiplyQuantities(a: Quantity, b: Quantity): Quantity {
+  for (const operand of [a, b]) {
+    if (operand.unit.offset !== undefined) {
+      throw new OffsetUnitError('Cannot multiply an offset-scale temperature', operand.unit);
+    }
+  }
+
   // Convert both to SI
   const aValueSI = a.value * a.unit.toSI;
   const bValueSI = b.value * b.unit.toSI;

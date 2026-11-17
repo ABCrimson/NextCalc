@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  DEFINITION_IDS,
   DEFINITIONS,
   getAllTopics,
   getDefinition,
@@ -20,6 +21,7 @@ import {
   MathTopic,
   searchDefinitions,
   searchTheorems,
+  THEOREM_IDS,
   THEOREMS,
 } from './index';
 
@@ -36,12 +38,13 @@ describe('Definitions Database', () => {
     for (const def of DEFINITIONS) {
       expect(def.id).toBeTruthy();
       expect(def.term).toBeTruthy();
-      expect(def.topic).toBeTruthy();
+      expect(Object.values(MathTopic)).toContain(def.topic);
       expect(def.formal).toBeTruthy();
       expect(def.intuitive).toBeTruthy();
-      expect(Array.isArray(def.examples)).toBe(true);
+      expect(def.examples.length).toBeGreaterThan(0);
       expect(Array.isArray(def.related)).toBe(true);
       expect(Array.isArray(def.prerequisites)).toBe(true);
+      expect(def.seeAlso.every((label) => label.trim().length > 0)).toBe(true);
       expect(def.difficulty).toBeGreaterThanOrEqual(1);
       expect(def.difficulty).toBeLessThanOrEqual(5);
     }
@@ -214,11 +217,77 @@ describe('getRelatedDefinitions', () => {
   });
 
   it('returns DEFINITION objects (not just IDs)', () => {
-    const related = getRelatedDefinitions('polynomial');
+    const related = getRelatedDefinitions('derivative');
+    expect(related.map((d) => d.id).sort()).toEqual(
+      ['implicit-differentiation', 'integral', 'limit'].sort(),
+    );
     for (const d of related) {
-      expect(d.term).toBeTruthy();
-      expect(d.id).toBeTruthy();
+      expect(d).toBe(getDefinition(d.id));
     }
+  });
+
+  it('resolves links written as concept names to the matching entries', () => {
+    expect(getRelatedDefinitions('partial-derivative').map((d) => d.id)).toEqual(
+      expect.arrayContaining(['gradient', 'chain-rule']),
+    );
+    expect(getRelatedDefinitions('fermats-little-theorem').map((d) => d.id)).toEqual(
+      expect.arrayContaining(['modular-arithmetic', 'prime-number']),
+    );
+  });
+});
+
+describe('Knowledge referential integrity', () => {
+  const definitionIds = new Set<string>(DEFINITIONS.map((d) => d.id));
+  const theoremIds = new Set<string>(THEOREMS.map((t) => t.id));
+
+  it('DEFINITION_IDS and THEOREM_IDS list exactly the ids of the data', () => {
+    expect([...DEFINITION_IDS].sort()).toEqual([...definitionIds].sort());
+    expect(DEFINITION_IDS.length).toBe(DEFINITIONS.length);
+    expect([...THEOREM_IDS].sort()).toEqual([...theoremIds].sort());
+    expect(THEOREM_IDS.length).toBe(THEOREMS.length);
+  });
+
+  it('every definition related and prerequisite id resolves to a definition', () => {
+    const dangling = DEFINITIONS.flatMap((d) =>
+      [...d.related, ...d.prerequisites]
+        .filter((ref) => !definitionIds.has(ref))
+        .map((ref) => `${d.id} -> ${ref}`),
+    );
+    expect(dangling).toEqual([]);
+  });
+
+  it('every theorem related id resolves to a theorem and every prerequisite to a definition', () => {
+    const dangling = THEOREMS.flatMap((t) => [
+      ...t.related.filter((ref) => !theoremIds.has(ref)).map((ref) => `${t.id} related ${ref}`),
+      ...t.prerequisites
+        .filter((ref) => !definitionIds.has(ref))
+        .map((ref) => `${t.id} prerequisite ${ref}`),
+    ]);
+    expect(dangling).toEqual([]);
+  });
+
+  it('no entry links to itself or repeats a link', () => {
+    for (const entry of [...DEFINITIONS, ...THEOREMS]) {
+      for (const list of [entry.related, entry.prerequisites, entry.seeAlso]) {
+        expect(new Set(list).size).toBe(list.length);
+      }
+      expect(entry.related).not.toContain(entry.id);
+      expect(entry.prerequisites).not.toContain(entry.id);
+    }
+  });
+
+  it('the definition prerequisite graph is acyclic', () => {
+    const state = new Map<string, 'visiting' | 'done'>();
+    const visit = (id: string, path: string[]): void => {
+      if (state.get(id) === 'done') return;
+      if (state.get(id) === 'visiting') {
+        throw new Error(`prerequisite cycle: ${[...path, id].join(' -> ')}`);
+      }
+      state.set(id, 'visiting');
+      for (const p of getDefinition(id)?.prerequisites ?? []) visit(p, [...path, id]);
+      state.set(id, 'done');
+    };
+    for (const d of DEFINITIONS) visit(d.id, []);
   });
 });
 

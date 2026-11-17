@@ -45,12 +45,13 @@ const SERVICE_NAME = process.env['SERVICE_NAME'] ?? 'nextcalc-api';
 function log(level: LogLevel, message: string, meta?: Record<string, unknown>): void {
   if (LOG_LEVELS[level] < LOG_LEVELS[currentLevel]) return;
 
+  // Caller metadata first: the reserved fields below always win.
   const entry: LogEntry = {
+    ...meta,
     level,
     message,
     timestamp: new Date().toISOString(),
     service: SERVICE_NAME,
-    ...(meta ? meta : {}),
   };
 
   const output = JSON.stringify(entry);

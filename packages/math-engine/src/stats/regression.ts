@@ -7,7 +7,6 @@
  * @module stats/regression
  */
 
-import { solveLinearSystem } from '../matrix';
 import { mean } from './descriptive';
 
 /**
@@ -116,7 +115,10 @@ export function linearRegression(x: number[], y: number[]): LinearRegressionResu
     denominator += xDiff * xDiff;
   }
 
-  if (Math.abs(denominator) < 1e-10) {
+  // Sxx is compared with the rounding noise of the centred x values, not with
+  // an absolute constant, so the test does not depend on the scale of x.
+  const maxAbsX = x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  if (denominator <= n * (4 * Number.EPSILON * maxAbsX) ** 2) {
     throw new Error('linearRegression: All x values are identical (vertical line)');
   }
 
@@ -138,13 +140,81 @@ export interface PolynomialRegressionResult {
   coefficients: number[];
   /** Coefficient of determination (0 to 1) */
   r2: number;
+  /**
+   * Estimated condition number of the least-squares problem in the centred,
+   * scaled variable t = (x - mean(x)) / max|x - mean(x)| (ratio of the largest
+   * to the smallest diagonal entry of R in its QR factorisation). Values near
+   * 1 mean a well-posed fit; above about 1e8 the coefficients lose more than
+   * half of their significant digits.
+   */
+  conditionNumber: number;
+}
+
+/**
+ * Solves the least-squares problem min ‖A·b − y‖₂ by Householder QR.
+ *
+ * `A` holds n rows of length m (n ≥ m) and is overwritten with R; `y` is
+ * overwritten with Qᵀy.
+ *
+ * @returns The solution b and the diagonal of R
+ */
+function householderLeastSquares(
+  A: Float64Array[],
+  y: Float64Array,
+  m: number,
+): { solution: Float64Array; rDiagonal: Float64Array } {
+  const n = A.length;
+  const rDiagonal = new Float64Array(m);
+  const v = new Float64Array(n);
+
+  for (let k = 0; k < m; k++) {
+    let normSq = 0;
+    for (let i = k; i < n; i++) normSq += A[i]![k]! ** 2;
+    const norm = Math.sqrt(normSq);
+    if (norm === 0) continue;
+
+    // Reflect column k onto -sign(A[k][k]) * norm * e_k (avoids cancellation)
+    const alpha = A[k]![k]! > 0 ? -norm : norm;
+    for (let i = k; i < n; i++) v[i] = A[i]![k]!;
+    v[k] = v[k]! - alpha;
+    let vNormSq = 0;
+    for (let i = k; i < n; i++) vNormSq += v[i]! ** 2;
+
+    for (let j = k; j < m; j++) {
+      let dot = 0;
+      for (let i = k; i < n; i++) dot += v[i]! * A[i]![j]!;
+      const factor = (2 * dot) / vNormSq;
+      for (let i = k; i < n; i++) A[i]![j] = A[i]![j]! - factor * v[i]!;
+    }
+    let dotY = 0;
+    for (let i = k; i < n; i++) dotY += v[i]! * y[i]!;
+    const factorY = (2 * dotY) / vNormSq;
+    for (let i = k; i < n; i++) y[i] = y[i]! - factorY * v[i]!;
+
+    rDiagonal[k] = alpha;
+  }
+
+  // Back substitution R·b = (Qᵀy)[0..m)
+  const solution = new Float64Array(m);
+  for (let k = m - 1; k >= 0; k--) {
+    let acc = y[k]!;
+    for (let j = k + 1; j < m; j++) acc -= A[k]![j]! * solution[j]!;
+    solution[k] = acc / rDiagonal[k]!;
+  }
+  return { solution, rDiagonal };
 }
 
 /**
  * Performs polynomial regression using least squares.
  *
  * Fits a polynomial of specified degree: y = a0 + a1*x + a2*x² + ... + an*x^n
- * Uses normal equations to solve the least squares problem.
+ *
+ * The fit is computed in the centred, scaled variable
+ * t = (x - mean(x)) / max|x - mean(x)| ∈ [-1, 1] by Householder QR on the
+ * Vandermonde matrix of t (never the normal equations, which square its
+ * condition number), and the coefficients are then expanded exactly back to
+ * powers of x. Offset data such as calendar years therefore fits as well as
+ * data near 0. `conditionNumber` reports how well-posed the scaled problem is.
  *
  * @param x - Independent variable values
  * @param y - Dependent variable values
@@ -173,67 +243,65 @@ export function polynomialRegression(
 
   const n = x.length;
   const cols = degree + 1;
+  const singular = 'polynomialRegression: Matrix is singular or nearly singular';
 
-  // Build the Vandermonde matrix using Float64Array for cache-friendly access
-  // X^T * X * coeffs = X^T * y
+  const center = mean(x);
+  const scale = x.reduce((m, v) => Math.max(m, Math.abs(v - center)), 0);
+  if (scale === 0) {
+    throw new Error(singular);
+  }
+  const t = x.map((v) => (v - center) / scale);
 
-  // Create matrix X where X[i][j] = x[i]^j
-  const X: Float64Array[] = [];
-  for (let i = 0; i < n; i++) {
+  // Vandermonde matrix of t: V[i][j] = t[i]^j
+  const V: Float64Array[] = t.map((ti) => {
     const row = new Float64Array(cols);
-    const xVal = x[i]!;
     row[0] = 1;
-    for (let j = 1; j <= degree; j++) {
-      row[j] = row[j - 1]! * xVal;
+    for (let j = 1; j < cols; j++) row[j] = row[j - 1]! * ti;
+    return row;
+  });
+
+  const { solution: tCoefficients, rDiagonal } = householderLeastSquares(
+    V,
+    Float64Array.from(y),
+    cols,
+  );
+
+  // Numerical rank test on the diagonal of R
+  let maxR = 0;
+  let minR = Number.POSITIVE_INFINITY;
+  for (const r of rDiagonal) {
+    maxR = Math.max(maxR, Math.abs(r));
+    minR = Math.min(minR, Math.abs(r));
+  }
+  const conditionNumber = maxR / minR;
+  if (!(conditionNumber * Math.max(n, cols) * Number.EPSILON < 1)) {
+    throw new Error(singular);
+  }
+
+  // Expand p(t) = Σ b_k t^k with t = (x - center) / scale into powers of x by
+  // Horner's scheme on polynomials: q ← q · (x - center) / scale + b_k.
+  let coefficients: number[] = [tCoefficients[degree]!];
+  for (let k = degree - 1; k >= 0; k--) {
+    const next = new Array<number>(coefficients.length + 1).fill(0);
+    for (let j = 0; j < coefficients.length; j++) {
+      const q = coefficients[j]!;
+      next[j + 1] = next[j + 1]! + q / scale;
+      next[j] = next[j]! - (q * center) / scale;
     }
-    X[i] = row;
+    next[0] = next[0]! + tCoefficients[k]!;
+    coefficients = next;
   }
 
-  // Compute X^T * X (Gram matrix) using Float64Array
-  const XtX: number[][] = [];
-  for (let i = 0; i <= degree; i++) {
-    const row: number[] = [];
-    for (let j = 0; j <= degree; j++) {
-      let sum = 0;
-      for (let k = 0; k < n; k++) {
-        sum += X[k]![i]! * X[k]![j]!;
-      }
-      row[j] = sum;
-    }
-    XtX[i] = row;
-  }
-
-  // Compute X^T * y
-  const Xty: number[] = [];
-  for (let i = 0; i <= degree; i++) {
-    let sum = 0;
-    for (let k = 0; k < n; k++) {
-      sum += X[k]![i]! * y[k]!;
-    }
-    Xty[i] = sum;
-  }
-
-  // Solve the system using Gaussian elimination
-  const coefficients = solveLinearSystem(XtX, Xty);
-  if (!coefficients) {
-    throw new Error('polynomialRegression: Matrix is singular or nearly singular');
-  }
-
-  // Calculate R²
-  const yPredicted = x.map((xi) => {
+  // R² from predictions in t, where evaluation is well-conditioned
+  const yPredicted = t.map((ti) => {
     let yPred = 0;
-    for (let j = 0; j <= degree; j++) {
-      const coeff = coefficients[j];
-      if (coeff !== undefined) {
-        yPred += coeff * xi ** j;
-      }
-    }
+    for (let j = degree; j >= 0; j--) yPred = yPred * ti + tCoefficients[j]!;
     return yPred;
   });
 
   const r2 = calculateR2(y, yPredicted);
 
-  return { coefficients, r2 };
+  return { coefficients, r2, conditionNumber };
 }
 
 /**

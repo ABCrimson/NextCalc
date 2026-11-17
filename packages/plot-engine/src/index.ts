@@ -29,7 +29,6 @@ export {
   axisShaderWGSL,
   cartesianLineShaderWGSL,
   gridShaderWGSL,
-  polarLineShaderWGSL,
   regionFillShaderWGSL,
   type WGSLShaderSource,
 } from './renderers/wgsl-shaders';
@@ -39,6 +38,7 @@ export {
   adaptiveSampleParametric2D,
   defaultSamplingConfig,
   isSampleBreak,
+  type SampleView,
   type SamplingResult,
   splitSampleSegments,
   uniformSample1D,
@@ -56,7 +56,7 @@ export {
   rgbaToHex,
   rgbaToString,
 } from './utils/color';
-export { dashPolyline } from './utils/dash';
+export { type DashScale, dashPolyline } from './utils/dash';
 export {
   detectBestBackend,
   type GPUCapabilityReport,
@@ -67,8 +67,10 @@ export {
 export {
   combineIntersectionGrids,
   DEFAULT_FIELD_RESOLUTION,
+  type DirectedField,
   type ScalarField,
   ScalarFieldCache,
+  type ScalarGrid,
   sampleScalarField,
 } from './utils/implicit-field';
 export {

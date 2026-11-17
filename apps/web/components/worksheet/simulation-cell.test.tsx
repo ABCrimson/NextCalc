@@ -5,12 +5,15 @@
  * renderers are mocked with lightweight stand-ins that surface their props as
  * data attributes/text — enough to assert param propagation without ever
  * touching a real GPU context. `@/components/ui/slider` (Radix) is likewise
- * swapped for a plain `<input type="range">` so slider interaction can be
- * driven with a simple `fireEvent.change`.
+ * swapped for a plain `<input type="range">` and `@/components/ui/select` for a
+ * native `<select>`, so slider and preset interaction can be driven with a
+ * simple `fireEvent.change`.
  */
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_PARAMS } from '@/lib/simulation/registry';
 import type { SimulationCell } from '@/lib/stores/worksheet-store';
 import { useWorksheetStore } from '@/lib/stores/worksheet-store';
 import { SimulationCellContent } from './simulation-cell';
@@ -75,6 +78,30 @@ vi.mock('@/components/ui/slider', () => ({
       step={step}
       onChange={(e) => onValueChange([Number(e.target.value)])}
     />
+  ),
+}));
+
+// Radix Select portals its listbox and needs pointer events happy-dom lacks;
+// a native <select> drives the same onValueChange contract.
+vi.mock('@/components/ui/select', () => ({
+  Select: ({
+    value,
+    onValueChange,
+    children,
+  }: {
+    value: string;
+    onValueChange: (value: string) => void;
+    children: ReactNode;
+  }) => (
+    <select value={value} onChange={(e) => onValueChange(e.target.value)}>
+      {children}
+    </select>
+  ),
+  SelectTrigger: () => null,
+  SelectValue: () => null,
+  SelectContent: ({ children }: { children: ReactNode }) => <>{children}</>,
+  SelectItem: ({ value, children }: { value: string; children: ReactNode }) => (
+    <option value={value}>{children}</option>
   ),
 }));
 
@@ -154,29 +181,33 @@ describe('SimulationCellContent', () => {
     });
   });
 
-  it('resets params to the new preset defaults when switching a direction-field preset', async () => {
-    // Mirrors handlePresetChange in simulation-cell.tsx: preset + params are
-    // patched atomically in one updateSimulation call so a preset switch
-    // never leaves stale params from the previous preset's param0/param1.
+  it('resets params to the new preset defaults when the preset select changes', async () => {
     const cell = addSimulationCell();
-    getStore().updateSimulation(cell.id, { sim: 'direction-field' }); // -> van-der-pol, param0=1
-    expect(readCell(cell.id).params['param0']).toBeCloseTo(1, 5);
+    getStore().updateSimulation(cell.id, { sim: 'direction-field' }); // -> van-der-pol
+    const { rerender } = render(<SimulationCellContent cell={readCell(cell.id)} cellIndex={0} />);
 
-    getStore().updateSimulation(cell.id, {
-      preset: 'pendulum',
-      params: { param0: 0.1 }, // DEFAULT_PARAMS('direction-field', 'pendulum')
+    // Move the damping slider off its default, then switch preset in the UI
+    const slider = await screen.findByRole('slider');
+    fireEvent.change(slider, { target: { value: '0.73' } });
+    await waitFor(() => {
+      expect(readCell(cell.id).params['param0']).toBeCloseTo(0.73, 5);
     });
+    rerender(<SimulationCellContent cell={readCell(cell.id)} cellIndex={0} />);
+
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'pendulum' } });
     const afterPendulum = readCell(cell.id);
     expect(afterPendulum.preset).toBe('pendulum');
+    // The edited value never leaks into the new preset: params are its defaults
+    expect(afterPendulum.params).toEqual(DEFAULT_PARAMS('direction-field', 'pendulum'));
     expect(afterPendulum.params['param0']).toBeCloseTo(0.1, 5);
 
-    getStore().updateSimulation(cell.id, {
-      preset: 'van-der-pol',
-      params: { param0: 1 }, // DEFAULT_PARAMS('direction-field', 'van-der-pol')
-    });
+    rerender(<SimulationCellContent cell={afterPendulum} cellIndex={0} />);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'van-der-pol' } });
     const afterVdp = readCell(cell.id);
     expect(afterVdp.preset).toBe('van-der-pol');
+    expect(afterVdp.params).toEqual(DEFAULT_PARAMS('direction-field', 'van-der-pol'));
     expect(afterVdp.params['param0']).toBeCloseTo(1, 5);
+    await waitFor(() => {});
   });
 
   it('does not render a preset select when the kind has only one preset (lorenz)', async () => {

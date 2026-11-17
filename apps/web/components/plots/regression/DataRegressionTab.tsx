@@ -262,7 +262,7 @@ export function DataRegressionTab() {
               config={config}
               enableInteractions={true}
               onViewportChange={setViewport}
-              syncViewportToConfig={true}
+              fillParent
             />
             <DataPointsOverlay
               points={points}

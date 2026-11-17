@@ -106,9 +106,13 @@ export const userResolvers = {
 
     /**
      * Get user's folders (batched via DataLoader — no pagination args on
-     * this field, so it's always eligible for batching)
+     * this field, so it's always eligible for batching). Folders are private:
+     * a User is reachable from public edges (worksheet and forum authors), so
+     * the list is empty unless the viewer is that user or an admin.
      */
     folders: async (parent: User, _args: unknown, context: GraphQLContext) => {
+      const viewer = context.user;
+      if (viewer?.id !== parent.id && viewer?.role !== 'ADMIN') return [];
       return context.loaders.foldersByUserId.load(parent.id);
     },
 

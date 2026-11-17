@@ -3,8 +3,7 @@
   "name": "nextcalc-export-service",
   "account_id": "95fec9f47d9285b4ad7a28e9262bd20e",
   "main": "src/index.ts",
-  "compatibility_date": "2026-07-08",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_date": "2026-11-16",
 
   // Observability and monitoring
   "observability": {
@@ -31,6 +30,13 @@
   // For signed URLs on the private bucket, you will also need to enable
   // the S3-compatible API and create an R2 API token:
   //   https://developers.cloudflare.com/r2/api/s3/tokens/
+  //
+  // Lifecycle rules (bucket settings, not part of this file) bound storage:
+  // public exports expire after 7 days, user exports after 30 days, and
+  // abandoned multipart uploads after 1 day:
+  //   npx wrangler r2 bucket lifecycle add nextcalc-exports-public expire-public public/ --expire-days 7 --abort-multipart-days 1
+  //   npx wrangler r2 bucket lifecycle add nextcalc-exports-private expire-users users/ --expire-days 30 --abort-multipart-days 1
+  // Check them with `npx wrangler r2 bucket lifecycle list <bucket>`.
   "r2_buckets": [
     {
       "binding": "EXPORTS_PUBLIC",
@@ -41,6 +47,17 @@
       "binding": "EXPORTS_PRIVATE",
       "bucket_name": "nextcalc-exports-private",
       "preview_bucket_name": "nextcalc-exports-private-dev"
+    }
+  ],
+
+  // Per-client-IP limit on POST /export/* (checked before rendering or any
+  // R2 write): 20 exports per 60 s. namespace_id is this account's unique
+  // identifier for the limiter.
+  "ratelimits": [
+    {
+      "name": "EXPORT_RATE_LIMITER",
+      "namespace_id": "1001",
+      "simple": { "limit": 20, "period": 60 }
     }
   ],
 
@@ -68,9 +85,15 @@
   //   wrangler secret put R2_PRIVATE_BUCKET     # e.g. nextcalc-exports-private
   //   wrangler secret put R2_PUBLIC_BASE_URL    # e.g. https://exports.nextcalc.pro
   //
-  // Public exports (no userId) do NOT require these secrets and will continue to
-  // work using the plain public-domain URL from R2_PUBLIC_BASE_URL.
-  // Private exports (userId-scoped) will throw a clear error if any secret is missing.
+  // Private exports also need the token secret shared with the issuer of the
+  // export tokens (HS256 JWT with the user's UUID in `sub` and an `exp`):
+  //   wrangler secret put EXPORT_JWT_SECRET
+  // While it is unset, requests that carry a token get 503 and anonymous
+  // requests export publicly.
+  //
+  // Public exports (no token) do NOT require these secrets and use the plain
+  // public-domain URL from R2_PUBLIC_BASE_URL.
+  // Private exports (token-identified) throw a clear error if any R2 secret is missing.
   "vars": {
     "ALLOWED_ORIGINS": "http://localhost:3005,https://nextcalc.io,https://nextcalc.pro",
     "SIGNED_URL_EXPIRY": "3600",

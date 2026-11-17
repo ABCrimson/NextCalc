@@ -1,6 +1,7 @@
 'use client';
 
-import { evaluate } from '@nextcalc/math-engine';
+import { astToLatex, type ExpressionNode, evaluate } from '@nextcalc/math-engine';
+import type { SolutionStep } from '@nextcalc/math-engine/symbolic';
 import { AlertCircle, Check, ChevronDown, ChevronUp, Copy, Info, ListOrdered } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import dynamic from 'next/dynamic';
@@ -454,147 +455,31 @@ function StepsPanel({ steps, finalLatex, timeMs, copiedSteps, onCopyFinal }: Ste
 // ============================================================================
 
 /**
- * Typed view over an AST node object — used to convert `from`/`to` nodes
- * to a displayable LaTeX string without importing the full AST module.
+ * Convert a SolutionStep (from step-solver) into a RenderedStep suitable for
+ * display. Uses the `latex` field when present, otherwise renders the `to`
+ * node through the engine's precedence-aware `astToLatex`.
  */
-interface AstNodeShape {
-  readonly type: string;
-  readonly value?: number | bigint | string;
-  readonly name?: string;
-  readonly op?: string;
-  readonly fn?: string;
-  readonly args?: readonly unknown[];
-}
-
-function toAstShape(node: unknown): AstNodeShape | null {
-  if (!node || typeof node !== 'object') return null;
-  const n = node as AstNodeShape;
-  if (typeof n.type !== 'string') return null;
-  return n;
-}
-
-function needsParens(node: unknown): boolean {
-  const n = toAstShape(node);
-  if (n?.type !== 'OperatorNode') return false;
-  const op = String(n.op ?? '');
-  return op === '+' || op === '-';
-}
-
-/** Convert an AST node to a compact LaTeX string */
-function astNodeToLatex(node: unknown): string {
-  const n = toAstShape(node);
-  if (!n) return String(node ?? '');
-
-  if (n.type === 'ConstantNode') {
-    const v = n.value;
-    if (typeof v === 'number' || typeof v === 'bigint') return String(v);
-    return String(v ?? '');
-  }
-
-  if (n.type === 'SymbolNode') {
-    return String(n.name ?? '');
-  }
-
-  if (n.type === 'OperatorNode') {
-    const args = n.args ?? [];
-    const left = astNodeToLatex(args[0]);
-    const right = astNodeToLatex(args[1]);
-    const op = String(n.op ?? '');
-
-    switch (op) {
-      case '+':
-        return `${left} + ${right}`;
-      case '-':
-        return `${left} - ${right}`;
-      case '*': {
-        const l = needsParens(args[0]) ? `\\left(${left}\\right)` : left;
-        const r = needsParens(args[1]) ? `\\left(${right}\\right)` : right;
-        return `${l} \\cdot ${r}`;
-      }
-      case '/':
-        return `\\frac{${left}}{${right}}`;
-      case '^': {
-        const base = needsParens(args[0]) ? `\\left(${left}\\right)` : left;
-        return `${base}^{${right}}`;
-      }
-      default:
-        return `${left} ${op} ${right}`;
-    }
-  }
-
-  if (n.type === 'UnaryOperatorNode') {
-    const args = n.args ?? [];
-    const operand = astNodeToLatex(args[0]);
-    return `-${needsParens(args[0]) ? `\\left(${operand}\\right)` : operand}`;
-  }
-
-  if (n.type === 'FunctionNode') {
-    const fn = String(n.fn ?? '');
-    const args = (n.args ?? []).map(astNodeToLatex);
-    switch (fn) {
-      case 'sin':
-        return `\\sin\\left(${args[0]}\\right)`;
-      case 'cos':
-        return `\\cos\\left(${args[0]}\\right)`;
-      case 'tan':
-        return `\\tan\\left(${args[0]}\\right)`;
-      case 'asin':
-        return `\\arcsin\\left(${args[0]}\\right)`;
-      case 'acos':
-        return `\\arccos\\left(${args[0]}\\right)`;
-      case 'atan':
-        return `\\arctan\\left(${args[0]}\\right)`;
-      case 'sinh':
-        return `\\sinh\\left(${args[0]}\\right)`;
-      case 'cosh':
-        return `\\cosh\\left(${args[0]}\\right)`;
-      case 'tanh':
-        return `\\tanh\\left(${args[0]}\\right)`;
-      case 'sqrt':
-        return `\\sqrt{${args[0]}}`;
-      case 'exp':
-        return `e^{${args[0]}}`;
-      case 'log':
-      case 'ln':
-        return `\\ln\\left(${args[0]}\\right)`;
-      case 'log10':
-        return `\\log_{10}\\left(${args[0]}\\right)`;
-      case 'log2':
-        return `\\log_{2}\\left(${args[0]}\\right)`;
-      case 'abs':
-        return `\\left|${args[0]}\\right|`;
-      default:
-        return `\\operatorname{${fn}}\\left(${args.join(', ')}\\right)`;
-    }
-  }
-
-  return '?';
-}
-
-/**
- * Convert a raw SolutionStep (from step-solver) into a RenderedStep suitable
- * for display. Uses the `latex` field when present, otherwise synthesizes one
- * from the `to` AST node.
- */
-function toRenderedStep(step: {
-  stepNumber: number;
-  description: string;
-  explanation: string;
-  operation: string;
-  category: string;
-  latex?: string;
-  to: unknown;
-}): RenderedStep {
-  const latex = step.latex ?? astNodeToLatex(step.to);
+function toRenderedStep(step: SolutionStep): RenderedStep {
   return {
     stepNumber: step.stepNumber,
     description: step.description,
     explanation: step.explanation,
     operation: step.operation,
     category: step.category,
-    latex,
+    latex: step.latex ?? astToLatex(step.to),
   };
 }
+
+/**
+ * The variable to compute with: a single letter, or `x` when the field is
+ * empty or holds anything else.
+ */
+function validateVariable(raw: string): string {
+  const trimmed = raw.trim();
+  return /^[a-zA-Z]$/.test(trimmed) ? trimmed : 'x';
+}
+
+type Operation = 'differentiate' | 'integrate';
 
 // ============================================================================
 // MAIN EXPORT
@@ -625,11 +510,10 @@ export function SymbolicPanel() {
   const [expression, setExpression] = useState('x^2 + sin(x)');
   const [variable, setVariable] = useState('x');
   const [result, setResult] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ operation: Operation; message: string } | null>(null);
   const [isCalculating, setIsCalculating] = useState(false);
-  const [activeOperation, setActiveOperation] = useState<'differentiate' | 'integrate' | null>(
-    null,
-  );
+  // The operation that produced `result`; each tab shows only its own result
+  const [activeOperation, setActiveOperation] = useState<Operation | null>(null);
 
   // Step-by-step state
   const [steps, setSteps] = useState<ReadonlyArray<RenderedStep>>([]);
@@ -637,6 +521,8 @@ export function SymbolicPanel() {
   const [stepsTimeMs, setStepsTimeMs] = useState(0);
   const [copiedSteps, setCopiedSteps] = useState(false);
   const [finalLatex, setFinalLatex] = useState('');
+
+  const effectiveVariable = validateVariable(variable);
 
   const resetStepState = () => {
     setSteps([]);
@@ -646,7 +532,8 @@ export function SymbolicPanel() {
     setCopiedSteps(false);
   };
 
-  const handleDifferentiate = async () => {
+  const runOperation = async (operation: Operation) => {
+    const v = effectiveVariable;
     setIsCalculating(true);
     setError(null);
     setResult(null);
@@ -654,73 +541,56 @@ export function SymbolicPanel() {
     resetStepState();
 
     try {
-      const { differentiate, astToString, solveWithSteps, ProblemType } = await import(
+      const { differentiate, integrate, astToString, solveWithSteps, ProblemType } = await import(
         '@nextcalc/math-engine/symbolic'
       );
       const { parse } = await import('@nextcalc/math-engine/parser');
 
-      // Quick result (existing behaviour)
+      // Quick result
       const ast = parse(expression);
-      const derivative = differentiate(ast, variable);
-      const resultStr = astToString(derivative);
-      setResult(resultStr);
-      setActiveOperation('differentiate');
+      const quick = operation === 'differentiate' ? differentiate(ast, v) : integrate(ast, v);
+      setResult(operation === 'differentiate' ? astToString(quick) : `${astToString(quick)} + C`);
+      setActiveOperation(operation);
 
       // Step-by-step solution
       const t0 = performance.now();
-      const solution = solveWithSteps(expression, ProblemType.Derivative);
+      const solution = solveWithSteps(
+        expression,
+        operation === 'differentiate' ? ProblemType.Derivative : ProblemType.Integral,
+        { variable: v },
+      );
       const elapsed = performance.now() - t0;
 
-      const rendered = solution.steps.map((s) => toRenderedStep(s));
-      setSteps(rendered);
+      setSteps(solution.steps.map(toRenderedStep));
       setStepsTimeMs(elapsed);
 
-      // Build final latex from result string
-      setFinalLatex(`\\frac{d}{d${variable}}\\left[${expression}\\right] = ${resultStr}`);
+      // The final answer is the one the steps arrive at
+      const { answer } = solution;
+      const answerLatex = astToLatex(
+        typeof answer === 'number' || Array.isArray(answer) ? quick : (answer as ExpressionNode),
+      );
+      setFinalLatex(
+        operation === 'differentiate'
+          ? String.raw`\frac{d}{d${v}}\left[${astToLatex(ast)}\right] = ${answerLatex}`
+          : String.raw`\int ${astToLatex(ast)} \, d${v} = ${answerLatex} + C`,
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to differentiate expression');
+      setError({
+        operation,
+        message:
+          err instanceof Error
+            ? err.message
+            : operation === 'differentiate'
+              ? 'Failed to differentiate expression'
+              : 'Failed to integrate expression',
+      });
     } finally {
       setIsCalculating(false);
     }
   };
 
-  const handleIntegrate = async () => {
-    setIsCalculating(true);
-    setError(null);
-    setResult(null);
-    setActiveOperation(null);
-    resetStepState();
-
-    try {
-      const { integrate, astToString, solveWithSteps, ProblemType } = await import(
-        '@nextcalc/math-engine/symbolic'
-      );
-      const { parse } = await import('@nextcalc/math-engine/parser');
-
-      // Quick result (existing behaviour)
-      const ast = parse(expression);
-      const integral = integrate(ast, variable);
-      const resultStr = `${astToString(integral)} + C`;
-      setResult(resultStr);
-      setActiveOperation('integrate');
-
-      // Step-by-step solution
-      const t0 = performance.now();
-      const solution = solveWithSteps(expression, ProblemType.Integral);
-      const elapsed = performance.now() - t0;
-
-      const rendered = solution.steps.map((s) => toRenderedStep(s));
-      setSteps(rendered);
-      setStepsTimeMs(elapsed);
-
-      // Build final latex from result string
-      setFinalLatex(`\\int ${expression} \\, d${variable} = ${resultStr}`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to integrate expression');
-    } finally {
-      setIsCalculating(false);
-    }
-  };
+  const handleDifferentiate = () => runOperation('differentiate');
+  const handleIntegrate = () => runOperation('integrate');
 
   const handleCopyFinal = useCallback(async () => {
     try {
@@ -764,18 +634,19 @@ export function SymbolicPanel() {
   // -------------------------------------------------------------------------
 
   const analysisFunctions = useMemo<AnalysisFunction[]>(() => {
-    if (activeOperation !== 'differentiate' || !result || variable !== 'x') return [];
+    if (activeOperation !== 'differentiate' || !result) return [];
 
+    const v = effectiveVariable;
     const fns: AnalysisFunction[] = [];
 
     const origExpr = expression.trim();
     if (origExpr) {
       fns.push({
-        fn: (x: number) => {
-          const r = evaluate(origExpr, { variables: { x } });
+        fn: (value: number) => {
+          const r = evaluate(origExpr, { variables: { [v]: value } });
           return r.success ? Number(r.value) : NaN;
         },
-        label: `f(x) = ${origExpr}`,
+        label: `f(${v}) = ${origExpr}`,
         color: '#60a5fa', // blue-400
       });
     }
@@ -783,17 +654,17 @@ export function SymbolicPanel() {
     const derivExpr = result.trim();
     if (derivExpr) {
       fns.push({
-        fn: (x: number) => {
-          const r = evaluate(derivExpr, { variables: { x } });
+        fn: (value: number) => {
+          const r = evaluate(derivExpr, { variables: { [v]: value } });
           return r.success ? Number(r.value) : NaN;
         },
-        label: `f'(x) = ${derivExpr}`,
+        label: `f'(${v}) = ${derivExpr}`,
         color: '#f472b6', // pink-400
       });
     }
 
     return fns;
-  }, [activeOperation, result, expression, variable]);
+  }, [activeOperation, result, expression, effectiveVariable]);
 
   const analysisViewport = { xMin: -6, xMax: 6, yMin: -10, yMax: 10 };
 
@@ -846,8 +717,8 @@ export function SymbolicPanel() {
     <Card className="p-6">
       <Tabs defaultValue="differentiate" className="w-full">
         <TabsList className="grid w-full grid-cols-2 mb-6">
-          <TabsTrigger value="differentiate">Differentiate (d/d{variable})</TabsTrigger>
-          <TabsTrigger value="integrate">Integrate (&int;d{variable})</TabsTrigger>
+          <TabsTrigger value="differentiate">Differentiate (d/d{effectiveVariable})</TabsTrigger>
+          <TabsTrigger value="integrate">Integrate (&int;d{effectiveVariable})</TabsTrigger>
         </TabsList>
 
         {/* ================================================================
@@ -867,7 +738,7 @@ export function SymbolicPanel() {
           <div className="space-y-4">
             <div>
               <Label htmlFor="expression" className="text-base">
-                Function f({variable})
+                Function f({effectiveVariable})
               </Label>
               <Input
                 id="expression"
@@ -908,22 +779,22 @@ export function SymbolicPanel() {
               onClick={handleDifferentiate}
               className="w-full"
               disabled={isCalculating || !expression.trim()}
-              aria-label={`Calculate derivative of ${expression} with respect to ${variable}`}
+              aria-label={`Calculate derivative of ${expression} with respect to ${effectiveVariable}`}
             >
-              {isCalculating ? 'Calculating...' : `Calculate d/d${variable}`}
+              {isCalculating ? 'Calculating...' : `Calculate d/d${effectiveVariable}`}
             </Button>
           </div>
 
           {/* Error display */}
-          {error && (
+          {error?.operation === 'differentiate' && (
             <Alert variant="destructive" role="alert" aria-live="assertive">
               <AlertCircle className="size-4" />
-              <AlertDescription>{error}</AlertDescription>
+              <AlertDescription>{error.message}</AlertDescription>
             </Alert>
           )}
 
           {/* Quick result display + Show Steps toggle */}
-          {result && !error && (
+          {activeOperation === 'differentiate' && result && !error && (
             <div className="space-y-3">
               <section
                 className="p-6 bg-muted rounded-lg space-y-3"
@@ -935,7 +806,7 @@ export function SymbolicPanel() {
                 </div>
                 <div className="text-xl font-mono break-all">{result}</div>
                 <div className="text-xs text-muted-foreground pt-2 border-t">
-                  d/d{variable} [{expression}] = {result}
+                  d/d{effectiveVariable} [{expression}] = {result}
                 </div>
               </section>
 
@@ -947,8 +818,8 @@ export function SymbolicPanel() {
           {analysisFunctions.length > 0 && (
             <div className="space-y-2">
               <p className="text-xs text-muted-foreground">
-                Analysis computed over x &isin; [&minus;6, 6]. Scroll into range and re-compute if
-                your function lives on a different domain.
+                Analysis computed over {effectiveVariable} &isin; [&minus;6, 6]. Scroll into range
+                and re-compute if your function lives on a different domain.
               </p>
               <PlotAnalysisPanel
                 functions={analysisFunctions}
@@ -1030,7 +901,7 @@ export function SymbolicPanel() {
           <div className="space-y-4">
             <div>
               <Label htmlFor="expression-int" className="text-base">
-                Integrand f({variable})
+                Integrand f({effectiveVariable})
               </Label>
               <Input
                 id="expression-int"
@@ -1071,22 +942,22 @@ export function SymbolicPanel() {
               onClick={handleIntegrate}
               className="w-full"
               disabled={isCalculating || !expression.trim()}
-              aria-label={`Calculate integral of ${expression} with respect to ${variable}`}
+              aria-label={`Calculate integral of ${expression} with respect to ${effectiveVariable}`}
             >
-              {isCalculating ? 'Calculating...' : `Calculate \u222b d${variable}`}
+              {isCalculating ? 'Calculating...' : `Calculate \u222b d${effectiveVariable}`}
             </Button>
           </div>
 
           {/* Error display */}
-          {error && (
+          {error?.operation === 'integrate' && (
             <Alert variant="destructive" role="alert" aria-live="assertive">
               <AlertCircle className="size-4" />
-              <AlertDescription>{error}</AlertDescription>
+              <AlertDescription>{error.message}</AlertDescription>
             </Alert>
           )}
 
           {/* Quick result display + Show Steps toggle */}
-          {result && !error && (
+          {activeOperation === 'integrate' && result && !error && (
             <div className="space-y-3">
               <section
                 className="p-6 bg-muted rounded-lg space-y-3"
@@ -1098,7 +969,7 @@ export function SymbolicPanel() {
                 </div>
                 <div className="text-xl font-mono break-all">{result}</div>
                 <div className="text-xs text-muted-foreground pt-2 border-t">
-                  &int; [{expression}] d{variable} = {result}
+                  &int; [{expression}] d{effectiveVariable} = {result}
                 </div>
               </section>
 

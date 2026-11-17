@@ -1,71 +1,19 @@
-'use client';
+import { getTranslations } from 'next-intl/server';
 
-import { m } from 'motion/react';
-import { useTranslations } from 'next-intl';
-
-export default function Loading() {
-  const t = useTranslations();
+export default async function Loading() {
+  const t = await getTranslations('common');
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-linear-to-br/oklab from-background via-background/95 to-background">
-      <m.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.3 }}
-        className="text-center space-y-6"
-      >
-        {/* Animated Logo/Spinner */}
-        <div className="flex justify-center">
-          <m.div
-            animate={{
-              rotate: 360,
-            }}
-            transition={{
-              duration: 2,
-              repeat: Number.POSITIVE_INFINITY,
-              ease: 'linear',
-            }}
-            className="size-16 border-4 border-primary/30 border-t-primary rounded-full"
-          />
+    <div className="flex min-h-[60vh] items-center justify-center">
+      <div role="status" className="text-center space-y-6">
+        <div className="flex justify-center" aria-hidden="true">
+          <div className="size-16 rounded-full border-4 border-primary/30 border-t-primary motion-safe:animate-spin" />
         </div>
-
-        {/* Loading Text */}
         <div>
-          <h2 className="text-xl font-semibold text-foreground mb-2">
-            {t('common.loadingApp' as Parameters<typeof t>[0])}
-          </h2>
-          <m.p
-            animate={{ opacity: [0.5, 1, 0.5] }}
-            transition={{
-              duration: 1.5,
-              repeat: Number.POSITIVE_INFINITY,
-              ease: 'easeInOut',
-            }}
-            className="text-muted-foreground"
-          >
-            {t('common.initializing' as Parameters<typeof t>[0])}
-          </m.p>
+          <h2 className="mb-2 text-xl font-semibold text-foreground">{t('loadingApp')}</h2>
+          <p className="text-muted-foreground">{t('initializing')}</p>
         </div>
-
-        {/* Progress Dots */}
-        <div className="flex gap-2 justify-center">
-          {[0, 1, 2].map((index) => (
-            <m.div
-              key={index}
-              animate={{
-                scale: [1, 1.2, 1],
-                opacity: [0.3, 1, 0.3],
-              }}
-              transition={{
-                duration: 1,
-                repeat: Number.POSITIVE_INFINITY,
-                delay: index * 0.2,
-              }}
-              className="size-2 rounded-full bg-primary"
-            />
-          ))}
-        </div>
-      </m.div>
+      </div>
     </div>
   );
 }

@@ -21,9 +21,12 @@ function makeCanvas(width = 400, height = 300): HTMLCanvasElement {
   const canvas = {
     width,
     height,
-    style: { cursor: '' },
+    tabIndex: -1,
+    style: { cursor: '', touchAction: '' },
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
+    getAttribute: vi.fn(() => null),
+    removeAttribute: vi.fn(),
     getBoundingClientRect: vi.fn(() => ({
       left: 0,
       top: 0,
@@ -37,6 +40,17 @@ function makeCanvas(width = 400, height = 300): HTMLCanvasElement {
     })),
   } as unknown as HTMLCanvasElement;
   return canvas;
+}
+
+/** A bubbling pointer event; defaults to the primary mouse button, pointer 1. */
+function pointer(type: string, init: PointerEventInit): PointerEvent {
+  return new PointerEvent(type, {
+    pointerId: 1,
+    pointerType: 'mouse',
+    button: 0,
+    bubbles: true,
+    ...init,
+  });
 }
 
 /**
@@ -87,16 +101,37 @@ describe('Plot2DController construction', () => {
 // ---------------------------------------------------------------------------
 
 describe('enable()', () => {
-  it('should register event listeners on the canvas and window', () => {
+  it('should register pointer, wheel and keydown listeners on the canvas only', () => {
     const { controller, canvas } = makeController();
     const windowAddSpy = vi.spyOn(window, 'addEventListener');
 
     controller.enable();
 
-    expect(canvas.addEventListener).toHaveBeenCalled();
-    expect(windowAddSpy).toHaveBeenCalledWith('keydown', expect.any(Function));
+    const types = (canvas.addEventListener as ReturnType<typeof vi.fn>).mock.calls.map(
+      (call) => call[0],
+    );
+    expect(types).toEqual(
+      expect.arrayContaining([
+        'pointerdown',
+        'pointermove',
+        'pointerup',
+        'pointercancel',
+        'wheel',
+        'keydown',
+      ]),
+    );
+    expect(types).not.toContain('mousedown');
+    expect(types).not.toContain('touchstart');
+    expect(windowAddSpy).not.toHaveBeenCalled();
 
     windowAddSpy.mockRestore();
+  });
+
+  it('should make the canvas focusable and hand touch gestures to the controller', () => {
+    const { controller, canvas } = makeController();
+    controller.enable();
+    expect(canvas.tabIndex).toBe(0);
+    expect(canvas.style.touchAction).toBe('none');
   });
 
   it('should set canvas cursor to "crosshair"', () => {
@@ -117,17 +152,35 @@ describe('enable()', () => {
 });
 
 describe('disable()', () => {
-  it('should remove event listeners from the canvas and window', () => {
+  it('should remove every canvas listener by aborting their shared signal', () => {
     const { controller, canvas } = makeController();
-    const windowRemoveSpy = vi.spyOn(window, 'removeEventListener');
 
     controller.enable();
+    const signals = (canvas.addEventListener as ReturnType<typeof vi.fn>).mock.calls.map(
+      (call) => (call[2] as AddEventListenerOptions).signal,
+    );
     controller.disable();
 
-    expect(canvas.removeEventListener).toHaveBeenCalled();
-    expect(windowRemoveSpy).toHaveBeenCalledWith('keydown', expect.any(Function));
+    expect(signals.length).toBeGreaterThan(0);
+    expect(signals.every((signal) => signal?.aborted === true)).toBe(true);
+  });
 
-    windowRemoveSpy.mockRestore();
+  it('should restore the canvas tabindex and touch-action it overrode', () => {
+    const { controller, canvas } = makeController();
+    controller.enable();
+    controller.disable();
+    expect(canvas.removeAttribute).toHaveBeenCalledWith('tabindex');
+    expect(canvas.style.touchAction).toBe('');
+  });
+
+  it('should keep a tabindex the host already set', () => {
+    const canvas = document.createElement('canvas');
+    canvas.tabIndex = -1;
+    const controller = new Plot2DController(canvas, { ...DEFAULT_VIEWPORT });
+    controller.enable();
+    expect(canvas.tabIndex).toBe(-1);
+    controller.disable();
+    expect(canvas.getAttribute('tabindex')).toBe('-1');
   });
 
   it('should set canvas cursor to "default"', () => {
@@ -309,18 +362,8 @@ describe('addEventListener / removeEventListener', () => {
 // ---------------------------------------------------------------------------
 
 /**
- * zoomViewport logic tests.
- *
- * The wheel event handler internally calls getBoundingClientRect() to compute
- * normalized mouse coordinates.  happy-dom does not perform layout, so that
- * method always returns { width: 0, height: 0 }, making the mouse-coordinate
- * calculation produce NaN.  We therefore test zoom behaviour through the
- * keyboard handler ("+"/"-" keys), which calls zoomViewport(0.5, 0.5, factor)
- * directly — no DOM layout required.
- *
- * For the wheel-event contract (correct factor, correct event emission) we rely
- * on the event-emission test, which only checks the emitted factor value and
- * is not affected by the NaN viewport coordinates.
+ * zoomViewport logic tests, driven through the keyboard handler ("+"/"-"),
+ * which zooms about the viewport centre (zoomViewport(0.5, 0.5, factor)).
  */
 describe('zoomViewport calculations (via keyboard zoom)', () => {
   let canvas: HTMLCanvasElement;
@@ -348,7 +391,7 @@ describe('zoomViewport calculations (via keyboard zoom)', () => {
     const before = controller.getViewport();
     const beforeWidth = before.xMax - before.xMin;
 
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }));
 
     const after = controller.getViewport();
     const afterWidth = after.xMax - after.xMin;
@@ -360,7 +403,7 @@ describe('zoomViewport calculations (via keyboard zoom)', () => {
     const before = controller.getViewport();
     const beforeWidth = before.xMax - before.xMin;
 
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '-', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '-', bubbles: true }));
 
     const after = controller.getViewport();
     const afterWidth = after.xMax - after.xMin;
@@ -371,7 +414,7 @@ describe('zoomViewport calculations (via keyboard zoom)', () => {
     const before = controller.getViewport();
     const beforeWidth = before.xMax - before.xMin;
 
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }));
 
     const after = controller.getViewport();
     const afterWidth = after.xMax - after.xMin;
@@ -382,7 +425,7 @@ describe('zoomViewport calculations (via keyboard zoom)', () => {
     const before = controller.getViewport();
     const beforeWidth = before.xMax - before.xMin;
 
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '-', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '-', bubbles: true }));
 
     const after = controller.getViewport();
     const afterWidth = after.xMax - after.xMin;
@@ -393,7 +436,7 @@ describe('zoomViewport calculations (via keyboard zoom)', () => {
     // The keyboard handler always zooms toward normalizedX=0.5, normalizedY=0.5.
     // For the symmetric viewport [-10,10]x[-10,10], the world anchor is (0,0).
     // After zooming, (0,0) should still be the midpoint.
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }));
 
     const vp = controller.getViewport();
     const midX = (vp.xMin + vp.xMax) / 2;
@@ -406,7 +449,7 @@ describe('zoomViewport calculations (via keyboard zoom)', () => {
     const before = controller.getViewport();
     const beforeRatio = (before.xMax - before.xMin) / (before.yMax - before.yMin);
 
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }));
 
     const after = controller.getViewport();
     const afterRatio = (after.xMax - after.xMin) / (after.yMax - after.yMin);
@@ -415,10 +458,10 @@ describe('zoomViewport calculations (via keyboard zoom)', () => {
 });
 
 /**
- * Wheel event contract tests — verify factor and event emission only.
- * The viewport values after a wheel event may be NaN in happy-dom due to
- * getBoundingClientRect returning zero dimensions (no layout engine).
- * We therefore only assert on the emitted event payload.
+ * Wheel event contract: zoom by exp(deltaPixels · ln(1.1)/100), so one 100 px
+ * notch scales by 1.1 and the zoom tracks scroll distance, not event count.
+ * happy-dom performs no layout (getBoundingClientRect is empty), so the
+ * controller sizes the canvas by its backing store here: 400 × 300.
  */
 describe('wheel event contract', () => {
   let canvas: HTMLCanvasElement;
@@ -439,40 +482,76 @@ describe('wheel event contract', () => {
     document.body.removeChild(canvas);
   });
 
-  it('should emit a "zoom" event with factor 0.9 on scroll-up (deltaY < 0)', () => {
+  const wheel = ({ clientX = 200, clientY = 150, ...init }: WheelEventInit) => {
+    const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init });
+    // happy-dom's WheelEvent drops the MouseEventInit coordinates
+    Object.defineProperties(event, { clientX: { value: clientX }, clientY: { value: clientY } });
+    canvas.dispatchEvent(event);
+    return event;
+  };
+
+  it('should emit a "zoom" event with factor 1/1.1 for a 100 px scroll-up notch', () => {
     const handler = vi.fn();
     controller.addEventListener('zoom', handler);
 
-    canvas.dispatchEvent(
-      new WheelEvent('wheel', { deltaY: -1, clientX: 0, clientY: 0, bubbles: true }),
-    );
+    wheel({ deltaY: -100 });
 
     expect(handler).toHaveBeenCalledOnce();
     const event: ControlEvent = handler.mock.calls[0][0];
     expect(event.type).toBe('zoom');
-    expect((event.data as { factor: number }).factor).toBe(0.9);
+    expect((event.data as { factor: number }).factor).toBeCloseTo(1 / 1.1, 12);
   });
 
-  it('should emit a "zoom" event with factor 1.1 on scroll-down (deltaY > 0)', () => {
+  it('should emit a "zoom" event with factor 1.1 for a 100 px scroll-down notch', () => {
     const handler = vi.fn();
     controller.addEventListener('zoom', handler);
 
-    canvas.dispatchEvent(
-      new WheelEvent('wheel', { deltaY: 1, clientX: 0, clientY: 0, bubbles: true }),
-    );
+    wheel({ deltaY: 100 });
 
     expect(handler).toHaveBeenCalledOnce();
     const event: ControlEvent = handler.mock.calls[0][0];
     expect(event.type).toBe('zoom');
-    expect((event.data as { factor: number }).factor).toBe(1.1);
+    expect((event.data as { factor: number }).factor).toBeCloseTo(1.1, 12);
+  });
+
+  it('zooms by scroll distance, not event count: 60 trackpad deltas of 2 px = one 120 px delta', () => {
+    for (let i = 0; i < 60; i++) wheel({ deltaY: 2 });
+    const streamed = controller.getViewport();
+
+    controller.reset();
+    wheel({ deltaY: 120 });
+    const single = controller.getViewport();
+
+    expect(streamed.xMax - streamed.xMin).toBeCloseTo(single.xMax - single.xMin, 9);
+    expect(single.xMax - single.xMin).toBeCloseTo(20 * 1.1 ** 1.2, 9);
+  });
+
+  it('normalises line-mode deltas to pixels (16 px per line)', () => {
+    const handler = vi.fn();
+    controller.addEventListener('zoom', handler);
+
+    wheel({ deltaY: 3, deltaMode: 1 }); // DOM_DELTA_LINE
+
+    expect((handler.mock.calls[0][0].data as { factor: number }).factor).toBeCloseTo(
+      1.1 ** 0.48,
+      12,
+    );
+  });
+
+  it('keeps the world point under the cursor fixed', () => {
+    // Cursor at CSS (100, 75) of 400 × 300 = world (-5, 5)
+    wheel({ deltaY: -100, clientX: 100, clientY: 75 });
+    const vp = controller.getViewport();
+    expect(vp.xMin + 0.25 * (vp.xMax - vp.xMin)).toBeCloseTo(-5, 9);
+    expect(vp.yMin + 0.75 * (vp.yMax - vp.yMin)).toBeCloseTo(5, 9);
   });
 });
 
 // ---------------------------------------------------------------------------
-// Pan calculations (via mouse events)
+// Pan calculations (via pointer events)
 // ---------------------------------------------------------------------------
 
-describe('pan calculations (via mouse events)', () => {
+describe('pan calculations (via pointer events)', () => {
   let canvas: HTMLCanvasElement;
   let controller: Plot2DController;
 
@@ -491,12 +570,12 @@ describe('pan calculations (via mouse events)', () => {
     document.body.removeChild(canvas);
   });
 
-  it('should emit a "pan" event during mouse move while panning', () => {
+  it('should emit a "pan" event during pointer move while panning', () => {
     const handler = vi.fn();
     controller.addEventListener('pan', handler);
 
-    canvas.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: 100, clientY: 100 }));
-    canvas.dispatchEvent(new MouseEvent('mousemove', { clientX: 150, clientY: 100 }));
+    canvas.dispatchEvent(pointer('pointerdown', { button: 0, clientX: 100, clientY: 100 }));
+    canvas.dispatchEvent(pointer('pointermove', { clientX: 150, clientY: 100 }));
 
     expect(handler).toHaveBeenCalled();
     const event: ControlEvent = handler.mock.calls[0][0];
@@ -507,8 +586,8 @@ describe('pan calculations (via mouse events)', () => {
     // Dragging right means the world moves left (xMin/xMax decrease)
     const before = controller.getViewport();
 
-    canvas.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: 200, clientY: 150 }));
-    canvas.dispatchEvent(new MouseEvent('mousemove', { clientX: 250, clientY: 150 })); // +50px right
+    canvas.dispatchEvent(pointer('pointerdown', { button: 0, clientX: 200, clientY: 150 }));
+    canvas.dispatchEvent(pointer('pointermove', { clientX: 250, clientY: 150 })); // +50px right
 
     const after = controller.getViewport();
     // worldDx = -(50/400)*20 = -2.5  → xMin goes down
@@ -519,8 +598,8 @@ describe('pan calculations (via mouse events)', () => {
   it('should shift the viewport right when dragging left', () => {
     const before = controller.getViewport();
 
-    canvas.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: 200, clientY: 150 }));
-    canvas.dispatchEvent(new MouseEvent('mousemove', { clientX: 150, clientY: 150 })); // -50px left
+    canvas.dispatchEvent(pointer('pointerdown', { button: 0, clientX: 200, clientY: 150 }));
+    canvas.dispatchEvent(pointer('pointermove', { clientX: 150, clientY: 150 })); // -50px left
 
     const after = controller.getViewport();
     expect(after.xMin).toBeGreaterThan(before.xMin);
@@ -531,8 +610,8 @@ describe('pan calculations (via mouse events)', () => {
     const before = controller.getViewport();
     const beforeWidth = before.xMax - before.xMin;
 
-    canvas.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: 100, clientY: 100 }));
-    canvas.dispatchEvent(new MouseEvent('mousemove', { clientX: 200, clientY: 200 }));
+    canvas.dispatchEvent(pointer('pointerdown', { button: 0, clientX: 100, clientY: 100 }));
+    canvas.dispatchEvent(pointer('pointermove', { clientX: 200, clientY: 200 }));
 
     const after = controller.getViewport();
     const afterWidth = after.xMax - after.xMin;
@@ -543,46 +622,58 @@ describe('pan calculations (via mouse events)', () => {
     const before = controller.getViewport();
 
     // Right-click drag
-    canvas.dispatchEvent(new MouseEvent('mousedown', { button: 2, clientX: 100, clientY: 100 }));
-    canvas.dispatchEvent(new MouseEvent('mousemove', { clientX: 200, clientY: 200 }));
+    canvas.dispatchEvent(pointer('pointerdown', { button: 2, clientX: 100, clientY: 100 }));
+    canvas.dispatchEvent(pointer('pointermove', { clientX: 200, clientY: 200 }));
 
     const after = controller.getViewport();
     expect(after).toEqual(before);
   });
 
-  it('should stop panning on mouseup', () => {
+  it('should stop panning on pointerup', () => {
     const handler = vi.fn();
     controller.addEventListener('pan', handler);
 
-    canvas.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: 100, clientY: 100 }));
-    canvas.dispatchEvent(new MouseEvent('mouseup'));
+    canvas.dispatchEvent(pointer('pointerdown', { button: 0, clientX: 100, clientY: 100 }));
+    canvas.dispatchEvent(pointer('pointerup', {}));
 
-    // Move after mouseup should produce no pan events
-    canvas.dispatchEvent(new MouseEvent('mousemove', { clientX: 200, clientY: 200 }));
+    // Move after pointerup should produce no pan events
+    canvas.dispatchEvent(pointer('pointermove', { clientX: 200, clientY: 200 }));
 
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it('should stop panning on mouseleave', () => {
+  it('should keep panning when the pointer leaves the canvas (pointer capture)', () => {
+    const capture = vi.spyOn(canvas, 'setPointerCapture').mockImplementation(() => {});
     const handler = vi.fn();
     controller.addEventListener('pan', handler);
 
-    canvas.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: 100, clientY: 100 }));
-    canvas.dispatchEvent(new MouseEvent('mouseleave'));
+    canvas.dispatchEvent(pointer('pointerdown', { button: 0, clientX: 100, clientY: 100 }));
+    canvas.dispatchEvent(pointer('pointerleave', { clientX: 500, clientY: 100 }));
+    canvas.dispatchEvent(pointer('pointermove', { clientX: 500, clientY: 100 }));
 
-    canvas.dispatchEvent(new MouseEvent('mousemove', { clientX: 200, clientY: 200 }));
+    expect(capture).toHaveBeenCalledWith(1);
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it('should stop panning on pointercancel', () => {
+    const handler = vi.fn();
+    controller.addEventListener('pan', handler);
+
+    canvas.dispatchEvent(pointer('pointerdown', { button: 0, clientX: 100, clientY: 100 }));
+    canvas.dispatchEvent(pointer('pointercancel', {}));
+    canvas.dispatchEvent(pointer('pointermove', { clientX: 200, clientY: 200 }));
 
     expect(handler).not.toHaveBeenCalled();
   });
 
   it('should set cursor to "grabbing" while panning', () => {
-    canvas.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: 100, clientY: 100 }));
+    canvas.dispatchEvent(pointer('pointerdown', { button: 0, clientX: 100, clientY: 100 }));
     expect(canvas.style.cursor).toBe('grabbing');
   });
 
-  it('should restore cursor to "crosshair" after mouseup', () => {
-    canvas.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: 100, clientY: 100 }));
-    canvas.dispatchEvent(new MouseEvent('mouseup'));
+  it('should restore cursor to "crosshair" after pointerup', () => {
+    canvas.dispatchEvent(pointer('pointerdown', { button: 0, clientX: 100, clientY: 100 }));
+    canvas.dispatchEvent(pointer('pointerup', {}));
     expect(canvas.style.cursor).toBe('crosshair');
   });
 
@@ -592,8 +683,8 @@ describe('pan calculations (via mouse events)', () => {
     const before = controller.getViewport();
     const worldWidth = before.xMax - before.xMin; // 20
 
-    canvas.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: 0, clientY: 150 }));
-    canvas.dispatchEvent(new MouseEvent('mousemove', { clientX: 400, clientY: 150 }));
+    canvas.dispatchEvent(pointer('pointerdown', { button: 0, clientX: 0, clientY: 150 }));
+    canvas.dispatchEvent(pointer('pointermove', { clientX: 400, clientY: 150 }));
 
     const after = controller.getViewport();
     expect(after.xMin).toBeCloseTo(before.xMin - worldWidth, 8);
@@ -601,6 +692,77 @@ describe('pan calculations (via mouse events)', () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// High-DPR canvases: CSS-pixel input against a DPR-scaled backing store
+// ---------------------------------------------------------------------------
+
+describe('high-DPR canvas (backing store 2× the CSS box)', () => {
+  let canvas: HTMLCanvasElement;
+  let controller: Plot2DController;
+
+  beforeEach(() => {
+    canvas = document.createElement('canvas');
+    canvas.width = 800; // devicePixelRatio 2 × 400 CSS px
+    canvas.height = 600;
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 300));
+    vi.spyOn(canvas, 'setPointerCapture').mockImplementation(() => {});
+    document.body.appendChild(canvas);
+    controller = new Plot2DController(canvas, { ...DEFAULT_VIEWPORT });
+    controller.enable();
+  });
+
+  afterEach(() => {
+    controller.disable();
+    document.body.removeChild(canvas);
+  });
+
+  it('pans the content exactly with the cursor: a full CSS-width drag moves one viewport', () => {
+    canvas.dispatchEvent(pointer('pointerdown', { clientX: 0, clientY: 0 }));
+    canvas.dispatchEvent(pointer('pointermove', { clientX: 400, clientY: 300 }));
+
+    const vp = controller.getViewport();
+    expect(vp.xMin).toBeCloseTo(-30, 8);
+    expect(vp.yMin).toBeCloseTo(10, 8);
+  });
+
+  it('pinch-zooms about the CSS-pixel pinch centre', () => {
+    // One finger rests at CSS (80, 75); the other moves from (120, 75) to
+    // (160, 75): the separation doubles (factor ½) about the centre (120, 75),
+    // i.e. normalised (0.3, 0.75) = world (-4, 5), which must stay put.
+    canvas.dispatchEvent(
+      pointer('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 80, clientY: 75 }),
+    );
+    canvas.dispatchEvent(
+      pointer('pointerdown', { pointerId: 2, pointerType: 'touch', clientX: 120, clientY: 75 }),
+    );
+    canvas.dispatchEvent(
+      pointer('pointermove', { pointerId: 2, pointerType: 'touch', clientX: 160, clientY: 75 }),
+    );
+
+    const vp = controller.getViewport();
+    expect(vp.xMax - vp.xMin).toBeCloseTo(10, 8);
+    expect(vp.yMax - vp.yMin).toBeCloseTo(10, 8);
+    expect(vp.xMin + 0.3 * (vp.xMax - vp.xMin)).toBeCloseTo(-4, 8);
+    expect(vp.yMin + 0.75 * (vp.yMax - vp.yMin)).toBeCloseTo(5, 8);
+  });
+
+  it('hands a pinch back to a pan when one finger lifts', () => {
+    canvas.dispatchEvent(
+      pointer('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 80, clientY: 75 }),
+    );
+    canvas.dispatchEvent(
+      pointer('pointerdown', { pointerId: 2, pointerType: 'touch', clientX: 120, clientY: 75 }),
+    );
+    canvas.dispatchEvent(pointer('pointerup', { pointerId: 2, pointerType: 'touch' }));
+    const before = controller.getViewport();
+    canvas.dispatchEvent(
+      pointer('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 180, clientY: 75 }),
+    );
+
+    const after = controller.getViewport();
+    expect(after.xMin).toBeCloseTo(before.xMin - 5, 8); // 100 CSS px of 400 = ¼ of 20
+  });
+});
 // ---------------------------------------------------------------------------
 // Keyboard navigation
 // ---------------------------------------------------------------------------
@@ -615,14 +777,11 @@ describe('keyboard navigation', () => {
     canvas.height = 300;
     document.body.appendChild(canvas);
 
-    // The keyboard handler only fires when the canvas is or contains the
-    // activeElement. We set the canvas as active element by appending it to
-    // the document and focusing it.
-    canvas.setAttribute('tabindex', '0');
-    canvas.focus();
-
+    // Keys reach the controller only as keydown events on the focused
+    // canvas, which enable() makes focusable.
     controller = new Plot2DController(canvas, { ...DEFAULT_VIEWPORT });
     controller.enable();
+    canvas.focus();
   });
 
   afterEach(() => {
@@ -632,7 +791,7 @@ describe('keyboard navigation', () => {
 
   it('should pan left when ArrowLeft is pressed', () => {
     const before = controller.getViewport();
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
     const after = controller.getViewport();
     expect(after.xMin).toBeLessThan(before.xMin);
     expect(after.xMax).toBeLessThan(before.xMax);
@@ -640,7 +799,7 @@ describe('keyboard navigation', () => {
 
   it('should pan right when ArrowRight is pressed', () => {
     const before = controller.getViewport();
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     const after = controller.getViewport();
     expect(after.xMin).toBeGreaterThan(before.xMin);
     expect(after.xMax).toBeGreaterThan(before.xMax);
@@ -648,7 +807,7 @@ describe('keyboard navigation', () => {
 
   it('should pan up when ArrowUp is pressed', () => {
     const before = controller.getViewport();
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
     const after = controller.getViewport();
     expect(after.yMin).toBeGreaterThan(before.yMin);
     expect(after.yMax).toBeGreaterThan(before.yMax);
@@ -656,7 +815,7 @@ describe('keyboard navigation', () => {
 
   it('should pan down when ArrowDown is pressed', () => {
     const before = controller.getViewport();
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     const after = controller.getViewport();
     expect(after.yMin).toBeLessThan(before.yMin);
     expect(after.yMax).toBeLessThan(before.yMax);
@@ -665,7 +824,7 @@ describe('keyboard navigation', () => {
   it('should zoom in when "+" is pressed', () => {
     const before = controller.getViewport();
     const beforeWidth = before.xMax - before.xMin;
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }));
     const after = controller.getViewport();
     const afterWidth = after.xMax - after.xMin;
     expect(afterWidth).toBeLessThan(beforeWidth);
@@ -674,7 +833,7 @@ describe('keyboard navigation', () => {
   it('should zoom in when "=" is pressed (same key, no shift)', () => {
     const before = controller.getViewport();
     const beforeWidth = before.xMax - before.xMin;
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '=', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '=', bubbles: true }));
     const after = controller.getViewport();
     expect(after.xMax - after.xMin).toBeLessThan(beforeWidth);
   });
@@ -682,7 +841,7 @@ describe('keyboard navigation', () => {
   it('should zoom out when "-" is pressed', () => {
     const before = controller.getViewport();
     const beforeWidth = before.xMax - before.xMin;
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '-', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '-', bubbles: true }));
     const after = controller.getViewport();
     const afterWidth = after.xMax - after.xMin;
     expect(afterWidth).toBeGreaterThan(beforeWidth);
@@ -691,27 +850,27 @@ describe('keyboard navigation', () => {
   it('should zoom out when "_" is pressed', () => {
     const before = controller.getViewport();
     const beforeWidth = before.xMax - before.xMin;
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '_', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '_', bubbles: true }));
     const after = controller.getViewport();
     expect(after.xMax - after.xMin).toBeGreaterThan(beforeWidth);
   });
 
   it('should reset when "r" is pressed', () => {
     controller.setViewport({ xMin: -99, xMax: 99, yMin: -99, yMax: 99 });
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true }));
     expect(controller.getViewport()).toEqual(DEFAULT_VIEWPORT);
   });
 
   it('should reset when "R" is pressed', () => {
     controller.setViewport({ xMin: -99, xMax: 99, yMin: -99, yMax: 99 });
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'R', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'R', bubbles: true }));
     expect(controller.getViewport()).toEqual(DEFAULT_VIEWPORT);
   });
 
   it('should shift exactly 10% of the viewport width for ArrowLeft', () => {
     const before = controller.getViewport();
     const panAmount = (before.xMax - before.xMin) * 0.1;
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
     const after = controller.getViewport();
     expect(after.xMin).toBeCloseTo(before.xMin - panAmount, 10);
     expect(after.xMax).toBeCloseTo(before.xMax - panAmount, 10);
@@ -720,7 +879,7 @@ describe('keyboard navigation', () => {
   it('should emit a "pan" event on arrow key presses', () => {
     const handler = vi.fn();
     controller.addEventListener('pan', handler);
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     expect(handler).toHaveBeenCalledOnce();
     expect(handler.mock.calls[0][0].type).toBe('pan');
   });
@@ -728,7 +887,7 @@ describe('keyboard navigation', () => {
   it('should emit a "zoom" event on +/- key presses', () => {
     const handler = vi.fn();
     controller.addEventListener('zoom', handler);
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }));
     expect(handler).toHaveBeenCalledOnce();
     expect(handler.mock.calls[0][0].type).toBe('zoom');
   });
@@ -736,7 +895,7 @@ describe('keyboard navigation', () => {
   it('should emit a "reset" event on "r" key press', () => {
     const handler = vi.fn();
     controller.addEventListener('reset', handler);
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true }));
     expect(handler).toHaveBeenCalledOnce();
     expect(handler.mock.calls[0][0].type).toBe('reset');
   });
@@ -745,11 +904,44 @@ describe('keyboard navigation', () => {
     const before = controller.getViewport();
     const beforeWidth = before.xMax - before.xMin;
 
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
 
     const after = controller.getViewport();
     expect(after.xMax - after.xMin).toBeCloseTo(beforeWidth, 10);
+  });
+
+  it('ignores page-level keys: a window keydown with nothing focused is not hijacked', () => {
+    canvas.blur();
+    const event = new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true });
+    window.dispatchEvent(event);
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'r', bubbles: true, cancelable: true }),
+    );
+
+    expect(event.defaultPrevented).toBe(false);
+    expect(controller.getViewport()).toEqual(DEFAULT_VIEWPORT);
+  });
+
+  it('prevents the default action only for the keys it handles', () => {
+    const arrow = new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true });
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    canvas.dispatchEvent(arrow);
+    canvas.dispatchEvent(tab);
+    expect(arrow.defaultPrevented).toBe(true);
+    expect(tab.defaultPrevented).toBe(false);
+  });
+
+  it('leaves Ctrl/Meta chords to the browser (Ctrl + "+" is page zoom)', () => {
+    const chord = new KeyboardEvent('keydown', {
+      key: '+',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    canvas.dispatchEvent(chord);
+    expect(chord.defaultPrevented).toBe(false);
+    expect(controller.getViewport()).toEqual(DEFAULT_VIEWPORT);
   });
 });
 

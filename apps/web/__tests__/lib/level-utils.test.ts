@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   ARCHITECT_LEVEL,
   getLevelTier,
+  levelFromXp,
+  MAX_EARNED_LEVEL,
   resolveDisplayLevel,
+  xpForLevel,
 } from '@/components/profile/level-utils';
 
 describe('resolveDisplayLevel', () => {
@@ -27,7 +30,9 @@ describe('resolveDisplayLevel', () => {
   });
 
   it('never grants Architect to non-admin roles', () => {
-    expect(resolveDisplayLevel(101, 'USER')).toBe(101); // hypothetical data, not role-derived
+    expect(getLevelTier(resolveDisplayLevel(101, 'USER')).name).not.toBe('Architect');
+    expect(resolveDisplayLevel(101, 'USER')).toBe(MAX_EARNED_LEVEL);
+    expect(resolveDisplayLevel(5000, 'MODERATOR')).toBe(MAX_EARNED_LEVEL);
     expect(resolveDisplayLevel(null, 'MODERATOR')).not.toBe(ARCHITECT_LEVEL);
     expect(resolveDisplayLevel(null, 'admin')).toBe(1); // exact-match role check
   });
@@ -43,5 +48,19 @@ describe('Architect tier mapping', () => {
 
   it('keeps level 100 in the Transcendent tier', () => {
     expect(getLevelTier(100).name).toBe('Transcendent');
+  });
+});
+
+describe('levelFromXp', () => {
+  it('never reaches the admin-only Architect level through XP', () => {
+    expect(levelFromXp(xpForLevel(101))).toBe(MAX_EARNED_LEVEL);
+    expect(levelFromXp(Number.MAX_SAFE_INTEGER)).toBe(MAX_EARNED_LEVEL);
+  });
+
+  it('maps each threshold to its level up to the cap', () => {
+    expect(levelFromXp(0)).toBe(1);
+    expect(levelFromXp(xpForLevel(50))).toBe(50);
+    expect(levelFromXp(xpForLevel(50) - 1)).toBe(49);
+    expect(levelFromXp(xpForLevel(100))).toBe(100);
   });
 });

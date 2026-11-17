@@ -26,12 +26,14 @@ export type Vector = ReadonlyArray<number>;
  * Attention configuration
  */
 export interface AttentionConfig {
-  /** Embedding dimension */
+  /** Key/query dimension d_k; must equal the width of every query and key row */
   readonly embedDim: number;
   /** Whether to use scaled dot-product attention */
   readonly scaled?: boolean;
-  /** Dropout probability (0-1) */
+  /** Dropout probability (0-1) on the attention weights; applies only when `training` is true */
   readonly dropout?: number;
+  /** Training mode: enables dropout. Defaults to false (inference, deterministic output) */
+  readonly training?: boolean;
 }
 
 /**
@@ -70,7 +72,7 @@ export function scaledDotProductAttention(
   values: Matrix,
   config: AttentionConfig,
 ): AttentionOutput {
-  const { embedDim, scaled = true, dropout = 0 } = config;
+  const { scaled = true, dropout = 0, training = false } = config;
 
   const n = queries.length; // Target sequence length
   const m = keys.length; // Source sequence length
@@ -79,50 +81,26 @@ export function scaledDotProductAttention(
   if (keys.length !== values.length) {
     throw new Error('Keys and values must have same sequence length');
   }
+  const dK = keyDimension(queries, keys, config.embedDim);
 
-  // Step 1: Compute attention scores (Q × Kᵀ)
+  // Step 1: Compute attention scores (Q × Kᵀ), scaled by √d_k to prevent softmax saturation
   const scores: number[][] = [];
   for (let i = 0; i < n; i++) {
     scores[i] = [];
     for (let j = 0; j < m; j++) {
-      let score = 0;
-      for (let k = 0; k < embedDim; k++) {
-        score += (queries[i]?.[k] ?? 0) * (keys[j]?.[k] ?? 0);
-      }
-
-      // Scale by √d_k to prevent softmax saturation
-      if (scaled) {
-        score /= Math.sqrt(embedDim);
-      }
-
-      scores[i]![j] = score;
+      const score = dot(queries[i]!, keys[j]!);
+      scores[i]![j] = scaled ? score / Math.sqrt(dK) : score;
     }
   }
 
   // Step 2: Apply softmax to get attention weights
   const weights = softmax2D(scores);
 
-  // Step 3: Apply dropout (during training)
-  const droppedWeights = applyDropout(weights, dropout);
+  // Step 3: Apply dropout (training mode only)
+  const droppedWeights = training ? applyDropout(weights, dropout) : weights;
 
   // Step 4: Compute weighted sum of values
-  const output: number[][] = [];
-  const valueDim = values[0]?.length ?? 0;
-
-  for (let i = 0; i < n; i++) {
-    output[i] = new Array(valueDim).fill(0);
-    for (let j = 0; j < m; j++) {
-      const weight = droppedWeights[i]?.[j] ?? 0;
-      for (let k = 0; k < valueDim; k++) {
-        const currentVal = output[i]?.[k];
-        if (currentVal !== undefined) {
-          output[i]![k] = currentVal + weight * (values[j]?.[k] ?? 0);
-        }
-      }
-    }
-  }
-
-  return { output, weights };
+  return { output: weightedSum(droppedWeights, values), weights };
 }
 
 /**
@@ -249,10 +227,15 @@ export function causalAttention(
   values: Matrix,
   config: AttentionConfig,
 ): AttentionOutput {
-  const { embedDim, scaled = true } = config;
+  const { scaled = true, dropout = 0, training = false } = config;
 
   const n = queries.length;
   const m = keys.length;
+
+  if (keys.length !== values.length) {
+    throw new Error('Keys and values must have same sequence length');
+  }
+  const dK = keyDimension(queries, keys, config.embedDim);
 
   // Compute scores with causal mask
   const scores: number[][] = [];
@@ -267,40 +250,18 @@ export function causalAttention(
         continue;
       }
 
-      let score = 0;
-      for (let k = 0; k < embedDim; k++) {
-        score += (queries[i]?.[k] ?? 0) * (keys[j]?.[k] ?? 0);
-      }
-
-      if (scaled) {
-        score /= Math.sqrt(embedDim);
-      }
-
-      scores[i]![j] = score;
+      const score = dot(queries[i]!, keys[j]!);
+      scores[i]![j] = scaled ? score / Math.sqrt(dK) : score;
     }
   }
 
   // Apply softmax (masked positions will have ~0 weight)
   const weights = softmax2D(scores);
 
-  // Compute output
-  const output: number[][] = [];
-  const valueDim = values[0]?.length ?? 0;
+  // Apply dropout (training mode only)
+  const droppedWeights = training ? applyDropout(weights, dropout) : weights;
 
-  for (let i = 0; i < n; i++) {
-    output[i] = new Array(valueDim).fill(0);
-    for (let j = 0; j < m; j++) {
-      const weight = weights[i]?.[j] ?? 0;
-      for (let k = 0; k < valueDim; k++) {
-        const currentVal = output[i]?.[k];
-        if (currentVal !== undefined) {
-          output[i]![k] = currentVal + weight * (values[j]?.[k] ?? 0);
-        }
-      }
-    }
-  }
-
-  return { output, weights };
+  return { output: weightedSum(droppedWeights, values), weights };
 }
 
 // ============================================================================
@@ -320,22 +281,76 @@ function softmax2D(matrix: number[][]): number[][] {
 }
 
 /**
- * Apply dropout to matrix
+ * Inverted dropout: zero each element with the given probability and scale the
+ * survivors by 1 / (1 − p) so the expected value is unchanged. Callers apply it
+ * only in training mode.
  */
 function applyDropout(matrix: number[][], probability: number): number[][] {
   if (probability === 0) return matrix;
 
   const scale = 1 / (1 - probability);
-  return matrix.map((row) =>
-    row.map((val) => {
-      // During inference, we don't apply dropout
-      // During training, randomly zero out elements
-      if (Math.random() < probability) {
-        return 0;
+  return matrix.map((row) => row.map((val) => (Math.random() < probability ? 0 : val * scale)));
+}
+
+/**
+ * Key/query dimension d_k, read from the data. Every query and key row must have
+ * this width and it must equal the configured `embedDim`; a mismatch throws
+ * instead of truncating or zero-padding the dot products.
+ */
+function keyDimension(queries: Matrix, keys: Matrix, embedDim: number): number {
+  const dK = queries[0]?.length ?? keys[0]?.length ?? embedDim;
+  if (dK !== embedDim) {
+    throw new Error(`Attention dimension mismatch: embedDim ${embedDim} !== row width ${dK}`);
+  }
+  for (const row of queries) {
+    if (row.length !== dK) {
+      throw new Error(`Attention dimension mismatch: query row width ${row.length} !== ${dK}`);
+    }
+  }
+  for (const row of keys) {
+    if (row.length !== dK) {
+      throw new Error(`Attention dimension mismatch: key row width ${row.length} !== ${dK}`);
+    }
+  }
+  return dK;
+}
+
+/**
+ * Dot product of two vectors of equal length
+ */
+function dot(a: Vector, b: Vector): number {
+  let sum = 0;
+  for (let k = 0; k < a.length; k++) {
+    sum += a[k]! * b[k]!;
+  }
+  return sum;
+}
+
+/**
+ * Weighted sum of value rows: output[i] = Σⱼ weights[i][j] × values[j].
+ * Every value row must have the width of the first.
+ */
+function weightedSum(weights: Matrix, values: Matrix): number[][] {
+  const valueDim = values[0]?.length ?? 0;
+  for (const row of values) {
+    if (row.length !== valueDim) {
+      throw new Error(
+        `Attention dimension mismatch: value row width ${row.length} !== ${valueDim}`,
+      );
+    }
+  }
+
+  return weights.map((weightRow) => {
+    const out = new Array<number>(valueDim).fill(0);
+    for (let j = 0; j < weightRow.length; j++) {
+      const weight = weightRow[j]!;
+      const value = values[j]!;
+      for (let k = 0; k < valueDim; k++) {
+        out[k] = out[k]! + weight * value[k]!;
       }
-      return val * scale; // Scale to maintain expected value
-    }),
-  );
+    }
+    return out;
+  });
 }
 
 /**

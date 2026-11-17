@@ -1,8 +1,8 @@
 /**
  * Validation Module Tests
  *
- * Tests Zod schemas, the validate() helper, sanitizeHtml(), and
- * sanitizeSearchQuery() exported from src/lib/validation.ts.
+ * Tests the Zod schemas and the validate() helper exported from
+ * src/lib/validation.ts.
  *
  * No external dependencies are required — these are pure functions
  * operating on in-memory data.
@@ -22,8 +22,6 @@ import {
   markdownSchema,
   nameSchema,
   paginationSchema,
-  sanitizeHtml,
-  sanitizeSearchQuery,
   shareCalculationSchema,
   shareWorksheetSchema,
   textSchema,
@@ -41,9 +39,12 @@ import {
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Generates a valid-looking CUID (starts with 'c', 25 alphanumeric chars). */
+/**
+ * Returns a real cuid2, the id format Prisma generates for every model
+ * (`@default(cuid(2))`): 24 lowercase alphanumerics starting with a letter.
+ */
 function fakeCuid(): string {
-  return 'clxxxxxxxxxxxxxxxxxxxxxxx';
+  return 'tz4a98xxat96iws9zmbrgj3a';
 }
 
 /** Builds a minimal valid worksheet input. */
@@ -72,9 +73,26 @@ function validForumPostInput() {
 describe('Basic schemas', () => {
   // ---------- idSchema ----------
   describe('idSchema', () => {
-    it('accepts a valid CUID', () => {
+    it('accepts a valid cuid2', () => {
       const cuid = fakeCuid();
       expect(idSchema.safeParse(cuid).success).toBe(true);
+    });
+
+    it.each([
+      'tz4a98xxat96iws9zmbrgj3a',
+      'pfh0haxfpzowht3oi213cqos',
+      'nc6bzmkmd014706rfda898to',
+      'a1b2c3d4e5f6g7h8i9j0k1l2',
+    ])('accepts the cuid2 %s, which does not start with "c"', (id) => {
+      expect(idSchema.safeParse(id).success).toBe(true);
+    });
+
+    it('rejects uppercase characters', () => {
+      expect(idSchema.safeParse('TZ4A98XXAT96IWS9ZMBRGJ3A').success).toBe(false);
+    });
+
+    it('rejects an id longer than 32 characters', () => {
+      expect(idSchema.safeParse(`t${'a'.repeat(32)}`).success).toBe(false);
     });
 
     it('rejects an empty string', () => {
@@ -732,142 +750,5 @@ describe('validate()', () => {
       const hasNestedPath = paths.some((p) => p.includes('.'));
       expect(hasNestedPath).toBe(true);
     }
-  });
-});
-
-// ============================================================================
-// 4. sanitizeHtml()
-// ============================================================================
-
-describe('sanitizeHtml()', () => {
-  it('strips script tags', () => {
-    const input = '<p>Hello</p><script>alert("xss")</script>';
-    expect(sanitizeHtml(input)).toBe('<p>Hello</p>');
-  });
-
-  it('strips script tags with attributes', () => {
-    const input = '<script type="text/javascript">evil()</script>';
-    expect(sanitizeHtml(input)).toBe('');
-  });
-
-  it('strips iframe tags', () => {
-    const input = '<iframe src="https://evil.com"></iframe>';
-    expect(sanitizeHtml(input)).toBe('');
-  });
-
-  it('strips iframe tags with content', () => {
-    const input = '<p>Before</p><iframe src="x">fallback</iframe><p>After</p>';
-    expect(sanitizeHtml(input)).toBe('<p>Before</p><p>After</p>');
-  });
-
-  it('strips double-quoted onclick handlers', () => {
-    const input = '<button onclick="alert(1)">Click</button>';
-    expect(sanitizeHtml(input)).toBe('<button >Click</button>');
-  });
-
-  it('strips single-quoted onmouseover handlers', () => {
-    const input = "<div onmouseover='hack()'>Hover</div>";
-    expect(sanitizeHtml(input)).toBe('<div >Hover</div>');
-  });
-
-  it('strips multiple event handlers', () => {
-    const input = '<a onclick="x()" onmouseover="y()">link</a>';
-    expect(sanitizeHtml(input)).toBe('<a  >link</a>');
-  });
-
-  it('preserves normal HTML content', () => {
-    const input = '<h1>Title</h1><p>Paragraph with <strong>bold</strong></p>';
-    expect(sanitizeHtml(input)).toBe(input);
-  });
-
-  it('preserves plain text without HTML', () => {
-    const input = 'Just some text with no tags';
-    expect(sanitizeHtml(input)).toBe(input);
-  });
-
-  it('trims leading and trailing whitespace', () => {
-    const input = '  <p>Content</p>  ';
-    expect(sanitizeHtml(input)).toBe('<p>Content</p>');
-  });
-
-  it('handles nested script tags', () => {
-    const input = '<script><script>nested</script></script>rest';
-    const result = sanitizeHtml(input);
-    expect(result).not.toContain('<script');
-  });
-
-  it('is case-insensitive for script tags', () => {
-    const input = '<SCRIPT>alert(1)</SCRIPT>';
-    expect(sanitizeHtml(input)).toBe('');
-  });
-
-  it('is case-insensitive for iframe tags', () => {
-    const input = '<IFRAME src="evil"></IFRAME>';
-    expect(sanitizeHtml(input)).toBe('');
-  });
-
-  it('handles empty string input', () => {
-    expect(sanitizeHtml('')).toBe('');
-  });
-});
-
-// ============================================================================
-// 5. sanitizeSearchQuery()
-// ============================================================================
-
-describe('sanitizeSearchQuery()', () => {
-  it('preserves alphanumeric characters', () => {
-    expect(sanitizeSearchQuery('abc123')).toBe('abc123');
-  });
-
-  it('preserves spaces', () => {
-    expect(sanitizeSearchQuery('hello world')).toBe('hello world');
-  });
-
-  it('preserves hyphens', () => {
-    expect(sanitizeSearchQuery('first-class')).toBe('first-class');
-  });
-
-  it('preserves underscores', () => {
-    expect(sanitizeSearchQuery('snake_case')).toBe('snake_case');
-  });
-
-  it('removes special characters', () => {
-    expect(sanitizeSearchQuery('hello!@#$%^&*()+=world')).toBe('helloworld');
-  });
-
-  it('removes SQL injection characters', () => {
-    // ' and ; are removed by [^\w\s-], then .trim() strips leading space
-    expect(sanitizeSearchQuery("'; DROP TABLE users; --")).toBe('DROP TABLE users --');
-  });
-
-  it('removes quotes and semicolons', () => {
-    expect(sanitizeSearchQuery('"hello"')).toBe('hello');
-  });
-
-  it('trims leading and trailing whitespace', () => {
-    expect(sanitizeSearchQuery('  search term  ')).toBe('search term');
-  });
-
-  it('limits output to 100 characters', () => {
-    const longQuery = 'a'.repeat(200);
-    expect(sanitizeSearchQuery(longQuery).length).toBeLessThanOrEqual(100);
-  });
-
-  it('limits to exactly 100 characters for long input', () => {
-    const longQuery = 'abcdefghij'.repeat(20); // 200 chars, all alphanumeric
-    expect(sanitizeSearchQuery(longQuery).length).toBe(100);
-  });
-
-  it('handles empty string', () => {
-    expect(sanitizeSearchQuery('')).toBe('');
-  });
-
-  it('handles string with only special characters', () => {
-    expect(sanitizeSearchQuery('!@#$%^&*()')).toBe('');
-  });
-
-  it('preserves mixed valid content', () => {
-    expect(sanitizeSearchQuery('linear-algebra 101')).toBe('linear-algebra 101');
   });
 });

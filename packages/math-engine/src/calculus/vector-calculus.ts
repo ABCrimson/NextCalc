@@ -1,14 +1,14 @@
 /**
  * Vector Calculus Operations
  *
- * Provides comprehensive vector calculus functionality including:
+ * Numerical vector calculus on parsed expressions:
  * - Gradient (∇f)
  * - Divergence (∇·F)
  * - Curl (∇×F)
+ * - Laplacian (∇²f)
  * - Directional derivatives
  * - Line integrals
- * - Surface integrals
- * - Conservative vector fields
+ * - Curl-free (conservative) field test
  *
  * @module @nextcalc/math-engine/calculus/vector-calculus
  */
@@ -39,9 +39,17 @@ export type ScalarField = (point: Vector3D) => number;
  * Gradient configuration
  */
 export interface GradientConfig {
-  /** Step size for numerical differentiation (default: 1e-8) */
+  /**
+   * Absolute step size for the central differences. By default the step scales
+   * with the coordinate: cbrt(ε)·max(1, |x|) ≈ 6e-6·max(1, |x|) for first
+   * derivatives and ε^(1/4)·max(1, |x|) ≈ 1.2e-4·max(1, |x|) for second
+   * derivatives, which balances truncation against round-off error.
+   */
   readonly h?: number;
-  /** Variables to differentiate with respect to */
+  /**
+   * Exactly three variable names, bound in order to point.x, point.y and
+   * point.z (default: ['x', 'y', 'z'])
+   */
   readonly variables?: readonly string[];
 }
 
@@ -54,6 +62,9 @@ export interface LineIntegralConfig {
   /** Parameter range [a, b] */
   readonly tRange?: readonly [number, number];
 }
+
+/** Coordinate axes in the order the variables bind to them */
+type Axis = 0 | 1 | 2;
 
 /**
  * Computes the gradient of a scalar field ∇f
@@ -75,22 +86,12 @@ export function gradient(
   point: Vector3D,
   config: GradientConfig = {},
 ): Vector3D {
-  const variables = config.variables ?? ['x', 'y', 'z'];
-  const h = config.h ?? 1e-8;
-
-  if (variables.length !== 3) {
-    throw new Error('Vector calculus: gradient requires exactly 3 variables');
-  }
-
-  // Compute partial derivatives numerically
-  const partialX = numericalDerivative(expr, variables[0]!, point, h);
-  const partialY = numericalDerivative(expr, variables[1]!, point, h);
-  const partialZ = numericalDerivative(expr, variables[2]!, point, h);
+  const variables = resolveVariables('gradient', config);
 
   return {
-    x: partialX,
-    y: partialY,
-    z: partialZ,
+    x: numericalDerivative(expr, variables, 0, point, config.h),
+    y: numericalDerivative(expr, variables, 1, point, config.h),
+    z: numericalDerivative(expr, variables, 2, point, config.h),
   };
 }
 
@@ -117,19 +118,14 @@ export function divergence(
   point: Vector3D,
   config: GradientConfig = {},
 ): number {
-  const variables = config.variables ?? ['x', 'y', 'z'];
-  const h = config.h ?? 1e-8;
-
+  const variables = resolveVariables('divergence', config);
   const [P, Q, R] = field;
 
-  // ∂P/∂x
-  const dPdx = numericalDerivative(P, variables[0]!, point, h);
-  // ∂Q/∂y
-  const dQdy = numericalDerivative(Q, variables[1]!, point, h);
-  // ∂R/∂z
-  const dRdz = numericalDerivative(R, variables[2]!, point, h);
-
-  return dPdx + dQdy + dRdz;
+  return (
+    numericalDerivative(P, variables, 0, point, config.h) +
+    numericalDerivative(Q, variables, 1, point, config.h) +
+    numericalDerivative(R, variables, 2, point, config.h)
+  );
 }
 
 /**
@@ -156,29 +152,8 @@ export function curl(
   point: Vector3D,
   config: GradientConfig = {},
 ): Vector3D {
-  const variables = config.variables ?? ['x', 'y', 'z'];
-  const h = config.h ?? 1e-8;
-
-  const [P, Q, R] = field;
-
-  // ∂R/∂y
-  const dRdy = numericalPartial(R, variables[1]!, point, h);
-  // ∂Q/∂z
-  const dQdz = numericalPartial(Q, variables[2]!, point, h);
-  // ∂P/∂z
-  const dPdz = numericalPartial(P, variables[2]!, point, h);
-  // ∂R/∂x
-  const dRdx = numericalPartial(R, variables[0]!, point, h);
-  // ∂Q/∂x
-  const dQdx = numericalPartial(Q, variables[0]!, point, h);
-  // ∂P/∂y
-  const dPdy = numericalPartial(P, variables[1]!, point, h);
-
-  return {
-    x: dRdy - dQdz,
-    y: dPdz - dRdx,
-    z: dQdx - dPdy,
-  };
+  const variables = resolveVariables('curl', config);
+  return curlPartials(field, variables, point, config.h).curl;
 }
 
 /**
@@ -201,18 +176,13 @@ export function laplacian(
   point: Vector3D,
   config: GradientConfig = {},
 ): number {
-  // For second derivatives the optimal step size is h ~ eps^(1/4) ≈ 1e-4
-  // (balancing O(h²) truncation error with O(eps/h²) round-off error).
-  // The default 1e-8 used for first derivatives causes catastrophic
-  // cancellation in the central-difference second-derivative stencil.
-  const h = config.h ?? 1e-4;
+  const variables = resolveVariables('laplacian', config);
 
-  // Compute ∂²f/∂x² + ∂²f/∂y² + ∂²f/∂z²
-  const d2fdx2 = secondDerivative(expr, 'x', point, h);
-  const d2fdy2 = secondDerivative(expr, 'y', point, h);
-  const d2fdz2 = secondDerivative(expr, 'z', point, h);
-
-  return d2fdx2 + d2fdy2 + d2fdz2;
+  return (
+    secondDerivative(expr, variables, 0, point, config.h) +
+    secondDerivative(expr, variables, 1, point, config.h) +
+    secondDerivative(expr, variables, 2, point, config.h)
+  );
 }
 
 /**
@@ -264,7 +234,10 @@ export function directionalDerivative(
  *
  * ∫_C F · dr = ∫_a^b F(r(t)) · r'(t) dt
  *
- * @param field - Vector field [P, Q, R]
+ * Midpoint rule on each segment: F(r(t + dt/2)) · (r(t + dt) - r(t)). The chord
+ * equals r'(t + dt/2) dt + O(dt³), so the rule is second order in dt.
+ *
+ * @param field - Vector field [P, Q, R] in the variables x, y, z
  * @param curve - Parametric curve r(t) = (x(t), y(t), z(t))
  * @param config - Configuration options
  * @returns Line integral value
@@ -286,43 +259,39 @@ export function lineIntegral(
 
   const dt = (b - a) / segments;
   let integral = 0;
+  let r = evaluateParametricCurve(curve, a);
 
   for (let i = 0; i < segments; i++) {
     const t = a + i * dt;
-    const tNext = t + dt;
+    const rNext = evaluateParametricCurve(curve, a + (i + 1) * dt);
+    const F = evaluateVectorField(field, evaluateParametricCurve(curve, t + dt / 2));
 
-    // Evaluate curve at t
-    const r = evaluateParametricCurve(curve, t);
-    const rNext = evaluateParametricCurve(curve, tNext);
-
-    // Compute dr = r(t+dt) - r(t)
-    const dr: Vector3D = {
-      x: rNext.x - r.x,
-      y: rNext.y - r.y,
-      z: rNext.z - r.z,
-    };
-
-    // Evaluate field at r(t)
-    const F = evaluateVectorField(field, r);
-
-    // F · dr
-    const dotProduct = F.x * dr.x + F.y * dr.y + F.z * dr.z;
-
-    integral += dotProduct;
+    integral += F.x * (rNext.x - r.x) + F.y * (rNext.y - r.y) + F.z * (rNext.z - r.z);
+    r = rNext;
   }
 
   return integral;
 }
 
 /**
- * Checks if a vector field is conservative
+ * Checks whether a vector field is curl-free at sample points
  *
- * A field F is conservative if ∇×F = 0 (curl is zero everywhere)
+ * A field with ∇×F = 0 is conservative on a simply connected domain. On a domain
+ * with holes a curl-free field need not be conservative: the vortex
+ * (-y/(x²+y²), x/(x²+y²), 0) is curl-free off the z-axis yet circulates 2π around
+ * it, and this test reports it as conservative.
  *
- * @param field - Vector field [P, Q, R]
- * @param testPoints - Points to test (default: sample grid)
- * @param tolerance - Maximum allowed curl magnitude
- * @returns True if field is conservative
+ * Points where the field or a nearby difference point cannot be evaluated, or
+ * evaluates to a non-finite value, are skipped. The curl magnitude at each point is
+ * compared against `tolerance` times max(1, largest |∂F_i/∂x_j|) plus a round-off
+ * allowance of 64·ε^(2/3)·|F|, so the verdict does not depend on the field's scale
+ * and a constant offset in F neither hides nor fakes curl.
+ *
+ * @param field - Vector field [P, Q, R] in the variables x, y, z
+ * @param testPoints - Points to test (default: the grid {-2, -1, 0, 1, 2}³)
+ * @param tolerance - Maximum curl magnitude relative to the field's scale
+ * @returns True if the curl vanishes at every evaluable test point
+ * @throws When no test point can be evaluated
  *
  * @example
  * // F = (y, x, 0) has curl (0, 0, 0), so it's conservative
@@ -335,18 +304,36 @@ export function isConservativeField(
   testPoints?: readonly Vector3D[],
   tolerance = 1e-6,
 ): boolean {
-  // Default test points: sample a grid
   const points = testPoints ?? generateTestGrid();
+  const variables = DEFAULT_VARIABLES;
+  let evaluated = 0;
 
   for (const point of points) {
-    const curlF = curl(field, point);
-    const curlMagnitude = Math.sqrt(curlF.x * curlF.x + curlF.y * curlF.y + curlF.z * curlF.z);
+    let sample: ReturnType<typeof curlPartials>;
+    let F: Vector3D;
+    try {
+      sample = curlPartials(field, variables, point);
+      F = evaluateVectorField(field, point);
+    } catch {
+      continue;
+    }
+    const values = [...sample.partials, F.x, F.y, F.z];
+    if (!values.every(Number.isFinite)) continue;
+    evaluated++;
 
-    if (curlMagnitude > tolerance) {
+    const scale = Math.max(1, ...sample.partials.map(Math.abs));
+    // central-difference round-off is about eps*|F|/h with h >= cbrt(eps)
+    const roundOff = 64 * Number.EPSILON ** (2 / 3) * magnitude(F);
+    if (magnitude(sample.curl) > tolerance * scale + roundOff) {
       return false;
     }
   }
 
+  if (evaluated === 0) {
+    throw new Error(
+      'Vector calculus: isConservativeField found no test point where the field can be evaluated',
+    );
+  }
   return true;
 }
 
@@ -354,96 +341,126 @@ export function isConservativeField(
 // Helper Functions
 // ============================================================================
 
+const DEFAULT_VARIABLES: readonly [string, string, string] = ['x', 'y', 'z'];
+
 /**
- * Numerical partial derivative using central difference
+ * Returns the three variable names bound to point.x, point.y and point.z
+ */
+function resolveVariables(
+  operation: string,
+  config: GradientConfig,
+): readonly [string, string, string] {
+  const variables = config.variables ?? DEFAULT_VARIABLES;
+  if (variables.length !== 3) {
+    throw new Error(`Vector calculus: ${operation} requires exactly 3 variables`);
+  }
+  return [variables[0]!, variables[1]!, variables[2]!];
+}
+
+/**
+ * Coordinate of `point` along `axis`
+ */
+function coordinate(point: Vector3D, axis: Axis): number {
+  return axis === 0 ? point.x : axis === 1 ? point.y : point.z;
+}
+
+/**
+ * Evaluates `expr` with the variables bound to `point`, the coordinate on `axis`
+ * replaced by `value`
+ */
+function evaluateShifted(
+  expr: ExpressionNode,
+  variables: readonly [string, string, string],
+  point: Vector3D,
+  axis: Axis,
+  value: number,
+): number {
+  const bindings: Record<string, number> = {
+    [variables[0]]: point.x,
+    [variables[1]]: point.y,
+    [variables[2]]: point.z,
+  };
+  bindings[variables[axis]] = value;
+
+  const result = evaluate(expr, { variables: bindings });
+  if (!result.success) {
+    throw new Error('Vector calculus: failed to evaluate expression');
+  }
+  return Number(result.value);
+}
+
+/**
+ * First partial derivative along `axis` by central difference. The default step
+ * is cbrt(ε)·max(1, |x|); dividing by the representable distance (x+h) - (x-h)
+ * removes the error of rounding x ± h.
  */
 function numericalDerivative(
   expr: ExpressionNode,
-  variable: string,
+  variables: readonly [string, string, string],
+  axis: Axis,
   point: Vector3D,
-  h: number,
+  h?: number,
 ): number {
-  const pointRecord: Record<string, number> = {
-    x: point.x,
-    y: point.y,
-    z: point.z,
-  };
-  const baseValue = pointRecord[variable]!;
+  const base = coordinate(point, axis);
+  const step = h ?? Math.cbrt(Number.EPSILON) * Math.max(1, Math.abs(base));
+  const xPlus = base + step;
+  const xMinus = base - step;
 
-  // f(x + h)
-  const varsPlus: Record<string, number> = { x: point.x, y: point.y, z: point.z };
-  varsPlus[variable] = baseValue + h;
-  const fPlus = evaluate(expr, { variables: varsPlus });
-
-  // f(x - h)
-  const varsMinus: Record<string, number> = { x: point.x, y: point.y, z: point.z };
-  varsMinus[variable] = baseValue - h;
-  const fMinus = evaluate(expr, { variables: varsMinus });
-
-  if (!fPlus.success || !fMinus.success) {
-    throw new Error('Vector calculus: failed to evaluate expression');
-  }
-
-  // Central difference: (f(x+h) - f(x-h)) / (2h)
-  return (Number(fPlus.value) - Number(fMinus.value)) / (2 * h);
+  const fPlus = evaluateShifted(expr, variables, point, axis, xPlus);
+  const fMinus = evaluateShifted(expr, variables, point, axis, xMinus);
+  return (fPlus - fMinus) / (xPlus - xMinus);
 }
 
 /**
- * Numerical partial derivative (wrapper for clarity)
- */
-function numericalPartial(
-  expr: ExpressionNode,
-  variable: string,
-  point: Vector3D,
-  h: number,
-): number {
-  return numericalDerivative(expr, variable, point, h);
-}
-
-/**
- * Second derivative using central difference
+ * Second partial derivative along `axis` by the three-point stencil with
+ * default step ε^(1/4)·max(1, |x|), using the representable offsets on each side
  */
 function secondDerivative(
   expr: ExpressionNode,
-  variable: string,
+  variables: readonly [string, string, string],
+  axis: Axis,
   point: Vector3D,
-  h: number,
+  h?: number,
 ): number {
-  const pointRecord: Record<string, number> = {
-    x: point.x,
-    y: point.y,
-    z: point.z,
+  const base = coordinate(point, axis);
+  const step = h ?? Number.EPSILON ** 0.25 * Math.max(1, Math.abs(base));
+  const xPlus = base + step;
+  const xMinus = base - step;
+  const hPlus = xPlus - base;
+  const hMinus = base - xMinus;
+
+  const f0 = evaluateShifted(expr, variables, point, axis, base);
+  const fPlus = evaluateShifted(expr, variables, point, axis, xPlus);
+  const fMinus = evaluateShifted(expr, variables, point, axis, xMinus);
+
+  // Non-uniform three-point formula; equals (f+ - 2f0 + f-) / h² when hPlus = hMinus
+  return (
+    (2 * (fPlus * hMinus + fMinus * hPlus - f0 * (hPlus + hMinus))) /
+    (hPlus * hMinus * (hPlus + hMinus))
+  );
+}
+
+/**
+ * The six off-diagonal partials of F = (P, Q, R) and the curl built from them
+ */
+function curlPartials(
+  field: readonly [ExpressionNode, ExpressionNode, ExpressionNode],
+  variables: readonly [string, string, string],
+  point: Vector3D,
+  h?: number,
+): { readonly curl: Vector3D; readonly partials: readonly number[] } {
+  const [P, Q, R] = field;
+  const dRdy = numericalDerivative(R, variables, 1, point, h);
+  const dQdz = numericalDerivative(Q, variables, 2, point, h);
+  const dPdz = numericalDerivative(P, variables, 2, point, h);
+  const dRdx = numericalDerivative(R, variables, 0, point, h);
+  const dQdx = numericalDerivative(Q, variables, 0, point, h);
+  const dPdy = numericalDerivative(P, variables, 1, point, h);
+
+  return {
+    curl: { x: dRdy - dQdz, y: dPdz - dRdx, z: dQdx - dPdy },
+    partials: [dRdy, dQdz, dPdz, dRdx, dQdx, dPdy],
   };
-  const baseValue = pointRecord[variable]!;
-
-  // f(x)
-  const vars0: Record<string, number> = { x: point.x, y: point.y, z: point.z };
-  const f0Result = evaluate(expr, { variables: vars0 });
-  if (!f0Result.success) {
-    throw new Error('Vector calculus: failed to evaluate expression');
-  }
-  const f0 = Number(f0Result.value);
-
-  // f(x + h)
-  const varsPlus: Record<string, number> = { x: point.x, y: point.y, z: point.z };
-  varsPlus[variable] = baseValue + h;
-  const fPlusResult = evaluate(expr, { variables: varsPlus });
-  if (!fPlusResult.success) {
-    throw new Error('Vector calculus: failed to evaluate expression');
-  }
-  const fPlus = Number(fPlusResult.value);
-
-  // f(x - h)
-  const varsMinus: Record<string, number> = { x: point.x, y: point.y, z: point.z };
-  varsMinus[variable] = baseValue - h;
-  const fMinusResult = evaluate(expr, { variables: varsMinus });
-  if (!fMinusResult.success) {
-    throw new Error('Vector calculus: failed to evaluate expression');
-  }
-  const fMinus = Number(fMinusResult.value);
-
-  // Second derivative: (f(x+h) - 2f(x) + f(x-h)) / h²
-  return (fPlus - 2 * f0 + fMinus) / (h * h);
 }
 
 /**

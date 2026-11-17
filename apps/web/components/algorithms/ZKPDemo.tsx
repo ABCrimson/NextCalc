@@ -1,7 +1,6 @@
 'use client';
 
 import { RangeProof } from '@nextcalc/math-engine/algorithms';
-// import { Progress } from '@/components/ui/progress'; // Unused
 import {
   AlertTriangle,
   ArrowRight,
@@ -24,6 +23,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { AnimatePresence, m, useReducedMotion, type Variants } from 'motion/react';
+import { useTranslations } from 'next-intl';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -35,6 +35,7 @@ import { Separator } from '@/components/ui/separator';
 import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
+import { modPow, parseMessage, pedersenCommitment } from './pedersen';
 
 // ============================================================================
 // PROTOCOL SEQUENCE DIAGRAM
@@ -60,8 +61,6 @@ interface SequenceArrow {
     band: string;
     /** Step badge background */
     badge: string;
-    /** Label text colour */
-    text: string;
   };
   /** Whether this message is currently visible */
   visible: boolean;
@@ -120,7 +119,6 @@ function ProtocolSequenceDiagram({
         stroke: 'oklch(0.65 0.22 210)', // cyan-blue
         band: 'oklch(0.65 0.22 210 / 0.10)',
         badge: 'oklch(0.65 0.22 210)',
-        text: 'oklch(0.88 0.08 210)', // light cyan for dark bg contrast
       },
       visible: hasCommitment,
     },
@@ -133,7 +131,6 @@ function ProtocolSequenceDiagram({
         stroke: 'oklch(0.72 0.20 60)', // amber-orange
         band: 'oklch(0.72 0.20 60 / 0.10)',
         badge: 'oklch(0.72 0.20 60)',
-        text: 'oklch(0.90 0.08 60)', // light amber for dark bg contrast
       },
       visible: hasChallenge,
     },
@@ -146,7 +143,6 @@ function ProtocolSequenceDiagram({
         stroke: 'oklch(0.62 0.20 145)', // green
         band: 'oklch(0.62 0.20 145 / 0.10)',
         badge: 'oklch(0.62 0.20 145)',
-        text: 'oklch(0.86 0.10 145)', // light green for dark bg contrast
       },
       visible: hasResponse,
     },
@@ -196,259 +192,276 @@ function ProtocolSequenceDiagram({
   };
 
   return (
-    <div
-      className="relative w-full overflow-x-auto rounded-xl border border-border bg-card"
-      role="img"
-      aria-label="Schnorr protocol sequence diagram showing message flow between Prover and Verifier"
-    >
-      {/* Glass-morphism noise overlay */}
+    <div className="relative w-full overflow-x-auto rounded-xl border border-border bg-card">
+      {/* The image role makes its descendants presentational, so the live verdict sits outside it. */}
       <div
-        className="pointer-events-none absolute inset-0 rounded-xl opacity-[0.03]"
-        style={{
-          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
-        }}
-        aria-hidden="true"
-      />
-
-      <svg
-        viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-        className="w-full"
-        style={{ minWidth: 360, maxHeight: 360 }}
-        aria-hidden="true"
+        role="img"
+        aria-label="Schnorr protocol sequence diagram showing message flow between Prover and Verifier"
       >
-        {/* ── Colour bands ─────────────────────────────────────────── */}
-        <AnimatePresence>
-          {arrows.map((arrow, i) =>
-            arrow.visible ? (
-              <m.rect
-                key={`band-${arrow.key}`}
-                x={0}
-                y={(ROW_Y[i] ?? 0) - BAND_H}
-                width={SVG_W}
-                height={BAND_H * 2}
-                fill={arrow.color.band}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1, transition: { duration: prefersReduced ? 0 : 0.3 } }}
-                exit={{ opacity: 0, transition: { duration: 0.2 } }}
-              />
-            ) : null,
-          )}
-        </AnimatePresence>
+        {/* Glass-morphism noise overlay */}
+        <div
+          className="pointer-events-none absolute inset-0 rounded-xl opacity-[0.03]"
+          style={{
+            backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
+          }}
+          aria-hidden="true"
+        />
 
-        {/* ── Dashed lifelines ─────────────────────────────────────── */}
-        {[PROVER_X, VERIFIER_X].map((x) => (
-          <line
-            key={x}
-            x1={x}
-            y1={LIFELINE_TOP}
-            x2={x}
-            y2={LIFELINE_BOT}
-            stroke="oklch(0.55 0.02 250 / 0.35)"
+        <svg
+          viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+          className="w-full"
+          style={{ minWidth: 360, maxHeight: 360 }}
+          aria-hidden="true"
+        >
+          {/* ── Colour bands ─────────────────────────────────────────── */}
+          <AnimatePresence>
+            {arrows.map((arrow, i) =>
+              arrow.visible ? (
+                <m.rect
+                  key={`band-${arrow.key}`}
+                  x={0}
+                  y={(ROW_Y[i] ?? 0) - BAND_H}
+                  width={SVG_W}
+                  height={BAND_H * 2}
+                  fill={arrow.color.band}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1, transition: { duration: prefersReduced ? 0 : 0.3 } }}
+                  exit={{ opacity: 0, transition: { duration: 0.2 } }}
+                />
+              ) : null,
+            )}
+          </AnimatePresence>
+
+          {/* ── Dashed lifelines ─────────────────────────────────────── */}
+          {[PROVER_X, VERIFIER_X].map((x) => (
+            <line
+              key={x}
+              x1={x}
+              y1={LIFELINE_TOP}
+              x2={x}
+              y2={LIFELINE_BOT}
+              stroke="oklch(0.55 0.02 250 / 0.35)"
+              strokeWidth={1.5}
+              strokeDasharray="6 4"
+            />
+          ))}
+
+          {/* ── Participant header cards ──────────────────────────────── */}
+          {/* Prover */}
+          <rect
+            x={PROVER_X - 52}
+            y={4}
+            width={104}
+            height={52}
+            rx={10}
+            fill="oklch(0.55 0.27 264 / 0.12)"
+            stroke="oklch(0.55 0.27 264 / 0.35)"
             strokeWidth={1.5}
-            strokeDasharray="6 4"
           />
-        ))}
+          {/* Key icon path — simplified lucide key */}
+          <g
+            transform={`translate(${PROVER_X - 9}, 14)`}
+            fill="none"
+            stroke="oklch(0.55 0.27 264)"
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <circle cx={6} cy={6} r={4} />
+            <path d="M10 10 L18 18 M15 15 L18 12" />
+          </g>
+          <text
+            x={PROVER_X}
+            y={44}
+            textAnchor="middle"
+            fontFamily="inherit"
+            fontSize={12}
+            fontWeight={600}
+            className="fill-foreground"
+          >
+            Prover (Alice)
+          </text>
 
-        {/* ── Participant header cards ──────────────────────────────── */}
-        {/* Prover */}
-        <rect
-          x={PROVER_X - 52}
-          y={4}
-          width={104}
-          height={52}
-          rx={10}
-          fill="oklch(0.55 0.27 264 / 0.12)"
-          stroke="oklch(0.55 0.27 264 / 0.35)"
-          strokeWidth={1.5}
-        />
-        {/* Key icon path — simplified lucide key */}
-        <g
-          transform={`translate(${PROVER_X - 9}, 14)`}
-          fill="none"
-          stroke="oklch(0.55 0.27 264)"
-          strokeWidth={1.8}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <circle cx={6} cy={6} r={4} />
-          <path d="M10 10 L18 18 M15 15 L18 12" />
-        </g>
-        <text
-          x={PROVER_X}
-          y={44}
-          textAnchor="middle"
-          fontFamily="inherit"
-          fontSize={12}
-          fontWeight={600}
-          fill="oklch(0.85 0.12 264)"
-        >
-          Prover (Alice)
-        </text>
+          {/* Verifier */}
+          <rect
+            x={VERIFIER_X - 60}
+            y={4}
+            width={120}
+            height={52}
+            rx={10}
+            fill="oklch(0.55 0.22 300 / 0.12)"
+            stroke="oklch(0.55 0.22 300 / 0.35)"
+            strokeWidth={1.5}
+          />
+          {/* Lock icon path — simplified lucide lock */}
+          <g
+            transform={`translate(${VERIFIER_X - 9}, 14)`}
+            fill="none"
+            stroke="oklch(0.55 0.22 300)"
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <rect x={2} y={8} width={14} height={10} rx={2} />
+            <path d="M5 8 V5 A4 4 0 0 1 13 5 V8" />
+            <circle cx={9} cy={13} r={1.5} fill="oklch(0.55 0.22 300)" stroke="none" />
+          </g>
+          <text
+            x={VERIFIER_X}
+            y={44}
+            textAnchor="middle"
+            fontFamily="inherit"
+            fontSize={12}
+            fontWeight={600}
+            className="fill-foreground"
+          >
+            Verifier (Bob)
+          </text>
 
-        {/* Verifier */}
-        <rect
-          x={VERIFIER_X - 60}
-          y={4}
-          width={120}
-          height={52}
-          rx={10}
-          fill="oklch(0.55 0.22 300 / 0.12)"
-          stroke="oklch(0.55 0.22 300 / 0.35)"
-          strokeWidth={1.5}
-        />
-        {/* Lock icon path — simplified lucide lock */}
-        <g
-          transform={`translate(${VERIFIER_X - 9}, 14)`}
-          fill="none"
-          stroke="oklch(0.55 0.22 300)"
-          strokeWidth={1.8}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <rect x={2} y={8} width={14} height={10} rx={2} />
-          <path d="M5 8 V5 A4 4 0 0 1 13 5 V8" />
-          <circle cx={9} cy={13} r={1.5} fill="oklch(0.55 0.22 300)" stroke="none" />
-        </g>
-        <text
-          x={VERIFIER_X}
-          y={44}
-          textAnchor="middle"
-          fontFamily="inherit"
-          fontSize={12}
-          fontWeight={600}
-          fill="oklch(0.85 0.12 300)"
-        >
-          Verifier (Bob)
-        </text>
+          {/* ── Step numbers on left edge ─────────────────────────────── */}
+          <AnimatePresence>
+            {arrows.map((arrow, i) =>
+              arrow.visible ? (
+                <m.g
+                  key={`step-${arrow.key}`}
+                  variants={labelVariants}
+                  custom={prefersReduced ? 0 : 0.25}
+                  initial="hidden"
+                  animate="visible"
+                  exit="exit"
+                >
+                  <circle
+                    cx={22}
+                    cy={ROW_Y[i] ?? 0}
+                    r={14}
+                    fill={arrow.color.stroke}
+                    opacity={0.9}
+                  />
+                  <text
+                    x={22}
+                    y={(ROW_Y[i] ?? 0) + 4.5}
+                    textAnchor="middle"
+                    fontFamily="inherit"
+                    fontSize={11}
+                    fontWeight={700}
+                    fill="oklch(1 0 0)"
+                  >
+                    {i + 1}
+                  </text>
+                </m.g>
+              ) : null,
+            )}
+          </AnimatePresence>
 
-        {/* ── Step numbers on left edge ─────────────────────────────── */}
-        <AnimatePresence>
-          {arrows.map((arrow, i) =>
-            arrow.visible ? (
-              <m.g
-                key={`step-${arrow.key}`}
-                variants={labelVariants}
-                custom={prefersReduced ? 0 : 0.25}
-                initial="hidden"
-                animate="visible"
-                exit="exit"
+          {/* ── Arrows ───────────────────────────────────────────────── */}
+          <AnimatePresence>
+            {arrows.map((arrow, i) => {
+              if (!arrow.visible) return null;
+              const y = ROW_Y[i] ?? 0;
+              const { x1, x2 } = arrow.direction === 'right' ? arrowXRight : arrowXLeft;
+              const midX = (x1 + x2) / 2;
+
+              // Arrowhead direction
+              const headX = x2;
+              const headY = y;
+              const headPath =
+                arrow.direction === 'right'
+                  ? `M ${headX - 10},${headY - 5} L ${headX},${headY} L ${headX - 10},${headY + 5}`
+                  : `M ${headX + 10},${headY - 5} L ${headX},${headY} L ${headX + 10},${headY + 5}`;
+
+              // Math label positioned off the arrow, above for right / below for left
+              const mathY = arrow.direction === 'right' ? y - 14 : y + 22;
+              // Label on the shaft
+              const labelY = arrow.direction === 'right' ? y + 18 : y - 8;
+
+              return (
+                <m.g
+                  key={`arrow-group-${arrow.key}`}
+                  initial="hidden"
+                  animate="visible"
+                  exit="exit"
+                >
+                  {/* Shaft */}
+                  <m.path
+                    d={`M ${x1},${y} L ${x2},${y}`}
+                    stroke={arrow.color.stroke}
+                    strokeWidth={2.5}
+                    strokeLinecap="round"
+                    fill="none"
+                    variants={pathVariants}
+                    custom={i * 0.15}
+                  />
+                  {/* Arrowhead (drawn as a separate non-dashed path) */}
+                  <m.path
+                    d={headPath}
+                    stroke={arrow.color.stroke}
+                    strokeWidth={2.5}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    fill="none"
+                    variants={labelVariants}
+                    custom={prefersReduced ? 0 : 0.4 + i * 0.1}
+                  />
+
+                  {/* Shaft label */}
+                  <m.text
+                    x={midX}
+                    y={labelY}
+                    textAnchor="middle"
+                    fontFamily="inherit"
+                    fontSize={11}
+                    fontWeight={600}
+                    className="fill-foreground"
+                    variants={labelVariants}
+                    custom={prefersReduced ? 0 : 0.35 + i * 0.1}
+                  >
+                    {arrow.label}
+                  </m.text>
+
+                  {/* Math annotation */}
+                  <m.text
+                    x={midX}
+                    y={mathY}
+                    textAnchor="middle"
+                    fontFamily="'Courier New', monospace"
+                    fontSize={10}
+                    className="fill-foreground"
+                    variants={labelVariants}
+                    custom={prefersReduced ? 0 : 0.45 + i * 0.1}
+                  >
+                    {arrow.math}
+                  </m.text>
+                </m.g>
+              );
+            })}
+          </AnimatePresence>
+
+          {/* ── Idle placeholder text ─────────────────────────────────── */}
+          <AnimatePresence>
+            {!hasCommitment && (
+              <m.text
+                key="idle-hint"
+                x={SVG_W / 2}
+                y={SVG_H / 2}
+                textAnchor="middle"
+                fontFamily="inherit"
+                fontSize={12}
+                className="fill-muted-foreground"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
               >
-                <circle cx={22} cy={ROW_Y[i] ?? 0} r={14} fill={arrow.color.stroke} opacity={0.9} />
-                <text
-                  x={22}
-                  y={(ROW_Y[i] ?? 0) + 4.5}
-                  textAnchor="middle"
-                  fontFamily="inherit"
-                  fontSize={11}
-                  fontWeight={700}
-                  fill="oklch(1 0 0)"
-                >
-                  {i + 1}
-                </text>
-              </m.g>
-            ) : null,
-          )}
-        </AnimatePresence>
+                Run the protocol steps above to see message flow
+              </m.text>
+            )}
+          </AnimatePresence>
+        </svg>
+      </div>
 
-        {/* ── Arrows ───────────────────────────────────────────────── */}
-        <AnimatePresence>
-          {arrows.map((arrow, i) => {
-            if (!arrow.visible) return null;
-            const y = ROW_Y[i] ?? 0;
-            const { x1, x2 } = arrow.direction === 'right' ? arrowXRight : arrowXLeft;
-            const midX = (x1 + x2) / 2;
-
-            // Arrowhead direction
-            const headX = x2;
-            const headY = y;
-            const headPath =
-              arrow.direction === 'right'
-                ? `M ${headX - 10},${headY - 5} L ${headX},${headY} L ${headX - 10},${headY + 5}`
-                : `M ${headX + 10},${headY - 5} L ${headX},${headY} L ${headX + 10},${headY + 5}`;
-
-            // Math label positioned off the arrow, above for right / below for left
-            const mathY = arrow.direction === 'right' ? y - 14 : y + 22;
-            // Label on the shaft
-            const labelY = arrow.direction === 'right' ? y + 18 : y - 8;
-
-            return (
-              <m.g key={`arrow-group-${arrow.key}`} initial="hidden" animate="visible" exit="exit">
-                {/* Shaft */}
-                <m.path
-                  d={`M ${x1},${y} L ${x2},${y}`}
-                  stroke={arrow.color.stroke}
-                  strokeWidth={2.5}
-                  strokeLinecap="round"
-                  fill="none"
-                  variants={pathVariants}
-                  custom={i * 0.15}
-                />
-                {/* Arrowhead (drawn as a separate non-dashed path) */}
-                <m.path
-                  d={headPath}
-                  stroke={arrow.color.stroke}
-                  strokeWidth={2.5}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  fill="none"
-                  variants={labelVariants}
-                  custom={prefersReduced ? 0 : 0.4 + i * 0.1}
-                />
-
-                {/* Shaft label */}
-                <m.text
-                  x={midX}
-                  y={labelY}
-                  textAnchor="middle"
-                  fontFamily="inherit"
-                  fontSize={11}
-                  fontWeight={600}
-                  fill={arrow.color.text}
-                  variants={labelVariants}
-                  custom={prefersReduced ? 0 : 0.35 + i * 0.1}
-                >
-                  {arrow.label}
-                </m.text>
-
-                {/* Math annotation */}
-                <m.text
-                  x={midX}
-                  y={mathY}
-                  textAnchor="middle"
-                  fontFamily="'Courier New', monospace"
-                  fontSize={10}
-                  fill={arrow.color.text}
-                  opacity={0.75}
-                  variants={labelVariants}
-                  custom={prefersReduced ? 0 : 0.45 + i * 0.1}
-                >
-                  {arrow.math}
-                </m.text>
-              </m.g>
-            );
-          })}
-        </AnimatePresence>
-
-        {/* ── Idle placeholder text ─────────────────────────────────── */}
-        <AnimatePresence>
-          {!hasCommitment && (
-            <m.text
-              key="idle-hint"
-              x={SVG_W / 2}
-              y={SVG_H / 2}
-              textAnchor="middle"
-              fontFamily="inherit"
-              fontSize={12}
-              fill="oklch(0.55 0.02 250 / 0.5)"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-            >
-              Run the protocol steps above to see message flow
-            </m.text>
-          )}
-        </AnimatePresence>
-      </svg>
+      {/* Always mounted so the announcement fires when the verdict text changes. */}
+      <div role="status" aria-live="polite" className="sr-only">
+        {verified === undefined ? '' : verified ? 'Proof Accepted' : 'Proof Rejected'}
+      </div>
 
       {/* ── Verification footer ───────────────────────────────────── */}
       <AnimatePresence>
@@ -465,8 +478,6 @@ function ProtocolSequenceDiagram({
                 ? 'border-[oklch(0.62_0.20_145/0.40)] bg-[oklch(0.62_0.20_145/0.08)]'
                 : 'border-[oklch(0.58_0.22_25/0.40)] bg-[oklch(0.58_0.22_25/0.08)]',
             )}
-            role="status"
-            aria-live="polite"
           >
             {/* Animated checkmark / cross */}
             <m.div
@@ -491,7 +502,9 @@ function ProtocolSequenceDiagram({
               <p
                 className={cn(
                   'text-xs font-semibold',
-                  verified ? 'text-[oklch(0.82_0.12_145)]' : 'text-[oklch(0.82_0.12_25)]',
+                  verified
+                    ? 'text-[oklch(0.45_0.15_145)] dark:text-[oklch(0.82_0.12_145)]'
+                    : 'text-[oklch(0.48_0.18_25)] dark:text-[oklch(0.82_0.12_25)]',
                 )}
               >
                 {verified ? 'Proof Accepted' : 'Proof Rejected'}
@@ -566,17 +579,18 @@ interface PedersenState {
   homomorphicResult?: bigint;
 }
 
+/** Output of {@link RangeProof.prove}: a Pedersen commitment and one OR-proof per bit. */
+type RangeProofResult = ReturnType<RangeProof['prove']>;
+
 /**
  * Range Proof State
  */
 interface RangeState {
   step: RangeStep;
   value: number;
-  minRange: number;
-  maxRange: number;
   bitLength: number;
-  commitment?: number;
-  proof?: ReadonlyArray<number>;
+  commitment?: bigint;
+  proof?: RangeProofResult['proof'];
   verified?: boolean;
   bitDecomposition?: ReadonlyArray<number>;
 }
@@ -600,6 +614,7 @@ interface RangeState {
  * ```
  */
 export function ZKPDemo({ showExplanations = true, onProofCompleted, className }: ZKPDemoProps) {
+  const t = useTranslations('algorithms.zkpDemo');
   // Protocol selection
   const [activeProtocol, setActiveProtocol] = useState<ProtocolType>('schnorr');
 
@@ -616,8 +631,6 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
   const [rangeState, setRangeState] = useState<RangeState>({
     step: 'setup',
     value: 25,
-    minRange: 10,
-    maxRange: 50,
     bitLength: 8,
   });
 
@@ -637,30 +650,12 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
    * Format large numbers for display
    */
   const formatBigInt = useCallback((value: bigint | undefined): string => {
-    if (!value) return 'N/A';
+    if (value === undefined) return 'N/A';
     const str = value.toString();
     if (str.length > 20) {
       return `${str.slice(0, 8)}...${str.slice(-8)}`;
     }
     return str;
-  }, []);
-
-  /**
-   * Modular exponentiation helper
-   */
-  const modPow = useCallback((base: bigint, exp: bigint, mod: bigint): bigint => {
-    let result = 1n;
-    base = base % mod;
-
-    while (exp > 0n) {
-      if (exp % 2n === 1n) {
-        result = (result * base) % mod;
-      }
-      exp = exp >> 1n;
-      base = (base * base) % mod;
-    }
-
-    return result;
   }, []);
 
   /**
@@ -689,10 +684,10 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
       secret,
       publicKey,
     });
-  }, [cryptoParams, modPow, randomBigInt]);
+  }, [cryptoParams, randomBigInt]);
 
   const schnorrCommitment = useCallback(() => {
-    if (!schnorrState.secret) return;
+    if (schnorrState.secret === undefined) return;
 
     const randomness = randomBigInt(cryptoParams.p - 1n);
     const commitment = modPow(cryptoParams.g, randomness, cryptoParams.p);
@@ -703,7 +698,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
       commitment,
       randomness,
     }));
-  }, [schnorrState.secret, cryptoParams, modPow, randomBigInt]);
+  }, [schnorrState.secret, cryptoParams, randomBigInt]);
 
   const schnorrChallenge = useCallback(() => {
     const challenge = randomBigInt(BigInt(1000000));
@@ -716,7 +711,12 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
   }, [randomBigInt]);
 
   const schnorrResponse = useCallback(() => {
-    if (!schnorrState.secret || !schnorrState.randomness || !schnorrState.challenge) return;
+    if (
+      schnorrState.secret === undefined ||
+      schnorrState.randomness === undefined ||
+      schnorrState.challenge === undefined
+    )
+      return;
 
     const response =
       (schnorrState.randomness + schnorrState.challenge * schnorrState.secret) %
@@ -731,10 +731,10 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
 
   const schnorrVerify = useCallback(() => {
     if (
-      !schnorrState.commitment ||
-      !schnorrState.publicKey ||
-      !schnorrState.challenge ||
-      !schnorrState.response
+      schnorrState.commitment === undefined ||
+      schnorrState.publicKey === undefined ||
+      schnorrState.challenge === undefined ||
+      schnorrState.response === undefined
     )
       return;
 
@@ -752,7 +752,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
     }));
 
     onProofCompleted?.(verified);
-  }, [schnorrState, cryptoParams, modPow, onProofCompleted]);
+  }, [schnorrState, cryptoParams, onProofCompleted]);
 
   const resetSchnorr = useCallback(() => {
     setSchnorrState({ step: 'setup' });
@@ -763,13 +763,10 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
   // ============================================================================
 
   const pedersenCommit = useCallback(() => {
-    if (!pedersenState.value) return;
+    if (pedersenState.value === undefined) return;
 
     const randomness = randomBigInt(cryptoParams.p - 1n);
-    const commitment =
-      (modPow(cryptoParams.g, pedersenState.value, cryptoParams.p) *
-        modPow(cryptoParams.h, randomness, cryptoParams.p)) %
-      cryptoParams.p;
+    const commitment = pedersenCommitment(pedersenState.value, randomness, cryptoParams);
 
     setPedersenState((prev) => ({
       ...prev,
@@ -777,15 +774,21 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
       commitment,
       randomness,
     }));
-  }, [pedersenState.value, cryptoParams, modPow, randomBigInt]);
+  }, [pedersenState.value, cryptoParams, randomBigInt]);
 
   const pedersenOpen = useCallback(() => {
-    if (!pedersenState.commitment || !pedersenState.value || !pedersenState.randomness) return;
+    if (
+      pedersenState.commitment === undefined ||
+      pedersenState.value === undefined ||
+      pedersenState.randomness === undefined
+    )
+      return;
 
-    const recomputed =
-      (modPow(cryptoParams.g, pedersenState.value, cryptoParams.p) *
-        modPow(cryptoParams.h, pedersenState.randomness, cryptoParams.p)) %
-      cryptoParams.p;
+    const recomputed = pedersenCommitment(
+      pedersenState.value,
+      pedersenState.randomness,
+      cryptoParams,
+    );
 
     const opened = recomputed === pedersenState.commitment;
 
@@ -793,7 +796,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
       ...prev,
       opened,
     }));
-  }, [pedersenState, cryptoParams, modPow]);
+  }, [pedersenState, cryptoParams]);
 
   const pedersenHomomorphic = useCallback(() => {
     // Demonstrate homomorphic property: C(m1 + m2) = C(m1) * C(m2)
@@ -802,23 +805,14 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
     const r1 = randomBigInt(cryptoParams.p - 1n);
     const r2 = randomBigInt(cryptoParams.p - 1n);
 
-    const c1 =
-      (modPow(cryptoParams.g, value1, cryptoParams.p) *
-        modPow(cryptoParams.h, r1, cryptoParams.p)) %
-      cryptoParams.p;
-    const c2 =
-      (modPow(cryptoParams.g, value2, cryptoParams.p) *
-        modPow(cryptoParams.h, r2, cryptoParams.p)) %
-      cryptoParams.p;
+    const c1 = pedersenCommitment(value1, r1, cryptoParams);
+    const c2 = pedersenCommitment(value2, r2, cryptoParams);
 
     const cProduct = (c1 * c2) % cryptoParams.p;
 
     const valueSum = value1 + value2;
     const rSum = r1 + r2;
-    const cSum =
-      (modPow(cryptoParams.g, valueSum, cryptoParams.p) *
-        modPow(cryptoParams.h, rSum, cryptoParams.p)) %
-      cryptoParams.p;
+    const cSum = pedersenCommitment(valueSum, rSum, cryptoParams);
 
     setPedersenState((prev) => ({
       ...prev,
@@ -832,7 +826,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
       homomorphicResult: cProduct,
       opened: cProduct === cSum,
     }));
-  }, [cryptoParams, modPow, randomBigInt]);
+  }, [cryptoParams, randomBigInt]);
 
   const resetPedersen = useCallback(() => {
     setPedersenState({ step: 'commit', value: 42n });
@@ -841,6 +835,12 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
   // ============================================================================
   // RANGE PROOF FUNCTIONS
   // ============================================================================
+
+  // Changing an input invalidates everything derived from the old value and width, so the
+  // flow restarts at setup with no decomposition, commitment, proof or verdict.
+  const changeRangeInputs = useCallback((next: { value: number; bitLength: number }) => {
+    setRangeState({ step: 'setup', ...next });
+  }, []);
 
   const rangeSetup = useCallback(() => {
     setRangeState((prev) => ({
@@ -879,7 +879,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
   }, [rangeState.value, rangeState.bitLength]);
 
   const rangeVerify = useCallback(() => {
-    if (!rangeState.commitment || !rangeState.proof) return;
+    if (rangeState.commitment === undefined || rangeState.proof === undefined) return;
 
     const rangeProof = new RangeProof();
     const verified = rangeProof.verify(
@@ -898,8 +898,6 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
     setRangeState({
       step: 'setup',
       value: 25,
-      minRange: 10,
-      maxRange: 50,
       bitLength: 8,
     });
   }, []);
@@ -939,7 +937,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
               </div>
             )}
 
-            {schnorrState.secret && (
+            {schnorrState.secret !== undefined && (
               <div className="space-y-2">
                 <Label className="flex items-center justify-between">
                   <span>Secret (x)</span>
@@ -961,6 +959,8 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
                     variant="ghost"
                     className="absolute top-1 right-1"
                     onClick={() => setShowSecret(!showSecret)}
+                    aria-label={t('toggleSecret')}
+                    aria-pressed={showSecret}
                   >
                     {showSecret ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
                   </Button>
@@ -968,7 +968,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
               </div>
             )}
 
-            {schnorrState.publicKey && (
+            {schnorrState.publicKey !== undefined && (
               <div className="space-y-2">
                 <Label className="flex items-center justify-between">
                   <span>Public Key (y)</span>
@@ -989,7 +989,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
               </Button>
             )}
 
-            {schnorrState.commitment && (
+            {schnorrState.commitment !== undefined && (
               <div className="space-y-2">
                 <Label className="flex items-center justify-between">
                   <span>Commitment (t)</span>
@@ -1003,7 +1003,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
               </div>
             )}
 
-            {schnorrState.step === 'response' && schnorrState.challenge && (
+            {schnorrState.step === 'response' && schnorrState.challenge !== undefined && (
               <div className="space-y-4">
                 <div className="space-y-2">
                   <Label>Received Challenge (c)</Label>
@@ -1018,7 +1018,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
               </div>
             )}
 
-            {schnorrState.response && (
+            {schnorrState.response !== undefined && (
               <div className="space-y-2">
                 <Label className="flex items-center justify-between">
                   <span>Response (s)</span>
@@ -1050,7 +1050,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
             <CardDescription>Verifies proof without learning secret</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {schnorrState.publicKey && (
+            {schnorrState.publicKey !== undefined && (
               <div className="space-y-2">
                 <Label>Received Public Key (y)</Label>
                 <code className="block text-xs bg-muted p-2 rounded font-mono break-all overflow-x-auto">
@@ -1059,7 +1059,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
               </div>
             )}
 
-            {schnorrState.commitment && schnorrState.step === 'challenge' && (
+            {schnorrState.commitment !== undefined && schnorrState.step === 'challenge' && (
               <div className="space-y-4">
                 <div className="space-y-2">
                   <Label>Received Commitment (t)</Label>
@@ -1074,7 +1074,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
               </div>
             )}
 
-            {schnorrState.challenge && schnorrState.step !== 'challenge' && (
+            {schnorrState.challenge !== undefined && schnorrState.step !== 'challenge' && (
               <div className="space-y-2">
                 <Label>Challenge (c)</Label>
                 <code className="block text-xs bg-muted p-2 rounded font-mono break-all overflow-x-auto">
@@ -1083,7 +1083,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
               </div>
             )}
 
-            {schnorrState.step === 'verification' && schnorrState.response && (
+            {schnorrState.step === 'verification' && schnorrState.response !== undefined && (
               <div className="space-y-4">
                 <div className="space-y-2">
                   <Label>Received Response (s)</Label>
@@ -1142,9 +1142,9 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
         </CardHeader>
         <CardContent className="p-3">
           <ProtocolSequenceDiagram
-            hasCommitment={!!schnorrState.commitment}
-            hasChallenge={!!schnorrState.challenge}
-            hasResponse={!!schnorrState.response}
+            hasCommitment={schnorrState.commitment !== undefined}
+            hasChallenge={schnorrState.challenge !== undefined}
+            hasResponse={schnorrState.response !== undefined}
             verified={schnorrState.verified}
           />
         </CardContent>
@@ -1186,22 +1186,31 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
                 <Input
                   id="commit-value"
                   type="number"
-                  value={Number(pedersenState.value)}
-                  onChange={(e) =>
-                    setPedersenState((prev) => ({
-                      ...prev,
-                      value: BigInt(e.target.value),
-                    }))
-                  }
+                  inputMode="numeric"
+                  min={0}
+                  step={1}
+                  value={pedersenState.value?.toString() ?? ''}
+                  onChange={(e) => {
+                    // Anything but a non-negative integer (a decimal, a sign, an
+                    // unfinished entry) clears m, which disables the commit button.
+                    const value = parseMessage(e.target.value);
+                    setPedersenState(({ value: _previous, ...rest }) =>
+                      value === undefined ? rest : { ...rest, value },
+                    );
+                  }}
                 />
               </div>
 
-              <Button onClick={pedersenCommit} className="w-full">
+              <Button
+                onClick={pedersenCommit}
+                disabled={pedersenState.value === undefined}
+                className="w-full"
+              >
                 <Lock className="size-4 mr-2" />
                 Generate Commitment
               </Button>
 
-              {pedersenState.commitment && (
+              {pedersenState.commitment !== undefined && (
                 <div className="space-y-4">
                   <Separator />
                   <div className="space-y-2">
@@ -1237,7 +1246,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {!pedersenState.commitment ? (
+              {pedersenState.commitment === undefined ? (
                 <Alert>
                   <AlertTriangle className="size-4" />
                   <p className="ml-2 text-sm">Create a commitment first in the Commit tab</p>
@@ -1300,7 +1309,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
                 Demonstrate Homomorphic Addition
               </Button>
 
-              {pedersenState.homomorphicResult && (
+              {pedersenState.homomorphicResult !== undefined && (
                 <div className="space-y-4">
                   <Separator />
 
@@ -1383,7 +1392,9 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
             <Slider
               id="range-value"
               value={[rangeState.value]}
-              onValueChange={([value]) => setRangeState((prev) => ({ ...prev, value: value || 0 }))}
+              onValueChange={([value]) =>
+                changeRangeInputs({ value: value ?? 0, bitLength: rangeState.bitLength })
+              }
               min={0}
               max={2 ** rangeState.bitLength - 1}
               step={1}
@@ -1396,13 +1407,13 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
             <Slider
               id="bit-length"
               value={[rangeState.bitLength]}
-              onValueChange={([value]) =>
-                setRangeState((prev) => ({
-                  ...prev,
-                  bitLength: value || 8,
-                  value: Math.min(prev.value, 2 ** (value || 8) - 1),
-                }))
-              }
+              onValueChange={([value]) => {
+                const bitLength = value ?? 8;
+                changeRangeInputs({
+                  bitLength,
+                  value: Math.min(rangeState.value, 2 ** bitLength - 1),
+                });
+              }}
               min={4}
               max={16}
               step={1}
@@ -1485,7 +1496,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
               <div className="space-y-2">
                 <Label>Commitment</Label>
                 <code className="block text-xs bg-muted p-2 rounded font-mono break-all overflow-x-auto">
-                  {rangeState.commitment}
+                  {rangeState.commitment?.toString()}
                 </code>
               </div>
               <div className="space-y-2">
@@ -1645,7 +1656,19 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
                   className="border-b hover:bg-muted/50 cursor-pointer"
                   onClick={() => setActiveProtocol('schnorr')}
                 >
-                  <td className="p-2 font-semibold">Schnorr</td>
+                  <td className="p-2 font-semibold">
+                    <button
+                      type="button"
+                      className="font-semibold underline-offset-4 hover:underline focus-visible:underline"
+                      aria-pressed={activeProtocol === 'schnorr'}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setActiveProtocol('schnorr');
+                      }}
+                    >
+                      Schnorr
+                    </button>
+                  </td>
                   <td className="p-2">
                     <Badge variant="outline">Sigma Protocol</Badge>
                   </td>
@@ -1658,7 +1681,19 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
                   className="border-b hover:bg-muted/50 cursor-pointer"
                   onClick={() => setActiveProtocol('pedersen')}
                 >
-                  <td className="p-2 font-semibold">Pedersen</td>
+                  <td className="p-2 font-semibold">
+                    <button
+                      type="button"
+                      className="font-semibold underline-offset-4 hover:underline focus-visible:underline"
+                      aria-pressed={activeProtocol === 'pedersen'}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setActiveProtocol('pedersen');
+                      }}
+                    >
+                      Pedersen
+                    </button>
+                  </td>
                   <td className="p-2">
                     <Badge variant="outline">Commitment</Badge>
                   </td>
@@ -1671,12 +1706,24 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
                   className="border-b hover:bg-muted/50 cursor-pointer"
                   onClick={() => setActiveProtocol('range')}
                 >
-                  <td className="p-2 font-semibold">Range Proof</td>
+                  <td className="p-2 font-semibold">
+                    <button
+                      type="button"
+                      className="font-semibold underline-offset-4 hover:underline focus-visible:underline"
+                      aria-pressed={activeProtocol === 'range'}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setActiveProtocol('range');
+                      }}
+                    >
+                      Range Proof
+                    </button>
+                  </td>
                   <td className="p-2">
                     <Badge variant="outline">Non-interactive</Badge>
                   </td>
                   <td className="p-2">
-                    <Badge variant="outline">Bulletproof</Badge>
+                    <Badge variant="outline">Discrete Log</Badge>
                   </td>
                   <td className="p-2">Private Transactions</td>
                 </tr>
@@ -1848,7 +1895,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
                       <div className="whitespace-nowrap">Decompose: v = Σ b_i·2^i (binary)</div>
                       <div className="whitespace-nowrap">Commit: C_i for each bit b_i</div>
                       <div className="whitespace-nowrap">Prove: Each b_i ∈ {'{0,1}'}</div>
-                      <div className="whitespace-nowrap">Verify: Inner product argument</div>
+                      <div className="whitespace-nowrap">Verify: Π C_i^(2^i) = C</div>
                     </div>
                   </div>
                 </div>

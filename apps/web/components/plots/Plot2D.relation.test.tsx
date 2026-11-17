@@ -17,8 +17,8 @@ const renderMock = vi.fn();
 const disposeMock = vi.fn();
 const resizeMock = vi.fn();
 
-vi.mock('@nextcalc/plot-engine', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@nextcalc/plot-engine')>();
+vi.mock('@nextcalc/plot-engine/renderers', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@nextcalc/plot-engine/renderers')>();
   return {
     ...actual,
     createAndInitBest2DRenderer: vi.fn(async (canvas: HTMLCanvasElement) => ({
@@ -85,23 +85,23 @@ describe('Plot2D — 2d-relation wiring', () => {
     render(<Plot2D config={makeConfig()} width={800} height={600} />);
     await waitFor(() => expect(renderMock).toHaveBeenCalled());
 
-    expect(screen.getByLabelText('Coordinate axis labels')).toBeInTheDocument();
-    expect(screen.getByLabelText('X axis represents x')).toBeInTheDocument();
-    expect(screen.getByLabelText('Y axis represents y')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /^axisSummary\.cartesian:/ })).toBeInTheDocument();
+    expect(screen.getByText('x')).toBeInTheDocument();
+    expect(screen.getByText('y')).toBeInTheDocument();
   });
 
   it('omits the named axis-label overlay when a 2d-relation config has no xAxis/yAxis', async () => {
     // Numeric tick marks always render for viewport configs (AxisLabels has its
-    // own defaults); only the "X/Y axis represents <label>" overlay depends on
+    // own defaults); only the named axis-label chips depends on
     // xAxis/yAxis being supplied — this is the bit Plot2D's 2d-relation branch
     // is responsible for threading through.
     const { xAxis: _xAxis, yAxis: _yAxis, ...withoutAxes } = makeConfig();
     render(<Plot2D config={withoutAxes as Plot2DRelationConfig} width={800} height={600} />);
     await waitFor(() => expect(renderMock).toHaveBeenCalled());
 
-    expect(screen.getByLabelText('Coordinate axis labels')).toBeInTheDocument();
-    expect(screen.queryByLabelText('X axis represents x')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Y axis represents y')).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /^axisSummary\.cartesian:/ })).toBeInTheDocument();
+    expect(screen.queryByText('x')).not.toBeInTheDocument();
+    expect(screen.queryByText('y')).not.toBeInTheDocument();
   });
 
   it('propagates pan viewport changes through to the renderer for 2d-relation configs', async () => {
@@ -113,9 +113,12 @@ describe('Plot2D — 2d-relation wiring', () => {
     renderMock.mockClear();
 
     const canvas = screen.getByRole('img', { name: 'Circle' });
-    fireEvent.mouseDown(canvas, { button: 0, clientX: 400, clientY: 300 });
-    fireEvent.mouseMove(canvas, { clientX: 350, clientY: 300 });
-    fireEvent.mouseUp(canvas);
+    // Plot2DController listens to pointer events only (one code path for mouse,
+    // pen and touch).
+    const pointer = { pointerId: 1, pointerType: 'mouse' };
+    fireEvent.pointerDown(canvas, { ...pointer, button: 0, clientX: 400, clientY: 300 });
+    fireEvent.pointerMove(canvas, { ...pointer, clientX: 350, clientY: 300 });
+    fireEvent.pointerUp(canvas, { ...pointer, clientX: 350, clientY: 300 });
 
     await waitFor(() => expect(onViewportChange).toHaveBeenCalled());
     await waitFor(() => expect(renderMock).toHaveBeenCalled());

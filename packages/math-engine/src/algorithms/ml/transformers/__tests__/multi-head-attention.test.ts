@@ -10,10 +10,10 @@
 
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import type { Matrix } from '../attention';
 import {
   computeAttentionStats,
   initializeMultiHeadWeights,
-  type Matrix,
   type MultiHeadAttentionConfig,
   maskedMultiHeadAttention,
   multiHeadAttention,

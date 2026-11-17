@@ -6,7 +6,7 @@
  */
 
 import * as fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import { parse } from '../parser/parser';
 import { integrateAuto, integrateImproper } from './integrate-improper';
 import {
@@ -88,22 +88,63 @@ describe('Adaptive Simpson Integration', () => {
 
     expect(result.value).toBeCloseTo(expected, 5);
   });
+
+  // me-symbolic-12: Simpson plus the signed Richardson correction is Boole's rule,
+  // exact for polynomials up to degree 5, so x^4 is exact even at a loose tolerance.
+  it('applies the signed Richardson correction: x^4 on [0, 1] is exactly 1/5', () => {
+    const result = integrateAdaptiveSimpson(parse('x^4'), 'x', 0, 1, { tolerance: 1e-2 });
+
+    expect(result.value).toBeCloseTo(1 / 5, 14);
+    expect(result.converged).toBe(true);
+  });
+
+  it('reports an error estimate within tolerance when it converges', () => {
+    const tolerance = 1e-10;
+    const result = integrateAdaptiveSimpson(parse('cos(x)'), 'x', 0, Math.PI / 2, { tolerance });
+
+    expect(result.converged).toBe(true);
+    expect(result.error).toBeLessThanOrEqual(tolerance);
+    expect(Math.abs(result.value - 1)).toBeLessThanOrEqual(tolerance);
+  });
+
+  it('reports the depth cap as non-convergence with a real error estimate', () => {
+    const tolerance = 1e-12;
+    const result = integrateAdaptiveSimpson(parse('sin(20*x)'), 'x', 0, 1, {
+      tolerance,
+      maxIterations: 4,
+    });
+
+    expect(result.converged).toBe(false);
+    expect(result.warnings.length).toBeGreaterThan(0);
+    expect(result.error).toBeGreaterThan(tolerance);
+  });
 });
 
 describe('Gauss-Kronrod Integration', () => {
   it('achieves high accuracy with few evaluations', () => {
     // ∫₀¹ 1/(1+x²) dx = π/4
-    const result = integrateGaussKronrod(
-      parse('1/(1+x^2)'),
-      'x',
-      0,
-      1,
-      { tolerance: 1e-8 }, // Loosened tolerance since error estimates are conservative
-    );
+    const result = integrateGaussKronrod(parse('1/(1+x^2)'), 'x', 0, 1, { tolerance: 1e-8 });
 
     expect(result.value).toBeCloseTo(Math.PI / 4, 10);
-    // Note: converged flag may be false due to conservative error estimates,
-    // but the actual value is highly accurate (10 decimal places)
+    expect(result.converged).toBe(true);
+    expect(result.error).toBeLessThanOrEqual(1e-8);
+    expect(result.evaluations).toBeLessThan(200);
+  });
+
+  // me-symbolic-11: G7 and K15 are both exact for low-degree polynomials, so the
+  // embedded error estimate |K15 - G7| is zero up to rounding and no subdivision runs.
+  it('has a zero error estimate for a constant and for x^2 on [-1, 1]', () => {
+    const constant = integrateGaussKronrod(parse('1 + 0*x'), 'x', -1, 1, { tolerance: 1e-12 });
+    expect(constant.value).toBeCloseTo(2, 14);
+    expect(constant.error).toBeLessThan(1e-14);
+    expect(constant.subdivisions).toBe(0);
+    expect(constant.converged).toBe(true);
+
+    const square = integrateGaussKronrod(parse('x^2'), 'x', -1, 1, { tolerance: 1e-12 });
+    expect(square.value).toBeCloseTo(2 / 3, 14);
+    expect(square.error).toBeLessThan(1e-14);
+    expect(square.subdivisions).toBe(0);
+    expect(square.converged).toBe(true);
   });
 
   it('handles oscillatory functions well', () => {
@@ -131,6 +172,28 @@ describe('Romberg Integration', () => {
     const result = integrateRomberg(parse('cos(x)'), 'x', 0, 2 * Math.PI, { tolerance: 1e-10 });
 
     expect(result.value).toBeCloseTo(0, 9);
+  });
+
+  // me-symbolic-34: each level evaluates only the new midpoints, so after k
+  // levels the integrand has been evaluated 2^(k-1) + 1 times in total.
+  it('evaluates only the new midpoints at each level', () => {
+    const result = integrateRomberg(parse('exp(x)'), 'x', 0, 1, { tolerance: 1e-12 });
+
+    expect(result.value).toBeCloseTo(Math.E - 1, 12);
+    expect(result.converged).toBe(true);
+    expect(result.evaluations).toBe(2 ** (result.subdivisions - 1) + 1);
+  });
+
+  it('reports the last Richardson difference as the error when it does not converge', () => {
+    const tolerance = 1e-14;
+    const result = integrateRomberg(parse('sin(20*x)'), 'x', 0, 1, {
+      tolerance,
+      maxIterations: 3,
+    });
+
+    expect(result.converged).toBe(false);
+    expect(result.error).toBeGreaterThan(tolerance);
+    expect(Math.abs(result.value - (1 - Math.cos(20)) / 20)).toBeGreaterThan(tolerance);
   });
 });
 
@@ -214,9 +277,12 @@ describe('Double Integrals', () => {
 
   it('handles variable bounds', () => {
     // ∫₀¹ ∫₀^x y dy dx = ∫₀¹ x²/2 dx = 1/6
-    const result = integrateDouble(parse('y'), 'x', 0, 1, 'y', 0, (vars) => vars.x, {
-      tolerance: 1e-6,
-    });
+    const upperY = (vars: Record<string, number>): number => {
+      const x = vars['x'];
+      assert(x !== undefined, 'the outer variable x is bound');
+      return x;
+    };
+    const result = integrateDouble(parse('y'), 'x', 0, 1, 'y', 0, upperY, { tolerance: 1e-6 });
 
     expect(result.value).toBeCloseTo(1 / 6, 4);
   });

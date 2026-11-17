@@ -4,7 +4,7 @@
  * WebGL 2 when WebGPU is unavailable. Post-processing uses the TSL-native
  * RenderPipeline + node-based bloom, compatible with both backends.
  *
- * MODERNIZATION FEATURES (Three.js 0.184.0):
+ * MODERNIZATION FEATURES:
  * - WebGPURenderer with automatic WebGL 2 fallback
  * - PBR materials (MeshStandardMaterial/MeshPhysicalMaterial)
  * - Node-based post-processing pipeline with RenderPipeline
@@ -14,7 +14,8 @@
  * - Optimized with instanced rendering where applicable
  * - Sprite-based axis labels (canvas texture, no external font loader)
  * - Wireframe overlay using LineSegments with MeshBasicMaterial (lighting-immune)
- * - Procedural HDR environment cubemap for IBL (image-based lighting)
+ * - Procedural HDR environment cubemap (linear half-float, generated in
+ *   slices off the critical path) for IBL (image-based lighting)
  * - SSAO post-processing via TSL GTAO node pipeline for depth cue on surfaces
  *   (r184 GTAONode writes occlusion to the red channel only — blended via .r)
  *
@@ -23,10 +24,12 @@
 
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { float, mix, mrt, normalView, output, pass } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import { PCFSoftShadowMap, RenderPipeline, WebGPURenderer } from 'three/webgpu';
 import type {
+  Color,
   IRenderer,
   PerformanceMetrics,
   Plot3DCurveConfig,
@@ -34,11 +37,77 @@ import type {
   Plot3DParametricSurfaceConfig,
   Plot3DSurfaceConfig,
   PlotConfig,
+  Point3D,
   RenderBackend,
 } from '../types/index';
-import { getColorFromMap } from '../utils/color';
+import { getColorFromMap, parseColor, type RGBA } from '../utils/color';
 import { hashPlot3DConfig, isPlot3DConfig } from '../utils/config-hash-3d';
-import { getJSHeapUsage } from '../utils/memory';
+import { geometryBytes, textureBytes } from '../utils/memory';
+import { sampleCurve3DRuns } from './curve-samples';
+
+/** Curve colour when a style gives none or one that cannot be resolved. */
+const DEFAULT_CURVE_COLOR: RGBA = { r: 0x25 / 255, g: 0x63 / 255, b: 0xeb / 255, a: 1 };
+
+/**
+ * Resolves a style colour (any syntax {@link parseColor} understands) to a
+ * three.js colour. The channels are sRGB; three converts them to its working
+ * colour space.
+ */
+function toThreeColor(color: Color | undefined): THREE.Color {
+  const { r, g, b } =
+    color === undefined ? DEFAULT_CURVE_COLOR : parseColor(color, DEFAULT_CURVE_COLOR);
+  return new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
+}
+
+// ---------------------------------------------------------------------------
+// Grid and curve geometry helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Triangle indices for an (rows + 1) x (cols + 1) vertex grid laid out row
+ * by row, two triangles per cell, omitting every triangle that has a vertex
+ * with `valid[v] === 0`.
+ */
+function gridTriangleIndices(rows: number, cols: number, valid: Uint8Array): Uint32Array {
+  const indices = new Uint32Array(rows * cols * 6);
+  let n = 0;
+  for (let i = 0; i < rows; i++) {
+    for (let j = 0; j < cols; j++) {
+      const a = i * (cols + 1) + j;
+      const b = a + cols + 1;
+      const c = a + 1;
+      const d = b + 1;
+      if (valid[a] && valid[b] && valid[c]) {
+        indices[n++] = a;
+        indices[n++] = b;
+        indices[n++] = c;
+      }
+      if (valid[c] && valid[b] && valid[d]) {
+        indices[n++] = c;
+        indices[n++] = b;
+        indices[n++] = d;
+      }
+    }
+  }
+  return n === indices.length ? indices : indices.slice(0, n);
+}
+
+/**
+ * Converts runs of math-space curve points into THREE positions (y-up: math
+ * z maps to THREE Y) as a line-segment pair list, so separate runs are never
+ * joined by a segment.
+ */
+function runsToSegmentPairs(runs: Point3D[][]): THREE.Vector3[] {
+  const pairs: THREE.Vector3[] = [];
+  for (const run of runs) {
+    for (let k = 1; k < run.length; k++) {
+      const a = run[k - 1]!;
+      const b = run[k]!;
+      pairs.push(new THREE.Vector3(a.x, a.z, a.y), new THREE.Vector3(b.x, b.z, b.y));
+    }
+  }
+  return pairs;
+}
 
 // ---------------------------------------------------------------------------
 // Axis label sprite helpers
@@ -150,8 +219,10 @@ export const SPACE_THEMES: ReadonlyArray<{ id: SpaceTheme; label: string }> = [
 ];
 
 /**
- * Generates a procedural HDR-like environment cubemap purely in JavaScript.
- * No external .hdr files are required.
+ * Builds the painter for a procedural HDR environment cubemap. No external
+ * .hdr files are required. `paintRows(face, data, y0, y1)` fills rows
+ * [y0, y1) of one `resolution` x `resolution` face of `data` with linear
+ * half-float RGBA radiance (values above 1 are kept).
  *
  * Supports 5 space themes:
  *   - neutron-star-collision: Hot-white point sources with orange/red shockwave rings
@@ -161,26 +232,12 @@ export const SPACE_THEMES: ReadonlyArray<{ id: SpaceTheme; label: string }> = [
  *   - shapley-attractor: Massive supercluster with ICM glow and cosmic web
  *
  * Resolution is configurable from 512 to 4096 per face.
- *
- * @param theme      Space theme to render. Default: 'neutron-star-collision'
- * @param resolution Cubemap face resolution in pixels. Default: 512
  */
-export function createProceduralHDRCubeMap(
-  theme: SpaceTheme = 'neutron-star-collision',
-  resolution: CubemapResolution = 512,
-): THREE.CubeTexture {
+function createCubePainter(
+  theme: SpaceTheme,
+  resolution: number,
+): (face: number, data: Uint16Array, y0: number, y1: number) => void {
   const SIZE = resolution;
-
-  // Seeded PRNG for deterministic starfields
-  function seededRandom(seed: number): () => number {
-    let s = seed | 0;
-    return () => {
-      s = (s + 0x6d2b79f5) | 0;
-      let t = Math.imul(s ^ (s >>> 15), 1 | s);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
 
   // Shared: direction-based star hash (deterministic)
   function starHash(nx: number, ny: number, nz: number): number {
@@ -242,12 +299,11 @@ export function createProceduralHDRCubeMap(
     return [wx / len, wy / len, wz / len];
   }
 
-  // Paint a face based on theme
-  function paintFace(faceIndex: number): Uint8Array {
-    const data = new Uint8Array(SIZE * SIZE * 4);
-    const rng = seededRandom(faceIndex * 7919 + 42);
-
-    for (let py = 0; py < SIZE; py++) {
+  // Paint rows [y0, y1) of one face as linear half-float RGBA. Values are
+  // radiance, not display colour: nothing is clamped to 1, only to the
+  // half-float maximum.
+  function paintRows(faceIndex: number, data: Uint16Array, y0: number, y1: number): void {
+    for (let py = y0; py < y1; py++) {
       for (let px = 0; px < SIZE; px++) {
         const u = (px / (SIZE - 1)) * 2.0 - 1.0;
         const v = (py / (SIZE - 1)) * 2.0 - 1.0;
@@ -259,40 +315,34 @@ export function createProceduralHDRCubeMap(
 
         switch (theme) {
           case 'neutron-star-collision':
-            [r, g, b] = paintNeutronStar(nx, ny, nz, rng);
+            [r, g, b] = paintNeutronStar(nx, ny, nz);
             break;
           case 'black-hole-merger':
-            [r, g, b] = paintBlackHole(nx, ny, nz, rng);
+            [r, g, b] = paintBlackHole(nx, ny, nz);
             break;
           case 'great-attractor':
-            [r, g, b] = paintGreatAttractor(nx, ny, nz, rng);
+            [r, g, b] = paintGreatAttractor(nx, ny, nz);
             break;
           case 'dipole-repeller':
-            [r, g, b] = paintDipoleRepeller(nx, ny, nz, rng);
+            [r, g, b] = paintDipoleRepeller(nx, ny, nz);
             break;
           case 'shapley-attractor':
-            [r, g, b] = paintShapleyAttractor(nx, ny, nz, rng);
+            [r, g, b] = paintShapleyAttractor(nx, ny, nz);
             break;
         }
 
         const idx = (py * SIZE + px) * 4;
-        data[idx] = Math.min(255, Math.floor(Math.max(0, r) * 255));
-        data[idx + 1] = Math.min(255, Math.floor(Math.max(0, g) * 255));
-        data[idx + 2] = Math.min(255, Math.floor(Math.max(0, b) * 255));
-        data[idx + 3] = 255;
+        data[idx] = toHalf(r);
+        data[idx + 1] = toHalf(g);
+        data[idx + 2] = toHalf(b);
+        data[idx + 3] = HALF_ONE;
       }
     }
-    return data;
   }
 
   // --- THEME IMPLEMENTATIONS ---
 
-  function paintNeutronStar(
-    nx: number,
-    ny: number,
-    nz: number,
-    _rng: () => number,
-  ): [number, number, number] {
+  function paintNeutronStar(nx: number, ny: number, nz: number): [number, number, number] {
     // -----------------------------------------------------------------------
     // NEUTRON STAR COLLISION (kilonova)
     // Based on NASA SVS 14884 supercomputer simulation.
@@ -431,12 +481,7 @@ export function createProceduralHDRCubeMap(
     return [r * 2.5, g * 2.5, b * 2.5];
   }
 
-  function paintBlackHole(
-    nx: number,
-    ny: number,
-    nz: number,
-    _rng: () => number,
-  ): [number, number, number] {
+  function paintBlackHole(nx: number, ny: number, nz: number): [number, number, number] {
     // -----------------------------------------------------------------------
     // BINARY BLACK HOLE MERGER
     // Based on NASA binary black hole visualisations.
@@ -583,12 +628,7 @@ export function createProceduralHDRCubeMap(
     return [r * 2.5, g * 2.5, b * 2.5];
   }
 
-  function paintGreatAttractor(
-    nx: number,
-    ny: number,
-    nz: number,
-    _rng: () => number,
-  ): [number, number, number] {
+  function paintGreatAttractor(nx: number, ny: number, nz: number): [number, number, number] {
     // -----------------------------------------------------------------------
     // THE GREAT ATTRACTOR (Laniakea supercluster bulk flow convergence)
     // Based on Laniakea mapping (Tully et al., Nature 2014) and
@@ -763,12 +803,7 @@ export function createProceduralHDRCubeMap(
     return [r * 2.5, g * 2.5, b * 2.5];
   }
 
-  function paintDipoleRepeller(
-    nx: number,
-    ny: number,
-    nz: number,
-    _rng: () => number,
-  ): [number, number, number] {
+  function paintDipoleRepeller(nx: number, ny: number, nz: number): [number, number, number] {
     // -----------------------------------------------------------------------
     // DIPOLE REPELLER (Hoffman et al., Nature Astronomy, 2017)
     // Scene: a stark hemisphere split.
@@ -931,12 +966,7 @@ export function createProceduralHDRCubeMap(
     return [r * 2.5, g * 2.5, b * 2.5];
   }
 
-  function paintShapleyAttractor(
-    nx: number,
-    ny: number,
-    nz: number,
-    _rng: () => number,
-  ): [number, number, number] {
+  function paintShapleyAttractor(nx: number, ny: number, nz: number): [number, number, number] {
     // -----------------------------------------------------------------------
     // SHAPLEY SUPERCLUSTER ATTRACTOR
     // Based on ESA/Planck + Chandra X-ray + optical observations.
@@ -1121,24 +1151,105 @@ export function createProceduralHDRCubeMap(
     return [r * 2.5, g * 2.5, b * 2.5];
   }
 
-  // Build cubemap from 6 faces
-  const faceImages: HTMLCanvasElement[] = Array.from({ length: 6 }, (_, f) => {
-    const pixels = paintFace(f);
-    const c = document.createElement('canvas');
-    c.width = SIZE;
-    c.height = SIZE;
-    c.getContext('2d')!.putImageData(
-      new ImageData(new Uint8ClampedArray(pixels.buffer as ArrayBuffer), SIZE, SIZE),
-      0,
-      0,
-    );
-    return c;
-  });
+  return paintRows;
+}
 
-  const cubeTexture = new THREE.CubeTexture(faceImages);
-  cubeTexture.colorSpace = THREE.SRGBColorSpace;
+/** Half-float encoding of 1.0, the alpha of every texel. */
+const HALF_ONE = THREE.DataUtils.toHalfFloat(1);
+
+/** Largest finite half-float value. */
+const HALF_MAX = 65504;
+
+/**
+ * Encodes a painter value (sRGB-encoded within 0..1, HDR above 1) as a
+ * linear half-float, clamping to [0, HALF_MAX].
+ */
+export function toHalf(value: number): number {
+  const v = Math.max(0, value);
+  const linear = v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  return THREE.DataUtils.toHalfFloat(Math.min(HALF_MAX, linear));
+}
+
+/** Wraps six painted half-float faces as a linear-light HDR cube texture. */
+function faceDataToCubeTexture(faces: Uint16Array[], size: number): THREE.CubeTexture {
+  const faceTextures = faces.map((data) => {
+    const face = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.HalfFloatType);
+    face.colorSpace = THREE.LinearSRGBColorSpace;
+    return face;
+  });
+  const cubeTexture = new THREE.CubeTexture(faceTextures);
+  cubeTexture.format = THREE.RGBAFormat;
+  cubeTexture.type = THREE.HalfFloatType;
+  cubeTexture.colorSpace = THREE.LinearSRGBColorSpace;
   cubeTexture.needsUpdate = true;
   return cubeTexture;
+}
+
+/**
+ * Generates the procedural HDR environment cubemap synchronously. Cost grows
+ * with the square of `resolution` (about a second at 512 and tens of seconds
+ * at 4096), so interactive callers should use
+ * {@link createProceduralHDRCubeMapAsync}.
+ *
+ * @param theme      Space theme to render. Default: 'neutron-star-collision'
+ * @param resolution Cubemap face resolution in pixels. Default: 512
+ */
+export function createProceduralHDRCubeMap(
+  theme: SpaceTheme = 'neutron-star-collision',
+  resolution: CubemapResolution = 512,
+): THREE.CubeTexture {
+  const paintRows = createCubePainter(theme, resolution);
+  const faces = Array.from({ length: 6 }, (_, face) => {
+    const data = new Uint16Array(resolution * resolution * 4);
+    paintRows(face, data, 0, resolution);
+    return data;
+  });
+  return faceDataToCubeTexture(faces, resolution);
+}
+
+/** Options for {@link createProceduralHDRCubeMapAsync}. */
+export interface CubeMapAsyncOptions {
+  /** Rejects with the signal's reason once aborted; no texture is produced. */
+  signal?: AbortSignal;
+  /** Milliseconds of painting between yields to the event loop. Default: 8 */
+  sliceMs?: number;
+}
+
+/** Yields to the event loop so input and rendering can run between painting slices. */
+function yieldToEventLoop(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/**
+ * Generates the same cubemap as {@link createProceduralHDRCubeMap} without
+ * blocking the main thread: painting is cut into slices of `sliceMs`
+ * milliseconds with a yield to the event loop between them, and stops when
+ * `signal` aborts.
+ */
+export async function createProceduralHDRCubeMapAsync(
+  theme: SpaceTheme = 'neutron-star-collision',
+  resolution: CubemapResolution = 512,
+  options: CubeMapAsyncOptions = {},
+): Promise<THREE.CubeTexture> {
+  const { signal, sliceMs = 8 } = options;
+  const paintRows = createCubePainter(theme, resolution);
+  const faces: Uint16Array[] = [];
+
+  let sliceStart = performance.now();
+  for (let face = 0; face < 6; face++) {
+    const data = new Uint16Array(resolution * resolution * 4);
+    for (let row = 0; row < resolution; row++) {
+      signal?.throwIfAborted();
+      paintRows(face, data, row, row + 1);
+      if (performance.now() - sliceStart >= sliceMs) {
+        await yieldToEventLoop();
+        sliceStart = performance.now();
+      }
+    }
+    faces.push(data);
+  }
+  signal?.throwIfAborted();
+  return faceDataToCubeTexture(faces, resolution);
 }
 
 // ---------------------------------------------------------------------------
@@ -1215,7 +1326,6 @@ export class WebGL3DRenderer implements IRenderer {
   private currentMesh: THREE.Mesh | THREE.Line | null = null;
   private currentWireframe: THREE.LineSegments | null = null;
   private axisLabelGroup: THREE.Group | null = null;
-  private animationFrameId: number | null = null;
 
   // Node-based post-processing pipeline (replaces EffectComposer)
   private renderPipeline: RenderPipeline | null = null;
@@ -1228,6 +1338,8 @@ export class WebGL3DRenderer implements IRenderer {
 
   // HDR environment map
   private envMap: THREE.CubeTexture | null = null;
+  /** Aborts the environment map generation in flight, if any. */
+  private envMapBuild: AbortController | null = null;
   private _envMapEnabled = false;
   private _envIntensity = 0.4;
   private _backgroundIntensity = 0.08;
@@ -1555,17 +1667,15 @@ export class WebGL3DRenderer implements IRenderer {
     if (!this.scene) return;
 
     if (enabled) {
-      if (!this.envMap || themeChanged || resChanged) {
-        if (this.envMap) this.envMap.dispose();
-        this.envMap = createProceduralHDRCubeMap(this._spaceTheme, this._cubemapResolution);
+      if (themeChanged || resChanged || (!this.envMap && !this.envMapBuild)) {
+        // The map is generated in slices off the critical path; the previous
+        // map (if any) stays active until the new one replaces it.
+        this.startEnvMapBuild();
       }
-
-      this.scene.environment = this.envMap;
-      this.scene.environmentIntensity = this._envIntensity;
-      this.scene.background = this.envMap;
-      this.scene.backgroundIntensity = this._backgroundIntensity;
-      this.scene.fog = null;
+      if (this.envMap) this.applyEnvMap(this.envMap);
     } else {
+      this.envMapBuild?.abort();
+      this.envMapBuild = null;
       this.scene.environment = null;
       this.scene.background = new THREE.Color(0x0d0d1a);
       this.scene.backgroundIntensity = 1.0;
@@ -1576,6 +1686,40 @@ export class WebGL3DRenderer implements IRenderer {
         this.envMap = null;
       }
     }
+  }
+
+  /** Applies `map` as the scene's environment and background with the current intensities. */
+  private applyEnvMap(map: THREE.CubeTexture): void {
+    if (!this.scene) return;
+    this.scene.environment = map;
+    this.scene.environmentIntensity = this._envIntensity;
+    this.scene.background = map;
+    this.scene.backgroundIntensity = this._backgroundIntensity;
+    this.scene.fog = null;
+  }
+
+  /** Generates the environment map for the current theme and resolution, superseding any build in flight. */
+  private startEnvMapBuild(): void {
+    this.envMapBuild?.abort();
+    const build = new AbortController();
+    this.envMapBuild = build;
+
+    createProceduralHDRCubeMapAsync(this._spaceTheme, this._cubemapResolution, {
+      signal: build.signal,
+    })
+      .then((texture) => {
+        if (build.signal.aborted || !this.scene || !this._envMapEnabled) {
+          texture.dispose();
+          return;
+        }
+        this.envMapBuild = null;
+        this.envMap?.dispose();
+        this.envMap = texture;
+        this.applyEnvMap(texture);
+      })
+      .catch((error: unknown) => {
+        if (!build.signal.aborted) console.error('Environment map generation failed:', error);
+      });
   }
 
   /**
@@ -1708,6 +1852,11 @@ export class WebGL3DRenderer implements IRenderer {
   /**
    * Renders a 3D surface plot z = f(x, y).
    *
+   * Grid vertices where f throws or is non-finite are invalid, and every
+   * triangle touching one is omitted, so poles and domain edges leave holes
+   * instead of fake flat skirts. When `viewport.zMin` / `viewport.zMax` are
+   * given, z is clamped to that range.
+   *
    * Wireframe mode uses a two-object approach:
    *   1. The solid surface mesh rendered with reduced opacity so the shape
    *      remains visible.
@@ -1734,27 +1883,33 @@ export class WebGL3DRenderer implements IRenderer {
     const dx = (xMax - xMin) / xRes;
     const dy = (yMax - yMin) / yRes;
 
+    // z is clamped to the viewport's z range when one is given
+    const zLo = viewport.zMin ?? -Infinity;
+    const zHi = viewport.zMax ?? Infinity;
+
     let zMin = Infinity;
     let zMax = -Infinity;
 
-    // First pass: compute positions and find z range
+    // First pass: compute positions, mark the vertices where z is defined
+    // (no throw, finite), and find the z range of those vertices
+    const valid = new Uint8Array(vertexCount);
     let idx = 0;
     for (let i = 0; i <= xRes; i++) {
       for (let j = 0; j <= yRes; j++) {
         const x = xMin + i * dx;
         const y = yMin + j * dy;
 
-        let z = 0;
+        let z = Number.NaN;
         try {
           z = fn(x, y);
-          if (!Number.isFinite(z)) {
-            z = 0;
-          } else {
-            zMin = Math.min(zMin, z);
-            zMax = Math.max(zMax, z);
-          }
         } catch {
-          z = 0;
+          // undefined here: the vertex stays invalid
+        }
+        if (Number.isFinite(z)) {
+          z = Math.min(Math.max(z, zLo), zHi);
+          valid[idx] = 1;
+          zMin = Math.min(zMin, z);
+          zMax = Math.max(zMax, z);
         }
 
         // Store position (THREE.js uses y-up; our math Z maps to THREE Y)
@@ -1762,6 +1917,17 @@ export class WebGL3DRenderer implements IRenderer {
         positions[idx * 3 + 1] = z;
         positions[idx * 3 + 2] = y;
         idx++;
+      }
+    }
+
+    // Invalid vertices are never indexed; park them inside the valid z range
+    // so they do not stretch the bounding volume
+    const parkedZ = Number.isFinite(zMin) ? (zMin + zMax) / 2 : 0;
+    let allValid = true;
+    for (let v = 0; v < vertexCount; v++) {
+      if (valid[v] === 0) {
+        positions[v * 3 + 1] = parkedZ;
+        allValid = false;
       }
     }
 
@@ -1784,31 +1950,16 @@ export class WebGL3DRenderer implements IRenderer {
       }
     }
 
-    // Reuse the index buffer when the grid resolution hasn't changed,
-    // since the triangle topology is purely a function of xRes/yRes.
+    // A fully valid grid's topology depends only on xRes/yRes, so its index
+    // buffer is cached; a grid with holes gets its own index buffer.
     const gridKey = `${xRes}x${yRes}`;
     let indexAttr: THREE.BufferAttribute;
-    if (this.lastSurfaceGridKey === gridKey && this.cachedIndexBuffer) {
+    if (!allValid) {
+      indexAttr = new THREE.BufferAttribute(gridTriangleIndices(xRes, yRes, valid), 1);
+    } else if (this.lastSurfaceGridKey === gridKey && this.cachedIndexBuffer) {
       indexAttr = this.cachedIndexBuffer;
     } else {
-      const indices = new Uint32Array(xRes * yRes * 6);
-      let idxPtr = 0;
-      for (let i = 0; i < xRes; i++) {
-        for (let j = 0; j < yRes; j++) {
-          const a = i * (yRes + 1) + j;
-          const b = a + yRes + 1;
-          const c = a + 1;
-          const d = b + 1;
-
-          indices[idxPtr++] = a;
-          indices[idxPtr++] = b;
-          indices[idxPtr++] = c;
-          indices[idxPtr++] = c;
-          indices[idxPtr++] = b;
-          indices[idxPtr++] = d;
-        }
-      }
-      indexAttr = new THREE.BufferAttribute(indices, 1);
+      indexAttr = new THREE.BufferAttribute(gridTriangleIndices(xRes, yRes, valid), 1);
       this.cachedIndexBuffer = indexAttr;
       this.lastSurfaceGridKey = gridKey;
     }
@@ -1921,7 +2072,8 @@ export class WebGL3DRenderer implements IRenderer {
   }
 
   /**
-   * Renders a parametric surface.
+   * Renders a parametric surface. Triangles with a vertex where any
+   * coordinate throws or is non-finite are omitted, leaving a hole.
    */
   private renderParametricSurface(config: Plot3DParametricSurfaceConfig): void {
     if (!this.scene) return;
@@ -1934,7 +2086,8 @@ export class WebGL3DRenderer implements IRenderer {
 
     const positions = new Float32Array(vertexCount * 3);
     const colors = new Float32Array(vertexCount * 3);
-    const indices = new Uint32Array(uRes * vRes * 6);
+    const valid = new Uint8Array(vertexCount);
+    let firstValid = -1;
 
     const du = (uRange.max - uRange.min) / uRes;
     const dv = (vRange.max - vRange.min) / vRes;
@@ -1945,68 +2098,56 @@ export class WebGL3DRenderer implements IRenderer {
         const u = uRange.min + i * du;
         const v = vRange.min + j * dv;
 
+        let x = Number.NaN;
+        let y = Number.NaN;
+        let z = Number.NaN;
         try {
-          const x = functions.x(u, v);
-          const y = functions.y(u, v);
-          const z = functions.z(u, v);
-
-          if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
-            positions[vIdx * 3] = x;
-            positions[vIdx * 3 + 1] = z; // THREE.js y-up
-            positions[vIdx * 3 + 2] = y;
-
-            if (colorMap) {
-              const t = (u - uRange.min) / (uRange.max - uRange.min);
-              const color = getColorFromMap(colorMap, t);
-              colors[vIdx * 3] = color.r;
-              colors[vIdx * 3 + 1] = color.g;
-              colors[vIdx * 3 + 2] = color.b;
-            } else {
-              colors[vIdx * 3] = 0.4;
-              colors[vIdx * 3 + 1] = 0.6;
-              colors[vIdx * 3 + 2] = 0.9;
-            }
-          } else {
-            positions[vIdx * 3] = 0;
-            positions[vIdx * 3 + 1] = 0;
-            positions[vIdx * 3 + 2] = 0;
-            colors[vIdx * 3] = 1;
-            colors[vIdx * 3 + 1] = 0;
-            colors[vIdx * 3 + 2] = 0;
-          }
+          x = functions.x(u, v);
+          y = functions.y(u, v);
+          z = functions.z(u, v);
         } catch {
-          positions[vIdx * 3] = 0;
-          positions[vIdx * 3 + 1] = 0;
-          positions[vIdx * 3 + 2] = 0;
-          colors[vIdx * 3] = 1;
-          colors[vIdx * 3 + 1] = 0;
-          colors[vIdx * 3 + 2] = 0;
+          // undefined here: the vertex stays invalid
+        }
+
+        if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+          valid[vIdx] = 1;
+          if (firstValid < 0) firstValid = vIdx;
+          positions[vIdx * 3] = x;
+          positions[vIdx * 3 + 1] = z; // THREE.js y-up
+          positions[vIdx * 3 + 2] = y;
+
+          if (colorMap) {
+            const t = (u - uRange.min) / (uRange.max - uRange.min);
+            const color = getColorFromMap(colorMap, t);
+            colors[vIdx * 3] = color.r;
+            colors[vIdx * 3 + 1] = color.g;
+            colors[vIdx * 3 + 2] = color.b;
+          } else {
+            colors[vIdx * 3] = 0.4;
+            colors[vIdx * 3 + 1] = 0.6;
+            colors[vIdx * 3 + 2] = 0.9;
+          }
         }
         vIdx++;
       }
     }
 
-    let idxPtr = 0;
-    for (let i = 0; i < uRes; i++) {
-      for (let j = 0; j < vRes; j++) {
-        const a = i * (vRes + 1) + j;
-        const b = a + vRes + 1;
-        const c = a + 1;
-        const d = b + 1;
-
-        indices[idxPtr++] = a;
-        indices[idxPtr++] = b;
-        indices[idxPtr++] = c;
-        indices[idxPtr++] = c;
-        indices[idxPtr++] = b;
-        indices[idxPtr++] = d;
+    // Invalid vertices are never indexed; park them on a valid vertex so they
+    // do not stretch the bounding volume
+    if (firstValid >= 0) {
+      for (let k = 0; k < vertexCount; k++) {
+        if (valid[k] === 0) {
+          positions[k * 3] = positions[firstValid * 3]!;
+          positions[k * 3 + 1] = positions[firstValid * 3 + 1]!;
+          positions[k * 3 + 2] = positions[firstValid * 3 + 2]!;
+        }
       }
     }
 
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+    geometry.setIndex(new THREE.BufferAttribute(gridTriangleIndices(uRes, vRes, valid), 1));
     geometry.computeVertexNormals();
 
     const material = new THREE.MeshStandardMaterial({
@@ -2036,90 +2177,72 @@ export class WebGL3DRenderer implements IRenderer {
 
     const { functions, tRange, style } = config;
 
-    const samples = 1000;
-    const dt = (tRange.max - tRange.min) / samples;
-    const points: THREE.Vector3[] = [];
+    // Runs of defined samples; a throw or non-finite coordinate splits the curve
+    const runs = sampleCurve3DRuns(
+      functions.x,
+      functions.y,
+      functions.z,
+      tRange.min,
+      tRange.max,
+      1000,
+    );
+    if (runs.length === 0) return;
 
-    for (let i = 0; i <= samples; i++) {
-      const t = tRange.min + i * dt;
-
-      try {
-        const x = functions.x(t);
-        const y = functions.y(t);
-        const z = functions.z(t);
-
-        if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
-          points.push(new THREE.Vector3(x, z, y)); // THREE.js y-up
-        }
-      } catch {
-        // Skip invalid points
-      }
-    }
-
-    if (points.length < 2) return;
-
-    const geometry = new THREE.BufferGeometry().setFromPoints(points);
+    // One LineSegments object holds every run without joining them
+    const geometry = new THREE.BufferGeometry().setFromPoints(runsToSegmentPairs(runs));
 
     const material = new THREE.LineBasicMaterial({
-      color: 0x2563eb,
+      color: toThreeColor(style?.line?.color),
       linewidth: style?.line?.width ?? 2,
     });
 
-    const line = new THREE.Line(geometry, material);
+    const line = new THREE.LineSegments(geometry, material);
     this.scene.add(line);
 
     // Track the line so it gets disposed on the next config change
     this.currentMesh = line;
 
-    this.metrics.pointCount = points.length;
+    this.metrics.pointCount = runs.reduce((sum, run) => sum + run.length, 0);
   }
 
   /**
-   * Renders a 3D parametric curve with optional tube geometry.
+   * Renders a 3D parametric curve with optional tube geometry. A sample where
+   * a coordinate throws or is non-finite splits the curve, and the separate
+   * runs are never joined.
    */
   private renderParametricCurve(config: Plot3DParametricCurveConfig): void {
     if (!this.scene) return;
 
     const { functions, tRange, samples = 1000, style } = config;
 
-    const dt = (tRange.max - tRange.min) / samples;
-    const points: THREE.Vector3[] = [];
+    const runs = sampleCurve3DRuns(
+      functions.x,
+      functions.y,
+      functions.z,
+      tRange.min,
+      tRange.max,
+      samples,
+    );
+    if (runs.length === 0) return;
 
-    for (let i = 0; i <= samples; i++) {
-      const t = tRange.min + i * dt;
-
-      try {
-        const x = functions.x(t);
-        const y = functions.y(t);
-        const z = functions.z(t);
-
-        if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
-          points.push(new THREE.Vector3(x, z, y)); // THREE.js y-up
-        }
-      } catch {
-        // Skip invalid points
-      }
-    }
-
-    if (points.length < 2) return;
-
-    this.metrics.pointCount = points.length;
+    this.metrics.pointCount = runs.reduce((sum, run) => sum + run.length, 0);
 
     if (style?.tube?.enabled) {
-      const curve = new THREE.CatmullRomCurve3(points);
       const tubeRadius = style.tube.radius ?? 0.05;
       const radialSegments = style.tube.radialSegments ?? 8;
 
-      const geometry = new THREE.TubeGeometry(curve, samples, tubeRadius, radialSegments, false);
-
-      const color = style.line?.color ?? '#2563eb';
-      const colorHex =
-        typeof color === 'string' && color.startsWith('#')
-          ? parseInt(color.substring(1), 16)
-          : 0x2563eb;
+      // One tube per run (tubular segments in proportion to its samples), merged into one mesh
+      const tubes = runs.map((run) => {
+        const curve = new THREE.CatmullRomCurve3(run.map((p) => new THREE.Vector3(p.x, p.z, p.y)));
+        return new THREE.TubeGeometry(curve, run.length - 1, tubeRadius, radialSegments, false);
+      });
+      const geometry = tubes.length === 1 ? tubes[0]! : mergeGeometries(tubes);
+      if (tubes.length > 1) {
+        for (const tube of tubes) tube.dispose();
+      }
 
       const material = new THREE.MeshStandardMaterial({
-        color: colorHex,
+        color: toThreeColor(style.line?.color),
         metalness: 0.1,
         roughness: 0.6,
       });
@@ -2127,47 +2250,19 @@ export class WebGL3DRenderer implements IRenderer {
       const tube = new THREE.Mesh(geometry, material);
       this.scene.add(tube);
 
-      if (this.currentMesh) {
-        this.scene.remove(this.currentMesh);
-        this.currentMesh.geometry.dispose();
-        if (Array.isArray(this.currentMesh.material)) {
-          this.currentMesh.material.forEach((m) => {
-            m.dispose();
-          });
-        } else {
-          this.currentMesh.material.dispose();
-        }
-      }
       this.currentMesh = tube;
     } else {
-      const geometry = new THREE.BufferGeometry().setFromPoints(points);
-
-      const color = style?.line?.color ?? '#2563eb';
-      const colorHex =
-        typeof color === 'string' && color.startsWith('#')
-          ? parseInt(color.substring(1), 16)
-          : 0x2563eb;
+      // One LineSegments object holds every run without joining them
+      const geometry = new THREE.BufferGeometry().setFromPoints(runsToSegmentPairs(runs));
 
       const material = new THREE.LineBasicMaterial({
-        color: colorHex,
+        color: toThreeColor(style?.line?.color),
         linewidth: style?.line?.width ?? 2,
       });
 
-      const line = new THREE.Line(geometry, material);
+      const line = new THREE.LineSegments(geometry, material);
       this.scene.add(line);
 
-      if (this.currentMesh) {
-        this.scene.remove(this.currentMesh);
-        this.currentMesh.geometry.dispose();
-        if (Array.isArray(this.currentMesh.material)) {
-          this.currentMesh.material.forEach((m) => {
-            m.dispose();
-          });
-        } else {
-          this.currentMesh.material.dispose();
-        }
-      }
-      // Cast to Mesh for compatibility with the tracking field type
       this.currentMesh = line;
     }
   }
@@ -2214,11 +2309,6 @@ export class WebGL3DRenderer implements IRenderer {
    * Disposes the renderer and frees resources.
    */
   dispose(): void {
-    if (this.animationFrameId !== null) {
-      cancelAnimationFrame(this.animationFrameId);
-      this.animationFrameId = null;
-    }
-
     if (this.currentMesh) {
       this.scene?.remove(this.currentMesh);
       this.currentMesh.geometry.dispose();
@@ -2296,6 +2386,8 @@ export class WebGL3DRenderer implements IRenderer {
     this.axisLabelTextureCache.clear();
 
     // Dispose procedural environment cubemap
+    this.envMapBuild?.abort();
+    this.envMapBuild = null;
     if (this.envMap) {
       this.envMap.dispose();
       this.envMap = null;
@@ -2325,6 +2417,24 @@ export class WebGL3DRenderer implements IRenderer {
   }
 
   /**
+   * Bytes of vertex, index and environment-map data the scene holds. Material
+   * textures and render targets are not counted.
+   */
+  private gpuBytes(): number {
+    let bytes = this.envMap ? textureBytes(this.envMap) : 0;
+    this.scene?.traverse((child) => {
+      if (
+        child instanceof THREE.Mesh ||
+        child instanceof THREE.Line ||
+        child instanceof THREE.Points
+      ) {
+        bytes += geometryBytes(child.geometry);
+      }
+    });
+    return bytes;
+  }
+
+  /**
    * Gets performance metrics.
    */
   getMetrics(): PerformanceMetrics {
@@ -2334,7 +2444,7 @@ export class WebGL3DRenderer implements IRenderer {
       this.metrics.drawCalls = this.renderer.info.render.calls;
     }
 
-    this.metrics.memoryUsage = getJSHeapUsage();
+    this.metrics.memoryUsage = this.gpuBytes();
 
     return { ...this.metrics };
   }

@@ -1,5 +1,5 @@
 /**
- * Apollo Server 5.5.1 Plugin Collection
+ * Apollo Server 5 Plugin Collection
  *
  * Custom plugins using AS5 plugin lifecycle hooks:
  * - requestDidStart → didResolveOperation → executionDidStart → willResolveField
@@ -12,10 +12,34 @@ import type {
   GraphQLRequestContext,
   GraphQLRequestListener,
 } from '@apollo/server';
+import { ApolloServerErrorCode, ApolloServerValidationErrorCode } from '@apollo/server/errors';
 import type { GraphQLContext } from '../lib/context';
 import { QueryComplexityError } from '../lib/errors';
 import { logger } from '../lib/logger';
 import { sendError, sendMetrics, sendUsage } from '../lib/monitoring';
+
+/**
+ * Error codes the client caused and can act on. These are expected outcomes,
+ * so they are logged at info and never reported to the error tracker; every
+ * other code (INTERNAL_SERVER_ERROR, SERVICE_UNAVAILABLE) or a missing code is.
+ */
+const CLIENT_ERROR_CODES: ReadonlySet<string> = new Set([
+  'UNAUTHENTICATED',
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'CONFLICT',
+  'PAYMENT_REQUIRED',
+  'RATE_LIMIT_EXCEEDED',
+  ApolloServerErrorCode.BAD_USER_INPUT,
+  ApolloServerErrorCode.BAD_REQUEST,
+  ApolloServerErrorCode.GRAPHQL_PARSE_FAILED,
+  ApolloServerErrorCode.GRAPHQL_VALIDATION_FAILED,
+  ApolloServerErrorCode.PERSISTED_QUERY_NOT_FOUND,
+  ApolloServerErrorCode.PERSISTED_QUERY_NOT_SUPPORTED,
+  ApolloServerErrorCode.OPERATION_RESOLUTION_FAILURE,
+  ApolloServerValidationErrorCode.INTROSPECTION_DISABLED,
+  ApolloServerValidationErrorCode.MAX_RECURSIVE_SELECTIONS_EXCEEDED,
+]);
 
 interface PerformanceMetrics {
   operationName?: string | null;
@@ -80,8 +104,9 @@ export const performanceMonitoringPlugin = (): ApolloServerPlugin<GraphQLContext
           timestamp: new Date().toISOString(),
         };
 
-        const logLevel: 'error' | 'warn' | 'info' =
-          errors > 0 ? 'error' : duration > 1000 ? 'warn' : 'info';
+        // Individual errors are logged (at their own level) by errorTrackingPlugin;
+        // this summary is graded by latency only.
+        const logLevel: 'warn' | 'info' = duration > 1000 ? 'warn' : 'info';
 
         logger[logLevel]('GraphQL request completed', {
           operationName: metrics.operationName ?? 'anonymous',
@@ -204,13 +229,20 @@ export const errorTrackingPlugin = (): ApolloServerPlugin<GraphQLContext> => ({
     return {
       async didEncounterErrors(requestContext) {
         for (const error of requestContext.errors ?? []) {
-          logger.error('GraphQL resolver error', {
+          const code = error.extensions?.['code'];
+          const details = {
             message: error.message,
             path: error.path?.join('.'),
-            code: error.extensions?.['code'] as string | undefined,
+            code: typeof code === 'string' ? code : undefined,
             operationName: requestContext.operationName ?? 'anonymous',
-          });
+          };
 
+          if (typeof code === 'string' && CLIENT_ERROR_CODES.has(code)) {
+            logger.info('GraphQL client error', details);
+            continue;
+          }
+
+          logger.error('GraphQL resolver error', details);
           await sendError(error, {
             ...(requestContext.operationName != null
               ? { operationName: requestContext.operationName }
@@ -228,11 +260,13 @@ export const errorTrackingPlugin = (): ApolloServerPlugin<GraphQLContext> => ({
  * Usage analytics tracking.
  */
 export const usageReportingPlugin = (): ApolloServerPlugin<GraphQLContext> => ({
-  async requestDidStart(requestContext) {
+  async requestDidStart() {
     return {
-      async willSendResponse() {
+      async willSendResponse(requestContext) {
         const opName = requestContext.request.operationName;
-        const opType = requestContext.request.query?.trim().split(/\s+/)[0];
+        // The parsed operation, not the query text: correct for fragments first,
+        // leading comments, shorthand `{ … }` and persisted (hash-only) queries.
+        const opType = requestContext.operation?.operation;
         const userId = requestContext.contextValue.user?.id;
 
         await sendUsage({

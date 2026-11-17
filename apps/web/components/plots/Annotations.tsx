@@ -226,16 +226,20 @@ export function Annotations({
       onClick={handleOverlayClick}
     >
       {/* ------------------------------------------------------------------ */}
-      {/* SVG layer — draws arrow shafts and arrowheads                       */}
+      {/* SVG layer — draws arrow shafts and arrowheads. The svg itself is   */}
+      {/* not aria-hidden: it holds the focusable hit-targets and delete     */}
+      {/* buttons, so only the decorative parts are hidden. role="none"      */}
+      {/* drops the svg's own graphic semantics; its children stay exposed.  */}
       {/* ------------------------------------------------------------------ */}
       <svg
         className="absolute inset-0 overflow-visible"
         width={width}
         height={height}
-        aria-hidden="true"
+        role="none"
         style={{ pointerEvents: 'none' }}
       >
-        <defs>
+        {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: SVG <defs> is never focusable (no tabindex); the rule treats every non-HTML element as focusable */}
+        <defs aria-hidden="true">
           {arrowItems.map((ann) => {
             const markerId = `${instanceId}-arrow-${ann.id}`;
             const color = ann.color ?? '#06b6d4';
@@ -309,73 +313,78 @@ export function Annotations({
                   }}
                 />
 
-                {/* Visible shaft */}
-                <line
-                  x1={ann.px1}
-                  y1={ann.py1}
-                  x2={x2adj}
-                  y2={y2adj}
-                  stroke={color}
-                  strokeWidth={isSelected ? 2.5 : 1.75}
-                  strokeLinecap="round"
-                  markerEnd={`url(#${markerId})`}
-                  style={{ pointerEvents: 'none' }}
-                  opacity={isSelected ? 1 : 0.85}
-                />
+                {/* Decorative parts: shaft, tail dot, selection cues, mid-label.  */}
+                {/* The hit-target's aria-label already carries the label text.    */}
+                {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: this <g> and its shapes carry no tabindex and are never focusable; the rule treats every non-HTML element as focusable */}
+                <g aria-hidden="true">
+                  {/* Visible shaft */}
+                  <line
+                    x1={ann.px1}
+                    y1={ann.py1}
+                    x2={x2adj}
+                    y2={y2adj}
+                    stroke={color}
+                    strokeWidth={isSelected ? 2.5 : 1.75}
+                    strokeLinecap="round"
+                    markerEnd={`url(#${markerId})`}
+                    style={{ pointerEvents: 'none' }}
+                    opacity={isSelected ? 1 : 0.85}
+                  />
 
-                {/* Tail dot */}
-                <circle
-                  cx={ann.px1}
-                  cy={ann.py1}
-                  r={3}
-                  fill={color}
-                  opacity={0.8}
-                  style={{ pointerEvents: 'none' }}
-                />
-
-                {/* Selection ring */}
-                {isSelected && (
+                  {/* Tail dot */}
                   <circle
                     cx={ann.px1}
                     cy={ann.py1}
-                    r={6}
-                    fill="none"
-                    stroke={color}
-                    strokeWidth={1.5}
-                    strokeDasharray="3 2"
-                    opacity={0.6}
+                    r={3}
+                    fill={color}
+                    opacity={0.8}
                     style={{ pointerEvents: 'none' }}
                   />
-                )}
 
-                {/* Arrowhead path (extra visual cue when selected) */}
-                {isSelected && (
-                  <path
-                    d={arrowheadPath(ann.px1, ann.py1, ann.px2, ann.py2, 10)}
-                    fill={color}
-                    opacity={0.5}
-                    style={{ pointerEvents: 'none' }}
-                  />
-                )}
+                  {/* Selection ring */}
+                  {isSelected && (
+                    <circle
+                      cx={ann.px1}
+                      cy={ann.py1}
+                      r={6}
+                      fill="none"
+                      stroke={color}
+                      strokeWidth={1.5}
+                      strokeDasharray="3 2"
+                      opacity={0.6}
+                      style={{ pointerEvents: 'none' }}
+                    />
+                  )}
 
-                {/* Midpoint label */}
-                {ann.text && (
-                  <text
-                    x={midX}
-                    y={midY - 8}
-                    textAnchor="middle"
-                    dominantBaseline="auto"
-                    fontSize="11"
-                    fontFamily="ui-monospace, monospace"
-                    fill={color}
-                    stroke="var(--color-background)"
-                    strokeWidth={3}
-                    paintOrder="stroke"
-                    style={{ pointerEvents: 'none' }}
-                  >
-                    {ann.text}
-                  </text>
-                )}
+                  {/* Arrowhead path (extra visual cue when selected) */}
+                  {isSelected && (
+                    <path
+                      d={arrowheadPath(ann.px1, ann.py1, ann.px2, ann.py2, 10)}
+                      fill={color}
+                      opacity={0.5}
+                      style={{ pointerEvents: 'none' }}
+                    />
+                  )}
+
+                  {/* Midpoint label */}
+                  {ann.text && (
+                    <text
+                      x={midX}
+                      y={midY - 8}
+                      textAnchor="middle"
+                      dominantBaseline="auto"
+                      fontSize="11"
+                      fontFamily="ui-monospace, monospace"
+                      fill={color}
+                      stroke="var(--color-background)"
+                      strokeWidth={3}
+                      paintOrder="stroke"
+                      style={{ pointerEvents: 'none' }}
+                    >
+                      {ann.text}
+                    </text>
+                  )}
+                </g>
 
                 {/* Delete button for selected arrow — rendered as a foreignObject */}
                 {isSelected && (

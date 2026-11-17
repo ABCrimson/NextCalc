@@ -1,3 +1,4 @@
+import { HeaderMap } from '@apollo/server';
 import { GraphQLError } from 'graphql';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -19,11 +20,12 @@ import {
 // ---------------------------------------------------------------------------
 
 describe('AuthenticationError', () => {
-  it('has UNAUTHENTICATED code and 401 status', () => {
+  it('has UNAUTHENTICATED code and no request-level HTTP status', () => {
     const error = new AuthenticationError();
 
     expect(error.extensions['code']).toBe('UNAUTHENTICATED');
-    expect(error.extensions['statusCode']).toBe(401);
+    expect(error.extensions).not.toHaveProperty('statusCode');
+    expect(error.extensions).not.toHaveProperty('http');
   });
 
   it('uses the default message', () => {
@@ -52,11 +54,12 @@ describe('AuthenticationError', () => {
 // ---------------------------------------------------------------------------
 
 describe('ForbiddenError', () => {
-  it('has FORBIDDEN code and 403 status', () => {
+  it('has FORBIDDEN code and no request-level HTTP status', () => {
     const error = new ForbiddenError();
 
     expect(error.extensions['code']).toBe('FORBIDDEN');
-    expect(error.extensions['statusCode']).toBe(403);
+    expect(error.extensions).not.toHaveProperty('statusCode');
+    expect(error.extensions).not.toHaveProperty('http');
   });
 
   it('uses the default message', () => {
@@ -80,11 +83,12 @@ describe('ForbiddenError', () => {
 // ---------------------------------------------------------------------------
 
 describe('NotFoundError', () => {
-  it('has NOT_FOUND code and 404 status', () => {
+  it('has NOT_FOUND code and no request-level HTTP status', () => {
     const error = new NotFoundError('User');
 
     expect(error.extensions['code']).toBe('NOT_FOUND');
-    expect(error.extensions['statusCode']).toBe(404);
+    expect(error.extensions).not.toHaveProperty('statusCode');
+    expect(error.extensions).not.toHaveProperty('http');
   });
 
   it('generates a message with just the resource name', () => {
@@ -123,11 +127,12 @@ describe('NotFoundError', () => {
 // ---------------------------------------------------------------------------
 
 describe('ValidationError', () => {
-  it('has BAD_USER_INPUT code and 400 status', () => {
+  it('has BAD_USER_INPUT code and no request-level HTTP status', () => {
     const error = new ValidationError('Invalid input');
 
     expect(error.extensions['code']).toBe('BAD_USER_INPUT');
-    expect(error.extensions['statusCode']).toBe(400);
+    expect(error.extensions).not.toHaveProperty('statusCode');
+    expect(error.extensions).not.toHaveProperty('http');
   });
 
   it('uses the provided message', () => {
@@ -164,7 +169,11 @@ describe('RateLimitError', () => {
     const error = new RateLimitError(60);
 
     expect(error.extensions['code']).toBe('RATE_LIMIT_EXCEEDED');
-    expect(error.extensions['statusCode']).toBe(429);
+    expect(error.extensions).not.toHaveProperty('statusCode');
+    expect(error.extensions['http']).toEqual({
+      status: 429,
+      headers: new HeaderMap([['retry-after', '60']]),
+    });
   });
 
   it('uses the default message', () => {
@@ -199,11 +208,12 @@ describe('RateLimitError', () => {
 // ---------------------------------------------------------------------------
 
 describe('InternalServerError', () => {
-  it('has INTERNAL_SERVER_ERROR code and 500 status', () => {
+  it('has INTERNAL_SERVER_ERROR code and no request-level HTTP status', () => {
     const error = new InternalServerError();
 
     expect(error.extensions['code']).toBe('INTERNAL_SERVER_ERROR');
-    expect(error.extensions['statusCode']).toBe(500);
+    expect(error.extensions).not.toHaveProperty('statusCode');
+    expect(error.extensions).not.toHaveProperty('http');
   });
 
   it('uses the default message', () => {
@@ -227,11 +237,12 @@ describe('InternalServerError', () => {
 // ---------------------------------------------------------------------------
 
 describe('ConflictError', () => {
-  it('has CONFLICT code and 409 status', () => {
+  it('has CONFLICT code and no request-level HTTP status', () => {
     const error = new ConflictError('Duplicate entry');
 
     expect(error.extensions['code']).toBe('CONFLICT');
-    expect(error.extensions['statusCode']).toBe(409);
+    expect(error.extensions).not.toHaveProperty('statusCode');
+    expect(error.extensions).not.toHaveProperty('http');
   });
 
   it('uses the provided message', () => {
@@ -255,11 +266,12 @@ describe('ConflictError', () => {
 // ---------------------------------------------------------------------------
 
 describe('PaymentRequiredError', () => {
-  it('has PAYMENT_REQUIRED code and 402 status', () => {
+  it('has PAYMENT_REQUIRED code and no request-level HTTP status', () => {
     const error = new PaymentRequiredError();
 
     expect(error.extensions['code']).toBe('PAYMENT_REQUIRED');
-    expect(error.extensions['statusCode']).toBe(402);
+    expect(error.extensions).not.toHaveProperty('statusCode');
+    expect(error.extensions).not.toHaveProperty('http');
   });
 
   it('uses the default message', () => {
@@ -287,7 +299,8 @@ describe('ServiceUnavailableError', () => {
     const error = new ServiceUnavailableError('Redis');
 
     expect(error.extensions['code']).toBe('SERVICE_UNAVAILABLE');
-    expect(error.extensions['statusCode']).toBe(503);
+    expect(error.extensions).not.toHaveProperty('statusCode');
+    expect(error.extensions['http']).toEqual({ status: 503, headers: new HeaderMap() });
   });
 
   it('interpolates the service name into the default message', () => {

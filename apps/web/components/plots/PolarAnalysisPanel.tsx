@@ -8,7 +8,8 @@
  *  - Symmetry detection (x-axis, y-axis, origin)
  *  - Number of petals / loops
  *  - Maximum radius
- *  - Enclosed area via numerical integration: A = (1/2) * integral(r^2, theta, 0, 2*pi)
+ *  - Swept area via the trapezoidal rule: A = (1/2) * integral(r^2, theta) over one full
+ *    trace of the curve ([0, pi] when r(theta + pi) = -r(theta), otherwise [0, 2*pi])
  *
  * @module components/plots/PolarAnalysisPanel
  */
@@ -25,7 +26,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import type { ReactNode } from 'react';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 
 // --------------------------------------------------------------------------
@@ -69,11 +70,14 @@ interface PolarAnalysisResult {
 
 const SYMMETRY_TOLERANCE = 0.05;
 
+/** A radius below this fraction of the maximum radius counts as "at the pole". */
+const CUSP_THRESHOLD = 0.02;
+
 /**
  * Check symmetry about x-axis: f(theta) === f(-theta)
  * In polar, x-axis symmetry means r(theta) = r(-theta).
  */
-function checkXAxisSymmetry(fn: (theta: number) => number, samples: number): boolean {
+export function checkXAxisSymmetry(fn: (theta: number) => number, samples: number): boolean {
   let totalDiff = 0;
   let totalMag = 0;
 
@@ -95,7 +99,7 @@ function checkXAxisSymmetry(fn: (theta: number) => number, samples: number): boo
 /**
  * Check symmetry about y-axis: f(pi - theta) === f(theta)
  */
-function checkYAxisSymmetry(fn: (theta: number) => number, samples: number): boolean {
+export function checkYAxisSymmetry(fn: (theta: number) => number, samples: number): boolean {
   let totalDiff = 0;
   let totalMag = 0;
 
@@ -118,7 +122,7 @@ function checkYAxisSymmetry(fn: (theta: number) => number, samples: number): boo
  * Check symmetry about origin: f(theta + pi) === f(theta)
  * or equivalently f(theta + pi) === -f(theta) (point symmetry through origin).
  */
-function checkOriginSymmetry(fn: (theta: number) => number, samples: number): boolean {
+export function checkOriginSymmetry(fn: (theta: number) => number, samples: number): boolean {
   let totalDiffSame = 0;
   let totalDiffNeg = 0;
   let totalMag = 0;
@@ -143,37 +147,44 @@ function checkOriginSymmetry(fn: (theta: number) => number, samples: number): bo
 }
 
 /**
- * Count petals/loops by detecting zero crossings of r(theta).
- * Each pair of zero crossings (positive excursion) counts as one petal.
- * Also detects loops where r goes negative (those are separate loops).
+ * Counts petals over one full trace of the curve (see tracePeriod). Samples
+ * r(theta) at i * period / samples, treats non-finite values and
+ * |r| <= 1e-9 * max|r| as zero, and counts maximal runs of constant nonzero
+ * sign. When |r(0)| is nonzero the first and last runs are one petal across
+ * theta = 0, so one run is subtracted. A curve whose r never changes sign
+ * falls back to countDistinctLobes.
  */
-function countPetals(fn: (theta: number) => number, samples: number): number {
-  const step = (2 * Math.PI) / samples;
-  let signChanges = 0;
-  let lastSign = 0;
-
+export function countPetals(fn: (theta: number) => number, samples: number): number {
+  const period = tracePeriod(fn, samples);
+  const values: number[] = [];
+  let maxAbs = 0;
   for (let i = 0; i <= samples; i++) {
-    const theta = i * step;
-    const r = fn(theta);
+    const r = fn((i * period) / samples);
+    values.push(r);
+    if (Number.isFinite(r) && Math.abs(r) > maxAbs) maxAbs = Math.abs(r);
+  }
+  const eps = 1e-9 * maxAbs;
 
-    if (!Number.isFinite(r)) continue;
-
-    const sign = Math.sign(r);
-    if (sign !== 0 && sign !== lastSign && lastSign !== 0) {
-      signChanges++;
-    }
-    if (sign !== 0) {
+  let runs = 0;
+  let lastSign = 0;
+  let signChanges = 0;
+  for (const r of values) {
+    const sign = Number.isFinite(r) && Math.abs(r) > eps ? Math.sign(r) : 0;
+    if (sign === 0) continue;
+    if (sign !== lastSign) {
+      runs++;
+      if (lastSign !== 0) signChanges++;
       lastSign = sign;
     }
   }
 
-  // Each petal is bounded by two zero crossings, so petals = signChanges / 2
-  // For functions that never cross zero, we count distinct positive "lobes"
   if (signChanges === 0) {
     return countDistinctLobes(fn, samples);
   }
 
-  return Math.round(signChanges / 2);
+  const first = values[0];
+  const startsNonzero = first !== undefined && Number.isFinite(first) && Math.abs(first) > eps;
+  return startsNonzero ? runs - 1 : runs;
 }
 
 /**
@@ -207,24 +218,45 @@ function countDistinctLobes(fn: (theta: number) => number, samples: number): num
   return lobes;
 }
 
+/** Relative tolerance for r(theta + pi) = -r(theta). */
+const HALF_TURN_TOLERANCE = 1e-6;
+
 /**
- * Compute enclosed area using numerical integration: A = (1/2) * integral(r^2 dtheta, 0, 2*pi)
- * Uses the trapezoidal rule.
+ * Length of one full trace of the curve: pi when r(theta + pi) = -r(theta)
+ * (odd-n roses r = cos(n*theta) are traced twice over [0, 2*pi]), 2*pi otherwise.
  */
-function computeArea(fn: (theta: number) => number, samples: number): number {
-  const step = (2 * Math.PI) / samples;
+function tracePeriod(fn: (theta: number) => number, samples: number): number {
+  let diff = 0;
+  let mag = 0;
+  for (let i = 0; i < samples; i++) {
+    const theta = (i / samples) * 2 * Math.PI;
+    const r1 = fn(theta);
+    const r2 = fn(theta + Math.PI);
+    if (!Number.isFinite(r1) || !Number.isFinite(r2)) return 2 * Math.PI;
+    diff += Math.abs(r1 + r2);
+    mag += Math.abs(r1) + Math.abs(r2);
+  }
+  return mag > 0 && diff / mag < HALF_TURN_TOLERANCE ? Math.PI : 2 * Math.PI;
+}
+
+/**
+ * Area swept by the radius vector over one full trace of the curve:
+ * A = (1/2) * integral(r^2 dtheta), by the trapezoidal rule. Regions the curve
+ * overlaps itself on (a limacon's inner loop) are counted once per pass.
+ */
+export function computeArea(fn: (theta: number) => number, samples: number): number {
+  const period = tracePeriod(fn, samples);
+  const step = period / samples;
   let area = 0;
 
-  for (let i = 0; i < samples; i++) {
-    const theta = i * step;
-    const r = fn(theta);
-
+  for (let i = 0; i <= samples; i++) {
+    const r = fn(i * step);
     if (!Number.isFinite(r)) continue;
-
-    area += r * r * step;
+    const weight = i === 0 || i === samples ? 0.5 : 1;
+    area += weight * r * r * step;
   }
 
-  return Math.abs(area) / 2;
+  return area / 2;
 }
 
 /**
@@ -249,7 +281,7 @@ function computeMaxRadius(fn: (theta: number) => number, samples: number): numbe
 /**
  * Classify the polar curve type by analyzing its shape and expression.
  */
-function classifyCurve(
+export function classifyCurve(
   fn: (theta: number) => number,
   petalCount: number,
   _maxR: number,
@@ -339,24 +371,31 @@ function isSpiral(fn: (theta: number) => number, samples: number): boolean {
 }
 
 /**
- * Detect if curve is a cardioid: touches r=0 exactly once and has a single lobe.
+ * Detect if curve is a cardioid: r touches zero in exactly one contiguous angular
+ * region (a cusp) and has a single lobe. "Near zero" is relative to the curve's
+ * own maximum radius so the answer does not depend on the sampling density.
  */
 function isCardioid(fn: (theta: number) => number, samples: number): boolean {
   const step = (2 * Math.PI) / samples;
-  let nearZeroCount = 0;
-  let minR = Infinity;
+  const radii: number[] = [];
+  let maxR = 0;
 
-  for (let i = 0; i <= samples; i++) {
-    const theta = i * step;
-    const r = fn(theta);
-    if (!Number.isFinite(r)) continue;
-
-    if (Math.abs(r) < 0.05) nearZeroCount++;
-    minR = Math.min(minR, Math.abs(r));
+  for (let i = 0; i < samples; i++) {
+    const r = Math.abs(fn(i * step));
+    radii.push(r);
+    if (Number.isFinite(r)) maxR = Math.max(maxR, r);
   }
+  if (maxR === 0) return false;
 
-  // Cardioid touches zero (or very close) at one angular region
-  return minR < 0.1 && nearZeroCount > 0 && nearZeroCount < samples * 0.1;
+  const threshold = CUSP_THRESHOLD * maxR;
+  const isNearZero = (i: number) => radii[i]! < threshold;
+
+  // Count contiguous near-zero runs on the circular sample ring.
+  let runs = 0;
+  for (let i = 0; i < samples; i++) {
+    if (isNearZero(i) && !isNearZero((i - 1 + samples) % samples)) runs++;
+  }
+  return runs === 1;
 }
 
 /**
@@ -409,35 +448,38 @@ function fmt(n: number, decimals = 4): string {
 // Analysis hook
 // --------------------------------------------------------------------------
 
+/** Runs the full numerical analysis of one polar curve. */
+export function analyzePolarCurve(
+  fn: (theta: number) => number,
+  expression: string,
+  samples: number,
+): Omit<PolarAnalysisResult, 'label' | 'color' | 'expression'> {
+  const symmetry: SymmetryInfo = {
+    xAxis: checkXAxisSymmetry(fn, samples),
+    yAxis: checkYAxisSymmetry(fn, samples),
+    origin: checkOriginSymmetry(fn, samples),
+  };
+
+  const petalCount = countPetals(fn, samples);
+  const maxRadius = computeMaxRadius(fn, samples);
+  const enclosedArea = computeArea(fn, samples);
+  const curveType = classifyCurve(fn, petalCount, maxRadius, symmetry, expression, samples);
+
+  return { curveType, symmetry, petalCount, maxRadius, enclosedArea };
+}
+
 function usePolarAnalysis(
   functions: PolarAnalysisFunction[],
   samples: number,
 ): PolarAnalysisResult[] {
   return useMemo(() => {
     return functions.map(({ fn, label, color, expression }) => {
-      const lbl = label ?? 'r(theta)';
       const expr = expression ?? '';
-
-      const symmetry: SymmetryInfo = {
-        xAxis: checkXAxisSymmetry(fn, samples),
-        yAxis: checkYAxisSymmetry(fn, samples),
-        origin: checkOriginSymmetry(fn, samples),
-      };
-
-      const petalCount = countPetals(fn, samples);
-      const maxRadius = computeMaxRadius(fn, samples);
-      const enclosedArea = computeArea(fn, samples);
-      const curveType = classifyCurve(fn, petalCount, maxRadius, symmetry, expr, samples);
-
       return {
-        label: lbl,
+        label: label ?? 'r(theta)',
         color,
-        curveType,
-        symmetry,
-        petalCount,
-        maxRadius,
-        enclosedArea,
         expression: expr,
+        ...analyzePolarCurve(fn, expr, samples),
       };
     });
   }, [functions, samples]);
@@ -510,6 +552,7 @@ export function PolarAnalysisPanel({
   className = '',
 }: PolarAnalysisPanelProps) {
   const [isOpen, setIsOpen] = useState(true);
+  const bodyId = useId();
   const analyses = usePolarAnalysis(functions, samples);
 
   if (analyses.length === 0) return null;
@@ -537,7 +580,7 @@ export function PolarAnalysisPanel({
           focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
         "
         aria-expanded={isOpen}
-        aria-controls="polar-analysis-panel-body"
+        aria-controls={bodyId}
       >
         <div className="flex items-center gap-2">
           <Compass className="size-4 text-purple-400" />
@@ -553,7 +596,7 @@ export function PolarAnalysisPanel({
       <AnimatePresence initial={false}>
         {isOpen && (
           <m.div
-            id="polar-analysis-panel-body"
+            id={bodyId}
             key="body"
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
@@ -562,8 +605,11 @@ export function PolarAnalysisPanel({
             className="overflow-hidden"
           >
             <div className="px-4 pb-4 space-y-4 border-t border-border/50 pt-3">
-              {analyses.map((analysis) => (
-                <Card key={analysis.label} className="bg-card/50 backdrop-blur-sm border-border">
+              {analyses.map((analysis, index) => (
+                <Card
+                  key={`${analysis.label}-${index}`}
+                  className="bg-card/50 backdrop-blur-sm border-border"
+                >
                   <CardContent className="p-4 space-y-3">
                     {/* Function header with color swatch */}
                     <div className="flex items-center gap-2 mb-1">
@@ -616,10 +662,10 @@ export function PolarAnalysisPanel({
                         color={analysis.color}
                       />
 
-                      {/* Enclosed Area */}
+                      {/* Swept area */}
                       <AnalysisRow
                         icon={<Radar className="size-3" />}
-                        label="Enclosed Area"
+                        label="Swept Area"
                         value={fmt(analysis.enclosedArea)}
                         color={analysis.color}
                       />
@@ -630,8 +676,10 @@ export function PolarAnalysisPanel({
 
               {/* Numerical note */}
               <p className="text-[10px] text-muted-foreground/60 border-t border-border/30 pt-2">
-                Values computed numerically over [0, 2pi]. Area via trapezoidal rule: A = (1/2)
-                integral(r^2 dtheta).
+                Values computed numerically over [0, 2pi]. Area via the trapezoidal rule: A = (1/2)
+                integral(r^2 dtheta) over one full trace of the curve ([0, pi] for curves with
+                r(theta + pi) = -r(theta), such as odd-n roses); overlapping loops count once per
+                pass.
               </p>
             </div>
           </m.div>

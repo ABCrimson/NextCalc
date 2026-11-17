@@ -3,12 +3,16 @@
  *
  * Implements finite difference stencils for:
  *   - Heat equation:    u_t  = α∇²u
- *   - Wave equation:    u_tt = c²∇²u  (Verlet integration)
+ *   - Wave equation:    u_tt = c²∇²u  (leapfrog)
  *   - Laplace equation: ∇²u  = 0      (Jacobi iteration)
  *
- * Ping-pong pattern: two storage buffers (A and B).
- * Each dispatch reads from the "current" buffer and writes to "next".
- * The host swaps them after each step.
+ * Buffer rotation: heat and Laplace use two storage buffers that alternate
+ * as source and destination; the wave equation uses three buffers that
+ * rotate through the prev / curr / next roles. `pdeStepBuffers` and
+ * `pdeCurrentBuffer` define that schedule; the host builds one bind group
+ * per phase from them. The CPU mirrors `waveInitialPrev` and
+ * `waveLeapfrogStep` follow the WGSL wave stencil line for line, so the
+ * schedule and the scheme are unit-testable without a GPU.
  *
  * Grid layout: row-major Float32 flat buffers of length (gridW * gridH).
  * Cell (i, j) is at index (j * gridW + i).  (i = column, j = row)
@@ -102,12 +106,27 @@ fn cs_heat(@builtin(global_invocation_id) gid: vec3<u32>) {
 //                             + u_curr[i,j+1] + u_curr[i,j-1]
 //                             - 4*u_curr[i,j])
 //
-// Requires THREE buffers: prev, curr, next.
+// Requires THREE buffers that rotate roles every step (see pdeStepBuffers).
 // Binding layout:
 //   binding 1 – u_prev (read)
 //   binding 2 – u_curr (read)
 //   binding 3 – u_next (read_write)
+//
+// Stability (2D five-point stencil, CFL): c·dt/dx <= 1/√2, i.e.
+// r² = c²dt²/dx² <= 1/2. The shader clamps r² to WAVE_MAX_R2 so a caller
+// cannot drive the scheme unstable.
 // ---------------------------------------------------------------------------
+
+/**
+ * Time step of the wave solver in grid units (dx = 1). With the largest wave
+ * speed the worksheet allows (c = 2) the Courant number is c·dt = 0.5, below
+ * the 2D limit 1/√2 ≈ 0.707; at c = 1 a crest moves a quarter cell per step.
+ */
+export const WAVE_DT = 0.25;
+
+/** Upper bound for r² = c²dt²/dx², just inside the 2D CFL limit of 1/2. */
+export const WAVE_MAX_R2 = 0.49;
+
 export const WGSL_WAVE_COMPUTE = /* wgsl */ `
 struct Uniforms {
   gridW : u32,
@@ -152,7 +171,7 @@ fn cs_wave(@builtin(global_invocation_id) gid: vec3<u32>) {
   let up     = safeC(col,      row + 1u);
   let down   = safeC(col,      row - 1u);
 
-  let r2    = (u.c2 * u.dt * u.dt) / (u.dx * u.dx);
+  let r2    = min((u.c2 * u.dt * u.dt) / (u.dx * u.dx), ${WAVE_MAX_R2});
   let prevV = prev[idx(col, row)];
 
   next[idx(col, row)] = 2.0 * center - prevV + r2 * (right + left + up + down - 4.0 * center);
@@ -219,140 +238,121 @@ fn cs_laplace(@builtin(global_invocation_id) gid: vec3<u32>) {
 `;
 
 // ---------------------------------------------------------------------------
-// Gradient + particle advection compute shader
-//
-// Pass 1 (cs_gradient): compute gradient field from scalar field
-//   gx[i,j] = (u[i+1,j] - u[i-1,j]) / (2*dx)   (central difference)
-//   gy[i,j] = (u[i,j+1] - u[i,j-1]) / (2*dx)
-//
-// Pass 2 (cs_particles): update particle positions
-//   px += gx_at_particle * dt * scale
-//   py += gy_at_particle * dt * scale
-//   Particles that leave [0,1] are wrapped around.
-//
-// Particle buffer layout (stride = 4 floats per particle):
-//   [px, py, vx, vy]  – position in [0,1]², velocity (unused currently)
+// Buffer schedule shared by the host and the CPU mirrors
 // ---------------------------------------------------------------------------
-export const WGSL_GRADIENT_COMPUTE = /* wgsl */ `
-struct Uniforms {
-  gridW : u32,
-  gridH : u32,
-  dt    : f32,
-  dx    : f32,
-  alpha : f32,
-  _pad0 : u32,
-  _pad1 : u32,
-  _pad2 : u32,
+
+export type PdeKind = 'heat' | 'wave' | 'laplace';
+
+/** Buffer indices one solver step reads and writes. */
+export interface PdeStepBuffers {
+  /** Wave only: u at the previous time level. */
+  prev: number | null;
+  /** Field the stencil reads (u_curr for the wave equation). */
+  src: number;
+  /** Field the stencil writes. */
+  dst: number;
 }
 
-@group(0) @binding(0) var<uniform>            u      : Uniforms;
-// scalar field (read)
-@group(0) @binding(1) var<storage, read>       field  : array<f32>;
-// gradient output: interleaved [gx0, gy0, gx1, gy1, ...]
-@group(0) @binding(2) var<storage, read_write> grad   : array<f32>;
-
-fn idx(col: u32, row: u32) -> u32 {
-  return row * u.gridW + col;
+/** Number of field buffers the solver rotates through. */
+export function pdeBufferCount(kind: PdeKind): 2 | 3 {
+  return kind === 'wave' ? 3 : 2;
 }
 
-fn safeF(col: u32, row: u32) -> f32 {
-  if col >= u.gridW || row >= u.gridH { return 0.0; }
-  return field[idx(col, row)];
-}
-
-@compute @workgroup_size(16, 16)
-fn cs_gradient(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let col = gid.x;
-  let row = gid.y;
-  if col >= u.gridW || row >= u.gridH { return; }
-
-  var gx: f32 = 0.0;
-  var gy: f32 = 0.0;
-
-  // Central differences (fall back to one-sided at boundary)
-  if col > 0u && col < u.gridW - 1u {
-    gx = (safeF(col + 1u, row) - safeF(col - 1u, row)) / (2.0 * u.dx);
+/**
+ * Buffer roles for solver step number `step` (0-based). Heat and Laplace
+ * alternate two buffers; the wave equation rotates prev ← curr ← next across
+ * three buffers, so each step reads the two latest time levels.
+ */
+export function pdeStepBuffers(kind: PdeKind, step: number): PdeStepBuffers {
+  if (kind === 'wave') {
+    return { prev: step % 3, src: (step + 1) % 3, dst: (step + 2) % 3 };
   }
-  if row > 0u && row < u.gridH - 1u {
-    gy = (safeF(col, row + 1u) - safeF(col, row - 1u)) / (2.0 * u.dx);
+  return { prev: null, src: step % 2, dst: (step + 1) % 2 };
+}
+
+/** Index of the buffer that holds the latest field after `stepsDone` steps. */
+export function pdeCurrentBuffer(kind: PdeKind, stepsDone: number): number {
+  return kind === 'wave' ? (stepsDone + 1) % 3 : stepsDone % 2;
+}
+
+// ---------------------------------------------------------------------------
+// CPU mirrors of the wave scheme (same stencil, boundaries and clamp as WGSL)
+// ---------------------------------------------------------------------------
+
+/** r² = c²dt²/dx² as the wave shader computes it (dx = 1), clamped to WAVE_MAX_R2. */
+export function waveR2(c: number, dt: number = WAVE_DT): number {
+  return Math.min(c * c * dt * dt, WAVE_MAX_R2);
+}
+
+/**
+ * u at time −dt for a field released from rest: u(−dt) = u0 + ½r²∇²u0 + O(dt⁴).
+ * Seeding the prev buffer with it makes the first leapfrog step second-order
+ * accurate (u1 = u0 + ½r²∇²u0) instead of the first-order u0 + r²∇²u0.
+ */
+export function waveInitialPrev(
+  u0: Float32Array,
+  gridW: number,
+  gridH: number,
+  r2: number,
+): Float32Array<ArrayBuffer> {
+  const prev = Float32Array.from(u0);
+  for (let row = 1; row < gridH - 1; row++) {
+    for (let col = 1; col < gridW - 1; col++) {
+      const i = row * gridW + col;
+      const lap =
+        (u0[i + 1] ?? 0) +
+        (u0[i - 1] ?? 0) +
+        (u0[i + gridW] ?? 0) +
+        (u0[i - gridW] ?? 0) -
+        4 * (u0[i] ?? 0);
+      prev[i] = (u0[i] ?? 0) + 0.5 * r2 * lap;
+    }
   }
-
-  let base = (row * u.gridW + col) * 2u;
-  grad[base]      = gx;
-  grad[base + 1u] = gy;
-}
-`;
-
-export const WGSL_PARTICLE_COMPUTE = /* wgsl */ `
-struct Uniforms {
-  gridW       : u32,
-  gridH       : u32,
-  dt          : f32,
-  dx          : f32,
-  alpha       : f32,
-  _pad0       : u32,
-  _pad1       : u32,
-  _pad2       : u32,
+  return prev;
 }
 
-struct ParticleUniforms {
-  particleCount : u32,
-  advectScale   : f32,
-  _pad0         : u32,
-  _pad1         : u32,
-}
-
-@group(0) @binding(0) var<uniform>            u      : Uniforms;
-@group(0) @binding(1) var<storage, read>       grad   : array<f32>;
-// particles: stride 4 floats [px, py, age, _pad]
-@group(0) @binding(2) var<storage, read_write> parts  : array<f32>;
-@group(0) @binding(3) var<uniform>             pu     : ParticleUniforms;
-
-@compute @workgroup_size(64)
-fn cs_particles(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let pid = gid.x;
-  if pid >= pu.particleCount { return; }
-
-  let base = pid * 4u;
-  var px  = parts[base];
-  var py  = parts[base + 1u];
-  var age = parts[base + 2u];
-
-  // Age out and respawn at random position using pid as seed
-  age += u.dt;
-  if age > 4.0 || px < 0.0 || px > 1.0 || py < 0.0 || py > 1.0 {
-    // Simple LCG-ish respawn
-    let seed = pid * 1664525u + 1013904223u;
-    px  = f32((seed >> 8u) & 0xFFFFu) / 65535.0;
-    py  = f32((seed >> 24u) & 0xFFFFu) / 65535.0;
-    age = 0.0;
+/** One leapfrog step, identical to `cs_wave`: Dirichlet-zero border, interior update. */
+export function waveLeapfrogStep(
+  prev: Float32Array,
+  curr: Float32Array,
+  next: Float32Array,
+  gridW: number,
+  gridH: number,
+  r2: number,
+): void {
+  for (let row = 0; row < gridH; row++) {
+    for (let col = 0; col < gridW; col++) {
+      const i = row * gridW + col;
+      if (col === 0 || col === gridW - 1 || row === 0 || row === gridH - 1) {
+        next[i] = 0;
+        continue;
+      }
+      const center = curr[i] ?? 0;
+      const lap =
+        (curr[i + 1] ?? 0) +
+        (curr[i - 1] ?? 0) +
+        (curr[i + gridW] ?? 0) +
+        (curr[i - gridW] ?? 0) -
+        4 * center;
+      next[i] = 2 * center - (prev[i] ?? 0) + r2 * lap;
+    }
   }
-
-  // Bilinear sample gradient at (px, py)
-  let fx = clamp(px * f32(u.gridW - 1u), 0.0, f32(u.gridW - 1u));
-  let fy = clamp(py * f32(u.gridH - 1u), 0.0, f32(u.gridH - 1u));
-  let ix = u32(fx);
-  let iy = u32(fy);
-  let tx = fx - f32(ix);
-  let ty = fy - f32(iy);
-
-  let ix1 = min(ix + 1u, u.gridW  - 1u);
-  let iy1 = min(iy + 1u, u.gridH  - 1u);
-
-  let b00 = (iy  * u.gridW + ix ) * 2u;
-  let b10 = (iy  * u.gridW + ix1) * 2u;
-  let b01 = (iy1 * u.gridW + ix ) * 2u;
-  let b11 = (iy1 * u.gridW + ix1) * 2u;
-
-  let gx = mix(mix(grad[b00], grad[b10], tx), mix(grad[b01], grad[b11], tx), ty);
-  let gy = mix(mix(grad[b00 + 1u], grad[b10 + 1u], tx), mix(grad[b01 + 1u], grad[b11 + 1u], tx), ty);
-
-  px += gx * u.dt * pu.advectScale;
-  py += gy * u.dt * pu.advectScale;
-
-  parts[base]      = px;
-  parts[base + 1u] = py;
-  parts[base + 2u] = age;
-  parts[base + 3u] = 0.0;
 }
-`;
+
+/**
+ * Initial contents of the solver's field buffers, indexed like the schedule:
+ * the buffer that `pdeStepBuffers(kind, 0)` reads as `src` holds u0 and, for
+ * the wave equation, the `prev` buffer holds `waveInitialPrev(u0)`.
+ */
+export function pdeInitialBuffers(
+  kind: PdeKind,
+  u0: Float32Array,
+  gridW: number,
+  gridH: number,
+  r2: number,
+): Float32Array<ArrayBuffer>[] {
+  const bufs = Array.from({ length: pdeBufferCount(kind) }, () => Float32Array.from(u0));
+  const { prev } = pdeStepBuffers(kind, 0);
+  if (prev !== null) bufs[prev] = waveInitialPrev(u0, gridW, gridH, r2);
+  return bufs;
+}

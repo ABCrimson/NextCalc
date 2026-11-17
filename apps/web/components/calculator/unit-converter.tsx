@@ -1,8 +1,7 @@
 'use client';
 
-import { AlertCircle, ArrowLeftRight, History, RotateCcw, Search, TrendingUp } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { ArrowLeftRight, History, RotateCcw, Search, TrendingUp } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -24,10 +23,12 @@ import { cn } from '@/lib/utils';
  * - Focus management for inputs
  * - WCAG 2.2 AAA compliant
  *
- * Performance:
- * - Automatic conversion on input change via useCallback
- * - Efficient filtering with useMemo
- * - Optimized re-renders
+ * Behaviour:
+ * - The result is derived from the input and units during render (useMemo)
+ * - Recent records a conversion on Enter or when the value field loses focus,
+ *   and restoring an entry brings back its category, units and value
+ * - Factors use the exact definitions of the units (1959 yard and pound,
+ *   US gallon = 231 in³, SI 2019 electronvolt)
  *
  * @example
  * <UnitConverter />
@@ -96,16 +97,26 @@ interface CategoryDef {
 }
 
 interface RecentConversion {
+  readonly category: CategoryKey;
+  readonly fromUnit: string;
+  readonly toUnit: string;
   readonly fromLabel: string;
   readonly toLabel: string;
   readonly inputValue: string;
-  readonly outputValue: string;
   readonly timestamp: number;
 }
 
 // ---------------------------------------------------------------------------
 // Unit definitions
 // ---------------------------------------------------------------------------
+
+// Exact defining constants (international yard and pound agreement 1959,
+// US liquid gallon = 231 in³, standard gravity gₙ = 9.806 65 m/s²).
+const INCH = 0.0254;
+const FOOT = 0.3048;
+const POUND = 0.45359237;
+const US_GALLON = 231 * INCH ** 3;
+const POUND_FORCE = POUND * 9.80665;
 
 const CATEGORIES: Record<CategoryKey, CategoryDef> = {
   length: {
@@ -123,7 +134,7 @@ const CATEGORIES: Record<CategoryKey, CategoryDef> = {
       { name: 'foot', symbol: 'ft', toSI: 0.3048, searchTerms: ['ft', 'feet', "'"] },
       { name: 'yard', symbol: 'yd', toSI: 0.9144, searchTerms: ['yd', 'yards'] },
       { name: 'mile', symbol: 'mi', toSI: 1609.344, searchTerms: ['mi', 'miles'] },
-      { name: 'nautical mile', symbol: 'nmi', toSI: 1852, searchTerms: ['nmi', 'nm', 'nautical'] },
+      { name: 'nautical mile', symbol: 'nmi', toSI: 1852, searchTerms: ['nmi', 'nautical'] },
     ],
     commonConversions: [
       { from: 'mile', to: 'kilometer', label: 'mi → km' },
@@ -149,10 +160,10 @@ const CATEGORIES: Record<CategoryKey, CategoryDef> = {
       { name: 'gram', symbol: 'g', toSI: 1e-3, searchTerms: ['g', 'grams'] },
       { name: 'kilogram', symbol: 'kg', toSI: 1, searchTerms: ['kg', 'kilo'] },
       { name: 'tonne', symbol: 't', toSI: 1000, searchTerms: ['metric ton', 'mt', 'tonne'] },
-      { name: 'ounce', symbol: 'oz', toSI: 0.0283495, searchTerms: ['oz', 'ounces'] },
-      { name: 'pound', symbol: 'lb', toSI: 0.453592, searchTerms: ['lb', 'lbs', 'pounds'] },
-      { name: 'stone', symbol: 'st', toSI: 6.35029, searchTerms: ['st', 'stone'] },
-      { name: 'short ton', symbol: 'ton', toSI: 907.185, searchTerms: ['ton', 'us ton'] },
+      { name: 'ounce', symbol: 'oz', toSI: POUND / 16, searchTerms: ['oz', 'ounces'] },
+      { name: 'pound', symbol: 'lb', toSI: POUND, searchTerms: ['lb', 'lbs', 'pounds'] },
+      { name: 'stone', symbol: 'st', toSI: 14 * POUND, searchTerms: ['st', 'stone'] },
+      { name: 'short ton', symbol: 'ton', toSI: 2000 * POUND, searchTerms: ['ton', 'us ton'] },
     ],
     commonConversions: [
       { from: 'kilogram', to: 'pound', label: 'kg → lb' },
@@ -224,13 +235,13 @@ const CATEGORIES: Record<CategoryKey, CategoryDef> = {
       {
         name: 'fluid ounce (US)',
         symbol: 'fl oz',
-        toSI: 2.95735e-5,
+        toSI: US_GALLON / 128,
         searchTerms: ['fl oz', 'floz', 'fluid ounce'],
       },
-      { name: 'cup (US)', symbol: 'cup', toSI: 2.36588e-4, searchTerms: ['cup', 'cups'] },
-      { name: 'pint (US)', symbol: 'pt', toSI: 4.73176e-4, searchTerms: ['pt', 'pint'] },
-      { name: 'quart (US)', symbol: 'qt', toSI: 9.46353e-4, searchTerms: ['qt', 'quart'] },
-      { name: 'gallon (US)', symbol: 'gal', toSI: 3.78541e-3, searchTerms: ['gal', 'gallon'] },
+      { name: 'cup (US)', symbol: 'cup', toSI: US_GALLON / 16, searchTerms: ['cup', 'cups'] },
+      { name: 'pint (US)', symbol: 'pt', toSI: US_GALLON / 8, searchTerms: ['pt', 'pint'] },
+      { name: 'quart (US)', symbol: 'qt', toSI: US_GALLON / 4, searchTerms: ['qt', 'quart'] },
+      { name: 'gallon (US)', symbol: 'gal', toSI: US_GALLON, searchTerms: ['gal', 'gallon'] },
       {
         name: 'gallon (UK)',
         symbol: 'Imp gal',
@@ -262,10 +273,10 @@ const CATEGORIES: Record<CategoryKey, CategoryDef> = {
       { name: 'sq meter', symbol: 'm²', toSI: 1, searchTerms: ['m2', 'sq m'] },
       { name: 'sq kilometer', symbol: 'km²', toSI: 1e6, searchTerms: ['km2', 'sq km'] },
       { name: 'sq inch', symbol: 'in²', toSI: 6.4516e-4, searchTerms: ['in2', 'sq in'] },
-      { name: 'sq foot', symbol: 'ft²', toSI: 0.092903, searchTerms: ['ft2', 'sq ft'] },
-      { name: 'sq yard', symbol: 'yd²', toSI: 0.836127, searchTerms: ['yd2', 'sq yd'] },
-      { name: 'sq mile', symbol: 'mi²', toSI: 2.58999e6, searchTerms: ['mi2', 'sq mi'] },
-      { name: 'acre', symbol: 'ac', toSI: 4046.86, searchTerms: ['acre', 'acres'] },
+      { name: 'sq foot', symbol: 'ft²', toSI: FOOT ** 2, searchTerms: ['ft2', 'sq ft'] },
+      { name: 'sq yard', symbol: 'yd²', toSI: (3 * FOOT) ** 2, searchTerms: ['yd2', 'sq yd'] },
+      { name: 'sq mile', symbol: 'mi²', toSI: (5280 * FOOT) ** 2, searchTerms: ['mi2', 'sq mi'] },
+      { name: 'acre', symbol: 'ac', toSI: 43560 * FOOT ** 2, searchTerms: ['acre', 'acres'] },
       { name: 'hectare', symbol: 'ha', toSI: 10000, searchTerms: ['ha', 'hectare'] },
     ],
     commonConversions: [
@@ -295,7 +306,7 @@ const CATEGORIES: Record<CategoryKey, CategoryDef> = {
       },
       { name: 'km/hour', symbol: 'km/h', toSI: 1 / 3.6, searchTerms: ['km/h', 'kph', 'kmh'] },
       { name: 'mile/hour', symbol: 'mph', toSI: 0.44704, searchTerms: ['mph', 'miles per hour'] },
-      { name: 'knot', symbol: 'kn', toSI: 0.514444, searchTerms: ['kn', 'knot', 'knots'] },
+      { name: 'knot', symbol: 'kn', toSI: 1852 / 3600, searchTerms: ['kn', 'knot', 'knots'] },
       {
         name: 'foot/second',
         symbol: 'ft/s',
@@ -358,7 +369,7 @@ const CATEGORIES: Record<CategoryKey, CategoryDef> = {
     units: [
       { name: 'bit', symbol: 'b', toSI: 1, searchTerms: ['b', 'bit'] },
       { name: 'byte', symbol: 'B', toSI: 8, searchTerms: ['B', 'byte'] },
-      { name: 'kilobyte', symbol: 'KB', toSI: 8e3, searchTerms: ['kb', 'kilobyte'] },
+      { name: 'kilobyte', symbol: 'kB', toSI: 8e3, searchTerms: ['kilobyte'] },
       { name: 'megabyte', symbol: 'MB', toSI: 8e6, searchTerms: ['mb', 'megabyte'] },
       { name: 'gigabyte', symbol: 'GB', toSI: 8e9, searchTerms: ['gb', 'gigabyte'] },
       { name: 'terabyte', symbol: 'TB', toSI: 8e12, searchTerms: ['tb', 'terabyte'] },
@@ -375,7 +386,7 @@ const CATEGORIES: Record<CategoryKey, CategoryDef> = {
     ],
     facts: [
       '1 byte = 8 bits',
-      '1 KB = 1 000 bytes (SI), 1 KiB = 1 024 bytes (IEC)',
+      '1 kB = 1 000 bytes (SI), 1 KiB = 1 024 bytes (IEC)',
       '1 GB = 10⁹ bytes, 1 GiB = 2³⁰ = 1 073 741 824 bytes',
       '1 TB = 1 000 GB ≈ 0.909 TiB',
     ],
@@ -392,11 +403,16 @@ const CATEGORIES: Record<CategoryKey, CategoryDef> = {
       { name: 'bar', symbol: 'bar', toSI: 1e5, searchTerms: ['bar'] },
       { name: 'millibar', symbol: 'mbar', toSI: 100, searchTerms: ['mbar', 'millibar'] },
       { name: 'atmosphere', symbol: 'atm', toSI: 101325, searchTerms: ['atm', 'atmosphere'] },
-      { name: 'psi', symbol: 'psi', toSI: 6894.76, searchTerms: ['psi', 'pounds per square inch'] },
+      {
+        name: 'psi',
+        symbol: 'psi',
+        toSI: POUND_FORCE / INCH ** 2,
+        searchTerms: ['psi', 'pounds per square inch'],
+      },
       {
         name: 'mmHg (Torr)',
         symbol: 'mmHg',
-        toSI: 133.322,
+        toSI: 133.322387415,
         searchTerms: ['mmhg', 'torr', 'mm hg'],
       },
     ],
@@ -433,11 +449,21 @@ const CATEGORIES: Record<CategoryKey, CategoryDef> = {
       {
         name: 'electronvolt',
         symbol: 'eV',
-        toSI: 1.60218e-19,
+        toSI: 1.602176634e-19,
         searchTerms: ['ev', 'electronvolt'],
       },
-      { name: 'BTU', symbol: 'BTU', toSI: 1055.06, searchTerms: ['btu', 'british thermal unit'] },
-      { name: 'foot-pound', symbol: 'ft·lbf', toSI: 1.35582, searchTerms: ['ft lb', 'foot pound'] },
+      {
+        name: 'BTU',
+        symbol: 'BTU',
+        toSI: 1055.05585262,
+        searchTerms: ['btu', 'british thermal unit'],
+      },
+      {
+        name: 'foot-pound',
+        symbol: 'ft·lbf',
+        toSI: FOOT * POUND_FORCE,
+        searchTerms: ['ft lb', 'foot pound'],
+      },
     ],
     commonConversions: [
       { from: 'joule', to: 'calorie', label: 'J → cal' },
@@ -459,16 +485,21 @@ const CATEGORIES: Record<CategoryKey, CategoryDef> = {
     accentClass: 'bg-red-500/20 text-red-300 border-red-500/40 hover:bg-red-500/30',
     units: [
       { name: 'newton', symbol: 'N', toSI: 1, searchTerms: ['n', 'newton'] },
-      { name: 'kilonewton', symbol: 'kN', toSI: 1e3, searchTerms: ['kn', 'kilonewton'] },
+      { name: 'kilonewton', symbol: 'kN', toSI: 1e3, searchTerms: ['kilonewton'] },
       { name: 'dyne', symbol: 'dyn', toSI: 1e-5, searchTerms: ['dyn', 'dyne'] },
       {
         name: 'pound-force',
         symbol: 'lbf',
-        toSI: 4.44822,
+        toSI: POUND_FORCE,
         searchTerms: ['lbf', 'pound force', 'lb-f'],
       },
       { name: 'kgf', symbol: 'kgf', toSI: 9.80665, searchTerms: ['kgf', 'kilogram force'] },
-      { name: 'ounce-force', symbol: 'ozf', toSI: 0.278014, searchTerms: ['ozf', 'ounce force'] },
+      {
+        name: 'ounce-force',
+        symbol: 'ozf',
+        toSI: POUND_FORCE / 16,
+        searchTerms: ['ozf', 'ounce force'],
+      },
     ],
     commonConversions: [
       { from: 'newton', to: 'pound-force', label: 'N → lbf' },
@@ -647,6 +678,27 @@ function formatResult(n: number): string {
   return n.toExponential(6);
 }
 
+/** Resolve a unit by name within a category, falling back to the first (or second) unit. */
+function findUnit(units: readonly UnitDef[], name: string, fallbackIndex: 0 | 1): UnitDef {
+  return units.find((u) => u.name === name) ?? units[fallbackIndex] ?? units[0]!;
+}
+
+/**
+ * Convert the raw input text. `value` keeps full double precision (used by swap);
+ * `formatted` is the 10-significant-digit display string. Returns null for empty
+ * or non-numeric input.
+ */
+function convertInput(
+  inputValue: string,
+  from: UnitDef,
+  to: UnitDef,
+): { value: number; formatted: string } | null {
+  const num = Number.parseFloat(inputValue);
+  if (inputValue.trim() === '' || Number.isNaN(num)) return null;
+  const value = convertValue(num, from, to);
+  return { value, formatted: formatResult(value) };
+}
+
 // ---------------------------------------------------------------------------
 // Sub-components
 // ---------------------------------------------------------------------------
@@ -777,97 +829,68 @@ export function UnitConverter() {
   const [searchFrom, setSearchFrom] = useState('');
   const [searchTo, setSearchTo] = useState('');
   const [recentConversions, setRecentConversions] = useState<RecentConversion[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<string | null>(null);
 
   const categoryDef = CATEGORIES[category];
   const { units } = categoryDef;
 
-  // Derived: the currently selected unit definitions
-  const fromDef = useMemo(
-    () => units.find((u) => u.name === fromUnit) ?? units[0]!,
-    [units, fromUnit],
+  // Derived: the selected unit definitions, the conversion and its formula
+  const fromDef = useMemo(() => findUnit(units, fromUnit, 0), [units, fromUnit]);
+  const toDef = useMemo(() => findUnit(units, toUnit, 1), [units, toUnit]);
+  const conversion = useMemo(
+    () => convertInput(inputValue, fromDef, toDef),
+    [inputValue, fromDef, toDef],
   );
-  const toDef = useMemo(
-    () => units.find((u) => u.name === toUnit) ?? units[1] ?? units[0]!,
-    [units, toUnit],
-  );
-
-  // Conversion formula string
+  const result = conversion?.formatted ?? null;
   const formula = useMemo(() => buildFormula(fromDef, toDef), [fromDef, toDef]);
-
-  // ---------------------------------------------------------------------------
-  // Conversion
-  // ---------------------------------------------------------------------------
-
-  const runConversion = useCallback(() => {
-    setError(null);
-    const num = parseFloat(inputValue);
-    if (inputValue.trim() === '' || Number.isNaN(num)) {
-      setResult(null);
-      return;
-    }
-    try {
-      const converted = convertValue(num, fromDef, toDef);
-      const formatted = formatResult(converted);
-      setResult(formatted);
-
-      const fromLabel = `${inputValue} ${fromDef.symbol}`;
-      const toLabel = `${formatted} ${toDef.symbol}`;
-      setRecentConversions((prev) => {
-        const deduped = prev.filter((c) => !(c.fromLabel === fromLabel && c.toLabel === toLabel));
-        const next: RecentConversion = {
-          fromLabel,
-          toLabel,
-          inputValue,
-          outputValue: formatted,
-          timestamp: Date.now(),
-        };
-        return [next, ...deduped].slice(0, 8);
-      });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Conversion failed');
-      setResult(null);
-    }
-  }, [inputValue, fromDef, toDef]);
-
-  useEffect(() => {
-    runConversion();
-  }, [runConversion]);
-
-  // ---------------------------------------------------------------------------
-  // Category change: reset to defaults
-  // ---------------------------------------------------------------------------
-  useEffect(() => {
-    const defaults = CATEGORY_DEFAULTS[category];
-    setFromUnit(defaults.from);
-    setToUnit(defaults.to);
-    setSearchFrom('');
-    setSearchTo('');
-    setInputValue('1');
-  }, [category]);
 
   // ---------------------------------------------------------------------------
   // Actions
   // ---------------------------------------------------------------------------
 
-  const handleSwap = () => {
-    const prevFrom = fromUnit;
-    const prevTo = toUnit;
-    setFromUnit(prevTo);
-    setToUnit(prevFrom);
-    // Put the result as the new input
-    if (result !== null) setInputValue(result);
+  /** Record the current conversion in Recent (on Enter or when the value field loses focus). */
+  const commitRecent = () => {
+    if (conversion === null) return;
+    const fromLabel = `${inputValue} ${fromDef.symbol}`;
+    const toLabel = `${conversion.formatted} ${toDef.symbol}`;
+    const entry: RecentConversion = {
+      category,
+      fromUnit: fromDef.name,
+      toUnit: toDef.name,
+      fromLabel,
+      toLabel,
+      inputValue,
+      timestamp: Date.now(),
+    };
+    setRecentConversions((prev) =>
+      [entry, ...prev.filter((c) => !(c.fromLabel === fromLabel && c.toLabel === toLabel))].slice(
+        0,
+        8,
+      ),
+    );
   };
 
-  const handleReset = () => {
-    const defaults = CATEGORY_DEFAULTS[category];
+  /** Switch category and reset its units, search and value in the same update. */
+  const selectCategory = (key: CategoryKey) => {
+    const defaults = CATEGORY_DEFAULTS[key];
+    setCategory(key);
     setFromUnit(defaults.from);
     setToUnit(defaults.to);
-    setInputValue('1');
     setSearchFrom('');
     setSearchTo('');
+    setInputValue('1');
   };
+
+  const handleSwap = () => {
+    setFromUnit(toDef.name);
+    setToUnit(fromDef.name);
+    // The full-precision result (15 significant digits) becomes the new input,
+    // not the 10-digit display string, so repeated swaps do not drift.
+    if (conversion !== null && Number.isFinite(conversion.value)) {
+      setInputValue(Number.parseFloat(conversion.value.toPrecision(15)).toString());
+    }
+  };
+
+  const handleReset = () => selectCategory(category);
 
   const applyCommonConversion = (from: string, to: string) => {
     setFromUnit(from);
@@ -875,6 +898,11 @@ export function UnitConverter() {
   };
 
   const applyRecent = (recent: RecentConversion) => {
+    setCategory(recent.category);
+    setFromUnit(recent.fromUnit);
+    setToUnit(recent.toUnit);
+    setSearchFrom('');
+    setSearchTo('');
     setInputValue(recent.inputValue);
   };
 
@@ -897,7 +925,7 @@ export function UnitConverter() {
                 categoryKey={key}
                 category={CATEGORIES[key]}
                 isActive={category === key}
-                onSelect={setCategory}
+                onSelect={selectCategory}
               />
             ))}
           </div>
@@ -914,6 +942,10 @@ export function UnitConverter() {
             step="any"
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
+            onBlur={commitRecent}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commitRecent();
+            }}
             placeholder="Enter value..."
             className="font-mono text-lg h-11"
             aria-label="Value to convert"
@@ -967,16 +999,8 @@ export function UnitConverter() {
           />
         </div>
 
-        {/* Error */}
-        {error && (
-          <Alert variant="destructive" role="alert" aria-live="assertive">
-            <AlertCircle className="size-4" />
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-
         {/* Result */}
-        {result !== null && !error && (
+        {result !== null && (
           <section
             className="rounded-lg border-2 border-primary/20 bg-linear-to-br/oklab from-primary/5 to-primary/10 p-5"
             aria-label="Conversion result"

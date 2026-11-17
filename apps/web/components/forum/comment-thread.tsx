@@ -4,13 +4,14 @@
  * Comment Thread Component
  *
  * Displays a nested, threaded comment list with inline reply forms.
- * Supports upvoting and collapsing long threads.
+ * Supports upvoting and collapsing long threads. Replying needs a signed-in
+ * user and an open post; failed reply and delete mutations surface inline.
  */
 
 import { useMutation } from '@apollo/client/react';
 import { ChevronDown, ChevronUp, Loader2, MessageSquare, Reply, Trash2 } from 'lucide-react';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
-import { useFormatter } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useCallback, useState } from 'react';
 import { type CommentNode, type CommentReply, getInitials } from '@/components/forum/forum-shared';
 import { UpvoteButton } from '@/components/forum/upvote-button';
@@ -30,6 +31,7 @@ interface SingleCommentProps {
   comment: CommentNode | CommentReply;
   postId: string;
   isReply?: boolean;
+  canReply: boolean;
   currentUserId: string | null;
   onCommentAdded: () => void;
 }
@@ -38,15 +40,18 @@ function SingleComment({
   comment,
   postId,
   isReply = false,
+  canReply,
   currentUserId,
   onCommentAdded,
 }: SingleCommentProps) {
   const prefersReduced = useReducedMotion();
   const format = useFormatter();
+  const t = useTranslations('forum');
   const [showReplyForm, setShowReplyForm] = useState(false);
   const [replyContent, setReplyContent] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
+  const [actionError, setActionError] = useState<'reply' | 'delete' | null>(null);
 
   const [createComment, { loading: submitting }] = useMutation(CREATE_COMMENT_MUTATION, {
     onCompleted() {
@@ -54,16 +59,23 @@ function SingleComment({
       setShowReplyForm(false);
       onCommentAdded();
     },
+    onError() {
+      setActionError('reply');
+    },
   });
 
   const [deleteComment, { loading: deleting }] = useMutation(DELETE_COMMENT_MUTATION, {
     onCompleted() {
       onCommentAdded();
     },
+    onError() {
+      setActionError('delete');
+    },
   });
 
   const handleSubmitReply = useCallback(() => {
     if (!replyContent.trim()) return;
+    setActionError(null);
     createComment({
       variables: {
         input: {
@@ -76,6 +88,7 @@ function SingleComment({
   }, [createComment, postId, comment.id, replyContent]);
 
   const handleDelete = useCallback(() => {
+    setActionError(null);
     deleteComment({ variables: { id: comment.id } });
     setShowDeleteConfirm(false);
   }, [deleteComment, comment.id]);
@@ -134,14 +147,14 @@ function SingleComment({
               initialUpvoted={comment.hasUpvoted}
             />
 
-            {!isReply && (
+            {!isReply && canReply && (
               <button
                 type="button"
                 onClick={() => setShowReplyForm(!showReplyForm)}
                 className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring rounded px-1"
               >
                 <Reply className="size-3" />
-                Reply
+                {t('reply')}
               </button>
             )}
 
@@ -185,9 +198,13 @@ function SingleComment({
           <AnimatePresence>
             {showReplyForm && (
               <m.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
+                {...(prefersReduced
+                  ? {}
+                  : {
+                      initial: { opacity: 0, height: 0 },
+                      animate: { opacity: 1, height: 'auto' },
+                      exit: { opacity: 0, height: 0 },
+                    })}
                 className="mt-3 space-y-2 overflow-hidden"
               >
                 <Textarea
@@ -209,7 +226,7 @@ function SingleComment({
                     ) : (
                       <Reply className="size-3" />
                     )}
-                    Reply
+                    {t('reply')}
                   </Button>
                   <Button
                     size="sm"
@@ -225,6 +242,12 @@ function SingleComment({
               </m.div>
             )}
           </AnimatePresence>
+
+          {actionError && (
+            <p role="alert" className="mt-2 text-xs font-medium text-destructive">
+              {actionError === 'reply' ? t('replyFailed') : t('deleteCommentFailed')}
+            </p>
+          )}
         </div>
       </div>
     </m.div>
@@ -238,11 +261,19 @@ function SingleComment({
 interface CommentThreadProps {
   comments: CommentNode[];
   postId: string;
+  /** Closed posts accept no new replies. */
+  isClosed?: boolean;
   onCommentAdded: () => void;
 }
 
-export function CommentThread({ comments, postId, onCommentAdded }: CommentThreadProps) {
-  const { session } = useSession();
+export function CommentThread({
+  comments,
+  postId,
+  isClosed = false,
+  onCommentAdded,
+}: CommentThreadProps) {
+  const { session, status } = useSession();
+  const canReply = status === 'authenticated' && !isClosed;
   const currentUserId = session?.user?.id ?? null;
 
   // Separate top-level from replies (top-level has no parent)
@@ -266,6 +297,7 @@ export function CommentThread({ comments, postId, onCommentAdded }: CommentThrea
           key={comment.id}
           comment={comment}
           postId={postId}
+          canReply={canReply}
           currentUserId={currentUserId}
           onCommentAdded={onCommentAdded}
         />
@@ -281,6 +313,7 @@ export function CommentThread({ comments, postId, onCommentAdded }: CommentThrea
 interface CommentWithRepliesProps {
   comment: CommentNode;
   postId: string;
+  canReply: boolean;
   currentUserId: string | null;
   onCommentAdded: () => void;
 }
@@ -288,6 +321,7 @@ interface CommentWithRepliesProps {
 function CommentWithReplies({
   comment,
   postId,
+  canReply,
   currentUserId,
   onCommentAdded,
 }: CommentWithRepliesProps) {
@@ -302,6 +336,7 @@ function CommentWithReplies({
       <SingleComment
         comment={comment}
         postId={postId}
+        canReply={canReply}
         currentUserId={currentUserId}
         onCommentAdded={onCommentAdded}
       />
@@ -312,6 +347,7 @@ function CommentWithReplies({
           comment={reply}
           postId={postId}
           isReply
+          canReply={canReply}
           currentUserId={currentUserId}
           onCommentAdded={onCommentAdded}
         />

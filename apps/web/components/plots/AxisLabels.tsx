@@ -1,15 +1,16 @@
 'use client';
 
 /**
- * Modernized axis labels overlay component for 2D plots
- * Features: Better typography, fade-in animations, WCAG AAA contrast, GPU-accelerated transforms
- * Accessibility: High contrast ratios, semantic HTML, adaptive label density
- * Fix 2: Adaptive tick calculation always derives from the current viewport range
- *   so labels rescale correctly after pan/zoom rather than using a fixed step.
+ * Axis labels overlay for 2D plots.
+ * Tick labels are plain absolutely positioned elements, so panning re-places them without
+ * replaying any entrance animation. The tick step always derives from the current viewport
+ * range, so labels rescale correctly after pan and zoom. The overlay is exposed to assistive
+ * technology as one image whose label summarizes the visible x and y ranges.
  * @module components/plots/AxisLabels
  */
 
-import { m } from 'motion/react';
+import type { AxisConfig } from '@nextcalc/plot-engine';
+import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
 export interface AxisLabelsProps {
@@ -21,21 +22,15 @@ export interface AxisLabelsProps {
   };
   width: number;
   height: number;
-  xAxisConfig?: {
-    label?: string;
-    /**
-     * majorStep is used only as a hint for the initial viewport. Once the user
-     * pans or zooms, the adaptive algorithm takes over to prevent overcrowding.
-     */
-    majorStep?: number;
-    format?: (v: number) => string;
-  };
-  yAxisConfig?: {
-    label?: string;
-    majorStep?: number;
-    format?: (v: number) => string;
-  };
+  /** The plot-engine axis config: `label` names the axis, `ticks.format` formats tick values. */
+  xAxisConfig?: AxisLabelsAxisConfig;
+  yAxisConfig?: AxisLabelsAxisConfig;
 }
+
+/** The subset of the plot-engine `AxisConfig` that AxisLabels reads. Tick spacing is always adaptive. */
+export type AxisLabelsAxisConfig = Pick<AxisConfig, 'label'> & {
+  ticks?: Pick<AxisConfig['ticks'], 'format'>;
+};
 
 /**
  * Converts viewport coordinates to pixel coordinates
@@ -48,7 +43,7 @@ function viewportToPixel(value: number, min: number, max: number, pixelSize: num
  * Calculates optimal label density based on zoom level.
  * Always derives from the current range so that zooming in/out produces
  * proportionally denser/sparser ticks.
- * The static majorStep hint is ignored once the range diverges from it.
+ * The step never comes from the axis config.
  */
 function calculateAdaptiveStep(
   range: number,
@@ -72,77 +67,105 @@ function calculateAdaptiveStep(
   return niceStep * magnitude;
 }
 
-// Animation variants for smooth fade-in
-const labelVariants = {
-  hidden: { opacity: 0, scale: 0.8 },
-  visible: (i: number) => ({
-    opacity: 1,
-    scale: 1,
-    transition: {
-      delay: i * 0.02,
-      duration: 0.3,
-      ease: [0.4, 0, 0.2, 1] as const,
-    },
-  }),
-};
+/** Upper bound on ticks per axis; keeps extreme viewports from flooding the DOM. */
+const MAX_TICKS = 200;
 
-const axisLabelVariants = {
-  hidden: { opacity: 0, y: -10 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      delay: 0.2,
-      duration: 0.4,
-      ease: [0.4, 0, 0.2, 1] as const,
-    },
-  },
-};
+interface Tick {
+  value: number;
+  label: string;
+  position: number;
+}
 
 /**
- * Modernized Axis Labels Component
- * Renders high-quality, accessible labels with smooth animations.
+ * Tick values at integer multiples of `step` inside [min, max]. Every value is
+ * `index * step` (or `index / (1 / step)` below 1) for an integer index, so floats do not drift, and the count is
+ * computed up front, so the loop always terminates (a running `x += step` stalls
+ * once |x| is large enough that x + step === x). Values that collapse onto their
+ * predecessor at extreme magnitudes are skipped.
+ */
+function tickValues(min: number, max: number, step: number): number[] {
+  if (!Number.isFinite(min) || !Number.isFinite(max) || !(step > 0)) return [];
+  const first = Math.ceil(min / step - 1e-10);
+  const last = Math.floor(max / step + 1e-10);
+  const count = Math.min(MAX_TICKS, last - first + 1);
+  // Sub-unit steps are 1, 2 or 5 over a power of ten, so 1 / step is an integer and
+  // dividing by it is correctly rounded (3 / 10 is 0.3, where 3 * 0.1 is 0.30000000000000004).
+  const inverse = step < 1 ? Math.round(1 / step) : 0;
+  const values: number[] = [];
+  for (let k = 0; k < count; k++) {
+    const index = first + k;
+    const value = inverse > 0 ? index / inverse : index * step;
+    if (values.length > 0 && value <= (values[values.length - 1] as number)) continue;
+    values.push(value);
+  }
+  return values;
+}
+
+/** Four significant digits without trailing zeros ("1000", "0.5", "-6.28"); used for the range summary. */
+function formatBound(value: number): string {
+  return String(Number(value.toPrecision(4)));
+}
+
+/**
+ * Tick label with just enough decimals to tell neighbouring ticks (`step` apart) apart,
+ * independent of the magnitude of the value ("1000.5", "12310", "-0.2").
+ */
+function formatTick(value: number, step: number): string {
+  const decimals = Math.min(20, Math.max(0, -Math.floor(Math.log10(step))));
+  const n = Number(value.toFixed(decimals));
+  return String(Object.is(n, -0) ? 0 : n);
+}
+
+const TICK_CLASS = `
+  absolute text-xs font-mono text-foreground
+  bg-background/80 backdrop-blur-sm
+  px-2 py-0.5 rounded
+  border border-cyan-500/30
+  shadow-[0_2px_8px_0_oklch(0.7148_0.1257_215.22_/_0.15)]
+`;
+
+const AXIS_NAME_CLASS = `
+  absolute text-sm font-semibold
+  text-cyan-100 bg-linear-to-br/oklab from-background/90 to-card/90
+  backdrop-blur-md px-3 py-1.5 rounded-lg
+  border border-cyan-500/40
+  shadow-[0_4px_16px_0_oklch(0.7148_0.1257_215.22_/_0.2)]
+`;
+
+/**
+ * Axis labels component.
  * Tick values are derived entirely from the live viewport so they are always
  * correct after pan and zoom operations.
  */
 export function AxisLabels({ viewport, width, height, xAxisConfig, yAxisConfig }: AxisLabelsProps) {
+  const t = useTranslations('plots');
   const xTicks = useMemo(() => {
     const range = viewport.xMax - viewport.xMin;
-    // Always calculate from the current viewport range — do not hard-code the
-    // hint from xAxisConfig.majorStep, because after zooming the range changes.
+    // Always calculate from the current viewport range: after zooming the
+    // range changes, so a fixed step from the axis config would be wrong.
     const step = calculateAdaptiveStep(range, width);
-    const ticks: Array<{ value: number; label: string; position: number }> = [];
-
-    const start = Math.ceil(viewport.xMin / step) * step;
-    for (let x = start; x <= viewport.xMax + 1e-10; x += step) {
-      const rounded = Math.round(x / step) * step; // avoid float drift
-      const position = viewportToPixel(rounded, viewport.xMin, viewport.xMax, width);
-      const label = xAxisConfig?.format
-        ? xAxisConfig.format(rounded)
-        : rounded.toPrecision(4).replace(/\.?0+$/, '');
-      ticks.push({ value: rounded, label, position });
-    }
-
-    return ticks;
+    const format = xAxisConfig?.ticks?.format;
+    return tickValues(viewport.xMin, viewport.xMax, step).map(
+      (value): Tick => ({
+        value,
+        label: format ? format(value) : formatTick(value, step),
+        position: viewportToPixel(value, viewport.xMin, viewport.xMax, width),
+      }),
+    );
   }, [viewport.xMin, viewport.xMax, width, xAxisConfig]);
 
   const yTicks = useMemo(() => {
     const range = viewport.yMax - viewport.yMin;
     const step = calculateAdaptiveStep(range, height, 40);
-    const ticks: Array<{ value: number; label: string; position: number }> = [];
-
-    const start = Math.ceil(viewport.yMin / step) * step;
-    for (let y = start; y <= viewport.yMax + 1e-10; y += step) {
-      const rounded = Math.round(y / step) * step;
-      // Invert Y axis for screen coordinates
-      const position = height - viewportToPixel(rounded, viewport.yMin, viewport.yMax, height);
-      const label = yAxisConfig?.format
-        ? yAxisConfig.format(rounded)
-        : rounded.toPrecision(4).replace(/\.?0+$/, '');
-      ticks.push({ value: rounded, label, position });
-    }
-
-    return ticks;
+    const format = yAxisConfig?.ticks?.format;
+    return tickValues(viewport.yMin, viewport.yMax, step).map(
+      (value): Tick => ({
+        value,
+        label: format ? format(value) : formatTick(value, step),
+        // Invert Y axis for screen coordinates
+        position: height - viewportToPixel(value, viewport.yMin, viewport.yMax, height),
+      }),
+    );
   }, [viewport.yMin, viewport.yMax, height, yAxisConfig]);
 
   // Find where axes cross (0,0)
@@ -160,117 +183,72 @@ export function AxisLabels({ viewport, width, height, xAxisConfig, yAxisConfig }
     return 0; // Left of viewport
   }, [viewport.xMin, viewport.xMax, width]);
 
+  const summary = t('axisSummary.cartesian', {
+    xMin: formatBound(viewport.xMin),
+    xMax: formatBound(viewport.xMax),
+    yMin: formatBound(viewport.yMin),
+    yMax: formatBound(viewport.yMax),
+  });
+
   return (
     <div
       className="absolute inset-0 pointer-events-none select-none"
       style={{ width, height }}
       role="img"
-      aria-label="Coordinate axis labels"
+      aria-label={summary}
     >
-      {/* X-axis tick labels with staggered fade-in animation */}
-      {xTicks.map((tick, i) => (
-        <m.div
+      {xTicks.map((tick) => (
+        <div
           key={`x-${tick.value}`}
-          custom={i}
-          variants={labelVariants}
-          initial="hidden"
-          animate="visible"
-          className="
-            absolute text-xs font-mono text-foreground
-            bg-background/80 backdrop-blur-sm
-            px-2 py-0.5 rounded
-            border border-cyan-500/30
-            shadow-[0_2px_8px_0_oklch(0.7148_0.1257_215.22_/_0.15)]
-          "
+          data-tick-axis="x"
+          className={TICK_CLASS}
           style={{
             left: `${tick.position}px`,
             top: `${Math.min(xAxisY + 4, height - 20)}px`,
-            // GPU-accelerated transform for smooth animations
-            transform: 'translateX(-50%) translateZ(0)',
-            willChange: 'transform, opacity',
+            transform: 'translateX(-50%)',
           }}
-          aria-label={`x equals ${tick.label}`}
         >
           <span className="text-cyan-300 font-medium">{tick.label}</span>
-        </m.div>
+        </div>
       ))}
 
-      {/* Y-axis tick labels with staggered fade-in animation */}
-      {yTicks.map((tick, i) => (
-        <m.div
+      {yTicks.map((tick) => (
+        <div
           key={`y-${tick.value}`}
-          custom={i}
-          variants={labelVariants}
-          initial="hidden"
-          animate="visible"
-          className="
-            absolute text-xs font-mono text-foreground
-            bg-background/80 backdrop-blur-sm
-            px-2 py-0.5 rounded
-            border border-cyan-500/30
-            shadow-[0_2px_8px_0_oklch(0.7148_0.1257_215.22_/_0.15)]
-          "
+          data-tick-axis="y"
+          className={TICK_CLASS}
           style={{
             left: `${Math.max(yAxisX + 4, 4)}px`,
             top: `${tick.position}px`,
-            // GPU-accelerated transform for smooth animations
-            transform: 'translateY(-50%) translateZ(0)',
-            willChange: 'transform, opacity',
+            transform: 'translateY(-50%)',
           }}
-          aria-label={`y equals ${tick.label}`}
         >
           <span className="text-cyan-300 font-medium">{tick.label}</span>
-        </m.div>
+        </div>
       ))}
 
-      {/* X-axis label with enhanced styling */}
       {xAxisConfig?.label && (
-        <m.div
-          variants={axisLabelVariants}
-          initial="hidden"
-          animate="visible"
-          className="
-            absolute text-sm font-semibold
-            text-cyan-100 bg-linear-to-br/oklab from-background/90 to-card/90
-            backdrop-blur-md px-3 py-1.5 rounded-lg
-            border border-cyan-500/40
-            shadow-[0_4px_16px_0_oklch(0.7148_0.1257_215.22_/_0.2)]
-          "
+        <div
+          className={AXIS_NAME_CLASS}
           style={{
             left: `${width - 50}px`,
             top: `${Math.min(xAxisY + 4, height - 45)}px`,
-            transform: 'translateZ(0)',
-            willChange: 'transform, opacity',
           }}
-          aria-label={`X axis represents ${xAxisConfig.label}`}
         >
           <span className="tracking-wide">{xAxisConfig.label}</span>
-        </m.div>
+        </div>
       )}
 
-      {/* Y-axis label with enhanced styling */}
       {yAxisConfig?.label && (
-        <m.div
-          variants={axisLabelVariants}
-          initial="hidden"
-          animate="visible"
-          className="
-            absolute text-sm font-semibold
-            text-cyan-100 bg-linear-to-br/oklab from-background/90 to-card/90
-            backdrop-blur-md px-3 py-1.5 rounded-lg
-            border border-cyan-500/40
-            shadow-[0_4px_16px_0_oklch(0.7148_0.1257_215.22_/_0.2)]
-          "
+        <div
+          className={AXIS_NAME_CLASS}
           style={{
             left: `${Math.max(yAxisX + 4, 4)}px`,
             top: '10px',
-            transform: 'translateZ(0)',
-            willChange: 'transform, opacity',
           }}
-          aria-label={`Y axis represents ${yAxisConfig.label}`}
         >
           <span className="tracking-wide">{yAxisConfig.label}</span>
-        </m.div>
+        </div>
       )}
     </div>
   );

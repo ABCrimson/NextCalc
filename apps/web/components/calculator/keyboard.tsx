@@ -2,7 +2,7 @@
 
 import type { AngleMode, CalculatorAction } from '@nextcalc/types';
 import { m } from 'motion/react';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useId, useRef } from 'react';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -59,6 +59,7 @@ const UTILITY_ROW: readonly CalcButton[] = [
   { label: 'MC', ariaLabel: 'Memory clear: erase stored value', kind: 'memory' },
   { label: '(', kind: 'scientific', payload: '(' },
   { label: ')', kind: 'scientific', payload: ')' },
+  { label: ',', kind: 'scientific', payload: ',' },
 ] as const;
 
 /**
@@ -69,7 +70,7 @@ const SCIENTIFIC_ROW: readonly CalcButton[] = [
   { label: 'sin', ariaLabel: 'sine', kind: 'scientific', payload: 'sin(' },
   { label: 'cos', ariaLabel: 'cosine', kind: 'scientific', payload: 'cos(' },
   { label: 'tan', ariaLabel: 'tangent', kind: 'scientific', payload: 'tan(' },
-  { label: 'log', ariaLabel: 'base-10 logarithm', kind: 'scientific', payload: 'log(' },
+  { label: 'log', ariaLabel: 'base-10 logarithm', kind: 'scientific', payload: 'log10(' },
   { label: 'ln', ariaLabel: 'natural logarithm', kind: 'scientific', payload: 'ln(' },
   { label: 'exp', ariaLabel: 'exponential e to the x', kind: 'scientific', payload: 'exp(' },
   { label: '√', ariaLabel: 'square root', kind: 'scientific', payload: 'sqrt(' },
@@ -149,6 +150,19 @@ function getButtonStyle(kind: ButtonKind, isActiveToggle = false): string {
 }
 
 // ---------------------------------------------------------------------------
+// Global key routing
+// ---------------------------------------------------------------------------
+
+/** Targets whose keystrokes are never calculator input. */
+const EDITABLE_OR_DIALOG =
+  'input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"], [role="dialog"], [role="alertdialog"], dialog';
+
+/** Whether the element is editable through an inherited `contenteditable`. */
+function isEditable(element: Element | null): boolean {
+  return element instanceof HTMLElement && element.isContentEditable;
+}
+
+// ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
@@ -159,27 +173,33 @@ export function Keyboard({
   memory = null,
 }: KeyboardProps) {
   const keyboardRef = useRef<HTMLDivElement>(null);
+  const instructionsId = useId();
 
-  // Memoize keyboard event handler to prevent recreation
+  // Page-wide typing goes to the calculator, except where the key belongs to
+  // someone else: browser and OS shortcuts (Ctrl/Cmd/Alt chords, such as the
+  // Ctrl/Cmd +, - and 0 zoom keys), IME composition, editable fields and open
+  // dialogs. Enter evaluates only when focus is on the keypad or nowhere, so
+  // Enter on any other control keeps activating that control.
   const handleKeyPress = useCallback(
     (event: KeyboardEvent) => {
       if (disabled) return;
+      if (event.defaultPrevented || event.isComposing) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
 
-      // Don't interfere with normal typing in inputs
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
-        return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest(EDITABLE_OR_DIALOG) || isEditable(target)) return;
 
       const key = event.key;
 
-      if (
-        /^[0-9+\-*/().^%]$/.test(key) ||
-        key === 'Enter' ||
-        key === 'Escape' ||
-        key === 'Backspace'
-      ) {
-        event.preventDefault();
-        onInput({ type: 'KEY_PRESS', payload: key });
+      if (key === 'Enter') {
+        const onKeypad = target !== null && keyboardRef.current?.contains(target) === true;
+        if (!onKeypad && target !== document.body && target !== document.documentElement) return;
+      } else if (!(/^[0-9+\-*/().^%,]$/.test(key) || key === 'Escape' || key === 'Backspace')) {
+        return;
       }
+
+      event.preventDefault();
+      onInput({ type: 'KEY_PRESS', payload: key });
     },
     [onInput, disabled],
   );
@@ -271,11 +291,8 @@ export function Keyboard({
         whileTap={isEffectivelyDisabled ? {} : sharedTap}
         onClick={() => handleButtonClick(btn)}
         disabled={isEffectivelyDisabled}
-        tabIndex={isEffectivelyDisabled ? -1 : 0}
         className={`${getButtonStyle(btn.kind, isAngleToggle && angleMode === 'deg')} w-full text-sm ${isEffectivelyDisabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
         aria-label={ariaLabel}
-        aria-disabled={isEffectivelyDisabled}
-        role="gridcell"
       >
         <span className="relative z-10 leading-none py-2.5 px-1 flex items-center justify-center min-h-[2.25rem]">
           {faceLabel}
@@ -298,11 +315,11 @@ export function Keyboard({
   return (
     <>
       {/* Screen reader instructions */}
-      <div className="sr-only" aria-live="polite">
+      <p id={instructionsId} className="sr-only">
         Scientific calculator keyboard active. Use number keys, operators, and Enter to calculate.
         Press Escape to clear. Memory functions: M plus, M R, M C. Toggle angle mode with the DEG or
         RAD button.
-      </div>
+      </p>
 
       {/* Memory indicator — shows stored value when memory is non-null */}
       {memory !== null && (
@@ -323,8 +340,9 @@ export function Keyboard({
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.2, ease: [0.4, 0, 0.2, 1] }}
         className="space-y-2"
-        role="grid"
+        role="group"
         aria-label="Calculator keyboard"
+        aria-describedby={instructionsId}
       >
         {/* ---------------------------------------------------------------- */}
         {/* Row 1: Utility — angle toggle + memory + parentheses              */}
@@ -332,7 +350,7 @@ export function Keyboard({
         <div
           className="grid gap-2"
           style={{ gridTemplateColumns: `repeat(${UTILITY_ROW.length}, minmax(0, 1fr))` }}
-          role="row"
+          role="group"
           aria-label="Utility controls"
         >
           {UTILITY_ROW.map((btn, colIdx) => renderButton(btn, 0, colIdx))}
@@ -341,7 +359,7 @@ export function Keyboard({
         {/* ---------------------------------------------------------------- */}
         {/* Row 2: Scientific functions (12 buttons, 6 per sub-row)           */}
         {/* ---------------------------------------------------------------- */}
-        <div role="row" aria-label="Scientific functions" className="space-y-2">
+        <div role="group" aria-label="Scientific functions" className="space-y-2">
           <div className="grid grid-cols-6 gap-2">
             {SCIENTIFIC_ROW.slice(0, 6).map((btn, colIdx) => renderButton(btn, 1, colIdx))}
           </div>
@@ -359,7 +377,7 @@ export function Keyboard({
         {/* Rows 3–6: Numeric + operator grid (5 columns)                    */}
         {/* ---------------------------------------------------------------- */}
         {NUMERIC_ROWS.map((row, rowIdx) => (
-          <div key={row[0]?.label ?? rowIdx} className="grid grid-cols-5 gap-2" role="row">
+          <div key={row[0]?.label ?? rowIdx} className="grid grid-cols-5 gap-2">
             {row.map((btn, colIdx) => renderButton(btn, rowIdx + 3, colIdx))}
           </div>
         ))}

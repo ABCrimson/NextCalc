@@ -3,8 +3,7 @@
   "name": "nextcalc-cas-service",
   "account_id": "95fec9f47d9285b4ad7a28e9262bd20e",
   "main": "src/index.ts",
-  "compatibility_date": "2026-07-08",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_date": "2026-11-16",
 
   // Observability and monitoring
   "observability": {

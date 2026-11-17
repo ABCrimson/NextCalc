@@ -4,7 +4,7 @@ import { LogisticMap, LorenzAttractor } from '@nextcalc/math-engine/chaos';
 import { GitBranch, Wind, Zap } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useFormatter, useTranslations } from 'next-intl';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BifurcationDiagramRenderer } from '@/components/chaos/bifurcation-diagram-renderer';
 import { LogisticMapRenderer } from '@/components/chaos/logistic-map-renderer';
 
@@ -42,6 +42,55 @@ const GLASS_CARD =
   'backdrop-blur-md border border-border ' +
   'shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)]';
 
+/**
+ * Samples the logistic map across r in [2.5, 4.0): 500 r-values, 500 discarded
+ * transient iterations and 150 plotted points each (75,000 points in total).
+ */
+function computeBifurcationPoints(): { r: number; x: number }[] {
+  const points: { r: number; x: number }[] = [];
+  const rStart = 2.5;
+  const rEnd = 4.0;
+  const rSteps = 500; // 500 r-values gives dense coverage
+  const burnIn = 500; // discard transient behaviour
+  const plotPoints = 150;
+
+  for (let i = 0; i < rSteps; i++) {
+    const rValue = rStart + (i / rSteps) * (rEnd - rStart);
+    try {
+      const logistic = new LogisticMap(rValue);
+      const result = logistic.timeSeries(0.5, burnIn + plotPoints, 0);
+      for (let j = burnIn; j < result.length; j++) {
+        const xValue = result[j];
+        if (xValue !== undefined) {
+          points.push({ r: rValue, x: xValue });
+        }
+      }
+    } catch (err) {
+      console.error('Bifurcation error at r =', rValue, err);
+    }
+  }
+  return points;
+}
+
+/** Min and max of each Lorenz axis, computed in a single pass. */
+function lorenzRanges(
+  data: readonly Point3D[],
+): Record<keyof Point3D, { min: number; max: number }> {
+  const ranges = {
+    x: { min: Number.POSITIVE_INFINITY, max: Number.NEGATIVE_INFINITY },
+    y: { min: Number.POSITIVE_INFINITY, max: Number.NEGATIVE_INFINITY },
+    z: { min: Number.POSITIVE_INFINITY, max: Number.NEGATIVE_INFINITY },
+  };
+  for (const p of data) {
+    for (const key of ['x', 'y', 'z'] as const) {
+      const range = ranges[key];
+      if (p[key] < range.min) range.min = p[key];
+      if (p[key] > range.max) range.max = p[key];
+    }
+  }
+  return ranges;
+}
+
 export default function ChaosTheoryPage() {
   const t = useTranslations('chaos');
   const format = useFormatter();
@@ -60,6 +109,20 @@ export default function ChaosTheoryPage() {
   const [bifurcationData, setBifurcationData] = useState<{ r: number; x: number }[]>([]);
   const [isAnimating, setIsAnimating] = useState(false);
   const [isBifurcating, setIsBifurcating] = useState(false);
+  const [activeTab, setActiveTab] = useState('lorenz');
+  // A ref (not state) so two tab-change events in one batch cannot both start the sweep.
+  const bifurcationRequested = useRef(false);
+
+  const lorenzRange = useMemo(() => lorenzRanges(lorenzData), [lorenzData]);
+  const bifurcationRRange = useMemo(() => {
+    let min = Number.POSITIVE_INFINITY;
+    let max = Number.NEGATIVE_INFINITY;
+    for (const p of bifurcationData) {
+      if (p.r < min) min = p.r;
+      if (p.r > max) max = p.r;
+    }
+    return { min, max };
+  }, [bifurcationData]);
 
   // --- Lorenz simulation ---
   // Parameters are passed explicitly so callers can run a simulation with values
@@ -99,39 +162,25 @@ export default function ChaosTheoryPage() {
     setIsBifurcating(true);
     // Use setTimeout so the loading state renders before the heavy computation.
     setTimeout(() => {
-      const points: { r: number; x: number }[] = [];
-      const rStart = 2.5;
-      const rEnd = 4.0;
-      const rSteps = 500; // 500 r-values gives dense coverage
-      const burnIn = 500; // discard transient behaviour
-      const plotPoints = 150;
-
-      for (let i = 0; i < rSteps; i++) {
-        const rValue = rStart + (i / rSteps) * (rEnd - rStart);
-        try {
-          const logistic = new LogisticMap(rValue);
-          const result = logistic.timeSeries(0.5, burnIn + plotPoints, 0);
-          for (let j = burnIn; j < result.length; j++) {
-            const xValue = result[j];
-            if (xValue !== undefined) {
-              points.push({ r: rValue, x: xValue });
-            }
-          }
-        } catch (err) {
-          console.error('Bifurcation error at r =', rValue, err);
-        }
-      }
-
-      setBifurcationData(points);
+      setBifurcationData(computeBifurcationPoints());
       setIsBifurcating(false);
     }, 16);
+  };
+
+  // The diagram is expensive (75,000 points), so it is computed the first time
+  // its tab is opened rather than on mount.
+  const handleTabChange = (value: string) => {
+    setActiveTab(value);
+    if (value === 'bifurcation' && !bifurcationRequested.current) {
+      bifurcationRequested.current = true;
+      generateBifurcationDiagram();
+    }
   };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: Run once on mount
   useEffect(() => {
     simulateLorenz();
     simulateLogistic();
-    generateBifurcationDiagram();
   }, []);
 
   return (
@@ -151,7 +200,7 @@ export default function ChaosTheoryPage() {
           </div>
         </header>
 
-        <Tabs defaultValue="lorenz" className="space-y-6">
+        <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
           <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="lorenz">{t('lorenz')}</TabsTrigger>
             <TabsTrigger value="logistic">{t('logistic')}</TabsTrigger>
@@ -295,9 +344,9 @@ export default function ChaosTheoryPage() {
                         >
                           <div className={`${color} font-semibold`}>{label}</div>
                           <div className="text-muted-foreground font-mono">
-                            {Math.min(...lorenzData.map((p) => p[key])).toFixed(1)}
+                            {lorenzRange[key].min.toFixed(1)}
                             {' to '}
-                            {Math.max(...lorenzData.map((p) => p[key])).toFixed(1)}
+                            {lorenzRange[key].max.toFixed(1)}
                           </div>
                         </div>
                       ))}
@@ -424,13 +473,9 @@ export default function ChaosTheoryPage() {
                     <div className="p-2 bg-background/50 rounded border border-border">
                       <div className="text-cyan-400 font-semibold">{t('rRange')}</div>
                       <div className="text-muted-foreground font-mono">
-                        {bifurcationData
-                          .reduce((min, p) => Math.min(min, p.r), bifurcationData[0]?.r ?? 0)
-                          .toFixed(2)}
+                        {bifurcationRRange.min.toFixed(2)}
                         {' – '}
-                        {bifurcationData
-                          .reduce((max, p) => Math.max(max, p.r), bifurcationData[0]?.r ?? 0)
-                          .toFixed(2)}
+                        {bifurcationRRange.max.toFixed(2)}
                       </div>
                     </div>
                   </div>

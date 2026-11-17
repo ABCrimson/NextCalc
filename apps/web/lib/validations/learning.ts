@@ -5,6 +5,7 @@
  */
 
 import { z } from 'zod';
+import { MAX_WORKSHEET_CELLS, worksheetCellSchema } from './worksheet';
 
 // ============================================================================
 // Problem Schemas
@@ -52,7 +53,8 @@ export const FavoriteCreateSchema = z.object({
 
 export const AnswerSubmissionSchema = z.object({
   problemId: z.string().min(1),
-  answer: z.string().min(1),
+  // Bounded: the answer drives symbolic simplification and numeric probing
+  answer: z.string().min(1).max(1000),
   timeSpent: z.coerce.number().int().min(0).default(0),
   hintsUsed: z.coerce.number().int().min(0).default(0),
 });
@@ -74,10 +76,20 @@ export const BookmarkToggleSchema = z.object({
 // Worksheet Schemas
 // ============================================================================
 
+/** Upper bound on a saved worksheet's serialised cell list, in characters. */
+export const MAX_WORKSHEET_CELLS_JSON_LENGTH = 512_000;
+
+/**
+ * A worksheet's cell list, validated after decoding with `worksheetJsonReviver`
+ * both when it is saved and when it is loaded back for the editor.
+ */
+export const WorksheetCellsSchema = z.array(worksheetCellSchema).max(MAX_WORKSHEET_CELLS);
+
 export const SaveWorksheetSchema = z.object({
   worksheetId: z.string().optional(),
   title: z.string().min(1).max(255),
-  cells: z.string().min(2), // JSON string, minimum "[]"
+  // JSON array written with worksheetJsonReplacer, minimum "[]"
+  cells: z.string().min(2).max(MAX_WORKSHEET_CELLS_JSON_LENGTH),
   expectedVersion: z.coerce.number().int().min(0).default(0),
 });
 
@@ -95,11 +107,14 @@ export const SetWorksheetVisibilitySchema = z.object({
   visibility: z.enum(['PUBLIC', 'PRIVATE']),
 });
 
+/**
+ * One answered practice problem. Correctness and points are decided on the
+ * server by grading `answer` against the stored problem, never sent by the client.
+ */
 export const PracticeAttemptSchema = z.object({
   sessionId: z.string().optional(),
   problemId: z.string().min(1),
-  answer: z.string(),
-  correct: z.boolean(),
+  answer: z.string().min(1).max(1000),
   timeSpent: z.coerce.number().int().min(0).default(0),
   // Session config (used to create session on first attempt)
   topic: z.string().optional(),
@@ -109,15 +124,20 @@ export const PracticeAttemptSchema = z.object({
   adaptive: z.boolean().default(false),
 });
 
+/**
+ * Client-reported session results. Points and the stored score are computed
+ * on the server (from graded Attempt rows, or 10 per self-reported correct
+ * answer capped by the session's wall-clock duration), so neither is accepted
+ * here. `accuracy` is a percentage in [0, 100], the scale the profile renders.
+ */
 export const PracticeSessionCompleteSchema = z.object({
   sessionId: z.string().min(1),
-  score: z.coerce.number().min(0).max(1),
-  accuracy: z.coerce.number().min(0).max(1),
-  bestStreak: z.coerce.number().int().min(0),
+  accuracy: z.coerce.number().min(0).max(100),
+  bestStreak: z.coerce.number().int().min(0).max(10_000),
   totalTime: z.coerce.number().int().min(0),
-  pointsEarned: z.coerce.number().int().min(0),
-  // Drill-mode aggregates (optional — existing callers unaffected)
-  correctCount: z.coerce.number().int().min(0).optional(),
+  // Self-reported aggregates for sessions without graded Attempt rows (drill
+  // and the static-bank practice page)
+  correctCount: z.coerce.number().int().min(0).max(10_000).optional(),
   topicSlug: z.string().min(1).max(255).optional(),
 });
 

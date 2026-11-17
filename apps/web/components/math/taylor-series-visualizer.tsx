@@ -6,11 +6,14 @@
  * Interactive visualization showing Taylor/Maclaurin series approximations.
  *
  * Architecture:
- * - All Taylor coefficient computation is done via dynamic import of
- *   @nextcalc/math-engine/symbolic (getKnownSeries + taylorSeries).
- * - For custom function input, we evaluate the polynomial directly using
- *   math.js (also dynamically imported) so that the parser is not bundled
- *   into the initial chunk.
+ * - Maclaurin coefficients of the preset functions at center 0 come from the
+ *   closed forms in `computePresetCoefficients`. Every other case (a shifted
+ *   center) is computed by dynamic import of @nextcalc/math-engine/symbolic
+ *   (getKnownSeries + taylorSeries), and each engine term's degree is read from
+ *   the term itself because the engine omits zero terms.
+ * - The true function is evaluated with the engine's parser (also dynamically
+ *   imported), so no second expression parser is involved.
+ * - A recomputation superseded by newer parameters is discarded.
  * - The 2D plot is rendered on an SVG element — no canvas/WebGL dependency.
  * - Framer Motion handles term-addition animation.
  * - KaTeX rendering is delegated to the shared MathRenderer component.
@@ -33,7 +36,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import type { ReactNode } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AnalysisFunction } from '@/components/plots/PlotAnalysisPanel';
 import { PlotAnalysisPanel } from '@/components/plots/PlotAnalysisPanel';
 import { Badge } from '@/components/ui/badge';
@@ -79,7 +82,7 @@ export interface FunctionPreset {
   /** Display label with unicode math */
   readonly displayLabel: string;
   readonly expression: string;
-  /** mathjs expression for the true function (used for plotting) */
+  /** Engine-parseable expression for the true function (used for plotting) */
   readonly trueExpr: string;
   /** Default center point */
   readonly defaultCenter: number;
@@ -1311,6 +1314,21 @@ function GlassCard({ children, className }: GlassCardProps) {
 // Main component
 // ---------------------------------------------------------------------------
 
+/** Radius of convergence of each preset's Maclaurin series */
+const PRESET_RADIUS_OF_CONVERGENCE: Readonly<Record<string, number>> = {
+  sin: Infinity,
+  cos: Infinity,
+  exp: Infinity,
+  ln: 1,
+  arctan: 1,
+  geometric: 1,
+  tan: Math.PI / 2,
+  sinh: Infinity,
+  cosh: Infinity,
+  sqrt: 1,
+  binomial: Infinity,
+};
+
 export function TaylorSeriesVisualizer() {
   const [selectedPresetId, setSelectedPresetId] = useState<string>('sin');
   const [center, setCenter] = useState<number>(0);
@@ -1329,120 +1347,106 @@ export function TaylorSeriesVisualizer() {
   const [computeError, setComputeError] = useState<string | null>(null);
   const [isComputing, setIsComputing] = useState<boolean>(false);
 
-  const animationRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
   const selectedPreset =
     FUNCTION_PRESETS.find((p) => p.id === selectedPresetId) ?? FUNCTION_PRESETS[0]!;
 
   // ---------------------------------------------------------------------------
-  // Build the true-function evaluator from mathjs
+  // Compute Taylor coefficients and the true-function evaluator
   // ---------------------------------------------------------------------------
 
-  const buildTrueEval = useCallback(async (trueExpr: string) => {
-    try {
-      const { compile } = await import('mathjs');
-      const compiled = compile(trueExpr);
-      const fn = (x: number): number => {
-        try {
-          const result: unknown = compiled.evaluate({ x });
-          return typeof result === 'number' ? result : Number.NaN;
-        } catch {
-          return Number.NaN;
-        }
-      };
-      setTrueExprEval(() => fn);
-    } catch (e) {
-      setComputeError(e instanceof Error ? e.message : 'Failed to build evaluator');
-    }
-  }, []);
-
-  // ---------------------------------------------------------------------------
-  // Compute Taylor coefficients
-  // ---------------------------------------------------------------------------
-
-  const computeCoefficients = useCallback(async () => {
-    setIsComputing(true);
-    setComputeError(null);
-
-    try {
-      const preset =
-        FUNCTION_PRESETS.find((p) => p.id === selectedPresetId) ?? FUNCTION_PRESETS[0]!;
-      await buildTrueEval(preset.trueExpr);
-
-      const precomputed = computePresetCoefficients(selectedPresetId, center, numTerms);
-
-      if (precomputed.length > 0 && center === 0) {
-        setComputedTerms(precomputed);
-
-        const roc: Record<string, number> = {
-          sin: Infinity,
-          cos: Infinity,
-          exp: Infinity,
-          ln: 1,
-          arctan: 1,
-          geometric: 1,
-          tan: Math.PI / 2,
-          sinh: Infinity,
-          cosh: Infinity,
-          sqrt: 1,
-          binomial: Infinity,
-        };
-        setRadiusOfConvergence(roc[selectedPresetId] ?? Infinity);
-      } else {
-        const [{ parse }, { taylorSeries, getKnownSeries }] = await Promise.all([
-          import('@nextcalc/math-engine/parser'),
-          import('@nextcalc/math-engine/symbolic'),
-        ]);
-
-        const exprStr = preset.expression;
-        const ast = parse(exprStr);
-
-        const funcName = preset.id;
-        const known = getKnownSeries(funcName, 'x', { center, terms: numTerms });
-        const seriesResult =
-          known ??
-          taylorSeries(ast, 'x', {
-            center,
-            terms: numTerms,
-            includeRemainder: false,
-            simplifyTerms: true,
-          });
-
-        const { evaluate } = await import('@nextcalc/math-engine/parser');
-        const engineTerms: TaylorTerm[] = seriesResult.terms.map((astTerm, idx) => {
-          let coeff = 0;
-          let power = 0;
-          try {
-            const result = evaluate(astTerm, { variables: { x: center + 1 } });
-            if (result.success && typeof result.value === 'number') coeff = result.value;
-          } catch {
-            // leave coeff at 0
-          }
-          power = idx;
-          return {
-            index: idx,
-            coefficient: coeff,
-            power,
-            termLatex: buildTermLatex(coeff, power, 'x', center),
-          };
-        });
-
-        setComputedTerms(engineTerms);
-        setRadiusOfConvergence(seriesResult.radiusOfConvergence ?? Infinity);
-      }
-
-      setVisibleTerms(1);
-    } catch (e) {
-      setComputeError(e instanceof Error ? e.message : 'Computation failed');
-    } finally {
-      setIsComputing(false);
-    }
-  }, [selectedPresetId, center, numTerms, buildTrueEval]);
-
-  // Compute whenever parameters change
+  // Recompute whenever the parameters change. The effect cleanup marks the run
+  // as superseded, so a slow earlier computation can never overwrite the terms
+  // of a newer preset, center or term count.
   useEffect(() => {
-    void computeCoefficients();
-  }, [computeCoefficients]);
+    let superseded = false;
+
+    const compute = async () => {
+      setIsComputing(true);
+      setComputeError(null);
+
+      try {
+        const preset =
+          FUNCTION_PRESETS.find((p) => p.id === selectedPresetId) ?? FUNCTION_PRESETS[0]!;
+        const { evaluate } = await import('@nextcalc/math-engine/parser');
+        if (superseded) return;
+
+        const trueFn = (x: number): number => {
+          const result = evaluate(preset.trueExpr, { variables: { x } });
+          return result.success && typeof result.value === 'number' ? result.value : Number.NaN;
+        };
+
+        const precomputed = computePresetCoefficients(selectedPresetId, center, numTerms);
+
+        let terms: ReadonlyArray<TaylorTerm>;
+        let radius: number;
+
+        if (precomputed.length > 0 && center === 0) {
+          terms = precomputed;
+          radius = PRESET_RADIUS_OF_CONVERGENCE[selectedPresetId] ?? Infinity;
+        } else {
+          const [{ parse }, { taylorSeries, getKnownSeries }] = await Promise.all([
+            import('@nextcalc/math-engine/parser'),
+            import('@nextcalc/math-engine/symbolic'),
+          ]);
+          if (superseded) return;
+
+          const ast = parse(preset.expression);
+          const known = getKnownSeries(preset.id, 'x', { center, terms: numTerms });
+          const seriesResult =
+            known ??
+            taylorSeries(ast, 'x', {
+              center,
+              terms: numTerms,
+              includeRemainder: false,
+              simplifyTerms: true,
+            });
+
+          // The engine omits zero terms, so a term's position in the list is not
+          // its degree. Each term is c * (x - center)^n: evaluating it at
+          // center + 1 yields c and at center + 2 yields c * 2^n, which gives n.
+          const engineTerms: TaylorTerm[] = [];
+          for (const astTerm of seriesResult.terms) {
+            const atOne = evaluate(astTerm, { variables: { x: center + 1 } });
+            const atTwo = evaluate(astTerm, { variables: { x: center + 2 } });
+            if (
+              !atOne.success ||
+              !atTwo.success ||
+              typeof atOne.value !== 'number' ||
+              typeof atTwo.value !== 'number' ||
+              atOne.value === 0
+            ) {
+              continue;
+            }
+            const coeff = atOne.value;
+            const power = Math.round(Math.log2(atTwo.value / coeff));
+            engineTerms.push({
+              index: engineTerms.length,
+              coefficient: coeff,
+              power,
+              termLatex: buildTermLatex(coeff, power, 'x', center),
+            });
+          }
+          terms = engineTerms;
+          radius = seriesResult.radiusOfConvergence ?? Infinity;
+        }
+
+        if (superseded) return;
+        setTrueExprEval(() => trueFn);
+        setComputedTerms(terms);
+        setRadiusOfConvergence(radius);
+        setVisibleTerms(1);
+      } catch (e) {
+        if (!superseded) setComputeError(e instanceof Error ? e.message : 'Computation failed');
+      } finally {
+        if (!superseded) setIsComputing(false);
+      }
+    };
+
+    void compute();
+    return () => {
+      superseded = true;
+    };
+  }, [selectedPresetId, center, numTerms]);
 
   // Adjust xRange when preset changes
   useEffect(() => {
@@ -1475,25 +1479,21 @@ export function TaylorSeriesVisualizer() {
   // Animation loop
   // ---------------------------------------------------------------------------
 
+  const playbackLimit = Math.min(numTerms, computedTerms.length);
+
   useEffect(() => {
-    if (isPlaying) {
-      animationRef.current = setInterval(() => {
-        setVisibleTerms((prev) => {
-          const maxVisible = Math.min(numTerms, computedTerms.length);
-          if (prev >= maxVisible) {
-            setIsPlaying(false);
-            return prev;
-          }
-          return prev + 1;
-        });
-      }, ANIMATION_INTERVAL_MS);
-    } else if (animationRef.current) {
-      clearInterval(animationRef.current);
-    }
-    return () => {
-      if (animationRef.current) clearInterval(animationRef.current);
-    };
-  }, [isPlaying, numTerms, computedTerms.length]);
+    if (!isPlaying) return;
+    const id = setInterval(() => {
+      setVisibleTerms((prev) => Math.min(prev + 1, playbackLimit));
+    }, ANIMATION_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, [isPlaying, playbackLimit]);
+
+  // Stop playback once every available term is visible. The updater above stays
+  // pure; stopping is a reaction to the resulting state.
+  useEffect(() => {
+    if (isPlaying && visibleTerms >= playbackLimit) setIsPlaying(false);
+  }, [isPlaying, visibleTerms, playbackLimit]);
 
   const handleReset = () => {
     setIsPlaying(false);

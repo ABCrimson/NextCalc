@@ -3,16 +3,22 @@
  *
  * Converts LaTeX math expressions to PNG format via a two-stage pipeline:
  *
- *   1. LaTeX → SVG   (KaTeX, see svg-internal.ts)
+ *   1. LaTeX → SVG   (text-based raster SVG, generateRasterSvgFromLatex in svg-internal.ts)
  *   2. SVG   → PNG   (@cf-wasm/resvg, WebAssembly running inside Workers)
  *
  * The @cf-wasm/resvg package provides a Cloudflare-Workers-compatible WASM
- * build of resvg.  We use the `/workerd` sub-path export which is optimised
- * for the workerd runtime and supports asynchronous WASM instantiation via
- * `Resvg.async()`.
+ * build of resvg. The bare import resolves through its conditional exports:
+ * Wrangler's bundler picks the `workerd` build and Node (Vitest) picks the
+ * `node` build, so the same code is rasterised for real in tests.
+ * `Resvg.async()` waits for the WASM module before constructing.
+ *
+ * Resolution: resvg's `dpi` option only converts physical units (mm, in, pt);
+ * the SVGs here are sized in CSS px, so output resolution is set with
+ * `fitTo: { mode: 'zoom' }`. One SVG px is 1/96 in, so `dpi` maps to a zoom
+ * of `dpi / 96`.
  */
 
-import { Resvg } from '@cf-wasm/resvg/workerd';
+import { Resvg } from '@cf-wasm/resvg';
 import {
   generateExportKey,
   getMimeType,
@@ -70,6 +76,15 @@ export type BatchPngExportResult =
   | { latex: string; status: 'ok'; result: PngExportResult }
   | { latex: string; status: 'error'; error: string };
 
+/** Intrinsic size of an SVG in CSS px. */
+export interface SvgSize {
+  width: number;
+  height: number;
+}
+
+/** Chooses the zoom (output px per SVG px) from the SVG's intrinsic size. */
+export type RasterScale = (intrinsic: SvgSize) => number;
+
 /**
  * Result from a raw SVG → PNG conversion (no R2 upload).
  */
@@ -80,6 +95,34 @@ export interface PngConversionResult {
   width: number;
   /** Height in pixels. */
   height: number;
+  /** Intrinsic SVG width in CSS px. */
+  intrinsicWidth: number;
+  /** Intrinsic SVG height in CSS px. */
+  intrinsicHeight: number;
+  /** Effective resolution: output pixels per inch, one SVG px being 1/96 in. */
+  dpi: number;
+}
+
+/** CSS reference resolution: one SVG px is 1/96 in. */
+export const CSS_PX_PER_INCH = 96;
+
+/**
+ * Scale for PNG exports: fit the requested `width` and/or `height` box in
+ * pixels (aspect ratio preserved) when given, otherwise render at `dpi`.
+ */
+export function pngRasterScale(options: {
+  dpi: number;
+  width?: number | undefined;
+  height?: number | undefined;
+}): RasterScale {
+  const { dpi, width, height } = options;
+  return (intrinsic) => {
+    const fits = [
+      ...(width !== undefined ? [width / intrinsic.width] : []),
+      ...(height !== undefined ? [height / intrinsic.height] : []),
+    ];
+    return fits.length > 0 ? Math.min(...fits) : dpi / CSS_PX_PER_INCH;
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -90,7 +133,7 @@ export interface PngConversionResult {
  * Converts a LaTeX expression to PNG and uploads it to R2.
  *
  * Pipeline:
- *   1. Render LaTeX → SVG  via KaTeX (generateSvgFromLatex)
+ *   1. Render LaTeX → SVG  via generateRasterSvgFromLatex (text-based)
  *   2. Rasterise SVG → PNG via resvg WASM
  *   3. Extract pixel dimensions from the rendered image
  *   4. Validate file size against the caller-supplied limit
@@ -113,7 +156,7 @@ export async function exportToPng(
   const { latex, userId, options = {} } = request;
 
   // Resolve defaults
-  const dpi = options.dpi ?? 144; // Retina display
+  const requestedDpi = options.dpi ?? 144; // Retina display
   const transparent = options.transparent ?? false;
   const backgroundColor = transparent ? 'transparent' : (options.backgroundColor ?? '#FFFFFF');
 
@@ -130,9 +173,14 @@ export async function exportToPng(
   const svgString = await generateRasterSvgFromLatex(latex, svgOptions);
 
   // ------------------------------------------------------------------
-  // Step 2 + 3: SVG → PNG and extract dimensions (single render pass)
+  // Step 2 + 3: SVG → PNG at the requested dpi, or fitted to the
+  // requested width/height box (aspect ratio preserved)
   // ------------------------------------------------------------------
-  const { png, width, height } = await convertSvgToPng(svgString, dpi, backgroundColor);
+  const { png, width, height, dpi } = await convertSvgToPng(
+    svgString,
+    backgroundColor,
+    pngRasterScale({ dpi: requestedDpi, width: options.width, height: options.height }),
+  );
 
   // ------------------------------------------------------------------
   // Step 4: Validate size
@@ -168,31 +216,49 @@ export async function exportToPng(
 /**
  * Converts an SVG string to PNG using resvg (WASM).
  *
- * Returns the rasterised bytes together with the rendered pixel dimensions
- * in a single render pass — callers never need a second Resvg instantiation.
+ * The SVG is parsed once to read its intrinsic size, `scale` turns that size
+ * into a zoom factor, and a second instance renders at that zoom. WASM-side
+ * objects are freed once the PNG bytes are copied out.
  *
  * @param svgString       - Complete SVG markup
- * @param dpi             - Rasterisation DPI (e.g. 144 for Retina)
  * @param backgroundColor - Background colour; 'transparent' for alpha channel
- * @returns PNG bytes and rendered dimensions
+ * @param scale           - Zoom (output px per SVG px) for the intrinsic size
+ * @returns PNG bytes, rendered and intrinsic dimensions, and effective dpi
  */
 export async function convertSvgToPng(
   svgString: string,
-  dpi: number,
   backgroundColor: string,
+  scale: RasterScale,
 ): Promise<PngConversionResult> {
-  const resvg = await Resvg.async(encoder.encode(svgString), {
-    dpi,
-    fitTo: { mode: 'original' as const },
+  const svgBytes = encoder.encode(svgString);
+
+  const probe = await Resvg.async(svgBytes);
+  const intrinsic: SvgSize = { width: probe.width, height: probe.height };
+  probe.free();
+
+  const zoom = scale(intrinsic);
+  const resvg = await Resvg.async(svgBytes, {
+    fitTo: { mode: 'zoom', value: zoom },
     ...(backgroundColor !== 'transparent' ? { background: backgroundColor } : {}),
   });
 
-  const rendered = resvg.render();
-  return {
-    png: rendered.asPng(),
-    width: rendered.width,
-    height: rendered.height,
-  };
+  try {
+    const rendered = resvg.render();
+    try {
+      return {
+        png: rendered.asPng(),
+        width: rendered.width,
+        height: rendered.height,
+        intrinsicWidth: intrinsic.width,
+        intrinsicHeight: intrinsic.height,
+        dpi: zoom * CSS_PX_PER_INCH,
+      };
+    } finally {
+      rendered.free();
+    }
+  } finally {
+    resvg.free();
+  }
 }
 
 // ---------------------------------------------------------------------------

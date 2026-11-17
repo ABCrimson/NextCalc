@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight, Filter, Grid3x3, Heart, List, Search } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { getAllTopics, type MathTopic, TopicTag, TopicTagGroup } from '@/components/ui/topic-tag';
-import { cn, debounce, fuzzyMatch } from '@/lib/utils';
+import { cn, fuzzyMatch } from '@/lib/utils';
 import type { Problem, ProblemSortBy, SortDirection } from '@/types/problems';
 
 /**
@@ -95,15 +95,31 @@ export function ProblemBrowser({
   const [sortBy, setSortBy] = useState<ProblemSortBy>('recent');
   const [sortDirection] = useState<SortDirection>('desc');
 
-  // Debounced search
-  const handleSearch = useMemo(
-    () =>
-      debounce((query: string) => {
+  // Debounced search: `searchInput` mirrors the field, `searchQuery` is the applied filter
+  const [searchInput, setSearchInput] = useState('');
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cancelPendingSearch = useCallback(() => {
+    if (searchTimer.current !== null) {
+      clearTimeout(searchTimer.current);
+      searchTimer.current = null;
+    }
+  }, []);
+
+  const handleSearch = useCallback(
+    (query: string) => {
+      setSearchInput(query);
+      cancelPendingSearch();
+      searchTimer.current = setTimeout(() => {
+        searchTimer.current = null;
         setSearchQuery(query);
         setCurrentPage(1); // Reset to first page on search
-      }, 300),
-    [],
+      }, 300);
+    },
+    [cancelPendingSearch],
   );
+
+  useEffect(() => cancelPendingSearch, [cancelPendingSearch]);
 
   // Filter and sort problems
   const filteredProblems = useMemo(() => {
@@ -198,6 +214,8 @@ export function ProblemBrowser({
   };
 
   const clearFilters = () => {
+    cancelPendingSearch();
+    setSearchInput('');
     setSearchQuery('');
     setSelectedTopics([]);
     setSelectedDifficulties([]);
@@ -224,6 +242,7 @@ export function ProblemBrowser({
             type="search"
             placeholder="Search problems..."
             className="pl-10"
+            value={searchInput}
             onChange={(e) => handleSearch(e.target.value)}
             aria-label="Search problems"
           />
@@ -468,6 +487,8 @@ function ProblemCard({
         role="article"
         tabIndex={0}
         onKeyDown={(e) => {
+          // Keys from nested controls (the favourite button) belong to those controls
+          if (e.target !== e.currentTarget) return;
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             onClick();
@@ -520,7 +541,7 @@ function ProblemCard({
               <ProgressRing value={successRate} size={50} strokeWidth={4} showValue />
               <div className="text-xs text-muted-foreground">
                 <div>Success Rate</div>
-                {problem.attempts && <div>{problem.attempts} attempts</div>}
+                {problem.attempts != null && <div>{problem.attempts} attempts</div>}
               </div>
             </div>
           )}

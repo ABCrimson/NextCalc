@@ -29,61 +29,111 @@ export type CompareFn<T> = (a: T, b: T) => number;
 // ============================================================================
 
 /**
+ * Default comparator for number arrays. It throws on anything else, because `a - b` on
+ * non-numbers is NaN and would leave the array silently unsorted.
+ */
+function numericCompare(a: unknown, b: unknown): number {
+  if (typeof a !== 'number' || typeof b !== 'number') {
+    throw new TypeError('quickSort: pass a compareFn to sort values that are not numbers');
+  }
+  return a - b;
+}
+
+/**
  * QuickSort - Divide and Conquer Algorithm
+ *
+ * Median-of-three pivot with a Hoare partition: sorted, reversed and all-equal inputs take
+ * O(n log n) comparisons. The loop recurses only into the smaller side and iterates
+ * over the larger one, so the recursion depth stays O(log n) on every input.
  *
  * Time Complexity:
  * - Best: O(n log n)
  * - Average: O(n log n)
- * - Worst: O(n²) - when pivot is always min/max
+ * - Worst: O(n²) - inputs built to defeat the median-of-three pivot
  *
  * Space Complexity: O(log n) - recursion stack
  *
  * Properties:
  * - Not stable (relative order of equal elements may change)
- * - In-place sorting
+ * - Sorts a copy in place; the input array is not modified
  * - Typically faster than merge sort in practice
+ *
+ * The compare function is optional only for number arrays.
  */
-export function quickSort<T>(
-  arr: ReadonlyArray<T>,
-  compareFn: CompareFn<T> = (a, b) => (a as number) - (b as number),
-): SortResult<T> {
+export function quickSort(
+  arr: ReadonlyArray<number>,
+  compareFn?: CompareFn<number>,
+): SortResult<number>;
+export function quickSort<T>(arr: ReadonlyArray<T>, compareFn: CompareFn<T>): SortResult<T>;
+export function quickSort<T>(arr: ReadonlyArray<T>, compareFn?: CompareFn<T>): SortResult<T> {
+  return quickSortWith(arr, compareFn ?? numericCompare);
+}
+
+function quickSortWith<T>(arr: ReadonlyArray<T>, compareFn: CompareFn<T>): SortResult<T> {
   const startTime = performance.now();
   let comparisons = 0;
   let swaps = 0;
 
   const result = [...arr];
 
-  function partition(low: number, high: number): number {
-    const pivot = result[high]!;
-    let i = low - 1;
+  const compare = (a: T, b: T): number => {
+    comparisons++;
+    return compareFn(a, b);
+  };
 
-    for (let j = low; j < high; j++) {
-      comparisons++;
-      if (compareFn(result[j]!, pivot) <= 0) {
-        i++;
-        const temp = result[i]!;
-        result[i] = result[j]!;
-        result[j] = temp;
-        swaps++;
+  const swap = (i: number, j: number): void => {
+    const temp = result[i]!;
+    result[i] = result[j]!;
+    result[j] = temp;
+    swaps++;
+  };
+
+  /** Median of result[low], result[mid], result[high] by value. */
+  function medianOfThree(low: number, high: number): T {
+    const a = result[low]!;
+    const b = result[low + ((high - low) >> 1)]!;
+    const c = result[high]!;
+    if (compare(a, b) < 0) {
+      if (compare(b, c) < 0) return b;
+      return compare(a, c) < 0 ? c : a;
+    }
+    if (compare(a, c) < 0) return a;
+    return compare(b, c) < 0 ? c : b;
+  }
+
+  /**
+   * Hoare partition of [low, high] around `pivot` (a value taken from the range): returns j with
+   * every element of [low, j] ≤ pivot ≤ every element of [j + 1, high], low ≤ j < high. Both
+   * scans stop on elements equal to the pivot, so runs of equal keys split in the middle.
+   */
+  function partition(low: number, high: number, pivot: T): number {
+    let i = low - 1;
+    let j = high + 1;
+    for (;;) {
+      do i++;
+      while (compare(result[i]!, pivot) < 0);
+      do j--;
+      while (compare(result[j]!, pivot) > 0);
+      if (i >= j) return j;
+      swap(i, j);
+    }
+  }
+
+  function sortRange(low: number, high: number): void {
+    while (low < high) {
+      const split = partition(low, high, medianOfThree(low, high));
+      // Recurse into the smaller side, loop on the larger one.
+      if (split - low < high - split) {
+        sortRange(low, split);
+        low = split + 1;
+      } else {
+        sortRange(split + 1, high);
+        high = split;
       }
     }
-
-    const temp = result[i + 1]!;
-    result[i + 1] = result[high]!;
-    result[high] = temp;
-    swaps++;
-    return i + 1;
   }
 
-  function quickSortRecursive(low: number, high: number): void {
-    if (low < high) {
-      const pi = partition(low, high);
-      quickSortRecursive(low, pi - 1);
-      quickSortRecursive(pi + 1, high);
-    }
-  }
-
-  quickSortRecursive(0, result.length - 1);
+  sortRange(0, result.length - 1);
 
   const endTime = performance.now();
 
@@ -263,7 +313,7 @@ export function compareSortingAlgorithms<T>(
   heapSort: SortResult<T>;
 } {
   return {
-    quickSort: quickSort(arr, compareFn),
+    quickSort: quickSortWith(arr, compareFn ?? numericCompare),
     mergeSort: mergeSort(arr, compareFn),
     heapSort: heapSort(arr, compareFn),
   };

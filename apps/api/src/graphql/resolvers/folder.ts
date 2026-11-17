@@ -4,7 +4,7 @@
  * Handles folder CRUD operations and hierarchical relationships.
  */
 
-import type { Folder } from '@nextcalc/database';
+import type { Folder, User } from '@nextcalc/database';
 import type { GraphQLContext } from '../../lib/context';
 import { requireAuth, requireOwnership } from '../../lib/context';
 import {
@@ -12,8 +12,21 @@ import {
   buildCursorParams,
   type CursorPaginationArgs,
 } from '../../lib/cursor-pagination';
-import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/errors';
+import {
+  ForbiddenError,
+  isUniqueViolation,
+  NotFoundError,
+  ValidationError,
+} from '../../lib/errors';
 import { createFolderSchema, updateFolderSchema, validate } from '../../lib/validation';
+
+/** The error a duplicate name in one location raises. */
+const duplicateNameError = () =>
+  new ValidationError('A folder with this name already exists in this location', 'name');
+
+/** True when the viewer owns the folder or is an admin. */
+const canViewFolder = (viewer: User | null, folder: Pick<Folder, 'userId'>): boolean =>
+  viewer !== null && (viewer.id === folder.userId || viewer.role === 'ADMIN');
 
 export const folderResolvers = {
   Query: {
@@ -132,10 +145,7 @@ export const folderResolvers = {
       });
 
       if (existing) {
-        throw new ValidationError(
-          'A folder with this name already exists in this location',
-          'name',
-        );
+        throw duplicateNameError();
       }
 
       try {
@@ -148,16 +158,11 @@ export const folderResolvers = {
           },
         });
       } catch (error) {
-        // Handle TOCTOU race: unique constraint violation on (userId, name, parentId)
-        if (
-          error instanceof Error &&
-          'code' in error &&
-          (error as { code: string }).code === 'P2002'
-        ) {
-          throw new ValidationError(
-            'A folder with this name already exists in this location',
-            'name',
-          );
+        // A concurrent create can pass the check above; the unique indexes on
+        // (userId, name, parentId) and, for root folders, (userId, name)
+        // reject the second insert.
+        if (isUniqueViolation(error)) {
+          throw duplicateNameError();
         }
         throw error;
       }
@@ -197,18 +202,24 @@ export const folderResolvers = {
           throw new ValidationError('A folder cannot be its own parent', 'parentId');
         }
 
-        // Check if new parent is a descendant of current folder (depth-limited).
+        // The new parent must belong to the folder's owner, as createFolder
+        // requires. A foreign folder reads as missing.
+        const newParent = await context.loaders.folderById.load(input.parentId);
+        if (!newParent || newParent.userId !== folder.userId) {
+          throw new NotFoundError('Folder', input.parentId);
+        }
+
+        // Check if new parent is a descendant of current folder (depth-limited),
+        // walking up from the parent loaded above.
         // Serial DataLoader loads are acceptable here — folder trees are shallow
         // in practice, and this runs only on folder moves (rare mutation path).
         const MAX_DEPTH = 10;
-        let currentId: string | null = input.parentId;
-        for (let depth = 0; depth < MAX_DEPTH && currentId; depth++) {
-          const ancestor = await context.loaders.folderById.load(currentId);
-          if (!ancestor?.parentId) break;
+        let ancestor: Folder | null = newParent;
+        for (let depth = 0; depth < MAX_DEPTH && ancestor?.parentId; depth++) {
           if (ancestor.parentId === args.id) {
             throw new ValidationError('Cannot move folder to a descendant', 'parentId');
           }
-          currentId = ancestor.parentId;
+          ancestor = await context.loaders.folderById.load(ancestor.parentId);
         }
       }
 
@@ -224,21 +235,26 @@ export const folderResolvers = {
         });
 
         if (existing) {
-          throw new ValidationError(
-            'A folder with this name already exists in this location',
-            'name',
-          );
+          throw duplicateNameError();
         }
       }
 
-      return context.prisma.folder.update({
-        where: { id: args.id },
-        data: {
-          ...(input.name !== undefined ? { name: input.name } : {}),
-          ...(input.description !== undefined ? { description: input.description } : {}),
-          ...(input.parentId !== undefined ? { parentId: input.parentId } : {}),
-        },
-      });
+      try {
+        return await context.prisma.folder.update({
+          where: { id: args.id },
+          data: {
+            ...(input.name !== undefined ? { name: input.name } : {}),
+            ...(input.description !== undefined ? { description: input.description } : {}),
+            ...(input.parentId !== undefined ? { parentId: input.parentId } : {}),
+          },
+        });
+      } catch (error) {
+        // A concurrent rename or move can pass the check above.
+        if (isUniqueViolation(error)) {
+          throw duplicateNameError();
+        }
+        throw error;
+      }
     },
 
     /**
@@ -288,6 +304,13 @@ export const folderResolvers = {
     },
   },
 
+  /**
+   * Field resolvers re-check folder ownership on every edge. A folder is
+   * private to its owner (and admins); the checks keep a folder reached by
+   * any path from exposing its contents, and keep rows that another user
+   * placed under it (parent or folderId pointing at a foreign folder) out of
+   * the owner's view.
+   */
   Folder: {
     /**
      * Resolve folder owner (batched via DataLoader)
@@ -297,25 +320,34 @@ export const folderResolvers = {
     },
 
     /**
-     * Resolve parent folder (batched via DataLoader)
+     * Resolve parent folder (batched via DataLoader); null unless the viewer
+     * may see the parent.
      */
     parent: async (parent: Folder, _args: unknown, context: GraphQLContext) => {
-      if (!parent.parentId) return null;
-      return context.loaders.folderById.load(parent.parentId);
+      if (!parent.parentId || !canViewFolder(context.user, parent)) return null;
+      const folder = await context.loaders.folderById.load(parent.parentId);
+      return folder && canViewFolder(context.user, folder) ? folder : null;
     },
 
     /**
-     * Resolve child folders (batched via DataLoader)
+     * Resolve child folders (batched via DataLoader): only children owned by
+     * this folder's owner, and only for a viewer who may see this folder.
      */
     children: async (parent: Folder, _args: unknown, context: GraphQLContext) => {
-      return context.loaders.childFoldersByParentId.load(parent.id);
+      if (!canViewFolder(context.user, parent)) return [];
+      const children = await context.loaders.childFoldersByParentId.load(parent.id);
+      return children.filter((child) => child.userId === parent.userId);
     },
 
     /**
-     * Resolve worksheets in folder (batched via DataLoader)
+     * Resolve worksheets in folder (batched via DataLoader): only worksheets
+     * owned by this folder's owner, and only for a viewer who may see this
+     * folder.
      */
     worksheets: async (parent: Folder, _args: unknown, context: GraphQLContext) => {
-      return context.loaders.worksheetsByFolderId.load(parent.id);
+      if (!canViewFolder(context.user, parent)) return [];
+      const worksheets = await context.loaders.worksheetsByFolderId.load(parent.id);
+      return worksheets.filter((worksheet) => worksheet.userId === parent.userId);
     },
   },
 };

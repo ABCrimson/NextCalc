@@ -1,9 +1,11 @@
 /**
  * Problems Browser Page — Server Component
  *
- * Fetches real problems from the database via ProblemManager.getProblems(),
- * maps the Prisma Problem shape to the UI Problem type, then delegates
- * all animated, interactive rendering to ProblemsPageClient.
+ * Fetches one page of problems (`?page=`, PROBLEMS_PAGE_SIZE rows) via
+ * ProblemManager.getProblems() and the catalogue-wide counts via
+ * ProblemManager.getCatalogueStats(), maps the Prisma Problem shape to the UI
+ * Problem type, then delegates all animated, interactive rendering to
+ * ProblemsPageClient. Page links follow when the catalogue spans more pages.
  *
  * Per-user fields (status, isFavorite, successRate, averageTime) are OMITTED
  * because they require an authenticated session context not available here;
@@ -11,12 +13,15 @@
  * ProblemBrowser with appropriate fallbacks.
  */
 
+import { getTranslations } from 'next-intl/server';
 import type { DifficultyLevel } from '@/components/ui/difficulty-badge';
 import type { MathTopic } from '@/components/ui/topic-tag';
 import { getAllTopics } from '@/components/ui/topic-tag';
+import { Link } from '@/i18n/navigation';
 import { ProblemManager } from '@/lib/cms/problem-manager';
 import type { Problem } from '@/types/problems';
 import ProblemsPageClient from './problems-page-client';
+import { PROBLEMS_PAGE_SIZE, parsePage } from './problems-pagination';
 
 // ---------------------------------------------------------------------------
 // Difficulty enum mapping: Prisma SCREAMING_SNAKE_CASE → UI lowercase
@@ -82,15 +87,36 @@ function mapTopicsToMathTopics(
 }
 
 // ---------------------------------------------------------------------------
-// Error / empty state
+// Pagination
 // ---------------------------------------------------------------------------
 
-function ProblemsError({ message }: { message: string }) {
+interface ProblemsPaginationProps {
+  page: number;
+  totalPages: number;
+  labels: { nav: string; status: string; previous: string; next: string };
+}
+
+function ProblemsPagination({ page, totalPages, labels }: ProblemsPaginationProps) {
+  const linkClass =
+    'rounded-md border border-border px-3 py-1.5 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+
   return (
-    <div className="container mx-auto py-20 px-4 text-center">
-      <h1 className="text-2xl font-semibold text-foreground mb-3">Unable to load problems</h1>
-      <p className="text-muted-foreground">{message}</p>
-    </div>
+    <nav
+      aria-label={labels.nav}
+      className="container mx-auto flex items-center justify-center gap-4 px-4 pb-16 text-sm"
+    >
+      {page > 1 && (
+        <Link href={`/problems?page=${page - 1}`} className={linkClass}>
+          {labels.previous}
+        </Link>
+      )}
+      <span className="text-muted-foreground tabular-nums">{labels.status}</span>
+      {page < totalPages && (
+        <Link href={`/problems?page=${page + 1}`} className={linkClass}>
+          {labels.next}
+        </Link>
+      )}
+    </nav>
   );
 }
 
@@ -98,19 +124,28 @@ function ProblemsError({ message }: { message: string }) {
 // Page
 // ---------------------------------------------------------------------------
 
-export default async function ProblemsPage() {
-  // Fetch real problems from the database
-  let result: Awaited<ReturnType<typeof ProblemManager.getProblems>>;
+/**
+ * A database failure is not caught here: it reaches `[locale]/error.tsx`,
+ * which shows a translated message and never the driver's error text.
+ */
+export default async function ProblemsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const page = parsePage((await searchParams)['page']);
 
-  try {
-    result = await ProblemManager.getProblems({});
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : 'An unexpected error occurred. Please try again later.';
-    return <ProblemsError message={message} />;
-  }
+  const [result, stats, t, tCommon] = await Promise.all([
+    ProblemManager.getProblems({
+      limit: PROBLEMS_PAGE_SIZE,
+      offset: (page - 1) * PROBLEMS_PAGE_SIZE,
+    }),
+    ProblemManager.getCatalogueStats(),
+    getTranslations('problems'),
+    getTranslations('common'),
+  ]);
 
-  const { problems: rawProblems, total } = result;
+  const { problems: rawProblems, totalPages } = result;
 
   // Pre-compute the valid MathTopic set once for O(1) slug lookups
   const validTopics: ReadonlySet<string> = new Set(getAllTopics());
@@ -141,23 +176,21 @@ export default async function ProblemsPage() {
     };
   });
 
-  // Compute real stats from the fetched data
-  const distinctTopics = new Set<string>();
-  const distinctDifficulties = new Set<string>();
-
-  for (const p of rawProblems) {
-    distinctDifficulties.add(p.difficulty);
-    for (const { topic } of p.topics) {
-      // Count DB topic IDs, not UI MathTopic strings, for accuracy
-      distinctTopics.add(topic.id);
-    }
-  }
-
-  const stats = {
-    problems: total,
-    topics: distinctTopics.size,
-    difficulties: distinctDifficulties.size,
-  };
-
-  return <ProblemsPageClient problems={problems} stats={stats} />;
+  return (
+    <>
+      <ProblemsPageClient problems={problems} stats={stats} />
+      {totalPages > 1 && (
+        <ProblemsPagination
+          page={page}
+          totalPages={totalPages}
+          labels={{
+            nav: t('pagination'),
+            status: t('pageStatus', { page, total: totalPages }),
+            previous: tCommon('previous'),
+            next: tCommon('next'),
+          }}
+        />
+      )}
+    </>
+  );
 }

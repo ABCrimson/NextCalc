@@ -15,6 +15,46 @@ import { z } from 'zod';
 import { prisma } from '../prisma';
 
 // ============================================================================
+// Single-problem projections
+// ============================================================================
+
+/** Relations every single-problem read loads. */
+const PROBLEM_DETAIL_INCLUDE = {
+  topics: { include: { topic: true } },
+  examples: { orderBy: { order: 'asc' } },
+} satisfies Prisma.ProblemInclude;
+
+/** Attempt and favorite counts shown on a problem's page. */
+const PROBLEM_COUNTS_INCLUDE = {
+  _count: { select: { attempts: true, favorites: true } },
+} satisfies Prisma.ProblemInclude;
+
+/**
+ * Public projection. The answer key stays on the server: hints carry only
+ * their order and cost (the requestHint action serves their content to
+ * signed-in users), test cases only their visible inputs, and the worked
+ * solution is omitted. Answers are graded server-side by submitAnswer.
+ */
+const PUBLIC_PROBLEM_OMIT = { solution: true, solutionCode: true } satisfies Prisma.ProblemOmit;
+
+const PUBLIC_PROBLEM_INCLUDE = {
+  ...PROBLEM_DETAIL_INCLUDE,
+  hints: { select: { id: true, order: true, pointCost: true }, orderBy: { order: 'asc' } },
+  testCases: {
+    where: { isHidden: false },
+    select: { id: true, input: true, order: true },
+    orderBy: { order: 'asc' },
+  },
+} satisfies Prisma.ProblemInclude;
+
+/** Admin projection: every hint, every test case (hidden ones included) and the solution. */
+const ADMIN_PROBLEM_INCLUDE = {
+  ...PROBLEM_DETAIL_INCLUDE,
+  hints: { orderBy: { order: 'asc' } },
+  testCases: { orderBy: { order: 'asc' } },
+} satisfies Prisma.ProblemInclude;
+
+// ============================================================================
 // Validation Schemas (Zod)
 // ============================================================================
 
@@ -256,73 +296,66 @@ export const ProblemManager = {
   },
 
   /**
-   * Get a single problem by slug
+   * Catalogue-wide counts for the problems browser: live problems, the topics
+   * they are tagged with, and the difficulty levels in use.
    */
-  async getProblemBySlug(slug: string, includeHidden = false) {
-    const problem = await prisma.problem.findUnique({
-      where: { slug },
-      include: {
-        topics: {
-          include: {
-            topic: true,
-          },
-        },
-        hints: {
-          orderBy: { order: 'asc' },
-        },
-        testCases: {
-          where: includeHidden ? {} : { isHidden: false },
-          orderBy: { order: 'asc' },
-        },
-        examples: {
-          orderBy: { order: 'asc' },
-        },
-        _count: {
-          select: {
-            attempts: true,
-            favorites: true,
-          },
-        },
-      },
-    });
+  async getCatalogueStats(): Promise<{ problems: number; topics: number; difficulties: number }> {
+    const live = { deletedAt: null } satisfies Prisma.ProblemWhereInput;
+    const [problems, topics, difficulties] = await Promise.all([
+      prisma.problem.count({ where: live }),
+      prisma.topic.count({ where: { problems: { some: { problem: live } } } }),
+      prisma.problem.groupBy({ by: ['difficulty'], where: live }),
+    ]);
+    return { problems, topics, difficulties: difficulties.length };
+  },
+
+  /**
+   * Get a single problem by slug. The public projection (the default) leaves
+   * the answer key out; `includeAnswerKey` (admins) loads all of it.
+   */
+  async getProblemBySlug(slug: string, includeAnswerKey = false) {
+    const problem = includeAnswerKey
+      ? await prisma.problem.findUnique({
+          where: { slug },
+          include: { ...ADMIN_PROBLEM_INCLUDE, ...PROBLEM_COUNTS_INCLUDE },
+        })
+      : await prisma.problem.findUnique({
+          where: { slug },
+          omit: PUBLIC_PROBLEM_OMIT,
+          include: { ...PUBLIC_PROBLEM_INCLUDE, ...PROBLEM_COUNTS_INCLUDE },
+        });
 
     if (!problem || problem.deletedAt) {
       return null;
     }
 
-    // Increment popularity counter
-    await prisma.problem.update({
-      where: { id: problem.id },
-      data: { popularity: { increment: 1 } },
-    });
-
     return problem;
   },
 
   /**
-   * Get a problem by ID
+   * Counts one public view of a problem. Reads never write: callers record a
+   * view explicitly (the problem API does it in `after()`, once the response
+   * is sent), so admin reads and re-renders leave popularity untouched.
    */
-  async getProblemById(id: string, includeHidden = false) {
-    const problem = await prisma.problem.findUnique({
+  async recordProblemView(id: string): Promise<void> {
+    await prisma.problem.update({
       where: { id },
-      include: {
-        topics: {
-          include: {
-            topic: true,
-          },
-        },
-        hints: {
-          orderBy: { order: 'asc' },
-        },
-        testCases: {
-          where: includeHidden ? {} : { isHidden: false },
-          orderBy: { order: 'asc' },
-        },
-        examples: {
-          orderBy: { order: 'asc' },
-        },
-      },
+      data: { popularity: { increment: 1 } },
+      select: { id: true },
     });
+  },
+
+  /**
+   * Get a problem by ID, with the same projection rules as getProblemBySlug.
+   */
+  async getProblemById(id: string, includeAnswerKey = false) {
+    const problem = includeAnswerKey
+      ? await prisma.problem.findUnique({ where: { id }, include: ADMIN_PROBLEM_INCLUDE })
+      : await prisma.problem.findUnique({
+          where: { id },
+          omit: PUBLIC_PROBLEM_OMIT,
+          include: PUBLIC_PROBLEM_INCLUDE,
+        });
 
     if (!problem || problem.deletedAt) {
       return null;

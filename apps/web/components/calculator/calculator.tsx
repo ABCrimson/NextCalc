@@ -4,7 +4,7 @@ import type { CalculatorAction } from '@nextcalc/types';
 import { BarChart3, Sigma } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useEffect, useEffectEvent, useOptimistic, useRef, useTransition } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Link } from '@/i18n/navigation';
 import { parseShareParams } from '@/lib/share';
@@ -12,7 +12,9 @@ import {
   useCalculatorAngleMode,
   useCalculatorDispatch,
   useCalculatorMemory,
+  useCalculatorSetExpression,
   useCalculatorState,
+  useCalculatorStatus,
 } from '@/lib/stores/calculator-store';
 import { Display } from './display';
 import { History } from './history';
@@ -21,20 +23,13 @@ import { ShortcutsModal } from './shortcuts-modal';
 
 export function Calculator() {
   const t = useTranslations('calc');
-  // React 19: useTransition for non-blocking state updates
-  const [isPending, startTransition] = useTransition();
-
   // Performance-optimized selectors (prevents unnecessary re-renders)
   const state = useCalculatorState();
+  const status = useCalculatorStatus();
   const dispatch = useCalculatorDispatch();
+  const setExpression = useCalculatorSetExpression();
   const angleMode = useCalculatorAngleMode();
   const memory = useCalculatorMemory();
-
-  // React 19: useOptimistic for instant feedback before async calculation completes
-  const [optimisticResult, setOptimisticResult] = useOptimistic(
-    state.result,
-    (_currentResult, newResult: string | number | null) => newResult,
-  );
 
   // -------------------------------------------------------------------------
   // URL share param restoration
@@ -48,10 +43,11 @@ export function Calculator() {
   const searchParams = useSearchParams();
   const hasRestoredRef = useRef(false);
 
-  // React 19.3 Effect Event: the share-param restore reads `searchParams` and
-  // `dispatch` non-reactively, so the mount Effect below keeps a genuinely empty
-  // dependency list with no suppression. Reading the initial URL once is exactly
-  // an "effect event" — latest values, not a reactive trigger.
+  // React 19.3 Effect Event: the share-param restore reads `searchParams`,
+  // `dispatch` and `setExpression` non-reactively, so the mount Effect below
+  // keeps a genuinely empty dependency list with no suppression. Reading the
+  // initial URL once is exactly an "effect event" — latest values, not a
+  // reactive trigger.
   const restoreFromShareParams = useEffectEvent(() => {
     // Only restore once per mount (guard against React 19 Strict Mode double-invoke)
     if (hasRestoredRef.current) return;
@@ -67,44 +63,35 @@ export function Calculator() {
     // is structurally identical to the SET_MODE payload — no cast needed.
     if (data.mode !== undefined) {
       const mode = data.mode; // narrowed to 'exact' | 'approximate'
-      startTransition(() => {
-        dispatch({ type: 'SET_MODE', payload: mode });
-      });
+      void dispatch({ type: 'SET_MODE', payload: mode });
     }
 
     // Restore angle mode — ShareAngleMode ('deg' | 'rad') === AngleMode.
     if (data.angle !== undefined) {
       const angle = data.angle; // narrowed to 'deg' | 'rad'
-      startTransition(() => {
-        dispatch({ type: 'SET_ANGLE_MODE', payload: angle });
-      });
+      void dispatch({ type: 'SET_ANGLE_MODE', payload: angle });
     }
 
     // If a pre-computed result was shared, restore it via LOAD_HISTORY so the
     // display shows the expression + result without re-evaluating.
     if (data.result !== undefined) {
       const sharedResult = data.result; // narrowed to string
-      startTransition(() => {
-        dispatch({
-          type: 'LOAD_HISTORY',
-          payload: {
-            id: 'shared',
-            expression: data.expression,
-            result: sharedResult,
-            timestamp: Date.now(),
-          },
-        });
+      void dispatch({
+        type: 'LOAD_HISTORY',
+        payload: {
+          id: 'shared',
+          expression: data.expression,
+          result: sharedResult,
+          timestamp: Date.now(),
+        },
       });
       return;
     }
 
-    // Otherwise just restore the expression so the user can interact with it
+    // Otherwise restore the whole expression in one update so the user can
+    // interact with it.
     if (data.expression) {
-      startTransition(() => {
-        for (const char of data.expression) {
-          dispatch({ type: 'BUTTON_CLICK', payload: char });
-        }
-      });
+      setExpression(data.expression);
     }
   });
 
@@ -114,30 +101,21 @@ export function Calculator() {
   }, []);
 
   const handleInput = (action: CalculatorAction) => {
-    // Wrap all state updates in startTransition (React 19 best practice)
-    startTransition(() => {
-      // Show immediate optimistic feedback for evaluation
-      if (
-        action.type === 'EVALUATE' ||
-        (action.type === 'KEY_PRESS' && action.payload === 'Enter')
-      ) {
-        setOptimisticResult('Calculating...');
-      }
-
-      dispatch(action);
-    });
+    void dispatch(action);
   };
 
   return (
     <div className="max-w-3xl mx-auto space-y-6 p-6">
       <Display
         expression={state.current}
-        result={optimisticResult}
-        isPending={isPending}
+        // Display reads the 'Error' result as its failure marker; the store keeps the
+        // failure in `status`, so the marker exists only at this boundary.
+        result={status === 'error' ? 'Error' : state.result}
+        isPending={status === 'evaluating'}
         mode={state.mode}
         angle={state.angleMode}
       />
-      <Keyboard onInput={handleInput} disabled={isPending} angleMode={angleMode} memory={memory} />
+      <Keyboard onInput={handleInput} angleMode={angleMode} memory={memory} />
 
       {/* Quick Actions */}
       <div className="flex gap-3 justify-center">
@@ -167,9 +145,7 @@ export function Calculator() {
       <History
         entries={state.history}
         onSelect={(entry) => {
-          startTransition(() => {
-            dispatch({ type: 'LOAD_HISTORY', payload: entry });
-          });
+          void dispatch({ type: 'LOAD_HISTORY', payload: entry });
         }}
       />
 

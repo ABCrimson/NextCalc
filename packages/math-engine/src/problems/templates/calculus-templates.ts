@@ -3,11 +3,8 @@
  *
  * Templates for generating calculus problems:
  * - Derivatives (power rule, product rule, chain rule)
- * - Integrals (u-substitution, by parts)
- * - Limits
- * - Optimization
- * - Related rates
- * - Area and volume
+ * - Integrals (indefinite and definite, power rule)
+ * - Limits (direct substitution)
  */
 
 import { createTemplate, narrow, type ProblemTemplate } from './template-engine';
@@ -212,7 +209,7 @@ export const integralPowerRuleTemplate = createTemplate({
   ],
   commonMistakes: [
     (_params, answer) => {
-      if (!answer.includes('C') && !answer.includes('+')) {
+      if (!/\+\s*[Cc]\s*$/.test(answer.trim())) {
         return {
           incorrectAnswer: answer,
           explanation: 'Missing constant of integration',
@@ -227,12 +224,13 @@ export const integralPowerRuleTemplate = createTemplate({
   learningObjectives: ['Apply power rule for integration'],
   canonical: (params) => {
     const { a, n } = narrow<{ a: number; n: number }>(params);
-    // Antiderivative without +C — the grader strips a trailing "+ C"
-    // from student input before checking equivalence.
+    // Antiderivative without +C; allowConstantOfIntegration lets the grader
+    // strip a trailing "+ C" from student input before checking equivalence.
     return {
       kind: 'expression',
       expression: `(${a}/${n + 1})*x^${n + 1}`,
       variable: 'x',
+      allowConstantOfIntegration: true,
     };
   },
 });

@@ -3,7 +3,7 @@
 import { type ShorResult, shorAlgorithm } from '@nextcalc/math-engine';
 import { Activity, ChevronRight, Cpu, Info, Pause, Play, RotateCcw, X, Zap } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -147,10 +147,31 @@ function applyGate(state: QuantumState, gate: QuantumGate): QuantumState {
       return applyPauliX(state, gate.qubit);
     case 'CNOT':
       return applyCNOT(state, gate.control, gate.target);
-    default:
-      return state;
+    default: {
+      const unsupported: never = gate;
+      return unsupported;
+    }
   }
 }
+
+/** Projects the register onto the measured basis state; the lone survivor has amplitude 1. */
+function collapseState(state: QuantumState, outcome: string): QuantumState {
+  const index = state.basis.indexOf(outcome);
+  if (index === -1) return state;
+  const amplitudes = state.amplitudes.map((_, i) =>
+    i === index ? createAmplitude(1, 0) : createAmplitude(0, 0),
+  );
+  return { ...state, amplitudes };
+}
+
+/** Odd composites the Shor demo can factor; primes have no non-trivial factors. */
+const SHOR_COMPOSITES: ReadonlyArray<number> = Array.from(
+  { length: 46 },
+  (_, i) => 9 + 2 * i,
+).filter((n) => {
+  for (let d = 3; d * d <= n; d += 2) if (n % d === 0) return true;
+  return false;
+});
 
 function measureState(state: QuantumState): {
   result: string;
@@ -256,6 +277,44 @@ function GateBox({
         />
       )}
     </m.div>
+  );
+}
+
+/** Gate box edge length (Tailwind size-12) and the pitch of one qubit row (60px row + 4px gap). */
+const GATE_SIZE = 48;
+const ROW_PITCH = 64;
+
+/**
+ * Vertical line joining a CNOT's control to its target. It is positioned inside the control
+ * gate's own cell, so it stays on the gate's column whatever width the wires grow to; the
+ * row pitch is fixed, so the span in rows maps to a fixed pixel length.
+ */
+function CnotConnector({
+  span,
+  isActive,
+  isExecuted,
+}: {
+  span: number;
+  isActive: boolean;
+  isExecuted: boolean;
+}) {
+  const length = Math.abs(span) * ROW_PITCH;
+  return (
+    <div
+      data-cnot-connector=""
+      aria-hidden="true"
+      style={{
+        position: 'absolute',
+        left: GATE_SIZE / 2 - 1,
+        top: span > 0 ? '50%' : `calc(50% - ${length}px)`,
+        width: 2,
+        height: length,
+        background: isActive ? '#3dc98a' : isExecuted ? '#1e1e30' : 'rgba(80,60,160,0.4)',
+        boxShadow: isActive ? '0 0 8px oklch(0.7461 0.1504 159.35 / 0.65)' : 'none',
+        transition: 'background 0.3s',
+        zIndex: 0,
+      }}
+    />
   );
 }
 
@@ -373,12 +432,15 @@ export function QuantumSimulator({
   const [shorExecuting, setShorExecuting] = useState<boolean>(false);
   const [shorCurrentStep, setShorCurrentStep] = useState<number>(-1);
 
-  useEffect(() => {
-    setQuantumState(initializeQuantumState(numQubits));
-    setCircuit([]);
+  // Every width change installs a fresh |0…0⟩ register together with its circuit,
+  // in the same handler: an effect on numQubits would run after loadPreset and wipe it.
+  const loadRegister = useCallback((qubits: number, gates: ReadonlyArray<QuantumGate>) => {
+    setNumQubits(qubits);
+    setQuantumState(initializeQuantumState(qubits));
+    setCircuit(gates);
     setCurrentGateIdx(-1);
     setMeasureResult(null);
-  }, [numQubits]);
+  }, []);
 
   const addGate = useCallback((gate: QuantumGate) => {
     setCircuit((prev) => [...prev, gate]);
@@ -416,18 +478,20 @@ export function QuantumSimulator({
 
   const measure = useCallback(() => {
     const result = measureState(quantumState);
+    // Measurement is projective: the register stays in the observed basis state.
+    setQuantumState(collapseState(quantumState, result.result));
     setMeasureResult(result);
     onMeasurement?.(result.result, result.probabilities);
   }, [quantumState, onMeasurement]);
 
-  const loadPreset = useCallback((name: string) => {
-    const preset = PRESET_CIRCUITS[name];
-    if (!preset) return;
-    setNumQubits(preset.numQubits);
-    setCircuit([...preset.gates]);
-    setCurrentGateIdx(-1);
-    setMeasureResult(null);
-  }, []);
+  const loadPreset = useCallback(
+    (name: string) => {
+      const preset = PRESET_CIRCUITS[name];
+      if (!preset) return;
+      loadRegister(preset.numQubits, [...preset.gates]);
+    },
+    [loadRegister],
+  );
 
   const reset = useCallback(() => {
     setQuantumState(initializeQuantumState(numQubits));
@@ -445,8 +509,10 @@ export function QuantumSimulator({
         return `X(q${gate.qubit})`;
       case 'CNOT':
         return `CNOT(q${gate.control}\u2192q${gate.target})`;
-      default:
-        return 'Unknown';
+      default: {
+        const unsupported: never = gate;
+        return unsupported;
+      }
     }
   }, []);
 
@@ -487,9 +553,6 @@ export function QuantumSimulator({
       numNonZero: probs.filter((p) => p > 1e-10).length,
     };
   }, [quantumState]);
-
-  /* Gate column width for CNOT connector estimation */
-  const GW = 48;
 
   return (
     <div className={cn('w-full max-w-7xl mx-auto space-y-6', className)}>
@@ -661,7 +724,18 @@ export function QuantumSimulator({
                             else if (gate.type === 'CNOT' && gate.target === qi) gk = 'TARGET';
 
                             return (
-                              <div key={gi} className="flex items-center">
+                              <div
+                                key={gi}
+                                className="relative flex items-center"
+                                data-gate-index={gi}
+                              >
+                                {gate.type === 'CNOT' && gate.control === qi && (
+                                  <CnotConnector
+                                    span={gate.target - gate.control}
+                                    isActive={isActive}
+                                    isExecuted={isExecuted}
+                                  />
+                                )}
                                 {gk ? (
                                   <GateBox
                                     gateKey={gk}
@@ -673,7 +747,7 @@ export function QuantumSimulator({
                                   /* Wire pass-through */
                                   <div
                                     style={{
-                                      width: GW,
+                                      width: GATE_SIZE,
                                       height: 2,
                                       background: isActive
                                         ? '#6d5ae0'
@@ -691,44 +765,6 @@ export function QuantumSimulator({
                         </div>
                       </div>
                     ))}
-
-                    {/* CNOT vertical connectors */}
-                    {circuit.map((gate, gi) => {
-                      if (gate.type !== 'CNOT') return null;
-                      const isActive = currentGateIndex === gi;
-                      const isExecuted = currentGateIndex > gi;
-
-                      // Estimate x position: label(64) + leadingWire(8) + gi*(gate+wire)
-                      const xPos = 64 + 8 + gi * (GW + 8) + GW / 2;
-                      const rowH = 64; // row height + margin
-                      const cy = gate.control * rowH + rowH / 2;
-                      const ty = gate.target * rowH + rowH / 2;
-                      const minY = Math.min(cy, ty);
-                      const height = Math.abs(cy - ty);
-
-                      return (
-                        <div
-                          key={`cnot-v-${gi}`}
-                          style={{
-                            position: 'absolute',
-                            left: xPos,
-                            top: minY,
-                            width: 2,
-                            height,
-                            background: isActive
-                              ? '#3dc98a'
-                              : isExecuted
-                                ? '#1e1e30'
-                                : 'rgba(80,60,160,0.4)',
-                            boxShadow: isActive
-                              ? '0 0 8px oklch(0.7461 0.1504 159.35 / 0.65)'
-                              : 'none',
-                            transition: 'background 0.3s',
-                            zIndex: 0,
-                          }}
-                        />
-                      );
-                    })}
                   </div>
                 </ScrollArea>
               )}
@@ -810,7 +846,7 @@ export function QuantumSimulator({
                   max={5}
                   step={1}
                   value={[numQubits]}
-                  onValueChange={([v]) => setNumQubits(v ?? 3)}
+                  onValueChange={([v]) => loadRegister(v ?? 3, [])}
                   disabled={isExecuting || circuit.length > 0}
                 />
                 <p className="text-xs text-muted-foreground">
@@ -1119,12 +1155,12 @@ export function QuantumSimulator({
                     </div>
                     <Slider
                       id="shor-number"
-                      min={9}
-                      max={99}
-                      step={2}
-                      value={[shorNumber]}
+                      min={0}
+                      max={SHOR_COMPOSITES.length - 1}
+                      step={1}
+                      value={[Math.max(0, SHOR_COMPOSITES.indexOf(shorNumber))]}
                       onValueChange={([v]) => {
-                        setShorNumber(v ?? 15);
+                        setShorNumber(SHOR_COMPOSITES[v ?? 0] ?? 15);
                         resetShorDemo();
                       }}
                       disabled={shorExecuting}

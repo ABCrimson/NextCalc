@@ -1,16 +1,19 @@
 'use client';
 
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
+import { useTranslations } from 'next-intl';
 import {
+  type KeyboardEvent,
   type PointerEvent,
   useCallback,
   useEffect,
+  useEffectEvent,
+  useId,
   useMemo,
   useRef,
   useState,
-  type WheelEvent,
 } from 'react';
-import type { GraphEdge, GraphNode, NodeId, PageRankScore } from './types';
+import type { PageRankEdge, PageRankNode, PageRankNodeId, PageRankScore } from './types';
 
 /**
  * Configuration for graph renderer
@@ -30,10 +33,6 @@ export interface GraphRendererConfig {
   showLabels: boolean;
   /** Background color */
   backgroundColor: string;
-  /** Node color scheme */
-  nodeColorScheme: 'rank' | 'selection' | 'custom';
-  /** Enable anti-aliasing */
-  antialias: boolean;
   /** Enable zoom limits */
   minZoom: number;
   maxZoom: number;
@@ -44,7 +43,7 @@ export interface GraphRendererConfig {
  */
 export interface GraphInteraction {
   type: 'click' | 'hover' | 'drag' | 'zoom' | 'pan';
-  nodeId?: NodeId;
+  nodeId?: PageRankNodeId;
   position?: { x: number; y: number };
 }
 
@@ -53,19 +52,19 @@ export interface GraphInteraction {
  */
 export interface PageRankGraphRendererProps {
   /** Graph nodes */
-  nodes: ReadonlyArray<GraphNode>;
+  nodes: ReadonlyArray<PageRankNode>;
   /** Graph edges */
-  edges: ReadonlyArray<GraphEdge>;
+  edges: ReadonlyArray<PageRankEdge>;
   /** Currently selected node */
-  selectedNode?: NodeId | null;
+  selectedNode?: PageRankNodeId | null;
   /** Node ranks (for visual scaling) */
-  ranks: Map<NodeId, PageRankScore>;
+  ranks: Map<PageRankNodeId, PageRankScore>;
   /** Renderer configuration */
   config?: Partial<GraphRendererConfig>;
   /** Interaction callback */
   onInteraction?: (interaction: GraphInteraction) => void;
-  /** Node position update callback */
-  onNodePositionUpdate?: (nodeId: NodeId, position: { x: number; y: number }) => void;
+  /** Called once when a drag ends, with the node's final position (layout, not model, changes while dragging). */
+  onNodePositionUpdate?: (nodeId: PageRankNodeId, position: { x: number; y: number }) => void;
   /** Custom CSS class */
   className?: string;
 }
@@ -75,8 +74,11 @@ export interface PageRankGraphRendererProps {
 // ---------------------------------------------------------------------------
 
 class ForceSimulation {
-  private nodes: Map<NodeId, { x: number; y: number; vx: number; vy: number; fixed: boolean }>;
-  private edges: Array<{ source: NodeId; target: NodeId; weight: number }>;
+  private nodes: Map<
+    PageRankNodeId,
+    { x: number; y: number; vx: number; vy: number; fixed: boolean }
+  >;
+  private edges: Array<{ source: PageRankNodeId; target: PageRankNodeId; weight: number }>;
   private width: number;
   private height: number;
 
@@ -87,18 +89,20 @@ class ForceSimulation {
   private readonly centeringForce = 0.003;
 
   constructor(
-    nodes: ReadonlyArray<GraphNode>,
-    edges: ReadonlyArray<GraphEdge>,
+    nodes: ReadonlyArray<PageRankNode>,
+    edges: ReadonlyArray<PageRankEdge>,
     width: number,
     height: number,
+    previous?: ReadonlyMap<PageRankNodeId, { x: number; y: number }>,
   ) {
     this.width = width;
     this.height = height;
+    // Nodes listed in `previous` keep their laid-out position; the rest start at their model position.
     this.nodes = new Map(
-      nodes.map((node) => [
-        node.id,
-        { x: node.position.x, y: node.position.y, vx: 0, vy: 0, fixed: false },
-      ]),
+      nodes.map((node) => {
+        const start = previous?.get(node.id) ?? node.position;
+        return [node.id, { x: start.x, y: start.y, vx: 0, vy: 0, fixed: false }];
+      }),
     );
     this.edges = edges.map((edge) => ({
       source: edge.source,
@@ -107,7 +111,8 @@ class ForceSimulation {
     }));
   }
 
-  tick(): void {
+  /** Advances the layout one step and returns the mean squared node displacement (px²). */
+  tick(): number {
     for (const [, node] of Array.from(this.nodes)) {
       if (!node.fixed) {
         node.vx = 0;
@@ -120,7 +125,6 @@ class ForceSimulation {
     // Repulsion
     for (let i = 0; i < nodeArray.length; i++) {
       const [, node1] = nodeArray[i]!;
-      if (node1.fixed) continue;
       for (let j = i + 1; j < nodeArray.length; j++) {
         const [, node2] = nodeArray[j]!;
         const dx = node2.x - node1.x;
@@ -130,8 +134,11 @@ class ForceSimulation {
         const force = this.repulsionStrength / distSq;
         const fx = (dx / dist) * force;
         const fy = (dy / dist) * force;
-        node1.vx -= fx;
-        node1.vy -= fy;
+        // A pinned node still repels its neighbours; only its own velocity stays untouched.
+        if (!node1.fixed) {
+          node1.vx -= fx;
+          node1.vy -= fy;
+        }
         if (!node2.fixed) {
           node2.vx += fx;
           node2.vy += fy;
@@ -170,8 +177,11 @@ class ForceSimulation {
     }
 
     // Integrate
+    let movement = 0;
     for (const [, node] of Array.from(this.nodes)) {
       if (node.fixed) continue;
+      const startX = node.x;
+      const startY = node.y;
       const maxVel = 8;
       node.vx = Math.max(-maxVel, Math.min(maxVel, node.vx * this.damping));
       node.vy = Math.max(-maxVel, Math.min(maxVel, node.vy * this.damping));
@@ -182,18 +192,21 @@ class ForceSimulation {
       if (node.x > this.width - margin) node.x = this.width - margin;
       if (node.y < margin) node.y = margin;
       if (node.y > this.height - margin) node.y = this.height - margin;
+      // Measured after clamping: a node pressed against the margin is at rest.
+      movement += (node.x - startX) ** 2 + (node.y - startY) ** 2;
     }
+    return this.nodes.size === 0 ? 0 : movement / this.nodes.size;
   }
 
-  getPositions(): Map<NodeId, { x: number; y: number }> {
-    const positions = new Map<NodeId, { x: number; y: number }>();
+  getPositions(): Map<PageRankNodeId, { x: number; y: number }> {
+    const positions = new Map<PageRankNodeId, { x: number; y: number }>();
     for (const [id, node] of Array.from(this.nodes)) {
       positions.set(id, { x: node.x, y: node.y });
     }
     return positions;
   }
 
-  fixNode(nodeId: NodeId, fixed: boolean): void {
+  fixNode(nodeId: PageRankNodeId, fixed: boolean): void {
     const node = this.nodes.get(nodeId);
     if (node) {
       node.fixed = fixed;
@@ -204,7 +217,7 @@ class ForceSimulation {
     }
   }
 
-  setNodePosition(nodeId: NodeId, x: number, y: number): void {
+  setNodePosition(nodeId: PageRankNodeId, x: number, y: number): void {
     const node = this.nodes.get(nodeId);
     if (node) {
       node.x = x;
@@ -213,12 +226,13 @@ class ForceSimulation {
       node.vy = 0;
     }
   }
-
-  setDimensions(width: number, height: number): void {
-    this.width = width;
-    this.height = height;
-  }
 }
+
+/**
+ * Mean squared displacement per frame (px²) below which the layout counts as settled
+ * and the animation loop stops; a drag release or a graph change restarts it.
+ */
+const REST_MOVEMENT = 0.0025;
 
 // ---------------------------------------------------------------------------
 // Color utilities
@@ -251,8 +265,6 @@ const DEFAULT_CONFIG: GraphRendererConfig = {
   edgeOpacity: 0.55,
   showLabels: true,
   backgroundColor: '#0d0f1a',
-  nodeColorScheme: 'rank',
-  antialias: true,
   minZoom: 0.25,
   maxZoom: 4.0,
 };
@@ -276,7 +288,7 @@ const DEFAULT_CONFIG: GraphRendererConfig = {
  * - Pan (drag on background) and zoom (scroll wheel) via viewBox
  * - Crisp text labels at any zoom level
  * - Animated selection ring pulse
- * - requestAnimationFrame-driven physics
+ * - requestAnimationFrame-driven physics that stops once the layout settles
  */
 export function PageRankGraphRenderer({
   nodes,
@@ -289,15 +301,36 @@ export function PageRankGraphRenderer({
   className,
 }: PageRankGraphRendererProps) {
   const prefersReduced = useReducedMotion();
+  const t = useTranslations('algorithms.pageRankGraph');
+  // Ids of defs referenced through url(#...) are document-global: a per-instance prefix keeps
+  // two renderers (or two explorers with the same node ids) from resolving to each other's defs.
+  const uid = useId().replace(/[^A-Za-z0-9_-]/g, '');
+  const ids = useMemo(
+    () => ({
+      glow: `${uid}-glow`,
+      selectionGlow: `${uid}-selection-glow`,
+      edgeGlow: `${uid}-edge-glow`,
+      dotGrid: `${uid}-dot-grid`,
+      nodeFill: (nodeId: PageRankNodeId) => `${uid}-ng-${nodeId}`,
+      nodeHalo: (nodeId: PageRankNodeId) => `${uid}-nh-${nodeId}`,
+      marker: (edgeId: string) => `${uid}-am-${edgeId}`,
+    }),
+    [uid],
+  );
   const config = useMemo(() => ({ ...DEFAULT_CONFIG, ...userConfig }), [userConfig]);
 
   const svgRef = useRef<SVGSVGElement>(null);
   const simulationRef = useRef<ForceSimulation | null>(null);
   const animFrameRef = useRef<number | null>(null);
-  const isMountedRef = useRef(true);
+  const physicsRef = useRef(config.enablePhysics);
+  // The model positions the last simulation was built from; a node keeps its simulated
+  // position only while its model position is unchanged.
+  const modelPositionsRef = useRef(new Map<PageRankNodeId, { x: number; y: number }>());
 
-  // Positions state drives re-renders on each physics tick
-  const [positions, setPositions] = useState<Map<NodeId, { x: number; y: number }>>(new Map());
+  // Positions state drives re-renders on each physics tick and drag move
+  const [positions, setPositions] = useState<Map<PageRankNodeId, { x: number; y: number }>>(
+    new Map(),
+  );
 
   // Camera: viewBox offset + zoom
   const [camera, setCamera] = useState({ x: 0, y: 0, zoom: 1.0 });
@@ -306,49 +339,72 @@ export function PageRankGraphRenderer({
 
   // Drag state (refs to avoid stale closures)
   const isDraggingRef = useRef(false);
-  const draggedNodeRef = useRef<NodeId | null>(null);
+  const draggedNodeRef = useRef<PageRankNodeId | null>(null);
+  const dragMovedRef = useRef(false);
   const isPanningRef = useRef(false);
   const lastPointerRef = useRef({ x: 0, y: 0 });
 
   // Hover state
-  const [hoveredNode, setHoveredNode] = useState<NodeId | null>(null);
+  const [hoveredNode, setHoveredNode] = useState<PageRankNodeId | null>(null);
+
+  // ── Animation loop ──────────────────────────────────────────────────────
+  // Ticks only while the layout moves: it stops below REST_MOVEMENT and restarts on a
+  // graph change, a pointer press or move on a node, a drag release or physics being
+  // switched back on. A pinned node keeps repelling its neighbours.
+  const stopLoop = useCallback(() => {
+    if (animFrameRef.current !== null) {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
+    }
+  }, []);
+
+  const startLoop = useCallback(() => {
+    if (!physicsRef.current || animFrameRef.current !== null) return;
+    const tick = () => {
+      const simulation = simulationRef.current;
+      if (!simulation || !physicsRef.current) {
+        animFrameRef.current = null;
+        return;
+      }
+      const movement = simulation.tick();
+      setPositions(simulation.getPositions());
+      animFrameRef.current = movement > REST_MOVEMENT ? requestAnimationFrame(tick) : null;
+    };
+    animFrameRef.current = requestAnimationFrame(tick);
+  }, []);
 
   // ── Simulation lifecycle ────────────────────────────────────────────────
   useEffect(() => {
     if (nodes.length === 0) return;
-    simulationRef.current = new ForceSimulation(nodes, edges, config.width, config.height);
+    const simulated = simulationRef.current?.getPositions();
+    const previous = new Map<PageRankNodeId, { x: number; y: number }>();
+    for (const node of nodes) {
+      const model = modelPositionsRef.current.get(node.id);
+      const position = simulated?.get(node.id);
+      if (position && model && model.x === node.position.x && model.y === node.position.y) {
+        previous.set(node.id, position);
+      }
+    }
+    simulationRef.current = new ForceSimulation(
+      nodes,
+      edges,
+      config.width,
+      config.height,
+      previous,
+    );
+    modelPositionsRef.current = new Map(nodes.map((n) => [n.id, n.position]));
     // Prime positions immediately
     setPositions(simulationRef.current.getPositions());
-  }, [nodes, edges, config.width, config.height]);
+    startLoop();
+  }, [nodes, edges, config.width, config.height, startLoop]);
 
   useEffect(() => {
-    if (simulationRef.current) {
-      simulationRef.current.setDimensions(config.width, config.height);
-    }
-  }, [config.width, config.height]);
+    physicsRef.current = config.enablePhysics;
+    if (config.enablePhysics) startLoop();
+    else stopLoop();
+  }, [config.enablePhysics, startLoop, stopLoop]);
 
-  // ── Animation loop ──────────────────────────────────────────────────────
-  useEffect(() => {
-    isMountedRef.current = true;
-
-    const tick = () => {
-      if (!isMountedRef.current) return;
-      if (config.enablePhysics && simulationRef.current && !isDraggingRef.current) {
-        simulationRef.current.tick();
-      }
-      if (simulationRef.current) {
-        setPositions(simulationRef.current.getPositions());
-      }
-      animFrameRef.current = requestAnimationFrame(tick);
-    };
-
-    animFrameRef.current = requestAnimationFrame(tick);
-
-    return () => {
-      isMountedRef.current = false;
-      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
-    };
-  }, [config.enablePhysics]);
+  useEffect(() => stopLoop, [stopLoop]);
 
   // ── Derived data ────────────────────────────────────────────────────────
   const maxRank = useMemo(
@@ -402,30 +458,37 @@ export function PageRankGraphRenderer({
       const target = event.target as SVGElement;
       const nodeId = target
         .closest('[data-node-id]')
-        ?.getAttribute('data-node-id') as NodeId | null;
+        ?.getAttribute('data-node-id') as PageRankNodeId | null;
 
       if (nodeId) {
         isDraggingRef.current = true;
+        dragMovedRef.current = false;
         draggedNodeRef.current = nodeId;
         simulationRef.current?.fixNode(nodeId, true);
         onInteraction?.({ type: 'click', nodeId });
         (event.currentTarget as SVGSVGElement).setPointerCapture(event.pointerId);
+        startLoop();
       } else {
         isPanningRef.current = true;
         lastPointerRef.current = { x: event.clientX, y: event.clientY };
         (event.currentTarget as SVGSVGElement).setPointerCapture(event.pointerId);
       }
     },
-    [onInteraction],
+    [onInteraction, startLoop],
   );
 
   const handlePointerMove = useCallback(
     (event: PointerEvent<SVGSVGElement>) => {
       if (isDraggingRef.current && draggedNodeRef.current) {
         const svgPos = pointerToSVG(event.clientX, event.clientY);
-        simulationRef.current?.setNodePosition(draggedNodeRef.current, svgPos.x, svgPos.y);
-        onNodePositionUpdate?.(draggedNodeRef.current, svgPos);
+        const simulation = simulationRef.current;
+        if (simulation) {
+          simulation.setNodePosition(draggedNodeRef.current, svgPos.x, svgPos.y);
+          setPositions(simulation.getPositions());
+        }
+        dragMovedRef.current = true;
         onInteraction?.({ type: 'drag', nodeId: draggedNodeRef.current, position: svgPos });
+        startLoop();
       } else if (isPanningRef.current) {
         const dx = event.clientX - lastPointerRef.current.x;
         const dy = event.clientY - lastPointerRef.current.y;
@@ -438,30 +501,58 @@ export function PageRankGraphRenderer({
         onInteraction?.({ type: 'pan' });
       }
     },
-    [pointerToSVG, onInteraction, onNodePositionUpdate],
+    [pointerToSVG, onInteraction, startLoop],
   );
 
-  const handlePointerUp = useCallback((event: PointerEvent<SVGSVGElement>) => {
-    if (draggedNodeRef.current) {
-      simulationRef.current?.fixNode(draggedNodeRef.current, false);
-    }
-    isDraggingRef.current = false;
-    draggedNodeRef.current = null;
-    isPanningRef.current = false;
-    (event.currentTarget as SVGSVGElement).releasePointerCapture(event.pointerId);
-  }, []);
+  const handlePointerUp = useCallback(
+    (event: PointerEvent<SVGSVGElement>) => {
+      const released = draggedNodeRef.current;
+      if (released) {
+        const simulation = simulationRef.current;
+        simulation?.fixNode(released, false);
+        // The model learns the new position once, not on every pointer move.
+        const finalPosition = simulation?.getPositions().get(released);
+        if (dragMovedRef.current && finalPosition) onNodePositionUpdate?.(released, finalPosition);
+        dragMovedRef.current = false;
+      }
+      isDraggingRef.current = false;
+      draggedNodeRef.current = null;
+      isPanningRef.current = false;
+      (event.currentTarget as SVGSVGElement).releasePointerCapture(event.pointerId);
+      // The neighbours of a released node relax towards it.
+      if (released) startLoop();
+    },
+    [startLoop, onNodePositionUpdate],
+  );
 
-  const handleWheel = useCallback(
-    (event: WheelEvent<SVGSVGElement>) => {
+  const emitZoom = useEffectEvent(() => onInteraction?.({ type: 'zoom' }));
+
+  // React registers `wheel` as a passive listener, which ignores preventDefault and lets the
+  // page scroll while the graph zooms. A native non-passive listener can cancel the scroll.
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       const factor = event.deltaY > 0 ? 0.88 : 1.14;
-      setCamera((prev) => {
-        const newZoom = Math.max(config.minZoom, Math.min(config.maxZoom, prev.zoom * factor));
-        return { ...prev, zoom: newZoom };
-      });
-      onInteraction?.({ type: 'zoom' });
+      setCamera((prev) => ({
+        ...prev,
+        zoom: Math.max(config.minZoom, Math.min(config.maxZoom, prev.zoom * factor)),
+      }));
+      emitZoom();
+    };
+    svg.addEventListener('wheel', onWheel, { passive: false });
+    return () => svg.removeEventListener('wheel', onWheel);
+  }, [config.minZoom, config.maxZoom]);
+
+  const handleNodeKeyDown = useCallback(
+    (event: KeyboardEvent<SVGGElement>, nodeId: PageRankNodeId) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        onInteraction?.({ type: 'click', nodeId });
+      }
     },
-    [config.minZoom, config.maxZoom, onInteraction],
+    [onInteraction],
   );
 
   // ── Render ──────────────────────────────────────────────────────────────
@@ -469,9 +560,125 @@ export function PageRankGraphRenderer({
     () =>
       edges.map((e) => ({
         edge: e,
-        key: `${e.source}-${e.target}`,
+        key: e.id,
       })),
     [edges],
+  );
+
+  // SVG defs (gradients, filters, markers, grid tile) change with the graph and the
+  // ranks, never with positions, so physics frames reuse them.
+  const defs = useMemo(
+    () => (
+      <defs>
+        {/* Bloom glow filter for nodes */}
+        <filter id={ids.glow} x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur" />
+          <feColorMatrix in="blur" type="saturate" values="2.5" result="saturated" />
+          <feMerge>
+            <feMergeNode in="saturated" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+
+        {/* Subtle glow for selected node pulse ring */}
+        <filter id={ids.selectionGlow} x="-80%" y="-80%" width="260%" height="260%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="8" result="blur" />
+          <feColorMatrix in="blur" type="saturate" values="3" result="sat" />
+          <feMerge>
+            <feMergeNode in="sat" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+
+        {/* Edge glow filter */}
+        <filter id={ids.edgeGlow} x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="2" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+
+        {/* Node gradients */}
+        {nodes.map((node) => {
+          const rank = (ranks.get(node.id) as number) ?? 0;
+          const nr = rank / maxRank;
+          const { l, c, h } = rankToOklch(nr);
+          return (
+            <radialGradient
+              key={`ng-${node.id}`}
+              id={ids.nodeFill(node.id)}
+              cx="35%"
+              cy="30%"
+              r="65%"
+            >
+              <stop
+                offset="0%"
+                stopColor={oklchStr(Math.min(l + 0.22, 0.9), Math.min(c + 0.04, 0.35), h)}
+              />
+              <stop offset="55%" stopColor={oklchStr(l, c, h)} />
+              <stop offset="100%" stopColor={oklchStr(Math.max(l - 0.14, 0.15), c, h)} />
+            </radialGradient>
+          );
+        })}
+
+        {/* Node outer glow gradients (used for halo) */}
+        {nodes.map((node) => {
+          const rank = (ranks.get(node.id) as number) ?? 0;
+          const nr = rank / maxRank;
+          const { l, c, h } = rankToOklch(nr);
+          return (
+            <radialGradient
+              key={`nh-${node.id}`}
+              id={ids.nodeHalo(node.id)}
+              cx="50%"
+              cy="50%"
+              r="50%"
+            >
+              <stop offset="0%" stopColor={oklchStr(l + 0.1, c + 0.06, h, 0.35)} />
+              <stop offset="100%" stopColor={oklchStr(l, c, h, 0)} />
+            </radialGradient>
+          );
+        })}
+
+        {/* Edge arrow markers — one per edge colored by source rank */}
+        {edgePairs.map(({ edge, key }) => {
+          const srcRank = (ranks.get(edge.source) as number) ?? 0;
+          const nr = srcRank / maxRank;
+          const { l, c, h } = rankToOklch(nr);
+          return (
+            <marker
+              key={`am-${key}`}
+              id={ids.marker(edge.id)}
+              markerWidth="10"
+              markerHeight="8"
+              refX="9"
+              refY="4"
+              orient="auto"
+              markerUnits="userSpaceOnUse"
+            >
+              <polygon
+                points="0,0.5 10,4 0,7.5"
+                fill={oklchStr(l + 0.15, c, h, config.edgeOpacity + 0.2)}
+              />
+            </marker>
+          );
+        })}
+
+        {/* Dot grid tile: one 40px cell, repeated by the background fill */}
+        <pattern
+          id={ids.dotGrid}
+          x="-20"
+          y="-20"
+          width="40"
+          height="40"
+          patternUnits="userSpaceOnUse"
+        >
+          <circle cx="20" cy="20" r="1" fill="white" />
+        </pattern>
+      </defs>
+    ),
+    [nodes, edgePairs, ranks, maxRank, config.edgeOpacity, ids],
   );
 
   return (
@@ -484,123 +691,38 @@ export function PageRankGraphRenderer({
         touchAction: 'none',
       }}
     >
+      {/* biome-ignore lint/a11y/useSemanticElements: an <svg> cannot be a <fieldset>; role="group" labels the interactive graph */}
       <svg
         ref={svgRef}
         viewBox={viewBox}
         width={config.width}
         height={config.height}
-        role="img"
-        aria-label="PageRank graph — drag to pan, scroll to zoom"
+        role="group"
+        aria-label={t('canvasLabel')}
         style={{
           display: 'block',
           width: '100%',
           height: '100%',
-          cursor: isDraggingRef.current ? 'grabbing' : 'grab',
         }}
+        className="cursor-grab active:cursor-grabbing"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerUp}
-        onWheel={handleWheel}
       >
-        {/* ── SVG Defs: gradients, filters, markers ────────────────────── */}
-        <defs>
-          {/* Bloom glow filter for nodes */}
-          <filter id="pr-glow" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur" />
-            <feColorMatrix in="blur" type="saturate" values="2.5" result="saturated" />
-            <feMerge>
-              <feMergeNode in="saturated" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-
-          {/* Subtle glow for selected node pulse ring */}
-          <filter id="pr-selection-glow" x="-80%" y="-80%" width="260%" height="260%">
-            <feGaussianBlur in="SourceGraphic" stdDeviation="8" result="blur" />
-            <feColorMatrix in="blur" type="saturate" values="3" result="sat" />
-            <feMerge>
-              <feMergeNode in="sat" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-
-          {/* Edge glow filter */}
-          <filter id="pr-edge-glow" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur in="SourceGraphic" stdDeviation="2" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-
-          {/* Node gradients */}
-          {nodes.map((node) => {
-            const rank = (ranks.get(node.id) as number) ?? 0;
-            const nr = rank / maxRank;
-            const { l, c, h } = rankToOklch(nr);
-            return (
-              <radialGradient key={`ng-${node.id}`} id={`ng-${node.id}`} cx="35%" cy="30%" r="65%">
-                <stop
-                  offset="0%"
-                  stopColor={oklchStr(Math.min(l + 0.22, 0.9), Math.min(c + 0.04, 0.35), h)}
-                />
-                <stop offset="55%" stopColor={oklchStr(l, c, h)} />
-                <stop offset="100%" stopColor={oklchStr(Math.max(l - 0.14, 0.15), c, h)} />
-              </radialGradient>
-            );
-          })}
-
-          {/* Node outer glow gradients (used for halo) */}
-          {nodes.map((node) => {
-            const rank = (ranks.get(node.id) as number) ?? 0;
-            const nr = rank / maxRank;
-            const { l, c, h } = rankToOklch(nr);
-            return (
-              <radialGradient key={`nh-${node.id}`} id={`nh-${node.id}`} cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor={oklchStr(l + 0.1, c + 0.06, h, 0.35)} />
-                <stop offset="100%" stopColor={oklchStr(l, c, h, 0)} />
-              </radialGradient>
-            );
-          })}
-
-          {/* Edge arrow markers — one per edge colored by source rank */}
-          {edgePairs.map(({ edge, key }) => {
-            const srcRank = (ranks.get(edge.source) as number) ?? 0;
-            const nr = srcRank / maxRank;
-            const { l, c, h } = rankToOklch(nr);
-            return (
-              <marker
-                key={`am-${key}`}
-                id={`am-${key}`}
-                markerWidth="10"
-                markerHeight="8"
-                refX="9"
-                refY="4"
-                orient="auto"
-                markerUnits="userSpaceOnUse"
-              >
-                <polygon
-                  points="0,0.5 10,4 0,7.5"
-                  fill={oklchStr(l + 0.15, c, h, config.edgeOpacity + 0.2)}
-                />
-              </marker>
-            );
-          })}
-        </defs>
+        {defs}
 
         {/* ── Background grid (subtle) ────────────────────────────────── */}
         <rect x={-5000} y={-5000} width={10000} height={10000} fill={config.backgroundColor} />
         {/* Dot grid */}
-        <g opacity="0.06">
-          {Array.from({ length: 41 }, (_, i) => {
-            const x = (i - 20) * 40;
-            return Array.from({ length: 31 }, (_, j) => {
-              const y = (j - 15) * 40;
-              return <circle key={`dot-${i}-${j}`} cx={x} cy={y} r="1" fill="white" />;
-            });
-          })}
-        </g>
+        <rect
+          x={-820}
+          y={-620}
+          width={1640}
+          height={1240}
+          fill={`url(#${ids.dotGrid})`}
+          opacity="0.06"
+        />
 
         {/* ── Edges ───────────────────────────────────────────────────── */}
         <g>
@@ -639,8 +761,8 @@ export function PageRankGraphRenderer({
                 stroke={oklchStr(l + 0.12, c * 0.8, h, config.edgeOpacity)}
                 strokeWidth="2.5"
                 strokeLinecap="round"
-                markerEnd={`url(#am-${key})`}
-                filter="url(#pr-edge-glow)"
+                markerEnd={`url(#${ids.marker(edge.id)})`}
+                filter={`url(#${ids.edgeGlow})`}
               />
             );
           })}
@@ -663,6 +785,11 @@ export function PageRankGraphRenderer({
               <m.g
                 key={node.id}
                 data-node-id={node.id}
+                role="button"
+                tabIndex={0}
+                aria-label={t('nodeLabel', { label: node.label, rank: rank.toFixed(3) })}
+                aria-pressed={isSelected}
+                onKeyDown={(event) => handleNodeKeyDown(event, node.id)}
                 {...(prefersReduced
                   ? {}
                   : { initial: { scale: 0, opacity: 0 }, exit: { scale: 0, opacity: 0 } })}
@@ -682,7 +809,7 @@ export function PageRankGraphRenderer({
                   cx={pos.x}
                   cy={pos.y}
                   r={radius * 1.8}
-                  fill={`url(#nh-${node.id})`}
+                  fill={`url(#${ids.nodeHalo(node.id)})`}
                   style={{ pointerEvents: 'none' }}
                 />
 
@@ -695,7 +822,7 @@ export function PageRankGraphRenderer({
                     fill="none"
                     stroke={oklchStr(l + 0.25, c + 0.05, h, 0.7)}
                     strokeWidth="3"
-                    filter="url(#pr-selection-glow)"
+                    filter={`url(#${ids.selectionGlow})`}
                     initial={{ r: radius + 4, opacity: 0.9 }}
                     animate={{
                       r: [radius + 6, radius + 12, radius + 6],
@@ -715,10 +842,10 @@ export function PageRankGraphRenderer({
                   cx={pos.x}
                   cy={pos.y}
                   r={isHovered ? radius * 1.06 : radius}
-                  fill={`url(#ng-${node.id})`}
+                  fill={`url(#${ids.nodeFill(node.id)})`}
                   stroke={oklchStr(Math.min(l + 0.28, 0.92), c * 0.9, h, isSelected ? 0.9 : 0.5)}
                   strokeWidth={isSelected ? 2.5 : 1.5}
-                  filter="url(#pr-glow)"
+                  filter={`url(#${ids.glow})`}
                   style={{
                     transition: 'r 0.15s ease-out, stroke-width 0.15s ease-out',
                   }}

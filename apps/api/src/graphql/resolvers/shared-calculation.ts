@@ -10,37 +10,25 @@ import type { GraphQLContext } from '../../lib/context';
 import { ValidationError } from '../../lib/errors';
 import { shareCalculationSchema, validate } from '../../lib/validation';
 
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+const CODE_LENGTH = 8;
+const MAX_INSERT_ATTEMPTS = 5;
+
 /**
  * Generate a cryptographically random 8-character alphanumeric code.
- * Uses a URL-safe alphabet (a-z, A-Z, 0-9) for clean short URLs.
+ * Each character comes from crypto.randomInt, which is uniform over the 62-symbol
+ * alphabet (no modulo bias).
  */
 function generateShortCode(): string {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  const bytes = crypto.randomBytes(8);
   let code = '';
-  for (let i = 0; i < 8; i++) {
-    code += alphabet[(bytes[i] ?? 0) % alphabet.length];
+  for (let i = 0; i < CODE_LENGTH; i++) {
+    code += ALPHABET[crypto.randomInt(ALPHABET.length)];
   }
   return code;
 }
 
-/**
- * Generate a unique short code with collision retry.
- * Retries up to `maxAttempts` times if a collision is detected.
- */
-async function generateUniqueShortCode(
-  prisma: GraphQLContext['prisma'],
-  maxAttempts = 5,
-): Promise<string> {
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const code = generateShortCode();
-    const existing = await prisma.sharedCalculation.findUnique({
-      where: { shortCode: code },
-      select: { id: true },
-    });
-    if (!existing) return code;
-  }
-  throw new ValidationError('Failed to generate a unique share code. Please try again.');
+function isUniqueViolation(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'P2002';
 }
 
 export const sharedCalculationResolvers = {
@@ -108,30 +96,34 @@ export const sharedCalculationResolvers = {
         ...(args.result ? { result: args.result } : {}),
       });
 
-      const shortCode = await generateUniqueShortCode(context.prisma);
-
-      const shared = await context.prisma.sharedCalculation.create({
-        data: {
-          shortCode,
-          latex: input.latex,
-          expression: input.expression,
-          ...(input.title ? { title: input.title } : {}),
-          ...(input.description ? { description: input.description } : {}),
-          ...(input.result ? { result: input.result } : {}),
-          ...(context.user ? { userId: context.user.id } : {}),
-        },
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              image: true,
+      // Insert directly and retry on a unique violation: a lookup first would race.
+      for (let attempt = 0; attempt < MAX_INSERT_ATTEMPTS; attempt++) {
+        try {
+          return await context.prisma.sharedCalculation.create({
+            data: {
+              shortCode: generateShortCode(),
+              latex: input.latex,
+              expression: input.expression,
+              ...(input.title ? { title: input.title } : {}),
+              ...(input.description ? { description: input.description } : {}),
+              ...(input.result ? { result: input.result } : {}),
+              ...(context.user ? { userId: context.user.id } : {}),
             },
-          },
-        },
-      });
-
-      return shared;
+            include: {
+              user: {
+                select: {
+                  id: true,
+                  name: true,
+                  image: true,
+                },
+              },
+            },
+          });
+        } catch (error) {
+          if (!isUniqueViolation(error)) throw error;
+        }
+      }
+      throw new ValidationError('Failed to generate a unique share code. Please try again.');
     },
   },
 };

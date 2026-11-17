@@ -29,7 +29,7 @@ export interface GraphQLContext {
 
 /**
  * Require authenticated user.
- * Throws AuthenticationError (UNAUTHENTICATED / 401) if not signed in.
+ * Throws AuthenticationError (code UNAUTHENTICATED; the response keeps HTTP 200) if not signed in.
  */
 export const requireAuth = (context: GraphQLContext): User => {
   if (!context.user) {
@@ -40,7 +40,7 @@ export const requireAuth = (context: GraphQLContext): User => {
 
 /**
  * Require specific role(s).
- * Throws ForbiddenError (FORBIDDEN / 403) if role doesn't match.
+ * Throws ForbiddenError (code FORBIDDEN; the response keeps HTTP 200) if role doesn't match.
  */
 export const requireRole = (
   context: GraphQLContext,
@@ -55,7 +55,7 @@ export const requireRole = (
 
 /**
  * Require resource ownership or ADMIN role.
- * Throws ForbiddenError (FORBIDDEN / 403) if not owner and not admin.
+ * Throws ForbiddenError (code FORBIDDEN; the response keeps HTTP 200) if not owner and not admin.
  */
 export const requireOwnership = (context: GraphQLContext, resourceUserId: string): User => {
   const user = requireAuth(context);

@@ -14,11 +14,10 @@ import {
   Target,
   Timer,
   Trophy,
-  Zap,
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import type { ReactNode } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -29,6 +28,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { MathRenderer } from '@/components/ui/math-renderer';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 
@@ -71,7 +71,7 @@ export interface PracticeModeProps {
     questionCount?: number;
     /** Target topic */
     topic?: MathTopic;
-    /** Adaptive difficulty enabled */
+    /** Reserved: problem selection is not adaptive yet, so this has no effect */
     adaptiveDifficulty?: boolean;
   };
   /** Callback when session is completed */
@@ -80,7 +80,7 @@ export interface PracticeModeProps {
   onPause?: () => void;
   /** Callback when session is resumed */
   onResume?: () => void;
-  /** User's historical performance for adaptive difficulty */
+  /** Reserved: problem selection is not adaptive yet, so this has no effect */
   userPerformance?: ReadonlyMap<MathTopic, number>;
 }
 
@@ -90,7 +90,6 @@ export interface PracticeModeProps {
  * An interactive practice session with:
  * - Timed challenges
  * - Real-time performance tracking
- * - Adaptive difficulty
  * - Streak tracking
  * - Detailed analytics
  * - Achievement integration
@@ -116,23 +115,21 @@ export function PracticeMode({
   onComplete,
   onPause,
   onResume,
-  userPerformance: _userPerformance = new Map(),
 }: PracticeModeProps) {
-  const { timeLimit = 0, questionCount = 10, topic, adaptiveDifficulty = false } = config;
+  const { timeLimit = 0, questionCount = 10, topic } = config;
 
   // State
   const [state, setState] = useState<PracticeModeState>('setup');
   const [currentIndex, setCurrentIndex] = useState(0);
   const [userAnswer, setUserAnswer] = useState('');
   const [answers, setAnswers] = useState<Array<{ correct: boolean; time: number }>>([]);
-  const [_timer, setTimer] = useState(0);
   const [questionTimer, setQuestionTimer] = useState(0);
   const [streak, setStreak] = useState(0);
   const [bestStreak, setBestStreak] = useState(0);
   const [score, setScore] = useState(0);
 
-  const timerRef = useRef<ReturnType<typeof globalThis.setInterval> | undefined>(undefined);
-  const questionTimerRef = useRef<ReturnType<typeof globalThis.setInterval> | undefined>(undefined);
+  /** Index of the question already settled; guards against a double submit (timeout vs. grading) */
+  const settledIndexRef = useRef(-1);
 
   // Get current problem
   const currentProblem = problems[currentIndex];
@@ -155,40 +152,18 @@ export function PracticeMode({
     };
   }, [answers, score, streak, bestStreak]);
 
-  // Latest-handler ref so the question timer always calls the current
-  // handleSubmit (which closes over up-to-date answers/streak/score state)
-  // without recreating the interval on every render.
-  const handleSubmitRef = useRef<(isCorrect: boolean) => void>(() => {});
-
-  // Timer effects
+  // Question timer: the updater is pure; the timeout is handled by the effect below.
   useEffect(() => {
-    if (state === 'active') {
-      timerRef.current = setInterval(() => {
-        setTimer((prev) => prev + 1);
-      }, 1000);
-
-      questionTimerRef.current = setInterval(() => {
-        setQuestionTimer((prev) => {
-          const newTime = prev + 1;
-          // Auto-submit if time limit reached
-          if (timeLimit > 0 && newTime >= timeLimit) {
-            handleSubmitRef.current(false);
-          }
-          return newTime;
-        });
-      }, 1000);
-    }
-
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-      if (questionTimerRef.current) clearInterval(questionTimerRef.current);
-    };
-  }, [state, timeLimit]);
+    if (state !== 'active') return;
+    const id = setInterval(() => {
+      setQuestionTimer((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [state]);
 
   // Start session
   const handleStart = useCallback(() => {
     setState('active');
-    setTimer(0);
     setQuestionTimer(0);
   }, []);
 
@@ -207,37 +182,42 @@ export function PracticeMode({
   // Submit answer
   const handleSubmit = useCallback(
     (isCorrect: boolean) => {
+      if (settledIndexRef.current === currentIndex) return;
+      settledIndexRef.current = currentIndex;
+
       // Record answer
       const newAnswers = [...answers, { correct: isCorrect, time: questionTimer }];
       setAnswers(newAnswers);
 
-      // Update streak
+      // Streak and points are computed once and reused for state and the report
+      const newStreak = isCorrect ? streak + 1 : 0;
+      const newBestStreak = Math.max(bestStreak, newStreak);
+      let earnedPoints = 0;
       if (isCorrect) {
-        const newStreak = streak + 1;
-        setStreak(newStreak);
-        setBestStreak((prev) => Math.max(prev, newStreak));
-        // Award points based on difficulty and time
+        // Award points based on difficulty, time and streak
         const basePoints = currentProblem!.points;
         const timeBonus =
           timeLimit > 0 ? Math.max(0, (timeLimit - questionTimer) / timeLimit) * 0.5 : 0;
         const streakBonus = Math.min(newStreak * 0.1, 1.0);
-        const earnedPoints = Math.floor(basePoints * (1 + timeBonus + streakBonus));
-        setScore((prev) => prev + earnedPoints);
-      } else {
-        setStreak(0);
+        earnedPoints = Math.floor(basePoints * (1 + timeBonus + streakBonus));
       }
+      const newScore = score + earnedPoints;
+      setStreak(newStreak);
+      setBestStreak(newBestStreak);
+      setScore(newScore);
 
       // Move to next question or complete
       if (isLastQuestion) {
         setState('completed');
+        const correctCount = newAnswers.filter((a) => a.correct).length;
         onComplete?.({
           totalQuestions: newAnswers.length,
-          correctAnswers: newAnswers.filter((a) => a.correct).length,
-          accuracy: (newAnswers.filter((a) => a.correct).length / newAnswers.length) * 100,
+          correctAnswers: correctCount,
+          accuracy: (correctCount / newAnswers.length) * 100,
           averageTime: newAnswers.reduce((sum, a) => sum + a.time, 0) / newAnswers.length,
-          score: score + (isCorrect ? currentProblem!.points : 0),
-          streak,
-          bestStreak: Math.max(bestStreak, streak),
+          score: newScore,
+          streak: newStreak,
+          bestStreak: newBestStreak,
           timePerProblem: newAnswers.map((a) => a.time),
         });
       } else {
@@ -251,6 +231,7 @@ export function PracticeMode({
       questionTimer,
       streak,
       bestStreak,
+      currentIndex,
       currentProblem,
       timeLimit,
       isLastQuestion,
@@ -259,15 +240,52 @@ export function PracticeMode({
     ],
   );
 
-  // Keep the question timer interval pointed at the latest handleSubmit.
-  handleSubmitRef.current = handleSubmit;
+  // Auto-submit as wrong when the time limit is reached. The effect event reads
+  // the latest handleSubmit without re-running the effect.
+  const onTimeout = useEffectEvent(() => {
+    handleSubmit(false);
+  });
 
-  // Check answer
-  const checkAnswer = useCallback(() => {
-    const correctAnswer = String(currentProblem!.solution.answer);
-    const isCorrect = userAnswer.trim().toLowerCase() === correctAnswer.toLowerCase();
+  useEffect(() => {
+    if (state === 'active' && timeLimit > 0 && questionTimer >= timeLimit) {
+      onTimeout();
+    }
+  }, [state, timeLimit, questionTimer]);
+
+  // Check answer: an exact (case-insensitive) match is correct; otherwise
+  // equivalent expressions count as correct (same pipeline as CheckWorkPanel),
+  // and plain string comparison is the fallback when the stored answer is not
+  // a parseable expression.
+  const checkAnswer = useCallback(async () => {
+    const correctAnswer = String(currentProblem!.solution.answer).trim();
+    if (userAnswer.trim().toLowerCase() === correctAnswer.toLowerCase()) {
+      handleSubmit(true);
+      return;
+    }
+    const [{ checkEquivalence, normalizeAnswerExpression }, { isValidExpression }] =
+      await Promise.all([
+        import('@nextcalc/math-engine/equivalence'),
+        import('@nextcalc/math-engine/parser'),
+      ]);
+    const candidate = normalizeAnswerExpression(userAnswer);
+    const isCorrect = isValidExpression(correctAnswer)
+      ? checkEquivalence(candidate, correctAnswer).equivalent
+      : candidate.toLowerCase() === correctAnswer.trim().toLowerCase();
     handleSubmit(isCorrect);
   }, [userAnswer, currentProblem, handleSubmit]);
+
+  // Start a fresh session over the same problems
+  const handleRestart = useCallback(() => {
+    settledIndexRef.current = -1;
+    setCurrentIndex(0);
+    setUserAnswer('');
+    setAnswers([]);
+    setQuestionTimer(0);
+    setStreak(0);
+    setBestStreak(0);
+    setScore(0);
+    setState('setup');
+  }, []);
 
   // Format time
   const formatTime = (seconds: number) => {
@@ -307,15 +325,6 @@ export function PracticeMode({
                 </div>
               )}
             </div>
-
-            {adaptiveDifficulty && (
-              <div className="flex items-center gap-2 p-3 bg-blue-500/10 border border-blue-500/30 rounded-lg">
-                <Zap className="size-5 text-blue-500" />
-                <p className="text-sm">
-                  Adaptive difficulty enabled - questions will adjust based on your performance
-                </p>
-              </div>
-            )}
           </CardContent>
           <CardFooter>
             <Button onClick={handleStart} size="lg" className="w-full">
@@ -459,7 +468,7 @@ export function PracticeMode({
               )}
             </CardContent>
             <CardFooter className="flex gap-3">
-              <Button variant="outline" className="flex-1" onClick={() => window.location.reload()}>
+              <Button variant="outline" className="flex-1" onClick={handleRestart}>
                 <RotateCcw className="size-4 mr-2" />
                 Try Again
               </Button>
@@ -572,7 +581,7 @@ export function PracticeMode({
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="prose prose-sm dark:prose-invert max-w-none">
-                {currentProblem!.statement}
+                {state === 'active' && <MathText text={currentProblem!.statement} />}
               </div>
 
               {state === 'active' ? (
@@ -589,7 +598,7 @@ export function PracticeMode({
                       onChange={(e) => setUserAnswer(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && userAnswer.trim()) {
-                          checkAnswer();
+                          void checkAnswer();
                         }
                       }}
                       className="w-full px-4 py-3 rounded-lg border bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -608,7 +617,7 @@ export function PracticeMode({
             </CardContent>
             <CardFooter className="flex gap-2">
               <Button
-                onClick={checkAnswer}
+                onClick={() => void checkAnswer()}
                 disabled={!userAnswer.trim() || state === 'paused'}
                 className="flex-1"
                 size="lg"
@@ -621,6 +630,27 @@ export function PracticeMode({
         </m.div>
       </AnimatePresence>
     </section>
+  );
+}
+
+/**
+ * Render problem text with embedded $…$ / $$…$$ LaTeX via KaTeX.
+ */
+function MathText({ text }: { text: string }) {
+  const segments = text.split(/(\$\$[\s\S]+?\$\$|\$[^$]+\$)/g);
+  return (
+    <span className="whitespace-pre-line">
+      {segments.map((segment, index) => {
+        const key = `${index}-${segment}`;
+        if (segment.startsWith('$$') && segment.endsWith('$$') && segment.length > 3) {
+          return <MathRenderer key={key} expression={segment.slice(2, -2)} displayMode={true} />;
+        }
+        if (segment.startsWith('$') && segment.endsWith('$') && segment.length > 1) {
+          return <MathRenderer key={key} expression={segment.slice(1, -1)} displayMode={false} />;
+        }
+        return <span key={key}>{segment}</span>;
+      })}
+    </span>
   );
 }
 

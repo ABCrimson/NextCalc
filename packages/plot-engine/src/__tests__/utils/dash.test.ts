@@ -36,17 +36,20 @@ describe('dashPolyline', () => {
 
   it('continues dash phase across polyline joints', () => {
     // Two 0.75-length segments with dash 1 / gap 1: the first dash spans the
-    // corner and ends 0.25 into the second segment.
+    // corner and ends 0.25 into the second segment. The dash follows the
+    // polyline through the joint vertex, so it is two pairs, not one chord.
     const points: Point2D[] = [
       { x: 0, y: 0 },
       { x: 0.75, y: 0 },
       { x: 0.75, y: 0.75 },
     ];
     const out = dashPolyline(points, 1, 1);
-    expect(out).toHaveLength(2);
+    expect(out).toHaveLength(4);
     expect(out[0]).toEqual({ x: 0, y: 0 });
-    expect(out[1]!.x).toBeCloseTo(0.75, 10);
-    expect(out[1]!.y).toBeCloseTo(0.25, 10);
+    expect(out[1]).toEqual({ x: 0.75, y: 0 });
+    expect(out[2]).toEqual({ x: 0.75, y: 0 });
+    expect(out[3]!.x).toBeCloseTo(0.75, 10);
+    expect(out[3]!.y).toBeCloseTo(0.25, 10);
   });
 
   it('emits a trailing partial dash', () => {

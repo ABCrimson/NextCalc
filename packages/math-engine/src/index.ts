@@ -7,7 +7,7 @@
  *
  *   algebra, algorithms, complex, content, differential, fourier,
  *   graph-theory, knowledge, number-theory, parser, problems, prover,
- *   stats, symbolic
+ *   stats, symbolic, trace
  *
  * The following submodules are intentionally NOT re-exported here (to keep
  * tree-shaking effective for consumers who only need one of them) and must
@@ -21,6 +21,10 @@
  *   @nextcalc/math-engine/wasm
  *   @nextcalc/math-engine/chaos
  *   @nextcalc/math-engine/game-theory
+ *   @nextcalc/math-engine/equivalence
+ *
+ * The package is `sideEffects: false`; the prover's module-scope `theoremDB` instance carries
+ * a `@__PURE__` annotation so a bundler can drop it when unused.
  *
  * For optimal tree-shaking, consumers should generally prefer subpath
  * imports even for the submodules re-exported here:
@@ -166,7 +170,27 @@ export {
 // Differential equations
 export * from './differential/index';
 // Fourier Analysis
-export * from './fourier/index';
+export {
+  applyWindow,
+  autocorrelation,
+  type ComplexSample,
+  dft,
+  type FFTResult,
+  type FourierSeriesConfig,
+  type FourierSeriesResult,
+  fft,
+  findDominantFrequencies,
+  fourierSeries,
+  idft,
+  ifft,
+  magnitude,
+  type PowerSpectralDensity,
+  phase,
+  powerSpectralDensity,
+  toDecibels,
+  type WindowFunction,
+  zeroPad,
+} from './fourier/index';
 // Graph Theory Algorithms
 export {
   type Graph,
@@ -290,7 +314,6 @@ export {
   type Theorem as ProverTheorem,
   // Theorem database
   TheoremDatabase,
-  theoremDB,
   validateNDProof,
   verifyProof,
 } from './prover/index';

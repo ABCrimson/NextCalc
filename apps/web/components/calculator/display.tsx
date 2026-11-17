@@ -1,6 +1,7 @@
 'use client';
 
 import { m, useReducedMotion } from 'motion/react';
+import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 import { Card } from '@/components/ui/card';
 import { MathRenderer } from '@/components/ui/math-renderer';
@@ -38,12 +39,18 @@ const contentVariants = {
 };
 
 export function Display({ expression, result, isPending = false, mode, angle }: DisplayProps) {
+  const t = useTranslations('calc');
+  const tCommon = useTranslations('common');
   const prefersReduced = useReducedMotion();
   const latex = convertToLatex(expression);
   const thousandsSeparator = useThousandsSeparator();
 
-  // Show loading indicator when pending
-  const displayResult = isPending && result !== 'Calculating...' ? 'Calculating...' : result;
+  // Localized pending / error text replaces the raw result while computing or on failure
+  const displayResult = isPending
+    ? tCommon('calculating')
+    : result === 'Error'
+      ? tCommon('error')
+      : result;
 
   // Format the display result with thousands separators when enabled
   const formattedResult = useMemo(
@@ -54,18 +61,18 @@ export function Display({ expression, result, isPending = false, mode, angle }: 
   // Determine aria-live announcement
   const liveAnnouncement =
     displayResult !== null
-      ? `Result: ${formattedResult}`
+      ? t('result', { result: formattedResult })
       : expression
-        ? `Expression: ${expression}`
-        : 'Calculator ready';
+        ? t('liveExpression', { expression })
+        : t('ready');
 
   // Stringify result for share payload (share only actual computed results)
   const shareResult = useMemo<string | undefined>(() => {
-    if (result === null || result === 'Calculating...' || result === 'Error') {
+    if (result === null || result === 'Error' || isPending) {
       return undefined;
     }
     return String(result);
-  }, [result]);
+  }, [result, isPending]);
 
   // resultVariants depends on isPending — keep it memoized
   const resultVariants = useMemo(
@@ -89,7 +96,7 @@ export function Display({ expression, result, isPending = false, mode, angle }: 
       <Card
         className="p-6 glass-heavy noise rounded-2xl shadow-2xl shadow-primary/10 ring-1 ring-white/5 transition-all duration-300"
         role="region"
-        aria-label="Calculator display"
+        aria-label={t('display')}
       >
         {/* Top bar: tab switcher on the left, share button on the right */}
         <div className="flex items-start justify-between mb-6 gap-3 min-w-0">
@@ -99,31 +106,34 @@ export function Display({ expression, result, isPending = false, mode, angle }: 
                 value="plain"
                 className="data-[state=active]:bg-linear-to-br/oklab data-[state=active]:from-primary data-[state=active]:to-calculator-special data-[state=active]:shadow-lg data-[state=active]:shadow-primary/30 data-[state=active]:text-white rounded-lg transition-all duration-200 font-medium text-muted-foreground hover:text-foreground px-4 py-2"
               >
-                Plain
+                {t('plain')}
               </TabsTrigger>
               <TabsTrigger
                 value="latex"
                 className="data-[state=active]:bg-linear-to-br/oklab data-[state=active]:from-primary data-[state=active]:to-calculator-special data-[state=active]:shadow-lg data-[state=active]:shadow-primary/30 data-[state=active]:text-white rounded-lg transition-all duration-200 font-medium text-muted-foreground hover:text-foreground px-4 py-2"
               >
-                LaTeX
+                {t('latex')}
               </TabsTrigger>
             </TabsList>
 
             <TabsContent value="plain">
               <m.div {...contentVariants} className="text-right space-y-3 min-w-0">
-                <div
-                  className="text-base text-muted-foreground font-mono min-h-[1.75rem] tracking-wider overflow-x-auto whitespace-nowrap scrollbar-none"
-                  role="status"
-                  aria-label="Current expression"
+                <fieldset
+                  className="m-0 min-w-0 border-0 p-0 text-base text-muted-foreground font-mono min-h-[1.75rem] tracking-wider overflow-x-auto whitespace-nowrap scrollbar-none"
+                  aria-label={t('expression')}
                 >
                   {expression || '\u00A0'}
-                </div>
+                </fieldset>
                 <m.div
                   key={String(displayResult)}
                   {...resultVariants}
                   className="text-5xl font-bold font-mono min-h-[3.5rem] bg-linear-to-br/oklab from-sky-400 via-cyan-300 to-emerald-400 bg-clip-text text-transparent overflow-x-auto whitespace-nowrap scrollbar-none"
-                  role="status"
-                  aria-label={displayResult !== null ? `Result: ${formattedResult}` : 'No result'}
+                  role="group"
+                  aria-label={
+                    displayResult !== null
+                      ? t('result', { result: formattedResult })
+                      : t('noResult')
+                  }
                   aria-busy={isPending}
                 >
                   {displayResult !== null ? formattedResult : '\u00A0'}
@@ -134,21 +144,20 @@ export function Display({ expression, result, isPending = false, mode, angle }: 
             <TabsContent value="latex">
               <m.div {...contentVariants} className="text-right space-y-3 min-w-0">
                 {expression && (
-                  <div
-                    className="min-h-[1.75rem] text-foreground/80 overflow-x-auto"
-                    role="status"
-                    aria-label={`LaTeX expression: ${expression}`}
+                  <fieldset
+                    className="m-0 min-w-0 border-0 p-0 min-h-[1.75rem] text-foreground/80 overflow-x-auto"
+                    aria-label={t('latexExpression', { expression })}
                   >
                     <MathRenderer expression={latex} displayMode={true} className="text-base" />
-                  </div>
+                  </fieldset>
                 )}
                 {displayResult !== null && (
                   <m.div
                     key={String(displayResult)}
                     {...resultVariants}
                     className="text-5xl font-bold font-mono bg-linear-to-br/oklab from-sky-400 via-cyan-300 to-emerald-400 bg-clip-text text-transparent overflow-x-auto whitespace-nowrap scrollbar-none"
-                    role="status"
-                    aria-label={`Result: ${formattedResult}`}
+                    role="group"
+                    aria-label={t('result', { result: formattedResult })}
                     aria-busy={isPending}
                   >
                     = {formattedResult}

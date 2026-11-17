@@ -7,7 +7,6 @@
  * Key capabilities:
  * - Query plan caching (7.4+) — LRU cache with ~100% hit rate for repeated query shapes
  * - Nested transaction savepoints (tx.$transaction creates SAVEPOINTs)
- * - BigInt precision safety in JSON aggregation with relationJoins (7.3+)
  * - Partial indexes for soft-delete optimization (7.4+ partialIndexes preview)
  * - Neon adapter with savepoint support (createSavepoint/rollbackToSavepoint/releaseSavepoint)
  * - Graceful degradation via mock client when DATABASE_URL is not set
@@ -15,14 +14,12 @@
  * All apps import from @nextcalc/database instead of creating their own clients.
  */
 
-import { Pool } from '@neondatabase/serverless';
 import { PrismaNeon } from '@prisma/adapter-neon';
 import { PrismaClient } from './generated/prisma/client';
 
 // Singleton storage
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
-  pool: Pool | undefined;
 };
 
 /**
@@ -58,15 +55,8 @@ function createPrismaClient(): PrismaClient {
     return createMockPrismaClient();
   }
 
-  // PrismaNeon in Prisma 8 creates its own Pool internally from the config we pass.
-  // Pass a config object (not a Pool instance) so the internal Pool gets correct options.
-  const poolConfig = { connectionString };
-
-  // Also create an external Pool for monitoring (getPoolStats)
-  const pool = new Pool(poolConfig);
-  globalForPrisma.pool = pool;
-
-  const adapter = new PrismaNeon(poolConfig);
+  // PrismaNeon takes a Pool config (not a Pool instance) and creates its own Pool from it.
+  const adapter = new PrismaNeon({ connectionString });
 
   return new PrismaClient({
     adapter,
@@ -93,17 +83,4 @@ export async function checkDatabaseConnection(): Promise<boolean> {
 /** Gracefully disconnect from the database. Call on app shutdown. */
 export async function disconnectDatabase(): Promise<void> {
   await prisma.$disconnect();
-}
-
-/** Connection pool stats for monitoring. */
-export function getPoolStats() {
-  const pool = globalForPrisma.pool;
-  if (!pool) {
-    return { maxConnections: 0, idleConnections: 0, waitingConnections: 0 };
-  }
-  return {
-    maxConnections: pool.totalCount,
-    idleConnections: pool.idleCount,
-    waitingConnections: pool.waitingCount,
-  };
 }

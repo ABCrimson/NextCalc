@@ -1,5 +1,3 @@
-'use client';
-
 import {
   Grid3x3,
   Infinity as InfinityIcon,
@@ -9,41 +7,11 @@ import {
   TrendingUp,
   Variable,
 } from 'lucide-react';
-import { m } from 'motion/react';
-import dynamic from 'next/dynamic';
-import { useTranslations } from 'next-intl';
-import { type CSSProperties, Suspense } from 'react';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
+import type { CSSProperties } from 'react';
 import { Link } from '@/i18n/navigation';
 import { STACK_VERSIONS } from '@/lib/stack-versions';
-
-const InstallPWA = dynamic(
-  () => import('@/components/install-pwa').then((mod) => ({ default: mod.InstallPWA })),
-  {
-    ssr: false,
-  },
-);
-
-// Dynamic import for Calculator with client-only rendering
-// This prevents Radix UI tabs from generating different IDs on server vs client
-const Calculator = dynamic(
-  () => import('@/components/calculator/calculator').then((mod) => ({ default: mod.Calculator })),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="max-w-3xl mx-auto p-6">
-        <div className="animate-pulse space-y-6">
-          <div className="h-32 bg-muted rounded-xl" />
-          <div className="grid grid-cols-5 gap-3">
-            {Array.from({ length: 25 }).map((_, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length skeleton grid; positional index is the stable identity
-              <div key={i} className="aspect-square bg-muted rounded-2xl" />
-            ))}
-          </div>
-        </div>
-      </div>
-    ),
-  },
-);
+import { HomeCalculator, HomeInstallPrompt } from './_components/home-calculator';
 
 type FeatureCard = {
   href: string;
@@ -121,46 +89,16 @@ const featureCards: FeatureCard[] = [
   },
 ];
 
-const containerVariants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.1,
-      delayChildren: 0.2,
-    },
-  },
-} as const;
+/** Staggered entrance: CSS animation with a per-item delay (seconds). */
+const enter = (delay: number): CSSProperties => ({
+  animationDelay: `${delay}s`,
+  animationFillMode: 'backwards',
+});
 
-const cardVariants = {
-  hidden: { opacity: 0, y: 24, scale: 0.96 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    scale: 1,
-    transition: {
-      type: 'spring' as const,
-      stiffness: 260,
-      damping: 20,
-    },
-  },
-};
-
-const badgeVariants = {
-  hidden: { opacity: 0, scale: 0.8 },
-  visible: {
-    opacity: 1,
-    scale: 1,
-    transition: {
-      type: 'spring' as const,
-      stiffness: 300,
-      damping: 18,
-    },
-  },
-};
-
-export default function Home() {
-  const t = useTranslations();
+export default async function Home({ params }: { params: Promise<{ locale: string }> }) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+  const t = await getTranslations();
 
   return (
     <main className="min-h-screen py-12 px-4 relative overflow-hidden">
@@ -180,12 +118,7 @@ export default function Home() {
 
       <div className="container mx-auto max-w-7xl">
         {/* Hero Section */}
-        <m.header
-          className="text-center mb-12"
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, ease: [0.4, 0, 0.2, 1] }}
-        >
+        <header className="text-center mb-12 animate-slide-up">
           <div className="inline-block mb-4 relative">
             <h1 className="text-6xl md:text-7xl font-bold bg-linear-to-r/oklab from-primary via-calculator-operator to-calculator-equals bg-clip-text text-transparent animate-gradient bg-[length:200%_auto] drop-shadow-[0_0_30px_oklch(0.6231_0.188_259.81_/_0.3)]">
               {t('home.hero.title' as Parameters<typeof t>[0])}
@@ -193,9 +126,7 @@ export default function Home() {
             <div className="h-1.5 w-full bg-linear-to-r/oklab from-primary via-calculator-operator to-calculator-equals rounded-full mt-3 shadow-lg shadow-primary/50 animate-pulse" />
           </div>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            {/* <react>/<nextjs> are rich-text TAGS, not {simple} arguments: next-intl only
-                accepts a function for a tag, so the previous `{react}` placeholder silently
-                rendered nothing and this sentence shipped with two blank gaps. */}
+            {/* <react>/<nextjs> are rich-text tags: next-intl takes a render function per tag. */}
             {t.rich('home.hero.subtitle' as Parameters<typeof t>[0], {
               react: (chunks) => (
                 <span className="font-semibold text-foreground">
@@ -211,97 +142,58 @@ export default function Home() {
           </p>
 
           {/* Tech Badges with staggered entrance and shimmer */}
-          <m.div
-            className="flex flex-wrap items-center justify-center gap-3 mt-6 text-sm font-medium"
-            variants={containerVariants}
-            initial="hidden"
-            animate="visible"
-          >
-            <m.div
-              variants={badgeVariants}
-              className="group relative flex items-center gap-2 px-4 py-2 rounded-full bg-linear-to-r/oklab from-green-500 to-emerald-600 text-white shadow-lg shadow-green-500/40 hover:shadow-xl hover:shadow-green-500/60 transition-all duration-300 hover:scale-105 overflow-hidden"
+          <div className="flex flex-wrap items-center justify-center gap-3 mt-6 text-sm font-medium">
+            <div
+              style={enter(0.2)}
+              className="animate-scale-in group relative flex items-center gap-2 px-4 py-2 rounded-full bg-linear-to-r/oklab from-green-500 to-emerald-600 text-white shadow-lg shadow-green-500/40 hover:shadow-xl hover:shadow-green-500/60 transition-all duration-300 hover:scale-105 overflow-hidden"
             >
               <div className="absolute inset-0 bg-linear-to-r/oklab from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-in-out" />
               <div className="size-2 bg-white rounded-full animate-pulse" />
               <span className="relative z-10">{t('common.live' as Parameters<typeof t>[0])}</span>
-            </m.div>
-            <m.div
-              variants={badgeVariants}
-              className="group relative px-4 py-2 rounded-full bg-linear-to-r/oklab from-blue-500 to-indigo-600 text-white shadow-lg shadow-blue-500/40 hover:shadow-xl hover:shadow-blue-500/60 transition-all duration-300 hover:scale-105 overflow-hidden"
+            </div>
+            <div
+              style={enter(0.3)}
+              className="animate-scale-in group relative px-4 py-2 rounded-full bg-linear-to-r/oklab from-blue-500 to-indigo-600 text-white shadow-lg shadow-blue-500/40 hover:shadow-xl hover:shadow-blue-500/60 transition-all duration-300 hover:scale-105 overflow-hidden"
             >
               <div className="absolute inset-0 bg-linear-to-r/oklab from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-in-out" />
               <span className="relative z-10">TypeScript {STACK_VERSIONS.typescript}</span>
-            </m.div>
-            <m.div
-              variants={badgeVariants}
-              className="group relative px-4 py-2 rounded-full bg-linear-to-r/oklab from-purple-500 to-pink-600 text-white shadow-lg shadow-purple-500/40 hover:shadow-xl hover:shadow-purple-500/60 transition-all duration-300 hover:scale-105 overflow-hidden"
+            </div>
+            <div
+              style={enter(0.4)}
+              className="animate-scale-in group relative px-4 py-2 rounded-full bg-linear-to-r/oklab from-purple-500 to-pink-600 text-white shadow-lg shadow-purple-500/40 hover:shadow-xl hover:shadow-purple-500/60 transition-all duration-300 hover:scale-105 overflow-hidden"
             >
               <div className="absolute inset-0 bg-linear-to-r/oklab from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-in-out" />
               <span className="relative z-10">Tailwind {STACK_VERSIONS.tailwind}</span>
-            </m.div>
-            <m.div
-              variants={badgeVariants}
-              className="group relative px-4 py-2 rounded-full bg-linear-to-r/oklab from-rose-500 to-orange-600 text-white shadow-lg shadow-rose-500/40 hover:shadow-xl hover:shadow-rose-500/60 transition-all duration-300 hover:scale-105 overflow-hidden"
+            </div>
+            <div
+              style={enter(0.5)}
+              className="animate-scale-in group relative px-4 py-2 rounded-full bg-linear-to-r/oklab from-rose-500 to-orange-600 text-white shadow-lg shadow-rose-500/40 hover:shadow-xl hover:shadow-rose-500/60 transition-all duration-300 hover:scale-105 overflow-hidden"
             >
               <div className="absolute inset-0 bg-linear-to-r/oklab from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-in-out" />
               <span className="relative z-10">Turbopack</span>
-            </m.div>
-          </m.div>
-        </m.header>
-
-        {/* Suspense boundary for calculator */}
-        <Suspense
-          fallback={
-            <div className="max-w-3xl mx-auto p-6">
-              <div className="animate-pulse space-y-6">
-                <div className="h-32 bg-muted rounded-xl" />
-                <div className="grid grid-cols-5 gap-3">
-                  {Array.from({ length: 25 }).map((_, i) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length skeleton grid; positional index is the stable identity
-                    <div key={i} className="aspect-square bg-muted rounded-2xl" />
-                  ))}
-                </div>
-              </div>
             </div>
-          }
-        >
-          <Calculator />
-        </Suspense>
+          </div>
+        </header>
 
-        {/* Quick Links to Advanced Features - Bento Grid */}
+        <HomeCalculator />
+
+        {/* Quick links to the advanced tools */}
         <div className="mt-12 flex flex-col items-center gap-6">
-          <m.div
-            className="text-center"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.3 }}
-          >
+          <div className="text-center animate-slide-up" style={enter(0.3)}>
             <h2 className="text-2xl font-semibold mb-2">
               {t('home.explore.title' as Parameters<typeof t>[0])}
             </h2>
             <p className="text-muted-foreground">
               {t('home.explore.subtitle' as Parameters<typeof t>[0])}
             </p>
-          </m.div>
+          </div>
 
-          {/* Bento grid with varying card sizes */}
-          <m.div
-            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 w-full max-w-5xl auto-rows-[minmax(120px,auto)]"
-            variants={containerVariants}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: '-50px' }}
-          >
+          {/* Uniform card grid: one column, two from md, three from lg */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 w-full max-w-5xl auto-rows-[minmax(120px,auto)]">
             {featureCards.map((card, index) => {
               const Icon = card.icon;
-              // First two cards span wider on larger screens for bento layout variation
-              const isLarge = index < 2;
               return (
-                <m.div
-                  key={card.href}
-                  variants={cardVariants}
-                  className={isLarge ? 'lg:col-span-1' : ''}
-                >
+                <div key={card.href} className="animate-slide-up" style={enter(0.4 + index * 0.1)}>
                   <Link
                     href={card.href}
                     className="group relative block h-full p-6 rounded-2xl glass-heavy noise cursor-pointer
@@ -340,10 +232,10 @@ export default function Home() {
                       </div>
                     </div>
                   </Link>
-                </m.div>
+                </div>
               );
             })}
-          </m.div>
+          </div>
         </div>
 
         {/* Modern minimal footer with gradient divider */}
@@ -356,7 +248,7 @@ export default function Home() {
       </div>
 
       {/* PWA Install Prompt */}
-      <InstallPWA />
+      <HomeInstallPrompt />
     </main>
   );
 }

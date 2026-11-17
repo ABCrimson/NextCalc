@@ -6,8 +6,8 @@ Backend GraphQL API for NextCalc Pro, built with Apollo Server, Prisma, and Next
 
 - **Database:** Neon PostgreSQL with Prisma 8 (dev line, via the shared `@nextcalc/database` package)
 - **API:** GraphQL (graphql 17) with Apollo Server 5.5
-- **Authentication:** Auth.js v5 (NextAuth 5.0 beta) with OAuth + jose 6.2 JWT verification
-- **Caching:** Upstash Redis
+- **Authentication:** Auth.js v5 (NextAuth 5.0 beta) with OAuth; the web app resolves the session and injects it through `createHandler({ auth })`
+- **Redis (Upstash):** rate limiting, view de-duplication, cross-instance subscription fan-out
 - **Rate Limiting:** Upstash Rate Limit
 - **Connection Pooling:** Neon Serverless Driver
 - **Language:** TypeScript 7 native (all 10 packages are gated by the native `tsc` Go compiler -- see [DEVELOPMENT.md](../../DEVELOPMENT.md#typescript))
@@ -91,7 +91,7 @@ apps/api/
 │   │   ├── prisma.ts          # Prisma client re-export
 │   │   ├── auth-stub.ts       # Configurable auth function (setAuthFunction injection point)
 │   │   ├── cache-control.ts   # Typed access to Apollo's info.cacheControl (setCacheHint without any-casts)
-│   │   ├── cache.ts           # Upstash Redis caching (with invalidateByPrefix)
+│   │   ├── cache.ts           # Upstash Redis client, rate limiting, view de-duplication (markFirstView)
 │   │   ├── errors.ts          # Custom error classes
 │   │   ├── validation.ts      # Zod input schemas
 │   │   ├── subscription.ts    # Hybrid Redis + in-memory PubSub
@@ -267,17 +267,9 @@ mutation ToggleUpvote($targetId: ID!, $targetType: UpvoteTargetType!) {
    - ISR for worksheets
 
 3. **Upstash Redis** (application)
-   - User sessions
    - Rate limit counters
-   - Hot data caching
-   - Prefix-based invalidation via `invalidateByPrefix`
-
-### Cache TTLs
-
-- User profiles: 30 minutes
-- Worksheets: 1 hour
-- Forum posts: 5 minutes
-- Comments: 2 minutes
+   - View de-duplication markers (SET NX EX, 24 h)
+   - Redis Streams for cross-instance subscriptions
 
 ## Rate Limiting
 
@@ -332,7 +324,6 @@ pnpm prisma migrate reset
 2. **Indexes** - Optimize common query patterns
 3. **Connection pooling** - Neon serverless driver
 4. **Cursor pagination** - Efficient for large datasets
-5. **Redis caching** - Reduce database load
 
 ## Monitoring
 
@@ -355,7 +346,7 @@ pnpm prisma migrate reset
 
 ### Features
 
-- JWT session tokens (HTTP-only cookies) with jose signature verification
+- Encrypted Auth.js JWT sessions (HTTP-only cookies), decoded by `auth()` in the web app
 - IDOR protection on worksheet and profile resolvers
 - Input validation with Zod on all mutations
 - Rate limiting per user (Upstash sliding window)
@@ -371,7 +362,8 @@ pnpm prisma migrate reset
 - Validate all user inputs
 - Implement RBAC for sensitive operations (admin-only cross-user access)
 - Log all authentication events
-- Verify JWT signatures on WebSocket connections (jose jwtVerify)
+- Authenticate subscriptions with the Auth.js session: the graphql-sse route
+  (`apps/web/app/api/graphql/stream/route.ts`) resolves it with `auth()` per request
 
 ## Deployment
 

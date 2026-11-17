@@ -4,7 +4,7 @@ import { useMutation } from '@apollo/client/react';
 import { AnimatePresence, m } from 'motion/react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import type { FormEvent } from 'react';
-import { useCallback, useState, useTransition } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { setAvatarIcon } from '@/app/actions/profile';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -458,6 +458,14 @@ function EditProfileDialog({
   const [bio, setBio] = useState(initialBio ?? '');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (closeTimer.current !== null) clearTimeout(closeTimer.current);
+    },
+    [],
+  );
 
   const [updateProfile, { loading }] =
     useMutation<UpdateProfileMutationData>(UPDATE_PROFILE_MUTATION);
@@ -473,22 +481,26 @@ function EditProfileDialog({
           variables: {
             input: {
               ...(name.trim() ? { name: name.trim() } : {}),
-              ...(bio.trim() !== (initialBio ?? '') ? { bio: bio.trim() || undefined } : {}),
+              ...(bio.trim() !== (initialBio ?? '')
+                ? { bio: bio.trim() === '' ? null : bio.trim() }
+                : {}),
             },
           },
         });
-        if (result.data) {
-          setSaveSuccess(true);
-          onSuccess({
-            name: result.data.updateProfile.name,
-            bio: result.data.updateProfile.bio,
-          });
-          // Close after short delay so success state is visible
-          setTimeout(() => {
-            onOpenChange(false);
-            setSaveSuccess(false);
-          }, 800);
+        // errorPolicy 'all' (client default) resolves with `error` set instead of throwing.
+        if (result.error || !result.data) {
+          throw result.error ?? new Error(t('editError'));
         }
+        setSaveSuccess(true);
+        onSuccess({
+          name: result.data.updateProfile.name,
+          bio: result.data.updateProfile.bio,
+        });
+        // Close after short delay so success state is visible
+        closeTimer.current = setTimeout(() => {
+          onOpenChange(false);
+          setSaveSuccess(false);
+        }, 800);
       } catch (err) {
         setSaveError(err instanceof Error ? err.message : t('editError'));
       }

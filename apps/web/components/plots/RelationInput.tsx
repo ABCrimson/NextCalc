@@ -12,7 +12,7 @@
 import { isRelationalExpression, parseRelationSystem } from '@nextcalc/math-engine';
 import { AlertCircle, CheckCircle2, Plus, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -91,12 +91,15 @@ export function RelationInput({
   className = '',
 }: RelationInputProps) {
   const t = useTranslations('plots');
+  // Editing buffer: follows the `relations` prop (e.g. a preset load) and holds
+  // edits until the parent passes them back. A new prop replaces it during
+  // render (no effect, no extra commit with stale rows).
   const [localRelations, setLocalRelations] = useState<RelationDefinition[]>(relations);
-
-  // Sync with parent when relations change externally (e.g. preset load)
-  useEffect(() => {
+  const [syncedRelations, setSyncedRelations] = useState(relations);
+  if (relations !== syncedRelations) {
+    setSyncedRelations(relations);
     setLocalRelations(relations);
-  }, [relations]);
+  }
 
   const handleExpressionChange = useCallback(
     (id: string, expression: string) => {
@@ -146,7 +149,7 @@ export function RelationInput({
   const handleAdd = useCallback(() => {
     if (localRelations.length >= maxRelations) return;
 
-    const newId = `rel-${Date.now()}`;
+    const newId = `rel-${crypto.randomUUID()}`;
     const colorIndex = localRelations.length % RELATION_COLORS.length;
 
     const newRelation: RelationDefinition = {
@@ -236,10 +239,11 @@ export function RelationInput({
                     }`}
                     placeholder={t('relation.placeholder')}
                     aria-invalid={Boolean(rel.expression && !rel.isValid)}
+                    aria-describedby={rel.expression ? `${rel.id}-status` : undefined}
                   />
 
-                  {/* Validation indicator */}
-                  <div className="mt-1 flex items-center gap-1 text-xs">
+                  {/* Validation indicator (the input's description) */}
+                  <div id={`${rel.id}-status`} className="mt-1 flex items-center gap-1 text-xs">
                     {rel.expression && rel.isValid && (
                       <>
                         <CheckCircle2 className="size-3 text-green-400" />

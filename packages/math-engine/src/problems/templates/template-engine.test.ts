@@ -8,7 +8,7 @@ import { checkGradedAnswer } from '../../equivalence/equivalence';
 import { evaluate } from '../../parser';
 import { allTemplates, registerAllTemplates } from './index';
 import { createSeededRandom, randomSeedString } from './seeded-rng';
-import { narrow, templateEngine } from './template-engine';
+import { narrow, type TemplateParams, templateEngine } from './template-engine';
 
 beforeAll(() => {
   registerAllTemplates();
@@ -258,6 +258,158 @@ describe('graded answers stay exact (solver back-substitution)', () => {
     for (const id of ['prime-factorization', 'linear-inequality']) {
       const instance = templateEngine.generate(id, 'no-graded');
       expect(instance.graded).toBeUndefined();
+    }
+  });
+});
+
+describe('worked solutions are mathematically right', () => {
+  const solve = (id: string, params: TemplateParams) => {
+    const template = allTemplates.find((t) => t.id === id);
+    if (!template) throw new Error(`no template ${id}`);
+    return template.solution(params);
+  };
+
+  it('rational-simplification: a proportional numerator simplifies to the constant ratio', () => {
+    // (2x + 4)/(x + 2) = 2 because 2·2 = 4·1 (a·d = b·c)
+    const integer = solve('rational-simplification', { a: 2, b: 4, c: 1, d: 2 });
+    expect(integer.answer).toBe('2');
+    expect(integer.steps.map((s) => s.description)).not.toContain('Already in simplest form');
+
+    // (2x + 3)/(4x + 6) = 1/2, a non-integer ratio, reduced
+    const fraction = solve('rational-simplification', { a: 2, b: 3, c: 4, d: 6 });
+    expect(fraction.answer).toBe('\\frac{1}{2}');
+  });
+
+  it.each(SWEEP_SEEDS)('rational-simplification: answer equals the original (%s)', (seed) => {
+    const instance = templateEngine.generate('rational-simplification', seed);
+    const { a, b, c, d } = narrow<{ a: number; b: number; c: number; d: number }>(
+      instance.parameters,
+    );
+    const answer = instance.solution.answer
+      .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/, '($1)/($2)')
+      .replaceAll(/(\d)x/g, '$1*x');
+    for (const x of [0.37, 1.9, 7.25]) {
+      const value = evaluate(answer, { variables: { x }, mode: 'approximate' });
+      expect(value.success, `${answer} failed to evaluate`).toBe(true);
+      if (value.success) {
+        expect(Number(value.value)).toBeCloseTo((a * x + b) / (c * x + d), 9);
+      }
+    }
+    if (a * d === b * c) expect(instance.solution.answer).not.toContain('x');
+  });
+
+  it.each(SWEEP_SEEDS)(
+    'linear-inequality: the answer has the original solution set (%s)',
+    (seed) => {
+      const instance = templateEngine.generate('linear-inequality', seed);
+      const { a, b, c, op } = narrow<{ a: number; b: number; c: number; op: string }>(
+        instance.parameters,
+      );
+      expect(a).not.toBe(0);
+      const holds = (lhs: number, rel: string, rhs: number) =>
+        ({ '<': lhs < rhs, '>': lhs > rhs, '\\leq': lhs <= rhs, '\\geq': lhs >= rhs })[rel];
+      const match = /^x (<|>|\\leq|\\geq) (.+)$/.exec(instance.solution.answer);
+      expect(match, instance.solution.answer).not.toBeNull();
+      const [, rel, bound] = match!;
+      const boundary = (c - b) / a;
+      expect(Number(bound)).toBeCloseTo(boundary, 9);
+      for (const t of [boundary - 1, boundary - 1e-3, boundary, boundary + 1e-3, boundary + 1]) {
+        expect(holds(t, rel!, boundary)).toBe(holds(a * t + b, op, c));
+      }
+    },
+  );
+
+  it('linear-inequality draws negative coefficients, so sign flipping is practiced', () => {
+    const negatives = SWEEP_SEEDS.filter(
+      (seed) => Number(templateEngine.generate('linear-inequality', seed).parameters['a']) < 0,
+    );
+    expect(negatives.length).toBeGreaterThan(0);
+    const instance = templateEngine.generate('linear-inequality', negatives[0]!);
+    expect(instance.hints).toContain('When dividing by a negative, flip the inequality sign!');
+  });
+
+  it.each(SWEEP_SEEDS)('prime-factorization: ascending primes whose product is n (%s)', (seed) => {
+    const instance = templateEngine.generate('prime-factorization', seed);
+    const n = Number(instance.parameters['n']);
+    const factors = instance.solution.answer.split(' \\cdot ').map((term) => {
+      const [p, e = '1'] = term.split('^');
+      return [Number(p), Number(e)] as const;
+    });
+    const isPrime = (p: number) => {
+      for (let d = 2; d * d <= p; d++) if (p % d === 0) return false;
+      return p > 1;
+    };
+    const primes = factors.map(([p]) => p);
+    expect(primes.every(isPrime)).toBe(true);
+    expect(primes).toEqual(primes.toSorted((x, y) => x - y));
+    expect(factors.reduce((acc, [p, e]) => acc * p ** e, 1)).toBe(n);
+  });
+
+  it('combinations and permutations match Pascal’s rule and falling factorials', () => {
+    // C(n, r) from Pascal's rule, an independent construction
+    const pascal: number[][] = [[1]];
+    for (let n = 1; n <= 10; n++) {
+      const prev = pascal[n - 1]!;
+      pascal.push(Array.from({ length: n + 1 }, (_, r) => (prev[r - 1] ?? 0) + (prev[r] ?? 0)));
+    }
+    for (let n = 5; n <= 10; n++) {
+      for (let r = 2; r <= 5; r++) {
+        expect(solve('combinations-basic', { n, r }).answer).toBe(
+          `C(${n}, ${r}) = ${pascal[n]![r]}`,
+        );
+        let falling = 1;
+        for (let k = 0; k < r; k++) falling *= n - k;
+        expect(solve('permutations-basic', { n, r }).answer).toBe(`P(${n}, ${r}) = ${falling}`);
+      }
+    }
+    // Published values: C(10, 3) = 120, P(10, 3) = 720
+    expect(solve('combinations-basic', { n: 10, r: 3 }).answer).toBe('C(10, 3) = 120');
+    expect(solve('permutations-basic', { n: 10, r: 3 }).answer).toBe('P(10, 3) = 720');
+  });
+
+  it('combinations-basic flags a permutation count as the order-matters mistake', () => {
+    const [template] = allTemplates.filter((t) => t.id === 'combinations-basic');
+    const mistake = template!.commonMistakes[0]!({ n: 10, r: 3 }, '720');
+    expect(mistake?.explanation).toBe('You calculated permutations instead of combinations');
+  });
+
+  it.each(SWEEP_SEEDS)('distance-formula never draws two identical points (%s)', (seed) => {
+    const { x1, y1, x2, y2 } = narrow<{ x1: number; y1: number; x2: number; y2: number }>(
+      templateEngine.generate('distance-formula', seed).parameters,
+    );
+    expect(x1 === x2 && y1 === y2).toBe(false);
+  });
+
+  it('probability-basic reduces the fraction and shows a decimal only when it does not terminate', () => {
+    expect(solve('probability-basic', { red: 5, blue: 5 }).answer).toBe(
+      'P(\\text{red}) = \\frac{1}{2}',
+    );
+    expect(solve('probability-basic', { red: 1, blue: 7 }).answer).toBe(
+      'P(\\text{red}) = \\frac{1}{8}',
+    );
+    expect(solve('probability-basic', { red: 8, blue: 6 }).answer).toBe(
+      'P(\\text{red}) = \\frac{4}{7} \\approx 0.571',
+    );
+  });
+});
+
+describe('generated text is fully substituted (50-seed sweep)', () => {
+  const textSeeds = SWEEP_SEEDS.slice(0, 50);
+  it.each(templateIds)('%s: no {{ in statement, answer, steps or hints', (id) => {
+    for (const seed of textSeeds) {
+      const instance = templateEngine.generate(id, seed);
+      const texts = [
+        instance.statement,
+        instance.solution.answer,
+        ...(instance.solution.alternatives ?? []),
+        ...instance.solution.steps.flatMap((s) => [
+          s.description,
+          s.expression,
+          s.explanation ?? '',
+        ]),
+        ...instance.hints,
+      ];
+      for (const text of texts) expect(text, `${id} @ ${seed}`).not.toContain('{{');
     }
   });
 });

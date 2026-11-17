@@ -14,7 +14,8 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { m } from 'motion/react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -117,25 +118,44 @@ function computeLoss(model: LinearModel, task: MAMLTask): number {
 }
 
 /**
- * Gradient descent step
+ * Gradient of the task MSE with respect to (w, b): (2/n) Σ (w·x + b − y) · (x, 1).
  */
-function gradientStep(model: LinearModel, task: MAMLTask, learningRate: number): LinearModel {
+function lossGradient(model: LinearModel, task: MAMLTask): [number, number] {
   const [w, b] = model.weights;
   let gradW = 0;
   let gradB = 0;
 
-  // Compute gradients
-  task.data.forEach(({ x, y }) => {
-    const prediction = (w ?? 0) * x + (b ?? 0);
-    const error = prediction - y;
+  for (const { x, y } of task.data) {
+    const error = (w ?? 0) * x + (b ?? 0) - y;
     gradW += 2 * error * x;
     gradB += 2 * error;
-  });
+  }
 
-  gradW /= task.data.length;
-  gradB /= task.data.length;
+  return [gradW / task.data.length, gradB / task.data.length];
+}
 
-  // Update weights
+/**
+ * Hessian of the task MSE, (2/n) Σ [[x², x], [x, 1]], as its three distinct
+ * entries. It does not depend on (w, b) because the model is linear.
+ */
+function lossHessian(task: MAMLTask): [hww: number, hwb: number, hbb: number] {
+  let hww = 0;
+  let hwb = 0;
+  for (const { x } of task.data) {
+    hww += x * x;
+    hwb += x;
+  }
+  const n = task.data.length;
+  return [(2 * hww) / n, (2 * hwb) / n, 2];
+}
+
+/**
+ * Gradient descent step
+ */
+function gradientStep(model: LinearModel, task: MAMLTask, learningRate: number): LinearModel {
+  const [w, b] = model.weights;
+  const [gradW, gradB] = lossGradient(model, task);
+
   return {
     weights: [(w ?? 0) - learningRate * gradW, (b ?? 0) - learningRate * gradB],
   };
@@ -155,6 +175,135 @@ function innerLoop(
     adapted = gradientStep(adapted, task, learningRate);
   }
   return adapted;
+}
+
+/**
+ * MAML meta-objective: the task-averaged MSE after `innerSteps` inner
+ * gradient steps from `params`.
+ */
+export function metaLoss(
+  params: ReadonlyArray<number>,
+  tasks: ReadonlyArray<MAMLTask>,
+  innerSteps: number,
+  innerLearningRate: number,
+): number {
+  const model: LinearModel = { weights: params };
+  let total = 0;
+  for (const task of tasks) {
+    total += computeLoss(innerLoop(model, task, innerSteps, innerLearningRate), task);
+  }
+  return total / tasks.length;
+}
+
+/**
+ * Exact (second-order) MAML gradient of {@link metaLoss}.
+ *
+ * One inner step maps θ to θ − α(Hθ − c), so after k steps the Jacobian
+ * dθ'/dθ is (I − αH)^k. H is symmetric, and the chain rule gives
+ * ∇θ L(T, θ') = (I − αH)^k ∇θ' L(T, θ'), averaged over the tasks.
+ */
+export function metaGradient(
+  params: ReadonlyArray<number>,
+  tasks: ReadonlyArray<MAMLTask>,
+  innerSteps: number,
+  innerLearningRate: number,
+): [number, number] {
+  const model: LinearModel = { weights: params };
+  let sumW = 0;
+  let sumB = 0;
+
+  for (const task of tasks) {
+    const adapted = innerLoop(model, task, innerSteps, innerLearningRate);
+    let [gw, gb] = lossGradient(adapted, task);
+    const [hww, hwb, hbb] = lossHessian(task);
+    const a = innerLearningRate;
+    for (let i = 0; i < innerSteps; i++) {
+      [gw, gb] = [gw - a * (hww * gw + hwb * gb), gb - a * (hwb * gw + hbb * gb)];
+    }
+    sumW += gw;
+    sumB += gb;
+  }
+
+  return [sumW / tasks.length, sumB / tasks.length];
+}
+
+/** The fields of {@link MAMLState} one outer step reads. */
+export type MAMLStepInput = Pick<
+  MAMLState,
+  'metaParameters' | 'tasks' | 'innerSteps' | 'innerLearningRate' | 'outerLearningRate'
+>;
+
+/**
+ * One MAML outer step: θ ← θ − β ∇θ metaLoss(θ). Returns the new
+ * meta-parameters and the meta-objective at them.
+ */
+export function metaTrainStep(state: MAMLStepInput): {
+  metaParameters: [number, number];
+  avgLoss: number;
+} {
+  const [gradW, gradB] = metaGradient(
+    state.metaParameters,
+    state.tasks,
+    state.innerSteps,
+    state.innerLearningRate,
+  );
+  const [metaW, metaB] = state.metaParameters;
+  const metaParameters: [number, number] = [
+    (metaW ?? 0) - state.outerLearningRate * gradW,
+    (metaB ?? 0) - state.outerLearningRate * gradB,
+  ];
+  return {
+    metaParameters,
+    avgLoss: metaLoss(metaParameters, state.tasks, state.innerSteps, state.innerLearningRate),
+  };
+}
+
+/**
+ * The ten built-in regression tasks. A seeded PRNG makes server and client
+ * produce identical data, preventing React hydration mismatches.
+ */
+export function createDefaultTasks(): MAMLTask[] {
+  const rng = seededRandom(42);
+  return [
+    // Basic tasks (1-4): Simple linear relationships
+    generateTask('1', 2.0, 1.0, 0.1, rng),
+    generateTask('2', -1.5, 0.5, 0.1, rng),
+    generateTask('3', 1.0, -0.5, 0.1, rng),
+    generateTask('4', -2.0, 1.5, 0.1, rng),
+
+    // Intermediate tasks (5-6): Varied slopes and intercepts
+    generateTask('5', 3.5, -1.0, 0.1, rng),
+    generateTask('6', -2.5, 2.0, 0.1, rng),
+
+    // Advanced tasks (7-8): Steeper slopes and larger offsets
+    generateTask('7', 4.5, -2.5, 0.15, rng),
+    generateTask('8', -3.8, 2.8, 0.15, rng),
+
+    // Expert tasks (9-10): Extreme values and higher noise
+    generateTask('9', 5.5, -3.5, 0.2, rng),
+    generateTask('10', -5.0, 4.0, 0.2, rng),
+  ];
+}
+
+/** Half-width of the x-range the task plot draws model lines over. */
+const PLOT_X_EXTENT = 1.1;
+
+/**
+ * Y-range of the task plot: covers the task's points and every model line
+ * over x ∈ [−1.1, 1.1] with 10% padding, and never narrower than [−1, 1].
+ */
+export function plotYRange(
+  task: MAMLTask,
+  lines: ReadonlyArray<ReadonlyArray<number>>,
+): { min: number; max: number } {
+  const ys = task.data.map((point) => point.y);
+  for (const [w = 0, b = 0] of lines) {
+    ys.push(-w * PLOT_X_EXTENT + b, w * PLOT_X_EXTENT + b);
+  }
+  const lo = Math.min(-1, ...ys);
+  const hi = Math.max(1, ...ys);
+  const pad = (hi - lo) * 0.1;
+  return { min: lo - pad, max: hi + pad };
 }
 
 /**
@@ -204,40 +353,18 @@ export function MetaLearningPlayground({
   onTrainingCompleted,
   className,
 }: MetaLearningPlaygroundProps) {
+  const t = useTranslations('algorithms.metaLearning');
+
   // State management
-  const [mamlState, setMamlState] = useState<MAMLState>(() => {
-    // Use a seeded PRNG so server and client produce identical task data,
-    // preventing React hydration mismatches.
-    const rng = seededRandom(42);
-
-    return {
-      metaParameters: [0.5, 0.5], // Initialize with reasonable values
-      tasks: [
-        // Basic tasks (1-4): Simple linear relationships
-        generateTask('1', 2.0, 1.0, 0.1, rng),
-        generateTask('2', -1.5, 0.5, 0.1, rng),
-        generateTask('3', 1.0, -0.5, 0.1, rng),
-        generateTask('4', -2.0, 1.5, 0.1, rng),
-
-        // Intermediate tasks (5-6): Varied slopes and intercepts
-        generateTask('5', 3.5, -1.0, 0.1, rng),
-        generateTask('6', -2.5, 2.0, 0.1, rng),
-
-        // Advanced tasks (7-8): Steeper slopes and larger offsets
-        generateTask('7', 4.5, -2.5, 0.15, rng),
-        generateTask('8', -3.8, 2.8, 0.15, rng),
-
-        // Expert tasks (9-10): Extreme values and higher noise
-        generateTask('9', 5.5, -3.5, 0.2, rng),
-        generateTask('10', -5.0, 4.0, 0.2, rng),
-      ],
-      innerSteps: 5,
-      outerSteps: 10,
-      innerLearningRate: 0.01,
-      outerLearningRate: 0.01,
-      ...initialConfig,
-    };
-  });
+  const [mamlState, setMamlState] = useState<MAMLState>(() => ({
+    metaParameters: [0.5, 0.5], // Initialize with reasonable values
+    tasks: createDefaultTasks(),
+    innerSteps: 5,
+    outerSteps: 10,
+    innerLearningRate: 0.01,
+    outerLearningRate: 0.01,
+    ...initialConfig,
+  }));
 
   const [currentOuterStep, setCurrentOuterStep] = useState<number>(0);
   const [isTraining, setIsTraining] = useState<boolean>(false);
@@ -307,79 +434,35 @@ export function MetaLearningPlayground({
     return () => observer.disconnect();
   }, []);
 
-  // Run one outer step of MAML
+  // Run one outer step of MAML from the state of the current render
   const runOuterStep = useCallback(() => {
-    const model = currentModel;
-    let totalGradW = 0;
-    let totalGradB = 0;
-
-    // For each task, adapt and compute gradient
-    mamlState.tasks.forEach((task) => {
-      // Inner loop: adapt to task
-      const adapted = innerLoop(model, task, mamlState.innerSteps, mamlState.innerLearningRate);
-
-      // Compute loss gradient after adaptation
-      const [w, b] = adapted.weights;
-      task.data.forEach(({ x, y }) => {
-        const prediction = (w ?? 0) * x + (b ?? 0);
-        const error = prediction - y;
-        totalGradW += 2 * error * x;
-        totalGradB += 2 * error;
-      });
-    });
-
-    // Average gradients
-    totalGradW /= mamlState.tasks.length;
-    totalGradB /= mamlState.tasks.length;
-
-    // Outer loop: update meta-parameters
-    const [metaW, metaB] = mamlState.metaParameters;
-    const newMetaW = (metaW ?? 0) - mamlState.outerLearningRate * totalGradW;
-    const newMetaB = (metaB ?? 0) - mamlState.outerLearningRate * totalGradB;
-
-    // Compute average loss across all tasks
-    const avgLoss =
-      mamlState.tasks.reduce((sum, task) => {
-        const adapted = innerLoop(
-          { weights: [newMetaW, newMetaB] },
-          task,
-          mamlState.innerSteps,
-          mamlState.innerLearningRate,
-        );
-        return sum + computeLoss(adapted, task);
-      }, 0) / mamlState.tasks.length;
-
-    setMamlState((prev) => ({
-      ...prev,
-      metaParameters: [newMetaW, newMetaB],
-    }));
-
+    const { metaParameters, avgLoss } = metaTrainStep(mamlState);
+    setMamlState((prev) => ({ ...prev, metaParameters }));
     setLossHistory((prev) => [...prev, avgLoss]);
     setCurrentOuterStep((prev) => prev + 1);
-  }, [currentModel, mamlState]);
+  }, [mamlState]);
 
-  // Train for multiple steps
-  const train = useCallback(() => {
-    if (isTraining) {
+  // One training tick. As an effect event it always sees the latest state, so
+  // every tick continues from the meta-parameters the previous tick produced.
+  const trainingTick = useEffectEvent(() => {
+    if (currentOuterStep >= mamlState.outerSteps) {
       setIsTraining(false);
+      onTrainingCompleted?.(mamlState);
       return;
     }
+    runOuterStep();
+  });
 
-    setIsTraining(true);
-    let step = 0;
+  useEffect(() => {
+    if (!isTraining) return;
+    const interval = setInterval(() => trainingTick(), ANIMATION_DURATIONS[animationSpeed]);
+    return () => clearInterval(interval);
+  }, [isTraining, animationSpeed]);
 
-    const interval = setInterval(() => {
-      if (step >= mamlState.outerSteps) {
-        setIsTraining(false);
-        onTrainingCompleted?.(mamlState);
-        clearInterval(interval);
-        return;
-      }
-
-      runOuterStep();
-      step++;
-    }, ANIMATION_DURATIONS[animationSpeed]);
-  }, [isTraining, mamlState, runOuterStep, onTrainingCompleted, animationSpeed]);
+  // Start or pause training; it runs until the outer-step budget is spent
+  const train = useCallback(() => {
+    setIsTraining((prev) => !prev);
+  }, []);
 
   // Reset
   const reset = useCallback(() => {
@@ -482,9 +565,18 @@ export function MetaLearningPlayground({
     }
     ctx.restore();
 
+    // Helpers: data coords → logical canvas coords. x spans [-1.1, 1.1]; the
+    // y-range fits the task's points and both model lines.
+    const { min: yMin, max: yMax } = plotYRange(selectedTask, [
+      currentModel.weights,
+      ...(adaptedModel ? [adaptedModel.weights] : []),
+    ]);
+    const toCanvasX = (xv: number) => pad + ((xv + PLOT_X_EXTENT) / (2 * PLOT_X_EXTENT)) * plotW;
+    const toCanvasY = (yv: number) => pad + plotH - ((yv - yMin) / (yMax - yMin)) * plotH;
+
     // Axis lines
-    const yZero = pad + plotH * 0.5;
-    const xZero = pad + plotW * 0.5;
+    const yZero = toCanvasY(0);
+    const xZero = toCanvasX(0);
     ctx.save();
     ctx.strokeStyle = 'rgba(100, 80, 200, 0.40)';
     ctx.lineWidth = 1.5 / zoom;
@@ -498,15 +590,10 @@ export function MetaLearningPlayground({
     ctx.stroke();
     ctx.restore();
 
-    // Helpers: data coords → logical canvas coords
-    // x in [-1, 1], y in [-4, 4]
-    const toCanvasX = (xv: number) => pad + ((xv + 1) / 2) * plotW;
-    const toCanvasY = (yv: number) => pad + plotH - ((yv + 4) / 8) * plotH;
-
     // Meta-model line (dashed, purple)
     const [mw, mb] = currentModel.weights;
-    const metaY1 = (mw ?? 0) * -1.1 + (mb ?? 0);
-    const metaY2 = (mw ?? 0) * 1.1 + (mb ?? 0);
+    const metaY1 = (mw ?? 0) * -PLOT_X_EXTENT + (mb ?? 0);
+    const metaY2 = (mw ?? 0) * PLOT_X_EXTENT + (mb ?? 0);
     ctx.save();
     ctx.setLineDash([9 / zoom, 7 / zoom]);
     ctx.strokeStyle = '#7c5ce8';
@@ -514,18 +601,18 @@ export function MetaLearningPlayground({
     ctx.shadowBlur = 8 / zoom;
     ctx.shadowColor = 'rgba(124, 92, 232, 0.60)';
     ctx.beginPath();
-    ctx.moveTo(toCanvasX(-1.1), toCanvasY(metaY1));
-    ctx.lineTo(toCanvasX(1.1), toCanvasY(metaY2));
+    ctx.moveTo(toCanvasX(-PLOT_X_EXTENT), toCanvasY(metaY1));
+    ctx.lineTo(toCanvasX(PLOT_X_EXTENT), toCanvasY(metaY2));
     ctx.stroke();
     ctx.restore();
 
     // Adapted-model line (solid gradient, green → cyan → indigo)
     if (adaptedModel) {
       const [aw, ab] = adaptedModel.weights;
-      const acx1 = toCanvasX(-1.1);
-      const acy1 = toCanvasY((aw ?? 0) * -1.1 + (ab ?? 0));
-      const acx2 = toCanvasX(1.1);
-      const acy2 = toCanvasY((aw ?? 0) * 1.1 + (ab ?? 0));
+      const acx1 = toCanvasX(-PLOT_X_EXTENT);
+      const acy1 = toCanvasY((aw ?? 0) * -PLOT_X_EXTENT + (ab ?? 0));
+      const acx2 = toCanvasX(PLOT_X_EXTENT);
+      const acy2 = toCanvasY((aw ?? 0) * PLOT_X_EXTENT + (ab ?? 0));
       const lg = ctx.createLinearGradient(acx1, 0, acx2, 0);
       lg.addColorStop(0, '#10b981');
       lg.addColorStop(0.5, '#06b6d4');
@@ -1293,7 +1380,7 @@ export function MetaLearningPlayground({
                   <div>2. For each task Ti:</div>
                   <div className="ml-4">a. Inner loop: θ'i = θ - α∇L(Ti, θ)</div>
                   <div className="ml-4">b. Compute L(Ti, θ'i)</div>
-                  <div>3. Outer loop: θ = θ - β∇Σ L(Ti, θ'i)</div>
+                  <div>{t('outerLoopStep')}</div>
                 </div>
                 <p className="text-xs text-muted-foreground">
                   α = inner learning rate, β = outer learning rate

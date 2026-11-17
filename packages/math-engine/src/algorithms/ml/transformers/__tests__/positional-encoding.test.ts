@@ -11,13 +11,13 @@
 
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import type { Matrix } from '../attention';
 import {
   ALiBiPositionalBias,
   addPositionalEncoding,
   applyRotaryEmbedding,
   generatePositionalEncoding,
   LearnedPositionalEmbedding,
-  type Matrix,
   RelativePositionalEncoding,
   visualizePositionalEncoding,
 } from '../positional-encoding';
@@ -404,6 +404,76 @@ describe('Positional Encoding', () => {
       // Different heads should have different biases
       expect(biased0[0]).not.toEqual(biased1[0]);
       expect(biased1[0]).not.toEqual(biased2[0]);
+    });
+  });
+
+  describe('applyRotaryEmbedding and ALiBi input checks', () => {
+    it('rejects an odd dimension instead of writing dim + 1 entries', () => {
+      expect(() => applyRotaryEmbedding([[1, 2, 3]], [1], 3)).toThrow(RangeError);
+    });
+
+    it('returns exactly dim entries per row for an even dimension', () => {
+      const result = applyRotaryEmbedding([[1, 2, 3, 4, 5, 6]], [2], 6);
+      expect(result[0]).toHaveLength(6);
+    });
+
+    it('rotates each pair by pos · 10000^(-j/dim)', () => {
+      // dim 4, position 3: pair 0 turns by 3 rad, pair 1 by 3 / 100 rad.
+      const [row] = applyRotaryEmbedding([[1, 0, 1, 0]], [3], 4);
+      expect(row?.[0]).toBeCloseTo(Math.cos(3), 12);
+      expect(row?.[1]).toBeCloseTo(Math.sin(3), 12);
+      expect(row?.[2]).toBeCloseTo(Math.cos(0.03), 12);
+      expect(row?.[3]).toBeCloseTo(Math.sin(0.03), 12);
+    });
+
+    it('rejects an out-of-range or non-integer head index instead of using slope 1', () => {
+      const alibi = new ALiBiPositionalBias(4);
+      expect(() => alibi.applyBias([[0, 0]], 4)).toThrow(RangeError);
+      expect(() => alibi.applyBias([[0, 0]], -1)).toThrow(RangeError);
+      expect(() => alibi.applyBias([[0, 0]], 1.5)).toThrow(RangeError);
+    });
+
+    it('rejects a head count that is not a positive integer', () => {
+      expect(() => new ALiBiPositionalBias(0)).toThrow(RangeError);
+      expect(() => new ALiBiPositionalBias(2.5)).toThrow(RangeError);
+    });
+
+    it('uses the geometric slopes 2^(-8k/n) of Press et al. for a power-of-two head count', () => {
+      // Paper: 8 heads → 1/2, 1/4, …, 1/256.
+      expect(new ALiBiPositionalBias(8).slopes).toEqual(
+        Array.from({ length: 8 }, (_, k) => 2 ** -(k + 1)),
+      );
+    });
+
+    it("interleaves the next power of two's odd-indexed slopes for other head counts", () => {
+      // Reference get_slopes(6) from the ALiBi repository: the 4-head slopes 2^-2, 2^-4, 2^-6,
+      // 2^-8, then every other slope of the 8-head sequence (2^-1, 2^-3) up to 6 heads.
+      expect(new ALiBiPositionalBias(6).slopes).toEqual([
+        2 ** -2,
+        2 ** -4,
+        2 ** -6,
+        2 ** -8,
+        2 ** -1,
+        2 ** -3,
+      ]);
+      // get_slopes(12): the 8-head slopes 2^-1 … 2^-8, then 2^-0.5, 2^-1.5, 2^-2.5, 2^-3.5.
+      const twelve = new ALiBiPositionalBias(12).slopes;
+      expect(twelve).toHaveLength(12);
+      for (const [k, expected] of [
+        ...Array.from({ length: 8 }, (_, k) => 2 ** -(k + 1)),
+        2 ** -0.5,
+        2 ** -1.5,
+        2 ** -2.5,
+        2 ** -3.5,
+      ].entries()) {
+        expect(twelve[k]).toBeCloseTo(expected, 15);
+      }
+    });
+
+    it('biases a score by -slope × distance for the chosen head', () => {
+      const alibi = new ALiBiPositionalBias(6);
+      const [row] = alibi.applyBias([[0, 0, 0]], 4);
+      expect(row).toEqual([0, -0.5, -1]);
     });
   });
 

@@ -29,7 +29,7 @@ import {
 } from '../lib/brand/favicons';
 import { packIco, pngSize } from '../lib/brand/ico';
 
-const webRoot = join(__dirname, '..');
+const webRoot = join(import.meta.dirname, '..');
 const publicDir = join(webRoot, 'public');
 const conceptsDir = join(publicDir, 'favicons');
 

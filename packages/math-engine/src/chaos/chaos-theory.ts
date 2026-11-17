@@ -11,7 +11,6 @@
  * - Poincaré maps
  *
  * @module chaos-theory
- * @version 1.0.0
  *
  * @example
  * ```typescript
@@ -29,6 +28,7 @@
  */
 
 import { fft } from '../fourier/fourier-analysis';
+import { linearRegression } from '../stats/regression';
 
 // ============================================================================
 // TYPE DEFINITIONS
@@ -68,6 +68,49 @@ export interface LyapunovResult {
   readonly exponent: number;
   readonly convergence: ReadonlyArray<number>;
   readonly chaotic: boolean;
+}
+
+// ============================================================================
+// RUNGE-KUTTA 4 (shared)
+// ============================================================================
+
+/** Writes the derivative of `state` into `out` (both of the system dimension). */
+type Derivative = (state: Float64Array, out: Float64Array) => void;
+
+/** In-place RK4 step of length `dt` on a state vector. */
+type Rk4Stepper = (state: Float64Array, dt: number) => void;
+
+/**
+ * Build a classical fourth-order Runge-Kutta stepper for an autonomous system of dimension
+ * `dim`. The stage buffers are allocated once, so a step allocates nothing. The stepper is
+ * synchronous and not re-entrant.
+ */
+function createRk4Stepper(f: Derivative, dim: number): Rk4Stepper {
+  const k1 = new Float64Array(dim);
+  const k2 = new Float64Array(dim);
+  const k3 = new Float64Array(dim);
+  const k4 = new Float64Array(dim);
+  const tmp = new Float64Array(dim);
+
+  return (state, dt) => {
+    f(state, k1);
+    for (let i = 0; i < dim; i++) tmp[i] = state[i]! + 0.5 * dt * k1[i]!;
+    f(tmp, k2);
+    for (let i = 0; i < dim; i++) tmp[i] = state[i]! + 0.5 * dt * k2[i]!;
+    f(tmp, k3);
+    for (let i = 0; i < dim; i++) tmp[i] = state[i]! + dt * k3[i]!;
+    f(tmp, k4);
+    for (let i = 0; i < dim; i++) {
+      state[i] = state[i]! + (dt / 6) * (k1[i]! + 2 * k2[i]! + 2 * k3[i]! + k4[i]!);
+    }
+  };
+}
+
+/** Advance a `Point3D` by one step of a 3-dimensional stepper. */
+function stepPoint3D(stepper: Rk4Stepper, p: Point3D, dt: number): Point3D {
+  const state = Float64Array.of(p.x, p.y, p.z);
+  stepper(state, dt);
+  return { x: state[0]!, y: state[1]!, z: state[2]! };
 }
 
 // ============================================================================
@@ -149,22 +192,47 @@ export class LogisticMap {
   }
 
   /**
-   * Compute Lyapunov exponent
+   * Compute the Lyapunov exponent λ = lim (1/N) Σ ln|f'(x_n)|, f'(x) = r(1 - 2x)
+   *
+   * Starts from a generic x0 and discards `transient` iterations so λ describes the
+   * attractor. An orbit that lands exactly on an unstable fixed point (a measure-zero
+   * event that float64 rounding makes reachable, e.g. 0.5 → 1 → 0 at r = 4) is nudged off
+   * it. An exactly zero derivative (a superstable orbit through x = 1/2) makes λ = -Infinity.
+   *
+   * @param iterations - Number of orbit points averaged (N)
+   * @param x0 - Initial condition; the default avoids the special orbits through 1/2
+   * @param transient - Iterations discarded before averaging
    */
-  lyapunovExponent(iterations = 10000, x0 = 0.5): LyapunovResult {
+  lyapunovExponent(
+    iterations = 10000,
+    x0 = 0.1 + Math.SQRT2 * 1e-3,
+    transient = 1000,
+  ): LyapunovResult {
+    const derivativeAt = (value: number): number => Math.abs(this.r * (1 - 2 * value));
+    const leaveUnstableFixedPoint = (value: number): number =>
+      this.iterate(value) === value && derivativeAt(value) > 1
+        ? value + (value < 0.5 ? 1e-7 : -1e-7)
+        : value;
+
     let x = x0;
+    for (let i = 0; i < transient; i++) {
+      x = this.iterate(leaveUnstableFixedPoint(x));
+    }
+
     let sum = 0;
     const convergence: number[] = [];
 
     for (let i = 1; i <= iterations; i++) {
-      x = this.iterate(x);
+      x = leaveUnstableFixedPoint(x);
+      const derivative = derivativeAt(x);
 
-      // Derivative of f(x) = r*x*(1-x) is r*(1-2x)
-      const derivative = Math.abs(this.r * (1 - 2 * x));
-
-      if (derivative > 0) {
-        sum += Math.log(derivative);
+      if (derivative === 0) {
+        convergence.push(Number.NEGATIVE_INFINITY);
+        return { exponent: Number.NEGATIVE_INFINITY, convergence, chaotic: false };
       }
+
+      sum += Math.log(derivative);
+      x = this.iterate(x);
 
       if (i % 100 === 0) {
         convergence.push(sum / i);
@@ -181,36 +249,57 @@ export class LogisticMap {
   }
 
   /**
-   * Find periodic orbits
+   * Find the attracting periodic orbits of minimal period `period`.
+   *
+   * Samples initial conditions, lets each settle onto its attractor, and keeps a cycle
+   * only when its minimal period is exactly `period` (a fixed point is not a period-2
+   * orbit). Each cycle is reported once, rotated to start at its smallest point.
+   *
+   * @param period - Minimal period of the cycles to report
+   * @param tolerance - Distance below which two points count as equal
    */
   findPeriodicOrbits(period: number, tolerance = 1e-6): Array<TimeSeries> {
     const orbits: Array<TimeSeries> = [];
     const samples = 1000;
 
     for (let i = 0; i < samples; i++) {
-      const x0 = i / samples;
-      let x = x0;
+      let x = i / samples;
 
       // Iterate to get on attractor
       for (let j = 0; j < 1000; j++) {
         x = this.iterate(x);
       }
 
-      // Check if periodic
       const orbit: number[] = [x];
       for (let j = 1; j < period; j++) {
         x = this.iterate(x);
         orbit.push(x);
       }
 
+      // The cycle must close after exactly `period` steps...
       x = this.iterate(x);
-      if (Math.abs(x - orbit[0]!) < tolerance) {
-        // Check if this orbit is new
-        const isNew = orbits.every((existing) => Math.abs(existing[0]! - orbit[0]!) > tolerance);
+      if (Math.abs(x - orbit[0]!) >= tolerance) continue;
 
-        if (isNew) {
-          orbits.push(orbit);
+      // ...and must not close earlier (minimal period)
+      let returnsEarly = false;
+      for (let d = 1; d < period; d++) {
+        if (Math.abs(orbit[d]! - orbit[0]!) < tolerance) {
+          returnsEarly = true;
+          break;
         }
+      }
+      if (returnsEarly) continue;
+
+      // Canonical phase: start at the smallest point so every phase of a cycle compares equal
+      let minIndex = 0;
+      for (let k = 1; k < orbit.length; k++) {
+        if (orbit[k]! < orbit[minIndex]!) minIndex = k;
+      }
+      const canonical = [...orbit.slice(minIndex), ...orbit.slice(0, minIndex)];
+
+      const isNew = orbits.every((existing) => Math.abs(existing[0]! - canonical[0]!) > tolerance);
+      if (isNew) {
+        orbits.push(canonical);
       }
     }
 
@@ -237,48 +326,20 @@ export class LorenzAttractor {
     this.sigma = sigma;
     this.rho = rho;
     this.beta = beta;
+    this.stepper = createRk4Stepper((s, out) => {
+      out[0] = this.sigma * (s[1]! - s[0]!);
+      out[1] = s[0]! * (this.rho - s[2]!) - s[1]!;
+      out[2] = s[0]! * s[1]! - this.beta * s[2]!;
+    }, 3);
   }
 
-  /**
-   * Compute derivatives
-   */
-  private derivatives(state: Point3D): Point3D {
-    return {
-      x: this.sigma * (state.y - state.x),
-      y: state.x * (this.rho - state.z) - state.y,
-      z: state.x * state.y - this.beta * state.z,
-    };
-  }
+  private readonly stepper: Rk4Stepper;
 
   /**
-   * Runge-Kutta 4th order integration step
+   * One RK4 step from a phase-space point
    */
   private rk4Step(state: Point3D, dt: number): Point3D {
-    const k1 = this.derivatives(state);
-
-    const k2 = this.derivatives({
-      x: state.x + 0.5 * dt * k1.x,
-      y: state.y + 0.5 * dt * k1.y,
-      z: state.z + 0.5 * dt * k1.z,
-    });
-
-    const k3 = this.derivatives({
-      x: state.x + 0.5 * dt * k2.x,
-      y: state.y + 0.5 * dt * k2.y,
-      z: state.z + 0.5 * dt * k2.z,
-    });
-
-    const k4 = this.derivatives({
-      x: state.x + dt * k3.x,
-      y: state.y + dt * k3.y,
-      z: state.z + dt * k3.z,
-    });
-
-    return {
-      x: state.x + (dt / 6) * (k1.x + 2 * k2.x + 2 * k3.x + k4.x),
-      y: state.y + (dt / 6) * (k1.y + 2 * k2.y + 2 * k3.y + k4.y),
-      z: state.z + (dt / 6) * (k1.z + 2 * k2.z + 2 * k3.z + k4.z),
-    };
+    return stepPoint3D(this.stepper, state, dt);
   }
 
   /**
@@ -351,31 +412,44 @@ export class LorenzAttractor {
   }
 
   /**
-   * Compute Poincaré section (z = z0 plane)
+   * Compute the Poincaré section on the plane z = z0, recording only upward
+   * crossings (z passes from below z0 to at or above z0) so that a single
+   * section is returned rather than two overlaid ones.
+   *
+   * @param z0 - Section plane height
+   * @param steps - Number of integration steps recorded after the transient
+   * @param dt - RK4 step size
+   * @param options.initial - Initial condition (default `{ x: 1, y: 1, z: 1 }`)
+   * @param options.transient - Integration steps discarded before recording (default 0)
    */
-  poincareSection(z0 = 27, steps = 100000, dt = 0.01): Array<{ x: number; y: number }> {
+  poincareSection(
+    z0 = 27,
+    steps = 100000,
+    dt = 0.01,
+    options: { initial?: Point3D; transient?: number } = {},
+  ): Array<{ x: number; y: number }> {
+    const { initial = { x: 1, y: 1, z: 1 }, transient = 0 } = options;
     const points: Array<{ x: number; y: number }> = [];
-    let state = { x: 1, y: 1, z: 1 };
-    let prevX = state.x;
-    let prevY = state.y;
-    let prevZ = state.z;
+    let state = initial;
 
-    for (let i = 0; i < steps; i++) {
+    for (let i = 0; i < transient; i++) {
       state = this.rk4Step(state, dt);
+    }
 
-      // Check for crossing
-      if ((prevZ - z0) * (state.z - z0) < 0) {
+    let prev = state;
+    for (let i = 0; i < steps; i++) {
+      state = this.rk4Step(prev, dt);
+
+      if (prev.z < z0 && state.z >= z0) {
         // Linear interpolation to find exact crossing point
-        const t = (z0 - prevZ) / (state.z - prevZ);
+        const t = (z0 - prev.z) / (state.z - prev.z);
         points.push({
-          x: prevX + t * (state.x - prevX),
-          y: prevY + t * (state.y - prevY),
+          x: prev.x + t * (state.x - prev.x),
+          y: prev.y + t * (state.y - prev.y),
         });
       }
 
-      prevX = state.x;
-      prevY = state.y;
-      prevZ = state.z;
+      prev = state;
     }
 
     return points;
@@ -401,48 +475,20 @@ export class RosslerAttractor {
     this.a = a;
     this.b = b;
     this.c = c;
+    this.stepper = createRk4Stepper((s, out) => {
+      out[0] = -s[1]! - s[2]!;
+      out[1] = s[0]! + this.a * s[1]!;
+      out[2] = this.b + s[2]! * (s[0]! - this.c);
+    }, 3);
   }
 
-  /**
-   * Compute derivatives
-   */
-  private derivatives(state: Point3D): Point3D {
-    return {
-      x: -state.y - state.z,
-      y: state.x + this.a * state.y,
-      z: this.b + state.z * (state.x - this.c),
-    };
-  }
+  private readonly stepper: Rk4Stepper;
 
   /**
-   * Runge-Kutta 4th order step
+   * One RK4 step from a phase-space point
    */
   private rk4Step(state: Point3D, dt: number): Point3D {
-    const k1 = this.derivatives(state);
-
-    const k2 = this.derivatives({
-      x: state.x + 0.5 * dt * k1.x,
-      y: state.y + 0.5 * dt * k1.y,
-      z: state.z + 0.5 * dt * k1.z,
-    });
-
-    const k3 = this.derivatives({
-      x: state.x + 0.5 * dt * k2.x,
-      y: state.y + 0.5 * dt * k2.y,
-      z: state.z + 0.5 * dt * k2.z,
-    });
-
-    const k4 = this.derivatives({
-      x: state.x + dt * k3.x,
-      y: state.y + dt * k3.y,
-      z: state.z + dt * k3.z,
-    });
-
-    return {
-      x: state.x + (dt / 6) * (k1.x + 2 * k2.x + 2 * k3.x + k4.x),
-      y: state.y + (dt / 6) * (k1.y + 2 * k2.y + 2 * k3.y + k4.y),
-      z: state.z + (dt / 6) * (k1.z + 2 * k2.z + 2 * k3.z + k4.z),
-    };
+    return stepPoint3D(this.stepper, state, dt);
   }
 
   /**
@@ -466,7 +512,11 @@ export class RosslerAttractor {
 // ============================================================================
 
 /**
- * Compute box-counting (Minkowski) dimension
+ * Compute box-counting (Minkowski) dimension as the least-squares slope of
+ * log N(ε) against log(1/ε) over `steps + 1` geometrically spaced box sizes from
+ * `minBoxSize` to `maxBoxSize` inclusive.
+ *
+ * @throws {RangeError} unless `0 < minBoxSize < maxBoxSize` (finite) and `steps` is an integer >= 1
  */
 export function boxCountingDimension(
   points: Trajectory,
@@ -474,12 +524,24 @@ export function boxCountingDimension(
   maxBoxSize: number,
   steps = 10,
 ): number {
+  if (
+    !Number.isFinite(minBoxSize) ||
+    !Number.isFinite(maxBoxSize) ||
+    !(minBoxSize > 0) ||
+    !(maxBoxSize > minBoxSize)
+  ) {
+    throw new RangeError('boxCountingDimension: require 0 < minBoxSize < maxBoxSize (finite)');
+  }
+  if (!Number.isInteger(steps) || steps < 1) {
+    throw new RangeError('boxCountingDimension: steps must be an integer >= 1');
+  }
+
   const logSizes: number[] = [];
   const logCounts: number[] = [];
 
   const scale = Math.log(maxBoxSize / minBoxSize) / steps;
 
-  for (let i = 0; i < steps; i++) {
+  for (let i = 0; i <= steps; i++) {
     const boxSize = minBoxSize * Math.exp(i * scale);
     const count = countBoxes(points, boxSize);
 
@@ -487,8 +549,7 @@ export function boxCountingDimension(
     logCounts.push(Math.log(count));
   }
 
-  // Linear regression to find slope
-  return linearRegressionSlope(logSizes, logCounts);
+  return linearRegression(logSizes, logCounts).slope;
 }
 
 /**
@@ -505,26 +566,6 @@ function countBoxes(points: Trajectory, boxSize: number): number {
   }
 
   return boxes.size;
-}
-
-/**
- * Linear regression slope
- */
-function linearRegressionSlope(x: number[], y: number[]): number {
-  const n = x.length;
-  let sumX = 0;
-  let sumY = 0;
-  let sumXY = 0;
-  let sumXX = 0;
-
-  for (let i = 0; i < n; i++) {
-    sumX += x[i]!;
-    sumY += y[i]!;
-    sumXY += x[i]! * y[i]!;
-    sumXX += x[i]! * x[i]!;
-  }
-
-  return (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX);
 }
 
 // ============================================================================
@@ -627,29 +668,38 @@ export class HenonMap {
 // ============================================================================
 
 /**
- * Compute autocorrelation of a time series
+ * Sample autocorrelation function of a time series, using the standard biased
+ * estimator r_k = sum_{i<n-k} (x_i - m)(x_{i+k} - m) / sum_i (x_i - m)^2, so
+ * |r_k| <= 1 for every lag. (fourier's `autocorrelation` returns un-normalised
+ * sums of a signal; this one returns the normalised ACF.)
+ *
+ * @param series - Time series (non-empty)
+ * @param maxLag - Largest lag, an integer with 0 <= maxLag < series.length
+ * @throws RangeError when the series is empty or maxLag is not an integer in [0, n)
  */
-export function autocorrelation(series: TimeSeries, maxLag: number): number[] {
+export function acf(series: TimeSeries, maxLag: number): number[] {
   const n = series.length;
+  if (n === 0 || !Number.isInteger(maxLag) || maxLag < 0 || maxLag >= n) {
+    throw new RangeError(`acf requires an integer maxLag in [0, ${n}) for a non-empty series`);
+  }
   const mean = series.reduce((a, b) => a + b, 0) / n;
-  const variance = series.reduce((sum, x) => sum + (x - mean) ** 2, 0) / n;
+  const denominator = series.reduce((sum, x) => sum + (x - mean) ** 2, 0);
 
   // Guard against zero-variance (constant series)
-  if (variance === 0) {
+  if (denominator === 0) {
     return Array.from({ length: maxLag + 1 }, (_, i) => (i === 0 ? 1 : 0));
   }
 
-  const autocorr: number[] = [];
-
+  const result: number[] = [];
   for (let lag = 0; lag <= maxLag; lag++) {
     let sum = 0;
     for (let i = 0; i < n - lag; i++) {
-      sum += ((series[i]! - mean) * (series[i + lag]! - mean)) / variance;
+      sum += (series[i]! - mean) * (series[i + lag]! - mean);
     }
-    autocorr.push(sum / (n - lag));
+    result.push(sum / denominator);
   }
 
-  return autocorr;
+  return result;
 }
 
 /**
@@ -669,14 +719,3 @@ export function powerSpectrum(series: TimeSeries): number[] {
 
   return spectrum;
 }
-
-// Export all chaos theory algorithms
-export const ChaosTheoryAlgorithms = {
-  LogisticMap,
-  LorenzAttractor,
-  RosslerAttractor,
-  HenonMap,
-  boxCountingDimension,
-  autocorrelation,
-  powerSpectrum,
-};

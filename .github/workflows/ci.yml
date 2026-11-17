@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
@@ -13,219 +16,91 @@ concurrency:
 env:
   TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
   TURBO_TEAM: ${{ vars.TURBO_TEAM }}
-  NODE_VERSION: '27.0.0-alpha.0.1.0'
+  # Pull requests run only the packages their changes affect (compared with
+  # the merge base of `main`); pushes to `main` run the full graph. Turbo's
+  # remote cache (TURBO_TOKEN) replays unchanged tasks in both cases.
+  TURBO_AFFECTED: ${{ github.event_name == 'pull_request' && '--affected' || '' }}
 
+# Every job checks out full, blobless history, which `--affected` needs to
+# compute the merge base, then installs through .github/actions/setup.
 jobs:
-  # ---------------------------------------------------------------------------
-  # Install dependencies (shared across jobs via cache)
-  # ---------------------------------------------------------------------------
-  install:
-    name: Install
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7.0.1
-
-      - uses: pnpm/action-setup@v6.1.1
-
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Generate Prisma client
-        run: pnpm --filter @nextcalc/database db:generate
-
-      # Cache the entire node_modules tree (including generated Prisma client)
-      # so downstream jobs don't need to re-install.
-      - name: Save node_modules cache
-        uses: actions/cache/save@v6.1.0
-        with:
-          path: |
-            node_modules
-            apps/*/node_modules
-            apps/workers/*/node_modules
-            packages/*/node_modules
-            packages/database/src/generated
-          key: nm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
-
   # ---------------------------------------------------------------------------
   # Lint (Biome)
   # ---------------------------------------------------------------------------
   lint:
     name: Lint
-    needs: install
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7.0.1
-
-      - uses: pnpm/action-setup@v6.1.1
-
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
 
-      - name: Restore node_modules cache
-        uses: actions/cache/restore@v6.1.0
-        with:
-          path: |
-            node_modules
-            apps/*/node_modules
-            apps/workers/*/node_modules
-            packages/*/node_modules
-            packages/database/src/generated
-          key: nm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
-          fail-on-cache-miss: true
+      - uses: ./.github/actions/setup
 
       - name: Run Biome lint
-        run: pnpm turbo run lint
+        run: pnpm turbo run lint $TURBO_AFFECTED
 
   # ---------------------------------------------------------------------------
-  # Typecheck (tsc --noEmit across all packages via turbo)
-  #
-  # TypeScript 7 (native Go compiler, 7.1.0-dev line) is the gate for ALL 10
-  # packages as of 2026-08-27 — the former holdouts (@nextcalc/web,
-  # @nextcalc/plot-engine) migrated once TS 7.1 shipped its JS API and the
-  # three.js TSL type-expansion hang was fixed upstream. See
-  # DEVELOPMENT.md#typescript.
+  # Typecheck (tsc --noEmit in every package via turbo; TypeScript 7)
   # ---------------------------------------------------------------------------
   typecheck:
     name: Typecheck
-    needs: install
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7.0.1
-
-      - uses: pnpm/action-setup@v6.1.1
-
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
 
-      - name: Restore node_modules cache
-        uses: actions/cache/restore@v6.1.0
-        with:
-          path: |
-            node_modules
-            apps/*/node_modules
-            apps/workers/*/node_modules
-            packages/*/node_modules
-            packages/database/src/generated
-          key: nm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
-          fail-on-cache-miss: true
-
-      - name: Restore Turbo cache
-        uses: actions/cache@v6.1.0
-        with:
-          path: .turbo
-          key: turbo-typecheck-${{ runner.os }}-${{ github.sha }}
-          restore-keys: |
-            turbo-typecheck-${{ runner.os }}-
+      - uses: ./.github/actions/setup
 
       - name: Run typecheck
-        run: pnpm turbo run typecheck
+        run: pnpm turbo run typecheck $TURBO_AFFECTED
 
   # ---------------------------------------------------------------------------
-  # Test (Vitest across math-engine, plot-engine, web, api)
+  # Test (Vitest in every package that defines `test`)
+  #
+  # No wrapper timeout and no exit-code exemption: a hanging suite runs into
+  # the job's timeout-minutes and fails the job.
   # ---------------------------------------------------------------------------
   test:
     name: Test
-    needs: install
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7.0.1
-
-      - uses: pnpm/action-setup@v6.1.1
-
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
 
-      - name: Restore node_modules cache
-        uses: actions/cache/restore@v6.1.0
-        with:
-          path: |
-            node_modules
-            apps/*/node_modules
-            apps/workers/*/node_modules
-            packages/*/node_modules
-            packages/database/src/generated
-          key: nm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
-          fail-on-cache-miss: true
-
-      - name: Restore Turbo cache
-        uses: actions/cache@v6.1.0
-        with:
-          path: .turbo
-          key: turbo-test-${{ runner.os }}-${{ github.sha }}
-          restore-keys: |
-            turbo-test-${{ runner.os }}-
+      - uses: ./.github/actions/setup
 
       - name: Run tests
-        run: |
-          # Vitest (web) may hang in process cleanup AFTER printing results
-          # (known issue), so the run is bounded by `timeout`. Exit 124 is
-          # accepted ONLY when the captured log shows no failures and no
-          # worker/unhandled errors — a genuinely hanging test also produces
-          # exit 124, and that must fail the job. (An unconditional
-          # 124-is-success guard previously masked an infinite loop in
-          # math-engine's polynomial LCM for the suite's entire lifetime.)
-          timeout 300 pnpm turbo run test 2>&1 | tee test-output.log
-          code=${PIPESTATUS[0]}
-          if [ "$code" -eq 124 ]; then
-            if grep -qE "(Tests|Test Files)[^|]*failed|Unhandled Error|Worker exited unexpectedly" test-output.log; then
-              echo "::error::Test run timed out WITH failures or worker errors — not a benign cleanup hang"
-              exit 1
-            fi
-            echo "::notice::Tests passed but process cleanup timed out (known vitest issue)"
-            exit 0
-          fi
-          exit "$code"
+        run: pnpm turbo run test $TURBO_AFFECTED
 
   # ---------------------------------------------------------------------------
-  # Build (full production build via turbo)
+  # Build (production build via turbo)
   # ---------------------------------------------------------------------------
   build:
     name: Build
-    needs: install
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7.0.1
-
-      - uses: pnpm/action-setup@v6.1.1
-
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
 
-      - name: Restore node_modules cache
-        uses: actions/cache/restore@v6.1.0
-        with:
-          path: |
-            node_modules
-            apps/*/node_modules
-            apps/workers/*/node_modules
-            packages/*/node_modules
-            packages/database/src/generated
-          key: nm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
-          fail-on-cache-miss: true
-
-      - name: Restore Turbo cache
-        uses: actions/cache@v6.1.0
-        with:
-          path: .turbo
-          key: turbo-build-${{ runner.os }}-${{ github.sha }}
-          restore-keys: |
-            turbo-build-${{ runner.os }}-
+      - uses: ./.github/actions/setup
 
       - name: Build all packages
         env:
           AUTH_SECRET: ci-build-placeholder
-        run: pnpm turbo run build
+        run: pnpm turbo run build $TURBO_AFFECTED

@@ -1,8 +1,9 @@
 'use client';
 
 import { useFormatter } from 'next-intl';
-import { useMemo } from 'react';
+import { useId, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { parseCalendarDate } from './calendar-dates';
 
 interface TopicMastery {
   topic: string;
@@ -88,6 +89,7 @@ const PADDING = { top: 12, right: 16, bottom: 32, left: 36 };
 
 function AccuracyTrendChart({ data }: { data: TrendPoint[] }) {
   const format = useFormatter();
+  const gradId = useId();
 
   const { points, pathD, fillD, xLabels, yTicks } = useMemo(() => {
     if (data.length < 2) return { points: [], pathD: '', fillD: '', xLabels: [], yTicks: [] };
@@ -121,12 +123,12 @@ function AccuracyTrendChart({ data }: { data: TrendPoint[] }) {
           ].join(' ')
         : '';
 
-    // Every 5th label on x-axis
+    // About six evenly spaced labels on the x-axis, plus the last point
     const xl = pts
       .filter((_, i) => i % Math.max(1, Math.floor(data.length / 6)) === 0 || i === data.length - 1)
       .map((p) => ({
         x: p.x,
-        label: format.dateTime(new Date(p.label), { month: 'short', day: 'numeric' }),
+        label: format.dateTime(parseCalendarDate(p.label), { month: 'short', day: 'numeric' }),
       }));
 
     const yt = [0, 25, 50, 75, 100].map((v) => ({
@@ -144,8 +146,6 @@ function AccuracyTrendChart({ data }: { data: TrendPoint[] }) {
       </p>
     );
   }
-
-  const gradId = 'accuracy-fill-gradient';
 
   return (
     <svg
@@ -202,9 +202,10 @@ function AccuracyTrendChart({ data }: { data: TrendPoint[] }) {
       />
 
       {/* Data points */}
-      {points.map((p) => (
+      {points.map((p, i) => (
         <circle
-          key={p.label}
+          // biome-ignore lint/suspicious/noArrayIndexKey: dates can repeat; position in the series is the stable identity
+          key={i}
           cx={p.x}
           cy={p.y}
           r={3}
@@ -218,7 +219,7 @@ function AccuracyTrendChart({ data }: { data: TrendPoint[] }) {
       {/* X-axis labels */}
       {xLabels.map(({ x, label }) => (
         <text
-          key={label}
+          key={x}
           x={x}
           y={CHART_HEIGHT - 6}
           fontSize={9}
@@ -266,13 +267,13 @@ function StreakHistoryChart({ data }: { data: StreakPoint[] }) {
     });
 
     const tickCount = 4;
-    const yt = Array.from({ length: tickCount + 1 }, (_, i) => {
-      const v = Math.round((i / tickCount) * mx);
-      return {
-        y: STREAK_PADDING.top + plotH - (v / mx) * plotH,
-        label: String(v),
-      };
-    });
+    const tickValues = new Set(
+      Array.from({ length: tickCount + 1 }, (_, i) => Math.round((i / tickCount) * mx)),
+    );
+    const yt = [...tickValues].map((v) => ({
+      y: STREAK_PADDING.top + plotH - (v / mx) * plotH,
+      label: String(v),
+    }));
 
     return { bars: b, yTicks: yt, maxStreak: mx };
   }, [data]);
@@ -318,9 +319,10 @@ function StreakHistoryChart({ data }: { data: StreakPoint[] }) {
       ))}
 
       {/* Bars */}
-      {bars.map((bar) => (
+      {bars.map((bar, i) => (
         <rect
-          key={bar.date}
+          // biome-ignore lint/suspicious/noArrayIndexKey: dates can repeat; position in the series is the stable identity
+          key={i}
           x={bar.x}
           y={bar.y}
           width={bar.width}

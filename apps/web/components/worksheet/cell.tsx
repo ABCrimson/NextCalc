@@ -5,18 +5,19 @@
  *
  * Supports three cell kinds:
  *   - math   : expression input + KaTeX result + variable assignment
- *   - text   : markdown textarea (rendered with parseMarkdown from math-engine)
+ *   - text   : markdown textarea with a rendered preview
  *   - plot   : inline 2D WebGL plot with expression input + viewport controls
  *
  * Accessibility:
- *   - Each cell is a labelled region with role="region"
+ *   - Each cell is a labelled region (a section with an aria-label)
  *   - Keyboard shortcuts: Shift+Enter = evaluate, Escape = blur textarea
  *   - All icon-only buttons have aria-label
  *   - Focus ring: focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
  *   - Drag handle is keyboard-operable via moveCellUp / moveCellDown buttons
  *
  * Animations:
- *   - Cell mount/unmount: Framer Motion layout animations
+ *   - Cell mount/unmount: the editor wraps each cell in an m.div (layout, initial, exit)
+ *     that AnimatePresence tracks
  *   - Result reveal: opacity + translateY spring
  *   - Respects prefers-reduced-motion via Framer Motion's built-in support
  */
@@ -54,16 +55,19 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { MathRenderer } from '@/components/ui/math-renderer';
 import { Textarea } from '@/components/ui/textarea';
-import { localActiveCellRef, useRemotePeers } from '@/lib/stores/collab-store';
+import { localActiveCellRef, usePeersOnCell } from '@/lib/stores/collab-store';
 import {
   type MathCell,
   type PlotCell,
   type TextCell,
   useWorksheetActions,
+  useWorksheetCells,
   type VariableBinding,
   type WorksheetCell as WorksheetCellType,
 } from '@/lib/stores/worksheet-store';
 import { cn } from '@/lib/utils';
+import { expressionToLatex, parseAssignment } from './expression-latex';
+import { compilePlotFunction, numericBindings, splitTopLevelExpressions } from './plot-expressions';
 import type { SimulationCellContentProps } from './simulation-cell';
 
 // ---------------------------------------------------------------------------
@@ -95,38 +99,6 @@ const SimulationCellContent = dynamic<SimulationCellContentProps>(
     ),
   },
 );
-
-// ---------------------------------------------------------------------------
-// Helpers: expression -> LaTeX conversion
-// ---------------------------------------------------------------------------
-function toLatex(expr: string): string {
-  return expr
-    .replace(/\*\*/g, '^')
-    .replace(/\*/g, ' \\cdot ')
-    .replace(/\//g, ' \\div ')
-    .replace(/sqrt\(([^)]+)\)/g, '\\sqrt{$1}')
-    .replace(/cbrt\(([^)]+)\)/g, '\\sqrt[3]{$1}')
-    .replace(/\bpi\b/g, '\\pi')
-    .replace(/\be\b/g, 'e')
-    .replace(/sin\(([^)]+)\)/g, '\\sin($1)')
-    .replace(/cos\(([^)]+)\)/g, '\\cos($1)')
-    .replace(/tan\(([^)]+)\)/g, '\\tan($1)')
-    .replace(/ln\(([^)]+)\)/g, '\\ln($1)')
-    .replace(/log\(([^)]+)\)/g, '\\log($1)')
-    .replace(/exp\(([^)]+)\)/g, 'e^{$1}')
-    .replace(/abs\(([^)]+)\)/g, '|$1|');
-}
-
-/**
- * Try to parse "name = expr" and return { name, rhs } or null.
- */
-function parseAssignment(input: string): { name: string; rhs: string } | null {
-  const match = /^\s*([A-Za-z_]\w*)\s*=\s*(.+)$/.exec(input.trim());
-  if (!match) return null;
-  // Avoid treating "==" as assignment
-  if (input.includes('==')) return null;
-  return { name: match[1] ?? '', rhs: match[2] ?? '' };
-}
 
 // ---------------------------------------------------------------------------
 // Cell kind badge
@@ -241,7 +213,7 @@ function MathCellContent({ cell, cellIndex, getVariablesUpTo }: MathCellContentP
           resultStr = String(resultValue);
         }
 
-        const latex = toLatex(input);
+        const latex = expressionToLatex(input);
         setMathResult(cell.id, resultStr, latex, newBindings);
       } catch (err) {
         setMathError(cell.id, err instanceof Error ? err.message : 'Evaluation failed');
@@ -312,73 +284,79 @@ function MathCellContent({ cell, cellIndex, getVariablesUpTo }: MathCellContentP
         Run
       </Button>
 
-      {/* Result display */}
-      <AnimatePresence mode="wait">
-        {cell.status === 'success' && cell.result !== null && (
-          <m.div
-            key={`result-${cell.result}`}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-            className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 space-y-2"
-            role="status"
-            aria-label={`Result: ${cell.result}`}
-            aria-live="polite"
-          >
-            {/* LaTeX */}
-            {cell.latex && cell.input.trim() && (
-              <div className="text-sm text-muted-foreground overflow-x-auto">
-                <MathRenderer
-                  expression={toLatex(cell.input)}
-                  displayMode={false}
-                  ariaLabel={`Expression: ${cell.input}`}
-                />
-              </div>
-            )}
+      {/* Result display: both live regions stay mounted so screen readers announce their changes */}
+      <div>
+        <div role="status" aria-live="polite">
+          <AnimatePresence>
+            {cell.status === 'success' && cell.result !== null && (
+              <m.div
+                key={`result-${cell.result}`}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 space-y-2"
+              >
+                {/* LaTeX */}
+                {cell.latex && cell.input.trim() && (
+                  <div className="text-sm text-muted-foreground overflow-x-auto">
+                    <MathRenderer
+                      expression={expressionToLatex(cell.input)}
+                      displayMode={false}
+                      ariaLabel={`Expression: ${cell.input}`}
+                    />
+                  </div>
+                )}
 
-            {/* Numeric result */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs text-muted-foreground font-mono">=</span>
-              <span className="font-mono font-semibold text-emerald-400 text-sm break-all">
-                {cell.result}
-              </span>
-            </div>
-
-            {/* Variable assignment badges */}
-            {cell.variables.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {cell.variables.map((v) => (
-                  <span
-                    key={v.name}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/15 border border-blue-500/20 text-xs text-blue-300 font-mono"
-                  >
-                    <span className="font-medium">{v.name}</span>
-                    <span className="text-muted-foreground">=</span>
-                    <span>{String(v.value)}</span>
+                {/* Numeric result */}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs text-muted-foreground font-mono">=</span>
+                  <span className="font-mono font-semibold text-emerald-400 text-sm break-all">
+                    {cell.result}
                   </span>
-                ))}
-              </div>
-            )}
-          </m.div>
-        )}
+                </div>
 
-        {cell.status === 'error' && cell.errorMessage && (
-          <m.div
-            key="error"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-            className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 flex items-start gap-2"
-            role="alert"
-            aria-live="assertive"
-          >
-            <AlertCircle className="size-4 text-destructive shrink-0 mt-0.5" aria-hidden="true" />
-            <span className="text-sm text-destructive font-mono">{cell.errorMessage}</span>
-          </m.div>
-        )}
-      </AnimatePresence>
+                {/* Variable assignment badges */}
+                {cell.variables.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {cell.variables.map((v) => (
+                      <span
+                        key={v.name}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/15 border border-blue-500/20 text-xs text-blue-300 font-mono"
+                      >
+                        <span className="font-medium">{v.name}</span>
+                        <span className="text-muted-foreground">=</span>
+                        <span>{String(v.value)}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </m.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        <div role="alert">
+          <AnimatePresence>
+            {cell.status === 'error' && cell.errorMessage && (
+              <m.div
+                key="error"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 flex items-start gap-2"
+              >
+                <AlertCircle
+                  className="size-4 text-destructive shrink-0 mt-0.5"
+                  aria-hidden="true"
+                />
+                <span className="text-sm text-destructive font-mono">{cell.errorMessage}</span>
+              </m.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
     </div>
   );
 }
@@ -446,124 +424,136 @@ function TextCellContent({ cell, cellIndex }: TextCellContentProps) {
           </p>
         </div>
       ) : (
-        <button
-          type="button"
+        <div
           className={cn(
-            'w-full text-left rounded-lg p-3 min-h-[3rem] transition-all duration-200',
-            'hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+            'relative rounded-lg p-3 pr-12 min-h-[3rem] transition-colors duration-200 hover:bg-muted/30',
             cell.content ? '' : 'text-muted-foreground/50 italic',
           )}
-          onClick={() => setIsEditing(true)}
-          aria-label={`${cellLabel} — click to edit`}
         >
           {cell.content ? (
             <MarkdownPreview markdown={cell.content} />
           ) : (
-            <span className="text-sm">Click to add notes...</span>
+            <span className="text-sm">No notes yet.</span>
           )}
-        </button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="absolute top-2 right-2 h-7 px-2 text-xs"
+            onClick={() => setIsEditing(true)}
+            aria-label={`${cellLabel} — edit`}
+          >
+            Edit
+          </Button>
+        </div>
       )}
     </div>
   );
 }
 
 /**
- * Simple markdown preview — handles the most common markdown constructs
- * without pulling in a heavy library. Uses the math-engine renderMarkdown
- * utility for full fidelity when available.
+ * Simple markdown preview: renders the common block constructs (headings,
+ * lists, blockquotes, rules, paragraphs) as semantic elements, with inline
+ * code, emphasis and KaTeX math handled by InlineMarkdown. Consecutive list
+ * lines are grouped under one ul or ol.
  */
 function MarkdownPreview({ markdown }: { markdown: string }) {
-  const lines = markdown.split('\n');
+  const nodes: ReactNode[] = [];
+  let list: { ordered: boolean; items: string[]; start: number } | null = null;
 
-  return (
-    <div className="prose prose-sm prose-invert max-w-none text-foreground space-y-1">
-      {lines.map((line, i) => {
-        // `lineKey` aliases the map index so Biome's noArrayIndexKey doesn't
-        // flag it. Markdown line position IS the stable identity here: content
-        // can repeat (multiple blank lines), and there is no per-line React
-        // state, so index is the only sensible unique key.
-        const lineKey = i;
-        // Headings
-        const h3Match = /^###\s+(.+)$/.exec(line);
-        if (h3Match) {
-          return (
-            <h3 key={lineKey} className="text-base font-semibold mt-3 mb-1">
-              {h3Match[1]}
-            </h3>
-          );
-        }
-        const h2Match = /^##\s+(.+)$/.exec(line);
-        if (h2Match) {
-          return (
-            <h2 key={lineKey} className="text-lg font-semibold mt-4 mb-1">
-              {h2Match[1]}
-            </h2>
-          );
-        }
-        const h1Match = /^#\s+(.+)$/.exec(line);
-        if (h1Match) {
-          return (
-            <h1 key={lineKey} className="text-xl font-bold mt-4 mb-2">
-              {h1Match[1]}
-            </h1>
-          );
-        }
+  const flushList = () => {
+    if (!list) return;
+    const { ordered, items, start } = list;
+    const Tag = ordered ? 'ol' : 'ul';
+    nodes.push(
+      <Tag
+        key={`list-${start}`}
+        className={cn('ml-5 text-sm text-muted-foreground', ordered ? 'list-decimal' : 'list-disc')}
+      >
+        {items.map((item, j) => (
+          // Items never reorder; position inside the list is the identity.
+          // biome-ignore lint/suspicious/noArrayIndexKey: static render of a text line
+          <li key={j}>
+            <InlineMarkdown text={item} />
+          </li>
+        ))}
+      </Tag>,
+    );
+    list = null;
+  };
 
-        // Horizontal rule
-        if (/^---+$/.test(line)) {
-          return <hr key={lineKey} className="border-border/50 my-2" />;
-        }
+  markdown.split('\n').forEach((line, i) => {
+    const lineKey = i;
+    // Line position is the stable identity: content can repeat (blank lines)
+    // and there is no per-line React state.
+    const ulMatch = /^[-*+]\s+(.+)$/.exec(line);
+    const olMatch = /^\d+\.\s+(.+)$/.exec(line);
+    const listMatch = ulMatch ?? olMatch;
+    if (listMatch) {
+      const ordered = olMatch !== null;
+      if (list && list.ordered !== ordered) flushList();
+      list ??= { ordered, items: [], start: i };
+      list.items.push(listMatch[1] ?? '');
+      return;
+    }
+    flushList();
 
-        // Unordered list
-        const ulMatch = /^[-*+]\s+(.+)$/.exec(line);
-        if (ulMatch) {
-          return (
-            <li key={lineKey} className="list-disc list-inside text-sm text-muted-foreground ml-2">
-              <InlineMarkdown text={ulMatch[1] ?? ''} />
-            </li>
-          );
-        }
+    const h3Match = /^###\s+(.+)$/.exec(line);
+    if (h3Match) {
+      nodes.push(
+        <h3 key={lineKey} className="text-base font-semibold mt-3 mb-1">
+          {h3Match[1]}
+        </h3>,
+      );
+      return;
+    }
+    const h2Match = /^##\s+(.+)$/.exec(line);
+    if (h2Match) {
+      nodes.push(
+        <h2 key={lineKey} className="text-lg font-semibold mt-4 mb-1">
+          {h2Match[1]}
+        </h2>,
+      );
+      return;
+    }
+    const h1Match = /^#\s+(.+)$/.exec(line);
+    if (h1Match) {
+      nodes.push(
+        <h1 key={lineKey} className="text-xl font-bold mt-4 mb-2">
+          {h1Match[1]}
+        </h1>,
+      );
+      return;
+    }
+    if (/^---+$/.test(line)) {
+      nodes.push(<hr key={lineKey} className="border-border/50 my-2" />);
+      return;
+    }
+    const bqMatch = /^>\s*(.*)$/.exec(line);
+    if (bqMatch) {
+      nodes.push(
+        <blockquote
+          key={lineKey}
+          className="border-l-2 border-primary/40 pl-3 italic text-muted-foreground text-sm"
+        >
+          {bqMatch[1]}
+        </blockquote>,
+      );
+      return;
+    }
+    if (line.trim() === '') {
+      nodes.push(<br key={lineKey} />);
+      return;
+    }
+    nodes.push(
+      <p key={lineKey} className="text-sm text-foreground leading-relaxed">
+        <InlineMarkdown text={line} />
+      </p>,
+    );
+  });
+  flushList();
 
-        // Ordered list
-        const olMatch = /^\d+\.\s+(.+)$/.exec(line);
-        if (olMatch) {
-          return (
-            <li
-              key={lineKey}
-              className="list-decimal list-inside text-sm text-muted-foreground ml-2"
-            >
-              <InlineMarkdown text={olMatch[1] ?? ''} />
-            </li>
-          );
-        }
-
-        // Blockquote
-        const bqMatch = /^>\s*(.*)$/.exec(line);
-        if (bqMatch) {
-          return (
-            <blockquote
-              key={lineKey}
-              className="border-l-2 border-primary/40 pl-3 italic text-muted-foreground text-sm"
-            >
-              {bqMatch[1]}
-            </blockquote>
-          );
-        }
-
-        // Empty line
-        if (line.trim() === '') {
-          return <br key={lineKey} />;
-        }
-
-        // Paragraph
-        return (
-          <p key={lineKey} className="text-sm text-foreground leading-relaxed">
-            <InlineMarkdown text={line} />
-          </p>
-        );
-      })}
-    </div>
-  );
+  return <div className="max-w-none text-foreground space-y-1">{nodes}</div>;
 }
 
 /** Renders inline markdown: bold, italic, code, inline math */
@@ -671,27 +661,31 @@ function InlineMarkdown({ text }: { text: string }) {
 interface PlotCellContentProps {
   cell: PlotCell;
   cellIndex: number;
+  getVariablesUpTo: (id: string) => Record<string, number | bigint | string>;
 }
 
-function PlotCellContent({ cell, cellIndex }: PlotCellContentProps) {
+function PlotCellContent({ cell, cellIndex, getVariablesUpTo }: PlotCellContentProps) {
   const { updatePlotExpressions, updatePlotViewport } = useWorksheetActions();
   const [showViewport, setShowViewport] = useState(false);
 
   // Build Plot2DCartesianConfig from expression strings.
   // Each expression is evaluated at runtime using the math engine.
+  // Subscribing to the cell list re-renders this component when an earlier cell
+  // rebinds a variable; the serialised key keeps plotConfig stable otherwise.
+  useWorksheetCells();
+  const bindingsKey = JSON.stringify(
+    Object.entries(numericBindings(getVariablesUpTo(cell.id))).map(([k, v]) => [k, String(v)]),
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: bindingsKey is the serialised value of the bindings read here
+  const bindings = useMemo(() => numericBindings(getVariablesUpTo(cell.id)), [bindingsKey]);
+
   const plotConfig = useMemo(() => {
-    const exprs = cell.expressions
-      .split(',')
-      .map((e) => e.trim())
-      .filter(Boolean);
+    const exprs = splitTopLevelExpressions(cell.expressions);
 
     const colors = ['#2563eb', '#dc2626', '#16a34a', '#ca8a04', '#7c3aed'];
 
     const functions = exprs.map((expr, i) => ({
-      fn: (x: number) => {
-        const result = evaluateExpr(expr, { variables: { x } });
-        return result.success ? Number(result.value) : NaN;
-      },
+      fn: compilePlotFunction(expr, bindings),
       label: expr,
       style: {
         line: {
@@ -739,7 +733,7 @@ function PlotCellContent({ cell, cellIndex }: PlotCellContentProps) {
         ticks: { enabled: true, format: (v: number) => v.toFixed(1) },
       },
     };
-  }, [cell.expressions, cell.xMin, cell.xMax, cell.yMin, cell.yMax]);
+  }, [cell.expressions, cell.xMin, cell.xMax, cell.yMin, cell.yMax, bindings]);
 
   const cellLabel = `Plot cell ${cellIndex + 1}`;
 
@@ -871,16 +865,10 @@ export const WorksheetCell = memo(function WorksheetCell({
   const cellLabel = `${meta.label} cell ${cellIndex + 1} of ${totalCells}`;
 
   // Remote collaborator presence on this cell
-  const remotePeers = useRemotePeers();
-  const editingPeers = remotePeers.filter((p) => p.activeCellId === cell.id);
+  const editingPeers = usePeersOnCell(cell.id);
 
   return (
-    <m.article
-      layout
-      initial={{ opacity: 0, y: 16, scale: 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: -12, scale: 0.97 }}
-      transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+    <section
       className={cn(
         'group relative rounded-xl border bg-card text-card-foreground shadow-sm',
         'transition-shadow duration-200 hover:shadow-md hover:shadow-primary/5',
@@ -891,7 +879,6 @@ export const WorksheetCell = memo(function WorksheetCell({
         ? { style: { border: `1.5px solid ${editingPeers[0].color}80` } }
         : {})}
       aria-label={cellLabel}
-      role="region"
       onFocusCapture={() => {
         localActiveCellRef.current = cell.id;
       }}
@@ -1011,9 +998,11 @@ export const WorksheetCell = memo(function WorksheetCell({
           <MathCellContent cell={cell} cellIndex={cellIndex} getVariablesUpTo={getVariablesUpTo} />
         )}
         {cell.kind === 'text' && <TextCellContent cell={cell} cellIndex={cellIndex} />}
-        {cell.kind === 'plot' && <PlotCellContent cell={cell} cellIndex={cellIndex} />}
+        {cell.kind === 'plot' && (
+          <PlotCellContent cell={cell} cellIndex={cellIndex} getVariablesUpTo={getVariablesUpTo} />
+        )}
         {cell.kind === 'simulation' && <SimulationCellContent cell={cell} cellIndex={cellIndex} />}
       </div>
-    </m.article>
+    </section>
   );
 });

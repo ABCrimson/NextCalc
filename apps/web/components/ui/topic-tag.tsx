@@ -1,6 +1,7 @@
 'use client';
 
 import { X } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 
@@ -67,66 +68,52 @@ export interface TopicTagProps {
 // (--color-topic-{name}-{bg,fg,border}). The tokens carry their own
 // [data-theme='dark'] overrides, so no dark: variants are needed here and the
 // values are identical to the previous Tailwind-palette utilities.
-const topicConfig: Record<MathTopic, { label: string; color: string }> = {
+const topicConfig: Record<MathTopic, { color: string }> = {
   calculus: {
-    label: 'Calculus',
     color: 'bg-topic-calculus-bg text-topic-calculus-fg border-topic-calculus-border',
   },
   algebra: {
-    label: 'Algebra',
     color: 'bg-topic-algebra-bg text-topic-algebra-fg border-topic-algebra-border',
   },
   geometry: {
-    label: 'Geometry',
     color: 'bg-topic-geometry-bg text-topic-geometry-fg border-topic-geometry-border',
   },
   topology: {
-    label: 'Topology',
     color: 'bg-topic-topology-bg text-topic-topology-fg border-topic-topology-border',
   },
   'number-theory': {
-    label: 'Number Theory',
     color:
       'bg-topic-number-theory-bg text-topic-number-theory-fg border-topic-number-theory-border',
   },
   combinatorics: {
-    label: 'Combinatorics',
     color:
       'bg-topic-combinatorics-bg text-topic-combinatorics-fg border-topic-combinatorics-border',
   },
   'linear-algebra': {
-    label: 'Linear Algebra',
     color:
       'bg-topic-linear-algebra-bg text-topic-linear-algebra-fg border-topic-linear-algebra-border',
   },
   'differential-equations': {
-    label: 'Differential Equations',
     color:
       'bg-topic-differential-equations-bg text-topic-differential-equations-fg border-topic-differential-equations-border',
   },
   'complex-analysis': {
-    label: 'Complex Analysis',
     color:
       'bg-topic-complex-analysis-bg text-topic-complex-analysis-fg border-topic-complex-analysis-border',
   },
   probability: {
-    label: 'Probability',
     color: 'bg-topic-probability-bg text-topic-probability-fg border-topic-probability-border',
   },
   statistics: {
-    label: 'Statistics',
     color: 'bg-topic-statistics-bg text-topic-statistics-fg border-topic-statistics-border',
   },
   logic: {
-    label: 'Logic',
     color: 'bg-topic-logic-bg text-topic-logic-fg border-topic-logic-border',
   },
   'set-theory': {
-    label: 'Set Theory',
     color: 'bg-topic-set-theory-bg text-topic-set-theory-fg border-topic-set-theory-border',
   },
   'graph-theory': {
-    label: 'Graph Theory',
     color: 'bg-topic-graph-theory-bg text-topic-graph-theory-fg border-topic-graph-theory-border',
   },
 };
@@ -144,7 +131,9 @@ export function TopicTag({
   size = 'md',
   className,
 }: TopicTagProps) {
+  const t = useTranslations('topicTag');
   const config = topicConfig[topic];
+  const label = t(`labels.${topic}`);
 
   return (
     <Badge
@@ -157,7 +146,7 @@ export function TopicTag({
         className,
       )}
     >
-      <span>{config.label}</span>
+      <span>{label}</span>
       {removable && (
         <button
           type="button"
@@ -166,7 +155,7 @@ export function TopicTag({
             onRemove?.();
           }}
           className="ml-1 rounded-full p-0.5 hover:bg-black/10 dark:hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors"
-          aria-label={`Remove ${config.label} tag`}
+          aria-label={t('removeTag', { label })}
         >
           <X className="size-3" aria-hidden="true" />
         </button>
@@ -201,10 +190,11 @@ export function TopicTagGroup({
   size?: 'sm' | 'md' | 'lg';
   className?: string;
 }) {
+  const t = useTranslations('topicTag');
   return (
     <fieldset
       className={cn('flex flex-wrap gap-2 border-0 p-0 m-0', className)}
-      aria-label="Topic tags"
+      aria-label={t('groupLabel')}
     >
       {topics.map((topic) => (
         <TopicTag
@@ -224,11 +214,4 @@ export function TopicTagGroup({
  */
 export function getAllTopics(): MathTopic[] {
   return Object.keys(topicConfig) as MathTopic[];
-}
-
-/**
- * Get topic display label
- */
-export function getTopicLabel(topic: MathTopic): string {
-  return topicConfig[topic].label;
 }

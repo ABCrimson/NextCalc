@@ -3,7 +3,7 @@
 /**
  * Modernized container component for plots with enhanced loading, error states, and error boundaries
  * Features: Backdrop-filter blur effects, skeleton screens, responsive layouts, glass-morphism design
- * Accessibility: WCAG 2.2 AAA compliant with proper ARIA roles and live regions
+ * Accessibility: ARIA roles and live regions for loading and error states
  * @module components/plots/PlotContainer
  */
 
@@ -220,7 +220,7 @@ class PlotErrorBoundary extends Component<
   }
 
   override componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.debug('Plot rendering error:', error, errorInfo);
+    console.error('Plot rendering error:', error, errorInfo);
   }
 
   resetError = () => {
@@ -354,6 +354,3 @@ export function PlotContainer({
     </m.div>
   );
 }
-
-// Export error boundary for external use
-export { PlotErrorBoundary };

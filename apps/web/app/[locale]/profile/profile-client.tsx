@@ -1,6 +1,6 @@
 'use client';
 
-import { useSuspenseQuery } from '@apollo/client/react';
+import { useBackgroundQuery, useReadQuery } from '@apollo/client/react';
 import { m } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { Suspense } from 'react';
@@ -316,40 +316,31 @@ interface ProfileDashboardProps {
 function ProfileDashboardContent({ userId }: ProfileDashboardProps) {
   const tProfile = useTranslations('profile');
 
-  const {
-    data: profileData,
-    error: profileError,
-    refetch: refetchProfile,
-  } = useSuspenseQuery<UserProfileData>(USER_PROFILE_QUERY, {
-    variables: { userId },
-    errorPolicy: 'all',
-  });
-
-  const {
-    data: activityData,
-    error: activityError,
-    refetch: refetchActivity,
-  } = useSuspenseQuery<UserActivityData>(USER_ACTIVITY_QUERY, {
-    variables: { userId },
-    errorPolicy: 'all',
-  });
-
-  const {
-    data: analyticsData,
-    error: analyticsError,
-    refetch: refetchAnalytics,
-  } = useSuspenseQuery<UserAnalyticsData>(USER_ANALYTICS_QUERY, {
-    variables: { userId },
-    errorPolicy: 'all',
-  });
-
-  const { data: recentData, error: recentError } = useSuspenseQuery<DashboardRecentActivityData>(
-    DASHBOARD_RECENT_ACTIVITY_QUERY,
-    {
-      variables: { userId },
-      errorPolicy: 'all',
-    },
+  // All four requests start in this render (useBackgroundQuery never suspends);
+  // useReadQuery then suspends on the in-flight results, so the operations run
+  // in parallel instead of one after another.
+  const queryOptions = { variables: { userId }, errorPolicy: 'all' } as const;
+  const [profileRef, { refetch: refetchProfile }] = useBackgroundQuery<UserProfileData>(
+    USER_PROFILE_QUERY,
+    queryOptions,
   );
+  const [activityRef, { refetch: refetchActivity }] = useBackgroundQuery<UserActivityData>(
+    USER_ACTIVITY_QUERY,
+    queryOptions,
+  );
+  const [analyticsRef, { refetch: refetchAnalytics }] = useBackgroundQuery<UserAnalyticsData>(
+    USER_ANALYTICS_QUERY,
+    queryOptions,
+  );
+  const [recentRef] = useBackgroundQuery<DashboardRecentActivityData>(
+    DASHBOARD_RECENT_ACTIVITY_QUERY,
+    queryOptions,
+  );
+
+  const { data: profileData, error: profileError } = useReadQuery(profileRef);
+  const { data: activityData, error: activityError } = useReadQuery(activityRef);
+  const { data: analyticsData, error: analyticsError } = useReadQuery(analyticsRef);
+  const { data: recentData, error: recentError } = useReadQuery(recentRef);
 
   // Show error if profile query fails and we have no fallback data
   if (profileError && !profileData) {

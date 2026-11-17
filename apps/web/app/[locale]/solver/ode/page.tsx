@@ -51,6 +51,7 @@ import {
   type FieldEquationType,
   GpuDirectionField,
 } from './GpuDirectionField';
+import { type ODEGPUResources, supportsWebGPU, useODEGPU } from './ode-gpu';
 
 // ============================================================================
 // TYPES
@@ -90,108 +91,6 @@ interface SystemTrajectory {
 interface ParseError {
   readonly message: string;
 }
-
-// ============================================================================
-// WEBGPU DETECTION
-// ============================================================================
-
-const supportsWebGPU = typeof navigator !== 'undefined' && 'gpu' in navigator;
-
-// ============================================================================
-// WGSL SHADERS
-// ============================================================================
-
-/**
- * DIRECTION FIELD + TRAJECTORY RENDERER
- *
- * Renders trajectory lines as instanced line segments. Each instance
- * represents one trajectory segment packed as (x0,y0,x1,y1,r,g,b,_).
- * A 6-vertex quad is extruded along the segment direction for visible line width.
- */
-const TRAJECTORY_SHADER = /* wgsl */ `
-struct Uniforms {
-  domainMin : vec2<f32>,   // xMin, yMin
-  domainMax : vec2<f32>,   // xMax, yMax
-  canvasSize : vec2<f32>,  // width, height in pixels
-  lineWidth  : f32,
-  _pad       : f32,
-}
-
-struct SegmentData {
-  x0 : f32,
-  y0 : f32,
-  x1 : f32,
-  y1 : f32,
-  r  : f32,
-  g  : f32,
-  b  : f32,
-  _p : f32,
-}
-
-@group(0) @binding(0) var<uniform> uni : Uniforms;
-@group(0) @binding(1) var<storage, read> segs : array<SegmentData>;
-
-struct VOut {
-  @builtin(position) pos : vec4<f32>,
-  @location(0) color : vec3<f32>,
-  @location(1) uv : f32,  // 0 at one side, 1 at other — for alpha falloff
-}
-
-fn domainToNDC(p : vec2<f32>) -> vec2<f32> {
-  let t = (p - uni.domainMin) / (uni.domainMax - uni.domainMin);
-  return t * 2.0 - vec2<f32>(1.0, 1.0);
-}
-
-const QUAD : array<vec2<f32>, 6> = array<vec2<f32>, 6>(
-  vec2<f32>(-1.0, -1.0),
-  vec2<f32>( 1.0, -1.0),
-  vec2<f32>( 1.0,  1.0),
-  vec2<f32>(-1.0, -1.0),
-  vec2<f32>( 1.0,  1.0),
-  vec2<f32>(-1.0,  1.0),
-);
-
-@vertex
-fn vs_main(
-  @builtin(vertex_index)   vi   : u32,
-  @builtin(instance_index) inst : u32,
-) -> VOut {
-  let seg = segs[inst];
-  let p0ndc = domainToNDC(vec2<f32>(seg.x0, seg.y0));
-  let p1ndc = domainToNDC(vec2<f32>(seg.x1, seg.y1));
-
-  // Direction and perpendicular in NDC space, adjusted for aspect ratio
-  let dir = normalize(p1ndc - p0ndc);
-  let aspect = uni.canvasSize.x / uni.canvasSize.y;
-  let perp = vec2<f32>(-dir.y / aspect, dir.x * aspect);
-  let halfW = uni.lineWidth / uni.canvasSize.y;  // lineWidth in NDC units
-
-  let q = QUAD[vi];
-  // q.x: -1 = start end, +1 = finish end
-  // q.y: -1 = left side, +1 = right side
-  let base = mix(p0ndc, p1ndc, (q.x + 1.0) * 0.5);
-  let offset = perp * halfW * q.y;
-  let finalPos = base + offset;
-
-  var out : VOut;
-  out.pos   = vec4<f32>(finalPos.x, finalPos.y, 0.0, 1.0);
-  out.color = vec3<f32>(seg.r, seg.g, seg.b);
-  out.uv    = (q.y + 1.0) * 0.5;
-  return out;
-}
-
-@fragment
-fn fs_main(in : VOut) -> @location(0) vec4<f32> {
-  // Soft edge fade at line borders
-  let alpha = 1.0 - smoothstep(0.7, 1.0, abs(in.uv * 2.0 - 1.0));
-  return vec4<f32>(in.color * alpha, alpha);
-}
-`;
-
-/**
- * SOLUTION CURVE RENDERER (wide canvas)
- * Same shader — reused for the time-series view.
- */
 
 // ============================================================================
 // SAFE EXPRESSION EVALUATOR
@@ -548,91 +447,6 @@ const TRAJECTORY_COLORS_RGB: [number, number, number][] = [
 ];
 
 // ============================================================================
-// GPU RESOURCES INTERFACE
-// ============================================================================
-
-interface ODEGPUResources {
-  device: GPUDevice;
-  context: GPUCanvasContext;
-  pipeline: GPURenderPipeline;
-  uniformBuffer: GPUBuffer;
-  segmentBuffer: GPUBuffer;
-  maxSegments: number;
-}
-
-// ============================================================================
-// WEBGPU INIT FOR ODE CANVASES
-// ============================================================================
-
-async function initODEGPU(
-  canvas: HTMLCanvasElement,
-  width: number,
-  height: number,
-): Promise<ODEGPUResources | null> {
-  if (!supportsWebGPU) return null;
-
-  try {
-    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-    if (!adapter) return null;
-
-    const device = await adapter.requestDevice();
-    const context = canvas.getContext('webgpu') as GPUCanvasContext | null;
-    if (!context) return null;
-
-    const format = navigator.gpu.getPreferredCanvasFormat();
-    context.configure({ device, format, alphaMode: 'premultiplied' });
-
-    canvas.width = width;
-    canvas.height = height;
-
-    const shaderModule = device.createShaderModule({ code: TRAJECTORY_SHADER });
-
-    const bindGroupLayout = device.createBindGroupLayout({
-      entries: [
-        { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform' } },
-        { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
-      ],
-    });
-
-    const pipeline = await device.createRenderPipelineAsync({
-      layout: device.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] }),
-      vertex: { module: shaderModule, entryPoint: 'vs_main' },
-      fragment: {
-        module: shaderModule,
-        entryPoint: 'fs_main',
-        targets: [
-          {
-            format,
-            blend: {
-              color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-              alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-            },
-          },
-        ],
-      },
-      primitive: { topology: 'triangle-list' },
-    });
-
-    // Uniform buffer: domainMin(vec2), domainMax(vec2), canvasSize(vec2), lineWidth, _pad = 32 bytes
-    const uniformBuffer = device.createBuffer({
-      size: 32,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-    });
-
-    const maxSegments = 8192;
-    // Each segment: x0,y0,x1,y1,r,g,b,_p = 8 floats = 32 bytes
-    const segmentBuffer = device.createBuffer({
-      size: maxSegments * 32,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
-
-    return { device, context, pipeline, uniformBuffer, segmentBuffer, maxSegments };
-  } catch {
-    return null;
-  }
-}
-
-// ============================================================================
 // SEGMENT BUILDER HELPERS
 // ============================================================================
 
@@ -817,9 +631,7 @@ function DirectionFieldCanvas({
   gpuFieldOpacity = 0.4,
 }: DirectionFieldProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const gpuRef = useRef<ODEGPUResources | null>(null);
-  const webgpuActiveRef = useRef(false);
-  const [renderMode, setRenderMode] = useState<'WebGPU' | 'Canvas 2D'>('Canvas 2D');
+  const gpuCanvasRef = useRef<HTMLCanvasElement>(null);
   const SIZE = 500;
 
   const toCanvasX = useCallback((x: number) => domainToCanvas(x, xMin, xMax, SIZE), [xMin, xMax]);
@@ -828,51 +640,19 @@ function DirectionFieldCanvas({
     [yMin, yMax],
   );
 
-  // WebGPU init
-  useEffect(() => {
-    if (!supportsWebGPU) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    let destroyed = false;
-
-    initODEGPU(canvas, SIZE, SIZE).then((resources) => {
-      if (destroyed || !resources) return;
-      gpuRef.current = resources;
-      webgpuActiveRef.current = true;
-      setRenderMode('WebGPU');
-
-      resources.device.lost.then(() => {
-        if (destroyed) return;
-        webgpuActiveRef.current = false;
-        gpuRef.current = null;
-        setRenderMode('Canvas 2D');
-      });
-    });
-
-    return () => {
-      destroyed = true;
-      const gpu = gpuRef.current;
-      if (gpu) {
-        gpu.uniformBuffer.destroy();
-        gpu.segmentBuffer.destroy();
-        gpu.device.destroy();
-      }
-      gpuRef.current = null;
-      webgpuActiveRef.current = false;
-    };
-  }, []);
+  const gpu = useODEGPU(gpuCanvasRef, SIZE, SIZE);
+  const renderMode = gpu ? 'WebGPU' : 'Canvas 2D';
 
   // Draw
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    if (webgpuActiveRef.current && gpuRef.current) {
+    if (gpu) {
       // WebGPU path: draw trajectory line segments
       const segments = buildScalarSegments(trajectories, TRAJECTORY_COLORS_RGB);
 
-      drawWebGPUSegments(gpuRef.current, segments, xMin, xMax, yMin, yMax, SIZE, SIZE, 3.0, {
+      drawWebGPUSegments(gpu, segments, xMin, xMax, yMin, yMax, SIZE, SIZE, 3.0, {
         r: 0.04,
         g: 0.04,
         b: 0.09,
@@ -990,13 +770,11 @@ function DirectionFieldCanvas({
         ctx.fill();
       }
     }
-  }, [f, xMin, xMax, yMin, yMax, trajectories, toCanvasX, toCanvasY]);
+  }, [f, xMin, xMax, yMin, yMax, trajectories, toCanvasX, toCanvasY, gpu]);
 
   const handleClick = useCallback(
     (e: MouseEvent<HTMLCanvasElement>) => {
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const rect = canvas.getBoundingClientRect();
+      const rect = e.currentTarget.getBoundingClientRect();
       const px = (e.clientX - rect.left) * (SIZE / rect.width);
       const py = (e.clientY - rect.top) * (SIZE / rect.height);
       const x = xMin + (px / SIZE) * (xMax - xMin);
@@ -1014,18 +792,27 @@ function DirectionFieldCanvas({
   return (
     <div className="relative size-full">
       <canvas
-        ref={canvasRef}
+        ref={gpuCanvasRef}
         width={SIZE}
         height={SIZE}
+        hidden={!gpu}
         className="size-full rounded-lg cursor-crosshair"
         onClick={handleClick}
         title="Click to add a trajectory from this initial condition"
       />
-      {/* GPU direction field overlay — always uses 'custom' equation type so
-          the CPU fallback path (which has access to the real f function) runs.
-          In WebGPU mode the rotate-field placeholder fires but the canvas is
-          overlaid on top, so the 2D arrows from the base canvas still show.
-          A production upgrade could encode first-order slope as a built-in. */}
+      <canvas
+        ref={canvasRef}
+        width={SIZE}
+        height={SIZE}
+        hidden={gpu !== null}
+        className="size-full rounded-lg cursor-crosshair"
+        onClick={handleClick}
+        title="Click to add a trajectory from this initial condition"
+      />
+      {/* Direction field overlay. The 'custom' equation type draws on the overlay's
+          Canvas 2D path with the real slope function, as the WebGPU shader has no
+          case for an arbitrary f(x, y). The base canvas draws no arrows in WebGPU
+          mode, so this overlay is the only arrow layer there. */}
       <GpuDirectionField
         size={SIZE}
         xMin={xMin}
@@ -1090,9 +877,7 @@ function PhasePlaneCanvas({
   gpuFieldOpacity = 0.4,
 }: PhasePlaneProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const gpuRef = useRef<ODEGPUResources | null>(null);
-  const webgpuActiveRef = useRef(false);
-  const [renderMode, setRenderMode] = useState<'WebGPU' | 'Canvas 2D'>('Canvas 2D');
+  const gpuCanvasRef = useRef<HTMLCanvasElement>(null);
   const SIZE = 500;
 
   const toCanvasX = useCallback((x: number) => domainToCanvas(x, xMin, xMax, SIZE), [xMin, xMax]);
@@ -1101,50 +886,18 @@ function PhasePlaneCanvas({
     [yMin, yMax],
   );
 
-  // WebGPU init
-  useEffect(() => {
-    if (!supportsWebGPU) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    let destroyed = false;
-
-    initODEGPU(canvas, SIZE, SIZE).then((resources) => {
-      if (destroyed || !resources) return;
-      gpuRef.current = resources;
-      webgpuActiveRef.current = true;
-      setRenderMode('WebGPU');
-
-      resources.device.lost.then(() => {
-        if (destroyed) return;
-        webgpuActiveRef.current = false;
-        gpuRef.current = null;
-        setRenderMode('Canvas 2D');
-      });
-    });
-
-    return () => {
-      destroyed = true;
-      const gpu = gpuRef.current;
-      if (gpu) {
-        gpu.uniformBuffer.destroy();
-        gpu.segmentBuffer.destroy();
-        gpu.device.destroy();
-      }
-      gpuRef.current = null;
-      webgpuActiveRef.current = false;
-    };
-  }, []);
+  const gpu = useODEGPU(gpuCanvasRef, SIZE, SIZE);
+  const renderMode = gpu ? 'WebGPU' : 'Canvas 2D';
 
   // Draw
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    if (webgpuActiveRef.current && gpuRef.current) {
+    if (gpu) {
       const segments = buildSystemSegments(trajectories, TRAJECTORY_COLORS_RGB);
 
-      drawWebGPUSegments(gpuRef.current, segments, xMin, xMax, yMin, yMax, SIZE, SIZE, 3.0, {
+      drawWebGPUSegments(gpu, segments, xMin, xMax, yMin, yMax, SIZE, SIZE, 3.0, {
         r: 0.04,
         g: 0.04,
         b: 0.09,
@@ -1259,13 +1012,11 @@ function PhasePlaneCanvas({
         ctx.fill();
       }
     }
-  }, [f, g, xMin, xMax, yMin, yMax, trajectories, toCanvasX, toCanvasY]);
+  }, [f, g, xMin, xMax, yMin, yMax, trajectories, toCanvasX, toCanvasY, gpu]);
 
   const handleClick = useCallback(
     (e: MouseEvent<HTMLCanvasElement>) => {
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const rect = canvas.getBoundingClientRect();
+      const rect = e.currentTarget.getBoundingClientRect();
       const px = (e.clientX - rect.left) * (SIZE / rect.width);
       const py = (e.clientY - rect.top) * (SIZE / rect.height);
       const x = xMin + (px / SIZE) * (xMax - xMin);
@@ -1278,9 +1029,19 @@ function PhasePlaneCanvas({
   return (
     <div className="relative size-full">
       <canvas
+        ref={gpuCanvasRef}
+        width={SIZE}
+        height={SIZE}
+        hidden={!gpu}
+        className="size-full rounded-lg cursor-crosshair"
+        onClick={handleClick}
+        title="Click to add a trajectory from this initial condition"
+      />
+      <canvas
         ref={canvasRef}
         width={SIZE}
         height={SIZE}
+        hidden={gpu !== null}
         className="size-full rounded-lg cursor-crosshair"
         onClick={handleClick}
         title="Click to add a trajectory from this initial condition"
@@ -1338,52 +1099,18 @@ function SolutionCurveCanvas({
   yMax,
 }: SolutionCurveProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const gpuRef = useRef<ODEGPUResources | null>(null);
-  const webgpuActiveRef = useRef(false);
-  const [renderMode, setRenderMode] = useState<'WebGPU' | 'Canvas 2D'>('Canvas 2D');
+  const gpuCanvasRef = useRef<HTMLCanvasElement>(null);
   const SIZE_W = 700;
   const SIZE_H = 300;
 
-  // WebGPU init
-  useEffect(() => {
-    if (!supportsWebGPU) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    let destroyed = false;
-
-    initODEGPU(canvas, SIZE_W, SIZE_H).then((resources) => {
-      if (destroyed || !resources) return;
-      gpuRef.current = resources;
-      webgpuActiveRef.current = true;
-      setRenderMode('WebGPU');
-
-      resources.device.lost.then(() => {
-        if (destroyed) return;
-        webgpuActiveRef.current = false;
-        gpuRef.current = null;
-        setRenderMode('Canvas 2D');
-      });
-    });
-
-    return () => {
-      destroyed = true;
-      const gpu = gpuRef.current;
-      if (gpu) {
-        gpu.uniformBuffer.destroy();
-        gpu.segmentBuffer.destroy();
-        gpu.device.destroy();
-      }
-      gpuRef.current = null;
-      webgpuActiveRef.current = false;
-    };
-  }, []);
+  const gpu = useODEGPU(gpuCanvasRef, SIZE_W, SIZE_H);
+  const renderMode = gpu ? 'WebGPU' : 'Canvas 2D';
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    if (webgpuActiveRef.current && gpuRef.current) {
+    if (gpu) {
       const segments = buildTimeCurveSegments(
         trajectories,
         systemTrajectories,
@@ -1391,7 +1118,7 @@ function SolutionCurveCanvas({
         TRAJECTORY_COLORS_RGB,
       );
 
-      drawWebGPUSegments(gpuRef.current, segments, xMin, xMax, yMin, yMax, SIZE_W, SIZE_H, 2.5, {
+      drawWebGPUSegments(gpu, segments, xMin, xMax, yMin, yMax, SIZE_W, SIZE_H, 2.5, {
         r: 0.04,
         g: 0.04,
         b: 0.09,
@@ -1508,11 +1235,24 @@ function SolutionCurveCanvas({
         ctx.shadowBlur = 0;
       }
     }
-  }, [trajectories, systemTrajectories, odeType, xMin, xMax, yMin, yMax]);
+  }, [trajectories, systemTrajectories, odeType, xMin, xMax, yMin, yMax, gpu]);
 
   return (
     <div className="relative">
-      <canvas ref={canvasRef} width={SIZE_W} height={SIZE_H} className="w-full rounded-lg" />
+      <canvas
+        ref={gpuCanvasRef}
+        width={SIZE_W}
+        height={SIZE_H}
+        hidden={!gpu}
+        className="w-full rounded-lg"
+      />
+      <canvas
+        ref={canvasRef}
+        width={SIZE_W}
+        height={SIZE_H}
+        hidden={gpu !== null}
+        className="w-full rounded-lg"
+      />
       <div className="absolute top-2 right-2 pointer-events-none">
         <span
           className={`text-xs px-1.5 py-0.5 rounded font-mono backdrop-blur-sm border ${

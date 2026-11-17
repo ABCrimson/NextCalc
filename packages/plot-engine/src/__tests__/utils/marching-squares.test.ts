@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import type { ScalarGrid } from '../../utils/implicit-field';
 import { marchingSquares, marchingSquaresFilledTriangles } from '../../utils/marching-squares';
+
+/** Packs rows of values (`rows[i][j]` is the sample at column j, row i) into a ScalarGrid. */
+function gridOf(rows: number[][]): ScalarGrid {
+  const cols = rows[0]?.length ?? 0;
+  return { values: Float64Array.from(rows.flat()), cols, rows: rows.length };
+}
 
 /**
  * Helper: builds a grid by evaluating f(x, y) over the given viewport with
@@ -10,7 +17,7 @@ function buildGrid(
   viewport: { xMin: number; xMax: number; yMin: number; yMax: number },
   rows: number,
   cols: number,
-): { grid: number[][]; dx: number; dy: number } {
+): { grid: ScalarGrid; dx: number; dy: number } {
   const dx = (viewport.xMax - viewport.xMin) / (cols - 1);
   const dy = (viewport.yMax - viewport.yMin) / (rows - 1);
   const grid: number[][] = [];
@@ -25,7 +32,7 @@ function buildGrid(
     grid.push(row);
   }
 
-  return { grid, dx, dy };
+  return { grid: gridOf(grid), dx, dy };
 }
 
 describe('marchingSquares', () => {
@@ -34,38 +41,38 @@ describe('marchingSquares', () => {
   // ── Empty / degenerate inputs ─────────────────────────────────────
 
   it('should return empty array for empty grid', () => {
-    const result = marchingSquares([], 0, 1, 1, defaultViewport);
+    const result = marchingSquares(gridOf([]), 0, 1, 1, defaultViewport);
     expect(result).toEqual([]);
   });
 
   it('should return empty array for grid with empty rows', () => {
-    const result = marchingSquares([[]], 0, 1, 1, defaultViewport);
+    const result = marchingSquares(gridOf([[]]), 0, 1, 1, defaultViewport);
     expect(result).toEqual([]);
   });
 
   it('should return empty array for 1x1 grid (no cells)', () => {
-    const result = marchingSquares([[0]], 0, 1, 1, defaultViewport);
+    const result = marchingSquares(gridOf([[0]]), 0, 1, 1, defaultViewport);
     expect(result).toEqual([]);
   });
 
   it('should return empty array when all grid values are above isovalue', () => {
     // All corners inside => case 15 everywhere => no contour
-    const grid = [
+    const grid = gridOf([
       [5, 5, 5],
       [5, 5, 5],
       [5, 5, 5],
-    ];
+    ]);
     const result = marchingSquares(grid, 0, 1, 1, defaultViewport);
     expect(result).toEqual([]);
   });
 
   it('should return empty array when all grid values are below isovalue', () => {
     // All corners outside => case 0 everywhere => no contour
-    const grid = [
+    const grid = gridOf([
       [-5, -5, -5],
       [-5, -5, -5],
       [-5, -5, -5],
-    ];
+    ]);
     const result = marchingSquares(grid, 0, 1, 1, defaultViewport);
     expect(result).toEqual([]);
   });
@@ -74,10 +81,10 @@ describe('marchingSquares', () => {
 
   it('should detect a contour in a simple 2x2 grid', () => {
     // Single cell with mixed sign => should produce a segment
-    const grid = [
+    const grid = gridOf([
       [-1, 1],
       [1, -1],
-    ];
+    ]);
     const result = marchingSquares(grid, 0, 1, 1, defaultViewport);
     expect(result.length).toBeGreaterThanOrEqual(1);
     expect(result[0]!.points.length).toBeGreaterThanOrEqual(2);
@@ -85,11 +92,11 @@ describe('marchingSquares', () => {
 
   it('should detect a contour in a 3x3 grid with a sign change', () => {
     // Center cell positive, surrounding negative => diagonal split
-    const grid = [
+    const grid = gridOf([
       [-1, -1, -1],
       [-1, 1, -1],
       [-1, -1, -1],
-    ];
+    ]);
     const result = marchingSquares(grid, 0, 1, 1, defaultViewport);
     expect(result.length).toBeGreaterThanOrEqual(1);
   });
@@ -262,11 +269,11 @@ describe('marchingSquares', () => {
 
   it('should return empty for a grid where all values equal the isovalue', () => {
     // All values equal to 0 => all corners are >= 0 => case 15 => no segments
-    const grid = [
+    const grid = gridOf([
       [0, 0, 0],
       [0, 0, 0],
       [0, 0, 0],
-    ];
+    ]);
     const result = marchingSquares(grid, 0, 1, 1, defaultViewport);
     // case 15 (all inside), no contour produced
     expect(result).toEqual([]);
@@ -282,22 +289,22 @@ describe('marchingSquares NaN handling', () => {
 
   it('skips cells with any NaN corner instead of tracing fake contours', () => {
     // 1/x - y style hole: a NaN column through the middle of a sign change
-    const grid = [
+    const grid = gridOf([
       [-1, Number.NaN, 1],
       [-1, Number.NaN, 1],
       [-1, Number.NaN, 1],
-    ];
+    ]);
     const result = marchingSquares(grid, 0, 5, 5, defaultViewport);
     expect(result).toEqual([]);
   });
 
   it('still traces contours in cells away from NaN corners', () => {
     // Sign change in the right half; NaN confined to the left column
-    const grid = [
+    const grid = gridOf([
       [Number.NaN, -1, 1],
       [Number.NaN, -1, 1],
       [Number.NaN, -1, 1],
-    ];
+    ]);
     const result = marchingSquares(grid, 0, 5, 5, defaultViewport);
     expect(result.length).toBeGreaterThan(0);
   });
@@ -334,11 +341,11 @@ describe('marchingSquaresFilledTriangles', () => {
   });
 
   it('emits 2 triangles per cell for a fully-inside grid', () => {
-    const grid = [
+    const grid = gridOf([
       [1, 1, 1],
       [1, 1, 1],
       [1, 1, 1],
-    ];
+    ]);
     const triangles = marchingSquaresFilledTriangles(grid, 0, 1, 1, viewport);
     // 2x2 cells x 2 triangles x 3 vertices x 2 components
     expect(triangles).toHaveLength(48);
@@ -346,23 +353,23 @@ describe('marchingSquaresFilledTriangles', () => {
   });
 
   it('returns an empty array for a fully-outside grid', () => {
-    const grid = [
+    const grid = gridOf([
       [-1, -1],
       [-1, -1],
-    ];
+    ]);
     expect(marchingSquaresFilledTriangles(grid, 0, 1, 1, viewport)).toHaveLength(0);
   });
 
   it('returns an empty array for empty input', () => {
-    expect(marchingSquaresFilledTriangles([], 0, 1, 1, viewport)).toHaveLength(0);
+    expect(marchingSquaresFilledTriangles(gridOf([]), 0, 1, 1, viewport)).toHaveLength(0);
   });
 
   it('skips cells with NaN corners (holes, no fill through singularities)', () => {
-    const grid = [
+    const grid = gridOf([
       [1, Number.NaN, 1],
       [1, Number.NaN, 1],
       [1, Number.NaN, 1],
-    ];
+    ]);
     expect(marchingSquaresFilledTriangles(grid, 0, 1, 1, viewport)).toHaveLength(0);
   });
 

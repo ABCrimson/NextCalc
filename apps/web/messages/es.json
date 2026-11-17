@@ -60,7 +60,10 @@
     "home": "NextCalc Pro - Inicio",
     "templates": "Plantillas",
     "templatesDescription": "Plantillas de cálculo listas para usar",
-    "gpuLab": "GPU Lab"
+    "gpuLab": "GPU Lab",
+    "profileDescription": "Tu nivel, progreso y actividad",
+    "worksheets": "Mis hojas de trabajo",
+    "worksheetsDescription": "Consulta y administra tus hojas de trabajo guardadas"
   },
   "common": {
     "language": "Idioma",
@@ -90,7 +93,6 @@
     "all": "Todo",
     "none": "Ninguno",
     "live": "En vivo",
-    "realTime": "Tiempo real",
     "comingSoon": "Próximamente.",
     "goHome": "Ir al inicio",
     "goBack": "Volver",
@@ -172,7 +174,9 @@
     "mode": {
       "exact": "Exacto",
       "approximate": "Aproximado"
-    }
+    },
+    "liveExpression": "Expresión: {expression}",
+    "latexExpression": "Expresión en LaTeX: {expression}"
   },
   "profile": {
     "title": "Perfil",
@@ -234,14 +238,43 @@
       "achievements": "Logros",
       "analytics": "Análisis",
       "history": "Historial de práctica"
+    },
+    "edit": "Editar perfil",
+    "editTitle": "Editar perfil",
+    "editDescription": "Actualiza tu nombre visible y tu biografía.",
+    "editName": "Nombre visible",
+    "editNamePlaceholder": "p. ej., Leonhard Euler",
+    "editBio": "Biografía",
+    "editBioPlaceholder": "Cuéntales a los demás sobre ti...",
+    "editSave": "Guardar cambios",
+    "editCancel": "Cancelar",
+    "editSaving": "Guardando...",
+    "editSuccess": "Perfil actualizado correctamente.",
+    "editError": "No se pudo guardar el perfil. Inténtalo de nuevo.",
+    "noBio": "Aún no hay biografía.",
+    "quickActions": "Acciones rápidas",
+    "recentActivity": "Actividad reciente",
+    "recentActivityEmpty": "Aún no hay actividad reciente.",
+    "recentActivityEmptyHint": "Empieza a calcular o crea hojas de trabajo para ver tu actividad aquí.",
+    "recentActivityCalculation": "Cálculo",
+    "recentActivityWorksheet": "Hoja de trabajo",
+    "recentActivityViewAll": "Ver todas las hojas de trabajo",
+    "quickAction": {
+      "newWorksheet": "Nueva hoja de trabajo",
+      "newCalculation": "Nuevo cálculo",
+      "viewForums": "Explorar foros"
+    },
+    "stats": {
+      "calculations": "Cálculos",
+      "streak": "Racha actual",
+      "worksheets": "Hojas de trabajo",
+      "forumPosts": "Publicaciones del foro"
     }
   },
   "forum": {
     "title": "Comunidad",
     "subtitle": "Comparte ideas, haz preguntas y explora las matemáticas juntos",
     "discussions": "{count} discusiones",
-    "contributors": "{count} colaboradores",
-    "replies": "{count} respuestas",
     "search": "Buscar discusiones...",
     "newPost": "Nueva publicación",
     "noDiscussions": "No se encontraron discusiones",
@@ -304,7 +337,20 @@
       "complex": "Números complejos",
       "pde": "Solucionador de EDP",
       "practice": "Problemas de práctica"
-    }
+    },
+    "commentError": "No se pudo publicar tu comentario. Inténtalo de nuevo.",
+    "sortLabel": "Ordenar debates",
+    "contributorsLoaded": "{count, plural, one {# colaborador} other {# colaboradores}} en los debates cargados",
+    "repliesLoaded": "{count, plural, one {# respuesta} other {# respuestas}} en los debates cargados",
+    "postLoadError": "No se pudo cargar esta publicación",
+    "noContributorsYet": "¡Empieza a contribuir para ver tu nombre aquí!",
+    "upvoteAria": "Votar a favor ({count, plural, one {# voto} many {# votos} other {# votos}})",
+    "removeUpvoteAria": "Quitar voto a favor ({count, plural, one {# voto} many {# votos} other {# votos}})",
+    "signInToUpvote": "Inicia sesión para votar a favor",
+    "upvoteFailed": "No se pudo votar",
+    "postFormDemoMode": "El foro está en modo de demostración: las publicaciones no se pueden guardar sin una conexión a la base de datos.",
+    "replyFailed": "No se pudo publicar tu respuesta. Inténtalo de nuevo.",
+    "deleteCommentFailed": "No se pudo eliminar el comentario. Inténtalo de nuevo."
   },
   "learn": {
     "title": "Centro de aprendizaje",
@@ -355,7 +401,23 @@
     "algorithmVisualizationsHint": "Visualizaciones interactivas de algoritmos clave",
     "videoLectures": "Próximamente: Video lecciones",
     "videoLecturesHint": "Explicaciones en video paso a paso de los conceptos fundamentales",
-    "availableContent": "Contenido disponible para {topic}"
+    "availableContent": "Contenido disponible para {topic}",
+    "topicDescriptions": {
+      "calculus": "Derivadas, integrales y límites",
+      "algebra": "Ecuaciones, polinomios y funciones",
+      "linearAlgebra": "Matrices, vectores y transformaciones",
+      "abstractAlgebra": "Grupos, anillos y cuerpos",
+      "numberTheory": "Números primos, divisibilidad y aritmética modular",
+      "topology": "Espacios, continuidad y homeomorfismos",
+      "analysis": "Sucesiones, series y convergencia",
+      "differentialEquations": "EDO, EDP y sus soluciones",
+      "probability": "Variables aleatorias, distribuciones y teorema de Bayes",
+      "statistics": "Estimación, contraste de hipótesis e inferencia",
+      "discreteMath": "Combinatoria, grafos y recursión",
+      "geometry": "Formas, ángulos y razonamiento espacial",
+      "setTheory": "Conjuntos, cardinalidad y relaciones",
+      "logic": "Proposiciones, cuantificadores y demostraciones"
+    }
   },
   "practice": {
     "title": "Modo de práctica",
@@ -477,7 +539,18 @@
       "completed": "Completado",
       "attempted": "Intentado",
       "unattempted": "Sin intentar"
-    }
+    },
+    "solver": {
+      "notFound": "No se encontró este problema.",
+      "notAutoGraded": "Este problema no se califica automáticamente. Compara tu respuesta con la solución.",
+      "submitFailed": "No se pudo comprobar tu respuesta. Inténtalo de nuevo.",
+      "notSaved": "Tu respuesta se comprobó, pero no se guardó en tu progreso.",
+      "checking": "Comprobando tu respuesta…"
+    },
+    "pagination": "Páginas de problemas",
+    "pageStatus": "Página {page} de {total}",
+    "linkCopied": "Enlace copiado al portapapeles.",
+    "linkCopyFailed": "No se pudo copiar el enlace. Cópialo desde la barra de direcciones."
   },
   "worksheet": {
     "title": "Hoja de cálculo",
@@ -557,19 +630,25 @@
     "publish": "Publicar",
     "unpublish": "Retirar publicación",
     "published": "Publicado",
-    "publishHint": "Inicia sesión y deja que la hoja se guarde automáticamente antes de publicarla en la galería GPU Lab."
+    "publishHint": "Inicia sesión y deja que la hoja se guarde automáticamente antes de publicarla en la galería GPU Lab.",
+    "autosave": {
+      "saving": "Guardando…",
+      "notSaved": "Cambios no guardados.",
+      "loadFailed": "No se pudo cargar esta hoja de trabajo.",
+      "invalid": "Los datos de la hoja de trabajo no son válidos o son demasiado grandes.",
+      "signIn": "Inicia sesión para guardar hojas de trabajo.",
+      "notFound": "La hoja de trabajo ya no existe.",
+      "failed": "El servidor no pudo guardarlo; se reintentará con tu próxima edición.",
+      "conflict": "Esta hoja de trabajo se modificó en otra pestaña o sesión. Elige qué versión conservar.",
+      "reload": "Cargar la versión guardada",
+      "overwrite": "Conservar la mía",
+      "saveCopy": "Guardar la mía como copia"
+    },
+    "importFailed": "No se pudo importar este archivo. Elige una hoja de trabajo exportada desde NextCalc en formato JSON."
   },
   "settings": {
     "title": "Configuración",
-    "subtitle": "Administra tu perfil, apariencia y valores predeterminados de la calculadora.",
-    "profile": "Perfil",
-    "profileDescription": "Su identidad en NextCalc Pro. Almacenada localmente por ahora.",
-    "profileUsername": "Nombre de usuario",
-    "profileUsernamePlaceholder": "ej. euler42",
-    "profileUsernameHint": "Se usa para identificarte en hojas compartidas y foros.",
-    "profileDisplayName": "Nombre para mostrar",
-    "profileDisplayNamePlaceholder": "ej. Leonhard Euler",
-    "profileDisplayNameHint": "El nombre que se muestra en comentarios y la barra de navegación.",
+    "subtitle": "Administra la apariencia, los valores predeterminados de la calculadora y tu historial de cálculos.",
     "appearance": "Apariencia",
     "appearanceDescription": "Elija cómo se ve NextCalc Pro. \"Sistema\" sigue la preferencia de su sistema operativo.",
     "appearanceColorTheme": "Tema de color",
@@ -609,27 +688,17 @@
     "shortcutsSwitchCalc": "Cambiar a la pestaña Calculadora",
     "shortcutsSwitchSolver": "Cambiar a la pestaña Resolver",
     "shortcutsSwitchStats": "Cambiar a la pestaña Estadísticas",
-    "saveAll": "Guardar configuración",
-    "saveAutoHint": "El perfil y los valores de la calculadora se guardan automáticamente. Usa este botón para confirmar toda la configuración.",
-    "saved": "Configuración guardada",
-    "saveFailed": "Error al guardar",
-    "username": "Nombre de usuario",
-    "usernameHint": "Se usa para identificarlo en hojas de trabajo compartidas y foros.",
-    "displayName": "Nombre para mostrar",
-    "displayNameHint": "El nombre que se muestra en comentarios y la barra de navegación.",
     "colorTheme": "Tema de color",
     "calculatorDefaults": "Valores predeterminados de la calculadora",
     "calculatorDefaultsDescription": "Estos valores se cargan en la calculadora al inicio de cada sesión.",
     "exportHistory": "Exportar historial como JSON",
     "clearHistory": "Borrar historial",
-    "confirmClear": "¿Confirmar borrado?",
     "noHistory": "No se encontró historial de cálculos. Comience a usar la calculadora para crear un historial.",
     "keyboardShortcuts": "Atajos de teclado",
     "keyboardShortcutsDescription": "Referencia rápida de todas las combinaciones de teclas globales.",
-    "settingsSaved": "Configuración guardada",
-    "failedToSave": "Error al guardar",
-    "autoSaveHint": "El perfil y los valores predeterminados de la calculadora se guardan automáticamente al cambiar. Use este botón para confirmar toda la configuración.",
-    "saveSettings": "Guardar configuración"
+    "clearHistoryDialogTitle": "¿Borrar el historial de cálculos?",
+    "clearHistoryDialogDescription": "Se eliminarán todos los cálculos guardados de este dispositivo. No se puede deshacer.",
+    "clearHistoryCancel": "Cancelar"
   },
   "algorithms": {
     "title": "Algoritmos",
@@ -650,8 +719,7 @@
     "heroDescription": "Explora algoritmos de vanguardia a través de visualizaciones interactivas. Desde transformers de aprendizaje automático hasta circuitos cuánticos, comprende conceptos complejos con experimentación práctica.",
     "allAlgorithms": "Todos los algoritmos",
     "filteredResults": "Resultados filtrados",
-    "algorithmCount": "{count} algoritmo encontrado",
-    "algorithmCountPlural": "{count} algoritmos encontrados",
+    "algorithmCount": "{count, plural, one {# algoritmo encontrado} other {# algoritmos encontrados}}",
     "noAlgorithmsFound": "No se encontraron algoritmos",
     "noAlgorithmsHint": "Intenta ajustar tus filtros o consulta de búsqueda",
     "clearAllFilters": "Limpiar todos los filtros",
@@ -686,8 +754,7 @@
       "searchAriaLabel": "Buscar algoritmos por nombre o descripción",
       "categories": "Categorías",
       "difficulty": "Dificultad",
-      "filtersActive": "{count} filtro activo",
-      "filtersActivePlural": "{count} filtros activos",
+      "filtersActive": "{count, plural, one {# filtro activo} many {# de filtros activos} other {# filtros activos}}",
       "searchingFor": "Buscando \"{query}\""
     },
     "card": {
@@ -711,13 +778,17 @@
       "spaceComplexity": "Complejidad espacial",
       "yearIntroduced": "Año de introducción",
       "tags": "Etiquetas",
-      "breadcrumbHome": "Inicio"
+      "breadcrumbHome": "Inicio",
+      "breadcrumbLabel": "Ruta de navegación",
+      "linkCopied": "Enlace copiado",
+      "linkCopyFailed": "No se pudo copiar el enlace"
     },
     "astar": {
       "title": "Algoritmo de búsqueda A*",
       "description": "A* (A-estrella) es un algoritmo de búsqueda informada que utiliza heurísticas para encontrar caminos óptimos de manera eficiente.",
       "breadcrumbCategory": "Teoría de grafos",
-      "breadcrumbCurrent": "Búsqueda A*"
+      "breadcrumbCurrent": "Búsqueda A*",
+      "pathFound": "Camino encontrado: {moves, plural, one {# movimiento} other {# movimientos}}, coste {cost}"
     },
     "dijkstra": {
       "title": "Algoritmo del camino más corto de Dijkstra",
@@ -753,7 +824,8 @@
       "title": "Meta-aprendizaje (MAML)",
       "description": "El Meta-aprendizaje agnóstico al modelo (MAML) entrena modelos para adaptarse rápidamente a nuevas tareas con datos mínimos.",
       "breadcrumbCategory": "Aprendizaje automático",
-      "breadcrumbCurrent": "Meta-aprendizaje"
+      "breadcrumbCurrent": "Meta-aprendizaje",
+      "outerLoopStep": "3. Bucle externo: θ = θ − β∇θ (1/N) Σ L(Tᵢ, θ'ᵢ)"
     },
     "zkp": {
       "title": "Pruebas de conocimiento cero",
@@ -766,7 +838,10 @@
       "interactiveProtocols": "Protocolos interactivos",
       "gpuAcceleration": "Aceleración GPU",
       "webgpuPrimary": "WebGPU Compute (Primario)",
-      "cpuFallback": "CPU Fallback (TypeScript)"
+      "cpuFallback": "CPU Fallback (TypeScript)",
+      "gpuMismatch": "La GPU discrepó de la CPU en {count, plural, one {# ronda} other {# rondas}}; se muestran los veredictos de la CPU y no se informa ninguna aceleración.",
+      "gpuKernelNoteTitle": "Cómo funciona el kernel de GPU:",
+      "gpuKernelNote": "Cada invocación del grupo de trabajo calcula g^s mod p y t·y^c mod p de forma independiente mediante elevar al cuadrado y multiplicar en WGSL, con un mulmod de desplazamiento y suma que mantiene todo valor intermedio por debajo de 2^32. {count, plural, one {La # ronda se ejecuta} other {Las # rondas se ejecutan}} simultáneamente en la GPU, mientras que la CPU las evalúa secuencialmente y vuelve a comprobar cada veredicto de la GPU. Esta demo usa un primo pequeño que cabe en 32 bits por claridad visual; los sistemas reales requieren aritmética de 2048 bits o más (p. ej., Barretenberg / Halo2)."
     },
     "landing": {
       "transformers": {
@@ -817,6 +892,35 @@
         "title": "Algoritmos de ML",
         "description": "Visualizaciones interactivas de algoritmos de aprendizaje automático incluyendo redes neuronales, árboles de decisión y agrupamiento."
       }
+    },
+    "graphView": {
+      "canvasLabel": "Visualización interactiva del grafo",
+      "zoomIn": "Acercar",
+      "zoomOut": "Alejar",
+      "resetView": "Restablecer vista",
+      "hint": "Arrastra para mover el nodo • Haz clic para seleccionar",
+      "nodeListLabel": "Nodos del grafo",
+      "nodeItem": "Seleccionar nodo {label}, {state}",
+      "nodeItemDistance": "Seleccionar nodo {label}, {state}, distancia {distance}",
+      "state": {
+        "unvisited": "sin visitar",
+        "current": "actual",
+        "visited": "visitado",
+        "path": "en el camino",
+        "start": "inicio",
+        "end": "fin"
+      }
+    },
+    "pageRankGraph": {
+      "canvasLabel": "Grafo de PageRank: arrastra para desplazar, desplaza para ampliar",
+      "nodeLabel": "{label}, rango {rank}"
+    },
+    "pageRankExplorer": {
+      "removeNode": "Eliminar nodo {label}",
+      "recompute": "Recalcular rangos"
+    },
+    "zkpDemo": {
+      "toggleSecret": "Mostrar u ocultar el secreto"
     }
   },
   "symbolic": {
@@ -1433,7 +1537,6 @@
       "editBound": "Editar {label} (actual: {value})",
       "editBoundTitle": "Haz clic para editar {label}",
       "sliderAria": "Parámetro {name}, valor actual {value}, rango de {min} a {max}",
-      "valueAria": "{name} es igual a {value}",
       "panelLabel": "Controles deslizantes de parámetros",
       "detected": "{count, plural, one {# parámetro detectado} other {# parámetros detectados}}"
     },
@@ -1504,6 +1607,19 @@
       "presetsLabel": "Plantillas de relaciones",
       "plotTitle": "Gráfico de relaciones 2D",
       "plotDescription": "Curvas implícitas y regiones de desigualdad sombreadas. Arrastre para desplazar, desplácese para hacer zoom."
+    },
+    "canvasHint": {
+      "cartesian": "Arrastra para desplazar | Desplaza para ampliar | R para restablecer",
+      "polar": "Desplaza para ampliar"
+    },
+    "axisSummary": {
+      "cartesian": "x de {xMin} a {xMax}, y de {yMin} a {yMax}",
+      "polar": "Gráfico polar, radio de {rMin} a {rMax}"
+    },
+    "surfaceEditor": {
+      "unknownVariables": "Variable desconocida: {names}. Use solo x e y.",
+      "parseError": "Ecuación no válida: {detail}",
+      "available": "Disponible: x, y, sin, cos, tan, sqrt, exp, log, ln, abs, ^ (potencia), pi, e"
     }
   },
   "chaos": {
@@ -1567,7 +1683,101 @@
     "extinction": "Extinción",
     "stableFixedPoint": "Punto fijo estable",
     "periodDoubling": "Duplicación de período",
-    "chaosRegime": "Caos"
+    "chaosRegime": "Caos",
+    "bifurcationRenderer": {
+      "maps": {
+        "logistic": "Mapa logístico",
+        "sine": "Mapa seno",
+        "tent": "Mapa tienda",
+        "cubic": "Mapa cúbico",
+        "gauss": "Mapa de Gauss",
+        "circle": "Mapa del círculo"
+      },
+      "presets": {
+        "names": {
+          "logisticClassic": "Mapa logístico (clásico)",
+          "logisticFull": "Mapa logístico (rango completo)",
+          "periodDoubling": "Cascada de duplicación de período",
+          "onsetOfChaos": "Inicio del caos",
+          "bandMerging": "Región de fusión de bandas",
+          "sine": "Mapa seno",
+          "cubic": "Mapa cúbico",
+          "tent": "Mapa tienda",
+          "gauss": "Mapa iterado de Gauss",
+          "circle": "Mapa del círculo"
+        },
+        "button": "Preajustes",
+        "selectLabel": "Seleccionar preajuste de bifurcación",
+        "listLabel": "Preajustes de bifurcación",
+        "range": "r: [{rMin}, {rMax}]"
+      },
+      "axis": {
+        "rLogistic": "Tasa de crecimiento (r)",
+        "xLogistic": "Población (x)",
+        "rGeneric": "Parámetro (r)",
+        "xGeneric": "Estado (x)",
+        "rGauss": "Parámetro (β)",
+        "rCircle": "Parámetro (Ω)"
+      },
+      "canvas": {
+        "title": "Bifurcación — {map}",
+        "badge": "{points} pts · {ms} ms"
+      },
+      "aria": {
+        "diagramGpu": "Diagrama de bifurcación ({map}) con {points} puntos de datos. Generado con aceleración de cálculo WebGPU.",
+        "diagramCpu": "Diagrama de bifurcación ({map}) con {points} puntos de datos. Generado con la CPU."
+      },
+      "status": {
+        "computing": "Calculando en la GPU…",
+        "done": "WebGPU {ms} ms",
+        "doneNoTime": "WebGPU",
+        "unavailable": "Respaldo en CPU",
+        "ready": "WebGPU listo",
+        "cpuMode": "Modo CPU",
+        "backendLabel": "Motor de renderizado: {status}"
+      },
+      "controls": {
+        "toggleLabel": "Mostrar u ocultar los controles de parámetros",
+        "hide": "Ocultar controles",
+        "show": "Controles del mapa",
+        "regionLabel": "Controles del diagrama de bifurcación",
+        "heading": "Parámetros del diagrama",
+        "mapFunction": "Función del mapa",
+        "rMin": "r mín.",
+        "rMax": "r máx.",
+        "x0": "Condición inicial x₀ (0 < x₀ < 1)",
+        "hint": "Pulsa Intro o haz clic fuera del campo para aplicar. Cambiar de mapa restablece el rango a los valores predeterminados."
+      },
+      "gpuDetail": {
+        "compute": "Cálculo en GPU: {ms} ms",
+        "points": "{points} puntos del atractor"
+      },
+      "loading": {
+        "title": "Cálculo WebGPU en curso…",
+        "detail": "Paralelizando {steps} valores de r"
+      },
+      "zoom": {
+        "group": "Controles de zoom",
+        "in": "Acercar",
+        "out": "Alejar",
+        "level": "Zoom {level}x",
+        "badge": "{level}x"
+      },
+      "tooltip": {
+        "r": "r = {value}",
+        "x": "x = {value}"
+      },
+      "reset": {
+        "label": "Restablecer la vista",
+        "text": "Restablecer"
+      },
+      "info": {
+        "points": "{points} pts",
+        "zoomHint": "desplaza o pellizca para ampliar",
+        "panHint": "arrastra para desplazar",
+        "draw": "dibujo {ms} ms"
+      }
+    }
   },
   "fourier": {
     "title": "Análisis de Fourier",
@@ -1589,7 +1799,7 @@
     "algorithmComparison": "Comparación de algoritmos",
     "performance": "Rendimiento",
     "duration": "Duración: {ms}ms",
-    "subtitle": "Análisis de dominio tiempo-frecuencia acelerado por GPU con visualizaciones interactivas",
+    "subtitle": "Análisis en los dominios del tiempo y la frecuencia con visualizaciones interactivas",
     "signalGenerator": "Generador de señales",
     "signalGeneratorDesc": "Configure y genere señales en el dominio temporal",
     "higherValues": "Valores más altos = mejor resolución de frecuencia",
@@ -1671,7 +1881,33 @@
       "stagHunt": "Caza del ciervo",
       "matchingPennies": "Monedas coincidentes",
       "hawkDove": "Halcón-paloma"
-    }
+    },
+    "strategy": {
+      "cooperate": "Cooperar",
+      "defect": "Traicionar",
+      "opera": "Ópera",
+      "football": "Fútbol",
+      "straight": "Seguir recto (halcón)",
+      "swerve": "Desviarse (paloma)",
+      "stag": "Ciervo",
+      "hare": "Liebre",
+      "heads": "Cara",
+      "tails": "Cruz",
+      "hawk": "Halcón",
+      "dove": "Paloma",
+      "optionA": "Opción A",
+      "optionB": "Opción B",
+      "volunteer": "Ofrecerse",
+      "freeRide": "Aprovecharse",
+      "rock": "Piedra",
+      "paper": "Papel",
+      "scissors": "Tijera",
+      "strategyA": "Estrategia A",
+      "strategyB": "Estrategia B",
+      "strategyC": "Estrategia C"
+    },
+    "mixedEquilibrium": "Equilibrio en estrategias mixtas",
+    "expectedPayoff": "Pago esperado: {value}"
   },
   "pde": {
     "title": "Solucionador de EDP",
@@ -1746,7 +1982,9 @@
       "isosurface": "Isosuperficie",
       "sliceView": "Vista de corte",
       "pointCloud": "Nube de puntos"
-    }
+    },
+    "effectiveR": "Número de difusión r = α·Δt/Δx² = {r} por fotograma ({substeps, plural, one {# subpaso estable} other {# subpasos estables}})",
+    "effectiveCfl": "Número de Courant c·Δt/Δx = {cfl} (estable hasta 0,707)"
   },
   "ml": {
     "title": "Algoritmos modernos de ML",
@@ -1770,7 +2008,9 @@
   "graphs": {
     "title": "Algoritmos de grafos",
     "subtitle": "Visualización interactiva de algoritmos de grafos con animación paso a paso",
-    "aboutTitle": "Acerca de los algoritmos de grafos"
+    "aboutTitle": "Acerca de los algoritmos de grafos",
+    "negativeWeightUnsupported": "{algorithm} requiere pesos de arista no negativos. Cambia los pesos negativos o usa Bellman-Ford.",
+    "negativeUndirectedEdge": "{algorithm} no puede usar una arista no dirigida con peso negativo: forma un ciclo negativo, así que los caminos más cortos no están definidos. Haz la arista dirigida o su peso no negativo."
   },
   "error": {
     "title": "Algo salió mal",
@@ -1809,9 +2049,6 @@
     "redirecting": "Redirigiendo...",
     "noAccountRequired": "No se requiere cuenta para el uso básico",
     "continueWithout": "Continuar sin iniciar sesión",
-    "legalPrefix": "Al iniciar sesión acepta nuestros",
-    "termsOfService": "Términos de servicio",
-    "privacyPolicy": "Política de privacidad",
     "goHome": "NextCalc Pro - ir a la página principal",
     "signInLabel": "Iniciar sesión en NextCalc Pro",
     "signInOptions": "Opciones de inicio de sesión",
@@ -1826,7 +2063,9 @@
       "EmailSignin": "No se pudo enviar el correo de inicio de sesión. Por favor, inténtelo de nuevo.",
       "CredentialsSignin": "Credenciales inválidas. Por favor, verifique e inténtelo de nuevo.",
       "SessionRequired": "Debe iniciar sesión para acceder a esa página.",
-      "Default": "Ocurrió un error inesperado. Por favor, inténtelo de nuevo."
+      "Default": "Ocurrió un error inesperado. Por favor, inténtelo de nuevo.",
+      "redirectTimeout": "El inicio de sesión tarda demasiado. Comprueba que los proveedores de OAuth estén configurados e inténtalo de nuevo.",
+      "redirectFailed": "No se pudo iniciar el proceso de inicio de sesión. Inténtalo de nuevo más tarde."
     }
   },
   "numberTheory": {
@@ -1835,13 +2074,25 @@
     "webgpuActive": "Visualizaciones WebGPU activas"
   },
   "offline": {
-    "title": "Está desconectado",
-    "description": "Verifique su conexión a internet e inténtelo de nuevo. Algunas páginas pueden seguir disponibles desde la caché:",
-    "cachedPages": "Páginas en caché"
+    "title": "Sin conexión",
+    "description": "Comprueba tu conexión a internet e inténtalo de nuevo. Las páginas que has visitado antes pueden seguir disponibles en la caché:",
+    "cachedPages": "Páginas en caché",
+    "noCachedPages": "Aún no hay páginas guardadas en este dispositivo. Las páginas que visites con conexión estarán disponibles sin conexión.",
+    "noConnection": "Sin conexión"
   },
   "pwa": {
     "install": "Instalar aplicación",
-    "installPrompt": "Instala NextCalc Pro para acceso sin conexión"
+    "installPrompt": "Instala NextCalc Pro para acceso sin conexión",
+    "installTitle": "Instalar NextCalc Pro",
+    "installDescription": "Accede rápido y trabaja sin conexión",
+    "dismissLabel": "Descartar la sugerencia de instalación",
+    "dismissTitle": "Descartar (Esc)",
+    "installAriaLabel": "Instalar NextCalc Pro como aplicación",
+    "installing": "Instalando...",
+    "installingAnnouncement": "Instalando NextCalc Pro...",
+    "benefitOffline": "Funciona sin conexión",
+    "benefitFast": "Rápida y ligera",
+    "benefitHome": "Acceso desde la pantalla de inicio"
   },
   "accessibility": {
     "mainNavigation": "Navegación principal",
@@ -1881,10 +2132,8 @@
     "cancel": "Cancelar",
     "cellCount": "{count, plural, one {# celda} other {# celdas}}",
     "views": "vistas",
-    "justNow": "justo ahora",
-    "minutesAgo": "{count, plural, one {hace # minuto} other {hace # minutos}}",
-    "hoursAgo": "{count, plural, one {hace # hora} other {hace # horas}}",
-    "daysAgo": "{count, plural, one {hace # día} other {hace # días}}"
+    "sortBy": "Ordenar por",
+    "deleteFailed": "No se pudo eliminar la hoja de trabajo. Inténtalo de nuevo."
   },
   "home": {
     "hero": {
@@ -1933,5 +2182,65 @@
     "inconclusive": "No se pudo verificar — prueba una forma más simple.",
     "verifiedSymbolically": "Verificado simbólicamente",
     "verifiedNumerically": "Verificado numéricamente"
+  },
+  "commandPalette": {
+    "trigger": "Abrir la paleta de comandos (Ctrl+K)",
+    "triggerLabel": "Buscar...",
+    "title": "Paleta de comandos",
+    "description": "Busca páginas, acciones de la calculadora y cálculos recientes",
+    "placeholder": "Buscar páginas, acciones, recientes…",
+    "empty": "No se encontraron resultados.",
+    "groups": {
+      "pages": "Páginas",
+      "actions": "Acciones",
+      "recent": "Recientes"
+    },
+    "actions": {
+      "clear": "Borrar calculadora",
+      "clearDescription": "Restablecer la expresión y el resultado actuales",
+      "modeExact": "Cambiar al modo exacto",
+      "modeExactDescription": "Calcular resultados en forma simbólica exacta",
+      "modeApproximate": "Cambiar al modo aproximado",
+      "modeApproximateDescription": "Calcular resultados como aproximaciones decimales"
+    },
+    "pages": {
+      "gpuLabDescription": "Galería pública de simulaciones GPU compartidas",
+      "learn": "Aprender",
+      "learnDescription": "Aprendizaje interactivo de matemáticas",
+      "practice": "Práctica",
+      "practiceDescription": "Practica problemas de matemáticas",
+      "problems": "Problemas",
+      "problemsDescription": "Explora conjuntos de problemas"
+    }
+  },
+  "eigenPanel": {
+    "complexNotice": "Esta matriz tiene valores propios complejos conjugados. Sus vectores propios son complejos, por lo que solo se muestran los vectores propios de los valores propios reales y A no se puede diagonalizar sobre los números reales.",
+    "invalidCell": "Fila {row}, columna {col} no es un número."
+  },
+  "topicTag": {
+    "removeTag": "Quitar la etiqueta {label}",
+    "groupLabel": "Etiquetas de temas",
+    "labels": {
+      "calculus": "Cálculo",
+      "algebra": "Álgebra",
+      "geometry": "Geometría",
+      "topology": "Topología",
+      "number-theory": "Teoría de números",
+      "combinatorics": "Combinatoria",
+      "linear-algebra": "Álgebra lineal",
+      "differential-equations": "Ecuaciones diferenciales",
+      "complex-analysis": "Análisis complejo",
+      "probability": "Probabilidad",
+      "statistics": "Estadística",
+      "logic": "Lógica",
+      "set-theory": "Teoría de conjuntos",
+      "graph-theory": "Teoría de grafos"
+    }
+  },
+  "theme": {
+    "light": "claro",
+    "dark": "oscuro",
+    "current": "Tema actual: {theme}. Pulsa Alt+T para cambiar de tema.",
+    "switchTo": "Cambiar al tema {theme} (Alt+T)"
   }
 }

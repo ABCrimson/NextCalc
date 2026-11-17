@@ -1,8 +1,10 @@
 /**
- * WebSocket Subscription Server for GraphQL
+ * PubSub for GraphQL subscriptions
  *
- * Implements real-time GraphQL subscriptions using graphql-ws (WebSocket).
- * Supports authenticated subscriptions with context creation.
+ * Subscription resolvers read their event streams from `pubsub`; the web app
+ * serves them over Server-Sent Events with graphql-sse at
+ * `/api/graphql/stream` (apps/web/app/api/graphql/stream/route.ts), which
+ * builds the per-operation context itself.
  *
  * PubSub: Hybrid Upstash Redis Streams + in-memory, actually consumed.
  * - Every publish writes to the local (same-process) PubSub AND, when
@@ -17,24 +19,19 @@
  *   during polling — they were already delivered via the local PubSub, so
  *   re-delivering them would produce duplicate events.
  * - When Upstash is unavailable, only local (single-instance) delivery
- *   happens, same as before.
+ *   happens.
  * - The poll timer is cleared and local subscriptions are torn down as
- *   soon as the consumer calls `.return()` on the iterator (graphql-ws /
- *   Apollo do this automatically when a client unsubscribes or disconnects).
+ *   soon as the consumer calls `.return()` on the iterator (graphql-js
+ *   does this when the graphql-sse client unsubscribes or disconnects).
  *
- * @see https://the-guild.dev/graphql/ws
- * @see https://www.apollographql.com/docs/apollo-server/data/subscriptions/
+ * @see https://the-guild.dev/graphql/sse
  * @see https://redis.io/docs/latest/commands/xrange/
  */
 
 import { randomUUID } from 'node:crypto';
-import type { ExecutionArgs } from 'graphql';
 import { PubSub } from 'graphql-subscriptions';
 import { redis } from './cache';
-import type { GraphQLContext } from './context';
-import { createDataLoaders } from './dataloaders';
 import { logger } from './logger';
-import { prisma } from './prisma';
 
 // ---------------------------------------------------------------------------
 // Hybrid PubSub: Upstash Redis Streams + in-memory, merged on consumption
@@ -48,6 +45,13 @@ const STREAM_PREFIX = '@nextcalc/pubsub:';
 
 /** Max stream length (auto-trimmed via MAXLEN ~) */
 const STREAM_MAXLEN = 1000;
+
+/**
+ * Idle lifetime of a stream key. Channels are per entity (one stream per
+ * worksheet or user), so each publish refreshes the key's TTL and streams
+ * of entities nobody edits any more expire instead of accumulating.
+ */
+const STREAM_TTL_SECONDS = 60 * 60;
 
 /** How often to poll Redis Streams for cross-instance events. */
 const POLL_INTERVAL_MS = 2000;
@@ -94,6 +98,7 @@ async function hybridPublish(triggerName: string, payload: unknown): Promise<voi
           trim: { type: 'MAXLEN', threshold: STREAM_MAXLEN, comparison: '~' },
         },
       );
+      await redis.expire(streamKey, STREAM_TTL_SECONDS);
     } catch (error) {
       logger.error('Redis PubSub publish failed, local delivery still active', {
         triggerName,
@@ -153,8 +158,8 @@ class AsyncPushQueue<T> {
  * Build a merged async iterator for one or more triggers: local PubSub
  * events plus a periodic Redis Stream poll for cross-instance delivery.
  * The poll timer and local subscriptions are torn down when the iterator's
- * `.return()` (or `.throw()`) is invoked — this is how graphql-ws / Apollo
- * signal that a client has unsubscribed or disconnected, so this is the
+ * `.return()` (or `.throw()`) is invoked — this is how graphql-js
+ * (driven by graphql-sse) signals that a client has unsubscribed or disconnected, so this is the
  * only place we need to release resources.
  */
 function hybridAsyncIterableIterator<T>(triggers: string[]): AsyncIterableIterator<T> {
@@ -242,7 +247,10 @@ function hybridAsyncIterableIterator<T>(triggers: string[]): AsyncIterableIterat
     void loop();
   }
 
+  // Idempotent: graphql-js and the transport may both call `.return()`, and
+  // PubSub.unsubscribe throws on an id it has already released.
   const cleanup = async (): Promise<void> => {
+    if (stopped) return;
     stopped = true;
     if (pollTimer) clearTimeout(pollTimer);
     for (const id of await Promise.all(localSubscriptionIds)) {
@@ -300,205 +308,60 @@ export const SUBSCRIPTION_EVENTS = {
 export type SubscriptionEvent = (typeof SUBSCRIPTION_EVENTS)[keyof typeof SUBSCRIPTION_EVENTS];
 
 /**
- * User payload from decoded token
+ * Per-entity channel names. Each event is published on the channel of the
+ * entity it concerns, so a subscriber's iterator (and its Redis Stream poll)
+ * sees only that entity's events instead of every event of the type.
  */
-interface TokenUser {
-  id: string;
-  email: string;
-  name?: string | null;
-  role?: string;
-}
+export const subscriptionChannels = {
+  worksheetUpdated: (worksheetId: string) =>
+    `${SUBSCRIPTION_EVENTS.WORKSHEET_UPDATED}:${worksheetId}`,
+  userWorksheetsChanged: (userId: string) =>
+    `${SUBSCRIPTION_EVENTS.USER_WORKSHEETS_CHANGED}:${userId}`,
+  calculationCompleted: (userId: string) =>
+    `${SUBSCRIPTION_EVENTS.CALCULATION_COMPLETED}:${userId}`,
+} as const;
 
 /**
- * Verify and decode authentication token
- * Supports both JWT and session-based auth
- */
-async function verifyAuthToken(token: string | undefined): Promise<TokenUser | null> {
-  if (!token) return null;
-
-  try {
-    // Remove 'Bearer ' prefix if present
-    const cleanToken = token.startsWith('Bearer ') ? token.slice(7) : token;
-
-    // Verify JWT signature using the same secret as NextAuth
-    const secret = process.env['NEXTAUTH_SECRET'] || process.env['AUTH_SECRET'];
-    if (!secret) {
-      logger.error('NEXTAUTH_SECRET not set — WebSocket auth unavailable');
-      return null;
-    }
-
-    if (cleanToken.includes('.')) {
-      // JWT token — verify signature with jose
-      const { jwtVerify } = await import('jose');
-      const secretKey = new TextEncoder().encode(secret);
-      // Pin the accepted algorithm — without this, a token signed with an
-      // attacker-chosen "alg" (e.g. "none") could bypass verification.
-      const { payload } = await jwtVerify(cleanToken, secretKey, { algorithms: ['HS256'] });
-
-      if (payload.sub || payload['userId'] || payload['id']) {
-        return {
-          id: (payload.sub || payload['userId'] || payload['id']) as string,
-          email: (payload['email'] as string) || '',
-          name: (payload['name'] as string) || null,
-          role: (payload['role'] as string) || 'USER',
-        };
-      }
-    }
-
-    // Session tokens require database access not available in WS context
-    logger.debug('Session-based auth not implemented for WebSocket');
-    return null;
-  } catch (error) {
-    logger.error('WebSocket token verification failed', {
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return null;
-  }
-}
-
-/**
- * Create subscription context for WebSocket connections
- * Similar to HTTP context but for WebSocket subscriptions
- */
-export const createSubscriptionContext = async (
-  ctx: {
-    connectionParams?: Record<string, unknown>;
-    extra?: { request?: { socket?: { remoteAddress?: string } } };
-  },
-  _msg: unknown,
-  _args: ExecutionArgs,
-): Promise<GraphQLContext> => {
-  // Extract auth token from connection params
-  const connectionParams = ctx.connectionParams || {};
-  const token = (connectionParams['authorization'] ||
-    connectionParams['Authorization'] ||
-    connectionParams['authToken']) as string | undefined;
-
-  // Validate the token, then load the full user record so the context carries a
-  // real `User` (the JWT only yields id/email/role).
-  const tokenUser = await verifyAuthToken(token);
-  const user = tokenUser ? await prisma.user.findUnique({ where: { id: tokenUser.id } }) : null;
-
-  if (user) {
-    logger.debug('Subscription authenticated', { userId: user.id });
-  }
-
-  return {
-    user,
-    prisma,
-    loaders: createDataLoaders(prisma),
-    req: {
-      headers: (connectionParams['headers'] as Record<string, string>) || {},
-      ...(ctx.extra?.request?.socket?.remoteAddress
-        ? { ip: ctx.extra.request.socket.remoteAddress }
-        : {}),
-    },
-  };
-};
-
-/**
- * WebSocket server options for graphql-ws
- */
-export const getWebSocketServerOptions = () => ({
-  // Connection initialization
-  onConnect: async (ctx: { connectionParams?: Record<string, unknown> }) => {
-    const connectionParams = ctx.connectionParams || {};
-    const hasAuth = !!(
-      connectionParams['authorization'] ||
-      connectionParams['Authorization'] ||
-      connectionParams['authToken']
-    );
-
-    logger.info('WebSocket client connected', {
-      authenticated: hasAuth,
-      connectionParams: Object.keys(connectionParams),
-    });
-
-    // Optionally reject unauthenticated connections
-    // return hasAuth; // Uncomment to require auth
-    return true;
-  },
-
-  // Connection close
-  onDisconnect: async (_ctx: unknown, code: number, reason: string) => {
-    logger.info('WebSocket client disconnected', { code, reason });
-  },
-
-  // Subscription start
-  onSubscribe: async (
-    ctx: { extra?: { user?: { id: string } } },
-    msg: { payload?: { operationName?: string } },
-  ) => {
-    const user = ctx.extra?.user;
-    logger.debug('Subscription started', {
-      operationName: msg.payload?.operationName ?? 'anonymous',
-      userId: user?.id ?? 'anonymous',
-    });
-  },
-
-  // Handle errors
-  onError: (_ctx: unknown, _message: unknown, errors: readonly Error[]) => {
-    for (const error of errors) {
-      logger.error('WebSocket subscription error', {
-        message: error.message,
-        stack: error.stack,
-      });
-    }
-  },
-});
-
-/**
- * Helper to publish worksheet update events
+ * Publish a worksheet update on that worksheet's channel
  */
 export const publishWorksheetUpdate = async (worksheetId: string, worksheet: unknown) => {
-  await pubsub.publish(SUBSCRIPTION_EVENTS.WORKSHEET_UPDATED, {
+  await pubsub.publish(subscriptionChannels.worksheetUpdated(worksheetId), {
     worksheetUpdated: worksheet,
     worksheetId,
   });
 };
 
 /**
- * Helper to publish user worksheets changed events
+ * Publish a worksheet-list change on that user's channel
  */
 export const publishUserWorksheetsChanged = async (userId: string, worksheets: unknown[]) => {
-  await pubsub.publish(SUBSCRIPTION_EVENTS.USER_WORKSHEETS_CHANGED, {
+  await pubsub.publish(subscriptionChannels.userWorksheetsChanged(userId), {
     userWorksheetsChanged: worksheets,
     userId,
   });
 };
 
 /**
- * Helper to publish calculation completed events
+ * Publish a completed calculation on that user's channel
  */
 export const publishCalculationCompleted = async (userId: string, result: unknown) => {
-  await pubsub.publish(SUBSCRIPTION_EVENTS.CALCULATION_COMPLETED, {
+  await pubsub.publish(subscriptionChannels.calculationCompleted(userId), {
     calculationCompleted: result,
     userId,
   });
 };
 
 /**
- * Subscription filter helpers
- * Used in resolvers to filter subscription events
+ * Subscription event filters, applied to the source stream with
+ * `withFilter` from graphql-subscriptions so a rejected event is dropped
+ * before execution rather than resolved to an error.
  */
 export const subscriptionFilters = {
   /**
-   * Filter worksheet updates by worksheet ID
+   * Keep only updates for the watched worksheet. The per-worksheet channel
+   * already guarantees this; the check guards against a channel mix-up.
    */
   worksheetUpdated: (payload: { worksheetId: string }, variables: { worksheetId: string }) => {
     return payload.worksheetId === variables.worksheetId;
-  },
-
-  /**
-   * Filter user worksheet changes by user ID
-   */
-  userWorksheetsChanged: (
-    payload: { userId: string },
-    variables: { userId: string },
-    context: GraphQLContext,
-  ) => {
-    // Ensure user is authenticated and matches the subscription target
-    if (!context.user) return false;
-    return payload.userId === variables.userId && context.user.id === variables.userId;
   },
 };

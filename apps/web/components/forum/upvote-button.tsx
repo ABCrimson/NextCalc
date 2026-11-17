@@ -10,13 +10,15 @@
  * ForumPost/Comment cache entity (the UpvoteResult payload itself carries no
  * id, so it is never normalized), which re-renders every watching query with
  * the confirmed values. On failure the optimistic flip reverts and the error
- * is surfaced inline. Falls back gracefully when not authenticated.
+ * is surfaced inline. When signed out the button stays focusable with
+ * aria-disabled (a native disabled button never opens its tooltip) and the
+ * tooltip explains that signing in is required.
  */
 
 import { useMutation } from '@apollo/client/react';
 import { ThumbsUp } from 'lucide-react';
 import { m, useReducedMotion } from 'motion/react';
-import { useFormatter } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useCallback, useOptimistic, useState, useTransition } from 'react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useSession } from '@/lib/auth/hooks';
@@ -38,6 +40,7 @@ export function UpvoteButton({
 }: UpvoteButtonProps) {
   const prefersReduced = useReducedMotion();
   const format = useFormatter();
+  const t = useTranslations('forum');
   const { status } = useSession();
   const isAuthenticated = status === 'authenticated';
   const [, startTransition] = useTransition();
@@ -114,10 +117,10 @@ export function UpvoteButton({
       {...(prefersReduced ? {} : { whileTap: { scale: 0.85 } })}
       aria-label={
         optimistic.upvoted
-          ? `Remove upvote (${optimistic.count} upvotes)`
-          : `Upvote (${optimistic.count} upvotes)`
+          ? t('removeUpvoteAria', { count: optimistic.count })
+          : t('upvoteAria', { count: optimistic.count })
       }
-      disabled={!isAuthenticated}
+      aria-disabled={!isAuthenticated}
     >
       <m.div
         {...(prefersReduced
@@ -145,7 +148,7 @@ export function UpvoteButton({
         <Tooltip>
           <TooltipTrigger asChild>{button}</TooltipTrigger>
           <TooltipContent>
-            <p>Sign in to upvote</p>
+            <p>{t('signInToUpvote')}</p>
           </TooltipContent>
         </Tooltip>
       </TooltipProvider>
@@ -157,7 +160,7 @@ export function UpvoteButton({
       {button}
       {failed && (
         <span role="alert" className="text-[10px] font-medium text-destructive">
-          Upvote failed
+          {t('upvoteFailed')}
         </span>
       )}
     </div>

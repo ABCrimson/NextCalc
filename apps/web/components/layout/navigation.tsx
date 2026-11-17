@@ -1,37 +1,9 @@
 'use client';
 
-import {
-  Activity,
-  BarChart2,
-  BookOpen,
-  Box,
-  Brain,
-  Calculator,
-  Check,
-  Flame,
-  Globe,
-  Grid3x3,
-  Infinity as InfinityIcon,
-  Library,
-  LogIn,
-  LogOut,
-  Menu,
-  MessageSquare,
-  Network,
-  Ruler,
-  Settings,
-  Sparkles,
-  Square,
-  TrendingUp,
-  Trophy,
-  User,
-  Variable,
-  Wind,
-} from 'lucide-react';
+import { Check, Globe, Grid3x3, LogIn, LogOut, Menu, Settings, Sparkles, User } from 'lucide-react';
 import Image from 'next/image';
 import { useLocale, useTranslations } from 'next-intl';
-import { type ComponentType, useState } from 'react';
-import { LevelIcon } from '@/components/profile/level-icon';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -43,16 +15,10 @@ import {
 import { Link, usePathname, useRouter } from '@/i18n/navigation';
 import type { Locale } from '@/i18n/routing';
 import { signIn, signOut, useSession } from '@/lib/auth/hooks';
+import { findActiveHref, routesIn } from '@/lib/nav/routes';
 import { cn } from '@/lib/utils';
 import { CommandPalette } from './command-palette';
 import { ThemeToggle } from './theme-toggle';
-
-interface NavLink {
-  href: string;
-  labelKey: string;
-  descKey: string;
-  icon: ComponentType<{ className?: string }>;
-}
 
 const LOCALE_NAMES: Record<Locale, string> = {
   en: 'English',
@@ -65,168 +31,21 @@ const LOCALE_NAMES: Record<Locale, string> = {
   zh: '中文',
 };
 
-/** Direct link before dropdowns */
-const preDropdownLinks: NavLink[] = [
-  {
-    href: '/',
-    labelKey: 'nav.calculator',
-    descKey: 'nav.calculatorDescription',
-    icon: Calculator,
-  },
-];
+const preDropdownLinks = routesIn('calculator');
+const toolLinks = routesIn('tools');
+const algorithmLinks = routesIn('algorithms');
+const postDropdownLinks = routesIn('community');
 
-/** Direct links after dropdowns */
-const postDropdownLinks: NavLink[] = [
-  {
-    href: '/worksheet',
-    labelKey: 'nav.worksheet',
-    descKey: 'nav.worksheetDescription',
-    icon: BookOpen,
-  },
-  {
-    href: '/forum',
-    labelKey: 'nav.forum',
-    descKey: 'nav.forumDescription',
-    icon: MessageSquare,
-  },
-];
-
-/** All direct links (used for mobile menu) */
-const directLinks: NavLink[] = [...preDropdownLinks, ...postDropdownLinks];
-
-/** Tools dropdown links (mathematical tools & utilities) */
-const toolLinks: NavLink[] = [
-  {
-    href: '/plot',
-    labelKey: 'nav.plot',
-    descKey: 'nav.plotDescription',
-    icon: TrendingUp,
-  },
-  {
-    href: '/symbolic',
-    labelKey: 'nav.symbolic',
-    descKey: 'nav.symbolicDescription',
-    icon: Variable,
-  },
-  {
-    href: '/matrix',
-    labelKey: 'nav.matrix',
-    descKey: 'nav.matrixDescription',
-    icon: Grid3x3,
-  },
-  {
-    href: '/solver',
-    labelKey: 'nav.solver',
-    descKey: 'nav.solverDescription',
-    icon: Square,
-  },
-  {
-    href: '/units',
-    labelKey: 'nav.units',
-    descKey: 'nav.unitsDescription',
-    icon: Ruler,
-  },
-  {
-    href: '/stats',
-    labelKey: 'nav.stats',
-    descKey: 'nav.statsDescription',
-    icon: BarChart2,
-  },
-  {
-    href: '/complex',
-    labelKey: 'nav.complex',
-    descKey: 'nav.complexDescription',
-    icon: InfinityIcon,
-  },
-  {
-    href: '/formulas',
-    labelKey: 'nav.formulas',
-    descKey: 'nav.formulasDescription',
-    icon: Library,
-  },
-  {
-    href: '/templates',
-    labelKey: 'nav.templates',
-    descKey: 'nav.templatesDescription',
-    icon: Box,
-  },
-];
+/** Every link of the mobile menu's main list (direct links, then tools). */
+const allCoreLinks = [...preDropdownLinks, ...postDropdownLinks, ...toolLinks];
 
 const toolPaths = toolLinks.map((l) => l.href);
+const algorithmPaths = algorithmLinks.map((l) => l.href);
 
-/** All links for mobile menu */
-const allCoreLinks: NavLink[] = [...directLinks, ...toolLinks];
+/** Every nav href; the longest segment match among them owns the current page. */
+const allNavHrefs: readonly string[] = [...allCoreLinks, ...algorithmLinks].map((l) => l.href);
 
-const algorithmLinks: NavLink[] = [
-  {
-    href: '/algorithms',
-    labelKey: 'nav.algorithms',
-    descKey: 'nav.algorithmsDescription',
-    icon: Sparkles,
-  },
-  {
-    href: '/fourier',
-    labelKey: 'nav.fourier',
-    descKey: 'nav.fourierDescription',
-    icon: Activity,
-  },
-  {
-    href: '/game-theory',
-    labelKey: 'nav.gameTheory',
-    descKey: 'nav.gameTheoryDescription',
-    icon: Trophy,
-  },
-  {
-    href: '/chaos',
-    labelKey: 'nav.chaos',
-    descKey: 'nav.chaosDescription',
-    icon: Wind,
-  },
-  {
-    href: '/pde',
-    labelKey: 'nav.pde',
-    descKey: 'nav.pdeDescription',
-    icon: Flame,
-  },
-  {
-    href: '/pde/3d',
-    labelKey: 'nav.pde3d',
-    descKey: 'nav.pde3dDescription',
-    icon: Box,
-  },
-  {
-    href: '/solver/ode',
-    labelKey: 'nav.ode',
-    descKey: 'nav.odeDescription',
-    icon: Activity,
-  },
-  {
-    href: '/graphs-full',
-    labelKey: 'nav.graphs',
-    descKey: 'nav.graphsDescription',
-    icon: Network,
-  },
-  {
-    href: '/ml-algorithms',
-    labelKey: 'nav.ml',
-    descKey: 'nav.mlDescription',
-    icon: Brain,
-  },
-];
-
-const algorithmPaths = [
-  '/algorithms',
-  '/fourier',
-  '/game-theory',
-  '/chaos',
-  '/pde',
-  '/pde/3d',
-  '/solver/ode',
-  '/graphs-full',
-  '/ml-algorithms',
-];
-
-function UserAvatar({ name, image, level }: { name?: string; image?: string; level?: number }) {
+function UserAvatar({ name, image }: { name?: string; image?: string }) {
   const [imgError, setImgError] = useState(false);
 
   if (image && !imgError) {
@@ -239,15 +58,6 @@ function UserAvatar({ name, image, level }: { name?: string; image?: string; lev
         referrerPolicy="no-referrer"
         onError={() => setImgError(true)}
       />
-    );
-  }
-
-  // Level icon fallback when available
-  if (level && level > 0) {
-    return (
-      <span className="flex size-7 items-center justify-center rounded-full ring-2 ring-border/50 overflow-hidden">
-        <LevelIcon level={level} size={28} />
-      </span>
     );
   }
 
@@ -315,19 +125,15 @@ export function Navigation() {
   const pathname = usePathname();
   const { session, status } = useSession();
 
-  const isLinkActive = (href: string) => {
-    if (href === '/') return pathname === '/';
-    return pathname.startsWith(href);
-  };
-
-  const isAlgorithmActive = algorithmPaths.some((p) => pathname.startsWith(p));
-
-  const isToolActive = toolPaths.some((p) => pathname.startsWith(p));
+  const activeHref = findActiveHref(pathname, allNavHrefs);
+  const isLinkActive = (href: string) => href === activeHref;
+  const isAlgorithmActive = activeHref !== undefined && algorithmPaths.includes(activeHref);
+  const isToolActive = activeHref !== undefined && toolPaths.includes(activeHref);
 
   return (
     <nav
       className="sticky top-0 z-50 w-full glass-heavy shadow-sm"
-      aria-label={t('accessibility.mainNavigation' as Parameters<typeof t>[0])}
+      aria-label={t('accessibility.mainNavigation')}
     >
       {/* Subtle gradient border at bottom */}
       <div className="absolute bottom-0 left-0 right-0 h-px bg-linear-to-r/oklab from-transparent via-primary/30 to-transparent" />
@@ -338,7 +144,7 @@ export function Navigation() {
           <Link
             href="/"
             className="mr-6 flex items-center gap-2.5 transition-all duration-300 hover:opacity-80 group"
-            aria-label={t('nav.home' as Parameters<typeof t>[0])}
+            aria-label={t('nav.home')}
           >
             <div className="relative">
               <Image
@@ -359,13 +165,13 @@ export function Navigation() {
         </div>
 
         {/* Desktop Navigation */}
-        <div className="hidden lg:flex lg:flex-1 lg:items-center lg:gap-1 lg:text-sm lg:font-medium min-w-0 overflow-hidden">
+        <div className="hidden lg:flex lg:flex-1 lg:items-center lg:gap-1 lg:text-sm lg:font-medium min-w-0 overflow-hidden -m-1 p-1">
           {/* Calculator link */}
           {preDropdownLinks.map((link) => {
             const Icon = link.icon;
             const isActive = isLinkActive(link.href);
-            const label = t(link.labelKey as Parameters<typeof t>[0]);
-            const description = t(link.descKey as Parameters<typeof t>[0]);
+            const label = t(link.labelKey);
+            const description = t(link.descKey);
 
             return (
               <Link
@@ -404,7 +210,7 @@ export function Navigation() {
                     ? 'text-primary-foreground bg-linear-to-r/oklab from-primary to-primary/80 shadow-md shadow-primary/20'
                     : 'text-muted-foreground hover:text-foreground hover:bg-accent/50',
                 )}
-                aria-label={t('nav.toolsMenu' as Parameters<typeof t>[0])}
+                aria-label={t('nav.toolsMenu')}
               >
                 <Grid3x3
                   className={cn(
@@ -413,15 +219,15 @@ export function Navigation() {
                   )}
                   aria-hidden="true"
                 />
-                {t('nav.tools' as Parameters<typeof t>[0])}
+                {t('nav.tools')}
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-64 glass-heavy border-border/50">
               {toolLinks.map((link) => {
                 const Icon = link.icon;
                 const isActive = isLinkActive(link.href);
-                const label = t(link.labelKey as Parameters<typeof t>[0]);
-                const description = t(link.descKey as Parameters<typeof t>[0]);
+                const label = t(link.labelKey);
+                const description = t(link.descKey);
 
                 return (
                   <DropdownMenuItem key={link.href} asChild>
@@ -457,7 +263,7 @@ export function Navigation() {
                     ? 'text-primary-foreground bg-linear-to-r/oklab from-calculator-special to-primary shadow-md shadow-primary/20'
                     : 'text-muted-foreground hover:text-foreground hover:bg-accent/50',
                 )}
-                aria-label={t('nav.algorithmsMenu' as Parameters<typeof t>[0])}
+                aria-label={t('nav.algorithmsMenu')}
               >
                 <Sparkles
                   className={cn(
@@ -466,7 +272,7 @@ export function Navigation() {
                   )}
                   aria-hidden="true"
                 />
-                {t('nav.algorithms' as Parameters<typeof t>[0])}
+                {t('nav.algorithms')}
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-64 glass-heavy border-border/50">
@@ -480,11 +286,9 @@ export function Navigation() {
                 >
                   <Sparkles className="size-4" aria-hidden="true" />
                   <div className="flex flex-col">
-                    <span className="font-medium">
-                      {t('nav.algorithmsAll' as Parameters<typeof t>[0])}
-                    </span>
+                    <span className="font-medium">{t('nav.algorithmsAll')}</span>
                     <span className="text-xs text-muted-foreground">
-                      {t('nav.algorithmsBrowse' as Parameters<typeof t>[0])}
+                      {t('nav.algorithmsBrowse')}
                     </span>
                   </div>
                 </Link>
@@ -495,8 +299,8 @@ export function Navigation() {
                 .map((link) => {
                   const Icon = link.icon;
                   const isActive = isLinkActive(link.href);
-                  const label = t(link.labelKey as Parameters<typeof t>[0]);
-                  const description = t(link.descKey as Parameters<typeof t>[0]);
+                  const label = t(link.labelKey);
+                  const description = t(link.descKey);
 
                   return (
                     <DropdownMenuItem key={link.href} asChild>
@@ -524,8 +328,8 @@ export function Navigation() {
           {postDropdownLinks.map((link) => {
             const Icon = link.icon;
             const isActive = isLinkActive(link.href);
-            const label = t(link.labelKey as Parameters<typeof t>[0]);
-            const description = t(link.descKey as Parameters<typeof t>[0]);
+            const label = t(link.labelKey);
+            const description = t(link.descKey);
 
             return (
               <Link
@@ -557,11 +361,7 @@ export function Navigation() {
         <div className="flex flex-1 items-center justify-end lg:hidden">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t('nav.openMenu' as Parameters<typeof t>[0])}
-              >
+              <Button variant="ghost" size="icon" aria-label={t('nav.openMenu')}>
                 <Menu className="size-5" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
@@ -572,8 +372,8 @@ export function Navigation() {
               {allCoreLinks.map((link) => {
                 const Icon = link.icon;
                 const isActive = isLinkActive(link.href);
-                const label = t(link.labelKey as Parameters<typeof t>[0]);
-                const description = t(link.descKey as Parameters<typeof t>[0]);
+                const label = t(link.labelKey);
+                const description = t(link.descKey);
 
                 return (
                   <DropdownMenuItem key={link.href} asChild>
@@ -598,14 +398,14 @@ export function Navigation() {
               {/* Algorithms section */}
               <div className="my-1 h-px bg-linear-to-r/oklab from-transparent via-border to-transparent" />
               <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground/70 uppercase tracking-wider">
-                {t('nav.algorithms' as Parameters<typeof t>[0])}
+                {t('nav.algorithms')}
               </div>
 
               {algorithmLinks.map((link) => {
                 const Icon = link.icon;
                 const isActive = isLinkActive(link.href);
-                const label = t(link.labelKey as Parameters<typeof t>[0]);
-                const description = t(link.descKey as Parameters<typeof t>[0]);
+                const label = t(link.labelKey);
+                const description = t(link.descKey);
 
                 return (
                   <DropdownMenuItem key={link.href} asChild>
@@ -640,11 +440,9 @@ export function Navigation() {
                 >
                   <Settings className="size-4" aria-hidden="true" />
                   <div className="flex flex-col">
-                    <span className="font-medium">
-                      {t('nav.settings' as Parameters<typeof t>[0])}
-                    </span>
+                    <span className="font-medium">{t('nav.settings')}</span>
                     <span className="text-xs text-muted-foreground">
-                      {t('nav.settingsDescription' as Parameters<typeof t>[0])}
+                      {t('nav.settingsDescription')}
                     </span>
                   </div>
                 </Link>
@@ -670,7 +468,7 @@ export function Navigation() {
                 <button
                   type="button"
                   className="rounded-full transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  aria-label={t('nav.userMenu' as Parameters<typeof t>[0])}
+                  aria-label={t('nav.userMenu')}
                 >
                   <UserAvatar
                     {...(session.user.name ? { name: session.user.name } : {})}
@@ -687,13 +485,13 @@ export function Navigation() {
                 <DropdownMenuItem asChild>
                   <Link href="/profile" className="flex items-center gap-2">
                     <User className="size-4" aria-hidden="true" />
-                    {t('nav.profile' as Parameters<typeof t>[0])}
+                    {t('nav.profile')}
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
                   <Link href="/settings" className="flex items-center gap-2">
                     <Settings className="size-4" aria-hidden="true" />
-                    {t('nav.settings' as Parameters<typeof t>[0])}
+                    {t('nav.settings')}
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
@@ -704,7 +502,7 @@ export function Navigation() {
                     onClick={() => signOut('/')}
                   >
                     <LogOut className="size-4" aria-hidden="true" />
-                    {t('nav.signOut' as Parameters<typeof t>[0])}
+                    {t('nav.signOut')}
                   </button>
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -715,7 +513,7 @@ export function Navigation() {
                 variant="ghost"
                 size="icon"
                 asChild
-                aria-label={t('nav.settings' as Parameters<typeof t>[0])}
+                aria-label={t('nav.settings')}
                 className="text-muted-foreground hover:text-foreground"
               >
                 <Link href="/settings">
@@ -729,9 +527,7 @@ export function Navigation() {
                 onClick={() => signIn()}
               >
                 <LogIn className="size-4" aria-hidden="true" />
-                <span className="hidden sm:inline">
-                  {t('nav.signIn' as Parameters<typeof t>[0])}
-                </span>
+                <span className="sr-only sm:not-sr-only">{t('nav.signIn')}</span>
               </Button>
             </div>
           )}

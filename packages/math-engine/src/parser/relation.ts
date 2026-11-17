@@ -63,6 +63,10 @@ export function relationDirection(op: RelationalOperator): -1 | 0 | 1 {
       return -1;
     case '=':
       return 0;
+    default: {
+      const unhandled: never = op;
+      throw new TypeError(`relationDirection: unhandled relational operator ${String(unhandled)}`);
+    }
   }
 }
 

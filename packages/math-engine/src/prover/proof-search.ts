@@ -4,14 +4,16 @@
  * Implements various proof search strategies:
  * - Forward chaining (data-driven reasoning)
  * - Backward chaining (goal-driven reasoning)
- * - Resolution-based proving with unification
+ * - Propositional resolution refutation over CNF clauses
  * - Proof tree construction and visualization
  * - Depth-limited and iterative deepening search
+ * - Cooperative cancellation through `AbortSignal`
+ * - Proof checking (`verifyProof`): every strategy returns steps that cite step indices
  */
 
-import { applyAnyRule } from './inference-rules';
+import { applyAnyRule, findRuleByName, INFERENCE_RULES } from './inference-rules';
 import type { Formula } from './logic-core';
-import { LogicalOperator, not } from './logic-core';
+import { toString as formulaToString, implies, LogicalOperator, not } from './logic-core';
 
 /**
  * Proof step in a derivation
@@ -57,21 +59,60 @@ export interface ProofTreeNode {
  * Configuration for proof search
  */
 export interface ProofSearchConfig {
-  /** Maximum search depth */
+  /** Maximum search depth (read by `backwardChaining`) */
   maxDepth: number;
-  /** Maximum number of steps */
+  /** Maximum number of steps (read by `forwardChaining` and `resolutionProof`) */
   maxSteps: number;
-  /** Timeout in milliseconds */
+  /** Wall-clock budget in milliseconds; an exhausted budget returns `null` */
   timeout: number;
-  /** Enable iterative deepening */
-  iterativeDeepening: boolean;
+  /**
+   * Cancels the search: when the signal is aborted the search throws its `reason`
+   * (`signal.throwIfAborted()`), checked at every search iteration.
+   */
+  signal?: AbortSignal | undefined;
 }
 
 const DEFAULT_CONFIG: ProofSearchConfig = {
   maxDepth: 10,
   maxSteps: 100,
   timeout: 5000,
-  iterativeDeepening: true,
+};
+
+/** Rule names of the structural steps `verifyProof` understands besides `INFERENCE_RULES` */
+const ASSUMPTION = 'Assumption';
+const IMPLICATION_INTRODUCTION = 'Implication Introduction';
+const DISJUNCTION_INTRODUCTION = 'Disjunction Introduction';
+const BICONDITIONAL_INTRODUCTION = 'Biconditional Introduction';
+const DOUBLE_NEGATION_INTRODUCTION = 'Double Negation Introduction';
+const REITERATION = 'Reiteration';
+const NEGATED_GOAL = 'Negated Goal';
+const CNF_CLAUSE = 'CNF Clause';
+
+/** Scope-free structural rules: does `conclusion` follow from the cited `premises`? */
+const STRUCTURAL_RULES: Record<string, (premises: Formula[], conclusion: Formula) => boolean> = {
+  [DISJUNCTION_INTRODUCTION]: ([a, ...rest], c) =>
+    a !== undefined &&
+    rest.length === 0 &&
+    c.type === 'binary' &&
+    c.operator === LogicalOperator.OR &&
+    (formulasEqual(c.left, a) || formulasEqual(c.right, a)),
+  [BICONDITIONAL_INTRODUCTION]: ([a, b, ...rest], c) =>
+    a?.type === 'binary' &&
+    a.operator === LogicalOperator.IMPLIES &&
+    b !== undefined &&
+    rest.length === 0 &&
+    formulasEqual(b, implies(a.right, a.left)) &&
+    c.type === 'binary' &&
+    c.operator === LogicalOperator.IFF &&
+    formulasEqual(c.left, a.left) &&
+    formulasEqual(c.right, a.right),
+  [DOUBLE_NEGATION_INTRODUCTION]: ([a, ...rest], c) =>
+    a !== undefined && rest.length === 0 && formulasEqual(c, not(not(a))),
+  [REITERATION]: ([a, ...rest], c) => a !== undefined && rest.length === 0 && formulasEqual(c, a),
+  [CNF_CLAUSE]: ([a, ...rest], c) =>
+    a !== undefined &&
+    rest.length === 0 &&
+    flattenCNF(toCNF(a)).some((clause) => formulasEqual(clause, c)),
 };
 
 /**
@@ -122,12 +163,22 @@ export function forwardChaining(
   let stepCount = 0;
 
   while (stepCount < cfg.maxSteps) {
+    cfg.signal?.throwIfAborted();
     if (Date.now() - startTime > cfg.timeout) {
       return null; // Timeout
     }
 
-    // Check if goal is reached
-    if (knownFormulas.some((f) => formulasEqual(f, goal))) {
+    // Check if goal is reached; a goal that is a premise is restated as the last step
+    const goalIndex = knownFormulas.findIndex((f) => formulasEqual(f, goal));
+    if (goalIndex !== -1) {
+      if (goalIndex !== steps.length - 1) {
+        steps.push({
+          formula: goal,
+          rule: REITERATION,
+          premises: [goalIndex],
+          justification: `${REITERATION} from step ${goalIndex}`,
+        });
+      }
       return {
         premises,
         goal,
@@ -143,6 +194,7 @@ export function forwardChaining(
 
     for (let i = 0; i < currentLen && stepCount < cfg.maxSteps; i++) {
       for (let j = i; j < currentLen && stepCount < cfg.maxSteps; j++) {
+        cfg.signal?.throwIfAborted();
         if (Date.now() - startTime > cfg.timeout) return null;
 
         const fi = knownFormulas[i];
@@ -159,63 +211,29 @@ export function forwardChaining(
           pairs.push({ pair: [fj, fi], indices: [j, i] });
         }
 
+        // Every applicable rule fires (single-premise rules such as Double Negation
+        // Elimination, Contrapositive and Biconditional Elimination on i === j).
+        // Conjunction Introduction applies to any pair, so it only fires when the
+        // conjunction it builds is a subformula of the goal or of a premise.
         for (const { pair, indices } of pairs) {
-          const result = applyAnyRule(pair);
-          if (result) {
-            for (const conclusion of result.conclusions) {
-              if (addDerived(conclusion, result.rule.name, indices)) {
+          for (const { rule, conclusions } of applyAnyRule(pair)) {
+            for (const conclusion of conclusions) {
+              if (
+                rule === INFERENCE_RULES.conjunctionIntro &&
+                !isSubformula(conclusion, goal) &&
+                !premises.some((premise) => isSubformula(conclusion, premise))
+              ) {
+                continue;
+              }
+              if (addDerived(conclusion, rule.name, indices)) {
                 newDerivation = true;
                 stepCount++;
+                // Stop at the goal so it is the proof's last step
+                if (formulasEqual(conclusion, goal)) {
+                  return { premises, goal, steps, valid: true, strategy: 'forward' };
+                }
               }
             }
-          }
-        }
-
-        // --- Double-negation elimination: ¬¬A → A ---
-        if (i === j && fi.type === 'not' && fi.operand.type === 'not') {
-          if (addDerived(fi.operand.operand, 'Double Negation Elimination', [i])) {
-            newDerivation = true;
-            stepCount++;
-          }
-        }
-
-        // --- Modus Tollens with explicit detection ---
-        // We already have it in inference rules, but also try contrapositive
-        // derivation: from A → B derive ¬B → ¬A
-        if (i === j && fi.type === 'binary' && fi.operator === LogicalOperator.IMPLIES) {
-          const contrapositive: Formula = {
-            type: 'binary',
-            operator: LogicalOperator.IMPLIES,
-            left: not(fi.right),
-            right: not(fi.left),
-          };
-          if (addDerived(contrapositive, 'Contrapositive', [i])) {
-            newDerivation = true;
-            stepCount++;
-          }
-        }
-
-        // --- Biconditional elimination: A ↔ B → (A → B) and (B → A) ---
-        if (i === j && fi.type === 'binary' && fi.operator === LogicalOperator.IFF) {
-          const lr: Formula = {
-            type: 'binary',
-            operator: LogicalOperator.IMPLIES,
-            left: fi.left,
-            right: fi.right,
-          };
-          const rl: Formula = {
-            type: 'binary',
-            operator: LogicalOperator.IMPLIES,
-            left: fi.right,
-            right: fi.left,
-          };
-          if (addDerived(lr, 'Biconditional Elimination', [i])) {
-            newDerivation = true;
-            stepCount++;
-          }
-          if (addDerived(rl, 'Biconditional Elimination', [i])) {
-            newDerivation = true;
-            stepCount++;
           }
         }
       }
@@ -230,9 +248,36 @@ export function forwardChaining(
 }
 
 /**
+ * Where a known fact comes from: a premise (by step index) or an open
+ * assumption made while proving an implication (by assumption id).
+ */
+type FactRef = { kind: 'premise'; index: number } | { kind: 'assumption'; id: number };
+
+interface Fact {
+  formula: Formula;
+  ref: FactRef;
+}
+
+/** A successful backward search, as a tree that linearizes into proof steps. */
+type Derivation =
+  | { kind: 'fact'; formula: Formula; ref: FactRef }
+  | { kind: 'rule'; formula: Formula; rule: string; children: Derivation[] }
+  | {
+      kind: 'implies-intro';
+      formula: Formula;
+      assumption: Formula;
+      assumptionId: number;
+      body: Derivation;
+    };
+
+/**
  * Backward chaining proof search (goal-driven)
  *
- * Start from goal and work backwards to premises
+ * Start from goal and work backwards to premises. The search returns a
+ * derivation tree for the successful branch only; it is then written out as
+ * steps that cite step indices, with each implication proved by an explicit
+ * `Assumption` step and a discharging `Implication Introduction` step, so the
+ * result passes `verifyProof`.
  */
 export function backwardChaining(
   premises: Formula[],
@@ -241,38 +286,25 @@ export function backwardChaining(
 ): Proof | null {
   const cfg = { ...DEFAULT_CONFIG, ...config };
   const startTime = Date.now();
-
-  const steps: ProofStep[] = [];
-
-  // Add premises
-  premises.forEach((formula) => {
-    steps.push({
-      formula,
-      premises: [],
-      justification: 'Premise',
-    });
-  });
+  let nextAssumptionId = 0;
 
   /** Track formulas already being pursued to avoid infinite loops. */
   const pursuing = new Set<string>();
 
-  function search(
-    currentGoal: Formula,
-    depth: number,
-    knownFacts: Formula[],
-  ): { success: boolean; usedSteps: number[] } {
+  function search(currentGoal: Formula, depth: number, knownFacts: Fact[]): Derivation | null {
+    cfg.signal?.throwIfAborted();
     if (Date.now() - startTime > cfg.timeout) {
-      return { success: false, usedSteps: [] };
+      return null;
     }
 
     if (depth > cfg.maxDepth) {
-      return { success: false, usedSteps: [] };
+      return null;
     }
 
     // Avoid re-entering on the same goal (prevents cycles)
     const goalKey = formulaToKey(currentGoal);
     if (pursuing.has(goalKey)) {
-      return { success: false, usedSteps: [] };
+      return null;
     }
     pursuing.add(goalKey);
 
@@ -283,131 +315,109 @@ export function backwardChaining(
     }
   }
 
-  function searchInner(
-    currentGoal: Formula,
-    depth: number,
-    knownFacts: Formula[],
-  ): { success: boolean; usedSteps: number[] } {
+  function byRule(formula: Formula, rule: string, children: Derivation[]): Derivation {
+    return { kind: 'rule', formula, rule, children };
+  }
+
+  function asFact(fact: Fact): Derivation {
+    return { kind: 'fact', formula: fact.formula, ref: fact.ref };
+  }
+
+  function searchInner(currentGoal: Formula, depth: number, knownFacts: Fact[]): Derivation | null {
     // Check if current goal is in known facts
-    const matchIndex = knownFacts.findIndex((f) => formulasEqual(f, currentGoal));
-    if (matchIndex !== -1) {
-      return { success: true, usedSteps: [matchIndex] };
+    const match = knownFacts.find((f) => formulasEqual(f.formula, currentGoal));
+    if (match) {
+      return asFact(match);
     }
 
     // --- Decompose goal based on its structure ---
 
     // AND: prove both conjuncts independently
     if (currentGoal.type === 'binary' && currentGoal.operator === LogicalOperator.AND) {
-      const leftResult = search(currentGoal.left, depth + 1, knownFacts);
-      if (!leftResult.success) return { success: false, usedSteps: [] };
+      const left = search(currentGoal.left, depth + 1, knownFacts);
+      if (!left) return null;
 
-      const rightResult = search(currentGoal.right, depth + 1, knownFacts);
-      if (!rightResult.success) return { success: false, usedSteps: [] };
+      const right = search(currentGoal.right, depth + 1, knownFacts);
+      if (!right) return null;
 
-      return {
-        success: true,
-        usedSteps: [...leftResult.usedSteps, ...rightResult.usedSteps],
-      };
+      return byRule(currentGoal, 'Conjunction Introduction', [left, right]);
     }
 
     // IMPLIES: assume antecedent and prove consequent
     if (currentGoal.type === 'binary' && currentGoal.operator === LogicalOperator.IMPLIES) {
-      const newFacts = [...knownFacts, currentGoal.left];
-      return search(currentGoal.right, depth + 1, newFacts);
+      const assumptionId = nextAssumptionId++;
+      const body = search(currentGoal.right, depth + 1, [
+        ...knownFacts,
+        { formula: currentGoal.left, ref: { kind: 'assumption', id: assumptionId } },
+      ]);
+      return body
+        ? {
+            kind: 'implies-intro',
+            formula: currentGoal,
+            assumption: currentGoal.left,
+            assumptionId,
+            body,
+          }
+        : null;
     }
 
     // OR: try to prove either disjunct
     if (currentGoal.type === 'binary' && currentGoal.operator === LogicalOperator.OR) {
-      const leftResult = search(currentGoal.left, depth + 1, knownFacts);
-      if (leftResult.success) return leftResult;
-
-      const rightResult = search(currentGoal.right, depth + 1, knownFacts);
-      if (rightResult.success) return rightResult;
+      for (const side of [currentGoal.left, currentGoal.right]) {
+        const result = search(side, depth + 1, knownFacts);
+        if (result) return byRule(currentGoal, DISJUNCTION_INTRODUCTION, [result]);
+      }
     }
 
     // IFF: decompose into two implications and prove both
     if (currentGoal.type === 'binary' && currentGoal.operator === LogicalOperator.IFF) {
-      const lr: Formula = {
-        type: 'binary',
-        operator: LogicalOperator.IMPLIES,
-        left: currentGoal.left,
-        right: currentGoal.right,
-      };
-      const rl: Formula = {
-        type: 'binary',
-        operator: LogicalOperator.IMPLIES,
-        left: currentGoal.right,
-        right: currentGoal.left,
-      };
-      const lrResult = search(lr, depth + 1, knownFacts);
-      if (lrResult.success) {
-        const rlResult = search(rl, depth + 1, knownFacts);
-        if (rlResult.success) {
-          return {
-            success: true,
-            usedSteps: [...lrResult.usedSteps, ...rlResult.usedSteps],
-          };
-        }
+      const lr = search(implies(currentGoal.left, currentGoal.right), depth + 1, knownFacts);
+      const rl = lr && search(implies(currentGoal.right, currentGoal.left), depth + 1, knownFacts);
+      if (lr && rl) {
+        return byRule(currentGoal, BICONDITIONAL_INTRODUCTION, [lr, rl]);
       }
     }
 
     // NOT-NOT: to prove ¬¬A, prove A (double negation introduction)
     if (currentGoal.type === 'not' && currentGoal.operand.type === 'not') {
-      return search(currentGoal.operand.operand, depth + 1, knownFacts);
+      const inner = search(currentGoal.operand.operand, depth + 1, knownFacts);
+      return inner ? byRule(currentGoal, DOUBLE_NEGATION_INTRODUCTION, [inner]) : null;
     }
 
     // --- Try modus ponens backward: to prove B, find A → B and then prove A ---
-    for (let i = 0; i < knownFacts.length; i++) {
-      const fi = knownFacts[i];
-      if (!fi) continue;
-
-      if (fi.type === 'binary' && fi.operator === LogicalOperator.IMPLIES) {
-        if (formulasEqual(fi.right, currentGoal)) {
-          const antecedentResult = search(fi.left, depth + 1, knownFacts);
-          if (antecedentResult.success) {
-            steps.push({
-              formula: currentGoal,
-              rule: 'Modus Ponens (backward)',
-              premises: [...antecedentResult.usedSteps, i],
-              justification: `Modus Ponens (backward) from steps ${[...antecedentResult.usedSteps, i].join(', ')}`,
-            });
-            return { success: true, usedSteps: [...antecedentResult.usedSteps, i] };
-          }
+    for (const fact of knownFacts) {
+      const fi = fact.formula;
+      if (
+        fi.type === 'binary' &&
+        fi.operator === LogicalOperator.IMPLIES &&
+        formulasEqual(fi.right, currentGoal)
+      ) {
+        const antecedent = search(fi.left, depth + 1, knownFacts);
+        if (antecedent) {
+          return byRule(currentGoal, 'Modus Ponens', [antecedent, asFact(fact)]);
         }
       }
     }
 
     // --- Conjunction elimination: if goal is part of a known conjunction ---
-    for (let i = 0; i < knownFacts.length; i++) {
-      const fi = knownFacts[i];
-      if (fi?.type !== 'binary' || fi.operator !== LogicalOperator.AND) continue;
+    for (const fact of knownFacts) {
+      const fi = fact.formula;
+      if (fi.type !== 'binary' || fi.operator !== LogicalOperator.AND) continue;
 
       if (formulasEqual(fi.left, currentGoal) || formulasEqual(fi.right, currentGoal)) {
-        steps.push({
-          formula: currentGoal,
-          rule: 'Conjunction Elimination',
-          premises: [i],
-          justification: `Conjunction Elimination from step ${i}`,
-        });
-        return { success: true, usedSteps: [i] };
+        return byRule(currentGoal, 'Conjunction Elimination', [asFact(fact)]);
       }
     }
 
     // --- Double negation elimination on known facts ---
-    for (let i = 0; i < knownFacts.length; i++) {
-      const fi = knownFacts[i];
-      if (!fi) continue;
-
-      if (fi.type === 'not' && fi.operand.type === 'not') {
-        if (formulasEqual(fi.operand.operand, currentGoal)) {
-          steps.push({
-            formula: currentGoal,
-            rule: 'Double Negation Elimination',
-            premises: [i],
-            justification: `Double Negation Elimination from step ${i}`,
-          });
-          return { success: true, usedSteps: [i] };
-        }
+    for (const fact of knownFacts) {
+      const fi = fact.formula;
+      if (
+        fi.type === 'not' &&
+        fi.operand.type === 'not' &&
+        formulasEqual(fi.operand.operand, currentGoal)
+      ) {
+        return byRule(currentGoal, 'Double Negation Elimination', [asFact(fact)]);
       }
     }
 
@@ -419,48 +429,89 @@ export function backwardChaining(
         if (!fi || !fj) continue;
 
         // Try both orderings so position-sensitive rules fire
-        const pairs: Array<{ pair: Formula[]; indices: number[] }> = [
-          { pair: i === j ? [fi] : [fi, fj], indices: i === j ? [i] : [i, j] },
-        ];
-        if (i !== j) {
-          pairs.push({ pair: [fj, fi], indices: [j, i] });
-        }
+        const orderings: Fact[][] =
+          i === j
+            ? [[fi]]
+            : [
+                [fi, fj],
+                [fj, fi],
+              ];
 
-        for (const { pair, indices } of pairs) {
-          const result = applyAnyRule(pair);
-          if (result) {
-            for (const conclusion of result.conclusions) {
-              if (formulasEqual(conclusion, currentGoal)) {
-                steps.push({
-                  formula: conclusion,
-                  rule: result.rule.name,
-                  premises: indices,
-                  justification: `${result.rule.name} from steps ${indices.join(', ')}`,
-                });
-                return { success: true, usedSteps: indices };
-              }
+        for (const facts of orderings) {
+          for (const { rule, conclusions } of applyAnyRule(facts.map((f) => f.formula))) {
+            if (conclusions.some((conclusion) => formulasEqual(conclusion, currentGoal))) {
+              return byRule(currentGoal, rule.name, facts.map(asFact));
             }
           }
         }
       }
     }
 
-    return { success: false, usedSteps: [] };
+    return null;
   }
 
-  const result = search(goal, 0, premises);
-
-  if (result.success) {
-    return {
-      premises,
-      goal,
-      steps,
-      valid: true,
-      strategy: 'backward',
-    };
+  const premiseFacts: Fact[] = premises.map((formula, index) => ({
+    formula,
+    ref: { kind: 'premise', index },
+  }));
+  const derivation = search(goal, 0, premiseFacts);
+  if (!derivation) {
+    return null;
   }
 
-  return null;
+  // Linearize the derivation tree: children first, each step citing step indices
+  const steps: ProofStep[] = premises.map((formula) => ({
+    formula,
+    premises: [],
+    justification: 'Premise',
+  }));
+  const assumptionSteps = new Map<number, number>();
+
+  function push(formula: Formula, rule: string, cited: number[]): number {
+    steps.push({
+      formula,
+      rule,
+      premises: cited,
+      justification: cited.length > 0 ? `${rule} from steps ${cited.join(', ')}` : rule,
+    });
+    return steps.length - 1;
+  }
+
+  function linearize(node: Derivation): number {
+    switch (node.kind) {
+      case 'fact': {
+        const index =
+          node.ref.kind === 'premise' ? node.ref.index : assumptionSteps.get(node.ref.id);
+        if (index === undefined) {
+          throw new Error('Derivation cites an assumption outside its scope');
+        }
+        return index;
+      }
+      case 'rule':
+        return push(node.formula, node.rule, node.children.map(linearize));
+      case 'implies-intro': {
+        const assumptionStep = push(node.assumption, ASSUMPTION, []);
+        assumptionSteps.set(node.assumptionId, assumptionStep);
+        const conclusionStep = linearize(node.body);
+        assumptionSteps.delete(node.assumptionId);
+        return push(node.formula, IMPLICATION_INTRODUCTION, [assumptionStep, conclusionStep]);
+      }
+    }
+  }
+
+  const last = linearize(derivation);
+  // A goal that is itself a premise is restated so the proof ends with the goal
+  if (last < premises.length) {
+    push(goal, REITERATION, [last]);
+  }
+
+  return {
+    premises,
+    goal,
+    steps,
+    valid: true,
+    strategy: 'backward',
+  };
 }
 
 /**
@@ -480,48 +531,72 @@ export function resolutionProof(
   const negatedGoal = not(goal);
   const allFormulas = [...premises, negatedGoal];
 
+  const steps: ProofStep[] = premises.map((formula) => ({
+    formula,
+    premises: [],
+    justification: 'Premise',
+  }));
+  steps.push({
+    formula: negatedGoal,
+    rule: NEGATED_GOAL,
+    premises: [],
+    justification: 'Negated goal',
+  });
+
   // Convert each formula to CNF, then flatten top-level AND conjunctions into
   // individual clauses.  A CNF formula is a conjunction of disjunctive clauses;
   // resolution operates on individual clauses, not on the whole conjunction.
-  const clauses = allFormulas.flatMap((f) => flattenCNF(toCNF(f)));
-
-  const steps: ProofStep[] = [];
-
-  // Add initial clauses
-  allFormulas.forEach((formula, i) => {
-    steps.push({
-      formula,
-      premises: [],
-      justification: i < premises.length ? 'Premise' : 'Negated goal',
-    });
+  // Each clause is a step citing its source; clauseSteps[k] is the step of clauseSet[k].
+  const clauses: Formula[] = [];
+  const clauseSteps: number[] = [];
+  allFormulas.forEach((formula, source) => {
+    for (const clause of flattenCNF(toCNF(formula))) {
+      // A tautological clause (L and ¬L) never helps a refutation
+      if (isTautologicalClause(clause)) continue;
+      clauses.push(clause);
+      clauseSteps.push(steps.length);
+      steps.push({
+        formula: clause,
+        rule: CNF_CLAUSE,
+        premises: [source],
+        justification: `${CNF_CLAUSE} of step ${source}`,
+      });
+    }
   });
 
   let clauseSet = [...clauses];
+  const seen = new Set(clauseSet.map(clauseKey));
   let iteration = 0;
 
   while (iteration < cfg.maxSteps) {
+    cfg.signal?.throwIfAborted();
     if (Date.now() - startTime > cfg.timeout) {
       return null;
     }
 
     const newClauses: Formula[] = [];
+    const newClauseSteps: number[] = [];
 
     // Apply resolution to all pairs
     for (let i = 0; i < clauseSet.length; i++) {
       for (let j = i + 1; j < clauseSet.length; j++) {
+        if (Date.now() - startTime > cfg.timeout) {
+          return null;
+        }
         const ci = clauseSet[i];
         const cj = clauseSet[j];
         if (!ci || !cj) continue;
         const resolvent = tryResolve(ci, cj);
 
         if (resolvent) {
+          const cited = [clauseSteps[i]!, clauseSteps[j]!];
           // Check if empty clause (contradiction found)
           if (isEmptyClause(resolvent)) {
             steps.push({
               formula: resolvent,
               rule: 'Resolution',
-              premises: [i, j],
-              justification: `Resolution of clauses ${i} and ${j} yields contradiction`,
+              premises: cited,
+              justification: `Resolution of steps ${cited.join(' and ')} yields contradiction`,
             });
 
             return {
@@ -534,13 +609,15 @@ export function resolutionProof(
           }
 
           // Check if new clause
-          if (!clauseSet.some((c) => formulasEqual(c, resolvent))) {
+          if (!isTautologicalClause(resolvent) && !seen.has(clauseKey(resolvent))) {
+            seen.add(clauseKey(resolvent));
             newClauses.push(resolvent);
+            newClauseSteps.push(steps.length);
             steps.push({
               formula: resolvent,
               rule: 'Resolution',
-              premises: [i, j],
-              justification: `Resolution of clauses ${i} and ${j}`,
+              premises: cited,
+              justification: `Resolution of steps ${cited.join(' and ')}`,
             });
           }
         }
@@ -552,6 +629,7 @@ export function resolutionProof(
     }
 
     clauseSet = [...clauseSet, ...newClauses];
+    clauseSteps.push(...newClauseSteps);
     iteration++;
   }
 
@@ -582,93 +660,166 @@ export function buildProofTree(proof: Proof): ProofTreeNode {
 /**
  * Iterative deepening search
  *
- * Tries both forward chaining (data-driven) and backward chaining (goal-driven)
- * at each depth level.  Backward chaining is often more efficient for goal-directed
- * proofs, while forward chaining can discover useful intermediate lemmas.
+ * Deepens backward chaining (goal-driven, the only strategy with a depth bound)
+ * from depth 1 to `maxDepth`, runs forward chaining (data-driven, depth-independent)
+ * once after the depth-1 attempt, and finally falls back to resolution, which is
+ * refutation-complete for propositional logic. An aborted `options.signal` throws its reason.
  */
 export function iterativeDeepeningProof(
   premises: Formula[],
   goal: Formula,
   maxDepth = 10,
+  options: { signal?: AbortSignal } = {},
 ): Proof | null {
+  const { signal } = options;
   for (let depth = 1; depth <= maxDepth; depth++) {
     // Try backward chaining first (goal-driven is usually more efficient)
     const backResult = backwardChaining(premises, goal, {
       maxDepth: depth,
       maxSteps: 50,
       timeout: 1000,
-      iterativeDeepening: false,
+      signal,
     });
     if (backResult) return backResult;
 
-    // Then try forward chaining
-    const fwdResult = forwardChaining(premises, goal, {
-      maxDepth: depth,
-      maxSteps: 50,
-      timeout: 1000,
-      iterativeDeepening: false,
-    });
-    if (fwdResult) return fwdResult;
+    // Forward chaining does not depend on the depth, so one run decides it
+    if (depth === 1) {
+      const fwdResult = forwardChaining(premises, goal, { maxSteps: 50, timeout: 1000, signal });
+      if (fwdResult) return fwdResult;
+    }
   }
 
   // Final attempt: resolution (which is refutation-complete for propositional logic)
-  const resResult = resolutionProof(premises, goal, {
-    maxSteps: 200,
-    timeout: 3000,
-  });
-  if (resResult) return resResult;
-
-  return null;
+  return resolutionProof(premises, goal, { maxSteps: 200, timeout: 3000, signal });
 }
 
 /**
  * Verify a user-provided proof
+ *
+ * The first `proof.premises.length` steps must restate the premises in order. Every later
+ * step names a rule and cites only earlier steps that are still in scope; its formula must
+ * follow from the cited steps (in the cited order) by that rule. The rule is either one of
+ * `INFERENCE_RULES` (by display name) or one of the structural rules:
+ *
+ * - `Assumption` (cites nothing) opens a scope; `Implication Introduction` cites
+ *   `[assumption, conclusion]`, derives `assumption → conclusion` and closes the innermost
+ *   open scope. Steps inside a closed scope cannot be cited afterwards, and every
+ *   assumption must be discharged.
+ * - `Disjunction Introduction`, `Biconditional Introduction` (from `A → B`, `B → A`),
+ *   `Double Negation Introduction` and `Reiteration`.
+ * - Refutations (`strategy: 'resolution'`): `Negated Goal` (cites nothing, states `¬goal`),
+ *   `CNF Clause` (a clause of the cited step's CNF) and clause-level `Resolution`; the
+ *   proof ends in the empty clause `⊥` instead of the goal.
  */
 export function verifyProof(proof: Proof): { valid: boolean; errors: string[] } {
   const errors: string[] = [];
   const knownFormulas = new Map<number, Formula>();
+  /** Step indices of the open assumptions, outermost first */
+  const open: number[] = [];
+  /** Open assumptions at the moment each step was written */
+  const scopes = new Map<number, readonly number[]>();
+  const isRefutation = proof.strategy === 'resolution';
+  let negatedGoalSeen = false;
 
-  // Add premises
-  proof.premises.forEach((formula, i) => {
-    knownFormulas.set(i, formula);
+  // The leading steps restate the premises
+  proof.premises.forEach((premise, i) => {
+    const step = proof.steps[i];
+    if (!step || !formulasEqual(step.formula, premise) || step.premises.length > 0) {
+      errors.push(`Step ${i}: Expected premise ${i} to be restated here`);
+    }
+    knownFormulas.set(i, premise);
+    scopes.set(i, []);
   });
 
-  // Verify each step
+  // Verify each derived step
   for (let i = proof.premises.length; i < proof.steps.length; i++) {
     const step = proof.steps[i];
     if (!step) continue;
+    const at = `Step ${i}`;
 
-    // Check that all premise indices are valid
+    // Check that all premise indices refer to earlier steps that are still in scope.
+    // Implication Introduction may cite its own assumption, which it then closes.
     for (const premiseIdx of step.premises) {
-      if (!knownFormulas.has(premiseIdx)) {
-        errors.push(`Step ${i}: Invalid premise reference ${premiseIdx}`);
+      const scope = scopes.get(premiseIdx);
+      if (!knownFormulas.has(premiseIdx) || !scope) {
+        errors.push(`${at}: Invalid premise reference ${premiseIdx}`);
+      } else if (!scope.every((n, k) => open[k] === n)) {
+        errors.push(`${at}: Step ${premiseIdx} lies inside a discharged assumption`);
       }
     }
 
-    // Get premise formulas
     const premiseFormulas = step.premises
       .map((idx) => knownFormulas.get(idx))
       .filter((f): f is Formula => f !== undefined);
 
-    // Verify rule application
-    if (step.rule) {
-      const result = applyAnyRule(premiseFormulas);
-      if (!result) {
-        errors.push(`Step ${i}: Cannot derive ${step.justification}`);
+    if (!step.rule) {
+      errors.push(`${at}: No inference rule given`);
+    } else if (step.rule === ASSUMPTION) {
+      if (step.premises.length > 0) errors.push(`${at}: An assumption cites no steps`);
+      open.push(i);
+    } else if (step.rule === IMPLICATION_INTRODUCTION) {
+      const [assumption] = step.premises;
+      const [a, c] = premiseFormulas;
+      if (step.premises.length !== 2 || assumption === undefined || !a || !c) {
+        errors.push(`${at}: ${IMPLICATION_INTRODUCTION} cites [assumption, conclusion]`);
+      } else if (open.at(-1) !== assumption) {
+        errors.push(`${at}: Step ${assumption} is not the innermost open assumption`);
       } else {
-        const derived = result.conclusions.some((c) => formulasEqual(c, step.formula));
-        if (!derived) {
-          errors.push(`Step ${i}: Rule does not derive stated conclusion`);
+        // Any step in scope may be the conclusion, including one from an outer scope
+        open.pop();
+        if (!formulasEqual(step.formula, implies(a, c))) {
+          errors.push(`${at}: ${IMPLICATION_INTRODUCTION} does not derive the stated conclusion`);
         }
+      }
+    } else if (step.rule === NEGATED_GOAL) {
+      if (!isRefutation) {
+        errors.push(`${at}: ${NEGATED_GOAL} belongs only to a refutation`);
+      } else if (step.premises.length > 0 || !formulasEqual(step.formula, not(proof.goal))) {
+        errors.push(`${at}: ${NEGATED_GOAL} must state the negated goal and cite nothing`);
+      } else {
+        negatedGoalSeen = true;
+      }
+    } else {
+      const structural = STRUCTURAL_RULES[step.rule];
+      const rule = structural ? undefined : findRuleByName(step.rule);
+      if (structural) {
+        if (!structural(premiseFormulas, step.formula)) {
+          errors.push(`${at}: ${step.rule} does not derive the stated conclusion`);
+        }
+      } else if (!rule) {
+        errors.push(`${at}: Unknown inference rule "${step.rule}"`);
+      } else if (
+        rule.name === 'Resolution' &&
+        isRefutation &&
+        premiseFormulas.length === 2 &&
+        clauseResolves(premiseFormulas, step.formula)
+      ) {
+        // Clause-level resolution, which also resolves unit clauses
+      } else if (!rule.isApplicable(premiseFormulas)) {
+        errors.push(`${at}: ${rule.name} does not apply to the cited steps`);
+      } else if (!rule.apply(premiseFormulas).some((c) => formulasEqual(c, step.formula))) {
+        errors.push(`${at}: ${rule.name} does not derive the stated conclusion`);
       }
     }
 
     knownFormulas.set(i, step.formula);
+    scopes.set(i, [...open]);
   }
 
-  // Check that goal is reached
+  for (const assumption of open) {
+    errors.push(`Assumption at step ${assumption} is never discharged`);
+  }
+
+  // Check that goal is reached (a refutation reaches the empty clause from ¬goal)
   const lastStep = proof.steps[proof.steps.length - 1];
-  if (lastStep && !formulasEqual(lastStep.formula, proof.goal)) {
+  if (isRefutation) {
+    if (!negatedGoalSeen) {
+      errors.push('Refutation does not assume the negated goal');
+    }
+    if (!lastStep || !isEmptyClause(lastStep.formula)) {
+      errors.push('Refutation does not derive the empty clause');
+    }
+  } else if (!lastStep || !formulasEqual(lastStep.formula, proof.goal)) {
     errors.push('Proof does not derive the stated goal');
   }
 
@@ -676,6 +827,29 @@ export function verifyProof(proof: Proof): { valid: boolean; errors: string[] } 
     valid: errors.length === 0,
     errors,
   };
+}
+
+/** Clause-level resolution of the two cited clauses yields `conclusion`. */
+function clauseResolves([c1, c2]: Formula[], conclusion: Formula): boolean {
+  const resolvent = c1 && c2 ? tryResolve(c1, c2) : null;
+  return resolvent !== null && formulasEqual(resolvent, conclusion);
+}
+
+/**
+ * Whether `formula` equals `container` or one of its subformulas
+ */
+function isSubformula(formula: Formula, container: Formula): boolean {
+  if (formulasEqual(formula, container)) return true;
+  switch (container.type) {
+    case 'atomic':
+      return false;
+    case 'not':
+      return isSubformula(formula, container.operand);
+    case 'binary':
+      return isSubformula(formula, container.left) || isSubformula(formula, container.right);
+    case 'quantified':
+      return isSubformula(formula, container.scope);
+  }
 }
 
 /**
@@ -1010,8 +1184,10 @@ function tryResolve(c1: Formula, c2: Formula): Formula | null {
 
       if (areComplementaryLiterals(l1, l2)) {
         // Remove the resolved literals and combine the rests
-        const remaining1 = lits1.filter((_, idx) => idx !== i);
-        const remaining2 = lits2.filter((_, idx) => idx !== j);
+        // Every copy of the resolved literal goes (factoring), so a repeated literal
+        // cannot leave a complementary pair behind in the resolvent
+        const remaining1 = lits1.filter((lit) => !formulasEqual(lit, l1));
+        const remaining2 = lits2.filter((lit) => !formulasEqual(lit, l2));
         const combined = deduplicateLiterals([...remaining1, ...remaining2]);
         return literalsToClause(combined);
       }
@@ -1019,6 +1195,25 @@ function tryResolve(c1: Formula, c2: Formula): Formula | null {
   }
 
   return null; // No complementary pair found
+}
+
+/**
+ * Canonical key of a clause: its sorted, unique literal strings.
+ */
+function clauseKey(clause: Formula): string {
+  return JSON.stringify(
+    [...new Set(clauseToLiterals(clause).map((l) => formulaToString(l)))].sort(),
+  );
+}
+
+/**
+ * True when a clause holds a literal both plain and negated.
+ */
+function isTautologicalClause(clause: Formula): boolean {
+  const literals = new Set(clauseToLiterals(clause).map((l) => formulaToString(l)));
+  return clauseToLiterals(clause).some(
+    (l) => l.type === 'not' && literals.has(formulaToString(l.operand)),
+  );
 }
 
 /**

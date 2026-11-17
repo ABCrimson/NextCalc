@@ -1,9 +1,8 @@
 'use client';
 
-import { dft, fft } from '@nextcalc/math-engine/fourier';
-import { Activity, Clock, Waves, Zap } from 'lucide-react';
+import { Activity, Clock, Waves } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
-import { useEffect, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { FrequencySpectrumRenderer } from '@/components/fourier/frequency-spectrum-renderer';
 import { TimeDomainRenderer } from '@/components/fourier/time-domain-renderer';
 import { Badge } from '@/components/ui/badge';
@@ -13,175 +12,73 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  computeSpectrum,
+  type FourierAlgorithm,
+  type GeneratedSignalKind,
+  generateSignal,
+  type SignalSource,
+} from './spectrum';
 
-interface FrequencyData {
-  frequencies: number[];
-  magnitudes: number[];
-  phases: number[];
-}
-
-interface AlgorithmTiming {
-  algorithm: 'fft' | 'dft';
-  durationMs: number;
-  sampleCount: number;
-}
+const subscribeNoop = () => () => {};
 
 export default function FourierAnalysisPage() {
   const t = useTranslations('fourier');
   const format = useFormatter();
   const [sampleSize, setSampleSize] = useState<number>(128);
   const [sampleRate, setSampleRate] = useState<number>(44100);
-  const [algorithm, setAlgorithm] = useState<'fft' | 'dft'>('fft');
-  const [signal, setSignal] = useState<number[]>([]);
-  const [frequencyData, setFrequencyData] = useState<FrequencyData | null>(null);
-  const [processing, setProcessing] = useState(false);
-  const [algorithmTiming, setAlgorithmTiming] = useState<AlgorithmTiming | null>(null);
+  const [algorithm, setAlgorithm] = useState<FourierAlgorithm>('fft');
+  const [source, setSource] = useState<SignalSource>({ kind: 'sine', seed: 1 });
   const [frequency1, setFrequency1] = useState(440); // A4 note
   const [frequency2, setFrequency2] = useState(880); // A5 note
   const [amplitude1, setAmplitude1] = useState(1.0);
   const [amplitude2, setAmplitude2] = useState(0.5);
 
-  // Generate sample signals
-  const generateSignal = (
-    type: 'sine' | 'square' | 'sawtooth' | 'music' | 'noise',
-    algo: 'fft' | 'dft' = algorithm,
-  ) => {
-    setProcessing(true);
-    const samples: number[] = [];
+  // A preset is re-sampled when its parameters change; a custom signal is used as typed.
+  const signal = useMemo(
+    () =>
+      source.kind === 'custom'
+        ? source.values
+        : generateSignal(
+            source.kind,
+            { sampleSize, sampleRate, frequency1, frequency2, amplitude1, amplitude2 },
+            source.seed,
+          ),
+    [source, sampleSize, sampleRate, frequency1, frequency2, amplitude1, amplitude2],
+  );
 
-    for (let i = 0; i < sampleSize; i++) {
-      const t = (2 * Math.PI * i) / sampleSize;
-      const tSeconds = i / sampleRate;
+  // Either FFT (O(n log n)) or naive DFT (O(n²)), timed so the two can be compared.
+  const analysis = useMemo(() => {
+    const t0 = performance.now();
+    const spectrum = computeSpectrum(signal, algorithm, sampleRate);
+    return {
+      spectrum,
+      timing: { algorithm, durationMs: performance.now() - t0, sampleCount: signal.length },
+    };
+  }, [signal, algorithm, sampleRate]);
+  const frequencyData = analysis.spectrum.frequencies.length > 0 ? analysis.spectrum : null;
+  const algorithmTiming = analysis.timing;
+  // The timing is measured on the client; the server render omits it so hydration matches.
+  const hydrated = useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false,
+  );
 
-      switch (type) {
-        case 'sine':
-          // Dual frequency sine wave
-          samples.push(
-            amplitude1 * Math.sin(2 * Math.PI * frequency1 * tSeconds) +
-              amplitude2 * Math.sin(2 * Math.PI * frequency2 * tSeconds),
-          );
-          break;
-        case 'square':
-          // Square wave (sum of odd harmonics)
-          samples.push(
-            Math.sin(t) + Math.sin(3 * t) / 3 + Math.sin(5 * t) / 5 + Math.sin(7 * t) / 7,
-          );
-          break;
-        case 'sawtooth':
-          // Sawtooth wave
-          samples.push(2 * (t / (2 * Math.PI) - Math.floor(t / (2 * Math.PI) + 0.5)));
-          break;
-        case 'music':
-          // Musical chord (C major triad: C4, E4, G4)
-          samples.push(
-            0.8 * Math.sin(2 * Math.PI * 261.63 * tSeconds) + // C4
-              0.6 * Math.sin(2 * Math.PI * 329.63 * tSeconds) + // E4
-              0.5 * Math.sin(2 * Math.PI * 392.0 * tSeconds), // G4
-          );
-          break;
-        case 'noise':
-          // White noise with slight bias
-          samples.push(Math.random() * 2 - 1);
-          break;
-        default:
-          samples.push(0);
-      }
-    }
-
-    // Normalize to prevent clipping
-    const maxAmp = Math.max(...samples.map(Math.abs));
-    if (maxAmp > 0) {
-      for (let i = 0; i < samples.length; i++) {
-        samples[i] = (samples[i] ?? 0) / maxAmp;
-      }
-    }
-
-    setSignal(samples);
-    analyzeSignal(samples, algo);
-    setProcessing(false);
-  };
-
-  /**
-   * Run either FFT (O(n log n)) or naive DFT (O(n²)) depending on `algo`.
-   * The algorithm parameter is explicit so this function is not subject to
-   * stale-closure issues when called from useEffect or event handlers.
-   */
-  const analyzeSignal = (inputSignal: number[], algo: 'fft' | 'dft' = algorithm) => {
-    if (inputSignal.length === 0) return;
-
-    try {
-      const magnitudes: number[] = [];
-      const phases: number[] = [];
-      const frequencies: number[] = [];
-      const halfLength = Math.floor(inputSignal.length / 2);
-
-      const t0 = performance.now();
-
-      if (algo === 'fft') {
-        // Cooley-Tukey FFT — O(n log n)
-        const fftResult = fft(inputSignal);
-        const transform = fftResult.real.flatMap((r, idx) => [r, fftResult.imag[idx]]);
-
-        for (let i = 0; i < halfLength; i++) {
-          const real = transform[i * 2] ?? 0;
-          const imag = transform[i * 2 + 1] ?? 0;
-          magnitudes.push((Math.sqrt(real * real + imag * imag) / inputSignal.length) * 2);
-          phases.push(Math.atan2(imag, real));
-          frequencies.push((i * sampleRate) / inputSignal.length);
-        }
-      } else {
-        // Naive DFT — O(n²). Visibly slower for n > ~256.
-        const dftResult = dft(inputSignal);
-
-        for (let i = 0; i < halfLength; i++) {
-          const bin = dftResult[i];
-          if (!bin) continue;
-          magnitudes.push(
-            (Math.sqrt(bin.real * bin.real + bin.imag * bin.imag) / inputSignal.length) * 2,
-          );
-          phases.push(Math.atan2(bin.imag, bin.real));
-          frequencies.push((i * sampleRate) / inputSignal.length);
-        }
-      }
-
-      const durationMs = performance.now() - t0;
-      setAlgorithmTiming({ algorithm: algo, durationMs, sampleCount: inputSignal.length });
-      setFrequencyData({ frequencies, magnitudes, phases });
-    } catch (error) {
-      console.error('Fourier analysis error:', error);
-    }
+  const selectPreset = (kind: GeneratedSignalKind) => {
+    // A fresh seed draws new noise each time the noise preset is pressed.
+    setSource({ kind, seed: Math.floor(Math.random() * 2 ** 32) });
   };
 
   const handleCustomSignal = (input: string) => {
-    try {
-      const values = input
-        .split(',')
-        .map((v) => parseFloat(v.trim()))
-        .filter((v) => !Number.isNaN(v));
-      if (values.length > 0) {
-        setSignal(values);
-        setSampleSize(values.length);
-        analyzeSignal(values, algorithm);
-      }
-    } catch (error) {
-      console.error('Invalid input:', error);
+    const values = input
+      .split(',')
+      .map((v) => Number.parseFloat(v.trim()))
+      .filter((v) => Number.isFinite(v));
+    if (values.length > 0) {
+      setSource({ kind: 'custom', values });
     }
   };
-
-  // Generate default signal on mount
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Run once on mount
-  useEffect(() => {
-    generateSignal('sine', 'fft');
-  }, []);
-
-  // Regenerate signal when signal parameters or algorithm selection changes.
-  // `algorithm` is included so switching FFT <-> DFT immediately re-runs the analysis.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Regenerate on param changes only
-  useEffect(() => {
-    if (signal.length > 0) {
-      generateSignal('sine', algorithm);
-    }
-  }, [frequency1, frequency2, amplitude1, amplitude2, sampleSize, sampleRate, algorithm]);
 
   return (
     <main className="min-h-screen py-12 px-4 bg-linear-to-br/oklab from-background via-background/95 to-background">
@@ -197,13 +94,6 @@ export default function FourierAnalysisPage() {
           </div>
           <p className="text-lg text-foreground/80">{t('subtitle')}</p>
           <div className="flex gap-2 mt-4 flex-wrap">
-            <Badge
-              variant="outline"
-              className="border-emerald-500/50 text-emerald-400 bg-emerald-500/10"
-            >
-              <Zap className="size-3 mr-1" />
-              GPU Accelerated
-            </Badge>
             <Badge variant="outline" className="border-cyan-500/50 text-cyan-400 bg-cyan-500/10">
               60fps Rendering
             </Badge>
@@ -345,7 +235,7 @@ export default function FourierAnalysisPage() {
                   </TabsList>
                 </Tabs>
                 <p className="text-xs text-muted-foreground/70">{t('algorithmComplexity')}</p>
-                {algorithmTiming && (
+                {hydrated && (
                   <div className="flex items-center gap-2 mt-1 px-3 py-2 rounded-lg bg-muted/60 border border-border">
                     <Clock className="size-3.5 text-cyan-400 shrink-0" />
                     <span className="text-xs font-mono text-cyan-300">
@@ -369,40 +259,35 @@ export default function FourierAnalysisPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <Button
                     variant="outline"
-                    onClick={() => generateSignal('sine')}
-                    disabled={processing}
+                    onClick={() => selectPreset('sine')}
                     className="border-emerald-500/50 hover:bg-emerald-500/10 hover:text-emerald-400"
                   >
                     {t('dualSine')}
                   </Button>
                   <Button
                     variant="outline"
-                    onClick={() => generateSignal('square')}
-                    disabled={processing}
+                    onClick={() => selectPreset('square')}
                     className="border-cyan-500/50 hover:bg-cyan-500/10 hover:text-cyan-400"
                   >
                     {t('square')}
                   </Button>
                   <Button
                     variant="outline"
-                    onClick={() => generateSignal('sawtooth')}
-                    disabled={processing}
+                    onClick={() => selectPreset('sawtooth')}
                     className="border-indigo-500/50 hover:bg-indigo-500/10 hover:text-indigo-400"
                   >
                     {t('sawtooth')}
                   </Button>
                   <Button
                     variant="outline"
-                    onClick={() => generateSignal('music')}
-                    disabled={processing}
+                    onClick={() => selectPreset('music')}
                     className="border-purple-500/50 hover:bg-purple-500/10 hover:text-purple-400"
                   >
                     {t('music')}
                   </Button>
                   <Button
                     variant="outline"
-                    onClick={() => generateSignal('noise')}
-                    disabled={processing}
+                    onClick={() => selectPreset('noise')}
                     className="col-span-2 border-pink-500/50 hover:bg-pink-500/10 hover:text-pink-400"
                   >
                     {t('whiteNoise')}
@@ -462,7 +347,7 @@ export default function FourierAnalysisPage() {
                   </CardTitle>
                   <CardDescription className="text-muted-foreground">
                     {frequencyData.frequencies.length} frequency bins • Resolution:{' '}
-                    {(sampleRate / signal.length).toFixed(2)} Hz/bin
+                    {analysis.spectrum.binWidth.toFixed(2)} Hz/bin
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -495,7 +380,7 @@ export default function FourierAnalysisPage() {
                       <div className="h-[400px] rounded-lg overflow-hidden border border-border">
                         <FrequencySpectrumRenderer
                           frequencies={frequencyData.frequencies}
-                          magnitudes={frequencyData.phases.map(Math.abs)}
+                          magnitudes={frequencyData.magnitudes}
                           phases={frequencyData.phases}
                           sampleRate={sampleRate}
                           showPhase={true}

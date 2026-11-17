@@ -14,16 +14,8 @@ import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { CSSProperties } from 'react';
 import { Suspense, useActionState, useCallback, useEffect, useRef, useState } from 'react';
-import type {
-  PracticeAttemptResult,
-  PracticeSessionResult,
-  StartSessionResult,
-} from '@/app/actions/practice';
-import {
-  completePracticeSession,
-  savePracticeAttempt,
-  startPracticeSession,
-} from '@/app/actions/practice';
+import type { PracticeSessionResult, StartSessionResult } from '@/app/actions/practice';
+import { completePracticeSession, startPracticeSession } from '@/app/actions/practice';
 import type { ActionResult } from '@/app/actions/problems';
 import { DrillMode } from '@/components/math/drill-mode';
 import { type PracticeMetrics, PracticeMode } from '@/components/math/practice-mode';
@@ -37,6 +29,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { sampleWithoutReplacement } from './sample-problems';
 
 /**
  * Practice configuration state
@@ -307,21 +300,15 @@ function PracticePageInner() {
     adaptiveDifficulty: false,
   });
 
-  const [_attemptState, saveAttemptAction] = useActionState<
-    ActionResult<PracticeAttemptResult>,
-    FormData
-  >(savePracticeAttempt, { success: false });
-  const [sessionResult, completeSessionAction] = useActionState<
-    ActionResult<PracticeSessionResult>,
-    FormData
-  >(completePracticeSession, { success: false });
+  const [, completeSessionAction] = useActionState<ActionResult<PracticeSessionResult>, FormData>(
+    completePracticeSession,
+    { success: false },
+  );
   const [startState, startSessionAction] = useActionState<
     ActionResult<StartSessionResult>,
     FormData
   >(startPracticeSession, { success: false });
-  void sessionResult; // Available for displaying completion feedback
   const sessionIdRef = useRef<string | null>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const prefersReduced = useReducedMotion() ?? false;
 
@@ -384,9 +371,7 @@ function PracticePageInner() {
       pool = pool.filter((p) => p.difficulty === (config.difficulty as DifficultyLevel));
     }
 
-    // Shuffle and cap at the requested question count.
-    const shuffled = [...pool].sort(() => Math.random() - 0.5);
-    return shuffled.slice(0, config.questionCount);
+    return sampleWithoutReplacement(pool, config.questionCount);
   }, [config.topic, config.difficulty, config.questionCount]);
 
   const handleStartPractice = useCallback(() => {
@@ -404,30 +389,6 @@ function PracticePageInner() {
     startSessionAction(fd);
   }, [loadProblems, config, startSessionAction]);
 
-  // Ready to wire to PracticeMode once it exposes an onAnswer prop
-  const handleAnswer = useCallback(
-    (problemId: string, isCorrect: boolean, timeSpentOnProblem: number) => {
-      // Debounce 1.5s to avoid rapid-fire saves
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      debounceRef.current = setTimeout(() => {
-        const fd = new FormData();
-        if (sessionIdRef.current) fd.set('sessionId', sessionIdRef.current);
-        fd.set('problemId', problemId);
-        fd.set('answer', isCorrect ? 'correct' : 'incorrect');
-        fd.set('correct', isCorrect.toString());
-        fd.set('timeSpent', timeSpentOnProblem.toString());
-        if (config.topic !== 'all') fd.set('topic', config.topic);
-        if (config.difficulty !== 'all') fd.set('difficulty', config.difficulty.toString());
-        fd.set('questionCount', config.questionCount.toString());
-        if (config.timeLimit > 0) fd.set('timeLimit', config.timeLimit.toString());
-        fd.set('adaptive', config.adaptiveDifficulty.toString());
-        saveAttemptAction(fd);
-      }, 1500);
-    },
-    [config, saveAttemptAction],
-  );
-  void handleAnswer;
-
   // Capture sessionId from eager session creation
   useEffect(() => {
     if (startState.success && startState.data?.sessionId) {
@@ -435,23 +396,16 @@ function PracticePageInner() {
     }
   }, [startState]);
 
-  // Capture sessionId from first attempt response (fallback)
-  useEffect(() => {
-    if (_attemptState.success && _attemptState.data?.sessionId) {
-      sessionIdRef.current = _attemptState.data.sessionId;
-    }
-  }, [_attemptState]);
-
   const handleComplete = useCallback(
     (metrics: PracticeMetrics) => {
       if (!sessionIdRef.current) return;
       const fd = new FormData();
+      // Points are computed on the server; accuracy is a percentage in [0, 100]
       fd.set('sessionId', sessionIdRef.current);
-      fd.set('score', (metrics.score / 100).toString());
-      fd.set('accuracy', (metrics.accuracy / 100).toString());
+      fd.set('accuracy', metrics.accuracy.toString());
       fd.set('bestStreak', metrics.bestStreak.toString());
       fd.set('totalTime', metrics.timePerProblem.reduce((a, b) => a + b, 0).toString());
-      fd.set('pointsEarned', metrics.score.toString());
+      fd.set('correctCount', metrics.correctAnswers.toString());
       completeSessionAction(fd);
     },
     [completeSessionAction],

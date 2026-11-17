@@ -5,8 +5,11 @@
  * Supports PNG (with 1x/2x/4x resolution), SVG (vector), and CSV (data points).
  *
  * PNG export: reads from the live WebGL canvas via the `canvas` prop.
- * SVG export: re-derives point series from `plotConfig` functions at the current viewport.
- * CSV export: samples each function in `plotConfig` and downloads raw x,y data.
+ * SVG export: re-derives point series from `plotConfig` at the live `viewport`
+ * (the panned/zoomed view reported by Plot2D's `onViewportChange`); relation
+ * plots export each relation's boundary F(x, y) = 0 as marching-squares polylines.
+ * CSV export: the same point series as raw x,y data.
+ * Raster and vector exports both use the theme's `--color-background` token.
  *
  * Accessibility: full keyboard navigation, ARIA labels, focus rings per project conventions.
  * @module components/plots/PlotExportToolbar
@@ -18,10 +21,13 @@ import {
   type ExportPNGOptions,
   type ExportSVGOptions,
   exportToCSV2D,
+  marchingSquares,
   type Plot2DCartesianConfig,
   type Plot2DParametricConfig,
   type Plot2DPolarConfig,
+  type Plot2DRelationConfig,
   type Point2D,
+  sampleScalarField,
 } from '@nextcalc/plot-engine';
 import { ChevronDown, Download, FileCode, FileText, Image, Loader2 } from 'lucide-react';
 import { useCallback, useState } from 'react';
@@ -43,7 +49,19 @@ import {
 // ---------------------------------------------------------------------------
 
 /** The subset of PlotConfig variants that this toolbar knows how to export. */
-type SupportedPlotConfig = Plot2DCartesianConfig | Plot2DPolarConfig | Plot2DParametricConfig;
+type SupportedPlotConfig =
+  | Plot2DCartesianConfig
+  | Plot2DPolarConfig
+  | Plot2DParametricConfig
+  | Plot2DRelationConfig;
+
+/** A 2D viewport in math coordinates. */
+export interface ExportViewport {
+  xMin: number;
+  xMax: number;
+  yMin: number;
+  yMax: number;
+}
 
 /** PNG scale factor (device-pixel-ratio multiplier for the export canvas). */
 type PNGScale = 1 | 2 | 4;
@@ -59,6 +77,12 @@ export interface PlotExportToolbarProps {
    * Used to derive SVG paths and CSV data points from the function definitions.
    */
   plotConfig: SupportedPlotConfig;
+  /**
+   * The live viewport after pan/zoom (Plot2D's `onViewportChange`). Cartesian
+   * and relation series are sampled over it and it frames the SVG. Defaults to
+   * `plotConfig.viewport` (polar plots frame their own sampled points).
+   */
+  viewport?: ExportViewport;
   /**
    * Human-readable label for the plot, used in the downloaded filename.
    * Defaults to the config title or the plot type.
@@ -155,14 +179,43 @@ function sampleParametricFunction(
   return points;
 }
 
+/** Frame for a plot with no points and no viewport of its own. */
+const EMPTY_FRAME: ExportViewport = { xMin: -5, xMax: 5, yMin: -5, yMax: 5 };
+
+/** Grid cells per axis when tracing relation boundaries for export. */
+const RELATION_GRID = 200;
+
 /**
- * Derives all point series from the plot config.
- * Each element in the returned array corresponds to one function/series.
+ * Traces the boundary F(x, y) = 0 of a scalar field over the viewport with
+ * marching squares; each closed or open contour is one polyline. The field is
+ * sampled with plot-engine's `sampleScalarField`: throws and non-finite samples
+ * become NaN holes, as on screen.
  */
-function derivePointSeries(config: SupportedPlotConfig): Point2D[][] {
+function sampleRelationBoundary(
+  field: (x: number, y: number) => number,
+  viewport: ExportViewport,
+): Point2D[][] {
+  const grid = sampleScalarField(field, viewport, { x: RELATION_GRID, y: RELATION_GRID });
+  return marchingSquares(grid, 0, grid.dx, grid.dy, viewport).map(({ points }) => points);
+}
+
+/**
+ * Derives all point series from the plot config over the given viewport.
+ * Each element in the returned array is one function, curve or contour.
+ */
+function derivePointSeries(config: SupportedPlotConfig, viewport: ExportViewport): Point2D[][] {
   if (config.type === '2d-cartesian') {
-    const { viewport, functions } = config;
-    return functions.map(({ fn }) => sampleFunction(fn, viewport.xMin, viewport.xMax));
+    return config.functions.map(({ fn }) => sampleFunction(fn, viewport.xMin, viewport.xMax));
+  }
+
+  if (config.type === '2d-relation') {
+    const boundaries = config.relations.flatMap(({ field }) =>
+      sampleRelationBoundary(field, viewport),
+    );
+    const explicit = (config.explicitFunctions ?? []).map(({ fn }) =>
+      sampleFunction(fn, viewport.xMin, viewport.xMax),
+    );
+    return [...boundaries, ...explicit];
   }
 
   if (config.type === '2d-polar') {
@@ -176,24 +229,23 @@ function derivePointSeries(config: SupportedPlotConfig): Point2D[][] {
 }
 
 /**
- * Returns the viewport for SVG scaling.
- * Falls back to a bounding-box computed from sampled points for polar/parametric.
+ * Returns the viewport for SVG scaling: the live viewport for cartesian,
+ * parametric and relation plots, and a bounding box of the sampled points for
+ * polar plots.
  */
 function deriveViewport(
   config: SupportedPlotConfig,
+  liveViewport: ExportViewport,
   series: Point2D[][],
-): { xMin: number; xMax: number; yMin: number; yMax: number } {
-  if (config.type === '2d-cartesian') {
-    return config.viewport;
-  }
-  if (config.type === '2d-parametric') {
-    return config.viewport;
+): ExportViewport {
+  if (config.type !== '2d-polar') {
+    return liveViewport;
   }
 
   // Polar: compute bounding box from sampled points
   const allPoints = series.flat();
   if (allPoints.length === 0) {
-    return { xMin: -5, xMax: 5, yMin: -5, yMax: 5 };
+    return EMPTY_FRAME;
   }
   let xMin = allPoints[0]!.x;
   let xMax = allPoints[0]!.x;
@@ -211,6 +263,45 @@ function deriveViewport(
   return { xMin: xMin - padX, xMax: xMax + padX, yMin: yMin - padY, yMax: yMax + padY };
 }
 
+/** Used when the theme token cannot be read or resolved to a colour. */
+const FALLBACK_BACKGROUND = '#0a0a0f';
+
+/**
+ * The active theme's background colour (`--color-background` on <html>) as
+ * sRGB hex. The token is authored in oklch(); a 2D canvas paints it to one
+ * pixel and reads it back, so SVG files stay portable to tools without
+ * CSS Color 4 support.
+ */
+function themeBackground(): string {
+  if (typeof document === 'undefined') return FALLBACK_BACKGROUND;
+  const token = getComputedStyle(document.documentElement)
+    .getPropertyValue('--color-background')
+    .trim();
+  if (!token) return FALLBACK_BACKGROUND;
+  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  if (!ctx) return FALLBACK_BACKGROUND;
+  ctx.fillStyle = FALLBACK_BACKGROUND;
+  ctx.fillStyle = token;
+  ctx.fillRect(0, 0, 1, 1);
+  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+  return `#${[r, g, b].map((c) => c!.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * Downloads a blob. Revocation waits a task so the browser has read the URL
+ * when the click starts the download; revoking synchronously can cancel it.
+ */
+function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.download = filename;
+  link.href = url;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
@@ -224,26 +315,22 @@ function deriveViewport(
  *   Escape - close dropdown
  *
  * The PNG sub-menu offers 1x, 2x, and 4x scale options.
- * SVG and CSV derive their data directly from the plotConfig functions.
+ * SVG and CSV derive their data from the plotConfig over the live viewport.
  */
 export function PlotExportToolbar({
   canvas,
   plotConfig,
+  viewport,
   label,
   className = '',
 }: PlotExportToolbarProps) {
+  // Polar configs carry no viewport; their SVG frame comes from the sampled points.
+  const liveViewport =
+    viewport ?? (plotConfig.type === '2d-polar' ? EMPTY_FRAME : plotConfig.viewport);
   const [isExporting, setIsExporting] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
 
-  const resolvedLabel =
-    label ??
-    (plotConfig.type === '2d-cartesian' && plotConfig.title
-      ? plotConfig.title
-      : plotConfig.type === '2d-polar' && plotConfig.title
-        ? plotConfig.title
-        : plotConfig.type === '2d-parametric' && plotConfig.title
-          ? plotConfig.title
-          : plotConfig.type);
+  const resolvedLabel = label ?? (plotConfig.title || plotConfig.type);
 
   const basename = buildBasename(resolvedLabel);
 
@@ -261,7 +348,7 @@ export function PlotExportToolbar({
           height: canvas.height,
           scale,
           transparent: false,
-          backgroundColor: '#0a0a0f',
+          backgroundColor: themeBackground(),
         };
         await downloadAsPNG(canvas, `${basename}@${scale}x.png`, options);
       } catch (err) {
@@ -282,16 +369,14 @@ export function PlotExportToolbar({
     setIsExporting(true);
     setLastError(null);
     try {
-      const series = derivePointSeries(plotConfig);
-      const viewport = deriveViewport(plotConfig, series);
-      const svgWidth = 800;
-      const svgHeight = 600;
+      const series = derivePointSeries(plotConfig, liveViewport);
+      const svgViewport = deriveViewport(plotConfig, liveViewport, series);
       const options: ExportSVGOptions = {
-        width: svgWidth,
-        height: svgHeight,
-        backgroundColor: '#0a0a0f',
+        width: 800,
+        height: 600,
+        backgroundColor: themeBackground(),
       };
-      downloadAsSVG(series, viewport, `${basename}.svg`, options);
+      downloadAsSVG(series, svgViewport, `${basename}.svg`, options);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'SVG export failed';
       setLastError(message);
@@ -299,7 +384,7 @@ export function PlotExportToolbar({
     } finally {
       setIsExporting(false);
     }
-  }, [plotConfig, basename]);
+  }, [plotConfig, liveViewport, basename]);
 
   // ------------------------------------------------------------------
   // CSV export
@@ -308,7 +393,7 @@ export function PlotExportToolbar({
     setIsExporting(true);
     setLastError(null);
     try {
-      const series = derivePointSeries(plotConfig);
+      const series = derivePointSeries(plotConfig, liveViewport);
 
       if (series.length === 0) {
         setLastError('No data points to export');
@@ -319,13 +404,7 @@ export function PlotExportToolbar({
         // Single series: simple x,y CSV
         const points = series[0] ?? [];
         const csv = exportToCSV2D(points, { delimiter: ',', includeHeader: true, precision: 8 });
-        const blob = new Blob([csv], { type: 'text/csv' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.download = `${basename}.csv`;
-        link.href = url;
-        link.click();
-        URL.revokeObjectURL(url);
+        downloadBlob(new Blob([csv], { type: 'text/csv' }), `${basename}.csv`);
       } else {
         // Multiple series: interleaved columns x0,y0,x1,y1,...
         const functionCount = series.length;
@@ -349,13 +428,7 @@ export function PlotExportToolbar({
         }
 
         const csv = `${rows.join('\n')}\n`;
-        const blob = new Blob([csv], { type: 'text/csv' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.download = `${basename}.csv`;
-        link.href = url;
-        link.click();
-        URL.revokeObjectURL(url);
+        downloadBlob(new Blob([csv], { type: 'text/csv' }), `${basename}.csv`);
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'CSV export failed';
@@ -364,7 +437,7 @@ export function PlotExportToolbar({
     } finally {
       setIsExporting(false);
     }
-  }, [plotConfig, basename]);
+  }, [plotConfig, liveViewport, basename]);
 
   // ------------------------------------------------------------------
   // Render

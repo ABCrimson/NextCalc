@@ -1,31 +1,38 @@
 /**
- * Database Seed Script
+ * Sample Data Seed Script
  *
- * Populates the database with sample data for testing.
- * Creates:
- * - Test user accounts
- * - Sample worksheets
- * - Forum posts and comments
+ * Populates a development database with sample data:
+ * - Two sample user accounts, both with the USER role
+ * - Two folders and three worksheets
+ * - Two forum posts, two comments and two upvotes
+ * - Three audit log entries
+ *
+ * Every step looks rows up by a natural key first, so re-running the script
+ * leaves existing rows in place instead of failing or duplicating them.
+ *
+ * The script refuses to run unless DATABASE_URL points at a local host. The
+ * shared client uses the Neon serverless driver, which dials wss://<host>/v2 and
+ * so cannot reach a plain local Postgres; to seed a Neon development branch,
+ * pass --allow-remote-database. Never pass it for the production database.
  *
  * Usage (from packages/database):
  *   pnpm db:seed:samples
+ *   pnpm db:seed:samples -- --allow-remote-database   # Neon development branch
  */
 
-import path from 'node:path';
-import dotenv from 'dotenv';
+import type { Prisma } from '@nextcalc/database';
+import { ALLOW_REMOTE_FLAG, openSeedDatabase } from './seed-env';
 
-// Load env the same way prisma.config.ts does (first match wins per var).
-dotenv.config({ path: path.join(import.meta.dirname, '..', '..', '..', 'apps', 'web', '.env.local') });
-dotenv.config({ path: path.join(import.meta.dirname, '..', '..', '..', '.env') });
-
-import { prisma, UserRole, WorksheetVisibility } from '@nextcalc/database';
+const { prisma, UserRole, WorksheetVisibility } = await openSeedDatabase({
+  requireLocalHost: !process.argv.includes(ALLOW_REMOTE_FLAG),
+});
 
 async function seed() {
   console.log('🌱 Seeding database with sample data...\n');
 
   try {
-    // Create test users
-    console.log('Creating test users...');
+    // Sample users. Neither gets ADMIN: only promote-admin grants that role.
+    console.log('Creating sample users...');
 
     const testUser = await prisma.user.upsert({
       where: { email: 'test@nextcalc.pro' },
@@ -39,19 +46,19 @@ async function seed() {
       },
     });
 
-    const adminUser = await prisma.user.upsert({
-      where: { email: 'admin@nextcalc.pro' },
+    const teamUser = await prisma.user.upsert({
+      where: { email: 'team@nextcalc.pro' },
       update: {},
       create: {
-        email: 'admin@nextcalc.pro',
-        name: 'Admin User',
-        bio: 'System administrator',
-        role: UserRole.ADMIN,
+        email: 'team@nextcalc.pro',
+        name: 'NextCalc Team',
+        bio: 'Sample community account',
+        role: UserRole.USER,
         emailVerified: new Date(),
       },
     });
 
-    console.log(`✅ Created users: ${testUser.email}, ${adminUser.email}\n`);
+    console.log(`✅ Users ready: ${testUser.email}, ${teamUser.email}\n`);
 
     // Create folders
     console.log('Creating folders...');
@@ -84,200 +91,207 @@ async function seed() {
         },
       }));
 
-    console.log(`✅ Created folders: ${mathFolder.name}, ${physicsFolder.name}\n`);
+    console.log(`✅ Folders ready: ${mathFolder.name}, ${physicsFolder.name}\n`);
 
-    // Create sample worksheets
+    // Worksheets, posts and comments have no unique key, so each is looked up by
+    // its natural key (owner plus title or text) before it is created.
+    const findOrCreateWorksheet = async (data: Prisma.WorksheetUncheckedCreateInput) =>
+      (await prisma.worksheet.findFirst({ where: { userId: data.userId, title: data.title } })) ??
+      (await prisma.worksheet.create({ data }));
+
+    const findOrCreatePost = async (data: Prisma.ForumPostUncheckedCreateInput) =>
+      (await prisma.forumPost.findFirst({ where: { userId: data.userId, title: data.title } })) ??
+      (await prisma.forumPost.create({ data }));
+
+    const findOrCreateComment = async (data: Prisma.CommentUncheckedCreateInput) =>
+      (await prisma.comment.findFirst({
+        where: {
+          postId: data.postId,
+          userId: data.userId,
+          content: data.content,
+          parentId: data.parentId ?? null,
+        },
+      })) ?? (await prisma.comment.create({ data }));
+
+    // Sample worksheets
     console.log('Creating sample worksheets...');
 
-    const worksheet1 = await prisma.worksheet.create({
-      data: {
-        title: 'Quadratic Equations',
-        description: 'Solving quadratic equations with the quadratic formula',
-        content: {
-          cells: [
-            {
-              id: 'cell-1',
-              type: 'markdown',
-              content: '# Quadratic Equations\n\nSolving ax² + bx + c = 0',
-            },
-            {
-              id: 'cell-2',
-              type: 'calculation',
-              expression: '(-b + sqrt(b^2 - 4*a*c)) / (2*a)',
-              variables: { a: 1, b: -5, c: 6 },
-              result: '3',
-            },
-            {
-              id: 'cell-3',
-              type: 'calculation',
-              expression: '(-b - sqrt(b^2 - 4*a*c)) / (2*a)',
-              variables: { a: 1, b: -5, c: 6 },
-              result: '2',
-            },
-          ],
-        },
-        visibility: WorksheetVisibility.PUBLIC,
-        userId: testUser.id,
-        folderId: mathFolder.id,
+    const worksheet1 = await findOrCreateWorksheet({
+      title: 'Quadratic Equations',
+      description: 'Solving quadratic equations with the quadratic formula',
+      content: {
+        cells: [
+          {
+            id: 'cell-1',
+            type: 'markdown',
+            content: '# Quadratic Equations\n\nSolving ax² + bx + c = 0',
+          },
+          {
+            id: 'cell-2',
+            type: 'calculation',
+            expression: '(-b + sqrt(b^2 - 4*a*c)) / (2*a)',
+            variables: { a: 1, b: -5, c: 6 },
+            result: '3',
+          },
+          {
+            id: 'cell-3',
+            type: 'calculation',
+            expression: '(-b - sqrt(b^2 - 4*a*c)) / (2*a)',
+            variables: { a: 1, b: -5, c: 6 },
+            result: '2',
+          },
+        ],
       },
+      visibility: WorksheetVisibility.PUBLIC,
+      userId: testUser.id,
+      folderId: mathFolder.id,
     });
 
-    const worksheet2 = await prisma.worksheet.create({
-      data: {
-        title: 'Trigonometric Identities',
-        description: 'Common trig identities and calculations',
-        content: {
-          cells: [
-            {
-              id: 'cell-1',
-              type: 'markdown',
-              content: '# Trigonometric Identities\n\n## Pythagorean Identity',
-            },
-            {
-              id: 'cell-2',
-              type: 'calculation',
-              expression: 'sin(x)^2 + cos(x)^2',
-              variables: { x: Math.PI / 4 },
-              result: '1',
-            },
-          ],
-        },
-        visibility: WorksheetVisibility.PUBLIC,
-        userId: testUser.id,
-        folderId: mathFolder.id,
+    const worksheet2 = await findOrCreateWorksheet({
+      title: 'Trigonometric Identities',
+      description: 'Common trig identities and calculations',
+      content: {
+        cells: [
+          {
+            id: 'cell-1',
+            type: 'markdown',
+            content: '# Trigonometric Identities\n\n## Pythagorean Identity',
+          },
+          {
+            id: 'cell-2',
+            type: 'calculation',
+            expression: 'sin(x)^2 + cos(x)^2',
+            variables: { x: Math.PI / 4 },
+            result: '1',
+          },
+        ],
       },
+      visibility: WorksheetVisibility.PUBLIC,
+      userId: testUser.id,
+      folderId: mathFolder.id,
     });
 
-    const worksheet3 = await prisma.worksheet.create({
-      data: {
-        title: 'Kinematic Equations',
-        description: 'Physics motion calculations',
-        content: {
-          cells: [
-            {
-              id: 'cell-1',
-              type: 'markdown',
-              content: '# Kinematic Equations\n\n## Distance with acceleration',
-            },
-            {
-              id: 'cell-2',
-              type: 'calculation',
-              expression: 'v0 * t + 0.5 * a * t^2',
-              variables: { v0: 10, t: 5, a: 9.8 },
-              result: '172.5',
-            },
-          ],
-        },
-        visibility: WorksheetVisibility.UNLISTED,
-        userId: testUser.id,
-        folderId: physicsFolder.id,
+    const worksheet3 = await findOrCreateWorksheet({
+      title: 'Kinematic Equations',
+      description: 'Physics motion calculations',
+      content: {
+        cells: [
+          {
+            id: 'cell-1',
+            type: 'markdown',
+            content: '# Kinematic Equations\n\n## Distance with acceleration',
+          },
+          {
+            id: 'cell-2',
+            type: 'calculation',
+            expression: 'v0 * t + 0.5 * a * t^2',
+            variables: { v0: 10, t: 5, a: 9.8 },
+            result: '172.5',
+          },
+        ],
       },
+      visibility: WorksheetVisibility.UNLISTED,
+      userId: testUser.id,
+      folderId: physicsFolder.id,
     });
 
     console.log(
-      `✅ Created worksheets: ${worksheet1.title}, ${worksheet2.title}, ${worksheet3.title}\n`,
+      `✅ Worksheets ready: ${worksheet1.title}, ${worksheet2.title}, ${worksheet3.title}\n`,
     );
 
     // Create forum posts
     console.log('Creating forum posts...');
 
-    const post1 = await prisma.forumPost.create({
-      data: {
-        title: 'How do I plot a 3D surface?',
-        content: 'I want to visualize z = sin(x) * cos(y). How do I do this in NextCalc Pro?',
-        tags: ['plotting', '3d', 'help'],
-        userId: testUser.id,
-        isPinned: false,
-      },
+    const post1 = await findOrCreatePost({
+      title: 'How do I plot a 3D surface?',
+      content: 'I want to visualize z = sin(x) * cos(y). How do I do this in NextCalc Pro?',
+      tags: ['plotting', '3d', 'help'],
+      userId: testUser.id,
+      isPinned: false,
     });
 
-    const post2 = await prisma.forumPost.create({
-      data: {
-        title: 'Welcome to NextCalc Pro!',
-        content:
-          'This is a community forum for discussing math, calculations, and features. Feel free to ask questions!',
-        tags: ['announcement', 'welcome'],
-        userId: adminUser.id,
-        isPinned: true,
-      },
+    const post2 = await findOrCreatePost({
+      title: 'Welcome to NextCalc Pro!',
+      content:
+        'This is a community forum for discussing math, calculations, and features. Feel free to ask questions!',
+      tags: ['announcement', 'welcome'],
+      userId: teamUser.id,
+      isPinned: true,
     });
 
-    console.log(`✅ Created forum posts: ${post1.title}, ${post2.title}\n`);
+    console.log(`✅ Forum posts ready: ${post1.title}, ${post2.title}\n`);
 
     // Create comments
     console.log('Creating comments...');
 
-    const comment1 = await prisma.comment.create({
-      data: {
-        content:
-          'Go to the Plot page and select "3D Surface" from the dropdown. Then enter your function!',
-        postId: post1.id,
-        userId: adminUser.id,
-      },
+    const comment1 = await findOrCreateComment({
+      content:
+        'Go to the Plot page and select "3D Surface" from the dropdown. Then enter your function!',
+      postId: post1.id,
+      userId: teamUser.id,
     });
 
-    await prisma.comment.create({
-      data: {
-        content: 'Thanks! That worked perfectly!',
-        postId: post1.id,
-        userId: testUser.id,
-        parentId: comment1.id,
-      },
+    await findOrCreateComment({
+      content: 'Thanks! That worked perfectly!',
+      postId: post1.id,
+      userId: testUser.id,
+      parentId: comment1.id,
     });
 
-    console.log(`✅ Created ${2} comments\n`);
+    console.log('✅ Comments ready\n');
 
     // Create upvotes
     console.log('Creating upvotes...');
 
-    await prisma.upvote.create({
-      data: {
-        userId: testUser.id,
-        targetId: post2.id,
-        targetType: 'POST',
-      },
-    });
+    for (const [targetId, targetType] of [
+      [post2.id, 'POST'],
+      [comment1.id, 'COMMENT'],
+    ] as const) {
+      await prisma.upvote.upsert({
+        where: { userId_targetId_targetType: { userId: testUser.id, targetId, targetType } },
+        update: {},
+        create: { userId: testUser.id, targetId, targetType },
+      });
+    }
 
-    await prisma.upvote.create({
-      data: {
-        userId: testUser.id,
-        targetId: comment1.id,
-        targetType: 'COMMENT',
-      },
-    });
-
-    console.log(`✅ Created upvotes\n`);
+    console.log('✅ Upvotes ready\n');
 
     // Create audit logs
     console.log('Creating audit logs...');
 
-    await prisma.auditLog.createMany({
-      data: [
-        {
-          userId: testUser.id,
-          action: 'create',
-          entity: 'worksheet',
-          entityId: worksheet1.id,
-          metadata: { title: worksheet1.title },
-        },
-        {
-          userId: testUser.id,
-          action: 'create',
-          entity: 'worksheet',
-          entityId: worksheet2.id,
-          metadata: { title: worksheet2.title },
-        },
-        {
-          userId: adminUser.id,
-          action: 'create',
-          entity: 'post',
-          entityId: post2.id,
-          metadata: { title: post2.title },
-        },
-      ],
-    });
+    const auditLogs: Prisma.AuditLogUncheckedCreateInput[] = [
+      {
+        userId: testUser.id,
+        action: 'create',
+        entity: 'worksheet',
+        entityId: worksheet1.id,
+        metadata: { title: worksheet1.title },
+      },
+      {
+        userId: testUser.id,
+        action: 'create',
+        entity: 'worksheet',
+        entityId: worksheet2.id,
+        metadata: { title: worksheet2.title },
+      },
+      {
+        userId: teamUser.id,
+        action: 'create',
+        entity: 'post',
+        entityId: post2.id,
+        metadata: { title: post2.title },
+      },
+    ];
+    // Audit logs are append-only rows; one with the same user, action and entity counts as seeded.
+    for (const log of auditLogs) {
+      const { userId = null, action, entity, entityId } = log;
+      const existing = await prisma.auditLog.findFirst({
+        where: { userId, action, entity, entityId },
+      });
+      if (!existing) await prisma.auditLog.create({ data: log });
+    }
 
-    console.log(`✅ Created audit logs\n`);
+    console.log('✅ Audit logs ready\n');
 
     // Summary
     const stats = {
@@ -301,9 +315,9 @@ async function seed() {
     console.log('');
 
     console.log('🎉 Database seeded successfully!\n');
-    console.log('Test accounts:');
-    console.log('   test@nextcalc.pro (USER)');
-    console.log('   admin@nextcalc.pro (ADMIN)');
+    console.log('Sample accounts (both USER):');
+    console.log(`   ${testUser.email}`);
+    console.log(`   ${teamUser.email}`);
     console.log('');
     console.log('View data in Prisma Studio: pnpm prisma studio');
     console.log('');

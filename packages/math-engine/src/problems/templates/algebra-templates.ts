@@ -38,12 +38,12 @@ export const linearEquationTemplate = createTemplate({
       answer: `x = ${x}`,
       steps: [
         {
-          description: 'Subtract {{b}} from both sides',
+          description: `Subtract ${b} from both sides`,
           expression: `${a}x = ${c - b}`,
           explanation: `${c} - ${b} = ${c - b}`,
         },
         {
-          description: 'Divide both sides by {{a}}',
+          description: `Divide both sides by ${a}`,
           expression: `x = ${x}`,
           explanation: `${c - b} / ${a} = ${x}`,
         },
@@ -315,7 +315,7 @@ export const factorizationTemplate = createTemplate({
       answer: `(x + ${p})(x + ${q})`,
       steps: [
         {
-          description: 'Find two numbers that multiply to {{c}} and add to {{b}}',
+          description: `Find two numbers that multiply to ${c} and add to ${b}`,
           expression: `${p} \\times ${q} = ${c}, ${p} + ${q} = ${b}`,
         },
         {
@@ -353,7 +353,7 @@ export const linearInequalityTemplate = createTemplate({
   // biome-ignore lint/suspicious/noTemplateCurlyInString: literal placeholder substituted by the template engine, not a JS template literal
   template: 'Solve for $x$: ${{a}}x + {{b}} {{op}} {{c}}$',
   parameters: [
-    { name: 'a', type: 'integer', min: 1, max: 10 },
+    { name: 'a', type: 'integer', min: -10, max: 10, constraint: (a) => a !== 0 },
     { name: 'b', type: 'integer', min: -20, max: 20 },
     { name: 'c', type: 'integer', min: -20, max: 20 },
     { name: 'op', type: 'choice', choices: ['<', '>', '\\leq', '\\geq'] },
@@ -369,7 +369,7 @@ export const linearInequalityTemplate = createTemplate({
       answer: `x ${finalOp} ${x}`,
       steps: [
         {
-          description: 'Subtract {{b}} from both sides',
+          description: `Subtract ${b} from both sides`,
           expression: `${a}x ${op} ${c - b}`,
         },
         {
@@ -544,7 +544,27 @@ export const rationalSimplificationTemplate = createTemplate({
   solution: (params) => {
     const { a, b, c, d } = narrow<{ a: number; b: number; c: number; d: number }>(params);
 
-    // Check if they have a common factor
+    // a·d = b·c makes the numerator the constant multiple a/c of the
+    // denominator, so the whole expression collapses to that constant.
+    if (a * d === b * c) {
+      const g = gcd(a, c);
+      const ratio = c / g === 1 ? `${a / g}` : `\\frac{${a / g}}{${c / g}}`;
+      return {
+        answer: ratio,
+        steps: [
+          {
+            description: 'The numerator is a constant multiple of the denominator',
+            expression: `${a}x + ${b} = ${ratio}(${c}x + ${d})`,
+          },
+          {
+            description: `Cancel the common factor ${c}x + ${d}`,
+            expression: ratio,
+          },
+        ],
+      };
+    }
+
+    // Otherwise the only possible cancellation is a shared constant factor
     const gcdNum = gcd(a, b);
     const gcdDen = gcd(c, d);
     const commonGcd = gcd(gcdNum, gcdDen);

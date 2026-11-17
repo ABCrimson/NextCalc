@@ -1,0 +1,137 @@
+/**
+ * Component tests for the worksheet editor's Publish toggle.
+ *
+ * Cells and the collaboration bar are swapped for stubs; the server action is
+ * mocked with a promise the test resolves, so the pending window is observable.
+ */
+
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { setWorksheetVisibility } from '@/app/actions/worksheet';
+import { useWorksheetStore } from '@/lib/stores/worksheet-store';
+import { WorksheetEditor } from './worksheet-editor';
+
+vi.mock('@/app/actions/worksheet', () => ({
+  setWorksheetVisibility: vi.fn(),
+}));
+vi.mock('./cell', () => ({ WorksheetCell: () => <div data-testid="cell" /> }));
+vi.mock('./collab-bar', () => ({ CollabBar: () => null }));
+
+beforeEach(() => {
+  useWorksheetStore.getState().resetWorksheet();
+  useWorksheetStore.setState({ worksheetId: 'ws-1', version: 1, visibility: 'PRIVATE' });
+});
+
+describe('WorksheetEditor publish toggle', () => {
+  it('disables itself while the visibility change is pending, so a double click sends one request', async () => {
+    const user = userEvent.setup();
+    let resolve: (value: Awaited<ReturnType<typeof setWorksheetVisibility>>) => void = () => {};
+    vi.mocked(setWorksheetVisibility).mockImplementation(
+      () =>
+        new Promise((r) => {
+          resolve = r;
+        }),
+    );
+
+    render(<WorksheetEditor />);
+    const button = screen.getByRole('button', { name: 'publish' });
+
+    await user.click(button);
+    await waitFor(() => expect(button).toBeDisabled());
+    await user.click(button);
+    expect(setWorksheetVisibility).toHaveBeenCalledTimes(1);
+
+    resolve({ success: true, data: { worksheetId: 'ws-1', visibility: 'PUBLIC' } });
+    await waitFor(() => expect(useWorksheetStore.getState().visibility).toBe('PUBLIC'));
+    expect(button).toBeEnabled();
+  });
+});
+
+describe('WorksheetEditor variables sidebar', () => {
+  it('lists a reassigned variable once per cell without duplicate-key warnings and marks the shadowed one', () => {
+    const { addCell, setMathResult } = useWorksheetStore.getState();
+    addCell('math');
+    addCell('math');
+    const [first, second] = useWorksheetStore.getState().worksheet.cells;
+    setMathResult(first?.id ?? '', '1', '1', [{ name: 'x', value: 1 }]);
+    setMathResult(second?.id ?? '', '2', '2', [{ name: 'x', value: 2 }]);
+
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<WorksheetEditor />);
+    const items = screen.getAllByRole('listitem');
+    const rows = items.filter((li) => li.textContent?.includes('from cell'));
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.textContent).toContain('overridden below');
+    expect(rows[1]?.textContent).not.toContain('overridden below');
+    expect(error.mock.calls.flat().join(' ')).not.toContain('same key');
+    error.mockRestore();
+  });
+});
+
+describe('WorksheetEditor import and export', () => {
+  const fileInput = (container: HTMLElement) => {
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!input) throw new Error('import input missing');
+    return input;
+  };
+
+  it('announces a file that is not a worksheet and leaves the open worksheet alone', async () => {
+    const user = userEvent.setup();
+    const before = useWorksheetStore.getState().worksheet;
+    const { container } = render(<WorksheetEditor />);
+
+    await user.upload(
+      fileInput(container),
+      new File(['{ not json'], 'broken.json', { type: 'application/json' }),
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('importFailed');
+    expect(useWorksheetStore.getState().worksheet).toBe(before);
+  });
+
+  it('imports a valid worksheet file and clears an earlier failure notice', async () => {
+    const user = userEvent.setup();
+    const exported = {
+      ...JSON.parse(useWorksheetStore.getState().exportAsJSON()),
+      title: 'Imported sheet',
+    };
+    const { container } = render(<WorksheetEditor />);
+
+    await user.upload(fileInput(container), new File(['nope'], 'bad.json'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('importFailed');
+
+    await user.upload(
+      fileInput(container),
+      new File([JSON.stringify(exported)], 'good.json', { type: 'application/json' }),
+    );
+
+    await waitFor(() =>
+      expect(useWorksheetStore.getState().worksheet.title).toBe('Imported sheet'),
+    );
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement();
+  });
+
+  it('revokes the export object URL only after the download has started', async () => {
+    vi.useFakeTimers();
+    const original = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+    const revokeObjectURL = vi.fn();
+    URL.createObjectURL = vi.fn(() => 'blob:worksheet');
+    URL.revokeObjectURL = revokeObjectURL;
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      render(<WorksheetEditor />);
+      screen.getByRole('button', { name: 'Export worksheet as JSON' }).click();
+
+      expect(click).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+      vi.runAllTimers();
+      expect(revokeObjectURL).toHaveBeenCalledWith('blob:worksheet');
+    } finally {
+      click.mockRestore();
+      URL.createObjectURL = original.create;
+      URL.revokeObjectURL = original.revoke;
+      vi.useRealTimers();
+    }
+  });
+});

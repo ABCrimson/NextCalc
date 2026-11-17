@@ -3,29 +3,54 @@
  * Tests user interactions, state management, and accessibility
  */
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { type EvaluationContext, evaluate } from '@nextcalc/math-engine';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetCalculatorStore } from '@/lib/stores/calculator-store';
+import { resetCalculatorStore, useCalculatorStore } from '@/lib/stores/calculator-store';
 import { Calculator } from './calculator';
+
+// The URL the calculator restores share params from; each test may replace it.
+const searchParamsRef = vi.hoisted(() => ({ current: new URLSearchParams() }));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => searchParamsRef.current,
+  usePathname: () => '/',
+}));
 
 // Mock ShareButton to avoid needing ApolloProvider in tests
 vi.mock('./share-button', () => ({
   ShareButton: () => null,
 }));
 
-// Mock the compute manager
+// Run the real math engine in-thread instead of the Web Worker, so the tests
+// see the same results (and the same evaluation context) the worker would.
 vi.mock('@/lib/workers/compute-manager', () => ({
   getComputeManager: () => ({
-    evaluate: vi.fn(async (expr: string) => {
-      // Simple mock evaluation
-      if (expr === '2+2') return 4;
-      if (expr === '10*5') return 50;
-      if (expr === 'sin(0)') return 0;
-      return 42;
-    }),
+    evaluate: async (expr: string, context?: EvaluationContext) => {
+      const result = evaluate(expr, context);
+      if (!result.success) throw result.error;
+      return result.value;
+    },
   }),
 }));
+
+// Accessible names of the display parts. The global next-intl mock echoes the
+// message key ("expression", "display"); the shipped catalogue reads
+// "Current expression" and "Calculator display". Both match.
+const EXPRESSION_LABEL = /^(current )?expression$/i;
+const DISPLAY_LABEL = /^(calculator )?display$/i;
+
+/** Clicks the keys whose accessible names are given, in order. */
+async function press(user: ReturnType<typeof userEvent.setup>, ...names: (string | RegExp)[]) {
+  for (const name of names) {
+    await user.click(screen.getByRole('button', { name }));
+  }
+}
+
+/** Reads the numeric value shown in the result element, without grouping separators. */
+function shownResult(): number {
+  return Number(screen.getByRole('group', { name: /^result/i }).textContent?.replace(/,/g, ''));
+}
 
 describe('Calculator Component', () => {
   beforeEach(() => {
@@ -33,14 +58,15 @@ describe('Calculator Component', () => {
     localStorage.clear();
     // Reset Zustand store state
     resetCalculatorStore();
+    searchParamsRef.current = new URLSearchParams();
   });
 
   it('renders calculator components', () => {
     render(<Calculator />);
 
     // Check that main components are present
-    expect(screen.getByRole('region', { name: /calculator display/i })).toBeInTheDocument();
-    expect(screen.getByRole('grid', { name: /calculator keyboard/i })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: DISPLAY_LABEL })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /calculator keyboard/i })).toBeInTheDocument();
   });
 
   it('handles number input', async () => {
@@ -48,12 +74,12 @@ describe('Calculator Component', () => {
     render(<Calculator />);
 
     // Click number buttons — digit aria-labels are just the digit
-    const button2 = screen.getByRole('gridcell', { name: '2' });
+    const button2 = screen.getByRole('button', { name: '2' });
     await user.click(button2);
 
     // Verify display updates
     await waitFor(() => {
-      expect(screen.getByLabelText(/current expression/i)).toHaveTextContent('2');
+      expect(screen.getByLabelText(EXPRESSION_LABEL)).toHaveTextContent('2');
     });
   });
 
@@ -62,10 +88,10 @@ describe('Calculator Component', () => {
     render(<Calculator />);
 
     // Input: 2 + 2
-    await user.click(screen.getByRole('gridcell', { name: '2' }));
-    await user.click(screen.getByRole('gridcell', { name: /plus/i }));
-    await user.click(screen.getByRole('gridcell', { name: '2' }));
-    await user.click(screen.getByRole('gridcell', { name: /equals/i }));
+    await user.click(screen.getByRole('button', { name: '2' }));
+    await user.click(screen.getByRole('button', { name: /plus/i }));
+    await user.click(screen.getByRole('button', { name: '2' }));
+    await user.click(screen.getByRole('button', { name: /equals/i }));
 
     // Wait for calculation result
     await waitFor(
@@ -82,15 +108,15 @@ describe('Calculator Component', () => {
     render(<Calculator />);
 
     // Input some numbers
-    await user.click(screen.getByRole('gridcell', { name: '5' }));
-    await user.click(screen.getByRole('gridcell', { name: '6' }));
+    await user.click(screen.getByRole('button', { name: '5' }));
+    await user.click(screen.getByRole('button', { name: '6' }));
 
     // Click clear button
-    await user.click(screen.getByRole('gridcell', { name: /clear all/i }));
+    await user.click(screen.getByRole('button', { name: /clear all/i }));
 
     // Verify display is cleared
     await waitFor(() => {
-      const expressionElement = screen.getByLabelText(/current expression/i);
+      const expressionElement = screen.getByLabelText(EXPRESSION_LABEL);
       expect(expressionElement.textContent).toBe('\u00A0');
     });
   });
@@ -103,7 +129,7 @@ describe('Calculator Component', () => {
     await user.keyboard('5+3');
 
     await waitFor(() => {
-      expect(screen.getByLabelText(/current expression/i)).toHaveTextContent('5+3');
+      expect(screen.getByLabelText(EXPRESSION_LABEL)).toHaveTextContent('5+3');
     });
   });
 
@@ -112,10 +138,10 @@ describe('Calculator Component', () => {
     render(<Calculator />);
 
     // Type expression and press Enter - use button clicks for reliable input
-    await user.click(screen.getByRole('gridcell', { name: '1' }));
-    await user.click(screen.getByRole('gridcell', { name: '0' }));
-    await user.click(screen.getByRole('gridcell', { name: /multiply/i }));
-    await user.click(screen.getByRole('gridcell', { name: '5' }));
+    await user.click(screen.getByRole('button', { name: '1' }));
+    await user.click(screen.getByRole('button', { name: '0' }));
+    await user.click(screen.getByRole('button', { name: /multiply/i }));
+    await user.click(screen.getByRole('button', { name: '5' }));
     await user.keyboard('{Enter}');
 
     // Wait for result
@@ -133,26 +159,20 @@ describe('Calculator Component', () => {
     render(<Calculator />);
 
     // Input and evaluate
-    await user.click(screen.getByRole('gridcell', { name: '2' }));
-    await user.click(screen.getByRole('gridcell', { name: /equals/i }));
+    await user.click(screen.getByRole('button', { name: '2' }));
+    await user.click(screen.getByRole('button', { name: /equals/i }));
 
-    // Should show calculating state briefly (or have completed calculation)
-    // The aria-busy state might be very brief, so check for either busy or result
-    await waitFor(() => {
-      const resultElement = screen.getByLabelText(/result:/i);
-      // Either it's still busy or calculation completed
-      const isBusy = resultElement.getAttribute('aria-busy') === 'true';
-      const hasResult = resultElement.textContent !== '' && resultElement.textContent !== '\u00A0';
-      expect(isBusy || hasResult).toBe(true);
-    });
+    // The evaluation settles on the entered value and the busy flag drops.
+    await waitFor(() => expect(shownResult()).toBe(2));
+    expect(screen.getByRole('group', { name: /^result/i })).toHaveAttribute('aria-busy', 'false');
   });
 
   it('has proper ARIA labels for accessibility', () => {
     render(<Calculator />);
 
     // Check for important ARIA labels
-    expect(screen.getByRole('region', { name: /calculator display/i })).toBeInTheDocument();
-    expect(screen.getByRole('grid', { name: /calculator keyboard/i })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: DISPLAY_LABEL })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /calculator keyboard/i })).toBeInTheDocument();
     // Multiple status elements exist (sr-only live region, expression, result)
     const statusElements = screen.getAllByRole('status');
     expect(statusElements.length).toBeGreaterThan(0);
@@ -163,35 +183,234 @@ describe('Calculator Component', () => {
     render(<Calculator />);
 
     // Click sin button — aria-label is "sine"
-    await user.click(screen.getByRole('gridcell', { name: /^sine$/i }));
+    await user.click(screen.getByRole('button', { name: /^sine$/i }));
 
     await waitFor(() => {
-      expect(screen.getByLabelText(/current expression/i)).toHaveTextContent('sin');
+      expect(screen.getByLabelText(EXPRESSION_LABEL)).toHaveTextContent('sin');
     });
   });
 
-  it('supports tab navigation', async () => {
+  it('puts every key in the tab order as a native button inside labelled groups', async () => {
     const user = userEvent.setup();
     render(<Calculator />);
 
-    // Tab should move focus to interactive elements
-    await user.tab();
+    const keyboard = screen.getByRole('group', { name: /calculator keyboard/i });
+    expect(keyboard).toHaveAccessibleDescription(/scientific calculator keyboard active/i);
+    expect(screen.queryByRole('grid')).not.toBeInTheDocument();
+    expect(screen.queryByRole('gridcell')).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /utility controls/i })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /scientific functions/i })).toBeInTheDocument();
+    // Native buttons carry no explicit tabindex: Tab alone reaches each of them.
+    for (const key of within(keyboard).getAllByRole('button')) {
+      expect(key).not.toHaveAttribute('tabindex');
+      expect(key).not.toHaveAttribute('role');
+    }
 
-    // Check that something received focus (could be a button, tab, or other interactive element)
-    const focusedElement = document.activeElement;
-    expect(focusedElement).not.toBe(document.body);
-    expect(focusedElement?.tagName.toLowerCase()).toMatch(/button|input|a|div/);
+    // The first Tab stop inside the keyboard is its first enabled button.
+    const first = within(keyboard)
+      .getAllByRole('button')
+      .find((key) => !(key as HTMLButtonElement).disabled);
+    first?.focus();
+    await user.tab();
+    expect(document.activeElement?.tagName).toBe('BUTTON');
+    expect(keyboard).toContainElement(document.activeElement as HTMLElement);
   });
 
-  it('disables buttons during calculation', async () => {
+  it('keeps the keys enabled while an evaluation runs, so typing is never lost', async () => {
     const user = userEvent.setup();
     render(<Calculator />);
 
-    await user.click(screen.getByRole('gridcell', { name: '5' }));
-    await user.click(screen.getByRole('gridcell', { name: /equals/i }));
+    await press(user, '5', /equals/i);
+    useCalculatorStore.setState({ status: 'evaluating' });
 
-    // Verify buttons have aria-disabled attribute (either true during calculation or false after)
-    const button = screen.getByRole('gridcell', { name: '2' });
-    expect(button).toHaveAttribute('aria-disabled');
+    await waitFor(() =>
+      expect(screen.getByRole('group', { name: /^(result|no ?result)/i })).toHaveAttribute(
+        'aria-busy',
+        'true',
+      ),
+    );
+    expect(screen.getByRole('button', { name: '2' })).toBeEnabled();
+  });
+
+  it('shows an error for an invalid expression and clears it with the clear key', async () => {
+    const user = userEvent.setup();
+    render(<Calculator />);
+
+    await press(user, /plus/i, /equals/i);
+
+    await waitFor(() => expect(useCalculatorStore.getState().status).toBe('error'));
+    expect(useCalculatorStore.getState().state.result).toBeNull();
+    expect(screen.getByRole('group', { name: /^result/i })).toHaveTextContent('error');
+
+    await press(user, /clear all/i);
+    expect(useCalculatorStore.getState().status).toBe('idle');
+    expect(screen.getByRole('group', { name: /^(result|no ?result)/i })).not.toHaveTextContent(
+      'error',
+    );
+  });
+
+  it('evaluates trig in degrees while the DEG indicator is shown', async () => {
+    const user = userEvent.setup();
+    render(<Calculator />);
+
+    // Default angle mode is DEG: sin(30°) = 1/2 (radians would give -0.988)
+    await press(user, /^sine$/i, '3', '0', ')', /equals/i);
+
+    await waitFor(() => expect(shownResult()).toBeCloseTo(0.5, 10));
+  });
+
+  it('evaluates trig in radians after toggling to RAD', async () => {
+    const user = userEvent.setup();
+    render(<Calculator />);
+
+    await press(user, /angle mode: degrees/i, /^sine$/i, '3', '0', ')', /equals/i);
+
+    // sin(30 rad) = -0.98803162409...
+    await waitFor(() => expect(shownResult()).toBeCloseTo(Math.sin(30), 6));
+  });
+
+  it('computes a base-10 logarithm with the log key', async () => {
+    const user = userEvent.setup();
+    render(<Calculator />);
+
+    await press(user, /base-10 logarithm/i, '1', '0', '0', ')', /equals/i);
+
+    await waitFor(() => expect(shownResult()).toBe(2));
+  });
+
+  it('computes combinations with the nCr key', async () => {
+    const user = userEvent.setup();
+    render(<Calculator />);
+
+    await press(user, /combinations/i, '5', ',', '2', ')', /equals/i);
+
+    // C(5, 2) = 10
+    await waitFor(() => expect(shownResult()).toBe(10));
+  });
+
+  // One key sequence per SCIENTIFIC_ROW key, in the default DEG mode, each
+  // checked against its closed form.
+  it.each<[string, (string | RegExp)[], number]>([
+    ['sine: sin(30°) = 1/2', [/^sine$/i, '3', '0', ')'], 0.5],
+    ['cosine: cos(60°) = 1/2', [/^cosine$/i, '6', '0', ')'], 0.5],
+    ['tangent: tan(45°) = 1', [/^tangent$/i, '4', '5', ')'], 1],
+    ['log: log10(1000) = 3', [/base-10 logarithm/i, '1', '0', '0', '0', ')'], 3],
+    ['ln: ln(e) = 1', [/natural logarithm/i, /euler's number/i, ')'], 1],
+    ['exp: exp(1) = e', [/exponential/i, '1', ')'], Math.E],
+    ['sqrt: sqrt(9) = 3', [/square root/i, '9', ')'], 3],
+    ['square: 7^2 = 49', ['7', /^square$/i], 49],
+    ['abs: |-5| = 5', [/absolute value/i, /minus/i, '5', ')'], 5],
+    ['factorial: 5! = 120', ['5', /factorial/i], 120],
+    ['nCr: C(6, 3) = 20', [/combinations/i, '6', ',', '3', ')'], 20],
+    ['mod: 7 mod 3 = 1', ['7', /modulo/i, '3'], 1],
+  ])('%s', async (_name, keys, expected) => {
+    const user = userEvent.setup();
+    render(<Calculator />);
+
+    await press(user, ...keys, /equals/i);
+
+    await waitFor(() => expect(shownResult()).toBeCloseTo(expected, 10));
+  });
+
+  describe('share link restore', () => {
+    it('restores the whole shared expression when no result is shared', async () => {
+      searchParamsRef.current = new URLSearchParams({ expr: '2+3*4' });
+      render(<Calculator />);
+
+      await waitFor(() =>
+        expect(screen.getByLabelText(EXPRESSION_LABEL)).toHaveTextContent('2+3*4'),
+      );
+    });
+
+    it('restores the shared expression and evaluates it in the shared angle mode', async () => {
+      const user = userEvent.setup();
+      searchParamsRef.current = new URLSearchParams({ expr: 'sin(30)', angle: 'rad' });
+      render(<Calculator />);
+
+      await waitFor(() =>
+        expect(screen.getByLabelText(EXPRESSION_LABEL)).toHaveTextContent('sin(30)'),
+      );
+      await press(user, /equals/i);
+
+      // sin(30 rad) = -0.98803162409...
+      await waitFor(() => expect(shownResult()).toBeCloseTo(Math.sin(30), 10));
+    });
+  });
+
+  describe('global keyboard listener', () => {
+    it('leaves Ctrl/Cmd zoom shortcuts to the browser', async () => {
+      const user = userEvent.setup();
+      render(<Calculator />);
+
+      await user.keyboard('{Control>}-{/Control}{Control>}0{/Control}{Meta>}={/Meta}');
+      await user.keyboard('{Alt>}5{/Alt}');
+
+      expect(screen.getByLabelText(EXPRESSION_LABEL).textContent).toBe('\u00A0');
+    });
+
+    it('does not take keys typed in an editable element or a dialog', async () => {
+      const user = userEvent.setup();
+      render(
+        <>
+          <Calculator />
+          <div contentEditable suppressContentEditableWarning data-testid="editor" />
+          <select aria-label="unit">
+            <option>1</option>
+          </select>
+          <div role="dialog" aria-label="dialog">
+            <button type="button">inside dialog</button>
+          </div>
+        </>,
+      );
+
+      await press(user, '9');
+      const expression = () => screen.getByLabelText(EXPRESSION_LABEL);
+
+      await user.click(screen.getByTestId('editor'));
+      expect(document.activeElement).toBe(screen.getByTestId('editor'));
+      await user.keyboard('12{Backspace}');
+      expect(expression()).toHaveTextContent(/^9$/);
+
+      screen.getByRole('combobox', { name: 'unit' }).focus();
+      await user.keyboard('3');
+      expect(expression()).toHaveTextContent(/^9$/);
+
+      screen.getByRole('button', { name: 'inside dialog' }).focus();
+      await user.keyboard('4{Backspace}{Escape}');
+      expect(expression()).toHaveTextContent(/^9$/);
+    });
+
+    it('does not evaluate on Enter when focus is on a control outside the keypad', async () => {
+      const user = userEvent.setup();
+      const onOutside = vi.fn();
+      render(
+        <>
+          <Calculator />
+          <button type="button" onClick={onOutside}>
+            outside
+          </button>
+        </>,
+      );
+
+      await press(user, '6', /multiply/i, '7');
+      screen.getByRole('button', { name: 'outside' }).focus();
+      await user.keyboard('{Enter}');
+
+      // Enter activates the focused button natively and the keypad stays unevaluated.
+      expect(onOutside).toHaveBeenCalledTimes(1);
+      expect(screen.getByLabelText(EXPRESSION_LABEL)).toHaveTextContent('6*7');
+      expect(useCalculatorStore.getState().state.result).toBeNull();
+    });
+
+    it('evaluates on Enter when the page body has focus', async () => {
+      const user = userEvent.setup();
+      render(<Calculator />);
+
+      await user.keyboard('6*7');
+      (document.activeElement as HTMLElement | null)?.blur();
+      await user.keyboard('{Enter}');
+
+      await waitFor(() => expect(shownResult()).toBe(42));
+    });
   });
 });

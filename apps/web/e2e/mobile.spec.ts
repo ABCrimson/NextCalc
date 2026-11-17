@@ -1,10 +1,8 @@
 import { expect, test } from '@playwright/test';
 
+// Runs only in the Mobile Chrome and Mobile Safari projects (see playwright.config.ts),
+// which supply the device viewport.
 test.describe('Mobile Responsiveness', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
-  });
-
   test('calculator page renders at mobile viewport', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('domcontentloaded');

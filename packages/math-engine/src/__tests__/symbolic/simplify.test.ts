@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import {
   type ConstantNode,
   createConstantNode,
@@ -458,7 +458,9 @@ describe('Function Simplification', () => {
     if (isFunctionNode(result)) {
       expect(result.fn).toBe('abs');
       // Argument should be x, not -1*x
-      expect(isSymbolNode(result.args[0])).toBe(true);
+      const [argument] = result.args;
+      assert(argument !== undefined);
+      expect(isSymbolNode(argument)).toBe(true);
     }
   });
 
@@ -629,7 +631,9 @@ describe('substitute', () => {
     expect(isFunctionNode(result)).toBe(true);
     if (isFunctionNode(result)) {
       expect(result.fn).toBe('sin');
-      expect(getNumericValue(result.args[0])).toBe(0);
+      const [argument] = result.args;
+      assert(argument !== undefined);
+      expect(getNumericValue(argument)).toBe(0);
     }
   });
 

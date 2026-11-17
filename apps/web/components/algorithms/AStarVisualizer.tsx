@@ -413,10 +413,12 @@ export function AStarVisualizer() {
   const visualNodes: GraphNode[] = useMemo(() => {
     if (!algorithmState) return nodes;
 
+    const pathNodes = new Set(algorithmState.path);
+
     return nodes.map((node) => {
       let state: GraphNode['state'] = 'unvisited';
 
-      if (algorithmState.path.includes(node.id)) {
+      if (pathNodes.has(node.id)) {
         state = 'path';
       } else if (node.id === algorithmState.current) {
         state = 'current';
@@ -444,16 +446,17 @@ export function AStarVisualizer() {
   const visualEdges: GraphEdge[] = useMemo(() => {
     if (!algorithmState) return edges;
 
+    // Both orientations of every consecutive path pair, built once per state.
+    const pathEdges = new Set<string>();
+    for (let i = 0; i < algorithmState.path.length - 1; i++) {
+      const a = algorithmState.path[i];
+      const b = algorithmState.path[i + 1];
+      pathEdges.add(`${a}-${b}`);
+      pathEdges.add(`${b}-${a}`);
+    }
+
     return edges.map((edge) => {
       let state: GraphEdge['state'] = 'unvisited';
-
-      const pathEdges = new Set<string>();
-      for (let i = 0; i < algorithmState.path.length - 1; i++) {
-        const a = algorithmState.path[i];
-        const b = algorithmState.path[i + 1];
-        pathEdges.add(`${a}-${b}`);
-        pathEdges.add(`${b}-${a}`);
-      }
 
       if (pathEdges.has(`${edge.source}-${edge.target}`)) {
         state = 'path';
@@ -485,6 +488,10 @@ export function AStarVisualizer() {
   const handleStepForward = useCallback(() => {
     setCurrentStep((prev) => Math.min(prev + 1, algorithmSteps.length - 1));
   }, [algorithmSteps]);
+
+  // A path of n nodes takes n - 1 moves; its cost is the end node's g-score.
+  const pathMoves = Math.max((algorithmState?.path.length ?? 0) - 1, 0);
+  const pathCost = algorithmState?.gScore.get(scenario.end) ?? 0;
 
   return (
     <div className="w-full space-y-6">
@@ -525,7 +532,7 @@ export function AStarVisualizer() {
             <CardDescription>
               {algorithmState?.finished
                 ? algorithmState.path.length > 0
-                  ? `Path found in ${algorithmState.path.length} steps!`
+                  ? t('astar.pathFound', { moves: pathMoves, cost: pathCost })
                   : 'No path exists'
                 : `Step ${currentStep + 1} of ${algorithmSteps.length}`}
             </CardDescription>
@@ -690,9 +697,7 @@ export function AStarVisualizer() {
                   {algorithmState.path.length > 0 && (
                     <div className="flex items-center justify-between">
                       <span className="text-sm text-muted-foreground">Path Length</span>
-                      <Badge className="bg-green-500/10 text-green-700">
-                        {algorithmState.path.length}
-                      </Badge>
+                      <Badge className="bg-green-500/10 text-green-700">{pathMoves}</Badge>
                     </div>
                   )}
                 </>

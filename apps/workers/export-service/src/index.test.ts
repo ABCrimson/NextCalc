@@ -11,16 +11,18 @@
  *   is vi.mock()ed so the routing, validation, and R2 upload paths are
  *   exercised without invoking the real KaTeX → SVG render.
  *   The mock returns a minimal but structurally valid SVG string.
- * - `@cf-wasm/resvg/workerd` is mocked because the WASM binary cannot be
- *   instantiated inside a vitest environment.  The mock's `Resvg.async()`
- *   returns a renderer whose `.render()` yields realistic width/height and
- *   a minimal PNG-like Uint8Array.
+ * - `@cf-wasm/resvg` is mocked so the route tests stay independent of the
+ *   rasteriser (src/__tests__/png.test.ts renders with the real WASM build).
+ *   The mock's `Resvg.async()` returns an instance with an intrinsic
+ *   width/height whose `.render()` yields width/height and a minimal
+ *   PNG-like Uint8Array.
  * - `modern-pdf-lib` is mocked because it must interoperate with the resvg mock
  *   (embedPng receives the mock PNG buffer).  The mock's createPdf
  *   returns a document supporting setTitle/addPage/embedPng/save.
  * - All validation and routing logic is exercised with the real handler code.
  */
 
+import { sign } from 'hono/jwt';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 
 // ---------------------------------------------------------------------------
@@ -65,19 +67,23 @@ vi.mock('./handlers/svg-internal.js', () => ({
 }));
 
 // ---------------------------------------------------------------------------
-// Mock @cf-wasm/resvg/workerd — WASM cannot be instantiated in vitest.
-// Resvg.async() returns an object whose .render() produces a minimal
-// result with width, height, and asPng() returning a Uint8Array.
+// Mock @cf-wasm/resvg — Resvg.async() returns an instance (intrinsic size
+// 200 x 50) whose .render() produces a minimal result with width, height,
+// and asPng() returning a Uint8Array.
 // ---------------------------------------------------------------------------
-vi.mock('@cf-wasm/resvg/workerd', () => {
+vi.mock('@cf-wasm/resvg', () => {
   const pngBytes = new Uint8Array(100);
   return {
     Resvg: {
       async: vi.fn().mockResolvedValue({
+        width: 200,
+        height: 50,
+        free: vi.fn(),
         render: vi.fn().mockReturnValue({
           width: 200,
           height: 50,
           asPng: () => pngBytes,
+          free: vi.fn(),
         }),
       }),
     },
@@ -186,9 +192,32 @@ function createMockR2Bucket(
 // Environment binding factory
 // ---------------------------------------------------------------------------
 
+const JWT_SECRET = 'test-export-jwt-secret';
+const USER_ID = '550e8400-e29b-41d4-a716-446655440000';
+
+/** Authorization header carrying an HS256 token for `sub`, valid for one hour. */
+async function bearer(
+  sub: string,
+  secret = JWT_SECRET,
+  claims: Record<string, unknown> = {},
+): Promise<Record<string, string>> {
+  const token = await sign(
+    { sub, exp: Math.floor(Date.now() / 1000) + 3600, ...claims },
+    secret,
+    'HS256',
+  );
+  return { Authorization: `Bearer ${token}` };
+}
+
+function createRateLimiter(success = true) {
+  return { limit: vi.fn(async () => ({ success })) };
+}
+
 function createTestEnv(overrides: Record<string, unknown> = {}) {
   return {
     ALLOWED_ORIGINS: 'http://localhost:3005',
+    EXPORT_JWT_SECRET: JWT_SECRET,
+    EXPORT_RATE_LIMITER: createRateLimiter(),
     EXPORTS_PUBLIC: createMockR2Bucket(),
     EXPORTS_PRIVATE: createMockR2Bucket(),
     SIGNED_URL_EXPIRY: '3600',
@@ -217,12 +246,21 @@ function makeRequest(
   return app.request(url, options, env);
 }
 
-function postJson(url: string, body: unknown, env = createTestEnv()): Promise<Response> {
+function postJson(
+  url: string,
+  body: unknown,
+  env = createTestEnv(),
+  headers: Record<string, string> = {},
+): Promise<Response> {
   return makeRequest(
     url,
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'CF-Connecting-IP': '203.0.113.7',
+        ...headers,
+      },
       body: JSON.stringify(body),
     },
     env,
@@ -331,15 +369,11 @@ describe('POST /export/svg', () => {
     expect(json.data).toBeDefined();
   });
 
-  it('uses EXPORTS_PRIVATE bucket when userId is provided', async () => {
+  it('uses EXPORTS_PRIVATE bucket when a verified token identifies the user', async () => {
     const env = createTestEnv();
     const privateBucket = env.EXPORTS_PRIVATE as ReturnType<typeof createMockR2Bucket>;
 
-    await postJson(
-      '/export/svg',
-      { latex: 'x^2', userId: '550e8400-e29b-41d4-a716-446655440000' },
-      env,
-    );
+    await postJson('/export/svg', { latex: 'x^2' }, env, await bearer(USER_ID));
 
     expect((privateBucket.put as Mock).mock.calls.length).toBeGreaterThan(0);
   });
@@ -391,6 +425,19 @@ describe('POST /export/svg', () => {
 
     const json = (await res.json()) as { success: boolean };
     expect(json.success).toBe(true);
+  });
+
+  it('returns 400 VALIDATION_ERROR when lang is not a BCP 47 tag', async () => {
+    const res = await postJson('/export/svg', { latex: 'x', options: { lang: 'not a tag' } });
+    expect(res.status).toBe(400);
+
+    const json = (await res.json()) as { error: { code: string } };
+    expect(json.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('accepts a BCP 47 lang option', async () => {
+    const res = await postJson('/export/svg', { latex: 'x', options: { lang: 'zh-Hans' } });
+    expect(res.status).toBe(200);
   });
 
   it('returns 400 VALIDATION_ERROR when color has invalid hex format', async () => {
@@ -471,15 +518,11 @@ describe('POST /export/png', () => {
     expect(typeof json.data.dpi).toBe('number');
   });
 
-  it('uses EXPORTS_PRIVATE bucket when userId is provided', async () => {
+  it('uses EXPORTS_PRIVATE bucket when a verified token identifies the user', async () => {
     const env = createTestEnv();
     const privateBucket = env.EXPORTS_PRIVATE as ReturnType<typeof createMockR2Bucket>;
 
-    await postJson(
-      '/export/png',
-      { latex: 'x^2', userId: '550e8400-e29b-41d4-a716-446655440000' },
-      env,
-    );
+    await postJson('/export/png', { latex: 'x^2' }, env, await bearer(USER_ID));
 
     expect((privateBucket.put as Mock).mock.calls.length).toBeGreaterThan(0);
   });
@@ -593,15 +636,11 @@ describe('POST /export/pdf', () => {
     expect(json.data.pageSize).toBe('letter');
   });
 
-  it('uses EXPORTS_PRIVATE bucket when userId is provided', async () => {
+  it('uses EXPORTS_PRIVATE bucket when a verified token identifies the user', async () => {
     const env = createTestEnv();
     const privateBucket = env.EXPORTS_PRIVATE as ReturnType<typeof createMockR2Bucket>;
 
-    await postJson(
-      '/export/pdf',
-      { latex: 'x^2', userId: '550e8400-e29b-41d4-a716-446655440000' },
-      env,
-    );
+    await postJson('/export/pdf', { latex: 'x^2' }, env, await bearer(USER_ID));
 
     expect((privateBucket.put as Mock).mock.calls.length).toBeGreaterThan(0);
   });
@@ -703,5 +742,101 @@ describe('GET /export/dpi/:useCase', () => {
   it('returns 400 for an unknown use case segment', async () => {
     const res = await makeRequest('/export/dpi/UNKNOWN_CASE');
     expect(res.status).toBe(400);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Export identity and abuse limits
+// ---------------------------------------------------------------------------
+
+describe('Export identity comes from a verified token, never from the body', () => {
+  it.each(['svg', 'png', 'pdf'])(
+    'POST /export/%s ignores a body userId: the export goes to the public bucket',
+    async (format) => {
+      const env = createTestEnv();
+      const publicBucket = env.EXPORTS_PUBLIC as ReturnType<typeof createMockR2Bucket>;
+      const privateBucket = env.EXPORTS_PRIVATE as ReturnType<typeof createMockR2Bucket>;
+
+      const res = await postJson(`/export/${format}`, { latex: 'x^2', userId: USER_ID }, env);
+
+      expect(res.status).toBe(200);
+      expect((privateBucket.put as Mock).mock.calls.length).toBe(0);
+      const key = (publicBucket.put as Mock).mock.calls[0]?.[0] as string;
+      expect(key.startsWith('public/')).toBe(true);
+    },
+  );
+
+  it('writes under the token subject prefix', async () => {
+    const env = createTestEnv();
+    const privateBucket = env.EXPORTS_PRIVATE as ReturnType<typeof createMockR2Bucket>;
+
+    await postJson('/export/svg', { latex: 'x^2' }, env, await bearer(USER_ID));
+
+    const key = (privateBucket.put as Mock).mock.calls[0]?.[0] as string;
+    expect(key.startsWith(`users/${USER_ID}/`)).toBe(true);
+  });
+
+  it('returns 401 for a token signed with another secret', async () => {
+    const res = await postJson(
+      '/export/svg',
+      { latex: 'x^2' },
+      createTestEnv(),
+      await bearer(USER_ID, 'not-the-secret'),
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it('returns 401 for an expired token', async () => {
+    const res = await postJson(
+      '/export/svg',
+      { latex: 'x^2' },
+      createTestEnv(),
+      await bearer(USER_ID, JWT_SECRET, { exp: Math.floor(Date.now() / 1000) - 60 }),
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it('returns 401 for a token whose subject is not a user id', async () => {
+    const res = await postJson(
+      '/export/svg',
+      { latex: 'x^2' },
+      createTestEnv(),
+      await bearer('../../public'),
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it('returns 503 when a token is sent but EXPORT_JWT_SECRET is not provisioned', async () => {
+    const res = await postJson(
+      '/export/svg',
+      { latex: 'x^2' },
+      createTestEnv({ EXPORT_JWT_SECRET: undefined }),
+      await bearer(USER_ID),
+    );
+    expect(res.status).toBe(503);
+  });
+});
+
+describe('Per-IP export rate limit', () => {
+  it('returns 429 when the client IP is over its limit, before anything is stored', async () => {
+    const env = createTestEnv({ EXPORT_RATE_LIMITER: createRateLimiter(false) });
+    const publicBucket = env.EXPORTS_PUBLIC as ReturnType<typeof createMockR2Bucket>;
+
+    const res = await postJson('/export/svg', { latex: 'x^2' }, env);
+
+    expect(res.status).toBe(429);
+    const json = (await res.json()) as { error: { code: string } };
+    expect(json.error.code).toBe('RATE_LIMITED');
+    expect((publicBucket.put as Mock).mock.calls.length).toBe(0);
+  });
+
+  it('keys the limit on the connecting IP', async () => {
+    const limiter = createRateLimiter();
+    await postJson(
+      '/export/png',
+      { latex: 'x^2' },
+      createTestEnv({ EXPORT_RATE_LIMITER: limiter }),
+    );
+    expect(limiter.limit).toHaveBeenCalledWith({ key: '203.0.113.7' });
   });
 });

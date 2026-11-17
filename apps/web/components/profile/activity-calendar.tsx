@@ -2,6 +2,7 @@
 
 import { useFormatter } from 'next-intl';
 import { useMemo, useState } from 'react';
+import { buildCalendarGrid, parseCalendarDate } from './calendar-dates';
 
 interface ActivityCalendarProps {
   data: Array<{ date: string; count: number }>;
@@ -52,55 +53,30 @@ export function ActivityCalendar({ data }: ActivityCalendarProps) {
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
 
   const { grid, monthPositions, maxCount } = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    // Build a map from date string -> count
-    const countMap = new Map<string, number>();
-    for (const entry of data) {
-      countMap.set(entry.date.slice(0, 10), entry.count);
-    }
-
-    // Calculate the start date: go back (WEEKS * 7 - 1) days from today
-    const startDate = new Date(today);
-    startDate.setDate(startDate.getDate() - (WEEKS * DAYS_PER_WEEK - 1));
-
-    // Align to Sunday
-    const dayOfWeek = startDate.getDay();
-    startDate.setDate(startDate.getDate() - dayOfWeek);
-
-    // Build the grid: [week][day]
-    const cells: Array<Array<{ dateStr: string; count: number; inRange: boolean }>> = [];
+    const cells = buildCalendarGrid(data, new Date(), WEEKS);
     let currentMax = 0;
     const monthPos: Array<{ label: string; weekIndex: number }> = [];
     let lastMonth = -1;
 
-    for (let w = 0; w < WEEKS; w++) {
-      const week: Array<{ dateStr: string; count: number; inRange: boolean }> = [];
-      for (let d = 0; d < DAYS_PER_WEEK; d++) {
-        const date = new Date(startDate);
-        date.setDate(date.getDate() + w * 7 + d);
-        const dateStr = date.toISOString().slice(0, 10);
-        const count = countMap.get(dateStr) ?? 0;
-        const inRange = date <= today;
-        if (count > currentMax) currentMax = count;
-
-        const month = date.getMonth();
-        if (month !== lastMonth && inRange) {
-          monthPos.push({ label: MONTH_LABELS[month] ?? '', weekIndex: w });
-          lastMonth = month;
+    cells.forEach((week, w) => {
+      for (const cell of week) {
+        if (cell.count > currentMax) currentMax = cell.count;
+        if (cell.month !== lastMonth && cell.inRange) {
+          monthPos.push({ label: MONTH_LABELS[cell.month] ?? '', weekIndex: w });
+          lastMonth = cell.month;
         }
-
-        week.push({ dateStr, count, inRange });
       }
-      cells.push(week);
-    }
+    });
 
     return { grid: cells, monthPositions: monthPos, maxCount: currentMax };
   }, [data]);
 
   const formatDate = (dateStr: string): string => {
-    return format.dateTime(new Date(dateStr), { month: 'short', day: 'numeric', year: 'numeric' });
+    return format.dateTime(parseCalendarDate(dateStr), {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
   };
 
   const svgWidth = LEFT_OFFSET + WEEKS * CELL_STRIDE;

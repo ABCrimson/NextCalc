@@ -11,6 +11,9 @@ import type { Category, Prisma, Theorem, Topic } from '@nextcalc/database';
 import { z } from 'zod';
 import { prisma } from '../prisma';
 
+const MAX_TOPIC_DEPTH = 20;
+const MAX_PREREQUISITE_DEPTH = 50;
+
 // ============================================================================
 // Validation Schemas (Zod)
 // ============================================================================
@@ -527,67 +530,65 @@ export const KnowledgeBaseManager = {
   },
 
   /**
-   * Get topic path (breadcrumbs) from root to given topic
+   * Get topic path (breadcrumbs) from root to given topic.
+   *
+   * One recursive CTE walks the parent chain (bounded by MAX_TOPIC_DEPTH, cycle-safe).
    */
   async getTopicPath(topicId: string): Promise<Topic[]> {
+    const rows = await prisma.$queryRaw<Array<Topic & { depth: number }>>`
+      WITH RECURSIVE ancestors AS (
+        SELECT t.*, 0 AS depth FROM topics t WHERE t.id = ${topicId}
+        UNION ALL
+        SELECT p.*, a.depth + 1 FROM topics p
+          JOIN ancestors a ON p.id = a."parentId"
+        WHERE a.depth < ${MAX_TOPIC_DEPTH - 1}
+      )
+      SELECT * FROM ancestors ORDER BY depth ASC`;
+
     const path: Topic[] = [];
-    let currentId: string | null = topicId;
-    const visited = new Set<string>();
-    const MAX_DEPTH = 20;
-
-    while (currentId && path.length < MAX_DEPTH) {
-      if (visited.has(currentId)) break;
-      visited.add(currentId);
-
-      const foundTopic: Awaited<ReturnType<typeof prisma.topic.findUnique>> =
-        await prisma.topic.findUnique({
-          where: { id: currentId },
-          include: { parent: true },
-        });
-
-      if (!foundTopic) break;
-
-      path.unshift(foundTopic);
-      currentId = foundTopic.parentId;
+    const seen = new Set<string>();
+    // Rows run leaf-first; stop at the first repeated id (a cycle), then reverse to root-first.
+    for (const { depth: _depth, ...topic } of rows) {
+      if (seen.has(topic.id)) break;
+      seen.add(topic.id);
+      path.push(topic as Topic);
     }
-
-    return path;
+    return path.reverse();
   },
 
   /**
-   * Get prerequisites for a theorem (recursive)
+   * Get all transitive prerequisites for a theorem.
+   *
+   * Breadth-first: one query per dependency level, bounded by MAX_PREREQUISITE_DEPTH.
    */
   async getTheoremPrerequisites(theoremId: string): Promise<Theorem[]> {
     const theorem = await prisma.theorem.findUnique({
       where: { id: theoremId },
-      include: {
-        prerequisites: {
-          include: {
-            topic: true,
-            prerequisites: true,
-          },
-        },
-      },
+      select: { id: true },
     });
 
     if (!theorem) {
       throw new Error('Theorem not found');
     }
 
-    const visitedIds = new Set<string>();
+    const visitedIds = new Set<string>([theorem.id]);
     const allPrerequisites: Theorem[] = [];
+    let frontier = [theorem.id];
 
-    const collectPrerequisites = async (thm: Theorem & { prerequisites?: Theorem[] }) => {
-      for (const prereq of thm.prerequisites ?? []) {
-        if (!visitedIds.has(prereq.id)) {
-          visitedIds.add(prereq.id);
-          allPrerequisites.push(prereq);
-          await collectPrerequisites(prereq);
-        }
+    for (let depth = 0; depth < MAX_PREREQUISITE_DEPTH && frontier.length > 0; depth++) {
+      const level: Theorem[] = await prisma.theorem.findMany({
+        where: { dependents: { some: { id: { in: frontier } } } },
+        orderBy: { id: 'asc' },
+      });
+
+      frontier = [];
+      for (const prereq of level) {
+        if (visitedIds.has(prereq.id)) continue;
+        visitedIds.add(prereq.id);
+        allPrerequisites.push(prereq);
+        frontier.push(prereq.id);
       }
-    };
-
-    await collectPrerequisites(theorem);
+    }
 
     return allPrerequisites;
   },

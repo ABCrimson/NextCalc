@@ -5,9 +5,4 @@
  * This file exists for backwards compatibility with existing API imports.
  */
 
-export {
-  checkDatabaseConnection,
-  disconnectDatabase,
-  getPoolStats,
-  prisma,
-} from '@nextcalc/database';
+export { checkDatabaseConnection, disconnectDatabase, prisma } from '@nextcalc/database';

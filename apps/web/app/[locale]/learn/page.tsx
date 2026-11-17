@@ -1,5 +1,6 @@
 import { getAllTopics, getDefinitionCountByTopic } from '@nextcalc/math-engine/knowledge';
 import type { Metadata } from 'next';
+import { setRequestLocale } from 'next-intl/server';
 import { LearnContent } from './learn-content';
 
 /**
@@ -42,10 +43,14 @@ async function getLearnPageData() {
 /**
  * LearnPage — thin server component.
  *
+ * Pins the request locale so the route stays statically renderable.
+ *
  * Delegates data fetching to a cached helper, then passes the serialized
  * data to the client component.
  */
-export default async function LearnPage() {
+export default async function LearnPage({ params }: { params: Promise<{ locale: string }> }) {
+  const { locale } = await params;
+  setRequestLocale(locale);
   const { topics, definitionCounts } = await getLearnPageData();
   return <LearnContent topics={topics} definitionCounts={definitionCounts} />;
 }

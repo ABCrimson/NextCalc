@@ -212,7 +212,7 @@ describe("Shor's Algorithm", () => {
           let a = 2;
           while (gcd(a, n) !== 1) {
             a++;
-            if (a >= n) return true; // Skip if no coprime found
+            if (a >= n) return; // Skip if no coprime found
           }
 
           const period = findPeriod(a, n);

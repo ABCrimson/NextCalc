@@ -7,32 +7,25 @@
  *
  * AC4 modern features used:
  * - CombinedGraphQLErrors for unified error discrimination
- * - ErrorLink class (AC4 class-based links)
- * - from() for type-safe link composition
+ * - ErrorLink and SetContextLink classes (AC4 class-based links)
+ * - ApolloLink.from() / ApolloLink.split() for link composition
  * - InMemoryCache typePolicies with offset-based pagination
  */
 
 'use client';
 
-import {
-  ApolloLink,
-  CombinedGraphQLErrors,
-  from,
-  HttpLink,
-  Observable,
-  split,
-} from '@apollo/client';
-import { setContext } from '@apollo/client/link/context';
+import { ApolloLink, CombinedGraphQLErrors, HttpLink, Observable } from '@apollo/client';
+import { SetContextLink } from '@apollo/client/link/context';
 import { ErrorLink } from '@apollo/client/link/error';
 import { getMainDefinition } from '@apollo/client/utilities';
 import { ApolloClient, InMemoryCache } from '@apollo/client-integration-nextjs';
 import { print } from 'graphql';
-import { createClient } from 'graphql-sse';
 // Conditional module (package.json `imports`): the `browser` condition maps
 // this specifier to ssr-schema-link.browser.ts (a dependency-free stub), so
 // the server-only module graph (executable schema + Prisma) never enters the
 // client bundle. Server bundles resolve the real ssr-schema-link.server.ts.
 import { createSsrSchemaLink } from '#graphql/ssr-schema-link';
+import { getSseClient } from './sse-client';
 
 /**
  * Merge function for offset-based paginated lists.
@@ -61,22 +54,15 @@ function offsetPaginationMerge(
 }
 
 /**
- * Absolute origin for the server-side SSE client URL.
- *
- * Only used to give graphql-sse's lazy client a syntactically valid absolute
- * URL during SSR — subscriptions never execute during SSR, so this URL is
- * never actually fetched on the server. Queries/mutations do NOT go through
- * HTTP during SSR at all: they execute in-process via SchemaLink (see
- * ssr-schema-link.server.ts). Do not reintroduce an HTTP self-fetch here —
- * on Vercel the self-origin (VERCEL_URL) is deployment-protected and answers
- * anonymous POSTs with a 401 challenge instead of GraphQL JSON.
+ * Window event dispatched when an operation that opted in with
+ * `context: { requiresAuth: true }` is rejected as UNAUTHENTICATED. A client
+ * component listens and routes to sign-in through `i18n/navigation` with a
+ * `callbackUrl`, so the locale and the user's place are preserved.
  */
-function serverOrigin(): string {
-  const siteUrl = process.env['NEXT_PUBLIC_SITE_URL']?.trim();
-  if (siteUrl) return siteUrl.replace(/\/+$/, '');
-  const vercelUrl = process.env['VERCEL_URL']?.trim();
-  if (vercelUrl) return `https://${vercelUrl}`;
-  return `http://localhost:${process.env['PORT']?.trim() || 3005}`;
+export const UNAUTHENTICATED_EVENT = 'nextcalc:unauthenticated';
+
+export interface UnauthenticatedEventDetail {
+  operationName: string | undefined;
 }
 
 /**
@@ -103,14 +89,13 @@ export function makeClient() {
           fetchOptions: { cache: 'no-store' },
         });
 
-  // Auth link: forward session cookie to GraphQL endpoint.
-  // Since the GraphQL API is same-origin (/api/graphql), cookies
-  // are sent automatically by the browser. This link adds explicit
-  // Authorization header when a token is available in localStorage.
-  const authLink = setContext((_, { headers }) => {
+  // Client marker link: tags browser requests with x-apollo-client. Auth needs
+  // no header here: /api/graphql is same-origin, so the browser sends the
+  // session cookie automatically.
+  const authLink = new SetContextLink((prevContext) => {
     return {
       headers: {
-        ...headers,
+        ...prevContext['headers'],
         'x-apollo-client': 'browser',
       },
     };
@@ -120,6 +105,7 @@ export function makeClient() {
   // unified error discrimination (replaces AC3's separate graphqlErrors/networkError)
   const errorLink = new ErrorLink(({ error, operation }) => {
     if (CombinedGraphQLErrors.is(error)) {
+      let authNotified = false;
       for (const gqlError of error.errors) {
         const code = gqlError.extensions?.['code'];
         console.error(`[GraphQL Error] ${operation.operationName}: ${gqlError.message}`, {
@@ -127,12 +113,20 @@ export function makeClient() {
           path: gqlError.path,
         });
 
-        // Handle auth errors: redirect to sign-in
-        if (code === 'UNAUTHENTICATED' && typeof window !== 'undefined') {
-          // Don't redirect for `me` query — it's expected to return null
-          if (operation.operationName !== 'Me') {
-            window.location.href = '/auth/signin';
-          }
+        // Auth errors: only operations that opted in with `requiresAuth`
+        // ask for sign-in; auth-optional fields on public pages stay quiet.
+        if (
+          !authNotified &&
+          code === 'UNAUTHENTICATED' &&
+          typeof window !== 'undefined' &&
+          operation.getContext()['requiresAuth'] === true
+        ) {
+          window.dispatchEvent(
+            new CustomEvent<UnauthenticatedEventDetail>(UNAUTHENTICATED_EVENT, {
+              detail: { operationName: operation.operationName },
+            }),
+          );
+          authNotified = true;
         }
       }
     } else {
@@ -141,23 +135,19 @@ export function makeClient() {
     }
   });
 
-  // SSE link for GraphQL subscriptions (graphql-sse 2.6.0)
-  const sseUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/api/graphql/stream`
-      : `${serverOrigin()}/api/graphql/stream`;
-
-  const sseClient = createClient({
-    url: sseUrl,
-    singleConnection: true,
-  });
-
+  // SSE link for GraphQL subscriptions, over the tab-wide shared graphql-sse
+  // client (browser only; subscriptions never execute during SSR).
   // Wrap graphql-sse client in an Apollo Link.
   // graphql-sse ExecutionResult uses Record<string, unknown> while Apollo's
   // FormattedExecutionResult uses Record<string, any>. Cast through
   // ApolloLink.Result to bridge the two under exactOptionalPropertyTypes.
   const sseLink = new ApolloLink((operation) => {
     return new Observable((observer) => {
+      const sseClient = getSseClient();
+      if (!sseClient) {
+        observer.error(new Error('GraphQL subscriptions are only available in the browser'));
+        return;
+      }
       const { query, variables } = operation;
       const dispose = sseClient.subscribe(
         {
@@ -175,13 +165,13 @@ export function makeClient() {
   });
 
   // Split: subscriptions -> SSE, everything else -> HTTP
-  const splitLink = split(
+  const splitLink = ApolloLink.split(
     ({ query }) => {
       const definition = getMainDefinition(query);
       return definition.kind === 'OperationDefinition' && definition.operation === 'subscription';
     },
     sseLink,
-    from([errorLink, authLink, terminatingLink]),
+    ApolloLink.from([errorLink, authLink, terminatingLink]),
   );
 
   return new ApolloClient({

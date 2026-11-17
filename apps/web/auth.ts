@@ -1,5 +1,5 @@
 /**
- * NextAuth.js v5 (next-auth@5.0.0-beta.31) Main Configuration
+ * NextAuth.js v5 (next-auth@5.0.0-beta.32) Main Configuration
  *
  * Integrates with the Prisma 7 adapter and extends session with custom user data.
  *
@@ -39,7 +39,12 @@ export const {
     maxAge: 30 * 24 * 60 * 60, // 30 days
   },
   callbacks: {
-    async jwt({ token, user, trigger, session }): Promise<JWT | null> {
+    // The `session` payload of an `update` trigger comes from the client
+    // (`useSession().update(data)`), so it is never read: an update only
+    // re-reads the display fields from the database.
+    async jwt({ token, user, trigger }): Promise<JWT | null> {
+      const isSignIn = Boolean(user);
+
       // Initial sign in - add user data to token
       if (user) {
         // user.id is `string | undefined` on the base User type; it is always
@@ -53,35 +58,37 @@ export const {
         token.email = user.email ?? null;
         token.name = user.name ?? null;
         token.picture = user.image ?? null;
-        token.version = 0;
       }
 
-      // Handle token refresh - check if token is still valid
+      // Every request re-reads the user row: sign-in stamps the current
+      // tokenVersion, later requests are rejected once revokeAllSessions has
+      // incremented it, and the role always follows the database.
       if (token.id) {
         try {
           const dbUser = await prisma.user.findUnique({
             where: { id: token.id },
-            select: { tokenVersion: true, role: true },
+            select: { tokenVersion: true, role: true, name: true, email: true, image: true },
           });
 
-          // Invalidate token if version doesn't match (user logged out all sessions)
-          if (dbUser && dbUser.tokenVersion !== (token.version || 0)) {
-            return null;
-          }
-
-          // Update role in token if changed
           if (dbUser) {
+            if (isSignIn) {
+              token.version = dbUser.tokenVersion;
+            } else if (dbUser.tokenVersion !== (token.version ?? 0)) {
+              return null;
+            }
+
             token.role = dbUser.role;
+
+            if (trigger === 'update') {
+              token.name = dbUser.name;
+              token.email = dbUser.email;
+              token.picture = dbUser.image;
+            }
           }
         } catch (error) {
           // Database not available - continue with token data
           console.warn('Database not available for token refresh:', error);
         }
-      }
-
-      // Handle session update
-      if (trigger === 'update' && session) {
-        token = { ...token, ...session };
       }
 
       return token;

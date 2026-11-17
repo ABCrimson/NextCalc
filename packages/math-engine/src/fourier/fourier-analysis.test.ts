@@ -189,6 +189,24 @@ describe('Inverse Fast Fourier Transform (IFFT)', () => {
   it('should throw on mismatched array lengths', () => {
     expect(() => ifft([1, 2, 3], [1, 2])).toThrow();
   });
+
+  it('inverts a non-power-of-two spectrum exactly (checked against the direct DFT)', () => {
+    for (const signal of [
+      [1, 2, 3],
+      [0.5, -1, 2, 7, -3],
+      Array.from({ length: 12 }, (_, i) => Math.cos(i) + i / 3),
+    ]) {
+      const spectrum = dft(signal);
+      const reconstructed = ifft(
+        spectrum.map((c) => c.real),
+        spectrum.map((c) => c.imag),
+      );
+      expect(reconstructed).toHaveLength(signal.length);
+      expect(reconstructed.every(Number.isFinite)).toBe(true);
+      expect(arraysApproxEqual(reconstructed, signal, 1e-9)).toBe(true);
+      expect(arraysApproxEqual(reconstructed, idft(spectrum), 1e-9)).toBe(true);
+    }
+  });
 });
 
 // ============================================================================
@@ -482,6 +500,35 @@ describe('Utility Functions', () => {
     // R[0] should be maximum (signal correlated with itself)
     expect(acf[0]).toBeGreaterThan(0);
   });
+
+  it('computes the linear (not circular) autocorrelation', () => {
+    // R[k] = Σ x[n]·x[n+k] for [1, 1, 1, 1] is 4 - k: no wrap-around terms
+    const acf = autocorrelation([1, 1, 1, 1]);
+
+    expect(acf).toHaveLength(4);
+    [4, 3, 2, 1].forEach((expected, k) => {
+      expect(acf[k]).toBeCloseTo(expected, 10);
+    });
+  });
+
+  it('matches the direct sum for a non-power-of-two length', () => {
+    const signal = [1, 2, 3, 2, 1];
+    const acf = autocorrelation(signal);
+
+    expect(acf).toHaveLength(signal.length);
+    for (let k = 0; k < signal.length; k++) {
+      let direct = 0;
+      for (let n = 0; n + k < signal.length; n++) {
+        direct += signal[n]! * signal[n + k]!;
+      }
+      expect(acf[k]).toBeCloseTo(direct, 10);
+    }
+  });
+
+  it('handles a single sample and an empty signal', () => {
+    expect(autocorrelation([3])).toEqual([9]);
+    expect(autocorrelation([])).toEqual([]);
+  });
 });
 
 // ============================================================================
@@ -550,5 +597,86 @@ describe('Edge Cases and Numerical Stability', () => {
 
     // FFT of impulse should be all 1s
     expect(result.magnitude.every((m) => approxEqual(m, 1, 1e-12))).toBe(true);
+  });
+});
+
+// ============================================================================
+// WINDOW EDGE CASES, SYMMETRIC VS PERIODIC, TWIDDLE CACHE (me-numeric-52/53)
+// ============================================================================
+
+describe('Window length and symmetry (me-numeric-52)', () => {
+  const types: WindowFunction[] = ['rectangular', 'hamming', 'hann', 'blackman', 'bartlett'];
+
+  it.each(types)('%s window of length 1 is [1], not NaN', (windowType) => {
+    expect(applyWindow([5], windowType)).toEqual([5]);
+  });
+
+  it('returns an empty array for an empty signal', () => {
+    expect(applyWindow([], 'hann')).toEqual([]);
+  });
+
+  it('symmetric Hann is mirror-symmetric and zero at both ends', () => {
+    const w = applyWindow(new Array(8).fill(1), 'hann');
+    for (let i = 0; i < 8; i++) expect(w[i]).toBeCloseTo(w[7 - i]!, 12);
+    expect(w[0]).toBeCloseTo(0, 12);
+    expect(w[7]).toBeCloseTo(0, 12);
+  });
+
+  it('periodic Hann matches 0.5(1 - cos(2*pi*i/N)) and is not symmetric', () => {
+    const n = 8;
+    const w = applyWindow(new Array(n).fill(1), 'hann', false);
+    for (let i = 0; i < n; i++) {
+      expect(w[i]).toBeCloseTo(0.5 * (1 - Math.cos((2 * Math.PI * i) / n)), 12);
+    }
+    expect(w[n - 1]).toBeGreaterThan(0);
+    // The periodic Hann window of length N has a DC sum of exactly N/2.
+    expect(w.reduce((a, b) => a + b, 0)).toBeCloseTo(n / 2, 12);
+  });
+
+  it('periodic Hamming, Blackman and Bartlett use the N denominator', () => {
+    const n = 16;
+    const ones = new Array(n).fill(1);
+    const hamming = applyWindow(ones, 'hamming', false);
+    const blackman = applyWindow(ones, 'blackman', false);
+    const bartlett = applyWindow(ones, 'bartlett', false);
+    for (let i = 0; i < n; i++) {
+      expect(hamming[i]).toBeCloseTo(0.54 - 0.46 * Math.cos((2 * Math.PI * i) / n), 12);
+      expect(blackman[i]).toBeCloseTo(
+        0.42 - 0.5 * Math.cos((2 * Math.PI * i) / n) + 0.08 * Math.cos((4 * Math.PI * i) / n),
+        12,
+      );
+      expect(bartlett[i]).toBeCloseTo(1 - Math.abs((2 * i) / n - 1), 12);
+    }
+  });
+
+  it('powerSpectralDensity uses the periodic window: a bin-centred sine leaks into one bin pair only', () => {
+    const n = 64;
+    const signal = Array.from({ length: n }, (_, i) => Math.sin((2 * Math.PI * 8 * i) / n));
+    const { psd } = powerSpectralDensity(signal, 1, 'hann');
+    // Periodic Hann spreads a bin-centred tone over bins 7, 8, 9 exactly.
+    const peak = psd[8]!;
+    for (let k = 0; k < psd.length; k++) {
+      if (Math.abs(k - 8) > 1) expect(psd[k]!).toBeLessThan(peak * 1e-20);
+    }
+  });
+
+  it('powerSpectralDensity of a single sample is finite', () => {
+    const { psd, totalPower } = powerSpectralDensity([3], 1, 'hann');
+    expect(psd.every(Number.isFinite)).toBe(true);
+    expect(Number.isFinite(totalPower)).toBe(true);
+  });
+});
+
+describe('FFT twiddle cache (me-numeric-53)', () => {
+  it('matches the direct DFT for repeated and mixed sizes', () => {
+    for (const n of [8, 64, 8, 256, 64]) {
+      const signal = Array.from({ length: n }, (_, i) => Math.sin(i * 0.37) + (i % 5) * 0.1);
+      const fast = fft(signal);
+      const slow = dft(signal);
+      for (let k = 0; k < n; k++) {
+        expect(fast.real[k]).toBeCloseTo(slow[k]!.real, 8);
+        expect(fast.imag[k]).toBeCloseTo(slow[k]!.imag, 8);
+      }
+    }
   });
 });

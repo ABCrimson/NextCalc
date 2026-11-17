@@ -7,6 +7,7 @@
  * Uses Apollo Client for data fetching and mutations.
  */
 
+import { CombinedGraphQLErrors } from '@apollo/client';
 import { useMutation, useSuspenseQuery } from '@apollo/client/react';
 import {
   AlertCircle,
@@ -24,12 +25,7 @@ import { useFormatter, useTranslations } from 'next-intl';
 import { Suspense, useCallback, useState, useTransition } from 'react';
 import { CommentThread } from '@/components/forum/comment-thread';
 import { ForumBackground } from '@/components/forum/forum-background';
-import {
-  type ForumPostDetail,
-  getInitials,
-  getPostHue,
-  getTierFromRole,
-} from '@/components/forum/forum-shared';
+import { getInitials, getPostHue, getTierFromRole } from '@/components/forum/forum-shared';
 import { TagPill } from '@/components/forum/post-card';
 import { UpvoteButton } from '@/components/forum/upvote-button';
 import { Badge } from '@/components/ui/badge';
@@ -135,21 +131,19 @@ export function PostDetailClient({ id }: PostDetailClientProps) {
 function PostDetailContent({ id }: PostDetailClientProps) {
   const t = useTranslations('forum');
   const tAuth = useTranslations('auth');
+  const tCommon = useTranslations('common');
   const format = useFormatter();
   const prefersReduced = useReducedMotion();
   const router = useRouter();
   const { status: authStatus } = useSession();
 
-  const { data, error, refetch } = useSuspenseQuery<{ forumPost: ForumPostDetail | null }>(
-    FORUM_POST_QUERY,
-    {
-      variables: { id },
-      fetchPolicy: 'cache-and-network',
-      errorPolicy: 'all',
-    },
-  );
+  const { data, error, refetch } = useSuspenseQuery(FORUM_POST_QUERY, {
+    variables: { id },
+    fetchPolicy: 'cache-and-network',
+    errorPolicy: 'all',
+  });
 
-  const post: ForumPostDetail | null = data?.forumPost ?? null;
+  const post = data?.forumPost ?? null;
   const postAuthor = useFragment(UserSummaryFragmentDoc, post?.user);
 
   // Wrap refetches in a transition: useSuspenseQuery's refetch() re-suspends
@@ -159,26 +153,35 @@ function PostDetailContent({ id }: PostDetailClientProps) {
 
   // New comment form state
   const [commentContent, setCommentContent] = useState('');
-  const [createComment, { loading: submitting }] = useMutation(CREATE_COMMENT_MUTATION, {
-    onCompleted() {
+  const [commentFailed, setCommentFailed] = useState(false);
+  const [createComment, { loading: submitting }] = useMutation(CREATE_COMMENT_MUTATION);
+
+  // The client runs mutations with errorPolicy 'all': GraphQL and transport errors both
+  // resolve with `result.error`; the catch covers anything that still throws.
+  const handleSubmitComment = useCallback(async () => {
+    if (!commentContent.trim()) return;
+    setCommentFailed(false);
+    try {
+      const result = await createComment({
+        variables: {
+          input: {
+            postId: id,
+            content: commentContent.trim(),
+          },
+        },
+      });
+      if (result.error) {
+        setCommentFailed(true);
+        return;
+      }
       setCommentContent('');
       startTransition(() => {
         refetch();
       });
-    },
-  });
-
-  const handleSubmitComment = useCallback(() => {
-    if (!commentContent.trim()) return;
-    createComment({
-      variables: {
-        input: {
-          postId: id,
-          content: commentContent.trim(),
-        },
-      },
-    });
-  }, [createComment, id, commentContent]);
+    } catch {
+      setCommentFailed(true);
+    }
+  }, [createComment, id, commentContent, refetch]);
 
   const handleCommentAdded = useCallback(() => {
     startTransition(() => {
@@ -186,13 +189,66 @@ function PostDetailContent({ id }: PostDetailClientProps) {
     });
   }, [refetch]);
 
+  const authorBody = post ? (
+    <>
+      <div
+        className={cn(
+          'flex size-12 shrink-0 items-center justify-center rounded-full font-bold text-sm',
+          'bg-linear-to-br/oklab from-indigo-500/30 to-purple-500/30 border border-indigo-500/30',
+        )}
+      >
+        {postAuthor?.image ? (
+          /* biome-ignore lint/performance/noImgElement: external OAuth avatar URL with unpredictable domain */
+          <img
+            src={postAuthor.image}
+            alt={postAuthor?.name ?? t('anonymous')}
+            className="size-full rounded-full object-cover"
+          />
+        ) : (
+          <span className="text-indigo-300">{getInitials(postAuthor?.name)}</span>
+        )}
+      </div>
+      <div>
+        <div className="flex items-center gap-1.5">
+          <span className="text-sm font-semibold text-foreground group-hover/author:text-indigo-400 transition-colors">
+            {postAuthor?.name ?? t('anonymous')}
+          </span>
+          {(() => {
+            const tier = getTierFromRole(post.user.role);
+            const TIcon = tier.icon;
+            return TIcon ? <TIcon className={cn('size-3.5', tier.color)} /> : null;
+          })()}
+        </div>
+        <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+          {post.user.bio && <span className="truncate max-w-48">{post.user.bio}</span>}
+          <span>
+            {t('joined', {
+              date: format.dateTime(new Date(post.user.createdAt), {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+              }),
+            })}
+          </span>
+        </div>
+      </div>
+    </>
+  ) : null;
+
+  // The API answers a missing or deleted post with a NOT_FOUND GraphQL error, never null.
+  const postMissing =
+    !post &&
+    (!error ||
+      (CombinedGraphQLErrors.is(error) &&
+        error.errors.some((e) => e.extensions?.['code'] === 'NOT_FOUND')));
+
   // Hue for this post
   const hue = getPostHue(id);
 
   return (
     <>
-      {/* Post not found (loaded but null) */}
-      {!error && !post && (
+      {/* Post not found: null data or a NOT_FOUND GraphQL error */}
+      {postMissing && (
         <div className="rounded-2xl border border-destructive/30 p-6 bg-destructive/10 backdrop-blur-md text-center">
           <AlertCircle className="size-10 mx-auto text-destructive mb-3" />
           <p className="text-sm text-destructive">{t('postNotFound')}</p>
@@ -203,15 +259,27 @@ function PostDetailContent({ id }: PostDetailClientProps) {
         </div>
       )}
 
-      {/* Network / GraphQL error */}
-      {error && !post && (
+      {/* Network or other GraphQL error */}
+      {error && !post && !postMissing && (
         <div className="rounded-2xl border border-destructive/30 p-6 bg-destructive/10 backdrop-blur-md text-center">
           <AlertCircle className="size-10 mx-auto text-destructive mb-3" />
-          <p className="text-sm text-destructive">{t('postNotFound')}</p>
-          <p className="text-xs text-muted-foreground mt-1">{t('postNotFoundHint')}</p>
-          <Button variant="outline" className="mt-4" onClick={() => router.push('/forum')}>
-            {t('backToForum')}
-          </Button>
+          <p className="text-sm text-destructive">{t('postLoadError')}</p>
+          <p className="text-xs text-muted-foreground mt-1">{t('loadErrorHint')}</p>
+          <div className="mt-4 flex items-center justify-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() =>
+                startTransition(() => {
+                  refetch();
+                })
+              }
+            >
+              {tCommon('retry')}
+            </Button>
+            <Button variant="ghost" onClick={() => router.push('/forum')}>
+              {t('backToForum')}
+            </Button>
+          </div>
         </div>
       )}
 
@@ -317,52 +385,16 @@ function PostDetailContent({ id }: PostDetailClientProps) {
 
             {/* Author section */}
             <div className="pt-4 border-t border-border/30">
-              <Link
-                href={`/forum/user/${postAuthor?.id ?? ''}`}
-                className="inline-flex items-center gap-3 group/author focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring rounded-lg p-1 -m-1"
-              >
-                <div
-                  className={cn(
-                    'flex size-12 shrink-0 items-center justify-center rounded-full font-bold text-sm',
-                    'bg-linear-to-br/oklab from-indigo-500/30 to-purple-500/30 border border-indigo-500/30',
-                  )}
+              {postAuthor?.id ? (
+                <Link
+                  href={`/forum/user/${postAuthor.id}`}
+                  className="inline-flex items-center gap-3 group/author focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring rounded-lg p-1 -m-1"
                 >
-                  {postAuthor?.image ? (
-                    /* biome-ignore lint/performance/noImgElement: external OAuth avatar URL with unpredictable domain */
-                    <img
-                      src={postAuthor.image}
-                      alt={postAuthor?.name ?? t('anonymous')}
-                      className="size-full rounded-full object-cover"
-                    />
-                  ) : (
-                    <span className="text-indigo-300">{getInitials(postAuthor?.name)}</span>
-                  )}
-                </div>
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-semibold text-foreground group-hover/author:text-indigo-400 transition-colors">
-                      {postAuthor?.name ?? t('anonymous')}
-                    </span>
-                    {(() => {
-                      const tier = getTierFromRole(post.user.role);
-                      const TIcon = tier.icon;
-                      return TIcon ? <TIcon className={cn('size-3.5', tier.color)} /> : null;
-                    })()}
-                  </div>
-                  <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
-                    {post.user.bio && <span className="truncate max-w-48">{post.user.bio}</span>}
-                    <span>
-                      {t('joined', {
-                        date: format.dateTime(new Date(post.user.createdAt), {
-                          year: 'numeric',
-                          month: 'long',
-                          day: 'numeric',
-                        }),
-                      })}
-                    </span>
-                  </div>
-                </div>
-              </Link>
+                  {authorBody}
+                </Link>
+              ) : (
+                <div className="inline-flex items-center gap-3 p-1 -m-1">{authorBody}</div>
+              )}
             </div>
           </article>
 
@@ -379,6 +411,7 @@ function PostDetailContent({ id }: PostDetailClientProps) {
               <CommentThread
                 comments={post.comments}
                 postId={post.id}
+                isClosed={post.isClosed}
                 onCommentAdded={handleCommentAdded}
               />
             )}
@@ -399,11 +432,21 @@ function PostDetailContent({ id }: PostDetailClientProps) {
                   <>
                     <Textarea
                       value={commentContent}
-                      onChange={(e) => setCommentContent(e.target.value)}
+                      onChange={(e) => {
+                        setCommentContent(e.target.value);
+                        setCommentFailed(false);
+                      }}
+                      aria-invalid={commentFailed}
+                      aria-describedby={commentFailed ? 'comment-error' : undefined}
                       placeholder={t('commentPlaceholder')}
                       className="bg-card/50 backdrop-blur-md border-border min-h-[80px]"
                       rows={3}
                     />
+                    {commentFailed && (
+                      <p id="comment-error" role="alert" className="text-xs text-destructive">
+                        {t('commentError')}
+                      </p>
+                    )}
                     <div className="flex justify-end">
                       <Button
                         onClick={handleSubmitComment}

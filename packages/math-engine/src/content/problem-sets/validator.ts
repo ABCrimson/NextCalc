@@ -124,7 +124,7 @@ export function validateProblem(problem: Problem): ValidationResult {
       });
     }
 
-    if (!problem.solution.steps && !problem.solution.explanation) {
+    if (!problem.solution.steps?.length && !problem.solution.explanation) {
       warnings.push({
         type: 'warning',
         message: 'Solution should have steps or explanation',

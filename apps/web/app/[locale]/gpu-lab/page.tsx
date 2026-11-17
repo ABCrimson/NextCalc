@@ -140,7 +140,7 @@ function GalleryCard({
       {/* Footer: author · views · updated */}
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="truncate">{byLabel(user.name ?? '—')}</span>
-        <span className="flex items-center gap-3 flex-shrink-0">
+        <span className="flex items-center gap-3 shrink-0">
           <span className="flex items-center gap-1" title={viewsAria}>
             <Eye className="size-3" aria-hidden="true" />
             <span aria-hidden="true">{viewsCount}</span>

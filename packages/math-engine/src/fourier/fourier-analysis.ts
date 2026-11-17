@@ -21,9 +21,11 @@
  */
 
 /**
- * Complex number representation
+ * Complex sample as a plain `{ real, imag }` pair (the element type of the
+ * DFT/magnitude/phase helpers; distinct from the `Complex` class of the
+ * complex-number module).
  */
-export interface Complex {
+export interface ComplexSample {
   /** Real part */
   readonly real: number;
   /** Imaginary part */
@@ -136,7 +138,7 @@ export function fft(signal: number[], sampleRate = 1.0): FFTResult {
   const paddedSignal = [...signal, ...Array(n - signal.length).fill(0)];
 
   // Convert to complex numbers
-  const complexSignal: Complex[] = paddedSignal.map((x) => ({ real: x, imag: 0 }));
+  const complexSignal: ComplexSample[] = paddedSignal.map((x) => ({ real: x, imag: 0 }));
 
   // Perform FFT
   const result = fftComplex(complexSignal);
@@ -161,47 +163,186 @@ export function fft(signal: number[], sampleRate = 1.0): FFTResult {
 }
 
 /**
- * Iterative Cooley-Tukey FFT core operating directly on Float64Array
- * real/imaginary parts (bit-reversal permutation + butterfly computation).
+ * FFT core operating directly on Float64Array real/imaginary parts.
+ *
+ * Returns the exact length-N DFT for any N: power-of-two lengths run the
+ * iterative radix-2 Cooley-Tukey kernel, other lengths run Bluestein's
+ * chirp-z algorithm on top of it (still O(N log N)).
  *
  * This is the typed-array-in/out fast path: it never boxes samples into
  * {real, imag} Complex objects, so callers that only need the raw
  * coefficients (e.g. powerSpectralDensity, autocorrelation) can skip that
- * allocation entirely. `fftComplex` below is a thin Complex[] wrapper
- * around this core for the public Complex[]-based API.
+ * allocation entirely. `fftComplex` below is a thin ComplexSample[] wrapper
+ * around this core for the public ComplexSample[]-based API.
  *
- * @param reIn - Real parts of the input sequence (length must be a power of 2)
+ * @param reIn - Real parts of the input sequence
  * @param imIn - Imaginary parts of the input sequence (same length as reIn)
  * @returns Real and imaginary parts of the transformed sequence
  */
 function fftTyped(reIn: Float64Array, imIn: Float64Array): { re: Float64Array; im: Float64Array } {
   const n = reIn.length;
   if (n <= 1) return { re: reIn, im: imIn };
+  return (n & (n - 1)) === 0 ? fftRadix2(reIn, imIn) : fftBluestein(reIn, imIn);
+}
 
+/**
+ * Bluestein (chirp-z) DFT for arbitrary length N.
+ *
+ * Uses nk = (n² + k² - (k - n)²) / 2 to rewrite the DFT as a convolution:
+ * X_k = c̄_k · Σ_n (x_n c̄_n) c_{k-n} with the chirp c_n = e^{iπn²/N}. The
+ * convolution runs as a cyclic convolution of length M = 2^⌈log₂(2N-1)⌉
+ * through the radix-2 kernel.
+ *
+ * @param reIn - Real parts of the input sequence (any length N ≥ 2)
+ * @param imIn - Imaginary parts of the input sequence (same length as reIn)
+ * @returns Real and imaginary parts of the length-N DFT
+ */
+function fftBluestein(
+  reIn: Float64Array,
+  imIn: Float64Array,
+): { re: Float64Array; im: Float64Array } {
+  const n = reIn.length;
+  const m = nextPowerOfTwo(2 * n - 1);
+
+  // Chirp c_j = e^{iπ j²/N}; j² is reduced mod 2N so the angle stays small and exact.
+  const chirpRe = new Float64Array(n);
+  const chirpIm = new Float64Array(n);
+  for (let j = 0; j < n; j++) {
+    const angle = (Math.PI * ((j * j) % (2 * n))) / n;
+    chirpRe[j] = Math.cos(angle);
+    chirpIm[j] = Math.sin(angle);
+  }
+
+  // a_j = x_j · conj(c_j), zero-padded to M
+  const aRe = new Float64Array(m);
+  const aIm = new Float64Array(m);
+  for (let j = 0; j < n; j++) {
+    const xr = reIn[j]!;
+    const xi = imIn[j]!;
+    const cr = chirpRe[j]!;
+    const ci = chirpIm[j]!;
+    aRe[j] = xr * cr + xi * ci;
+    aIm[j] = xi * cr - xr * ci;
+  }
+
+  // b_j = c_j for j in (-N, N), laid out cyclically in length M
+  const bRe = new Float64Array(m);
+  const bIm = new Float64Array(m);
+  bRe[0] = chirpRe[0]!;
+  bIm[0] = chirpIm[0]!;
+  for (let j = 1; j < n; j++) {
+    bRe[j] = bRe[m - j] = chirpRe[j]!;
+    bIm[j] = bIm[m - j] = chirpIm[j]!;
+  }
+
+  // Cyclic convolution: IFFT(FFT(a) · FFT(b)), with IFFT(Y) = conj(FFT(conj(Y))) / M
+  const fa = fftRadix2(aRe, aIm);
+  const fb = fftRadix2(bRe, bIm);
+  const prodRe = new Float64Array(m);
+  const prodIm = new Float64Array(m);
+  for (let j = 0; j < m; j++) {
+    const ar = fa.re[j]!;
+    const ai = fa.im[j]!;
+    const br = fb.re[j]!;
+    const bi = fb.im[j]!;
+    prodRe[j] = ar * br - ai * bi;
+    prodIm[j] = -(ar * bi + ai * br);
+  }
+  const conv = fftRadix2(prodRe, prodIm);
+
+  // X_k = conj(c_k) · conv_k, where conv_k = conj(conv.re + i·conv.im) / M
+  const re = new Float64Array(n);
+  const im = new Float64Array(n);
+  for (let k = 0; k < n; k++) {
+    const vr = conv.re[k]! / m;
+    const vi = -conv.im[k]! / m;
+    const cr = chirpRe[k]!;
+    const ci = chirpIm[k]!;
+    re[k] = vr * cr + vi * ci;
+    im[k] = vi * cr - vr * ci;
+  }
+
+  return { re, im };
+}
+
+/**
+ * Precomputed radix-2 plan for one transform length: the bit-reversal
+ * permutation and the twiddle factors W_n^k = e^(-2πik/n) for k < n/2.
+ */
+interface Radix2Plan {
+  readonly rev: Uint32Array;
+  readonly cos: Float64Array;
+  readonly sin: Float64Array;
+}
+
+/** Plans cached by transform length; oldest entry is evicted past the cap. */
+const RADIX2_PLAN_CACHE_LIMIT = 16;
+const radix2Plans = new Map<number, Radix2Plan>();
+
+function getRadix2Plan(n: number): Radix2Plan {
+  const cached = radix2Plans.get(n);
+  if (cached) return cached;
+
+  // Incremental bit reversal: rev[i] = rev[i >> 1] >> 1 with the low bit of i moved to the top.
+  const bits = Math.log2(n) | 0;
+  const rev = new Uint32Array(n);
+  for (let i = 1; i < n; i++) {
+    rev[i] = (rev[i >> 1]! >> 1) | ((i & 1) << (bits - 1));
+  }
+
+  const half = n / 2;
+  const cos = new Float64Array(half);
+  const sin = new Float64Array(half);
+  for (let k = 0; k < half; k++) {
+    const angle = (-2 * Math.PI * k) / n;
+    cos[k] = Math.cos(angle);
+    sin[k] = Math.sin(angle);
+  }
+
+  const plan: Radix2Plan = { rev, cos, sin };
+  if (radix2Plans.size >= RADIX2_PLAN_CACHE_LIMIT) {
+    const oldest = radix2Plans.keys().next().value;
+    if (oldest !== undefined) radix2Plans.delete(oldest);
+  }
+  radix2Plans.set(n, plan);
+  return plan;
+}
+
+/**
+ * Iterative radix-2 Cooley-Tukey kernel (cached bit-reversal permutation +
+ * table-driven butterfly computation).
+ *
+ * @param reIn - Real parts of the input sequence (length must be a power of 2)
+ * @param imIn - Imaginary parts of the input sequence (same length as reIn)
+ * @returns Real and imaginary parts of the transformed sequence
+ */
+function fftRadix2(reIn: Float64Array, imIn: Float64Array): { re: Float64Array; im: Float64Array } {
+  const n = reIn.length;
+  if (n <= 1) return { re: reIn, im: imIn };
+  if ((n & (n - 1)) !== 0) {
+    throw new RangeError(`Radix-2 FFT requires a power-of-two length, got ${n}`);
+  }
+
+  const { rev, cos, sin } = getRadix2Plan(n);
   const re = new Float64Array(n);
   const im = new Float64Array(n);
 
-  // Bit-reversal permutation
-  const bits = Math.log2(n) | 0;
+  // Bit-reversal permutation from the cached table
   for (let i = 0; i < n; i++) {
-    let rev = 0;
-    for (let b = 0; b < bits; b++) {
-      rev = (rev << 1) | ((i >> b) & 1);
-    }
-    re[rev] = reIn[i]!;
-    im[rev] = imIn[i]!;
+    const r = rev[i]!;
+    re[r] = reIn[i]!;
+    im[r] = imIn[i]!;
   }
 
-  // Butterfly computation
+  // Butterfly computation with table-driven twiddles W_size^k = W_n^(k·n/size)
   for (let size = 2; size <= n; size *= 2) {
     const halfSize = size / 2;
-    const angleStep = (-2 * Math.PI) / size;
+    const stride = n / size;
 
     for (let start = 0; start < n; start += size) {
       for (let k = 0; k < halfSize; k++) {
-        const angle = angleStep * k;
-        const twRe = Math.cos(angle);
-        const twIm = Math.sin(angle);
+        const twRe = cos[k * stride]!;
+        const twIm = sin[k * stride]!;
 
         const evenIdx = start + k;
         const oddIdx = start + k + halfSize;
@@ -223,7 +364,7 @@ function fftTyped(reIn: Float64Array, imIn: Float64Array): { re: Float64Array; i
 
 /**
  * Real-signal fast path: zero-pads a real signal to the next power of two
- * and runs the typed-array FFT core directly, skipping the Complex[]
+ * and runs the typed-array FFT core directly, skipping the ComplexSample[]
  * boxing that `fft()`/`fftComplex()` do for their public API.
  *
  * @param signal - Real-valued input signal
@@ -243,14 +384,13 @@ function fftRealTyped(signal: number[]): { re: Float64Array; im: Float64Array } 
 /**
  * FFT implementation for complex input
  *
- * Iterative Cooley-Tukey FFT using bit-reversal permutation and butterfly
- * computation. Thin Complex[]-boxing wrapper around the typed-array core
- * (`fftTyped`) to preserve the public Complex[] API.
+ * Exact length-N DFT of `x` (any N). Thin ComplexSample[]-boxing wrapper around
+ * the typed-array core (`fftTyped`) to preserve the public ComplexSample[] API.
  *
  * @param x - Complex input sequence
  * @returns Complex output sequence
  */
-function fftComplex(x: Complex[]): Complex[] {
+function fftComplex(x: ComplexSample[]): ComplexSample[] {
   const n = x.length;
   if (n <= 1) return x;
 
@@ -265,7 +405,7 @@ function fftComplex(x: Complex[]): Complex[] {
   const { re, im } = fftTyped(reIn, imIn);
 
   // Convert back to Complex array
-  const result: Complex[] = Array(n);
+  const result: ComplexSample[] = Array(n);
   for (let i = 0; i < n; i++) {
     result[i] = { real: re[i]!, imag: im[i]! };
   }
@@ -277,7 +417,8 @@ function fftComplex(x: Complex[]): Complex[] {
  * Inverse Fast Fourier Transform
  *
  * Converts frequency domain representation back to time domain.
- * Uses the relationship: IFFT(X) = conj(FFT(conj(X))) / N
+ * Uses the relationship: IFFT(X) = conj(FFT(conj(X))) / N. Any length N is
+ * accepted: the result is the exact length-N inverse DFT (real part).
  *
  * Time Complexity: O(n log n)
  *
@@ -299,7 +440,7 @@ export function ifft(real: number[], imag: number[]): number[] {
   const n = real.length;
 
   // Create complex conjugate
-  const conjugate: Complex[] = real.map((r, i) => ({
+  const conjugate: ComplexSample[] = real.map((r, i) => ({
     real: r,
     imag: -(imag[i] ?? 0),
   }));
@@ -330,9 +471,9 @@ export function ifft(real: number[], imag: number[]): number[] {
  * const signal = [1, 0, -1, 0];
  * const spectrum = dft(signal);
  */
-export function dft(signal: number[]): Complex[] {
+export function dft(signal: number[]): ComplexSample[] {
   const n = signal.length;
-  const result: Complex[] = Array(n);
+  const result: ComplexSample[] = Array(n);
 
   for (let k = 0; k < n; k++) {
     let real = 0;
@@ -356,7 +497,7 @@ export function dft(signal: number[]): Complex[] {
  * @param spectrum - Complex frequency domain data
  * @returns Time domain signal
  */
-export function idft(spectrum: Complex[]): number[] {
+export function idft(spectrum: ComplexSample[]): number[] {
   const n = spectrum.length;
   const result: number[] = Array(n);
 
@@ -486,15 +627,21 @@ export function fourierSeries(
  *
  * @param signal - Input signal
  * @param windowType - Type of window function
+ * @param symmetric - `true` (default) for the symmetric form (denominator N-1, for
+ *   filter design); `false` for the periodic form (denominator N, for spectral analysis)
  * @returns Windowed signal
  *
  * @example
  * const windowed = applyWindow(signal, 'hamming');
  * const spectrum = fft(windowed);
  */
-export function applyWindow(signal: number[], windowType: WindowFunction = 'hann'): number[] {
+export function applyWindow(
+  signal: number[],
+  windowType: WindowFunction = 'hann',
+  symmetric = true,
+): number[] {
   const n = signal.length;
-  const window = generateWindow(n, windowType);
+  const window = generateWindow(n, windowType, symmetric);
 
   return signal.map((value, i) => value * (window[i] ?? 1));
 }
@@ -504,10 +651,14 @@ export function applyWindow(signal: number[], windowType: WindowFunction = 'hann
  *
  * @param n - Window length
  * @param windowType - Type of window
- * @returns Window coefficients
+ * @param symmetric - Symmetric (denominator N-1) or periodic (denominator N) form
+ * @returns Window coefficients; a window of length 1 is `[1]`
  */
-function generateWindow(n: number, windowType: WindowFunction): number[] {
+function generateWindow(n: number, windowType: WindowFunction, symmetric: boolean): number[] {
+  if (n <= 1) return Array<number>(Math.max(n, 0)).fill(1);
+
   const window: number[] = Array(n);
+  const denom = symmetric ? n - 1 : n;
 
   for (let i = 0; i < n; i++) {
     switch (windowType) {
@@ -516,22 +667,22 @@ function generateWindow(n: number, windowType: WindowFunction): number[] {
         break;
 
       case 'hamming':
-        window[i] = 0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (n - 1));
+        window[i] = 0.54 - 0.46 * Math.cos((2 * Math.PI * i) / denom);
         break;
 
       case 'hann':
-        window[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (n - 1)));
+        window[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / denom));
         break;
 
       case 'blackman':
         window[i] =
           0.42 -
-          0.5 * Math.cos((2 * Math.PI * i) / (n - 1)) +
-          0.08 * Math.cos((4 * Math.PI * i) / (n - 1));
+          0.5 * Math.cos((2 * Math.PI * i) / denom) +
+          0.08 * Math.cos((4 * Math.PI * i) / denom);
         break;
 
       case 'bartlett':
-        window[i] = 1 - Math.abs((2 * i) / (n - 1) - 1);
+        window[i] = 1 - Math.abs((2 * i) / denom - 1);
         break;
 
       default:
@@ -552,7 +703,7 @@ function generateWindow(n: number, windowType: WindowFunction): number[] {
  *
  * @param signal - Input signal
  * @param sampleRate - Sample rate in Hz
- * @param windowType - Window function to apply
+ * @param windowType - Window function to apply (periodic form)
  * @returns Power spectral density
  *
  * @example
@@ -564,12 +715,12 @@ export function powerSpectralDensity(
   sampleRate = 1.0,
   windowType: WindowFunction = 'hann',
 ): PowerSpectralDensity {
-  // Apply window
-  const windowed = applyWindow(signal, windowType);
+  // Apply the periodic window form (denominator N), the correct one for spectral estimation
+  const windowed = applyWindow(signal, windowType, false);
 
-  // Compute FFT via the typed-array fast path (skips Complex[] boxing —
+  // Compute FFT via the typed-array fast path (skips ComplexSample[] boxing —
   // this function only needs |X[k]|² and the frequency bins, not the
-  // full magnitude/phase Complex[] result that fft() builds).
+  // full magnitude/phase ComplexSample[] result that fft() builds).
   const { re, im } = fftRealTyped(windowed);
   const n = re.length;
 
@@ -656,14 +807,14 @@ function nextPowerOfTwo(n: number): number {
 /**
  * Compute magnitude spectrum from complex values
  */
-export function magnitude(complex: Complex[]): number[] {
+export function magnitude(complex: ComplexSample[]): number[] {
   return complex.map((c) => Math.sqrt(c.real * c.real + c.imag * c.imag));
 }
 
 /**
  * Compute phase spectrum from complex values
  */
-export function phase(complex: Complex[]): number[] {
+export function phase(complex: ComplexSample[]): number[] {
   return complex.map((c) => Math.atan2(c.imag, c.real));
 }
 
@@ -692,17 +843,25 @@ export function zeroPad(signal: number[], length: number): number[] {
 }
 
 /**
- * Compute autocorrelation using FFT
+ * Compute the linear autocorrelation using FFT
  *
- * R[k] = Σ x[n] * x[n+k]
+ * R[k] = Σ x[n] * x[n+k] for lags k = 0 … N-1 (N = signal length). The signal is
+ * zero-padded to a power of two ≥ 2N-1 so the circular correlation computed by the
+ * FFT has no wrap-around terms.
  *
  * @param signal - Input signal
- * @returns Autocorrelation sequence
+ * @returns Autocorrelation sequence of length N
  */
 export function autocorrelation(signal: number[]): number[] {
-  // Compute FFT via the typed-array fast path (skips Complex[] boxing)
-  const { re, im } = fftRealTyped(signal);
-  const n = re.length;
+  const len = signal.length;
+  if (len === 0) return [];
+
+  const n = nextPowerOfTwo(2 * len - 1);
+  const reIn = new Float64Array(n);
+  for (let i = 0; i < len; i++) {
+    reIn[i] = signal[i]!;
+  }
+  const { re, im } = fftTyped(reIn, new Float64Array(n));
 
   // Compute power spectrum |X[k]|² (as a real-valued signal, imag = 0)
   const powerRe = new Float64Array(n);
@@ -715,8 +874,8 @@ export function autocorrelation(signal: number[]): number[] {
   // Equivalent to ifft(power, zeros): IFFT(X) = conj(FFT(conj(X)))/N, and
   // since the imaginary part is zero, conj(X) === X here.
   const { re: outRe } = fftTyped(powerRe, powerIm);
-  const result = new Array<number>(n);
-  for (let k = 0; k < n; k++) {
+  const result = new Array<number>(len);
+  for (let k = 0; k < len; k++) {
     result[k] = outRe[k]! / n;
   }
   return result;

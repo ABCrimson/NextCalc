@@ -25,6 +25,7 @@ import { signIn as nextAuthSignIn } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
 import { type ComponentType, Suspense, useEffect, useState } from 'react';
 import { Link } from '@/i18n/navigation';
+import { safeCallbackUrl } from '@/lib/auth/safe-callback';
 import { cn } from '@/lib/utils';
 
 // Brand marks. Lucide 1.x removed brand icons (Github, Chrome, …), so the
@@ -125,9 +126,9 @@ export default function SignInPage() {
 function SignInContent() {
   const t = useTranslations('auth');
   const searchParams = useSearchParams();
-  const rawCallback = searchParams.get('callbackUrl') ?? '/';
-  const callbackUrl =
-    rawCallback.startsWith('/') && !rawCallback.startsWith('//') ? rawCallback : '/';
+  // Every in-app sender passes a relative path, so no origin is given: the
+  // result is then the same on the server and the client render.
+  const callbackUrl = safeCallbackUrl(searchParams.get('callbackUrl'));
   const errorCode = searchParams.get('error');
   const errorKey = resolveErrorKey(errorCode);
   const errorMessage = errorKey ? t(errorKey) : null;
@@ -158,7 +159,7 @@ function SignInContent() {
     try {
       // Use NextAuth's built-in signIn which handles CSRF, redirect URL
       // construction, and provider validation automatically.
-      await nextAuthSignIn(providerId, { callbackUrl });
+      await nextAuthSignIn(providerId, { redirectTo: callbackUrl });
     } catch {
       setLoadingProvider(null);
       setRedirectError(t('error.redirectFailed'));
@@ -270,13 +271,6 @@ function SignInContent() {
             {t('continueWithout')}
           </NextLink>
         </div>
-
-        {/* Legal */}
-        <p className="text-center text-xs text-muted-foreground/70">
-          {t('legalPrefix')} <span className="text-muted-foreground">{t('termsOfService')}</span>
-          {' & '}
-          <span className="text-muted-foreground">{t('privacyPolicy')}</span>.
-        </p>
       </div>
     </main>
   );

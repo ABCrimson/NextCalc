@@ -423,43 +423,28 @@ export class ChainRule implements InferenceRule {
     return this.orderChain(premises) !== null;
   }
 
+  /** Orders the implications into a chain, trying every premise as the head. */
   private orderChain(premises: Formula[]): Formula[] | null {
-    // Try to order implications into a chain
-    const remaining = [...premises];
-    const chain: Formula[] = [];
+    for (let head = 0; head < premises.length; head++) {
+      const remaining = premises.filter((_, i) => i !== head);
+      const chain: Formula[] = [premises[head]!];
 
-    // Start with any implication
-    const firstPremise = remaining.shift();
-    if (!firstPremise) return null;
-    chain.push(firstPremise);
-
-    while (remaining.length > 0) {
-      let found = false;
-
-      for (let i = 0; i < remaining.length; i++) {
+      while (remaining.length > 0) {
         const last = chain[chain.length - 1];
-        const candidate = remaining[i];
-
-        if (
-          last &&
-          candidate &&
-          last.type === 'binary' &&
-          candidate.type === 'binary' &&
-          formulasEqual(last.right, candidate.left)
-        ) {
-          chain.push(candidate);
-          remaining.splice(i, 1);
-          found = true;
-          break;
-        }
+        const next = remaining.findIndex(
+          (candidate) =>
+            last?.type === 'binary' &&
+            candidate.type === 'binary' &&
+            formulasEqual(last.right, candidate.left),
+        );
+        if (next === -1) break;
+        chain.push(...remaining.splice(next, 1));
       }
 
-      if (!found) {
-        return null;
-      }
+      if (remaining.length === 0) return chain;
     }
 
-    return chain;
+    return null;
   }
 }
 
@@ -544,6 +529,69 @@ function areComplementary(f1: Formula, f2: Formula): boolean {
 }
 
 /**
+ * Double Negation Elimination: From ¬¬A, infer A
+ */
+export class DoubleNegationElimination implements InferenceRule {
+  name = 'Double Negation Elimination';
+  description = 'From ¬¬A, infer A';
+
+  isApplicable(premises: Formula[]): boolean {
+    const formula = premises[0];
+    return premises.length === 1 && formula?.type === 'not' && formula.operand.type === 'not';
+  }
+
+  apply(premises: Formula[]): Formula[] {
+    const formula = premises[0];
+    if (premises.length !== 1 || formula?.type !== 'not' || formula.operand.type !== 'not') {
+      throw new Error('Double Negation Elimination not applicable');
+    }
+    return [formula.operand.operand];
+  }
+}
+
+/**
+ * Contraposition: From A → B, infer ¬B → ¬A
+ */
+export class Contrapositive implements InferenceRule {
+  name = 'Contrapositive';
+  description = 'From A → B, infer ¬B → ¬A';
+
+  isApplicable(premises: Formula[]): boolean {
+    const formula = premises[0];
+    return premises.length === 1 && formula?.type === 'binary' && formula.operator === 'IMPLIES';
+  }
+
+  apply(premises: Formula[]): Formula[] {
+    const formula = premises[0];
+    if (premises.length !== 1 || formula?.type !== 'binary' || formula.operator !== 'IMPLIES') {
+      throw new Error('Contrapositive not applicable');
+    }
+    return [implies(not(formula.right), not(formula.left))];
+  }
+}
+
+/**
+ * Biconditional Elimination: From A ↔ B, infer A → B and B → A
+ */
+export class BiconditionalElimination implements InferenceRule {
+  name = 'Biconditional Elimination';
+  description = 'From A ↔ B, infer A → B and B → A';
+
+  isApplicable(premises: Formula[]): boolean {
+    const formula = premises[0];
+    return premises.length === 1 && formula?.type === 'binary' && formula.operator === 'IFF';
+  }
+
+  apply(premises: Formula[]): Formula[] {
+    const formula = premises[0];
+    if (premises.length !== 1 || formula?.type !== 'binary' || formula.operator !== 'IFF') {
+      throw new Error('Biconditional Elimination not applicable');
+    }
+    return [implies(formula.left, formula.right), implies(formula.right, formula.left)];
+  }
+}
+
+/**
  * All available inference rules
  */
 export const INFERENCE_RULES = {
@@ -555,24 +603,33 @@ export const INFERENCE_RULES = {
   conjunctionElim: new ConjunctionElimination(),
   resolution: new Resolution(),
   chainRule: new ChainRule(),
+  doubleNegationElim: new DoubleNegationElimination(),
+  contrapositive: new Contrapositive(),
+  biconditionalElim: new BiconditionalElimination(),
 };
 
 /**
- * Try to apply any applicable inference rule
+ * The rule in `INFERENCE_RULES` with the given display name (e.g. 'Modus Ponens')
+ */
+export function findRuleByName(name: string): InferenceRule | undefined {
+  return Object.values(INFERENCE_RULES).find((rule) => rule.name === name);
+}
+
+/**
+ * Apply every applicable inference rule to the premises, in `INFERENCE_RULES` order
+ *
+ * Returns one `{ rule, conclusions }` entry per rule that applies; an empty list when none does.
  */
 export function applyAnyRule(
   premises: Formula[],
-): { rule: InferenceRule; conclusions: Formula[] } | null {
-  for (const rule of Object.values(INFERENCE_RULES)) {
-    if (rule.isApplicable(premises)) {
-      try {
-        const conclusions = rule.apply(premises);
-        return { rule, conclusions };
-      } catch {}
+): Array<{ rule: InferenceRule; conclusions: Formula[] }> {
+  return findApplicableRules(premises).flatMap((rule) => {
+    try {
+      return [{ rule, conclusions: rule.apply(premises) }];
+    } catch {
+      return [];
     }
-  }
-
-  return null;
+  });
 }
 
 /**

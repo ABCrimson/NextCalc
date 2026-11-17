@@ -48,19 +48,16 @@ describe('worksheet-store', () => {
       getStore().addCell('plot');
       const cells = getStore().worksheet.cells;
       const plotCell = cells[cells.length - 1]!;
-      expect(plotCell.kind).toBe('plot');
-      if (plotCell.kind === 'plot') {
-        expect(plotCell.expressions).toBe('sin(x)');
-        expect(plotCell.xMin).toBe(-10);
-        expect(plotCell.xMax).toBe(10);
-      }
+      expect(plotCell).toMatchObject({ kind: 'plot', expressions: 'sin(x)', xMin: -10, xMax: 10 });
     });
 
     it('inserts after a specific cell', () => {
-      const firstCellId = getStore().worksheet.cells[0]!.id;
-      getStore().addCell('text', firstCellId);
+      const firstId = getStore().worksheet.cells[0]!.id;
+      const secondId = getStore().addCell('math');
+      const thirdId = getStore().addCell('math');
+      const insertedId = getStore().addCell('text', firstId);
       const cells = getStore().worksheet.cells;
-      expect(cells).toHaveLength(2);
+      expect(cells.map((c) => c.id)).toEqual([firstId, insertedId, secondId, thirdId]);
       expect(cells[1]!.kind).toBe('text');
     });
 
@@ -149,11 +146,7 @@ describe('worksheet-store', () => {
       getStore().updateMathInput(cellId, 'new input');
 
       const cell = getStore().worksheet.cells[0]!;
-      if (cell.kind === 'math') {
-        expect(cell.status).toBe('idle');
-        expect(cell.result).toBeNull();
-        expect(cell.latex).toBeNull();
-      }
+      expect(cell).toMatchObject({ kind: 'math', status: 'idle', result: null, latex: null });
     });
 
     it('updates text cell content', () => {
@@ -174,12 +167,7 @@ describe('worksheet-store', () => {
       const plotId = getStore().addCell('plot');
       getStore().updatePlotViewport(plotId, { xMin: -5, xMax: 5, yMin: -2, yMax: 2 });
       const cell = getStore().worksheet.cells.find((c) => c.id === plotId);
-      if (cell?.kind === 'plot') {
-        expect(cell.xMin).toBe(-5);
-        expect(cell.xMax).toBe(5);
-        expect(cell.yMin).toBe(-2);
-        expect(cell.yMax).toBe(2);
-      }
+      expect(cell).toMatchObject({ kind: 'plot', xMin: -5, xMax: 5, yMin: -2, yMax: 2 });
     });
   });
 
@@ -197,12 +185,13 @@ describe('worksheet-store', () => {
       getStore().setMathResult(cellId, '42', '42', [{ name: 'x', value: 42 }]);
 
       const cell = getStore().worksheet.cells[0]!;
-      if (cell.kind === 'math') {
-        expect(cell.result).toBe('42');
-        expect(cell.latex).toBe('42');
-        expect(cell.status).toBe('success');
-        expect(cell.variables).toEqual([{ name: 'x', value: 42 }]);
-      }
+      expect(cell).toMatchObject({
+        kind: 'math',
+        result: '42',
+        latex: '42',
+        status: 'success',
+        variables: [{ name: 'x', value: 42 }],
+      });
     });
 
     it('sets math error', () => {
@@ -210,11 +199,12 @@ describe('worksheet-store', () => {
       getStore().setMathError(cellId, 'Division by zero');
 
       const cell = getStore().worksheet.cells[0]!;
-      if (cell.kind === 'math') {
-        expect(cell.status).toBe('error');
-        expect(cell.errorMessage).toBe('Division by zero');
-        expect(cell.result).toBeNull();
-      }
+      expect(cell).toMatchObject({
+        kind: 'math',
+        status: 'error',
+        errorMessage: 'Division by zero',
+        result: null,
+      });
     });
 
     it('sets plot status', () => {
@@ -222,10 +212,11 @@ describe('worksheet-store', () => {
       getStore().setPlotStatus(plotId, 'error', 'Invalid function');
 
       const cell = getStore().worksheet.cells.find((c) => c.id === plotId);
-      if (cell?.kind === 'plot') {
-        expect(cell.status).toBe('error');
-        expect(cell.errorMessage).toBe('Invalid function');
-      }
+      expect(cell).toMatchObject({
+        kind: 'plot',
+        status: 'error',
+        errorMessage: 'Invalid function',
+      });
     });
   });
 
@@ -297,6 +288,13 @@ describe('worksheet-store', () => {
       expect(getStore().worksheetId).toBe('ws-123');
       expect(getStore().version).toBe(5);
       expect(getStore().isDirty).toBe(false);
+    });
+
+    it('stores the cells it is given, including an empty list', () => {
+      // hydrate mirrors the server row verbatim; the "at least one cell" invariant
+      // belongs to deleteCell only.
+      getStore().hydrate({ worksheetId: 'ws-empty', title: 'Empty', cells: [], version: 1 });
+      expect(getStore().worksheet.cells).toEqual([]);
     });
   });
 

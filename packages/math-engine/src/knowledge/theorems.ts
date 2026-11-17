@@ -6,16 +6,40 @@
  * - Proof sketch
  * - Applications
  * - Historical context
+ * - Related theorems and prerequisite definitions (ids that resolve in this package)
+ * - Further concepts not covered here (free-text `seeAlso`)
  */
 
-import { MathTopic } from './definitions';
+import { type DefinitionId, MathTopic } from './definitions';
+
+/**
+ * Ids of every entry in {@link THEOREMS}; `related` is typed against this list, so a
+ * link to a missing theorem does not compile.
+ */
+export const THEOREM_IDS = [
+  'fundamental-theorem-calculus',
+  'mean-value-theorem',
+  'chain-rule',
+  'quadratic-formula',
+  'binomial-theorem',
+  'rank-nullity',
+  'spectral-theorem',
+  'fundamental-theorem-arithmetic',
+  'fermats-little-theorem',
+  'lagranges-theorem',
+  'heine-borel',
+  'intermediate-value-theorem',
+] as const;
+
+/** Id of an entry in {@link THEOREMS} */
+export type TheoremId = (typeof THEOREM_IDS)[number];
 
 /**
  * Mathematical theorem
  */
 export interface Theorem {
   /** Unique identifier */
-  readonly id: string;
+  readonly id: TheoremId;
   /** Theorem name */
   readonly name: string;
   /** Topic category */
@@ -30,10 +54,12 @@ export interface Theorem {
   readonly proofSketch: string;
   /** Practical applications */
   readonly applications: ReadonlyArray<string>;
-  /** Prerequisites */
-  readonly prerequisites: ReadonlyArray<string>;
-  /** Related theorems */
-  readonly related: ReadonlyArray<string>;
+  /** Definitions (from DEFINITIONS) to learn first */
+  readonly prerequisites: ReadonlyArray<DefinitionId>;
+  /** Related theorems in this database */
+  readonly related: ReadonlyArray<TheoremId>;
+  /** Further related concepts that have no entry here, as display text */
+  readonly seeAlso: ReadonlyArray<string>;
   /** Historical note */
   readonly history?: string;
   /** Importance level (1-5) */
@@ -66,8 +92,9 @@ export const THEOREMS: ReadonlyArray<Theorem> = [
       'Physics: work, energy calculations',
       'Differential equations',
     ],
-    prerequisites: ['derivative', 'integral', 'continuity'],
-    related: ['mean-value-theorem', 'integration-by-parts'],
+    related: ['mean-value-theorem'],
+    prerequisites: ['derivative', 'integral', 'continuous-function'],
+    seeAlso: ['integration by parts'],
     history:
       'Discovered independently by Newton and Leibniz in the 17th century, forming the foundation of calculus.',
     importance: 5,
@@ -89,8 +116,9 @@ export const THEOREMS: ReadonlyArray<Theorem> = [
       'Error estimation',
       'Proving other theorems',
     ],
-    prerequisites: ['derivative', 'continuity', 'rolles-theorem'],
-    related: ['rolles-theorem', 'fundamental-theorem-calculus'],
+    related: ['fundamental-theorem-calculus'],
+    prerequisites: ['derivative', 'continuous-function'],
+    seeAlso: ["Rolle's theorem"],
     importance: 4,
   },
   {
@@ -110,8 +138,9 @@ export const THEOREMS: ReadonlyArray<Theorem> = [
       'Related rates problems',
       'Neural networks (backpropagation)',
     ],
-    prerequisites: ['derivative', 'function-composition'],
-    related: ['product-rule', 'quotient-rule'],
+    related: [],
+    prerequisites: ['derivative'],
+    seeAlso: ['product rule', 'quotient rule', 'function composition'],
     importance: 5,
   },
 
@@ -132,8 +161,9 @@ export const THEOREMS: ReadonlyArray<Theorem> = [
       'Physics: projectile motion',
       'Optimization problems',
     ],
-    prerequisites: ['polynomial', 'square-root'],
-    related: ['discriminant', 'vietas-formulas'],
+    related: [],
+    prerequisites: ['polynomial'],
+    seeAlso: ['discriminant', "Vieta's formulas", 'square root'],
     history: 'Known to ancient Babylonians, formalized by Al-Khwarizmi in the 9th century.',
     importance: 5,
   },
@@ -153,8 +183,9 @@ export const THEOREMS: ReadonlyArray<Theorem> = [
       'Combinatorics',
       'Taylor series',
     ],
-    prerequisites: ['polynomial', 'factorial', 'combination'],
-    related: ['pascals-triangle', 'multinomial-theorem'],
+    related: [],
+    prerequisites: ['polynomial'],
+    seeAlso: ["Pascal's triangle", 'multinomial theorem', 'factorial', 'combination'],
     importance: 4,
   },
 
@@ -176,8 +207,9 @@ export const THEOREMS: ReadonlyArray<Theorem> = [
       'Data analysis (PCA)',
       'Computer graphics',
     ],
-    prerequisites: ['vector-space', 'linear-transformation', 'basis'],
-    related: ['dimension-theorem', 'isomorphism-theorems'],
+    related: [],
+    prerequisites: ['vector-space', 'basis'],
+    seeAlso: ['dimension theorem', 'isomorphism theorems', 'linear transformation'],
     importance: 4,
   },
   {
@@ -197,8 +229,9 @@ export const THEOREMS: ReadonlyArray<Theorem> = [
       'Optimization',
       'Differential equations',
     ],
+    related: [],
     prerequisites: ['eigenvalue', 'orthogonality', 'matrix'],
-    related: ['singular-value-decomposition', 'diagonalization'],
+    seeAlso: ['singular value decomposition', 'diagonalization'],
     importance: 5,
   },
 
@@ -220,8 +253,9 @@ export const THEOREMS: ReadonlyArray<Theorem> = [
       'GCD and LCM calculations',
       'Fraction simplification',
     ],
-    prerequisites: ['prime-number', 'divisibility'],
-    related: ['euclids-lemma', 'unique-factorization-domain'],
+    related: [],
+    prerequisites: ['prime-number'],
+    seeAlso: ["Euclid's lemma", 'unique factorization domain', 'divisibility'],
     importance: 5,
   },
   {
@@ -240,8 +274,9 @@ export const THEOREMS: ReadonlyArray<Theorem> = [
       'Modular exponentiation',
       'Number theory proofs',
     ],
+    related: [],
     prerequisites: ['prime-number', 'modular-arithmetic'],
-    related: ['eulers-theorem', 'chinese-remainder-theorem'],
+    seeAlso: ["Euler's theorem", 'Chinese remainder theorem'],
     importance: 4,
   },
 
@@ -257,8 +292,9 @@ export const THEOREMS: ReadonlyArray<Theorem> = [
     proofSketch:
       'Partition G into cosets of H. Show all cosets have the same size as H. Count elements.',
     applications: ['Group theory', 'Cryptography', 'Coding theory', 'Symmetry analysis'],
-    prerequisites: ['group', 'subgroup', 'coset'],
-    related: ['sylow-theorems', 'cauchy-theorem'],
+    related: [],
+    prerequisites: ['group'],
+    seeAlso: ['Sylow theorems', "Cauchy's theorem (groups)", 'subgroup', 'coset'],
     importance: 4,
   },
 
@@ -279,8 +315,9 @@ export const THEOREMS: ReadonlyArray<Theorem> = [
       'Functional analysis',
       'Differential equations',
     ],
-    prerequisites: ['topological-space', 'compactness', 'closed-set'],
-    related: ['bolzano-weierstrass', 'extreme-value-theorem'],
+    related: [],
+    prerequisites: ['topological-space'],
+    seeAlso: ['Bolzano–Weierstrass theorem', 'extreme value theorem', 'compactness', 'closed set'],
     importance: 4,
   },
 
@@ -302,8 +339,9 @@ export const THEOREMS: ReadonlyArray<Theorem> = [
       'Fixed point theorems',
       'Topology',
     ],
-    prerequisites: ['continuous-function', 'interval'],
-    related: ['extreme-value-theorem', 'mean-value-theorem'],
+    related: ['mean-value-theorem'],
+    prerequisites: ['continuous-function'],
+    seeAlso: ['extreme value theorem', 'interval'],
     importance: 4,
   },
 ];
@@ -355,5 +393,5 @@ export function getRelatedTheorems(id: string): ReadonlyArray<Theorem> {
   const thm = getTheorem(id);
   if (!thm) return [];
 
-  return THEOREMS.filter((t) => thm.related.includes(t.id) || t.related.includes(id));
+  return THEOREMS.filter((t) => thm.related.includes(t.id) || t.related.includes(thm.id));
 }

@@ -1,9 +1,8 @@
 'use client';
 
+import type { AngleMode } from '@nextcalc/types';
 import {
-  AlertCircle,
   Calculator,
-  CheckCircle2,
   Download,
   Keyboard,
   Monitor,
@@ -12,15 +11,14 @@ import {
   Settings,
   Sun,
   Trash2,
-  User,
 } from 'lucide-react';
 import { m } from 'motion/react';
 import { useTranslations } from 'next-intl';
+import { AlertDialog } from 'radix-ui';
 import type { ComponentType, ReactNode } from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -30,6 +28,13 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import {
+  useCalculatorAngleMode,
+  useCalculatorClearHistory,
+  useCalculatorDispatch,
+  useCalculatorHistory,
+  useCalculatorMode,
+} from '@/lib/stores/calculator-store';
 import { useSetThousandsSeparator, useThousandsSeparator } from '@/lib/stores/settings-store';
 import { cn } from '@/lib/utils';
 
@@ -38,20 +43,7 @@ import { cn } from '@/lib/utils';
 // ---------------------------------------------------------------------------
 
 type ThemeValue = 'dark' | 'light' | 'system';
-type AngleMode = 'deg' | 'rad';
 type ComputeMode = 'exact' | 'approximate';
-
-interface UserSettings {
-  username: string;
-  displayName: string;
-  theme: ThemeValue;
-  angleMode: AngleMode;
-  computeMode: ComputeMode;
-}
-
-interface SaveStatus {
-  type: 'idle' | 'saved' | 'error';
-}
 
 interface KeyboardShortcut {
   keys: string[];
@@ -62,16 +54,7 @@ interface KeyboardShortcut {
 // Constants
 // ---------------------------------------------------------------------------
 
-const SETTINGS_KEY = 'nextcalc-user-settings' as const;
-const HISTORY_STORAGE_KEY = 'calculator-storage' as const;
-
-const DEFAULT_SETTINGS: UserSettings = {
-  username: '',
-  displayName: '',
-  theme: 'system',
-  angleMode: 'deg',
-  computeMode: 'approximate',
-};
+const THEME_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 
 const KEYBOARD_SHORTCUTS: KeyboardShortcut[] = [
   { keys: ['Ctrl', 'K'], description: 'Open command palette' },
@@ -90,8 +73,22 @@ const KEYBOARD_SHORTCUTS: KeyboardShortcut[] = [
 // Theme helpers
 // ---------------------------------------------------------------------------
 
+/**
+ * Writes the `theme` cookie the root layout reads to pick `data-theme` on the
+ * server, or removes it for `system` so the layout script resolves the theme.
+ */
+function writeThemeCookie(theme: ThemeValue): void {
+  const attributes = `path=/;SameSite=Lax`;
+  // biome-ignore lint/suspicious/noDocumentCookie: synchronous write; the async Cookie Store API cannot finish before a following navigation
+  document.cookie =
+    theme === 'system'
+      ? `theme=;${attributes};max-age=0`
+      : `theme=${theme};${attributes};max-age=${THEME_COOKIE_MAX_AGE}`;
+}
+
 function applyTheme(theme: ThemeValue): void {
   const root = document.documentElement;
+  writeThemeCookie(theme);
   if (theme === 'system') {
     // Detect actual system preference and apply it
     localStorage.removeItem('theme');
@@ -106,26 +103,10 @@ function applyTheme(theme: ThemeValue): void {
   }
 }
 
-function loadSettings(): UserSettings {
-  if (typeof window === 'undefined') return DEFAULT_SETTINGS;
-  try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return DEFAULT_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<UserSettings>;
-    return {
-      username: parsed.username ?? DEFAULT_SETTINGS.username,
-      displayName: parsed.displayName ?? DEFAULT_SETTINGS.displayName,
-      theme: parsed.theme ?? DEFAULT_SETTINGS.theme,
-      angleMode: parsed.angleMode ?? DEFAULT_SETTINGS.angleMode,
-      computeMode: parsed.computeMode ?? DEFAULT_SETTINGS.computeMode,
-    };
-  } catch {
-    return DEFAULT_SETTINGS;
-  }
-}
-
-function saveSettings(settings: UserSettings): void {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+/** The theme last chosen here or in ThemeToggle (`localStorage.theme`); none means system. */
+function storedTheme(): ThemeValue {
+  const theme = localStorage.getItem('theme');
+  return theme === 'dark' || theme === 'light' ? theme : 'system';
 }
 
 // ---------------------------------------------------------------------------
@@ -212,6 +193,34 @@ function ThemeOption({
   );
 }
 
+/** Confirmation dialog for clearing the calculation history; mounted by the portal only while open. */
+function ClearHistoryDialogContent({ onConfirm }: { onConfirm: () => void }) {
+  const t = useTranslations('settings');
+  return (
+    <>
+      <AlertDialog.Overlay className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+      <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 grid w-full max-w-md -translate-x-1/2 -translate-y-1/2 gap-4 border border-border bg-background p-6 shadow-lg rounded-xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95">
+        <AlertDialog.Title className="text-lg font-semibold text-foreground">
+          {t('clearHistoryDialogTitle')}
+        </AlertDialog.Title>
+        <AlertDialog.Description className="text-sm text-muted-foreground">
+          {t('clearHistoryDialogDescription')}
+        </AlertDialog.Description>
+        <div className="flex justify-end gap-3 mt-2">
+          <AlertDialog.Cancel asChild>
+            <Button variant="outline">{t('clearHistoryCancel')}</Button>
+          </AlertDialog.Cancel>
+          <AlertDialog.Action asChild>
+            <Button variant="destructive" onClick={onConfirm}>
+              {t('clearHistory')}
+            </Button>
+          </AlertDialog.Action>
+        </div>
+      </AlertDialog.Content>
+    </>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
@@ -219,10 +228,11 @@ function ThemeOption({
 /**
  * Settings page for NextCalc Pro.
  *
- * Persists all settings to localStorage. Sections:
- *  - Profile (username, display name)
- *  - Appearance (theme)
- *  - Calculator defaults (angle mode, compute mode)
+ * Every control saves as it changes. Sections:
+ *  - Appearance (theme, stored in `localStorage.theme` like ThemeToggle)
+ *  - Calculator defaults (angle mode and compute mode, read and written
+ *    through the calculator store; thousands separator through the settings
+ *    store)
  *  - Data (export history JSON, clear history)
  *  - Keyboard shortcuts reference
  *
@@ -234,107 +244,40 @@ function ThemeOption({
  */
 export default function SettingsPage() {
   const t = useTranslations('settings');
-  const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
-  const [saveStatus, setSaveStatus] = useState<SaveStatus>({ type: 'idle' });
-  const [historyCount, setHistoryCount] = useState(0);
-  const [clearConfirm, setClearConfirm] = useState(false);
+  const [theme, setTheme] = useState<ThemeValue>('system');
   const thousandsSeparator = useThousandsSeparator();
   const setThousandsSeparator = useSetThousandsSeparator();
+  const angleMode = useCalculatorAngleMode();
+  const computeMode = useCalculatorMode();
+  const dispatch = useCalculatorDispatch();
+  const history = useCalculatorHistory();
+  const clearHistory = useCalculatorClearHistory();
+  const historyCount = history.length;
 
   // Hydrate from localStorage on mount
   useEffect(() => {
-    const loaded = loadSettings();
-    setSettings(loaded);
+    const loaded = storedTheme();
+    setTheme(loaded);
     // Apply stored theme immediately
-    applyTheme(loaded.theme);
-
-    // Count history entries from the calculator store persisted data
-    try {
-      const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as { state?: { history?: unknown[] } };
-        setHistoryCount(parsed?.state?.history?.length ?? 0);
-      }
-    } catch {
-      setHistoryCount(0);
-    }
+    applyTheme(loaded);
   }, []);
 
   // Persist and apply theme on change
-  const updateTheme = useCallback((theme: ThemeValue) => {
-    setSettings((prev) => {
-      const next = { ...prev, theme };
-      saveSettings(next);
-      return next;
-    });
-    applyTheme(theme);
+  const updateTheme = useCallback((next: ThemeValue) => {
+    setTheme(next);
+    applyTheme(next);
   }, []);
-
-  // Generic field updater — saves on every change
-  const updateField = useCallback(
-    <K extends keyof UserSettings>(key: K, value: UserSettings[K]) => {
-      setSettings((prev) => {
-        const next = { ...prev, [key]: value };
-        saveSettings(next);
-        return next;
-      });
-    },
-    [],
-  );
-
-  // Save all — shows feedback badge
-  const handleSave = useCallback(() => {
-    try {
-      saveSettings(settings);
-      setSaveStatus({ type: 'saved' });
-    } catch {
-      setSaveStatus({ type: 'error' });
-    }
-    const timer = setTimeout(() => setSaveStatus({ type: 'idle' }), 2500);
-    return () => clearTimeout(timer);
-  }, [settings]);
 
   // Export history as JSON download
   const handleExportHistory = useCallback(() => {
-    try {
-      const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
-      const data = raw ? JSON.parse(raw) : {};
-      const history: unknown[] =
-        (data as { state?: { history?: unknown[] } })?.state?.history ?? [];
-      const blob = new Blob([JSON.stringify(history, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `nextcalc-history-${new Date().toISOString().split('T')[0]}.json`;
-      anchor.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      // If localStorage is unavailable or data is malformed, fail silently.
-    }
-  }, []);
-
-  // Clear history from localStorage
-  const handleClearHistory = useCallback(() => {
-    if (!clearConfirm) {
-      setClearConfirm(true);
-      setTimeout(() => setClearConfirm(false), 3000);
-      return;
-    }
-    try {
-      const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as { state?: { history?: unknown[] } };
-        if (parsed?.state) {
-          parsed.state.history = [];
-          localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(parsed));
-        }
-      }
-      setHistoryCount(0);
-      setClearConfirm(false);
-    } catch {
-      // Fail silently.
-    }
-  }, [clearConfirm]);
+    const blob = new Blob([JSON.stringify(history, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `nextcalc-history-${new Date().toISOString().split('T')[0]}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }, [history]);
 
   return (
     <div className="relative min-h-screen">
@@ -383,63 +326,6 @@ export default function SettingsPage() {
 
         <main className="space-y-6" aria-label="Settings sections">
           {/* ------------------------------------------------------------------ */}
-          {/* Profile */}
-          {/* ------------------------------------------------------------------ */}
-          <SettingsSection delay={0.08}>
-            <Card className="bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)]">
-              <CardHeader className="pb-4">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-1.5 rounded-lg bg-linear-to-br/oklab from-sky-500/15 to-blue-500/15 border border-sky-500/25">
-                    <User className="size-4 text-sky-400" aria-hidden="true" />
-                  </div>
-                  <CardTitle className="text-base font-semibold text-foreground">
-                    {t('profile')}
-                  </CardTitle>
-                </div>
-                <CardDescription className="text-muted-foreground text-sm ml-9">
-                  {t('profileDescription')}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-1.5">
-                  <Label htmlFor="username" className="text-sm text-foreground">
-                    {t('username')}
-                  </Label>
-                  <Input
-                    id="username"
-                    type="text"
-                    value={settings.username}
-                    onChange={(e) => updateField('username', e.target.value)}
-                    placeholder="e.g. euler42"
-                    autoComplete="username"
-                    aria-describedby="username-hint"
-                  />
-                  <p id="username-hint" className="text-xs text-muted-foreground">
-                    {t('usernameHint')}
-                  </p>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="displayName" className="text-sm text-foreground">
-                    {t('displayName')}
-                  </Label>
-                  <Input
-                    id="displayName"
-                    type="text"
-                    value={settings.displayName}
-                    onChange={(e) => updateField('displayName', e.target.value)}
-                    placeholder="e.g. Leonhard Euler"
-                    autoComplete="name"
-                    aria-describedby="displayname-hint"
-                  />
-                  <p id="displayname-hint" className="text-xs text-muted-foreground">
-                    {t('displayNameHint')}
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-          </SettingsSection>
-
-          {/* ------------------------------------------------------------------ */}
           {/* Appearance */}
           {/* ------------------------------------------------------------------ */}
           <SettingsSection delay={0.14}>
@@ -465,21 +351,21 @@ export default function SettingsPage() {
                   <div className="grid grid-cols-3 gap-3">
                     <ThemeOption
                       value="light"
-                      current={settings.theme}
+                      current={theme}
                       icon={Sun}
                       label="Light"
                       onSelect={updateTheme}
                     />
                     <ThemeOption
                       value="dark"
-                      current={settings.theme}
+                      current={theme}
                       icon={Moon}
                       label="Dark"
                       onSelect={updateTheme}
                     />
                     <ThemeOption
                       value="system"
-                      current={settings.theme}
+                      current={theme}
                       icon={Monitor}
                       label="System"
                       onSelect={updateTheme}
@@ -513,22 +399,28 @@ export default function SettingsPage() {
                 <div className="flex items-center justify-between gap-4">
                   <div className="space-y-0.5">
                     <Label htmlFor="angleMode" className="text-sm font-medium text-foreground">
-                      Default angle mode
+                      {t('calcDefaultsAngleMode')}
                     </Label>
                     <p className="text-xs text-muted-foreground">
-                      Used for trigonometric functions: sin, cos, tan.
+                      {t('calcDefaultsAngleModeHint')}
                     </p>
                   </div>
                   <Select
-                    value={settings.angleMode}
-                    onValueChange={(v) => updateField('angleMode', v as AngleMode)}
+                    value={angleMode}
+                    onValueChange={(v: AngleMode) => {
+                      void dispatch({ type: 'SET_ANGLE_MODE', payload: v });
+                    }}
                   >
-                    <SelectTrigger id="angleMode" className="w-36" aria-label="Default angle mode">
+                    <SelectTrigger
+                      id="angleMode"
+                      className="w-36"
+                      aria-label={t('calcDefaultsAngleMode')}
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="deg">Degrees</SelectItem>
-                      <SelectItem value="rad">Radians</SelectItem>
+                      <SelectItem value="deg">{t('calcDefaultsDegrees')}</SelectItem>
+                      <SelectItem value="rad">{t('calcDefaultsRadians')}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -537,26 +429,28 @@ export default function SettingsPage() {
                 <div className="flex items-center justify-between gap-4">
                   <div className="space-y-0.5">
                     <Label htmlFor="computeMode" className="text-sm font-medium text-foreground">
-                      Default compute mode
+                      {t('calcDefaultsComputeMode')}
                     </Label>
                     <p className="text-xs text-muted-foreground">
-                      Exact uses symbolic arithmetic; Approximate uses floating-point.
+                      {t('calcDefaultsComputeModeHint')}
                     </p>
                   </div>
                   <Select
-                    value={settings.computeMode}
-                    onValueChange={(v) => updateField('computeMode', v as ComputeMode)}
+                    value={computeMode}
+                    onValueChange={(v: ComputeMode) => {
+                      void dispatch({ type: 'SET_MODE', payload: v });
+                    }}
                   >
                     <SelectTrigger
                       id="computeMode"
                       className="w-36"
-                      aria-label="Default compute mode"
+                      aria-label={t('calcDefaultsComputeMode')}
                     >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="exact">Exact</SelectItem>
-                      <SelectItem value="approximate">Approximate</SelectItem>
+                      <SelectItem value="exact">{t('calcDefaultsExact')}</SelectItem>
+                      <SelectItem value="approximate">{t('calcDefaultsApproximate')}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -618,24 +512,21 @@ export default function SettingsPage() {
                     {t('exportHistory')}
                   </Button>
 
-                  <Button
-                    variant={clearConfirm ? 'destructive' : 'outline'}
-                    onClick={handleClearHistory}
-                    disabled={historyCount === 0}
-                    className={cn(
-                      'flex-1 gap-2 transition-all duration-200',
-                      clearConfirm && 'animate-pulse',
-                    )}
-                    aria-label={
-                      clearConfirm
-                        ? 'Click again to confirm clearing all history'
-                        : 'Clear all calculation history'
-                    }
-                    aria-live="polite"
-                  >
-                    <Trash2 className="size-4" aria-hidden="true" />
-                    {clearConfirm ? t('confirmClear') : t('clearHistory')}
-                  </Button>
+                  <AlertDialog.Root>
+                    <AlertDialog.Trigger asChild>
+                      <Button
+                        variant="outline"
+                        disabled={historyCount === 0}
+                        className="flex-1 gap-2"
+                      >
+                        <Trash2 className="size-4" aria-hidden="true" />
+                        {t('clearHistory')}
+                      </Button>
+                    </AlertDialog.Trigger>
+                    <AlertDialog.Portal>
+                      <ClearHistoryDialogContent onConfirm={clearHistory} />
+                    </AlertDialog.Portal>
+                  </AlertDialog.Root>
                 </div>
 
                 {historyCount === 0 && (
@@ -677,49 +568,6 @@ export default function SettingsPage() {
                 </p>
               </CardContent>
             </Card>
-          </SettingsSection>
-
-          {/* ------------------------------------------------------------------ */}
-          {/* Save bar */}
-          {/* ------------------------------------------------------------------ */}
-          <SettingsSection delay={0.38}>
-            <div className="flex items-center justify-between gap-4 rounded-xl px-5 py-4 bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)]">
-              {/* Status feedback */}
-              <div aria-live="polite" aria-atomic="true">
-                {saveStatus.type === 'saved' && (
-                  <m.span
-                    initial={{ opacity: 0, x: -8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    className="flex items-center gap-1.5 text-sm text-emerald-400 font-medium"
-                  >
-                    <CheckCircle2 className="size-4" aria-hidden="true" />
-                    {t('saved')}
-                  </m.span>
-                )}
-                {saveStatus.type === 'error' && (
-                  <m.span
-                    initial={{ opacity: 0, x: -8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    className="flex items-center gap-1.5 text-sm text-destructive font-medium"
-                  >
-                    <AlertCircle className="size-4" aria-hidden="true" />
-                    {t('saveFailed')}
-                  </m.span>
-                )}
-                {saveStatus.type === 'idle' && (
-                  <span className="text-xs text-muted-foreground">{t('saveAutoHint')}</span>
-                )}
-              </div>
-
-              <Button
-                onClick={handleSave}
-                className="shrink-0 gap-2 bg-linear-to-r/oklab from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white border-0"
-                aria-label="Save all settings"
-              >
-                <CheckCircle2 className="size-4" aria-hidden="true" />
-                {t('saveAll')}
-              </Button>
-            </div>
           </SettingsSection>
         </main>
       </div>

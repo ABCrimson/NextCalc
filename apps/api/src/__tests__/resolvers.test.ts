@@ -37,14 +37,10 @@ vi.mock('../lib/subscription', () => ({
   },
 }));
 
-// Silence Redis cache so cache/rate-limit calls are no-ops in tests.
+// Silence Redis so health, rate-limit and view de-duplication calls are
+// no-ops in tests; markFirstView reports every view as a first view.
 vi.mock('../lib/cache', () => ({
-  queryCache: {
-    get: vi.fn().mockResolvedValue(null),
-    set: vi.fn().mockResolvedValue(undefined),
-    invalidate: vi.fn().mockResolvedValue(undefined),
-    invalidateByPrefix: vi.fn().mockResolvedValue(undefined),
-  },
+  markFirstView: vi.fn().mockResolvedValue(true),
   redisHealthCheck: vi.fn().mockResolvedValue({ status: 'healthy', latency: 1 }),
   rateLimit: vi.fn().mockResolvedValue({ allowed: true, remaining: 99, resetAt: new Date() }),
 }));
@@ -224,7 +220,7 @@ function createMockPrisma() {
       findUnique: vi.fn(),
       findMany: vi.fn().mockResolvedValue([]),
       create: vi.fn(),
-      delete: vi.fn(),
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
       count: vi.fn().mockResolvedValue(0),
     },
     auditLog: {
@@ -933,7 +929,7 @@ describe('Worksheet Resolvers', () => {
       );
       expect(result).toBe(true);
       expect(prisma.worksheet.updateMany).toHaveBeenCalledWith({
-        where: { id: 'ws1', deletedAt: null },
+        where: { id: 'ws1', deletedAt: null, visibility: { in: ['PUBLIC', 'UNLISTED'] } },
         data: { views: { increment: 1 } },
       });
     });
@@ -1466,15 +1462,26 @@ describe('Calculation Resolvers', () => {
       expect(result.timestamp).toBeInstanceOf(Date);
     });
 
-    it('returns degraded status when database is unreachable', async () => {
+    it('returns degraded status with the raw error to an admin when database is unreachable', async () => {
       const prisma = createMockPrisma();
       prisma.$queryRaw.mockRejectedValue(new Error('Connection refused'));
-      const ctx = makeContext({ prisma: prisma as unknown as GraphQLContext['prisma'] });
+      const ctx = adminContext(prisma);
 
       const result = await calculationResolvers.Query.health(null, {}, ctx);
       expect(result.status).toBe('unhealthy');
       expect(result.database.status).toBe('unhealthy');
       expect(result.database.error).toBe('Connection refused');
+    });
+
+    it('hides the raw database error from a non-admin', async () => {
+      const prisma = createMockPrisma();
+      prisma.$queryRaw.mockRejectedValue(new Error('Connection refused'));
+      const ctx = userContext(prisma);
+
+      const result = await calculationResolvers.Query.health(null, {}, ctx);
+      expect(result.status).toBe('unhealthy');
+      expect(result.database.status).toBe('unhealthy');
+      expect(result.database.error).toBeUndefined();
     });
 
     it('exposes database latency when healthy', async () => {
@@ -2000,7 +2007,7 @@ describe('Comment Resolvers', () => {
           { input: { postId: mockForumPost.id, content: 'A test comment' } },
           ctx,
         ),
-      ).rejects.toThrow('not found');
+      ).rejects.toThrow('This thread is closed');
     });
 
     it('throws when the forum post is soft-deleted', async () => {
@@ -2299,7 +2306,8 @@ describe('Upvote Resolvers', () => {
     it('adds an upvote when none exists (first click)', async () => {
       const prisma = createMockPrisma();
       prisma.forumPost.findUnique.mockResolvedValue(mockForumPost);
-      prisma.upvote.findUnique.mockResolvedValue(null); // Not yet upvoted
+      // deleteMany removes nothing: not yet upvoted
+      prisma.upvote.deleteMany.mockResolvedValue({ count: 0 });
       prisma.upvote.create.mockResolvedValue(mockUpvote);
       prisma.upvote.count.mockResolvedValue(1);
       const ctx = userContext(prisma);
@@ -2312,19 +2320,21 @@ describe('Upvote Resolvers', () => {
 
       expect(result.upvoted).toBe(true);
       expect(result.upvoteCount).toBe(1);
+      expect(prisma.upvote.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'user1', targetId: 'post1', targetType: 'POST' },
+      });
       expect(prisma.upvote.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({ userId: 'user1', targetId: 'post1', targetType: 'POST' }),
         }),
       );
-      expect(prisma.upvote.delete).not.toHaveBeenCalled();
     });
 
     it('removes an upvote when one already exists (toggle off)', async () => {
       const prisma = createMockPrisma();
       prisma.forumPost.findUnique.mockResolvedValue(mockForumPost);
-      prisma.upvote.findUnique.mockResolvedValue(mockUpvote); // Already upvoted
-      prisma.upvote.delete.mockResolvedValue(mockUpvote);
+      // deleteMany removes the existing upvote
+      prisma.upvote.deleteMany.mockResolvedValue({ count: 1 });
       prisma.upvote.count.mockResolvedValue(0);
       const ctx = userContext(prisma);
 
@@ -2336,7 +2346,9 @@ describe('Upvote Resolvers', () => {
 
       expect(result.upvoted).toBe(false);
       expect(result.upvoteCount).toBe(0);
-      expect(prisma.upvote.delete).toHaveBeenCalledWith({ where: { id: 'upvote1' } });
+      expect(prisma.upvote.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'user1', targetId: 'post1', targetType: 'POST' },
+      });
       expect(prisma.upvote.create).not.toHaveBeenCalled();
     });
 
@@ -2367,7 +2379,7 @@ describe('Upvote Resolvers', () => {
     it('returns accurate upvote count after toggling', async () => {
       const prisma = createMockPrisma();
       prisma.forumPost.findUnique.mockResolvedValue(mockForumPost);
-      prisma.upvote.findUnique.mockResolvedValue(null);
+      prisma.upvote.deleteMany.mockResolvedValue({ count: 0 });
       prisma.upvote.create.mockResolvedValue(mockUpvote);
       prisma.upvote.count.mockResolvedValue(42);
       const ctx = userContext(prisma);
@@ -2388,7 +2400,7 @@ describe('Upvote Resolvers', () => {
     it('adds an upvote on a comment', async () => {
       const prisma = createMockPrisma();
       prisma.comment.findUnique.mockResolvedValue(mockComment);
-      prisma.upvote.findUnique.mockResolvedValue(null);
+      prisma.upvote.deleteMany.mockResolvedValue({ count: 0 });
       const commentUpvote = { ...mockUpvote, targetId: 'comment1', targetType: 'COMMENT' as const };
       prisma.upvote.create.mockResolvedValue(commentUpvote);
       prisma.upvote.count.mockResolvedValue(3);
@@ -2407,14 +2419,8 @@ describe('Upvote Resolvers', () => {
     it('removes an upvote on a comment (toggle off)', async () => {
       const prisma = createMockPrisma();
       prisma.comment.findUnique.mockResolvedValue(mockComment);
-      const commentUpvote = {
-        ...mockUpvote,
-        id: 'cupvote1',
-        targetId: 'comment1',
-        targetType: 'COMMENT' as const,
-      };
-      prisma.upvote.findUnique.mockResolvedValue(commentUpvote);
-      prisma.upvote.delete.mockResolvedValue(commentUpvote);
+      // deleteMany removes the existing comment upvote
+      prisma.upvote.deleteMany.mockResolvedValue({ count: 1 });
       prisma.upvote.count.mockResolvedValue(2);
       const ctx = userContext(prisma);
 
@@ -2425,7 +2431,10 @@ describe('Upvote Resolvers', () => {
       );
 
       expect(result.upvoted).toBe(false);
-      expect(prisma.upvote.delete).toHaveBeenCalledWith({ where: { id: 'cupvote1' } });
+      expect(prisma.upvote.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'user1', targetId: 'comment1', targetType: 'COMMENT' },
+      });
+      expect(prisma.upvote.create).not.toHaveBeenCalled();
     });
 
     it('throws NotFoundError when comment does not exist', async () => {

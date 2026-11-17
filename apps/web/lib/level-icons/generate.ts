@@ -2,7 +2,8 @@
  * Write the 103 static level-icon SVG files (runtime DB data — production
  * `User.image` rows reference `/icons/levels/level-NNN.svg`).
  *
- * Pure function so it can be tested; `scripts/generate-level-icons.ts` is the CLI.
+ * Writes into the `outDir` it is given (no hidden paths or globals), so tests run it
+ * against a temp directory; `scripts/generate-level-icons.ts` is the CLI.
  */
 
 import { mkdirSync, writeFileSync } from 'node:fs';

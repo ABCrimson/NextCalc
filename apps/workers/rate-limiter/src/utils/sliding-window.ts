@@ -16,9 +16,17 @@ export type UserTier = 'free' | 'pro' | 'enterprise';
 /** Rate limit configuration per tier. */
 export interface RateLimitConfig {
   tier: UserTier;
+  /** Requests admitted per sliding hour; `Number.MAX_SAFE_INTEGER` means unlimited. */
   requestsPerHour: number;
+  /** Requests admitted per sliding minute (`BURST_WINDOW_MS`), enforced on every tier. */
   burstLimit: number;
 }
+
+/** The hourly sliding window. */
+export const HOUR_MS = 60 * 60 * 1000;
+
+/** The burst sliding window that `burstLimit` applies to. */
+export const BURST_WINDOW_MS = 60 * 1000;
 
 /** Rate limit status returned to callers. */
 export interface RateLimitStatus {
@@ -48,6 +56,20 @@ export const RATE_LIMIT_CONFIGS: Record<UserTier, RateLimitConfig> = {
     burstLimit: 1000,
   },
 };
+
+const UNLIMITED = Number.MAX_SAFE_INTEGER;
+
+/**
+ * The most timestamps any decision needs: the largest finite hourly limit or
+ * burst limit. Admission only asks whether the newest `limit` entries fill a
+ * window, so older entries beyond this cap never change a decision and are
+ * not stored.
+ */
+export const MAX_TRACKED_REQUESTS = Math.max(
+  ...Object.values(RATE_LIMIT_CONFIGS).flatMap(({ requestsPerHour, burstLimit }) =>
+    requestsPerHour === UNLIMITED ? [burstLimit] : [requestsPerHour, burstLimit],
+  ),
+);
 
 // ---------------------------------------------------------------------------
 // Pure sliding-window evaluation
@@ -95,7 +117,7 @@ export function evaluateSlidingWindow(
   requests: number[],
   now: number,
   tier: UserTier,
-  windowMs = 60 * 60 * 1000,
+  windowMs = HOUR_MS,
   consuming = true,
 ): SlidingWindowResult {
   const config = RATE_LIMIT_CONFIGS[tier];
@@ -132,6 +154,70 @@ export function evaluateSlidingWindow(
   };
 
   return { allowed, nextRequests, status };
+}
+
+/**
+ * The full admission decision the Durable Object applies: the tier's hourly
+ * sliding window (`evaluateSlidingWindow`) and its burst window
+ * (`burstLimit` requests per `BURST_WINDOW_MS`). A request is admitted only
+ * when both windows have room; a denied request consumes no slot.
+ *
+ * - `remaining` counts hourly slots; it is 0 on any denial and
+ *   `Number.MAX_SAFE_INTEGER` for an unlimited hourly tier.
+ * - `retryAfter` (denials only) is the wait until every exhausted window has
+ *   room again.
+ * - `nextRequests` is sorted ascending, pruned to the hour, and capped at the
+ *   newest `MAX_TRACKED_REQUESTS` entries.
+ *
+ * @param requests  - Timestamp array read from storage (any order, may be empty).
+ * @param now       - Current unix timestamp in milliseconds.
+ * @param tier      - User tier that determines both limits.
+ * @param consuming - Whether this evaluation consumes a slot (false for status reads).
+ */
+export function evaluateRateLimit(
+  requests: readonly number[],
+  now: number,
+  tier: UserTier,
+  consuming = true,
+): SlidingWindowResult {
+  const { requestsPerHour, burstLimit } = RATE_LIMIT_CONFIGS[tier];
+  const sorted = requests.toSorted((a, b) => a - b);
+
+  const burstActive = sorted.filter((ts) => ts > now - BURST_WINDOW_MS);
+  const burstAllowed = burstActive.length < burstLimit;
+
+  const hourly = evaluateSlidingWindow(sorted, now, tier, HOUR_MS, consuming && burstAllowed);
+  const allowed = hourly.allowed && burstAllowed;
+  const nextRequests = hourly.nextRequests.slice(-MAX_TRACKED_REQUESTS);
+
+  if (allowed) {
+    const remaining = requestsPerHour === UNLIMITED ? UNLIMITED : hourly.status.remaining;
+    return { allowed, nextRequests, status: { ...hourly.status, remaining } };
+  }
+
+  // A window has room once all but `limit - 1` of its entries expire, i.e. when
+  // the `limit`-th newest entry leaves it. The index is valid because every
+  // finite limit is at most MAX_TRACKED_REQUESTS.
+  const hourActive = sorted.filter((ts) => ts > now - HOUR_MS);
+  const hourRetryAt =
+    hourActive.length >= requestsPerHour
+      ? (hourActive[hourActive.length - requestsPerHour] ?? now) + HOUR_MS
+      : now;
+  const burstRetryAt =
+    burstActive.length >= burstLimit
+      ? (burstActive[burstActive.length - burstLimit] ?? now) + BURST_WINDOW_MS
+      : now;
+  const retryAt = Math.max(hourRetryAt, burstRetryAt);
+  return {
+    allowed,
+    nextRequests,
+    status: {
+      ...hourly.status,
+      allowed,
+      remaining: 0,
+      retryAfter: Math.ceil((retryAt - now) / 1000),
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------

@@ -11,156 +11,15 @@ interface FrequencySpectrumRendererProps {
   showPhase?: boolean;
 }
 
-// ---------------------------------------------------------------------------
-// WebGPU feature detection (safe for SSR)
-// ---------------------------------------------------------------------------
-const supportsWebGPU = typeof navigator !== 'undefined' && 'gpu' in navigator;
-
-// ---------------------------------------------------------------------------
-// WGSL shaders
-// ---------------------------------------------------------------------------
-
 /**
- * Instanced rendering: each bar is a rectangle drawn with 2 triangles (6 verts).
- * Per-instance data: barIndex packed into instance_index.
- * The fragment shader computes vertical gradient + horizontal hue shift.
- */
-const BAR_SHADER = /* wgsl */ `
-struct Uniforms {
-  startBin     : u32,
-  endBin       : u32,
-  maxMagnitude : f32,
-  plotX        : f32,
-  plotY        : f32,
-  plotW        : f32,
-  plotH        : f32,
-  canvasW      : f32,
-  canvasH      : f32,
-  _pad0        : u32,
-  _pad1        : u32,
-  _pad2        : u32,
-};
-
-@group(0) @binding(0) var<uniform> uni : Uniforms;
-@group(0) @binding(1) var<storage, read> magnitudes : array<f32>;
-
-struct VOut {
-  @builtin(position) pos       : vec4<f32>,
-  @location(0)       progress  : f32,  // horizontal [0,1]
-  @location(1)       normHeight: f32,  // bar normalised height [0,1]
-  @location(2)       vFrac     : f32,  // vertical fraction within bar [0=bottom,1=top]
-};
-
-// Local quad vertices in bar-local space ([0,1]×[0,1])
-const QUAD = array<vec2<f32>, 6>(
-  vec2<f32>(0.0, 0.0),
-  vec2<f32>(1.0, 0.0),
-  vec2<f32>(0.0, 1.0),
-  vec2<f32>(1.0, 0.0),
-  vec2<f32>(1.0, 1.0),
-  vec2<f32>(0.0, 1.0),
-);
-
-@vertex
-fn vs_main(
-  @builtin(vertex_index)   vi  : u32,
-  @builtin(instance_index) inst: u32,
-) -> VOut {
-  var out : VOut;
-
-  let binIdx    = uni.startBin + inst;
-  let barCount  = uni.endBin - uni.startBin;
-  if (binIdx >= uni.endBin || barCount == 0u) {
-    out.pos = vec4<f32>(0.0, 0.0, 0.0, 1.0);
-    out.progress = 0.0; out.normHeight = 0.0; out.vFrac = 0.0;
-    return out;
-  }
-
-  let magnitude  = magnitudes[binIdx];
-  let normHeight = clamp(magnitude / max(uni.maxMagnitude, 1e-9), 0.0, 1.0);
-  let progress   = f32(inst) / f32(barCount);
-
-  // Bar layout
-  let barW  = uni.plotW / f32(barCount);
-  let gap   = max(0.5, min(2.0, barW * 0.1));
-  let barX  = uni.plotX + f32(inst) * barW;
-  let barH  = normHeight * uni.plotH;
-  let barY  = uni.plotY + uni.plotH - barH;
-
-  let local  = QUAD[vi];
-  let cx     = barX + local.x * (barW - gap);
-  let cy     = barY + (1.0 - local.y) * barH;
-
-  let ndcX = (cx / uni.canvasW) * 2.0 - 1.0;
-  let ndcY = 1.0 - (cy / uni.canvasH) * 2.0;
-
-  out.pos        = vec4<f32>(ndcX, ndcY, 0.0, 1.0);
-  out.progress   = progress;
-  out.normHeight = normHeight;
-  out.vFrac      = local.y;  // 0 = bottom of bar, 1 = top
-  return out;
-}
-
-// HSL → RGB helper
-fn hsl2rgb(h: f32, s: f32, l: f32) -> vec3<f32> {
-  let c = (1.0 - abs(2.0 * l - 1.0)) * s;
-  let hp = h / 60.0;
-  let x = c * (1.0 - abs(hp % 2.0 - 1.0));
-  var r = 0.0; var g = 0.0; var b = 0.0;
-  if      (hp < 1.0) { r = c; g = x; }
-  else if (hp < 2.0) { r = x; g = c; }
-  else if (hp < 3.0) { g = c; b = x; }
-  else if (hp < 4.0) { g = x; b = c; }
-  else if (hp < 5.0) { r = x; b = c; }
-  else               { r = c; b = x; }
-  let m2 = l - c / 2.0;
-  return vec3<f32>(r + m2, g + m2, b + m2);
-}
-
-@fragment
-fn fs_main(
-  @location(0) progress  : f32,
-  @location(1) normHeight: f32,
-  @location(2) vFrac     : f32,
-) -> @location(0) vec4<f32> {
-  // Horizontal hue gradient: emerald→teal→cyan→indigo→purple
-  var hue: f32;
-  if      (progress < 0.25) { hue = mix(160.0, 140.0, progress / 0.25); }
-  else if (progress < 0.5)  { hue = mix(140.0, 190.0, (progress - 0.25) / 0.25); }
-  else if (progress < 0.75) { hue = mix(190.0, 240.0, (progress - 0.50) / 0.25); }
-  else                      { hue = mix(240.0, 280.0, (progress - 0.75) / 0.25); }
-
-  // Vertical brightness: darker at bottom, brighter at top
-  let lightness = mix(0.35, 0.65 + normHeight * 0.15, vFrac);
-  let saturation = 0.80;
-
-  var col = hsl2rgb(hue, saturation, clamp(lightness, 0.0, 1.0));
-
-  // Top highlight on uppermost pixels
-  if (vFrac > 0.92) {
-    col = mix(col, vec3<f32>(1.0), (vFrac - 0.92) / 0.08 * 0.5);
-  }
-
-  return vec4<f32>(col, 0.85);
-}
-`;
-
-interface GPUResources {
-  device: GPUDevice;
-  context: GPUCanvasContext;
-  pipeline: GPURenderPipeline;
-  uniformBuffer: GPUBuffer;
-  magnitudeBuffer: GPUBuffer;
-  maxMagnitudeLen: number;
-}
-
-/**
- * High-Performance Frequency Spectrum Renderer
+ * Canvas 2D frequency-spectrum renderer: per-bar gradient bars with glow, band
+ * labels, axes, ticks and titles, plus wheel zoom, drag pan and a hover tooltip.
+ * Spectra here are at most a few thousand bins, which Canvas 2D draws within a frame.
  *
- * Rendering path:
- * 1. WebGPU (preferred): instanced bar rendering – each bar is a quad instance;
- *    the fragment shader handles per-bar vertical gradient and horizontal hue.
- * 2. Canvas 2D fallback: full existing per-bar gradient implementation.
+ * Magnitude mode plots `magnitudes` upward from a zero baseline at the bottom. With
+ * `showPhase` and `phases` it plots the signed phases (radians) instead, as bars rising
+ * above or falling below a zero baseline on a [-pi, pi] axis; the peak and energy
+ * footer, which describe magnitudes, is hidden.
  */
 export function FrequencySpectrumRenderer({
   frequencies,
@@ -172,8 +31,6 @@ export function FrequencySpectrumRenderer({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number | null>(null);
-  const gpuRef = useRef<GPUResources | null>(null);
-  const webgpuActiveRef = useRef(false);
 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState(0);
@@ -187,20 +44,31 @@ export function FrequencySpectrumRenderer({
     screenX: number;
     screenY: number;
   } | null>(null);
-  const [renderMode, setRenderMode] = useState<'webgpu' | 'canvas2d' | 'detecting'>('detecting');
+
+  const phaseMode = showPhase && phases !== undefined;
+  const values = phaseMode ? phases : magnitudes;
 
   const spectrumStats = useMemo(() => {
-    if (magnitudes.length === 0)
-      return { maxMagnitude: 1, totalEnergy: 0, dominantFrequency: 0, dominantMagnitude: 0 };
-    const maxMagnitude = Math.max(...magnitudes);
-    const totalEnergy = magnitudes.reduce((sum, mag) => sum + mag * mag, 0);
-    const dominantIndex = magnitudes.indexOf(maxMagnitude);
-    const dominantFrequency = frequencies[dominantIndex] ?? 0;
-    return { maxMagnitude, totalEnergy, dominantFrequency, dominantMagnitude: maxMagnitude };
+    if (magnitudes.length === 0) return { maxMagnitude: 1, totalEnergy: 0, dominantFrequency: 0 };
+    let maxMagnitude = Number.NEGATIVE_INFINITY;
+    let dominantIndex = 0;
+    let totalEnergy = 0;
+    for (let i = 0; i < magnitudes.length; i++) {
+      const mag = magnitudes[i] ?? 0;
+      totalEnergy += mag * mag;
+      if (mag > maxMagnitude) {
+        maxMagnitude = mag;
+        dominantIndex = i;
+      }
+    }
+    return { maxMagnitude, totalEnergy, dominantFrequency: frequencies[dominantIndex] ?? 0 };
   }, [magnitudes, frequencies]);
 
+  /** Value at the top of the y axis; the bottom is 0 (magnitude) or minus the top (phase). */
+  const axisMax = phaseMode ? Math.PI : spectrumStats.maxMagnitude;
+
   // -------------------------------------------------------------------------
-  // Canvas 2D fallback – identical to original implementation
+  // Canvas 2D draw
   // -------------------------------------------------------------------------
   const draw2D = useCallback(() => {
     const canvas = canvasRef.current;
@@ -263,9 +131,9 @@ export function FrequencySpectrumRenderer({
       ctx.font = 'bold 11px ui-sans-serif, sans-serif';
       ctx.textAlign = 'center';
       const bassEnd = Math.min(250, sampleRate / 2);
-      const bassX = margin.left + ((bassEnd / (sampleRate / 2)) * plotWidth) / 2;
+      const bassX = margin.left + (bassEnd / (sampleRate / 2)) * plotWidth;
       ctx.fillStyle = '#10b981';
-      ctx.fillText('BASS', bassX / 2 + margin.left / 2, margin.top + 20);
+      ctx.fillText('BASS', (margin.left + bassX) / 2, margin.top + 20);
       const midEnd = Math.min(4000, sampleRate / 2);
       const midX = margin.left + (midEnd / (sampleRate / 2)) * plotWidth;
       ctx.fillStyle = '#06b6d4';
@@ -307,14 +175,14 @@ export function FrequencySpectrumRenderer({
       ctx.moveTo(margin.left, y);
       ctx.lineTo(margin.left + plotWidth, y);
       ctx.stroke();
-      const value = spectrumStats.maxMagnitude * (1 - i / numHLines);
+      const value = axisMax * (1 - ((phaseMode ? 2 : 1) * i) / numHLines);
       ctx.globalAlpha = 1;
       ctx.fillStyle = '#94a3b8';
       ctx.font = 'bold 11px ui-monospace, monospace';
       ctx.textAlign = 'right';
       ctx.shadowBlur = 4;
       ctx.shadowColor = 'rgba(0,0,0,0.8)';
-      ctx.fillText(value.toFixed(1), margin.left - 10, y + 4);
+      ctx.fillText(value.toFixed(phaseMode ? 2 : 1), margin.left - 10, y + 4);
     }
 
     // X-axis ticks: use visible window range, not full frequency range
@@ -370,11 +238,14 @@ export function FrequencySpectrumRenderer({
     ctx.imageSmoothingQuality = 'high';
 
     for (let i = startBin; i < endBin; i++) {
-      const magnitude = magnitudes[i] ?? 0;
-      if (magnitude <= 0) continue;
+      const value = values[i] ?? 0;
+      if (!Number.isFinite(value) || value === 0) continue;
+      const magnitude = Math.abs(value);
       const x = margin.left + ((i - startBin) / barCount) * plotWidth;
-      const barHeight = (magnitude / spectrumStats.maxMagnitude) * plotHeight;
-      const y = margin.top + plotHeight - barHeight;
+      const baselineY = phaseMode ? margin.top + plotHeight / 2 : margin.top + plotHeight;
+      const fullHeight = phaseMode ? plotHeight / 2 : plotHeight;
+      const barHeight = Math.min(fullHeight, (magnitude / axisMax) * fullHeight);
+      const y = value > 0 || !phaseMode ? baselineY - barHeight : baselineY;
       const progress = (i - startBin) / barCount;
       let hue: number;
       let saturation: number;
@@ -383,22 +254,22 @@ export function FrequencySpectrumRenderer({
         const t = progress / 0.25;
         hue = 160 - t * 20;
         saturation = 70 + t * 10;
-        lightness = 50 + (magnitude / spectrumStats.maxMagnitude) * 15;
+        lightness = 50 + (magnitude / axisMax) * 15;
       } else if (progress < 0.5) {
         const t = (progress - 0.25) / 0.25;
         hue = 140 + t * 50;
         saturation = 80 + t * 5;
-        lightness = 50 + (magnitude / spectrumStats.maxMagnitude) * 15;
+        lightness = 50 + (magnitude / axisMax) * 15;
       } else if (progress < 0.75) {
         const t = (progress - 0.5) / 0.25;
         hue = 190 + t * 50;
         saturation = 85 - t * 15;
-        lightness = 50 + (magnitude / spectrumStats.maxMagnitude) * 15;
+        lightness = 50 + (magnitude / axisMax) * 15;
       } else {
         const t = (progress - 0.75) / 0.25;
         hue = 240 + t * 40;
         saturation = 70 + t * 10;
-        lightness = 50 + (magnitude / spectrumStats.maxMagnitude) * 15;
+        lightness = 50 + (magnitude / axisMax) * 15;
       }
       const color = `hsl(${hue}, ${saturation}%, ${lightness}%)`;
       const barGradient = ctx.createLinearGradient(x, y + barHeight, x, y);
@@ -416,7 +287,7 @@ export function FrequencySpectrumRenderer({
         ctx.fillStyle = `hsla(${hue}, ${saturation}%, ${lightness + 20}%, 0.6)`;
         ctx.fillRect(x, y, barWidth - barGap, 2);
       }
-      if (magnitude === spectrumStats.maxMagnitude && spectrumStats.maxMagnitude > 0) {
+      if (!phaseMode && magnitude === spectrumStats.maxMagnitude) {
         ctx.save();
         ctx.strokeStyle = `hsla(${hue}, 100%, 80%, 0.9)`;
         ctx.lineWidth = 2;
@@ -442,7 +313,7 @@ export function FrequencySpectrumRenderer({
     ctx.translate(20, margin.top + plotHeight / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.textAlign = 'center';
-    ctx.fillText('Magnitude', 0, 0);
+    ctx.fillText(phaseMode ? 'Phase (rad)' : 'Magnitude', 0, 0);
     ctx.restore();
 
     const titleGradient = ctx.createLinearGradient(0, 25, w, 25);
@@ -455,7 +326,7 @@ export function FrequencySpectrumRenderer({
     ctx.shadowBlur = 8;
     ctx.shadowColor = 'rgba(99,102,241,0.8)';
     ctx.fillText(
-      showPhase ? 'Phase Spectrum' : 'Magnitude Spectrum',
+      phaseMode ? 'Phase Spectrum' : 'Magnitude Spectrum',
       margin.left + plotWidth / 2,
       25,
     );
@@ -480,224 +351,17 @@ export function FrequencySpectrumRenderer({
       badgeX + badgeW / 2,
       badgeY + 17,
     );
-  }, [magnitudes, frequencies, zoom, pan, spectrumStats, sampleRate, showPhase]);
-
-  // -------------------------------------------------------------------------
-  // WebGPU draw
-  // -------------------------------------------------------------------------
-  const drawWebGPU = useCallback(() => {
-    const gpu = gpuRef.current;
-    const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!gpu || !canvas || !container || magnitudes.length === 0) return;
-
-    const rect = container.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const W = Math.floor(rect.width * dpr);
-    const H = Math.floor(rect.height * dpr);
-    canvas.width = W;
-    canvas.height = H;
-    canvas.style.width = `${rect.width}px`;
-    canvas.style.height = `${rect.height}px`;
-
-    const margin = { top: 40 * dpr, right: 40 * dpr, bottom: 60 * dpr, left: 70 * dpr };
-    const plotW = W - margin.left - margin.right;
-    const plotH = H - margin.top - margin.bottom;
-
-    const visibleBins = Math.min(magnitudes.length, Math.floor(magnitudes.length / zoom));
-    const startBin = Math.max(0, Math.min(magnitudes.length - visibleBins, Math.floor(pan)));
-    const endBin = Math.min(magnitudes.length, startBin + visibleBins);
-    const instanceCount = endBin - startBin;
-
-    // Upload magnitude slice
-    const slice = new Float32Array(magnitudes.slice(startBin, endBin));
-    if (slice.byteLength <= gpu.magnitudeBuffer.size) {
-      gpu.device.queue.writeBuffer(gpu.magnitudeBuffer, 0, slice);
-    }
-
-    // Write uniforms (48 bytes: 3 u32 + 9 f32 + 3 u32 pad)
-    const uniformData = new ArrayBuffer(48);
-    const f32View = new Float32Array(uniformData);
-    const u32View = new Uint32Array(uniformData);
-    u32View[0] = 0; // startBin (relative to slice = 0)
-    u32View[1] = instanceCount; // endBin
-    f32View[2] = spectrumStats.maxMagnitude;
-    f32View[3] = margin.left;
-    f32View[4] = margin.top;
-    f32View[5] = plotW;
-    f32View[6] = plotH;
-    f32View[7] = W;
-    f32View[8] = H;
-    u32View[9] = 0;
-    u32View[10] = 0;
-    u32View[11] = 0;
-    gpu.device.queue.writeBuffer(gpu.uniformBuffer, 0, uniformData);
-
-    const bindGroup = gpu.device.createBindGroup({
-      layout: gpu.pipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: gpu.uniformBuffer } },
-        { binding: 1, resource: { buffer: gpu.magnitudeBuffer } },
-      ],
-    });
-
-    const texture = gpu.context.getCurrentTexture();
-    const encoder = gpu.device.createCommandEncoder();
-    const pass = encoder.beginRenderPass({
-      colorAttachments: [
-        {
-          view: texture.createView(),
-          clearValue: { r: 0.039, g: 0.059, b: 0.118, a: 1 },
-          loadOp: 'clear',
-          storeOp: 'store',
-        },
-      ],
-    });
-    pass.setPipeline(gpu.pipeline);
-    pass.setBindGroup(0, bindGroup);
-    // 6 vertices per instance (2 triangles), instanceCount bars
-    pass.draw(6, instanceCount);
-    pass.end();
-    gpu.device.queue.submit([encoder.finish()]);
-  }, [magnitudes, zoom, pan, spectrumStats]);
-
-  // -------------------------------------------------------------------------
-  // WebGPU initialisation
-  // -------------------------------------------------------------------------
-  // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only WebGPU device/pipeline init; `magnitudes`/`magnitudes.length` are read once to size the initial magnitude buffer. Re-running on data change would destroy and rebuild the GPU device/pipelines — a separate effect (below) keeps the buffer in sync via writeBuffer.
-  useEffect(() => {
-    if (!supportsWebGPU) {
-      setRenderMode('canvas2d');
-      return;
-    }
-    let cancelled = false;
-
-    (async () => {
-      try {
-        const adapter = await navigator.gpu.requestAdapter();
-        if (!adapter || cancelled) {
-          setRenderMode('canvas2d');
-          return;
-        }
-        const device = await adapter.requestDevice();
-        if (cancelled) {
-          device.destroy();
-          return;
-        }
-        const canvas = canvasRef.current;
-        if (!canvas) {
-          device.destroy();
-          setRenderMode('canvas2d');
-          return;
-        }
-        const context = canvas.getContext('webgpu') as GPUCanvasContext | null;
-        if (!context) {
-          device.destroy();
-          setRenderMode('canvas2d');
-          return;
-        }
-
-        const format = navigator.gpu.getPreferredCanvasFormat();
-        context.configure({ device, format, alphaMode: 'opaque' });
-
-        const module = device.createShaderModule({ code: BAR_SHADER });
-        const pipeline = await device.createRenderPipelineAsync({
-          layout: 'auto',
-          vertex: { module, entryPoint: 'vs_main' },
-          fragment: {
-            module,
-            entryPoint: 'fs_main',
-            targets: [
-              {
-                format,
-                blend: {
-                  color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
-                  alpha: { srcFactor: 'one', dstFactor: 'zero' },
-                },
-              },
-            ],
-          },
-          primitive: { topology: 'triangle-list' },
-        });
-
-        const maxMagnitudeLen = Math.max(magnitudes.length, 4096);
-        const magnitudeBuffer = device.createBuffer({
-          size: maxMagnitudeLen * 4,
-          usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-        });
-        const uniformBuffer = device.createBuffer({
-          size: 48,
-          usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-        });
-
-        if (magnitudes.length > 0) {
-          device.queue.writeBuffer(magnitudeBuffer, 0, new Float32Array(magnitudes));
-        }
-
-        gpuRef.current = {
-          device,
-          context,
-          pipeline,
-          uniformBuffer,
-          magnitudeBuffer,
-          maxMagnitudeLen,
-        };
-
-        void device.lost.then((info) => {
-          if (info.reason !== 'destroyed') {
-            gpuRef.current = null;
-            webgpuActiveRef.current = false;
-            setRenderMode('canvas2d');
-          }
-        });
-
-        webgpuActiveRef.current = true;
-        setRenderMode('webgpu');
-      } catch {
-        setRenderMode('canvas2d');
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      const gpu = gpuRef.current;
-      if (gpu) {
-        gpu.uniformBuffer.destroy();
-        gpu.magnitudeBuffer.destroy();
-        gpu.device.destroy();
-        gpuRef.current = null;
-      }
-      webgpuActiveRef.current = false;
-    };
-  }, []);
-
-  // Update magnitude buffer when data changes
-  useEffect(() => {
-    const gpu = gpuRef.current;
-    if (!gpu || magnitudes.length === 0) return;
-    if (magnitudes.length * 4 <= gpu.magnitudeBuffer.size) {
-      gpu.device.queue.writeBuffer(gpu.magnitudeBuffer, 0, new Float32Array(magnitudes));
-    }
-  }, [magnitudes]);
-
-  const draw = useCallback(() => {
-    if (webgpuActiveRef.current) {
-      drawWebGPU();
-    } else {
-      draw2D();
-    }
-  }, [drawWebGPU, draw2D]);
+  }, [magnitudes, values, frequencies, zoom, pan, axisMax, phaseMode, spectrumStats, sampleRate]);
 
   useEffect(() => {
     if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-    animationFrameRef.current = requestAnimationFrame(draw);
+    animationFrameRef.current = requestAnimationFrame(draw2D);
     return () => {
       if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
     };
-  }, [draw]);
-
+  }, [draw2D]);
   // -------------------------------------------------------------------------
-  // Interaction handlers (identical to original)
+  // Interaction handlers
   // -------------------------------------------------------------------------
   const handleWheel = useCallback((e: WheelEvent) => {
     e.preventDefault();
@@ -791,21 +455,6 @@ export function FrequencySpectrumRenderer({
         aria-label={`Frequency spectrum with ${magnitudes.length} frequency bins`}
       />
 
-      {/* Render mode badge */}
-      {renderMode !== 'detecting' && (
-        <div
-          className="absolute top-2 right-2 px-2 py-0.5 rounded text-[9px] font-mono pointer-events-none"
-          style={{
-            background: renderMode === 'webgpu' ? 'rgba(16,185,129,0.18)' : 'rgba(99,102,241,0.14)',
-            border: `1px solid ${renderMode === 'webgpu' ? 'rgba(16,185,129,0.4)' : 'rgba(99,102,241,0.3)'}`,
-            color: renderMode === 'webgpu' ? '#10b981' : '#818cf8',
-          }}
-          aria-hidden="true"
-        >
-          {renderMode === 'webgpu' ? 'WebGPU' : 'Canvas 2D'}
-        </div>
-      )}
-
       <AnimatePresence>
         {hoveredBin && (
           <m.div
@@ -878,15 +527,19 @@ export function FrequencySpectrumRenderer({
           boxShadow: '0 4px 12px oklch(0 0 0 / 0.3)',
         }}
       >
-        <span className="text-emerald-300 font-semibold">
-          Peak:{' '}
-          {spectrumStats.dominantFrequency >= 1000
-            ? `${(spectrumStats.dominantFrequency / 1000).toFixed(2)} kHz`
-            : `${spectrumStats.dominantFrequency.toFixed(1)} Hz`}
-        </span>
-        <span className="mx-2 text-muted-foreground">•</span>
-        <span className="text-cyan-300">Energy: {spectrumStats.totalEnergy.toFixed(1)}</span>
-        <span className="mx-2 text-muted-foreground">•</span>
+        {!phaseMode && (
+          <>
+            <span className="text-emerald-300 font-semibold">
+              Peak:{' '}
+              {spectrumStats.dominantFrequency >= 1000
+                ? `${(spectrumStats.dominantFrequency / 1000).toFixed(2)} kHz`
+                : `${spectrumStats.dominantFrequency.toFixed(1)} Hz`}
+            </span>
+            <span className="mx-2 text-muted-foreground">•</span>
+            <span className="text-cyan-300">Energy: {spectrumStats.totalEnergy.toFixed(1)}</span>
+            <span className="mx-2 text-muted-foreground">•</span>
+          </>
+        )}
         Scroll to zoom
         <span className="mx-2 text-muted-foreground">•</span>
         Drag to pan

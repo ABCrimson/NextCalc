@@ -54,11 +54,16 @@ export const difficultyKeyMap: Record<DifficultyLevel, string> = {
   expert: 'expert',
 };
 
-const difficultyColors: Record<DifficultyLevel, string> = {
-  beginner: 'bg-green-500/20 text-green-300 border-green-500/30',
-  intermediate: 'bg-blue-500/20 text-blue-300 border-blue-500/30',
-  advanced: 'bg-orange-500/20 text-orange-300 border-orange-500/30',
-  expert: 'bg-red-500/20 text-red-300 border-red-500/30',
+/** Difficulty badge colours: a dark-on-tint pair in the light theme, light-on-tint in the dark theme. */
+export const difficultyColors: Record<DifficultyLevel, string> = {
+  beginner:
+    'bg-green-100 text-green-900 border-green-700/40 dark:bg-green-500/20 dark:text-green-300 dark:border-green-500/30',
+  intermediate:
+    'bg-blue-100 text-blue-900 border-blue-700/40 dark:bg-blue-500/20 dark:text-blue-300 dark:border-blue-500/30',
+  advanced:
+    'bg-orange-100 text-orange-900 border-orange-700/40 dark:bg-orange-500/20 dark:text-orange-300 dark:border-orange-500/30',
+  expert:
+    'bg-red-100 text-red-900 border-red-700/40 dark:bg-red-500/20 dark:text-red-300 dark:border-red-500/30',
 };
 
 /**
@@ -73,8 +78,7 @@ const difficultyColors: Record<DifficultyLevel, string> = {
  * Accessibility:
  * - Semantic list structure
  * - Icon labels for screen readers
- * - Proper color contrast
- * - Descriptive aria-labels
+ * - Theme-aware colour pairs that meet WCAG AA contrast
  *
  * @example
  * ```tsx

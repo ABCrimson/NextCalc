@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "cd ../.. && npx --yes pnpm@12.21.0 --filter @nextcalc/database db:generate && npx --yes pnpm@12.21.0 build --filter=@nextcalc/web",
-  "installCommand": "cd ../.. && npx --yes pnpm@12.21.0 install --frozen-lockfile",
+  "buildCommand": "cd ../.. && PNPM=\"$(node -p \"require('./package.json').packageManager.split('+')[0]\")\" && npx --yes \"$PNPM\" --filter @nextcalc/database db:generate && npx --yes \"$PNPM\" build --filter=@nextcalc/web",
+  "installCommand": "cd ../.. && npx --yes \"$(node -p \"require('./package.json').packageManager.split('+')[0]\")\" install --frozen-lockfile",
   "framework": "nextjs",
   "outputDirectory": ".next"
 }

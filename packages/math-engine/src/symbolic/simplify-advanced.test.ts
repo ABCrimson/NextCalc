@@ -8,6 +8,10 @@ import {
   createFunctionNode,
   createOperatorNode,
   createSymbolNode,
+  isConstantNode,
+  isFunctionNode,
+  isOperatorNode,
+  isSymbolNode,
 } from '../parser/ast';
 import { simplifyAdvanced } from './simplify-advanced';
 
@@ -28,7 +32,7 @@ describe('Advanced Simplify - Trigonometric Identities', () => {
     const result = simplifyAdvanced(expr);
 
     expect(result.type).toBe('ConstantNode');
-    if (result.type === 'ConstantNode') {
+    if (isConstantNode(result)) {
       expect(result.value).toBe(1);
     }
   });
@@ -49,7 +53,7 @@ describe('Advanced Simplify - Trigonometric Identities', () => {
     const result = simplifyAdvanced(expr);
 
     expect(result.type).toBe('ConstantNode');
-    if (result.type === 'ConstantNode') {
+    if (isConstantNode(result)) {
       expect(result.value).toBe(1);
     }
   });
@@ -67,7 +71,7 @@ describe('Advanced Simplify - Trigonometric Identities', () => {
     const result = simplifyAdvanced(expr);
 
     expect(result.type).toBe('OperatorNode');
-    if (result.type === 'OperatorNode') {
+    if (isOperatorNode(result)) {
       expect(result.op).toBe('^');
     }
   });
@@ -85,7 +89,7 @@ describe('Advanced Simplify - Trigonometric Identities', () => {
     const result = simplifyAdvanced(expr);
 
     expect(result.type).toBe('OperatorNode');
-    if (result.type === 'OperatorNode') {
+    if (isOperatorNode(result)) {
       expect(result.op).toBe('^');
     }
   });
@@ -98,7 +102,7 @@ describe('Advanced Simplify - Logarithmic Rules', () => {
     const result = simplifyAdvanced(expr);
 
     expect(result.type).toBe('ConstantNode');
-    if (result.type === 'ConstantNode') {
+    if (isConstantNode(result)) {
       expect(result.value).toBe(0);
     }
   });
@@ -112,7 +116,7 @@ describe('Advanced Simplify - Logarithmic Rules', () => {
     const result = simplifyAdvanced(expr);
 
     expect(result.type).toBe('OperatorNode');
-    if (result.type === 'OperatorNode') {
+    if (isOperatorNode(result)) {
       expect(result.op).toBe('*');
     }
   });
@@ -126,7 +130,7 @@ describe('Advanced Simplify - Logarithmic Rules', () => {
     const result = simplifyAdvanced(expr);
 
     expect(result.type).toBe('OperatorNode');
-    if (result.type === 'OperatorNode') {
+    if (isOperatorNode(result)) {
       expect(result.op).toBe('+');
     }
   });
@@ -140,7 +144,7 @@ describe('Advanced Simplify - Logarithmic Rules', () => {
     const result = simplifyAdvanced(expr);
 
     expect(result.type).toBe('OperatorNode');
-    if (result.type === 'OperatorNode') {
+    if (isOperatorNode(result)) {
       expect(result.op).toBe('-');
     }
   });
@@ -150,7 +154,7 @@ describe('Advanced Simplify - Logarithmic Rules', () => {
     const result = simplifyAdvanced(expr);
 
     expect(result.type).toBe('ConstantNode');
-    if (result.type === 'ConstantNode') {
+    if (isConstantNode(result)) {
       expect(result.value).toBe(0);
     }
   });
@@ -164,7 +168,7 @@ describe('Advanced Simplify - Exponential Rules', () => {
     const result = simplifyAdvanced(expr);
 
     expect(result.type).toBe('SymbolNode');
-    if (result.type === 'SymbolNode') {
+    if (isSymbolNode(result)) {
       expect(result.name).toBe('x');
     }
   });
@@ -176,7 +180,7 @@ describe('Advanced Simplify - Exponential Rules', () => {
     const result = simplifyAdvanced(expr);
 
     expect(result.type).toBe('SymbolNode');
-    if (result.type === 'SymbolNode') {
+    if (isSymbolNode(result)) {
       expect(result.name).toBe('x');
     }
   });
@@ -191,7 +195,7 @@ describe('Advanced Simplify - Exponential Rules', () => {
     const result = simplifyAdvanced(expr);
 
     expect(result.type).toBe('FunctionNode');
-    if (result.type === 'FunctionNode') {
+    if (isFunctionNode(result)) {
       expect(result.fn).toBe('exp');
     }
   });
@@ -206,7 +210,7 @@ describe('Advanced Simplify - Exponential Rules', () => {
     const result = simplifyAdvanced(expr);
 
     expect(result.type).toBe('FunctionNode');
-    if (result.type === 'FunctionNode') {
+    if (isFunctionNode(result)) {
       expect(result.fn).toBe('exp');
     }
   });
@@ -222,7 +226,7 @@ describe('Advanced Simplify - Radical Simplification', () => {
     const result = simplifyAdvanced(expr);
 
     expect(result.type).toBe('FunctionNode');
-    if (result.type === 'FunctionNode') {
+    if (isFunctionNode(result)) {
       expect(result.fn).toBe('abs');
     }
   });
@@ -236,7 +240,7 @@ describe('Advanced Simplify - Radical Simplification', () => {
     const result = simplifyAdvanced(expr);
 
     expect(result.type).toBe('OperatorNode');
-    if (result.type === 'OperatorNode') {
+    if (isOperatorNode(result)) {
       expect(result.op).toBe('^');
     }
   });
@@ -250,7 +254,7 @@ describe('Advanced Simplify - Radical Simplification', () => {
     const result = simplifyAdvanced(expr);
 
     expect(result.type).toBe('OperatorNode');
-    if (result.type === 'OperatorNode') {
+    if (isOperatorNode(result)) {
       expect(result.op).toBe('*');
     }
   });
@@ -264,7 +268,7 @@ describe('Advanced Simplify - Radical Simplification', () => {
     const result = simplifyAdvanced(expr);
 
     expect(result.type).toBe('OperatorNode');
-    if (result.type === 'OperatorNode') {
+    if (isOperatorNode(result)) {
       expect(result.op).toBe('/');
     }
   });
@@ -281,7 +285,7 @@ describe('Advanced Simplify - Rationalization', () => {
     const result = simplifyAdvanced(expr, { rationalize: true });
 
     expect(result.type).toBe('OperatorNode');
-    if (result.type === 'OperatorNode') {
+    if (isOperatorNode(result)) {
       expect(result.op).toBe('/');
     }
   });
@@ -405,7 +409,7 @@ describe('Advanced Simplify - Edge Cases', () => {
     const result = simplifyAdvanced(expr);
 
     expect(result.type).toBe('ConstantNode');
-    if (result.type === 'ConstantNode') {
+    if (isConstantNode(result)) {
       expect(result.value).toBe(42);
     }
   });
@@ -415,7 +419,7 @@ describe('Advanced Simplify - Edge Cases', () => {
     const result = simplifyAdvanced(expr);
 
     expect(result.type).toBe('SymbolNode');
-    if (result.type === 'SymbolNode') {
+    if (isSymbolNode(result)) {
       expect(result.name).toBe('x');
     }
   });

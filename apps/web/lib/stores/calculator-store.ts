@@ -63,9 +63,29 @@ async function persistCalculation(
   }
 }
 
+/** Lifecycle of the latest evaluation. Components render the label for it. */
+export type EvaluationStatus = 'idle' | 'evaluating' | 'error';
+
 interface CalculatorStore {
   state: CalculatorState;
-  dispatch: (action: CalculatorAction) => void;
+  /**
+   * `'evaluating'` from the moment an evaluation starts until its result is
+   * committed, `'error'` when the expression could not be evaluated (the
+   * result is then `null`), `'idle'` otherwise. Not persisted.
+   */
+  status: EvaluationStatus;
+  /**
+   * Applies an action. Every action except evaluation commits its state
+   * synchronously, so consecutive dispatches never read a stale state.
+   * Evaluation (`EVALUATE`, or `Enter`/`=` as a key) sets `status` to
+   * `'evaluating'` at once; the returned promise settles when its result is
+   * committed.
+   */
+  dispatch: (action: CalculatorAction) => Promise<void>;
+  /** Replaces the whole expression and clears the result (share-link restore). */
+  setExpression: (expression: string) => void;
+  /** Empties the calculation history; the persisted copy follows the store. */
+  clearHistory: () => void;
 }
 
 const initialState: CalculatorState = {
@@ -76,6 +96,9 @@ const initialState: CalculatorState = {
   angleMode: 'deg',
   memory: null,
 };
+
+/** The part of {@link CalculatorState} kept in localStorage. */
+type PersistedCalculatorState = Pick<CalculatorState, 'history' | 'angleMode' | 'mode' | 'memory'>;
 
 /**
  * Apply all CalculatorState fields onto an Immer WritableDraft.
@@ -92,21 +115,39 @@ function applyToImmerDraft(draft: WritableDraft<CalculatorStore>, next: Calculat
   draft.state.memory = next.memory;
 }
 
-async function calculateNextState(
-  state: CalculatorState,
-  action: CalculatorAction,
-  updateState: (state: CalculatorState) => void,
-): Promise<CalculatorState> {
+/** Whether the action discards the shown result (and any evaluation error). */
+function discardsResult(action: CalculatorAction): boolean {
+  switch (action.type) {
+    case 'CLEAR':
+    case 'LOAD_HISTORY':
+      return true;
+    case 'KEY_PRESS':
+    case 'BUTTON_CLICK':
+      return action.payload === 'Escape';
+    default:
+      return false;
+  }
+}
+
+/** Whether the action starts an evaluation of the current expression. */
+function isEvaluation(action: CalculatorAction): boolean {
+  switch (action.type) {
+    case 'EVALUATE':
+      return true;
+    case 'KEY_PRESS':
+    case 'BUTTON_CLICK':
+      return action.payload === 'Enter' || action.payload === '=';
+    default:
+      return false;
+  }
+}
+
+/** Next state for every action except evaluation (see {@link isEvaluation}). */
+function reduce(state: CalculatorState, action: CalculatorAction): CalculatorState {
   switch (action.type) {
     case 'KEY_PRESS':
     case 'BUTTON_CLICK': {
       const key = action.payload;
-
-      if (key === 'Enter' || key === '=') {
-        // Show "Calculating..." state immediately
-        updateState({ ...state, result: 'Calculating...' });
-        return evaluateExpression(state);
-      }
 
       if (key === 'Backspace') {
         return { ...state, current: state.current.slice(0, -1) };
@@ -122,11 +163,6 @@ async function calculateNextState(
     case 'CLEAR':
       return { ...state, current: '', result: null };
 
-    case 'EVALUATE':
-      // Show "Calculating..." state immediately
-      updateState({ ...state, result: 'Calculating...' });
-      return evaluateExpression(state);
-
     case 'SET_MODE':
       return { ...state, mode: action.payload };
 
@@ -135,10 +171,7 @@ async function calculateNextState(
 
     case 'MEMORY_ADD': {
       // Parse the current result (or current expression value) and add to memory.
-      const currentNumeric =
-        state.result !== null && state.result !== 'Error'
-          ? Number(state.result)
-          : Number(state.current);
+      const currentNumeric = state.result !== null ? Number(state.result) : Number(state.current);
       const addend = Number.isFinite(currentNumeric) ? currentNumeric : 0;
       const existing = state.memory ?? 0;
       return { ...state, memory: existing + addend };
@@ -164,37 +197,61 @@ async function calculateNextState(
   }
 }
 
-/**
- * Preprocess expression before sending to the evaluator.
- * Converts postfix `!` notation (e.g. `5!`, `(2+3)!`) to `factorial()` calls
- * that the math-engine parser understands.
- */
-function preprocessExpression(expr: string): string {
-  let result = expr;
-  // Convert (expr)! → factorial(expr)
-  result = result.replace(/\(([^)]+)\)!/g, 'factorial($1)');
-  // Convert number! → factorial(number)
-  result = result.replace(/(\d+)!/g, 'factorial($1)');
-  return result;
+/** Whether a stored value has the shape of a {@link HistoryEntry}. */
+function isHistoryEntry(item: unknown): item is HistoryEntry {
+  if (typeof item !== 'object' || item === null) return false;
+  const { id, expression, result, timestamp } = item as Record<string, unknown>;
+  return (
+    typeof id === 'string' &&
+    typeof expression === 'string' &&
+    (typeof result === 'string' || typeof result === 'number') &&
+    typeof timestamp === 'number'
+  );
 }
 
-async function evaluateExpression(state: CalculatorState): Promise<CalculatorState> {
+/**
+ * Reads the localStorage payload back under `state`, keeping only
+ * well-formed values; anything else keeps the current value.
+ */
+function mergePersisted(persisted: unknown, current: CalculatorStore): CalculatorStore {
+  if (typeof persisted !== 'object' || persisted === null) return current;
+  const saved = persisted as Partial<Record<keyof PersistedCalculatorState, unknown>>;
+  const { history, angleMode, mode, memory } = saved;
+
+  return {
+    ...current,
+    state: {
+      ...current.state,
+      history: Array.isArray(history) ? history.filter(isHistoryEntry) : current.state.history,
+      angleMode: angleMode === 'deg' || angleMode === 'rad' ? angleMode : current.state.angleMode,
+      mode: mode === 'exact' || mode === 'approximate' ? mode : current.state.mode,
+      memory:
+        memory === null || (typeof memory === 'number' && Number.isFinite(memory))
+          ? memory
+          : current.state.memory,
+    },
+  };
+}
+
+/** Outcome of one evaluation: a result with its history entry, or a failure. */
+type Evaluation =
+  | {
+      readonly ok: true;
+      readonly result: NonNullable<CalculatorState['result']>;
+      readonly entry: HistoryEntry;
+    }
+  | { readonly ok: false };
+
+async function evaluateExpression(state: CalculatorState): Promise<Evaluation> {
   try {
-    const expression = preprocessExpression(state.current);
     // Use compute worker for evaluation (non-blocking)
     const computeManager = getComputeManager();
-    const result = await computeManager.evaluate(expression, {
+    const result = await computeManager.evaluate(state.current, {
       mode: state.mode,
+      angleMode: state.angleMode,
     });
 
     const resultStr = typeof result === 'bigint' ? result.toString() : String(result);
-
-    const entry: HistoryEntry = {
-      id: crypto.randomUUID(),
-      expression: state.current,
-      result: resultStr,
-      timestamp: Date.now(),
-    };
 
     // Persist to the database asynchronously — fire-and-forget.
     // This does not block the local state update and silently swallows any
@@ -202,54 +259,96 @@ async function evaluateExpression(state: CalculatorState): Promise<CalculatorSta
     void persistCalculation(state.current, state.mode);
 
     return {
-      ...state,
+      ok: true,
       result: typeof result === 'bigint' ? result.toString() : result,
-      history: [entry, ...state.history].slice(0, 100), // Keep last 100
+      entry: {
+        id: crypto.randomUUID(),
+        expression: state.current,
+        result: resultStr,
+        timestamp: Date.now(),
+      },
     };
-  } catch (_error) {
-    return {
-      ...state,
-      result: 'Error',
-    };
+  } catch {
+    return { ok: false };
   }
 }
 
 /**
  * Calculator Store
  *
- * Zustand with Immer middleware for cleaner state updates.
- * Immer 11.1 provides improved TypeScript types and auto-enabled features.
+ * Zustand with Immer middleware for the state updates, persisted to
+ * localStorage under `calculator-storage`.
  */
 export const useCalculatorStore = create<CalculatorStore>()(
   devtools(
     persist(
-      immer((set, get) => ({
-        state: initialState,
-        dispatch: async (action) => {
-          // Get current state
-          const currentState = get().state;
+      immer((set, get) => {
+        // Only the latest evaluation may write its result; an older one that
+        // settles late adds its history entry and leaves the display alone.
+        let latestEvaluation = 0;
 
-          // Calculate next state (handles async operations properly)
-          const nextState = await calculateNextState(currentState, action, (intermediateState) =>
+        return {
+          state: initialState,
+          status: 'idle',
+          dispatch: async (action) => {
+            const before = get().state;
+
+            if (!isEvaluation(action)) {
+              const next = reduce(before, action);
+              set((draft) => {
+                applyToImmerDraft(draft, next);
+                if (discardsResult(action)) {
+                  draft.status = 'idle';
+                }
+              });
+              return;
+            }
+
+            latestEvaluation += 1;
+            const ticket = latestEvaluation;
             set((draft) => {
-              // Immer 11 allows direct mutation with improved type inference
-              applyToImmerDraft(draft, intermediateState);
-            }),
-          );
+              draft.state.result = null;
+              draft.status = 'evaluating';
+            });
 
-          // Update to final state using Immer
-          set((draft) => {
-            applyToImmerDraft(draft, nextState);
-          });
-        },
-      })),
+            const evaluation = await evaluateExpression(before);
+
+            set((draft) => {
+              if (evaluation.ok) {
+                draft.state.history = [evaluation.entry, ...draft.state.history].slice(0, 100); // Keep last 100
+              }
+              // Input typed meanwhile stays; Escape or CLEAR meanwhile wins.
+              if (ticket === latestEvaluation && draft.status === 'evaluating') {
+                draft.state.result = evaluation.ok ? evaluation.result : null;
+                draft.status = evaluation.ok ? 'idle' : 'error';
+              }
+            });
+          },
+          setExpression: (expression) => {
+            set((draft) => {
+              draft.state.current = expression;
+              draft.state.result = null;
+              draft.status = 'idle';
+            });
+          },
+          clearHistory: () => {
+            set((draft) => {
+              draft.state.history = [];
+            });
+          },
+        };
+      }),
       {
         name: 'calculator-storage',
-        partialize: (store) => ({
+        // The store nests its data under `state`; storage keeps the flat
+        // persisted fields and `merge` puts them back under `state`.
+        partialize: (store): PersistedCalculatorState => ({
           history: store.state.history,
           angleMode: store.state.angleMode,
+          mode: store.state.mode,
           memory: store.state.memory,
         }),
+        merge: mergePersisted,
       },
     ),
     {
@@ -262,14 +361,17 @@ export const useCalculatorStore = create<CalculatorStore>()(
 // Performance-optimized selector hooks (prevents unnecessary re-renders)
 export const useCalculatorState = (): CalculatorState => useCalculatorStore((store) => store.state);
 export const useCalculatorDispatch = () => useCalculatorStore((store) => store.dispatch);
+export const useCalculatorSetExpression = () => useCalculatorStore((store) => store.setExpression);
+export const useCalculatorClearHistory = () => useCalculatorStore((store) => store.clearHistory);
 export const useCalculatorExpression = () => useCalculatorStore((store) => store.state.current);
 export const useCalculatorResult = () => useCalculatorStore((store) => store.state.result);
 export const useCalculatorHistory = () => useCalculatorStore((store) => store.state.history);
 export const useCalculatorMode = () => useCalculatorStore((store) => store.state.mode);
 export const useCalculatorAngleMode = () => useCalculatorStore((store) => store.state.angleMode);
+export const useCalculatorStatus = () => useCalculatorStore((store) => store.status);
 export const useCalculatorMemory = () => useCalculatorStore((store) => store.state.memory);
 
 // Reset function for testing - resets store to initial state
 export const resetCalculatorStore = () => {
-  useCalculatorStore.setState({ state: initialState });
+  useCalculatorStore.setState({ state: initialState, status: 'idle' });
 };

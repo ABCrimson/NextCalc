@@ -8,31 +8,14 @@
 
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import type { FragmentType } from '@/lib/graphql/generated';
-import {
-  type PUBLIC_USER_SUMMARY_FRAGMENT,
-  SHARED_CALCULATION_QUERY,
-} from '@/lib/graphql/operations';
+import { cache } from 'react';
+import { SHARED_CALCULATION_QUERY } from '@/lib/graphql/operations';
 import { query } from '@/lib/graphql/rsc-client';
 import { SharedCalculationView } from './shared-calculation-view';
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-
-interface SharedCalculationData {
-  id: string;
-  shortCode: string;
-  latex: string;
-  expression: string;
-  title: string | null;
-  description: string | null;
-  result: string | null;
-  createdAt: string;
-  expiresAt: string | null;
-  /** Masked — unwrap with `useFragment(PublicUserSummaryFragmentDoc, user)` before reading fields */
-  user: FragmentType<typeof PUBLIC_USER_SUMMARY_FRAGMENT> | null;
-}
 
 interface PageProps {
   params: Promise<{ code: string; locale: string }>;
@@ -42,18 +25,19 @@ interface PageProps {
 // Data fetching
 // ---------------------------------------------------------------------------
 
-async function getSharedCalculation(shortCode: string): Promise<SharedCalculationData | null> {
-  try {
-    const { data } = await query({
-      query: SHARED_CALCULATION_QUERY,
-      variables: { shortCode },
-    });
+/**
+ * Loads a shared calculation once per request (shared by generateMetadata and the page).
+ * Resolves to null only when the code is unknown or expired; any other failure
+ * propagates to the segment error boundary instead of masquerading as a 404.
+ */
+const getSharedCalculation = cache(async (shortCode: string) => {
+  const { data } = await query({
+    query: SHARED_CALCULATION_QUERY,
+    variables: { shortCode },
+  });
 
-    return data?.sharedCalculation ?? null;
-  } catch {
-    return null;
-  }
-}
+  return data?.sharedCalculation ?? null;
+});
 
 // ---------------------------------------------------------------------------
 // Metadata (OG tags for social preview)

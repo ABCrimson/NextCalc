@@ -1,27 +1,12 @@
 /**
  * Unit tests for Export service handlers
  *
- * The pdf.ts and png.ts modules import @cf-wasm/resvg/workerd (WASM) and
- * modern-pdf-lib at the top level.  Both must be mocked before any handler import
- * so the module graph resolves without attempting WASM instantiation.
+ * These cover the small pure helpers; rendering is covered unmocked by
+ * png.test.ts and svg-internal.test.ts. modern-pdf-lib and the KaTeX
+ * renderer are mocked so these tests stay independent of both.
  */
 
 import { describe, expect, it, vi } from 'vitest';
-
-// ---------------------------------------------------------------------------
-// Mock @cf-wasm/resvg/workerd — WASM cannot be instantiated in vitest.
-// ---------------------------------------------------------------------------
-vi.mock('@cf-wasm/resvg/workerd', () => ({
-  Resvg: {
-    async: vi.fn().mockResolvedValue({
-      render: vi.fn().mockReturnValue({
-        width: 200,
-        height: 50,
-        asPng: () => new Uint8Array(100),
-      }),
-    }),
-  },
-}));
 
 // ---------------------------------------------------------------------------
 // Mock modern-pdf-lib — createPdf() and PageSizes are used.
@@ -53,8 +38,8 @@ vi.mock('modern-pdf-lib', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Mock MathJax internals — svg-internal.ts uses MathJax which cannot load
-// in a vitest environment on Windows.
+// Mock the KaTeX renderer — these helper tests do not exercise rendering;
+// svg-internal.test.ts covers it unmocked.
 // ---------------------------------------------------------------------------
 vi.mock('../handlers/svg-internal.js', () => ({
   generateSvgFromLatex: vi
@@ -72,6 +57,7 @@ vi.mock('../handlers/svg-internal.js', () => ({
 import { createLatexDocument, validateLatexSyntax } from '../handlers/pdf.js';
 import { estimatePngSize, getRecommendedDpi } from '../handlers/png.js';
 import { optimizeSvg } from '../handlers/svg.js';
+import { uploadToR2 } from '../utils/r2.js';
 
 describe('PDF Handler', () => {
   describe('validateLatexSyntax', () => {
@@ -170,5 +156,26 @@ describe('SVG Handler', () => {
       const optimized = optimizeSvg(svg);
       expect(optimized).toBe('<svg><rect></rect></svg>');
     });
+  });
+});
+
+describe('R2 upload of exported SVGs', () => {
+  function createBucket() {
+    const put = vi.fn(async (key: string, value: string) => ({ key, size: value.length }));
+    return { bucket: { put } as unknown as R2Bucket, put };
+  }
+
+  it('stores SVGs with an attachment disposition so a navigation never renders them inline', async () => {
+    const { bucket, put } = createBucket();
+    await uploadToR2(bucket, 'public/x.svg', '<svg/>', 'image/svg+xml', false, undefined);
+    const options = put.mock.calls[0]?.[2] as { httpMetadata?: { contentDisposition?: string } };
+    expect(options.httpMetadata?.contentDisposition).toBe('attachment; filename="x.svg"');
+  });
+
+  it('leaves PNG uploads without a forced disposition', async () => {
+    const { bucket, put } = createBucket();
+    await uploadToR2(bucket, 'public/x.png', 'png', 'image/png', false, undefined);
+    const options = put.mock.calls[0]?.[2] as { httpMetadata?: { contentDisposition?: string } };
+    expect(options.httpMetadata?.contentDisposition).toBeUndefined();
   });
 });

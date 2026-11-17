@@ -51,6 +51,9 @@
   --radius-md: 0.75rem;
   --radius-sm: 0.5rem;
 
+  /* Motion: duration of the transition-smooth utility (its curve is --ease-in-out) */
+  --duration-smooth: 300ms;
+
   /* Glow colors for shadows */
   --color-glow-primary: oklch(0.55 0.27 264 / 0.4);
   --color-glow-success: oklch(0.65 0.20 155 / 0.4);
@@ -118,8 +121,9 @@
   --color-input: oklch(0.25 0.02 250);
   --color-ring: oklch(0.65 0.22 264);
 
+  /* The bright primary keeps text-primary and rings at 5.2:1 or more on the dark background and card, so text on a primary fill uses dark ink (5.6:1); white would be 3.4:1. */
   --color-primary: oklch(0.65 0.22 264);
-  --color-primary-foreground: oklch(1.0 0 0);
+  --color-primary-foreground: oklch(0.16 0.03 264);
   --color-secondary: oklch(0.25 0.02 250);
   --color-secondary-foreground: oklch(0.93 0.008 250);
   --color-destructive: oklch(0.60 0.20 25);
@@ -209,12 +213,6 @@
   inherits: false;
 }
 
-@property --border-angle {
-  syntax: '<angle>';
-  initial-value: 0deg;
-  inherits: false;
-}
-
 /* Forum aurora — typed custom properties so the browser can natively
    interpolate them (untyped custom props used inside a color function or
    `translate`/`scale` are treated as opaque strings and jump between
@@ -289,6 +287,17 @@
    Base Layer
    ============================================ */
 @layer base {
+  /* Native controls, scrollbars, autofill and the canvas follow the in-app theme.
+     data-theme is on <html> in the server render (theme cookie) or set by the
+     inline script before first paint, so the scheme is right on the first frame. */
+  :root {
+    color-scheme: light;
+  }
+
+  [data-theme='dark'] {
+    color-scheme: dark;
+  }
+
   *,
   *::before,
   *::after {
@@ -315,107 +324,86 @@
     background-color: color-mix(in oklch, var(--color-primary) 30%, transparent);
     color: var(--color-foreground);
   }
+
+  /* Reduced motion: every CSS animation and transition (including inline
+     `animation` styles and infinite loops) runs once in 0.01ms, so it lands on
+     its end state and still fires animationend/transitionend. !important in
+     this earliest layer outranks utilities (even !important ones) and inline
+     styles without !important. Motion's
+     JS animations follow the same preference through MotionProvider. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
 /* ============================================
-   Utility Layer
+   Custom Utilities (Tailwind v4 @utility)
+   ------------------------------------------
+   Each @utility sorts with the built-in utilities and takes every variant
+   (hover:, md:, dark:, …), unlike plain classes in @layer utilities.
    ============================================ */
-@layer utilities {
-  /* Hide the scrollbar while preserving scroll behaviour. Used in compact
-     overflow areas (e.g. the calculator display's horizontally-scrolling
-     expression/result rows) where a visible scrollbar is distracting. */
-  .scrollbar-none {
-    scrollbar-width: none;
-  }
-  .scrollbar-none::-webkit-scrollbar {
+
+/* Hide the scrollbar while preserving scroll behaviour. Used in compact
+   overflow areas (e.g. the calculator display's horizontally-scrolling
+   expression/result rows) where a visible scrollbar is distracting. */
+@utility scrollbar-none {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
     display: none;
   }
+}
 
-  /* Modern Glassmorphism - using color-mix for dynamic opacity */
-  .glass {
-    background: color-mix(in oklch, var(--color-background) 15%, transparent);
-    backdrop-filter: blur(12px) saturate(1.5);
-    border: 1px solid color-mix(in oklch, var(--color-foreground) 10%, transparent);
-  }
+/* Glassmorphism - color-mix for theme-aware translucency */
+@utility glass {
+  background: color-mix(in oklch, var(--color-background) 15%, transparent);
+  backdrop-filter: blur(12px) saturate(1.5);
+  border: 1px solid color-mix(in oklch, var(--color-foreground) 10%, transparent);
+}
 
-  .glass-light {
-    background: color-mix(in oklch, var(--color-background) 8%, transparent);
-    backdrop-filter: blur(8px) saturate(1.3);
-    border: 1px solid color-mix(in oklch, var(--color-foreground) 6%, transparent);
-  }
+@utility glass-light {
+  background: color-mix(in oklch, var(--color-background) 8%, transparent);
+  backdrop-filter: blur(8px) saturate(1.3);
+  border: 1px solid color-mix(in oklch, var(--color-foreground) 6%, transparent);
+}
 
-  .glass-heavy {
-    background: color-mix(in oklch, var(--color-background) 25%, transparent);
-    backdrop-filter: blur(20px) saturate(1.8);
-    border: 1px solid color-mix(in oklch, var(--color-foreground) 15%, transparent);
-  }
+@utility glass-heavy {
+  background: color-mix(in oklch, var(--color-background) 25%, transparent);
+  backdrop-filter: blur(20px) saturate(1.8);
+  border: 1px solid color-mix(in oklch, var(--color-foreground) 15%, transparent);
+}
 
-  /* Premium shadow utilities with oklch glow */
-  .shadow-glow-sm {
-    box-shadow: 0 0 12px var(--color-glow-primary);
-  }
+/* Smooth transition of the visual properties (never `all`, which would also
+   animate layout properties such as width and padding). */
+@utility transition-smooth {
+  transition-property:
+    color, background-color, border-color, outline-color, text-decoration-color, fill, stroke,
+    opacity, box-shadow, transform, translate, scale, rotate, filter, backdrop-filter;
+  transition-timing-function: var(--ease-in-out);
+  transition-duration: var(--duration-smooth);
+}
 
-  .shadow-glow-md {
-    box-shadow: 0 0 24px var(--color-glow-primary);
-  }
+/* Noise texture overlay for depth */
+@utility noise {
+  position: relative;
 
-  .shadow-glow-lg {
-    box-shadow: 0 0 36px var(--color-glow-primary);
-  }
-
-  /* Smooth transitions */
-  .transition-smooth {
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  .transition-bounce {
-    transition: all 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55);
-  }
-
-  /* Modern focus ring */
-  .focus-ring {
-    @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary;
-  }
-
-  /* Noise texture overlay for depth */
-  .noise {
-    position: relative;
-
-    &::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      opacity: 0.03;
-      pointer-events: none;
-      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
-      background-size: 256px 256px;
-      border-radius: inherit;
-      mix-blend-mode: overlay;
-    }
-  }
-
-  /* Animated gradient border */
-  .border-gradient {
-    position: relative;
-    border: none;
-
-    &::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      padding: 1px;
-      border-radius: inherit;
-      background: conic-gradient(
-        from var(--border-angle),
-        var(--color-primary),
-        var(--color-calculator-special),
-        var(--color-calculator-equals),
-        var(--color-primary)
-      );
-      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-      mask-composite: exclude;
-      animation: border-rotate 4s linear infinite;
-    }
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    opacity: 0.03;
+    pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+    background-size: 256px 256px;
+    border-radius: inherit;
+    mix-blend-mode: overlay;
   }
 }
 
@@ -502,11 +490,6 @@
 
   .animate-spin-slow {
     animation: spin-slow 3s linear infinite;
-  }
-
-  /* Border rotation for animated borders */
-  @keyframes border-rotate {
-    to { --border-angle: 360deg; }
   }
 
   /* Mesh gradient background animation */

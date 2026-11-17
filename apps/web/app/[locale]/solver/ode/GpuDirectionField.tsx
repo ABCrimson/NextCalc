@@ -93,12 +93,12 @@ export interface GpuDirectionFieldProps {
 // Each workgroup processes 8×8 = 64 arrows.
 //
 // Equation selector:
-//   0 = custom placeholder (fixed spiral — host should use CPU path for custom)
+//   0 = linear rotation field (shader default; the component never selects it —
+//       'custom' equations draw on the Canvas 2D path with the caller's f and g)
 //   1 = Lotka-Volterra
 //   2 = Van der Pol
 //   3 = Stable Spiral
 //   4 = Nonlinear Pendulum
-//   5 = First-order scalar (dy/dx = f(x,y) rendered as 2D vector [1, slope])
 // ============================================================================
 
 const COMPUTE_SHADER = /* wgsl */ `
@@ -485,6 +485,7 @@ async function initFieldGPU(
   size: number,
   gridN: number,
 ): Promise<FieldGpuResources | null> {
+  let device: GPUDevice | null = null;
   try {
     const gpuObj = (navigator as { gpu?: GPU }).gpu;
     if (!gpuObj) return null;
@@ -492,9 +493,12 @@ async function initFieldGPU(
     const adapter = await gpuObj.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) return null;
 
-    const device = await adapter.requestDevice();
+    device = await adapter.requestDevice();
     const context = canvas.getContext('webgpu') as GPUCanvasContext | null;
-    if (!context) return null;
+    if (!context) {
+      device.destroy();
+      return null;
+    }
 
     const format = gpuObj.getPreferredCanvasFormat();
     context.configure({
@@ -631,8 +635,16 @@ async function initFieldGPU(
       currentN: gridN,
     };
   } catch {
+    device?.destroy();
     return null;
   }
+}
+
+function destroyFieldGpu(res: FieldGpuResources): void {
+  res.arrowBuffer.destroy();
+  res.computeUniBuffer.destroy();
+  res.renderUniBuffer.destroy();
+  res.device.destroy();
 }
 
 // ============================================================================
@@ -666,72 +678,60 @@ export function GpuDirectionField({
   // (potentially per-render) tuple identity.
   const paramOverride0 = params?.[0];
   const paramOverride1 = params?.[1];
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const gpuRef = useRef<FieldGpuResources | null>(null);
-  const gpuActiveRef = useRef(false);
+  // A canvas keeps the first context type it hands out, so the WebGPU path and
+  // the Canvas 2D path draw on separate canvases and only one is visible.
+  const gpuCanvasRef = useRef<HTMLCanvasElement>(null);
+  const cpuCanvasRef = useRef<HTMLCanvasElement>(null);
   const [gpuAvailable, setGpuAvailable] = useState(false);
-  const [_renderBackend, setRenderBackend] = useState<'WebGPU' | 'Canvas 2D'>('Canvas 2D');
+  const [gpu, setGpu] = useState<FieldGpuResources | null>(null);
+
+  // 'custom' equations carry caller-supplied JavaScript functions, which only
+  // the Canvas 2D path can evaluate.
+  const gpuEligible = gpuAvailable && visible && equationType !== 'custom';
 
   // Detect WebGPU on client only (SSR-safe)
   useEffect(() => {
     setGpuAvailable(isWebGPUAvailable());
   }, []);
 
-  // ----- WebGPU initialization (once) -----
-  // biome-ignore lint/correctness/useExhaustiveDependencies: One-time GPU init
+  // ----- WebGPU initialization -----
   useEffect(() => {
-    if (!gpuAvailable) return;
-    const canvas = canvasRef.current;
+    if (!gpuEligible) return;
+    const canvas = gpuCanvasRef.current;
     if (!canvas) return;
 
     let destroyed = false;
+    let resources: FieldGpuResources | null = null;
 
-    initFieldGPU(canvas, size, gridN).then((res) => {
-      if (destroyed || !res) return;
-      gpuRef.current = res;
-      gpuActiveRef.current = true;
-      setRenderBackend('WebGPU');
+    void initFieldGPU(canvas, size, gridN).then((res) => {
+      if (!res) return;
+      if (destroyed) {
+        destroyFieldGpu(res);
+        return;
+      }
+      resources = res;
+      setGpu(res);
 
-      res.device.lost.then(() => {
-        if (destroyed) return;
-        gpuRef.current = null;
-        gpuActiveRef.current = false;
-        setRenderBackend('Canvas 2D');
+      void res.device.lost.then(() => {
+        if (!destroyed) setGpu(null);
       });
     });
 
     return () => {
       destroyed = true;
-      const r = gpuRef.current;
-      if (r) {
-        r.arrowBuffer.destroy();
-        r.computeUniBuffer.destroy();
-        r.renderUniBuffer.destroy();
-        r.device.destroy();
-      }
-      gpuRef.current = null;
-      gpuActiveRef.current = false;
+      if (resources) destroyFieldGpu(resources);
+      setGpu(null);
     };
-  }, [gpuAvailable]);
+  }, [gpuEligible, size, gridN]);
 
   // ----- WebGPU render -----
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `gpuAvailable` is intentionally retained (not "unnecessary") — it is the only reactive signal that re-runs this render pass after the async GPU init (gated on gpuAvailable) populates gpuRef/gpuActiveRef. Removing it would drop the trigger that draws the first GPU frame.
   useEffect(() => {
-    if (!visible) return;
-    if (!gpuActiveRef.current || !gpuRef.current) return;
+    // `gpu` still holds the previous device for one render after the init effect
+    // tore it down (grid or equation change); skip until the state catches up.
+    if (!visible || !gpu || gpu.currentN !== gridN || equationType === 'custom') return;
 
-    const r = gpuRef.current;
-    const {
-      device,
-      context,
-      computePipeline,
-      renderPipeline,
-      computeUniBuffer,
-      renderUniBuffer,
-      arrowBuffer: _arrowBuffer,
-      computeBindGroup,
-      renderBindGroup,
-    } = r;
+    const { device, context, computePipeline, renderPipeline } = gpu;
+    const { computeUniBuffer, renderUniBuffer, computeBindGroup, renderBindGroup } = gpu;
 
     const eqInt = eqTypeToInt(equationType);
     const [defaultParam0, defaultParam1] = eqParams(equationType);
@@ -805,13 +805,13 @@ export function GpuDirectionField({
     gridN,
     opacity,
     size,
-    // We re-run whenever gpuActiveRef changes conceptually (tracked via gpuAvailable)
-    gpuAvailable,
+    gpu,
   ]);
 
   // ----- Canvas 2D fallback render -----
+  const cpuIdle = gpu !== null;
   const drawCpu = useCallback(() => {
-    const canvas = canvasRef.current;
+    const canvas = cpuCanvasRef.current;
     if (!canvas) return;
 
     const ctx = canvas.getContext('2d');
@@ -821,7 +821,7 @@ export function GpuDirectionField({
     canvas.height = size;
 
     ctx.clearRect(0, 0, size, size);
-    if (!visible) return;
+    if (!visible || cpuIdle) return;
 
     const ARROWS = gridN;
     const cellPx = size / ARROWS;
@@ -899,13 +899,11 @@ export function GpuDirectionField({
     }
 
     ctx.globalAlpha = 1.0;
-  }, [size, xMin, xMax, yMin, yMax, f, g, gridN, opacity, visible]);
+  }, [size, xMin, xMax, yMin, yMax, f, g, gridN, opacity, visible, cpuIdle]);
 
-  // Trigger CPU fallback draw whenever dependencies change and GPU is off
+  // Redraw the Canvas 2D layer whenever its inputs change; it clears itself while WebGPU is active
   useEffect(() => {
-    if (!gpuActiveRef.current) {
-      drawCpu();
-    }
+    drawCpu();
   }, [drawCpu]);
 
   // ----- Render -----
@@ -914,16 +912,30 @@ export function GpuDirectionField({
   }
 
   return (
-    <canvas
-      ref={canvasRef}
-      width={size}
-      height={size}
-      className="absolute inset-0 size-full rounded-lg pointer-events-none"
-      style={{ mixBlendMode: 'screen' }}
-      aria-hidden="true"
-      tabIndex={-1}
-      suppressHydrationWarning
-    />
+    <>
+      <canvas
+        ref={gpuCanvasRef}
+        width={size}
+        height={size}
+        hidden={gpu === null}
+        className="absolute inset-0 size-full rounded-lg pointer-events-none"
+        style={{ mixBlendMode: 'screen' }}
+        aria-hidden="true"
+        tabIndex={-1}
+        suppressHydrationWarning
+      />
+      <canvas
+        ref={cpuCanvasRef}
+        width={size}
+        height={size}
+        hidden={gpu !== null}
+        className="absolute inset-0 size-full rounded-lg pointer-events-none"
+        style={{ mixBlendMode: 'screen' }}
+        aria-hidden="true"
+        tabIndex={-1}
+        suppressHydrationWarning
+      />
+    </>
   );
 }
 

@@ -2,16 +2,19 @@
  * WebGPU Compute Shader Accelerator for Bifurcation Diagram Generation.
  *
  * Architecture:
- * - A single compute pass dispatches one workgroup per r-value (up to 512 r-steps).
- * - Each invocation runs warmup + plot iterations of x_{n+1} = r·x·(1-x) in parallel.
- * - Output lives in a GPU storage buffer (vec2f per attractor point).
- * - A readback maps the buffer to CPU-readable Float32Array.
- * - Returns null if the WebGPU adapter is unavailable — caller uses CPU fallback.
+ * - A single compute pass runs one invocation per r-value; invocations are grouped 256 to a
+ *   workgroup, so `ceil(rSteps / 256)` workgroups are dispatched.
+ * - Each invocation runs warmup + plot iterations of the selected map for its own r.
+ * - Output lives in a GPU storage buffer (vec2f per attractor point). The buffer starts
+ *   filled with NaN, so a slot that no invocation wrote (a diverged orbit) is NaN and a
+ *   genuine point at (r = 0, x = 0) is never mistaken for an unused slot.
+ * - A readback returns the finite points as an interleaved Float32Array `[r0, x0, r1, x1, …]`.
+ * - One adapter and device are created lazily and shared by every call; they are re-created
+ *   after a device loss. Per-call buffers are destroyed in a `finally` block.
+ * - Returns null if WebGPU is unavailable — the caller uses the CPU path, which samples the
+ *   same r-grid (`bifurcationRValue`).
  *
  * WebGPU types come from @webgpu/types (referenced in types/webgpu.d.ts).
- *
- * WGSL shader uses @workgroup_size(256) so the GPU scheduler can fill
- * wavefronts efficiently even when rSteps < 256.
  */
 
 /**
@@ -42,8 +45,54 @@ export interface BifurcationPoint {
   x: number;
 }
 
+/** Default sampling shared by the GPU kernel and the CPU path. */
+export const BIFURCATION_DEFAULTS = {
+  rSteps: 512,
+  warmup: 500,
+  plotPoints: 200,
+} as const;
+
+/**
+ * The r-value of grid index `i` in `[0, rSteps)`. The grid includes both ends: index 0 is
+ * `rMin` and index `rSteps - 1` is `rMax`. The GPU kernel and the CPU path sample this grid.
+ */
+export function bifurcationRValue(rMin: number, rMax: number, rSteps: number, i: number): number {
+  return rSteps > 1 ? rMin + (i / (rSteps - 1)) * (rMax - rMin) : rMin;
+}
+
+/** Packs points into the interleaved `[r0, x0, r1, x1, …]` layout used for rendering. */
+export function packBifurcationPoints(points: readonly BifurcationPoint[]): Float32Array {
+  const packed = new Float32Array(points.length * 2);
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    if (!p) continue;
+    packed[2 * i] = p.r;
+    packed[2 * i + 1] = p.x;
+  }
+  return packed;
+}
+
+/**
+ * Compacts a raw `vec2f` readback into interleaved `[r, x, …]` pairs, dropping the slots the
+ * kernel left at the NaN sentinel and any other non-finite value.
+ */
+export function compactBifurcationPoints(raw: Float32Array): Float32Array {
+  const out = new Float32Array(raw.length);
+  let n = 0;
+  for (let i = 0; i + 1 < raw.length; i += 2) {
+    const r = raw[i] as number;
+    const x = raw[i + 1] as number;
+    if (Number.isFinite(r) && Number.isFinite(x)) {
+      out[n++] = r;
+      out[n++] = x;
+    }
+  }
+  return out.slice(0, n);
+}
+
 export interface WebGPUBifurcationResult {
-  points: BifurcationPoint[];
+  /** Interleaved `[r0, x0, r1, x1, …]` attractor points. */
+  points: Float32Array;
   /** Wall-clock milliseconds for the GPU compute + readback. */
   gpuMs: number;
   /** True when WebGPU was used; false means the caller should use CPU fallback. */
@@ -115,10 +164,12 @@ fn bifurcation(@builtin(global_invocation_id) id: vec3u) {
   let r_idx = id.x;
   if (r_idx >= params.r_steps) { return; }
 
-  // Map r_idx → growth rate r in [r_min, r_max)
-  let r = params.r_min
-        + f32(r_idx) * (params.r_max - params.r_min)
-        / f32(params.r_steps);
+  // Map r_idx → r on the inclusive grid [r_min, r_max] (the CPU path samples the same grid)
+  var t: f32 = 0.0;
+  if (params.r_steps > 1u) {
+    t = f32(r_idx) / f32(params.r_steps - 1u);
+  }
+  let r = params.r_min + t * (params.r_max - params.r_min);
 
   // Warm-up: iterate without recording to reach the attractor
   var x: f32 = params.x0;
@@ -128,7 +179,7 @@ fn bifurcation(@builtin(global_invocation_id) id: vec3u) {
     if (x != x || abs(x) > 1e6) { break; }
   }
 
-  // Record attractor points
+  // Record attractor points; slots of a diverged orbit keep the NaN sentinel
   let base = r_idx * params.plot_points;
   for (var i: u32 = 0u; i < params.plot_points; i = i + 1u) {
     x = iterate(params.map_type, r, x);
@@ -149,6 +200,45 @@ function navigatorHasGPU(nav: Navigator): nav is NavigatorWithGPU {
   return 'gpu' in nav;
 }
 
+// ─── Shared device ───────────────────────────────────────────────────────────
+
+let devicePromise: Promise<GPUDevice | null> | null = null;
+
+/** One adapter and device per page; the cache is cleared on failure and on device loss. */
+function getSharedDevice(): Promise<GPUDevice | null> {
+  if (devicePromise) return devicePromise;
+  if (typeof navigator === 'undefined' || !navigatorHasGPU(navigator)) {
+    return Promise.resolve(null);
+  }
+  const gpu = navigator.gpu;
+  const pending: Promise<GPUDevice | null> = (async () => {
+    const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
+    if (!adapter) return null;
+    const device = await adapter.requestDevice({ label: 'NextCalc bifurcation device' });
+    void device.lost.then(() => {
+      if (devicePromise === pending) devicePromise = null;
+    });
+    return device;
+  })();
+  devicePromise = pending;
+  pending.catch(() => {
+    if (devicePromise === pending) devicePromise = null;
+  });
+  return pending;
+}
+
+/** Map type enum (must match the WGSL switch cases). */
+const GPU_MAP_INDEX: Readonly<Record<BifurcationMapType, number>> = {
+  logistic: 0,
+  sine: 1,
+  tent: 2,
+  cubic: 3,
+  gauss: 4,
+  circle: 5,
+};
+
+const POINT_BYTES = 8;
+
 // ─── Public API ──────────────────────────────────────────────────────────────
 
 /**
@@ -159,152 +249,114 @@ function navigatorHasGPU(nav: Navigator): nav is NavigatorWithGPU {
 export async function computeBifurcationGPU(
   params: BifurcationGPUParams,
 ): Promise<WebGPUBifurcationResult | null> {
-  // ── Feature detection ─────────────────────────────────────────────────────
-  if (typeof navigator === 'undefined' || !navigatorHasGPU(navigator)) return null;
-
-  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-  if (!adapter) return null;
-
-  const device = await adapter.requestDevice({ label: 'NextCalc bifurcation device' });
-
-  const t0 = performance.now();
-
   const { rMin, rMax, rSteps, warmup, plotPoints, x0 = 0.5, mapType = 'logistic' } = params;
-  const totalPoints = rSteps * plotPoints;
-
-  // Map type enum (must match WGSL switch cases)
-  const GPU_SUPPORTED_MAPS: Partial<Record<BifurcationMapType, number>> = {
-    logistic: 0,
-    sine: 1,
-    tent: 2,
-    cubic: 3,
-    gauss: 4,
-    circle: 5,
-  };
-  const mapTypeIdx = GPU_SUPPORTED_MAPS[mapType];
+  const mapTypeIdx = GPU_MAP_INDEX[mapType] as number | undefined;
   if (mapTypeIdx === undefined) return null;
 
-  // ── Uniform buffer: Params (8 × 4 bytes = 32 bytes) ─────────────────────
-  const UNIFORM_SIZE = 32;
-  const uniformData = new ArrayBuffer(UNIFORM_SIZE);
-  const uniformF32 = new Float32Array(uniformData);
-  const uniformU32 = new Uint32Array(uniformData);
-  uniformF32[0] = rMin;
-  uniformF32[1] = rMax;
-  uniformU32[2] = rSteps;
-  uniformU32[3] = warmup;
-  uniformU32[4] = plotPoints;
-  uniformF32[5] = x0;
-  uniformU32[6] = mapTypeIdx;
-  uniformU32[7] = 0; // padding
+  const device = await getSharedDevice();
+  if (!device) return null;
 
-  const uniformBuffer = device.createBuffer({
-    label: 'bifurcation params uniform',
-    size: UNIFORM_SIZE,
-    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-  });
-  device.queue.writeBuffer(uniformBuffer, 0, uniformData);
-
-  // ── Storage buffer: output points (vec2f = 8 bytes each) ─────────────────
-  const POINT_BYTES = 8;
-  const storageBuffer = device.createBuffer({
-    label: 'bifurcation points storage',
-    size: totalPoints * POINT_BYTES,
-    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
-  });
-
-  // Staging buffer for CPU readback
-  const readBuffer = device.createBuffer({
-    label: 'bifurcation readback',
-    size: totalPoints * POINT_BYTES,
-    usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
-  });
-
-  // ── Pipeline ──────────────────────────────────────────────────────────────
-  const shaderModule = device.createShaderModule({
-    label: 'bifurcation compute shader',
-    code: BIFURCATION_WGSL,
-  });
-
-  const bindGroupLayout = device.createBindGroupLayout({
-    label: 'bifurcation bgl',
-    entries: [
-      {
-        binding: 0,
-        visibility: GPUShaderStage.COMPUTE,
-        buffer: { type: 'uniform' as GPUBufferBindingType },
-      },
-      {
-        binding: 1,
-        visibility: GPUShaderStage.COMPUTE,
-        buffer: { type: 'storage' as GPUBufferBindingType },
-      },
-    ],
-  });
-
-  const pipeline = await device.createComputePipelineAsync({
-    label: 'bifurcation pipeline',
-    layout: device.createPipelineLayout({
-      bindGroupLayouts: [bindGroupLayout],
-    }),
-    compute: {
-      module: shaderModule,
-      entryPoint: 'bifurcation',
-    },
-  });
-
-  const bindGroup = device.createBindGroup({
-    label: 'bifurcation bind group',
-    layout: bindGroupLayout,
-    entries: [
-      { binding: 0, resource: { buffer: uniformBuffer } },
-      { binding: 1, resource: { buffer: storageBuffer } },
-    ],
-  });
-
-  // ── Encode and submit ─────────────────────────────────────────────────────
-  const encoder = device.createCommandEncoder({ label: 'bifurcation encoder' });
-  const pass = encoder.beginComputePass({ label: 'bifurcation compute pass' });
-  pass.setPipeline(pipeline);
-  pass.setBindGroup(0, bindGroup);
-  // Dispatch enough workgroups to cover rSteps (workgroup_size = 256)
-  const numWorkgroups = Math.ceil(rSteps / 256);
-  pass.dispatchWorkgroups(numWorkgroups);
-  pass.end();
-
-  // Copy storage → staging
-  encoder.copyBufferToBuffer(storageBuffer, 0, readBuffer, 0, totalPoints * POINT_BYTES);
-  device.queue.submit([encoder.finish()]);
-
-  // ── Readback ──────────────────────────────────────────────────────────────
-  await readBuffer.mapAsync(GPUMapMode.READ);
-  const raw = new Float32Array(readBuffer.getMappedRange().slice(0));
-  readBuffer.unmap();
-
-  const gpuMs = performance.now() - t0;
-
-  // ── Parse vec2f array → BifurcationPoint[] ───────────────────────────────
-  const points: BifurcationPoint[] = [];
-  for (let i = 0; i < raw.length; i += 2) {
-    const r = raw[i];
-    const x = raw[i + 1];
-    // Exclude degenerate values (NaN/Inf) and zero-initialised slots (r=0, x=0)
-    if (
-      r !== undefined &&
-      x !== undefined &&
-      Number.isFinite(r) &&
-      Number.isFinite(x) &&
-      (r !== 0 || x !== 0)
-    ) {
-      points.push({ r, x });
-    }
+  const totalPoints = rSteps * plotPoints;
+  const storageBytes = totalPoints * POINT_BYTES;
+  if (
+    totalPoints <= 0 ||
+    storageBytes > device.limits.maxStorageBufferBindingSize ||
+    storageBytes > device.limits.maxBufferSize
+  ) {
+    return null;
   }
 
-  // ── Cleanup ───────────────────────────────────────────────────────────────
-  uniformBuffer.destroy();
-  storageBuffer.destroy();
-  readBuffer.destroy();
-  device.destroy();
+  const t0 = performance.now();
+  const buffers: GPUBuffer[] = [];
+  try {
+    // ── Uniform buffer: Params (8 × 4 bytes = 32 bytes) ───────────────────
+    const UNIFORM_SIZE = 32;
+    const uniformData = new ArrayBuffer(UNIFORM_SIZE);
+    const uniformF32 = new Float32Array(uniformData);
+    const uniformU32 = new Uint32Array(uniformData);
+    uniformF32[0] = rMin;
+    uniformF32[1] = rMax;
+    uniformU32[2] = rSteps;
+    uniformU32[3] = warmup;
+    uniformU32[4] = plotPoints;
+    uniformF32[5] = x0;
+    uniformU32[6] = mapTypeIdx;
+    uniformU32[7] = 0; // padding
 
-  return { points, gpuMs, usedGPU: true };
+    const uniformBuffer = device.createBuffer({
+      label: 'bifurcation params uniform',
+      size: UNIFORM_SIZE,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    buffers.push(uniformBuffer);
+    device.queue.writeBuffer(uniformBuffer, 0, uniformData);
+
+    // ── Storage buffer: output points (vec2f), pre-filled with the NaN sentinel
+    const storageBuffer = device.createBuffer({
+      label: 'bifurcation points storage',
+      size: storageBytes,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+      mappedAtCreation: true,
+    });
+    buffers.push(storageBuffer);
+    new Float32Array(storageBuffer.getMappedRange()).fill(Number.NaN);
+    storageBuffer.unmap();
+
+    // Staging buffer for CPU readback
+    const readBuffer = device.createBuffer({
+      label: 'bifurcation readback',
+      size: storageBytes,
+      usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+    });
+    buffers.push(readBuffer);
+
+    // ── Pipeline ──────────────────────────────────────────────────────────
+    const shaderModule = device.createShaderModule({
+      label: 'bifurcation compute shader',
+      code: BIFURCATION_WGSL,
+    });
+
+    const bindGroupLayout = device.createBindGroupLayout({
+      label: 'bifurcation bgl',
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+      ],
+    });
+
+    const pipeline = await device.createComputePipelineAsync({
+      label: 'bifurcation pipeline',
+      layout: device.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] }),
+      compute: { module: shaderModule, entryPoint: 'bifurcation' },
+    });
+
+    const bindGroup = device.createBindGroup({
+      label: 'bifurcation bind group',
+      layout: bindGroupLayout,
+      entries: [
+        { binding: 0, resource: { buffer: uniformBuffer } },
+        { binding: 1, resource: { buffer: storageBuffer } },
+      ],
+    });
+
+    // ── Encode and submit ─────────────────────────────────────────────────
+    const encoder = device.createCommandEncoder({ label: 'bifurcation encoder' });
+    const pass = encoder.beginComputePass({ label: 'bifurcation compute pass' });
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, bindGroup);
+    pass.dispatchWorkgroups(Math.ceil(rSteps / 256)); // workgroup_size = 256
+    pass.end();
+    encoder.copyBufferToBuffer(storageBuffer, 0, readBuffer, 0, storageBytes);
+    device.queue.submit([encoder.finish()]);
+
+    // ── Readback ──────────────────────────────────────────────────────────
+    await readBuffer.mapAsync(GPUMapMode.READ);
+    const raw = new Float32Array(readBuffer.getMappedRange().slice(0));
+    readBuffer.unmap();
+
+    const points = compactBifurcationPoints(raw);
+    return { points, gpuMs: performance.now() - t0, usedGPU: true };
+  } finally {
+    for (const buffer of buffers) buffer.destroy();
+  }
 }

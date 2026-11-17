@@ -19,143 +19,30 @@ interface LogisticMapRendererProps {
 
 const MARGIN = { top: 44, right: 36, bottom: 52, left: 64 } as const;
 
-// ---------------------------------------------------------------------------
-// WebGPU feature detection (safe for SSR)
-// ---------------------------------------------------------------------------
-const supportsWebGPU = typeof navigator !== 'undefined' && 'gpu' in navigator;
-
-// ---------------------------------------------------------------------------
-// WGSL shaders
-// ---------------------------------------------------------------------------
-const COMPUTE_SHADER = /* wgsl */ `
-struct Params {
-  r: f32,
-  x0: f32,
-  count: u32,
-  _pad: u32,
-};
-
-@group(0) @binding(0) var<uniform> params: Params;
-@group(0) @binding(1) var<storage, read_write> output: array<f32>;
-
-@compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let idx = gid.x;
-  if (idx >= params.count) { return; }
-  // Each workgroup independently computes iteration idx
-  // by running the map from x0 for idx steps.
-  var x = params.x0;
-  for (var i: u32 = 0u; i < idx; i++) {
-    x = params.r * x * (1.0 - x);
-  }
-  output[idx] = x;
-}
-`;
-
-// Vertex + fragment shader: draws a line strip from a storage buffer.
-const RENDER_SHADER = /* wgsl */ `
-struct Uniforms {
-  dispMinI: f32,
-  dispMaxI: f32,
-  dispMinY: f32,
-  dispMaxY: f32,
-  plotX: f32,
-  plotY: f32,
-  plotW: f32,
-  plotH: f32,
-  canvasW: f32,
-  canvasH: f32,
-  pointCount: u32,
-  _pad: u32,
-};
-
-@group(0) @binding(0) var<uniform> uni: Uniforms;
-@group(0) @binding(1) var<storage, read> points: array<f32>;
-
-struct VertexOut {
-  @builtin(position) pos: vec4<f32>,
-  @location(0) t: f32,
-};
-
-@vertex
-fn vs_main(@builtin(vertex_index) vi: u32) -> VertexOut {
-  var out: VertexOut;
-  let idx = vi;
-  if (idx >= uni.pointCount) {
-    out.pos = vec4<f32>(0.0, 0.0, 0.0, 1.0);
-    out.t = 0.0;
-    return out;
-  }
-  let value = points[idx];
-  let dataIdx = f32(idx);
-
-  // Map data index → canvas X
-  let normX = (dataIdx - uni.dispMinI) / (uni.dispMaxI - uni.dispMinI);
-  let cx = uni.plotX + normX * uni.plotW;
-
-  // Map value → canvas Y (canvas Y increases downward)
-  let normY = (value - uni.dispMinY) / (uni.dispMaxY - uni.dispMinY);
-  let cy = uni.plotY + uni.plotH - normY * uni.plotH;
-
-  // Convert to NDC [-1, 1]
-  let ndcX = (cx / uni.canvasW) * 2.0 - 1.0;
-  let ndcY = 1.0 - (cy / uni.canvasH) * 2.0;
-
-  out.pos = vec4<f32>(ndcX, ndcY, 0.0, 1.0);
-  out.t = normX;
-  return out;
-}
-
-@fragment
-fn fs_main(@location(0) t: f32) -> @location(0) vec4<f32> {
-  // Gradient: mint → sky → indigo → violet → pink
-  var col: vec3<f32>;
-  if (t < 0.25) {
-    let s = t / 0.25;
-    col = mix(vec3<f32>(0.024, 0.839, 0.627), vec3<f32>(0.055, 0.647, 0.914), s);
-  } else if (t < 0.55) {
-    let s = (t - 0.25) / 0.30;
-    col = mix(vec3<f32>(0.055, 0.647, 0.914), vec3<f32>(0.506, 0.549, 0.973), s);
-  } else if (t < 0.80) {
-    let s = (t - 0.55) / 0.25;
-    col = mix(vec3<f32>(0.506, 0.549, 0.973), vec3<f32>(0.753, 0.518, 0.988), s);
-  } else {
-    let s = (t - 0.80) / 0.20;
-    col = mix(vec3<f32>(0.753, 0.518, 0.988), vec3<f32>(0.957, 0.447, 0.714), s);
-  }
-  return vec4<f32>(col, 1.0);
-}
-`;
-
-// ---------------------------------------------------------------------------
-// GPU resource bag
-// ---------------------------------------------------------------------------
-interface GPUResources {
-  device: GPUDevice;
-  context: GPUCanvasContext;
-  renderPipeline: GPURenderPipeline;
-  computePipeline: GPUComputePipeline;
-  renderUniformBuffer: GPUBuffer;
-  computeParamBuffer: GPUBuffer;
-  pointBuffer: GPUBuffer;
-  pointCount: number;
+/**
+ * Index window [dispMinI, dispMaxI] shown for the current zoom and horizontal pan.
+ * Drawing and hit-testing both use it, so the tooltip names the point under the cursor.
+ */
+function visibleIndexRange(length: number, zoom: number, panX: number, plotW: number) {
+  const zoomedRangeI = length / zoom;
+  const centerI = length / 2 - (panX * length) / plotW;
+  return {
+    dispMinI: Math.max(0, Math.floor(centerI - zoomedRangeI / 2)),
+    dispMaxI: Math.min(length - 1, Math.ceil(centerI + zoomedRangeI / 2)),
+  };
 }
 
 /**
- * High-performance Canvas / WebGPU renderer for Logistic Map time series.
- *
- * Rendering path:
- * 1. WebGPU (preferred): compute shader generates data in parallel;
- *    render pipeline draws the gradient line strip in a single pass.
- * 2. Canvas 2D fallback: full existing implementation, unchanged.
+ * Canvas 2D renderer for a logistic-map time series: axes, ticks, labels, the
+ * gradient line with glow and fill, per-point markers when zoomed in, plus
+ * wheel/pinch zoom, drag pan and a hover tooltip. A series is at most a few
+ * thousand points, which Canvas 2D draws well within a frame.
  */
 export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendererProps) {
   // Shared refs
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number | null>(null);
-  const gpuRef = useRef<GPUResources | null>(null);
-  const webgpuActiveRef = useRef(false);
 
   // Interaction state
   const [isPanning, setIsPanning] = useState(false);
@@ -169,7 +56,6 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
     y: number;
   } | null>(null);
   const [isPending, startTransition] = useTransition();
-  const [renderMode, setRenderMode] = useState<'webgpu' | 'canvas2d' | 'detecting'>('detecting');
 
   const lastPinchDistRef = useRef<number | null>(null);
 
@@ -198,7 +84,7 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
   }, [data]);
 
   // -------------------------------------------------------------------------
-  // Canvas 2D draw (fallback path – identical to original implementation)
+  // Canvas 2D draw
   // -------------------------------------------------------------------------
   const draw2D = useCallback(() => {
     const canvas = canvasRef.current;
@@ -251,10 +137,7 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
     const dispMinY = centerY - zoomedRangeY / 2;
     const dispMaxY = centerY + zoomedRangeY / 2;
 
-    const zoomedRangeI = data.length / zoom;
-    const centerI = data.length / 2 - (pan.x * data.length) / plotW;
-    const dispMinI = Math.max(0, Math.floor(centerI - zoomedRangeI / 2));
-    const dispMaxI = Math.min(data.length - 1, Math.ceil(centerI + zoomedRangeI / 2));
+    const { dispMinI, dispMaxI } = visibleIndexRange(data.length, zoom, pan.x, plotW);
 
     const xScale = (i: number) => m.left + ((i - dispMinI) / (dispMaxI - dispMinI)) * plotW;
     const yScale = (v: number) => m.top + plotH - ((v - dispMinY) / (dispMaxY - dispMinY)) * plotH;
@@ -467,261 +350,16 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
     }
   }, [data, zoom, pan, title, dataStats]);
 
-  // -------------------------------------------------------------------------
-  // WebGPU initialisation
-  // -------------------------------------------------------------------------
-  // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only WebGPU device/pipeline init; `data`/`data.length` are read once to size the initial point buffer. Re-running on data change would destroy and rebuild the GPU device/pipelines — a separate effect (below) keeps the buffer in sync via writeBuffer.
-  useEffect(() => {
-    if (!supportsWebGPU) {
-      setRenderMode('canvas2d');
-      return;
-    }
-
-    let cancelled = false;
-
-    (async () => {
-      try {
-        const adapter = await navigator.gpu.requestAdapter();
-        if (!adapter || cancelled) {
-          setRenderMode('canvas2d');
-          return;
-        }
-
-        const device = await adapter.requestDevice();
-        if (cancelled) {
-          device.destroy();
-          return;
-        }
-
-        const canvas = canvasRef.current;
-        if (!canvas) {
-          device.destroy();
-          setRenderMode('canvas2d');
-          return;
-        }
-
-        const context = canvas.getContext('webgpu') as GPUCanvasContext | null;
-        if (!context) {
-          device.destroy();
-          setRenderMode('canvas2d');
-          return;
-        }
-
-        const format = navigator.gpu.getPreferredCanvasFormat();
-        context.configure({ device, format, alphaMode: 'opaque' });
-
-        // --- Compute pipeline ---
-        const computeModule = device.createShaderModule({ code: COMPUTE_SHADER });
-        const computePipeline = await device.createComputePipelineAsync({
-          layout: 'auto',
-          compute: { module: computeModule, entryPoint: 'main' },
-        });
-
-        // --- Render pipeline ---
-        const renderModule = device.createShaderModule({ code: RENDER_SHADER });
-        const renderPipeline = await device.createRenderPipelineAsync({
-          layout: 'auto',
-          vertex: { module: renderModule, entryPoint: 'vs_main' },
-          fragment: {
-            module: renderModule,
-            entryPoint: 'fs_main',
-            targets: [{ format }],
-          },
-          primitive: { topology: 'line-strip' },
-        });
-
-        const pointCount = Math.max(data.length, 1);
-
-        // Compute uniform buffer: r, x0, count, _pad
-        const computeParamBuffer = device.createBuffer({
-          size: 16,
-          usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-        });
-
-        // Point storage buffer
-        const pointBuffer = device.createBuffer({
-          size: pointCount * 4,
-          usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-        });
-
-        // Render uniform buffer
-        const renderUniformBuffer = device.createBuffer({
-          size: 48,
-          usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-        });
-
-        // Upload existing JS data to GPU point buffer
-        if (data.length > 0) {
-          device.queue.writeBuffer(pointBuffer, 0, new Float32Array(data));
-        }
-
-        gpuRef.current = {
-          device,
-          context,
-          renderPipeline,
-          computePipeline,
-          renderUniformBuffer,
-          computeParamBuffer,
-          pointBuffer,
-          pointCount: data.length,
-        };
-
-        // Handle device loss
-        void device.lost.then((info) => {
-          if (info.reason !== 'destroyed') {
-            gpuRef.current = null;
-            webgpuActiveRef.current = false;
-            setRenderMode('canvas2d');
-          }
-        });
-
-        webgpuActiveRef.current = true;
-        setRenderMode('webgpu');
-      } catch {
-        setRenderMode('canvas2d');
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      const gpu = gpuRef.current;
-      if (gpu) {
-        gpu.renderUniformBuffer.destroy();
-        gpu.computeParamBuffer.destroy();
-        gpu.pointBuffer.destroy();
-        gpu.device.destroy();
-        gpuRef.current = null;
-      }
-      webgpuActiveRef.current = false;
-    };
-  }, []);
-
-  // -------------------------------------------------------------------------
-  // WebGPU draw
-  // -------------------------------------------------------------------------
-  const drawWebGPU = useCallback(() => {
-    const gpu = gpuRef.current;
-    const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!gpu || !canvas || !container || data.length === 0) return;
-
-    const rect = container.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const W = Math.floor(rect.width * dpr);
-    const H = Math.floor(rect.height * dpr);
-
-    canvas.width = W;
-    canvas.height = H;
-    canvas.style.width = `${rect.width}px`;
-    canvas.style.height = `${rect.height}px`;
-
-    const m = MARGIN;
-    const plotW = rect.width * dpr - m.left * dpr - m.right * dpr;
-    const plotH = H - m.top * dpr - m.bottom * dpr;
-
-    const { min: minVal, max: maxVal, range } = dataStats;
-    const pad = range * 0.08;
-    const fullMinY = minVal - pad;
-    const fullMaxY = maxVal + pad;
-    const fullRangeY = fullMaxY - fullMinY;
-
-    const zoomedRangeY = fullRangeY / zoom;
-    const centerY = fullMinY + fullRangeY / 2 + (pan.y * fullRangeY) / (plotH / dpr);
-    const dispMinY = centerY - zoomedRangeY / 2;
-    const dispMaxY = centerY + zoomedRangeY / 2;
-
-    const zoomedRangeI = data.length / zoom;
-    const centerI = data.length / 2 - (pan.x * data.length) / (plotW / dpr);
-    const dispMinI = Math.max(0, Math.floor(centerI - zoomedRangeI / 2));
-    const dispMaxI = Math.min(data.length - 1, Math.ceil(centerI + zoomedRangeI / 2));
-    const pointCount = dispMaxI - dispMinI + 1;
-
-    // Upload point sub-slice
-    if (pointCount > 0) {
-      const slice = new Float32Array(data.slice(dispMinI, dispMaxI + 1));
-      if (slice.byteLength <= gpu.pointBuffer.size) {
-        gpu.device.queue.writeBuffer(gpu.pointBuffer, 0, slice);
-      }
-    }
-
-    // Upload render uniforms
-    const uniformData = new Float32Array([
-      0, // dispMinI mapped to 0 (relative)
-      pointCount - 1, // dispMaxI mapped to N-1
-      dispMinY,
-      dispMaxY,
-      m.left * dpr,
-      m.top * dpr,
-      plotW,
-      plotH,
-      W,
-      H,
-      pointCount,
-      0,
-    ]);
-    gpu.device.queue.writeBuffer(gpu.renderUniformBuffer, 0, uniformData);
-
-    // Build bind group
-    const bindGroup = gpu.device.createBindGroup({
-      layout: gpu.renderPipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: gpu.renderUniformBuffer } },
-        { binding: 1, resource: { buffer: gpu.pointBuffer } },
-      ],
-    });
-
-    const texture = gpu.context.getCurrentTexture();
-    const encoder = gpu.device.createCommandEncoder();
-
-    const pass = encoder.beginRenderPass({
-      colorAttachments: [
-        {
-          view: texture.createView(),
-          clearValue: { r: 0.027, g: 0.035, b: 0.098, a: 1 },
-          loadOp: 'clear',
-          storeOp: 'store',
-        },
-      ],
-    });
-
-    pass.setPipeline(gpu.renderPipeline);
-    pass.setBindGroup(0, bindGroup);
-    pass.draw(pointCount);
-    pass.end();
-
-    gpu.device.queue.submit([encoder.finish()]);
-  }, [data, zoom, pan, dataStats]);
-
-  // -------------------------------------------------------------------------
-  // Main rAF loop – dispatches to the right renderer
-  // -------------------------------------------------------------------------
-  const draw = useCallback(() => {
-    if (webgpuActiveRef.current) {
-      drawWebGPU();
-    } else {
-      draw2D();
-    }
-  }, [drawWebGPU, draw2D]);
-
   useEffect(() => {
     if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-    animationFrameRef.current = requestAnimationFrame(draw);
+    animationFrameRef.current = requestAnimationFrame(draw2D);
     return () => {
       if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
     };
-  }, [draw]);
-
-  // Also update GPU point buffer when data changes
-  useEffect(() => {
-    const gpu = gpuRef.current;
-    if (!gpu || data.length === 0) return;
-    if (data.length * 4 <= gpu.pointBuffer.size) {
-      gpu.device.queue.writeBuffer(gpu.pointBuffer, 0, new Float32Array(data));
-    }
-  }, [data]);
+  }, [draw2D]);
 
   // -------------------------------------------------------------------------
-  // Interaction handlers (identical to original)
+  // Interaction handlers
   // -------------------------------------------------------------------------
   const handleWheel = useCallback((e: WheelEvent) => {
     e.preventDefault();
@@ -756,13 +394,14 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
         return;
       }
       const relX = (mx - m.left) / plotW;
-      const idx = Math.round(relX * (data.length - 1));
+      const { dispMinI, dispMaxI } = visibleIndexRange(data.length, zoom, pan.x, plotW);
+      const idx = Math.round(dispMinI + relX * (dispMaxI - dispMinI));
       if (idx >= 0 && idx < data.length) {
         const v = data[idx];
         if (v !== undefined) setHoveredPoint({ index: idx, value: v, x: mx, y: my });
       }
     },
-    [isPanning, dragStart, data],
+    [isPanning, dragStart, data, zoom, pan.x],
   );
 
   const handleMouseUp = useCallback(() => setIsPanning(false), []);
@@ -828,21 +467,6 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
         role="img"
         aria-label={`Logistic map time series with ${data.length} data points`}
       />
-
-      {/* Render mode badge */}
-      {renderMode !== 'detecting' && (
-        <div
-          className="absolute top-3 left-14 px-2 py-0.5 rounded text-[9px] font-mono pointer-events-none"
-          style={{
-            background: renderMode === 'webgpu' ? 'rgba(16,185,129,0.18)' : 'rgba(99,102,241,0.14)',
-            border: `1px solid ${renderMode === 'webgpu' ? 'rgba(16,185,129,0.4)' : 'rgba(99,102,241,0.3)'}`,
-            color: renderMode === 'webgpu' ? '#10b981' : '#818cf8',
-          }}
-          aria-hidden="true"
-        >
-          {renderMode === 'webgpu' ? 'WebGPU' : 'Canvas 2D'}
-        </div>
-      )}
 
       {/* Zoom controls */}
       <fieldset

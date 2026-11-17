@@ -1,4 +1,5 @@
 import { ChevronRight, Home } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
 
@@ -24,11 +25,12 @@ export interface AlgorithmBreadcrumbProps {
  * Provides hierarchical navigation for algorithm pages.
  * Always starts with Home icon, follows with trail items.
  *
- * Purely presentational — all labels arrive pre-translated as props, so it
- * renders in both Server and Client Components.
+ * Trail and home labels arrive pre-translated as props; the landmark name comes
+ * from `algorithms.page.breadcrumbLabel`. `useTranslations` runs in both Server
+ * and Client Components.
  *
  * Accessibility:
- * - Semantic nav element with aria-label
+ * - Semantic nav element with a translated aria-label
  * - Ordered list structure
  * - aria-current for current page
  * - Keyboard navigable links
@@ -47,8 +49,12 @@ export interface AlgorithmBreadcrumbProps {
  * ```
  */
 export function AlgorithmBreadcrumb({ items, homeLabel, className }: AlgorithmBreadcrumbProps) {
+  const t = useTranslations('algorithms');
   return (
-    <nav aria-label="Breadcrumb navigation" className={cn('flex items-center text-sm', className)}>
+    <nav
+      aria-label={t('page.breadcrumbLabel')}
+      className={cn('flex items-center text-sm', className)}
+    >
       <ol className="flex items-center gap-2 flex-wrap">
         {/* Home link */}
         <li>

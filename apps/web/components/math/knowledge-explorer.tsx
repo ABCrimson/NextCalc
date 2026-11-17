@@ -12,11 +12,12 @@ import {
   Search,
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { DisplayMath } from '@/components/ui/math-renderer';
 import { Separator } from '@/components/ui/separator';
 
 /**
@@ -65,6 +66,35 @@ export function KnowledgeExplorer({
   const [selectedTopic, setSelectedTopic] = useState<MathTopic | 'all'>('all');
   const [selectedDifficulty, setSelectedDifficulty] = useState<number | 'all'>('all');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [scrollTargetId, setScrollTargetId] = useState<string | null>(null);
+
+  // Hash navigation (related-concept links, deep links): reset the filters so
+  // the card is listed, expand it, then scroll it into view.
+  useEffect(() => {
+    const openFromHash = () => {
+      let id: string;
+      try {
+        id = decodeURIComponent(window.location.hash.slice(1));
+      } catch {
+        return;
+      }
+      if (!id || !definitions.some((d) => d.id === id)) return;
+      setSearchQuery('');
+      setSelectedTopic('all');
+      setSelectedDifficulty('all');
+      setExpandedId(id);
+      setScrollTargetId(id);
+    };
+    openFromHash();
+    window.addEventListener('hashchange', openFromHash);
+    return () => window.removeEventListener('hashchange', openFromHash);
+  }, [definitions]);
+
+  useEffect(() => {
+    if (scrollTargetId) {
+      document.getElementById(scrollTargetId)?.scrollIntoView({ block: 'start' });
+    }
+  }, [scrollTargetId]);
 
   // Filter definitions
   const filteredDefinitions = useMemo(() => {
@@ -227,6 +257,7 @@ function DefinitionCard({
 
   return (
     <m.div
+      id={definition.id}
       layout
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
@@ -301,8 +332,8 @@ function DefinitionCard({
                 {definition.latex && (
                   <div>
                     <h4 className="text-sm font-semibold mb-2">LaTeX</h4>
-                    <div className="p-3 bg-muted/50 rounded font-mono text-sm overflow-x-auto">
-                      {definition.latex}
+                    <div className="p-3 bg-muted/50 rounded overflow-x-auto">
+                      <DisplayMath expression={definition.latex} />
                     </div>
                   </div>
                 )}

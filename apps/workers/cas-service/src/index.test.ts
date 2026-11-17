@@ -10,13 +10,11 @@
  * - Supply env bindings via the second argument to `app.request()`.
  * - Validate response status codes, JSON shapes, and header values.
  *
- * Note on math.solveAll: mathjs 15.x does not export `solveAll`, so the solve
- * handler always falls through to the numeric fallback path which only
- * recognises x = 0 as a solution.  Tests are written against the actual
- * runtime behaviour of the handler rather than an idealised CAS.
+ * Integration results are checked by differentiating the returned
+ * antiderivative and comparing it with the integrand at sample points.
  */
 
-import { evaluate } from 'mathjs';
+import { derivative, evaluate } from 'mathjs';
 import { describe, expect, it } from 'vitest';
 import app from './index.js';
 
@@ -39,6 +37,17 @@ function makeRequest(
   env: Record<string, unknown> = TEST_ENV,
 ): Promise<Response> {
   return app.request(url, options, env);
+}
+
+/**
+ * Asserts that `antiderivative` differentiates back to `integrand` (in x) at
+ * sample points where the integrand is a finite real number.
+ */
+function expectAntiderivative(antiderivative: string, integrand: string): void {
+  const d = derivative(antiderivative, 'x');
+  for (const x of [-1.7, 0.3, 1.9, 3.2]) {
+    expect(d.evaluate({ x }) as number).toBeCloseTo(evaluate(integrand, { x }) as number, 8);
+  }
 }
 
 function postJson(
@@ -159,13 +168,8 @@ describe('CORS middleware', () => {
 // POST /solve
 // ---------------------------------------------------------------------------
 //
-// Runtime behaviour note:
-// mathjs 15.x does not provide math.solveAll() — that API does not exist in
-// the version pinned in package.json.  The handler falls back to evaluating
-// the expression at x=0.  Only the trivial identity "x = 0" evaluates to 0
-// at x=0 and is therefore returned as a solution.  Every other equation
-// triggers SOLVE_ERROR from the handler (status 400).
-// The tests below document this real behaviour faithfully.
+// The handler solves polynomial equations (degree <= 9) in closed form or by
+// Durand-Kerner and other equations by a numeric scan of [-100, 100].
 
 describe('POST /solve', () => {
   it('solves the trivial identity x = 0 and returns solution 0', async () => {
@@ -539,7 +543,7 @@ describe('POST /differentiate', () => {
 // ---------------------------------------------------------------------------
 
 describe('POST /integrate', () => {
-  it('integrates x^2 symbolically and returns a result containing x', async () => {
+  it('integrates x^2 symbolically to an antiderivative of x^2', async () => {
     const res = await postJson('/integrate', {
       expression: 'x^2',
       variable: 'x',
@@ -557,7 +561,15 @@ describe('POST /integrate', () => {
     expect(json.success).toBe(true);
     expect(json.data.variable).toBe('x');
     expect(json.data.definite).toBe(false);
-    expect(json.data.integral).toMatch(/x/);
+    expectAntiderivative(json.data.integral, 'x^2');
+  });
+
+  it('integrates x^2 + 3*x term by term instead of dropping terms', async () => {
+    const res = await postJson('/integrate', { expression: 'x^2 + 3*x' });
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { success: boolean; data: { integral: string } };
+    expect(json.success).toBe(true);
+    expectAntiderivative(json.data.integral, 'x^2 + 3*x');
   });
 
   it('integrates x^2 from 0 to 1 with numeric value close to 1/3', async () => {
@@ -581,7 +593,7 @@ describe('POST /integrate', () => {
     expect(json.data.definite).toBe(true);
     expect(json.data.bounds.lower).toBe(0);
     expect(json.data.bounds.upper).toBe(1);
-    // Simpson's rule over 1000 subdivisions is highly accurate
+    // Adaptive Simpson quadrature is exact for polynomials up to degree 3
     expect(json.data.numericValue).toBeCloseTo(1 / 3, 4);
   });
 
@@ -597,7 +609,7 @@ describe('POST /integrate', () => {
       data: { integral: string };
     };
     expect(json.success).toBe(true);
-    expect(json.data.integral).toContain('x');
+    expectAntiderivative(json.data.integral, '5');
   });
 
   it('integrates bare variable x to x^2/2', async () => {
@@ -612,8 +624,7 @@ describe('POST /integrate', () => {
       data: { integral: string };
     };
     expect(json.success).toBe(true);
-    // x^2/2 in some form
-    expect(json.data.integral).toMatch(/x/);
+    expectAntiderivative(json.data.integral, 'x');
   });
 
   it('defaults variable to x', async () => {
@@ -675,14 +686,23 @@ describe('POST /integrate', () => {
     expect(json.error.code).toBe('VALIDATION_ERROR');
   });
 
-  it('returns success:false for complex expression without bounds (REQUIRES_NUMERIC_INTEGRATION)', async () => {
-    // A transcendental with no bounds forces REQUIRES_NUMERIC_INTEGRATION error path
+  it('returns 400 NO_CLOSED_FORM for an integrand without a known antiderivative and no bounds', async () => {
     const res = await postJson('/integrate', {
       expression: 'sin(x) * cos(x) / (x^2 + 1)',
       variable: 'x',
     });
-    const json = (await res.json()) as { success: boolean };
+    expect(res.status).toBe(400);
+    const json = (await res.json()) as { success: boolean; error: { code: string } };
     expect(json.success).toBe(false);
+    expect(json.error.code).toBe('NO_CLOSED_FORM');
+  });
+
+  it('returns 400 NON_REAL_OR_SINGULAR instead of a null value for 1/x on [-1, 1]', async () => {
+    const res = await postJson('/integrate', { expression: '1/x', lowerBound: -1, upperBound: 1 });
+    expect(res.status).toBe(400);
+    const json = (await res.json()) as { success: boolean; error: { code: string } };
+    expect(json.success).toBe(false);
+    expect(json.error.code).toBe('NON_REAL_OR_SINGULAR');
   });
 
   it('integrates a definite integral and marks definite:true with bounds in response', async () => {

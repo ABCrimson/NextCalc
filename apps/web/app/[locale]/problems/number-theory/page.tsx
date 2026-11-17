@@ -773,22 +773,74 @@ interface FactorResult {
   exponent: number;
 }
 
-function primeFactorization(n: bigint): FactorResult[] {
-  const factors: FactorResult[] = [];
-  let remaining = n < 0n ? -n : n;
-  if (remaining <= 1n) return factors;
-  for (let f = 2n; f * f <= remaining; f++) {
-    if (remaining % f === 0n) {
-      let exp = 0;
-      while (remaining % f === 0n) {
-        remaining /= f;
-        exp++;
+function randomBelow(bound: bigint): bigint {
+  const bits = bound.toString(2).length + 32;
+  let r = 0n;
+  for (let have = 0; have < bits; have += 32) {
+    r = (r << 32n) | BigInt(Math.floor(Math.random() * 2 ** 32));
+  }
+  return r % bound;
+}
+
+/**
+ * Pollard's rho with Brent's cycle detection: a non-trivial factor of an odd
+ * composite n in about n^(1/4) BigInt multiplications (milliseconds for n ≤ 10^18).
+ */
+function pollardBrent(n: bigint): bigint {
+  const BATCH = 128n;
+  for (;;) {
+    const c = randomBelow(n - 1n) + 1n;
+    const f = (v: bigint): bigint => (v * v + c) % n;
+    let y = randomBelow(n);
+    let x = y;
+    let ys = y;
+    let g = 1n;
+    let q = 1n;
+    for (let r = 1n; g === 1n; r <<= 1n) {
+      x = y;
+      for (let i = 0n; i < r; i++) y = f(y);
+      for (let k = 0n; k < r && g === 1n; k += BATCH) {
+        ys = y;
+        const steps = r - k < BATCH ? r - k : BATCH;
+        for (let i = 0n; i < steps; i++) {
+          y = f(y);
+          q = (q * (x > y ? x - y : y - x)) % n;
+        }
+        g = gcd(q, n);
       }
-      factors.push({ factor: f, exponent: exp });
+    }
+    if (g === n) {
+      do {
+        ys = f(ys);
+        g = gcd(x - ys, n);
+      } while (g === 1n);
+    }
+    if (g !== n) return g;
+  }
+}
+
+function primeFactorization(n: bigint): FactorResult[] {
+  let remaining = n < 0n ? -n : n;
+  if (remaining <= 1n) return [];
+  const counts = new Map<bigint, number>();
+  while ((remaining & 1n) === 0n) {
+    remaining >>= 1n;
+    counts.set(2n, (counts.get(2n) ?? 0) + 1);
+  }
+  const stack: bigint[] = [remaining];
+  while (stack.length > 0) {
+    const m = stack.pop();
+    if (m === undefined || m === 1n) continue;
+    if (isPrime(m)) {
+      counts.set(m, (counts.get(m) ?? 0) + 1);
+    } else {
+      const d = pollardBrent(m);
+      stack.push(d, m / d);
     }
   }
-  if (remaining > 1n) factors.push({ factor: remaining, exponent: 1 });
-  return factors;
+  return [...counts.entries()]
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .map(([factor, exponent]) => ({ factor, exponent }));
 }
 
 function eulerTotient(n: bigint): bigint {
@@ -981,7 +1033,8 @@ function PrimeChecker() {
         setError('Number too large (max 10¹⁸).');
         return;
       }
-      setResult({ n, prime: isPrime(n), factors: primeFactorization(n) });
+      const prime = isPrime(n);
+      setResult({ n, prime, factors: prime ? [] : primeFactorization(n) });
     } catch {
       setError('Invalid input.');
     }

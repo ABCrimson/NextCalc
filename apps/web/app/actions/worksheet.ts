@@ -11,17 +11,31 @@
 import { revalidatePath } from 'next/cache';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import type { WorksheetCell } from '@/lib/stores/worksheet-store';
 import {
   DeleteWorksheetSchema,
   LoadWorksheetSchema,
   SaveWorksheetSchema,
   SetWorksheetVisibilitySchema,
+  WorksheetCellsSchema,
 } from '@/lib/validations/learning';
+import { worksheetJsonReviver } from '@/lib/validations/worksheet';
 import type { ActionResult } from './problems';
 
 // ---------------------------------------------------------------------------
 // saveWorksheet
 // ---------------------------------------------------------------------------
+
+/**
+ * Failure codes of {@link saveWorksheet} and {@link loadWorksheet}, for
+ * callers that show a translated message.
+ */
+export type WorksheetErrorCode =
+  | 'INVALID'
+  | 'UNAUTHENTICATED'
+  | 'CONFLICT'
+  | 'NOT_FOUND'
+  | 'FAILED';
 
 export interface SaveWorksheetResult {
   worksheetId: string;
@@ -36,22 +50,30 @@ export async function saveWorksheet(
 ): Promise<ActionResult<SaveWorksheetResult>> {
   try {
     const raw = Object.fromEntries(formData.entries());
-    const data = SaveWorksheetSchema.parse(raw);
+    const parsed = SaveWorksheetSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { success: false, error: 'Invalid worksheet', code: 'INVALID' };
+    }
+    const data = parsed.data;
 
     const session = await auth();
     if (!session?.user?.id) {
-      return { success: false, error: 'Sign in to save worksheets' };
+      return { success: false, error: 'Sign in to save worksheets', code: 'UNAUTHENTICATED' };
     }
 
+    // `cells` is stored as sent (bigints stay in their JSON encoding, which
+    // jsonb accepts) once its decoded form passes the cell schema.
     let cells: unknown;
+    let decoded: unknown;
     try {
       cells = JSON.parse(data.cells);
+      decoded = JSON.parse(data.cells, worksheetJsonReviver);
     } catch {
-      return { success: false, error: 'Invalid cells JSON' };
+      return { success: false, error: 'Invalid cells JSON', code: 'INVALID' };
     }
 
-    if (!Array.isArray(cells)) {
-      return { success: false, error: 'Cells must be an array' };
+    if (!Array.isArray(cells) || !WorksheetCellsSchema.safeParse(decoded).success) {
+      return { success: false, error: 'Invalid worksheet cells', code: 'INVALID' };
     }
 
     // Create new worksheet
@@ -93,7 +115,9 @@ export async function saveWorksheet(
         data: { worksheetId: updated.id, version: updated.version },
       };
     } catch (e) {
-      // Prisma P2025: record not found (version mismatch, deleted, or wrong owner)
+      // Prisma P2025: record not found (version mismatch, deleted, or wrong owner).
+      // Only the caller's own live worksheet can be a conflict; anything else
+      // is NOT_FOUND, so the reply says nothing about other users' worksheets.
       if (
         typeof e === 'object' &&
         e !== null &&
@@ -101,13 +125,14 @@ export async function saveWorksheet(
         (e as { code: string }).code === 'P2025'
       ) {
         const current = await prisma.worksheet.findUnique({
-          where: { id: data.worksheetId },
+          where: { id: data.worksheetId, userId: session.user.id, deletedAt: null },
           select: { version: true },
         });
         if (current) {
           return {
             success: false,
             error: 'Worksheet was modified elsewhere',
+            code: 'CONFLICT',
             data: {
               worksheetId: data.worksheetId,
               version: current.version,
@@ -116,13 +141,13 @@ export async function saveWorksheet(
             },
           };
         }
-        return { success: false, error: 'Worksheet not found' };
+        return { success: false, error: 'Worksheet not found', code: 'NOT_FOUND' };
       }
       throw e;
     }
   } catch (error) {
     console.error('saveWorksheet error:', error);
-    return { success: false, error: 'Failed to save worksheet' };
+    return { success: false, error: 'Failed to save worksheet', code: 'FAILED' };
   }
 }
 
@@ -133,7 +158,8 @@ export async function saveWorksheet(
 export interface LoadWorksheetResult {
   worksheetId: string;
   title: string;
-  cells: unknown;
+  /** Cells validated against the worksheet cell schema, bigints decoded */
+  cells: WorksheetCell[];
   version: number;
   /** True when the requesting session owns this worksheet (fork-on-open cue) */
   isOwner: boolean;
@@ -181,12 +207,26 @@ export async function loadWorksheet(
       }
     }
 
+    // Stored content is validated before it reaches the editor: a malformed
+    // row is refused instead of crashing every viewer of the worksheet. A
+    // binding `value` of `null` is a non-finite number that plain JSON wrote
+    // as `null` before the replacer tagged it, so it decodes to NaN.
+    const cells = WorksheetCellsSchema.safeParse(
+      JSON.parse(JSON.stringify(worksheet.content), (key, value) =>
+        key === 'value' && value === null ? Number.NaN : worksheetJsonReviver(key, value),
+      ),
+    );
+    if (!cells.success) {
+      console.error('loadWorksheet: invalid stored cells', worksheet.id, cells.error.issues);
+      return { success: false, error: 'Worksheet data is invalid', code: 'INVALID' };
+    }
+
     return {
       success: true,
       data: {
         worksheetId: worksheet.id,
         title: worksheet.title,
-        cells: worksheet.content,
+        cells: cells.data,
         version: worksheet.version,
         isOwner: userId !== undefined && worksheet.userId === userId,
         visibility: worksheet.visibility,

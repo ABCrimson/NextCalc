@@ -17,20 +17,7 @@ import { calculusTemplates } from './calculus-templates';
 import { geometryTemplates } from './geometry-templates';
 import { numberTheoryTemplates } from './number-theory-templates';
 import { probabilityTemplates } from './probability-templates';
-import { templateEngine } from './template-engine';
-
-/**
- * Register all templates with the global engine
- */
-export function registerAllTemplates(): void {
-  templateEngine.registerMany([
-    ...algebraTemplates,
-    ...calculusTemplates,
-    ...geometryTemplates,
-    ...numberTheoryTemplates,
-    ...probabilityTemplates,
-  ]);
-}
+import { TemplateEngine, templateEngine } from './template-engine';
 
 /**
  * Get all available templates
@@ -42,3 +29,19 @@ export const allTemplates = [
   ...numberTheoryTemplates,
   ...probabilityTemplates,
 ];
+
+/**
+ * Create a fresh engine with every built-in template registered.
+ */
+export function createDefaultTemplateEngine(): TemplateEngine {
+  const engine = new TemplateEngine();
+  engine.registerMany(allTemplates);
+  return engine;
+}
+
+/**
+ * Register all templates with the shared `templateEngine` instance
+ */
+export function registerAllTemplates(): void {
+  templateEngine.registerMany(allTemplates);
+}

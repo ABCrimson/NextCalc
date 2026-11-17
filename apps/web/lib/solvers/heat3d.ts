@@ -7,8 +7,9 @@
  * Uses a flat Float32Array grid of N x N x N with Dirichlet boundary
  * conditions (zero at all boundaries).
  *
- * Stability condition: alpha * dt / dx^2 <= 1/6
- * The solver clamps r = alpha * dt / dx^2 to 0.16 for safety.
+ * Stability condition: r = alpha * dt / dx^2 <= 1/6
+ * A step whose r exceeds 0.16 is split into ceil(r / 0.16) equal sub-steps, so
+ * the simulated diffusion always matches the requested alpha and dt.
  *
  * @module lib/solvers/heat3d
  */
@@ -128,15 +129,46 @@ export function planeWave(N: number, axis: 'x' | 'y' | 'z', freq: number): Float
 // Solver
 // ---------------------------------------------------------------------------
 
+/** Largest per-sub-step r = alpha * dt / dx^2 (the FTCS limit is 1/6 ~ 0.1667). */
+const MAX_STABLE_R = 0.16;
+
+/** One FTCS sweep with a stable r; writes the interior of `dst`, zeroes the boundary. */
+function sweepHeat3D(src: Float32Array, dst: Float32Array, N: number, r: number): void {
+  dst.fill(0);
+  for (let i = 1; i < N - 1; i++) {
+    for (let j = 1; j < N - 1; j++) {
+      for (let k = 1; k < N - 1; k++) {
+        const c = idx(i, j, k, N);
+        const u = src[c]!;
+
+        const laplacian =
+          src[idx(i + 1, j, k, N)]! +
+          src[idx(i - 1, j, k, N)]! +
+          src[idx(i, j + 1, k, N)]! +
+          src[idx(i, j - 1, k, N)]! +
+          src[idx(i, j, k + 1, N)]! +
+          src[idx(i, j, k - 1, N)]! -
+          6 * u;
+
+        dst[c] = u + r * laplacian;
+      }
+    }
+  }
+}
+
 /**
- * Perform a single time step of the 3D heat equation using the FTCS
- * (Forward-Time Central-Space) explicit finite difference scheme.
+ * Advance the 3D heat equation by `dt` with the FTCS (Forward-Time
+ * Central-Space) explicit finite difference scheme.
  *
- * Returns a new Float32Array containing the updated field.
- * Dirichlet boundary conditions: u = 0 on all faces.
+ * When r = alpha * dt / dx^2 exceeds 0.16 (the theoretical limit is 1/6) the
+ * step is split into n = ceil(r / 0.16) sub-steps of dt / n, so the field
+ * evolves at the requested diffusivity. Dirichlet boundary conditions: u = 0
+ * on all faces.
  *
- * The stability parameter r = alpha * dt / dx^2 is clamped to 0.16
- * (the theoretical limit is 1/6 ~ 0.1667) to keep the scheme stable.
+ * Pass `out` (a buffer of N^3 values, distinct from `grid`) to reuse memory
+ * between frames, e.g. by swapping `grid` and `out` after every call. Without
+ * `out` a new Float32Array is allocated. The result is the buffer that holds
+ * the updated field; `grid` is never modified.
  */
 export function stepHeat3D(
   grid: Float32Array,
@@ -144,34 +176,22 @@ export function stepHeat3D(
   alpha: number,
   dt: number,
   dx: number,
+  out: Float32Array = new Float32Array(N * N * N),
 ): Float32Array {
-  const out = new Float32Array(N * N * N);
+  const r = (alpha * dt) / (dx * dx);
+  if (!Number.isFinite(r)) throw new RangeError('stepHeat3D: alpha * dt / dx^2 must be finite');
+  const subSteps = Math.max(1, Math.ceil(r / MAX_STABLE_R));
+  const rSub = r / subSteps;
 
-  // Compute r, clamped for stability
-  let r = (alpha * dt) / (dx * dx);
-  if (r > 0.16) r = 0.16;
-
-  // Interior points only (boundaries remain 0)
-  for (let i = 1; i < N - 1; i++) {
-    for (let j = 1; j < N - 1; j++) {
-      for (let k = 1; k < N - 1; k++) {
-        const c = idx(i, j, k, N);
-        const u = grid[c]!;
-
-        const laplacian =
-          grid[idx(i + 1, j, k, N)]! +
-          grid[idx(i - 1, j, k, N)]! +
-          grid[idx(i, j + 1, k, N)]! +
-          grid[idx(i, j - 1, k, N)]! +
-          grid[idx(i, j, k + 1, N)]! +
-          grid[idx(i, j, k - 1, N)]! -
-          6 * u;
-
-        out[c] = u + r * laplacian;
-      }
-    }
+  // Sub-steps ping-pong between `out` and a scratch buffer so the final sweep
+  // lands in `out`; the scratch exists only when sub-stepping.
+  const scratch = subSteps > 1 ? new Float32Array(N * N * N) : null;
+  let src = grid;
+  for (let s = 0; s < subSteps; s++) {
+    const dst = (subSteps - 1 - s) % 2 === 0 ? out : scratch!;
+    sweepHeat3D(src, dst, N, rSub);
+    src = dst;
   }
-
   return out;
 }
 

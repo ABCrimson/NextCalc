@@ -1,6 +1,6 @@
 'use client';
 
-import { m } from 'motion/react';
+import { m, useReducedMotionConfig } from 'motion/react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -20,12 +20,13 @@ import { cn } from '@/lib/utils';
  * - Optional label/value display
  * - Multiple color variants
  * - Accessible with ARIA attributes
- * - Respects prefers-reduced-motion
+ * - Respects prefers-reduced-motion through the MotionConfig `reducedMotion`
+ *   setting (MotionProvider sets "user"): the arc and label render in their final
+ *   state on mount and later value changes apply instantly
  *
  * Accessibility:
- * - Uses role="progressbar" with proper ARIA attributes
- * - Announces progress updates to screen readers
- * - Keyboard focusable with visible focus ring
+ * - Uses role="progressbar" with aria-valuenow/min/max and an aria-label
+ *   carrying the rounded percentage
  */
 
 export interface ProgressRingProps {
@@ -64,6 +65,8 @@ export function ProgressRing({
   className,
   animationDuration = 0.5,
 }: ProgressRingProps) {
+  const reduceMotion = useReducedMotionConfig() === true;
+
   // Clamp value between 0 and 100
   const clampedValue = Math.min(Math.max(value, 0), 100);
 
@@ -111,10 +114,10 @@ export function ProgressRing({
           strokeWidth={strokeWidth}
           strokeLinecap="round"
           strokeDasharray={circumference}
-          initial={{ strokeDashoffset: circumference }}
+          initial={reduceMotion ? false : { strokeDashoffset: circumference }}
           animate={{ strokeDashoffset: offset }}
           transition={{
-            duration: animationDuration,
+            duration: reduceMotion ? 0 : animationDuration,
             ease: 'easeInOut',
           }}
         />
@@ -124,9 +127,11 @@ export function ProgressRing({
       {displayValue && (
         <m.div
           className="absolute inset-0 flex items-center justify-center"
-          initial={{ opacity: 0, scale: 0.8 }}
+          initial={reduceMotion ? false : { opacity: 0, scale: 0.8 }}
           animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: animationDuration * 0.5, duration: 0.3 }}
+          transition={
+            reduceMotion ? { duration: 0 } : { delay: animationDuration * 0.5, duration: 0.3 }
+          }
         >
           <span className="text-sm font-semibold text-foreground" aria-hidden="true">
             {displayValue}

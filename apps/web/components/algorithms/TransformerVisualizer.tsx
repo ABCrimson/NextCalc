@@ -1,8 +1,8 @@
 'use client';
 
 import { Download, Info, Pause, Play, RotateCcw, Send } from 'lucide-react';
-import { AnimatePresence, m } from 'motion/react';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, m, useReducedMotion } from 'motion/react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,12 +15,11 @@ import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
+import { computeAttentionHeads, fitTokens, PAD_TOKEN } from './transformer-attention';
 import {
   ANIMATION_DURATIONS,
   type AnimationSpeed,
   type AttentionHead,
-  type AttentionScore,
-  createAttentionScore,
   type TransformerConfig,
 } from './types';
 
@@ -61,110 +60,8 @@ const DEFAULT_CONFIG: TransformerConfig = {
   numHeads: 4,
   dModel: 64,
   sequenceLength: 8,
-  tokens: ['The', 'cat', 'sat', 'on', 'the', 'mat', '.', '[PAD]'],
+  tokens: ['The', 'cat', 'sat', 'on', 'the', 'mat', '.', PAD_TOKEN],
 } as const;
-
-/**
- * Compute attention scores using scaled dot-product attention
- * @param queries - Query matrix
- * @param keys - Key matrix
- * @param dK - Dimension of key vectors
- * @returns Attention scores matrix
- */
-function computeAttentionScores(
-  queries: ReadonlyArray<ReadonlyArray<number>>,
-  keys: ReadonlyArray<ReadonlyArray<number>>,
-  dK: number,
-): ReadonlyArray<ReadonlyArray<AttentionScore>> {
-  const seqLen = queries.length;
-  const scores: number[][] = Array.from({ length: seqLen }, () => Array(seqLen).fill(0));
-
-  // Compute Q * K^T / sqrt(d_k)
-  for (let i = 0; i < seqLen; i++) {
-    for (let j = 0; j < seqLen; j++) {
-      let dotProduct = 0;
-      for (let k = 0; k < dK; k++) {
-        dotProduct += (queries[i]?.[k] ?? 0) * (keys[j]?.[k] ?? 0);
-      }
-      scores[i]![j] = dotProduct / Math.sqrt(dK);
-    }
-  }
-
-  // Apply softmax row-wise
-  const attentionScores: AttentionScore[][] = scores.map((row) => {
-    const maxScore = Math.max(...row);
-    const expScores = row.map((s) => Math.exp(s - maxScore));
-    const sumExp = expScores.reduce((a, b) => a + b, 0);
-    return expScores.map((s) => createAttentionScore(s / sumExp));
-  });
-
-  return attentionScores;
-}
-
-/**
- * Seeded pseudorandom number generator (PRNG)
- * Uses a simple Linear Congruential Generator (LCG) algorithm
- * This ensures deterministic output for the same seed across server and client
- */
-function seededRandom(seed: number): () => number {
-  let state = seed;
-  return () => {
-    // LCG parameters from Numerical Recipes
-    state = (state * 1664525 + 1013904223) % 4294967296;
-    return state / 4294967296;
-  };
-}
-
-/**
- * Generate deterministic weight matrix using seeded random number generator
- * This prevents hydration mismatches between server and client
- */
-function generateRandomWeights(
-  rows: number,
-  cols: number,
-  seed: number,
-): ReadonlyArray<ReadonlyArray<number>> {
-  const random = seededRandom(seed);
-  // Xavier-like initialization: scale by sqrt(2 / (rows + cols))
-  // Larger weights produce meaningful dot-product variance so softmax
-  // outputs show clear attention patterns instead of a uniform 1/N.
-  const scale = Math.sqrt(2.0 / (rows + cols));
-  return Array.from({ length: rows }, () =>
-    Array.from({ length: cols }, () => (random() - 0.5) * 2 * scale),
-  );
-}
-
-/**
- * Initialize attention heads with deterministic random weights
- * Uses a fixed seed to ensure consistent results across server and client (prevents hydration errors)
- */
-function initializeAttentionHeads(config: TransformerConfig): ReadonlyArray<AttentionHead> {
-  const dK = Math.floor(config.dModel / config.numHeads);
-
-  // Fixed seed ensures deterministic results - critical for SSR hydration
-  const SEED_BASE = 42;
-
-  return Array.from({ length: config.numHeads }, (_, headId) => {
-    // Use different seeds for each head and weight type to ensure variety
-    const queryWeights = generateRandomWeights(config.sequenceLength, dK, SEED_BASE + headId * 3);
-    const keyWeights = generateRandomWeights(config.sequenceLength, dK, SEED_BASE + headId * 3 + 1);
-    const valueWeights = generateRandomWeights(
-      config.sequenceLength,
-      dK,
-      SEED_BASE + headId * 3 + 2,
-    );
-
-    const scores = computeAttentionScores(queryWeights, keyWeights, dK);
-
-    return {
-      headId,
-      scores,
-      queryWeights,
-      keyWeights,
-      valueWeights,
-    };
-  });
-}
 
 /**
  * Map an attention intensity (0..1) to an OKLCH color string.
@@ -216,7 +113,7 @@ function parseSentenceIntoTokens(sentence: string, maxTokens: number): string[] 
     .filter((t) => t.length > 0);
 
   const trimmed = raw.slice(0, maxTokens);
-  while (trimmed.length < maxTokens) trimmed.push('[PAD]');
+  while (trimmed.length < maxTokens) trimmed.push(PAD_TOKEN);
   return trimmed;
 }
 
@@ -243,13 +140,13 @@ export function TransformerVisualizer({
   className,
 }: TransformerVisualizerProps) {
   // State management
-  const [config, setConfig] = useState<TransformerConfig>({
-    ...DEFAULT_CONFIG,
-    ...initialConfig,
+  const [config, setConfig] = useState<TransformerConfig>(() => {
+    const merged = { ...DEFAULT_CONFIG, ...initialConfig };
+    return { ...merged, tokens: fitTokens(merged.tokens, merged.sequenceLength) };
   });
 
   const [attentionHeads, setAttentionHeads] = useState<ReadonlyArray<AttentionHead>>(() =>
-    initializeAttentionHeads(config),
+    computeAttentionHeads(config),
   );
 
   const [selectedHead, setSelectedHead] = useState<number>(0);
@@ -257,6 +154,7 @@ export function TransformerVisualizer({
   const [hoveredCell, setHoveredCell] = useState<{ row: number; col: number } | null>(null);
   const [showHeatmap, setShowHeatmap] = useState<boolean>(true);
   const [tokens, setTokens] = useState<string[]>([...config.tokens]);
+  const prefersReducedMotion = useReducedMotion();
 
   // Custom sentence input state
   const [sentenceInput, setSentenceInput] = useState<string>('The cat sat on the mat . [PAD]');
@@ -265,13 +163,12 @@ export function TransformerVisualizer({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const flowCanvasRef = useRef<HTMLCanvasElement>(null);
   const flowContainerRef = useRef<HTMLDivElement>(null);
-  const animationFrameRef = useRef<number | null>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
   const flowAnimationTimeRef = useRef<number>(0);
-  const isFlowVisibleRef = useRef<boolean>(true);
 
   // Recompute attention when config changes
   useEffect(() => {
-    const newHeads = initializeAttentionHeads(config);
+    const newHeads = computeAttentionHeads(config);
     setAttentionHeads(newHeads);
     onAttentionComputed?.(newHeads);
   }, [config, onAttentionComputed]);
@@ -317,10 +214,15 @@ export function TransformerVisualizer({
     updateConfig({ tokens: parsed });
   }, [sentenceInput, config.sequenceLength, updateConfig]);
 
-  // Render animated attention flow lines (bipartite layout: left=query, right=key)
-  const renderAttentionFlows = useCallback(() => {
+  // The flow canvas reads everything it draws from refs, so the draw function
+  // and the animation loop below keep a stable identity across hovers.
+  const flowDataRef = useRef({ head: currentHead, tokens, seqLen: config.sequenceLength });
+  const hoveredCellRef = useRef<{ row: number; col: number } | null>(null);
+
+  const drawFlows = useCallback((advance: boolean) => {
     const canvas = flowCanvasRef.current;
-    if (!canvas || !currentHead) return;
+    const { head, tokens: toks, seqLen } = flowDataRef.current;
+    if (!canvas || !head) return;
 
     const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return;
@@ -345,67 +247,57 @@ export function TransformerVisualizer({
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
-    // Animate flow lines with time-based offset
-    flowAnimationTimeRef.current += 0.018;
+    if (advance) flowAnimationTimeRef.current += 0.018;
     const time = flowAnimationTimeRef.current;
 
-    const seqLen = config.sequenceLength;
     const paddingV = 28;
     const rowH = (displayH - paddingV * 2) / seqLen;
 
-    // Bipartite layout: query tokens on left (x=leftX), key tokens on right (x=rightX)
+    // Bipartite layout: query tokens on the left, key tokens on the right
     const leftX = displayW * 0.2;
     const rightX = displayW * 0.8;
 
-    // Draw node labels on both sides
     ctx.font = 'bold 11px system-ui, sans-serif';
     ctx.textBaseline = 'middle';
 
     for (let i = 0; i < seqLen; i++) {
       const y = paddingV + i * rowH + rowH / 2;
-      const tok = tokens[i] ?? '';
+      const tok = toks[i] ?? '';
       const truncated = tok.length > 7 ? `${tok.slice(0, 6)}…` : tok;
 
-      // Query side (left)
       ctx.fillStyle = 'rgba(160,140,255,0.85)';
       ctx.textAlign = 'right';
       ctx.fillText(truncated, leftX - 10, y);
 
-      // Query node dot
       ctx.beginPath();
       ctx.arc(leftX, y, 5, 0, Math.PI * 2);
       ctx.fillStyle = 'oklch(0.65 0.22 264)';
       ctx.fill();
 
-      // Key side (right)
       ctx.fillStyle = 'rgba(255,160,200,0.85)';
       ctx.textAlign = 'left';
       ctx.fillText(truncated, rightX + 10, y);
 
-      // Key node dot
       ctx.beginPath();
       ctx.arc(rightX, y, 5, 0, Math.PI * 2);
       ctx.fillStyle = 'oklch(0.65 0.22 320)';
       ctx.fill();
     }
 
-    // Draw attention arcs from each query (left) to each key (right)
-    // Only for selectedHead row (focused on query token = hoveredCell.row, else show all)
-    const focusRow = hoveredCell?.row ?? null;
+    // With a hovered or focused cell only that query row's flows are drawn
+    const focusRow = hoveredCellRef.current?.row ?? null;
 
     for (let i = 0; i < seqLen; i++) {
-      // If a cell is hovered, only show that query row's flows
       if (focusRow !== null && i !== focusRow) continue;
 
       const y1 = paddingV + i * rowH + rowH / 2;
 
       for (let j = 0; j < seqLen; j++) {
-        const intensity = (currentHead.scores[i]?.[j] as number) ?? 0;
+        const intensity = (head.scores[i]?.[j] as number) ?? 0;
         if (intensity < 0.08) continue;
 
         const y2 = paddingV + j * rowH + rowH / 2;
 
-        // Animated phase along the arc
         const phase = (((time * 0.6 + i * 0.4 + j * 0.25) % 1) + 1) % 1;
 
         // OKLCH hue sweep: indigo (264) → violet (290) → rose (330)
@@ -452,172 +344,187 @@ export function TransformerVisualizer({
         ctx.restore();
       }
     }
+  }, []);
 
-    // Continue animation only while visible
-    if (isFlowVisibleRef.current) {
-      animationFrameRef.current = requestAnimationFrame(renderAttentionFlows);
-    } else {
-      animationFrameRef.current = null;
-    }
-  }, [currentHead, config.sequenceLength, tokens, hoveredCell]);
+  // Publish the latest data to the draw function and paint one static frame
+  // (the only frame when reduced motion is on, and the update while paused).
+  useEffect(() => {
+    flowDataRef.current = { head: currentHead, tokens, seqLen: config.sequenceLength };
+    hoveredCellRef.current = hoveredCell;
+    drawFlows(false);
+  }, [currentHead, tokens, config.sequenceLength, hoveredCell, drawFlows]);
 
-  // Start/stop attention flow animation — pauses when scrolled out of view
+  // Animation loop: runs only while the canvas is on screen and motion is
+  // allowed; it never restarts on hover because it reads refs.
   useEffect(() => {
     const container = flowContainerRef.current;
+    let frame: number | null = null;
+    let visible = true;
 
-    // IntersectionObserver gates the rAF loop to avoid wasting CPU when not visible
-    const observer = new IntersectionObserver(
+    const tick = () => {
+      frame = null;
+      drawFlows(true);
+      if (visible) frame = requestAnimationFrame(tick);
+    };
+    const stop = () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = null;
+    };
+
+    const intersection = new IntersectionObserver(
       ([entry]) => {
         if (!entry) return;
-        isFlowVisibleRef.current = entry.isIntersecting;
-        if (entry.isIntersecting) {
-          // Restart the loop when the canvas scrolls back into view
-          if (animationFrameRef.current === null) {
-            renderAttentionFlows();
-          }
+        visible = entry.isIntersecting;
+        if (prefersReducedMotion) return;
+        if (visible) {
+          if (frame === null) frame = requestAnimationFrame(tick);
         } else {
-          // Stop the loop when scrolled out of view
-          if (animationFrameRef.current !== null) {
-            cancelAnimationFrame(animationFrameRef.current);
-            animationFrameRef.current = null;
-          }
+          stop();
         }
       },
       { threshold: 0 },
     );
+    const resize = new ResizeObserver(() => drawFlows(false));
 
     if (container) {
-      observer.observe(container);
+      intersection.observe(container);
+      resize.observe(container);
     }
-
-    // Initial render
-    renderAttentionFlows();
+    if (!prefersReducedMotion) frame = requestAnimationFrame(tick);
 
     return () => {
-      observer.disconnect();
-      if (animationFrameRef.current !== null) {
-        cancelAnimationFrame(animationFrameRef.current);
-        animationFrameRef.current = null;
-      }
+      intersection.disconnect();
+      resize.disconnect();
+      stop();
     };
-  }, [renderAttentionFlows]);
+  }, [drawFlows, prefersReducedMotion]);
 
-  // Export attention pattern as image
-  const exportAttentionPattern = useCallback(
-    (format: 'png' | 'svg' = 'png') => {
-      if (!canvasRef.current || !currentHead) return;
+  // Focus a heatmap cell (roving tabindex navigation)
+  const focusCell = useCallback((row: number, col: number) => {
+    gridRef.current?.querySelector<HTMLElement>(`[data-cell="${row}-${col}"]`)?.focus();
+  }, []);
 
-      const canvas = canvasRef.current;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      const dpr = window.devicePixelRatio || 1;
-      const cellSize = 44;
-      const padding = 64;
-      const width = config.sequenceLength * cellSize + padding * 2;
-      const height = config.sequenceLength * cellSize + padding * 2;
-
-      canvas.width = width * dpr;
-      canvas.height = height * dpr;
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-
-      ctx.scale(dpr, dpr);
-
-      // Draw background
-      const bgGradient = ctx.createLinearGradient(0, 0, 0, height);
-      bgGradient.addColorStop(0, '#0a0c1e');
-      bgGradient.addColorStop(1, '#12102e');
-      ctx.fillStyle = bgGradient;
-      ctx.fillRect(0, 0, width, height);
-
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-
-      // Draw labels
-      ctx.font = 'bold 11px system-ui';
-      ctx.textAlign = 'center';
-
-      tokens.forEach((token, i) => {
-        const display = token.length > 7 ? `${token.slice(0, 6)}…` : token;
-        ctx.fillStyle = 'rgba(190,180,255,0.90)';
-        ctx.fillText(display, padding + i * cellSize + cellSize / 2, padding - 12);
-        ctx.save();
-        ctx.translate(padding - 12, padding + i * cellSize + cellSize / 2);
-        ctx.rotate(-Math.PI / 2);
-        ctx.fillText(display, 0, 0);
-        ctx.restore();
-      });
-
-      // Draw attention heatmap cells
-      currentHead.scores.forEach((row, i) => {
-        row.forEach((score, j) => {
-          const x = padding + j * cellSize;
-          const y = padding + i * cellSize;
-          const intensity = score as number;
-          const colors = intensityToOklch(intensity);
-
-          // Cell background (gradient approximated with two stops in Canvas 2d using HSL)
-          const hue = 250 + intensity * 80;
-          const sat = Math.round(40 + intensity * 55);
-          const lgt = Math.round(88 - intensity * 48);
-          const lgtInner = Math.max(lgt - 12, 20);
-
-          const cellGrad = ctx.createRadialGradient(
-            x + cellSize / 2,
-            y + cellSize / 2,
-            0,
-            x + cellSize / 2,
-            y + cellSize / 2,
-            cellSize * 0.7,
-          );
-          cellGrad.addColorStop(0, `hsl(${hue}, ${sat}%, ${lgtInner}%)`);
-          cellGrad.addColorStop(1, `hsl(${hue}, ${sat}%, ${lgt}%)`);
-
-          ctx.fillStyle = cellGrad;
-          ctx.beginPath();
-          ctx.roundRect(x + 1, y + 1, cellSize - 3, cellSize - 3, 5);
-          ctx.fill();
-
-          if (intensity > 0.45) {
-            ctx.strokeStyle = `hsla(${hue}, ${sat + 20}%, ${lgt + 15}%, ${intensity * 0.85})`;
-            ctx.lineWidth = 1.5;
-            ctx.stroke();
-          }
-
-          // Score text
-          ctx.fillStyle = intensity > 0.52 ? '#ffffff' : `hsl(${hue}, 30%, 72%)`;
-          ctx.font = `bold ${intensity > 0.5 ? 10 : 9}px system-ui`;
-          ctx.textAlign = 'center';
-          ctx.shadowBlur = intensity > 0.5 ? 4 : 0;
-          ctx.shadowColor = 'rgba(0,0,0,0.85)';
-          ctx.fillText(intensity.toFixed(2), x + cellSize / 2, y + cellSize / 2 + 4);
-          ctx.shadowBlur = 0;
-
-          // Suppress unused variable warning
-          void colors;
-        });
-      });
-
-      // Export
-      if (format === 'png') {
-        canvas.toBlob(
-          (blob) => {
-            if (!blob) return;
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.download = `attention-head-${selectedHead}.png`;
-            link.href = url;
-            link.click();
-            URL.revokeObjectURL(url);
-          },
-          'image/png',
-          1.0,
-        );
-      }
+  const onCellKeyDown = useCallback(
+    (e: React.KeyboardEvent, row: number, col: number) => {
+      const last = config.sequenceLength - 1;
+      const target: Record<string, [number, number]> = {
+        ArrowRight: [row, Math.min(col + 1, last)],
+        ArrowLeft: [row, Math.max(col - 1, 0)],
+        ArrowDown: [Math.min(row + 1, last), col],
+        ArrowUp: [Math.max(row - 1, 0), col],
+        Home: [row, 0],
+        End: [row, last],
+      };
+      const next = target[e.key];
+      if (!next) return;
+      e.preventDefault();
+      focusCell(next[0], next[1]);
     },
-    [currentHead, config.sequenceLength, selectedHead, tokens],
+    [config.sequenceLength, focusCell],
   );
+
+  // Export attention pattern as a PNG image
+  const exportAttentionPattern = useCallback(() => {
+    if (!canvasRef.current || !currentHead) return;
+
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const cellSize = 44;
+    const padding = 64;
+    const width = config.sequenceLength * cellSize + padding * 2;
+    const height = config.sequenceLength * cellSize + padding * 2;
+
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+
+    ctx.scale(dpr, dpr);
+
+    const bgGradient = ctx.createLinearGradient(0, 0, 0, height);
+    bgGradient.addColorStop(0, '#0a0c1e');
+    bgGradient.addColorStop(1, '#12102e');
+    ctx.fillStyle = bgGradient;
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    ctx.font = 'bold 11px system-ui';
+    ctx.textAlign = 'center';
+
+    tokens.forEach((token, i) => {
+      const display = token.length > 7 ? `${token.slice(0, 6)}…` : token;
+      ctx.fillStyle = 'rgba(190,180,255,0.90)';
+      ctx.fillText(display, padding + i * cellSize + cellSize / 2, padding - 12);
+      ctx.save();
+      ctx.translate(padding - 12, padding + i * cellSize + cellSize / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText(display, 0, 0);
+      ctx.restore();
+    });
+
+    currentHead.scores.forEach((row, i) => {
+      row.forEach((score, j) => {
+        const x = padding + j * cellSize;
+        const y = padding + i * cellSize;
+        const intensity = score as number;
+
+        const hue = 250 + intensity * 80;
+        const sat = Math.round(40 + intensity * 55);
+        const lgt = Math.round(88 - intensity * 48);
+        const lgtInner = Math.max(lgt - 12, 20);
+
+        const cellGrad = ctx.createRadialGradient(
+          x + cellSize / 2,
+          y + cellSize / 2,
+          0,
+          x + cellSize / 2,
+          y + cellSize / 2,
+          cellSize * 0.7,
+        );
+        cellGrad.addColorStop(0, `hsl(${hue}, ${sat}%, ${lgtInner}%)`);
+        cellGrad.addColorStop(1, `hsl(${hue}, ${sat}%, ${lgt}%)`);
+
+        ctx.fillStyle = cellGrad;
+        ctx.beginPath();
+        ctx.roundRect(x + 1, y + 1, cellSize - 3, cellSize - 3, 5);
+        ctx.fill();
+
+        if (intensity > 0.45) {
+          ctx.strokeStyle = `hsla(${hue}, ${sat + 20}%, ${lgt + 15}%, ${intensity * 0.85})`;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = intensity > 0.52 ? '#ffffff' : `hsl(${hue}, 30%, 72%)`;
+        ctx.font = `bold ${intensity > 0.5 ? 10 : 9}px system-ui`;
+        ctx.textAlign = 'center';
+        ctx.shadowBlur = intensity > 0.5 ? 4 : 0;
+        ctx.shadowColor = 'rgba(0,0,0,0.85)';
+        ctx.fillText(intensity.toFixed(2), x + cellSize / 2, y + cellSize / 2 + 4);
+        ctx.shadowBlur = 0;
+      });
+    });
+
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.download = `attention-head-${selectedHead}.png`;
+        link.href = url;
+        link.click();
+        // Revoke after the browser has started the download
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      },
+      'image/png',
+      1.0,
+    );
+  }, [currentHead, config.sequenceLength, selectedHead, tokens]);
 
   // Animate through all heads
   const animateThroughHeads = useCallback(() => {
@@ -650,17 +557,6 @@ export function TransformerVisualizer({
 
   return (
     <div className={cn('w-full mx-auto space-y-4 sm:space-y-6', className)}>
-      <style
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: static CSS keyframes only
-        dangerouslySetInnerHTML={{
-          __html: `
-        @keyframes transformer-pulse {
-          0%, 100% { opacity: 0.35; }
-          50% { opacity: 0.72; }
-        }
-      `,
-        }}
-      />
       {/* Header */}
       <Card>
         <CardHeader>
@@ -762,7 +658,7 @@ export function TransformerVisualizer({
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => exportAttentionPattern('png')}
+                    onClick={exportAttentionPattern}
                     aria-label="Export attention pattern as PNG"
                   >
                     <Download className="size-4" />
@@ -837,7 +733,12 @@ export function TransformerVisualizer({
 
                 {/* Heatmap Display */}
                 <div className="overflow-x-auto -mx-2 sm:mx-0">
-                  <table
+                  {/* biome-ignore lint/a11y/useSemanticElements: interactive grid widget (role="grid", arrow-key navigation) laid out with CSS grid; a <table> would break the layout and the interaction model */}
+                  <div
+                    ref={gridRef}
+                    role="grid"
+                    aria-rowcount={config.sequenceLength + 1}
+                    aria-colcount={config.sequenceLength + 1}
                     className="inline-grid gap-0.5 sm:gap-1 p-3 sm:p-4 rounded-xl relative"
                     style={{
                       gridTemplateColumns: `6rem repeat(${config.sequenceLength}, minmax(3.5rem, 4.5rem))`,
@@ -851,39 +752,49 @@ export function TransformerVisualizer({
                     aria-label="Attention scores heatmap"
                   >
                     {/* Column headers */}
-                    <div className="shrink-0" style={{ minWidth: '6rem' }} />
-                    {tokens.map((token, i) => (
-                      <m.div
-                        key={`col-${i}`}
-                        className="text-[0.65rem] sm:text-xs font-bold text-center px-1 py-2"
-                        style={{
-                          background:
-                            'linear-gradient(180deg, rgba(99,80,230,0.18) 0%, transparent 100%)',
-                          borderRadius: '0.375rem 0.375rem 0 0',
-                          minWidth: '3.5rem',
-                        }}
-                        role="columnheader"
-                        initial={{ opacity: 0, y: -8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: i * 0.03 }}
-                      >
-                        <span
-                          className="block text-center leading-tight"
+                    {/* biome-ignore lint/a11y/useSemanticElements: interactive grid widget (role="grid", arrow-key navigation) laid out with CSS grid; a <table> would break the layout and the interaction model */}
+                    {/* biome-ignore lint/a11y/useFocusableInteractive: per the WAI-ARIA grid pattern rows and headers are structural; focus lives on the gridcells (roving tabIndex) */}
+                    <div role="row" style={{ display: 'contents' }}>
+                      {/* biome-ignore lint/a11y/useSemanticElements: interactive grid widget (role="grid", arrow-key navigation) laid out with CSS grid; a <table> would break the layout and the interaction model */}
+                      {/* biome-ignore lint/a11y/useFocusableInteractive: per the WAI-ARIA grid pattern rows and headers are structural; focus lives on the gridcells (roving tabIndex) */}
+                      <div role="columnheader" className="shrink-0" style={{ minWidth: '6rem' }}>
+                        <span className="sr-only">Query token / key token</span>
+                      </div>
+                      {tokens.map((token, i) => (
+                        <m.div
+                          key={`col-${i}`}
+                          className="text-[0.65rem] sm:text-xs font-bold text-center px-1 py-2"
                           style={{
-                            color: 'oklch(0.72 0.14 270)',
-                            wordBreak: 'break-all',
-                            overflowWrap: 'anywhere',
+                            background:
+                              'linear-gradient(180deg, rgba(99,80,230,0.18) 0%, transparent 100%)',
+                            borderRadius: '0.375rem 0.375rem 0 0',
+                            minWidth: '3.5rem',
                           }}
-                          title={token}
+                          role="columnheader"
+                          initial={{ opacity: 0, y: -8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ delay: i * 0.03 }}
                         >
-                          {token}
-                        </span>
-                      </m.div>
-                    ))}
+                          <span
+                            className="block text-center leading-tight"
+                            style={{
+                              color: 'oklch(0.72 0.14 270)',
+                              wordBreak: 'break-all',
+                              overflowWrap: 'anywhere',
+                            }}
+                            title={token}
+                          >
+                            {token}
+                          </span>
+                        </m.div>
+                      ))}
+                    </div>
 
                     {/* Attention scores */}
                     {currentHead?.scores.map((row, i) => (
-                      <Fragment key={`row-${i}`}>
+                      // biome-ignore lint/a11y/useSemanticElements: interactive grid widget (role="grid", arrow-key navigation) laid out with CSS grid; a <table> would break the layout and the interaction model
+                      // biome-ignore lint/a11y/useFocusableInteractive: per the WAI-ARIA grid pattern rows and headers are structural; focus lives on the gridcells (roving tabIndex)
+                      <div key={`row-${i}`} role="row" style={{ display: 'contents' }}>
                         {/* Row header */}
                         <m.div
                           className="text-[0.65rem] sm:text-xs font-bold flex items-center justify-end pr-2"
@@ -920,6 +831,7 @@ export function TransformerVisualizer({
                           const intensity = score as number;
                           const isHovered = hoveredCell?.row === i && hoveredCell?.col === j;
                           const colors = intensityToOklch(intensity);
+                          const isTabStop = hoveredCell ? isHovered : i === 0 && j === 0;
 
                           return (
                             <m.div
@@ -928,6 +840,7 @@ export function TransformerVisualizer({
                                 'relative flex items-center justify-center',
                                 'text-[0.62rem] sm:text-[0.68rem] font-bold',
                                 'rounded-md cursor-pointer select-none overflow-hidden',
+                                'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                                 'transition-[box-shadow,border-color] duration-200 ease-out',
                                 isHovered && 'z-10',
                               )}
@@ -948,8 +861,13 @@ export function TransformerVisualizer({
                                 textShadow: intensity > 0.52 ? '0 1px 6px rgba(0,0,0,0.9)' : 'none',
                                 willChange: 'transform',
                               }}
+                              data-cell={`${i}-${j}`}
+                              tabIndex={isTabStop ? 0 : -1}
                               onMouseEnter={() => setHoveredCell({ row: i, col: j })}
                               onMouseLeave={() => setHoveredCell(null)}
+                              onFocus={() => setHoveredCell({ row: i, col: j })}
+                              onBlur={() => setHoveredCell(null)}
+                              onKeyDown={(e) => onCellKeyDown(e, i, j)}
                               initial={{ opacity: 0, scale: 0.75 }}
                               animate={{ opacity: 1, scale: 1 }}
                               whileHover={{ scale: 1.12 }}
@@ -958,17 +876,27 @@ export function TransformerVisualizer({
                                 stiffness: 240,
                                 damping: 22,
                               }}
-                              role="cell"
+                              role="gridcell"
                               aria-label={`Attention from "${tokens[i]}" to "${tokens[j]}": ${intensity.toFixed(3)}`}
                             >
-                              {/* Pulsing glow overlay for high attention — CSS animation */}
+                              {/* Pulsing glow overlay for high attention: motion opacity keyframes, static under reduced motion */}
                               {intensity > 0.68 && (
-                                <div
+                                <m.div
                                   className="absolute inset-0 rounded-md pointer-events-none"
                                   style={{
                                     background: `radial-gradient(circle at 50% 40%, ${colors.border} 0%, transparent 68%)`,
-                                    animation: `transformer-pulse 2.2s ease-in-out ${((i + j) * 0.15).toFixed(2)}s infinite`,
+                                    opacity: 0.5,
                                   }}
+                                  animate={{
+                                    opacity: prefersReducedMotion ? 0.5 : [0.35, 0.72, 0.35],
+                                  }}
+                                  transition={{
+                                    duration: 2.2,
+                                    ease: 'easeInOut',
+                                    repeat: Number.POSITIVE_INFINITY,
+                                    delay: (i + j) * 0.15,
+                                  }}
+                                  aria-hidden="true"
                                 />
                               )}
                               <span className="relative z-10 tabular-nums">
@@ -977,9 +905,9 @@ export function TransformerVisualizer({
                             </m.div>
                           );
                         })}
-                      </Fragment>
+                      </div>
                     ))}
-                  </table>
+                  </div>
                 </div>
 
                 {/* Color scale legend */}
@@ -1106,13 +1034,13 @@ export function TransformerVisualizer({
                     const newTokens = [...tokens];
                     if (newLength > tokens.length) {
                       newTokens.push(
-                        ...Array.from({ length: newLength - tokens.length }, () => '[PAD]'),
+                        ...Array.from({ length: newLength - tokens.length }, () => PAD_TOKEN),
                       );
                     } else {
                       newTokens.splice(newLength);
                     }
                     setTokens(newTokens);
-                    updateConfig({ sequenceLength: newLength });
+                    updateConfig({ sequenceLength: newLength, tokens: newTokens });
                   }}
                   disabled={isAnimating}
                   aria-label="Sequence length"
@@ -1245,6 +1173,12 @@ export function TransformerVisualizer({
                   other tokens, learning contextual relationships.
                 </p>
                 <p>
+                  Token embeddings come from a seeded hash of each token plus sinusoidal positions.
+                  The projection matrices W_Q and W_K are fixed random weights, not trained, so the
+                  patterns show how attention is computed, not what a trained model has learned.{' '}
+                  [PAD] tokens are masked and receive zero attention.
+                </p>
+                <p>
                   Each cell in the matrix shows how much attention token (row) pays to token
                   (column). Higher values (vivid violet/rose) indicate stronger attention.
                 </p>
@@ -1297,7 +1231,10 @@ export function TransformerVisualizer({
                     Type a sentence above and click &ldquo;Tokenize&rdquo; to use your own words
                   </li>
                   <li>Increase heads to see how attention patterns diversify</li>
-                  <li>Hover over cells to see exact attention scores and flow arcs</li>
+                  <li>
+                    Hover over or focus cells (arrow keys move between them) to see exact attention
+                    scores and flow arcs
+                  </li>
                   <li>Use animation to compare all heads quickly</li>
                   <li>Export the pattern to PNG for offline analysis</li>
                 </ul>
@@ -1305,8 +1242,8 @@ export function TransformerVisualizer({
                   <Info className="size-4 shrink-0" />
                   <p className="ml-2 text-xs break-words min-w-0">
                     <strong>Keyboard shortcut:</strong> Press Enter in the sentence field to
-                    tokenize. Hover any heatmap cell to highlight that query&apos;s attention arcs
-                    in the flow diagram.
+                    tokenize. Hover or focus any heatmap cell to highlight that query&apos;s
+                    attention arcs in the flow diagram.
                   </p>
                 </Alert>
               </TabsContent>

@@ -5,6 +5,7 @@
  */
 
 import type { Point2D } from '../types/index';
+import type { ScalarGrid } from './implicit-field';
 
 /**
  * Contour segment resulting from marching squares
@@ -24,27 +25,25 @@ interface Viewport {
 }
 
 /**
- * Marching squares lookup table
- * Each entry defines the edges to connect for a given cell configuration
- * Edges are numbered: 0=bottom, 1=right, 2=top, 3=left
+ * Marching squares lookup table.
+ * Each entry lists edge pairs; every pair is one segment inside the cell.
+ * Edges are numbered: 0=bottom, 1=right, 2=top, 3=left.
  *
- * Saddle-point cases (5 = 0101 and 10 = 1010) have two possible
- * decompositions.  The first pair of entries is used when the cell-center
- * value agrees with the primary diagonal; the second pair when it does not.
- * `resolveSaddleEdges` picks the correct pair at runtime.
+ * The saddle cases (5 = 0101 and 10 = 1010) have two decompositions and are
+ * resolved by `resolveSaddleEdges`; their entries here are empty.
  */
-const MARCHING_SQUARES_CASES: number[][] = [
+const MARCHING_SQUARES_CASES: readonly (readonly number[])[] = [
   [], // 0000: all outside
   [0, 3], // 0001: bottom-left corner inside
   [0, 1], // 0010: bottom-right corner inside
   [1, 3], // 0011: bottom edge inside
   [1, 2], // 0100: top-right corner inside
-  [0, 1, 2, 3], // 0101: saddle point – placeholder, resolved at runtime
+  [], // 0101: saddle, resolved by resolveSaddleEdges
   [0, 2], // 0110: right edge inside
   [2, 3], // 0111: top-left corner outside
   [2, 3], // 1000: top-left corner inside
   [0, 2], // 1001: left edge inside
-  [1, 2, 0, 3], // 1010: saddle point – placeholder, resolved at runtime
+  [], // 1010: saddle, resolved by resolveSaddleEdges
   [1, 2], // 1011: top-right corner outside
   [1, 3], // 1100: top edge inside
   [0, 1], // 1101: bottom-right corner outside
@@ -52,143 +51,173 @@ const MARCHING_SQUARES_CASES: number[][] = [
   [], // 1111: all inside
 ];
 
+/** Saddle decomposition that cuts off the BR and TL corners. */
+const CUT_BR_TL: readonly number[] = [0, 1, 2, 3];
+/** Saddle decomposition that cuts off the BL and TR corners. */
+const CUT_BL_TR: readonly number[] = [0, 3, 1, 2];
+
+/** Mean of the four corner values of cell (i, j). */
+function cellCenterValue({ values, cols }: ScalarGrid, i: number, j: number): number {
+  const at = i * cols + j;
+  return (values[at]! + values[at + 1]! + values[at + cols]! + values[at + cols + 1]!) / 4;
+}
+
 /**
- * Resolves the ambiguous saddle-point cases (5 and 10) by sampling the
- * function value at the cell center and comparing it to the isovalue.
+ * Resolves the ambiguous saddle cases (5 and 10) with the average of the four
+ * corners as the cell-centre value. Each result is two segments, and each
+ * segment cuts off one corner.
  *
- * For case 5 (0101 — BL and TR inside):
- *   center >= isovalue  =>  connect BL–TR  => [1, 3] (right-to-left)
- *   center <  isovalue  =>  two separate segments => [0, 1, 2, 3]
+ * Case 5 (0101, BL and TR inside):
+ *   centre inside  => the inside band joins BL and TR; cut off BR [0, 1] and TL [2, 3]
+ *   centre outside => BL and TR are separate; cut off BL [0, 3] and TR [1, 2]
  *
- * For case 10 (1010 — BR and TL inside):
- *   center >= isovalue  =>  connect BR–TL  => [0, 2] (bottom-to-top)
- *   center <  isovalue  =>  two separate segments => [0, 3, 1, 2]
+ * Case 10 (1010, BR and TL inside):
+ *   centre inside  => the inside band joins BR and TL; cut off BL [0, 3] and TR [1, 2]
+ *   centre outside => BR and TL are separate; cut off BR [0, 1] and TL [2, 3]
+ *
+ * `marchingSquaresFilledTriangles` applies the same rule, so contours and fills agree.
  */
 function resolveSaddleEdges(
-  grid: number[][],
+  grid: ScalarGrid,
   i: number,
   j: number,
   cellCase: number,
   isovalue: number,
-): number[] {
-  // Average the four corner values as an approximation of the center value.
-  const centerValue =
-    (grid[i]![j]! + grid[i]![j + 1]! + grid[i + 1]![j]! + grid[i + 1]![j + 1]!) / 4;
+): readonly number[] {
+  const centerValue = cellCenterValue(grid, i, j);
   const centerInside = centerValue >= isovalue;
-
-  if (cellCase === 5) {
-    // 0101: bottom-left and top-right inside
-    return centerInside ? [1, 3] : [0, 1, 2, 3];
-  }
-  // cellCase === 10: bottom-right and top-left inside
-  return centerInside ? [0, 2] : [0, 3, 1, 2];
+  if (cellCase === 5) return centerInside ? CUT_BR_TL : CUT_BL_TR;
+  return centerInside ? CUT_BL_TR : CUT_BR_TL;
 }
 
 /**
- * Applies the Marching Squares algorithm to find iso-contours
+ * Global id of a cell edge, shared by the two cells that border it.
+ * Horizontal edges get even ids, vertical edges odd ids.
+ */
+function edgeKey(i: number, j: number, edge: number, cols: number): number {
+  switch (edge) {
+    case 0:
+      return 2 * (i * cols + j); // bottom: horizontal edge on grid row i
+    case 2:
+      return 2 * ((i + 1) * cols + j); // top: horizontal edge on grid row i + 1
+    case 3:
+      return 2 * (i * cols + j) + 1; // left: vertical edge on grid column j
+    default:
+      return 2 * (i * cols + j + 1) + 1; // right: vertical edge on grid column j + 1
+  }
+}
+
+/**
+ * Applies the Marching Squares algorithm to find iso-contours.
  *
- * @param grid - 2D array of function values sampled on a grid
+ * Every cell emits its segments (saddles resolved by the centre value), and
+ * each segment joins two edge crossings. Crossings are keyed by global edge
+ * id, so neighbouring cells share them, and the segments are stitched into
+ * polylines through those keys. A closed contour comes back as one polyline
+ * whose last point repeats its first; an open one ends at the grid border or
+ * next to a cell with a NaN corner.
+ *
+ * @param grid - Row-major function values; `values[i * cols + j]` is the value at
+ *   `x = xMin + j * dx`, `y = yMin + i * dy`
  * @param isovalue - Target value for the contour (typically 0 for implicit plots)
  * @param dx - Grid spacing in x direction
  * @param dy - Grid spacing in y direction
  * @param viewport - Viewport bounds for coordinate transformation
- * @returns Array of contour segments
+ * @returns Array of contour polylines
  */
 export function marchingSquares(
-  grid: number[][],
+  grid: ScalarGrid,
   isovalue: number,
   dx: number,
   dy: number,
   viewport: Viewport,
 ): ContourSegment[] {
-  const rows = grid.length;
-  if (rows === 0) return [];
+  const { rows, cols } = grid;
+  if (rows === 0 || cols === 0) return [];
 
-  const cols = grid[0]!.length;
-  if (cols === 0) return [];
+  // Segment s joins the edge crossings segA[s] and segB[s] (edge keys).
+  const segA: number[] = [];
+  const segB: number[] = [];
+  const pointOf = new Map<number, Point2D>();
+  // Edge key -> the segments that end on it (at most two: one per bordering cell).
+  const incident = new Map<number, number[]>();
 
-  const contours: ContourSegment[] = [];
-  const visited = new Uint8Array(rows * cols);
+  const addEndpoint = (key: number, i: number, j: number, edge: number, seg: number): void => {
+    if (!pointOf.has(key)) {
+      const p = getEdgePoint(grid, i, j, edge, isovalue, dx, dy, viewport);
+      if (p) pointOf.set(key, p);
+    }
+    const list = incident.get(key);
+    if (list) list.push(seg);
+    else incident.set(key, [seg]);
+  };
 
-  // Process each cell in the grid
   for (let i = 0; i < rows - 1; i++) {
     for (let j = 0; j < cols - 1; j++) {
-      if (visited[i * cols + j] !== 0) continue;
+      const cellCase = getCellCase(grid, i, j, isovalue);
+      if (cellCase === 0 || cellCase === 15) continue;
 
-      const segment = traceContour(grid, isovalue, i, j, dx, dy, viewport, visited, cols);
+      const edges =
+        cellCase === 5 || cellCase === 10
+          ? resolveSaddleEdges(grid, i, j, cellCase, isovalue)
+          : MARCHING_SQUARES_CASES[cellCase]!;
 
-      if (segment.points.length >= 2) {
-        contours.push(segment);
+      for (let e = 0; e + 1 < edges.length; e += 2) {
+        const e1 = edges[e]!;
+        const e2 = edges[e + 1]!;
+        const k1 = edgeKey(i, j, e1, cols);
+        const k2 = edgeKey(i, j, e2, cols);
+        const seg = segA.length;
+        segA.push(k1);
+        segB.push(k2);
+        addEndpoint(k1, i, j, e1, seg);
+        addEndpoint(k2, i, j, e2, seg);
       }
     }
   }
 
-  return contours;
-}
+  const used = new Uint8Array(segA.length);
 
-/**
- * Traces a contour starting from a given cell
- */
-function traceContour(
-  grid: number[][],
-  isovalue: number,
-  startI: number,
-  startJ: number,
-  dx: number,
-  dy: number,
-  viewport: Viewport,
-  visited: Uint8Array,
-  cols: number,
-): ContourSegment {
-  const points: Point2D[] = [];
-  const rows = grid.length;
+  /** The other end of segment `seg`, seen from edge key `from`. */
+  const otherEnd = (seg: number, from: number): number =>
+    segA[seg] === from ? segB[seg]! : segA[seg]!;
 
-  let i = startI;
-  let j = startJ;
-  let iterations = 0;
-  const maxIterations = rows * cols * 2; // Prevent infinite loops
+  /** An unused segment that ends on `key`, if any. */
+  const nextSegment = (key: number): number | undefined =>
+    incident.get(key)?.find((s) => used[s] === 0);
 
-  // Trace the contour
-  while (iterations < maxIterations) {
-    if (visited[i * cols + j] !== 0) break;
-    visited[i * cols + j] = 1;
-
-    // Get cell configuration
-    const cellCase = getCellCase(grid, i, j, isovalue);
-
-    if (cellCase === 0 || cellCase === 15) break;
-
-    // Get edge intersections for this case (disambiguate saddle points)
-    const edges =
-      cellCase === 5 || cellCase === 10
-        ? resolveSaddleEdges(grid, i, j, cellCase, isovalue)
-        : MARCHING_SQUARES_CASES[cellCase];
-    if (!edges || edges.length === 0) break;
-
-    // Calculate intersection points
-    for (let e = 0; e < edges.length; e += 2) {
-      const edge1 = edges[e];
-      const edge2 = edges[e + 1];
-
-      if (edge1 === undefined || edge2 === undefined) continue;
-
-      const p1 = getEdgePoint(grid, i, j, edge1, isovalue, dx, dy, viewport);
-      const p2 = getEdgePoint(grid, i, j, edge2, isovalue, dx, dy, viewport);
-
-      if (p1 && points.length === 0) points.push(p1);
-      if (p2) points.push(p2);
+  /** Walks from `key` through unused segments, appending every key it reaches to `out`. */
+  const walk = (key: number, out: number[]): void => {
+    let current = key;
+    for (let seg = nextSegment(current); seg !== undefined; seg = nextSegment(current)) {
+      used[seg] = 1;
+      current = otherEnd(seg, current);
+      out.push(current);
     }
+  };
 
-    // Move to next cell (simple greedy approach)
-    const moved = moveToNextCell(grid, isovalue, i, j, visited, cols);
-    if (!moved) break;
+  const contours: ContourSegment[] = [];
+  for (let s = 0; s < segA.length; s++) {
+    if (used[s] !== 0) continue;
+    used[s] = 1;
+    const start = segA[s]!;
+    const end = segB[s]!;
 
-    i = moved.i;
-    j = moved.j;
-    iterations++;
+    // Extend forward from `end`; unless that closed the loop, extend backward from `start`.
+    const forward: number[] = [end];
+    walk(end, forward);
+    const backward: number[] = [];
+    if (forward[forward.length - 1] !== start) walk(start, backward);
+
+    const points: Point2D[] = [];
+    for (const key of [...backward.reverse(), start, ...forward]) {
+      const p = pointOf.get(key);
+      if (p) points.push(p);
+    }
+    if (points.length >= 2) contours.push({ points });
   }
 
-  return { points };
+  return contours;
 }
 
 /**
@@ -196,16 +225,19 @@ function traceContour(
  * Cells with any NaN corner (singularities, domain holes) return 0 — they are
  * skipped instead of manufacturing fake contours through undefined regions.
  */
-function getCellCase(grid: number[][], i: number, j: number, isovalue: number): number {
-  const rows = grid.length;
-  const cols = grid[0]!.length;
-
+function getCellCase(
+  { values, rows, cols }: ScalarGrid,
+  i: number,
+  j: number,
+  isovalue: number,
+): number {
   if (i >= rows - 1 || j >= cols - 1) return 0;
 
-  const c00 = grid[i]![j]!;
-  const c10 = grid[i]![j + 1]!;
-  const c11 = grid[i + 1]![j + 1]!;
-  const c01 = grid[i + 1]![j]!;
+  const at = i * cols + j;
+  const c00 = values[at]!;
+  const c10 = values[at + 1]!;
+  const c11 = values[at + cols + 1]!;
+  const c01 = values[at + cols]!;
 
   if (Number.isNaN(c00) || Number.isNaN(c10) || Number.isNaN(c11) || Number.isNaN(c01)) {
     return 0;
@@ -223,7 +255,7 @@ function getCellCase(grid: number[][], i: number, j: number, isovalue: number): 
  * Calculates the intersection point on a cell edge using linear interpolation
  */
 function getEdgePoint(
-  grid: number[][],
+  { values, rows, cols }: ScalarGrid,
   i: number,
   j: number,
   edge: number,
@@ -232,11 +264,9 @@ function getEdgePoint(
   dy: number,
   viewport: Viewport,
 ): Point2D | null {
-  const rows = grid.length;
-  const cols = grid[0]!.length;
-
   if (i >= rows - 1 || j >= cols - 1) return null;
 
+  const at = i * cols + j;
   let x = 0;
   let y = 0;
 
@@ -244,8 +274,8 @@ function getEdgePoint(
   switch (edge) {
     case 0: {
       // Bottom edge
-      const v0 = grid[i]![j]!;
-      const v1 = grid[i]![j + 1]!;
+      const v0 = values[at]!;
+      const v1 = values[at + 1]!;
       const t = (isovalue - v0) / (v1 - v0);
       x = viewport.xMin + (j + t) * dx;
       y = viewport.yMin + i * dy;
@@ -253,8 +283,8 @@ function getEdgePoint(
     }
     case 1: {
       // Right edge
-      const v0 = grid[i]![j + 1]!;
-      const v1 = grid[i + 1]![j + 1]!;
+      const v0 = values[at + 1]!;
+      const v1 = values[at + cols + 1]!;
       const t = (isovalue - v0) / (v1 - v0);
       x = viewport.xMin + (j + 1) * dx;
       y = viewport.yMin + (i + t) * dy;
@@ -262,8 +292,8 @@ function getEdgePoint(
     }
     case 2: {
       // Top edge
-      const v0 = grid[i + 1]![j]!;
-      const v1 = grid[i + 1]![j + 1]!;
+      const v0 = values[at + cols]!;
+      const v1 = values[at + cols + 1]!;
       const t = (isovalue - v0) / (v1 - v0);
       x = viewport.xMin + (j + t) * dx;
       y = viewport.yMin + (i + 1) * dy;
@@ -271,8 +301,8 @@ function getEdgePoint(
     }
     case 3: {
       // Left edge
-      const v0 = grid[i]![j]!;
-      const v1 = grid[i + 1]![j]!;
+      const v0 = values[at]!;
+      const v1 = values[at + cols]!;
       const t = (isovalue - v0) / (v1 - v0);
       x = viewport.xMin + j * dx;
       y = viewport.yMin + (i + t) * dy;
@@ -296,25 +326,34 @@ function getEdgePoint(
  * connected hexagon band, center outside yields two separate corner
  * triangles. Cells with any NaN corner are skipped (holes at singularities).
  *
- * @returns Flat `[x, y, x, y, ...]` triangle list in math coordinates,
- *          suitable for gl.TRIANGLES / WebGPU triangle-list / Path2D.
+ * @param origin - Point subtracted from every vertex in f64 before the
+ *   result narrows to f32, so a GPU renderer can draw relative to the
+ *   viewport centre without losing precision at deep zoom. Defaults to (0, 0).
+ * @returns Flat `[x, y, x, y, ...]` triangle list in math coordinates (minus
+ *          `origin`), suitable for gl.TRIANGLES / WebGPU triangle-list / Path2D.
  */
 export function marchingSquaresFilledTriangles(
-  grid: number[][],
+  grid: ScalarGrid,
   isovalue: number,
   dx: number,
   dy: number,
   viewport: Viewport,
+  origin: Point2D = { x: 0, y: 0 },
 ): Float32Array {
-  const rows = grid.length;
-  if (rows === 0) return new Float32Array(0);
-  const cols = grid[0]!.length;
-  if (cols === 0) return new Float32Array(0);
+  const { rows, cols } = grid;
+  if (rows === 0 || cols === 0) return new Float32Array(0);
 
   const out: number[] = [];
 
   const pushTriangle = (a: Point2D, b: Point2D, c: Point2D): void => {
-    out.push(a.x, a.y, b.x, b.y, c.x, c.y);
+    out.push(
+      a.x - origin.x,
+      a.y - origin.y,
+      b.x - origin.x,
+      b.y - origin.y,
+      c.x - origin.x,
+      c.y - origin.y,
+    );
   };
 
   for (let i = 0; i < rows - 1; i++) {
@@ -346,9 +385,7 @@ export function marchingSquaresFilledTriangles(
       // center is outside, the two inside corners are disjoint triangles; when
       // inside, fall through to the perimeter walk (connected hexagon band).
       if (cellCase === 5 || cellCase === 10) {
-        const centerValue =
-          (grid[i]![j]! + grid[i]![j + 1]! + grid[i + 1]![j]! + grid[i + 1]![j + 1]!) / 4;
-        if (centerValue < isovalue) {
+        if (cellCenterValue(grid, i, j) < isovalue) {
           const e0 = edgePoint(0);
           const e1 = edgePoint(1);
           const e2 = edgePoint(2);
@@ -399,43 +436,4 @@ export function marchingSquaresFilledTriangles(
   }
 
   return new Float32Array(out);
-}
-
-/**
- * Determines the next cell to visit when tracing a contour
- */
-function moveToNextCell(
-  grid: number[][],
-  isovalue: number,
-  i: number,
-  j: number,
-  visited: Uint8Array,
-  cols: number,
-): { i: number; j: number } | null {
-  const rows = grid.length;
-
-  // Check neighboring cells
-  const neighbors = [
-    { i: i - 1, j }, // up
-    { i: i + 1, j }, // down
-    { i, j: j - 1 }, // left
-    { i, j: j + 1 }, // right
-  ];
-
-  for (const neighbor of neighbors) {
-    if (
-      neighbor.i >= 0 &&
-      neighbor.i < rows - 1 &&
-      neighbor.j >= 0 &&
-      neighbor.j < cols - 1 &&
-      visited[neighbor.i * cols + neighbor.j] === 0
-    ) {
-      const cellCase = getCellCase(grid, neighbor.i, neighbor.j, isovalue);
-      if (cellCase > 0 && cellCase < 15) {
-        return neighbor;
-      }
-    }
-  }
-
-  return null;
 }

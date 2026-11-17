@@ -1,19 +1,18 @@
 /**
- * Computer Algebra System (CAS) Core
+ * Computer Algebra System (CAS) facade
  *
- * Provides comprehensive symbolic computation capabilities:
- * - Expression manipulation and transformation
- * - Algebraic simplification with rule systems
+ * One object over the symbolic modules, each call returning a CASResult instead
+ * of throwing:
+ * - Parsing and expression analysis (variables, polynomial degree)
+ * - Simplification, expansion, factoring and substitution
+ * - Differentiation and integration (indefinite and definite)
  * - Equation solving (polynomial, transcendental)
- * - Integration and differentiation
- * - Series expansion
- * - Matrix operations (symbolic)
  *
- * This is the central hub for all symbolic mathematics operations.
+ * The rule-based rewriting engine with step traces is ComputerAlgebraSystem in
+ * src/cas/computer-algebra-system.ts.
  */
 
 import type { ExpressionNode } from '../parser/ast';
-import { isConstantNode, isFunctionNode, isOperatorNode, isSymbolNode } from '../parser/ast';
 import { parse } from '../parser/parser';
 import type { Solution } from '../solver/solve';
 import { solve } from '../solver/solve';
@@ -24,8 +23,8 @@ import {
   getPolynomialDegree,
   getVariables,
 } from './expression-tree';
-import { integrate, integrateDefinite } from './integrate';
-import { astEquals, expand, factor, simplify, substitute } from './simplify';
+import { astToString, integrate, integrateDefinite } from './integrate';
+import { expand, factor, simplify, substitute } from './simplify';
 
 /**
  * CAS computation result
@@ -37,42 +36,8 @@ export interface CASResult<T = unknown> {
   readonly value?: T;
   /** Error message if failed */
   readonly error?: string;
-  /** Computation steps (for step-by-step solving) */
-  readonly steps?: ReadonlyArray<ComputationStep>;
   /** Metadata about the computation */
   readonly metadata?: Record<string, unknown>;
-}
-
-/**
- * Single computation step
- */
-export interface ComputationStep {
-  /** Step description */
-  readonly description: string;
-  /** Expression before this step */
-  readonly before: ExpressionNode;
-  /** Expression after this step */
-  readonly after: ExpressionNode;
-  /** Rule or transformation applied */
-  readonly rule: string;
-  /** Additional explanation */
-  readonly explanation?: string;
-}
-
-/**
- * Transformation rule
- */
-export interface TransformationRule {
-  /** Rule name */
-  readonly name: string;
-  /** Rule description */
-  readonly description: string;
-  /** Pattern to match */
-  readonly pattern: (expr: ExpressionNode) => boolean;
-  /** Transformation to apply */
-  readonly transform: (expr: ExpressionNode) => ExpressionNode;
-  /** Category */
-  readonly category: 'algebraic' | 'trigonometric' | 'exponential' | 'logarithmic' | 'calculus';
 }
 
 // ============================================================================
@@ -83,12 +48,6 @@ export interface TransformationRule {
  * Computer Algebra System
  */
 export class CAS {
-  private readonly rules: ReadonlyArray<TransformationRule>;
-
-  constructor() {
-    this.rules = getDefaultRules();
-  }
-
   /**
    * Parse expression from string
    */
@@ -102,7 +61,7 @@ export class CAS {
     } catch (error) {
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Parse error',
+        error: Error.isError(error) ? error.message : 'Parse error',
       };
     }
   }
@@ -121,7 +80,7 @@ export class CAS {
     } catch (error) {
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Analysis error',
+        error: Error.isError(error) ? error.message : 'Analysis error',
       };
     }
   }
@@ -140,7 +99,7 @@ export class CAS {
     } catch (error) {
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Simplification error',
+        error: Error.isError(error) ? error.message : 'Simplification error',
       };
     }
   }
@@ -159,7 +118,7 @@ export class CAS {
     } catch (error) {
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Expansion error',
+        error: Error.isError(error) ? error.message : 'Expansion error',
       };
     }
   }
@@ -178,7 +137,7 @@ export class CAS {
     } catch (error) {
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Factorization error',
+        error: Error.isError(error) ? error.message : 'Factorization error',
       };
     }
   }
@@ -201,7 +160,7 @@ export class CAS {
     } catch (error) {
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Substitution error',
+        error: Error.isError(error) ? error.message : 'Substitution error',
       };
     }
   }
@@ -221,7 +180,7 @@ export class CAS {
     } catch (error) {
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Differentiation error',
+        error: Error.isError(error) ? error.message : 'Differentiation error',
       };
     }
   }
@@ -255,7 +214,7 @@ export class CAS {
     } catch (error) {
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Integration error',
+        error: Error.isError(error) ? error.message : 'Integration error',
       };
     }
   }
@@ -278,54 +237,7 @@ export class CAS {
     } catch (error) {
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Solving error',
-      };
-    }
-  }
-
-  /**
-   * Apply transformation rules to simplify expression
-   */
-  applyRules(expr: ExpressionNode): CASResult<ExpressionNode> {
-    try {
-      let current = expr;
-      let changed = true;
-      const steps: ComputationStep[] = [];
-      let iterations = 0;
-      const maxIterations = 100;
-
-      while (changed && iterations < maxIterations) {
-        changed = false;
-        iterations++;
-
-        for (const rule of this.rules) {
-          if (rule.pattern(current)) {
-            const before = current;
-            current = rule.transform(current);
-
-            if (!astEquals(before, current)) {
-              steps.push({
-                description: rule.description,
-                before,
-                after: current,
-                rule: rule.name,
-              });
-              changed = true;
-              break; // Apply one rule at a time
-            }
-          }
-        }
-      }
-
-      return {
-        success: true,
-        value: current,
-        steps,
-      };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Rule application error',
+        error: Error.isError(error) ? error.message : 'Solving error',
       };
     }
   }
@@ -344,7 +256,7 @@ export class CAS {
     } catch (error) {
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Variable extraction error',
+        error: Error.isError(error) ? error.message : 'Variable extraction error',
       };
     }
   }
@@ -363,52 +275,10 @@ export class CAS {
     } catch (error) {
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Degree calculation error',
+        error: Error.isError(error) ? error.message : 'Degree calculation error',
       };
     }
   }
-}
-
-// ============================================================================
-// DEFAULT TRANSFORMATION RULES
-// ============================================================================
-
-/**
- * Get default transformation rules
- */
-function getDefaultRules(): ReadonlyArray<TransformationRule> {
-  return [
-    // Trigonometric identities
-    {
-      name: 'pythagorean_identity',
-      description: 'Apply sin²(x) + cos²(x) = 1',
-      category: 'trigonometric',
-      pattern: (_expr) => {
-        // This is a simplified pattern matcher
-        // Full implementation would use proper pattern matching
-        return false;
-      },
-      transform: (expr) => expr,
-    },
-
-    // Exponential rules
-    {
-      name: 'exp_product',
-      description: 'Apply e^a * e^b = e^(a+b)',
-      category: 'exponential',
-      pattern: (_expr) => false,
-      transform: (expr) => expr,
-    },
-
-    // Logarithmic rules
-    {
-      name: 'log_product',
-      description: 'Apply log(a*b) = log(a) + log(b)',
-      category: 'logarithmic',
-      pattern: (_expr) => false,
-      transform: (expr) => expr,
-    },
-  ];
 }
 
 // ============================================================================
@@ -423,39 +293,10 @@ export function createCAS(): CAS {
 }
 
 /**
- * Quick simplification function
+ * Simplify an expression string and print the result with {@link astToString};
+ * returns the input unchanged when it does not parse or simplify.
  */
 export function quickSimplify(expr: string): string {
-  const cas = createCAS();
-  const result = cas.simplify(expr);
-  if (result.success && result.value) {
-    return expressionToString(result.value);
-  }
-  return expr;
-}
-
-/**
- * Convert expression node to string (simplified)
- */
-function expressionToString(node: ExpressionNode): string {
-  if (isConstantNode(node)) {
-    return String(node.value);
-  }
-
-  if (isSymbolNode(node)) {
-    return node.name || '';
-  }
-
-  if (isOperatorNode(node)) {
-    const arg0 = node.args[0];
-    const arg1 = node.args[1];
-    if (arg0 === undefined || arg1 === undefined) return '';
-    return `(${expressionToString(arg0)} ${node.op} ${expressionToString(arg1)})`;
-  }
-
-  if (isFunctionNode(node)) {
-    return `${node.fn}(${node.args.map(expressionToString).join(', ')})`;
-  }
-
-  return '';
+  const result = createCAS().simplify(expr);
+  return result.success && result.value ? astToString(result.value) : expr;
 }

@@ -4,8 +4,9 @@
  * Thin client for the NextCalc export Cloudflare Worker.
  * Provides typed functions for exporting LaTeX expressions to PDF, PNG, and SVG.
  *
- * The Worker URL is read from `NEXT_PUBLIC_EXPORT_SERVICE_URL` at build time,
- * falling back to `http://localhost:8787` for local development.
+ * The Worker URL is read from `NEXT_PUBLIC_EXPORT_SERVICE_URL` (inlined at build
+ * time). Outside production it falls back to `http://localhost:8787`; a production
+ * build without the variable makes every export fail with a `CONFIG_ERROR`.
  *
  * @module lib/export-client
  */
@@ -14,7 +15,10 @@
 // Configuration
 // ---------------------------------------------------------------------------
 
-const EXPORT_SERVICE_URL = process.env['NEXT_PUBLIC_EXPORT_SERVICE_URL'] ?? 'http://localhost:8787';
+const LOCAL_EXPORT_SERVICE_URL = 'http://localhost:8787';
+
+/** Upper bound for one Worker request, in milliseconds. */
+const EXPORT_TIMEOUT_MS = 30_000;
 
 // ---------------------------------------------------------------------------
 // Shared types
@@ -126,11 +130,25 @@ export class ExportError extends Error {
 // ---------------------------------------------------------------------------
 
 /**
+ * Resolves the Worker base URL. The check runs per call, not at module load, so
+ * `next build` can still evaluate the module without the variable.
+ */
+function resolveServiceUrl(): string {
+  const configured = process.env['NEXT_PUBLIC_EXPORT_SERVICE_URL'];
+  if (configured) return configured;
+  if (process.env.NODE_ENV === 'production') {
+    throw new ExportError('The export service is not configured.', 'CONFIG_ERROR');
+  }
+  return LOCAL_EXPORT_SERVICE_URL;
+}
+
+/**
  * Sends a POST request to the export Worker and returns the parsed result.
- * Throws {@link ExportError} on network failures or Worker-reported errors.
+ * Throws {@link ExportError} on configuration errors, timeouts, network
+ * failures, non-JSON or non-2xx responses, and Worker-reported errors.
  */
 async function postExport<T>(path: string, body: Record<string, unknown>): Promise<T> {
-  const url = `${EXPORT_SERVICE_URL}${path}`;
+  const url = `${resolveServiceUrl()}${path}`;
 
   let response: Response;
   try {
@@ -138,19 +156,48 @@ async function postExport<T>(path: string, body: Record<string, unknown>): Promi
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(EXPORT_TIMEOUT_MS),
     });
   } catch (networkErr) {
+    const timedOut = networkErr instanceof DOMException && networkErr.name === 'TimeoutError';
     throw new ExportError(
-      'Unable to reach the export service. Please try again later.',
-      'NETWORK_ERROR',
+      timedOut
+        ? 'The export service took too long to respond. Please try again.'
+        : 'Unable to reach the export service. Please try again later.',
+      timedOut ? 'TIMEOUT' : 'NETWORK_ERROR',
       networkErr,
     );
   }
 
-  const json: { success: true; data: T } | ExportServiceError = await response.json();
+  const isJson = response.headers.get('content-type')?.includes('application/json') ?? false;
+  let json: ({ success: true; data: T } | ExportServiceError) | undefined;
+  if (isJson) {
+    try {
+      json = await response.json();
+    } catch (parseErr) {
+      throw new ExportError(
+        'The export service returned malformed JSON.',
+        'INVALID_RESPONSE',
+        parseErr,
+      );
+    }
+  }
 
-  if (!json.success) {
+  if (
+    json &&
+    json.success === false &&
+    typeof json.error?.message === 'string' &&
+    typeof json.error?.code === 'string'
+  ) {
     throw new ExportError(json.error.message, json.error.code, json.error.details);
+  }
+
+  if (!response.ok || !json || json.success !== true) {
+    throw new ExportError(
+      `The export service returned an unexpected response (HTTP ${response.status}).`,
+      'HTTP_ERROR',
+      { status: response.status },
+    );
   }
 
   return json.data;
@@ -162,12 +209,23 @@ async function postExport<T>(path: string, body: Record<string, unknown>): Promi
  * temporary anchor element so the user gets a standard Save-As experience.
  */
 async function downloadUrl(url: string, filename: string): Promise<void> {
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new ExportError('Failed to download the exported file.', 'DOWNLOAD_ERROR');
+  let blob: Blob;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(EXPORT_TIMEOUT_MS) });
+    if (!res.ok) {
+      throw new ExportError('Failed to download the exported file.', 'DOWNLOAD_ERROR', {
+        status: res.status,
+      });
+    }
+    blob = await res.blob();
+  } catch (err) {
+    if (err instanceof ExportError) throw err;
+    if (err instanceof DOMException && err.name === 'TimeoutError') {
+      throw new ExportError('The download took too long. Please try again.', 'TIMEOUT', err);
+    }
+    throw new ExportError('Failed to download the exported file.', 'DOWNLOAD_ERROR', err);
   }
 
-  const blob = await res.blob();
   const objectUrl = URL.createObjectURL(blob);
 
   const anchor = document.createElement('a');

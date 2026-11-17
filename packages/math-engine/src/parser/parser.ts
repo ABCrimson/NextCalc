@@ -141,7 +141,9 @@ const MATHJS_RELATIONAL_OPS: Readonly<Record<string, RelationalOperator>> = {
   '>=': '>=',
 };
 
-function convertOperatorNode(node: MathNode): OperatorNode | UnaryOperatorNode | RelationalNode {
+function convertOperatorNode(
+  node: MathNode,
+): OperatorNode | UnaryOperatorNode | RelationalNode | FunctionNode {
   const mathJSNode = node as MathJSOperatorNode;
 
   // Relational operators become first-class RelationalNodes
@@ -160,63 +162,178 @@ function convertOperatorNode(node: MathNode): OperatorNode | UnaryOperatorNode |
     throw new ParseError('The != operator is not supported in relations');
   }
 
-  const op = mathJSNode.op as Operator;
-  const fn = mathJSNode.fn || operatorToFunction(op);
-
   const args = mathJSNode.args;
   if (!args || args.length === 0) {
-    throw new ParseError(`Operator ${op} must have at least 1 argument`);
+    throw new ParseError(`Operator ${mathJSNode.op} must have at least 1 argument`);
   }
 
-  // Handle unary operators (e.g., -x, +x)
+  // Postfix factorial (`5!`) is a function call in our AST
+  if (mathJSNode.op === '!' && args.length === 1) {
+    return createFunctionNode('factorial', [convertMathJSNode(args[0]!)]);
+  }
+
+  // Unary operators (-x, +x)
   if (args.length === 1) {
-    const unaryOp = op as UnaryOperator;
+    const unaryOp = MATHJS_UNARY_OPS[mathJSNode.op];
+    if (unaryOp === undefined) {
+      throw new ParseError(`Unsupported operator: ${mathJSNode.op}`);
+    }
     const convertedArgs = [convertMathJSNode(args[0]!)] as const;
-    return createUnaryOperatorNode(unaryOp, fn, convertedArgs);
+    return createUnaryOperatorNode(unaryOp, UNARY_OPERATOR_FUNCTIONS[unaryOp], convertedArgs);
   }
 
-  // Handle binary operators (e.g., x + y, x * y)
+  // Binary operators (x + y, x mod y, x .* y)
   if (args.length === 2) {
+    const op = MATHJS_BINARY_OPS[mathJSNode.op];
+    if (op === undefined) {
+      throw new ParseError(`Unsupported operator: ${mathJSNode.op}`);
+    }
     const convertedArgs = [convertMathJSNode(args[0]!), convertMathJSNode(args[1]!)] as const;
-    return createOperatorNode(op, fn, convertedArgs);
+    return createOperatorNode(op, OPERATOR_FUNCTIONS[op], convertedArgs);
   }
 
-  throw new ParseError(`Operator ${op} has ${args.length} arguments, expected 1 or 2`);
+  throw new ParseError(`Operator ${mathJSNode.op} has ${args.length} arguments, expected 1 or 2`);
 }
 
-function convertFunctionNode(node: MathNode): FunctionNode {
+/**
+ * Math.js binary operator spellings the evaluator supports, mapped to our
+ * {@link Operator} union. `mod` is the word form of `%`; the element-wise
+ * `.*`, `./` and `.^` reduce to their scalar forms because every operand
+ * here is a scalar. Any other spelling (`and`, `or`, `xor`, `&`, `|`,
+ * `<<`, `>>`, `>>>`, `to`, `in`, ...) is a ParseError.
+ */
+const MATHJS_BINARY_OPS: Readonly<Record<string, Operator>> = {
+  '+': '+',
+  '-': '-',
+  '*': '*',
+  '/': '/',
+  '^': '^',
+  '%': '%',
+  mod: '%',
+  '.*': '*',
+  './': '/',
+  '.^': '^',
+};
+
+/**
+ * Math.js unary operator spellings the evaluator supports. `not`, `~` and
+ * the transpose `'` are ParseErrors; postfix `!` is handled separately.
+ */
+const MATHJS_UNARY_OPS: Readonly<Record<string, UnaryOperator>> = {
+  '-': '-',
+  '+': '+',
+};
+
+/** Function name recorded on each binary {@link OperatorNode}. */
+const OPERATOR_FUNCTIONS: Readonly<Record<Operator, string>> = {
+  '+': 'add',
+  '-': 'subtract',
+  '*': 'multiply',
+  '/': 'divide',
+  '^': 'pow',
+  '%': 'mod',
+};
+
+/** Function name recorded on each {@link UnaryOperatorNode}. */
+const UNARY_OPERATOR_FUNCTIONS: Readonly<Record<UnaryOperator, string>> = {
+  '-': 'unaryMinus',
+  '+': 'unaryPlus',
+};
+
+function convertFunctionNode(node: MathNode): ExpressionNode {
   const mathJSNode = node as MathJSFunctionNode;
   const fn = mathJSNode.fn?.name || mathJSNode.name;
+
+  if (fn !== undefined && Object.hasOwn(COMBINATORIC_FUNCTIONS, fn)) {
+    return convertCombinatoricNode(fn as keyof typeof COMBINATORIC_FUNCTIONS, mathJSNode.args);
+  }
 
   if (!fn || !isMathFunction(fn)) {
     throw new ParseError(`Unknown function: ${fn}`);
   }
 
+  const [min, max] = FUNCTION_ARITY[fn];
+  const count = mathJSNode.args.length;
+  if (count < min || count > max) {
+    const expected = min === max ? `${min}` : `${min} to ${max}`;
+    throw new ParseError(`Function ${fn} takes ${expected} argument(s), got ${count}`);
+  }
+
   const args = mathJSNode.args.map((arg: MathNode) => convertMathJSNode(arg));
+  if (fn === 'log' && args.length === 2) {
+    return createOperatorNode('/', 'divide', [
+      createFunctionNode('ln', [args[0]!]),
+      createFunctionNode('ln', [args[1]!]),
+    ]);
+  }
 
   return createFunctionNode(fn, args);
 }
 
 /**
- * Convert operator symbol to function name
+ * Accepted argument counts per function as `[min, max]`. `log(x)` is the
+ * natural logarithm and `log(x, b)` the base-b logarithm, which the parser
+ * rewrites to `ln x / ln b`, so no AST consumer sees a two-argument `log`;
+ * every other function takes exactly one argument.
  */
-function operatorToFunction(op: Operator): string {
-  switch (op) {
-    case '+':
-      return 'add';
-    case '-':
-      return 'subtract';
-    case '*':
-      return 'multiply';
-    case '/':
-      return 'divide';
-    case '^':
-      return 'pow';
-    case '%':
-      return 'mod';
-    default:
-      throw new ParseError(`Unknown operator: ${op}`);
+const FUNCTION_ARITY: Readonly<Record<MathFunction, readonly [min: number, max: number]>> = {
+  sin: [1, 1],
+  cos: [1, 1],
+  tan: [1, 1],
+  sec: [1, 1],
+  csc: [1, 1],
+  cot: [1, 1],
+  asin: [1, 1],
+  acos: [1, 1],
+  atan: [1, 1],
+  asec: [1, 1],
+  acsc: [1, 1],
+  acot: [1, 1],
+  sinh: [1, 1],
+  cosh: [1, 1],
+  tanh: [1, 1],
+  sqrt: [1, 1],
+  cbrt: [1, 1],
+  exp: [1, 1],
+  log: [1, 2],
+  ln: [1, 1],
+  log10: [1, 1],
+  log2: [1, 1],
+  abs: [1, 1],
+  ceil: [1, 1],
+  floor: [1, 1],
+  round: [1, 1],
+  factorial: [1, 1],
+  Si: [1, 1],
+  Ci: [1, 1],
+  erf: [1, 1],
+  li: [1, 1],
+};
+
+/**
+ * Two-argument combinatoric functions, rewritten into factorial ratios:
+ * `nCr(n, r) = round(n! / (r! (n - r)!))` and `nPr(n, r) = round(n! / (n - r)!)`.
+ * The `round` removes the floating-point residue of the division, so the
+ * result is exact for every result below 10^15 (checked against BigInt for
+ * n <= 170); larger results may be off by one. The factorials reject
+ * non-integers, negative `n - r` and `n > 170`.
+ */
+const COMBINATORIC_FUNCTIONS = { nCr: true, nPr: true } as const;
+
+function convertCombinatoricNode(
+  fn: keyof typeof COMBINATORIC_FUNCTIONS,
+  rawArgs: readonly MathNode[],
+): ExpressionNode {
+  if (rawArgs.length !== 2) {
+    throw new ParseError(`Function ${fn} takes 2 argument(s), got ${rawArgs.length}`);
   }
+  const n = convertMathJSNode(rawArgs[0]!);
+  const r = convertMathJSNode(rawArgs[1]!);
+  const fact = (arg: ExpressionNode) => createFunctionNode('factorial', [arg]);
+  const nMinusR = fact(createOperatorNode('-', 'subtract', [n, r]));
+  const denominator =
+    fn === 'nCr' ? createOperatorNode('*', 'multiply', [fact(r), nMinusR]) : nMinusR;
+  return createFunctionNode('round', [createOperatorNode('/', 'divide', [fact(n), denominator])]);
 }
 
 /**
@@ -380,23 +497,26 @@ const CHAINED_CONDITIONAL_OPS: Readonly<Record<string, RelationalOperator>> = {
 };
 
 /**
- * Built-in mathematical constants that are not variables
+ * Built-in mathematical constants and their values. The evaluator resolves a
+ * symbol through this map after the caller's variable bindings, and
+ * {@link extractVariables} leaves these names out, so the two always agree.
+ * `i` is not here: the real-valued evaluator has no complex numbers, so `i`
+ * is an ordinary variable.
  */
-const BUILTIN_CONSTANTS: ReadonlySet<string> = new Set([
-  'pi',
-  'π',
-  'e',
-  'tau',
-  'τ',
-  'i',
-  'phi',
-  'φ',
+export const BUILTIN_CONSTANTS: ReadonlyMap<string, number> = new Map([
+  ['pi', Math.PI],
+  ['π', Math.PI],
+  ['e', Math.E],
+  ['tau', 2 * Math.PI],
+  ['τ', 2 * Math.PI],
+  ['phi', (1 + Math.sqrt(5)) / 2],
+  ['φ', (1 + Math.sqrt(5)) / 2],
 ]);
 
 /**
  * Extract all variable names from an expression
  * @param expression - Expression string or parsed AST
- * @returns Set of variable names (excludes built-in constants like pi, e, tau)
+ * @returns Set of variable names (excludes the {@link BUILTIN_CONSTANTS}: pi, e, tau, phi)
  */
 export function extractVariables(expression: string | ExpressionNode): Set<string> {
   const variables = new Set<string>();

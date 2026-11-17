@@ -15,11 +15,12 @@ import type {
   UnaryOperatorNode,
 } from './ast';
 import { visit } from './ast';
-import { parse } from './parser';
+import { BUILTIN_CONSTANTS, parse } from './parser';
 
 /**
  * Module-level LRU cache for parsed expression strings.
- * Capped at 256 entries; the oldest entry is evicted when the limit is reached.
+ * Capped at 256 entries; a hit moves the entry to the newest position and the
+ * least recently used entry is evicted when the limit is reached.
  * Keyed by the raw expression string, valued by the parsed AST.
  */
 const PARSE_CACHE_MAX = 256;
@@ -28,10 +29,13 @@ const parseCache = new Map<string, ExpressionNode>();
 function cachedParse(expression: string): ExpressionNode {
   const cached = parseCache.get(expression);
   if (cached !== undefined) {
+    // Re-insert so the Map's insertion order is the recency order.
+    parseCache.delete(expression);
+    parseCache.set(expression, cached);
     return cached;
   }
   const ast = parse(expression);
-  // Evict oldest entry when at capacity (Map preserves insertion order)
+  // Evict the least recently used entry at capacity (first in insertion order)
   if (parseCache.size >= PARSE_CACHE_MAX) {
     const oldestKey = parseCache.keys().next().value;
     if (oldestKey !== undefined) {
@@ -49,6 +53,12 @@ export interface EvaluationContext {
   readonly variables?: Record<string, number | bigint>;
   readonly precision?: number; // Decimal places for rounding (default: Infinity for exact)
   readonly mode?: 'exact' | 'approximate'; // Evaluation mode
+  /**
+   * Unit of trigonometric angles (default `'rad'`). In `'deg'` the arguments of
+   * sin, cos, tan, sec, csc and cot are read as degrees, and asin, acos, atan,
+   * asec, acsc and acot return degrees. Hyperbolic functions are unaffected.
+   */
+  readonly angleMode?: 'deg' | 'rad';
 }
 
 /**
@@ -104,24 +114,19 @@ class ASTEvaluator implements ASTVisitor<number | bigint | string> {
   visitSymbol(node: SymbolNode): number | bigint | string {
     const name = node.name;
 
-    // Check variable bindings
-    if (this.context.variables?.[name] !== undefined) {
-      return this.context.variables[name];
+    // Variable bindings first (own properties only, so `toString` or
+    // `constructor` never resolves to an Object.prototype member), then the
+    // built-in constants shared with the parser.
+    const variables = this.context.variables;
+    if (variables !== undefined && Object.hasOwn(variables, name)) {
+      const bound = variables[name];
+      if (bound !== undefined) return bound;
     }
 
-    // Check built-in constants
-    switch (name) {
-      case 'pi':
-      case 'π':
-        return Math.PI;
-      case 'e':
-        return Math.E;
-      case 'tau':
-      case 'τ':
-        return 2 * Math.PI;
-      default:
-        throw new EvaluationError(`Undefined symbol: ${name}`);
-    }
+    const constant = BUILTIN_CONSTANTS.get(name);
+    if (constant !== undefined) return constant;
+
+    throw new EvaluationError(`Undefined symbol: ${name}`);
   }
 
   visitOperator(node: OperatorNode): number | bigint | string {
@@ -147,8 +152,14 @@ class ASTEvaluator implements ASTVisitor<number | bigint | string> {
         return l / r;
       case '^':
         return l ** r;
-      case '%':
-        return l % r;
+      case '%': {
+        // Floored modulo (sign follows the divisor), as mathjs defines % and mod.
+        if (r === 0) {
+          throw new EvaluationError('Division by zero');
+        }
+        const m = l % r;
+        return m !== 0 && m < 0 !== r < 0 ? m + r : m + 0;
+      }
       default:
         throw new EvaluationError(`Unknown operator: ${node.op}`);
     }
@@ -197,34 +208,41 @@ class ASTEvaluator implements ASTVisitor<number | bigint | string> {
 
   visitFunction(node: FunctionNode): number | bigint | string {
     const args = node.args.map((arg: ExpressionNode) => Number(visit(arg, this)));
-    const a = args[0]!; // All math functions require at least one argument
+    const [a] = args;
+    // The parser enforces each function's arity; a hand-built AST may not.
+    if (a === undefined) {
+      throw new EvaluationError(`Function ${node.fn} requires an argument`);
+    }
+    const degrees = this.context.angleMode === 'deg';
+    // Inverse trig: radians out → the context's unit.
+    const fromRad = (x: number) => (degrees ? (x * 180) / Math.PI : x);
 
     switch (node.fn) {
       // Trigonometric
       case 'sin':
-        return Math.sin(a);
+        return degrees ? sinDeg(a) : Math.sin(a);
       case 'cos':
-        return Math.cos(a);
+        return degrees ? cosDeg(a) : Math.cos(a);
       case 'tan':
-        return Math.tan(a);
+        return degrees ? sinDeg(a) / cosDeg(a) : Math.tan(a);
       case 'sec':
-        return 1 / Math.cos(a);
+        return degrees ? 1 / cosDeg(a) : 1 / Math.cos(a);
       case 'csc':
-        return 1 / Math.sin(a);
+        return degrees ? 1 / sinDeg(a) : 1 / Math.sin(a);
       case 'cot':
-        return 1 / Math.tan(a);
+        return degrees ? cosDeg(a) / sinDeg(a) : 1 / Math.tan(a);
       case 'asin':
-        return Math.asin(a);
+        return fromRad(Math.asin(a));
       case 'acos':
-        return Math.acos(a);
+        return fromRad(Math.acos(a));
       case 'atan':
-        return Math.atan(a);
+        return fromRad(Math.atan(a));
       case 'asec':
-        return Math.acos(1 / a);
+        return fromRad(Math.acos(1 / a));
       case 'acsc':
-        return Math.asin(1 / a);
+        return fromRad(Math.asin(1 / a));
       case 'acot':
-        return Math.PI / 2 - Math.atan(a);
+        return fromRad(Math.PI / 2 - Math.atan(a));
 
       // Hyperbolic
       case 'sinh':
@@ -241,7 +259,11 @@ class ASTEvaluator implements ASTVisitor<number | bigint | string> {
         return Math.cbrt(a);
       case 'exp':
         return Math.exp(a);
-      case 'log':
+      case 'log': {
+        // log(x) is the natural logarithm; log(x, b) is the base-b logarithm
+        const base = args[1];
+        return base === undefined ? Math.log(a) : Math.log(a) / Math.log(base);
+      }
       case 'ln':
         return Math.log(a);
       case 'log10':
@@ -286,6 +308,24 @@ class ASTEvaluator implements ASTVisitor<number | bigint | string> {
         throw new EvaluationError(`Unknown function: ${node.fn}`);
     }
   }
+}
+
+/**
+ * Sine of an angle in degrees. The angle is reduced to [0, 360) first, and the
+ * quadrant angles return exact values, so sin(180) is 0 rather than the
+ * radian-conversion residue 1.22e-16.
+ */
+function sinDeg(x: number): number {
+  const r = ((x % 360) + 360) % 360;
+  if (r === 0 || r === 180) return 0;
+  if (r === 90) return 1;
+  if (r === 270) return -1;
+  return Math.sin((r * Math.PI) / 180);
+}
+
+/** Cosine of an angle in degrees, exact at the quadrant angles. */
+function cosDeg(x: number): number {
+  return sinDeg(x + 90);
 }
 
 /**

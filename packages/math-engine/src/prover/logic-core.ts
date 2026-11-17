@@ -348,14 +348,25 @@ export interface TruthTableRow {
   result: boolean;
 }
 
+/** Largest number of atoms `generateTruthTable` accepts (2^20 rows) */
+export const MAX_TRUTH_TABLE_ATOMS = 20;
+
 /**
  * Generate truth table for a propositional formula
+ *
+ * @throws RangeError when the formula has more than `MAX_TRUTH_TABLE_ATOMS` atoms
  */
 export function generateTruthTable(formula: Formula): TruthTableRow[] {
   const atoms = Array.from(getAtoms(formula)).sort();
+  if (atoms.length > MAX_TRUTH_TABLE_ATOMS) {
+    throw new RangeError(
+      `Truth table over ${atoms.length} atoms exceeds the limit of ${MAX_TRUTH_TABLE_ATOMS}`,
+    );
+  }
+
   const rows: TruthTableRow[] = [];
 
-  // Generate all possible assignments (2^n rows)
+  // Generate all possible assignments (2^n rows); n <= 20 keeps `i >> j` exact
   const numRows = 2 ** atoms.length;
 
   for (let i = 0; i < numRows; i++) {
@@ -377,27 +388,88 @@ export function generateTruthTable(formula: Formula): TruthTableRow[] {
 }
 
 /**
- * Check if a formula is a tautology (always true)
+ * Three-valued (Kleene) evaluation under a partial assignment: `true`/`false` when every
+ * extension of the assignment agrees, `undefined` when the value is still open.
+ */
+function evaluatePartial(formula: Formula, assignment: Assignment): boolean | undefined {
+  switch (formula.type) {
+    case 'atomic':
+      if (formula.symbol === '⊤') return true;
+      if (formula.symbol === '⊥') return false;
+      return assignment.get(formula.symbol);
+
+    case 'not': {
+      const value = evaluatePartial(formula.operand, assignment);
+      return value === undefined ? undefined : !value;
+    }
+
+    case 'binary': {
+      const left = evaluatePartial(formula.left, assignment);
+      const right = evaluatePartial(formula.right, assignment);
+      switch (formula.operator) {
+        case LogicalOperator.AND:
+          if (left === false || right === false) return false;
+          return left === true && right === true ? true : undefined;
+        case LogicalOperator.OR:
+          if (left === true || right === true) return true;
+          return left === false && right === false ? false : undefined;
+        case LogicalOperator.IMPLIES:
+          if (left === false || right === true) return true;
+          return left === true && right === false ? false : undefined;
+        case LogicalOperator.IFF:
+          return left === undefined || right === undefined ? undefined : left === right;
+        default: {
+          const _exhaustive: never = formula.operator;
+          throw new Error(`Unknown operator: ${_exhaustive}`);
+        }
+      }
+    }
+
+    case 'quantified':
+      throw new Error('Cannot evaluate quantified formulas without a domain');
+  }
+}
+
+/**
+ * Check if a formula is satisfiable (can be true)
+ *
+ * Backtracking search with Kleene pruning: a branch closes as soon as the partial assignment
+ * fixes the formula, so no truth table is materialized and the atom count is not capped.
+ */
+export function isSatisfiable(formula: Formula): boolean {
+  const atoms = Array.from(getAtoms(formula)).sort();
+  const assignment: Assignment = new Map();
+
+  function search(index: number): boolean {
+    const value = evaluatePartial(formula, assignment);
+    if (value !== undefined) return value;
+
+    const name = atoms[index];
+    if (name === undefined) return false;
+
+    for (const choice of [true, false]) {
+      assignment.set(name, choice);
+      if (search(index + 1)) return true;
+    }
+    assignment.delete(name);
+    return false;
+  }
+
+  return search(0);
+}
+
+/**
+ * Check if a formula is a tautology (always true): its negation is unsatisfiable
  */
 export function isTautology(formula: Formula): boolean {
-  const table = generateTruthTable(formula);
-  return table.every((row) => row.result);
+  return !isSatisfiable(not(formula));
 }
 
 /**
  * Check if a formula is a contradiction (always false)
  */
 export function isContradiction(formula: Formula): boolean {
-  const table = generateTruthTable(formula);
-  return table.every((row) => !row.result);
-}
-
-/**
- * Check if a formula is satisfiable (can be true)
- */
-export function isSatisfiable(formula: Formula): boolean {
-  const table = generateTruthTable(formula);
-  return table.some((row) => row.result);
+  return !isSatisfiable(formula);
 }
 
 /**
@@ -407,30 +479,79 @@ export function isEquivalent(f1: Formula, f2: Formula): boolean {
   return isTautology(iff(f1, f2));
 }
 
-/**
- * Convert formula to string representation
- */
-function formulaToString(formula: Formula, unicode = true): string {
-  const symbols = unicode
-    ? { not: '¬', and: '∧', or: '∨', implies: '→', iff: '↔', forall: '∀', exists: '∃' }
-    : {
-        not: '~',
-        and: '&',
-        or: '|',
-        implies: '->',
-        iff: '<->',
-        forall: 'FORALL',
-        exists: 'EXISTS',
-      };
+/** Notation used to print a formula: plain text (Unicode or ASCII) or LaTeX math. */
+interface PrintStyle {
+  not: string;
+  and: string;
+  or: string;
+  implies: string;
+  iff: string;
+  quantifier: (kind: 'forall' | 'exists', variable: string) => string;
+  name: (symbol: string) => string;
+  constant: (value: string | number) => string;
+}
 
+const UNICODE_STYLE: PrintStyle = {
+  not: '¬',
+  and: '∧',
+  or: '∨',
+  implies: '→',
+  iff: '↔',
+  quantifier: (kind, v) => `${kind === 'forall' ? '∀' : '∃'}${v}. `,
+  name: (symbol) => symbol,
+  constant: String,
+};
+
+const ASCII_STYLE: PrintStyle = {
+  not: '~',
+  and: '&',
+  or: '|',
+  implies: '->',
+  iff: '<->',
+  quantifier: (kind, v) => `${kind === 'forall' ? 'FORALL' : 'EXISTS'}${v}. `,
+  name: (symbol) => symbol,
+  constant: String,
+};
+
+/** Escape a name for LaTeX math mode: multi-letter names are set upright with `\mathit`. */
+function latexMathName(name: string): string {
+  if (name === '⊤') return '\\top';
+  if (name === '⊥') return '\\bot';
+  const escaped = name.replace(/[\\{}#$%&_^~]/g, (c) => {
+    switch (c) {
+      case '\\':
+        return '\\backslash ';
+      case '^':
+        return '\\hat{\\ }';
+      case '~':
+        return '\\sim ';
+      default:
+        return `\\${c}`;
+    }
+  });
+  return [...name].length > 1 ? `\\mathit{${escaped}}` : escaped;
+}
+
+const LATEX_STYLE: PrintStyle = {
+  not: '\\lnot ',
+  and: '\\land',
+  or: '\\lor',
+  implies: '\\to',
+  iff: '\\leftrightarrow',
+  quantifier: (kind, v) => `\\${kind} ${latexMathName(v)}\\, `,
+  name: latexMathName,
+  constant: (value) => latexMathName(String(value)),
+};
+
+function printFormula(formula: Formula, style: PrintStyle): string {
   function termToString(term: Term): string {
     switch (term.type) {
       case 'variable':
-        return term.name;
+        return style.name(term.name);
       case 'constant':
-        return String(term.value);
+        return style.constant(term.value);
       case 'function':
-        return `${term.symbol}(${term.args.map(termToString).join(', ')})`;
+        return `${style.name(term.symbol)}(${term.args.map(termToString).join(', ')})`;
     }
   }
 
@@ -438,13 +559,13 @@ function formulaToString(formula: Formula, unicode = true): string {
     switch (f.type) {
       case 'atomic':
         if (f.args.length === 0) {
-          return f.symbol;
+          return style.name(f.symbol);
         }
-        return `${f.symbol}(${f.args.map(termToString).join(', ')})`;
+        return `${style.name(f.symbol)}(${f.args.map(termToString).join(', ')})`;
 
       case 'not': {
         const precedence = 4;
-        const result = `${symbols.not}${inner(f.operand, precedence)}`;
+        const result = `${style.not}${inner(f.operand, precedence)}`;
         return parentPrecedence > precedence ? `(${result})` : result;
       }
 
@@ -455,19 +576,19 @@ function formulaToString(formula: Formula, unicode = true): string {
         switch (f.operator) {
           case LogicalOperator.AND:
             precedence = 3;
-            symbol = symbols.and;
+            symbol = style.and;
             break;
           case LogicalOperator.OR:
             precedence = 2;
-            symbol = symbols.or;
+            symbol = style.or;
             break;
           case LogicalOperator.IMPLIES:
             precedence = 1;
-            symbol = symbols.implies;
+            symbol = style.implies;
             break;
           case LogicalOperator.IFF:
             precedence = 0;
-            symbol = symbols.iff;
+            symbol = style.iff;
             break;
           default: {
             const _exhaustive: never = f.operator;
@@ -475,18 +596,74 @@ function formulaToString(formula: Formula, unicode = true): string {
           }
         }
 
-        const result = `${inner(f.left, precedence)} ${symbol} ${inner(f.right, precedence)}`;
+        // `→` is right-associative, so a nested `→` on the left needs parentheses; `∧`, `∨` and
+        // `↔` parse left-associatively, so an equal-precedence right operand needs them, and `↔`
+        // also parenthesizes a nested left `↔` because readers disagree on its grouping.
+        const isImplies = f.operator === LogicalOperator.IMPLIES;
+        const isIff = f.operator === LogicalOperator.IFF;
+        const leftPrecedence = isImplies || isIff ? precedence + 1 : precedence;
+        const rightPrecedence = isImplies ? precedence : precedence + 1;
+        const result = `${inner(f.left, leftPrecedence)} ${symbol} ${inner(f.right, rightPrecedence)}`;
         return parentPrecedence > precedence ? `(${result})` : result;
       }
 
       case 'quantified': {
-        const symbol = f.quantifier === LogicalOperator.FORALL ? symbols.forall : symbols.exists;
-        return `${symbol}${f.variable}. ${inner(f.scope, 0)}`;
+        const kind = f.quantifier === LogicalOperator.FORALL ? 'forall' : 'exists';
+        // The scope extends as far right as possible, so any enclosing operator needs parentheses
+        const result = `${style.quantifier(kind, f.variable)}${inner(f.scope, 0)}`;
+        return parentPrecedence > 0 ? `(${result})` : result;
       }
     }
   }
 
   return inner(formula);
+}
+
+/**
+ * Convert formula to string representation
+ */
+function formulaToString(formula: Formula, unicode = true): string {
+  return printFormula(formula, unicode ? UNICODE_STYLE : ASCII_STYLE);
+}
+
+/**
+ * Convert a formula to LaTeX math-mode source (without `$` delimiters): `\lnot`, `\land`, `\lor`,
+ * `\to`, `\leftrightarrow`, `\forall`, `\exists`. Compiles under plain pdflatex (no Unicode).
+ */
+export function formulaToLatex(formula: Formula): string {
+  return printFormula(formula, LATEX_STYLE);
+}
+
+const LATEX_TEXT_MATH: Readonly<Record<string, string>> = {
+  '¬': '$\\lnot$',
+  '∧': '$\\land$',
+  '∨': '$\\lor$',
+  '→': '$\\to$',
+  '↔': '$\\leftrightarrow$',
+  '∀': '$\\forall$',
+  '∃': '$\\exists$',
+  '⊤': '$\\top$',
+  '⊥': '$\\bot$',
+  '⊢': '$\\vdash$',
+};
+
+/**
+ * Escape text for LaTeX text mode: `# $ % & _ { } ~ ^ \` are made literal and the logic symbols
+ * `¬ ∧ ∨ → ↔ ∀ ∃ ⊤ ⊥ ⊢` become inline math.
+ */
+export function escapeLatexText(text: string): string {
+  return text.replace(/[\\{}#$%&_^~¬∧∨→↔∀∃⊤⊥⊢]/g, (c) => {
+    switch (c) {
+      case '\\':
+        return '\\textbackslash{}';
+      case '^':
+        return '\\textasciicircum{}';
+      case '~':
+        return '\\textasciitilde{}';
+      default:
+        return LATEX_TEXT_MATH[c] ?? `\\${c}`;
+    }
+  });
 }
 
 // Public alias preserves the historical `toString` export name without
@@ -498,8 +675,8 @@ export { formulaToString as toString };
  *
  * Grammar (lowest to highest precedence):
  *   formula  ::= iff
- *   iff      ::= implies ('<->' | '↔' | implies)*
- *   implies  ::= or (('->' | '→' | '=>') or)*
+ *   iff      ::= implies (('<->' | '↔') implies)*
+ *   implies  ::= or [('->' | '→' | '=>') implies]      (right-associative)
  *   or       ::= and (('|' | '∨' | 'OR') and)*
  *   and      ::= not (('&' | '∧' | 'AND') not)*
  *   not      ::= ('~' | '¬' | 'NOT') not | quantified
@@ -543,13 +720,13 @@ export function parse(input: string): Formula {
     return left;
   }
 
+  /** Implication is right-associative: `P -> Q -> R` is `P -> (Q -> R)`. */
   function parseImplies(): Formula {
-    let left: Formula = parseOr();
+    const left: Formula = parseOr();
 
-    while (current() === '->' || current() === '→' || current() === '=>') {
+    if (current() === '->' || current() === '→' || current() === '=>') {
       consume();
-      const right = parseOr();
-      left = implies(left, right);
+      return implies(left, parseImplies());
     }
 
     return left;
@@ -702,7 +879,11 @@ export function parse(input: string): Formula {
     return atom(symbol);
   }
 
-  return parseExpression();
+  const result = parseExpression();
+  if (position < tokens.length) {
+    throw new Error(`Unexpected token '${tokens[position]}' at position ${position}`);
+  }
+  return result;
 }
 
 /**

@@ -2,12 +2,26 @@
 
 import { Loader2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { useActionState, useCallback, useEffect, useRef } from 'react';
+import { useTranslations } from 'next-intl';
+import {
+  startTransition,
+  useActionState,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from 'react';
 import type { ActionResult } from '@/app/actions/problems';
-import type { LoadWorksheetResult, SaveWorksheetResult } from '@/app/actions/worksheet';
+import type {
+  LoadWorksheetResult,
+  SaveWorksheetResult,
+  WorksheetErrorCode,
+} from '@/app/actions/worksheet';
 import { loadWorksheet, saveWorksheet } from '@/app/actions/worksheet';
-import type { WorksheetCell } from '@/lib/stores/worksheet-store';
-import { useWorksheetStore } from '@/lib/stores/worksheet-store';
+import { Button } from '@/components/ui/button';
+import { useWorksheetStore, type WorksheetDocument } from '@/lib/stores/worksheet-store';
+import { worksheetJsonReplacer } from '@/lib/validations/worksheet';
 
 const WorksheetEditor = dynamic(
   () =>
@@ -38,25 +52,73 @@ interface WorksheetClientWrapperProps {
 const initialSaveState: ActionResult<SaveWorksheetResult> = { success: false };
 const initialLoadState: ActionResult<LoadWorksheetResult> = { success: false };
 
+/** Autosave delay after the last edit. */
+const AUTOSAVE_DEBOUNCE_MS = 1500;
+
+/** Message key under `worksheet.autosave` for each save/load failure code. */
+const ERROR_KEYS = {
+  INVALID: 'invalid',
+  UNAUTHENTICATED: 'signIn',
+  CONFLICT: 'conflict',
+  NOT_FOUND: 'notFound',
+  FAILED: 'failed',
+} as const satisfies Record<WorksheetErrorCode, string>;
+
+function isWorksheetErrorCode(code: string | undefined): code is WorksheetErrorCode {
+  return code !== undefined && Object.hasOwn(ERROR_KEYS, code);
+}
+
+/**
+ * Loads a stored worksheet into the editor and autosaves edits.
+ *
+ * Autosave runs one save at a time. A save records the document it sends; on
+ * success the store is marked clean only if the document is still that one,
+ * otherwise it adopts the new version and saves again. Edits
+ * made while a save is in flight are queued, never sent with a stale version.
+ * Failures are shown; a version conflict (the worksheet changed in another
+ * tab or session) pauses autosave until the user reloads, overwrites, or
+ * saves a copy.
+ */
 export function WorksheetClientWrapper({
   worksheetId: initialWorksheetId,
 }: WorksheetClientWrapperProps) {
+  const t = useTranslations('worksheet.autosave');
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [saveState, saveAction] = useActionState(saveWorksheet, initialSaveState);
+  const [saveState, saveAction, savePending] = useActionState(saveWorksheet, initialSaveState);
   const [loadState, loadAction] = useActionState(loadWorksheet, initialLoadState);
+  /**
+   * The document object the in-flight save carries, or null when idle. The
+   * store replaces the object on every change, so identity tells whether the
+   * document changed after dispatch.
+   */
+  const inFlightRef = useRef<WorksheetDocument | null>(null);
+  /** An edit arrived while a save was in flight */
+  const queuedRef = useRef(false);
+  /** A version conflict pauses autosave; the ref is read by the debounced save */
+  const [conflict, setConflictState] = useState<{ serverVersion: number } | null>(null);
+  const conflictRef = useRef<{ serverVersion: number } | null>(null);
+  const setConflict = useCallback((next: { serverVersion: number } | null) => {
+    conflictRef.current = next;
+    setConflictState(next);
+  }, []);
 
   // Stable module-level Zustand store reference — never changes identity, so it is
   // intentionally omitted from the effect/callback dependency lists below.
   const store = useWorksheetStore;
 
+  const requestLoad = useCallback(
+    (worksheetId: string) => {
+      const fd = new FormData();
+      fd.set('worksheetId', worksheetId);
+      startTransition(() => loadAction(fd));
+    },
+    [loadAction],
+  );
+
   // Load worksheet from DB if ID provided
   useEffect(() => {
-    if (initialWorksheetId) {
-      const fd = new FormData();
-      fd.set('worksheetId', initialWorksheetId);
-      loadAction(fd);
-    }
-  }, [initialWorksheetId, loadAction]);
+    if (initialWorksheetId) requestLoad(initialWorksheetId);
+  }, [initialWorksheetId, requestLoad]);
 
   // Hydrate store when load completes.
   // Fork-on-open: non-owners get a detached local draft (worksheetId null,
@@ -68,39 +130,75 @@ export function WorksheetClientWrapper({
       store.getState().hydrate({
         worksheetId,
         title,
-        cells: cells as WorksheetCell[],
+        cells,
         version,
         visibility,
         ...(isOwner ? {} : { fork: true }),
       });
+      setConflict(null);
     }
-  }, [loadState]);
+  }, [loadState, setConflict]);
 
-  // Track save responses to update version
-  useEffect(() => {
-    if (saveState.success && saveState.data && !saveState.data.conflict) {
-      store.getState().markClean(saveState.data.version, saveState.data.worksheetId);
+  /** Sends the current document unless a save is already in flight (then queues). */
+  const dispatchSave = useCallback(
+    (expectedVersion?: number) => {
+      const state = store.getState();
+      if (!state.isDirty) return;
+      if (inFlightRef.current !== null) {
+        queuedRef.current = true;
+        return;
+      }
+      const fd = new FormData();
+      if (state.worksheetId) fd.set('worksheetId', state.worksheetId);
+      fd.set('title', state.worksheet.title);
+      fd.set('cells', JSON.stringify(state.worksheet.cells, worksheetJsonReplacer));
+      fd.set('expectedVersion', String(expectedVersion ?? state.version));
+      inFlightRef.current = state.worksheet;
+      startTransition(() => saveAction(fd));
+    },
+    [saveAction],
+  );
+
+  const doSave = useCallback(() => {
+    if (conflictRef.current === null) dispatchSave();
+  }, [dispatchSave]);
+
+  const onSaveSettled = useEffectEvent((result: ActionResult<SaveWorksheetResult>) => {
+    const dispatched = inFlightRef.current;
+    if (dispatched === null) return;
+    inFlightRef.current = null;
+
+    if (result.success && result.data) {
+      const { version, worksheetId } = result.data;
+      if (store.getState().worksheet === dispatched) {
+        store.getState().markClean(version, worksheetId);
+      } else {
+        // Edited while saving: keep the row and its new version, stay dirty
+        store.setState({ version, worksheetId });
+        queuedRef.current = true;
+      }
+    } else if (result.code === 'CONFLICT' && result.data?.serverVersion !== undefined) {
+      queuedRef.current = false;
+      setConflict({ serverVersion: result.data.serverVersion });
+      return;
     }
+
+    if (queuedRef.current) {
+      queuedRef.current = false;
+      doSave();
+    }
+  });
+
+  useEffect(() => {
+    onSaveSettled(saveState);
   }, [saveState]);
 
-  // Autosave: 1.5s debounce on store changes
-  const doSave = useCallback(() => {
-    const state = store.getState();
-    if (!state.isDirty) return;
-
-    const fd = new FormData();
-    if (state.worksheetId) fd.set('worksheetId', state.worksheetId);
-    fd.set('title', state.worksheet.title);
-    fd.set('cells', JSON.stringify(state.worksheet.cells));
-    fd.set('expectedVersion', state.version.toString());
-    saveAction(fd);
-  }, [saveAction]);
-
+  // Autosave: debounce on document changes
   useEffect(() => {
     const unsub = store.subscribe((state, prevState) => {
       if (state.isDirty && state.worksheet.updatedAt !== prevState.worksheet.updatedAt) {
         if (debounceRef.current) clearTimeout(debounceRef.current);
-        debounceRef.current = setTimeout(doSave, 1500);
+        debounceRef.current = setTimeout(doSave, AUTOSAVE_DEBOUNCE_MS);
       }
     });
     return () => {
@@ -109,5 +207,77 @@ export function WorksheetClientWrapper({
     };
   }, [doSave]);
 
-  return <WorksheetEditor />;
+  const handleReload = () => {
+    const worksheetId = store.getState().worksheetId;
+    if (worksheetId) requestLoad(worksheetId);
+  };
+
+  const handleOverwrite = () => {
+    if (!conflict) return;
+    setConflict(null);
+    dispatchSave(conflict.serverVersion);
+  };
+
+  const handleSaveCopy = () => {
+    const state = store.getState();
+    state.hydrate({
+      worksheetId: state.worksheetId ?? '',
+      title: state.worksheet.title,
+      cells: state.worksheet.cells,
+      version: 0,
+      fork: true,
+    });
+    store.setState({ isDirty: true });
+    setConflict(null);
+    dispatchSave();
+  };
+
+  const saveErrorCode =
+    !saveState.success && saveState.code !== 'CONFLICT' && isWorksheetErrorCode(saveState.code)
+      ? saveState.code
+      : null;
+  const loadErrorCode =
+    !loadState.success && isWorksheetErrorCode(loadState.code) ? loadState.code : null;
+
+  return (
+    <>
+      <div className="sr-only" role="status" aria-live="polite">
+        {savePending ? t('saving') : ''}
+      </div>
+      {loadErrorCode !== null && (
+        <p
+          role="alert"
+          className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          {t('loadFailed')} {t(ERROR_KEYS[loadErrorCode])}
+        </p>
+      )}
+      {saveErrorCode !== null && (
+        <p
+          role="alert"
+          className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          {t('notSaved')} {t(ERROR_KEYS[saveErrorCode])}
+        </p>
+      )}
+      {conflict !== null && (
+        <div
+          role="alert"
+          className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm"
+        >
+          <p className="flex-1">{t('conflict')}</p>
+          <Button size="sm" variant="outline" onClick={handleReload}>
+            {t('reload')}
+          </Button>
+          <Button size="sm" variant="outline" onClick={handleOverwrite}>
+            {t('overwrite')}
+          </Button>
+          <Button size="sm" onClick={handleSaveCopy}>
+            {t('saveCopy')}
+          </Button>
+        </div>
+      )}
+      <WorksheetEditor />
+    </>
+  );
 }

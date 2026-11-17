@@ -77,11 +77,10 @@ function sigmoid(x: number): number {
 }
 
 /**
- * Sigmoid derivative: σ'(x) = σ(x)(1 - σ(x))
+ * Sigmoid derivative written in terms of the output o = σ(z): σ'(z) = o(1 - o)
  */
-function sigmoidDerivative(x: number): number {
-  const s = sigmoid(x);
-  return s * (1 - s);
+function sigmoidDerivativeFromOutput(o: number): number {
+  return o * (1 - o);
 }
 
 /**
@@ -92,11 +91,10 @@ function tanh(x: number): number {
 }
 
 /**
- * Tanh derivative: tanh'(x) = 1 - tanh²(x)
+ * Tanh derivative written in terms of the output o = tanh(z): tanh'(z) = 1 - o²
  */
-function tanhDerivative(x: number): number {
-  const t = Math.tanh(x);
-  return 1 - t * t;
+function tanhDerivativeFromOutput(o: number): number {
+  return 1 - o * o;
 }
 
 /**
@@ -107,10 +105,10 @@ function relu(x: number): number {
 }
 
 /**
- * ReLU derivative: 1 if x > 0, else 0
+ * ReLU derivative written in terms of the output o = max(0, z): 1 if o > 0, else 0
  */
-function reluDerivative(x: number): number {
-  return x > 0 ? 1 : 0;
+function reluDerivativeFromOutput(o: number): number {
+  return o > 0 ? 1 : 0;
 }
 
 /**
@@ -121,10 +119,10 @@ function leakyRelu(x: number): number {
 }
 
 /**
- * Leaky ReLU derivative
+ * Leaky ReLU derivative written in terms of the output (the output keeps the sign of z)
  */
-function leakyReluDerivative(x: number): number {
-  return x > 0 ? 1 : 0.01;
+function leakyReluDerivativeFromOutput(o: number): number {
+  return o > 0 ? 1 : 0.01;
 }
 
 /**
@@ -156,18 +154,19 @@ function getActivation(type: ActivationType): (x: number) => number {
 }
 
 /**
- * Gets activation derivative
+ * Gets the activation derivative f'(z) as a function of the activation output o = f(z).
+ * Backpropagation keeps only the post-activation values, so every derivative takes o.
  */
-function getActivationDerivative(type: ActivationType): (x: number) => number {
+function getActivationDerivative(type: ActivationType): (output: number) => number {
   switch (type) {
     case 'sigmoid':
-      return sigmoidDerivative;
+      return sigmoidDerivativeFromOutput;
     case 'tanh':
-      return tanhDerivative;
+      return tanhDerivativeFromOutput;
     case 'relu':
-      return reluDerivative;
+      return reluDerivativeFromOutput;
     case 'leaky-relu':
-      return leakyReluDerivative;
+      return leakyReluDerivativeFromOutput;
     case 'softmax':
       throw new Error('Softmax derivative computed differently');
   }

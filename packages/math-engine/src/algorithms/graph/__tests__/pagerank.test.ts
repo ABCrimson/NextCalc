@@ -53,7 +53,7 @@ describe('PageRank Algorithm', () => {
     it('should converge within max iterations', () => {
       const graph: Graph = [[1], [2], [0]];
 
-      const result = pageRank(graph, 0.85, 100, 1e-6);
+      const result = pageRank(graph, { dampingFactor: 0.85, maxIterations: 100, tolerance: 1e-6 });
 
       expect(result.converged).toBe(true);
       expect(result.iterations).toBeLessThan(100);
@@ -84,8 +84,8 @@ describe('PageRank Algorithm', () => {
       // A links to B and C, B links to C, C links to A
       const graph: Graph = [[1, 2], [2], [0]];
 
-      const highDamping = pageRank(graph, 0.99);
-      const lowDamping = pageRank(graph, 0.01);
+      const highDamping = pageRank(graph, { dampingFactor: 0.99 });
+      const lowDamping = pageRank(graph, { dampingFactor: 0.01 });
 
       expect(highDamping.ranks).toBeDefined();
       expect(lowDamping.ranks).toBeDefined();
@@ -146,7 +146,11 @@ describe('PageRank Algorithm', () => {
             return neighbors.length > 0 ? neighbors : [i]; // Ensure at least one link
           });
 
-          const result = pageRank(graph, 0.85, 100, 1e-6);
+          const result = pageRank(graph, {
+            dampingFactor: 0.85,
+            maxIterations: 100,
+            tolerance: 1e-6,
+          });
 
           const sum = result.ranks.reduce((a, b) => a + b, 0);
           expect(sum).toBeCloseTo(1.0, 4);
@@ -181,7 +185,7 @@ describe('PageRank Algorithm', () => {
       // Personal vector favors node 0
       const personalVector = [1, 0, 0];
 
-      const ranks = personalizedPageRank(graph, personalVector);
+      const { ranks } = personalizedPageRank(graph, personalVector);
 
       expect(ranks).toHaveLength(3);
 
@@ -195,7 +199,7 @@ describe('PageRank Algorithm', () => {
       // Non-normalized vector
       const personalVector = [10, 20, 30];
 
-      const ranks = personalizedPageRank(graph, personalVector);
+      const { ranks } = personalizedPageRank(graph, personalVector);
 
       expect(ranks).toHaveLength(3);
       expect(ranks.reduce((a, b) => a + b, 0)).toBeCloseTo(1.0, 4);
@@ -207,7 +211,7 @@ describe('PageRank Algorithm', () => {
       // Favor node 2
       const personalVector = [0, 0, 1];
 
-      const ranks = personalizedPageRank(graph, personalVector);
+      const { ranks } = personalizedPageRank(graph, personalVector);
 
       // Node 2 should have highest rank
       expect(ranks[2]).toBeGreaterThan(ranks[0]!);
@@ -219,7 +223,7 @@ describe('PageRank Algorithm', () => {
 
       const uniformVector = [1, 1, 1];
 
-      const personalRanks = personalizedPageRank(graph, uniformVector);
+      const personalRanks = personalizedPageRank(graph, uniformVector).ranks;
       const standardRanks = pageRank(graph).ranks;
 
       // Should be very similar
@@ -242,7 +246,7 @@ describe('PageRank Algorithm', () => {
       const topicRanks = topicSensitivePageRank(graph, topics);
 
       expect(topicRanks).toHaveLength(3); // One per topic
-      expect(topicRanks[0]).toHaveLength(3); // Each has 3 nodes
+      expect(topicRanks[0]?.ranks).toHaveLength(3); // Each has 3 nodes
     });
 
     it('should produce different rankings for different topics', () => {
@@ -256,7 +260,7 @@ describe('PageRank Algorithm', () => {
       const topicRanks = topicSensitivePageRank(graph, topics);
 
       // Topic-specific ranks should differ
-      expect(topicRanks[0]).not.toEqual(topicRanks[1]);
+      expect(topicRanks[0]?.ranks).not.toEqual(topicRanks[1]?.ranks);
     });
   });
 
@@ -309,8 +313,16 @@ describe('PageRank Algorithm', () => {
     it('should converge faster with higher tolerance', () => {
       const graph: Graph = [[1, 2], [2], [0]];
 
-      const strictResult = pageRank(graph, 0.85, 1000, 1e-10);
-      const looseResult = pageRank(graph, 0.85, 1000, 1e-3);
+      const strictResult = pageRank(graph, {
+        dampingFactor: 0.85,
+        maxIterations: 1000,
+        tolerance: 1e-10,
+      });
+      const looseResult = pageRank(graph, {
+        dampingFactor: 0.85,
+        maxIterations: 1000,
+        tolerance: 1e-3,
+      });
 
       expect(looseResult.iterations).toBeLessThanOrEqual(strictResult.iterations);
     });
@@ -319,7 +331,7 @@ describe('PageRank Algorithm', () => {
       // Complete cycle
       const graph: Graph = [[1], [2], [3], [0]];
 
-      const result = pageRank(graph, 0.85, 100, 1e-6);
+      const result = pageRank(graph, { dampingFactor: 0.85, maxIterations: 100, tolerance: 1e-6 });
 
       expect(result.converged).toBe(true);
     });
@@ -328,7 +340,7 @@ describe('PageRank Algorithm', () => {
       // Random graph
       const graph: Graph = [[2, 3], [0, 3], [1], [0, 1, 2]];
 
-      const result = pageRank(graph, 0.85, 200, 1e-6);
+      const result = pageRank(graph, { dampingFactor: 0.85, maxIterations: 200, tolerance: 1e-6 });
 
       expect(result.converged).toBe(true);
     });
@@ -347,8 +359,8 @@ describe('PageRank Algorithm', () => {
     it('should produce more uniform ranks with low damping', () => {
       const graph: Graph = [[1, 2, 3], [2], [3], []];
 
-      const lowDamping = pageRank(graph, 0.1);
-      const highDamping = pageRank(graph, 0.99);
+      const lowDamping = pageRank(graph, { dampingFactor: 0.1 });
+      const highDamping = pageRank(graph, { dampingFactor: 0.99 });
 
       const lowVar = variance(lowDamping.ranks);
       const highVar = variance(highDamping.ranks);
@@ -363,7 +375,7 @@ describe('PageRank Algorithm', () => {
         [], // C -> nowhere
       ];
 
-      const highDamping = pageRank(graph, 0.99);
+      const highDamping = pageRank(graph, { dampingFactor: 0.99 });
 
       // C should be very prominent (gets ~0.598 with d=0.99)
       expect(highDamping.ranks[2]).toBeGreaterThan(0.59);
@@ -377,7 +389,7 @@ describe('PageRank Algorithm', () => {
       const graph: Graph = [[1], [0]];
 
       const defaultResult = pageRank(graph);
-      const explicitResult = pageRank(graph, 0.85);
+      const explicitResult = pageRank(graph, { dampingFactor: 0.85 });
 
       for (let i = 0; i < 2; i++) {
         expect(defaultResult.ranks[i]).toBeCloseTo(explicitResult.ranks[i]!, 5);
@@ -395,7 +407,7 @@ describe('PageRank Algorithm', () => {
       );
 
       const startTime = performance.now();
-      const result = pageRank(graph, 0.85, 100);
+      const result = pageRank(graph, { dampingFactor: 0.85, maxIterations: 100 });
       const endTime = performance.now();
 
       expect(result.ranks).toHaveLength(numNodes);
@@ -488,6 +500,64 @@ describe('PageRank Algorithm', () => {
         expect(ranks1[i]).toBeCloseTo(ranks2[i]!, 5);
       }
     });
+  });
+});
+
+describe('PageRank input validation and shared result', () => {
+  it('rejects a neighbor index outside the graph with a RangeError', () => {
+    expect(() => pageRank([[1], [5]])).toThrow(RangeError);
+    expect(() => pageRank([[-1]])).toThrow(RangeError);
+    expect(() => pageRank([[0.5]])).toThrow(RangeError);
+    expect(() => personalizedPageRank([[3]], [1])).toThrow(RangeError);
+  });
+
+  it('rejects a damping factor outside [0, 1]', () => {
+    expect(() => pageRank([[0]], { dampingFactor: 1.5 })).toThrow(RangeError);
+    expect(() => pageRank([[0]], { dampingFactor: -0.1 })).toThrow(RangeError);
+  });
+
+  it('rejects an all-zero, negative or wrong-length personal vector instead of returning NaN', () => {
+    const graph: Graph = [[1], [0]];
+    expect(() => personalizedPageRank(graph, [0, 0])).toThrow(RangeError);
+    expect(() => personalizedPageRank(graph, [1, -1])).toThrow(RangeError);
+    expect(() => personalizedPageRank(graph, [1])).toThrow(RangeError);
+  });
+
+  it('returns an empty converged result for an empty graph', () => {
+    expect(pageRank([])).toEqual({ ranks: [], iterations: 0, converged: true });
+  });
+
+  it('gives personalized PageRank a convergence check and a PageRankResult', () => {
+    const graph: Graph = [[1, 2], [2], [0]];
+    const result = personalizedPageRank(graph, [1, 0, 0], {
+      tolerance: 1e-12,
+      maxIterations: 1000,
+    });
+    expect(result.converged).toBe(true);
+    expect(result.iterations).toBeGreaterThan(0);
+    expect(result.iterations).toBeLessThan(1000);
+
+    // Fixed point: r = (1 - d) v + d Mᵀ r, solved in closed form for this graph with v = e₀.
+    // r₀ = (1-d) + d r₂, r₁ = d r₀ / 2, r₂ = d r₀ / 2 + d r₁  ⇒  r₀ = (1-d) / (1 - d²/2 - d³/2)
+    const d = 0.85;
+    const r0 = (1 - d) / (1 - (d * d) / 2 - (d * d * d) / 2);
+    const r1 = (d * r0) / 2;
+    const r2 = (d * r0) / 2 + d * r1;
+    expect(result.ranks[0]).toBeCloseTo(r0, 9);
+    expect(result.ranks[1]).toBeCloseTo(r1, 9);
+    expect(result.ranks[2]).toBeCloseTo(r2, 9);
+    expect(r0 + r1 + r2).toBeCloseTo(1, 12);
+  });
+
+  it('stops early and reports non-convergence when maxIterations is too small', () => {
+    const result = personalizedPageRank([[1], [0]], [1, 0], { maxIterations: 2 });
+    expect(result.iterations).toBe(2);
+    expect(result.converged).toBe(false);
+  });
+
+  it('runs topic-sensitive PageRank with the same options', () => {
+    const results = topicSensitivePageRank([[1], [0]], [[1, 0]], { dampingFactor: 0.5 });
+    expect(results[0]).toEqual(personalizedPageRank([[1], [0]], [1, 0], { dampingFactor: 0.5 }));
   });
 });
 

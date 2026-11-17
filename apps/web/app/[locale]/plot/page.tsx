@@ -3,7 +3,7 @@
 /**
  * Modernized plot examples and demonstrations
  * Features: Gradient backgrounds, animated patterns, sticky headers, glass-morphism cards
- * Accessibility: WCAG 2.2 AAA compliant with proper semantic structure
+ * Accessibility: semantic landmarks and headings
  *
  * Fixes applied:
  *  1. Auto-refresh on function change (debounced in Plot2D)
@@ -24,29 +24,36 @@ import type {
 } from '@nextcalc/plot-engine';
 import { Activity, Layers, Maximize2, Zap } from 'lucide-react';
 import { m } from 'motion/react';
+import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { useCallback, useMemo, useState } from 'react';
 import { VariableSliders } from '@/components/plot/variable-sliders';
+import { type FunctionDefinition, FunctionInput } from '@/components/plots/FunctionInput';
+import { Plot2D } from '@/components/plots/Plot2D';
+import { type AnalysisFunction, PlotAnalysisPanel } from '@/components/plots/PlotAnalysisPanel';
+import { PlotContainer } from '@/components/plots/PlotContainer';
+import { PlotExportToolbar } from '@/components/plots/PlotExportToolbar';
 import {
-  type AnalysisFunction,
-  buildRelationConfig,
-  DataRegressionTab,
-  type FunctionDefinition,
-  FunctionInput,
-  Plot2D,
-  PlotAnalysisPanel,
-  PlotContainer,
-  PlotExportToolbar,
   type PolarAnalysisFunction,
   PolarAnalysisPanel,
+} from '@/components/plots/PolarAnalysisPanel';
+import {
   RELATION_COLORS,
   type RelationDefinition,
   RelationInput,
-  SurfaceEditor3D,
-} from '@/components/plots';
+} from '@/components/plots/RelationInput';
+import { DataRegressionTab } from '@/components/plots/regression/DataRegressionTab';
+import { buildRelationConfig } from '@/components/plots/relation-config';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+
+// The 3D surface editor pulls in three.js; load it only when its tab renders.
+const SurfaceEditor3D = dynamic(
+  () =>
+    import('@/components/plots/SurfaceEditor3D').then((mod) => ({ default: mod.SurfaceEditor3D })),
+  { ssr: false },
+);
 
 // ---------------------------------------------------------------------------
 // Preset data  (Fix 5: 10 per category)
@@ -738,7 +745,7 @@ export default function PlotsExamplesPage() {
           if (Math.abs(v + Math.PI) < 0.01) return '-π';
           if (Math.abs(v - 2 * Math.PI) < 0.01) return '2π';
           if (Math.abs(v + 2 * Math.PI) < 0.01) return '-2π';
-          return v.toFixed(1);
+          return Number(v.toPrecision(4)).toString();
         },
       },
     },
@@ -748,7 +755,7 @@ export default function PlotsExamplesPage() {
       max: 1.5,
       scale: 'linear',
       grid: { enabled: true, majorStep: 0.5, color: '#e5e7eb', opacity: 0.5 },
-      ticks: { enabled: true, format: (v) => v.toFixed(1) },
+      ticks: { enabled: true, format: (v) => Number(v.toPrecision(4)).toString() },
     },
     title: 'Cartesian Functions',
     legend: { enabled: true, position: 'top-right' },
@@ -1401,7 +1408,7 @@ const config = {
             <div className="bg-linear-to-br/oklab from-background/80 to-card/80 p-4 rounded-lg border border-border">
               <h3 className="font-semibold text-foreground mb-2">Example Code</h3>
               <pre className="text-xs bg-background/80 text-foreground/80 p-3 rounded overflow-x-auto border border-border">
-                {`import { SurfaceEditor3D } from '@/components/plots';
+                {`import { SurfaceEditor3D } from '@/components/plots/SurfaceEditor3D';
 
 <SurfaceEditor3D
   initialPreset="sinc"

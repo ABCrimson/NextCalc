@@ -96,11 +96,14 @@ vi.mock('@nextcalc/math-engine/stats', () => ({
     coefficients: [1, 2, 3],
     r2: 0.95,
   }),
-  exponentialRegression: () => ({
-    a: 1,
-    b: 0.5,
-    r2: 0.92,
-  }),
+  exponentialRegression: (_x: number[], y: number[]) => {
+    if (y.some((v) => v <= 0)) throw new Error('y values must be positive');
+    return {
+      a: 1,
+      b: 0.5,
+      r2: 0.92,
+    };
+  },
   correlation: (x: number[], y: number[]) => {
     const n = x.length;
     const xMean = x.reduce((a, b) => a + b, 0) / n;
@@ -681,27 +684,93 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
     });
   });
 
-  describe('Responsive Design', () => {
-    it('renders correctly on mobile viewport', async () => {
-      global.innerWidth = 375;
-      global.dispatchEvent(new Event('resize'));
-
+  describe('Derived state', () => {
+    it('reads tab, comma and semicolon separated values in paste mode', async () => {
+      const user = userEvent.setup();
       render(<StatsPanel />);
+      await user.click(await screen.findByRole('tab', { name: /paste data/i }));
 
-      await waitFor(() => {
-        expect(screen.getByText('Statistical Analysis')).toBeInTheDocument();
-      });
+      const textarea = screen.getByPlaceholderText(/one value per line/i);
+      await user.click(textarea);
+      await user.paste('1\t2\t3\n4, 5; 6');
+      await user.click(screen.getByRole('button', { name: /calculate statistics/i }));
+
+      expect(await screen.findByText('6 values')).toBeInTheDocument();
     });
 
-    it('renders correctly on tablet viewport', async () => {
-      global.innerWidth = 768;
-      global.dispatchEvent(new Event('resize'));
+    it('reports rejected tokens instead of dropping them', async () => {
+      const user = userEvent.setup();
+      render(<StatsPanel />);
+      await user.click(await screen.findByRole('tab', { name: /paste data/i }));
 
+      const textarea = screen.getByPlaceholderText(/one value per line/i);
+      await user.click(textarea);
+      await user.paste('1\n2\nthree\n4x');
+      await user.click(screen.getByRole('button', { name: /calculate statistics/i }));
+
+      expect(
+        await screen.findByText(/2 values could not be read as numbers \(three, 4x\)/),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/\d+ values$/)).not.toBeInTheDocument();
+    });
+
+    it('drops a regression error once the inputs stop causing it', async () => {
+      const user = userEvent.setup();
       render(<StatsPanel />);
 
+      await user.type(await screen.findByLabelText(/x values input/i), '1, 2, 3');
+      await user.type(screen.getByLabelText(/y values input/i), '0, 1, 2');
+      await user.click(screen.getByLabelText(/select regression type/i));
+      await user.click(screen.getByRole('option', { name: /exponential/i }));
+      await user.click(screen.getByRole('button', { name: /calculate regression/i }));
+
+      expect(
+        await screen.findByText(/regression error: y values must be positive/i),
+      ).toBeInTheDocument();
+
+      await user.click(screen.getByLabelText(/select regression type/i));
+      await user.click(screen.getByRole('option', { name: /linear/i }));
+
       await waitFor(() => {
-        expect(screen.getByText('Statistical Analysis')).toBeInTheDocument();
+        expect(screen.queryByText(/regression error/i)).not.toBeInTheDocument();
       });
+      expect(screen.getByText(/R² =/)).toBeInTheDocument();
+    });
+
+    it('recomputes the prediction when the regression type changes', async () => {
+      const user = userEvent.setup();
+      render(<StatsPanel />);
+
+      await user.type(await screen.findByLabelText(/x values input/i), '1, 2, 3, 4, 5');
+      await user.type(screen.getByLabelText(/y values input/i), '2, 4, 6, 8, 10');
+      await user.click(screen.getByRole('button', { name: /calculate regression/i }));
+      await user.type(await screen.findByLabelText(/prediction x value/i), '6');
+      await user.click(screen.getByRole('button', { name: /predict y/i }));
+
+      expect(await screen.findByText('12.0000')).toBeInTheDocument();
+
+      await user.click(screen.getByLabelText(/select regression type/i));
+      await user.click(screen.getByRole('option', { name: /exponential/i }));
+
+      await waitFor(() => {
+        expect(screen.queryByText('12.0000')).not.toBeInTheDocument();
+      });
+      expect(screen.getByText('0.0000')).toBeInTheDocument();
+    });
+  });
+
+  describe('Box plot accessibility', () => {
+    it('adds no tab stops or button roles for the hover targets', async () => {
+      const user = userEvent.setup();
+      render(<StatsPanel />);
+
+      await user.type(
+        await screen.findByPlaceholderText(/comma or space-separated/i),
+        '1, 2, 3, 4, 5{Enter}',
+      );
+      const plot = await screen.findByRole('img', { name: /box plot/i });
+
+      expect(plot.querySelectorAll('[role="button"], [tabindex]')).toHaveLength(0);
     });
   });
 });

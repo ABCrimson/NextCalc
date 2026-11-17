@@ -18,9 +18,8 @@ export const solveSchema = z.object({
   variable: z
     .string()
     .regex(/^[a-zA-Z][a-zA-Z0-9]*$/, 'Variable must be a valid identifier')
-    .optional()
     .default('x'),
-  precision: z.number().int().min(1).max(15).optional().default(10),
+  precision: z.number().int().min(1).max(15).default(10),
 });
 
 /**
@@ -35,16 +34,14 @@ export const differentiateSchema = z.object({
   variable: z
     .string()
     .regex(/^[a-zA-Z][a-zA-Z0-9]*$/, 'Variable must be a valid identifier')
-    .optional()
     .default('x'),
   order: z
     .number()
     .int()
     .min(1, 'Order must be at least 1')
     .max(5, 'Order cannot exceed 5')
-    .optional()
     .default(1),
-  simplify: z.boolean().optional().default(true),
+  simplify: z.boolean().default(true),
 });
 
 /**
@@ -60,11 +57,10 @@ export const integrateSchema = z
     variable: z
       .string()
       .regex(/^[a-zA-Z][a-zA-Z0-9]*$/, 'Variable must be a valid identifier')
-      .optional()
       .default('x'),
-    lowerBound: z.number().finite().optional(),
-    upperBound: z.number().finite().optional(),
-    simplify: z.boolean().optional().default(true),
+    lowerBound: z.number().optional(),
+    upperBound: z.number().optional(),
+    simplify: z.boolean().default(true),
   })
   .refine(
     (data) => {
@@ -74,7 +70,7 @@ export const integrateSchema = z
       return hasLower === hasUpper;
     },
     {
-      message: 'Both lowerBound and upperBound must be provided for definite integrals',
+      error: 'Both lowerBound and upperBound must be provided for definite integrals',
     },
   )
   .refine(
@@ -86,7 +82,7 @@ export const integrateSchema = z
       return true;
     },
     {
-      message: 'lowerBound must be less than upperBound',
+      error: 'lowerBound must be less than upperBound',
     },
   );
 
@@ -103,13 +99,12 @@ export const arcLengthSchema = z
     variable: z
       .string()
       .regex(/^[a-zA-Z][a-zA-Z0-9]*$/, 'Variable must be a valid identifier')
-      .optional()
       .default('x'),
-    lowerBound: z.number().finite(),
-    upperBound: z.number().finite(),
+    lowerBound: z.number(),
+    upperBound: z.number(),
   })
   .refine((data) => data.lowerBound < data.upperBound, {
-    message: 'lowerBound must be less than upperBound',
+    error: 'lowerBound must be less than upperBound',
   });
 
 /**

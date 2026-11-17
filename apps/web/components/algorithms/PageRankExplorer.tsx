@@ -3,7 +3,6 @@
 import {
   ChevronRight,
   Info,
-  Maximize2,
   Network,
   Pause,
   Play,
@@ -13,6 +12,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { m } from 'motion/react';
+import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,20 +22,26 @@ import { Separator } from '@/components/ui/separator';
 import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
-// Note: Using local computePageRank implementation that's tightly coupled with
-// the component's Graph/NodeId types. The math-engine's pageRank function
-// expects a sparse adjacency matrix format which would require type conversion.
+import { nextFreeLabel, spreadsheetLabel } from './graph-labels';
 import { type GraphInteraction, PageRankGraphRenderer } from './PageRankGraphRenderer';
+import {
+  buildPageRankModel,
+  initialRanks,
+  iteratePageRank,
+  maxRankChange,
+  pageRankStep,
+  ranksById,
+} from './pagerank-step';
 import {
   ANIMATION_DURATIONS,
   type AnimationSpeed,
   createEdgeId,
   createNodeId,
   createPageRankScore,
-  type Graph,
-  type GraphEdge,
-  type GraphNode,
-  type NodeId,
+  type PageRankEdge,
+  type PageRankGraph,
+  type PageRankNode,
+  type PageRankNodeId,
   type PageRankScore,
 } from './types';
 
@@ -46,7 +52,7 @@ export interface PageRankExplorerProps {
   /**
    * Initial graph configuration
    */
-  initialGraph?: Partial<Graph>;
+  initialGraph?: Partial<PageRankGraph>;
 
   /**
    * Whether to show educational explanations
@@ -61,7 +67,7 @@ export interface PageRankExplorerProps {
   /**
    * Callback when PageRank computation completes
    */
-  onRankComputed?: (ranks: Map<NodeId, PageRankScore>) => void;
+  onRankComputed?: (ranks: Map<PageRankNodeId, PageRankScore>) => void;
 
   /**
    * Custom CSS class name
@@ -70,76 +76,22 @@ export interface PageRankExplorerProps {
 }
 
 /**
- * Compute PageRank for a graph
+ * Compute PageRank for a graph: `iterations` power-iteration steps from the
+ * uniform start, with dangling-mass redistribution (see ./pagerank-step).
+ * The animated path runs the same step, so both show the same ranks.
  */
-function computePageRank(graph: Graph, iterations: number = 20): Map<NodeId, PageRankScore> {
-  const { nodes, edges, dampingFactor } = graph;
-  const n = nodes.length;
+function computePageRank(
+  graph: PageRankGraph,
+  iterations: number = 20,
+): Map<PageRankNodeId, PageRankScore> {
+  const model = buildPageRankModel(graph);
+  return toScores(ranksById(model, iteratePageRank(model, iterations)));
+}
 
-  if (n === 0) {
-    return new Map();
-  }
-
-  // Initialize ranks
-  const ranks = new Map<NodeId, number>();
-  const newRanks = new Map<NodeId, number>();
-
-  nodes.forEach((node) => {
-    ranks.set(node.id, 1 / n);
-    newRanks.set(node.id, 0);
-  });
-
-  // Build adjacency list
-  const outgoing = new Map<NodeId, Array<{ target: NodeId; weight: number }>>();
-  const outgoingSum = new Map<NodeId, number>();
-
-  edges.forEach((edge) => {
-    if (!outgoing.has(edge.source)) {
-      outgoing.set(edge.source, []);
-    }
-    outgoing.get(edge.source)!.push({ target: edge.target, weight: edge.weight });
-
-    const currentSum = outgoingSum.get(edge.source) ?? 0;
-    outgoingSum.set(edge.source, currentSum + edge.weight);
-  });
-
-  // PageRank iteration
-  for (let iter = 0; iter < iterations; iter++) {
-    // Reset new ranks
-    nodes.forEach((node) => {
-      newRanks.set(node.id, (1 - dampingFactor) / n);
-    });
-
-    // Distribute rank
-    nodes.forEach((node) => {
-      const nodeRank = ranks.get(node.id) ?? 0;
-      const outLinks = outgoing.get(node.id) ?? [];
-      const totalWeight = outgoingSum.get(node.id) ?? 1;
-
-      outLinks.forEach(({ target, weight }) => {
-        const contribution = (nodeRank * dampingFactor * weight) / totalWeight;
-        const currentRank = newRanks.get(target) ?? 0;
-        newRanks.set(target, currentRank + contribution);
-      });
-    });
-
-    // Swap ranks
-    nodes.forEach((node) => {
-      ranks.set(node.id, newRanks.get(node.id) ?? 0);
-    });
-  }
-
-  // Normalize and convert to PageRankScore
-  const total = Array.from(ranks.values()).reduce((sum, r) => sum + r, 0);
-  const normalized = new Map<NodeId, PageRankScore>();
-
-  ranks.forEach((rank, nodeId) => {
-    const raw = total > 0 ? rank / total : 0;
-    const safe = Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 0;
-    normalized.set(nodeId, createPageRankScore(safe));
-  });
-
-  return normalized;
+function toScores(ranks: Map<PageRankNodeId, number>): Map<PageRankNodeId, PageRankScore> {
+  const scores = new Map<PageRankNodeId, PageRankScore>();
+  for (const [id, rank] of ranks) scores.set(id, createPageRankScore(rank));
+  return scores;
 }
 
 /**
@@ -155,13 +107,9 @@ function generateLargeGraph(
   const nodeLabels: string[] = [];
   const edgeList: Array<[number, number, number]> = [];
 
-  // Generate node labels
+  // Generate node labels: A..Z, AA, AB, ...
   for (let i = 0; i < numNodes; i++) {
-    if (i < 26) {
-      nodeLabels.push(String.fromCharCode(65 + i)); // A-Z
-    } else {
-      nodeLabels.push(`N${i}`);
-    }
+    nodeLabels.push(spreadsheetLabel(i));
   }
 
   // Generate random edges
@@ -187,7 +135,7 @@ function generateLargeGraph(
  */
 const PRESET_GRAPHS: Record<
   string,
-  Omit<Graph, 'nodes' | 'edges'> & {
+  Omit<PageRankGraph, 'nodes' | 'edges'> & {
     nodeLabels: string[];
     edgeList: Array<[number, number, number]>;
   }
@@ -273,9 +221,10 @@ export function PageRankExplorer({
   onRankComputed,
   className,
 }: PageRankExplorerProps) {
+  const t = useTranslations('algorithms.pageRankExplorer');
   // Build the 'web' preset graph synchronously for the initial state so the
   // renderer has nodes on first mount and does not require a selection to appear.
-  const [graph, setGraph] = useState<Graph>(() => {
+  const [graph, setGraph] = useState<PageRankGraph>(() => {
     if (initialGraph?.nodes && initialGraph.nodes.length > 0) {
       return {
         nodes: initialGraph.nodes,
@@ -299,7 +248,7 @@ export function PageRankExplorer({
     const centerY = defaultHeight / 2;
     const radius = Math.min(defaultWidth, defaultHeight) / 3;
 
-    const defaultNodes: GraphNode[] = preset.nodeLabels.map((label, i) => {
+    const defaultNodes: PageRankNode[] = preset.nodeLabels.map((label, i) => {
       const angle = (2 * Math.PI * i) / numNodes;
       return {
         id: createNodeId(`node-${i}`),
@@ -312,7 +261,7 @@ export function PageRankExplorer({
       };
     });
 
-    const defaultEdges: GraphEdge[] = preset.edgeList.map(([source, target, weight], i) => ({
+    const defaultEdges: PageRankEdge[] = preset.edgeList.map(([source, target, weight], i) => ({
       id: createEdgeId(`edge-${i}`),
       source: defaultNodes[source]!.id,
       target: defaultNodes[target]!.id,
@@ -326,15 +275,14 @@ export function PageRankExplorer({
     };
   });
 
-  const [ranks, setRanks] = useState<Map<NodeId, PageRankScore>>(new Map());
-  const [selectedNode, setSelectedNode] = useState<NodeId | null>(null);
+  const [ranks, setRanks] = useState<Map<PageRankNodeId, PageRankScore>>(new Map());
+  const [selectedNode, setSelectedNode] = useState<PageRankNodeId | null>(null);
   const [isAnimating, setIsAnimating] = useState<boolean>(false);
   const [currentIteration, setCurrentIteration] = useState<number>(0);
   const [iterations, setIterations] = useState<number>(20);
   const [convergenceHistory, setConvergenceHistory] = useState<
     Array<{ iteration: number; change: number }>
   >([]);
-  const [useWebGLRenderer, setUseWebGLRenderer] = useState<boolean>(true);
   const [rendererDimensions, setRendererDimensions] = useState<{ width: number; height: number }>({
     width: 800,
     height: 600,
@@ -345,6 +293,11 @@ export function PageRankExplorer({
 
   // Compute PageRank whenever graph changes (instant)
   const computeRanks = useCallback(() => {
+    // A running animation would keep writing ranks for the previous graph.
+    if (animationIntervalRef.current !== null) {
+      clearInterval(animationIntervalRef.current);
+      animationIntervalRef.current = null;
+    }
     setIsAnimating(false);
     const newRanks = computePageRank(graph, iterations);
     setRanks(newRanks);
@@ -366,27 +319,8 @@ export function PageRankExplorer({
       return;
     }
 
-    const rankHistory = new Map<NodeId, number[]>();
-    const currentRanks = new Map<NodeId, number>();
-    graph.nodes.forEach((node) => {
-      currentRanks.set(node.id, 1 / n);
-      rankHistory.set(node.id, []);
-    });
-
-    // Build adjacency list
-    const outgoing = new Map<NodeId, Array<{ target: NodeId; weight: number }>>();
-    const outgoingSum = new Map<NodeId, number>();
-
-    graph.edges.forEach((edge) => {
-      if (!outgoing.has(edge.source)) {
-        outgoing.set(edge.source, []);
-      }
-      outgoing.get(edge.source)!.push({ target: edge.target, weight: edge.weight });
-
-      const currentSum = outgoingSum.get(edge.source) ?? 0;
-      outgoingSum.set(edge.source, currentSum + edge.weight);
-    });
-
+    const model = buildPageRankModel(graph);
+    let currentRanks = initialRanks(model);
     const convergence: Array<{ iteration: number; change: number }> = [];
     let iter = 0;
 
@@ -403,43 +337,12 @@ export function PageRankExplorer({
         return;
       }
 
-      // Compute one iteration
-      const newRanks = new Map<NodeId, number>();
-      graph.nodes.forEach((node) => {
-        newRanks.set(node.id, (1 - graph.dampingFactor) / n);
-      });
+      // One step of the same iteration computePageRank runs
+      const nextRanks = pageRankStep(model, currentRanks);
+      convergence.push({ iteration: iter + 1, change: maxRankChange(currentRanks, nextRanks) });
+      currentRanks = nextRanks;
 
-      graph.nodes.forEach((node) => {
-        const nodeRank = currentRanks.get(node.id) ?? 0;
-        const outLinks = outgoing.get(node.id) ?? [];
-        const totalWeight = outgoingSum.get(node.id) ?? 1;
-
-        outLinks.forEach(({ target, weight }) => {
-          const contribution = (nodeRank * graph.dampingFactor * weight) / totalWeight;
-          const currentRank = newRanks.get(target) ?? 0;
-          newRanks.set(target, currentRank + contribution);
-        });
-      });
-
-      // Calculate change
-      let maxChange = 0;
-      graph.nodes.forEach((node) => {
-        const oldRank = currentRanks.get(node.id) ?? 0;
-        const newRank = newRanks.get(node.id) ?? 0;
-        maxChange = Math.max(maxChange, Math.abs(newRank - oldRank));
-        currentRanks.set(node.id, newRank);
-      });
-
-      convergence.push({ iteration: iter + 1, change: maxChange });
-
-      // Update displayed ranks (clamp to [0,1] to guard against Infinity/NaN)
-      const displayRanks = new Map<NodeId, PageRankScore>();
-      currentRanks.forEach((rank, nodeId) => {
-        const safeRank = Number.isFinite(rank) ? Math.max(0, Math.min(1, rank)) : 0;
-        displayRanks.set(nodeId, createPageRankScore(safeRank));
-      });
-
-      setRanks(displayRanks);
+      setRanks(toScores(ranksById(model, currentRanks)));
       setCurrentIteration(iter + 1);
       setConvergenceHistory([...convergence]);
 
@@ -449,14 +352,9 @@ export function PageRankExplorer({
     animationIntervalRef.current = animationInterval;
   }, [graph, iterations, animationSpeed]);
 
-  // Stop animation
+  // Stop animation: computeRanks clears the interval and shows the final ranks
   const stopAnimation = useCallback(() => {
-    if (animationIntervalRef.current !== null) {
-      clearInterval(animationIntervalRef.current);
-      animationIntervalRef.current = null;
-    }
-    setIsAnimating(false);
-    computeRanks(); // Compute final ranks
+    computeRanks();
   }, [computeRanks]);
 
   // Auto-compute on graph change
@@ -475,7 +373,7 @@ export function PageRankExplorer({
 
   // Handle node position updates from renderer
   const handleNodePositionUpdate = useCallback(
-    (nodeId: NodeId, position: { x: number; y: number }) => {
+    (nodeId: PageRankNodeId, position: { x: number; y: number }) => {
       setGraph((prev) => ({
         ...prev,
         nodes: prev.nodes.map((node) => (node.id === nodeId ? { ...node, position } : node)),
@@ -513,13 +411,14 @@ export function PageRankExplorer({
 
   // Add node
   const addNode = useCallback(() => {
-    const nodeId = createNodeId(`node-${graph.nodes.length}`);
-    const label = String.fromCharCode(65 + graph.nodes.length); // A, B, C, ...
+    // Ids never derive from the node count: after a deletion the count repeats.
+    const nodeId = createNodeId(`node-${crypto.randomUUID()}`);
+    const label = nextFreeLabel(graph.nodes.map((n) => n.label));
 
     const containerWidth = containerRef.current?.clientWidth ?? 600;
     const containerHeight = containerRef.current?.clientHeight ?? 400;
 
-    const newNode: GraphNode = {
+    const newNode: PageRankNode = {
       id: nodeId,
       label,
       rank: createPageRankScore(1 / (graph.nodes.length + 1)),
@@ -533,11 +432,11 @@ export function PageRankExplorer({
       ...prev,
       nodes: [...prev.nodes, newNode],
     }));
-  }, [graph.nodes.length]);
+  }, [graph.nodes]);
 
   // Remove node
   const removeNode = useCallback(
-    (nodeId: NodeId) => {
+    (nodeId: PageRankNodeId) => {
       setGraph((prev) => ({
         ...prev,
         nodes: prev.nodes.filter((n) => n.id !== nodeId),
@@ -551,30 +450,25 @@ export function PageRankExplorer({
   );
 
   // Add edge
-  const addEdge = useCallback((source: NodeId, target: NodeId, weight: number = 1) => {
-    if (source === target) return; // No self-loops
+  const addEdge = useCallback(
+    (source: PageRankNodeId, target: PageRankNodeId, weight: number = 1) => {
+      if (source === target) return; // No self-loops
 
-    const edgeId = createEdgeId(`edge-${source}-${target}`);
-    const newEdge: GraphEdge = {
-      id: edgeId,
-      source,
-      target,
-      weight,
-    };
+      const edgeId = createEdgeId(`edge-${crypto.randomUUID()}`);
+      const newEdge: PageRankEdge = {
+        id: edgeId,
+        source,
+        target,
+        weight,
+      };
 
-    setGraph((prev) => ({
-      ...prev,
-      edges: [...prev.edges, newEdge],
-    }));
-  }, []);
-
-  // Remove edge (currently unused but available for future features)
-  // const removeEdge = useCallback((edgeId: EdgeId) => {
-  //   setGraph(prev => ({
-  //     ...prev,
-  //     edges: prev.edges.filter(e => e.id !== edgeId),
-  //   }));
-  // }, []);
+      setGraph((prev) => ({
+        ...prev,
+        edges: [...prev.edges, newEdge],
+      }));
+    },
+    [],
+  );
 
   // Load preset graph
   const loadPreset = useCallback(
@@ -592,7 +486,7 @@ export function PageRankExplorer({
       const centerY = containerHeight / 2;
       const radius = Math.min(containerWidth, containerHeight) / 3;
 
-      const nodes: GraphNode[] = preset.nodeLabels.map((label, i) => {
+      const nodes: PageRankNode[] = preset.nodeLabels.map((label, i) => {
         const angle = (2 * Math.PI * i) / numNodes;
         return {
           id: createNodeId(`node-${i}`),
@@ -605,7 +499,7 @@ export function PageRankExplorer({
         };
       });
 
-      const edges: GraphEdge[] = preset.edgeList.map(([source, target, weight], i) => ({
+      const edges: PageRankEdge[] = preset.edgeList.map(([source, target, weight], i) => ({
         id: createEdgeId(`edge-${i}`),
         source: nodes[source]!.id,
         target: nodes[target]!.id,
@@ -642,7 +536,7 @@ export function PageRankExplorer({
 
   // Get node by ID
   const getNode = useCallback(
-    (nodeId: NodeId) => graph.nodes.find((n) => n.id === nodeId),
+    (nodeId: PageRankNodeId) => graph.nodes.find((n) => n.id === nodeId),
     [graph.nodes],
   );
 
@@ -701,25 +595,10 @@ export function PageRankExplorer({
           {/* Graph Canvas */}
           <Card>
             <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle className="flex items-center gap-2">
-                  <TrendingUp className="size-5" />
-                  Graph Visualization
-                </CardTitle>
-                <div className="flex items-center gap-2">
-                  <Badge variant={useWebGLRenderer ? 'default' : 'outline'} className="text-xs">
-                    {useWebGLRenderer ? 'WebGL' : 'SVG'}
-                  </Badge>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setUseWebGLRenderer(!useWebGLRenderer)}
-                    title={`Switch to ${useWebGLRenderer ? 'SVG' : 'WebGL'} renderer`}
-                  >
-                    <Maximize2 className="size-4" />
-                  </Button>
-                </div>
-              </div>
+              <CardTitle className="flex items-center gap-2">
+                <TrendingUp className="size-5" />
+                Graph Visualization
+              </CardTitle>
             </CardHeader>
             <CardContent>
               <div
@@ -740,7 +619,7 @@ export function PageRankExplorer({
                       <p className="text-sm">No nodes in graph. Add nodes or load a preset.</p>
                     </div>
                   </div>
-                ) : useWebGLRenderer ? (
+                ) : (
                   <PageRankGraphRenderer
                     nodes={graph.nodes}
                     edges={graph.edges}
@@ -754,8 +633,6 @@ export function PageRankExplorer({
                       edgeOpacity: 0.55,
                       showLabels: true,
                       backgroundColor: '#0d0f1a',
-                      nodeColorScheme: 'rank',
-                      antialias: true,
                       minZoom: 0.25,
                       maxZoom: 4.0,
                     }}
@@ -763,168 +640,6 @@ export function PageRankExplorer({
                     onNodePositionUpdate={handleNodePositionUpdate}
                     className="size-full"
                   />
-                ) : (
-                  /* SVG fallback renderer with improved aesthetics */
-                  <svg
-                    className="size-full"
-                    style={{ overflow: 'visible' }}
-                    role="img"
-                    aria-label="PageRank graph visualization"
-                  >
-                    <defs>
-                      {graph.nodes.map((node) => {
-                        const rank = (ranks.get(node.id) as number) ?? 0;
-                        const nr = rank / (statistics.maxRank || 1);
-                        const hue = Math.round(230 + nr * 90);
-                        const sat = Math.round(50 + nr * 35);
-                        const lit = Math.round(35 + nr * 25);
-                        return (
-                          <radialGradient
-                            key={`grad-${node.id}`}
-                            id={`nodegrad-${node.id}`}
-                            cx="35%"
-                            cy="30%"
-                            r="65%"
-                          >
-                            <stop
-                              offset="0%"
-                              stopColor={`hsl(${hue},${Math.min(sat + 15, 100)}%,${Math.min(lit + 22, 85)}%)`}
-                            />
-                            <stop offset="55%" stopColor={`hsl(${hue},${sat}%,${lit}%)`} />
-                            <stop
-                              offset="100%"
-                              stopColor={`hsl(${hue},${sat}%,${Math.max(lit - 14, 10)}%)`}
-                            />
-                          </radialGradient>
-                        );
-                      })}
-                      {graph.edges.map((edge) => (
-                        <marker
-                          key={`arrow-${edge.id}`}
-                          id={`arrow-${edge.id}`}
-                          markerWidth="8"
-                          markerHeight="8"
-                          refX="7"
-                          refY="4"
-                          orient="auto"
-                          markerUnits="strokeWidth"
-                        >
-                          <path d="M0,1 L0,7 L7,4 Z" fill="oklch(0.65 0.22 264 / 0.75)" />
-                        </marker>
-                      ))}
-                    </defs>
-
-                    {/* Edges */}
-                    {graph.edges.map((edge) => {
-                      const source = getNode(edge.source);
-                      const target = getNode(edge.target);
-                      if (!source || !target) return null;
-
-                      const dx = target.position.x - source.position.x;
-                      const dy = target.position.y - source.position.y;
-                      const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-                      const dirX = dx / dist;
-                      const dirY = dy / dist;
-                      const srcRank = (ranks.get(edge.source) as number) ?? 0;
-                      const srcRadius = 20 + (srcRank / (statistics.maxRank || 1)) * 30;
-                      const tgtRank = (ranks.get(edge.target) as number) ?? 0;
-                      const tgtRadius = 20 + (tgtRank / (statistics.maxRank || 1)) * 30;
-                      const sx = source.position.x + dirX * (srcRadius + 2);
-                      const sy = source.position.y + dirY * (srcRadius + 2);
-                      const ex = target.position.x - dirX * (tgtRadius + 12);
-                      const ey = target.position.y - dirY * (tgtRadius + 12);
-
-                      return (
-                        <line
-                          key={edge.id}
-                          x1={sx}
-                          y1={sy}
-                          x2={ex}
-                          y2={ey}
-                          stroke="oklch(0.60 0.18 264 / 0.6)"
-                          strokeWidth="2.5"
-                          strokeLinecap="round"
-                          markerEnd={`url(#arrow-${edge.id})`}
-                        />
-                      );
-                    })}
-
-                    {/* Nodes */}
-                    {graph.nodes.map((node) => {
-                      const rank = (ranks.get(node.id) as number) ?? 0;
-                      const nr = rank / (statistics.maxRank || 1);
-                      const radius = 20 + nr * 30;
-                      const isSelected = selectedNode === node.id;
-                      const hue = Math.round(230 + nr * 90);
-
-                      return (
-                        // biome-ignore lint/a11y/useSemanticElements: SVG <g> cannot be replaced by HTML <button>; role="button" is the correct ARIA pattern for interactive SVG group elements
-                        <g
-                          key={node.id}
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => setSelectedNode(node.id)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              setSelectedNode(node.id);
-                            }
-                          }}
-                          aria-label={`Select node ${node.label}`}
-                          aria-pressed={selectedNode === node.id}
-                          className="cursor-pointer"
-                        >
-                          {isSelected && (
-                            <circle
-                              cx={node.position.x}
-                              cy={node.position.y}
-                              r={radius + 7}
-                              fill="none"
-                              stroke={`hsl(${hue},80%,65%)`}
-                              strokeWidth="3"
-                              opacity="0.7"
-                            />
-                          )}
-                          <m.circle
-                            cx={node.position.x}
-                            cy={node.position.y}
-                            r={radius}
-                            fill={`url(#nodegrad-${node.id})`}
-                            stroke={`hsl(${hue},70%,${isSelected ? 72 : 55}%)`}
-                            strokeWidth={isSelected ? 2.5 : 1.5}
-                            initial={{ scale: 0 }}
-                            animate={{ scale: 1 }}
-                            whileHover={{ scale: 1.08 }}
-                          />
-                          <text
-                            x={node.position.x}
-                            y={node.position.y + 1}
-                            textAnchor="middle"
-                            dominantBaseline="middle"
-                            fontSize={Math.max(10, Math.min(14, radius * 0.5))}
-                            fontWeight="700"
-                            fill="#ffffff"
-                            style={{
-                              pointerEvents: 'none',
-                              textShadow: '0 1px 3px rgba(0,0,0,0.8)',
-                            }}
-                          >
-                            {node.label}
-                          </text>
-                          <text
-                            x={node.position.x}
-                            y={node.position.y + radius + 14}
-                            textAnchor="middle"
-                            fontSize="10"
-                            fill="oklch(0.70 0.08 264)"
-                            style={{ pointerEvents: 'none' }}
-                          >
-                            {rank.toFixed(3)}
-                          </text>
-                        </g>
-                      );
-                    })}
-                  </svg>
                 )}
               </div>
 
@@ -944,7 +659,7 @@ export function PageRankExplorer({
                         variant="outline"
                         size="sm"
                         onClick={() => addEdge(selectedNode, node.id)}
-                        disabled={edgeExists}
+                        disabled={edgeExists || isAnimating}
                       >
                         Link to {node.label}
                       </Button>
@@ -999,6 +714,8 @@ export function PageRankExplorer({
                         variant="ghost"
                         size="sm"
                         onClick={() => removeNode(node.id)}
+                        disabled={isAnimating}
+                        aria-label={t('removeNode', { label: node.label })}
                         className="size-8 p-0"
                       >
                         <Trash2 className="size-4" />
@@ -1023,7 +740,7 @@ export function PageRankExplorer({
               <CardTitle>Build Graph</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <Button className="w-full" onClick={addNode}>
+              <Button className="w-full" onClick={addNode} disabled={isAnimating}>
                 <Plus className="size-4 mr-2" />
                 Add Node
               </Button>
@@ -1095,8 +812,9 @@ export function PageRankExplorer({
                     variant="outline"
                     onClick={computeRanks}
                     disabled={isAnimating || graph.nodes.length === 0}
+                    aria-label={t('recompute')}
                   >
-                    <RotateCcw className="size-4" />
+                    <RotateCcw className="size-4" aria-hidden="true" />
                   </Button>
                 </div>
                 {isAnimating && (
@@ -1171,6 +889,7 @@ export function PageRankExplorer({
                     variant="outline"
                     className="w-full justify-start"
                     onClick={() => loadPreset(key)}
+                    disabled={isAnimating}
                   >
                     <ChevronRight className="size-4 mr-2" />
                     {displayName}

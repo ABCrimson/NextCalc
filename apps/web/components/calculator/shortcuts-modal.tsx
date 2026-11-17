@@ -65,7 +65,7 @@ const SHORTCUT_CATEGORIES: readonly ShortcutCategory[] = [
     id: 'calculator',
     title: 'Calculator',
     shortcuts: [
-      { label: 'Type digits and operators', keys: ['0–9', '+', '−', '*', '/'] },
+      { label: 'Type digits and operators', keys: ['0–9', '+', '-', '*', '/'] },
       { label: 'Evaluate expression', keys: ['Enter'] },
       { label: 'Clear (Escape)', keys: ['Esc'] },
       { label: 'Delete last character', keys: ['Backspace'] },

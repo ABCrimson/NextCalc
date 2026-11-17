@@ -244,6 +244,40 @@ describe('Meta-Learning Algorithms', () => {
 
       expect(predictions[0]).toBe(0);
     });
+
+    it('returns class labels when labels first appear out of order', () => {
+      const embedModel = (input: ReadonlyArray<number>) => input;
+
+      const task: Task = {
+        support: {
+          inputs: [[10], [11], [0], [1]],
+          labels: [1, 1, 0, 0],
+        },
+        query: {
+          inputs: [[0.5], [10.5]],
+          labels: [0, 1],
+        },
+      };
+
+      expect(prototypicalNetworks(task, embedModel)).toEqual([0, 1]);
+    });
+
+    it('returns labels outside 0..k-1 unchanged', () => {
+      const embedModel = (input: ReadonlyArray<number>) => input;
+
+      const task: Task = {
+        support: {
+          inputs: [[0], [1], [10], [11]],
+          labels: [5, 5, 7, 7],
+        },
+        query: {
+          inputs: [[10.4], [0.6]],
+          labels: [7, 5],
+        },
+      };
+
+      expect(prototypicalNetworks(task, embedModel)).toEqual([7, 5]);
+    });
   });
 
   describe('matchingNetworks', () => {
@@ -417,17 +451,44 @@ describe('Meta-Learning Algorithms', () => {
       expect(sim1).toBeCloseTo(sim2, 5);
     });
 
+    it('returns 0 when either vector has zero norm', () => {
+      expect(cosineSimilarity([0, 0], [1, 2])).toBe(0);
+      expect(cosineSimilarity([3, 4], [0, 0])).toBe(0);
+      expect(cosineSimilarity([0, 0], [0, 0])).toBe(0);
+    });
+
+    it('keeps matchingNetworks predictions finite when an embedding is zero', () => {
+      const embedModel = (input: ReadonlyArray<number>) => input;
+
+      const task: Task = {
+        support: {
+          inputs: [
+            [0, 0],
+            [1, 0],
+          ],
+          labels: [3, 4],
+        },
+        query: {
+          inputs: [[1, 0]],
+          labels: [4],
+        },
+      };
+
+      // cos([1,0],[0,0]) = 0 and cos([1,0],[1,0]) = 1, so label 4 carries the larger weight.
+      expect(matchingNetworks(task, embedModel, cosineSimilarity)).toEqual([4]);
+    });
+
     it('property: similarity is in range [-1, 1]', () => {
       fc.assert(
         fc.property(
           fc.array(fc.float({ min: -10, max: 10 }), { minLength: 2, maxLength: 5 }),
           fc.array(fc.float({ min: -10, max: 10 }), { minLength: 2, maxLength: 5 }),
           (a, b) => {
-            if (a.length !== b.length) return true;
+            if (a.length !== b.length) return;
 
             const sim = cosineSimilarity(a, b);
 
-            if (Number.isNaN(sim)) return true; // Skip zero vectors
+            if (Number.isNaN(sim)) return; // Skip NaN components from fc.float
 
             expect(sim).toBeGreaterThanOrEqual(-1);
             expect(sim).toBeLessThanOrEqual(1);

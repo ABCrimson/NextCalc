@@ -24,6 +24,8 @@ export interface SvgExportRequest {
     color?: string;
     backgroundColor?: string;
     inline?: boolean;
+    /** BCP 47 language of the SVG accessible name. */
+    lang?: string;
   };
 }
 
@@ -79,6 +81,7 @@ export async function exportToSvg(
   const color = options.color ?? '#000000';
   const backgroundColor = options.backgroundColor ?? 'transparent';
   const inline = options.inline ?? false;
+  const lang = options.lang ?? 'en';
 
   // Generate SVG content
   // Uses KaTeX server-side rendering for accurate LaTeX rendering
@@ -87,6 +90,7 @@ export async function exportToSvg(
     color,
     backgroundColor,
     inline,
+    lang,
   });
 
   // Convert SVG string to ArrayBuffer
@@ -124,14 +128,16 @@ export async function exportToSvg(
 }
 
 /**
- * Extracts width and height from SVG markup
+ * Reads the width and height attributes of the root `<svg>` element, which
+ * svg-internal.ts sizes from KaTeX's layout metrics.
  *
  * @param svg - SVG markup
  * @returns Dimensions object or undefined
  */
 function extractSvgDimensions(svg: string): { width: number; height: number } | undefined {
-  const widthMatch = svg.match(/width="(\d+(?:\.\d+)?)"/);
-  const heightMatch = svg.match(/height="(\d+(?:\.\d+)?)"/);
+  const root = svg.match(/<svg\b[^>]*>/)?.[0] ?? '';
+  const widthMatch = root.match(/\swidth="(\d+(?:\.\d+)?)"/);
+  const heightMatch = root.match(/\sheight="(\d+(?:\.\d+)?)"/);
 
   if (widthMatch?.[1] && heightMatch?.[1]) {
     return {

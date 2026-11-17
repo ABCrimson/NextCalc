@@ -7,7 +7,7 @@
  */
 
 import type { IRenderer, PlotConfig } from '@nextcalc/plot-engine';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 /** Minimal interface for OrbitControls used in this component */
 interface OrbitControlsLike {
@@ -74,14 +74,21 @@ export function Plot3D({
   const configRef = useRef<PlotConfig>(config); // Store latest config
   const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
-  const animationFrameRef = useRef<number | null>(null);
   const [canvasSize, setCanvasSize] = useState({ width, height });
+
+  // Effect Event: the init effect calls the latest callback without
+  // re-running (and rebuilding the renderer) when its identity changes.
+  const emitRendererReady = useEffectEvent((renderer: RendererWithExtras) => {
+    onRendererReady?.(renderer);
+  });
 
   // Initialize renderer
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+
+    let cancelled = false;
+    let animationFrame: number | null = null;
 
     const initRenderer = async () => {
       try {
@@ -90,20 +97,30 @@ export function Plot3D({
           m.loadWebGL3DRenderer(),
         );
 
+        if (cancelled) return;
+
         const renderer = new WebGL3DRenderer(canvas);
-        await renderer.initialize();
+        try {
+          await renderer.initialize();
+        } catch (err) {
+          renderer.dispose();
+          throw err;
+        }
+        if (cancelled) {
+          renderer.dispose();
+          return;
+        }
 
         rendererRef.current = renderer;
 
         // Notify the parent that the renderer is ready so it can call
         // extended methods (setEnvMapEnabled, setSsaoEnabled, etc.)
-        if (onRendererReady) {
-          onRendererReady(renderer as RendererWithExtras);
-        }
+        emitRendererReady(renderer as RendererWithExtras);
 
         // Load OrbitControls if enabled
         if (enableControls) {
           const { OrbitControls } = await import('three/examples/jsm/controls/OrbitControls.js');
+          if (cancelled) return; // cleanup already disposed the renderer
 
           const camera = renderer.getCamera();
           const threeRenderer = renderer.getThreeRenderer();
@@ -123,7 +140,7 @@ export function Plot3D({
             const animate = () => {
               controls.update();
               renderer.render(configRef.current); // Use latest config from ref
-              animationFrameRef.current = requestAnimationFrame(animate);
+              animationFrame = requestAnimationFrame(animate);
             };
 
             animate();
@@ -133,6 +150,7 @@ export function Plot3D({
         setIsReady(true);
         setError(null);
       } catch (err) {
+        if (cancelled) return;
         setError(err instanceof Error ? err.message : 'Failed to initialize 3D renderer');
         console.error('3D renderer initialization error:', err);
       }
@@ -141,8 +159,9 @@ export function Plot3D({
     initRenderer();
 
     return () => {
-      if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current);
+      cancelled = true;
+      if (animationFrame !== null) {
+        cancelAnimationFrame(animationFrame);
       }
 
       if (controlsRef.current) {
@@ -155,7 +174,7 @@ export function Plot3D({
         rendererRef.current = null;
       }
     };
-  }, [enableControls, onRendererReady]);
+  }, [enableControls]);
 
   // Update config ref and render when config changes
   useEffect(() => {
@@ -164,9 +183,7 @@ export function Plot3D({
     if (!isReady || !rendererRef.current) return;
 
     try {
-      startTransition(() => {
-        rendererRef.current?.render(config);
-      });
+      rendererRef.current.render(config);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to render 3D plot');
       console.error('3D render error:', err);
@@ -216,9 +233,7 @@ export function Plot3D({
       rendererRef.current?.resize(renderWidth, renderHeight);
 
       if (isReady) {
-        startTransition(() => {
-          rendererRef.current?.render(config);
-        });
+        rendererRef.current?.render(config);
       }
     }
   }, [canvasSize.width, canvasSize.height, isReady, config]);
@@ -252,12 +267,6 @@ export function Plot3D({
             <div className="animate-spin rounded-full size-8 border-b-2 border-cyan-400 mx-auto" />
             <p className="text-sm text-foreground/80 mt-2">Loading 3D renderer...</p>
           </div>
-        </div>
-      )}
-
-      {isPending && (
-        <div className="absolute top-2 right-2 bg-blue-950/80 text-blue-300 px-2 py-1 rounded text-xs border border-blue-700">
-          Rendering...
         </div>
       )}
 

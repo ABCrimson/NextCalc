@@ -3,7 +3,7 @@
  *
  * Supports two URL formats:
  *   1. Readable params: /?expr=sin(pi%2F4)&result=0.7071&mode=approximate&angle=deg
- *   2. Opaque base64 payload (for complex plot configs): /?share=<base64>
+ *   2. Opaque base64 payload (for complex plot configs): /?share=<base64url>
  *
  * The readable format is always preferred for basic calculations.
  * The opaque format is used when a `config` object (e.g. plot config) is included.
@@ -42,21 +42,23 @@ export type ParsedSharePayload =
 // ---------------------------------------------------------------------------
 
 /**
- * Encodes a SharePayload to a base64 URL-safe string (for complex payloads).
- * Uses `btoa(encodeURIComponent(json))` so the result is safe to embed in URLs.
+ * Encodes a SharePayload to an unpadded base64url string (for complex payloads).
+ * The UTF-8 JSON bytes are encoded with `Uint8Array.prototype.toBase64`, so the
+ * result contains only `A-Z a-z 0-9 - _` and is safe in a query string.
  */
 export function encodeCalculation(data: SharePayload): string {
-  const json = JSON.stringify(data);
-  return btoa(encodeURIComponent(json));
+  const bytes = new TextEncoder().encode(JSON.stringify(data));
+  return bytes.toBase64({ alphabet: 'base64url', omitPadding: true });
 }
 
 /**
- * Decodes a base64 payload produced by `encodeCalculation`.
+ * Decodes a payload produced by `encodeCalculation`. Links issued earlier used
+ * standard base64 of `encodeURIComponent(json)`; those still decode.
  * Returns `null` if the string is malformed.
  */
 export function decodeCalculation(encoded: string): SharePayload | null {
   try {
-    const json = decodeURIComponent(atob(encoded));
+    const json = decodeJson(encoded);
     const parsed: unknown = JSON.parse(json);
     if (typeof parsed !== 'object' || parsed === null) return null;
     // Runtime type guard — we only trust the shape, not cast blindly
@@ -83,6 +85,19 @@ export function decodeCalculation(encoded: string): SharePayload | null {
   }
 }
 
+function decodeJson(encoded: string): string {
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(
+      Uint8Array.fromBase64(encoded, { alphabet: 'base64url' }),
+    );
+  } catch {
+    text = atob(encoded);
+  }
+  // Legacy links: base64 of encodeURIComponent(json), which starts with '%7B'; new payloads start with '{'.
+  return text.startsWith('%') ? decodeURIComponent(text) : text;
+}
+
 // ---------------------------------------------------------------------------
 // URL building
 // ---------------------------------------------------------------------------
@@ -99,7 +114,7 @@ function getBaseUrl(): string {
 /**
  * Creates a shareable URL for the given calculation.
  *
- * - When `data.config` is present the full payload is base64-encoded into `?share=`.
+ * - When `data.config` is present the full payload is base64url-encoded into `?share=`.
  * - Otherwise individual readable params are used:
  *   `?expr=...&result=...&mode=...&angle=...`
  */
@@ -108,7 +123,7 @@ export function createShareUrl(data: SharePayload): string {
   const route = data.type && data.type !== 'basic' ? `/${data.type}` : '/';
   const origin = `${base}${route}`;
 
-  // If a config object is present, fall back to opaque base64 encoding so all
+  // If a config object is present, fall back to opaque base64url encoding so all
   // structured data round-trips faithfully.
   if (data.config !== undefined) {
     const encoded = encodeCalculation(data);
@@ -234,9 +249,8 @@ export async function shareViaWebAPI(
       url,
     });
     return true;
-  } catch (err) {
-    // AbortError means the user dismissed — not a true failure
-    if (err instanceof DOMException && err.name === 'AbortError') return false;
+  } catch {
+    // Both a dismissed share sheet (AbortError) and a failure report `false`.
     return false;
   }
 }

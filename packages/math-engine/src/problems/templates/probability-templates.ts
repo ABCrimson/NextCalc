@@ -1,13 +1,12 @@
 /**
- * Probability and Statistics Problem Templates
+ * Probability Problem Templates
  *
  * Templates for generating probability problems:
  * - Basic probability
  * - Combinatorics (permutations, combinations)
- * - Conditional probability
- * - Expected value
  */
 
+import { gcd } from '../../number-theory';
 import { createTemplate, narrow, type ProblemTemplate } from './template-engine';
 
 /**
@@ -27,10 +26,14 @@ export const basicProbabilityTemplate = createTemplate({
   solution: (params) => {
     const { red, blue } = narrow<{ red: number; blue: number }>(params);
     const total = red + blue;
-    const prob = red / total;
+    const g = gcd(red, total);
+    const reduced = `\\frac{${red / g}}{${total / g}}`;
+    // A decimal that terminates within 3 places adds nothing to the exact
+    // fraction; any other value is shown rounded to 3 places.
+    const approx = 1000 % (total / g) === 0 ? '' : ` \\approx ${(red / total).toFixed(3)}`;
 
     return {
-      answer: `P(\\text{red}) = \\frac{${red}}{${total}}${prob !== Math.floor(prob) ? ` \\approx ${prob.toFixed(3)}` : ''}`,
+      answer: `P(\\text{red}) = ${reduced}${approx}`,
       steps: [
         {
           description: 'Count favorable outcomes',
@@ -42,7 +45,7 @@ export const basicProbabilityTemplate = createTemplate({
         },
         {
           description: 'Calculate probability',
-          expression: `P(\\text{red}) = \\frac{${red}}{${total}}`,
+          expression: `P(\\text{red}) = \\frac{${red}}{${total}}${g > 1 ? ` = ${reduced}` : ''}`,
         },
       ],
     };
@@ -89,7 +92,7 @@ export const combinationsTemplate = createTemplate({
   ],
   solution: (params) => {
     const { n, r } = narrow<{ n: number; r: number }>(params);
-    const result = combinations(n, r);
+    const result = String(combinations(n, r));
 
     return {
       answer: `C(${n}, ${r}) = ${result}`,
@@ -116,10 +119,10 @@ export const combinationsTemplate = createTemplate({
   commonMistakes: [
     (params, answer) => {
       const p = narrow<{ n: number; r: number }>(params);
-      const permResult = factorial(p.n) / factorial(p.n - p.r);
-      if (answer === String(permResult)) {
+      const permResult = String(permutations(p.n, p.r));
+      if (answer === permResult) {
         return {
-          incorrectAnswer: String(permResult),
+          incorrectAnswer: permResult,
           explanation: 'You calculated permutations instead of combinations',
           correction: "Combinations divide by r! because order doesn't matter",
         };
@@ -132,7 +135,7 @@ export const combinationsTemplate = createTemplate({
   learningObjectives: ['Calculate combinations'],
   canonical: (params) => {
     const { n, r } = narrow<{ n: number; r: number }>(params);
-    return { kind: 'number', value: combinations(n, r) };
+    return { kind: 'number', value: Number(combinations(n, r)) };
   },
 });
 
@@ -159,7 +162,7 @@ export const permutationsTemplate = createTemplate({
   ],
   solution: (params) => {
     const { n, r } = narrow<{ n: number; r: number }>(params);
-    const result = permutations(n, r);
+    const result = String(permutations(n, r));
 
     return {
       answer: `P(${n}, ${r}) = ${result}`,
@@ -189,30 +192,32 @@ export const permutationsTemplate = createTemplate({
   learningObjectives: ['Calculate permutations'],
   canonical: (params) => {
     const { n, r } = narrow<{ n: number; r: number }>(params);
-    return { kind: 'number', value: permutations(n, r) };
+    return { kind: 'number', value: Number(permutations(n, r)) };
   },
 });
 
 /**
- * Helper: Factorial
+ * C(n, r), exact in BigInt by the multiplicative formula: after step i the
+ * running value is C(n - k + i, i), so every division is exact.
  */
-function factorial(n: number): number {
-  if (n <= 1) return 1;
-  return n * factorial(n - 1);
+function combinations(n: number, r: number): bigint {
+  const k = Math.min(r, n - r);
+  let result = 1n;
+  for (let i = 1; i <= k; i++) {
+    result = (result * BigInt(n - k + i)) / BigInt(i);
+  }
+  return result;
 }
 
 /**
- * Helper: Combinations
+ * P(n, r) = n·(n-1)···(n-r+1), the falling factorial, exact in BigInt.
  */
-function combinations(n: number, r: number): number {
-  return factorial(n) / (factorial(r) * factorial(n - r));
-}
-
-/**
- * Helper: Permutations
- */
-function permutations(n: number, r: number): number {
-  return factorial(n) / factorial(n - r);
+function permutations(n: number, r: number): bigint {
+  let result = 1n;
+  for (let i = 0; i < r; i++) {
+    result *= BigInt(n - i);
+  }
+  return result;
 }
 
 /**

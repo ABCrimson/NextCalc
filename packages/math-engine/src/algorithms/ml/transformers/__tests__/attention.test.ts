@@ -435,7 +435,7 @@ describe('Attention Mechanisms', () => {
             const { output, weights } = scaledDotProductAttention(queries, keys, values, config);
 
             // Output should be: w[0] * values[0] + w[1] * values[1]
-            const expectedOutput = [
+            const expectedOutput: [number, number] = [
               weights[0]![0]! * valueVector[0]! + weights[0]![1]! * 0,
               weights[0]![0]! * valueVector[1]! + weights[0]![1]! * 0,
             ];

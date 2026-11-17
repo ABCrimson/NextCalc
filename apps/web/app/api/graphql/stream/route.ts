@@ -12,20 +12,38 @@
 import type { GraphQLContext } from '@nextcalc/api/server';
 import { createDataLoaders, RateLimitError, rateLimit, schema } from '@nextcalc/api/server';
 import { createHandler } from 'graphql-sse/lib/use/fetch';
+import type { Session } from 'next-auth';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
 
 /**
+ * Session resolved once per incoming request by the route handler and read
+ * back by the graphql-sse context factory, which receives the same `Request`
+ * as `req.raw`.
+ */
+const requestSessions = new WeakMap<Request, Session | null>();
+
+/**
+ * Client IP for rate limiting: the first hop of `x-forwarded-for` (the
+ * original client; later hops are proxies), else `x-real-ip`.
+ */
+function clientIp(req: Request): string | undefined {
+  const firstHop = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+  return firstHop || req.headers.get('x-real-ip')?.trim() || undefined;
+}
+
+/**
  * graphql-sse handler for SSE-based subscriptions.
  *
- * The context function builds a full GraphQLContext for each operation,
- * identical to the one used by the Apollo Server route handler.
+ * The context function builds a GraphQLContext for each operation with the
+ * same fields the Apollo Server route handler fills: the signed-in user, the
+ * incoming request's headers and the client IP.
  * graphql-sse passes this as `contextValue` to GraphQL execution.
  */
 const handler = createHandler({
   schema,
-  context: async () => {
-    const session = await auth();
+  context: async (req) => {
+    const session = requestSessions.has(req.raw) ? requestSessions.get(req.raw) : await auth();
 
     let user: GraphQLContext['user'] = null;
     if (session?.user?.id) {
@@ -46,11 +64,15 @@ const handler = createHandler({
       });
     }
 
+    const ip = clientIp(req.raw);
     return {
       user,
       prisma,
       loaders: createDataLoaders(prisma),
-      req: { headers: {} },
+      req: {
+        headers: Object.fromEntries(req.raw.headers),
+        ...(ip ? { ip } : {}),
+      },
     } satisfies GraphQLContext;
   },
 });
@@ -61,10 +83,8 @@ const handler = createHandler({
  * Lower than the main GraphQL endpoint since subscriptions are long-lived.
  * Fails open if Redis is unavailable.
  */
-async function enforceRateLimit(req: Request): Promise<Response | null> {
-  const session = await auth();
-  const ip = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'anonymous';
-  const identifier = session?.user?.id || ip;
+async function enforceRateLimit(req: Request, session: Session | null): Promise<Response | null> {
+  const identifier = session?.user?.id || clientIp(req) || 'anonymous';
   const limit = session?.user?.id ? 200 : 50;
   const window = 60;
 
@@ -110,9 +130,12 @@ async function enforceRateLimit(req: Request): Promise<Response | null> {
   return null;
 }
 
-export const GET = async (req: Request) => {
+async function handle(req: Request): Promise<Response> {
   try {
-    const rateLimitResponse = await enforceRateLimit(req);
+    const session = await auth();
+    requestSessions.set(req, session);
+
+    const rateLimitResponse = await enforceRateLimit(req, session);
     if (rateLimitResponse) return rateLimitResponse;
 
     return await handler(req);
@@ -120,18 +143,9 @@ export const GET = async (req: Request) => {
     console.error('GraphQL SSE error:', err);
     return new Response(null, { status: 500 });
   }
-};
+}
 
-export const POST = async (req: Request) => {
-  try {
-    const rateLimitResponse = await enforceRateLimit(req);
-    if (rateLimitResponse) return rateLimitResponse;
-
-    return await handler(req);
-  } catch (err) {
-    console.error('GraphQL SSE error:', err);
-    return new Response(null, { status: 500 });
-  }
-};
+export const GET = handle;
+export const POST = handle;
 
 export const dynamic = 'force-dynamic';

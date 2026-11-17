@@ -5,33 +5,42 @@
  *
  * Rendering:
  * - Native WebGPU render pipeline with WGSL shaders
- * - Fullscreen triangle trick (3 vertices, no vertex buffer)
- * - r32float storage texture updated via device.queue.writeTexture()
- * - GPUSampler with magFilter:'linear' for smooth interpolation
- *   (requests float32-filterable feature; falls back to r16float)
+ * - Fullscreen triangle (3 vertices, no vertex buffer)
+ * - The fragment shader reads the scalar field straight from a read-only
+ *   storage buffer (row-major f32, row 0 at the top) and interpolates it
+ *   bilinearly when smoothing is on, so values stay full f32 precision and
+ *   no buffer-to-texture copy is needed
  * - Perceptually uniform colormaps matching the WebGL implementation
- * - FPS performance monitoring overlay
- * - Device lost / context lost recovery
+ * - Paints on demand: a static grid repaints only when its data, value
+ *   range, colormap, smoothing or size changes
+ * - Device-loss recovery: a lost device is re-created up to
+ *   MAX_DEVICE_RECOVERIES times, then the component falls back to WebGL
  * - Automatic fallback to WebGLHeatmap when WebGPU is unavailable
  *
  * GPU Compute (when gpuSolverEnabled=true):
- * - Ping-pong storage buffers for heat / wave / Laplace finite difference
- * - Gradient compute pass (central differences)
- * - Particle advection compute pass
- * - Canvas 2D particle overlay drawn over the heatmap
+ * - Heat / Laplace: two storage buffers alternate as source and destination
+ * - Wave: three storage buffers rotate through prev / curr / next (leapfrog)
+ * - One requestAnimationFrame loop steps the solver, paints the current
+ *   buffer and reports FPS; hovering reads the live cell value back from
+ *   the GPU through a single-float staging buffer
  *
  * @module components/plots/webgpu-heatmap
  */
 
 import { Info } from 'lucide-react';
-import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type MouseEvent, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   PDE_UNIFORM_SIZE,
-  WGSL_GRADIENT_COMPUTE,
+  type PdeKind,
+  pdeBufferCount,
+  pdeCurrentBuffer,
+  pdeInitialBuffers,
+  pdeStepBuffers,
+  WAVE_DT,
   WGSL_HEAT_COMPUTE,
   WGSL_LAPLACE_COMPUTE,
-  WGSL_PARTICLE_COMPUTE,
   WGSL_WAVE_COMPUTE,
+  waveR2,
 } from './pde-compute-shaders';
 import { WebGLHeatmap } from './webgl-heatmap';
 
@@ -40,14 +49,20 @@ import { WebGLHeatmap } from './webgl-heatmap';
 // ---------------------------------------------------------------------------
 const SHADER_STAGE_FRAGMENT = 0x2; // GPUShaderStage.FRAGMENT
 
+/** Device losses the component recovers from before falling back to WebGL. */
+const MAX_DEVICE_RECOVERIES = 3;
+
+/** Size of the render uniform block in bytes (see WGSL_FRAGMENT `Uniforms`). */
+const RENDER_UNIFORM_SIZE = 32;
+
 // ---------------------------------------------------------------------------
 // Public props
 // ---------------------------------------------------------------------------
 
-export type PdeEquationType = 'heat' | 'wave' | 'laplace';
+export type PdeEquationType = PdeKind;
 
 export interface WebGPUHeatmapProps {
-  /** 2D array of values (row-major order). Used in CPU mode and for initial GPU state. */
+  /** 2D array of values (row-major, row 0 drawn at the top). Shown as-is in CPU mode; the initial state in GPU mode. */
   data: number[][];
   /** Minimum value for color mapping */
   minValue?: number;
@@ -70,9 +85,7 @@ export interface WebGPUHeatmapProps {
   equationType?: PdeEquationType;
   /** Diffusivity α (heat) or wave speed c (wave) */
   solverAlpha?: number;
-  /** Show particle advection overlay */
-  showParticles?: boolean;
-  /** Callback fired each frame with the current FPS (GPU solver mode) */
+  /** Callback fired once per second with the current FPS (GPU solver mode) */
   onFps?: (fps: number) => void;
 }
 
@@ -86,6 +99,7 @@ struct VertOut {
   @location(0)       uv  : vec2<f32>,
 }
 
+// uv = (0, 0) at the top-left corner of the canvas, (1, 1) at the bottom-right
 @vertex
 fn vs_main(@builtin(vertex_index) vertIdx: u32) -> VertOut {
   var pos = array<vec2<f32>, 3>(
@@ -110,11 +124,38 @@ struct Uniforms {
   minValue  : f32,
   maxValue  : f32,
   colorMode : u32,
-  _pad      : u32,
+  smoothing : u32,
+  cols      : u32,
+  rows      : u32,
+  _pad0     : u32,
+  _pad1     : u32,
 }
-@group(0) @binding(0) var<uniform> u : Uniforms;
-@group(0) @binding(1) var dataSampler : sampler;
-@group(0) @binding(2) var dataTexture : texture_2d<f32>;
+@group(0) @binding(0) var<uniform>       u     : Uniforms;
+// Row-major field, cell (col, row) at row * cols + col, row 0 at the top
+@group(0) @binding(1) var<storage, read> field : array<f32>;
+
+fn cell(col: i32, row: i32) -> f32 {
+  let c = u32(clamp(col, 0, i32(u.cols) - 1));
+  let r = u32(clamp(row, 0, i32(u.rows) - 1));
+  return field[r * u.cols + c];
+}
+
+fn sampleField(uv: vec2<f32>) -> f32 {
+  let size = vec2<f32>(f32(u.cols), f32(u.rows));
+  if u.smoothing == 0u {
+    let p = vec2<i32>(floor(uv * size));
+    return cell(p.x, p.y);
+  }
+  // Bilinear between cell centres
+  let p  = uv * size - 0.5;
+  let p0 = floor(p);
+  let t  = p - p0;
+  let c0 = i32(p0.x);
+  let r0 = i32(p0.y);
+  let top    = mix(cell(c0, r0),      cell(c0 + 1, r0),      t.x);
+  let bottom = mix(cell(c0, r0 + 1),  cell(c0 + 1, r0 + 1),  t.x);
+  return mix(top, bottom, t.y);
+}
 
 fn heatColor(t_in: f32) -> vec3<f32> {
   let t = clamp(t_in, 0.0, 1.0);
@@ -167,8 +208,7 @@ struct FragIn {
 
 @fragment
 fn fs_main(in: FragIn) -> @location(0) vec4<f32> {
-  let uv    = vec2<f32>(in.uv.x, 1.0 - in.uv.y);
-  let value = textureSample(dataTexture, dataSampler, uv).r;
+  let value = sampleField(clamp(in.uv, vec2<f32>(0.0), vec2<f32>(1.0)));
   let norm  = (value - u.minValue) / max(u.maxValue - u.minValue, 0.001);
 
   var color: vec3<f32>;
@@ -189,111 +229,41 @@ interface RenderResources {
   device: GPUDevice;
   context: GPUCanvasContext;
   pipeline: GPURenderPipeline;
-  uniformBuffer: GPUBuffer;
-  sampler: GPUSampler;
-  textureFormat: 'r32float' | 'r16float';
-  dataTexture: GPUTexture | null;
-  bindGroup: GPUBindGroup | null;
   bindGroupLayout: GPUBindGroupLayout;
+  uniformBuffer: GPUBuffer;
+  /** Reused CPU copy of the render uniforms (no per-frame allocation). */
+  uniformData: ArrayBuffer;
+  /** Field buffer shown in CPU mode (null until the first upload). */
+  displayBuf: GPUBuffer | null;
+  displayBindGroup: GPUBindGroup | null;
+  displayCells: number;
 }
 
 /** GPU buffers and pipelines used by the compute solver */
 interface ComputeResources {
-  /** Two ping-pong storage buffers (A and B) for the scalar field */
-  bufA: GPUBuffer;
-  bufB: GPUBuffer;
-  /** For wave equation: a third buffer for u_prev */
-  bufPrev: GPUBuffer | null;
-  /** Flat gradient buffer: 2 floats (gx, gy) per cell */
-  gradBuf: GPUBuffer;
-  /** Particle buffer: 4 floats per particle [px, py, age, pad] */
-  particleBuf: GPUBuffer;
-  /** PDE uniform buffer (shared with all compute passes) */
+  kind: PdeKind;
+  /** Field buffers: 2 for heat / Laplace, 3 for the wave equation */
+  fieldBufs: GPUBuffer[];
+  /** One PDE bind group per schedule phase (step % fieldBufs.length) */
+  stepBindGroups: GPUBindGroup[];
+  /** One render bind group per field buffer */
+  renderBindGroups: GPUBindGroup[];
   pdeUniformBuf: GPUBuffer;
-  /** Particle-specific uniform buffer */
-  particleUniformBuf: GPUBuffer;
   /** Laplace: boundary mask buffer */
   maskBuf: GPUBuffer | null;
-  /** Compiled compute pipeline for the active equation type */
   pdePipeline: GPUComputePipeline;
-  gradientPipeline: GPUComputePipeline;
-  particlePipeline: GPUComputePipeline;
-  /** Bind group for the PDE step (recreated when buffers swap) */
-  pdeBindGroupA: GPUBindGroup; // reads A, writes B
-  pdeBindGroupB: GPUBindGroup; // reads B, writes A
-  gradBindGroupA: GPUBindGroup; // gradient from A
-  gradBindGroupB: GPUBindGroup; // gradient from B
-  particleBindGroup: GPUBindGroup;
-  /** Which ping-pong index is current (0 = A is current) */
-  pingPong: 0 | 1;
+  /** 4-byte staging buffer for the hovered cell's live value */
+  readBuf: GPUBuffer;
+  stepsDone: number;
   gridW: number;
   gridH: number;
-  particleCount: number;
 }
 
-// ---------------------------------------------------------------------------
-// Helpers: float16 conversion
-// ---------------------------------------------------------------------------
-
-function float32ToFloat16Array(src: Float32Array): Uint16Array {
-  const dst = new Uint16Array(src.length);
-  for (let i = 0; i < src.length; i++) {
-    const v = src[i] ?? 0;
-    const buf = new ArrayBuffer(4);
-    const view = new DataView(buf);
-    view.setFloat32(0, v, false);
-    const bits = view.getUint32(0, false);
-    const sign = (bits >>> 31) & 0x1;
-    const exp = (bits >>> 23) & 0xff;
-    const mant = bits & 0x7fffff;
-    let hExp: number;
-    let hMant: number;
-    if (exp === 0xff) {
-      hExp = 0x1f;
-      hMant = mant !== 0 ? 0x200 : 0;
-    } else if (exp === 0) {
-      hExp = 0;
-      hMant = 0;
-    } else {
-      hExp = exp - 127 + 15;
-      if (hExp >= 0x1f) {
-        hExp = 0x1f;
-        hMant = 0;
-      } else if (hExp <= 0) {
-        hExp = 0;
-        hMant = 0;
-      } else {
-        hMant = mant >> 13;
-      }
-    }
-    dst[i] = ((sign << 15) | (hExp << 10) | hMant) >>> 0;
-  }
-  return dst;
-}
-
-function createDataTexture(
-  device: GPUDevice,
-  layout: GPUBindGroupLayout,
-  uniformBuffer: GPUBuffer,
-  sampler: GPUSampler,
-  cols: number,
-  rows: number,
-  format: 'r32float' | 'r16float',
-): { texture: GPUTexture; bindGroup: GPUBindGroup } {
-  const texture = device.createTexture({
-    size: { width: cols, height: rows },
-    format,
-    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-  });
-  const bindGroup = device.createBindGroup({
-    layout,
-    entries: [
-      { binding: 0, resource: { buffer: uniformBuffer } },
-      { binding: 1, resource: sampler },
-      { binding: 2, resource: texture.createView() },
-    ],
-  });
-  return { texture, bindGroup };
+interface HoveredCell {
+  x: number;
+  y: number;
+  /** Cell value, or null while the live GPU value is being read back */
+  value: number | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -307,10 +277,11 @@ function isWebGPUAvailable(): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Flatten a 2D JS array into a row-major Float32Array
+// Grid helpers (one orientation everywhere: row 0 of `data` is the top row)
 // ---------------------------------------------------------------------------
 
-function flattenGrid(data: number[][]): Float32Array {
+/** Flattens a 2D grid into a row-major Float32Array; cell (x, y) lands at y * cols + x. */
+export function flattenGrid(data: number[][]): Float32Array {
   const rows = data.length;
   const cols = data[0]?.length ?? 0;
   const flat = new Float32Array(rows * cols);
@@ -325,8 +296,25 @@ function flattenGrid(data: number[][]): Float32Array {
   return flat;
 }
 
+/**
+ * Grid cell under a pointer at fractional canvas position (fracX, fracY),
+ * both measured from the top-left corner; null outside the grid. `index`
+ * addresses the same cell in `flattenGrid` output and in the GPU field buffers.
+ */
+export function cellAt(
+  fracX: number,
+  fracY: number,
+  cols: number,
+  rows: number,
+): { x: number; y: number; index: number } | null {
+  const x = Math.floor(fracX * cols);
+  const y = Math.floor(fracY * rows);
+  if (x < 0 || x >= cols || y < 0 || y >= rows) return null;
+  return { x, y, index: y * cols + x };
+}
+
 // ---------------------------------------------------------------------------
-// Build PDE uniform buffer data
+// GPU helpers
 // ---------------------------------------------------------------------------
 
 function writePdeUniforms(
@@ -345,261 +333,171 @@ function writePdeUniforms(
   view.setFloat32(8, dt, true);
   view.setFloat32(12, dx, true);
   view.setFloat32(16, alphaOrC2, true);
-  view.setUint32(20, 0, true);
-  view.setUint32(24, 0, true);
-  view.setUint32(28, 0, true);
   device.queue.writeBuffer(buf, 0, arr);
 }
 
-// ---------------------------------------------------------------------------
-// Build all compute resources
-// ---------------------------------------------------------------------------
+function createRenderBindGroup(r: RenderResources, field: GPUBuffer): GPUBindGroup {
+  return r.device.createBindGroup({
+    layout: r.bindGroupLayout,
+    entries: [
+      { binding: 0, resource: { buffer: r.uniformBuffer } },
+      { binding: 1, resource: { buffer: field } },
+    ],
+  });
+}
 
 function buildComputeResources(
-  device: GPUDevice,
-  equationType: PdeEquationType,
+  r: RenderResources,
+  kind: PdeKind,
   initialFlat: Float32Array,
   gridW: number,
   gridH: number,
-  particleCount: number,
-  maskFlat: Uint32Array | null,
+  solverAlpha: number,
 ): ComputeResources {
+  const { device } = r;
   const cellCount = gridW * gridH;
-  const bufSize = cellCount * 4; // Float32, 4 bytes each
 
-  // ---- Ping-pong scalar field buffers ----
-  const storageUsage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
+  // Wave: c² and the clamped r² use the same dt the shader sees (dx = 1)
+  const dt = kind === 'wave' ? WAVE_DT : 0.01;
+  const alphaOrC2 = kind === 'wave' ? solverAlpha * solverAlpha : solverAlpha;
+  const initial = pdeInitialBuffers(kind, initialFlat, gridW, gridH, waveR2(solverAlpha, dt));
 
-  const bufA = device.createBuffer({ size: bufSize, usage: storageUsage });
-  const bufB = device.createBuffer({ size: bufSize, usage: storageUsage });
-  device.queue.writeBuffer(bufA, 0, initialFlat.buffer);
-  device.queue.writeBuffer(bufB, 0, initialFlat.buffer);
-
-  // Wave equation needs a u_prev buffer
-  let bufPrev: GPUBuffer | null = null;
-  if (equationType === 'wave') {
-    bufPrev = device.createBuffer({ size: bufSize, usage: storageUsage });
-    device.queue.writeBuffer(bufPrev, 0, initialFlat.buffer);
-  }
-
-  // ---- Gradient buffer: 2 floats per cell ----
-  const gradBuf = device.createBuffer({
-    size: cellCount * 2 * 4,
-    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+  const fieldBufs = initial.map((contents) => {
+    const buf = device.createBuffer({
+      size: cellCount * 4,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
+    });
+    device.queue.writeBuffer(buf, 0, contents);
+    return buf;
   });
 
-  // ---- Particle buffer: 4 floats per particle ----
-  const particleBuf = device.createBuffer({
-    size: particleCount * 4 * 4,
-    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-  });
-  // Seed random positions
-  const particleInit = new Float32Array(particleCount * 4);
-  for (let i = 0; i < particleCount; i++) {
-    particleInit[i * 4 + 0] = Math.random(); // px
-    particleInit[i * 4 + 1] = Math.random(); // py
-    particleInit[i * 4 + 2] = Math.random() * 4.0; // age (staggered)
-    particleInit[i * 4 + 3] = 0;
-  }
-  device.queue.writeBuffer(particleBuf, 0, particleInit.buffer);
-
-  // ---- PDE uniform buffer ----
   const pdeUniformBuf = device.createBuffer({
     size: PDE_UNIFORM_SIZE,
     usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
   });
+  writePdeUniforms(pdeUniformBuf, device, gridW, gridH, dt, 1.0, alphaOrC2);
 
-  // ---- Particle uniform buffer: [particleCount, advectScale, pad, pad] ----
-  const particleUniformBuf = device.createBuffer({
-    size: 16,
-    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-  });
-  const puArr = new ArrayBuffer(16);
-  const puView = new DataView(puArr);
-  puView.setUint32(0, particleCount, true);
-  puView.setFloat32(4, 0.002, true); // advectScale
-  puView.setUint32(8, 0, true);
-  puView.setUint32(12, 0, true);
-  device.queue.writeBuffer(particleUniformBuf, 0, puArr);
-
-  // ---- Boundary mask buffer (Laplace) ----
+  // Laplace: the border cells keep their initial values
   let maskBuf: GPUBuffer | null = null;
-  if (equationType === 'laplace') {
-    const mask = maskFlat ?? new Uint32Array(cellCount);
+  if (kind === 'laplace') {
+    const mask = new Uint32Array(cellCount);
+    for (let row = 0; row < gridH; row++) {
+      for (let col = 0; col < gridW; col++) {
+        if (row === 0 || row === gridH - 1 || col === 0 || col === gridW - 1) {
+          mask[row * gridW + col] = 1;
+        }
+      }
+    }
     maskBuf = device.createBuffer({
       size: cellCount * 4,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
-    device.queue.writeBuffer(maskBuf, 0, mask.buffer);
+    device.queue.writeBuffer(maskBuf, 0, mask);
   }
 
-  // ---- Compile compute pipelines ----
-  const pdeCode =
-    equationType === 'heat'
+  const code =
+    kind === 'heat'
       ? WGSL_HEAT_COMPUTE
-      : equationType === 'wave'
+      : kind === 'wave'
         ? WGSL_WAVE_COMPUTE
         : WGSL_LAPLACE_COMPUTE;
-
-  const pdeEntryPoint =
-    equationType === 'heat' ? 'cs_heat' : equationType === 'wave' ? 'cs_wave' : 'cs_laplace';
-
+  const entryPoint = kind === 'heat' ? 'cs_heat' : kind === 'wave' ? 'cs_wave' : 'cs_laplace';
   const pdePipeline = device.createComputePipeline({
     layout: 'auto',
-    compute: {
-      module: device.createShaderModule({ code: pdeCode }),
-      entryPoint: pdeEntryPoint,
-    },
+    compute: { module: device.createShaderModule({ code }), entryPoint },
   });
+  const layout = pdePipeline.getBindGroupLayout(0);
 
-  const gradientPipeline = device.createComputePipeline({
-    layout: 'auto',
-    compute: {
-      module: device.createShaderModule({ code: WGSL_GRADIENT_COMPUTE }),
-      entryPoint: 'cs_gradient',
-    },
-  });
-
-  const particlePipeline = device.createComputePipeline({
-    layout: 'auto',
-    compute: {
-      module: device.createShaderModule({ code: WGSL_PARTICLE_COMPUTE }),
-      entryPoint: 'cs_particles',
-    },
-  });
-
-  // ---- Build bind groups ----
-  // PDE bind groups (heat / laplace: 3 bindings; wave: 4 bindings)
-  const pdeBindGroupA = buildPdeBindGroup(
-    device,
-    pdePipeline,
-    equationType,
-    pdeUniformBuf,
-    bufA,
-    bufB,
-    bufPrev,
-    maskBuf,
-  );
-  const pdeBindGroupB = buildPdeBindGroup(
-    device,
-    pdePipeline,
-    equationType,
-    pdeUniformBuf,
-    bufB,
-    bufA,
-    bufPrev,
-    maskBuf,
-  );
-
-  // Gradient bind groups
-  const gradBindGroupA = device.createBindGroup({
-    layout: gradientPipeline.getBindGroupLayout(0),
-    entries: [
-      { binding: 0, resource: { buffer: pdeUniformBuf } },
-      { binding: 1, resource: { buffer: bufA } },
-      { binding: 2, resource: { buffer: gradBuf } },
-    ],
-  });
-  const gradBindGroupB = device.createBindGroup({
-    layout: gradientPipeline.getBindGroupLayout(0),
-    entries: [
-      { binding: 0, resource: { buffer: pdeUniformBuf } },
-      { binding: 1, resource: { buffer: bufB } },
-      { binding: 2, resource: { buffer: gradBuf } },
-    ],
-  });
-
-  // Particle bind group
-  const particleBindGroup = device.createBindGroup({
-    layout: particlePipeline.getBindGroupLayout(0),
-    entries: [
-      { binding: 0, resource: { buffer: pdeUniformBuf } },
-      { binding: 1, resource: { buffer: gradBuf } },
-      { binding: 2, resource: { buffer: particleBuf } },
-      { binding: 3, resource: { buffer: particleUniformBuf } },
-    ],
+  const stepBindGroups = Array.from({ length: pdeBufferCount(kind) }, (_, phase) => {
+    const { prev, src, dst } = pdeStepBuffers(kind, phase);
+    const field = (i: number): GPUBuffer => {
+      const buf = fieldBufs[i];
+      if (!buf) throw new Error(`PDE schedule references missing buffer ${i}`);
+      return buf;
+    };
+    const entries: GPUBindGroupEntry[] = [{ binding: 0, resource: { buffer: pdeUniformBuf } }];
+    if (prev !== null) {
+      entries.push(
+        { binding: 1, resource: { buffer: field(prev) } },
+        { binding: 2, resource: { buffer: field(src) } },
+        { binding: 3, resource: { buffer: field(dst) } },
+      );
+    } else {
+      entries.push(
+        { binding: 1, resource: { buffer: field(src) } },
+        { binding: 2, resource: { buffer: field(dst) } },
+      );
+      if (maskBuf) entries.push({ binding: 3, resource: { buffer: maskBuf } });
+    }
+    return device.createBindGroup({ layout, entries });
   });
 
   return {
-    bufA,
-    bufB,
-    bufPrev,
-    gradBuf,
-    particleBuf,
+    kind,
+    fieldBufs,
+    stepBindGroups,
+    renderBindGroups: fieldBufs.map((buf) => createRenderBindGroup(r, buf)),
     pdeUniformBuf,
-    particleUniformBuf,
     maskBuf,
     pdePipeline,
-    gradientPipeline,
-    particlePipeline,
-    pdeBindGroupA,
-    pdeBindGroupB,
-    gradBindGroupA,
-    gradBindGroupB,
-    particleBindGroup,
-    pingPong: 0,
+    readBuf: device.createBuffer({
+      size: 4,
+      usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+    }),
+    stepsDone: 0,
     gridW,
     gridH,
-    particleCount,
   };
 }
 
-function buildPdeBindGroup(
-  device: GPUDevice,
-  pipeline: GPUComputePipeline,
-  equationType: PdeEquationType,
-  uniformBuf: GPUBuffer,
-  src: GPUBuffer,
-  dst: GPUBuffer,
-  bufPrev: GPUBuffer | null,
-  maskBuf: GPUBuffer | null,
-): GPUBindGroup {
-  if (equationType === 'wave' && bufPrev !== null) {
-    return device.createBindGroup({
-      layout: pipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: uniformBuf } },
-        { binding: 1, resource: { buffer: bufPrev } },
-        { binding: 2, resource: { buffer: src } },
-        { binding: 3, resource: { buffer: dst } },
-      ],
-    });
-  }
-  if (equationType === 'laplace' && maskBuf !== null) {
-    return device.createBindGroup({
-      layout: pipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: uniformBuf } },
-        { binding: 1, resource: { buffer: src } },
-        { binding: 2, resource: { buffer: dst } },
-        { binding: 3, resource: { buffer: maskBuf } },
-      ],
-    });
-  }
-  // heat (and laplace without mask)
-  return device.createBindGroup({
-    layout: pipeline.getBindGroupLayout(0),
-    entries: [
-      { binding: 0, resource: { buffer: uniformBuf } },
-      { binding: 1, resource: { buffer: src } },
-      { binding: 2, resource: { buffer: dst } },
-    ],
-  });
+function destroyComputeResources(c: ComputeResources): void {
+  for (const buf of c.fieldBufs) buf.destroy();
+  c.pdeUniformBuf.destroy();
+  c.maskBuf?.destroy();
+  c.readBuf.destroy();
 }
 
-// ---------------------------------------------------------------------------
-// Destroy all compute resources
-// ---------------------------------------------------------------------------
+function destroyRenderResources(r: RenderResources): void {
+  r.displayBuf?.destroy();
+  r.uniformBuffer.destroy();
+  r.device.destroy();
+}
 
-function destroyComputeResources(c: ComputeResources): void {
-  c.bufA.destroy();
-  c.bufB.destroy();
-  c.bufPrev?.destroy();
-  c.gradBuf.destroy();
-  c.particleBuf.destroy();
-  c.pdeUniformBuf.destroy();
-  c.particleUniformBuf.destroy();
-  c.maskBuf?.destroy();
+/** Writes the render uniforms and encodes one fullscreen draw of `bindGroup`. */
+function encodePaint(
+  r: RenderResources,
+  encoder: GPUCommandEncoder,
+  bindGroup: GPUBindGroup,
+  cols: number,
+  rows: number,
+  minValue: number,
+  maxValue: number,
+  colorMode: 'heat' | 'wave',
+  smoothing: boolean,
+): void {
+  const view = new DataView(r.uniformData);
+  view.setFloat32(0, minValue, true);
+  view.setFloat32(4, maxValue, true);
+  view.setUint32(8, colorMode === 'heat' ? 0 : 1, true);
+  view.setUint32(12, smoothing ? 1 : 0, true);
+  view.setUint32(16, cols, true);
+  view.setUint32(20, rows, true);
+  r.device.queue.writeBuffer(r.uniformBuffer, 0, r.uniformData);
+
+  const pass = encoder.beginRenderPass({
+    colorAttachments: [
+      {
+        view: r.context.getCurrentTexture().createView(),
+        clearValue: { r: 0.05, g: 0.05, b: 0.1, a: 1.0 },
+        loadOp: 'clear',
+        storeOp: 'store',
+      },
+    ],
+  });
+  pass.setPipeline(r.pipeline);
+  pass.setBindGroup(0, bindGroup);
+  pass.draw(3);
+  pass.end();
 }
 
 // ---------------------------------------------------------------------------
@@ -618,50 +516,40 @@ export function WebGPUHeatmap({
   gpuSolverEnabled = false,
   equationType = 'heat',
   solverAlpha = 0.1,
-  showParticles = false,
   onFps,
 }: WebGPUHeatmapProps) {
   const [gpuAvailable, setGpuAvailable] = useState(false);
+  /** Bumped after a lost device is to be re-created; re-runs initialization. */
+  const [deviceEpoch, setDeviceEpoch] = useState(0);
+  /** Bumped when a renderer is ready; effects that need the device re-run on it. */
+  const [rendererGeneration, setRendererGeneration] = useState(0);
+  const [fps, setFps] = useState(0);
+  const [hovered, setHovered] = useState<HoveredCell | null>(null);
+
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const renderRef = useRef<RenderResources | null>(null);
+  const computeRef = useRef<ComputeResources | null>(null);
+  const recoveriesRef = useRef(0);
+  const paintRequestRef = useRef(0);
+  /** Cell under the pointer while the solver runs (its value comes from the GPU). */
+  const hoveredCellRef = useRef<{ x: number; y: number; index: number } | null>(null);
 
   useEffect(() => {
     setGpuAvailable(isWebGPUAvailable());
   }, []);
 
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const overlayCanvasRef = useRef<HTMLCanvasElement>(null); // 2D particle overlay
-  const renderRef = useRef<RenderResources | null>(null);
-  const computeRef = useRef<ComputeResources | null>(null);
-  const rafRef = useRef<number>(0);
-  const isInitRef = useRef(false);
-  const initCompleteRef = useRef(false);
-  const retryCountRef = useRef(0);
-  const dataDimsRef = useRef<{ rows: number; cols: number }>({ rows: 0, cols: 0 });
-  const frameCountRef = useRef(0);
-  const fpsEpochRef = useRef(0);
-  const [fps, setFps] = useState(0);
-  const [dataVersion, setDataVersion] = useState(0);
-
-  // For GPU-solver readback we need a staging buffer
-  const stagingBufRef = useRef<GPUBuffer | null>(null);
-
-  // Hovering value inspector
-  const [hoveredValue, setHoveredValue] = useState<{
-    x: number;
-    y: number;
-    value: number;
-  } | null>(null);
+  const notifyReady = useEffectEvent(() => onReady?.());
+  const notifyFps = useEffectEvent((value: number) => onFps?.(value));
 
   // -------------------------------------------------------------------------
-  // WebGPU initialization — re-runs when gpuAvailable transitions to true.
-  // On mount gpuAvailable is always false (SSR-safe); the detection effect
-  // above sets it to true, which triggers this effect to actually init.
+  // WebGPU initialization. On mount gpuAvailable is false (SSR-safe); the
+  // detection effect flips it, and a recovered device loss bumps deviceEpoch.
   // -------------------------------------------------------------------------
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Init when GPU becomes available
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a bumped deviceEpoch re-creates a lost device
   useEffect(() => {
     if (!gpuAvailable) return;
-
     const canvas = canvasRef.current;
-    if (!canvas || isInitRef.current) return;
+    if (!canvas) return;
 
     let destroyed = false;
 
@@ -672,77 +560,52 @@ export function WebGPUHeatmap({
         if (!adapter) throw new Error('No suitable WebGPU adapter found.');
         if (destroyed) return;
 
-        const supportsFloat32Filterable = adapter.features.has('float32-filterable');
-        const device = await adapter.requestDevice({
-          ...(supportsFloat32Filterable ? { requiredFeatures: ['float32-filterable'] } : {}),
-        });
+        const device = await adapter.requestDevice();
         if (destroyed) {
           device.destroy();
           return;
         }
 
-        const textureFormat: 'r32float' | 'r16float' = supportsFloat32Filterable
-          ? 'r32float'
-          : 'r16float';
-
-        device.lost.then((info) => {
-          if (destroyed) return;
+        void device.lost.then((info) => {
+          if (destroyed || info.reason === 'destroyed') return;
           console.warn(`WebGPU device lost (reason: ${info.reason}): ${info.message}`);
-          isInitRef.current = false;
-          initCompleteRef.current = false;
-          renderRef.current = null;
+          if (recoveriesRef.current < MAX_DEVICE_RECOVERIES) {
+            recoveriesRef.current++;
+            setDeviceEpoch((e) => e + 1);
+          } else {
+            setGpuAvailable(false);
+          }
         });
 
-        // Canvas context
         const context = canvas.getContext('webgpu');
         if (!context) throw new Error('Failed to obtain WebGPU canvas context.');
         const presentationFormat = gpu.getPreferredCanvasFormat();
         context.configure({ device, format: presentationFormat, alphaMode: 'opaque' });
 
-        // Render uniform buffer
         const uniformBuffer = device.createBuffer({
-          size: 16,
+          size: RENDER_UNIFORM_SIZE,
           usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
         });
 
-        // Sampler
-        const filterMode: GPUFilterMode = smoothing ? 'linear' : 'nearest';
-        const sampler = device.createSampler({
-          addressModeU: 'clamp-to-edge',
-          addressModeV: 'clamp-to-edge',
-          magFilter: filterMode,
-          minFilter: filterMode,
-        });
-
-        // Render bind group layout
         const bindGroupLayout = device.createBindGroupLayout({
           entries: [
-            {
-              binding: 0,
-              visibility: SHADER_STAGE_FRAGMENT,
-              buffer: { type: 'uniform' },
-            },
+            { binding: 0, visibility: SHADER_STAGE_FRAGMENT, buffer: { type: 'uniform' } },
             {
               binding: 1,
               visibility: SHADER_STAGE_FRAGMENT,
-              sampler: { type: 'filtering' },
-            },
-            {
-              binding: 2,
-              visibility: SHADER_STAGE_FRAGMENT,
-              texture: { sampleType: 'float', viewDimension: '2d' },
+              buffer: { type: 'read-only-storage' },
             },
           ],
         });
 
-        // Shader modules + pipeline
-        const vertModule = device.createShaderModule({ code: WGSL_VERTEX });
-        const fragModule = device.createShaderModule({ code: WGSL_FRAGMENT });
         const pipeline = device.createRenderPipeline({
           layout: device.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] }),
-          vertex: { module: vertModule, entryPoint: 'vs_main' },
+          vertex: {
+            module: device.createShaderModule({ code: WGSL_VERTEX }),
+            entryPoint: 'vs_main',
+          },
           fragment: {
-            module: fragModule,
+            module: device.createShaderModule({ code: WGSL_FRAGMENT }),
             entryPoint: 'fs_main',
             targets: [{ format: presentationFormat }],
           },
@@ -753,26 +616,18 @@ export function WebGPUHeatmap({
           device,
           context,
           pipeline,
-          uniformBuffer,
-          sampler,
-          textureFormat,
-          dataTexture: null,
-          bindGroup: null,
           bindGroupLayout,
+          uniformBuffer,
+          uniformData: new ArrayBuffer(RENDER_UNIFORM_SIZE),
+          displayBuf: null,
+          displayBindGroup: null,
+          displayCells: 0,
         };
-        isInitRef.current = true;
-        initCompleteRef.current = true;
-        retryCountRef.current = 0;
 
-        // Trigger data upload now that init is complete
-        setDataVersion((v) => v + 1);
-
-        if (onReady) onReady();
+        setRendererGeneration((g) => g + 1);
+        notifyReady();
       } catch (err) {
         console.error('WebGPU initialization failed, falling back to WebGL:', err);
-        isInitRef.current = false;
-        initCompleteRef.current = false;
-        // Fall back to WebGL renderer
         if (!destroyed) setGpuAvailable(false);
       }
     };
@@ -781,500 +636,196 @@ export function WebGPUHeatmap({
 
     return () => {
       destroyed = true;
-      cancelAnimationFrame(rafRef.current);
-
+      cancelAnimationFrame(paintRequestRef.current);
+      paintRequestRef.current = 0;
       const r = renderRef.current;
-      if (r) {
-        r.dataTexture?.destroy();
-        r.uniformBuffer.destroy();
-        r.device.destroy();
-      }
       renderRef.current = null;
-
-      const c = computeRef.current;
-      if (c) destroyComputeResources(c);
-      computeRef.current = null;
-
-      stagingBufRef.current?.destroy();
-      stagingBufRef.current = null;
-
-      isInitRef.current = false;
-      initCompleteRef.current = false;
+      if (r) destroyRenderResources(r);
     };
-  }, [gpuAvailable]); // Re-run when GPU availability is detected
+  }, [gpuAvailable, deviceEpoch]);
 
   // -------------------------------------------------------------------------
-  // Canvas dimensions
+  // Static paint (CPU mode): one frame per change, none while the solver runs
   // -------------------------------------------------------------------------
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (canvas) {
-      canvas.width = width;
-      canvas.height = height;
-    }
-    const overlay = overlayCanvasRef.current;
-    if (overlay) {
-      overlay.width = width;
-      overlay.height = height;
-    }
-  }, [width, height]);
-
-  // -------------------------------------------------------------------------
-  // Update heatmap texture from CPU data (only used in CPU mode)
-  // -------------------------------------------------------------------------
-  // biome-ignore lint/correctness/useExhaustiveDependencies: dataVersion is used to retry after init completes
-  useEffect(() => {
-    if (gpuSolverEnabled) return; // GPU mode manages its own texture
-    if (!data || data.length === 0) return;
-    if (!initCompleteRef.current) {
-      // Init is still in progress — retry after a short delay (max 50 retries = 5s)
-      retryCountRef.current++;
-      if (retryCountRef.current < 50) {
-        const timer = setTimeout(() => setDataVersion((v) => v + 1), 100);
-        return () => clearTimeout(timer);
-      }
-      return;
-    }
+  const paintStatic = useEffectEvent(() => {
+    paintRequestRef.current = 0;
     const r = renderRef.current;
-    if (!r) return;
-
+    if (!r || computeRef.current || !r.displayBindGroup) return;
     const rows = data.length;
     const cols = data[0]?.length ?? 0;
-    if (cols === 0) return;
+    if (rows * cols !== r.displayCells) return;
+    const encoder = r.device.createCommandEncoder();
+    encodePaint(
+      r,
+      encoder,
+      r.displayBindGroup,
+      cols,
+      rows,
+      minValue,
+      maxValue,
+      colorMode,
+      smoothing,
+    );
+    r.device.queue.submit([encoder.finish()]);
+  });
 
-    const { device, bindGroupLayout, uniformBuffer, sampler, textureFormat } = r;
+  const requestStaticPaint = useEffectEvent(() => {
+    if (paintRequestRef.current !== 0) return;
+    paintRequestRef.current = requestAnimationFrame(paintStatic);
+  });
 
-    const flat = new Float32Array(rows * cols);
-    for (let i = 0; i < rows; i++) {
-      const srcRow = data[rows - 1 - i];
-      if (srcRow) {
-        for (let j = 0; j < cols; j++) {
-          flat[i * cols + j] = srcRow[j] ?? 0;
-        }
-      }
-    }
-
-    const dimsChanged = dataDimsRef.current.rows !== rows || dataDimsRef.current.cols !== cols;
-
-    if (dimsChanged) {
-      r.dataTexture?.destroy();
-      const { texture, bindGroup } = createDataTexture(
-        device,
-        bindGroupLayout,
-        uniformBuffer,
-        sampler,
-        cols,
-        rows,
-        textureFormat,
-      );
-      r.dataTexture = texture;
-      r.bindGroup = bindGroup;
-      dataDimsRef.current = { rows, cols };
-    }
-
-    if (!r.dataTexture) return;
-
-    if (textureFormat === 'r32float') {
-      device.queue.writeTexture(
-        { texture: r.dataTexture },
-        flat.buffer,
-        { bytesPerRow: cols * 4 },
-        { width: cols, height: rows },
-      );
-    } else {
-      const half = float32ToFloat16Array(flat);
-      device.queue.writeTexture(
-        { texture: r.dataTexture },
-        half.buffer,
-        { bytesPerRow: cols * 2 },
-        { width: cols, height: rows },
-      );
-    }
-    return undefined;
-  }, [data, gpuSolverEnabled, dataVersion]);
-
-  // -------------------------------------------------------------------------
-  // Rebuild sampler when smoothing changes
-  // -------------------------------------------------------------------------
+  // Upload the CPU grid whenever it changes (and after a renderer is ready)
   useEffect(() => {
-    const r = renderRef.current;
-    if (!r || !isInitRef.current) return;
-    const { device, bindGroupLayout, uniformBuffer, textureFormat } = r;
-    const filterMode: GPUFilterMode = smoothing ? 'linear' : 'nearest';
-    const newSampler = device.createSampler({
-      addressModeU: 'clamp-to-edge',
-      addressModeV: 'clamp-to-edge',
-      magFilter: filterMode,
-      minFilter: filterMode,
-    });
-    r.sampler = newSampler;
-    if (r.dataTexture) {
-      const { rows, cols } = dataDimsRef.current;
-      const { texture, bindGroup } = createDataTexture(
-        device,
-        bindGroupLayout,
-        uniformBuffer,
-        newSampler,
-        cols,
-        rows,
-        textureFormat,
-      );
-      r.dataTexture.destroy();
-      r.dataTexture = texture;
-      r.bindGroup = bindGroup;
-    }
-  }, [smoothing]);
-
-  // -------------------------------------------------------------------------
-  // Initialize / tear-down GPU compute solver
-  // -------------------------------------------------------------------------
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Reinitialize GPU compute when solver params change
-  useEffect(() => {
-    if (!gpuSolverEnabled || !gpuAvailable) return;
-    if (!data || data.length === 0) return;
-    if (!initCompleteRef.current) {
-      // Init is still in progress — retry after a short delay (max 50 retries = 5s)
-      retryCountRef.current++;
-      if (retryCountRef.current < 50) {
-        const timer = setTimeout(() => setDataVersion((v) => v + 1), 100);
-        return () => clearTimeout(timer);
-      }
-      return;
-    }
+    if (gpuSolverEnabled || rendererGeneration === 0) return;
     const r = renderRef.current;
     if (!r) return;
-
     const rows = data.length;
     const cols = data[0]?.length ?? 0;
-    if (cols === 0) return;
+    const cells = rows * cols;
+    if (cells === 0) return;
 
-    const { device, bindGroupLayout, uniformBuffer, sampler, textureFormat } = r;
-
-    // Destroy old compute resources
-    const oldC = computeRef.current;
-    if (oldC) destroyComputeResources(oldC);
-    computeRef.current = null;
-
-    stagingBufRef.current?.destroy();
-    stagingBufRef.current = null;
-
-    // Flatten initial data
-    const initialFlat = flattenGrid(data);
-
-    // Build Laplace boundary mask: borders are fixed
-    let maskFlat: Uint32Array | null = null;
-    if (equationType === 'laplace') {
-      maskFlat = new Uint32Array(rows * cols);
-      for (let r2 = 0; r2 < rows; r2++) {
-        for (let c2 = 0; c2 < cols; c2++) {
-          if (r2 === 0 || r2 === rows - 1 || c2 === 0 || c2 === cols - 1) {
-            maskFlat[r2 * cols + c2] = 1;
-          }
-        }
-      }
+    if (!r.displayBuf || r.displayCells !== cells) {
+      r.displayBuf?.destroy();
+      r.displayBuf = r.device.createBuffer({
+        size: cells * 4,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+      });
+      r.displayBindGroup = createRenderBindGroup(r, r.displayBuf);
+      r.displayCells = cells;
     }
+    r.device.queue.writeBuffer(r.displayBuf, 0, flattenGrid(data));
+    requestStaticPaint();
+  }, [data, gpuSolverEnabled, rendererGeneration]);
 
-    const PARTICLE_COUNT = 2048;
-    const compute = buildComputeResources(
-      device,
-      equationType,
-      initialFlat,
-      cols,
-      rows,
-      PARTICLE_COUNT,
-      maskFlat,
-    );
-    computeRef.current = compute;
-
-    // Write initial PDE uniforms
-    const dt = equationType === 'wave' ? 0.005 : 0.01;
-    const dx = 1.0;
-    const alphaOrC2 = equationType === 'wave' ? solverAlpha * solverAlpha : solverAlpha;
-    writePdeUniforms(compute.pdeUniformBuf, device, cols, rows, dt, dx, alphaOrC2);
-
-    // Create heatmap texture from initial data and build render bind group
-    r.dataTexture?.destroy();
-    const { texture, bindGroup } = createDataTexture(
-      device,
-      bindGroupLayout,
-      uniformBuffer,
-      sampler,
-      cols,
-      rows,
-      textureFormat,
-    );
-    r.dataTexture = texture;
-    r.bindGroup = bindGroup;
-    dataDimsRef.current = { rows, cols };
-
-    // Upload initial data to texture
-    if (textureFormat === 'r32float') {
-      // Flip vertically for display (row-0 of data at top)
-      const flipped = new Float32Array(rows * cols);
-      for (let i = 0; i < rows; i++) {
-        const srcRow = data[rows - 1 - i];
-        if (srcRow) {
-          for (let j = 0; j < cols; j++) {
-            flipped[i * cols + j] = srcRow[j] ?? 0;
-          }
-        }
-      }
-      device.queue.writeTexture(
-        { texture },
-        flipped.buffer,
-        { bytesPerRow: cols * 4 },
-        { width: cols, height: rows },
-      );
-    } else {
-      const flipped = new Float32Array(rows * cols);
-      for (let i = 0; i < rows; i++) {
-        const srcRow = data[rows - 1 - i];
-        if (srcRow) {
-          for (let j = 0; j < cols; j++) {
-            flipped[i * cols + j] = srcRow[j] ?? 0;
-          }
-        }
-      }
-      const half = float32ToFloat16Array(flipped);
-      device.queue.writeTexture(
-        { texture },
-        half.buffer,
-        { bytesPerRow: cols * 2 },
-        { width: cols, height: rows },
-      );
-    }
-
-    // Create staging buffer for readback
-    stagingBufRef.current = device.createBuffer({
-      size: rows * cols * 4,
-      usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
-    });
-    return undefined;
-  }, [gpuSolverEnabled, equationType, gpuAvailable, dataVersion, data, solverAlpha]);
-
-  // -------------------------------------------------------------------------
-  // Render loop
-  // -------------------------------------------------------------------------
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Restart render loop on relevant state changes
+  // Repaint when the appearance changes (the canvas attributes resize first)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each listed prop changes the painted frame
   useEffect(() => {
-    if (!gpuAvailable) return;
+    requestStaticPaint();
+  }, [minValue, maxValue, colorMode, smoothing, width, height]);
 
-    let running = true;
-    let fpsEpoch = performance.now();
-    fpsEpochRef.current = fpsEpoch;
-    frameCountRef.current = 0;
+  // -------------------------------------------------------------------------
+  // GPU solver: step, paint the current buffer, read back the hovered cell
+  // -------------------------------------------------------------------------
+  const solverFrame = useEffectEvent((c: ComputeResources, r: RenderResources) => {
+    const { device } = r;
+    const encoder = device.createCommandEncoder();
+    const stepsPerFrame = c.kind === 'laplace' ? 8 : 1;
+    const phases = c.stepBindGroups.length;
 
-    const render = (now: number) => {
-      if (!running) return;
+    for (let step = 0; step < stepsPerFrame; step++) {
+      const bindGroup = c.stepBindGroups[c.stepsDone % phases];
+      if (!bindGroup) break;
+      const pass = encoder.beginComputePass();
+      pass.setPipeline(c.pdePipeline);
+      pass.setBindGroup(0, bindGroup);
+      pass.dispatchWorkgroups(Math.ceil(c.gridW / 16), Math.ceil(c.gridH / 16));
+      pass.end();
+      c.stepsDone++;
+    }
 
-      // FPS counter
-      frameCountRef.current++;
-      if (now - fpsEpoch >= 1000) {
-        const currentFps = frameCountRef.current;
-        setFps(currentFps);
-        if (onFps) onFps(currentFps);
-        frameCountRef.current = 0;
-        fpsEpoch = now;
-        fpsEpochRef.current = fpsEpoch;
-      }
+    const current = pdeCurrentBuffer(c.kind, c.stepsDone);
+    const renderBindGroup = c.renderBindGroups[current];
+    const currentBuf = c.fieldBufs[current];
+    if (!renderBindGroup || !currentBuf) return;
+    encodePaint(
+      r,
+      encoder,
+      renderBindGroup,
+      c.gridW,
+      c.gridH,
+      minValue,
+      maxValue,
+      colorMode,
+      smoothing,
+    );
 
-      const r = renderRef.current;
-      if (!r || !isInitRef.current) {
-        rafRef.current = requestAnimationFrame(render);
-        return;
-      }
+    // Live hover value: one in-flight readback at a time
+    const cell = c.readBuf.mapState === 'unmapped' ? hoveredCellRef.current : null;
+    if (cell) encoder.copyBufferToBuffer(currentBuf, cell.index * 4, c.readBuf, 0, 4);
 
-      // ---- GPU compute step (when enabled) ----
-      const c = computeRef.current;
-      if (gpuSolverEnabled && c) {
-        const { device } = r;
-        const encoder = device.createCommandEncoder();
-        const { gridW, gridH } = c;
+    device.queue.submit([encoder.finish()]);
 
-        // Determine iteration count
-        const stepsPerFrame = equationType === 'laplace' ? 8 : 1;
-
-        for (let step = 0; step < stepsPerFrame; step++) {
-          const bindGroupPde = c.pingPong === 0 ? c.pdeBindGroupA : c.pdeBindGroupB;
-          const computePass = encoder.beginComputePass();
-          computePass.setPipeline(c.pdePipeline);
-          computePass.setBindGroup(0, bindGroupPde);
-          computePass.dispatchWorkgroups(Math.ceil(gridW / 16), Math.ceil(gridH / 16));
-          computePass.end();
-
-          // Swap ping-pong
-          c.pingPong = c.pingPong === 0 ? 1 : 0;
-        }
-
-        // Gradient pass (reads current buffer)
-        const currentBuf = c.pingPong === 0 ? c.bufA : c.bufB;
-        const gradBindGroup = c.pingPong === 0 ? c.gradBindGroupA : c.gradBindGroupB;
-
-        if (showParticles) {
-          const gradPass = encoder.beginComputePass();
-          gradPass.setPipeline(c.gradientPipeline);
-          gradPass.setBindGroup(0, gradBindGroup);
-          gradPass.dispatchWorkgroups(Math.ceil(gridW / 16), Math.ceil(gridH / 16));
-          gradPass.end();
-
-          // Particle advection pass
-          const partPass = encoder.beginComputePass();
-          partPass.setPipeline(c.particlePipeline);
-          partPass.setBindGroup(0, c.particleBindGroup);
-          partPass.dispatchWorkgroups(Math.ceil(c.particleCount / 64));
-          partPass.end();
-        }
-
-        // Copy current GPU buffer to the heatmap texture for rendering
-        if (r.dataTexture) {
-          encoder.copyBufferToTexture(
-            { buffer: currentBuf, bytesPerRow: gridW * 4 },
-            { texture: r.dataTexture },
-            { width: gridW, height: gridH },
-          );
-        }
-
-        device.queue.submit([encoder.finish()]);
-
-        // Read back particle positions to canvas 2D overlay asynchronously
-        if (showParticles) {
-          void readbackAndDrawParticles(c, r, width, height);
-        } else {
-          // Clear overlay
-          const overlay = overlayCanvasRef.current;
-          if (overlay) {
-            const ctx2d = overlay.getContext('2d');
-            ctx2d?.clearRect(0, 0, overlay.width, overlay.height);
-          }
-        }
-      }
-
-      // ---- Render pass ----
-      if (r.bindGroup) {
-        const { device, context, pipeline, uniformBuffer, bindGroup } = r;
-
-        const uniformData = new Float32Array(4);
-        uniformData[0] = minValue;
-        uniformData[1] = maxValue;
-        const uniformDataView = new DataView(uniformData.buffer);
-        uniformDataView.setUint32(8, colorMode === 'heat' ? 0 : 1, true);
-        uniformDataView.setUint32(12, 0, true);
-        device.queue.writeBuffer(uniformBuffer, 0, uniformData.buffer);
-
-        const encoder2 = device.createCommandEncoder();
-        const view = context.getCurrentTexture().createView();
-        const pass = encoder2.beginRenderPass({
-          colorAttachments: [
-            {
-              view,
-              clearValue: { r: 0.05, g: 0.05, b: 0.1, a: 1.0 },
-              loadOp: 'clear',
-              storeOp: 'store',
-            },
-          ],
+    if (cell) {
+      c.readBuf
+        .mapAsync(GPUMapMode.READ)
+        .then(() => {
+          const value = new Float32Array(c.readBuf.getMappedRange())[0] ?? 0;
+          c.readBuf.unmap();
+          if (hoveredCellRef.current === cell) setHovered({ x: cell.x, y: cell.y, value });
+        })
+        .catch(() => {
+          // The buffer was destroyed (solver stopped or device lost) before the map resolved
         });
-        pass.setPipeline(pipeline);
-        pass.setBindGroup(0, bindGroup);
-        pass.draw(3);
-        pass.end();
-        device.queue.submit([encoder2.finish()]);
+    }
+  });
+
+  useEffect(() => {
+    if (!gpuSolverEnabled || rendererGeneration === 0) return;
+    const r = renderRef.current;
+    if (!r) return;
+    const rows = data.length;
+    const cols = data[0]?.length ?? 0;
+    if (rows * cols === 0) return;
+
+    const c = buildComputeResources(r, equationType, flattenGrid(data), cols, rows, solverAlpha);
+    computeRef.current = c;
+
+    let raf = 0;
+    let frames = 0;
+    let epoch = performance.now();
+    const tick = (now: number) => {
+      solverFrame(c, r);
+      frames++;
+      if (now - epoch >= 1000) {
+        setFps(frames);
+        notifyFps(frames);
+        frames = 0;
+        epoch = now;
       }
-
-      rafRef.current = requestAnimationFrame(render);
+      raf = requestAnimationFrame(tick);
     };
-
-    rafRef.current = requestAnimationFrame(render);
+    raf = requestAnimationFrame(tick);
 
     return () => {
-      running = false;
-      cancelAnimationFrame(rafRef.current);
+      cancelAnimationFrame(raf);
+      computeRef.current = null;
+      destroyComputeResources(c);
+      hoveredCellRef.current = null;
+      setHovered(null);
+      setFps(0);
     };
-  }, [
-    minValue,
-    maxValue,
-    colorMode,
-    gpuAvailable,
-    gpuSolverEnabled,
-    equationType,
-    showParticles,
-    width,
-    height,
-    onFps,
-  ]);
-
-  // -------------------------------------------------------------------------
-  // Async particle readback + 2D overlay draw
-  // -------------------------------------------------------------------------
-  async function readbackAndDrawParticles(
-    c: ComputeResources,
-    r: RenderResources,
-    canvasW: number,
-    canvasH: number,
-  ): Promise<void> {
-    const overlay = overlayCanvasRef.current;
-    if (!overlay) return;
-
-    const staging = stagingBufRef.current;
-    if (!staging) return;
-
-    // We re-use the staging buffer for particles: it must be large enough
-    const particleByteSize = c.particleCount * 4 * 4;
-    if (staging.size < particleByteSize) return;
-
-    const { device } = r;
-
-    // Copy particle buffer to staging
-    const enc = device.createCommandEncoder();
-    enc.copyBufferToBuffer(c.particleBuf, 0, staging, 0, particleByteSize);
-    device.queue.submit([enc.finish()]);
-
-    await staging.mapAsync(GPUMapMode.READ, 0, particleByteSize);
-    const mapped = staging.getMappedRange(0, particleByteSize);
-    const positions = new Float32Array(mapped.slice(0));
-    staging.unmap();
-
-    // Draw on 2D canvas overlay
-    const ctx = overlay.getContext('2d');
-    if (!ctx) return;
-    ctx.clearRect(0, 0, canvasW, canvasH);
-
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-    for (let i = 0; i < c.particleCount; i++) {
-      const px = positions[i * 4 + 0] ?? 0;
-      const py = positions[i * 4 + 1] ?? 0;
-      const age = positions[i * 4 + 2] ?? 0;
-      if (px < 0 || px > 1 || py < 0 || py > 1) continue;
-
-      // Fade out near end of life
-      const alpha = Math.min(1.0, (4.0 - age) / 1.0);
-      ctx.globalAlpha = alpha * 0.6;
-      ctx.beginPath();
-      ctx.arc(px * canvasW, py * canvasH, 1.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1.0;
-  }
+  }, [gpuSolverEnabled, rendererGeneration, equationType, data, solverAlpha]);
 
   // -------------------------------------------------------------------------
   // Mouse interaction
   // -------------------------------------------------------------------------
-  const handleMouseMove = useCallback(
-    (e: MouseEvent<HTMLCanvasElement>) => {
-      const canvas = canvasRef.current;
-      if (!canvas || !data || data.length === 0) return;
-      const rect = canvas.getBoundingClientRect();
-      const cols = data[0]?.length ?? 0;
-      const rows = data.length;
-      const x = Math.floor(((e.clientX - rect.left) / rect.width) * cols);
-      const y = Math.floor(((e.clientY - rect.top) / rect.height) * rows);
-      if (y >= 0 && y < rows && x >= 0 && x < cols) {
-        setHoveredValue({ x, y, value: data[y]?.[x] ?? 0 });
-      }
-    },
-    [data],
-  );
+  const handleMouseMove = (e: MouseEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas || data.length === 0) return;
+    const rect = canvas.getBoundingClientRect();
+    const cell = cellAt(
+      (e.clientX - rect.left) / rect.width,
+      (e.clientY - rect.top) / rect.height,
+      data[0]?.length ?? 0,
+      data.length,
+    );
+    if (!cell) return;
+    if (computeRef.current) {
+      // The solver frame reads this cell back from the GPU
+      const prev = hoveredCellRef.current;
+      if (prev?.index === cell.index) return;
+      hoveredCellRef.current = cell;
+      setHovered({ x: cell.x, y: cell.y, value: null });
+    } else {
+      hoveredCellRef.current = null;
+      setHovered({ x: cell.x, y: cell.y, value: data[cell.y]?.[cell.x] ?? 0 });
+    }
+  };
 
-  const handleMouseLeave = useCallback(() => setHoveredValue(null), []);
+  const handleMouseLeave = () => {
+    hoveredCellRef.current = null;
+    setHovered(null);
+  };
 
   // -------------------------------------------------------------------------
   // Fallback to WebGL
@@ -1297,11 +848,8 @@ export function WebGPUHeatmap({
   // -------------------------------------------------------------------------
   // Render
   // -------------------------------------------------------------------------
-  const backendLabel = gpuSolverEnabled ? 'WebGPU Compute' : 'WebGPU';
-
   return (
     <div className="relative w-full group flex items-center justify-center">
-      {/* Main heatmap canvas */}
       <canvas
         ref={canvasRef}
         width={width}
@@ -1320,37 +868,21 @@ export function WebGPUHeatmap({
         role="img"
       />
 
-      {/* Particle overlay canvas (transparent, positioned on top) */}
-      {showParticles && (
-        <canvas
-          ref={overlayCanvasRef}
-          width={width}
-          height={height}
-          className="absolute inset-0 block rounded-lg max-w-full pointer-events-none"
-          style={{
-            aspectRatio: '1 / 1',
-            width: '100%',
-            maxWidth: `${width}px`,
-            height: 'auto',
-          }}
-          aria-hidden="true"
-          tabIndex={-1}
-        />
+      {/* FPS overlay (solver mode only: a static grid paints once per change) */}
+      {gpuSolverEnabled && (
+        <div
+          className="absolute top-2 right-2 px-3 py-1.5 rounded-lg backdrop-blur-md bg-black/40 border border-white/10 text-xs font-mono text-emerald-400 shadow-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+          aria-live="polite"
+          aria-atomic="true"
+          suppressHydrationWarning
+        >
+          <span suppressHydrationWarning>{fps} FPS</span>
+          <span suppressHydrationWarning> · WebGPU Compute</span>
+        </div>
       )}
 
-      {/* FPS overlay */}
-      <div
-        className="absolute top-2 right-2 px-3 py-1.5 rounded-lg backdrop-blur-md bg-black/40 border border-white/10 text-xs font-mono text-emerald-400 shadow-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200"
-        aria-live="polite"
-        aria-atomic="true"
-        suppressHydrationWarning
-      >
-        <span suppressHydrationWarning>{fps} FPS</span>
-        <span suppressHydrationWarning> · {backendLabel}</span>
-      </div>
-
       {/* Value inspector */}
-      {hoveredValue !== null && (
+      {hovered !== null && (
         <div
           className="absolute top-2 left-2 px-3 py-2 rounded-lg backdrop-blur-md bg-black/40 border border-white/10 text-xs font-mono text-white shadow-lg"
           role="status"
@@ -1362,21 +894,23 @@ export function WebGPUHeatmap({
           </div>
           <div className="space-y-0.5">
             <div>
-              <span className="text-muted-foreground">X:</span> {hoveredValue.x}
+              <span className="text-muted-foreground">X:</span> {hovered.x}
             </div>
             <div>
-              <span className="text-muted-foreground">Y:</span> {hoveredValue.y}
+              <span className="text-muted-foreground">Y:</span> {hovered.y}
             </div>
             <div>
               <span className="text-muted-foreground">Value:</span>{' '}
-              <span className="text-yellow-400">{hoveredValue.value.toFixed(4)}</span>
+              <span className="text-yellow-400">
+                {hovered.value === null ? '…' : hovered.value.toFixed(4)}
+              </span>
             </div>
           </div>
         </div>
       )}
 
       {/* Low-FPS warning */}
-      {fps > 0 && fps < 30 && (
+      {gpuSolverEnabled && fps > 0 && fps < 30 && (
         <div className="absolute bottom-2 left-2 px-3 py-1.5 rounded-lg backdrop-blur-md bg-orange-500/20 border border-orange-500/30 text-xs text-orange-300 shadow-lg">
           Low FPS detected — consider reducing grid size
         </div>

@@ -19,6 +19,7 @@ import {
   constant,
   evaluate,
   exists,
+  type Formula,
   forall,
   toString as formulaToString,
   func,
@@ -39,6 +40,7 @@ import {
 } from '../../prover/logic-core';
 import {
   formatNDProof,
+  type NDProof,
   NDProofBuilder,
   NDRuleType,
   validateNDProof,
@@ -49,6 +51,7 @@ import {
   forwardChaining,
   iterativeDeepeningProof,
   resolutionProof,
+  verifyProof,
 } from '../../prover/proof-search';
 
 // ============================================================================
@@ -727,6 +730,51 @@ describe('parse', () => {
     const reparsed = parse(str);
     expect(isEquivalent(original, reparsed)).toBe(true);
   });
+
+  it('parses implication right-associatively: P -> Q -> R is P -> (Q -> R)', () => {
+    const P = atom('P');
+    const Q = atom('Q');
+    const R = atom('R');
+    expect(formulasEqual(parse('P -> Q -> R'), implies(P, implies(Q, R)))).toBe(true);
+    expect(formulasEqual(parse('(P -> Q) -> R'), implies(implies(P, Q), R))).toBe(true);
+  });
+
+  it('accepts the K axiom P -> Q -> P as a tautology', () => {
+    expect(isTautology(parse('P -> Q -> P'))).toBe(true);
+    // The S axiom needs right-associativity on every arrow as well
+    expect(isTautology(parse('(P -> Q -> R) -> (P -> Q) -> P -> R'))).toBe(true);
+  });
+
+  it('prints nested implications unambiguously and round-trips them structurally', () => {
+    const P = atom('P');
+    const Q = atom('Q');
+    const R = atom('R');
+    const leftNested = implies(implies(P, Q), R);
+    const rightNested = implies(P, implies(Q, R));
+    expect(formulaToString(leftNested, false)).toBe('(P -> Q) -> R');
+    expect(formulaToString(rightNested, false)).toBe('P -> Q -> R');
+
+    const samples = [
+      leftNested,
+      rightNested,
+      iff(iff(P, Q), R),
+      iff(P, iff(Q, R)),
+      and(P, and(Q, R)),
+      or(P, or(Q, R)),
+      implies(iff(P, Q), and(Q, or(P, R))),
+    ];
+    for (const f of samples) {
+      for (const unicode of [true, false]) {
+        expect(formulasEqual(parse(formulaToString(f, unicode)), f)).toBe(true);
+      }
+    }
+  });
+
+  it('rejects trailing input after a complete formula', () => {
+    expect(() => parse('P Q')).toThrow(/Unexpected token 'Q'/);
+    expect(() => parse('P & Q R')).toThrow(/Unexpected token 'R'/);
+    expect(() => parse('P)')).toThrow(/Unexpected token '\)'/);
+  });
 });
 
 // ============================================================================
@@ -872,22 +920,24 @@ describe('Inference Rules', () => {
 
   describe('applyAnyRule', () => {
     it('finds and applies an applicable rule', () => {
-      const result = applyAnyRule([P, implies(P, Q)]);
-      expect(result).not.toBeNull();
-      expect(result!.conclusions).toHaveLength(1);
+      const modusPonens = applyAnyRule([P, implies(P, Q)]).find(
+        (r) => r.rule.name === 'Modus Ponens',
+      );
+      expect(modusPonens).toBeDefined();
+      expect(modusPonens!.conclusions).toHaveLength(1);
+      expect(formulasEqual(modusPonens!.conclusions[0]!, Q)).toBe(true);
     });
 
-    it('returns conjunction introduction for two unrelated premises', () => {
-      // ConjunctionIntroduction is applicable for any 2+ premises,
-      // so [P, Q] will yield P AND Q via conjunction introduction
+    it('returns only conjunction introduction for two unrelated premises', () => {
+      // ConjunctionIntroduction is applicable for any 2+ premises and no other rule
+      // relates P and Q, so [P, Q] yields only P AND Q
       const result = applyAnyRule([P, Q]);
-      expect(result).not.toBeNull();
-      expect(result!.rule.name).toBe('Conjunction Introduction');
+      expect(result.map((r) => r.rule.name)).toEqual(['Conjunction Introduction']);
     });
 
-    it('returns null for a single premise with no applicable rule', () => {
+    it('returns an empty list for a single premise with no applicable rule', () => {
       const result = applyAnyRule([P]);
-      expect(result).toBeNull();
+      expect(result).toEqual([]);
     });
   });
 
@@ -914,6 +964,7 @@ describe('Proof Search', () => {
       const proof = forwardChaining([P, implies(P, Q)], Q);
       expect(proof).not.toBeNull();
       expect(proof!.valid).toBe(true);
+      expect(verifyProof(proof!)).toEqual({ valid: true, errors: [] });
       expect(proof!.strategy).toBe('forward');
     });
 
@@ -921,6 +972,7 @@ describe('Proof Search', () => {
       const proof = forwardChaining([P, implies(P, Q), implies(Q, R)], R);
       expect(proof).not.toBeNull();
       expect(proof!.valid).toBe(true);
+      expect(verifyProof(proof!)).toEqual({ valid: true, errors: [] });
     });
 
     it('returns null when goal cannot be reached', () => {
@@ -934,6 +986,7 @@ describe('Proof Search', () => {
       const proof = backwardChaining([P, implies(P, Q)], Q);
       expect(proof).not.toBeNull();
       expect(proof!.valid).toBe(true);
+      expect(verifyProof(proof!)).toEqual({ valid: true, errors: [] });
       expect(proof!.strategy).toBe('backward');
     });
 
@@ -941,6 +994,7 @@ describe('Proof Search', () => {
       const proof = backwardChaining([P, Q], and(P, Q));
       expect(proof).not.toBeNull();
       expect(proof!.valid).toBe(true);
+      expect(verifyProof(proof!)).toEqual({ valid: true, errors: [] });
     });
   });
 
@@ -949,6 +1003,7 @@ describe('Proof Search', () => {
       const proof = resolutionProof([P, implies(P, Q)], Q);
       expect(proof).not.toBeNull();
       expect(proof!.valid).toBe(true);
+      expect(verifyProof(proof!)).toEqual({ valid: true, errors: [] });
       expect(proof!.strategy).toBe('resolution');
     });
   });
@@ -958,6 +1013,7 @@ describe('Proof Search', () => {
       const proof = iterativeDeepeningProof([P, implies(P, Q)], Q);
       expect(proof).not.toBeNull();
       expect(proof!.valid).toBe(true);
+      expect(verifyProof(proof!)).toEqual({ valid: true, errors: [] });
     });
   });
 });
@@ -970,20 +1026,181 @@ describe('Natural Deduction', () => {
   const P = atom('P');
   const Q = atom('Q');
 
-  it('builds a simple proof using implies elimination', () => {
-    // Prove Q from premises P and P -> Q
+  it('builds a complete proof of Q from premises P and P -> Q', () => {
     const builder = new NDProofBuilder(Q);
-    builder.assume(P);
+    const p = builder.premise(P);
+    const pq = builder.premise(implies(P, Q));
+    builder.impliesElim(p, pq);
+    const proof = builder.getProof();
+    expect(proof.lines).toHaveLength(3);
+    expect(proof.lines.map((l) => l.level)).toEqual([0, 0, 0]);
+    expect(validateNDProof(proof)).toEqual({ valid: true, errors: [] });
+    expect(proof.complete).toBe(true);
+  });
+
+  it('rejects premises after other lines', () => {
+    const builder = new NDProofBuilder(P);
+    builder.lem(P);
+    expect(() => builder.premise(P)).toThrow('Premises must precede');
+  });
+
+  it('refuses to cite a line from a closed subproof (no proof of P from nothing)', () => {
+    const builder = new NDProofBuilder(P);
+    const a = builder.assume(P);
     builder.endSubproof();
-    // We need to use a non-subproof approach:
-    // Add P as premise-level assumption, then add P -> Q, then apply implies elim
-    const builder2 = new NDProofBuilder(Q);
-    builder2.assume(P);
-    builder2.assume(implies(P, Q));
-    // Both at level 2 (nested assumptions), so we cannot directly use impliesElim
-    // across levels. Let's use a flat approach instead:
-    const proof2 = builder2.getProof();
-    expect(proof2.lines).toHaveLength(2);
+    expect(() => builder.reiterate(a)).toThrow('closed subproof');
+    expect(builder.getProof().complete).toBe(false);
+  });
+
+  it('validateNDProof rejects a hand-built proof that cites a closed subproof', () => {
+    const forged: NDProof = {
+      goal: P,
+      complete: true,
+      currentLevel: 0,
+      lines: [
+        {
+          lineNumber: 1,
+          formula: P,
+          rule: NDRuleType.ASSUME,
+          dependencies: [],
+          level: 1,
+          isAssumption: true,
+          assumptionScope: 1,
+          justification: 'Assumption',
+        },
+        {
+          lineNumber: 2,
+          formula: P,
+          rule: NDRuleType.REIT,
+          dependencies: [1],
+          level: 0,
+          isAssumption: false,
+          justification: 'Reiteration 1',
+        },
+      ],
+    };
+    const result = validateNDProof(forged);
+    expect(result.valid).toBe(false);
+    expect(result.errors).toContain('Line 2: Line 1 is in a closed subproof');
+  });
+
+  it('validateNDProof rejects a line whose formula does not follow by its rule', () => {
+    const forged: NDProof = {
+      goal: Q,
+      complete: true,
+      currentLevel: 0,
+      lines: [
+        {
+          lineNumber: 1,
+          formula: P,
+          rule: NDRuleType.PREMISE,
+          dependencies: [],
+          level: 0,
+          isAssumption: false,
+          justification: 'Premise',
+        },
+        {
+          lineNumber: 2,
+          formula: Q,
+          rule: NDRuleType.REIT,
+          dependencies: [1],
+          level: 0,
+          isAssumption: false,
+          justification: 'Reiteration 1',
+        },
+      ],
+    };
+    const result = validateNDProof(forged);
+    expect(result.valid).toBe(false);
+    expect(result.errors).toContain('Line 2: Reiterated formula differs');
+  });
+
+  it('proves P -> P with ->-Intro and the validator accepts it', () => {
+    const builder = new NDProofBuilder(implies(P, P));
+    const a = builder.assume(P);
+    builder.impliesIntro(a, a);
+    const proof = builder.getProof();
+    expect(proof.currentLevel).toBe(0);
+    expect(validateNDProof(proof)).toEqual({ valid: true, errors: [] });
+    expect(proof.complete).toBe(true);
+  });
+
+  it('proves the K axiom P -> (Q -> P) with nested discharges', () => {
+    const goal = implies(P, implies(Q, P));
+    const builder = new NDProofBuilder(goal);
+    const a = builder.assume(P);
+    const b = builder.assume(Q);
+    const c = builder.reiterate(a);
+    const d = builder.impliesIntro(b, c);
+    builder.impliesIntro(a, d);
+    const proof = builder.getProof();
+    expect(proof.lines.map((l) => l.level)).toEqual([1, 2, 2, 1, 0]);
+    expect(validateNDProof(proof)).toEqual({ valid: true, errors: [] });
+    expect(proof.complete).toBe(true);
+    expect(isTautology(goal)).toBe(true);
+  });
+
+  it('->-Intro must discharge the innermost open assumption', () => {
+    const builder = new NDProofBuilder(implies(P, P));
+    const a = builder.assume(P);
+    builder.assume(Q);
+    expect(() => builder.impliesIntro(a, a)).toThrow('directly inside');
+    // The failed call leaves both subproofs open
+    expect(builder.getProof().currentLevel).toBe(2);
+  });
+
+  it('proves modus tollens ~P from P -> Q and ~Q with ~-Intro', () => {
+    const builder = new NDProofBuilder(not(P));
+    const pq = builder.premise(implies(P, Q));
+    const nq = builder.premise(not(Q));
+    const a = builder.assume(P);
+    const q = builder.impliesElim(a, pq);
+    const contradiction = builder.andIntro(q, nq);
+    builder.notIntro(a, contradiction);
+    const proof = builder.getProof();
+    expect(validateNDProof(proof)).toEqual({ valid: true, errors: [] });
+    expect(proof.complete).toBe(true);
+  });
+
+  it('proves P by RAA: assume ~P and contradict the premise P', () => {
+    const builder = new NDProofBuilder(P);
+    const p = builder.premise(P);
+    const a = builder.assume(not(P));
+    const contradiction = builder.andIntro(p, a);
+    builder.raa(a, contradiction);
+    const proof = builder.getProof();
+    expect(proof.lines.at(-1)?.rule).toBe(NDRuleType.RAA);
+    expect(validateNDProof(proof)).toEqual({ valid: true, errors: [] });
+    expect(proof.complete).toBe(true);
+  });
+
+  it('proves Q | P from P | Q with v-Elim over two closed subproofs', () => {
+    const builder = new NDProofBuilder(or(Q, P));
+    const d = builder.premise(or(P, Q));
+    const a1 = builder.assume(P);
+    const c1 = builder.orIntroRight(Q, a1);
+    builder.endSubproof();
+    const a2 = builder.assume(Q);
+    const c2 = builder.orIntroLeft(a2, P);
+    builder.orElim(d, a1, c1, a2, c2);
+    const proof = builder.getProof();
+    expect(proof.lines.map((l) => l.level)).toEqual([0, 1, 1, 1, 1, 0]);
+    expect(validateNDProof(proof)).toEqual({ valid: true, errors: [] });
+    expect(proof.complete).toBe(true);
+  });
+
+  it('builds and eliminates a biconditional', () => {
+    const builder = new NDProofBuilder(P);
+    const pq = builder.premise(implies(P, Q));
+    const qp = builder.premise(implies(Q, P));
+    const q = builder.premise(Q);
+    const bicond = builder.iffIntro(pq, qp);
+    expect(formulasEqual(builder.getProof().lines.at(-1)!.formula, iff(P, Q))).toBe(true);
+    builder.iffElimRight(bicond, q);
+    const proof = builder.getProof();
+    expect(validateNDProof(proof)).toEqual({ valid: true, errors: [] });
+    expect(proof.complete).toBe(true);
+    expect(() => builder.iffElimLeft(bicond, q)).toThrow('does not match');
   });
 
   it('creates conjunction introduction proof', () => {
@@ -1058,5 +1275,85 @@ describe('Natural Deduction', () => {
     const proof = builder.getProof();
     const validation = validateNDProof(proof);
     expect(validation.errors.some((e) => e.includes('Unbalanced'))).toBe(true);
+  });
+});
+
+describe('quantified formulas round-trip through print and parse (me-rest-21)', () => {
+  const Px = atom('P', variable('x'));
+  const Q = atom('Q');
+
+  it('keeps a quantifier on the left of a conjunction scoped to its own body', () => {
+    const f = and(forall('x', Px), Q);
+    const printed = formulaToString(f);
+    expect(printed).toBe('(∀x. P(x)) ∧ Q');
+    expect(formulasEqual(parse(printed), f)).toBe(true);
+  });
+
+  it('keeps a quantifier under negation and on either side of a disjunction', () => {
+    for (const f of [not(exists('x', Px)), or(exists('x', Px), Q), or(Q, forall('x', Px))]) {
+      expect(formulasEqual(parse(formulaToString(f)), f)).toBe(true);
+    }
+  });
+
+  it('prints a top-level quantifier without parentheses', () => {
+    expect(formulaToString(forall('x', Px))).toBe('∀x. P(x)');
+  });
+});
+
+describe('truth tables are bounded and satisfiability avoids the full table (me-rest-20)', () => {
+  const wide = (n: number) =>
+    Array.from({ length: n }, (_, i): Formula => atom(`p${i}`)).reduce((acc, a) => and(acc, a));
+
+  it('generateTruthTable rejects more than 20 atoms instead of exhausting memory or wrapping', () => {
+    expect(() => generateTruthTable(wide(21))).toThrow(RangeError);
+    expect(generateTruthTable(wide(4))).toHaveLength(16);
+  });
+
+  it('decides satisfiability, tautology and contradiction of 40-atom formulas', () => {
+    const big = wide(40);
+    expect(isSatisfiable(big)).toBe(true);
+    expect(isTautology(big)).toBe(false);
+    expect(isContradiction(and(big, not(atom('p0'))))).toBe(true);
+    const lem = or(big, not(big));
+    expect(isTautology(lem)).toBe(true);
+    expect(isContradiction(lem)).toBe(false);
+  });
+
+  it('agrees with the truth table on small formulas', () => {
+    const [P, Q] = [atom('P'), atom('Q')];
+    const cases = [
+      or(P, not(P)),
+      and(P, not(P)),
+      implies(and(P, Q), P),
+      iff(P, Q),
+      implies(P, and(Q, not(Q))),
+    ];
+    for (const f of cases) {
+      const rows = generateTruthTable(f);
+      expect(isTautology(f)).toBe(rows.every((r) => r.result));
+      expect(isSatisfiable(f)).toBe(rows.some((r) => r.result));
+      expect(isContradiction(f)).toBe(rows.every((r) => !r.result));
+    }
+  });
+
+  it('still rejects quantified formulas', () => {
+    expect(() => isSatisfiable(forall('x', atom('P', variable('x'))))).toThrow();
+  });
+});
+
+describe('ChainRule accepts premises in any order (me-rest-22)', () => {
+  const [A, B, C, D] = [atom('A'), atom('B'), atom('C'), atom('D')];
+
+  it('accepts a reversed pair, like HypotheticalSyllogism', () => {
+    expect(new ChainRule().isApplicable([implies(B, C), implies(A, B)])).toBe(true);
+  });
+
+  it('derives A → D from a shuffled three-step chain', () => {
+    const result = new ChainRule().apply([implies(C, D), implies(A, B), implies(B, C)]);
+    expect(formulasEqual(result[0]!, implies(A, D))).toBe(true);
+  });
+
+  it('rejects premises that do not form a chain', () => {
+    expect(new ChainRule().isApplicable([implies(A, B), implies(C, D)])).toBe(false);
   });
 });

@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { stackEnv } from '../lib/stack-env';
 import { formatVersion, STACK_MANIFEST_KEYS } from '../lib/stack-versions';
 
 /**
@@ -50,8 +51,8 @@ describe('formatVersion', () => {
 });
 
 describe('badge wiring', () => {
-  const nextConfig = readFileSync(resolve(WEB_ROOT, 'next.config.ts'), 'utf8');
-  const stackModule = readFileSync(resolve(WEB_ROOT, 'lib/stack-versions.ts'), 'utf8');
+  const envName = (badge: string) =>
+    `NEXT_PUBLIC_STACK_${badge.toUpperCase()}` as keyof typeof stackEnv;
 
   it('sources every badge from a dependency that actually exists', () => {
     for (const [badge, manifestKey] of Object.entries(STACK_MANIFEST_KEYS)) {
@@ -62,19 +63,39 @@ describe('badge wiring', () => {
     }
   });
 
-  it('injects the same env names the client module reads', () => {
-    const declared = [...nextConfig.matchAll(/NEXT_PUBLIC_STACK_[A-Z]+/g)].map((m) => m[0]);
-    const consumed = [...stackModule.matchAll(/NEXT_PUBLIC_STACK_[A-Z]+/g)].map((m) => m[0]);
-
-    expect(new Set(declared)).toEqual(new Set(consumed));
-    expect(declared.length).toBe(Object.keys(STACK_MANIFEST_KEYS).length);
+  it('injects each badge from its documented manifest key', () => {
+    for (const [badge, manifestKey] of Object.entries(STACK_MANIFEST_KEYS)) {
+      expect(stackEnv[envName(badge)], `${badge} env value`).toBe(pin(manifestKey));
+    }
   });
 
-  it('injects each badge from its documented manifest key', () => {
-    expect(nextConfig).toMatch(/NEXT_PUBLIC_STACK_TYPESCRIPT:\s*pin\('typescript'\)/);
-    expect(nextConfig).toMatch(/NEXT_PUBLIC_STACK_TAILWIND:\s*pin\('tailwindcss'\)/);
-    expect(nextConfig).toMatch(/NEXT_PUBLIC_STACK_REACT:\s*pin\('react'\)/);
-    expect(nextConfig).toMatch(/NEXT_PUBLIC_STACK_NEXT:\s*pin\('next'\)/);
+  it('defines exactly one env name per badge', () => {
+    expect(Object.keys(stackEnv).sort()).toEqual(
+      Object.keys(STACK_MANIFEST_KEYS)
+        .map((badge) => envName(badge))
+        .sort(),
+    );
+  });
+
+  it('the client module reads the env names that stackEnv defines', async () => {
+    for (const [name, value] of Object.entries(stackEnv)) vi.stubEnv(name, value);
+    vi.resetModules();
+    try {
+      const fresh = await import('../lib/stack-versions');
+      for (const [badge, manifestKey] of Object.entries(STACK_MANIFEST_KEYS)) {
+        expect(fresh.STACK_VERSIONS[badge as keyof typeof fresh.STACK_VERSIONS]).toBe(
+          formatVersion(pin(manifestKey)),
+        );
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
+  it('next.config.ts spreads stackEnv into its env option', () => {
+    const nextConfig = readFileSync(resolve(WEB_ROOT, 'next.config.ts'), 'utf8');
+    expect(nextConfig).toContain('...stackEnv');
   });
 });
 

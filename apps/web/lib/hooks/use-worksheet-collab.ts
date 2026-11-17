@@ -30,9 +30,9 @@
 'use client';
 
 import { print } from 'graphql';
-import { createClient } from 'graphql-sse';
 import { useCallback, useEffect, useRef } from 'react';
 import { WORKSHEET_SYNC_QUERY, WORKSHEET_UPDATED_SUBSCRIPTION } from '@/lib/graphql/operations';
+import { getSseClient } from '@/lib/graphql/sse-client';
 import {
   COLLAB_COLORS,
   type CollabColor,
@@ -116,14 +116,23 @@ interface RemoteWorksheet {
 const WORKSHEET_POLL_QUERY = print(WORKSHEET_SYNC_QUERY);
 const WORKSHEET_UPDATED_SUBSCRIPTION_QUERY = print(WORKSHEET_UPDATED_SUBSCRIPTION);
 
-// SSE client for cross-device subscription (graphql-sse 2.6.0)
-const sseClient =
-  typeof window !== 'undefined'
-    ? createClient({
-        url: `${window.location.origin}/api/graphql/stream`,
-        singleConnection: true,
-      })
-    : null;
+/**
+ * True while a patch from a peer is being written into the worksheet store.
+ * The store subscriber skips broadcasting during that window, so applying a
+ * remote edit never echoes it back (two tabs would otherwise ping-pong).
+ * Store writes and their subscribers run synchronously, so a plain flag is
+ * sufficient.
+ */
+let applyingRemote = false;
+
+function withRemoteOrigin<T>(fn: () => T): T {
+  applyingRemote = true;
+  try {
+    return fn();
+  } finally {
+    applyingRemote = false;
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Colour assignment for unknown peers
@@ -252,15 +261,11 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
             'cells' in wsData &&
             Array.isArray((wsData as Record<string, unknown>)['cells'])
           ) {
-            const incoming = wsData as {
-              cells: WorksheetCell[];
-              title?: string;
-              updatedAt?: number;
-            };
+            const incoming = wsData as { updatedAt?: number };
             const local = useWorksheetStore.getState().worksheet;
             // Only accept the welcome snapshot if it's newer
             if (!incoming.updatedAt || incoming.updatedAt >= (local.updatedAt ?? 0)) {
-              useWorksheetStore.getState().importFromJSON(JSON.stringify(wsData));
+              withRemoteOrigin(() => useWorksheetStore.getState().applyPeerSnapshot(wsData));
             }
           }
           break;
@@ -277,48 +282,16 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
           const changedCells = m['changedCells'];
           if (!Array.isArray(changedCells)) break;
 
-          // Apply LWW merge: accept incoming cell only if updatedAt is newer
-          const localStore = useWorksheetStore.getState();
-          const localCells = localStore.worksheet.cells;
-
-          for (const incoming of changedCells as WorksheetCell[]) {
-            const local = localCells.find((c) => c.id === incoming.id);
-            if (!local || incoming.updatedAt >= local.updatedAt) {
-              // Apply cell-level patch through store actions
-              if (incoming.kind === 'math') {
-                localStore.updateMathInput(incoming.id, incoming.input);
-                if (incoming.status === 'success' && incoming.result !== null) {
-                  localStore.setMathResult(
-                    incoming.id,
-                    incoming.result,
-                    incoming.latex ?? '',
-                    incoming.variables,
-                  );
-                } else if (incoming.status === 'error' && incoming.errorMessage) {
-                  localStore.setMathError(incoming.id, incoming.errorMessage);
-                }
-              } else if (incoming.kind === 'text') {
-                localStore.updateTextContent(incoming.id, incoming.content);
-              } else if (incoming.kind === 'plot') {
-                localStore.updatePlotExpressions(incoming.id, incoming.expressions);
-                localStore.updatePlotViewport(incoming.id, {
-                  xMin: incoming.xMin,
-                  xMax: incoming.xMax,
-                  yMin: incoming.yMin,
-                  yMax: incoming.yMax,
-                });
-              }
-            }
-          }
-
-          // Sync title if provided and newer
-          if (typeof m['worksheetTitle'] === 'string') {
-            const incomingUpdatedAt =
-              typeof m['worksheetUpdatedAt'] === 'number' ? m['worksheetUpdatedAt'] : 0;
-            if (incomingUpdatedAt >= localStore.worksheet.updatedAt) {
-              localStore.setTitle(m['worksheetTitle'] as string);
-            }
-          }
+          // LWW merge per cell on updatedAt; cells are validated and written
+          // verbatim (remote timestamps kept) without re-broadcasting.
+          const title = m['worksheetTitle'];
+          const updatedAt = m['worksheetUpdatedAt'];
+          withRemoteOrigin(() =>
+            useWorksheetStore.getState().applyRemoteCells(changedCells, {
+              ...(typeof title === 'string' ? { title } : {}),
+              ...(typeof updatedAt === 'number' ? { updatedAt } : {}),
+            }),
+          );
           break;
         }
 
@@ -478,7 +451,7 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
    */
   const openPollingFallback = useCallback(
     (_sessionId: string) => {
-      if (sseClient) return;
+      if (getSseClient()) return;
       const worksheetId = useWorksheetStore.getState().worksheetId;
       if (!worksheetId) return;
       startPolling(worksheetId);
@@ -492,6 +465,7 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
 
   const connectSSE = useCallback(
     (worksheetId: string) => {
+      const sseClient = getSseClient();
       if (!sseClient) return;
 
       // Dispose previous subscription if any
@@ -583,8 +557,28 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
   // Session lifecycle
   // ---------------------------------------------------------------------------
 
+  /**
+   * Releases every transport and timer this hook owns: the BroadcastChannel,
+   * the SSE subscription, the polling interval and the heartbeat/prune
+   * intervals. Idempotent; start, join, stop and unmount all route through it,
+   * so re-entry never stacks a second channel or interval.
+   */
+  const teardown = useCallback(() => {
+    channelRef.current?.close();
+    channelRef.current = null;
+    sseDisposeRef.current?.();
+    sseDisposeRef.current = null;
+    sseLiveRef.current = false;
+    if (heartbeatTimerRef.current) clearInterval(heartbeatTimerRef.current);
+    heartbeatTimerRef.current = null;
+    if (pruneTimerRef.current) clearInterval(pruneTimerRef.current);
+    pruneTimerRef.current = null;
+    stopPolling();
+  }, [stopPolling]);
+
   const startCollab = useCallback(
     (sessionId: string) => {
+      teardown();
       isHostRef.current = true;
       actions.startSession(sessionId, 'broadcastchannel');
 
@@ -625,7 +619,15 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
         PRUNE_INTERVAL_MS,
       );
     },
-    [actions, openBroadcastChannel, connectSSE, openPollingFallback, dispatch, sendHeartbeat],
+    [
+      actions,
+      teardown,
+      openBroadcastChannel,
+      connectSSE,
+      openPollingFallback,
+      dispatch,
+      sendHeartbeat,
+    ],
   );
 
   const stopCollab = useCallback(
@@ -639,23 +641,13 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
       };
       dispatch(leaveMsg);
 
-      // Tear down transports
-      channelRef.current?.close();
-      channelRef.current = null;
-      sseDisposeRef.current?.();
-      sseDisposeRef.current = null;
-      sseLiveRef.current = false;
-
-      // Clear timers
-      if (heartbeatTimerRef.current) clearInterval(heartbeatTimerRef.current);
-      if (pruneTimerRef.current) clearInterval(pruneTimerRef.current);
-      stopPolling();
+      teardown();
       lastRemoteUpdatedAtRef.current = 0;
 
       isHostRef.current = false;
       actions.endSession();
     },
-    [dispatch, actions, stopPolling],
+    [dispatch, actions, teardown],
   );
 
   // ---------------------------------------------------------------------------
@@ -664,6 +656,7 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
 
   const joinSession = useCallback(
     (sessionId: string) => {
+      teardown();
       isHostRef.current = false;
       actions.startSession(sessionId, 'broadcastchannel');
 
@@ -701,30 +694,22 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
         PRUNE_INTERVAL_MS,
       );
     },
-    [actions, openBroadcastChannel, connectSSE, openPollingFallback, dispatch, sendHeartbeat],
+    [
+      actions,
+      teardown,
+      openBroadcastChannel,
+      connectSSE,
+      openPollingFallback,
+      dispatch,
+      sendHeartbeat,
+    ],
   );
 
   // ---------------------------------------------------------------------------
   // Auto-cleanup on unmount
   // ---------------------------------------------------------------------------
 
-  useEffect(() => {
-    return () => {
-      // Cleanup on component unmount without explicit stopCollab call
-      channelRef.current?.close();
-      channelRef.current = null;
-      sseDisposeRef.current?.();
-      sseDisposeRef.current = null;
-      sseLiveRef.current = false;
-      if (heartbeatTimerRef.current) clearInterval(heartbeatTimerRef.current);
-      if (pruneTimerRef.current) clearInterval(pruneTimerRef.current);
-      if (pollTimerRef.current) {
-        clearInterval(pollTimerRef.current);
-        pollTimerRef.current = null;
-      }
-      pollWorksheetIdRef.current = null;
-    };
-  }, []);
+  useEffect(() => teardown, [teardown]);
 
   // ---------------------------------------------------------------------------
   // Subscribe to worksheet store changes and broadcast patches
@@ -739,14 +724,18 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
     let prevTitle = useWorksheetStore.getState().worksheet.title;
 
     const unsub = useWorksheetStore.subscribe((state) => {
-      const session = useCollabStore.getState().session;
-      if (session?.status !== 'live') return;
-
       const newCells = state.worksheet.cells;
       const newTitle = state.worksheet.title;
+      const previousCells = prevCells;
+      const previousTitle = prevTitle;
+      prevCells = newCells;
+      prevTitle = newTitle;
+
+      const session = useCollabStore.getState().session;
+      if (session?.status !== 'live' || applyingRemote) return;
 
       // Compute changed cells (by updatedAt or new IDs)
-      const prevMap = new Map(prevCells.map((c) => [c.id, c]));
+      const prevMap = new Map(previousCells.map((c) => [c.id, c]));
       const changed: WorksheetCell[] = [];
       for (const cell of newCells) {
         const prev = prevMap.get(cell.id);
@@ -755,14 +744,11 @@ export function useWorksheetCollab(worksheetSessionId: string | null) {
         }
       }
 
-      const titleChanged = newTitle !== prevTitle;
+      const titleChanged = newTitle !== previousTitle;
 
       if (changed.length > 0 || titleChanged) {
         broadcastPatch(changed, sessionId, newTitle, state.worksheet.updatedAt);
       }
-
-      prevCells = newCells;
-      prevTitle = newTitle;
     });
 
     return unsub;

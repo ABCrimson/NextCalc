@@ -1,19 +1,15 @@
 import { resolve } from 'node:path';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 /**
- * Vitest 5 Configuration
+ * Vitest configuration for @nextcalc/web.
  *
- * Notable features:
- * - Improved browser mode
- * - Better TypeScript integration
- * - Enhanced coverage reporting
- * - Workspace support improvements
+ * Vitest runs on Vite 7, whose transform is esbuild, so JSX is compiled with
+ * the automatic runtime here (tsconfig keeps `jsx: preserve` for Next.js).
  *
  * @see https://vitest.dev/config/
  */
 export default defineConfig({
-  plugins: [],
   esbuild: {
     jsx: 'automatic',
   },
@@ -25,9 +21,9 @@ export default defineConfig({
     // Setup files
     setupFiles: ['./vitest.setup.ts'],
 
-    // IMPORTANT: Exclude e2e tests (Playwright) from Vitest
-    // Playwright tests use different APIs and should be run separately
-    exclude: ['node_modules/**', 'dist/**', 'e2e/**', '**/*.e2e.{ts,tsx}'],
+    // Keep Vitest's default excludes and add the Playwright suites (run by
+    // `playwright test`, not Vitest) and build output.
+    exclude: [...configDefaults.exclude, 'dist/**', '.next/**', 'e2e/**', '**/*.e2e.{ts,tsx}'],
 
     // Include patterns for unit and integration tests
     include: ['**/*.test.{ts,tsx}'],
@@ -70,11 +66,12 @@ export default defineConfig({
     testTimeout: 10000,
   },
   resolve: {
+    // Mirrors tsconfig `paths` "@/*". The other tsconfig paths are not mirrored:
+    // @nextcalc/math-engine and @nextcalc/plot-engine point at built dist, and
+    // @nextcalc/types is imported only as types. Vitest resolves workspace
+    // packages to their source through their package.json `exports`.
     alias: {
       '@': resolve(import.meta.dirname, './'),
-      '@/components': resolve(import.meta.dirname, './components'),
-      '@/lib': resolve(import.meta.dirname, './lib'),
-      '@/app': resolve(import.meta.dirname, './app'),
     },
   },
 });

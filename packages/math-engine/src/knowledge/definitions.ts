@@ -1,21 +1,77 @@
 /**
  * Mathematical Definitions Database
  *
- * Comprehensive collection of mathematical definitions organized by topic.
+ * Core mathematical definitions organized by topic.
  * Each definition includes:
  * - Formal definition
  * - Intuitive explanation
  * - Examples
- * - Related concepts
- * - Prerequisites
+ * - Related definitions and prerequisite definitions (ids that resolve in this database)
+ * - Further concepts not covered here (free-text `seeAlso`)
  */
+
+/**
+ * Ids of every entry in {@link DEFINITIONS}; `related` and `prerequisites` are typed
+ * against this list, so a link to a missing definition does not compile.
+ */
+export const DEFINITION_IDS = [
+  'polynomial',
+  'function',
+  'derivative',
+  'integral',
+  'limit',
+  'vector-space',
+  'matrix',
+  'group',
+  'ring',
+  'prime-number',
+  'modular-arithmetic',
+  'topological-space',
+  'continuous-function',
+  'ordinary-differential-equation',
+  'partial-derivative',
+  'gradient',
+  'taylor-series',
+  'chain-rule',
+  'implicit-differentiation',
+  'eigenvalue',
+  'determinant',
+  'basis',
+  'orthogonality',
+  'quadratic-formula',
+  'logarithm',
+  'binomial-theorem',
+  'gcd',
+  'fermats-little-theorem',
+  'chinese-remainder-theorem',
+  'probability',
+  'expected-value',
+  'variance',
+  'normal-distribution',
+  'bayes-theorem',
+  'set',
+  'cardinality',
+  'implication',
+  'quantifiers',
+  'pythagorean-theorem',
+  'circle',
+  'combinatorics',
+  'graph-theory',
+  'recursion',
+  'manifold',
+  'hilbert-space',
+  'fourier-transform',
+] as const;
+
+/** Id of an entry in {@link DEFINITIONS} */
+export type DefinitionId = (typeof DEFINITION_IDS)[number];
 
 /**
  * Mathematical definition
  */
 export interface Definition {
   /** Unique identifier */
-  readonly id: string;
+  readonly id: DefinitionId;
   /** Term being defined */
   readonly term: string;
   /** Topic category */
@@ -30,10 +86,12 @@ export interface Definition {
   readonly latex?: string;
   /** Example usage */
   readonly examples: ReadonlyArray<string>;
-  /** Related concepts */
-  readonly related: ReadonlyArray<string>;
-  /** Prerequisites */
-  readonly prerequisites: ReadonlyArray<string>;
+  /** Related definitions in this database */
+  readonly related: ReadonlyArray<DefinitionId>;
+  /** Definitions in this database to learn first */
+  readonly prerequisites: ReadonlyArray<DefinitionId>;
+  /** Further related concepts that have no entry here, as display text */
+  readonly seeAlso: ReadonlyArray<string>;
   /** Difficulty level (1-5) */
   readonly difficulty: number;
 }
@@ -79,8 +137,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: 'P(x) = aₙxⁿ + aₙ₋₁xⁿ⁻¹ + ... + a₁x + a₀',
     latex: 'P(x) = a_n x^n + a_{n-1} x^{n-1} + \\ldots + a_1 x + a_0',
     examples: ['x² + 2x + 1', '3x³ - 5x + 7', '2'],
-    related: ['degree', 'coefficient', 'root', 'factorization'],
-    prerequisites: ['variable', 'exponent'],
+    related: [],
+    prerequisites: [],
+    seeAlso: ['degree', 'coefficient', 'root', 'factorization', 'variable', 'exponent'],
     difficulty: 2,
   },
   {
@@ -94,8 +153,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: 'f: A → B, or y = f(x)',
     latex: 'f: A \\to B',
     examples: ['f(x) = x²', 'f(x) = 2x + 3', 'f(x) = sin(x)'],
-    related: ['domain', 'range', 'composition', 'inverse'],
+    related: [],
     prerequisites: ['set'],
+    seeAlso: ['domain', 'range', 'composition', 'inverse'],
     difficulty: 2,
   },
 
@@ -111,8 +171,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: "f'(x), dy/dx, df/dx",
     latex: "f'(x) = \\lim_{h \\to 0} \\frac{f(x+h) - f(x)}{h}",
     examples: ['d/dx(x²) = 2x', 'd/dx(sin x) = cos x', 'd/dx(eˣ) = eˣ'],
-    related: ['limit', 'tangent line', 'rate of change', 'integral'],
+    related: ['limit', 'integral'],
     prerequisites: ['function', 'limit'],
+    seeAlso: ['tangent line', 'rate of change'],
     difficulty: 3,
   },
   {
@@ -126,8 +187,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: '∫f(x)dx, ∫ₐᵇ f(x)dx',
     latex: '\\int f(x)\\,dx, \\quad \\int_a^b f(x)\\,dx',
     examples: ['∫x dx = x²/2 + C', '∫₀¹ x² dx = 1/3', '∫eˣ dx = eˣ + C'],
-    related: ['antiderivative', 'fundamental theorem', 'area', 'Riemann sum'],
+    related: [],
     prerequisites: ['function', 'limit', 'derivative'],
+    seeAlso: ['antiderivative', 'fundamental theorem of calculus', 'area', 'Riemann sum'],
     difficulty: 3,
   },
   {
@@ -141,8 +203,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: 'lim(x→a) f(x) = L',
     latex: '\\lim_{x \\to a} f(x) = L',
     examples: ['lim(x→0) sin(x)/x = 1', 'lim(x→∞) 1/x = 0', 'lim(x→2) x² = 4'],
-    related: ['continuity', 'derivative', 'epsilon-delta'],
+    related: ['continuous-function', 'derivative'],
     prerequisites: ['function'],
+    seeAlso: ['epsilon-delta'],
     difficulty: 3,
   },
 
@@ -161,8 +224,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       'polynomials of degree ≤ n',
       'continuous functions',
     ],
-    related: ['basis', 'dimension', 'linear transformation', 'subspace'],
-    prerequisites: ['set', 'field'],
+    related: ['basis'],
+    prerequisites: ['set'],
+    seeAlso: ['dimension', 'linear transformation', 'subspace', 'field'],
     difficulty: 4,
   },
   {
@@ -176,8 +240,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: 'A = [aᵢⱼ], where i is row and j is column',
     latex: 'A = \\begin{bmatrix} a_{11} & a_{12} \\\\ a_{21} & a_{22} \\end{bmatrix}',
     examples: ['[1 2; 3 4]', 'identity matrix I', 'zero matrix'],
-    related: ['determinant', 'inverse', 'eigenvalue', 'linear transformation'],
+    related: ['determinant', 'eigenvalue'],
     prerequisites: [],
+    seeAlso: ['inverse', 'linear transformation'],
     difficulty: 2,
   },
 
@@ -196,8 +261,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       '(ℝ*, ×) - non-zero reals under multiplication',
       'symmetry groups',
     ],
-    related: ['subgroup', 'homomorphism', 'coset', 'quotient group'],
-    prerequisites: ['set', 'binary operation'],
+    related: [],
+    prerequisites: ['set'],
+    seeAlso: ['subgroup', 'homomorphism', 'coset', 'quotient group', 'binary operation'],
     difficulty: 4,
   },
   {
@@ -214,8 +280,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       'ℤ[x] - polynomials with integer coefficients',
       'M₂(ℝ) - 2×2 real matrices',
     ],
-    related: ['field', 'ideal', 'homomorphism', 'integral domain'],
+    related: [],
     prerequisites: ['group'],
+    seeAlso: ['field', 'ideal', 'homomorphism', 'integral domain'],
     difficulty: 4,
   },
 
@@ -230,8 +297,15 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       'A prime number is a number that can only be divided evenly by 1 and itself. They\'re like the "atoms" of numbers - building blocks for all other numbers.',
     notation: 'p ∈ ℙ',
     examples: ['2, 3, 5, 7, 11, 13, 17, 19, 23, 29'],
-    related: ['composite number', 'fundamental theorem of arithmetic', 'primality testing'],
-    prerequisites: ['natural number', 'divisibility'],
+    related: [],
+    prerequisites: [],
+    seeAlso: [
+      'composite number',
+      'fundamental theorem of arithmetic',
+      'primality testing',
+      'natural number',
+      'divisibility',
+    ],
     difficulty: 1,
   },
   {
@@ -244,8 +318,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: 'a ≡ b (mod n)',
     latex: 'a \\equiv b \\pmod{n}',
     examples: ['13 ≡ 1 (mod 12)', '27 ≡ 2 (mod 5)', '100 ≡ 0 (mod 10)'],
-    related: ['congruence', 'residue class', 'Chinese remainder theorem'],
-    prerequisites: ['integer', 'divisibility'],
+    related: ['chinese-remainder-theorem'],
+    prerequisites: [],
+    seeAlso: ['congruence', 'residue class', 'integer', 'divisibility'],
     difficulty: 2,
   },
 
@@ -260,8 +335,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       'A topological space is a set with a notion of "nearness" or "continuity" without necessarily having distances. It\'s the foundation for studying continuous functions and geometric properties.',
     notation: '(X, τ)',
     examples: ['ℝⁿ with standard topology', 'discrete topology', 'trivial topology'],
-    related: ['open set', 'closed set', 'continuous function', 'homeomorphism'],
+    related: ['continuous-function'],
     prerequisites: ['set'],
+    seeAlso: ['open set', 'closed set', 'homeomorphism'],
     difficulty: 5,
   },
 
@@ -280,8 +356,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       'f(x) = |x| is continuous everywhere',
       'f(x) = 1/x is continuous except at 0',
     ],
-    related: ['limit', 'uniform continuity', 'intermediate value theorem'],
+    related: ['limit'],
     prerequisites: ['function', 'limit'],
+    seeAlso: ['uniform continuity', 'intermediate value theorem'],
     difficulty: 3,
   },
 
@@ -297,8 +374,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: "F(x, y, y', y'', ..., y⁽ⁿ⁾) = 0",
     latex: "F(x, y, y', y'', \\ldots, y^{(n)}) = 0",
     examples: ["y' = y (exponential growth)", "y'' + y = 0 (harmonic oscillator)", "y' = x² - y"],
-    related: ['initial value problem', 'boundary value problem', 'solution method'],
+    related: [],
     prerequisites: ['derivative', 'function'],
+    seeAlso: ['initial value problem', 'boundary value problem', 'solution method'],
     difficulty: 3,
   },
 
@@ -314,8 +392,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: '∂f/∂x, ∂f/∂y, fₓ, f_x',
     latex: '\\frac{\\partial f}{\\partial x}',
     examples: ['∂/∂x(x²y) = 2xy', '∂/∂y(x²y) = x²', '∂/∂x(sin(xy)) = y cos(xy)'],
-    related: ['gradient', 'directional derivative', 'chain rule'],
-    prerequisites: ['derivative', 'multivariable function'],
+    related: ['gradient', 'chain-rule'],
+    prerequisites: ['derivative'],
+    seeAlso: ['directional derivative', 'multivariable function'],
     difficulty: 3,
   },
   {
@@ -330,8 +409,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     latex:
       '\\nabla f = \\left(\\frac{\\partial f}{\\partial x}, \\frac{\\partial f}{\\partial y}, \\frac{\\partial f}{\\partial z}\\right)',
     examples: ['∇(x²+y²) = (2x, 2y)', '∇(xyz) = (yz, xz, xy)'],
-    related: ['partial derivative', 'directional derivative', 'divergence', 'curl'],
-    prerequisites: ['partial derivative', 'vector'],
+    related: ['partial-derivative'],
+    prerequisites: ['partial-derivative'],
+    seeAlso: ['directional derivative', 'divergence', 'curl', 'vector'],
     difficulty: 3,
   },
   {
@@ -349,8 +429,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       'sin(x) = x - x³/3! + x⁵/5! - ...',
       'cos(x) = 1 - x²/2! + x⁴/4! - ...',
     ],
-    related: ['Maclaurin series', 'power series', 'radius of convergence'],
-    prerequisites: ['derivative', 'series', 'factorial'],
+    related: [],
+    prerequisites: ['derivative'],
+    seeAlso: ['Maclaurin series', 'power series', 'radius of convergence', 'series', 'factorial'],
     difficulty: 4,
   },
   {
@@ -368,8 +449,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       'd/dx[(3x+1)⁵] = 5(3x+1)⁴·3',
       'd/dx[e^(x²)] = e^(x²)·2x',
     ],
-    related: ['product rule', 'quotient rule', 'composite function'],
-    prerequisites: ['derivative', 'function composition'],
+    related: [],
+    prerequisites: ['derivative'],
+    seeAlso: ['product rule', 'quotient rule', 'composite function', 'function composition'],
     difficulty: 3,
   },
   {
@@ -384,8 +466,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       'x² + y² = 25 → 2x + 2y(dy/dx) = 0 → dy/dx = -x/y',
       'x³ + y³ = 6xy → dy/dx = (2y - x²)/(y² - 2x)',
     ],
-    related: ['derivative', 'chain rule', 'related rates'],
-    prerequisites: ['derivative', 'chain rule'],
+    related: ['derivative', 'chain-rule'],
+    prerequisites: ['derivative', 'chain-rule'],
+    seeAlso: ['related rates'],
     difficulty: 3,
   },
 
@@ -404,8 +487,16 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       'A = [[2,0],[0,3]] has eigenvalues λ=2,3',
       'A = [[0,-1],[1,0]] has eigenvalues λ=±i',
     ],
-    related: ['eigenvector', 'characteristic polynomial', 'diagonalization', 'spectral theorem'],
-    prerequisites: ['matrix', 'vector', 'linear transformation'],
+    related: [],
+    prerequisites: ['matrix'],
+    seeAlso: [
+      'eigenvector',
+      'characteristic polynomial',
+      'diagonalization',
+      'spectral theorem',
+      'vector',
+      'linear transformation',
+    ],
     difficulty: 4,
   },
   {
@@ -423,8 +514,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       'det([[1,2],[2,4]]) = 0',
       'det([[cos θ, -sin θ],[sin θ, cos θ]]) = 1',
     ],
-    related: ['matrix', 'inverse', 'eigenvalue', 'volume'],
+    related: ['matrix', 'eigenvalue'],
     prerequisites: ['matrix'],
+    seeAlso: ['inverse', 'volume'],
     difficulty: 3,
   },
   {
@@ -439,8 +531,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       'Basis of ℝ²: {(1,1), (1,-1)}',
       'Basis of polynomials degree ≤2: {1, x, x²}',
     ],
-    related: ['dimension', 'span', 'linear independence', 'coordinate system'],
-    prerequisites: ['vector space', 'linear independence', 'span'],
+    related: [],
+    prerequisites: ['vector-space'],
+    seeAlso: ['dimension', 'span', 'linear independence', 'coordinate system'],
     difficulty: 4,
   },
   {
@@ -453,8 +546,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: 'u ⊥ v',
     latex: 'u \\perp v \\iff u \\cdot v = 0',
     examples: ['(1,0) ⊥ (0,1)', '(1,1,0) ⊥ (1,-1,0)', '(2,3) ⊥ (-3,2)'],
-    related: ['dot product', 'inner product', 'orthonormal basis', 'projection'],
-    prerequisites: ['vector', 'dot product'],
+    related: [],
+    prerequisites: [],
+    seeAlso: ['dot product', 'inner product', 'orthonormal basis', 'projection', 'vector'],
     difficulty: 2,
   },
 
@@ -469,8 +563,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: 'x = (-b ± √(b²-4ac))/(2a)',
     latex: 'x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}',
     examples: ['x²-5x+6=0 → x=(5±√(25-24))/2 → x=2,3', 'x²+2x+5=0 → no real solutions (b²-4ac<0)'],
-    related: ['discriminant', 'roots', 'completing the square', 'parabola'],
-    prerequisites: ['polynomial', 'square root'],
+    related: [],
+    prerequisites: ['polynomial'],
+    seeAlso: ['discriminant', 'roots', 'completing the square', 'parabola', 'square root'],
     difficulty: 2,
   },
   {
@@ -484,8 +579,15 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: 'log(x), ln(x), logₐ(x)',
     latex: '\\log_a(x) = y \\iff a^y = x',
     examples: ['log₁₀(100) = 2', 'ln(e³) = 3', 'log₂(8) = 3'],
-    related: ['exponent', 'natural log', 'logarithmic scale', 'exponential function'],
-    prerequisites: ['exponentiation'],
+    related: [],
+    prerequisites: [],
+    seeAlso: [
+      'exponent',
+      'natural log',
+      'logarithmic scale',
+      'exponential function',
+      'exponentiation',
+    ],
     difficulty: 2,
   },
   {
@@ -499,8 +601,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: '(x+y)ⁿ = Σ C(n,k)xⁿ⁻ᵏyᵏ',
     latex: '(x+y)^n = \\sum_{k=0}^{n} \\binom{n}{k} x^{n-k} y^k',
     examples: ['(x+y)² = x² + 2xy + y²', '(x+y)³ = x³ + 3x²y + 3xy² + y³'],
-    related: ['binomial coefficient', "Pascal's triangle", 'combinatorics'],
-    prerequisites: ['factorial', 'summation'],
+    related: ['combinatorics'],
+    prerequisites: [],
+    seeAlso: ['binomial coefficient', "Pascal's triangle", 'factorial', 'summation'],
     difficulty: 3,
   },
 
@@ -515,8 +618,16 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       'The GCD is the biggest number that divides evenly into both numbers. Like finding the largest block size that can measure two different lengths.',
     notation: 'gcd(a,b), (a,b)',
     examples: ['gcd(12,18) = 6', 'gcd(7,11) = 1 (coprime)', 'gcd(24,36) = 12'],
-    related: ['lcm', 'Euclidean algorithm', 'coprime', "Bezout's identity"],
-    prerequisites: ['divisibility', 'integer'],
+    related: [],
+    prerequisites: [],
+    seeAlso: [
+      'lcm',
+      'Euclidean algorithm',
+      'coprime',
+      "Bezout's identity",
+      'divisibility',
+      'integer',
+    ],
     difficulty: 2,
   },
   {
@@ -529,8 +640,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: 'aᵖ⁻¹ ≡ 1 (mod p)',
     latex: 'a^{p-1} \\equiv 1 \\pmod{p}',
     examples: ['2⁶ ≡ 1 (mod 7)', '3⁴ ≡ 1 (mod 5)', '5¹⁰ ≡ 1 (mod 11)'],
-    related: ['modular arithmetic', 'prime number', "Euler's theorem", 'RSA encryption'],
-    prerequisites: ['modular arithmetic', 'prime number'],
+    related: ['modular-arithmetic', 'prime-number'],
+    prerequisites: ['modular-arithmetic', 'prime-number'],
+    seeAlso: ["Euler's theorem", 'RSA encryption'],
     difficulty: 4,
   },
   {
@@ -544,8 +656,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: 'x ≡ aᵢ (mod nᵢ) for i=1,...,k',
     latex: 'x \\equiv a_i \\pmod{n_i}',
     examples: ['x ≡ 2 (mod 3) and x ≡ 3 (mod 5) → x ≡ 8 (mod 15)'],
-    related: ['modular arithmetic', 'coprime', 'system of equations'],
-    prerequisites: ['modular arithmetic', 'gcd'],
+    related: ['modular-arithmetic'],
+    prerequisites: ['modular-arithmetic', 'gcd'],
+    seeAlso: ['coprime', 'system of equations'],
     difficulty: 4,
   },
 
@@ -565,8 +678,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       'P(rolling 6) = 1/6',
       'P(rain or sun) = P(rain) + P(sun) if mutually exclusive',
     ],
-    related: ['sample space', 'event', 'conditional probability', 'independence'],
-    prerequisites: ['set theory'],
+    related: [],
+    prerequisites: ['set'],
+    seeAlso: ['sample space', 'event', 'conditional probability', 'independence'],
     difficulty: 2,
   },
   {
@@ -580,8 +694,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: 'E[X], μ, ⟨X⟩',
     latex: 'E[X] = \\sum_x x \\cdot P(X=x)',
     examples: ['E[fair die] = (1+2+3+4+5+6)/6 = 3.5', 'E[coin flip: heads=1, tails=0] = 0.5'],
-    related: ['variance', 'mean', 'random variable', 'linearity of expectation'],
-    prerequisites: ['probability', 'weighted average'],
+    related: ['variance'],
+    prerequisites: ['probability'],
+    seeAlso: ['mean', 'random variable', 'linearity of expectation', 'weighted average'],
     difficulty: 3,
   },
   {
@@ -594,8 +709,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: 'Var(X), σ², s²',
     latex: '\\text{Var}(X) = E[(X-\\mu)^2] = E[X^2] - (E[X])^2',
     examples: ['Var([1,2,3,4,5]) = 2', 'Var([constant]) = 0'],
-    related: ['standard deviation', 'expected value', 'covariance'],
-    prerequisites: ['expected value', 'mean'],
+    related: ['expected-value'],
+    prerequisites: ['expected-value'],
+    seeAlso: ['standard deviation', 'covariance', 'mean'],
     difficulty: 3,
   },
   {
@@ -613,8 +729,16 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       'IQ scores: N(100,15²)',
       'Heights: approximately N(170cm, σ²)',
     ],
-    related: ['central limit theorem', 'standard deviation', 'z-score', 'Gaussian'],
-    prerequisites: ['probability distribution', 'mean', 'variance'],
+    related: [],
+    prerequisites: ['variance'],
+    seeAlso: [
+      'central limit theorem',
+      'standard deviation',
+      'z-score',
+      'Gaussian',
+      'probability distribution',
+      'mean',
+    ],
     difficulty: 3,
   },
   {
@@ -627,8 +751,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: 'P(A|B) = P(B|A)P(A)/P(B)',
     latex: 'P(A|B) = \\frac{P(B|A)P(A)}{P(B)}',
     examples: ['Medical diagnosis', 'Spam filtering', 'Weather prediction'],
-    related: ['conditional probability', 'posterior probability', 'prior probability'],
-    prerequisites: ['probability', 'conditional probability'],
+    related: [],
+    prerequisites: ['probability'],
+    seeAlso: ['conditional probability', 'posterior probability', 'prior probability'],
     difficulty: 3,
   },
 
@@ -642,8 +767,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       "A set is like a bag of objects where order doesn't matter and duplicates are ignored. {1,2,3} is the same as {3,2,1}.",
     notation: '{a, b, c}, A, B, S',
     examples: ['{1, 2, 3}', 'ℕ = {0, 1, 2, 3, ...}', '∅ (empty set)', '{x | x > 0} (set builder)'],
-    related: ['element', 'subset', 'union', 'intersection', 'cardinality'],
+    related: ['cardinality'],
     prerequisites: [],
+    seeAlso: ['element', 'subset', 'union', 'intersection'],
     difficulty: 1,
   },
   {
@@ -659,8 +785,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       '|ℕ| = ℵ₀ (countably infinite)',
       '|ℝ| = 2^ℵ₀ (uncountably infinite)',
     ],
-    related: ['countable', 'uncountable', 'bijection', "Cantor's theorem"],
+    related: [],
     prerequisites: ['set'],
+    seeAlso: ['countable', 'uncountable', 'bijection', "Cantor's theorem"],
     difficulty: 2,
   },
   {
@@ -674,8 +801,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: 'P → Q, P ⇒ Q',
     latex: 'P \\rightarrow Q \\equiv \\neg P \\vee Q',
     examples: ['"If it rains, the ground is wet"', '"x>0 → x²>0"', 'Contrapositive: ¬Q → ¬P'],
-    related: ['contrapositive', 'converse', 'biconditional', 'logical equivalence'],
-    prerequisites: ['proposition'],
+    related: [],
+    prerequisites: [],
+    seeAlso: ['contrapositive', 'converse', 'biconditional', 'logical equivalence', 'proposition'],
     difficulty: 2,
   },
   {
@@ -689,8 +817,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: '∀x, ∃x, ∀x∈S, ∃!x (unique existence)',
     latex: '\\forall x \\in S, \\exists x \\in S',
     examples: ['∀x∈ℝ: x² ≥ 0', '∃x∈ℚ: x² = 2 (false)', '∀ε>0 ∃δ>0 ... (epsilon-delta)'],
-    related: ['predicate logic', 'domain', 'negation of quantifiers'],
-    prerequisites: ['proposition', 'set'],
+    related: [],
+    prerequisites: ['set'],
+    seeAlso: ['predicate logic', 'domain', 'negation of quantifiers', 'proposition'],
     difficulty: 3,
   },
 
@@ -705,8 +834,16 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     notation: 'a² + b² = c²',
     latex: 'a^2 + b^2 = c^2',
     examples: ['3² + 4² = 5²', '5² + 12² = 13²', 'Distance formula comes from this'],
-    related: ['right triangle', 'distance formula', 'law of cosines', 'Euclidean geometry'],
-    prerequisites: ['triangle', 'right angle'],
+    related: [],
+    prerequisites: [],
+    seeAlso: [
+      'right triangle',
+      'distance formula',
+      'law of cosines',
+      'Euclidean geometry',
+      'triangle',
+      'right angle',
+    ],
     difficulty: 1,
   },
   {
@@ -723,8 +860,18 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       '(x-3)² + (y+2)² = 25',
       'Area = πr², Circumference = 2πr',
     ],
-    related: ['radius', 'diameter', 'circumference', 'arc', 'chord', 'tangent'],
-    prerequisites: ['distance', 'plane'],
+    related: [],
+    prerequisites: [],
+    seeAlso: [
+      'radius',
+      'diameter',
+      'circumference',
+      'arc',
+      'chord',
+      'tangent',
+      'distance',
+      'plane',
+    ],
     difficulty: 1,
   },
 
@@ -742,8 +889,15 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       'Combinations: C(n,k) = n!/(k!(n-k)!)',
       'Counting subsets: 2ⁿ',
     ],
-    related: ['permutation', 'combination', 'binomial coefficient', 'counting principle'],
-    prerequisites: ['set', 'factorial'],
+    related: [],
+    prerequisites: ['set'],
+    seeAlso: [
+      'permutation',
+      'combination',
+      'binomial coefficient',
+      'counting principle',
+      'factorial',
+    ],
     difficulty: 2,
   },
   {
@@ -756,8 +910,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       'A graph represents connections between objects. Like a social network where people are vertices and friendships are edges.',
     notation: 'G = (V,E)',
     examples: ['Social networks', 'Road maps', 'Computer networks', 'Family trees'],
-    related: ['vertex', 'edge', 'path', 'cycle', 'connected graph', 'tree'],
+    related: [],
     prerequisites: ['set'],
+    seeAlso: ['vertex', 'edge', 'path', 'cycle', 'connected graph', 'tree'],
     difficulty: 2,
   },
   {
@@ -774,8 +929,15 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       'Factorial: n! = n × (n-1)!',
       'Tower of Hanoi',
     ],
-    related: ['induction', 'recurrence relation', 'dynamic programming', 'divide and conquer'],
-    prerequisites: ['sequence', 'function'],
+    related: [],
+    prerequisites: ['function'],
+    seeAlso: [
+      'induction',
+      'recurrence relation',
+      'dynamic programming',
+      'divide and conquer',
+      'sequence',
+    ],
     difficulty: 3,
   },
 
@@ -789,8 +951,9 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
     intuitive:
       "A manifold is a shape that looks flat when you zoom in close enough. Earth's surface is a 2D manifold - locally flat but globally curved.",
     examples: ['Circle (1D manifold)', 'Sphere (2D manifold)', 'Torus (2D manifold)', 'ℝⁿ'],
-    related: ['topology', 'differential geometry', 'tangent space', 'chart'],
-    prerequisites: ['topological space', 'Euclidean space'],
+    related: ['topological-space'],
+    prerequisites: ['topological-space'],
+    seeAlso: ['differential geometry', 'tangent space', 'chart', 'Euclidean space'],
     difficulty: 5,
   },
   {
@@ -806,8 +969,16 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       'L²[0,1] (square-integrable functions)',
       'ℓ² (square-summable sequences)',
     ],
-    related: ['inner product space', 'Banach space', 'orthonormal basis', 'quantum mechanics'],
-    prerequisites: ['vector space', 'inner product', 'completeness'],
+    related: [],
+    prerequisites: ['vector-space'],
+    seeAlso: [
+      'inner product space',
+      'Banach space',
+      'orthonormal basis',
+      'quantum mechanics',
+      'inner product',
+      'completeness',
+    ],
     difficulty: 5,
   },
   {
@@ -824,8 +995,16 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
       'Image compression (JPEG)',
       'Solving differential equations',
     ],
-    related: ['Fourier series', 'frequency domain', 'convolution', 'inverse transform'],
-    prerequisites: ['complex numbers', 'integration', 'exponential function'],
+    related: [],
+    prerequisites: ['integral'],
+    seeAlso: [
+      'Fourier series',
+      'frequency domain',
+      'convolution',
+      'inverse transform',
+      'complex numbers',
+      'exponential function',
+    ],
     difficulty: 4,
   },
 ];
@@ -880,7 +1059,7 @@ export function getRelatedDefinitions(id: string): ReadonlyArray<Definition> {
   const def = getDefinition(id);
   if (!def) return [];
 
-  return DEFINITIONS.filter((d) => def.related.includes(d.id) || d.related.includes(id));
+  return DEFINITIONS.filter((d) => def.related.includes(d.id) || d.related.includes(def.id));
 }
 
 /**

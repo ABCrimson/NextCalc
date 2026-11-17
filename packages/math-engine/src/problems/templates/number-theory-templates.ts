@@ -3,12 +3,11 @@
  *
  * Templates for generating number theory problems:
  * - Prime factorization
- * - GCD/LCM
+ * - GCD
  * - Modular arithmetic
- * - Diophantine equations
  */
 
-import { gcd } from '../../number-theory';
+import { gcd, trialDivision } from '../../number-theory';
 import { createTemplate, narrow, type ProblemTemplate } from './template-engine';
 
 /**
@@ -23,13 +22,13 @@ export const primeFactorizationTemplate = createTemplate({
   parameters: [{ name: 'n', type: 'integer', min: 12, max: 100 }],
   solution: (params) => {
     const { n } = narrow<{ n: number }>(params);
-    const factors = primeFactorize(n);
+    const factors = [...trialDivision(n).factors].toSorted(([p], [q]) => p - q);
 
     return {
       answer: factors.map(([p, e]) => (e > 1 ? `${p}^${e}` : `${p}`)).join(' \\cdot '),
       steps: [
         {
-          description: 'Factor {{n}} into primes',
+          description: `Factor ${n} into primes`,
           expression: factors.map(([p, e]) => (e > 1 ? `${p}^${e}` : `${p}`)).join(' \\cdot '),
         },
       ],
@@ -121,32 +120,6 @@ export const modularArithmeticTemplate = createTemplate({
     return { kind: 'number', value: a % m };
   },
 });
-
-/**
- * Helper: Prime factorization
- */
-function primeFactorize(n: number): [number, number][] {
-  const factors: [number, number][] = [];
-  let d = 2;
-
-  while (d * d <= n) {
-    let count = 0;
-    while (n % d === 0) {
-      count++;
-      n /= d;
-    }
-    if (count > 0) {
-      factors.push([d, count]);
-    }
-    d++;
-  }
-
-  if (n > 1) {
-    factors.push([n, 1]);
-  }
-
-  return factors;
-}
 
 /**
  * Export all number theory templates

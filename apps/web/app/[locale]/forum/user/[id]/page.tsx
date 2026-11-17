@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
+import { prisma } from '@/lib/prisma';
 import { UserProfileClient } from './user-profile-client';
 
 /**
@@ -22,10 +24,14 @@ export async function generateMetadata({
 /**
  * User Profile Page
  *
- * Server component that awaits params and passes the resolved id
- * to the client component.
+ * Server component that awaits params, responds 404 for an unknown user, and
+ * passes the resolved id to the client component.
  */
 export default async function UserProfilePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const user = await prisma.user.findUnique({ where: { id }, select: { id: true } });
+  if (!user) {
+    notFound();
+  }
   return <UserProfileClient id={id} />;
 }

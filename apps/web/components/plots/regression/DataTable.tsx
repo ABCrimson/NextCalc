@@ -111,6 +111,7 @@ export function DataTable({ columns, rows, onChange, className }: DataTableProps
   };
 
   const removeRow = (index: number) => {
+    setEditing(null);
     onChange({ columns, rows: rows.filter((_, i) => i !== index) });
   };
 
@@ -180,7 +181,7 @@ export function DataTable({ columns, rows, onChange, className }: DataTableProps
           <thead>
             <tr>
               {columns.map((name, ci) => (
-                <th key={`col-${ci}-${columns.length}`} scope="col" className="p-0">
+                <th key={`col-${ci}`} scope="col" className="p-0">
                   <Input
                     value={name}
                     onChange={(e) => renameColumn(ci, e.target.value)}

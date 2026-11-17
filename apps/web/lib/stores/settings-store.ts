@@ -3,11 +3,12 @@
  *
  * Zustand store for user preferences that need to be reactive across
  * components (e.g. the calculator display reads `thousandsSeparator` to format
- * results). Persisted to localStorage under "nextcalc-user-settings".
+ * results). Persisted to localStorage under "nextcalc-user-settings-store".
  *
- * Settings that are display-only (username, theme) remain in the settings
- * page's local state. This store is for preferences consumed by other
- * components at render time.
+ * The theme lives in `localStorage.theme` (shared with ThemeToggle), and the
+ * calculator's angle and compute modes live in the calculator store. This
+ * store is for the remaining preferences consumed by other components at
+ * render time.
  */
 
 import { create } from 'zustand';
@@ -66,54 +67,71 @@ export const useSetThousandsSeparator = (): ((enabled: boolean) => void) =>
 // Formatting utility
 // ---------------------------------------------------------------------------
 
+/** A plain decimal literal: optional minus, digits, optional fraction. */
+const DECIMAL_LITERAL = /^-?\d+(\.\d+)?$/;
+
+/** Narrows a string to the decimal-literal form `Intl.NumberFormat#format` reads exactly. */
+function isDecimalLiteral(value: string): value is `${number}` {
+  return DECIMAL_LITERAL.test(value);
+}
+
+const DEFAULT_GROUPING_LOCALE = 'en-US';
+
+const groupingFormatters = new Map<string, Intl.NumberFormat>();
+
+/** One grouping formatter per locale; building a formatter is the costly part. */
+function groupingFormatter(locale: string): Intl.NumberFormat {
+  let formatter = groupingFormatters.get(locale);
+  if (formatter === undefined) {
+    // 100 is the largest fraction-digit count Intl accepts, so no digit of the
+    // input is rounded away.
+    formatter = new Intl.NumberFormat(locale, { useGrouping: true, maximumFractionDigits: 100 });
+    groupingFormatters.set(locale, formatter);
+  }
+  return formatter;
+}
+
 /**
  * Format a calculator result string with locale-appropriate thousands
  * separators when enabled.
  *
  * Handles:
- * - Plain integers: "1000000" -> "1,000,000"
+ * - Plain integers of any length: "12345678901234567890" -> "12,345,678,901,234,567,890"
  * - Decimals: "1234567.89" -> "1,234,567.89"
  * - Negative numbers: "-1234567" -> "-1,234,567"
- * - Scientific notation: returned as-is (e.g. "1.23e+10")
- * - Non-numeric strings ("Error", "Calculating...", symbolic results): returned as-is
+ * - Finite `number` values
+ * - Scientific notation, Infinity/NaN and any other string (symbolic results,
+ *   expressions): returned as-is
  *
- * Uses `Intl.NumberFormat` for locale-appropriate grouping (commas in en-US,
- * dots in de-DE, spaces in fr-FR, etc.).
+ * Decimal strings go to `Intl.NumberFormat#format` as strings, which formats
+ * them digit for digit (no conversion through a 64-bit float), so bigint and
+ * exact-mode results keep every digit. Grouping follows the locale (commas
+ * in en-US, dots in de-DE, narrow spaces in fr-FR, and so on). Callers pass the
+ * app locale (`useLocale()`); without one the grouping is en-US, the same on the
+ * server and the client, never the browser language.
  */
 export function formatResultWithSeparators(
   value: string | number | null,
   enabled: boolean,
-  locale?: string,
+  locale: string = DEFAULT_GROUPING_LOCALE,
 ): string {
   if (value === null) return '';
   const str = String(value);
 
   if (!enabled) return str;
 
-  // Don't format non-result strings
-  if (str === 'Error' || str === 'Calculating...' || str === '') {
+  let formattable: number | `${number}`;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || /[eE]/.test(str)) return str;
+    formattable = value;
+  } else if (isDecimalLiteral(value)) {
+    formattable = value;
+  } else {
     return str;
   }
 
-  // Don't format if the string contains non-numeric content (symbolic results,
-  // expressions with variables, etc.) but allow leading minus, digits, decimal point.
-  // Also skip scientific notation — Intl.NumberFormat handles it but may lose precision.
-  if (/[eE]/.test(str)) return str;
-
-  // Try to parse as a finite number
-  const num = Number(str);
-  if (!Number.isFinite(num)) return str;
-
-  // Use Intl.NumberFormat for locale-aware grouping.
-  // maximumFractionDigits: 20 preserves decimal precision without truncation.
   try {
-    const resolvedLocale =
-      locale ?? (typeof navigator !== 'undefined' ? navigator.language : 'en-US');
-    const formatter = new Intl.NumberFormat(resolvedLocale, {
-      useGrouping: true,
-      maximumFractionDigits: 20,
-    });
-    return formatter.format(num);
+    return groupingFormatter(locale).format(formattable);
   } catch {
     // If Intl fails for any reason, fall back to the raw string
     return str;

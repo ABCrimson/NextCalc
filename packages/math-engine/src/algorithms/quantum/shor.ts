@@ -15,11 +15,18 @@
  * Space Complexity: O(N)
  */
 
-import { gcd, modPow } from '../../number-theory';
+import { gcd, isPrime, modPow } from '../../number-theory';
 
 // Re-exported: this module's own tests (and algorithms/index.ts) import
 // modPow/gcd directly from here rather than from number-theory.
 export { gcd, modPow };
+
+/**
+ * Largest modulus the classical period finder handles exactly: residues are below n, so the
+ * largest product it forms is (n - 1)², which must not exceed Number.MAX_SAFE_INTEGER
+ * (√(2^53 - 1) ≈ 94,906,265.6).
+ */
+export const MAX_SHOR_N = 94_906_266;
 
 /**
  * Shor's algorithm result
@@ -27,10 +34,12 @@ export { gcd, modPow };
 export interface ShorResult {
   /** Input number to factor */
   readonly n: number;
-  /** Factors found */
+  /** Factors found: two nontrivial factors on success, `[n]` when n is prime, else empty */
   readonly factors: ReadonlyArray<number>;
-  /** Whether factorization succeeded */
+  /** Whether a nontrivial factorization was found */
   readonly success: boolean;
+  /** Whether n is prime (and so has no nontrivial factorization) */
+  readonly prime: boolean;
   /** Steps taken */
   readonly steps: ReadonlyArray<string>;
 }
@@ -39,6 +48,7 @@ export interface ShorResult {
  * Shor's Algorithm for Integer Factorization
  *
  * Algorithm:
+ * 0. Stop if N is prime
  * 1. Check if N is even
  * 2. Check if N is a perfect power
  * 3. Choose random a < N
@@ -47,14 +57,31 @@ export interface ShorResult {
  * 6. If r is even and a^(r/2) ≢ -1 (mod N), compute factors
  * 7. Check if factors are non-trivial
  *
- * @param n - Number to factor
+ * @param n - Number to factor: an integer in [2, MAX_SHOR_N]
  * @param maxAttempts - Maximum attempts (default: 10)
  * @returns Factorization result
+ * @throws RangeError if n is not an integer in [2, MAX_SHOR_N]
  */
 export function shorAlgorithm(n: number, maxAttempts = 10): ShorResult {
+  if (!Number.isInteger(n) || n < 2 || n > MAX_SHOR_N) {
+    throw new RangeError(`shorAlgorithm: n must be an integer in [2, ${MAX_SHOR_N}], got ${n}`);
+  }
+
   const steps: string[] = [];
 
   steps.push(`Factoring N = ${n}`);
+
+  // Step 0: a prime has no nontrivial factorization, so period finding cannot succeed
+  if (isPrime(n)) {
+    steps.push(`N = ${n} is prime: it has no nontrivial factors`);
+    return {
+      n,
+      factors: [n],
+      success: false,
+      prime: true,
+      steps,
+    };
+  }
 
   // Step 1: Check if even
   if (n % 2 === 0) {
@@ -63,6 +90,7 @@ export function shorAlgorithm(n: number, maxAttempts = 10): ShorResult {
       n,
       factors: [2, n / 2],
       success: true,
+      prime: false,
       steps,
     };
   }
@@ -72,11 +100,11 @@ export function shorAlgorithm(n: number, maxAttempts = 10): ShorResult {
   if (powerCheck) {
     const { base, exp } = powerCheck;
     steps.push(`N is a perfect power: ${base}^${exp}`);
-    // Factor the base recursively if needed
     return {
       n,
       factors: [base, n / base],
       success: true,
+      prime: false,
       steps,
     };
   }
@@ -97,6 +125,7 @@ export function shorAlgorithm(n: number, maxAttempts = 10): ShorResult {
         n,
         factors: [g, n / g],
         success: true,
+        prime: false,
         steps,
       };
     }
@@ -138,6 +167,7 @@ export function shorAlgorithm(n: number, maxAttempts = 10): ShorResult {
         n,
         factors: [factor1, n / factor1],
         success: true,
+        prime: false,
         steps,
       };
     }
@@ -148,6 +178,7 @@ export function shorAlgorithm(n: number, maxAttempts = 10): ShorResult {
         n,
         factors: [factor2, n / factor2],
         success: true,
+        prime: false,
         steps,
       };
     }
@@ -160,6 +191,7 @@ export function shorAlgorithm(n: number, maxAttempts = 10): ShorResult {
     n,
     factors: [],
     success: false,
+    prime: false,
     steps,
   };
 }
@@ -172,15 +204,27 @@ export function shorAlgorithm(n: number, maxAttempts = 10): ShorResult {
  * Note: In real Shor's algorithm, this is done on a quantum computer
  * using quantum Fourier transform in O(log³ n) time.
  * Classical simulation is O(n), losing the advantage.
+ *
+ * @throws RangeError if n is not an integer in [2, MAX_SHOR_N] (above it the residue products
+ * round) or a is not an integer
  */
 export function findPeriod(a: number, n: number): number {
-  let current = a % n;
+  if (!Number.isInteger(n) || n < 2 || n > MAX_SHOR_N) {
+    throw new RangeError(`findPeriod: n must be an integer in [2, ${MAX_SHOR_N}], got ${n}`);
+  }
+  if (!Number.isSafeInteger(a)) {
+    throw new RangeError(`findPeriod: a must be a safe integer, got ${a}`);
+  }
+
+  // Reduce the base once so every product is (residue < n) × (residue < n).
+  const base = ((a % n) + n) % n;
+  let current = base;
 
   for (let r = 1; r < n; r++) {
     if (current === 1) {
       return r;
     }
-    current = (current * a) % n;
+    current = (current * base) % n;
   }
 
   return n; // Should not happen if gcd(a,n) = 1

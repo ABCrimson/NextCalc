@@ -111,7 +111,8 @@
     "clean": "rm -rf dist *.tsbuildinfo",
     "rebuild": "pnpm clean && pnpm build",
     "test": "vitest",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "bench": "vitest bench",
     "lint": "biome check .",
     "lint:fix": "biome check --write ."
   },

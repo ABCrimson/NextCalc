@@ -2,20 +2,16 @@
 
 import { ChevronDown, Cpu, Zap } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { useFormatter, useTranslations } from 'next-intl';
+import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  type MouseEvent,
-  type TouchEvent as ReactTouchEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-import {
+  BIFURCATION_DEFAULTS,
   type BifurcationGPUParams,
   type BifurcationMapType,
   type BifurcationPoint,
+  bifurcationRValue,
   computeBifurcationGPU,
+  packBifurcationPoints,
 } from './webgpu-bifurcation';
 
 export type { BifurcationMapType, BifurcationPoint };
@@ -24,15 +20,24 @@ interface BifurcationDiagramRendererProps {
   data: BifurcationPoint[];
   /**
    * When true the component manages its own GPU-accelerated data generation
-   * and ignores the `data` prop (the chaos page passes an initial CPU dataset;
-   * we supersede it once the GPU result arrives).
+   * and ignores the `data` prop once the first computation finishes (the chaos page
+   * passes an initial CPU dataset that is shown until then).
    */
   enableGPU?: boolean;
-  /** GPU params used when enableGPU=true. Defaults to the standard full diagram. */
+  /** Sampling params used for both the GPU and the CPU path. Defaults to the standard full diagram. */
   gpuParams?: BifurcationGPUParams;
 }
 
 const MARGIN = { top: 50, right: 48, bottom: 62, left: 72 } as const;
+
+/** Largest zoom factor of the wheel, pinch and button controls. */
+const MAX_ZOOM = 12;
+
+/** Radius, in CSS pixels, within which the hover tooltip snaps to a point. */
+const HOVER_RADIUS_PX = 16;
+
+/** Number of r-buckets in the hover index. */
+const HOVER_BINS = 1024;
 
 /**
  * High-performance Bifurcation Diagram Renderer.
@@ -42,7 +47,7 @@ const MARGIN = { top: 50, right: 48, bottom: 62, left: 72 } as const;
  * 1. **WebGPU compute** (when `enableGPU` is true and the browser supports it):
  *    A WGSL compute shader runs ALL r-values simultaneously on the GPU,
  *    achieving 100-1000x speedup versus the CPU loop.  The GPU result
- *    completely replaces the `data` prop once available.
+ *    replaces the `data` prop once available.
  *
  * 2. **Canvas 2D ImageData** (CPU fallback):
  *    Pixel-level writes to a Uint8ClampedArray, flushed with a single
@@ -51,54 +56,63 @@ const MARGIN = { top: 50, right: 48, bottom: 62, left: 72 } as const;
  * Visual:
  * - Multi-stop hue gradient: emerald → cyan → indigo → violet
  * - Soft 3×3 additive-blend glow per point for natural bloom.
- * - Zoom + pan via scroll wheel / pinch / drag.
- * - GPU/CPU backend badge in the top-right corner.
+ * - Zoom + pan via scroll wheel / pinch / drag; the canvas redraws when its container resizes.
+ * - Hover tooltip snapping to the nearest point (bucketed index, O(points per bucket)).
+ * - GPU/CPU backend badge in the top-left corner.
  */
 // ── Map metadata ─────────────────────────────────────────────────────────────
 
 interface MapMeta {
-  label: string;
   defaultRMin: number;
   defaultRMax: number;
   description: string;
+  /** Message keys (namespace `chaos.bifurcationRenderer.axis`) for the x- and y-axis titles. */
+  rAxisKey: 'rLogistic' | 'rGeneric' | 'rGauss' | 'rCircle';
+  xAxisKey: 'xLogistic' | 'xGeneric';
 }
 
 const MAP_META: Record<BifurcationMapType, MapMeta> = {
   logistic: {
-    label: 'Logistic Map',
     defaultRMin: 2.5,
     defaultRMax: 4.0,
     description: 'x_{n+1} = r·x·(1−x)',
+    rAxisKey: 'rLogistic',
+    xAxisKey: 'xLogistic',
   },
   sine: {
-    label: 'Sine Map',
     defaultRMin: 0.0,
     defaultRMax: 1.0,
     description: 'x_{n+1} = r·sin(π·x)',
+    rAxisKey: 'rGeneric',
+    xAxisKey: 'xGeneric',
   },
   tent: {
-    label: 'Tent Map',
     defaultRMin: 0.0,
     defaultRMax: 2.0,
     description: 'x_{n+1} = r·min(x, 1−x)',
+    rAxisKey: 'rGeneric',
+    xAxisKey: 'xGeneric',
   },
   cubic: {
-    label: 'Cubic Map',
     defaultRMin: 0.0,
     defaultRMax: 3.0,
     description: 'x_{n+1} = r·x − x³',
+    rAxisKey: 'rGeneric',
+    xAxisKey: 'xGeneric',
   },
   gauss: {
-    label: 'Gauss Map',
     defaultRMin: -1,
     defaultRMax: 1.0,
     description: 'x_{n+1} = exp(−αx²) + β',
+    rAxisKey: 'rGauss',
+    xAxisKey: 'xGeneric',
   },
   circle: {
-    label: 'Circle Map',
     defaultRMin: 0.0,
     defaultRMax: 3.0,
     description: 'x_{n+1} = x + Ω − k/(2π)·sin(2πx)',
+    rAxisKey: 'rCircle',
+    xAxisKey: 'xGeneric',
   },
 };
 
@@ -106,8 +120,20 @@ const MAP_TYPES: BifurcationMapType[] = ['logistic', 'sine', 'tent', 'cubic', 'g
 
 // ── Presets ──────────────────────────────────────────────────────────────────
 
+type PresetId =
+  | 'logisticClassic'
+  | 'logisticFull'
+  | 'periodDoubling'
+  | 'onsetOfChaos'
+  | 'bandMerging'
+  | 'sine'
+  | 'cubic'
+  | 'tent'
+  | 'gauss'
+  | 'circle';
+
 interface BifurcationPreset {
-  name: string;
+  id: PresetId;
   rMin: number;
   rMax: number;
   xMin: number;
@@ -119,7 +145,7 @@ interface BifurcationPreset {
 
 const BIFURCATION_PRESETS: readonly BifurcationPreset[] = [
   {
-    name: 'Logistic Map (Classic)',
+    id: 'logisticClassic',
     rMin: 2.5,
     rMax: 4.0,
     xMin: 0,
@@ -129,7 +155,7 @@ const BIFURCATION_PRESETS: readonly BifurcationPreset[] = [
     x0: 0.5,
   },
   {
-    name: 'Logistic Map (Full Range)',
+    id: 'logisticFull',
     rMin: 0,
     rMax: 4.0,
     xMin: 0,
@@ -139,7 +165,7 @@ const BIFURCATION_PRESETS: readonly BifurcationPreset[] = [
     x0: 0.5,
   },
   {
-    name: 'Period-Doubling Cascade',
+    id: 'periodDoubling',
     rMin: 3.4,
     rMax: 3.6,
     xMin: 0.3,
@@ -149,7 +175,7 @@ const BIFURCATION_PRESETS: readonly BifurcationPreset[] = [
     x0: 0.5,
   },
   {
-    name: 'Onset of Chaos',
+    id: 'onsetOfChaos',
     rMin: 3.54,
     rMax: 3.58,
     xMin: 0.34,
@@ -159,7 +185,7 @@ const BIFURCATION_PRESETS: readonly BifurcationPreset[] = [
     x0: 0.5,
   },
   {
-    name: 'Band-Merging Region',
+    id: 'bandMerging',
     rMin: 3.57,
     rMax: 3.83,
     xMin: 0.1,
@@ -169,7 +195,7 @@ const BIFURCATION_PRESETS: readonly BifurcationPreset[] = [
     x0: 0.5,
   },
   {
-    name: 'Sine Map',
+    id: 'sine',
     rMin: 0,
     rMax: 1,
     xMin: 0,
@@ -179,7 +205,7 @@ const BIFURCATION_PRESETS: readonly BifurcationPreset[] = [
     x0: 0.5,
   },
   {
-    name: 'Cubic Map',
+    id: 'cubic',
     rMin: 0,
     rMax: 3,
     xMin: -2,
@@ -189,7 +215,7 @@ const BIFURCATION_PRESETS: readonly BifurcationPreset[] = [
     x0: 0.5,
   },
   {
-    name: 'Tent Map',
+    id: 'tent',
     rMin: 0,
     rMax: 2,
     xMin: 0,
@@ -199,7 +225,7 @@ const BIFURCATION_PRESETS: readonly BifurcationPreset[] = [
     x0: 0.5,
   },
   {
-    name: 'Gauss Iterated Map',
+    id: 'gauss',
     rMin: -1,
     rMax: 1,
     xMin: -1,
@@ -209,7 +235,7 @@ const BIFURCATION_PRESETS: readonly BifurcationPreset[] = [
     x0: 0.5,
   },
   {
-    name: 'Circle Map',
+    id: 'circle',
     rMin: 0,
     rMax: 3,
     xMin: 0,
@@ -221,9 +247,7 @@ const BIFURCATION_PRESETS: readonly BifurcationPreset[] = [
 ];
 
 /**
- * CPU fallback that evaluates a single iteration of the chosen map.
- * Used to re-generate data when the user changes parameters and WebGPU
- * is unavailable.
+ * CPU evaluation of a single iteration of the chosen map. Mirrors the WGSL kernel.
  */
 function cpuIterateMap(mapType: BifurcationMapType, r: number, x: number): number {
   switch (mapType) {
@@ -237,40 +261,154 @@ function cpuIterateMap(mapType: BifurcationMapType, r: number, x: number): numbe
       return r * x - x * x * x;
     case 'gauss':
       return Math.exp(-6.2 * x * x) + r; // alpha=6.2, beta=r
-    case 'circle':
-      return (x + r - (0.5 / Math.PI) * Math.sin(2 * Math.PI * x)) % 1;
+    case 'circle': {
+      // fract(): the fractional part in [0, 1), also for negative arguments.
+      const v = x + r - (0.5 / Math.PI) * Math.sin(2 * Math.PI * x);
+      return v - Math.floor(v);
+    }
   }
 }
 
 /**
- * Synchronous CPU bifurcation computation (fallback path).
- * Runs in the same budget as the original chaos-page generator.
+ * Synchronous CPU bifurcation computation (fallback path). Samples the same inclusive
+ * r-grid as the WebGPU kernel and returns interleaved `[r0, x0, r1, x1, …]` pairs.
  */
-function computeBifurcationCPU(
+export function computeBifurcationCPU(
   mapType: BifurcationMapType,
   rMin: number,
   rMax: number,
   x0: number,
-  rSteps = 500,
-  warmup = 500,
-  plotPoints = 150,
-): BifurcationPoint[] {
-  const points: BifurcationPoint[] = [];
-  for (let i = 0; i <= rSteps; i++) {
-    const r = rMin + (i / rSteps) * (rMax - rMin);
+  rSteps: number = BIFURCATION_DEFAULTS.rSteps,
+  warmup: number = BIFURCATION_DEFAULTS.warmup,
+  plotPoints: number = BIFURCATION_DEFAULTS.plotPoints,
+): Float32Array {
+  const out = new Float32Array(rSteps * plotPoints * 2);
+  let n = 0;
+  for (let i = 0; i < rSteps; i++) {
+    const r = bifurcationRValue(rMin, rMax, rSteps, i);
     let x = x0;
+    let diverged = false;
     for (let j = 0; j < warmup; j++) {
       x = cpuIterateMap(mapType, r, x);
-      if (!Number.isFinite(x) || Math.abs(x) > 1e6) break;
+      if (!Number.isFinite(x) || Math.abs(x) > 1e6) {
+        diverged = true;
+        break;
+      }
     }
-    if (!Number.isFinite(x) || Math.abs(x) > 1e6) continue;
+    if (diverged) continue;
     for (let j = 0; j < plotPoints; j++) {
       x = cpuIterateMap(mapType, r, x);
       if (!Number.isFinite(x) || Math.abs(x) > 1e6) break;
-      points.push({ r, x });
+      out[n++] = r;
+      out[n++] = x;
     }
   }
-  return points;
+  return out.slice(0, n);
+}
+
+// ── View + hover helpers ─────────────────────────────────────────────────────
+
+interface Bounds {
+  minR: number;
+  maxR: number;
+  minX: number;
+  maxX: number;
+  rangeR: number;
+  rangeX: number;
+}
+
+interface ViewWindow {
+  dispMinR: number;
+  dispMaxR: number;
+  dispMinX: number;
+  dispMaxX: number;
+}
+
+/**
+ * The visible data window at the current zoom level. `pan` is in data units: a positive
+ * `pan.r` shifts the window to lower r-values, a positive `pan.x` to lower x-values.
+ */
+function viewWindow(bounds: Bounds, zoom: { x: number; y: number }, pan: { r: number; x: number }) {
+  const visibleRangeR = bounds.rangeR / zoom.x;
+  const visibleRangeX = bounds.rangeX / zoom.y;
+  const dispMinR = bounds.minR + (bounds.rangeR - visibleRangeR) / 2 - pan.r;
+  const dispMinX = bounds.minX + (bounds.rangeX - visibleRangeX) / 2 - pan.x;
+  return {
+    dispMinR,
+    dispMaxR: dispMinR + visibleRangeR,
+    dispMinX,
+    dispMaxX: dispMinX + visibleRangeX,
+  } satisfies ViewWindow;
+}
+
+interface HoverIndex {
+  minR: number;
+  rangeR: number;
+  /** `order[binStart[b] … binStart[b + 1])` are the point indices whose r falls in bucket b. */
+  binStart: Uint32Array;
+  order: Uint32Array;
+}
+
+function hoverBin(index: Pick<HoverIndex, 'minR' | 'rangeR'>, r: number): number {
+  const b = Math.floor(((r - index.minR) / index.rangeR) * HOVER_BINS);
+  return Math.min(HOVER_BINS - 1, Math.max(0, b));
+}
+
+/** Buckets the points by r once per dataset (counting sort, O(n)). */
+export function buildHoverIndex(data: Float32Array, minR: number, rangeR: number): HoverIndex {
+  const count = data.length / 2;
+  const binStart = new Uint32Array(HOVER_BINS + 1);
+  const order = new Uint32Array(count);
+  const index: HoverIndex = { minR, rangeR, binStart, order };
+  const bins = new Uint16Array(count);
+  for (let i = 0; i < count; i++) {
+    const bin = hoverBin(index, data[2 * i] as number);
+    bins[i] = bin;
+    binStart[bin + 1] = (binStart[bin + 1] as number) + 1;
+  }
+  for (let bin = 0; bin < HOVER_BINS; bin++) {
+    binStart[bin + 1] = (binStart[bin + 1] as number) + (binStart[bin] as number);
+  }
+  const cursor = binStart.slice(0, HOVER_BINS);
+  for (let i = 0; i < count; i++) {
+    const bin = bins[i] as number;
+    const slot = cursor[bin] as number;
+    order[slot] = i;
+    cursor[bin] = slot + 1;
+  }
+  return index;
+}
+
+/**
+ * The point closest to the cursor, measured in screen pixels, within `radiusPx`.
+ * `rPerPx` / `xPerPx` convert pixel offsets to data units.
+ */
+export function nearestHoverPoint(
+  data: Float32Array,
+  index: HoverIndex,
+  cursor: { r: number; x: number },
+  scale: { rPerPx: number; xPerPx: number },
+  radiusPx: number,
+): BifurcationPoint | null {
+  const first = hoverBin(index, cursor.r - radiusPx * scale.rPerPx);
+  const last = hoverBin(index, cursor.r + radiusPx * scale.rPerPx);
+  let best: BifurcationPoint | null = null;
+  let bestDist = radiusPx * radiusPx;
+  const from = index.binStart[first] as number;
+  const to = index.binStart[last + 1] as number;
+  for (let k = from; k < to; k++) {
+    const i = index.order[k] as number;
+    const r = data[2 * i] as number;
+    const x = data[2 * i + 1] as number;
+    const dx = (r - cursor.r) / scale.rPerPx;
+    const dy = (x - cursor.x) / scale.xPerPx;
+    const dist = dx * dx + dy * dy;
+    if (dist <= bestDist) {
+      bestDist = dist;
+      best = { r, x };
+    }
+  }
+  return best;
 }
 
 export function BifurcationDiagramRenderer({
@@ -278,15 +416,21 @@ export function BifurcationDiagramRenderer({
   enableGPU = true,
   gpuParams,
 }: BifurcationDiagramRendererProps) {
+  const t = useTranslations('chaos.bifurcationRenderer');
+  const format = useFormatter();
+
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number | null>(null);
+  const renderTimeRef = useRef<HTMLSpanElement>(null);
 
   // ── Map/parameter controls ──────────────────────────────────────────────────
   const [mapType, setMapType] = useState<BifurcationMapType>('logistic');
   const [rMin, setRMin] = useState(2.5);
   const [rMax, setRMax] = useState(4.0);
   const [x0, setX0] = useState(0.5);
+  // The preset's x-window; null derives the window from the data.
+  const [xRange, setXRange] = useState<{ min: number; max: number } | null>(null);
   // String buffers for the numeric inputs (validated on blur/enter)
   const [rMinStr, setRMinStr] = useState('2.5');
   const [rMaxStr, setRMaxStr] = useState('4.0');
@@ -294,11 +438,13 @@ export function BifurcationDiagramRenderer({
   const [showControls, setShowControls] = useState(false);
   const [showPresets, setShowPresets] = useState(false);
 
-  // Active dataset: starts as propData, replaced by GPU result when ready
-  const [activeData, setActiveData] = useState<BifurcationPoint[]>(propData);
+  // The prop dataset is shown until the first computation (GPU or CPU) completes.
+  const propPacked = useMemo(() => packBifurcationPoints(propData), [propData]);
+  const [computed, setComputed] = useState<Float32Array | null>(null);
+  const activeData = computed ?? propPacked;
+  const pointCount = activeData.length / 2;
   const [gpuStatus, setGpuStatus] = useState<'idle' | 'loading' | 'done' | 'unavailable'>('idle');
   const [gpuMs, setGpuMs] = useState<number | null>(null);
-  const [cpuMs, setCpuMs] = useState<number | null>(null);
 
   const [zoom, setZoom] = useState({ x: 1, y: 1 });
   // Pan stored in data-space units (r-units, x-units) so zoom changes don't
@@ -315,99 +461,95 @@ export function BifurcationDiagramRenderer({
     screenX: number;
     screenY: number;
   } | null>(null);
-  const [renderTime, setRenderTime] = useState(0);
 
   const lastPinchDistRef = useRef<number | null>(null);
 
-  // Keep activeData in sync with propData when GPU is not in use
-  useEffect(() => {
-    if (gpuStatus === 'idle' || gpuStatus === 'unavailable') {
-      setActiveData(propData);
-    }
-  }, [propData, gpuStatus]);
+  const rSteps = gpuParams?.rSteps ?? BIFURCATION_DEFAULTS.rSteps;
+  const warmup = gpuParams?.warmup ?? BIFURCATION_DEFAULTS.warmup;
+  const plotPoints = gpuParams?.plotPoints ?? BIFURCATION_DEFAULTS.plotPoints;
 
-  // ── GPU compute trigger — re-runs when map params change ────────────────────
+  // ── Compute trigger — re-runs when map params change ────────────────────────
   useEffect(() => {
-    // Merge prop params (lowest priority) with local state (highest priority).
-    const params: BifurcationGPUParams = {
-      rMin,
-      rMax,
-      rSteps: gpuParams?.rSteps ?? 512,
-      warmup: gpuParams?.warmup ?? 500,
-      plotPoints: gpuParams?.plotPoints ?? 200,
-      x0,
-      mapType,
-    };
-
     if (!enableGPU) {
       // Pure CPU path — run synchronously and update data
-      const cpuData = computeBifurcationCPU(mapType, rMin, rMax, x0);
-      setActiveData(cpuData);
+      setComputed(computeBifurcationCPU(mapType, rMin, rMax, x0, rSteps, warmup, plotPoints));
       return;
     }
 
     setGpuStatus('loading');
     let cancelled = false;
 
+    const runCPU = () => {
+      setGpuStatus('unavailable');
+      setComputed(computeBifurcationCPU(mapType, rMin, rMax, x0, rSteps, warmup, plotPoints));
+    };
+
     (async () => {
       try {
-        const t0 = performance.now();
-        const result = await computeBifurcationGPU(params);
+        const result = await computeBifurcationGPU({
+          rMin,
+          rMax,
+          rSteps,
+          warmup,
+          plotPoints,
+          x0,
+          mapType,
+        });
         if (cancelled) return;
 
         if (result === null) {
           // WebGPU unavailable — run CPU fallback
-          setGpuStatus('unavailable');
-          const cpuData = computeBifurcationCPU(mapType, rMin, rMax, x0);
-          setActiveData(cpuData);
+          runCPU();
           return;
         }
 
-        const elapsed = performance.now() - t0;
         setGpuMs(result.gpuMs);
-        setCpuMs(elapsed);
-        setActiveData(result.points);
+        setComputed(result.points);
         setGpuStatus('done');
       } catch (_err) {
-        if (!cancelled) {
-          setGpuStatus('unavailable');
-          const cpuData = computeBifurcationCPU(mapType, rMin, rMax, x0);
-          setActiveData(cpuData);
-        }
+        if (!cancelled) runCPU();
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [
-    enableGPU,
-    mapType,
-    rMin,
-    rMax,
-    x0,
-    gpuParams?.rSteps,
-    gpuParams?.warmup,
-    gpuParams?.plotPoints,
-  ]);
+  }, [enableGPU, mapType, rMin, rMax, x0, rSteps, warmup, plotPoints]);
 
   // ── Bounds ──────────────────────────────────────────────────────────────────
-  const bounds = useMemo(() => {
-    if (activeData.length === 0) {
-      return { minR: 2.5, maxR: 4.0, minX: 0, maxX: 1, rangeR: 1.5, rangeX: 1 };
+  const bounds = useMemo<Bounds>(() => {
+    let minR: number;
+    let maxR: number;
+    let minX: number;
+    let maxX: number;
+    if (pointCount === 0) {
+      minR = 2.5;
+      maxR = 4.0;
+      minX = 0;
+      maxX = 1;
+    } else {
+      minR = maxR = activeData[0] as number;
+      minX = maxX = activeData[1] as number;
+      for (let i = 2; i < activeData.length; i += 2) {
+        const r = activeData[i] as number;
+        const x = activeData[i + 1] as number;
+        if (r < minR) minR = r;
+        if (r > maxR) maxR = r;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+      }
     }
-    let minR = activeData[0]?.r ?? 2.5;
-    let maxR = minR;
-    let minX = activeData[0]?.x ?? 0;
-    let maxX = minX;
-    for (const p of activeData) {
-      if (p.r < minR) minR = p.r;
-      if (p.r > maxR) maxR = p.r;
-      if (p.x < minX) minX = p.x;
-      if (p.x > maxX) maxX = p.x;
+    if (xRange) {
+      minX = xRange.min;
+      maxX = xRange.max;
     }
     return { minR, maxR, minX, maxX, rangeR: maxR - minR || 1, rangeX: maxX - minX || 1 };
-  }, [activeData]);
+  }, [activeData, pointCount, xRange]);
+
+  const hoverIndex = useMemo(
+    () => buildHoverIndex(activeData, bounds.minR, bounds.rangeR),
+    [activeData, bounds.minR, bounds.rangeR],
+  );
 
   /**
    * Emerald → cyan → indigo → violet palette.
@@ -502,6 +644,7 @@ export function BifurcationDiagramRenderer({
     setRMaxStr(String(meta.defaultRMax));
     setX0(0.5);
     setX0Str('0.5');
+    setXRange(null);
     setZoom({ x: 1, y: 1 });
     setPan({ r: 0, x: 0 });
   }, []);
@@ -514,6 +657,7 @@ export function BifurcationDiagramRenderer({
     setRMaxStr(String(preset.rMax));
     setX0(preset.x0);
     setX0Str(String(preset.x0));
+    setXRange({ min: preset.xMin, max: preset.xMax });
     setZoom({ x: 1, y: 1 });
     setPan({ r: 0, x: 0 });
     setShowPresets(false);
@@ -523,7 +667,7 @@ export function BifurcationDiagramRenderer({
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
     const container = containerRef.current;
-    if (!canvas || !container || activeData.length === 0) return;
+    if (!canvas || !container || pointCount === 0) return;
 
     const t0 = performance.now();
     const ctx = canvas.getContext('2d', {
@@ -547,6 +691,8 @@ export function BifurcationDiagramRenderer({
     const m = MARGIN;
     const plotW = W - m.left - m.right;
     const plotH = H - m.top - m.bottom;
+    const tick = (v: number) =>
+      format.number(v, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
     // Background
     const bg = ctx.createLinearGradient(0, 0, 0, H);
@@ -566,16 +712,7 @@ export function BifurcationDiagramRenderer({
     ctx.lineWidth = 1.5;
     ctx.strokeRect(m.left, m.top, plotW, plotH);
 
-    // Display bounds from zoom + data-space pan.
-    // The visible r-range at the current zoom level is bounds.rangeR / zoom.x.
-    // pan.r shifts the window centre in r-units (positive = moved right → lower
-    // r values are visible, i.e. window shifts left).
-    const visibleRangeR = bounds.rangeR / zoom.x;
-    const visibleRangeX = bounds.rangeX / zoom.y;
-    const dispMinR = bounds.minR + (bounds.rangeR - visibleRangeR) / 2 - pan.r;
-    const dispMaxR = dispMinR + visibleRangeR;
-    const dispMinX = bounds.minX + (bounds.rangeX - visibleRangeX) / 2 - pan.x;
-    const dispMaxX = dispMinX + visibleRangeX;
+    const { dispMinR, dispMaxR, dispMinX, dispMaxX } = viewWindow(bounds, zoom, pan);
 
     const rToScreenX = (rv: number) => m.left + ((rv - dispMinR) / (dispMaxR - dispMinR)) * plotW;
     const xToScreenY = (xv: number) =>
@@ -599,7 +736,7 @@ export function BifurcationDiagramRenderer({
       ctx.fillStyle = '#475569';
       ctx.font = '10px ui-monospace, monospace';
       ctx.textAlign = 'right';
-      ctx.fillText(val.toFixed(2), m.left - 8, y + 3.5);
+      ctx.fillText(tick(val), m.left - 8, y + 3.5);
     }
     for (let i = 0; i <= NUM_V; i++) {
       const x = m.left + (i * plotW) / NUM_V;
@@ -615,7 +752,7 @@ export function BifurcationDiagramRenderer({
       ctx.fillStyle = '#475569';
       ctx.font = '10px ui-monospace, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(rVal.toFixed(2), x, m.top + plotH + 18);
+      ctx.fillText(tick(rVal), x, m.top + plotH + 18);
     }
     ctx.restore();
     ctx.globalAlpha = 1;
@@ -686,17 +823,18 @@ export function BifurcationDiagramRenderer({
     };
 
     let visibleCount = 0;
-    for (const point of activeData) {
-      if (point.r < dispMinR || point.r > dispMaxR || point.x < dispMinX || point.x > dispMaxX)
-        continue;
+    for (let i = 0; i < activeData.length; i += 2) {
+      const pr = activeData[i] as number;
+      const px = activeData[i + 1] as number;
+      if (pr < dispMinR || pr > dispMaxR || px < dispMinX || px > dispMaxX) continue;
 
-      const sx = (rToScreenX(point.r) - m.left) * dpr;
-      const sy = (xToScreenY(point.x) - m.top) * dpr;
+      const sx = (rToScreenX(pr) - m.left) * dpr;
+      const sy = (xToScreenY(px) - m.top) * dpr;
       if (sx < 0 || sy < 0 || sx >= bufW || sy >= bufH) continue;
 
-      const progress = (point.r - bounds.minR) / bounds.rangeR;
-      const [pr, pg, pb] = progressToRGBA(progress);
-      paintPixel(sx, sy, pr, pg, pb);
+      const progress = (pr - bounds.minR) / bounds.rangeR;
+      const [cr, cg, cb] = progressToRGBA(progress);
+      paintPixel(sx, sy, cr, cg, cb);
       visibleCount++;
     }
 
@@ -704,6 +842,7 @@ export function BifurcationDiagramRenderer({
     ctx.restore();
 
     // Axis labels
+    const meta = MAP_META[mapType];
     ctx.save();
     ctx.shadowBlur = 5;
     ctx.shadowColor = 'rgba(52,211,153,0.4)';
@@ -714,11 +853,11 @@ export function BifurcationDiagramRenderer({
     ctx.fillStyle = xAxisGrad;
     ctx.font = 'bold 13px ui-sans-serif, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('Growth Rate (r)', m.left + plotW / 2, H - 12);
+    ctx.fillText(t(`axis.${meta.rAxisKey}`), m.left + plotW / 2, H - 12);
     ctx.translate(16, m.top + plotH / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.textAlign = 'center';
-    ctx.fillText('Population (x)', 0, 0);
+    ctx.fillText(t(`axis.${meta.xAxisKey}`), 0, 0);
     ctx.restore();
 
     // Title
@@ -732,12 +871,18 @@ export function BifurcationDiagramRenderer({
     ctx.textAlign = 'center';
     ctx.shadowBlur = 8;
     ctx.shadowColor = 'rgba(129,140,248,0.7)';
-    ctx.fillText(`Bifurcation — ${MAP_META[mapType].label}`, m.left + plotW / 2, 30);
+    ctx.fillText(t('canvas.title', { map: t(`maps.${mapType}`) }), m.left + plotW / 2, 30);
     ctx.restore();
 
-    // Performance badge
+    // Performance badge. The draw time goes straight to the info bar's text node so
+    // that drawing never schedules a React render.
     const elapsed = performance.now() - t0;
-    setRenderTime(elapsed);
+    const elapsedText = format.number(elapsed, {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    });
+    if (renderTimeRef.current)
+      renderTimeRef.current.textContent = t('info.draw', { ms: elapsedText });
 
     ctx.save();
     ctx.shadowBlur = 0;
@@ -754,15 +899,17 @@ export function BifurcationDiagramRenderer({
     ctx.font = 'bold 10px ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.fillText(
-      `${visibleCount.toLocaleString()} pts · ${elapsed.toFixed(1)}ms`,
+      t('canvas.badge', { points: format.number(visibleCount), ms: elapsedText }),
       bx + bw / 2,
       by + 15,
     );
     ctx.restore();
-  }, [activeData, zoom, pan, bounds, progressToRGBA, mapType]);
+  }, [activeData, pointCount, zoom, pan, bounds, progressToRGBA, mapType, t, format]);
 
   // Redraw on data/view change
+  const drawRef = useRef(draw);
   useEffect(() => {
+    drawRef.current = draw;
     if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
     animationFrameRef.current = requestAnimationFrame(draw);
     return () => {
@@ -770,15 +917,33 @@ export function BifurcationDiagramRenderer({
     };
   }, [draw]);
 
-  // Wheel zoom
-  const handleWheel = useCallback((e: WheelEvent) => {
-    e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+  // Redraw when the container resizes (window resize, sidebar toggle, split-pane drag)
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = requestAnimationFrame(() => drawRef.current());
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
+
+  const zoomBy = useCallback((factor: number) => {
     setZoom((prev) => ({
-      x: Math.max(1, Math.min(12, prev.x * factor)),
-      y: Math.max(1, Math.min(12, prev.y * factor)),
+      x: Math.max(1, Math.min(MAX_ZOOM, prev.x * factor)),
+      y: Math.max(1, Math.min(MAX_ZOOM, prev.y * factor)),
     }));
   }, []);
+
+  // Wheel zoom
+  const handleWheel = useCallback(
+    (e: WheelEvent) => {
+      e.preventDefault();
+      zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12);
+    },
+    [zoomBy],
+  );
 
   // Mouse pan — store the data-space pan at drag start plus the client
   // coordinates so we can compute the displacement in data units on move.
@@ -793,9 +958,8 @@ export function BifurcationDiagramRenderer({
   const handleMouseMove = useCallback(
     (e: MouseEvent) => {
       if (isPanning) {
-        const canvas = canvasRef.current;
         const container = containerRef.current;
-        if (canvas && container) {
+        if (container) {
           const rect = container.getBoundingClientRect();
           const plotW = rect.width - MARGIN.left - MARGIN.right;
           const plotH = rect.height - MARGIN.top - MARGIN.bottom;
@@ -814,7 +978,7 @@ export function BifurcationDiagramRenderer({
       }
 
       const canvas = canvasRef.current;
-      if (!canvas || activeData.length === 0) return;
+      if (!canvas || pointCount === 0) return;
       const rect = canvas.getBoundingClientRect();
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;
@@ -824,22 +988,24 @@ export function BifurcationDiagramRenderer({
         return;
       }
       const plotW = rect.width - m.left - m.right;
-      const visibleRangeR = bounds.rangeR / zoom.x;
-      const dispMinR = bounds.minR + (bounds.rangeR - visibleRangeR) / 2 - pan.r;
-      const dispMaxR = dispMinR + visibleRangeR;
-      const relX = (mx - m.left) / plotW;
-      const rVal = dispMinR + relX * (dispMaxR - dispMinR);
-      const tolerance = bounds.rangeR / (zoom.x * 80);
-      const near = activeData.filter((p) => Math.abs(p.r - rVal) < tolerance);
-      if (near.length > 0) {
-        const pt = near[Math.floor(near.length / 2)];
-        if (pt) setHoveredPoint({ r: pt.r, x: pt.x, screenX: mx, screenY: my });
-        else setHoveredPoint(null);
-      } else {
-        setHoveredPoint(null);
-      }
+      const plotH = rect.height - m.top - m.bottom;
+      const { dispMinR, dispMaxR, dispMinX, dispMaxX } = viewWindow(bounds, zoom, pan);
+      const rPerPx = (dispMaxR - dispMinR) / plotW;
+      const xPerPx = (dispMaxX - dispMinX) / plotH;
+      const cursor = {
+        r: dispMinR + (mx - m.left) * rPerPx,
+        x: dispMaxX - (my - m.top) * xPerPx,
+      };
+      const pt = nearestHoverPoint(
+        activeData,
+        hoverIndex,
+        cursor,
+        { rPerPx, xPerPx },
+        HOVER_RADIUS_PX,
+      );
+      setHoveredPoint(pt ? { r: pt.r, x: pt.x, screenX: mx, screenY: my } : null);
     },
-    [isPanning, dragStart, activeData, bounds, pan, zoom],
+    [isPanning, dragStart, activeData, pointCount, hoverIndex, bounds, pan, zoom],
   );
 
   const handleMouseUp = useCallback(() => setIsPanning(false), []);
@@ -848,74 +1014,69 @@ export function BifurcationDiagramRenderer({
     setHoveredPoint(null);
   }, []);
 
-  // Pinch-to-zoom
-  const handleTouchStart = useCallback((e: ReactTouchEvent) => {
-    if (e.touches.length === 2) {
-      const t0 = e.touches[0];
-      const t1 = e.touches[1];
-      if (t0 && t1) {
-        const dx = t0.clientX - t1.clientX;
-        const dy = t0.clientY - t1.clientY;
-        lastPinchDistRef.current = Math.sqrt(dx * dx + dy * dy);
-      }
-    }
-  }, []);
-
-  const handleTouchMove = useCallback((e: ReactTouchEvent) => {
-    if (e.touches.length === 2) {
-      e.preventDefault();
-      const t0 = e.touches[0];
-      const t1 = e.touches[1];
-      if (t0 && t1 && lastPinchDistRef.current !== null) {
-        const dx = t0.clientX - t1.clientX;
-        const dy = t0.clientY - t1.clientY;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const factor = dist / lastPinchDistRef.current;
-        lastPinchDistRef.current = dist;
-        setZoom((prev) => ({
-          x: Math.max(1, Math.min(12, prev.x * factor)),
-          y: Math.max(1, Math.min(12, prev.y * factor)),
-        }));
-      }
-    }
-  }, []);
-
-  const handleTouchEnd = useCallback(() => {
-    lastPinchDistRef.current = null;
-  }, []);
-
   const resetView = useCallback(() => {
     setZoom({ x: 1, y: 1 });
     setPan({ r: 0, x: 0 });
   }, []);
 
-  const zoomBy = useCallback((factor: number) => {
-    setZoom((prev) => ({
-      x: Math.max(1, Math.min(12, prev.x * factor)),
-      y: Math.max(1, Math.min(12, prev.y * factor)),
-    }));
-  }, []);
-
+  // Wheel and pinch listeners are native and non-passive: React registers its touch
+  // listeners as passive, so a React `onTouchMove` could not call preventDefault().
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+
+    const pinchDistance = (e: TouchEvent): number | null => {
+      const a = e.touches[0];
+      const b = e.touches[1];
+      if (e.touches.length !== 2 || !a || !b) return null;
+      return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    };
+    const onTouchStart = (e: TouchEvent) => {
+      lastPinchDistRef.current = pinchDistance(e);
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      const dist = pinchDistance(e);
+      if (dist === null) return;
+      e.preventDefault();
+      const last = lastPinchDistRef.current;
+      lastPinchDistRef.current = dist;
+      if (last !== null && last > 0) zoomBy(dist / last);
+    };
+    const onTouchEnd = () => {
+      lastPinchDistRef.current = null;
+    };
+
     canvas.addEventListener('wheel', handleWheel, { passive: false });
-    return () => canvas.removeEventListener('wheel', handleWheel);
-  }, [handleWheel]);
+    canvas.addEventListener('touchstart', onTouchStart, { passive: true });
+    canvas.addEventListener('touchmove', onTouchMove, { passive: false });
+    canvas.addEventListener('touchend', onTouchEnd);
+    canvas.addEventListener('touchcancel', onTouchEnd);
+    return () => {
+      canvas.removeEventListener('wheel', handleWheel);
+      canvas.removeEventListener('touchstart', onTouchStart);
+      canvas.removeEventListener('touchmove', onTouchMove);
+      canvas.removeEventListener('touchend', onTouchEnd);
+      canvas.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [handleWheel, zoomBy]);
 
   const isZoomed = zoom.x !== 1 || zoom.y !== 1 || pan.r !== 0 || pan.x !== 0;
 
   // ── GPU status badge label ───────────────────────────────────────────────
+  const formatMs = (ms: number, digits: number) =>
+    format.number(ms, { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const gpuBadgeLabel: string = (() => {
     switch (gpuStatus) {
       case 'loading':
-        return 'GPU computing...';
+        return t('status.computing');
       case 'done':
-        return `WebGPU ${gpuMs !== null ? `${gpuMs.toFixed(0)}ms` : ''}`;
+        return gpuMs !== null
+          ? t('status.done', { ms: formatMs(gpuMs, 0) })
+          : t('status.doneNoTime');
       case 'unavailable':
-        return 'CPU fallback';
+        return t('status.unavailable');
       default:
-        return enableGPU ? 'WebGPU ready' : 'CPU mode';
+        return enableGPU ? t('status.ready') : t('status.cpuMode');
     }
   })();
 
@@ -925,6 +1086,9 @@ export function BifurcationDiagramRenderer({
       : gpuStatus === 'unavailable'
         ? 'from-amber-500/20 to-orange-500/20 border-amber-500/40 text-amber-300'
         : 'from-indigo-500/20 to-violet-500/20 border-indigo-500/40 text-indigo-300';
+
+  const pointCountText = format.number(pointCount);
+  const mapLabel = t(`maps.${mapType}`);
 
   return (
     <div ref={containerRef} className="relative size-full">
@@ -936,11 +1100,11 @@ export function BifurcationDiagramRenderer({
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseLeave}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
         role="img"
-        aria-label={`Bifurcation diagram (${MAP_META[mapType].label}) with ${activeData.length.toLocaleString()} data points. ${gpuStatus === 'done' ? 'Rendered using WebGPU compute acceleration.' : 'Rendered using CPU.'}`}
+        aria-label={t(gpuStatus === 'done' ? 'aria.diagramGpu' : 'aria.diagramCpu', {
+          map: mapLabel,
+          points: pointCountText,
+        })}
       />
 
       {/* ── Presets dropdown ─────────────────────────────────────────── */}
@@ -954,9 +1118,9 @@ export function BifurcationDiagramRenderer({
             focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           aria-expanded={showPresets}
           aria-haspopup="listbox"
-          aria-label="Select bifurcation preset"
+          aria-label={t('presets.selectLabel')}
         >
-          Presets
+          {t('presets.button')}
           <ChevronDown
             className={`size-3 transition-transform duration-150 ${showPresets ? 'rotate-180' : ''}`}
             aria-hidden="true"
@@ -974,17 +1138,17 @@ export function BifurcationDiagramRenderer({
                 bg-black/85 backdrop-blur-md border border-white/10
                 shadow-[0_8px_32px_oklch(0_0_0_/_0.6)]"
               role="listbox"
-              aria-label="Bifurcation presets"
+              aria-label={t('presets.listLabel')}
             >
               <div className="px-3 py-2 border-b border-white/8">
                 <p className="text-[10px] font-semibold text-white/60 uppercase tracking-widest">
-                  Presets
+                  {t('presets.button')}
                 </p>
               </div>
               <div className="py-1">
                 {BIFURCATION_PRESETS.map((preset) => (
                   <button
-                    key={preset.name}
+                    key={preset.id}
                     type="button"
                     role="option"
                     aria-selected={
@@ -995,10 +1159,14 @@ export function BifurcationDiagramRenderer({
                       focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
                   >
                     <div className="text-[11px] font-mono font-semibold text-white/85">
-                      {preset.name}
+                      {t(`presets.names.${preset.id}`)}
                     </div>
                     <div className="text-[9px] font-mono text-white/35 mt-0.5">
-                      {preset.equation} | r: [{preset.rMin}, {preset.rMax}]
+                      {preset.equation} |{' '}
+                      {t('presets.range', {
+                        rMin: format.number(preset.rMin),
+                        rMax: format.number(preset.rMax),
+                      })}
                     </div>
                   </button>
                 ))}
@@ -1018,9 +1186,9 @@ export function BifurcationDiagramRenderer({
           hover:border-white/30 hover:text-white transition-colors duration-150
           focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         aria-expanded={showControls}
-        aria-label="Toggle parameter controls"
+        aria-label={t('controls.toggleLabel')}
       >
-        {showControls ? 'Hide Controls' : 'Map Controls'}
+        {showControls ? t('controls.hide') : t('controls.show')}
       </button>
 
       <AnimatePresence>
@@ -1034,35 +1202,35 @@ export function BifurcationDiagramRenderer({
               bg-black/80 backdrop-blur-md border border-white/10
               shadow-[0_8px_32px_oklch(0_0_0_/_0.6)]"
             role="region"
-            aria-label="Bifurcation diagram controls"
+            aria-label={t('controls.regionLabel')}
           >
             <div className="px-4 py-3 border-b border-white/8">
               <p className="text-[11px] font-semibold text-white/80 uppercase tracking-widest">
-                Diagram Parameters
+                {t('controls.heading')}
               </p>
             </div>
             <div className="px-4 py-3 space-y-4">
               {/* Map type selector */}
               <div className="space-y-1.5">
                 <span className="text-[10px] font-mono text-white/50 uppercase tracking-wider">
-                  Map Function
+                  {t('controls.mapFunction')}
                 </span>
                 <div className="flex gap-1.5 flex-wrap">
-                  {MAP_TYPES.map((m) => (
+                  {MAP_TYPES.map((mt) => (
                     <button
-                      key={m}
+                      key={mt}
                       type="button"
-                      onClick={() => handleMapChange(m)}
+                      onClick={() => handleMapChange(mt)}
                       className={[
                         'px-2.5 py-1 rounded text-[11px] font-mono transition-colors duration-150',
                         'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring',
-                        mapType === m
+                        mapType === mt
                           ? 'bg-indigo-500/30 border border-indigo-400/60 text-indigo-200'
                           : 'bg-white/5 border border-white/10 text-white/50 hover:text-white/80 hover:bg-white/10',
                       ].join(' ')}
-                      aria-pressed={mapType === m}
+                      aria-pressed={mapType === mt}
                     >
-                      {MAP_META[m].label}
+                      {t(`maps.${mt}`)}
                     </button>
                   ))}
                 </div>
@@ -1078,7 +1246,7 @@ export function BifurcationDiagramRenderer({
                     htmlFor="bifurcation-rmin"
                     className="text-[10px] font-mono text-white/50 uppercase tracking-wider"
                   >
-                    r min
+                    {t('controls.rMin')}
                   </label>
                   <input
                     id="bifurcation-rmin"
@@ -1100,7 +1268,7 @@ export function BifurcationDiagramRenderer({
                     htmlFor="bifurcation-rmax"
                     className="text-[10px] font-mono text-white/50 uppercase tracking-wider"
                   >
-                    r max
+                    {t('controls.rMax')}
                   </label>
                   <input
                     id="bifurcation-rmax"
@@ -1125,7 +1293,7 @@ export function BifurcationDiagramRenderer({
                   htmlFor="bifurcation-x0"
                   className="text-[10px] font-mono text-white/50 uppercase tracking-wider"
                 >
-                  Initial condition x₀ (0 &lt; x₀ &lt; 1)
+                  {t('controls.x0')}
                 </label>
                 <input
                   id="bifurcation-x0"
@@ -1146,7 +1314,7 @@ export function BifurcationDiagramRenderer({
               </div>
 
               <p className="text-[9px] text-white/25 font-mono leading-relaxed">
-                Press Enter or click outside an input to apply. Map change resets range to defaults.
+                {t('controls.hint')}
               </p>
             </div>
           </m.div>
@@ -1162,7 +1330,7 @@ export function BifurcationDiagramRenderer({
           text-[11px] font-mono font-semibold border bg-linear-to-r/oklab ${gpuBadgeColor}
           backdrop-blur-sm pointer-events-none`}
         aria-live="polite"
-        aria-label={`Rendering backend: ${gpuBadgeLabel}`}
+        aria-label={t('status.backendLabel', { status: gpuBadgeLabel })}
       >
         {gpuStatus === 'done' ? (
           <Zap className="size-3" aria-hidden="true" />
@@ -1174,7 +1342,7 @@ export function BifurcationDiagramRenderer({
 
       {/* GPU timing detail — shown after compute finishes */}
       <AnimatePresence>
-        {gpuStatus === 'done' && gpuMs !== null && cpuMs !== null && (
+        {gpuStatus === 'done' && gpuMs !== null && (
           <m.div
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
@@ -1185,10 +1353,10 @@ export function BifurcationDiagramRenderer({
           >
             <div className="text-[10px] font-mono space-y-0.5">
               <div className="text-emerald-300">
-                GPU compute: <span className="font-bold">{gpuMs.toFixed(1)}ms</span>
+                {t('gpuDetail.compute', { ms: formatMs(gpuMs, 1) })}
               </div>
               <div className="text-muted-foreground">
-                {activeData.length.toLocaleString()} attractor pts
+                {t('gpuDetail.points', { points: pointCountText })}
               </div>
             </div>
           </m.div>
@@ -1214,9 +1382,9 @@ export function BifurcationDiagramRenderer({
                 className="size-7 rounded-full border-2 border-indigo-400 border-t-transparent"
                 aria-hidden="true"
               />
-              <div className="text-sm font-semibold text-indigo-300">WebGPU Compute Running...</div>
+              <div className="text-sm font-semibold text-indigo-300">{t('loading.title')}</div>
               <div className="text-xs text-muted-foreground font-mono">
-                Parallelising {(gpuParams?.rSteps ?? 512).toLocaleString()} r-values
+                {t('loading.detail', { steps: format.number(rSteps) })}
               </div>
             </div>
           </m.div>
@@ -1226,7 +1394,7 @@ export function BifurcationDiagramRenderer({
       {/* Zoom controls */}
       <fieldset
         className="absolute top-3 right-3 flex flex-col gap-1 border-0 p-0 m-0"
-        aria-label="Zoom controls"
+        aria-label={t('zoom.group')}
       >
         <button
           type="button"
@@ -1236,7 +1404,7 @@ export function BifurcationDiagramRenderer({
             hover:bg-white/10 hover:text-white hover:border-white/25
             focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
             transition-colors duration-150"
-          aria-label="Zoom in"
+          aria-label={t('zoom.in')}
         >
           +
         </button>
@@ -1245,9 +1413,9 @@ export function BifurcationDiagramRenderer({
             font-mono text-white/50 bg-black/40 border border-white/5"
           role="status"
           aria-live="polite"
-          aria-label={`Zoom ${zoom.x.toFixed(1)}x`}
+          aria-label={t('zoom.level', { level: formatMs(zoom.x, 1) })}
         >
-          {zoom.x.toFixed(1)}x
+          {t('zoom.badge', { level: formatMs(zoom.x, 1) })}
         </div>
         <button
           type="button"
@@ -1257,7 +1425,7 @@ export function BifurcationDiagramRenderer({
             hover:bg-white/10 hover:text-white hover:border-white/25
             focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
             transition-colors duration-150"
-          aria-label="Zoom out"
+          aria-label={t('zoom.out')}
         >
           −
         </button>
@@ -1283,14 +1451,28 @@ export function BifurcationDiagramRenderer({
             }}
           >
             <div className="text-xs font-mono space-y-0.5">
-              <div className="text-emerald-300 font-semibold">r = {hoveredPoint.r.toFixed(4)}</div>
-              <div className="text-cyan-300">x = {hoveredPoint.x.toFixed(6)}</div>
+              <div className="text-emerald-300 font-semibold">
+                {t('tooltip.r', {
+                  value: format.number(hoveredPoint.r, {
+                    minimumFractionDigits: 4,
+                    maximumFractionDigits: 4,
+                  }),
+                })}
+              </div>
+              <div className="text-cyan-300">
+                {t('tooltip.x', {
+                  value: format.number(hoveredPoint.x, {
+                    minimumFractionDigits: 6,
+                    maximumFractionDigits: 6,
+                  }),
+                })}
+              </div>
             </div>
           </m.div>
         )}
       </AnimatePresence>
 
-      {/* Reset button */}
+      {/* Reset button — beside the zoom column, clear of the presets button */}
       <AnimatePresence>
         {isZoomed && (
           <m.button
@@ -1300,7 +1482,7 @@ export function BifurcationDiagramRenderer({
             whileHover={{ scale: 1.04 }}
             whileTap={{ scale: 0.96 }}
             onClick={resetView}
-            className="absolute bottom-14 left-3 px-3 py-1.5 text-xs font-semibold rounded-lg"
+            className="absolute top-3 right-14 px-3 py-1.5 text-xs font-semibold rounded-lg"
             style={{
               background: 'linear-gradient(135deg,rgba(52,211,153,0.16),rgba(129,140,248,0.16))',
               backdropFilter: 'blur(8px)',
@@ -1308,9 +1490,9 @@ export function BifurcationDiagramRenderer({
               color: '#34d399',
               boxShadow: '0 4px 16px oklch(0.7729 0.1535 163.22 / 0.12)',
             }}
-            aria-label="Reset view"
+            aria-label={t('reset.label')}
           >
-            Reset
+            {t('reset.text')}
           </m.button>
         )}
       </AnimatePresence>
@@ -1328,14 +1510,15 @@ export function BifurcationDiagramRenderer({
           color: '#475569',
         }}
       >
-        <span className="text-emerald-300 font-semibold">{activeData.length.toLocaleString()}</span>{' '}
-        pts
+        <span className="text-emerald-300 font-semibold">
+          {t('info.points', { points: pointCountText })}
+        </span>
         <span className="mx-1.5">·</span>
-        scroll/pinch to zoom
+        {t('info.zoomHint')}
         <span className="mx-1.5">·</span>
-        drag to pan
+        {t('info.panHint')}
         <span className="mx-1.5">·</span>
-        <span className="text-cyan-400">{renderTime.toFixed(1)}ms draw</span>
+        <span ref={renderTimeRef} className="text-cyan-400" />
       </m.div>
     </div>
   );

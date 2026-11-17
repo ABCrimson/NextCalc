@@ -18,7 +18,6 @@ import {
   createConstantNode,
   createFunctionNode,
   createOperatorNode,
-  createSymbolNode,
   isConstantNode,
   isFunctionNode,
   isOperatorNode,
@@ -77,7 +76,7 @@ export function simplifyAdvanced(
   let iterations = 0;
 
   while ((previous === null || !astEquals(current, previous)) && iterations < maxIterations) {
-    previous = cloneNode(current);
+    previous = current;
     iterations++;
 
     // Apply basic simplification first
@@ -285,12 +284,18 @@ function extractSquaredTrig(
 /**
  * Apply logarithmic simplification rules
  *
- * Implements:
- * - Product rule: log(a*b) = log(a) + log(b)
- * - Quotient rule: log(a/b) = log(a) - log(b)
- * - Power rule: log(a^b) = b*log(a)
+ * Implements, for `ln`, one-argument `log` (natural) and two-argument `log(x, base)` (the base
+ * is kept on every rewritten log):
+ * - Product rule: log(a*b) = log|a| + log|b|
+ * - Quotient rule: log(a/b) = log|a| - log|b|
+ * - Power rule: log(a^n) = n*log|a| for an even integer n, n*log(a) for any other numeric n,
+ *   and log(a^b) = b*log(a) for a symbolic b only when a is provably positive
  * - log(1) = 0
- * - log(e) = 1 (for natural log)
+ * - log(e) = 1 (natural log only)
+ *
+ * The absolute values keep the result equal to the original wherever the original is defined
+ * (log(x^2) = 2*log|x| also holds for x < 0); they are omitted for factors that are provably
+ * non-negative.
  */
 function applyLogRules(expr: ExpressionNode): ExpressionNode {
   if (isConstantNode(expr) || isSymbolNode(expr)) {
@@ -308,18 +313,20 @@ function applyLogRules(expr: ExpressionNode): ExpressionNode {
     const argsSimp = expr.args.map(applyLogRules);
 
     // Apply log rules
-    if (expr.fn === 'log' || expr.fn === 'ln') {
-      const arg = argsSimp[0];
+    if ((expr.fn === 'log' || expr.fn === 'ln') && argsSimp.length <= 2) {
+      const [arg, logBase] = argsSimp;
       if (!arg) return createFunctionNode(expr.fn, argsSimp);
+      const logOf = (x: ExpressionNode): ExpressionNode =>
+        createFunctionNode(expr.fn, logBase ? [x, logBase] : [x]);
 
       // log(1) = 0
       if (isConstantNode(arg) && arg.value === 1) {
         return createConstantNode(0);
       }
 
-      // log(e) = 1 (for natural log)
+      // log(e) = 1 (natural log only)
       if (
-        (expr.fn === 'log' || expr.fn === 'ln') &&
+        !logBase &&
         isConstantNode(arg) &&
         typeof arg.value === 'number' &&
         Math.abs(arg.value - Math.E) < 1e-10
@@ -327,27 +334,36 @@ function applyLogRules(expr: ExpressionNode): ExpressionNode {
         return createConstantNode(1);
       }
 
-      // Power rule: log(a^b) = b*log(a)
+      // Power rule: log(a^n) = n*log|a| (n even), n*log(a) (other numeric n, or a > 0)
       if (isOperatorNode(arg) && arg.op === '^') {
         const [base, exponent] = arg.args;
-        return createOperatorNode('*', 'multiply', [exponent, createFunctionNode(expr.fn, [base])]);
+        if (isConstantNode(exponent) && typeof exponent.value === 'number') {
+          const even = Number.isInteger(exponent.value) && exponent.value % 2 === 0;
+          return createOperatorNode('*', 'multiply', [
+            exponent,
+            logOf(even ? absUnlessNonNegative(base) : base),
+          ]);
+        }
+        if (isProvablyPositive(base)) {
+          return createOperatorNode('*', 'multiply', [exponent, logOf(base)]);
+        }
       }
 
-      // Product rule: log(a*b) = log(a) + log(b)
+      // Product rule: log(a*b) = log|a| + log|b|
       if (isOperatorNode(arg) && arg.op === '*') {
         const [a, b] = arg.args;
         return createOperatorNode('+', 'add', [
-          createFunctionNode(expr.fn, [a]),
-          createFunctionNode(expr.fn, [b]),
+          logOf(absUnlessNonNegative(a)),
+          logOf(absUnlessNonNegative(b)),
         ]);
       }
 
-      // Quotient rule: log(a/b) = log(a) - log(b)
+      // Quotient rule: log(a/b) = log|a| - log|b|
       if (isOperatorNode(arg) && arg.op === '/') {
         const [a, b] = arg.args;
         return createOperatorNode('-', 'subtract', [
-          createFunctionNode(expr.fn, [a]),
-          createFunctionNode(expr.fn, [b]),
+          logOf(absUnlessNonNegative(a)),
+          logOf(absUnlessNonNegative(b)),
         ]);
       }
     }
@@ -366,9 +382,8 @@ function applyLogRules(expr: ExpressionNode): ExpressionNode {
  * Apply exponential simplification rules
  *
  * Implements:
- * - exp(0) = 1
- * - exp(ln(x)) = x
- * - ln(exp(x)) = x
+ * - exp(ln(x)) = x (natural log only)
+ * - ln(exp(x)) = x (natural log only)
  * - exp(a) * exp(b) = exp(a+b)
  * - exp(a) / exp(b) = exp(a-b)
  */
@@ -424,7 +439,7 @@ function applyExpRules(expr: ExpressionNode): ExpressionNode {
     const arg = argsSimp[0];
 
     // exp(ln(x)) = x
-    if (expr.fn === 'exp' && arg && isFunctionNode(arg)) {
+    if (expr.fn === 'exp' && arg && isFunctionNode(arg) && arg.args.length === 1) {
       if (arg.fn === 'log' || arg.fn === 'ln') {
         const innerArg = arg.args[0];
         if (innerArg) return innerArg;
@@ -432,7 +447,12 @@ function applyExpRules(expr: ExpressionNode): ExpressionNode {
     }
 
     // ln(exp(x)) = x
-    if ((expr.fn === 'log' || expr.fn === 'ln') && arg && isFunctionNode(arg)) {
+    if (
+      (expr.fn === 'log' || expr.fn === 'ln') &&
+      argsSimp.length === 1 &&
+      arg &&
+      isFunctionNode(arg)
+    ) {
       if (arg.fn === 'exp') {
         const innerArg = arg.args[0];
         if (innerArg) return innerArg;
@@ -453,10 +473,12 @@ function applyExpRules(expr: ExpressionNode): ExpressionNode {
  * Simplify radical expressions
  *
  * Implements:
- * - √(a²) = |a| (simplified to a for symbolic algebra)
- * - √(a*b) = √a * √b
- * - √(a/b) = √a / √b
- * - √(a^(2n)) = a^n
+ * - √(a^(2k)) = a^k for even k, |a|^k for odd k (√(a²) = |a|)
+ * - √(a*b) = √|a| * √|b|
+ * - √(a/b) = √|a| / √|b|
+ *
+ * The absolute values keep the result equal to the original wherever the original is defined
+ * (√((-1)*(-4)) = 2, √(x^6) = |x|^3); they are omitted for provably non-negative factors.
  */
 function simplifyRadicals(expr: ExpressionNode): ExpressionNode {
   if (isConstantNode(expr) || isSymbolNode(expr)) {
@@ -475,38 +497,36 @@ function simplifyRadicals(expr: ExpressionNode): ExpressionNode {
     const arg = argsSimp[0];
 
     if (expr.fn === 'sqrt' && arg) {
-      // √(a²) = a
+      // √(a^(2k)) = a^k (k even) or |a|^k (k odd)
       if (isOperatorNode(arg) && arg.op === '^') {
         const [base, exponent] = arg.args;
-        if (isConstantNode(exponent) && exponent.value === 2) {
-          return createFunctionNode('abs', [base]);
-        }
-
-        // √(a^(2n)) = a^n
         if (
           isConstantNode(exponent) &&
           typeof exponent.value === 'number' &&
+          Number.isInteger(exponent.value) &&
           exponent.value % 2 === 0
         ) {
-          return createOperatorNode('^', 'pow', [base, createConstantNode(exponent.value / 2)]);
+          const k = exponent.value / 2;
+          const root = k % 2 === 0 ? base : absUnlessNonNegative(base);
+          return k === 1 ? root : createOperatorNode('^', 'pow', [root, createConstantNode(k)]);
         }
       }
 
-      // √(a*b) = √a * √b
+      // √(a*b) = √|a| * √|b|
       if (isOperatorNode(arg) && arg.op === '*') {
         const [a, b] = arg.args;
         return createOperatorNode('*', 'multiply', [
-          createFunctionNode('sqrt', [a]),
-          createFunctionNode('sqrt', [b]),
+          createFunctionNode('sqrt', [absUnlessNonNegative(a)]),
+          createFunctionNode('sqrt', [absUnlessNonNegative(b)]),
         ]);
       }
 
-      // √(a/b) = √a / √b
+      // √(a/b) = √|a| / √|b|
       if (isOperatorNode(arg) && arg.op === '/') {
         const [a, b] = arg.args;
         return createOperatorNode('/', 'divide', [
-          createFunctionNode('sqrt', [a]),
-          createFunctionNode('sqrt', [b]),
+          createFunctionNode('sqrt', [absUnlessNonNegative(a)]),
+          createFunctionNode('sqrt', [absUnlessNonNegative(b)]),
         ]);
       }
     }
@@ -587,31 +607,39 @@ function rationalizeDenominator(expr: ExpressionNode): ExpressionNode {
 }
 
 // ============================================================================
-// HELPER FUNCTIONS
+// SIGN HELPERS
 // ============================================================================
 
 /**
- * Clone AST node (deep copy)
+ * True for nodes that are positive for every real value of their variables: positive numeric
+ * constants and exp(·).
  */
-function cloneNode(node: ExpressionNode): ExpressionNode {
-  if (isConstantNode(node)) {
-    return createConstantNode(node.value);
-  }
+function isProvablyPositive(node: ExpressionNode): boolean {
+  if (isConstantNode(node)) return typeof node.value === 'number' && node.value > 0;
+  return isFunctionNode(node) && node.fn === 'exp';
+}
 
-  if (isSymbolNode(node)) {
-    return createSymbolNode(node.name);
+/**
+ * True for nodes that are non-negative wherever they are defined: provably positive nodes,
+ * zero, abs(·), sqrt(·) and even integer powers.
+ */
+function isProvablyNonNegative(node: ExpressionNode): boolean {
+  if (isProvablyPositive(node)) return true;
+  if (isConstantNode(node)) return node.value === 0;
+  if (isFunctionNode(node)) return node.fn === 'abs' || node.fn === 'sqrt';
+  if (isOperatorNode(node) && node.op === '^') {
+    const exponent = node.args[1];
+    return (
+      isConstantNode(exponent) &&
+      typeof exponent.value === 'number' &&
+      Number.isInteger(exponent.value) &&
+      exponent.value % 2 === 0
+    );
   }
+  return false;
+}
 
-  if (isOperatorNode(node)) {
-    const left = node.args[0];
-    const right = node.args[1];
-    if (!left || !right) return node;
-    return createOperatorNode(node.op, node.fn, [cloneNode(left), cloneNode(right)]);
-  }
-
-  if (isFunctionNode(node)) {
-    return createFunctionNode(node.fn, node.args.map(cloneNode));
-  }
-
-  return node;
+/** |a|, or a itself when a is provably non-negative. */
+function absUnlessNonNegative(node: ExpressionNode): ExpressionNode {
+  return isProvablyNonNegative(node) ? node : createFunctionNode('abs', [node]);
 }

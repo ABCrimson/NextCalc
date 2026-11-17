@@ -51,6 +51,34 @@ describe('Normal Form Games', () => {
       const payoff = game.getPayoff([mixed1, mixed2], 0);
       expect(payoff).toBeCloseTo(1.5, 5);
     });
+
+    it('treats a pure index as a one-hot mix when the other player mixes', () => {
+      const game = new NormalFormGame(
+        [
+          [1, 3],
+          [5, 7],
+        ],
+        [
+          [2, 4],
+          [6, 8],
+        ],
+      );
+
+      // Row 0 against (0.5, 0.5): (1 + 3) / 2; column 1 against (0.25, 0.75): 0.25·4 + 0.75·8
+      expect(game.getPayoff([0, [0.5, 0.5]], 0)).toBeCloseTo(2, 12);
+      expect(game.getPayoff([[0.25, 0.75], 1], 1)).toBeCloseTo(7, 12);
+      // Must agree with the explicit one-hot vectors
+      expect(game.getPayoff([1, [0.5, 0.5]], 0)).toBeCloseTo(
+        game.getPayoff(
+          [
+            [0, 1],
+            [0.5, 0.5],
+          ],
+          0,
+        ),
+        12,
+      );
+    });
   });
 
   describe('Nash Equilibrium', () => {
@@ -100,6 +128,112 @@ describe('Normal Form Games', () => {
       const strategy2 = mixed?.strategies[1] as number[];
       expect(strategy1[0]).toBeCloseTo(0.5, 5);
       expect(strategy2[0]).toBeCloseTo(0.5, 5);
+    });
+
+    it('returns no mixed equilibrium when a player strictly prefers one row for every mix', () => {
+      // Row 0 beats row 1 by exactly 2 against every column, so the indifference
+      // denominator is 0 and no fully mixed equilibrium exists; (0, 0) is the only one.
+      const game = new NormalFormGame(
+        [
+          [3, 2],
+          [1, 0],
+        ],
+        [
+          [1, 0],
+          [0, 1],
+        ],
+      );
+
+      expect(game.findMixedNashEquilibrium()).toBeNull();
+      const equilibria = game.findNashEquilibria();
+      expect(equilibria).toHaveLength(1);
+      expect(equilibria[0]?.strategies).toEqual([0, 0]);
+    });
+
+    it('does not repeat a pure equilibrium as a mixed one', () => {
+      // The indifference equations give p = q = 0, i.e. the pure profile (1, 1).
+      const game = new NormalFormGame(
+        [
+          [1, 0],
+          [0, 0],
+        ],
+        [
+          [1, 0],
+          [0, 0],
+        ],
+      );
+
+      const equilibria = game.findNashEquilibria();
+      expect(equilibria.every((eq) => eq.isPure)).toBe(true);
+      expect(equilibria.map((eq) => eq.strategies)).toEqual([
+        [0, 0],
+        [1, 1],
+      ]);
+    });
+
+    it('matches the closed-form 2x2 mixed equilibrium (Battle of the Sexes)', () => {
+      // p = (b11 - b10) / (b00 - b10 - b01 + b11) = 2/3, q = (a11 - a01) / (a00 - a01 - a10 + a11) = 1/3
+      const game = new NormalFormGame(
+        [
+          [2, 0],
+          [0, 1],
+        ],
+        [
+          [1, 0],
+          [0, 2],
+        ],
+      );
+
+      const mixed = game.findMixedNashEquilibria();
+      expect(mixed).toHaveLength(1);
+      const [p, q] = (mixed[0]?.strategies ?? []) as number[][];
+      expect(p?.[0]).toBeCloseTo(2 / 3, 12);
+      expect(q?.[0]).toBeCloseTo(1 / 3, 12);
+      expect(mixed[0]?.payoffs[0]).toBeCloseTo(2 / 3, 12);
+      expect(mixed[0]?.payoffs[1]).toBeCloseTo(2 / 3, 12);
+    });
+
+    it('finds the uniform mixed equilibrium of Rock-Paper-Scissors (3x3)', () => {
+      const a = [
+        [0, -1, 1],
+        [1, 0, -1],
+        [-1, 1, 0],
+      ];
+      const b = a.map((row) => row.map((x) => -x));
+      const game = new NormalFormGame(a, b);
+
+      const equilibria = game.findNashEquilibria();
+      expect(equilibria).toHaveLength(1);
+      const [eq] = equilibria;
+      expect(eq?.isPure).toBe(false);
+      for (const strategy of eq?.strategies ?? []) {
+        expect(typeof strategy).not.toBe('number');
+        for (const prob of strategy as number[]) expect(prob).toBeCloseTo(1 / 3, 12);
+      }
+      expect(eq?.payoffs[0]).toBeCloseTo(0, 12);
+      expect(eq?.payoffs[1]).toBeCloseTo(0, 12);
+    });
+
+    it('finds every equilibrium of a 3x3 coordination game (3 pure, 4 mixed)', () => {
+      // Identity coordination: equilibria are uniform mixes over every support S ⊆ {0,1,2},
+      // each player playing 1/|S| on S, payoff 1/|S|.
+      const id = [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ];
+      const game = new NormalFormGame(id, id);
+
+      const equilibria = game.findNashEquilibria();
+      expect(equilibria.filter((eq) => eq.isPure)).toHaveLength(3);
+      const mixed = equilibria.filter((eq) => !eq.isPure);
+      expect(mixed).toHaveLength(4);
+      for (const eq of mixed) {
+        const p = eq.strategies[0] as number[];
+        const support = p.filter((x) => x > 0).length;
+        for (const x of p) expect([0, 1 / support].some((v) => Math.abs(x - v) < 1e-12)).toBe(true);
+        expect(eq.payoffs[0]).toBeCloseTo(1 / support, 12);
+      }
     });
 
     it('should compute equilibrium payoffs correctly', () => {
@@ -169,6 +303,114 @@ describe('Normal Form Games', () => {
 
       // Cooperate is dominated by Defect
       expect(result.eliminated.length).toBe(2);
+    });
+
+    it('removes rows and columns from both payoff matrices (Prisoners Dilemma)', () => {
+      const result = createPrisonersDilemma().eliminateDominatedStrategies();
+
+      // Row Cooperate goes first, then column Cooperate: (Defect, Defect) = (-2, -2) remains
+      expect(result.eliminated).toEqual([
+        { player: 0, strategy: 0 },
+        { player: 1, strategy: 0 },
+      ]);
+      expect(result.reducedPayoffA).toEqual([[-2]]);
+      expect(result.reducedPayoffB).toEqual([[-2]]);
+    });
+
+    it('reports eliminated strategies by their index in the original game', () => {
+      // Row player: row 0 is dominated by row 2, then row 1 by row 2 (indices 0 and 1 in the
+      // original game, although row 1 is index 0 after the first removal).
+      // Column player is indifferent, so no column is removed.
+      const result = new NormalFormGame(
+        [
+          [1, 1],
+          [2, 2],
+          [3, 3],
+        ],
+        [
+          [0, 0],
+          [0, 0],
+          [0, 0],
+        ],
+      ).eliminateDominatedStrategies();
+
+      expect(result.eliminated).toEqual([
+        { player: 0, strategy: 0 },
+        { player: 0, strategy: 1 },
+      ]);
+      expect(result.reducedPayoffA).toEqual([[3, 3]]);
+      expect(result.reducedPayoffB).toEqual([[0, 0]]);
+    });
+
+    it('removes a dominated column of the column player in a 2x3 game', () => {
+      // Column 2 pays the column player (1, -1), strictly below column 0's (2, 0); no row and
+      // no other column is dominated, so only column 2 is removed, from A and from B.
+      const result = new NormalFormGame(
+        [
+          [1, 0, 5],
+          [0, 1, 5],
+        ],
+        [
+          [2, 0, 1],
+          [0, 2, -1],
+        ],
+      ).eliminateDominatedStrategies();
+
+      expect(result.eliminated).toEqual([{ player: 1, strategy: 2 }]);
+      expect(result.reducedPayoffA).toEqual([
+        [1, 0],
+        [0, 1],
+      ]);
+      expect(result.reducedPayoffB).toEqual([
+        [2, 0],
+        [0, 2],
+      ]);
+    });
+  });
+
+  describe('Non-square games', () => {
+    it('examines every column of a 2x3 game', () => {
+      // The pure equilibria are (row 0, column 0) with payoffs (1, 1) and (row 1, column 2)
+      // with payoffs (4, 4); the second lies in the third column, which a rows-only shape drops
+      const game = new NormalFormGame(
+        [
+          [1, 0, 0],
+          [0, 0, 4],
+        ],
+        [
+          [1, 0, 0],
+          [0, 2, 4],
+        ],
+      );
+
+      const equilibria = game.findPureNashEquilibria();
+
+      expect(equilibria.map((eq) => eq.strategies)).toEqual([
+        [0, 0],
+        [1, 2],
+      ]);
+      expect(equilibria[1]?.payoffs).toEqual([4, 4]);
+    });
+
+    it('rejects payoff matrices of different shapes', () => {
+      expect(
+        () =>
+          new NormalFormGame(
+            [
+              [1, 2, 3],
+              [4, 5, 6],
+            ],
+            [
+              [1, 2],
+              [3, 4],
+              [5, 6],
+            ],
+          ),
+      ).toThrow();
+    });
+
+    it('rejects ragged payoff matrices', () => {
+      expect(() => new NormalFormGame([[1, 2], [3]], [[1, 2], [3]])).toThrow();
     });
   });
 });
@@ -410,6 +652,34 @@ describe('Game Utilities', () => {
   });
 });
 
+describe('Mixed equilibrium of a game with payoffs in the millions', () => {
+  it('finds the interior equilibrium and satisfies the indifference equations', () => {
+    const a = [
+      [1.78e6, 9.91e6],
+      [8.58e6, 8.45e6],
+    ];
+    const b = [
+      [8.46e6, 1.03e6],
+      [4.76e6, 5.87e6],
+    ];
+    const [mixed] = new NormalFormGame(a, b).findMixedNashEquilibria();
+    expect(mixed).toBeDefined();
+    const [[p0, p1], [q0, q1]] = mixed!.strategies as [number[], number[]];
+    // Closed forms: p = (b22 - b21) / (b11 - b21 - b12 + b22), q = (a22 - a12) / (a11 - a12 - a21 + a22)
+    expect(p0).toBeCloseTo(0.1299765808, 9);
+    expect(q0).toBeCloseTo(0.1767554479, 9);
+    const rel = (x: number, y: number) => Math.abs(x - y) / Math.max(Math.abs(x), Math.abs(y));
+    const row0 = a[0]![0]! * q0! + a[0]![1]! * q1!;
+    const row1 = a[1]![0]! * q0! + a[1]![1]! * q1!;
+    const col0 = b[0]![0]! * p0! + b[1]![0]! * p1!;
+    const col1 = b[0]![1]! * p0! + b[1]![1]! * p1!;
+    expect(rel(row0, row1)).toBeLessThan(1e-9);
+    expect(rel(col0, col1)).toBeLessThan(1e-9);
+    expect(rel(mixed!.payoffs[0]!, row0)).toBeLessThan(1e-9);
+    expect(rel(mixed!.payoffs[1]!, col0)).toBeLessThan(1e-9);
+  });
+});
+
 describe('Integration Tests', () => {
   it('should find equilibria and eliminate dominated strategies', () => {
     const game = new NormalFormGame(
@@ -418,9 +688,8 @@ describe('Integration Tests', () => {
         [3, 4, 1],
       ],
       [
-        [5, 3],
-        [1, 4],
-        [2, 1],
+        [5, 1, 2],
+        [3, 4, 1],
       ],
     );
 
@@ -437,5 +706,68 @@ describe('Integration Tests', () => {
     expect(mixed).not.toBeNull();
     expect(mixed?.payoffs[0]).toBeCloseTo(0, 5); // Zero-sum game
     expect(mixed?.payoffs[1]).toBeCloseTo(0, 5);
+  });
+});
+
+describe('Mixed ESS (me-numeric-62)', () => {
+  it('finds the interior ESS of Hawk-Dove with V < C at the hawk share V/C', () => {
+    const V = 2;
+    const C = 4;
+    const payoffs = [
+      [(V - C) / 2, V],
+      [0, V / 2],
+    ];
+    const ess = new EvolutionaryGameDynamics(payoffs, ['Hawk', 'Dove']).findESS();
+
+    expect(ess).not.toBeNull();
+    expect(ess?.population?.[0]).toBeCloseTo(V / C, 10);
+    expect(ess?.population?.[1]).toBeCloseTo(1 - V / C, 10);
+    // At the interior ESS every strategy in the support earns the same payoff
+    const dyn = new EvolutionaryGameDynamics(payoffs, ['Hawk', 'Dove']);
+    const pop = ess?.population ?? [];
+    expect(dyn.computeFitness(0, pop)).toBeCloseTo(dyn.computeFitness(1, pop), 10);
+    expect(ess?.fitness).toBeCloseTo(dyn.computeFitness(0, pop), 10);
+  });
+
+  it('keeps reporting a pure ESS as a pure ESS (Hawk-Dove with V > C)', () => {
+    const payoffs = [
+      [2, 6],
+      [0, 3],
+    ];
+    const ess = new EvolutionaryGameDynamics(payoffs, ['Hawk', 'Dove']).findESS();
+    expect(ess?.type).toBe('Hawk');
+    expect(ess?.proportion).toBe(1);
+  });
+
+  it('does not report the interior equilibrium of a coordination game as an ESS', () => {
+    // Interior equilibrium exists at p = 0.5 but it is a replicator-dynamics repeller.
+    const payoffs = [
+      [2, 0],
+      [0, 2],
+    ];
+    const ess = new EvolutionaryGameDynamics(payoffs, ['A', 'B']).findESS();
+    expect(ess?.population).toBeUndefined();
+    expect(ess?.proportion).toBe(1);
+  });
+
+  it('finds the three-strategy interior ESS of a rock-paper-scissors game with win + lose > 0', () => {
+    const payoffs = [
+      [0, -1, 2],
+      [2, 0, -1],
+      [-1, 2, 0],
+    ];
+    const ess = new EvolutionaryGameDynamics(payoffs, ['R', 'P', 'S']).findESS();
+    expect(ess).not.toBeNull();
+    for (const x of ess?.population ?? []) expect(x).toBeCloseTo(1 / 3, 10);
+    expect(ess?.fitness).toBeCloseTo(1 / 3, 10);
+  });
+
+  it('reports no ESS for zero-sum rock-paper-scissors (neutrally stable only)', () => {
+    const payoffs = [
+      [0, -1, 1],
+      [1, 0, -1],
+      [-1, 1, 0],
+    ];
+    expect(new EvolutionaryGameDynamics(payoffs, ['R', 'P', 'S']).findESS()).toBeNull();
   });
 });

@@ -38,7 +38,7 @@ import {
 import { AnimatePresence, m } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import type { ChangeEvent, KeyboardEvent } from 'react';
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
 import { useReducedMotion } from '@/lib/hooks/use-reduced-motion';
 
 // ---------------------------------------------------------------------------
@@ -185,6 +185,19 @@ export function nextMode(mode: SliderAnimMode): SliderAnimMode {
 export function nextSpeed(speed: number): number {
   const idx = (SPEED_STEPS as readonly number[]).indexOf(speed);
   return SPEED_STEPS[(idx + 1) % SPEED_STEPS.length] ?? 1;
+}
+
+/**
+ * Returns `config` with new bounds applied and the stored value clamped into
+ * the new [min, max], so state, display and `onChange` always agree.
+ */
+export function applyBounds(
+  config: SliderConfig,
+  bounds: { min?: number; max?: number },
+): SliderConfig {
+  const min = bounds.min ?? config.min;
+  const max = bounds.max ?? config.max;
+  return { min, max, value: Math.min(max, Math.max(min, config.value)) };
 }
 
 /** Inputs for a single rAF-driven animation step (one slider, one frame). */
@@ -497,9 +510,6 @@ function SliderRow({
             min,
             max,
           })}
-          aria-valuemin={min}
-          aria-valuemax={max}
-          aria-valuenow={clampedValue}
           aria-valuetext={formatValue(clampedValue)}
           className={[
             'w-full h-1.5 cursor-pointer appearance-none rounded-full',
@@ -530,13 +540,7 @@ function SliderRow({
       <EditableBound value={max} label={t('maxFor', { name })} onChange={handleMaxChange} />
 
       {/* Current value readout */}
-      <span
-        className="flex-shrink-0 w-14 text-right text-xs font-mono font-semibold text-foreground tabular-nums"
-        role="status"
-        aria-live="polite"
-        aria-atomic="true"
-        aria-label={t('valueAria', { name, value: formatValue(clampedValue) })}
-      >
+      <span className="flex-shrink-0 w-14 text-right text-xs font-mono font-semibold text-foreground tabular-nums">
         {formatValue(clampedValue)}
       </span>
     </m.div>
@@ -569,6 +573,7 @@ function SliderRow({
  */
 export function VariableSliders({ expressions, onChange, className = '' }: VariableSlidersProps) {
   const t = useTranslations('plots.sliders');
+  const bodyId = useId();
 
   // Detect free parameter names from all expressions
   const paramNames = useMemo(() => detectParameters(expressions), [expressions]);
@@ -639,7 +644,7 @@ export function VariableSliders({ expressions, onChange, className = '' }: Varia
     setSliders((prev) => {
       const existing = prev[name];
       if (!existing) return prev;
-      return { ...prev, [name]: { ...existing, min } };
+      return { ...prev, [name]: applyBounds(existing, { min }) };
     });
   }, []);
 
@@ -647,7 +652,7 @@ export function VariableSliders({ expressions, onChange, className = '' }: Varia
     setSliders((prev) => {
       const existing = prev[name];
       if (!existing) return prev;
-      return { ...prev, [name]: { ...existing, max } };
+      return { ...prev, [name]: applyBounds(existing, { max }) };
     });
   }, []);
 
@@ -785,7 +790,7 @@ export function VariableSliders({ expressions, onChange, className = '' }: Varia
             'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
           ].join(' ')}
           aria-expanded={!collapsed}
-          aria-controls="variable-sliders-body"
+          aria-controls={bodyId}
         >
           <div className="flex items-center gap-2">
             <SlidersHorizontal
@@ -810,7 +815,7 @@ export function VariableSliders({ expressions, onChange, className = '' }: Varia
         <AnimatePresence initial={false}>
           {!collapsed && (
             <m.div
-              id="variable-sliders-body"
+              id={bodyId}
               key="body"
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: 'auto', opacity: 1 }}

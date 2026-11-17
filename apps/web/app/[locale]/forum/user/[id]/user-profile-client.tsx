@@ -13,14 +13,14 @@ import { m, useReducedMotion } from 'motion/react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { Suspense } from 'react';
 import { ForumBackground } from '@/components/forum/forum-background';
-import { getPostHue, type UserProfileData } from '@/components/forum/forum-shared';
+import { getPostHue } from '@/components/forum/forum-shared';
 import { TagPill } from '@/components/forum/post-card';
 import { UserProfileCard } from '@/components/forum/user-profile-card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Link, useRouter } from '@/i18n/navigation';
-import { USER_PROFILE_QUERY } from '@/lib/graphql/forum-operations';
+import { FORUM_USER_PROFILE_QUERY } from '@/lib/graphql/forum-operations';
 
 // ============================================================================
 // LOADING SKELETON
@@ -62,13 +62,13 @@ function UserProfileContent({ id }: UserProfileClientProps) {
   const prefersReduced = useReducedMotion();
   const router = useRouter();
 
-  const { data, error } = useSuspenseQuery<{ user: UserProfileData | null }>(USER_PROFILE_QUERY, {
+  const { data, error } = useSuspenseQuery(FORUM_USER_PROFILE_QUERY, {
     variables: { id },
     fetchPolicy: 'cache-and-network',
     errorPolicy: 'all',
   });
 
-  const user: UserProfileData | null = data?.user ?? null;
+  const user = data?.user ?? null;
 
   return (
     <>
@@ -146,7 +146,7 @@ function UserProfileContent({ id }: UserProfileClientProps) {
                     >
                       <Link
                         href={`/forum/${post.id}`}
-                        className="block group rounded-xl border p-4 transition-all duration-200 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        className="relative block group overflow-hidden rounded-xl border p-4 transition-all duration-200 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                         style={{
                           background: `oklch(0.20 0.02 ${hue} / 0.35)`,
                           borderColor: `oklch(0.45 0.06 ${hue} / 0.25)`,

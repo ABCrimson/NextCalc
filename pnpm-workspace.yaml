@@ -21,17 +21,17 @@ minimumReleaseAgeExclude:
   - '@cloudflare/workerd-linux-64@1.20261116.1'
   - '@cloudflare/workerd-linux-arm64@1.20261116.1'
   - '@cloudflare/workerd-windows-64@1.20261116.1'
-  - '@cloudflare/workers-types@5.20261116.1'
+  - '@cloudflare/workers-types@5.20261117.1'
   - '@fastify/busboy@3.2.6'
-  - '@next/env@16.5.0-canary.52'
-  - '@next/swc-darwin-arm64@16.5.0-canary.52'
-  - '@next/swc-darwin-x64@16.5.0-canary.52'
-  - '@next/swc-linux-arm64-gnu@16.5.0-canary.52'
-  - '@next/swc-linux-arm64-musl@16.5.0-canary.52'
-  - '@next/swc-linux-x64-gnu@16.5.0-canary.52'
-  - '@next/swc-linux-x64-musl@16.5.0-canary.52'
-  - '@next/swc-win32-arm64-msvc@16.5.0-canary.52'
-  - '@next/swc-win32-x64-msvc@16.5.0-canary.52'
+  - '@next/env@16.5.0-canary.53'
+  - '@next/swc-darwin-arm64@16.5.0-canary.53'
+  - '@next/swc-darwin-x64@16.5.0-canary.53'
+  - '@next/swc-linux-arm64-gnu@16.5.0-canary.53'
+  - '@next/swc-linux-arm64-musl@16.5.0-canary.53'
+  - '@next/swc-linux-x64-gnu@16.5.0-canary.53'
+  - '@next/swc-linux-x64-musl@16.5.0-canary.53'
+  - '@next/swc-win32-arm64-msvc@16.5.0-canary.53'
+  - '@next/swc-win32-x64-msvc@16.5.0-canary.53'
   - '@nosecone/next@1.16.0'
   - '@playwright/test@1.66.0-alpha-2026-11-16'
   - '@sentry/browser-utils@11.13.0'
@@ -61,7 +61,7 @@ minimumReleaseAgeExclude:
   - axe-core@4.14.1-canary.e80f6b7
   - miniflare@5.20261116.0-beta
   - minimatch@11.0.9
-  - next@16.5.0-canary.52
+  - next@16.5.0-canary.53
   - nosecone@1.16.0
   - playwright-core@1.66.0-alpha-2026-11-16
   - playwright@1.66.0-alpha-2026-11-16

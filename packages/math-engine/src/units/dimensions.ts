@@ -104,9 +104,14 @@ export function divideDimensions(a: Dimension, b: Dimension): Dimension {
 }
 
 /**
- * Raise dimension to a power (multiply all exponents)
+ * Raise dimension to an integer power (multiply all exponents).
+ *
+ * @throws RangeError when `power` is not an integer.
  */
 export function powerDimension(dim: Dimension, power: number): Dimension {
+  if (!Number.isInteger(power)) {
+    throw new RangeError(`Dimension exponent must be an integer, got ${power}`);
+  }
   return [
     dim[0] * power,
     dim[1] * power,
@@ -118,53 +123,73 @@ export function powerDimension(dim: Dimension, power: number): Dimension {
   ] satisfies Dimension;
 }
 
+/** Symbols of the seven SI base units, in `Dimension` order. */
+const BASE_UNIT_LABELS = ['m', 'kg', 's', 'A', 'K', 'mol', 'cd'] as const;
+
 /**
- * Format dimension as string (e.g., "m²/s" for acceleration)
+ * Output style for `formatDimension`.
+ * - `unicode` (default): `⋅` between factors and superscript powers, e.g. `m⋅kg/s²`.
+ * - `ascii`: `*` between numerator factors, one `/` per denominator factor and `^` powers,
+ *   e.g. `kg/m/s^2`; with integer powers and at least one numerator factor the result
+ *   parses back through `findUnit` to the same dimension.
  */
-export function formatDimension(dim: Dimension): string {
-  const labels = ['m', 'kg', 's', 'A', 'K', 'mol', 'cd'];
+export interface FormatDimensionOptions {
+  readonly style?: 'unicode' | 'ascii';
+}
+
+/**
+ * Format dimension as string (e.g. "m/s²" for acceleration, or "m/s^2" in ascii style).
+ * A non-integer exponent, which only a hand-built `Dimension` can carry, renders as a
+ * parenthesised fraction such as `m^(1/2)` in both styles.
+ */
+export function formatDimension(dim: Dimension, options: FormatDimensionOptions = {}): string {
+  const ascii = options.style === 'ascii';
   const positive: string[] = [];
   const negative: string[] = [];
 
-  dim.forEach((power, i) => {
-    if (power === 0) return;
+  for (const [i, power] of dim.entries()) {
+    const label = BASE_UNIT_LABELS[i];
+    if (power === 0 || !label) continue;
 
-    const label = labels[i];
-    if (!label) return;
     const abs = Math.abs(power);
-    const formatted = abs === 1 ? label : `${label}${toSuperscript(abs)}`;
-
-    if (power > 0) {
-      positive.push(formatted);
-    } else {
-      negative.push(formatted);
-    }
-  });
+    const formatted = abs === 1 ? label : `${label}${formatExponent(abs, ascii)}`;
+    (power > 0 ? positive : negative).push(formatted);
+  }
 
   if (positive.length === 0 && negative.length === 0) {
     return '1'; // Dimensionless
   }
 
+  const numerator = positive.length === 0 ? '1' : positive.join(ascii ? '*' : '⋅');
   if (negative.length === 0) {
-    return positive.join('⋅');
+    return numerator;
   }
-
-  if (positive.length === 0) {
-    return `1/${negative.join('⋅')}`;
-  }
-
-  return `${positive.join('⋅')}/${negative.join('⋅')}`;
+  return `${numerator}/${negative.join(ascii ? '/' : '⋅')}`;
 }
 
-/**
- * Convert number to superscript
- */
+/** Render a positive exponent: superscript or `^n` for integers, `^(p/q)` otherwise. */
+function formatExponent(exponent: number, ascii: boolean): string {
+  if (Number.isInteger(exponent)) {
+    return ascii ? `^${exponent}` : toSuperscript(exponent);
+  }
+  return `^(${toFraction(exponent)})`;
+}
+
+/** Express a non-integer as `p/q` for the smallest denominator q ≤ 12, else as its decimal. */
+function toFraction(x: number): string {
+  for (let q = 2; q <= 12; q++) {
+    const p = x * q;
+    if (Math.abs(p - Math.round(p)) < 1e-9) {
+      return `${Math.round(p)}/${q}`;
+    }
+  }
+  return String(x);
+}
+
+/** Convert a non-negative integer to superscript digits. */
 function toSuperscript(n: number): string {
   const superscripts = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
-  return String(n)
-    .split('')
-    .map((digit) => superscripts[parseInt(digit, 10)])
-    .join('');
+  return Array.from(String(n), (digit) => superscripts[Number(digit)]).join('');
 }
 
 /**

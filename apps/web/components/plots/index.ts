@@ -25,8 +25,6 @@ export type { AnalysisFunction, PlotAnalysisPanelProps } from './PlotAnalysisPan
 export { PlotAnalysisPanel } from './PlotAnalysisPanel';
 export type { PlotContainerProps } from './PlotContainer';
 export { PlotContainer } from './PlotContainer';
-export type { PlotControlsProps } from './PlotControls';
-export { PlotControls } from './PlotControls';
 export type { PlotExportToolbarProps } from './PlotExportToolbar';
 export { PlotExportToolbar } from './PlotExportToolbar';
 export type { PolarAnalysisFunction, PolarAnalysisPanelProps } from './PolarAnalysisPanel';
@@ -52,6 +50,5 @@ export type { BuildRelationConfigOptions } from './relation-config';
 export { buildRelationConfig, buildRelationEntries } from './relation-config';
 export type { SurfaceEditor3DProps } from './SurfaceEditor3D';
 export { SurfaceEditor3D } from './SurfaceEditor3D';
-export { WebGLHeatmap } from './webgl-heatmap';
 export type { WebGPUHeatmapProps } from './webgpu-heatmap';
 export { WebGPUHeatmap } from './webgpu-heatmap';

@@ -40,6 +40,7 @@ import { useTranslations } from 'next-intl';
 import {
   type ChangeEvent,
   type ReactNode,
+  startTransition,
   useActionState,
   useCallback,
   useEffect,
@@ -53,7 +54,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   type CellKind,
-  type MathCell,
   useWorksheetActions,
   useWorksheetCells,
   useWorksheetId,
@@ -101,7 +101,7 @@ function PublishButton() {
     const fd = new FormData();
     fd.set('worksheetId', worksheetId);
     fd.set('visibility', isPublished ? 'PRIVATE' : 'PUBLIC');
-    formAction(fd);
+    startTransition(() => formAction(fd));
   };
 
   return (
@@ -132,11 +132,13 @@ interface ToolbarProps {
 }
 
 function Toolbar({ titleInputId }: ToolbarProps) {
+  const t = useTranslations('worksheet');
   const title = useWorksheetTitle();
   const { setTitle, resetWorksheet, exportAsJSON, importFromJSON } = useWorksheetActions();
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [importFailed, setImportFailed] = useState(false);
 
   const handleExport = useCallback(() => {
     const json = exportAsJSON();
@@ -146,23 +148,24 @@ function Toolbar({ titleInputId }: ToolbarProps) {
     link.href = url;
     link.download = `${title.replace(/\s+/g, '-').toLowerCase()}.json`;
     link.click();
-    URL.revokeObjectURL(url);
+    // The download reads the blob after this task; revoking now can cancel it
+    setTimeout(() => URL.revokeObjectURL(url), 0);
   }, [exportAsJSON, title]);
 
   const handleImport = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
+    async (e: ChangeEvent<HTMLInputElement>) => {
+      const input = e.currentTarget;
+      const file = input.files?.[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (evt) => {
-        const text = evt.target?.result;
-        if (typeof text === 'string') {
-          importFromJSON(text);
-        }
-      };
-      reader.readAsText(file);
       // Reset so re-importing the same file works
-      e.target.value = '';
+      input.value = '';
+      let imported = false;
+      try {
+        imported = importFromJSON(await file.text());
+      } catch {
+        // An unreadable file is reported like an invalid one
+      }
+      setImportFailed(!imported);
     },
     [importFromJSON],
   );
@@ -246,6 +249,9 @@ function Toolbar({ titleInputId }: ToolbarProps) {
           aria-hidden="true"
           tabIndex={-1}
         />
+        <p role="alert" className="text-xs text-destructive empty:hidden">
+          {importFailed ? t('importFailed') : null}
+        </p>
 
         {showResetConfirm ? (
           <span className="flex items-center gap-1">
@@ -358,19 +364,30 @@ function VariablesSidebar({ cells }: { cells: readonly WorksheetCell[] }) {
   const [expanded, setExpanded] = useState(true);
 
   // Collect all successful variable bindings in order
-  const allBindings: Array<{ name: string; value: string; cellIndex: number }> = [];
+  const allBindings: Array<{
+    name: string;
+    value: string;
+    cellIndex: number;
+    /** True when a later cell rebinds the name, so cells below no longer see this value. */
+    shadowed: boolean;
+  }> = [];
+  const lastBindingByName = new Map<string, number>();
   cells.forEach((cell, idx) => {
     if (cell.kind === 'math' && cell.status === 'success') {
-      const mathCell = cell as MathCell;
-      for (const binding of mathCell.variables) {
+      for (const binding of cell.variables) {
+        lastBindingByName.set(binding.name, idx + 1);
         allBindings.push({
           name: binding.name,
           value: String(binding.value),
           cellIndex: idx + 1,
+          shadowed: false,
         });
       }
     }
   });
+  for (const b of allBindings) {
+    b.shadowed = lastBindingByName.get(b.name) !== b.cellIndex;
+  }
 
   if (allBindings.length === 0) return null;
 
@@ -411,12 +428,25 @@ function VariablesSidebar({ cells }: { cells: readonly WorksheetCell[] }) {
           aria-label="Variable bindings"
         >
           {allBindings.map((b) => (
-            <li key={b.name} className="flex items-center justify-between px-4 py-2 text-sm">
+            <li
+              key={`${b.cellIndex}:${b.name}`}
+              className={cn(
+                'flex items-center justify-between px-4 py-2 text-sm',
+                b.shadowed && 'opacity-50',
+              )}
+            >
               <div className="flex items-center gap-2">
                 <code className="font-mono font-semibold text-blue-300">{b.name}</code>
                 <span className="text-xs text-muted-foreground/60">from cell [{b.cellIndex}]</span>
+                {b.shadowed && (
+                  <span className="text-xs text-muted-foreground/60">(overridden below)</span>
+                )}
               </div>
-              <code className="font-mono text-emerald-400 text-xs">{b.value}</code>
+              <code
+                className={cn('font-mono text-emerald-400 text-xs', b.shadowed && 'line-through')}
+              >
+                {b.value}
+              </code>
             </li>
           ))}
         </ul>
@@ -504,7 +534,14 @@ export function WorksheetEditor() {
 
             <AnimatePresence initial={false}>
               {cells.map((cell, index) => (
-                <div key={cell.id}>
+                <m.div
+                  key={cell.id}
+                  layout
+                  initial={{ opacity: 0, y: 16, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -12, scale: 0.97 }}
+                  transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                >
                   <CellComponent
                     cell={cell}
                     cellIndex={index}
@@ -515,7 +552,7 @@ export function WorksheetEditor() {
                   />
                   {/* Add-cell strip after each cell */}
                   <AddCellStrip afterId={cell.id} label={`Add cell after cell ${index + 1}`} />
-                </div>
+                </m.div>
               ))}
             </AnimatePresence>
           </>

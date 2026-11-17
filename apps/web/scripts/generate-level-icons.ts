@@ -12,6 +12,6 @@
 import { join } from 'node:path';
 import { generateLevelIcons } from '../lib/level-icons/generate';
 
-const outDir = join(__dirname, '..', 'public', 'icons', 'levels');
+const outDir = join(import.meta.dirname, '..', 'public', 'icons', 'levels');
 const files = generateLevelIcons(outDir);
 console.log(`Generated ${files.length} level icons in ${outDir}`);

@@ -11,7 +11,9 @@
  *  - End-to-end resolutionProof on standard propositional theorems.
  */
 
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { applyAnyRule } from './inference-rules';
 import type { Formula } from './logic-core';
 import {
   and,
@@ -23,8 +25,19 @@ import {
   LogicalOperator,
   not,
   or,
+  parse,
 } from './logic-core';
-import { formulasEqual, resolutionProof } from './proof-search';
+import {
+  backwardChaining,
+  buildProofTree,
+  formulasEqual,
+  forwardChaining,
+  iterativeDeepeningProof,
+  type Proof,
+  type ProofStep,
+  resolutionProof,
+  verifyProof,
+} from './proof-search';
 
 // ---------------------------------------------------------------------------
 // Tiny inline re-exports of the private helpers under test.
@@ -314,5 +327,345 @@ describe('formulasEqual', () => {
   it('structural mismatch returns false', () => {
     expect(formulasEqual(A, not(A))).toBe(false);
     expect(formulasEqual(and(A, B), A)).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// applyAnyRule returns every applicable rule (me-rest-14)
+// ---------------------------------------------------------------------------
+
+describe('applyAnyRule – all applicable rules', () => {
+  it('reports Resolution for two resolvable disjunctions, not only Conjunction Introduction', () => {
+    const results = applyAnyRule([or(P, Q), or(not(Q), R)]);
+    const resolution = results.find((r) => r.rule.name === 'Resolution');
+    expect(resolution).toBeDefined();
+    expect(resolution?.conclusions.some((c) => formulasEqual(c, or(P, R)))).toBe(true);
+  });
+
+  it('reports Chain Rule and Hypothetical Syllogism for a two-link chain', () => {
+    const names = applyAnyRule([implies(P, Q), implies(Q, R)]).map((r) => r.rule.name);
+    expect(names).toContain('Chain Rule');
+    expect(names).toContain('Hypothetical Syllogism');
+  });
+
+  it('returns an empty list when no rule applies', () => {
+    expect(applyAnyRule([P])).toEqual([]);
+  });
+});
+
+describe('forwardChaining – rule selection', () => {
+  it('derives a resolvent (P ∨ Q, ¬Q ∨ R ⊢ P ∨ R)', () => {
+    const proof = forwardChaining([or(P, Q), or(not(Q), R)], or(P, R));
+    expect(proof).not.toBeNull();
+    expect(proof?.steps.some((s) => s.rule === 'Resolution')).toBe(true);
+  });
+
+  it('does not saturate with blind conjunctions', () => {
+    const proof = forwardChaining([P, implies(P, Q), implies(Q, R)], R);
+    expect(proof).not.toBeNull();
+    expect(proof?.steps.some((s) => s.rule === 'Conjunction Introduction')).toBe(false);
+  });
+
+  it('builds a conjunction a premise antecedent needs', () => {
+    for (const [ps, g] of [
+      [[P, Q, implies(and(P, Q), R)], R],
+      [[A, B, C, implies(and(and(A, B), C), R)], R],
+    ] as Array<[Formula[], Formula]>) {
+      const proof = forwardChaining(ps, g);
+      expect(proof).not.toBeNull();
+      expect(verifyProof(proof!)).toEqual({ valid: true, errors: [] });
+    }
+  });
+
+  it('still introduces a conjunction the goal asks for', () => {
+    const proof = forwardChaining([P, Q], and(P, Q));
+    expect(proof).not.toBeNull();
+    expect(proof?.steps.at(-1)?.rule).toBe('Conjunction Introduction');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// verifyProof (me-rest-13)
+// ---------------------------------------------------------------------------
+
+function premiseSteps(premises: Formula[]): ProofStep[] {
+  return premises.map((formula) => ({ formula, premises: [], justification: 'Premise' }));
+}
+
+function proofOf(premises: Formula[], goal: Formula, derived: ProofStep[]): Proof {
+  return {
+    premises,
+    goal,
+    steps: [...premiseSteps(premises), ...derived],
+    valid: true,
+    strategy: 'forward',
+  };
+}
+
+describe('verifyProof', () => {
+  it('rejects a derived step without a rule', () => {
+    const result = verifyProof(
+      proofOf([], P, [{ formula: P, premises: [], justification: 'trust me' }]),
+    );
+    expect(result.valid).toBe(false);
+  });
+
+  it('checks the named rule, not whichever rule fires first', () => {
+    const premises = [P, implies(P, Q)];
+    const step = (rule: string): ProofStep => ({
+      formula: Q,
+      rule,
+      premises: [0, 1],
+      justification: rule,
+    });
+    expect(verifyProof(proofOf(premises, Q, [step('Modus Ponens')])).valid).toBe(true);
+    expect(verifyProof(proofOf(premises, Q, [step('Modus Tollens')])).valid).toBe(false);
+    expect(verifyProof(proofOf(premises, Q, [step('No Such Rule')])).valid).toBe(false);
+  });
+
+  it('accepts a Resolution step and a Chain Rule step', () => {
+    const resolution = proofOf([or(P, Q), or(not(Q), R)], or(P, R), [
+      { formula: or(P, R), rule: 'Resolution', premises: [0, 1], justification: 'Resolution' },
+    ]);
+    expect(verifyProof(resolution)).toEqual({ valid: true, errors: [] });
+
+    const chain = proofOf([implies(P, Q), implies(Q, R)], implies(P, R), [
+      { formula: implies(P, R), rule: 'Chain Rule', premises: [0, 1], justification: 'Chain' },
+    ]);
+    expect(verifyProof(chain)).toEqual({ valid: true, errors: [] });
+  });
+
+  it('requires the leading steps to be the stated premises', () => {
+    const proof: Proof = {
+      premises: [P],
+      goal: Q,
+      steps: [{ formula: Q, premises: [], justification: 'Premise' }],
+      valid: true,
+      strategy: 'forward',
+    };
+    expect(verifyProof(proof).valid).toBe(false);
+  });
+
+  it('only lets a step cite earlier steps', () => {
+    const proof = proofOf([P, implies(P, Q)], Q, [
+      { formula: Q, rule: 'Modus Ponens', premises: [0, 2], justification: 'self' },
+    ]);
+    expect(verifyProof(proof).valid).toBe(false);
+  });
+
+  it('accepts the proofs forwardChaining produces', () => {
+    for (const [premises, goal] of [
+      [[P, implies(P, Q), implies(Q, R)], R],
+      [[not(not(P)), implies(P, Q)], Q],
+      [[iff(P, Q), Q], P],
+      [[or(P, Q), or(not(Q), R)], or(P, R)],
+      [[P, Q], and(P, Q)],
+    ] as Array<[Formula[], Formula]>) {
+      const proof = forwardChaining(premises, goal);
+      expect(proof).not.toBeNull();
+      expect(verifyProof(proof!)).toEqual({ valid: true, errors: [] });
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Every strategy returns a checkable derivation (me-rest-18)
+// ---------------------------------------------------------------------------
+
+const STRATEGY_CASES: Array<[string, Formula[], Formula]> = [
+  ['modus ponens', [P, implies(P, Q)], Q],
+  ['conjunction of premises', [P, Q], and(P, Q)],
+  ['identity P -> P', [], implies(P, P)],
+  ['K axiom', [], implies(P, implies(Q, P))],
+  ['hypothetical syllogism', [implies(P, Q), implies(Q, R)], implies(P, R)],
+  ['goal is a premise', [P, Q], P],
+  ['disjunction introduction', [P], or(P, Q)],
+  ['biconditional from implications', [implies(P, Q), implies(Q, P)], iff(P, Q)],
+  ['double negation introduction', [P], not(not(P))],
+];
+
+function expectCheckable(proof: Proof | null): void {
+  expect(proof).not.toBeNull();
+  expect(verifyProof(proof!)).toEqual({ valid: true, errors: [] });
+  expect(() => buildProofTree(proof!)).not.toThrow();
+}
+
+describe('backwardChaining – checkable derivations', () => {
+  for (const [name, premises, goal] of STRATEGY_CASES) {
+    it(`verifies: ${name}`, () => {
+      const proof = backwardChaining(premises, goal);
+      expectCheckable(proof);
+      expect(formulasEqual(proof!.steps.at(-1)!.formula, goal)).toBe(true);
+    });
+  }
+
+  it('discharges the assumption of P -> P with an explicit step', () => {
+    const proof = backwardChaining([], implies(P, P))!;
+    expect(proof.steps.map((s) => s.rule)).toEqual(['Assumption', 'Implication Introduction']);
+    expect(proof.steps[1]!.premises).toEqual([0, 0]);
+    expect(buildProofTree(proof).children).toHaveLength(2);
+  });
+
+  it('keeps no steps from abandoned branches', () => {
+    // The left disjunct R fails; only the successful right branch is recorded
+    const proof = backwardChaining([P, implies(P, Q)], or(R, Q))!;
+    expectCheckable(proof);
+    expect(proof.steps.some((s) => formulasEqual(s.formula, R))).toBe(false);
+  });
+
+  it('rejects an Implication Introduction whose assumption is still cited afterwards', () => {
+    const proof: Proof = {
+      premises: [],
+      goal: and(implies(P, P), P),
+      strategy: 'backward',
+      valid: true,
+      steps: [
+        { formula: P, rule: 'Assumption', premises: [], justification: 'Assumption' },
+        {
+          formula: implies(P, P),
+          rule: 'Implication Introduction',
+          premises: [0, 0],
+          justification: '',
+        },
+        {
+          formula: and(implies(P, P), P),
+          rule: 'Conjunction Introduction',
+          premises: [1, 0],
+          justification: '',
+        },
+      ],
+    };
+    const result = verifyProof(proof);
+    expect(result.valid).toBe(false);
+    expect(result.errors).toContain('Step 2: Step 0 lies inside a discharged assumption');
+  });
+
+  it('rejects an undischarged assumption', () => {
+    const proof: Proof = {
+      premises: [],
+      goal: P,
+      strategy: 'backward',
+      valid: true,
+      steps: [{ formula: P, rule: 'Assumption', premises: [], justification: 'Assumption' }],
+    };
+    expect(verifyProof(proof).errors).toContain('Assumption at step 0 is never discharged');
+  });
+});
+
+describe('forwardChaining – checkable derivations', () => {
+  for (const [name, premises, goal] of [
+    ['modus ponens', [P, implies(P, Q)], Q],
+    ['conjunction of premises', [P, Q], and(P, Q)],
+    ['goal is a premise', [P, Q], P],
+  ] as Array<[string, Formula[], Formula]>) {
+    it(`verifies: ${name}`, () => {
+      expectCheckable(forwardChaining(premises, goal));
+    });
+  }
+});
+
+describe('resolutionProof – checkable refutations', () => {
+  for (const [name, premises, goal] of [
+    ...STRATEGY_CASES,
+    ['excluded middle', [], or(P, not(P))],
+    ['ex falso', [P, not(P)], Q],
+    ['three-literal clause', [or(A, or(B, C)), not(A)], or(B, C)],
+  ] as Array<[string, Formula[], Formula]>) {
+    it(`verifies: ${name}`, () => {
+      const proof = resolutionProof(premises, goal);
+      expectCheckable(proof);
+      expect(proof!.steps.at(-1)!.formula).toEqual(atom('⊥'));
+    });
+  }
+
+  it('cites step indices: every Resolution step cites two clause steps', () => {
+    const proof = resolutionProof([P, implies(P, Q)], Q)!;
+    for (const step of proof.steps.filter((s) => s.rule === 'Resolution')) {
+      expect(step.premises).toHaveLength(2);
+      for (const cited of step.premises) {
+        expect(['CNF Clause', 'Resolution']).toContain(proof.steps[cited]!.rule);
+      }
+    }
+  });
+
+  it('rejects a refutation that never assumes the negated goal', () => {
+    const proof = resolutionProof([P, implies(P, Q)], Q)!;
+    expect(verifyProof({ ...proof, goal: R }).valid).toBe(false);
+  });
+});
+
+describe('iterativeDeepeningProof – checkable derivations', () => {
+  for (const [name, premises, goal] of STRATEGY_CASES) {
+    it(`verifies: ${name}`, () => {
+      expectCheckable(iterativeDeepeningProof(premises, goal, 3));
+    });
+  }
+});
+
+describe('AbortSignal cancellation (me-rest-19)', () => {
+  const aborted = AbortSignal.abort(new Error('cancelled'));
+
+  it('forwardChaining rethrows the abort reason', () => {
+    expect(() => forwardChaining([P, implies(P, Q)], Q, { signal: aborted })).toThrow('cancelled');
+  });
+
+  it('backwardChaining rethrows the abort reason', () => {
+    expect(() => backwardChaining([P, implies(P, Q)], Q, { signal: aborted })).toThrow('cancelled');
+  });
+
+  it('resolutionProof rethrows the abort reason', () => {
+    expect(() => resolutionProof([P, implies(P, Q)], Q, { signal: aborted })).toThrow('cancelled');
+  });
+
+  it('iterativeDeepeningProof rethrows the abort reason', () => {
+    expect(() => iterativeDeepeningProof([P, implies(P, Q)], Q, 3, { signal: aborted })).toThrow(
+      'cancelled',
+    );
+  });
+
+  it('an unprovable goal returns null without throwing', () => {
+    expect(iterativeDeepeningProof([P], Q, 3)).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// resolutionProof agrees with the truth table (me-rest-27)
+// ---------------------------------------------------------------------------
+
+describe('resolutionProof vs isTautology (property)', () => {
+  const atoms = ['A', 'B', 'C'] as const;
+  const formulaArb = fc.letrec<{ formula: Formula }>((tie) => ({
+    formula: fc.oneof(
+      { depthSize: 'small', maxDepth: 2 },
+      fc.constantFrom(...atoms).map((symbol) => atom(symbol)),
+      tie('formula').map((f) => not(f)),
+      fc.tuple(tie('formula'), tie('formula')).map(([l, r]) => and(l, r)),
+      fc.tuple(tie('formula'), tie('formula')).map(([l, r]) => or(l, r)),
+      fc.tuple(tie('formula'), tie('formula')).map(([l, r]) => implies(l, r)),
+      fc.tuple(tie('formula'), tie('formula')).map(([l, r]) => iff(l, r)),
+    ),
+  })).formula;
+
+  it('proves a propositional formula from no premises exactly when it is a tautology', () => {
+    fc.assert(
+      fc.property(formulaArb, (formula) => {
+        const proof = resolutionProof([], formula);
+        expect(proof !== null).toBe(isTautology(formula));
+        if (proof) {
+          expect(verifyProof(proof).valid).toBe(true);
+        }
+      }),
+      { numRuns: 100 },
+    );
+  }, 120_000);
+
+  it('proves a self-equivalence of a repeated-literal disjunction under the default timeout', () => {
+    const formula = parse('(C | C | (B & A)) <-> (C | C | (B & A))');
+    const started = Date.now();
+    const proof = resolutionProof([], formula);
+
+    expect(proof).not.toBeNull();
+    expect(verifyProof(proof!).valid).toBe(true);
+    expect(Date.now() - started).toBeLessThan(3000);
   });
 });

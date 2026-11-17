@@ -3,9 +3,25 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import type { ExpressionNode } from '../parser/ast';
+import { evaluate } from '../parser/evaluator';
 import { parse } from '../parser/parser';
 import { astToString } from './integrate';
+import { taylorSeries } from './series';
 import { expand, factor, simplify, substitute } from './simplify';
+
+/** Evaluate an expression with no free variables; throws if evaluation fails. */
+function evalClosed(expr: ExpressionNode): number {
+  const result = evaluate(expr);
+  if (!result.success) throw result.error;
+  return Number(result.value);
+}
+
+/** Evaluate an expression at x; NaN when the evaluator rejects the point. */
+function evalAt(expr: ExpressionNode, x: number): number {
+  const result = evaluate(expr, { variables: { x } });
+  return result.success ? Number(result.value) : Number.NaN;
+}
 
 describe('Symbolic Simplification', () => {
   describe('simplify()', () => {
@@ -223,6 +239,69 @@ describe('Symbolic Simplification', () => {
       const result = astToString(factored);
       expect(result).toContain('*');
     });
+
+    it('factors the GCF out of 2*x + 4 to an equivalent product', () => {
+      const original = parse('2*x + 4');
+      const factored = factor(original, 'x');
+      expect(astToString(factored)).toContain('*');
+      for (const x of [-3, 0.5, 7]) {
+        expect(evalAt(factored, x)).toBeCloseTo(evalAt(original, x), 12);
+      }
+    });
+
+    // me-symbolic-06: a symbol other than the factoring variable is not that variable
+    it('does not rename a foreign symbol: factor(2*a + 4, x) keeps a', () => {
+      const factored = factor(parse('2*a + 4'), 'x');
+      const result = astToString(factored);
+      expect(result).toContain('a');
+      expect(result).not.toContain('x');
+      const original = evaluate(parse('2*a + 4'), { variables: { a: 5 } });
+      const after = evaluate(factored, { variables: { a: 5 } });
+      expect(after).toEqual(original);
+    });
+
+    // me-symbolic-06: an addend that is not a polynomial term must not be dropped
+    it('does not drop a non-polynomial addend: 2*x + 4 + sin(x)', () => {
+      const original = parse('2*x + 4 + sin(x)');
+      const factored = factor(original, 'x');
+      expect(astToString(factored)).toContain('sin');
+      for (const x of [-2, 0.7, 3]) {
+        expect(evalAt(factored, x)).toBeCloseTo(evalAt(original, x), 12);
+      }
+    });
+
+    it('does not factor a quadratic in a foreign symbol as one in x', () => {
+      const original = parse('y^2 + 5*y + 6');
+      const factored = factor(original, 'x');
+      expect(astToString(factored)).not.toContain('x');
+    });
+  });
+
+  // me-symbolic-16: (x^a)^b equals x^(a*b) only when that is true for negative x too
+  describe('power of a power', () => {
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ['(x ^ 2) ^ (1/2)', 'abs(x)'],
+      ['(x ^ 2) ^ (3/2)', 'abs(x)^3'],
+      ['(x ^ 4) ^ (1/2)', 'x^2'],
+      ['(x ^ 2) ^ 3', 'x^6'],
+      ['(x ^ 3) ^ 2', 'x^6'],
+    ];
+
+    for (const [input, closedForm] of cases) {
+      it(`simplifies ${input} to a form equal to ${closedForm} for negative and positive x`, () => {
+        const simplified = simplify(parse(input));
+        const reference = parse(closedForm);
+        for (const x of [-3, -0.5, 0.5, 2]) {
+          expect(evalAt(simplified, x)).toBeCloseTo(evalAt(reference, x), 12);
+        }
+      });
+    }
+
+    it('simplifies (x^2)^(1/2) to abs(x), matching sqrt(x^2)', () => {
+      expect(astToString(simplify(parse('(x ^ 2) ^ (1/2)')))).toBe(
+        astToString(simplify(parse('sqrt(x ^ 2)'))),
+      );
+    });
   });
 
   describe('substitute()', () => {
@@ -276,6 +355,31 @@ describe('Symbolic Simplification', () => {
       // Should be 2*(a+b) + 3
       expect(result).toContain('a');
       expect(result).toContain('b');
+    });
+
+    // me-symbolic-01: the unary minus node must be walked, not returned unchanged
+    it('substitutes inside a unary minus: -x at x = 2 is -2', () => {
+      const substituted = substitute(parse('-x'), 'x', 2);
+      expect(evalClosed(substituted)).toBe(-2);
+    });
+
+    it('substitutes inside exp(-x): exp(-x) at x = 0 is 1', () => {
+      const substituted = substitute(parse('exp(-x)'), 'x', 0);
+      expect(evalClosed(substituted)).toBe(1);
+    });
+
+    it('substitutes inside -(x + 1): at x = 3 it is -4', () => {
+      const substituted = substitute(parse('-(x + 1)'), 'x', 3);
+      expect(evalClosed(substituted)).toBe(-4);
+    });
+
+    it('lets taylorSeries expand exp(-x) about 0 as 1 - x + x^2/2 - ...', () => {
+      const series = taylorSeries(parse('exp(-x)'), 'x', { terms: 4 });
+      // Maclaurin series of exp(-x): sum (-x)^n / n!; check the polynomial at x = 0.1
+      const at = evaluate(series.polynomial, { variables: { x: 0.1 } });
+      expect(at.success).toBe(true);
+      const expected = 1 - 0.1 + 0.01 / 2 - 0.001 / 6;
+      expect(Number(at.success ? at.value : Number.NaN)).toBeCloseTo(expected, 12);
     });
   });
 

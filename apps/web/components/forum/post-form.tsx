@@ -4,54 +4,54 @@
  * Forum Post Creation Form
  *
  * Glass morphism form for creating new forum posts.
- * Uses Apollo Client mutation with redirect on success.
+ * Uses an Apollo Client mutation (typed by the generated document) that
+ * evicts every cached forumPosts list variant, so any list refetches on its
+ * next mount, and redirects on success. GraphQL
+ * errors from the server are shown verbatim; transport failures (server error
+ * response, unreachable API) show the demo-mode notice.
  */
 
+import { CombinedGraphQLErrors } from '@apollo/client';
 import { useMutation } from '@apollo/client/react';
 import { AlertCircle, Hash, Loader2, Send } from 'lucide-react';
 import { m, useReducedMotion } from 'motion/react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { useCallback, useState } from 'react';
 import { getTagStyle, TAGS } from '@/components/forum/forum-shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { CREATE_FORUM_POST_MUTATION, FORUM_POSTS_QUERY } from '@/lib/graphql/forum-operations';
+import { CREATE_FORUM_POST_MUTATION } from '@/lib/graphql/forum-operations';
 import { cn } from '@/lib/utils';
-
-interface CreateForumPostData {
-  createForumPost: { id: string };
-}
 
 export function PostForm() {
   const prefersReduced = useReducedMotion();
   const router = useRouter();
+  const t = useTranslations('forum');
 
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  const [createPost, { loading }] = useMutation<CreateForumPostData>(CREATE_FORUM_POST_MUTATION, {
-    refetchQueries: [{ query: FORUM_POSTS_QUERY }],
+  const [createPost, { loading }] = useMutation(CREATE_FORUM_POST_MUTATION, {
+    // Drops every cached forumPosts variant (tag and search keyArgs included),
+    // active or not, so each list refetches on its next mount.
+    update(cache, { data }) {
+      if (!data?.createForumPost) return;
+      cache.evict({ id: 'ROOT_QUERY', fieldName: 'forumPosts' });
+      cache.gc();
+    },
     onCompleted(data) {
       const postId = data.createForumPost.id;
       router.push(`/forum/${postId}`);
     },
     onError(error) {
-      // Friendly message when API is unavailable (demo mode)
-      if (
-        error.message.includes('500') ||
-        error.message.includes('Failed to fetch') ||
-        error.message.includes('not successful')
-      ) {
-        setValidationError(
-          'The forum is running in demo mode — posts cannot be saved without a database connection.',
-        );
-      } else {
-        setValidationError(error.message);
-      }
+      // Server-side GraphQL errors carry a user-facing message; anything else
+      // (HTTP 5xx, unreachable API) means the backend is unavailable.
+      setValidationError(CombinedGraphQLErrors.is(error) ? error.message : t('postFormDemoMode'));
     },
   });
 

@@ -8,6 +8,13 @@
  *
  * Uses R2 for file storage and serves signed URLs for downloads.
  *
+ * Identity: an export is private (EXPORTS_PRIVATE, `users/<id>/…`, presigned
+ * URL) only when the request carries `Authorization: Bearer <JWT>` — an HS256
+ * token signed with EXPORT_JWT_SECRET, with an `exp` claim and the user's UUID
+ * in `sub`. Without a token the export is public; a token that does not
+ * verify is rejected (401). Every export route is rate limited per client IP
+ * through the EXPORT_RATE_LIMITER binding.
+ *
  * @author NextCalc Pro Team
  * @version 1.0.0
  */
@@ -15,6 +22,8 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { defineMiddleware } from 'hono/factory';
+import { verify } from 'hono/jwt';
 import { logger } from 'hono/logger';
 import { z } from 'zod';
 
@@ -39,6 +48,10 @@ import { r2ConfigFromEnv } from './utils/r2.js';
 type Bindings = {
   EXPORTS_PUBLIC: R2Bucket;
   EXPORTS_PRIVATE: R2Bucket;
+  /** Workers rate-limiting binding (wrangler.jsonc `ratelimits`), keyed per client IP. */
+  EXPORT_RATE_LIMITER: RateLimit;
+  /** HS256 secret shared with the token issuer (wrangler secret). Unset disables private exports. */
+  EXPORT_JWT_SECRET?: string;
   ALLOWED_ORIGINS: string;
   SIGNED_URL_EXPIRY: string;
   MAX_FILE_SIZE: string;
@@ -50,18 +63,31 @@ type Bindings = {
   R2_PUBLIC_BASE_URL?: string;
 };
 
+/** Per-request values set by middleware. */
+type Variables = {
+  /** User id from a verified token; undefined for anonymous (public) exports. */
+  userId: string | undefined;
+};
+
+type AppEnv = { Bindings: Bindings; Variables: Variables };
+
 /**
  * Initialize Hono application with type-safe bindings
  */
-const app = new Hono<{ Bindings: Bindings }>();
+const app = new Hono<AppEnv>();
 
 /**
  * Request validation schemas (hoisted to module scope for use with
  * `@hono/zod-validator`'s `zValidator('json', …)` middleware).
  */
+/** BCP 47 language tag (`en`, `de`, `zh-Hans`, ...). */
+const langSchema = z
+  .string()
+  .max(35)
+  .regex(/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/);
+
 const pdfExportSchema = z.object({
   latex: z.string().min(1).max(10000),
-  userId: z.uuid().optional(),
   options: z
     .object({
       pageSize: z.enum(['letter', 'a4', 'legal']).optional(),
@@ -69,15 +95,17 @@ const pdfExportSchema = z.object({
       fontSize: z.number().min(8).max(24).optional(),
       title: z.string().max(200).optional(),
       includeMetadata: z.boolean().optional(),
+      lang: langSchema.optional(),
     })
     .optional(),
 });
 
 const pngExportSchema = z.object({
   latex: z.string().min(1).max(10000),
-  userId: z.uuid().optional(),
   options: z
     .object({
+      // Output box in pixels: the image is scaled to fit it (aspect ratio
+      // preserved). When neither is given the image renders at `dpi`.
       width: z.number().min(100).max(4000).optional(),
       height: z.number().min(50).max(2000).optional(),
       dpi: z.number().min(72).max(600).optional(),
@@ -92,7 +120,6 @@ const pngExportSchema = z.object({
 
 const svgExportSchema = z.object({
   latex: z.string().min(1).max(10000),
-  userId: z.uuid().optional(),
   options: z
     .object({
       fontSize: z.number().min(8).max(72).optional(),
@@ -102,6 +129,7 @@ const svgExportSchema = z.object({
         .optional(),
       backgroundColor: z.string().optional(),
       inline: z.boolean().optional(),
+      lang: langSchema.optional(),
     })
     .optional(),
 });
@@ -128,6 +156,69 @@ app.use('/*', async (c, next) => {
 
 // Request logging
 app.use('*', logger());
+
+/**
+ * Per-client-IP limit on every export route, checked before any rendering or
+ * R2 write. `CF-Connecting-IP` is set by Cloudflare's edge on every request.
+ */
+const exportRateLimit = defineMiddleware<AppEnv>(async (c, next) => {
+  const ip = c.req.header('CF-Connecting-IP') ?? 'unknown';
+  const { success } = await c.env.EXPORT_RATE_LIMITER.limit({ key: ip });
+  if (!success) {
+    return c.json(
+      { success: false, error: { message: 'Too many export requests', code: 'RATE_LIMITED' } },
+      429,
+    );
+  }
+  await next();
+  return undefined;
+});
+
+const BEARER_PREFIX = 'Bearer ';
+
+/**
+ * Resolves the export owner from a verified token. No Authorization header
+ * means an anonymous (public) export; a header that does not carry a valid,
+ * unexpired HS256 token with a UUID `sub` is rejected.
+ */
+const exportIdentity = defineMiddleware<AppEnv>(async (c, next) => {
+  const authorization = c.req.header('Authorization');
+  if (authorization === undefined) {
+    c.set('userId', undefined);
+    await next();
+    return undefined;
+  }
+
+  const secret = c.env.EXPORT_JWT_SECRET;
+  if (!secret) {
+    return c.json(
+      {
+        success: false,
+        error: { message: 'Private exports are not configured', code: 'AUTH_DISABLED' },
+      },
+      503,
+    );
+  }
+
+  const unauthorized = () =>
+    c.json({ success: false, error: { message: 'Unauthorized', code: 'UNAUTHORIZED' } }, 401);
+
+  if (!authorization.startsWith(BEARER_PREFIX)) return unauthorized();
+  try {
+    const payload = await verify(authorization.slice(BEARER_PREFIX.length), secret, 'HS256');
+    const userId = z.uuid().safeParse(payload['sub']);
+    if (typeof payload.exp !== 'number' || !userId.success) return unauthorized();
+    c.set('userId', userId.data);
+  } catch {
+    return unauthorized();
+  }
+  await next();
+  return undefined;
+});
+
+app.use('/export/pdf', exportRateLimit, exportIdentity);
+app.use('/export/png', exportRateLimit, exportIdentity);
+app.use('/export/svg', exportRateLimit, exportIdentity);
 
 /**
  * Global error handler
@@ -185,7 +276,7 @@ app.get('/', (c) => {
  * Export LaTeX expression to PDF
  *
  * @route POST /export/pdf
- * @body {latex: string, userId?: string, options?: PdfExportOptions}
+ * @body {latex: string, options?: PdfExportOptions}
  * @returns PDF download URL
  *
  * @example
@@ -235,8 +326,9 @@ app.post(
         );
       }
 
-      // Determine which bucket to use
-      const isPrivate = validated.userId !== undefined;
+      // Private bucket only for a user identified by a verified token
+      const userId = c.get('userId');
+      const isPrivate = userId !== undefined;
       const bucket = isPrivate ? c.env.EXPORTS_PRIVATE : c.env.EXPORTS_PUBLIC;
       const r2Config = r2ConfigFromEnv(c.env);
 
@@ -244,7 +336,7 @@ app.post(
 
       // Export to PDF
       const result = await exportToPdf(
-        validated as PdfExportRequest,
+        { ...validated, ...(userId !== undefined ? { userId } : {}) } as PdfExportRequest,
         bucket,
         maxFileSize,
         isPrivate,
@@ -275,7 +367,7 @@ app.post(
  * Export LaTeX expression to PNG
  *
  * @route POST /export/png
- * @body {latex: string, userId?: string, options?: PngExportOptions}
+ * @body {latex: string, options?: PngExportOptions}
  * @returns PNG download URL
  *
  * @example
@@ -326,8 +418,9 @@ app.post(
         );
       }
 
-      // Determine which bucket to use
-      const isPrivate = validated.userId !== undefined;
+      // Private bucket only for a user identified by a verified token
+      const userId = c.get('userId');
+      const isPrivate = userId !== undefined;
       const bucket = isPrivate ? c.env.EXPORTS_PRIVATE : c.env.EXPORTS_PUBLIC;
       const r2Config = r2ConfigFromEnv(c.env);
 
@@ -335,7 +428,7 @@ app.post(
 
       // Export to PNG
       const result = await exportToPng(
-        validated as PngExportRequest,
+        { ...validated, ...(userId !== undefined ? { userId } : {}) } as PngExportRequest,
         bucket,
         maxFileSize,
         isPrivate,
@@ -366,7 +459,7 @@ app.post(
  * Export LaTeX expression to SVG
  *
  * @route POST /export/svg
- * @body {latex: string, userId?: string, options?: SvgExportOptions}
+ * @body {latex: string, options?: SvgExportOptions}
  * @returns SVG download URL
  *
  * @example
@@ -416,8 +509,9 @@ app.post(
         );
       }
 
-      // Determine which bucket to use
-      const isPrivate = validated.userId !== undefined;
+      // Private bucket only for a user identified by a verified token
+      const userId = c.get('userId');
+      const isPrivate = userId !== undefined;
       const bucket = isPrivate ? c.env.EXPORTS_PRIVATE : c.env.EXPORTS_PUBLIC;
       const r2Config = r2ConfigFromEnv(c.env);
 
@@ -425,7 +519,7 @@ app.post(
 
       // Export to SVG
       const result = await exportToSvg(
-        validated as SvgExportRequest,
+        { ...validated, ...(userId !== undefined ? { userId } : {}) } as SvgExportRequest,
         bucket,
         maxFileSize,
         isPrivate,

@@ -7,8 +7,30 @@
  * @see https://www.apollographql.com/docs/apollo-server/data/errors/
  */
 
+import { HeaderMap } from '@apollo/server';
 import { GraphQLError, type GraphQLErrorOptions } from 'graphql';
 import { logger } from './logger';
+
+/**
+ * HTTP status and headers for an error that ends the whole request.
+ *
+ * Apollo Server reads `extensions.http` from an error to set the HTTP
+ * response status and headers, then removes it from the JSON body. Only
+ * errors raised outside execution use it (the context function, a plugin's
+ * validation step); without it Apollo answers such errors with HTTP 500.
+ * Resolver errors carry none, so a partial GraphQL result keeps HTTP 200.
+ */
+export interface RequestLevelHttp {
+  status: number;
+  /** Seconds until the client may retry; sent as the Retry-After header. */
+  retryAfter?: number;
+}
+
+/**
+ * Retry-After value in whole delta-seconds (RFC 9110 §10.2.3), at least 1 so
+ * a client never reads it as "retry now".
+ */
+const retryAfterHeader = (seconds: number): string => String(Math.max(1, Math.ceil(seconds)));
 
 /**
  * Base error class for all GraphQL errors
@@ -19,16 +41,28 @@ export class BaseGraphQLError extends GraphQLError {
     code: string,
     options?: GraphQLErrorOptions & {
       field?: string;
-      statusCode?: number;
+      http?: RequestLevelHttp;
       originalError?: Error;
     },
   ) {
+    const { field, http, ...graphQLErrorOptions } = options ?? {};
     super(message, {
-      ...options,
+      ...graphQLErrorOptions,
       extensions: {
         code,
-        ...(options?.field ? { field: options.field } : {}),
-        statusCode: options?.statusCode || 500,
+        ...(field ? { field } : {}),
+        ...(http
+          ? {
+              http: {
+                status: http.status,
+                headers: new HeaderMap(
+                  http.retryAfter != null
+                    ? [['retry-after', retryAfterHeader(http.retryAfter)]]
+                    : [],
+                ),
+              },
+            }
+          : {}),
         timestamp: new Date().toISOString(),
         ...options?.extensions,
       },
@@ -47,7 +81,6 @@ export class AuthenticationError extends BaseGraphQLError {
   constructor(message = 'Authentication required', field?: string) {
     super(message, 'UNAUTHENTICATED', {
       ...(field ? { field } : {}),
-      statusCode: 401,
     });
   }
 }
@@ -59,7 +92,6 @@ export class ForbiddenError extends BaseGraphQLError {
   constructor(message = 'You do not have permission to perform this action', field?: string) {
     super(message, 'FORBIDDEN', {
       ...(field ? { field } : {}),
-      statusCode: 403,
     });
   }
 }
@@ -75,7 +107,6 @@ export class NotFoundError extends BaseGraphQLError {
 
     super(message, 'NOT_FOUND', {
       ...(field ? { field } : {}),
-      statusCode: 404,
       extensions: {
         resource,
         ...(identifier ? { identifier } : {}),
@@ -91,7 +122,6 @@ export class ValidationError extends BaseGraphQLError {
   constructor(message: string, field?: string, validationErrors?: Record<string, string[]>) {
     super(message, 'BAD_USER_INPUT', {
       ...(field ? { field } : {}),
-      statusCode: 400,
       ...(validationErrors ? { extensions: { validationErrors } } : {}),
     });
   }
@@ -106,7 +136,7 @@ export class RateLimitError extends BaseGraphQLError {
     message = 'Rate limit exceeded',
   ) {
     super(message, 'RATE_LIMIT_EXCEEDED', {
-      statusCode: 429,
+      http: { status: 429, retryAfter },
       extensions: {
         retryAfter,
         retryAt: new Date(Date.now() + retryAfter * 1000).toISOString(),
@@ -126,7 +156,6 @@ export class InternalServerError extends BaseGraphQLError {
   ) {
     super(message, 'INTERNAL_SERVER_ERROR', {
       ...(field ? { field } : {}),
-      statusCode: 500,
       ...(originalError ? { originalError } : {}),
     });
 
@@ -147,7 +176,6 @@ export class ConflictError extends BaseGraphQLError {
   constructor(message: string, field?: string, conflictingResource?: string) {
     super(message, 'CONFLICT', {
       ...(field ? { field } : {}),
-      statusCode: 409,
       ...(conflictingResource ? { extensions: { conflictingResource } } : {}),
     });
   }
@@ -159,7 +187,6 @@ export class ConflictError extends BaseGraphQLError {
 export class PaymentRequiredError extends BaseGraphQLError {
   constructor(message = 'This feature requires a premium subscription', requiredPlan?: string) {
     super(message, 'PAYMENT_REQUIRED', {
-      statusCode: 402,
       ...(requiredPlan ? { extensions: { requiredPlan } } : {}),
     });
   }
@@ -175,7 +202,7 @@ export class ServiceUnavailableError extends BaseGraphQLError {
     message = `${service} is temporarily unavailable`,
   ) {
     super(message, 'SERVICE_UNAVAILABLE', {
-      statusCode: 503,
+      http: { status: 503, ...(retryAfter != null ? { retryAfter } : {}) },
       extensions: {
         service,
         ...(retryAfter != null
@@ -198,7 +225,7 @@ export class ServiceUnavailableError extends BaseGraphQLError {
 export class QueryComplexityError extends BaseGraphQLError {
   constructor(complexity: number, maxComplexity: number) {
     super(`Query too complex: ${complexity} (max: ${maxComplexity})`, 'GRAPHQL_VALIDATION_FAILED', {
-      statusCode: 400,
+      http: { status: 400 },
       extensions: { complexity, maxComplexity },
     });
   }
@@ -210,6 +237,12 @@ export class QueryComplexityError extends BaseGraphQLError {
 export const isGraphQLError = (error: unknown): error is BaseGraphQLError => {
   return error instanceof BaseGraphQLError;
 };
+
+/**
+ * True when a Prisma query failed on a unique constraint (error code P2002).
+ */
+export const isUniqueViolation = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && error.code === 'P2002';
 
 /**
  * Helper to sanitize errors for production

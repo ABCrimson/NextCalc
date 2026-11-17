@@ -16,6 +16,18 @@
 export type Graph = ReadonlyArray<ReadonlyArray<number>>;
 
 /**
+ * Options shared by every PageRank variant
+ */
+export interface PageRankOptions {
+  /** Probability of following a link rather than teleporting, in [0, 1] (default: 0.85) */
+  readonly dampingFactor?: number;
+  /** Maximum number of power iterations (default: 100) */
+  readonly maxIterations?: number;
+  /** Convergence threshold on the L1 change between iterations (default: 1e-6) */
+  readonly tolerance?: number;
+}
+
+/**
  * PageRank result
  */
 export interface PageRankResult {
@@ -25,6 +37,97 @@ export interface PageRankResult {
   readonly iterations: number;
   /** Whether algorithm converged */
   readonly converged: boolean;
+}
+
+/**
+ * Validates the adjacency list and options; throws RangeError on bad input.
+ */
+function validate(graph: Graph, options: PageRankOptions): Required<PageRankOptions> {
+  const { dampingFactor = 0.85, maxIterations = 100, tolerance = 1e-6 } = options;
+  const n = graph.length;
+  for (const [node, neighbors] of graph.entries()) {
+    for (const target of neighbors) {
+      if (!Number.isInteger(target) || target < 0 || target >= n) {
+        throw new RangeError(
+          `PageRank: node ${node} links to ${target}, which is not a node index in [0, ${n})`,
+        );
+      }
+    }
+  }
+  if (!(dampingFactor >= 0 && dampingFactor <= 1)) {
+    throw new RangeError(`PageRank: dampingFactor must be in [0, 1], got ${dampingFactor}`);
+  }
+  if (!Number.isInteger(maxIterations) || maxIterations < 0) {
+    throw new RangeError(
+      `PageRank: maxIterations must be a non-negative integer, got ${maxIterations}`,
+    );
+  }
+  if (!(tolerance >= 0)) {
+    throw new RangeError(`PageRank: tolerance must be non-negative, got ${tolerance}`);
+  }
+  return { dampingFactor, maxIterations, tolerance };
+}
+
+/**
+ * Power iteration for r = (1 - d)·v + d·(Mᵀr + (dangling mass)·v), where v is the teleport
+ * distribution (sums to 1) and dangling nodes (no out-links) redistribute their rank along v.
+ */
+function powerIteration(
+  graph: Graph,
+  teleport: Float64Array,
+  { dampingFactor, maxIterations, tolerance }: Required<PageRankOptions>,
+): PageRankResult {
+  const n = graph.length;
+  if (n === 0) {
+    return { ranks: [], iterations: 0, converged: true };
+  }
+
+  let ranks = new Float64Array(teleport);
+  let newRanks = new Float64Array(n);
+
+  const outdegrees = graph.map((neighbors) => neighbors.length);
+
+  // Reverse adjacency: inLinks[i] = list of nodes that link to i
+  const inLinks: number[][] = Array.from({ length: n }, () => []);
+  for (const [source, neighbors] of graph.entries()) {
+    for (const target of neighbors) {
+      inLinks[target]!.push(source);
+    }
+  }
+
+  let converged = false;
+  let iterations = 0;
+
+  while (iterations < maxIterations) {
+    // Rank held by dangling nodes (no out-links)
+    let danglingSum = 0;
+    for (let j = 0; j < n; j++) {
+      if (outdegrees[j] === 0) {
+        danglingSum += ranks[j]!;
+      }
+    }
+
+    let diff = 0;
+    for (let i = 0; i < n; i++) {
+      let linkSum = 0;
+      for (const j of inLinks[i]!) {
+        linkSum += ranks[j]! / outdegrees[j]!;
+      }
+      const v = teleport[i]!;
+      newRanks[i] = (1 - dampingFactor) * v + dampingFactor * (linkSum + danglingSum * v);
+      diff += Math.abs(newRanks[i]! - ranks[i]!);
+    }
+
+    [ranks, newRanks] = [newRanks, ranks];
+    iterations++;
+
+    if (diff < tolerance) {
+      converged = true;
+      break;
+    }
+  }
+
+  return { ranks: Array.from(ranks), iterations, converged };
 }
 
 /**
@@ -38,164 +141,74 @@ export interface PageRankResult {
  * - N = total number of pages
  * - Sum is over all pages v that link to u
  *
+ * Dangling pages (no out-links) spread their rank uniformly.
+ *
  * @param graph - Adjacency list (graph[i] = list of nodes that i links to)
- * @param dampingFactor - Probability of following a link (default: 0.85)
- * @param maxIterations - Maximum iterations
- * @param tolerance - Convergence threshold
+ * @param options - Damping factor, iteration cap and tolerance
  * @returns PageRank scores
+ * @throws RangeError if a neighbor is not a node index or an option is out of range
  */
-export function pageRank(
-  graph: Graph,
-  dampingFactor = 0.85,
-  maxIterations = 100,
-  tolerance = 1e-6,
-): PageRankResult {
+export function pageRank(graph: Graph, options: PageRankOptions = {}): PageRankResult {
+  const resolved = validate(graph, options);
   const n = graph.length;
-
-  // Initialize ranks uniformly
-  let ranks = new Float64Array(n).fill(1 / n);
-  let newRanks = new Float64Array(n);
-
-  // Compute outdegrees
-  const outdegrees = graph.map((neighbors) => neighbors.length);
-
-  // Pre-build reverse adjacency map: inLinks[i] = list of nodes that link to i
-  const inLinks: number[][] = Array.from({ length: n }, () => []);
-  for (let j = 0; j < n; j++) {
-    for (const target of graph[j]!) {
-      inLinks[target]!.push(j);
-    }
-  }
-
-  let converged = false;
-  let iter = 0;
-
-  for (iter = 0; iter < maxIterations; iter++) {
-    // Calculate dangling node contribution (nodes with no outlinks)
-    let danglingSum = 0;
-    for (let j = 0; j < n; j++) {
-      if (outdegrees[j] === 0) {
-        danglingSum += ranks[j]!;
-      }
-    }
-
-    // Compute new ranks
-    for (let i = 0; i < n; i++) {
-      let sum = 0;
-
-      // Sum contributions from all nodes linking to i
-      for (const j of inLinks[i]!) {
-        if (outdegrees[j]! > 0) {
-          sum += ranks[j]! / outdegrees[j]!;
-        }
-      }
-
-      // Add base rank + link contributions + dangling node distribution
-      newRanks[i] = (1 - dampingFactor) / n + dampingFactor * (sum + danglingSum / n);
-    }
-
-    // Check convergence
-    const diff = ranks.reduce((acc, r, i) => acc + Math.abs(r - newRanks[i]!), 0);
-
-    if (diff < tolerance) {
-      converged = true;
-      // Use the newly computed ranks, not the old ones
-      ranks = newRanks;
-      iter++;
-      break;
-    }
-
-    // Swap arrays
-    [ranks, newRanks] = [newRanks, ranks];
-  }
-
-  return {
-    ranks: Array.from(ranks),
-    iterations: iter,
-    converged,
-  };
+  return powerIteration(graph, new Float64Array(n).fill(1 / n), resolved);
 }
 
 /**
  * Personalized PageRank
  *
- * Biased random walk that restarts at specific nodes.
+ * Biased random walk that restarts at specific nodes: teleports and dangling pages follow the
+ * normalized personal vector instead of the uniform distribution.
  * Used for recommendation systems.
  *
  * @param graph - Adjacency list
- * @param personalVector - Probability of restarting at each node
- * @param dampingFactor - Damping factor
+ * @param personalVector - Non-negative restart weight per node (normalized internally); one
+ *   entry per node, with a positive sum
+ * @param options - Damping factor, iteration cap and tolerance
  * @returns Personalized PageRank scores
+ * @throws RangeError on a bad graph, option or personal vector
  */
 export function personalizedPageRank(
   graph: Graph,
   personalVector: ReadonlyArray<number>,
-  dampingFactor = 0.85,
-  maxIterations = 100,
-): ReadonlyArray<number> {
+  options: PageRankOptions = {},
+): PageRankResult {
+  const resolved = validate(graph, options);
   const n = graph.length;
 
-  // Normalize personal vector
-  const sum = personalVector.reduce((a, b) => a + b, 0);
-  const normalized = new Float64Array(n);
-  for (let i = 0; i < n; i++) {
-    normalized[i] = (personalVector[i] ?? 0) / sum;
+  if (personalVector.length !== n) {
+    throw new RangeError(
+      `personalizedPageRank: personal vector has ${personalVector.length} entries for ${n} nodes`,
+    );
+  }
+  let sum = 0;
+  for (const weight of personalVector) {
+    if (!Number.isFinite(weight) || weight < 0) {
+      throw new RangeError(
+        `personalizedPageRank: personal weights must be finite and non-negative, got ${weight}`,
+      );
+    }
+    sum += weight;
+  }
+  if (n > 0 && sum <= 0) {
+    throw new RangeError('personalizedPageRank: personal vector must have a positive sum');
   }
 
-  let ranks = new Float64Array(normalized);
-  let newRanks = new Float64Array(n);
-
-  const outdegrees = graph.map((neighbors) => neighbors.length);
-
-  // Pre-build reverse adjacency map: inLinks[i] = list of nodes that link to i
-  const inLinks: number[][] = Array.from({ length: n }, () => []);
-  for (let j = 0; j < n; j++) {
-    for (const target of graph[j]!) {
-      inLinks[target]!.push(j);
-    }
-  }
-
-  for (let iter = 0; iter < maxIterations; iter++) {
-    // Calculate dangling node contribution
-    let danglingSum = 0;
-    for (let j = 0; j < n; j++) {
-      if (outdegrees[j] === 0) {
-        danglingSum += ranks[j]!;
-      }
-    }
-
-    for (let i = 0; i < n; i++) {
-      let linkSum = 0;
-
-      for (const j of inLinks[i]!) {
-        if (outdegrees[j]! > 0) {
-          linkSum += ranks[j]! / outdegrees[j]!;
-        }
-      }
-
-      // Distribute dangling nodes according to personal vector
-      newRanks[i] =
-        (1 - dampingFactor) * normalized[i]! +
-        dampingFactor * (linkSum + danglingSum * normalized[i]!);
-    }
-
-    [ranks, newRanks] = [newRanks, ranks];
-  }
-
-  return Array.from(ranks);
+  const teleport = Float64Array.from(personalVector, (weight) => weight / sum);
+  return powerIteration(graph, teleport, resolved);
 }
 
 /**
  * Topic-Sensitive PageRank
  *
- * Compute multiple PageRank vectors for different topics.
+ * Compute one personalized PageRank result per topic vector.
  */
 export function topicSensitivePageRank(
   graph: Graph,
   topics: ReadonlyArray<ReadonlyArray<number>>,
-  dampingFactor = 0.85,
-): ReadonlyArray<ReadonlyArray<number>> {
-  return topics.map((topic) => personalizedPageRank(graph, topic, dampingFactor));
+  options: PageRankOptions = {},
+): ReadonlyArray<PageRankResult> {
+  return topics.map((topic) => personalizedPageRank(graph, topic, options));
 }
 
 /**

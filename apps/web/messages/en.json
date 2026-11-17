@@ -62,7 +62,8 @@
     "templatesDescription": "Ready-to-use calculation templates",
     "worksheets": "My Worksheets",
     "worksheetsDescription": "View and manage your saved worksheets",
-    "gpuLab": "GPU Lab"
+    "gpuLab": "GPU Lab",
+    "profileDescription": "Your level, progress and activity"
   },
   "common": {
     "language": "Language",
@@ -92,7 +93,6 @@
     "all": "All",
     "none": "None",
     "live": "Live",
-    "realTime": "Real-time",
     "comingSoon": "Coming soon.",
     "goHome": "Go home",
     "goBack": "Go Back",
@@ -174,7 +174,9 @@
     "mode": {
       "exact": "Exact",
       "approximate": "Approximate"
-    }
+    },
+    "liveExpression": "Expression: {expression}",
+    "latexExpression": "LaTeX expression: {expression}"
   },
   "profile": {
     "title": "Profile",
@@ -273,8 +275,6 @@
     "title": "Community",
     "subtitle": "Share ideas, ask questions, and explore mathematics together",
     "discussions": "{count} discussions",
-    "contributors": "{count} contributors",
-    "replies": "{count} replies",
     "search": "Search discussions...",
     "newPost": "New Post",
     "noDiscussions": "No discussions found",
@@ -338,7 +338,19 @@
       "complex": "Complex Numbers",
       "pde": "PDE Solver",
       "practice": "Practice Problems"
-    }
+    },
+    "commentError": "Your comment could not be posted. Please try again.",
+    "sortLabel": "Sort discussions",
+    "contributorsLoaded": "{count, plural, one {# contributor} other {# contributors}} in loaded posts",
+    "repliesLoaded": "{count, plural, one {# reply} other {# replies}} in loaded posts",
+    "postLoadError": "Failed to load this post",
+    "upvoteAria": "Upvote ({count, plural, one {# upvote} other {# upvotes}})",
+    "removeUpvoteAria": "Remove upvote ({count, plural, one {# upvote} other {# upvotes}})",
+    "signInToUpvote": "Sign in to upvote",
+    "upvoteFailed": "Upvote failed",
+    "postFormDemoMode": "The forum is running in demo mode — posts cannot be saved without a database connection.",
+    "replyFailed": "Your reply could not be posted. Please try again.",
+    "deleteCommentFailed": "The comment could not be deleted. Please try again."
   },
   "learn": {
     "title": "Learning Hub",
@@ -389,7 +401,23 @@
     "algorithmVisualizationsHint": "Interactive visualizations of key algorithms",
     "videoLectures": "Coming Soon: Video Lectures",
     "videoLecturesHint": "Step-by-step video explanations of core concepts",
-    "availableContent": "Available content for {topic}"
+    "availableContent": "Available content for {topic}",
+    "topicDescriptions": {
+      "calculus": "Derivatives, integrals, and limits",
+      "algebra": "Equations, polynomials, and functions",
+      "linearAlgebra": "Matrices, vectors, and transformations",
+      "abstractAlgebra": "Groups, rings, and fields",
+      "numberTheory": "Primes, divisibility, and modular arithmetic",
+      "topology": "Spaces, continuity, and homeomorphisms",
+      "analysis": "Sequences, series, and convergence",
+      "differentialEquations": "ODEs, PDEs, and solutions",
+      "probability": "Random variables, distributions, and Bayes’ theorem",
+      "statistics": "Estimation, hypothesis testing, and inference",
+      "discreteMath": "Combinatorics, graphs, and recursion",
+      "geometry": "Shapes, angles, and spatial reasoning",
+      "setTheory": "Sets, cardinality, and relations",
+      "logic": "Propositions, quantifiers, and proofs"
+    }
   },
   "practice": {
     "title": "Practice Mode",
@@ -511,7 +539,18 @@
       "completed": "Completed",
       "attempted": "Attempted",
       "unattempted": "Unattempted"
-    }
+    },
+    "solver": {
+      "notFound": "This problem could not be found.",
+      "notAutoGraded": "This problem is not graded automatically. Compare your answer with the solution.",
+      "submitFailed": "Your answer could not be checked. Please try again.",
+      "notSaved": "Your answer was checked but not saved to your progress.",
+      "checking": "Checking your answer…"
+    },
+    "pagination": "Problem pages",
+    "pageStatus": "Page {page} of {total}",
+    "linkCopied": "Link copied to the clipboard.",
+    "linkCopyFailed": "The link could not be copied. Copy it from the address bar."
   },
   "worksheet": {
     "title": "Worksheet",
@@ -591,19 +630,25 @@
     "publish": "Publish",
     "unpublish": "Unpublish",
     "published": "Published",
-    "publishHint": "Sign in and let the worksheet autosave before publishing to the GPU Lab gallery."
+    "publishHint": "Sign in and let the worksheet autosave before publishing to the GPU Lab gallery.",
+    "autosave": {
+      "saving": "Saving…",
+      "notSaved": "Changes not saved.",
+      "loadFailed": "Could not load this worksheet.",
+      "invalid": "The worksheet data is invalid or too large.",
+      "signIn": "Sign in to save worksheets.",
+      "notFound": "The worksheet no longer exists.",
+      "failed": "The server could not save it; saving retries on your next edit.",
+      "conflict": "This worksheet was changed in another tab or session. Choose which version to keep.",
+      "reload": "Load saved version",
+      "overwrite": "Keep mine",
+      "saveCopy": "Save mine as a copy"
+    },
+    "importFailed": "This file could not be imported. Choose a worksheet exported from NextCalc as JSON."
   },
   "settings": {
     "title": "Settings",
-    "subtitle": "Manage your profile, appearance, and calculator defaults.",
-    "profile": "Profile",
-    "profileDescription": "Your display identity across NextCalc Pro. Stored locally for now.",
-    "profileUsername": "Username",
-    "profileUsernamePlaceholder": "e.g. euler42",
-    "profileUsernameHint": "Used to identify you in shared worksheets and forums.",
-    "profileDisplayName": "Display name",
-    "profileDisplayNamePlaceholder": "e.g. Leonhard Euler",
-    "profileDisplayNameHint": "The name shown in comments and the navigation bar.",
+    "subtitle": "Manage appearance, calculator defaults and your calculation history.",
     "appearance": "Appearance",
     "appearanceDescription": "Choose how NextCalc Pro looks. \"System\" follows your OS preference.",
     "appearanceColorTheme": "Color theme",
@@ -643,27 +688,17 @@
     "shortcutsSwitchCalc": "Switch to Calculator tab",
     "shortcutsSwitchSolver": "Switch to Solver tab",
     "shortcutsSwitchStats": "Switch to Statistics tab",
-    "saveAll": "Save settings",
-    "saveAutoHint": "Profile and calculator defaults are auto-saved on change. Use this button to confirm all settings.",
-    "saved": "Settings saved",
-    "saveFailed": "Failed to save",
-    "username": "Username",
-    "usernameHint": "Used to identify you in shared worksheets and forums.",
-    "displayName": "Display name",
-    "displayNameHint": "The name shown in comments and the navigation bar.",
     "colorTheme": "Color theme",
     "calculatorDefaults": "Calculator Defaults",
     "calculatorDefaultsDescription": "These values pre-populate the calculator on every session.",
     "exportHistory": "Export history as JSON",
     "clearHistory": "Clear history",
-    "confirmClear": "Confirm clear?",
     "noHistory": "No calculation history found. Start using the calculator to build a history.",
     "keyboardShortcuts": "Keyboard Shortcuts",
     "keyboardShortcutsDescription": "Quick reference for all global keyboard bindings.",
-    "settingsSaved": "Settings saved",
-    "failedToSave": "Failed to save",
-    "autoSaveHint": "Profile and calculator defaults are auto-saved on change. Use this button to confirm all settings.",
-    "saveSettings": "Save settings"
+    "clearHistoryDialogTitle": "Clear calculation history?",
+    "clearHistoryDialogDescription": "This removes every saved calculation from this device. It cannot be undone.",
+    "clearHistoryCancel": "Cancel"
   },
   "algorithms": {
     "title": "Algorithms",
@@ -684,8 +719,7 @@
     "heroDescription": "Explore cutting-edge algorithms through interactive visualizations. From machine learning transformers to quantum circuits, understand complex concepts with hands-on experimentation.",
     "allAlgorithms": "All Algorithms",
     "filteredResults": "Filtered Results",
-    "algorithmCount": "{count} algorithm found",
-    "algorithmCountPlural": "{count} algorithms found",
+    "algorithmCount": "{count, plural, one {# algorithm found} other {# algorithms found}}",
     "noAlgorithmsFound": "No algorithms found",
     "noAlgorithmsHint": "Try adjusting your filters or search query",
     "clearAllFilters": "Clear all filters",
@@ -720,8 +754,7 @@
       "searchAriaLabel": "Search algorithms by name or description",
       "categories": "Categories",
       "difficulty": "Difficulty",
-      "filtersActive": "{count} filter active",
-      "filtersActivePlural": "{count} filters active",
+      "filtersActive": "{count, plural, one {# filter active} other {# filters active}}",
       "searchingFor": "Searching for \"{query}\""
     },
     "card": {
@@ -745,13 +778,17 @@
       "spaceComplexity": "Space Complexity",
       "yearIntroduced": "Year Introduced",
       "tags": "Tags",
-      "breadcrumbHome": "Home"
+      "breadcrumbHome": "Home",
+      "breadcrumbLabel": "Breadcrumb",
+      "linkCopied": "Link copied",
+      "linkCopyFailed": "Could not copy the link"
     },
     "astar": {
       "title": "A* Search Algorithm",
       "description": "A* (A-star) is an informed search algorithm that uses heuristics to find optimal paths efficiently. It combines the benefits of Dijkstra's algorithm (guaranteed optimality) with greedy best-first search (speed through heuristics), making it ideal for pathfinding in games and robotics.",
       "breadcrumbCategory": "Graph Theory",
-      "breadcrumbCurrent": "A* Search"
+      "breadcrumbCurrent": "A* Search",
+      "pathFound": "Path found: {moves, plural, one {# move} other {# moves}}, cost {cost}"
     },
     "dijkstra": {
       "title": "Dijkstra's Shortest Path Algorithm",
@@ -787,7 +824,8 @@
       "title": "Meta-Learning (MAML)",
       "description": "Model-Agnostic Meta-Learning (MAML) trains models to quickly adapt to new tasks with minimal data. Instead of learning a specific task, MAML learns an initialization that can be rapidly fine-tuned.",
       "breadcrumbCategory": "Machine Learning",
-      "breadcrumbCurrent": "Meta-Learning"
+      "breadcrumbCurrent": "Meta-Learning",
+      "outerLoopStep": "3. Outer loop: θ = θ − β∇θ (1/N) Σ L(Tᵢ, θ'ᵢ)"
     },
     "zkp": {
       "title": "Zero-Knowledge Proofs",
@@ -800,7 +838,10 @@
       "interactiveProtocols": "Interactive Protocols",
       "gpuAcceleration": "GPU Acceleration",
       "webgpuPrimary": "WebGPU Compute (Primary)",
-      "cpuFallback": "CPU Fallback (TypeScript)"
+      "cpuFallback": "CPU Fallback (TypeScript)",
+      "gpuMismatch": "The GPU disagreed with the CPU on {count, plural, one {# round} other {# rounds}}; the CPU verdicts are shown and no speedup is reported.",
+      "gpuKernelNoteTitle": "How the GPU kernel works:",
+      "gpuKernelNote": "Each workgroup invocation computes g^s mod p and t·y^c mod p independently using square-and-multiply in WGSL, with a shift-and-add mulmod that keeps every intermediate below 2^32. All {count, plural, one {# round runs} other {# rounds run}} simultaneously on the GPU, while the CPU evaluates them sequentially and re-checks every GPU verdict. This demo uses a small prime that fits in 32 bits for visual clarity; production systems require 2048+ bit arithmetic (e.g. Barretenberg / Halo2)."
     },
     "landing": {
       "transformers": {
@@ -851,6 +892,35 @@
         "title": "ML Algorithms",
         "description": "Interactive visualizations of machine learning algorithms including neural networks, decision trees, and clustering."
       }
+    },
+    "graphView": {
+      "canvasLabel": "Interactive graph visualization",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "resetView": "Reset view",
+      "hint": "Drag to move node • Click to select",
+      "nodeListLabel": "Graph nodes",
+      "nodeItem": "Select node {label}, {state}",
+      "nodeItemDistance": "Select node {label}, {state}, distance {distance}",
+      "state": {
+        "unvisited": "unvisited",
+        "current": "current",
+        "visited": "visited",
+        "path": "on path",
+        "start": "start",
+        "end": "end"
+      }
+    },
+    "pageRankGraph": {
+      "canvasLabel": "PageRank graph: drag to pan, scroll to zoom",
+      "nodeLabel": "{label}, rank {rank}"
+    },
+    "pageRankExplorer": {
+      "removeNode": "Remove node {label}",
+      "recompute": "Recompute ranks"
+    },
+    "zkpDemo": {
+      "toggleSecret": "Show or hide the secret"
     }
   },
   "symbolic": {
@@ -1467,7 +1537,6 @@
       "editBound": "Edit {label} (currently {value})",
       "editBoundTitle": "Click to edit {label}",
       "sliderAria": "Parameter {name}, current value {value}, range {min} to {max}",
-      "valueAria": "{name} equals {value}",
       "panelLabel": "Variable parameter sliders",
       "detected": "{count, plural, one {# parameter detected} other {# parameters detected}}"
     },
@@ -1538,6 +1607,19 @@
       "presetsLabel": "Relation Presets",
       "plotTitle": "2D Relations Plot",
       "plotDescription": "Implicit curves and shaded inequality regions. Drag to pan, scroll to zoom."
+    },
+    "canvasHint": {
+      "cartesian": "Drag to pan | Scroll to zoom | R to reset",
+      "polar": "Scroll to zoom"
+    },
+    "axisSummary": {
+      "cartesian": "x from {xMin} to {xMax}, y from {yMin} to {yMax}",
+      "polar": "Polar plot, radius from {rMin} to {rMax}"
+    },
+    "surfaceEditor": {
+      "unknownVariables": "Unknown variable: {names}. Use only x and y.",
+      "parseError": "Invalid equation: {detail}",
+      "available": "Available: x, y, sin, cos, tan, sqrt, exp, log, ln, abs, ^ (power), pi, e"
     }
   },
   "chaos": {
@@ -1601,7 +1683,101 @@
     "extinction": "Extinction",
     "stableFixedPoint": "Stable fixed point",
     "periodDoubling": "Period doubling",
-    "chaosRegime": "Chaos"
+    "chaosRegime": "Chaos",
+    "bifurcationRenderer": {
+      "maps": {
+        "logistic": "Logistic Map",
+        "sine": "Sine Map",
+        "tent": "Tent Map",
+        "cubic": "Cubic Map",
+        "gauss": "Gauss Map",
+        "circle": "Circle Map"
+      },
+      "presets": {
+        "names": {
+          "logisticClassic": "Logistic Map (Classic)",
+          "logisticFull": "Logistic Map (Full Range)",
+          "periodDoubling": "Period-Doubling Cascade",
+          "onsetOfChaos": "Onset of Chaos",
+          "bandMerging": "Band-Merging Region",
+          "sine": "Sine Map",
+          "cubic": "Cubic Map",
+          "tent": "Tent Map",
+          "gauss": "Gauss Iterated Map",
+          "circle": "Circle Map"
+        },
+        "button": "Presets",
+        "selectLabel": "Select bifurcation preset",
+        "listLabel": "Bifurcation presets",
+        "range": "r: [{rMin}, {rMax}]"
+      },
+      "axis": {
+        "rLogistic": "Growth Rate (r)",
+        "xLogistic": "Population (x)",
+        "rGeneric": "Parameter (r)",
+        "xGeneric": "State (x)",
+        "rGauss": "Parameter (β)",
+        "rCircle": "Parameter (Ω)"
+      },
+      "canvas": {
+        "title": "Bifurcation — {map}",
+        "badge": "{points} pts · {ms}ms"
+      },
+      "aria": {
+        "diagramGpu": "Bifurcation diagram ({map}) with {points} data points. Rendered using WebGPU compute acceleration.",
+        "diagramCpu": "Bifurcation diagram ({map}) with {points} data points. Rendered using the CPU."
+      },
+      "status": {
+        "computing": "GPU computing…",
+        "done": "WebGPU {ms}ms",
+        "doneNoTime": "WebGPU",
+        "unavailable": "CPU fallback",
+        "ready": "WebGPU ready",
+        "cpuMode": "CPU mode",
+        "backendLabel": "Rendering backend: {status}"
+      },
+      "controls": {
+        "toggleLabel": "Toggle parameter controls",
+        "hide": "Hide Controls",
+        "show": "Map Controls",
+        "regionLabel": "Bifurcation diagram controls",
+        "heading": "Diagram Parameters",
+        "mapFunction": "Map Function",
+        "rMin": "r min",
+        "rMax": "r max",
+        "x0": "Initial condition x₀ (0 < x₀ < 1)",
+        "hint": "Press Enter or click outside an input to apply. Map change resets range to defaults."
+      },
+      "gpuDetail": {
+        "compute": "GPU compute: {ms}ms",
+        "points": "{points} attractor points"
+      },
+      "loading": {
+        "title": "WebGPU compute running…",
+        "detail": "Parallelising {steps} r-values"
+      },
+      "zoom": {
+        "group": "Zoom controls",
+        "in": "Zoom in",
+        "out": "Zoom out",
+        "level": "Zoom {level}x",
+        "badge": "{level}x"
+      },
+      "tooltip": {
+        "r": "r = {value}",
+        "x": "x = {value}"
+      },
+      "reset": {
+        "label": "Reset view",
+        "text": "Reset"
+      },
+      "info": {
+        "points": "{points} pts",
+        "zoomHint": "scroll/pinch to zoom",
+        "panHint": "drag to pan",
+        "draw": "{ms}ms draw"
+      }
+    }
   },
   "fourier": {
     "title": "Fourier Analysis",
@@ -1623,7 +1799,7 @@
     "algorithmComparison": "Algorithm Comparison",
     "performance": "Performance",
     "duration": "Duration: {ms}ms",
-    "subtitle": "GPU-accelerated time-frequency domain analysis with interactive visualizations",
+    "subtitle": "Time- and frequency-domain analysis with interactive visualizations",
     "signalGenerator": "Signal Generator",
     "signalGeneratorDesc": "Configure and generate time-domain signals",
     "higherValues": "Higher values = better frequency resolution",
@@ -1705,7 +1881,33 @@
       "stagHunt": "Stag Hunt",
       "matchingPennies": "Matching Pennies",
       "hawkDove": "Hawk-Dove"
-    }
+    },
+    "strategy": {
+      "cooperate": "Cooperate",
+      "defect": "Defect",
+      "opera": "Opera",
+      "football": "Football",
+      "straight": "Straight (Hawk)",
+      "swerve": "Swerve (Dove)",
+      "stag": "Stag",
+      "hare": "Hare",
+      "heads": "Heads",
+      "tails": "Tails",
+      "hawk": "Hawk",
+      "dove": "Dove",
+      "optionA": "Option A",
+      "optionB": "Option B",
+      "volunteer": "Volunteer",
+      "freeRide": "Free-ride",
+      "rock": "Rock",
+      "paper": "Paper",
+      "scissors": "Scissors",
+      "strategyA": "Strategy A",
+      "strategyB": "Strategy B",
+      "strategyC": "Strategy C"
+    },
+    "mixedEquilibrium": "Mixed-strategy equilibrium",
+    "expectedPayoff": "Expected payoff: {value}"
   },
   "pde": {
     "title": "PDE Solver",
@@ -1780,7 +1982,9 @@
       "isosurface": "Isosurface",
       "sliceView": "Slice View",
       "pointCloud": "Point Cloud"
-    }
+    },
+    "effectiveR": "Diffusion number r = α·Δt/Δx² = {r} per frame ({substeps, plural, one {# stable sub-step} other {# stable sub-steps}})",
+    "effectiveCfl": "Courant number c·Δt/Δx = {cfl} (stable up to 0.707)"
   },
   "ml": {
     "title": "Modern ML Algorithms",
@@ -1804,7 +2008,9 @@
   "graphs": {
     "title": "Graph Algorithms",
     "subtitle": "Interactive graph algorithm visualization with step-by-step animation",
-    "aboutTitle": "About Graph Algorithms"
+    "aboutTitle": "About Graph Algorithms",
+    "negativeWeightUnsupported": "{algorithm} requires non-negative edge weights. Change the negative weights or use Bellman-Ford.",
+    "negativeUndirectedEdge": "{algorithm} cannot use a negative undirected edge: it forms a negative cycle, so shortest paths are undefined. Make the edge directed or its weight non-negative."
   },
   "error": {
     "title": "Something went wrong",
@@ -1843,9 +2049,6 @@
     "redirecting": "Redirecting...",
     "noAccountRequired": "No account required for basic use",
     "continueWithout": "Continue without signing in",
-    "legalPrefix": "By signing in you agree to our",
-    "termsOfService": "Terms of Service",
-    "privacyPolicy": "Privacy Policy",
     "goHome": "NextCalc Pro - go to home page",
     "signInLabel": "Sign in to NextCalc Pro",
     "signInOptions": "Sign in options",
@@ -1872,12 +2075,24 @@
   },
   "offline": {
     "title": "You're offline",
-    "description": "Check your internet connection and try again. Some pages may still be available from cache:",
-    "cachedPages": "Cached pages"
+    "description": "Check your internet connection and try again. Pages you have visited before may still be available from cache:",
+    "cachedPages": "Cached pages",
+    "noCachedPages": "No pages are stored on this device yet. Pages you visit while online become available offline.",
+    "noConnection": "No connection"
   },
   "pwa": {
     "install": "Install App",
-    "installPrompt": "Install NextCalc Pro for offline access"
+    "installPrompt": "Install NextCalc Pro for offline access",
+    "installTitle": "Install NextCalc Pro",
+    "installDescription": "Get quick access and work offline",
+    "dismissLabel": "Dismiss install prompt",
+    "dismissTitle": "Dismiss (Escape)",
+    "installAriaLabel": "Install NextCalc Pro as an app",
+    "installing": "Installing...",
+    "installingAnnouncement": "Installing NextCalc Pro...",
+    "benefitOffline": "Works offline",
+    "benefitFast": "Fast & lightweight",
+    "benefitHome": "Home screen access"
   },
   "accessibility": {
     "mainNavigation": "Main navigation",
@@ -1917,10 +2132,8 @@
     "cancel": "Cancel",
     "cellCount": "{count, plural, one {# cell} other {# cells}}",
     "views": "views",
-    "justNow": "just now",
-    "minutesAgo": "{count, plural, one {# minute ago} other {# minutes ago}}",
-    "hoursAgo": "{count, plural, one {# hour ago} other {# hours ago}}",
-    "daysAgo": "{count, plural, one {# day ago} other {# days ago}}"
+    "sortBy": "Sort by",
+    "deleteFailed": "The worksheet could not be deleted. Please try again."
   },
   "home": {
     "hero": {
@@ -1969,5 +2182,65 @@
     "inconclusive": "Could not verify — try a simpler form.",
     "verifiedSymbolically": "Verified symbolically",
     "verifiedNumerically": "Verified numerically"
+  },
+  "commandPalette": {
+    "trigger": "Open command palette (Ctrl+K)",
+    "triggerLabel": "Search...",
+    "title": "Command palette",
+    "description": "Search pages, calculator actions, and recent calculations",
+    "placeholder": "Search pages, actions, recent…",
+    "empty": "No results found.",
+    "groups": {
+      "pages": "Pages",
+      "actions": "Actions",
+      "recent": "Recent"
+    },
+    "actions": {
+      "clear": "Clear Calculator",
+      "clearDescription": "Reset the current expression and result",
+      "modeExact": "Switch to Exact Mode",
+      "modeExactDescription": "Compute results in exact symbolic form",
+      "modeApproximate": "Switch to Approximate Mode",
+      "modeApproximateDescription": "Compute results as decimal approximations"
+    },
+    "pages": {
+      "gpuLabDescription": "Public gallery of shared GPU simulations",
+      "learn": "Learn",
+      "learnDescription": "Interactive math learning",
+      "practice": "Practice",
+      "practiceDescription": "Practice math problems",
+      "problems": "Problems",
+      "problemsDescription": "Browse math problem sets"
+    }
+  },
+  "eigenPanel": {
+    "complexNotice": "This matrix has complex-conjugate eigenvalues. Their eigenvectors are complex, so only the eigenvectors of real eigenvalues are shown and A cannot be diagonalised over the real numbers.",
+    "invalidCell": "Row {row}, column {col} is not a number."
+  },
+  "topicTag": {
+    "removeTag": "Remove {label} tag",
+    "groupLabel": "Topic tags",
+    "labels": {
+      "calculus": "Calculus",
+      "algebra": "Algebra",
+      "geometry": "Geometry",
+      "topology": "Topology",
+      "number-theory": "Number Theory",
+      "combinatorics": "Combinatorics",
+      "linear-algebra": "Linear Algebra",
+      "differential-equations": "Differential Equations",
+      "complex-analysis": "Complex Analysis",
+      "probability": "Probability",
+      "statistics": "Statistics",
+      "logic": "Logic",
+      "set-theory": "Set Theory",
+      "graph-theory": "Graph Theory"
+    }
+  },
+  "theme": {
+    "light": "light",
+    "dark": "dark",
+    "current": "Current theme: {theme}. Press Alt+T to toggle theme.",
+    "switchTo": "Switch to {theme} theme (Alt+T)"
   }
 }

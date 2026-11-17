@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 
 /**
- * Difficulty levels as branded type for type safety
+ * Difficulty levels, ordered from easiest to hardest.
  */
 export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced' | 'master';
 
@@ -28,7 +28,6 @@ export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced' | 'master
  * Accessibility:
  * - Semantic badge with clear difficulty indication
  * - Icons include aria-hidden for cleaner screen reader output
- * - Proper color contrast ratios (WCAG AAA)
  */
 
 export interface DifficultyBadgeProps {
@@ -48,21 +47,29 @@ export interface DifficultyBadgeProps {
 const difficultyConfig = {
   beginner: {
     icon: Sparkles,
+    /** Solid fill of the active segment in DifficultyScale. */
+    barClass: 'bg-[oklch(0.62_0.15_145)] dark:bg-[oklch(0.75_0.15_145)]',
     className:
       'bg-[oklch(0.92_0.08_145)] text-[oklch(0.35_0.10_145)] dark:bg-[oklch(0.30_0.06_145/0.30)] dark:text-[oklch(0.75_0.15_145)] border-[oklch(0.80_0.10_145)] dark:border-[oklch(0.40_0.08_145)]',
   },
   intermediate: {
     icon: Zap,
+    /** Solid fill of the active segment in DifficultyScale. */
+    barClass: 'bg-[oklch(0.62_0.12_250)] dark:bg-[oklch(0.75_0.12_250)]',
     className:
       'bg-[oklch(0.92_0.06_250)] text-[oklch(0.35_0.10_250)] dark:bg-[oklch(0.30_0.06_250/0.30)] dark:text-[oklch(0.75_0.12_250)] border-[oklch(0.78_0.08_250)] dark:border-[oklch(0.40_0.08_250)]',
   },
   advanced: {
     icon: Flame,
+    /** Solid fill of the active segment in DifficultyScale. */
+    barClass: 'bg-[oklch(0.62_0.15_60)] dark:bg-[oklch(0.75_0.15_60)]',
     className:
       'bg-[oklch(0.92_0.08_60)] text-[oklch(0.40_0.12_60)] dark:bg-[oklch(0.30_0.06_60/0.30)] dark:text-[oklch(0.75_0.15_60)] border-[oklch(0.80_0.10_60)] dark:border-[oklch(0.40_0.08_60)]',
   },
   master: {
     icon: Crown,
+    /** Solid fill of the active segment in DifficultyScale. */
+    barClass: 'bg-[oklch(0.62_0.15_300)] dark:bg-[oklch(0.75_0.15_300)]',
     className:
       'bg-[oklch(0.92_0.08_300)] text-[oklch(0.35_0.12_300)] dark:bg-[oklch(0.30_0.06_300/0.30)] dark:text-[oklch(0.75_0.15_300)] border-[oklch(0.78_0.10_300)] dark:border-[oklch(0.40_0.08_300)]',
   },
@@ -139,9 +146,7 @@ export function DifficultyScale({
             role="img"
             className={cn(
               'h-2 flex-1 rounded-full transition-all',
-              isCurrent
-                ? (config.className.split(' ')[0]?.replace('bg-', 'bg-') ?? 'bg-primary') // Extract background color
-                : 'bg-muted opacity-30',
+              isCurrent ? config.barClass : 'bg-muted opacity-30',
             )}
             aria-label={isCurrent ? t('currentLabel', { level: label }) : label}
             aria-current={isCurrent ? 'true' : undefined}

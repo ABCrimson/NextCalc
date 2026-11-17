@@ -135,7 +135,10 @@ export const typeDefs = gql`
     name: String!
     description: String!
     type: String!
-    icon: String!
+    """
+    Icon name or emoji; null when the achievement has none
+    """
+    icon: String
     points: Int!
     badgeUrl: String
     earnedAt: DateTime!
@@ -171,8 +174,11 @@ export const typeDefs = gql`
   """
   type PracticeSessionSummary {
     id: ID!
-    topic: String!
-    score: Int!
+    """
+    Practised topic; null for a session drawn from all topics
+    """
+    topic: String
+    score: Float!
     accuracy: Float!
     totalTime: Int!
     completedAt: DateTime

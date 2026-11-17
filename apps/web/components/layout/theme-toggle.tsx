@@ -1,28 +1,63 @@
 'use client';
 
 import { Moon, Sun } from 'lucide-react';
-import { AnimatePresence, m } from 'motion/react';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { m } from 'motion/react';
+import { useTranslations } from 'next-intl';
+import { useEffect, useEffectEvent, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button';
+
+type Theme = 'light' | 'dark';
+
+const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
+
+/** The `data-theme` attribute on `<html>` is the single source of truth for the active theme. */
+function subscribeTheme(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  return () => observer.disconnect();
+}
+
+function getThemeSnapshot(): Theme {
+  return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+}
+
+function getServerThemeSnapshot(): Theme {
+  return 'dark';
+}
+
+/** Applies a theme to the document and persists it as a cookie for server-side rendering. */
+function applyTheme(theme: Theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+
+  if ('cookieStore' in window) {
+    void window.cookieStore.set({
+      name: 'theme',
+      value: theme,
+      path: '/',
+      sameSite: 'lax',
+      expires: Date.now() + COOKIE_MAX_AGE * 1000,
+    });
+    return;
+  }
+
+  // Fallback for browsers without the async Cookie Store API.
+  // biome-ignore lint/suspicious/noDocumentCookie: fallback path when the Cookie Store API is unavailable
+  document.cookie = `theme=${theme};path=/;max-age=${COOKIE_MAX_AGE};SameSite=Lax`;
+}
 
 /**
  * Theme Toggle Component
  *
- * A beautiful animated toggle between light and dark themes.
- * Uses system preference by default and persists user choice.
+ * An animated toggle between light and dark themes. Uses the system preference
+ * until the user chooses, then persists the choice in localStorage and a cookie.
  *
  * Features:
- * - Smooth icon transitions with rotation
- * - Automatic system theme detection
- * - LocalStorage persistence
- * - WCAG AAA accessible
- * - Keyboard navigable
- *
- * Accessibility:
- * - ARIA labels for screen readers
- * - Keyboard shortcuts (Alt+T)
- * - Focus indicators
- * - Live region announcements
+ * - Both icons render on the server and cross-fade through the `dark:` variant,
+ *   so no mount gate is needed
+ * - The active theme is read from `html[data-theme]`
+ * - Keyboard shortcut Alt+T, matched on the physical key (`KeyT`) so it works on
+ *   macOS and non-Latin layouts
+ * - Translated labels and a polite live region
  *
  * @example
  * ```tsx
@@ -30,39 +65,24 @@ import { Button } from '@/components/ui/button';
  * ```
  */
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<'light' | 'dark'>('dark');
-  const [mounted, setMounted] = useState(false);
+  const t = useTranslations('theme');
+  const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerThemeSnapshot);
 
-  // Hydration fix - only render after mount
+  // Resolve the stored or system theme once on mount
   useEffect(() => {
-    setMounted(true);
-
-    // Get stored theme or system preference
-    const storedTheme = localStorage.getItem('theme') as 'light' | 'dark' | null;
+    const storedTheme = localStorage.getItem('theme');
     const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches
       ? 'dark'
       : 'light';
-
-    const initialTheme = storedTheme || systemTheme;
-    setTheme(initialTheme);
-
-    // Sync cookie with localStorage for server-side persistence
-    // biome-ignore lint/suspicious/noDocumentCookie: the async CookieStore API is unsupported in Firefox/Safari; sync document.cookie is required for SSR theme persistence
-    document.cookie = `theme=${initialTheme};path=/;max-age=${60 * 60 * 24 * 365};SameSite=Lax`;
-
-    // Tailwind 4.x: Set data-theme attribute instead of class
-    document.documentElement.setAttribute('data-theme', initialTheme);
+    applyTheme(storedTheme === 'light' || storedTheme === 'dark' ? storedTheme : systemTheme);
   }, []);
 
-  // Listen for system theme changes
+  // Follow system theme changes until the user has chosen explicitly
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
     const handleChange = (e: MediaQueryListEvent) => {
       if (!localStorage.getItem('theme')) {
-        const newTheme = e.matches ? 'dark' : 'light';
-        setTheme(newTheme);
-        // Tailwind 4.x: Set data-theme attribute instead of class
-        document.documentElement.setAttribute('data-theme', newTheme);
+        applyTheme(e.matches ? 'dark' : 'light');
       }
     };
 
@@ -70,17 +90,21 @@ export function ThemeToggle() {
     return () => mediaQuery.removeEventListener('change', handleChange);
   }, []);
 
-  // Effect Event (React 19.3): always sees the current theme without making the
-  // keydown listener reactive, so we register it once instead of re-binding on
-  // every theme change.
+  function toggleTheme() {
+    const newTheme: Theme = getThemeSnapshot() === 'dark' ? 'light' : 'dark';
+    localStorage.setItem('theme', newTheme);
+    applyTheme(newTheme);
+  }
+
+  // Effect Event: the keydown listener is registered once and always calls the latest toggle.
   const onShortcut = useEffectEvent(() => {
     toggleTheme();
   });
 
-  // Keyboard shortcut: Alt+T — listener registered once on mount.
+  // Keyboard shortcut: Alt+T. `code` is independent of layout and modifier output.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.altKey && e.key === 't') {
+      if (e.altKey && e.code === 'KeyT') {
         e.preventDefault();
         onShortcut();
       }
@@ -90,39 +114,13 @@ export function ThemeToggle() {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  function toggleTheme() {
-    const newTheme = theme === 'dark' ? 'light' : 'dark';
-    setTheme(newTheme);
-    localStorage.setItem('theme', newTheme);
-
-    // Set cookie for server-side theme persistence (prevents flash on reload)
-    // biome-ignore lint/suspicious/noDocumentCookie: the async CookieStore API is unsupported in Firefox/Safari; sync document.cookie is required for SSR theme persistence
-    document.cookie = `theme=${newTheme};path=/;max-age=${60 * 60 * 24 * 365};SameSite=Lax`;
-
-    // Tailwind 4.x: Set data-theme attribute instead of class
-    document.documentElement.setAttribute('data-theme', newTheme);
-  }
-
-  // Prevent flash during SSR
-  if (!mounted) {
-    return (
-      <Button
-        variant="ghost"
-        size="icon"
-        className="relative"
-        disabled
-        aria-label="Loading theme toggle"
-      >
-        <div className="size-5 animate-pulse bg-muted rounded" />
-      </Button>
-    );
-  }
+  const label = t('switchTo', { theme: t(theme === 'dark' ? 'light' : 'dark') });
 
   return (
     <>
       {/* Screen reader announcement */}
       <div className="sr-only" role="status" aria-live="polite">
-        Current theme: {theme}. Press Alt+T to toggle theme.
+        {t('current', { theme: t(theme) })}
       </div>
 
       <Button
@@ -130,32 +128,17 @@ export function ThemeToggle() {
         size="icon"
         onClick={toggleTheme}
         className="relative overflow-hidden hover:bg-accent transition-all duration-200 hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme (Alt+T)`}
-        title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme (Alt+T)`}
+        aria-label={label}
+        title={label}
       >
-        <AnimatePresence mode="wait" initial={false}>
-          {theme === 'dark' ? (
-            <m.div
-              key="moon"
-              initial={{ rotate: -90, scale: 0 }}
-              animate={{ rotate: 0, scale: 1 }}
-              exit={{ rotate: 90, scale: 0 }}
-              transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
-            >
-              <Moon className="size-5 text-blue-300" aria-hidden="true" />
-            </m.div>
-          ) : (
-            <m.div
-              key="sun"
-              initial={{ rotate: -90, scale: 0 }}
-              animate={{ rotate: 0, scale: 1 }}
-              exit={{ rotate: 90, scale: 0 }}
-              transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
-            >
-              <Sun className="size-5 text-amber-500" aria-hidden="true" />
-            </m.div>
-          )}
-        </AnimatePresence>
+        <Moon
+          className="absolute size-5 text-blue-300 transition-all duration-300 scale-0 -rotate-90 opacity-0 dark:scale-100 dark:rotate-0 dark:opacity-100"
+          aria-hidden="true"
+        />
+        <Sun
+          className="absolute size-5 text-amber-500 transition-all duration-300 scale-100 rotate-0 opacity-100 dark:scale-0 dark:rotate-90 dark:opacity-0"
+          aria-hidden="true"
+        />
 
         {/* Glow effect on hover */}
         <m.div

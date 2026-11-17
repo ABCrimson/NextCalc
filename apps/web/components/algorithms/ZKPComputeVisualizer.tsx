@@ -7,7 +7,9 @@
  *
  * What it does:
  * 1. Generates N Schnorr protocol rounds (commitment → challenge → response).
- * 2. Runs EITHER the WebGPU batch_verify compute kernel OR the CPU fallback.
+ * 2. Runs the WebGPU batch_verify compute kernel (when available) and the CPU
+ *    verifier, and cross-checks the GPU verdicts against the CPU ones: on any
+ *    disagreement the CPU verdicts are shown and the mismatch is flagged.
  * 3. Renders a live animated grid of "commitment cells" — each cell shows its
  *    state (pending → verifying → verified / failed) with OKLCH colour tokens.
  * 4. Displays a side-by-side CPU vs GPU timing comparison.
@@ -19,12 +21,12 @@
  * - Glass-morphism card style.
  * - OKLCH colour tokens via Tailwind semantic classes.
  * - Framer Motion for all animations.
- * - ARIA labels, live regions, keyboard navigation.
+ * - ARIA labels, live regions, roving-tabindex grid navigation, reduced motion.
  */
 
 import { BarChart2, Cpu, Info, Lock, Play, RotateCcw, ShieldCheck, X, Zap } from 'lucide-react';
-import { AnimatePresence, m } from 'motion/react';
-import { useFormatter } from 'next-intl';
+import { AnimatePresence, m, useReducedMotion } from 'motion/react';
+import { useFormatter, useTranslations } from 'next-intl';
 import type { KeyboardEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -136,15 +138,42 @@ export function ZKPComputeVisualizer({
   className,
 }: ZKPComputeVisualizerProps) {
   const format = useFormatter();
+  const t = useTranslations('algorithms.zkp');
+  const reduceMotion = useReducedMotion();
   // ── State ──────────────────────────────────────────────────────────────────
   const [cells, setCells] = useState<CommitmentCell[]>([]);
   const [gpuResult, setGpuResult] = useState<BatchVerifyResult | null>(null);
   const [cpuResult, setCpuResult] = useState<BatchVerifyResult | null>(null);
-  const [phase, setPhase] = useState<'idle' | 'generating' | 'gpu' | 'cpu' | 'done'>('idle');
+  const [phase, setPhase] = useState<'idle' | 'generating' | 'gpu' | 'cpu' | 'revealing' | 'done'>(
+    'idle',
+  );
+  /** Rounds where the GPU verdict differs from the CPU verdict (0 when no GPU ran). */
+  const [gpuMismatches, setGpuMismatches] = useState(0);
   const [webGPUSupported, setWebGPUSupported] = useState<boolean | null>(null);
   const [selectedCell, setSelectedCell] = useState<number | null>(null);
-  const animFrameRef = useRef<number | null>(null);
+  /** The single gridcell in the tab order (roving tabindex). */
+  const [activeCell, setActiveCell] = useState(0);
+  const cellRefs = useRef(new Map<number, HTMLButtonElement>());
   const roundsRef = useRef<SchnorrRound[]>([]);
+  /** Bumped by every rebuild, run and unmount; async work from an older run stops. */
+  const runIdRef = useRef(0);
+  const timersRef = useRef(new Set<number>());
+
+  const schedule = useCallback((fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      timersRef.current.delete(id);
+      fn();
+    }, ms);
+    timersRef.current.add(id);
+  }, []);
+
+  const cancelPending = useCallback(() => {
+    runIdRef.current++;
+    for (const id of timersRef.current) window.clearTimeout(id);
+    timersRef.current.clear();
+  }, []);
+
+  useEffect(() => cancelPending, [cancelPending]);
 
   // ── WebGPU detection ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -164,6 +193,7 @@ export function ZKPComputeVisualizer({
 
   // ── Build rounds + initial cells ───────────────────────────────────────────
   const buildRounds = useCallback(() => {
+    cancelPending();
     const rounds: SchnorrRound[] = [];
     for (let i = 0; i < roundCount; i++) {
       // Inject ~15% failures when enabled
@@ -184,12 +214,14 @@ export function ZKPComputeVisualizer({
     setCells(initial);
     setGpuResult(null);
     setCpuResult(null);
+    setGpuMismatches(0);
     setSelectedCell(null);
+    setActiveCell(0);
     setPhase('generating');
 
     // Briefly show "generating" then transition to next phase
-    setTimeout(() => setPhase('idle'), 300);
-  }, [roundCount, injectFailures]);
+    schedule(() => setPhase('idle'), 300);
+  }, [roundCount, injectFailures, cancelPending, schedule]);
 
   // Auto-build on mount
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional mount-only seed. buildRounds is a useCallback over [roundCount, injectFailures]; adding it would regenerate all rounds and wipe verification state whenever those props change, instead of only on first mount.
@@ -200,73 +232,67 @@ export function ZKPComputeVisualizer({
   // ── Run verification ───────────────────────────────────────────────────────
   const runVerification = useCallback(async () => {
     const rounds = roundsRef.current;
-    if (rounds.length === 0 || phase === 'gpu' || phase === 'cpu') return;
+    if (rounds.length === 0 || phase === 'gpu' || phase === 'cpu' || phase === 'revealing') return;
+    cancelPending();
+    const runId = runIdRef.current;
 
     // Reset cell states to "verifying"
     setCells((prev) => prev.map((c) => ({ ...c, state: 'verifying', isValid: false })));
+    setGpuMismatches(0);
 
     // ── GPU pass ────────────────────────────────────────────────────────────
     setPhase('gpu');
     let gpuRes: BatchVerifyResult | null = null;
     try {
       gpuRes = await gpuBatchVerify(rounds);
-    } catch (_) {
+    } catch {
       gpuRes = null;
     }
+    if (runIdRef.current !== runId) return;
 
-    if (gpuRes) {
-      setGpuResult(gpuRes);
-      // Animate cells in small waves
-      let waveIndex = 0;
-      const WAVE_SIZE = 8;
-      const WAVE_DELAY_MS = 45;
-
-      const animateWave = () => {
-        const start = waveIndex * WAVE_SIZE;
-        const end = Math.min(start + WAVE_SIZE, rounds.length);
-        setCells((prev) =>
-          prev.map((cell, i) => {
-            if (i < start || i >= end) return cell;
-            const ok = gpuRes.verified[i] ?? false;
-            return { ...cell, state: ok ? 'verified' : 'failed', isValid: ok };
-          }),
-        );
-        waveIndex++;
-        if (start < rounds.length) {
-          animFrameRef.current = window.setTimeout(animateWave, WAVE_DELAY_MS);
-        }
-      };
-      animateWave();
-    } else {
-      // GPU unavailable — mark all cells as pending CPU
-      setCells((prev) => prev.map((c) => ({ ...c, state: 'verifying' })));
-    }
-
-    // ── CPU pass (for comparison timing) ────────────────────────────────────
+    // ── CPU pass: timing comparison and ground truth for the GPU verdicts ───
     setPhase('cpu');
-    // Small delay so the GPU animation has time to start
-    await new Promise((resolve) => setTimeout(resolve, 200));
     const cpuRes = cpuBatchVerify(rounds);
+    const mismatches = gpuRes
+      ? cpuRes.verified.filter((ok, i) => gpuRes.verified[i] !== ok).length
+      : 0;
+    setGpuResult(gpuRes);
     setCpuResult(cpuRes);
+    setGpuMismatches(mismatches);
 
-    if (!gpuRes) {
-      // No GPU — apply CPU results to cells
+    // GPU verdicts are shown only when every one agrees with the CPU.
+    const verdicts = gpuRes && mismatches === 0 ? gpuRes.verified : cpuRes.verified;
+    const applyVerdicts = (start: number, end: number) =>
       setCells((prev) =>
         prev.map((cell, i) => {
-          const ok = cpuRes.verified[i] ?? false;
+          if (i < start || i >= end) return cell;
+          const ok = verdicts[i] ?? false;
           return { ...cell, state: ok ? 'verified' : 'failed', isValid: ok };
         }),
       );
+
+    if (!gpuRes) {
+      applyVerdicts(0, rounds.length);
+      setPhase('done');
+      return;
     }
 
-    setPhase('done');
-  }, [phase]);
-
-  useEffect(() => {
-    return () => {
-      if (animFrameRef.current !== null) clearTimeout(animFrameRef.current);
+    // Reveal the GPU-batch verdicts in small waves; 'done' follows the last one.
+    setPhase('revealing');
+    const WAVE_SIZE = 8;
+    const WAVE_DELAY_MS = 45;
+    const animateWave = (start: number) => {
+      if (runIdRef.current !== runId) return;
+      const end = Math.min(start + WAVE_SIZE, rounds.length);
+      applyVerdicts(start, end);
+      if (end < rounds.length) {
+        schedule(() => animateWave(end), WAVE_DELAY_MS);
+      } else {
+        setPhase('done');
+      }
     };
-  }, []);
+    animateWave(0);
+  }, [phase, cancelPending, schedule]);
 
   // ── Derived stats ──────────────────────────────────────────────────────────
   const stats = useMemo(() => {
@@ -274,10 +300,13 @@ export function ZKPComputeVisualizer({
     const verified = cells.filter((c) => c.state === 'verified').length;
     const failed = cells.filter((c) => c.state === 'failed').length;
     const pending = total - verified - failed;
+    // A speedup for wrong answers is meaningless: none is shown when the GPU disagreed.
     const speedup =
-      gpuResult && cpuResult && gpuResult.gpuMs > 0 ? cpuResult.gpuMs / gpuResult.gpuMs : null;
+      gpuResult && cpuResult && gpuResult.gpuMs > 0 && gpuMismatches === 0
+        ? cpuResult.gpuMs / gpuResult.gpuMs
+        : null;
     return { total, verified, failed, pending, speedup };
-  }, [cells, gpuResult, cpuResult]);
+  }, [cells, gpuResult, cpuResult, gpuMismatches]);
 
   const selectedCellData: CommitmentCell | null =
     selectedCell !== null ? (cells[selectedCell] ?? null) : null;
@@ -311,28 +340,50 @@ export function ZKPComputeVisualizer({
     }
   };
 
-  // ── Keyboard: arrow navigation over grid ──────────────────────────────────
+  // ── Keyboard: roving-tabindex navigation over the grid ────────────────────
   const cols = 8;
+  const moveTo = useCallback((index: number) => {
+    setActiveCell(index);
+    setSelectedCell(index);
+    cellRefs.current.get(index)?.focus();
+  }, []);
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLDivElement>) => {
-      if (selectedCell === null) return;
-      const total = cells.length;
-      let next = selectedCell;
-      if (e.key === 'ArrowRight') next = Math.min(total - 1, selectedCell + 1);
-      if (e.key === 'ArrowLeft') next = Math.max(0, selectedCell - 1);
-      if (e.key === 'ArrowDown') next = Math.min(total - 1, selectedCell + cols);
-      if (e.key === 'ArrowUp') next = Math.max(0, selectedCell - cols);
-      if (e.key === 'Escape') {
-        setSelectedCell(null);
-        return;
+      const last = cells.length - 1;
+      if (last < 0) return;
+      const current = Math.min(activeCell, last);
+      const rowStart = current - (current % cols);
+      let next = current;
+      switch (e.key) {
+        case 'ArrowRight':
+          next = Math.min(last, current + 1);
+          break;
+        case 'ArrowLeft':
+          next = Math.max(0, current - 1);
+          break;
+        case 'ArrowDown':
+          next = Math.min(last, current + cols);
+          break;
+        case 'ArrowUp':
+          next = Math.max(0, current - cols);
+          break;
+        case 'Home':
+          next = e.ctrlKey ? 0 : rowStart;
+          break;
+        case 'End':
+          next = e.ctrlKey ? last : Math.min(last, rowStart + cols - 1);
+          break;
+        case 'Escape':
+          setSelectedCell(null);
+          return;
+        default:
+          return;
       }
-      if (next !== selectedCell) {
-        e.preventDefault();
-        setSelectedCell(next);
-      }
+      e.preventDefault();
+      moveTo(next);
     },
     // cols is a module-invariant constant (8); excluded as it never changes.
-    [selectedCell, cells.length],
+    [activeCell, cells.length, moveTo],
   );
 
   // ─── Render ───────────────────────────────────────────────────────────────
@@ -377,7 +428,7 @@ export function ZKPComputeVisualizer({
             <button
               type="button"
               onClick={buildRounds}
-              disabled={phase === 'gpu' || phase === 'cpu'}
+              disabled={phase === 'gpu' || phase === 'cpu' || phase === 'revealing'}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold
                 border border-border bg-card/50 text-muted-foreground
                 hover:text-foreground hover:bg-accent hover:border-border/80
@@ -392,7 +443,9 @@ export function ZKPComputeVisualizer({
             <button
               type="button"
               onClick={runVerification}
-              disabled={phase === 'gpu' || phase === 'cpu' || cells.length === 0}
+              disabled={
+                phase === 'gpu' || phase === 'cpu' || phase === 'revealing' || cells.length === 0
+              }
               className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold
                 bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-500/40
                 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
@@ -430,14 +483,11 @@ export function ZKPComputeVisualizer({
             aria-label={`${roundCount} ZKP commitment cells`}
             aria-rowcount={Math.ceil(roundCount / cols)}
             aria-colcount={cols}
-            tabIndex={cells.length > 0 && selectedCell === null ? 0 : -1}
-            onFocus={() => {
-              if (selectedCell === null && cells.length > 0) setSelectedCell(0);
-            }}
+            tabIndex={-1}
             onKeyDown={handleKeyDown}
           >
             {Array.from({ length: Math.ceil(cells.length / cols) }, (_, rowIdx) => (
-              // biome-ignore lint/a11y/useFocusableInteractive: per the WAI-ARIA grid pattern, role="row" is a structural grouping — focus is managed at the grid container (roving tabIndex + arrow-key navigation), never on individual rows, so rows must not be focusable
+              // biome-ignore lint/a11y/useFocusableInteractive: per the WAI-ARIA grid pattern, role="row" is a structural grouping — focus moves between the gridcells (roving tabIndex + arrow-key navigation on the grid), never onto rows, so rows must not be focusable
               // biome-ignore lint/a11y/useSemanticElements: this is an interactive grid widget (role="grid"), not a static data table; the suggested <tr> requires a <table>/<tbody> ancestor and would break the CSS-grid layout that style={{ display: 'contents' }} preserves
               <div
                 key={`row-${rowIdx}`}
@@ -448,22 +498,28 @@ export function ZKPComputeVisualizer({
                 {cells.slice(rowIdx * cols, rowIdx * cols + cols).map((cell) => (
                   <m.button
                     key={cell.index}
+                    ref={(el) => {
+                      if (el) cellRefs.current.set(cell.index, el);
+                      else cellRefs.current.delete(cell.index);
+                    }}
                     type="button"
+                    tabIndex={cell.index === Math.min(activeCell, cells.length - 1) ? 0 : -1}
                     initial={{ opacity: 0, scale: 0.8 }}
                     animate={{
                       opacity: 1,
-                      scale: cell.state === 'verifying' ? [1, 1.06, 1] : 1,
+                      scale: cell.state === 'verifying' && !reduceMotion ? [1, 1.06, 1] : 1,
                     }}
                     transition={{
                       opacity: { duration: 0.2, delay: cell.index * 0.004 },
                       scale:
-                        cell.state === 'verifying'
+                        cell.state === 'verifying' && !reduceMotion
                           ? { duration: 0.8, repeat: Infinity, ease: 'easeInOut' }
                           : { duration: 0.18 },
                     }}
-                    onClick={() =>
-                      setSelectedCell((prev) => (prev === cell.index ? null : cell.index))
-                    }
+                    onClick={() => {
+                      setActiveCell(cell.index);
+                      setSelectedCell((prev) => (prev === cell.index ? null : cell.index));
+                    }}
                     className={`relative aspect-square rounded-md border text-[9px] font-mono
                   flex flex-col items-center justify-center gap-0.5 cursor-pointer
                   transition-shadow duration-200 focus-visible:outline-2
@@ -608,6 +664,12 @@ export function ZKPComputeVisualizer({
                     </p>
                   )}
                 </dl>
+                {gpuMismatches > 0 && (
+                  <p className="text-[11px] text-red-400 flex items-start gap-1 mt-2" role="alert">
+                    <Info className="size-3 mt-0.5 shrink-0" aria-hidden="true" />
+                    {t('gpuMismatch', { count: gpuMismatches })}
+                  </p>
+                )}
               </m.div>
             )}
           </AnimatePresence>
@@ -697,12 +759,8 @@ export function ZKPComputeVisualizer({
       >
         <Info className="size-4 text-indigo-400 mt-0.5 shrink-0" aria-hidden="true" />
         <p className="text-xs text-muted-foreground leading-relaxed">
-          <span className="text-foreground font-semibold">How the GPU kernel works: </span>
-          Each workgroup invocation computes g^s mod p and t·y^c mod p independently using a
-          square-and-multiply algorithm in WGSL, with a 16-bit-split 32-bit mulmod to avoid integer
-          overflow. All {roundCount} rounds run simultaneously on the GPU — the CPU must evaluate
-          them sequentially. This demo uses a 32-bit prime for visual clarity; production systems
-          require 2048+ bit arithmetic (e.g. Barretenberg / Halo2).
+          <span className="text-foreground font-semibold">{t('gpuKernelNoteTitle')} </span>
+          {t('gpuKernelNote', { count: roundCount })}
         </p>
       </div>
     </section>

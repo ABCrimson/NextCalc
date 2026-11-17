@@ -1,11 +1,12 @@
 /**
- * NextAuth.js v5 Configuration
+ * NextAuth.js v5 base configuration, shared by proxy.ts and auth.ts
  *
- * This file contains the core authentication configuration including:
+ * It holds only what needs no database:
  * - OAuth providers (Google, GitHub) — only enabled when credentials are set
- * - JWT session strategy
- * - Prisma adapter for database sessions
- * - Custom callbacks for user data
+ * - The secret (AUTH_SECRET) and the sign-in page
+ *
+ * auth.ts adds the session strategy, the Prisma adapter and the callbacks.
+ * Route protection lives in proxy.ts, which builds locale-aware redirects.
  *
  * @see https://authjs.dev/getting-started
  */
@@ -59,38 +60,19 @@ if (googleId && googleSecret) {
     Google({
       clientId: googleId,
       clientSecret: googleSecret,
-      authorization: {
-        params: {
-          prompt: 'consent',
-          access_type: 'offline',
-          response_type: 'code',
-        },
-      },
     }),
   );
 }
 
-const secret = (process.env['AUTH_SECRET'] || process.env['NEXTAUTH_SECRET'] || '').trim();
+const secret = process.env['AUTH_SECRET']?.trim();
 if (!secret && process.env['NODE_ENV'] === 'production') {
-  throw new Error('AUTH_SECRET or NEXTAUTH_SECRET environment variable must be set in production');
+  throw new Error('AUTH_SECRET environment variable must be set in production');
 }
 
 export const authConfig = {
-  secret,
+  ...(secret ? { secret } : {}),
   providers,
   pages: {
     signIn: '/auth/signin',
-  },
-  callbacks: {
-    authorized({ auth, request: { nextUrl } }) {
-      const isLoggedIn = !!auth?.user;
-      const isOnDashboard = nextUrl.pathname.startsWith('/dashboard');
-
-      if (isOnDashboard) {
-        if (isLoggedIn) return true;
-        return false;
-      }
-      return true;
-    },
   },
 } satisfies NextAuthConfig;

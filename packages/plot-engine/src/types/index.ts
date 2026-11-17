@@ -59,23 +59,12 @@ export type Color = string | { r: number; g: number; b: number; a?: number };
 export interface LineStyle {
   width: number;
   color: Color;
-  dashPattern?: number[];
-  opacity?: number;
-}
-
-/** Point marker style */
-export interface MarkerStyle {
-  enabled: boolean;
-  size: number;
-  shape: 'circle' | 'square' | 'triangle' | 'cross';
-  color: Color;
   opacity?: number;
 }
 
 /** Plot style configuration */
 export interface PlotStyle {
   line: LineStyle;
-  marker?: MarkerStyle;
   fill?: {
     enabled: boolean;
     color: Color;
@@ -98,7 +87,8 @@ export interface AxisConfig {
   label: string;
   min: number;
   max: number;
-  scale: 'linear' | 'logarithmic';
+  /** Axis scale; only linear axes are rendered. */
+  scale: 'linear';
   grid: {
     enabled: boolean;
     majorStep: number;
@@ -238,8 +228,6 @@ export interface Plot2DImplicitConfig {
   };
   /** Grid resolution for marching squares (default: 200x200) */
   resolution?: { x: number; y: number };
-  /** Tolerance for considering values close to zero (default: 0.1) */
-  tolerance?: number;
   /** Visual styling for the contour line */
   style?: {
     line?: LineStyle;
@@ -415,15 +403,6 @@ export interface SamplingConfig {
   angleTolerance: number;
   method: 'recursive-subdivision' | 'curvature-based' | 'uniform';
   useGPU?: boolean;
-}
-
-/** Renderer initialization options */
-export interface RendererOptions {
-  canvas: HTMLCanvasElement;
-  antialias?: boolean;
-  preserveDrawingBuffer?: boolean;
-  powerPreference?: 'default' | 'high-performance' | 'low-power';
-  backend?: RenderBackend;
 }
 
 /** Camera configuration for 3D plots */

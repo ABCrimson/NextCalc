@@ -167,11 +167,18 @@ function buildResult(z: Complex): ComplexResult {
 // Parsing helpers
 // ---------------------------------------------------------------------------
 
-function parseRectangular(input: string): ComplexValue | null {
-  const s = input.trim().replace(/\s/g, '');
+/** Unsigned decimal number: digits with an optional fraction (`.5`, `3.`, `2.5`) and exponent. */
+const UNSIGNED_NUMBER = '(?:\\d+\\.?\\d*|\\.\\d+)(?:e[+-]?\\d+)?';
+const SIGNED_NUMBER = `[+-]?${UNSIGNED_NUMBER}`;
+
+/**
+ * Parse rectangular notation such as `3+4i`, `-2i`, `.5` or `1e3-2.5e-1i`.
+ */
+export function parseRectangular(input: string): ComplexValue | null {
+  const s = input.trim().replace(/\s/g, '').toLowerCase();
   if (s === '') return null;
 
-  const pureImag = s.match(/^([+-]?\d*\.?\d*)?i$/);
+  const pureImag = s.match(new RegExp(`^(${SIGNED_NUMBER}|[+-])?i$`));
   if (pureImag) {
     const coeff = pureImag[1];
     if (coeff === '' || coeff === undefined || coeff === '+') return { real: 0, imag: 1 };
@@ -181,14 +188,14 @@ function parseRectangular(input: string): ComplexValue | null {
     return { real: 0, imag: n };
   }
 
-  const pureReal = s.match(/^[+-]?\d+\.?\d*$/);
+  const pureReal = s.match(new RegExp(`^${SIGNED_NUMBER}$`));
   if (pureReal) {
     const n = parseFloat(s);
     if (Number.isNaN(n)) return null;
     return { real: n, imag: 0 };
   }
 
-  const match = s.match(/^([+-]?\d*\.?\d*(?:e[+-]?\d+)?)([+-]\d*\.?\d*(?:e[+-]?\d+)?)i$/);
+  const match = s.match(new RegExp(`^(${SIGNED_NUMBER})([+-](?:${UNSIGNED_NUMBER})?)i$`));
   if (match) {
     const realStr = match[1] ?? '';
     const imagStr = match[2] ?? '';
@@ -213,6 +220,30 @@ function parsePolar(rStr: string, thetaStr: string): ComplexValue | null {
     real: r * Math.cos(thetaRad),
     imag: r * Math.sin(thetaRad),
   };
+}
+
+/**
+ * Raise a complex base to a complex exponent. Integer exponents use repeated
+ * multiplication; every other exponent uses exp(w * ln z), which is undefined
+ * for a zero base, so that case follows the principal-value limits: 0^w = 0
+ * when Re(w) > 0 and the result is undefined when Re(w) <= 0.
+ */
+export function complexPower(base: Complex, exponent: Complex): Complex {
+  if (exponent.isReal() && Number.isInteger(exponent.real)) {
+    return base.pow(exponent.real);
+  }
+  if (base.isZero()) {
+    if (exponent.real > 0) return new Complex(0, 0);
+    throw new Error('0 raised to a power whose real part is not positive is undefined');
+  }
+  return exponent.multiply(base.ln()).exp();
+}
+
+/**
+ * Argument of a complex number, in degrees and in radians.
+ */
+export function argumentOf(z: Complex): { degrees: number; radians: number } {
+  return { degrees: (z.argument * 180) / Math.PI, radians: z.argument };
 }
 
 function toComplex(cv: ComplexValue): Complex | null {
@@ -310,7 +341,7 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
       viewBox={`0 0 ${width} ${height}`}
       className="mx-auto select-none overflow-visible"
       role="img"
-      aria-label="Argand diagram showing complex numbers on the complex plane"
+      aria-label={`Argand diagram: ${points.map((p) => `${p.label} = ${toRectangular(p.z)}`).join('; ') || 'no points'}`}
       style={{ fontFamily: 'var(--font-mono, monospace)' }}
     >
       <defs>
@@ -602,7 +633,7 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
               fill={p.glowColor}
               style={{ transition: 'r 0.15s ease' }}
             />
-            {/* biome-ignore lint/a11y/useSemanticElements: SVG <circle> cannot be replaced with <button>; role="button" is valid SVG-ARIA */}
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer-only highlight target; each point's value is in the svg aria-label */}
             <circle
               cx={px}
               cy={py}
@@ -611,9 +642,6 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
               stroke="oklch(0.14 0.015 250)"
               strokeWidth="1.5"
               style={{ transition: 'r 0.15s ease' }}
-              role="button"
-              tabIndex={0}
-              aria-label={p.label}
               onMouseEnter={() => setHoveredPoint(p.label)}
               onMouseLeave={() => setHoveredPoint(null)}
               className="cursor-pointer"
@@ -1115,6 +1143,7 @@ export function ComplexPanel() {
   const [unaryOp, setUnaryOp] = useState<UnaryOp>('conjugate');
   const [unaryResult, setUnaryResult] = useState<ComplexResult | null>(null);
   const [unaryError, setUnaryError] = useState<string | null>(null);
+  const [unaryNote, setUnaryNote] = useState<string | null>(null);
 
   // -------------------------------------------------------------------------
   // History
@@ -1266,13 +1295,7 @@ export function ComplexPanel() {
           resultZ = z1.divide(z2);
           break;
         case 'power': {
-          if (z2.isReal() && Number.isInteger(z2.real)) {
-            resultZ = z1.pow(z2.real);
-          } else {
-            const lnZ1 = z1.ln();
-            const exponent = z2.multiply(lnZ1);
-            resultZ = exponent.exp();
-          }
+          resultZ = complexPower(z1, z2);
           break;
         }
       }
@@ -1300,6 +1323,7 @@ export function ComplexPanel() {
   const handleUnaryCalculate = useCallback(() => {
     setUnaryError(null);
     setUnaryResult(null);
+    setUnaryNote(null);
 
     const z = parseUZ();
     if (!z) {
@@ -1309,6 +1333,7 @@ export function ComplexPanel() {
 
     try {
       let resultZ: Complex;
+      let note: string | null = null;
       switch (unaryOp) {
         case 'conjugate':
           resultZ = z.conjugate;
@@ -1316,9 +1341,12 @@ export function ComplexPanel() {
         case 'modulus':
           resultZ = new Complex(z.magnitude, 0);
           break;
-        case 'argument':
-          resultZ = new Complex(z.argument, 0);
+        case 'argument': {
+          const { degrees, radians } = argumentOf(z);
+          resultZ = new Complex(degrees, 0);
+          note = `${fmt(degrees)}\u00b0 = ${fmt(radians)} rad`;
           break;
+        }
         case 'sqrt':
           resultZ = z.sqrt();
           break;
@@ -1341,10 +1369,11 @@ export function ComplexPanel() {
 
       const res = buildResult(resultZ);
       setUnaryResult(res);
+      setUnaryNote(note);
 
       const entry: HistoryEntry = {
         id: ++historyId.current,
-        operation: `${UNARY_OP_LABELS[unaryOp]}(${toRectangular(z)})`,
+        operation: `${UNARY_OP_LABELS[unaryOp]}(${toRectangular(z)})${note ? ` = ${note}` : ''}`,
         result: res,
         timestamp: Date.now(),
       };
@@ -1383,7 +1412,7 @@ export function ComplexPanel() {
         color: POINT_COLORS.unaryInput,
         glowColor: POINT_GLOW.unaryInput,
       });
-    if (unaryResult)
+    if (unaryResult && unaryNote === null)
       pts.push({
         z: unaryResult.value,
         label: 'Result',
@@ -1391,7 +1420,7 @@ export function ComplexPanel() {
         glowColor: POINT_GLOW.unaryResult,
       });
     return pts;
-  }, [parsedUZ, unaryResult]);
+  }, [parsedUZ, unaryResult, unaryNote]);
 
   // -------------------------------------------------------------------------
   // Load quick examples
@@ -1873,6 +1902,14 @@ export function ComplexPanel() {
                     >
                       Result
                     </h3>
+                    {unaryNote && (
+                      <p
+                        className="mb-3 font-mono text-sm"
+                        style={{ color: 'oklch(0.85 0.15 30)' }}
+                      >
+                        {unaryNote}
+                      </p>
+                    )}
                     <ResultDisplay result={unaryResult} />
                   </div>
                   <ArgandDiagramCard points={unaryArgandPoints} />
@@ -2006,7 +2043,7 @@ export function ComplexPanel() {
                 {
                   hue: '30',
                   title: 'Conjugate & Modulus',
-                  items: ['ζ of a+bi = a−bi', 'z·ζ = |z|²', 'arg(z) ∈ (−π, π]'],
+                  items: ['z̄ of a+bi = a−bi', 'z·z̄ = |z|²', 'arg(z) ∈ (−π, π] = (−180°, 180°]'],
                 },
               ].map(({ hue, title, items }) => (
                 <div key={title}>

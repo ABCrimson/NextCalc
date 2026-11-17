@@ -4,10 +4,9 @@
  * Provides infrastructure for creating mathematical problems from templates:
  * - Template parsing and variable substitution
  * - Deterministic seed-based parameterization (same seed → same problem)
- * - Difficulty scaling
  * - Solution generation with CAS-computed exact graded answers
  * - Hint system
- * - Common mistake detection
+ * - Common mistake detection against a student's answer ({@link TemplateEngine.diagnose})
  */
 
 import { Complex, solve } from '../../solver';
@@ -23,6 +22,9 @@ export type ParameterValue = number | string | { numerator: number; denominator:
  * Template callbacks that need typed access should use the `narrow` helper.
  */
 export type TemplateParams = Record<string, ParameterValue>;
+
+/** Draws per constrained parameter before generation gives up. */
+const MAX_PARAMETER_ATTEMPTS = 100;
 
 /**
  * Narrows template params to a typed object with known properties.
@@ -51,7 +53,12 @@ export interface ParameterSpec {
   max?: number;
   /** Possible choices (for choice type) */
   choices?: ParameterValue[];
-  /** Additional constraints (called with the generated numeric value and already-resolved params) */
+  /**
+   * Additional constraint, called with the generated value and the numeric
+   * params resolved so far. Valid on `integer` and `real` specs only: a
+   * constraint on a spec whose values are not numbers is a template error
+   * and makes generation throw a `TypeError`.
+   */
   constraint?: (value: number, params: Record<string, number>) => boolean;
   /** Description */
   description?: string;
@@ -64,7 +71,13 @@ export interface ParameterSpec {
  */
 export type CanonicalSpec =
   | { kind: 'solutions'; equation: string; variable: string }
-  | { kind: 'expression'; expression: string; variable?: string }
+  | {
+      kind: 'expression';
+      expression: string;
+      variable?: string;
+      /** Set for indefinite integrals: a trailing `+ C` in the answer is accepted. */
+      allowConstantOfIntegration?: boolean;
+    }
   | { kind: 'number'; value: number; tolerance?: number }
   | { kind: 'assignments'; variables: ReadonlyArray<string>; values: ReadonlyArray<number> };
 
@@ -74,7 +87,8 @@ export type CanonicalSpec =
  * - `solutions` — the exact real roots of `equation` (computed via the
  *   closed-form solver), order-insensitive multiset for grading.
  * - `expression` — a canonical expression; student input is graded via
- *   CAS equivalence checking.
+ *   CAS equivalence checking. `allowConstantOfIntegration` marks an
+ *   indefinite integral, whose answer may carry a trailing `+ C`.
  * - `number` — a single numeric value (optionally with a custom
  *   tolerance for π-style answers).
  * - `assignments` — labeled variable values (e.g. systems: x = 2, y = 3).
@@ -86,7 +100,12 @@ export type GradedAnswer =
       variable: string;
       values: ReadonlyArray<number>;
     }
-  | { kind: 'expression'; expression: string; variable?: string }
+  | {
+      kind: 'expression';
+      expression: string;
+      variable?: string;
+      allowConstantOfIntegration?: boolean;
+    }
   | { kind: 'number'; value: number; tolerance?: number }
   | { kind: 'assignments'; variables: ReadonlyArray<string>; values: ReadonlyArray<number> };
 
@@ -104,8 +123,6 @@ export interface ProblemInstance {
   parameters: TemplateParams;
   /** Difficulty level */
   difficulty: 1 | 2 | 3 | 4 | 5;
-  /** Common mistakes to avoid */
-  commonMistakes: Mistake[];
   /** Seed used to generate this instance (round-trips through URLs) */
   seed: string;
   /** Machine-gradable canonical answer (when the template declares one) */
@@ -183,7 +200,7 @@ export interface ProblemTemplate {
   solution: SolutionGenerator;
   /** Hint generators (progressive) */
   hints: HintGenerator[];
-  /** Common mistake detectors */
+  /** Common mistake detectors, run against a student's answer by {@link TemplateEngine.diagnose} */
   commonMistakes: MistakeDetector[];
   /** Tags for searching */
   tags?: string[];
@@ -229,16 +246,8 @@ export class TemplateEngine {
    * StrictMode double-invocation.
    */
   generate(templateId: string, seed: string | number): ProblemInstance {
-    const template = this.templates.get(templateId);
-    if (!template) {
-      throw new Error(`Template ${templateId} not found`);
-    }
-
     const seedString = String(seed);
-    const rng = createSeededRandom(seedString);
-
-    // Generate parameter values
-    const parameters = this.generateParameters(template.parameters, rng);
+    const { template, parameters } = this.resolve(templateId, seedString);
 
     // Substitute template
     const statement = this.substituteTemplate(template.template, parameters);
@@ -248,11 +257,6 @@ export class TemplateEngine {
 
     // Generate hints
     const hints = template.hints.map((hintGen) => hintGen(parameters));
-
-    // Generate mistake detectors
-    const commonMistakes = template.commonMistakes
-      .map((detector) => detector(parameters, ''))
-      .filter((m): m is Mistake => m !== null);
 
     // Compute the machine-gradable answer from the canonical spec
     const graded = template.canonical
@@ -265,10 +269,34 @@ export class TemplateEngine {
       hints,
       parameters,
       difficulty: template.difficulty,
-      commonMistakes,
       seed: seedString,
       ...(graded ? { graded } : {}),
     };
+  }
+
+  /**
+   * Run the template's common-mistake detectors against a student's answer
+   * for the problem that `(templateId, seed)` generates. Returns every
+   * mistake the answer matches, in detector order (empty when none match).
+   */
+  diagnose(templateId: string, seed: string | number, userAnswer: string): Mistake[] {
+    const { template, parameters } = this.resolve(templateId, String(seed));
+    return template.commonMistakes
+      .map((detector) => detector(parameters, userAnswer))
+      .filter((mistake): mistake is Mistake => mistake !== null);
+  }
+
+  /** Look up a template and regenerate its parameters from the seed. */
+  private resolve(
+    templateId: string,
+    seed: string,
+  ): { template: ProblemTemplate; parameters: TemplateParams } {
+    const template = this.templates.get(templateId);
+    if (!template) {
+      throw new Error(`Template ${templateId} not found`);
+    }
+    const parameters = this.generateParameters(template.parameters, createSeededRandom(seed));
+    return { template, parameters };
   }
 
   /**
@@ -323,6 +351,9 @@ export class TemplateEngine {
           kind: 'expression',
           expression: spec.expression,
           ...(spec.variable !== undefined ? { variable: spec.variable } : {}),
+          ...(spec.allowConstantOfIntegration
+            ? { allowConstantOfIntegration: spec.allowConstantOfIntegration }
+            : {}),
         };
       case 'number':
         if (!Number.isFinite(spec.value)) return undefined;
@@ -337,8 +368,12 @@ export class TemplateEngine {
         }
         if (spec.values.some((v) => !Number.isFinite(v))) return undefined;
         return { kind: 'assignments', variables: spec.variables, values: spec.values };
-      default:
-        return undefined;
+      default: {
+        const unhandled: never = spec;
+        throw new TypeError(
+          `computeGraded: unhandled canonical kind ${JSON.stringify((unhandled as { kind?: unknown }).kind)}`,
+        );
+      }
     }
   }
 
@@ -384,11 +419,13 @@ export class TemplateEngine {
     const params: TemplateParams = {};
 
     for (const spec of specs) {
-      let value: ParameterValue;
-      let attempts = 0;
-      const maxAttempts = 100;
+      const { constraint } = spec;
+      if (!constraint) {
+        params[spec.name] = this.generateParameter(spec, rng);
+        continue;
+      }
 
-      // Build a numeric-only view of already-resolved params for constraint callbacks
+      // Build a numeric-only view of already-resolved params for the constraint
       const numericParams: Record<string, number> = {};
       for (const [k, v] of Object.entries(params)) {
         if (typeof v === 'number') {
@@ -396,20 +433,22 @@ export class TemplateEngine {
         }
       }
 
-      do {
-        value = this.generateParameter(spec, rng);
-        attempts++;
-      } while (
-        spec.constraint &&
-        !spec.constraint(value as number, numericParams) &&
-        attempts < maxAttempts
-      );
+      let accepted: number | undefined;
+      for (let attempt = 0; attempt < MAX_PARAMETER_ATTEMPTS && accepted === undefined; attempt++) {
+        const value = this.generateParameter(spec, rng);
+        if (typeof value !== 'number') {
+          throw new TypeError(
+            `Parameter ${spec.name} has a numeric constraint but generates ${spec.type} values`,
+          );
+        }
+        if (constraint(value, numericParams)) accepted = value;
+      }
 
-      if (attempts >= maxAttempts) {
+      if (accepted === undefined) {
         throw new Error(`Could not generate valid value for parameter ${spec.name}`);
       }
 
-      params[spec.name] = value;
+      params[spec.name] = accepted;
     }
 
     return params;
@@ -466,9 +505,8 @@ export class TemplateEngine {
     let result = template;
 
     for (const [key, value] of Object.entries(parameters)) {
-      const placeholder = new RegExp(`{{${key}}}`, 'g');
       const replacement = this.formatValue(value);
-      result = result.replace(placeholder, replacement);
+      result = result.replaceAll(`{{${key}}}`, () => replacement);
     }
 
     return result;

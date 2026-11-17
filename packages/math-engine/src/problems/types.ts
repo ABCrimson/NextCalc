@@ -12,17 +12,18 @@
 import type { MathTopic } from '../knowledge/definitions';
 
 /**
- * Problem difficulty level
+ * Problem difficulty level: an ordinal from 1 (Beginner) to 5 (Research).
+ * The values are plain numbers, so range filters compare them directly
+ * (`difficulty >= min && difficulty <= max`).
  */
-// Numeric enum retained: difficulty is an ordinal level used in numeric range
-// filters (min/max), which a strict `1|2|3|4|5` union does not model cleanly.
-export enum DifficultyLevel {
-  Beginner = 1,
-  Intermediate = 2,
-  Advanced = 3,
-  Expert = 4,
-  Research = 5,
-}
+export const DifficultyLevel = {
+  Beginner: 1,
+  Intermediate: 2,
+  Advanced: 3,
+  Expert: 4,
+  Research: 5,
+} as const;
+export type DifficultyLevel = (typeof DifficultyLevel)[keyof typeof DifficultyLevel];
 
 /**
  * Problem type

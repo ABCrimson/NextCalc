@@ -9,9 +9,17 @@
  * - Enhanced error handling and logging
  */
 
-import type { Prisma, SharePermission, Worksheet, WorksheetVisibility } from '@nextcalc/database';
+import type {
+  Prisma,
+  SharePermission,
+  User,
+  Worksheet,
+  WorksheetShare,
+  WorksheetVisibility,
+} from '@nextcalc/database';
 import type { GraphQLResolveInfo } from 'graphql';
-import { queryCache } from '../../lib/cache';
+import { withFilter } from 'graphql-subscriptions';
+import { markFirstView } from '../../lib/cache';
 import { setCacheHint } from '../../lib/cache-control';
 import type { GraphQLContext } from '../../lib/context';
 import { requireAuth, requireOwnership } from '../../lib/context';
@@ -20,12 +28,18 @@ import {
   buildCursorParams,
   type CursorPaginationArgs,
 } from '../../lib/cursor-pagination';
-import { AuthenticationError, ForbiddenError, NotFoundError } from '../../lib/errors';
+import {
+  AuthenticationError,
+  ConflictError,
+  ForbiddenError,
+  isUniqueViolation,
+  NotFoundError,
+} from '../../lib/errors';
 import {
   publishUserWorksheetsChanged,
   publishWorksheetUpdate,
   pubsub,
-  SUBSCRIPTION_EVENTS,
+  subscriptionChannels,
   subscriptionFilters,
 } from '../../lib/subscription';
 import {
@@ -34,6 +48,83 @@ import {
   updateWorksheetSchema,
   validate,
 } from '../../lib/validation';
+
+/** Event published on a worksheet's update channel. */
+export interface WorksheetUpdatedPayload {
+  worksheetUpdated: Worksheet;
+  worksheetId: string;
+}
+
+/** The fields of a worksheet that decide who may read it. */
+type WorksheetAccessFields = Pick<Worksheet, 'id' | 'userId' | 'visibility'>;
+
+/** True when the viewer owns the row or is an admin. */
+const isOwnerOrAdmin = (viewer: User | null, ownerId: string): boolean =>
+  viewer !== null && (viewer.id === ownerId || viewer.role === 'ADMIN');
+
+/** The fields of a share that decide whom it grants what. */
+type ShareGrant = Pick<WorksheetShare, 'sharedWith' | 'permission'>;
+
+/**
+ * A share names its recipient by email or by user id. Emails are stored and
+ * compared lowercased; user ids are kept exactly as given.
+ */
+const normalizeRecipient = (sharedWith: string): string =>
+  sharedWith.includes('@') ? sharedWith.toLowerCase() : sharedWith;
+
+/** True when the share names the viewer, by user id or by email. */
+const shareNamesViewer = (share: ShareGrant, viewer: User): boolean =>
+  share.sharedWith === viewer.id ||
+  normalizeRecipient(share.sharedWith) === viewer.email.toLowerCase();
+
+/**
+ * The viewer's share on the worksheet, if any. `shares` is the worksheet's
+ * share list when the caller already loaded it; otherwise it is fetched.
+ */
+async function findViewerShare(
+  worksheetId: string,
+  context: GraphQLContext,
+  shares?: ReadonlyArray<ShareGrant>,
+): Promise<ShareGrant | undefined> {
+  const viewer = context.user;
+  if (!viewer) return undefined;
+  const list =
+    shares ??
+    (await context.prisma.worksheetShare.findMany({
+      where: { worksheetId },
+      select: { sharedWith: true, permission: true },
+    }));
+  return list.find((share) => shareNamesViewer(share, viewer));
+}
+
+/**
+ * The read rule shared by Query.worksheet and Subscription.worksheetUpdated:
+ * PUBLIC and UNLISTED worksheets are readable by anyone; PRIVATE ones only by
+ * the owner, an admin, or a viewer named by a share on the worksheet. The
+ * share lookup runs only when the cheaper checks fail.
+ */
+async function canReadWorksheet(
+  worksheet: WorksheetAccessFields,
+  context: GraphQLContext,
+  shares?: ReadonlyArray<ShareGrant>,
+): Promise<boolean> {
+  if (worksheet.visibility === 'PUBLIC' || worksheet.visibility === 'UNLISTED') return true;
+  const viewer = context.user;
+  if (!viewer) return false;
+  if (isOwnerOrAdmin(viewer, worksheet.userId)) return true;
+  return (await findViewerShare(worksheet.id, context, shares)) !== undefined;
+}
+
+/**
+ * Throws NotFoundError unless `folderId` names a folder the user owns.
+ * A foreign folder reads as missing so its existence is not disclosed.
+ */
+async function requireOwnFolder(context: GraphQLContext, folderId: string, userId: string) {
+  const folder = await context.prisma.folder.findUnique({ where: { id: folderId } });
+  if (!folder || folder.userId !== userId) {
+    throw new NotFoundError('Folder', folderId);
+  }
+}
 
 export const worksheetResolvers = {
   Query: {
@@ -54,15 +145,7 @@ export const worksheetResolvers = {
         throw new NotFoundError('Worksheet', args.id);
       }
 
-      // Check access permissions
-      const canAccess =
-        worksheet.visibility === 'PUBLIC' ||
-        worksheet.visibility === 'UNLISTED' ||
-        worksheet.userId === context.user?.id ||
-        context.user?.role === 'ADMIN' ||
-        worksheet.shares.some((share) => share.sharedWith === context.user?.email);
-
-      if (!canAccess) {
+      if (!(await canReadWorksheet(worksheet, context, worksheet.shares))) {
         throw new ForbiddenError('You do not have permission to access this worksheet');
       }
 
@@ -316,15 +399,8 @@ export const worksheetResolvers = {
       const user = requireAuth(context);
       const input = validate(createWorksheetSchema, args.input);
 
-      // Validate folder ownership if provided
       if (input.folderId) {
-        const folder = await context.prisma.folder.findUnique({
-          where: { id: input.folderId },
-        });
-
-        if (!folder || folder.userId !== user.id) {
-          throw new NotFoundError('Folder', input.folderId);
-        }
+        await requireOwnFolder(context, input.folderId, user.id);
       }
 
       const worksheet = await context.prisma.worksheet.create({
@@ -338,9 +414,6 @@ export const worksheetResolvers = {
         },
       });
 
-      // Invalidate worksheet caches by prefix (keys are "worksheet:id")
-      await queryCache.invalidateByPrefix('worksheet');
-
       // Publish subscription event (lightweight — only the created worksheet)
       await publishUserWorksheetsChanged(user.id, [worksheet]);
 
@@ -348,7 +421,9 @@ export const worksheetResolvers = {
     },
 
     /**
-     * Update worksheet
+     * Update worksheet. The owner and admins may change any field; a viewer
+     * holding an EDIT share may change the title, description and content,
+     * while visibility and folder stay with the owner.
      */
     updateWorksheet: async (
       _parent: unknown,
@@ -364,7 +439,7 @@ export const worksheetResolvers = {
       },
       context: GraphQLContext,
     ) => {
-      requireAuth(context);
+      const viewer = requireAuth(context);
       const input = validate(updateWorksheetSchema, args.input);
 
       const worksheet = await context.prisma.worksheet.findUnique({
@@ -375,7 +450,22 @@ export const worksheetResolvers = {
         throw new NotFoundError('Worksheet', args.id);
       }
 
-      requireOwnership(context, worksheet.userId);
+      if (!isOwnerOrAdmin(viewer, worksheet.userId)) {
+        const share = await findViewerShare(worksheet.id, context);
+        if (share?.permission !== 'EDIT') {
+          throw new ForbiddenError('You do not have permission to edit this worksheet');
+        }
+        if (input.visibility !== undefined || input.folderId !== undefined) {
+          throw new ForbiddenError('Only the owner can change visibility or folder');
+        }
+      }
+
+      // The target folder must belong to the worksheet's owner (an admin
+      // moving someone's worksheet moves it within that owner's folders).
+      // A null folderId moves the worksheet to the root and needs no check.
+      if (input.folderId) {
+        await requireOwnFolder(context, input.folderId, worksheet.userId);
+      }
 
       const updated = await context.prisma.worksheet.update({
         where: { id: args.id },
@@ -390,9 +480,6 @@ export const worksheetResolvers = {
           version: { increment: 1 },
         },
       });
-
-      // Invalidate worksheet caches by prefix (keys are "worksheet:id")
-      await queryCache.invalidateByPrefix('worksheet');
 
       // Publish subscription event for real-time updates
       await publishWorksheetUpdate(args.id, updated);
@@ -421,19 +508,15 @@ export const worksheetResolvers = {
         data: { deletedAt: new Date() },
       });
 
-      // Invalidate worksheet caches and create audit log in parallel
-      await Promise.all([
-        queryCache.invalidateByPrefix('worksheet'),
-        context.prisma.auditLog.create({
-          data: {
-            userId: user.id,
-            action: 'delete',
-            entity: 'worksheet',
-            entityId: args.id,
-            metadata: { title: worksheet.title },
-          },
-        }),
-      ]);
+      await context.prisma.auditLog.create({
+        data: {
+          userId: user.id,
+          action: 'delete',
+          entity: 'worksheet',
+          entityId: args.id,
+          metadata: { title: worksheet.title },
+        },
+      });
 
       return true;
     },
@@ -465,18 +548,27 @@ export const worksheetResolvers = {
 
       requireOwnership(context, worksheet.userId);
 
-      const share = await context.prisma.worksheetShare.create({
-        data: {
-          worksheetId: input.worksheetId,
-          sharedWith: input.sharedWith,
-          permission: input.permission || 'VIEW',
-        },
-        include: {
-          worksheet: true,
-        },
-      });
-
-      return share;
+      try {
+        return await context.prisma.worksheetShare.create({
+          data: {
+            worksheetId: input.worksheetId,
+            sharedWith: normalizeRecipient(input.sharedWith),
+            permission: input.permission || 'VIEW',
+          },
+          include: {
+            worksheet: true,
+          },
+        });
+      } catch (error) {
+        // @@unique([worksheetId, sharedWith]): the recipient already has a share.
+        if (isUniqueViolation(error)) {
+          throw new ConflictError(
+            'This worksheet is already shared with this recipient',
+            'sharedWith',
+          );
+        }
+        throw error;
+      }
     },
 
     /**
@@ -507,20 +599,32 @@ export const worksheetResolvers = {
     },
 
     /**
-     * Increment worksheet view count
-     * Uses atomic updateMany with deletedAt filter — single query, no TOCTOU race.
+     * Count a view of a PUBLIC or UNLISTED worksheet.
+     *
+     * A private, deleted or missing id gets the same NOT_FOUND, so the answer
+     * never reveals that a private worksheet exists. Each viewer (user id,
+     * else client IP) counts once per day, so repeat calls cannot inflate the
+     * gallery ranking.
      */
     incrementWorksheetViews: async (
       _parent: unknown,
       args: { id: string },
       context: GraphQLContext,
     ) => {
-      const { count } = await context.prisma.worksheet.updateMany({
-        where: { id: args.id, deletedAt: null },
-        data: { views: { increment: 1 } },
-      });
+      const where = {
+        id: args.id,
+        deletedAt: null,
+        visibility: { in: ['PUBLIC', 'UNLISTED'] satisfies WorksheetVisibility[] },
+      };
+      const viewer = context.user?.id ?? context.req.ip;
+      const firstView = viewer ? await markFirstView(`view:worksheet:${args.id}:${viewer}`) : true;
 
-      if (count === 0) {
+      const found = firstView
+        ? (await context.prisma.worksheet.updateMany({ where, data: { views: { increment: 1 } } }))
+            .count
+        : await context.prisma.worksheet.count({ where });
+
+      if (found === 0) {
         throw new NotFoundError('Worksheet', args.id);
       }
 
@@ -530,57 +634,63 @@ export const worksheetResolvers = {
 
   Subscription: {
     /**
-     * Subscribe to worksheet updates for real-time collaboration
-     * Filters updates to only send events for the specific worksheet being watched
+     * Live updates to one worksheet, for real-time collaboration.
+     *
+     * Subscribing applies the Query.worksheet read rule. Each event travels
+     * on the worksheet's own channel and then passes the same rule again
+     * against the published row, so a subscriber stops receiving events as
+     * soon as the owner makes the worksheet private (unless they hold a
+     * share). Dropped events never reach `resolve`: graphql-js turns a
+     * resolver result of undefined on this non-null field into an error
+     * event, so filtering happens on the source stream instead.
      */
     worksheetUpdated: {
-      subscribe: (_parent: unknown, _args: { worksheetId: string }, context: GraphQLContext) => {
-        requireAuth(context);
-        return pubsub.asyncIterableIterator([SUBSCRIPTION_EVENTS.WORKSHEET_UPDATED]);
-      },
-      resolve: (
-        payload: { worksheetUpdated: Worksheet; worksheetId: string },
-        args: { worksheetId: string },
-      ) => {
-        // Use subscription filter to only send updates for the specific worksheet
-        if (subscriptionFilters.worksheetUpdated(payload, args)) {
-          return payload.worksheetUpdated;
-        }
-        // Return undefined to skip delivery (null would violate non-nullable Worksheet!)
-        return undefined;
-      },
+      subscribe: withFilter<WorksheetUpdatedPayload, { worksheetId: string }, GraphQLContext>(
+        async (_parent, args, context) => {
+          if (!args || !context) throw new Error('worksheetUpdated: missing args or context');
+          requireAuth(context);
+          const worksheet = await context.prisma.worksheet.findUnique({
+            where: { id: args.worksheetId },
+            include: { shares: true },
+          });
+          if (!worksheet || worksheet.deletedAt) {
+            throw new NotFoundError('Worksheet', args.worksheetId);
+          }
+          if (!(await canReadWorksheet(worksheet, context, worksheet.shares))) {
+            throw new ForbiddenError('You do not have permission to access this worksheet');
+          }
+          return pubsub.asyncIterableIterator(subscriptionChannels.worksheetUpdated(worksheet.id));
+        },
+        async (payload, args, context) =>
+          payload !== undefined &&
+          args !== undefined &&
+          context !== undefined &&
+          subscriptionFilters.worksheetUpdated(payload, args) &&
+          canReadWorksheet(payload.worksheetUpdated, context),
+      ),
+      resolve: (payload: WorksheetUpdatedPayload) => payload.worksheetUpdated,
     },
 
     /**
-     * Subscribe to user's worksheet list changes
-     * Provides real-time updates when worksheets are added, modified, or deleted
+     * Changes to one user's worksheet list. Only that user (or an admin)
+     * may subscribe, and events travel on the user's own channel.
      */
     userWorksheetsChanged: {
       subscribe: (_parent: unknown, args: { userId: string }, context: GraphQLContext) => {
-        // Ensure user is authenticated
         if (!context.user) {
           throw new AuthenticationError('You must be logged in to subscribe to worksheet changes');
         }
 
-        // Ensure user can only subscribe to their own worksheets
         if (context.user.id !== args.userId && context.user.role !== 'ADMIN') {
           throw new ForbiddenError('You can only subscribe to your own worksheet changes');
         }
 
-        return pubsub.asyncIterableIterator([SUBSCRIPTION_EVENTS.USER_WORKSHEETS_CHANGED]);
+        return pubsub.asyncIterableIterator(
+          subscriptionChannels.userWorksheetsChanged(args.userId),
+        );
       },
-      resolve: (
-        payload: { userWorksheetsChanged: Worksheet[]; userId: string },
-        args: { userId: string },
-        context: GraphQLContext,
-      ) => {
-        // Use subscription filter with context for auth check
-        if (subscriptionFilters.userWorksheetsChanged(payload, args, context)) {
-          return payload.userWorksheetsChanged;
-        }
-        // Return undefined to skip delivery (null would violate non-nullable type)
-        return undefined;
-      },
+      resolve: (payload: { userWorksheetsChanged: Worksheet[]; userId: string }) =>
+        payload.userWorksheetsChanged,
     },
   },
 
@@ -593,17 +703,24 @@ export const worksheetResolvers = {
     },
 
     /**
-     * Resolve worksheet folder (batched via DataLoader)
+     * Resolve the worksheet's folder (batched via DataLoader). Folders are
+     * private to their owner, so the edge resolves only when the viewer owns
+     * the folder or is an admin; a public worksheet must not open a path to
+     * the private worksheets filed beside it.
      */
     folder: async (parent: Worksheet, _args: unknown, context: GraphQLContext) => {
       if (!parent.folderId) return null;
-      return context.loaders.folderById.load(parent.folderId);
+      const folder = await context.loaders.folderById.load(parent.folderId);
+      if (!folder || !isOwnerOrAdmin(context.user, folder.userId)) return null;
+      return folder;
     },
 
     /**
-     * Resolve worksheet shares (batched via DataLoader)
+     * Resolve worksheet shares (batched via DataLoader). A share names its
+     * recipient by email, so only the owner or an admin sees the list.
      */
     shares: async (parent: Worksheet, _args: unknown, context: GraphQLContext) => {
+      if (!isOwnerOrAdmin(context.user, parent.userId)) return [];
       return context.loaders.worksheetSharesByWorksheetId.load(parent.id);
     },
   },

@@ -30,165 +30,23 @@ import {
   generateInitialCondition,
   type InitialConditionType,
 } from '@/lib/simulation/initial-conditions';
+import {
+  HEAT_FRAME_DT,
+  planHeatStep,
+  solveHeatPDE2D,
+  solveWavePDE2D,
+  waveCfl,
+  waveTimeStep,
+} from './pde-solvers';
 
 type EquationType = 'heat' | 'wave';
 
 // ============================================================================
-// HIGH-PERFORMANCE PDE SOLVERS FOR REAL-TIME VISUALIZATION
-// ============================================================================
-
-/**
- * 2D Heat Equation Solver using explicit finite difference method
- * ∂u/∂t = α * (∂²u/∂x² + ∂²u/∂y²)
- *
- * Stability condition: α·dt/(dx²) ≤ 0.25 for 2D
- */
-function solveHeatPDE2D(
-  initial: number[][],
-  _dx: number,
-  _dt: number,
-  _alpha: number,
-  numSteps: number,
-): number[][][] {
-  const nx = initial.length;
-  const ny = initial[0]?.length ?? 0;
-
-  // Use adaptive dt that maximises diffusion within stability limit.
-  // The explicit FTCS scheme requires r = α·dt/dx² ≤ 0.25 for 2D.
-  // We set r = 0.24 (near-optimal) so every frame shows visible diffusion,
-  // rather than using a fixed tiny dt that makes diffusion imperceptible.
-  const effectiveR = 0.24;
-
-  // Pre-allocate a single "next" buffer and swap — avoids O(n²) allocation per step.
-  const results: number[][][] = [initial.map((row) => [...row])];
-  let current = initial.map((row) => [...row]);
-  let next: number[][] = Array.from({ length: nx }, () => new Array(ny).fill(0) as number[]);
-
-  for (let step = 0; step < numSteps; step++) {
-    // Update interior points using explicit FTCS scheme
-    for (let i = 1; i < nx - 1; i++) {
-      for (let j = 1; j < ny - 1; j++) {
-        const center = current[i]![j]!;
-        const laplacian =
-          current[i + 1]![j]! +
-          current[i - 1]![j]! +
-          current[i]![j + 1]! +
-          current[i]![j - 1]! -
-          4 * center;
-        next[i]![j] = center + effectiveR * laplacian;
-      }
-    }
-
-    // Dirichlet boundary conditions (fixed at 0)
-    for (let i = 0; i < nx; i++) {
-      next[i]![0] = 0;
-      next[i]![ny - 1] = 0;
-    }
-    for (let j = 0; j < ny; j++) {
-      next[0]![j] = 0;
-      next[nx - 1]![j] = 0;
-    }
-
-    results.push(next.map((row) => [...row]));
-
-    // Swap buffers
-    const tmp = current;
-    current = next;
-    next = tmp;
-  }
-
-  return results;
-}
-
-/**
- * 2D Wave Equation Solver
- * ∂²u/∂t² = c² * (∂²u/∂x² + ∂²u/∂y²)
- *
- * Stability condition: c·dt/dx ≤ 1/√2 for 2D (CFL condition)
- */
-function solveWavePDE2D(
-  initial: number[][],
-  initialVelocity: number[][],
-  dx: number,
-  dt: number,
-  c: number,
-  numSteps: number,
-): number[][][] {
-  const nx = initial.length;
-  const ny = initial[0]?.length ?? 0;
-  const r = ((c * dt) / dx) ** 2;
-
-  // CFL stability check
-  const cfl = (c * dt) / dx;
-  const cflLimit = 1.0 / Math.sqrt(2);
-  if (cfl > cflLimit) {
-    console.warn(`Wave equation CFL: ${cfl.toFixed(4)} > ${cflLimit.toFixed(4)}`);
-  }
-
-  const results: number[][][] = [initial.map((row) => [...row])];
-  let uPrev = initial.map((row) => [...row]);
-  let uCurr = initial.map((row) => [...row]);
-
-  // First time step using initial velocity
-  const uNext: number[][] = Array(nx)
-    .fill(0)
-    .map(() => Array(ny).fill(0));
-  for (let i = 1; i < nx - 1; i++) {
-    for (let j = 1; j < ny - 1; j++) {
-      const laplacian =
-        (uCurr[i + 1]?.[j] ?? 0) +
-        (uCurr[i - 1]?.[j] ?? 0) +
-        (uCurr[i]?.[j + 1] ?? 0) +
-        (uCurr[i]?.[j - 1] ?? 0) -
-        4 * (uCurr[i]?.[j] ?? 0);
-      uNext[i]![j] =
-        (uCurr[i]?.[j] ?? 0) + dt * (initialVelocity[i]?.[j] ?? 0) + 0.5 * r * laplacian;
-    }
-  }
-  results.push(uNext.map((row) => [...row]));
-
-  uPrev = uCurr;
-  uCurr = uNext;
-
-  // Subsequent time steps using leapfrog scheme
-  for (let step = 1; step < numSteps; step++) {
-    const next: number[][] = Array(nx)
-      .fill(0)
-      .map(() => Array(ny).fill(0));
-
-    for (let i = 1; i < nx - 1; i++) {
-      for (let j = 1; j < ny - 1; j++) {
-        const laplacian =
-          (uCurr[i + 1]?.[j] ?? 0) +
-          (uCurr[i - 1]?.[j] ?? 0) +
-          (uCurr[i]?.[j + 1] ?? 0) +
-          (uCurr[i]?.[j - 1] ?? 0) -
-          4 * (uCurr[i]?.[j] ?? 0);
-        next[i]![j] = 2 * (uCurr[i]?.[j] ?? 0) - (uPrev[i]?.[j] ?? 0) + r * laplacian;
-      }
-    }
-
-    // Dirichlet boundary conditions
-    for (let i = 0; i < nx; i++) {
-      next[i]![0] = 0;
-      next[i]![ny - 1] = 0;
-    }
-    for (let j = 0; j < ny; j++) {
-      next[0]![j] = 0;
-      next[nx - 1]![j] = 0;
-    }
-
-    uPrev = uCurr;
-    uCurr = next;
-    results.push(uCurr.map((row) => [...row]));
-  }
-
-  return results;
-}
-
-// ============================================================================
 // MAIN COMPONENT
 // ============================================================================
+
+/** Grid spacing of the simulation domain. */
+const GRID_DX = 1.0;
 
 export default function PDESolverPage() {
   const t = useTranslations('pde');
@@ -209,6 +67,9 @@ export default function PDESolverPage() {
   const [isComputing, setIsComputing] = useState(false);
   const [computeTime, setComputeTime] = useState(0);
 
+  const heatPlan = planHeatStep(GRID_DX, HEAT_FRAME_DT, diffusionCoeff);
+  const waveCflValue = waveCfl(GRID_DX, waveTimeStep(GRID_DX, waveSpeed), waveSpeed);
+
   // Refs
   const animationFrameRef = useRef<number | null>(null);
 
@@ -221,17 +82,29 @@ export default function PDESolverPage() {
       const startTime = performance.now();
 
       try {
-        const dx = 1.0;
-        const dt = 0.01;
         let results: number[][][] = [];
 
         if (equationType === 'heat') {
-          results = solveHeatPDE2D(initialCondition, dx, dt, diffusionCoeff, timeSteps);
+          results = solveHeatPDE2D(
+            initialCondition,
+            GRID_DX,
+            HEAT_FRAME_DT,
+            diffusionCoeff,
+            timeSteps,
+          );
         } else {
+          const dt = waveTimeStep(GRID_DX, waveSpeed);
           const initialVelocity = Array(gridSize)
             .fill(0)
             .map(() => Array(gridSize).fill(0));
-          results = solveWavePDE2D(initialCondition, initialVelocity, dx, dt, waveSpeed, timeSteps);
+          results = solveWavePDE2D(
+            initialCondition,
+            initialVelocity,
+            GRID_DX,
+            dt,
+            waveSpeed,
+            timeSteps,
+          );
         }
 
         setSimulationData(results);
@@ -487,6 +360,9 @@ export default function PDESolverPage() {
                       className="py-2"
                     />
                     <p className="text-xs text-muted-foreground">{t('higherDiffusion')}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {t('effectiveR', { r: heatPlan.r.toFixed(3), substeps: heatPlan.substeps })}
+                    </p>
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -503,6 +379,9 @@ export default function PDESolverPage() {
                       className="py-2"
                     />
                     <p className="text-xs text-muted-foreground">{t('propagationSpeed')}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {t('effectiveCfl', { cfl: waveCflValue.toFixed(3) })}
+                    </p>
                   </div>
                 )}
 

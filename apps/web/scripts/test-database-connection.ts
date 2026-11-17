@@ -5,9 +5,10 @@
  * Run this after configuring your DATABASE_URL in .env.local
  *
  * Usage:
- *   pnpm tsx scripts/test-database-connection.ts
+ *   pnpm db:test
  */
 
+import './load-env';
 import { checkDatabaseConnection, disconnectDatabase, prisma } from '@nextcalc/database';
 
 async function testConnection() {
@@ -42,8 +43,7 @@ async function testConnection() {
 
     if (tables.length === 0) {
       console.log('No tables found. Run migrations:');
-      console.log('   cd packages/database');
-      console.log('   pnpm db:push');
+      console.log('   pnpm --filter @nextcalc/database db:push');
       console.log('');
     } else {
       console.log(`Found ${tables.length} tables:`);
@@ -64,13 +64,12 @@ async function testConnection() {
     // Step 5: Connection info
     console.log('Step 5: Connection information...');
     const databaseUrl = process.env['DATABASE_URL'] || '';
-    const urlParts = databaseUrl.match(/postgresql:\/\/([^:]+):[^@]+@([^/]+)\/(.+)\?/);
+    const urlParts = databaseUrl.match(/postgresql:\/\/[^:]+:[^@]+@([^/]+)\/(.+)\?/);
 
     if (urlParts) {
       console.log('Database details:');
-      console.log(`   Host: ${urlParts[2]}`);
-      console.log(`   Database: ${urlParts[3]}`);
-      console.log(`   User: ${urlParts[1]}`);
+      console.log(`   Host: ${urlParts[1]}`);
+      console.log(`   Database: ${urlParts[2]}`);
       console.log('');
     }
 

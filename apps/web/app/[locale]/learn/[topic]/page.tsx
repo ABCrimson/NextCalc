@@ -3,31 +3,23 @@ import { getProblemsByTopic, type Problem } from '@nextcalc/math-engine/problems
 import { ArrowLeft, BookOpen, Code, Puzzle } from 'lucide-react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { getTranslations } from 'next-intl/server';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { auth } from '@/auth';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Link } from '@/i18n/navigation';
+import { getTopicBySlug, TOPICS } from '@/lib/learn/topics';
 import { prisma } from '@/lib/prisma';
 import { BookmarkExplorerClient } from './bookmark-explorer-client';
 
 /**
- * Topic slug to MathTopic mapping
+ * Pre-render one page per topic in the shared TOPICS table; the locale segment
+ * is supplied by the parent layout's generateStaticParams.
  */
-const TOPIC_SLUG_MAP: Record<string, MathTopic> = {
-  calculus: MathTopic.Calculus,
-  algebra: MathTopic.Algebra,
-  'linear-algebra': MathTopic.LinearAlgebra,
-  'number-theory': MathTopic.NumberTheory,
-  topology: MathTopic.Topology,
-  analysis: MathTopic.Analysis,
-  geometry: MathTopic.Geometry,
-  'differential-equations': MathTopic.DifferentialEquations,
-  'abstract-algebra': MathTopic.AbstractAlgebra,
-  probability: MathTopic.Probability,
-  statistics: MathTopic.Statistics,
-};
+export function generateStaticParams() {
+  return TOPICS.map(({ slug }) => ({ topic: slug }));
+}
 
 /**
  * Generate metadata for topic page
@@ -38,7 +30,7 @@ export async function generateMetadata({
   params: Promise<{ topic: string }>;
 }): Promise<Metadata> {
   const { topic: topicSlug } = await params;
-  const topic = TOPIC_SLUG_MAP[topicSlug];
+  const topic = getTopicBySlug(topicSlug)?.topic;
 
   if (!topic) {
     return {
@@ -80,10 +72,15 @@ async function getTopicStaticContent(topic: MathTopic) {
  *
  * Server component that displays definitions and resources for a specific topic.
  */
-export default async function TopicPage({ params }: { params: Promise<{ topic: string }> }) {
+export default async function TopicPage({
+  params,
+}: {
+  params: Promise<{ locale: string; topic: string }>;
+}) {
+  const { locale, topic: topicSlug } = await params;
+  setRequestLocale(locale);
   const t = await getTranslations('learn');
-  const { topic: topicSlug } = await params;
-  const topic = TOPIC_SLUG_MAP[topicSlug];
+  const topic = getTopicBySlug(topicSlug)?.topic;
 
   if (!topic) {
     notFound();
@@ -206,9 +203,7 @@ export default async function TopicPage({ params }: { params: Promise<{ topic: s
             </div>
             <p className="text-sm text-muted-foreground mt-2">{t('withVisualizations')}</p>
             <Button asChild variant="outline" size="sm" className="mt-3 w-full">
-              <Link href={`/algorithms?topic=${encodeURIComponent(topic)}`}>
-                {t('exploreAlgorithms')}
-              </Link>
+              <Link href="/algorithms">{t('exploreAlgorithms')}</Link>
             </Button>
           </CardContent>
         </Card>
@@ -250,7 +245,7 @@ export default async function TopicPage({ params }: { params: Promise<{ topic: s
             </Link>
 
             <Link
-              href={`/algorithms?topic=${encodeURIComponent(topic)}`}
+              href="/algorithms"
               className="p-4 border rounded-lg hover:shadow-md transition-shadow"
             >
               <h3 className="font-semibold mb-2">{t('algorithmVisualizations')}</h3>

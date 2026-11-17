@@ -1,33 +1,33 @@
 /**
- * Next.js 16 Proxy (formerly Middleware)
+ * Next.js Proxy
  *
  * Handles:
- * 1. Locale detection and URL rewriting via next-intl
- * 2. Security headers (CSP with nonce, HSTS, X-Content-Type-Options, etc.)
- *    via Nosecone
- * 3. Authentication and authorization for protected routes via NextAuth
+ * 1. Security headers (CSP with a per-request nonce, HSTS, X-Content-Type-Options, etc.)
+ *    via Nosecone, set on the response and forwarded on the request so Next.js
+ *    applies the nonce to the scripts it renders
+ * 2. Locale detection and URL rewriting via next-intl
+ * 3. Locale-aware redirects for protected routes and the sign-in page via NextAuth
  *
- * NOTE: Next.js 16 Beta Change
- * This file was renamed from 'middleware.ts' to 'proxy.ts' as required by Next.js 16 beta.
- * The 'middleware' convention is deprecated in favor of 'proxy' in Next.js 16+.
+ * Proxy runs on the Node.js runtime. It uses the config-only NextAuth setup
+ * (no database adapter), so a request never opens a database connection here.
  *
- * IMPORTANT: This file runs in Edge Runtime and CANNOT import Prisma.
- * Use NextAuth with config-only (no database adapter) for middleware.
- *
- * @see https://nextjs.org/docs/app/building-your-application/routing/middleware
+ * @see node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/proxy.md
+ * @see node_modules/next/dist/docs/01-app/02-guides/content-security-policy.md
  * @see https://authjs.dev/getting-started/session-management/protecting
  */
 
 import { nosecone } from '@nosecone/next';
+import { NextRequest } from 'next/server';
 import NextAuth from 'next-auth';
 import createIntlMiddleware from 'next-intl/middleware';
 import type { Options } from 'nosecone';
 import { routing } from '@/i18n/routing';
+import { safeCallbackUrl } from '@/lib/auth/safe-callback';
 import { authConfig } from './auth.config';
 
 /**
- * Generate a CSP nonce for each request.
- * This mirrors the nonce() function from @nosecone/next internals.
+ * Generate a CSP nonce for each request, in the same format as the
+ * createNonce() helper inside @nosecone/next.
  */
 function cspNonce(): `'nonce-${string}'` {
   return `'nonce-${btoa(crypto.randomUUID())}'`;
@@ -73,11 +73,27 @@ const noseconeConfig: Options = {
   },
 };
 
-/** next-intl locale middleware — resolves locale from Accept-Language, cookie, or default */
+/** next-intl locale middleware — resolves locale from the URL prefix, NEXT_LOCALE cookie or Accept-Language */
 const handleI18nRouting = createIntlMiddleware(routing);
 
-/** Protected routes that require authentication (without locale prefix) */
-const protectedRoutes = ['/dashboard', '/worksheets', '/settings', '/forum/new', '/profile'];
+/** Routes that require a session, without the locale prefix; each also covers its sub-paths */
+const protectedRoutes = ['/worksheets', '/settings', '/forum/new', '/profile'];
+
+const signInPath = '/auth/signin';
+
+/** Matches the locale prefix of a pathname (`/de`, `/de/...`) and captures the locale */
+const localePrefix = new RegExp(`^/(${routing.locales.join('|')})(?=/|$)`);
+
+function isProtected(path: string): boolean {
+  return protectedRoutes.some((route) => path === route || path.startsWith(`${route}/`));
+}
+
+/** A 307 redirect carrying the security headers, so the CSP also covers redirect responses */
+function redirectTo(url: URL, securityHeaders: Headers): Response {
+  const headers = new Headers(securityHeaders);
+  headers.set('location', url.toString());
+  return new Response(null, { status: 307, headers });
+}
 
 const { auth } = NextAuth(authConfig);
 
@@ -85,59 +101,40 @@ export default auth((req) => {
   const isLoggedIn = !!req.auth;
   const { pathname } = req.nextUrl;
 
-  // ---- Step 1: Run locale middleware ----
-  // next-intl handles locale detection from Accept-Language header, NEXT_LOCALE
-  // cookie, or URL prefix. It returns a response with rewrite/redirect headers.
-  const intlResponse = handleI18nRouting(req);
-
-  // ---- Step 2: Generate security headers ----
+  // ---- Step 1: Security headers ----
   const securityHeaders = nosecone(noseconeConfig);
   securityHeaders.set('permissions-policy', 'camera=(), microphone=(), geolocation=()');
 
-  // ---- Step 3: Strip locale prefix for route matching ----
-  // Paths may be locale-prefixed (e.g., /en/dashboard, /es/settings).
-  // Strip the locale prefix to match against our protected routes list.
-  const localePattern = /^\/(?:en|ru|es|uk|de|fr|ja|zh)(\/|$)/;
-  const pathnameWithoutLocale = pathname.replace(localePattern, '/');
+  // ---- Step 2: Locale routing with the CSP on the forwarded request ----
+  // Next.js reads the nonce from the request's Content-Security-Policy header while
+  // rendering and applies it to its own scripts. next-intl forwards a copy of the
+  // request headers it receives (NextResponse.next/rewrite with `request.headers`),
+  // so the CSP is set on the request handed to it, and on the response below.
+  const requestHeaders = new Headers(req.headers);
+  const csp = securityHeaders.get('content-security-policy');
+  if (csp) requestHeaders.set('content-security-policy', csp);
+  const intlResponse = handleI18nRouting(new NextRequest(req.url, { headers: requestHeaders }));
 
-  // ---- Step 4: Auth checks ----
-  const isProtectedRoute = protectedRoutes.some((route) => pathnameWithoutLocale.startsWith(route));
+  // ---- Step 3: Auth checks on locale-prefixed paths ----
+  // An unprefixed path gets next-intl's redirect to its locale first; the
+  // follow-up request carries the locale and is checked here.
+  const locale = localePrefix.exec(pathname)?.[1];
+  if (locale) {
+    const path = pathname.slice(locale.length + 1) || '/';
 
-  if (isProtectedRoute && !isLoggedIn) {
-    const signInUrl = new URL('/auth/signin', req.url);
-    signInUrl.searchParams.set('callbackUrl', pathname);
-    // Response.redirect() returns an immutable Response — build a mutable one instead
-    const redirectResponse = new Response(null, {
-      status: 307,
-      headers: { Location: signInUrl.toString() },
-    });
-    intlResponse.headers.forEach((value, key) => {
-      redirectResponse.headers.set(key, value);
-    });
-    securityHeaders.forEach((value, key) => {
-      redirectResponse.headers.set(key, value);
-    });
-    return redirectResponse;
+    if (isProtected(path) && !isLoggedIn) {
+      const signInUrl = new URL(`/${locale}${signInPath}`, req.url);
+      signInUrl.searchParams.set('callbackUrl', pathname);
+      return redirectTo(signInUrl, securityHeaders);
+    }
+
+    if (isLoggedIn && path === signInPath) {
+      const target = safeCallbackUrl(req.nextUrl.searchParams.get('callbackUrl'));
+      return redirectTo(new URL(target === '/' ? `/${locale}` : target, req.url), securityHeaders);
+    }
   }
 
-  if (isLoggedIn && pathnameWithoutLocale.startsWith('/auth/')) {
-    const dashboardUrl = new URL('/dashboard', req.url);
-    const redirectResponse = new Response(null, {
-      status: 307,
-      headers: { Location: dashboardUrl.toString() },
-    });
-    intlResponse.headers.forEach((value, key) => {
-      redirectResponse.headers.set(key, value);
-    });
-    securityHeaders.forEach((value, key) => {
-      redirectResponse.headers.set(key, value);
-    });
-    return redirectResponse;
-  }
-
-  // ---- Step 5: Merge security headers into the intl response ----
-  // The intl response already contains rewrite/redirect headers from next-intl.
-  // Layer the CSP and other security headers on top.
+  // ---- Step 4: Layer the security headers onto next-intl's response ----
   securityHeaders.forEach((value, key) => {
     intlResponse.headers.set(key, value);
   });

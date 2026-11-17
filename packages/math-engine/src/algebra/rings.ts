@@ -66,9 +66,13 @@ export type Polynomial = ReadonlyArray<number>;
  * Verifies if a set with two operations forms a valid ring
  *
  * Checks:
- * 1. (R, +) is an abelian group
+ * 1. (R, +) is an abelian group: closure, commutativity, associativity,
+ *    `zero` is the additive identity and `negate` gives additive inverses
  * 2. Multiplication is associative
  * 3. Distributive laws: a(b+c) = ab+ac and (a+b)c = ac+bc
+ *
+ * Every pair and triple of elements is checked; elements are compared with `===`, so any
+ * element type works (field verification reuses this check).
  *
  * Time Complexity: O(n³) where n is the number of elements
  *
@@ -89,12 +93,12 @@ export type Polynomial = ReadonlyArray<number>;
  * );
  * console.log(result.isRing); // true (Z_4)
  */
-export function verifyRingAxioms<T extends RingElement>(
+export function verifyRingAxioms<T>(
   elements: ReadonlyArray<T>,
-  add: RingOperation<T>,
-  multiply: RingOperation<T>,
-  _zero: T,
-  _negate: (element: T) => T,
+  add: (a: T, b: T) => T,
+  multiply: (a: T, b: T) => T,
+  zero: T,
+  negate: (element: T) => T,
 ): {
   readonly isRing: boolean;
   readonly additiveGroupValid: boolean;
@@ -120,30 +124,62 @@ export function verifyRingAxioms<T extends RingElement>(
   }
 
   // Check commutativity of addition
-  for (const a of elements) {
+  commutativity: for (const a of elements) {
     for (const b of elements) {
       if (add(a, b) !== add(b, a)) {
         additiveGroupValid = false;
         errors.push(
           `Addition not commutative: ${String(a)} + ${String(b)} ≠ ${String(b)} + ${String(a)}`,
         );
+        break commutativity;
+      }
+    }
+  }
+
+  // Check associativity of addition
+  additiveAssociativity: for (const a of elements) {
+    for (const b of elements) {
+      for (const c of elements) {
+        if (add(add(a, b), c) !== add(a, add(b, c))) {
+          additiveGroupValid = false;
+          errors.push(
+            `Addition not associative: (${String(a)} + ${String(b)}) + ${String(c)} ≠ ${String(a)} + (${String(b)} + ${String(c)})`,
+          );
+          break additiveAssociativity;
+        }
+      }
+    }
+  }
+
+  // Check the additive identity
+  if (!elements.includes(zero)) {
+    additiveGroupValid = false;
+    errors.push(`Additive identity ${String(zero)} not in ring`);
+  } else {
+    for (const a of elements) {
+      if (add(a, zero) !== a || add(zero, a) !== a) {
+        additiveGroupValid = false;
+        errors.push(`Additive identity fails: ${String(a)} + ${String(zero)} ≠ ${String(a)}`);
         break;
       }
     }
-    if (!additiveGroupValid) break;
   }
 
-  // Check multiplication associativity (sample check)
-  let multiplicationAssociative = true;
-  const sampleSize = Math.min(elements.length, 5);
-  for (let i = 0; i < sampleSize && multiplicationAssociative; i++) {
-    for (let j = 0; j < sampleSize && multiplicationAssociative; j++) {
-      for (let k = 0; k < sampleSize && multiplicationAssociative; k++) {
-        const a = elements[i];
-        const b = elements[j];
-        const c = elements[k];
-        if (!a || !b || !c) continue;
+  // Check additive inverses
+  for (const a of elements) {
+    const neg = negate(a);
+    if (!elements.includes(neg) || add(a, neg) !== zero || add(neg, a) !== zero) {
+      additiveGroupValid = false;
+      errors.push(`Additive inverse fails: ${String(a)} + ${String(neg)} ≠ ${String(zero)}`);
+      break;
+    }
+  }
 
+  // Check multiplication associativity over every triple
+  let multiplicationAssociative = true;
+  multiplicativeAssociativity: for (const a of elements) {
+    for (const b of elements) {
+      for (const c of elements) {
         const left = multiply(multiply(a, b), c);
         const right = multiply(a, multiply(b, c));
 
@@ -152,21 +188,17 @@ export function verifyRingAxioms<T extends RingElement>(
           errors.push(
             `Multiplication not associative: (${String(a)} * ${String(b)}) * ${String(c)} ≠ ${String(a)} * (${String(b)} * ${String(c)})`,
           );
+          break multiplicativeAssociativity;
         }
       }
     }
   }
 
-  // Check distributive laws (sample check)
+  // Check distributive laws over every triple
   let distributive = true;
-  for (let i = 0; i < sampleSize && distributive; i++) {
-    for (let j = 0; j < sampleSize && distributive; j++) {
-      for (let k = 0; k < sampleSize && distributive; k++) {
-        const a = elements[i];
-        const b = elements[j];
-        const c = elements[k];
-        if (!a || !b || !c) continue;
-
+  distributivity: for (const a of elements) {
+    for (const b of elements) {
+      for (const c of elements) {
         // Left distributive: a(b+c) = ab + ac
         const leftDist1 = multiply(a, add(b, c));
         const leftDist2 = add(multiply(a, b), multiply(a, c));
@@ -188,6 +220,8 @@ export function verifyRingAxioms<T extends RingElement>(
             `Right distributive law fails: (${String(a)} + ${String(b)}) * ${String(c)} ≠ ${String(a)} * ${String(c)} + ${String(b)} * ${String(c)}`,
           );
         }
+
+        if (!distributive) break distributivity;
       }
     }
   }
@@ -386,7 +420,8 @@ export function multiplyPolynomials(p: Polynomial, q: Polynomial): Polynomial {
 /**
  * Divides polynomial p by q, returns quotient and remainder
  *
- * p = q * quotient + remainder, where deg(remainder) < deg(q)
+ * p = q * quotient + remainder, where deg(remainder) < deg(q).
+ * Trailing zero coefficients of q are ignored; the zero polynomial throws.
  *
  * Time Complexity: O(deg(p) * deg(q))
  *
@@ -402,36 +437,34 @@ export function dividePolynomials(
   p: Polynomial,
   q: Polynomial,
 ): { readonly quotient: Polynomial; readonly remainder: Polynomial } {
-  if (q.every((c) => c === 0)) {
+  // Trailing zero slots would make the leading coefficient 0; drop them first.
+  const divisor = normalizePolynomial(q);
+  const divisorDegree = divisor.length - 1;
+  const divisorLead = divisor[divisorDegree] ?? 0;
+  if (divisorLead === 0) {
     throw new Error('dividePolynomials: Division by zero polynomial');
   }
 
-  // Convert readonly to mutable array
-  let remainder: number[] = [...p];
-  const quotient: number[] = [];
+  const remainder: number[] = [...normalizePolynomial(p)];
+  if (remainder.length < divisor.length) {
+    return { quotient: [0], remainder: normalizePolynomial(remainder) };
+  }
 
-  while (remainder.length >= q.length && !remainder.every((c) => c === 0)) {
-    const leadCoeff = remainder[remainder.length - 1] ?? 0;
-    const divisorLead = q[q.length - 1] ?? 1;
-    const coeff = leadCoeff / divisorLead;
-
-    quotient.unshift(coeff);
-
-    // Subtract q * coeff * x^(deg(remainder) - deg(q)) from remainder
-    const shift = remainder.length - q.length;
-    for (let i = 0; i < q.length; i++) {
-      const qCoeff = q[i];
-      if (qCoeff !== undefined) {
-        remainder[i + shift] = (remainder[i + shift] ?? 0) - coeff * qCoeff;
-      }
+  // Quotient coefficient at x^shift is fixed by the remainder's coefficient at
+  // x^(shift + deg q). The leading slot is popped explicitly each step: it is
+  // zero by construction, and a float residue left there must not be divided again.
+  const quotient = new Array<number>(remainder.length - divisorDegree).fill(0);
+  for (let shift = remainder.length - divisor.length; shift >= 0; shift--) {
+    const coeff = (remainder[shift + divisorDegree] ?? 0) / divisorLead;
+    quotient[shift] = coeff;
+    for (let i = 0; i < divisorDegree; i++) {
+      remainder[i + shift] = (remainder[i + shift] ?? 0) - coeff * (divisor[i] ?? 0);
     }
-
-    // Convert to readonly, then back to mutable for next iteration
-    remainder = [...normalizePolynomial(remainder)];
+    remainder.pop();
   }
 
   return {
-    quotient: normalizePolynomial(quotient.length > 0 ? quotient : [0]),
+    quotient: normalizePolynomial(quotient),
     remainder: normalizePolynomial(remainder),
   };
 }
@@ -485,7 +518,7 @@ export function derivativePolynomial(poly: Polynomial): Polynomial {
  * @returns GCD polynomial (monic)
  *
  * @example
- * gcdPolynomials([1, 0, -1], [1, -1]); // [1, -1] (x-1 divides x²-1)
+ * gcdPolynomials([1, 0, -1], [1, -1]); // [-1, 1] (x-1 divides 1-x², result is monic)
  */
 export function gcdPolynomials(p: Polynomial, q: Polynomial): Polynomial {
   let a: Polynomial = normalizePolynomial(p);

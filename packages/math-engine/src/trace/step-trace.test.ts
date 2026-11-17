@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { createConstantNode, createSymbolNode } from '../parser/ast';
+import { createConstantNode, createSymbolNode, type ExpressionNode } from '../parser/ast';
 import { parse } from '../parser/parser';
 import {
   curateTrace,
@@ -20,7 +20,11 @@ const x = createSymbolNode('x');
 const one = createConstantNode(1);
 const two = createConstantNode(2);
 
-function step(ruleId: TraceRuleId, before = x, after = x): TraceStep {
+function step(
+  ruleId: TraceRuleId,
+  before: ExpressionNode = x,
+  after: ExpressionNode = x,
+): TraceStep {
   return { ruleId, params: {}, before, after };
 }
 
@@ -48,7 +52,6 @@ describe('curateTrace', () => {
       step('limit.setup'),
       step('limit.lhopitalIterationCheck'),
       step('limit.seriesTermProbe'),
-      step('simplify.rewrite', one, two),
       step('limit.lhopitalResult', x, one),
     ]);
 
@@ -184,7 +187,7 @@ describe('DISPLAY_RULES', () => {
   it('excludes internal bookkeeping rules', () => {
     expect(DISPLAY_RULES.has('limit.lhopitalIterationCheck')).toBe(false);
     expect(DISPLAY_RULES.has('limit.seriesTermProbe')).toBe(false);
-    expect(DISPLAY_RULES.has('simplify.rewrite')).toBe(false);
+    expect((RULE_IDS as readonly string[]).includes('simplify.rewrite')).toBe(false);
   });
 
   it('is derived from RULE_IDS (no orphan entries)', () => {
@@ -200,6 +203,31 @@ describe('formatTraceNumber', () => {
     expect(formatTraceNumber(2.5)).toBe('2.5');
     expect(formatTraceNumber(1 / 3)).toBe('0.333333');
     expect(formatTraceNumber(-0.5)).toBe('-0.5');
+  });
+
+  // me-core-34: |n| < 5e-7 used to round to '0' / '-0', and |n| ≥ 1e21 printed '1e+21'.
+  it('keeps tiny non-zero values visible in plain scientific notation', () => {
+    expect(formatTraceNumber(1e-7)).toBe('1×10^-7');
+    expect(formatTraceNumber(-1e-7)).toBe('-1×10^-7');
+    expect(formatTraceNumber(1.234567e-9)).toBe('1.23457×10^-9');
+    expect(formatTraceNumber(0.0000123)).toBe('0.0000123');
+  });
+
+  it('never shows negative zero', () => {
+    expect(formatTraceNumber(-0)).toBe('0');
+    expect(formatTraceNumber(-1e-12 * 0)).toBe('0');
+  });
+
+  it('formats huge values in the same plain scientific notation', () => {
+    expect(formatTraceNumber(1e21)).toBe('1×10^21');
+    expect(formatTraceNumber(-2.5e22)).toBe('-2.5×10^22');
+    expect(formatTraceNumber(123456789)).toBe('123456789');
+  });
+
+  it('never emits LaTeX or ICU-breaking characters', () => {
+    for (const n of [1e-7, -3.2e-15, 1e21, 6.02e23, 1 / 3]) {
+      expect(formatTraceNumber(n)).not.toMatch(/[{}\\]/);
+    }
   });
 
   it('handles non-finite values without LaTeX or braces', () => {

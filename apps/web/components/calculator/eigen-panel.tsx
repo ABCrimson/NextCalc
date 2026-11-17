@@ -5,17 +5,20 @@
  *
  * Features:
  * - Square matrix input grid (2×2, 3×3, 4×4)
- * - Full eigendecomposition via QR iteration (all eigenvalues + eigenvectors)
- * - Characteristic polynomial display
- * - Diagonalization P D P⁻¹ display when possible
+ * - Full eigendecomposition via QR iteration (./eigen-math): real and complex
+ *   eigenvalues, eigenvectors for the real ones
+ * - Characteristic polynomial det(λI − A), computed from the matrix
+ * - Diagonalization P D P⁻¹ display when possible over the reals
  * - 2D eigenvector arrow visualization (for 2×2 matrices)
  * - KaTeX LaTeX rendering for all math output
  * - Framer Motion animations for result reveal
  * - WCAG 2.2 AAA accessibility throughout
  *
  * Keyboard navigation:
- * - Tab / Shift+Tab: move between cells, size buttons, and compute button
- * - Arrow keys: navigate within the matrix grid
+ * - Tab / Shift+Tab: move between the size radio group, cells, and buttons
+ * - Arrow keys in the size radio group: select the previous / next size
+ * - Arrow Up / Down in the grid: move between rows; Arrow Left / Right move the
+ *   caret and leave the cell only from the start / end of its text
  * - Enter / Space: activate buttons
  *
  * @module EigenPanel
@@ -23,15 +26,26 @@
 
 import { AlertCircle, ChevronDown, ChevronUp, RefreshCw } from 'lucide-react';
 import { AnimatePresence, m, type Variants } from 'motion/react';
+import { useTranslations } from 'next-intl';
+import { RadioGroup } from 'radix-ui';
 import type { KeyboardEvent, ReactElement } from 'react';
-import { useCallback, useId, useRef, useState, useTransition } from 'react';
+import { useCallback, useId, useMemo, useRef, useState, useTransition } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { MathRenderer } from '@/components/ui/math-renderer';
 import { cn } from '@/lib/utils';
+import {
+  characteristicPolyLatex,
+  computeEigen,
+  type EigenResult,
+  type Eigenvalue,
+  formatEigenvalue,
+  formatNum,
+  round,
+} from './eigen-math';
 
 // ---------------------------------------------------------------------------
 // Branded types
@@ -39,314 +53,39 @@ import { cn } from '@/lib/utils';
 
 type MatrixSize = 2 | 3 | 4;
 
-// ---------------------------------------------------------------------------
-// Pure math helpers — run inside useTransition / async
-// ---------------------------------------------------------------------------
-
-/** Round to a fixed number of significant decimal places, stripping float noise. */
-function round(x: number, places = 10): number {
-  const factor = 10 ** places;
-  return Math.round(x * factor) / factor;
+/** Demo matrix loaded for each size. */
+function makeDefaultMatrix(n: MatrixSize): number[][] {
+  if (n === 2)
+    return [
+      [4, 1],
+      [2, 3],
+    ];
+  if (n === 3)
+    return [
+      [2, 1, 0],
+      [1, 3, 1],
+      [0, 1, 2],
+    ];
+  return [
+    [4, 1, 0, 0],
+    [1, 3, 1, 0],
+    [0, 1, 2, 1],
+    [0, 0, 1, 1],
+  ];
 }
 
-/** 2-norm of a column vector stored as number[]. */
-function vecNorm(v: number[]): number {
-  return Math.sqrt(v.reduce((s, x) => s + x * x, 0));
-}
-
-/** Normalise a column vector in-place and return it. */
-function vecNormalise(v: number[]): number[] {
-  const n = vecNorm(v);
-  return n < 1e-14 ? v.map(() => 0) : v.map((x) => x / n);
-}
-
-/** Matrix × column-vector (raw arrays, n×n and n). */
-function matvec(A: number[][], v: number[]): number[] {
-  const n = A.length;
-  return Array.from({ length: n }, (_, i) => A[i]!.reduce((s, aij, j) => s + aij * v[j]!, 0));
-}
-
-/** Matrix × Matrix (raw arrays). */
-function matmul(A: number[][], B: number[][]): number[][] {
-  const m = A.length;
-  const n = B[0]!.length;
-  const p = B.length;
-  return Array.from({ length: m }, (_, i) =>
-    Array.from({ length: n }, (_, j) =>
-      Array.from({ length: p }, (_, k) => A[i]![k]! * B[k]![j]!).reduce((s, x) => s + x, 0),
-    ),
-  );
-}
-
-/** Transpose a raw 2D array. */
-function transpose(A: number[][]): number[][] {
-  const m = A.length;
-  const n = A[0]!.length;
-  return Array.from({ length: n }, (_, i) => Array.from({ length: m }, (_, j) => A[j]![i]!));
-}
-
-/** Identity matrix n×n as raw array. */
-function eye(n: number): number[][] {
-  return Array.from({ length: n }, (_, i) =>
-    Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)),
-  );
-}
-
-/** Inverse of n×n matrix via Gauss-Jordan; throws if singular. */
-function matinv(A: number[][]): number[][] {
-  const n = A.length;
-  const aug: number[][] = A.map((row, i) => [
-    ...row,
-    ...Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)),
-  ]);
-
-  for (let col = 0; col < n; col++) {
-    // Partial pivot
-    let maxRow = col;
-    for (let r = col + 1; r < n; r++) {
-      if (Math.abs(aug[r]![col]!) > Math.abs(aug[maxRow]![col]!)) maxRow = r;
-    }
-    [aug[col], aug[maxRow]] = [aug[maxRow]!, aug[col]!];
-
-    const pivot = aug[col]![col]!;
-    if (Math.abs(pivot) < 1e-12) throw new Error('Matrix is singular — cannot diagonalise');
-
-    for (let j = 0; j < 2 * n; j++) aug[col]![j]! /= pivot;
-    for (let r = 0; r < n; r++) {
-      if (r === col) continue;
-      const factor = aug[r]![col]!;
-      for (let j = 0; j < 2 * n; j++) aug[r]![j]! -= factor * aug[col]![j]!;
-    }
-  }
-
-  return aug.map((row) => row.slice(n));
-}
-
-// ---------------------------------------------------------------------------
-// Householder QR decomposition (real, in-place on copy)
-// Returns { Q, R } as raw 2D arrays.
-// ---------------------------------------------------------------------------
-function qrHouseholder(M: number[][]): { Q: number[][]; R: number[][] } {
-  const n = M.length;
-  const R = M.map((r) => [...r]);
-  const Q = eye(n);
-
-  for (let k = 0; k < n - 1; k++) {
-    // Extract sub-column
-    const x: number[] = Array.from({ length: n - k }, (_, i) => R[i + k]![k]!);
-    const norm = vecNorm(x);
-    if (norm < 1e-14) continue;
-
-    // Build Householder vector
-    const sign = x[0]! >= 0 ? 1 : -1;
-    x[0] = x[0]! + sign * norm;
-    const xn = vecNorm(x);
-    const u = x.map((v) => v / xn);
-
-    // Apply H = I - 2uu^T to R (sub-matrix from row/col k)
-    for (let j = 0; j < n; j++) {
-      let dot = 0;
-      for (let i = k; i < n; i++) dot += u[i - k]! * R[i]![j]!;
-      for (let i = k; i < n; i++) R[i]![j]! -= 2 * u[i - k]! * dot;
-    }
-
-    // Accumulate Q
-    for (let i = 0; i < n; i++) {
-      let dot = 0;
-      for (let j = k; j < n; j++) dot += Q[i]![j]! * u[j - k]!;
-      for (let j = k; j < n; j++) Q[i]![j]! -= 2 * dot * u[j - k]!;
-    }
-  }
-
-  return { Q, R };
-}
-
-// ---------------------------------------------------------------------------
-// Full eigenvalue decomposition via QR iteration with shifts
-// Returns real eigenvalues and eigenvectors (columns of P).
-// For complex-conjugate pairs only the real part is returned (approximation).
-// ---------------------------------------------------------------------------
-type EigenResult = {
-  eigenvalues: number[];
-  /** Each eigenvector is a column of P, stored as number[] of length n. */
-  eigenvectors: number[][];
-  /** True if A ≈ P D P⁻¹ was verified (eigenvalues are all real and distinct). */
-  isDiagonalisable: boolean;
-  /** P, D, Pinv as raw arrays when isDiagonalisable. */
-  P: number[][] | null;
-  D: number[][] | null;
-  Pinv: number[][] | null;
-};
-
-function computeEigen(input: number[][]): EigenResult {
-  const n = input.length;
-
-  // ---- QR iteration to find eigenvalues --------------------------------
-  let H = input.map((r) => [...r]);
-  // Accumulate similarity transforms in V so V^T A V = T
-  let V = eye(n);
-
-  const maxIter = 1000;
-  for (let iter = 0; iter < maxIter; iter++) {
-    // Wilkinson shift: use eigenvalue of bottom-right 2×2 block closest to H[n-1][n-1]
-    const a = H[n - 2]![n - 2]!;
-    const b = H[n - 2]![n - 1]!;
-    const c = H[n - 1]![n - 2]!;
-    const d = H[n - 1]![n - 1]!;
-    const tr = a + d;
-    const det2 = a * d - b * c;
-    const disc = tr * tr - 4 * det2;
-    let shift: number;
-    if (disc >= 0) {
-      const e1 = (tr + Math.sqrt(disc)) / 2;
-      const e2 = (tr - Math.sqrt(disc)) / 2;
-      shift = Math.abs(e1 - d) < Math.abs(e2 - d) ? e1 : e2;
-    } else {
-      shift = tr / 2;
-    }
-
-    // Shift
-    const Hs = H.map((row, i) => row.map((v, j) => v - (i === j ? shift : 0)));
-
-    const { Q, R } = qrHouseholder(Hs);
-    // New H = R Q + shift I
-    H = matmul(R, Q).map((row, i) => row.map((v, j) => v + (i === j ? shift : 0)));
-    V = matmul(V, Q);
-
-    // Convergence: check if sub-diagonal elements are small
-    let converged = true;
-    for (let i = 1; i < n; i++) {
-      if (Math.abs(H[i]![i - 1]!) > 1e-10) {
-        converged = false;
-        break;
-      }
-    }
-    if (converged) break;
-  }
-
-  // Diagonal of H gives approximate eigenvalues
-  const eigenvalues = Array.from({ length: n }, (_, i) => round(H[i]![i]!, 8));
-
-  // ---- Refine eigenvectors via inverse iteration -------------------------
-  // For each eigenvalue λ, solve (A - λI)v = e₁ iteratively.
-  const eigenvectors: number[][] = [];
-
-  for (let k = 0; k < n; k++) {
-    const lambda = eigenvalues[k]!;
-    // Use the column of V as starting vector
-    let v: number[] = Array.from({ length: n }, (_, i) => V[i]![k]!);
-    v = vecNormalise(v);
-
-    // A - λI
-    const shift = 1e-7; // tiny perturbation to avoid exact singularity
-    const Ashift: number[][] = input.map((row, i) =>
-      row.map((val, j) => val - (i === j ? lambda - shift : 0)),
-    );
-
-    // 5 inverse-iteration steps (solve via Gauss elimination each time)
-    for (let iter = 0; iter < 5; iter++) {
-      try {
-        const Ainv = matinv(Ashift);
-        v = matvec(Ainv, v);
-        v = vecNormalise(v);
-      } catch {
-        // If singular, keep current v
-        break;
-      }
-    }
-
-    // Fix sign convention: first non-zero component is positive
-    const firstNonzero = v.find((x) => Math.abs(x) > 1e-10);
-    if (firstNonzero !== undefined && firstNonzero < 0) {
-      v = v.map((x) => -x);
-    }
-
-    eigenvectors.push(v.map((x) => round(x, 8)));
-  }
-
-  // ---- Check diagonalisability ------------------------------------------
-  // A is diagonalisable iff P = [v₁ ... vₙ] is invertible.
-  let P: number[][] | null = null;
-  let D: number[][] | null = null;
-  let Pinv: number[][] | null = null;
-  let isDiagonalisable = false;
-
-  try {
-    // Build P column by column
-    const Pcols = transpose(eigenvectors); // n×n
-
-    // Verify det(P) != 0
-    Pinv = matinv(Pcols);
-
-    // Build D
-    const Dmat = Array.from({ length: n }, (_, i) =>
-      Array.from({ length: n }, (_, j) => (i === j ? eigenvalues[i]! : 0)),
-    );
-
-    // Verify: P D P⁻¹ ≈ A
-    const reconstructed = matmul(matmul(Pcols, Dmat), Pinv);
-    let maxErr = 0;
-    for (let i = 0; i < n; i++)
-      for (let j = 0; j < n; j++)
-        maxErr = Math.max(maxErr, Math.abs(reconstructed[i]![j]! - input[i]![j]!));
-
-    if (maxErr < 1e-4) {
-      isDiagonalisable = true;
-      P = Pcols.map((row) => row.map((x) => round(x, 6)));
-      D = Dmat;
-      Pinv = Pinv.map((row) => row.map((x) => round(x, 6)));
-    }
-  } catch {
-    // Not diagonalisable (singular P)
-  }
-
-  return { eigenvalues, eigenvectors, isDiagonalisable, P, D, Pinv };
-}
-
-// ---------------------------------------------------------------------------
-// Characteristic polynomial coefficients for n≤4 (exact, symbolic display)
-// Uses the fact that char poly = det(λI - A).
-// We return a string of LaTeX.
-// ---------------------------------------------------------------------------
-function characteristicPolyLatex(A: number[][], eigenvalues: number[]): string {
-  const n = A.length;
-
-  if (n === 1) {
-    const a = round(A[0]![0]!, 6);
-    const sign = a >= 0 ? '-' : '+';
-    const absA = Math.abs(a);
-    return `\\lambda ${sign} ${formatNum(absA)}`;
-  }
-
-  // Factor form: (λ - λ₁)(λ - λ₂)...
-  const factors = eigenvalues
-    .map((lam) => {
-      const r = round(lam, 4);
-      if (Math.abs(r) < 1e-9) return '\\lambda';
-      const sign = r > 0 ? '-' : '+';
-      return `(\\lambda ${sign} ${formatNum(Math.abs(r))})`;
-    })
-    .join('');
-
-  return `p(\\lambda) = ${factors}`;
+/** Text form of a numeric matrix for the editable grid. */
+function toCells(M: number[][]): string[][] {
+  return M.map((row) => row.map(String));
 }
 
 // ---------------------------------------------------------------------------
 // LaTeX formatting helpers
 // ---------------------------------------------------------------------------
 
-/** Format a number for LaTeX, showing up to 4 significant figures. */
-function formatNum(x: number): string {
-  if (Math.abs(x) < 1e-9) return '0';
-  const fixed = parseFloat(x.toFixed(6));
-  // If integer or close to one, render without decimals
-  if (Math.abs(fixed - Math.round(fixed)) < 1e-9) return String(Math.round(fixed));
-  return String(fixed);
-}
-
 /** Format a single eigenvalue as LaTeX. */
-function eigenvalueLatex(lam: number, index: number): string {
-  return `\\lambda_{${index + 1}} = ${formatNum(round(lam, 6))}`;
+function eigenvalueLatex(lam: Eigenvalue, index: number): string {
+  return `\\lambda_{${index + 1}} = ${formatEigenvalue(lam)}`;
 }
 
 /** Format a column vector as a LaTeX bmatrix. */
@@ -365,15 +104,7 @@ function matrixLatex(M: number[][]): string {
 // Types for component state
 // ---------------------------------------------------------------------------
 
-type EigenComputedResult = {
-  eigenvalues: number[];
-  eigenvectors: number[][];
-  charPolyLatex: string;
-  isDiagonalisable: boolean;
-  P: number[][] | null;
-  D: number[][] | null;
-  Pinv: number[][] | null;
-};
+type EigenComputedResult = EigenResult & { charPolyLatex: string };
 
 // ---------------------------------------------------------------------------
 // Sub-components
@@ -927,7 +658,7 @@ const staggerContainer: Variants = {
 // ---------------------------------------------------------------------------
 
 /** Renders one eigenvalue entry in the results list. */
-function EigenvalueItem({ lam, idx }: { lam: number; idx: number }) {
+function EigenvalueItem({ lam, idx }: { lam: Eigenvalue; idx: number }) {
   return (
     <m.li
       variants={fadeSlide}
@@ -942,7 +673,7 @@ function EigenvalueItem({ lam, idx }: { lam: number; idx: number }) {
       </Badge>
       <MathRenderer
         expression={eigenvalueLatex(lam, idx)}
-        ariaLabel={`Eigenvalue ${idx + 1} equals ${round(lam, 6)}`}
+        ariaLabel={`Eigenvalue ${idx + 1} equals ${formatEigenvalue(lam)}`}
       />
     </m.li>
   );
@@ -992,11 +723,14 @@ function EigenvectorCard({ ev, idx, lam }: { ev: number[]; idx: number; lam: num
 // ---------------------------------------------------------------------------
 
 export function EigenPanel() {
+  const t = useTranslations('eigenPanel');
   const [size, setSize] = useState<MatrixSize>(2);
-  const [matrix, setMatrix] = useState<number[][]>([
-    [4, 1],
-    [2, 3],
-  ]);
+  // Cells hold the raw text so partial entries such as "-" or "1." stay editable.
+  const [cells, setCells] = useState<string[][]>(() => toCells(makeDefaultMatrix(2)));
+  const matrix = useMemo(
+    () => cells.map((r) => r.map((raw) => (raw.trim() === '' ? 0 : Number(raw.trim())))),
+    [cells],
+  );
   const [result, setResult] = useState<EigenComputedResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -1005,39 +739,22 @@ export function EigenPanel() {
   const resultRef = useRef<HTMLDivElement>(null);
   const gridId = useId();
 
-  // Build a fresh identity-like demo matrix for a given size
-  const makeDefaultMatrix = (n: MatrixSize): number[][] => {
-    if (n === 2)
-      return [
-        [4, 1],
-        [2, 3],
-      ];
-    if (n === 3)
-      return [
-        [2, 1, 0],
-        [1, 3, 1],
-        [0, 1, 2],
-      ];
-    return [
-      [4, 1, 0, 0],
-      [1, 3, 1, 0],
-      [0, 1, 2, 1],
-      [0, 0, 1, 1],
-    ];
-  };
+  const realPairs = result
+    ? result.eigenvalues.flatMap((lam, idx) => {
+        const ev = result.eigenvectors[idx];
+        return ev ? [{ idx, lam: lam.re, ev }] : [];
+      })
+    : [];
 
   const handleSizeChange = (newSize: MatrixSize) => {
     setSize(newSize);
-    setMatrix(makeDefaultMatrix(newSize));
+    setCells(toCells(makeDefaultMatrix(newSize)));
     setResult(null);
     setError(null);
   };
 
   const handleCellChange = useCallback((row: number, col: number, raw: string) => {
-    const value = raw === '' || raw === '-' ? 0 : parseFloat(raw) || 0;
-    setMatrix((prev) =>
-      prev.map((r, ri) => r.map((c, ci) => (ri === row && ci === col ? value : c))),
-    );
+    setCells((prev) => prev.map((r, ri) => r.map((c, ci) => (ri === row && ci === col ? raw : c))));
     setError(null);
   }, []);
 
@@ -1065,12 +782,20 @@ export function EigenPanel() {
         );
         break;
     }
-    setMatrix(m);
+    setCells(toCells(m));
     setResult(null);
     setError(null);
   };
 
   const handleCompute = () => {
+    for (let r = 0; r < matrix.length; r++) {
+      const c = matrix[r]!.findIndex((x) => !Number.isFinite(x));
+      if (c !== -1) {
+        setResult(null);
+        setError(t('invalidCell', { row: r + 1, col: c + 1 }));
+        return;
+      }
+    }
     setError(null);
     setResult(null);
 
@@ -1091,17 +816,9 @@ export function EigenPanel() {
         const _m = new Matrix(matrix);
         void _m; // used for validation only
 
-        // Run full eigendecomposition
-        const eigen = computeEigen(matrix);
-
         const computed: EigenComputedResult = {
-          eigenvalues: eigen.eigenvalues,
-          eigenvectors: eigen.eigenvectors,
-          charPolyLatex: characteristicPolyLatex(matrix, eigen.eigenvalues),
-          isDiagonalisable: eigen.isDiagonalisable,
-          P: eigen.P,
-          D: eigen.D,
-          Pinv: eigen.Pinv,
+          ...computeEigen(matrix),
+          charPolyLatex: characteristicPolyLatex(matrix),
         };
 
         setResult(computed);
@@ -1117,10 +834,13 @@ export function EigenPanel() {
     });
   };
 
-  // Arrow-key navigation within the grid
+  // Arrow-key navigation within the grid. Up/Down always move between rows;
+  // Left/Right move the caret inside the text and only leave the cell from its edge.
   const handleGridKeyDown = useCallback(
     (e: KeyboardEvent<HTMLInputElement>, row: number, col: number) => {
       const n = size;
+      const { selectionStart, selectionEnd, value } = e.currentTarget;
+      const collapsed = selectionStart === selectionEnd;
       let nextRow = row;
       let nextCol = col;
 
@@ -1132,9 +852,11 @@ export function EigenPanel() {
           nextRow = Math.min(n - 1, row + 1);
           break;
         case 'ArrowLeft':
+          if (!collapsed || selectionStart !== 0) return;
           nextCol = Math.max(0, col - 1);
           break;
         case 'ArrowRight':
+          if (!collapsed || selectionEnd !== value.length) return;
           nextCol = Math.min(n - 1, col + 1);
           break;
         default:
@@ -1175,24 +897,27 @@ export function EigenPanel() {
           <span className="text-sm font-medium text-foreground" id="size-label">
             Matrix size:
           </span>
-          <div role="radiogroup" aria-labelledby="size-label" className="flex gap-2">
+          <RadioGroup.Root
+            value={String(size)}
+            onValueChange={(v) => handleSizeChange(Number(v) as MatrixSize)}
+            orientation="horizontal"
+            aria-labelledby="size-label"
+            className="flex gap-2"
+          >
             {([2, 3, 4] as const).map((n) => (
-              <Button
+              <RadioGroup.Item
                 key={n}
-                variant={size === n ? 'default' : 'outline'}
-                size="sm"
-                role="radio"
-                aria-checked={size === n}
-                onClick={() => handleSizeChange(n)}
+                value={String(n)}
                 className={cn(
+                  buttonVariants({ variant: size === n ? 'default' : 'outline', size: 'sm' }),
                   'w-14 font-mono',
                   size === n && 'shadow-[0_0_8px_oklch(0.55_0.27_264/0.5)]',
                 )}
               >
                 {n}×{n}
-              </Button>
+              </RadioGroup.Item>
             ))}
-          </div>
+          </RadioGroup.Root>
 
           {/* Preset buttons */}
           <div className="flex gap-2 ml-auto flex-wrap">
@@ -1244,13 +969,15 @@ export function EigenPanel() {
               {Array.from({ length: size * size }, (_, k) => {
                 const ri = Math.floor(k / size);
                 const ci = k % size;
-                const val = matrix[ri]?.[ci] ?? 0;
+                const val = cells[ri]?.[ci] ?? '';
                 return (
                   <Input
                     key={`r${ri}c${ci}`}
                     id={`${gridId}-${ri}-${ci}`}
-                    type="number"
-                    step="any"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    aria-invalid={!Number.isFinite(matrix[ri]?.[ci])}
                     value={val}
                     onChange={(e) => handleCellChange(ri, ci, e.target.value)}
                     onKeyDown={(e) => handleGridKeyDown(e, ri, ci)}
@@ -1379,54 +1106,68 @@ export function EigenPanel() {
                 </m.ul>
               </m.section>
 
-              {/* Eigenvectors */}
-              <m.section variants={fadeSlide} className="space-y-3">
-                <h4 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                  <span
-                    className="inline-flex items-center justify-center size-5 rounded-full bg-emerald-600 text-white text-xs"
-                    aria-hidden="true"
-                  >
-                    v
-                  </span>
-                  Eigenvectors
-                </h4>
-                <m.div
-                  variants={staggerContainer}
-                  className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-                >
-                  {result.eigenvectors.map((ev, idx) => (
-                    <EigenvectorCard key={idx} ev={ev} idx={idx} lam={result.eigenvalues[idx]!} />
-                  ))}
+              {/* Complex eigenvalues have no real eigenvectors and no real diagonalisation */}
+              {result.hasComplex && (
+                <m.div variants={fadeSlide}>
+                  <Alert role="status">
+                    <AlertCircle className="size-4" aria-hidden="true" />
+                    <AlertDescription>{t('complexNotice')}</AlertDescription>
+                  </Alert>
                 </m.div>
-              </m.section>
+              )}
+
+              {/* Eigenvectors (real eigenvalues only) */}
+              {realPairs.length > 0 && (
+                <m.section variants={fadeSlide} className="space-y-3">
+                  <h4 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                    <span
+                      className="inline-flex items-center justify-center size-5 rounded-full bg-emerald-600 text-white text-xs"
+                      aria-hidden="true"
+                    >
+                      v
+                    </span>
+                    Eigenvectors
+                  </h4>
+                  <m.div
+                    variants={staggerContainer}
+                    className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+                  >
+                    {realPairs.map(({ idx, lam, ev }) => (
+                      <EigenvectorCard key={idx} ev={ev} idx={idx} lam={lam} />
+                    ))}
+                  </m.div>
+                </m.section>
+              )}
 
               {/* Eigenvector visualisation — varies by matrix size */}
-              <m.section variants={fadeSlide} className="space-y-2">
-                <h4 className="text-sm font-semibold text-foreground">
-                  {size === 2 && 'Eigenvector Visualisation (2D)'}
-                  {size === 3 && 'Eigenvector Visualisation (3D Isometric Projection)'}
-                  {size === 4 && 'Eigenvector Visualisation (4D — 2D Projection + Table)'}
-                </h4>
-                {size === 2 && (
-                  <EigenVectorVisualisation2D
-                    matrix={matrix}
-                    eigenvalues={result.eigenvalues}
-                    eigenvectors={result.eigenvectors}
-                  />
-                )}
-                {size === 3 && (
-                  <EigenVectorVisualisation3D
-                    eigenvalues={result.eigenvalues}
-                    eigenvectors={result.eigenvectors}
-                  />
-                )}
-                {size === 4 && (
-                  <EigenVectorVisualisation4D
-                    eigenvalues={result.eigenvalues}
-                    eigenvectors={result.eigenvectors}
-                  />
-                )}
-              </m.section>
+              {realPairs.length > 0 && (
+                <m.section variants={fadeSlide} className="space-y-2">
+                  <h4 className="text-sm font-semibold text-foreground">
+                    {size === 2 && 'Eigenvector Visualisation (2D)'}
+                    {size === 3 && 'Eigenvector Visualisation (3D Isometric Projection)'}
+                    {size === 4 && 'Eigenvector Visualisation (4D — 2D Projection + Table)'}
+                  </h4>
+                  {size === 2 && (
+                    <EigenVectorVisualisation2D
+                      matrix={matrix}
+                      eigenvalues={realPairs.map((p) => p.lam)}
+                      eigenvectors={realPairs.map((p) => p.ev)}
+                    />
+                  )}
+                  {size === 3 && (
+                    <EigenVectorVisualisation3D
+                      eigenvalues={realPairs.map((p) => p.lam)}
+                      eigenvectors={realPairs.map((p) => p.ev)}
+                    />
+                  )}
+                  {size === 4 && (
+                    <EigenVectorVisualisation4D
+                      eigenvalues={realPairs.map((p) => p.lam)}
+                      eigenvectors={realPairs.map((p) => p.ev)}
+                    />
+                  )}
+                </m.section>
+              )}
 
               {/* Diagonalisation */}
               <m.section variants={fadeSlide} className="space-y-2">
@@ -1561,9 +1302,9 @@ export function EigenPanel() {
                 variants={fadeSlide}
                 className="text-xs text-muted-foreground border-t border-border pt-3"
               >
-                <strong>Algorithm:</strong> QR iteration with Wilkinson shift for eigenvalues,
-                followed by inverse iteration to refine eigenvectors. Suitable for dense matrices up
-                to 4×4. Results are rounded to 6 decimal places.
+                <strong>Algorithm:</strong> Hessenberg reduction and Francis double-shift QR
+                iteration for eigenvalues, followed by inverse iteration for real eigenvectors.
+                Suitable for dense matrices up to 4×4. Results are rounded to 6 decimal places.
               </m.div>
             </m.div>
           )}

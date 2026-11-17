@@ -60,7 +60,10 @@
     "home": "NextCalc Pro - Головна",
     "templates": "Шаблони",
     "templatesDescription": "Готові шаблони обчислень",
-    "gpuLab": "GPU Lab"
+    "gpuLab": "GPU Lab",
+    "profileDescription": "Ваш рівень, прогрес і активність",
+    "worksheets": "Мої робочі аркуші",
+    "worksheetsDescription": "Переглядайте збережені робочі аркуші та керуйте ними"
   },
   "common": {
     "language": "Мова",
@@ -90,7 +93,6 @@
     "all": "Усі",
     "none": "Жодного",
     "live": "Наживо",
-    "realTime": "У реальному часі",
     "comingSoon": "Незабаром.",
     "goHome": "На головну",
     "goBack": "Назад",
@@ -172,7 +174,9 @@
     "mode": {
       "exact": "Точний",
       "approximate": "Наближений"
-    }
+    },
+    "liveExpression": "Вираз: {expression}",
+    "latexExpression": "Вираз у LaTeX: {expression}"
   },
   "profile": {
     "title": "Профіль",
@@ -234,14 +238,43 @@
       "achievements": "Досягнення",
       "analytics": "Аналітика",
       "history": "Історія занять"
+    },
+    "edit": "Редагувати профіль",
+    "editTitle": "Редагувати профіль",
+    "editDescription": "Оновіть відображуване ім’я та опис про себе.",
+    "editName": "Відображуване ім’я",
+    "editNamePlaceholder": "наприклад, Леонард Ейлер",
+    "editBio": "Про себе",
+    "editBioPlaceholder": "Розкажіть про себе...",
+    "editSave": "Зберегти зміни",
+    "editCancel": "Скасувати",
+    "editSaving": "Збереження...",
+    "editSuccess": "Профіль успішно оновлено.",
+    "editError": "Не вдалося зберегти профіль. Спробуйте ще раз.",
+    "noBio": "Опис поки не додано.",
+    "quickActions": "Швидкі дії",
+    "recentActivity": "Остання активність",
+    "recentActivityEmpty": "Поки немає останньої активності.",
+    "recentActivityEmptyHint": "Почніть обчислення або створіть робочі аркуші, щоб побачити активність тут.",
+    "recentActivityCalculation": "Обчислення",
+    "recentActivityWorksheet": "Робочий аркуш",
+    "recentActivityViewAll": "Усі робочі аркуші",
+    "quickAction": {
+      "newWorksheet": "Новий робочий аркуш",
+      "newCalculation": "Нове обчислення",
+      "viewForums": "Огляд форумів"
+    },
+    "stats": {
+      "calculations": "Обчислення",
+      "streak": "Поточна серія",
+      "worksheets": "Робочі аркуші",
+      "forumPosts": "Дописи на форумі"
     }
   },
   "forum": {
     "title": "Спільнота",
     "subtitle": "Діліться ідеями, ставте запитання та вивчайте математику разом",
     "discussions": "{count} обговорень",
-    "contributors": "{count} учасників",
-    "replies": "{count} відповідей",
     "search": "Пошук обговорень...",
     "newPost": "Нова тема",
     "noDiscussions": "Обговорень не знайдено",
@@ -304,7 +337,20 @@
       "complex": "Комплексні числа",
       "pde": "Розв'язувач ДРЧП",
       "practice": "Задачі для практики"
-    }
+    },
+    "commentError": "Не вдалося надіслати коментар. Спробуйте ще раз.",
+    "sortLabel": "Сортування обговорень",
+    "contributorsLoaded": "{count, plural, one {# учасник} few {# учасники} many {# учасників} other {# учасника}} у завантажених темах",
+    "repliesLoaded": "{count, plural, one {# відповідь} few {# відповіді} many {# відповідей} other {# відповіді}} у завантажених темах",
+    "postLoadError": "Не вдалося завантажити цю тему",
+    "noContributorsYet": "Долучайтеся, щоб побачити тут своє ім’я!",
+    "upvoteAria": "Проголосувати за ({count, plural, one {# голос} few {# голоси} many {# голосів} other {# голосу}})",
+    "removeUpvoteAria": "Прибрати голос ({count, plural, one {# голос} few {# голоси} many {# голосів} other {# голосу}})",
+    "signInToUpvote": "Увійдіть, щоб проголосувати",
+    "upvoteFailed": "Не вдалося проголосувати",
+    "postFormDemoMode": "Форум працює в демонстраційному режимі — без підключення до бази даних публікації не зберігаються.",
+    "replyFailed": "Не вдалося опублікувати відповідь. Спробуйте ще раз.",
+    "deleteCommentFailed": "Не вдалося видалити коментар. Спробуйте ще раз."
   },
   "learn": {
     "title": "Центр навчання",
@@ -355,7 +401,23 @@
     "algorithmVisualizationsHint": "Interactive visualizations of key algorithms",
     "videoLectures": "Coming Soon: Video Lectures",
     "videoLecturesHint": "Step-by-step video explanations of core concepts",
-    "availableContent": "Available content for {topic}"
+    "availableContent": "Available content for {topic}",
+    "topicDescriptions": {
+      "calculus": "Похідні, інтеграли та границі",
+      "algebra": "Рівняння, многочлени та функції",
+      "linearAlgebra": "Матриці, вектори та перетворення",
+      "abstractAlgebra": "Групи, кільця та поля",
+      "numberTheory": "Прості числа, подільність та модульна арифметика",
+      "topology": "Простори, неперервність та гомеоморфізми",
+      "analysis": "Послідовності, ряди та збіжність",
+      "differentialEquations": "Звичайні та частинні диференціальні рівняння та їх розв’язки",
+      "probability": "Випадкові величини, розподіли та теорема Баєса",
+      "statistics": "Оцінювання, перевірка гіпотез та статистичний висновок",
+      "discreteMath": "Комбінаторика, графи та рекурсія",
+      "geometry": "Фігури, кути та просторове мислення",
+      "setTheory": "Множини, потужність та відношення",
+      "logic": "Висловлювання, квантори та доведення"
+    }
   },
   "practice": {
     "title": "Режим тренування",
@@ -477,7 +539,18 @@
       "completed": "Завершено",
       "attempted": "Спроба",
       "unattempted": "Не розпочато"
-    }
+    },
+    "solver": {
+      "notFound": "Задачу не знайдено.",
+      "notAutoGraded": "Ця задача не перевіряється автоматично. Порівняйте свою відповідь із розв’язком.",
+      "submitFailed": "Не вдалося перевірити відповідь. Спробуйте ще раз.",
+      "notSaved": "Відповідь перевірено, але не збережено у вашому прогресі.",
+      "checking": "Перевіряємо відповідь…"
+    },
+    "pagination": "Сторінки задач",
+    "pageStatus": "Сторінка {page} з {total}",
+    "linkCopied": "Посилання скопійовано в буфер обміну.",
+    "linkCopyFailed": "Не вдалося скопіювати посилання. Скопіюйте його з адресного рядка."
   },
   "worksheet": {
     "title": "Робочий аркуш",
@@ -557,19 +630,25 @@
     "publish": "Опублікувати",
     "unpublish": "Зняти з публікації",
     "published": "Опубліковано",
-    "publishHint": "Увійдіть і зачекайте на автозбереження аркуша, щоб опублікувати його в галереї GPU Lab."
+    "publishHint": "Увійдіть і зачекайте на автозбереження аркуша, щоб опублікувати його в галереї GPU Lab.",
+    "autosave": {
+      "saving": "Збереження…",
+      "notSaved": "Зміни не збережено.",
+      "loadFailed": "Не вдалося завантажити робочий аркуш.",
+      "invalid": "Дані робочого аркуша пошкоджені або завеликі.",
+      "signIn": "Увійдіть, щоб зберігати робочі аркуші.",
+      "notFound": "Робочого аркуша більше не існує.",
+      "failed": "Сервер не зміг зберегти зміни; повторна спроба буде під час наступного редагування.",
+      "conflict": "Робочий аркуш змінено в іншій вкладці чи сесії. Оберіть, яку версію залишити.",
+      "reload": "Завантажити збережену версію",
+      "overwrite": "Залишити мою",
+      "saveCopy": "Зберегти мою як копію"
+    },
+    "importFailed": "Не вдалося імпортувати цей файл. Виберіть робочий аркуш, експортований із NextCalc у форматі JSON."
   },
   "settings": {
     "title": "Налаштування",
-    "subtitle": "Керуйте профілем, зовнішнім виглядом та стандартними значеннями калькулятора.",
-    "profile": "Профіль",
-    "profileDescription": "Your display identity across NextCalc Pro. Stored locally for now.",
-    "profileUsername": "Ім'я користувача",
-    "profileUsernamePlaceholder": "напр. euler42",
-    "profileUsernameHint": "Використовується для ідентифікації у спільних робочих аркушах та на форумі.",
-    "profileDisplayName": "Відображуване ім'я",
-    "profileDisplayNamePlaceholder": "напр. Леонард Ейлер",
-    "profileDisplayNameHint": "Ім'я, що відображається у коментарях та панелі навігації.",
+    "subtitle": "Керуйте зовнішнім виглядом, стандартними значеннями калькулятора та історією обчислень.",
     "appearance": "Зовнішній вигляд",
     "appearanceDescription": "Choose how NextCalc Pro looks. \"System\" follows your OS preference.",
     "appearanceColorTheme": "Кольорова тема",
@@ -609,27 +688,17 @@
     "shortcutsSwitchCalc": "Перейти на вкладку «Калькулятор»",
     "shortcutsSwitchSolver": "Перейти на вкладку «Розв'язувач»",
     "shortcutsSwitchStats": "Перейти на вкладку «Статистика»",
-    "saveAll": "Зберегти налаштування",
-    "saveAutoHint": "Профіль та параметри калькулятора зберігаються автоматично. Використовуйте цю кнопку для підтвердження усіх налаштувань.",
-    "saved": "Налаштування збережено",
-    "saveFailed": "Не вдалося зберегти",
-    "username": "Username",
-    "usernameHint": "Used to identify you in shared worksheets and forums.",
-    "displayName": "Display name",
-    "displayNameHint": "The name shown in comments and the navigation bar.",
     "colorTheme": "Color theme",
     "calculatorDefaults": "Calculator Defaults",
     "calculatorDefaultsDescription": "These values pre-populate the calculator on every session.",
     "exportHistory": "Export history as JSON",
     "clearHistory": "Clear history",
-    "confirmClear": "Confirm clear?",
     "noHistory": "No calculation history found. Start using the calculator to build a history.",
     "keyboardShortcuts": "Keyboard Shortcuts",
     "keyboardShortcutsDescription": "Quick reference for all global keyboard bindings.",
-    "settingsSaved": "Settings saved",
-    "failedToSave": "Failed to save",
-    "autoSaveHint": "Profile and calculator defaults are auto-saved on change. Use this button to confirm all settings.",
-    "saveSettings": "Save settings"
+    "clearHistoryDialogTitle": "Очистити історію обчислень?",
+    "clearHistoryDialogDescription": "Усі збережені обчислення буде видалено з цього пристрою. Цю дію не можна скасувати.",
+    "clearHistoryCancel": "Скасувати"
   },
   "algorithms": {
     "title": "Алгоритми",
@@ -650,8 +719,7 @@
     "heroDescription": "Вивчайте передові алгоритми через інтерактивні візуалізації. Від трансформерів машинного навчання до квантових схем — розумійте складні концепції на практиці.",
     "allAlgorithms": "Всі алгоритми",
     "filteredResults": "Відфільтровані результати",
-    "algorithmCount": "{count} алгоритм знайдено",
-    "algorithmCountPlural": "{count} алгоритмів знайдено",
+    "algorithmCount": "{count, plural, one {# алгоритм знайдено} few {# алгоритми знайдено} many {# алгоритмів знайдено} other {# алгоритму знайдено}}",
     "noAlgorithmsFound": "Алгоритмів не знайдено",
     "noAlgorithmsHint": "Спробуйте змінити фільтри або пошуковий запит",
     "clearAllFilters": "Очистити всі фільтри",
@@ -686,8 +754,7 @@
       "searchAriaLabel": "Пошук алгоритмів за назвою або описом",
       "categories": "Категорії",
       "difficulty": "Складність",
-      "filtersActive": "{count} фільтр активний",
-      "filtersActivePlural": "{count} фільтрів активно",
+      "filtersActive": "{count, plural, one {# фільтр активний} few {# фільтри активні} many {# фільтрів активні} other {# фільтра активно}}",
       "searchingFor": "Пошук: \"{query}\""
     },
     "card": {
@@ -711,13 +778,17 @@
       "spaceComplexity": "Просторова складність",
       "yearIntroduced": "Рік створення",
       "tags": "Теги",
-      "breadcrumbHome": "Головна"
+      "breadcrumbHome": "Головна",
+      "breadcrumbLabel": "Навігаційний ланцюжок",
+      "linkCopied": "Посилання скопійовано",
+      "linkCopyFailed": "Не вдалося скопіювати посилання"
     },
     "astar": {
       "title": "Алгоритм пошуку A*",
       "description": "A* (А-зірка) — інформований алгоритм пошуку, що використовує евристики для ефективного знаходження оптимальних шляхів.",
       "breadcrumbCategory": "Теорія графів",
-      "breadcrumbCurrent": "Пошук A*"
+      "breadcrumbCurrent": "Пошук A*",
+      "pathFound": "Шлях знайдено: {moves, plural, one {# хід} few {# ходи} many {# ходів} other {# ходу}}, вартість {cost}"
     },
     "dijkstra": {
       "title": "Алгоритм найкоротшого шляху Дейкстри",
@@ -753,7 +824,8 @@
       "title": "Мета-навчання (MAML)",
       "description": "Model-Agnostic Meta-Learning (MAML) навчає моделі швидко адаптуватися до нових завдань з мінімальною кількістю даних.",
       "breadcrumbCategory": "Машинне навчання",
-      "breadcrumbCurrent": "Мета-навчання"
+      "breadcrumbCurrent": "Мета-навчання",
+      "outerLoopStep": "3. Зовнішній цикл: θ = θ − β∇θ (1/N) Σ L(Tᵢ, θ'ᵢ)"
     },
     "zkp": {
       "title": "Доведення з нульовим розголошенням",
@@ -766,7 +838,10 @@
       "interactiveProtocols": "Інтерактивні протоколи",
       "gpuAcceleration": "Прискорення GPU",
       "webgpuPrimary": "WebGPU Compute (основний)",
-      "cpuFallback": "CPU-резерв (TypeScript)"
+      "cpuFallback": "CPU-резерв (TypeScript)",
+      "gpuMismatch": "GPU розійшовся з CPU у {count, plural, one {# раунді} few {# раундах} many {# раундах} other {# раунду}}; показано вердикти CPU, прискорення не вказується.",
+      "gpuKernelNoteTitle": "Як працює GPU-ядро:",
+      "gpuKernelNote": "Кожен виклик робочої групи незалежно обчислює g^s mod p і t·y^c mod p піднесенням до степеня методом «квадрат-і-множення» на WGSL, а модульне множення додаванням зі зсувом тримає всі проміжні значення нижче 2^32. {count, plural, one {Увесь # раунд виконується} few {Усі # раунди виконуються} many {Усі # раундів виконуються} other {Усі # раунду виконуються}} на GPU одночасно, а CPU обчислює їх послідовно й перевіряє кожен вердикт GPU. Для наочності демо використовує невелике просте число, що вміщується в 32 біти; реальні системи потребують арифметики від 2048 біт (наприклад, Barretenberg / Halo2)."
     },
     "landing": {
       "transformers": {
@@ -817,6 +892,35 @@
         "title": "Алгоритми МН",
         "description": "Інтерактивні візуалізації алгоритмів машинного навчання: нейронні мережі, дерева рішень та кластеризація."
       }
+    },
+    "graphView": {
+      "canvasLabel": "Інтерактивна візуалізація графа",
+      "zoomIn": "Збільшити",
+      "zoomOut": "Зменшити",
+      "resetView": "Скинути вигляд",
+      "hint": "Перетягніть, щоб перемістити вузол • Клацніть, щоб вибрати",
+      "nodeListLabel": "Вузли графа",
+      "nodeItem": "Вибрати вузол {label}, {state}",
+      "nodeItemDistance": "Вибрати вузол {label}, {state}, відстань {distance}",
+      "state": {
+        "unvisited": "не відвіданий",
+        "current": "поточний",
+        "visited": "відвіданий",
+        "path": "на шляху",
+        "start": "початковий",
+        "end": "кінцевий"
+      }
+    },
+    "pageRankGraph": {
+      "canvasLabel": "Граф PageRank: перетягуйте для зсуву, прокручуйте для масштабу",
+      "nodeLabel": "{label}, ранг {rank}"
+    },
+    "pageRankExplorer": {
+      "removeNode": "Видалити вузол {label}",
+      "recompute": "Перерахувати ранги"
+    },
+    "zkpDemo": {
+      "toggleSecret": "Показати або приховати секрет"
     }
   },
   "symbolic": {
@@ -1433,7 +1537,6 @@
       "editBound": "Змінити {label} (зараз {value})",
       "editBoundTitle": "Натисніть, щоб змінити {label}",
       "sliderAria": "Параметр {name}, поточне значення {value}, діапазон від {min} до {max}",
-      "valueAria": "{name} дорівнює {value}",
       "panelLabel": "Повзунки параметрів",
       "detected": "{count, plural, one {виявлено # параметр} few {виявлено # параметри} many {виявлено # параметрів} other {виявлено # параметра}}"
     },
@@ -1504,6 +1607,19 @@
       "presetsLabel": "Шаблони співвідношень",
       "plotTitle": "Графік 2D-співвідношень",
       "plotDescription": "Неявні криві та зафарбовані області нерівностей. Перетягуйте для панорамування, прокручуйте для масштабування."
+    },
+    "canvasHint": {
+      "cartesian": "Перетягування — зсув | Прокручування — масштаб | R — скидання",
+      "polar": "Прокручування — масштаб"
+    },
+    "axisSummary": {
+      "cartesian": "x від {xMin} до {xMax}, y від {yMin} до {yMax}",
+      "polar": "Полярний графік, радіус від {rMin} до {rMax}"
+    },
+    "surfaceEditor": {
+      "unknownVariables": "Невідома змінна: {names}. Використовуйте лише x та y.",
+      "parseError": "Неправильне рівняння: {detail}",
+      "available": "Доступно: x, y, sin, cos, tan, sqrt, exp, log, ln, abs, ^ (степінь), pi, e"
     }
   },
   "chaos": {
@@ -1567,7 +1683,101 @@
     "extinction": "Extinction",
     "stableFixedPoint": "Stable fixed point",
     "periodDoubling": "Period doubling",
-    "chaosRegime": "Chaos"
+    "chaosRegime": "Chaos",
+    "bifurcationRenderer": {
+      "maps": {
+        "logistic": "Логістичне відображення",
+        "sine": "Синусоїдальне відображення",
+        "tent": "Відображення «намет»",
+        "cubic": "Кубічне відображення",
+        "gauss": "Відображення Гауса",
+        "circle": "Відображення кола"
+      },
+      "presets": {
+        "names": {
+          "logisticClassic": "Логістичне відображення (класика)",
+          "logisticFull": "Логістичне відображення (повний діапазон)",
+          "periodDoubling": "Каскад подвоєння періоду",
+          "onsetOfChaos": "Початок хаосу",
+          "bandMerging": "Область злиття смуг",
+          "sine": "Синусоїдальне відображення",
+          "cubic": "Кубічне відображення",
+          "tent": "Відображення «намет»",
+          "gauss": "Ітераційне відображення Гауса",
+          "circle": "Відображення кола"
+        },
+        "button": "Пресети",
+        "selectLabel": "Вибрати пресет біфуркації",
+        "listLabel": "Пресети біфуркації",
+        "range": "r: [{rMin}, {rMax}]"
+      },
+      "axis": {
+        "rLogistic": "Швидкість росту (r)",
+        "xLogistic": "Популяція (x)",
+        "rGeneric": "Параметр (r)",
+        "xGeneric": "Стан (x)",
+        "rGauss": "Параметр (β)",
+        "rCircle": "Параметр (Ω)"
+      },
+      "canvas": {
+        "title": "Біфуркація — {map}",
+        "badge": "{points} т. · {ms} мс"
+      },
+      "aria": {
+        "diagramGpu": "Біфуркаційна діаграма ({map}), точок даних: {points}. Побудована з прискоренням обчислень WebGPU.",
+        "diagramCpu": "Біфуркаційна діаграма ({map}), точок даних: {points}. Побудована на процесорі."
+      },
+      "status": {
+        "computing": "Обчислення на GPU…",
+        "done": "WebGPU {ms} мс",
+        "doneNoTime": "WebGPU",
+        "unavailable": "Резервний режим CPU",
+        "ready": "WebGPU готовий",
+        "cpuMode": "Режим CPU",
+        "backendLabel": "Рушій відтворення: {status}"
+      },
+      "controls": {
+        "toggleLabel": "Показати або сховати параметри",
+        "hide": "Сховати параметри",
+        "show": "Параметри відображення",
+        "regionLabel": "Параметри біфуркаційної діаграми",
+        "heading": "Параметри діаграми",
+        "mapFunction": "Функція відображення",
+        "rMin": "r мін.",
+        "rMax": "r макс.",
+        "x0": "Початкова умова x₀ (0 < x₀ < 1)",
+        "hint": "Натисніть Enter або клацніть поза полем, щоб застосувати. Зміна відображення скидає діапазон до типових значень."
+      },
+      "gpuDetail": {
+        "compute": "Обчислення на GPU: {ms} мс",
+        "points": "Точок атрактора: {points}"
+      },
+      "loading": {
+        "title": "Триває обчислення WebGPU…",
+        "detail": "Паралельна обробка {steps} значень r"
+      },
+      "zoom": {
+        "group": "Керування масштабом",
+        "in": "Збільшити",
+        "out": "Зменшити",
+        "level": "Масштаб {level}×",
+        "badge": "{level}×"
+      },
+      "tooltip": {
+        "r": "r = {value}",
+        "x": "x = {value}"
+      },
+      "reset": {
+        "label": "Скинути вигляд",
+        "text": "Скинути"
+      },
+      "info": {
+        "points": "{points} т.",
+        "zoomHint": "прокручування/щипок — масштаб",
+        "panHint": "перетягування — зсув",
+        "draw": "відтворення {ms} мс"
+      }
+    }
   },
   "fourier": {
     "title": "Аналіз Фур'є",
@@ -1589,7 +1799,7 @@
     "algorithmComparison": "Порівняння алгоритмів",
     "performance": "Продуктивність",
     "duration": "Тривалість: {ms}мс",
-    "subtitle": "GPU-accelerated time-frequency domain analysis with interactive visualizations",
+    "subtitle": "Аналіз у часовій і частотній областях з інтерактивними візуалізаціями",
     "signalGenerator": "Signal Generator",
     "signalGeneratorDesc": "Configure and generate time-domain signals",
     "higherValues": "Higher values = better frequency resolution",
@@ -1671,7 +1881,33 @@
       "stagHunt": "Полювання на оленя",
       "matchingPennies": "Монетки",
       "hawkDove": "Яструб-голуб"
-    }
+    },
+    "strategy": {
+      "cooperate": "Співпрацювати",
+      "defect": "Зрадити",
+      "opera": "Опера",
+      "football": "Футбол",
+      "straight": "Прямо (яструб)",
+      "swerve": "Звернути (голуб)",
+      "stag": "Олень",
+      "hare": "Заєць",
+      "heads": "Орел",
+      "tails": "Решка",
+      "hawk": "Яструб",
+      "dove": "Голуб",
+      "optionA": "Варіант A",
+      "optionB": "Варіант B",
+      "volunteer": "Зголоситися",
+      "freeRide": "Залишитися осторонь",
+      "rock": "Камінь",
+      "paper": "Папір",
+      "scissors": "Ножиці",
+      "strategyA": "Стратегія A",
+      "strategyB": "Стратегія B",
+      "strategyC": "Стратегія C"
+    },
+    "mixedEquilibrium": "Рівновага в змішаних стратегіях",
+    "expectedPayoff": "Очікуваний виграш: {value}"
   },
   "pde": {
     "title": "Розв'язувач ДРЧП",
@@ -1746,7 +1982,9 @@
       "isosurface": "Ізоповерхня",
       "sliceView": "Вигляд зрізу",
       "pointCloud": "Хмара точок"
-    }
+    },
+    "effectiveR": "Число дифузії r = α·Δt/Δx² = {r} на кадр ({substeps, plural, one {# стійкий підкрок} few {# стійкі підкроки} many {# стійких підкроків} other {# стійкого підкроку}})",
+    "effectiveCfl": "Число Куранта c·Δt/Δx = {cfl} (стійко до 0,707)"
   },
   "ml": {
     "title": "Modern ML Algorithms",
@@ -1770,7 +2008,9 @@
   "graphs": {
     "title": "Graph Algorithms",
     "subtitle": "Interactive graph algorithm visualization with step-by-step animation",
-    "aboutTitle": "About Graph Algorithms"
+    "aboutTitle": "About Graph Algorithms",
+    "negativeWeightUnsupported": "{algorithm} потребує невід’ємних ваг ребер. Змініть від’ємні ваги або скористайтеся алгоритмом Беллмана — Форда.",
+    "negativeUndirectedEdge": "{algorithm} не може використовувати неорієнтоване ребро з від’ємною вагою: воно утворює від’ємний цикл, тож найкоротші шляхи не визначені. Зробіть ребро орієнтованим або його вагу невід’ємною."
   },
   "error": {
     "title": "Щось пішло не так",
@@ -1809,9 +2049,6 @@
     "redirecting": "Redirecting...",
     "noAccountRequired": "No account required for basic use",
     "continueWithout": "Continue without signing in",
-    "legalPrefix": "By signing in you agree to our",
-    "termsOfService": "Terms of Service",
-    "privacyPolicy": "Privacy Policy",
     "goHome": "NextCalc Pro - go to home page",
     "signInLabel": "Sign in to NextCalc Pro",
     "signInOptions": "Sign in options",
@@ -1826,7 +2063,9 @@
       "EmailSignin": "Failed to send sign-in email. Please try again.",
       "CredentialsSignin": "Invalid credentials. Please check and try again.",
       "SessionRequired": "You must be signed in to access that page.",
-      "Default": "An unexpected error occurred. Please try again."
+      "Default": "An unexpected error occurred. Please try again.",
+      "redirectTimeout": "Вхід триває надто довго. Перевірте, що провайдери OAuth налаштовано, і спробуйте ще раз.",
+      "redirectFailed": "Не вдалося розпочати процес входу. Спробуйте пізніше."
     }
   },
   "numberTheory": {
@@ -1835,13 +2074,25 @@
     "webgpuActive": "WebGPU visualizations active"
   },
   "offline": {
-    "title": "You're offline",
-    "description": "Check your internet connection and try again. Some pages may still be available from cache:",
-    "cachedPages": "Cached pages"
+    "title": "Ви не в мережі",
+    "description": "Перевірте підключення до інтернету та спробуйте ще раз. Сторінки, які ви відвідували раніше, можуть бути доступні з кешу:",
+    "cachedPages": "Сторінки в кеші",
+    "noCachedPages": "На цьому пристрої ще немає збережених сторінок. Сторінки, які ви відвідуєте за наявності мережі, стають доступними офлайн.",
+    "noConnection": "Немає підключення"
   },
   "pwa": {
     "install": "Встановити застосунок",
-    "installPrompt": "Встановіть NextCalc Pro для роботи офлайн"
+    "installPrompt": "Встановіть NextCalc Pro для роботи офлайн",
+    "installTitle": "Встановити NextCalc Pro",
+    "installDescription": "Швидкий доступ і робота без інтернету",
+    "dismissLabel": "Закрити пропозицію встановлення",
+    "dismissTitle": "Закрити (Esc)",
+    "installAriaLabel": "Встановити NextCalc Pro як застосунок",
+    "installing": "Встановлення...",
+    "installingAnnouncement": "Встановлення NextCalc Pro...",
+    "benefitOffline": "Працює без інтернету",
+    "benefitFast": "Швидко й компактно",
+    "benefitHome": "Доступ з головного екрана"
   },
   "accessibility": {
     "mainNavigation": "Основна навігація",
@@ -1881,10 +2132,8 @@
     "cancel": "Скасувати",
     "cellCount": "{count, plural, one {# комірка} few {# комірки} many {# комірок} other {# комірки}}",
     "views": "переглядів",
-    "justNow": "щойно",
-    "minutesAgo": "{count, plural, one {# хвилину тому} few {# хвилини тому} many {# хвилин тому} other {# хвилини тому}}",
-    "hoursAgo": "{count, plural, one {# годину тому} few {# години тому} many {# годин тому} other {# години тому}}",
-    "daysAgo": "{count, plural, one {# день тому} few {# дні тому} many {# днів тому} other {# дня тому}}"
+    "sortBy": "Сортувати за",
+    "deleteFailed": "Не вдалося видалити робочий аркуш. Спробуйте ще раз."
   },
   "home": {
     "hero": {
@@ -1933,5 +2182,65 @@
     "inconclusive": "Не вдалося перевірити — спробуйте простішу форму.",
     "verifiedSymbolically": "Перевірено символьно",
     "verifiedNumerically": "Перевірено чисельно"
+  },
+  "commandPalette": {
+    "trigger": "Відкрити палітру команд (Ctrl+K)",
+    "triggerLabel": "Пошук...",
+    "title": "Палітра команд",
+    "description": "Пошук сторінок, дій калькулятора та нещодавніх обчислень",
+    "placeholder": "Пошук сторінок, дій, нещодавнього…",
+    "empty": "Нічого не знайдено.",
+    "groups": {
+      "pages": "Сторінки",
+      "actions": "Дії",
+      "recent": "Нещодавнє"
+    },
+    "actions": {
+      "clear": "Очистити калькулятор",
+      "clearDescription": "Скинути поточний вираз і результат",
+      "modeExact": "Перейти в точний режим",
+      "modeExactDescription": "Обчислювати результати в точній символьній формі",
+      "modeApproximate": "Перейти в наближений режим",
+      "modeApproximateDescription": "Обчислювати результати як десяткові наближення"
+    },
+    "pages": {
+      "gpuLabDescription": "Публічна галерея GPU-симуляцій",
+      "learn": "Навчання",
+      "learnDescription": "Інтерактивне вивчення математики",
+      "practice": "Практика",
+      "practiceDescription": "Розв’язуйте математичні задачі",
+      "problems": "Задачі",
+      "problemsDescription": "Перегляд наборів задач"
+    }
+  },
+  "eigenPanel": {
+    "complexNotice": "Ця матриця має комплексно-спряжені власні значення. Їхні власні вектори комплексні, тому показано лише власні вектори дійсних власних значень, і матрицю A не можна діагоналізувати над дійсними числами.",
+    "invalidCell": "Рядок {row}, стовпець {col}: значення не є числом."
+  },
+  "topicTag": {
+    "removeTag": "Видалити тег «{label}»",
+    "groupLabel": "Теги тем",
+    "labels": {
+      "calculus": "Математичний аналіз",
+      "algebra": "Алгебра",
+      "geometry": "Геометрія",
+      "topology": "Топологія",
+      "number-theory": "Теорія чисел",
+      "combinatorics": "Комбінаторика",
+      "linear-algebra": "Лінійна алгебра",
+      "differential-equations": "Диференціальні рівняння",
+      "complex-analysis": "Комплексний аналіз",
+      "probability": "Теорія ймовірностей",
+      "statistics": "Статистика",
+      "logic": "Логіка",
+      "set-theory": "Теорія множин",
+      "graph-theory": "Теорія графів"
+    }
+  },
+  "theme": {
+    "light": "світла",
+    "dark": "темна",
+    "current": "Поточна тема: {theme}. Натисніть Alt+T, щоб перемкнути тему.",
+    "switchTo": "Перемкнути на тему: {theme} (Alt+T)"
   }
 }

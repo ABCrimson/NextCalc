@@ -26,4 +26,13 @@ test.describe('Worksheet Page', () => {
     // The page renders decorative background elements
     await expect(page.locator('main')).toBeVisible({ timeout: 10000 });
   });
+
+  test('autosave tells a signed-out user that edits are not saved', async ({ page }) => {
+    // Any edit marks the worksheet dirty; the debounced autosave then fails
+    // for a signed-out visitor, and the failure must be visible.
+    await page.getByRole('button', { name: 'Add math cell' }).click({ timeout: 15000 });
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'Sign in to save worksheets.' }),
+    ).toBeVisible({ timeout: 10000 });
+  });
 });

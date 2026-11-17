@@ -6,11 +6,17 @@
  */
 
 import { create } from 'zustand';
-import { devtools, persist } from 'zustand/middleware';
+import { createJSONStorage, devtools, persist } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 import { useShallow } from 'zustand/react/shallow';
 import { DEFAULT_PARAMS, DEFAULT_PRESET, type SimulationKind } from '@/lib/simulation/registry';
 import { generateId } from '@/lib/utils';
+import {
+  worksheetCellSchema,
+  worksheetDocumentSchema,
+  worksheetJsonReplacer,
+  worksheetJsonReviver,
+} from '@/lib/validations/worksheet';
 
 export type { SimulationKind };
 
@@ -168,7 +174,30 @@ interface WorksheetStore {
 
   // Export
   exportAsJSON: () => string;
-  importFromJSON: (json: string) => void;
+  /**
+   * Imports a worksheet file as a new local draft (fork): new document id,
+   * detached from any database row, marked dirty. Returns false (state
+   * untouched) when the JSON is malformed or fails schema validation.
+   */
+  importFromJSON: (json: string) => boolean;
+
+  // Collaboration (remote-origin writes keep the peer's timestamps)
+  /**
+   * Replaces the document with a peer's snapshot. The open database row is
+   * kept only when the snapshot is the same document; otherwise the session
+   * detaches so autosave cannot overwrite an unrelated row. Returns false when
+   * the snapshot fails validation.
+   */
+  applyPeerSnapshot: (snapshot: unknown) => boolean;
+  /**
+   * Merges peer cells last-write-wins on `updatedAt`, writing them verbatim
+   * (remote timestamps preserved, no re-stamping). Invalid cells are skipped.
+   * Returns the ids of the cells that were applied.
+   */
+  applyRemoteCells: (
+    cells: readonly unknown[],
+    meta?: { title?: string; updatedAt?: number },
+  ) => string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -505,33 +534,79 @@ export const useWorksheetStore = create<WorksheetStore>()(
         // Export / Import
         // ---------------------------------------------------------------
         exportAsJSON: () => {
-          return JSON.stringify(get().worksheet, null, 2);
+          return JSON.stringify(get().worksheet, worksheetJsonReplacer, 2);
         },
 
         importFromJSON: (json) => {
+          let parsed: unknown;
           try {
-            const parsed = JSON.parse(json) as WorksheetDocument;
-            const validKinds = new Set<string>(['math', 'text', 'plot', 'simulation']);
-            // Validate structure and cell kinds
-            if (
-              typeof parsed.id === 'string' &&
-              typeof parsed.title === 'string' &&
-              Array.isArray(parsed.cells) &&
-              parsed.cells.every(
-                (cell: unknown) =>
-                  typeof cell === 'object' &&
-                  cell !== null &&
-                  'kind' in cell &&
-                  validKinds.has((cell as { kind: string }).kind),
-              )
-            ) {
-              set((draft) => {
-                draft.worksheet = parsed;
-              });
-            }
+            parsed = JSON.parse(json, worksheetJsonReviver);
           } catch {
-            // Silently ignore invalid JSON; UI should show an error independently
+            return false;
           }
+          const result = worksheetDocumentSchema.safeParse(parsed);
+          if (!result.success) return false;
+          const imported = result.data;
+          const now = Date.now();
+          set((draft) => {
+            // An import is a new local draft: it never reuses the open
+            // worksheet's database row, so autosave creates its own row.
+            draft.worksheet = { ...imported, id: generateId(), updatedAt: now };
+            draft.worksheetId = null;
+            draft.version = 0;
+            draft.visibility = 'PRIVATE';
+            draft.isDirty = true;
+          });
+          return true;
+        },
+
+        applyPeerSnapshot: (snapshot) => {
+          const result = worksheetDocumentSchema.safeParse(snapshot);
+          if (!result.success) return false;
+          const incoming = result.data;
+          set((draft) => {
+            const sameDocument =
+              incoming.id === draft.worksheet.id ||
+              (draft.worksheetId !== null && incoming.id === draft.worksheetId);
+            draft.worksheet = incoming;
+            if (!sameDocument) {
+              draft.worksheetId = null;
+              draft.version = 0;
+              draft.visibility = 'PRIVATE';
+              draft.isDirty = true;
+            }
+          });
+          return true;
+        },
+
+        applyRemoteCells: (cells, meta) => {
+          const applied: string[] = [];
+          set((draft) => {
+            const target = draft.worksheet.cells;
+            for (const raw of cells) {
+              const parsed = worksheetCellSchema.safeParse(raw);
+              if (!parsed.success) continue;
+              const incoming = parsed.data;
+              const idx = target.findIndex((c) => c.id === incoming.id);
+              if (idx === -1) {
+                target.push(incoming);
+              } else if (incoming.updatedAt >= (target[idx]?.updatedAt ?? 0)) {
+                target[idx] = incoming;
+              } else {
+                continue;
+              }
+              applied.push(incoming.id);
+            }
+            const remoteUpdatedAt = meta?.updatedAt ?? 0;
+            if (typeof meta?.title === 'string' && remoteUpdatedAt >= draft.worksheet.updatedAt) {
+              draft.worksheet.title = meta.title;
+            }
+            if (applied.length > 0 || remoteUpdatedAt > draft.worksheet.updatedAt) {
+              draft.worksheet.updatedAt = Math.max(draft.worksheet.updatedAt, remoteUpdatedAt);
+              draft.isDirty = true;
+            }
+          });
+          return applied;
         },
 
         // ---------------------------------------------------------------
@@ -545,7 +620,10 @@ export const useWorksheetStore = create<WorksheetStore>()(
               // it never aliases the source worksheet.
               id: fork ? generateId() : data.worksheetId,
               title: data.title,
-              cells: data.cells,
+              cells: JSON.parse(
+                JSON.stringify(data.cells, worksheetJsonReplacer),
+                worksheetJsonReviver,
+              ) as WorksheetCell[],
               createdAt: Date.now(),
               updatedAt: Date.now(),
             };
@@ -576,6 +654,11 @@ export const useWorksheetStore = create<WorksheetStore>()(
       })),
       {
         name: 'worksheet-storage',
+        // bigint variable bindings are not JSON-serialisable by default
+        storage: createJSONStorage(() => localStorage, {
+          replacer: worksheetJsonReplacer,
+          reviver: worksheetJsonReviver,
+        }),
         // Persist the whole worksheet document
         partialize: (store) => ({
           worksheet: store.worksheet,
@@ -626,6 +709,8 @@ export const useWorksheetActions = () =>
       getVariablesUpTo: s.getVariablesUpTo,
       exportAsJSON: s.exportAsJSON,
       importFromJSON: s.importFromJSON,
+      applyPeerSnapshot: s.applyPeerSnapshot,
+      applyRemoteCells: s.applyRemoteCells,
       hydrate: s.hydrate,
       markClean: s.markClean,
       setVisibility: s.setVisibility,

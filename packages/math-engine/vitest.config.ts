@@ -17,8 +17,9 @@ export default defineConfig({
     // Include test files co-located with source
     include: ['src/**/*.test.ts'],
 
-    // typecheck disabled — causes indefinite hang in Vitest.
-    // Use `pnpm typecheck` (tsc --noEmit) separately instead.
+    // Type errors in tests and benchmarks are caught by `pnpm typecheck`, which also
+    // runs `tsc --noEmit -p tsconfig.test.json`. Vitest's own `typecheck` option is for
+    // `*.test-d.ts` type tests and stays off.
 
     // Coverage configuration
     coverage: {

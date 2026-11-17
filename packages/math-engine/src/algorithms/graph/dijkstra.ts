@@ -134,15 +134,21 @@ export function dijkstra(graph: Graph, source: number, target?: number): PathRes
  * A* search algorithm
  *
  * Informed search using heuristic to guide exploration.
- * Guaranteed to find optimal path if heuristic is admissible (never overestimates).
+ * Guaranteed to find an optimal path if the heuristic is admissible (never
+ * overestimates) and edge weights are non-negative. A vertex is re-expanded
+ * whenever a cheaper path to it is found, so an admissible but inconsistent
+ * heuristic still yields the optimum; with a consistent heuristic every vertex
+ * is expanded at most once.
  *
- * Time Complexity: O(E) in worst case, much better with good heuristic
+ * Time Complexity: O((V + E) log V) with a consistent heuristic; an
+ * inconsistent one can force exponentially many re-expansions in the worst case
  *
  * @param graph - Adjacency list
  * @param source - Start vertex
  * @param target - Goal vertex
  * @param heuristic - Heuristic function h(v) estimating distance to goal
  * @returns Path and distance
+ * @throws {RangeError} If an expanded vertex has an edge with negative weight
  *
  * @example
  * // Grid graph with Manhattan distance heuristic
@@ -162,7 +168,6 @@ export function aStarSearch(
   const distances = new Map<number, number>(); // g(v): actual distance from source
   const fScores = new Map<number, number>(); // f(v) = g(v) + h(v)
   const previous = new Map<number, number | null>();
-  const visited = new Set<number>();
 
   // Initialize
   for (const vertex of graph.keys()) {
@@ -180,7 +185,10 @@ export function aStarSearch(
     const current = pq.extractMin();
     if (!current) break;
 
-    const { vertex } = current;
+    const { vertex, fScore: queuedF } = current;
+
+    // Skip stale queue entries superseded by a cheaper path to the vertex
+    if (queuedF > (fScores.get(vertex) ?? Infinity)) continue;
 
     if (vertex === target) {
       const path = reconstructPath(previous, source, target);
@@ -193,13 +201,14 @@ export function aStarSearch(
       };
     }
 
-    if (visited.has(vertex)) continue;
-    visited.add(vertex);
-
+    // No closed set: a vertex re-enters the queue (is reopened) whenever its
+    // g improves, which keeps the result optimal for inconsistent heuristics.
     const edges = graph.get(vertex) ?? [];
     for (const edge of edges) {
-      if (visited.has(edge.to)) continue;
-
+      if (edge.weight < 0)
+        throw new RangeError(
+          `aStarSearch: negative edge weight ${edge.weight} on ${edge.from} -> ${edge.to}; use bellmanFord`,
+        );
       const newDist = (distances.get(vertex) ?? Infinity) + edge.weight;
       const currentDist = distances.get(edge.to) ?? Infinity;
 
@@ -301,15 +310,19 @@ export function bellmanFord(
 /**
  * Floyd-Warshall algorithm for all-pairs shortest paths
  *
- * Computes shortest paths between all pairs of vertices.
- * Works with negative weights but not negative cycles.
+ * Computes shortest paths between all pairs of vertices. Parallel edges keep
+ * the cheapest weight and the diagonal starts at 0 (a non-negative self-loop
+ * never shortens a path). Negative weights are allowed; a negative cycle is
+ * reported through `hasNegativeCycle` (some `distances[i][i] < 0`), and the
+ * distances and paths through such a cycle are then not shortest paths.
  *
  * Time Complexity: O(V³)
  * Space Complexity: O(V²)
  *
  * @param graph - Adjacency list or adjacency matrix
  * @param numVertices - Number of vertices
- * @returns Distance matrix and next vertex matrix for path reconstruction
+ * @returns Distance matrix, next vertex matrix for path reconstruction, and
+ *   whether the graph contains a negative cycle
  *
  * @example
  * const result = floydWarshall(graph, 4);
@@ -322,6 +335,7 @@ export function floydWarshall(
 ): {
   readonly distances: ReadonlyArray<ReadonlyArray<number>>;
   readonly next: ReadonlyArray<ReadonlyArray<number | null>>;
+  readonly hasNegativeCycle: boolean;
 } {
   // Initialize distance matrix
   const dist: number[][] = Array.from({ length: numVertices }, (_, i) =>
@@ -339,8 +353,10 @@ export function floydWarshall(
     const nextRow = next[from];
     if (distRow && nextRow) {
       for (const edge of edges) {
-        distRow[edge.to] = edge.weight;
-        nextRow[edge.to] = edge.to;
+        if (edge.weight < (distRow[edge.to] ?? Infinity)) {
+          distRow[edge.to] = edge.weight;
+          nextRow[edge.to] = edge.to;
+        }
       }
     }
   }
@@ -365,7 +381,9 @@ export function floydWarshall(
     }
   }
 
-  return { distances: dist, next };
+  const hasNegativeCycle = dist.some((row, i) => (row[i] ?? 0) < 0);
+
+  return { distances: dist, next, hasNegativeCycle };
 }
 
 /**
@@ -374,7 +392,9 @@ export function floydWarshall(
  * @param next - Next vertex matrix from Floyd-Warshall
  * @param source - Start vertex
  * @param target - End vertex
- * @returns Path from source to target
+ * @returns Path from source to target, or an empty array when there is no
+ *   path or the walk does not reach the target within `next.length` steps
+ *   (which happens only on a negative cycle)
  */
 export function reconstructFloydWarshallPath(
   next: ReadonlyArray<ReadonlyArray<number | null>>,
@@ -390,6 +410,8 @@ export function reconstructFloydWarshallPath(
   let current = source;
 
   while (current !== target) {
+    // A simple path has at most next.length vertices; a longer walk is cycling
+    if (path.length > next.length) return [];
     const nextVertex = next[current]?.[target];
     if (nextVertex === null || nextVertex === undefined) break;
     path.push(nextVertex);

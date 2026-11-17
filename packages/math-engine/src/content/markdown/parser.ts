@@ -228,19 +228,16 @@ function buildSectionHierarchy(flatSections: MarkdownSection[]): MarkdownSection
   const stack: MarkdownSection[] = [];
 
   for (const section of flatSections) {
-    // Pop sections from stack that are at same or deeper level
-    const topSection = stack[stack.length - 1];
-    while (stack.length > 0 && topSection && topSection.level >= section.level) {
+    // Pop sections from stack that are at same or deeper level, re-reading the top each time
+    while ((stack.at(-1)?.level ?? 0) >= section.level) {
       stack.pop();
     }
 
-    if (stack.length === 0) {
-      root.push(section);
+    const parent = stack.at(-1);
+    if (parent) {
+      parent.subsections.push(section);
     } else {
-      const parent = stack[stack.length - 1];
-      if (parent) {
-        parent.subsections.push(section);
-      }
+      root.push(section);
     }
 
     stack.push(section);
@@ -262,11 +259,12 @@ function extractTitle(content: string): string | undefined {
  */
 export function generateTOC(sections: MarkdownSection[], maxLevel = 3): TOCEntry[] {
   const toc: TOCEntry[] = [];
+  const ids = assignSectionIds(sections);
 
   function traverse(sections: MarkdownSection[], parentPath = ''): void {
     for (const section of sections) {
       if (section.level <= maxLevel) {
-        const id = slugify(section.heading);
+        const id = ids.get(section) ?? slugify(section.heading);
         const path = parentPath ? `${parentPath}/${id}` : id;
 
         toc.push({
@@ -296,15 +294,43 @@ export interface TOCEntry {
 }
 
 /**
- * Convert heading to URL-friendly slug
+ * Convert heading to a URL-friendly slug. Letters, marks and digits of any script are kept
+ * (NFKD-folded, recomposed to NFC), so non-Latin headings keep a readable id.
+ * Returns '' when nothing slug-worthy remains.
  */
-function slugify(text: string): string {
+export function slugify(text: string): string {
   return text
+    .normalize('NFKD')
     .toLowerCase()
-    .replace(/[^\w\s-]/g, '')
+    .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, '')
+    .normalize('NFC')
+    .trim()
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-')
-    .trim();
+    .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Assign a unique anchor id to every section (pre-order over the whole tree).
+ * Empty slugs become `section`; repeats get `-2`, `-3`, ... suffixes.
+ */
+export function assignSectionIds(sections: MarkdownSection[]): Map<MarkdownSection, string> {
+  const ids = new Map<MarkdownSection, string>();
+  const used = new Set<string>();
+
+  function visit(list: MarkdownSection[]): void {
+    for (const section of list) {
+      const base = slugify(section.heading) || 'section';
+      let id = base;
+      for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
+      used.add(id);
+      ids.set(section, id);
+      visit(section.subsections);
+    }
+  }
+
+  visit(sections);
+  return ids;
 }
 
 /**

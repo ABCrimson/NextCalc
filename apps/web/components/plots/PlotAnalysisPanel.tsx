@@ -9,11 +9,11 @@
  *  - Local minima and maxima (first-derivative sign changes + second-derivative test)
  *  - Inflection points (second-derivative sign changes)
  *  - Vertical asymptotes (where |f(x)| → ∞ with sign change detection)
- *  - Horizontal asymptotes (limits at ±∞ of the viewport)
  *  - Pairwise intersections between multiple functions
  *
- * Uses bisection-based root finding throughout; all work is done inside a
- * single `useMemo` so the panel is reactive to viewport and function changes.
+ * Uses bisection-based root finding throughout (poles are rejected, tangent
+ * roots are detected). All work is done inside a single `useMemo` over a
+ * deferred viewport, so panning stays responsive.
  *
  * @module components/plots/PlotAnalysisPanel
  */
@@ -30,7 +30,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import type { ReactNode } from 'react';
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useId, useMemo, useState } from 'react';
 
 // --------------------------------------------------------------------------
 // Types
@@ -62,9 +62,7 @@ interface FoundPoint {
 }
 
 interface AsymptoteInfo {
-  /** 'vertical' | 'horizontal-left' | 'horizontal-right' */
-  kind: 'vertical' | 'horizontal-left' | 'horizontal-right';
-  /** x value for vertical, y value for horizontal */
+  /** x value of the vertical asymptote */
   value: number;
   label: string;
 }
@@ -93,38 +91,76 @@ interface IntersectionPoint {
 
 const EPSILON = 1e-10;
 
+/** Relative residual a bisection result may carry to count as a genuine zero. */
+const ROOT_RESIDUAL_TOLERANCE = 1e-6;
+
+/** |f(root)| beyond this multiple of the neighbouring samples marks a pole. */
+const POLE_RATIO = 1e3;
+
 /**
  * Bisection root finder.  Finds x in [a, b] such that f(x) ≈ 0.
- * Returns null if f(a) and f(b) do not bracket a root.
+ * Returns null if f(a) and f(b) do not bracket a root, or if the bracket
+ * collapses onto a discontinuity (pole): a genuine zero leaves a residual
+ * |f(x)| that is tiny relative to the end-point magnitudes, a pole does not.
  */
-function bisect(f: (x: number) => number, a: number, b: number, maxIter = 40): number | null {
+export function bisect(
+  f: (x: number) => number,
+  a: number,
+  b: number,
+  maxIter = 40,
+): number | null {
   let fa = f(a);
-  let fb = f(b);
+  const fb0 = f(b);
+  const scale = Math.max(1, Math.abs(fa), Math.abs(fb0));
 
-  if (!Number.isFinite(fa) || !Number.isFinite(fb)) return null;
-  if (fa * fb > 0) return null; // no sign change
+  if (!Number.isFinite(fa) || !Number.isFinite(fb0)) return null;
+  if (fa * fb0 > 0) return null; // no sign change
+
+  const accept = (x: number, fx: number): number | null =>
+    Math.abs(fx) <= ROOT_RESIDUAL_TOLERANCE * scale ? x : null;
 
   for (let i = 0; i < maxIter; i++) {
     const mid = (a + b) / 2;
     const fm = f(mid);
     if (!Number.isFinite(fm)) return null;
-    if (Math.abs(fm) < EPSILON || (b - a) / 2 < EPSILON) return mid;
+    if (Math.abs(fm) < EPSILON || (b - a) / 2 < EPSILON) return accept(mid, fm);
     if (fa * fm < 0) {
       b = mid;
-      fb = fm;
     } else {
       a = mid;
       fa = fm;
     }
+  }
+  const mid = (a + b) / 2;
+  return accept(mid, f(mid));
+}
+
+/**
+ * Minimises |f| over [lo, hi] by ternary search and returns the abscissa.
+ * Used to locate even-multiplicity (tangent) roots that never change sign.
+ */
+function minimiseAbs(f: (x: number) => number, lo: number, hi: number): number {
+  let a = lo;
+  let b = hi;
+  for (let i = 0; i < 80; i++) {
+    const m1 = a + (b - a) / 3;
+    const m2 = b - (b - a) / 3;
+    if (Math.abs(f(m1)) <= Math.abs(f(m2))) b = m2;
+    else a = m1;
   }
   return (a + b) / 2;
 }
 
 /**
  * Finds all roots of f in [xMin, xMax] by scanning with `samples` uniform
- * intervals and applying bisection where sign changes are detected.
+ * intervals. Three kinds of root are reported:
+ *  - sign changes between samples, refined by bisection (poles are rejected);
+ *  - isolated samples where f is exactly 0 (zero plateaus are not roots);
+ *  - tangent roots (even multiplicity, e.g. x^2): a local minimum of |f| over
+ *    three same-sign samples that refines to |f| ≈ 0.
+ * Results are sorted ascending.
  */
-function findRoots(
+export function findRoots(
   f: (x: number) => number,
   xMin: number,
   xMax: number,
@@ -132,29 +168,59 @@ function findRoots(
 ): number[] {
   const roots: number[] = [];
   const step = (xMax - xMin) / samples;
+  const addRoot = (root: number) => {
+    if (!roots.some((r) => Math.abs(r - root) < step * 0.5)) {
+      roots.push(root);
+    }
+  };
+
+  const slack = step * 1e-9;
+  const isFiniteNonzero = (x: number): boolean => {
+    const v = f(x);
+    return Number.isFinite(v) && v !== 0;
+  };
+  // A zero sample is a root only when every in-range neighbouring sample is finite and nonzero;
+  // a zero plateau (for example underflow of exp(-x^2)) is not a list of roots.
+  const isIsolatedZero = (x: number): boolean =>
+    (x - step < xMin - slack || isFiniteNonzero(x - step)) &&
+    (x + step > xMax + slack || isFiniteNonzero(x + step));
+
+  let prev2Y = Number.NaN;
   let prevX = xMin;
   let prevY = f(xMin);
+  if (prevY === 0 && isIsolatedZero(xMin)) addRoot(xMin);
 
   for (let i = 1; i <= samples; i++) {
     const x = xMin + i * step;
     const y = f(x);
 
-    if (Number.isFinite(prevY) && Number.isFinite(y) && prevY * y < 0) {
+    if (y === 0) {
+      if (isIsolatedZero(x)) addRoot(x);
+    } else if (Number.isFinite(prevY) && Number.isFinite(y) && prevY * y < 0) {
       const root = bisect(f, prevX, x);
-      if (root !== null) {
-        // Deduplicate roots that are very close together
-        const isDuplicate = roots.some((r) => Math.abs(r - root) < step * 0.5);
-        if (!isDuplicate) {
-          roots.push(root);
-        }
-      }
+      if (root !== null) addRoot(root);
+    } else if (
+      Number.isFinite(prev2Y) &&
+      Number.isFinite(prevY) &&
+      Number.isFinite(y) &&
+      prev2Y * prevY > 0 &&
+      prevY * y > 0 &&
+      Math.abs(prevY) <= Math.abs(prev2Y) &&
+      Math.abs(prevY) <= Math.abs(y)
+    ) {
+      // |f| has a sampled local minimum with no sign change: look for a tangent root
+      const candidate = minimiseAbs(f, x - 2 * step, x);
+      const fc = f(candidate);
+      const scale = Math.max(Math.abs(prev2Y), Math.abs(y));
+      if (Number.isFinite(fc) && Math.abs(fc) <= 1e-9 * scale) addRoot(candidate);
     }
 
+    prev2Y = prevY;
     prevX = x;
     prevY = y;
   }
 
-  return roots;
+  return roots.sort((p, q) => p - q);
 }
 
 /**
@@ -162,7 +228,7 @@ function findRoots(
  * numerical first derivative (central differences) and classifying via the
  * second derivative.
  */
-function findExtrema(
+export function findExtrema(
   f: (x: number) => number,
   xMin: number,
   xMax: number,
@@ -184,7 +250,13 @@ function findExtrema(
 
     if (Number.isFinite(prevD) && Number.isFinite(d) && prevD * d < 0) {
       const root = bisect(deriv, prevX, x);
-      if (root !== null) {
+      // A pole of f (e.g. x = 0 for 1/x^2) flips the sign of f' without being an
+      // extremum: f(root) dwarfs the neighbouring samples.
+      const fRoot = root === null ? Number.NaN : f(root);
+      const isPole =
+        !Number.isFinite(fRoot) ||
+        Math.abs(fRoot) > POLE_RATIO * Math.max(1, Math.abs(f(prevX)), Math.abs(f(x)));
+      if (root !== null && !isPole) {
         const isDuplicate =
           minima.some((r) => Math.abs(r - root) < step * 0.5) ||
           maxima.some((r) => Math.abs(r - root) < step * 0.5);
@@ -309,50 +381,6 @@ function findVerticalAsymptotes(
 }
 
 /**
- * Detects horizontal asymptotes by sampling the function near the viewport
- * edges. Returns `{ left, right }` as y values (or null if not detectable).
- *
- * Uses the outermost 5% of the viewport on each side to estimate the limit.
- */
-function detectHorizontalAsymptotes(
-  f: (x: number) => number,
-  xMin: number,
-  xMax: number,
-): { left: number | null; right: number | null } {
-  const CHECK_POINTS = 10;
-  const THRESHOLD = 0.05; // convergence tolerance — values within 5% of each other
-
-  // Evaluate near the left edge
-  const leftVals: number[] = [];
-  for (let i = 1; i <= CHECK_POINTS; i++) {
-    const x = xMin + (xMax - xMin) * 0.005 * i;
-    const y = f(x);
-    if (Number.isFinite(y)) leftVals.push(y);
-  }
-
-  // Evaluate near the right edge
-  const rightVals: number[] = [];
-  for (let i = 1; i <= CHECK_POINTS; i++) {
-    const x = xMax - (xMax - xMin) * 0.005 * i;
-    const y = f(x);
-    if (Number.isFinite(y)) rightVals.push(y);
-  }
-
-  const isConverging = (vals: number[]): number | null => {
-    if (vals.length < 3) return null;
-    const last = vals[vals.length - 1]!;
-    const spread = Math.max(...vals) - Math.min(...vals);
-    if (spread < Math.abs(last) * THRESHOLD + 0.01) return last;
-    return null;
-  };
-
-  return {
-    left: isConverging(leftVals),
-    right: isConverging(rightVals),
-  };
-}
-
-/**
  * Formats a number to a compact readable string (5 significant figures,
  * strips trailing zeros).
  */
@@ -371,8 +399,11 @@ function useAnalysis(
   viewport: PlotAnalysisPanelProps['viewport'],
   samples: number,
 ): { fnAnalyses: FunctionAnalysis[]; intersections: IntersectionPoint[] } {
+  // The root/extrema scan is O(samples) per function per viewport; deferring
+  // the viewport keeps pan and zoom gestures off the critical path.
+  const deferredViewport = useDeferredValue(viewport);
   return useMemo(() => {
-    const { xMin, xMax } = viewport;
+    const { xMin, xMax } = deferredViewport;
 
     const fnAnalyses: FunctionAnalysis[] = functions.map(({ fn, label, color }) => {
       const lbl = label ?? 'f(x)';
@@ -414,45 +445,10 @@ function useAnalysis(
 
       // Asymptotes
       const verticalAsymptoteXs = findVerticalAsymptotes(fn, xMin, xMax, samples);
-      const { left: hLeft, right: hRight } = detectHorizontalAsymptotes(fn, xMin, xMax);
-
-      const asymptotes: AsymptoteInfo[] = [];
-      for (const x of verticalAsymptoteXs) {
-        asymptotes.push({
-          kind: 'vertical',
-          value: x,
-          label: `x = ${fmt(x)}`,
-        });
-      }
-      if (hLeft !== null) {
-        asymptotes.push({
-          kind: 'horizontal-left',
-          value: hLeft,
-          label: `y → ${fmt(hLeft)} as x → xMin`,
-        });
-      }
-      if (hRight !== null) {
-        asymptotes.push({
-          kind: 'horizontal-right',
-          value: hRight,
-          label: `y → ${fmt(hRight)} as x → xMax`,
-        });
-      }
-
-      // Deduplicate horizontal asymptotes that converge to the same value
-      const deduplicatedAsymptotes = asymptotes.filter((a, idx, arr) => {
-        if (a.kind === 'horizontal-left' || a.kind === 'horizontal-right') {
-          // Keep only if no earlier horizontal asymptote has the same approximate y value
-          return !arr
-            .slice(0, idx)
-            .some(
-              (b) =>
-                (b.kind === 'horizontal-left' || b.kind === 'horizontal-right') &&
-                Math.abs(b.value - a.value) < 0.05,
-            );
-        }
-        return true;
-      });
+      const asymptotes: AsymptoteInfo[] = verticalAsymptoteXs.map((x) => ({
+        value: x,
+        label: `x = ${fmt(x)}`,
+      }));
 
       return {
         label: lbl,
@@ -462,7 +458,7 @@ function useAnalysis(
         localMinima,
         localMaxima,
         inflectionPoints,
-        asymptotes: deduplicatedAsymptotes,
+        asymptotes,
       };
     });
 
@@ -493,7 +489,7 @@ function useAnalysis(
     }
 
     return { fnAnalyses, intersections };
-  }, [functions, viewport, samples]);
+  }, [functions, deferredViewport, samples]);
 }
 
 // --------------------------------------------------------------------------
@@ -539,8 +535,8 @@ function SectionRow({
           <span className="text-muted-foreground italic">{emptyText}</span>
         ) : (
           <span className="flex flex-wrap gap-1 mt-0.5">
-            {points.map((p) => (
-              <PointBadge key={p.label} label={p.label} color={color} />
+            {points.map((p, index) => (
+              <PointBadge key={`${p.label}-${index}`} label={p.label} color={color} />
             ))}
           </span>
         )}
@@ -550,69 +546,29 @@ function SectionRow({
 }
 
 function AsymptoteRow({ asymptotes, color }: { asymptotes: AsymptoteInfo[]; color: string }) {
-  const verticals = asymptotes.filter((a) => a.kind === 'vertical');
-  const horizontals = asymptotes.filter(
-    (a) => a.kind === 'horizontal-left' || a.kind === 'horizontal-right',
-  );
-
-  if (asymptotes.length === 0) {
-    return (
-      <div className="flex items-start gap-2 text-xs">
-        <span className="mt-0.5 shrink-0" style={{ color }}>
-          <MoveHorizontal className="size-3" />
-        </span>
-        <div className="flex-1 min-w-0">
-          <span className="font-medium text-foreground/80 mr-2">Asymptotes:</span>
-          <span className="text-muted-foreground italic">none detected</span>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-1">
-      {verticals.length > 0 && (
-        <div className="flex items-start gap-2 text-xs">
-          <span className="mt-0.5 shrink-0" style={{ color }}>
-            <MoveHorizontal className="size-3 rotate-90" />
+    <div className="flex items-start gap-2 text-xs">
+      <span className="mt-0.5 shrink-0" style={{ color }}>
+        <MoveHorizontal className="size-3 rotate-90" />
+      </span>
+      <div className="flex-1 min-w-0">
+        <span className="font-medium text-foreground/80 mr-2">Vertical asymptotes:</span>
+        {asymptotes.length === 0 ? (
+          <span className="text-muted-foreground italic">none detected</span>
+        ) : (
+          <span className="flex flex-wrap gap-1 mt-0.5">
+            {asymptotes.map((a, index) => (
+              <span
+                key={`${a.label}-${index}`}
+                className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-mono bg-orange-950/40 border border-orange-500/30 text-orange-200"
+                style={{ borderLeftColor: color, borderLeftWidth: 2 }}
+              >
+                {a.label}
+              </span>
+            ))}
           </span>
-          <div className="flex-1 min-w-0">
-            <span className="font-medium text-foreground/80 mr-2">Vertical:</span>
-            <span className="flex flex-wrap gap-1 mt-0.5">
-              {verticals.map((a) => (
-                <span
-                  key={a.label}
-                  className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-mono bg-orange-950/40 border border-orange-500/30 text-orange-200"
-                  style={{ borderLeftColor: color, borderLeftWidth: 2 }}
-                >
-                  {a.label}
-                </span>
-              ))}
-            </span>
-          </div>
-        </div>
-      )}
-      {horizontals.length > 0 && (
-        <div className="flex items-start gap-2 text-xs">
-          <span className="mt-0.5 shrink-0" style={{ color }}>
-            <MoveHorizontal className="size-3" />
-          </span>
-          <div className="flex-1 min-w-0">
-            <span className="font-medium text-foreground/80 mr-2">Horizontal:</span>
-            <span className="flex flex-wrap gap-1 mt-0.5">
-              {horizontals.map((a) => (
-                <span
-                  key={a.label}
-                  className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-mono bg-sky-950/40 border border-sky-500/30 text-sky-200"
-                  style={{ borderLeftColor: color, borderLeftWidth: 2 }}
-                >
-                  y &approx; {fmt(a.value)}
-                </span>
-              ))}
-            </span>
-          </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
@@ -628,6 +584,7 @@ export function PlotAnalysisPanel({
   className = '',
 }: PlotAnalysisPanelProps) {
   const [isOpen, setIsOpen] = useState(true);
+  const bodyId = useId();
   const { fnAnalyses, intersections } = useAnalysis(functions, viewport, samples);
 
   const hasAnyData =
@@ -664,7 +621,7 @@ export function PlotAnalysisPanel({
           focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
         "
         aria-expanded={isOpen}
-        aria-controls="analysis-panel-body"
+        aria-controls={bodyId}
       >
         <div className="flex items-center gap-2">
           <Crosshair className="size-4 text-cyan-400" />
@@ -685,7 +642,7 @@ export function PlotAnalysisPanel({
       <AnimatePresence initial={false}>
         {isOpen && (
           <m.div
-            id="analysis-panel-body"
+            id={bodyId}
             key="body"
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
@@ -695,9 +652,9 @@ export function PlotAnalysisPanel({
           >
             <div className="px-4 pb-4 space-y-4 border-t border-border/50 pt-3">
               {/* Per-function analysis */}
-              {fnAnalyses.map((analysis) => (
+              {fnAnalyses.map((analysis, fnIndex) => (
                 <section
-                  key={analysis.label}
+                  key={`${analysis.label}-${fnIndex}`}
                   className="space-y-2"
                   aria-label={`Analysis for ${analysis.label}`}
                 >
@@ -795,9 +752,9 @@ export function PlotAnalysisPanel({
                     </p>
                   ) : (
                     <div className="pl-5 flex flex-wrap gap-1.5">
-                      {intersections.map((pt) => (
+                      {intersections.map((pt, index) => (
                         <span
-                          key={`${pt.labels[0]}∩${pt.labels[1]}`}
+                          key={`${pt.labels[0]}∩${pt.labels[1]}-${index}`}
                           className="
                             inline-flex items-center gap-1
                             px-2 py-0.5 rounded-md text-xs font-mono

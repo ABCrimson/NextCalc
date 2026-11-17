@@ -1,29 +1,30 @@
 'use client';
 
 /**
- * Unified GPU-Accelerated Graph Renderer
+ * Unified Graph Renderer (Canvas 2D)
  *
- * Rendering path:
- * 1. WebGPU (preferred):
- *    - Compute shader runs force-directed physics in parallel across all nodes.
- *    - Render pipeline draws anti-aliased circles for nodes and lines for edges.
- * 2. Canvas 2D fallback: full existing implementation, unchanged.
+ * The main canvas draws edges (with arrows, weights and flow dots), nodes,
+ * labels and distances; an overlay canvas draws edge-flow particles and node
+ * ripples. Optional force-directed physics runs on the CPU.
  *
- * Edge flow particles are rendered on a separate overlay canvas in the Canvas 2D
- * path. They are not rendered in WebGPU mode (fallback only) since the overlay
- * canvas sits on top regardless.
+ * Frames are drawn on demand: a frame is requested when anything drawn changes
+ * (props, pan, zoom, hover, drag), and the loop keeps running only while
+ * something moves (physics settling, flow dots on active edges, particles,
+ * ripples). Nothing is drawn while the page is hidden or the graph is scrolled
+ * out of view, and reduced motion turns off flow dots, particles and ripples.
  */
 
 import { Hand, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
-import { AnimatePresence, m } from 'motion/react';
+import { AnimatePresence, m, useReducedMotion } from 'motion/react';
+import { useTranslations } from 'next-intl';
 import {
-  type MouseEvent,
+  type PointerEvent,
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
-  type WheelEvent,
 } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -116,6 +117,8 @@ export type EdgeId = string;
 export interface GraphNode {
   id: NodeId;
   label: string;
+  /** Short text drawn on a line below the node, e.g. the visit order of a traversal. */
+  badge?: string;
   x?: number;
   y?: number;
   vx?: number;
@@ -165,6 +168,10 @@ export interface UnifiedGraphRendererProps {
   className?: string;
   /** Enable/disable edge flow particles and node ripple effects */
   showParticles?: boolean;
+  /** Accessible name of the canvas; defaults to a generic translated label. */
+  ariaLabel?: string;
+  /** Id of an element that describes the current state, e.g. a live step summary. */
+  ariaDescribedBy?: string;
 }
 
 // ============================================================================
@@ -218,277 +225,18 @@ const COLORS = {
 };
 
 // ============================================================================
-// WebGPU detection
+// Physics Simulation
 // ============================================================================
 
-const supportsWebGPU = typeof navigator !== 'undefined' && 'gpu' in navigator;
+/** Below this speed (px per frame) on every node the layout counts as settled. */
+const PHYSICS_REST_SPEED = 0.05;
 
-// ============================================================================
-// WGSL shaders
-// ============================================================================
-
-/**
- * Compute shader: one workgroup invocation per node.
- * Reads positions + velocities, applies charge repulsion + spring attraction,
- * writes back updated positions.
- */
-const PHYSICS_COMPUTE = /* wgsl */ `
-struct Node {
-  x   : f32,
-  y   : f32,
-  vx  : f32,
-  vy  : f32,
-  fx  : f32,  // >= 0 = pinned (fx/fy hold fixed position)
-  fy  : f32,
-  _p0 : f32,
-  _p1 : f32,
-};
-
-struct Edge {
-  src : u32,
-  dst : u32,
-  _p0 : u32,
-  _p1 : u32,
-};
-
-struct Params {
-  nodeCount   : u32,
-  edgeCount   : u32,
-  width       : f32,
-  height      : f32,
-  forceStrength: f32,
-  alpha       : f32,
-  _p0         : u32,
-  _p1         : u32,
-};
-
-@group(0) @binding(0) var<storage, read_write> nodes : array<Node>;
-@group(0) @binding(1) var<storage, read>       edges : array<Edge>;
-@group(0) @binding(2) var<uniform>             params: Params;
-
-@compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) gid : vec3<u32>) {
-  let i = gid.x;
-  if (i >= params.nodeCount) { return; }
-
-  var node = nodes[i];
-
-  // If pinned, snap to fixed position
-  if (node.fx >= 0.0) {
-    node.x  = node.fx;
-    node.y  = node.fy;
-    node.vx = 0.0;
-    node.vy = 0.0;
-    nodes[i] = node;
-    return;
-  }
-
-  var dvx = 0.0;
-  var dvy = 0.0;
-
-  // Charge repulsion
-  for (var j : u32 = 0u; j < params.nodeCount; j++) {
-    if (j == i) { continue; }
-    let other = nodes[j];
-    let dx = other.x - node.x;
-    let dy = other.y - node.y;
-    let dist2 = dx * dx + dy * dy + 0.01;
-    let dist  = sqrt(dist2);
-    let force = (params.forceStrength * 100.0) / dist2;
-    dvx -= (dx / dist) * force * params.alpha;
-    dvy -= (dy / dist) * force * params.alpha;
-  }
-
-  // Spring attraction along edges
-  for (var e : u32 = 0u; e < params.edgeCount; e++) {
-    let edge = edges[e];
-    var other : Node;
-    var sign   = 1.0;
-    if (edge.src == i) {
-      other = nodes[edge.dst];
-    } else if (edge.dst == i) {
-      other = nodes[edge.src];
-      sign  = 1.0;
-    } else {
-      continue;
-    }
-    let dx   = other.x - node.x;
-    let dy   = other.y - node.y;
-    let dist = max(sqrt(dx * dx + dy * dy), 0.01);
-    let targetDist = 100.0;
-    let force = (dist - targetDist) * 0.1 * params.forceStrength;
-    dvx += sign * (dx / dist) * force * params.alpha;
-    dvy += sign * (dy / dist) * force * params.alpha;
-  }
-
-  // Center force
-  dvx += (params.width  / 2.0 - node.x) * 0.01 * params.alpha;
-  dvy += (params.height / 2.0 - node.y) * 0.01 * params.alpha;
-
-  node.vx = (node.vx + dvx) * 0.9;
-  node.vy = (node.vy + dvy) * 0.9;
-  node.x  = clamp(node.x + node.vx, 50.0, params.width  - 50.0);
-  node.y  = clamp(node.y + node.vy, 50.0, params.height - 50.0);
-  nodes[i] = node;
-}
-`;
-
-/**
- * Render pipeline: draws node circles as screen-space quads using instance_index.
- * Anti-aliased circles via SDF in the fragment shader.
- */
-const NODE_RENDER = /* wgsl */ `
-struct Node {
-  x   : f32, y   : f32,
-  vx  : f32, vy  : f32,
-  fx  : f32, fy  : f32,
-  _p0 : f32, _p1 : f32,
-};
-
-struct NodeMeta {
-  r : f32, g : f32, b : f32,  // fill colour
-  radius : f32,
-};
-
-struct Camera {
-  panX    : f32,
-  panY    : f32,
-  zoom    : f32,
-  canvasW : f32,
-  canvasH : f32,
-  _p0     : u32,
-  _p1     : u32,
-  _p2     : u32,
-};
-
-@group(0) @binding(0) var<storage, read> nodes     : array<Node>;
-@group(0) @binding(1) var<storage, read> nodeMetas : array<NodeMeta>;
-@group(0) @binding(2) var<uniform>       camera    : Camera;
-
-struct VOut {
-  @builtin(position) pos    : vec4<f32>,
-  @location(0)       uv     : vec2<f32>,
-  @location(1)       colour : vec3<f32>,
-};
-
-const QUAD = array<vec2<f32>, 6>(
-  vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, -1.0), vec2<f32>(-1.0, 1.0),
-  vec2<f32>( 1.0, -1.0), vec2<f32>(1.0,  1.0), vec2<f32>(-1.0, 1.0),
-);
-
-@vertex
-fn vs_main(
-  @builtin(vertex_index)   vi   : u32,
-  @builtin(instance_index) inst : u32,
-) -> VOut {
-  var out : VOut;
-  let node   = nodes[inst];
-  let meta   = nodeMetas[inst];
-  let radius = meta.radius;
-
-  // World → screen
-  let sx = (node.x * camera.zoom + camera.panX);
-  let sy = (node.y * camera.zoom + camera.panY);
-
-  let local = QUAD[vi] * radius * camera.zoom;
-  let cx = sx + local.x;
-  let cy = sy + local.y;
-
-  let ndcX = (cx / camera.canvasW) * 2.0 - 1.0;
-  let ndcY = 1.0 - (cy / camera.canvasH) * 2.0;
-
-  out.pos    = vec4<f32>(ndcX, ndcY, 0.0, 1.0);
-  out.uv     = QUAD[vi];
-  out.colour = vec3<f32>(meta.r, meta.g, meta.b);
-  return out;
-}
-
-@fragment
-fn fs_main(@location(0) uv : vec2<f32>, @location(1) colour : vec3<f32>) -> @location(0) vec4<f32> {
-  let dist = length(uv);
-  if (dist > 1.0) { discard; }
-  // Anti-aliased edge
-  let alpha = 1.0 - smoothstep(0.88, 1.0, dist);
-  return vec4<f32>(colour, alpha);
-}
-`;
-
-/**
- * Compute shader: advances particle positions along edges on the GPU.
- * Each invocation updates one particle's t (progress) and direction
- * based on speed, direction, and whether the edge is directed.
- */
-const PARTICLE_COMPUTE = /* wgsl */ `
-struct ParticleParams {
-  particleCount : u32,
-  dt            : f32,
-  _pad0         : u32,
-  _pad1         : u32,
-}
-
-struct Particle {
-  edgeIdx   : u32,    // which edge
-  t         : f32,    // position [0,1]
-  speed     : f32,    // travel speed
-  direction : f32,    // 1.0 or -1.0
-  opacity   : f32,
-  radius    : f32,
-  isDirected: u32,    // 1 = directed edge, 0 = undirected
-  _pad      : u32,
-}
-
-@group(0) @binding(0) var<uniform>            params    : ParticleParams;
-@group(0) @binding(1) var<storage, read_write> particles : array<Particle>;
-
-@compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) gid : vec3<u32>) {
-  let idx = gid.x;
-  if (idx >= params.particleCount) { return; }
-
-  var p = particles[idx];
-  p.t += p.speed * params.dt * p.direction;
-
-  // Wrap/bounce
-  if (p.direction > 0.0 && p.t >= 1.0) {
-    if (p.isDirected == 1u) {
-      p.t = 0.0;
-    } else {
-      p.t = 1.0;
-      p.direction = -1.0;
-    }
-  } else if (p.direction < 0.0 && p.t <= 0.0) {
-    p.t = 0.0;
-    p.direction = 1.0;
-  }
-
-  particles[idx] = p;
-}
-`;
-
-interface GPUResources {
-  device: GPUDevice;
-  context: GPUCanvasContext;
-  computePipeline: GPUComputePipeline;
-  nodePipeline: GPURenderPipeline;
-  nodeBuffer: GPUBuffer; // Node structs (position, vel, fixed)
-  edgeBuffer: GPUBuffer; // Edge structs (src, dst)
-  nodeMetaBuffer: GPUBuffer; // Per-node colour + radius
-  cameraBuffer: GPUBuffer;
-  computeParamBuffer: GPUBuffer;
-  maxNodes: number;
-  maxEdges: number;
-  // Particle compute resources (optional — created after physics pipeline)
-  particleComputePipeline?: GPUComputePipeline;
-  particleBuffer?: GPUBuffer; // Storage buffer: array<Particle>
-  particleParamBuffer?: GPUBuffer; // Uniform buffer: ParticleParams
-  particleStagingBuffer?: GPUBuffer; // MAP_READ buffer for readback
-}
-
-// ============================================================================
-// Physics Simulation (CPU fallback)
-// ============================================================================
-
-function applyForces(nodes: GraphNode[], edges: GraphEdge[], config: Required<GraphConfig>): void {
+/** Advances the force layout one step and returns the fastest node's speed. */
+function applyForces(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  config: Required<GraphConfig>,
+): number {
   const { forceStrength, width, height } = config;
   const alpha = 0.3;
 
@@ -534,6 +282,7 @@ function applyForces(nodes: GraphNode[], edges: GraphEdge[], config: Required<Gr
     node.vy = (node.vy ?? 0) + dy * 0.01 * alpha;
   }
 
+  let maxSpeed = 0;
   for (const node of nodes) {
     if (node.fx !== undefined && node.fy !== undefined) {
       node.x = node.fx;
@@ -546,14 +295,9 @@ function applyForces(nodes: GraphNode[], edges: GraphEdge[], config: Required<Gr
     }
     node.vx = (node.vx ?? 0) * 0.9;
     node.vy = (node.vy ?? 0) * 0.9;
+    maxSpeed = Math.max(maxSpeed, Math.hypot(node.vx, node.vy));
   }
-}
-
-// Parse an rgba(r g b a) string → [r,g,b] normalised 0–1
-function parseRGBA(s: string): [number, number, number] {
-  const m = s.match(/[\d.]+/g);
-  if (!m || m.length < 3) return [0.5, 0.5, 0.5];
-  return [Number(m[0]) / 255, Number(m[1]) / 255, Number(m[2]) / 255];
+  return maxSpeed;
 }
 
 // ============================================================================
@@ -568,31 +312,37 @@ export function UnifiedGraphRenderer({
   onNodeClick,
   className,
   showParticles = true,
+  ariaLabel,
+  ariaDescribedBy,
 }: UnifiedGraphRendererProps) {
+  const t = useTranslations('algorithms.graphView');
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const particleCanvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  /** Pending requestAnimationFrame id; undefined when no frame is scheduled. */
   const animationFrameRef = useRef<number | undefined>(undefined);
-  const gpuRef = useRef<GPUResources | null>(null);
-  const webgpuActiveRef = useRef(false);
+  /** Timestamp of the previous frame of the running loop; null when the loop is idle. */
+  const lastFrameTimeRef = useRef<number | null>(null);
+  /** False while the graph is scrolled out of the viewport. */
+  const inViewRef = useRef(true);
   const particleStateRef = useRef<ParticleSystemState>({ particles: [], ripples: [] });
-  const lastParticleTimeRef = useRef<number>(0);
   // Track previous edge states to detect transitions
   const prevEdgeStatesRef = useRef<Map<string, GraphEdge['state']>>(new Map());
   const prevNodeStatesRef = useRef<Map<string, GraphNode['state']>>(new Map());
-  /** Prevents overlapping GPU staging buffer map operations */
-  const particleMappingRef = useRef(false);
-  /** Generation counter incremented when particle array is mutated (spawn/despawn) */
-  const particleGenRef = useRef(0);
 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [draggedNode, setDraggedNode] = useState<NodeId | null>(null);
+  // A press on a node that never travels past the tap slop is a click, not a drag.
+  const nodePressRef = useRef<{ x: number; y: number } | null>(null);
+  const nodeDragMovedRef = useRef(false);
   const [hoveredNode, setHoveredNode] = useState<NodeId | null>(null);
   const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
-  const [renderMode, setRenderMode] = useState<'webgpu' | 'canvas2d' | 'detecting'>('detecting');
+  const prefersReducedMotion = useReducedMotion() ?? false;
+  /** Flow particles and ripples are decoration: off when disabled or under reduced motion. */
+  const particlesEnabled = showParticles && !prefersReducedMotion;
 
   const fullConfig: Required<GraphConfig> = useMemo(
     () => ({
@@ -620,7 +370,7 @@ export function UnifiedGraphRenderer({
   }, [nodes, fullConfig.width, fullConfig.height]);
 
   // -------------------------------------------------------------------------
-  // Canvas 2D render (fallback – identical to original)
+  // Canvas 2D render
   // -------------------------------------------------------------------------
   const render2D = useCallback(() => {
     const canvas = canvasRef.current;
@@ -629,6 +379,9 @@ export function UnifiedGraphRenderer({
     if (!ctx) return;
 
     const { width, height, nodeRadius, showLabels, showEdgeWeights, showArrows } = fullConfig;
+    // Resizing the canvas resets its transform; draw in CSS pixels at device resolution.
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
     ctx.save();
     ctx.translate(pan.x, pan.y);
@@ -743,10 +496,18 @@ export function UnifiedGraphRenderer({
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(node.label, x, y);
+        // Secondary lines stack below the node; fillText does not break lines.
+        let lineY = y + radius + 12;
+        if (node.badge !== undefined) {
+          ctx.font = 'bold 11px Inter, sans-serif';
+          ctx.fillStyle = COLORS.label.text;
+          ctx.fillText(node.badge, x, lineY);
+          lineY += 13;
+        }
         if (node.distance !== undefined) {
           ctx.font = '10px Inter, sans-serif';
           ctx.fillStyle = COLORS.label.text;
-          ctx.fillText(`d:${node.distance.toFixed(1)}`, x, y + radius + 12);
+          ctx.fillText(`d:${node.distance.toFixed(1)}`, x, lineY);
         }
       }
     }
@@ -754,299 +515,11 @@ export function UnifiedGraphRenderer({
   }, [initializedNodes, edges, fullConfig, zoom, pan, hoveredNode]);
 
   // -------------------------------------------------------------------------
-  // WebGPU draw (physics on GPU + node circles rendered)
-  // -------------------------------------------------------------------------
-  const renderWebGPU = useCallback(() => {
-    const gpu = gpuRef.current;
-    const canvas = canvasRef.current;
-    if (!gpu || !canvas || initializedNodes.length === 0) return;
-
-    const { width, height, nodeRadius, forceStrength, enablePhysics } = fullConfig;
-
-    // Pack node data into Float32Array: [x, y, vx, vy, fx, fy, _p0, _p1] * N
-    const nodeF32 = new Float32Array(initializedNodes.length * 8);
-    for (let i = 0; i < initializedNodes.length; i++) {
-      const n = initializedNodes[i]!;
-      const base = i * 8;
-      nodeF32[base + 0] = n.x ?? 0;
-      nodeF32[base + 1] = n.y ?? 0;
-      nodeF32[base + 2] = n.vx ?? 0;
-      nodeF32[base + 3] = n.vy ?? 0;
-      // fx/fy: -1 means "not pinned"; >=0 means pinned
-      nodeF32[base + 4] = n.fx !== undefined ? n.fx : -1;
-      nodeF32[base + 5] = n.fy !== undefined ? n.fy : -1;
-      nodeF32[base + 6] = 0;
-      nodeF32[base + 7] = 0;
-    }
-
-    // Pack edge data: [src_u32, dst_u32, 0, 0] * E
-    const nodeIndexMap = new Map(initializedNodes.map((n, i) => [n.id, i]));
-    const edgeU32 = new Uint32Array(Math.max(edges.length, 1) * 4);
-    for (let i = 0; i < edges.length; i++) {
-      edgeU32[i * 4 + 0] = nodeIndexMap.get(edges[i]!.source) ?? 0;
-      edgeU32[i * 4 + 1] = nodeIndexMap.get(edges[i]!.target) ?? 0;
-    }
-
-    // Node meta: [r, g, b, radius] * N
-    const metaF32 = new Float32Array(initializedNodes.length * 4);
-    for (let i = 0; i < initializedNodes.length; i++) {
-      const state = initializedNodes[i]!.state ?? 'unvisited';
-      const [r, g, b] = parseRGBA(COLORS.node[state].fill);
-      metaF32[i * 4 + 0] = r;
-      metaF32[i * 4 + 1] = g;
-      metaF32[i * 4 + 2] = b;
-      metaF32[i * 4 + 3] = nodeRadius;
-    }
-
-    // Upload to GPU
-    if (nodeF32.byteLength <= gpu.nodeBuffer.size) {
-      gpu.device.queue.writeBuffer(gpu.nodeBuffer, 0, nodeF32);
-    }
-    if (edgeU32.byteLength <= gpu.edgeBuffer.size) {
-      gpu.device.queue.writeBuffer(gpu.edgeBuffer, 0, edgeU32);
-    }
-    if (metaF32.byteLength <= gpu.nodeMetaBuffer.size) {
-      gpu.device.queue.writeBuffer(gpu.nodeMetaBuffer, 0, metaF32);
-    }
-
-    // Camera buffer
-    const camF32 = new Float32Array(8);
-    camF32[0] = pan.x;
-    camF32[1] = pan.y;
-    camF32[2] = zoom;
-    camF32[3] = width;
-    camF32[4] = height;
-    gpu.device.queue.writeBuffer(gpu.cameraBuffer, 0, camF32);
-
-    // Compute params
-    const paramF32 = new Float32Array(8);
-    const paramU32 = new Uint32Array(paramF32.buffer);
-    paramU32[0] = initializedNodes.length;
-    paramU32[1] = edges.length;
-    paramF32[2] = width;
-    paramF32[3] = height;
-    paramF32[4] = forceStrength;
-    paramF32[5] = 0.3;
-    gpu.device.queue.writeBuffer(gpu.computeParamBuffer, 0, paramF32);
-
-    const encoder = gpu.device.createCommandEncoder();
-
-    // Physics compute pass
-    if (enablePhysics && !draggedNode) {
-      const computeBG = gpu.device.createBindGroup({
-        layout: gpu.computePipeline.getBindGroupLayout(0),
-        entries: [
-          { binding: 0, resource: { buffer: gpu.nodeBuffer } },
-          { binding: 1, resource: { buffer: gpu.edgeBuffer } },
-          { binding: 2, resource: { buffer: gpu.computeParamBuffer } },
-        ],
-      });
-      const computePass = encoder.beginComputePass();
-      computePass.setPipeline(gpu.computePipeline);
-      computePass.setBindGroup(0, computeBG);
-      computePass.dispatchWorkgroups(Math.ceil(initializedNodes.length / 64));
-      computePass.end();
-    }
-
-    // Render nodes
-    const renderBG = gpu.device.createBindGroup({
-      layout: gpu.nodePipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: gpu.nodeBuffer } },
-        { binding: 1, resource: { buffer: gpu.nodeMetaBuffer } },
-        { binding: 2, resource: { buffer: gpu.cameraBuffer } },
-      ],
-    });
-
-    const texture = gpu.context.getCurrentTexture();
-    const renderPass = encoder.beginRenderPass({
-      colorAttachments: [
-        {
-          view: texture.createView(),
-          clearValue: { r: 0, g: 0, b: 0, a: 0 },
-          loadOp: 'clear',
-          storeOp: 'store',
-        },
-      ],
-    });
-    renderPass.setPipeline(gpu.nodePipeline);
-    renderPass.setBindGroup(0, renderBG);
-    renderPass.draw(6, initializedNodes.length);
-    renderPass.end();
-
-    gpu.device.queue.submit([encoder.finish()]);
-  }, [initializedNodes, edges, fullConfig, zoom, pan, draggedNode]);
-
-  // -------------------------------------------------------------------------
-  // WebGPU initialisation
-  // -------------------------------------------------------------------------
-  // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only WebGPU device/pipeline init; `nodes.length`/`edges.length` are read once to size the GPU node/edge buffers (capped at 256/1024). Re-running on graph change would destroy and rebuild the GPU device/pipelines — the render loop re-uploads node/edge data each frame via writeBuffer.
-  useEffect(() => {
-    if (!supportsWebGPU) {
-      setRenderMode('canvas2d');
-      return;
-    }
-    let cancelled = false;
-
-    (async () => {
-      try {
-        const adapter = await navigator.gpu.requestAdapter();
-        if (!adapter || cancelled) {
-          setRenderMode('canvas2d');
-          return;
-        }
-        const device = await adapter.requestDevice();
-        if (cancelled) {
-          device.destroy();
-          return;
-        }
-        const canvas = canvasRef.current;
-        if (!canvas) {
-          device.destroy();
-          setRenderMode('canvas2d');
-          return;
-        }
-        const context = canvas.getContext('webgpu') as GPUCanvasContext | null;
-        if (!context) {
-          device.destroy();
-          setRenderMode('canvas2d');
-          return;
-        }
-
-        const format = navigator.gpu.getPreferredCanvasFormat();
-        context.configure({ device, format, alphaMode: 'premultiplied' });
-
-        // Compute pipeline
-        const computeModule = device.createShaderModule({ code: PHYSICS_COMPUTE });
-        const computePipeline = await device.createComputePipelineAsync({
-          layout: 'auto',
-          compute: { module: computeModule, entryPoint: 'main' },
-        });
-
-        // Render pipeline
-        const renderModule = device.createShaderModule({ code: NODE_RENDER });
-        const nodePipeline = await device.createRenderPipelineAsync({
-          layout: 'auto',
-          vertex: { module: renderModule, entryPoint: 'vs_main' },
-          fragment: {
-            module: renderModule,
-            entryPoint: 'fs_main',
-            targets: [
-              {
-                format,
-                blend: {
-                  color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
-                  alpha: { srcFactor: 'one', dstFactor: 'zero' },
-                },
-              },
-            ],
-          },
-          primitive: { topology: 'triangle-list' },
-        });
-
-        const maxNodes = Math.max(nodes.length, 256);
-        const maxEdges = Math.max(edges.length, 1024);
-
-        const nodeBuffer = device.createBuffer({
-          size: maxNodes * 32,
-          usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-        });
-        const edgeBuffer = device.createBuffer({
-          size: maxEdges * 16,
-          usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-        });
-        const nodeMetaBuffer = device.createBuffer({
-          size: maxNodes * 16,
-          usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-        });
-        const cameraBuffer = device.createBuffer({
-          size: 32,
-          usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-        });
-        const computeParamBuffer = device.createBuffer({
-          size: 32,
-          usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-        });
-
-        // Particle compute pipeline and buffers
-        // 8 f32/u32 per particle struct = 32 bytes per particle
-        const particleByteStride = 32;
-        const particleModule = device.createShaderModule({ code: PARTICLE_COMPUTE });
-        const particleComputePipeline = await device.createComputePipelineAsync({
-          layout: 'auto',
-          compute: { module: particleModule, entryPoint: 'main' },
-        });
-        const particleBuffer = device.createBuffer({
-          size: RENDERER_MAX_PARTICLES * particleByteStride,
-          usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
-        });
-        const particleParamBuffer = device.createBuffer({
-          size: 16,
-          usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-        });
-        const particleStagingBuffer = device.createBuffer({
-          size: RENDERER_MAX_PARTICLES * particleByteStride,
-          usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
-        });
-
-        gpuRef.current = {
-          device,
-          context,
-          computePipeline,
-          nodePipeline,
-          nodeBuffer,
-          edgeBuffer,
-          nodeMetaBuffer,
-          cameraBuffer,
-          computeParamBuffer,
-          maxNodes,
-          maxEdges,
-          particleComputePipeline,
-          particleBuffer,
-          particleParamBuffer,
-          particleStagingBuffer,
-        };
-
-        void device.lost.then((info) => {
-          if (info.reason !== 'destroyed') {
-            gpuRef.current = null;
-            webgpuActiveRef.current = false;
-            setRenderMode('canvas2d');
-          }
-        });
-
-        webgpuActiveRef.current = true;
-        setRenderMode('webgpu');
-      } catch {
-        setRenderMode('canvas2d');
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      const gpu = gpuRef.current;
-      if (gpu) {
-        gpu.nodeBuffer.destroy();
-        gpu.edgeBuffer.destroy();
-        gpu.nodeMetaBuffer.destroy();
-        gpu.cameraBuffer.destroy();
-        gpu.computeParamBuffer.destroy();
-        gpu.particleBuffer?.destroy();
-        gpu.particleParamBuffer?.destroy();
-        gpu.particleStagingBuffer?.destroy();
-        gpu.device.destroy();
-        gpuRef.current = null;
-      }
-      webgpuActiveRef.current = false;
-    };
-  }, []);
-
-  // -------------------------------------------------------------------------
   // Particle system: sync state from edge/node states each frame
   // -------------------------------------------------------------------------
   const updateParticles = useCallback(
-    (deltaTime: number, useGpu: boolean) => {
-      if (!showParticles) {
+    (deltaTime: number) => {
+      if (!particlesEnabled) {
         particleStateRef.current.particles = [];
         particleStateRef.current.ripples = [];
         prevEdgeStatesRef.current.clear();
@@ -1088,7 +561,6 @@ export function UnifiedGraphRenderer({
               direction: isDirected ? 1 : Math.random() > 0.5 ? 1 : -1,
               trail: [],
             });
-            particleGenRef.current++;
           }
 
           // Detect transition to active: newly became current/path
@@ -1104,11 +576,7 @@ export function UnifiedGraphRenderer({
       }
 
       // Remove particles on edges that are no longer active
-      const prevLen = state.particles.length;
       state.particles = state.particles.filter((p) => activeEdgeIndices.has(p.edgeIndex));
-      if (state.particles.length !== prevLen) {
-        particleGenRef.current++;
-      }
 
       // Detect newly activated nodes → spawn ripples
       for (const node of initializedNodes) {
@@ -1139,9 +607,7 @@ export function UnifiedGraphRenderer({
         return r.opacity > 0 && r.radius < r.maxRadius;
       });
 
-      // Advance particle positions — CPU fallback path.
-      // When useGpu is true, the GPU compute shader handles position advancement
-      // via gpuAdvanceParticles; we only do trail tracking here.
+      // Advance particle positions and trails
       const nodeMap = new Map(initializedNodes.map((n) => [n.id, n]));
       for (const particle of state.particles) {
         const edge = edges[particle.edgeIndex];
@@ -1150,140 +616,27 @@ export function UnifiedGraphRenderer({
         const to = nodeMap.get(edge.target);
         if (!from || !to) continue;
 
-        if (!useGpu) {
-          // CPU position advancement (skipped when GPU handles it)
-          particle.t += particle.speed * dt * particle.direction;
+        particle.t += particle.speed * dt * particle.direction;
 
-          if (particle.direction === 1 && particle.t >= 1) {
-            if (edge.directed) {
-              particle.t = 0;
-            } else {
-              particle.t = 1;
-              particle.direction = -1;
-            }
-          } else if (particle.direction === -1 && particle.t <= 0) {
+        if (particle.direction === 1 && particle.t >= 1) {
+          if (edge.directed) {
             particle.t = 0;
-            particle.direction = 1;
+          } else {
+            particle.t = 1;
+            particle.direction = -1;
           }
+        } else if (particle.direction === -1 && particle.t <= 0) {
+          particle.t = 0;
+          particle.direction = 1;
         }
 
-        // Trail tracking always runs on CPU regardless of GPU mode
         particle.trail.push(particle.t);
         if (particle.trail.length > RENDERER_TRAIL_LENGTH) {
           particle.trail.shift();
         }
       }
-
-      lastParticleTimeRef.current += deltaTime;
     },
-    [showParticles, edges, initializedNodes, fullConfig.nodeRadius],
-  );
-
-  // -------------------------------------------------------------------------
-  // GPU particle advancement: dispatches PARTICLE_COMPUTE shader and reads
-  // back updated t/direction values into CPU particle state.
-  // -------------------------------------------------------------------------
-  const gpuAdvanceParticles = useCallback(
-    (deltaTime: number) => {
-      const gpu = gpuRef.current;
-      if (
-        !gpu?.particleComputePipeline ||
-        !gpu.particleBuffer ||
-        !gpu.particleParamBuffer ||
-        !gpu.particleStagingBuffer
-      ) {
-        return;
-      }
-
-      const pState = particleStateRef.current;
-      const count = pState.particles.length;
-      if (count === 0) return;
-
-      // Skip entire dispatch+copy+readback if a previous mapAsync is still pending.
-      // Writing to the staging buffer while it's mapped/pending-map is a WebGPU
-      // spec violation. We'll catch the next frame instead.
-      if (particleMappingRef.current) return;
-
-      // Pack CPU particle state into the GPU buffer format:
-      // struct Particle { edgeIdx:u32, t:f32, speed:f32, direction:f32,
-      //                   opacity:f32, radius:f32, isDirected:u32, _pad:u32 }
-      const f32 = new Float32Array(count * 8);
-      const u32 = new Uint32Array(f32.buffer);
-      for (let i = 0; i < count; i++) {
-        const p = pState.particles[i]!;
-        const edge = edges[p.edgeIndex];
-        u32[i * 8] = p.edgeIndex;
-        f32[i * 8 + 1] = p.t;
-        f32[i * 8 + 2] = p.speed;
-        f32[i * 8 + 3] = p.direction;
-        f32[i * 8 + 4] = p.opacity;
-        f32[i * 8 + 5] = p.radius;
-        u32[i * 8 + 6] = (edge?.directed ?? false) ? 1 : 0;
-        u32[i * 8 + 7] = 0; // pad
-      }
-      gpu.device.queue.writeBuffer(gpu.particleBuffer, 0, f32);
-
-      // Write particle params uniform: { particleCount:u32, dt:f32, _pad0:u32, _pad1:u32 }
-      const paramData = new ArrayBuffer(16);
-      const pu32 = new Uint32Array(paramData);
-      const pf32 = new Float32Array(paramData);
-      pu32[0] = count;
-      pf32[1] = Math.min(deltaTime, 50); // dt capped same as CPU path
-      pu32[2] = 0;
-      pu32[3] = 0;
-      gpu.device.queue.writeBuffer(gpu.particleParamBuffer, 0, paramData);
-
-      // Dispatch compute shader
-      const encoder = gpu.device.createCommandEncoder();
-      const pass = encoder.beginComputePass();
-      pass.setPipeline(gpu.particleComputePipeline);
-      const bg = gpu.device.createBindGroup({
-        layout: gpu.particleComputePipeline.getBindGroupLayout(0),
-        entries: [
-          { binding: 0, resource: { buffer: gpu.particleParamBuffer } },
-          { binding: 1, resource: { buffer: gpu.particleBuffer } },
-        ],
-      });
-      pass.setBindGroup(0, bg);
-      pass.dispatchWorkgroups(Math.ceil(count / 64));
-      pass.end();
-
-      // Copy results to staging buffer for readback
-      encoder.copyBufferToBuffer(gpu.particleBuffer, 0, gpu.particleStagingBuffer, 0, count * 32);
-      gpu.device.queue.submit([encoder.finish()]);
-
-      // Async readback — flag set before mapAsync, cleared on resolve/reject
-      particleMappingRef.current = true;
-      const capturedCount = count;
-      const capturedGen = particleGenRef.current;
-      const stagingBuf = gpu.particleStagingBuffer;
-      // GPUMapMode.READ = 1 — use numeric literal for SSR safety
-      stagingBuf
-        .mapAsync(1)
-        .then(() => {
-          const mapped = stagingBuf.getMappedRange();
-          const result = new Float32Array(mapped.slice(0) as ArrayBuffer);
-          stagingBuf.unmap();
-          particleMappingRef.current = false;
-
-          // Only apply readback if the particle array hasn't been mutated
-          // (spawning/despawning) since we dispatched — indices would be stale
-          if (particleGenRef.current !== capturedGen) return;
-
-          const particles = particleStateRef.current.particles;
-          const readCount = Math.min(particles.length, capturedCount);
-          for (let i = 0; i < readCount; i++) {
-            const particle = particles[i]!;
-            particle.t = result[i * 8 + 1]!;
-            const dir = result[i * 8 + 3]!;
-            particle.direction = dir > 0 ? 1 : -1;
-          }
-        })
-        .catch(() => {
-          particleMappingRef.current = false;
-        });
-    },
-    [edges],
+    [particlesEnabled, edges, initializedNodes, fullConfig.nodeRadius],
   );
 
   // -------------------------------------------------------------------------
@@ -1303,7 +656,7 @@ export function UnifiedGraphRenderer({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
 
-    if (!showParticles) return;
+    if (!particlesEnabled) return;
 
     const state = particleStateRef.current;
     const nodeMap = new Map(initializedNodes.map((n) => [n.id, n]));
@@ -1365,63 +718,110 @@ export function UnifiedGraphRenderer({
     }
 
     ctx.restore();
-  }, [showParticles, edges, initializedNodes, pan, zoom]);
+  }, [particlesEnabled, edges, initializedNodes, pan, zoom]);
 
   // -------------------------------------------------------------------------
-  // Animation loop
+  // On-demand frame loop
   // -------------------------------------------------------------------------
-  useEffect(() => {
-    let lastTime = performance.now();
 
-    const animate = (currentTime: number) => {
-      const deltaTime = currentTime - lastTime;
-      lastTime = currentTime;
-
-      if (!webgpuActiveRef.current) {
-        if (fullConfig.enablePhysics && !draggedNode) {
-          applyForces(initializedNodes, edges, fullConfig);
-        }
-        render2D();
+  /** Draws one frame; returns true while something is still moving. */
+  const drawFrame = useEffectEvent((deltaTime: number): boolean => {
+    let physicsLive = false;
+    if (fullConfig.enablePhysics) {
+      if (draggedNode) {
+        physicsLive = true;
       } else {
-        renderWebGPU();
+        physicsLive = applyForces(initializedNodes, edges, fullConfig) > PHYSICS_REST_SPEED;
       }
+    }
+    render2D();
 
+    let flowLive = false;
+    if (!prefersReducedMotion) {
       for (const edge of edges) {
         if (edge.state === 'current' || edge.state === 'path') {
           edge.flow = ((edge.flow ?? 0) + deltaTime * 0.001) % 1;
+          flowLive = true;
         }
       }
+    }
 
-      // Update and render particles.
-      // When WebGPU is active with a particle compute pipeline, the position
-      // advancement (t, direction) is offloaded to the GPU compute shader.
-      // CPU still handles spawning, despawning, ripples, and trail tracking.
-      const gpuParticleActive =
-        webgpuActiveRef.current && !!gpuRef.current?.particleComputePipeline;
-      updateParticles(deltaTime, gpuParticleActive);
-      if (gpuParticleActive) {
-        gpuAdvanceParticles(deltaTime);
-      }
-      renderParticles();
+    updateParticles(deltaTime);
+    renderParticles();
+    const { particles, ripples } = particleStateRef.current;
+    return physicsLive || flowLive || particles.length > 0 || ripples.length > 0;
+  });
 
-      animationFrameRef.current = requestAnimationFrame(animate);
-    };
+  const isDrawable = () => inViewRef.current && document.visibilityState !== 'hidden';
 
-    animationFrameRef.current = requestAnimationFrame(animate);
-    return () => {
-      if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-    };
+  const runFrame = useEffectEvent((time: number) => {
+    animationFrameRef.current = undefined;
+    if (!isDrawable()) {
+      lastFrameTimeRef.current = null;
+      return;
+    }
+    const last = lastFrameTimeRef.current;
+    // The first frame after idle advances animations by one nominal 60 Hz frame.
+    const deltaTime = last === null ? 1000 / 60 : time - last;
+    lastFrameTimeRef.current = time;
+    if (drawFrame(deltaTime)) {
+      animationFrameRef.current = requestAnimationFrame((t) => runFrame(t));
+    } else {
+      lastFrameTimeRef.current = null;
+    }
+  });
+
+  /** Requests a frame unless one is pending or the graph cannot be seen. */
+  const requestDraw = useEffectEvent(() => {
+    if (animationFrameRef.current !== undefined || !isDrawable()) return;
+    animationFrameRef.current = requestAnimationFrame((t) => runFrame(t));
+  });
+
+  // Redraw whenever anything that is drawn changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the dependencies are the triggers for a redraw; `requestDraw` reads their latest values itself.
+  useEffect(() => {
+    requestDraw();
   }, [
-    render2D,
-    renderWebGPU,
-    fullConfig,
     initializedNodes,
     edges,
+    fullConfig,
+    pan,
+    zoom,
+    hoveredNode,
     draggedNode,
-    updateParticles,
-    gpuAdvanceParticles,
-    renderParticles,
+    particlesEnabled,
+    prefersReducedMotion,
   ]);
+
+  // Pause while the page is hidden or the graph is scrolled out of view.
+  useEffect(() => {
+    const container = containerRef.current;
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') requestDraw();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    let observer: IntersectionObserver | undefined;
+    if (container && typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver((entries) => {
+        const entry = entries.at(-1);
+        if (!entry) return;
+        inViewRef.current = entry.isIntersecting;
+        if (entry.isIntersecting) requestDraw();
+      });
+      observer.observe(container);
+    }
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      observer?.disconnect();
+      if (animationFrameRef.current !== undefined) {
+        cancelAnimationFrame(animationFrameRef.current);
+        animationFrameRef.current = undefined;
+      }
+      lastFrameTimeRef.current = null;
+    };
+  }, []);
 
   // -------------------------------------------------------------------------
   // Resize observer
@@ -1440,10 +840,6 @@ export function UnifiedGraphRenderer({
           canvas.height = height * dpr;
           canvas.style.width = `${width}px`;
           canvas.style.height = `${height}px`;
-          if (!webgpuActiveRef.current) {
-            const ctx = canvas.getContext('2d');
-            if (ctx) ctx.scale(dpr, dpr);
-          }
         }
         // Also resize the particle overlay canvas
         const pCanvas = particleCanvasRef.current;
@@ -1460,10 +856,10 @@ export function UnifiedGraphRenderer({
   }, []);
 
   // -------------------------------------------------------------------------
-  // Mouse interaction handlers (identical to original)
+  // Mouse interaction handlers
   // -------------------------------------------------------------------------
-  const getMousePos = useCallback(
-    (e: MouseEvent<HTMLCanvasElement>) => {
+  const getPointerPos = useCallback(
+    (e: PointerEvent<HTMLCanvasElement>) => {
       const canvas = canvasRef.current;
       if (!canvas) return { x: 0, y: 0 };
       const rect = canvas.getBoundingClientRect();
@@ -1487,11 +883,15 @@ export function UnifiedGraphRenderer({
     [initializedNodes, fullConfig.nodeRadius],
   );
 
-  const handleMouseDown = useCallback(
-    (e: MouseEvent<HTMLCanvasElement>) => {
-      const pos = getMousePos(e);
+  const handlePointerDown = useCallback(
+    (e: PointerEvent<HTMLCanvasElement>) => {
+      const pos = getPointerPos(e);
       const node = findNodeAtPosition(pos.x, pos.y);
+      // Capture keeps move and up events flowing when the pointer leaves the canvas.
+      e.currentTarget.setPointerCapture(e.pointerId);
       if (node) {
+        nodeDragMovedRef.current = false;
+        nodePressRef.current = { x: e.clientX, y: e.clientY };
         setDraggedNode(node.id);
         node.fx = node.x!;
         node.fy = node.y!;
@@ -1501,13 +901,17 @@ export function UnifiedGraphRenderer({
         setDragStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
       }
     },
-    [getMousePos, findNodeAtPosition, pan, onInteraction],
+    [getPointerPos, findNodeAtPosition, pan, onInteraction],
   );
 
-  const handleMouseMove = useCallback(
-    (e: MouseEvent<HTMLCanvasElement>) => {
-      const pos = getMousePos(e);
+  const handlePointerMove = useCallback(
+    (e: PointerEvent<HTMLCanvasElement>) => {
+      const pos = getPointerPos(e);
       if (draggedNode) {
+        const press = nodePressRef.current;
+        if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 3) {
+          nodeDragMovedRef.current = true;
+        }
         const node = initializedNodes.find((n) => n.id === draggedNode);
         if (node) {
           node.fx = pos.x;
@@ -1522,7 +926,7 @@ export function UnifiedGraphRenderer({
       }
     },
     [
-      getMousePos,
+      getPointerPos,
       draggedNode,
       isDragging,
       dragStart,
@@ -1532,9 +936,12 @@ export function UnifiedGraphRenderer({
     ],
   );
 
-  const handleMouseUp = useCallback(
-    (e: MouseEvent<HTMLCanvasElement>) => {
-      const pos = getMousePos(e);
+  const handlePointerUp = useCallback(
+    (e: PointerEvent<HTMLCanvasElement>) => {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+      const pos = getPointerPos(e);
       if (draggedNode) {
         const node = initializedNodes.find((n) => n.id === draggedNode);
         if (node) {
@@ -1542,8 +949,13 @@ export function UnifiedGraphRenderer({
           delete node.fy;
         }
         onInteraction?.({ type: 'node-drag-end', nodeId: draggedNode, position: pos });
+        if (!nodeDragMovedRef.current && e.type !== 'pointercancel') {
+          onNodeClick?.(draggedNode);
+          onInteraction?.({ type: 'node-click', nodeId: draggedNode, position: pos });
+        }
+        nodePressRef.current = null;
         setDraggedNode(null);
-      } else if (!isDragging) {
+      } else if (!isDragging && e.type !== 'pointercancel') {
         const node = findNodeAtPosition(pos.x, pos.y);
         if (node) {
           onNodeClick?.(node.id);
@@ -1555,7 +967,7 @@ export function UnifiedGraphRenderer({
       setIsDragging(false);
     },
     [
-      getMousePos,
+      getPointerPos,
       draggedNode,
       isDragging,
       initializedNodes,
@@ -1565,11 +977,27 @@ export function UnifiedGraphRenderer({
     ],
   );
 
-  const handleWheel = useCallback((e: WheelEvent<HTMLCanvasElement>) => {
-    e.preventDefault();
-    const delta = e.deltaY > 0 ? 0.9 : 1.1;
-    setZoom((prev) => Math.max(0.1, Math.min(3, prev * delta)));
+  // React registers `wheel` as a passive listener, which ignores preventDefault and lets the
+  // page scroll while the graph zooms. A native non-passive listener can cancel the scroll.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? 0.9 : 1.1;
+      setZoom((prev) => Math.max(0.1, Math.min(3, prev * delta)));
+    };
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', onWheel);
   }, []);
+
+  const selectNode = useCallback(
+    (nodeId: NodeId) => {
+      onNodeClick?.(nodeId);
+      onInteraction?.({ type: 'node-click', nodeId });
+    },
+    [onNodeClick, onInteraction],
+  );
 
   const handleZoomIn = useCallback(() => setZoom((prev) => Math.min(3, prev * 1.2)), []);
   const handleZoomOut = useCallback(() => setZoom((prev) => Math.max(0.1, prev / 1.2)), []);
@@ -1582,15 +1010,35 @@ export function UnifiedGraphRenderer({
     <div ref={containerRef} className={cn('relative size-full', className)}>
       <canvas
         ref={canvasRef}
-        className="size-full cursor-grab active:cursor-grabbing"
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={handleMouseUp}
-        onWheel={handleWheel}
+        className="size-full cursor-grab touch-none active:cursor-grabbing"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onPointerLeave={() => setHoveredNode(null)}
         role="img"
-        aria-label="Interactive graph visualization"
+        aria-label={ariaLabel ?? t('canvasLabel')}
+        aria-describedby={ariaDescribedBy}
       />
+      {/* Keyboard and screen-reader path: the canvas is pointer-only, so every node is also a button. */}
+      <ul className="sr-only" aria-label={t('nodeListLabel')}>
+        {nodes.map((node) => {
+          const state = t(`state.${node.state ?? 'unvisited'}`);
+          return (
+            <li key={node.id}>
+              <button type="button" onClick={() => selectNode(node.id)}>
+                {node.distance !== undefined
+                  ? t('nodeItemDistance', {
+                      label: node.label,
+                      state,
+                      distance: node.distance.toFixed(1),
+                    })
+                  : t('nodeItem', { label: node.label, state })}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
       {/* Particle overlay canvas — pointer-events:none so main canvas interactions still work */}
       <canvas
         ref={particleCanvasRef}
@@ -1599,20 +1047,6 @@ export function UnifiedGraphRenderer({
         className="absolute inset-0 size-full pointer-events-none"
         style={{ mixBlendMode: 'screen' }}
       />
-
-      {/* Render mode badge */}
-      {renderMode !== 'detecting' && (
-        <div
-          className="absolute top-16 right-4 px-2 py-0.5 rounded text-[9px] font-mono pointer-events-none"
-          style={{
-            background: renderMode === 'webgpu' ? 'rgba(16,185,129,0.18)' : 'rgba(99,102,241,0.14)',
-            border: `1px solid ${renderMode === 'webgpu' ? 'rgba(16,185,129,0.4)' : 'rgba(99,102,241,0.3)'}`,
-            color: renderMode === 'webgpu' ? '#10b981' : '#818cf8',
-          }}
-        >
-          {renderMode === 'webgpu' ? 'WebGPU' : 'Canvas 2D'}
-        </div>
-      )}
 
       {/* Controls Overlay */}
       <m.div
@@ -1626,8 +1060,8 @@ export function UnifiedGraphRenderer({
           size="icon"
           onClick={handleZoomIn}
           className="hover:bg-accent transition-smooth"
-          title="Zoom in"
-          aria-label="Zoom in"
+          title={t('zoomIn')}
+          aria-label={t('zoomIn')}
         >
           <ZoomIn className="size-4" />
         </Button>
@@ -1636,8 +1070,8 @@ export function UnifiedGraphRenderer({
           size="icon"
           onClick={handleZoomOut}
           className="hover:bg-accent transition-smooth"
-          title="Zoom out"
-          aria-label="Zoom out"
+          title={t('zoomOut')}
+          aria-label={t('zoomOut')}
         >
           <ZoomOut className="size-4" />
         </Button>
@@ -1646,8 +1080,8 @@ export function UnifiedGraphRenderer({
           size="icon"
           onClick={handleResetView}
           className="hover:bg-accent transition-smooth"
-          title="Reset view"
-          aria-label="Reset view"
+          title={t('resetView')}
+          aria-label={t('resetView')}
         >
           <Maximize2 className="size-4" />
         </Button>
@@ -1675,7 +1109,7 @@ export function UnifiedGraphRenderer({
           >
             <div className="flex items-center gap-2">
               <Hand className="size-4" />
-              <span>Drag to move node • Click to select</span>
+              <span>{t('hint')}</span>
             </div>
           </m.div>
         )}

@@ -129,16 +129,19 @@ model Worksheet {
   shares WorksheetShare[]
 
   @@map("worksheets")
-  @@index([userId])
   @@index([folderId])
   @@index([visibility])
   @@index([createdAt(sort: Desc)])
   @@index([updatedAt(sort: Desc)])
   @@index([deletedAt]) // For soft delete queries
-  @@index([userId, visibility]) // User's worksheets by visibility
-  // Partial indexes (7.4+): optimized for the common case (non-deleted records)
+  @@index([userId, visibility]) // User's worksheets by visibility; also serves userId alone
+  // Partial indexes over non-deleted rows (previewFeatures "partialIndexes")
   @@index([userId, visibility], map: "worksheets_userId_visibility_active_idx", where: { deletedAt: null })
   @@index([createdAt(sort: Desc)], map: "worksheets_createdAt_active_idx", where: { deletedAt: null })
+  // A user's worksheet list, newest edit first
+  @@index([userId, updatedAt(sort: Desc)], map: "worksheets_userId_updatedAt_active_idx", where: { deletedAt: null })
+  // Public gallery: filter by visibility, rank by views then last edit
+  @@index([visibility, views(sort: Desc), updatedAt(sort: Desc)], map: "worksheets_visibility_views_active_idx", where: { deletedAt: null })
 }
 
 model Folder {
@@ -156,7 +159,10 @@ model Folder {
   children   Folder[]    @relation("FolderHierarchy")
   worksheets Worksheet[]
 
-  @@unique([userId, name, parentId]) // Prevent duplicate folder names
+  // One name per location. PostgreSQL treats NULLs as distinct, so the first
+  // constraint covers nested folders only; the partial one covers root folders.
+  @@unique([userId, name, parentId])
+  @@unique([userId, name], map: "folders_userId_name_root_key", where: { parentId: null })
   @@map("folders")
   @@index([userId])
   @@index([parentId])
@@ -176,9 +182,8 @@ model WorksheetShare {
 
   worksheet Worksheet @relation(fields: [worksheetId], references: [id], onDelete: Cascade)
 
-  @@unique([worksheetId, sharedWith])
+  @@unique([worksheetId, sharedWith]) // also serves worksheetId alone
   @@map("worksheet_shares")
-  @@index([worksheetId])
   @@index([sharedWith])
 }
 
@@ -198,8 +203,7 @@ model CalculationHistory {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("calculation_history")
-  @@index([userId])
-  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)]) // also serves userId alone
   @@index([createdAt(sort: Desc)])
 }
 
@@ -228,7 +232,7 @@ model ForumPost {
   @@index([userId])
   @@index([createdAt(sort: Desc)])
   @@index([isPinned, createdAt(sort: Desc)]) // Pinned posts first
-  @@index([tags]) // PostgreSQL GIN index for array
+  @@index([tags], type: Gin) // GIN, so hasSome/hasEvery tag filters can use it
   @@index([deletedAt])
   // Partial indexes (7.4+): optimized for non-deleted forum posts
   @@index([createdAt(sort: Desc)], map: "forum_posts_createdAt_active_idx", where: { deletedAt: null })
@@ -252,13 +256,12 @@ model Comment {
   replies Comment[] @relation("CommentReplies")
 
   @@map("comments")
-  @@index([postId])
   @@index([userId])
   @@index([parentId])
   @@index([createdAt(sort: Desc)])
   @@index([deletedAt])
-  @@index([postId, deletedAt]) // Post comments excluding deleted
-  // Partial indexes (7.4+): optimized for non-deleted comments
+  @@index([postId, deletedAt]) // All of a post's comments; also serves postId alone
+  // Partial indexes over non-deleted comments (previewFeatures "partialIndexes")
   @@index([postId], map: "comments_postId_active_idx", where: { deletedAt: null })
   @@index([parentId], map: "comments_parentId_active_idx", where: { deletedAt: null })
 }
@@ -283,10 +286,9 @@ model Upvote {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, targetId, targetType]) // Prevent duplicate upvotes
+  @@unique([userId, targetId, targetType]) // Prevent duplicate upvotes; also serves userId alone
   @@map("upvotes")
   @@index([targetId, targetType]) // For counting upvotes efficiently
-  @@index([userId])
 }
 
 // ============================================================================
@@ -378,7 +380,6 @@ model Problem {
   examples      Example[]
 
   @@map("problems")
-  @@index([slug])
   @@index([difficulty])
   @@index([popularity(sort: Desc)])
   @@index([createdAt(sort: Desc)])
@@ -481,7 +482,6 @@ model Topic {
   updatedAt   DateTime @updatedAt
 
   @@map("topics")
-  @@index([slug])
   @@index([category])
   @@index([parentId])
   @@index([category, parentId]) // Topics by category
@@ -497,8 +497,7 @@ model ProblemTopic {
 
   @@id([problemId, topicId])
   @@map("problem_topics")
-  @@index([topicId])
-  @@index([problemId])
+  @@index([topicId]) // problemId alone is served by the primary key
 }
 
 model Theorem {
@@ -592,7 +591,6 @@ model Algorithm {
   updatedAt         DateTime          @updatedAt
 
   @@map("algorithms")
-  @@index([slug])
   @@index([category])
 }
 
@@ -654,7 +652,6 @@ model UserProgress {
   updatedAt      DateTime @updatedAt
 
   @@map("user_progress")
-  @@index([userId])
   @@index([totalPoints(sort: Desc)]) // Leaderboard
   @@index([level(sort: Desc)])
 }

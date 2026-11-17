@@ -1,20 +1,18 @@
 /**
- * Vitest Setup File
- * @testing-library/react 16.3.2
- * @testing-library/jest-dom 7.0.1
- * jest-axe 11.0.0
- * happy-dom
+ * Vitest setup for @nextcalc/web: jest-dom and jest-axe matchers, DOM API
+ * stubs happy-dom lacks, and global mocks for next-intl, next/navigation,
+ * motion and the virtualizer.
  */
 
 import * as matchers from '@testing-library/jest-dom/matchers';
 import { cleanup } from '@testing-library/react';
 import { toHaveNoViolations } from 'jest-axe';
-import { afterEach, beforeAll, beforeEach, expect, vi } from 'vitest';
+import { afterEach, beforeEach, expect, vi } from 'vitest';
 
 // Extend Vitest's expect with jest-dom matchers
 expect.extend(matchers);
 
-// Extend Vitest's expect with jest-axe matchers (jest-axe 10.x compatible)
+// Extend Vitest's expect with jest-axe matchers
 expect.extend(toHaveNoViolations);
 
 // Provide a proper Storage mock when happy-dom doesn't supply one
@@ -57,24 +55,6 @@ if (
   });
 }
 
-// Ensure happy-dom is fully initialized before tests run
-// This prevents race conditions with the first test in each file
-beforeAll(() => {
-  // Force DOM initialization by accessing properties
-  if (typeof document !== 'undefined') {
-    // Trigger document initialization
-    document.createElement('div');
-    // Ensure event listeners are available
-    if (typeof document.addEventListener === 'function') {
-      // DOM is ready
-    }
-  }
-  if (typeof window !== 'undefined') {
-    // Trigger window initialization
-    window.dispatchEvent(new Event('load'));
-  }
-});
-
 // Reset Zustand stores before each test for proper isolation
 beforeEach(() => {
   // Clear localStorage to reset persisted Zustand state
@@ -91,15 +71,15 @@ afterEach(() => {
   cleanup();
 });
 
-// Mock window.matchMedia for reduced motion tests
+// Mock window.matchMedia for reduced motion tests. The implementation is passed
+// to vi.fn() itself so the config's `mockReset: true` resets back to it rather
+// than to an implementation-less spy that returns undefined.
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
-  value: vi.fn().mockImplementation((query: string) => ({
+  value: vi.fn((query: string) => ({
     matches: false,
     media: query,
     onchange: null,
-    addListener: vi.fn(),
-    removeListener: vi.fn(),
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
     dispatchEvent: vi.fn(() => true),
@@ -129,7 +109,7 @@ beforeEach(() => {
 });
 
 // Mock IntersectionObserver
-global.IntersectionObserver = class IntersectionObserver {
+globalThis.IntersectionObserver = class IntersectionObserver {
   root: Element | null = null;
   rootMargin: string = '';
   thresholds: readonly number[] = [];
@@ -143,7 +123,7 @@ global.IntersectionObserver = class IntersectionObserver {
 } as unknown as typeof IntersectionObserver;
 
 // Mock ResizeObserver
-global.ResizeObserver = class ResizeObserver {
+globalThis.ResizeObserver = class ResizeObserver {
   disconnect() {}
   observe() {}
   unobserve() {}
@@ -156,16 +136,6 @@ Element.prototype.scrollIntoView = vi.fn();
 Element.prototype.hasPointerCapture = vi.fn(() => false);
 Element.prototype.setPointerCapture = vi.fn();
 Element.prototype.releasePointerCapture = vi.fn();
-
-// Mock crypto.randomUUID if not available
-if (!crypto.randomUUID) {
-  crypto.randomUUID = () =>
-    'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-      const r = (Math.random() * 16) | 0;
-      const v = c === 'x' ? r : (r & 0x3) | 0x8;
-      return v.toString(16);
-    }) as `${string}-${string}-${string}-${string}-${string}`;
-}
 
 // Mock window.innerWidth/innerHeight for responsive tests
 Object.defineProperty(window, 'innerWidth', {
@@ -180,7 +150,9 @@ Object.defineProperty(window, 'innerHeight', {
   value: 768,
 });
 
-// Mock next-intl hooks (not available without NextIntlClientProvider in test environments)
+// Mock next-intl hooks so components render without a provider; `useTranslations`
+// echoes the key. A test that must catch missing or misnamed message keys calls
+// `vi.unmock('next-intl')` and renders through `test/renderWithIntl.tsx`.
 vi.mock('next-intl', async (importOriginal) => {
   const actual = await importOriginal<typeof import('next-intl')>();
   const format = {
@@ -287,7 +259,7 @@ vi.mock('@tanstack/react-virtual', () => ({
   }),
 }));
 
-// Mock framer-motion to avoid animation issues in tests
+// Mock motion (motion/react) to avoid animation issues in tests
 vi.mock('motion/react', async () => {
   const { createElement } = await import('react');
 

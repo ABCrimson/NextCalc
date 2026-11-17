@@ -3,33 +3,29 @@
 /**
  * React component for 2D mathematical plots
  * Supports Cartesian, polar, and parametric coordinates
- * Fix 1: Debounced auto-refresh when config (function expressions) changes
- * Fix 2: Axis labels receive live viewport state so they rescale on zoom/pan
- * Fix 3: Polar wheel zoom via rRange scaling
- * Fix 4: Annotation system — text labels and arrows via HTML overlay + toolbar
+ * Config changes are coalesced into one render per animation frame.
+ * One live viewport (a ref mirrored into state for the overlays) is the single
+ * source of truth for the curve, the axis labels and the interaction controller;
+ * it resets only when the seed `config.viewport` changes by value.
+ * Polar plots support wheel zoom through rRange scaling.
+ * Annotations (text labels and arrows) render as an HTML overlay with a toolbar.
  * @module components/plots/Plot2D
  */
 
-import {
-  type ControlEvent,
-  createAndInitBest2DRenderer,
-  type IRenderer,
-  Plot2DController,
-  type Plot2DPolarConfig,
-  type PlotConfig,
-} from '@nextcalc/plot-engine';
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useId,
-  useRef,
-  useState,
-  useTransition,
-} from 'react';
+import { Plot2DController } from '@nextcalc/plot-engine/controls';
+import { createAndInitBest2DRenderer } from '@nextcalc/plot-engine/renderers';
+import type {
+  ControlEvent,
+  IRenderer,
+  Plot2DPolarConfig,
+  PlotConfig,
+} from '@nextcalc/plot-engine/types';
+import { useTranslations } from 'next-intl';
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { type Annotation, Annotations, type Viewport } from './Annotations';
 import { type AnnotationMode, AnnotationToolbar } from './AnnotationToolbar';
 import { AxisLabels } from './AxisLabels';
+import { isEditableTarget } from './is-editable-target';
 import { PolarAxisLabels } from './PolarAxisLabels';
 
 export interface Plot2DProps {
@@ -44,14 +40,12 @@ export interface Plot2DProps {
   /** When true, renders the annotation toolbar and overlay. Defaults to false. */
   enableAnnotations?: boolean;
   /**
-   * Controlled-viewport mode: when true, external changes to `config.viewport`
-   * are pushed into the interaction controller so the next drag continues from
-   * the new viewport instead of snapping back to the controller's stale seed.
-   * Use when the parent feeds `onViewportChange` back into `config.viewport`
-   * (e.g. the Data & Regression tab's auto-fit). Defaults to false, preserving
-   * the legacy contract where `config.viewport` is only the initial view.
+   * When true the canvas fills its parent exactly: no minimum height on the
+   * wrapper and no minimum canvas size. Use when an overlay positioned over the
+   * plot must share the canvas's pixel size (e.g. the draggable data points).
+   * Defaults to false, which keeps a 400 px minimum height and a 320x240 canvas.
    */
-  syncViewportToConfig?: boolean;
+  fillParent?: boolean;
 }
 
 /**
@@ -66,8 +60,9 @@ export function Plot2D({
   onViewportChange,
   onCanvasReady,
   enableAnnotations = false,
-  syncViewportToConfig = false,
+  fillParent = false,
 }: Plot2DProps) {
+  const t = useTranslations('plots');
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<IRenderer | null>(null);
@@ -86,7 +81,6 @@ export function Plot2D({
 
   const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
   const [canvasSize, setCanvasSize] = useState({ width, height });
 
   // --- Annotation system state ---
@@ -109,27 +103,77 @@ export function Plot2D({
     : { xMin: -10, xMax: 10, yMin: -10, yMax: 10 };
 
   const [liveViewport, setLiveViewport] = useState(initialCartesianViewport);
+  // The live viewport is the single source of truth: pan/zoom write it, every
+  // render path reads it, and the state above only mirrors it for the overlays.
+  const liveViewportRef = useRef(initialCartesianViewport);
 
-  // --- Fix 3: live polar rRange state so zoom works on polar plots ---
+  // --- Live polar rRange so zoom works on polar plots ---
   const initialRRange =
     config.type === '2d-polar'
       ? ((config as Plot2DPolarConfig).rRange ?? { min: 0, max: 5 })
       : { min: 0, max: 5 };
 
   const [liveRRange, setLiveRRange] = useState(initialRRange);
+  const liveRRangeRef = useRef(initialRRange);
 
-  // When the config itself changes externally (e.g. preset switch) reset live
-  // viewport to whatever the new config specifies.
+  const configRef = useRef(config);
+  configRef.current = config;
+
+  // The seed is the viewport / rRange the config carries. Live state resets
+  // only when the seed changes by value, so a rebuilt `config` (slider moves,
+  // function edits) keeps the user's pan and zoom.
+  const seedRef = useRef<{
+    viewport: Viewport | null;
+    rRange: { min: number; max: number } | null;
+  }>({
+    viewport: isViewportConfig ? config.viewport : null,
+    rRange: config.type === '2d-polar' ? config.rRange : null,
+  });
+
   useEffect(() => {
-    if (
-      config.type === '2d-cartesian' ||
-      config.type === '2d-parametric' ||
-      config.type === '2d-relation'
-    ) {
-      setLiveViewport(config.viewport);
-    }
+    const seed = seedRef.current;
     if (config.type === '2d-polar') {
-      setLiveRRange((config as Plot2DPolarConfig).rRange ?? { min: 0, max: 5 });
+      const next = config.rRange ?? { min: 0, max: 5 };
+      if (seed.rRange?.min !== next.min || seed.rRange?.max !== next.max) {
+        seed.rRange = next;
+        liveRRangeRef.current = next;
+        setLiveRRange(next);
+      }
+      return;
+    }
+    if (
+      config.type !== '2d-cartesian' &&
+      config.type !== '2d-parametric' &&
+      config.type !== '2d-relation'
+    ) {
+      return;
+    }
+    const next = config.viewport;
+    const prev = seed.viewport;
+    if (
+      prev &&
+      prev.xMin === next.xMin &&
+      prev.xMax === next.xMax &&
+      prev.yMin === next.yMin &&
+      prev.yMax === next.yMax
+    ) {
+      return;
+    }
+    seed.viewport = next;
+    liveViewportRef.current = next;
+    setLiveViewport(next);
+    // Resync the controller so the next drag continues from the new seed.
+    const controller = controllerRef.current;
+    if (controller) {
+      const current = controller.getViewport();
+      if (
+        current.xMin !== next.xMin ||
+        current.xMax !== next.xMax ||
+        current.yMin !== next.yMin ||
+        current.yMax !== next.yMax
+      ) {
+        controller.setViewport(next);
+      }
     }
   }, [config]);
 
@@ -150,7 +194,6 @@ export function Plot2D({
           return;
         }
 
-        console.debug(`Plot2D renderer backend: ${renderer.backend}`);
         rendererRef.current = renderer;
         setIsReady(true);
         setError(null);
@@ -173,23 +216,53 @@ export function Plot2D({
     };
   }, []);
 
-  // Stable render helper used by all re-render paths
-  const renderWithConfig = useCallback((cfg: PlotConfig) => {
-    if (!rendererRef.current) return;
-    startTransition(() => {
-      rendererRef.current!.render(cfg);
-    });
+  // The config to draw: the latest config with the live viewport / rRange.
+  const buildRenderConfig = useCallback((): PlotConfig => {
+    const cfg = configRef.current;
+    if (cfg.type === '2d-polar') return { ...cfg, rRange: liveRRangeRef.current };
+    if (cfg.type === '2d-cartesian' || cfg.type === '2d-parametric' || cfg.type === '2d-relation') {
+      return { ...cfg, viewport: liveViewportRef.current };
+    }
+    return cfg;
   }, []);
 
-  // --- Fix 3: polar wheel zoom ---
-  // We attach a wheel listener directly on the canvas for polar plots.
-  // rRange is kept in state; on each wheel event we scale rRange and re-render.
-  const liveRRangeRef = useRef(liveRRange);
-  liveRRangeRef.current = liveRRange;
+  // Render immediately (interaction paths).
+  const renderNow = useCallback(() => {
+    const renderer = rendererRef.current;
+    if (!renderer) return;
+    const cfg = buildRenderConfig();
+    renderer.render(cfg);
+  }, [buildRenderConfig]);
 
-  const configRef = useRef(config);
-  configRef.current = config;
+  // Render at most once per animation frame (config changes, resizes): bursts
+  // such as a playing slider coalesce into the newest state instead of
+  // starving behind a debounce.
+  const frameRef = useRef<number | null>(null);
+  const scheduleRender = useCallback(() => {
+    if (frameRef.current !== null) return;
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = null;
+      try {
+        renderNow();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to render plot');
+        console.error('Render error:', err);
+      }
+    });
+  }, [renderNow]);
 
+  useEffect(
+    () => () => {
+      if (frameRef.current !== null) {
+        cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
+      }
+    },
+    [],
+  );
+
+  // --- Polar wheel zoom ---
+  // A wheel listener on the canvas scales rRange and re-renders.
   useEffect(() => {
     if (!isReady || !enableInteractions || config.type !== '2d-polar') return;
     const canvas = canvasRef.current;
@@ -201,27 +274,21 @@ export function Plot2D({
       const current = liveRRangeRef.current;
       const newMax = Math.max(0.5, current.max * factor);
       const newRRange = { min: current.min, max: newMax };
+      liveRRangeRef.current = newRRange;
       setLiveRRange(newRRange);
-
-      const updatedConfig: Plot2DPolarConfig = {
-        ...(configRef.current as Plot2DPolarConfig),
-        rRange: newRRange,
-      };
-      renderWithConfig(updatedConfig);
+      renderNow();
     };
 
     canvas.addEventListener('wheel', handlePolarWheel, { passive: false });
     return () => {
       canvas.removeEventListener('wheel', handlePolarWheel);
     };
-  }, [isReady, enableInteractions, config.type, renderWithConfig]);
+  }, [isReady, enableInteractions, config.type, renderNow]);
 
   // --- Annotation click handler ---
   // Converts a canvas click to math-space coordinates and creates the
   // appropriate annotation or advances the arrow-placement state machine.
-  // We keep liveViewport in a ref to avoid recreating the listener every frame.
-  const liveViewportRef = useRef(liveViewport);
-  liveViewportRef.current = liveViewport;
+  // The listener reads the live viewport ref so it is not recreated every frame.
 
   const annotationModeRef = useRef(annotationMode);
   annotationModeRef.current = annotationMode;
@@ -307,12 +374,12 @@ export function Plot2D({
   }, [isReady, enableAnnotations, handleCanvasAnnotationClick]);
 
   // Delete the selected annotation when the Delete / Backspace key is pressed
-  // and no text input is focused.
+  // and focus is not in an input, textarea, select or contenteditable element.
   useEffect(() => {
     if (!enableAnnotations) return;
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if (!selectedAnnotationId) return;
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (isEditableTarget(e.target)) return;
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         setAnnotations((prev) => prev.filter((a) => a.id !== selectedAnnotationId));
@@ -336,26 +403,13 @@ export function Plot2D({
   }, []);
 
   // Initialize Cartesian/Parametric interaction controller
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `config.viewport` is read once to seed the controller's initial viewport. The controller itself emits pan/zoom/reset events that update the viewport, so depending on it would disable/re-enable the controller on every interaction (losing drag state and looping). Live config is read via the stable `configRef` inside handleViewportChange.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !isReady || !enableInteractions) return;
     // Polar mode uses its own wheel handler above; no controller needed
     if (config.type === '2d-polar') return;
 
-    const viewport =
-      config.type === '2d-cartesian' ||
-      config.type === '2d-parametric' ||
-      config.type === '2d-relation'
-        ? config.viewport
-        : {
-            xMin: -10,
-            xMax: 10,
-            yMin: -10,
-            yMax: 10,
-          };
-
-    const controller = new Plot2DController(canvas, viewport);
+    const controller = new Plot2DController(canvas, liveViewportRef.current);
     controller.enable();
 
     // Listen for viewport changes from pan/zoom/reset
@@ -364,17 +418,13 @@ export function Plot2D({
         viewport: { xMin: number; xMax: number; yMin: number; yMax: number };
       };
 
-      // --- Fix 2: update live viewport so AxisLabels immediately re-render ---
+      // Update the live viewport so AxisLabels re-render and every later
+      // render path draws the panned view.
+      liveViewportRef.current = newVp;
       setLiveViewport(newVp);
 
       onViewportChangeRef.current?.(newVp);
-
-      if (rendererRef.current) {
-        startTransition(() => {
-          const updatedConfig = { ...configRef.current, viewport: newVp } as PlotConfig;
-          rendererRef.current!.render(updatedConfig);
-        });
-      }
+      renderNow();
     };
 
     controller.addEventListener('pan', handleViewportChange);
@@ -387,64 +437,18 @@ export function Plot2D({
       controller.disable();
       controllerRef.current = null;
     };
-    // We intentionally omit `config` from deps here: we want to create the
-    // controller once per isReady/enableInteractions change (not on every
-    // config re-render) and read config via the stable ref inside the handler.
-  }, [isReady, enableInteractions, config.type]);
+    // The controller is created once per isReady/enableInteractions/type
+    // change; it seeds from and writes to the live viewport ref.
+  }, [isReady, enableInteractions, config.type, renderNow]);
 
-  // Controlled-viewport mode: push external config.viewport changes into the
-  // controller. Value-compared, so the echo from the controller's own events
-  // (viewport state fed back into config by the parent) terminates immediately.
+  // Render when the renderer becomes ready or the config changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `config` is the trigger; the frame callback reads the latest config through configRef.
   useEffect(() => {
-    if (!syncViewportToConfig) return;
-    if (config.type !== '2d-cartesian' && config.type !== '2d-parametric') return;
-    const controller = controllerRef.current;
-    if (!controller) return;
-    const target = config.viewport;
-    const current = controller.getViewport();
-    if (
-      current.xMin !== target.xMin ||
-      current.xMax !== target.xMax ||
-      current.yMin !== target.yMin ||
-      current.yMax !== target.yMax
-    ) {
-      controller.setViewport(target);
-    }
-  }, [syncViewportToConfig, config]);
+    if (!isReady) return;
+    scheduleRender();
+  }, [isReady, config, scheduleRender]);
 
-  // --- Fix 1: Debounced auto-refresh when config changes ---
-  // Use a ref to hold the pending timer so we can clear it on cleanup.
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    if (!isReady || !rendererRef.current) return;
-
-    // Clear any pending debounce
-    if (debounceTimerRef.current !== null) {
-      clearTimeout(debounceTimerRef.current);
-    }
-
-    debounceTimerRef.current = setTimeout(() => {
-      debounceTimerRef.current = null;
-      try {
-        startTransition(() => {
-          rendererRef.current!.render(config);
-        });
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to render plot');
-        console.error('Render error:', err);
-      }
-    }, 300);
-
-    return () => {
-      if (debounceTimerRef.current !== null) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
-    };
-  }, [isReady, config]);
-
-  // Handle window resize with ResizeObserver for better performance
+  // Track the container size with a ResizeObserver.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -453,9 +457,9 @@ export function Plot2D({
       for (const entry of entries) {
         const { width: containerWidth, height: containerHeight } = entry.contentRect;
 
-        // Ensure minimum size
-        const newWidth = Math.max(containerWidth, 320);
-        const newHeight = Math.max(containerHeight, 240);
+        // Floor the canvas size unless the parent controls the layout.
+        const newWidth = fillParent ? containerWidth : Math.max(containerWidth, 320);
+        const newHeight = fillParent ? containerHeight : Math.max(containerHeight, 240);
 
         setCanvasSize({ width: newWidth, height: newHeight });
       }
@@ -466,33 +470,30 @@ export function Plot2D({
     return () => {
       resizeObserver.disconnect();
     };
-  }, []);
+  }, [fillParent]);
 
-  // Handle canvas resize and re-render
+  // Resize the backing store when the integer pixel size changes, then render.
+  // Config changes are handled by the effect above, not here.
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !rendererRef.current) return;
+    const renderer = rendererRef.current;
+    if (!canvas || !renderer || !isReady) return;
 
     const dpr = window.devicePixelRatio || 1;
-    const renderWidth = canvasSize.width * dpr;
-    const renderHeight = canvasSize.height * dpr;
+    const renderWidth = Math.round(canvasSize.width * dpr);
+    const renderHeight = Math.round(canvasSize.height * dpr);
+    if (renderWidth < 1 || renderHeight < 1) return;
 
-    // Only resize if dimensions actually changed to avoid unnecessary work
     if (canvas.width !== renderWidth || canvas.height !== renderHeight) {
       canvas.width = renderWidth;
       canvas.height = renderHeight;
       canvas.style.width = `${canvasSize.width}px`;
       canvas.style.height = `${canvasSize.height}px`;
 
-      rendererRef.current.resize(renderWidth, renderHeight);
-
-      if (isReady) {
-        startTransition(() => {
-          rendererRef.current!.render(config);
-        });
-      }
+      renderer.resize(renderWidth, renderHeight);
+      scheduleRender();
     }
-  }, [canvasSize.width, canvasSize.height, isReady, config]);
+  }, [canvasSize.width, canvasSize.height, isReady, scheduleRender]);
 
   // Derive the canvas cursor style based on annotation mode.
   const canvasCursor =
@@ -515,7 +516,10 @@ export function Plot2D({
       };
 
   return (
-    <div ref={containerRef} className={`relative size-full min-h-[400px] ${className}`}>
+    <div
+      ref={containerRef}
+      className={`relative size-full ${fillParent ? '' : 'min-h-[400px]'} ${className}`}
+    >
       {/* ------------------------------------------------------------------ */}
       {/* Annotation toolbar — rendered above the canvas, inside the wrapper  */}
       {/* ------------------------------------------------------------------ */}
@@ -543,8 +547,6 @@ export function Plot2D({
 
       <canvas
         ref={canvasRef}
-        width={canvasSize.width}
-        height={canvasSize.height}
         className="absolute inset-0 size-full border border-border rounded-lg shadow-[0_0_20px_oklch(0.7148_0.1257_215.22_/_0.15)]"
         style={{
           width: '100%',
@@ -560,7 +562,7 @@ export function Plot2D({
       />
 
       {/* Axis labels overlay - Cartesian/Parametric/Relation */}
-      {/* Fix 2: pass liveViewport instead of config.viewport so labels update on pan/zoom */}
+      {/* liveViewport (not config.viewport) so labels follow pan/zoom */}
       {isReady && !error && isViewportConfig && (
         <AxisLabels
           viewport={liveViewport}
@@ -577,7 +579,7 @@ export function Plot2D({
       )}
 
       {/* Polar axis labels overlay */}
-      {/* Fix 3: pass liveRRange so labels update on zoom */}
+      {/* liveRRange so labels follow zoom */}
       {isReady && !error && config.type === '2d-polar' && (
         <PolarAxisLabels
           rRange={liveRRange}
@@ -590,7 +592,7 @@ export function Plot2D({
       )}
 
       {/* ------------------------------------------------------------------ */}
-      {/* Annotation overlay — Fix 4                                          */}
+      {/* Annotation overlay                                                   */}
       {/* ------------------------------------------------------------------ */}
       {enableAnnotations && isReady && !error && annotations.length > 0 && (
         <Annotations
@@ -622,17 +624,9 @@ export function Plot2D({
         </div>
       )}
 
-      {isPending && (
-        <div className="absolute top-2 right-2 bg-blue-950/80 text-blue-300 px-2 py-1 rounded text-xs border border-blue-700">
-          Rendering...
-        </div>
-      )}
-
       {enableInteractions && isReady && (
         <div className="absolute bottom-2 left-2 bg-background/90 backdrop-blur-sm p-2 rounded shadow-lg text-xs text-foreground/80 border border-border">
-          {config.type === '2d-polar'
-            ? 'Scroll to zoom | Drag to pan | R to reset'
-            : 'Drag to pan | Scroll to zoom | R to reset'}
+          {config.type === '2d-polar' ? t('canvasHint.polar') : t('canvasHint.cartesian')}
         </div>
       )}
     </div>

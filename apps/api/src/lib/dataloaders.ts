@@ -126,7 +126,7 @@ export function createDataLoaders(prisma: PrismaClient): DataLoaders {
 
     forumPostById: new DataLoader<string, ForumPost | null>(async (ids) => {
       const posts = await prisma.forumPost.findMany({
-        where: { id: { in: [...ids] } },
+        where: { id: { in: [...ids] }, deletedAt: null },
       });
       const postMap = new Map(posts.map((p) => [p.id, p]));
       return ids.map((id) => postMap.get(id) ?? null);
@@ -134,7 +134,7 @@ export function createDataLoaders(prisma: PrismaClient): DataLoaders {
 
     commentById: new DataLoader<string, Comment | null>(async (ids) => {
       const comments = await prisma.comment.findMany({
-        where: { id: { in: [...ids] } },
+        where: { id: { in: [...ids] }, deletedAt: null },
       });
       const commentMap = new Map(comments.map((c) => [c.id, c]));
       return ids.map((id) => commentMap.get(id) ?? null);

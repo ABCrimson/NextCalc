@@ -26,7 +26,14 @@ import {
 import { m, useReducedMotion } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { useActionState, useEffect, useEffectEvent, useRef, useState } from 'react';
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from 'react';
 import {
   completePracticeSession,
   type PracticeSessionResult,
@@ -127,7 +134,10 @@ function MathText({ text, className }: { text: string; className?: string }) {
   );
 }
 
-/** Build the `completePracticeSession` FormData for one drill segment. */
+/**
+ * Build the `completePracticeSession` FormData for one drill segment.
+ * Accuracy is a percentage in [0, 100]; the server computes the points.
+ */
 function buildCompleteFormData(
   sessionId: string,
   segment: DrillTally,
@@ -137,11 +147,9 @@ function buildCompleteFormData(
   const attempted = Math.max(1, segment.attempted);
   const fd = new FormData();
   fd.set('sessionId', sessionId);
-  fd.set('score', String(segment.correct / attempted));
-  fd.set('accuracy', String(segment.correct / attempted));
+  fd.set('accuracy', String((100 * segment.correct) / attempted));
   fd.set('bestStreak', String(segment.bestStreak));
   fd.set('totalTime', String(Math.round(totalTimeSeconds)));
-  fd.set('pointsEarned', String(10 * segment.correct));
   fd.set('correctCount', String(segment.correct));
   fd.set('topicSlug', topicSlug.toLowerCase());
   return fd;
@@ -269,47 +277,50 @@ function DrillProblemCard({ instance, template, onAnswered }: DrillProblemCardPr
           </div>
         </div>
 
-        {/* Feedback */}
-        {feedback && (
-          <div
-            role="status"
-            aria-live="polite"
-            className={cn(
-              'rounded-md border p-3 flex items-start gap-2.5',
-              feedback.correct
-                ? 'bg-green-500/10 border-green-500/30'
-                : 'bg-red-500/10 border-red-500/30',
-            )}
-          >
-            {feedback.correct ? (
-              <CheckCircle2 className="size-4 mt-0.5 shrink-0 text-green-500" aria-hidden="true" />
-            ) : (
-              <XCircle className="size-4 mt-0.5 shrink-0 text-red-500" aria-hidden="true" />
-            )}
-            <div className="flex-1 min-w-0 space-y-1">
-              <p
-                className={cn(
-                  'text-sm font-medium',
-                  feedback.correct
-                    ? 'text-green-700 dark:text-green-400'
-                    : 'text-red-700 dark:text-red-400',
-                )}
-              >
-                {feedback.correct ? t('drill.correct') : t('drill.incorrect')}
-              </p>
-              {feedback.mistake && (
-                <div className="text-xs text-muted-foreground space-y-0.5">
-                  <p>
-                    <MathText text={feedback.mistake.explanation} />
-                  </p>
-                  <p>
-                    <MathText text={feedback.mistake.correction} />
-                  </p>
-                </div>
+        {/* Feedback: the live region stays mounted so screen readers announce its changes */}
+        <div role="status" aria-live="polite">
+          {feedback && (
+            <div
+              className={cn(
+                'rounded-md border p-3 flex items-start gap-2.5',
+                feedback.correct
+                  ? 'bg-green-500/10 border-green-500/30'
+                  : 'bg-red-500/10 border-red-500/30',
               )}
+            >
+              {feedback.correct ? (
+                <CheckCircle2
+                  className="size-4 mt-0.5 shrink-0 text-green-500"
+                  aria-hidden="true"
+                />
+              ) : (
+                <XCircle className="size-4 mt-0.5 shrink-0 text-red-500" aria-hidden="true" />
+              )}
+              <div className="flex-1 min-w-0 space-y-1">
+                <p
+                  className={cn(
+                    'text-sm font-medium',
+                    feedback.correct
+                      ? 'text-green-700 dark:text-green-400'
+                      : 'text-red-700 dark:text-red-400',
+                  )}
+                >
+                  {feedback.correct ? t('drill.correct') : t('drill.incorrect')}
+                </p>
+                {feedback.mistake && (
+                  <div className="text-xs text-muted-foreground space-y-0.5">
+                    <p>
+                      <MathText text={feedback.mistake.explanation} />
+                    </p>
+                    <p>
+                      <MathText text={feedback.mistake.correction} />
+                    </p>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
         {/* Progressive hints */}
         <div className="space-y-2">
@@ -377,7 +388,8 @@ export function DrillMode({ templateId, seed, onSeedChange, onExit }: DrillModeP
   // reading a ref directly in the "End drill & save" button's `disabled`
   // expression would leave it stuck disabled after the session resolves.
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [savedThisSegment, setSavedThisSegment] = useState(false);
+  // True once a segment is saved; cleared by the next answer
+  const [savedNotice, setSavedNotice] = useState(false);
   const totalTimeRef = useRef(0);
   const sessionRequestedRef = useRef(false);
   // Topic the *current* tally segment belongs to. Captured once, when the
@@ -398,13 +410,12 @@ export function DrillMode({ templateId, seed, onSeedChange, onExit }: DrillModeP
   useEffect(() => {
     if (startState.success && startState.data?.sessionId) {
       setSessionId(startState.data.sessionId);
-      setSavedThisSegment(false);
     }
   }, [startState]);
 
   useEffect(() => {
     if (completeState.success) {
-      setSavedThisSegment(true);
+      setSavedNotice(true);
     }
   }, [completeState]);
 
@@ -422,13 +433,13 @@ export function DrillMode({ templateId, seed, onSeedChange, onExit }: DrillModeP
   const resetSegment = () => {
     setTally({ attempted: 0, correct: 0, streak: 0, bestStreak: 0 });
     setSessionId(null);
-    setSavedThisSegment(false);
     sessionRequestedRef.current = false;
     segmentTopicRef.current = null;
     totalTimeRef.current = 0;
   };
 
   const handleAnswered = (correct: boolean, timeSpentSeconds: number) => {
+    setSavedNotice(false);
     totalTimeRef.current += timeSpentSeconds;
     setTally((prev) => {
       const streak = correct ? prev.streak + 1 : 0;
@@ -448,7 +459,7 @@ export function DrillMode({ templateId, seed, onSeedChange, onExit }: DrillModeP
       fd.set('topic', template.category);
       fd.set('questionCount', '1');
       fd.set('adaptive', 'false');
-      startAction(fd);
+      startTransition(() => startAction(fd));
     }
   };
 
@@ -463,9 +474,13 @@ export function DrillMode({ templateId, seed, onSeedChange, onExit }: DrillModeP
     // correct answers (across every topic practiced) would be attributed
     // to whichever template happens to be selected when the drill ends.
     if (sessionId && segmentTopicRef.current && tally.attempted > 0) {
-      completeAction(
-        buildCompleteFormData(sessionId, tally, totalTimeRef.current, segmentTopicRef.current),
+      const fd = buildCompleteFormData(
+        sessionId,
+        tally,
+        totalTimeRef.current,
+        segmentTopicRef.current,
       );
+      startTransition(() => completeAction(fd));
     }
     resetSegment();
     onSeedChange({ templateId: nextTemplateId, seed: randomSeedString() });
@@ -485,9 +500,15 @@ export function DrillMode({ templateId, seed, onSeedChange, onExit }: DrillModeP
 
   const handleEndDrill = () => {
     if (!sessionId || !segmentTopicRef.current || tally.attempted === 0) return;
-    completeAction(
-      buildCompleteFormData(sessionId, tally, totalTimeRef.current, segmentTopicRef.current),
+    const fd = buildCompleteFormData(
+      sessionId,
+      tally,
+      totalTimeRef.current,
+      segmentTopicRef.current,
     );
+    startTransition(() => completeAction(fd));
+    // A session is completed exactly once: answers after the save open a new one
+    resetSegment();
   };
 
   const sessionErrored =
@@ -632,7 +653,7 @@ export function DrillMode({ templateId, seed, onSeedChange, onExit }: DrillModeP
         <Button
           variant="outline"
           onClick={handleEndDrill}
-          disabled={tally.attempted === 0 || !sessionId || savedThisSegment}
+          disabled={tally.attempted === 0 || !sessionId}
           className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <Save className="size-4 mr-2" aria-hidden="true" />
@@ -647,22 +668,21 @@ export function DrillMode({ templateId, seed, onSeedChange, onExit }: DrillModeP
         </Button>
       </div>
 
-      {/* Session persistence status */}
-      {savedThisSegment && (
-        <p
-          className="text-sm text-green-700 dark:text-green-400 flex items-center gap-2"
-          role="status"
-        >
-          <CheckCircle2 className="size-4" aria-hidden="true" />
-          {t('drill.sessionSaved')}
-        </p>
-      )}
-      {!savedThisSegment && sessionErrored && (
-        <p className="text-sm text-muted-foreground flex items-center gap-2" role="status">
-          <AlertCircle className="size-4" aria-hidden="true" />
-          {t('drill.signInToSave')}
-        </p>
-      )}
+      {/* Session persistence status, in an always-mounted live region */}
+      <div role="status" aria-live="polite">
+        {savedNotice && (
+          <p className="text-sm text-green-700 dark:text-green-400 flex items-center gap-2">
+            <CheckCircle2 className="size-4" aria-hidden="true" />
+            {t('drill.sessionSaved')}
+          </p>
+        )}
+        {!savedNotice && sessionErrored && (
+          <p className="text-sm text-muted-foreground flex items-center gap-2">
+            <AlertCircle className="size-4" aria-hidden="true" />
+            {t('drill.signInToSave')}
+          </p>
+        )}
+      </div>
     </m.div>
   );
 }

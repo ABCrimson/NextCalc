@@ -5,13 +5,10 @@
  * Never import from "@prisma/client" directly.
  */
 
+// JSON column value type: lets declaration emit in consumers (apps/api) name the type of Prisma JSON fields (e.g. Worksheet.content) without a path into this package's node_modules (TS2883)
+export type { JsonValue } from '@prisma/client/runtime/client';
 // Re-export the singleton client and utilities
-export {
-  checkDatabaseConnection,
-  disconnectDatabase,
-  getPoolStats,
-  prisma,
-} from './client';
+export { checkDatabaseConnection, disconnectDatabase, prisma } from './client';
 // Re-export ALL generated types and enums
 export type {
   Account,
@@ -64,9 +61,6 @@ export {
   UserRole,
   WorksheetVisibility,
 } from './generated/prisma/client';
-
-// JSON column value type: lets declaration emit in consumers (apps/api) name the type of Prisma JSON fields (e.g. Worksheet.content) without a path into this package's node_modules (TS2883)
-export type { JsonValue } from '@prisma/client/runtime/client';
 
 // Re-export the models barrel (needed for TypeScript declaration emit)
 export * from './generated/prisma/models';

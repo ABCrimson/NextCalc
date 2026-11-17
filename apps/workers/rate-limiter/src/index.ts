@@ -6,6 +6,15 @@
  * idFromName(identifier), serialising concurrent requests and eliminating
  * the KV read-modify-write race condition.
  *
+ * Access control (fail closed: an unprovisioned secret disables its routes
+ * with 503 instead of opening them):
+ *   POST /check, GET /status/:identifier — `Authorization: Bearer <SERVICE_KEY>`.
+ *                   Only a trusted backend that has authenticated the end user
+ *                   calls these; it supplies the identifier and the user's tier
+ *                   from its own records, so end users can neither pick their
+ *                   tier nor spend or read another identifier's quota.
+ *   /admin/*      — `X-Admin-Key: <ADMIN_KEY>` (reset and identifier listing).
+ *
  * Storage layout:
  *   RATE_LIMITER  — DurableObjectNamespace, one instance per identifier.
  *                   Holds the sliding-window timestamp log in SQLite.
@@ -20,11 +29,12 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { defineMiddleware } from 'hono/factory';
 import { logger } from 'hono/logger';
 import { z } from 'zod';
 import type { RateLimiterDurableObject } from './durable-objects/rate-limiter-do.js';
 import { ipRateLimitMiddleware } from './middleware/ratelimit.js';
-import { getRecommendedTier, RATE_LIMIT_CONFIGS, type UserTier } from './utils/sliding-window.js';
+import { getRecommendedTier, RATE_LIMIT_CONFIGS } from './utils/sliding-window.js';
 
 // Re-export the DO class so Wrangler can locate it as a named export of the
 // entrypoint module. Workers require the DO class to be exported from the
@@ -44,7 +54,10 @@ type Bindings = {
    */
   RATE_LIMITS: KVNamespace;
   ALLOWED_ORIGINS: string;
-  ADMIN_KEY: string;
+  /** Admin credential for /admin/* (wrangler secret). Unset disables the admin routes. */
+  ADMIN_KEY?: string;
+  /** Service credential for /check and /status (wrangler secret). Unset disables them. */
+  SERVICE_KEY?: string;
 };
 
 // ---------------------------------------------------------------------------
@@ -80,6 +93,65 @@ async function timingSafeEqual(a: string, b: string): Promise<boolean> {
 }
 
 // ---------------------------------------------------------------------------
+// Fail-closed credential middleware
+// ---------------------------------------------------------------------------
+
+/**
+ * Builds a middleware that admits a request only when it presents the secret
+ * held in the given binding. When the secret is not provisioned the routes are
+ * disabled (503): an absent secret never compares equal to an absent header.
+ */
+function requireSecret(options: {
+  secret: (env: Bindings) => string | undefined;
+  presented: (header: (name: string) => string | undefined) => string | undefined;
+  disabledCode: string;
+}) {
+  return defineMiddleware<{ Bindings: Bindings }>(async (c, next) => {
+    const secret = options.secret(c.env);
+    if (!secret) {
+      return c.json(
+        {
+          success: false,
+          error: {
+            message: 'Endpoint disabled: credential not configured',
+            code: options.disabledCode,
+          },
+        },
+        503,
+      );
+    }
+    const presented = options.presented((name) => c.req.header(name));
+    if (!presented || !(await timingSafeEqual(presented, secret))) {
+      return c.json(
+        { success: false, error: { message: 'Unauthorized', code: 'UNAUTHORIZED' } },
+        401,
+      );
+    }
+    await next();
+    return undefined;
+  });
+}
+
+const adminAuth = requireSecret({
+  secret: (env) => env.ADMIN_KEY,
+  presented: (header) => header('X-Admin-Key'),
+  disabledCode: 'ADMIN_DISABLED',
+});
+
+const BEARER_PREFIX = 'Bearer ';
+
+const serviceAuth = requireSecret({
+  secret: (env) => env.SERVICE_KEY,
+  presented: (header) => {
+    const authorization = header('Authorization');
+    return authorization?.startsWith(BEARER_PREFIX)
+      ? authorization.slice(BEARER_PREFIX.length)
+      : undefined;
+  },
+  disabledCode: 'SERVICE_AUTH_DISABLED',
+});
+
+// ---------------------------------------------------------------------------
 // DO helper — obtain a stub for the given identifier
 // ---------------------------------------------------------------------------
 
@@ -92,28 +164,13 @@ function getDoStub(env: Bindings, identifier: string): DurableObjectStub<RateLim
 // ---------------------------------------------------------------------------
 
 const KV_INDEX_PREFIX = 'index:';
-const KV_INDEX_TTL = 7 * 24 * 60 * 60; // 7 days — refresh on each /check
+/** 7 days; the DO asks for a rewrite at most daily (INDEX_REFRESH_MS), well inside it. */
+const KV_INDEX_TTL = 7 * 24 * 60 * 60;
+/** Identifiers per /admin/keys page: one kv.list call per request. */
+const KEYS_PAGE_SIZE = 100;
 
 async function recordIdentifierInIndex(kv: KVNamespace, identifier: string): Promise<void> {
   await kv.put(`${KV_INDEX_PREFIX}${identifier}`, '1', { expirationTtl: KV_INDEX_TTL });
-}
-
-async function listIndexedIdentifiers(kv: KVNamespace): Promise<string[]> {
-  const identifiers: string[] = [];
-  let cursor: string | undefined;
-
-  do {
-    const result: KVNamespaceListResult<unknown, string> = await kv.list({
-      prefix: KV_INDEX_PREFIX,
-      ...(cursor !== undefined ? { cursor } : {}),
-    });
-    for (const key of result.keys) {
-      identifiers.push(key.name.slice(KV_INDEX_PREFIX.length));
-    }
-    cursor = result.list_complete ? undefined : result.cursor;
-  } while (cursor !== undefined);
-
-  return identifiers;
 }
 
 // ---------------------------------------------------------------------------
@@ -146,6 +203,10 @@ app.use('/*', async (c, next) => {
 });
 
 app.use('*', logger());
+
+app.use('/check', serviceAuth);
+app.use('/status/*', serviceAuth);
+app.use('/admin/*', adminAuth);
 
 // ---------------------------------------------------------------------------
 // Error handler
@@ -186,9 +247,10 @@ app.get('/', (c) => {
     description:
       'Atomic distributed rate limiting via Durable Objects with sliding-window algorithm',
     endpoints: {
-      check: 'POST /check - Check rate limit and consume request',
-      status: 'GET /status/:identifier - Get rate limit status',
-      reset: 'DELETE /reset/:identifier - Reset rate limit (admin)',
+      check: 'POST /check - Check rate limit and consume request (service bearer token)',
+      status: 'GET /status/:identifier - Get rate limit status (service bearer token)',
+      reset: 'DELETE /admin/reset/:identifier - Reset rate limit (X-Admin-Key)',
+      keys: 'GET /admin/keys?cursor= - List indexed identifiers, one page per call (X-Admin-Key)',
       configs: 'GET /configs - Get tier configurations',
       health: 'GET /health - Health check',
     },
@@ -201,9 +263,12 @@ app.get('/', (c) => {
 // POST /check
 // ---------------------------------------------------------------------------
 
+const identifierSchema = z.string().min(1).max(200);
+const tierSchema = z.enum(['free', 'pro', 'enterprise']);
+
 const checkSchema = z.object({
-  identifier: z.string().min(1).max(200),
-  tier: z.enum(['free', 'pro', 'enterprise']).optional().default('free'),
+  identifier: identifierSchema,
+  tier: tierSchema.optional().default('free'),
 });
 
 app.post(
@@ -229,18 +294,14 @@ app.post(
       const validated = c.req.valid('json');
 
       const stub = getDoStub(c.env, validated.identifier);
-      const status = await stub.check(validated.tier);
+      const { indexDue, ...status } = await stub.check(validated.tier);
 
       // Record the identifier in the KV index so /admin/keys can enumerate it.
-      // Fire-and-forget — a failure here must not block the rate-limit response.
-      // executionCtx is only available in the Cloudflare runtime, not in node test
-      // environments, so we guard before accessing it.
-      try {
+      // The DO asks for this on an identifier's first check and then at most
+      // daily, keeping KV writes far below its one-write-per-second-per-key
+      // limit. The write runs after the response and never delays it.
+      if (indexDue) {
         c.executionCtx.waitUntil(recordIdentifierInIndex(c.env.RATE_LIMITS, validated.identifier));
-      } catch {
-        // No ExecutionContext in test environments — schedule the index write
-        // as a detached promise so it doesn't block the response.
-        void recordIdentifierInIndex(c.env.RATE_LIMITS, validated.identifier);
       }
 
       c.header('X-RateLimit-Limit', status.limit.toString());
@@ -270,48 +331,50 @@ app.post(
 // GET /status/:identifier
 // ---------------------------------------------------------------------------
 
-app.get('/status/:identifier', async (c) => {
-  try {
-    const identifier = c.req.param('identifier');
-    const tierParam = c.req.query('tier') ?? 'free';
+app.get(
+  '/status/:identifier',
+  zValidator('param', z.object({ identifier: identifierSchema }), (result, c) =>
+    result.success
+      ? undefined
+      : c.json(
+          { success: false, error: { message: 'Invalid identifier', code: 'INVALID_IDENTIFIER' } },
+          400,
+        ),
+  ),
+  zValidator('query', z.object({ tier: tierSchema.optional().default('free') }), (result, c) =>
+    result.success
+      ? undefined
+      : c.json({ success: false, error: { message: 'Invalid tier', code: 'INVALID_TIER' } }, 400),
+  ),
+  async (c) => {
+    try {
+      const { identifier } = c.req.valid('param');
+      const { tier } = c.req.valid('query');
+      const stub = getDoStub(c.env, identifier);
+      const status = await stub.status(tier);
 
-    if (!(['free', 'pro', 'enterprise'] as const).includes(tierParam as UserTier)) {
+      c.header('X-RateLimit-Limit', status.limit.toString());
+      c.header('X-RateLimit-Remaining', status.remaining.toString());
+      c.header('X-RateLimit-Reset', new Date(status.resetAt).toISOString());
+      c.header('X-RateLimit-Tier', status.tier);
+
+      return c.json({ success: true, data: status });
+    } catch (error) {
+      console.error('Error in /status:', error);
       return c.json(
-        { success: false, error: { message: 'Invalid tier', code: 'INVALID_TIER' } },
-        400,
+        { success: false, error: { message: 'Failed to get status', code: 'STATUS_ERROR' } },
+        500,
       );
     }
-
-    const tier = tierParam as UserTier;
-    const stub = getDoStub(c.env, identifier);
-    const status = await stub.status(tier);
-
-    c.header('X-RateLimit-Limit', status.limit.toString());
-    c.header('X-RateLimit-Remaining', status.remaining.toString());
-    c.header('X-RateLimit-Reset', new Date(status.resetAt).toISOString());
-    c.header('X-RateLimit-Tier', status.tier);
-
-    return c.json({ success: true, data: status });
-  } catch (error) {
-    console.error('Error in /status:', error);
-    return c.json(
-      { success: false, error: { message: 'Failed to get status', code: 'STATUS_ERROR' } },
-      500,
-    );
-  }
-});
+  },
+);
 
 // ---------------------------------------------------------------------------
-// DELETE /reset/:identifier  (admin)
+// DELETE /admin/reset/:identifier  (admin, guarded by adminAuth)
 // ---------------------------------------------------------------------------
 
-app.delete('/reset/:identifier', async (c) => {
+app.delete('/admin/reset/:identifier', async (c) => {
   try {
-    const adminKey = c.req.header('X-Admin-Key') ?? '';
-    if (!(await timingSafeEqual(adminKey, c.env.ADMIN_KEY))) {
-      return c.json({ success: false, error: 'Unauthorized' }, 401);
-    }
-
     const identifier = c.req.param('identifier');
 
     const stub = getDoStub(c.env, identifier);
@@ -342,79 +405,106 @@ app.get('/configs', (c) => {
 // GET /recommend/:requestsPerHour
 // ---------------------------------------------------------------------------
 
-app.get('/recommend/:requestsPerHour', (c) => {
-  try {
-    const requestsPerHour = parseInt(c.req.param('requestsPerHour'), 10);
+const requestsPerHourSchema = z.object({
+  requestsPerHour: z
+    .string()
+    .regex(/^\d+$/)
+    .transform(Number)
+    .pipe(z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)),
+});
 
-    if (Number.isNaN(requestsPerHour) || requestsPerHour < 0) {
+app.get(
+  '/recommend/:requestsPerHour',
+  zValidator('param', requestsPerHourSchema, (result, c) =>
+    result.success
+      ? undefined
+      : c.json(
+          {
+            success: false,
+            error: { message: 'Invalid requests per hour', code: 'INVALID_INPUT' },
+          },
+          400,
+        ),
+  ),
+  (c) => {
+    try {
+      const { requestsPerHour } = c.req.valid('param');
+
+      const recommendedTier = getRecommendedTier(requestsPerHour);
+
+      return c.json({
+        success: true,
+        data: {
+          requestsPerHour,
+          recommendedTier,
+          config: RATE_LIMIT_CONFIGS[recommendedTier],
+        },
+      });
+    } catch (error) {
+      console.error('Error in /recommend:', error);
       return c.json(
         {
           success: false,
-          error: { message: 'Invalid requests per hour', code: 'INVALID_INPUT' },
+          error: { message: 'Failed to get recommendation', code: 'RECOMMEND_ERROR' },
         },
-        400,
+        500,
       );
     }
-
-    const recommendedTier = getRecommendedTier(requestsPerHour);
-
-    return c.json({
-      success: true,
-      data: {
-        requestsPerHour,
-        recommendedTier,
-        config: RATE_LIMIT_CONFIGS[recommendedTier],
-      },
-    });
-  } catch (error) {
-    console.error('Error in /recommend:', error);
-    return c.json(
-      {
-        success: false,
-        error: { message: 'Failed to get recommendation', code: 'RECOMMEND_ERROR' },
-      },
-      500,
-    );
-  }
-});
+  },
+);
 
 // ---------------------------------------------------------------------------
-// GET /admin/keys  (admin)
+// GET /admin/keys  (admin, guarded by adminAuth)
 //
 // Design note: DOs cannot be enumerated — there is no "list all DO instances"
-// API. Instead, /check writes a lightweight KV index entry for every identifier
-// it sees. This endpoint reads that index to return known active identifiers.
+// API. Instead, /check writes a lightweight KV index entry for an identifier
+// on its first check and refreshes it at most daily. This endpoint reads that
+// index one page at a time: pass the returned `cursor` as `?cursor=` until
+// `list_complete` is true.
 //
-// Trade-off: identifiers that were only ever seen before the DO migration, or
-// that were directly reset without going through /check again, may not appear
-// in the index. New identifiers are indexed on first /check call.
+// Trade-off: identifiers that were directly reset without going through
+// /check again do not appear in the index until their next /check.
 // ---------------------------------------------------------------------------
 
-app.get('/admin/keys', async (c) => {
-  try {
-    const adminKey = c.req.header('X-Admin-Key') ?? '';
-    if (!(await timingSafeEqual(adminKey, c.env.ADMIN_KEY))) {
-      return c.json({ success: false, error: 'Unauthorized' }, 401);
+app.get(
+  '/admin/keys',
+  zValidator('query', z.object({ cursor: z.string().min(1).optional() }), (result, c) =>
+    result.success
+      ? undefined
+      : c.json(
+          { success: false, error: { message: 'Invalid cursor', code: 'INVALID_CURSOR' } },
+          400,
+        ),
+  ),
+  async (c) => {
+    try {
+      const { cursor } = c.req.valid('query');
+      const page = await c.env.RATE_LIMITS.list({
+        prefix: KV_INDEX_PREFIX,
+        limit: KEYS_PAGE_SIZE,
+        ...(cursor !== undefined ? { cursor } : {}),
+      });
+      const keys = page.keys.map((key) => key.name.slice(KV_INDEX_PREFIX.length));
+
+      return c.json({
+        success: true,
+        data: {
+          count: keys.length,
+          keys,
+          list_complete: page.list_complete,
+          ...(page.list_complete ? {} : { cursor: page.cursor }),
+          note: 'One page of identifiers indexed by POST /check. Pass cursor as ?cursor= for the next page.',
+        },
+      });
+    } catch (error) {
+      console.error('Error in /admin/keys:', error);
+      return c.json(
+        { success: false, error: { message: 'Failed to list keys', code: 'LIST_ERROR' } },
+        500,
+      );
     }
-
-    const identifiers = await listIndexedIdentifiers(c.env.RATE_LIMITS);
-
-    return c.json({
-      success: true,
-      data: {
-        count: identifiers.length,
-        keys: identifiers.slice(0, 100),
-        note: 'Lists identifiers indexed by the DO backend. Only identifiers seen via POST /check appear here.',
-      },
-    });
-  } catch (error) {
-    console.error('Error in /admin/keys:', error);
-    return c.json(
-      { success: false, error: { message: 'Failed to list keys', code: 'LIST_ERROR' } },
-      500,
-    );
-  }
-});
+  },
+);
 
 // ---------------------------------------------------------------------------
 // Example protected route (IP-based rate limiting)

@@ -30,6 +30,7 @@ import {
 import { createDataLoaders, type GraphQLContext, schema } from '@nextcalc/api/server';
 import { auth } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { loadSessionUser } from './session-user';
 
 export const { getClient, query, PreloadQuery } = registerApolloClient(async () => {
   // Resolve the NextAuth session once per request-scoped client so resolvers
@@ -38,21 +39,7 @@ export const { getClient, query, PreloadQuery } = registerApolloClient(async () 
 
   let user: GraphQLContext['user'] = null;
   if (session?.user?.id) {
-    user = await prisma.user.findUnique({
-      where: { id: session.user.id },
-      select: {
-        id: true,
-        email: true,
-        emailVerified: true,
-        name: true,
-        image: true,
-        bio: true,
-        role: true,
-        tokenVersion: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-    });
+    user = await loadSessionUser(session.user.id);
   }
 
   return new ApolloClient({

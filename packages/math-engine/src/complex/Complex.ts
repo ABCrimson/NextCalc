@@ -146,23 +146,31 @@ export class Complex {
   /**
    * Divides this complex number by another.
    *
-   * (a + bi) / (c + di) = [(a + bi)(c - di)] / (c² + d²)
+   * (a + bi) / (c + di) = [(a + bi)(c - di)] / (c² + d²), evaluated with
+   * Smith's algorithm: the divisor is scaled by its larger component, so
+   * c² + d² is never formed and cannot underflow or overflow.
    *
    * @param other - Complex number to divide by
    * @returns Quotient as a new Complex instance
    * @throws {Error} If dividing by zero
    */
   divide(other: Complex): Complex {
-    const denominator = other.real * other.real + other.imag * other.imag;
-
-    if (denominator === 0) {
+    if (other.isZero()) {
       throw new Error('Complex.divide: Division by zero');
     }
 
-    const real = (this.real * other.real + this.imag * other.imag) / denominator;
-    const imag = (this.imag * other.real - this.real * other.imag) / denominator;
+    const { real: a, imag: b } = this;
+    const { real: c, imag: d } = other;
 
-    return new Complex(real, imag);
+    if (Math.abs(c) >= Math.abs(d)) {
+      const r = d / c;
+      const den = c + d * r;
+      return new Complex((a + b * r) / den, (b - a * r) / den);
+    }
+
+    const r = c / d;
+    const den = c * r + d;
+    return new Complex((a * r + b) / den, (b * r - a) / den);
   }
 
   /**
@@ -195,8 +203,9 @@ export class Complex {
   /**
    * Raises this complex number to an arbitrary power.
    *
-   * Integer exponents use exact repeated multiplication (small n) or
-   * De Moivre's formula: z^n = r^n * (cos(nθ) + i*sin(nθ)).
+   * Integer exponents use binary exponentiation (square-and-multiply,
+   * O(log n) multiplications), which stays exact for Gaussian integers while
+   * the parts remain below 2^53; negative n inverts the positive power.
    * Non-integer and complex exponents use the principal branch:
    * z^w = exp(w · Log z), where Log z = ln|z| + i·Arg(z), Arg(z) ∈ (-π, π].
    *
@@ -232,38 +241,62 @@ export class Complex {
       return Complex.one.divide(this.pow(-n));
     }
 
-    // For small exponents, use repeated multiplication
-    if (n <= 10) {
-      let result = Complex.one;
-      for (let i = 0; i < n; i++) {
-        result = result.multiply(this);
+    let result: Complex = Complex.one;
+    let base: Complex = this;
+    let remaining = n;
+    while (remaining > 0) {
+      if (remaining % 2 === 1) {
+        result = result.multiply(base);
       }
-      return result;
+      remaining = Math.floor(remaining / 2);
+      if (remaining > 0) {
+        base = base.multiply(base);
+      }
     }
-
-    // For large exponents, use De Moivre's formula
-    const r = this.magnitude ** n;
-    const theta = n * this.argument;
-    return Complex.fromPolar(r, theta);
+    return result;
   }
 
   /**
    * Computes the principal square root of this complex number.
    *
-   * For z = a + bi:
-   * √z = √r * (cos(θ/2) + i*sin(θ/2))
-   * where r = |z| and θ = arg(z)
+   * Uses Kahan's cartesian formula for z = a + bi: with t = √((|a| + |z|)/2),
+   * √z = t + i·b/(2t) when a ≥ 0, and |b|/(2t) + i·sign(b)·t when a < 0.
+   * No trigonometry is involved, so √(-4) is exactly 2i and accuracy holds
+   * next to the negative real axis. The branch cut lies on that axis, and a
+   * -0 imaginary part selects the lower side (√(-4 - 0i) = -2i).
    *
    * @returns Principal square root
    *
    * @example
    * new Complex(-1, 0).sqrt() // 0+1i (√(-1) = i)
-   * new Complex(0, 4).sqrt() // ~1.41+1.41i
+   * new Complex(3, 4).sqrt() // 2+1i
    */
   sqrt(): Complex {
-    const r = this.magnitude;
-    const theta = this.argument;
-    return Complex.fromPolar(Math.sqrt(r), theta / 2);
+    if (this.isZero()) {
+      return Complex.zero;
+    }
+
+    const { real: a, imag: b } = this;
+    const modulus = this.magnitude;
+
+    // |z| is subnormal, so (|a| + |z|)/2 would lose bits or underflow: √z = 2^-53·√(2^106·z)
+    if (modulus < 2 ** -1021) {
+      return this.scale(2 ** 106)
+        .sqrt()
+        .scale(2 ** -53);
+    }
+
+    // |z| or |a| + |z| overflows: √z = 2·√(z/4)
+    if (!Number.isFinite(Math.abs(a) + modulus)) {
+      return this.scale(0.25).sqrt().scale(2);
+    }
+
+    const t = Math.sqrt((Math.abs(a) + modulus) / 2);
+    if (a >= 0) {
+      return new Complex(t, b / (2 * t));
+    }
+    const negativeSide = b < 0 || Object.is(b, -0);
+    return new Complex(Math.abs(b) / (2 * t), negativeSide ? -t : t);
   }
 
   /**
@@ -392,47 +425,55 @@ export class Complex {
       return `${r.toPrecision(6)}∠${theta.toPrecision(6)}`;
     }
 
-    // Cartesian format
-    if (this.imag === 0) {
-      return this.real.toString();
-    }
-
-    if (this.real === 0) {
-      if (this.imag === 1) return 'i';
-      if (this.imag === -1) return '-i';
-      return `${this.imag}i`;
-    }
-
-    const imagPart = Math.abs(this.imag) === 1 ? 'i' : `${Math.abs(this.imag)}i`;
-    const sign = this.imag > 0 ? '+' : '-';
-
-    return `${this.real}${sign}${imagPart}`;
+    return this.#formatCartesian(String);
   }
 
   /**
    * Converts the complex number to LaTeX notation.
    *
+   * Each part is rounded to `precision` significant digits with trailing
+   * zeros removed, and scientific notation is rendered as `m \times 10^{k}`.
+   *
+   * @param precision - Significant digits per part, 1 to 100 (default: 15)
    * @returns LaTeX string representation
    *
    * @example
    * new Complex(3, 4).toLatex() // "3+4i"
    * new Complex(1, -1).toLatex() // "1-i"
+   * new Complex(0.1 + 0.2, 1e-7).toLatex() // "0.3+1 \times 10^{-7}i"
    */
-  toLatex(): string {
-    if (this.imag === 0) {
-      return this.real.toString();
+  toLatex(precision = 15): string {
+    return this.#formatCartesian((x) => {
+      const [mantissa = '', exponent] = x.toPrecision(precision).split('e');
+      const trimmed = mantissa.includes('.') ? mantissa.replace(/\.?0+$/, '') : mantissa;
+      if (exponent === undefined) {
+        return trimmed === '-0' ? '0' : trimmed;
+      }
+      return `${trimmed} \\times 10^{${Number(exponent)}}`;
+    });
+  }
+
+  /**
+   * Lays out a + bi in cartesian form ("3+4i", "1-i", "-2i", "5"), rendering
+   * each real number with `num`. Zero and unit parts are detected on the
+   * rendered text, so a part that rounds to 0 or 1 is laid out as such.
+   */
+  #formatCartesian(num: (x: number) => string): string {
+    const realText = num(this.real);
+    const imagText = num(Math.abs(this.imag));
+
+    if (imagText === '0') {
+      return realText;
     }
 
-    if (this.real === 0) {
-      if (this.imag === 1) return 'i';
-      if (this.imag === -1) return '-i';
-      return `${this.imag}i`;
+    const imagPart = imagText === '1' ? 'i' : `${imagText}i`;
+    const negativeImag = this.imag < 0;
+
+    if (realText === '0') {
+      return negativeImag ? `-${imagPart}` : imagPart;
     }
 
-    const imagPart = Math.abs(this.imag) === 1 ? 'i' : `${Math.abs(this.imag)}i`;
-    const sign = this.imag > 0 ? '+' : '-';
-
-    return `${this.real}${sign}${imagPart}`;
+    return `${realText}${negativeImag ? '-' : '+'}${imagPart}`;
   }
 
   /**

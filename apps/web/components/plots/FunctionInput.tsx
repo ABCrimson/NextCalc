@@ -8,7 +8,7 @@
 
 import { evaluate, extractVariables, isValidExpression } from '@nextcalc/math-engine';
 import { AlertCircle, CheckCircle2, Plus, X } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -51,12 +51,15 @@ export function FunctionInput({
   maxFunctions = 8,
   className = '',
 }: FunctionInputProps) {
+  // Editing buffer: follows the `functions` prop and holds edits until the
+  // parent passes them back. A new prop replaces it during render (no effect,
+  // no extra commit with stale rows).
   const [localFunctions, setLocalFunctions] = useState<FunctionDefinition[]>(functions);
-
-  // Sync with parent when functions change
-  useEffect(() => {
+  const [syncedFunctions, setSyncedFunctions] = useState(functions);
+  if (functions !== syncedFunctions) {
+    setSyncedFunctions(functions);
     setLocalFunctions(functions);
-  }, [functions]);
+  }
 
   const validateFunction = useCallback(
     (expression: string): { isValid: boolean; error?: string } => {
@@ -151,7 +154,7 @@ export function FunctionInput({
   const handleAdd = useCallback(() => {
     if (localFunctions.length >= maxFunctions) return;
 
-    const newId = `fn-${Date.now()}`;
+    const newId = `fn-${crypto.randomUUID()}`;
     const colorIndex = localFunctions.length % DEFAULT_COLORS.length;
 
     const newFunction: FunctionDefinition = {
@@ -251,10 +254,12 @@ export function FunctionInput({
                       fn.expression && !fn.isValid ? 'border-red-500 focus:border-red-500' : ''
                     }`}
                     placeholder={getPlaceholder()}
+                    aria-invalid={Boolean(fn.expression && !fn.isValid)}
+                    aria-describedby={fn.expression ? `${fn.id}-status` : undefined}
                   />
 
-                  {/* Validation indicator */}
-                  <div className="mt-1 flex items-center gap-1 text-xs">
+                  {/* Validation indicator (the input's description) */}
+                  <div id={`${fn.id}-status`} className="mt-1 flex items-center gap-1 text-xs">
                     {fn.expression && fn.isValid && (
                       <>
                         <CheckCircle2 className="size-3 text-green-400" />

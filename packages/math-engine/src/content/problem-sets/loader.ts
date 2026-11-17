@@ -22,7 +22,7 @@ export interface ProblemSet {
   description?: string;
   /** Category */
   category: string;
-  /** Difficulty range */
+  /** Difficulty range (lowest, highest); `[1, 1]` for a set without problems */
   difficultyRange: [number, number];
   /** Problems in this set */
   problems: Problem[];
@@ -38,9 +38,9 @@ export interface ProblemSet {
  * Individual problem
  */
 export interface Problem {
-  /** Problem ID (within set) */
+  /** Problem ID (within set): `problem-<number>` */
   id: string;
-  /** Problem number */
+  /** Problem number: the N of the "Problem N" heading */
   number: number;
   /** Problem statement */
   statement: string;
@@ -83,7 +83,8 @@ export function loadProblemSet(markdown: string, setId: string): ProblemSet {
   const problems = extractProblems(parsed);
 
   const difficulties = problems.map((p) => p.difficulty);
-  const difficultyRange: [number, number] = [Math.min(...difficulties), Math.max(...difficulties)];
+  const difficultyRange: [number, number] =
+    difficulties.length === 0 ? [1, 1] : [Math.min(...difficulties), Math.max(...difficulties)];
 
   return {
     id: setId,
@@ -99,24 +100,34 @@ export function loadProblemSet(markdown: string, setId: string): ProblemSet {
 }
 
 /**
- * Extract problems from parsed markdown
+ * Extract problems from parsed markdown, in document order at any heading depth.
+ * A problem section's own subsections (Solution, ...) are not searched for problems.
  */
 function extractProblems(doc: ParsedMarkdown): Problem[] {
   const problems: Problem[] = [];
-  let problemNumber = 1;
+  const seen = new Set<number>();
 
-  for (const section of doc.sections) {
-    // Look for problem sections (e.g., "Problem 1", "Question 3")
-    const problemMatch = section.heading.match(/^(?:Problem|Question)\s+(\d+)/i);
-
-    if (problemMatch) {
-      const problem = parseProblemSection(section, problemNumber++);
-      if (problem) {
-        problems.push(problem);
+  function walk(sections: MarkdownSection[]): void {
+    for (const section of sections) {
+      // Look for problem sections (e.g., "Problem 1", "Question 3")
+      const problemMatch = section.heading.match(/^(?:Problem|Question)\s+(\d+)/i);
+      if (problemMatch?.[1]) {
+        const number = parseInt(problemMatch[1], 10);
+        if (seen.has(number)) {
+          throw new Error(`Duplicate problem number ${number}`);
+        }
+        seen.add(number);
+        const problem = parseProblemSection(section, number);
+        if (problem) {
+          problems.push(problem);
+        }
+      } else {
+        walk(section.subsections);
       }
     }
   }
 
+  walk(doc.sections);
   return problems;
 }
 
@@ -244,11 +255,14 @@ export function createProblemSetIndex(sets: ProblemSet[]): ProblemSetIndex {
     byCategory.get(set.category)!.push(set);
 
     // Index by difficulty
-    const avgDifficulty = Math.round((set.difficultyRange[0] + set.difficultyRange[1]) / 2);
-    if (!byDifficulty.has(avgDifficulty)) {
-      byDifficulty.set(avgDifficulty, []);
+    // A set without problems has no difficulty to index
+    if (set.problems.length > 0) {
+      const avgDifficulty = Math.round((set.difficultyRange[0] + set.difficultyRange[1]) / 2);
+      if (!byDifficulty.has(avgDifficulty)) {
+        byDifficulty.set(avgDifficulty, []);
+      }
+      byDifficulty.get(avgDifficulty)!.push(set);
     }
-    byDifficulty.get(avgDifficulty)!.push(set);
 
     // Index problems by tag
     for (const problem of set.problems) {

@@ -227,7 +227,8 @@ await downloadAsCSV2D(points, 'plot-data.csv', {
 The React wrappers live in the web app at `apps/web/components/plots/` (imported via the web app's own `@/*` alias):
 
 ```tsx
-import { Plot2D, Plot3D, PlotContainer, PlotControls } from '@/components/plots';
+import type { Plot2DCartesianConfig } from '@nextcalc/plot-engine';
+import { Plot2D, PlotContainer } from '@/components/plots';
 
 function MyPlot() {
   const config: Plot2DCartesianConfig = {

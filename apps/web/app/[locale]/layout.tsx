@@ -7,26 +7,11 @@ import { Navigation } from '@/components/layout/navigation';
 import { ApolloWrapper } from '@/components/providers/apollo-provider';
 import { MotionProvider } from '@/components/providers/motion-provider';
 import { AuthSessionProvider } from '@/components/providers/session-provider';
-import { routing } from '@/i18n/routing';
-
-const APP_URL = process.env['NEXT_PUBLIC_APP_URL'] || 'https://nextcalc.dev';
-
-/**
- * Locale → og:locale mapping for Open Graph metadata.
- */
-const OG_LOCALE_MAP: Record<string, string> = {
-  en: 'en_US',
-  ru: 'ru_RU',
-  es: 'es_ES',
-  uk: 'uk_UA',
-  de: 'de_DE',
-  fr: 'fr_FR',
-  ja: 'ja_JP',
-  zh: 'zh_CN',
-};
+import { type Locale, routing } from '@/i18n/routing';
+import { APP_URL, getJsonLd, OG_LOCALES } from './seo';
 
 /**
- * Generate locale-specific metadata including og:locale.
+ * Generate locale-specific metadata: og:locale and its alternates.
  */
 export async function generateMetadata({
   params,
@@ -34,94 +19,17 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  const ogLocale = OG_LOCALE_MAP[locale] ?? 'en_US';
-  const alternateLocales = Object.entries(OG_LOCALE_MAP)
-    .filter(([k]) => k !== locale)
-    .map(([, v]) => v);
+  const ogLocale = OG_LOCALES[locale as Locale] ?? OG_LOCALES[routing.defaultLocale];
+  const alternateLocale = routing.locales.filter((l) => l !== locale).map((l) => OG_LOCALES[l]);
 
   return {
     openGraph: {
       locale: ogLocale,
-      alternateLocale: alternateLocales,
+      alternateLocale,
       siteName: 'NextCalc Pro',
       url: `${APP_URL}/${locale}`,
     },
   };
-}
-
-/**
- * JSON-LD structured data for SEO.
- * Combines Organization, WebApplication, and SoftwareApplication schemas
- * to provide rich search engine understanding of NextCalc Pro.
- */
-function getJsonLd(locale: string) {
-  return [
-    {
-      '@context': 'https://schema.org',
-      '@type': 'Organization',
-      name: 'NextCalc',
-      url: APP_URL,
-      logo: `${APP_URL}/icon.svg`,
-      description:
-        'NextCalc Pro is an advanced scientific calculator platform featuring symbolic math, GPU-accelerated plotting, and WASM-powered precision.',
-      sameAs: ['https://github.com/nextcalc'],
-    },
-    {
-      '@context': 'https://schema.org',
-      '@type': 'WebApplication',
-      name: 'NextCalc Pro',
-      url: `${APP_URL}/${locale}`,
-      applicationCategory: 'EducationalApplication',
-      applicationSubCategory: 'Calculator',
-      operatingSystem: 'Any',
-      browserRequirements: 'Requires a modern browser with JavaScript and WebGL support',
-      inLanguage: locale,
-      offers: {
-        '@type': 'Offer',
-        price: '0',
-        priceCurrency: 'USD',
-      },
-      featureList: [
-        'Symbolic math computation',
-        'GPU-accelerated 2D/3D plotting',
-        'WASM-powered arbitrary precision',
-        'Matrix operations and linear algebra',
-        'Statistical analysis',
-        'Unit conversions',
-        'Differential equation solvers',
-        'Fourier analysis',
-        'Chaos theory simulations',
-        'Game theory calculators',
-        'LaTeX rendering',
-        'Offline-capable PWA',
-      ],
-    },
-    {
-      '@context': 'https://schema.org',
-      '@type': 'SoftwareApplication',
-      name: 'NextCalc Pro',
-      url: `${APP_URL}/${locale}`,
-      applicationCategory: 'EducationalApplication',
-      operatingSystem: 'Any',
-      offers: {
-        '@type': 'Offer',
-        price: '0',
-        priceCurrency: 'USD',
-      },
-      aggregateRating: {
-        '@type': 'AggregateRating',
-        ratingValue: '4.8',
-        ratingCount: '150',
-        bestRating: '5',
-        worstRating: '1',
-      },
-      author: {
-        '@type': 'Organization',
-        name: 'NextCalc',
-        url: APP_URL,
-      },
-    },
-  ];
 }
 
 /**
@@ -141,7 +49,7 @@ export function generateStaticParams() {
  * - Provides NextIntlClientProvider so useTranslations() works in client components
  * - Wraps children with ApolloWrapper for GraphQL support
  * - Renders the shared Navigation component
- * - Injects JSON-LD structured data for SEO
+ * - Injects JSON-LD structured data (see ./seo.ts) for SEO
  */
 export default async function LocaleLayout({
   children,

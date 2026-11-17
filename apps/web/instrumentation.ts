@@ -2,26 +2,34 @@
  * Next.js Instrumentation Hook
  *
  * This file is loaded once when the Next.js server starts up. It runs
- * before any route handler or middleware and is the recommended place
- * to initialise observability tooling (OpenTelemetry, Sentry, etc.).
+ * before any route handler or proxy and is the place to initialise
+ * observability tooling (OpenTelemetry, Sentry, etc.).
  *
- * The `register()` export is called exactly once per `next start` or
- * `next dev` invocation. It runs in the Node.js runtime only (not in
- * the Edge runtime).
+ * The `register()` export is called once per server instance, in each
+ * runtime (Node.js and Edge) that Next.js starts.
  *
- * @see https://nextjs.org/docs/app/building-your-application/optimizing/instrumentation
+ * @see node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/instrumentation.md
  */
 
+import * as Sentry from '@sentry/nextjs';
+import type { Instrumentation } from 'next';
 import { configureErrorTracking, createSentryErrorTracking } from '@/lib/monitoring/error-tracking';
 
-// Holds the loaded Sentry module (Node runtime, DSN present) so onRequestError
-// can forward server errors synchronously without re-importing.
-let sentryServer: typeof import('@sentry/nextjs') | null = null;
+const sentryDsn = () => process.env['SENTRY_DSN'] ?? process.env['NEXT_PUBLIC_SENTRY_DSN'];
+
+/** Initialises the Sentry SDK for the current runtime. */
+function initSentry(dsn: string): void {
+  Sentry.init({
+    dsn,
+    tracesSampleRate: Number.parseFloat(process.env['SENTRY_TRACES_SAMPLE_RATE'] ?? '0.1'),
+    environment: process.env['NODE_ENV'] ?? 'development',
+  });
+}
 
 export async function register() {
   if (process.env['NEXT_RUNTIME'] === 'nodejs') {
     // ---------------------------------------------------------------
-    // Server-side instrumentation (Node.js runtime only)
+    // Server-side instrumentation (Node.js runtime)
     // ---------------------------------------------------------------
 
     const startTime = Date.now();
@@ -39,49 +47,27 @@ export async function register() {
     console.log(JSON.stringify(entry));
 
     // ---------------------------------------------------------------
-    // Sentry SDK — initialise if DSN is configured
+    // Sentry SDK — initialised only when a DSN is configured
     // ---------------------------------------------------------------
-    const sentryDsn = process.env['SENTRY_DSN'] ?? process.env['NEXT_PUBLIC_SENTRY_DSN'];
-    if (sentryDsn) {
-      try {
-        // Dynamic import — @sentry/nextjs is not a required dependency.
-        // If installed, Sentry will initialise. Otherwise the catch block
-        // handles the missing module gracefully.
-        const Sentry = await import('@sentry/nextjs');
-        Sentry.init({
-          dsn: sentryDsn,
-          tracesSampleRate: parseFloat(process.env['SENTRY_TRACES_SAMPLE_RATE'] ?? '0.1'),
-          environment: process.env['NODE_ENV'] ?? 'development',
-        });
-        sentryServer = Sentry;
-        // Route manual captureError/captureMessage/setUser/addBreadcrumb to Sentry.
-        configureErrorTracking(createSentryErrorTracking(Sentry));
-        console.log(
-          JSON.stringify({
-            level: 'info',
-            message: 'Sentry server SDK initialised',
-            timestamp: new Date().toISOString(),
-            service: 'nextcalc-web',
-          }),
-        );
-      } catch {
-        // @sentry/nextjs not installed — skip silently
-        console.log(
-          JSON.stringify({
-            level: 'debug',
-            message: 'Sentry SDK not available, skipping server init',
-            timestamp: new Date().toISOString(),
-            service: 'nextcalc-web',
-          }),
-        );
-      }
+    const dsn = sentryDsn();
+    if (dsn) {
+      initSentry(dsn);
+      // Route manual captureError/captureMessage/setUser/addBreadcrumb to Sentry.
+      configureErrorTracking(createSentryErrorTracking(Sentry));
+      console.log(
+        JSON.stringify({
+          level: 'info',
+          message: 'Sentry server SDK initialised',
+          timestamp: new Date().toISOString(),
+          service: 'nextcalc-web',
+        }),
+      );
     }
 
     // ---------------------------------------------------------------
     // OpenTelemetry — placeholder for future integration
     // ---------------------------------------------------------------
     // When ready, add @opentelemetry/sdk-node + auto-instrumentations here.
-    // Next.js 15+ has built-in OTel support via instrumentation.ts (stable — no experimental flag).
     // Example:
     //   const { NodeSDK } = await import('@opentelemetry/sdk-node');
     //   const sdk = new NodeSDK({ ... });
@@ -101,75 +87,52 @@ export async function register() {
 
   if (process.env['NEXT_RUNTIME'] === 'edge') {
     // ---------------------------------------------------------------
-    // Edge runtime instrumentation (Middleware, Edge API Routes)
+    // Edge runtime instrumentation (proxy, Edge routes)
     // ---------------------------------------------------------------
-    const edgeDsn = process.env['SENTRY_DSN'] ?? process.env['NEXT_PUBLIC_SENTRY_DSN'];
+    const edgeDsn = sentryDsn();
     if (edgeDsn) {
-      try {
-        const Sentry = await import('@sentry/nextjs');
-        Sentry.init({
-          dsn: edgeDsn,
-          tracesSampleRate: parseFloat(process.env['SENTRY_TRACES_SAMPLE_RATE'] ?? '0.1'),
-          environment: process.env['NODE_ENV'] ?? 'development',
-        });
-      } catch {
-        // Sentry SDK unavailable in this edge bundle — skip silently.
-      }
+      initSentry(edgeDsn);
     }
   }
 }
 
 /**
- * Called when an error is caught by the Next.js error handling.
- * This runs in both Node.js and Edge runtimes.
+ * Called when Next.js captures a request error, in both the Node.js and Edge
+ * runtimes. Logs a structured entry, then forwards the error to Sentry with the
+ * full request and route metadata; the forward is a no-op while the SDK is not
+ * initialised (no DSN).
  */
-export function onRequestError(
-  error: { digest: string } & Error,
-  request: {
-    path: string;
-    method: string;
-    headers: Record<string, string>;
-  },
-  context: {
-    routerKind: 'Pages Router' | 'App Router';
-    routePath: string;
-    routeType: 'render' | 'route' | 'action' | 'middleware';
-    renderSource:
-      | 'react-server-components'
-      | 'react-server-components-payload'
-      | 'server-rendering';
-    revalidateReason: 'on-demand' | 'stale' | undefined;
-    renderType: 'dynamic' | 'dynamic-resume';
-  },
-) {
-  // Structured error log for server-side request errors
-  const logEntry = {
-    level: 'error',
-    message: 'Next.js request error',
-    timestamp: new Date().toISOString(),
-    service: 'nextcalc-web',
-    error: {
-      name: error.name,
-      message: error.message,
-      digest: error.digest,
-      ...(process.env['NODE_ENV'] === 'development' ? { stack: error.stack } : {}),
-    },
-    request: {
-      path: request.path,
-      method: request.method,
-    },
-    context: {
-      routerKind: context.routerKind,
-      routePath: context.routePath,
-      routeType: context.routeType,
-      renderSource: context.renderSource,
-    },
-  };
+export const onRequestError: Instrumentation.onRequestError = (error, request, context) => {
+  const err = error instanceof Error ? error : new Error(String(error));
+  const digest =
+    typeof error === 'object' && error !== null && 'digest' in error
+      ? String(error.digest)
+      : undefined;
 
-  console.error(JSON.stringify(logEntry));
+  console.error(
+    JSON.stringify({
+      level: 'error',
+      message: 'Next.js request error',
+      timestamp: new Date().toISOString(),
+      service: 'nextcalc-web',
+      error: {
+        name: err.name,
+        message: err.message,
+        digest,
+        ...(process.env['NODE_ENV'] === 'development' ? { stack: err.stack } : {}),
+      },
+      request: {
+        path: request.path,
+        method: request.method,
+      },
+      context: {
+        routerKind: context.routerKind,
+        routePath: context.routePath,
+        routeType: context.routeType,
+        renderSource: context.renderSource,
+      },
+    }),
+  );
 
-  // Forward to Sentry when the server SDK is active (Node runtime, DSN set).
-  // Sentry's captureRequestError consumes the exact (error, request, context)
-  // shape Next.js passes here, attaching the full request/route metadata.
-  sentryServer?.captureRequestError(error, request, context);
-}
+  Sentry.captureRequestError(error, request, context);
+};

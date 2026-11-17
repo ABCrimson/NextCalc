@@ -6,7 +6,7 @@
  *
  * The global vitest.setup ResizeObserver mock is a no-op, so DataPointsOverlay
  * (rendered directly inside this tab) never leaves its {width:0,height:0}
- * early-return branch under jsdom — the accessible, keyboard-operable
+ * early-return branch under happy-dom — the accessible, keyboard-operable
  * draggable points (`<g role="button" tabIndex={0} aria-label=...>`) would
  * never actually be mounted, so no test in this suite would ever notice a
  * regression to that markup. The "fitted state" test below stubs a firing

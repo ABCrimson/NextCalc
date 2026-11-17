@@ -4,7 +4,7 @@
  * All gql-tagged operations for the NextCalc Pro community forum.
  * Used with Apollo Client hooks (useQuery, useMutation).
  *
- * Operations match the forum-related types in apps/api/src/graphql/schema.ts.
+ * Operations match the forum-related types in apps/api/src/graphql/schema.graphql.
  */
 
 import { graphql } from '@/lib/graphql/generated';
@@ -94,7 +94,7 @@ export const FORUM_POST_QUERY = graphql(`
 `);
 
 /** Get a user profile with their posts */
-export const USER_PROFILE_QUERY = graphql(`
+export const FORUM_USER_PROFILE_QUERY = graphql(`
   query ForumUserProfile($id: ID!) {
     user(id: $id) {
       id
@@ -141,19 +141,6 @@ export const CREATE_FORUM_POST_MUTATION = graphql(`
   }
 `);
 
-/** Update an existing forum post */
-export const UPDATE_FORUM_POST_MUTATION = graphql(`
-  mutation UpdateForumPost($id: ID!, $input: UpdateForumPostInput!) {
-    updateForumPost(id: $id, input: $input) {
-      id
-      title
-      content
-      tags
-      updatedAt
-    }
-  }
-`);
-
 /** Delete a forum post */
 export const DELETE_FORUM_POST_MUTATION = graphql(`
   mutation DeleteForumPost($id: ID!) {
@@ -189,17 +176,6 @@ export const CREATE_COMMENT_MUTATION = graphql(`
       replies {
         id
       }
-    }
-  }
-`);
-
-/** Update a comment */
-export const UPDATE_COMMENT_MUTATION = graphql(`
-  mutation UpdateComment($id: ID!, $input: UpdateCommentInput!) {
-    updateComment(id: $id, input: $input) {
-      id
-      content
-      updatedAt
     }
   }
 `);

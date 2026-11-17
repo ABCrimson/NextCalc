@@ -3,21 +3,15 @@
  * Computes derivatives using mathjs symbolic computation
  */
 
-import type { SymbolNode } from 'mathjs';
+import type { MathNode, SymbolNode } from 'mathjs';
 import { all, create } from 'mathjs';
 import type { ApiResponse, DifferentiateRequest } from '../utils/validators.js';
 import { createErrorResponse, createSuccessResponse } from '../utils/validators.js';
 
-// Create a mathjs instance with all functionality
-//
-// NOTE (2026-07-09): `all!` is NOT needless noise here — verified by removing
-// it and running `tsc --noEmit`. mathjs 15.2.0's types/index.d.ts destructures
-// `all` from an object typed `Record<string, FactoryFunctionMap>`; combined
-// with this tsconfig's `noUncheckedIndexedAccess: true`, that makes the
-// imported `all` binding's inferred type `FactoryFunctionMap | undefined`
-// even though the runtime export is always defined. `create()`'s first
-// parameter does not accept `undefined`, so the assertion is required for a
-// clean build under this project's strict indexed-access setting.
+// `all!`: mathjs 15.2.0's types destructure `all` from a `Record<string,
+// FactoryFunctionMap>`, so under this project's `noUncheckedIndexedAccess`
+// the binding types as `FactoryFunctionMap | undefined` although the runtime
+// export is always defined; `create()` does not accept `undefined`.
 const math = create(all!);
 
 /**
@@ -59,7 +53,7 @@ export async function differentiateMathExpression(
     const { expression, variable, order, simplify } = request;
 
     // Parse the expression to ensure it's valid
-    let parsedExpression: math.MathNode;
+    let parsedExpression: MathNode;
     try {
       parsedExpression = math.parse(expression);
     } catch (error) {

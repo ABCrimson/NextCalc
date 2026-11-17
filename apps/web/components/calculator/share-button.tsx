@@ -4,11 +4,14 @@
  * ShareButton — Calculator share control
  *
  * Renders a Share button in the calculator display area. On click it opens a
- * small popover that persists the calculation to the database via the
- * `shareCalculation` GraphQL mutation. The resulting permalink is shown and
- * can be copied to the clipboard or shared via the native Web Share API.
+ * small popover that previews the query-param share URL. The calculation is
+ * persisted through the `shareCalculation` GraphQL mutation only when the user
+ * clicks Copy Link or Share via, and the resulting short code is reused for the
+ * same expression and result, so repeated shares never create duplicate rows.
+ * The permalink can be copied to the clipboard or shared via the native Web
+ * Share API.
  *
- * Falls back to a query-param-based share URL when the mutation fails
+ * Falls back to the query-param share URL when the mutation fails
  * (e.g. the API is unreachable).
  *
  * Accessibility:
@@ -24,7 +27,7 @@ import { useMutation } from '@apollo/client/react';
 import { Check, Copy, ExternalLink, Loader2, Share2 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { Popover as PopoverPrimitive } from 'radix-ui';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { SHARE_CALCULATION_MUTATION } from '@/lib/graphql/operations';
 import { useReducedMotion } from '@/lib/hooks/use-reduced-motion';
@@ -62,6 +65,12 @@ export interface ShareButtonProps {
 
 type CopyStatus = 'idle' | 'copying' | 'copied' | 'error';
 type ShareState = 'idle' | 'creating' | 'ready' | 'fallback';
+
+/** A short code and the calculation it was minted for. */
+interface CachedShareCode {
+  readonly key: string;
+  readonly code: string;
+}
 
 /** Mutation response shape for shareCalculation. */
 interface ShareCalculationData {
@@ -152,7 +161,8 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
   const [copyStatus, setCopyStatus] = useState<CopyStatus>('idle');
   const [shareState, setShareState] = useState<ShareState>('idle');
   const [hasWebShare, setHasWebShare] = useState(false);
-  const [shortCode, setShortCode] = useState<string | null>(null);
+  // The last minted short code, keyed by the calculation it belongs to.
+  const [cached, setCached] = useState<CachedShareCode | null>(null);
 
   // Detect Web Share API availability (browser-side only)
   useEffect(() => {
@@ -166,7 +176,7 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
   const [shareCalculation] = useMutation<ShareCalculationData>(SHARE_CALCULATION_MUTATION);
 
   // Build the payload from current props
-  const buildPayload = useCallback(
+  const payload = useMemo(
     (): SharePayload => ({
       expression,
       ...(result !== undefined ? { result } : {}),
@@ -176,68 +186,88 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
     [expression, result, mode, angle],
   );
 
-  // Derived URL shown in the preview
-  const [previewUrl, setPreviewUrl] = useState('');
+  // One short code per (expression, result): the mutation input carries nothing else.
+  const shareKey = JSON.stringify([expression, result ?? null]);
+  const shortCode = cached?.key === shareKey ? cached.code : null;
 
-  // When the popover opens, call the mutation to persist and get a short code
-  const handleOpenChange = useCallback(
-    async (nextOpen: boolean) => {
-      setOpen(nextOpen);
-      if (nextOpen) {
-        setCopyStatus('idle');
-        setShareState('creating');
-        setShortCode(null);
+  // The popover shows the permalink once one exists, otherwise the query-param URL
+  const previewUrl = shortCode ? createPermalinkUrl(shortCode) : createShareUrl(payload);
 
-        // Show fallback URL while mutation is in-flight
-        const fallbackUrl = createShareUrl(buildPayload());
-        setPreviewUrl(fallbackUrl);
+  const handleOpenChange = useCallback((nextOpen: boolean) => {
+    setOpen(nextOpen);
+    setCopyStatus('idle');
+  }, []);
 
-        try {
-          const latex = convertToLatex(expression);
-          const { data } = await shareCalculation({
-            variables: {
-              latex,
-              expression,
-              ...(result !== undefined ? { result } : {}),
-            },
-          });
+  // The in-flight mutation for one calculation, so concurrent callers share one round trip.
+  const inflightRef = useRef<{ key: string; promise: Promise<string | null> } | null>(null);
 
-          if (data?.shareCalculation?.shortCode) {
-            const code = data.shareCalculation.shortCode;
-            const permalink = createPermalinkUrl(code);
-            setShortCode(code);
-            setPreviewUrl(permalink);
-            setShareState('ready');
-          } else {
-            // Mutation returned but no data — use fallback
-            setShareState('fallback');
-          }
-        } catch {
-          // API unreachable — use URL-param fallback
-          setShareState('fallback');
+  /**
+   * Returns the short code for the current calculation, creating the share row
+   * once per calculation. Resolves to `null` when the API is unavailable.
+   */
+  const ensureShortCode = useCallback((): Promise<string | null> => {
+    if (shortCode) return Promise.resolve(shortCode);
+    if (inflightRef.current?.key === shareKey) return inflightRef.current.promise;
+
+    setShareState('creating');
+    const promise = (async (): Promise<string | null> => {
+      try {
+        const { data } = await shareCalculation({
+          variables: {
+            latex: convertToLatex(expression),
+            expression,
+            ...(result !== undefined ? { result } : {}),
+          },
+        });
+        const code = data?.shareCalculation?.shortCode;
+        if (code) {
+          setCached({ key: shareKey, code });
+          setShareState('ready');
+          return code;
         }
-      } else {
-        setShareState('idle');
-        setShortCode(null);
+      } catch {
+        // API unreachable: the query-param URL is the fallback
       }
-    },
-    [buildPayload, expression, result, shareCalculation],
-  );
+      // A failed attempt may be retried by the next click
+      if (inflightRef.current?.key === shareKey) inflightRef.current = null;
+      setShareState('fallback');
+      return null;
+    })();
+    inflightRef.current = { key: shareKey, promise };
+    return promise;
+  }, [expression, result, shareCalculation, shareKey, shortCode]);
 
   // Reset timer ref — cleared on unmount and before each new reset
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Copy to clipboard
+  // Copy to clipboard. WebKit requires transient user activation for the clipboard
+  // write, so no await may precede it: the pending mutation is handed to
+  // ClipboardItem as a promised Blob instead.
   const handleCopy = useCallback(async () => {
     setCopyStatus('copying');
 
     let success: boolean;
     if (shortCode) {
-      // Copy the permalink
       success = await copyPermalinkUrl(shortCode);
+    } else if (
+      typeof ClipboardItem !== 'undefined' &&
+      typeof navigator.clipboard?.write === 'function'
+    ) {
+      const text = ensureShortCode().then(
+        (code) =>
+          new Blob([code ? createPermalinkUrl(code) : createShareUrl(payload)], {
+            type: 'text/plain',
+          }),
+      );
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })]);
+        success = true;
+      } catch {
+        success = false;
+      }
     } else {
-      // Fallback: copy the URL-param link
-      success = await copyShareUrl(buildPayload());
+      const code = await ensureShortCode();
+      success = code ? await copyPermalinkUrl(code) : await copyShareUrl(payload);
     }
 
     setCopyStatus(success ? 'copied' : 'error');
@@ -250,7 +280,7 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
         resetTimerRef.current = null;
       }, 2500);
     }
-  }, [buildPayload, shortCode]);
+  }, [ensureShortCode, payload, shortCode]);
 
   // Clear the reset timer when the component unmounts
   useEffect(() => {
@@ -259,11 +289,13 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
     };
   }, []);
 
-  // Web Share API
+  // Web Share API. navigator.share needs transient user activation, so it is called
+  // before any await; a code that is not minted yet is created in the background.
   const handleWebShare = useCallback(async () => {
     if (typeof navigator === 'undefined' || !navigator.share) return;
 
-    const url = shortCode ? createPermalinkUrl(shortCode) : createShareUrl(buildPayload());
+    const url = shortCode ? createPermalinkUrl(shortCode) : createShareUrl(payload);
+    if (!shortCode) void ensureShortCode();
     const shareText = expression
       ? `${expression}${result ? ` = ${result}` : ''}`
       : 'Check out this calculation on NextCalc Pro!';
@@ -274,15 +306,12 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
         text: shareText,
         url,
       });
-    } catch (err) {
-      // AbortError means the user dismissed — not a true failure
-      if (!(err instanceof DOMException && err.name === 'AbortError')) {
-        // silently ignore other errors
-      }
+    } catch {
+      // A dismissed share sheet (AbortError) and an unsupported payload both leave nothing to do
     }
     // Close popover after sharing regardless of result
     setOpen(false);
-  }, [buildPayload, expression, result, shortCode]);
+  }, [ensureShortCode, expression, payload, result, shortCode]);
 
   const isDisabled = expression.trim() === '';
   const isCreating = shareState === 'creating';
@@ -308,8 +337,6 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
           size="sm"
           disabled={isDisabled}
           aria-label="Share this calculation"
-          aria-haspopup="dialog"
-          aria-expanded={open}
           aria-describedby={isDisabled ? undefined : descId}
           className={cn(
             'gap-1.5 text-muted-foreground hover:text-foreground transition-colors',
@@ -332,7 +359,6 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
           align="end"
           sideOffset={8}
           collisionPadding={12}
-          role="dialog"
           aria-label="Share calculation"
           className="z-50 w-72 outline-none"
           onOpenAutoFocus={(e) => {
@@ -363,11 +389,9 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
                     Share Calculation
                   </h3>
                   <p className="text-xs text-muted-foreground mt-1">
-                    {shareState === 'ready'
-                      ? 'Anyone with this link can view your calculation.'
-                      : shareState === 'creating'
-                        ? 'Creating a permanent share link...'
-                        : 'Anyone with this link can view your calculation.'}
+                    {shareState === 'creating'
+                      ? 'Creating a permanent share link...'
+                      : 'Anyone with this link can view your calculation.'}
                   </p>
                 </div>
 

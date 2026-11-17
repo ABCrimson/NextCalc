@@ -2,7 +2,8 @@
  * Tests for Taylor/Maclaurin series expansion
  */
 
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
+import { parse } from '../parser';
 import {
   createConstantNode,
   createFunctionNode,
@@ -10,11 +11,13 @@ import {
   createSymbolNode,
   createUnaryOperatorNode,
 } from '../parser/ast';
+import { evaluate } from '../parser/evaluator';
 import {
   astToLatex,
   computeBernoulliNumbers,
   getKnownSeries,
   maclaurinSeries,
+  SeriesError,
   taylorSeries,
 } from './series';
 
@@ -402,6 +405,11 @@ describe('astToLatex', () => {
     expect(astToLatex(createConstantNode(-3))).toBe('-3');
   });
 
+  it('should render modulo as \\bmod, never a bare % (a KaTeX comment)', () => {
+    expect(astToLatex(parse('x % 3'))).toBe(String.raw`x \bmod 3`);
+    expect(astToLatex(parse('(x + 1) % 3'))).toBe(String.raw`\left(x + 1\right) \bmod 3`);
+  });
+
   it('should render symbols', () => {
     expect(astToLatex(createSymbolNode('x'))).toBe('x');
     expect(astToLatex(createSymbolNode('alpha'))).toBe('alpha');
@@ -573,5 +581,239 @@ describe('astToLatex', () => {
   it('should handle erf as operatorname', () => {
     const expr = createFunctionNode('erf', [createSymbolNode('x')]);
     expect(astToLatex(expr)).toBe('\\operatorname{erf}\\left(x\\right)');
+  });
+});
+
+// ============================================================================
+// Exact Bernoulli / Euler numbers and high-order coefficients
+// ============================================================================
+
+/** Value of a single series term c * x^p at x = 1, i.e. its coefficient c. */
+function coefficientOf(term: Parameters<typeof astToLatex>[0]): number {
+  const result = evaluate(term, { variables: { x: 1 }, mode: 'approximate' });
+  if (!result.success || typeof result.value !== 'number') throw new Error('not numeric');
+  return result.value;
+}
+
+function relativeError(actual: number, expected: number): number {
+  return Math.abs(actual - expected) / Math.abs(expected);
+}
+
+/**
+ * Tangent numbers T_1, T_3, ... (OEIS A000182) by the Seidel boustrophedon
+ * in exact BigInt arithmetic — independent of the Bernoulli route under test.
+ */
+function tangentNumbers(count: number): bigint[] {
+  const size = 2 * count;
+  let row: bigint[] = [1n];
+  const zigzag: bigint[] = [1n]; // Euler zigzag numbers A000111
+  for (let n = 1; n <= size; n++) {
+    const next: bigint[] = [0n];
+    for (let k = 0; k < n; k++) next.push((next[k] as bigint) + (row[n - 1 - k] as bigint));
+    row = next;
+    zigzag.push(row[n] as bigint);
+  }
+  return Array.from({ length: count }, (_, i) => zigzag[2 * i + 1] as bigint);
+}
+
+function bigFactorial(n: number): bigint {
+  let r = 1n;
+  for (let i = 2n; i <= BigInt(n); i++) r *= i;
+  return r;
+}
+
+describe('Bernoulli numbers are exact beyond B_16', () => {
+  it('B_16, B_18, B_20 and B_24 match their exact rational values', () => {
+    const b = computeBernoulliNumbers(12);
+    expect(relativeError(b[7] as number, -3617 / 510)).toBeLessThan(1e-15); // B_16
+    expect(relativeError(b[8] as number, 43867 / 798)).toBeLessThan(1e-15); // B_18
+    expect(relativeError(b[9] as number, -174611 / 330)).toBeLessThan(1e-15); // B_20
+    expect(relativeError(b[11] as number, -236364091 / 2730)).toBeLessThan(1e-15); // B_24
+  });
+
+  it('the boustrophedon reference reproduces the published tangent numbers', () => {
+    // OEIS A000182: 1, 2, 16, 272, 7936, ..., T_19 = 29088885112832
+    expect(tangentNumbers(10)).toEqual([
+      1n,
+      2n,
+      16n,
+      272n,
+      7936n,
+      353792n,
+      22368256n,
+      1903757312n,
+      209865342976n,
+      29088885112832n,
+    ]);
+  });
+
+  it('tan(x) has every coefficient through x^19 exact (T_{2n-1} / (2n-1)!)', () => {
+    const result = getKnownSeries('tan', 'x', { terms: 10 });
+    expect(result).not.toBeNull();
+    const tangent = tangentNumbers(10);
+    expect(result!.terms).toHaveLength(10);
+    result!.terms.forEach((term, i) => {
+      const expected = Number(tangent[i]) / Number(bigFactorial(2 * i + 1));
+      expect(relativeError(coefficientOf(term), expected)).toBeLessThan(1e-14);
+    });
+    // x^19 coefficient = 443861162 / 1856156927625
+    const c19 = coefficientOf(result!.terms[9]!);
+    expect(relativeError(c19, 443861162 / 1856156927625)).toBeLessThan(1e-14);
+  });
+
+  it('tanh(x) with 12 terms reproduces Math.tanh to near machine precision at x = 0.3', () => {
+    const result = getKnownSeries('tanh', 'x', { terms: 12 });
+    const value = evaluate(result!.polynomial, { variables: { x: 0.3 }, mode: 'approximate' });
+    assert(value.success);
+    expect(value.value).toBeCloseTo(Math.tanh(0.3), 13);
+  });
+
+  it('cot(x) with 12 terms reproduces cos/sin to near machine precision at x = 0.3', () => {
+    const result = getKnownSeries('cot', 'x', { terms: 12 });
+    const value = evaluate(result!.polynomial, { variables: { x: 0.3 }, mode: 'approximate' });
+    assert(value.success);
+    expect(value.value).toBeCloseTo(Math.cos(0.3) / Math.sin(0.3), 12);
+  });
+
+  it('sec(x) x^20 coefficient is E_20 / 20! (E_20 = 370371188237525, OEIS A000364)', () => {
+    const result = getKnownSeries('sec', 'x', { terms: 11 });
+    expect(result!.terms).toHaveLength(11);
+    const expected = 370371188237525 / Number(bigFactorial(20));
+    expect(relativeError(coefficientOf(result!.terms[10]!), expected)).toBeLessThan(1e-14);
+  });
+});
+
+// ============================================================================
+// Taylor loop: analyticity check, noise-as-zero, simplified derivatives
+// ============================================================================
+
+describe('Series - Taylor loop robustness', () => {
+  it('throws SeriesError for log(x) at 0 instead of emitting non-finite coefficients', () => {
+    const expr = createFunctionNode('log', [createSymbolNode('x')]);
+    expect(() => taylorSeries(expr, 'x', { center: 0, terms: 3 })).toThrow(SeriesError);
+    // Even a single term (f(0) = -∞) must be rejected, not returned as a coefficient
+    expect(() => taylorSeries(expr, 'x', { center: 0, terms: 1 })).toThrow(/Not analytic/);
+  });
+
+  it('treats rounding noise as zero: sin(x) around π has no constant or x^2 term', () => {
+    const expr = createFunctionNode('sin', [createSymbolNode('x')]);
+    const result = taylorSeries(expr, 'x', { center: Math.PI, terms: 3 });
+    // f(π) = 1.2e-16 and f''(π) = -1.2e-16 are noise; only -(x - π) survives
+    expect(result.terms).toHaveLength(1);
+  });
+
+  it('keeps tiny exact coefficients: 1e-20*x has the single term 1e-20 x', () => {
+    const result = taylorSeries(parse('1e-20*x'), 'x', { terms: 3 });
+    expect(result.terms).toHaveLength(1);
+    const [term] = result.terms;
+    expect(term && coefficientOf(term)).toBe(1e-20);
+  });
+
+  it('keeps every term of exp(x/100) (c_n = 100^-n / n!, f^(8)(0) = 1e-16)', () => {
+    expect(taylorSeries(parse('exp(x/100)'), 'x', { terms: 10 }).terms).toHaveLength(10);
+  });
+
+  it('expands high integer powers exactly: x^70 at 0 and x^100 at 1', () => {
+    expect(() => taylorSeries(parse('x^70'), 'x', { terms: 3 })).not.toThrow();
+    expect(taylorSeries(parse('x^70'), 'x', { terms: 3 }).terms).toHaveLength(0);
+    // (1 + t)^100 = 1 + 100 t + C(100, 2) t^2 + ...; each unsimplified term
+    // c_k (x - 1)^k evaluated at x = 2 is c_k.
+    const result = taylorSeries(parse('x^100'), 'x', { center: 1, terms: 3, simplifyTerms: false });
+    const values = result.terms.map((term) => {
+      const evaluated = evaluate(term, { variables: { x: 2 }, mode: 'approximate' });
+      assert(evaluated.success);
+      return evaluated.value;
+    });
+    expect(values).toEqual([1, 100, 4950]);
+  });
+
+  it('expands 1/(1+x) to 12 terms with coefficients (-1)^n', () => {
+    const expr = createOperatorNode('/', 'divide', [
+      createConstantNode(1),
+      createOperatorNode('+', 'add', [createConstantNode(1), createSymbolNode('x')]),
+    ]);
+    const result = maclaurinSeries(expr, 'x', { terms: 12 });
+    expect(result.terms).toHaveLength(12);
+    result.terms.forEach((term, n) => {
+      expect(coefficientOf(term)).toBeCloseTo((-1) ** n, 9);
+    });
+  });
+
+  it('computes the remainder of x/(1+x) with 8 terms without exhausting memory', () => {
+    // Without per-step simplification the 9th derivative exhausts the heap.
+    const expr = createOperatorNode('/', 'divide', [
+      createSymbolNode('x'),
+      createOperatorNode('+', 'add', [createConstantNode(1), createSymbolNode('x')]),
+    ]);
+    const result = maclaurinSeries(expr, 'x', { terms: 8, includeRemainder: true });
+    expect(countNodes(result.remainder!)).toBeLessThan(500_000);
+  });
+});
+
+function countNodes(node: Parameters<typeof astToLatex>[0]): number {
+  const children = 'args' in node ? (node.args as readonly Parameters<typeof astToLatex>[0][]) : [];
+  return 1 + children.reduce((sum, child) => sum + countNodes(child), 0);
+}
+
+describe('Series - truncated power-series coefficients', () => {
+  /** Coefficients c_0..c_{n-1} read from the Taylor terms (missing powers are 0). */
+  function coefficients(source: string, center: number, n: number): number[] {
+    const result = taylorSeries(parse(source), 'x', { center, terms: n, simplifyTerms: false });
+    const out = new Array<number>(n).fill(0);
+    for (const term of result.terms) {
+      // Each unsimplified term is c * (x - a)^k (or (x - a)^k when c = 1); probe k by scaling.
+      const at = (t: number): number => {
+        const evaluated = evaluate(term, { variables: { x: center + t }, mode: 'approximate' });
+        assert(evaluated.success && typeof evaluated.value === 'number');
+        return evaluated.value;
+      };
+      const k = Math.round(Math.log2(at(0.2) / at(0.1)));
+      out[k] = at(1);
+    }
+    return out;
+  }
+
+  it.each([
+    ['atan(x)', 0, [0, 1, 0, -1 / 3, 0, 1 / 5]],
+    ['asin(x)', 0, [0, 1, 0, 1 / 6, 0, 3 / 40]],
+    ['acos(x)', 0, [Math.PI / 2, -1, 0, -1 / 6]],
+    ['sqrt(1 + x)', 0, [1, 1 / 2, -1 / 8, 1 / 16]],
+    ['exp(sin(x))', 0, [1, 1, 1 / 2, 0, -1 / 8]],
+    ['log(1 + x)', 0, [0, 1, -1 / 2, 1 / 3, -1 / 4]],
+    ['tan(x)', 0, [0, 1, 0, 1 / 3, 0, 2 / 15]],
+    ['x^x', 1, [1, 1, 1, 1 / 2]],
+    ['1/(1 - x)^2', 0, [1, 2, 3, 4, 5]],
+  ] as const)('%s around %d', (source, center, expected) => {
+    const actual = coefficients(source, center, expected.length);
+    expected.forEach((value, k) => {
+      expect(actual[k]).toBeCloseTo(value, 12);
+    });
+  });
+});
+
+describe('astToLatex - constant rendering', () => {
+  it('renders NaN as NaN, not as minus infinity', () => {
+    expect(astToLatex(createConstantNode(Number.NaN))).toBe(String.raw`\text{NaN}`);
+  });
+
+  it('renders infinities with their sign', () => {
+    expect(astToLatex(createConstantNode(Number.POSITIVE_INFINITY))).toBe(String.raw`\infty`);
+    expect(astToLatex(createConstantNode(Number.NEGATIVE_INFINITY))).toBe(String.raw`-\infty`);
+  });
+
+  it.each([
+    [1 / 3, String.raw`\frac{1}{3}`],
+    [-2 / 3, String.raw`\frac{-2}{3}`],
+    [3 / 40, String.raw`\frac{3}{40}`],
+    [22 / 7, String.raw`\frac{22}{7}`],
+    [355 / 113, String.raw`\frac{355}{113}`],
+    [9999 / 10000, String.raw`\frac{9999}{10000}`],
+    [0.5, String.raw`\frac{1}{2}`],
+  ])('renders %d as the exact fraction %s', (value, expected) => {
+    expect(astToLatex(createConstantNode(value))).toBe(expected);
+  });
+
+  it('falls back to decimals when no small fraction matches', () => {
+    expect(astToLatex(createConstantNode(Math.PI))).toBe('3.14159');
   });
 });

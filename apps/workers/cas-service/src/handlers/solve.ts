@@ -7,13 +7,19 @@ import { all, create } from 'mathjs';
 import type { ApiResponse, SolveRequest } from '../utils/validators.js';
 import { createErrorResponse, createSuccessResponse } from '../utils/validators.js';
 
-// Create a mathjs instance with all functionality
-//
-// NOTE (2026-07-09): `all!` is NOT needless noise here — see the identical
-// comment in differentiate.ts for the full explanation (mathjs 15.2.0's
-// `all` export types as `FactoryFunctionMap | undefined` under this
-// project's `noUncheckedIndexedAccess: true`; verified via `tsc --noEmit`).
+// `all!`: mathjs 15.2.0's types destructure `all` from a `Record<string,
+// FactoryFunctionMap>`, so under this project's `noUncheckedIndexedAccess`
+// the binding types as `FactoryFunctionMap | undefined` although the runtime
+// export is always defined; `create()` does not accept `undefined`.
 const math = create(all!);
+
+type Root = number | { re: number; im: number };
+
+/** Interval scanned by the numeric fallback; roots outside it are not reported. */
+const SEARCH_INTERVAL = { lower: -100, upper: 100 } as const;
+const SEARCH_STEP = 0.5;
+/** |f(x)| at or below this counts as a root. */
+const ROOT_TOLERANCE = 1e-10;
 
 /**
  * Result type for equation solving
@@ -23,19 +29,19 @@ export interface SolveResult {
   expression: string;
   variable: string;
   steps?: string[];
-  solutionType: 'numeric' | 'symbolic' | 'complex';
+  /** `identity`: the equation holds for every value of the variable (`solutions` is empty). */
+  solutionType: 'numeric' | 'symbolic' | 'complex' | 'identity';
+  /** Present when the roots come from the numeric scan, which searches only this interval. */
+  searchInterval?: { lower: number; upper: number };
 }
 
 /**
- * Extract polynomial coefficients from a simplified expression string.
+ * Extract polynomial coefficients from an expression string.
  * Returns an array [a0, a1, a2, ...] where the polynomial is a0 + a1*x + a2*x^2 + ...
- * Returns null if the expression is not a polynomial in the given variable.
+ * Returns null if the expression is not a polynomial of degree at most 9 in
+ * the given variable. The coefficients are not rounded.
  */
-function extractPolynomialCoefficients(
-  expr: string,
-  variable: string,
-  precision: number,
-): number[] | null {
+function extractPolynomialCoefficients(expr: string, variable: string): number[] | null {
   try {
     // Evaluate at multiple points to determine coefficients
     // For a polynomial of degree n, we need n+1 points
@@ -94,7 +100,16 @@ function extractPolynomialCoefficients(
         // Coefficient of x^k in C(x,j)
         coeff += (stirling1(j, k) * deltas[j]!) / factorial(j);
       }
-      coeffs[k] = parseFloat(coeff.toFixed(precision));
+      coeffs[k] = coeff;
+    }
+
+    // The samples at 0..10 fix a polynomial only if the expression is one:
+    // sin(pi*x), for example, vanishes at every integer. Check off the grid.
+    for (const x of [0.5, -1.5, 2.25, -3.75]) {
+      const actual: unknown = math.evaluate(expr, { [variable]: x });
+      if (typeof actual !== 'number' || !Number.isFinite(actual)) return null;
+      const predicted = coeffs.reduceRight((acc, c) => acc * x + c, 0);
+      if (Math.abs(predicted - actual) > 1e-7 * Math.max(1, Math.abs(actual))) return null;
     }
 
     return coeffs;
@@ -118,30 +133,55 @@ function factorial(n: number): number {
   return result;
 }
 
-/**
- * Solve a polynomial given its coefficients [a0, a1, ..., an]
- * where the polynomial is a0 + a1*x + a2*x^2 + ... + an*x^n = 0
- */
-function solvePolynomial(
-  coeffs: number[],
-  precision: number,
-): Array<number | { re: number; im: number }> {
-  // Remove trailing zeros to find actual degree
-  while (coeffs.length > 1 && Math.abs(coeffs[coeffs.length - 1]!) < 1e-10) {
-    coeffs.pop();
-  }
+/** Rounds to `precision` decimals for output, normalising -0 to 0. */
+function roundTo(value: number, precision: number): number {
+  const rounded = parseFloat(value.toFixed(precision));
+  return rounded === 0 ? 0 : rounded;
+}
 
+/** Rounds every root for output and drops the duplicates rounding creates. */
+function roundRoots(roots: Root[], precision: number): Root[] {
+  const seen = new Set<string>();
+  const output: Root[] = [];
+  for (const root of roots) {
+    const rounded =
+      typeof root === 'number'
+        ? roundTo(root, precision)
+        : { re: roundTo(root.re, precision), im: roundTo(root.im, precision) };
+    const key = JSON.stringify(rounded);
+    if (!seen.has(key)) {
+      seen.add(key);
+      output.push(rounded);
+    }
+  }
+  return output;
+}
+
+/** Drops leading-power coefficients that are zero. */
+function trimCoefficients(coeffs: number[]): number[] {
+  const trimmed = coeffs.slice();
+  while (trimmed.length > 1 && Math.abs(trimmed[trimmed.length - 1]!) < 1e-10) {
+    trimmed.pop();
+  }
+  return trimmed;
+}
+
+/**
+ * Solve a polynomial given its trimmed coefficients [a0, a1, ..., an]
+ * where the polynomial is a0 + a1*x + a2*x^2 + ... + an*x^n = 0.
+ * A non-zero constant has no roots; the caller handles the zero polynomial.
+ * Roots are returned unrounded.
+ */
+function solvePolynomial(coeffs: number[]): Root[] {
   const degree = coeffs.length - 1;
 
   if (degree === 0) {
-    // Constant — no solutions (or infinitely many if constant is 0)
-    return Math.abs(coeffs[0]!) < 1e-10 ? [0] : [];
+    return [];
   }
 
   if (degree === 1) {
     // Linear: a0 + a1*x = 0 → x = -a0/a1
-    const x = -coeffs[0]! / coeffs[1]!;
-    return [parseFloat(x.toFixed(precision))];
+    return [-coeffs[0]! / coeffs[1]!];
   }
 
   if (degree === 2) {
@@ -155,38 +195,25 @@ function solvePolynomial(
       const sqrtD = Math.sqrt(discriminant);
       const x1 = (-b + sqrtD) / (2 * a);
       const x2 = (-b - sqrtD) / (2 * a);
-      const solutions = [parseFloat(x1.toFixed(precision))];
-      if (Math.abs(x1 - x2) > 1e-10) {
-        solutions.push(parseFloat(x2.toFixed(precision)));
-      }
-      return solutions;
+      return Math.abs(x1 - x2) > 1e-10 ? [x1, x2] : [x1];
     }
     // Complex roots
     const realPart = -b / (2 * a);
     const imagPart = Math.sqrt(-discriminant) / (2 * a);
     return [
-      {
-        re: parseFloat(realPart.toFixed(precision)),
-        im: parseFloat(imagPart.toFixed(precision)),
-      },
-      {
-        re: parseFloat(realPart.toFixed(precision)),
-        im: parseFloat((-imagPart).toFixed(precision)),
-      },
+      { re: realPart, im: imagPart },
+      { re: realPart, im: -imagPart },
     ];
   }
 
   // For higher degree, use numerical root finding (Durand-Kerner method)
-  return durandKerner(coeffs, precision);
+  return durandKerner(coeffs);
 }
 
 /**
  * Durand-Kerner method for finding all roots of a polynomial.
  */
-function durandKerner(
-  coeffs: number[],
-  precision: number,
-): Array<number | { re: number; im: number }> {
+function durandKerner(coeffs: number[]): Root[] {
   const n = coeffs.length - 1; // degree
   const an = coeffs[n]!; // leading coefficient
 
@@ -256,57 +283,105 @@ function durandKerner(
     if (maxDelta < tol) break;
   }
 
-  // Convert roots to output format
-  return roots.map((r) => {
-    if (Math.abs(r.im) < 1e-8) {
-      return parseFloat(r.re.toFixed(precision));
-    }
-    return {
-      re: parseFloat(r.re.toFixed(precision)),
-      im: parseFloat(r.im.toFixed(precision)),
-    };
-  });
+  // Roots with a negligible imaginary part are real
+  return roots.map((r) => (Math.abs(r.im) < 1e-8 ? r.re : { re: r.re, im: r.im }));
 }
 
 /**
- * Fallback: numerical root finding using bisection / Newton's method
- * for when polynomial extraction fails.
+ * Fallback: numeric root finding on SEARCH_INTERVAL for equations that are
+ * not polynomials. Samples every SEARCH_STEP, then
+ * - bisects each sign change and keeps the limit only if |f| vanishes there,
+ *   so a sign change across a pole (tan(x) at pi/2, 1/x at 0) is rejected;
+ * - at each local minimum of |f| without a sign change, bisects the sign
+ *   change of the (central-difference) derivative and keeps the point only if
+ *   |f| vanishes there: a touching root such as sin(x)^2 at pi.
+ * Non-real and non-finite samples are skipped. Roots are returned sorted,
+ * de-duplicated and unrounded.
  */
-function numericalSolve(expr: string, variable: string, precision: number): number[] {
-  const f = (x: number): number => math.evaluate(expr, { [variable]: x }) as number;
+function numericalSolve(expr: string, variable: string): number[] {
+  const code = math.compile(expr);
+  const f = (x: number): number => {
+    try {
+      const y: unknown = code.evaluate({ [variable]: x });
+      return typeof y === 'number' ? y : Number.NaN;
+    } catch {
+      return Number.NaN;
+    }
+  };
+  const vanishesAt = (x: number, scale: number): boolean => {
+    const y = f(x);
+    return Number.isFinite(y) && Math.abs(y) <= ROOT_TOLERANCE * Math.max(1, scale);
+  };
+  /** Bisects `g` on [lo, hi], where g(lo) and g(hi) have opposite signs. */
+  const bisect = (g: (x: number) => number, lo: number, hi: number): number => {
+    let gLo = g(lo);
+    for (let i = 0; i < 100; i++) {
+      const mid = (lo + hi) / 2;
+      if (mid === lo || mid === hi) break;
+      const gMid = g(mid);
+      if (gMid === 0) return mid;
+      if (Math.sign(gMid) === Math.sign(gLo)) {
+        lo = mid;
+        gLo = gMid;
+      } else {
+        hi = mid;
+      }
+    }
+    return (lo + hi) / 2;
+  };
+  const slope = (x: number): number => {
+    const h = 1e-5 * Math.max(1, Math.abs(x));
+    return (f(x + h) - f(x - h)) / (2 * h);
+  };
 
-  const solutions: number[] = [];
-  // Scan the interval [-100, 100] for sign changes
-  const step = 0.5;
-  let prev = f(-100);
+  const count = Math.round((SEARCH_INTERVAL.upper - SEARCH_INTERVAL.lower) / SEARCH_STEP);
+  const xs = Array.from({ length: count + 1 }, (_, i) => SEARCH_INTERVAL.lower + i * SEARCH_STEP);
+  const ys = xs.map(f);
 
-  for (let x = -100 + step; x <= 100; x += step) {
-    const curr = f(x);
-    if (prev * curr < 0) {
-      // Sign change — refine with bisection
-      let lo = x - step;
-      let hi = x;
-      for (let i = 0; i < 60; i++) {
-        const mid = (lo + hi) / 2;
-        const fMid = f(mid);
-        if (Math.abs(fMid) < 1e-14) {
-          lo = hi = mid;
-          break;
-        }
-        if (fMid * f(lo) < 0) {
-          hi = mid;
-        } else {
-          lo = mid;
+  const roots: number[] = [];
+  for (let i = 0; i < xs.length; i++) {
+    const x = xs[i]!;
+    const y = ys[i]!;
+    if (!Number.isFinite(y)) continue;
+
+    if (Math.abs(y) <= ROOT_TOLERANCE) {
+      roots.push(x);
+      continue;
+    }
+
+    // Sign change on [x_{i-1}, x_i]
+    const prevY = i > 0 ? ys[i - 1]! : Number.NaN;
+    if (Number.isFinite(prevY) && Math.abs(prevY) > ROOT_TOLERANCE && prevY * y < 0) {
+      const candidate = bisect(f, xs[i - 1]!, x);
+      if (vanishesAt(candidate, Math.min(Math.abs(prevY), Math.abs(y)))) roots.push(candidate);
+    }
+
+    // Local minimum of |f| at x_i with no sign change on either side
+    const nextY = i + 1 < xs.length ? ys[i + 1]! : Number.NaN;
+    if (
+      Number.isFinite(prevY) &&
+      Number.isFinite(nextY) &&
+      prevY * y > 0 &&
+      y * nextY > 0 &&
+      Math.abs(y) < Math.abs(prevY) &&
+      Math.abs(y) <= Math.abs(nextY)
+    ) {
+      const lo = xs[i - 1]!;
+      const hi = xs[i + 1]!;
+      if (slope(lo) * slope(hi) < 0) {
+        const candidate = bisect(slope, lo, hi);
+        if (vanishesAt(candidate, Math.max(Math.abs(prevY), Math.abs(nextY)))) {
+          roots.push(candidate);
         }
       }
-      solutions.push(parseFloat(((lo + hi) / 2).toFixed(precision)));
-    } else if (Math.abs(curr) < 1e-10) {
-      solutions.push(parseFloat(x.toFixed(precision)));
     }
-    prev = curr;
   }
 
-  return solutions;
+  roots.sort((a, b) => a - b);
+  return roots.filter(
+    (root, index) =>
+      index === 0 || Math.abs(root - roots[index - 1]!) > 1e-9 * Math.max(1, Math.abs(root)),
+  );
 }
 
 /**
@@ -341,30 +416,41 @@ export async function solveMathExpression(
     // Rewrite as: leftSide - rightSide = 0
     const equationToSolve = `${leftSide} - (${rightSide})`;
 
-    let solutions: Array<number | string | { re: number; im: number }>;
-    let solutionType: 'numeric' | 'symbolic' | 'complex' = 'numeric';
+    let solutions: Root[];
+    let solutionType: SolveResult['solutionType'] = 'numeric';
+    let searchInterval: SolveResult['searchInterval'];
 
     try {
       // Parse to validate the expression
       math.parse(equationToSolve);
 
       // Try polynomial coefficient extraction
-      const coeffs = extractPolynomialCoefficients(equationToSolve, variable, precision);
+      const extracted = extractPolynomialCoefficients(equationToSolve, variable);
 
-      if (coeffs) {
-        solutions = solvePolynomial(coeffs, precision);
-        // Check if any solutions are complex
+      if (extracted) {
+        const coeffs = trimCoefficients(extracted);
+        if (coeffs.length === 1 && Math.abs(coeffs[0]!) < 1e-10) {
+          // The zero polynomial: every value of the variable is a solution
+          return createSuccessResponse(
+            { solutions: [], expression, variable, solutionType: 'identity' },
+            performance.now() - startTime,
+          );
+        }
+        // Solve with the exact coefficients; round only the output
+        solutions = roundRoots(solvePolynomial(coeffs), precision);
         if (solutions.some((s) => typeof s === 'object')) {
           solutionType = 'complex';
         }
       } else {
         // Fallback to numerical root finding
-        const numericRoots = numericalSolve(equationToSolve, variable, precision);
-        if (numericRoots.length > 0) {
-          solutions = numericRoots;
-        } else {
-          throw new Error('Unable to find solutions for this equation');
+        const numericRoots = numericalSolve(equationToSolve, variable);
+        if (numericRoots.length === 0) {
+          throw new Error(
+            `Unable to find solutions in [${SEARCH_INTERVAL.lower}, ${SEARCH_INTERVAL.upper}]`,
+          );
         }
+        solutions = roundRoots(numericRoots, precision);
+        searchInterval = { lower: SEARCH_INTERVAL.lower, upper: SEARCH_INTERVAL.upper };
       }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -385,6 +471,7 @@ export async function solveMathExpression(
       expression,
       variable,
       solutionType,
+      ...(searchInterval && { searchInterval }),
     };
 
     return createSuccessResponse(result, executionTime);

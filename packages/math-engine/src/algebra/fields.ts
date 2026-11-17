@@ -14,7 +14,7 @@
 
 import { isPrime, modPow } from '../number-theory';
 import type { Polynomial } from './rings';
-import { evaluatePolynomial } from './rings';
+import { evaluatePolynomial, verifyRingAxioms } from './rings';
 
 /**
  * Field element type
@@ -60,9 +60,10 @@ export interface Field<T extends FieldElement> {
  * Verifies if a set with operations forms a valid field
  *
  * A field must satisfy:
- * 1. All ring axioms
- * 2. Multiplication is commutative
- * 3. Every nonzero element has a multiplicative inverse
+ * 1. All ring axioms (checked by {@link verifyRingAxioms})
+ * 2. `one` is a multiplicative identity and differs from `zero`
+ * 3. Multiplication is commutative
+ * 4. Every nonzero element has a multiplicative inverse
  *
  * @param elements - Set of elements
  * @param add - Addition operation
@@ -87,19 +88,37 @@ export interface Field<T extends FieldElement> {
  */
 export function verifyFieldAxioms<T extends FieldElement>(
   elements: ReadonlyArray<T>,
-  _add: FieldOperation<T>,
+  add: FieldOperation<T>,
   multiply: FieldOperation<T>,
   zero: T,
   one: T,
-  _negate: (element: T) => T,
+  negate: (element: T) => T,
   invert: (element: T) => T,
 ): {
   readonly isField: boolean;
+  readonly ringAxiomsValid: boolean;
+  readonly multiplicativeIdentityValid: boolean;
   readonly multiplicativeCommutative: boolean;
   readonly hasInverses: boolean;
   readonly errors: ReadonlyArray<string>;
 } {
-  const errors: string[] = [];
+  const ring = verifyRingAxioms(elements, add, multiply, zero, negate);
+  const ringAxiomsValid = ring.isRing;
+  const errors: string[] = [...ring.errors];
+
+  // Check that `one` is a multiplicative identity distinct from zero
+  let multiplicativeIdentityValid = elements.includes(one) && one !== zero;
+  if (!multiplicativeIdentityValid) {
+    errors.push(`Multiplicative identity ${String(one)} must be a nonzero element`);
+  } else {
+    for (const a of elements) {
+      if (multiply(a, one) !== a || multiply(one, a) !== a) {
+        multiplicativeIdentityValid = false;
+        errors.push(`Multiplicative identity fails: ${String(a)} * ${String(one)} ≠ ${String(a)}`);
+        break;
+      }
+    }
+  }
 
   // Check multiplication commutativity
   let multiplicativeCommutative = true;
@@ -142,7 +161,10 @@ export function verifyFieldAxioms<T extends FieldElement>(
   }
 
   return {
-    isField: multiplicativeCommutative && hasInverses,
+    isField:
+      ringAxiomsValid && multiplicativeIdentityValid && multiplicativeCommutative && hasInverses,
+    ringAxiomsValid,
+    multiplicativeIdentityValid,
     multiplicativeCommutative,
     hasInverses,
     errors,
@@ -408,23 +430,43 @@ export function minimalPolynomialSqrt(d: number): Polynomial {
 }
 
 /**
- * Checks if a polynomial is irreducible over Q
+ * Outcome of an irreducibility test over Q.
+ * - `irreducible`: proven irreducible
+ * - `reducible`: a factorisation (zero or rational root) was found
+ * - `unknown`: non-integer coefficients with no rational root found, or degree ≥ 4 with no rational
+ *   root and no Eisenstein prime; neither proven nor refuted
+ */
+export type IrreducibilityStatus = 'irreducible' | 'reducible' | 'unknown';
+
+/**
+ * Tests irreducibility over Q with a definitive three-state result.
  *
- * A polynomial is irreducible if it cannot be factored into polynomials of lower degree
- * This is a simplified check using Eisenstein's criterion and rational root theorem
+ * - Degree ≤ 1: irreducible.
+ * - Zero constant term (degree ≥ 2): x divides the polynomial, so it is reducible.
+ * - Rational root (rational root theorem): reducible.
+ * - Integer-coefficient polynomials of degree 2 or 3 without a rational root: irreducible
+ *   (a reducible polynomial of degree 2 or 3 has a linear factor).
+ * - Non-integer coefficients without a rational root found: `unknown`, since the rational root
+ *   theorem needs integer coefficients (x² - 1/4 has the roots ±1/2).
+ * - Degree ≥ 4: irreducible when Eisenstein's criterion holds for some prime;
+ *   otherwise `unknown`, since a quartic such as (x² + 1)² has no rational root yet factors.
  *
- * @param poly - Polynomial to check
- * @returns True if likely irreducible (not definitive for all cases)
+ * @param poly - Coefficients in ascending order of degree
+ * @returns `irreducible`, `reducible` or `unknown`
  *
  * @example
- * isIrreducible([-2, 0, 1]); // true (x² - 2)
- * isIrreducible([-1, 0, 1]); // false (x² - 1 = (x-1)(x+1))
+ * irreducibilityStatus([-2, 0, 1]); // 'irreducible' (x² - 2)
+ * irreducibilityStatus([0, 2, 0, 1]); // 'reducible' (x³ + 2x = x(x² + 2))
+ * irreducibilityStatus([1, 0, 2, 0, 1]); // 'unknown' ((x² + 1)² has no rational root)
  */
-export function isIrreducible(poly: Polynomial): boolean {
-  if (poly.length <= 2) return true; // Linear polynomials are irreducible
+export function irreducibilityStatus(poly: Polynomial): IrreducibilityStatus {
+  if (poly.length <= 2) return 'irreducible';
 
-  // Check for rational roots using rational root theorem
   const a0 = poly[0] ?? 0;
+  if (a0 === 0) return 'reducible';
+
+  const integral = poly.every((c) => Number.isInteger(c));
+
   const an = poly[poly.length - 1] ?? 1;
 
   // Potential rational roots are ±(divisors of a0)/(divisors of an)
@@ -436,13 +478,53 @@ export function isIrreducible(poly: Polynomial): boolean {
       for (const sign of [1, -1]) {
         const candidate = (sign * p) / q;
         if (Math.abs(evaluatePolynomial(poly, candidate)) < 1e-10) {
-          return false; // Found a rational root, so it's reducible
+          return 'reducible';
         }
       }
     }
   }
 
-  return true; // No rational roots found
+  if (!integral) return 'unknown';
+
+  if (poly.length <= 4) return 'irreducible';
+
+  return hasEisensteinPrime(poly) ? 'irreducible' : 'unknown';
+}
+
+/**
+ * Eisenstein's criterion: a prime p dividing every coefficient except the leading one,
+ * not dividing the leading coefficient, with p² not dividing the constant term.
+ */
+function hasEisensteinPrime(poly: Polynomial): boolean {
+  if (!poly.every((c) => Number.isInteger(c))) return false;
+  const lead = poly[poly.length - 1] ?? 0;
+  const a0 = Math.abs(poly[0] ?? 0);
+  for (const p of getDivisors(a0)) {
+    if (p < 2 || !isPrime(p)) continue;
+    if (lead % p === 0 || a0 % (p * p) === 0) continue;
+    if (poly.slice(0, -1).every((c) => c % p === 0)) return true;
+  }
+  return false;
+}
+
+/**
+ * Checks whether a polynomial is irreducible over Q as far as it can be decided
+ * here: `false` when a factorisation is found, `true` otherwise.
+ *
+ * The `true` answer is definitive for integer-coefficient polynomials of degree ≤ 3 and for degree ≥ 4 polynomials that
+ * satisfy Eisenstein's criterion. For other polynomials of degree ≥ 4 it only means
+ * "no rational root"; use `irreducibilityStatus` to tell proven from undecided.
+ *
+ * @param poly - Polynomial to check
+ * @returns False if reducible; true if irreducible or undecided
+ *
+ * @example
+ * isIrreducible([-2, 0, 1]); // true (x² - 2)
+ * isIrreducible([-1, 0, 1]); // false (x² - 1 = (x-1)(x+1))
+ * isIrreducible([0, 2, 0, 1]); // false (x³ + 2x = x(x² + 2))
+ */
+export function isIrreducible(poly: Polynomial): boolean {
+  return irreducibilityStatus(poly) !== 'reducible';
 }
 
 /**
@@ -470,31 +552,73 @@ function getDivisors(n: number): number[] {
 // ============================================================================
 
 /**
- * Finds roots of a polynomial over a finite field
+ * Reduces integer coefficients into [0, p) and drops leading zero coefficients
+ */
+function reduceModP(poly: Polynomial, p: number): number[] {
+  const reduced = poly.map((c) => ((c % p) + p) % p);
+  while (reduced.length > 1 && reduced[reduced.length - 1] === 0) {
+    reduced.pop();
+  }
+  return reduced.length > 0 ? reduced : [0];
+}
+
+/**
+ * Evaluates a polynomial at x modulo p with Horner's method (exact integer arithmetic)
+ */
+function evaluateModP(poly: ReadonlyArray<number>, x: number, p: number): number {
+  let acc = 0;
+  for (let i = poly.length - 1; i >= 0; i--) {
+    acc = (((acc * x + (poly[i] ?? 0)) % p) + p) % p;
+  }
+  return acc;
+}
+
+/**
+ * Divides a polynomial by (x - r) modulo p (synthetic division), dropping the remainder
+ */
+function divideByLinearModP(poly: ReadonlyArray<number>, r: number, p: number): number[] {
+  const quotient = new Array<number>(poly.length - 1).fill(0);
+  let carry = 0;
+  for (let i = poly.length - 1; i >= 1; i--) {
+    carry = (((carry * r + (poly[i] ?? 0)) % p) + p) % p;
+    quotient[i - 1] = carry;
+  }
+  return quotient;
+}
+
+/**
+ * Returns the finite field's characteristic, rejecting fields without one
+ */
+function finiteCharacteristic(field: Field<number>): number {
+  const p = field.characteristic;
+  if (!Number.isInteger(p) || p < 2) {
+    throw new Error('Finite-field root finding needs a field of prime characteristic');
+  }
+  return p;
+}
+
+/**
+ * Finds the distinct roots of a polynomial over a prime field F_p
  *
- * Uses brute force for small fields
+ * Integer coefficients are reduced modulo p and every element is tested
+ * with Horner's method modulo p (brute force for small fields).
  *
- * @param poly - Polynomial coefficients
- * @param field - Finite field
- * @returns Array of roots in the field
+ * @param poly - Polynomial coefficients (integers)
+ * @param field - Finite field F_p
+ * @returns Distinct roots in the field, in element order
  *
  * @example
  * const f5 = createFiniteField(5);
- * findRootsFiniteField([2, 0, 1], f5); // Roots of x² + 2 in F_5
+ * findRootsFiniteField([-4, 0, 1], f5); // [2, 3] (x² - 4 in F_5)
  */
 export function findRootsFiniteField(
   poly: Polynomial,
   field: Field<number>,
 ): ReadonlyArray<number> {
-  const roots: number[] = [];
+  const p = finiteCharacteristic(field);
+  const reduced = reduceModP(poly, p);
 
-  for (const x of field.elements) {
-    if (Math.abs(evaluatePolynomial(poly, x)) < 1e-10) {
-      roots.push(x);
-    }
-  }
-
-  return roots;
+  return field.elements.filter((x) => evaluateModP(reduced, x, p) === 0);
 }
 
 /**
@@ -511,22 +635,31 @@ export function extensionDegree(minimalPoly: Polynomial): number {
 }
 
 /**
- * Checks if an extension is a splitting field for a polynomial
+ * Checks whether a polynomial splits into linear factors over a prime field F_p
  *
- * A splitting field is the smallest field containing all roots of the polynomial
+ * The coefficients are reduced modulo p; the polynomial splits when its roots,
+ * counted with multiplicity (by repeated synthetic division by x - r mod p),
+ * number deg(poly mod p). This tests that F_p contains every root; it does not
+ * test minimality of the field.
  *
- * This is a simplified check that verifies all roots are in the extension
- *
- * @param poly - Polynomial
- * @param field - Field
- * @returns True if field contains all roots
+ * @param poly - Polynomial coefficients (integers)
+ * @param field - Finite field F_p
+ * @returns True if the polynomial factors into linear factors over the field
  */
 export function isSplittingField(poly: Polynomial, field: Field<number>): boolean {
-  const roots = findRootsFiniteField(poly, field);
-  const degree = poly.length - 1;
+  const p = finiteCharacteristic(field);
+  let remaining = reduceModP(poly, p);
+  const degree = remaining.length - 1;
 
-  // Splitting field should contain exactly deg(poly) roots (counting multiplicity)
-  return roots.length === degree;
+  let rootCount = 0;
+  for (const r of field.elements) {
+    while (remaining.length > 1 && evaluateModP(remaining, r, p) === 0) {
+      remaining = divideByLinearModP(remaining, r, p);
+      rootCount++;
+    }
+  }
+
+  return rootCount === degree;
 }
 
 // ============================================================================

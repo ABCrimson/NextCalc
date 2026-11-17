@@ -87,7 +87,7 @@ pnpm start                 # Serve the production build
 pnpm test                  # Vitest unit tests
 pnpm test:e2e               # Playwright end-to-end tests
 pnpm test:e2e:ui             # Playwright UI mode
-pnpm typecheck                # tsc --noEmit against tsconfig.typecheck.json
+pnpm typecheck                # next typegen, then tsc --noEmit against tsconfig.json
 pnpm lint / lint:fix            # Biome
 pnpm db:seed                     # Seed the database (delegates to @nextcalc/database)
 ```

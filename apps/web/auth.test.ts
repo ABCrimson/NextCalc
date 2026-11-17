@@ -1,0 +1,113 @@
+import { UserRole } from '@nextcalc/database';
+import type { NextAuthConfig } from 'next-auth';
+import type { JWT } from 'next-auth/jwt';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { findUnique, captured } = vi.hoisted(() => ({
+  findUnique: vi.fn(),
+  captured: { config: undefined as NextAuthConfig | undefined },
+}));
+
+vi.mock('@/lib/prisma', () => ({ prisma: { user: { findUnique } } }));
+vi.mock('@auth/prisma-adapter', () => ({ PrismaAdapter: () => ({}) }));
+vi.mock('next-auth', () => ({
+  default: (config: NextAuthConfig) => {
+    captured.config = config;
+    return {
+      handlers: { GET: vi.fn(), POST: vi.fn() },
+      auth: vi.fn(),
+      signIn: vi.fn(),
+      signOut: vi.fn(),
+    };
+  },
+}));
+
+type JwtParams = Parameters<NonNullable<NonNullable<NextAuthConfig['callbacks']>['jwt']>>[0];
+
+async function runJwt(params: Partial<JwtParams> & { token: JWT }): Promise<JWT | null> {
+  await import('./auth');
+  const jwt = captured.config?.callbacks?.jwt;
+  if (!jwt) throw new Error('jwt callback not registered');
+  return (await jwt(params as JwtParams)) as JWT | null;
+}
+
+const victimRow = {
+  tokenVersion: 0,
+  role: UserRole.ADMIN,
+  name: 'Victim',
+  email: 'victim@example.com',
+  image: null,
+};
+
+const attackerToken: JWT = {
+  id: 'attacker',
+  role: UserRole.USER,
+  version: 0,
+  name: 'Attacker',
+  email: 'attacker@example.com',
+  picture: null,
+};
+
+describe('auth jwt callback', () => {
+  beforeEach(() => {
+    findUnique.mockReset();
+  });
+
+  it('ignores identity and authorization fields in a client session update', async () => {
+    findUnique.mockResolvedValue({ ...victimRow, role: UserRole.USER, name: 'Attacker' });
+
+    const token = await runJwt({
+      token: { ...attackerToken },
+      trigger: 'update',
+      session: { id: 'victim', role: UserRole.ADMIN, version: 7, name: 'Forged' },
+    });
+
+    expect(token?.id).toBe('attacker');
+    expect(token?.role).toBe(UserRole.USER);
+    expect(token?.version).toBe(0);
+    // Display fields come from the database row, never from the client payload.
+    expect(token?.name).toBe('Attacker');
+  });
+
+  it('refreshes display fields from the database on a session update', async () => {
+    findUnique.mockResolvedValue({
+      tokenVersion: 0,
+      role: UserRole.USER,
+      name: 'Renamed',
+      email: 'new@example.com',
+      image: '/icons/levels/level-3.svg',
+    });
+
+    const token = await runJwt({ token: { ...attackerToken }, trigger: 'update', session: {} });
+
+    expect(token?.name).toBe('Renamed');
+    expect(token?.email).toBe('new@example.com');
+    expect(token?.picture).toBe('/icons/levels/level-3.svg');
+  });
+
+  it('mints the token with the current database tokenVersion at sign-in', async () => {
+    findUnique.mockResolvedValue({ ...victimRow, tokenVersion: 3, role: UserRole.USER });
+
+    const token = await runJwt({
+      token: {} as JWT,
+      user: { id: 'u1', email: 'u1@example.com', name: 'U1', image: null },
+      trigger: 'signIn',
+    });
+
+    expect(token).not.toBeNull();
+    expect(token?.version).toBe(3);
+
+    // The next request with that token is still valid.
+    findUnique.mockResolvedValue({ ...victimRow, tokenVersion: 3, role: UserRole.USER });
+    const refreshed = await runJwt({ token: token as JWT });
+    expect(refreshed).not.toBeNull();
+  });
+
+  it('rejects a token whose version is behind the database after revocation', async () => {
+    findUnique.mockResolvedValue({ ...victimRow, tokenVersion: 1, role: UserRole.USER });
+
+    const token = await runJwt({ token: { ...attackerToken, version: 0 } });
+
+    expect(token).toBeNull();
+  });
+});

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { getTranslations } from 'next-intl/server';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { ComplexPanel } from '@/components/calculator/complex-panel';
 
 export const metadata: Metadata = {
@@ -8,7 +8,9 @@ export const metadata: Metadata = {
     'Complex number calculator with support for rectangular, polar, and exponential forms. Perform arithmetic, functions, and visualize on the Argand diagram.',
 };
 
-export default async function ComplexPage() {
+export default async function ComplexPage({ params }: { params: Promise<{ locale: string }> }) {
+  const { locale } = await params;
+  setRequestLocale(locale);
   const t = await getTranslations('complex');
   return (
     <main className="relative min-h-screen">

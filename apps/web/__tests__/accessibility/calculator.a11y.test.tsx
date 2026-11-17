@@ -1,6 +1,10 @@
 /**
  * Accessibility tests using jest-axe
- * Ensures WCAG 2.2 Level AAA compliance
+ *
+ * jest-axe runs axe-core's default rule set (WCAG A/AA plus best practices) on
+ * the happy-dom tree. happy-dom has no layout, so `color-contrast` cannot be
+ * evaluated here; contrast is checked on real rendering by the Playwright axe
+ * specs (e2e/accessibility.spec.ts).
  */
 
 import { render } from '@testing-library/react';
@@ -24,7 +28,7 @@ vi.mock('@/lib/workers/compute-manager', () => ({
   }),
 }));
 
-describe('Accessibility Tests (WCAG 2.2 Level AAA)', () => {
+describe('Accessibility Tests (axe, WCAG A/AA rules)', () => {
   beforeEach(() => {
     localStorage.clear();
     resetCalculatorStore();
@@ -70,9 +74,8 @@ describe('Accessibility Tests (WCAG 2.2 Level AAA)', () => {
     expect(results).toHaveNoViolations();
   });
 
-  it('Calculator with pending state has no accessibility violations', async () => {
-    const { container } = render(<Calculator />);
-    // Component renders with pending state internally
+  it('Display in pending state has no accessibility violations', async () => {
+    const { container } = render(<Display expression="2+2" result={null} isPending={true} />);
     const results = await axe(container);
     expect(results).toHaveNoViolations();
   });
@@ -82,8 +85,8 @@ describe('Accessibility Tests (WCAG 2.2 Level AAA)', () => {
       <Display expression="sin(x)" result={null} isPending={false} />,
     );
 
-    // Should have proper ARIA labels
-    expect(getByLabelText(/current expression/i)).toBeInTheDocument();
+    // The expression is labelled with the calc.expression message
+    expect(getByLabelText('expression')).toHaveTextContent('sin(x)');
 
     const results = await axe(container);
     expect(results).toHaveNoViolations();
@@ -93,12 +96,14 @@ describe('Accessibility Tests (WCAG 2.2 Level AAA)', () => {
     const mockOnInput = vi.fn();
     const { getAllByRole } = render(<Keyboard onInput={mockOnInput} />);
 
-    const buttons = getAllByRole('gridcell');
+    const buttons = getAllByRole('button');
+    expect(buttons.length).toBeGreaterThan(0);
 
-    // All buttons should have labels
-    buttons.forEach((button) => {
-      expect(button).toHaveAttribute('aria-label');
-    });
+    // All keys are native buttons with a non-empty accessible label
+    for (const button of buttons) {
+      expect(button.tagName).toBe('BUTTON');
+      expect(button.getAttribute('aria-label')).toMatch(/\S/);
+    }
   });
 
   it('ARIA live region announces calculator state changes', () => {
@@ -120,20 +125,21 @@ describe('Accessibility Tests (WCAG 2.2 Level AAA)', () => {
     const mockOnInput = vi.fn();
     const { getAllByRole } = render(<Keyboard onInput={mockOnInput} disabled={true} />);
 
-    const buttons = getAllByRole('gridcell');
+    const buttons = getAllByRole('button');
+    expect(buttons.length).toBeGreaterThan(0);
 
-    // All buttons should be marked as disabled
-    buttons.forEach((button) => {
-      expect(button).toHaveAttribute('aria-disabled', 'true');
+    // Native disabled carries the state; no redundant aria-disabled
+    for (const button of buttons) {
       expect(button).toBeDisabled();
-    });
+      expect(button).not.toHaveAttribute('aria-disabled');
+    }
   });
 
   it('Calculator maintains focus management', () => {
     const mockOnInput = vi.fn();
     const { getAllByRole } = render(<Keyboard onInput={mockOnInput} />);
 
-    const buttons = getAllByRole('gridcell');
+    const buttons = getAllByRole('button');
     const firstButton = buttons[0];
 
     // Ensure button exists before testing
@@ -166,32 +172,30 @@ describe('Accessibility Tests (WCAG 2.2 Level AAA)', () => {
     expect(historyButton).toBeInTheDocument();
   });
 
-  it('Keyboard grid has proper ARIA grid structure', () => {
+  it('Keyboard is a labelled group of native buttons described by its instructions', () => {
     const mockOnInput = vi.fn();
-    const { getByRole, getAllByRole } = render(<Keyboard onInput={mockOnInput} />);
+    const { getByRole, getAllByRole, getByText } = render(<Keyboard onInput={mockOnInput} />);
 
-    // Should have grid role
-    const grid = getByRole('grid');
-    expect(grid).toBeInTheDocument();
-    expect(grid).toHaveAttribute('aria-label', 'Calculator keyboard');
+    const keyboard = getByRole('group', { name: 'Calculator keyboard' });
+    const instructions = getByText(/calculator keyboard active/i);
+    expect(keyboard).toHaveAttribute('aria-describedby', instructions.id);
 
-    // Grid cells should have proper roles
-    const gridCells = getAllByRole('gridcell');
-    expect(gridCells.length).toBeGreaterThan(0);
+    // 7 utility + 12 scientific + 4 rows of 5 numeric/operator keys, every one a native button
+    const keys = getAllByRole('button');
+    expect(keys).toHaveLength(39);
+    for (const key of keys) expect(keyboard).toContainElement(key);
   });
 
   it('Display has proper region landmarks', () => {
     const { getByRole } = render(<Display expression="5+5" result={10} />);
 
     // Should have region landmark
-    const displayRegion = getByRole('region', { name: /calculator display/i });
+    const displayRegion = getByRole('region', { name: 'display' });
     expect(displayRegion).toBeInTheDocument();
   });
 
   it('Results have proper busy states during calculation', () => {
-    const { getByLabelText } = render(
-      <Display expression="2+2" result="Calculating..." isPending={true} />,
-    );
+    const { getByLabelText } = render(<Display expression="2+2" result={null} isPending={true} />);
 
     const resultElement = getByLabelText(/result:/i);
     expect(resultElement).toHaveAttribute('aria-busy', 'true');
@@ -205,17 +209,5 @@ describe('Accessibility Tests (WCAG 2.2 Level AAA)', () => {
     const srOnly = container.querySelector('.sr-only');
     expect(srOnly).toBeInTheDocument();
     expect(srOnly?.textContent).toMatch(/calculator keyboard active/i);
-  });
-
-  it('Color contrast meets WCAG AAA standards', () => {
-    // This would require actual color contrast checking
-    // For now, we ensure the structure is in place
-    const { container } = render(<Calculator />);
-    expect(container).toBeInTheDocument();
-
-    // Note: In production, you'd use a tool like:
-    // - axe DevTools
-    // - Lighthouse
-    // - Manual testing with contrast checkers
   });
 });

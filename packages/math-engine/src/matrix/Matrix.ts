@@ -8,6 +8,16 @@
  * const det = m.determinant();
  */
 
+import { type LuFactorization, luFactorize, luSolve, pivotTolerance } from './linear-system';
+
+/** Determinant from a factorisation: 0 when singular, else sign · ∏ U_ii. */
+function luDeterminant(f: LuFactorization): number {
+  if (f.singular) return 0;
+  let det: number = f.sign;
+  for (let i = 0; i < f.lu.length; i++) det *= f.lu[i]![i]!;
+  return det;
+}
+
 /**
  * Matrix class with immutable operations
  */
@@ -19,8 +29,12 @@ export class Matrix {
   constructor(data: number[][] | number, cols?: number) {
     if (typeof data === 'number') {
       // Create zero matrix: new Matrix(3, 4) → 3x4 zero matrix
+      const nCols = cols ?? data;
+      if (!Number.isInteger(data) || !Number.isInteger(nCols) || data < 1 || nCols < 1) {
+        throw new Error(`Matrix dimensions must be positive integers: ${data}x${nCols}`);
+      }
       this.rows = data;
-      this.cols = cols ?? data;
+      this.cols = nCols;
       this.data = Array(this.rows)
         .fill(0)
         .map(() => Array(this.cols).fill(0));
@@ -39,6 +53,14 @@ export class Matrix {
     // Check all rows have same length
     if (!this.data.every((row) => row.length === this.cols)) {
       throw new Error('All rows must have the same length');
+    }
+    for (let i = 0; i < this.rows; i++) {
+      const row = this.data[i]!;
+      for (let j = 0; j < this.cols; j++) {
+        if (!Number.isFinite(row[j])) {
+          throw new Error(`Matrix entries must be finite: (${i}, ${j})`);
+        }
+      }
     }
   }
 
@@ -100,20 +122,20 @@ export class Matrix {
       );
     }
 
-    const result: number[][] = [];
-
-    for (let i = 0; i < this.rows; i++) {
-      result[i] = [];
-      const currentRow = result[i];
-      if (!currentRow) continue;
-      for (let j = 0; j < other.cols; j++) {
-        let sum = 0;
-        for (let k = 0; k < this.cols; k++) {
-          sum += this.get(i, k) * other.get(k, j);
+    // i-k-j order over the raw rows: no bounds-checked get() in the O(n³) loop,
+    // and each result entry still sums its products in ascending k.
+    const b = other.data;
+    const result = this.data.map((aRow) => {
+      const row = new Array<number>(other.cols).fill(0);
+      for (let k = 0; k < this.cols; k++) {
+        const aik = aRow[k]!;
+        const bRow = b[k]!;
+        for (let j = 0; j < other.cols; j++) {
+          row[j]! += aik * bRow[j]!;
         }
-        currentRow[j] = sum;
       }
-    }
+      return row;
+    });
 
     return new Matrix(result);
   }
@@ -148,8 +170,8 @@ export class Matrix {
       return this.get(0, 0) * this.get(1, 1) - this.get(0, 1) * this.get(1, 0);
     }
 
-    // Use LU decomposition for larger matrices
-    return this.luDecomposition().determinant;
+    // LU with partial pivoting for larger matrices
+    return luDeterminant(luFactorize(this.data));
   }
 
   inverse(): Matrix {
@@ -157,138 +179,44 @@ export class Matrix {
       throw new Error('Inverse only defined for square matrices');
     }
 
-    // Gauss-Jordan elimination detects singularity itself (zero pivot), so
-    // there's no need to run a separate O(n³) determinant pass first.
-    return this.gaussJordanInverse();
-  }
-
-  private gaussJordanInverse(): Matrix {
+    // The factorisation detects singularity itself (a pivot at or below the
+    // scale-relative tolerance), so no separate determinant pass runs first.
     const n = this.rows;
-    // Create augmented matrix [A | I]
-    const augmented = this.data.map((row, i) => [
-      ...row,
-      ...Array(n)
-        .fill(0)
-        .map((_, j) => (i === j ? 1 : 0)),
-    ]);
-
-    // Forward elimination
-    for (let i = 0; i < n; i++) {
-      // Find pivot
-      let maxRow = i;
-      for (let k = i + 1; k < n; k++) {
-        const kRow = augmented[k];
-        const maxRowData = augmented[maxRow];
-        if (kRow && maxRowData) {
-          const kVal = kRow[i];
-          const maxVal = maxRowData[i];
-          if (kVal !== undefined && maxVal !== undefined && Math.abs(kVal) > Math.abs(maxVal)) {
-            maxRow = k;
-          }
-        }
-      }
-
-      // Swap rows
-      const tempRow = augmented[i];
-      const maxRowData = augmented[maxRow];
-      if (!tempRow || !maxRowData) {
-        throw new Error('Matrix row is undefined during swap');
-      }
-      [augmented[i], augmented[maxRow]] = [maxRowData, tempRow];
-
-      // Check for singular matrix
-      const currentRow = augmented[i];
-      if (!currentRow) {
-        throw new Error('Matrix row is undefined');
-      }
-      const pivotValue = currentRow[i];
-      if (pivotValue === undefined || Math.abs(pivotValue) < 1e-10) {
-        // Same message inverse() used to throw from its (now removed)
-        // redundant determinant pre-check.
-        throw new Error('Matrix is singular (determinant ≈ 0)');
-      }
-
-      // Scale pivot row
-      const pivot = pivotValue;
-      for (let j = 0; j < 2 * n; j++) {
-        const val = currentRow[j];
-        if (val !== undefined) {
-          currentRow[j] = val / pivot;
-        }
-      }
-
-      // Eliminate column
-      for (let k = 0; k < n; k++) {
-        if (k !== i) {
-          const kRow = augmented[k];
-          if (!kRow) continue;
-          const factor = kRow[i];
-          if (factor === undefined) continue;
-          for (let j = 0; j < 2 * n; j++) {
-            const kVal = kRow[j];
-            const iVal = currentRow[j];
-            if (kVal !== undefined && iVal !== undefined) {
-              kRow[j] = kVal - factor * iVal;
-            }
-          }
-        }
-      }
+    const f = luFactorize(this.data);
+    if (f.singular) {
+      throw new Error('Matrix is singular (determinant ≈ 0)');
     }
 
-    // Extract inverse from right half
-    const inverse = augmented.map((row) => row.slice(n));
-    return new Matrix(inverse);
+    // Column j of the inverse solves A·x = e_j.
+    const columns = Array.from({ length: n }, (_, j) => {
+      const e = new Array<number>(n).fill(0);
+      e[j] = 1;
+      return luSolve(f, e);
+    });
+    return new Matrix(Array.from({ length: n }, (_, i) => columns.map((col) => col[i]!)));
   }
 
+  /**
+   * LU factorisation with partial pivoting: PA = LU, L unit lower triangular,
+   * U upper triangular, P a permutation matrix. A column whose largest
+   * remaining entry is at or below the pivot tolerance is numerically zero:
+   * its sub-diagonal entries are set to 0, its multipliers stay 0, the
+   * determinant is 0, and elimination continues with the next column.
+   */
   private luDecomposition(): { L: Matrix; U: Matrix; P: Matrix; determinant: number } {
     const n = this.rows;
-    const L = Matrix.identity(n);
-    const P = Matrix.identity(n);
+    const f = luFactorize(this.data);
 
-    // Mutate a local plain array instead of going through the immutable
-    // Matrix.set() (full O(n²) deep copy) inside this O(n³) hot loop.
-    const u: number[][] = this.data.map((row) => [...row]);
+    const l = f.lu.map((row, i) => row.map((v, j) => (j < i ? v : i === j ? 1 : 0)));
+    const u = f.lu.map((row, i) => row.map((v, j) => (j >= i ? v : 0)));
+    const p = f.perm.map((src) => Array.from({ length: n }, (_, j) => (j === src ? 1 : 0)));
 
-    let det = 1;
-
-    for (let k = 0; k < n; k++) {
-      // Find pivot
-      let maxRow = k;
-      let maxVal = Math.abs(u[k]![k]!);
-
-      for (let i = k + 1; i < n; i++) {
-        const val = Math.abs(u[i]![k]!);
-        if (val > maxVal) {
-          maxVal = val;
-          maxRow = i;
-        }
-      }
-
-      if (maxVal < 1e-10) {
-        // Singular matrix
-        return { L, U: new Matrix(u), P, determinant: 0 };
-      }
-
-      // Swap rows in U if needed
-      if (maxRow !== k) {
-        det = -det; // Sign change for row swap
-        const temp = u[k]!;
-        u[k] = u[maxRow]!;
-        u[maxRow] = temp;
-      }
-
-      det *= u[k]![k]!;
-
-      // Elimination
-      for (let i = k + 1; i < n; i++) {
-        const factor = u[i]![k]! / u[k]![k]!;
-        for (let j = k; j < n; j++) {
-          u[i]![j] = u[i]![j]! - factor * u[k]![j]!;
-        }
-      }
-    }
-
-    return { L, U: new Matrix(u), P, determinant: det };
+    return {
+      L: new Matrix(l),
+      U: new Matrix(u),
+      P: new Matrix(p),
+      determinant: luDeterminant(f),
+    };
   }
 
   // Static factory methods
@@ -372,182 +300,253 @@ export class Matrix {
   }
 
   /**
-   * Rank - Number of linearly independent rows/columns
-   * Uses row echelon form to count non-zero rows
+   * Rank - number of linearly independent rows/columns, counted as the pivots
+   * of a partially pivoted row reduction.
+   *
+   * @param tolerance - Pivot threshold in the matrix's own scale; a pivot at or
+   *   below it counts as zero. Defaults to the scale-relative pivot tolerance
+   *   `max(rows, cols) · ε · max|a_ij|`.
    */
-  rank(tolerance = 1e-10): number {
-    const rref = this.rowEchelonForm();
-    let rank = 0;
-
-    for (let i = 0; i < rref.rows; i++) {
-      let isNonZero = false;
-      for (let j = 0; j < rref.cols; j++) {
-        if (Math.abs(rref.get(i, j)) > tolerance) {
-          isNonZero = true;
-          break;
-        }
-      }
-      if (isNonZero) rank++;
-    }
-
-    return rank;
+  rank(tolerance?: number): number {
+    return this.rowEchelon(tolerance ?? pivotTolerance(this.data)).pivotCols.length;
   }
 
   /**
-   * Convert matrix to row echelon form (for rank calculation)
+   * Row echelon form by Gaussian elimination with partial pivoting. Each pivot
+   * row is scaled to a leading 1; a column whose largest remaining entry is at
+   * or below `tolerance` has no pivot and its remaining entries are set to 0.
    */
-  private rowEchelonForm(): Matrix {
-    // Mutate a local plain array instead of going through the immutable
-    // Matrix.set() (full O(n²) deep copy) inside this O(n³) hot loop.
+  private rowEchelon(tolerance: number): { m: number[][]; pivotCols: number[] } {
+    // Local plain array: Matrix.set() deep-copies, which is O(n²) per write.
     const m: number[][] = this.data.map((row) => [...row]);
-    let lead = 0;
+    const pivotCols: number[] = [];
+    let r = 0;
 
-    for (let r = 0; r < this.rows; r++) {
-      if (lead >= this.cols) break;
-
-      // Find pivot
-      let i = r;
-      while (Math.abs(m[i]![lead]!) < 1e-10) {
-        i++;
-        if (i === this.rows) {
-          i = r;
-          lead++;
-          if (lead === this.cols) break;
+    for (let lead = 0; lead < this.cols && r < this.rows; lead++) {
+      let maxRow = r;
+      let maxVal = Math.abs(m[r]![lead]!);
+      for (let i = r + 1; i < this.rows; i++) {
+        const val = Math.abs(m[i]![lead]!);
+        if (val > maxVal) {
+          maxVal = val;
+          maxRow = i;
         }
       }
 
-      if (lead === this.cols) break;
-
-      // Swap rows
-      if (i !== r) {
-        const temp = m[r]!;
-        m[r] = m[i]!;
-        m[i] = temp;
+      if (maxVal <= tolerance) {
+        for (let i = r; i < this.rows; i++) m[i]![lead] = 0;
+        continue;
       }
 
-      // Scale pivot row
-      const pivot = m[r]![lead]!;
-      if (Math.abs(pivot) > 1e-10) {
-        for (let j = 0; j < this.cols; j++) {
-          m[r]![j] = m[r]![j]! / pivot;
-        }
+      [m[r], m[maxRow]] = [m[maxRow]!, m[r]!];
+      const pivotRow = m[r]!;
+      const pivot = pivotRow[lead]!;
+      for (let j = lead; j < this.cols; j++) pivotRow[j] = pivotRow[j]! / pivot;
+      pivotRow[lead] = 1;
 
-        // Eliminate below
-        for (let i = r + 1; i < this.rows; i++) {
-          const factor = m[i]![lead]!;
-          for (let j = 0; j < this.cols; j++) {
-            m[i]![j] = m[i]![j]! - factor * m[r]![j]!;
+      for (let i = r + 1; i < this.rows; i++) {
+        const row = m[i]!;
+        const factor = row[lead]!;
+        for (let j = lead; j < this.cols; j++) row[j] = row[j]! - factor * pivotRow[j]!;
+        row[lead] = 0;
+      }
+
+      pivotCols.push(lead);
+      r++;
+    }
+
+    return { m, pivotCols };
+  }
+
+  /**
+   * Frobenius norm (square root of the sum of squares of all entries), scaled
+   * by the largest |entry| so it neither overflows nor underflows. Entries are
+   * finite by construction.
+   */
+  frobeniusNorm(): number {
+    let scale = 0;
+    for (const row of this.data) {
+      for (const v of row) {
+        const abs = Math.abs(v);
+        if (abs > scale) scale = abs;
+      }
+    }
+    if (scale === 0) return 0;
+
+    let sum = 0;
+    for (const row of this.data) {
+      for (const v of row) {
+        const x = v / scale;
+        sum += x * x;
+      }
+    }
+    return scale * Math.sqrt(sum);
+  }
+
+  /**
+   * Singular values in descending order, by one-sided Jacobi (Hestenes)
+   * rotations that orthogonalise the columns of the taller orientation.
+   */
+  singularValues(): number[] {
+    const tall = this.rows >= this.cols;
+    const m = tall ? this.rows : this.cols;
+    const n = tall ? this.cols : this.rows;
+    const a: number[][] = Array.from({ length: n }, (_, j) =>
+      Array.from({ length: m }, (_, i) => (tall ? this.data[i]![j]! : this.data[j]![i]!)),
+    );
+
+    const dot = (x: number[], y: number[]): number => {
+      let sum = 0;
+      for (let i = 0; i < m; i++) sum += x[i]! * y[i]!;
+      return sum;
+    };
+
+    for (let sweep = 0; sweep < 64; sweep++) {
+      let rotated = false;
+      for (let p = 0; p < n - 1; p++) {
+        for (let q = p + 1; q < n; q++) {
+          const ap = a[p]!;
+          const aq = a[q]!;
+          const alpha = dot(ap, ap);
+          const beta = dot(aq, aq);
+          const gamma = dot(ap, aq);
+          if (gamma === 0 || Math.abs(gamma) <= Number.EPSILON * Math.sqrt(alpha * beta)) {
+            continue;
+          }
+          rotated = true;
+          const zeta = (beta - alpha) / (2 * gamma);
+          const t = (zeta >= 0 ? 1 : -1) / (Math.abs(zeta) + Math.hypot(1, zeta));
+          const c = 1 / Math.hypot(1, t);
+          const s = c * t;
+          for (let i = 0; i < m; i++) {
+            const xp = ap[i]!;
+            const xq = aq[i]!;
+            ap[i] = c * xp - s * xq;
+            aq[i] = s * xp + c * xq;
           }
         }
       }
-
-      lead++;
+      if (!rotated) break;
     }
 
-    return new Matrix(m);
+    return a.map((col) => Math.hypot(...col)).sort((x, y) => y - x);
   }
 
   /**
-   * Frobenius norm (square root of sum of squares of all elements)
-   */
-  frobeniusNorm(): number {
-    let sum = 0;
-    for (let i = 0; i < this.rows; i++) {
-      for (let j = 0; j < this.cols; j++) {
-        const val = this.get(i, j);
-        sum += val * val;
-      }
-    }
-    return Math.sqrt(sum);
-  }
-
-  /**
-   * Condition number - ratio of largest to smallest singular value
-   * Approximated using norm of matrix and its inverse
+   * Condition number in the 2-norm: κ₂ = σ_max / σ_min, the ratio of the
+   * largest to the smallest singular value. Infinity when σ_min is at or below
+   * max(rows, cols) · ε · σ_max (singular to working precision).
    */
   conditionNumber(): number {
     if (this.rows !== this.cols) {
       throw new Error('Condition number only defined for square matrices');
     }
 
-    try {
-      const inv = this.inverse();
-      return this.frobeniusNorm() * inv.frobeniusNorm();
-    } catch {
-      return Infinity; // Singular matrix has infinite condition number
+    const sigma = this.singularValues();
+    const sigmaMax = sigma[0]!;
+    const sigmaMin = sigma[sigma.length - 1]!;
+    if (sigmaMin <= Math.max(this.rows, this.cols) * Number.EPSILON * sigmaMax) {
+      return Number.POSITIVE_INFINITY;
     }
+    return sigmaMax / sigmaMin;
   }
 
   /**
-   * QR Decomposition using Gram-Schmidt orthogonalization
-   * Returns Q (orthogonal) and R (upper triangular) where A = QR
+   * Householder QR. Returns q (m×m, orthogonal) and r (m×n, upper triangular
+   * with a non-negative diagonal) with q·r = A·Π. Π is the identity unless
+   * `pivot` is set; then each step moves the remaining column of largest norm
+   * forward and `perm[k]` is the original index of column k.
    */
-  qrDecomposition(): { Q: Matrix; R: Matrix } {
+  private householderQr(pivot: boolean): { q: number[][]; r: number[][]; perm: number[] } {
     const m = this.rows;
     const n = this.cols;
+    const r: number[][] = this.data.map((row) => [...row]);
+    const q: number[][] = Array.from({ length: m }, (_, i) =>
+      Array.from({ length: m }, (_, j) => (i === j ? 1 : 0)),
+    );
+    const perm = Array.from({ length: n }, (_, j) => j);
+    const steps = Math.min(m, n);
 
-    // Extract columns as vectors
-    const columns: number[][] = [];
-    for (let j = 0; j < n; j++) {
-      const col: number[] = [];
-      for (let i = 0; i < m; i++) {
-        col.push(this.get(i, j));
-      }
-      columns.push(col);
-    }
-
-    // Gram-Schmidt process
-    const orthonormal: number[][] = [];
-    const rData: number[][] = Array(n)
-      .fill(0)
-      .map(() => Array(n).fill(0));
-
-    for (let j = 0; j < n; j++) {
-      let v = [...columns[j]!];
-
-      // Subtract projections onto previous orthonormal vectors
-      for (let i = 0; i < j; i++) {
-        const u = orthonormal[i]!;
-        const rRow = rData[i]!;
-        const dotProduct = v.reduce((sum, val, k) => sum + val * u[k]!, 0);
-        rRow[j] = dotProduct;
-
-        // v = v - (v·u)u
-        v = v.map((val, k) => val - dotProduct * u[k]!);
-      }
-
-      // Normalize
-      const norm = Math.sqrt(v.reduce((sum, val) => sum + val * val, 0));
-
-      if (norm < 1e-10) {
-        // Linearly dependent column, use zero vector
-        orthonormal.push(Array(m).fill(0));
-        const rRow = rData[j]!;
-        rRow[j] = 0;
-      } else {
-        orthonormal.push(v.map((val) => val / norm));
-        const rRow = rData[j]!;
-        rRow[j] = norm;
-      }
-    }
-
-    // Build Q matrix (columns are orthonormal vectors)
-    const qData: number[][] = Array(m)
-      .fill(0)
-      .map(() => Array(n).fill(0));
-    for (let i = 0; i < m; i++) {
-      for (let j = 0; j < n; j++) {
-        const col = orthonormal[j];
-        if (col) {
-          qData[i]![j] = col[i] ?? 0;
+    for (let k = 0; k < steps; k++) {
+      if (pivot) {
+        let best = k;
+        let bestNorm = -1;
+        for (let j = k; j < n; j++) {
+          let sum = 0;
+          for (let i = k; i < m; i++) sum += r[i]![j]! ** 2;
+          if (sum > bestNorm) {
+            bestNorm = sum;
+            best = j;
+          }
+        }
+        if (best !== k) {
+          for (const row of r) [row[k], row[best]] = [row[best]!, row[k]!];
+          [perm[k], perm[best]] = [perm[best]!, perm[k]!];
         }
       }
+
+      // Reflector H = I - v·vᵀ/beta maps x = r[k..m-1][k] onto -sign(x0)·‖x‖·e1.
+      const v: number[] = [];
+      for (let i = k; i < m; i++) v.push(r[i]![k]!);
+      const alpha = Math.hypot(...v);
+      if (alpha === 0) continue;
+      const x0 = v[0]!;
+      const sign = x0 >= 0 ? 1 : -1;
+      v[0] = x0 + sign * alpha;
+      const beta = alpha * (alpha + Math.abs(x0));
+
+      for (let j = k; j < n; j++) {
+        let s = 0;
+        for (let i = k; i < m; i++) s += v[i - k]! * r[i]![j]!;
+        s /= beta;
+        for (let i = k; i < m; i++) r[i]![j] = r[i]![j]! - s * v[i - k]!;
+      }
+      for (const row of q) {
+        let s = 0;
+        for (let i = k; i < m; i++) s += row[i]! * v[i - k]!;
+        s /= beta;
+        for (let i = k; i < m; i++) row[i] = row[i]! - s * v[i - k]!;
+      }
+      r[k]![k] = -sign * alpha;
+      for (let i = k + 1; i < m; i++) r[i]![k] = 0;
     }
 
-    return {
-      Q: new Matrix(qData),
-      R: new Matrix(rData),
-    };
+    // Normalise to a non-negative diagonal: negate row k of r and column k of q.
+    for (let k = 0; k < steps; k++) {
+      const rk = r[k]!;
+      if (rk[k]! < 0) {
+        for (let j = 0; j < n; j++) rk[j] = -rk[j]!;
+        for (const row of q) row[k] = -row[k]!;
+      }
+    }
+
+    return { q, r, perm };
+  }
+
+  /**
+   * Orthonormal basis of the column space from column-pivoted Householder QR:
+   * the first `rank` columns of Q, where `rank` counts the diagonal entries of
+   * R above the scale-relative pivot tolerance. Each basis vector is one entry
+   * of the returned array.
+   */
+  private columnSpaceBasis(): number[][] {
+    const { q, r } = this.householderQr(true);
+    const tol = pivotTolerance(this.data);
+    const basis: number[][] = [];
+    for (let k = 0; k < Math.min(this.rows, this.cols) && Math.abs(r[k]![k]!) > tol; k++) {
+      basis.push(q.map((row) => row[k]!));
+    }
+    return basis;
+  }
+
+  /**
+   * QR decomposition by Householder reflections.
+   * Returns Q (m×m, orthogonal) and R (m×n, upper triangular with a
+   * non-negative diagonal) where A = QR, including for rank-deficient A.
+   */
+  qrDecomposition(): { Q: Matrix; R: Matrix } {
+    const { q, r } = this.householderQr(false);
+    return { Q: new Matrix(q), R: new Matrix(r) };
   }
 
   /**
@@ -599,58 +598,37 @@ export class Matrix {
   }
 
   /**
-   * LU Decomposition (public method)
-   * Returns L (lower triangular), U (upper triangular), P (permutation)
+   * LU decomposition with partial pivoting.
+   * Returns L (unit lower triangular), U (upper triangular) and P (permutation)
+   * with PA = LU, plus the determinant of A.
    */
   lu(): { L: Matrix; U: Matrix; P: Matrix; determinant: number } {
+    if (this.rows !== this.cols) {
+      throw new Error('LU decomposition only defined for square matrices');
+    }
     return this.luDecomposition();
   }
 
   /**
    * Nullspace (kernel) of the matrix
-   * Returns basis vectors that span the nullspace
+   * Returns basis vectors that span the nullspace, one per free column of the
+   * reduced row echelon form.
+   *
+   * @param tolerance - Pivot threshold (see {@link Matrix.rank})
    */
-  nullspace(tolerance = 1e-10): Matrix[] {
-    // Use RREF to find free variables
-    const rref = this.reducedRowEchelonForm();
-    const pivotCols: number[] = [];
-    const freeCols: number[] = [];
+  nullspace(tolerance?: number): Matrix[] {
+    const { m, pivotCols } = this.reducedRowEchelon(tolerance ?? pivotTolerance(this.data));
+    const pivotSet = new Set(pivotCols);
 
-    // Identify pivot and free columns
-    for (let i = 0; i < rref.rows; i++) {
-      for (let j = 0; j < rref.cols; j++) {
-        if (Math.abs(rref.get(i, j)) > tolerance) {
-          pivotCols.push(j);
-          break;
-        }
-      }
-    }
-
-    for (let j = 0; j < rref.cols; j++) {
-      if (!pivotCols.includes(j)) {
-        freeCols.push(j);
-      }
-    }
-
-    // Build nullspace basis vectors
     const basis: Matrix[] = [];
-    for (const freeCol of freeCols) {
-      const vec = Array(rref.cols).fill(0);
-      vec[freeCol] = 1;
-
-      // Back-substitute to find dependent variables
-      for (let i = pivotCols.length - 1; i >= 0; i--) {
-        const pivotCol = pivotCols[i];
-        if (pivotCol === undefined) continue;
-
-        let sum = 0;
-        for (let j = pivotCol + 1; j < rref.cols; j++) {
-          sum += rref.get(i, j) * vec[j]!;
-        }
-        vec[pivotCol] = -sum;
-      }
-
-      basis.push(new Matrix([vec]).transpose());
+    for (let free = 0; free < this.cols; free++) {
+      if (pivotSet.has(free)) continue;
+      const vec = new Array<number>(this.cols).fill(0);
+      vec[free] = 1;
+      pivotCols.forEach((pivotCol, row) => {
+        vec[pivotCol] = -m[row]![free]!;
+      });
+      basis.push(new Matrix(vec.map((v) => [v])));
     }
 
     return basis;
@@ -658,78 +636,41 @@ export class Matrix {
 
   /**
    * Column space (range) of the matrix
-   * Returns basis vectors that span the column space
+   * Returns the original columns at the pivot positions of the row echelon form.
+   *
+   * @param tolerance - Pivot threshold (see {@link Matrix.rank})
    */
-  columnSpace(tolerance = 1e-10): Matrix[] {
-    const rref = this.rowEchelonForm();
-    const pivotCols: number[] = [];
-
-    // Find pivot columns
-    for (let i = 0; i < rref.rows; i++) {
-      for (let j = 0; j < rref.cols; j++) {
-        if (Math.abs(rref.get(i, j)) > tolerance) {
-          pivotCols.push(j);
-          break;
-        }
-      }
-    }
-
-    // Extract corresponding columns from original matrix
-    const basis: Matrix[] = [];
-    for (const col of pivotCols) {
-      const colData: number[] = [];
-      for (let i = 0; i < this.rows; i++) {
-        colData.push(this.get(i, col));
-      }
-      basis.push(new Matrix([colData]).transpose());
-    }
-
-    return basis;
+  columnSpace(tolerance?: number): Matrix[] {
+    const { pivotCols } = this.rowEchelon(tolerance ?? pivotTolerance(this.data));
+    return pivotCols.map((col) => new Matrix(this.data.map((row) => [row[col]!])));
   }
 
   /**
-   * Reduced Row Echelon Form (RREF)
-   * Used for solving systems and finding nullspace
+   * Reduced Row Echelon Form (RREF): the row echelon form with every pivot
+   * column cleared above its pivot.
    */
-  private reducedRowEchelonForm(): Matrix {
-    // toArray() already deep-copies, so this is a local plain array we can
-    // mutate directly instead of going through the immutable Matrix.set()
-    // (full O(n²) deep copy) inside this O(n³) hot loop.
-    const m: number[][] = this.rowEchelonForm().toArray();
-    const cols = m[0]?.length ?? this.cols;
+  private reducedRowEchelon(tolerance: number): { m: number[][]; pivotCols: number[] } {
+    const { m, pivotCols } = this.rowEchelon(tolerance);
 
-    // Back substitution to make leading entries the only non-zero in their columns
-    for (let i = m.length - 1; i >= 0; i--) {
+    pivotCols.forEach((leadCol, i) => {
       const row = m[i]!;
-
-      // Find leading entry
-      let leadCol = -1;
-      for (let j = 0; j < cols; j++) {
-        if (Math.abs(row[j]!) > 1e-10) {
-          leadCol = j;
-          break;
-        }
-      }
-
-      if (leadCol === -1) continue;
-
-      // Eliminate above
       for (let k = 0; k < i; k++) {
         const kRow = m[k]!;
         const factor = kRow[leadCol]!;
-        for (let j = 0; j < cols; j++) {
-          kRow[j] = kRow[j]! - factor * row[j]!;
-        }
+        if (factor === 0) continue;
+        for (let j = leadCol; j < this.cols; j++) kRow[j] = kRow[j]! - factor * row[j]!;
+        kRow[leadCol] = 0;
       }
-    }
+    });
 
-    return new Matrix(m);
+    return { m, pivotCols };
   }
 
   /**
    * Least squares solution to Ax = b
-   * Returns x that minimizes ||Ax - b||²
-   * Uses normal equations: x = (A^T A)^(-1) A^T b
+   * Returns x that minimizes ||Ax - b||² by solving R₁y = Q₁ᵀb from a
+   * column-pivoted Householder QR, so the conditioning of A is not squared as
+   * in the normal equations. A must have full column rank.
    */
   leastSquares(b: Matrix): Matrix {
     if (this.rows !== b.rows || b.cols !== 1) {
@@ -738,47 +679,66 @@ export class Matrix {
       );
     }
 
-    // Compute A^T A
-    const AtA = this.transpose().multiply(this);
-
-    // Compute A^T b
-    const Atb = this.transpose().multiply(b);
-
-    // Solve (A^T A)x = A^T b
-    try {
-      return AtA.inverse().multiply(Atb);
-    } catch {
-      throw new Error('Least squares solution failed: A^T A is singular');
+    const n = this.cols;
+    if (this.rows < n) {
+      throw new Error('Least squares solution failed: A does not have full column rank');
     }
+    const { q, r, perm } = this.householderQr(true);
+    // Pivoting makes |R_kk| non-increasing, so the last one decides the rank.
+    if (Math.abs(r[n - 1]![n - 1]!) <= pivotTolerance(this.data)) {
+      throw new Error('Least squares solution failed: A does not have full column rank');
+    }
+
+    // c = Q₁ᵀb, back-substitute R₁y = c, then undo the column permutation.
+    const c = Array.from({ length: n }, (_, k) => {
+      let sum = 0;
+      for (let i = 0; i < this.rows; i++) sum += q[i]![k]! * b.data[i]![0]!;
+      return sum;
+    });
+    const y = new Array<number>(n).fill(0);
+    for (let k = n - 1; k >= 0; k--) {
+      let sum = c[k]!;
+      for (let j = k + 1; j < n; j++) sum -= r[k]![j]! * y[j]!;
+      y[k] = sum / r[k]![k]!;
+    }
+    const x = new Array<number>(n).fill(0);
+    perm.forEach((col, k) => {
+      x[col] = y[k]!;
+    });
+
+    return new Matrix(x.map((v) => [v]));
   }
 
   /**
-   * Gram-Schmidt orthogonalization for a set of column vectors
-   * Returns orthonormal basis
+   * Orthonormal basis of the space spanned by the columns, as the columns of
+   * an m×rank matrix (Householder QR with column pivoting, so dependent
+   * columns are dropped rather than returned as zero vectors).
    */
   gramSchmidt(): Matrix {
-    const { Q } = this.qrDecomposition();
-    return Q;
+    const basis = this.columnSpaceBasis();
+    if (basis.length === 0) {
+      throw new Error('Column space is trivial: every column is zero');
+    }
+    return new Matrix(this.data.map((_, i) => basis.map((u) => u[i]!)));
   }
 
   /**
-   * Project vector b onto column space of this matrix
+   * Project vector b onto the column space of this matrix: Q₁(Q₁ᵀb), with Q₁
+   * an orthonormal basis of the column space. Dependent columns are allowed.
    */
   project(b: Matrix): Matrix {
     if (this.rows !== b.rows || b.cols !== 1) {
       throw new Error(`Incompatible dimensions for projection`);
     }
 
-    // Projection matrix: P = A(A^T A)^(-1)A^T
-    try {
-      const At = this.transpose();
-      const AtA = At.multiply(this);
-      const AtA_inv = AtA.inverse();
-      const P = this.multiply(AtA_inv).multiply(At);
-      return P.multiply(b);
-    } catch {
-      throw new Error('Projection failed: columns are linearly dependent');
+    const bv = b.data.map((row) => row[0]!);
+    const p = new Array<number>(this.rows).fill(0);
+    for (const u of this.columnSpaceBasis()) {
+      let coeff = 0;
+      for (let i = 0; i < this.rows; i++) coeff += u[i]! * bv[i]!;
+      for (let i = 0; i < this.rows; i++) p[i] = p[i]! + coeff * u[i]!;
     }
+    return new Matrix(p.map((v) => [v]));
   }
 }
 

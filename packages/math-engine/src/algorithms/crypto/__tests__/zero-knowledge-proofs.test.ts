@@ -371,7 +371,7 @@ describe('Zero-Knowledge Proofs', () => {
           fc.bigInt({ min: 1n, max: 20n }),
           fc.bigInt({ min: 1n, max: 20n }),
           (value1, value2) => {
-            if (value1 === value2) return true; // Skip identical
+            if (value1 === value2) return; // Skip identical
 
             const p = 23n;
             const g = 5n;

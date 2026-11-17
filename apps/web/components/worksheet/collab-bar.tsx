@@ -24,7 +24,7 @@
 
 import { Share2, Users } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useWorksheetCollab } from '@/lib/hooks/use-worksheet-collab';
 import {
@@ -148,9 +148,13 @@ function AvatarStack({ maxVisible = 4 }: AvatarStackProps) {
 function AutoJoinEffect() {
   const { joinSession } = useWorksheetCollab(null);
   const session = useCollabSession();
+  // The ?collab= param stays in the URL after Disconnect, so auto-join runs at
+  // most once per page load.
+  const autoJoinedRef = useRef(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    if (autoJoinedRef.current) return;
     if (session) return; // already in a session
 
     const params = new URLSearchParams(window.location.search);
@@ -161,13 +165,15 @@ function AutoJoinEffect() {
     // run only after the worksheet store has rehydrated from localStorage.
     // Wait on the real Zustand persist hydration signal instead of a guessed delay.
     if (useWorksheetStore.persist.hasHydrated()) {
+      autoJoinedRef.current = true;
       joinSession(collabId);
       return;
     }
 
     const unsubscribe = useWorksheetStore.persist.onFinishHydration(() => {
       // Skip if a session was started by some other path while we waited.
-      if (useCollabStore.getState().session) return;
+      if (autoJoinedRef.current || useCollabStore.getState().session) return;
+      autoJoinedRef.current = true;
       joinSession(collabId);
     });
 
@@ -223,7 +229,7 @@ export function CollabBar() {
 
         {/* Share & Collaborate button */}
         <Button
-          variant={hasSession ? 'outline' : 'outline'}
+          variant="outline"
           size="sm"
           className={cn(
             'gap-2 text-xs h-8 transition-all duration-200',

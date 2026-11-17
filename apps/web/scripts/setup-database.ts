@@ -5,26 +5,23 @@
  * This script will:
  * 1. Verify DATABASE_URL is configured
  * 2. Test connection to Neon
- * 3. Push schema to database
- * 4. Generate Prisma client
+ * 3. Push schema to database (via the @nextcalc/database package)
+ * 4. Generate Prisma client (via the @nextcalc/database package)
  * 5. Optionally seed initial data
  *
  * Usage:
- *   pnpm tsx scripts/setup-database.ts
+ *   pnpm db:setup
  */
 
+import './load-env';
 import { execSync } from 'node:child_process';
-import * as readline from 'node:readline';
+import { stdin as input, stdout as output } from 'node:process';
+import { createInterface } from 'node:readline/promises';
 
-const rl = readline.createInterface({
-  input: process.stdin,
-  output: process.stdout,
-});
+const rl = createInterface({ input, output });
 
 function question(query: string): Promise<string> {
-  return new Promise((resolve) => {
-    rl.question(query, resolve);
-  });
+  return rl.question(query);
 }
 
 function executeCommand(command: string, description: string): boolean {
@@ -78,10 +75,7 @@ async function setupDatabase() {
   // Step 2: Test connection
   const continueTest = await question('Step 2: Test database connection? (Y/n): ');
   if (continueTest.toLowerCase() !== 'n') {
-    const success = executeCommand(
-      'pnpm tsx scripts/test-database-connection.ts',
-      'Testing database connection',
-    );
+    const success = executeCommand('pnpm db:test', 'Testing database connection');
 
     if (!success) {
       console.log('\n❌ Connection test failed. Please fix the connection issues first.');
@@ -99,7 +93,10 @@ async function setupDatabase() {
 
   const continuePush = await question('Continue with schema push? (Y/n): ');
   if (continuePush.toLowerCase() !== 'n') {
-    const success = executeCommand('pnpm prisma db push', 'Pushing schema to database');
+    const success = executeCommand(
+      'pnpm --filter @nextcalc/database db:push',
+      'Pushing schema to database',
+    );
 
     if (!success) {
       console.log('\n❌ Schema push failed. Please check the error messages above.');
@@ -114,7 +111,7 @@ async function setupDatabase() {
 
   const continueGenerate = await question('\nGenerate Prisma client? (Y/n): ');
   if (continueGenerate.toLowerCase() !== 'n') {
-    executeCommand('pnpm prisma generate', 'Generating Prisma client');
+    executeCommand('pnpm --filter @nextcalc/database db:generate', 'Generating Prisma client');
   }
 
   // Step 5: Seed database (optional)
@@ -137,7 +134,7 @@ async function setupDatabase() {
   console.log('Step 6: Verify setup');
   console.log(`${'='.repeat(60)}\n`);
 
-  executeCommand('pnpm tsx scripts/test-database-connection.ts', 'Running final verification');
+  executeCommand('pnpm db:test', 'Running final verification');
 
   // Summary
   console.log('\n' + '╔═══════════════════════════════════════════════════════════╗');
@@ -147,12 +144,11 @@ async function setupDatabase() {
   console.log('Next steps:');
   console.log('1. Start the development server: pnpm dev');
   console.log('2. Test authentication at http://localhost:3005');
-  console.log('3. Check Prisma Studio: pnpm prisma studio');
+  console.log('3. Check Prisma Studio: pnpm --filter @nextcalc/database db:studio');
   console.log('');
   console.log('Database tools:');
-  console.log('- View data: pnpm prisma studio');
-  console.log('- Test connection: pnpm tsx scripts/test-database-connection.ts');
-  console.log('- Reset database: pnpm prisma db push --force-reset');
+  console.log('- View data: pnpm --filter @nextcalc/database db:studio');
+  console.log('- Test connection: pnpm db:test');
   console.log('');
 
   rl.close();

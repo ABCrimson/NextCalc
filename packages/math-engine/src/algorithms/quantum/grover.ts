@@ -172,6 +172,24 @@ export interface GroverResult {
   readonly finalProbabilities: ReadonlyArray<number>;
   /** Whether the correct state was found */
   readonly success: boolean;
+  /** Human-readable narration of the run, one line per entry */
+  readonly steps: ReadonlyArray<string>;
+}
+
+/**
+ * Optimal number of Grover iterations for M marked states among N.
+ *
+ * After k iterations the success probability is sin²((2k + 1)θ) with sin θ = √(M/N),
+ * which peaks at (2k + 1)θ = π/2, so k is the integer nearest to π/(4θ) − 1/2.
+ */
+export function groverIterations(numSolutions: number, numStates: number): number {
+  const theta = Math.asin(Math.sqrt(numSolutions / numStates));
+  return Math.max(0, Math.round(Math.PI / (4 * theta) - 0.5));
+}
+
+/** Format a basis state as a ket, e.g. |0101⟩ */
+function ket(state: number, numQubits: number): string {
+  return `|${state.toString(2).padStart(numQubits, '0')}⟩`;
 }
 
 /**
@@ -179,7 +197,7 @@ export interface GroverResult {
  *
  * Algorithm:
  * 1. Initialize qubits to uniform superposition (Hadamard on all)
- * 2. Repeat approximately π/4 × √N times:
+ * 2. Repeat round(π/(4θ) − 1/2) ≈ π/4 × √N times, sin θ = 1/√N (see groverIterations):
  *    a. Apply oracle (marks target state)
  *    b. Apply diffusion operator (amplifies marked amplitude)
  * 3. Measure state
@@ -189,7 +207,7 @@ export interface GroverResult {
  *
  * @param numQubits - Number of qubits (searches space of size 2^numQubits)
  * @param targetState - State to find (0 to 2^numQubits - 1)
- * @returns Result including found state and probabilities
+ * @returns Result including found state, probabilities and a narration in `steps`
  */
 export function groverSearch(numQubits: number, targetState: number): GroverResult {
   const numStates = 2 ** numQubits;
@@ -203,18 +221,18 @@ export function groverSearch(numQubits: number, targetState: number): GroverResu
   const state = new QuantumState(numQubits);
   state.uniformSuperposition();
 
-  // Optimal number of iterations: π/4 × √N
-  const optimalIterations = Math.floor((Math.PI / 4) * Math.sqrt(numStates));
+  const optimalIterations = groverIterations(1, numStates);
 
-  console.log(`\n=== Grover's Algorithm ===`);
-  console.log(`Searching space of size: ${numStates}`);
-  console.log(
-    `Target state: |${targetState.toString(2).padStart(numQubits, '0')}⟩ (${targetState})`,
-  );
-  console.log(`Optimal iterations: ${optimalIterations}`);
-  console.log(`Classical queries needed: ${numStates / 2} (average)`);
-  console.log(`Quantum queries needed: ${optimalIterations}`);
-  console.log(`Speedup: ${(numStates / 2 / optimalIterations).toFixed(2)}x\n`);
+  const steps: string[] = [
+    `Searching space of size: ${numStates}`,
+    `Target state: ${ket(targetState, numQubits)} (${targetState})`,
+    `Optimal iterations: ${optimalIterations}`,
+    `Classical queries needed: ${numStates / 2} (average)`,
+    `Quantum queries needed: ${optimalIterations}`,
+  ];
+  if (optimalIterations > 0) {
+    steps.push(`Speedup: ${(numStates / 2 / optimalIterations).toFixed(2)}x`);
+  }
 
   // Grover iterations
   for (let iter = 0; iter < optimalIterations; iter++) {
@@ -232,7 +250,7 @@ export function groverSearch(numQubits: number, targetState: number): GroverResu
   const successProbability = finalProbabilities[targetState]!;
   const success = measuredState === targetState;
 
-  console.log(`Final probabilities (top 5):`);
+  steps.push('Final probabilities (top 5):');
   const sortedIndices = [...Array(numStates).keys()]
     .sort((a, b) => finalProbabilities[b]! - finalProbabilities[a]!)
     .slice(0, 5);
@@ -240,13 +258,11 @@ export function groverSearch(numQubits: number, targetState: number): GroverResu
   for (const idx of sortedIndices) {
     const prob = finalProbabilities[idx]!;
     const marker = idx === targetState ? ' ← TARGET' : '';
-    console.log(`  |${idx.toString(2).padStart(numQubits, '0')}⟩: ${prob.toFixed(4)}${marker}`);
+    steps.push(`  ${ket(idx, numQubits)}: ${prob.toFixed(4)}${marker}`);
   }
 
-  console.log(
-    `\nMeasured state: |${measuredState.toString(2).padStart(numQubits, '0')}⟩ (${measuredState})`,
-  );
-  console.log(`Success: ${success ? 'YES ✓' : 'NO ✗'}`);
+  steps.push(`Measured state: ${ket(measuredState, numQubits)} (${measuredState})`);
+  steps.push(`Success: ${success ? 'yes' : 'no'}`);
 
   return {
     foundState: measuredState,
@@ -254,6 +270,7 @@ export function groverSearch(numQubits: number, targetState: number): GroverResu
     successProbability,
     finalProbabilities,
     success,
+    steps,
   };
 }
 
@@ -310,7 +327,7 @@ export function demonstrateGroverSpeedup(): void {
 
   for (const { qubits, states } of testCases) {
     const classicalQueries = states / 2;
-    const quantumQueries = Math.floor((Math.PI / 4) * Math.sqrt(states));
+    const quantumQueries = groverIterations(1, states);
     const speedup = classicalQueries / quantumQueries;
 
     console.log(
@@ -331,7 +348,13 @@ export type OracleFunction = (state: number) => boolean;
 
 /**
  * General Grover search with custom oracle
- * Can search for states satisfying arbitrary conditions
+ * Can search for states satisfying arbitrary conditions.
+ *
+ * The simulation evaluates the oracle classically on all 2^numQubits basis states to find
+ * the marked states, which set the iteration count (groverIterations) and the phase flips.
+ * A real quantum computer would not learn the solution count this way.
+ *
+ * @throws Error when the oracle marks no state
  */
 export function groverSearchCustom(numQubits: number, oracle: OracleFunction): GroverResult {
   const numStates = 2 ** numQubits;
@@ -352,12 +375,12 @@ export function groverSearchCustom(numQubits: number, oracle: OracleFunction): G
     throw new Error('No solutions found');
   }
 
-  // Adjust iterations for multiple solutions
-  const theta = Math.asin(Math.sqrt(numSolutions / numStates));
-  const optimalIterations = Math.floor(Math.PI / (4 * theta) - 0.5);
+  const optimalIterations = groverIterations(numSolutions, numStates);
 
-  console.log(`Found ${numSolutions} solution(s)`);
-  console.log(`Optimal iterations: ${optimalIterations}`);
+  const steps: string[] = [
+    `Found ${numSolutions} solution(s) among ${numStates} states`,
+    `Optimal iterations: ${optimalIterations}`,
+  ];
 
   // Grover iterations with custom oracle
   for (let iter = 0; iter < optimalIterations; iter++) {
@@ -374,11 +397,15 @@ export function groverSearchCustom(numQubits: number, oracle: OracleFunction): G
   const success = oracle(measuredState);
   const successProbability = solutions.reduce((sum, s) => sum + finalProbabilities[s]!, 0);
 
+  steps.push(`Measured state: ${ket(measuredState, numQubits)} (${measuredState})`);
+  steps.push(`Success: ${success ? 'yes' : 'no'}`);
+
   return {
     foundState: measuredState,
     iterations: optimalIterations,
     successProbability,
     finalProbabilities,
     success,
+    steps,
   };
 }

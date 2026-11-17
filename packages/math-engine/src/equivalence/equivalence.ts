@@ -8,14 +8,16 @@
  *    simplifier and the CAS — a literal constant `0` proves equivalence.
  * 2. **Numeric probing fallback**: deterministic seeded sampling of the
  *    shared variables; every valid sample must agree within a mixed
- *    absolute/relative tolerance. A single mismatch rejects; too few
+ *    absolute/relative tolerance. A single mismatch rejects; probe points
+ *    where only one side is defined reject as `domain-mismatch`; too few
  *    valid samples yields `inconclusive` (never a false "equivalent").
  *
  * `checkGradedAnswer(answer, graded)` grades free-form student input
  * against a {@link GradedAnswer} produced by the template engine:
- * multi-solution lists ("x = 2 or x = 3", "2; 3"), numeric values
- * (accepting expressions like `1/2` or `16*pi`), labeled assignments
- * ("x = 2, y = 3"), and canonical expressions (with `+ C` stripping).
+ * multi-solution lists ("x = 2 or x = 3", "2; 3", "no solution"),
+ * numeric values (accepting expressions like `1/2` or `16*pi`), labeled
+ * assignments ("x = 2, y = 3"), and canonical expressions (with `+ C`
+ * stripping for indefinite integrals only).
  *
  * Determinism: no `Math.random` anywhere — probing uses the seeded RNG,
  * keyed by the input pair by default, so identical inputs always probe
@@ -54,6 +56,7 @@ export type EquivalenceReason =
   | 'simplified-to-zero'
   | 'numeric-agreement'
   | 'counterexample'
+  | 'domain-mismatch'
   | 'inconclusive';
 
 /** Result of {@link checkEquivalence}. */
@@ -76,6 +79,13 @@ const DEFAULT_SAMPLES = 24;
 const DEFAULT_TOLERANCE = 1e-9;
 const SOLUTION_TOLERANCE = 1e-6;
 const SINGULARITY_CUTOFF = 1e12;
+/**
+ * Probe points where exactly one side evaluates cleanly that it takes to
+ * reject as `domain-mismatch`. Two, not one, so a single probe landing
+ * next to a pole (one side just over {@link SINGULARITY_CUTOFF}, the other
+ * just under) cannot flip a verdict on its own.
+ */
+const MIN_ONE_SIDED_SAMPLES = 2;
 
 /** Mixed absolute/relative comparison: |a−b| ≤ tol·max(1, |a|, |b|). */
 function approxEqual(a: number, b: number, tolerance: number): boolean {
@@ -146,7 +156,8 @@ function stripConstantOfIntegration(input: string): string {
  * The check is conservative: it only returns `equivalent: true` when it
  * can support the claim symbolically (difference simplifies to the
  * literal constant 0) or numerically (≥ {@link MIN_VALID_SAMPLES} clean
- * probe points, all within tolerance, zero mismatches).
+ * probe points, all within tolerance, zero mismatches, and fewer than
+ * {@link MIN_ONE_SIDED_SAMPLES} points where only one side is defined).
  */
 export function checkEquivalence(
   student: string,
@@ -207,6 +218,9 @@ export function checkEquivalence(
   const positiveSamples = Math.min(6, Math.max(1, Math.floor(samples / 4)));
 
   let valid = 0;
+  let oneSided = 0;
+  let studentClean = 0;
+  let canonicalClean = 0;
   for (let i = 0; i < samples; i++) {
     const usePositiveDomain = i >= samples - positiveSamples;
     const variables: Record<string, number> = {};
@@ -216,7 +230,14 @@ export function checkEquivalence(
 
     const a = evalNumber(studentAst, variables);
     const b = evalNumber(canonicalAst, variables);
-    if (a === null || b === null) continue; // singularity or domain error — skip point
+    if (a !== null) studentClean++;
+    if (b !== null) canonicalClean++;
+    if (a === null && b === null) continue; // shared singularity or domain gap — skip point
+    if (a === null || b === null) {
+      // Defined on one side only: the two expressions have different domains.
+      oneSided++;
+      continue;
+    }
 
     valid++;
     if (!approxEqual(a, b, tolerance)) {
@@ -227,6 +248,18 @@ export function checkEquivalence(
         reason: 'counterexample',
       };
     }
+  }
+
+  // A side that never evaluates (e.g. an identifier the evaluator does not
+  // bind) is no evidence about its domain — that case falls through to the
+  // inconclusive return below.
+  if (oneSided >= MIN_ONE_SIDED_SAMPLES && studentClean > 0 && canonicalClean > 0) {
+    return {
+      equivalent: false,
+      method: 'numeric',
+      confidence: valid / samples,
+      reason: 'domain-mismatch',
+    };
   }
 
   if (valid < MIN_VALID_SAMPLES) {
@@ -281,6 +314,14 @@ function parseSolutionList(input: string): number[] | null {
   return values;
 }
 
+/** "no solution", "no real solutions", "none", "{}", "∅" (optionally "x = ∅"). */
+const NO_SOLUTION_PATTERN = /^(?:no\s+(?:real\s+)?solutions?|none|\{\s*\}|∅|empty\s+set)$/i;
+
+/** True when the student states that the equation has no solution. */
+function isNoSolutionAnswer(input: string): boolean {
+  return NO_SOLUTION_PATTERN.test(stripLeadingAssignment(input.trim()).trim());
+}
+
 /** Deduplicate numeric values within tolerance (order-preserving). */
 function dedupe(values: ReadonlyArray<number>, tolerance: number): number[] {
   const out: number[] = [];
@@ -311,28 +352,39 @@ function multisetMatch(
 /**
  * Grade a free-form student answer against a machine-gradable answer.
  *
- * - `solutions`: order-insensitive root matching (deduplicated, so a
- *   double root written once or twice both pass) with 1e-6 tolerance.
+ * - `solutions`: order-insensitive root matching with 1e-6 tolerance.
+ *   The distinct roots must match exactly; they may be listed once each
+ *   or with the key's multiplicities. An empty key (no real solution)
+ *   matches "no solution", "none", "{}" or "∅".
  * - `number`: single value; expression input (`1/2`, `16*pi`) accepted.
  * - `assignments`: labeled ("x = 2, y = 3", any order) or unlabeled
  *   ordered ("2, 3") variable values — swapped labeled values fail.
- * - `expression`: strips `+ C` and assignment prefixes, then delegates
- *   to {@link checkEquivalence}.
+ * - `expression`: strips assignment prefixes (and a trailing `+ C` when
+ *   `allowConstantOfIntegration` is set), then delegates to
+ *   {@link checkEquivalence}.
+ *
+ * Throws a `TypeError` for a `kind` this function does not handle.
  */
 export function checkGradedAnswer(studentAnswer: string, graded: GradedAnswer): GradedCheckResult {
   switch (graded.kind) {
     case 'solutions': {
+      if (graded.values.length === 0) {
+        return { correct: isNoSolutionAnswer(studentAnswer), method: 'numeric' };
+      }
       const values = parseSolutionList(studentAnswer);
       if (!values) return { correct: false, method: 'numeric' };
       const dedupedGraded = dedupe(graded.values, SOLUTION_TOLERANCE);
       const dedupedStudent = dedupe(values, SOLUTION_TOLERANCE);
       const setsMatch = multisetMatch(dedupedStudent, dedupedGraded, SOLUTION_TOLERANCE);
-      // A single distinct graded root may legitimately be written once or
-      // twice (a double root stated with its multiplicity). Once there is
-      // more than one distinct root, the student's fragment count must
-      // match exactly — otherwise repeating a root pads a wrong answer
-      // (e.g. an extra distinct-root problem) into a false positive.
-      const countOk = dedupedGraded.length === 1 || values.length === graded.values.length;
+      // Accepted listings: each distinct root once, the key's multiset
+      // (a repeated root stated with its multiplicity), or — when the key
+      // has a single distinct root, whose multiplicity the solver may not
+      // report — that root repeated. Any other repetition pads the answer
+      // (e.g. "-1, -1, -0.5" for two simple roots) and is rejected.
+      const countOk =
+        values.length === dedupedGraded.length ||
+        multisetMatch(values, graded.values, SOLUTION_TOLERANCE) ||
+        dedupedGraded.length === 1;
       return { correct: setsMatch && countOk, method: 'numeric' };
     }
 
@@ -390,16 +442,21 @@ export function checkGradedAnswer(studentAnswer: string, graded: GradedAnswer): 
     }
 
     case 'expression': {
-      const normalized = stripConstantOfIntegration(
-        stripLeadingAssignment(studentAnswer.trim()),
-      ).trim();
+      const normalized = normalizeAnswerExpression(
+        studentAnswer,
+        graded.allowConstantOfIntegration ?? false,
+      );
       if (normalized.length === 0) return { correct: false, method: 'symbolic' };
       const result = checkEquivalence(normalized, graded.expression);
       return { correct: result.equivalent, method: result.method };
     }
 
-    default:
-      return { correct: false, method: 'numeric' };
+    default: {
+      const unhandled: never = graded;
+      throw new TypeError(
+        `checkGradedAnswer: unhandled graded answer kind ${JSON.stringify((unhandled as { kind?: unknown }).kind)}`,
+      );
+    }
   }
 }
 

@@ -68,7 +68,10 @@ export interface LimitConfig {
   direction?: LimitDirection;
   /** Point at which to compute the limit */
   point: LimitPoint;
-  /** Numerical tolerance for approximate computation (default: 1e-10) */
+  /**
+   * Relative tolerance of the numerical fallback: how closely successive
+   * one-sided samples must agree to count as converged (default: 1e-6)
+   */
   tolerance?: number;
   /** Maximum iterations for L'Hôpital's rule (default: 5) */
   maxLhopitalIterations?: number;
@@ -131,7 +134,7 @@ export function limit(expr: ExpressionNode, variable: string, config: LimitConfi
   const {
     direction = 'both',
     point,
-    tolerance = 1e-10,
+    tolerance = 1e-6,
     maxLhopitalIterations = 5,
     includeSteps = false,
     trace,
@@ -174,8 +177,16 @@ export function limit(expr: ExpressionNode, variable: string, config: LimitConfi
     };
   }
 
+  // floor, ceil, round and % jump, and abs has a corner: direct substitution
+  // is wrong at a jump, and L'Hôpital and series expansion assume
+  // differentiability. Such expressions go to one-sided numerical sampling.
+  const regularity = analyzeRegularity(expr, variable, point);
+  const smooth = !regularity.discontinuous && !regularity.nonSmooth;
+
   // Step 2: Try direct substitution
-  const directResult = tryDirectSubstitution(expr, variable, point, steps, includeSteps);
+  const directResult: SubstitutionResult = regularity.discontinuous
+    ? { success: false, value: 'undefined' }
+    : tryDirectSubstitution(expr, variable, point, steps, includeSteps);
   if (directResult.success) {
     trace?.emit('limit.direct', expr, limitValueToNode(directResult.value), {
       value: formatValueParam(directResult.value),
@@ -208,7 +219,7 @@ export function limit(expr: ExpressionNode, variable: string, config: LimitConfi
   if (indeterminateForm !== 'none') {
     trace?.emit('limit.indeterminate', expr, expr, { form: indeterminateForm });
   }
-  if (indeterminateForm === '0/0' || indeterminateForm === '∞/∞') {
+  if (smooth && (indeterminateForm === '0/0' || indeterminateForm === '∞/∞')) {
     trace?.emit('limit.lhopital', expr, expr, { form: indeterminateForm });
     const lhopitalResult = tryLhopitalsRule(
       expr,
@@ -236,15 +247,23 @@ export function limit(expr: ExpressionNode, variable: string, config: LimitConfi
   // simplified ratio. Handles 0/0 indeterminate forms that survive L'Hôpital
   // (e.g. when symbolic differentiation produces expressions whose evaluation
   // still requires the numerical evaluator fallback).
-  if (typeof point === 'number') {
-    const seriesResult = trySeriesExpansion(expr, variable, point, steps, includeSteps, trace);
+  if (smooth && typeof point === 'number') {
+    const seriesResult = trySeriesExpansion(
+      expr,
+      variable,
+      point,
+      direction,
+      steps,
+      includeSteps,
+      trace,
+    );
     if (seriesResult.success) {
       trace?.emit('limit.seriesResult', expr, limitValueToNode(seriesResult.value), {
         value: formatValueParam(seriesResult.value),
       });
       return {
         value: seriesResult.value,
-        exists: true,
+        exists: seriesResult.value !== 'DNE',
         method: 'series',
         ...(indeterminateForm !== 'none' ? { indeterminateForm } : {}),
         steps: includeSteps ? steps : undefined,
@@ -352,8 +371,10 @@ function tryDirectSubstitution(
       return { success: true, value };
     }
 
-    // Handle infinity results
-    if (value === 'infinity' || value === '-infinity') {
+    // An infinite value at infinity is the limit. At a finite point it is a
+    // pole whose sign depends on the side of approach, which substitution
+    // cannot see; the series and numerical stages decide it.
+    if ((value === 'infinity' || value === '-infinity') && typeof point !== 'number') {
       return { success: true, value };
     }
 
@@ -514,8 +535,8 @@ function tryLhopitalsRule(
   for (let i = 0; i < maxIterations; i++) {
     // Differentiate numerator and denominator
     try {
-      currentNum = differentiate(currentNum, variable);
-      currentDen = differentiate(currentDen, variable);
+      currentNum = differentiateSimplified(currentNum, variable);
+      currentDen = differentiateSimplified(currentDen, variable);
 
       if (includeSteps) {
         steps.push(`Iteration ${i + 1}: Differentiated numerator and denominator`);
@@ -578,7 +599,8 @@ interface SeriesExpansionResult {
  * 2. Identify the leading non-zero term in each series expansion.
  * 3. Compare the orders (powers of (x - a)) of the leading terms.
  * 4. Return the ratio of leading coefficients when orders match,
- *    0 when numerator order > denominator order, or ∞ otherwise.
+ *    0 when numerator order > denominator order, or otherwise ±∞ by the
+ *    side of approach (DNE two-sided when the order gap is odd).
  *
  * Strategy for general expressions:
  * 1. Expand as a Taylor series around x = a.
@@ -605,6 +627,7 @@ function trySeriesExpansion(
   expr: ExpressionNode,
   variable: string,
   point: number,
+  direction: LimitDirection,
   steps: string[],
   includeSteps: boolean,
   trace?: TraceCollector,
@@ -663,7 +686,8 @@ function trySeriesExpansion(
       }
 
       // After cancelling (x-a)^min(numPower, denPower) from both sides,
-      // the effective power difference determines the limit.
+      // the effective power difference (and, for a pole, its parity and the
+      // direction of approach) determines the limit.
       const effectiveNumPower = numLeading.power - denLeading.power;
 
       if (effectiveNumPower > 0) {
@@ -675,15 +699,27 @@ function trySeriesExpansion(
       }
 
       if (effectiveNumPower < 0) {
-        // Denominator vanishes faster than numerator: limit is ±∞
-        const signPositive = numLeading.coefficient / denLeading.coefficient > 0;
-        const infinityValue: LimitValue = signPositive ? 'infinity' : '-infinity';
+        // Denominator vanishes faster: f/g ~ (c_f/c_g) * (x - a)^-k with
+        // k = denPower - numPower. From the right (x - a)^-k > 0; from the
+        // left its sign is (-1)^k, so an odd k gives opposite infinities.
+        const rightSign = Math.sign(numLeading.coefficient / denLeading.coefficient);
+        const leftSign = -effectiveNumPower % 2 === 0 ? rightSign : -rightSign;
+        const toInfinity = (sign: number): LimitValue => (sign > 0 ? 'infinity' : '-infinity');
+        const value: LimitValue =
+          direction === 'right'
+            ? toInfinity(rightSign)
+            : direction === 'left'
+              ? toInfinity(leftSign)
+              : rightSign === leftSign
+                ? toInfinity(rightSign)
+                : 'DNE';
         if (includeSteps) {
           steps.push(
-            `Series expansion: numerator order < denominator order → limit is ${infinityValue}`,
+            `Series expansion: numerator order < denominator order by ${-effectiveNumPower} → ` +
+              `limit is ${value === 'DNE' ? 'DNE (one-sided limits differ)' : formatLimitValue(value)}`,
           );
         }
-        return { success: true, value: infinityValue };
+        return { success: true, value };
       }
 
       // Same order: limit equals the ratio of leading coefficients
@@ -1042,8 +1078,28 @@ interface NumericalResult {
   value: LimitValue;
 }
 
+/** Sampling offsets h = 10^-k (or |x| = 10^k at infinity) for k = 3..8. */
+const SAMPLE_EXPONENTS = [3, 4, 5, 6, 7, 8] as const;
+
+/** Outcome of sampling one side of the limit point. */
+type SideEstimate =
+  | { readonly kind: 'finite'; readonly value: number }
+  | { readonly kind: 'infinite'; readonly sign: 1 | -1 }
+  | { readonly kind: 'unknown' };
+
+type KnownSideEstimate = Exclude<SideEstimate, { kind: 'unknown' }>;
+
 /**
- * Compute limit using numerical approximation
+ * Compute limit using numerical approximation.
+ *
+ * Each side is sampled on a geometric sequence approaching the point
+ * (x = a ± 10^-k, or x = ±10^k at infinity, k = 3..8). A side converges
+ * when its last samples agree to the relative `tolerance`; its value is then
+ * the Richardson extrapolation for a first-order error with step ratio 10.
+ * A side diverges when the samples move monotonically away from zero with
+ * increments that do not shrink (1/x, log x). A two-sided limit whose sides
+ * converge to different values or diverge to opposite infinities is 'DNE';
+ * anything else (oscillation, failed evaluation) stays 'undefined'.
  */
 function tryNumericalApproximation(
   expr: ExpressionNode,
@@ -1058,72 +1114,190 @@ function tryNumericalApproximation(
     steps.push('Using numerical approximation...');
   }
 
-  const epsilon = 1e-6;
-  const testPoints: number[] = [];
+  const sides: Array<-1 | 1> =
+    typeof point !== 'number'
+      ? [point === 'infinity' ? 1 : -1]
+      : direction === 'left'
+        ? [-1]
+        : direction === 'right'
+          ? [1]
+          : [-1, 1];
 
-  if (typeof point === 'number') {
-    // Finite point
-    if (direction === 'left' || direction === 'both') {
-      for (let i = 1; i <= 5; i++) {
-        testPoints.push(point - epsilon / i);
-      }
-    }
-    if (direction === 'right' || direction === 'both') {
-      for (let i = 1; i <= 5; i++) {
-        testPoints.push(point + epsilon / i);
-      }
-    }
-  } else if (point === 'infinity') {
-    // Approach infinity
-    for (let i = 1; i <= 5; i++) {
-      testPoints.push(10 ** i);
-    }
-  } else {
-    // Approach -infinity
-    for (let i = 1; i <= 5; i++) {
-      testPoints.push(-(10 ** i));
-    }
-  }
+  const estimates = sides.map((side) =>
+    estimateSide(sampleSide(expr, variable, point, side), tolerance),
+  );
 
-  const values: number[] = [];
-  for (const testPoint of testPoints) {
-    try {
-      const value = evaluateAtPoint(expr, variable, testPoint);
-      if (typeof value === 'number' && Number.isFinite(value)) {
-        values.push(value);
-      }
-    } catch {
-      // Skip failed evaluations
-    }
-  }
-
-  if (values.length === 0) {
-    return { value: 'undefined' };
-  }
-
-  // Check for convergence
-  const lastValue = values[values.length - 1];
-  if (lastValue === undefined) {
-    return { value: 'undefined' };
-  }
-
-  const isConverging = values.every((v, i) => {
-    if (i === 0) return true;
-    return Math.abs(v - lastValue) < tolerance * (i + 1);
-  });
-
-  if (isConverging) {
-    if (includeSteps) {
-      steps.push(`Numerical approximation converged to ${lastValue}`);
-    }
-    return { value: lastValue };
-  }
+  const value = combineSides(estimates, tolerance);
 
   if (includeSteps) {
-    steps.push('Numerical approximation did not converge');
+    steps.push(
+      value === 'undefined'
+        ? 'Numerical approximation did not converge'
+        : value === 'DNE'
+          ? 'Numerical approximation: one-sided limits differ'
+          : `Numerical approximation converged to ${formatLimitValue(value)}`,
+    );
   }
 
-  return { value: 'undefined' };
+  return { value };
+}
+
+/** Evaluate expr on the geometric sample sequence on one side of the point. */
+function sampleSide(
+  expr: ExpressionNode,
+  variable: string,
+  point: LimitPoint,
+  side: -1 | 1,
+): number[] {
+  const values: number[] = [];
+  for (const k of SAMPLE_EXPONENTS) {
+    const x = typeof point === 'number' ? point + side * 10 ** -k : side * 10 ** k;
+    try {
+      const value = evaluateAtPoint(expr, variable, x);
+      if (typeof value === 'number') values.push(value);
+      else if (value === 'infinity') values.push(Number.POSITIVE_INFINITY);
+      else if (value === '-infinity') values.push(Number.NEGATIVE_INFINITY);
+    } catch {
+      // A failed sample leaves a gap; too many gaps make the side unknown.
+    }
+  }
+  return values;
+}
+
+function estimateSide(values: readonly number[], tolerance: number): SideEstimate {
+  if (values.length < 3) return { kind: 'unknown' };
+  const last = values.at(-1) as number;
+  const previous = values.at(-2) as number;
+  const beforePrevious = values.at(-3) as number;
+
+  if (!Number.isFinite(last)) {
+    if (Number.isNaN(last)) return { kind: 'unknown' };
+    return { kind: 'infinite', sign: last > 0 ? 1 : -1 };
+  }
+  if (values.some((value) => !Number.isFinite(value))) return { kind: 'unknown' };
+
+  // Divergence: every increment pushes away from zero in the direction of
+  // the last sample, and increments do not shrink geometrically.
+  const increments = values.slice(1).map((value, i) => value - (values[i] as number));
+  const outward = increments.every((d) => d !== 0 && Math.sign(d) === Math.sign(last));
+  const notShrinking = increments.every(
+    (d, i) => i === 0 || Math.abs(d) >= 0.99 * Math.abs(increments[i - 1] as number),
+  );
+  if (outward && notShrinking && Math.abs(last) > Math.abs(values[0] as number)) {
+    return { kind: 'infinite', sign: last > 0 ? 1 : -1 };
+  }
+
+  // Convergence: the last two increments are within tolerance of the scale.
+  const scale = Math.max(1, Math.abs(last));
+  if (
+    Math.abs(last - previous) <= tolerance * scale &&
+    Math.abs(previous - beforePrevious) <= 10 * tolerance * scale
+  ) {
+    // Richardson extrapolation for an O(h) error with h shrinking 10x
+    const extrapolated = last + (last - previous) / 9;
+    return { kind: 'finite', value: Math.abs(extrapolated) <= tolerance ? 0 : extrapolated };
+  }
+
+  return { kind: 'unknown' };
+}
+
+function sideValue(estimate: KnownSideEstimate): LimitValue {
+  if (estimate.kind === 'finite') return estimate.value;
+  return estimate.sign > 0 ? 'infinity' : '-infinity';
+}
+
+function combineSides(estimates: readonly SideEstimate[], tolerance: number): LimitValue {
+  const known = estimates.filter(
+    (estimate): estimate is KnownSideEstimate => estimate.kind !== 'unknown',
+  );
+  if (known.length !== estimates.length) return 'undefined';
+
+  const [first, second] = known;
+  if (first === undefined) return 'undefined';
+  if (second === undefined) return sideValue(first);
+
+  if (first.kind === 'finite' && second.kind === 'finite') {
+    const scale = Math.max(1, Math.abs(first.value), Math.abs(second.value));
+    return Math.abs(first.value - second.value) <= 10 * tolerance * scale
+      ? (first.value + second.value) / 2
+      : 'DNE';
+  }
+  if (first.kind === 'infinite' && second.kind === 'infinite' && first.sign === second.sign) {
+    return sideValue(first);
+  }
+  return 'DNE';
+}
+
+// ============================================================================
+// REGULARITY ANALYSIS
+// ============================================================================
+
+const DISCONTINUOUS_FUNCTIONS: ReadonlySet<string> = new Set(['floor', 'ceil', 'round']);
+const NON_SMOOTH_FUNCTIONS: ReadonlySet<string> = new Set(['abs']);
+
+interface Regularity {
+  /** Contains a step function (floor, ceil, round, %) of the variable */
+  readonly discontinuous: boolean;
+  /** Contains abs of the variable with its corner at the (finite) limit point */
+  readonly nonSmooth: boolean;
+}
+
+function childrenOf(node: ExpressionNode): readonly ExpressionNode[] {
+  return 'args' in node ? (node.args as readonly ExpressionNode[]) : [];
+}
+
+function dependsOn(node: ExpressionNode, variable: string): boolean {
+  if (isSymbolNode(node)) return node.name === variable;
+  return childrenOf(node).some((child) => dependsOn(child, variable));
+}
+
+function analyzeRegularity(node: ExpressionNode, variable: string, point: LimitPoint): Regularity {
+  let discontinuous = false;
+  let nonSmooth = false;
+  const walk = (current: ExpressionNode): void => {
+    if (isFunctionNode(current) && dependsOn(current, variable)) {
+      if (DISCONTINUOUS_FUNCTIONS.has(current.fn)) discontinuous = true;
+      if (NON_SMOOTH_FUNCTIONS.has(current.fn) && hasCornerAt(current, variable, point)) {
+        nonSmooth = true;
+      }
+    }
+    if (isOperatorNode(current) && current.op === '%' && dependsOn(current, variable)) {
+      discontinuous = true;
+    }
+    for (const child of childrenOf(current)) walk(child);
+  };
+  walk(node);
+  return { discontinuous, nonSmooth };
+}
+
+/**
+ * Whether a non-smooth function node (abs) has its corner at a finite limit
+ * point: its argument vanishes there, or cannot be evaluated. Away from the
+ * corner abs is smooth, so L'Hôpital and series expansion stay valid.
+ */
+function hasCornerAt(node: ExpressionNode, variable: string, point: LimitPoint): boolean {
+  if (typeof point !== 'number') return false;
+  const arg = childrenOf(node)[0];
+  if (!arg) return false;
+  try {
+    const v = evaluateAtPoint(arg, variable, point);
+    return typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) <= 1e-12;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Differentiate and simplify in one step, so repeated L'Hôpital iterations
+ * do not double the tree with every quotient/product-rule application.
+ */
+function differentiateSimplified(expr: ExpressionNode, variable: string): ExpressionNode {
+  const derivative = differentiate(expr, variable);
+  try {
+    return simplify(derivative);
+  } catch {
+    return derivative;
+  }
 }
 
 // ============================================================================

@@ -3,7 +3,7 @@
  *
  * Converts LaTeX math expressions to PDF format via a three-stage pipeline:
  *
- *   1. LaTeX  -> SVG   (KaTeX, see svg-internal.ts)
+ *   1. LaTeX  -> SVG   (text-based raster SVG, generateRasterSvgFromLatex in svg-internal.ts)
  *   2. SVG    -> PNG   (@cf-wasm/resvg, see png.ts)
  *   3. PNG    -> PDF   (modern-pdf-lib, embedded raster image)
  *
@@ -28,7 +28,8 @@ import {
   uploadToR2,
   validateFileSize,
 } from '../utils/r2.js';
-import { convertSvgToPng } from './png.js';
+import { convertSvgToPng, type SvgSize } from './png.js';
+import { accessibleName } from './spoken-math.js';
 import { generateRasterSvgFromLatex, type SvgOptions } from './svg-internal.js';
 
 // ---------------------------------------------------------------------------
@@ -91,6 +92,8 @@ export interface PdfExportRequest {
     fontSize?: number;
     title?: string;
     includeMetadata?: boolean;
+    /** BCP 47 document language; also selects the language of the figure /Alt text. */
+    lang?: string;
   };
 }
 
@@ -104,6 +107,40 @@ export interface PdfExportResult extends UploadResult {
 }
 
 // ---------------------------------------------------------------------------
+// Print raster geometry
+// ---------------------------------------------------------------------------
+
+/** Resolution of the embedded math bitmap at its drawn size on the page. */
+const PRINT_DPI = 300;
+const POINTS_PER_INCH = 72;
+
+/**
+ * Drawn size in PDF points: one SVG px is drawn as one point, scaled down
+ * (aspect ratio preserved) when it exceeds the available area.
+ */
+function fitToArea(
+  intrinsic: SvgSize,
+  availableWidth: number,
+  availableHeight: number,
+): { width: number; height: number } {
+  const shrink = Math.min(1, availableWidth / intrinsic.width, availableHeight / intrinsic.height);
+  return { width: intrinsic.width * shrink, height: intrinsic.height * shrink };
+}
+
+/**
+ * Zoom (bitmap px per SVG px) that makes the embedded bitmap exactly
+ * PRINT_DPI at the size it is drawn on the page.
+ */
+export function printRasterScale(
+  intrinsic: SvgSize,
+  availableWidth: number,
+  availableHeight: number,
+): number {
+  const drawn = fitToArea(intrinsic, availableWidth, availableHeight);
+  return (drawn.width * PRINT_DPI) / POINTS_PER_INCH / intrinsic.width;
+}
+
+// ---------------------------------------------------------------------------
 // Private: render a single LaTeX expression into a modern-pdf-lib document page
 // ---------------------------------------------------------------------------
 
@@ -111,11 +148,11 @@ export interface PdfExportResult extends UploadResult {
  * Renders a LaTeX expression into a complete PDF document.
  *
  * Pipeline:
- *   1. Generate SVG from LaTeX (doubled fontSize for print quality)
- *   2. Convert SVG to PNG at 300 DPI via resvg (single render pass for bytes + dimensions)
+ *   1. Generate SVG from LaTeX (doubled fontSize)
+ *   2. Convert SVG to a PNG that is 300 dpi at its drawn size (printRasterScale)
  *   3. Create a PDF document via createPdf(), set metadata, add a page
- *   5. Embed the PNG, scale to fit margins preserving aspect ratio
- *   6. Centre horizontally, place near the top of the page
+ *   4. Embed the PNG, scale to fit margins preserving aspect ratio
+ *   5. Centre horizontally, place near the top of the page
  *
  * @param latex           - LaTeX expression to render
  * @param options         - PDF generation options
@@ -129,9 +166,10 @@ async function generatePdfFromLatex(
     fontSize: number;
     title: string;
     includeMetadata: boolean;
+    lang: string;
   },
 ): Promise<Uint8Array> {
-  const { pageSize, margin, fontSize, title, includeMetadata } = options;
+  const { pageSize, margin, fontSize, title, includeMetadata, lang } = options;
 
   // Margin in inches -> PDF points (1 inch = 72 points)
   const marginPt = margin * 72;
@@ -139,7 +177,7 @@ async function generatePdfFromLatex(
   const dims = PAGE_DIMENSIONS[pageSize];
 
   // ------------------------------------------------------------------
-  // Step 1: LaTeX -> SVG (doubled fontSize for print quality)
+  // Step 1: LaTeX -> SVG (doubled fontSize)
   // ------------------------------------------------------------------
   const svgOptions: SvgOptions = {
     fontSize: fontSize * 2,
@@ -150,14 +188,18 @@ async function generatePdfFromLatex(
 
   const svgString = await generateRasterSvgFromLatex(latex, svgOptions);
 
+  // Available drawing area after margins
+  const availableWidth = dims.width - marginPt * 2;
+  const availableHeight = dims.height - marginPt * 2;
+
   // ------------------------------------------------------------------
-  // Step 2: SVG -> PNG at 300 DPI for print (single render pass)
+  // Step 2: SVG -> PNG, 300 dpi at its drawn size
   // ------------------------------------------------------------------
-  const {
-    png,
-    width: imgWidth,
-    height: imgHeight,
-  } = await convertSvgToPng(svgString, 300, 'transparent');
+  const { png, intrinsicWidth, intrinsicHeight } = await convertSvgToPng(
+    svgString,
+    'transparent',
+    (intrinsic) => printRasterScale(intrinsic, availableWidth, availableHeight),
+  );
 
   // ------------------------------------------------------------------
   // Step 3: Create PDF document with metadata
@@ -167,7 +209,7 @@ async function generatePdfFromLatex(
   // Tagged-PDF accessibility: marks the document tagged (/MarkInfo /Marked) and
   // sets the document language so assistive tech can navigate the structure tree.
   // The plugin emits the StructTreeRoot + ParentTree at save time.
-  doc.use(accessibilityPlugin({ language: 'en', markAsTagged: true }));
+  doc.use(accessibilityPlugin({ language: lang, markAsTagged: true }));
 
   if (includeMetadata) {
     doc.setTitle(title);
@@ -177,7 +219,7 @@ async function generatePdfFromLatex(
     doc.setProducer('modern-pdf-lib + @cf-wasm/resvg');
     doc.setCreationDate(new Date());
     // Document language for tagged-PDF / screen-reader accessibility.
-    doc.setLanguage('en');
+    doc.setLanguage(lang);
   }
 
   // ------------------------------------------------------------------
@@ -187,35 +229,23 @@ async function generatePdfFromLatex(
 
   const pngImage = await doc.embedPng(png);
 
-  // Available drawing area after margins
-  const availableWidth = dims.width - marginPt * 2;
-  const availableHeight = dims.height - marginPt * 2;
-
   // Scale the image to fit within the available area, preserving aspect ratio
-  let drawWidth = imgWidth;
-  let drawHeight = imgHeight;
-
-  if (drawWidth > availableWidth) {
-    const scale = availableWidth / drawWidth;
-    drawWidth = availableWidth;
-    drawHeight = drawHeight * scale;
-  }
-
-  if (drawHeight > availableHeight) {
-    const scale = availableHeight / drawHeight;
-    drawHeight = availableHeight;
-    drawWidth = drawWidth * scale;
-  }
+  const { width: drawWidth, height: drawHeight } = fitToArea(
+    { width: intrinsicWidth, height: intrinsicHeight },
+    availableWidth,
+    availableHeight,
+  );
 
   // Centre horizontally, place near the top of the page
   const x = marginPt + (availableWidth - drawWidth) / 2;
   const y = dims.height - marginPt - drawHeight;
 
   // Tagged-PDF: wrap the math image in a Figure structure element whose
-  // alternate text is the LaTeX source, so screen readers announce the
-  // equation instead of skipping an unlabelled image.
+  // alternate text is the spoken reading of the equation (the LaTeX source when
+  // no reading exists for the document language), so screen readers announce
+  // the equation instead of skipping an unlabelled image.
   const structureTree = doc.createStructureTree();
-  const figure = tagFigure(structureTree, null, latex);
+  const figure = tagFigure(structureTree, null, accessibleName(latex, lang));
   const mcid = structureTree.assignMcid(figure, 0);
 
   pdfPage.beginMarkedContent('Figure', mcid);
@@ -264,6 +294,7 @@ export async function exportToPdf(
   const fontSize = options.fontSize ?? 12;
   const title = options.title ?? 'NextCalc Export';
   const includeMetadata = options.includeMetadata ?? true;
+  const lang = options.lang ?? 'en';
 
   // Generate PDF
   const pdfBytes = await generatePdfFromLatex(latex, {
@@ -272,6 +303,7 @@ export async function exportToPdf(
     fontSize,
     title,
     includeMetadata,
+    lang,
   });
 
   // Validate file size
@@ -337,6 +369,7 @@ export async function batchExportToPdf(
   const fontSize = options?.fontSize ?? 12;
   const title = options?.title ?? `NextCalc Export (${expressions.length} expressions)`;
   const includeMetadata = options?.includeMetadata ?? true;
+  const lang = options?.lang ?? 'en';
 
   // Margin in inches -> PDF points
   const marginPt = margin * 72;
@@ -345,7 +378,7 @@ export async function batchExportToPdf(
   await ensureWasm();
   const doc = createPdf();
   // Tagged-PDF accessibility (see generatePdfFromLatex for rationale).
-  doc.use(accessibilityPlugin({ language: 'en', markAsTagged: true }));
+  doc.use(accessibilityPlugin({ language: lang, markAsTagged: true }));
   const structureTree = doc.createStructureTree();
 
   if (includeMetadata) {
@@ -356,7 +389,7 @@ export async function batchExportToPdf(
     doc.setProducer('modern-pdf-lib + @cf-wasm/resvg');
     doc.setCreationDate(new Date());
     // Document language for tagged-PDF / screen-reader accessibility.
-    doc.setLanguage('en');
+    doc.setLanguage(lang);
   }
 
   // Available drawing area after margins
@@ -374,37 +407,28 @@ export async function batchExportToPdf(
 
     const svgString = await generateRasterSvgFromLatex(latex, svgOptions);
 
-    // Step 2: SVG -> PNG at 300 DPI (single render pass)
-    const {
-      png,
-      width: imgWidth,
-      height: imgHeight,
-    } = await convertSvgToPng(svgString, 300, 'transparent');
+    // Step 2: SVG -> PNG, 300 dpi at its drawn size
+    const { png, intrinsicWidth, intrinsicHeight } = await convertSvgToPng(
+      svgString,
+      'transparent',
+      (intrinsic) => printRasterScale(intrinsic, availableWidth, availableHeight),
+    );
 
     // Step 3: Add page, embed PNG, scale to fit
     const pdfPage = doc.addPage(PAGE_SIZE_MAP[pageSize]);
     const pngImage = await doc.embedPng(png);
 
-    let drawWidth = imgWidth;
-    let drawHeight = imgHeight;
-
-    if (drawWidth > availableWidth) {
-      const scale = availableWidth / drawWidth;
-      drawWidth = availableWidth;
-      drawHeight = drawHeight * scale;
-    }
-
-    if (drawHeight > availableHeight) {
-      const scale = availableHeight / drawHeight;
-      drawHeight = availableHeight;
-      drawWidth = drawWidth * scale;
-    }
+    const { width: drawWidth, height: drawHeight } = fitToArea(
+      { width: intrinsicWidth, height: intrinsicHeight },
+      availableWidth,
+      availableHeight,
+    );
 
     const x = marginPt + (availableWidth - drawWidth) / 2;
     const y = dims.height - marginPt - drawHeight;
 
-    // Tagged figure with the LaTeX source as alternate text (one per page).
-    const figure = tagFigure(structureTree, null, latex);
+    // Tagged figure with the spoken reading as alternate text (one per page).
+    const figure = tagFigure(structureTree, null, accessibleName(latex, lang));
     const mcid = structureTree.assignMcid(figure, pageIndex);
 
     pdfPage.beginMarkedContent('Figure', mcid);

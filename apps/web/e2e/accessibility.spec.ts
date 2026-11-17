@@ -1,4 +1,51 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+
+/** Every routable page; each gets its own axe scan against real rendering. */
+const ROUTES = [
+  '/',
+  '/algorithms',
+  '/auth/signin',
+  '/chaos',
+  '/complex',
+  '/formulas',
+  '/forum',
+  '/fourier',
+  '/game-theory',
+  '/gpu-lab',
+  '/graphs-full',
+  '/learn',
+  '/matrix',
+  '/ml-algorithms',
+  '/pde',
+  '/plot',
+  '/practice',
+  '/problems',
+  '/profile',
+  '/settings',
+  '/solver',
+  '/stats',
+  '/symbolic',
+  '/templates',
+  '/units',
+  '/worksheet',
+  '/worksheets',
+] as const;
+
+test.describe('Axe scan (WCAG 2.x A/AA, including colour contrast)', () => {
+  for (const route of ROUTES) {
+    test(`axe ${route}`, async ({ page }) => {
+      await page.goto(route);
+      await expect(page.locator('#main-content')).toBeVisible();
+
+      const results = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+        .analyze();
+
+      expect(results.violations).toEqual([]);
+    });
+  }
+});
 
 test.describe('Accessibility', () => {
   test('calculator page has proper ARIA landmarks', async ({ page }) => {
@@ -61,14 +108,10 @@ test.describe('Accessibility', () => {
     await page.goto('/');
     await page.waitForLoadState('domcontentloaded');
 
-    const buttons = page.getByRole('button');
-    const count = await buttons.count();
-
-    // Check first 5 buttons have accessible names
-    for (let i = 0; i < Math.min(count, 5); i++) {
-      const button = buttons.nth(i);
-      const name = (await button.getAttribute('aria-label')) ?? (await button.textContent()) ?? '';
-      expect(name.trim().length).toBeGreaterThan(0);
+    for (const button of await page.getByRole('button').all()) {
+      if (await button.isVisible()) {
+        await expect(button).toHaveAccessibleName(/.+/);
+      }
     }
   });
 

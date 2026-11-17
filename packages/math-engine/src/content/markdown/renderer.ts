@@ -1,14 +1,20 @@
 /**
  * Markdown Renderer with LaTeX Support
  *
- * Renders parsed markdown to HTML with:
- * - KaTeX integration for math
- * - Syntax highlighting for code
- * - Responsive images
- * - Table of contents
+ * Renders parsed markdown to HTML. All document text is HTML-escaped, so untrusted
+ * markdown cannot inject markup:
+ * - Math becomes `\(...\)` / `\[...\]` delimiters for client-side KaTeX auto-render
+ * - Fenced code blocks carry a `language-*` class for a client-side highlighter
+ * - Links and images keep only http(s), mailto and relative URLs
+ * - Optional table of contents
  */
 
-import type { MarkdownSection, MathBlock, ParsedMarkdown } from './parser';
+import {
+  assignSectionIds,
+  type MarkdownSection,
+  type MathBlock,
+  type ParsedMarkdown,
+} from './parser';
 
 /**
  * Render options
@@ -18,10 +24,8 @@ export interface RenderOptions {
   includeTOC?: boolean;
   /** Maximum TOC depth */
   maxTOCDepth?: number;
-  /** Syntax highlighting theme */
-  syntaxTheme?: string;
-  /** Add line numbers to code blocks */
-  lineNumbers?: boolean;
+  /** Heading of the table of contents (pass a localized string; default English) */
+  tocTitle?: string;
   /** Custom CSS classes */
   classes?: {
     container?: string;
@@ -37,9 +41,10 @@ export interface RenderOptions {
  */
 export function renderMarkdown(doc: ParsedMarkdown, options: RenderOptions = {}): string {
   let html = '';
+  const ids = assignSectionIds(doc.sections);
 
   // Add container
-  html += `<div class="${options.classes?.container || 'markdown-content'}">\n`;
+  html += `<div class="${escapeHtml(options.classes?.container || 'markdown-content')}">\n`;
 
   // Add title
   if (doc.title) {
@@ -53,12 +58,12 @@ export function renderMarkdown(doc: ParsedMarkdown, options: RenderOptions = {})
 
   // Add table of contents
   if (options.includeTOC) {
-    html += renderTOC(doc.sections, options.maxTOCDepth);
+    html += renderTOC(doc.sections, ids, options.maxTOCDepth, options.tocTitle);
   }
 
   // Render sections
   for (const section of doc.sections) {
-    html += renderSection(section, doc.mathBlocks, options);
+    html += renderSection(section, doc.mathBlocks, options, ids);
   }
 
   html += '</div>\n';
@@ -88,9 +93,14 @@ function renderMetadata(metadata: Record<string, unknown>): string {
 /**
  * Render table of contents
  */
-function renderTOC(sections: MarkdownSection[], maxDepth = 3): string {
+function renderTOC(
+  sections: MarkdownSection[],
+  ids: Map<MarkdownSection, string>,
+  maxDepth = 3,
+  title = 'Table of Contents',
+): string {
   let html = '<nav class="table-of-contents">\n';
-  html += '<h2>Table of Contents</h2>\n';
+  html += `<h2>${escapeHtml(title)}</h2>\n`;
   html += '<ul>\n';
 
   function renderTOCList(sections: MarkdownSection[], currentDepth = 1): string {
@@ -99,7 +109,7 @@ function renderTOC(sections: MarkdownSection[], maxDepth = 3): string {
     for (const section of sections) {
       if (currentDepth > maxDepth) break;
 
-      const id = slugify(section.heading);
+      const id = ids.get(section) ?? '';
       html += `<li><a href="#${id}">${escapeHtml(section.heading)}</a>`;
 
       if (section.subsections.length > 0 && currentDepth < maxDepth) {
@@ -127,19 +137,20 @@ function renderSection(
   section: MarkdownSection,
   mathBlocks: MathBlock[],
   options: RenderOptions,
+  ids: Map<MarkdownSection, string>,
 ): string {
-  const id = slugify(section.heading);
+  const id = ids.get(section) ?? '';
   let html = '';
 
   html += `<section id="${id}">\n`;
-  html += `<h${section.level} class="${options.classes?.heading || ''}">${escapeHtml(section.heading)}</h${section.level}>\n`;
+  html += `<h${section.level} class="${escapeHtml(options.classes?.heading || '')}">${escapeHtml(section.heading)}</h${section.level}>\n`;
 
   // Render content
   html += renderContent(section.content, mathBlocks, options);
 
   // Render subsections
   for (const subsection of section.subsections) {
-    html += renderSection(subsection, mathBlocks, options);
+    html += renderSection(subsection, mathBlocks, options, ids);
   }
 
   html += '</section>\n';
@@ -172,42 +183,92 @@ function renderContent(content: string, _mathBlocks: MathBlock[], options: Rende
     }
 
     // Regular paragraph
-    html += `<p class="${options.classes?.paragraph || ''}">${renderInline(para)}</p>\n`;
+    html += `<p class="${escapeHtml(options.classes?.paragraph || '')}">${renderInline(para)}</p>\n`;
   }
 
   return html;
 }
 
+/** Private-use character that delimits placeholder indices in `renderInline` */
+const PLACEHOLDER = '\uE000';
+
 /**
- * Render inline markdown (bold, italic, links, inline math)
+ * Render inline markdown (code spans, math, images, links, bold, italic).
+ *
+ * Code spans, display math, inline math, images and links are cut out first and
+ * replaced by placeholders, each rendered with escaped contents; the remaining text
+ * is escaped, then bold and italic apply to it, then the placeholders are restored
+ * recursively, so a code span, math or image inside a link label renders too.
+ * Image alt text uses the source text of any markup it holds, and a URL that holds
+ * a placeholder is dropped. So emphasis never reaches inside code or math, and no
+ * input text is emitted unescaped.
  */
-function renderInline(text: string): string {
-  // Inline math ($...$)
-  text = text.replace(/\$([^$]+)\$/g, (_, math) => {
-    return `<span class="math inline">\\(${math}\\)</span>`;
+function renderInline(input: string): string {
+  const fragments: string[] = [];
+  const sources: string[] = [];
+  const hold = (html: string, source: string): string => {
+    sources.push(source);
+    return `${PLACEHOLDER}${fragments.push(html) - 1}${PLACEHOLDER}`;
+  };
+  const TOKEN = /\uE000(\d+)\uE000/g;
+  const restore = (s: string): string =>
+    s.replace(TOKEN, (_, i: string) => restore(fragments[Number(i)] ?? ''));
+  const plain = (s: string): string =>
+    s.replace(TOKEN, (_, i: string) => plain(sources[Number(i)] ?? ''));
+
+  // The placeholder delimiter is removed from the input first, so input cannot forge one
+  let text = input.replaceAll(PLACEHOLDER, '');
+
+  text = text.replace(/`([^`]+)`/g, (match: string, code: string) =>
+    hold(`<code>${escapeHtml(code)}</code>`, match),
+  );
+  text = text.replace(/\$\$([\s\S]+?)\$\$/g, (match: string, math: string) =>
+    hold(`<div class="math display">\\[${escapeHtml(math)}\\]</div>`, match),
+  );
+  text = text.replace(/\$([^$]+)\$/g, (match: string, math: string) =>
+    hold(`<span class="math inline">\\(${escapeHtml(math)}\\)</span>`, match),
+  );
+  text = text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (match: string, alt: string, url: string) => {
+    const src = url.includes(PLACEHOLDER) ? null : safeUrl(url);
+    const altText = plain(alt);
+    return hold(
+      src === null
+        ? escapeHtml(alt)
+        : `<img src="${escapeHtml(src)}" alt="${escapeHtml(altText)}" />`,
+      match,
+    );
+  });
+  text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (match: string, label: string, url: string) => {
+    const href = url.includes(PLACEHOLDER) ? null : safeUrl(url);
+    return hold(
+      href === null ? escapeHtml(label) : `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`,
+      match,
+    );
   });
 
-  // Display math ($$...$$)
-  text = text.replace(/\$\$([\s\S]+?)\$\$/g, (_, math) => {
-    return `<div class="math display">\\[${math}\\]</div>`;
-  });
+  text = escapeHtml(text)
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>');
 
-  // Bold
-  text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  return restore(text);
+}
 
-  // Italic
-  text = text.replace(/\*([^*]+)\*/g, '<em>$1</em>');
-
-  // Code
-  text = text.replace(/`([^`]+)`/g, '<code>$1</code>');
-
-  // Links
-  text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
-
-  // Images
-  text = text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img src="$2" alt="$1" />');
-
-  return text;
+/**
+ * The URL if it is safe to emit: http(s), mailto or relative. Returns null for any
+ * other scheme (javascript:, data:, vbscript:, ...) and for URLs containing
+ * whitespace or control characters, which browsers strip before reading the scheme.
+ */
+function safeUrl(raw: string): string | null {
+  const url = raw.trim();
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
+  if (url === '' || /[\s\u0000-\u001f\u007f]/.test(url)) {
+    return null;
+  }
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url)?.[1]?.toLowerCase();
+  if (scheme === undefined) {
+    return url;
+  }
+  return scheme === 'http' || scheme === 'https' || scheme === 'mailto' ? url : null;
 }
 
 /**
@@ -220,7 +281,7 @@ function renderCodeBlock(block: string, options: RenderOptions): string {
   const language = match[1] || 'text';
   const code = match[2];
 
-  let html = `<pre class="${options.classes?.code || ''}"><code class="language-${language}">`;
+  let html = `<pre class="${escapeHtml(options.classes?.code || '')}"><code class="language-${language}">`;
   html += escapeHtml(code || '');
   html += '</code></pre>\n';
 
@@ -258,16 +319,4 @@ function escapeHtml(text: string): string {
   };
 
   return text.replace(/[&<>"']/g, (char) => map[char] ?? char);
-}
-
-/**
- * Convert heading to URL-friendly slug
- */
-function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^\w\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .trim();
 }

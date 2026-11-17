@@ -25,21 +25,21 @@ export interface CategoryFilterProps {
 }
 
 const categoryItems: { value: AlgorithmCategory; key: string; color: string }[] = [
-  { value: 'machine-learning', key: 'machineLearning', color: 'bg-blue-500' },
-  { value: 'cryptography', key: 'cryptography', color: 'bg-purple-500' },
-  { value: 'quantum', key: 'quantumComputing', color: 'bg-emerald-500' },
-  { value: 'graph-theory', key: 'graphTheory', color: 'bg-amber-500' },
-  { value: 'signal-processing', key: 'signalProcessing', color: 'bg-cyan-500' },
-  { value: 'game-theory', key: 'gameTheory', color: 'bg-rose-500' },
-  { value: 'dynamical-systems', key: 'dynamicalSystems', color: 'bg-indigo-500' },
-  { value: 'numerical-analysis', key: 'numericalAnalysis', color: 'bg-orange-500' },
+  { value: 'machine-learning', key: 'machineLearning', color: 'bg-blue-700' },
+  { value: 'cryptography', key: 'cryptography', color: 'bg-purple-700' },
+  { value: 'quantum', key: 'quantumComputing', color: 'bg-emerald-700' },
+  { value: 'graph-theory', key: 'graphTheory', color: 'bg-amber-700' },
+  { value: 'signal-processing', key: 'signalProcessing', color: 'bg-cyan-700' },
+  { value: 'game-theory', key: 'gameTheory', color: 'bg-rose-700' },
+  { value: 'dynamical-systems', key: 'dynamicalSystems', color: 'bg-indigo-700' },
+  { value: 'numerical-analysis', key: 'numericalAnalysis', color: 'bg-orange-700' },
 ];
 
 const difficultyItems: { value: DifficultyLevel; key: string; color: string }[] = [
-  { value: 'beginner', key: 'beginner', color: 'bg-green-500' },
-  { value: 'intermediate', key: 'intermediate', color: 'bg-blue-500' },
-  { value: 'advanced', key: 'advanced', color: 'bg-orange-500' },
-  { value: 'expert', key: 'expert', color: 'bg-red-500' },
+  { value: 'beginner', key: 'beginner', color: 'bg-green-700' },
+  { value: 'intermediate', key: 'intermediate', color: 'bg-blue-700' },
+  { value: 'advanced', key: 'advanced', color: 'bg-orange-700' },
+  { value: 'expert', key: 'expert', color: 'bg-red-700' },
 ];
 
 /**
@@ -50,11 +50,10 @@ const difficultyItems: { value: DifficultyLevel; key: string; color: string }[] 
  *
  * Accessibility:
  * - Semantic form elements
- * - Label associations
+ * - Label associations; each button group is a fieldset named by its legend
  * - Keyboard navigable
  * - Focus indicators
- * - ARIA labels for screen readers
- * - Clear visual state for selections
+ * - Clear visual state for selections (white on -700 fills, AA contrast)
  *
  * @example
  * ```tsx
@@ -104,8 +103,8 @@ export function CategoryFilter({
     onSearchChange('');
   };
 
-  const hasActiveFilters =
-    selectedCategories.length > 0 || selectedDifficulties.length > 0 || searchQuery.length > 0;
+  const activeCount = selectedCategories.length + selectedDifficulties.length;
+  const hasActiveFilters = activeCount > 0 || searchQuery.length > 0;
 
   return (
     <div
@@ -150,8 +149,8 @@ export function CategoryFilter({
       </div>
 
       {/* Category filters */}
-      <div className="mb-6">
-        <Label className="text-sm font-medium mb-3 block">{t('filter.categories')}</Label>
+      <fieldset className="mb-6 min-w-0 border-0 p-0">
+        <legend className="text-sm font-medium mb-3 block p-0">{t('filter.categories')}</legend>
         <div className="flex flex-wrap gap-2">
           {categoryItems.map((category) => {
             const isSelected = selectedCategories.includes(category.value);
@@ -176,11 +175,11 @@ export function CategoryFilter({
             );
           })}
         </div>
-      </div>
+      </fieldset>
 
       {/* Difficulty filters */}
-      <div>
-        <Label className="text-sm font-medium mb-3 block">{t('filter.difficulty')}</Label>
+      <fieldset className="min-w-0 border-0 p-0">
+        <legend className="text-sm font-medium mb-3 block p-0">{t('filter.difficulty')}</legend>
         <div className="flex flex-wrap gap-2">
           {difficultyItems.map((difficulty) => {
             const isSelected = selectedDifficulties.includes(difficulty.value);
@@ -205,26 +204,16 @@ export function CategoryFilter({
             );
           })}
         </div>
-      </div>
+      </fieldset>
 
       {/* Active filters count */}
       {hasActiveFilters && (
         <div className="mt-4 pt-4 border-t border-border">
           <p className="text-sm text-muted-foreground">
-            {selectedCategories.length + selectedDifficulties.length > 0 && (
-              <span>
-                {selectedCategories.length + selectedDifficulties.length !== 1
-                  ? t('filter.filtersActivePlural', {
-                      count: selectedCategories.length + selectedDifficulties.length,
-                    })
-                  : t('filter.filtersActive', {
-                      count: selectedCategories.length + selectedDifficulties.length,
-                    })}
-              </span>
-            )}
+            {activeCount > 0 && <span>{t('filter.filtersActive', { count: activeCount })}</span>}
             {searchQuery && (
               <span>
-                {selectedCategories.length + selectedDifficulties.length > 0 && ' • '}
+                {activeCount > 0 && ' • '}
                 {t('filter.searchingFor', { query: searchQuery })}
               </span>
             )}

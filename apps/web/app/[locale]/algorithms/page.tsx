@@ -16,14 +16,17 @@ import {
   Wind,
 } from 'lucide-react';
 import { m } from 'motion/react';
+import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useMemo, useState } from 'react';
+import { Suspense, useCallback, useMemo, useState } from 'react';
 import {
   AlgorithmCard,
   type AlgorithmCategory,
   type DifficultyLevel,
 } from '@/components/algorithms/AlgorithmCard';
 import { CategoryFilter } from '@/components/algorithms/CategoryFilter';
+import { usePathname, useRouter } from '@/i18n/navigation';
+import { parseFilterParams, withFilterParams } from './filter-params';
 
 /**
  * Algorithm definition for the landing page
@@ -161,7 +164,8 @@ const algorithmDefs: Algorithm[] = [
  * Displays all algorithms with filtering, search, and categorization.
  *
  * Features:
- * - Interactive filtering by category and difficulty
+ * - Interactive filtering by category and difficulty; the selection lives in the
+ *   URL (`?category=` / `?difficulty=`) so breadcrumb links land pre-filtered
  * - Full-text search
  * - Responsive grid layout
  * - Animated card entries
@@ -176,10 +180,44 @@ const algorithmDefs: Algorithm[] = [
  * - Screen reader announcements
  */
 export default function AlgorithmsPage() {
+  // useSearchParams opts the subtree below its Suspense boundary into client
+  // rendering. Only the filtered view waits on the URL; the fallback prerenders
+  // the unfiltered list, so the static HTML keeps the full content.
+  return (
+    <Suspense fallback={<AlgorithmsView searchParams={new URLSearchParams()} />}>
+      <AlgorithmsContent />
+    </Suspense>
+  );
+}
+
+function AlgorithmsContent() {
+  const searchParams = useSearchParams();
+  return <AlgorithmsView searchParams={new URLSearchParams(searchParams.toString())} />;
+}
+
+function AlgorithmsView({ searchParams }: { searchParams: URLSearchParams }) {
   const t = useTranslations('algorithms');
-  const [selectedCategories, setSelectedCategories] = useState<AlgorithmCategory[]>([]);
-  const [selectedDifficulties, setSelectedDifficulties] = useState<DifficultyLevel[]>([]);
+  const router = useRouter();
+  const pathname = usePathname();
   const [searchQuery, setSearchQuery] = useState('');
+
+  // The URL is the single source of truth for the category and difficulty filters.
+  const { categories: selectedCategories, difficulties: selectedDifficulties } = useMemo(
+    () => parseFilterParams(searchParams),
+    [searchParams],
+  );
+
+  const writeFilters = useCallback(
+    (categories: AlgorithmCategory[], difficulties: DifficultyLevel[]) => {
+      const next = withFilterParams(
+        new URLSearchParams(searchParams),
+        categories,
+        difficulties,
+      ).toString();
+      router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false });
+    },
+    [pathname, router, searchParams],
+  );
 
   const tl = useTranslations('algorithms.landing');
 
@@ -274,8 +312,10 @@ export default function AlgorithmsPage() {
                 selectedCategories={selectedCategories}
                 selectedDifficulties={selectedDifficulties}
                 searchQuery={searchQuery}
-                onCategoriesChange={setSelectedCategories}
-                onDifficultiesChange={setSelectedDifficulties}
+                onCategoriesChange={(categories) => writeFilters(categories, selectedDifficulties)}
+                onDifficultiesChange={(difficulties) =>
+                  writeFilters(selectedCategories, difficulties)
+                }
                 onSearchChange={setSearchQuery}
               />
             </div>
@@ -291,9 +331,7 @@ export default function AlgorithmsPage() {
                   : t('filteredResults')}
               </h2>
               <p className="text-muted-foreground">
-                {filteredAlgorithms.length !== 1
-                  ? t('algorithmCountPlural', { count: filteredAlgorithms.length })
-                  : t('algorithmCount', { count: filteredAlgorithms.length })}
+                {t('algorithmCount', { count: filteredAlgorithms.length })}
               </p>
             </div>
 
@@ -338,8 +376,7 @@ export default function AlgorithmsPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedCategories([]);
-                    setSelectedDifficulties([]);
+                    writeFilters([], []);
                     setSearchQuery('');
                   }}
                   className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"

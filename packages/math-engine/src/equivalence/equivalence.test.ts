@@ -39,8 +39,38 @@ describe('checkEquivalence — equivalent forms', () => {
   });
 
   it('handles sqrt/log domain restrictions via positive-domain samples', () => {
-    const result = checkEquivalence('sqrt(x)*sqrt(x)', 'x');
+    // Both sides share the domain x > 0; the negative probes fail on both
+    // sides and are skipped, the positive-domain probes agree.
+    const result = checkEquivalence('sqrt(x)*sqrt(x)', 'sqrt(x)^2');
     expect(result.equivalent).toBe(true);
+    expect(checkEquivalence('log(x^3)', '3*log(x)').equivalent).toBe(true);
+  });
+});
+
+describe('checkEquivalence — domain mismatch', () => {
+  it.each([
+    // log(x^2) = 2*log|x| is defined for x ≠ 0; 2*log(x) only for x > 0.
+    ['log(x^2)', '2*log(x)'],
+    // sqrt(x)^2 = x only on x ≥ 0; x is defined everywhere.
+    ['sqrt(x)*sqrt(x)', 'x'],
+  ])('%s vs %s: one-sided probe failures are evidence of non-equivalence', (student, canonical) => {
+    const result = checkEquivalence(student, canonical);
+    expect(result.equivalent).toBe(false);
+    expect(result.reason).toBe('domain-mismatch');
+  });
+
+  it('a side that never evaluates is inconclusive, not a domain mismatch', () => {
+    // sqrt(-1 - x^2) has no real value for any x, so the canonical side fails
+    // at every probe: that is no evidence about where it is defined.
+    const r = checkEquivalence('1.618033988749895*x', 'sqrt(-1 - x^2)');
+    expect(r.equivalent).toBe(false);
+    expect(r.reason).toBe('inconclusive');
+  });
+
+  it('phi is a built-in constant, so phi*x agrees with its decimal value', () => {
+    const r = checkEquivalence('1.618033988749895*x', 'phi*x');
+    expect(r.equivalent).toBe(true);
+    expect(r.reason).toBe('numeric-agreement');
   });
 });
 
@@ -166,6 +196,38 @@ describe('checkGradedAnswer — solutions kind', () => {
     expect(checkGradedAnswer('-1, -1, 5', distinctRoots).correct).toBe(false);
     expect(checkGradedAnswer('-1, -0.5', distinctRoots).correct).toBe(true);
   });
+
+  it('accepts distinct roots listed once when the key repeats a root', () => {
+    // (x - 1)^2 (x - 3) = 0: the key carries the double root twice.
+    const repeated = {
+      kind: 'solutions',
+      equation: '(x - 1)^2*(x - 3) = 0',
+      variable: 'x',
+      values: [1, 1, 3],
+    } as const;
+    expect(checkGradedAnswer('1, 3', repeated).correct).toBe(true);
+    expect(checkGradedAnswer('x = 3 or x = 1', repeated).correct).toBe(true);
+    expect(checkGradedAnswer('1, 1, 3', repeated).correct).toBe(true);
+    // Wrong multiplicity on the simple root, or a missing / foreign root.
+    expect(checkGradedAnswer('1, 3, 3', repeated).correct).toBe(false);
+    expect(checkGradedAnswer('1', repeated).correct).toBe(false);
+    expect(checkGradedAnswer('1, 2, 3', repeated).correct).toBe(false);
+  });
+
+  it('matches "no solution" answers against an empty key only', () => {
+    const empty = {
+      kind: 'solutions',
+      equation: 'x^2 + 1 = 0',
+      variable: 'x',
+      values: [],
+    } as const;
+    for (const answer of ['no solution', 'No real solutions', 'none', '{}', '{ }', '∅', 'x = ∅']) {
+      expect(checkGradedAnswer(answer, empty).correct, answer).toBe(true);
+    }
+    expect(checkGradedAnswer('0', empty).correct).toBe(false);
+    expect(checkGradedAnswer('', empty).correct).toBe(false);
+    expect(checkGradedAnswer('no solution', graded).correct).toBe(false);
+  });
 });
 
 describe('checkGradedAnswer — number kind', () => {
@@ -215,9 +277,14 @@ describe('checkGradedAnswer — assignments kind', () => {
 });
 
 describe('checkGradedAnswer — expression kind', () => {
-  const graded = { kind: 'expression', expression: '(3/4)*x^4', variable: 'x' } as const;
+  const graded = {
+    kind: 'expression',
+    expression: '(3/4)*x^4',
+    variable: 'x',
+    allowConstantOfIntegration: true,
+  } as const;
 
-  it('accepts equivalent forms and strips a trailing + C', () => {
+  it('accepts equivalent forms and strips a trailing + C on an antiderivative', () => {
     expect(checkGradedAnswer('3*x^4/4 + C', graded).correct).toBe(true);
     expect(checkGradedAnswer('0.75*x^4', graded).correct).toBe(true);
     expect(checkGradedAnswer('F(x) = 3*x^4/4 + C', graded).correct).toBe(true);
@@ -233,6 +300,28 @@ describe('checkGradedAnswer — expression kind', () => {
     const poly = { kind: 'expression', expression: 'x^2 + 5*x + 6', variable: 'x' } as const;
     expect(checkGradedAnswer('(x + 2)*(x + 3)', poly).correct).toBe(true);
     expect(checkGradedAnswer('(x + 1)*(x + 6)', poly).correct).toBe(false);
+  });
+
+  it('rejects a spurious + C on a non-integral answer', () => {
+    const derivative = { kind: 'expression', expression: '2*x', variable: 'x' } as const;
+    expect(checkGradedAnswer('2*x + C', derivative).correct).toBe(false);
+    expect(checkGradedAnswer("f'(x) = 2*x", derivative).correct).toBe(true);
+  });
+
+  it('keeps a legitimate trailing c term on a non-integral answer', () => {
+    const perimeter = { kind: 'expression', expression: 'a + b + c' } as const;
+    expect(checkGradedAnswer('a + b + c', perimeter).correct).toBe(true);
+    expect(checkGradedAnswer('P = c + a + b', perimeter).correct).toBe(true);
+    expect(checkGradedAnswer('a + b', perimeter).correct).toBe(false);
+  });
+});
+
+describe('checkGradedAnswer — unknown kind', () => {
+  it('throws instead of silently grading an unhandled kind wrong', () => {
+    const unknown = { kind: 'inequality', value: 1 } as unknown as Parameters<
+      typeof checkGradedAnswer
+    >[1];
+    expect(() => checkGradedAnswer('x > 1', unknown)).toThrow(TypeError);
   });
 });
 

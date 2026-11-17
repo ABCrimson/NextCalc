@@ -131,47 +131,47 @@ export function CheckWorkPanel({
         </Button>
       </div>
 
-      {result && status && (
-        <div
-          id={statusId}
-          role="status"
-          aria-live="polite"
-          className={cn('rounded-md border p-3 flex items-start gap-2.5', STATUS_STYLES[status])}
-        >
-          {status === 'equivalent' && (
-            <CheckCircle2 className="size-4 mt-0.5 shrink-0 text-green-500" aria-hidden="true" />
-          )}
-          {status === 'not-equivalent' && (
-            <XCircle className="size-4 mt-0.5 shrink-0 text-red-500" aria-hidden="true" />
-          )}
-          {(status === 'parse-error' || status === 'inconclusive') && (
-            <AlertCircle className="size-4 mt-0.5 shrink-0 text-amber-500" aria-hidden="true" />
-          )}
-          <div className="flex-1 min-w-0">
-            <p
-              className={cn(
-                'text-sm font-medium',
-                status === 'equivalent' && 'text-green-700 dark:text-green-400',
-                status === 'not-equivalent' && 'text-red-700 dark:text-red-400',
-                (status === 'parse-error' || status === 'inconclusive') &&
-                  'text-amber-700 dark:text-amber-400',
-              )}
-            >
-              {status === 'equivalent' && t('equivalent')}
-              {status === 'not-equivalent' && t('notEquivalent')}
-              {status === 'parse-error' && t('parseError')}
-              {status === 'inconclusive' && t('inconclusive')}
-            </p>
-            {result.equivalent && (
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {result.method === 'symbolic'
-                  ? t('verifiedSymbolically')
-                  : t('verifiedNumerically')}
-              </p>
+      {/* Always mounted: screen readers announce changes to a live region, not its insertion */}
+      <div id={statusId} role="status" aria-live="polite">
+        {result && status && (
+          <div
+            className={cn('rounded-md border p-3 flex items-start gap-2.5', STATUS_STYLES[status])}
+          >
+            {status === 'equivalent' && (
+              <CheckCircle2 className="size-4 mt-0.5 shrink-0 text-green-500" aria-hidden="true" />
             )}
+            {status === 'not-equivalent' && (
+              <XCircle className="size-4 mt-0.5 shrink-0 text-red-500" aria-hidden="true" />
+            )}
+            {(status === 'parse-error' || status === 'inconclusive') && (
+              <AlertCircle className="size-4 mt-0.5 shrink-0 text-amber-500" aria-hidden="true" />
+            )}
+            <div className="flex-1 min-w-0">
+              <p
+                className={cn(
+                  'text-sm font-medium',
+                  status === 'equivalent' && 'text-green-700 dark:text-green-400',
+                  status === 'not-equivalent' && 'text-red-700 dark:text-red-400',
+                  (status === 'parse-error' || status === 'inconclusive') &&
+                    'text-amber-700 dark:text-amber-400',
+                )}
+              >
+                {status === 'equivalent' && t('equivalent')}
+                {status === 'not-equivalent' && t('notEquivalent')}
+                {status === 'parse-error' && t('parseError')}
+                {status === 'inconclusive' && t('inconclusive')}
+              </p>
+              {result.equivalent && (
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {result.method === 'symbolic'
+                    ? t('verifiedSymbolically')
+                    : t('verifiedNumerically')}
+                </p>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </section>
   );
 }

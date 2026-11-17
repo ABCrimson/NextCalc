@@ -38,53 +38,77 @@
 import { parse, evaluate } from '@nextcalc/math-engine';
 
 const ast = parse('2 * sin(x) + 3');
-const result = evaluate(ast, { x: Math.PI / 2 });
-// result = 5
+const result = evaluate(ast, { variables: { x: Math.PI / 2 } });
+// { success: true, value: 5 }
 ```
+
+`evaluate` returns an `EvaluationResult`: `{ success: true, value: number | bigint | string }` or `{ success: false, error: EvaluationError }`. Variables are bound through `context.variables`.
 
 ### Symbolic Differentiation
 
 ```typescript
-import { differentiate, simplify } from '@nextcalc/math-engine';
+import { parse, evaluate, differentiate, simplify } from '@nextcalc/math-engine';
 
 const expr = parse('x^3 + 2*x^2 + x');
 const derivative = differentiate(expr, 'x');
 const simplified = simplify(derivative);
-// 3*x^2 + 4*x + 1
+const atTwo = evaluate(simplified, { variables: { x: 2 } });
+// simplified is the AST of 3*x^2 + 4*x + 1; at x = 2 -> { success: true, value: 21 }
 ```
 
 ### Symbolic Integration
 
 ```typescript
-import { integrate } from '@nextcalc/math-engine';
+import { parse, evaluate, integrate } from '@nextcalc/math-engine';
 
-const expr = parse('x * ln(x)');
-const integral = integrate(expr, 'x');
-// x^2/2 * ln(x) - x^2/4 + C
+const antiderivative = integrate(parse('x * ln(x)'), 'x');
+const atOne = evaluate(antiderivative, { variables: { x: 1 } });
+// x^2/2 * ln(x) - x^2/4 (no constant of integration); at x = 1 -> { success: true, value: -0.25 }
 ```
 
 ### Taylor Series
 
 ```typescript
-import { parse, taylorSeries } from '@nextcalc/math-engine';
+import { parse, evaluate, taylorSeries } from '@nextcalc/math-engine';
 
-const series = taylorSeries(parse('sin(x)'), 'x', { center: 0, terms: 5 });
-// x - x^3/6 + x^5/120
+const series = taylorSeries(parse('sin(x)'), 'x', { center: 0, terms: 6 });
+// series.polynomial is x - x^3/6 + x^5/120; series.terms holds the three non-zero terms
+const atOne = evaluate(series.polynomial, { variables: { x: 1 } });
+// { success: true, value: 0.8416666666666667 }
 ```
+
+`taylorSeries` returns a `SeriesResult` (`terms`, `polynomial`, `latex`, optional `remainder`, `radiusOfConvergence` and `steps`). `terms: n` expands through degree `n - 1`.
 
 ### Graph Algorithms
 
+Two graph shapes exist. Shortest paths (`dijkstra`, `bellmanFord`, ...) take the adjacency map built by `createGraph(edges, directed)` from an edge list of `{ from, to, weight }`. Graph-theory algorithms (`kruskal`, `tarjanSCC`, `maxFlow`, ...) take `{ vertices, edges: [from, to, weight][] }`. `pageRank` takes an adjacency list (`graph[i]` lists the vertices `i` links to).
+
 ```typescript
-import { dijkstra, kruskal, pageRank } from '@nextcalc/math-engine';
+import { createGraph, dijkstra, kruskal, pageRank } from '@nextcalc/math-engine';
 
-const graph = createGraph(5);
-graph.addEdge(0, 1, 4);
-graph.addEdge(0, 2, 1);
-graph.addEdge(2, 1, 2);
+const shortest = dijkstra(
+  createGraph([
+    { from: 0, to: 1, weight: 4 },
+    { from: 0, to: 2, weight: 1 },
+    { from: 2, to: 1, weight: 2 },
+  ]),
+  0,
+  1,
+);
+// shortest.path = [0, 2, 1], shortest.distance = 3
 
-const shortest = dijkstra(graph, 0);
-const mst = kruskal(graph);
-const ranks = pageRank(graph);
+const mst = kruskal({
+  vertices: 3,
+  edges: [
+    [0, 1, 4],
+    [0, 2, 1],
+    [2, 1, 2],
+  ],
+});
+// mst.totalWeight = 3, mst.isConnected = true
+
+const ranks = pageRank([[1, 2], [2], [0]]);
+// ranks.ranks sums to 1, ranks.converged = true
 ```
 
 ### Number Theory

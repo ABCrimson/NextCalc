@@ -43,19 +43,24 @@ import type {
   Viewport,
 } from '../types/index';
 import { parseColor } from '../utils/color';
-import { dashPolyline } from '../utils/dash';
-import type { ScalarField } from '../utils/implicit-field';
-import { DEFAULT_FIELD_RESOLUTION, ScalarFieldCache } from '../utils/implicit-field';
+import { dashPolyline, dashScaleFor } from '../utils/dash';
+import type { ScalarField, ScalarGrid } from '../utils/implicit-field';
+import {
+  combineIntersectionGrids,
+  DEFAULT_FIELD_RESOLUTION,
+  ScalarFieldCache,
+} from '../utils/implicit-field';
 import { marchingSquares } from '../utils/marching-squares';
-import { multiply, ortho, scaling, translation } from '../utils/matrix';
-import { getJSHeapUsage } from '../utils/memory';
+import { multiply, ortho, scaling } from '../utils/matrix';
 import { CartesianSampleCache } from '../utils/sample-cache';
+import { pushArrowSegments } from './arrows';
+import { parametricSample, polarSample } from './curve-samples';
+import { polarViewport } from './polar-viewport';
 import type { WGSLShaderSource } from './wgsl-shaders';
 import {
   axisShaderWGSL,
   cartesianLineShaderWGSL,
   gridShaderWGSL,
-  polarLineShaderWGSL,
   regionFillShaderWGSL,
 } from './wgsl-shaders';
 
@@ -74,23 +79,11 @@ import {
 const SCENE_UNIFORM_BYTES = 80;
 
 /**
- * DrawUniforms buffer layout (bytes):
- *   color            : vec4<f32> = 16 bytes  (offset 0)
- *   lineWidth        : f32       =  4 bytes  (offset 16)
- *   feather          : f32       =  4 bytes  (offset 20)
- *   dashLength       : f32       =  4 bytes  (offset 24)
- *   gapLength        : f32       =  4 bytes  (offset 28)
- *   dashOffset       : f32       =  4 bytes  (offset 32)
- *   minValue         : f32       =  4 bytes  (offset 36)
- *   maxValue         : f32       =  4 bytes  (offset 40)
- *   colorScheme      : i32       =  4 bytes  (offset 44)
- *   pointSize        : f32       =  4 bytes  (offset 48)
- *   shape            : i32       =  4 bytes  (offset 52)
- *   contourValue     : f32       =  4 bytes  (offset 56)
- *   contourThickness : f32       =  4 bytes  (offset 60)
- * Total: 64 bytes (padded to next 16-byte boundary)
+ * DrawUniforms buffer layout (bytes), matching the WGSL struct:
+ *   color : vec4<f32> = 16 bytes (offset 0)
+ * Total: 16 bytes
  */
-const DRAW_UNIFORM_BYTES = 64;
+const DRAW_UNIFORM_BYTES = 16;
 
 /**
  * Dynamic-offset stride of one draw-uniform slot in the per-frame ring
@@ -116,8 +109,14 @@ const DRAW_UNIFORM_INITIAL_SLOTS = 64;
  */
 const REGION_UNIFORM_BYTES = 80;
 
-/** Max relations in one region draw (dirs array holds 2 × vec4 = 8 slots). */
+/**
+ * Max relations in one region draw (dirs array holds 2 × vec4 = 8 slots). A
+ * larger intersection is combined on the CPU into a single layer.
+ */
 const REGION_MAX_LAYERS = 8;
+
+/** Max region field textures kept alive across frames (least recently used are destroyed). */
+const REGION_CACHE_MAX_ENTRIES = 16;
 
 /** Dash/gap length for strict-inequality boundaries, in CSS pixels. */
 const STRICT_DASH_PX = 10;
@@ -136,11 +135,42 @@ interface CompiledPipeline {
 }
 
 /**
+ * GPU state of one region layer set that persists across frames: the field
+ * texture array plus its uniform buffer and bind group. Keyed by the
+ * identity of the sampled `ScalarField` objects, which ScalarFieldCache
+ * returns unchanged while the viewport and function stay the same.
+ */
+interface RegionCacheEntry {
+  /** The fields of the set, in layer order. */
+  fields: ScalarField[];
+  /** Non-empty when the single layer is the CPU intersection: the directions it was built with. */
+  combinedDirs: string;
+  texture: GPUTexture;
+  uniformBuffer: GPUBuffer;
+  bindGroup: GPUBindGroup;
+  /** GPU bytes held by `texture` and `uniformBuffer`. */
+  gpuBytes: number;
+  /** Uniform bytes last written to `uniformBuffer`. */
+  uniformBytes: Uint8Array;
+  /** Frame in which the entry was last bound; one entry is bound once per frame. */
+  frame: number;
+}
+
+/**
  * Vertex buffer with associated byte length for this frame.
  */
 interface FrameBuffer {
   gpuBuffer: GPUBuffer;
   capacity: number; // current allocated capacity in bytes
+}
+
+/** Whether two byte arrays of equal length hold the same bytes. */
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -159,6 +189,7 @@ export class WebGPU2DRenderer implements IRenderer {
   // Core WebGPU objects
   private device: GPUDevice | null = null;
   private context: GPUCanvasContext | null = null;
+  private canvasContextTaken = false;
   private preferredFormat: GPUTextureFormat = 'bgra8unorm';
 
   // Pipeline cache: one pipeline per shader type
@@ -184,7 +215,14 @@ export class WebGPU2DRenderer implements IRenderer {
   private drawSlotIndex = 0;
   private drawBindGroup: GPUBindGroup | null = null;
 
-  // GPU resources created during a frame (region field textures/uniforms,
+  // Region field textures, uniforms and bind groups kept across frames.
+  // `regionEntries` is insertion-ordered (first = least recently used) and
+  // bounds the cache; `regionIndex` finds an entry from its first field.
+  private regionEntries = new Set<RegionCacheEntry>();
+  private regionIndex = new WeakMap<ScalarField, RegionCacheEntry[]>();
+  private frameId = 0;
+
+  // GPU resources created during a frame (colliding region uniforms,
   // retired ring buffers) — destroyed right after queue.submit.
   private frameTransientResources: Array<GPUBuffer | GPUTexture> = [];
 
@@ -193,7 +231,7 @@ export class WebGPU2DRenderer implements IRenderer {
   private frameBufferIndex = 0;
 
   // Adaptive-sample cache for Cartesian y = f(x) functions, keyed by
-  // function identity + viewport domain (see utils/sample-cache.ts)
+  // function identity, x-domain, y-span and CSS pixel size (see utils/sample-cache.ts)
   private sampleCache: CartesianSampleCache = new CartesianSampleCache();
 
   // Scalar-field cache for implicit/relation plots, keyed by field-closure
@@ -201,7 +239,11 @@ export class WebGPU2DRenderer implements IRenderer {
   private fieldCache: ScalarFieldCache = new ScalarFieldCache();
 
   // Transformation matrices
+  /** Scale-only: vertices arrive relative to {@link viewCenter}. */
   private viewMatrix: Float32Array | null = null;
+  private viewMatrixViewport: Viewport | null = null;
+  /** Viewport centre in math space, subtracted in f64 from every vertex before the f32 upload. */
+  private viewCenter: Point2D = { x: 0, y: 0 };
   private projectionMatrix: Float32Array | null = null;
 
   // Performance tracking
@@ -221,6 +263,10 @@ export class WebGPU2DRenderer implements IRenderer {
 
   // Context loss recovery
   private isLost = false;
+  /** Set by dispose(); an initialize() still in flight then releases what it created and rejects. */
+  private disposed = false;
+  /** The last config handed to render(); recovery redraws it. */
+  private lastConfig: PlotConfig | null = null;
   private deviceLostCallback: (() => void) | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -232,8 +278,15 @@ export class WebGPU2DRenderer implements IRenderer {
   // ---------------------------------------------------------------------------
 
   /**
-   * Initialises the WebGPU device, canvas context, pipelines, and uniform buffers.
+   * Initialises the WebGPU device, uniform buffers, pipelines and canvas context.
    * Must be awaited before calling render().
+   *
+   * All device work runs inside a `validation` error scope and builds its
+   * pipelines with `createRenderPipelineAsync`, so a failure rejects here
+   * instead of surfacing later as an uncaptured error. The canvas context is
+   * acquired last: a canvas that has handed out a `webgpu` context can never
+   * give out a `webgl2` or `2d` one, so every failure before that point leaves
+   * the canvas usable by a fallback renderer.
    */
   async initialize(): Promise<void> {
     const startTime = performance.now();
@@ -246,6 +299,7 @@ export class WebGPU2DRenderer implements IRenderer {
     const adapter = await navigator.gpu.requestAdapter({
       powerPreference: 'high-performance',
     });
+    this.throwIfDisposed();
 
     if (!adapter) {
       throw new Error(
@@ -253,30 +307,76 @@ export class WebGPU2DRenderer implements IRenderer {
       );
     }
 
-    // Request device with required limits
-    this.device = await adapter.requestDevice({
-      label: 'NextCalc-WebGPU-2D',
-      requiredLimits: {
-        maxBufferSize: 256 * 1024 * 1024, // 256 MB
-        maxVertexBufferArrayStride: 32,
-      },
+    // The renderer stays within the default limits, so it requests none.
+    const device = await adapter.requestDevice({ label: 'NextCalc-WebGPU-2D' });
+    if (this.disposed) {
+      // dispose() ran while the device was being created, so nothing owns it.
+      device.destroy();
+      this.throwIfDisposed();
+    }
+    this.device = device;
+
+    // Set up context loss recovery and report errors outside any error scope
+    this.watchDeviceLost(device);
+    device.addEventListener('uncapturederror', (event) => {
+      console.error(`WebGPU uncaptured error: ${event.error.message}`);
     });
 
-    // Set up context loss recovery
-    this.watchDeviceLost();
+    this.preferredFormat = navigator.gpu.getPreferredCanvasFormat();
 
-    // Configure canvas context
+    // The scope is always popped; a rejected pipeline wins over the scope's error.
+    device.pushErrorScope('validation');
+    let resourceError: unknown = null;
+    try {
+      await this.createDeviceResources();
+    } catch (error) {
+      resourceError = error;
+    }
+    const scopeError = await device.popErrorScope();
+    // dispose() already destroyed `device`; the context was never taken.
+    this.throwIfDisposed();
+    if (resourceError) throw resourceError;
+    if (scopeError) {
+      throw new Error(`WebGPU initialisation failed validation: ${scopeError.message}`);
+    }
+
+    // Configure canvas context last (see the method comment)
     this.context = this.canvas.getContext('webgpu') as GPUCanvasContext | null;
     if (!this.context) {
       throw new Error('Could not get WebGPU canvas context.');
     }
-
-    this.preferredFormat = navigator.gpu.getPreferredCanvasFormat();
+    this.canvasContextTaken = true;
     this.context.configure({
       device: this.device,
       format: this.preferredFormat,
       alphaMode: 'premultiplied',
     });
+
+    // Initialise projection matrix
+    this.updateProjectionMatrix();
+
+    this.metrics.initTime = performance.now() - startTime;
+    console.debug(`WebGPU 2D Renderer initialised in ${this.metrics.initTime.toFixed(2)} ms`);
+  }
+
+  /** Rejects an in-flight initialize() once dispose() has run. */
+  private throwIfDisposed(): void {
+    if (this.disposed) {
+      throw new Error('WebGPU2DRenderer: disposed during initialisation.');
+    }
+  }
+
+  /**
+   * Whether this renderer has taken the canvas's `webgpu` context. Once it
+   * has, no other backend can render into the same canvas.
+   */
+  get hasCanvasContext(): boolean {
+    return this.canvasContextTaken;
+  }
+
+  /** Creates the uniform buffers, bind group layouts and pipelines on the device. */
+  private async createDeviceResources(): Promise<void> {
+    if (!this.device) return;
 
     // Allocate persistent uniform buffers
     this.sceneUniformBuffer = this.device.createBuffer({
@@ -353,12 +453,6 @@ export class WebGPU2DRenderer implements IRenderer {
 
     // Compile all pipelines eagerly
     await this.compilePipelines();
-
-    // Initialise projection matrix
-    this.updateProjectionMatrix();
-
-    this.metrics.initTime = performance.now() - startTime;
-    console.debug(`WebGPU 2D Renderer initialised in ${this.metrics.initTime.toFixed(2)} ms`);
   }
 
   // ---------------------------------------------------------------------------
@@ -380,6 +474,7 @@ export class WebGPU2DRenderer implements IRenderer {
       resource.destroy();
     }
     this.frameTransientResources = [];
+    this.destroyRegionCache();
 
     if (this.sceneUniformBuffer) {
       this.sceneUniformBuffer.destroy();
@@ -405,11 +500,20 @@ export class WebGPU2DRenderer implements IRenderer {
     }
   }
 
-  private watchDeviceLost(): void {
-    if (!this.device) return;
+  /** Destroys every cached region texture and uniform buffer. */
+  private destroyRegionCache(): void {
+    for (const entry of this.regionEntries) {
+      entry.texture.destroy();
+      entry.uniformBuffer.destroy();
+    }
+    this.regionEntries.clear();
+    this.regionIndex = new WeakMap();
+  }
 
-    this.device.lost
+  private watchDeviceLost(device: GPUDevice): void {
+    device.lost
       .then((info) => {
+        if (this.disposed || this.device !== device) return;
         this.isLost = true;
         console.warn(`WebGPU device lost (reason: ${info.reason}): ${info.message}`);
 
@@ -420,10 +524,12 @@ export class WebGPU2DRenderer implements IRenderer {
             .then(() => {
               this.isLost = false;
               console.debug('WebGPU device recovered.');
+              this.redrawAfterRecovery();
               this.deviceLostCallback?.();
             })
             .catch((err) => {
-              console.error('WebGPU device recovery failed:', err);
+              // A dispose() during recovery is not a failure.
+              if (!this.disposed) console.error('WebGPU device recovery failed:', err);
             });
         }
       })
@@ -432,26 +538,56 @@ export class WebGPU2DRenderer implements IRenderer {
       });
   }
 
+  /** Redraws the last rendered config on the recovered device so the canvas is not left blank. */
+  private redrawAfterRecovery(): void {
+    if (!this.lastConfig) return;
+    try {
+      this.render(this.lastConfig);
+    } catch (err) {
+      console.error('WebGPU redraw after device recovery failed:', err);
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Pipeline compilation
   // ---------------------------------------------------------------------------
 
+  /**
+   * Builds every pipeline the renderer draws with: a line-strip pipeline per
+   * line shader, a line-list variant (`<name>-list`) for grids, axes and
+   * dashed boundaries, and the region-fill pipeline. All are built in
+   * parallel with `createRenderPipelineAsync`, which rejects on failure.
+   */
   private async compilePipelines(): Promise<void> {
     if (!this.device) return;
 
-    const shadersToCompile: WGSLShaderSource[] = [
+    const stripShaders: WGSLShaderSource[] = [
       cartesianLineShaderWGSL,
-      polarLineShaderWGSL,
       gridShaderWGSL,
       axisShaderWGSL,
     ];
+    const listShaders: WGSLShaderSource[] = [
+      gridShaderWGSL,
+      axisShaderWGSL,
+      cartesianLineShaderWGSL,
+    ];
 
-    for (const shader of shadersToCompile) {
-      const compiled = this.createLinePipeline(shader);
-      this.pipelines.set(shader.name, compiled);
-    }
+    const jobs: Array<[string, Promise<CompiledPipeline>]> = [
+      ...stripShaders.map((s): [string, Promise<CompiledPipeline>] => [
+        s.name,
+        this.createLinePipeline(s),
+      ]),
+      ...listShaders.map((s): [string, Promise<CompiledPipeline>] => [
+        `${s.name}-list`,
+        this.createLineListPipeline(s),
+      ]),
+      [regionFillShaderWGSL.name, this.createRegionPipeline(regionFillShaderWGSL)],
+    ];
 
-    this.pipelines.set(regionFillShaderWGSL.name, this.createRegionPipeline(regionFillShaderWGSL));
+    const built = await Promise.all(jobs.map(([, job]) => job));
+    jobs.forEach(([name], k) => {
+      this.pipelines.set(name, built[k]!);
+    });
   }
 
   /**
@@ -459,7 +595,7 @@ export class WebGPU2DRenderer implements IRenderer {
    * Uses the region bind group layout (uniforms + field texture array) at
    * group 1 instead of the shared draw-uniform layout.
    */
-  private createRegionPipeline(shader: WGSLShaderSource): CompiledPipeline {
+  private async createRegionPipeline(shader: WGSLShaderSource): Promise<CompiledPipeline> {
     const device = this.device!;
 
     const pipelineLayout = device.createPipelineLayout({
@@ -477,7 +613,7 @@ export class WebGPU2DRenderer implements IRenderer {
       code: shader.fragment,
     });
 
-    const pipeline = device.createRenderPipeline({
+    const pipeline = await device.createRenderPipelineAsync({
       label: shader.name,
       layout: pipelineLayout,
       vertex: {
@@ -524,7 +660,7 @@ export class WebGPU2DRenderer implements IRenderer {
    * Creates a render pipeline for a simple line shader.
    * Vertex format: two f32 components (x, y) per vertex.
    */
-  private createLinePipeline(shader: WGSLShaderSource): CompiledPipeline {
+  private async createLinePipeline(shader: WGSLShaderSource): Promise<CompiledPipeline> {
     const device = this.device!;
 
     const pipelineLayout = device.createPipelineLayout({
@@ -542,7 +678,7 @@ export class WebGPU2DRenderer implements IRenderer {
       code: shader.fragment,
     });
 
-    const pipeline = device.createRenderPipeline({
+    const pipeline = await device.createRenderPipelineAsync({
       label: shader.name,
       layout: pipelineLayout,
       vertex: {
@@ -590,26 +726,26 @@ export class WebGPU2DRenderer implements IRenderer {
    * Creates a render pipeline that uses LINES topology (for grid rendering).
    * Vertex format: two f32 components.
    */
-  private createLineListPipeline(shader: WGSLShaderSource): CompiledPipeline {
+  private async createLineListPipeline(shader: WGSLShaderSource): Promise<CompiledPipeline> {
     const device = this.device!;
 
     const pipelineLayout = device.createPipelineLayout({
-      label: `${shader.name}-lines-layout`,
+      label: `${shader.name}-list-layout`,
       bindGroupLayouts: [this.sceneBindGroupLayout!, this.drawBindGroupLayout!],
     });
 
     const vertModule = device.createShaderModule({
-      label: `${shader.name}-lines-vert`,
+      label: `${shader.name}-list-vert`,
       code: shader.vertex,
     });
 
     const fragModule = device.createShaderModule({
-      label: `${shader.name}-lines-frag`,
+      label: `${shader.name}-list-frag`,
       code: shader.fragment,
     });
 
-    const pipeline = device.createRenderPipeline({
-      label: `${shader.name}-lines`,
+    const pipeline = await device.createRenderPipelineAsync({
+      label: `${shader.name}-list`,
       layout: pipelineLayout,
       vertex: {
         module: vertModule,
@@ -656,14 +792,24 @@ export class WebGPU2DRenderer implements IRenderer {
   // ---------------------------------------------------------------------------
 
   render(config: PlotConfig): void {
+    // While the device is lost, the newest config is remembered so recovery
+    // redraws it; recovery releases the context, so this check comes first.
+    if (this.isLost && !this.disposed) {
+      this.lastConfig = config;
+      console.warn('WebGPU2DRenderer: device lost, skipping frame.');
+      return;
+    }
+
     if (!this.device || !this.context) {
       throw new Error('WebGPU2DRenderer: not initialized. Call initialize() first.');
     }
 
-    if (this.isLost) {
-      console.warn('WebGPU2DRenderer: device lost, skipping frame.');
-      return;
-    }
+    this.lastConfig = config;
+    this.frameId++;
+
+    // The scene uniforms (MVP) must describe THIS call's viewport before any
+    // draw is encoded, so resolve it up front.
+    this.updateViewMatrix(this.frameViewport(config));
 
     const startTime = performance.now();
     this.metrics.drawCalls = 0;
@@ -698,7 +844,8 @@ export class WebGPU2DRenderer implements IRenderer {
       ],
     });
 
-    // Build per-frame scene bind group (cached until view/resize changes)
+    // Write the scene uniforms for this frame's viewport (cached until the
+    // viewport or canvas size changes)
     this.ensureFrameSceneBindGroup();
 
     try {
@@ -735,8 +882,8 @@ export class WebGPU2DRenderer implements IRenderer {
     // Submit commands
     this.device.queue.submit([encoder.finish()]);
 
-    // Release per-frame GPU resources (region field textures/uniforms and
-    // any ring buffer retired by a mid-frame grow) now that the commands
+    // Release per-frame GPU resources (colliding region uniforms and any
+    // ring buffer retired by a mid-frame grow) now that the commands
     // referencing them have been submitted.
     for (const resource of this.frameTransientResources) {
       resource.destroy();
@@ -752,8 +899,6 @@ export class WebGPU2DRenderer implements IRenderer {
   // ---------------------------------------------------------------------------
 
   private renderCartesian(pass: GPURenderPassEncoder, config: Plot2DCartesianConfig): void {
-    this.updateViewMatrix(config.viewport);
-
     // Grid
     this.drawGrid(
       pass,
@@ -777,21 +922,11 @@ export class WebGPU2DRenderer implements IRenderer {
           : '#06b6d4'
         : (defaultColors[i % defaultColors.length] ?? '#06b6d4');
 
-      this.drawFunction2D(pass, func.fn, config.viewport, colorStr, func.style?.line?.width ?? 2.0);
+      this.drawFunction2D(pass, func.fn, config.viewport, colorStr);
     }
   }
 
   private renderPolar(pass: GPURenderPassEncoder, config: Plot2DPolarConfig): void {
-    const cx = config.center?.x ?? 0;
-    const cy = config.center?.y ?? 0;
-    const viewport: Viewport = {
-      xMin: cx - config.rRange.max,
-      xMax: cx + config.rRange.max,
-      yMin: cy - config.rRange.max,
-      yMax: cy + config.rRange.max,
-    };
-    this.updateViewMatrix(viewport);
-
     this.drawPolarGrid(pass, config.rRange.max);
 
     const defaultColors = ['#a855f7', '#06b6d4', '#10b981', '#f59e0b'];
@@ -804,18 +939,11 @@ export class WebGPU2DRenderer implements IRenderer {
           : '#a855f7'
         : (defaultColors[i % defaultColors.length] ?? '#a855f7');
 
-      this.drawPolarFunction(
-        pass,
-        func.fn,
-        config.thetaRange,
-        colorStr,
-        func.style?.line?.width ?? 2.0,
-      );
+      this.drawPolarFunction(pass, func.fn, config.thetaRange, colorStr);
     }
   }
 
   private renderParametric(pass: GPURenderPassEncoder, config: Plot2DParametricConfig): void {
-    this.updateViewMatrix(config.viewport);
     this.drawSimpleGrid(pass, config.viewport);
 
     const defaultColors = ['#10b981', '#06b6d4', '#a855f7', '#f59e0b'];
@@ -828,20 +956,12 @@ export class WebGPU2DRenderer implements IRenderer {
           : '#10b981'
         : (defaultColors[i % defaultColors.length] ?? '#10b981');
 
-      this.drawParametricCurve(
-        pass,
-        func.x,
-        func.y,
-        config.tRange,
-        colorStr,
-        func.style?.line?.width ?? 2.0,
-      );
+      this.drawParametricCurve(pass, func.x, func.y, config.tRange, colorStr);
     }
   }
 
   private renderImplicit(pass: GPURenderPassEncoder, config: Plot2DImplicitConfig): void {
     const { fn, viewport, resolution = { x: 200, y: 200 }, style } = config;
-    this.updateViewMatrix(viewport);
 
     if (config.xAxis && config.yAxis) {
       this.drawGrid(
@@ -858,18 +978,17 @@ export class WebGPU2DRenderer implements IRenderer {
     // Non-finite samples stay NaN (skipped by marching squares) instead of
     // being zeroed into fake contours at singularities.
     const field = this.fieldCache.get(fn, viewport, resolution);
-    const contours = marchingSquares(field.grid, 0, field.dx, field.dy, viewport);
+    const contours = marchingSquares(field, 0, field.dx, field.dy, viewport);
 
     const colorStr = style?.line?.color
       ? typeof style.line.color === 'string'
         ? style.line.color
         : '#f59e0b'
       : '#f59e0b';
-    const width = style?.line?.width ?? 2.0;
 
     for (const contour of contours) {
       if (contour.points.length >= 2) {
-        this.drawLineStrip(pass, contour.points, 'cartesian-line', colorStr, width);
+        this.drawLineStrip(pass, contour.points, 'cartesian-line', colorStr);
         this.metrics.pointCount += contour.points.length;
       }
     }
@@ -882,7 +1001,6 @@ export class WebGPU2DRenderer implements IRenderer {
    */
   private renderRelation(pass: GPURenderPassEncoder, config: Plot2DRelationConfig): void {
     const { viewport, resolution = DEFAULT_FIELD_RESOLUTION } = config;
-    this.updateViewMatrix(viewport);
 
     if (config.xAxis && config.yAxis) {
       this.drawGrid(
@@ -907,7 +1025,7 @@ export class WebGPU2DRenderer implements IRenderer {
           : '#06b6d4'
         : (defaultColors[i % defaultColors.length] ?? '#06b6d4');
 
-      this.drawFunction2D(pass, func.fn, viewport, colorStr, func.style?.line?.width ?? 2.0);
+      this.drawFunction2D(pass, func.fn, viewport, colorStr);
     }
 
     // Sample every relation's field once (cached per fn identity + viewport)
@@ -947,31 +1065,28 @@ export class WebGPU2DRenderer implements IRenderer {
     }
 
     // --- Boundary contours -------------------------------------------------
+    // Dash lengths are in CSS pixels; x and y scale separately on a non-square viewport.
     const cssWidth = this.canvas.clientWidth || this.canvas.width || 1;
-    const mathPerPx = (viewport.xMax - viewport.xMin) / cssWidth;
+    const cssHeight = this.canvas.clientHeight || this.canvas.height || 1;
+    const dashScale = dashScaleFor(cssWidth, cssHeight, viewport);
 
     for (let i = 0; i < config.relations.length; i++) {
       const rel = config.relations[i]!;
       const field = fields[i]!;
-      const contours = marchingSquares(field.grid, 0, field.dx, field.dy, viewport);
+      const contours = marchingSquares(field, 0, field.dx, field.dy, viewport);
 
       const colorStr = rel.style?.line?.color
         ? typeof rel.style.line.color === 'string'
           ? rel.style.line.color
           : '#06b6d4'
         : (defaultColors[i % defaultColors.length] ?? '#06b6d4');
-      const width = rel.style?.line?.width ?? 2.0;
       const strict = rel.op === '<' || rel.op === '>';
 
       for (const contour of contours) {
         if (contour.points.length < 2) continue;
         this.metrics.pointCount += contour.points.length;
         if (strict) {
-          const dashes = dashPolyline(
-            contour.points,
-            STRICT_DASH_PX * mathPerPx,
-            STRICT_GAP_PX * mathPerPx,
-          );
+          const dashes = dashPolyline(contour.points, STRICT_DASH_PX, STRICT_GAP_PX, dashScale);
           if (dashes.length < 2) continue;
           // Match drawLineStrip's dark-theme brightening for visual parity
           // between solid and dashed boundaries.
@@ -983,16 +1098,18 @@ export class WebGPU2DRenderer implements IRenderer {
             c.a,
           ]);
         } else {
-          this.drawLineStrip(pass, contour.points, 'cartesian-line', colorStr, width);
+          this.drawLineStrip(pass, contour.points, 'cartesian-line', colorStr);
         }
       }
     }
   }
 
   /**
-   * Uploads the given field layers as one r32float texture_2d_array and
-   * records a single full-viewport region draw whose fragment stage shades
-   * pixels where every layer's dir·F is positive.
+   * Records a single full-viewport region draw whose fragment stage shades
+   * pixels where every layer's dir·F is positive. The layers live in one
+   * r32float texture_2d_array that is uploaded once per field set and reused
+   * until the fields change; an intersection of more than
+   * {@link REGION_MAX_LAYERS} relations is combined on the CPU into one layer.
    */
   private drawRegionFill(
     pass: GPURenderPassEncoder,
@@ -1006,49 +1123,25 @@ export class WebGPU2DRenderer implements IRenderer {
     const compiled = this.pipelines.get('region-fill');
     if (!compiled) return;
 
-    const layers = indices.slice(0, REGION_MAX_LAYERS);
-    const first = fields[layers[0]!];
+    const first = fields[indices[0]!];
     if (!first) return;
 
-    const cols = first.nx + 1;
-    const rows = first.ny + 1;
+    const { cols, rows } = first;
     const { viewport } = config;
 
-    // Field texture array — one layer per relation in the set
-    const texture = device.createTexture({
-      label: 'relation-fields',
-      format: 'r32float',
-      size: { width: cols, height: rows, depthOrArrayLayers: layers.length },
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-    });
-    this.frameTransientResources.push(texture);
-
-    // bytesPerRow must be 256-byte aligned (cols*4 generally is not — e.g.
-    // 257*4 = 1028), so rows are padded into a staging array. writeTexture
-    // copies the data at call time, so the staging array is safely reused
-    // across layers.
-    const bytesPerRow = Math.ceil((cols * 4) / 256) * 256;
-    const floatsPerRow = bytesPerRow / 4;
-    const staging = new Float32Array(floatsPerRow * rows);
-    for (let l = 0; l < layers.length; l++) {
-      const grid = fields[layers[l]!]!.grid;
-      for (let i = 0; i < rows; i++) {
-        const row = grid[i]!;
-        const base = i * floatsPerRow;
-        for (let j = 0; j < cols; j++) {
-          staging[base + j] = row[j]!;
-        }
-      }
-      device.queue.writeTexture(
-        { texture, origin: { x: 0, y: 0, z: l } },
-        staging,
-        { bytesPerRow, rowsPerImage: rows },
-        { width: cols, height: rows, depthOrArrayLayers: 1 },
-      );
-    }
+    // Per-layer sign: the shader shades where dir·F > 0.
+    const dirOf = (index: number): 1 | -1 => {
+      const op = config.relations[index]!.op;
+      return op === '<' || op === '<=' ? -1 : 1;
+    };
+    const setFields = indices.map((index) => fields[index]!);
+    const combine = indices.length > REGION_MAX_LAYERS;
+    // The combined layer already carries every direction.
+    const dirs: Array<1 | -1> = combine ? [1] : indices.map(dirOf);
+    const combinedDirs = combine ? indices.map(dirOf).join() : '';
 
     // Region uniforms — fill style comes from the set's first entry
-    const firstRel = config.relations[layers[0]!]!;
+    const firstRel = config.relations[indices[0]!]!;
     const fill = firstRel.style?.fill;
     const fillColorStr =
       fill && typeof fill.color === 'string'
@@ -1066,49 +1159,76 @@ export class WebGPU2DRenderer implements IRenderer {
     f32[1] = fillColor.g;
     f32[2] = fillColor.b;
     f32[3] = fillColor.a * fillOpacity;
-    f32[4] = viewport.xMin;
-    f32[5] = viewport.yMin;
+    // Relative to the viewport centre, like every vertex: the quad below and
+    // the shader's mathPos share this frame.
+    const halfWidth = (viewport.xMax - viewport.xMin) / 2;
+    const halfHeight = (viewport.yMax - viewport.yMin) / 2;
+    f32[4] = -halfWidth;
+    f32[5] = -halfHeight;
     f32[6] = viewport.xMax - viewport.xMin;
     f32[7] = viewport.yMax - viewport.yMin;
     f32[8] = cols;
     f32[9] = rows;
-    u32[10] = layers.length;
-    for (let l = 0; l < layers.length; l++) {
-      const op = config.relations[layers[l]!]!.op;
-      f32[12 + l] = op === '<' || op === '<=' ? -1 : 1;
+    u32[10] = dirs.length;
+    for (let l = 0; l < dirs.length; l++) {
+      f32[12 + l] = dirs[l]!;
     }
+    const uniformBytes = new Uint8Array(uniformData);
 
-    const uniformBuffer = device.createBuffer({
-      label: 'region-uniforms',
-      size: REGION_UNIFORM_BYTES,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-    });
-    device.queue.writeBuffer(uniformBuffer, 0, uniformData);
-    this.frameTransientResources.push(uniformBuffer);
+    let entry = this.findRegionEntry(setFields, combinedDirs);
+    let bindGroup: GPUBindGroup;
+    if (!entry) {
+      entry = this.createRegionEntry(
+        setFields,
+        combinedDirs,
+        uniformBytes,
+        cols,
+        rows,
+        config,
+        indices,
+      );
+      bindGroup = entry.bindGroup;
+    } else if (entry.frame === this.frameId) {
+      // Already bound this frame (two sets over the same fields): a shared
+      // uniform buffer would be last-write-wins, so this draw gets its own.
+      const uniformBuffer = device.createBuffer({
+        label: 'region-uniforms',
+        size: REGION_UNIFORM_BYTES,
+        usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+      });
+      device.queue.writeBuffer(uniformBuffer, 0, uniformData);
+      this.frameTransientResources.push(uniformBuffer);
+      bindGroup = device.createBindGroup({
+        label: 'region-bind-group',
+        layout: this.regionBindGroupLayout,
+        entries: [
+          { binding: 0, resource: { buffer: uniformBuffer } },
+          { binding: 1, resource: entry.texture.createView({ dimension: '2d-array' }) },
+        ],
+      });
+    } else {
+      bindGroup = entry.bindGroup;
+      if (!sameBytes(entry.uniformBytes, uniformBytes)) {
+        device.queue.writeBuffer(entry.uniformBuffer, 0, uniformData);
+        entry.uniformBytes = uniformBytes;
+      }
+    }
+    entry.frame = this.frameId;
 
-    const bindGroup = device.createBindGroup({
-      label: 'region-bind-group',
-      layout: this.regionBindGroupLayout,
-      entries: [
-        { binding: 0, resource: { buffer: uniformBuffer } },
-        { binding: 1, resource: texture.createView({ dimension: '2d-array' }) },
-      ],
-    });
-
-    // Full-viewport quad in math space (two triangles)
+    // Full-viewport quad relative to the viewport centre (two triangles)
     const quad = new Float32Array([
-      viewport.xMin,
-      viewport.yMin,
-      viewport.xMax,
-      viewport.yMin,
-      viewport.xMax,
-      viewport.yMax,
-      viewport.xMin,
-      viewport.yMin,
-      viewport.xMax,
-      viewport.yMax,
-      viewport.xMin,
-      viewport.yMax,
+      -halfWidth,
+      -halfHeight,
+      halfWidth,
+      -halfHeight,
+      halfWidth,
+      halfHeight,
+      -halfWidth,
+      -halfHeight,
+      halfWidth,
+      halfHeight,
+      -halfWidth,
+      halfHeight,
     ]);
     const vertexBuffer = this.acquireVertexBuffer(quad.byteLength);
     device.queue.writeBuffer(vertexBuffer, 0, quad);
@@ -1121,9 +1241,137 @@ export class WebGPU2DRenderer implements IRenderer {
     this.metrics.drawCalls++;
   }
 
+  /** Finds the cached region entry for exactly these fields (and CPU-combine directions) and marks it most recently used. */
+  private findRegionEntry(
+    fields: ScalarField[],
+    combinedDirs: string,
+  ): RegionCacheEntry | undefined {
+    const candidates = this.regionIndex.get(fields[0]!);
+    const entry = candidates?.find(
+      (e) =>
+        e.combinedDirs === combinedDirs &&
+        e.fields.length === fields.length &&
+        e.fields.every((f, i) => f === fields[i]),
+    );
+    if (entry) {
+      this.regionEntries.delete(entry);
+      this.regionEntries.add(entry);
+    }
+    return entry;
+  }
+
+  /**
+   * Uploads a field set into a new r32float texture array (one layer per
+   * relation, or a single CPU-combined layer) and caches it with its uniform
+   * buffer and bind group, evicting the least recently used entries.
+   */
+  private createRegionEntry(
+    fields: ScalarField[],
+    combinedDirs: string,
+    uniformBytes: Uint8Array,
+    cols: number,
+    rows: number,
+    config: Plot2DRelationConfig,
+    indices: number[],
+  ): RegionCacheEntry {
+    const device = this.device!;
+
+    const grids: ScalarGrid[] =
+      combinedDirs === ''
+        ? fields
+        : [
+            combineIntersectionGrids(
+              fields.map((f, i) => {
+                const op = config.relations[indices[i]!]!.op;
+                const dir: 1 | -1 = op === '<' || op === '<=' ? -1 : 1;
+                return { field: f, dir };
+              }),
+            ),
+          ];
+
+    const texture = device.createTexture({
+      label: 'relation-fields',
+      format: 'r32float',
+      size: { width: cols, height: rows, depthOrArrayLayers: grids.length },
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+
+    // bytesPerRow must be 256-byte aligned (cols*4 generally is not — e.g.
+    // 257*4 = 1028), so rows are padded into a staging array. writeTexture
+    // copies the data at call time, so the staging array is safely reused
+    // across layers.
+    const bytesPerRow = Math.ceil((cols * 4) / 256) * 256;
+    const floatsPerRow = bytesPerRow / 4;
+    const staging = new Float32Array(floatsPerRow * rows);
+    for (let l = 0; l < grids.length; l++) {
+      const { values } = grids[l]!;
+      for (let i = 0; i < rows; i++) {
+        const base = i * floatsPerRow;
+        // Float64 -> Float32 narrowing happens in the typed-array copy
+        staging.set(values.subarray(i * cols, (i + 1) * cols), base);
+      }
+      device.queue.writeTexture(
+        { texture, origin: { x: 0, y: 0, z: l } },
+        staging,
+        { bytesPerRow, rowsPerImage: rows },
+        { width: cols, height: rows, depthOrArrayLayers: 1 },
+      );
+    }
+
+    const uniformBuffer = device.createBuffer({
+      label: 'region-uniforms',
+      size: REGION_UNIFORM_BYTES,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    device.queue.writeBuffer(uniformBuffer, 0, uniformBytes.buffer as ArrayBuffer);
+
+    const bindGroup = device.createBindGroup({
+      label: 'region-bind-group',
+      layout: this.regionBindGroupLayout!,
+      entries: [
+        { binding: 0, resource: { buffer: uniformBuffer } },
+        { binding: 1, resource: texture.createView({ dimension: '2d-array' }) },
+      ],
+    });
+
+    const entry: RegionCacheEntry = {
+      fields,
+      combinedDirs,
+      texture,
+      uniformBuffer,
+      bindGroup,
+      gpuBytes: cols * rows * grids.length * 4 + REGION_UNIFORM_BYTES,
+      uniformBytes,
+      frame: -1,
+    };
+
+    const key = fields[0]!;
+    const candidates = this.regionIndex.get(key);
+    if (candidates) candidates.push(entry);
+    else this.regionIndex.set(key, [entry]);
+    this.regionEntries.add(entry);
+
+    while (this.regionEntries.size > REGION_CACHE_MAX_ENTRIES) {
+      const oldest = this.regionEntries.values().next().value;
+      if (!oldest) break;
+      this.regionEntries.delete(oldest);
+      if (oldest.frame === this.frameId) {
+        // Already bound in this frame's pass: destroy only after the submit.
+        this.frameTransientResources.push(oldest.texture, oldest.uniformBuffer);
+      } else {
+        oldest.texture.destroy();
+        oldest.uniformBuffer.destroy();
+      }
+      const siblings = this.regionIndex.get(oldest.fields[0]!);
+      const at = siblings?.indexOf(oldest) ?? -1;
+      if (siblings && at >= 0) siblings.splice(at, 1);
+    }
+
+    return entry;
+  }
+
   private renderVectorField(pass: GPURenderPassEncoder, config: Plot2DVectorFieldConfig): void {
     const { field, viewport, resolution = { x: 20, y: 20 }, style } = config;
-    this.updateViewMatrix(viewport);
 
     if (config.xAxis && config.yAxis) {
       this.drawGrid(
@@ -1143,6 +1391,8 @@ export class WebGPU2DRenderer implements IRenderer {
     const headSize = style?.arrow?.headSize ?? 0.2;
     const color = style?.arrow?.color ?? '#2563eb';
 
+    // Every arrow (shaft + two barbs) goes into ONE line-list draw.
+    const segments: Point2D[] = [];
     let arrowCount = 0;
 
     for (let i = 0; i <= resolution.y; i++) {
@@ -1172,11 +1422,19 @@ export class WebGPU2DRenderer implements IRenderer {
         const endX = x + vx * arrowScale;
         const endY = y + vy * arrowScale;
 
-        this.drawArrow(pass, x, y, endX, endY, color, headSize);
+        pushArrowSegments(segments, x, y, endX, endY, headSize);
         arrowCount++;
       }
     }
 
+    // Same dark-theme brightening as drawLineStrip for visual parity.
+    const c = parseColor(color);
+    this.drawLineList(pass, segments, 'cartesian-line', [
+      Math.min(c.r * 2.0, 1.0),
+      Math.min(c.g * 2.0, 1.0),
+      Math.min(c.b * 2.0, 1.0),
+      c.a,
+    ]);
     this.metrics.pointCount += arrowCount;
   }
 
@@ -1195,27 +1453,32 @@ export class WebGPU2DRenderer implements IRenderer {
     fn: (x: number) => number,
     viewport: Viewport,
     colorStr: string,
-    _lineWidth: number,
   ): void {
-    const points = this.sampleCache.get(fn, viewport.xMin, viewport.xMax);
+    const points = this.sampleCache.get(fn, viewport.xMin, viewport.xMax, {
+      yMin: viewport.yMin,
+      yMax: viewport.yMax,
+      width: this.canvas.clientWidth || this.canvas.width || 1,
+      height: this.canvas.clientHeight || this.canvas.height || 1,
+    });
     for (const segment of splitSampleSegments(points)) {
       this.metrics.pointCount += segment.length;
-      this.drawLineStrip(pass, segment, 'cartesian-line', colorStr, _lineWidth);
+      this.drawLineStrip(pass, segment, 'cartesian-line', colorStr);
     }
   }
 
   /**
-   * Evaluates polar function r = fn(theta), then draws using cartesian-line
-   * pipeline (coordinates converted on the CPU, matching the WebGL renderer
-   * which only converts in the shader when using the polar-line shader).
-   * We convert here because WebGPU line-strip draws in Cartesian clip space.
+   * Evaluates polar function r = fn(theta), then draws using the
+   * cartesian-line pipeline. The (r, theta) -> (x, y) conversion runs on the
+   * CPU in f64, so it stays exact once the vertices are made relative to the
+   * viewport centre.
+   * Angles where r throws or is non-finite become break markers, and each
+   * contiguous run is drawn as its own strip so gaps are never bridged.
    */
   private drawPolarFunction(
     pass: GPURenderPassEncoder,
     fn: (theta: number) => number,
     thetaRange: { min: number; max: number },
     colorStr: string,
-    lineWidth: number,
   ): void {
     const samples = 1000;
     const dTheta = (thetaRange.max - thetaRange.min) / samples;
@@ -1223,23 +1486,19 @@ export class WebGPU2DRenderer implements IRenderer {
 
     for (let i = 0; i <= samples; i++) {
       const theta = thetaRange.min + i * dTheta;
-      try {
-        const r = fn(theta);
-        if (Number.isFinite(r)) {
-          points.push({ x: r * Math.cos(theta), y: r * Math.sin(theta) });
-        }
-      } catch {
-        // skip
-      }
+      points.push(polarSample(fn, theta));
     }
 
-    if (points.length < 2) return;
-    this.metrics.pointCount += points.length;
-    this.drawLineStrip(pass, points, 'cartesian-line', colorStr, lineWidth);
+    for (const segment of splitSampleSegments(points)) {
+      this.metrics.pointCount += segment.length;
+      this.drawLineStrip(pass, segment, 'cartesian-line', colorStr);
+    }
   }
 
   /**
-   * Evaluates x(t), y(t) over tRange and draws the parametric curve.
+   * Evaluates x(t), y(t) over tRange and draws the parametric curve. Samples
+   * where either coordinate throws or is non-finite become break markers, and
+   * each contiguous run is drawn as its own strip so gaps are never bridged.
    */
   private drawParametricCurve(
     pass: GPURenderPassEncoder,
@@ -1247,28 +1506,19 @@ export class WebGPU2DRenderer implements IRenderer {
     yFn: (t: number) => number,
     tRange: { min: number; max: number },
     colorStr: string,
-    lineWidth: number,
   ): void {
     const samples = 1000;
     const dt = (tRange.max - tRange.min) / samples;
     const points: Point2D[] = [];
 
     for (let i = 0; i <= samples; i++) {
-      const t = tRange.min + i * dt;
-      try {
-        const x = xFn(t);
-        const y = yFn(t);
-        if (Number.isFinite(x) && Number.isFinite(y)) {
-          points.push({ x, y });
-        }
-      } catch {
-        // skip
-      }
+      points.push(parametricSample(xFn, yFn, tRange.min + i * dt));
     }
 
-    if (points.length < 2) return;
-    this.metrics.pointCount += points.length;
-    this.drawLineStrip(pass, points, 'cartesian-line', colorStr, lineWidth);
+    for (const segment of splitSampleSegments(points)) {
+      this.metrics.pointCount += segment.length;
+      this.drawLineStrip(pass, segment, 'cartesian-line', colorStr);
+    }
   }
 
   /**
@@ -1384,55 +1634,6 @@ export class WebGPU2DRenderer implements IRenderer {
     this.drawLineList(pass, lines, 'axis', [0.3, 0.9, 1.0, 1.0]);
   }
 
-  /**
-   * Draws a three-line arrow from (x1,y1) to (x2,y2).
-   */
-  private drawArrow(
-    pass: GPURenderPassEncoder,
-    x1: number,
-    y1: number,
-    x2: number,
-    y2: number,
-    colorStr: string,
-    headSize: number,
-  ): void {
-    const shaft: Point2D[] = [
-      { x: x1, y: y1 },
-      { x: x2, y: y2 },
-    ];
-    this.drawLineStrip(pass, shaft, 'cartesian-line', colorStr, 1.0);
-
-    const angle = Math.atan2(y2 - y1, x2 - x1);
-    const headLen = headSize * Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
-    const headAngle = Math.PI / 6;
-
-    const p1x = x2 - headLen * Math.cos(angle - headAngle);
-    const p1y = y2 - headLen * Math.sin(angle - headAngle);
-    const p2x = x2 - headLen * Math.cos(angle + headAngle);
-    const p2y = y2 - headLen * Math.sin(angle + headAngle);
-
-    this.drawLineStrip(
-      pass,
-      [
-        { x: x2, y: y2 },
-        { x: p1x, y: p1y },
-      ],
-      'cartesian-line',
-      colorStr,
-      1.0,
-    );
-    this.drawLineStrip(
-      pass,
-      [
-        { x: x2, y: y2 },
-        { x: p2x, y: p2y },
-      ],
-      'cartesian-line',
-      colorStr,
-      1.0,
-    );
-  }
-
   // ---------------------------------------------------------------------------
   // Low-level GPU draw calls
   // ---------------------------------------------------------------------------
@@ -1445,7 +1646,6 @@ export class WebGPU2DRenderer implements IRenderer {
     points: Point2D[],
     pipelineName: string,
     colorStr: string,
-    lineWidth: number,
   ): void {
     if (!this.device || points.length < 2) return;
 
@@ -1459,15 +1659,12 @@ export class WebGPU2DRenderer implements IRenderer {
     // Write this draw's uniforms into its own ring slot and bind the shared
     // draw bind group at that slot's dynamic offset.
     const color = parseColor(colorStr);
-    const slotOffset = this.writeDrawUniforms(
-      [
-        Math.min(color.r * 2.0, 1.0),
-        Math.min(color.g * 2.0, 1.0),
-        Math.min(color.b * 2.0, 1.0),
-        color.a,
-      ],
-      lineWidth,
-    );
+    const slotOffset = this.writeDrawUniforms([
+      Math.min(color.r * 2.0, 1.0),
+      Math.min(color.g * 2.0, 1.0),
+      Math.min(color.b * 2.0, 1.0),
+      color.a,
+    ]);
 
     pass.setPipeline(compiled.pipeline);
     pass.setBindGroup(0, this.frameSceneBindGroup!);
@@ -1490,23 +1687,8 @@ export class WebGPU2DRenderer implements IRenderer {
   ): void {
     if (!this.device || points.length < 2) return;
 
-    // Ensure we have a line-list variant of this pipeline
-    const listKey = `${pipelineName}-list`;
-    if (!this.pipelines.has(listKey)) {
-      // Find the source shader by name, re-create with line-list topology
-      const sourceShaders: Record<string, WGSLShaderSource> = {
-        grid: gridShaderWGSL,
-        axis: axisShaderWGSL,
-        'cartesian-line': cartesianLineShaderWGSL,
-      };
-      const srcShader = sourceShaders[pipelineName];
-      if (!srcShader) return;
-
-      const fake: WGSLShaderSource = { ...srcShader, name: listKey };
-      this.pipelines.set(listKey, this.createLineListPipeline(fake));
-    }
-
-    const compiled = this.pipelines.get(listKey);
+    // Line-list variants are built by compilePipelines() at initialisation
+    const compiled = this.pipelines.get(`${pipelineName}-list`);
     if (!compiled) return;
 
     const vertexData = this.pointsToFloat32(points);
@@ -1515,7 +1697,7 @@ export class WebGPU2DRenderer implements IRenderer {
 
     // Write this draw's uniforms into its own ring slot and bind the shared
     // draw bind group at that slot's dynamic offset.
-    const slotOffset = this.writeDrawUniforms(rgba, 1.0);
+    const slotOffset = this.writeDrawUniforms(rgba);
 
     pass.setPipeline(compiled.pipeline);
     pass.setBindGroup(0, this.frameSceneBindGroup!);
@@ -1563,23 +1745,7 @@ export class WebGPU2DRenderer implements IRenderer {
    * a dynamic bind-group offset. The ring grows (doubling) when a frame
    * records more draws than the current capacity.
    */
-  private writeDrawUniforms(
-    rgba: [number, number, number, number],
-    lineWidth: number,
-    opts: {
-      feather?: number;
-      dashLength?: number;
-      gapLength?: number;
-      dashOffset?: number;
-      minValue?: number;
-      maxValue?: number;
-      colorScheme?: number;
-      pointSize?: number;
-      shape?: number;
-      contourValue?: number;
-      contourThickness?: number;
-    } = {},
-  ): number {
+  private writeDrawUniforms(rgba: [number, number, number, number]): number {
     if (!this.device || !this.drawUniformBuffer) return 0;
 
     if (this.drawSlotIndex >= this.drawUniformCapacity) {
@@ -1595,35 +1761,6 @@ export class WebGPU2DRenderer implements IRenderer {
     data[1] = rgba[1];
     data[2] = rgba[2];
     data[3] = rgba[3];
-
-    // lineWidth at offset 4
-    data[4] = lineWidth;
-    // feather at offset 5
-    data[5] = opts.feather ?? 1.5;
-    // dashLength at offset 6
-    data[6] = opts.dashLength ?? 10.0;
-    // gapLength at offset 7
-    data[7] = opts.gapLength ?? 5.0;
-    // dashOffset at offset 8
-    data[8] = opts.dashOffset ?? 0.0;
-    // minValue at offset 9
-    data[9] = opts.minValue ?? 0.0;
-    // maxValue at offset 10
-    data[10] = opts.maxValue ?? 1.0;
-
-    // colorScheme at offset 11 (written as float, read as i32 in shader via bitcast)
-    const intView = new Int32Array(data.buffer);
-    intView[11] = opts.colorScheme ?? 0;
-
-    // pointSize at offset 12
-    data[12] = opts.pointSize ?? 8.0;
-    // shape at offset 13 (i32)
-    intView[13] = opts.shape ?? 0;
-
-    // contourValue at offset 14
-    data[14] = opts.contourValue ?? 0.0;
-    // contourThickness at offset 15
-    data[15] = opts.contourThickness ?? 0.01;
 
     this.device.queue.writeBuffer(this.drawUniformBuffer, slotOffset, data);
     return slotOffset;
@@ -1687,15 +1824,62 @@ export class WebGPU2DRenderer implements IRenderer {
   // Matrix helpers
   // ---------------------------------------------------------------------------
 
-  private updateViewMatrix(viewport: Viewport): void {
-    const scaleX = 2 / (viewport.xMax - viewport.xMin);
-    const scaleY = 2 / (viewport.yMax - viewport.yMin);
-    const translateX = -(viewport.xMax + viewport.xMin) / 2;
-    const translateY = -(viewport.yMax + viewport.yMin) / 2;
+  /**
+   * The math-space rectangle a frame shows: the config's viewport, or for
+   * polar plots the square of half-width `rRange.max` around `center`,
+   * widened along the longer canvas side so circles stay round.
+   */
+  private frameViewport(config: PlotConfig): Viewport {
+    switch (config.type) {
+      case '2d-polar':
+        return polarViewport(
+          config.center?.x ?? 0,
+          config.center?.y ?? 0,
+          config.rRange.max,
+          this.canvas.width,
+          this.canvas.height,
+        );
+      case '2d-cartesian':
+      case '2d-parametric':
+      case '2d-implicit':
+      case '2d-relation':
+      case '2d-vector-field':
+        return config.viewport;
+      default:
+        throw new Error(
+          `WebGPU2DRenderer: unsupported plot type "${(config as PlotConfig).type}". ` +
+            '3D plots must use WebGL3DRenderer.',
+        );
+    }
+  }
 
-    const scale = scaling(scaleX, scaleY, 1);
-    const translate = translation(translateX, translateY, 0);
-    this.viewMatrix = multiply(scale, translate);
+  /** Sets the view matrix for `viewport`; the scene uniforms are rewritten only when it changes. */
+  private updateViewMatrix(viewport: Viewport): void {
+    const last = this.viewMatrixViewport;
+    if (
+      last &&
+      this.viewMatrix &&
+      last.xMin === viewport.xMin &&
+      last.xMax === viewport.xMax &&
+      last.yMin === viewport.yMin &&
+      last.yMax === viewport.yMax
+    ) {
+      return;
+    }
+    this.viewMatrixViewport = { ...viewport };
+
+    // Vertices are uploaded relative to the viewport centre (see pointsToFloat32),
+    // so the matrix only scales. Subtracting in f64 keeps full precision at deep
+    // zoom, where an absolute f32 coordinate has a spacing above the pixel size.
+    this.viewCenter = {
+      x: (viewport.xMax + viewport.xMin) / 2,
+      y: (viewport.yMax + viewport.yMin) / 2,
+    };
+    this.viewMatrix = scaling(
+      2 / (viewport.xMax - viewport.xMin),
+      2 / (viewport.yMax - viewport.yMin),
+      1,
+    );
     this.sceneUniformsDirty = true;
   }
 
@@ -1776,6 +1960,7 @@ export class WebGPU2DRenderer implements IRenderer {
       resource.destroy();
     }
     this.frameTransientResources = [];
+    this.destroyRegionCache();
 
     // Destroy uniform buffers
     if (this.sceneUniformBuffer) {
@@ -1803,8 +1988,11 @@ export class WebGPU2DRenderer implements IRenderer {
       this.context = null;
     }
 
-    // Mark as lost so in-flight device.lost handlers don't re-init
+    // Mark as lost and disposed so in-flight recovery stops and device.lost
+    // handlers don't re-init
     this.isLost = true;
+    this.disposed = true;
+    this.lastConfig = null;
 
     if (this.device) {
       this.device.destroy();
@@ -1820,8 +2008,22 @@ export class WebGPU2DRenderer implements IRenderer {
   // IRenderer.getMetrics
   // ---------------------------------------------------------------------------
 
+  /**
+   * Bytes of GPU memory the renderer holds: the vertex pool, both uniform
+   * buffers and the cached region textures. Per-frame transient resources are
+   * released at the end of the frame and are not counted.
+   */
+  private gpuBytes(): number {
+    let bytes = 0;
+    for (const fb of this.vertexBuffers) bytes += fb.capacity;
+    if (this.sceneUniformBuffer) bytes += SCENE_UNIFORM_BYTES;
+    if (this.drawUniformBuffer) bytes += this.drawUniformCapacity * DRAW_UNIFORM_SLOT_BYTES;
+    for (const entry of this.regionEntries) bytes += entry.gpuBytes;
+    return bytes;
+  }
+
   getMetrics(): PerformanceMetrics {
-    this.metrics.memoryUsage = getJSHeapUsage();
+    this.metrics.memoryUsage = this.gpuBytes();
     return { ...this.metrics };
   }
 
@@ -1851,15 +2053,17 @@ export class WebGPU2DRenderer implements IRenderer {
 
   /**
    * Converts an array of Point2D to an interleaved Float32Array suitable for
-   * uploading as a vertex buffer.
+   * uploading as a vertex buffer. Each point is made relative to the viewport
+   * centre in f64 before it narrows to f32.
    */
   private pointsToFloat32(points: Point2D[]): Float32Array {
+    const { x: cx, y: cy } = this.viewCenter;
     const data = new Float32Array(points.length * 2);
     for (let i = 0; i < points.length; i++) {
       const p = points[i];
       if (p) {
-        data[i * 2] = p.x;
-        data[i * 2 + 1] = p.y;
+        data[i * 2] = p.x - cx;
+        data[i * 2 + 1] = p.y - cy;
       }
     }
     return data;

@@ -200,15 +200,13 @@ export function ProblemBrowser({
   // Notify parent of filter changes
   useEffect(() => {
     if (onFilterChange) {
+      const levels = Array.from(selectedDifficulties).toSorted((x, y) => x - y);
+      const lowest = levels.at(0);
+      const highest = levels.at(-1);
       const filters: ProblemFilter = {
         ...(selectedTopics.size > 0 ? { topics: Array.from(selectedTopics) } : {}),
-        ...(selectedDifficulties.size > 0
-          ? {
-              difficulty: {
-                min: Math.min(...selectedDifficulties),
-                max: Math.max(...selectedDifficulties),
-              },
-            }
+        ...(lowest !== undefined && highest !== undefined
+          ? { difficulty: { min: lowest, max: highest } }
           : {}),
         ...(selectedTypes.size > 0 ? { types: Array.from(selectedTypes) } : {}),
         ...(searchQuery ? { query: searchQuery } : {}),

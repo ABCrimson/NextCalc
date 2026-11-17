@@ -1,12 +1,12 @@
 /**
- * Redis Caching & Rate Limiting Layer (Upstash REST)
+ * Redis client, rate limiting and view de-duplication (Upstash REST)
  *
- * Uses @upstash/redis 1.37.0-rc.12 with modern features:
  * - Redis.fromEnv() for credential management
  * - Automatic JSON serialization/deserialization (no manual JSON.stringify/parse)
  * - Auto-pipelining for concurrent command batching
- * - Exponential backoff retry for resilience
- * - Per-request AbortSignal timeouts
+ * - Exponential backoff retry on network errors; the AbortSignal timeout is
+ *   created once per command, so it bounds all attempts together and an
+ *   aborted command is not retried
  * - Latency logging in development
  * - Graceful degradation when credentials are missing
  *
@@ -23,9 +23,12 @@ const isConfigured = !!(
 const isDev = process.env.NODE_ENV !== 'production';
 
 if (!isConfigured) {
-  logger.warn('Upstash Redis not configured — caching and rate limiting disabled', {
-    missingVars: ['UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN'],
-  });
+  logger.warn(
+    'Upstash Redis not configured — rate limiting, cross-instance PubSub and view de-duplication disabled',
+    {
+      missingVars: ['UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN'],
+    },
+  );
 }
 
 /**
@@ -50,6 +53,14 @@ export const redis = isConfigured
 // Rate Limiting (@upstash/ratelimit sliding window)
 // ---------------------------------------------------------------------------
 
+/**
+ * Longest a rate-limit check may hold a request. @upstash/ratelimit races
+ * `limit()` against this timeout and lets the request pass when it fires
+ * (its default is 5000 ms), so an unreachable Redis fails open in about a
+ * second instead of stalling every GraphQL request for five.
+ */
+const RATE_LIMIT_TIMEOUT_MS = 1000;
+
 const rateLimiters = new Map<string, Ratelimit>();
 
 function getRateLimiter(limit: number, windowSeconds: number): Ratelimit | null {
@@ -63,6 +74,7 @@ function getRateLimiter(limit: number, windowSeconds: number): Ratelimit | null 
       limiter: Ratelimit.slidingWindow(limit, `${windowSeconds} s`),
       prefix: '@nextcalc/ratelimit',
       ephemeralCache: new Map(),
+      timeout: RATE_LIMIT_TIMEOUT_MS,
     });
     rateLimiters.set(key, limiter);
   }
@@ -129,193 +141,43 @@ export async function redisHealthCheck(): Promise<RedisHealthCheck> {
 }
 
 // ---------------------------------------------------------------------------
-// Query Cache (used by resolvers)
+// View de-duplication
 // ---------------------------------------------------------------------------
 
-export const queryCache = {
-  async get<T>(key: string): Promise<T | null> {
-    if (!redis) return null;
-    try {
-      // automaticDeserialization handles JSON parsing
-      return await redis.get<T>(key);
-    } catch (error) {
-      logger.error('queryCache.get error', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      return null;
-    }
-  },
+/** How long one viewer's view of one entity is remembered: one day. */
+const VIEW_DEDUPE_TTL_SECONDS = 24 * 60 * 60;
 
-  async set(key: string, value: unknown, ttlSeconds = 300): Promise<void> {
-    if (!redis) return;
-    try {
-      // automaticDeserialization handles JSON stringifying
-      await redis.set(key, value, { ex: ttlSeconds });
-    } catch (error) {
-      logger.error('queryCache.set error', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-  },
+/** How long a read waits for the de-duplication SET before counting the view. */
+const VIEW_DEDUPE_TIMEOUT_MS = 1000;
 
-  async invalidate(key: string): Promise<void> {
-    if (!redis) return;
-    try {
-      await redis.del(key);
-    } catch (error) {
-      logger.error('queryCache.invalidate error', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-  },
-
-  /**
-   * Invalidate all cache keys matching a prefix (e.g. "worksheet" deletes "worksheet:*").
-   * Uses SCAN to avoid blocking Redis with KEYS.
-   */
-  async invalidateByPrefix(prefix: string): Promise<void> {
-    if (!redis) return;
-    try {
-      let cursor = '0';
-      do {
-        const result = await redis.scan(cursor, { match: `${prefix}:*`, count: 100 });
-        cursor = String(result[0]);
-        const keys = result[1];
-        if (keys.length > 0) {
-          await redis.del(...keys);
-        }
-      } while (cursor !== '0');
-    } catch (error) {
-      logger.error('queryCache.invalidateByPrefix error', {
-        prefix,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-  },
-};
-
-// ---------------------------------------------------------------------------
-// Cache Key Helpers
-// ---------------------------------------------------------------------------
-
-export const CACHE_KEYS = {
-  USER: 'user',
-  WORKSHEET: 'worksheet',
-  FOLDER: 'folder',
-  FORUM_POST: 'post',
-  COMMENT: 'comment',
-  UPVOTE_COUNT: 'upvote',
-  COMMENT_COUNT: 'comment-count',
-  SESSION: 'session',
-} as const;
-
-export const CACHE_TTL = {
-  USER: 30 * 60,
-  WORKSHEET: 60 * 60,
-  FOLDER: 60 * 60,
-  FORUM_POST: 5 * 60,
-  COMMENT: 2 * 60,
-  UPVOTE_COUNT: 1 * 60,
-  SESSION: 30 * 24 * 60 * 60,
-} as const;
-
-export function cacheKey(prefix: string, id: string): string {
-  return `${prefix}:${id}`;
-}
-
-// ---------------------------------------------------------------------------
-// Entity Cache Helpers (no manual JSON — automatic serialization)
-// ---------------------------------------------------------------------------
-
-export async function cacheUser(userId: string, data: unknown): Promise<void> {
-  if (!redis) return;
-  await redis.set(cacheKey(CACHE_KEYS.USER, userId), data, { ex: CACHE_TTL.USER });
-}
-
-export async function getCachedUser<T = unknown>(userId: string): Promise<T | null> {
-  if (!redis) return null;
-  return redis.get<T>(cacheKey(CACHE_KEYS.USER, userId));
-}
-
-export async function cacheWorksheet(worksheetId: string, data: unknown): Promise<void> {
-  if (!redis) return;
-  await redis.set(cacheKey(CACHE_KEYS.WORKSHEET, worksheetId), data, {
-    ex: CACHE_TTL.WORKSHEET,
-  });
-}
-
-export async function getCachedWorksheet<T = unknown>(worksheetId: string): Promise<T | null> {
-  if (!redis) return null;
-  return redis.get<T>(cacheKey(CACHE_KEYS.WORKSHEET, worksheetId));
-}
-
-export async function cacheForumPost(postId: string, data: unknown): Promise<void> {
-  if (!redis) return;
-  await redis.set(cacheKey(CACHE_KEYS.FORUM_POST, postId), data, {
-    ex: CACHE_TTL.FORUM_POST,
-  });
-}
-
-export async function getCachedForumPost<T = unknown>(postId: string): Promise<T | null> {
-  if (!redis) return null;
-  return redis.get<T>(cacheKey(CACHE_KEYS.FORUM_POST, postId));
-}
-
-export async function invalidateCache(prefix: string, id: string): Promise<void> {
-  if (!redis) return;
-  await redis.del(cacheKey(prefix, id));
-}
-
-export async function invalidateCaches(keys: string[]): Promise<void> {
-  if (!redis || keys.length === 0) return;
-  await redis.del(...keys);
-}
-
-export async function cacheUpvoteCount(targetId: string, count: number): Promise<void> {
-  if (!redis) return;
-  await redis.set(cacheKey(CACHE_KEYS.UPVOTE_COUNT, targetId), count, {
-    ex: CACHE_TTL.UPVOTE_COUNT,
-  });
-}
-
-export async function getCachedUpvoteCount(targetId: string): Promise<number | null> {
-  if (!redis) return null;
-  return redis.get<number>(cacheKey(CACHE_KEYS.UPVOTE_COUNT, targetId));
-}
-
-export async function incrementUpvoteCount(targetId: string): Promise<void> {
-  if (!redis) return;
-  const key = cacheKey(CACHE_KEYS.UPVOTE_COUNT, targetId);
-  await redis.pipeline().incr(key).expire(key, CACHE_TTL.UPVOTE_COUNT).exec();
-}
-
-export async function decrementUpvoteCount(targetId: string): Promise<void> {
-  if (!redis) return;
-  const key = cacheKey(CACHE_KEYS.UPVOTE_COUNT, targetId);
-  await redis.pipeline().decr(key).expire(key, CACHE_TTL.UPVOTE_COUNT).exec();
-}
-
-export async function cacheCommentCount(postId: string, count: number): Promise<void> {
-  if (!redis) return;
-  await redis.set(cacheKey(CACHE_KEYS.COMMENT_COUNT, postId), count, {
-    ex: CACHE_TTL.COMMENT,
-  });
-}
-
-export async function getCachedCommentCount(postId: string): Promise<number | null> {
-  if (!redis) return null;
-  return redis.get<number>(cacheKey(CACHE_KEYS.COMMENT_COUNT, postId));
-}
-
-export async function checkRedisConnection(): Promise<boolean> {
-  if (!redis) return false;
+/**
+ * Record that a viewer has seen something, once per `ttlSeconds`.
+ *
+ * Sets `key` with SET NX EX and returns true when this call created it (a
+ * first view), false when it already existed (a repeat). Without Redis, or
+ * when Redis fails or does not answer within `VIEW_DEDUPE_TIMEOUT_MS`, every
+ * view counts as a first view so counting degrades to "every request"
+ * instead of "never", and a Redis outage never holds a read for long.
+ */
+export async function markFirstView(
+  key: string,
+  ttlSeconds = VIEW_DEDUPE_TTL_SECONDS,
+): Promise<boolean> {
+  if (!redis) return true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    await redis.ping();
-    return true;
+    return await Promise.race([
+      redis.set(key, 1, { nx: true, ex: ttlSeconds }).then((result) => result !== null),
+      new Promise<true>((resolve) => {
+        timer = setTimeout(() => resolve(true), VIEW_DEDUPE_TIMEOUT_MS);
+      }),
+    ]);
   } catch (error) {
-    logger.error('Redis connection check failed', {
+    logger.error('View de-duplication failed, counting the view', {
       error: error instanceof Error ? error.message : String(error),
     });
-    return false;
+    return true;
+  } finally {
+    clearTimeout(timer);
   }
 }

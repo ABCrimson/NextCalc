@@ -7,9 +7,7 @@ interface FeatureCard {
   key: string;
   symbol: string;
   symbolIsMono: boolean;
-  color: string;
   hue: number;
-  shadowRgb: string;
 }
 
 const FEATURE_CARDS: FeatureCard[] = [
@@ -17,49 +15,37 @@ const FEATURE_CARDS: FeatureCard[] = [
     key: 'basicOperations',
     symbol: '+',
     symbolIsMono: false,
-    color: 'blue',
     hue: 264,
-    shadowRgb: '59,130,246',
   },
   {
     key: 'matrixMultiplication',
     symbol: '×',
     symbolIsMono: false,
-    color: 'purple',
     hue: 300,
-    shadowRgb: '168,85,247',
   },
   {
     key: 'determinant',
     symbol: '|A|',
     symbolIsMono: true,
-    color: 'emerald',
     hue: 155,
-    shadowRgb: '16,185,129',
   },
   {
     key: 'matrixInverse',
     symbol: 'A⁻¹',
     symbolIsMono: true,
-    color: 'rose',
     hue: 0,
-    shadowRgb: '244,63,94',
   },
   {
     key: 'transpose',
     symbol: 'Aᵀ',
     symbolIsMono: true,
-    color: 'amber',
     hue: 60,
-    shadowRgb: '245,158,11',
   },
   {
     key: 'specialMatrices',
     symbol: 'I',
     symbolIsMono: false,
-    color: 'cyan',
     hue: 200,
-    shadowRgb: '6,182,212',
   },
 ];
 
@@ -102,7 +88,7 @@ export function MatrixFeatureCards() {
           style={{
             background: `linear-gradient(135deg, oklch(0.18 0.03 ${card.hue} / 0.5), oklch(0.16 0.025 ${card.hue} / 0.4))`,
             borderColor: `oklch(0.65 0.20 ${card.hue} / 0.4)`,
-            boxShadow: `0 0 20px rgba(${card.shadowRgb}, 0.18)`,
+            boxShadow: `0 0 20px oklch(0.65 0.20 ${card.hue} / 0.18)`,
           }}
         >
           {/* Hover shimmer overlay */}

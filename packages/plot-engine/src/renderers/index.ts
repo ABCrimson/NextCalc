@@ -74,23 +74,42 @@ export async function createBest2DRenderer(canvas: HTMLCanvasElement): Promise<I
  * failure, so the caller always gets back a renderer that has *already*
  * initialized successfully (or an error if every backend failed).
  *
+ * A canvas that handed out a `webgpu` or `webgl2` context can never hand out
+ * a context of another kind. `WebGPU2DRenderer.initialize()` takes the
+ * context last, so almost every WebGPU failure leaves the canvas usable;
+ * `WebGL2DRenderer.initialize()` takes it first, so a later failure (shader
+ * compile or link) spends the canvas. When a backend fails after taking the
+ * context (`hasCanvasContext`), the remaining backends need another canvas:
+ * pass `createFallbackCanvas`, which receives the spent canvas and returns a
+ * fresh one that the caller has put in its place (for example
+ * `const c = spent.cloneNode() as HTMLCanvasElement; spent.replaceWith(c);
+ * return c;`). Read `renderer.canvas` for the canvas the returned renderer
+ * draws into. Without the callback the remaining backends are skipped and
+ * the call rejects with an error naming the backend that spent the canvas.
+ *
  * @param canvas  The HTMLCanvasElement to render into.
+ * @param options.createFallbackCanvas  Supplies a fresh canvas after a
+ *   backend has spent `canvas` by taking its context and then failing.
  * @returns       Promise resolving to an already-initialized IRenderer.
  *
  * @example
  * const renderer = await createAndInitBest2DRenderer(canvas);
  * renderer.render(config); // no separate initialize() call needed
  */
-export async function createAndInitBest2DRenderer(canvas: HTMLCanvasElement): Promise<IRenderer> {
-  const factories: Array<() => IRenderer> = [
-    () => new WebGPU2DRenderer(canvas),
-    () => new WebGL2DRenderer(canvas),
-    () => new Canvas2DRenderer(canvas),
+export async function createAndInitBest2DRenderer(
+  canvas: HTMLCanvasElement,
+  options: { createFallbackCanvas?: (spent: HTMLCanvasElement) => HTMLCanvasElement } = {},
+): Promise<IRenderer> {
+  const factories: Array<(target: HTMLCanvasElement) => IRenderer> = [
+    (target) => new WebGPU2DRenderer(target),
+    (target) => new WebGL2DRenderer(target),
+    (target) => new Canvas2DRenderer(target),
   ];
 
+  let target = canvas;
   let lastError: unknown;
   for (const create of factories) {
-    const renderer = create();
+    const renderer = create(target);
     try {
       await renderer.initialize();
       return renderer;
@@ -101,11 +120,23 @@ export async function createAndInitBest2DRenderer(canvas: HTMLCanvasElement): Pr
       } catch {
         // Best-effort cleanup of a partially-initialized renderer — ignore.
       }
+      if (
+        (renderer instanceof WebGPU2DRenderer || renderer instanceof WebGL2DRenderer) &&
+        renderer.hasCanvasContext
+      ) {
+        if (!options.createFallbackCanvas) {
+          throw new Error(
+            `createAndInitBest2DRenderer: ${renderer.backend} failed after taking the canvas ` +
+              `context and no createFallbackCanvas was given. Error: ${String(lastError)}`,
+          );
+        }
+        target = options.createFallbackCanvas(target);
+      }
     }
   }
 
   throw new Error(
-    `createAndInitBest2DRenderer: every rendering backend failed to initialize ` +
-      `(WebGPU, WebGL2, Canvas2D). Last error: ${String(lastError)}`,
+    `createAndInitBest2DRenderer: no rendering backend could initialize ` +
+      `(tried in order: WebGPU, WebGL2, Canvas2D). Last error: ${String(lastError)}`,
   );
 }

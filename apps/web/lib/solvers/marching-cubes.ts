@@ -355,34 +355,33 @@ const VERTEX_OFFSETS: ReadonlyArray<readonly [number, number, number]> = [
 ];
 
 // ---------------------------------------------------------------------------
-// Helper: linear interpolation of vertex position along an edge
+// Helper: parameter of the isovalue crossing along an edge
 // ---------------------------------------------------------------------------
 
-function interpolateEdge(
-  v1: readonly [number, number, number],
-  v2: readonly [number, number, number],
-  val1: number,
-  val2: number,
-  isovalue: number,
-): [number, number, number] {
-  if (Math.abs(val1 - val2) < 1e-10) {
-    return [v1[0], v1[1], v1[2]];
-  }
-  const t = (isovalue - val1) / (val2 - val1);
-  return [v1[0] + t * (v2[0] - v1[0]), v1[1] + t * (v2[1] - v1[1]), v1[2] + t * (v2[2] - v1[2])];
+/** Fraction t in [0, 1] from the first to the second edge endpoint where the field equals `isovalue`. */
+function edgeParameter(val1: number, val2: number, isovalue: number): number {
+  if (Math.abs(val1 - val2) < 1e-10) return 0;
+  return (isovalue - val1) / (val2 - val1);
 }
 
 // ---------------------------------------------------------------------------
-// Helper: compute normal via central differences
+// Helper: field gradient at a grid point via clamped central differences
 // ---------------------------------------------------------------------------
 
-function computeNormal(
+/**
+ * Write the negated gradient (pointing toward decreasing field values,
+ * i.e. the outward normal of the region where field > isovalue) at grid point
+ * (i, j, k) into `target[offset .. offset + 2]`. The vector is not normalized.
+ */
+function writeGradient(
   field: Float32Array,
   N: number,
   i: number,
   j: number,
   k: number,
-): [number, number, number] {
+  target: Float64Array,
+  offset: number,
+): void {
   const ip = Math.min(i + 1, N - 1);
   const im = Math.max(i - 1, 0);
   const jp = Math.min(j + 1, N - 1);
@@ -390,13 +389,9 @@ function computeNormal(
   const kp = Math.min(k + 1, N - 1);
   const km = Math.max(k - 1, 0);
 
-  const nx = field[im * N * N + j * N + k]! - field[ip * N * N + j * N + k]!;
-  const ny = field[i * N * N + jm * N + k]! - field[i * N * N + jp * N + k]!;
-  const nz = field[i * N * N + j * N + km]! - field[i * N * N + j * N + kp]!;
-
-  const len = Math.sqrt(nx * nx + ny * ny + nz * nz);
-  if (len < 1e-10) return [0, 1, 0];
-  return [nx / len, ny / len, nz / len];
+  target[offset] = field[im * N * N + j * N + k]! - field[ip * N * N + j * N + k]!;
+  target[offset + 1] = field[i * N * N + jm * N + k]! - field[i * N * N + jp * N + k]!;
+  target[offset + 2] = field[i * N * N + j * N + km]! - field[i * N * N + j * N + kp]!;
 }
 
 // ---------------------------------------------------------------------------
@@ -405,6 +400,10 @@ function computeNormal(
 
 /**
  * Extract an isosurface from a 3D scalar field using Marching Cubes.
+ *
+ * Vertex positions interpolate linearly along each intersected cell edge.
+ * Vertex normals interpolate the grid-point gradients of the two edge
+ * endpoints with the same parameter, so shading is smooth across cells.
  *
  * @param field  - Flat Float32Array of size N*N*N
  * @param N      - Grid size per dimension
@@ -416,17 +415,23 @@ export function marchingCubes(
   N: number,
   isovalue: number,
 ): MarchingCubesResult {
-  // Pre-allocate with a generous estimate.
-  // Worst case: ~5 triangles per cell, 3 vertices per triangle, 3 components each.
-  // We use a growing array approach with typed array at the end.
-  const positionsList: number[] = [];
-  const normalsList: number[] = [];
+  // Output grows geometrically (an N^2-sized surface is typical); the final
+  // arrays are trimmed copies. Worst case is 5 triangles per cell.
+  let capacity = Math.max(3 * 3 * 256, 3 * 3 * 2 * N * N);
+  let positions = new Float32Array(capacity);
+  let normals = new Float32Array(capacity);
+  let length = 0;
+
+  // Per-call scratch reused by every cell.
+  const values = new Float64Array(8);
+  const edgePosition = new Float64Array(12 * 3);
+  const edgeNormal = new Float64Array(12 * 3);
+  const gradient = new Float64Array(6);
 
   for (let i = 0; i < N - 1; i++) {
     for (let j = 0; j < N - 1; j++) {
       for (let k = 0; k < N - 1; k++) {
         // Get scalar values at the 8 corners
-        const values: number[] = new Array(8);
         for (let v = 0; v < 8; v++) {
           const off = VERTEX_OFFSETS[v]!;
           values[v] = field[(i + off[0]) * N * N + (j + off[1]) * N + (k + off[2])]!;
@@ -442,22 +447,34 @@ export function marchingCubes(
         const edges = EDGE_TABLE[cubeIndex]!;
         if (edges === 0) continue;
 
-        // Compute interpolated vertex positions for intersected edges
-        const edgeVertices: Array<[number, number, number]> = new Array(12);
-
+        // Interpolated position and normal for every intersected edge
         for (let e = 0; e < 12; e++) {
-          if (edges & (1 << e)) {
-            const [v1idx, v2idx] = EDGE_VERTICES[e]!;
-            const off1 = VERTEX_OFFSETS[v1idx]!;
-            const off2 = VERTEX_OFFSETS[v2idx]!;
+          if (!(edges & (1 << e))) continue;
+          const [v1idx, v2idx] = EDGE_VERTICES[e]!;
+          const off1 = VERTEX_OFFSETS[v1idx]!;
+          const off2 = VERTEX_OFFSETS[v2idx]!;
+          const t = edgeParameter(values[v1idx]!, values[v2idx]!, isovalue);
 
-            edgeVertices[e] = interpolateEdge(
-              [i + off1[0], j + off1[1], k + off1[2]],
-              [i + off2[0], j + off2[1], k + off2[2]],
-              values[v1idx]!,
-              values[v2idx]!,
-              isovalue,
-            );
+          writeGradient(field, N, i + off1[0], j + off1[1], k + off1[2], gradient, 0);
+          writeGradient(field, N, i + off2[0], j + off2[1], k + off2[2], gradient, 3);
+
+          const o = e * 3;
+          edgePosition[o] = i + off1[0] + t * (off2[0] - off1[0]);
+          edgePosition[o + 1] = j + off1[1] + t * (off2[1] - off1[1]);
+          edgePosition[o + 2] = k + off1[2] + t * (off2[2] - off1[2]);
+
+          const nx = gradient[0]! + t * (gradient[3]! - gradient[0]!);
+          const ny = gradient[1]! + t * (gradient[4]! - gradient[1]!);
+          const nz = gradient[2]! + t * (gradient[5]! - gradient[2]!);
+          const len = Math.hypot(nx, ny, nz);
+          if (len < 1e-10) {
+            edgeNormal[o] = 0;
+            edgeNormal[o + 1] = 1;
+            edgeNormal[o + 2] = 0;
+          } else {
+            edgeNormal[o] = nx / len;
+            edgeNormal[o + 1] = ny / len;
+            edgeNormal[o + 2] = nz / len;
           }
         }
 
@@ -466,35 +483,34 @@ export function marchingCubes(
         for (let t = 0; t < 16; t += 3) {
           if (triRow[t]! === -1) break;
 
-          for (let vi = 0; vi < 3; vi++) {
-            const edgeIdx = triRow[t + vi]!;
-            const vertex = edgeVertices[edgeIdx]!;
-            positionsList.push(vertex[0], vertex[1], vertex[2]);
+          if (length + 9 > capacity) {
+            capacity *= 2;
+            const grownPositions = new Float32Array(capacity);
+            grownPositions.set(positions);
+            positions = grownPositions;
+            const grownNormals = new Float32Array(capacity);
+            grownNormals.set(normals);
+            normals = grownNormals;
+          }
 
-            // Compute normal at this vertex position via central differences
-            const ni = Math.round(vertex[0]);
-            const nj = Math.round(vertex[1]);
-            const nk = Math.round(vertex[2]);
-            const normal = computeNormal(
-              field,
-              N,
-              Math.max(0, Math.min(N - 1, ni)),
-              Math.max(0, Math.min(N - 1, nj)),
-              Math.max(0, Math.min(N - 1, nk)),
-            );
-            normalsList.push(normal[0], normal[1], normal[2]);
+          for (let vi = 0; vi < 3; vi++) {
+            const o = triRow[t + vi]! * 3;
+            positions[length] = edgePosition[o]!;
+            positions[length + 1] = edgePosition[o + 1]!;
+            positions[length + 2] = edgePosition[o + 2]!;
+            normals[length] = edgeNormal[o]!;
+            normals[length + 1] = edgeNormal[o + 1]!;
+            normals[length + 2] = edgeNormal[o + 2]!;
+            length += 3;
           }
         }
       }
     }
   }
 
-  const positions = new Float32Array(positionsList);
-  const normals = new Float32Array(normalsList);
-
   return {
-    positions,
-    normals,
-    vertexCount: positions.length / 3,
+    positions: positions.slice(0, length),
+    normals: normals.slice(0, length),
+    vertexCount: length / 3,
   };
 }

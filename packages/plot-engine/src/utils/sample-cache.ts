@@ -6,8 +6,9 @@
  * viewport domain changed since the previous frame (e.g. re-rendering
  * because a sibling function's style changed, or a debounce/resize tick that
  * doesn't touch this series). This cache keys on the function's stable
- * closure identity (see `fn-identity.ts`) plus the sampled domain and sample
- * budget, so an unchanged (fn, xMin, xMax) triple skips resampling entirely.
+ * closure identity (see `fn-identity.ts`) plus the sampled domain, the sample
+ * budget and, when the caller passes one, the screen scale of its view, so an
+ * unchanged (fn, xMin, xMax, scale) skips resampling entirely.
  *
  * Bounded: every pan/zoom step mints a fresh `xMin:xMax` key, so an uncapped
  * map would grow for as long as the user keeps interacting. Entries are held
@@ -20,7 +21,7 @@
  * @module utils/sample-cache
  */
 
-import { adaptiveSample1D, defaultSamplingConfig } from '../sampling/adaptive';
+import { adaptiveSample1D, defaultSamplingConfig, type SampleView } from '../sampling/adaptive';
 import type { Point2D } from '../types/index';
 import { getFunctionId } from './fn-identity';
 
@@ -38,11 +39,17 @@ export class CartesianSampleCache {
 
   /**
    * Returns adaptively-sampled `{x, y}` points for `fn` over `[xMin, xMax]`,
-   * reusing a previous result when the function identity, domain, and
-   * sample budget are unchanged.
+   * reusing a previous result when the function identity, domain, sample
+   * budget and screen scale are unchanged.
+   *
+   * With a `view`, sampling refines in screen pixels (see {@link SampleView}).
+   * Refinement depends on the y-span and the pixel size, not on where the
+   * y-range sits, so the key holds `yMax − yMin` and `width × height`: a
+   * vertical pan reuses the samples, a vertical zoom or resize does not.
    */
-  get(fn: (x: number) => number, xMin: number, xMax: number): Point2D[] {
-    const key = `${getFunctionId(fn)}:${xMin}:${xMax}:${defaultSamplingConfig.initialSamples}`;
+  get(fn: (x: number) => number, xMin: number, xMax: number, view?: SampleView): Point2D[] {
+    const screenKey = view ? `:${view.yMax - view.yMin}:${view.width}x${view.height}` : '';
+    const key = `${getFunctionId(fn)}:${xMin}:${xMax}:${defaultSamplingConfig.initialSamples}${screenKey}`;
     const cached = this.cache.get(key);
     if (cached) {
       // LRU touch: re-insert so this key moves to the most-recent position
@@ -51,7 +58,7 @@ export class CartesianSampleCache {
       return cached;
     }
 
-    const { points } = adaptiveSample1D(fn, xMin, xMax, defaultSamplingConfig);
+    const { points } = adaptiveSample1D(fn, xMin, xMax, defaultSamplingConfig, view);
     if (this.cache.size >= SAMPLE_CACHE_MAX_ENTRIES) {
       // Evict the least-recently-used entry (first in insertion order)
       const lru = this.cache.keys().next().value;

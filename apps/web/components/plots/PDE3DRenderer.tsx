@@ -10,6 +10,11 @@
  * 2. Slice Planes - Three orthogonal planes with DataTexture colormaps
  * 3. Point Cloud  - Per-point colored points with size attenuation
  *
+ * All three modes share one index → world mapping (`gridToWorld`), so the field
+ * occupies [0, N-1]^3 and the modes line up through the same data. Colormap
+ * triples are sRGB and are tagged or decoded as such; tone mapping is off so
+ * rendered colours match the legend.
+ *
  * Uses standard WebGLRenderer for maximum browser compatibility.
  *
  * @module components/plots/PDE3DRenderer
@@ -67,6 +72,52 @@ function idx(i: number, j: number, k: number, N: number): number {
   return i * N * N + j * N + k;
 }
 
+/**
+ * World position of grid node (i, j, k). Marching Cubes emits vertices in grid
+ * index units, so the isosurface, the point cloud and the slice planes all
+ * place node (i, j, k) at world (i, j, k).
+ */
+export function gridToWorld(i: number, j: number, k: number): [number, number, number] {
+  return [i, j, k];
+}
+
+/** sRGB colormap triple → THREE.Color in the linear working colour space. */
+function colormapColor(t: number, colormap: ColormapName): THREE.Color {
+  const [r, g, b] = getColor(t, colormap);
+  return new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
+}
+
+/** Disposes every geometry, material and material texture at or below `root`. */
+function disposeObject3D(root: THREE.Object3D): void {
+  root.traverse((object) => {
+    if (
+      !(
+        object instanceof THREE.Mesh ||
+        object instanceof THREE.Points ||
+        object instanceof THREE.LineSegments
+      )
+    ) {
+      return;
+    }
+    object.geometry.dispose();
+    const materials: THREE.Material[] = Array.isArray(object.material)
+      ? object.material
+      : [object.material];
+    for (const material of materials) {
+      if ('map' in material && material.map instanceof THREE.Texture) material.map.dispose();
+      material.dispose();
+    }
+  });
+}
+
+/** Removes and disposes every child of `group`. */
+function clearGroup(group: THREE.Group): void {
+  for (const child of [...group.children]) {
+    group.remove(child);
+    disposeObject3D(child);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
@@ -102,8 +153,8 @@ export function PDE3DRenderer({
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.2;
+    // Data colours must match the legend, so no tone mapping.
+    renderer.toneMapping = THREE.NoToneMapping;
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
@@ -112,18 +163,19 @@ export function PDE3DRenderer({
     scene.background = new THREE.Color(0x0a0a0f);
     sceneRef.current = scene;
 
-    // Camera
+    // Camera — the field spans [0, N-1] on each axis
+    const center = (gridSize - 1) / 2;
     const aspect = container.clientWidth / container.clientHeight;
     const camera = new THREE.PerspectiveCamera(50, aspect, 0.1, 1000);
     camera.position.set(gridSize * 1.2, gridSize * 1.0, gridSize * 1.2);
-    camera.lookAt(gridSize / 2, gridSize / 2, gridSize / 2);
+    camera.lookAt(center, center, center);
     cameraRef.current = camera;
 
     // Controls
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.target.set(gridSize / 2, gridSize / 2, gridSize / 2);
+    controls.target.set(center, center, center);
     controls.minDistance = gridSize * 0.3;
     controls.maxDistance = gridSize * 4;
     controls.update();
@@ -142,8 +194,8 @@ export function PDE3DRenderer({
     scene.add(coolLight);
 
     // Grid + axes helpers
-    const gridHelper = new THREE.GridHelper(gridSize, 8, 0x333355, 0x222244);
-    gridHelper.position.set(gridSize / 2, 0, gridSize / 2);
+    const gridHelper = new THREE.GridHelper(gridSize - 1, 8, 0x333355, 0x222244);
+    gridHelper.position.set(center, 0, center);
     scene.add(gridHelper);
 
     const axesHelper = new THREE.AxesHelper(gridSize * 0.4);
@@ -180,6 +232,7 @@ export function PDE3DRenderer({
       resizeObserver.disconnect();
       cancelAnimationFrame(animFrameRef.current);
       controls.dispose();
+      disposeObject3D(scene);
       renderer.dispose();
       if (container.contains(renderer.domElement)) {
         container.removeChild(renderer.domElement);
@@ -209,24 +262,7 @@ export function PDE3DRenderer({
     const group = meshGroupRef.current;
     if (!group) return;
 
-    // Dispose old children
-    while (group.children.length > 0) {
-      const child = group.children[0]!;
-      group.remove(child);
-      if (child instanceof THREE.Mesh || child instanceof THREE.Points) {
-        child.geometry.dispose();
-        const mat = child.material;
-        if (Array.isArray(mat)) {
-          mat.forEach((m) => {
-            if ('map' in m && m.map instanceof THREE.Texture) m.map.dispose();
-            m.dispose();
-          });
-        } else {
-          if ('map' in mat && mat.map instanceof THREE.Texture) mat.map.dispose();
-          mat.dispose();
-        }
-      }
-    }
+    clearGroup(group);
 
     if (scalarField.length === 0) return;
 
@@ -275,10 +311,8 @@ function buildIsosurface(
 
   // Tint the surface with the colormap sample at the normalized isovalue so
   // the material tracks both the isovalue and the selected colormap.
-  const [r, g, b] = getColor(isovalue, colormap);
-
   const material = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(r, g, b),
+    color: colormapColor(isovalue, colormap),
     transmission: 0.3,
     ior: 1.5,
     iridescence: 0.3,
@@ -323,7 +357,17 @@ function buildSlicePlanes(
   createSliceMesh(group, field, N, range, colormap, 'yz', iSlice);
 }
 
-function createSliceMesh(
+/**
+ * Builds one slice plane. Texel (a, b) of the N×N texture has its centre at uv
+ * ((a + 0.5) / N, (b + 0.5) / N); the texture's offset/repeat map the plane's
+ * [0, 1] uv span onto texel centres 0 … N-1, and the plane is N-1 wide, so each
+ * texel centre lands exactly on its grid node. The plane's local +x/+y axes
+ * (texture u/v) are rotated onto these world axes:
+ *  - xy: u → x, v → y
+ *  - xz: u → x, v → z (rotation.x = +π/2)
+ *  - yz: u → z, v → y (rotation.y = −π/2)
+ */
+export function createSliceMesh(
   group: THREE.Group,
   field: Float32Array,
   N: number,
@@ -332,23 +376,17 @@ function createSliceMesh(
   plane: 'xy' | 'xz' | 'yz',
   sliceIdx: number,
 ): void {
-  const texSize = N;
-  const data = new Uint8Array(texSize * texSize * 4);
+  // Grid node (i, j, k) shown by texel (a, b) — the axis table above.
+  const node = (a: number, b: number): [number, number, number] =>
+    plane === 'xy' ? [a, b, sliceIdx] : plane === 'xz' ? [a, sliceIdx, b] : [sliceIdx, b, a];
 
-  for (let a = 0; a < texSize; a++) {
-    for (let b = 0; b < texSize; b++) {
-      let value: number;
-      if (plane === 'xy') {
-        value = field[idx(a, b, sliceIdx, N)]!;
-      } else if (plane === 'xz') {
-        value = field[idx(a, sliceIdx, b, N)]!;
-      } else {
-        value = field[idx(sliceIdx, a, b, N)]!;
-      }
-
+  const data = new Uint8Array(N * N * 4);
+  for (let a = 0; a < N; a++) {
+    for (let b = 0; b < N; b++) {
+      const value = field[idx(...node(a, b), N)]!;
       const t = range.max !== range.min ? (value - range.min) / (range.max - range.min) : 0.5;
       const [r, g, bl] = getColor(t, colormap);
-      const pixelIdx = (b * texSize + a) * 4;
+      const pixelIdx = (b * N + a) * 4;
       data[pixelIdx] = Math.round(r * 255);
       data[pixelIdx + 1] = Math.round(g * 255);
       data[pixelIdx + 2] = Math.round(bl * 255);
@@ -356,12 +394,16 @@ function createSliceMesh(
     }
   }
 
-  const texture = new THREE.DataTexture(data, texSize, texSize);
-  texture.needsUpdate = true;
+  const texture = new THREE.DataTexture(data, N, N);
+  texture.colorSpace = THREE.SRGBColorSpace;
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
+  texture.repeat.set((N - 1) / N, (N - 1) / N);
+  texture.offset.set(0.5 / N, 0.5 / N);
+  texture.needsUpdate = true;
 
-  const geometry = new THREE.PlaneGeometry(N, N);
+  const extent = N - 1;
+  const geometry = new THREE.PlaneGeometry(extent, extent);
   const material = new THREE.MeshBasicMaterial({
     map: texture,
     side: THREE.DoubleSide,
@@ -370,16 +412,11 @@ function createSliceMesh(
   });
 
   const mesh = new THREE.Mesh(geometry, material);
-
-  const center = N / 2;
-  if (plane === 'xy') {
-    mesh.position.set(center, center, sliceIdx);
-  } else if (plane === 'xz') {
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(center, sliceIdx, center);
-  } else {
-    mesh.rotation.y = Math.PI / 2;
-    mesh.position.set(sliceIdx, center, center);
+  mesh.position.set(...gridToWorld(...node(extent / 2, extent / 2)));
+  if (plane === 'xz') {
+    mesh.rotation.x = Math.PI / 2;
+  } else if (plane === 'yz') {
+    mesh.rotation.y = -Math.PI / 2;
   }
 
   group.add(mesh);
@@ -389,7 +426,7 @@ function createSliceMesh(
 // Point cloud builder
 // ---------------------------------------------------------------------------
 
-function buildPointCloud(
+export function buildPointCloud(
   group: THREE.Group,
   field: Float32Array,
   N: number,
@@ -410,8 +447,8 @@ function buildPointCloud(
         // Skip very low values for visual clarity
         if (t < 0.05) continue;
 
-        positions.push(i, j, k);
-        const [r, g, b] = getColor(t, colormap);
+        positions.push(...gridToWorld(i, j, k));
+        const { r, g, b } = colormapColor(t, colormap);
         colors.push(r, g, b);
       }
     }

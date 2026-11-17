@@ -33,7 +33,7 @@ import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ForumBackground } from '@/components/forum/forum-background';
-import { type ForumPostNode, type SortMode, TAGS } from '@/components/forum/forum-shared';
+import { type SortMode, TAGS } from '@/components/forum/forum-shared';
 import { PostCard, TagPill } from '@/components/forum/post-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -80,23 +80,6 @@ function PostSkeleton() {
 }
 
 // ============================================================================
-// TYPES
-// ============================================================================
-
-interface ForumPostsQueryData {
-  forumPosts: {
-    nodes: ForumPostNode[];
-    pageInfo: {
-      hasNextPage: boolean;
-      hasPreviousPage: boolean;
-      totalCount: number;
-      currentPage: number;
-      totalPages: number;
-    };
-  };
-}
-
-// ============================================================================
 // MAIN PAGE
 // ============================================================================
 
@@ -122,7 +105,7 @@ export default function ForumPage() {
   // Page size for the initial query and each "Load more" fetch
   const PAGE_SIZE = 50;
 
-  const { data, loading, error, fetchMore } = useQuery<ForumPostsQueryData>(FORUM_POSTS_QUERY, {
+  const { data, loading, error, fetchMore } = useQuery(FORUM_POSTS_QUERY, {
     variables: {
       limit: PAGE_SIZE,
       offset: 0,
@@ -132,7 +115,7 @@ export default function ForumPage() {
     fetchPolicy: 'cache-and-network',
   });
 
-  const graphqlPosts: ForumPostNode[] = data?.forumPosts?.nodes ?? [];
+  const graphqlPosts = data?.forumPosts?.nodes ?? [];
 
   // "Load more" pagination — fetch the next offset window and merge via the
   // offset-pagination typePolicy in lib/graphql/client.ts.
@@ -189,13 +172,10 @@ export default function ForumPage() {
 
   // Stats from real data
   const totalPosts = data?.forumPosts?.pageInfo?.totalCount ?? graphqlPosts.length;
-  const totalComments = graphqlPosts.reduce(
-    (sum: number, p: ForumPostNode) => sum + (p.commentCount ?? 0),
-    0,
-  );
+  const totalComments = graphqlPosts.reduce((sum, p) => sum + (p.commentCount ?? 0), 0);
   const contributors = useFragment(
     UserSummaryFragmentDoc,
-    graphqlPosts.map((p: ForumPostNode) => p.user),
+    graphqlPosts.map((p) => p.user),
   );
   const totalContributors = new Set(contributors.map((u) => u.id)).size;
 
@@ -254,21 +234,14 @@ export default function ForumPage() {
                 className="gap-1.5 py-1 px-3 backdrop-blur-sm bg-muted/30 border-border text-foreground"
               >
                 <Users className="size-3.5 text-purple-400" />
-                {t('contributors', { count: totalContributors })}
+                {t('contributorsLoaded', { count: totalContributors })}
               </Badge>
               <Badge
                 variant="outline"
                 className="gap-1.5 py-1 px-3 backdrop-blur-sm bg-muted/30 border-border text-foreground"
               >
                 <MessageSquare className="size-3.5 text-pink-400" />
-                {t('replies', { count: totalComments })}
-              </Badge>
-              <Badge
-                variant="outline"
-                className="gap-1.5 py-1 px-3 backdrop-blur-sm bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
-              >
-                <Sparkles className="size-3.5" />
-                {tCommon('realTime')}
+                {t('repliesLoaded', { count: totalComments })}
               </Badge>
             </div>
           </m.header>
@@ -292,6 +265,8 @@ export default function ForumPage() {
                 <div className="relative flex-1">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
                   <Input
+                    type="search"
+                    aria-label={t('search')}
                     placeholder={t('search')}
                     value={searchInput}
                     onChange={(e) => setSearchInput(e.target.value)}
@@ -300,7 +275,8 @@ export default function ForumPage() {
                 </div>
 
                 {/* Sort tabs */}
-                <div className="flex rounded-xl bg-muted/30 backdrop-blur-sm border border-border p-1 gap-1">
+                <fieldset className="flex min-w-0 rounded-xl bg-muted/30 backdrop-blur-sm border border-border p-1 gap-1">
+                  <legend className="sr-only">{t('sortLabel')}</legend>
                   {[
                     { mode: 'hot' as const, icon: Flame, label: t('sort.hot') },
                     { mode: 'new' as const, icon: Clock, label: t('sort.new') },
@@ -309,6 +285,7 @@ export default function ForumPage() {
                     <button
                       key={mode}
                       type="button"
+                      aria-pressed={sortMode === mode}
                       onClick={() => setSortMode(mode)}
                       className={cn(
                         'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all',
@@ -322,7 +299,7 @@ export default function ForumPage() {
                       {label}
                     </button>
                   ))}
-                </div>
+                </fieldset>
 
                 {/* New Post */}
                 <Button

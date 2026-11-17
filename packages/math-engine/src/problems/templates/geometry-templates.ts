@@ -159,7 +159,14 @@ export const distanceFormulaTemplate = createTemplate({
     { name: 'x1', type: 'integer', min: -5, max: 5 },
     { name: 'y1', type: 'integer', min: -5, max: 5 },
     { name: 'x2', type: 'integer', min: -5, max: 5 },
-    { name: 'y2', type: 'integer', min: -5, max: 5 },
+    {
+      name: 'y2',
+      type: 'integer',
+      min: -5,
+      max: 5,
+      // The two points must differ, or the distance is a degenerate 0
+      constraint: (y2, params) => params['x1'] !== params['x2'] || params['y1'] !== y2,
+    },
   ],
   solution: (params) => {
     const { x1, y1, x2, y2 } = narrow<{ x1: number; y1: number; x2: number; y2: number }>(params);

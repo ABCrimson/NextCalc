@@ -14,6 +14,7 @@
  * @module components/plots/SurfaceEditor3D
  */
 
+import { type ExpressionNode, evaluate, extractVariables, parse } from '@nextcalc/math-engine';
 import type { CubemapResolution, Plot3DSurfaceConfig, SpaceTheme } from '@nextcalc/plot-engine';
 import { SPACE_THEMES } from '@nextcalc/plot-engine';
 import {
@@ -27,7 +28,7 @@ import {
   Sparkles,
   Waves,
 } from 'lucide-react';
-import { useFormatter } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -162,6 +163,52 @@ const COLOR_MAPS = [
 type ColorMap = (typeof COLOR_MAPS)[number];
 type PresetKey = keyof typeof PRESET_SHAPES;
 
+/** Why a custom surface equation cannot be plotted. */
+export type SurfaceEquationError =
+  | { kind: 'parse'; detail: string }
+  | { kind: 'variables'; names: string };
+
+export type SurfaceEquationResult =
+  | { fn: (x: number, y: number) => number; error: null }
+  | { fn: null; error: SurfaceEquationError };
+
+/**
+ * Compiles `z = f(x, y)` with the math engine's parser and evaluator: no
+ * JavaScript is evaluated, so the equation works under the production CSP
+ * (no 'unsafe-eval') and cannot run arbitrary code. The AST is parsed once;
+ * each call evaluates it with one shared bindings object, and evaluation
+ * failures or non-finite values become NaN holes in the surface.
+ */
+export function compileSurfaceEquation(equation: string): SurfaceEquationResult {
+  let ast: ExpressionNode;
+  try {
+    ast = parse(equation);
+  } catch (err) {
+    return {
+      fn: null,
+      error: { kind: 'parse', detail: err instanceof Error ? err.message : String(err) },
+    };
+  }
+
+  const unknown = [...extractVariables(ast)].filter((name) => name !== 'x' && name !== 'y');
+  if (unknown.length > 0) {
+    return { fn: null, error: { kind: 'variables', names: unknown.join(', ') } };
+  }
+
+  const bindings: Record<string, number> = { x: 0, y: 0 };
+  return {
+    fn: (x: number, y: number) => {
+      bindings['x'] = x;
+      bindings['y'] = y;
+      const result = evaluate(ast, { variables: bindings });
+      if (!result.success) return Number.NaN;
+      const value = Number(result.value);
+      return Number.isFinite(value) ? value : Number.NaN;
+    },
+    error: null,
+  };
+}
+
 export interface SurfaceEditor3DProps {
   initialPreset?: PresetKey;
   width?: number;
@@ -174,6 +221,7 @@ export function SurfaceEditor3D({
   height: _height = 600,
 }: SurfaceEditor3DProps) {
   const format = useFormatter();
+  const t = useTranslations('plots');
   // State
   const [selectedPreset, setSelectedPreset] = useState<PresetKey>(initialPreset);
   const [customEquation, setCustomEquation] = useState('sin(sqrt(x*x + y*y))');
@@ -181,7 +229,6 @@ export function SurfaceEditor3D({
   const [resolution, setResolution] = useState(60);
   const [colorMap, setColorMap] = useState<ColorMap>('viridis');
   const [wireframe, setWireframe] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   // Renderer effects state
   const [envMapEnabled, setEnvMapEnabled] = useState(false);
@@ -233,41 +280,24 @@ export function SurfaceEditor3D({
     rendererRef.current?.setSsaoEnabled(next);
   }, [ssaoEnabled]);
 
+  // Compile the custom equation; the error is derived here, never set during render.
+  const customSurface = useMemo(
+    () => (useCustom ? compileSurfaceEquation(customEquation) : null),
+    [useCustom, customEquation],
+  );
+  const equationError = customSurface?.error ?? null;
+  const error =
+    equationError === null
+      ? null
+      : equationError.kind === 'variables'
+        ? t('surfaceEditor.unknownVariables', { names: equationError.names })
+        : t('surfaceEditor.parseError', { detail: equationError.detail });
+
   // Build surface configuration
   const surfaceConfig = useMemo<Plot3DSurfaceConfig>(() => {
-    let fn: (x: number, y: number) => number;
-    const viewport = PRESET_SHAPES[selectedPreset].viewport;
-
-    if (useCustom) {
-      try {
-        // Create function from custom equation
-        // This is a simplified version - in production, use a proper math parser
-        fn = new Function(
-          'x',
-          'y',
-          'Math',
-          `
-          with (Math) {
-            return ${customEquation};
-          }
-        `,
-        ) as (x: number, y: number) => number;
-
-        // Test the function
-        const testVal = fn(0, 0);
-        if (typeof testVal !== 'number' || Number.isNaN(testVal)) {
-          throw new Error('Function must return a number');
-        }
-
-        setError(null);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Invalid equation');
-        fn = PRESET_SHAPES[selectedPreset].fn;
-      }
-    } else {
-      fn = PRESET_SHAPES[selectedPreset].fn;
-      setError(null);
-    }
+    const preset = PRESET_SHAPES[selectedPreset];
+    const fn = customSurface?.fn ?? preset.fn;
+    const isCustom = customSurface?.fn != null;
 
     return {
       type: '3d-surface',
@@ -278,25 +308,23 @@ export function SurfaceEditor3D({
           return NaN;
         }
       },
-      viewport,
+      viewport: preset.viewport,
       resolution: { x: resolution, y: resolution },
       colorMap,
       wireframe,
-      title: useCustom ? 'Custom Surface' : PRESET_SHAPES[selectedPreset].name,
+      title: isCustom ? 'Custom Surface' : preset.name,
     };
-  }, [selectedPreset, customEquation, useCustom, resolution, colorMap, wireframe]);
+  }, [selectedPreset, customSurface, resolution, colorMap, wireframe]);
 
   // Handle preset change
   const handlePresetChange = useCallback((preset: PresetKey) => {
     setSelectedPreset(preset);
     setUseCustom(false);
-    setError(null);
   }, []);
 
   // Handle custom equation enable
   const handleCustomEnable = useCallback(() => {
     setUseCustom(true);
-    setError(null);
   }, []);
 
   return (
@@ -361,14 +389,12 @@ export function SurfaceEditor3D({
                   Use
                 </Button>
               </div>
-              <p className="text-xs text-muted-foreground">
-                Available: x, y, sin, cos, tan, sqrt, exp, log, abs, pow
-              </p>
+              <p className="text-xs text-muted-foreground">{t('surfaceEditor.available')}</p>
             </div>
 
             {/* Error Display */}
             {error && (
-              <Alert variant="destructive">
+              <Alert variant="destructive" live="assertive">
                 <Info className="size-4" />
                 <AlertDescription>{error}</AlertDescription>
               </Alert>

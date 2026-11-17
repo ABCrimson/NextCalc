@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 
+import { createSeededRandom } from '../problems/templates/seeded-rng';
 import {
   adaptiveRK4,
   eulerMethod,
@@ -190,6 +191,165 @@ describe('adaptiveRK4', () => {
     const tightSol = adaptiveRK4(f, 0, 1, 1, 1e-8);
     // Tight tolerance -> more steps
     expect(tightSol.steps).toBeGreaterThanOrEqual(looseSol.steps);
+  });
+});
+
+describe('fixed-step time grid (me-core-21)', () => {
+  const decay = (_t: number, y: number | readonly number[]) => -(y as number);
+  const solvers = [
+    ['eulerMethod', eulerMethod],
+    ['improvedEuler', improvedEuler],
+    ['rungeKutta4', rungeKutta4],
+  ] as const;
+
+  for (const [name, solver] of solvers) {
+    it(`${name} ends exactly on tEnd when the span is not a multiple of h`, () => {
+      const sol = solver(decay, 0, 1, 1, 0.3);
+      expect(sol.steps).toBe(4);
+      expect(sol.points.map((p) => p.t)).toEqual([0, 0.3, 0.6, 0.8999999999999999, 1]);
+      expect(sol.points.at(-1)!.t).toBe(1);
+    });
+
+    it(`${name} computes t as t0 + i*h without accumulated drift`, () => {
+      const sol = solver(decay, 0, 1, 10, 0.1);
+      expect(sol.steps).toBe(100);
+      sol.points.forEach((p, i) => {
+        expect(p.t).toBe(i === 100 ? 10 : i * 0.1);
+      });
+    });
+
+    it(`${name} rejects a zero, negative or non-finite step size`, () => {
+      for (const h of [0, -0.1, Number.NaN, Number.POSITIVE_INFINITY]) {
+        expect(() => solver(decay, 0, 1, 1, h)).toThrow(RangeError);
+      }
+    });
+
+    it(`${name} integrates backward when tEnd < t0`, () => {
+      // y' = -y, y(1) = e^-1  =>  y(0) = 1
+      const sol = solver(decay, 1, Math.exp(-1), 0, 0.001);
+      expect(sol.points.at(-1)!.t).toBe(0);
+      expect(sol.points.at(-1)!.y as number).toBeCloseTo(1, 2);
+      expect(sol.points[1]!.t).toBeLessThan(1);
+    });
+  }
+
+  it('every fixed-step solver ends on tEnd for seeded spans and step sizes (me-core-33)', () => {
+    const rng = createSeededRandom('me-core-33-ode-end-time');
+    for (let trial = 0; trial < 40; trial++) {
+      const t0 = Math.round((rng() * 4 - 2) * 100) / 100;
+      const span = Math.round((0.1 + rng() * 5) * 100) / 100;
+      const tEnd = rng() < 0.5 ? t0 + span : t0 - span;
+      const h = Math.round((0.01 + rng() * 0.4) * 1000) / 1000;
+      for (const [, solver] of solvers) {
+        const sol = solver(decay, t0, 1, tEnd, h);
+        expect(sol.points[0]?.t).toBe(t0);
+        expect(sol.points.at(-1)?.t).toBe(tEnd);
+        expect(sol.steps).toBe(Math.ceil(span / h - 1e-9));
+        // Time is strictly monotone toward tEnd.
+        const sign = Math.sign(tEnd - t0);
+        sol.points.slice(1).forEach((p, i) => {
+          expect((p.t - (sol.points[i]?.t ?? 0)) * sign).toBeGreaterThan(0);
+        });
+      }
+    }
+  });
+
+  it('rungeKutta4 reaches the exact backward value to RK4 accuracy', () => {
+    const sol = rungeKutta4(decay, 1, Math.exp(-1), 0, 0.01);
+    expect(sol.points.at(-1)!.y as number).toBeCloseTo(1, 9);
+  });
+
+  it('returns only the initial point for an empty interval', () => {
+    const sol = rungeKutta4(decay, 2, 3, 2, 0.1);
+    expect(sol.steps).toBe(0);
+    expect(sol.points).toEqual([{ t: 2, y: 3 }]);
+  });
+
+  it('takes one short step for an interval much shorter than h', () => {
+    const sol = eulerMethod(decay, 0, 1, 1e-12, 1);
+    expect(sol.steps).toBe(1);
+    expect(sol.points.at(-1)!.t).toBe(1e-12);
+  });
+
+  it('adaptiveRK4 rejects a zero step or tolerance and integrates backward', () => {
+    expect(() => adaptiveRK4(decay, 0, 1, 1, 1e-6, 0)).toThrow(RangeError);
+    expect(() => adaptiveRK4(decay, 0, 1, 1, 0)).toThrow(RangeError);
+    const sol = adaptiveRK4(decay, 1, Math.exp(-1), 0, 1e-10);
+    expect(sol.points.at(-1)!.t).toBe(0);
+    expect(sol.points.at(-1)!.y as number).toBeCloseTo(1, 8);
+  });
+});
+
+describe('adaptiveRK4 step control (me-core-22)', () => {
+  const grow = (_t: number, y: number | readonly number[]) => y as number;
+
+  /** Wraps f so a runaway loop fails the test instead of hanging the worker. */
+  function bounded(f: (t: number, y: number) => number, limit = 2_000_000) {
+    let calls = 0;
+    return (t: number, y: number | readonly number[]) => {
+      calls++;
+      if (calls > limit) throw new Error('runaway: f called too often');
+      return f(t, y as number);
+    };
+  }
+
+  it('throws instead of looping forever when f returns NaN', () => {
+    const f = bounded((t, y) => (t > 0.5 ? Number.NaN : y));
+    expect(() => adaptiveRK4(f, 0, 1, 1)).toThrow(/non-finite/);
+  });
+
+  it('throws when f returns Infinity from the first step', () => {
+    const f = bounded(() => Number.POSITIVE_INFINITY);
+    expect(() => adaptiveRK4(f, 0, 1, 1)).toThrow(/non-finite/);
+  });
+
+  it('throws once maxSteps step attempts are used up', () => {
+    expect(() =>
+      adaptiveRK4(
+        bounded((_t, y) => y),
+        0,
+        1,
+        100,
+        1e-12,
+        0.1,
+        50,
+      ),
+    ).toThrow(/maxSteps/);
+    expect(() => adaptiveRK4(grow, 0, 1, 1, 1e-6, 0.1, 0)).toThrow(RangeError);
+    expect(() => adaptiveRK4(grow, 0, 1, 1, 1e-6, 0.1, 2.5)).toThrow(RangeError);
+  });
+
+  it('keeps the Richardson-extrapolated value, more accurate than the tolerance asks', () => {
+    // y' = y, y(0) = 1 => y(1) = e. The step-doubling estimate bounds the error of
+    // the two half steps; the extrapolated value yHalf + (yHalf - y1)/15 is fifth
+    // order, so its global error is far below the requested 1e-4. Keeping the single
+    // full step y1 instead leaves a global error of 1.9e-4 over the same four steps.
+    const sol = adaptiveRK4(grow, 0, 1, 1, 1e-4);
+    expect(sol.steps).toBe(4);
+    expect(Math.abs((sol.points.at(-1)!.y as number) - Math.E)).toBeLessThan(1e-5);
+  });
+
+  it('meets the tolerance on a stiff-ish decay over a long interval', () => {
+    // y' = -50 (y - cos t): the exact solution is close to the slow manifold; compare
+    // against the closed form y(t) = (2500 cos t + 50 sin t)/2501 + C e^{-50t}.
+    const f = (t: number, y: number | readonly number[]) => -50 * ((y as number) - Math.cos(t));
+    const C = 1 - 2500 / 2501;
+    const exact = (t: number) =>
+      (2500 * Math.cos(t) + 50 * Math.sin(t)) / 2501 + C * Math.exp(-50 * t);
+    const sol = adaptiveRK4(f, 0, 1, 2, 1e-8);
+    for (const p of sol.points) {
+      expect(Math.abs((p.y as number) - exact(p.t))).toBeLessThan(1e-6);
+    }
+  });
+
+  it('reports the accepted step lengths, which sum to the interval', () => {
+    const sol = adaptiveRK4(grow, 0, 1, 1, 1e-6);
+    expect(sol.stepSizes).toHaveLength(sol.steps);
+    const total = sol.stepSizes!.reduce((a, b) => a + b, 0);
+    expect(total).toBeCloseTo(1, 12);
+    sol.stepSizes!.forEach((h, i) => {
+      expect(h).toBeCloseTo(sol.points[i + 1]!.t - sol.points[i]!.t, 14);
+    });
   });
 });
 

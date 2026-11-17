@@ -36,6 +36,7 @@ const mockRedisInstance = {
   xadd: mockXadd,
   xrange: mockXrange,
   xrevrange: mockXrevrange,
+  expire: vi.fn().mockResolvedValue(1),
 };
 
 vi.mock('@upstash/redis', () => ({

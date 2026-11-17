@@ -2,6 +2,7 @@
  * Tests for problem generation and database
  */
 
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { MathTopic } from '../knowledge/definitions';
 import {
@@ -14,6 +15,9 @@ import {
   PROBLEMS,
   searchProblems,
 } from './problem-database';
+import { allTemplates } from './templates';
+import { createSeededRandom } from './templates/seeded-rng';
+import { TemplateEngine } from './templates/template-engine';
 import { DifficultyLevel, ProblemType } from './types';
 
 // ============================================================================
@@ -29,9 +33,9 @@ describe('PROBLEMS database', () => {
     for (const p of PROBLEMS) {
       expect(p.id).toBeTruthy();
       expect(p.title).toBeTruthy();
-      expect(p.topic).toBeTruthy();
+      expect(Object.values(MathTopic)).toContain(p.topic);
       expect(typeof p.difficulty).toBe('number');
-      expect(p.type).toBeTruthy();
+      expect(Object.values(ProblemType)).toContain(p.type);
       expect(p.statement).toBeTruthy();
       expect(p.solution).toBeDefined();
       expect(Array.isArray(p.hints)).toBe(true);
@@ -314,9 +318,96 @@ describe('getRelatedProblems', () => {
 
   it('related IDs match actual problems in database', () => {
     const related = getRelatedProblems('alg-quad-001');
+    expect(related.map((p) => p.id)).toEqual(['alg-poly-001']);
     for (const p of related) {
-      const found = getProblem(p.id);
-      expect(found).toBeDefined();
+      expect(getProblem(p.id)).toBe(p);
+    }
+  });
+
+  it('every related id of every problem resolves to another problem', () => {
+    const ids = new Set(PROBLEMS.map((p) => p.id));
+    const dangling = PROBLEMS.flatMap((p) =>
+      p.related.filter((ref) => !ids.has(ref) || ref === p.id).map((ref) => `${p.id} -> ${ref}`),
+    );
+    expect(dangling).toEqual([]);
+  });
+
+  it('every problem returns as many related problems as it lists', () => {
+    for (const p of PROBLEMS) {
+      expect(getRelatedProblems(p.id).length).toBe(new Set(p.related).size);
+    }
+  });
+
+  it('problem ids follow one kebab-case scheme: <topic>-<subtopic>-<NNN>', () => {
+    for (const p of PROBLEMS) {
+      expect(p.id).toMatch(/^[a-z]+(?:-[a-z]+)*-\d{3}$/);
+    }
+    expect(getProblem('trig-basic-001')?.title).toBe('Basic Trigonometry');
+  });
+});
+
+// ============================================================================
+// PROPERTY TESTS: seeded RNG and template engine
+// ============================================================================
+
+describe('createSeededRandom (property)', () => {
+  it('replays the identical stream for a seed and stays in [0, 1)', () => {
+    fc.assert(
+      fc.property(fc.string(), (seed) => {
+        const a = createSeededRandom(seed);
+        const b = createSeededRandom(seed);
+        for (let i = 0; i < 32; i++) {
+          const x = a();
+          expect(x).toBe(b());
+          expect(x).toBeGreaterThanOrEqual(0);
+          expect(x).toBeLessThan(1);
+        }
+      }),
+    );
+  });
+
+  it('fills ten equal buckets uniformly (chi-squared, 9 dof, p > 0.001)', () => {
+    for (let k = 0; k < 20; k++) {
+      const rng = createSeededRandom(`chi-${k}`);
+      const n = 10_000;
+      const counts = new Array<number>(10).fill(0);
+      for (let i = 0; i < n; i++) {
+        const bucket = Math.floor(rng() * 10);
+        counts[bucket] = (counts[bucket] ?? 0) + 1;
+      }
+      const expected = n / 10;
+      const chi2 = counts.reduce((s, c) => s + (c - expected) ** 2 / expected, 0);
+      // 27.88 is the 0.999 quantile of the chi-squared distribution with 9 degrees of freedom
+      expect(chi2).toBeLessThan(27.88);
+    }
+  });
+});
+
+describe('template engine (property)', () => {
+  const engine = new TemplateEngine();
+  engine.registerMany(allTemplates);
+
+  it('every template generates a complete, deterministic instance for any seed', () => {
+    for (const template of allTemplates) {
+      fc.assert(
+        fc.property(fc.string({ minLength: 1, maxLength: 12 }), (seed) => {
+          const instance = engine.generate(template.id, seed);
+          expect(instance.statement.length).toBeGreaterThan(0);
+          expect(instance.solution.answer.length).toBeGreaterThan(0);
+          const text = [
+            instance.statement,
+            instance.solution.answer,
+            ...instance.solution.steps.map((step) => step.expression),
+            ...instance.hints,
+          ];
+          for (const fragment of text) {
+            expect(fragment).not.toContain('{{');
+            expect(fragment).not.toMatch(/\bNaN\b|\bundefined\b/);
+          }
+          expect(engine.generate(template.id, seed)).toEqual(instance);
+        }),
+        { numRuns: 40 },
+      );
     }
   });
 });

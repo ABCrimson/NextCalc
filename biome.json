@@ -1,5 +1,10 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.6.8/schema.json",
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
   "files": {
     "maxSize": 10485760,
     "ignoreUnknown": false,
@@ -110,6 +115,7 @@
         "apps/web/components/plots/**",
         "apps/web/components/math/**",
         "apps/web/components/calculator/eigen-panel.tsx",
+        "apps/web/components/calculator/eigen-math.ts",
         "apps/web/components/calculator/unit-converter.tsx",
         "apps/web/components/profile/level-utils.ts",
         "apps/web/lib/simulation/initial-conditions.ts",

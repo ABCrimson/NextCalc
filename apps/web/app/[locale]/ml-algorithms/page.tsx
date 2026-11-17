@@ -1,10 +1,5 @@
 'use client';
 
-import {
-  ALiBiPositionalBias,
-  initializeMultiHeadWeights,
-  maskedMultiHeadAttention,
-} from '@nextcalc/math-engine/algorithms';
 import { Brain, Eye, Zap } from 'lucide-react';
 import { m } from 'motion/react';
 import { useTranslations } from 'next-intl';
@@ -15,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { alibiCausalWeights, l2Normalize, ntXent, perturbView } from './ml-demos';
 
 /** OKLCH colormap for similarity values: deep purple (0) -> teal (0.5) -> bright green (1.0) */
 function similarityColor(value: number): string {
@@ -36,7 +32,6 @@ interface ContrastiveResult {
 
 interface AttentionResult {
   scores: number[][];
-  output: ReadonlyArray<ReadonlyArray<number>>;
 }
 
 function attentionColor(score: number): string {
@@ -63,113 +58,35 @@ export default function MLAlgorithmsPage() {
   const [attentionResult, setAttentionResult] = useState<AttentionResult | null>(null);
 
   // Generate random normalized embeddings (unit vectors for cosine similarity)
-  const generateEmbeddings = (batch: number, dim: number): number[][] => {
-    const embeddings: number[][] = [];
-    for (let i = 0; i < batch; i++) {
-      const embedding: number[] = [];
-      for (let j = 0; j < dim; j++) {
-        embedding.push((Math.random() - 0.5) * 2); // Range: -1 to 1
-      }
-      // L2-normalize so dot product == cosine similarity
-      const norm = Math.sqrt(embedding.reduce((sum, val) => sum + val * val, 0));
-      embeddings.push(embedding.map((val) => val / norm));
-    }
-    return embeddings;
-  };
+  const generateEmbeddings = (batch: number, dim: number): number[][] =>
+    Array.from({ length: batch }, () =>
+      l2Normalize(Array.from({ length: dim }, () => (Math.random() - 0.5) * 2)),
+    );
 
-  // ---------------------------------------------------------------------------
-  // SimCLR contrastive learning (NT-Xent loss)
-  //
-  // SimCLR source does not exist in the math-engine package, so the NT-Xent
-  // loss is computed here directly. The implementation is faithful to the
-  // original paper (Chen et al., 2020): cosine similarities between two sets
-  // of augmented embeddings, then the InfoNCE / NT-Xent objective.
-  // ---------------------------------------------------------------------------
+  // SimCLR NT-Xent loss (Chen et al., 2020): view 2 is a perturbed copy of view 1, the loss runs
+  // over the 2N x 2N similarity matrix with the diagonal excluded, via log-sum-exp (see ml-demos.ts).
   const runSimCLR = () => {
     try {
-      const embeddings1 = generateEmbeddings(batchSize, embeddingDim);
-      const embeddings2 = generateEmbeddings(batchSize, embeddingDim);
-
-      // Cosine similarity matrix (embeddings1 rows × embeddings2 cols)
-      // Since both sets are L2-normalized, dot product == cosine similarity.
-      const similarities: number[][] = [];
-      for (let i = 0; i < batchSize; i++) {
-        similarities[i] = [];
-        for (let j = 0; j < batchSize; j++) {
-          let sim = 0;
-          for (let k = 0; k < embeddingDim; k++) {
-            sim += (embeddings1[i]?.[k] ?? 0) * (embeddings2[j]?.[k] ?? 0);
-          }
-          similarities[i]![j] = sim;
-        }
-      }
-
-      // NT-Xent loss: -log[exp(sim(z_i, z_j)/τ) / Σ_k exp(sim(z_i, z_k)/τ)]
-      let loss = 0;
-      for (let i = 0; i < batchSize; i++) {
-        const positiveSim = (similarities[i]?.[i] ?? 0) / temperature;
-        let negativeSum = 0;
-        for (let j = 0; j < batchSize; j++) {
-          negativeSum += Math.exp((similarities[i]?.[j] ?? 0) / temperature);
-        }
-        loss -= Math.log(Math.exp(positiveSim) / negativeSum);
-      }
-      loss /= batchSize;
-
-      setContrastiveResult({ loss, similarities });
+      const view1 = generateEmbeddings(batchSize, embeddingDim);
+      const view2 = perturbView(view1, 0.6);
+      const { loss, crossSimilarities } = ntXent(view1, view2, temperature);
+      setContrastiveResult({ loss, similarities: crossSimilarities });
     } catch (error) {
       console.error('SimCLR error:', error);
     }
   };
 
-  // ---------------------------------------------------------------------------
-  // AliBI attention — uses the real ALiBiPositionalBias class from
-  // @nextcalc/math-engine/algorithms, plus maskedMultiHeadAttention.
-  //
-  // Model dimension must be divisible by numHeads; we pin modelDim to the
-  // smallest multiple of numHeads that is ≥ 16 so the constraint always holds.
-  // ---------------------------------------------------------------------------
+  // ALiBi attention (Press et al., 2022): the head slope is subtracted from the causal
+  // pre-softmax logits q_i . k_j / sqrt(d) before the softmax (see ml-demos.ts).
   const runAliBI = () => {
     try {
-      // Ensure modelDim is divisible by numHeads
-      const modelDim = Math.max(numHeads, Math.ceil(16 / numHeads) * numHeads);
-
-      const config = { modelDim, numHeads };
-      const weights = initializeMultiHeadWeights(config);
-
-      // Build a random input sequence (seqLength × modelDim)
-      const input: number[][] = Array.from({ length: seqLength }, () =>
-        Array.from({ length: modelDim }, () => Math.random()),
-      );
-
-      // Run causal masked multi-head attention
-      const mhaResult = maskedMultiHeadAttention(input, input, input, weights, config);
-
-      // Apply ALiBi positional bias to the first head's attention weights
-      const alibi = new ALiBiPositionalBias(numHeads);
-
-      // mhaResult.headWeights[h] is the (seqLength × seqLength) attention matrix
-      // for head h. We display head 0 with ALiBi bias applied for visualization.
-      const rawHead0Weights = mhaResult.headWeights[0];
-      if (!rawHead0Weights) {
-        return;
-      }
-
-      // ALiBi biases are additive to pre-softmax logits; here we apply them
-      // to the post-softmax weights for visualization (shows relative effect).
-      // ALiBiPositionalBias.applyBias accepts Matrix (ReadonlyArray<ReadonlyArray<number>>).
-      const biasedScores = alibi.applyBias(rawHead0Weights, 0 /* head index 0 */);
-
-      // Re-normalize rows to [0,1] range for display (min-max per row)
-      const scores: number[][] = biasedScores.map((row) => {
-        const min = Math.min(...row);
-        const max = Math.max(...row);
-        const range = max - min;
-        if (range === 0) return row.map(() => 0);
-        return row.map((v) => (v - min) / range);
-      });
-
-      setAttentionResult({ scores, output: mhaResult.output });
+      const headDim = Math.max(2, Math.ceil(16 / numHeads));
+      const randomRows = () =>
+        Array.from({ length: seqLength }, () =>
+          Array.from({ length: headDim }, () => Math.random() * 2 - 1),
+        );
+      const scores = alibiCausalWeights(randomRows(), randomRows(), 0, numHeads);
+      setAttentionResult({ scores });
     } catch (error) {
       console.error('AliBI error:', error);
     }
@@ -565,7 +482,7 @@ export default function MLAlgorithmsPage() {
                 <CardHeader>
                   <CardTitle className="text-pink-400">Attention Heatmap</CardTitle>
                   <CardDescription>
-                    ALiBi-biased causal attention scores (head 0, normalized)
+                    ALiBi-biased causal attention weights (head 0, softmax rows sum to 1)
                   </CardDescription>
                 </CardHeader>
                 <CardContent>

@@ -62,7 +62,8 @@
     "templatesDescription": "すぐに使える計算テンプレート",
     "worksheets": "マイワークシート",
     "worksheetsDescription": "保存済みワークシートの表示と管理",
-    "gpuLab": "GPU Lab"
+    "gpuLab": "GPU Lab",
+    "profileDescription": "レベル、進捗、アクティビティ"
   },
   "common": {
     "language": "言語",
@@ -92,7 +93,6 @@
     "all": "すべて",
     "none": "なし",
     "live": "ライブ",
-    "realTime": "リアルタイム",
     "comingSoon": "近日公開。",
     "goHome": "ホームに戻る",
     "goBack": "戻る",
@@ -174,7 +174,9 @@
     "mode": {
       "exact": "厳密",
       "approximate": "近似"
-    }
+    },
+    "liveExpression": "式: {expression}",
+    "latexExpression": "LaTeX 式: {expression}"
   },
   "profile": {
     "title": "プロフィール",
@@ -273,8 +275,6 @@
     "title": "コミュニティ",
     "subtitle": "アイデアを共有し、質問し、一緒に数学を探求しましょう",
     "discussions": "{count} 件のディスカッション",
-    "contributors": "{count} 人の貢献者",
-    "replies": "{count} 件の返信",
     "search": "ディスカッションを検索...",
     "newPost": "新規投稿",
     "noDiscussions": "ディスカッションが見つかりません",
@@ -337,7 +337,20 @@
       "complex": "複素数",
       "pde": "PDEソルバー",
       "practice": "練習問題"
-    }
+    },
+    "commentError": "コメントを投稿できませんでした。もう一度お試しください。",
+    "sortLabel": "ディスカッションを並べ替え",
+    "contributorsLoaded": "読み込み済みの投稿に {count, plural, other {# 人の貢献者}}",
+    "repliesLoaded": "読み込み済みの投稿に {count, plural, other {# 件の返信}}",
+    "postLoadError": "この投稿を読み込めませんでした",
+    "noContributorsYet": "投稿を始めると、ここにあなたの名前が表示されます。",
+    "upvoteAria": "高評価する ({count, plural, other {#件}})",
+    "removeUpvoteAria": "高評価を取り消す ({count, plural, other {#件}})",
+    "signInToUpvote": "高評価するにはサインインしてください",
+    "upvoteFailed": "高評価に失敗しました",
+    "postFormDemoMode": "フォーラムはデモモードで動作しています。データベースに接続されていないため、投稿を保存できません。",
+    "replyFailed": "返信を投稿できませんでした。もう一度お試しください。",
+    "deleteCommentFailed": "コメントを削除できませんでした。もう一度お試しください。"
   },
   "learn": {
     "title": "学習ハブ",
@@ -388,7 +401,23 @@
     "algorithmVisualizationsHint": "主要アルゴリズムのインタラクティブビジュアライゼーション",
     "videoLectures": "近日公開：ビデオ講義",
     "videoLecturesHint": "基本概念のステップバイステップビデオ解説",
-    "availableContent": "{topic} の利用可能なコンテンツ"
+    "availableContent": "{topic} の利用可能なコンテンツ",
+    "topicDescriptions": {
+      "calculus": "微分、積分、極限",
+      "algebra": "方程式、多項式、関数",
+      "linearAlgebra": "行列、ベクトル、変換",
+      "abstractAlgebra": "群、環、体",
+      "numberTheory": "素数、整除性、合同算術",
+      "topology": "空間、連続性、同相写像",
+      "analysis": "数列、級数、収束",
+      "differentialEquations": "常微分方程式、偏微分方程式とその解",
+      "probability": "確率変数、確率分布、ベイズの定理",
+      "statistics": "推定、仮説検定、統計的推論",
+      "discreteMath": "組合せ論、グラフ、再帰",
+      "geometry": "図形、角度、空間的推論",
+      "setTheory": "集合、濃度、関係",
+      "logic": "命題、量化子、証明"
+    }
   },
   "practice": {
     "title": "練習モード",
@@ -510,7 +539,18 @@
       "completed": "完了",
       "attempted": "挑戦済み",
       "unattempted": "未挑戦"
-    }
+    },
+    "solver": {
+      "notFound": "この問題が見つかりませんでした。",
+      "notAutoGraded": "この問題は自動採点されません。解答と自分の答えを比べてください。",
+      "submitFailed": "解答を確認できませんでした。もう一度お試しください。",
+      "notSaved": "解答は確認されましたが、学習進捗には保存されていません。",
+      "checking": "解答を確認しています…"
+    },
+    "pagination": "問題のページ",
+    "pageStatus": "{total} ページ中 {page} ページ目",
+    "linkCopied": "リンクをクリップボードにコピーしました。",
+    "linkCopyFailed": "リンクをコピーできませんでした。アドレスバーからコピーしてください。"
   },
   "worksheet": {
     "title": "ワークシート",
@@ -590,19 +630,25 @@
     "publish": "公開",
     "unpublish": "非公開にする",
     "published": "公開中",
-    "publishHint": "GPU Lab ギャラリーに公開するには、サインインしてワークシートの自動保存を待ってください。"
+    "publishHint": "GPU Lab ギャラリーに公開するには、サインインしてワークシートの自動保存を待ってください。",
+    "autosave": {
+      "saving": "保存中…",
+      "notSaved": "変更は保存されていません。",
+      "loadFailed": "このワークシートを読み込めませんでした。",
+      "invalid": "ワークシートのデータが無効か、大きすぎます。",
+      "signIn": "ワークシートを保存するにはサインインしてください。",
+      "notFound": "このワークシートはもう存在しません。",
+      "failed": "サーバーで保存できませんでした。次に編集したときに再試行します。",
+      "conflict": "このワークシートは別のタブまたはセッションで変更されました。残すバージョンを選んでください。",
+      "reload": "保存済みのバージョンを読み込む",
+      "overwrite": "自分の変更を残す",
+      "saveCopy": "自分の変更をコピーとして保存"
+    },
+    "importFailed": "このファイルをインポートできませんでした。NextCalc から JSON 形式でエクスポートしたワークシートを選んでください。"
   },
   "settings": {
     "title": "設定",
-    "subtitle": "プロフィール、外観、電卓のデフォルト値を管理します。",
-    "profile": "プロフィール",
-    "profileDescription": "NextCalc Pro でのあなたのアイデンティティ。現在はローカルに保存されています。",
-    "profileUsername": "ユーザー名",
-    "profileUsernamePlaceholder": "例：euler42",
-    "profileUsernameHint": "共有ワークシートやフォーラムであなたを識別するために使用されます。",
-    "profileDisplayName": "表示名",
-    "profileDisplayNamePlaceholder": "例：Leonhard Euler",
-    "profileDisplayNameHint": "コメントやナビゲーションバーに表示される名前です。",
+    "subtitle": "外観、電卓のデフォルト値、計算履歴を管理します。",
     "appearance": "外観",
     "appearanceDescription": "NextCalc Pro の外観を選択します。「システム」はOSの設定に従います。",
     "appearanceColorTheme": "カラーテーマ",
@@ -642,27 +688,17 @@
     "shortcutsSwitchCalc": "電卓タブに切替",
     "shortcutsSwitchSolver": "ソルバータブに切替",
     "shortcutsSwitchStats": "統計タブに切替",
-    "saveAll": "設定を保存",
-    "saveAutoHint": "プロフィールと電卓のデフォルト値は変更時に自動保存されます。このボタンですべての設定を確認できます。",
-    "saved": "設定を保存しました",
-    "saveFailed": "保存に失敗しました",
-    "username": "ユーザー名",
-    "usernameHint": "共有ワークシートやフォーラムであなたを識別するために使用されます。",
-    "displayName": "表示名",
-    "displayNameHint": "コメントやナビゲーションバーに表示される名前です。",
     "colorTheme": "カラーテーマ",
     "calculatorDefaults": "電卓のデフォルト値",
     "calculatorDefaultsDescription": "これらの値は毎回のセッションで電卓に事前設定されます。",
     "exportHistory": "履歴をJSONでエクスポート",
     "clearHistory": "履歴をクリア",
-    "confirmClear": "クリアを確認しますか？",
     "noHistory": "計算履歴が見つかりません。電卓を使い始めると履歴が作成されます。",
     "keyboardShortcuts": "キーボードショートカット",
     "keyboardShortcutsDescription": "すべてのグローバルキーバインドのクイックリファレンス。",
-    "settingsSaved": "設定を保存しました",
-    "failedToSave": "保存に失敗しました",
-    "autoSaveHint": "プロフィールと電卓のデフォルト値は変更時に自動保存されます。このボタンですべての設定を確認できます。",
-    "saveSettings": "設定を保存"
+    "clearHistoryDialogTitle": "計算履歴を消去しますか？",
+    "clearHistoryDialogDescription": "このデバイスに保存されているすべての計算が削除されます。この操作は元に戻せません。",
+    "clearHistoryCancel": "キャンセル"
   },
   "algorithms": {
     "title": "アルゴリズム",
@@ -683,8 +719,7 @@
     "heroDescription": "インタラクティブなビジュアライゼーションで最先端のアルゴリズムを探索しましょう。機械学習のトランスフォーマーから量子回路まで、実践的な実験を通じて複雑な概念を理解できます。",
     "allAlgorithms": "すべてのアルゴリズム",
     "filteredResults": "フィルター結果",
-    "algorithmCount": "{count} 件のアルゴリズムが見つかりました",
-    "algorithmCountPlural": "{count} 件のアルゴリズムが見つかりました",
+    "algorithmCount": "{count, plural, other {# 件のアルゴリズムが見つかりました}}",
     "noAlgorithmsFound": "アルゴリズムが見つかりません",
     "noAlgorithmsHint": "フィルターや検索クエリを調整してみてください",
     "clearAllFilters": "すべてのフィルターをクリア",
@@ -719,8 +754,7 @@
       "searchAriaLabel": "名前または説明でアルゴリズムを検索",
       "categories": "カテゴリ",
       "difficulty": "難易度",
-      "filtersActive": "{count} 件のフィルターが有効",
-      "filtersActivePlural": "{count} 件のフィルターが有効",
+      "filtersActive": "{count, plural, other {# 件のフィルターが有効}}",
       "searchingFor": "「{query}」を検索中"
     },
     "card": {
@@ -744,13 +778,17 @@
       "spaceComplexity": "空間計算量",
       "yearIntroduced": "発表年",
       "tags": "タグ",
-      "breadcrumbHome": "ホーム"
+      "breadcrumbHome": "ホーム",
+      "breadcrumbLabel": "パンくずリスト",
+      "linkCopied": "リンクをコピーしました",
+      "linkCopyFailed": "リンクをコピーできませんでした"
     },
     "astar": {
       "title": "A* 探索アルゴリズム",
       "description": "A*（Aスター）は、ヒューリスティックを使用して最適な経路を効率的に見つける情報探索アルゴリズムです。ダイクストラ法の利点（最適性の保証）と貪欲最良優先探索の利点（ヒューリスティックによる高速性）を組み合わせており、ゲームやロボティクスでの経路探索に最適です。",
       "breadcrumbCategory": "グラフ理論",
-      "breadcrumbCurrent": "A* 探索"
+      "breadcrumbCurrent": "A* 探索",
+      "pathFound": "経路が見つかりました: {moves} 手、コスト {cost}"
     },
     "dijkstra": {
       "title": "ダイクストラの最短経路アルゴリズム",
@@ -786,7 +824,8 @@
       "title": "メタ学習（MAML）",
       "description": "モデル非依存メタ学習（MAML）は、最小限のデータで新しいタスクに素早く適応できるようにモデルを訓練します。特定のタスクを学習する代わりに、MAMLは素早く微調整できる初期化を学習します。",
       "breadcrumbCategory": "機械学習",
-      "breadcrumbCurrent": "メタ学習"
+      "breadcrumbCurrent": "メタ学習",
+      "outerLoopStep": "3. 外側ループ: θ = θ − β∇θ (1/N) Σ L(Tᵢ, θ'ᵢ)"
     },
     "zkp": {
       "title": "ゼロ知識証明",
@@ -799,7 +838,10 @@
       "interactiveProtocols": "インタラクティブプロトコル",
       "gpuAcceleration": "GPUアクセラレーション",
       "webgpuPrimary": "WebGPU コンピュート（プライマリ）",
-      "cpuFallback": "CPU フォールバック（TypeScript）"
+      "cpuFallback": "CPU フォールバック（TypeScript）",
+      "gpuMismatch": "{count, plural, other {#}} ラウンドで GPU の結果が CPU と一致しませんでした。CPU の判定を表示し、高速化率は表示しません。",
+      "gpuKernelNoteTitle": "GPU カーネルの仕組み:",
+      "gpuKernelNote": "各ワークグループ呼び出しは WGSL の二乗乗算法で g^s mod p と t·y^c mod p を独立に計算し、シフト加算による mulmod ですべての中間値を 2^32 未満に保ちます。{count, plural, other {# 個}}のラウンドはすべて GPU 上で同時に実行され、CPU はそれらを順番に評価して GPU の判定をすべて再確認します。このデモでは見やすさのため 32 ビットに収まる小さな素数を使用しています。実運用のシステムでは 2048 ビット以上の演算が必要です(例: Barretenberg / Halo2)。"
     },
     "landing": {
       "transformers": {
@@ -850,6 +892,35 @@
         "title": "MLアルゴリズム",
         "description": "ニューラルネットワーク、決定木、クラスタリングを含む機械学習アルゴリズムのインタラクティブビジュアライゼーション。"
       }
+    },
+    "graphView": {
+      "canvasLabel": "インタラクティブなグラフ表示",
+      "zoomIn": "拡大",
+      "zoomOut": "縮小",
+      "resetView": "表示をリセット",
+      "hint": "ドラッグでノードを移動 • クリックで選択",
+      "nodeListLabel": "グラフのノード",
+      "nodeItem": "ノード {label} を選択、{state}",
+      "nodeItemDistance": "ノード {label} を選択、{state}、距離 {distance}",
+      "state": {
+        "unvisited": "未訪問",
+        "current": "現在",
+        "visited": "訪問済み",
+        "path": "経路上",
+        "start": "開始",
+        "end": "終了"
+      }
+    },
+    "pageRankGraph": {
+      "canvasLabel": "PageRank グラフ：ドラッグで移動、スクロールでズーム",
+      "nodeLabel": "{label}、ランク {rank}"
+    },
+    "pageRankExplorer": {
+      "removeNode": "ノード {label} を削除",
+      "recompute": "ランクを再計算"
+    },
+    "zkpDemo": {
+      "toggleSecret": "シークレットの表示と非表示を切り替え"
     }
   },
   "symbolic": {
@@ -1466,7 +1537,6 @@
       "editBound": "{label}を編集(現在 {value})",
       "editBoundTitle": "クリックして{label}を編集",
       "sliderAria": "パラメータ {name}、現在の値 {value}、範囲 {min}〜{max}",
-      "valueAria": "{name} は {value}",
       "panelLabel": "パラメータスライダー",
       "detected": "{count, plural, other {# 個のパラメータを検出}}"
     },
@@ -1537,6 +1607,19 @@
       "presetsLabel": "関係式のプリセット",
       "plotTitle": "2D関係式プロット",
       "plotDescription": "陰関数曲線と塗りつぶされた不等式領域。ドラッグでパン、スクロールでズーム。"
+    },
+    "canvasHint": {
+      "cartesian": "ドラッグで移動 | スクロールでズーム | R でリセット",
+      "polar": "スクロールでズーム"
+    },
+    "axisSummary": {
+      "cartesian": "x は {xMin} から {xMax}、y は {yMin} から {yMax}",
+      "polar": "極座標プロット、半径は {rMin} から {rMax}"
+    },
+    "surfaceEditor": {
+      "unknownVariables": "不明な変数: {names}。x と y のみを使用してください。",
+      "parseError": "無効な方程式: {detail}",
+      "available": "使用可能: x, y, sin, cos, tan, sqrt, exp, log, ln, abs, ^（累乗）, pi, e"
     }
   },
   "chaos": {
@@ -1600,7 +1683,101 @@
     "extinction": "絶滅",
     "stableFixedPoint": "安定固定点",
     "periodDoubling": "周期倍化",
-    "chaosRegime": "カオス"
+    "chaosRegime": "カオス",
+    "bifurcationRenderer": {
+      "maps": {
+        "logistic": "ロジスティック写像",
+        "sine": "サイン写像",
+        "tent": "テント写像",
+        "cubic": "3次写像",
+        "gauss": "ガウス写像",
+        "circle": "円写像"
+      },
+      "presets": {
+        "names": {
+          "logisticClassic": "ロジスティック写像(標準)",
+          "logisticFull": "ロジスティック写像(全範囲)",
+          "periodDoubling": "周期倍加カスケード",
+          "onsetOfChaos": "カオスの開始",
+          "bandMerging": "バンド融合領域",
+          "sine": "サイン写像",
+          "cubic": "3次写像",
+          "tent": "テント写像",
+          "gauss": "ガウス反復写像",
+          "circle": "円写像"
+        },
+        "button": "プリセット",
+        "selectLabel": "分岐プリセットを選択",
+        "listLabel": "分岐プリセット",
+        "range": "r: [{rMin}, {rMax}]"
+      },
+      "axis": {
+        "rLogistic": "成長率 (r)",
+        "xLogistic": "個体数 (x)",
+        "rGeneric": "パラメータ (r)",
+        "xGeneric": "状態 (x)",
+        "rGauss": "パラメータ (β)",
+        "rCircle": "パラメータ (Ω)"
+      },
+      "canvas": {
+        "title": "分岐 — {map}",
+        "badge": "{points}点 · {ms}ms"
+      },
+      "aria": {
+        "diagramGpu": "分岐図({map})、データ点 {points} 個。WebGPU の計算高速化で描画しています。",
+        "diagramCpu": "分岐図({map})、データ点 {points} 個。CPU で描画しています。"
+      },
+      "status": {
+        "computing": "GPUで計算中…",
+        "done": "WebGPU {ms}ms",
+        "doneNoTime": "WebGPU",
+        "unavailable": "CPUフォールバック",
+        "ready": "WebGPU 準備完了",
+        "cpuMode": "CPUモード",
+        "backendLabel": "レンダリングバックエンド: {status}"
+      },
+      "controls": {
+        "toggleLabel": "パラメータ操作の表示を切り替え",
+        "hide": "操作を隠す",
+        "show": "写像の設定",
+        "regionLabel": "分岐図の設定",
+        "heading": "図のパラメータ",
+        "mapFunction": "写像関数",
+        "rMin": "r 最小",
+        "rMax": "r 最大",
+        "x0": "初期条件 x₀(0 < x₀ < 1)",
+        "hint": "Enter キーを押すか入力欄の外をクリックすると適用されます。写像を変更すると範囲が既定値に戻ります。"
+      },
+      "gpuDetail": {
+        "compute": "GPU計算: {ms}ms",
+        "points": "アトラクタ点 {points} 個"
+      },
+      "loading": {
+        "title": "WebGPU 計算を実行中…",
+        "detail": "{steps} 個の r 値を並列計算"
+      },
+      "zoom": {
+        "group": "ズーム操作",
+        "in": "拡大",
+        "out": "縮小",
+        "level": "ズーム {level}倍",
+        "badge": "{level}倍"
+      },
+      "tooltip": {
+        "r": "r = {value}",
+        "x": "x = {value}"
+      },
+      "reset": {
+        "label": "表示をリセット",
+        "text": "リセット"
+      },
+      "info": {
+        "points": "{points}点",
+        "zoomHint": "スクロール/ピンチでズーム",
+        "panHint": "ドラッグで移動",
+        "draw": "描画 {ms}ms"
+      }
+    }
   },
   "fourier": {
     "title": "フーリエ解析",
@@ -1622,7 +1799,7 @@
     "algorithmComparison": "アルゴリズム比較",
     "performance": "パフォーマンス",
     "duration": "所要時間：{ms}ms",
-    "subtitle": "GPUアクセラレーション付き時間-周波数領域解析とインタラクティブビジュアライゼーション",
+    "subtitle": "インタラクティブな可視化による時間領域・周波数領域の解析",
     "signalGenerator": "信号生成器",
     "signalGeneratorDesc": "時間領域の信号を設定・生成",
     "higherValues": "値が大きいほど周波数分解能が向上",
@@ -1704,7 +1881,33 @@
       "stagHunt": "鹿狩りゲーム",
       "matchingPennies": "マッチングペニー",
       "hawkDove": "タカ・ハト"
-    }
+    },
+    "strategy": {
+      "cooperate": "協力",
+      "defect": "裏切り",
+      "opera": "オペラ",
+      "football": "フットボール",
+      "straight": "直進（タカ）",
+      "swerve": "回避（ハト）",
+      "stag": "シカ",
+      "hare": "ウサギ",
+      "heads": "表",
+      "tails": "裏",
+      "hawk": "タカ",
+      "dove": "ハト",
+      "optionA": "選択肢 A",
+      "optionB": "選択肢 B",
+      "volunteer": "志願する",
+      "freeRide": "ただ乗り",
+      "rock": "グー",
+      "paper": "パー",
+      "scissors": "チョキ",
+      "strategyA": "戦略 A",
+      "strategyB": "戦略 B",
+      "strategyC": "戦略 C"
+    },
+    "mixedEquilibrium": "混合戦略均衡",
+    "expectedPayoff": "期待利得: {value}"
   },
   "pde": {
     "title": "PDEソルバー",
@@ -1779,7 +1982,9 @@
       "isosurface": "等値面",
       "sliceView": "スライスビュー",
       "pointCloud": "点群"
-    }
+    },
+    "effectiveR": "拡散数 r = α·Δt/Δx² = フレームあたり {r}（安定なサブステップ {substeps, plural, other {#}} 回）",
+    "effectiveCfl": "クーラン数 c·Δt/Δx = {cfl}（0.707 まで安定）"
   },
   "ml": {
     "title": "最新MLアルゴリズム",
@@ -1803,7 +2008,9 @@
   "graphs": {
     "title": "グラフアルゴリズム",
     "subtitle": "ステップバイステップアニメーション付きインタラクティブグラフアルゴリズムビジュアライゼーション",
-    "aboutTitle": "グラフアルゴリズムについて"
+    "aboutTitle": "グラフアルゴリズムについて",
+    "negativeWeightUnsupported": "{algorithm} には非負の辺の重みが必要です。負の重みを変更するか、ベルマン–フォード法を使用してください。",
+    "negativeUndirectedEdge": "{algorithm} は負の重みを持つ無向辺を扱えません。負閉路となり、最短経路が定義されないためです。辺を有向にするか、重みを非負にしてください。"
   },
   "error": {
     "title": "エラーが発生しました",
@@ -1842,9 +2049,6 @@
     "redirecting": "リダイレクト中...",
     "noAccountRequired": "基本的な使用にはアカウント不要です",
     "continueWithout": "ログインせずに続行",
-    "legalPrefix": "ログインすることで、以下に同意したものとみなされます",
-    "termsOfService": "利用規約",
-    "privacyPolicy": "プライバシーポリシー",
     "goHome": "NextCalc Pro - ホームページへ",
     "signInLabel": "NextCalc Pro にログイン",
     "signInOptions": "ログインオプション",
@@ -1859,7 +2063,9 @@
       "EmailSignin": "ログインメールの送信に失敗しました。もう一度お試しください。",
       "CredentialsSignin": "認証情報が無効です。確認してもう一度お試しください。",
       "SessionRequired": "このページにアクセスするにはログインが必要です。",
-      "Default": "予期しないエラーが発生しました。もう一度お試しください。"
+      "Default": "予期しないエラーが発生しました。もう一度お試しください。",
+      "redirectTimeout": "サインインに時間がかかっています。OAuth プロバイダーが設定されているか確認して、もう一度お試しください。",
+      "redirectFailed": "サインイン処理を開始できませんでした。しばらくしてからもう一度お試しください。"
     }
   },
   "numberTheory": {
@@ -1869,12 +2075,24 @@
   },
   "offline": {
     "title": "オフラインです",
-    "description": "インターネット接続を確認してもう一度お試しください。一部のページはキャッシュから引き続き利用できる場合があります：",
-    "cachedPages": "キャッシュ済みページ"
+    "description": "インターネット接続を確認して、もう一度お試しください。以前に開いたページはキャッシュから表示できる場合があります。",
+    "cachedPages": "キャッシュ済みのページ",
+    "noCachedPages": "このデバイスにはまだ保存されたページがありません。オンライン中に開いたページはオフラインでも利用できるようになります。",
+    "noConnection": "接続なし"
   },
   "pwa": {
     "install": "アプリをインストール",
-    "installPrompt": "NextCalc Pro をインストールしてオフラインアクセス"
+    "installPrompt": "NextCalc Pro をインストールしてオフラインアクセス",
+    "installTitle": "NextCalc Pro をインストール",
+    "installDescription": "すばやくアクセスでき、オフラインでも使えます",
+    "dismissLabel": "インストールの案内を閉じる",
+    "dismissTitle": "閉じる (Esc)",
+    "installAriaLabel": "NextCalc Pro をアプリとしてインストール",
+    "installing": "インストール中...",
+    "installingAnnouncement": "NextCalc Pro をインストールしています...",
+    "benefitOffline": "オフラインで動作",
+    "benefitFast": "高速で軽量",
+    "benefitHome": "ホーム画面から起動"
   },
   "accessibility": {
     "mainNavigation": "メインナビゲーション",
@@ -1914,10 +2132,8 @@
     "cancel": "キャンセル",
     "cellCount": "{count, plural, one {# セル} other {# セル}}",
     "views": "閲覧",
-    "justNow": "たった今",
-    "minutesAgo": "{count, plural, one {# 分前} other {# 分前}}",
-    "hoursAgo": "{count, plural, one {# 時間前} other {# 時間前}}",
-    "daysAgo": "{count, plural, one {# 日前} other {# 日前}}"
+    "sortBy": "並べ替え",
+    "deleteFailed": "ワークシートを削除できませんでした。もう一度お試しください。"
   },
   "home": {
     "hero": {
@@ -1966,5 +2182,65 @@
     "inconclusive": "検証できませんでした — より簡単な形式を試してください。",
     "verifiedSymbolically": "記号的に検証済み",
     "verifiedNumerically": "数値的に検証済み"
+  },
+  "commandPalette": {
+    "trigger": "コマンドパレットを開く (Ctrl+K)",
+    "triggerLabel": "検索...",
+    "title": "コマンドパレット",
+    "description": "ページ、電卓の操作、最近の計算を検索",
+    "placeholder": "ページ・操作・最近の項目を検索…",
+    "empty": "結果が見つかりません。",
+    "groups": {
+      "pages": "ページ",
+      "actions": "操作",
+      "recent": "最近"
+    },
+    "actions": {
+      "clear": "電卓をクリア",
+      "clearDescription": "現在の式と結果をリセット",
+      "modeExact": "厳密モードに切り替え",
+      "modeExactDescription": "結果を厳密な記号形式で計算",
+      "modeApproximate": "近似モードに切り替え",
+      "modeApproximateDescription": "結果を小数の近似値で計算"
+    },
+    "pages": {
+      "gpuLabDescription": "共有されたGPUシミュレーションの公開ギャラリー",
+      "learn": "学ぶ",
+      "learnDescription": "インタラクティブな数学学習",
+      "practice": "練習",
+      "practiceDescription": "数学の問題を練習",
+      "problems": "問題",
+      "problemsDescription": "問題セットを閲覧"
+    }
+  },
+  "eigenPanel": {
+    "complexNotice": "この行列は共役複素数の固有値を持ちます。その固有ベクトルは複素数のため、実数の固有値に対する固有ベクトルのみを表示します。A は実数の範囲では対角化できません。",
+    "invalidCell": "{row} 行 {col} 列の値は数値ではありません。"
+  },
+  "topicTag": {
+    "removeTag": "タグ「{label}」を削除",
+    "groupLabel": "トピックタグ",
+    "labels": {
+      "calculus": "微分積分学",
+      "algebra": "代数学",
+      "geometry": "幾何学",
+      "topology": "位相幾何学",
+      "number-theory": "数論",
+      "combinatorics": "組合せ論",
+      "linear-algebra": "線形代数学",
+      "differential-equations": "微分方程式",
+      "complex-analysis": "複素解析",
+      "probability": "確率論",
+      "statistics": "統計学",
+      "logic": "論理学",
+      "set-theory": "集合論",
+      "graph-theory": "グラフ理論"
+    }
+  },
+  "theme": {
+    "light": "ライト",
+    "dark": "ダーク",
+    "current": "現在のテーマ: {theme}。Alt+T でテーマを切り替えます。",
+    "switchTo": "{theme}テーマに切り替え (Alt+T)"
   }
 }

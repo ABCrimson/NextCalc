@@ -65,7 +65,7 @@ describe('Group Theory — groups.ts', () => {
 
   describe('verifyGroupAxioms', () => {
     it('confirms Z_4 satisfies all group axioms', () => {
-      const result = verifyGroupAxioms(
+      const result = verifyGroupAxioms<number>(
         [0, 1, 2, 3],
         (a, b) => (a + b) % 4,
         0,
@@ -82,7 +82,7 @@ describe('Group Theory — groups.ts', () => {
 
     it('rejects a non-closed set', () => {
       // {0, 1} under addition mod 4 is not closed (1+1=2 not in set)
-      const result = verifyGroupAxioms(
+      const result = verifyGroupAxioms<number>(
         [0, 1],
         (a, b) => (a + b) % 4,
         0,
@@ -96,7 +96,7 @@ describe('Group Theory — groups.ts', () => {
 
     it('rejects a set with an incorrect identity', () => {
       // Claim 1 is identity of Z_3 — fails
-      const result = verifyGroupAxioms(
+      const result = verifyGroupAxioms<number>(
         [0, 1, 2],
         (a, b) => (a + b) % 3,
         1,
@@ -109,7 +109,7 @@ describe('Group Theory — groups.ts', () => {
 
     it('rejects a set whose inverse function is wrong', () => {
       // Inverse always returns 0, which is wrong for nonzero elements
-      const result = verifyGroupAxioms(
+      const result = verifyGroupAxioms<number>(
         [0, 1, 2, 3],
         (a, b) => (a + b) % 4,
         0,
@@ -993,7 +993,7 @@ describe('Field Theory — fields.ts', () => {
 
   describe('verifyFieldAxioms', () => {
     it('confirms F_5 satisfies field axioms', () => {
-      const result = verifyFieldAxioms(
+      const result = verifyFieldAxioms<number>(
         [0, 1, 2, 3, 4],
         (a, b) => (a + b) % 5,
         (a, b) => (a * b) % 5,
@@ -1010,7 +1010,7 @@ describe('Field Theory — fields.ts', () => {
     });
 
     it('confirms F_7 satisfies field axioms', () => {
-      const result = verifyFieldAxioms(
+      const result = verifyFieldAxioms<number>(
         [0, 1, 2, 3, 4, 5, 6],
         (a, b) => (a + b) % 7,
         (a, b) => (a * b) % 7,
@@ -1024,7 +1024,7 @@ describe('Field Theory — fields.ts', () => {
     });
 
     it('rejects Z_4 as a field (no inverse for 2)', () => {
-      const result = verifyFieldAxioms(
+      const result = verifyFieldAxioms<number>(
         [0, 1, 2, 3],
         (a, b) => (a + b) % 4,
         (a, b) => (a * b) % 4,
@@ -1366,18 +1366,15 @@ describe('Field Theory — fields.ts', () => {
   // ── Roots in finite fields ────────────────────────────────────────────
 
   describe('findRootsFiniteField', () => {
-    // NOTE: findRootsFiniteField uses evaluatePolynomial with real (not modular)
-    // arithmetic, then checks if the absolute value is near zero. This means it
-    // only finds roots where the *real* polynomial evaluation is ≈ 0, not
-    // p(x) mod p ≡ 0. Tests below align with that behavior.
+    // findRootsFiniteField evaluates p(x) mod p for every x in {0, ..., p-1}
+    // and returns the elements where p(x) ≡ 0 (mod p), in ascending order.
 
-    it('finds roots of x^2 - 1 in F_5 → real roots {1}', () => {
+    it('finds roots of x^2 - 1 in F_5 → {1, 4}', () => {
       const f5 = createFiniteField(5);
-      // evaluatePolynomial([-1, 0, 1], x) = x^2 - 1 in R
-      // x=1: 0 (root), x=4: 15 (not near 0 in R)
+      // x^2 - 1 = (x - 1)(x + 1) and -1 ≡ 4 (mod 5); 4^2 - 1 = 15 ≡ 0 (mod 5)
       const roots = findRootsFiniteField([-1, 0, 1], f5);
 
-      expect([...roots]).toContain(1);
+      expect(roots).toEqual([1, 4]);
     });
 
     it('x has root 0 in F_7', () => {
@@ -1387,7 +1384,7 @@ describe('Field Theory — fields.ts', () => {
       expect(roots).toEqual([0]);
     });
 
-    it('finds the real root of x - 3 in F_5', () => {
+    it('finds the root of x - 3 in F_5', () => {
       const f5 = createFiniteField(5);
       // p(x) = x - 3;  p(3) = 0
       const roots = findRootsFiniteField([-3, 1], f5);
@@ -1395,13 +1392,12 @@ describe('Field Theory — fields.ts', () => {
       expect(roots).toEqual([3]);
     });
 
-    it('finds real-arithmetic roots of x^2 - 4 in F_7', () => {
+    it('finds roots of x^2 - 4 in F_7 → {2, 5}', () => {
       const f7 = createFiniteField(7);
-      // p(x) = x^2 - 4;  p(2) = 0, p(-2) not in {0..6}
-      // But elements are 0..6 so p(2) = 0 is found
+      // x^2 - 4 = (x - 2)(x + 2) and -2 ≡ 5 (mod 7); 5^2 - 4 = 21 ≡ 0 (mod 7)
       const roots = findRootsFiniteField([-4, 0, 1], f7);
 
-      expect(roots).toContain(2);
+      expect(roots).toEqual([2, 5]);
     });
   });
 
@@ -1426,29 +1422,29 @@ describe('Field Theory — fields.ts', () => {
   // ── isSplittingField ──────────────────────────────────────────────────
 
   describe('isSplittingField', () => {
-    // NOTE: isSplittingField uses findRootsFiniteField which evaluates in R,
-    // not modular arithmetic. Only real-valued roots near zero are detected.
+    // isSplittingField reduces the coefficients mod p and counts roots in F_p with
+    // multiplicity (repeated division by x - r mod p); the polynomial splits when
+    // that count equals its degree.
 
     it('F_5 is a splitting field for x - 3 (linear, one root)', () => {
       const f5 = createFiniteField(5);
 
-      // x - 3 has degree 1, root at 3. findRootsFiniteField finds p(3)=0 in R.
+      // x - 3 has degree 1 and its root 3 lies in F_5.
       expect(isSplittingField([-3, 1], f5)).toBe(true);
     });
 
-    it('F_7 is NOT a splitting field for x^2 + 1 (no real roots in 0..6)', () => {
+    it('F_7 is NOT a splitting field for x^2 + 1 (-1 is not a square mod 7)', () => {
       const f7 = createFiniteField(7);
 
-      // x^2 + 1 evaluates to 1,2,5,10,17,26,37 for x=0..6 in R — none near 0
+      // The squares mod 7 are {0, 1, 2, 4}; -1 ≡ 6 is not among them, so x^2 + 1 has no root
       expect(isSplittingField([1, 0, 1], f7)).toBe(false);
     });
 
-    it('F_5 is NOT a splitting field for x^2 - 1 (only 1 real root found, need 2)', () => {
+    it('F_5 is a splitting field for x^2 - 1 (roots 1 and 4)', () => {
       const f5 = createFiniteField(5);
 
-      // x^2-1 in R: root at x=1 (found) but x=4 gives 15 (not near 0)
-      // So only 1 root found, degree is 2 => not splitting
-      expect(isSplittingField([-1, 0, 1], f5)).toBe(false);
+      // x^2 - 1 ≡ (x - 1)(x - 4) (mod 5): two roots for degree 2, so it splits
+      expect(isSplittingField([-1, 0, 1], f5)).toBe(true);
     });
   });
 

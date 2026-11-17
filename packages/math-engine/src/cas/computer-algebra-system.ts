@@ -38,10 +38,13 @@ import {
   createConstantNode,
   createFunctionNode,
   createOperatorNode,
+  createRelationalNode,
   createSymbolNode,
+  createUnaryOperatorNode,
   isConstantNode,
   isFunctionNode,
   isOperatorNode,
+  isRelationalNode,
   isSymbolNode,
   isUnaryOperatorNode,
 } from '../parser/ast';
@@ -223,17 +226,11 @@ export class ComputerAlgebraSystem {
     const wildcards = new Set<string>();
 
     const traverse = (n: ExpressionNode): void => {
-      if (isSymbolNode(n)) {
-        // Capital letters are wildcards
-        if (n.name.length === 1 && n.name >= 'A' && n.name <= 'Z') {
-          wildcards.add(n.name);
-        }
-      } else if (isOperatorNode(n)) {
-        traverse(n.args[0]);
-        traverse(n.args[1]);
-      } else if (isFunctionNode(n)) {
-        n.args.forEach(traverse);
+      // Capital letters are wildcards
+      if (isSymbolNode(n) && n.name.length === 1 && n.name >= 'A' && n.name <= 'Z') {
+        wildcards.add(n.name);
       }
+      childNodes(n).forEach(traverse);
     };
 
     traverse(node);
@@ -338,6 +335,14 @@ export class ComputerAlgebraSystem {
         return false;
       }
 
+      // Unary operators and relations match operator and operands in order
+      if (
+        (isUnaryOperatorNode(p) && isUnaryOperatorNode(e)) ||
+        (isRelationalNode(p) && isRelationalNode(e))
+      ) {
+        return p.op === e.op && p.args.every((arg, i) => matchNode(arg, e.args[i]!));
+      }
+
       // Functions must match
       if (isFunctionNode(p) && isFunctionNode(e)) {
         if (p.fn !== e.fn || p.args.length !== e.args.length) return false;
@@ -377,11 +382,15 @@ export class ComputerAlgebraSystem {
       return a.name === b.name;
     }
 
-    if (isOperatorNode(a) && isOperatorNode(b)) {
+    if (
+      (isOperatorNode(a) && isOperatorNode(b)) ||
+      (isUnaryOperatorNode(a) && isUnaryOperatorNode(b)) ||
+      (isRelationalNode(a) && isRelationalNode(b))
+    ) {
       return (
         a.op === b.op &&
-        this.expressionEquals(a.args[0], b.args[0]) &&
-        this.expressionEquals(a.args[1], b.args[1])
+        a.args.length === b.args.length &&
+        a.args.every((arg, i) => this.expressionEquals(arg, b.args[i]!))
       );
     }
 
@@ -484,28 +493,11 @@ export class ComputerAlgebraSystem {
    * no top-level rule matches.
    */
   private _simplifyChildren(node: ExpressionNode): ExpressionNode {
-    if (isOperatorNode(node)) {
-      const left = this.applyOneRule(node.args[0]);
-      const right = this.applyOneRule(node.args[1]);
-      if (this.expressionEquals(left, node.args[0]) && this.expressionEquals(right, node.args[1])) {
-        return node;
-      }
-      return createOperatorNode(node.op, node.fn, [left, right] as const);
-    }
-
-    if (isFunctionNode(node)) {
-      let anyChanged = false;
-      const newArgs = node.args.map((arg) => {
-        const simplified = this.applyOneRule(arg);
-        if (!this.expressionEquals(simplified, arg)) {
-          anyChanged = true;
-        }
-        return simplified;
-      });
-      return anyChanged ? createFunctionNode(node.fn, newArgs) : node;
-    }
-
-    return node;
+    const args = childNodes(node);
+    const simplified = args.map((arg) => this.applyOneRule(arg));
+    return simplified.every((arg, i) => this.expressionEquals(arg, args[i]!))
+      ? node
+      : withChildNodes(node, simplified);
   }
 
   /**
@@ -698,31 +690,159 @@ export class ComputerAlgebraSystem {
   }
 
   /**
-   * Factor polynomial expression
+   * Factor a polynomial with integer coefficients over the rationals' linear factors.
+   *
+   * The result is `c * x^k * (q1*x - p1)^m1 * … * R(x)`, where `c` is the signed content
+   * (omitted when 1), `x^k` collects the zero roots, each `(q*x - p)` is a rational root `p/q`
+   * in lowest terms with its multiplicity, and `R` is the remaining cofactor with no rational
+   * roots (kept unfactored). The product always equals the input polynomial. Expressions that
+   * are not polynomials in `variable`, have non-integer coefficients, or have no factor to pull
+   * out are returned unchanged.
    */
   factor(expr: string | ExpressionNode, variable = 'x'): ExpressionNode {
     const node = typeof expr === 'string' ? parse(expr) : expr;
     const poly = this.expressionToPolynomial(node, variable);
+    if (!poly || poly.degree < 1) return node;
 
-    if (!poly) return node;
+    const coefficients = poly.coefficients.map((c) => Math.round(c));
+    if (
+      !coefficients.every(
+        (c, i) => Number.isSafeInteger(c) && Math.abs(c - (poly.coefficients[i] ?? 0)) < 1e-9,
+      )
+    ) {
+      return node;
+    }
+    this.trimTrailingZeros(coefficients);
 
-    // Try to find rational roots using rational root theorem
-    const roots = this.findRationalRoots(poly);
+    // Signed content: gcd of the coefficients, carrying the sign of the leading coefficient.
+    const leading = coefficients[coefficients.length - 1] ?? 1;
+    const content = Math.sign(leading) * coefficients.reduce((g, c) => this.gcdInt(g, c), 0);
+    let remaining = coefficients.map((c) => c / content);
 
-    if (roots.length === 0) return node;
-
-    // Build factored form
-    let result: ExpressionNode = createConstantNode(1);
-
-    for (const root of roots) {
-      const factor = createOperatorNode('-', 'subtract', [
-        createSymbolNode(variable),
-        createConstantNode(root),
-      ] as const);
-      result = createOperatorNode('*', 'multiply', [result, factor] as const);
+    // Zero roots: x^k for the k vanishing low-order coefficients.
+    let zeroMultiplicity = 0;
+    while (remaining.length > 1 && remaining[0] === 0) {
+      remaining = remaining.slice(1);
+      zeroMultiplicity++;
     }
 
-    return result;
+    // Rational roots p/q (lowest terms, q > 0), each divided out as often as it divides.
+    const linearFactors: Array<{ p: number; q: number; multiplicity: number }> = [];
+    for (const { p, q } of this.rationalRootCandidates(remaining)) {
+      let multiplicity = 0;
+      while (remaining.length > 1) {
+        const quotient = this.divideByLinear(remaining, p, q);
+        if (!quotient) break;
+        remaining = quotient;
+        multiplicity++;
+      }
+      if (multiplicity > 0) linearFactors.push({ p, q, multiplicity });
+    }
+
+    if (content === 1 && zeroMultiplicity === 0 && linearFactors.length === 0) return node;
+
+    const x = createSymbolNode(variable);
+    const factors: ExpressionNode[] = [];
+    if (zeroMultiplicity > 0) factors.push(this.power(x, zeroMultiplicity));
+    for (const { p, q, multiplicity } of linearFactors.sort((a, b) => a.p / a.q - b.p / b.q)) {
+      const term = q === 1 ? x : createOperatorNode('*', 'multiply', [createConstantNode(q), x]);
+      const linear =
+        p >= 0
+          ? createOperatorNode('-', 'subtract', [term, createConstantNode(p)])
+          : createOperatorNode('+', 'add', [term, createConstantNode(-p)]);
+      factors.push(this.power(linear, multiplicity));
+    }
+    if (remaining.length > 1) factors.push(this.integerPolynomialToNode(remaining, variable));
+    // A constant cofactor other than 1 cannot remain: the content was divided out first.
+
+    let result: ExpressionNode | null = content === 1 ? null : createConstantNode(content);
+    for (const factor of factors) {
+      result = result ? createOperatorNode('*', 'multiply', [result, factor]) : factor;
+    }
+    return result ?? createConstantNode(content);
+  }
+
+  /** `base^n`, or `base` itself when n is 1. */
+  private power(base: ExpressionNode, n: number): ExpressionNode {
+    return n === 1 ? base : createOperatorNode('^', 'pow', [base, createConstantNode(n)]);
+  }
+
+  /** Greatest common divisor of two integers (non-negative result). */
+  private gcdInt(a: number, b: number): number {
+    let x = Math.abs(a);
+    let y = Math.abs(b);
+    while (y !== 0) [x, y] = [y, x % y];
+    return x;
+  }
+
+  /**
+   * Rational root theorem candidates p/q for an integer polynomial with a non-zero constant
+   * term (ascending coefficients): p divides the constant term, q divides the leading
+   * coefficient, gcd(p, q) = 1, q > 0. Each value appears once.
+   */
+  private rationalRootCandidates(
+    coefficients: ReadonlyArray<number>,
+  ): Array<{ p: number; q: number }> {
+    const constant = coefficients[0] ?? 0;
+    const leading = coefficients[coefficients.length - 1] ?? 0;
+    if (coefficients.length < 2 || constant === 0 || leading === 0) return [];
+
+    const candidates: Array<{ p: number; q: number }> = [];
+    for (const p of this.getFactors(Math.abs(constant))) {
+      for (const q of this.getFactors(Math.abs(leading))) {
+        if (this.gcdInt(p, q) !== 1) continue;
+        candidates.push({ p, q }, { p: -p, q });
+      }
+    }
+    return candidates;
+  }
+
+  /**
+   * Exact division of an integer polynomial (ascending coefficients) by `q*x - p`.
+   * Returns the integer quotient, or `null` when `q*x - p` is not a factor.
+   */
+  private divideByLinear(
+    coefficients: ReadonlyArray<number>,
+    p: number,
+    q: number,
+  ): Array<number> | null {
+    // Synthetic division from the top: a_n x^n + … = (q x - p)(b_{n-1} x^{n-1} + …).
+    const n = coefficients.length - 1;
+    const quotient = new Array<number>(n).fill(0);
+    let carry = 0; // the x^i coefficient still to be matched
+    for (let i = n; i >= 1; i--) {
+      const target = (coefficients[i] ?? 0) + carry;
+      if (target % q !== 0) return null;
+      const b = target / q;
+      quotient[i - 1] = b;
+      carry = p * b;
+    }
+    return (coefficients[0] ?? 0) + carry === 0 ? quotient : null;
+  }
+
+  /** Expression for an integer polynomial (ascending coefficients), highest power first. */
+  private integerPolynomialToNode(
+    coefficients: ReadonlyArray<number>,
+    variable: string,
+  ): ExpressionNode {
+    let result: ExpressionNode | null = null;
+    for (let i = coefficients.length - 1; i >= 0; i--) {
+      const c = coefficients[i] ?? 0;
+      if (c === 0) continue;
+      const magnitude = Math.abs(c);
+      const monomial = i === 0 ? null : this.power(createSymbolNode(variable), i);
+      let term: ExpressionNode;
+      if (!monomial) term = createConstantNode(magnitude);
+      else if (magnitude === 1) term = monomial;
+      else term = createOperatorNode('*', 'multiply', [createConstantNode(magnitude), monomial]);
+
+      if (!result) {
+        result = c < 0 ? createOperatorNode('*', 'multiply', [createConstantNode(-1), term]) : term;
+      } else {
+        result = createOperatorNode(c < 0 ? '-' : '+', c < 0 ? 'subtract' : 'add', [result, term]);
+      }
+    }
+    return result ?? createConstantNode(0);
   }
 
   /**
@@ -878,37 +998,6 @@ export class ComputerAlgebraSystem {
   }
 
   /**
-   * Find rational roots of a polynomial using rational root theorem
-   */
-  private findRationalRoots(poly: Polynomial): Array<number> {
-    const roots: Array<number> = [];
-
-    // Candidates are ±(factors of constant term)/(factors of leading coefficient)
-    const constant = poly.coefficients[0] || 0;
-    const leading = poly.coefficients[poly.degree] || 1;
-
-    const constantFactors = this.getFactors(Math.abs(constant));
-    const leadingFactors = this.getFactors(Math.abs(leading));
-
-    const candidates = new Set<number>();
-    for (const p of constantFactors) {
-      for (const q of leadingFactors) {
-        candidates.add(p / q);
-        candidates.add(-p / q);
-      }
-    }
-
-    // Test each candidate
-    for (const candidate of Array.from(candidates)) {
-      if (this.evaluatePolynomial(poly, candidate) === 0) {
-        roots.push(candidate);
-      }
-    }
-
-    return roots;
-  }
-
-  /**
    * Get all positive integer factors of n
    */
   private getFactors(n: number): Array<number> {
@@ -925,18 +1014,6 @@ export class ComputerAlgebraSystem {
     }
 
     return factors.sort((a, b) => a - b);
-  }
-
-  /**
-   * Evaluate polynomial at a given value
-   */
-  private evaluatePolynomial(poly: Polynomial, x: number): number {
-    let result = 0;
-    for (let i = 0; i <= poly.degree; i++) {
-      const coeff = poly.coefficients[i] || 0;
-      result += coeff * x ** i;
-    }
-    return result;
   }
 
   /**
@@ -987,18 +1064,20 @@ export class ComputerAlgebraSystem {
     }
     const divisorDegree = divisorCoeffs.length - 1;
 
-    const quotientCoeffs: Array<number> = [];
     const remainder = [...dividend.coefficients];
     this.trimTrailingZeros(remainder);
+    const quotientCoeffs: Array<number> = new Array(
+      Math.max(0, remainder.length - divisorDegree),
+    ).fill(0);
 
     while (remainder.length - 1 >= divisorDegree) {
       const remainderDegree = remainder.length - 1;
       const remainderLeading = remainder[remainderDegree] ?? 0;
       const coeff = remainderLeading / divisorLeading;
 
-      // unshift keeps coefficients ascending: each later iteration produces
-      // the next-lower-degree quotient term, so no post-loop reverse.
-      quotientCoeffs.unshift(coeff);
+      // Index by degree: a step can drop the remainder by several degrees,
+      // and the skipped quotient terms stay 0.
+      quotientCoeffs[remainderDegree - divisorDegree] = coeff;
 
       // Subtract divisor * coeff from remainder
       for (let i = 0; i <= divisorDegree; i++) {
@@ -1021,15 +1100,18 @@ export class ComputerAlgebraSystem {
   }
 
   /**
-   * GCD of two polynomials using Euclidean algorithm
+   * Monic GCD of two polynomials by the iterative Euclidean algorithm.
+   *
+   * Remainders are compared to zero with a tolerance relative to the divisor's
+   * largest coefficient (see approximateGcd), so float coefficients keep their
+   * common factor, and the monic normalization makes the result independent of
+   * the argument order and of the scale of either input. gcd(a, 0) = monic(a);
+   * gcd(0, 0) = 0.
    */
   gcdPolynomials(a: Polynomial, b: Polynomial): Polynomial {
-    if (this.isZeroPolynomial(b)) {
-      return a;
-    }
-
-    const { remainder } = this.dividePolynomials(a, b);
-    return this.gcdPolynomials(b, remainder);
+    const normalize = (p: Polynomial) =>
+      this.monicPolynomial(this.cleanPolynomial(p, this.maxAbsCoefficient(p)));
+    return this.approximateGcd(normalize(a), normalize(b));
   }
 
   /**
@@ -1064,15 +1146,20 @@ export class ComputerAlgebraSystem {
    *
    * Algorithm:
    *   1. If deg(P) >= deg(Q), perform polynomial long division first.
-   *   2. Find all roots of Q(x) numerically (Durand-Kerner iteration).
+   *   2. Split Q into square-free parts Q = c * prod s_k^k (Yun's algorithm),
+   *      so every s_k has only simple roots, and find the roots of each s_k
+   *      numerically (Durand-Kerner iteration with Newton polish).
    *   3. Cluster roots: real roots become linear factors (x - r)^k,
    *      complex-conjugate pairs become irreducible quadratic factors
-   *      (x^2 + bx + c)^k.
+   *      (x^2 + bx + c)^k, with k carried from the square-free part.
    *   4. For each factor of multiplicity k, introduce k unknown coefficients.
    *   5. Multiply through by Q(x) and evaluate at distinct test points to
    *      assemble a linear system A·v = b.
    *   6. Solve the system via Gaussian elimination with partial pivoting.
-   *   7. Assemble and return the PartialFractions result.
+   *   7. Check the sum against P/Q at extra probes; on failure re-solve with
+   *      factors clustered from the roots of Q itself, then fall back to P/Q
+   *      as a single fraction.
+   *   8. Assemble and return the PartialFractions result.
    */
   partialFractions(rational: RationalFunction): PartialFractions {
     const { numerator, denominator } = rational;
@@ -1102,14 +1189,29 @@ export class ComputerAlgebraSystem {
       };
     }
 
-    // ---- Step 2: find all roots of the denominator ----
-    const roots = this.findPolynomialRoots(denominator);
-
-    // ---- Step 3: cluster roots into factors ----
-    const factors = this.clusterRootsToFactors(roots, denominator.variable);
+    // ---- Steps 2-3: square-free parts, their (simple) roots, then factors ----
+    const factors = this.squareFreeDecomposition(denominator).flatMap(({ factor, multiplicity }) =>
+      this.clusterRootsToFactors(this.findPolynomialRoots(factor), denominator.variable).map(
+        (f) => ({ ...f, multiplicity: f.multiplicity * multiplicity }),
+      ),
+    );
 
     // ---- Steps 4-6: build and solve the linear system ----
-    const fractions = this.solvePartialFractionSystem(workingNumerator, denominator, factors);
+    // The tolerant GCD can merge distinct roots that lie close together into a
+    // false repeated root, so every solution is checked against P/Q at probes
+    // the system did not use. On failure the factors come from the roots of Q
+    // directly; if those fail too, P/Q is returned as a single fraction.
+    let fractions = this.solvePartialFractionSystem(workingNumerator, denominator, factors);
+    if (!this.recombines(fractions, workingNumerator, denominator, factors)) {
+      const rootFactors = this.clusterRootsToFactors(
+        this.findPolynomialRoots(denominator),
+        denominator.variable,
+      );
+      fractions = this.solvePartialFractionSystem(workingNumerator, denominator, rootFactors);
+      if (!this.recombines(fractions, workingNumerator, denominator, rootFactors)) {
+        fractions = [{ numerator: workingNumerator, denominator }];
+      }
+    }
 
     return polynomialPart !== undefined ? { fractions, polynomialPart } : { fractions };
   }
@@ -1117,6 +1219,92 @@ export class ComputerAlgebraSystem {
   // =========================================================================
   // PRIVATE HELPERS FOR PARTIAL FRACTION DECOMPOSITION
   // =========================================================================
+
+  /**
+   * Square-free decomposition by Yun's algorithm: returns the parts s_k with
+   * Q = c * prod s_k^k, each s_k monic with only simple roots. Root finders
+   * converge to a root of multiplicity m only to about eps^(1/m), so the
+   * multiplicities come from this exact-in-structure split instead.
+   * GCDs run in floating point with a relative tolerance (see approximateGcd).
+   */
+  private squareFreeDecomposition(
+    poly: Polynomial,
+  ): Array<{ factor: Polynomial; multiplicity: number }> {
+    const parts: Array<{ factor: Polynomial; multiplicity: number }> = [];
+    const derivative = this.polynomialDerivative(poly);
+    const a0 = this.approximateGcd(poly, derivative);
+    let b = this.dividePolynomials(poly, a0).quotient;
+    let d = this.subtractPolynomials(
+      this.dividePolynomials(derivative, a0).quotient,
+      this.polynomialDerivative(b),
+    );
+
+    for (let k = 1; b.degree > 0 && k <= poly.degree; k++) {
+      const a = this.approximateGcd(b, d);
+      if (a.degree > 0) parts.push({ factor: a, multiplicity: k });
+      const c = this.dividePolynomials(d, a).quotient;
+      b = this.dividePolynomials(b, a).quotient;
+      d = this.subtractPolynomials(c, this.polynomialDerivative(b));
+    }
+    return parts;
+  }
+
+  /**
+   * Monic GCD by the Euclidean algorithm in floating point. Each remainder's
+   * coefficients below 1e-9 times the divisor's largest coefficient are
+   * rounding residue and are dropped, so a remainder that is zero in exact
+   * arithmetic ends the loop. gcd(a, 0) = monic(a).
+   */
+  private approximateGcd(a: Polynomial, b: Polynomial): Polynomial {
+    let p = this.monicPolynomial(this.cleanPolynomial(a, this.maxAbsCoefficient(a)));
+    let q = this.cleanPolynomial(b, this.maxAbsCoefficient(a));
+    while (!this.isZeroPolynomial(q)) {
+      const divisor = this.monicPolynomial(q);
+      const { remainder } = this.dividePolynomials(p, divisor);
+      p = divisor;
+      q = this.cleanPolynomial(remainder, this.maxAbsCoefficient(p));
+    }
+    return p;
+  }
+
+  private maxAbsCoefficient(poly: Polynomial): number {
+    return poly.coefficients.reduce((m, c) => Math.max(m, Math.abs(c)), 0);
+  }
+
+  /** Zeroes coefficients below 1e-9 * scale and returns the canonical form. */
+  private cleanPolynomial(poly: Polynomial, scale: number): Polynomial {
+    const tol = 1e-9 * Math.max(scale, Number.MIN_VALUE);
+    const coefficients = poly.coefficients.map((c) => (Math.abs(c) < tol ? 0 : c));
+    this.trimTrailingZeros(coefficients);
+    return this.toPolynomial(coefficients, poly.variable);
+  }
+
+  private monicPolynomial(poly: Polynomial): Polynomial {
+    const coefficients = [...poly.coefficients];
+    this.trimTrailingZeros(coefficients);
+    const lead = coefficients[coefficients.length - 1];
+    if (lead === undefined) return this.toPolynomial([0], poly.variable);
+    return this.toPolynomial(
+      coefficients.map((c) => c / lead),
+      poly.variable,
+    );
+  }
+
+  private polynomialDerivative(poly: Polynomial): Polynomial {
+    const coefficients = poly.coefficients.slice(1).map((c, i) => c * (i + 1));
+    this.trimTrailingZeros(coefficients);
+    return this.toPolynomial(coefficients, poly.variable);
+  }
+
+  private subtractPolynomials(a: Polynomial, b: Polynomial): Polynomial {
+    const length = Math.max(a.coefficients.length, b.coefficients.length);
+    const coefficients = Array.from(
+      { length },
+      (_, i) => (a.coefficients[i] ?? 0) - (b.coefficients[i] ?? 0),
+    );
+    this.trimTrailingZeros(coefficients);
+    return this.toPolynomial(coefficients, a.variable);
+  }
 
   /**
    * Find all (complex) roots of a polynomial using the Durand-Kerner method.
@@ -1450,27 +1638,49 @@ export class ComputerAlgebraSystem {
   }
 
   /**
-   * Choose test points that avoid poles of the partial fractions.
-   * Spread points away from roots using a deterministic strategy.
+   * True iff the fractions sum to P(x)/Q(x) within a relative 1e-6 at three
+   * probes past the n test points the linear system used (n = unknown count).
+   */
+  private recombines(
+    fractions: ReadonlyArray<{ numerator: Polynomial; denominator: Polynomial }>,
+    numerator: Polynomial,
+    denominator: Polynomial,
+    factors: Array<PartialFractionFactor>,
+  ): boolean {
+    const n = factors.reduce(
+      (acc, f) => acc + (f.type === 'linear' ? f.multiplicity : 2 * f.multiplicity),
+      0,
+    );
+    const probes = this.buildTestPoints(n + 3, factors).slice(n);
+    return probes.every((x) => {
+      const exact =
+        this.evaluatePolynomialAt(numerator, x) / this.evaluatePolynomialAt(denominator, x);
+      const sum = fractions.reduce(
+        (acc, f) =>
+          acc +
+          this.evaluatePolynomialAt(f.numerator, x) / this.evaluatePolynomialAt(f.denominator, x),
+        0,
+      );
+      return Math.abs(sum - exact) <= 1e-6 * Math.max(1, Math.abs(exact));
+    });
+  }
+
+  /**
+   * Choose `count` distinct test points that avoid the poles of the partial
+   * fractions. Candidates run 0, 1, -1, 2, -2, 3, -3, ... and a candidate is
+   * skipped when it lies within 1e-6 of a real root or where a quadratic
+   * factor (nearly) vanishes.
    */
   private buildTestPoints(count: number, factors: Array<PartialFractionFactor>): Array<number> {
-    const badPoints = new Set<number>();
-    for (const f of factors) {
-      if (f.type === 'linear') {
-        badPoints.add(Math.round(f.root * 1e6) / 1e6);
-      }
-    }
+    const isPole = (x: number): boolean =>
+      factors.some((f) =>
+        f.type === 'linear' ? Math.abs(x - f.root) < 1e-6 : Math.abs(x * x + f.b * x + f.c) < 1e-6,
+      );
 
     const points: Array<number> = [];
-    let candidate = 0;
-    let step = 1;
-    while (points.length < count) {
-      const rounded = Math.round(candidate * 1e6) / 1e6;
-      if (!badPoints.has(rounded)) {
-        points.push(candidate);
-      }
-      candidate += step;
-      step = step > 0 ? -(step + 1) : -step; // 0, 1, -1, 2, -2, 3, -3, ...
+    for (let i = 0; points.length < count; i++) {
+      const candidate = i === 0 ? 0 : (i % 2 === 1 ? 1 : -1) * Math.ceil(i / 2);
+      if (!isPole(candidate)) points.push(candidate);
     }
     return points;
   }
@@ -1614,12 +1824,7 @@ export class ComputerAlgebraSystem {
 
     const traverse = (n: ExpressionNode): void => {
       count++;
-      if (isOperatorNode(n)) {
-        traverse(n.args[0]);
-        traverse(n.args[1]);
-      } else if (isFunctionNode(n)) {
-        n.args.forEach(traverse);
-      }
+      childNodes(n).forEach(traverse);
     };
 
     traverse(node);
@@ -1633,27 +1838,46 @@ export class ComputerAlgebraSystem {
     if (isSymbolNode(expr)) {
       return expr.name === variable ? value : expr;
     }
-
-    if (isConstantNode(expr)) {
-      return expr;
-    }
-
-    if (isOperatorNode(expr)) {
-      return createOperatorNode(expr.op, expr.fn, [
-        this.substitute(expr.args[0], variable, value),
-        this.substitute(expr.args[1], variable, value),
-      ] as const);
-    }
-
-    if (isFunctionNode(expr)) {
-      return createFunctionNode(
-        expr.fn,
-        expr.args.map((arg) => this.substitute(arg, variable, value)),
-      );
-    }
-
-    return expr;
+    const args = childNodes(expr);
+    return args.length === 0
+      ? expr
+      : withChildNodes(
+          expr,
+          args.map((arg) => this.substitute(arg, variable, value)),
+        );
   }
+}
+
+// ============================================================================
+// GENERIC AST WALKING
+// ============================================================================
+
+/**
+ * Operand list of any node with children (binary, unary, function and
+ * relational nodes); empty for leaves.
+ */
+function childNodes(node: ExpressionNode): ReadonlyArray<ExpressionNode> {
+  if (
+    isOperatorNode(node) ||
+    isUnaryOperatorNode(node) ||
+    isFunctionNode(node) ||
+    isRelationalNode(node)
+  ) {
+    return node.args;
+  }
+  return [];
+}
+
+/**
+ * Rebuilds `node` with new children of the same arity, keeping its operator
+ * or function. Leaves are returned unchanged.
+ */
+function withChildNodes(node: ExpressionNode, args: ReadonlyArray<ExpressionNode>): ExpressionNode {
+  if (isOperatorNode(node)) return createOperatorNode(node.op, node.fn, [args[0]!, args[1]!]);
+  if (isUnaryOperatorNode(node)) return createUnaryOperatorNode(node.op, node.fn, [args[0]!]);
+  if (isFunctionNode(node)) return createFunctionNode(node.fn, args);
+  if (isRelationalNode(node)) return createRelationalNode(node.op, [args[0]!, args[1]!]);
+  return node;
 }
 
 // ============================================================================
@@ -1726,6 +1950,42 @@ function rebuildTree(operands: ExpressionNode[], op: string): ExpressionNode {
 // ============================================================================
 // STANDARD REWRITE RULES
 // ============================================================================
+
+/**
+ * True when `node` is positive for every real value of its symbols: positive
+ * constants, pi and e, exp(...), and sums, products, quotients and powers of
+ * positive terms. Conservative: false means "not proven", not "negative".
+ */
+function isProvablyPositive(node: ExpressionNode): boolean {
+  if (isConstantNode(node)) {
+    const value = Number(node.value);
+    return Number.isFinite(value) && value > 0;
+  }
+  if (isSymbolNode(node)) return node.name === 'pi' || node.name === 'e';
+  if (isFunctionNode(node)) return node.fn === 'exp';
+  if (isOperatorNode(node)) {
+    if (node.op === '^') return isProvablyPositive(node.args[0]);
+    if (node.op === '+' || node.op === '*' || node.op === '/') {
+      return isProvablyPositive(node.args[0]) && isProvablyPositive(node.args[1]);
+    }
+  }
+  return false;
+}
+
+/**
+ * Rule precondition: every named binding is provably positive. The log
+ * product, quotient and power identities hold only for positive arguments
+ * (log(x^2) is defined for x < 0, 2*log(x) is not).
+ */
+function bindingsArePositive(
+  ...names: ReadonlyArray<string>
+): (bindings: ReadonlyMap<string, ExpressionNode>) => boolean {
+  return (bindings) =>
+    names.every((name) => {
+      const bound = bindings.get(name);
+      return bound !== undefined && isProvablyPositive(bound);
+    });
+}
 
 /**
  * Get standard simplification rules
@@ -1857,13 +2117,14 @@ function getStandardRules(): ReadonlyArray<RewriteRule> {
     // Logarithmic rules
     {
       name: 'log_product',
-      description: 'log(a*b) = log(a) + log(b)',
+      description: 'log(a*b) = log(a) + log(b), for a, b > 0',
       category: RuleCategory.Logarithmic,
       priority: 75,
       pattern: {
         expr: parse('log(A * B)'),
         wildcards: new Set(['A', 'B']),
       },
+      preconditions: [bindingsArePositive('A', 'B')],
       replacement: (bindings) => {
         const a = bindings.get('A')!;
         const b = bindings.get('B')!;
@@ -1875,13 +2136,14 @@ function getStandardRules(): ReadonlyArray<RewriteRule> {
     },
     {
       name: 'log_quotient',
-      description: 'log(a/b) = log(a) - log(b)',
+      description: 'log(a/b) = log(a) - log(b), for a, b > 0',
       category: RuleCategory.Logarithmic,
       priority: 75,
       pattern: {
         expr: parse('log(A / B)'),
         wildcards: new Set(['A', 'B']),
       },
+      preconditions: [bindingsArePositive('A', 'B')],
       replacement: (bindings) => {
         const a = bindings.get('A')!;
         const b = bindings.get('B')!;
@@ -1893,13 +2155,14 @@ function getStandardRules(): ReadonlyArray<RewriteRule> {
     },
     {
       name: 'log_power',
-      description: 'log(a^b) = b*log(a)',
+      description: 'log(a^b) = b*log(a), for a > 0',
       category: RuleCategory.Logarithmic,
       priority: 75,
       pattern: {
         expr: parse('log(A ^ B)'),
         wildcards: new Set(['A', 'B']),
       },
+      preconditions: [bindingsArePositive('A')],
       replacement: (bindings) => {
         const a = bindings.get('A')!;
         const b = bindings.get('B')!;
@@ -1910,8 +2173,11 @@ function getStandardRules(): ReadonlyArray<RewriteRule> {
 }
 
 /**
- * Factory function to create CAS instance
+ * Create a rule-based ComputerAlgebraSystem, optionally with extra rewrite rules.
+ * (The createCAS of the symbolic module builds the CAS facade instead.)
  */
-export function createCAS(customRules?: ReadonlyArray<RewriteRule>): ComputerAlgebraSystem {
+export function createComputerAlgebraSystem(
+  customRules?: ReadonlyArray<RewriteRule>,
+): ComputerAlgebraSystem {
   return new ComputerAlgebraSystem(customRules);
 }

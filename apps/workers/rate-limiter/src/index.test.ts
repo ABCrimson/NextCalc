@@ -17,54 +17,32 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
+import { createInMemoryStorage } from './durable-objects/in-memory-storage.js';
+import { RateLimiterDurableObject } from './durable-objects/rate-limiter-do.js';
 import app from './index.js';
 import type { RateLimitStatus, UserTier } from './utils/sliding-window.js';
-import { evaluateSlidingWindow, RATE_LIMIT_CONFIGS } from './utils/sliding-window.js';
+import { RATE_LIMIT_CONFIGS } from './utils/sliding-window.js';
 
 // ---------------------------------------------------------------------------
 // In-memory DO stub
 // ---------------------------------------------------------------------------
 
 /**
- * Minimal in-memory stub that mirrors RateLimiterDurableObject.
- * State is kept per-identifier in the parent namespace factory.
+ * Stub backed by the real RateLimiterDurableObject over an in-memory storage,
+ * so the route tests exercise the DO's actual logic. Each RPC method is wrapped
+ * in vi.fn() for call assertions.
  */
-function createDoStub(initialRequests: number[] = [], initialTier?: UserTier) {
-  let requests = initialRequests;
-  let storedTier: UserTier | undefined = initialTier;
+function createDoStub(initialRequests: number[] = []) {
+  const { storage } = createInMemoryStorage({ requests: initialRequests });
+  const durableObject = new RateLimiterDurableObject(
+    { storage } as unknown as DurableObjectState,
+    {},
+  );
 
   return {
-    check: vi.fn(async (tier: UserTier): Promise<RateLimitStatus> => {
-      const now = Date.now();
-      // Mirror the DO's enterprise short-circuit (no storage churn).
-      if (RATE_LIMIT_CONFIGS[tier].requestsPerHour === Number.MAX_SAFE_INTEGER) {
-        return {
-          allowed: true,
-          remaining: Number.MAX_SAFE_INTEGER,
-          resetAt: now + 60 * 60 * 1000,
-          limit: Number.MAX_SAFE_INTEGER,
-          tier,
-        };
-      }
-      // Reset on tier change (mirrors DO logic)
-      if (storedTier !== undefined && storedTier !== tier) {
-        requests = [];
-      }
-      storedTier = tier;
-      const { status, nextRequests } = evaluateSlidingWindow(requests, now, tier);
-      requests = nextRequests;
-      return status;
-    }),
-    status: vi.fn(async (tier: UserTier): Promise<RateLimitStatus> => {
-      const now = Date.now();
-      // consuming=false: read-only path, do not count current request.
-      const { status } = evaluateSlidingWindow(requests, now, tier, 60 * 60 * 1000, false);
-      return status;
-    }),
-    reset: vi.fn(async (): Promise<void> => {
-      requests = [];
-      storedTier = undefined;
-    }),
+    check: vi.fn((tier: UserTier) => durableObject.check(tier)),
+    status: vi.fn((tier: UserTier): Promise<RateLimitStatus> => durableObject.status(tier)),
+    reset: vi.fn((): Promise<void> => durableObject.reset()),
   };
 }
 
@@ -74,14 +52,12 @@ type DoStub = ReturnType<typeof createDoStub>;
  * Creates a mock DurableObjectNamespace that maps identifier strings to
  * in-memory DO stubs. Pre-populated stubs can be injected via `initialStubs`.
  */
-function createMockDoNamespace(
-  initialStubs: Record<string, { requests?: number[]; tier?: UserTier }> = {},
-) {
+function createMockDoNamespace(initialStubs: Record<string, { requests?: number[] }> = {}) {
   // Map from name → stub
   const stubs = new Map<string, DoStub>();
 
   for (const [name, opts] of Object.entries(initialStubs)) {
-    stubs.set(name, createDoStub(opts.requests ?? [], opts.tier));
+    stubs.set(name, createDoStub(opts.requests ?? []));
   }
 
   function getOrCreate(name: string): DoStub {
@@ -129,13 +105,18 @@ function createMockKV(initialData: Record<string, unknown> = {}): KVNamespace {
     list: vi.fn(
       async (options?: {
         prefix?: string;
+        limit?: number;
         cursor?: string;
       }): Promise<KVNamespaceListResult<unknown, string>> => {
         const prefix = options?.prefix ?? '';
-        const keys = [...store.keys()]
-          .filter((k) => k.startsWith(prefix))
-          .map((name) => ({ name, expiration: undefined, metadata: undefined }));
-        return { keys, cursor: '', list_complete: true };
+        const limit = options?.limit ?? 1000;
+        const start = options?.cursor ? Number(options.cursor) : 0;
+        const matching = [...store.keys()].filter((k) => k.startsWith(prefix)).toSorted();
+        const keys = matching.slice(start, start + limit).map((name) => ({ name }));
+        const end = start + keys.length;
+        return end < matching.length
+          ? { keys, cursor: String(end), list_complete: false, cacheStatus: null }
+          : { keys, list_complete: true, cacheStatus: null };
       },
     ),
     getWithMetadata: vi.fn(),
@@ -147,12 +128,15 @@ function createMockKV(initialData: Record<string, unknown> = {}): KVNamespace {
 // ---------------------------------------------------------------------------
 
 const ADMIN_KEY = 'test-admin-key';
+const SERVICE_KEY = 'test-service-key';
+const SERVICE_AUTH = { Authorization: `Bearer ${SERVICE_KEY}` };
 
 function createTestEnv(
   overrides: {
     RATE_LIMITER?: ReturnType<typeof createMockDoNamespace>;
     RATE_LIMITS?: KVNamespace;
     ADMIN_KEY?: string;
+    SERVICE_KEY?: string;
     ALLOWED_ORIGINS?: string;
   } = {},
 ) {
@@ -161,6 +145,7 @@ function createTestEnv(
     RATE_LIMITER: createMockDoNamespace(),
     RATE_LIMITS: createMockKV(),
     ADMIN_KEY,
+    SERVICE_KEY,
     ...overrides,
   };
 }
@@ -169,20 +154,50 @@ function createTestEnv(
 // Request helpers
 // ---------------------------------------------------------------------------
 
+/** ExecutionContext whose waitUntil promises the tests can await. */
+function createExecutionContext() {
+  const pending: Promise<unknown>[] = [];
+  return {
+    waitUntil: vi.fn((promise: Promise<unknown>) => {
+      pending.push(promise);
+    }),
+    passThroughOnException: vi.fn(),
+    props: {},
+    settled: () => Promise.all(pending),
+  };
+}
+
 function makeRequest(
   url: string,
   options: RequestInit = {},
   env = createTestEnv(),
+  executionCtx = createExecutionContext(),
 ): Promise<Response> {
-  return app.request(url, options, env);
+  return app.request(url, options, env, executionCtx as unknown as ExecutionContext);
 }
 
-function postJson(url: string, body: unknown, env = createTestEnv()): Promise<Response> {
+/** POST with the service credential the /check route requires. */
+function postJson(
+  url: string,
+  body: unknown,
+  env = createTestEnv(),
+  executionCtx = createExecutionContext(),
+): Promise<Response> {
   return makeRequest(
     url,
-    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...SERVICE_AUTH },
+      body: JSON.stringify(body),
+    },
     env,
+    executionCtx,
   );
+}
+
+/** GET with the service credential the /status route requires. */
+function getStatus(url: string, env = createTestEnv()): Promise<Response> {
+  return makeRequest(url, { headers: SERVICE_AUTH }, env);
 }
 
 function deleteReq(
@@ -327,10 +342,10 @@ describe('POST /check', () => {
   it('blocks a request when the identifier has exhausted its quota', async () => {
     const limit = RATE_LIMIT_CONFIGS.free.requestsPerHour;
     const now = Date.now();
-    const timestamps = Array.from({ length: limit }, (_, i) => now - i * 100);
+    const timestamps = Array.from({ length: limit }, (_, i) => now - (i + 1) * 30_000);
 
     const ns = createMockDoNamespace({
-      'exhausted-user': { requests: timestamps, tier: 'free' },
+      'exhausted-user': { requests: timestamps },
     });
     const env = createTestEnv({ RATE_LIMITER: ns });
 
@@ -360,10 +375,10 @@ describe('POST /check', () => {
   it('sets Retry-After header when rate limit is exceeded', async () => {
     const limit = RATE_LIMIT_CONFIGS.free.requestsPerHour;
     const now = Date.now();
-    const timestamps = Array.from({ length: limit }, (_, i) => now - i * 10);
+    const timestamps = Array.from({ length: limit }, (_, i) => now - (i + 1) * 30_000);
 
     const ns = createMockDoNamespace({
-      'rate-limited-user': { requests: timestamps, tier: 'free' },
+      'rate-limited-user': { requests: timestamps },
     });
     const env = createTestEnv({ RATE_LIMITER: ns });
 
@@ -399,18 +414,16 @@ describe('POST /check', () => {
     expect(json.error.code).toBe('VALIDATION_ERROR');
   });
 
-  it('resets the window when tier changes between calls for the same identifier', async () => {
-    const now = Date.now();
-    const ns = createMockDoNamespace({
-      'tier-switch': { requests: [now - 100], tier: 'pro' },
-    });
+  it('keeps the window when tier changes between calls for the same identifier', async () => {
+    const ns = createMockDoNamespace();
     const env = createTestEnv({ RATE_LIMITER: ns });
 
+    await postJson('/check', { identifier: 'tier-switch', tier: 'pro' }, env);
     const res = await postJson('/check', { identifier: 'tier-switch', tier: 'free' }, env);
     expect(res.status).toBe(200);
 
     const json = (await res.json()) as { data: { remaining: number } };
-    expect(json.data.remaining).toBe(RATE_LIMIT_CONFIGS.free.requestsPerHour - 1);
+    expect(json.data.remaining).toBe(RATE_LIMIT_CONFIGS.free.requestsPerHour - 2);
   });
 
   // -------------------------------------------------------------------------
@@ -424,8 +437,7 @@ describe('POST /check', () => {
     // Pre-populate with limit - 1 timestamps: the next /check must be the last allowed.
     const ns = createMockDoNamespace({
       'sequence-user': {
-        requests: Array.from({ length: limit - 1 }, (_, i) => now - (limit - i) * 10),
-        tier: 'free',
+        requests: Array.from({ length: limit - 1 }, (_, i) => now - (limit - i) * 30_000),
       },
     });
     const env = createTestEnv({ RATE_LIMITER: ns });
@@ -451,7 +463,7 @@ describe('POST /check', () => {
 
 describe('GET /status/:identifier', () => {
   it('returns 200 with allowed:true for a fresh identifier', async () => {
-    const res = await makeRequest('/status/fresh-identifier');
+    const res = await getStatus('/status/fresh-identifier');
     expect(res.status).toBe(200);
 
     const json = (await res.json()) as {
@@ -465,7 +477,7 @@ describe('GET /status/:identifier', () => {
   });
 
   it('returns data for pro tier when ?tier=pro is used', async () => {
-    const res = await makeRequest('/status/some-user?tier=pro');
+    const res = await getStatus('/status/some-user?tier=pro');
     expect(res.status).toBe(200);
 
     const json = (await res.json()) as { data: { tier: string; limit: number } };
@@ -477,29 +489,29 @@ describe('GET /status/:identifier', () => {
     const ns = createMockDoNamespace();
     const env = createTestEnv({ RATE_LIMITER: ns });
 
-    const res1 = await makeRequest('/status/read-only-user', {}, env);
+    const res1 = await getStatus('/status/read-only-user', env);
     const json1 = (await res1.json()) as { data: { remaining: number } };
 
-    const res2 = await makeRequest('/status/read-only-user', {}, env);
+    const res2 = await getStatus('/status/read-only-user', env);
     const json2 = (await res2.json()) as { data: { remaining: number } };
 
     expect(json2.data.remaining).toBe(json1.data.remaining);
   });
 
   it('sets X-RateLimit-Limit header', async () => {
-    const res = await makeRequest('/status/some-id?tier=free');
+    const res = await getStatus('/status/some-id?tier=free');
     expect(res.headers.get('X-RateLimit-Limit')).toBe(
       RATE_LIMIT_CONFIGS.free.requestsPerHour.toString(),
     );
   });
 
   it('sets X-RateLimit-Tier header', async () => {
-    const res = await makeRequest('/status/some-id?tier=pro');
+    const res = await getStatus('/status/some-id?tier=pro');
     expect(res.headers.get('X-RateLimit-Tier')).toBe('pro');
   });
 
   it('returns 400 INVALID_TIER for an unrecognised tier value', async () => {
-    const res = await makeRequest('/status/some-user?tier=platinum');
+    const res = await getStatus('/status/some-user?tier=platinum');
     expect(res.status).toBe(400);
 
     const json = (await res.json()) as { error: { code: string } };
@@ -511,12 +523,11 @@ describe('GET /status/:identifier', () => {
     const ns = createMockDoNamespace({
       'known-user': {
         requests: Array.from({ length: 5 }, (_, i) => now - i * 1000),
-        tier: 'free',
       },
     });
     const env = createTestEnv({ RATE_LIMITER: ns });
 
-    const res = await makeRequest('/status/known-user?tier=free', {}, env);
+    const res = await getStatus('/status/known-user?tier=free', env);
     expect(res.status).toBe(200);
 
     const json = (await res.json()) as { data: { remaining: number } };
@@ -605,20 +616,31 @@ describe('GET /recommend/:requestsPerHour', () => {
     const json = (await res.json()) as { error: { code: string } };
     expect(json.error.code).toBe('INVALID_INPUT');
   });
+
+  it.each(['12abc', '1e3', '1.5', '0x10', '12%20', '99999999999999999999'])(
+    'returns 400 for the malformed segment %s',
+    async (segment) => {
+      const res = await makeRequest(`/recommend/${segment}`);
+      expect(res.status).toBe(400);
+
+      const json = (await res.json()) as { error: { code: string } };
+      expect(json.error.code).toBe('INVALID_INPUT');
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------
-// DELETE /reset/:identifier  (admin)
+// DELETE /admin/reset/:identifier  (admin)
 // ---------------------------------------------------------------------------
 
-describe('DELETE /reset/:identifier', () => {
+describe('DELETE /admin/reset/:identifier', () => {
   it('returns 200 and resets the rate limit when correct admin key is provided', async () => {
     const ns = createMockDoNamespace({
-      'to-be-reset': { requests: [Date.now()], tier: 'free' },
+      'to-be-reset': { requests: [Date.now()] },
     });
     const env = createTestEnv({ RATE_LIMITER: ns });
 
-    const res = await deleteReq('/reset/to-be-reset', { 'X-Admin-Key': ADMIN_KEY }, env);
+    const res = await deleteReq('/admin/reset/to-be-reset', { 'X-Admin-Key': ADMIN_KEY }, env);
     expect(res.status).toBe(200);
 
     const json = (await res.json()) as { success: boolean; message: string };
@@ -630,7 +652,7 @@ describe('DELETE /reset/:identifier', () => {
     const ns = createMockDoNamespace({ 'target-user': {} });
     const env = createTestEnv({ RATE_LIMITER: ns });
 
-    await deleteReq('/reset/target-user', { 'X-Admin-Key': ADMIN_KEY }, env);
+    await deleteReq('/admin/reset/target-user', { 'X-Admin-Key': ADMIN_KEY }, env);
 
     // The stub for target-user should have had reset() called.
     const stub = (ns as unknown as { _stubs: Map<string, DoStub> })._stubs.get('target-user');
@@ -638,7 +660,7 @@ describe('DELETE /reset/:identifier', () => {
   });
 
   it('returns 401 when X-Admin-Key header is missing', async () => {
-    const res = await deleteReq('/reset/some-user', {});
+    const res = await deleteReq('/admin/reset/some-user', {});
     expect(res.status).toBe(401);
 
     const json = (await res.json()) as { success: boolean };
@@ -646,7 +668,7 @@ describe('DELETE /reset/:identifier', () => {
   });
 
   it('returns 401 when X-Admin-Key is incorrect', async () => {
-    const res = await deleteReq('/reset/some-user', { 'X-Admin-Key': 'wrong-key' });
+    const res = await deleteReq('/admin/reset/some-user', { 'X-Admin-Key': 'wrong-key' });
     expect(res.status).toBe(401);
   });
 });
@@ -719,7 +741,6 @@ describe('Rate limit enforcement (sequence tests)', () => {
     const ns = createMockDoNamespace({
       'window-user': {
         requests: Array.from({ length: 50 }, (_, i) => now - oneHourMs - (i + 1) * 1000),
-        tier: 'free',
       },
     });
     const env = createTestEnv({ RATE_LIMITER: ns });
@@ -739,5 +760,154 @@ describe('Rate limit enforcement (sequence tests)', () => {
     const json = (await res.json()) as { data: { allowed: boolean; remaining: number } };
     expect(json.data.allowed).toBe(true);
     expect(json.data.remaining).toBe(Number.MAX_SAFE_INTEGER);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Fail-closed authentication (admin and service credentials)
+// ---------------------------------------------------------------------------
+
+describe('Admin authentication fails closed', () => {
+  function envWithoutAdminKey() {
+    const { ADMIN_KEY: _omitted, ...rest } = createTestEnv();
+    return rest;
+  }
+
+  it('GET /admin/keys returns 503 ADMIN_DISABLED when ADMIN_KEY is not provisioned', async () => {
+    const res = await makeRequest('/admin/keys', {}, envWithoutAdminKey() as never);
+    expect(res.status).toBe(503);
+    const json = (await res.json()) as { error: { code: string } };
+    expect(json.error.code).toBe('ADMIN_DISABLED');
+  });
+
+  it('DELETE /admin/reset returns 503 when ADMIN_KEY is not provisioned, even without a header', async () => {
+    const ns = createMockDoNamespace({ victim: { requests: [Date.now()] } });
+    const env = { ...envWithoutAdminKey(), RATE_LIMITER: ns };
+    const res = await makeRequest('/admin/reset/victim', { method: 'DELETE' }, env as never);
+    expect(res.status).toBe(503);
+    expect(ns._stubs.get('victim')?.reset).not.toHaveBeenCalled();
+  });
+
+  it('an empty X-Admin-Key header never matches an empty ADMIN_KEY', async () => {
+    const env = createTestEnv({ ADMIN_KEY: '' });
+    const res = await makeRequest('/admin/keys', { headers: { 'X-Admin-Key': '' } }, env);
+    expect(res.status).not.toBe(200);
+  });
+});
+
+describe('Service authentication on /check and /status', () => {
+  it('POST /check returns 401 without a bearer credential', async () => {
+    const res = await makeRequest('/check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: 'user', tier: 'enterprise' }),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it('POST /check returns 401 with a wrong bearer credential', async () => {
+    const res = await makeRequest('/check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer wrong' },
+      body: JSON.stringify({ identifier: 'user' }),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it('POST /check returns 503 when SERVICE_KEY is not provisioned', async () => {
+    const { SERVICE_KEY: _omitted, ...env } = createTestEnv();
+    const res = await makeRequest(
+      '/check',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' },
+        body: JSON.stringify({ identifier: 'user' }),
+      },
+      env as never,
+    );
+    expect(res.status).toBe(503);
+  });
+
+  it('GET /status returns 401 without a bearer credential', async () => {
+    const res = await makeRequest('/status/someone');
+    expect(res.status).toBe(401);
+  });
+
+  it('GET /status rejects identifiers longer than 200 characters', async () => {
+    const res = await getStatus(`/status/${'a'.repeat(201)}`);
+    expect(res.status).toBe(400);
+    const json = (await res.json()) as { error: { code: string } };
+    expect(json.error.code).toBe('INVALID_IDENTIFIER');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// KV identifier index writes (workers-12)
+// ---------------------------------------------------------------------------
+
+describe('POST /check identifier index', () => {
+  it('writes the KV index entry on the first check only, through waitUntil', async () => {
+    const kv = createMockKV();
+    const env = createTestEnv({ RATE_LIMITER: createMockDoNamespace(), RATE_LIMITS: kv });
+    const executionCtx = createExecutionContext();
+
+    for (let i = 0; i < 5; i++) {
+      const res = await postJson('/check', { identifier: 'busy-user' }, env, executionCtx);
+      expect(res.status).toBe(200);
+    }
+    await executionCtx.settled();
+
+    expect(kv.put).toHaveBeenCalledTimes(1);
+    expect(kv.put).toHaveBeenCalledWith('index:busy-user', '1', expect.any(Object));
+    expect(executionCtx.waitUntil).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the indexDue flag out of the response body', async () => {
+    const res = await postJson('/check', { identifier: 'body-user' });
+    const json = (await res.json()) as { data: Record<string, unknown> };
+    expect(json.data).not.toHaveProperty('indexDue');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// GET /admin/keys pagination (workers-14)
+// ---------------------------------------------------------------------------
+
+describe('GET /admin/keys pagination', () => {
+  function seededKv(count: number) {
+    const initial: Record<string, unknown> = {};
+    for (let i = 0; i < count; i++) initial[`index:user-${String(i).padStart(3, '0')}`] = '1';
+    return createMockKV(initial);
+  }
+
+  it('reads one KV page per request and returns its cursor', async () => {
+    const kv = seededKv(150);
+    const env = createTestEnv({ RATE_LIMITS: kv });
+    const auth = { headers: { 'X-Admin-Key': ADMIN_KEY } };
+
+    const first = await makeRequest('/admin/keys', auth, env);
+    const page1 = (await first.json()) as {
+      data: { keys: string[]; cursor?: string; list_complete: boolean };
+    };
+    expect(kv.list).toHaveBeenCalledTimes(1);
+    expect(kv.list).toHaveBeenCalledWith(expect.objectContaining({ prefix: 'index:', limit: 100 }));
+    expect(page1.data.keys).toHaveLength(100);
+    expect(page1.data.keys[0]).toBe('user-000');
+    expect(page1.data.list_complete).toBe(false);
+    expect(page1.data.cursor).toBeTruthy();
+
+    const second = await makeRequest(
+      `/admin/keys?cursor=${encodeURIComponent(page1.data.cursor ?? '')}`,
+      auth,
+      env,
+    );
+    const page2 = (await second.json()) as {
+      data: { keys: string[]; cursor?: string; list_complete: boolean };
+    };
+    expect(kv.list).toHaveBeenCalledTimes(2);
+    expect(page2.data.keys).toHaveLength(50);
+    expect(page2.data.keys[0]).toBe('user-100');
+    expect(page2.data.list_complete).toBe(true);
+    expect(page2.data.cursor).toBeUndefined();
   });
 });

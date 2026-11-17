@@ -9,7 +9,13 @@
  */
 
 import type { ExpressionNode, OperatorNode } from '../parser/ast';
-import { isConstantNode, isFunctionNode, isOperatorNode, isSymbolNode } from '../parser/ast';
+import {
+  isConstantNode,
+  isFunctionNode,
+  isOperatorNode,
+  isSymbolNode,
+  isUnaryOperatorNode,
+} from '../parser/ast';
 
 /**
  * Expression type classification
@@ -42,15 +48,17 @@ export type ExpressionType = (typeof ExpressionType)[keyof typeof ExpressionType
 export interface ExpressionProperties {
   /** Is the expression always positive? */
   readonly positive?: boolean;
+  /** Is the expression always nonnegative (at least 0) wherever it is defined? */
+  readonly nonnegative?: boolean;
   /** Is the expression always negative? */
   readonly negative?: boolean;
   /** Is the expression always real-valued? */
   readonly real?: boolean;
   /** Is the expression always integer-valued? */
   readonly integer?: boolean;
-  /** Is the expression even? f(-x) = f(x) */
+  /** Is the expression even? f(-x) = f(x); reported only for a function of a bare symbol */
   readonly even?: boolean;
-  /** Is the expression odd? f(-x) = -f(x) */
+  /** Is the expression odd? f(-x) = -f(x); reported only for a function of a bare symbol */
   readonly odd?: boolean;
   /** Is the expression linear in any variable? */
   readonly linear?: boolean;
@@ -144,6 +152,12 @@ export function classifyExpression(node: ExpressionNode): ExpressionType {
     return ExpressionType.Variable;
   }
 
+  if (isUnaryOperatorNode(node)) {
+    const argType = classifyExpression(node.args[0]);
+    // -x is a polynomial, not a bare variable; every other class is unchanged by a sign.
+    return argType === ExpressionType.Variable ? ExpressionType.Polynomial : argType;
+  }
+
   if (isFunctionNode(node)) {
     const fn = node.fn;
     if (['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh'].includes(fn)) {
@@ -188,7 +202,15 @@ export function classifyExpression(node: ExpressionNode): ExpressionType {
       return ExpressionType.Rational;
     }
 
-    return ExpressionType.Polynomial;
+    // A polynomial raised to a negative integer power is a rational function
+    if (node.op === '^' && isPolynomial(node.args[0])) {
+      const exp = constantValue(node.args[1]);
+      if (exp !== undefined && Number.isInteger(exp) && exp < 0) {
+        return ExpressionType.Rational;
+      }
+    }
+
+    return ExpressionType.Unknown;
   }
 
   return ExpressionType.Unknown;
@@ -219,14 +241,28 @@ function isPolynomialOperation(
 
   // ^ preserves polynomial if exponent is constant non-negative integer
   if (node.op === '^') {
-    const right = node.args[1];
-    if (isConstantNode(right)) {
-      const val = right.value;
-      return typeof val === 'number' && Number.isInteger(val) && val >= 0;
-    }
+    const val = constantValue(node.args[1]);
+    return val !== undefined && Number.isInteger(val) && val >= 0;
   }
 
   return false;
+}
+
+/**
+ * Numeric value of a constant, including a constant under unary `+`/`-` (the parser reads `-1`
+ * as a unary minus applied to `1`). Returns undefined for anything else.
+ */
+function constantValue(node: ExpressionNode): number | undefined {
+  if (isConstantNode(node)) {
+    const val = typeof node.value === 'number' ? node.value : Number(node.value);
+    return Number.isNaN(val) ? undefined : val;
+  }
+  if (isUnaryOperatorNode(node)) {
+    const inner = constantValue(node.args[0]);
+    if (inner === undefined) return undefined;
+    return node.op === '-' ? -inner : inner;
+  }
+  return undefined;
 }
 
 /**
@@ -246,42 +282,51 @@ function isPolynomial(node: ExpressionNode): boolean {
  * Analyze mathematical properties
  */
 export function analyzeProperties(node: ExpressionNode): ExpressionProperties {
-  // Check if constant
-  if (isConstantNode(node)) {
-    const val = typeof node.value === 'number' ? node.value : Number(node.value);
+  // Check if constant (a signed constant such as -3 included)
+  const constant = constantValue(node);
+  if (constant !== undefined) {
     return {
-      positive: val > 0,
-      negative: val < 0,
+      positive: constant > 0,
+      negative: constant < 0,
+      nonnegative: constant >= 0,
       real: true,
-      integer: Number.isInteger(val),
+      integer: Number.isInteger(constant),
     };
   }
 
-  // Check for even/odd functions
+  if (isUnaryOperatorNode(node)) {
+    const inner = analyzeProperties(node.args[0]);
+    if (node.op === '+') return inner;
+    // Negation swaps the sign facts and keeps parity, reality, integrality and period.
+    const { positive, negative, nonnegative: _nonnegative, ...rest } = inner;
+    return {
+      ...rest,
+      ...(negative !== undefined && { positive: negative }),
+      ...(positive !== undefined && { negative: positive }),
+    };
+  }
+
+  // Parity and period describe f(x) for a bare symbol x: cos(x - 1) is not even and cos(2x)
+  // does not have period 2π.
   if (isFunctionNode(node)) {
-    if (['cos'].includes(node.fn)) {
-      return {
-        even: true,
-        periodic: true,
-        period: 2 * Math.PI,
-      };
+    const arg = node.args[0];
+    const bareArg = node.args.length === 1 && arg !== undefined && isSymbolNode(arg);
+    if (node.fn === 'cos') {
+      return bareArg ? { even: true, periodic: true, period: 2 * Math.PI } : {};
     }
-    if (['sin', 'tan'].includes(node.fn)) {
-      return {
-        odd: true,
-        periodic: true,
-        period: node.fn === 'tan' ? Math.PI : 2 * Math.PI,
-      };
+    if (node.fn === 'sin' || node.fn === 'tan') {
+      return bareArg
+        ? { odd: true, periodic: true, period: node.fn === 'tan' ? Math.PI : 2 * Math.PI }
+        : {};
     }
-    if (['abs'].includes(node.fn)) {
-      return {
-        even: true,
-        positive: true,
-      };
+    if (node.fn === 'abs') {
+      // abs(0) = 0, so abs is nonnegative, never strictly positive.
+      return bareArg ? { even: true, nonnegative: true } : { nonnegative: true };
     }
-    if (['exp'].includes(node.fn)) {
+    if (node.fn === 'exp') {
       return {
         positive: true,
+        nonnegative: true,
         real: true,
       };
     }
@@ -290,22 +335,18 @@ export function analyzeProperties(node: ExpressionNode): ExpressionProperties {
   // Check for power operations
   if (isOperatorNode(node) && node.op === '^') {
     const left = node.args[0];
-    const right = node.args[1];
+    const exp = constantValue(node.args[1]);
 
-    if (isConstantNode(right)) {
-      const exp = typeof right.value === 'number' ? right.value : Number(right.value);
-      if (Number.isInteger(exp)) {
-        if (exp % 2 === 0) {
-          return {
-            positive: true,
-            even: true,
-          };
-        }
-        return {
-          integer:
-            isConstantNode(left) && typeof left.value === 'number' && Number.isInteger(left.value),
-        };
+    if (exp !== undefined && Number.isInteger(exp)) {
+      if (exp % 2 === 0) {
+        // A real base to an even power is at least 0 (0^2 = 0); it is an even function only
+        // as a power of the bare symbol itself.
+        return isSymbolNode(left) ? { nonnegative: true, even: true } : { nonnegative: true };
       }
+      const base = constantValue(left);
+      return {
+        integer: base !== undefined && Number.isInteger(base) && exp >= 0,
+      };
     }
   }
 
@@ -334,6 +375,11 @@ export function computeComplexity(node: ExpressionNode): ComplexityMetrics {
       const leftDepth = traverse(n.args[0], depth + 1);
       const rightDepth = traverse(n.args[1], depth + 1);
       return Math.max(leftDepth, rightDepth);
+    }
+
+    if (isUnaryOperatorNode(n)) {
+      operationCount++;
+      return traverse(n.args[0], depth + 1);
     }
 
     if (isFunctionNode(n)) {
@@ -408,6 +454,11 @@ export function analyzeVariables(node: ExpressionNode): ReadonlyArray<VariableDe
       return;
     }
 
+    if (isUnaryOperatorNode(n)) {
+      traverse(n.args[0], inTranscendental);
+      return;
+    }
+
     if (isFunctionNode(n)) {
       const isTransFunc = ['sin', 'cos', 'tan', 'exp', 'log', 'sqrt'].includes(n.fn);
       for (const arg of n.args) {
@@ -437,9 +488,10 @@ export function getVariables(node: ExpressionNode): ReadonlyArray<string> {
       return;
     }
 
-    if (isOperatorNode(n)) {
-      traverse(n.args[0]);
-      traverse(n.args[1]);
+    if (isOperatorNode(n) || isUnaryOperatorNode(n)) {
+      for (const arg of n.args) {
+        traverse(arg);
+      }
       return;
     }
 
@@ -467,6 +519,10 @@ export function getPolynomialDegree(node: ExpressionNode, variable: string): num
     return node.name === variable ? 1 : 0;
   }
 
+  if (isUnaryOperatorNode(node)) {
+    return getPolynomialDegree(node.args[0], variable);
+  }
+
   if (isOperatorNode(node)) {
     const left = node.args[0];
     const right = node.args[1];
@@ -492,19 +548,18 @@ export function getPolynomialDegree(node: ExpressionNode, variable: string): num
         if (baseDegree === -1) return -1;
 
         // Exponent must be constant non-negative integer
-        if (isConstantNode(right)) {
-          const exp = typeof right.value === 'number' ? right.value : Number(right.value);
-          if (Number.isInteger(exp) && exp >= 0) {
-            return baseDegree * exp;
-          }
+        const exp = constantValue(right);
+        if (exp !== undefined && Number.isInteger(exp) && exp >= 0) {
+          return baseDegree * exp;
         }
         return -1;
       }
 
       case '/': {
-        // Division by variable makes it not a polynomial
+        // The quotient is a polynomial in `variable` only when the denominator is free of it
+        // (degree 0); a denominator that depends on it or is not a polynomial (-1) is not.
         const denomDegree = getPolynomialDegree(right, variable);
-        if (denomDegree > 0) return -1;
+        if (denomDegree !== 0) return -1;
 
         const numDegree = getPolynomialDegree(left, variable);
         return numDegree;

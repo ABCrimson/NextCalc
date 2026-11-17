@@ -3,58 +3,20 @@
 /**
  * Server Actions for Problem Submission, Hints, and Favorites
  *
- * Replaces the REST API routes with direct Prisma calls.
- * Each action validates input via Zod, checks auth, and returns a typed result.
+ * Each action validates input via Zod, checks auth where it writes or reveals
+ * protected content, and returns a typed result.
  */
 
-import { checkEquivalence, normalizeAnswerExpression } from '@nextcalc/math-engine/equivalence';
+import { getProblemById as getBankProblem } from '@nextcalc/math-engine/problems';
 import { revalidatePath } from 'next/cache';
 import { auth } from '@/auth';
+import { gradeBankProblemAnswer, gradeProblemAnswer } from '@/lib/learning/grading';
 import { prisma } from '@/lib/prisma';
 import {
   AnswerSubmissionSchema,
   FavoriteToggleSchema,
   HintRequestSchema,
 } from '@/lib/validations/learning';
-
-/**
- * Grade a submitted answer against an expected test-case value.
- * Exact-match first (original behavior preserved), then CAS equivalence
- * so mathematically equivalent forms (e.g. "x=2" vs "2", "(x-2)*(x-3)"
- * vs "x^2-5*x+6", "1/2" vs "0.5") are accepted. The equivalence checker
- * is conservative — it never claims equivalence it cannot support — and
- * unparseable expected values degrade gracefully to exact matching.
- *
- * `allowConstantOfIntegration` opts into stripping a trailing "+ C" / "+ c"
- * from both sides — valid ONLY for indefinite-integral problems. Applied
- * unconditionally, it would silently drop a legitimate trailing "+ c" term
- * from a non-integral expected value (e.g. a perimeter formula "a + b + c")
- * and would forgive a student's spurious "+ C" on a non-integral answer
- * (e.g. a derivative), so callers must gate it on the problem's actual type.
- */
-function answerMatchesExpected(
-  answer: string,
-  expected: string,
-  allowConstantOfIntegration = false,
-): boolean {
-  // (a) Trimmed case-insensitive equality — the original grading rule
-  if (expected.trim().toLowerCase() === answer.trim().toLowerCase()) {
-    return true;
-  }
-  // (b)+(c) Numeric/symbolic equivalence (checkEquivalence covers both:
-  // constant expressions compare numerically, variable expressions via
-  // symbolic simplification with seeded numeric probing).
-  try {
-    const normalizedAnswer = normalizeAnswerExpression(answer, allowConstantOfIntegration);
-    const normalizedExpected = normalizeAnswerExpression(expected, allowConstantOfIntegration);
-    if (normalizedAnswer.length === 0 || normalizedExpected.length === 0) {
-      return false;
-    }
-    return checkEquivalence(normalizedAnswer, normalizedExpected).equivalent;
-  } catch {
-    return false;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Shared types
@@ -64,6 +26,8 @@ export interface ActionResult<T = unknown> {
   success: boolean;
   data?: T;
   error?: string;
+  /** Machine-readable failure reason, for callers that show a translated message */
+  code?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -79,16 +43,66 @@ export async function getOrCreateUserProgress(userId: string) {
 }
 
 // ---------------------------------------------------------------------------
+// Helper: resolve a solver problem id
+// ---------------------------------------------------------------------------
+
+/**
+ * The live database row a solver id names: its row id, or its slug (a
+ * static-bank id doubles as the slug when the bank problem is seeded).
+ */
+async function findStoredProblem(idOrSlug: string) {
+  return prisma.problem.findFirst({
+    where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }], deletedAt: null },
+    include: {
+      // Grading uses every test case, hidden ones included
+      testCases: { orderBy: { order: 'asc' } },
+      // Hint costs price the hint penalty
+      hints: { select: { pointCost: true }, orderBy: { order: 'asc' } },
+      topics: { include: { topic: { select: { slug: true } } } },
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
 // submitAnswer
 // ---------------------------------------------------------------------------
+
+/** Failure codes of {@link submitAnswer}, mapped to translated messages by the solver. */
+export type SubmitAnswerErrorCode = 'NOT_FOUND' | 'NOT_AUTO_GRADED' | 'FAILED';
 
 export interface SubmitAnswerResult {
   correct: boolean;
   pointsEarned: number;
   feedback: string;
-  attemptId: string;
+  /** Stored attempt id, or null when the answer was graded but not saved */
+  attemptId: string | null;
+  /**
+   * Whether the attempt was recorded in the user's progress. False for
+   * signed-out users and for static-bank problems without a database row.
+   */
+  saved: boolean;
 }
 
+function feedbackFor(correct: boolean): string {
+  return correct ? 'Correct! Well done.' : 'Incorrect. Try again or use a hint.';
+}
+
+function notAutoGraded(): ActionResult<SubmitAnswerResult> {
+  return {
+    success: false,
+    error: 'This problem is not auto-graded',
+    code: 'NOT_AUTO_GRADED' satisfies SubmitAnswerErrorCode,
+  };
+}
+
+/**
+ * Grades an answer for the /problems/[id] solver. The id resolves against the
+ * database first (row id or slug), then against the static problem bank.
+ * Database problems are graded on all their test cases and the attempt is
+ * stored for a signed-in user; bank problems are graded on their
+ * `solution.answer` and never stored. A problem without a gradable answer is
+ * refused with `NOT_AUTO_GRADED` instead of being marked correct.
+ */
 export async function submitAnswer(
   _prevState: ActionResult<SubmitAnswerResult>,
   formData: FormData,
@@ -98,79 +112,85 @@ export async function submitAnswer(
     const raw = Object.fromEntries(formData.entries());
     const data = AnswerSubmissionSchema.parse(raw);
 
-    // Auth check
-    const session = await auth();
-    if (!session?.user?.id) {
-      return { success: false, error: 'Sign in to save your progress' };
-    }
-
-    // Load problem with test cases and topics
-    const problem = await prisma.problem.findUnique({
-      where: { id: data.problemId },
-      include: {
-        testCases: {
-          where: { isHidden: false },
-          orderBy: { order: 'asc' },
-        },
-        topics: { include: { topic: { select: { slug: true } } } },
-      },
-    });
+    const problem = await findStoredProblem(data.problemId);
 
     if (!problem) {
-      return { success: false, error: 'Problem not found' };
+      const bankProblem = getBankProblem(data.problemId);
+      if (!bankProblem) {
+        return {
+          success: false,
+          error: 'Problem not found',
+          code: 'NOT_FOUND' satisfies SubmitAnswerErrorCode,
+        };
+      }
+      const bankCorrect = gradeBankProblemAnswer(data.answer, bankProblem);
+      if (bankCorrect === null) return notAutoGraded();
+      return {
+        success: true,
+        data: {
+          correct: bankCorrect,
+          pointsEarned: 0,
+          feedback: feedbackFor(bankCorrect),
+          attemptId: null,
+          saved: false,
+        },
+      };
     }
 
-    // Only indefinite-integral problems may have a legitimate trailing
-    // "+ C" — gate the equivalence checker's constant-of-integration
-    // strip on that, never apply it generically (see answerMatchesExpected).
-    const isIndefiniteIntegral = problem.topics.some(
-      (pt) => pt.topic.slug === 'indefinite-integrals',
-    );
+    // Exact match or CAS-equivalent form; "+ C" only for indefinite integrals
+    const isCorrect = gradeProblemAnswer(data.answer, problem);
+    if (isCorrect === null) return notAutoGraded();
 
-    // Validate answer against test cases (exact match or CAS-equivalent form)
-    const isCorrect =
-      problem.testCases.length > 0
-        ? problem.testCases.some((tc) =>
-            answerMatchesExpected(data.answer, tc.expected, isIndefiniteIntegral),
-          )
-        : true;
+    const feedback = feedbackFor(isCorrect);
+
+    // Signed-out users get the grade; only signed-in attempts are stored
+    const session = await auth();
+    if (!session?.user?.id) {
+      return {
+        success: true,
+        data: { correct: isCorrect, pointsEarned: 0, feedback, attemptId: null, saved: false },
+      };
+    }
 
     // Get or create user progress
     const userProgress = await getOrCreateUserProgress(session.user.id);
 
-    // Calculate points (deduct hint penalty)
-    const hintPenalty = data.hintsUsed * 5;
+    // Hint penalty: the costs of the first `hintsUsed` hints, never more hints
+    // than the problem has. The count itself is still client-reported.
+    const hintsUsed = Math.min(data.hintsUsed, problem.hints.length);
+    const hintPenalty = problem.hints
+      .slice(0, hintsUsed)
+      .reduce((sum, hint) => sum + hint.pointCost, 0);
     const pointsEarned = isCorrect ? Math.max(0, problem.points - hintPenalty) : 0;
 
-    const feedback = isCorrect ? 'Correct! Well done.' : 'Incorrect. Try again or use a hint.';
+    // The first-solve check, the attempt and the progress credit run in one
+    // transaction behind a row lock on user_progress, so two concurrent
+    // correct submissions cannot both (or neither) see "not yet solved".
+    const attempt = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM user_progress WHERE id = ${userProgress.id} FOR UPDATE`;
+      const previousSuccess = isCorrect
+        ? await tx.attempt.findFirst({
+            where: { userProgressId: userProgress.id, problemId: problem.id, correct: true },
+            select: { id: true },
+          })
+        : null;
 
-    // Create attempt record
-    const attempt = await prisma.attempt.create({
-      data: {
-        userProgressId: userProgress.id,
-        problemId: data.problemId,
-        submission: data.answer,
-        correct: isCorrect,
-        timeSpent: data.timeSpent,
-        hintsUsed: data.hintsUsed,
-        pointsEarned,
-        feedback,
-      },
-    });
-
-    // On first correct answer: update progress
-    if (isCorrect) {
-      const previousSuccess = await prisma.attempt.findFirst({
-        where: {
+      const created = await tx.attempt.create({
+        data: {
           userProgressId: userProgress.id,
-          problemId: data.problemId,
-          correct: true,
-          id: { not: attempt.id },
+          problemId: problem.id,
+          submission: data.answer,
+          correct: isCorrect,
+          timeSpent: data.timeSpent,
+          hintsUsed,
+          pointsEarned,
+          feedback,
         },
       });
 
-      if (!previousSuccess) {
-        await prisma.userProgress.update({
+      // On the first correct answer: credit progress
+      if (isCorrect && !previousSuccess) {
+        await tx.userProgress.update({
           where: { id: userProgress.id },
           data: {
             problemsSolved: { increment: 1 },
@@ -181,7 +201,7 @@ export async function submitAnswer(
         });
 
         for (const pt of problem.topics) {
-          await prisma.topicProgress.upsert({
+          await tx.topicProgress.upsert({
             where: {
               userProgressId_topicId: {
                 userProgressId: userProgress.id,
@@ -204,11 +224,13 @@ export async function submitAnswer(
           });
         }
       }
-    }
+
+      return created;
+    });
 
     // Update problem popularity
     await prisma.problem.update({
-      where: { id: data.problemId },
+      where: { id: problem.id },
       data: { popularity: { increment: 1 } },
     });
 
@@ -221,11 +243,16 @@ export async function submitAnswer(
         pointsEarned,
         feedback,
         attemptId: attempt.id,
+        saved: true,
       },
     };
   } catch (error) {
     console.error('submitAnswer error:', error);
-    return { success: false, error: 'Failed to submit answer' };
+    return {
+      success: false,
+      error: 'Failed to submit answer',
+      code: 'FAILED' satisfies SubmitAnswerErrorCode,
+    };
   }
 }
 
@@ -239,6 +266,10 @@ export interface RequestHintResult {
   order: number;
 }
 
+/**
+ * Reveals one hint to a signed-in user. The problem id resolves like
+ * {@link submitAnswer}: database row id or slug first, then the static bank.
+ */
 export async function requestHint(
   _prevState: ActionResult<RequestHintResult>,
   formData: FormData,
@@ -252,10 +283,27 @@ export async function requestHint(
     const raw = Object.fromEntries(formData.entries());
     const data = HintRequestSchema.parse(raw);
 
-    // Load the requested hint
+    const stored = await prisma.problem.findFirst({
+      where: { OR: [{ id: data.problemId }, { slug: data.problemId }], deletedAt: null },
+      select: { id: true },
+    });
+
+    if (!stored) {
+      const bankHint = getBankProblem(data.problemId)?.hints.find(
+        (h) => h.order === data.hintOrder,
+      );
+      if (!bankHint) {
+        return { success: false, error: 'Hint not found' };
+      }
+      return {
+        success: true,
+        data: { content: bankHint.text, pointCost: bankHint.cost, order: bankHint.order },
+      };
+    }
+
     const hint = await prisma.hint.findFirst({
       where: {
-        problemId: data.problemId,
+        problemId: stored.id,
         order: data.hintOrder,
       },
     });
@@ -325,7 +373,7 @@ export async function toggleFavorite(
       },
     });
 
-    revalidatePath('/problems');
+    revalidatePath('/[locale]/problems', 'page');
     return { success: true, data: { isFavorite: true } };
   } catch (error) {
     console.error('toggleFavorite error:', error);

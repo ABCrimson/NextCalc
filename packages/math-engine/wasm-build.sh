@@ -1,20 +1,26 @@
 #!/bin/bash
 # MPFR/GMP WASM Build Script for NextCalc Pro
 #
-# This script compiles the MPFR arbitrary precision library to WebAssembly
-# using Emscripten toolchain with optimal settings for production.
+# Compiles src/wasm/native/mpfr_wrapper.cpp with Emscripten and links it
+# against GMP and MPFR static libraries built for wasm32 (Emscripten ships
+# no GMP or MPFR port). Output: src/wasm/compiled/mpfr.js + mpfr.wasm.
 #
 # Prerequisites:
-#   - Emscripten SDK (emsdk) installed and activated
-#   - MPFR and GMP libraries built for WASM
+#   - Emscripten (emcc) on PATH
+#   - GMP and MPFR installed for wasm32 under $WASM_PREFIX
+#     (include/gmp.h, include/mpfr.h, lib/libgmp.a, lib/libmpfr.a)
+#
+# Dockerfile.wasm provides both and is the supported way to run this script:
+#   pnpm --filter @nextcalc/math-engine wasm:docker
 #
 # Usage:
-#   ./wasm-build.sh [debug|release]
-#
-# See WASM_SETUP.md for detailed setup instructions.
+#   WASM_PREFIX=/path/to/wasm-prefix ./wasm-build.sh [debug|release]
 
 set -e  # Exit on error
 set -u  # Exit on undefined variable
+
+# Paths below are relative to the package root, wherever the script is run from
+cd "$(dirname "$0")"
 
 # Colors for output
 RED='\033[0;31m'
@@ -29,20 +35,21 @@ SOURCE_DIR="./src/wasm/native"
 OUTPUT_DIR="./src/wasm/compiled"
 SOURCE_FILE="$SOURCE_DIR/mpfr_wrapper.cpp"
 OUTPUT_BASE="$OUTPUT_DIR/mpfr"
+WASM_PREFIX="${WASM_PREFIX:-/opt/wasm}"
 
 # Build flags
 COMMON_FLAGS=(
-  -s MODULARIZE=1
-  -s EXPORT_ES6=1
-  -s EXPORT_NAME="createMPFRModule"
-  -s ALLOW_MEMORY_GROWTH=1
-  -s INITIAL_MEMORY=16777216        # 16MB
-  -s MAXIMUM_MEMORY=2147483648      # 2GB
-  -s STACK_SIZE=5242880             # 5MB
-  -s ENVIRONMENT='web,worker'
-  -s FILESYSTEM=0
-  -s TEXTDECODER=2
-  -s ABORTING_MALLOC=0
+  -sMODULARIZE=1
+  -sEXPORT_ES6=1
+  -sEXPORT_NAME=createMPFRModule
+  -sALLOW_MEMORY_GROWTH=1
+  -sINITIAL_MEMORY=16777216         # 16MB
+  -sMAXIMUM_MEMORY=2147483648       # 2GB
+  -sSTACK_SIZE=5242880              # 5MB
+  -sENVIRONMENT=web,worker
+  -sFILESYSTEM=0
+  -sTEXTDECODER=2
+  -sABORTING_MALLOC=0
   --no-entry
 )
 
@@ -120,7 +127,7 @@ check_prerequisites() {
     echo "  ./emsdk activate latest"
     echo "  source ./emsdk_env.sh  # or emsdk_env.bat on Windows"
     echo ""
-    echo "For more details, see: WASM_SETUP.md"
+    echo "Or run the hermetic build: pnpm --filter @nextcalc/math-engine wasm:docker"
     exit 1
   fi
 
@@ -134,11 +141,21 @@ check_prerequisites() {
     exit 1
   fi
 
-  # Check for MPFR/GMP (optional - will fail at link time if missing)
-  if ! emcc -lmpfr -lgmp -o /dev/null 2>/dev/null; then
-    print_warning "MPFR/GMP libraries may not be available"
-    print_info "If build fails, see WASM_SETUP.md for library installation"
+  # Check for GMP/MPFR built for wasm32 (Emscripten has no port for either)
+  local missing=0
+  for f in include/gmp.h include/mpfr.h lib/libgmp.a lib/libmpfr.a; do
+    if [ ! -f "$WASM_PREFIX/$f" ]; then
+      print_error "Missing $WASM_PREFIX/$f"
+      missing=1
+    fi
+  done
+  if [ "$missing" -ne 0 ]; then
+    echo ""
+    echo "Build GMP and MPFR for wasm32 into \$WASM_PREFIX (see the deps stage"
+    echo "of Dockerfile.wasm), or run: pnpm --filter @nextcalc/math-engine wasm:docker"
+    exit 1
   fi
+  print_success "Found GMP/MPFR for wasm32 in $WASM_PREFIX"
 
   print_success "Prerequisites check passed"
 }
@@ -157,38 +174,32 @@ build_wasm() {
   if [ "$BUILD_MODE" = "debug" ]; then
     print_info "Debug mode: Including source maps and assertions"
     flags+=(
-      -g4
-      -s ASSERTIONS=2
-      -s SAFE_HEAP=1
-      -s STACK_OVERFLOW_CHECK=2
-      -s DEMANGLE_SUPPORT=1
+      -gsource-map
+      -sASSERTIONS=2
+      -sSAFE_HEAP=1
+      -sSTACK_OVERFLOW_CHECK=2
       --source-map-base http://localhost:3000/
     )
   else
-    print_info "Release mode: Optimizing for size and speed"
+    print_info "Release mode: Optimizing for speed"
     flags+=(
       -O3
       -flto
-      -s ELIMINATE_DUPLICATE_FUNCTIONS=1
-      -s AGGRESSIVE_VARIABLE_ELIMINATION=1
     )
   fi
 
-  # Build command
+  # Build command (set -e aborts the script if emcc fails)
   emcc "$SOURCE_FILE" \
     -o "$OUTPUT_BASE.js" \
+    -I"$WASM_PREFIX/include" \
     "${flags[@]}" \
-    -s EXPORTED_FUNCTIONS="$EXPORTED_FUNCTIONS" \
-    -s EXPORTED_RUNTIME_METHODS="$EXPORTED_RUNTIME" \
+    -sEXPORTED_FUNCTIONS="$EXPORTED_FUNCTIONS" \
+    -sEXPORTED_RUNTIME_METHODS="$EXPORTED_RUNTIME" \
+    -L"$WASM_PREFIX/lib" \
     -lmpfr \
     -lgmp
 
-  if [ $? -eq 0 ]; then
-    print_success "Compilation successful"
-  else
-    print_error "Compilation failed"
-    exit 1
-  fi
+  print_success "Compilation successful"
 }
 
 verify_output() {
@@ -238,32 +249,6 @@ verify_output() {
   fi
 }
 
-generate_typescript_check() {
-  print_info "Generating TypeScript type check..."
-
-  # Create a simple import check to verify types match
-  cat > "$OUTPUT_DIR/type-check.ts" << 'EOF'
-/**
- * Type check for WASM module
- * This file is auto-generated by wasm-build.sh
- */
-
-import type { MPFRModule } from '../loader';
-
-// This will fail at compile time if the module interface doesn't match
-const _typeCheck: MPFRModule = {} as any;
-
-// Verify exported functions exist
-_typeCheck._mpfr_init_default;
-_typeCheck._mpfr_add;
-_typeCheck._mpfr_const_pi;
-
-export {};
-EOF
-
-  print_success "Created type check: $OUTPUT_DIR/type-check.ts"
-}
-
 print_summary() {
   echo ""
   echo -e "${GREEN}════════════════════════════════════════════════════════${NC}"
@@ -310,8 +295,6 @@ main() {
 
   verify_output
   echo ""
-
-  generate_typescript_check
 
   print_summary
 }

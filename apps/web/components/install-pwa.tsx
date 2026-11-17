@@ -9,8 +9,9 @@
  * Features:
  * - Detects beforeinstallprompt event
  * - Provides accessible install button with proper ARIA labels
- * - Keyboard navigation support (Tab, Enter, Escape)
- * - Respects prefers-reduced-motion
+ * - Keyboard navigation support (Tab, Enter, Escape while focus is in the toast)
+ * - Respects prefers-reduced-motion through the CSS `motion-safe:` variant
+ * - Remembers dismissal for 30 days and hides after `appinstalled`
  * - Dark mode support
  * - Screen reader friendly
  *
@@ -30,6 +31,7 @@
  */
 
 import { Download, X } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 
@@ -46,21 +48,36 @@ interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
 }
 
-/**
- * Branded type for installation state
- * Ensures type safety when working with install states
- */
-type InstallState =
-  | { status: 'hidden'; __brand: 'InstallState' }
-  | { status: 'prompted'; __brand: 'InstallState' }
-  | { status: 'accepted'; __brand: 'InstallState' }
-  | { status: 'dismissed'; __brand: 'InstallState' };
+/** localStorage key holding the epoch-millisecond time of the last dismissal. */
+const DISMISSED_KEY = 'nextcalc:pwa-install-dismissed-at';
+
+/** How long a dismissal suppresses the install prompt. */
+const DISMISS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+function wasDismissedRecently(): boolean {
+  try {
+    const raw = window.localStorage.getItem(DISMISSED_KEY);
+    if (raw === null) return false;
+    const at = Number(raw);
+    return Number.isFinite(at) && Date.now() - at < DISMISS_TTL_MS;
+  } catch {
+    return false;
+  }
+}
+
+function rememberDismissal(): void {
+  try {
+    window.localStorage.setItem(DISMISSED_KEY, String(Date.now()));
+  } catch {
+    // Storage can be unavailable (private mode, quota); the toast then reappears next visit.
+  }
+}
 
 export function InstallPWA() {
+  const t = useTranslations('pwa');
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showInstall, setShowInstall] = useState(false);
   const [isInstalling, setIsInstalling] = useState(false);
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
   /**
    * Handle beforeinstallprompt event
@@ -73,21 +90,25 @@ export function InstallPWA() {
 
       // Stash the event so it can be triggered later
       setDeferredPrompt(e as BeforeInstallPromptEvent);
-      setShowInstall(true);
+      setShowInstall(!wasDismissedRecently());
+    };
+
+    const handleAppInstalled = () => {
+      setShowInstall(false);
+      setDeferredPrompt(null);
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
 
     // Check if already installed
     if (window.matchMedia('(display-mode: standalone)').matches) {
       setShowInstall(false);
     }
 
-    // Check for reduced motion preference
-    setPrefersReducedMotion(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
     };
   }, []);
 
@@ -125,31 +146,12 @@ export function InstallPWA() {
 
   /**
    * Handle dismiss button click
-   * Hides the install prompt
+   * Hides the install prompt and remembers the choice
    */
   const handleDismiss = useCallback(() => {
+    rememberDismissal();
     setShowInstall(false);
   }, []);
-
-  /**
-   * Handle keyboard events for accessibility
-   * Escape key dismisses the prompt
-   */
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && showInstall) {
-        handleDismiss();
-      }
-    };
-
-    if (showInstall) {
-      document.addEventListener('keydown', handleKeyDown);
-    }
-
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [showInstall, handleDismiss]);
 
   // Don't render if install prompt is not available
   if (!showInstall) {
@@ -157,27 +159,26 @@ export function InstallPWA() {
   }
 
   return (
-    <div
+    <aside
       className="fixed bottom-4 right-4 z-50 max-w-sm"
-      role="dialog"
       aria-labelledby="install-pwa-title"
       aria-describedby="install-pwa-description"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          handleDismiss();
+        }
+      }}
     >
-      <div
-        className="flex flex-col gap-3 p-4 bg-linear-to-r/oklab from-primary to-calculator-operator text-white rounded-2xl shadow-2xl shadow-primary/30 border border-white/10 backdrop-blur-sm transition-all duration-300 animate-slide-up"
-        style={{
-          // Respect prefers-reduced-motion
-          animationDuration: prefersReducedMotion ? '0.01ms' : '300ms',
-        }}
-      >
+      <div className="flex flex-col gap-3 p-4 bg-linear-to-r/oklab from-primary to-calculator-operator text-white rounded-2xl shadow-2xl shadow-primary/30 border border-white/10 backdrop-blur-sm motion-safe:animate-[slide-up_300ms_cubic-bezier(0.4,0,0.2,1)]">
         {/* Header with dismiss button */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex-1">
             <h2 id="install-pwa-title" className="text-lg font-semibold mb-1">
-              Install NextCalc Pro
+              {t('installTitle')}
             </h2>
             <p id="install-pwa-description" className="text-sm text-white/90">
-              Get quick access and work offline
+              {t('installDescription')}
             </p>
           </div>
 
@@ -186,8 +187,8 @@ export function InstallPWA() {
             size="icon"
             onClick={handleDismiss}
             className="size-8 text-white hover:bg-white/20 rounded-full flex-shrink-0"
-            aria-label="Dismiss install prompt"
-            title="Dismiss (Escape)"
+            aria-label={t('dismissLabel')}
+            title={t('dismissTitle')}
           >
             <X className="size-4" />
           </Button>
@@ -199,39 +200,39 @@ export function InstallPWA() {
           disabled={isInstalling}
           size="lg"
           className="w-full bg-white text-primary hover:bg-white/90 shadow-md font-semibold"
-          aria-label="Install NextCalc Pro Progressive Web App"
+          aria-label={t('installAriaLabel')}
           aria-describedby="install-pwa-description"
         >
           <Download className="mr-2 size-5" aria-hidden="true" />
-          {isInstalling ? 'Installing...' : 'Install App'}
+          {isInstalling ? t('installing') : t('install')}
         </Button>
 
         {/* Benefits list */}
         <ul className="text-xs text-white/80 space-y-1 mt-1">
           <li className="flex items-center gap-2">
             <span className="size-1 bg-white/60 rounded-full" aria-hidden="true" />
-            <span>Works offline</span>
+            <span>{t('benefitOffline')}</span>
           </li>
           <li className="flex items-center gap-2">
             <span className="size-1 bg-white/60 rounded-full" aria-hidden="true" />
-            <span>Fast & lightweight</span>
+            <span>{t('benefitFast')}</span>
           </li>
           <li className="flex items-center gap-2">
             <span className="size-1 bg-white/60 rounded-full" aria-hidden="true" />
-            <span>Home screen access</span>
+            <span>{t('benefitHome')}</span>
           </li>
         </ul>
       </div>
 
       {/* Screen reader announcement for installation status */}
       <div role="status" aria-live="polite" className="sr-only">
-        {isInstalling && 'Installing NextCalc Pro...'}
+        {isInstalling && t('installingAnnouncement')}
       </div>
-    </div>
+    </aside>
   );
 }
 
 /**
  * Export type definitions for use in other components
  */
-export type { BeforeInstallPromptEvent, InstallState };
+export type { BeforeInstallPromptEvent };

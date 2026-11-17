@@ -9,6 +9,7 @@
 
 import type { Matrix } from './attention';
 import {
+  initializeMultiHeadWeights,
   type MultiHeadAttentionConfig,
   type MultiHeadWeights,
   maskedMultiHeadAttention,
@@ -24,8 +25,10 @@ export interface FFNConfig {
   readonly modelDim: number;
   /** Hidden dimension (typically 4× model dim) */
   readonly hiddenDim: number;
-  /** Dropout probability */
+  /** Dropout probability on the hidden layer; applies only when `training` is true */
   readonly dropout?: number;
+  /** Training mode: enables dropout. Defaults to false (inference, deterministic output) */
+  readonly training?: boolean;
 }
 
 /**
@@ -52,8 +55,10 @@ export interface EncoderBlockConfig {
   readonly numHeads: number;
   /** Feed-forward hidden dimension */
   readonly ffnHiddenDim: number;
-  /** Dropout probability */
+  /** Dropout probability for attention and feed-forward layers; applies only when `training` is true */
   readonly dropout?: number;
+  /** Training mode: enables dropout. Defaults to false (inference, deterministic output) */
+  readonly training?: boolean;
 }
 
 /**
@@ -87,7 +92,7 @@ export interface LayerNormParams {
  * Applied to each position independently and identically.
  */
 export function feedForwardNetwork(input: Matrix, weights: FFNWeights, config: FFNConfig): Matrix {
-  const { dropout = 0 } = config;
+  const { dropout = 0, training = false } = config;
   const seqLen = input.length;
 
   // First layer with ReLU activation
@@ -104,8 +109,8 @@ export function feedForwardNetwork(input: Matrix, weights: FFNWeights, config: F
     }
   }
 
-  // Apply dropout
-  const droppedHidden = applyDropout(hidden, dropout);
+  // Apply dropout (training mode only)
+  const droppedHidden = training ? applyDropout(hidden, dropout) : hidden;
 
   // Second layer
   const output: number[][] = [];
@@ -169,13 +174,14 @@ export function transformerEncoderBlock(
   weights: EncoderBlockWeights,
   config: EncoderBlockConfig,
 ): Matrix {
-  const { modelDim, numHeads, ffnHiddenDim, dropout = 0 } = config;
+  const { modelDim, numHeads, ffnHiddenDim, dropout = 0, training = false } = config;
 
   // 1. Multi-head self-attention
   const attnConfig: MultiHeadAttentionConfig = {
     modelDim,
     numHeads,
     dropout,
+    training,
   };
 
   const { output: attnOutput } = multiHeadSelfAttention(input, weights.attention, attnConfig);
@@ -189,6 +195,7 @@ export function transformerEncoderBlock(
     modelDim,
     hiddenDim: ffnHiddenDim,
     dropout,
+    training,
   };
 
   const ffnOutput = feedForwardNetwork(norm1Output, weights.ffn, ffnConfig);
@@ -226,12 +233,13 @@ export function transformerDecoderBlock(
   weights: DecoderBlockWeights,
   config: EncoderBlockConfig,
 ): Matrix {
-  const { modelDim, numHeads, ffnHiddenDim, dropout = 0 } = config;
+  const { modelDim, numHeads, ffnHiddenDim, dropout = 0, training = false } = config;
 
   const attnConfig: MultiHeadAttentionConfig = {
     modelDim,
     numHeads,
     dropout,
+    training,
   };
 
   // 1. Masked self-attention
@@ -262,6 +270,7 @@ export function transformerDecoderBlock(
     modelDim,
     hiddenDim: ffnHiddenDim,
     dropout,
+    training,
   };
 
   const ffnOutput = feedForwardNetwork(norm2Output, weights.ffn, ffnConfig);
@@ -295,49 +304,68 @@ function addResidual(input: Matrix, output: Matrix): Matrix {
 }
 
 /**
- * Apply dropout
+ * Inverted dropout: zero each element with the given probability and scale the
+ * survivors by 1 / (1 − p). Callers apply it only in training mode.
  */
 function applyDropout(matrix: Matrix, probability: number): Matrix {
-  if (probability === 0) return matrix as Matrix;
+  if (probability === 0) return matrix;
 
   const scale = 1 / (1 - probability);
   return matrix.map((row) => row.map((val) => (Math.random() < probability ? 0 : val * scale)));
 }
 
 /**
- * Initialize encoder block weights
+ * Initialize encoder block weights: per-head attention projections, the
+ * feed-forward layers, and identity layer norms (γ = 1, β = 0)
  */
 export function initializeEncoderWeights(config: EncoderBlockConfig): EncoderBlockWeights {
-  const { modelDim, ffnHiddenDim } = config;
+  const { modelDim, numHeads } = config;
 
-  // Multi-head attention weights (imported function handles this)
-  const attention: MultiHeadWeights = {
-    wq: [],
-    wk: [],
-    wv: [],
-    wo: randomMatrix(modelDim, modelDim),
+  return {
+    attention: initializeMultiHeadWeights({ modelDim, numHeads }),
+    ffn: initializeFFNWeights(config),
+    norm1: identityLayerNorm(modelDim),
+    norm2: identityLayerNorm(modelDim),
   };
+}
 
-  // Feed-forward network weights
-  const ffn: FFNWeights = {
+/**
+ * Initialize decoder block weights: masked self-attention, cross-attention,
+ * the feed-forward layers, and three identity layer norms (γ = 1, β = 0)
+ */
+export function initializeDecoderWeights(config: EncoderBlockConfig): DecoderBlockWeights {
+  const { modelDim, numHeads } = config;
+
+  return {
+    selfAttention: initializeMultiHeadWeights({ modelDim, numHeads }),
+    crossAttention: initializeMultiHeadWeights({ modelDim, numHeads }),
+    ffn: initializeFFNWeights(config),
+    norm1: identityLayerNorm(modelDim),
+    norm2: identityLayerNorm(modelDim),
+    norm3: identityLayerNorm(modelDim),
+  };
+}
+
+/**
+ * Feed-forward weights with Glorot-scaled matrices and zero biases
+ */
+function initializeFFNWeights({ modelDim, ffnHiddenDim }: EncoderBlockConfig): FFNWeights {
+  return {
     w1: randomMatrix(modelDim, ffnHiddenDim),
     b1: new Array(ffnHiddenDim).fill(0),
     w2: randomMatrix(ffnHiddenDim, modelDim),
     b2: new Array(modelDim).fill(0),
   };
+}
 
-  // Layer norm parameters
-  const norm1: LayerNormParams = {
+/**
+ * Layer norm parameters that leave the normalized input unchanged
+ */
+function identityLayerNorm(modelDim: number): LayerNormParams {
+  return {
     gamma: new Array(modelDim).fill(1),
     beta: new Array(modelDim).fill(0),
   };
-
-  const norm2: LayerNormParams = {
-    gamma: new Array(modelDim).fill(1),
-    beta: new Array(modelDim).fill(0),
-  };
-
-  return { attention, ffn, norm1, norm2 };
 }
 
 /**

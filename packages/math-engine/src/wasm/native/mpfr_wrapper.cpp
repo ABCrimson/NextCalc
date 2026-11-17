@@ -6,8 +6,10 @@
 #include <mpfr.h>
 #include <gmp.h>
 #include <emscripten/emscripten.h>
-#include <string>
+#include <cstdlib>
 #include <cstring>
+
+#include "mpfr_string.hpp"
 
 // Default precision (bits) - adjustable at runtime
 static mpfr_prec_t default_precision = 256;
@@ -42,44 +44,44 @@ void mpfr_set_default_precision(mpfr_prec_t prec) {
 }
 
 /**
- * Create MPFR number from string
+ * Create MPFR number from string.
+ *
+ * Returns nullptr when `str` is not a valid number in `base` (the whole
+ * string must parse), so the caller can raise an error instead of using a
+ * silently wrong value.
  */
 EMSCRIPTEN_KEEPALIVE
 void* mpfr_from_string(const char* str, int base) {
   MPFRContext* ctx = new MPFRContext();
   ctx->precision = default_precision;
   mpfr_init2(ctx->value, ctx->precision);
-  mpfr_set_str(ctx->value, str, base, MPFR_RNDN);
+  if (!nextcalc::parse_mpfr(ctx->value, str, base)) {
+    mpfr_clear(ctx->value);
+    delete ctx;
+    return nullptr;
+  }
   return ctx;
 }
 
 /**
- * Convert MPFR number to string
+ * Convert MPFR number to a malloc'd string the caller frees.
+ *
+ * Positional or scientific notation with an explicit radix point, and
+ * `NaN` / `Infinity` / `-Infinity` for the special values (see
+ * mpfr_string.hpp). Returns nullptr for an invalid base or allocation failure.
  */
 EMSCRIPTEN_KEEPALIVE
 char* mpfr_to_string(void* ptr, int base, size_t n_digits) {
   MPFRContext* ctx = static_cast<MPFRContext*>(ptr);
-  mpfr_exp_t exp;
-  char* str = mpfr_get_str(nullptr, &exp, base, n_digits, ctx->value, MPFR_RNDN);
-
-  // Format with exponent
-  std::string result;
-  if (str[0] == '-') {
-    result = "-";
-    result += str + 1;
-  } else {
-    result = str;
+  const auto formatted = nextcalc::format_mpfr(ctx->value, base, n_digits);
+  if (!formatted) {
+    return nullptr;
   }
-
-  if (exp != 0) {
-    result += "e" + std::to_string(exp);
+  char* output = static_cast<char*>(std::malloc(formatted->size() + 1));
+  if (output == nullptr) {
+    return nullptr;
   }
-
-  // Allocate persistent memory for return
-  char* output = static_cast<char*>(malloc(result.length() + 1));
-  strcpy(output, result.c_str());
-
-  mpfr_free_str(str);
+  std::memcpy(output, formatted->c_str(), formatted->size() + 1);
   return output;
 }
 

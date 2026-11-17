@@ -34,6 +34,7 @@ import {
 } from '../utils/implicit-field';
 import { marchingSquares, marchingSquaresFilledTriangles } from '../utils/marching-squares';
 import { CartesianSampleCache } from '../utils/sample-cache';
+import { polarViewport } from './polar-viewport';
 
 /** Dash/gap length for strict-inequality boundaries, in canvas pixels. */
 const STRICT_DASH_PX = 10;
@@ -59,7 +60,7 @@ export class Canvas2DRenderer implements IRenderer {
   private drawCalls = 0;
 
   // Adaptive-sample cache for Cartesian y = f(x) functions, keyed by
-  // function identity + viewport domain (see utils/sample-cache.ts)
+  // function identity, x-domain, y-span and CSS pixel size (see utils/sample-cache.ts)
   private sampleCache: CartesianSampleCache = new CartesianSampleCache();
 
   // Scalar-field cache for implicit/relation plots, keyed by field-closure
@@ -275,11 +276,16 @@ export class Canvas2DRenderer implements IRenderer {
       ctx.lineJoin = 'round';
       ctx.beginPath();
 
-      // Curvature-aware adaptive sampling, cached per function identity +
-      // viewport domain (see utils/sample-cache.ts). The sampler emits
+      // Curvature-aware adaptive sampling refined in CSS pixels, cached per
+      // function identity and view (see utils/sample-cache.ts). The sampler emits
       // explicit break markers (NaN y) at poles and domain gaps — reset the
       // subpath there so asymptotes are never bridged by a chord.
-      const points = this.sampleCache.get(fn.fn, vp.xMin, vp.xMax);
+      const points = this.sampleCache.get(fn.fn, vp.xMin, vp.xMax, {
+        yMin: vp.yMin,
+        yMax: vp.yMax,
+        width: this.canvas.clientWidth || this.canvas.width || 1,
+        height: this.canvas.clientHeight || this.canvas.height || 1,
+      });
       this.pointCount += points.length;
 
       let started = false;
@@ -355,7 +361,8 @@ export class Canvas2DRenderer implements IRenderer {
     const rMax = config.rRange.max;
     const cx = config.center?.x ?? 0;
     const cy = config.center?.y ?? 0;
-    const vp = { xMin: cx - rMax, xMax: cx + rMax, yMin: cy - rMax, yMax: cy + rMax };
+    // Widened along the longer canvas side so circles stay round.
+    const vp = polarViewport(cx, cy, rMax, this.canvas.width, this.canvas.height);
 
     this.clear();
     this.drawAxes(vp, 'rgba(255,255,255,0.3)');
@@ -494,7 +501,7 @@ export class Canvas2DRenderer implements IRenderer {
     this.drawAxes(viewport, 'rgba(255,255,255,0.6)');
 
     const field = this.fieldCache.get(fn, viewport, resolution);
-    const contours = marchingSquares(field.grid, 0, field.dx, field.dy, viewport);
+    const contours = marchingSquares(field, 0, field.dx, field.dy, viewport);
 
     const color =
       style?.line?.color && typeof style.line.color === 'string' ? style.line.color : '#f59e0b';
@@ -543,7 +550,12 @@ export class Canvas2DRenderer implements IRenderer {
       ctx.setLineDash([]);
       ctx.beginPath();
 
-      const points = this.sampleCache.get(fn.fn, viewport.xMin, viewport.xMax);
+      const points = this.sampleCache.get(fn.fn, viewport.xMin, viewport.xMax, {
+        yMin: viewport.yMin,
+        yMax: viewport.yMax,
+        width: this.canvas.clientWidth || this.canvas.width || 1,
+        height: this.canvas.clientHeight || this.canvas.height || 1,
+      });
       this.pointCount += points.length;
 
       let started = false;
@@ -608,7 +620,7 @@ export class Canvas2DRenderer implements IRenderer {
       const layers = indices.map((index) => {
         const op = config.relations[index]!.op;
         return {
-          grid: fields[index]!.grid,
+          field: fields[index]!,
           dir: (op === '<' || op === '<=' ? -1 : 1) as 1 | -1,
         };
       });
@@ -648,7 +660,7 @@ export class Canvas2DRenderer implements IRenderer {
     // --- Boundary contours -------------------------------------------------
     config.relations.forEach((rel, i) => {
       const field = fields[i]!;
-      const contours = marchingSquares(field.grid, 0, field.dx, field.dy, viewport);
+      const contours = marchingSquares(field, 0, field.dx, field.dy, viewport);
       const strict = rel.op === '<' || rel.op === '>';
       this.strokeContours(contours, viewport, lineColorOf(i), rel.style?.line?.width ?? 2, strict);
     });

@@ -6,6 +6,7 @@
 
 import type { ForumPost, Prisma } from '@nextcalc/database';
 import type { GraphQLResolveInfo } from 'graphql';
+import { markFirstView } from '../../lib/cache';
 import { setCacheHint } from '../../lib/cache-control';
 import type { GraphQLContext } from '../../lib/context';
 import { requireAuth, requireOwnership } from '../../lib/context';
@@ -15,6 +16,7 @@ import {
   type CursorPaginationArgs,
 } from '../../lib/cursor-pagination';
 import { NotFoundError } from '../../lib/errors';
+import { logger } from '../../lib/logger';
 import { createForumPostSchema, updateForumPostSchema, validate } from '../../lib/validation';
 
 export const forumResolvers = {
@@ -28,10 +30,26 @@ export const forumResolvers = {
         throw new NotFoundError('ForumPost', args.id);
       }
 
-      // Fire-and-forget view increment — keeps query as a pure read
-      context.prisma.forumPost
-        .update({ where: { id: args.id }, data: { views: { increment: 1 } } })
-        .catch(() => {});
+      // Count one view per viewer (user id, else client IP) per day. The
+      // write is awaited: a serverless instance may freeze once the response
+      // is sent, dropping a write still in flight. A failed increment is
+      // logged and never fails the read. A read with no viewer identity
+      // (apps/web SSR/RSC SchemaLink contexts carry no user and no IP) is not
+      // counted; the browser fetch counts it.
+      const viewer = context.user?.id ?? context.req.ip;
+      if (viewer && (await markFirstView(`view:post:${args.id}:${viewer}`))) {
+        try {
+          await context.prisma.forumPost.update({
+            where: { id: args.id },
+            data: { views: { increment: 1 } },
+          });
+        } catch (error) {
+          logger.error('Forum post view increment failed', {
+            postId: args.id,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
 
       return post;
     },

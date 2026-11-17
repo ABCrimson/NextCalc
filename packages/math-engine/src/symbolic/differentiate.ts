@@ -9,12 +9,18 @@ import type {
   FunctionNode,
   OperatorNode,
   SymbolNode,
-  UnaryOperatorNode,
 } from '../parser/ast';
 import {
   createConstantNode,
   createFunctionNode,
   createOperatorNode,
+  createSymbolNode,
+  createUnaryOperatorNode,
+  isConstantNode,
+  isFunctionNode,
+  isOperatorNode,
+  isSymbolNode,
+  isUnaryOperatorNode,
   NodeType,
 } from '../parser/ast';
 
@@ -25,32 +31,37 @@ import {
  * @returns Derivative as AST
  */
 export function differentiate(expr: ExpressionNode, variable = 'x'): ExpressionNode {
-  switch (expr.type) {
-    case NodeType.ConstantNode:
-      return differentiateConstant();
-
-    case NodeType.SymbolNode:
-      return differentiateSymbol(expr as SymbolNode, variable);
-
-    case NodeType.OperatorNode:
-      return differentiateOperator(expr as OperatorNode, variable);
-
-    case NodeType.FunctionNode:
-      return differentiateFunction(expr as FunctionNode, variable);
-
-    case NodeType.UnaryOperatorNode: {
-      const unary = expr as UnaryOperatorNode;
-      const argPrime = differentiate(unary.args[0]!, variable);
-      if (unary.op === '-') {
-        // d/dx(-f) = -1 * f'
-        return createOperatorNode('*', 'multiply', [createConstantNode(-1), argPrime]);
-      }
-      // d/dx(+f) = f'
-      return argPrime;
+  if (isConstantNode(expr)) return differentiateConstant();
+  if (isSymbolNode(expr)) return differentiateSymbol(expr, variable);
+  if (isOperatorNode(expr)) return differentiateOperator(expr, variable);
+  if (isFunctionNode(expr)) return differentiateFunction(expr, variable);
+  if (isUnaryOperatorNode(expr)) {
+    const argPrime = differentiate(expr.args[0], variable);
+    if (expr.op === '-') {
+      // d/dx(-f) = -1 * f'
+      return createOperatorNode('*', 'multiply', [createConstantNode(-1), argPrime]);
     }
+    // d/dx(+f) = f'
+    return argPrime;
+  }
 
-    default:
-      throw new Error(`Cannot differentiate node type: ${expr.type}`);
+  // Every node kind is listed, so a new NodeType fails to compile here until it is handled.
+  const kind: NodeType = expr.type;
+  switch (kind) {
+    case NodeType.RelationalNode:
+    case NodeType.ParenthesisNode:
+    case NodeType.AccessorNode:
+      throw new Error(`Cannot differentiate node type: ${kind}`);
+    case NodeType.ConstantNode:
+    case NodeType.SymbolNode:
+    case NodeType.OperatorNode:
+    case NodeType.UnaryOperatorNode:
+    case NodeType.FunctionNode:
+      throw new TypeError(`Malformed ${kind}: it does not satisfy its node guard`);
+    default: {
+      const unhandled: never = kind;
+      throw new Error(`Cannot differentiate node type: ${String(unhandled)}`);
+    }
   }
 }
 
@@ -103,8 +114,8 @@ function differentiateOperator(node: OperatorNode, variable: string): Expression
       // Power rule: (f ^ g)' has multiple cases
 
       // Special case 1: f^n where n is constant
-      if (right.type === NodeType.ConstantNode) {
-        const n = (right as ConstantNode).value;
+      if (isConstantNode(right)) {
+        const n = right.value;
         if (typeof n === 'number') {
           // (f^n)' = n * f^(n-1) * f'
           return createOperatorNode('*', 'multiply', [
@@ -118,8 +129,8 @@ function differentiateOperator(node: OperatorNode, variable: string): Expression
       }
 
       // Special case 2: a^f where a is constant (exponential with constant base)
-      if (left.type === NodeType.ConstantNode) {
-        const a = (left as ConstantNode).value;
+      if (isConstantNode(left)) {
+        const a = left.value;
         if (typeof a === 'number' && a > 0) {
           // (a^f)' = a^f * ln(a) * f'
           return createOperatorNode('*', 'multiply', [
@@ -161,6 +172,19 @@ function differentiateFunction(node: FunctionNode, variable: string): Expression
   if (!arg) {
     throw new Error('Function must have at least one argument');
   }
+
+  // log(u, b) is log base b: differentiate ln(u)/ln(b), which covers a variable base too
+  const base = node.args[1];
+  if (node.fn === 'log' && base !== undefined) {
+    return differentiate(
+      createOperatorNode('/', 'divide', [
+        createFunctionNode('log', [arg]),
+        createFunctionNode('log', [base]),
+      ]),
+      variable,
+    );
+  }
+
   const argPrime = differentiate(arg, variable);
 
   switch (node.fn) {
@@ -404,6 +428,64 @@ function differentiateFunction(node: FunctionNode, variable: string): Expression
         argPrime,
       ]);
 
+    case 'cbrt':
+      // cbrt'(f) = 1/(3*cbrt(f)²) * f'
+      return createOperatorNode('*', 'multiply', [
+        createOperatorNode('/', 'divide', [
+          createConstantNode(1),
+          createOperatorNode('*', 'multiply', [
+            createConstantNode(3),
+            createOperatorNode('^', 'pow', [
+              createFunctionNode('cbrt', [arg]),
+              createConstantNode(2),
+            ]),
+          ]),
+        ]),
+        argPrime,
+      ]);
+
+    // Special functions
+    case 'erf':
+      // erf'(f) = 2/sqrt(pi) * exp(-f²) * f'
+      return createOperatorNode('*', 'multiply', [
+        createOperatorNode('*', 'multiply', [
+          createOperatorNode('/', 'divide', [
+            createConstantNode(2),
+            createFunctionNode('sqrt', [createSymbolNode('pi')]),
+          ]),
+          createFunctionNode('exp', [
+            createUnaryOperatorNode('-', 'unaryMinus', [
+              createOperatorNode('^', 'pow', [arg, createConstantNode(2)]),
+            ]),
+          ]),
+        ]),
+        argPrime,
+      ]);
+
+    case 'Si':
+      // Si'(f) = sin(f)/f * f'
+      return createOperatorNode('*', 'multiply', [
+        createOperatorNode('/', 'divide', [createFunctionNode('sin', [arg]), arg]),
+        argPrime,
+      ]);
+
+    case 'Ci':
+      // Ci'(f) = cos(f)/f * f'
+      return createOperatorNode('*', 'multiply', [
+        createOperatorNode('/', 'divide', [createFunctionNode('cos', [arg]), arg]),
+        argPrime,
+      ]);
+
+    case 'li':
+      // li'(f) = 1/ln(f) * f'
+      return createOperatorNode('*', 'multiply', [
+        createOperatorNode('/', 'divide', [
+          createConstantNode(1),
+          createFunctionNode('log', [arg]),
+        ]),
+        argPrime,
+      ]);
+
     default:
       throw new Error(`Differentiation of function ${node.fn} not implemented`);
   }
@@ -413,81 +495,33 @@ function differentiateFunction(node: FunctionNode, variable: string): Expression
  * Simplify a derivative expression (basic algebraic simplification)
  */
 export function simplifyDerivative(expr: ExpressionNode): ExpressionNode {
-  switch (expr.type) {
-    case NodeType.ConstantNode:
-    case NodeType.SymbolNode:
-      return expr;
+  if (isOperatorNode(expr)) {
+    const [left, right] = expr.args;
+    const leftSimp = simplifyDerivative(left);
+    const rightSimp = simplifyDerivative(right);
+    const isConstant = (node: ExpressionNode, value: number): boolean =>
+      isConstantNode(node) && node.value === value;
 
-    case NodeType.OperatorNode: {
-      const node = expr as OperatorNode;
-      const [left, right] = node.args;
-      const leftSimp = simplifyDerivative(left);
-      const rightSimp = simplifyDerivative(right);
-
-      // 0 + x = x
-      if (
-        node.op === '+' &&
-        leftSimp.type === NodeType.ConstantNode &&
-        (leftSimp as ConstantNode).value === 0
-      ) {
-        return rightSimp;
-      }
-
-      // x + 0 = x
-      if (
-        node.op === '+' &&
-        rightSimp.type === NodeType.ConstantNode &&
-        (rightSimp as ConstantNode).value === 0
-      ) {
-        return leftSimp;
-      }
-
-      // 0 * x = 0
-      if (
-        node.op === '*' &&
-        leftSimp.type === NodeType.ConstantNode &&
-        (leftSimp as ConstantNode).value === 0
-      ) {
-        return createConstantNode(0);
-      }
-
-      // x * 0 = 0
-      if (
-        node.op === '*' &&
-        rightSimp.type === NodeType.ConstantNode &&
-        (rightSimp as ConstantNode).value === 0
-      ) {
-        return createConstantNode(0);
-      }
-
-      // 1 * x = x
-      if (
-        node.op === '*' &&
-        leftSimp.type === NodeType.ConstantNode &&
-        (leftSimp as ConstantNode).value === 1
-      ) {
-        return rightSimp;
-      }
-
-      // x * 1 = x
-      if (
-        node.op === '*' &&
-        rightSimp.type === NodeType.ConstantNode &&
-        (rightSimp as ConstantNode).value === 1
-      ) {
-        return leftSimp;
-      }
-
-      return createOperatorNode(node.op, node.fn, [leftSimp, rightSimp]);
+    // 0 + x = x
+    if (expr.op === '+' && isConstant(leftSimp, 0)) return rightSimp;
+    // x + 0 = x
+    if (expr.op === '+' && isConstant(rightSimp, 0)) return leftSimp;
+    // 0 * x = 0 and x * 0 = 0
+    if (expr.op === '*' && (isConstant(leftSimp, 0) || isConstant(rightSimp, 0))) {
+      return createConstantNode(0);
     }
+    // 1 * x = x
+    if (expr.op === '*' && isConstant(leftSimp, 1)) return rightSimp;
+    // x * 1 = x
+    if (expr.op === '*' && isConstant(rightSimp, 1)) return leftSimp;
 
-    case NodeType.FunctionNode: {
-      const node = expr as FunctionNode;
-      const argsSimp = node.args.map(simplifyDerivative);
-      return createFunctionNode(node.fn, argsSimp);
-    }
-
-    default:
-      return expr;
+    return createOperatorNode(expr.op, expr.fn, [leftSimp, rightSimp]);
   }
+
+  if (isFunctionNode(expr)) {
+    return createFunctionNode(expr.fn, expr.args.map(simplifyDerivative));
+  }
+
+  // Constants, symbols and the remaining kinds are already in simplest form.
+  return expr;
 }

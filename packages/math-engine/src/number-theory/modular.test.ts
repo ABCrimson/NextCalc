@@ -143,7 +143,7 @@ describe('extendedGCD', () => {
   });
 
   it('Bezout identity always holds', () => {
-    const pairs = [
+    const pairs: Array<[number, number]> = [
       [12, 8],
       [35, 15],
       [99, 78],
@@ -174,7 +174,7 @@ describe('modInverse', () => {
   });
 
   it('a * modInverse(a, m) mod m = 1', () => {
-    const cases = [
+    const cases: Array<[number, number]> = [
       [3, 11],
       [5, 13],
       [7, 19],
@@ -531,5 +531,213 @@ describe('discreteLog', () => {
 
   it('throws on non-prime modulus', () => {
     expect(() => discreteLog(2, 3, 6)).toThrow();
+  });
+});
+
+// ===========================================================================
+// LARGE MODULI, NEGATIVE OPERANDS AND EDGE CASES
+// ===========================================================================
+
+/** Exact reference: (a * b) mod m computed in BigInt, normalised into [0, m). */
+function bigMulMod(a: number, b: number, m: number): number {
+  const bm = BigInt(m);
+  return Number((((BigInt(a) * BigInt(b)) % bm) + bm) % bm);
+}
+
+/** Reference gcd (non-negative). */
+function gcdRef(a: number, b: number): number {
+  let x = Math.abs(a);
+  let y = Math.abs(b);
+  while (y !== 0) [x, y] = [y, x % y];
+  return x;
+}
+
+const P_1E9_7 = 1_000_000_007; // prime, ≡ 3 (mod 4); 5 is a primitive root
+const P_1E9_9 = 1_000_000_009; // prime
+const P_NTT = 998_244_353; // prime, 119 × 2^23 + 1, ≡ 1 (mod 4)
+
+describe('products above 2^53 (moduli > 94906265)', () => {
+  it('modMul matches the BigInt product at m = 1e9+7', () => {
+    // Reference value 259106859 = (123456789 × 987654321) mod (1e9+7), computed in BigInt
+    expect(modMul(123_456_789, 987_654_321, P_1E9_7)).toBe(259_106_859);
+    expect(modMul(123_456_789, 987_654_321, P_1E9_7)).toBe(
+      bigMulMod(123_456_789, 987_654_321, P_1E9_7),
+    );
+    expect(modMul(P_1E9_7 - 1, P_1E9_7 - 1, P_1E9_7)).toBe(1); // (-1)(-1) = 1
+  });
+
+  it('modSqrt runs Tonelli-Shanks exactly at p = 998244353', () => {
+    for (const x of [3, 123_456_789, 987_654_321, P_NTT - 2]) {
+      const a = bigMulMod(x, x, P_NTT);
+      const root = modSqrt(a, P_NTT);
+      expect(bigMulMod(root, root, P_NTT)).toBe(a);
+    }
+  });
+
+  it('modSqrt works at p = 1e9+7', () => {
+    const a = bigMulMod(987_654_321, 987_654_321, P_1E9_7);
+    const root = modSqrt(a, P_1E9_7);
+    expect(bigMulMod(root, root, P_1E9_7)).toBe(a);
+  });
+
+  it('discreteLog recovers the exponent at p = 1e9+7', () => {
+    const a = 123_456_789;
+    const b = modPow(a, 987_654, P_1E9_7);
+    const x = discreteLog(a, b, P_1E9_7);
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(modPow(a, x, P_1E9_7)).toBe(b);
+    // With the primitive root 5 the logarithm is unique in [0, p - 1)
+    expect(discreteLog(5, modPow(5, 765_432_109, P_1E9_7), P_1E9_7)).toBe(765_432_109);
+  });
+});
+
+describe('extendedGCD with negative operands', () => {
+  it('satisfies Bezout with a non-negative gcd', () => {
+    const pairs: Array<[number, number]> = [
+      [-30, 21],
+      [30, -21],
+      [-30, -21],
+      [0, -5],
+      [-7, 0],
+      [-17, 13],
+      [0, 0],
+    ];
+    for (const [a, b] of pairs) {
+      const r = extendedGCD(a, b);
+      expect(r.gcd).toBe(gcdRef(a, b));
+      expect(a * r.x + b * r.y).toBe(r.gcd);
+    }
+  });
+});
+
+describe('crt with large moduli', () => {
+  it('uses the exact modulus product (1e9+7)(1e9+9) > 2^53', () => {
+    expect(crt([12_345, 12_345], [P_1E9_7, P_1E9_9])).toBe(12_345);
+  });
+
+  it('returns exactly the BigInt solution when it is a safe integer', () => {
+    const x = 9_007_199_254_740_000; // < 2^53, larger than either modulus
+    expect(crt([x % P_1E9_7, x % P_1E9_9], [P_1E9_7, P_1E9_9])).toBe(x);
+  });
+
+  it('throws RangeError when the solution exceeds Number.MAX_SAFE_INTEGER', () => {
+    // x = M - 1, i.e. x ≡ -1 modulo each modulus
+    expect(() => crt([P_1E9_7 - 1, P_1E9_9 - 1], [P_1E9_7, P_1E9_9])).toThrow(RangeError);
+  });
+
+  it('is exact when a modulus exceeds 2^52', () => {
+    const m = 9_007_199_254_740_881; // 2^53 - 111, prime
+    expect(modInverse(3, m)).toBe(3_002_399_751_580_294);
+    const x = 8_093_609_792_904_857;
+    expect(crt([x % 3, x % m], [3, m])).toBe(x);
+  });
+
+  it('validates moduli and remainders', () => {
+    expect(() => crt([1, 2], [0, 3])).toThrow(RangeError);
+    expect(() => crt([1, 2], [-5, 3])).toThrow(RangeError);
+    expect(() => crt([1, 2], [2.5, 3])).toThrow(RangeError);
+    expect(() => crt([1.5, 2], [5, 3])).toThrow(RangeError);
+  });
+
+  it('normalises negative remainders', () => {
+    expect(crt([-1, -1], [3, 5])).toBe(14);
+  });
+});
+
+describe('modulus 2 and integer validation', () => {
+  it('legendreSymbol(a, 2) is a mod 2', () => {
+    expect(legendreSymbol(1, 2)).toBe(1);
+    expect(legendreSymbol(3, 2)).toBe(1);
+    expect(legendreSymbol(2, 2)).toBe(0);
+  });
+
+  it('isQuadraticResidue and modSqrt accept p = 2', () => {
+    expect(isQuadraticResidue(1, 2)).toBe(true);
+    expect(modSqrt(1, 2)).toBe(1);
+    expect(modSqrt(0, 2)).toBe(0);
+  });
+
+  it('modPow rejects non-integer arguments with a named RangeError', () => {
+    expect(() => modPow(2, 0.5, 7)).toThrow(RangeError);
+    expect(() => modPow(2, 0.5, 7)).toThrow(/modPow/);
+    expect(() => modPow(2.5, 3, 7)).toThrow(/modPow/);
+    expect(() => modPow(2, 3, 7.5)).toThrow(/modPow/);
+  });
+
+  it('modPow(x, 0, 1) is 0, the only residue modulo 1', () => {
+    expect(modPow(5, 0, 1)).toBe(0);
+  });
+});
+
+describe('results are normalised into [0, m)', () => {
+  it('modAdd with negative operands', () => {
+    expect(modAdd(-1, 0, 5)).toBe(4);
+    expect(modAdd(-3, -4, 5)).toBe(3);
+  });
+
+  it('modMul with negative operands', () => {
+    expect(modMul(-2, 3, 5)).toBe(4);
+    expect(modMul(-2, -3, 5)).toBe(1);
+  });
+
+  it('modAdd and modSub are exact near Number.MAX_SAFE_INTEGER', () => {
+    const m = Number.MAX_SAFE_INTEGER;
+    expect(modAdd(m - 1, m - 2, m)).toBe(m - 3);
+    expect(modSub(1, m - 1, m)).toBe(2);
+  });
+
+  it('rejects a non-positive or non-integer modulus', () => {
+    expect(() => modAdd(1, 1, 0)).toThrow(RangeError);
+    expect(() => modSub(1, 1, -3)).toThrow(RangeError);
+    expect(() => modMul(1, 1, 2.5)).toThrow(RangeError);
+  });
+});
+
+describe('multiplicative order and primitive roots at scale', () => {
+  it('multiplicativeOrder(a, 1) = 1', () => {
+    expect(multiplicativeOrder(5, 1)).toBe(1);
+  });
+
+  it('computes orders modulo 1e9+7 from the factorisation of phi', () => {
+    // p - 1 = 2 × 500000003
+    expect(multiplicativeOrder(5, P_1E9_7)).toBe(P_1E9_7 - 1);
+    expect(multiplicativeOrder(P_1E9_7 - 1, P_1E9_7)).toBe(2);
+    expect(multiplicativeOrder(1, P_1E9_7)).toBe(1);
+    expect(isPrimitiveRoot(5, P_1E9_7)).toBe(true);
+    expect(isPrimitiveRoot(4, P_1E9_7)).toBe(false); // a square has order dividing (p-1)/2
+  });
+
+  it('agrees with the brute-force order for every unit modulo 2·3^4 = 162', () => {
+    const n = 162;
+    for (let a = 1; a < n; a++) {
+      if (gcdRef(a, n) !== 1) continue;
+      let k = 1;
+      let p = a % n;
+      while (p !== 1) {
+        p = (p * a) % n;
+        k++;
+      }
+      expect(multiplicativeOrder(a, n)).toBe(k);
+    }
+  });
+
+  it('finds the same sorted primitive roots as the definition', () => {
+    for (const n of [2, 4, 9, 18, 25, 50, 81, 162, 1009]) {
+      const phi = eulerPhi(n);
+      const brute: number[] = [];
+      for (let a = 1; a < n; a++) {
+        if (gcdRef(a, n) === 1 && multiplicativeOrder(a, n) === phi) brute.push(a);
+      }
+      expect(findAllPrimitiveRoots(n)).toEqual(brute);
+      expect(brute.length).toBe(eulerPhi(phi));
+    }
+  });
+
+  it('enumerates the primitive roots of a 1e6-sized prime', () => {
+    const p = 1_000_003;
+    const roots = findAllPrimitiveRoots(p);
+    expect(roots.length).toBe(eulerPhi(p - 1));
+    expect(roots[0]).toBe(2);
+    expect(isPrimitiveRoot(roots.at(-1) ?? 0, p)).toBe(true);
   });
 });

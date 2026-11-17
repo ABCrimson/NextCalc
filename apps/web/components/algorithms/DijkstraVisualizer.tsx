@@ -49,27 +49,33 @@ interface DijkstraState {
   finished: boolean;
 }
 
-interface PresetGraph {
+export interface PresetGraph {
   name: string;
   description: string;
   nodes: GraphNode[];
   edges: GraphEdge[];
+  /** Node the search starts from when the preset is selected. */
+  start: NodeId;
+  /** Node the search looks for. */
+  end: NodeId;
 }
 
 // ============================================================================
 // Preset Graphs
 // ============================================================================
 
-const PRESET_GRAPHS: PresetGraph[] = [
+export const PRESET_GRAPHS: PresetGraph[] = [
   {
     name: 'Simple Path',
     description: 'Basic 5-node graph for learning',
+    start: 'A',
+    end: 'E',
     nodes: [
-      { id: 'A', label: 'A', x: 200, y: 300, state: 'start' },
+      { id: 'A', label: 'A', x: 200, y: 300 },
       { id: 'B', label: 'B', x: 350, y: 200 },
       { id: 'C', label: 'C', x: 350, y: 400 },
       { id: 'D', label: 'D', x: 500, y: 300 },
-      { id: 'E', label: 'E', x: 650, y: 300, state: 'end' },
+      { id: 'E', label: 'E', x: 650, y: 300 },
     ],
     edges: [
       { id: 'A-B', source: 'A', target: 'B', weight: 4, directed: false },
@@ -82,15 +88,17 @@ const PRESET_GRAPHS: PresetGraph[] = [
   {
     name: 'City Network',
     description: '8-node city connection graph',
+    start: 'NYC',
+    end: 'LA',
     nodes: [
-      { id: 'NYC', label: 'NYC', x: 150, y: 200, state: 'start' },
+      { id: 'NYC', label: 'NYC', x: 150, y: 200 },
       { id: 'BOS', label: 'BOS', x: 250, y: 100 },
       { id: 'PHI', label: 'PHI', x: 100, y: 350 },
       { id: 'DC', label: 'DC', x: 300, y: 400 },
       { id: 'ATL', label: 'ATL', x: 450, y: 500 },
       { id: 'CHI', label: 'CHI', x: 400, y: 200 },
       { id: 'DEN', label: 'DEN', x: 600, y: 300 },
-      { id: 'LA', label: 'LA', x: 750, y: 350, state: 'end' },
+      { id: 'LA', label: 'LA', x: 750, y: 350 },
     ],
     edges: [
       { id: 'NYC-BOS', source: 'NYC', target: 'BOS', weight: 3, directed: false },
@@ -107,8 +115,10 @@ const PRESET_GRAPHS: PresetGraph[] = [
   {
     name: 'Complex Network',
     description: '10-node graph with multiple paths',
+    start: '0',
+    end: '9',
     nodes: [
-      { id: '0', label: '0', x: 100, y: 300, state: 'start' },
+      { id: '0', label: '0', x: 100, y: 300 },
       { id: '1', label: '1', x: 200, y: 150 },
       { id: '2', label: '2', x: 200, y: 450 },
       { id: '3', label: '3', x: 350, y: 100 },
@@ -117,7 +127,7 @@ const PRESET_GRAPHS: PresetGraph[] = [
       { id: '6', label: '6', x: 500, y: 200 },
       { id: '7', label: '7', x: 500, y: 400 },
       { id: '8', label: '8', x: 650, y: 250 },
-      { id: '9', label: '9', x: 750, y: 300, state: 'end' },
+      { id: '9', label: '9', x: 750, y: 300 },
     ],
     edges: [
       { id: '0-1', source: '0', target: '1', weight: 4, directed: false },
@@ -262,6 +272,16 @@ function* dijkstraGenerator(
   };
 }
 
+/** Every state of a Dijkstra run from `startId` to `endId`; the last one is finished. */
+export function runDijkstra(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  startId: NodeId,
+  endId: NodeId,
+): DijkstraState[] {
+  return [...dijkstraGenerator(nodes, edges, startId, endId)];
+}
+
 // ============================================================================
 // Main Component
 // ============================================================================
@@ -273,23 +293,16 @@ export function DijkstraVisualizer() {
   const [speed, setSpeed] = useState(500);
   const [currentStep, setCurrentStep] = useState(0);
   const [algorithmState, setAlgorithmState] = useState<DijkstraState | null>(null);
-  const [startNode, setStartNode] = useState<NodeId>('A');
-  const endNode: NodeId = 'E';
+  const [startNode, setStartNode] = useState<NodeId>(PRESET_GRAPHS[0]!.start);
+  const [endNode, setEndNode] = useState<NodeId>(PRESET_GRAPHS[0]!.end);
 
   const preset = PRESET_GRAPHS[selectedPreset]!;
 
   // Generate all algorithm steps
-  const algorithmSteps = useMemo(() => {
-    const steps: DijkstraState[] = [];
-    const generator = dijkstraGenerator(preset.nodes, preset.edges, startNode, endNode);
-
-    for (const state of generator) {
-      steps.push(state);
-    }
-
-    return steps;
-    // endNode is a module-invariant constant ('E'); only preset/startNode are reactive.
-  }, [preset, startNode]);
+  const algorithmSteps = useMemo(
+    () => runDijkstra(preset.nodes, preset.edges, startNode, endNode),
+    [preset, startNode, endNode],
+  );
 
   // Update current state based on step
   useEffect(() => {
@@ -317,16 +330,16 @@ export function DijkstraVisualizer() {
 
   // Prepare visualization data
   const visualNodes: GraphNode[] = useMemo(() => {
-    if (!algorithmState) return preset.nodes;
+    const pathNodes = new Set(algorithmState?.path);
 
     return preset.nodes.map((node) => {
       let state: GraphNode['state'] = 'unvisited';
 
-      if (algorithmState.path.includes(node.id)) {
+      if (pathNodes.has(node.id)) {
         state = 'path';
-      } else if (node.id === algorithmState.current) {
+      } else if (node.id === algorithmState?.current) {
         state = 'current';
-      } else if (algorithmState.visited.has(node.id)) {
+      } else if (algorithmState?.visited.has(node.id)) {
         state = 'visited';
       }
 
@@ -334,7 +347,7 @@ export function DijkstraVisualizer() {
       if (node.id === startNode) state = 'start';
       if (node.id === endNode) state = 'end';
 
-      const distance = algorithmState.distances.get(node.id);
+      const distance = algorithmState?.distances.get(node.id);
 
       return {
         ...node,
@@ -342,23 +355,22 @@ export function DijkstraVisualizer() {
         ...(distance !== undefined && { distance }),
       };
     });
-    // endNode is a module-invariant constant ('E'); excluded as it never changes.
-  }, [preset.nodes, algorithmState, startNode]);
+  }, [preset.nodes, algorithmState, startNode, endNode]);
 
   const visualEdges: GraphEdge[] = useMemo(() => {
     if (!algorithmState) return preset.edges;
 
+    // Both orientations of every consecutive path pair, built once per state.
+    const pathEdges = new Set<string>();
+    for (let i = 0; i < algorithmState.path.length - 1; i++) {
+      const a = algorithmState.path[i];
+      const b = algorithmState.path[i + 1];
+      pathEdges.add(`${a}-${b}`);
+      pathEdges.add(`${b}-${a}`);
+    }
+
     return preset.edges.map((edge) => {
       let state: GraphEdge['state'] = 'unvisited';
-
-      // Check if edge is in path
-      const pathEdges = new Set<string>();
-      for (let i = 0; i < algorithmState.path.length - 1; i++) {
-        const a = algorithmState.path[i];
-        const b = algorithmState.path[i + 1];
-        pathEdges.add(`${a}-${b}`);
-        pathEdges.add(`${b}-${a}`);
-      }
 
       if (pathEdges.has(`${edge.source}-${edge.target}`)) {
         state = 'path';
@@ -395,26 +407,14 @@ export function DijkstraVisualizer() {
 
   const handleNodeClick = useCallback(
     (nodeId: NodeId) => {
-      if (algorithmState?.finished) {
-        // Toggle start/end node
-        if (startNode === nodeId) {
-          // Don't allow removing start node
-          return;
-        }
-        if (endNode === nodeId) {
-          // Don't allow removing end node
-          return;
-        }
-
-        // Set as new start or end
-        if (!preset.nodes.find((n) => n.id === nodeId)?.state) {
-          setStartNode(nodeId);
-          handleReset();
-        }
+      // After a run finishes, clicking any node other than the current start
+      // or end makes it the new start node.
+      if (algorithmState?.finished && nodeId !== startNode && nodeId !== endNode) {
+        setStartNode(nodeId);
+        handleReset();
       }
     },
-    // endNode is a module-invariant constant ('E'); excluded as it never changes.
-    [algorithmState, startNode, preset, handleReset],
+    [algorithmState, startNode, endNode, handleReset],
   );
 
   const totalDistance = algorithmState?.distances.get(endNode);
@@ -492,7 +492,12 @@ export function DijkstraVisualizer() {
                 <Tabs
                   value={selectedPreset.toString()}
                   onValueChange={(v) => {
-                    setSelectedPreset(parseInt(v, 10));
+                    const index = parseInt(v, 10);
+                    const next = PRESET_GRAPHS[index];
+                    if (!next) return;
+                    setSelectedPreset(index);
+                    setStartNode(next.start);
+                    setEndNode(next.end);
                     handleReset();
                   }}
                 >

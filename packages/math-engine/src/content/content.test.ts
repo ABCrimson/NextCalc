@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-
+import { autoRenderMath, renderLaTeX, renderLaTeXToElement } from './latex/katex-wrapper';
 import {
   extractCodeBlocks,
   extractImages,
@@ -14,6 +14,7 @@ import {
   generateTOC,
   parseMarkdown,
 } from './markdown/parser';
+import { renderMarkdown } from './markdown/renderer';
 
 import {
   createProblemSetIndex,
@@ -182,6 +183,23 @@ describe('parseMarkdown - section hierarchy', () => {
     expect(result.sections[1]!.heading).toBe('Section B');
   });
 
+  it('attaches a section to its nearest shallower ancestor after a deeper run', () => {
+    const md = ['# A', '', '## B', '', '### C', '', '## D', '', '# E'].join('\n');
+    const result = parseMarkdown(md);
+    expect(result.sections.map((s) => s.heading)).toEqual(['A', 'E']);
+    const a = result.sections[0]!;
+    expect(a.subsections.map((s) => s.heading)).toEqual(['B', 'D']);
+    expect(a.subsections[0]!.subsections.map((s) => s.heading)).toEqual(['C']);
+    expect(a.subsections[1]!.subsections).toEqual([]);
+  });
+
+  it('keeps sibling sections at the same level under one parent', () => {
+    const md = ['# Title', '', '## One', '', '## Two', '', '## Three'].join('\n');
+    const result = parseMarkdown(md);
+    expect(result.sections).toHaveLength(1);
+    expect(result.sections[0]!.subsections.map((s) => s.heading)).toEqual(['One', 'Two', 'Three']);
+  });
+
   it('section content does not include the heading', () => {
     const md = '# My Section\n\nThe section body.';
     const result = parseMarkdown(md);
@@ -216,6 +234,23 @@ describe('generateTOC', () => {
     for (const entry of toc) {
       expect(entry.level).toBeLessThanOrEqual(2);
     }
+  });
+
+  it('keeps non-Latin headings as readable, unique ids', () => {
+    const md = '# Привет мир\n\n## 微分方程式\n\n## 微分方程式\n\n## !!!\n\n## ???';
+    const { sections } = parseMarkdown(md);
+    const ids = generateTOC(sections).map((e) => e.id);
+    expect(ids).toEqual(['привет-мир', '微分方程式', '微分方程式-2', 'section', 'section-2']);
+  });
+
+  it('renders matching anchors, unique ids and a custom TOC title', () => {
+    const md = '# Привет\n\n## Привет\n\ntext';
+    const doc = parseMarkdown(md);
+    const html = renderMarkdown(doc, { includeTOC: true, tocTitle: 'Содержание' });
+    expect(html).toContain('<h2>Содержание</h2>');
+    expect(html).toContain('<a href="#привет">');
+    expect(html).toContain('<a href="#привет-2">');
+    expect(html).toContain('<section id="привет-2">');
   });
 
   it('returns empty TOC for no sections', () => {
@@ -321,9 +356,8 @@ describe('extractImages', () => {
 // PROBLEM SET LOADER
 // ============================================================================
 
-// NOTE: Problem sections must be TOP-LEVEL headings (##) with no parent # heading above them.
-// The loader's extractProblems() only searches doc.sections (top-level), not subsections.
-// The title comes from YAML frontmatter so no # h1 is needed.
+// The title comes from YAML frontmatter here, so the problems are top-level sections;
+// a set under a `# Title` heading is covered by 'finds problems nested under a title heading'.
 const sampleProblemSetMd = `---
 title: Basic Calculus Problems
 category: calculus
@@ -425,10 +459,71 @@ describe('loadProblemSet', () => {
     expect(set.problems[1]!.id).toBe('problem-2');
   });
 
+  it('gives an empty set a finite difficulty range and keeps it out of the difficulty index (me-rest-47)', () => {
+    const set = loadProblemSet('# Empty\n\nNo problems yet.\n', 'empty');
+    expect(set.problems).toEqual([]);
+    expect(set.difficultyRange).toEqual([1, 1]);
+    const index = createProblemSetIndex([set]);
+    expect(index.byDifficulty.size).toBe(0);
+  });
+
+  it('derives problem ids and numbers from the heading numbers (me-rest-47)', () => {
+    const md = '## Problem 7\n\nSolve a.\n\n## Question 9\n\nSolve b.\n';
+    const set = loadProblemSet(md, 'numbered');
+    expect(set.problems.map((p) => p.id)).toEqual(['problem-7', 'problem-9']);
+    expect(set.problems.map((p) => p.number)).toEqual([7, 9]);
+  });
+
+  it('keeps an id stable when an earlier problem is removed (me-rest-47)', () => {
+    const full = loadProblemSet('## Problem 1\n\nA.\n\n## Problem 2\n\nB.\n', 's');
+    const trimmed = loadProblemSet('## Problem 2\n\nB.\n', 's');
+    expect(trimmed.problems[0]?.id).toBe(full.problems[1]?.id);
+  });
+
+  it('rejects two problems with the same heading number (me-rest-47)', () => {
+    const md = '## Problem 2\n\nA.\n\n## Question 2\n\nB.\n';
+    expect(() => loadProblemSet(md, 'dup')).toThrow(/Duplicate problem number 2/);
+  });
+
   it('uses default category "general" when not specified', () => {
     const minimalMd = '# Untitled\n\n## Problem 1\n\nSolve 1+1.\n\nDifficulty: 1\n';
     const set = loadProblemSet(minimalMd, 'minimal');
     expect(set.category).toBe('general');
+    expect(set.problems).toHaveLength(1);
+  });
+
+  it('finds problems nested under a title heading, with their solutions', () => {
+    const md = [
+      '# Limits',
+      '',
+      '## Problem 1',
+      '',
+      'Compute lim x.',
+      '',
+      '### Solution',
+      '',
+      'Answer: 0',
+      '',
+      '## Problem 2',
+      '',
+      'Compute lim 2x.',
+      '',
+      '## Problem 3',
+      '',
+      'Compute lim 3x.',
+      '',
+      '### Solution',
+      '',
+      'Answer: 3',
+    ].join('\n');
+    const set = loadProblemSet(md, 'limits');
+    expect(set.title).toBe('Limits');
+    expect(set.problems.map((p) => p.statement)).toEqual([
+      'Compute lim x.',
+      'Compute lim 2x.',
+      'Compute lim 3x.',
+    ]);
+    expect(set.problems.map((p) => p.solution?.answer)).toEqual(['0', undefined, '3']);
   });
 });
 
@@ -582,6 +677,23 @@ describe('validateProblem', () => {
   });
 });
 
+describe('validateProblem - loaded solutions (me-rest-47)', () => {
+  it('warns about a loaded solution that has no steps and no explanation', () => {
+    const md = '## Problem 1\n\nSolve it.\n\n### Solution\n\nAnswer: 4\n';
+    const problem = loadProblemSet(md, 'bare').problems[0]!;
+    expect(problem.solution?.steps).toEqual([]);
+    const result = validateProblem(problem);
+    expect(result.warnings.some((w) => w.message.includes('steps or explanation'))).toBe(true);
+  });
+
+  it('does not warn when the loaded solution has steps', () => {
+    const md = '## Problem 1\n\nSolve it.\n\n### Solution\n\nAnswer: 4\nSteps:\n- add\n';
+    const problem = loadProblemSet(md, 'steps').problems[0]!;
+    const result = validateProblem(problem);
+    expect(result.warnings.some((w) => w.message.includes('steps or explanation'))).toBe(false);
+  });
+});
+
 describe('validateLatex', () => {
   it('is valid for balanced dollar signs', () => {
     const result = validateLatex('$x^2 + y^2 = r^2$');
@@ -655,5 +767,99 @@ describe('formatValidationReport', () => {
     };
     const report = formatValidationReport(result);
     expect(report).toContain('prob-5');
+  });
+});
+
+// ============================================================================
+// HTML OUTPUT IS ESCAPED (me-rest-43)
+// ============================================================================
+
+describe('renderMarkdown - escapes untrusted content', () => {
+  const render = (body: string) => renderMarkdown(parseMarkdown(`# T\n\n${body}\n`));
+
+  it('escapes raw HTML in a paragraph', () => {
+    const html = render('Hello <img src=x onerror=alert(1)> world');
+    expect(html).not.toContain('<img src=x');
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+  });
+
+  it('drops javascript: and data: link targets but keeps the text', () => {
+    const html = render('[click](javascript:alert(1)) and [d](data:text/html,x)');
+    expect(html).not.toContain('javascript:');
+    expect(html).not.toContain('data:text');
+    expect(html).toContain('click');
+  });
+
+  it('keeps http(s) and relative links, escaping attribute break-outs', () => {
+    const html = render(
+      '[a](https://example.com/?q=1&r=2) [b](/docs/x) [c](https://e.com/"onmouseover="x)',
+    );
+    expect(html).toContain('<a href="https://example.com/?q=1&amp;r=2">a</a>');
+    expect(html).toContain('<a href="/docs/x">b</a>');
+    expect(html).not.toContain('"onmouseover="');
+  });
+
+  it('renders images before links and escapes their alt text', () => {
+    const html = render('![a "b"](/img.png)');
+    expect(html).toContain('<img src="/img.png" alt="a &quot;b&quot;" />');
+    expect(html).not.toContain('!<a');
+  });
+
+  it('escapes math and code spans and keeps emphasis out of them', () => {
+    const html = render('$a*b*c$ and `<b>*x*</b>` and $$x^2 < y$$ then **bold**');
+    expect(html).toContain('<span class="math inline">\\(a*b*c\\)</span>');
+    expect(html).toContain('<code>&lt;b&gt;*x*&lt;/b&gt;</code>');
+    expect(html).toContain('<div class="math display">\\[x^2 &lt; y\\]</div>');
+    expect(html).toContain('<strong>bold</strong>');
+    expect(html).not.toContain('<em>');
+  });
+
+  it('escapes list items', () => {
+    const html = render('- <script>alert(1)</script>');
+    expect(html).toContain('<li>&lt;script&gt;alert(1)&lt;/script&gt;</li>');
+  });
+
+  it('restores code spans nested in a link label', () => {
+    const html = render('[`map`](https://x.dev/map)');
+    expect(html).toContain('<a href="https://x.dev/map"><code>map</code></a>');
+    expect(html).not.toContain('');
+  });
+
+  it('restores an image nested in a link (badge pattern)', () => {
+    const html = render('[![CI](https://x/b.svg)](https://x/ci)');
+    expect(html).toContain('<a href="https://x/ci"><img src="https://x/b.svg" alt="CI" /></a>');
+    expect(html).not.toContain('');
+  });
+
+  it('uses the source text of nested markup as image alt text', () => {
+    const html = render('![$x$](/i.png)');
+    expect(html).toContain('alt="$x$"');
+    expect(html).not.toContain('');
+  });
+
+  it('drops a link whose URL contains held markup', () => {
+    const html = render('[a](http://x/`y`)');
+    expect(html).not.toContain('<a');
+    expect(html).not.toContain('');
+  });
+});
+
+describe('renderLaTeX - escapes its input', () => {
+  it('escapes markup inside inline and display math', () => {
+    expect(renderLaTeX('<script>x</script>')).toBe(
+      '<span class="katex">\\(&lt;script&gt;x&lt;/script&gt;\\)</span>',
+    );
+    expect(renderLaTeX('a<b', { displayMode: true })).toBe(
+      '<span class="katex-display">\\[a&lt;b\\]</span>',
+    );
+  });
+
+  it('escapes the text around math in autoRenderMath and writes safe HTML to an element', () => {
+    expect(autoRenderMath('<img onerror=x> $1<2$')).toBe(
+      '&lt;img onerror=x&gt; <span class="katex">\\(1&lt;2\\)</span>',
+    );
+    const element = { innerHTML: '' };
+    renderLaTeXToElement('"><svg onload=x>', element);
+    expect(element.innerHTML).not.toContain('<svg');
   });
 });

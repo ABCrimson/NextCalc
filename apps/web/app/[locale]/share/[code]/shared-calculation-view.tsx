@@ -15,10 +15,11 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { MathRenderer } from '@/components/ui/math-renderer';
 import { Link } from '@/i18n/navigation';
-import type { FragmentType } from '@/lib/graphql/generated';
 import { useFragment } from '@/lib/graphql/generated';
-import { PublicUserSummaryFragmentDoc } from '@/lib/graphql/generated/graphql';
-import type { PUBLIC_USER_SUMMARY_FRAGMENT } from '@/lib/graphql/operations';
+import {
+  PublicUserSummaryFragmentDoc,
+  type SharedCalculationQuery,
+} from '@/lib/graphql/generated/graphql';
 import { createPermalinkUrl } from '@/lib/share';
 import { cn } from '@/lib/utils';
 
@@ -26,19 +27,8 @@ import { cn } from '@/lib/utils';
 // Types
 // ---------------------------------------------------------------------------
 
-interface SharedCalculationData {
-  id: string;
-  shortCode: string;
-  latex: string;
-  expression: string;
-  title: string | null;
-  description: string | null;
-  result: string | null;
-  createdAt: string;
-  expiresAt: string | null;
-  /** Masked — unwrap with `useFragment(PublicUserSummaryFragmentDoc, user)` before reading fields */
-  user: FragmentType<typeof PUBLIC_USER_SUMMARY_FRAGMENT> | null;
-}
+/** The non-null `sharedCalculation` payload, derived from the generated query type. */
+type SharedCalculationData = NonNullable<SharedCalculationQuery['sharedCalculation']>;
 
 interface SharedCalculationViewProps {
   readonly shared: SharedCalculationData;
@@ -163,18 +153,19 @@ export function SharedCalculationView({ shared }: SharedCalculationViewProps) {
 
             {/* Actions */}
             <div className="flex flex-col sm:flex-row gap-3">
-              <Link href={calculatorUrl} className="flex-1">
-                <Button
-                  className={cn(
-                    'w-full bg-linear-to-r/oklab from-primary via-calculator-operator to-calculator-equals',
-                    'hover:opacity-90 transition-opacity shadow-lg shadow-primary/25',
-                  )}
-                  size="lg"
-                >
+              <Button
+                asChild
+                className={cn(
+                  'flex-1 w-full bg-linear-to-r/oklab from-primary via-calculator-operator to-calculator-equals',
+                  'hover:opacity-90 transition-opacity shadow-lg shadow-primary/25',
+                )}
+                size="lg"
+              >
+                <Link href={calculatorUrl}>
                   <Calculator className="size-5 mr-2" aria-hidden="true" />
                   Open in Calculator
-                </Button>
-              </Link>
+                </Link>
+              </Button>
 
               <Button
                 variant="outline"

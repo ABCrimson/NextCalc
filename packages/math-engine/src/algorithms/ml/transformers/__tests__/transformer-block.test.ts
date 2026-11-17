@@ -9,17 +9,27 @@
  */
 
 import * as fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
-import { initializeMultiHeadWeights } from '../multi-head-attention';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  causalAttention,
+  type Matrix,
+  randomWeights,
+  scaledDotProductAttention,
+} from '../attention';
+import {
+  initializeMultiHeadWeights,
+  type MultiHeadWeights,
+  maskedMultiHeadAttention,
+} from '../multi-head-attention';
 import {
   type EncoderBlockConfig,
   type FFNConfig,
   type FFNWeights,
   feedForwardNetwork,
+  initializeDecoderWeights,
   initializeEncoderWeights,
   type LayerNormParams,
   layerNorm,
-  type Matrix,
   transformerDecoderBlock,
   transformerEncoderBlock,
 } from '../transformer-block';
@@ -536,5 +546,193 @@ describe('Transformer Block', () => {
         { numRuns: 20 },
       );
     });
+  });
+});
+
+describe('initializer output (unmodified)', () => {
+  const config: EncoderBlockConfig = { modelDim: 8, numHeads: 2, ffnHiddenDim: 16 };
+  const input: Matrix = [
+    [1, 2, 3, 4, 5, 6, 7, 8],
+    [8, 7, 6, 5, 4, 3, 2, 1],
+    [0.5, -1, 2, 0, 1, -2, 3, 1],
+  ];
+
+  it('initializeEncoderWeights builds one modelDim × headDim projection per head', () => {
+    const { attention } = initializeEncoderWeights(config);
+
+    for (const projections of [attention.wq, attention.wk, attention.wv]) {
+      expect(projections).toHaveLength(2);
+      for (const matrix of projections) {
+        expect(matrix).toHaveLength(8);
+        expect(matrix[0]).toHaveLength(4);
+      }
+    }
+    expect(attention.wo).toHaveLength(8);
+    expect(attention.wo[0]).toHaveLength(8);
+  });
+
+  it('transformerEncoderBlock runs on initializeEncoderWeights output as returned', () => {
+    const result = transformerEncoderBlock(input, initializeEncoderWeights(config), config);
+
+    expect(result).toHaveLength(3);
+    for (const row of result) {
+      expect(row).toHaveLength(8);
+      for (const val of row) expect(Number.isFinite(val)).toBe(true);
+    }
+  });
+
+  it('transformerDecoderBlock runs on initializeDecoderWeights output as returned', () => {
+    const weights = initializeDecoderWeights(config);
+
+    expect(weights.selfAttention.wq).toHaveLength(2);
+    expect(weights.crossAttention.wq).toHaveLength(2);
+    expect(weights.norm3.gamma).toEqual(new Array(8).fill(1));
+    expect(weights.norm3.beta).toEqual(new Array(8).fill(0));
+
+    const result = transformerDecoderBlock(input.slice(0, 2), input, weights, config);
+
+    expect(result).toHaveLength(2);
+    for (const row of result) {
+      expect(row).toHaveLength(8);
+      for (const val of row) expect(Number.isFinite(val)).toBe(true);
+    }
+  });
+});
+
+describe('dropout runs only in training mode', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const queries: Matrix = [
+    [1, 0],
+    [0, 1],
+    [1, 1],
+  ];
+  const values: Matrix = [[1], [2], [3]];
+
+  it('scaledDotProductAttention is deterministic at inference even with dropout > 0', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const plain = scaledDotProductAttention(queries, queries, values, { embedDim: 2 });
+    const inference = scaledDotProductAttention(queries, queries, values, {
+      embedDim: 2,
+      dropout: 0.5,
+    });
+
+    expect(inference.output).toEqual(plain.output);
+  });
+
+  it('scaledDotProductAttention drops weights in training mode', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const { output } = scaledDotProductAttention(queries, queries, values, {
+      embedDim: 2,
+      dropout: 0.5,
+      training: true,
+    });
+
+    expect(output).toEqual([[0], [0], [0]]);
+  });
+
+  it('causalAttention applies dropout in training mode', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const { output } = causalAttention(queries, queries, values, {
+      embedDim: 2,
+      dropout: 0.5,
+      training: true,
+    });
+
+    expect(output).toEqual([[0], [0], [0]]);
+  });
+
+  it('maskedMultiHeadAttention applies dropout in training mode', () => {
+    const weights = initializeMultiHeadWeights({ modelDim: 4, numHeads: 2 });
+    const x: Matrix = [
+      [1, 2, 3, 4],
+      [4, 3, 2, 1],
+    ];
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const { output } = maskedMultiHeadAttention(x, x, x, weights, {
+      modelDim: 4,
+      numHeads: 2,
+      dropout: 0.5,
+      training: true,
+    });
+
+    expect(output).toEqual([
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+    ]);
+  });
+
+  it('feedForwardNetwork drops hidden units only in training mode', () => {
+    const weights: FFNWeights = {
+      w1: [
+        [1, 0],
+        [0, 1],
+      ],
+      b1: [0, 0],
+      w2: [
+        [1, 0],
+        [0, 1],
+      ],
+      b2: [0.25, 0.5],
+    };
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+
+    expect(
+      feedForwardNetwork([[1, 2]], weights, { modelDim: 2, hiddenDim: 2, dropout: 0.5 }),
+    ).toEqual([[1.25, 2.5]]);
+    expect(
+      feedForwardNetwork([[1, 2]], weights, {
+        modelDim: 2,
+        hiddenDim: 2,
+        dropout: 0.5,
+        training: true,
+      }),
+    ).toEqual([[0.25, 0.5]]);
+  });
+
+  it('transformerEncoderBlock gives the same output twice at inference with dropout > 0', () => {
+    const config: EncoderBlockConfig = { modelDim: 8, numHeads: 2, ffnHiddenDim: 16, dropout: 0.3 };
+    const weights = initializeEncoderWeights(config);
+    const input: Matrix = [
+      [1, 2, 3, 4, 5, 6, 7, 8],
+      [8, 7, 6, 5, 4, 3, 2, 1],
+    ];
+
+    expect(transformerEncoderBlock(input, weights, config)).toEqual(
+      transformerEncoderBlock(input, weights, config),
+    );
+  });
+});
+
+describe('attention rejects shape mismatches', () => {
+  it('scaledDotProductAttention throws when embedDim disagrees with the query width', () => {
+    expect(() =>
+      scaledDotProductAttention([[1, 2, 3]], [[1, 2, 3]], [[1]], { embedDim: 2 }),
+    ).toThrow(/dimension/i);
+  });
+
+  it('scaledDotProductAttention throws when key width differs from query width', () => {
+    expect(() => scaledDotProductAttention([[1, 2]], [[1, 2, 3]], [[1]], { embedDim: 2 })).toThrow(
+      /dimension/i,
+    );
+  });
+
+  it('causalAttention throws when key width differs from query width', () => {
+    expect(() => causalAttention([[1, 2]], [[1, 2, 3]], [[1]], { embedDim: 2 })).toThrow(
+      /dimension/i,
+    );
+  });
+
+  it('maskedMultiHeadAttention throws when a head projection disagrees with modelDim / numHeads', () => {
+    const base = initializeMultiHeadWeights({ modelDim: 4, numHeads: 2 });
+    const wide = randomWeights(4, 3);
+    const weights: MultiHeadWeights = { ...base, wq: [wide, wide], wk: [wide, wide] };
+    const x: Matrix = [[1, 2, 3, 4]];
+
+    expect(() => maskedMultiHeadAttention(x, x, x, weights, { modelDim: 4, numHeads: 2 })).toThrow(
+      /dimension/i,
+    );
   });
 });

@@ -3,6 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { parse } from '../parser';
 import {
   createConstantNode,
   createFunctionNode,
@@ -224,8 +225,9 @@ describe('Limits - Edge Cases', () => {
 
     const result = limit(expr, 'x', { point: 0 });
 
-    // Left and right limits differ (∞ and -∞), so limit DNE
-    expect(['undefined', 'DNE', 'infinity', '-infinity']).toContain(result.value);
+    // Left and right limits differ (-∞ and ∞), so the two-sided limit does not exist
+    expect(result.value).toBe('DNE');
+    expect(result.exists).toBe(false);
   });
 
   it('should provide steps when requested', () => {
@@ -235,5 +237,134 @@ describe('Limits - Edge Cases', () => {
 
     expect(result.steps).toBeDefined();
     expect(result.steps!.length).toBeGreaterThan(0);
+  });
+});
+
+const x = () => createSymbolNode('x');
+const over = (num: Parameters<typeof limit>[0], den: Parameters<typeof limit>[0]) =>
+  createOperatorNode('/', 'divide', [num, den]);
+const pow = (base: Parameters<typeof limit>[0], n: number) =>
+  createOperatorNode('^', 'pow', [base, createConstantNode(n)]);
+
+describe('Limits - Poles (series stage respects direction and order parity)', () => {
+  it('1/x at 0 from the left is -infinity', () => {
+    const result = limit(over(createConstantNode(1), x()), 'x', { point: 0, direction: 'left' });
+    expect(result.value).toBe('-infinity');
+    expect(result.exists).toBe(true);
+  });
+
+  it('1/x at 0 from the right is +infinity', () => {
+    const result = limit(over(createConstantNode(1), x()), 'x', { point: 0, direction: 'right' });
+    expect(result.value).toBe('infinity');
+    expect(result.exists).toBe(true);
+  });
+
+  it('1/x^2 at 0 is +infinity from both sides (even order gap)', () => {
+    const result = limit(over(createConstantNode(1), pow(x(), 2)), 'x', { point: 0 });
+    expect(result.value).toBe('infinity');
+    expect(result.exists).toBe(true);
+  });
+
+  it('-1/x^2 at 0 is -infinity from the left (even order gap keeps the sign)', () => {
+    const result = limit(over(createConstantNode(-1), pow(x(), 2)), 'x', {
+      point: 0,
+      direction: 'left',
+    });
+    expect(result.value).toBe('-infinity');
+  });
+
+  it('sin(x)/x^2 at 0 does not exist two-sided (odd order gap)', () => {
+    const result = limit(over(createFunctionNode('sin', [x()]), pow(x(), 2)), 'x', { point: 0 });
+    expect(result.value).toBe('DNE');
+    expect(result.exists).toBe(false);
+  });
+});
+
+describe('Limits - Discontinuous functions', () => {
+  it('floor(x) at 0 does not exist two-sided (jump from -1 to 0)', () => {
+    const result = limit(createFunctionNode('floor', [x()]), 'x', { point: 0 });
+    expect(result.value).toBe('DNE');
+    expect(result.exists).toBe(false);
+  });
+
+  it('floor(x) at 0 from the left is -1 and from the right is 0', () => {
+    const fx = createFunctionNode('floor', [x()]);
+    expect(limit(fx, 'x', { point: 0, direction: 'left' }).value).toBe(-1);
+    expect(limit(fx, 'x', { point: 0, direction: 'right' }).value).toBe(0);
+  });
+
+  it('ceil(x) at 2 from the right is 3', () => {
+    const result = limit(createFunctionNode('ceil', [x()]), 'x', { point: 2, direction: 'right' });
+    expect(result.value).toBe(3);
+  });
+
+  it('floor(x) at 0.5 is 0 (continuous there)', () => {
+    const result = limit(createFunctionNode('floor', [x()]), 'x', { point: 0.5 });
+    expect(result.value).toBe(0);
+    expect(result.exists).toBe(true);
+  });
+});
+
+describe('Limits - Numerical fallback', () => {
+  it('x*sin(1/x) at 0 is 0 (squeeze theorem)', () => {
+    const expr = createOperatorNode('*', 'multiply', [
+      x(),
+      createFunctionNode('sin', [over(createConstantNode(1), x())]),
+    ]);
+    const result = limit(expr, 'x', { point: 0 });
+    expect(result.value).toBeCloseTo(0, 6);
+    expect(result.exists).toBe(true);
+  });
+
+  it('log(x) at 0 from the right diverges to -infinity', () => {
+    const result = limit(createFunctionNode('log', [x()]), 'x', { point: 0, direction: 'right' });
+    expect(result.value).toBe('-infinity');
+    expect(result.exists).toBe(true);
+  });
+
+  it('log(x) at infinity diverges to infinity', () => {
+    expect(limit(parse('log(x)'), 'x', { point: 'infinity' }).value).toBe('infinity');
+  });
+
+  it('slowly converging tails are not reported as divergent', () => {
+    // (x - x^0.9)/x = 1 - x^-0.1 -> 1 as x -> infinity; ceil(x) - x^0.1 -> 1 as x -> 0+
+    expect(limit(parse('(x - x^0.9)/x'), 'x', { point: 'infinity' }).value).not.toBe('infinity');
+    expect(limit(parse('ceil(x) - x^0.1'), 'x', { point: 0, direction: 'right' }).value).not.toBe(
+      'infinity',
+    );
+  });
+
+  it("abs away from its corner keeps L'Hôpital: abs(x+5)*(1-cos(x))/x^2 at 0 is 2.5", () => {
+    // |0 + 5| * lim (1 - cos x)/x^2 = 5 * 1/2
+    const result = limit(parse('abs(x+5)*(1-cos(x))/x^2'), 'x', { point: 0 });
+    expect(result.value).toBeCloseTo(2.5, 10);
+    expect(result.method).toBe('lhopital');
+  });
+
+  it('abs(x)/x at 0 does not exist (sides converge to -1 and 1)', () => {
+    const result = limit(over(createFunctionNode('abs', [x()]), x()), 'x', { point: 0 });
+    expect(result.value).toBe('DNE');
+    expect(result.exists).toBe(false);
+  });
+
+  it('abs(x)/x at 0 from the right is 1', () => {
+    const result = limit(over(createFunctionNode('abs', [x()]), x()), 'x', {
+      point: 0,
+      direction: 'right',
+    });
+    expect(result.value).toBeCloseTo(1, 8);
+  });
+});
+
+describe('Limits - Poles reached after cancellation', () => {
+  it('x/x^2 at 0 does not exist two-sided (simplifies to a simple pole)', () => {
+    const result = limit(over(x(), pow(x(), 2)), 'x', { point: 0 });
+    expect(result.value).toBe('DNE');
+    expect(result.exists).toBe(false);
+  });
+
+  it('x/x^3 at 0 is +infinity (double pole)', () => {
+    const result = limit(over(x(), pow(x(), 3)), 'x', { point: 0 });
+    expect(result.value).toBe('infinity');
   });
 });

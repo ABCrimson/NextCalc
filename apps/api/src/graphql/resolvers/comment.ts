@@ -7,7 +7,7 @@
 import type { Comment } from '@nextcalc/database';
 import type { GraphQLContext } from '../../lib/context';
 import { requireAuth, requireOwnership } from '../../lib/context';
-import { NotFoundError } from '../../lib/errors';
+import { ForbiddenError, NotFoundError } from '../../lib/errors';
 import { createCommentSchema, updateCommentSchema, validate } from '../../lib/validation';
 
 export const commentResolvers = {
@@ -22,6 +22,7 @@ export const commentResolvers = {
           postId: args.postId,
           parentId: null, // Top-level only
           deletedAt: null,
+          post: { deletedAt: null }, // A soft-deleted post hides its comments
         },
         take: args.limit ?? 20,
         skip: args.offset ?? 0,
@@ -44,8 +45,11 @@ export const commentResolvers = {
         where: { id: input.postId },
       });
 
-      if (!post || post.deletedAt || post.isClosed) {
+      if (!post || post.deletedAt) {
         throw new NotFoundError('ForumPost', input.postId);
+      }
+      if (post.isClosed) {
+        throw new ForbiddenError('This thread is closed');
       }
 
       // Verify parent comment if replying

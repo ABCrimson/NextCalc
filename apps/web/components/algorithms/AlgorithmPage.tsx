@@ -3,7 +3,7 @@
 import { Share2 } from 'lucide-react';
 import { m, useReducedMotion } from 'motion/react';
 import { useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Link } from '@/i18n/navigation';
 import { AlgorithmBreadcrumb, type BreadcrumbItem } from './AlgorithmBreadcrumb';
 import type { AlgorithmCategory, DifficultyLevel } from './AlgorithmCard';
@@ -96,6 +96,13 @@ export function AlgorithmPage({
 }: AlgorithmPageProps) {
   const t = useTranslations('algorithms');
   const prefersReducedMotion = useReducedMotion();
+  const [shareStatus, setShareStatus] = useState('');
+
+  useEffect(() => {
+    if (!shareStatus) return;
+    const timer = setTimeout(() => setShareStatus(''), 4000);
+    return () => clearTimeout(timer);
+  }, [shareStatus]);
 
   const enterAnim = prefersReducedMotion
     ? {}
@@ -117,9 +124,12 @@ export function AlgorithmPage({
         // User cancelled or share failed
       }
     } else {
-      // Fallback: copy to clipboard
-      await navigator.clipboard.writeText(window.location.href);
-      // Could show a toast here
+      try {
+        await navigator.clipboard.writeText(window.location.href);
+        setShareStatus(t('page.linkCopied'));
+      } catch {
+        setShareStatus(t('page.linkCopyFailed'));
+      }
     }
   };
 
@@ -151,14 +161,22 @@ export function AlgorithmPage({
           </div>
 
           {/* Share button */}
-          <button
-            type="button"
-            onClick={handleShare}
-            className="p-2.5 sm:p-3 rounded-lg border border-border bg-card hover:bg-accent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring shrink-0"
-            aria-label={t('page.shareAlgorithm')}
-          >
-            <Share2 className="size-4 sm:size-5" aria-hidden="true" />
-          </button>
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={handleShare}
+              className="p-2.5 sm:p-3 rounded-lg border border-border bg-card hover:bg-accent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              aria-label={t('page.shareAlgorithm')}
+            >
+              <Share2 className="size-4 sm:size-5" aria-hidden="true" />
+            </button>
+            <output
+              aria-live="polite"
+              className="absolute right-0 top-full z-10 mt-2 whitespace-nowrap rounded-md bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow-md empty:sr-only"
+            >
+              {shareStatus}
+            </output>
+          </div>
         </div>
       </m.header>
 
@@ -210,7 +228,7 @@ export function AlgorithmPage({
         </aside>
 
         {/* Main content */}
-        <main className="lg:col-span-3 space-y-6 sm:space-y-8 lg:space-y-12 order-1 lg:order-2 min-w-0">
+        <div className="lg:col-span-3 space-y-6 sm:space-y-8 lg:space-y-12 order-1 lg:order-2 min-w-0">
           {/* Interactive visualizer */}
           <m.section
             {...enterAnim}
@@ -273,7 +291,7 @@ export function AlgorithmPage({
               </ul>
             </m.section>
           )}
-        </main>
+        </div>
       </div>
     </div>
   );

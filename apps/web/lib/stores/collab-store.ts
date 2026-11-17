@@ -120,9 +120,6 @@ interface CollabStore {
   /** Prune collaborators whose heartbeat is older than `maxAgeMs`. */
   pruneStale: (maxAgeMs: number) => void;
 
-  /** Update the cell the local peer is currently editing. */
-  setLocalActiveCell: (cellId: string | null) => void;
-
   /** End the session and return to solo mode. */
   endSession: () => void;
 }
@@ -141,10 +138,10 @@ function pickColor(peerId: string): CollabColor {
   return COLLAB_COLORS[hash % COLLAB_COLORS.length] as CollabColor;
 }
 
+/** The current page (locale prefix included) with `?collab=<session id>`. */
 function buildShareUrl(worksheetSessionId: string): string {
   if (typeof window === 'undefined') return '';
   const url = new URL(window.location.href);
-  url.pathname = '/worksheet';
   url.searchParams.set('collab', worksheetSessionId);
   return url.toString();
 }
@@ -234,13 +231,6 @@ export const useCollabStore = create<CollabStore>()(
         });
       },
 
-      setLocalActiveCell: (_cellId) => {
-        // Active cell is tracked via localActiveCellRef (mutable ref) to avoid
-        // triggering full re-renders on every keystroke. The sync hook reads the
-        // ref directly on each heartbeat interval.
-        // This action is a no-op in the store; callers should update localActiveCellRef.
-      },
-
       endSession: () => {
         set({ session: null });
       },
@@ -256,7 +246,11 @@ export const useCollabStore = create<CollabStore>()(
 // Ephemeral local active cell (not in main state to avoid re-render cascade)
 // ---------------------------------------------------------------------------
 
-/** Mutable ref-like slot for the current local active cell ID. */
+/**
+ * Mutable ref-like slot for the current local active cell ID. It lives outside
+ * the store so a keystroke does not re-render subscribers; the sync hook reads
+ * it on each heartbeat.
+ */
 export const localActiveCellRef = { current: null as string | null };
 
 // ---------------------------------------------------------------------------
@@ -268,6 +262,17 @@ export const useLocalPeer = () => useCollabStore((s) => s.localPeer);
 export const useCollabStatus = () => useCollabStore((s) => s.session?.status ?? 'idle');
 export const useRemotePeers = () =>
   useCollabStore(useShallow((s) => (s.session ? Object.values(s.session.peers) : [])));
+/**
+ * Remote peers whose active cell is `cellId`. The selector returns a shallow-equal
+ * empty array for every other cell, so presence heartbeats re-render only the cells
+ * a peer is actually on.
+ */
+export const usePeersOnCell = (cellId: string) =>
+  useCollabStore(
+    useShallow((s) =>
+      s.session ? Object.values(s.session.peers).filter((p) => p.activeCellId === cellId) : [],
+    ),
+  );
 export const useCollabActions = () =>
   useCollabStore(
     useShallow((s) => ({
@@ -278,7 +283,6 @@ export const useCollabActions = () =>
       upsertPeer: s.upsertPeer,
       removePeer: s.removePeer,
       pruneStale: s.pruneStale,
-      setLocalActiveCell: s.setLocalActiveCell,
       endSession: s.endSession,
     })),
   );

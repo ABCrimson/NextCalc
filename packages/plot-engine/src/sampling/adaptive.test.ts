@@ -4,11 +4,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { CartesianSampleCache } from '../utils/sample-cache';
 import {
   adaptiveSample1D,
   adaptiveSampleParametric2D,
   defaultSamplingConfig,
   isSampleBreak,
+  type SampleView,
   splitSampleSegments,
   uniformSample1D,
 } from './adaptive';
@@ -184,6 +186,47 @@ describe('Adaptive Sampling', () => {
       expect(segments[0]!.every((p) => p.x < 0)).toBe(true);
     });
 
+    /** True when some segment draws a chord whose x-interval contains a pole. */
+    const bridgesAPole = (points: { x: number; y: number }[], poles: number[]) =>
+      splitSampleSegments(points).some((segment) =>
+        segment.some((p, i) => {
+          const q = segment[i + 1];
+          return q !== undefined && poles.some((pole) => p.x < pole && pole < q.x);
+        }),
+      );
+
+    it('breaks tan(x) on [-5, 5] at every off-grid pole x = π/2 + kπ', () => {
+      const poles = [-1.5, -0.5, 0.5, 1.5].map((k) => k * Math.PI);
+      const result = adaptiveSample1D(Math.tan, -5, 5, defaultSamplingConfig);
+
+      expect(result.points.filter((p) => isSampleBreak(p))).toHaveLength(poles.length);
+      expect(bridgesAPole(result.points, poles)).toBe(false);
+      expect(splitSampleSegments(result.points)).toHaveLength(poles.length + 1);
+    });
+
+    it('breaks 1/(x − 0.3) on [-1, 1] at its off-grid pole', () => {
+      const result = adaptiveSample1D((x: number) => 1 / (x - 0.3), -1, 1, defaultSamplingConfig);
+
+      expect(bridgesAPole(result.points, [0.3])).toBe(false);
+      expect(splitSampleSegments(result.points)).toHaveLength(2);
+      // The marker sits on the located pole, not just somewhere in the cell
+      const marker = result.points.find((p) => isSampleBreak(p));
+      expect(marker?.x).toBeCloseTo(0.3, 9);
+    });
+
+    it('does not break a steep but continuous zero crossing', () => {
+      // tanh(1000x) flips sign across x = 0.0123 within ~0.005 — the sampler
+      // reaches max depth there, but the jump shrinks under bisection, so the
+      // curve stays one connected stroke.
+      const result = adaptiveSample1D(
+        (x: number) => Math.tanh(1000 * (x - 0.0123)),
+        -1,
+        1,
+        defaultSamplingConfig,
+      );
+      expect(result.points.some((p) => isSampleBreak(p))).toBe(false);
+    });
+
     it('collapses consecutive invalid samples into a single marker', () => {
       const fn = (x: number) => Math.log(x); // -Infinity at 0, NaN for x < 0
       const result = adaptiveSample1D(fn, -5, 5, defaultSamplingConfig);
@@ -194,6 +237,109 @@ describe('Adaptive Sampling', () => {
         expect(isBreak && previousWasBreak).toBe(false);
         previousWasBreak = isBreak;
       }
+    });
+  });
+
+  describe('screen-space refinement (SampleView)', () => {
+    /**
+     * Largest distance, in screen pixels, from the true curve to the drawn
+     * polyline (perpendicular distance to the nearest chord), checked on a
+     * dense grid of x values.
+     */
+    const maxPixelError = (
+      points: { x: number; y: number }[],
+      fn: (x: number) => number,
+      xMin: number,
+      xMax: number,
+      view: SampleView,
+    ) => {
+      const sx = view.width / (xMax - xMin);
+      const sy = view.height / (view.yMax - view.yMin);
+      const px = points.map((p) => ({ x: p.x * sx, y: p.y * sy }));
+      let worst = 0;
+      for (let i = 0; i <= 4000; i++) {
+        const x = xMin + ((xMax - xMin) * i) / 4000;
+        const qx = x * sx;
+        const qy = fn(x) * sy;
+        let best = Number.POSITIVE_INFINITY;
+        for (let k = 0; k < px.length - 1; k++) {
+          const a = px[k]!;
+          const b = px[k + 1]!;
+          if (Math.max(a.x, b.x) < qx - 50 || Math.min(a.x, b.x) > qx + 50) continue;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const len2 = dx * dx + dy * dy;
+          const t = len2 ? Math.max(0, Math.min(1, ((qx - a.x) * dx + (qy - a.y) * dy) / len2)) : 0;
+          best = Math.min(best, Math.hypot(a.x + t * dx - qx, a.y + t * dy - qy));
+        }
+        worst = Math.max(worst, best);
+      }
+      return worst;
+    };
+
+    // 0.001·sin(20πx) on [-1, 1] fills a ±0.002 viewport: 100 px of amplitude
+    // and a 40 px period on screen, but in data units its polyline is nearly
+    // straight (|Δy| ≪ |Δx|), so data-space angles never ask for refinement.
+    const fn = (x: number) => 0.001 * Math.sin(20 * Math.PI * x);
+    const view: SampleView = { yMin: -0.002, yMax: 0.002, width: 800, height: 400 };
+
+    it('measures curvature in pixels, so a flat-in-data but tall-on-screen curve is refined', () => {
+      const result = adaptiveSample1D(fn, -1, 1, defaultSamplingConfig, view);
+      expect(result.points.length).toBeGreaterThan(defaultSamplingConfig.initialSamples * 2);
+      expect(maxPixelError(result.points, fn, -1, 1, view)).toBeLessThan(1);
+
+      // Judged in data units the same curve keeps its 257 grid samples and
+      // misses the true curve by pixels on screen
+      const unscaled = adaptiveSample1D(fn, -1, 1, defaultSamplingConfig);
+      expect(unscaled.points.length).toBe(defaultSamplingConfig.initialSamples + 1);
+      expect(maxPixelError(unscaled.points, fn, -1, 1, view)).toBeGreaterThan(2);
+    });
+
+    it('does not refine the same curve when it is flat on screen too', () => {
+      const tallView: SampleView = { yMin: -10, yMax: 10, width: 800, height: 400 };
+      const result = adaptiveSample1D(fn, -1, 1, defaultSamplingConfig, tallView);
+      expect(result.points.length).toBe(defaultSamplingConfig.initialSamples + 1);
+    });
+
+    it('stops subdividing below half a pixel', () => {
+      // 256 cells across 64 px are a quarter pixel wide, and this wiggle is
+      // 0.03 px tall on a ±100 axis 64 px high: it bends sharply between
+      // samples (the angle test alone refines every cell), but no chord spans
+      // half a pixel, so refining would add nothing visible.
+      const wiggle = (x: number) => 0.1 * Math.sin(400 * x);
+      const tiny: SampleView = { yMin: -100, yMax: 100, width: 64, height: 64 };
+      const result = adaptiveSample1D(wiggle, -10, 10, defaultSamplingConfig, tiny);
+      expect(result.points.length).toBe(defaultSamplingConfig.initialSamples + 1);
+      // Without a view the same wiggle is refined (it bends in data units)
+      const unscaled = adaptiveSample1D(wiggle, -10, 10, defaultSamplingConfig);
+      expect(unscaled.points.length).toBeGreaterThan(defaultSamplingConfig.initialSamples + 1);
+    });
+
+    it('still breaks poles in screen space', () => {
+      const poleView: SampleView = { yMin: -10, yMax: 10, width: 800, height: 600 };
+      const result = adaptiveSample1D(Math.tan, -5, 5, defaultSamplingConfig, poleView);
+      expect(result.points.filter((p) => isSampleBreak(p))).toHaveLength(4);
+    });
+  });
+
+  describe('CartesianSampleCache with a SampleView', () => {
+    const view: SampleView = { yMin: -1, yMax: 1, width: 800, height: 600 };
+
+    it('reuses samples when only the y offset pans (same pixel scale)', () => {
+      const cache = new CartesianSampleCache();
+      const fn = (x: number) => Math.sin(x);
+      const a = cache.get(fn, -5, 5, view);
+      const b = cache.get(fn, -5, 5, { ...view, yMin: 3, yMax: 5 });
+      expect(b).toBe(a);
+    });
+
+    it('resamples when the y span or the pixel size changes', () => {
+      const cache = new CartesianSampleCache();
+      const fn = (x: number) => Math.sin(x);
+      const a = cache.get(fn, -5, 5, view);
+      expect(cache.get(fn, -5, 5, { ...view, yMax: 3 })).not.toBe(a);
+      expect(cache.get(fn, -5, 5, { ...view, height: 300 })).not.toBe(a);
+      expect(cache.get(fn, -5, 5)).not.toBe(a);
     });
   });
 

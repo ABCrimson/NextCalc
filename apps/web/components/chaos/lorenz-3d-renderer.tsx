@@ -29,14 +29,44 @@ interface Point3D {
 
 interface Lorenz3DRendererProps {
   data: Point3D[];
-  width?: number;
-  height?: number;
   /** When true, draws a translucent wireframe bounding cage around the trajectory. Default: false. */
   showCage?: boolean;
 }
 
 /** Workgroup size for the TSL compute kernel — 256 threads per workgroup. */
 const TSL_WORKGROUP_SIZE = 256;
+
+/** Fractional part in [0, 1), also for negative arguments (`v % 1` is negative for `v < 0`). */
+export function fract(v: number): number {
+  return v - Math.floor(v);
+}
+
+/** Pseudo-random value in [0, 1) from an integer seed (the classic sin-hash). */
+export function hash01(seed: number): number {
+  return fract(Math.sin(seed) * 43758.5453);
+}
+
+/**
+ * Per-axis extents of a trajectory, computed in one loop. `Math.min(...values)` spreads every
+ * value onto the call stack and throws a RangeError beyond roughly 100k points.
+ */
+export function trajectoryBounds(data: readonly Point3D[]) {
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let minZ = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  let maxZ = Number.NEGATIVE_INFINITY;
+  for (const p of data) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+    if (p.z < minZ) minZ = p.z;
+    if (p.z > maxZ) maxZ = p.z;
+  }
+  return { minX, minY, minZ, maxX, maxY, maxZ };
+}
 
 /**
  * High-performance 3D renderer for Lorenz Attractor with HDR effects.
@@ -53,7 +83,8 @@ const TSL_WORKGROUP_SIZE = 256;
  * - Mouse wheel + pinch-to-zoom with +/- button controls
  * - Gradient shader trail: cyan -> violet -> rose -> amber
  * - Additive-blended particle cloud for glow depth
- * - 60fps locked render loop with FPS throttling
+ * - Render loop driven by `renderer.setAnimationLoop` at the display's refresh rate
+ * - Redraws and resizes with its container (ResizeObserver)
  */
 export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -63,7 +94,6 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
   const rendererRef = useRef<WebGPURenderer | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const renderPipelineRef = useRef<RenderPipeline | null>(null);
-  const animationFrameRef = useRef<number | null>(null);
   const cageRef = useRef<THREE.LineSegments | null>(null);
   const [isInteracting, setIsInteracting] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(100); // percentage display
@@ -280,12 +310,10 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
       scene.add(rimLight);
 
       // --- Normalize data to scene origin ---
-      const xs = data.map((p) => p.x);
-      const ys = data.map((p) => p.y);
-      const zs = data.map((p) => p.z);
-      const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-      const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-      const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+      const bounds = trajectoryBounds(data);
+      const cx = (bounds.minX + bounds.maxX) / 2;
+      const cy = (bounds.minY + bounds.maxY) / 2;
+      const cz = (bounds.minZ + bounds.maxZ) / 2;
 
       // --- Trail geometry with vertex colors ---
       // Axis convention: Lorenz math is z-up, THREE is y-up. Map math
@@ -358,7 +386,7 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
 
       const gridHelper = new THREE.GridHelper(80, 16, 0x1a2744, 0x111827);
       // Vertical (THREE-y) extent is math-z; sit the floor just below it.
-      gridHelper.position.y = Math.min(...zs) - cz - 4;
+      gridHelper.position.y = bounds.minZ - cz - 4;
       (gridHelper.material as THREE.Material).transparent = true;
       (gridHelper.material as THREE.Material).opacity = 0.12;
       scene.add(gridHelper);
@@ -367,9 +395,9 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
       // The typical Lorenz attractor occupies roughly ±25 in x/y and 0–50 in z.
       // We use the actual data extents padded by 10% for a tight but clear cage.
       const padFrac = 0.1;
-      const cageHalfX = ((Math.max(...xs) - Math.min(...xs)) / 2) * (1 + padFrac);
-      const cageHalfY = ((Math.max(...ys) - Math.min(...ys)) / 2) * (1 + padFrac);
-      const cageHalfZ = ((Math.max(...zs) - Math.min(...zs)) / 2) * (1 + padFrac);
+      const cageHalfX = ((bounds.maxX - bounds.minX) / 2) * (1 + padFrac);
+      const cageHalfY = ((bounds.maxY - bounds.minY) / 2) * (1 + padFrac);
+      const cageHalfZ = ((bounds.maxZ - bounds.minZ) / 2) * (1 + padFrac);
 
       // THREE.js is y-up; the trajectory maps math (x, y, z) → THREE
       // (x-cx, z-cz, y-cy), i.e. math-z is vertical. The cage spans the
@@ -431,19 +459,18 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
             // Sample evenly along the trajectory with a small hash-based offset
             const idx = Math.floor((i / count) * trajectoryLen) % trajectoryLen;
             const point = data[idx];
-            const hash = Math.sin(i * 12.9898) * 43758.5453;
-            const offset = hash - Math.floor(hash) - 0.5;
+            const offset = hash01(i * 12.9898) - 0.5;
             initData[base] = (point?.x ?? 0) + offset * 2;
             initData[base + 1] = (point?.y ?? 0) + offset * 2;
             initData[base + 2] = (point?.z ?? 25) + offset * 2;
           } else {
             // Fallback if no trajectory data yet
-            initData[base] = (((Math.sin(i * 12.9898) * 43758.5453) % 1) - 0.5) * 40;
-            initData[base + 1] = (((Math.sin(i * 78.233) * 43758.5453) % 1) - 0.5) * 40;
-            initData[base + 2] = ((Math.sin(i * 45.164) * 43758.5453) % 1) * 40 + 5;
+            initData[base] = (hash01(i * 12.9898) - 0.5) * 40;
+            initData[base + 1] = (hash01(i * 78.233) - 0.5) * 40;
+            initData[base + 2] = hash01(i * 45.164) * 40 + 5;
           }
           // Staggered initial speed (w component)
-          initData[base + 3] = ((Math.sin(i * 37.0) * 43758.5453) % 1) * 4.0;
+          initData[base + 3] = hash01(i * 37.0) * 4.0;
         }
 
         // Storage buffer: vec4 per particle [x, y, z, speed], GPU-resident.
@@ -571,55 +598,47 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
         setupGPUParticles(particleCount);
       }
 
-      // --- 60fps locked animation loop ---
-      const TARGET_FPS = 60;
-      const FRAME_INTERVAL = 1000 / TARGET_FPS;
-      let lastTime = performance.now();
-
+      // --- Render loop ---
+      // setAnimationLoop runs at the display's refresh rate (no frame cap) and is the
+      // loop WebGPURenderer is designed around.
       const animate = () => {
-        if (!mounted) return;
-        animationFrameRef.current = requestAnimationFrame(animate);
-        const now = performance.now();
-        const delta = now - lastTime;
-        if (delta < FRAME_INTERVAL) return;
-        lastTime = now - (delta % FRAME_INTERVAL);
         controls.update();
 
         // --- TSL Compute Dispatch: step the Lorenz particle simulation ---
-        // renderer.computeAsync() dispatches the TSL compute kernel.
-        // Particles are fully GPU-resident — no CPU readback.
+        // renderer.compute() records the dispatch synchronously on the initialised
+        // renderer, so dispatches never pile up. Particles are fully GPU-resident.
         if (gpuParticleRef.current?.pointsMesh.visible) {
-          const gp = gpuParticleRef.current;
-          renderer.computeAsync(gp.computeNode).catch((err: unknown) => {
+          try {
+            renderer.compute(gpuParticleRef.current.computeNode);
+          } catch (err: unknown) {
             console.warn('Lorenz TSL Compute: dispatch failed:', err);
-          });
+          }
         }
 
         // RenderPipeline.render() replaces composer.render()
         renderPipeline.render();
       };
-      animate();
+      void renderer.setAnimationLoop(animate);
 
-      // --- Resize handler ---
-      const handleResize = () => {
+      // --- Resize handling: follows the container, not only the window ---
+      const resizeObserver = new ResizeObserver(() => {
         if (!mounted) return;
         const w = container.clientWidth;
         const h = container.clientHeight;
+        if (w === 0 || h === 0) return;
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         // WebGPURenderer.setSize handles canvas resize
         renderer.setSize(w, h);
         // RenderPipeline reads the renderer size automatically — no
         // setSize() call needed on the pipeline itself
-      };
-      window.addEventListener('resize', handleResize);
+      });
+      resizeObserver.observe(container);
 
       // Store cleanup function on ref so the outer cleanup can use it
       cleanupRef.current = () => {
-        window.removeEventListener('resize', handleResize);
-        if (animationFrameRef.current !== null) {
-          cancelAnimationFrame(animationFrameRef.current);
-        }
+        resizeObserver.disconnect();
+        void renderer.setAnimationLoop(null);
         controls.dispose();
         geometry.dispose();
         lineMaterial.dispose();
@@ -659,11 +678,9 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
 
     return () => {
       mounted = false;
-      if (animationFrameRef.current !== null) {
-        cancelAnimationFrame(animationFrameRef.current);
-        animationFrameRef.current = null;
-      }
       cleanupRef.current?.();
+      // The next scene decides again whether the WebGPU backend is active.
+      setGpuAvailable(false);
     };
   }, [data, syncZoomDisplay]);
 

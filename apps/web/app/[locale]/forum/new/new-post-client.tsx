@@ -3,8 +3,8 @@
 /**
  * New Forum Post — Client Component
  *
- * Requires authentication. Displays the post creation form
- * with the standard forum background.
+ * Displays the post creation form with the standard forum background.
+ * The server page (page.tsx) has already verified the session.
  */
 
 import { ArrowLeft, PenLine } from 'lucide-react';
@@ -14,29 +14,11 @@ import { ForumBackground } from '@/components/forum/forum-background';
 import { PostForm } from '@/components/forum/post-form';
 import { Button } from '@/components/ui/button';
 import { useRouter } from '@/i18n/navigation';
-import { useRequireAuth } from '@/lib/auth/hooks';
 
 export function NewPostClient() {
   const t = useTranslations('forum');
-  const tAuth = useTranslations('auth');
   const prefersReduced = useReducedMotion();
   const router = useRouter();
-  const user = useRequireAuth('/forum/new');
-
-  // useRequireAuth returns null while loading/redirecting
-  if (!user) {
-    return (
-      <main className="relative min-h-screen overflow-hidden bg-background">
-        <ForumBackground />
-        <div className="relative z-10 flex items-center justify-center min-h-screen">
-          <div className="text-center">
-            <div className="size-8 mx-auto border-2 border-indigo-400 border-t-transparent rounded-full animate-spin mb-4" />
-            <p className="text-sm text-muted-foreground">{tAuth('checkingAuth')}</p>
-          </div>
-        </div>
-      </main>
-    );
-  }
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-background">

@@ -10,8 +10,9 @@
  */
 
 import * as fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  analyticGaussianSigma,
   exponentialMechanism,
   gaussianMechanism,
   laplaceMechanism,
@@ -301,30 +302,21 @@ describe('Differential Privacy', () => {
 
   describe('privateMean', () => {
     it('should compute private mean of dataset', () => {
-      const values = [10, 20, 30, 40, 50];
-      const bounds: readonly [number, number] = [0, 100];
-      const epsilon = 1.0;
-
-      const noisyMean = privateMean(values, bounds, epsilon);
-
-      const trueMean = 30;
-      // Laplace noise with scale = (max-min)/n / epsilon = 20. Tolerance must
-      // be large enough so P(|noise| > tol) is negligible (exp(-tol/scale)).
-      // 120 gives failure probability exp(-6) ≈ 0.0025, safe for CI.
-      expect(Math.abs(noisyMean - trueMean)).toBeLessThan(120);
+      // Scale (100-0)/5/1 = 20; Math.random gives 0.75 then 0.25, so noise = 20*(ln4 - ln(4/3)) = 20*ln3
+      vi.spyOn(Math, 'random').mockImplementation(sequence(0.75, 0.25));
+      expect(privateMean([10, 20, 30, 40, 50], [0, 100], 1.0)).toBeCloseTo(
+        30 + 20 * Math.log(3),
+        10,
+      );
     });
 
     it('should clamp values to bounds', () => {
-      const values = [5, 10, 150]; // 150 out of bounds
-      const bounds: readonly [number, number] = [0, 100];
-      const epsilon = 1.0;
-
-      const noisyMean = privateMean(values, bounds, epsilon);
-
-      // Mean should be computed on clamped values: [5, 10, 100]
-      // Laplace scale = (max-min)/n / epsilon = 100/3 ≈ 33.3
-      const clampedMean = (5 + 10 + 100) / 3;
-      expect(Math.abs(noisyMean - clampedMean)).toBeLessThan(200);
+      // Clamped [5, 10, 100], mean 115/3; scale 100/3; same draws give noise (100/3)*ln3
+      vi.spyOn(Math, 'random').mockImplementation(sequence(0.75, 0.25));
+      expect(privateMean([5, 10, 150], [0, 100], 1.0)).toBeCloseTo(
+        115 / 3 + (100 / 3) * Math.log(3),
+        10,
+      );
     });
 
     it('should have smaller noise with larger dataset', () => {
@@ -357,7 +349,7 @@ describe('Differential Privacy', () => {
       const bins = 5;
       const epsilon = 1.0;
 
-      const histogram = privateHistogram(data, bins, epsilon);
+      const histogram = privateHistogram(data, [0, 10], bins, epsilon);
 
       expect(histogram).toHaveLength(bins);
 
@@ -367,20 +359,20 @@ describe('Differential Privacy', () => {
       }
     });
 
-    it('should distribute privacy budget across bins', () => {
+    it('should roughly preserve the total count across bins', () => {
       const data = Array(100)
         .fill(0)
         .map((_, i) => i);
       const bins = 10;
       const epsilon = 1.0;
 
-      const histogram = privateHistogram(data, bins, epsilon);
+      const histogram = privateHistogram(data, [0, 100], bins, epsilon);
 
       expect(histogram).toHaveLength(bins);
 
       // Total count should be roughly preserved (with noise).
-      // Each of 10 bins gets Laplace noise with scale = 1/(ε/bins) = 10,
-      // and negative counts are clipped to 0, adding positive bias.
+      // Bins are disjoint, so each gets the full ε (parallel composition):
+      // Laplace noise with scale 1/ε = 1, and negative counts clip to 0.
       const totalCount = histogram.reduce((a, b) => a + b, 0);
       expect(Math.abs(totalCount - 100)).toBeLessThan(200);
     });
@@ -390,7 +382,7 @@ describe('Differential Privacy', () => {
       const bins = 3;
       const epsilon = 1.0;
 
-      const histogram = privateHistogram(data, bins, epsilon);
+      const histogram = privateHistogram(data, [0, 3], bins, epsilon);
 
       for (const count of histogram) {
         expect(Number.isInteger(count)).toBe(true);
@@ -426,9 +418,7 @@ describe('Differential Privacy', () => {
     });
 
     it('should handle advanced composition', () => {
-      const budget = new PrivacyBudget(1.0, 1e-5);
-
-      const composition = budget.spendAdvanced(0.1, 10, 1e-6);
+      const composition = PrivacyBudget.advancedCompositionBound(0.1, 10, 1e-6);
 
       expect(composition.totalEpsilon).toBeDefined();
       expect(composition.totalDelta).toBeDefined();
@@ -562,5 +552,163 @@ describe('Differential Privacy', () => {
 
       expect(budget.getRemaining().epsilon).toBeCloseTo(0, 5);
     });
+  });
+});
+
+/** Deterministic source that cycles through the given values */
+function sequence(...values: number[]): () => number {
+  let i = 0;
+  return () => values[i++ % values.length]!;
+}
+
+/** Standard normal CDF by composite Simpson integration (independent of the module's erfc) */
+function normalCdf(x: number): number {
+  const lo = x - 14;
+  const steps = 20_000;
+  const h = (x - lo) / steps;
+  const pdf = (t: number) => Math.exp(-0.5 * t * t) / Math.sqrt(2 * Math.PI);
+  let sum = pdf(lo) + pdf(x);
+  for (let i = 1; i < steps; i++) sum += (i % 2 === 0 ? 2 : 4) * pdf(lo + i * h);
+  return (sum * h) / 3;
+}
+
+/** Exact δ of the Gaussian mechanism at noise σ (Balle & Wang 2018, Theorem 8) */
+function gaussianDelta(sigma: number, sensitivity: number, epsilon: number): number {
+  const a = sensitivity / (2 * sigma) - (epsilon * sigma) / sensitivity;
+  const b = -sensitivity / (2 * sigma) - (epsilon * sigma) / sensitivity;
+  return normalCdf(a) - Math.exp(epsilon) * normalCdf(b);
+}
+
+describe('privateHistogram with public bins (me-algorithms-09)', () => {
+  it('counts all-equal data instead of producing NaN bins', () => {
+    const histogram = privateHistogram([5, 5, 5, 5], [0, 10], 2, 1e9);
+
+    expect(histogram).toEqual([0, 4]);
+  });
+
+  it('uses the public range for bin edges, not the data min/max', () => {
+    const low = Array.from({ length: 10 }, (_, i) => i);
+    const high = Array.from({ length: 10 }, (_, i) => 100 + i);
+
+    expect(privateHistogram(low, [0, 10], 5, 1e9)).toEqual([2, 2, 2, 2, 2]);
+    // Out-of-range values clamp into the edge bins
+    expect(privateHistogram(high, [0, 10], 5, 1e9)).toEqual([0, 0, 0, 0, 10]);
+  });
+
+  it('spends the full epsilon on every bin (parallel composition)', () => {
+    // Noise = b × (E1 − E2) with E = −ln(1 − u); u = 0.5 then 0 gives b × ln 2.
+    // Full ε = 1 per bin: b = 1, round(0.693) = 1. An ε/bins split would give b = 4 and 3.
+    const histogram = privateHistogram([], [0, 1], 4, 1, sequence(0.5, 0));
+
+    expect(histogram).toEqual([1, 1, 1, 1]);
+  });
+
+  it('handles arrays far larger than the spread-argument limit', () => {
+    const data = Array.from({ length: 300_000 }, (_, i) => i % 10);
+
+    const histogram = privateHistogram(data, [0, 10], 10, 1e9);
+
+    expect(histogram).toEqual(new Array(10).fill(30_000));
+  });
+
+  it('rejects invalid bins and ranges', () => {
+    expect(() => privateHistogram([1], [0, 10], 0, 1)).toThrow(RangeError);
+    expect(() => privateHistogram([1], [0, 10], 2.5, 1)).toThrow(RangeError);
+    expect(() => privateHistogram([1], [10, 0], 2, 1)).toThrow(RangeError);
+    expect(() => privateHistogram([Number.NaN], [0, 10], 2, 1)).toThrow(RangeError);
+  });
+});
+
+describe('noise samplers (me-algorithms-10)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('stays finite when Math.random returns 0', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+
+    expect(Number.isFinite(laplaceMechanism(10, 1, 1))).toBe(true);
+    expect(Number.isFinite(gaussianMechanism(10, 1, 1, 1e-5))).toBe(true);
+  });
+
+  it('accepts an injectable random source', () => {
+    expect(laplaceMechanism(0, 1, 1, sequence(0.5, 0))).toBeCloseTo(Math.LN2, 12);
+    expect(laplaceMechanism(0, 2, 1, sequence(0, 0.5))).toBeCloseTo(-2 * Math.LN2, 12);
+
+    // Box–Muller with u1 = 1 − 0.5, u2 = 0: z = √(2 ln 2)
+    const sigma = analyticGaussianSigma(1, 1, 1e-5);
+    expect(gaussianMechanism(0, 1, 1, 1e-5, sequence(0.5, 0))).toBeCloseTo(
+      sigma * Math.sqrt(2 * Math.LN2),
+      12,
+    );
+  });
+});
+
+describe('input validation and composition (me-algorithms-11)', () => {
+  it('analyticGaussianSigma meets δ exactly and is minimal (Balle & Wang 2018)', () => {
+    for (const [epsilon, delta] of [
+      [0.5, 1e-5],
+      [1, 1e-5],
+      [4, 1e-6],
+    ] as const) {
+      const sigma = analyticGaussianSigma(1, epsilon, delta);
+
+      expect(gaussianDelta(sigma, 1, epsilon) / delta).toBeCloseTo(1, 3);
+      expect(gaussianDelta(sigma * 0.99, 1, epsilon)).toBeGreaterThan(delta);
+    }
+  });
+
+  it('analyticGaussianSigma never undershoots the exact δ', () => {
+    for (const [s, e, d] of [
+      [2, 0.01, 1e-3],
+      [1, 0.1, 1e-5],
+      [1, 1, 1e-5],
+      [1, 10, 1e-5],
+    ] as const) {
+      expect(gaussianDelta(analyticGaussianSigma(s, e, d), s, e)).toBeLessThanOrEqual(d);
+    }
+  });
+
+  it('analyticGaussianSigma is tighter than the classical ε < 1 bound and scales with sensitivity', () => {
+    const classical = Math.sqrt(2 * Math.log(1.25 / 1e-5)) / 0.5;
+    const sigma = analyticGaussianSigma(1, 0.5, 1e-5);
+
+    expect(sigma).toBeLessThan(classical);
+    expect(analyticGaussianSigma(3, 0.5, 1e-5)).toBeCloseTo(3 * sigma, 6);
+  });
+
+  it('gaussianMechanism and laplaceMechanism reject non-positive sensitivity', () => {
+    expect(() => gaussianMechanism(1, 0, 1, 1e-5)).toThrow(RangeError);
+    expect(() => laplaceMechanism(1, -1, 1)).toThrow(RangeError);
+  });
+
+  it('exponentialMechanism rejects empty outputs, zero sensitivity and non-positive epsilon', () => {
+    expect(() => exponentialMechanism([], () => 1, 1, 1)).toThrow(RangeError);
+    expect(() => exponentialMechanism([1, 2], (x) => x, 0, 1)).toThrow(RangeError);
+    expect(() => exponentialMechanism([1, 2], (x) => x, 1, 0)).toThrow(RangeError);
+  });
+
+  it('spendBasic rejects negative spends and leaves the budget unchanged', () => {
+    const budget = new PrivacyBudget(1, 1e-5);
+
+    expect(() => budget.spendBasic(-1)).toThrow(RangeError);
+    expect(() => budget.spendBasic(0.1, -1e-6)).toThrow(RangeError);
+    expect(budget.getRemaining()).toEqual({ epsilon: 1, delta: 1e-5 });
+  });
+
+  it('advancedCompositionBound matches Dwork & Roth Theorem 3.20 and spends nothing', () => {
+    const budget = new PrivacyBudget(1, 1e-5);
+    const k = 10;
+    const bound = PrivacyBudget.advancedCompositionBound(0.1, k, 1e-6, 1e-7);
+
+    // ε' = ε√(2k ln(1/δ')) + kε(e^ε − 1), δ_total = kδ + δ'
+    expect(bound.totalEpsilon).toBeCloseTo(
+      0.1 * Math.sqrt(2 * k * Math.log(1e6)) + k * 0.1 * Math.expm1(0.1),
+      12,
+    );
+    expect(bound.totalDelta).toBeCloseTo(k * 1e-7 + 1e-6, 18);
+    expect(budget.getRemaining()).toEqual({ epsilon: 1, delta: 1e-5 });
+    expect(() => PrivacyBudget.advancedCompositionBound(0.1, 0, 1e-6)).toThrow(RangeError);
+    expect(() => PrivacyBudget.advancedCompositionBound(0.1, 10, 0)).toThrow(RangeError);
   });
 });

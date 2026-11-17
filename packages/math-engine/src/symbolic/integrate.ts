@@ -6,18 +6,22 @@
  * 2. Exponential: ∫e^x dx = e^x + C
  * 3. Logarithmic: ∫1/x dx = ln|x| + C
  * 4. Trigonometric: ∫sin(x) dx = -cos(x) + C, etc.
- * 5. Linearity: ∫(f + g) dx = ∫f dx + ∫g dx
- * 6. Integration by parts (IBP): ∫u dv = u·v − ∫v du (LIATE heuristic)
+ * 5. Linearity: ∫(f + g) dx = ∫f dx + ∫g dx, ∫c·f dx = c·∫f dx, ∫k dx = k·x
+ * 6. Affine arguments: ∫g(kx+c) dx = G(kx+c)/k, ∫(kx+c)^n dx = (kx+c)^(n+1)/((n+1)k)
+ * 7. Integration by parts (IBP): ∫u dv = u·v − ∫v du (LIATE heuristic)
+ * 8. Special functions: Si, Ci, li and erf for the matching non-elementary forms
  *
- * Falls back to numerical integration for complex expressions.
+ * `integrate` throws when no rule matches; `integrateDefinite` evaluates by
+ * adaptive quadrature when there is no antiderivative.
  */
 
-import type { ConstantNode, ExpressionNode, MathFunction, OperatorNode } from '../parser/ast';
+import type { ExpressionNode, MathFunction } from '../parser/ast';
 import {
   createConstantNode,
   createFunctionNode,
   createOperatorNode,
   createSymbolNode,
+  createUnaryOperatorNode,
   isConstantNode,
   isFunctionNode,
   isOperatorNode,
@@ -27,6 +31,8 @@ import {
 import { evaluate } from '../parser/evaluator';
 import { parse } from '../parser/parser';
 import { differentiate } from './differentiate';
+import { integrateAuto } from './integrate-improper';
+import type { IntegrationResult } from './integrate-numerical';
 
 /**
  * Check if an expression tree contains a given variable
@@ -34,15 +40,182 @@ import { differentiate } from './differentiate';
 function containsVariable(expr: ExpressionNode, variable: string): boolean {
   if (isConstantNode(expr)) return false;
   if (isSymbolNode(expr)) return expr.name === variable;
-  if (isOperatorNode(expr)) return expr.args.some((a) => containsVariable(a, variable));
-  if (isFunctionNode(expr)) return expr.args.some((a) => containsVariable(a, variable));
-  return false;
+  return expr.args?.some((a) => containsVariable(a, variable)) ?? false;
 }
 
 /**
+ * Numeric value of a variable-free expression (built-in constants such as pi and e
+ * included), or null when it has free symbols or is not a finite number.
+ */
+function numericValue(expr: ExpressionNode): number | null {
+  const result = evaluate(expr);
+  return result.success && typeof result.value === 'number' && Number.isFinite(result.value)
+    ? result.value
+    : null;
+}
+
+/**
+ * Slope k when expr is affine in the variable, k·x + c, with a numeric k (c may hold
+ * other symbols); 0 for a variable-free expr; null when expr is not affine or k is
+ * not numeric.
+ */
+function linearSlope(expr: ExpressionNode, variable: string): number | null {
+  if (!containsVariable(expr, variable)) return 0;
+  if (isSymbolNode(expr)) return 1;
+  if (isUnaryOperatorNode(expr)) {
+    const inner = linearSlope(expr.args[0], variable);
+    if (inner === null) return null;
+    return expr.op === '-' ? -inner : inner;
+  }
+  if (!isOperatorNode(expr)) return null;
+  const [left, right] = expr.args;
+  switch (expr.op) {
+    case '+':
+    case '-': {
+      const l = linearSlope(left, variable);
+      const r = linearSlope(right, variable);
+      if (l === null || r === null) return null;
+      return expr.op === '+' ? l + r : l - r;
+    }
+    case '*': {
+      if (!containsVariable(left, variable)) {
+        const c = numericValue(left);
+        const r = linearSlope(right, variable);
+        return c === null || r === null ? null : c * r;
+      }
+      if (!containsVariable(right, variable)) {
+        const c = numericValue(right);
+        const l = linearSlope(left, variable);
+        return c === null || l === null ? null : c * l;
+      }
+      return null;
+    }
+    case '/': {
+      if (containsVariable(right, variable)) return null;
+      const d = numericValue(right);
+      const l = linearSlope(left, variable);
+      return d === null || d === 0 || l === null ? null : l / d;
+    }
+    default:
+      return null;
+  }
+}
+
+/** Replace every occurrence of the variable in expr by replacement. */
+function substituteVariable(
+  expr: ExpressionNode,
+  variable: string,
+  replacement: ExpressionNode,
+): ExpressionNode {
+  if (isSymbolNode(expr)) return expr.name === variable ? replacement : expr;
+  if (isUnaryOperatorNode(expr)) {
+    return createUnaryOperatorNode(expr.op, expr.fn, [
+      substituteVariable(expr.args[0], variable, replacement),
+    ]);
+  }
+  if (isOperatorNode(expr)) {
+    return createOperatorNode(expr.op, expr.fn, [
+      substituteVariable(expr.args[0], variable, replacement),
+      substituteVariable(expr.args[1], variable, replacement),
+    ] as const);
+  }
+  if (isFunctionNode(expr)) {
+    return createFunctionNode(
+      expr.fn,
+      expr.args.map((a) => substituteVariable(a, variable, replacement)),
+    );
+  }
+  return expr;
+}
+
+/**
+ * Rewrite the top node of an integrand into the shapes the rules match:
+ *   +f → f, −f → −1·f, e^f → exp(f),
+ *   f/d → (1/d)·f for a variable-free d,
+ *   c/L → c·L^(−1) and c/L^n → c·L^(−n) for a variable-free c and an affine L
+ *   (just L^(−1) or L^(−n) when c is 1).
+ * Subexpressions are normalised when the sum, difference and constant-multiple
+ * rules integrate them in turn.
+ */
+function normalizeIntegrand(expr: ExpressionNode, variable: string): ExpressionNode {
+  if (isUnaryOperatorNode(expr)) {
+    const operand = expr.args[0];
+    return expr.op === '-'
+      ? createOperatorNode('*', 'multiply', [createConstantNode(-1), operand] as const)
+      : normalizeIntegrand(operand, variable);
+  }
+  if (!isOperatorNode(expr)) return expr;
+  const [left, right] = expr.args;
+
+  if (expr.op === '^' && isSymbolNode(left) && left.name === 'e' && variable !== 'e') {
+    return createFunctionNode('exp', [right]);
+  }
+
+  if (expr.op === '/') {
+    if (!containsVariable(right, variable)) {
+      return createOperatorNode('*', 'multiply', [
+        createOperatorNode('/', 'divide', [createConstantNode(1), right] as const),
+        left,
+      ] as const);
+    }
+    if (!containsVariable(left, variable)) {
+      const reciprocal = reciprocalOfAffinePower(right, variable);
+      if (reciprocal !== null) {
+        return numericValue(left) === 1
+          ? reciprocal
+          : createOperatorNode('*', 'multiply', [left, reciprocal] as const);
+      }
+    }
+  }
+  return expr;
+}
+
+/** L^(−1) for an affine L, L^(−n) for L^n with a numeric n; null otherwise. */
+function reciprocalOfAffinePower(expr: ExpressionNode, variable: string): ExpressionNode | null {
+  const isAffine = (node: ExpressionNode) => {
+    const k = linearSlope(node, variable);
+    return k !== null && k !== 0;
+  };
+  if (isAffine(expr)) {
+    return createOperatorNode('^', 'pow', [expr, createConstantNode(-1)] as const);
+  }
+  if (isOperatorNode(expr) && expr.op === '^' && isAffine(expr.args[0])) {
+    const n = containsVariable(expr.args[1], variable) ? null : numericValue(expr.args[1]);
+    if (n !== null) {
+      return createOperatorNode('^', 'pow', [expr.args[0], createConstantNode(-n)] as const);
+    }
+  }
+  return null;
+}
+
+/** Functions whose integral over a bare variable has a rule, so g(kx + c) integrates too. */
+const LINEAR_ARGUMENT_FUNCTIONS: ReadonlySet<MathFunction> = new Set<MathFunction>([
+  'sin',
+  'cos',
+  'tan',
+  'sec',
+  'csc',
+  'cot',
+  'sinh',
+  'cosh',
+  'tanh',
+  'asin',
+  'acos',
+  'atan',
+  'asec',
+  'acsc',
+  'acot',
+  'exp',
+  'log',
+  'ln',
+  'log10',
+  'log2',
+]);
+
+/**
  * Result of flattening a multiply tree into its constituent parts.
- * The constant accumulates all numeric scalar factors; factors holds
- * all sub-expressions that depend on the integration variable.
+ * The constant accumulates all numeric scalar factors (unary signs included);
+ * factors holds every other factor, whether or not it depends on the variable.
  */
 interface FlattenedMultiply {
   constant: number;
@@ -65,6 +238,11 @@ interface FlattenedMultiply {
 function flattenMultiply(expr: ExpressionNode): FlattenedMultiply {
   if (isConstantNode(expr)) {
     return { constant: Number(expr.value), factors: [] };
+  }
+
+  if (isUnaryOperatorNode(expr)) {
+    const inner = flattenMultiply(expr.args[0]);
+    return expr.op === '-' ? { constant: -inner.constant, factors: inner.factors } : inner;
   }
 
   if (isOperatorNode(expr) && expr.op === '*') {
@@ -90,7 +268,7 @@ function flattenMultiply(expr: ExpressionNode): FlattenedMultiply {
     }
   }
 
-  // Anything that is not a constant or a product is a variable factor
+  // Anything that is not a constant, a signed term or a product is a factor
   return { constant: 1, factors: [expr] };
 }
 
@@ -332,14 +510,11 @@ class IntegrationEngine {
   }
 
   private registerBuiltInRules() {
-    // Constant rule: ∫k dx = kx + C
+    // Constant rule: ∫k dx = kx + C for any variable-free k (numbers and other symbols)
     this.addRule({
       name: 'constant-rule',
       priority: 5,
-      pattern: (expr, _variable) => {
-        if (!isConstantNode(expr)) return false;
-        return true;
-      },
+      pattern: (expr, variable) => !containsVariable(expr, variable),
       apply: (_expr, variable) => {
         return createOperatorNode('*', 'multiply', [_expr, createSymbolNode(variable)] as const);
       },
@@ -377,17 +552,17 @@ class IntegrationEngine {
         return isSymbolNode(base) && base.name === variable && isConstantNode(exponent);
       },
       apply: (expr, variable) => {
-        const power = expr as OperatorNode;
-        const exponentNode = power.args[1];
-        if (!exponentNode) {
-          throw new Error('Power rule requires exponent');
+        const exponent = isOperatorNode(expr) ? expr.args[1] : undefined;
+        if (!exponent || !isConstantNode(exponent)) {
+          throw new Error('Power rule requires a constant exponent');
         }
-        const exponent = exponentNode as ConstantNode;
         const n = Number(exponent.value);
 
         if (n === -1) {
           // Special case: ∫x^(-1) dx = ln|x| + C
-          return createFunctionNode('log', [createSymbolNode(variable)]);
+          return createFunctionNode('log', [
+            createFunctionNode('abs', [createSymbolNode(variable)]),
+          ]);
         }
 
         // ∫x^n dx = x^(n+1)/(n+1)
@@ -491,38 +666,85 @@ class IntegrationEngine {
       },
     });
 
-    // Exponential with constant base: ∫a^x dx = a^x/ln(a) + C
+    // Exponential with constant base: ∫a^(kx+c) dx = a^(kx+c)/(k·ln(a)) + C
     this.addRule({
       name: 'exponential-constant-base',
       priority: 10,
       pattern: (expr, variable) => {
-        if (!isOperatorNode(expr)) return false;
-        if (expr.op !== '^') return false;
-
-        const base = expr.args[0];
-        const exponent = expr.args[1];
-
-        if (!base || !exponent) return false;
-
-        // Check if base is a positive constant and exponent is the variable
-        return (
-          isConstantNode(base) &&
-          typeof base.value === 'number' &&
-          base.value > 0 &&
-          base.value !== 1 &&
-          isSymbolNode(exponent) &&
-          exponent.name === variable
-        );
+        if (!isOperatorNode(expr) || expr.op !== '^') return false;
+        const [base, exponent] = expr.args;
+        if (containsVariable(base, variable)) return false;
+        const a = numericValue(base);
+        const k = linearSlope(exponent, variable);
+        return a !== null && a > 0 && a !== 1 && k !== null && k !== 0;
       },
-      apply: (expr, _variable) => {
-        const power = expr as OperatorNode;
-        const base = power.args[0] as ConstantNode;
-
-        // ∫a^x dx = a^x / ln(a)
+      apply: (expr, variable) => {
+        if (!isOperatorNode(expr)) throw new Error('Exponential rule requires a power');
+        const [base, exponent] = expr.args;
+        const k = linearSlope(exponent, variable)!;
+        const lnBase = createFunctionNode('log', [base]);
         return createOperatorNode('/', 'divide', [
-          expr, // a^x
-          createFunctionNode('log', [base]), // ln(a)
+          expr,
+          k === 1
+            ? lnBase
+            : createOperatorNode('*', 'multiply', [createConstantNode(k), lnBase] as const),
         ] as const);
+      },
+    });
+
+    // Power of an affine argument: ∫(kx+c)^n dx = (kx+c)^(n+1)/((n+1)k), or ln|kx+c|/k for n = −1
+    this.addRule({
+      name: 'affine-power-rule',
+      priority: 9,
+      pattern: (expr, variable) => {
+        if (!isOperatorNode(expr) || expr.op !== '^') return false;
+        const [base, exponent] = expr.args;
+        if (containsVariable(exponent, variable)) return false;
+        const k = linearSlope(base, variable);
+        return k !== null && k !== 0 && numericValue(exponent) !== null;
+      },
+      apply: (expr, variable) => {
+        if (!isOperatorNode(expr)) throw new Error('Affine-power rule requires a power');
+        const [base, exponent] = expr.args;
+        const k = linearSlope(base, variable)!;
+        const n = numericValue(exponent)!;
+        if (n === -1) {
+          const lnAbs = createFunctionNode('log', [createFunctionNode('abs', [base])]);
+          return k === 1
+            ? lnAbs
+            : createOperatorNode('/', 'divide', [lnAbs, createConstantNode(k)] as const);
+        }
+        return createOperatorNode('/', 'divide', [
+          createOperatorNode('^', 'pow', [base, createConstantNode(n + 1)] as const),
+          createConstantNode((n + 1) * k),
+        ] as const);
+      },
+    });
+
+    // Affine argument: ∫g(kx+c) dx = G(kx+c)/k, where G is the antiderivative of g
+    this.addRule({
+      name: 'affine-argument-rule',
+      priority: 9,
+      pattern: (expr, variable) => {
+        if (!isFunctionNode(expr) || expr.args.length !== 1) return false;
+        if (!LINEAR_ARGUMENT_FUNCTIONS.has(expr.fn)) return false;
+        const arg = expr.args[0]!;
+        if (isSymbolNode(arg)) return false;
+        const k = linearSlope(arg, variable);
+        return k !== null && k !== 0;
+      },
+      apply: (expr, variable) => {
+        if (!isFunctionNode(expr)) throw new Error('Affine-argument rule requires a function');
+        const arg = expr.args[0]!;
+        const k = linearSlope(arg, variable)!;
+        const outer = this.integrate(
+          createFunctionNode(expr.fn, [createSymbolNode(variable)]),
+          variable,
+        );
+        const composed = substituteVariable(outer, variable, arg);
+        return k === 1
+          ? composed
+          : createOperatorNode('/', 'divide', [composed, createConstantNode(k)] as const);
       },
     });
 
@@ -847,11 +1069,14 @@ class IntegrationEngine {
       pattern: (expr, variable) => {
         if (!isOperatorNode(expr) || expr.op !== '*') return false;
 
-        // Flatten the multiply tree to extract the real factors
-        const { constant: _c, factors } = flattenMultiply(expr);
-        // After extracting constants we need at least two variable factors
+        // Flatten the multiply tree to extract the real factors. By parts runs on exactly two
+        // factors, both variable-dependent: variable-free factors are pulled out first by the
+        // constant-multiple rule, and three or more variable factors are declined because
+        // u·dv with a single u and dv cannot represent them.
+        const { factors } = flattenMultiply(expr);
+        if (factors.length !== 2) return false;
         const varFactors = factors.filter((f) => containsVariable(f, variable));
-        if (varFactors.length < 2) return false;
+        if (varFactors.length !== 2) return false;
 
         // Pair up: try the first two variable factors
         const leftRank = liateRank(varFactors[0]!, variable);
@@ -969,9 +1194,10 @@ class IntegrationEngine {
           );
         }
       }
-    } catch {
+    } catch (error) {
       throw new Error(
         'Cannot integrate expression (integration by parts failed). Try numerical integration instead.',
+        { cause: error },
       );
     }
 
@@ -986,12 +1212,8 @@ class IntegrationEngine {
       priority: 1,
       pattern: (expr, _variable) => isOperatorNode(expr) && expr.op === '+',
       apply: (expr, variable) => {
-        const op = expr as OperatorNode;
-        const left = op.args[0];
-        const right = op.args[1];
-        if (!left || !right) {
-          throw new Error('Sum rule requires two operands');
-        }
+        if (!isOperatorNode(expr)) throw new Error('Sum rule requires an operator node');
+        const [left, right] = expr.args;
 
         return createOperatorNode('+', 'add', [
           this.integrate(left, variable),
@@ -1006,12 +1228,8 @@ class IntegrationEngine {
       priority: 1,
       pattern: (expr, _variable) => isOperatorNode(expr) && expr.op === '-',
       apply: (expr, variable) => {
-        const op = expr as OperatorNode;
-        const left = op.args[0];
-        const right = op.args[1];
-        if (!left || !right) {
-          throw new Error('Difference rule requires two operands');
-        }
+        if (!isOperatorNode(expr)) throw new Error('Difference rule requires an operator node');
+        const [left, right] = expr.args;
 
         return createOperatorNode('-', 'subtract', [
           this.integrate(left, variable),
@@ -1028,10 +1246,10 @@ class IntegrationEngine {
      *   (-1 * cos(x)) * (2 * x)
      * where neither direct child is a ConstantNode.
      *
-     * The new rule uses flattenMultiply to pull ALL numeric scalar factors
-     * out of any depth in the multiply tree.  If there is at least one
-     * non-unity constant buried anywhere, we extract it and integrate only
-     * the remaining expression.
+     * The rule uses flattenMultiply to pull every variable-free factor (numeric
+     * scalars at any depth, signs, and other symbols or expressions without the
+     * variable) out of the multiply tree, integrates the product of the
+     * variable-dependent factors, and multiplies the result back by all of them.
      */
     this.addRule({
       name: 'constant-multiple-rule',
@@ -1042,20 +1260,20 @@ class IntegrationEngine {
 
         const { constant, factors } = flattenMultiply(expr);
 
-        // Rule applies when there is a non-trivial scalar constant AND at least
-        // one variable-dependent factor remaining.
-        if (constant === 1) return false;
-        if (factors.filter((f) => containsVariable(f, variable)).length === 0) return false;
-        return true;
+        // Rule applies when something variable-free can be pulled out AND at least one
+        // variable-dependent factor remains.
+        const varCount = factors.filter((f) => containsVariable(f, variable)).length;
+        if (varCount === 0) return false;
+        return constant !== 1 || varCount < factors.length;
       },
       apply: (expr, variable) => {
         const { constant, factors } = flattenMultiply(expr);
         const varFactors = factors.filter((f) => containsVariable(f, variable));
-        const innerExpr = buildProduct(1, varFactors);
+        const freeFactors = factors.filter((f) => !containsVariable(f, variable));
 
         return createOperatorNode('*', 'multiply', [
-          createConstantNode(constant),
-          this.integrate(innerExpr, variable),
+          buildProduct(constant, freeFactors),
+          this.integrate(buildProduct(1, varFactors), variable),
         ] as const);
       },
     });
@@ -1065,7 +1283,9 @@ class IntegrationEngine {
     this.rules.push(rule);
   }
 
-  integrate(expr: ExpressionNode, variable: string): ExpressionNode {
+  integrate(integrand: ExpressionNode, variable: string): ExpressionNode {
+    const expr = normalizeIntegrand(integrand, variable);
+
     // Check for special (non-elementary) functions that have symbolic representations.
     // Returns a result node when the integral resolves to a named special function,
     // or throws when no representation exists at all.
@@ -1103,28 +1323,50 @@ class IntegrationEngine {
    *
    * Recognised forms:
    *   ∫ sin(x)/x dx  = Si(x)   — Sine Integral
-   *   ∫ cos(x)/x dx  = Ci(x)   — Cosine Integral  (principal value)
-   *   ∫ 1/ln(x) dx  = li(x)   — Logarithmic Integral
-   *   ∫ exp(x²) dx  = (√π/2)·erf(x)  — Error Function (throws, not implementable here)
+   *   ∫ cos(x)/x dx  = Ci(x)   — Cosine Integral
+   *   ∫ 1/ln(x) dx  = li(x)   — Logarithmic Integral (a principal value across x = 1)
+   *   ∫ exp(−a·x²) dx = √π/(2√a)·erf(√a·x), a > 0  — Error Function
+   *   ∫ exp(a·x²) dx, a > 0, is (√π/(2√a))·erfi(√a·x); erfi is not a supported
+   *   function, so this form throws
    */
   private handleSpecialFunctions(expr: ExpressionNode, variable: string): ExpressionNode | null {
-    // ∫exp(x^2) dx  →  not representable without erf; throw a descriptive error
-    if (isFunctionNode(expr) && expr.fn === 'exp') {
-      const expArg = expr.args[0];
+    // Gaussian integrands exp(c·x²): erf for c < 0, erfi (unsupported) for c > 0
+    if (isFunctionNode(expr) && expr.fn === 'exp' && expr.args.length === 1) {
+      const { constant: c, factors } = flattenMultiply(expr.args[0]!);
+      const square = factors.length === 1 ? factors[0]! : null;
       if (
-        expArg &&
-        isOperatorNode(expArg) &&
-        expArg.op === '^' &&
-        isSymbolNode(expArg.args[0]) &&
-        expArg.args[0].name === variable &&
-        isConstantNode(expArg.args[1]) &&
-        expArg.args[1].value === 2
+        square !== null &&
+        isOperatorNode(square) &&
+        square.op === '^' &&
+        isSymbolNode(square.args[0]) &&
+        square.args[0].name === variable &&
+        isConstantNode(square.args[1]) &&
+        square.args[1].value === 2 &&
+        Number.isFinite(c) &&
+        c !== 0
       ) {
-        throw new Error(
-          `∫exp(${variable}²) requires the Error Function erf(${variable}), ` +
-            `which is not expressible in elementary functions. ` +
-            `Use numerical integration instead.`,
-        );
+        if (c > 0) {
+          throw new Error(
+            `∫exp(${c === 1 ? '' : `${c}·`}${variable}²) needs the imaginary error function erfi, ` +
+              `which is not expressible in elementary functions and not supported. ` +
+              `Use numerical integration instead.`,
+          );
+        }
+        const a = -c;
+        const x = createSymbolNode(variable);
+        const sqrtPi = createFunctionNode('sqrt', [createSymbolNode('pi')]);
+        const coefficient = createOperatorNode('/', 'divide', [
+          sqrtPi,
+          createConstantNode(a === 1 ? 2 : 2 * Math.sqrt(a)),
+        ] as const);
+        const erfArg =
+          a === 1
+            ? x
+            : createOperatorNode('*', 'multiply', [createConstantNode(Math.sqrt(a)), x] as const);
+        return createOperatorNode('*', 'multiply', [
+          coefficient,
+          createFunctionNode('erf', [erfArg]),
+        ] as const);
       }
     }
 
@@ -1147,7 +1389,7 @@ class IntegrationEngine {
         }
       }
 
-      // ∫ cos(x)/x dx = Ci(x)  — Cosine Integral (Cauchy principal value)
+      // ∫ cos(x)/x dx = Ci(x)  — Cosine Integral
       if (
         isFunctionNode(numerator) &&
         numerator.fn === 'cos' &&
@@ -1195,19 +1437,35 @@ export function integrate(expression: string | ExpressionNode, variable = 'x'): 
     return engine.integrate(expr, variable);
   } catch (error) {
     throw new Error(
-      `Cannot integrate expression: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      `Cannot integrate expression: ${Error.isError(error) ? error.message : 'Unknown error'}`,
+      { cause: error },
     );
   }
 }
 
 /**
- * Definite integral — symbolic first, numerical fallback.
+ * Definite integral — symbolic first, cross-checked against adaptive quadrature.
+ *
+ * In `'symbolic'` mode, F(b) − F(a) from the antiderivative is valid only when F is continuous
+ * on [a, b]. The integrand is therefore also integrated by `integrateAuto`, which splits the
+ * interval at interior singularities (poles, points where the integrand is undefined). The exact
+ * symbolic value is returned when both agree; otherwise the quadrature value is returned.
+ *
+ * `integrateAuto` reports `converged: false` whenever it reaches its depth cap, which also
+ * happens on smooth integrands (√(1−x²) on [−1, 1], sin(50x) on [0, 100]), so non-convergence
+ * alone is not divergence. The integral throws as divergent when the quadrature value is not
+ * finite or a quadrature warning says the integral diverges (an interior pole); it throws as
+ * not evaluable when quadrature did not converge and its error estimate exceeds
+ * 1e-6 · max(1, |value|).
+ *
  * @param expression  - Expression to integrate
  * @param variable    - Variable to integrate with respect to
  * @param lowerBound  - Lower bound of integration
  * @param upperBound  - Upper bound of integration
- * @param method      - 'symbolic' tries symbolic first; 'numerical' forces numerical
+ * @param method      - 'symbolic' tries symbolic first; 'numerical' forces composite Simpson
  * @returns Numerical value of the definite integral
+ * @throws Error whose message says the integral diverges when it diverges on [a, b], or that
+ *   it could not be evaluated to tolerance when quadrature fails to settle
  */
 export function integrateDefinite(
   expression: string | ExpressionNode,
@@ -1216,29 +1474,81 @@ export function integrateDefinite(
   upperBound: number,
   method: 'symbolic' | 'numerical' = 'symbolic',
 ): number {
-  if (method === 'symbolic') {
-    try {
-      // Try symbolic first
-      const indefinite = integrate(expression, variable);
-
-      // Evaluate at bounds: F(b) - F(a)
-      const upperResult = evaluate(indefinite, { variables: { [variable]: upperBound } });
-      const lowerResult = evaluate(indefinite, { variables: { [variable]: lowerBound } });
-
-      if (upperResult.success && lowerResult.success) {
-        return Number(upperResult.value) - Number(lowerResult.value);
-      }
-
-      // Fall back to numerical
-      return numericalIntegrate(expression, variable, lowerBound, upperBound);
-    } catch {
-      // Fall back to numerical
-      return numericalIntegrate(expression, variable, lowerBound, upperBound);
-    }
+  if (method === 'numerical') {
+    return numericalIntegrate(expression, variable, lowerBound, upperBound);
   }
 
-  // Numerical integration (Simpson's rule)
-  return numericalIntegrate(expression, variable, lowerBound, upperBound);
+  const expr = typeof expression === 'string' ? parse(expression) : expression;
+  const symbolic = symbolicDefinite(expr, variable, lowerBound, upperBound);
+
+  let quadrature: IntegrationResult;
+  try {
+    quadrature = integrateAuto(expr, variable, lowerBound, upperBound);
+  } catch (error) {
+    throw new Error(
+      `The integral diverges or cannot be evaluated on [${lowerBound}, ${upperBound}]: ${
+        Error.isError(error) ? error.message : 'unknown error'
+      }`,
+      { cause: error },
+    );
+  }
+
+  const { value, converged, warnings } = quadrature;
+  if (!Number.isFinite(value)) {
+    throw new Error(`The integral diverges on [${lowerBound}, ${upperBound}]`);
+  }
+  // An interior pole can leave F(b) − F(a) finite (ln|x| on [−1, 1] gives 0), so the
+  // divergence verdict comes before the symbolic value is trusted.
+  if (!converged && warnings.some((w) => /diverge/i.test(w))) {
+    throw new Error(
+      `The integral diverges on [${lowerBound}, ${upperBound}] (${warnings.join('; ')})`,
+    );
+  }
+  const tolerance = 1e-6 * Math.max(1, Math.abs(value));
+  if (symbolic !== null && Math.abs(symbolic - value) <= tolerance) {
+    return symbolic;
+  }
+  if (!converged) {
+    if (!(quadrature.error <= 1e-6 * Math.max(1, Math.abs(value)))) {
+      throw new Error(
+        `The integral could not be evaluated to tolerance on [${lowerBound}, ${upperBound}] (${warnings.join('; ')})`,
+      );
+    }
+  }
+  return value;
+}
+
+/** True when expr calls fn anywhere. */
+function containsFunction(expr: ExpressionNode, fn: MathFunction): boolean {
+  if (isConstantNode(expr) || isSymbolNode(expr)) return false;
+  if (isFunctionNode(expr) && expr.fn === fn) return true;
+  return expr.args?.some((a) => containsFunction(a, fn)) ?? false;
+}
+
+/**
+ * F(b) − F(a) from the symbolic antiderivative, or `null` when there is none, it calls erf,
+ * or either value is not finite.
+ */
+function symbolicDefinite(
+  expr: ExpressionNode,
+  variable: string,
+  lowerBound: number,
+  upperBound: number,
+): number | null {
+  let antiderivative: ExpressionNode;
+  try {
+    antiderivative = engine.integrate(expr, variable);
+  } catch {
+    return null;
+  }
+  // The evaluator's erf is the A&S 7.1.26 approximation (|error| <= 1.5e-7); quadrature is more accurate.
+  if (containsFunction(antiderivative, 'erf')) return null;
+  const at = (x: number): number => {
+    const result = evaluate(antiderivative, { variables: { [variable]: x } });
+    return result.success ? Number(result.value) : Number.NaN;
+  };
+  const difference = at(upperBound) - at(lowerBound);
+  return Number.isFinite(difference) ? difference : null;
 }
 
 /**
@@ -1320,20 +1630,7 @@ export function astToString(node: ExpressionNode): string {
   }
 
   if (isFunctionNode(node)) {
-    const argsStr = node.args.map(astToString).join(', ');
-    // Special function display names
-    switch (node.fn) {
-      case 'Si':
-        return `Si(${argsStr})`;
-      case 'Ci':
-        return `Ci(${argsStr})`;
-      case 'li':
-        return `li(${argsStr})`;
-      case 'erf':
-        return `erf(${argsStr})`;
-      default:
-        return `${node.fn}(${argsStr})`;
-    }
+    return `${node.fn}(${node.args.map(astToString).join(', ')})`;
   }
 
   return String(node);

@@ -1,7 +1,7 @@
 'use client';
 
 import type { Definition } from '@nextcalc/math-engine/knowledge';
-import { useActionState, useCallback, useOptimistic } from 'react';
+import { useActionState, useCallback, useOptimistic, useTransition } from 'react';
 import type { ToggleBookmarkResult } from '@/app/actions/learn';
 import { toggleBookmark } from '@/app/actions/learn';
 import type { ActionResult } from '@/app/actions/problems';
@@ -26,23 +26,35 @@ export function BookmarkExplorerClient({
         : [...current, definitionId],
   );
 
-  const [_state, bookmarkAction] = useActionState(toggleBookmark, initialState);
+  const [state, bookmarkAction] = useActionState(toggleBookmark, initialState);
+  const [, startTransition] = useTransition();
 
+  // The optimistic update and the action dispatch run inside one transition so
+  // React holds the optimistic value until the server action settles.
   const handleToggleBookmark = useCallback(
     (definitionId: string) => {
-      toggleOptimistic(definitionId);
       const fd = new FormData();
       fd.set('definitionId', definitionId);
-      bookmarkAction(fd);
+      startTransition(() => {
+        toggleOptimistic(definitionId);
+        bookmarkAction(fd);
+      });
     },
     [toggleOptimistic, bookmarkAction],
   );
 
   return (
-    <KnowledgeExplorer
-      definitions={definitions}
-      bookmarkedIds={[...optimisticIds]}
-      onToggleBookmark={handleToggleBookmark}
-    />
+    <>
+      {state.error ? (
+        <p role="alert" className="mb-4 text-sm text-destructive">
+          {state.error}
+        </p>
+      ) : null}
+      <KnowledgeExplorer
+        definitions={definitions}
+        bookmarkedIds={[...optimisticIds]}
+        onToggleBookmark={handleToggleBookmark}
+      />
+    </>
   );
 }

@@ -22,21 +22,25 @@ import { logger } from './lib/logger';
 import { prisma } from './lib/prisma';
 import { createApolloServer } from './server';
 
-interface NextRequest {
-  headers: Headers;
-  ip?: string;
-}
-
 interface RouteContext {
   params: Promise<Record<string, string>>;
 }
+
+/**
+ * The client IP as the hosting platform reports it: Vercel sets X-Real-IP to
+ * the connecting address (the header `ipAddress()` from @vercel/functions
+ * reads). X-Forwarded-For is a list any client can extend, so it never
+ * identifies a caller here.
+ */
+const clientIp = (req: Request): string | undefined =>
+  req.headers.get('x-real-ip')?.trim() || undefined;
 
 /**
  * Create GraphQL context for each request.
  * Uses whichever auth function the handler was built with (see buildHandler).
  */
 async function createContext(
-  req: NextRequest,
+  req: Request,
   authFn: () => Promise<Session | null>,
 ): Promise<GraphQLContext> {
   try {
@@ -66,8 +70,7 @@ async function createContext(
       headersObj[key] = value;
     });
 
-    const ip =
-      req.ip || req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || undefined;
+    const ip = clientIp(req);
 
     return {
       user,
@@ -96,13 +99,18 @@ async function createContext(
  * Rate limiting middleware.
  * Configurable via RATE_LIMIT_AUTH and RATE_LIMIT_ANON env vars.
  * Defaults: 1000 req/min authenticated, 100 req/min anonymous.
+ * Buckets are namespaced: `user:<id>` for signed-in callers, `anon:<ip>` for
+ * the rest; anonymous callers with no platform-reported IP (local
+ * development) share `anon:unknown`.
  * Fails open if Redis is unavailable.
  */
 const authRateLimit = parseInt(process.env['RATE_LIMIT_AUTH'] ?? '1000', 10);
 const anonRateLimit = parseInt(process.env['RATE_LIMIT_ANON'] ?? '100', 10);
 
-async function rateLimitMiddleware(_req: NextRequest, context: GraphQLContext): Promise<void> {
-  const identifier = context.user?.id || context.req.ip || 'anonymous';
+async function rateLimitMiddleware(context: GraphQLContext): Promise<void> {
+  const identifier = context.user
+    ? `user:${context.user.id}`
+    : `anon:${context.req.ip ?? 'unknown'}`;
   const limit = context.user ? authRateLimit : anonRateLimit;
   const window = 60;
 
@@ -138,14 +146,13 @@ async function rateLimitMiddleware(_req: NextRequest, context: GraphQLContext): 
  */
 function buildHandler(authFn: () => Promise<Session | null>) {
   const server = createApolloServer();
-  // biome-ignore lint: adapter type mismatch between our NextRequest and the library's
-  return (startServerAndCreateNextHandler as Function)(server, {
-    context: async (req: NextRequest): Promise<GraphQLContext> => {
+  return startServerAndCreateNextHandler<Request, GraphQLContext>(server, {
+    context: async (req) => {
       const context = await createContext(req, authFn);
-      await rateLimitMiddleware(req, context);
+      await rateLimitMiddleware(context);
       return context;
     },
-  }) as (req: NextRequest) => Promise<Response>;
+  });
 }
 
 /** Stub auth — always unauthenticated. Used by the default GET/POST exports. */
@@ -154,9 +161,9 @@ const stubAuth = async (): Promise<Session | null> => null;
 // Default handler (uses stub auth — for testing or standalone use). Built
 // lazily on first request so processes that only use createHandler() never
 // construct (and start) a second ApolloServer.
-let defaultHandler: ((req: NextRequest) => Promise<Response>) | undefined;
+let defaultHandler: ((req: Request) => Promise<Response>) | undefined;
 
-function getDefaultHandler(): (req: NextRequest) => Promise<Response> {
+function getDefaultHandler(): (req: Request) => Promise<Response> {
   defaultHandler ??= buildHandler(stubAuth);
   return defaultHandler;
 }
@@ -165,9 +172,9 @@ function getDefaultHandler(): (req: NextRequest) => Promise<Response> {
  * Default GET/POST exports for backward compatibility.
  * These use the stub auth (always returns null user).
  */
-export const GET = (req: NextRequest, _ctx: RouteContext): Promise<Response> =>
+export const GET = (req: Request, _ctx: RouteContext): Promise<Response> =>
   getDefaultHandler()(req);
-export const POST = (req: NextRequest, _ctx: RouteContext): Promise<Response> =>
+export const POST = (req: Request, _ctx: RouteContext): Promise<Response> =>
   getDefaultHandler()(req);
 
 /**
@@ -192,8 +199,8 @@ export function createHandler(options: HandlerOptions) {
   const handler = buildHandler(options.auth);
 
   return {
-    GET: (req: NextRequest, _ctx: RouteContext): Promise<Response> => handler(req),
-    POST: (req: NextRequest, _ctx: RouteContext): Promise<Response> => handler(req),
+    GET: (req: Request, _ctx: RouteContext): Promise<Response> => handler(req),
+    POST: (req: Request, _ctx: RouteContext): Promise<Response> => handler(req),
   };
 }
 

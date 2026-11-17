@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DERIVED_DIMENSIONS,
   DIMENSIONLESS,
+  type Dimension,
   DimensionalError,
   dimensionsEqual,
   divideDimensions,
@@ -28,7 +29,9 @@ import {
   LENGTH_UNITS,
   MASS_UNITS,
   multiplyQuantities,
+  OffsetUnitError,
   SI_UNITS,
+  TEMPERATURE_UNITS,
 } from './units';
 
 // ============================================================================
@@ -77,7 +80,7 @@ describe('multiplyDimensions', () => {
     // Force = length * mass / time^2
     // [1,0,0,...] * [0,1,0,...] = [1,1,0,...] ; then / time^2
     const lengthTimesMass = multiplyDimensions(SI_BASE_DIMENSIONS.length, SI_BASE_DIMENSIONS.mass);
-    const timeSquare: typeof SI_BASE_DIMENSIONS.time = [0, 0, 2, 0, 0, 0, 0];
+    const timeSquare: Dimension = [0, 0, 2, 0, 0, 0, 0];
     const result = divideDimensions(lengthTimesMass, timeSquare);
     expect(dimensionsEqual(result, DERIVED_DIMENSIONS.force)).toBe(true);
   });
@@ -131,6 +134,11 @@ describe('powerDimension', () => {
     const result = powerDimension(SI_BASE_DIMENSIONS.time, -1);
     expect(dimensionsEqual(result, DERIVED_DIMENSIONS.frequency)).toBe(true);
   });
+
+  it('rejects non-integer exponents', () => {
+    expect(() => powerDimension(SI_BASE_DIMENSIONS.length, 0.5)).toThrow(RangeError);
+    expect(() => powerDimension(SI_BASE_DIMENSIONS.length, Number.NaN)).toThrow(RangeError);
+  });
 });
 
 describe('formatDimension', () => {
@@ -163,6 +171,28 @@ describe('formatDimension', () => {
     expect(result).toContain('m');
     expect(result).toContain('kg');
     expect(result).toContain('s');
+  });
+
+  it('formats force exactly in the default unicode style', () => {
+    expect(formatDimension(DERIVED_DIMENSIONS.force)).toBe('m⋅kg/s²');
+  });
+
+  it('formats multi-digit exponents as superscripts', () => {
+    expect(formatDimension([12, 0, 0, 0, 0, 0, 0])).toBe('m¹²');
+  });
+
+  it('formats in ascii style with ^ powers and one / per denominator factor', () => {
+    expect(formatDimension(DERIVED_DIMENSIONS.force, { style: 'ascii' })).toBe('m*kg/s^2');
+    expect(formatDimension(DERIVED_DIMENSIONS.pressure, { style: 'ascii' })).toBe('kg/m/s^2');
+    expect(formatDimension(DERIVED_DIMENSIONS.frequency, { style: 'ascii' })).toBe('1/s');
+    expect(formatDimension(DIMENSIONLESS, { style: 'ascii' })).toBe('1');
+  });
+
+  it('renders a hand-built fractional exponent without dropping the decimal point', () => {
+    const sqrtMeter = [0.5, 0, 0, 0, 0, 0, 0] as const;
+    expect(formatDimension(sqrtMeter)).toBe('m^(1/2)');
+    expect(formatDimension(sqrtMeter, { style: 'ascii' })).toBe('m^(1/2)');
+    expect(formatDimension([0, 0, -1.5, 0, 0, 0, 0])).toBe('1/s^(3/2)');
   });
 });
 
@@ -407,20 +437,35 @@ describe('convertUnit - temperature', () => {
     expect(result.value).toBeCloseTo(373.15, 5);
   });
 
-  it('converts 32 Fahrenheit to Kelvin via implementation formula', () => {
-    // The implementation uses toKelvin = value * (5/9) + 459.67
-    // 32 * (5/9) + 459.67 = 17.778 + 459.67 = 477.447 K
+  // Reference relation: K = (°F + 459.67) × 5/9 (NIST SP 811, B.9).
+  it('converts 32 Fahrenheit (water freezing point) to 273.15 Kelvin', () => {
     const f = createQuantity(32, '°F');
     const result = convertUnit(f, SI_UNITS['kelvin']!);
-    expect(result.value).toBeCloseTo(32 * (5 / 9) + 459.67, 3);
+    expect(result.value).toBeCloseTo(273.15, 9);
   });
 
-  it('converts 212 Fahrenheit to Kelvin via implementation formula', () => {
-    // The implementation uses toKelvin = value * (5/9) + 459.67
-    // 212 * (5/9) + 459.67 = 117.778 + 459.67 = 577.447 K
+  it('converts 212 Fahrenheit (water boiling point) to 373.15 Kelvin', () => {
     const f = createQuantity(212, '°F');
     const result = convertUnit(f, SI_UNITS['kelvin']!);
-    expect(result.value).toBeCloseTo(212 * (5 / 9) + 459.67, 3);
+    expect(result.value).toBeCloseTo(373.15, 9);
+  });
+
+  it('converts -459.67 Fahrenheit (absolute zero) to 0 Kelvin', () => {
+    const f = createQuantity(-459.67, '°F');
+    const result = convertUnit(f, SI_UNITS['kelvin']!);
+    expect(result.value).toBeCloseTo(0, 9);
+  });
+
+  it('converts -40 Fahrenheit to -40 Celsius (where the scales cross)', () => {
+    const f = createQuantity(-40, '°F');
+    const result = convertUnit(f, TEMPERATURE_UNITS['celsius']!);
+    expect(result.value).toBeCloseTo(-40, 9);
+  });
+
+  it('converts 100 Celsius to 212 Fahrenheit', () => {
+    const c = createQuantity(100, '°C');
+    const result = convertUnit(c, TEMPERATURE_UNITS['fahrenheit']!);
+    expect(result.value).toBeCloseTo(212, 9);
   });
 });
 
@@ -449,6 +494,27 @@ describe('addQuantities', () => {
     const meters = createQuantity(1, 'm');
     const kg = createQuantity(1, 'kg');
     expect(() => addQuantities(meters, kg)).toThrow(DimensionalError);
+  });
+
+  it('adds a kelvin increment to a Celsius temperature: 10 °C + 5 K = 15 °C', () => {
+    const result = addQuantities(createQuantity(10, '°C'), createQuantity(5, 'K'));
+    expect(result.value).toBeCloseTo(15, 9);
+    expect(result.unit.name).toBe('celsius');
+  });
+
+  it('scales a kelvin increment into Fahrenheit degrees: 50 °F + 5 K = 59 °F', () => {
+    const result = addQuantities(createQuantity(50, '°F'), createQuantity(5, 'K'));
+    expect(result.value).toBeCloseTo(59, 9);
+    expect(result.unit.name).toBe('fahrenheit');
+  });
+
+  it('rejects an offset-scale temperature as the added operand', () => {
+    expect(() => addQuantities(createQuantity(10, '°C'), createQuantity(5, '°C'))).toThrow(
+      OffsetUnitError,
+    );
+    expect(() => addQuantities(createQuantity(300, 'K'), createQuantity(5, '°F'))).toThrow(
+      OffsetUnitError,
+    );
   });
 });
 
@@ -482,6 +548,62 @@ describe('multiplyQuantities', () => {
     const result = multiplyQuantities(a, b);
     // 1 km * 1 km = 1,000,000 m^2 (converted to SI)
     expect(result.value).toBeCloseTo(1_000_000, 5);
+  });
+
+  it('rejects offset-scale temperature operands', () => {
+    const celsius = createQuantity(20, '°C');
+    const meters = createQuantity(2, 'm');
+    expect(() => multiplyQuantities(celsius, meters)).toThrow(OffsetUnitError);
+    expect(() => multiplyQuantities(meters, createQuantity(68, '°F'))).toThrow(OffsetUnitError);
+  });
+
+  it('multiplies kelvin as an ordinary linear unit: 20 K × 2 m = 40 K·m', () => {
+    const result = multiplyQuantities(createQuantity(20, 'K'), createQuantity(2, 'm'));
+    expect(result.value).toBeCloseTo(40, 9);
+    expect(result.unit.dimension).toEqual([1, 0, 0, 0, 1, 0, 0]);
+    expect(result.unit.toSI).toBe(1);
+  });
+
+  it('labels an SI result with an SI unit even when only a scaled unit shares the dimension', () => {
+    // A registered non-SI volume unit must not label the SI-valued product m·m·m.
+    ALL_UNITS['liter'] = {
+      name: 'liter',
+      symbol: 'L',
+      dimension: DERIVED_DIMENSIONS.volume,
+      toSI: 0.001,
+    };
+    try {
+      expect(findUnitByDimension(DERIVED_DIMENSIONS.volume)).toBeNull();
+      const area = multiplyQuantities(createQuantity(2, 'm'), createQuantity(3, 'm'));
+      const volume = multiplyQuantities(area, createQuantity(4, 'm'));
+      expect(volume.value).toBeCloseTo(24, 9);
+      expect(volume.unit.toSI).toBe(1);
+      expect(volume.unit.symbol).toBe('m^3');
+    } finally {
+      delete ALL_UNITS['liter'];
+    }
+  });
+
+  it('resolves a registered SI unit when the product matches its dimension', () => {
+    const kgm = multiplyQuantities(createQuantity(1, 'kg'), createQuantity(1, 'm'));
+    const result = multiplyQuantities(kgm, createQuantity(3, 'm/s^2'));
+    expect(result.value).toBeCloseTo(3, 9);
+    expect(result.unit.name).toBe('joule');
+  });
+
+  it('builds composite symbols with the shared ASCII dimension formatter', () => {
+    const area = multiplyQuantities(createQuantity(2, 'm'), createQuantity(3, 'm'));
+    expect(area.unit.symbol).toBe('m^2');
+    const massFlow = multiplyQuantities(createQuantity(2, 'kg'), createQuantity(1, 'Hz'));
+    expect(massFlow.unit.symbol).toBe('kg/s');
+    expect(massFlow.unit.symbol).toBe(formatDimension(massFlow.unit.dimension, { style: 'ascii' }));
+  });
+
+  it('gives a composite symbol with several denominator factors that parses back to the same dimension', () => {
+    // kg·A × Pa = kg²·A/(m·s²): no registered unit, so the result gets a composite unit.
+    const result = multiplyQuantities(createQuantity(1, 'kg*A'), createQuantity(1, 'Pa'));
+    expect(result.unit.symbol).toBe('kg^2*A/m/s^2');
+    expect(findUnit(result.unit.symbol)?.dimension).toEqual(result.unit.dimension);
   });
 });
 

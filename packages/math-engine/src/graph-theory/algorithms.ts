@@ -63,11 +63,13 @@ export interface SCCResult {
 export interface MaxFlowResult {
   /** Maximum flow value from source to sink */
   readonly maxFlow: number;
-  /** Residual graph showing remaining capacities */
+  /** Residual graph showing remaining capacity per ordered vertex pair */
   readonly residualGraph: ReadonlyMap<number, ReadonlyMap<number, number>>;
-  /** Flow on each edge */
+  /** Flow per `${from}-${to}` key, summed over parallel edges (always >= 0) */
   readonly edgeFlows: ReadonlyMap<string, number>;
-  /** Edges in minimum cut */
+  /** Net flow from `edges[i][0]` to `edges[i][1]` per input edge index (negative when an undirected edge carries flow backwards) */
+  readonly flows: ReadonlyArray<number>;
+  /** Edges in minimum cut, oriented from the source side */
   readonly minCut: ReadonlyArray<readonly [number, number]>;
 }
 
@@ -75,12 +77,69 @@ export interface MaxFlowResult {
  * TSP result
  */
 export interface TSPResult {
-  /** Path visiting all vertices (returns to start) */
+  /**
+   * Closed tour (ends at its start) when `complete` is true; the partial path built
+   * so far otherwise. Empty for a graph with no vertices.
+   */
   readonly path: ReadonlyArray<number>;
-  /** Total distance of tour */
+  /** Total distance of the tour; `Infinity` when `complete` is false */
   readonly distance: number;
   /** Heuristic used */
   readonly heuristic: string;
+  /** Whether the heuristic built a closed tour through every vertex. False can occur even when such a tour exists, because neither heuristic searches exhaustively. */
+  readonly complete: boolean;
+}
+
+/**
+ * Thrown when a graph or an argument violates an algorithm's input contract:
+ * an edge endpoint or a flow source/sink outside the vertex range, non-finite weight, directed graph where an
+ * undirected one is required.
+ */
+export class GraphValidationError extends RangeError {
+  override readonly name = 'GraphValidationError';
+}
+
+/**
+ * Validate the structure of a graph: a non-negative integer vertex count,
+ * integer endpoints in `[0, vertices)` and finite weights.
+ *
+ * @param graph - Graph to validate
+ * @param options.nonNegativeWeights - Also require weights >= 0 (flow capacities)
+ * @throws GraphValidationError on the first violation
+ */
+function validateGraph(graph: Graph, options: { nonNegativeWeights?: boolean } = {}): void {
+  const { vertices, edges } = graph;
+
+  if (!Number.isInteger(vertices) || vertices < 0) {
+    throw new GraphValidationError(
+      `Graph vertex count must be a non-negative integer, received ${vertices}`,
+    );
+  }
+
+  edges.forEach(([from, to, weight], index) => {
+    for (const endpoint of [from, to]) {
+      if (!Number.isInteger(endpoint) || endpoint < 0 || endpoint >= vertices) {
+        throw new GraphValidationError(
+          `Edge ${index} has endpoint ${endpoint} outside the vertex range [0, ${vertices})`,
+        );
+      }
+    }
+    if (!Number.isFinite(weight)) {
+      throw new GraphValidationError(`Edge ${index} has a non-finite weight ${weight}`);
+    }
+    if (options.nonNegativeWeights && weight < 0) {
+      throw new GraphValidationError(`Edge ${index} has a negative capacity ${weight}`);
+    }
+  });
+}
+
+/**
+ * Reject directed graphs for algorithms defined only on undirected graphs.
+ */
+function requireUndirected(graph: Graph, name: string): void {
+  if (graph.directed) {
+    throw new GraphValidationError(`${name} requires an undirected graph`);
+  }
 }
 
 // ============================================================================
@@ -114,6 +173,7 @@ export interface TSPResult {
  * console.log(`MST weight: ${mst.totalWeight}`); // 19
  */
 export function kruskal(graph: Graph): MST {
+  validateGraph(graph);
   const { vertices, edges } = graph;
 
   if (vertices <= 0) {
@@ -165,11 +225,14 @@ export function kruskal(graph: Graph): MST {
  * @param graph - Undirected weighted graph
  * @param start - Starting vertex (default: 0)
  * @returns Minimum spanning tree
+ * @throws GraphValidationError if the graph is directed or malformed
  *
  * @example
  * const mst = prim(graph, 0);
  */
 export function prim(graph: Graph, start = 0): MST {
+  validateGraph(graph);
+  requireUndirected(graph, 'Prim');
   const { vertices } = graph;
 
   if (vertices <= 0 || start < 0 || start >= vertices) {
@@ -248,6 +311,7 @@ export function prim(graph: Graph, start = 0): MST {
  * // Possible output: [5, 4, 2, 3, 1, 0]
  */
 export function topologicalSort(graph: Graph): ReadonlyArray<number> {
+  validateGraph(graph);
   const { vertices } = graph;
 
   if (!graph.directed) {
@@ -308,6 +372,7 @@ export function topologicalSort(graph: Graph): ReadonlyArray<number> {
  * @returns Topologically sorted vertex order
  */
 export function topologicalSortKahn(graph: Graph): ReadonlyArray<number> {
+  validateGraph(graph);
   const { vertices } = graph;
 
   if (!graph.directed) {
@@ -389,6 +454,7 @@ export function topologicalSortKahn(graph: Graph): ReadonlyArray<number> {
  * console.log(`Found ${result.count} components`);
  */
 export function tarjanSCC(graph: Graph): SCCResult {
+  validateGraph(graph);
   const { vertices } = graph;
   const adj = buildAdjacencyList(graph);
 
@@ -491,6 +557,7 @@ export function tarjanSCC(graph: Graph): SCCResult {
  * @returns Strongly connected components
  */
 export function kosarajuSCC(graph: Graph): SCCResult {
+  validateGraph(graph);
   const { vertices } = graph;
   const adj = buildAdjacencyList(graph);
 
@@ -580,12 +647,15 @@ export function kosarajuSCC(graph: Graph): SCCResult {
  *
  * @param graph - Undirected graph
  * @returns Map from vertex to color (0-indexed)
+ * @throws GraphValidationError if the graph is directed or malformed
  *
  * @example
  * const coloring = graphColoring(graph);
  * console.log(`Used ${Math.max(...coloring.values()) + 1} colors`);
  */
 export function graphColoring(graph: Graph): ReadonlyMap<number, number> {
+  validateGraph(graph);
+  requireUndirected(graph, 'Graph coloring');
   const { vertices } = graph;
   const adj = buildAdjacencyList(graph);
 
@@ -630,8 +700,11 @@ export function graphColoring(graph: Graph): ReadonlyMap<number, number> {
  *
  * @param graph - Undirected graph
  * @returns True if graph is bipartite, false otherwise
+ * @throws GraphValidationError if the graph is directed or malformed
  */
 export function isBipartite(graph: Graph): boolean {
+  validateGraph(graph);
+  requireUndirected(graph, 'Bipartite detection');
   const { vertices } = graph;
   const adj = buildAdjacencyList(graph);
   const color = new Map<number, number>();
@@ -681,53 +754,64 @@ export function isBipartite(graph: Graph): boolean {
  * Ford-Fulkerson Algorithm with Edmonds-Karp Implementation
  *
  * Computes maximum flow from source to sink using BFS to find augmenting paths.
+ * Every input edge owns its own residual arc pair, so parallel and antiparallel
+ * edges keep separate flows. For an undirected graph each edge carries capacity
+ * in both directions.
  *
  * Time Complexity: O(VE²)
- * Space Complexity: O(V²)
+ * Space Complexity: O(V + E)
  *
- * @param graph - Directed graph with capacities as weights
+ * @param graph - Graph with non-negative capacities as weights
  * @param source - Source vertex
  * @param sink - Sink vertex
  * @returns Maximum flow value and flow on each edge
+ * @throws GraphValidationError if the graph is malformed or a capacity is negative
  *
  * @example
  * const result = maxFlow(graph, 0, 5);
  * console.log(`Max flow: ${result.maxFlow}`);
  */
 export function maxFlow(graph: Graph, source: number, sink: number): MaxFlowResult {
+  validateGraph(graph, { nonNegativeWeights: true });
   const { vertices } = graph;
 
-  if (source < 0 || source >= vertices || sink < 0 || sink >= vertices) {
-    throw new Error('Invalid source or sink vertex');
+  if (
+    !Number.isInteger(source) ||
+    !Number.isInteger(sink) ||
+    source < 0 ||
+    source >= vertices ||
+    sink < 0 ||
+    sink >= vertices
+  ) {
+    throw new GraphValidationError(
+      `Invalid source or sink vertex: source ${source}, sink ${sink}, vertex range [0, ${vertices})`,
+    );
   }
 
   if (source === sink) {
     throw new Error('Source and sink must be different');
   }
 
-  // Build residual graph
-  const residual = new Map<number, Map<number, number>>();
+  // Arc 2i is edge i forward (u -> v), arc 2i + 1 its reverse (v -> u); arc ^ 1 is the twin.
+  const edges = graph.edges;
+  const arcTo = new Int32Array(edges.length * 2);
+  const arcResidual = new Float64Array(edges.length * 2);
+  const outArcs: number[][] = Array.from({ length: vertices }, () => []);
 
-  for (let v = 0; v < vertices; v++) {
-    residual.set(v, new Map());
-  }
+  edges.forEach(([u, v, capacity], i) => {
+    arcTo[2 * i] = v;
+    arcTo[2 * i + 1] = u;
+    arcResidual[2 * i] = capacity;
+    arcResidual[2 * i + 1] = graph.directed ? 0 : capacity;
+    outArcs[u]!.push(2 * i);
+    outArcs[v]!.push(2 * i + 1);
+  });
 
-  // Initialize with capacities
-  for (const [u, v, capacity] of graph.edges) {
-    const uMap = residual.get(u)!;
-    uMap.set(v, (uMap.get(v) ?? 0) + capacity);
-
-    // Ensure reverse edge exists (for flow cancellation)
-    const vMap = residual.get(v)!;
-    if (!vMap.has(u)) {
-      vMap.set(u, 0);
-    }
-  }
-
-  // BFS to find augmenting path
-  function bfs(): number[] | null {
-    const parent = new Map<number, number>();
-    const visited = new Set<number>([source]);
+  // BFS to find an augmenting path as a list of arcs (source -> sink)
+  function augmentingPath(): number[] | null {
+    const parentArc = new Int32Array(vertices).fill(-1);
+    const visited = new Uint8Array(vertices);
+    visited[source] = 1;
     const queue = [source];
     let head = 0;
 
@@ -735,24 +819,22 @@ export function maxFlow(graph: Graph, source: number, sink: number): MaxFlowResu
       const u = queue[head++]!;
 
       if (u === sink) {
-        // Reconstruct path
-        const path = [sink];
+        const path: number[] = [];
         let current = sink;
-
         while (current !== source) {
-          current = parent.get(current)!;
-          path.unshift(current);
+          const arc = parentArc[current]!;
+          path.push(arc);
+          current = arcTo[arc ^ 1]!;
         }
-
-        return path;
+        return path.reverse();
       }
 
-      const neighbors = residual.get(u)!;
-      for (const [v, capacity] of neighbors) {
-        if (!visited.has(v) && capacity > 0) {
-          visited.add(v);
-          parent.set(v, u);
-          queue.push(v);
+      for (const arc of outArcs[u]!) {
+        const w = arcTo[arc]!;
+        if (visited[w] === 0 && arcResidual[arc]! > 0) {
+          visited[w] = 1;
+          parentArc[w] = arc;
+          queue.push(w);
         }
       }
     }
@@ -764,67 +846,72 @@ export function maxFlow(graph: Graph, source: number, sink: number): MaxFlowResu
 
   // Find augmenting paths and update flow
   while (true) {
-    const path = bfs();
+    const path = augmentingPath();
     if (!path) break;
 
-    // Find bottleneck capacity
     let bottleneck = Infinity;
-    for (let i = 0; i < path.length - 1; i++) {
-      const u = path[i]!;
-      const v = path[i + 1]!;
-      const capacity = residual.get(u)!.get(v) ?? 0;
-      bottleneck = Math.min(bottleneck, capacity);
+    for (const arc of path) {
+      bottleneck = Math.min(bottleneck, arcResidual[arc]!);
     }
 
-    // Update residual capacities
-    for (let i = 0; i < path.length - 1; i++) {
-      const u = path[i]!;
-      const v = path[i + 1]!;
-
-      // Forward edge: reduce capacity
-      const uMap = residual.get(u)!;
-      uMap.set(v, (uMap.get(v) ?? 0) - bottleneck);
-
-      // Backward edge: increase capacity
-      const vMap = residual.get(v)!;
-      vMap.set(u, (vMap.get(u) ?? 0) + bottleneck);
+    for (const arc of path) {
+      arcResidual[arc] = arcResidual[arc]! - bottleneck;
+      arcResidual[arc ^ 1] = arcResidual[arc ^ 1]! + bottleneck;
     }
 
     totalFlow += bottleneck;
   }
 
-  // Compute actual flow on each edge
-  const edgeFlows = new Map<string, number>();
-
-  for (const [u, v, capacity] of graph.edges) {
-    const remainingCapacity = residual.get(u)!.get(v) ?? 0;
-    const flow = capacity - remainingCapacity;
-    edgeFlows.set(`${u}-${v}`, Math.max(0, flow));
+  // Aggregate residual capacity per ordered vertex pair
+  const residual = new Map<number, Map<number, number>>();
+  for (let v = 0; v < vertices; v++) {
+    residual.set(v, new Map());
+  }
+  for (let arc = 0; arc < arcTo.length; arc++) {
+    const from = arcTo[arc ^ 1]!;
+    const to = arcTo[arc]!;
+    const row = residual.get(from)!;
+    row.set(to, (row.get(to) ?? 0) + arcResidual[arc]!);
   }
 
+  // Flow per input edge id: net flow u -> v, which is negative when an undirected
+  // edge carries flow v -> u. Reported per `${u}-${v}` key, summed over parallel edges.
+  const flows: number[] = [];
+  const edgeFlows = new Map<string, number>();
+
+  edges.forEach(([u, v, capacity], i) => {
+    const net = capacity - arcResidual[2 * i]!;
+    flows.push(net);
+    const forwardKey = `${u}-${v}`;
+    if (!edgeFlows.has(forwardKey)) edgeFlows.set(forwardKey, 0);
+    const key = net >= 0 ? forwardKey : `${v}-${u}`;
+    edgeFlows.set(key, (edgeFlows.get(key) ?? 0) + Math.abs(net));
+  });
+
   // Find minimum cut (vertices reachable from source in residual graph)
-  const reachable = new Set<number>();
+  const reachable = new Set<number>([source]);
   const queue = [source];
   let head = 0;
-  reachable.add(source);
 
   while (head < queue.length) {
     const u = queue[head++]!;
-    const neighbors = residual.get(u)!;
 
-    for (const [v, capacity] of neighbors) {
-      if (!reachable.has(v) && capacity > 0) {
-        reachable.add(v);
-        queue.push(v);
+    for (const arc of outArcs[u]!) {
+      const w = arcTo[arc]!;
+      if (!reachable.has(w) && arcResidual[arc]! > 0) {
+        reachable.add(w);
+        queue.push(w);
       }
     }
   }
 
-  // Edges in minimum cut
+  // Edges crossing the cut, oriented from the source side
   const minCut: Array<readonly [number, number]> = [];
-  for (const [u, v] of graph.edges) {
+  for (const [u, v] of edges) {
     if (reachable.has(u) && !reachable.has(v)) {
       minCut.push([u, v]);
+    } else if (!graph.directed && reachable.has(v) && !reachable.has(u)) {
+      minCut.push([v, u]);
     }
   }
 
@@ -832,6 +919,7 @@ export function maxFlow(graph: Graph, source: number, sink: number): MaxFlowResu
     maxFlow: totalFlow,
     residualGraph: residual as ReadonlyMap<number, ReadonlyMap<number, number>>,
     edgeFlows,
+    flows,
     minCut,
   };
 }
@@ -841,26 +929,36 @@ export function maxFlow(graph: Graph, source: number, sink: number): MaxFlowResu
 // ============================================================================
 
 /**
- * Traveling Salesman Problem using Nearest Neighbor Heuristic
+ * Traveling Salesman Problem heuristics
  *
- * Constructs tour by repeatedly visiting nearest unvisited city.
- * This is a greedy heuristic with no optimality guarantee.
+ * `'nearest'` constructs the tour by repeatedly visiting the nearest unvisited
+ * city; `'greedy'` adds the shortest edges that keep every vertex at degree <= 2
+ * without closing a cycle early, then closes the tour. Neither has an optimality
+ * guarantee. Parallel edges use their minimum weight. When the edges admit no
+ * closed tour through every vertex the result has `complete: false` and
+ * `distance: Infinity`. The greedy heuristic treats edges as undirected.
  *
- * Time Complexity: O(V²)
+ * Time Complexity: O(V²) for `'nearest'`, O(E log E) for `'greedy'`
  *
- * @param graph - Complete weighted graph (distances between cities)
+ * @param graph - Weighted graph (distances between cities)
  * @param heuristic - Algorithm variant to use
  * @returns Approximate TSP tour
+ * @throws GraphValidationError if the graph is malformed
  *
  * @example
  * const tour = tsp(graph, 'nearest');
  * console.log(`Tour distance: ${tour.distance}`);
  */
 export function tsp(graph: Graph, heuristic: 'greedy' | 'nearest' = 'nearest'): TSPResult {
+  validateGraph(graph);
   const { vertices } = graph;
 
-  if (vertices <= 1) {
-    return { path: [0], distance: 0, heuristic };
+  if (vertices === 0) {
+    return { path: [], distance: 0, heuristic, complete: true };
+  }
+
+  if (vertices === 1) {
+    return { path: [0], distance: 0, heuristic, complete: true };
   }
 
   if (heuristic === 'nearest') {
@@ -903,7 +1001,10 @@ function nearestNeighborTSP(graph: Graph): TSPResult {
       }
     }
 
-    if (nearest === -1) break;
+    // No edge leads to an unvisited vertex: no tour can continue
+    if (nearest === -1) {
+      return { path, distance: Infinity, heuristic: 'nearest', complete: false };
+    }
 
     path.push(nearest);
     totalDistance += minDist;
@@ -912,11 +1013,15 @@ function nearestNeighborTSP(graph: Graph): TSPResult {
   }
 
   // Return to start
-  const returnDist = dist[current]?.[0] ?? 0;
+  const returnDist = dist[current]?.[0] ?? Infinity;
+  if (!Number.isFinite(returnDist)) {
+    return { path, distance: Infinity, heuristic: 'nearest', complete: false };
+  }
+
   totalDistance += returnDist;
   path.push(0);
 
-  return { path, distance: totalDistance, heuristic: 'nearest' };
+  return { path, distance: totalDistance, heuristic: 'nearest', complete: true };
 }
 
 /**
@@ -928,50 +1033,56 @@ function greedyTSP(graph: Graph): TSPResult {
   // Sort edges by weight
   const sortedEdges = [...edges].sort((a, b) => a[2] - b[2]);
 
-  // Build path using shortest edges (avoiding cycles until final edge)
-  const degree = new Map<number, number>();
-  const adj = new Map<number, number[]>();
+  // Build a Hamiltonian path from the shortest edges: every vertex keeps degree <= 2
+  // and a union-find rejects any edge that would close a cycle early.
+  const degree = new Array<number>(vertices).fill(0);
+  const adj: number[][] = Array.from({ length: vertices }, () => []);
+  const components = new UnionFind(vertices);
 
-  for (let v = 0; v < vertices; v++) {
-    degree.set(v, 0);
-    adj.set(v, []);
-  }
-
-  const pathEdges: Array<readonly [number, number, number]> = [];
+  let pathEdgeCount = 0;
   let totalDistance = 0;
 
-  for (const edge of sortedEdges) {
-    const [u, v, weight] = edge;
+  for (const [u, v, weight] of sortedEdges) {
+    if (degree[u]! >= 2 || degree[v]! >= 2) continue;
+    if (components.connected(u, v)) continue;
 
-    // Can add edge if:
-    // 1. Both vertices have degree < 2
-    // 2. Doesn't create cycle (unless it's the final edge)
-    const degU = degree.get(u) ?? 0;
-    const degV = degree.get(v) ?? 0;
-
-    if (degU >= 2 || degV >= 2) continue;
-
-    // Check for cycle (except when completing tour)
-    if (pathEdges.length < vertices - 1) {
-      // Would create cycle if u and v are already connected via other path
-      if (areConnected(u, v, adj, new Set())) continue;
-    }
-
-    // Add edge
-    pathEdges.push(edge);
+    components.union(u, v);
     totalDistance += weight;
-    degree.set(u, degU + 1);
-    degree.set(v, degV + 1);
-    adj.get(u)!.push(v);
-    adj.get(v)!.push(u);
+    degree[u]!++;
+    degree[v]!++;
+    adj[u]!.push(v);
+    adj[v]!.push(u);
+    pathEdgeCount++;
 
-    if (pathEdges.length === vertices) break;
+    if (pathEdgeCount === vertices - 1) break;
   }
 
-  // Reconstruct path
   const path = reconstructHamiltonianPath(adj, vertices);
 
-  return { path, distance: totalDistance, heuristic: 'greedy' };
+  if (pathEdgeCount < vertices - 1) {
+    return { path, distance: Infinity, heuristic: 'greedy', complete: false };
+  }
+
+  // The path is Hamiltonian; close it with the shortest edge between its two ends.
+  const first = path[0]!;
+  const last = path[path.length - 1]!;
+  let closing = Infinity;
+  for (const [u, v, weight] of edges) {
+    if ((u === first && v === last) || (u === last && v === first)) {
+      closing = Math.min(closing, weight);
+    }
+  }
+
+  if (!Number.isFinite(closing)) {
+    return { path, distance: Infinity, heuristic: 'greedy', complete: false };
+  }
+
+  return {
+    path: [...path, first],
+    distance: totalDistance + closing,
+    heuristic: 'greedy',
+    complete: true,
+  };
 }
 
 // ============================================================================
@@ -985,6 +1096,7 @@ function greedyTSP(graph: Graph): TSPResult {
  * @returns True if cycle exists
  */
 export function hasCycleDirected(graph: Graph): boolean {
+  validateGraph(graph);
   const { vertices } = graph;
   const adj = buildAdjacencyList(graph);
   // Iterative DFS with 3-colour marking (consistent with the rest of this file):
@@ -1027,6 +1139,7 @@ export function hasCycleDirected(graph: Graph): boolean {
  * @returns True if cycle exists
  */
 export function hasCycleUndirected(graph: Graph): boolean {
+  validateGraph(graph);
   const { vertices } = graph;
   const adj = buildAdjacencyList(graph);
   // Iterative DFS tracking each frame's parent; a visited non-parent neighbour is a
@@ -1101,11 +1214,12 @@ function buildDistanceMatrix(graph: Graph): number[][] {
     dist[i]![i] = 0;
   }
 
-  // Fill in edge weights
+  // Fill in edge weights; parallel edges keep the minimum
   for (const [u, v, weight] of graph.edges) {
-    dist[u]![v] = weight;
+    if (u === v) continue;
+    dist[u]![v] = Math.min(dist[u]![v]!, weight);
     if (!graph.directed) {
-      dist[v]![u] = weight;
+      dist[v]![u] = Math.min(dist[v]![u]!, weight);
     }
   }
 
@@ -1128,36 +1242,15 @@ function transposeGraph(graph: Graph): Graph {
 }
 
 /**
- * Check if two vertices are connected (BFS)
+ * Walk the path that starts at the first degree-1 vertex (vertex 0 when none exists)
  */
-function areConnected(
-  u: number,
-  v: number,
-  adj: Map<number, number[]>,
-  visited: Set<number>,
-): boolean {
-  if (u === v) return true;
-  if (visited.has(u)) return false;
-
-  visited.add(u);
-  const neighbors = adj.get(u) ?? [];
-
-  for (const neighbor of neighbors) {
-    if (neighbor === v) return true;
-    if (areConnected(neighbor, v, adj, visited)) return true;
-  }
-
-  return false;
-}
-
-/**
- * Reconstruct Hamiltonian path from adjacency list
- */
-function reconstructHamiltonianPath(adj: Map<number, number[]>, vertices: number): number[] {
-  // Find starting vertex (degree 1 or 2)
+function reconstructHamiltonianPath(
+  adj: ReadonlyArray<ReadonlyArray<number>>,
+  vertices: number,
+): number[] {
   let start = 0;
   for (let v = 0; v < vertices; v++) {
-    const deg = (adj.get(v) ?? []).length;
+    const deg = adj[v]?.length ?? 0;
     if (deg === 1) {
       start = v;
       break;
@@ -1169,7 +1262,7 @@ function reconstructHamiltonianPath(adj: Map<number, number[]>, vertices: number
   let current = start;
 
   while (path.length < vertices) {
-    const neighbors = adj.get(current) ?? [];
+    const neighbors = adj[current] ?? [];
     let next = -1;
 
     for (const neighbor of neighbors) {

@@ -1,10 +1,8 @@
 /**
- * RSA Encryption Algorithm
+ * Textbook RSA (educational)
  *
- * RSA (Rivest–Shamir–Adleman) is one of the first public-key cryptosystems
- * and is widely used for secure data transmission.
- *
- * Security is based on the practical difficulty of factoring the product of
+ * RSA (Rivest–Shamir–Adleman) is one of the first public-key cryptosystems.
+ * Its security rests on the practical difficulty of factoring the product of
  * two large prime numbers (the "factoring problem").
  *
  * Key Generation:
@@ -17,31 +15,67 @@
  *
  * Encryption: c = m^e mod n
  * Decryption: m = c^d mod n
+ *
+ * @remarks
+ * Educational textbook RSA: never use it for real data. Encryption is raw
+ * `m^e mod n` with no padding (deterministic and malleable), signatures sign
+ * the raw message with no hash or padding (existentially forgeable), and the
+ * arithmetic is not constant-time. Randomness comes from
+ * `crypto.getRandomValues`, but that alone does not make this scheme secure.
+ * For real use, call WebCrypto `crypto.subtle` with `RSA-OAEP` for encryption
+ * and `RSA-PSS` for signatures.
  */
 
 /**
- * Generate a random BigInt in [0, max) without overflow.
- * Uses Math.random() in 32-bit chunks for arbitrary-precision ranges.
+ * Uniform random BigInt with at most `bits` bits, i.e. in [0, 2^bits),
+ * drawn from the platform CSPRNG (`crypto.getRandomValues`).
+ */
+function randomBits(bits: number): bigint {
+  if (bits <= 0) return 0n;
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(Math.ceil(bits / 8)));
+  let result = 0n;
+  for (const byte of bytes) {
+    result = (result << 8n) | BigInt(byte);
+  }
+  return result & ((1n << BigInt(bits)) - 1n);
+}
+
+/**
+ * Uniform random BigInt in [0, max) by rejection sampling over
+ * `crypto.getRandomValues` output (no modulo bias). Returns 0n when max ≤ 0n.
  */
 function randomBigIntBelow(max: bigint): bigint {
   if (max <= 0n) return 0n;
-  // Determine number of bits needed
   const bits = max.toString(2).length;
-  const bytes = Math.ceil(bits / 32);
   let result: bigint;
   do {
-    result = 0n;
-    for (let i = 0; i < bytes; i++) {
-      result = (result << 32n) | BigInt(Math.floor(Math.random() * 0x100000000));
-    }
-    // Mask to the right number of bits
-    result = result & ((1n << BigInt(bits)) - 1n);
+    result = randomBits(bits);
   } while (result >= max);
   return result;
 }
 
 /**
+ * Number of whole bytes a plaintext block may hold for modulus n: the largest
+ * k with 2^(8k) ≤ 2^(bitLength(n) - 1) ≤ n, so every k-byte value is below n.
+ * Throws a RangeError when n is too small to hold a single byte.
+ */
+function blockByteLength(n: bigint): number {
+  const blockBytes = Math.floor((n.toString(2).length - 1) / 8);
+  if (blockBytes < 1) {
+    throw new RangeError(
+      `RSA modulus ${n} has ${n.toString(2).length} bits; string encryption needs at least 9 bits`,
+    );
+  }
+  return blockBytes;
+}
+
+/** Length prefix of the string block format: the UTF-8 byte count as a 32-bit big-endian integer. */
+const LENGTH_PREFIX_BYTES = 4;
+
+/**
  * RSA key pair
+ *
+ * @remarks Educational; part of the textbook RSA module, see the module remarks.
  */
 export interface RSAKeyPair {
   /** Public key */
@@ -68,6 +102,8 @@ export interface RSAKeyPair {
 /**
  * Compute Greatest Common Divisor using Euclidean algorithm
  * Time Complexity: O(log(min(a, b)))
+ *
+ * @remarks Educational; part of the textbook RSA module, see the module remarks.
  */
 export function gcd(a: bigint, b: bigint): bigint {
   let [x, y] = [a, b];
@@ -81,6 +117,8 @@ export function gcd(a: bigint, b: bigint): bigint {
  * Extended Euclidean Algorithm
  * Finds x, y such that ax + by = gcd(a, b)
  * Returns [gcd, x, y]
+ *
+ * @remarks Educational; part of the textbook RSA module, see the module remarks.
  */
 export function extendedGCD(a: bigint, b: bigint): [bigint, bigint, bigint] {
   if (b === 0n) {
@@ -98,6 +136,8 @@ export function extendedGCD(a: bigint, b: bigint): [bigint, bigint, bigint] {
  * Compute modular multiplicative inverse
  * Find x such that (a × x) ≡ 1 (mod m)
  * Returns null if inverse doesn't exist
+ *
+ * @remarks Educational; part of the textbook RSA module, see the module remarks.
  */
 export function modInverse(a: bigint, m: bigint): bigint | null {
   const [g, x, _] = extendedGCD(a, m);
@@ -114,6 +154,8 @@ export function modInverse(a: bigint, m: bigint): bigint | null {
  * Modular exponentiation: (base^exponent) mod modulus
  * Uses binary exponentiation for efficiency
  * Time Complexity: O(log(exponent))
+ *
+ * @remarks Not constant-time (branches on exponent bits); educational only, see the module remarks.
  */
 export function modPow(base: bigint, exponent: bigint, modulus: bigint): bigint {
   if (modulus === 1n) return 0n;
@@ -139,6 +181,7 @@ export function modPow(base: bigint, exponent: bigint, modulus: bigint): bigint 
  *
  * @param n - Number to test
  * @param rounds - Number of test rounds (default: 40, error probability < 2^-80)
+ * @remarks Educational; see the module remarks.
  */
 export function isProbablyPrime(n: bigint, rounds = 40): boolean {
   if (n < 2n) return false;
@@ -155,7 +198,7 @@ export function isProbablyPrime(n: bigint, rounds = 40): boolean {
 
   // Miller-Rabin test
   witnessLoop: for (let i = 0; i < rounds; i++) {
-    // Random witness a in [2, n-2] — safe for large BigInts
+    // Uniform random witness a in [2, n-3] from crypto.getRandomValues (n-2 ≡ -1 is a trivial witness)
     const a = 2n + randomBigIntBelow(n - 4n);
 
     let x = modPow(a, d, n);
@@ -178,18 +221,23 @@ export function isProbablyPrime(n: bigint, rounds = 40): boolean {
 }
 
 /**
- * Generate a random prime number with specified bit length
- * Uses Miller-Rabin test for primality checking
+ * Generate a random prime of exactly `bits` bits with its top two bits set,
+ * so the product of two such primes has exactly the sum of their bit lengths.
+ * Candidates are odd values drawn from `crypto.getRandomValues` and tested
+ * with Miller-Rabin.
+ *
+ * @param bits - Bit length, an integer ≥ 2
+ * @throws RangeError when `bits` is not an integer ≥ 2
+ * @remarks Educational only; see the module remarks.
  */
 export function generatePrime(bits: number): bigint {
-  const min = 2n ** BigInt(bits - 1);
-  const max = 2n ** BigInt(bits) - 1n;
+  if (!Number.isInteger(bits) || bits < 2) {
+    throw new RangeError(`Prime bit length must be an integer >= 2, got ${bits}`);
+  }
+  const topTwoBits = 3n << BigInt(bits - 2);
 
   while (true) {
-    // Generate random odd number — safe for large BigInts
-    let candidate = min + randomBigIntBelow(max - min);
-    if (candidate % 2n === 0n) candidate++;
-
+    const candidate = randomBits(bits) | topTwoBits | 1n;
     if (isProbablyPrime(candidate)) {
       return candidate;
     }
@@ -200,24 +248,41 @@ export function generatePrime(bits: number): bigint {
 // RSA IMPLEMENTATION
 // ============================================================================
 
+/** Smallest key size from which every size admits two distinct top-two-bit primes (4, 6 and 8 do not), and the smallest modulus that holds a one-byte string block. */
+const MIN_RSA_KEY_BITS = 9;
+
 /**
- * Generate RSA key pair
+ * Generate a textbook RSA key pair whose modulus n has exactly `bits` bits.
  *
- * @param bits - Key size in bits (e.g., 1024, 2048, 4096)
- *               Note: For demonstration, use smaller values like 16-32 bits
+ * p has ⌈bits/2⌉ bits and q has ⌊bits/2⌋ bits, each with its top two bits set.
+ * The minimum is 9 bits: at 4, 6 and 8 bits the equal-length halves have only
+ * one prime with the top two bits set (3, 7, 13), so p ≠ q is impossible; 9 is
+ * the smallest size from which every size works, and the smallest that
+ * rsaEncryptString accepts.
+ *
+ * @param bits - Key size in bits, an integer ≥ 9 (small values such as 16-64 suit demonstrations)
  * @param includePrivates - Include original primes (educational only)
  * @returns RSA key pair
+ * @throws RangeError when `bits` is not an integer ≥ 9
+ * @remarks Educational textbook RSA: never use it for real data; use WebCrypto
+ * `RSA-OAEP` / `RSA-PSS` instead (see the module remarks).
  *
- * Time Complexity: O(bits³) for key generation
+ * Time Complexity: O(bits⁴) expected for prime search with Miller-Rabin
  */
 export function generateRSAKeyPair(bits: number, includePrivates = false): RSAKeyPair {
+  if (!Number.isInteger(bits) || bits < MIN_RSA_KEY_BITS) {
+    throw new RangeError(`RSA key size must be an integer >= ${MIN_RSA_KEY_BITS}, got ${bits}`);
+  }
+  const pBits = Math.ceil(bits / 2);
+  const qBits = bits - pBits;
+
   // Generate two distinct prime numbers
-  const p = generatePrime(bits / 2);
-  let q = generatePrime(bits / 2);
+  const p = generatePrime(pBits);
+  let q = generatePrime(qBits);
 
   // Ensure p ≠ q
   while (q === p) {
-    q = generatePrime(bits / 2);
+    q = generatePrime(qBits);
   }
 
   // Compute modulus
@@ -266,6 +331,8 @@ export function generateRSAKeyPair(bits: number, includePrivates = false): RSAKe
  * @param message - Message as BigInt (must be < n)
  * @param publicKey - RSA public key
  * @returns Encrypted ciphertext
+ * @remarks Educational textbook RSA: raw `m^e mod n` with no padding is
+ * deterministic and malleable. Use WebCrypto `RSA-OAEP` for real data.
  *
  * Time Complexity: O(log³(n)) for modular exponentiation
  */
@@ -290,6 +357,7 @@ export function rsaEncrypt(message: bigint, publicKey: { e: bigint; n: bigint })
  * @param ciphertext - Encrypted ciphertext
  * @param privateKey - RSA private key
  * @returns Decrypted message
+ * @remarks Educational textbook RSA; not constant-time. Use WebCrypto `RSA-OAEP` for real data.
  *
  * Time Complexity: O(log³(n)) for modular exponentiation
  */
@@ -305,30 +373,35 @@ export function rsaDecrypt(ciphertext: bigint, privateKey: { d: bigint; n: bigin
 }
 
 /**
- * Encrypt a string message (for demonstration)
- * Splits string into blocks and encrypts each block
+ * Encrypt a string message block by block (for demonstration).
+ *
+ * The UTF-8 bytes are prefixed with their count as a 32-bit big-endian
+ * integer, zero-padded to a whole number of fixed-size blocks of
+ * ⌊(bitLength(n) − 1) / 8⌋ bytes, and each block is encrypted with
+ * {@link rsaEncrypt}. {@link rsaDecryptString} reverses this exactly.
+ *
+ * @throws RangeError when n has fewer than 9 bits (no whole byte fits in a block)
+ * @remarks Educational textbook RSA with no padding scheme: identical blocks
+ * encrypt identically. Use WebCrypto `RSA-OAEP` for real data.
  */
 export function rsaEncryptString(
   message: string,
   publicKey: { e: bigint; n: bigint },
 ): ReadonlyArray<bigint> {
-  const { n } = publicKey;
-
-  // Determine block size (bytes that fit in n)
-  const maxBlockSize = Math.floor((n.toString(2).length - 1) / 8);
-
-  const blocks: bigint[] = [];
+  const blockBytes = blockByteLength(publicKey.n);
   const messageBytes = new TextEncoder().encode(message);
 
-  for (let i = 0; i < messageBytes.length; i += maxBlockSize) {
-    const blockBytes = messageBytes.slice(i, i + maxBlockSize);
+  const blockCount = Math.ceil((LENGTH_PREFIX_BYTES + messageBytes.length) / blockBytes);
+  const framed = new Uint8Array(blockCount * blockBytes);
+  new DataView(framed.buffer).setUint32(0, messageBytes.length);
+  framed.set(messageBytes, LENGTH_PREFIX_BYTES);
 
-    // Convert bytes to BigInt
+  const blocks: bigint[] = [];
+  for (let offset = 0; offset < framed.length; offset += blockBytes) {
     let blockValue = 0n;
-    for (const byte of blockBytes) {
-      blockValue = (blockValue << 8n) + BigInt(byte);
+    for (const byte of framed.subarray(offset, offset + blockBytes)) {
+      blockValue = (blockValue << 8n) | BigInt(byte);
     }
-
     blocks.push(rsaEncrypt(blockValue, publicKey));
   }
 
@@ -336,43 +409,52 @@ export function rsaEncryptString(
 }
 
 /**
- * Decrypt string message
+ * Decrypt a message produced by {@link rsaEncryptString}: decrypt every block
+ * to exactly its fixed byte width, read the length prefix, and decode the
+ * UTF-8 payload once over the concatenated bytes.
+ *
+ * @throws RangeError when n has fewer than 9 bits
+ * @throws Error when a block or the length prefix does not fit the block format
+ * @remarks Educational textbook RSA; see {@link rsaEncryptString}.
  */
 export function rsaDecryptString(
   ciphertext: ReadonlyArray<bigint>,
   privateKey: { d: bigint; n: bigint },
 ): string {
-  const { n } = privateKey;
-  const maxBlockSize = Math.floor((n.toString(2).length - 1) / 8);
+  const blockBytes = blockByteLength(privateKey.n);
+  const framed = new Uint8Array(ciphertext.length * blockBytes);
 
-  let message = '';
-
-  for (const block of ciphertext) {
-    const decrypted = rsaDecrypt(block, privateKey);
-
-    // Convert BigInt back to bytes
-    const bytes: number[] = [];
-    let value = decrypted;
-
-    while (value > 0n) {
-      bytes.unshift(Number(value & 0xffn));
+  ciphertext.forEach((block, index) => {
+    let value = rsaDecrypt(block, privateKey);
+    for (let i = blockBytes - 1; i >= 0; i--) {
+      framed[index * blockBytes + i] = Number(value & 0xffn);
       value >>= 8n;
     }
-
-    // Pad to block size if needed
-    while (bytes.length < maxBlockSize && bytes.length > 0) {
-      bytes.unshift(0);
+    if (value !== 0n) {
+      throw new Error(`Ciphertext block ${index} does not decrypt to a ${blockBytes}-byte block`);
     }
+  });
 
-    message += new TextDecoder().decode(new Uint8Array(bytes));
+  if (framed.length < LENGTH_PREFIX_BYTES) {
+    throw new Error('Ciphertext is too short to hold the message length');
+  }
+  const messageLength = new DataView(framed.buffer).getUint32(0);
+  if (LENGTH_PREFIX_BYTES + messageLength > framed.length) {
+    throw new Error('Ciphertext length prefix exceeds the decrypted data');
   }
 
-  return message;
+  return new TextDecoder().decode(
+    framed.subarray(LENGTH_PREFIX_BYTES, LENGTH_PREFIX_BYTES + messageLength),
+  );
 }
 
 /**
  * Digital signature using RSA
  * Sign a message by "encrypting" with private key
+ *
+ * @remarks Educational textbook RSA: the raw message is signed with no hash
+ * or padding, so signatures are existentially forgeable and multiplicative.
+ * Use WebCrypto `RSA-PSS` for real signatures.
  */
 export function rsaSign(message: bigint, privateKey: { d: bigint; n: bigint }): bigint {
   // Signature = m^d mod n
@@ -382,6 +464,8 @@ export function rsaSign(message: bigint, privateKey: { d: bigint; n: bigint }): 
 /**
  * Verify digital signature
  * Verify by "decrypting" signature with public key
+ *
+ * @remarks Educational textbook RSA; see {@link rsaSign}. Use WebCrypto `RSA-PSS` for real signatures.
  */
 export function rsaVerify(
   message: bigint,
@@ -395,6 +479,8 @@ export function rsaVerify(
 
 /**
  * Example usage demonstration
+ *
+ * @remarks Educational textbook RSA with a toy 16-bit key; never use it for real data.
  */
 export function rsaExample(): void {
   console.log('=== RSA Encryption Demo ===\n');

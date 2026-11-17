@@ -1,9 +1,8 @@
 'use client';
 
-import { NormalFormGame } from '@nextcalc/math-engine/game-theory';
 import { Brain, ChevronRight, Target, TrendingUp, Users } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,448 +10,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-interface GameResult {
-  nashEquilibria: Array<{ player1: number; player2: number }>;
-  dominatedStrategies: {
-    player1: number[];
-    player2: number[];
-  };
-}
-
-type PresetKey2x2 =
-  | 'prisoners-dilemma'
-  | 'battle-of-sexes'
-  | 'chicken-game'
-  | 'stag-hunt'
-  | 'matching-pennies'
-  | 'hawk-dove'
-  | 'coordination'
-  | 'deadlock'
-  | 'hero-game'
-  | 'assurance-game';
-
-type PresetKey3x3 =
-  | 'rock-paper-scissors'
-  | 'extended-matching-pennies'
-  | 'three-player-coordination'
-  | 'voting-game'
-  | 'market-entry'
-  | 'traffic-light'
-  | 'resource-allocation'
-  | 'auction'
-  | 'signaling'
-  | 'election';
-
-type PresetKey = PresetKey2x2 | PresetKey3x3;
-
-interface Preset {
-  key: PresetKey;
-  label: string;
-  description: string;
-  matrix: number[][][];
-  size: 2 | 3;
-}
-
-// ─── Preset Definitions ───────────────────────────────────────────────────────
-
-const PRESETS_2x2: Preset[] = [
-  {
-    key: 'prisoners-dilemma',
-    label: "Prisoner's Dilemma",
-    description: 'Each player tempted to defect despite mutual cooperation being optimal',
-    matrix: [
-      [
-        [3, 3],
-        [0, 5],
-      ],
-      [
-        [5, 0],
-        [1, 1],
-      ],
-    ],
-    size: 2,
-  },
-  {
-    key: 'battle-of-sexes',
-    label: 'Battle of the Sexes',
-    description: 'Two players prefer to coordinate but disagree on which equilibrium',
-    matrix: [
-      [
-        [2, 1],
-        [0, 0],
-      ],
-      [
-        [0, 0],
-        [1, 2],
-      ],
-    ],
-    size: 2,
-  },
-  {
-    key: 'chicken-game',
-    label: 'Chicken Game',
-    description: 'Anti-coordination game where yielding is rational to avoid mutual disaster',
-    matrix: [
-      [
-        [0, 0],
-        [3, 1],
-      ],
-      [
-        [1, 3],
-        [2, 2],
-      ],
-    ],
-    size: 2,
-  },
-  {
-    key: 'stag-hunt',
-    label: 'Stag Hunt',
-    description: 'Coordination game with a payoff-dominant and a risk-dominant equilibrium',
-    matrix: [
-      [
-        [4, 4],
-        [0, 3],
-      ],
-      [
-        [3, 0],
-        [3, 3],
-      ],
-    ],
-    size: 2,
-  },
-  {
-    key: 'matching-pennies',
-    label: 'Matching Pennies',
-    description: 'Pure zero-sum game with no pure strategy Nash equilibrium',
-    matrix: [
-      [
-        [1, -1],
-        [-1, 1],
-      ],
-      [
-        [-1, 1],
-        [1, -1],
-      ],
-    ],
-    size: 2,
-  },
-  {
-    key: 'hawk-dove',
-    label: 'Hawk-Dove',
-    description: 'Evolutionary game modeling aggressive vs. passive conflict strategies',
-    matrix: [
-      [
-        [-1, -1],
-        [4, 0],
-      ],
-      [
-        [0, 4],
-        [2, 2],
-      ],
-    ],
-    size: 2,
-  },
-  {
-    key: 'coordination',
-    label: 'Pure Coordination',
-    description: 'Players benefit only when they choose the same strategy',
-    matrix: [
-      [
-        [2, 2],
-        [0, 0],
-      ],
-      [
-        [0, 0],
-        [2, 2],
-      ],
-    ],
-    size: 2,
-  },
-  {
-    key: 'deadlock',
-    label: 'Deadlock',
-    description: 'Mutual defection is the dominant equilibrium for both players',
-    matrix: [
-      [
-        [1, 1],
-        [3, 0],
-      ],
-      [
-        [0, 3],
-        [2, 2],
-      ],
-    ],
-    size: 2,
-  },
-  {
-    key: 'hero-game',
-    label: 'Hero Game',
-    description: 'One player must volunteer to sacrifice while the other free-rides',
-    matrix: [
-      [
-        [3, 3],
-        [1, 4],
-      ],
-      [
-        [4, 1],
-        [0, 0],
-      ],
-    ],
-    size: 2,
-  },
-  {
-    key: 'assurance-game',
-    label: 'Assurance Game',
-    description: 'Cooperation is payoff-dominant but only rational if the other cooperates',
-    matrix: [
-      [
-        [4, 4],
-        [1, 2],
-      ],
-      [
-        [2, 1],
-        [3, 3],
-      ],
-    ],
-    size: 2,
-  },
-];
-
-const PRESETS_3x3: Preset[] = [
-  {
-    key: 'rock-paper-scissors',
-    label: 'Rock-Paper-Scissors',
-    description: 'Classic zero-sum cyclic game with no pure strategy equilibrium',
-    matrix: [
-      [
-        [0, 0],
-        [-1, 1],
-        [1, -1],
-      ],
-      [
-        [1, -1],
-        [0, 0],
-        [-1, 1],
-      ],
-      [
-        [-1, 1],
-        [1, -1],
-        [0, 0],
-      ],
-    ],
-    size: 3,
-  },
-  {
-    key: 'extended-matching-pennies',
-    label: 'Extended Matching Pennies',
-    description: 'Three-strategy zero-sum game generalising matching pennies',
-    matrix: [
-      [
-        [0, 0],
-        [1, -1],
-        [-1, 1],
-      ],
-      [
-        [-1, 1],
-        [0, 0],
-        [1, -1],
-      ],
-      [
-        [1, -1],
-        [-1, 1],
-        [0, 0],
-      ],
-    ],
-    size: 3,
-  },
-  {
-    key: 'three-player-coordination',
-    label: 'Three-Strategy Coordination',
-    description: 'Players choose among three technologies; alignment maximises payoffs',
-    matrix: [
-      [
-        [4, 4],
-        [0, 0],
-        [0, 0],
-      ],
-      [
-        [0, 0],
-        [3, 3],
-        [0, 0],
-      ],
-      [
-        [0, 0],
-        [0, 0],
-        [2, 2],
-      ],
-    ],
-    size: 3,
-  },
-  {
-    key: 'voting-game',
-    label: 'Voting Game',
-    description: 'Three candidates; voters balance sincerity against strategic voting',
-    matrix: [
-      [
-        [3, 3],
-        [1, 2],
-        [0, 1],
-      ],
-      [
-        [2, 1],
-        [3, 3],
-        [1, 2],
-      ],
-      [
-        [1, 0],
-        [2, 1],
-        [3, 3],
-      ],
-    ],
-    size: 3,
-  },
-  {
-    key: 'market-entry',
-    label: 'Market Entry',
-    description: 'Firms decide whether to enter a market at high, medium, or low scale',
-    matrix: [
-      [
-        [-2, -2],
-        [2, 1],
-        [3, 0],
-      ],
-      [
-        [1, 2],
-        [1, 1],
-        [2, 0],
-      ],
-      [
-        [0, 3],
-        [0, 2],
-        [2, 2],
-      ],
-    ],
-    size: 3,
-  },
-  {
-    key: 'traffic-light',
-    label: 'Traffic Light',
-    description: 'Drivers choose speed; coordination at intersections avoids collisions',
-    matrix: [
-      [
-        [2, 2],
-        [0, 3],
-        [0, 1],
-      ],
-      [
-        [3, 0],
-        [-1, -1],
-        [1, 0],
-      ],
-      [
-        [1, 0],
-        [0, 1],
-        [1, 1],
-      ],
-    ],
-    size: 3,
-  },
-  {
-    key: 'resource-allocation',
-    label: 'Resource Allocation',
-    description: 'Players allocate effort across three projects with spillover effects',
-    matrix: [
-      [
-        [3, 2],
-        [1, 3],
-        [0, 1],
-      ],
-      [
-        [2, 1],
-        [3, 3],
-        [1, 2],
-      ],
-      [
-        [1, 0],
-        [2, 1],
-        [2, 2],
-      ],
-    ],
-    size: 3,
-  },
-  {
-    key: 'auction',
-    label: 'First-Price Auction',
-    description: 'Bidders choose low, medium, or high bids; winner pays their bid',
-    matrix: [
-      [
-        [2, 0],
-        [0, 3],
-        [0, 2],
-      ],
-      [
-        [3, 0],
-        [1, 1],
-        [0, 2],
-      ],
-      [
-        [2, 0],
-        [2, 0],
-        [0, 0],
-      ],
-    ],
-    size: 3,
-  },
-  {
-    key: 'signaling',
-    label: 'Signaling Game',
-    description: 'Informed sender signals type; receiver chooses to trust or ignore',
-    matrix: [
-      [
-        [3, 3],
-        [1, 1],
-        [0, 2],
-      ],
-      [
-        [2, 1],
-        [2, 2],
-        [1, 1],
-      ],
-      [
-        [1, 0],
-        [1, 1],
-        [3, 3],
-      ],
-    ],
-    size: 3,
-  },
-  {
-    key: 'election',
-    label: 'Election Game',
-    description: 'Three parties choose policy positions; voters reward centrist convergence',
-    matrix: [
-      [
-        [2, 1],
-        [1, 2],
-        [0, 1],
-      ],
-      [
-        [2, 0],
-        [2, 2],
-        [2, 0],
-      ],
-      [
-        [1, 0],
-        [2, 1],
-        [1, 2],
-      ],
-    ],
-    size: 3,
-  },
-];
+import { analyzeGame as analyzePayoffs, type GameAnalysis } from './analyze';
+import { PRESETS_2x2, PRESETS_3x3, type Preset, type PresetKey } from './presets';
 
 // ─── Animation Variants ───────────────────────────────────────────────────────
 
@@ -526,7 +85,6 @@ interface MatrixCellProps {
 function MatrixCell({ row, col, payoffs, isNashEquilibrium, onUpdate }: MatrixCellProps) {
   return (
     <m.div
-      layout
       className={[
         'relative rounded-lg border p-2.5 transition-all duration-200',
         isNashEquilibrium
@@ -573,6 +131,7 @@ function MatrixCell({ row, col, payoffs, isNashEquilibrium, onUpdate }: MatrixCe
 
 export default function GameTheoryPage() {
   const t = useTranslations('gameTheory');
+  const format = useFormatter();
   const [gridSize, setGridSize] = useState<2 | 3>(2);
   const [payoffMatrix, setPayoffMatrix] = useState<number[][][]>([
     [
@@ -584,28 +143,14 @@ export default function GameTheoryPage() {
       [1, 1],
     ],
   ]);
-  const [result, setResult] = useState<GameResult | null>(null);
+  const [result, setResult] = useState<GameAnalysis | null>(null);
   const [activePreset, setActivePreset] = useState<PresetKey>('prisoners-dilemma');
 
   const activePresets = gridSize === 2 ? PRESETS_2x2 : PRESETS_3x3;
 
   const analyzeGame = () => {
     try {
-      const player1Payoffs = payoffMatrix.map((row) => row.map((cell) => cell[0] ?? 0));
-      const player2Payoffs = payoffMatrix.map((row) => row.map((cell) => cell[1] ?? 0));
-
-      const game = new NormalFormGame(player1Payoffs, player2Payoffs);
-      const nashEq = game.findPureNashEquilibria();
-
-      const transformedNashEq = nashEq.map((eq) => ({
-        player1: typeof eq.strategies[0] === 'number' ? eq.strategies[0] : 0,
-        player2: typeof eq.strategies[1] === 'number' ? eq.strategies[1] : 0,
-      }));
-
-      setResult({
-        nashEquilibria: transformedNashEq,
-        dominatedStrategies: { player1: [], player2: [] },
-      });
+      setResult(analyzePayoffs(payoffMatrix));
     } catch (error) {
       console.error('Game theory analysis error:', error);
     }
@@ -649,28 +194,14 @@ export default function GameTheoryPage() {
     return result.nashEquilibria.some((eq) => eq.player1 === row && eq.player2 === col);
   };
 
-  const rowLabels2x2 = ['Cooperate', 'Defect'];
-  const colLabels2x2 = ['Cooperate', 'Defect'];
-  const rowLabels3x3 = ['Strategy A', 'Strategy B', 'Strategy C'];
-  const colLabels3x3 = ['Strategy A', 'Strategy B', 'Strategy C'];
-  const rowLabels = gridSize === 2 ? rowLabels2x2 : rowLabels3x3;
-  const colLabels = gridSize === 2 ? colLabels2x2 : colLabels3x3;
-
-  // Find active preset object for dynamic label display
+  // The active preset names each row and column strategy
   const activePresetObj =
     (gridSize === 2 ? PRESETS_2x2 : PRESETS_3x3).find((p) => p.key === activePreset) ?? null;
-  const useCustomRowLabels =
-    activePreset === 'rock-paper-scissors'
-      ? ['Rock', 'Paper', 'Scissors']
-      : activePreset === 'hawk-dove' || activePreset === 'chicken-game'
-        ? ['Hawk / Swerve', 'Dove / Straight']
-        : rowLabels;
-  const useCustomColLabels =
-    activePreset === 'rock-paper-scissors'
-      ? ['Rock', 'Paper', 'Scissors']
-      : activePreset === 'hawk-dove' || activePreset === 'chicken-game'
-        ? ['Hawk / Swerve', 'Dove / Straight']
-        : colLabels;
+  const rowLabels = (activePresetObj?.rowLabels ?? []).map((key) => t(`strategy.${key}`));
+  const colLabels = (activePresetObj?.colLabels ?? []).map((key) => t(`strategy.${key}`));
+  const formatProbability = (value: number) =>
+    format.number(value, { style: 'percent', maximumFractionDigits: 1 });
+  const formatPayoff = (value: number) => format.number(value, { maximumFractionDigits: 3 });
 
   return (
     <main className="min-h-screen py-12 px-4 bg-linear-to-br/oklab from-background via-background/95 to-background">
@@ -878,13 +409,13 @@ export default function GameTheoryPage() {
                               key={colKey}
                               scope="col"
                               className="text-center pb-1 min-w-[90px]"
-                              aria-label={`Player 2 ${useCustomColLabels[colIdx] ?? `Column ${colIdx + 1}`}`}
+                              aria-label={`Player 2 ${colLabels[colIdx] ?? `Column ${colIdx + 1}`}`}
                             >
                               <span className="text-[10px] font-semibold uppercase tracking-wider text-[oklch(0.63_0.20_300)]/80 block">
                                 P2
                               </span>
                               <span className="text-xs font-medium text-foreground/70">
-                                {useCustomColLabels[colIdx] ?? `Col ${colIdx + 1}`}
+                                {colLabels[colIdx] ?? `Col ${colIdx + 1}`}
                               </span>
                             </th>
                           );
@@ -899,13 +430,13 @@ export default function GameTheoryPage() {
                             <th
                               scope="row"
                               className="flex flex-col justify-center pr-2 min-w-[80px]"
-                              aria-label={`Player 1 ${useCustomRowLabels[rowIdx] ?? `Row ${rowIdx + 1}`}`}
+                              aria-label={`Player 1 ${rowLabels[rowIdx] ?? `Row ${rowIdx + 1}`}`}
                             >
                               <span className="text-[10px] font-semibold uppercase tracking-wider text-primary/80">
                                 P1
                               </span>
                               <span className="text-xs font-medium text-foreground/70 leading-tight">
-                                {useCustomRowLabels[rowIdx] ?? `Row ${rowIdx + 1}`}
+                                {rowLabels[rowIdx] ?? `Row ${rowIdx + 1}`}
                               </span>
                             </th>
                             {Array.from({ length: gridSize }, (_, colIdx) => {
@@ -965,10 +496,8 @@ export default function GameTheoryPage() {
                       {result.nashEquilibria.map((eq, index) => {
                         const p1Payoff = payoffMatrix[eq.player1]?.[eq.player2]?.[0] ?? 0;
                         const p2Payoff = payoffMatrix[eq.player1]?.[eq.player2]?.[1] ?? 0;
-                        const rowLabel =
-                          useCustomRowLabels[eq.player1] ?? `Strategy ${eq.player1 + 1}`;
-                        const colLabel =
-                          useCustomColLabels[eq.player2] ?? `Strategy ${eq.player2 + 1}`;
+                        const rowLabel = rowLabels[eq.player1] ?? `Strategy ${eq.player1 + 1}`;
+                        const colLabel = colLabels[eq.player2] ?? `Strategy ${eq.player2 + 1}`;
                         return (
                           <m.div
                             key={`${eq.player1}-${eq.player2}`}
@@ -1028,9 +557,78 @@ export default function GameTheoryPage() {
                       </div>
                       <div>
                         <div className="text-sm font-medium text-foreground">{t('noPureNash')}</div>
-                        <div className="text-xs text-muted-foreground mt-1 max-w-xs">
-                          {t('mixedStrategyHint')}
-                        </div>
+                        {!result.mixedEquilibrium && (
+                          <div className="text-xs text-muted-foreground mt-1 max-w-xs">
+                            {t('mixedStrategyHint')}
+                          </div>
+                        )}
+                      </div>
+                    </m.div>
+                  )}
+
+                  {result.mixedEquilibrium && (
+                    <m.div
+                      variants={fadeInUp}
+                      initial="initial"
+                      animate="animate"
+                      className="mt-3 p-4 rounded-xl bg-linear-to-br/oklab from-[oklch(0.65_0.20_155)]/12 via-[oklch(0.65_0.20_155)]/6 to-transparent border border-[oklch(0.65_0.20_155)]/30"
+                    >
+                      <div className="flex items-center justify-between mb-3">
+                        <span className="text-sm font-semibold text-foreground">
+                          {t('mixedEquilibrium')}
+                        </span>
+                        <Badge
+                          variant="outline"
+                          className="border-[oklch(0.65_0.20_155)]/40 text-[oklch(0.65_0.20_155)] bg-[oklch(0.65_0.20_155)]/10 text-xs font-mono"
+                        >
+                          ({formatPayoff(result.mixedEquilibrium.payoffs[0])},{' '}
+                          {formatPayoff(result.mixedEquilibrium.payoffs[1])})
+                        </Badge>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        {[
+                          {
+                            player: t('player1'),
+                            labels: rowLabels,
+                            mix: result.mixedEquilibrium.player1,
+                            payoff: result.mixedEquilibrium.payoffs[0],
+                            colorClass: 'text-primary',
+                          },
+                          {
+                            player: t('player2'),
+                            labels: colLabels,
+                            mix: result.mixedEquilibrium.player2,
+                            payoff: result.mixedEquilibrium.payoffs[1],
+                            colorClass: 'text-[oklch(0.63_0.20_300)]',
+                          },
+                        ].map(({ player, labels, mix, payoff, colorClass }) => (
+                          <div
+                            key={player}
+                            className="p-2.5 rounded-lg bg-background/50 border border-border/60"
+                          >
+                            <div
+                              className={`text-[10px] font-semibold uppercase tracking-wider mb-1 ${colorClass}`}
+                            >
+                              {player}
+                            </div>
+                            <ul className="space-y-0.5">
+                              {mix.map((probability, strategy) => (
+                                <li
+                                  key={labels[strategy] ?? strategy}
+                                  className="flex justify-between gap-2 text-sm text-foreground"
+                                >
+                                  <span>{labels[strategy] ?? `Strategy ${strategy + 1}`}</span>
+                                  <span className={`font-mono tabular-nums ${colorClass}`}>
+                                    {formatProbability(probability)}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                            <div className="text-xs text-muted-foreground mt-1">
+                              {t('expectedPayoff', { value: formatPayoff(payoff) })}
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     </m.div>
                   )}
@@ -1084,8 +682,8 @@ export default function GameTheoryPage() {
                                 className={`text-xs ${accentStyle}`}
                               >
                                 {label === 'Player 1'
-                                  ? (useCustomRowLabels[strategy] ?? `Strategy ${strategy + 1}`)
-                                  : (useCustomColLabels[strategy] ?? `Strategy ${strategy + 1}`)}
+                                  ? (rowLabels[strategy] ?? `Strategy ${strategy + 1}`)
+                                  : (colLabels[strategy] ?? `Strategy ${strategy + 1}`)}
                               </Badge>
                             ))}
                           </div>

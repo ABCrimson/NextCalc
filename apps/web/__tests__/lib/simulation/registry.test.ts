@@ -9,7 +9,16 @@ import {
   SIMULATION_KINDS,
   sanitizeSimParams,
 } from '@/lib/simulation/registry';
+import de from '@/messages/de.json';
 import en from '@/messages/en.json';
+import es from '@/messages/es.json';
+import fr from '@/messages/fr.json';
+import ja from '@/messages/ja.json';
+import ru from '@/messages/ru.json';
+import uk from '@/messages/uk.json';
+import zh from '@/messages/zh.json';
+
+const ALL_LOCALES = { en, ru, es, uk, de, fr, ja, zh } as const;
 
 /** Resolve a dotted key path against the (typed) en.json import at runtime. */
 function hasStringAt(obj: unknown, path: readonly string[]): boolean {
@@ -36,10 +45,13 @@ describe('SIM_REGISTRY', () => {
   });
 
   describe.each(SIMULATION_KINDS)('%s', (kind) => {
-    it('has a label key that resolves in en.json under worksheet.simulation', () => {
-      const entry = SIM_REGISTRY[kind];
-      expect(hasStringAt(en, ['worksheet', 'simulation', entry.labelKey])).toBe(true);
-    });
+    it.each(Object.entries(ALL_LOCALES))(
+      'has a label key that resolves in %s.json under worksheet.simulation',
+      (_locale, messages) => {
+        const entry = SIM_REGISTRY[kind];
+        expect(hasStringAt(messages, ['worksheet', 'simulation', entry.labelKey])).toBe(true);
+      },
+    );
 
     it('declares at least one parameter spec', () => {
       expect(SIM_REGISTRY[kind].params.length).toBeGreaterThan(0);
@@ -53,11 +65,16 @@ describe('SIM_REGISTRY', () => {
       }
     });
 
-    it('every param spec has a label key that resolves under worksheet.simulation.params', () => {
-      for (const spec of SIM_REGISTRY[kind].params) {
-        expect(hasStringAt(en, ['worksheet', 'simulation', 'params', spec.labelKey])).toBe(true);
-      }
-    });
+    it.each(Object.entries(ALL_LOCALES))(
+      'every param spec has a label key that resolves in %s under worksheet.simulation.params',
+      (_locale, messages) => {
+        for (const spec of SIM_REGISTRY[kind].params) {
+          expect(hasStringAt(messages, ['worksheet', 'simulation', 'params', spec.labelKey])).toBe(
+            true,
+          );
+        }
+      },
+    );
 
     it('declares at least one preset, each with a resolvable label key', () => {
       const presets = SIM_REGISTRY[kind].presets;

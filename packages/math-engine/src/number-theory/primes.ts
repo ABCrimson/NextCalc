@@ -12,7 +12,6 @@
  * @module number-theory/primes
  */
 
-import { gcd } from './gcd';
 import { modPow } from './modular';
 
 /**
@@ -327,49 +326,201 @@ export function trialDivision(n: number): PrimeFactorization {
   return { factors, n };
 }
 
+/** Witnesses that make Miller-Rabin deterministic for n < 3.317 × 10^24 (Sorenson & Webster, 2015). */
+const MILLER_RABIN_WITNESSES = [
+  2n,
+  3n,
+  5n,
+  7n,
+  11n,
+  13n,
+  17n,
+  19n,
+  23n,
+  29n,
+  31n,
+  37n,
+  41n,
+] as const;
+
+function modPowBigInt(base: bigint, exp: bigint, mod: bigint): bigint {
+  let result = 1n % mod;
+  let b = base % mod;
+  let e = exp;
+  while (e > 0n) {
+    if (e & 1n) result = (result * b) % mod;
+    e >>= 1n;
+    b = (b * b) % mod;
+  }
+  return result;
+}
+
+function gcdBigInt(a: bigint, b: bigint): bigint {
+  let x = a < 0n ? -a : a;
+  let y = b < 0n ? -b : b;
+  while (y !== 0n) [x, y] = [y, x % y];
+  return x;
+}
+
+/** Uniform-enough random BigInt in [0, bound) for choosing rho parameters. */
+function randomBelow(bound: bigint): bigint {
+  const bits = bound.toString(2).length + 32;
+  let r = 0n;
+  for (let have = 0; have < bits; have += 32) {
+    r = (r << 32n) | BigInt(Math.floor(Math.random() * 2 ** 32));
+  }
+  return r % bound;
+}
+
 /**
- * Pollard's rho algorithm for integer factorization
+ * Miller-Rabin primality test on BigInt with the first thirteen prime bases
  *
- * Probabilistic algorithm, efficient for finding small factors
- * Time Complexity: O(n^(1/4))
+ * Deterministic for n < 3.317 × 10^24; above that a `true` result means n is a
+ * strong probable prime to those thirteen bases.
  *
- * @param n - Number to factor
- * @returns A non-trivial factor of n (not necessarily prime)
+ * Time Complexity: O(log³ n)
+ *
+ * @param n - Number to test
+ * @returns True if n is prime
  *
  * @example
- * pollardRho(8051); // Might return 97 or 83 (8051 = 83 × 97)
+ * isPrimeBigInt(999_999_999_999_999_989n); // true (largest prime below 10^18)
+ * isPrimeBigInt(3_215_031_751n); // false
  */
-export function pollardRho(n: number): number {
-  if (n % 2 === 0) return 2;
-  if (isPrime(n)) return n;
+export function isPrimeBigInt(n: bigint): boolean {
+  if (n < 2n) return false;
+  for (const p of MILLER_RABIN_WITNESSES) {
+    if (n === p) return true;
+    if (n % p === 0n) return false;
+  }
 
-  let x = 2;
-  let y = 2;
-  let d = 1;
+  let d = n - 1n;
+  let r = 0;
+  while ((d & 1n) === 0n) {
+    d >>= 1n;
+    r++;
+  }
 
-  // Polynomial: f(x) = x² + 1 mod n (BigInt to avoid overflow for n > ~46341)
-  const bn = BigInt(n);
-  const f = (x: number) => Number((BigInt(x) * BigInt(x) + 1n) % bn);
+  witnessLoop: for (const a of MILLER_RABIN_WITNESSES) {
+    let x = modPowBigInt(a, d, n);
+    if (x === 1n || x === n - 1n) continue;
+    for (let i = 1; i < r; i++) {
+      x = (x * x) % n;
+      if (x === n - 1n) continue witnessLoop;
+    }
+    return false;
+  }
+  return true;
+}
 
-  let maxRestarts = 50;
-  while (d === 1) {
-    x = f(x);
-    y = f(f(y));
-    d = gcd(Math.abs(x - y), n);
+/**
+ * Pollard's rho factorization on BigInt, with Brent's cycle detection
+ *
+ * Iterates f(x) = x² + c mod n with batched gcds; every attempt draws a fresh
+ * random c and start point, so a degenerate cycle never repeats.
+ * Expected time: O(p^(1/2)) multiplications for the smallest prime factor p,
+ * i.e. O(n^(1/4)).
+ *
+ * @param n - Number to factor (≥ 2)
+ * @returns n itself if n is prime, otherwise a non-trivial factor (not necessarily prime)
+ * @throws RangeError if n < 2
+ *
+ * @example
+ * pollardRhoBigInt(8051n); // 83n or 97n (8051 = 83 × 97)
+ */
+export function pollardRhoBigInt(n: bigint): bigint {
+  if (n < 2n) throw new RangeError('pollardRhoBigInt: n must be ≥ 2');
+  if ((n & 1n) === 0n) return 2n;
+  if (isPrimeBigInt(n)) return n;
 
-    // Avoid infinite loop
-    if (d === n) {
-      if (--maxRestarts <= 0) {
-        throw new Error('pollardRho: failed to find non-trivial factor');
+  const BATCH = 128n;
+  for (;;) {
+    const c = randomBelow(n - 1n) + 1n;
+    const f = (v: bigint): bigint => (v * v + c) % n;
+
+    let y = randomBelow(n);
+    let x = y;
+    let ys = y;
+    let g = 1n;
+    let q = 1n;
+
+    for (let r = 1n; g === 1n; r <<= 1n) {
+      x = y;
+      for (let i = 0n; i < r; i++) y = f(y);
+      for (let k = 0n; k < r && g === 1n; k += BATCH) {
+        ys = y;
+        const steps = r - k < BATCH ? r - k : BATCH;
+        for (let i = 0n; i < steps; i++) {
+          y = f(y);
+          q = (q * (x > y ? x - y : y - x)) % n;
+        }
+        g = gcdBigInt(q, n);
       }
-      // Restart with different starting point
-      x = Math.floor(Math.random() * (n - 2)) + 2;
-      y = x;
-      d = 1;
+    }
+
+    if (g === n) {
+      // The batch overshot: replay it one step at a time.
+      do {
+        ys = f(ys);
+        g = gcdBigInt(x - ys, n);
+      } while (g === 1n);
+    }
+
+    if (g !== n) return g;
+  }
+}
+
+/**
+ * Complete prime factorization of a BigInt (Pollard's rho, Brent variant)
+ *
+ * @param n - Number to factor (≥ 1)
+ * @returns Prime factors in ascending order with their exponents; empty for 1
+ * @throws RangeError if n < 1
+ *
+ * @example
+ * factorizeBigInt(360n); // [{factor: 2n, exponent: 3}, {factor: 3n, exponent: 2}, {factor: 5n, exponent: 1}]
+ */
+export function factorizeBigInt(
+  n: bigint,
+): ReadonlyArray<{ readonly factor: bigint; readonly exponent: number }> {
+  if (n < 1n) throw new RangeError('factorizeBigInt: n must be ≥ 1');
+
+  const counts = new Map<bigint, number>();
+  const stack: bigint[] = [n];
+  while (stack.length > 0) {
+    const m = stack.pop();
+    if (m === undefined || m === 1n) continue;
+    const d = pollardRhoBigInt(m);
+    if (d === m) {
+      counts.set(m, (counts.get(m) ?? 0) + 1);
+    } else {
+      stack.push(d, m / d);
     }
   }
 
-  return d;
+  return [...counts.entries()]
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .map(([factor, exponent]) => ({ factor, exponent }));
+}
+
+/**
+ * Pollard's rho algorithm for integer factorization
+ *
+ * Number wrapper over {@link pollardRhoBigInt}, which runs the arithmetic in
+ * BigInt so x² never overflows.
+ *
+ * @param n - Number to factor (safe integer ≥ 2)
+ * @returns n itself if n is prime, otherwise a non-trivial factor (not necessarily prime)
+ * @throws RangeError if n is not a safe integer ≥ 2
+ *
+ * @example
+ * pollardRho(8051); // 83 or 97 (8051 = 83 × 97)
+ */
+export function pollardRho(n: number): number {
+  if (!Number.isSafeInteger(n) || n < 2) {
+    throw new RangeError('pollardRho: n must be a safe integer ≥ 2');
+  }
+  return Number(pollardRhoBigInt(BigInt(n)));
 }
 
 /**
@@ -435,18 +586,57 @@ export function factorizationToString(factorization: PrimeFactorization): string
 /**
  * Prime counting function π(x) - number of primes ≤ x
  *
- * Exact count using sieve
+ * Exact count by the Legendre-type recurrence S(v, p) = S(v, p-1) − (S(⌊v/p⌋, p-1) − S(p-1, p-1)),
+ * evaluated only at the O(√x) distinct values ⌊x/k⌋ (Lucy Hedgehog's method).
+ * No prime list is built.
  *
- * @param x - Upper limit
+ * Time Complexity: O(x^(3/4))
+ * Space Complexity: O(√x)
+ *
+ * @param x - Upper limit (finite, at most Number.MAX_SAFE_INTEGER; non-integers are floored)
  * @returns Number of primes ≤ x
+ * @throws RangeError if x is not finite or exceeds Number.MAX_SAFE_INTEGER
  *
  * @example
  * primeCount(100); // 25
- * primeCount(1000); // 168
+ * primeCount(1e10); // 455052511
  */
 export function primeCount(x: number): number {
+  if (!Number.isFinite(x) || x > Number.MAX_SAFE_INTEGER) {
+    throw new RangeError('primeCount: x must be finite and at most Number.MAX_SAFE_INTEGER');
+  }
   if (x < 2) return 0;
-  return sieveOfEratosthenes(Math.floor(x)).length;
+
+  const n = Math.floor(x);
+  let r = Math.floor(Math.sqrt(n));
+  while (r * r > n) r--;
+  while ((r + 1) * (r + 1) <= n) r++;
+
+  // small[v] = S(v) for v ≤ r; large[i] = S(⌊n/i⌋) for i ≤ r.
+  // S starts as (count of 2..v) and ends as π(v). Values stay below 2^53, and
+  // ⌊n/d⌋ via float division is exact for n < 2^53.
+  const small = new Float64Array(r + 1);
+  const large = new Float64Array(r + 1);
+  for (let v = 1; v <= r; v++) small[v] = v - 1;
+  for (let i = 1; i <= r; i++) large[i] = Math.floor(n / i) - 1;
+
+  for (let p = 2; p <= r; p++) {
+    const sp = small[p - 1] as number;
+    if ((small[p] as number) === sp) continue; // p is composite
+    const p2 = p * p;
+
+    const lim = Math.min(r, Math.floor(n / p2));
+    for (let i = 1; i <= lim; i++) {
+      const d = i * p;
+      const sub = d <= r ? (large[d] as number) : (small[Math.floor(n / d)] as number);
+      large[i] = (large[i] as number) - (sub - sp);
+    }
+    for (let v = r; v >= p2; v--) {
+      small[v] = (small[v] as number) - ((small[Math.floor(v / p)] as number) - sp);
+    }
+  }
+
+  return large[1] as number;
 }
 
 /**
@@ -626,25 +816,37 @@ export function satisfiesGoldbach(n: number): boolean {
 // UTILITY FUNCTIONS
 // ============================================================================
 
+/** σ(n) in exact BigInt arithmetic. */
+function sumOfDivisorsBigInt(n: number): bigint {
+  const { factors } = trialDivision(n);
+  let sum = 1n;
+
+  for (const [prime, exp] of factors) {
+    // 1 + p + … + p^e by Horner's rule, so no intermediate p^(e+1) is rounded.
+    const p = BigInt(prime);
+    let series = 1n;
+    for (let k = 0; k < exp; k++) series = series * p + 1n;
+    sum *= series;
+  }
+
+  return sum;
+}
+
 /**
  * Sum of divisors function σ(n)
  *
- * @param n - Number
+ * Computed exactly in BigInt; the result is exact whenever σ(n) ≤ 2^53 and
+ * correctly rounded above that.
+ *
+ * @param n - Positive integer
  * @returns Sum of all divisors of n
+ * @throws Error if n is not a positive integer
  *
  * @example
  * sumOfDivisors(12); // 28 (1+2+3+4+6+12)
  */
 export function sumOfDivisors(n: number): number {
-  const { factors } = trialDivision(n);
-  let sum = 1;
-
-  for (const [prime, exp] of factors) {
-    // Sum of geometric series: (p^(e+1) - 1) / (p - 1)
-    sum *= (prime ** (exp + 1) - 1) / (prime - 1);
-  }
-
-  return sum;
+  return Number(sumOfDivisorsBigInt(n));
 }
 
 /**
@@ -678,5 +880,5 @@ export function numberOfDivisors(n: number): number {
  * isPerfectNumber(28); // true (28 = 1+2+4+7+14)
  */
 export function isPerfectNumber(n: number): boolean {
-  return sumOfDivisors(n) === 2 * n;
+  return sumOfDivisorsBigInt(n) === 2n * BigInt(n);
 }

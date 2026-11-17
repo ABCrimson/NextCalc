@@ -7,7 +7,7 @@
  * @module stats/correlation
  */
 
-import { mean } from './descriptive';
+import { mean, preciseSum } from './descriptive';
 
 /**
  * Validates that x and y arrays are compatible for correlation/covariance
@@ -57,20 +57,8 @@ export function covariance(x: number[], y: number[], sample = true): number {
   const xMean = mean(x);
   const yMean = mean(y);
 
-  // Calculate sum of products of deviations
-  let sumProduct = 0;
-  let compensation = 0;
-
-  for (let i = 0; i < n; i++) {
-    const xVal = x[i];
-    const yVal = y[i];
-    if (xVal === undefined || yVal === undefined) continue;
-    const product = (xVal - xMean) * (yVal - yMean);
-    const y_val = product - compensation;
-    const temp = sumProduct + y_val;
-    compensation = temp - sumProduct - y_val;
-    sumProduct = temp;
-  }
+  // Sum of products of deviations, summed accurately
+  const sumProduct = preciseSum(x.map((xVal, i) => (xVal - xMean) * ((y[i] ?? yMean) - yMean)));
 
   const divisor = sample ? n - 1 : n;
   return sumProduct / divisor;

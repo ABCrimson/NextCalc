@@ -108,17 +108,11 @@ export function verifyGroupAxioms<T extends GroupElement>(
     if (!closure) break;
   }
 
-  // Check associativity (sample check for performance)
+  // Check associativity over every triple
   let associativity = true;
-  const sampleSize = Math.min(elements.length, 5);
-  for (let i = 0; i < sampleSize && associativity; i++) {
-    for (let j = 0; j < sampleSize && associativity; j++) {
-      for (let k = 0; k < sampleSize && associativity; k++) {
-        const a = elements[i];
-        const b = elements[j];
-        const c = elements[k];
-        if (!a || !b || !c) continue;
-
+  associativityCheck: for (const a of elements) {
+    for (const b of elements) {
+      for (const c of elements) {
         const left = operation(operation(a, b), c);
         const right = operation(a, operation(b, c));
 
@@ -127,6 +121,7 @@ export function verifyGroupAxioms<T extends GroupElement>(
           errors.push(
             `Associativity fails: (${String(a)} * ${String(b)}) * ${String(c)} ≠ ${String(a)} * (${String(b)} * ${String(c)})`,
           );
+          break associativityCheck;
         }
       }
     }

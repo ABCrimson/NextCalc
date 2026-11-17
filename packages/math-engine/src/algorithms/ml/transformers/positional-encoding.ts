@@ -219,12 +219,20 @@ export class RelativePositionalEncoding {
  * Applies rotation to query and key vectors based on position.
  *
  * More efficient than adding position encodings.
+ *
+ * Coordinates are rotated in pairs (2i, 2i + 1) by pos · 10000^(-2i/dim).
+ *
+ * @throws RangeError if dim is not a positive even integer (RoPE rotates coordinate pairs)
  */
 export function applyRotaryEmbedding(
   vectors: Matrix,
   positions: ReadonlyArray<number>,
   dim: number,
 ): Matrix {
+  if (!Number.isInteger(dim) || dim <= 0 || dim % 2 !== 0) {
+    throw new RangeError(`applyRotaryEmbedding: dim must be a positive even integer, got ${dim}`);
+  }
+
   const seqLen = vectors.length;
   const result: number[][] = [];
 
@@ -260,39 +268,61 @@ export function applyRotaryEmbedding(
  * Used in models like BLOOM.
  */
 export class ALiBiPositionalBias {
-  private slopes: ReadonlyArray<number>;
+  /** Slope of each head, following Press et al. (2022) */
+  readonly slopes: ReadonlyArray<number>;
 
+  /**
+   * @throws RangeError if numHeads is not a positive integer
+   */
   constructor(public readonly numHeads: number) {
-    this.slopes = this.computeSlopes();
+    if (!Number.isInteger(numHeads) || numHeads <= 0) {
+      throw new RangeError(
+        `ALiBiPositionalBias: numHeads must be a positive integer, got ${numHeads}`,
+      );
+    }
+    this.slopes = ALiBiPositionalBias.computeSlopes(numHeads);
   }
 
   /**
-   * Compute geometric sequence of slopes for each head
+   * Head slopes from the ALiBi paper. For n a power of two they are the geometric sequence
+   * 2^(-8/n), 2^(-16/n), …, 2^(-8). For any other n, take the slopes of the largest power of
+   * two p < n, then the first n - p of every other slope (indices 0, 2, 4, …) of the 2p-head
+   * sequence.
    */
-  private computeSlopes(): ReadonlyArray<number> {
-    const slopes: number[] = [];
-    const ratio = 2 ** (-8 / this.numHeads);
+  private static computeSlopes(numHeads: number): number[] {
+    const powerOfTwoSlopes = (n: number): number[] =>
+      Array.from({ length: n }, (_, k) => 2 ** ((-8 * (k + 1)) / n));
 
-    for (let i = 0; i < this.numHeads; i++) {
-      slopes.push(ratio ** (i + 1));
+    if (Number.isInteger(Math.log2(numHeads))) {
+      return powerOfTwoSlopes(numHeads);
     }
-
-    return slopes;
+    const closest = 2 ** Math.floor(Math.log2(numHeads));
+    const extra = ALiBiPositionalBias.computeSlopes(2 * closest)
+      .filter((_, k) => k % 2 === 0)
+      .slice(0, numHeads - closest);
+    return [...powerOfTwoSlopes(closest), ...extra];
   }
 
   /**
    * Apply linear bias to attention scores
+   *
+   * @throws RangeError if headIndex is not an integer in [0, numHeads)
    */
   applyBias(attentionScores: Matrix, headIndex: number): Matrix {
+    const slope = this.slopes[headIndex];
+    if (!Number.isInteger(headIndex) || slope === undefined) {
+      throw new RangeError(
+        `ALiBiPositionalBias: headIndex must be an integer in [0, ${this.numHeads}), got ${headIndex}`,
+      );
+    }
     const numQueries = attentionScores.length;
     const numKeys = attentionScores[0]?.length ?? 0;
-    const slope = this.slopes[headIndex] || 1;
     const biasedScores: number[][] = [];
 
     for (let i = 0; i < numQueries; i++) {
       biasedScores[i] = [];
       for (let j = 0; j < numKeys; j++) {
-        // Bias is proportional to distance: -(i - j) * slope
+        // Bias is proportional to distance: -|i - j| * slope
         const distance = i - j;
         const bias = -Math.abs(distance) * slope;
         biasedScores[i]![j] = (attentionScores[i]?.[j] ?? 0) + bias;

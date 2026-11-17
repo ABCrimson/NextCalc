@@ -117,20 +117,20 @@ export function rateLimitMiddleware(
 
 /**
  * IP-based rate limiting middleware.
- * Uses Cloudflare's CF-Connecting-IP header.
+ *
+ * Keys each bucket on Cloudflare's CF-Connecting-IP header, which the edge
+ * sets from the TCP connection. Client-supplied headers such as
+ * X-Forwarded-For are ignored because any caller can forge them, and a
+ * request without CF-Connecting-IP is rejected with 400
+ * (IDENTIFICATION_ERROR) instead of sharing one bucket with every other
+ * unidentifiable caller.
  */
 export function ipRateLimitMiddleware(
   doNamespace: DurableObjectNamespace<RateLimiterDurableObject>,
   tier: UserTier = 'free',
 ) {
   return rateLimitMiddleware(doNamespace, {
-    getIdentifier: (c) => {
-      return (
-        c.req.header('CF-Connecting-IP') ||
-        c.req.header('X-Forwarded-For')?.split(',')[0]?.trim() ||
-        'unknown'
-      );
-    },
+    getIdentifier: (c) => c.req.header('CF-Connecting-IP')?.trim() ?? '',
     getTier: () => tier,
   });
 }

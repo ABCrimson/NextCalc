@@ -4,7 +4,6 @@
  * Implements various gradient descent algorithms:
  * - Batch Gradient Descent
  * - Stochastic Gradient Descent (SGD)
- * - Mini-batch Gradient Descent
  * - Momentum
  * - Nesterov Accelerated Gradient
  *
@@ -17,14 +16,19 @@
 export interface GradientDescentResult {
   /** Final parameters */
   readonly parameters: ReadonlyArray<number>;
-  /** Final loss value */
+  /**
+   * Loss at the returned parameters (for SGD: the last evaluated single-sample loss);
+   * non-finite when the run diverged
+   */
   readonly loss: number;
   /** Number of iterations performed */
   readonly iterations: number;
-  /** Loss history for visualization */
+  /** Loss evaluated at every iteration, in order (Nesterov: at the look-ahead point) */
   readonly history: ReadonlyArray<number>;
-  /** Whether optimization converged */
+  /** Whether the gradient norm fell below the tolerance */
   readonly converged: boolean;
+  /** Whether a non-finite loss or gradient stopped the run or appeared at the returned parameters */
+  readonly diverged: boolean;
 }
 
 /**
@@ -43,6 +47,13 @@ export interface GradientDescentOptions {
   readonly nesterov?: boolean;
   /** Batch size (for SGD/mini-batch) */
   readonly batchSize?: number;
+}
+
+/**
+ * Whether a loss evaluation is usable for an update step
+ */
+function isFiniteStep(loss: number, gradient: ReadonlyArray<number>): boolean {
+  return Number.isFinite(loss) && gradient.every(Number.isFinite);
 }
 
 /**
@@ -80,10 +91,16 @@ export function batchGradientDescent(
   const velocity = new Array(params.length).fill(0);
   const history: number[] = [];
   let converged = false;
+  let diverged = false;
 
   for (let iter = 0; iter < maxIterations; iter++) {
     const { loss, gradient } = lossFunction(params);
     history.push(loss);
+
+    if (!isFiniteStep(loss, gradient)) {
+      diverged = true;
+      break;
+    }
 
     // Check convergence
     const gradientNorm = Math.sqrt(gradient.reduce((sum, g) => sum + g * g, 0));
@@ -99,12 +116,16 @@ export function batchGradientDescent(
     }
   }
 
+  const loss = converged || diverged ? (history.at(-1) ?? Number.NaN) : lossFunction(params).loss;
+  diverged ||= !Number.isFinite(loss);
+
   return {
     parameters: params,
-    loss: history[history.length - 1] || 0,
+    loss,
     iterations: history.length,
     history,
     converged,
+    diverged,
   };
 }
 
@@ -137,15 +158,17 @@ export function stochasticGradientDescent(
   const velocity = new Array(params.length).fill(0);
   const history: number[] = [];
   let converged = false;
+  let diverged = false;
 
   for (let iter = 0; iter < maxIterations; iter++) {
     // Random sample
     const index = Math.floor(Math.random() * dataSize);
     const { loss, gradient } = lossFunction(params, index);
+    history.push(loss);
 
-    // Record loss every N iterations for smoothing
-    if (iter % 10 === 0) {
-      history.push(loss);
+    if (!isFiniteStep(loss, gradient)) {
+      diverged = true;
+      break;
     }
 
     // Check convergence (with noise tolerance)
@@ -164,10 +187,11 @@ export function stochasticGradientDescent(
 
   return {
     parameters: params,
-    loss: history[history.length - 1] || 0,
+    loss: history.at(-1) ?? Number.NaN,
     iterations: history.length,
     history,
     converged,
+    diverged,
   };
 }
 
@@ -192,12 +216,18 @@ export function nesterovAcceleratedGradient(
   const velocity = new Array(params.length).fill(0);
   const history: number[] = [];
   let converged = false;
+  let diverged = false;
 
   for (let iter = 0; iter < maxIterations; iter++) {
     // Look ahead: compute gradient at future position
     const lookahead = params.map((p, i) => p + momentum * velocity[i]!);
     const { loss, gradient } = lossFunction(lookahead);
     history.push(loss);
+
+    if (!isFiniteStep(loss, gradient)) {
+      diverged = true;
+      break;
+    }
 
     // Check convergence
     const gradientNorm = Math.sqrt(gradient.reduce((sum, g) => sum + g * g, 0));
@@ -213,12 +243,17 @@ export function nesterovAcceleratedGradient(
     }
   }
 
+  // history holds look-ahead losses, so the reported loss is evaluated at params itself
+  const loss = diverged ? (history.at(-1) ?? Number.NaN) : lossFunction(params).loss;
+  diverged ||= !Number.isFinite(loss);
+
   return {
     parameters: params,
-    loss: history[history.length - 1] || 0,
+    loss,
     iterations: history.length,
     history,
     converged,
+    diverged,
   };
 }
 

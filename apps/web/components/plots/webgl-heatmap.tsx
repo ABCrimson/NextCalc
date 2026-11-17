@@ -148,6 +148,21 @@ void main() {
 `;
 
 /**
+ * Writes the MIN/MAG filter of the bound R32F texture. R32F is LINEAR-filterable
+ * only with OES_texture_float_linear; without it a LINEAR texture is incomplete
+ * and samples black, so smoothing falls back to NEAREST.
+ */
+function applyTextureFilter(
+  gl: WebGL2RenderingContext,
+  smoothing: boolean,
+  canFilterFloat: boolean,
+): void {
+  const filter = smoothing && canFilterFloat ? gl.LINEAR : gl.NEAREST;
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+}
+
+/**
  * WebGL Heatmap Component with Interactive Controls
  */
 export function WebGLHeatmap({
@@ -165,6 +180,7 @@ export function WebGLHeatmap({
   const programRef = useRef<WebGLProgram | null>(null);
   const textureRef = useRef<WebGLTexture | null>(null);
   const vaoRef = useRef<WebGLVertexArrayObject | null>(null);
+  const canFilterFloatRef = useRef(false);
   const animationFrameRef = useRef<number>(0);
   const isInitializedRef = useRef(false);
   const lastRenderTimeRef = useRef<number>(0);
@@ -207,8 +223,7 @@ export function WebGLHeatmap({
       glRef.current = gl;
 
       // Enable float texture linear filtering — required for smooth R32F sampling
-      const floatLinearExt = gl.getExtension('OES_texture_float_linear');
-      const canFilterFloat = floatLinearExt !== null;
+      canFilterFloatRef.current = gl.getExtension('OES_texture_float_linear') !== null;
 
       // Compile shaders
       const vertexShader = gl.createShader(gl.VERTEX_SHADER);
@@ -305,11 +320,9 @@ export function WebGLHeatmap({
       gl.bindTexture(gl.TEXTURE_2D, texture);
 
       // Set texture parameters — use LINEAR only if float filtering is supported
-      const useLinear = smoothing && canFilterFloat;
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, useLinear ? gl.LINEAR : gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, useLinear ? gl.LINEAR : gl.NEAREST);
+      applyTextureFilter(gl, smoothing, canFilterFloatRef.current);
 
       // Set viewport and clear color
       gl.viewport(0, 0, width, height);
@@ -364,8 +377,7 @@ export function WebGLHeatmap({
     if (!gl || !texture) return;
 
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, smoothing ? gl.LINEAR : gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, smoothing ? gl.LINEAR : gl.NEAREST);
+    applyTextureFilter(gl, smoothing, canFilterFloatRef.current);
   }, [smoothing]);
 
   /**
