@@ -46,8 +46,10 @@ UPSTASH_REDIS_REST_TOKEN="..."
 
 ```bash
 pnpm --filter @nextcalc/database db:generate
-pnpm --filter @nextcalc/database db:push
+pnpm --filter @nextcalc/database db:migrate:deploy
 ```
+
+See [Migrations](../../packages/database/README.md#migrations) for a database that already has the schema.
 
 ## Start Development
 

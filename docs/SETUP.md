@@ -45,10 +45,10 @@ DIRECT_DATABASE_URL="postgresql://user:password@host.neon.tech:5432/database?ssl
 ```bash
 pnpm install
 pnpm --filter @nextcalc/database db:generate
-pnpm --filter @nextcalc/database db:push        # Development
-# OR
-pnpm --filter @nextcalc/database db:migrate  # Production
+pnpm --filter @nextcalc/database db:migrate:deploy   # A new, empty database
 ```
+
+For a throwaway local database you may prototype with `pnpm --filter @nextcalc/database db:push` instead. A database that already has the schema (created with `db:push`) is baselined once with `prisma migrate resolve --applied 0_init`, then takes `db:migrate:deploy`; schema changes are new migrations made with `db:migrate` on a local database. See [Migrations](../packages/database/README.md#migrations).
 
 ### Step 4: Verify
 
@@ -58,10 +58,10 @@ pnpm --filter @nextcalc/database db:studio  # Opens at http://localhost:5555
 
 ### Step 5: Seed Data (Optional)
 
-Seed the database with starter content (50+ problems, the topic hierarchy, algorithms, theorems, and achievements) via the seed script in `packages/database/prisma/seed.ts`:
+Seed the database with starter content (50+ problems, the topic hierarchy, algorithms, theorems, and achievements) via the seed script in `packages/database/scripts/seed-content.ts`:
 
 ```bash
-pnpm --filter @nextcalc/web db:seed
+pnpm --filter @nextcalc/database db:seed
 ```
 
 This requires `DATABASE_URL` to be set (see above). You can also create records through the app or Prisma Studio instead.
@@ -169,7 +169,7 @@ Create **separate** OAuth apps for production:
 | Error | Solution |
 |-------|----------|
 | "Can't reach database server" | Check connection string, ensure `?sslmode=require`, wake Neon project |
-| "P3014: Could not create shadow database" | Use `prisma db push` instead of `migrate dev` for Neon |
+| "P3014: Could not create shadow database" | Neon cannot create a shadow database: run `migrate dev` (`db:migrate`) against a local database, and apply migrations to Neon with `db:migrate:deploy` |
 | Connection pooling issues | Use pooled connection string: `?sslmode=require&pgbouncer=true` |
 | Missing Prisma client | Run `pnpm --filter @nextcalc/database db:generate` |
 
@@ -180,7 +180,7 @@ Create **separate** OAuth apps for production:
 | `redirect_uri_mismatch` | Verify redirect URI exactly matches OAuth app config |
 | `invalid_client` | Double-check credentials, restart dev server |
 | "Access blocked: invalid request" | Complete OAuth consent screen setup, add test users |
-| Session not persisting | Check DATABASE_URL, verify Session model in schema, run `prisma db push` |
+| Session not persisting | Check DATABASE_URL, verify Session model in schema, run `db:migrate:deploy` (or `db:push` on a throwaway local database) |
 
 ---
 

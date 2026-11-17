@@ -10,17 +10,13 @@
  *   pnpm db:promote-admin you@example.com
  */
 
-import path from 'node:path';
-import dotenv from 'dotenv';
+import { loadDatabaseEnv } from './env';
 
 // Load env the same way prisma.config.ts does (first match wins per var).
-dotenv.config({
-  path: path.join(import.meta.dirname, '..', '..', '..', 'apps', 'web', '.env.local'),
-});
-dotenv.config({ path: path.join(import.meta.dirname, '..', '..', '..', '.env') });
+loadDatabaseEnv();
 
 // Dynamic import so the Prisma client is created AFTER the env is loaded
-// (static imports hoist above dotenv.config in ESM).
+// (static imports hoist above loadDatabaseEnv() in ESM).
 const { prisma, UserRole } = await import('@nextcalc/database');
 
 // pnpm forwards a literal `--` separator to the script — ignore it.

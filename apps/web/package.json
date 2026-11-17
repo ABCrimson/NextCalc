@@ -23,9 +23,6 @@
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "typecheck": "next typegen && tsc --noEmit",
-    "db:test": "tsx scripts/test-database-connection.ts",
-    "db:setup": "tsx scripts/setup-database.ts",
-    "db:seed": "pnpm --filter @nextcalc/database db:seed",
     "icons:levels": "tsx scripts/generate-level-icons.ts",
     "icons:favicons": "tsx scripts/generate-favicons.ts"
   },

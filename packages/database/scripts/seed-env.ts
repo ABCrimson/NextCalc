@@ -4,22 +4,12 @@
  * `@nextcalc/database` builds its Prisma client when the module is first
  * evaluated and falls back to a mock client when DATABASE_URL is unset. ESM
  * hoists static imports above any statement, so a script that calls
- * `dotenv.config()` and statically imports the client gets the mock. The seeds
+ * `loadDatabaseEnv()` and statically imports the client gets the mock. The seeds
  * therefore call `openSeedDatabase()`, which loads the env files first and only
  * then imports the client dynamically.
  */
 
-import path from 'node:path';
-import dotenv from 'dotenv';
-
-const repoRoot = path.join(import.meta.dirname, '..', '..', '..');
-
-/** Env files the seeds read, in the order prisma.config.ts reads them (first value wins per variable). */
-export const SEED_ENV_FILES: readonly string[] = [
-  path.join(repoRoot, 'apps', 'web', '.env.local'),
-  path.join(repoRoot, '.env'),
-  path.join(repoRoot, 'packages', 'database', '.env'),
-];
+import { DATABASE_ENV_FILES, loadDatabaseEnv } from './env';
 
 /** CLI flag that lets a seed with `requireLocalHost` write to a non-local database. */
 export const ALLOW_REMOTE_FLAG = '--allow-remote-database';
@@ -46,7 +36,7 @@ export function isLocalDatabaseUrl(connectionString: string | undefined): boolea
 }
 
 export interface OpenSeedDatabaseOptions {
-  /** Env files to load before the client is created. Defaults to {@link SEED_ENV_FILES}. */
+  /** Env files to load before the client is created. Defaults to {@link DATABASE_ENV_FILES}. */
   envFiles?: readonly string[];
   /** Refuse to return a client unless DATABASE_URL points at a local host. */
   requireLocalHost?: boolean;
@@ -60,8 +50,8 @@ export interface OpenSeedDatabaseOptions {
 export async function openSeedDatabase(
   options: OpenSeedDatabaseOptions = {},
 ): Promise<typeof import('@nextcalc/database')> {
-  const { envFiles = SEED_ENV_FILES, requireLocalHost = false } = options;
-  dotenv.config({ path: [...envFiles], quiet: true });
+  const { envFiles = DATABASE_ENV_FILES, requireLocalHost = false } = options;
+  loadDatabaseEnv(envFiles);
 
   const connectionString = process.env['DATABASE_URL'];
   if (!connectionString) {

@@ -17,9 +17,9 @@
  * so cannot reach a plain local Postgres; to seed a Neon development branch,
  * pass --allow-remote-database. Never pass it for the production database.
  *
- * Usage (from packages/database):
- *   pnpm db:seed:samples
- *   pnpm db:seed:samples -- --allow-remote-database   # Neon development branch
+ * Usage:
+ *   pnpm --filter @nextcalc/database db:seed:samples
+ *   pnpm --filter @nextcalc/database db:seed:samples -- --allow-remote-database   # Neon development branch
  */
 
 import type { WorksheetCell } from '@nextcalc/contracts';

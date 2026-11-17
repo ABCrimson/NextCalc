@@ -10,13 +10,17 @@
  * 5. Optionally seed initial data
  *
  * Usage:
- *   pnpm db:setup
+ *   pnpm --filter @nextcalc/database db:setup
  */
 
-import './load-env';
 import { execSync } from 'node:child_process';
 import { stdin as input, stdout as output } from 'node:process';
 import { createInterface } from 'node:readline/promises';
+import { loadDatabaseEnv } from './env';
+
+// This script never imports the Prisma client, only reads DATABASE_URL below and shells
+// out to pnpm, so loading the env in the module body is early enough.
+loadDatabaseEnv();
 
 const rl = createInterface({ input, output });
 
@@ -87,7 +91,10 @@ async function setupDatabase() {
   // Step 2: Test connection
   const continueTest = await question('Step 2: Test database connection? (Y/n): ');
   if (continueTest.toLowerCase() !== 'n') {
-    const success = executeCommand('pnpm db:test', 'Testing database connection');
+    const success = executeCommand(
+      'pnpm --filter @nextcalc/database db:check',
+      'Testing database connection',
+    );
 
     if (!success) {
       console.log('\n❌ Connection test failed. Please fix the connection issues first.');
@@ -165,7 +172,7 @@ async function setupDatabase() {
   console.log('Step 6: Verify setup');
   console.log(`${'='.repeat(60)}\n`);
 
-  executeCommand('pnpm db:test', 'Running final verification');
+  executeCommand('pnpm --filter @nextcalc/database db:check', 'Running final verification');
 
   // Summary
   console.log('\n' + '╔═══════════════════════════════════════════════════════════╗');
@@ -179,7 +186,7 @@ async function setupDatabase() {
   console.log('');
   console.log('Database tools:');
   console.log('- View data: pnpm --filter @nextcalc/database db:studio');
-  console.log('- Test connection: pnpm db:test');
+  console.log('- Test connection: pnpm --filter @nextcalc/database db:check');
   console.log('');
 
   rl.close();

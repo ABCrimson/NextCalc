@@ -12,7 +12,7 @@
  * achievements and theorems are matched on their names, so re-running the
  * script updates the seeded rows to this file's content instead of failing.
  *
- * Run with: pnpm db:seed
+ * Run with: pnpm --filter @nextcalc/database db:seed
  */
 
 import type {
@@ -22,7 +22,7 @@ import type {
   Difficulty,
   ProgrammingLanguage,
 } from '@nextcalc/database';
-import { openSeedDatabase } from '../scripts/seed-env';
+import { openSeedDatabase } from './seed-env';
 
 const { prisma } = await openSeedDatabase();
 

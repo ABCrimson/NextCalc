@@ -149,7 +149,7 @@ curl https://ratelimit.nextcalc.io/health
 Full step-by-step account creation, connection-string configuration, and OAuth setup live in [docs/SETUP.md](./SETUP.md) -- follow that guide first. The production-specific differences are:
 
 - Use the **pooled connection string** (`?sslmode=require&pgbouncer=true`) for `DATABASE_URL` in Vercel, and a non-pooled `DIRECT_DATABASE_URL` for migrations.
-- Apply schema changes with `pnpm --filter @nextcalc/database db:migrate:deploy` (not `db:push`, which is dev-only) once the project is live.
+- Apply schema changes with `pnpm --filter @nextcalc/database db:migrate:deploy` (not `db:push`, which is for throwaway local databases) once the project is live. A database that already has the schema is baselined once by the owner with `pnpm --filter @nextcalc/database exec prisma migrate resolve --applied 0_init` before its first `db:migrate:deploy`; see [Migrations](../packages/database/README.md#migrations).
 - Verify with `pnpm --filter @nextcalc/database db:studio` against the production `DATABASE_URL`.
 
 ---

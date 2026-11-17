@@ -53,8 +53,10 @@ See [docs/SETUP.md](./docs/SETUP.md) for step-by-step database and OAuth configu
 
 ```bash
 pnpm --filter @nextcalc/database db:generate
-pnpm --filter @nextcalc/database db:push
+pnpm --filter @nextcalc/database db:migrate:deploy   # a new, empty database; see below for an existing one
 ```
+
+A database that already has the schema (created with `db:push`) is baselined once with `prisma migrate resolve --applied 0_init`; see [Migrations](./packages/database/README.md#migrations).
 
 ## Commands
 
@@ -126,10 +128,15 @@ pnpm typecheck                     # turbo run typecheck
 
 ```bash
 pnpm --filter @nextcalc/database db:generate   # Generate Prisma client
-pnpm --filter @nextcalc/database db:push       # Push schema to database
-pnpm --filter @nextcalc/database db:migrate    # Run migrations (dev)
-pnpm --filter @nextcalc/database db:studio     # Open Prisma Studio (port 5555)
-pnpm --filter @nextcalc/database db:seed       # Seed sample data
+pnpm --filter @nextcalc/database db:push                # Push schema to a throwaway local database (prototyping)
+pnpm --filter @nextcalc/database db:migrate             # Create + apply a migration (dev)
+pnpm --filter @nextcalc/database db:migrate:deploy      # Apply the committed migrations
+pnpm --filter @nextcalc/database db:studio              # Open Prisma Studio (port 5555)
+pnpm --filter @nextcalc/database db:setup               # Interactive database setup
+pnpm --filter @nextcalc/database db:check               # Test the database connection
+pnpm --filter @nextcalc/database db:seed                # Seed the learning content
+pnpm --filter @nextcalc/database db:seed:samples        # Seed sample users and worksheets (local host)
+pnpm --filter @nextcalc/database db:promote-admin <email>   # Promote a user to ADMIN
 ```
 
 ### GraphQL Codegen

@@ -84,12 +84,11 @@ Pull requests run typecheck, test and build only for the packages their changes 
 ## Database
 
 ```bash
-# Push schema changes to production
-pnpm --filter @nextcalc/database db:push
-
-# Run migrations
+# Apply the committed migrations (never db:push against production)
 pnpm --filter @nextcalc/database db:migrate:deploy
 ```
+
+A database that already has the schema is baselined once by the owner with `pnpm --filter @nextcalc/database exec prisma migrate resolve --applied 0_init` before its first `db:migrate:deploy`; see [Migrations](../../packages/database/README.md#migrations).
 
 ---
 

@@ -57,8 +57,8 @@ Authentication is not configured here: the web app decodes the Auth.js session a
 # Generate Prisma Client
 pnpm --filter @nextcalc/database db:generate
 
-# Push schema to database
-pnpm --filter @nextcalc/database db:push
+# Apply the migrations (a new, empty database; see packages/database/README.md#migrations for an existing one)
+pnpm --filter @nextcalc/database db:migrate:deploy
 
 # Seed database with sample data (optional)
 pnpm --filter @nextcalc/database db:seed
@@ -309,8 +309,8 @@ pnpm test:watch
 # View database in browser
 pnpm --filter @nextcalc/database db:studio
 
-# Push schema changes
-pnpm --filter @nextcalc/database db:push
+# Apply schema changes (new migrations come from db:migrate on a local database)
+pnpm --filter @nextcalc/database db:migrate:deploy
 
 # Generate Prisma client after schema changes
 pnpm --filter @nextcalc/database db:generate
@@ -383,7 +383,8 @@ pnpm --filter @nextcalc/database exec prisma db push --force-reset
 # Deploy to production
 vercel --prod
 
-# Run database migrations
+# Apply the committed migrations (a database that already has the schema is baselined once by the owner:
+# see packages/database/README.md#migrations)
 vercel env pull .env.production
 pnpm --filter @nextcalc/database db:migrate:deploy
 ```

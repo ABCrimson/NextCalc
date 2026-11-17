@@ -116,7 +116,7 @@ GPU-accelerated mathematical visualization engine.
 Shared Prisma database package (Prisma 8 dev line).
 
 - **Schema:** `packages/database/prisma/schema.prisma` (single source of truth)
-- **Config:** `packages/database/prisma.config.ts` (loads env from `apps/web/.env.local` via dotenv)
+- **Config:** `packages/database/prisma.config.ts` (loads env through `scripts/env.ts`: `process.loadEnvFile` on `apps/web/.env.local`, then the root `.env`, then `packages/database/.env`; the first value wins)
 - **Client:** `packages/database/src/client.ts` (Neon serverless adapter singleton)
 - **Generated:** `packages/database/src/generated/prisma/` (gitignored, regenerated on postinstall)
 
@@ -282,7 +282,7 @@ Key differences (introduced in Prisma 7, still current on the Prisma 8 dev line)
 
 - **Adapter configuration**: `PrismaNeon` takes a `{ connectionString }` config object, **not** a `Pool` instance. The adapter creates its own Pool internally. Passing a Pool directly causes "No database host or connection string" errors.
 - **Generated client output**: The `output` path in `schema.prisma` must be explicit (`packages/database/src/generated/prisma/`). The generated directory is gitignored and regenerated on `postinstall`.
-- **Config file location**: `prisma.config.ts` lives at the package root (`packages/database/prisma.config.ts`), not inside the `prisma/` subfolder. It loads environment variables from `apps/web/.env.local` via dotenv.
+- **Config file location**: `prisma.config.ts` lives at the package root (`packages/database/prisma.config.ts`), not inside the `prisma/` subfolder. It loads environment variables through `scripts/env.ts` (`process.loadEnvFile` on `apps/web/.env.local`, then the root `.env`, then `packages/database/.env`; the first value wins).
 - **Generator name**: Use `prisma-client` (not `prisma-client-js`).
 - **Re-exports**: When re-exporting from the generated client, you must also `export * from './generated/prisma/models'` to allow TypeScript declaration emit in consuming packages.
 

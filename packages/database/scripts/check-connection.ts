@@ -5,11 +5,15 @@
  * Run this after configuring your DATABASE_URL in .env.local
  *
  * Usage:
- *   pnpm db:test
+ *   pnpm --filter @nextcalc/database db:check
  */
 
-import './load-env';
-import { checkDatabaseConnection, disconnectDatabase, prisma } from '@nextcalc/database';
+import { loadDatabaseEnv } from './env';
+
+// The client reads DATABASE_URL when its module is first evaluated, and ESM hoists static
+// imports, so the env is loaded first and the client imported after it.
+loadDatabaseEnv();
+const { checkDatabaseConnection, disconnectDatabase, prisma } = await import('../src/index');
 
 async function testConnection() {
   console.log('Testing Neon Database Connection...\n');
@@ -42,8 +46,8 @@ async function testConnection() {
     `) as { tablename: string }[];
 
     if (tables.length === 0) {
-      console.log('No tables found. Run migrations:');
-      console.log('   pnpm --filter @nextcalc/database db:push');
+      console.log('No tables found. Apply the migrations:');
+      console.log('   pnpm --filter @nextcalc/database db:migrate:deploy');
       console.log('');
     } else {
       console.log(`Found ${tables.length} tables:`);

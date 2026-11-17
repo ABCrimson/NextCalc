@@ -90,7 +90,7 @@ pnpm test:e2e               # Playwright end-to-end tests
 pnpm test:e2e:ui             # Playwright UI mode
 pnpm typecheck                # next typegen, then tsc --noEmit against tsconfig.json
 # Lint and format run from the repo root: pnpm check, pnpm format
-pnpm db:seed                     # Seed the database (delegates to @nextcalc/database)
+pnpm --filter @nextcalc/database db:seed   # Seed the database (a script of @nextcalc/database)
 ```
 
 See [DEVELOPMENT.md](../../DEVELOPMENT.md) at the repo root for the full monorepo command set, environment setup, and code conventions.
