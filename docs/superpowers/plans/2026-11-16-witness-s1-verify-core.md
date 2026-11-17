@@ -5439,7 +5439,7 @@ Params always `{ roots: N, claims: R }` (`{ roots: 0, claims: R }` when skipped 
 2. For each neighbour pair (a, b) of clean values with strictly opposite signs and no real claim in [a − h(a), b + h(b)]: it is certified when abs(F(a)) > 1e3·resScale(a) and abs(F(b)) > 1e3·resScale(b) (the residual scale, never the pass tolerance: controller ruling 21), F is certified continuous on the cell [a, b] by Task 9's continuity certificate `continuousOver(ctx, a, b)`, called once per candidate cell (one post-order `evalIntervalNodes` pass, O(n) interval operations per cell, controller ruling 40: up to 2000 cells, so a per-node `evalInterval` walk would be unbounded in practice) (controller ruling 34: F calls none of `DISCONTINUOUS_FUNCTIONS` (`floor`, `ceil`, `round`, `factorial`, `nCr`, `nPr`) and has no `%`, and every node's enclosure with the variable bound to [a, b] is finite and not NaN; a finite whole-F cell enclosure is not enough, since `atan(1/(x-1)) + 2*(x-1)` is bounded across its jump at 1 and has no root), and the point enclosures at a and at b exclude 0 with opposite signs. The first certified pair fails with witness `bracket` `{ variable, lo: a, hi: b, fLo: formatNumber(F(a)), fHi: formatNumber(F(b)) }`, params add `a`, `b`. Neighbour pairs are adjacent clean grid points (D3). An uncertified pair marks the scan inconclusive (D2, controller ruling 49: 3.6.1's pole exemption, abs F rising toward the gap, could only change the outcome for a polynomial, the one F that can pass, and a polynomial has no pole).
 Rules 2a, 3 and the pass concern polynomial F only (controller ruling 49): for F not polynomial (`ctx.poly === null`) the scan returns skipped `inconclusive` after rule 2. A polynomial also returns skipped `inconclusive` there unless every one of the 2001 values is clean (controller ruling 47: `10^12*(x-1.9)^2*(x^23 - 0.5^23) = 0` claimed {0.5} hides its double root 1.9 where abs F > 1e12, with 401 clean samples) and the window contains its Cauchy window [−B, B] (D4).
 2a. A clean grid point xᵢ with abs(F(xᵢ)) ≤ resScale(xᵢ) (spec-delta 25 writes 1e-9·max(1, T(xᵢ)); they agree unless `options.tolerance` is set; an inconclusive trigger keeps the floor, controller ruling 21) and no real claim within Δ + h(xᵢ) of it (Δ = (hi − lo)/2000, the grid step) marks the scan inconclusive; it never fails. (A zero that lands exactly on a grid point gives no strictly opposite pair for rule 2 and, when F changes sign across it, no minimum without a sign change for rule 3: for `x^25 - x = 0` on [−2, 2] the point x₅₀₀ is exactly −1 with F = 0, and without this rule the scan would pass with −1 unclaimed.)
-3. The candidates are `scanMinima(values, clean)`: each maximal run [from, to] of clean grid values with equal abs F whose clean neighbours x_(from−1) and x_(to+1) both have larger abs F and do not change sign (a single point is "abs F(xᵢ) ≤ both clean neighbours"; a plateau of float ties, as abs F = 1 around 0 for `x^25 - 1`, is one candidate, and a run falling on one side is none). More than `MAX_SCAN_MINIMA` = 62 candidates marks the scan inconclusive (controller ruling 49: 2001 grid values plus 32 golden-section evaluations per candidate stay within the 4001 interpreter evaluations of 3.7). Otherwise refine abs F by 30 golden-section steps on [x_(from−1), x_(to+1)]; if the minimum is ≤ 1e-9·max(1, T(x*)) (the residual scale) and no real claim lies within 1e-6·max(1, abs(x*)), mark the scan inconclusive (3.6.1 (b)).
+3. The candidates are `scanMinima(values, clean)`: each maximal run [from, to] of clean grid values with equal abs F whose clean neighbours x_(from−1) and x_(to+1) both have larger abs F and do not change sign (a single point is "abs F(xᵢ) ≤ both clean neighbours"; a plateau of float ties, as abs F = 1 around 0 for `x^25 - 1`, is one candidate, and a run falling on one side is none). More than `MAX_SCAN_MINIMA` = 62 candidates marks the scan inconclusive (controller ruling 49: 2001 grid values plus 32 golden-section evaluations per candidate stay within the 4001 interpreter evaluations of 3.7). Otherwise refine abs F by 30 golden-section steps on [x_(from−1), x_(to+1)]; if the minimum is ≤ 1e-9·max(1, T(x*)) (the residual scale), mark the scan inconclusive (3.6.1 (b)), whether or not a claim lies near x* (controller ruling 51). Rule 3 is a numeric search, not a certificate: one refined minimum per candidate span can miss a second dip in the same span.
 4. If marked: skipped `inconclusive`. (F not polynomial, `ctx.poly === null` whatever `ctx.polyReason` — `too-large` only names why the polynomial was not built, and `x^(2^-70)` reads `too-large` without being a polynomial, so a decision "F is a polynomial" never reads `polyReason` — was already skipped `inconclusive` above: 3.6.1 (c), "can fail but never pass".) Else pass. Params `{ samples: cleanCount, lo, hi }`; the outcome's `samples` is the clean count.
 
 **Multiplicity and `certifiedRoots`** (3.6.1). Present when the claim is a `set` and `ctx.dense` is non-null, one entry per distinct real claim in claim order, `value` the first claim of the group (so `[]`, never undefined, for such a set with no real claim). When `roots.exactIsolation` passed for the claim's group and the receipt verdict is `proved`: `decimal` = `certifiedDecimal(bracket.lo, bracket.hi)`; otherwise `decimal` is null (3.6.1: "A root whose `decimal` is null (its receipt is not Proved) is shown as the claim gives it"; Task 1's doc comment on `decimal` states the same rule). Compute `certifiedRoots` after `combineVerdict`, since the decimal needs the verdict. The multiplicity rule needs only the step-5 bracket: when `roots.exactIsolation` passed, the certified multiplicity = 1 + the number of i ≥ 1 for which gᵢ = `polyGcd(gᵢ₋₁, denseDerivative(gᵢ₋₁), STURM_MAX_BITS)` (g₀ = dense, stopping when degree < 1) has a root in the bracket (`countRealRoots(sturmSequence(gᵢ, STURM_MAX_BITS), lo, hi) >= 1`; a null from either call makes `multiplicity` null); `multiplicity` = the claim's own multiplicity when it equals the certified value, else null. When step 5 did not pass: `decimal` and `multiplicity` are null.
@@ -5808,9 +5808,33 @@ describe('verifyRoots: Task 10 fix round 1 (controller rulings 45 to 49)', () =>
 
   Row changes of fix round 1 (the 58-row table of the first round, re-run): one row changes, and its verdict does not: `x^3 - 3x^2 + 2x = 0` {0, 1.001, 2} complete keeps `refuted` (exactIsolation fails), and its `roots.sturmCount` goes from pass to skipped `inconclusive` (1.001 has no bracket). Every spec 3.6.1 Expected row is unchanged; `x^2 + 1` {±i}, `x^3 + x` {0, ±i} and the complex `solve()` outputs keep their `roots.sturmCount` pass.
 
+  Fix round 2 (2026-11-17, re-review of 9c480d8; controller ruling 51). Step 7 rule 3 loses its claim exemption: two roots between the same two grid points share one candidate span, and the one refined minimum could land on the claimed root while the other root was missing (`(x - 0.3001)*(x - 0.3004)*(x^24 + 0.5) = 0` {0.3001} complete read checked). Accepted cost: a claimed root of a polynomial that reaches step 7 without a grid sign change reads unverified. One test (appended to `roots.test.ts` as its own block):
+
+```ts
+describe('verifyRoots: Task 10 fix round 2 (controller ruling 51)', () => {
+  it('never exempts a near-zero scan minimum because a claim lies beside it (ruling 51)', () => {
+    // 0.3001 and 0.3004 fall between the same two grid points: no sign change, one minimum span.
+    for (const roots of [[0.3001], [0.3004]]) {
+      const r = verifyRoots(
+        '(x - 0.3001)*(x - 0.3004)*(x^24 + 0.5) = 0',
+        'x',
+        set(roots, true),
+        OPTS,
+      );
+      expect([roots, reason(r, 'roots.signScan')]).toEqual([roots, 'inconclusive']);
+      expect([roots, r.verdict]).not.toEqual([roots, 'checked']);
+    }
+    // The root 1 of x^25 - 1 sits on a grid sign change; its plateau minimum is 1: still checked.
+    expect(verifyRoots('x^25 - 1 = 0', 'x', set([1], true), OPTS).verdict).toBe('checked');
+  });
+});
+```
+
+  Row changes of fix round 2: none in the 58-row table, the fix-round-1 rows, any spec 3.6.1 Expected row or any S1 row of 2.1. The reviewer's repros change from checked to unverified: {0.3001}, {0.3001, 0.3004}, {0.3002}, {0.3002, 0.3003}, {0.7008}, {0.7001, 0.7008}, {−0.2496} and {−0.25, −0.2496} of the four two-root products, and the `(−1e-8 + c·(x(x − 0.001953125))^2)·(x^22 + 0.5)` claims of its four roots (indexed in ascending order) {0, 1, 3}, {0, 2, 3} and {0, 1, 2, 3}, for both probed c.
+
 - [ ] **Step 4: Verify and commit.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/roots.test.ts`
-  Expected: PASS (exit 0), `Tests  55 passed (55)` (26 from Task 9, 22 here, 7 from fix round 1); the whole `verify/` directory (`src/verify`) shows 8 files and 225 tests.
+  Expected: PASS (exit 0), `Tests  56 passed (56)` (26 from Task 9, 22 here, 7 from fix round 1, 1 from fix round 2); the whole `verify/` directory (`src/verify`) shows 8 files and 226 tests.
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b`
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome format --write packages/math-engine/src/verify/roots.ts packages/math-engine/src/verify/roots.test.ts`, then `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
@@ -8295,7 +8319,7 @@ Re-filled on 2026-11-17 for the revised plan (slices p1 to p6 after the wave C a
 |---|---|
 | 0.3 moving tree | Global Constraint 1; every task re-reads its files |
 | 6.1 acceptance 1: `verifyRoots` resolves from `apps/web` | 1 (source `exports` entry), 14 Step 4 (web typecheck; no engine build exists), 15 (glyph-coverage imports it at run time) |
-| 6.1 acceptance 2: every 3.6.1 row; the 2026-11-16 solver double and triple roots proved with 1.000000, 1.000000, −5.00; S1 rows of 2.1 | 9, 10 (`roots.test.ts`, 55 tests), 11 (`S1_FIXTURE_CALLS`, 29 calls) |
+| 6.1 acceptance 2: every 3.6.1 row; the 2026-11-16 solver double and triple roots proved with 1.000000, 1.000000, −5.00; S1 rows of 2.1 | 9, 10 (`roots.test.ts`, 56 tests), 11 (`S1_FIXTURE_CALLS`, 29 calls) |
 | 6.1 acceptance 3: `MUST_REFUTE` rows refuted, witnesses reproduce | 11 |
 | 6.1 acceptance 4: corpus guard | 13 |
 | 6.1 acceptance 5: import fence fails on a forbidden import, demonstrated | 12 (Step 6) |
