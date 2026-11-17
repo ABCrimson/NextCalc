@@ -1567,7 +1567,7 @@ export const INTERP_CONSTANTS: ReadonlyMap<string, number>; // pi, π, e, tau, �
 export function containsFunction(ast: ExpressionNode, names: ReadonlySet<string>): boolean; // additive helper
 ```
 
-Semantics (3.8, quoted): constants `pi`, `π`, `e`, `tau`, `τ`, `phi`, `φ`; binary `+ − * / ^ %`; unary `−` and `+`; every name in `MathFunction` except `Si`, `Ci` and `li` (NaN), which now includes the two-argument `nCr` and `nPr` (added by the fix wave, `parser/parser.ts` `FUNCTION_ARITY`). With `angleUnit: 'deg'` the arguments of `sin`, `cos`, `tan`, `sec`, `csc`, `cot` are reduced exactly modulo 360 (exact values at multiples of 90°, NaN at poles such as tan(90°), never a huge finite number) and the results of `asin`, `acos`, `atan`, `asec`, `acsc`, `acot` by 180/π; `sinh`, `cosh`, `tanh` are unaffected. `x^y` with x < 0 and non-integer y is NaN. Pinned conventions: `acot(x)` is π/2 − atan(x); `round` is `Math.round`; `%` is floored modulo (me-core-12 has landed: `parser/evaluator.ts:155-161`); `log(x, b)` is ln x / ln b (the parser already rewrites a typed `log(x, b)` to `ln(x)/ln(b)`, `parser/parser.ts` `convertFunctionNode`, so only a hand-built AST reaches the two-argument case); `factorial` only for integers 0..170, from the exact BigInt product rounded once; `nCr(n, r)` and `nPr(n, r)` only for integers 0 ≤ r ≤ n (the engine's domain, `parser/evaluator.ts` `combinatoric`), exact in BigInt and rounded once, Infinity past the double range; `cot` is 1/tan (the engine and mathjs both compute it so; cos/sin differs in the last ulp, which the oracle amplifies through ill-conditioned compositions); `erf` from the series of Abramowitz and Stegun 7.1.6, within 2e-15 relative on (0, 6) (measured maximum 2.0e-15 (1.995e-15 at x = 4.816, measured against a 64-140 digit reference on 2026-11-17)), which meets spec 3.8's requirement as the controller's ruling restates it ("2e-15 relative", spec-delta entry 24; the spec's earlier 1e-15 was short of what the series reaches); the test bound is 2e-15, and Task 6 widens erf enclosures by 1e-14, which still encloses the true value. A variable binding shadows a constant of the same name, as in the engine. A symbol is looked up with `Object.hasOwn`, so `constructor` is an unknown symbol. A non-finite operand or argument never yields a finite result (ruling 10): `1/(1+1/x)` at 0 is NaN, not 0; a non-finite result still propagates. `evalDual` follows the same rule, and a zero inner derivative gives a zero derivative (`sqrt(0) + x` has derivative 1). The mathjs oracle skips a case where evalReal is NaN, mathjs is finite and a proper subtree is non-finite (mathjs lets 1/Infinity be 0).
+Semantics (3.8, quoted): constants `pi`, `π`, `e`, `tau`, `τ`, `phi`, `φ`; binary `+ − * / ^ %`; unary `−` and `+`; every name in `MathFunction` except `Si`, `Ci` and `li` (NaN), which now includes the two-argument `nCr` and `nPr` (added by the fix wave, `parser/parser.ts` `FUNCTION_ARITY`). With `angleUnit: 'deg'` the arguments of `sin`, `cos`, `tan`, `sec`, `csc`, `cot` are reduced exactly modulo 360 (exact values at multiples of 90°, NaN at poles such as tan(90°), never a huge finite number) and the results of `asin`, `acos`, `atan`, `asec`, `acsc`, `acot` by 180/π; `sinh`, `cosh`, `tanh` are unaffected. `x^y` with x < 0 and non-integer y is NaN. Pinned conventions: `acot(x)` is π/2 − atan(x); `round` is `Math.round`; `%` is floored modulo (me-core-12 has landed: `parser/evaluator.ts:155-161`); `log(x, b)` is ln x / ln b (the parser already rewrites a typed `log(x, b)` to `ln(x)/ln(b)`, `parser/parser.ts` `convertFunctionNode`, so only a hand-built AST reaches the two-argument case); `factorial` only for integers 0..170, from the exact BigInt product rounded once; `nCr(n, r)` and `nPr(n, r)` only for integers 0 ≤ r ≤ n (the engine's domain, `parser/evaluator.ts` `combinatoric`), exact in BigInt and rounded once, Infinity past the double range; `cot` is 1/tan (the engine and mathjs both compute it so; cos/sin differs in the last ulp, which the oracle amplifies through ill-conditioned compositions); `erf` from the series of Abramowitz and Stegun 7.1.6, within 2e-15 relative on (0, 6) (measured maximum 2.0e-15 (1.995e-15 at x = 4.816, measured against a 64-140 digit reference on 2026-11-17)), which meets spec 3.8's requirement as the controller's ruling restates it ("2e-15 relative", spec-delta entry 24; the spec's earlier 1e-15 was short of what the series reaches); the test bound is 2e-15, and Task 6 widens erf enclosures by 1e-14, which still encloses the true value. A variable binding shadows a constant of the same name, as in the engine. A symbol is looked up with `Object.hasOwn`, so `constructor` is an unknown symbol. A non-finite operand or argument never yields a finite result (ruling 10): `1/(1+1/x)` at 0 is NaN, not 0; a non-finite result still propagates. `evalDual` follows the same rule, and a NaN derivative stays NaN through a zero inner derivative (ruling 11: `sqrt(x^2)` at 0 has derivative NaN; a 0 there would be a wrong value, a NaN is fail-safe). The mathjs oracle skips a case where evalReal is NaN, mathjs is finite and a proper subtree is non-finite (mathjs lets 1/Infinity be 0).
 
 `evalDual` for u^v (3.8): if v's derivative part is 0 and v.v is an integer, d = v·u^(v−1)·u′ for any sign of u (d = 0 when v.v = 0); if v's derivative part is 0 and v.v is not an integer, the same formula for u > 0 and NaN otherwise; if v depends on `wrt`, d = u^v·(v′·ln u + v·u′/u) for u > 0 and NaN otherwise.
 
@@ -1811,10 +1811,10 @@ describe('evalDual (3.8)', () => {
     expect(evalDual(parse('x^x'), rad({ x: -1 }), 'x').d).toBeNaN();
   });
 
-  it('gives a constant subtree a zero derivative, not NaN', () => {
-    expect(evalDual(parse('sqrt(0) + x'), rad({ x: 2 }), 'x').d).toBe(1);
-    expect(evalDual(parse('asin(1) * x'), rad({ x: 2 }), 'x').d).toBe(Math.PI / 2);
-    expect(evalDual(parse('0^0.5 + x'), rad({ x: 2 }), 'x').d).toBe(1);
+  it('keeps a NaN derivative through a zero inner derivative (ruling 11, fail-safe)', () => {
+    // sqrt(x^2) = abs(x) is not differentiable at 0: a derivative of 0 there would be a wrong value.
+    expect(Number.isNaN(evalDual(parse('sqrt(x^2)'), rad({ x: 0 }), 'x').d)).toBe(true);
+    expect(Number.isNaN(evalDual(parse('sqrt(0) + x'), rad({ x: 2 }), 'x').d)).toBe(true);
   });
 
   it('matches the centred difference on every differentiable row', () => {
@@ -2185,7 +2185,6 @@ export function evalReal(ast: ExpressionNode, ctx: InterpContext): number {
 
 function powDual(u: Dual, w: Dual): Dual {
   const v = u.v ** w.v;
-  if (u.d === 0 && w.d === 0) return { v, d: 0 };
   if (w.d === 0) {
     if (Number.isInteger(w.v)) return { v, d: w.v === 0 ? 0 : w.v * u.v ** (w.v - 1) * u.d };
     return { v, d: u.v > 0 ? w.v * u.v ** (w.v - 1) * u.d : Number.NaN };
@@ -2194,14 +2193,6 @@ function powDual(u: Dual, w: Dual): Dual {
 }
 
 const NAN_DUAL: Dual = { v: Number.NaN, d: Number.NaN };
-
-/**
- * A unary chain rule: d = factor * a.d. A zero inner derivative gives a zero derivative even where
- * the factor is NaN or infinite (sqrt(0) + x has derivative 1, not NaN).
- */
-function chain(v: number, factor: number, inner: number): Dual {
-  return { v, d: inner === 0 ? 0 : factor * inner };
-}
 
 /** An angle-input function in degrees: exact reduction, NaN value and derivative at a pole. */
 function degTrigDual(fn: string, a: Dual): Dual {
@@ -2232,7 +2223,7 @@ function degTrigDual(fn: string, a: Dual): Dual {
     default:
       return NAN_DUAL;
   }
-  return chain(v, factor, (a.d * Math.PI) / 180);
+  return { v, d: factor * ((a.d * Math.PI) / 180) };
 }
 
 function applyDual(fn: string, args: readonly Dual[], unit: AngleUnit): Dual {
@@ -2243,75 +2234,77 @@ function applyDual(fn: string, args: readonly Dual[], unit: AngleUnit): Dual {
   const t = a.v;
   switch (fn) {
     case 'sin':
-      return chain(Math.sin(t), Math.cos(t), a.d);
+      return { v: Math.sin(t), d: Math.cos(t) * a.d };
     case 'cos':
-      return chain(Math.cos(t), -Math.sin(t), a.d);
+      return { v: Math.cos(t), d: -Math.sin(t) * a.d };
     case 'tan': {
       const v = Math.tan(t);
-      return chain(v, 1 + v * v, a.d);
+      return { v, d: (1 + v * v) * a.d };
     }
     case 'sec': {
       const c = Math.cos(t);
-      return chain(1 / c, Math.sin(t) / (c * c), a.d);
+      return { v: 1 / c, d: (Math.sin(t) / (c * c)) * a.d };
     }
     case 'csc': {
       const s = Math.sin(t);
-      return chain(1 / s, -Math.cos(t) / (s * s), a.d);
+      return { v: 1 / s, d: (-Math.cos(t) / (s * s)) * a.d };
     }
     case 'cot': {
       const s = Math.sin(t);
-      return chain(1 / Math.tan(t), -1 / (s * s), a.d);
+      return { v: 1 / Math.tan(t), d: (-1 / (s * s)) * a.d };
     }
     case 'asin':
-      return chain(Math.asin(a.v) * out, out / Math.sqrt(1 - a.v * a.v), a.d);
+      return { v: Math.asin(a.v) * out, d: (out * a.d) / Math.sqrt(1 - a.v * a.v) };
     case 'acos':
-      return chain(Math.acos(a.v) * out, -out / Math.sqrt(1 - a.v * a.v), a.d);
+      return { v: Math.acos(a.v) * out, d: (-out * a.d) / Math.sqrt(1 - a.v * a.v) };
     case 'atan':
-      return chain(Math.atan(a.v) * out, out / (1 + a.v * a.v), a.d);
+      return { v: Math.atan(a.v) * out, d: (out * a.d) / (1 + a.v * a.v) };
     case 'asec':
-      return chain(Math.acos(1 / a.v) * out, out / (Math.abs(a.v) * Math.sqrt(a.v * a.v - 1)), a.d);
+      return {
+        v: Math.acos(1 / a.v) * out,
+        d: (out * a.d) / (Math.abs(a.v) * Math.sqrt(a.v * a.v - 1)),
+      };
     case 'acsc':
-      return chain(
-        Math.asin(1 / a.v) * out,
-        -out / (Math.abs(a.v) * Math.sqrt(a.v * a.v - 1)),
-        a.d,
-      );
+      return {
+        v: Math.asin(1 / a.v) * out,
+        d: (-out * a.d) / (Math.abs(a.v) * Math.sqrt(a.v * a.v - 1)),
+      };
     case 'acot':
-      return chain((Math.PI / 2 - Math.atan(a.v)) * out, -out / (1 + a.v * a.v), a.d);
+      return { v: (Math.PI / 2 - Math.atan(a.v)) * out, d: (-out * a.d) / (1 + a.v * a.v) };
     case 'sinh':
-      return chain(Math.sinh(a.v), Math.cosh(a.v), a.d);
+      return { v: Math.sinh(a.v), d: Math.cosh(a.v) * a.d };
     case 'cosh':
-      return chain(Math.cosh(a.v), Math.sinh(a.v), a.d);
+      return { v: Math.cosh(a.v), d: Math.sinh(a.v) * a.d };
     case 'tanh': {
       const v = Math.tanh(a.v);
-      return chain(v, 1 - v * v, a.d);
+      return { v, d: (1 - v * v) * a.d };
     }
     case 'sqrt': {
       const v = Math.sqrt(a.v);
-      return chain(v, 1 / (2 * v), a.d);
+      return { v, d: a.d / (2 * v) };
     }
     case 'cbrt': {
       const v = Math.cbrt(a.v);
-      return chain(v, 1 / (3 * v * v), a.d);
+      return { v, d: a.d / (3 * v * v) };
     }
     case 'exp': {
       const v = Math.exp(a.v);
-      return chain(v, v, a.d);
+      return { v, d: v * a.d };
     }
     case 'log':
     case 'ln': {
-      const lnA: Dual = chain(Math.log(a.v), 1 / a.v, a.d);
+      const lnA: Dual = { v: Math.log(a.v), d: a.d / a.v };
       const base = fn === 'log' ? args[1] : undefined;
       if (base === undefined) return lnA;
-      const lnB: Dual = chain(Math.log(base.v), 1 / base.v, base.d);
+      const lnB: Dual = { v: Math.log(base.v), d: base.d / base.v };
       return { v: lnA.v / lnB.v, d: (lnA.d * lnB.v - lnA.v * lnB.d) / (lnB.v * lnB.v) };
     }
     case 'log10':
-      return chain(Math.log10(a.v), 1 / (a.v * Math.LN10), a.d);
+      return { v: Math.log10(a.v), d: a.d / (a.v * Math.LN10) };
     case 'log2':
-      return chain(Math.log2(a.v), 1 / (a.v * Math.LN2), a.d);
+      return { v: Math.log2(a.v), d: a.d / (a.v * Math.LN2) };
     case 'abs':
-      return chain(Math.abs(a.v), Math.sign(a.v), a.d);
+      return { v: Math.abs(a.v), d: Math.sign(a.v) * a.d };
     case 'ceil':
       return { v: Math.ceil(a.v), d: 0 };
     case 'floor':
@@ -2328,7 +2321,7 @@ function applyDual(fn: string, args: readonly Dual[], unit: AngleUnit): Dual {
       return { v: choose(fn, a.v, r.v), d: a.d === 0 && r.d === 0 ? 0 : Number.NaN };
     }
     case 'erf':
-      return chain(erf(a.v), (2 / Math.sqrt(Math.PI)) * Math.exp(-a.v * a.v), a.d);
+      return { v: erf(a.v), d: (2 / Math.sqrt(Math.PI)) * Math.exp(-a.v * a.v) * a.d };
     default:
       return NAN_DUAL;
   }

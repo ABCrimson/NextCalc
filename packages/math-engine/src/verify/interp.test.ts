@@ -235,10 +235,10 @@ describe('evalDual (3.8)', () => {
     expect(evalDual(parse('x^x'), rad({ x: -1 }), 'x').d).toBeNaN();
   });
 
-  it('gives a constant subtree a zero derivative, not NaN', () => {
-    expect(evalDual(parse('sqrt(0) + x'), rad({ x: 2 }), 'x').d).toBe(1);
-    expect(evalDual(parse('asin(1) * x'), rad({ x: 2 }), 'x').d).toBe(Math.PI / 2);
-    expect(evalDual(parse('0^0.5 + x'), rad({ x: 2 }), 'x').d).toBe(1);
+  it('keeps a NaN derivative through a zero inner derivative (ruling 11, fail-safe)', () => {
+    // sqrt(x^2) = abs(x) is not differentiable at 0: a derivative of 0 there would be a wrong value.
+    expect(Number.isNaN(evalDual(parse('sqrt(x^2)'), rad({ x: 0 }), 'x').d)).toBe(true);
+    expect(Number.isNaN(evalDual(parse('sqrt(0) + x'), rad({ x: 2 }), 'x').d)).toBe(true);
   });
 
   it('matches the centred difference on every differentiable row', () => {
