@@ -87,3 +87,41 @@ describe('deriveSeed and the budget clock', () => {
     expect(startBudget(0, () => 0).exhausted()).toBe(true);
   });
 });
+
+describe('hardening (fix round 1)', () => {
+  it('never matches non-finite inputs', () => {
+    expect(approxEqual(Number.POSITIVE_INFINITY, 1, 1e-9, 0)).toBe(false);
+    expect(approxEqual(Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 1e-9, 0)).toBe(false);
+    expect(approxEqual(0, 5, 1e-9, Number.POSITIVE_INFINITY)).toBe(false);
+  });
+
+  it('keeps a variable named __proto__ as an own data property', () => {
+    const points = probePoints(
+      { variables: ['__proto__'], count: 2, window: [0, 1] },
+      's',
+      'roots.substitute',
+    );
+    expect(points).toHaveLength(2);
+    for (const p of points) {
+      expect(Object.hasOwn(p, '__proto__')).toBe(true);
+      expect(typeof Object.getOwnPropertyDescriptor(p, '__proto__')?.value).toBe('number');
+    }
+  });
+
+  it('latches the budget once exhausted', () => {
+    const reads = [100, 110, 101];
+    let i = 0;
+    const clock = startBudget(5, () => reads[i++] ?? 0);
+    expect(clock.exhausted()).toBe(true); // reads 110
+    expect(clock.exhausted()).toBe(true); // reads 101, still latched
+  });
+
+  it('clamps the point count to 4000 (spec 3.7)', () => {
+    const points = probePoints(
+      { variables: ['x'], count: 5000, window: [0, 1] },
+      's',
+      'roots.substitute',
+    );
+    expect(points).toHaveLength(4000);
+  });
+});

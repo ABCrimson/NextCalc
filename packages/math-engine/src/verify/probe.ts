@@ -15,6 +15,12 @@ export interface ProbePlan {
   readonly window: readonly [number, number];
 }
 
+/**
+ * Per-check bound on probe points: spec 3.7 bounds one check at 4001 interpreter evaluations, so a
+ * larger `count` (or Infinity) is clamped instead of looping without end.
+ */
+const MAX_PROBE_POINTS = 4000;
+
 const byCodePoint = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 export function probePoints(
@@ -24,23 +30,29 @@ export function probePoints(
 ): ReadonlyArray<Readonly<Record<string, number>>> {
   const rng = createSeededRandom(`${seed}#${checkId}`);
   const variables = [...plan.variables].sort(byCodePoint);
-  const n = Math.max(0, Math.floor(plan.count));
+  const n = Math.min(MAX_PROBE_POINTS, Math.max(0, Math.floor(plan.count)));
   const tail = Math.min(6, Math.max(1, Math.floor(n / 4)));
   const [lo, hi] = plan.window;
   const points: Array<Readonly<Record<string, number>>> = [];
   for (let i = 0; i < n; i++) {
     const isTail = i >= n - tail;
-    const point: Record<string, number> = {};
+    // Own data properties via fromEntries: assigning `point['__proto__']` would run the setter and drop the variable.
+    const entries: Array<[string, number]> = [];
     for (const v of variables) {
       const u = rng();
-      point[v] = isTail ? 0.1 + u * 2.9 : lo + u * (hi - lo);
+      entries.push([v, isTail ? 0.1 + u * 2.9 : lo + u * (hi - lo)]);
     }
-    points.push(point);
+    points.push(Object.fromEntries(entries));
   }
   return points;
 }
 
+/**
+ * Scaled comparison: abs(a - b) <= tol * max(abs(a), abs(b), scale, Number.MIN_VALUE). Non-finite
+ * inputs never match; a false result is the safe one (C1).
+ */
 export function approxEqual(a: number, b: number, tol: number, scale: number): boolean {
+  if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(scale)) return false;
   const s = Math.max(Math.abs(a), Math.abs(b), scale, Number.MIN_VALUE);
   return Math.abs(a - b) <= tol * s;
 }
@@ -60,8 +72,12 @@ export interface BudgetClock {
 
 export function startBudget(budgetMs: number, now: () => number): BudgetClock {
   const start = now();
+  let spent = false; // latched: once the budget is hit, it stays hit (spec 3.7)
   return {
-    exhausted: () => now() - start >= budgetMs,
+    exhausted: () => {
+      spent ||= now() - start >= budgetMs;
+      return spent;
+    },
     elapsed: () => now() - start,
   };
 }
