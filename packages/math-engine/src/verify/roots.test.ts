@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { solve } from '../solver/solve';
-import { claimKindLabel, type RootsClaim, rootsClaimFromSolveResult, verifyRoots } from './roots';
+import { rat } from './rational';
+import {
+  certifiedDecimal,
+  claimKindLabel,
+  type RootsClaim,
+  rootsClaimFromSolveResult,
+  verifyRoots,
+} from './roots';
 import type { CheckId, CheckOutcome, Receipt } from './types';
 
 const OPTS = { now: () => 0 } as const;
@@ -285,10 +292,12 @@ describe('verifyRoots: revision rulings 30 to 32', () => {
       expect([equation, overflow.verdict]).toEqual([equation, 'unverified']);
       expect(reason(overflow, 'roots.substitute')).toBe('inconclusive');
     }
-    // Ruling 37 (M4): a term sum that overflows to Infinity is no pass tolerance (F = 5 at 1).
+    // Ruling 37 (M4): a term sum that overflows to Infinity is no pass tolerance (F = 5 at 1). F is
+    // exactly the constant 5, so Task 10's exact isolation finds no root near 1 and refutes.
     const sumOverflow = verifyRoots('1.7e308*x - 1.7e308*x + 5 = 0', 'x', set([1], false), OPTS);
-    expect(sumOverflow.verdict).toBe('unverified');
     expect(reason(sumOverflow, 'roots.substitute')).toBe('inconclusive');
+    expect(sumOverflow.verdict).toBe('refuted');
+    expect(status(sumOverflow, 'roots.exactIsolation')).toBe('fail');
   });
 
   it('never refutes where only the float divisor is 0, and still refutes a proved pole (ruling 31, 2.1 row 43)', () => {
@@ -429,18 +438,26 @@ describe('verifyRoots: rulings 34 to 36', () => {
       status(verifyRoots('ln(1 + x) = 0', 'x', set([1e-17], false), OPTS), 'roots.substitute'),
     ).toBe('pass');
     // Controller ruling 38: an exact zero keeps its pass (the enclosure gets a 2^-1022 slack); an
-    // approximate double root at a float near a non-dyadic root stays unverified.
-    for (const [equation, at] of [
-      ['x^2 = 0', 0],
-      ['(x-1)^2 = 0', 1],
-      ['abs(x-1) = 0', 1],
-      ['acos(x) = 0', 1],
-      ['x - sin(x) = 0', 0],
+    // approximate double root at a float near a non-dyadic root stays undecided by substitution.
+    // Task 10: a polynomial claim is also isolated exactly, so the polynomial rows are proved.
+    for (const [equation, at, verdict] of [
+      ['x^2 = 0', 0, 'proved'],
+      ['(x-1)^2 = 0', 1, 'proved'],
+      ['abs(x-1) = 0', 1, 'checked'],
+      ['acos(x) = 0', 1, 'checked'],
+      ['x - sin(x) = 0', 0, 'checked'],
     ] as const) {
       const r = verifyRoots(equation, 'x', set([at], false), OPTS);
-      expect([equation, r.verdict]).toEqual([equation, 'checked']);
+      expect([equation, status(r, 'roots.substitute'), r.verdict]).toEqual([
+        equation,
+        'pass',
+        verdict,
+      ]);
     }
-    expect(verifyRoots('(x-0.1)^2 = 0', 'x', set([0.1], false), OPTS).verdict).toBe('unverified');
+    const nearDouble = verifyRoots('(x-0.1)^2 = 0', 'x', set([0.1], false), OPTS);
+    expect(reason(nearDouble, 'roots.substitute')).toBe('inconclusive');
+    // The bracket (0.1 - 1e-9, 0.1 + 1e-9] holds exactly one root, 1/10: exact isolation proves it.
+    expect(nearDouble.verdict).toBe('proved');
   });
 
   it('refutes by rule (iv) only when no root is within h, or the cell is unbounded with F finite at both ends and peaking at the claim (rulings 36, 39, 41)', () => {
@@ -471,10 +488,13 @@ describe('verifyRoots: rulings 34 to 36', () => {
     const near = verifyRoots('sin(10^10*x) = 0', 'x', set([-9.499999999227446], false), OPTS);
     expect(near.verdict).not.toBe('refuted');
     expect(reason(near, 'roots.substitute')).toBe('inconclusive');
-    // 1.41422 is 6e-6 from sqrt(2), far beyond h: still refuted.
+    // 1.41422 is 6e-6 from sqrt(2), far beyond h: rule (iv) still fails it. Task 10's exact isolation
+    // passes it at j = 4 on the same obligation, so combineVerdict rule 1a re-emits that numeric fail
+    // as skipped `unstable` and the receipt is unverified (plan contract 9, the P6 example).
     const far = verifyRoots('x^2 = 2', 'x', set([1.41422], false), OPTS);
-    expect(far.verdict).toBe('refuted');
-    expect(status(far, 'roots.substitute')).toBe('fail');
+    expect(reason(far, 'roots.substitute')).toBe('unstable');
+    expect(status(far, 'roots.exactIsolation')).toBe('pass');
+    expect(far.verdict).toBe('unverified');
   });
 
   it('certifies continuity in one pass per cell: 40 claims on a 1003-node F stay bounded (ruling 40)', () => {
@@ -491,5 +511,266 @@ describe('verifyRoots: rulings 34 to 36', () => {
     const elapsed = performance.now() - start;
     expect(status(r, 'roots.substitute')).toBe('pass');
     expect(elapsed).toBeLessThan(1000);
+  });
+});
+
+describe('verifyRoots: the 3.6.1 rows decided by steps 5 to 7', () => {
+  it('proves the cubic {0, 1, 2} complete by exact isolation and the Sturm count', () => {
+    const r = verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', set([0, 1, 2], true), OPTS);
+    expect(r.verdict).toBe('proved');
+    expect(status(r, 'roots.exactIsolation')).toBe('pass');
+    expect(check(r, 'roots.sturmCount')?.params).toEqual({ roots: 3, claims: 3 });
+    expect(r.certifiedRoots?.map((c) => c.decimal)).toEqual([
+      '0.00000000',
+      '1.0000000',
+      '2.00000000',
+    ]);
+  });
+
+  it('refutes (x-2)(x-3) = 0 claimed {2} complete with a bracket around 3', () => {
+    const r = verifyRoots('(x-2)(x-3) = 0', 'x', set([2], true), OPTS);
+    expect(r.verdict).toBe('refuted');
+    const w = witness(r, 'roots.sturmCount');
+    expect(w?.kind).toBe('bracket');
+    if (w?.kind === 'bracket') {
+      expect(w.variable).toBe('x');
+      expect(w.lo < 3 && 3 <= w.hi).toBe(true);
+      expect(w.hi - w.lo).toBeLessThanOrEqual(2e-6);
+    }
+    // exactIsolation passed for the claim 2, but the receipt is not proved, so no decimal (3.6.1).
+    expect(r.certifiedRoots?.[0]?.decimal).toBeNull();
+  });
+
+  it('proves x^2 = 2 claimed +-sqrt(2) complete', () => {
+    const r = verifyRoots('x^2 = 2', 'x', set([-Math.SQRT2, Math.SQRT2], true), OPTS);
+    expect(r.verdict).toBe('proved');
+    expect(check(r, 'roots.sturmCount')?.params).toEqual({ roots: 2, claims: 2 });
+    expect(verifyRoots('x^2 - 4', 'x', set([2, -2], false), OPTS).verdict).toBe('proved');
+  });
+
+  it("proves today's closed-form output for (x - 1)^2(x - 2) with certified multiplicities", () => {
+    // solve('x^3 - 4x^2 + 5x - 2 = 0', 'x') on the 2026-11-17 tree (closed form since fix wave C).
+    const claim: RootsClaim = {
+      kind: 'set',
+      roots: [
+        { value: 1, multiplicity: 2 },
+        { value: 2, multiplicity: 1 },
+      ],
+      complete: true,
+    };
+    const r = verifyRoots('x^3 - 4x^2 + 5x - 2 = 0', 'x', claim, OPTS);
+    expect(r.verdict).toBe('proved');
+    expect(r.certifiedRoots).toEqual([
+      { value: 1, decimal: '1.0000000', multiplicity: 2 },
+      { value: 2, decimal: '2.00000000', multiplicity: 1 },
+    ]);
+  });
+
+  it('proves the pre-fix solver double roots and shows 1.000000 (2.1 rows 1 and 2)', () => {
+    // The 2026-11-16 multi-start outputs, kept as direct claims (spec 3.6.1 rows); today's solve()
+    // returns the exact 1 with multiplicity 2 for both equations.
+    const a = verifyRoots('x^3 - 4x^2 + 5x - 2 = 0', 'x', set([1.000000001379327, 2], true), OPTS);
+    expect(a.verdict).toBe('proved');
+    expect(check(a, 'roots.exactIsolation')?.params['halfWidth']).toBe(
+      String(10 ** 1 * 1e-9 * Math.max(1, Math.abs(1.000000001379327))),
+    );
+    expect(a.certifiedRoots?.[0]?.decimal).toBe('1.000000');
+    const b = verifyRoots('x^3 - 3x + 2 = 0', 'x', set([-2, 1.0000000045317594], true), OPTS);
+    expect(b.verdict).toBe('proved');
+    expect(b.certifiedRoots?.[1]?.decimal).toBe('1.000000');
+  });
+
+  it('proves the triple root of (x + 5)^3(x + 6) and shows -5.00 (2.1 row 3)', () => {
+    const eq = 'x^4 + 21x^3 + 165x^2 + 575x + 750 = 0';
+    const spec = verifyRoots(eq, 'x', set([-4.999929508921385, -6], true), OPTS);
+    expect(spec.verdict).toBe('proved');
+    expect(spec.certifiedRoots?.[0]?.decimal).toBe('-5.00');
+    // solve(eq, 'x') on the 2026-11-17 tree: these two values with complete: false (a quartic goes
+    // to the multi-start search). An incomplete claim still gets each member proved.
+    const tree = verifyRoots(eq, 'x', set([-5.999999999998961, -4.999929508921385], false), OPTS);
+    expect(tree.verdict).toBe('proved');
+    expect(tree.certifiedRoots?.[1]?.decimal).toBe('-5.00');
+  });
+
+  it("proves today's solve() output for the acceptance-2 equations (spec-delta 10)", () => {
+    // Live, not a snapshot: a solver change that this verifier cannot prove fails here.
+    for (const eq of [
+      'x^3 - 4x^2 + 5x - 2 = 0',
+      'x^3 - 3x + 2 = 0',
+      'x^4 + 21x^3 + 165x^2 + 575x + 750 = 0',
+    ]) {
+      expect(verifyRoots(eq, 'x', rootsClaimFromSolveResult(solve(eq, 'x')), OPTS).verdict).toBe(
+        'proved',
+      );
+    }
+  });
+
+  it('proves (x - 2.00052)^3 = 0 claimed {2.000496} and shows 2.00 (2.1 row 41)', () => {
+    const r = verifyRoots('(x - 2.00052)^3 = 0', 'x', set([2.000496], true), OPTS);
+    expect(r.verdict).toBe('proved');
+    expect(r.certifiedRoots?.[0]?.decimal).toBe('2.00');
+    // Ruling 30: abs(F) = T = 1.4e-14 misses the pass tolerance 1e-9*T, so exact isolation alone decides.
+    expect(reason(r, 'roots.substitute')).toBe('inconclusive');
+  });
+
+  it('shows a multiplicity only when it is certified (2.1 row 8)', () => {
+    const eq = 'x^3 - 4x^2 + 5x - 2 = 0';
+    const withMultiplicity = (m: number): RootsClaim => ({
+      kind: 'set',
+      roots: [{ value: 1, multiplicity: m }, { value: 2 }],
+      complete: true,
+    });
+    expect(
+      verifyRoots(eq, 'x', withMultiplicity(2), OPTS).certifiedRoots?.map((c) => c.multiplicity),
+    ).toEqual([2, null]);
+    expect(
+      verifyRoots(eq, 'x', withMultiplicity(1), OPTS).certifiedRoots?.[0]?.multiplicity,
+    ).toBeNull();
+    expect(
+      verifyRoots(eq, 'x', withMultiplicity(3), OPTS).certifiedRoots?.[0]?.multiplicity,
+    ).toBeNull();
+  });
+
+  it('checks x^2 + 1 = 0 claimed {i, -i} complete', () => {
+    const r = verifyRoots(
+      'x^2 + 1 = 0',
+      'x',
+      set(
+        [
+          { real: 0, imag: 1 },
+          { real: 0, imag: -1 },
+        ],
+        true,
+      ),
+      OPTS,
+    );
+    expect(r.verdict).toBe('checked');
+    expect(status(r, 'roots.substitute')).toBe('pass');
+    expect(status(r, 'roots.sturmCount')).toBe('pass');
+    expect(reason(r, 'roots.exactIsolation')).toBe('unsupported');
+    expect(
+      claimKindLabel(
+        set(
+          [
+            { real: 0, imag: 1 },
+            { real: 0, imag: -1 },
+          ],
+          true,
+        ),
+      ),
+    ).toBe('completeComplex');
+  });
+
+  it('checks x^2 + 1e-10 = 0 with the solver complex pair and never refutes (2.1 row 6)', () => {
+    const r = verifyRoots(
+      'x^2 + 1e-10 = 0',
+      'x',
+      set(
+        [
+          { real: 0, imag: 1e-5 },
+          { real: 0, imag: -1e-5 },
+        ],
+        true,
+      ),
+      OPTS,
+    );
+    expect(r.verdict).toBe('checked');
+    expect(status(r, 'roots.sturmCount')).toBe('pass');
+  });
+
+  it('fails a complete complex claim that lists fewer values than D0', () => {
+    const r = verifyRoots('x^2 + 1 = 0', 'x', set([{ real: 0, imag: 1 }], true), OPTS);
+    expect(r.verdict).toBe('refuted');
+    expect(witness(r, 'roots.sturmCount')).toEqual({ kind: 'value', expected: '2', actual: '1' });
+  });
+
+  it('never refutes 1/(x - 0.005) = 0 claimed none (2.1 row 5)', () => {
+    const r = verifyRoots('1/(x - 0.005) = 0', 'x', { kind: 'none' }, OPTS);
+    expect(r.verdict).toBe('unverified');
+    expect(reason(r, 'roots.sturmCount')).toBe('unsupported');
+    expect(reason(r, 'roots.signScan')).toBe('inconclusive');
+    expect(r.assumptions.map((a) => a.id)).toContain('domain.window');
+  });
+
+  it('never refutes atan(1/(x-1)) + 2*(x-1) = 0 claimed none: a jump is no root (controller ruling 34)', () => {
+    // F is bounded across its jump at 1 and has no real root; only a continuity certificate over the
+    // cell (every node finite: 1/(x - 1) is not) keeps the sign change there from refuting.
+    const r = verifyRoots('atan(1/(x-1)) + 2*(x-1) = 0', 'x', { kind: 'none' }, OPTS);
+    expect(r.verdict).not.toBe('refuted');
+    expect(reason(r, 'roots.signScan')).toBe('inconclusive');
+  });
+
+  it('proves none for x^2 + 1 = 0 and refutes none for x^2 - 1 = 0', () => {
+    expect(verifyRoots('x^2 + 1 = 0', 'x', { kind: 'none' }, OPTS).verdict).toBe('proved');
+    const r = verifyRoots('x^2 - 1 = 0', 'x', { kind: 'none' }, OPTS);
+    expect(r.verdict).toBe('refuted');
+    const w = witness(r, 'roots.sturmCount');
+    expect(w?.kind === 'bracket' && w.lo < -1 && -1 <= w.hi).toBe(true);
+  });
+
+  it('refutes a root moved by 1e-3 through exactIsolation', () => {
+    const r = verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', set([0, 1.001, 2], true), OPTS);
+    expect(r.verdict).toBe('refuted');
+    expect(witness(r, 'roots.exactIsolation')?.kind).toBe('point');
+    expect(check(r, 'roots.exactIsolation')?.params['x']).toBe('1.001');
+  });
+});
+
+describe('verifyRoots: Review Focus inputs for steps 5 to 7', () => {
+  it('a NaN beside good roots fails only roots.finite and leaves the rest undecided (Review Focus 2)', () => {
+    const r = verifyRoots('x^2 = 1', 'x', set([1, Number.NaN, -1], true), OPTS);
+    expect(r.verdict).toBe('refuted');
+    expect(r.checks.filter((c) => c.status === 'fail').map((c) => c.checkId)).toEqual([
+      'roots.finite',
+    ]);
+    expect(reason(r, 'roots.substitute')).toBe('inconclusive');
+    expect(reason(r, 'roots.exactIsolation')).toBe('inconclusive');
+    expect(reason(r, 'roots.sturmCount')).toBe('inconclusive');
+  });
+
+  it('the zero polynomial skips the exact kernels (Review Focus 5)', () => {
+    const r = verifyRoots('x - x = 0', 'x', set([1], true), OPTS);
+    expect(r.verdict).toBe('unverified');
+    expect(reason(r, 'roots.exactIsolation')).toBe('unsupported');
+    expect(reason(r, 'roots.sturmCount')).toBe('unsupported');
+    expect(check(r, 'roots.signScan')).toBeUndefined();
+  });
+
+  it('a non-polynomial complete claim runs the sign scan instead of the Sturm count', () => {
+    const r = verifyRoots('sin(x) = 0', 'x', set([0], true), OPTS);
+    expect(reason(r, 'roots.sturmCount')).toBe('unsupported');
+    expect(status(r, 'roots.signScan')).toBe('fail');
+    expect(witness(r, 'roots.signScan')?.kind).toBe('bracket');
+  });
+
+  it('a polynomial above degree 24 skips the exact kernels and the sign scan passes on the Cauchy window', () => {
+    const r = verifyRoots('x^25 - 1 = 0', 'x', set([1], true), OPTS);
+    expect(reason(r, 'roots.exactIsolation')).toBe('too-large');
+    expect(reason(r, 'roots.sturmCount')).toBe('too-large');
+    expect(status(r, 'roots.signScan')).toBe('pass');
+    expect(r.assumptions.find((a) => a.id === 'domain.window')?.params).toEqual({
+      lo: '-2',
+      hi: '2',
+    });
+    expect(r.verdict).toBe('checked');
+  });
+
+  it('a zero exactly on a sign-scan grid point is never passed over (rule 2a)', () => {
+    // Window [-2, 2], step 0.002: grid point 500 is exactly -1, where F = 0 and F changes sign.
+    const r = verifyRoots('x^25 - x = 0', 'x', set([0, 1], true), OPTS);
+    expect(status(r, 'roots.signScan')).not.toBe('pass');
+    expect(r.verdict).not.toBe('checked');
+  });
+});
+
+describe('certifiedDecimal (3.6.1 displayed digits)', () => {
+  it('keeps the digits both ends agree on, else fixed point, else the bracket', () => {
+    expect(certifiedDecimal(rat(99999999138n, 10n ** 11n), rat(100000001138n, 10n ** 11n))).toBe(
+      '1.000000',
+    );
+    expect(certifiedDecimal(rat(-500043n, 100000n), rat(-499943n, 100000n))).toBe('-5.00');
+    expect(certifiedDecimal(rat(200030n, 100000n), rat(200070n, 100000n))).toBe('2.00');
+    expect(certifiedDecimal(rat(-1n, 10n ** 9n), rat(1n, 10n ** 9n))).toBe('0.00000000');
+    expect(certifiedDecimal(rat(-1n), rat(1n))).toBe('[-1, 1]');
   });
 });

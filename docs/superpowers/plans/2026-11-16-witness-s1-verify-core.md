@@ -5118,10 +5118,12 @@ describe('verifyRoots: revision rulings 30 to 32', () => {
       expect([equation, overflow.verdict]).toEqual([equation, 'unverified']);
       expect(reason(overflow, 'roots.substitute')).toBe('inconclusive');
     }
-    // Ruling 37 (M4): a term sum that overflows to Infinity is no pass tolerance (F = 5 at 1).
+    // Ruling 37 (M4): a term sum that overflows to Infinity is no pass tolerance (F = 5 at 1). F is
+    // exactly the constant 5, so Task 10's exact isolation finds no root near 1 and refutes.
     const sumOverflow = verifyRoots('1.7e308*x - 1.7e308*x + 5 = 0', 'x', set([1], false), OPTS);
-    expect(sumOverflow.verdict).toBe('unverified');
     expect(reason(sumOverflow, 'roots.substitute')).toBe('inconclusive');
+    expect(sumOverflow.verdict).toBe('refuted');
+    expect(status(sumOverflow, 'roots.exactIsolation')).toBe('fail');
   });
 
   it('never refutes where only the float divisor is 0, and still refutes a proved pole (ruling 31, 2.1 row 43)', () => {
@@ -5262,18 +5264,26 @@ describe('verifyRoots: rulings 34 to 36', () => {
       status(verifyRoots('ln(1 + x) = 0', 'x', set([1e-17], false), OPTS), 'roots.substitute'),
     ).toBe('pass');
     // Controller ruling 38: an exact zero keeps its pass (the enclosure gets a 2^-1022 slack); an
-    // approximate double root at a float near a non-dyadic root stays unverified.
-    for (const [equation, at] of [
-      ['x^2 = 0', 0],
-      ['(x-1)^2 = 0', 1],
-      ['abs(x-1) = 0', 1],
-      ['acos(x) = 0', 1],
-      ['x - sin(x) = 0', 0],
+    // approximate double root at a float near a non-dyadic root stays undecided by substitution.
+    // Task 10: a polynomial claim is also isolated exactly, so the polynomial rows are proved.
+    for (const [equation, at, verdict] of [
+      ['x^2 = 0', 0, 'proved'],
+      ['(x-1)^2 = 0', 1, 'proved'],
+      ['abs(x-1) = 0', 1, 'checked'],
+      ['acos(x) = 0', 1, 'checked'],
+      ['x - sin(x) = 0', 0, 'checked'],
     ] as const) {
       const r = verifyRoots(equation, 'x', set([at], false), OPTS);
-      expect([equation, r.verdict]).toEqual([equation, 'checked']);
+      expect([equation, status(r, 'roots.substitute'), r.verdict]).toEqual([
+        equation,
+        'pass',
+        verdict,
+      ]);
     }
-    expect(verifyRoots('(x-0.1)^2 = 0', 'x', set([0.1], false), OPTS).verdict).toBe('unverified');
+    const nearDouble = verifyRoots('(x-0.1)^2 = 0', 'x', set([0.1], false), OPTS);
+    expect(reason(nearDouble, 'roots.substitute')).toBe('inconclusive');
+    // The bracket (0.1 - 1e-9, 0.1 + 1e-9] holds exactly one root, 1/10: exact isolation proves it.
+    expect(nearDouble.verdict).toBe('proved');
   });
 
   it('refutes by rule (iv) only when no root is within h, or the cell is unbounded with F finite at both ends and peaking at the claim (rulings 36, 39, 41)', () => {
@@ -5304,10 +5314,13 @@ describe('verifyRoots: rulings 34 to 36', () => {
     const near = verifyRoots('sin(10^10*x) = 0', 'x', set([-9.499999999227446], false), OPTS);
     expect(near.verdict).not.toBe('refuted');
     expect(reason(near, 'roots.substitute')).toBe('inconclusive');
-    // 1.41422 is 6e-6 from sqrt(2), far beyond h: still refuted.
+    // 1.41422 is 6e-6 from sqrt(2), far beyond h: rule (iv) still fails it. Task 10's exact isolation
+    // passes it at j = 4 on the same obligation, so combineVerdict rule 1a re-emits that numeric fail
+    // as skipped `unstable` and the receipt is unverified (plan contract 9, the P6 example).
     const far = verifyRoots('x^2 = 2', 'x', set([1.41422], false), OPTS);
-    expect(far.verdict).toBe('refuted');
-    expect(status(far, 'roots.substitute')).toBe('fail');
+    expect(reason(far, 'roots.substitute')).toBe('unstable');
+    expect(status(far, 'roots.exactIsolation')).toBe('pass');
+    expect(far.verdict).toBe('unverified');
   });
 
   it('certifies continuity in one pass per cell: 40 claims on a 1003-node F stay bounded (ruling 40)', () => {
@@ -5676,6 +5689,8 @@ Notes the implementer must not "fix" in the tests: the cubic's `0` claim has the
   Expected: FAIL (exit 1) in a single run. The 26 Task 9 tests pass. The `certifiedDecimal` test fails with `TypeError: certifiedDecimal is not a function` (Vitest inlines source modules, so a missing named export reads as undefined; there is no SyntaxError). The new `verifyRoots` rows fail their assertions because `roots.exactIsolation`, `roots.sturmCount` and `roots.signScan` are absent from the receipts (status undefined) and `certifiedRoots` is undefined. A row whose assertions all hold before Task 10 (for example a `refuted` verdict already reached by `roots.substitute`) may pass; the summary reads `Tests  <f> failed | <p> passed (48)` with f ≥ 1.
 
 - [ ] **Step 3: Implement** steps 5 to 7, `certifiedRoots` and `certifiedDecimal` by the rules above, inserting the three steps into `ROOT_STEPS` after `substituteStep` in the order exactIsolation, sturmCount, signScan. The obligations of Task 9 do not change.
+
+  Implementer deviations (2026-11-17, recorded for review). (1) Three Task 9 tests asserted verdicts reached before step 5 existed; with step 5 they change as 3.6.1 and contract 9 specify, so their assertions were amended in the Task 9 block above (count unchanged at 48): `1.7e308*x - 1.7e308*x + 5 = 0` {1} unverified → refuted (F is exactly 5; `roots.exactIsolation` fails); `x^2 = 0` {0} and `(x-1)^2 = 0` {1} checked → proved, `(x-0.1)^2 = 0` {0.1} unverified → proved (each bracket at h₀ holds exactly one root; `roots.substitute` still passes, resp. stays `inconclusive`); `x^2 = 2` {1.41422} refuted → unverified (exact isolation passes at j = 4, rule 1a re-emits the substitute fail as `unstable`, as contract 9's P6 example states). (2) Step 7 rule 2: an uncertified pair marks the scan inconclusive whenever F is a polynomial; the pole test (abs F rising toward the gap) only ignores a pair for non-polynomial F, which can never pass, because a polynomial has no pole and ignoring a sign change there could pass with a root unclaimed (a false Checked). (3) Step 7 rule 2 pairs neighbouring clean values (adjacent in the list of clean grid points), so a sign change across unclean grid points is still seen; with no unclean point between them this is the grid-neighbour rule. (4) Step 7 rule 4: a polynomial passes only when the window contains its Cauchy window [−B, B], so an `options.domain` narrower than B (3.7) gives skipped `inconclusive`, never a completeness pass over part of ℝ. (5) Step 6 rule 2: the bisection visits at most 4096 intervals (3.7: every check is bounded), then gives skipped `inconclusive`; a centred witness interval whose re-check fails is dropped and the search continues.
 
 - [ ] **Step 4: Verify and commit.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/roots.test.ts`

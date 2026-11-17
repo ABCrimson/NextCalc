@@ -3,7 +3,8 @@
  * The claim type is declared here, not imported (P2): `SolveResult` (solver/solve.ts) is assignable to
  * it, and rootsClaimFromSolveResult is the only function that knows solve()'s output encoding. The
  * parser and the AST are the only inputs shared with the solver; the checks run in step order through
- * an ordered pipeline (ROOT_STEPS) so later steps insert after roots.substitute without touching it.
+ * an ordered pipeline (ROOT_STEPS): steps 1 to 4, then exact isolation, the Sturm count and the sign
+ * scan (steps 5 to 7), after which certifiedRoots reads the step-5 brackets and the verdict.
  * Nothing here throws: unreadable input, a variable that is not a plain symbol, an AST over the entry
  * cap, a bad tolerance and a bad probe window all give a receipt whose checks are skipped.
  */
@@ -36,16 +37,37 @@ import {
 } from './interp';
 import {
   complexHorner,
+  countRealRoots,
   type Dense,
+  denseDegree,
+  denseDerivative,
+  denseDivide,
+  denseEval,
+  denseTrim,
   findWitnessPoint,
   type Poly,
   polyEval,
   polyFromAstChecked,
+  polyGcd,
   polyIsZero,
+  STURM_MAX_BITS,
+  STURM_MAX_DEGREE,
+  sturmSequence,
   univariate,
 } from './poly';
 import { deriveSeed, isClean, probePoints, startBudget } from './probe';
-import { type Rational, rat, toNumber } from './rational';
+import {
+  add,
+  cmp,
+  div,
+  exactRational,
+  mul,
+  type Rational,
+  rat,
+  rationalFromNumber,
+  sub,
+  toNumber,
+} from './rational';
 import {
   type AngleUnit,
   ASSUMPTION_IDS,
@@ -233,6 +255,40 @@ interface RootsContext {
   readonly dense: Dense | null; // univariate(poly, variable) when poly is univariate in variable
   readonly freeVariables: readonly string[]; // rule 6
   readonly claimText: string;
+  /** The exact kernel of steps 5 to 7, computed once on first use (one capped sturmSequence call). */
+  readonly exact: () => ExactKernel;
+}
+
+/**
+ * What the exact kernels of steps 5 and 6 may use (Task 10 shared rules). `zero`: F is the zero
+ * polynomial, tested first so sturmSequence never sees it (its precondition). `skip`: F is not a
+ * univariate polynomial (`unsupported`, or `too-large` when a polyFromAstChecked size cap made it
+ * so, revision ruling 32), its degree is above STURM_MAX_DEGREE, or the Sturm sequence stopped at
+ * STURM_MAX_BITS (controller ruling 33): never read as "no roots".
+ */
+type ExactKernel =
+  | { readonly kind: 'ready'; readonly dense: Dense; readonly seq: readonly Dense[] }
+  | { readonly kind: 'zero' }
+  | { readonly kind: 'skip'; readonly reason: 'unsupported' | 'too-large' };
+
+function exactKernelOf(dense: Dense | null, polyReason: RootsContext['polyReason']): ExactKernel {
+  if (dense === null) {
+    return { kind: 'skip', reason: polyReason === 'too-large' ? 'too-large' : 'unsupported' };
+  }
+  const degree = denseDegree(dense);
+  if (degree < 0) return { kind: 'zero' };
+  if (degree > STURM_MAX_DEGREE) return { kind: 'skip', reason: 'too-large' };
+  const seq = sturmSequence(dense, STURM_MAX_BITS);
+  return seq === null ? { kind: 'skip', reason: 'too-large' } : { kind: 'ready', dense, seq };
+}
+
+/** compute() on the first call only. */
+function once<T>(compute: () => T): () => T {
+  let cell: { readonly value: T } | undefined;
+  return () => {
+    cell ??= { value: compute() };
+    return cell.value;
+  };
 }
 
 interface PipelineState {
@@ -615,12 +671,504 @@ const substituteStep: RootsStep = {
   },
 };
 
+/** h(r) = 1e-9 * max(1, abs(r)) (3.6.1 notation). */
+const hOf = (r: number): number => 1e-9 * Math.max(1, Math.abs(r));
+
+/** The finite real claims in claim order (a non-finite value or part is undecided, never a root). */
+const realClaims = (claim: RootsClaim): readonly number[] =>
+  claimValues(claim).flatMap((v) => {
+    const { re, im } = asParts(v);
+    return im === 0 && Number.isFinite(re) ? [re] : [];
+  });
+
+/** True when a claimed value or part is not finite: such a claim is undecided in steps 5 to 7. */
+const hasUndecided = (claim: RootsClaim): boolean =>
+  claimValues(claim).some((v) => {
+    const { re, im } = asParts(v);
+    return !Number.isFinite(re) || !Number.isFinite(im);
+  });
+
+/** A distinct real claim: the first claim of its group (its index in claim order and its value). */
+interface RealGroup {
+  readonly index: number;
+  readonly value: number;
+}
+
+/**
+ * The distinct real claims (3.6.1 "Merge claims within h of each other"): walking the finite real
+ * claims in order, a claim within h(r) of an earlier distinct claim joins it.
+ */
+function distinctReals(claim: RootsClaim): readonly RealGroup[] {
+  const groups: RealGroup[] = [];
+  claimValues(claim).forEach((v, index) => {
+    const { re, im } = asParts(v);
+    if (im !== 0 || !Number.isFinite(re)) return;
+    if (!groups.some((g) => Math.abs(re - g.value) <= hOf(re))) groups.push({ index, value: re });
+  });
+  return groups;
+}
+
+/** C of step 6: real claims merged within h, finite complex claims merged within 1e-9 (Math.hypot). */
+function mergedClaimCount(claim: RootsClaim): number {
+  const complex: { readonly re: number; readonly im: number }[] = [];
+  for (const v of claimValues(claim)) {
+    const z = asParts(v);
+    if (z.im === 0 || !Number.isFinite(z.re) || !Number.isFinite(z.im)) continue;
+    if (!complex.some((w) => Math.hypot(z.re - w.re, z.im - w.im) <= 1e-9)) complex.push(z);
+  }
+  return distinctReals(claim).length + complex.length;
+}
+
+/** U of step 6: pairwise different claimed values before any merging (exact equality of (re, im)). */
+const differentValueCount = (claim: RootsClaim): number =>
+  new Set(
+    claimValues(claim).map((v) => {
+      const { re, im } = asParts(v);
+      return `${String(re)},${String(im)}`; // String(-0) is '0', as -0 === 0
+    }),
+  ).size;
+
+/** The Cauchy bound B = 1 + max over i < n of abs(a_i / a_n), exact; 1 for a constant. */
+function cauchyBound(dense: Dense): Rational {
+  const t = denseTrim(dense);
+  const lead = t.at(-1);
+  let max = rat(0n);
+  if (lead === undefined) return rat(1n);
+  for (const a of t.slice(0, -1)) {
+    const q = div(rat(a.n < 0n ? -a.n : a.n, a.d), rat(lead.n < 0n ? -lead.n : lead.n, lead.d));
+    if (q !== null && cmp(q, max) > 0) max = q;
+  }
+  return add(rat(1n), max);
+}
+
+/** Step 5: the half-width ladder h_j = 10^j * h(r), j = 0..5 (3.6.1). */
+const LADDER = [0, 1, 2, 3, 4, 5] as const;
+
+/** Step 5: each distinct real claim gets an exact bracket holding exactly one root. */
+const exactIsolationStep: RootsStep = {
+  id: 'roots.exactIsolation',
+  obligations: ['roots.members'],
+  strength: 'exact',
+  applies: (ctx) => ctx.claim.kind === 'set',
+  skipParams: (ctx) => ({ count: claimValues(ctx.claim).length, halfWidth: '0' }),
+  run(ctx, state) {
+    const values = claimValues(ctx.claim);
+    const line = exactIsolationStep.skipParams(ctx);
+    if (values.length === 0 || values.some(isComplexValue)) {
+      return skipped(exactIsolationStep, line, 'unsupported');
+    }
+    const kernel = ctx.exact();
+    if (kernel.kind === 'zero') return skipped(exactIsolationStep, line, 'unsupported');
+    if (kernel.kind === 'skip') return skipped(exactIsolationStep, line, kernel.reason);
+    const { dense, seq } = kernel;
+    const groups = distinctReals(ctx.claim);
+    const chosen: { readonly lo: Rational; readonly hi: Rational }[] = [];
+    let widest = 0;
+    let empty: { readonly r: number; readonly at: Rational } | null = null;
+    for (const { index, value: r } of groups) {
+      const at = rationalFromNumber(r);
+      if (at === null) continue; // unreachable: r is finite
+      for (const j of LADDER) {
+        const h = 10 ** j * 1e-9 * Math.max(1, Math.abs(r));
+        const lo = rationalFromNumber(r - h);
+        const hi = rationalFromNumber(r + h);
+        if (lo === null || hi === null) continue; // r +- h overflowed: no bracket at this width
+        const count = countRealRoots(seq, lo, hi);
+        if (j === 5 && count === 0 && empty === null) empty = { r, at };
+        const disjoint = chosen.every((o) => cmp(hi, o.lo) <= 0 || cmp(lo, o.hi) >= 0);
+        if (count === 1 && disjoint) {
+          chosen.push({ lo, hi });
+          state.brackets.set(index, { lo, hi });
+          widest = Math.max(widest, h);
+          break;
+        }
+      }
+    }
+    const params = { count: groups.length, halfWidth: formatNumber(widest) };
+    if (state.brackets.size === groups.length && !hasUndecided(ctx.claim)) {
+      return passed(exactIsolationStep, params);
+    }
+    if (empty !== null) {
+      const actual = formatRational(denseEval(dense, empty.at));
+      return failed(
+        exactIsolationStep,
+        { ...params, x: formatNumber(empty.r), actual },
+        { kind: 'point', at: { [ctx.variable]: empty.r }, expected: '0', actual },
+      );
+    }
+    return skipped(exactIsolationStep, params, 'inconclusive');
+  },
+};
+
+/** 1e-6, the widest witness interval of the step-6 bisection. */
+const BISECTION_WIDTH = rat(1n, 1_000_000n);
+
+/** The most intervals the step-6 bisection visits before it gives up (3.7: every check is bounded). */
+const MAX_BISECTION_INTERVALS = 4096;
+
+/** True when a real claim r lies in [lo - h(r), hi + h(r)]. lo and hi are dyadic, so toNumber is exact. */
+const holdsClaim = (reals: readonly number[], lo: Rational, hi: Rational): boolean =>
+  reals.some((r) => toNumber(lo) - hOf(r) <= r && r <= toNumber(hi) + hOf(r));
+
+/**
+ * Step 6 rule 2: a bisection of (-2^k, 2^k] (2^k at least the Cauchy bound, so it holds every real
+ * root) with Sturm counts, depth-first and left half first, for an interval of width at most 1e-6
+ * that holds exactly one root and no claim. null when there is none or the search hits its cap.
+ */
+function findUnclaimedRoot(
+  dense: Dense,
+  seq: readonly Dense[],
+  reals: readonly number[],
+): { readonly lo: Rational; readonly hi: Rational } | null {
+  const bound = cauchyBound(dense);
+  let edge = rat(1n);
+  while (cmp(edge, bound) < 0) edge = mul(edge, rat(2n));
+  const stack = [{ lo: rat(-edge.n, edge.d), hi: edge }];
+  let visits = 0;
+  for (let top = stack.pop(); top !== undefined; top = stack.pop()) {
+    if (++visits > MAX_BISECTION_INTERVALS) return null;
+    const { lo, hi } = top;
+    const count = countRealRoots(seq, lo, hi);
+    if (count === 0) continue;
+    const width = sub(hi, lo);
+    if (count === 1 && cmp(width, BISECTION_WIDTH) <= 0) {
+      if (holdsClaim(reals, lo, hi)) continue; // the root beside a claim is that claim's
+      if (denseEval(dense, hi).n !== 0n) return { lo, hi };
+      // The root is the end hi: centre the interval on it so the root lies strictly inside.
+      const centred = { lo: sub(hi, width), hi: add(hi, width) };
+      if (
+        countRealRoots(seq, centred.lo, centred.hi) === 1 &&
+        !holdsClaim(reals, centred.lo, centred.hi)
+      ) {
+        return centred;
+      }
+      continue;
+    }
+    const mid = mul(add(lo, hi), rat(1n, 2n));
+    stack.push({ lo: mid, hi }, { lo, hi: mid }); // the left half pops first
+  }
+  return null;
+}
+
+/** True when the rational survives a round trip through a float: exactRational(toNumber(q)) is q. */
+function isFloatExact(q: Rational): boolean {
+  const back = exactRational(toNumber(q));
+  return back !== null && cmp(back, q) === 0;
+}
+
+const completeClaim = (claim: RootsClaim): boolean =>
+  claim.kind === 'none' || (claim.kind === 'set' && claim.complete);
+
+/** Step 6: the Sturm count of real roots against the distinct real claims. */
+const sturmCountStep: RootsStep = {
+  id: 'roots.sturmCount',
+  obligations: ['roots.complete'],
+  strength: 'exact',
+  applies: (ctx) => completeClaim(ctx.claim),
+  skipParams: (ctx) => ({ roots: 0, claims: distinctReals(ctx.claim).length }),
+  run(ctx) {
+    const line = sturmCountStep.skipParams(ctx);
+    const kernel = ctx.exact();
+    if (kernel.kind === 'zero') return skipped(sturmCountStep, line, 'unsupported');
+    if (kernel.kind === 'skip') return skipped(sturmCountStep, line, kernel.reason);
+    const { dense, seq } = kernel;
+    const N = countRealRoots(seq, null, null);
+    const R = distinctReals(ctx.claim).length;
+    const params = { roots: N, claims: R };
+    const g = polyGcd(dense, denseDerivative(dense), STURM_MAX_BITS);
+    if (g === null) return skipped(sturmCountStep, params, 'too-large');
+    const D0 = denseDegree(denseDivide(dense, g).q);
+    const complex = claimValues(ctx.claim).some(isComplexValue);
+    const U = differentValueCount(ctx.claim);
+    if (complex && U < D0) {
+      return failed(sturmCountStep, params, {
+        kind: 'value',
+        expected: String(D0),
+        actual: String(U),
+      });
+    }
+    if (R < N) {
+      const found = findUnclaimedRoot(dense, seq, realClaims(ctx.claim));
+      if (found === null || !isFloatExact(found.lo) || !isFloatExact(found.hi)) {
+        return skipped(sturmCountStep, params, 'inconclusive');
+      }
+      return failed(sturmCountStep, params, {
+        kind: 'bracket',
+        variable: ctx.variable,
+        lo: toNumber(found.lo),
+        hi: toNumber(found.hi),
+        fLo: formatRational(denseEval(dense, found.lo)),
+        fHi: formatRational(denseEval(dense, found.hi)),
+      });
+    }
+    if (hasUndecided(ctx.claim)) return skipped(sturmCountStep, params, 'inconclusive');
+    if (R === N && (!complex || mergedClaimCount(ctx.claim) === D0)) {
+      return passed(sturmCountStep, params);
+    }
+    return skipped(sturmCountStep, params, 'inconclusive');
+  },
+};
+
+/** The float at or above the positive B (a Cauchy bound is at least 1). */
+function floatAtLeast(bound: Rational): number {
+  const b = toNumber(bound);
+  const back = exactRational(b);
+  return back !== null && cmp(back, bound) < 0 ? b * (1 + 2 ** -52) : b;
+}
+
+/**
+ * Step 7's window D (3.6.1, 3.7): options.domain; else the Cauchy bound [-B, B] for polynomial F;
+ * else [-10, 10], widened to [-1.1m, 1.1m] when the largest claimed absolute real root m exceeds 10.
+ */
+function scanWindow(ctx: RootsContext): readonly [number, number] {
+  if (ctx.options.domain !== undefined) return ctx.options.domain;
+  if (ctx.dense !== null) {
+    const b = floatAtLeast(cauchyBound(ctx.dense));
+    return [-b, b];
+  }
+  const m = Math.max(0, ...realClaims(ctx.claim).map(Math.abs));
+  return m > 10 ? [-1.1 * m, 1.1 * m] : [-10, 10];
+}
+
+/** True when F is a univariate polynomial and [lo, hi] contains its Cauchy window [-B, B]. */
+function holdsEveryRealRoot(ctx: RootsContext, lo: number, hi: number): boolean {
+  if (ctx.dense === null) return false;
+  const b = floatAtLeast(cauchyBound(ctx.dense));
+  return lo <= -b && b <= hi;
+}
+
+/** The window as the `domain.window` assumption and the scan's line params write it. */
+const windowParams = (ctx: RootsContext): { readonly lo: string; readonly hi: string } => {
+  const [lo, hi] = scanWindow(ctx);
+  return { lo: formatNumber(lo), hi: formatNumber(hi) };
+};
+
+const scanParams = (ctx: RootsContext, samples: number): TraceParams => ({
+  samples,
+  ...windowParams(ctx),
+});
+
+/** Step 7 rule 3: the minimum of abs(F) on [lo, hi] by 30 golden-section steps (a non-finite F is +Infinity). */
+function goldenMinimum(
+  f: (x: number) => number,
+  lo: number,
+  hi: number,
+): { readonly x: number; readonly v: number } {
+  const g = (x: number): number => {
+    const v = Math.abs(f(x));
+    return Number.isNaN(v) ? Number.POSITIVE_INFINITY : v;
+  };
+  const ratio = (Math.sqrt(5) - 1) / 2;
+  let a = lo;
+  let b = hi;
+  let c = b - ratio * (b - a);
+  let d = a + ratio * (b - a);
+  let fc = g(c);
+  let fd = g(d);
+  let best = fc <= fd ? { x: c, v: fc } : { x: d, v: fd };
+  for (let step = 0; step < 30; step++) {
+    if (fc <= fd) {
+      b = d;
+      d = c;
+      fd = fc;
+      c = b - ratio * (b - a);
+      fc = g(c);
+      if (fc < best.v) best = { x: c, v: fc };
+    } else {
+      a = c;
+      c = d;
+      fc = fd;
+      d = a + ratio * (b - a);
+      fd = g(d);
+      if (fd < best.v) best = { x: d, v: fd };
+    }
+  }
+  return best;
+}
+
+/** Step 7: a 2001-point sign scan of the window, where step 6 cannot run. */
+const signScanStep: RootsStep = {
+  id: 'roots.signScan',
+  obligations: ['roots.complete'],
+  strength: 'numeric',
+  // Static (a budget skip never changes it): the claim kind matches and the exact kernel cannot run
+  // for a reason other than F = 0 (3.6.1: "runs only when step 6 cannot").
+  applies: (ctx) => completeClaim(ctx.claim) && ctx.exact().kind === 'skip',
+  skipParams: (ctx) => scanParams(ctx, 0),
+  run(ctx) {
+    const [lo, hi] = scanWindow(ctx);
+    const step = (hi - lo) / 2000;
+    const xs = Array.from({ length: 2001 }, (_, i) => lo + (i * (hi - lo)) / 2000);
+    const vs = xs.map((x) => ctx.f(x));
+    const clean = vs.map(isClean);
+    const cleanCount = clean.filter(Boolean).length;
+    const params = scanParams(ctx, cleanCount);
+    if (cleanCount < MIN_CLEAN_SAMPLES) {
+      return skipped(signScanStep, params, 'insufficient-samples', cleanCount);
+    }
+    const reals = realClaims(ctx.claim);
+    const at = (i: number): number => xs[i] ?? Number.NaN;
+    const val = (i: number): number => vs[i] ?? Number.NaN;
+    const cleanIndices = clean.flatMap((ok, i) => (ok ? [i] : []));
+    let marked = false;
+
+    // Rule 2: a sign change between neighbouring clean values with no real claim in [a - h(a), b + h(b)].
+    for (let p = 0; p + 1 < cleanIndices.length; p++) {
+      const i = cleanIndices[p] ?? 0;
+      const j = cleanIndices[p + 1] ?? 0;
+      const [a, b, fa, fb] = [at(i), at(j), val(i), val(j)];
+      if (Math.sign(fa) * Math.sign(fb) !== -1) continue;
+      if (reals.some((r) => a - hOf(a) <= r && r <= b + hOf(b))) continue;
+      const ea = evalInterval(ctx.F, pointAt(ctx, a));
+      const eb = evalInterval(ctx.F, pointAt(ctx, b));
+      const certified =
+        Math.abs(fa) > 1e3 * resScale(ctx, a) &&
+        Math.abs(fb) > 1e3 * resScale(ctx, b) &&
+        ((ea.lo > 0 && eb.hi < 0) || (ea.hi < 0 && eb.lo > 0)) &&
+        continuousOver(ctx, a, b);
+      if (certified) {
+        return failed(
+          signScanStep,
+          { ...params, a: formatNumber(a), b: formatNumber(b) },
+          {
+            kind: 'bracket',
+            variable: ctx.variable,
+            lo: a,
+            hi: b,
+            fLo: formatNumber(fa),
+            fHi: formatNumber(fb),
+          },
+          cleanCount,
+        );
+      }
+      // An uncertified pair is ignored only when abs(F) rises toward the gap from both sides (a
+      // pole), which a polynomial does not have: there it always marks the scan inconclusive.
+      const poleLike =
+        ctx.poly === null &&
+        clean[i - 1] === true &&
+        clean[j + 1] === true &&
+        Math.abs(val(i - 1)) < Math.abs(fa) &&
+        Math.abs(val(j + 1)) < Math.abs(fb);
+      if (!poleLike) marked = true;
+    }
+
+    // Rule 2a: a clean grid point within the residual scale and no real claim within step + h of it.
+    for (const i of cleanIndices) {
+      if (marked) break;
+      const x = at(i);
+      if (
+        Math.abs(val(i)) <= resScale(ctx, x) &&
+        !reals.some((r) => Math.abs(r - x) <= step + hOf(x))
+      ) {
+        marked = true;
+      }
+    }
+
+    // Rule 3: a local minimum of abs(F) without a sign change that refines to within the residual scale.
+    for (let i = 1; i < 2000 && !marked; i++) {
+      if (clean[i - 1] !== true || clean[i] !== true || clean[i + 1] !== true) continue;
+      const [left, here, right] = [val(i - 1), val(i), val(i + 1)];
+      if (Math.abs(here) > Math.abs(left) || Math.abs(here) > Math.abs(right)) continue;
+      if (Math.sign(left) * Math.sign(right) === -1) continue;
+      const min = goldenMinimum(ctx.f, at(i - 1), at(i + 1));
+      if (
+        min.v <= resScale(ctx, min.x) &&
+        !reals.some((r) => Math.abs(r - min.x) <= 1e-6 * Math.max(1, Math.abs(min.x)))
+      ) {
+        marked = true;
+      }
+    }
+
+    // Rule 4: F not a polynomial can fail but never pass (3.6.1 (c)): the window is not all of R. A
+    // polynomial passes only when the window holds [-B, B], so an options.domain narrower than the
+    // Cauchy bound (3.7) cannot turn a scan of part of R into a completeness pass.
+    if (marked || ctx.poly === null || !holdsEveryRealRoot(ctx, lo, hi)) {
+      return skipped(signScanStep, params, 'inconclusive', cleanCount);
+    }
+    return passed(signScanStep, params, cleanCount);
+  },
+};
+
 const ROOT_STEPS: readonly RootsStep[] = [
   finiteStep,
   identicallyZeroStep,
   allRealsProbeStep,
   substituteStep,
+  exactIsolationStep,
+  sturmCountStep,
+  signScanStep,
 ];
+
+/**
+ * Spec 3.6.1 "Displayed digits": the decimal both ends of a bracket agree on. The largest d <= 17
+ * at which both ends round to the same d-significant-digit decimal (never across 0); else fixed
+ * point with the largest f <= 17 fractional digits at which both agree (a negative zero reads as
+ * zero); else the bracket itself.
+ */
+export function certifiedDecimal(lo: Rational, hi: Rational): string {
+  const a = toNumber(lo);
+  const b = toNumber(hi);
+  for (let d = 17; d >= 1; d--) {
+    const s = a.toPrecision(d);
+    if (s === b.toPrecision(d) && !(a < 0 && 0 < b)) return s;
+  }
+  const unsign = (s: string): string => (/^-0[.]?0*$/.test(s) ? s.slice(1) : s);
+  for (let f = 17; f >= 0; f--) {
+    const s = unsign(a.toFixed(f));
+    if (s === unsign(b.toFixed(f))) return s;
+  }
+  return `[${formatNumber(a)}, ${formatNumber(b)}]`;
+}
+
+/**
+ * The Sturm sequences of g_1, g_2, ... with g_0 = F and g_i = gcd(g_(i-1), g_(i-1)'), stopping at
+ * degree < 1 (3.6.1 "Multiplicity"). null when a gcd or a sequence stops at STURM_MAX_BITS.
+ */
+function multiplicityChain(dense: Dense): readonly (readonly Dense[])[] | null {
+  const chain: (readonly Dense[])[] = [];
+  for (let g = dense; denseDegree(g) >= 1; ) {
+    const next = polyGcd(g, denseDerivative(g), STURM_MAX_BITS);
+    if (next === null) return null;
+    if (denseDegree(next) < 1) break;
+    const seq = sturmSequence(next, STURM_MAX_BITS);
+    if (seq === null) return null;
+    chain.push(seq);
+    g = next;
+  }
+  return chain;
+}
+
+/**
+ * Receipt.certifiedRoots (3.6.1): for a set claim with F a univariate polynomial, one entry per
+ * distinct real claim. The decimal needs a proved receipt and a passed roots.exactIsolation; the
+ * multiplicity needs only the step-5 bracket, and is shown only when the claim's equals the
+ * certified 1 + #{i >= 1 : g_i has a root in the bracket}.
+ */
+function certifiedRootsOf(
+  ctx: RootsContext,
+  state: PipelineState,
+  verdict: Receipt['verdict'],
+): Receipt['certifiedRoots'] {
+  const { claim, dense } = ctx;
+  if (claim.kind !== 'set' || dense === null) return undefined;
+  const isolated = state.outcomes.get('roots.exactIsolation')?.status === 'pass';
+  const chain = once(() => multiplicityChain(dense));
+  return distinctReals(claim).map(({ index, value }) => {
+    const bracket = isolated ? state.brackets.get(index) : undefined;
+    if (bracket === undefined) return { value, decimal: null, multiplicity: null };
+    const seqs = chain();
+    const certified =
+      seqs === null
+        ? null
+        : 1 + seqs.filter((seq) => countRealRoots(seq, bracket.lo, bracket.hi) >= 1).length;
+    const claimed = claim.roots[index]?.multiplicity;
+    return {
+      value,
+      decimal: verdict === 'proved' ? certifiedDecimal(bracket.lo, bracket.hi) : null,
+      multiplicity: certified !== null && claimed === certified ? certified : null,
+    };
+  });
+}
 
 /** The skip reasons that mean a numeric check computed with float64 (contract 7). */
 const RAN_REASONS: ReadonlySet<SkipReason> = new Set([
@@ -629,26 +1177,35 @@ const RAN_REASONS: ReadonlySet<SkipReason> = new Set([
   'unstable',
 ]);
 
-/** Contract 7: the assumptions of a computed receipt, in ASSUMPTION_IDS order. */
+/** A check that computed: it passed, failed, or was skipped for a reason reached by computing. */
+const ran = (c: CheckOutcome): boolean =>
+  c.status === 'pass' || c.status === 'fail' || RAN_REASONS.has(c.reason);
+
+/**
+ * Contract 7: the assumptions of a computed receipt, in ASSUMPTION_IDS order. `domain.window`
+ * records step 7's window D (`window()`, its `{ lo, hi }`) when roots.signScan ran.
+ */
 function assumptionsOf(
   F: ExpressionNode,
   claim: RootsClaim,
   options: VerifyOptions,
   checks: readonly CheckOutcome[],
+  window: () => TraceParams,
 ): readonly Assumption[] {
-  const present = new Set<AssumptionId>(['domain.real']);
+  const present = new Map<AssumptionId, TraceParams>([['domain.real', {}]]);
   if (containsFunction(F, TRIG)) {
-    present.add(options.angleUnit === 'deg' ? 'angle.degrees' : 'angle.radians');
+    present.set(options.angleUnit === 'deg' ? 'angle.degrees' : 'angle.radians', {});
   }
-  if (containsFunction(F, LOG)) present.add('log.natural');
-  const numericRan = checks.some(
-    (c) =>
-      c.strength === 'numeric' &&
-      (c.status === 'pass' || c.status === 'fail' || RAN_REASONS.has(c.reason)),
-  );
-  if (numericRan) present.add('precision.float64');
-  if (claim.kind === 'set' && !claim.complete) present.add('claim.some');
-  return ASSUMPTION_IDS.filter((id) => present.has(id)).map((id) => ({ id, params: {} }));
+  if (containsFunction(F, LOG)) present.set('log.natural', {});
+  if (checks.some((c) => c.checkId === 'roots.signScan' && ran(c))) {
+    present.set('domain.window', window());
+  }
+  if (checks.some((c) => c.strength === 'numeric' && ran(c))) present.set('precision.float64', {});
+  if (claim.kind === 'set' && !claim.complete) present.set('claim.some', {});
+  return ASSUMPTION_IDS.flatMap((id) => {
+    const params = present.get(id);
+    return params === undefined ? [] : [{ id, params }];
+  });
 }
 
 /** A context for deciding which checks apply without evaluating F (contract 2a): poly and dense null. */
@@ -674,6 +1231,7 @@ function inertContext(
     dense: null,
     freeVariables: [],
     claimText,
+    exact: () => ({ kind: 'skip', reason: 'unsupported' }),
   };
 }
 
@@ -762,6 +1320,8 @@ export function verifyRoots(
   );
   const built = polyFromAstChecked(F);
   const poly = 'poly' in built ? built.poly : null;
+  const polyReason = 'poly' in built ? null : built.reason;
+  const dense = poly === null ? null : univariate(poly, variable);
   const ctx: RootsContext = {
     F,
     variable,
@@ -772,10 +1332,11 @@ export function verifyRoots(
     f: compileReal(F, variable, { angleUnit }),
     termScale: (x) => terms.reduce((sum, term) => sum + Math.abs(term(x)), 0),
     poly,
-    polyReason: 'poly' in built ? null : built.reason,
-    dense: poly === null ? null : univariate(poly, variable),
+    polyReason,
+    dense,
     freeVariables: [...extractVariables(F)].filter((name) => name !== variable),
     claimText,
+    exact: once(() => exactKernelOf(dense, polyReason)),
   };
 
   const state = emptyState();
@@ -807,14 +1368,17 @@ export function verifyRoots(
   );
 
   const combined = combineVerdict(settled, obligations);
+  // After combineVerdict: a certified decimal needs the verdict (3.6.1).
+  const certifiedRoots = certifiedRootsOf(ctx, state, combined.verdict);
   return {
     ...envelope,
     readAs: `${formatAst(lhs)} = ${formatAst(rhs)}`,
     verdict: combined.verdict,
     obligations: combined.obligations,
     checks: combined.checks,
-    assumptions: assumptionsOf(F, claim, options, combined.checks),
+    assumptions: assumptionsOf(F, claim, options, combined.checks, () => windowParams(ctx)),
     seed: ctx.seed,
     elapsedMs: clock.elapsed(),
+    ...(certifiedRoots === undefined ? {} : { certifiedRoots }),
   };
 }
