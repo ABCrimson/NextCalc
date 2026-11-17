@@ -887,9 +887,9 @@ describe('verifyRoots: Task 10 fix round 1 (controller rulings 45 to 49)', () =>
     const dense = [rat(6n), rat(-5n), rat(1n)];
     const seq = sturmSequence(dense) ?? [];
     expect(MAX_BISECTION_INTERVALS).toBe(4096);
-    const found = findUnclaimedRoot(dense, seq, [2], []);
+    const found = findUnclaimedRoot(dense, seq, [{ at: 2, width: 2e-4 }], []);
     expect(found !== null && cmp(found.lo, rat(3n)) < 0 && cmp(rat(3n), found.hi) <= 0).toBe(true);
-    expect(findUnclaimedRoot(dense, seq, [2], [], 10)).toBeNull();
+    expect(findUnclaimedRoot(dense, seq, [{ at: 2, width: 2e-4 }], [], 10)).toBeNull();
   });
 });
 
@@ -1122,6 +1122,21 @@ describe('verifyRoots: the whole-file soundness pass (controller rulings 56 to 6
     );
     expect(status(r, 'roots.sturmCount')).not.toBe('fail');
     expect(r.verdict).toBe('unverified');
+  });
+
+  it('keeps every claim its own h in the unclaimed-root test, merged or bracketed (ruling 70)', () => {
+    // 1.0000000009 merges into 1's group (1's rung-0 bracket isolates 1); the root 1.0000000018 is
+    // within h of that merged claim, so it is claimed (3.6.1 step 6: "no claim within h").
+    // A claim within h of two distinct claims joins the lower group; either way no root is unclaimed.
+    for (const roots of [
+      [1, 1.0000000009],
+      [1, 1.0000000018, 1.0000000009],
+      [1.0000000018, 1, 1.0000000009],
+    ]) {
+      const r = verifyRoots('(x-1)*(x-1.0000000018) = 0', 'x', set(roots, true), OPTS);
+      expect([roots, status(r, 'roots.sturmCount')]).not.toEqual([roots, 'fail']);
+      expect([roots, r.verdict]).toEqual([roots, 'unverified']);
+    }
   });
 
   it('never refutes a real root claimed with a negligible imaginary part (ruling 61)', () => {

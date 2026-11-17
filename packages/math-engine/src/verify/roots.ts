@@ -1022,18 +1022,21 @@ export const MAX_BISECTION_INTERVALS = 4096;
 /** 1e-4·max(1, abs(r)), the step-5 ladder's top half-width h_5 (controller ruling 60). */
 const ladderTop = (r: number): number => 1e-4 * Math.max(1, Math.abs(r));
 
+/** A claimed real position of step 6 rule 2's drop test and the width around it that it claims. */
+export interface ClaimedPosition {
+  readonly at: number;
+  readonly width: number;
+}
+
 /**
- * True when a claimed real position r lies in [lo - w(r), hi + w(r)] with w the ladder's top half-width
- * 1e-4·max(1, abs(r)) (controller ruling 60: two close roots can merge into one claim group, and a
- * claim of a multiple root up to 1e-4 relative from it is that root's claim, as step 5 reads it; only a
- * claim without a step-5 bracket is a position here, controller ruling 69, see claimedPositions), compared
- * in floats. It only drops candidates, so it can only turn a fail into skipped `inconclusive`. The ends
- * are dyadic, but toNumber rounds them once they need more than 53 bits (an interval far out, about
- * 2^33 and beyond), so this drop decision may use rounded ends; a fail never does, because isFloatExact
- * gates the witness.
+ * True when a claimed position p lies in [lo - p.width, hi + p.width] (the widths are claimedPositions':
+ * h(r) or the ladder's top half-width, controller rulings 60, 69 and 70), compared in floats. It only
+ * drops candidates, so it can only turn a fail into skipped `inconclusive`. The ends are dyadic, but
+ * toNumber rounds them once they need more than 53 bits (an interval far out, about 2^33 and beyond), so
+ * this drop decision may use rounded ends; a fail never does, because isFloatExact gates the witness.
  */
-const holdsClaim = (reals: readonly number[], lo: Rational, hi: Rational): boolean =>
-  reals.some((r) => toNumber(lo) - ladderTop(r) <= r && r <= toNumber(hi) + ladderTop(r));
+const holdsClaim = (positions: readonly ClaimedPosition[], lo: Rational, hi: Rational): boolean =>
+  positions.some(({ at, width }) => toNumber(lo) - width <= at && at <= toNumber(hi) + width);
 
 /**
  * True when (lo, hi] meets a step-5 bracket b in a part that holds a root (controller ruling 48):
@@ -1057,8 +1060,8 @@ function meetsBracketRoot(
  * Step 6 rule 2: a bisection of (-2^k, 2^k] (2^k at least the Cauchy bound, so it holds every real
  * root) with Sturm counts, depth-first and left half first, for an interval of width at most 1e-6
  * that holds exactly one root, no claimed position within the ladder's top half-width 1e-4·max(1,
- * abs(r)) (holdsClaim, controller rulings 60 and 69; `reals` is claimedPositions: the real claims
- * whose group has no step-5 bracket, and the real part of every non-real claim
+ * abs(r)) (holdsClaim, controller rulings 60, 69 and 70; `positions` is claimedPositions: every real claim
+ * with its width, and the real part of every non-real claim
  * whose imaginary part is within h of it, controller ruling 61), and no root that a step-5 bracket
  * isolates (controller ruling 48). null when there is none or the search visits more than
  * `maxIntervals` intervals (exported for the cap test).
@@ -1066,12 +1069,12 @@ function meetsBracketRoot(
 export function findUnclaimedRoot(
   dense: Dense,
   seq: readonly Dense[],
-  reals: readonly number[],
+  positions: readonly ClaimedPosition[],
   brackets: readonly Bracket[],
   maxIntervals = MAX_BISECTION_INTERVALS,
 ): { readonly lo: Rational; readonly hi: Rational } | null {
   const claimed = (lo: Rational, hi: Rational): boolean =>
-    holdsClaim(reals, lo, hi) || meetsBracketRoot(seq, brackets, lo, hi);
+    holdsClaim(positions, lo, hi) || meetsBracketRoot(seq, brackets, lo, hi);
   const bound = cauchyBound(dense);
   let edge = rat(1n);
   while (cmp(edge, bound) < 0) edge = mul(edge, rat(2n));
@@ -1106,23 +1109,30 @@ function isFloatExact(q: Rational): boolean {
 }
 
 /**
- * The positions rule 2's drop test reads (the fail path only): the finite real claims whose group has
- * no step-5 bracket (controller ruling 69: a claim certified to isolate its own root never stands for a
- * second root; that root is dropped by meetsBracketRoot instead), and the real part of every finite
- * non-real claim z with abs(Im z) <= h(Re z), a real root claimed with a negligible imaginary part
- * (controller ruling 61; such a claim has no group, so no bracket). R, the brackets and every pass rule
- * still read the real claims alone.
+ * The positions rule 2's drop test reads (the fail path only). Every finite real claim r, merged or
+ * not, claims h(r) (3.6.1 step 6: "no claim within h"; controller ruling 70: a merged claim can sit up
+ * to h from its group's first claim, outside that claim's rung-0 bracket); a claim whose group has no
+ * step-5 bracket claims the ladder's top half-width 1e-4·max(1, abs(r)) instead (controller ruling 60:
+ * close roots can merge into one group without a bracket), which a bracketed group never gets
+ * (controller ruling 69: a claim certified to isolate its own root never stands for a second root).
+ * The real part of every finite non-real claim z with abs(Im z) <= h(Re z), a real root claimed with a
+ * negligible imaginary part (controller ruling 61), has no group and so no bracket, and claims the
+ * ladder's top half-width like any unbracketed claim. R, the brackets and every pass rule still read
+ * the real claims alone.
  */
 function claimedPositions(
   claim: RootsClaim,
   brackets: ReadonlyMap<number, Bracket>,
-): readonly number[] {
+): readonly ClaimedPosition[] {
   const { ownerOf } = realGroups(claim);
   return claimValues(claim).flatMap((v, index) => {
     const { re, im } = asParts(v);
     if (!Number.isFinite(re) || !Number.isFinite(im)) return [];
-    if (im === 0) return brackets.has(ownerOf[index] ?? -1) ? [] : [re];
-    return Math.abs(im) <= hOf(re) ? [re] : [];
+    if (im === 0) {
+      const bracketed = brackets.has(ownerOf[index] ?? -1);
+      return [{ at: re, width: bracketed ? hOf(re) : ladderTop(re) }];
+    }
+    return Math.abs(im) <= hOf(re) ? [{ at: re, width: ladderTop(re) }] : [];
   });
 }
 
