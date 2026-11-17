@@ -48,14 +48,14 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "three": "0.187.0"
+    "three": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "26.6.6",
-    "@types/three": "0.187.0",
-    "@webgpu/types": "0.1.74",
-    "fast-check": "4.10.2",
-    "typescript": "7.1.0-dev.20261116.1",
-    "vitest": "5.1.0"
+    "@types/node": "catalog:",
+    "@types/three": "catalog:",
+    "@webgpu/types": "catalog:",
+    "fast-check": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

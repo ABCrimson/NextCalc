@@ -116,12 +116,12 @@
     "bench": "vitest bench"
   },
   "dependencies": {
-    "mathjs": "15.2.0"
+    "mathjs": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "26.6.6",
-    "fast-check": "4.10.2",
-    "typescript": "7.1.0-dev.20261116.1",
-    "vitest": "5.1.0"
+    "@types/node": "catalog:",
+    "fast-check": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

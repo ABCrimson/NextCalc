@@ -227,7 +227,7 @@ X-RateLimit-Tier: pro
 - Node.js 27.0.0-alpha.0.1.1 (the Workers' `engines.node`; matches `.nvmrc` and CI)
 - pnpm 12.21.0
 - Cloudflare account
-- Wrangler CLI 4.x (see each worker's `package.json` for the exact pin)
+- Wrangler CLI 4.x (`catalog:` in each worker's `package.json`; the exact pin is in the root `pnpm-workspace.yaml` catalog)
 
 ### Setup
 

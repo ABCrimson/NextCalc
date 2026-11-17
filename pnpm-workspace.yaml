@@ -3,6 +3,33 @@ packages:
   - "apps/workers/*"
   - "packages/*"
 
+# One exact pin per dependency shared by two or more workspaces (plus the names `overrides` forces).
+# Manifests say `"catalog:"`; the version lives only here, in block style, so the freshness sweep
+# reads every pin in one place and the workspaces cannot drift apart. `catalogMode: strict` rejects
+# any other version of a catalogued name, and `catalogPrune` drops catalog entries no manifest uses.
+catalog:
+  "@hono/zod-validator": 0.9.1
+  "@types/node": 26.6.6
+  "@types/three": 0.187.0
+  "@webgpu/types": 0.1.74
+  fast-check: 4.10.2
+  graphql: 17.1.0
+  hono: "5.0.0-rc.1"
+  katex: 0.19.1
+  mathjs: 15.2.0
+  react: "19.3.0-canary-df6aa4ec-20261112"
+  react-dom: "19.3.0-canary-df6aa4ec-20261112"
+  rxjs: "8.0.0-alpha.14"
+  three: 0.187.0
+  tsx: 4.23.15
+  typescript: "7.1.0-dev.20261116.1"
+  vitest: 5.1.0
+  wrangler: 4.163.0
+  zod: 4.6.7
+
+catalogMode: strict
+catalogPrune: true
+
 allowBuilds:
   "@apollo/protobufjs": true
   "@parcel/watcher": true
@@ -71,19 +98,20 @@ minimumReleaseAgeExclude:
   - graphql-subscriptions@3.1.0
   - vite@8.4.0-beta.1
 
-# Force a single React copy (deduplicate the 19.3 canary across all consumers).
+# Force a single React copy (deduplicate the 19.3 canary across all consumers); the pin lives in `catalog:`.
 # rxjs: force 8 for @apollo/client (its runtime is rxjs-8-compatible; the <8 peer pin is cosmetic).
 # rxjs 9 (`next` channel, 9.0.0-beta.x) is held back: it drops the RxJS 7 Observable/operators
 # that @apollo/client imports, so Apollo cannot load — see .peak-modern-holds.json.
+# Every override value is a `catalog:` reference, so the sweep reads each pin at its catalog entry.
 overrides:
-  react: "19.3.0-canary-df6aa4ec-20261112"
-  react-dom: "19.3.0-canary-df6aa4ec-20261112"
-  rxjs: "8.0.0-alpha.14"
-  # graphql 17: force across @apollo/server 5.5.2 (peer ^16.11.0), the one consumer whose
+  react: "catalog:"
+  react-dom: "catalog:"
+  rxjs: "catalog:"
+  # graphql 17 (pinned in `catalog:`): force across @apollo/server 5.5.2 (peer ^16.11.0), the one consumer whose
   # range still excludes 17; graphql-subscriptions 3.1.0 (^15.7.2 || ^16.0.0 || ^17.0.0),
   # graphql-ws, graphql-sse, graphql-scalars and @graphql-tools/* already accept 17. Apollo's
   # code uses graphql's public API, which is 17-compatible (no @defer in this app).
-  graphql: "17.1.0"
+  graphql: "catalog:"
 
 # Silence peer-range warnings that strict semver raises for prerelease pins.
 peerDependencyRules:

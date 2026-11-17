@@ -13,7 +13,7 @@ Backend GraphQL API for NextCalc Pro, built with Apollo Server, Prisma, and Next
 - **Language:** TypeScript 7 native (all 10 packages are gated by the native `tsc` Go compiler -- see [DEVELOPMENT.md](../../DEVELOPMENT.md#typescript))
 - **Linting/Formatting:** Biome 2.x
 
-> Exact pinned versions live in [`apps/api/package.json`](package.json).
+> Exact pinned versions: dependencies shared with other workspaces are `catalog:` pins in the [`pnpm-workspace.yaml`](../../pnpm-workspace.yaml) catalog; the rest are pinned in [`apps/api/package.json`](package.json).
 
 ## Prerequisites
 

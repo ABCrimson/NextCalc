@@ -87,4 +87,4 @@ Every dependency was re-pinned to its newest release on any channel on top of th
 | Linting | Biome 2.6 |
 | Package manager | pnpm 12 |
 
-> Exact pinned versions live in each package's `package.json`.
+> Exact pinned versions: dependencies shared by two or more workspaces are pinned once in the `catalog:` of `pnpm-workspace.yaml`; every other dependency is pinned in its own package's `package.json`.

@@ -37,10 +37,10 @@
   },
   "devDependencies": {
     "@nextcalc/types": "workspace:*",
-    "@types/node": "26.6.6",
+    "@types/node": "catalog:",
     "dotenv": "18.0.10",
     "prisma": "8.1.0-dev.12",
-    "tsx": "4.23.15",
-    "typescript": "7.1.0-dev.20261116.1"
+    "tsx": "catalog:",
+    "typescript": "catalog:"
   }
 }

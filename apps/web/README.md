@@ -14,7 +14,7 @@ The main product surface: a Next.js 16 App Router frontend serving the scientifi
 - **i18n:** `next-intl`
 - **PWA:** `@serwist/next` (service worker, offline fallback, precaching)
 
-> Exact pinned versions live in [`package.json`](package.json).
+> Exact pinned versions: dependencies shared with other workspaces are `catalog:` pins in the [`pnpm-workspace.yaml`](../../pnpm-workspace.yaml) catalog; the rest are pinned in [`package.json`](package.json).
 
 ## Project Structure
 

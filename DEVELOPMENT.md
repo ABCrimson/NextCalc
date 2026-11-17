@@ -199,7 +199,7 @@ TypeScript 7 (the native Go-based compiler, `tsc` built from the `typescript-go`
 | `@nextcalc/web` | Next.js's build-time type checker and `graphql-codegen` both needed the TypeScript **JS API**, which didn't ship until TS 7.1 | `next build` (with `ignoreBuildErrors: false`) and `graphql-codegen` both green on `7.1.0-dev` (codegen output byte-identical) |
 | `@nextcalc/plot-engine` | three.js's TSL (`node-material`) union types hung the native Go checker | `tsc --noEmit` completes in seconds on `7.1.0-dev`; the upstream type-expansion issue is fixed |
 
-There is no advisory/non-blocking "tsgo" job anymore -- the old dual-track (`typecheck` blocking on TS 6 + `typecheck:fast` advisory on TS7 `tsgo`) was removed once TS7 became the real gate. `pnpm typecheck` runs the same native compiler in every package (each package's own `devDependencies.typescript` decides, and they are all pinned to the same version).
+There is no advisory/non-blocking "tsgo" job anymore -- the old dual-track (`typecheck` blocking on TS 6 + `typecheck:fast` advisory on TS7 `tsgo`) was removed once TS7 became the real gate. `pnpm typecheck` runs the same native compiler in every package (each package's `devDependencies.typescript` is `catalog:`, so all of them resolve to the one exact pin in the `catalog:` of `pnpm-workspace.yaml`).
 
 Regardless of which compiler gates a given package:
 

@@ -159,7 +159,7 @@ graph TB
 | Linting | Biome | 2.6 |
 | Testing | Vitest + Playwright | 5.1 / 1.66 alpha |
 
-> Exact pinned versions live in each package's `package.json`.
+> Exact pinned versions: dependencies shared by two or more workspaces are pinned once in the `catalog:` of [`pnpm-workspace.yaml`](pnpm-workspace.yaml); every other dependency is pinned in its own package's `package.json`.
 
 ---
 

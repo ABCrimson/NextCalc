@@ -33,16 +33,16 @@
     "@upstash/ratelimit": "2.2.1",
     "@upstash/redis": "1.41.0",
     "dataloader": "2.2.3",
-    "graphql": "17.1.0",
+    "graphql": "catalog:",
     "graphql-scalars": "2.0.1",
     "graphql-subscriptions": "3.1.0",
     "graphql-tag": "2.12.7",
-    "mathjs": "15.2.0",
-    "zod": "4.6.7"
+    "mathjs": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "26.6.6",
-    "typescript": "7.1.0-dev.20261116.1",
-    "vitest": "5.1.0"
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

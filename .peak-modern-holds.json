@@ -4,9 +4,9 @@
       "kind": "npm",
       "name": "rxjs",
       "pin": "8.0.0-alpha.14",
-      "file": "apps/web/package.json",
-      "field": "dependencies",
-      "reason": "rxjs 9 (9.0.0-beta.0 and 9.0.0-beta.1, the newest channel `next`) drops the RxJS 7 Observable, operators and schedulers in favour of the web-platform Observable (node_modules/rxjs/MIGRATION.md). @apollo/client 4.4.0-alpha.1 (newest) imports 29 RxJS 7 names (EMPTY, asapScheduler, observeOn, map, shareReplay, ...) from 'rxjs' and declares peer rxjs ^7.3.0, so it cannot load. 8.0.0-alpha.14 is the newest build that loads (baseline-proven). The same pin is the pnpm-workspace.yaml `overrides.rxjs`.",
+      "file": "pnpm-workspace.yaml",
+      "field": "catalog",
+      "reason": "rxjs 9 (9.0.0-beta.0 and 9.0.0-beta.1, the newest channel `next`) drops the RxJS 7 Observable, operators and schedulers in favour of the web-platform Observable (node_modules/rxjs/MIGRATION.md). @apollo/client 4.4.0-alpha.1 (newest) imports 29 RxJS 7 names (EMPTY, asapScheduler, observeOn, map, shareReplay, ...) from 'rxjs' and declares peer rxjs ^7.3.0, so it cannot load. 8.0.0-alpha.14 is the newest build that loads (baseline-proven). The pin is the pnpm-workspace.yaml `catalog` entry `rxjs`; apps/web depends on it as `catalog:` and `overrides.rxjs` references it.",
       "evidence": "2026-11-16, rxjs 9.0.0-beta.1 installed: `cd apps/web && node --input-type=module -e \"import('@apollo/client')\"` -> SyntaxError: The requested module 'rxjs' does not provide an export named 'EMPTY'; tsc: lib/graphql/client.ts(160,28) TS7006 (no Observable constructor signature). rxjs 9.0.0-beta.0 dist/esm/index.d.ts has no EMPTY/asapScheduler/shareReplay either. With 8.0.0-alpha.14 the same import prints OK. Lift when @apollo/client declares rxjs ^9."
     },
     {

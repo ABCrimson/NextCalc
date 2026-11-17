@@ -6,6 +6,8 @@ on:
     paths:
       - "apps/workers/**"
       - "pnpm-lock.yaml"
+      # A catalog edit always comes with a lockfile edit; listed as well so it cannot be missed.
+      - "pnpm-workspace.yaml"
   workflow_dispatch:
 
 permissions:

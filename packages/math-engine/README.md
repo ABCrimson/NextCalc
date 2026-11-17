@@ -9,7 +9,7 @@ Core mathematical computation library for NextCalc Pro: expression parsing, symb
 - **Arbitrary precision:** WASM scaffolding in `src/wasm/` (Emscripten/MPFR build still pending -- see [docs/ROADMAP.md](../../docs/ROADMAP.md); production **throws** if the module isn't built, no silent float fallback; the mock is test/dev-only)
 - **Testing:** Vitest + property-based testing via `fast-check`
 
-> Exact pinned versions live in [`package.json`](package.json).
+> Exact pinned versions: dependencies shared with other workspaces are `catalog:` pins in the [`pnpm-workspace.yaml`](../../pnpm-workspace.yaml) catalog; the rest are pinned in [`package.json`](package.json).
 
 ## Module Index
 
