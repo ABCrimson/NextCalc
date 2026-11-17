@@ -728,7 +728,9 @@ export function evalInterval(ast: ExpressionNode, ctx: InterpContext): Interval;
 /** Why evalReal is not finite at a point: 'domain' (evalInterval meets an argument enclosure wholly
  *  outside a domain), 'pole' (a divisor's enclosure, or the argument enclosure of tan, sec, csc, cot,
  *  gamma or ln at 0, contains the singularity), else 'overflow'; null when evalReal is finite.
- *  Only 'domain' and 'pole' are structural (3.7). */
+ *  Only 'domain' and 'pole' are structural (3.7). A pole needs a finite, non-underflowed operand
+ *  under the pole test, and for `/` and `%` a float divisor of exactly 0; otherwise the cause is
+ *  overflow. */
 export function nonFiniteCause(ast: ExpressionNode, ctx: InterpContext): 'domain' | 'pole' | 'overflow' | null;
 /** Compile once and evaluate many times (scans of 2001 to 4001 points). */
 export function compileReal(

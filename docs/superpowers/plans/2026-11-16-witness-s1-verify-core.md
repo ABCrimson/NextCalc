@@ -83,7 +83,7 @@ Every path is repository-relative. `V/` abbreviates `packages/math-engine/src/ve
 | `V/probe.ts` | `probePoints`, `approxEqual`, `isClean`, `deriveSeed`, `startBudget`, `BudgetClock` (3.7) | 4 |
 | `V/probe.test.ts` | Point layout, tolerance, cleanliness (2.1 row 9) | 4 |
 | `V/interp.ts` | `evalReal`, `evalDual`, `compileReal`, `LOG_SEMANTICS`, `INTERP_CONSTANTS`, `containsFunction`, `Interval`, `InterpContext`, `Dual` (Task 5); `evalInterval`, `nonFiniteCause`, `nextUp`, `nextDown`, `piMultiplesIn`, `excludesZero` (Task 6) | 5, 6 |
-| `V/interp.test.ts` | Conventions, mathjs oracle, dual numbers, `containsFunction` (19 tests after Task 5); interval facts and containment (33 after Task 6) | 5, 6 |
+| `V/interp.test.ts` | Conventions, mathjs oracle, dual numbers, `containsFunction` (19 tests after Task 5); interval facts and containment (35 after Task 6) | 5, 6 |
 | `V/poly.ts` | Sparse polynomials, `univariate`, `polyNearlyEqual`, `findWitnessPoint`, `polyVariables` (Task 7); `sturmSequence`, `countRealRoots`, `complexHorner`, `polyGcd`, `rationalFunctionLimit`, the dense helpers and `STURM_*` limits (Task 8) | 7, 8 |
 | `V/poly.test.ts` | Kernel tests (3.8): 12 after Task 7, 22 after Task 8 | 7, 8 |
 | `V/roots.ts` | `rootsClaimFromSolveResult`, `claimKindLabel`, `readEquation`, `verifyRoots` steps 1-4 (Task 9); steps 5-7, `certifiedRoots` and `certifiedDecimal` (Task 10) | 9, 10 |
@@ -2524,7 +2524,7 @@ export function excludesZero(i: Interval): boolean; // i.lo > 0 or i.hi < 0 (fal
 
 **`piMultiplesIn(lo, hi, offset)` algorithm.** If an end is not finite, abs(lo) or abs(hi) exceeds 2^50, or hi − lo ≥ 8, return `{ ks: [], unbounded: true }`. (Past 2^50 the estimate lo / Math.PI is no longer within a fraction of 1 of lo/π, and past 2^53 `k++` no longer changes k, so `sin(1e20)` would loop forever. A wider enclosure holds multiples of both parities for either offset: sin and cos already return [−1, 1] from width 7, and tan, sec, csc and cot give [−∞, ∞] either way; without the bound, `tan(1000000*x)` over the cell [0, 1] scans 318k multiples, about 0.4 s, which breaks the bounded-check premise of 3.7.) `nonFiniteCause` reads an unbounded scan as no pole (null), the side that never counts. Let P0 = `exactRational(Math.PI)`, P1 = `exactRational(nextUp(Math.PI))`; the true π lies strictly between. For k from `Math.floor(lo / Math.PI - offset) - 1` to `Math.ceil(hi / Math.PI - offset) + 1`: let m = k + offset as a rational (`rat(BigInt(2 * k + 2 * offset), 2n)`). If m = 0 the multiple is exactly 0: keep k when lo ≤ 0 ≤ hi. Otherwise let A and B be the smaller and larger of m·P0 and m·P1 (exact); the true m·π lies strictly inside (A, B). Discard k when B ≤ exactRational(lo) or A ≥ exactRational(hi); otherwise keep it. This is the only place π is compared, and it is exact.
 
-**`nonFiniteCause(ast, ctx)` algorithm.** (a) If `evalReal(ast, ctx)` is finite, return null. (b) Return `cause(ast) ?? 'overflow'`, where `cause(node)` returns null when `evalReal(node)` is finite, else the first non-null `cause(child)` over the children left to right, else the node's own structural cause from the enclosures of its arguments: `/` or `%` whose divisor enclosure contains 0 gives 'pole'; `^` with a point negative integer exponent and a base containing 0 gives 'pole'; with any other exponent, a base wholly below 0 gives 'domain' only when the exponent enclosure contains no integer, else null, and a base containing 0 with an exponent enclosure below 0 gives 'pole'; `sqrt` with hi < 0 gives 'domain'; the log family with hi < 0 gives 'domain' and containing 0 gives 'pole' (and `log(a, b)` with ln b containing 0 gives 'pole'); `asin`, `acos` wholly outside [−1, 1], and `asec`, `acsc` wholly inside (−1, 1), give 'domain'; `tan`, `sec` containing an odd multiple of π/2, and `csc`, `cot` containing a multiple of π, give 'pole' (the argument enclosure is DEG-scaled first, as in rule 5); `factorial` at a point that is not an integer in 0..170 gives 'domain'; `nCr`, `nPr` at two points outside 0 ≤ r ≤ n integers give 'domain'; anything else (including unknown symbols and functions) gives null. An operand that underflowed gives null in place of 'pole' (the divisor of `/` and `%`, the base of `^`, the argument of the log family, `csc` and `cot`): `underflowed(node)` holds when `evalReal(node)` is below 2^−1022 in magnitude only because a non-zero value rounded toward 0 (`exp` of a finite argument; `*`, `/`, `^` of finite operands that are non-zero or themselves underflowed, with a non-zero right operand for `/` and `^`; unary minus, `sqrt`, `cbrt`, `abs`, `sin`, `tan`, `asin`, `atan`, `sinh`, `tanh` of an underflowed argument). Without it `ln(exp(x)) - x` at x = −800 reads as a pole, and an all-reals probe of that true identity would be Refuted; underflow, like overflow, never counts. Only 'domain' and 'pole' are structural (3.7).
+**`nonFiniteCause(ast, ctx)` algorithm.** (a) If `evalReal(ast, ctx)` is finite, return null. (b) Return `cause(ast) ?? 'overflow'`, where `cause(node)` returns null when `evalReal(node)` is finite, else the first non-null `cause(child)` over the children left to right, else the node's own structural cause from the enclosures of its arguments: `/` or `%` whose divisor enclosure contains 0 gives 'pole'; `^` with a point negative integer exponent and a base containing 0 gives 'pole'; with any other exponent, a base wholly below 0 gives 'domain' only when the exponent enclosure contains no integer, else null, and a base containing 0 with an exponent enclosure below 0 gives 'pole'; `sqrt` with hi < 0 gives 'domain'; the log family with hi < 0 gives 'domain' and containing 0 gives 'pole' (and `log(a, b)` with ln b containing 0 gives 'pole'); `asin`, `acos` wholly outside [−1, 1], and `asec`, `acsc` wholly inside (−1, 1), give 'domain'; `tan`, `sec` containing an odd multiple of π/2, and `csc`, `cot` containing a multiple of π, give 'pole' (the argument enclosure is DEG-scaled first, as in rule 5); `factorial` at a point that is not an integer in 0..170 gives 'domain'; `nCr`, `nPr` at two points outside 0 ≤ r ≤ n integers give 'domain'; anything else (including unknown symbols and functions) gives null. An operand that underflowed gives null in place of 'pole' (the divisor of `/` and `%`, the base of `^`, the argument of the log family, `csc` and `cot`): `underflowed(node)` holds when `evalReal(node)` is below 2^−1022 in magnitude only because a non-zero value rounded toward 0 (`exp` of a finite argument; `*`, `/`, `^` of finite operands that are non-zero or themselves underflowed, with a non-zero right operand for `/` and `^`; `+`, `-` of finite operands that are each 0 or underflowed, at least one underflowed; `%` of an underflowed left operand by a finite non-zero divisor; unary minus, `sqrt`, `cbrt`, `abs`, `sin`, `tan`, `asin`, `atan`, `sinh`, `tanh` of an underflowed argument). Without it `ln(exp(x)) - x` at x = −800 reads as a pole, and an all-reals probe of that true identity would be Refuted; underflow, like overflow, never counts. Likewise an operand that is itself not finite gives null in place of 'pole' (an overflow fed into a reciprocal, 1/Inf = 0, is no zero: `ln(1/(x^2+1)^300) + 300*ln(x^2+1)` at x = 5 is a true identity), and the divisor of `/` and `%` must also be exactly 0 as a float, not merely enclosed with 0 (ruling 14). A pole needs a finite, non-underflowed operand under the pole test, and for `/` and `%` a float divisor of exactly 0; otherwise the cause is overflow. Only 'domain' and 'pole' are structural (3.7).
 
 - [ ] **Step 1: Failing tests.** In `packages/math-engine/src/verify/interp.test.ts`, replace the import from `./interp` with the multi-line import below (Biome sorts the names), then append the test block after the last `describe`:
 
@@ -2575,6 +2575,36 @@ describe('piMultiplesIn (exact pole and extremum test)', () => {
 
 describe('evalInterval (3.8)', () => {
   const iv = (s: string, vars: InterpContext['vars'] = {}) => evalInterval(parse(s), rad(vars));
+  const all: readonly MathFunction[] = [
+    'sin',
+    'cos',
+    'tan',
+    'sec',
+    'csc',
+    'cot',
+    'asin',
+    'acos',
+    'atan',
+    'asec',
+    'acsc',
+    'acot',
+    'sinh',
+    'cosh',
+    'tanh',
+    'sqrt',
+    'cbrt',
+    'exp',
+    'log',
+    'ln',
+    'log10',
+    'log2',
+    'abs',
+    'ceil',
+    'floor',
+    'round',
+    'factorial',
+    'erf',
+  ];
 
   it('encloses point constants so sin(pi) contains 0', () => {
     const s = iv('sin(pi)');
@@ -2627,36 +2657,6 @@ describe('evalInterval (3.8)', () => {
   });
 
   it('contains the evalReal value at 2000 random ASTs', () => {
-    const all: readonly MathFunction[] = [
-      'sin',
-      'cos',
-      'tan',
-      'sec',
-      'csc',
-      'cot',
-      'asin',
-      'acos',
-      'atan',
-      'asec',
-      'acsc',
-      'acot',
-      'sinh',
-      'cosh',
-      'tanh',
-      'sqrt',
-      'cbrt',
-      'exp',
-      'log',
-      'ln',
-      'log10',
-      'log2',
-      'abs',
-      'ceil',
-      'floor',
-      'round',
-      'factorial',
-      'erf',
-    ];
     fc.assert(
       fc.property(
         astArbitrary(all, ['+', '-', '*', '/', '^', '%'], 4),
@@ -2665,6 +2665,25 @@ describe('evalInterval (3.8)', () => {
           const v = evalReal(ast, rad({ x }));
           if (!Number.isFinite(v)) return;
           const r = evalInterval(ast, rad({ x }));
+          expect(r.lo <= v && v <= r.hi).toBe(true);
+        },
+      ),
+      { numRuns: 2000 },
+    );
+  }, 60_000);
+
+  it('contains the evalReal value at 2000 random ASTs in DEG', () => {
+    fc.assert(
+      fc.property(
+        astArbitrary(all, ['+', '-', '*', '/', '^', '%'], 4),
+        fc.oneof(
+          fc.double({ min: -720, max: 720, noNaN: true }),
+          fc.integer({ min: -720, max: 720 }),
+        ),
+        (ast, x) => {
+          const v = evalReal(ast, deg({ x }));
+          if (!Number.isFinite(v)) return;
+          const r = evalInterval(ast, deg({ x }));
           expect(r.lo <= v && v <= r.hi).toBe(true);
         },
       ),
@@ -2699,14 +2718,27 @@ describe('nonFiniteCause (3.8)', () => {
     expect(cause('x^(-2)', 0)).toBe('pole');
     expect(cause('1/(0*x)', 1)).toBe('pole');
   });
+
+  it('reads a pole only through a finite, non-underflowed operand and a float divisor of 0 (ruling 14)', () => {
+    expect(cause('ln(1/exp(x)) + x', 710)).toBe('overflow');
+    expect(cause('1/(1/exp(x))', 800)).toBe('overflow');
+    expect(cause('ln(1/(x^2+1)^300) + 300*ln(x^2+1)', 5)).toBe('overflow');
+    expect(cause('ln(exp(x) + exp(x)) - x', -800)).toBe('overflow');
+    expect(cause('ln(exp(x) % 1) - x', -800)).toBe('overflow');
+    expect(cause('exp(1000)/(x - 0.1)', nextUp(0.1))).toBe('overflow');
+    // The genuine poles stay poles.
+    expect(cause('exp(-1/x^2)', 0)).toBe('pole');
+    expect(nonFiniteCause(parse('tan(x)'), deg({ x: 90 }))).toBe('pole');
+    expect(nonFiniteCause(parse('csc(x)'), deg({ x: 180 }))).toBe('pole');
+  });
 });
 ```
 
 - [ ] **Step 2: Run, expect RED.** From the repository root, after `source .claude/run/2026-11-16/bin/env.sh`:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/interp.test.ts`
-  Expected: FAIL (exit 1), `Tests  14 failed | 19 passed (33)`. The 19 Task 5 tests pass; each new test fails with `TypeError: nextUp is not a function` (or the same message for `piMultiplesIn`, `evalInterval` or `nonFiniteCause`). Vitest inlines source modules, so a missing named export reads as undefined; there is no SyntaxError.
+  Expected: FAIL (exit 1), `Tests  16 failed | 19 passed (35)`. The 19 Task 5 tests pass; each new test fails with `TypeError: nextUp is not a function` (or the same message for `piMultiplesIn`, `evalInterval` or `nonFiniteCause`). Vitest inlines source modules, so a missing named export reads as undefined; there is no SyntaxError.
 
-- [ ] **Step 3: Implement (literal code).** In `packages/math-engine/src/verify/interp.ts`, add `import { cmp, exactRational, mul as mulRat, type Rational, rat } from './rational';` above `import type { AngleUnit } from './types';`, then append:
+- [ ] **Step 3: Implement (literal code).** In `packages/math-engine/src/verify/interp.ts`, add `import { cmp, exactRational, mul as mulRat, type Rational, rat } from './rational';` above `import type { AngleUnit } from './types';`, change the file's header comment from "numbers and (Task 6) outward-rounded intervals." to "numbers, outward-rounded intervals and the non-finite cause of a point value.", then append:
 
 ```ts
 const BITS = new DataView(new ArrayBuffer(8));
@@ -3072,7 +3104,10 @@ type Structural = 'domain' | 'pole';
 
 /** The smallest normal float; below it a float may be a non-zero value rounded toward 0. */
 const MIN_NORMAL = 2 ** -1022;
-/** Functions whose value is below MIN_NORMAL only when their argument is (f(t) ~ c*t near 0). */
+/**
+ * Functions whose value is below MIN_NORMAL only when their argument is (f(t) is 0 at 0 and tiny
+ * near it: c*t for most, t^(1/2) and t^(1/3) for sqrt and cbrt).
+ */
 const TINY_AT_TINY: ReadonlySet<string> = new Set([
   'sqrt',
   'cbrt',
@@ -3087,9 +3122,11 @@ const TINY_AT_TINY: ReadonlySet<string> = new Set([
 
 /**
  * True when evalReal(node) is below MIN_NORMAL only because a non-zero value underflowed: exp of a
- * finite argument, or a product, quotient or power of finite operands that are non-zero or
- * themselves underflowed. Such a node is not a zero of the true expression, so it is no pole of
- * the node above it (3.7: overflow never counts, and neither does underflow).
+ * finite argument; a product, quotient or power of finite operands that are non-zero or themselves
+ * underflowed; a sum or difference of finite operands that are each 0 or underflowed, at least one
+ * underflowed; a floored modulo of an underflowed operand by a finite non-zero divisor. Such a node
+ * is not known to be a zero of the true expression, so it is no pole of the node above it (3.7:
+ * overflow never counts, and neither does underflow).
  */
 function underflowed(node: ExpressionNode, ctx: InterpContext): boolean {
   if (!(Math.abs(evalReal(node, ctx)) < MIN_NORMAL)) return false;
@@ -3101,8 +3138,18 @@ function underflowed(node: ExpressionNode, ctx: InterpContext): boolean {
   if (isOperatorNode(node)) {
     const [left, right] = node.args;
     if (node.op === '*') return nonZero(left) && nonZero(right);
-    if (node.op !== '/' && node.op !== '^') return false;
+    if (node.op === '+' || node.op === '-') {
+      const operands = [left, right];
+      return (
+        operands.every((c) => {
+          const v = evalReal(c, ctx);
+          return Number.isFinite(v) && (v === 0 || underflowed(c, ctx));
+        }) && operands.some((c) => underflowed(c, ctx))
+      );
+    }
     const r = evalReal(right, ctx);
+    if (node.op === '%') return underflowed(left, ctx) && Number.isFinite(r) && r !== 0;
+    if (node.op !== '/' && node.op !== '^') return false;
     return nonZero(left) && Number.isFinite(r) && r !== 0;
   }
   if (!isFunctionNode(node)) return false;
@@ -3112,21 +3159,32 @@ function underflowed(node: ExpressionNode, ctx: InterpContext): boolean {
   return TINY_AT_TINY.has(node.fn) && underflowed(arg, ctx);
 }
 
-/** The structural cause a node itself adds, read from the enclosures of its arguments. */
+/**
+ * The structural cause a node itself adds, read from the enclosures of its arguments. A pole needs
+ * a finite, non-underflowed operand under the pole test, and for `/` and `%` a float divisor of
+ * exactly 0 (ruling 14): an overflowed operand (1/Inf is 0) or a divisor whose enclosure merely
+ * touches 0 is not a proven pole, so the cause falls through to overflow.
+ */
 function ownCause(ast: ExpressionNode, ctx: InterpContext): Structural | null {
+  const finite = (node: ExpressionNode): boolean => Number.isFinite(evalReal(node, ctx));
   if (isOperatorNode(ast)) {
     const [left, right] = ast.args;
     const a = evalInterval(left, ctx);
     const b = evalInterval(right, ctx);
     if (ast.op === '/' || ast.op === '%') {
-      return containsZero(b) && !underflowed(right, ctx) ? 'pole' : null;
+      return containsZero(b) &&
+        finite(right) &&
+        evalReal(right, ctx) === 0 &&
+        !underflowed(right, ctx)
+        ? 'pole'
+        : null;
     }
     if (ast.op !== '^') return null;
     if (isPoint(b) && Number.isInteger(b.lo)) {
-      return b.lo < 0 && containsZero(a) && !underflowed(left, ctx) ? 'pole' : null;
+      return b.lo < 0 && containsZero(a) && finite(left) && !underflowed(left, ctx) ? 'pole' : null;
     }
     if (a.hi < 0) return Math.ceil(b.lo) > b.hi ? 'domain' : null;
-    return containsZero(a) && b.hi < 0 && !underflowed(left, ctx) ? 'pole' : null;
+    return containsZero(a) && b.hi < 0 && finite(left) && !underflowed(left, ctx) ? 'pole' : null;
   }
   if (!isFunctionNode(ast)) return null;
   const raw = ast.args[0];
@@ -3142,11 +3200,11 @@ function ownCause(ast: ExpressionNode, ctx: InterpContext): Structural | null {
     case 'log10':
     case 'log2': {
       if (a.hi < 0) return 'domain';
-      if (containsZero(a)) return underflowed(raw, ctx) ? null : 'pole';
+      if (containsZero(a)) return finite(raw) && !underflowed(raw, ctx) ? 'pole' : null;
       if (second === undefined) return null;
       const base = evalInterval(second, ctx);
       if (base.hi < 0) return 'domain';
-      return containsZero(logI(base, Math.log)) ? 'pole' : null;
+      return containsZero(logI(base, Math.log)) && finite(second) ? 'pole' : null;
     }
     case 'asin':
     case 'acos':
@@ -3156,10 +3214,12 @@ function ownCause(ast: ExpressionNode, ctx: InterpContext): Structural | null {
       return a.lo > -1 && a.hi < 1 ? 'domain' : null;
     case 'tan':
     case 'sec':
-      return piMultiplesIn(a.lo, a.hi, 0.5).ks.length > 0 ? 'pole' : null;
+      return finite(raw) && piMultiplesIn(a.lo, a.hi, 0.5).ks.length > 0 ? 'pole' : null;
     case 'csc':
     case 'cot':
-      return piMultiplesIn(a.lo, a.hi, 0).ks.length > 0 && !underflowed(raw, ctx) ? 'pole' : null;
+      return finite(raw) && piMultiplesIn(a.lo, a.hi, 0).ks.length > 0 && !underflowed(raw, ctx)
+        ? 'pole'
+        : null;
     case 'factorial':
       return isPoint(a) && Number.isNaN(factorial(a.lo)) ? 'domain' : null;
     case 'nCr':
@@ -3197,7 +3257,7 @@ Review it against the rules before committing: every `Math.*` result passes thro
 
 - [ ] **Step 4: Verify and commit.** From the repository root, after `source .claude/run/2026-11-16/bin/env.sh`:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/interp.test.ts`
-  Expected: PASS (exit 0), `Tests  33 passed (33)`. If the 2000-AST containment property fails, the shrunk counterexample names an operation whose enclosure misses the float that `evalReal` computes: widen that operation as rule 1 says, never the test.
+  Expected: PASS (exit 0), `Tests  35 passed (35)`. If either 2000-AST containment property fails, the shrunk counterexample names an operation whose enclosure misses the float that `evalReal` computes: widen that operation as rule 1 says, never the test.
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b`
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome check --error-on-warnings packages/math-engine/src/verify`
@@ -7253,7 +7313,7 @@ Decisions for new contracts (the spec wins; each is a plan-level choice the cont
 15. Step 6's "fewer pairwise different claimed values than D₀" fails only when the claim contains a complex value (a real-only complete claim of a polynomial with complex roots is correct).
 16. `sturmSequence` works on the square-free part; bisection witnesses are dyadic and become `inconclusive` if a bracket end is not float-exact.
 17. `roots.signScan` applicability is static (decided before step 6 runs), so a budget skip cannot change which checks appear. Rule 2a (spec-delta entry 25): a clean grid point with abs(F) ≤ tol and no real claim within Δ + h makes the scan inconclusive, never a fail, so a zero exactly on a grid point (`x^25 - x = 0`, x₅₀₀ = −1) cannot be passed over.
-18. Unknown symbols in `evalInterval` give [−∞, ∞], and `nonFiniteCause` treats them as overflow (never structural); a negative base under a non-point exponent enclosure that contains an integer is overflow, not domain; an operand that underflowed (below 2^−1022 in magnitude only because a non-zero value rounded toward 0, for example `ln(exp(x))` at x = −800) is read as no pole, so the cause is 'overflow', never structural (Task 6).
+18. Unknown symbols in `evalInterval` give [−∞, ∞], and `nonFiniteCause` treats them as overflow (never structural); a negative base under a non-point exponent enclosure that contains an integer is overflow, not domain; an operand that underflowed (below 2^−1022 in magnitude only because a non-zero value rounded toward 0, for example `ln(exp(x))` at x = −800) is read as no pole, so the cause is 'overflow', never structural (Task 6). A pole needs a finite, non-underflowed operand under the pole test, and for `/` and `%` a float divisor of exactly 0; otherwise the cause is overflow (ruling 14).
 19. `certifiedRoots` lists distinct real claims only; the panel appends complex claims without multiplicity and shows the claimed value where `decimal` is null; a claim without a multiplicity shows none.
 20. `certifiedDecimal` applies `toPrecision`/`toFixed` to the float bracket ends and prints `0.00000000`, not `-0.00000000`.
 21. `witness.verdict.checked.summary` is the plural "N points" suffix; the other verdict summaries are fallback sentences; the pending seal has no word (the spec defines no pending key).
