@@ -109,7 +109,7 @@ export function fitTokens(tokens: ReadonlyArray<string>, length: number): string
 
 /**
  * Build every head: Q = X·W_Q, K = X·W_K, V = X·W_V with per-head seeds, then
- * the masked attention matrix. `queryWeights`/`keyWeights`/`valueWeights`
+ * the masked attention matrix. `queries`, `keys` and `values`
  * hold the projected Q, K and V (sequenceLength × d_k).
  */
 export function computeAttentionHeads(config: {
@@ -125,15 +125,15 @@ export function computeAttentionHeads(config: {
 
   return Array.from({ length: config.numHeads }, (_, headId) => {
     const seed = SEED_BASE + headId * 3;
-    const queryWeights = matmul(x, generateWeights(config.dModel, dK, seed));
-    const keyWeights = matmul(x, generateWeights(config.dModel, dK, seed + 1));
-    const valueWeights = matmul(x, generateWeights(config.dModel, dK, seed + 2));
+    const queries = matmul(x, generateWeights(config.dModel, dK, seed));
+    const keys = matmul(x, generateWeights(config.dModel, dK, seed + 1));
+    const values = matmul(x, generateWeights(config.dModel, dK, seed + 2));
     return {
       headId,
-      scores: computeAttentionScores(queryWeights, keyWeights, dK, keyMask),
-      queryWeights,
-      keyWeights,
-      valueWeights,
+      scores: computeAttentionScores(queries, keys, dK, keyMask),
+      queries,
+      keys,
+      values,
     };
   });
 }

@@ -16,8 +16,10 @@
  * against a {@link GradedAnswer} produced by the template engine:
  * multi-solution lists ("x = 2 or x = 3", "2; 3", "no solution"),
  * numeric values (accepting expressions like `1/2` or `16*pi`), labeled
- * assignments ("x = 2, y = 3"), and canonical expressions (with `+ C`
- * stripping for indefinite integrals only).
+ * assignments ("x = 2, y = 3"), one-variable inequalities ("x > 3",
+ * "3 < x"), prime factorizations ("2^3 * 3^2"), and canonical expressions
+ * (with `+ C` stripping for indefinite integrals only). Every kind also
+ * reads the LaTeX the templates display (`\frac`, `\sqrt`, `\pm`, `\leq`).
  *
  * Determinism: no `Math.random` anywhere — probing uses the seeded RNG,
  * keyed by the input pair by default, so identical inputs always probe
@@ -25,6 +27,7 @@
  */
 
 import { ComputerAlgebraSystem } from '../cas';
+import { isPrime } from '../number-theory';
 import { evaluate, extractVariables, parse } from '../parser';
 import {
   createOperatorNode,
@@ -33,7 +36,7 @@ import {
   isFunctionNode,
 } from '../parser/ast';
 import { createSeededRandom } from '../problems/templates/seeded-rng';
-import type { GradedAnswer } from '../problems/templates/template-engine';
+import type { GradedAnswer, InequalityOperator } from '../problems/templates/template-engine';
 import { simplify } from '../symbolic/simplify';
 
 export type { GradedAnswer };
@@ -291,17 +294,140 @@ export function checkEquivalence(
   };
 }
 
+/** LaTeX commands that take one brace group and map to a plain function call. */
+const LATEX_FUNCTIONS: Readonly<Record<string, string>> = { sqrt: 'sqrt' };
+
+/** LaTeX commands rewritten to plain text (relations, operators, constants, spacing). */
+const LATEX_SYMBOLS: Readonly<Record<string, string>> = {
+  cdot: '*',
+  times: '*',
+  pi: 'pi',
+  pm: '±',
+  leq: '<=',
+  le: '<=',
+  geq: '>=',
+  ge: '>=',
+  lt: '<',
+  gt: '>',
+  equiv: '≡',
+  left: '',
+  right: '',
+};
+
+/**
+ * Read the brace group that starts at `input[start]` (which must be `{`).
+ * Returns the group's inner text and the index just past its closing `}`,
+ * or null when the braces do not balance.
+ */
+function readBraceGroup(input: string, start: number): { inner: string; end: number } | null {
+  if (input[start] !== '{') return null;
+  let depth = 0;
+  for (let i = start; i < input.length; i++) {
+    if (input[i] === '{') depth++;
+    else if (input[i] === '}') {
+      depth--;
+      if (depth === 0) return { inner: input.slice(start + 1, i), end: i + 1 };
+    }
+  }
+  return null;
+}
+
+/**
+ * Rewrite the LaTeX a template displays (and a student may paste) into the
+ * plain syntax the parser reads: `\frac{a}{b}` → `((a)/(b))`, `\sqrt{n}` →
+ * `sqrt(n)`, `\cdot`/`\times` → `*`, `\pi` → `pi`, `\leq`/`\geq` → `<=`/`>=`,
+ * `\pm` → `±`, `\text{or}` → `or`, `\pmod{m}` → `(mod m)`, an
+ * `\approx 7.81` annotation dropped, other braces → parentheses. Unicode
+ * `−`, `×`, `·`, `≤`, `≥`, `≈` and `√n` are normalised the same way.
+ */
+export function latexToPlain(input: string): string {
+  let out = '';
+  let i = 0;
+  while (i < input.length) {
+    const ch = input[i];
+    if (ch === '\\') {
+      const command = /^\\([A-Za-z]+|.)/.exec(input.slice(i));
+      const name = command?.[1] ?? '';
+      i += 1 + name.length;
+      if (name === 'frac' || name === 'dfrac' || name === 'tfrac') {
+        const numerator = readBraceGroup(input, i);
+        const denominator = numerator ? readBraceGroup(input, numerator.end) : null;
+        if (numerator && denominator) {
+          out += `((${latexToPlain(numerator.inner)})/(${latexToPlain(denominator.inner)}))`;
+          i = denominator.end;
+          continue;
+        }
+      } else if (name in LATEX_FUNCTIONS) {
+        const group = readBraceGroup(input, i);
+        if (group) {
+          out += `${LATEX_FUNCTIONS[name]}(${latexToPlain(group.inner)})`;
+          i = group.end;
+          continue;
+        }
+      } else if (name === 'text' || name === 'mathrm' || name === 'operatorname') {
+        const group = readBraceGroup(input, i);
+        if (group) {
+          out += ` ${group.inner} `;
+          i = group.end;
+          continue;
+        }
+      } else if (name === 'pmod') {
+        const group = readBraceGroup(input, i);
+        if (group) {
+          out += ` (mod ${latexToPlain(group.inner)})`;
+          i = group.end;
+          continue;
+        }
+      } else if (name === 'approx') {
+        out += '≈';
+        continue;
+      } else if (name in LATEX_SYMBOLS) {
+        // A trailing space keeps `\pi r` or `\cdot3` from fusing with the next token
+        out += `${LATEX_SYMBOLS[name]} `;
+        continue;
+      } else if (name === ',' || name === ';' || name === '!' || name === ' ') {
+        out += ' ';
+        continue;
+      }
+      // Unknown command: keep its name so the parser can still read e.g. \sin
+      out += name;
+      continue;
+    }
+    out += ch === '{' ? '(' : ch === '}' ? ')' : ch;
+    i++;
+  }
+  return out
+    .replaceAll('−', '-')
+    .replaceAll(/[×·]/g, '*')
+    .replaceAll('≤', '<=')
+    .replaceAll('≥', '>=')
+    .replaceAll(/√\s*(\d+(?:\.\d+)?)/g, 'sqrt($1)')
+    .replaceAll(/≈\s*-?[\d.]+/g, '');
+}
+
+/**
+ * Split a solution-list fragment containing `±` into its `+` and `-` forms
+ * (`(5 ± sqrt(17))/4` → two fragments); other fragments pass through.
+ */
+function expandPlusMinus(fragment: string): string[] {
+  return fragment.includes('±')
+    ? [fragment.replaceAll('±', '+'), fragment.replaceAll('±', '-')]
+    : [fragment];
+}
+
 /**
  * Parse a student's multi-solution answer into numeric values.
  * Accepts "x = 2 or x = 3", "x=2, x=-3", "2; 3", "2, 3", "1/2",
- * "sqrt(2)" — each fragment must evaluate to a variable-free number.
- * Returns null when any fragment fails to evaluate.
+ * "sqrt(2)", LaTeX such as `x = \frac{-5 \pm \sqrt{17}}{4}` — each
+ * fragment must evaluate to a variable-free number; a `±` fragment
+ * yields both roots. Returns null when any fragment fails to evaluate.
  */
 function parseSolutionList(input: string): number[] | null {
-  const fragments = input
+  const fragments = latexToPlain(input)
     .split(/\bor\b|\band\b|[,;]/i)
     .map((fragment) => stripLeadingAssignment(fragment.trim()))
-    .filter((fragment) => fragment.length > 0);
+    .filter((fragment) => fragment.length > 0)
+    .flatMap(expandPlusMinus);
 
   if (fragments.length === 0) return null;
 
@@ -312,6 +438,109 @@ function parseSolutionList(input: string): number[] | null {
     values.push(value);
   }
   return values;
+}
+
+/** A label an answer may carry before its `=`: `x`, `f'`, `GCD(10, 15)`. */
+const ANSWER_LABEL = /^\s*[A-Za-z][A-Za-z0-9_]*'*\s*(?:\([^()=<>]*\))?\s*$/;
+
+/**
+ * The value part of a single-number answer, or `null` when the text is not a
+ * plain value statement. A bare value, `label = value` (`x = 5`,
+ * `GCD(12, 18) = 6`) and `a ≡ value (mod m)` all yield their value, with a
+ * trailing `(mod m)` dropped. Relations (`<`, `>`, `≠`, `!=`), chained `=`,
+ * and a left-hand side that is not a label (`3 = 5`) yield `null`.
+ */
+function numberPart(input: string): string | null {
+  const plain = latexToPlain(input);
+  if (/[<>≠]|!=/.test(plain)) return null;
+  const congruence = plain.split('≡');
+  if (congruence.length > 2) return null;
+  let value = congruence.at(-1) ?? '';
+  if (congruence.length === 1) {
+    const sides = plain.split('=');
+    if (sides.length > 2) return null;
+    if (sides.length === 2) {
+      if (!ANSWER_LABEL.test(sides[0] ?? '')) return null;
+      value = sides[1] ?? '';
+    }
+  }
+  return value.replace(/\(\s*mod\s+[^)]*\)\s*$/i, '').trim();
+}
+
+/** Mirror image of a relation, for `bound op variable` → `variable op' bound`. */
+const MIRRORED: Readonly<Record<InequalityOperator, InequalityOperator>> = {
+  '<': '>',
+  '<=': '>=',
+  '>': '<',
+  '>=': '<=',
+};
+
+/** Relational tokens a student may type, including the reversed `=<` / `=>`. */
+const INEQUALITY_TOKENS: ReadonlyMap<string, InequalityOperator> = new Map([
+  ['<', '<'],
+  ['<=', '<='],
+  ['=<', '<='],
+  ['>', '>'],
+  ['>=', '>='],
+  ['=>', '>='],
+]);
+
+/**
+ * Parse a one-variable inequality `x > 3`, `3 < x`, `x>3.0`, `x \geq 7/3`
+ * into `variable op bound` form. Exactly one relational operator; one side
+ * must be the variable alone, the other a variable-free number.
+ */
+function parseInequality(
+  input: string,
+  variable: string,
+): { op: InequalityOperator; bound: number } | null {
+  const parts = latexToPlain(input).split(/(<=|=<|>=|=>|<|>)/);
+  if (parts.length !== 3) return null;
+  const [left = '', token = '', right = ''] = parts.map((part) => part.trim());
+  const op = INEQUALITY_TOKENS.get(token);
+  if (op === undefined) return null;
+  if (left === variable) {
+    const bound = evalConstant(right);
+    return bound === null ? null : { op, bound };
+  }
+  if (right === variable) {
+    const bound = evalConstant(left);
+    return bound === null ? null : { op: MIRRORED[op], bound };
+  }
+  return null;
+}
+
+/**
+ * Parse a product of prime powers (`2^3 * 3^2 * 5`, `5 × 2^{3}`,
+ * `360 = 2^3 \cdot 3^2 \cdot 5`) into prime → exponent, in any order; a
+ * repeated prime (`2 * 2 * 3`) adds its exponents. Text up to the last `=`
+ * is ignored. Returns null when a factor is not a prime power, so `4 * 9`
+ * for 36 is rejected.
+ */
+function parseFactorization(input: string): Map<number, number> | null {
+  const plain = latexToPlain(input);
+  const product = plain.slice(plain.lastIndexOf('=') + 1).trim();
+  if (product.length === 0) return null;
+  const factors = new Map<number, number>();
+  for (const factor of product.split('*')) {
+    const match = /^\(?\s*(\d+)\s*\)?(?:\s*\^\s*\(?\s*(\d+)\s*\)?)?$/.exec(factor.trim());
+    if (!match?.[1]) return null;
+    const prime = Number(match[1]);
+    const exponent = match[2] === undefined ? 1 : Number(match[2]);
+    if (!isPrime(prime) || exponent < 1) return null;
+    factors.set(prime, (factors.get(prime) ?? 0) + exponent);
+  }
+  return factors;
+}
+
+/**
+ * Read `x(x + 6)` as the product `x*(x + 6)`: the parser takes an
+ * identifier before `(` as a function call, but the answer's own variable
+ * is never a function. Other identifiers (`sin(`, `f(`) are left alone.
+ */
+function multiplyVariableBeforeParen(input: string, variable: string | undefined): string {
+  if (variable === undefined || !/^[A-Za-z]$/.test(variable)) return input;
+  return input.replaceAll(new RegExp(`(?<![A-Za-z0-9_])${variable}\\s*\\(`, 'g'), `${variable}*(`);
 }
 
 /** "no solution", "no real solutions", "none", "{}", "∅" (optionally "x = ∅"). */
@@ -356,14 +585,20 @@ function multisetMatch(
  *   The distinct roots must match exactly; they may be listed once each
  *   or with the key's multiplicities. An empty key (no real solution)
  *   matches "no solution", "none", "{}" or "∅".
- * - `number`: single value; expression input (`1/2`, `16*pi`) accepted.
+ * - `number`: single value; expression input (`1/2`, `16*pi`) accepted;
+ *   the right-hand side of a stated equation (`GCD(12, 18) = 6`) is read.
+ * - `inequality`: `x > 3`, `3 < x`, `x>3.0` are the same answer; the
+ *   relation and the bound (1e-6 tolerance) must both match.
+ * - `factorization`: prime powers in any order; non-prime factors fail.
  * - `assignments`: labeled ("x = 2, y = 3", any order) or unlabeled
  *   ordered ("2, 3") variable values — swapped labeled values fail.
- * - `expression`: strips assignment prefixes (and a trailing `+ C` when
+ * - `expression`: rewrites LaTeX ({@link latexToPlain}), strips
+ *   assignment prefixes (and a trailing `+ C` when
  *   `allowConstantOfIntegration` is set), then delegates to
  *   {@link checkEquivalence}.
  *
- * Throws a `TypeError` for a `kind` this function does not handle.
+ * Throws a `TypeError` for a `kind` this function does not handle, and for
+ * a malformed `inequality` or `factorization` key.
  */
 export function checkGradedAnswer(studentAnswer: string, graded: GradedAnswer): GradedCheckResult {
   switch (graded.kind) {
@@ -389,14 +624,46 @@ export function checkGradedAnswer(studentAnswer: string, graded: GradedAnswer): 
     }
 
     case 'number': {
-      const value = evalConstant(stripLeadingAssignment(studentAnswer.trim()));
+      const part = numberPart(studentAnswer);
+      const value = part === null ? null : evalConstant(part);
       if (value === null) return { correct: false, method: 'numeric' };
       const tolerance = graded.tolerance ?? SOLUTION_TOLERANCE;
       return { correct: approxEqual(value, graded.value, tolerance), method: 'numeric' };
     }
 
+    case 'inequality': {
+      // A graded answer can arrive deserialized; a malformed key must fail
+      // loudly rather than grade every answer wrong.
+      if (!Object.hasOwn(MIRRORED, graded.op) || !Number.isFinite(graded.bound)) {
+        throw new TypeError(
+          `checkGradedAnswer: malformed inequality answer ${JSON.stringify(graded)}`,
+        );
+      }
+      const relation = parseInequality(studentAnswer, graded.variable);
+      const correct =
+        relation !== null &&
+        relation.op === graded.op &&
+        approxEqual(relation.bound, graded.bound, SOLUTION_TOLERANCE);
+      return { correct, method: 'numeric' };
+    }
+
+    case 'factorization': {
+      if (!Array.isArray(graded.factors)) {
+        throw new TypeError(
+          `checkGradedAnswer: malformed factorization answer ${JSON.stringify(graded)}`,
+        );
+      }
+      const factors = parseFactorization(studentAnswer);
+      if (!factors) return { correct: false, method: 'symbolic' };
+      const expected = new Map(graded.factors.map(([p, e]) => [p, e] as const));
+      const correct =
+        factors.size === expected.size &&
+        [...factors].every(([prime, exponent]) => expected.get(prime) === exponent);
+      return { correct, method: 'symbolic' };
+    }
+
     case 'assignments': {
-      const parts = studentAnswer
+      const parts = latexToPlain(studentAnswer)
         .split(/\band\b|[,;]/i)
         .map((part) => part.trim())
         .filter((part) => part.length > 0);
@@ -443,11 +710,14 @@ export function checkGradedAnswer(studentAnswer: string, graded: GradedAnswer): 
 
     case 'expression': {
       const normalized = normalizeAnswerExpression(
-        studentAnswer,
+        latexToPlain(studentAnswer),
         graded.allowConstantOfIntegration ?? false,
       );
       if (normalized.length === 0) return { correct: false, method: 'symbolic' };
-      const result = checkEquivalence(normalized, graded.expression);
+      const result = checkEquivalence(
+        multiplyVariableBeforeParen(normalized, graded.variable),
+        graded.expression,
+      );
       return { correct: result.equivalent, method: result.method };
     }
 

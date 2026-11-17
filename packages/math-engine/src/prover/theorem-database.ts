@@ -617,10 +617,3 @@ export function loadStandardTheorems(
   }
   return database;
 }
-
-/**
- * Shared database instance kept for the `prover` subpath barrel, which still re-exports it.
- * Prefer `loadStandardTheorems()` or `new TheoremDatabase()`: this instance is module-global
- * state, so anything added to it is visible to every caller in the process.
- */
-export const theoremDB = /* @__PURE__ */ new TheoremDatabase();

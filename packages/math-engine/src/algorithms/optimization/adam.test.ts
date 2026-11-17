@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import type { LossFunction as GradientDescentLossFunction } from '../ml/gradient-descent';
 import { adam, adamW, type LossFunction, radam } from './adam';
 
 // f(p) = (p - 3)^2, minimum at p = 3
@@ -69,5 +70,11 @@ describe('adam at the iteration cap', () => {
 
     expect(result.diverged).toBe(true);
     expect(result.loss).toBeNaN();
+  });
+});
+
+describe('LossFunction', () => {
+  it('is the gradient-descent declaration, re-exported', () => {
+    expectTypeOf<LossFunction>().toEqualTypeOf<GradientDescentLossFunction>();
   });
 });

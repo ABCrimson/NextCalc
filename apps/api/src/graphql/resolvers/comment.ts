@@ -9,6 +9,7 @@ import type { GraphQLContext } from '../../lib/context';
 import { requireAuth, requireOwnership } from '../../lib/context';
 import { ForbiddenError, NotFoundError } from '../../lib/errors';
 import { createCommentSchema, updateCommentSchema, validate } from '../../lib/validation';
+import { pageBounds } from './page-bounds';
 
 export const commentResolvers = {
   Query: {
@@ -17,6 +18,7 @@ export const commentResolvers = {
       args: { postId: string; limit?: number; offset?: number },
       context: GraphQLContext,
     ) => {
+      const { limit, offset } = pageBounds(args);
       return context.prisma.comment.findMany({
         where: {
           postId: args.postId,
@@ -24,9 +26,9 @@ export const commentResolvers = {
           deletedAt: null,
           post: { deletedAt: null }, // A soft-deleted post hides its comments
         },
-        take: args.limit ?? 20,
-        skip: args.offset ?? 0,
-        orderBy: { createdAt: 'asc' },
+        take: limit,
+        skip: offset,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       });
     },
   },
@@ -82,9 +84,12 @@ export const commentResolvers = {
 
       const comment = await context.prisma.comment.findUnique({
         where: { id: args.id },
+        include: { post: { select: { deletedAt: true } } },
       });
 
-      if (!comment || comment.deletedAt) {
+      // A comment on a soft-deleted post is gone with its post: editing it
+      // would succeed and then fail to resolve the non-null Comment.post.
+      if (!comment || comment.deletedAt || comment.post.deletedAt) {
         throw new NotFoundError('Comment', args.id);
       }
 
@@ -141,8 +146,30 @@ export const commentResolvers = {
       return context.loaders.commentById.load(parent.parentId);
     },
 
-    replies: async (parent: Comment, _args: unknown, context: GraphQLContext) => {
-      return context.loaders.repliesByParentCommentId.load(parent.id);
+    /**
+     * Replies to a comment, oldest first. The default page (limit 50,
+     * offset 0) is batched through the repliesByParentCommentId DataLoader,
+     * which returns at most 50 replies per parent; any other page is a
+     * direct, bounded query.
+     */
+    replies: async (
+      parent: Comment,
+      args: { limit?: number; offset?: number },
+      context: GraphQLContext,
+    ) => {
+      const usesDefaultArgs = (args.limit ?? 50) === 50 && (args.offset ?? 0) === 0;
+
+      if (usesDefaultArgs) {
+        return context.loaders.repliesByParentCommentId.load(parent.id);
+      }
+
+      const { limit, offset } = pageBounds(args, 50);
+      return context.prisma.comment.findMany({
+        where: { parentId: parent.id, deletedAt: null },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: limit,
+        skip: offset,
+      });
     },
 
     upvoteCount: async (parent: Comment, _args: unknown, context: GraphQLContext) => {

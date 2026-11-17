@@ -5,12 +5,32 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-16",
 
+  // Local dev port: export-service takes 8787 (apps/web/lib/export-client.ts),
+  // rate-limiter 8789.
+  "dev": {
+    "port": 8788
+  },
+
   // Observability and monitoring
   "observability": {
     "enabled": true
   },
 
-  // Custom domain routing
+  // Per-client-IP limit on every POST route (checked before any computation):
+  // 60 requests per 60 s. namespace_id is this account's unique identifier for
+  // the limiter (export-service uses 1001).
+  "ratelimits": [
+    {
+      "name": "CAS_RATE_LIMITER",
+      "namespace_id": "1002",
+      "simple": { "limit": 60, "period": 60 }
+    }
+  ],
+
+  // Custom domain routing. The workers.dev and preview URLs stay off so the
+  // custom domain is the only public surface.
+  "workers_dev": false,
+  "preview_urls": false,
   "routes": [
     {
       "pattern": "cas.nextcalc.io",
@@ -18,8 +38,9 @@
     }
   ],
 
-  // CORS configuration for API access
+  // CORS allow-list for API access. Local dev adds http://localhost:3005
+  // through the `dev` script (`wrangler dev --var ALLOWED_ORIGINS:...`).
   "vars": {
-    "ALLOWED_ORIGINS": "http://localhost:3005,https://nextcalc.io,https://nextcalc.pro"
+    "ALLOWED_ORIGINS": "https://nextcalc.io,https://nextcalc.pro"
   }
 }

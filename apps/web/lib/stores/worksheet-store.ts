@@ -118,7 +118,11 @@ interface WorksheetStore {
   worksheet: WorksheetDocument;
 
   // Cell CRUD
-  addCell: (kind: CellKind, afterId?: string) => string;
+  /**
+   * Adds a cell of `kind` and returns its id: after the cell `afterId`, at
+   * the beginning for `null`, at the end for `undefined` or an unknown id.
+   */
+  addCell: (kind: CellKind, afterId?: string | null) => string;
   deleteCell: (id: string) => void;
   moveCellUp: (id: string) => void;
   moveCellDown: (id: string) => void;
@@ -306,7 +310,9 @@ export const useWorksheetStore = create<WorksheetStore>()(
           const cell = makeCell(kind);
           set((draft) => {
             const cells = draft.worksheet.cells;
-            if (afterId === undefined) {
+            if (afterId === null) {
+              cells.unshift(cell);
+            } else if (afterId === undefined) {
               cells.push(cell);
             } else {
               const idx = cells.findIndex((c) => c.id === afterId);

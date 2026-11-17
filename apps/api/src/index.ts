@@ -13,13 +13,13 @@
  */
 
 import { startServerAndCreateNextHandler } from '@as-integrations/next';
+import { prisma } from '@nextcalc/database';
 import type { Session } from './lib/auth-stub';
 import { rateLimit } from './lib/cache';
 import type { GraphQLContext } from './lib/context';
 import { createDataLoaders } from './lib/dataloaders';
 import { RateLimitError } from './lib/errors';
 import { logger } from './lib/logger';
-import { prisma } from './lib/prisma';
 import { createApolloServer } from './server';
 
 interface RouteContext {

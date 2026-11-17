@@ -302,7 +302,6 @@ export const pubsub = {
 export const SUBSCRIPTION_EVENTS = {
   WORKSHEET_UPDATED: 'WORKSHEET_UPDATED',
   USER_WORKSHEETS_CHANGED: 'USER_WORKSHEETS_CHANGED',
-  CALCULATION_COMPLETED: 'CALCULATION_COMPLETED',
 } as const;
 
 export type SubscriptionEvent = (typeof SUBSCRIPTION_EVENTS)[keyof typeof SUBSCRIPTION_EVENTS];
@@ -317,8 +316,6 @@ export const subscriptionChannels = {
     `${SUBSCRIPTION_EVENTS.WORKSHEET_UPDATED}:${worksheetId}`,
   userWorksheetsChanged: (userId: string) =>
     `${SUBSCRIPTION_EVENTS.USER_WORKSHEETS_CHANGED}:${userId}`,
-  calculationCompleted: (userId: string) =>
-    `${SUBSCRIPTION_EVENTS.CALCULATION_COMPLETED}:${userId}`,
 } as const;
 
 /**
@@ -337,16 +334,6 @@ export const publishWorksheetUpdate = async (worksheetId: string, worksheet: unk
 export const publishUserWorksheetsChanged = async (userId: string, worksheets: unknown[]) => {
   await pubsub.publish(subscriptionChannels.userWorksheetsChanged(userId), {
     userWorksheetsChanged: worksheets,
-    userId,
-  });
-};
-
-/**
- * Publish a completed calculation on that user's channel
- */
-export const publishCalculationCompleted = async (userId: string, result: unknown) => {
-  await pubsub.publish(subscriptionChannels.calculationCompleted(userId), {
-    calculationCompleted: result,
     userId,
   });
 };

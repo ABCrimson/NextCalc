@@ -1,10 +1,18 @@
 import { gql } from '@apollo/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { makeClient, UNAUTHENTICATED_EVENT } from '@/lib/graphql/client';
+import { AUTH_REQUIRED_OPERATIONS, makeClient, UNAUTHENTICATED_EVENT } from '@/lib/graphql/client';
 
 const QUERY = gql`
   query Secret {
     secret
+  }
+`;
+
+const CREATE_FORUM_POST = gql`
+  mutation CreateForumPost($title: String!) {
+    createForumPost(title: $title) {
+      id
+    }
   }
 `;
 
@@ -44,6 +52,33 @@ describe('apollo client auth errors (web-lib-config-19)', () => {
     const handler = vi.fn();
     window.addEventListener(UNAUTHENTICATED_EVENT, handler);
     await makeClient().query({ query: QUERY });
+    window.removeEventListener(UNAUTHENTICATED_EVENT, handler);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('marks auth-required operations by name, without explicit context', async () => {
+    expect(AUTH_REQUIRED_OPERATIONS.has('CreateForumPost')).toBe(true);
+    stubUnauthenticatedFetch();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const handler = vi.fn();
+    window.addEventListener(UNAUTHENTICATED_EVENT, handler);
+    await makeClient().mutate({ mutation: CREATE_FORUM_POST, variables: { title: 't' } });
+    window.removeEventListener(UNAUTHENTICATED_EVENT, handler);
+    expect(handler).toHaveBeenCalledTimes(1);
+    const event = handler.mock.calls[0]![0] as CustomEvent<{ operationName: string }>;
+    expect(event.detail.operationName).toBe('CreateForumPost');
+  });
+
+  it('lets a caller opt an auth-required operation out with requiresAuth: false', async () => {
+    stubUnauthenticatedFetch();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const handler = vi.fn();
+    window.addEventListener(UNAUTHENTICATED_EVENT, handler);
+    await makeClient().mutate({
+      mutation: CREATE_FORUM_POST,
+      variables: { title: 't' },
+      context: { requiresAuth: false },
+    });
     window.removeEventListener(UNAUTHENTICATED_EVENT, handler);
     expect(handler).not.toHaveBeenCalled();
   });

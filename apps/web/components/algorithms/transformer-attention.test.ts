@@ -53,9 +53,9 @@ describe('computeAttentionHeads', () => {
 
   it('exposes Q, K, V of shape sequenceLength x d_k', () => {
     const [head] = computeAttentionHeads({ ...base, tokens: ['a', 'b'] });
-    expect(head?.queryWeights).toHaveLength(6);
-    expect(head?.keyWeights[0]).toHaveLength(16);
-    expect(head?.valueWeights[0]).toHaveLength(16);
+    expect(head?.queries).toHaveLength(6);
+    expect(head?.keys[0]).toHaveLength(16);
+    expect(head?.values[0]).toHaveLength(16);
   });
 });
 

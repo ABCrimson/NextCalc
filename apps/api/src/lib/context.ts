@@ -39,21 +39,6 @@ export const requireAuth = (context: GraphQLContext): User => {
 };
 
 /**
- * Require specific role(s).
- * Throws ForbiddenError (code FORBIDDEN; the response keeps HTTP 200) if role doesn't match.
- */
-export const requireRole = (
-  context: GraphQLContext,
-  ...roles: Array<'USER' | 'MODERATOR' | 'ADMIN'>
-): User => {
-  const user = requireAuth(context);
-  if (!roles.includes(user.role)) {
-    throw new ForbiddenError('Insufficient permissions for this action');
-  }
-  return user;
-};
-
-/**
  * Require resource ownership or ADMIN role.
  * Throws ForbiddenError (code FORBIDDEN; the response keeps HTTP 200) if not owner and not admin.
  */

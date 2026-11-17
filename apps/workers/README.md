@@ -44,6 +44,8 @@ NextCalc Pro uses a microservices architecture deployed to Cloudflare's global e
 - `POST /arc-length` - Calculate curve arc length
 - `GET /health` - Health check
 
+Every POST route is limited per client IP (60 requests per 60 seconds through the `CAS_RATE_LIMITER` binding); over the limit the service answers 429.
+
 **Technology Stack:**
 - Hono web framework
 - mathjs for symbolic computation
@@ -91,6 +93,11 @@ curl -X POST https://cas.nextcalc.io/solve \
 - `GET /export/dpi/:useCase` - Get recommended DPI
 - `GET /health` - Health check
 
+**Access:**
+- Export tokens are HS256 JWTs sent as `Authorization: Bearer <token>` and verified with `EXPORT_JWT_SECRET`. The user's UUID is in `sub` and an `exp` claim is required; an invalid token gets 401. A request with a valid token exports privately under that user. While `EXPORT_JWT_SECRET` is unset, a request that carries a token gets 503.
+- Anonymous requests (no `Authorization` header) export publicly.
+- `POST /export/*` is limited per client IP (`EXPORT_RATE_LIMITER`, 20 requests per 60 seconds); over the limit the service answers 429 before any rendering or R2 write.
+
 **Technology Stack:**
 - Hono web framework
 - Cloudflare R2 for file storage (with aws4fetch for S3-compatible presigning)
@@ -119,7 +126,7 @@ curl -X POST https://export.nextcalc.io/export/svg \
   "success": true,
   "data": {
     "key": "public/2025-10-16/abc123.svg",
-    "url": "https://exports.nextcalc.io/public/2025-10-16/abc123.svg",
+    "url": "https://exports.nextcalc.pro/public/2025-10-16/abc123.svg",
     "size": 2048,
     "contentType": "image/svg+xml",
     "expiresAt": "2025-10-16T11:00:00.000Z",
@@ -132,6 +139,18 @@ curl -X POST https://export.nextcalc.io/export/svg \
 }
 ```
 
+**Configuration:**
+- `R2_PUBLIC_BASE_URL` (secret): public base URL of exported files. It is read only when all four private-export secrets below are also set (`r2ConfigFromEnv` in `src/utils/r2.ts`); otherwise public URLs use `https://exports.nextcalc.pro`.
+- `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_PRIVATE_BUCKET` (secrets): S3-compatible credentials for private exports.
+- `EXPORT_JWT_SECRET` (secret): verifies export tokens.
+
+**R2 lifecycle rules** (bucket settings, set once per bucket; copied from `export-service/wrangler.jsonc`):
+```bash
+npx wrangler r2 bucket lifecycle add nextcalc-exports-public expire-public public/ --expire-days 7 --abort-multipart-days 1
+npx wrangler r2 bucket lifecycle add nextcalc-exports-private expire-users users/ --expire-days 30 --abort-multipart-days 1
+npx wrangler r2 bucket lifecycle list <bucket>   # verify
+```
+
 ### 3. Rate Limiter Service
 
 **Location:** `apps/workers/rate-limiter/`
@@ -139,13 +158,20 @@ curl -X POST https://export.nextcalc.io/export/svg \
 **Purpose:** Enforces API quotas using sliding window algorithm.
 
 **Endpoints:**
-- `POST /check` - Check and consume rate limit
-- `GET /status/:identifier` - Get current status
-- `DELETE /reset/:identifier` - Reset limits (admin)
+- `POST /check` - Check and consume rate limit (`Authorization: Bearer <SERVICE_KEY>`)
+- `GET /status/:identifier` - Get current status (`Authorization: Bearer <SERVICE_KEY>`)
+- `DELETE /admin/reset/:identifier` - Reset limits (header `X-Admin-Key: <ADMIN_KEY>`)
 - `GET /configs` - Get tier configurations
 - `GET /recommend/:requestsPerHour` - Get tier recommendation
-- `GET /admin/keys` - List registered identifier keys (admin)
+- `GET /admin/keys` - List registered identifier keys, one page per call (header `X-Admin-Key: <ADMIN_KEY>`). Pass the returned `cursor` as `?cursor=` until `list_complete` is `true`.
 - `GET /health` - Health check
+
+**Secrets:** `SERVICE_KEY` (bearer token for `/check` and `/status`) and `ADMIN_KEY` (for `/admin/*`). `wrangler.jsonc` lists both under `secrets.required`, so `wrangler deploy` refuses to deploy until both are set:
+```bash
+wrangler secret put SERVICE_KEY
+wrangler secret put ADMIN_KEY
+```
+Under `wrangler dev` without a `.dev.vars` file, a route group whose secret is unset answers 503.
 
 **Technology Stack:**
 - Hono web framework
@@ -159,9 +185,12 @@ curl -X POST https://export.nextcalc.io/export/svg \
 - **Pro:** 1000 requests/hour, burst 50
 - **Enterprise:** Unlimited, burst 1000
 
+Burst is the number of requests admitted per 60-second sliding window and is enforced on every tier, including Enterprise.
+
 **Example Usage:**
 ```bash
 curl -X POST https://ratelimit.nextcalc.io/check \
+  -H "Authorization: Bearer $SERVICE_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "identifier": "user-123",
@@ -237,25 +266,27 @@ Replace placeholder IDs with your actual resource IDs:
 Each worker can be run locally using Wrangler:
 
 ```bash
-# CAS Service
-cd apps/workers/cas-service
-pnpm dev
-# Runs on http://localhost:8787
-
 # Export Service
 cd apps/workers/export-service
 pnpm dev
 # Runs on http://localhost:8787
 
+# CAS Service
+cd apps/workers/cas-service
+pnpm dev
+# Runs on http://localhost:8788
+
 # Rate Limiter
 cd apps/workers/rate-limiter
 pnpm dev
-# Runs on http://localhost:8787
+# Runs on http://localhost:8789
 ```
 
-> No `[dev]` port is configured in any `wrangler.jsonc`, so each worker
-> defaults to port 8787. To run more than one worker at the same time, pass
-> distinct ports explicitly (e.g. `pnpm dev --port 8788`).
+> Each `wrangler.jsonc` fixes its own dev port (`dev.port`), so all three
+> workers can run at the same time. The `dev` script injects
+> `ALLOWED_ORIGINS=http://localhost:3005` (`wrangler dev --var`) so the web
+> app's origin passes CORS locally. The CAS service limits POST routes per
+> IP (60 per 60 seconds) in dev as well.
 
 ### Testing
 
@@ -392,18 +423,21 @@ wrangler r2 bucket create nextcalc-exports-public
 
 **3. CORS Errors**
 
-Solution: Verify `ALLOWED_ORIGINS` in `wrangler.jsonc`:
+Solution: Verify `ALLOWED_ORIGINS` in `wrangler.jsonc` (the production allow-list):
 ```jsonc
 "vars": {
-  "ALLOWED_ORIGINS": "http://localhost:3005,https://nextcalc.io"
+  "ALLOWED_ORIGINS": "https://nextcalc.io,https://nextcalc.pro"
 }
 ```
+Locally the `dev` script replaces it with `http://localhost:3005`
+(`wrangler dev --var ALLOWED_ORIGINS:http://localhost:3005`).
 
 **4. Rate Limit Always 429**
 
 Solution: Reset rate limit:
 ```bash
-curl -X DELETE https://ratelimit.nextcalc.io/reset/your-identifier
+curl -X DELETE https://ratelimit.nextcalc.io/admin/reset/your-identifier \
+  -H "X-Admin-Key: $ADMIN_KEY"
 ```
 
 ### Debug Mode
@@ -463,7 +497,7 @@ Typical performance metrics:
 
 4. **CORS Configuration:**
    - Whitelist only trusted origins
-   - Use credentials: true for authenticated requests
+   - Leave credentials off: no worker reads cookies; authenticated requests carry headers (`Authorization`, and `X-Admin-Key` on the rate limiter's admin routes)
    - Expose only necessary headers
 
 5. **Error Handling:**

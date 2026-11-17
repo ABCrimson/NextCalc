@@ -8,6 +8,22 @@ import type { User } from '@nextcalc/database';
 import type { GraphQLContext } from '../../lib/context';
 import { ForbiddenError, NotFoundError } from '../../lib/errors';
 
+/** Largest page a list field on User returns, whatever `limit` asks for. */
+const MAX_PAGE_SIZE = 100;
+
+/** Clamps `limit` to 1..MAX_PAGE_SIZE and `offset` to 0 or more. */
+function pageArgs(args: { limit?: number; offset?: number }): { take: number; skip: number } {
+  return {
+    take: Math.min(Math.max(args.limit ?? 20, 1), MAX_PAGE_SIZE),
+    skip: Math.max(args.offset ?? 0, 0),
+  };
+}
+
+/** Whether the viewer may read private fields of `parent`: the user themself or an admin. */
+function isSelfOrAdmin(parent: User, context: GraphQLContext): boolean {
+  return context.user?.id === parent.id || context.user?.role === 'ADMIN';
+}
+
 export const userResolvers = {
   Query: {
     /**
@@ -48,6 +64,14 @@ export const userResolvers = {
 
   User: {
     /**
+     * Email address, readable only by the user themself and by admins. A User
+     * is reachable from public author edges (forum posts, comments, public
+     * worksheets), so everyone else gets null.
+     */
+    email: (parent: User, _args: unknown, context: GraphQLContext) =>
+      isSelfOrAdmin(parent, context) ? parent.email : null,
+
+    /**
      * Get user's worksheets with optional filtering.
      *
      * The `limit`/`offset`/`visibility` args are schema-default-filled
@@ -68,8 +92,7 @@ export const userResolvers = {
       },
       context: GraphQLContext,
     ) => {
-      const requestingUser = context.user;
-      const isOwnerOrAdmin = requestingUser?.id === parent.id || requestingUser?.role === 'ADMIN';
+      const isOwnerOrAdmin = isSelfOrAdmin(parent, context);
 
       const usesDefaultArgs =
         (args.limit ?? 20) === 20 && (args.offset ?? 0) === 0 && !args.visibility;
@@ -98,9 +121,8 @@ export const userResolvers = {
 
       return context.prisma.worksheet.findMany({
         where,
-        take: args.limit || 20,
-        skip: args.offset || 0,
-        orderBy: { updatedAt: 'desc' },
+        ...pageArgs(args),
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
       });
     },
 
@@ -111,8 +133,7 @@ export const userResolvers = {
      * the list is empty unless the viewer is that user or an admin.
      */
     folders: async (parent: User, _args: unknown, context: GraphQLContext) => {
-      const viewer = context.user;
-      if (viewer?.id !== parent.id && viewer?.role !== 'ADMIN') return [];
+      if (!isSelfOrAdmin(parent, context)) return [];
       return context.loaders.foldersByUserId.load(parent.id);
     },
 
@@ -149,10 +170,32 @@ export const userResolvers = {
           userId: parent.id,
           deletedAt: null,
         },
-        take: args.limit ?? 20,
-        skip: args.offset ?? 0,
-        orderBy: { createdAt: 'desc' },
+        ...pageArgs(args),
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       });
+    },
+
+    /**
+     * Number of the user's forum posts that are not deleted.
+     */
+    forumPostCount: async (parent: User, _args: unknown, context: GraphQLContext) => {
+      return context.prisma.forumPost.count({
+        where: { userId: parent.id, deletedAt: null },
+      });
+    },
+
+    /**
+     * Upvotes received on the user's forum posts that are not deleted. Upvote
+     * is polymorphic (targetId + targetType, no foreign key), so one typed raw
+     * query joins it to forum_posts; Prisma binds `parent.id` as a parameter.
+     */
+    totalUpvotes: async (parent: User, _args: unknown, context: GraphQLContext) => {
+      const rows = await context.prisma.$queryRaw<{ total: number }[]>`
+        SELECT count(*)::int AS total
+        FROM upvotes u JOIN forum_posts p ON p.id = u."targetId"
+        WHERE u."targetType" = 'POST' AND p."userId" = ${parent.id} AND p."deletedAt" IS NULL
+      `;
+      return rows[0]?.total ?? 0;
     },
   },
 };

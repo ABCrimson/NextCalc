@@ -1082,10 +1082,10 @@ export default function TemplatesPage() {
       </nav>
 
       {/* ── Main content ──────────────────────────────────────────────────── */}
-      <main
+      <section
         id="templates-main"
         className="max-w-5xl mx-auto px-4 py-10"
-        aria-label="Calculation templates"
+        aria-label={t('sectionLabel')}
       >
         {CATEGORIES.map((category, catIdx) => {
           const isVisible = showAll || activeCategories.has(category.id);
@@ -1113,7 +1113,7 @@ export default function TemplatesPage() {
             </button>
           </m.div>
         )}
-      </main>
+      </section>
 
       {/* ── How to use callout ────────────────────────────────────────────── */}
       <section className="max-w-5xl mx-auto px-4 pb-16" aria-labelledby="how-to-heading">

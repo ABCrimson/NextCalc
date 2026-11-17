@@ -1,7 +1,7 @@
 /**
  * Canvas 2D Renderer — minimal fallback for browsers without WebGL2/WebGPU.
  *
- * Supports 2D Cartesian, polar, parametric, implicit, and relation plots
+ * Supports 2D Cartesian, polar, parametric, and relation plots
  * (shaded inequality regions via batched Path2D fills) using the Canvas 2D
  * API. No shader compilation required — works on every browser, including
  * legacy mobile devices and environments where GPU acceleration is disabled.
@@ -14,12 +14,16 @@
  * @module renderers/canvas-2d
  */
 
+import {
+  adaptiveSampleParametric2D,
+  defaultSamplingConfig,
+  splitSampleSegments,
+} from '../sampling/adaptive';
 import type {
   Color,
   IRenderer,
   PerformanceMetrics,
   Plot2DCartesianConfig,
-  Plot2DImplicitConfig,
   Plot2DParametricConfig,
   Plot2DPolarConfig,
   Plot2DRelationConfig,
@@ -27,6 +31,7 @@ import type {
   RenderBackend,
   Viewport,
 } from '../types/index';
+import { gridLines } from '../utils/grid-lines';
 import {
   combineIntersectionGrids,
   DEFAULT_FIELD_RESOLUTION,
@@ -39,6 +44,9 @@ import { polarViewport } from './polar-viewport';
 /** Dash/gap length for strict-inequality boundaries, in canvas pixels. */
 const STRICT_DASH_PX = 10;
 const STRICT_GAP_PX = 6;
+
+/** Most lines per axis of the grid behind parametric and axis-less relation plots, as in webgl-2d: about ten, as a nice 1/2/5 step allows. */
+const SIMPLE_GRID_LINES = 10;
 
 /** Resolve a Color union to a CSS string */
 function colorToCSS(c: Color | undefined, fallback: string): string {
@@ -58,6 +66,7 @@ export class Canvas2DRenderer implements IRenderer {
   private lastFrameTime = 0;
   private pointCount = 0;
   private drawCalls = 0;
+  private lastConfig: PlotConfig | null = null;
 
   // Adaptive-sample cache for Cartesian y = f(x) functions, keyed by
   // function identity, x-domain, y-span and CSS pixel size (see utils/sample-cache.ts)
@@ -88,6 +97,7 @@ export class Canvas2DRenderer implements IRenderer {
     const start = performance.now();
     this.pointCount = 0;
     this.drawCalls = 0;
+    this.lastConfig = config;
 
     switch (config.type) {
       case '2d-cartesian':
@@ -99,15 +109,12 @@ export class Canvas2DRenderer implements IRenderer {
       case '2d-parametric':
         this.renderParametric(config);
         break;
-      case '2d-implicit':
-        this.renderImplicit(config);
-        break;
       case '2d-relation':
         this.renderRelation(config);
         break;
       default:
         throw new Error(
-          `Canvas2DRenderer: plot type "${config.type}" is not supported in fallback mode (2D Cartesian, polar, parametric, implicit, and relation plots are). Use a WebGL-capable browser for full functionality.`,
+          `Canvas2DRenderer: plot type "${config.type}" is not supported in fallback mode (2D Cartesian, polar, parametric, and relation plots are). Use a WebGL-capable browser for full functionality.`,
         );
     }
 
@@ -115,14 +122,21 @@ export class Canvas2DRenderer implements IRenderer {
     this.lastFrameTime = this.lastRenderTime;
   }
 
-  resize(width: number, height: number): void {
-    this.canvas.width = width;
-    this.canvas.height = height;
+  drawFrameInto(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+    if (!this.lastConfig) throw new Error(`${this.backend}: nothing rendered yet`);
+    this.render(this.lastConfig);
+    ctx.drawImage(this.canvas, 0, 0, width, height);
+  }
+
+  resize(cssWidth: number, cssHeight: number, dpr: number): void {
+    this.canvas.width = Math.max(1, Math.round(cssWidth * dpr));
+    this.canvas.height = Math.max(1, Math.round(cssHeight * dpr));
   }
 
   dispose(): void {
     this.sampleCache.clear();
     this.fieldCache.clear();
+    this.lastConfig = null;
     this.ctx = null;
   }
 
@@ -171,6 +185,7 @@ export class Canvas2DRenderer implements IRenderer {
     gridOpacity: number,
     majorStepX: number,
     majorStepY: number,
+    maxLines?: number,
   ): void {
     const ctx = this.ctx!;
     ctx.strokeStyle = gridColor;
@@ -179,8 +194,7 @@ export class Canvas2DRenderer implements IRenderer {
 
     // Vertical grid lines — batched into a single path for one stroke call
     ctx.beginPath();
-    const startX = Math.ceil(vp.xMin / majorStepX) * majorStepX;
-    for (let x = startX; x <= vp.xMax; x += majorStepX) {
+    for (const x of gridLines(vp.xMin, vp.xMax, majorStepX, maxLines)) {
       const cx = this.worldToCanvasX(x, vp);
       ctx.moveTo(cx, 0);
       ctx.lineTo(cx, this.canvas.height);
@@ -190,8 +204,7 @@ export class Canvas2DRenderer implements IRenderer {
 
     // Horizontal grid lines — batched into a single path for one stroke call
     ctx.beginPath();
-    const startY = Math.ceil(vp.yMin / majorStepY) * majorStepY;
-    for (let y = startY; y <= vp.yMax; y += majorStepY) {
+    for (const y of gridLines(vp.yMin, vp.yMax, majorStepY, maxLines)) {
       const cy = this.worldToCanvasY(y, vp);
       ctx.moveTo(0, cy);
       ctx.lineTo(this.canvas.width, cy);
@@ -330,8 +343,7 @@ export class Canvas2DRenderer implements IRenderer {
     // X tick labels
     if (xAxis.ticks.enabled) {
       const y0 = Math.min(Math.max(this.worldToCanvasY(0, vp), 0), this.canvas.height - 15);
-      const startX = Math.ceil(vp.xMin / xAxis.grid.majorStep) * xAxis.grid.majorStep;
-      for (let x = startX; x <= vp.xMax; x += xAxis.grid.majorStep) {
+      for (const x of gridLines(vp.xMin, vp.xMax, xAxis.grid.majorStep)) {
         if (Math.abs(x) < 1e-10) continue;
         const cx = this.worldToCanvasX(x, vp);
         ctx.fillText(xAxis.ticks.format(x), cx, y0 + 4);
@@ -343,8 +355,7 @@ export class Canvas2DRenderer implements IRenderer {
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       const x0 = Math.min(Math.max(this.worldToCanvasX(0, vp), 15), this.canvas.width - 15);
-      const startY = Math.ceil(vp.yMin / yAxis.grid.majorStep) * yAxis.grid.majorStep;
-      for (let y = startY; y <= vp.yMax; y += yAxis.grid.majorStep) {
+      for (const y of gridLines(vp.yMin, vp.yMax, yAxis.grid.majorStep)) {
         if (Math.abs(y) < 1e-10) continue;
         const cy = this.worldToCanvasY(y, vp);
         ctx.fillText(yAxis.ticks.format(y), x0 - 4, cy);
@@ -427,7 +438,7 @@ export class Canvas2DRenderer implements IRenderer {
     const vp = config.viewport;
 
     this.clear();
-    this.drawGrid(vp, 'rgba(255,255,255,0.1)', 0.3, 1, 1);
+    this.drawGrid(vp, 'rgba(255,255,255,0.1)', 0.3, Number.NaN, Number.NaN, SIMPLE_GRID_LINES);
     this.drawAxes(vp, 'rgba(255,255,255,0.6)');
 
     const defaultParamColors = ['#38bdf8', '#f472b6', '#a78bfa', '#34d399'] as const;
@@ -441,71 +452,34 @@ export class Canvas2DRenderer implements IRenderer {
       ctx.lineWidth = fn.style?.line?.width ?? 2;
       ctx.beginPath();
 
-      const steps = 1000;
-      let started = false;
+      // Adaptive sampling refined in CSS pixels; break markers split the
+      // curve into runs, each stroked as its own subpath.
+      const { points } = adaptiveSampleParametric2D(
+        fn.x,
+        fn.y,
+        config.tRange.min,
+        config.tRange.max,
+        { ...defaultSamplingConfig, initialSamples: 1000 },
+        {
+          ...vp,
+          width: this.canvas.clientWidth || this.canvas.width || 1,
+          height: this.canvas.clientHeight || this.canvas.height || 1,
+        },
+      );
+      this.pointCount += points.length;
 
-      for (let i = 0; i <= steps; i++) {
-        const t = config.tRange.min + (i / steps) * (config.tRange.max - config.tRange.min);
-        this.pointCount++;
-
-        let x: number;
-        let y: number;
-        try {
-          x = fn.x(t);
-          y = fn.y(t);
-        } catch {
-          // Domain error / discontinuity — break the current subpath.
-          started = false;
-          continue;
-        }
-
-        if (!Number.isFinite(x) || !Number.isFinite(y)) {
-          started = false;
-          continue;
-        }
-
-        const px = this.worldToCanvasX(x, vp);
-        const py = this.worldToCanvasY(y, vp);
-
-        if (!started) {
-          ctx.moveTo(px, py);
-          started = true;
-        } else {
-          ctx.lineTo(px, py);
-        }
+      for (const run of splitSampleSegments(points)) {
+        run.forEach((point, i) => {
+          const px = this.worldToCanvasX(point.x, vp);
+          const py = this.worldToCanvasY(point.y, vp);
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
       }
 
       ctx.stroke();
       this.drawCalls++;
     }
-  }
-
-  // ---------------------------------------------------------------------------
-  // Implicit
-  // ---------------------------------------------------------------------------
-
-  private renderImplicit(config: Plot2DImplicitConfig): void {
-    const { fn, viewport, resolution = { x: 200, y: 200 }, style } = config;
-
-    this.clear();
-
-    if (config.xAxis?.grid.enabled && config.yAxis) {
-      this.drawGrid(
-        viewport,
-        colorToCSS(config.xAxis.grid.color, 'rgba(255,255,255,0.1)'),
-        config.xAxis.grid.opacity,
-        config.xAxis.grid.majorStep,
-        config.yAxis.grid.majorStep,
-      );
-    }
-    this.drawAxes(viewport, 'rgba(255,255,255,0.6)');
-
-    const field = this.fieldCache.get(fn, viewport, resolution);
-    const contours = marchingSquares(field, 0, field.dx, field.dy, viewport);
-
-    const color =
-      style?.line?.color && typeof style.line.color === 'string' ? style.line.color : '#f59e0b';
-    this.strokeContours(contours, viewport, color, style?.line?.width ?? 2, false);
   }
 
   // ---------------------------------------------------------------------------
@@ -529,7 +503,14 @@ export class Canvas2DRenderer implements IRenderer {
         );
       }
     } else {
-      this.drawGrid(viewport, 'rgba(255,255,255,0.1)', 0.3, 1, 1);
+      this.drawGrid(
+        viewport,
+        'rgba(255,255,255,0.1)',
+        0.3,
+        Number.NaN,
+        Number.NaN,
+        SIMPLE_GRID_LINES,
+      );
     }
     this.drawAxes(viewport, 'rgba(255,255,255,0.6)');
 

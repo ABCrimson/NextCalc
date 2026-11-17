@@ -14,7 +14,7 @@
  * @module sampling/adaptive
  */
 
-import type { Point2D, SamplingConfig } from '../types/index';
+import type { ParametricPoint2D, Point2D, SamplingConfig } from '../types/index';
 
 export interface SamplingResult {
   points: Point2D[];
@@ -332,7 +332,105 @@ export function adaptiveSample1D(
 }
 
 /**
- * Samples a 2D parametric function adaptively
+ * The screen a parametric curve is sampled for. Unlike {@link SampleView},
+ * both ranges are needed: x(t) is not monotonic, so the x-range does not
+ * follow from the parameter range.
+ */
+export interface ParametricSampleView {
+  /** Visible x- and y-ranges of the plot, in data units. */
+  xMin: number;
+  xMax: number;
+  yMin: number;
+  yMax: number;
+  /** Plot area size in CSS pixels; the x-range spans `width`, the y-range `height`. */
+  width: number;
+  height: number;
+}
+
+/** Result of {@link adaptiveSampleParametric2D}: every point carries its parameter. */
+export interface ParametricSamplingResult extends SamplingResult {
+  points: ParametricPoint2D[];
+}
+
+/** Per-call constants of one parametric subdivision run. */
+interface ParametricSubdivisionContext {
+  evaluate: (t: number) => ParametricPoint2D;
+  maxDepth: number;
+  tolerance: number;
+  /** Screen pixels per data unit along x and y (1 when sampling in data units). */
+  scaleX: number;
+  scaleY: number;
+  /** Shortest chord, in scaled units, that may still be subdivided. */
+  minLength: number;
+  result: ParametricPoint2D[];
+}
+
+/**
+ * Recursively subdivides a parametric curve between two finite samples at
+ * the parameter midpoint while the turning angle exceeds the tolerance.
+ * Appends p1 (and any refinement points before it) to the result, in
+ * increasing t.
+ */
+function subdivideParametric(
+  ctx: ParametricSubdivisionContext,
+  p0: ParametricPoint2D,
+  p1: ParametricPoint2D,
+  depth: number,
+): void {
+  const { result, scaleX: sx, scaleY: sy } = ctx;
+
+  if (depth >= ctx.maxDepth) {
+    result.push(p1);
+    return;
+  }
+
+  // A chord too short to show any refinement on screen is accepted as-is
+  if (Math.hypot((p1.x - p0.x) * sx, (p1.y - p0.y) * sy) < ctx.minLength) {
+    result.push(p1);
+    return;
+  }
+
+  const mid = ctx.evaluate((p0.t + p1.t) / 2);
+  if (isSampleBreak(mid)) {
+    // Curve undefined inside the cell: break the stroke instead of bridging it
+    result.push(mid, p1);
+    return;
+  }
+
+  const angle = computeAngle(
+    { x: p0.x * sx, y: p0.y * sy },
+    { x: mid.x * sx, y: mid.y * sy },
+    { x: p1.x * sx, y: p1.y * sy },
+  );
+
+  if (angle > ctx.tolerance) {
+    subdivideParametric(ctx, p0, mid, depth + 1);
+    subdivideParametric(ctx, mid, p1, depth + 1);
+  } else {
+    result.push(p1);
+  }
+}
+
+/**
+ * Samples a 2D parametric curve (x(t), y(t)) adaptively.
+ *
+ * Samples t on the uniform grid `tMin + i·dt` (i = 0..initialSamples), then
+ * refines between consecutive finite samples at the parameter midpoint, up to
+ * `config.maxDepth` levels, while the turning angle exceeds
+ * `config.angleTolerance`. Every output point carries its `t`, and the output
+ * is in increasing t. Where either coordinate throws or is non-finite the
+ * output holds a break marker `{x: NaN, y: NaN, t}` (consecutive markers
+ * collapse into one); split strokes there with {@link splitSampleSegments}.
+ *
+ * @param xFn x-coordinate of the curve
+ * @param yFn y-coordinate of the curve
+ * @param tMin Start of the parameter range
+ * @param tMax End of the parameter range
+ * @param config Sampling configuration
+ * @param view Screen the curve is drawn on. Given a view, the turning angle
+ *   is measured in pixels and chords under half a pixel are not subdivided;
+ *   without one, it is measured in data units.
+ * @returns Adaptively sampled points, each with its parameter value
  */
 export function adaptiveSampleParametric2D(
   xFn: (t: number) => number,
@@ -340,69 +438,69 @@ export function adaptiveSampleParametric2D(
   tMin: number,
   tMax: number,
   config: SamplingConfig,
-): SamplingResult {
+  view?: ParametricSampleView,
+): ParametricSamplingResult {
   const startTime = performance.now();
 
-  // Create composite function for sampling
-  const points: Point2D[] = [];
-  const dt = (tMax - tMin) / config.initialSamples;
-
-  // Initial uniform sampling
-  for (let i = 0; i <= config.initialSamples; i++) {
-    const t = tMin + i * dt;
+  const evaluate = (t: number): ParametricPoint2D => {
+    let x: number;
+    let y: number;
     try {
-      const x = xFn(t);
-      const y = yFn(t);
-      if (Number.isFinite(x) && Number.isFinite(y)) {
-        points.push({ x, y });
-      }
+      x = xFn(t);
+      y = yFn(t);
     } catch {
-      // Skip invalid points
+      return { x: Number.NaN, y: Number.NaN, t };
     }
+    return Number.isFinite(x) && Number.isFinite(y)
+      ? { x, y, t }
+      : { x: Number.NaN, y: Number.NaN, t };
+  };
+
+  const initialPoints: ParametricPoint2D[] = [];
+  const dt = (tMax - tMin) / config.initialSamples;
+  for (let i = 0; i <= config.initialSamples; i++) {
+    const point = evaluate(tMin + i * dt);
+    const last = initialPoints.at(-1);
+    if (isSampleBreak(point) && last && isSampleBreak(last)) continue;
+    initialPoints.push(point);
   }
 
-  if (points.length < 2) {
+  if (initialPoints.length < 2) {
     return {
-      points,
-      sampleCount: points.length,
+      points: initialPoints,
+      sampleCount: initialPoints.length,
       elapsedTime: performance.now() - startTime,
     };
   }
 
-  // Refine based on angle between consecutive segments
-  const refined: Point2D[] = [points[0]!];
+  const result: ParametricPoint2D[] = [initialPoints[0]!];
+  const xSpan = view ? view.xMax - view.xMin : 0;
+  const ySpan = view ? view.yMax - view.yMin : 0;
+  const screen = view && xSpan > 0 && ySpan > 0 && view.width > 0 && view.height > 0;
+  const ctx: ParametricSubdivisionContext = {
+    evaluate,
+    maxDepth: config.maxDepth,
+    tolerance: config.angleTolerance,
+    scaleX: screen ? view.width / xSpan : 1,
+    scaleY: screen ? view.height / ySpan : 1,
+    minLength: screen ? MIN_SEGMENT_PIXELS : 0,
+    result,
+  };
 
-  for (let i = 0; i < points.length - 2; i++) {
-    const p0 = points[i]!;
-    const p1 = points[i + 1]!;
-    const p2 = points[i + 2]!;
-
-    const angle = computeAngle(p0, p1, p2);
-
-    // Turning angle beyond tolerance means high curvature at p1
-    if (angle > config.angleTolerance && i < points.length - 1) {
-      // High curvature: add intermediate point
-      const tMid = tMin + (i + 0.5) * dt;
-      try {
-        const x = xFn(tMid);
-        const y = yFn(tMid);
-        if (Number.isFinite(x) && Number.isFinite(y)) {
-          refined.push({ x, y });
-        }
-      } catch {
-        // Skip
-      }
+  for (let i = 0; i < initialPoints.length - 1; i++) {
+    const p0 = initialPoints[i]!;
+    const p1 = initialPoints[i + 1]!;
+    if (isSampleBreak(p0) || isSampleBreak(p1)) {
+      // Never refine across a discontinuity marker — keep the gap
+      result.push(p1);
+      continue;
     }
-
-    refined.push(p1);
+    subdivideParametric(ctx, p0, p1, 0);
   }
 
-  // Add last point
-  refined.push(points[points.length - 1]!);
-
   return {
-    points: refined,
-    sampleCount: refined.length,
+    points: result,
+    sampleCount: result.length,
     elapsedTime: performance.now() - startTime,
   };
 }
@@ -443,15 +541,13 @@ export function uniformSample1D(
  * Default sampling configuration
  */
 export const defaultSamplingConfig: SamplingConfig = {
-  // 256 uniform cells before refinement. The legacy 2D renderers evaluated
-  // ~1000 blind uniform samples; 256 adaptive cells (up to 2^maxDepth points
-  // each where curvature demands) match or exceed that fidelity while staying
-  // cheap on smooth regions, and a power-of-two count keeps dx exactly
+  // 256 uniform cells before refinement. With up to 2^maxDepth points per
+  // cell where curvature demands, 256 adaptive cells match or exceed ~1000
+  // blind uniform samples while staying cheap on smooth regions, and a
+  // power-of-two count keeps dx exactly
   // representable on binary-friendly ranges so grid samples land on "nice"
   // x values (e.g. the pole of 1/x at 0 on a symmetric domain).
   initialSamples: 256,
   maxDepth: 5,
   angleTolerance: 0.1, // max turning angle (~5.7°) accepted without refinement
-  method: 'recursive-subdivision',
-  useGPU: false,
 };

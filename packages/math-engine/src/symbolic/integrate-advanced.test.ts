@@ -78,7 +78,8 @@ describe('Adaptive Simpson Integration', () => {
     // ∫₀¹ sqrt(x) dx = 2/3
     const result = integrateAdaptiveSimpson(parse('sqrt(x)'), 'x', 0, 1, { tolerance: 1e-8 });
 
-    expect(result.value).toBeCloseTo(2 / 3, 5); // sqrt(x) has singularity at 0, reduced precision
+    // sqrt'(x) is unbounded at 0, so the depth cap stops refinement there (error about 8e-7).
+    expect(result.value).toBeCloseTo(2 / 3, 5);
   });
 
   it('handles rapidly varying functions', () => {
@@ -86,7 +87,8 @@ describe('Adaptive Simpson Integration', () => {
     const expected = (1 - Math.cos(20)) / 20;
     const result = integrateAdaptiveSimpson(parse('sin(20*x)'), 'x', 0, 1, { tolerance: 1e-6 });
 
-    expect(result.value).toBeCloseTo(expected, 5);
+    expect(result.value).toBeCloseTo(expected, 8);
+    expect(result.converged).toBe(true);
   });
 
   // me-symbolic-12: Simpson plus the signed Richardson correction is Boole's rule,
@@ -153,7 +155,8 @@ describe('Gauss-Kronrod Integration', () => {
       tolerance: 1e-10,
     });
 
-    expect(result.value).toBeCloseTo(Math.PI, 8);
+    expect(result.value).toBeCloseTo(Math.PI, 12);
+    expect(result.converged).toBe(true);
   });
 });
 
@@ -221,7 +224,7 @@ describe('Improper Integrals', () => {
       tolerance: 1e-6,
     });
 
-    expect(result.value).toBeCloseTo(1, 1); // Truncation method has significantly lower precision
+    expect(result.value).toBeCloseTo(1, 6);
     expect(result.converged).toBe(true);
   });
 
@@ -232,7 +235,7 @@ describe('Improper Integrals', () => {
       tolerance: 1e-6,
     });
 
-    expect(result.value).toBeCloseTo(1, 2); // Truncation method has lower precision
+    expect(result.value).toBeCloseTo(1, 7);
   });
 
   it('handles both infinite bounds', () => {
@@ -242,7 +245,7 @@ describe('Improper Integrals', () => {
       tolerance: 1e-4,
     });
 
-    expect(result.value).toBeCloseTo(Math.sqrt(Math.PI), 2);
+    expect(result.value).toBeCloseTo(Math.sqrt(Math.PI), 3);
   });
 
   it('detects and handles singularities', () => {
@@ -252,7 +255,7 @@ describe('Improper Integrals', () => {
       tolerance: 1e-6,
     });
 
-    expect(result.value).toBeCloseTo(2, 0); // Singularities reduce precision severely (within 1 unit)
+    expect(result.value).toBeCloseTo(2, 6);
     expect(result.warnings.length).toBeGreaterThan(0);
   });
 
@@ -263,7 +266,7 @@ describe('Improper Integrals', () => {
       tolerance: 1e-6,
     });
 
-    expect(result.value).toBeCloseTo(-1, 2); // Log singularity is harder, reduced precision
+    expect(result.value).toBeCloseTo(-1, 5);
   });
 });
 
@@ -330,15 +333,12 @@ describe('Integration over Special Domains', () => {
 
   it('integrates polynomial over disk', () => {
     // ∫∫_{x²+y²≤1} (x²+y²) dA = π/2
-    const result = integrateOverDisk(
-      parse('x^2 + y^2'),
-      'x',
-      'y',
-      1,
-      { tolerance: 1e-3, subdivisions: 30 }, // Increased subdivisions for better precision
-    );
+    const result = integrateOverDisk(parse('x^2 + y^2'), 'x', 'y', 1, {
+      tolerance: 1e-3,
+      subdivisions: 30,
+    });
 
-    expect(result.value).toBeCloseTo(Math.PI / 2, 1); // Double integrals are less precise
+    expect(result.value).toBeCloseTo(Math.PI / 2, 10);
   });
 
   it('computes volume of unit sphere', () => {

@@ -1,5 +1,6 @@
 /**
- * Dense eigendecomposition for the small (n ≤ 4) real matrices of the EigenPanel.
+ * Dense eigendecomposition for the small real matrices of the EigenPanel (n ≤ 4 in
+ * the panel; the property tests cover n ≤ 5).
  *
  * - Eigenvalues come from a Householder reduction to upper Hessenberg form, then
  *   QR iteration with explicit Francis double shifts on the active window, deflating 1×1 blocks and isolated 2×2 blocks. A 2×2 block's
@@ -24,7 +25,7 @@ export type EigenResult = {
   hasComplex: boolean;
   /** True when A ≈ P D P⁻¹ over the reals was verified. */
   isDiagonalisable: boolean;
-  /** P, D, P⁻¹ as raw arrays when isDiagonalisable. */
+  /** P, D, P⁻¹ rounded to 6 decimals for display when isDiagonalisable; eigenvalues and eigenvectors stay at full precision. */
   P: number[][] | null;
   D: number[][] | null;
   Pinv: number[][] | null;
@@ -321,16 +322,15 @@ function computeEigenvalues(input: number[][]): { eigenvalues: Eigenvalue[]; V: 
     V = matmul(V, G);
   }
 
+  // Values are returned at full precision (display rounds them); only an
+  // imaginary part below 5e-7 is rounding noise from a real double root and is cleared.
   return {
-    eigenvalues: eigenvalues.map((e) => ({
-      re: round(e.re, 8),
-      im: round(e.im, 6) === 0 ? 0 : round(e.im, 8),
-    })),
+    eigenvalues: eigenvalues.map((e) => ({ re: e.re, im: round(e.im, 6) === 0 ? 0 : e.im })),
     V,
   };
 }
 
-/** Full eigendecomposition of a real square matrix (n ≤ 4). */
+/** Full eigendecomposition of a small real square matrix, at full floating-point precision. */
 export function computeEigen(input: number[][]): EigenResult {
   const n = input.length;
   const { eigenvalues, V } = computeEigenvalues(input);
@@ -355,7 +355,7 @@ export function computeEigen(input: number[][]): EigenResult {
     // Sign convention: first non-zero component is positive.
     const firstNonzero = v.find((x) => Math.abs(x) > 1e-10);
     if (firstNonzero !== undefined && firstNonzero < 0) v = v.map((x) => -x);
-    return v.map((x) => round(x, 8));
+    return v;
   });
 
   // ---- Real diagonalisation A = P D P⁻¹ (only when every eigenvalue is real) ----
@@ -380,7 +380,7 @@ export function computeEigen(input: number[][]): EigenResult {
       if (maxErr < 1e-4) {
         isDiagonalisable = true;
         P = Pcols.map((row) => row.map((x) => round(x, 6)));
-        D = Dmat;
+        D = Dmat.map((row) => row.map((x) => round(x, 6)));
         Pinv = inv.map((row) => row.map((x) => round(x, 6)));
       }
     } catch {

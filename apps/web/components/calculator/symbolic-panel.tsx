@@ -5,7 +5,8 @@ import type { SolutionStep } from '@nextcalc/math-engine/symbolic';
 import { AlertCircle, Check, ChevronDown, ChevronUp, Copy, Info, ListOrdered } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import dynamic from 'next/dynamic';
-import { useCallback, useId, useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { AnalysisFunction } from '@/components/plots/PlotAnalysisPanel';
 
 const PlotAnalysisPanel = dynamic(
@@ -32,7 +33,6 @@ type StepCategoryStyle = {
   readonly bg: string;
   readonly text: string;
   readonly border: string;
-  readonly label: string;
 };
 
 /**
@@ -53,92 +53,84 @@ interface RenderedStep {
 // ============================================================================
 
 /** Step category → visual style mapping — identical to SolverPanel */
-const CATEGORY_STYLES: Readonly<Record<string, StepCategoryStyle>> = {
+const CATEGORY_STYLES = {
   Identification: {
     bg: 'bg-sky-500/10',
     text: 'text-sky-700 dark:text-sky-300',
     border: 'border-sky-500/30',
-    label: 'Identify',
   },
   Simplification: {
     bg: 'bg-blue-500/10',
     text: 'text-blue-700 dark:text-blue-300',
     border: 'border-blue-500/30',
-    label: 'Simplify',
   },
   Differentiation: {
     bg: 'bg-violet-500/10',
     text: 'text-violet-700 dark:text-violet-300',
     border: 'border-violet-500/30',
-    label: 'Differentiate',
   },
   Integration: {
     bg: 'bg-emerald-500/10',
     text: 'text-emerald-700 dark:text-emerald-300',
     border: 'border-emerald-500/30',
-    label: 'Integrate',
   },
   Rearrangement: {
     bg: 'bg-amber-500/10',
     text: 'text-amber-700 dark:text-amber-300',
     border: 'border-amber-500/30',
-    label: 'Rearrange',
   },
   Isolation: {
     bg: 'bg-yellow-500/10',
     text: 'text-yellow-700 dark:text-yellow-300',
     border: 'border-yellow-500/30',
-    label: 'Isolate',
   },
   Factorization: {
     bg: 'bg-pink-500/10',
     text: 'text-pink-700 dark:text-pink-300',
     border: 'border-pink-500/30',
-    label: 'Factor',
   },
   Formula: {
     bg: 'bg-indigo-500/10',
     text: 'text-indigo-700 dark:text-indigo-300',
     border: 'border-indigo-500/30',
-    label: 'Formula',
   },
   Substitution: {
     bg: 'bg-teal-500/10',
     text: 'text-teal-700 dark:text-teal-300',
     border: 'border-teal-500/30',
-    label: 'Substitute',
   },
   Expansion: {
     bg: 'bg-orange-500/10',
     text: 'text-orange-700 dark:text-orange-300',
     border: 'border-orange-500/30',
-    label: 'Expand',
   },
   Identity: {
     bg: 'bg-muted',
     text: 'text-muted-foreground',
     border: 'border-border',
-    label: 'Identity',
   },
   FinalAnswer: {
     bg: 'bg-primary/10',
     text: 'text-primary',
     border: 'border-primary/30',
-    label: 'Answer',
   },
   Evaluation: {
     bg: 'bg-cyan-500/10',
     text: 'text-cyan-700 dark:text-cyan-300',
     border: 'border-cyan-500/30',
-    label: 'Evaluate',
   },
 } satisfies Record<string, StepCategoryStyle>;
+
+type KnownCategory = keyof typeof CATEGORY_STYLES;
+
+function isKnownCategory(category: string): category is KnownCategory {
+  return Object.hasOwn(CATEGORY_STYLES, category);
+}
 
 const DEFAULT_CATEGORY_STYLE: StepCategoryStyle = {
   bg: 'bg-muted',
   text: 'text-muted-foreground',
   border: 'border-border',
-  label: 'Step',
 };
 
 // ============================================================================
@@ -147,7 +139,9 @@ const DEFAULT_CATEGORY_STYLE: StepCategoryStyle = {
 
 /** Step category badge */
 function CategoryBadge({ category }: { category: string }) {
-  const style = CATEGORY_STYLES[category] ?? DEFAULT_CATEGORY_STYLE;
+  const t = useTranslations('symbolicPanel');
+  const known = isKnownCategory(category);
+  const style = known ? CATEGORY_STYLES[category] : DEFAULT_CATEGORY_STYLE;
   return (
     <span
       className={cn(
@@ -157,7 +151,7 @@ function CategoryBadge({ category }: { category: string }) {
         style.border,
       )}
     >
-      {style.label}
+      {t(known ? `category.${category}` : 'category.Default')}
     </span>
   );
 }
@@ -175,6 +169,7 @@ interface StepCardProps {
  * Keyboard accessible: Enter/Space to toggle.
  */
 function StepCard({ step, index, isExpanded, onToggle, isFinal }: StepCardProps) {
+  const t = useTranslations('symbolicPanel');
   const headerId = useId();
   const bodyId = useId();
 
@@ -257,7 +252,7 @@ function StepCard({ step, index, isExpanded, onToggle, isFinal }: StepCardProps)
                 <MathRenderer expression={step.latex} displayMode={true} className="text-base" />
               </div>
               <p className="mt-2 text-xs text-muted-foreground/70 font-mono">
-                Operation: {step.operation}
+                {t('operation', { operation: step.operation })}
               </p>
             </div>
           </m.div>
@@ -284,6 +279,7 @@ interface StepsPanelProps {
  * animated step cards, and a final-answer callout.
  */
 function StepsPanel({ steps, finalLatex, timeMs, copiedSteps, onCopyFinal }: StepsPanelProps) {
+  const t = useTranslations('symbolicPanel');
   const lastStep = steps.at(-1);
   const [expandedSteps, setExpandedSteps] = useState<ReadonlySet<number>>(
     new Set(lastStep ? [lastStep.stepNumber] : []),
@@ -319,39 +315,41 @@ function StepsPanel({ steps, finalLatex, timeMs, copiedSteps, onCopyFinal }: Ste
       transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
       className="space-y-4"
       role="region"
-      aria-label="Step-by-step solution"
+      aria-label={t('stepsRegion')}
     >
       {/* Header row */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-foreground">
-            Solution — {steps.length} step{steps.length !== 1 ? 's' : ''}
+            {t('solutionHeading', { count: steps.length })}
           </h3>
-          <p className="text-xs text-muted-foreground mt-0.5">Computed in {timeMs.toFixed(1)} ms</p>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            {t('computedIn', { ms: timeMs.toFixed(1) })}
+          </p>
         </div>
         <Button
           variant="ghost"
           size="sm"
           onClick={allExpanded ? collapseAll : expandAll}
           className="text-xs h-7"
-          aria-label={allExpanded ? 'Collapse all steps' : 'Expand all steps'}
+          aria-label={allExpanded ? t('collapseAllLabel') : t('expandAllLabel')}
         >
           {allExpanded ? (
             <>
               <ChevronUp className="size-3 mr-1" aria-hidden="true" />
-              Collapse all
+              {t('collapseAll')}
             </>
           ) : (
             <>
               <ChevronDown className="size-3 mr-1" aria-hidden="true" />
-              Expand all
+              {t('expandAll')}
             </>
           )}
         </Button>
       </div>
 
       {/* Step list */}
-      <ol className="list-none" aria-label={`${steps.length} solution steps`}>
+      <ol className="list-none" aria-label={t('stepsListLabel', { count: steps.length })}>
         <AnimatePresence mode="popLayout">
           {steps.map((step, idx) => {
             const isLast = idx === steps.length - 1;
@@ -397,27 +395,22 @@ function StepsPanel({ steps, finalLatex, timeMs, copiedSteps, onCopyFinal }: Ste
       {/* Final answer callout */}
       <section
         className="rounded-xl border border-primary/30 bg-primary/5 p-4"
-        aria-label="Final answer"
+        aria-label={t('finalAnswer')}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex-1 min-w-0">
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">
-              Final Answer
+              {t('finalAnswerHeading')}
             </p>
             <div className="overflow-x-auto">
-              <MathRenderer
-                expression={finalLatex}
-                displayMode={true}
-                className="text-lg"
-                ariaLabel={`Final answer: ${finalLatex}`}
-              />
+              <MathRenderer expression={finalLatex} displayMode={true} className="text-lg" />
             </div>
           </div>
           <Button
             variant="ghost"
             size="icon"
             onClick={onCopyFinal}
-            aria-label="Copy final answer to clipboard"
+            aria-label={t('copyFinalAnswer')}
             className="flex-none size-8 text-muted-foreground hover:text-foreground"
           >
             <AnimatePresence mode="wait" initial={false}>
@@ -507,6 +500,7 @@ type Operation = 'differentiate' | 'integrate';
  * <SymbolicPanel />
  */
 export function SymbolicPanel() {
+  const t = useTranslations('symbolicPanel');
   const [expression, setExpression] = useState('x^2 + sin(x)');
   const [variable, setVariable] = useState('x');
   const [result, setResult] = useState<string | null>(null);
@@ -522,9 +516,25 @@ export function SymbolicPanel() {
   const [copiedSteps, setCopiedSteps] = useState(false);
   const [finalLatex, setFinalLatex] = useState('');
 
+  // Identifies the newest computation; a run whose id is no longer current
+  // (superseded by an edit or a later run, or the panel unmounted) drops its outcome.
+  const latestRunId = useRef(0);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      latestRunId.current += 1;
+      if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+    },
+    [],
+  );
+
   const effectiveVariable = validateVariable(variable);
 
+  /** Clears every shown outcome and supersedes any computation still in flight. */
   const resetStepState = () => {
+    latestRunId.current += 1;
+    setIsCalculating(false);
     setSteps([]);
     setShowSteps(false);
     setFinalLatex('');
@@ -534,21 +544,24 @@ export function SymbolicPanel() {
 
   const runOperation = async (operation: Operation) => {
     const v = effectiveVariable;
-    setIsCalculating(true);
     setError(null);
     setResult(null);
     setActiveOperation(null);
     resetStepState();
+    const runId = latestRunId.current;
+    const isCurrent = () => latestRunId.current === runId;
+    setIsCalculating(true);
 
     try {
-      const { differentiate, integrate, astToString, solveWithSteps, ProblemType } = await import(
-        '@nextcalc/math-engine/symbolic'
-      );
+      const { differentiate, integrate, simplify, astToString, solveWithSteps, ProblemType } =
+        await import('@nextcalc/math-engine/symbolic');
       const { parse } = await import('@nextcalc/math-engine/parser');
+      if (!isCurrent()) return;
 
-      // Quick result
+      // Quick result; the raw derivative carries chain-rule factors such as `* 1`
       const ast = parse(expression);
-      const quick = operation === 'differentiate' ? differentiate(ast, v) : integrate(ast, v);
+      const quick =
+        operation === 'differentiate' ? simplify(differentiate(ast, v)) : integrate(ast, v);
       setResult(operation === 'differentiate' ? astToString(quick) : `${astToString(quick)} + C`);
       setActiveOperation(operation);
 
@@ -575,17 +588,18 @@ export function SymbolicPanel() {
           : String.raw`\int ${astToLatex(ast)} \, d${v} = ${answerLatex} + C`,
       );
     } catch (err) {
+      if (!isCurrent()) return;
       setError({
         operation,
         message:
           err instanceof Error
             ? err.message
             : operation === 'differentiate'
-              ? 'Failed to differentiate expression'
-              : 'Failed to integrate expression',
+              ? t('differentiateFailed')
+              : t('integrateFailed'),
       });
     } finally {
-      setIsCalculating(false);
+      if (isCurrent()) setIsCalculating(false);
     }
   };
 
@@ -596,36 +610,40 @@ export function SymbolicPanel() {
     try {
       await navigator.clipboard.writeText(finalLatex);
       setCopiedSteps(true);
-      setTimeout(() => setCopiedSteps(false), 2000);
+      if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => {
+        copyTimer.current = null;
+        setCopiedSteps(false);
+      }, 2000);
     } catch {
       // clipboard not available — silently ignore
     }
   }, [finalLatex]);
 
   const diffExamples = [
-    { expr: 'x^2', label: 'Polynomial' },
-    { expr: 'sin(x)', label: 'Trigonometric' },
-    { expr: 'exp(x)', label: 'Exponential' },
-    { expr: 'ln(x)', label: 'Logarithmic' },
-    { expr: 'x^2 * sin(x)', label: 'Product rule' },
-    { expr: 'sin(x) / x', label: 'Quotient rule' },
-    { expr: 'atan(x^2)', label: 'Chain rule' },
-    { expr: 'x^3 * exp(x)', label: 'Poly × Exp' },
-    { expr: 'ln(x) * cos(x)', label: 'Log × Trig' },
-    { expr: 'sqrt(x^2 + 1)', label: 'Radical chain' },
+    { expr: 'x^2', label: t('example.polynomial') },
+    { expr: 'sin(x)', label: t('example.trigonometric') },
+    { expr: 'exp(x)', label: t('example.exponential') },
+    { expr: 'ln(x)', label: t('example.logarithmic') },
+    { expr: 'x^2 * sin(x)', label: t('example.productRule') },
+    { expr: 'sin(x) / x', label: t('example.quotientRule') },
+    { expr: 'atan(x^2)', label: t('example.chainRule') },
+    { expr: 'x^3 * exp(x)', label: t('example.polyExp') },
+    { expr: 'ln(x) * cos(x)', label: t('example.logTrig') },
+    { expr: 'sqrt(x^2 + 1)', label: t('example.radicalChain') },
   ];
 
   const intExamples = [
-    { expr: 'x^2', label: 'Power rule' },
-    { expr: 'sin(x)', label: 'Trigonometric' },
-    { expr: 'exp(x)', label: 'Exponential' },
-    { expr: 'ln(x)', label: 'Logarithmic' },
-    { expr: 'x * sin(x)', label: 'IBP: x·sin' },
-    { expr: 'sin(x) / x', label: 'Sine Integral' },
-    { expr: 'cos(x) / x', label: 'Cosine Integral' },
-    { expr: 'x^2 * exp(x)', label: 'IBP: x²·eˣ' },
-    { expr: 'x * ln(x)', label: 'IBP: x·ln' },
-    { expr: 'asin(x)', label: 'Inverse trig' },
+    { expr: 'x^2', label: t('example.powerRule') },
+    { expr: 'sin(x)', label: t('example.trigonometric') },
+    { expr: 'exp(x)', label: t('example.exponential') },
+    { expr: 'ln(x)', label: t('example.logarithmic') },
+    { expr: 'x * sin(x)', label: t('example.ibpXSin') },
+    { expr: 'sin(x) / x', label: t('example.sineIntegral') },
+    { expr: 'cos(x) / x', label: t('example.cosineIntegral') },
+    { expr: 'x^2 * exp(x)', label: t('example.ibpX2Exp') },
+    { expr: 'x * ln(x)', label: t('example.ibpXLn') },
+    { expr: 'asin(x)', label: t('example.inverseTrig') },
   ];
 
   // -------------------------------------------------------------------------
@@ -683,7 +701,7 @@ export function SymbolicPanel() {
       className="gap-2"
     >
       <ListOrdered className="size-4" aria-hidden="true" />
-      {showSteps ? 'Hide Steps' : 'Show Steps'}
+      {showSteps ? t('hideSteps') : t('showSteps')}
     </Button>
   );
 
@@ -717,8 +735,12 @@ export function SymbolicPanel() {
     <Card className="p-6">
       <Tabs defaultValue="differentiate" className="w-full">
         <TabsList className="grid w-full grid-cols-2 mb-6">
-          <TabsTrigger value="differentiate">Differentiate (d/d{effectiveVariable})</TabsTrigger>
-          <TabsTrigger value="integrate">Integrate (&int;d{effectiveVariable})</TabsTrigger>
+          <TabsTrigger value="differentiate">
+            {t('tabDifferentiate', { variable: effectiveVariable })}
+          </TabsTrigger>
+          <TabsTrigger value="integrate">
+            {t('tabIntegrate', { variable: effectiveVariable })}
+          </TabsTrigger>
         </TabsList>
 
         {/* ================================================================
@@ -728,17 +750,14 @@ export function SymbolicPanel() {
           {/* Info banner */}
           <Alert>
             <Info className="size-4" />
-            <AlertDescription>
-              Symbolic differentiation with chain, product, and quotient rules. After computing, the
-              analysis panel below will show intercepts and critical points.
-            </AlertDescription>
+            <AlertDescription>{t('differentiateInfo')}</AlertDescription>
           </Alert>
 
           {/* Input section */}
           <div className="space-y-4">
             <div>
               <Label htmlFor="expression" className="text-base">
-                Function f({effectiveVariable})
+                {t('functionLabel', { variable: effectiveVariable })}
               </Label>
               <Input
                 id="expression"
@@ -753,13 +772,13 @@ export function SymbolicPanel() {
                 aria-describedby="expression-help"
               />
               <p id="expression-help" className="text-xs text-muted-foreground mt-1">
-                Enter a mathematical expression using x, +, -, *, /, ^, sin, cos, tan, exp, ln, sqrt
+                {t('expressionHelp')}
               </p>
             </div>
 
             <div className="flex items-center gap-4">
               <Label htmlFor="variable" className="text-base">
-                With respect to
+                {t('withRespectTo')}
               </Label>
               <Input
                 id="variable"
@@ -779,9 +798,11 @@ export function SymbolicPanel() {
               onClick={handleDifferentiate}
               className="w-full"
               disabled={isCalculating || !expression.trim()}
-              aria-label={`Calculate derivative of ${expression} with respect to ${effectiveVariable}`}
+              aria-label={t('derivativeAriaLabel', { expression, variable: effectiveVariable })}
             >
-              {isCalculating ? 'Calculating...' : `Calculate d/d${effectiveVariable}`}
+              {isCalculating
+                ? t('calculating')
+                : t('calculateDerivative', { variable: effectiveVariable })}
             </Button>
           </div>
 
@@ -798,10 +819,10 @@ export function SymbolicPanel() {
             <div className="space-y-3">
               <section
                 className="p-6 bg-muted rounded-lg space-y-3"
-                aria-label="Calculation result"
+                aria-label={t('calculationResult')}
               >
                 <div className="flex items-center justify-between gap-3 flex-wrap">
-                  <div className="text-sm text-muted-foreground font-semibold">Result:</div>
+                  <div className="text-sm text-muted-foreground font-semibold">{t('result')}</div>
                   {stepsToggleButton}
                 </div>
                 <div className="text-xl font-mono break-all">{result}</div>
@@ -818,8 +839,7 @@ export function SymbolicPanel() {
           {analysisFunctions.length > 0 && (
             <div className="space-y-2">
               <p className="text-xs text-muted-foreground">
-                Analysis computed over {effectiveVariable} &isin; [&minus;6, 6]. Scroll into range
-                and re-compute if your function lives on a different domain.
+                {t('analysisNote', { variable: effectiveVariable })}
               </p>
               <PlotAnalysisPanel
                 functions={analysisFunctions}
@@ -831,7 +851,7 @@ export function SymbolicPanel() {
 
           {/* Example expressions */}
           <div className="space-y-3">
-            <h3 className="text-sm font-semibold">Example Expressions:</h3>
+            <h3 className="text-sm font-semibold">{t('exampleExpressions')}</h3>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
               {diffExamples.map((example) => (
                 <Button
@@ -855,29 +875,31 @@ export function SymbolicPanel() {
           {/* Help section */}
           <details className="text-sm">
             <summary className="cursor-pointer font-semibold hover:text-primary">
-              Supported Functions
+              {t('supportedFunctions')}
             </summary>
             <div className="mt-2 space-y-2 text-muted-foreground">
               <p>
-                <strong>Trigonometric:</strong> sin(x), cos(x), tan(x), sec(x), csc(x), cot(x)
+                <strong>{t('group.trigonometric')}</strong> sin(x), cos(x), tan(x), sec(x), csc(x),
+                cot(x)
               </p>
               <p>
-                <strong>Inverse Trig:</strong> asin(x), acos(x), atan(x), asec(x), acsc(x), acot(x)
+                <strong>{t('group.inverseTrig')}</strong> asin(x), acos(x), atan(x), asec(x),
+                acsc(x), acot(x)
               </p>
               <p>
-                <strong>Hyperbolic:</strong> sinh(x), cosh(x), tanh(x)
+                <strong>{t('group.hyperbolic')}</strong> sinh(x), cosh(x), tanh(x)
               </p>
               <p>
-                <strong>Exponential:</strong> exp(x), 2^x, 10^x
+                <strong>{t('group.exponential')}</strong> exp(x), 2^x, 10^x
               </p>
               <p>
-                <strong>Logarithmic:</strong> ln(x), log(x), log10(x)
+                <strong>{t('group.logarithmic')}</strong> ln(x), log(x), log10(x)
               </p>
               <p>
-                <strong>Other:</strong> sqrt(x), abs(x), x^n
+                <strong>{t('group.other')}</strong> sqrt(x), abs(x), x^n
               </p>
               <p>
-                <strong>Operations:</strong> +, -, *, /, ^, ()
+                <strong>{t('group.operations')}</strong> +, -, *, /, ^, ()
               </p>
             </div>
           </details>
@@ -890,18 +912,14 @@ export function SymbolicPanel() {
           {/* Info banner */}
           <Alert>
             <Info className="size-4" />
-            <AlertDescription>
-              Symbolic integration supports power rule, exponential, logarithmic, trigonometric, and
-              integration by parts. Special functions Si(x) and Ci(x) are returned for sin(x)/x and
-              cos(x)/x respectively. Complex expressions will suggest numerical integration.
-            </AlertDescription>
+            <AlertDescription>{t('integrateInfo')}</AlertDescription>
           </Alert>
 
           {/* Input section */}
           <div className="space-y-4">
             <div>
               <Label htmlFor="expression-int" className="text-base">
-                Integrand f({effectiveVariable})
+                {t('integrandLabel', { variable: effectiveVariable })}
               </Label>
               <Input
                 id="expression-int"
@@ -916,13 +934,13 @@ export function SymbolicPanel() {
                 aria-describedby="expression-int-help"
               />
               <p id="expression-int-help" className="text-xs text-muted-foreground mt-1">
-                Enter a mathematical expression to integrate
+                {t('integrandHelp')}
               </p>
             </div>
 
             <div className="flex items-center gap-4">
               <Label htmlFor="variable-int" className="text-base">
-                With respect to
+                {t('withRespectTo')}
               </Label>
               <Input
                 id="variable-int"
@@ -942,9 +960,11 @@ export function SymbolicPanel() {
               onClick={handleIntegrate}
               className="w-full"
               disabled={isCalculating || !expression.trim()}
-              aria-label={`Calculate integral of ${expression} with respect to ${effectiveVariable}`}
+              aria-label={t('integralAriaLabel', { expression, variable: effectiveVariable })}
             >
-              {isCalculating ? 'Calculating...' : `Calculate \u222b d${effectiveVariable}`}
+              {isCalculating
+                ? t('calculating')
+                : t('calculateIntegral', { variable: effectiveVariable })}
             </Button>
           </div>
 
@@ -961,10 +981,10 @@ export function SymbolicPanel() {
             <div className="space-y-3">
               <section
                 className="p-6 bg-muted rounded-lg space-y-3"
-                aria-label="Integration result"
+                aria-label={t('integrationResult')}
               >
                 <div className="flex items-center justify-between gap-3 flex-wrap">
-                  <div className="text-sm text-muted-foreground font-semibold">Result:</div>
+                  <div className="text-sm text-muted-foreground font-semibold">{t('result')}</div>
                   {stepsToggleButton}
                 </div>
                 <div className="text-xl font-mono break-all">{result}</div>
@@ -979,7 +999,7 @@ export function SymbolicPanel() {
 
           {/* Example expressions */}
           <div className="space-y-3">
-            <h3 className="text-sm font-semibold">Example Integrands:</h3>
+            <h3 className="text-sm font-semibold">{t('exampleIntegrands')}</h3>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
               {intExamples.map((example) => (
                 <Button
@@ -1003,31 +1023,30 @@ export function SymbolicPanel() {
           {/* Help section */}
           <details className="text-sm">
             <summary className="cursor-pointer font-semibold hover:text-primary">
-              Supported Functions
+              {t('supportedFunctions')}
             </summary>
             <div className="mt-2 space-y-2 text-muted-foreground">
               <p>
-                <strong>Trigonometric:</strong> sin(x), cos(x), tan(x), sec(x), csc(x), cot(x)
+                <strong>{t('group.trigonometric')}</strong> sin(x), cos(x), tan(x), sec(x), csc(x),
+                cot(x)
               </p>
               <p>
-                <strong>Inverse Trig:</strong> asin(x), acos(x), atan(x), asec(x), acsc(x), acot(x)
+                <strong>{t('group.inverseTrig')}</strong> asin(x), acos(x), atan(x), asec(x),
+                acsc(x), acot(x)
               </p>
               <p>
-                <strong>Hyperbolic:</strong> sinh(x), cosh(x), tanh(x)
+                <strong>{t('group.hyperbolic')}</strong> sinh(x), cosh(x), tanh(x)
               </p>
               <p>
-                <strong>Exponential:</strong> exp(x), 2^x, 10^x, a^x
+                <strong>{t('group.exponential')}</strong> exp(x), 2^x, 10^x, a^x
               </p>
               <p>
-                <strong>Logarithmic:</strong> ln(x), log(x), log10(x), log2(x)
+                <strong>{t('group.logarithmic')}</strong> ln(x), log(x), log10(x), log2(x)
               </p>
               <p>
-                <strong>Power:</strong> x^n (n &ne; -1)
+                <strong>{t('group.power')}</strong> x^n (n &ne; -1)
               </p>
-              <p className="text-xs italic pt-2 border-t">
-                Note: Complex expressions may suggest numerical integration. Division and chain rule
-                patterns have limited support.
-              </p>
+              <p className="text-xs italic pt-2 border-t">{t('integrateNote')}</p>
             </div>
           </details>
         </TabsContent>

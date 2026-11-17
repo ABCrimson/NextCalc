@@ -38,9 +38,7 @@ import {
   createConstantNode,
   createFunctionNode,
   createOperatorNode,
-  createRelationalNode,
   createSymbolNode,
-  createUnaryOperatorNode,
   isConstantNode,
   isFunctionNode,
   isOperatorNode,
@@ -49,6 +47,7 @@ import {
   isUnaryOperatorNode,
 } from '../parser/ast';
 import { parse } from '../parser/parser';
+import { mapChildren, substitute } from '../symbolic/ast-walk';
 
 // ============================================================================
 // TYPE DEFINITIONS
@@ -493,11 +492,10 @@ export class ComputerAlgebraSystem {
    * no top-level rule matches.
    */
   private _simplifyChildren(node: ExpressionNode): ExpressionNode {
-    const args = childNodes(node);
-    const simplified = args.map((arg) => this.applyOneRule(arg));
-    return simplified.every((arg, i) => this.expressionEquals(arg, args[i]!))
-      ? node
-      : withChildNodes(node, simplified);
+    return mapChildren(node, (arg) => {
+      const simplified = this.applyOneRule(arg);
+      return this.expressionEquals(simplified, arg) ? arg : simplified;
+    });
   }
 
   /**
@@ -1835,16 +1833,7 @@ export class ComputerAlgebraSystem {
    * Substitute variable with expression
    */
   substitute(expr: ExpressionNode, variable: string, value: ExpressionNode): ExpressionNode {
-    if (isSymbolNode(expr)) {
-      return expr.name === variable ? value : expr;
-    }
-    const args = childNodes(expr);
-    return args.length === 0
-      ? expr
-      : withChildNodes(
-          expr,
-          args.map((arg) => this.substitute(arg, variable, value)),
-        );
+    return substitute(expr, variable, value);
   }
 }
 
@@ -1866,18 +1855,6 @@ function childNodes(node: ExpressionNode): ReadonlyArray<ExpressionNode> {
     return node.args;
   }
   return [];
-}
-
-/**
- * Rebuilds `node` with new children of the same arity, keeping its operator
- * or function. Leaves are returned unchanged.
- */
-function withChildNodes(node: ExpressionNode, args: ReadonlyArray<ExpressionNode>): ExpressionNode {
-  if (isOperatorNode(node)) return createOperatorNode(node.op, node.fn, [args[0]!, args[1]!]);
-  if (isUnaryOperatorNode(node)) return createUnaryOperatorNode(node.op, node.fn, [args[0]!]);
-  if (isFunctionNode(node)) return createFunctionNode(node.fn, args);
-  if (isRelationalNode(node)) return createRelationalNode(node.op, [args[0]!, args[1]!]);
-  return node;
 }
 
 // ============================================================================

@@ -41,17 +41,6 @@ export interface SvgExportResult extends UploadResult {
 }
 
 /**
- * Per-item result of a batch SVG export.
- *
- * A discriminated union keyed on `status` so callers can tell, for every
- * input expression, whether the export succeeded or failed — failures are
- * never silently dropped from the returned array.
- */
-export type BatchSvgExportResult =
-  | { latex: string; status: 'ok'; result: SvgExportResult }
-  | { latex: string; status: 'error'; error: string };
-
-/**
  * Converts LaTeX expression to SVG format
  *
  * Features:
@@ -147,77 +136,4 @@ function extractSvgDimensions(svg: string): { width: number; height: number } | 
   }
 
   return undefined;
-}
-
-/**
- * Batch export multiple expressions to SVG
- *
- * Every input expression yields exactly one entry in the returned array: a
- * discriminated union that is either a success (`status: 'ok'`) or a failure
- * (`status: 'error'`).  Failures are still logged but are no longer silently
- * dropped, so callers can surface an accurate error count and distinguish
- * partial failure from full success.
- *
- * @param expressions - Array of LaTeX expressions
- * @param userId - User ID
- * @param bucket - R2 bucket
- * @param maxFileSize - Maximum file size per SVG
- * @param isPrivate   - True for user-scoped private exports
- * @param r2Config    - R2 S3 credentials for presigned URL generation
- * @returns One result per expression, each tagged ok or error
- */
-export async function batchExportToSvg(
-  expressions: string[],
-  userId: string | undefined,
-  bucket: R2Bucket,
-  maxFileSize: number,
-  isPrivate: boolean,
-  r2Config: R2S3Config | undefined,
-): Promise<BatchSvgExportResult[]> {
-  const results: BatchSvgExportResult[] = [];
-
-  for (const latex of expressions) {
-    try {
-      const result = await exportToSvg(
-        { latex, ...(userId ? { userId } : {}) },
-        bucket,
-        maxFileSize,
-        isPrivate,
-        r2Config,
-      );
-      results.push({ latex, status: 'ok', result });
-    } catch (error) {
-      // Log error but continue with other exports
-      console.error(`Failed to export expression "${latex}":`, error);
-      results.push({
-        latex,
-        status: 'error',
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
-
-  return results;
-}
-
-/**
- * Optimizes SVG output for smaller file size
- *
- * @param svg - SVG markup
- * @returns Optimized SVG markup
- */
-export function optimizeSvg(svg: string): string {
-  // Remove XML declaration if present
-  let optimized = svg.replace(/<\?xml[^?]*\?>\s*/g, '');
-
-  // Remove comments
-  optimized = optimized.replace(/<!--[\s\S]*?-->/g, '');
-
-  // Remove unnecessary whitespace
-  optimized = optimized.replace(/>\s+</g, '><');
-
-  // Trim
-  optimized = optimized.trim();
-
-  return optimized;
 }

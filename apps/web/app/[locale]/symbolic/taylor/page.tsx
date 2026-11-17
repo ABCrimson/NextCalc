@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 export default async function TaylorSeriesPage() {
   const t = await getTranslations('symbolic');
   return (
-    <main className="min-h-screen py-8 px-4">
+    <div className="min-h-screen py-8 px-4">
       <div className="container mx-auto max-w-7xl">
         <header className="mb-8">
           <div className="flex items-center gap-3 mb-2">
@@ -131,6 +131,6 @@ export default async function TaylorSeriesPage() {
           </div>
         </section>
       </div>
-    </main>
+    </div>
   );
 }

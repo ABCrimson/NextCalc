@@ -5,8 +5,8 @@ import { configDefaults, defineConfig } from 'vitest/config';
  * Vitest configuration for @nextcalc/web.
  *
  * Vitest runs on Vite 8, whose transform is Oxc (the `esbuild` option is
- * deprecated and ignored), so JSX is compiled with the automatic runtime here
- * via `oxc.jsx` (tsconfig keeps `jsx: preserve` for Next.js).
+ * deprecated), so JSX is compiled with the automatic runtime here via
+ * `oxc.jsx` (the root tsconfig keeps `jsx: preserve` for Next.js).
  *
  * @see https://vitest.dev/config/
  */
@@ -54,8 +54,6 @@ export default defineConfig({
     restoreMocks: true,
     mockReset: true,
 
-    watch: false,
-
     // Vitest 5: persist module transforms across runs (the mathjs/math-engine
     // graph is re-transformed on every cold run otherwise, which pushes the
     // first dynamic import in a test past testing-library's 1s poll window).
@@ -67,8 +65,9 @@ export default defineConfig({
     testTimeout: 10000,
   },
   resolve: {
-    // Mirrors tsconfig `paths` "@/*". The other tsconfig paths are not mirrored:
-    // @nextcalc/math-engine and @nextcalc/plot-engine point at built dist, and
+    // Mirrors tsconfig `paths` "@/*". Vite 8's `resolve.tsconfigPaths` stays off:
+    // it would apply every tsconfig path, and @nextcalc/math-engine and
+    // @nextcalc/plot-engine map to built dist, so tests would run stale builds.
     // @nextcalc/types is imported only as types. Vitest resolves workspace
     // packages to their source through their package.json `exports`.
     alias: {

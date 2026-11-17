@@ -1,11 +1,9 @@
 /**
  * Problem Set Loader - Load and Parse Problem Sets from Markdown
  *
- * Loads problem sets with:
- * - Markdown format
- * - Structured problem definitions
- * - Solutions and hints
- * - Metadata
+ * Parses a markdown document into a problem set: title, front-matter metadata,
+ * and the "Problem N" / "Question N" sections with their difficulty, tags, hints and
+ * solution. Also builds an index of sets by category, difficulty and tag.
  */
 
 import { type MarkdownSection, type ParsedMarkdown, parseMarkdown } from '../markdown/parser';
@@ -221,22 +219,33 @@ function extractListItems(content: string, headingPattern: string): string[] {
 }
 
 /**
- * Load multiple problem sets from directory
+ * Result of loading several problem sets
  */
-export function loadProblemSetsFromFiles(files: Record<string, string>): ProblemSet[] {
+export interface ProblemSetLoadResult {
+  /** The sets that loaded, in input order */
+  sets: ProblemSet[];
+  /** One entry per file that failed to load */
+  errors: Array<{ filename: string; error: Error }>;
+}
+
+/**
+ * Load several problem sets from a map of filename to markdown. A file that fails to
+ * load is reported in `errors`; the other files still load.
+ */
+export function loadProblemSetsFromFiles(files: Record<string, string>): ProblemSetLoadResult {
   const sets: ProblemSet[] = [];
+  const errors: ProblemSetLoadResult['errors'] = [];
 
   for (const [filename, content] of Object.entries(files)) {
     const setId = filename.replace(/\.md$/, '');
     try {
-      const set = loadProblemSet(content, setId);
-      sets.push(set);
+      sets.push(loadProblemSet(content, setId));
     } catch (error) {
-      console.error(`Error loading problem set ${filename}:`, error);
+      errors.push({ filename, error: error instanceof Error ? error : new Error(String(error)) });
     }
   }
 
-  return sets;
+  return { sets, errors };
 }
 
 /**

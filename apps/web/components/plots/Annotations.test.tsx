@@ -56,12 +56,34 @@ describe('Annotations arrow layer accessibility', () => {
     for (const el of focusables) {
       expect(el.closest('[aria-hidden="true"]')).toBeNull();
     }
-    expect(screen.getByRole('button', { name: 'Arrow annotation: peak' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'arrowAnnotationText:{"text":"peak"}' }),
+    ).toBeInTheDocument();
 
     const results = await axe(container, {
       runOnly: { type: 'rule', values: ['aria-hidden-focus'] },
     });
     expect(results).toHaveNoViolations();
+  });
+
+  it('names a text annotation through a message key with locale-formatted coordinates', () => {
+    render(
+      <Annotations
+        annotations={[{ kind: 'text', id: 't1', x: 1.234, y: -2, text: 'max' }]}
+        viewport={{ xMin: -2, xMax: 2, yMin: -2, yMax: 2 }}
+        width={400}
+        height={300}
+        selectedId={null}
+        onSelect={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByRole('button', {
+        name: 'textAnnotation:{"x":"1.23","y":"-2.00","text":"max"}',
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Text annotation/ })).toBeNull();
   });
 
   it('keeps the decorative shaft and duplicate mid-label out of the accessibility tree', () => {

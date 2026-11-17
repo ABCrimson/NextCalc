@@ -1,8 +1,6 @@
+import { prisma } from '@nextcalc/database';
 import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
-import { prisma } from '@/lib/prisma';
-
-export const dynamic = 'force-dynamic';
 
 /**
  * DELETE /api/worksheets/:id — Soft-delete a worksheet
@@ -20,12 +18,9 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     select: { userId: true, deletedAt: true },
   });
 
-  if (!worksheet || worksheet.deletedAt) {
+  // Another user's worksheet is indistinguishable from a missing one
+  if (!worksheet || worksheet.deletedAt || worksheet.userId !== session.user.id) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  }
-
-  if (worksheet.userId !== session.user.id) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
   await prisma.worksheet.update({

@@ -40,8 +40,8 @@ describe('ShareButton', () => {
     const user = userEvent.setup();
     render(<ShareButton expression="2+2" result="4" />);
 
-    await user.click(screen.getByRole('button', { name: /share this calculation/i }));
-    await screen.findByText('Share Calculation');
+    await user.click(screen.getByRole('button', { name: 'triggerLabel' }));
+    await screen.findByText('heading');
 
     expect(shareCalculation).not.toHaveBeenCalled();
   });
@@ -52,8 +52,8 @@ describe('ShareButton', () => {
     vi.stubGlobal('ClipboardItem', undefined);
     render(<ShareButton expression="2+2" result="4" />);
 
-    await user.click(screen.getByRole('button', { name: /share this calculation/i }));
-    const copy = await screen.findByRole('button', { name: /copy link to clipboard/i });
+    await user.click(screen.getByRole('button', { name: 'triggerLabel' }));
+    const copy = await screen.findByRole('button', { name: 'copyLabel' });
 
     await user.click(copy);
     await waitFor(() => expect(copyPermalinkUrl).toHaveBeenCalledWith('abc123'));
@@ -61,8 +61,8 @@ describe('ShareButton', () => {
 
     // Re-open and copy again: the same (expression, result) reuses the code.
     await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: /share this calculation/i }));
-    await user.click(await screen.findByRole('button', { name: /copy link/i }));
+    await user.click(screen.getByRole('button', { name: 'triggerLabel' }));
+    await user.click(await screen.findByRole('button', { name: 'copyLabel' }));
     await waitFor(() => expect(copyPermalinkUrl).toHaveBeenCalledTimes(2));
     expect(shareCalculation).toHaveBeenCalledTimes(1);
   });
@@ -74,8 +74,8 @@ describe('ShareButton', () => {
     vi.stubGlobal('ClipboardItem', undefined);
     render(<ShareButton expression="2+2" result="4" />);
 
-    await user.click(screen.getByRole('button', { name: /share this calculation/i }));
-    await user.click(await screen.findByRole('button', { name: /copy link to clipboard/i }));
+    await user.click(screen.getByRole('button', { name: 'triggerLabel' }));
+    await user.click(await screen.findByRole('button', { name: 'copyLabel' }));
 
     await waitFor(() => expect(copyShareUrl).toHaveBeenCalledTimes(1));
     expect(copyPermalinkUrl).not.toHaveBeenCalled();
@@ -99,8 +99,8 @@ describe('ShareButton', () => {
     vi.stubGlobal('ClipboardItem', FakeClipboardItem);
     Object.defineProperty(navigator, 'clipboard', { value: { write }, configurable: true });
     render(<ShareButton expression="2+2" result="4" />);
-    await user.click(screen.getByRole('button', { name: /share this calculation/i }));
-    const copy = await screen.findByRole('button', { name: /copy link to clipboard/i });
+    await user.click(screen.getByRole('button', { name: 'triggerLabel' }));
+    const copy = await screen.findByRole('button', { name: 'copyLabel' });
 
     fireEvent.click(copy);
     expect(write).toHaveBeenCalledTimes(1);
@@ -113,8 +113,8 @@ describe('ShareButton', () => {
     expect(copyPermalinkUrl).not.toHaveBeenCalled();
 
     // The code is now cached: a second copy reuses it without another mutation.
-    await waitFor(() => expect(screen.getByRole('button', { name: /link copied/i })).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: /link copied/i }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'copiedLabel' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'copiedLabel' }));
     await waitFor(() => expect(copyPermalinkUrl).toHaveBeenCalledWith('abc123'));
     expect(shareCalculation).toHaveBeenCalledTimes(1);
   });
@@ -125,8 +125,8 @@ describe('ShareButton', () => {
 
     const user = userEvent.setup();
     render(<ShareButton expression="2+2" result="4" />);
-    await user.click(screen.getByRole('button', { name: /share this calculation/i }));
-    const shareVia = await screen.findByRole('button', { name: /share via system share sheet/i });
+    await user.click(screen.getByRole('button', { name: 'triggerLabel' }));
+    const shareVia = await screen.findByRole('button', { name: 'systemShareLabel' });
 
     fireEvent.click(shareVia);
     expect(share).toHaveBeenCalledTimes(1);
@@ -136,7 +136,7 @@ describe('ShareButton', () => {
 
   it('leaves popover ARIA to Radix', () => {
     render(<ShareButton expression="2+2" />);
-    const trigger = screen.getByRole('button', { name: /share this calculation/i });
+    const trigger = screen.getByRole('button', { name: 'triggerLabel' });
     expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
   });

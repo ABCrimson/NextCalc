@@ -1,7 +1,22 @@
 import { Brain } from 'lucide-react';
+import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import { localeFromParams } from '@/app/[locale]/locale-params';
 import { AlgorithmPage } from '@/components/algorithms/AlgorithmPage';
 import { TransformerVisualizerLazy } from './transformer-visualizer-lazy';
+
+const TAG_IDS = [0, 1, 2, 3] as const;
+const APPLICATION_IDS = [0, 1, 2, 3, 4, 5] as const;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await localeFromParams(params);
+  const t = await getTranslations({ locale, namespace: 'algorithms.transformers' });
+  return { title: t('title'), description: t('description') };
+}
 
 /**
  * Transformers Algorithm Page
@@ -28,21 +43,14 @@ export default async function TransformersPage() {
       timeComplexity="O(n²d)"
       spaceComplexity="O(n²)"
       yearIntroduced={2017}
-      tags={['attention', 'neural networks', 'NLP', 'deep learning']}
+      tags={TAG_IDS.map((i) => t(`tags.${i}`))}
       breadcrumbs={[
         { label: ta('title'), href: '/algorithms' },
         { label: t('breadcrumbCategory'), href: '/algorithms?category=machine-learning' },
         { label: t('breadcrumbCurrent') },
       ]}
       description={t('description')}
-      applications={[
-        'Natural Language Processing (GPT, BERT, T5)',
-        'Machine Translation (Google Translate)',
-        'Text Summarization',
-        'Question Answering',
-        'Image Processing (Vision Transformers)',
-        'Protein Folding (AlphaFold)',
-      ]}
+      applications={APPLICATION_IDS.map((i) => t(`applications.${i}`))}
       references={[
         {
           title: 'Attention Is All You Need',

@@ -4,8 +4,8 @@ on:
   push:
     branches: [main]
     paths:
-      - 'apps/workers/**'
-      - 'pnpm-lock.yaml'
+      - "apps/workers/**"
+      - "pnpm-lock.yaml"
   workflow_dispatch:
 
 permissions:

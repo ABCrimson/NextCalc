@@ -52,9 +52,18 @@ export const INDEX_REFRESH_MS = 24 * 60 * 60 * 1000;
 
 export type RateLimiterDOEnv = Record<string, never>;
 
+/** Options of `check()`. */
+export interface CheckOptions {
+  /**
+   * Whether the caller will write the identifier's KV index entry when `indexDue`
+   * is true. Pass false for callers that never do; default true.
+   */
+  recordIndex?: boolean;
+}
+
 /** Result of `check()`: the status plus whether the KV index needs a write. */
 export interface CheckResult extends RateLimitStatus {
-  /** True on the first check of a stored lifetime and then at most once per INDEX_REFRESH_MS. */
+  /** True when recordIndex is true and the index is unstamped (first such check of a stored lifetime) or INDEX_REFRESH_MS old; always false with recordIndex: false. */
   indexDue: boolean;
 }
 
@@ -64,17 +73,20 @@ export interface CheckResult extends RateLimitStatus {
 
 export class RateLimiterDurableObject extends DurableObject<RateLimiterDOEnv> {
   // -------------------------------------------------------------------------
-  // check(tier)
+  // check(tier, { recordIndex })
   //
   // Atomically evaluates the hourly and burst windows and records the request
   // if allowed. Returns the status and whether the caller should write the
-  // identifier's KV index entry.
+  // identifier's KV index entry. Callers that never write the index pass
+  // `recordIndex: false`: the DO then neither stamps indexedAt nor reports
+  // indexDue, so a later /check still finds the index due.
   //
   // Atomicity: DOs are single-threaded. This async method runs to completion
   // before any other RPC to this instance starts, so the read–evaluate–write
   // sequence cannot interleave with a concurrent request for the same identifier.
   // -------------------------------------------------------------------------
-  async check(tier: UserTier): Promise<CheckResult> {
+  async check(tier: UserTier, options: CheckOptions = {}): Promise<CheckResult> {
+    const { recordIndex = true } = options;
     const now = Date.now();
     const { storage } = this.ctx;
 
@@ -86,7 +98,8 @@ export class RateLimiterDurableObject extends DurableObject<RateLimiterDOEnv> {
     ]);
 
     const { status, nextRequests } = evaluateRateLimit(requests ?? [], now, tier);
-    const indexDue = indexedAt === undefined || now - indexedAt >= INDEX_REFRESH_MS;
+    const indexDue =
+      recordIndex && (indexedAt === undefined || now - indexedAt >= INDEX_REFRESH_MS);
 
     await storage.put(
       indexDue

@@ -1,12 +1,23 @@
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
+import { localeFromParams } from '@/app/[locale]/locale-params';
 import { auth } from '@/auth';
 import { redirect } from '@/i18n/navigation';
 import { NewPostClient } from './new-post-client';
 
-export const metadata: Metadata = {
-  title: 'New Post',
-  description: 'Create a new forum post',
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await localeFromParams(params);
+  const t = await getTranslations({ locale, namespace: 'forum' });
+
+  return {
+    title: t('newDiscussion'),
+    description: t('newDiscussionSubtitle'),
+  };
+}
 
 /**
  * New Forum Post Page
@@ -16,7 +27,7 @@ export const metadata: Metadata = {
  * renders, so there is no loading flash.
  */
 export default async function NewPostPage({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
+  const locale = await localeFromParams(params);
   const session = await auth();
   if (!session?.user) {
     redirect({

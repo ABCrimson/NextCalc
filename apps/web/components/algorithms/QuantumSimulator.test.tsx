@@ -72,6 +72,21 @@ describe('QuantumSimulator measurement', () => {
     expect(screen.queryByText('0.500')).toBeNull();
     expect(screen.getByText(/Measurement Result/)).toBeInTheDocument();
   });
+
+  it('keeps the measured state when the circuit ticks again afterwards', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.9);
+    render(<QuantumSimulator initialQubits={3} showExplanations={false} />);
+    fireEvent.click(presetButton('Bell State'));
+    fireEvent.click(screen.getByRole('button', { name: 'Run circuit' }));
+    act(() => {
+      vi.advanceTimersByTime(ANIMATION_DURATIONS.normal);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Measure quantum state' }));
+    act(() => {
+      vi.advanceTimersByTime(ANIMATION_DURATIONS.normal);
+    });
+    expect(screen.getByText('1/4')).toBeInTheDocument();
+  });
 });
 
 describe('QuantumSimulator circuit diagram', () => {
@@ -120,5 +135,71 @@ describe('QuantumSimulator Shor demo', () => {
       expect(n % 2).toBe(1);
       expect(isComposite(n)).toBe(true);
     }
+  });
+});
+
+describe('QuantumSimulator timers', () => {
+  it('Stop halts circuit playback: the register no longer changes', () => {
+    render(<QuantumSimulator initialQubits={3} showExplanations={false} />);
+    fireEvent.click(presetButton('Superposition'));
+    fireEvent.click(screen.getByRole('button', { name: 'Run circuit' }));
+    act(() => {
+      vi.advanceTimersByTime(ANIMATION_DURATIONS.normal);
+    });
+    // One Hadamard applied: 2 of 8 basis states populated.
+    expect(screen.getByText('2/8')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    act(() => {
+      vi.advanceTimersByTime(ANIMATION_DURATIONS.normal * 10);
+    });
+    expect(screen.getByText('2/8')).toBeInTheDocument();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a second Play after Stop runs a single timer', () => {
+    render(<QuantumSimulator initialQubits={3} showExplanations={false} />);
+    fireEvent.click(presetButton('Superposition'));
+    fireEvent.click(screen.getByRole('button', { name: 'Run circuit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Run circuit' }));
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it('unmounting during playback leaves no timers', () => {
+    const { unmount } = render(<QuantumSimulator initialQubits={3} showExplanations={false} />);
+    fireEvent.click(presetButton('Superposition'));
+    fireEvent.click(screen.getByRole('button', { name: 'Run circuit' }));
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('unmounting during the Shor animation leaves no timers', () => {
+    const { unmount } = render(<QuantumSimulator initialQubits={3} showExplanations />);
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /shor/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Run Shor/ }));
+    // The 100 ms compute delay is pending.
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+
+    const second = render(<QuantumSimulator initialQubits={3} showExplanations />);
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /shor/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Run Shor/ }));
+    // Past the delay, the step interval is running.
+    act(() => {
+      vi.advanceTimersByTime(100 + ANIMATION_DURATIONS.normal);
+    });
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    second.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('QuantumSimulator slider names', () => {
+  it('names the qubit-count slider thumb after its visible label', () => {
+    render(<QuantumSimulator initialQubits={3} showExplanations={false} />);
+    expect(screen.getByRole('slider', { name: 'Number of Qubits' })).toBeInTheDocument();
   });
 });

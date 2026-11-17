@@ -1,11 +1,13 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { MPFRNumber } from './loader';
+import type { MPFRModule } from './loader';
 import { createMockWASM, MockHighPrecisionNumber } from './mock';
 import {
   HighPrecisionManager,
   HighPrecisionNumber,
   HighPrecisionScope,
+  MAX_PRECISION_BITS,
+  type RoundingMode,
   WASMArithmeticError,
 } from './wrapper';
 
@@ -189,14 +191,14 @@ describe('createMockWASM backs the wrapper (me-rest-07)', () => {
     const live = new Set<number>();
     const heap = new Set<number>();
     const malloc = mod._malloc.bind(mod);
-    const print = mod._mpfr_to_string.bind(mod);
+    const print = mod._nc_mpfr_to_string.bind(mod);
     const free = mod._free.bind(mod);
     mod._malloc = (size) => {
       const p = malloc(size);
       heap.add(p);
       return p;
     };
-    mod._mpfr_to_string = (c, base, digits) => {
+    mod._nc_mpfr_to_string = (c, base, digits) => {
       const p = print(c, base, digits);
       heap.add(p);
       return p;
@@ -205,20 +207,20 @@ describe('createMockWASM backs the wrapper (me-rest-07)', () => {
       heap.delete(p);
       free(p);
     };
-    const init = mod._mpfr_from_string.bind(mod);
-    const add = mod._mpfr_add.bind(mod);
-    const release = mod._mpfr_free_context.bind(mod);
-    mod._mpfr_from_string = (p, base) => {
-      const c = init(p, base);
+    const init = mod._nc_mpfr_from_string.bind(mod);
+    const add = mod._nc_mpfr_add.bind(mod);
+    const release = mod._nc_mpfr_free_context.bind(mod);
+    mod._nc_mpfr_from_string = (p, base, prec, rnd) => {
+      const c = init(p, base, prec, rnd);
       live.add(c);
       return c;
     };
-    mod._mpfr_add = (a, b) => {
-      const c = add(a, b);
+    mod._nc_mpfr_add = (a, b, prec, rnd) => {
+      const c = add(a, b, prec, rnd);
       live.add(c);
       return c;
     };
-    mod._mpfr_free_context = (c) => {
+    mod._nc_mpfr_free_context = (c) => {
       live.delete(c);
       release(c);
     };
@@ -229,7 +231,7 @@ describe('createMockWASM backs the wrapper (me-rest-07)', () => {
 
   it('reads constants through the manager', async () => {
     const mgr = new HighPrecisionManager();
-    await mgr.initialize(createMockWASM());
+    mgr.initialize(createMockWASM());
     using pi = mgr.pi();
     using e = mgr.e();
     expect(pi.toNumber()).toBeCloseTo(Math.PI, 14);
@@ -237,12 +239,160 @@ describe('createMockWASM backs the wrapper (me-rest-07)', () => {
   });
 });
 
+/** A manager with the given precision and rounding over `mod`. */
+function manager(mod: MPFRModule, precision: number, rounding: RoundingMode = 'nearest') {
+  const mgr = new HighPrecisionManager({ precision, rounding });
+  mgr.initialize(mod);
+  return mgr;
+}
+
+/** 1/3 computed by `mgr`, as text. */
+function oneThird(mgr: HighPrecisionManager): string {
+  using one = mgr.create(1);
+  using three = mgr.create(3);
+  using q = one.divide(three);
+  return q.toString();
+}
+
+/** Make `mod` print `text` for every number. */
+function printAlways(mod: MPFRModule, text: string): void {
+  mod._nc_mpfr_to_string = () => {
+    const ptr = mod._malloc(text.length + 1);
+    mod.stringToUTF8(text, ptr, text.length + 1);
+    return ptr;
+  };
+}
+
+describe('per-number precision and rounding (me-rest-08)', () => {
+  it('keeps managers sharing one module at their own precision', () => {
+    // 1/3 rounded to nearest at 64 bits is m / 2^65 with m = round(2^65 / 3) = (2^65 + 1) / 3;
+    // the mock holds it to 50 fractional digits, rounded to nearest.
+    const m = (2n ** 65n + 1n) / 3n;
+    const scaled = (m * 10n ** 50n * 2n + 2n ** 65n) / 2n ** 66n;
+    const expected64 = `0.${scaled.toString().padStart(50, '0')}`;
+    const mod = createMockWASM();
+    const low = manager(mod, 64);
+    const high = manager(mod, 256);
+    expect(oneThird(low)).toBe(expected64);
+    expect(oneThird(high)).toBe(`0.${'3'.repeat(50)}`);
+    expect(oneThird(low)).toBe(expected64);
+    expect(low.getPrecision()).toBe(64);
+    expect(high.getPrecision()).toBe(256);
+  });
+
+  it('rounds toward -Inf and +Inf differently at 10 bits', () => {
+    // 1/3 lies between 682/2048 and 683/2048 (10-bit significands 682 and 683), nearer 683.
+    const mod = createMockWASM();
+    expect(oneThird(manager(mod, 10, 'down'))).toBe('0.3330078125');
+    expect(oneThird(manager(mod, 10, 'up'))).toBe('0.33349609375');
+    expect(oneThird(manager(mod, 10, 'zero'))).toBe('0.3330078125');
+    expect(oneThird(manager(mod, 10, 'nearest'))).toBe('0.33349609375');
+  });
+
+  it('rounds negative values in the direction of the mode', () => {
+    const mgr = manager(createMockWASM(), 10, 'down');
+    using minusOne = mgr.create(-1);
+    using three = mgr.create(3);
+    using q = minusOne.divide(three);
+    expect(q.toString()).toBe('-0.33349609375');
+    expect(q.precision).toBe(10);
+    expect(q.rounding).toBe('down');
+  });
+
+  it('rounds constants to the precision asked for', () => {
+    // pi * 2^8 = 804.25 and e * 2^8 = 695.88, so at 10 bits pi = 804/256 and e = 696/256.
+    const mgr = manager(createMockWASM(), 10);
+    using pi = mgr.pi();
+    using e = mgr.e();
+    expect(pi.toString()).toBe('3.140625');
+    expect(e.toString()).toBe('2.71875');
+  });
+
+  it('applies setPrecision and setRounding to numbers created afterwards', () => {
+    const mgr = manager(createMockWASM(), 256);
+    mgr.setPrecision(10);
+    mgr.setRounding('down');
+    expect(mgr.getRounding()).toBe('down');
+    expect(oneThird(mgr)).toBe('0.3330078125');
+  });
+
+  it('rejects a precision that is not a positive integer of at most MAX_PRECISION_BITS', () => {
+    const mod = createMockWASM();
+    for (const bad of [0, -1, 2.5, Number.NaN, MAX_PRECISION_BITS + 1]) {
+      expect(() => new HighPrecisionNumber(mod, 1, { precision: bad })).toThrow(
+        WASMArithmeticError,
+      );
+      expect(() => new HighPrecisionManager({ precision: bad })).toThrow(WASMArithmeticError);
+    }
+    expect(mod._nc_mpfr_init(0)).toBe(0);
+    expect(mod._nc_mpfr_const_pi(64, 9)).toBe(0);
+  });
+});
+
+describe('wrapper predicates and conversions (A027.0, A036.0)', () => {
+  it('reads sign, zero and integer state from the module, not from printed text', () => {
+    const mod = createMockWASM();
+    using zero = new HighPrecisionNumber(mod, 0);
+    using half = new HighPrecisionNumber(mod, '2.5');
+    using neg = new HighPrecisionNumber(mod, '-7');
+    expect(zero.sign()).toBe(0);
+    expect(zero.isZero()).toBe(true);
+    expect(half.isInteger()).toBe(false);
+    expect(half.sign()).toBe(1);
+    expect(neg.sign()).toBe(-1);
+    expect(neg.isInteger()).toBe(true);
+    expect(neg.isZero()).toBe(false);
+  });
+
+  it('treats NaN as neither zero nor signed', () => {
+    const mod = createMockWASM();
+    mod._nc_mpfr_is_nan = () => 1;
+    mod._nc_mpfr_sgn = () => 0;
+    using nan = new HighPrecisionNumber(mod, 0);
+    expect(nan.isNaN()).toBe(true);
+    expect(nan.isZero()).toBe(false);
+    expect(() => nan.sign()).toThrow(WASMArithmeticError);
+  });
+
+  it('toBigInt rejects NaN and the infinities', () => {
+    const nanMod = createMockWASM();
+    nanMod._nc_mpfr_is_nan = () => 1;
+    using nan = new HighPrecisionNumber(nanMod, 0);
+    expect(() => nan.toBigInt()).toThrow(WASMArithmeticError);
+    // The native export returns a null pointer for the infinities.
+    const infMod = createMockWASM();
+    infMod._nc_mpfr_trunc_to_string = () => 0;
+    using inf = new HighPrecisionNumber(infMod, 1);
+    expect(() => inf.toBigInt()).toThrow(WASMArithmeticError);
+  });
+
+  it('toBigInt truncates toward zero', () => {
+    const mod = createMockWASM();
+    using x = new HighPrecisionNumber(mod, '-12.75');
+    using y = new HighPrecisionNumber(mod, '0.5');
+    using tiny = new HighPrecisionNumber(mod, '-0.00000015');
+    expect(x.toBigInt()).toBe(-12n);
+    expect(y.toBigInt()).toBe(0n);
+    // The native module prints |value| < 1e-6 in scientific notation; truncation ignores the text.
+    printAlways(mod, '-1.5e-7');
+    expect(tiny.toBigInt()).toBe(0n);
+  });
+
+  it('toBigInt is exact where the printed text is not', () => {
+    // 2^60 fits 53 bits exactly, but the native module prints it padded as 1152921504606847000.
+    const mod = createMockWASM();
+    using x = new HighPrecisionNumber(mod, '1152921504606846976', { precision: 53 });
+    printAlways(mod, '1152921504606847000');
+    expect(x.toBigInt()).toBe(2n ** 60n);
+  });
+});
+
 describe('wrapper resource management (me-rest-09)', () => {
   it('disposes a number at the end of a using block', () => {
     const mod = createMockWASM();
     let freed = 0;
-    const release = mod._mpfr_free_context.bind(mod);
-    mod._mpfr_free_context = (c) => {
+    const release = mod._nc_mpfr_free_context.bind(mod);
+    mod._nc_mpfr_free_context = (c) => {
       freed++;
       release(c);
     };
@@ -261,8 +411,8 @@ describe('wrapper resource management (me-rest-09)', () => {
   it('disposes every tracked number when a scope is disposed', () => {
     const mod = createMockWASM();
     let freed = 0;
-    const release = mod._mpfr_free_context.bind(mod);
-    mod._mpfr_free_context = (c) => {
+    const release = mod._nc_mpfr_free_context.bind(mod);
+    mod._nc_mpfr_free_context = (c) => {
       freed++;
       release(c);
     };
@@ -277,13 +427,13 @@ describe('wrapper resource management (me-rest-09)', () => {
   it('allocates one context per operation (no alloc-then-free)', () => {
     const mod = createMockWASM();
     let inits = 0;
-    const init = mod._mpfr_init_default.bind(mod);
-    mod._mpfr_init_default = () => {
+    const init = mod._nc_mpfr_init.bind(mod);
+    mod._nc_mpfr_init = (prec) => {
       inits++;
-      return init();
+      return init(prec);
     };
-    using a = new MPFRNumber(mod, '1.5');
-    using b = new MPFRNumber(mod, '2');
+    using a = new HighPrecisionNumber(mod, '1.5');
+    using b = new HighPrecisionNumber(mod, '2');
     using c = a.add(b);
     expect(c.toString()).toBe('3.5');
     expect(inits).toBe(0);
@@ -292,14 +442,14 @@ describe('wrapper resource management (me-rest-09)', () => {
   it('rejects a null context from the native side', () => {
     const mod = createMockWASM();
     const released: number[] = [];
-    const release = mod._mpfr_free_context.bind(mod);
-    mod._mpfr_free_context = (c) => {
+    const release = mod._nc_mpfr_free_context.bind(mod);
+    mod._nc_mpfr_free_context = (c) => {
       released.push(c);
       release(c);
     };
-    mod._mpfr_from_string = () => 0;
+    mod._nc_mpfr_from_string = () => 0;
     expect(() => new HighPrecisionNumber(mod, 'abc')).toThrow(WASMArithmeticError);
-    mod._mpfr_const_pi = () => 0;
+    mod._nc_mpfr_const_pi = () => 0;
     expect(() => HighPrecisionNumber.pi(mod)).toThrow(WASMArithmeticError);
     expect(released).not.toContain(0);
   });

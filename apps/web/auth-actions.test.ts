@@ -7,7 +7,7 @@ const { auth, signOut, update } = vi.hoisted(() => ({
 }));
 
 vi.mock('@/auth', () => ({ auth, signOut }));
-vi.mock('@/lib/prisma', () => ({ prisma: { user: { update } } }));
+vi.mock('@nextcalc/database', () => ({ prisma: { user: { update } } }));
 
 import { revokeAllSessions } from './auth-actions';
 

@@ -3,6 +3,7 @@ import {
   type AbstractIntlMessages,
   type IntlError,
   IntlErrorCode,
+  type Locale,
   NextIntlClientProvider,
 } from 'next-intl';
 import type { ReactElement, ReactNode } from 'react';
@@ -10,7 +11,7 @@ import en from '@/messages/en.json';
 
 export interface RenderWithIntlOptions extends Omit<RenderOptions, 'wrapper'> {
   /** Locale passed to the provider. Defaults to `en`. */
-  locale?: string;
+  locale?: Locale;
   /** Message catalogue. Defaults to the shipped `messages/en.json`. */
   messages?: AbstractIntlMessages;
 }

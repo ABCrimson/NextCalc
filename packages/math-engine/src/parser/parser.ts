@@ -244,10 +244,6 @@ function convertFunctionNode(node: MathNode): ExpressionNode {
   const mathJSNode = node as MathJSFunctionNode;
   const fn = mathJSNode.fn?.name || mathJSNode.name;
 
-  if (fn !== undefined && Object.hasOwn(COMBINATORIC_FUNCTIONS, fn)) {
-    return convertCombinatoricNode(fn as keyof typeof COMBINATORIC_FUNCTIONS, mathJSNode.args);
-  }
-
   if (!fn || !isMathFunction(fn)) {
     throw new ParseError(`Unknown function: ${fn}`);
   }
@@ -273,8 +269,11 @@ function convertFunctionNode(node: MathNode): ExpressionNode {
 /**
  * Accepted argument counts per function as `[min, max]`. `log(x)` is the
  * natural logarithm and `log(x, b)` the base-b logarithm, which the parser
- * rewrites to `ln x / ln b`, so no AST consumer sees a two-argument `log`;
- * every other function takes exactly one argument.
+ * rewrites to `ln x / ln b`, so no AST consumer sees a two-argument `log`.
+ * `nCr(n, r)` and `nPr(n, r)` take exactly two arguments and stay function
+ * calls, which the evaluator computes exactly in BigInt and rounds to the
+ * nearest double; every other
+ * function takes exactly one argument.
  */
 const FUNCTION_ARITY: Readonly<Record<MathFunction, readonly [min: number, max: number]>> = {
   sin: [1, 1],
@@ -304,6 +303,8 @@ const FUNCTION_ARITY: Readonly<Record<MathFunction, readonly [min: number, max: 
   floor: [1, 1],
   round: [1, 1],
   factorial: [1, 1],
+  nCr: [2, 2],
+  nPr: [2, 2],
   Si: [1, 1],
   Ci: [1, 1],
   erf: [1, 1],
@@ -311,68 +312,10 @@ const FUNCTION_ARITY: Readonly<Record<MathFunction, readonly [min: number, max: 
 };
 
 /**
- * Two-argument combinatoric functions, rewritten into factorial ratios:
- * `nCr(n, r) = round(n! / (r! (n - r)!))` and `nPr(n, r) = round(n! / (n - r)!)`.
- * The `round` removes the floating-point residue of the division, so the
- * result is exact for every result below 10^15 (checked against BigInt for
- * n <= 170); larger results may be off by one. The factorials reject
- * non-integers, negative `n - r` and `n > 170`.
+ * Valid math function names (the keys of {@link FUNCTION_ARITY}) as a
+ * module-level Set for O(1) lookup.
  */
-const COMBINATORIC_FUNCTIONS = { nCr: true, nPr: true } as const;
-
-function convertCombinatoricNode(
-  fn: keyof typeof COMBINATORIC_FUNCTIONS,
-  rawArgs: readonly MathNode[],
-): ExpressionNode {
-  if (rawArgs.length !== 2) {
-    throw new ParseError(`Function ${fn} takes 2 argument(s), got ${rawArgs.length}`);
-  }
-  const n = convertMathJSNode(rawArgs[0]!);
-  const r = convertMathJSNode(rawArgs[1]!);
-  const fact = (arg: ExpressionNode) => createFunctionNode('factorial', [arg]);
-  const nMinusR = fact(createOperatorNode('-', 'subtract', [n, r]));
-  const denominator =
-    fn === 'nCr' ? createOperatorNode('*', 'multiply', [fact(r), nMinusR]) : nMinusR;
-  return createFunctionNode('round', [createOperatorNode('/', 'divide', [fact(n), denominator])]);
-}
-
-/**
- * Valid math function names as a module-level Set for O(1) lookup
- * without allocating a new array on every call.
- */
-const VALID_MATH_FUNCTIONS: ReadonlySet<string> = new Set<MathFunction>([
-  'sin',
-  'cos',
-  'tan',
-  'sec',
-  'csc',
-  'cot',
-  'asin',
-  'acos',
-  'atan',
-  'asec',
-  'acsc',
-  'acot',
-  'sinh',
-  'cosh',
-  'tanh',
-  'sqrt',
-  'cbrt',
-  'exp',
-  'log',
-  'ln',
-  'log10',
-  'log2',
-  'abs',
-  'ceil',
-  'floor',
-  'round',
-  'factorial',
-  'Si',
-  'Ci',
-  'erf',
-  'li',
-]);
+const VALID_MATH_FUNCTIONS: ReadonlySet<string> = new Set(Object.keys(FUNCTION_ARITY));
 
 /**
  * Type guard for math functions

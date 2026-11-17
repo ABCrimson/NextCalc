@@ -30,7 +30,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ForumBackground } from '@/components/forum/forum-background';
 import { type SortMode, TAGS } from '@/components/forum/forum-shared';
@@ -40,7 +40,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Link, useRouter } from '@/i18n/navigation';
+import { getPathname, Link, useRouter } from '@/i18n/navigation';
 import { useSession } from '@/lib/auth/hooks';
 import { FORUM_POSTS_QUERY } from '@/lib/graphql/forum-operations';
 import { useFragment } from '@/lib/graphql/generated';
@@ -88,6 +88,7 @@ export default function ForumPage() {
   const tCommon = useTranslations('common');
   const prefersReduced = useReducedMotion();
   const router = useRouter();
+  const locale = useLocale();
   const { status: authStatus } = useSession();
 
   // Search & filter state
@@ -181,14 +182,16 @@ export default function ForumPage() {
 
   const handleNewPost = useCallback(() => {
     if (authStatus !== 'authenticated') {
-      router.push(`/auth/signin?callbackUrl=${encodeURIComponent('/forum/new')}`);
+      // Sign-in redirects to this absolute path, so it carries the locale prefix
+      const callbackUrl = getPathname({ href: '/forum/new', locale });
+      router.push(`/auth/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`);
       return;
     }
     router.push('/forum/new');
-  }, [authStatus, router]);
+  }, [authStatus, locale, router]);
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-background">
+    <div className="relative min-h-screen overflow-hidden bg-background">
       <ForumBackground />
 
       {/* Content */}
@@ -213,7 +216,7 @@ export default function ForumPage() {
                 <div className="absolute inset-0 rounded-2xl bg-linear-to-br/oklab from-indigo-500/10 to-pink-500/10 blur-xl animate-pulse" />
               </div>
               <div>
-                <h1 className="text-5xl font-extrabold bg-linear-to-r/oklab from-indigo-400 via-purple-400 to-pink-400 bg-clip-text text-transparent tracking-tight">
+                <h1 className="text-5xl font-extrabold heading-gradient tracking-tight">
                   {t('title')}
                 </h1>
                 <p className="text-muted-foreground mt-1">{t('subtitle')}</p>
@@ -506,6 +509,6 @@ export default function ForumPage() {
           </div>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

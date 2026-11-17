@@ -19,7 +19,8 @@
       "!**/*.css",
       "!**/*.svg",
       "!**/public/sw.js",
-      "!**/next-env.d.ts"
+      "!**/next-env.d.ts",
+      "!**/worker-configuration.d.ts"
     ]
   },
   "linter": {
@@ -81,6 +82,11 @@
     "indentWidth": 2,
     "lineWidth": 100,
     "lineEnding": "lf"
+  },
+  "markdown": {
+    "formatter": {
+      "enabled": false
+    }
   },
   "javascript": {
     "formatter": {

@@ -38,11 +38,11 @@ export interface UnitDefinition {
  * have no physical meaning; express the magnitude or increment in kelvin instead.
  */
 export class OffsetUnitError extends Error {
-  constructor(
-    message: string,
-    public readonly unit: UnitDefinition,
-  ) {
+  readonly unit: UnitDefinition;
+
+  constructor(message: string, unit: UnitDefinition) {
     super(`${message}: ${unit.symbol} is an offset-scale unit; use kelvin for this operand`);
+    this.unit = unit;
     this.name = 'OffsetUnitError';
   }
 }

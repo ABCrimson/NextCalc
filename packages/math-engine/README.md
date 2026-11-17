@@ -75,8 +75,9 @@ pnpm --filter @nextcalc/math-engine test       # Vitest
 pnpm --filter @nextcalc/math-engine build      # tsc build
 pnpm --filter @nextcalc/math-engine rebuild    # clean + build
 pnpm --filter @nextcalc/math-engine typecheck  # tsc --noEmit
-pnpm --filter @nextcalc/math-engine lint       # Biome
 ```
+
+Lint and format run once for the whole repository from the root (`pnpm check`, `pnpm format`).
 
 ## Type Safety
 

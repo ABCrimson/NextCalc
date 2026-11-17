@@ -285,7 +285,11 @@ function TopicCard({ definition, definitionCount, shouldReduceMotion }: TopicCar
                     })
                   }
                   className="p-1.5 rounded-md hover:bg-muted/60 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  aria-label={isBookmarked ? `Remove ${topic} bookmark` : `Bookmark ${topic}`}
+                  aria-label={
+                    isBookmarked
+                      ? t('removeTopicBookmark', { topic })
+                      : t('bookmarkTopic', { topic })
+                  }
                   aria-pressed={isBookmarked}
                 >
                   <Bookmark
@@ -376,7 +380,7 @@ export function LearnContent({ topics, definitionCounts }: LearnContentProps) {
           variants={statsContainerVariants}
           initial="hidden"
           animate="visible"
-          aria-label="Learning Hub statistics"
+          aria-label={t('statisticsLabel')}
         >
           <m.div variants={statsItemVariants}>
             <StatCard

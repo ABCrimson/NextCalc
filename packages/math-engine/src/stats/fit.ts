@@ -128,13 +128,13 @@ export function parseTildeModel(input: string, columns: readonly string[]): Pars
     };
   }
 
-  // extractVariables already excludes built-in constants (pi/π, e, tau/τ, i, phi/φ).
+  // extractVariables already excludes built-in constants (pi/π, e, tau/τ, phi/φ).
   const symbols = extractVariables(rhsAst);
   const columnSet = new Set(columns);
   const parameters = [...symbols].filter((s) => !columnSet.has(s)).sort();
   const regressors = [...symbols].filter((s) => columnSet.has(s)).sort();
 
-  // A data column named e/pi/tau/i/phi is invisible to extractVariables (it
+  // A data column named e/pi/tau/phi is invisible to extractVariables (it
   // is excluded there as a built-in constant), so it would silently never
   // become a regressor and the constant's numeric value would be used in
   // its place for every row. Detect the collision explicitly instead of
@@ -147,7 +147,7 @@ export function parseTildeModel(input: string, columns: readonly string[]): Pars
     return {
       ok: false,
       code: 'reserved-name-collision',
-      message: `Column name "${reservedCollisions[0]}" collides with a built-in constant (e, pi, tau, i, phi) and cannot be used on the right-hand side of "~" — rename the column`,
+      message: `Column name "${reservedCollisions[0]}" collides with a built-in constant (e, pi, tau, phi) and cannot be used on the right-hand side of "~" — rename the column`,
     };
   }
 
@@ -367,10 +367,13 @@ export interface FitFailure {
 export type FitResult = FitSuccess | FitFailure;
 
 /**
- * Fallback solve for the damped normal equations: column-scales JᵀJ
- * (Marquardt's original scaling) so `solveLinearSystem`'s absolute pivot
- * threshold is scale-invariant, then un-scales the result. Used ONLY when
- * the raw (unscaled) solve reports singular — well-conditioned fits keep
+ * Fallback solve for the damped normal equations: column-scales JᵀJ to unit
+ * diagonal (Marquardt's original scaling), solves, then un-scales the result.
+ * `solveLinearSystem`'s pivot tolerance (4096·max(m,n)·ε·max|aᵢⱼ|) is relative
+ * to the largest entry of the whole matrix: it survives a uniform rescale but
+ * not a per-parameter one, so a parameter whose column is tiny next to the
+ * others falls below it. Used ONLY when the raw (unscaled) solve reports
+ * singular — well-conditioned fits keep
  * their existing unscaled numeric path unchanged. Without this, well-posed
  * data whose regressor has a tiny physical magnitude (e.g. micrometers
  * stored as meters) can trip the solver's epsilon purely from unit choice,

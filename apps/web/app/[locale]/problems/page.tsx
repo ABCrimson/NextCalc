@@ -1,7 +1,8 @@
 /**
  * Problems Browser Page — Server Component
  *
- * Fetches one page of problems (`?page=`, PROBLEMS_PAGE_SIZE rows) via
+ * Fetches one page of problems (`?page=`, PROBLEMS_PAGE_SIZE rows) matching
+ * the URL filters (`?search=&difficulty=&topic=`, see problems-filters.ts) via
  * ProblemManager.getProblems() and the catalogue-wide counts via
  * ProblemManager.getCatalogueStats(), maps the Prisma Problem shape to the UI
  * Problem type, then delegates all animated, interactive rendering to
@@ -19,8 +20,14 @@ import type { MathTopic } from '@/components/ui/topic-tag';
 import { getAllTopics } from '@/components/ui/topic-tag';
 import { Link } from '@/i18n/navigation';
 import { ProblemManager } from '@/lib/cms/problem-manager';
-import type { Problem } from '@/types/problems';
-import ProblemsPageClient from './problems-page-client';
+import {
+  mathTopicForCategory,
+  type ProblemsUrlFilters,
+  parseProblemsFilters,
+  problemsQuery,
+  toManagerFilters,
+} from './problems-filters';
+import ProblemsPageClient, { type ListedProblem } from './problems-page-client';
 import { PROBLEMS_PAGE_SIZE, parsePage } from './problems-pagination';
 
 // ---------------------------------------------------------------------------
@@ -35,26 +42,13 @@ const PRISMA_DIFFICULTY_TO_UI: Record<string, DifficultyLevel> = {
 };
 
 // ---------------------------------------------------------------------------
-// Topic slug mapping: Prisma Category → MathTopic
+// Topic slug mapping: Prisma topic → MathTopic
 //
 // Strategy (slug-first):
 //   1. If the topic's slug is itself a valid MathTopic key, use it directly.
 //   2. Otherwise map the Prisma Category enum to the closest MathTopic.
 //   3. If neither maps, the topic is omitted (honest omission).
 // ---------------------------------------------------------------------------
-
-const PRISMA_CATEGORY_TO_MATH_TOPIC: Record<string, MathTopic | undefined> = {
-  CALCULUS: 'calculus',
-  ALGEBRA: 'algebra',
-  TOPOLOGY: 'topology',
-  ANALYSIS: 'complex-analysis',
-  GEOMETRY: 'geometry',
-  NUMBER_THEORY: 'number-theory',
-  PROBABILITY: 'probability',
-  STATISTICS: 'statistics',
-  // The following categories have no MathTopic counterpart and are omitted.
-  // ALGORITHMS, GAME_THEORY, CHAOS_THEORY, CRYPTOGRAPHY, QUANTUM, OPTIMIZATION
-};
 
 function mapTopicsToMathTopics(
   rawTopics: ReadonlyArray<{
@@ -76,7 +70,7 @@ function mapTopicsToMathTopics(
     }
 
     // Category fallback
-    const mapped = PRISMA_CATEGORY_TO_MATH_TOPIC[topic.category];
+    const mapped = mathTopicForCategory(topic.category);
     if (mapped !== undefined && !seen.has(mapped)) {
       seen.add(mapped);
       result.push(mapped);
@@ -93,10 +87,12 @@ function mapTopicsToMathTopics(
 interface ProblemsPaginationProps {
   page: number;
   totalPages: number;
+  /** The active filters; page links keep them. */
+  filters: ProblemsUrlFilters;
   labels: { nav: string; status: string; previous: string; next: string };
 }
 
-function ProblemsPagination({ page, totalPages, labels }: ProblemsPaginationProps) {
+function ProblemsPagination({ page, totalPages, filters, labels }: ProblemsPaginationProps) {
   const linkClass =
     'rounded-md border border-border px-3 py-1.5 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 
@@ -106,18 +102,32 @@ function ProblemsPagination({ page, totalPages, labels }: ProblemsPaginationProp
       className="container mx-auto flex items-center justify-center gap-4 px-4 pb-16 text-sm"
     >
       {page > 1 && (
-        <Link href={`/problems?page=${page - 1}`} className={linkClass}>
+        <Link href={`/problems${problemsQuery(filters, page - 1)}`} className={linkClass}>
           {labels.previous}
         </Link>
       )}
       <span className="text-muted-foreground tabular-nums">{labels.status}</span>
       {page < totalPages && (
-        <Link href={`/problems?page=${page + 1}`} className={linkClass}>
+        <Link href={`/problems${problemsQuery(filters, page + 1)}`} className={linkClass}>
           {labels.next}
         </Link>
       )}
     </nav>
   );
+}
+
+/** One page of problems matching the filters; a topic no database topic matches lists none. */
+async function fetchProblemsPage(filters: ProblemsUrlFilters, page: number) {
+  const managerFilters = await toManagerFilters(filters);
+  if (managerFilters === null) {
+    const none: Awaited<ReturnType<typeof ProblemManager.getProblems>>['problems'] = [];
+    return { problems: none, totalPages: 0 };
+  }
+  return ProblemManager.getProblems({
+    ...managerFilters,
+    limit: PROBLEMS_PAGE_SIZE,
+    offset: (page - 1) * PROBLEMS_PAGE_SIZE,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -133,13 +143,12 @@ export default async function ProblemsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const page = parsePage((await searchParams)['page']);
+  const params = await searchParams;
+  const page = parsePage(params['page']);
+  const filters = parseProblemsFilters(params);
 
   const [result, stats, t, tCommon] = await Promise.all([
-    ProblemManager.getProblems({
-      limit: PROBLEMS_PAGE_SIZE,
-      offset: (page - 1) * PROBLEMS_PAGE_SIZE,
-    }),
+    fetchProblemsPage(filters, page),
     ProblemManager.getCatalogueStats(),
     getTranslations('problems'),
     getTranslations('common'),
@@ -151,7 +160,7 @@ export default async function ProblemsPage({
   const validTopics: ReadonlySet<string> = new Set(getAllTopics());
 
   // Map Prisma problems → UI Problem type
-  const problems: Problem[] = rawProblems.map((p) => {
+  const problems: ListedProblem[] = rawProblems.map((p) => {
     const difficulty: DifficultyLevel =
       PRISMA_DIFFICULTY_TO_UI[p.difficulty] ??
       // Belt-and-suspenders: if a new enum value appears, default to 'beginner'
@@ -161,6 +170,8 @@ export default async function ProblemsPage({
 
     return {
       id: p.id,
+      // Cards link by slug: /problems/[id] resolves database slugs first
+      slug: p.slug,
       title: p.title,
       description: p.description,
       difficulty,
@@ -183,6 +194,7 @@ export default async function ProblemsPage({
         <ProblemsPagination
           page={page}
           totalPages={totalPages}
+          filters={filters}
           labels={{
             nav: t('pagination'),
             status: t('pageStatus', { page, total: totalPages }),

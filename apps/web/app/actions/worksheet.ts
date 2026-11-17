@@ -8,9 +8,10 @@
  * - deleteWorksheet: soft delete
  */
 
+import { prisma } from '@nextcalc/database';
 import { revalidatePath } from 'next/cache';
 import { auth } from '@/auth';
-import { prisma } from '@/lib/prisma';
+import type { ActionResult } from '@/lib/actions/types';
 import type { WorksheetCell } from '@/lib/stores/worksheet-store';
 import {
   DeleteWorksheetSchema,
@@ -20,7 +21,6 @@ import {
   WorksheetCellsSchema,
 } from '@/lib/validations/learning';
 import { worksheetJsonReviver } from '@/lib/validations/worksheet';
-import type { ActionResult } from './problems';
 
 // ---------------------------------------------------------------------------
 // saveWorksheet
@@ -167,6 +167,25 @@ export interface LoadWorksheetResult {
   visibility: 'PRIVATE' | 'UNLISTED' | 'PUBLIC';
 }
 
+/**
+ * True when a share names the viewer. `WorksheetShare.sharedWith` holds a user
+ * id or an email. An id is compared verbatim; an email (any value containing
+ * '@') is compared without case against the viewer's lowercased email, the
+ * rule `shareNamesViewer` in the API's worksheet resolver applies.
+ */
+function shareNamesViewer(
+  sharedWith: string,
+  viewerId: string,
+  viewerEmail: string | undefined,
+): boolean {
+  if (sharedWith === viewerId) return true;
+  return (
+    viewerEmail !== undefined &&
+    sharedWith.includes('@') &&
+    sharedWith.toLowerCase() === viewerEmail
+  );
+}
+
 export async function loadWorksheet(
   _prevState: ActionResult<LoadWorksheetResult>,
   formData: FormData,
@@ -197,13 +216,13 @@ export async function loadWorksheet(
     const session = await auth();
     const userId = session?.user?.id;
 
-    if (worksheet.visibility === 'PRIVATE') {
-      if (!userId || worksheet.userId !== userId) {
-        // Check shares
-        const hasShare = userId && worksheet.shares.some((s) => s.sharedWith === userId);
-        if (!hasShare) {
-          return { success: false, error: 'Worksheet not found' };
-        }
+    if (worksheet.visibility === 'PRIVATE' && (!userId || worksheet.userId !== userId)) {
+      const viewerEmail = session?.user?.email?.toLowerCase();
+      const hasShare =
+        userId !== undefined &&
+        worksheet.shares.some((s) => shareNamesViewer(s.sharedWith, userId, viewerEmail));
+      if (!hasShare) {
+        return { success: false, error: 'Worksheet not found' };
       }
     }
 

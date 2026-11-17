@@ -141,8 +141,11 @@ describe('Calculator UI flow (compute engine mocked)', () => {
 
     await user.click(screen.getByRole('button', { name: /clear all/i }));
 
-    // Format: "Load calculation: {expression} equals {result}"
-    const historyButton = screen.getByLabelText(/load calculation: 7\+3 equals 10/i);
+    // calc.loadCalculation ("Load calculation: {expression} equals {result}"), echoed by the
+    // global next-intl mock with its values
+    const historyButton = screen.getByLabelText(
+      'loadCalculation:{"expression":"7+3","result":"10"}',
+    );
     await user.click(historyButton);
 
     await waitFor(() => {

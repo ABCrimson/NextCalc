@@ -4,7 +4,9 @@
  * Export toolbar for mathematical plots.
  * Supports PNG (with 1x/2x/4x resolution), SVG (vector), and CSV (data points).
  *
- * PNG export: reads from the live WebGL canvas via the `canvas` prop.
+ * PNG export: copies the live frame through the `renderer` prop
+ * (`IRenderer.drawFrameInto`, which re-renders and copies in one task, so a
+ * WebGPU canvas exports its frame instead of a blank image).
  * SVG export: re-derives point series from `plotConfig` at the live `viewport`
  * (the panned/zoomed view reported by Plot2D's `onViewportChange`); relation
  * plots export each relation's boundary F(x, y) = 0 as marching-squares polylines.
@@ -15,21 +17,21 @@
  * @module components/plots/PlotExportToolbar
  */
 
-import {
-  downloadAsPNG,
-  downloadAsSVG,
-  type ExportPNGOptions,
-  type ExportSVGOptions,
-  exportToCSV2D,
-  marchingSquares,
-  type Plot2DCartesianConfig,
-  type Plot2DParametricConfig,
-  type Plot2DPolarConfig,
-  type Plot2DRelationConfig,
-  type Point2D,
-  sampleScalarField,
-} from '@nextcalc/plot-engine';
+import { downloadAsPNG, downloadAsSVG, exportToCSV2D } from '@nextcalc/plot-engine/export';
+import { sampleScalarField } from '@nextcalc/plot-engine/implicit-field';
+import { marchingSquares } from '@nextcalc/plot-engine/marching-squares';
+import type {
+  ExportPNGOptions,
+  ExportSVGOptions,
+  IRenderer,
+  Plot2DCartesianConfig,
+  Plot2DParametricConfig,
+  Plot2DPolarConfig,
+  Plot2DRelationConfig,
+  Point2D,
+} from '@nextcalc/plot-engine/types';
 import { ChevronDown, Download, FileCode, FileText, Image, Loader2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { useCallback, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -68,10 +70,10 @@ type PNGScale = 1 | 2 | 4;
 
 export interface PlotExportToolbarProps {
   /**
-   * The live HTMLCanvasElement rendered by Plot2D.
+   * The live renderer of the plot (Plot2D's or Plot3D's `onRendererReady`).
    * Required for PNG export. When null the PNG option is shown but disabled.
    */
-  canvas: HTMLCanvasElement | null;
+  renderer: IRenderer | null;
   /**
    * The current plot configuration.
    * Used to derive SVG paths and CSV data points from the function definitions.
@@ -95,6 +97,14 @@ export interface PlotExportToolbarProps {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/** Significant digits of every CSV value, single- or multi-series. */
+const CSV_SIGNIFICANT_DIGITS = 8;
+
+/** A CSV value rounded as `exportToCSV2D` rounds with `precision`; non-finite is an empty cell. */
+function csvValue(v: number): string {
+  return Number.isFinite(v) ? String(Number(v.toPrecision(CSV_SIGNIFICANT_DIGITS))) : '';
+}
 
 /** Produces a datestamp string suitable for filenames: YYYY-MM-DD */
 function dateStamp(): string {
@@ -318,7 +328,7 @@ function downloadBlob(blob: Blob, filename: string): void {
  * SVG and CSV derive their data from the plotConfig over the live viewport.
  */
 export function PlotExportToolbar({
-  canvas,
+  renderer,
   plotConfig,
   viewport,
   label,
@@ -327,6 +337,7 @@ export function PlotExportToolbar({
   // Polar configs carry no viewport; their SVG frame comes from the sampled points.
   const liveViewport =
     viewport ?? (plotConfig.type === '2d-polar' ? EMPTY_FRAME : plotConfig.viewport);
+  const t = useTranslations('plots.exportMenu');
   const [isExporting, setIsExporting] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
 
@@ -339,27 +350,27 @@ export function PlotExportToolbar({
   // ------------------------------------------------------------------
   const handleExportPNG = useCallback(
     async (scale: PNGScale) => {
-      if (!canvas) return;
+      if (!renderer) return;
       setIsExporting(true);
       setLastError(null);
       try {
         const options: ExportPNGOptions = {
-          width: canvas.width,
-          height: canvas.height,
+          width: renderer.canvas.width,
+          height: renderer.canvas.height,
           scale,
           transparent: false,
           backgroundColor: themeBackground(),
         };
-        await downloadAsPNG(canvas, `${basename}@${scale}x.png`, options);
+        await downloadAsPNG(renderer, `${basename}@${scale}x.png`, options);
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'PNG export failed';
+        const message = err instanceof Error ? err.message : t('errorPng');
         setLastError(message);
         console.error('[PlotExportToolbar] PNG export error:', err);
       } finally {
         setIsExporting(false);
       }
     },
-    [canvas, basename],
+    [renderer, basename, t],
   );
 
   // ------------------------------------------------------------------
@@ -378,13 +389,13 @@ export function PlotExportToolbar({
       };
       downloadAsSVG(series, svgViewport, `${basename}.svg`, options);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'SVG export failed';
+      const message = err instanceof Error ? err.message : t('errorSvg');
       setLastError(message);
       console.error('[PlotExportToolbar] SVG export error:', err);
     } finally {
       setIsExporting(false);
     }
-  }, [plotConfig, liveViewport, basename]);
+  }, [plotConfig, liveViewport, basename, t]);
 
   // ------------------------------------------------------------------
   // CSV export
@@ -396,17 +407,22 @@ export function PlotExportToolbar({
       const series = derivePointSeries(plotConfig, liveViewport);
 
       if (series.length === 0) {
-        setLastError('No data points to export');
+        setLastError(t('errorNoData'));
         return;
       }
 
       if (series.length === 1) {
         // Single series: simple x,y CSV
         const points = series[0] ?? [];
-        const csv = exportToCSV2D(points, { delimiter: ',', includeHeader: true, precision: 8 });
+        const csv = exportToCSV2D(points, {
+          delimiter: ',',
+          includeHeader: true,
+          precision: CSV_SIGNIFICANT_DIGITS,
+        });
         downloadBlob(new Blob([csv], { type: 'text/csv' }), `${basename}.csv`);
       } else {
-        // Multiple series: interleaved columns x0,y0,x1,y1,...
+        // Multiple series: interleaved columns x0,y0,x1,y1,..., written with the
+        // single-series conventions (CRLF records as in RFC 4180, same rounding)
         const functionCount = series.length;
         const maxRows = Math.max(...series.map((s) => s.length));
 
@@ -419,7 +435,7 @@ export function PlotExportToolbar({
           for (let col = 0; col < functionCount; col++) {
             const pt = series[col]?.[row];
             if (pt !== undefined) {
-              cells.push(pt.x.toFixed(8), pt.y.toFixed(8));
+              cells.push(csvValue(pt.x), csvValue(pt.y));
             } else {
               cells.push('', '');
             }
@@ -427,22 +443,22 @@ export function PlotExportToolbar({
           rows.push(cells.join(','));
         }
 
-        const csv = `${rows.join('\n')}\n`;
+        const csv = `${rows.join('\r\n')}\r\n`;
         downloadBlob(new Blob([csv], { type: 'text/csv' }), `${basename}.csv`);
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'CSV export failed';
+      const message = err instanceof Error ? err.message : t('errorCsv');
       setLastError(message);
       console.error('[PlotExportToolbar] CSV export error:', err);
     } finally {
       setIsExporting(false);
     }
-  }, [plotConfig, liveViewport, basename]);
+  }, [plotConfig, liveViewport, basename, t]);
 
   // ------------------------------------------------------------------
   // Render
   // ------------------------------------------------------------------
-  const pngDisabled = canvas === null;
+  const pngDisabled = renderer === null;
 
   return (
     <div className={`relative inline-flex flex-col items-end gap-1 ${className}`}>
@@ -451,7 +467,7 @@ export function PlotExportToolbar({
           <Button
             variant="outline"
             size="sm"
-            aria-label="Export plot"
+            aria-label={t('label')}
             aria-haspopup="menu"
             disabled={isExporting}
             className="
@@ -467,7 +483,7 @@ export function PlotExportToolbar({
             ) : (
               <Download className="size-4" aria-hidden="true" />
             )}
-            <span>Export</span>
+            <span>{t('trigger')}</span>
             <ChevronDown className="size-3 opacity-60" aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
@@ -482,7 +498,7 @@ export function PlotExportToolbar({
           "
         >
           <DropdownMenuLabel className="text-xs text-muted-foreground font-normal">
-            Export as
+            {t('heading')}
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
 
@@ -494,9 +510,9 @@ export function PlotExportToolbar({
               className="gap-2"
             >
               <Image className="size-4 text-cyan-400" aria-hidden="true" />
-              <span>PNG image</span>
+              <span>{t('png')}</span>
               {pngDisabled && (
-                <span className="ml-auto text-xs text-muted-foreground/60">(loading)</span>
+                <span className="ml-auto text-xs text-muted-foreground/60">{t('pngLoading')}</span>
               )}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent
@@ -506,7 +522,7 @@ export function PlotExportToolbar({
               "
             >
               <DropdownMenuLabel className="text-xs text-muted-foreground font-normal">
-                Resolution
+                {t('resolution')}
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -516,7 +532,7 @@ export function PlotExportToolbar({
                 className="gap-2 cursor-pointer"
               >
                 <span className="text-xs font-mono text-muted-foreground w-6">1x</span>
-                Standard
+                {t('standard')}
               </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={() => {
@@ -525,7 +541,7 @@ export function PlotExportToolbar({
                 className="gap-2 cursor-pointer"
               >
                 <span className="text-xs font-mono text-muted-foreground w-6">2x</span>
-                Retina
+                {t('retina')}
               </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={() => {
@@ -534,7 +550,7 @@ export function PlotExportToolbar({
                 className="gap-2 cursor-pointer"
               >
                 <span className="text-xs font-mono text-muted-foreground w-6">4x</span>
-                High-res print
+                {t('highRes')}
               </DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
@@ -542,13 +558,13 @@ export function PlotExportToolbar({
           {/* SVG export */}
           <DropdownMenuItem onSelect={handleExportSVG} className="gap-2 cursor-pointer">
             <FileCode className="size-4 text-purple-400" aria-hidden="true" />
-            SVG vector
+            {t('svg')}
           </DropdownMenuItem>
 
           {/* CSV export */}
           <DropdownMenuItem onSelect={handleExportCSV} className="gap-2 cursor-pointer">
             <FileText className="size-4 text-emerald-400" aria-hidden="true" />
-            CSV data points
+            {t('csv')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

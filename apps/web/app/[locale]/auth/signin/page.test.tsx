@@ -10,12 +10,45 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(search.value),
 }));
 vi.mock('next-auth/react', () => ({ signIn }));
+// The real locale-aware Link prefixes every href with the locale (localePrefix 'always').
+vi.mock('@/i18n/navigation', () => ({
+  Link: ({ href, children, ...rest }: { href: string; children?: React.ReactNode }) => (
+    <a href={`/en${href}`} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+// jsdom resolves next-intl's client build of the server entry, which throws;
+// the stub returns the English strings the layout asks for.
+vi.mock('next-intl/server', () => ({
+  getTranslations:
+    async ({ namespace }: { namespace: string }) =>
+    (key: string) =>
+      namespace === 'auth' && key === 'signIn' ? 'Sign in' : key,
+}));
 
 import SignInPage from './page';
 
 beforeEach(() => {
   signIn.mockReset();
   signIn.mockResolvedValue(undefined);
+});
+
+describe('sign-in layout metadata', () => {
+  it('is noindex and titled with the translated bare name', async () => {
+    const { generateMetadata } = await import('./layout');
+    const metadata = await generateMetadata({ params: Promise.resolve({ locale: 'en' }) });
+    expect(metadata.robots).toEqual({ index: false, follow: false });
+    expect(metadata.title).toBe('Sign in');
+  });
+});
+
+describe('sign-in page landmarks', () => {
+  it('renders no <main> of its own (the root layout owns the landmark)', () => {
+    search.value = '';
+    const { container } = render(<SignInPage />);
+    expect(container.querySelector('main')).toBeNull();
+  });
 });
 
 function guestLinkHref(): string | null {
@@ -29,6 +62,12 @@ describe('sign-in page callbackUrl handling', () => {
     expect(guestLinkHref()).toBe('/de/settings');
     fireEvent.click(screen.getByRole('button', { name: 'continueWithGithub' }));
     expect(signIn).toHaveBeenCalledWith('github', { redirectTo: '/de/settings' });
+  });
+
+  it('does not prefix a locale-prefixed callback path a second time', () => {
+    search.value = 'callbackUrl=%2Fen%2Fprofile';
+    render(<SignInPage />);
+    expect(guestLinkHref()).toBe('/en/profile');
   });
 
   it.each([

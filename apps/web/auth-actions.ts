@@ -8,9 +8,9 @@
  *   then clears the caller's own session cookie.
  */
 
-import type { ActionResult } from '@/app/actions/problems';
+import { prisma } from '@nextcalc/database';
 import { auth, signOut } from '@/auth';
-import { prisma } from '@/lib/prisma';
+import type { ActionResult } from '@/lib/actions/types';
 
 export async function revokeAllSessions(): Promise<ActionResult> {
   const session = await auth();

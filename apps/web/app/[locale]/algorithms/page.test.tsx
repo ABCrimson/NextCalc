@@ -29,7 +29,11 @@ vi.mock('motion/react', () => {
   return { m: { div: passthrough } };
 });
 vi.mock('@/components/algorithms/AlgorithmCard', () => ({
-  AlgorithmCard: ({ title }: { title: string }) => <article data-testid="card">{title}</article>,
+  AlgorithmCard: ({ title, href }: { title: string; href: string }) => (
+    <article data-testid="card" data-href={href}>
+      {title}
+    </article>
+  ),
 }));
 vi.mock('@/components/algorithms/CategoryFilter', () => ({
   CategoryFilter: ({
@@ -56,13 +60,31 @@ beforeEach(() => {
 describe('AlgorithmsPage URL filters', () => {
   it('shows every algorithm without parameters', () => {
     render(<AlgorithmsPage />);
-    expect(screen.getAllByTestId('card')).toHaveLength(12);
+    expect(screen.getAllByTestId('card')).toHaveLength(16);
   });
 
   it('renders the unfiltered list while the search params are pending', () => {
     searchParamsRef.suspend = true;
     render(<AlgorithmsPage />);
-    expect(screen.getAllByTestId('card')).toHaveLength(12);
+    expect(screen.getAllByTestId('card')).toHaveLength(16);
+  });
+
+  it('links every card to a real page without alias routes', () => {
+    render(<AlgorithmsPage />);
+    const hrefs = screen.getAllByTestId('card').map((c) => c.getAttribute('data-href'));
+    expect(hrefs).toEqual(
+      expect.arrayContaining([
+        '/algorithms/zero-knowledge',
+        '/algorithms/pagerank',
+        '/algorithms/astar',
+        '/algorithms/dijkstra',
+        '/algorithms/graph-traversal',
+        '/algorithms/mst',
+      ]),
+    );
+    expect(hrefs).not.toContain('/algorithms/crypto');
+    expect(hrefs).not.toContain('/algorithms/graphs');
+    expect(new Set(hrefs).size).toBe(hrefs.length);
   });
 
   it('applies ?category= from a breadcrumb link', () => {
@@ -70,6 +92,10 @@ describe('AlgorithmsPage URL filters', () => {
     render(<AlgorithmsPage />);
     expect(screen.getAllByTestId('card').map((c) => c.textContent)).toEqual([
       'pagerank.title',
+      'astar.title',
+      'dijkstra.title',
+      'graphTraversal.title',
+      'mst.title',
       'graphsFull.title',
     ]);
     expect(screen.getByRole('button', { name: 'filter [graph-theory]' })).toBeInTheDocument();
@@ -85,6 +111,6 @@ describe('AlgorithmsPage URL filters', () => {
 
   it('uses one ICU plural message for the result count', () => {
     render(<AlgorithmsPage />);
-    expect(screen.getByText('algorithmCount:{"count":12}')).toBeInTheDocument();
+    expect(screen.getByText('algorithmCount:{"count":16}')).toBeInTheDocument();
   });
 });

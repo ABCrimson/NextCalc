@@ -93,7 +93,7 @@ export default function MLAlgorithmsPage() {
   };
 
   return (
-    <main className="relative min-h-screen py-12 px-4">
+    <div className="relative min-h-screen py-12 px-4">
       {/* ── Animated background layer ── */}
       <div className="fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
         {/* Base gradient */}
@@ -775,6 +775,6 @@ export default function MLAlgorithmsPage() {
           </div>
         </section>
       </div>
-    </main>
+    </div>
   );
 }

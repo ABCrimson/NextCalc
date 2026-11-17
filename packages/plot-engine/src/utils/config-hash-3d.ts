@@ -16,7 +16,6 @@
  */
 
 import type {
-  Plot3DCurveConfig,
   Plot3DParametricCurveConfig,
   Plot3DParametricSurfaceConfig,
   Plot3DSurfaceConfig,
@@ -24,17 +23,15 @@ import type {
 } from '../types/index';
 import { getFunctionId } from './fn-identity';
 
-/** Union of the four plot config types the WebGL 3D renderer supports. */
+/** Union of the three plot config types the WebGL 3D renderer supports. */
 export type Plot3DConfig =
   | Plot3DSurfaceConfig
   | Plot3DParametricSurfaceConfig
-  | Plot3DCurveConfig
   | Plot3DParametricCurveConfig;
 
 const PLOT_3D_TYPES: ReadonlySet<PlotConfig['type']> = new Set([
   '3d-surface',
   '3d-parametric',
-  '3d-curve',
   '3d-parametric-curve',
 ] satisfies Plot3DConfig['type'][]);
 
@@ -82,7 +79,7 @@ export function hashPlot3DConfig(config: Plot3DConfig): string {
     });
   }
 
-  // 3d-curve | 3d-parametric-curve (narrowed by the early returns above)
+  // 3d-parametric-curve (narrowed by the early returns above)
   const { type: _type, functions, ...rest } = config;
   return JSON.stringify({
     type,

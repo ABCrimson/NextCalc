@@ -350,11 +350,20 @@ export const THEOREMS: ReadonlyArray<Theorem> = [
 // QUERY FUNCTIONS
 // ============================================================================
 
+/** Theorems keyed by id, built once at module load. */
+const THEOREMS_BY_ID: ReadonlyMap<string, Theorem> = new Map(THEOREMS.map((thm) => [thm.id, thm]));
+
+/** Theorems grouped by topic, in {@link THEOREMS} order, built once at module load. */
+const THEOREMS_BY_TOPIC: ReadonlyMap<MathTopic, ReadonlyArray<Theorem>> = Map.groupBy(
+  THEOREMS,
+  (thm) => thm.topic,
+);
+
 /**
  * Get theorem by ID
  */
 export function getTheorem(id: string): Theorem | undefined {
-  return THEOREMS.find((thm) => thm.id === id);
+  return THEOREMS_BY_ID.get(id);
 }
 
 /**
@@ -374,7 +383,7 @@ export function searchTheorems(query: string): ReadonlyArray<Theorem> {
  * Get theorems by topic
  */
 export function getTheoremsByTopic(topic: MathTopic): ReadonlyArray<Theorem> {
-  return THEOREMS.filter((thm) => thm.topic === topic);
+  return THEOREMS_BY_TOPIC.get(topic) ?? [];
 }
 
 /**

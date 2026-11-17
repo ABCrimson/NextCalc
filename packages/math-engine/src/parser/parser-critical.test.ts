@@ -185,22 +185,77 @@ describe('Evaluator - combinatorics', () => {
     expect(evaluate(expr)).toEqual({ success: true, value: expected });
   });
 
-  it('matches the exact BigInt value for every result below 10^15 (n <= 170)', () => {
-    const fact: bigint[] = [1n];
-    for (let i = 1; i <= 170; i++) fact.push(fact[i - 1]! * BigInt(i));
+  // Independent reference: exact BigInt factorials, n! / (r! (n - r)!) and n! / (n - r)!,
+  // converted with Number(), which rounds the exact integer to the nearest double.
+  const FACT: readonly bigint[] = Array.from({ length: 171 }).reduce<bigint[]>((acc, _, i) => {
+    acc.push(i === 0 ? 1n : (acc[i - 1] ?? 1n) * BigInt(i));
+    return acc;
+  }, []);
+  const fact = (k: number): bigint => FACT[k] ?? 0n;
+
+  it('matches the correctly rounded exact nCr for every n <= 170 and 0 <= r <= n', () => {
     for (let n = 0; n <= 170; n++) {
       for (let r = 0; r <= n; r++) {
-        const exact = fact[n]! / (fact[r]! * fact[n - r]!);
-        if (exact < 10n ** 15n) {
-          expect(evaluate(`nCr(${n},${r})`)).toEqual({ success: true, value: Number(exact) });
-        }
+        const exact = fact(n) / (fact(r) * fact(n - r));
+        expect(evaluate(`nCr(${n},${r})`)).toEqual({ success: true, value: Number(exact) });
       }
     }
   });
 
-  it('rejects r > n and non-integers', () => {
+  it('matches the correctly rounded exact nPr for every n <= 170 and 0 <= r <= n', () => {
+    for (let n = 0; n <= 170; n++) {
+      for (let r = 0; r <= n; r++) {
+        const exact = fact(n) / fact(n - r);
+        expect(evaluate(`nPr(${n},${r})`)).toEqual({ success: true, value: Number(exact) });
+      }
+    }
+  });
+
+  it('gives C(55, 27) exactly where the factorial ratio was off by one', () => {
+    // C(55, 27) = 3 824 345 300 380 220 (below 2^53, so exactly representable)
+    expect(evaluate('nCr(55, 27)')).toEqual({ success: true, value: 3_824_345_300_380_220 });
+  });
+
+  it('is not limited by the 170! factorial overflow', () => {
+    // C(1000, 2) = 1000 * 999 / 2; P(200, 3) = 200 * 199 * 198
+    expect(evaluate('nCr(1000, 2)')).toEqual({ success: true, value: 499_500 });
+    expect(evaluate('nPr(200, 3)')).toEqual({ success: true, value: 7_880_400 });
+    // C(2000, 1000) is about 2.0e600, beyond the largest double
+    expect(evaluate('nCr(2000, 1000)').success).toBe(false);
+  });
+
+  it('parses nCr and nPr as two-argument function calls', () => {
+    const ast = parse('nCr(n, 2)');
+    expect(ast.type).toBe(NodeType.FunctionNode);
+    expect((ast as FunctionNode).fn).toBe('nCr');
+    expect((ast as FunctionNode).args).toHaveLength(2);
+    expect((parse('nPr(5, r)') as FunctionNode).fn).toBe('nPr');
+    expect(() => parse('nPr(1, 2, 3)')).toThrow(ParseError);
+  });
+
+  it('rejects r > n, negatives and non-integers', () => {
     expect(evaluate('nCr(3, 5)').success).toBe(false);
     expect(evaluate('nCr(5.5, 2)').success).toBe(false);
+    expect(evaluate('nCr(5, 2.5)').success).toBe(false);
+    expect(evaluate('nCr(-1, 0)').success).toBe(false);
+    expect(evaluate('nCr(5, -1)').success).toBe(false);
+    expect(evaluate('nPr(3, 5)').success).toBe(false);
+    expect(evaluate('nPr(5.5, 2)').success).toBe(false);
+    expect(evaluate('nPr(-2, -1)').success).toBe(false);
+  });
+
+  it('differentiates constant nCr/nPr to 0 and refuses a variable argument', () => {
+    // d/dx [C(5,2) x] = C(5,2) = 10 at any x (the unsimplified product rule still names x)
+    expect(evaluate(differentiate(parse('nCr(5, 2) * x'), 'x'), { variables: { x: 7 } })).toEqual({
+      success: true,
+      value: 10,
+    });
+    expect(evaluate(differentiate(parse('nPr(5, 2) + y'), 'x'))).toEqual({
+      success: true,
+      value: 0,
+    });
+    expect(() => differentiate(parse('nCr(x, 2)'), 'x')).toThrow(/not differentiable/);
+    expect(() => differentiate(parse('nPr(5, x^2)'), 'x')).toThrow(/not differentiable/);
   });
 });
 

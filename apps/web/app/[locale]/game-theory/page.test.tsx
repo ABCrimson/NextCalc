@@ -1,0 +1,101 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('next-intl', () => ({
+  useTranslations: () => (key: string, values?: Record<string, unknown>) =>
+    values ? `${key}:${JSON.stringify(values)}` : key,
+  useFormatter: () => ({ number: (value: number) => String(value) }),
+}));
+vi.mock('motion/react', () => {
+  const passthrough = ({ children, className }: { children?: ReactNode; className?: string }) => (
+    <div className={className}>{children}</div>
+  );
+  return {
+    AnimatePresence: ({ children }: { children?: ReactNode }) => <>{children}</>,
+    m: {
+      div: passthrough,
+      header: passthrough,
+      section: passthrough,
+      button: ({
+        children,
+        onClick,
+        className,
+        'aria-pressed': pressed,
+      }: {
+        children?: ReactNode;
+        onClick?: () => void;
+        className?: string;
+        'aria-pressed'?: boolean;
+      }) => (
+        <button type="button" onClick={onClick} className={className} aria-pressed={pressed}>
+          {children}
+        </button>
+      ),
+    },
+  };
+});
+
+import GameTheoryPage from './page';
+
+function cornerPayoffInput(): HTMLInputElement {
+  const input = screen.getByRole('textbox', {
+    name: 'payoffInputAria:{"player":1,"row":2,"col":2}',
+  });
+  if (!(input instanceof HTMLInputElement)) throw new Error('payoff input missing');
+  return input;
+}
+
+function firstPayoffInput(): HTMLInputElement {
+  const [input] = screen.getAllByRole('textbox');
+  if (!(input instanceof HTMLInputElement)) throw new Error('payoff input missing');
+  return input;
+}
+
+describe('GameTheoryPage payoff inputs', () => {
+  it('keeps a partial entry such as "-" instead of resetting it to 0', async () => {
+    const user = userEvent.setup();
+    render(<GameTheoryPage />);
+    const input = firstPayoffInput();
+    expect(input.value).toBe('3');
+    await user.clear(input);
+    await user.type(input, '-');
+    expect(input.value).toBe('-');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('commits a finite number once the entry is complete', async () => {
+    const user = userEvent.setup();
+    render(<GameTheoryPage />);
+    const input = cornerPayoffInput();
+    await user.clear(input);
+    await user.type(input, '-3');
+    expect(input.value).toBe('-3');
+    expect(input).not.toHaveAttribute('aria-invalid');
+    await user.click(screen.getByRole('button', { name: 'findNashEquilibrium' }));
+    // Matrix [[3,3],[0,5]],[[5,0],[-3,1]]: the unique pure NE is (C,D) with payoffs 0/5.
+    expect(screen.getAllByText('5').length).toBeGreaterThan(0);
+    expect(screen.queryByText('equilibrium:{"index":2}')).toBeNull();
+  });
+
+  it('does not commit an incomplete exponent and keeps the last valid payoff', async () => {
+    const user = userEvent.setup();
+    render(<GameTheoryPage />);
+    const input = cornerPayoffInput();
+    await user.clear(input);
+    await user.type(input, '1e');
+    expect(input.value).toBe('1e');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    await user.click(screen.getByRole('button', { name: 'findNashEquilibrium' }));
+    // The PD equilibrium (D,D) stays, with payoffs 1/1.
+    expect(screen.queryByText('5')).toBeNull();
+  });
+
+  it('routes the visible labels through the translator', () => {
+    render(<GameTheoryPage />);
+    expect(screen.getAllByText('presetInfo.prisoners-dilemma.label').length).toBeGreaterThan(0);
+    expect(screen.getByText('presetInfo.hawk-dove.description')).toBeInTheDocument();
+    expect(document.querySelectorAll('main')).toHaveLength(0);
+  });
+});

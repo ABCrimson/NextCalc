@@ -73,7 +73,7 @@ export function rateLimitMiddleware(
     const tier = await options.getTier(c);
 
     const stub = doNamespace.get(doNamespace.idFromName(identifier));
-    const status = await stub.check(tier);
+    const status = await stub.check(tier, { recordIndex: false });
 
     c.header('X-RateLimit-Limit', status.limit.toString());
     c.header('X-RateLimit-Remaining', status.remaining.toString());
@@ -132,56 +132,5 @@ export function ipRateLimitMiddleware(
   return rateLimitMiddleware(doNamespace, {
     getIdentifier: (c) => c.req.header('CF-Connecting-IP')?.trim() ?? '',
     getTier: () => tier,
-  });
-}
-
-/**
- * API key-based rate limiting middleware.
- * Extracts API key from the Authorization header.
- */
-export function apiKeyRateLimitMiddleware(
-  doNamespace: DurableObjectNamespace<RateLimiterDurableObject>,
-  getUserTier: (apiKey: string) => UserTier | Promise<UserTier>,
-) {
-  return rateLimitMiddleware(doNamespace, {
-    getIdentifier: (c) => {
-      const authHeader = c.req.header('Authorization');
-      if (!authHeader) return 'anonymous';
-      const match = authHeader.match(/^Bearer\s+(.+)$/i);
-      return match?.[1] ?? authHeader;
-    },
-    getTier: async (c) => {
-      const authHeader = c.req.header('Authorization');
-      if (!authHeader) return 'free';
-      const match = authHeader.match(/^Bearer\s+(.+)$/i);
-      const apiKey = match?.[1] ?? authHeader;
-      return getUserTier(apiKey);
-    },
-  });
-}
-
-/**
- * User ID-based rate limiting middleware.
- * Assumes user ID is available in Hono context (from auth middleware).
- */
-export function userRateLimitMiddleware(
-  doNamespace: DurableObjectNamespace<RateLimiterDurableObject>,
-  options: {
-    userIdKey?: string;
-    tierKey?: string;
-    defaultTier?: UserTier;
-  } = {},
-) {
-  const { userIdKey = 'userId', tierKey = 'userTier', defaultTier = 'free' } = options;
-
-  return rateLimitMiddleware(doNamespace, {
-    getIdentifier: (c) => {
-      const userId = c.get(userIdKey) as string | undefined;
-      return userId ?? 'anonymous';
-    },
-    getTier: (c) => {
-      const tier = c.get(tierKey) as UserTier | undefined;
-      return tier ?? defaultTier;
-    },
   });
 }

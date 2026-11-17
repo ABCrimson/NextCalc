@@ -294,3 +294,183 @@ describe('formatEigenvalue', () => {
     expect(formatEigenvalue({ re: -1, im: -2 })).toBe('-1 - 2i');
   });
 });
+
+// ---- Property tests on seeded random matrices -------------------------------
+
+type C = { re: number; im: number };
+const cAdd = (a: C, b: C): C => ({ re: a.re + b.re, im: a.im + b.im });
+const cSub = (a: C, b: C): C => ({ re: a.re - b.re, im: a.im - b.im });
+const cMul = (a: C, b: C): C => ({ re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re });
+const cDiv = (a: C, b: C): C => {
+  const d = b.re * b.re + b.im * b.im;
+  return { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d };
+};
+const cAbs = (a: C): number => Math.hypot(a.re, a.im);
+const cVecNorm = (v: C[]): number => Math.hypot(...v.map(cAbs));
+
+/** mulberry32: a seeded PRNG with uniform output in [0, 1). */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** `count` real n×n matrices with entries uniform in [-5, 5]; symmetric when asked. */
+function randomMatrices(seed: number, n: number, count: number, symmetric = false): number[][][] {
+  const rand = mulberry32(seed);
+  return Array.from({ length: count }, () => {
+    const A = Array.from({ length: n }, () => Array.from({ length: n }, () => rand() * 10 - 5));
+    if (symmetric) for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) A[i]![j] = A[j]![i]!;
+    return A;
+  });
+}
+
+/** Frobenius norm ‖A‖_F. */
+function frobenius(A: number[][]): number {
+  return Math.hypot(...A.flat());
+}
+
+/** Solve the complex system M x = b by Gaussian elimination with partial pivoting. */
+function cSolve(M: C[][], b: C[]): C[] {
+  const n = M.length;
+  const a = M.map((row, i) => [...row, b[i]!]);
+  for (let col = 0; col < n; col++) {
+    let p = col;
+    for (let r = col + 1; r < n; r++) if (cAbs(a[r]![col]!) > cAbs(a[p]![col]!)) p = r;
+    [a[col], a[p]] = [a[p]!, a[col]!];
+    // A (near-)zero pivot is raised to rounding size, as in inverse iteration, so an
+    // exact eigenvalue still yields a finite solution along the eigenvector.
+    if (cAbs(a[col]![col]!) < 1e-14) a[col]![col] = { re: 1e-14, im: 0 };
+    for (let r = col + 1; r < n; r++) {
+      const f = cDiv(a[r]![col]!, a[col]![col]!);
+      for (let j = col; j <= n; j++) a[r]![j] = cSub(a[r]![j]!, cMul(f, a[col]![j]!));
+    }
+  }
+  const x: C[] = Array.from({ length: n }, () => ({ re: 0, im: 0 }));
+  for (let i = n - 1; i >= 0; i--) {
+    let s = a[i]![n]!;
+    for (let j = i + 1; j < n; j++) s = cSub(s, cMul(a[i]![j]!, x[j]!));
+    x[i] = cDiv(s, a[i]![i]!);
+  }
+  return x;
+}
+
+/**
+ * A complex eigenvector for λ = re + i·im by inverse iteration on A − λI
+ * (computeEigen returns `null` for non-real eigenvalues, so the test builds one).
+ */
+function complexEigenvector(A: number[][], lam: C): C[] {
+  const n = A.length;
+  const M = A.map((row, i) =>
+    row.map((v, j) => (i === j ? cSub({ re: v, im: 0 }, lam) : { re: v, im: 0 })),
+  );
+  let v: C[] = Array.from({ length: n }, (_, i) => ({ re: 1 / (i + 1), im: 0.5 / (i + 2) }));
+  for (let k = 0; k < 4; k++) {
+    const x = cSolve(M, v);
+    const nx = cVecNorm(x);
+    v = x.map((z) => ({ re: z.re / nx, im: z.im / nx }));
+  }
+  return v;
+}
+
+/** ‖A v − λ v‖ for a complex eigenpair. */
+function residual(A: number[][], lam: C, v: C[]): number {
+  const Av = A.map((row) =>
+    row.reduce<C>((s, aij, j) => cAdd(s, cMul({ re: aij, im: 0 }, v[j]!)), { re: 0, im: 0 }),
+  );
+  return cVecNorm(Av.map((z, i) => cSub(z, cMul(lam, v[i]!))));
+}
+
+function expectEigenProperties(A: number[][]) {
+  const n = A.length;
+  const r = computeEigen(A);
+  const normA = frobenius(A);
+  const scale = Math.max(1, normA);
+  expect(r.eigenvalues).toHaveLength(n);
+
+  // A v = λ v for every eigenpair (complex arithmetic for complex pairs).
+  r.eigenvalues.forEach((lam, k) => {
+    const real = r.eigenvectors[k];
+    let v: C[];
+    if (lam.im === 0) {
+      expect(real).not.toBeNull();
+      v = (real ?? []).map((x) => ({ re: x, im: 0 }));
+    } else {
+      expect(real).toBeNull();
+      v = complexEigenvector(A, lam);
+    }
+    expect(cVecNorm(v)).toBeCloseTo(1, 6);
+    expect(residual(A, lam, v)).toBeLessThanOrEqual(1e-8 * scale);
+  });
+
+  // Σλ = tr(A), Πλ = det(A).
+  const trace = A.reduce((s, row, i) => s + row[i]!, 0);
+  const sum = r.eigenvalues.reduce<C>((s, e) => cAdd(s, e), { re: 0, im: 0 });
+  expect(Math.abs(sum.re - trace)).toBeLessThanOrEqual(1e-8 * Math.max(1, Math.abs(trace)));
+  expect(Math.abs(sum.im)).toBeLessThanOrEqual(1e-8 * scale);
+  const prod = r.eigenvalues.reduce<C>((p, e) => cMul(p, e), { re: 1, im: 0 });
+  const d = det(A);
+  expect(Math.abs(prod.re - d)).toBeLessThanOrEqual(1e-8 * Math.max(1, Math.abs(d)));
+  expect(Math.abs(prod.im)).toBeLessThanOrEqual(1e-8 * Math.max(1, Math.abs(d)));
+
+  // Complex eigenvalues come in conjugate pairs.
+  const complex = r.eigenvalues.filter((e) => e.im !== 0);
+  expect(r.hasComplex).toBe(complex.length > 0);
+  for (const e of complex) {
+    expect(complex.some((f) => f.re === e.re && f.im === -e.im)).toBe(true);
+  }
+}
+
+describe('computeEigen properties (seeded random matrices)', () => {
+  it.each([2, 3, 4, 5])(
+    'satisfies A v = λ v, trace, determinant and conjugate pairing on 50 random n×n matrices (n = %i)',
+    (n) => {
+      for (const A of randomMatrices(0xe16e + n, n, 50)) expectEigenProperties(A);
+    },
+  );
+
+  it.each([2, 3, 4, 5])(
+    'returns real eigenpairs for 25 random symmetric n×n matrices (n = %i)',
+    (n) => {
+      for (const A of randomMatrices(0x5e11 + n, n, 25, true)) {
+        expectEigenProperties(A);
+        const r = computeEigen(A);
+        expect(r.eigenvalues.every((e) => e.im === 0)).toBe(true);
+        expect(r.hasComplex).toBe(false);
+      }
+    },
+  );
+
+  it('handles the defective Jordan block [[2,1],[0,2]] without throwing', () => {
+    const A = [
+      [2, 1],
+      [0, 2],
+    ];
+    const r = computeEigen(A);
+    expect(r.eigenvalues).toEqual([
+      { re: 2, im: 0 },
+      { re: 2, im: 0 },
+    ]);
+    expect(r.isDiagonalisable).toBe(false);
+    expectEigenProperties(A);
+  });
+
+  it('rounds D for display while eigenvalues keep full precision', () => {
+    const r = computeEigen([
+      [2, 1, 0],
+      [1, 3, 1],
+      [0, 1, 2],
+    ]);
+    expect(r.isDiagonalisable).toBe(true);
+    expect(r.D).toEqual([
+      [4, 0, 0],
+      [0, 2, 0],
+      [0, 0, 1],
+    ]);
+  });
+});

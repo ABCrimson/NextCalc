@@ -3,7 +3,16 @@
 import { ChevronDown, Cpu, Zap } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { useFormatter, useTranslations } from 'next-intl';
-import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useCanvasSize } from '@/components/plots/use-canvas-size';
 import {
   BIFURCATION_DEFAULTS,
   type BifurcationGPUParams,
@@ -423,6 +432,21 @@ export function BifurcationDiagramRenderer({
   const containerRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number | null>(null);
   const renderTimeRef = useRef<HTMLSpanElement>(null);
+  const imageDataRef = useRef<ImageData | null>(null);
+  // The container's size; a change (window resize, sidebar toggle, split-pane drag,
+  // a pixel-ratio change where the device-pixel box is observed) resizes the backing
+  // store and redraws.
+  const size = useCanvasSize(containerRef);
+  const pixelWidth = size?.pixelWidth ?? 0;
+  const pixelHeight = size?.pixelHeight ?? 0;
+
+  // Resize the backing store only when the device-pixel size changes.
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || pixelWidth === 0 || pixelHeight === 0) return;
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }, [pixelWidth, pixelHeight]);
 
   // ── Map/parameter controls ──────────────────────────────────────────────────
   const [mapType, setMapType] = useState<BifurcationMapType>('logistic');
@@ -666,8 +690,7 @@ export function BifurcationDiagramRenderer({
   // ── Canvas draw ─────────────────────────────────────────────────────────────
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container || pointCount === 0) return;
+    if (!canvas || !size || size.pixelWidth === 0 || pointCount === 0) return;
 
     const t0 = performance.now();
     const ctx = canvas.getContext('2d', {
@@ -677,17 +700,12 @@ export function BifurcationDiagramRenderer({
     });
     if (!ctx) return;
 
-    const rect = container.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
-    canvas.style.width = `${rect.width}px`;
-    canvas.style.height = `${rect.height}px`;
-    ctx.scale(dpr, dpr);
-
-    const W = rect.width;
-    const H = rect.height;
+    // Draw in CSS pixels; the extent comes from the same rounded device-pixel size
+    // as the backing store, so the plot fills the canvas exactly.
+    const { dpr } = size;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const W = size.pixelWidth / dpr;
+    const H = size.pixelHeight / dpr;
     const m = MARGIN;
     const plotW = W - m.left - m.right;
     const plotH = H - m.top - m.bottom;
@@ -781,7 +799,12 @@ export function BifurcationDiagramRenderer({
 
     const bufW = Math.ceil(plotW * dpr);
     const bufH = Math.ceil(plotH * dpr);
-    const imageData = ctx.createImageData(bufW, bufH);
+    // The pixel buffer is kept across draws and reallocated only when the plot resizes.
+    let imageData = imageDataRef.current;
+    if (imageData?.width !== bufW || imageData.height !== bufH) {
+      imageData = ctx.createImageData(bufW, bufH);
+      imageDataRef.current = imageData;
+    }
     const pixels = imageData.data;
 
     // Fill plot background
@@ -904,30 +927,16 @@ export function BifurcationDiagramRenderer({
       by + 15,
     );
     ctx.restore();
-  }, [activeData, pointCount, zoom, pan, bounds, progressToRGBA, mapType, t, format]);
+  }, [activeData, pointCount, zoom, pan, bounds, progressToRGBA, mapType, t, format, size]);
 
-  // Redraw on data/view change
-  const drawRef = useRef(draw);
+  // Redraw on a data, view or size change
   useEffect(() => {
-    drawRef.current = draw;
     if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
     animationFrameRef.current = requestAnimationFrame(draw);
     return () => {
       if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
     };
   }, [draw]);
-
-  // Redraw when the container resizes (window resize, sidebar toggle, split-pane drag)
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => {
-      if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-      animationFrameRef.current = requestAnimationFrame(() => drawRef.current());
-    });
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, []);
 
   const zoomBy = useCallback((factor: number) => {
     setZoom((prev) => ({

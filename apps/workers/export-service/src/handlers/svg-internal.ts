@@ -1,23 +1,23 @@
 /**
- * Internal SVG generation — KaTeX server-side rendering.
- *
- * Uses KaTeX's `renderToString` for high-fidelity LaTeX rendering
- * entirely in JavaScript — no filesystem, no Node.js globals, fully
- * compatible with Cloudflare Workers.
+ * Internal SVG generation, entirely in JavaScript — no filesystem, no
+ * Node.js globals, compatible with Cloudflare Workers.
  *
  * Two rendering modes:
  *
- * 1. **Rich SVG** (`generateSvgFromLatex`): Produces a standalone SVG with
- *    `<foreignObject>` embedding KaTeX HTML + inlined CSS.  Renders
- *    perfectly in browsers and can be saved as `.svg`.
+ * 1. **Rich SVG** (`generateSvgFromLatex`): KaTeX's `renderToString` output
+ *    and inlined CSS inside a `<foreignObject>`. Renders in browsers and is
+ *    the `.svg` export.
  *
- * 2. **Rasterisable SVG** (`generateRasterSvgFromLatex`): Produces a pure
- *    SVG with `<text>` elements using Unicode symbols converted from LaTeX.
- *    Suitable for resvg (WASM) rasterisation in the PNG/PDF pipeline.
+ * 2. **Rasterisable SVG** (`generateRasterSvgFromLatex`): MathJax output with
+ *    every glyph drawn as a path (math-svg.ts), which resvg (WASM) rasterises
+ *    in the PNG/PDF pipeline.
  */
 
 import katex from 'katex';
+import { LatexRenderError, renderTexToSvg, xmlChars } from './math-svg.js';
 import { accessibleName } from './spoken-math.js';
+
+export { LatexRenderError };
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -113,8 +113,18 @@ ${sizingCss()}
 // XML / HTML helpers
 // ---------------------------------------------------------------------------
 
+/** Removes surrounding math delimiters (`$$…$$`, `$…$`, `\[…\]`, `\(…\)`). */
+function stripDelimiters(latex: string): string {
+  return latex
+    .trim()
+    .replace(/^\$\$|\$\$$/g, '')
+    .replace(/^\$|\$$/g, '')
+    .replace(/^\\\[|\\\]$/g, '')
+    .replace(/^\\\(|\\\)$/g, '');
+}
+
 function escapeXml(str: string): string {
-  return str
+  return xmlChars(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -343,14 +353,9 @@ const MAX_USER_SIZE_EM = 50;
 export async function generateSvgFromLatex(latex: string, options: SvgOptions): Promise<string> {
   const { fontSize, color, backgroundColor, inline, lang = 'en' } = options;
 
-  // Strip surrounding delimiters if present
-  let cleanLatex = latex.trim();
-  cleanLatex = cleanLatex.replace(/^\$\$|\$\$$/g, '');
-  cleanLatex = cleanLatex.replace(/^\$|\$$/g, '');
-  cleanLatex = cleanLatex.replace(/^\\\[|\\\]$/g, '');
-  cleanLatex = cleanLatex.replace(/^\\\(|\\\)$/g, '');
-
-  const katexHtml = katex.renderToString(cleanLatex, {
+  // Characters XML 1.0 forbids would make the SVG ill-formed wherever KaTeX echoes them
+  const source = xmlChars(latex);
+  const katexHtml = katex.renderToString(stripDelimiters(source), {
     displayMode: !inline,
     output: 'htmlAndMathml',
     throwOnError: false,
@@ -402,8 +407,8 @@ export async function generateSvgFromLatex(latex: string, options: SvgOptions): 
      width="${svgWidth}" height="${svgHeight}"
      viewBox="0 0 ${svgWidth} ${svgHeight}" overflow="visible"
      role="img" xml:lang="${escapeXml(lang)}">
-  <title>${escapeXml(accessibleName(latex, lang))}</title>
-  <desc>${escapeXml(latex)}</desc>
+  <title>${escapeXml(accessibleName(source, lang))}</title>
+  <desc>${escapeXml(source)}</desc>
   ${bgRect}
   <foreignObject x="0" y="0" width="100%" height="100%" overflow="visible">
     <div xmlns="http://www.w3.org/1999/xhtml"
@@ -416,123 +421,35 @@ export async function generateSvgFromLatex(latex: string, options: SvgOptions): 
 }
 
 // ---------------------------------------------------------------------------
-// 2. Rasterisable SVG (for resvg WASM — pure SVG text, no foreignObject)
+// 2. Rasterisable SVG via MathJax (glyphs as paths, for resvg)
 // ---------------------------------------------------------------------------
 
 /**
- * LaTeX command → Unicode mapping for the text-based fallback renderer.
- */
-const LATEX_UNICODE: ReadonlyArray<readonly [RegExp, string]> = [
-  // Greek
-  [/\\alpha/g, '\u03B1'],
-  [/\\beta/g, '\u03B2'],
-  [/\\gamma/g, '\u03B3'],
-  [/\\delta/g, '\u03B4'],
-  [/\\epsilon/g, '\u03B5'],
-  [/\\zeta/g, '\u03B6'],
-  [/\\eta/g, '\u03B7'],
-  [/\\theta/g, '\u03B8'],
-  [/\\iota/g, '\u03B9'],
-  [/\\kappa/g, '\u03BA'],
-  [/\\lambda/g, '\u03BB'],
-  [/\\mu/g, '\u03BC'],
-  [/\\nu/g, '\u03BD'],
-  [/\\xi/g, '\u03BE'],
-  [/\\pi/g, '\u03C0'],
-  [/\\rho/g, '\u03C1'],
-  [/\\sigma/g, '\u03C3'],
-  [/\\tau/g, '\u03C4'],
-  [/\\phi/g, '\u03C6'],
-  [/\\chi/g, '\u03C7'],
-  [/\\psi/g, '\u03C8'],
-  [/\\omega/g, '\u03C9'],
-  [/\\Gamma/g, '\u0393'],
-  [/\\Delta/g, '\u0394'],
-  [/\\Theta/g, '\u0398'],
-  [/\\Lambda/g, '\u039B'],
-  [/\\Pi/g, '\u03A0'],
-  [/\\Sigma/g, '\u03A3'],
-  [/\\Phi/g, '\u03A6'],
-  [/\\Psi/g, '\u03A8'],
-  [/\\Omega/g, '\u03A9'],
-  // Operators
-  [/\\times/g, '\u00D7'],
-  [/\\div/g, '\u00F7'],
-  [/\\pm/g, '\u00B1'],
-  [/\\cdot/g, '\u00B7'],
-  [/\\leq/g, '\u2264'],
-  [/\\geq/g, '\u2265'],
-  [/\\neq/g, '\u2260'],
-  [/\\approx/g, '\u2248'],
-  [/\\equiv/g, '\u2261'],
-  [/\\infty/g, '\u221E'],
-  [/\\partial/g, '\u2202'],
-  [/\\nabla/g, '\u2207'],
-  [/\\int/g, '\u222B'],
-  [/\\sum/g, '\u2211'],
-  [/\\prod/g, '\u220F'],
-  [/\\sqrt/g, '\u221A'],
-  [/\\forall/g, '\u2200'],
-  [/\\exists/g, '\u2203'],
-  [/\\in/g, '\u2208'],
-  [/\\cup/g, '\u222A'],
-  [/\\cap/g, '\u2229'],
-  [/\\rightarrow/g, '\u2192'],
-  [/\\leftarrow/g, '\u2190'],
-  [/\\Rightarrow/g, '\u21D2'],
-  [/\\Leftarrow/g, '\u21D0'],
-  // Structure — simplify
-  [/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)'],
-  [/\\text\{([^}]*)\}/g, '$1'],
-  [/\\mathrm\{([^}]*)\}/g, '$1'],
-  [/\^{([^}]*)}/g, '^($1)'],
-  [/_{([^}]*)}/g, '_($1)'],
-  [/\\[,;:!]\s?/g, ' '],
-  [/\\quad/g, '  '],
-  [/\\[a-zA-Z]+/g, ''],
-  [/[{}]/g, ''],
-] as const;
-
-function latexToUnicode(latex: string): string {
-  let r = latex
-    .trim()
-    .replace(/^\$+|\$+$/g, '')
-    .replace(/^\\\[|\\\]$/g, '');
-  for (const [p, s] of LATEX_UNICODE) r = r.replace(p, s);
-  return r.replace(/\s{2,}/g, ' ').trim();
-}
-
-/**
- * Produces a pure SVG with `<text>` — compatible with resvg rasterisation.
+ * Renders LaTeX to a path-only SVG for the PNG and PDF pipelines.
  *
- * Used internally by the PNG and PDF export pipelines where `<foreignObject>`
- * is not supported by the rasteriser.
+ * resvg cannot draw `<foreignObject>` and has no fonts inside a Worker, so
+ * the formula is typeset by MathJax (math-svg.ts) with every glyph drawn as a
+ * path. Like the rich SVG, the image is named by the spoken reading in
+ * `<title>` and carries the LaTeX source in `<desc>`.
+ *
+ * @param latex   — LaTeX expression (bare or delimited)
+ * @param options — rendering configuration
+ * @returns standalone SVG markup string
+ * @throws LatexRenderError when MathJax reports a TeX error or the bundled
+ *   font has no glyph for a character
  */
 export async function generateRasterSvgFromLatex(
   latex: string,
   options: SvgOptions,
 ): Promise<string> {
-  const { fontSize, color, backgroundColor, inline } = options;
-  const display = latexToUnicode(latex);
-  const escaped = escapeXml(display);
-  const escapedLatex = escapeXml(latex);
-
-  const charW = fontSize * 0.62;
-  const padding = fontSize;
-  const w = Math.max(Math.ceil(display.length * charW + padding * 2), fontSize * 4);
-  const h = inline ? Math.ceil(fontSize * 2) : Math.ceil(fontSize * 3.5);
-
-  const bg =
-    backgroundColor !== 'transparent'
-      ? `<rect width="100%" height="100%" fill="${escapeXml(backgroundColor)}"/>`
-      : '';
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
-  <title>${escapedLatex}</title>
-  ${bg}
-  <text x="${Math.ceil(w / 2)}" y="${Math.ceil(h / 2)}"
-    text-anchor="middle" dominant-baseline="central"
-    font-family="'STIX Two Math','Cambria Math','Latin Modern Math',serif"
-    font-size="${fontSize}" fill="${escapeXml(color)}">${escaped}</text>
-</svg>`;
+  const { fontSize, color, backgroundColor, inline, lang = 'en' } = options;
+  return renderTexToSvg(stripDelimiters(latex), {
+    display: !inline,
+    fontSize,
+    color,
+    backgroundColor,
+    title: accessibleName(latex, lang),
+    desc: latex,
+    lang,
+  });
 }

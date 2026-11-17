@@ -30,6 +30,7 @@ import {
   ZapOff,
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { useTranslations } from 'next-intl';
 import { useCallback, useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -171,11 +172,14 @@ function CopyButton({ value, label }: CopyButtonProps) {
 
 interface CollaboratorAvatarRowProps {
   peers: ReturnType<typeof useRemotePeers>;
-  localName: string;
+  localName: string | null;
   localColor: string;
 }
 
 function CollaboratorAvatarRow({ peers, localName, localColor }: CollaboratorAvatarRowProps) {
+  const t = useTranslations('worksheet.collab');
+  const youLabel = t('you');
+  const displayName = localName || youLabel;
   if (peers.length === 0) {
     return (
       <p className="text-sm text-muted-foreground/70 italic">
@@ -192,12 +196,13 @@ function CollaboratorAvatarRow({ peers, localName, localColor }: CollaboratorAva
           className="flex items-center justify-center size-8 rounded-full text-xs font-bold text-background ring-2 ring-background"
           style={{ backgroundColor: localColor }}
           role="img"
-          aria-label={`${localName} (you)`}
+          aria-label={localName ? `${localName} (${youLabel})` : youLabel}
         >
-          {localName.charAt(0).toUpperCase()}
+          {displayName.charAt(0).toUpperCase()}
         </span>
         <span className="text-xs text-muted-foreground">
-          {localName} <span className="text-muted-foreground/50">(you)</span>
+          {displayName}
+          {localName && <span className="text-muted-foreground/50"> ({youLabel})</span>}
         </span>
       </li>
 
@@ -246,7 +251,9 @@ function ShareDialogContent({ onClose }: ShareDialogContentProps) {
 
   const { startCollab, stopCollab } = useWorksheetCollab(session ? sessionId : null);
 
-  const [localName, setLocalNameLocal] = useState(localPeer.name === 'You' ? '' : localPeer.name);
+  const [localName, setLocalNameLocal] = useState(
+    localPeer.name && localPeer.name !== 'You' ? localPeer.name : '',
+  );
 
   const handleNameChange = useCallback(
     (value: string) => {
@@ -271,15 +278,7 @@ function ShareDialogContent({ onClose }: ShareDialogContentProps) {
     onClose();
   }, [stopCollab, sessionId, endSession, onClose]);
 
-  const shareUrl =
-    session?.shareUrl ??
-    (() => {
-      if (typeof window === 'undefined') return '';
-      const url = new URL(window.location.href);
-      url.pathname = '/worksheet';
-      url.searchParams.set('collab', sessionId);
-      return url.toString();
-    })();
+  const shareUrl = session?.shareUrl ?? '';
 
   const isActive = status === 'live' || status === 'connecting';
 
@@ -329,7 +328,7 @@ function ShareDialogContent({ onClose }: ShareDialogContentProps) {
           </h3>
           <CollaboratorAvatarRow
             peers={remotePeers}
-            localName={localPeer.name}
+            localName={localPeer.name && localPeer.name !== 'You' ? localPeer.name : null}
             localColor={localPeer.color}
           />
         </section>

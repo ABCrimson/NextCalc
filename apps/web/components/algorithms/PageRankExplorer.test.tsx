@@ -172,3 +172,11 @@ describe('PageRankExplorer accessible names', () => {
     }
   });
 });
+
+describe('PageRankExplorer slider names', () => {
+  it('names every slider thumb after its visible label', () => {
+    render(<PageRankExplorer initialGraph={LINEAR} showExplanations={false} />);
+    expect(screen.getByRole('slider', { name: 'Damping Factor' })).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Iterations' })).toBeInTheDocument();
+  });
+});

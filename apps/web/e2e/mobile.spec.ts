@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { en, navLabel } from './nav-locators';
 
 // Runs only in the Mobile Chrome and Mobile Safari projects (see playwright.config.ts),
 // which supply the device viewport.
@@ -49,33 +50,27 @@ test.describe('Mobile Responsiveness', () => {
     await page.waitForLoadState('domcontentloaded');
 
     // On mobile, the nav should show a hamburger/menu toggle button
-    const menuButton = page
-      .getByRole('button', { name: /menu|toggle|navigation/i })
-      .or(page.locator('[aria-label*="menu" i]'))
-      .or(page.locator('button[data-mobile-menu]'));
-
-    await expect(menuButton.first()).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('button', { name: en.nav.openMenu })).toBeVisible({
+      timeout: 10000,
+    });
   });
 
   test('mobile menu can be opened', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('domcontentloaded');
 
-    const menuButton = page
-      .getByRole('button', { name: /menu|toggle|navigation/i })
-      .or(page.locator('[aria-label*="menu" i]'))
-      .or(page.locator('button[data-mobile-menu]'));
-
     // The hamburger menu button is always present at the mobile viewport.
-    const btn = menuButton.first();
+    const btn = page.getByRole('button', { name: en.nav.openMenu });
     await expect(btn).toBeVisible({ timeout: 10000 });
 
     await btn.click();
-    // After opening, navigation links should become visible
-    await page.waitForTimeout(300); // Allow animation
-    const navLinks = page.locator('a[href="/plot"], a[href="/matrix"], a[href="/stats"]');
-    const count = await navLinks.count();
-    expect(count).toBeGreaterThanOrEqual(1);
+    // After opening, the menu lists the locale-prefixed navigation links
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: navLabel(en.nav.matrix) })).toHaveAttribute(
+      'href',
+      /\/en\/matrix$/,
+    );
   });
 
   test('matrix page is usable at mobile viewport', async ({ page }) => {

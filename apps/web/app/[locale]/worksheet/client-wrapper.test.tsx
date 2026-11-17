@@ -6,8 +6,8 @@
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ActionResult } from '@/app/actions/problems';
 import { type SaveWorksheetResult, saveWorksheet } from '@/app/actions/worksheet';
+import type { ActionResult } from '@/lib/actions/types';
 import { useWorksheetStore } from '@/lib/stores/worksheet-store';
 import { WorksheetClientWrapper } from './client-wrapper';
 

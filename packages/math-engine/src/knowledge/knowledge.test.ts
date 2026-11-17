@@ -490,3 +490,22 @@ describe('getRelatedTheorems', () => {
     expect(ids).toContain('mean-value-theorem');
   });
 });
+
+// ============================================================================
+// INDEXED LOOKUPS MATCH A LINEAR SCAN
+// ============================================================================
+
+describe('indexed lookups', () => {
+  it('getDefinition and getTheorem resolve every id to the same entry a scan finds', () => {
+    for (const def of DEFINITIONS) expect(getDefinition(def.id)).toBe(def);
+    for (const thm of THEOREMS) expect(getTheorem(thm.id)).toBe(thm);
+  });
+
+  it('topic lookups keep source order and equal a filter, with [] for an empty topic', () => {
+    for (const topic of getAllTopics()) {
+      expect(getDefinitionsByTopic(topic)).toEqual(DEFINITIONS.filter((d) => d.topic === topic));
+      expect(getTheoremsByTopic(topic)).toEqual(THEOREMS.filter((t) => t.topic === topic));
+    }
+    expect(getDefinitionsByTopic('no-such-topic' as MathTopic)).toEqual([]);
+  });
+});

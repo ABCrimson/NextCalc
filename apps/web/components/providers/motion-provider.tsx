@@ -15,7 +15,10 @@
  * - `domMax` adds: drag, pan and layout animations.
  *
  * We use `domAnimation` since the app primarily uses animate/exit/variants.
- * Components that need drag or layout animations can import `motion` directly.
+ * `LazyMotion` runs in `strict` mode, so in development rendering the full
+ * `motion` component throws (Motion skips the check in production builds);
+ * every component uses `m`. A component that needs drag or layout animations
+ * wraps itself in a nested `LazyMotion` with `domMax` and still uses `m`.
  *
  * `MotionConfig reducedMotion="user"` makes every motion component honour the
  * OS `prefers-reduced-motion` setting: transform and layout animations are
@@ -31,7 +34,7 @@ import type { ReactNode } from 'react';
 
 export function MotionProvider({ children }: { children: ReactNode }) {
   return (
-    <LazyMotion features={domAnimation} strict={false}>
+    <LazyMotion features={domAnimation} strict>
       <MotionConfig reducedMotion="user">{children}</MotionConfig>
     </LazyMotion>
   );

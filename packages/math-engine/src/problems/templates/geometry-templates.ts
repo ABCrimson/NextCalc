@@ -9,7 +9,19 @@
  * - Coordinate geometry
  */
 
+import { paren, signedTerm, simplifySurd, surd } from './format';
 import { createTemplate, narrow, type ProblemTemplate } from './template-engine';
+
+/** √n exactly, with a 2-decimal approximation when it is irrational: `\sqrt{61} \approx 7.81`. */
+function exactRoot(n: number): string {
+  const exact = surd(n);
+  return simplifySurd(n).radicand === 1 ? exact : `${exact} \\approx ${Math.sqrt(n).toFixed(2)}`;
+}
+
+/** k·π in textbook form (`\pi`, `16\pi`). */
+function piMultiple(k: number): string {
+  return signedTerm(k, '\\pi', { leading: true });
+}
 
 /**
  * Pythagorean theorem
@@ -27,18 +39,19 @@ export const pythagoreanTemplate = createTemplate({
   ],
   solution: (params) => {
     const { a, b } = narrow<{ a: number; b: number }>(params);
-    const c = Math.sqrt(a * a + b * b);
+    const squareSum = a * a + b * b;
+    const c = exactRoot(squareSum);
 
     return {
       answer: `c = ${c}`,
       steps: [
         {
           description: 'Apply Pythagorean theorem: $c^2 = a^2 + b^2$',
-          expression: `c^2 = ${a}^2 + ${b}^2 = ${a * a} + ${b * b} = ${a * a + b * b}`,
+          expression: `c^2 = ${a}^2 + ${b}^2 = ${a * a} + ${b * b} = ${squareSum}`,
         },
         {
           description: 'Take square root',
-          expression: `c = \\sqrt{${a * a + b * b}} = ${c}`,
+          expression: `c = \\sqrt{${squareSum}} = ${c}`,
         },
       ],
     };
@@ -72,13 +85,14 @@ export const circleAreaTemplate = createTemplate({
   solution: (params) => {
     const { r } = narrow<{ r: number }>(params);
     const area = Math.PI * r * r;
+    const exact = piMultiple(r * r);
 
     return {
-      answer: `A = ${r * r}\\pi \\approx ${area.toFixed(2)}`,
+      answer: `A = ${exact} \\approx ${area.toFixed(2)}`,
       steps: [
         {
           description: 'Apply formula: $A = \\pi r^2$',
-          expression: `A = \\pi \\cdot ${r}^2 = ${r * r}\\pi`,
+          expression: `A = \\pi \\cdot ${r}^2 = ${exact}`,
         },
       ],
     };
@@ -124,13 +138,14 @@ export const cylinderVolumeTemplate = createTemplate({
   solution: (params) => {
     const { r, h } = narrow<{ r: number; h: number }>(params);
     const volume = Math.PI * r * r * h;
+    const exact = piMultiple(r * r * h);
 
     return {
-      answer: `V = ${r * r * h}\\pi \\approx ${volume.toFixed(2)}`,
+      answer: `V = ${exact} \\approx ${volume.toFixed(2)}`,
       steps: [
         {
           description: 'Apply formula: $V = \\pi r^2 h$',
-          expression: `V = \\pi \\cdot ${r}^2 \\cdot ${h} = ${r * r * h}\\pi`,
+          expression: `V = \\pi \\cdot ${r}^2 \\cdot ${h} = ${exact}`,
         },
       ],
     };
@@ -172,10 +187,11 @@ export const distanceFormulaTemplate = createTemplate({
     const { x1, y1, x2, y2 } = narrow<{ x1: number; y1: number; x2: number; y2: number }>(params);
     const dx = x2 - x1;
     const dy = y2 - y1;
-    const distance = Math.sqrt(dx * dx + dy * dy);
+    const squareSum = dx * dx + dy * dy;
+    const distance = exactRoot(squareSum);
 
     return {
-      answer: `d = ${distance.toFixed(2)}`,
+      answer: `d = ${distance}`,
       steps: [
         {
           description: 'Apply distance formula',
@@ -183,11 +199,11 @@ export const distanceFormulaTemplate = createTemplate({
         },
         {
           description: 'Substitute values',
-          expression: `d = \\sqrt{(${x2} - ${x1})^2 + (${y2} - ${y1})^2}`,
+          expression: `d = \\sqrt{(${x2} - ${paren(x1)})^2 + (${y2} - ${paren(y1)})^2}`,
         },
         {
           description: 'Simplify',
-          expression: `d = \\sqrt{${dx}^2 + ${dy}^2} = \\sqrt{${dx * dx + dy * dy}} = ${distance.toFixed(2)}`,
+          expression: `d = \\sqrt{${paren(dx)}^2 + ${paren(dy)}^2} = \\sqrt{${squareSum}} = ${distance}`,
         },
       ],
     };

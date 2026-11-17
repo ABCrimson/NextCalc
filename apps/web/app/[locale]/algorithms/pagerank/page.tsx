@@ -1,7 +1,22 @@
 import { Network } from 'lucide-react';
+import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import { localeFromParams } from '@/app/[locale]/locale-params';
 import { AlgorithmPage } from '@/components/algorithms/AlgorithmPage';
 import { PageRankExplorer } from '@/components/algorithms/PageRankExplorer';
+
+const TAG_IDS = [0, 1, 2, 3] as const;
+const APPLICATION_IDS = [0, 1, 2, 3, 4, 5] as const;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await localeFromParams(params);
+  const t = await getTranslations({ locale, namespace: 'algorithms.pagerank' });
+  return { title: t('title'), description: t('description') };
+}
 
 /**
  * PageRank Algorithm Page
@@ -24,21 +39,14 @@ export default async function PageRankPage() {
       timeComplexity="O(kn)"
       spaceComplexity="O(n²)"
       yearIntroduced={1998}
-      tags={['graph theory', 'link analysis', 'eigenvectors', 'markov chains']}
+      tags={TAG_IDS.map((i) => t(`tags.${i}`))}
       breadcrumbs={[
         { label: ta('title'), href: '/algorithms' },
         { label: t('breadcrumbCategory'), href: '/algorithms?category=graph-theory' },
         { label: t('breadcrumbCurrent') },
       ]}
       description={t('description')}
-      applications={[
-        'Web Search Ranking (Google)',
-        'Social Network Analysis',
-        'Citation Analysis',
-        'Recommendation Systems',
-        'Traffic Flow Analysis',
-        'Protein Interaction Networks',
-      ]}
+      applications={APPLICATION_IDS.map((i) => t(`applications.${i}`))}
       references={[
         {
           title: 'The PageRank Citation Ranking: Bringing Order to the Web',

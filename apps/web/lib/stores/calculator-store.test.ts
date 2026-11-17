@@ -4,6 +4,7 @@
  */
 
 import type { HistoryEntry } from '@nextcalc/types';
+import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockEvaluate = vi.fn();
@@ -544,16 +545,49 @@ describe('resetCalculatorStore', () => {
 });
 
 describe('selector hooks', () => {
-  it.each([
-    ['useCalculatorState', useCalculatorState],
-    ['useCalculatorDispatch', useCalculatorDispatch],
-    ['useCalculatorExpression', useCalculatorExpression],
-    ['useCalculatorResult', useCalculatorResult],
-    ['useCalculatorHistory', useCalculatorHistory],
-    ['useCalculatorMode', useCalculatorMode],
-    ['useCalculatorAngleMode', useCalculatorAngleMode],
-    ['useCalculatorMemory', useCalculatorMemory],
-  ])('%s is a function', (_name, hook) => {
-    expect(hook).toBeTypeOf('function');
+  it('each hook returns its slice of the live store', async () => {
+    useCalculatorStore.setState({
+      state: { ...state(), current: '2+2', result: 4, history: [entry], memory: 9 },
+    });
+    await dispatch({ type: 'SET_MODE', payload: 'exact' });
+    await dispatch({ type: 'SET_ANGLE_MODE', payload: 'rad' });
+
+    expect(renderHook(() => useCalculatorState()).result.current).toBe(state());
+    expect(renderHook(() => useCalculatorDispatch()).result.current).toBe(
+      useCalculatorStore.getState().dispatch,
+    );
+    expect(renderHook(() => useCalculatorExpression()).result.current).toBe('2+2');
+    expect(renderHook(() => useCalculatorResult()).result.current).toBe(4);
+    expect(renderHook(() => useCalculatorHistory()).result.current).toEqual([entry]);
+    expect(renderHook(() => useCalculatorMode()).result.current).toBe('exact');
+    expect(renderHook(() => useCalculatorAngleMode()).result.current).toBe('rad');
+    expect(renderHook(() => useCalculatorMemory()).result.current).toBe(9);
+  });
+
+  it('useCalculatorAngleMode follows SET_ANGLE_MODE dispatches', async () => {
+    const { result } = renderHook(() => useCalculatorAngleMode());
+    expect(result.current).toBe('deg');
+    await act(async () => {
+      await dispatch({ type: 'SET_ANGLE_MODE', payload: 'rad' });
+    });
+    expect(result.current).toBe('rad');
+  });
+
+  it('useCalculatorAngleMode does not re-render when an unrelated slice changes', async () => {
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders += 1;
+      return useCalculatorAngleMode();
+    });
+    const before = renders;
+
+    await act(async () => {
+      await dispatch({ type: 'KEY_PRESS', payload: '7' });
+      await dispatch({ type: 'SET_MODE', payload: 'exact' });
+    });
+
+    expect(state().current).toBe('7');
+    expect(result.current).toBe('deg');
+    expect(renders).toBe(before);
   });
 });

@@ -1,6 +1,10 @@
-import { render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import en from '@/messages/en.json';
+import { renderWithIntl } from '@/test/renderWithIntl';
 import { type CanvasRecorder, recordCanvas, settle } from './canvas-test-utils';
+
+vi.unmock('next-intl');
 
 // A WebGPU-capable browser: the renderer must still draw a fully labelled chart.
 await vi.hoisted(async () => {
@@ -9,6 +13,41 @@ await vi.hoisted(async () => {
 });
 
 import { FrequencySpectrumRenderer } from './frequency-spectrum-renderer';
+
+// The renderer's strings, as requested for messages/en.json under fourier.spectrumRenderer.
+const messages = {
+  ...en,
+  fourier: {
+    ...en.fourier,
+    spectrumRenderer: {
+      bandBass: 'BASS',
+      bandMid: 'MID',
+      bandTreble: 'TREBLE',
+      axisFrequency: 'Frequency (Hz)',
+      axisPhase: 'Phase (rad)',
+      kiloTick: '{value}k',
+      badge: '{bins, plural, one {# bin} other {# bins}} • {ms} ms • {fps} fps',
+      ariaLabel:
+        'Frequency spectrum with {count, plural, one {# frequency bin} other {# frequency bins}}',
+      hertz: '{value} Hz',
+      kilohertz: '{value} kHz',
+      tooltipMagnitude: 'Magnitude: {value}',
+      tooltipPhase: 'Phase: {value} rad',
+      reset: 'Reset View',
+      resetLabel: 'Reset view to default zoom and pan',
+      peak: 'Peak: {value}',
+      energy: 'Energy: {value}',
+      zoomHint: 'Scroll to zoom',
+      panHint: 'Drag to pan',
+    },
+  },
+};
+
+const render = (ui: Parameters<typeof renderWithIntl>[0]) => renderWithIntl(ui, { messages });
+
+afterEach(() => {
+  Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 1 });
+});
 
 let canvas: CanvasRecorder;
 beforeEach(() => {
@@ -71,6 +110,17 @@ describe('FrequencySpectrumRenderer', () => {
       expect(screen.queryByText(/Peak:/)).toBeNull();
       expect(screen.queryByText(/Energy:/)).toBeNull();
     });
+  });
+
+  it('sizes the backing store at the full device pixel ratio, uncapped', async () => {
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 3 });
+    render(<FrequencySpectrumRenderer {...spectrum(64)} sampleRate={44100} />);
+    await waitFor(() => expect(canvas.texts()).toContain('Frequency (Hz)'));
+    const element = screen.getByRole<HTMLCanvasElement>('img');
+    // The layout box is 800x400 CSS pixels.
+    expect(element.width).toBe(3 * 800);
+    expect(element.height).toBe(3 * 400);
+    expect(canvas.calls).toContainEqual({ method: 'setTransform', args: [3, 0, 0, 3, 0, 0] });
   });
 
   it('centres the BASS label in the bass band', async () => {

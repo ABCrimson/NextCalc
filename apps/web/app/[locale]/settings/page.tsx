@@ -16,7 +16,7 @@ import { m } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { AlertDialog } from 'radix-ui';
 import type { ComponentType, ReactNode } from 'react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -36,78 +36,49 @@ import {
   useCalculatorMode,
 } from '@/lib/stores/calculator-store';
 import { useSetThousandsSeparator, useThousandsSeparator } from '@/lib/stores/settings-store';
+import { setTheme, type ThemePreference, useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-type ThemeValue = 'dark' | 'light' | 'system';
 type ComputeMode = 'exact' | 'approximate';
+
+/** Keys of the `settings` messages that describe a shortcut. */
+type ShortcutMessageKey =
+  | 'shortcutsCommandPalette'
+  | 'shortcutsShowHelp'
+  | 'shortcutsClearInput'
+  | 'shortcutsEvaluate'
+  | 'shortcutsDeleteLast'
+  | 'shortcutsUndo'
+  | 'shortcutsToggleHistory'
+  | 'shortcutsSwitchCalc'
+  | 'shortcutsSwitchSolver'
+  | 'shortcutsSwitchStats';
 
 interface KeyboardShortcut {
   keys: string[];
-  description: string;
+  description: ShortcutMessageKey;
 }
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
-const THEME_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
-
 const KEYBOARD_SHORTCUTS: KeyboardShortcut[] = [
-  { keys: ['Ctrl', 'K'], description: 'Open command palette' },
-  { keys: ['Ctrl', '/'], description: 'Show keyboard shortcuts help' },
-  { keys: ['Escape'], description: 'Clear current input / close modal' },
-  { keys: ['Enter'], description: 'Evaluate expression' },
-  { keys: ['Backspace'], description: 'Delete last character' },
-  { keys: ['Ctrl', 'Z'], description: 'Undo last action' },
-  { keys: ['Ctrl', 'H'], description: 'Toggle history panel' },
-  { keys: ['Alt', '1'], description: 'Switch to Calculator tab' },
-  { keys: ['Alt', '2'], description: 'Switch to Solver tab' },
-  { keys: ['Alt', '3'], description: 'Switch to Statistics tab' },
+  { keys: ['Ctrl', 'K'], description: 'shortcutsCommandPalette' },
+  { keys: ['Ctrl', '/'], description: 'shortcutsShowHelp' },
+  { keys: ['Escape'], description: 'shortcutsClearInput' },
+  { keys: ['Enter'], description: 'shortcutsEvaluate' },
+  { keys: ['Backspace'], description: 'shortcutsDeleteLast' },
+  { keys: ['Ctrl', 'Z'], description: 'shortcutsUndo' },
+  { keys: ['Ctrl', 'H'], description: 'shortcutsToggleHistory' },
+  { keys: ['Alt', '1'], description: 'shortcutsSwitchCalc' },
+  { keys: ['Alt', '2'], description: 'shortcutsSwitchSolver' },
+  { keys: ['Alt', '3'], description: 'shortcutsSwitchStats' },
 ];
-
-// ---------------------------------------------------------------------------
-// Theme helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Writes the `theme` cookie the root layout reads to pick `data-theme` on the
- * server, or removes it for `system` so the layout script resolves the theme.
- */
-function writeThemeCookie(theme: ThemeValue): void {
-  const attributes = `path=/;SameSite=Lax`;
-  // biome-ignore lint/suspicious/noDocumentCookie: synchronous write; the async Cookie Store API cannot finish before a following navigation
-  document.cookie =
-    theme === 'system'
-      ? `theme=;${attributes};max-age=0`
-      : `theme=${theme};${attributes};max-age=${THEME_COOKIE_MAX_AGE}`;
-}
-
-function applyTheme(theme: ThemeValue): void {
-  const root = document.documentElement;
-  writeThemeCookie(theme);
-  if (theme === 'system') {
-    // Detect actual system preference and apply it
-    localStorage.removeItem('theme');
-    const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches
-      ? 'dark'
-      : 'light';
-    root.setAttribute('data-theme', systemTheme);
-  } else {
-    // Sync with the 'theme' key used by ThemeToggle and the layout script
-    localStorage.setItem('theme', theme);
-    root.setAttribute('data-theme', theme);
-  }
-}
-
-/** The theme last chosen here or in ThemeToggle (`localStorage.theme`); none means system. */
-function storedTheme(): ThemeValue {
-  const theme = localStorage.getItem('theme');
-  return theme === 'dark' || theme === 'light' ? theme : 'system';
-}
 
 // ---------------------------------------------------------------------------
 // Sub-components
@@ -144,9 +115,10 @@ function KeyBadge({ label }: { label: string }) {
 
 /** Row in the keyboard shortcuts reference card (rendered inside a &lt;dl&gt;). */
 function ShortcutRow({ keys, description }: KeyboardShortcut) {
+  const t = useTranslations('settings');
   return (
     <div className="flex items-center justify-between gap-4 py-2 border-b border-border/40 last:border-0">
-      <dt className="text-sm text-muted-foreground">{description}</dt>
+      <dt className="text-sm text-muted-foreground">{t(description)}</dt>
       <dd className="flex items-center gap-1 shrink-0 m-0">
         {keys.map((k, i) => (
           <span key={k} className="flex items-center gap-1">
@@ -167,11 +139,11 @@ function ThemeOption({
   label,
   onSelect,
 }: {
-  value: ThemeValue;
-  current: ThemeValue;
+  value: ThemePreference;
+  current: ThemePreference;
   icon: ComponentType<{ className?: string }>;
   label: string;
-  onSelect: (v: ThemeValue) => void;
+  onSelect: (v: ThemePreference) => void;
 }) {
   const isActive = value === current;
   return (
@@ -229,7 +201,8 @@ function ClearHistoryDialogContent({ onConfirm }: { onConfirm: () => void }) {
  * Settings page for NextCalc Pro.
  *
  * Every control saves as it changes. Sections:
- *  - Appearance (theme, stored in `localStorage.theme` like ThemeToggle)
+ *  - Appearance (theme preference, read and written through the shared
+ *    theme store in `lib/theme.ts`, like the nav ThemeToggle)
  *  - Calculator defaults (angle mode and compute mode, read and written
  *    through the calculator store; thousands separator through the settings
  *    store)
@@ -239,12 +212,12 @@ function ClearHistoryDialogContent({ onConfirm }: { onConfirm: () => void }) {
  * Accessibility:
  *  - All interactive controls have explicit labels
  *  - Focus rings: focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
- *  - Semantic landmark regions (main, sections with aria-labelledby)
+ *  - No landmark of its own: the locale layout renders the page's `<main>`
  *  - Keyboard-operable theme selector (aria-pressed toggles)
  */
 export default function SettingsPage() {
   const t = useTranslations('settings');
-  const [theme, setTheme] = useState<ThemeValue>('system');
+  const theme = useTheme();
   const thousandsSeparator = useThousandsSeparator();
   const setThousandsSeparator = useSetThousandsSeparator();
   const angleMode = useCalculatorAngleMode();
@@ -253,20 +226,6 @@ export default function SettingsPage() {
   const history = useCalculatorHistory();
   const clearHistory = useCalculatorClearHistory();
   const historyCount = history.length;
-
-  // Hydrate from localStorage on mount
-  useEffect(() => {
-    const loaded = storedTheme();
-    setTheme(loaded);
-    // Apply stored theme immediately
-    applyTheme(loaded);
-  }, []);
-
-  // Persist and apply theme on change
-  const updateTheme = useCallback((next: ThemeValue) => {
-    setTheme(next);
-    applyTheme(next);
-  }, []);
 
   // Export history as JSON download
   const handleExportHistory = useCallback(() => {
@@ -317,14 +276,12 @@ export default function SettingsPage() {
             <div className="p-2.5 rounded-xl bg-linear-to-br/oklab from-violet-500/20 to-indigo-500/20 border border-violet-500/30">
               <Settings className="size-6 text-violet-400" aria-hidden="true" />
             </div>
-            <h1 className="text-3xl font-bold bg-linear-to-r/oklab from-violet-300 via-indigo-300 to-sky-300 bg-clip-text text-transparent">
-              {t('title')}
-            </h1>
+            <h1 className="text-3xl font-bold heading-gradient">{t('title')}</h1>
           </div>
           <p className="text-muted-foreground text-sm ml-[52px]">{t('subtitle')}</p>
         </m.div>
 
-        <main className="space-y-6" aria-label="Settings sections">
+        <div className="space-y-6">
           {/* ------------------------------------------------------------------ */}
           {/* Appearance */}
           {/* ------------------------------------------------------------------ */}
@@ -353,22 +310,22 @@ export default function SettingsPage() {
                       value="light"
                       current={theme}
                       icon={Sun}
-                      label="Light"
-                      onSelect={updateTheme}
+                      label={t('appearanceLight')}
+                      onSelect={setTheme}
                     />
                     <ThemeOption
                       value="dark"
                       current={theme}
                       icon={Moon}
-                      label="Dark"
-                      onSelect={updateTheme}
+                      label={t('appearanceDark')}
+                      onSelect={setTheme}
                     />
                     <ThemeOption
                       value="system"
                       current={theme}
                       icon={Monitor}
-                      label="System"
-                      onSelect={updateTheme}
+                      label={t('appearanceSystem')}
+                      onSelect={setTheme}
                     />
                   </div>
                 </fieldset>
@@ -494,7 +451,7 @@ export default function SettingsPage() {
                   {t('dataDescription')}
                   {historyCount > 0 && (
                     <span className="ml-1 text-foreground font-medium">
-                      ({historyCount} {historyCount === 1 ? 'entry' : 'entries'})
+                      {t('dataEntryCount', { count: historyCount })}
                     </span>
                   )}
                 </CardDescription>
@@ -506,7 +463,6 @@ export default function SettingsPage() {
                     onClick={handleExportHistory}
                     disabled={historyCount === 0}
                     className="flex-1 gap-2"
-                    aria-label="Export calculation history as JSON file"
                   >
                     <Download className="size-4" aria-hidden="true" />
                     {t('exportHistory')}
@@ -557,19 +513,17 @@ export default function SettingsPage() {
               <CardContent>
                 <dl
                   className="rounded-lg border border-border/50 bg-background/40 px-4"
-                  aria-label="Keyboard shortcuts reference"
+                  aria-label={t('keyboardShortcuts')}
                 >
                   {KEYBOARD_SHORTCUTS.map((shortcut) => (
                     <ShortcutRow key={shortcut.description} {...shortcut} />
                   ))}
                 </dl>
-                <p className="mt-3 text-xs text-muted-foreground">
-                  All shortcuts work globally unless a text input is focused.
-                </p>
+                <p className="mt-3 text-xs text-muted-foreground">{t('shortcutsGlobalNote')}</p>
               </CardContent>
             </Card>
           </SettingsSection>
-        </main>
+        </div>
       </div>
     </div>
   );

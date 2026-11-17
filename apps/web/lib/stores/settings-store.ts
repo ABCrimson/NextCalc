@@ -5,7 +5,8 @@
  * components (e.g. the calculator display reads `thousandsSeparator` to format
  * results). Persisted to localStorage under "nextcalc-user-settings-store".
  *
- * The theme lives in `localStorage.theme` (shared with ThemeToggle), and the
+ * The theme lives in the `theme` cookie, written only by `setTheme` in
+ * `lib/theme.ts`, and the
  * calculator's angle and compute modes live in the calculator store. This
  * store is for the remaining preferences consumed by other components at
  * render time.

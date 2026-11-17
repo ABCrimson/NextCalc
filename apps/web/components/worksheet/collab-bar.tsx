@@ -18,8 +18,8 @@
  *   - Dialog is accessible via Radix UI
  *
  * Animations:
- *   - Framer Motion layout animations for avatar rail
- *   - Live pulse respects prefers-reduced-motion (Framer Motion built-in)
+ *   - Motion `m` enter/exit animations for the live badge and avatar rail
+ *   - The CSS ping pulse is disabled under prefers-reduced-motion (motion-reduce:animate-none)
  */
 
 import { Share2, Users } from 'lucide-react';
@@ -56,7 +56,7 @@ function LiveIndicator() {
     >
       {/* Animated pulse dot */}
       <span className="relative flex size-2" aria-hidden="true">
-        <span className="animate-ping absolute inline-flex size-full rounded-full bg-emerald-400 opacity-75" />
+        <span className="animate-ping motion-reduce:animate-none absolute inline-flex size-full rounded-full bg-emerald-400 opacity-75" />
         <span className="relative inline-flex rounded-full size-2 bg-emerald-500" />
       </span>
       Live

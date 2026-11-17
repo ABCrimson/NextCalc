@@ -40,11 +40,16 @@ cp .env.example .env
 
 **Required:**
 
-- `DATABASE_URL` - Neon PostgreSQL connection string
-- `NEXTAUTH_SECRET` - Random 32+ character string
-- `GOOGLE_CLIENT_ID` & `GOOGLE_CLIENT_SECRET` - Google OAuth credentials
-- `GITHUB_CLIENT_ID` & `GITHUB_CLIENT_SECRET` - GitHub OAuth credentials
-- `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN` - Redis credentials
+- `DATABASE_URL` - Neon PostgreSQL connection string (without it the API starts against a mock database client)
+- `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN` - Redis credentials (without them rate limiting, cross-instance PubSub and view de-duplication are disabled)
+
+**Optional:**
+
+- `DIRECT_DATABASE_URL` - unpooled connection string for Prisma CLI commands (falls back to `DATABASE_URL`)
+- `RATE_LIMIT_ANON`, `RATE_LIMIT_AUTH`, `RATE_LIMIT_CALC_ANON`, `RATE_LIMIT_CALC_AUTH` - request limits per minute (see Rate Limiting)
+- `LOG_LEVEL`, `SERVICE_NAME`, `APOLLO_GRAPH_REF` - logging and Apollo Studio landing page settings
+
+Authentication is not configured here: the web app decodes the Auth.js session and passes it to the API handler.
 
 ### 3. Set Up Database
 
@@ -65,7 +70,7 @@ pnpm --filter @nextcalc/database db:seed
 pnpm --filter @nextcalc/web dev
 ```
 
-The GraphQL endpoint is reached through the **web** dev server at http://localhost:3005/api/graphql (served by `apps/web/app/api/graphql/route.ts`, which injects the real NextAuth `auth()` via `createHandler`). This `apps/api` package has no HTTP listener and no `dev` script of its own; the web dev server compiles its route handlers from source. In development the endpoint serves the **Apollo Sandbox / landing page** (the Apollo Server 5 default).
+The GraphQL endpoint is reached through the **web** dev server at http://localhost:3005/api/graphql (served by `apps/web/app/api/graphql/route.ts`, which injects the real NextAuth `auth()` via `createHandler`). This `apps/api` package has no HTTP listener, dev server or dev script; the web dev server compiles its route handlers from source. Type-check it in watch mode with `pnpm --filter @nextcalc/api exec tsc --noEmit --watch`. In development the endpoint serves the **Apollo Sandbox / landing page** (the Apollo Server 5 default).
 
 ## Project Structure
 
@@ -84,11 +89,11 @@ apps/api/
 │   │       ├── comment.ts     # Post comments
 │   │       ├── upvote.ts      # Post/comment voting
 │   │       ├── profile.ts     # User profile + analytics
+│   │       ├── page-bounds.ts # limit/offset clamping for comment and forum lists
 │   │       └── shared-calculation.ts  # Shared calculations
 │   ├── lib/
-│   │   ├── context.ts         # GraphQLContext type + auth helpers (requireAuth/requireRole/requireOwnership)
+│   │   ├── context.ts         # GraphQLContext type + auth helpers (requireAuth/requireOwnership)
 │   │   ├── dataloaders.ts     # DataLoader instances (N+1 prevention) -- see docs/wiki/GraphQL-API.md for the current list
-│   │   ├── prisma.ts          # Prisma client re-export
 │   │   ├── auth-stub.ts       # Configurable auth function (setAuthFunction injection point)
 │   │   ├── cache-control.ts   # Typed access to Apollo's info.cacheControl (setCacheHint without any-casts)
 │   │   ├── cache.ts           # Upstash Redis client, rate limiting, view de-duplication (markFirstView)
@@ -100,7 +105,7 @@ apps/api/
 │   │   └── logger.ts          # Structured JSON logger
 │   ├── plugins/
 │   │   ├── index.ts           # Plugin barrel export
-│   │   └── performance-monitoring.ts  # Apollo plugins (monitoring, caching, complexity, error tracking, usage reporting)
+│   │   └── performance-monitoring.ts  # Apollo plugins (performance monitoring, query cost and depth guard, error tracking, usage reporting)
 │   ├── server.ts              # Apollo Server setup (GraphQLContext type lives in lib/context.ts)
 │   └── index.ts               # Next.js route handler exports (createHandler factory)
 ├── package.json
@@ -277,6 +282,8 @@ mutation ToggleUpvote($targetId: ID!, $targetType: UpvoteTargetType!) {
 
 - **Anonymous:** 100 requests/minute (configurable via `RATE_LIMIT_ANON`)
 - **Authenticated:** 1000 requests/minute (configurable via `RATE_LIMIT_AUTH`)
+- **`Query.calculate`, anonymous:** 20 requests/minute (configurable via `RATE_LIMIT_CALC_ANON`)
+- **`Query.calculate`, authenticated:** 120 requests/minute (configurable via `RATE_LIMIT_CALC_AUTH`)
 
 Rate limiting is Redis-backed (Upstash) with a 60-second sliding window. Fails open if Redis is unavailable.
 
@@ -286,7 +293,7 @@ Rate limiting is Redis-backed (Upstash) with a 60-second sliding window. Fails o
 # Run all tests once
 pnpm test
 
-# Run once with v8 coverage
+# Run once with v8 coverage; fails below the thresholds in vitest.config.ts
 pnpm test:coverage
 
 # Watch mode
@@ -306,7 +313,7 @@ pnpm --filter @nextcalc/database db:push
 pnpm --filter @nextcalc/database db:generate
 
 # Reset database (DANGER - dev only)
-pnpm prisma migrate reset
+pnpm --filter @nextcalc/database exec prisma db push --force-reset
 ```
 
 ## Performance
@@ -348,7 +355,7 @@ pnpm prisma migrate reset
 
 - Encrypted Auth.js JWT sessions (HTTP-only cookies), decoded by `auth()` in the web app
 - IDOR protection on worksheet and profile resolvers
-- Input validation with Zod on all mutations
+- Zod validation on every mutation that accepts free-form input; ID-only mutations check the target instead (ownership for deletes and unshares, existence for upvotes, public or unlisted visibility for view counts)
 - Rate limiting per user (Upstash sliding window)
 - CORS configuration
 - SQL injection prevention (Prisma parameterized queries)

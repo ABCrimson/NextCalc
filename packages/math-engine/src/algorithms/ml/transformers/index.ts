@@ -57,6 +57,7 @@ export {
   type FFNConfig,
   type FFNWeights,
   feedForwardNetwork,
+  initializeDecoderWeights,
   initializeEncoderWeights,
   type LayerNormParams,
   layerNorm,

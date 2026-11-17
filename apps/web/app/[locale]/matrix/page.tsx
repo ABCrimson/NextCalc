@@ -1,19 +1,37 @@
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import { localeFromParams } from '@/app/[locale]/locale-params';
 import { EigenPanel } from '@/components/calculator/eigen-panel';
 import { MatrixFeatureCards } from '@/components/calculator/matrix-feature-cards';
 import { MatrixPanel } from '@/components/calculator/matrix-panel';
 
-export const metadata: Metadata = {
-  title: 'Matrix Operations',
-  description:
-    'Linear algebra with matrices - add, multiply, determinant, inverse, eigenvalues, and more',
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await localeFromParams(params);
+  const t = await getTranslations({ locale, namespace: 'matrix' });
+  // Bare title: the root layout's title template appends the site name.
+  return { title: t('title'), description: t('description') };
+}
+
+/** Accent token per feature badge: static class names so Tailwind generates them. */
+const BADGE_ACCENTS = {
+  lu: 'border-accent-matrix/40 bg-accent-matrix/10 text-accent-matrix-fg',
+  eigen: 'border-accent-symbolic/40 bg-accent-symbolic/10 text-accent-symbolic-fg',
+  gaussJordan: 'border-accent-solver/40 bg-accent-solver/10 text-accent-solver-fg',
+  complex: 'border-accent-complex/40 bg-accent-complex/10 text-accent-complex-fg',
+} as const;
+
+/** Card surface: the theme card colour with a faint matrix-accent tint, readable in both themes. */
+const EXAMPLE_CARD_BACKGROUND =
+  'color-mix(in oklab, var(--color-card), var(--color-accent-matrix) 8%)';
 
 export default async function MatrixPage() {
   const t = await getTranslations('matrix');
   return (
-    <main className="relative min-h-screen">
+    <div className="relative min-h-screen">
       {/* ─── Animated gradient background ─────────────────────────────── */}
       <div className="fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
         {/* Base gradient */}
@@ -83,17 +101,9 @@ export default async function MatrixPage() {
         <header className="mb-10">
           <div className="flex items-center gap-4 mb-3">
             {/* Icon badge */}
-            <div
-              className="p-3 rounded-2xl border shrink-0"
-              style={{
-                background:
-                  'linear-gradient(135deg, oklch(0.65 0.22 264 / 0.2), oklch(0.60 0.22 290 / 0.2))',
-                borderColor: 'oklch(0.65 0.22 264 / 0.35)',
-              }}
-            >
+            <div className="p-3 rounded-2xl border border-accent-matrix/40 bg-accent-matrix/15 shrink-0">
               <span
-                className="text-3xl font-mono font-bold leading-none select-none"
-                style={{ color: 'oklch(0.75 0.22 264)' }}
+                className="text-3xl font-mono font-bold leading-none select-none text-accent-matrix-fg"
                 aria-hidden="true"
               >
                 M
@@ -102,33 +112,19 @@ export default async function MatrixPage() {
 
             <div>
               {/* Gradient heading */}
-              <h1 className="text-4xl font-bold bg-linear-to-r/oklab from-blue-400 via-indigo-400 to-purple-400 bg-clip-text text-transparent">
-                {t('pageTitle')}
-              </h1>
+              <h1 className="text-4xl font-bold heading-gradient">{t('pageTitle')}</h1>
               <p className="text-base text-muted-foreground mt-1">{t('pageSubtitle')}</p>
             </div>
           </div>
 
           {/* Feature badges */}
           <div className="flex flex-wrap gap-2 mt-4">
-            {(
-              [
-                { label: t('badge.lu'), hue: 264 },
-                { label: t('badge.eigen'), hue: 290 },
-                { label: t('badge.gaussJordan'), hue: 155 },
-                { label: t('badge.complex'), hue: 30 },
-              ] as const
-            ).map(({ label, hue }) => (
+            {(Object.keys(BADGE_ACCENTS) as (keyof typeof BADGE_ACCENTS)[]).map((key) => (
               <span
-                key={label}
-                className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium border"
-                style={{
-                  background: `oklch(0.65 0.18 ${hue} / 0.10)`,
-                  borderColor: `oklch(0.65 0.18 ${hue} / 0.35)`,
-                  color: `oklch(0.78 0.18 ${hue})`,
-                }}
+                key={key}
+                className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium border ${BADGE_ACCENTS[key]}`}
               >
-                {label}
+                {t(`badge.${key}`)}
               </span>
             ))}
           </div>
@@ -144,21 +140,14 @@ export default async function MatrixPage() {
           <h2
             id="eigen-section-heading"
             className="text-2xl font-semibold mb-4 flex items-center gap-2"
-            style={{
-              background: 'linear-gradient(90deg, oklch(0.85 0.015 264), oklch(0.65 0.22 290))',
-              backgroundClip: 'text',
-              WebkitBackgroundClip: 'text',
-              color: 'transparent',
-            }}
           >
             <span
-              className="inline-flex items-center justify-center size-8 rounded-lg bg-linear-to-br/oklab from-violet-600 to-indigo-600 text-white text-sm font-bold"
-              style={{ color: 'white' }}
+              className="inline-flex items-center justify-center size-8 rounded-lg bg-accent-matrix text-white text-sm font-bold"
               aria-hidden="true"
             >
               λ
             </span>
-            {t('eigenSection')}
+            <span className="heading-gradient">{t('eigenSection')}</span>
           </h2>
           {/* Glass morphism wrapper for eigen panel */}
           <div className="rounded-xl border border-border backdrop-blur-md bg-card/50 shadow-lg overflow-hidden">
@@ -168,17 +157,7 @@ export default async function MatrixPage() {
 
         {/* Features section with staggered Framer Motion cards */}
         <section className="mt-12 space-y-6">
-          <h2
-            className="text-2xl font-semibold"
-            style={{
-              background: 'linear-gradient(90deg, oklch(0.85 0.015 264), oklch(0.65 0.22 264))',
-              backgroundClip: 'text',
-              WebkitBackgroundClip: 'text',
-              color: 'transparent',
-            }}
-          >
-            {t('features')}
-          </h2>
+          <h2 className="text-2xl font-semibold heading-gradient">{t('features')}</h2>
 
           {/* Client component: staggered Framer Motion entrance animations */}
           <MatrixFeatureCards />
@@ -186,16 +165,7 @@ export default async function MatrixPage() {
 
         {/* Example Usage section */}
         <section className="mt-12" aria-labelledby="examples-heading">
-          <h2
-            id="examples-heading"
-            className="text-2xl font-semibold mb-6"
-            style={{
-              background: 'linear-gradient(90deg, oklch(0.85 0.015 264), oklch(0.65 0.22 290))',
-              backgroundClip: 'text',
-              WebkitBackgroundClip: 'text',
-              color: 'transparent',
-            }}
-          >
+          <h2 id="examples-heading" className="text-2xl font-semibold mb-6 heading-gradient">
             {t('exampleUsage')}
           </h2>
 
@@ -203,56 +173,54 @@ export default async function MatrixPage() {
             {(
               [
                 {
-                  hue: 290,
-                  label: 'Matrix Multiplication',
+                  key: 'multiplication',
+                  label: t('exampleLabels.multiplication'),
+                  text: 'text-accent-symbolic-fg',
+                  border: 'border-accent-symbolic/30',
                   lines: [
-                    { accent: 290, prefix: 'Matrix A:', value: '[[1, 2], [3, 4]]' },
-                    { accent: 290, prefix: 'Matrix B:', value: '[[5, 6], [7, 8]]' },
-                    { accent: 290, prefix: 'A × B:', value: '[[19, 22], [43, 50]]' },
+                    { prefix: `${t('matrixA')}:`, value: '[[1, 2], [3, 4]]' },
+                    { prefix: `${t('matrixB')}:`, value: '[[5, 6], [7, 8]]' },
+                    { prefix: 'A × B:', value: '[[19, 22], [43, 50]]' },
                   ],
                 },
                 {
-                  hue: 155,
-                  label: 'Determinant',
+                  key: 'determinant',
+                  label: t('determinant'),
+                  text: 'text-accent-solver-fg',
+                  border: 'border-accent-solver/30',
                   lines: [
-                    { accent: 155, prefix: 'Matrix A:', value: '[[1, 2], [3, 4]]' },
-                    { accent: 155, prefix: 'det(A):', value: '-2' },
+                    { prefix: `${t('matrixA')}:`, value: '[[1, 2], [3, 4]]' },
+                    { prefix: 'det(A):', value: '-2' },
                   ],
                 },
                 {
-                  hue: 0,
-                  label: 'Matrix Inverse',
+                  key: 'inverse',
+                  label: t('exampleLabels.inverse'),
+                  text: 'text-accent-complex-fg',
+                  border: 'border-accent-complex/30',
                   lines: [
-                    { accent: 0, prefix: 'Matrix A:', value: '[[1, 2], [3, 4]]' },
-                    { accent: 0, prefix: 'A⁻¹:', value: '[[-2, 1], [1.5, -0.5]]' },
+                    { prefix: `${t('matrixA')}:`, value: '[[1, 2], [3, 4]]' },
+                    { prefix: 'A⁻¹:', value: '[[-2, 1], [1.5, -0.5]]' },
                   ],
                 },
               ] as const
-            ).map(({ hue, label, lines }) => (
+            ).map(({ key, label, text, border, lines }) => (
               <div
-                key={label}
-                className="group relative p-4 rounded-xl border transition-all duration-200 hover:scale-[1.005] backdrop-blur-md bg-card/50"
-                style={{
-                  background: `linear-gradient(135deg, oklch(0.18 0.02 ${hue} / 0.35), oklch(0.14 0.015 264 / 0.55))`,
-                  borderColor: `oklch(0.65 0.18 ${hue} / 0.25)`,
-                }}
+                key={key}
+                className={`group relative p-4 rounded-xl border transition-all duration-200 hover:scale-[1.005] backdrop-blur-md ${border}`}
+                style={{ background: EXAMPLE_CARD_BACKGROUND }}
               >
                 <span
-                  className="text-xs font-semibold uppercase tracking-wider block mb-2"
-                  style={{ color: `oklch(0.75 0.18 ${hue})` }}
+                  className={`text-xs font-semibold uppercase tracking-wider block mb-2 ${text}`}
                 >
                   {label}
                 </span>
                 {lines.map(({ prefix, value }, i) => (
                   <div
                     key={prefix}
-                    className="font-mono text-sm text-foreground/80 overflow-x-auto whitespace-nowrap"
-                    style={{ marginTop: i > 0 ? '0.25rem' : undefined }}
+                    className={`font-mono text-sm text-foreground overflow-x-auto whitespace-nowrap ${i > 0 ? 'mt-1' : ''}`}
                   >
-                    <span className="font-semibold" style={{ color: `oklch(0.75 0.18 ${hue})` }}>
-                      {prefix}
-                    </span>{' '}
-                    {value}
+                    <span className={`font-semibold ${text}`}>{prefix}</span> {value}
                   </div>
                 ))}
               </div>
@@ -260,6 +228,6 @@ export default async function MatrixPage() {
           </div>
         </section>
       </div>
-    </main>
+    </div>
   );
 }

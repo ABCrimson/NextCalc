@@ -16,6 +16,7 @@
 import { Eye, Zap } from 'lucide-react';
 import type { Metadata } from 'next';
 import { getFormatter, getTranslations } from 'next-intl/server';
+import { localeFromParams } from '@/app/[locale]/locale-params';
 import { Link } from '@/i18n/navigation';
 import type { FragmentType } from '@/lib/graphql/generated';
 import { useFragment } from '@/lib/graphql/generated';
@@ -63,7 +64,7 @@ async function getGalleryWorksheets(): Promise<GalleryWorksheet[]> {
 // ---------------------------------------------------------------------------
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { locale } = await params;
+  const locale = await localeFromParams(params);
   const t = await getTranslations({ locale, namespace: 'gpuLab' });
   return {
     title: t('title'),
@@ -158,7 +159,7 @@ function GalleryCard({
 // ---------------------------------------------------------------------------
 
 export default async function GpuLabPage({ params }: PageProps) {
-  const { locale } = await params;
+  const locale = await localeFromParams(params);
   const [t, tSim, format, worksheets] = await Promise.all([
     getTranslations({ locale, namespace: 'gpuLab' }),
     getTranslations({ locale, namespace: 'worksheet.simulation' }),
@@ -170,7 +171,7 @@ export default async function GpuLabPage({ params }: PageProps) {
   const galleryItems = filterGalleryWorksheets(worksheets);
 
   return (
-    <main className="min-h-screen relative">
+    <div className="min-h-screen relative">
       {/* Ambient background */}
       <div
         className="fixed inset-0 -z-10 pointer-events-none"
@@ -230,6 +231,6 @@ export default async function GpuLabPage({ params }: PageProps) {
           </ul>
         )}
       </div>
-    </main>
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation } from '@apollo/client/react';
+import { Trophy } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import type { FormEvent } from 'react';
@@ -57,7 +58,7 @@ interface ProgressData {
 interface RecentAchievement {
   id: string;
   name: string;
-  icon: string;
+  icon: string | null;
   points: number;
   earnedAt: string;
 }
@@ -1115,7 +1116,7 @@ export function ProfileOverview({
                     className="flex items-center gap-3 rounded-lg border border-border/50 bg-muted/20 px-3 py-2.5 transition-colors hover:bg-muted/40"
                   >
                     <span className="text-xl" aria-hidden="true">
-                      {achievement.icon}
+                      {achievement.icon ?? <Trophy className="size-5" aria-hidden="true" />}
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-foreground">

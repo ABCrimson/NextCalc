@@ -176,7 +176,62 @@
       "approximate": "近似"
     },
     "liveExpression": "式: {expression}",
-    "latexExpression": "LaTeX 式: {expression}"
+    "latexExpression": "LaTeX 式: {expression}",
+    "sharePanel": {
+      "trigger": "共有",
+      "triggerLabel": "この計算を共有",
+      "triggerDescription": "共有リンクのコピーや、システムの共有シートを開くためのパネルを開きます。",
+      "panelLabel": "計算を共有",
+      "heading": "計算を共有",
+      "hint": "このリンクを知っている人は誰でも計算を閲覧できます。",
+      "hintCreating": "恒久的な共有リンクを作成中...",
+      "statusCreating": "共有リンクを作成中...",
+      "statusCopying": "コピー中...",
+      "statusCopied": "リンクをクリップボードにコピーしました。",
+      "statusError": "コピーに失敗しました。URLを手動でコピーしてください。",
+      "generating": "パーマリンクを生成中...",
+      "copy": "リンクをコピー",
+      "copied": "コピーしました",
+      "creating": "作成中...",
+      "copyLabel": "リンクをクリップボードにコピー",
+      "copiedLabel": "リンクをクリップボードにコピーしました",
+      "systemShare": "他の方法で共有...",
+      "systemShareLabel": "システムの共有シートで共有",
+      "expressionPrefix": "式:",
+      "shareTitle": "NextCalc Pro の計算",
+      "shareFallbackText": "NextCalc Pro のこの計算を見てください。"
+    },
+    "shortcuts": {
+      "title": "キーボードショートカット",
+      "description": "NextCalc Pro で使えるすべてのショートカットです。{key} キーで閉じます。",
+      "footer": "{key} を押すといつでもこのダイアログを開けます",
+      "openLabel": "キーボードショートカットを開く（? または Shift+/ を押す）",
+      "tipLabel": "ヒント: ? を押すとすべてのキーボードショートカットを表示します",
+      "tipText": "{key} を押すとすべてのショートカットを表示します",
+      "dismissTip": "ショートカットのヒントを閉じる",
+      "categoryCalculator": "電卓",
+      "categoryNavigation": "ナビゲーション",
+      "categoryGeneral": "全般",
+      "calcDigits": "数字と演算子を入力",
+      "calcEvaluate": "式を計算",
+      "calcClear": "クリア（Escape）",
+      "calcBackspace": "最後の文字を削除",
+      "calcOpenParen": "左括弧",
+      "calcCloseParen": "右括弧",
+      "calcPower": "べき乗",
+      "calcDecimal": "小数点",
+      "navTab": "ボタン間でフォーカスを移動",
+      "navShiftTab": "フォーカスを前に戻す",
+      "navSpace": "フォーカス中のボタンを実行",
+      "navEnter": "フォーカス中のボタンを実行（別の方法）",
+      "navEscape": "開いているパネルやダイアログを閉じる",
+      "genOpen": "このショートカット一覧を開く",
+      "genOpenAlt": "このショートカット一覧を開く（別の方法）",
+      "genPlot": "関数のプロットへ移動",
+      "genSymbolic": "記号計算へ移動",
+      "genMatrix": "行列演算へ移動",
+      "genSolver": "方程式ソルバーへ移動"
+    }
   },
   "profile": {
     "title": "プロフィール",
@@ -269,7 +324,9 @@
       "streak": "現在の連続日数",
       "worksheets": "ワークシート",
       "forumPosts": "フォーラム投稿"
-    }
+    },
+    "sections": "プロフィールのセクション",
+    "allTopics": "すべてのトピック"
   },
   "forum": {
     "title": "コミュニティ",
@@ -350,7 +407,11 @@
     "upvoteFailed": "高評価に失敗しました",
     "postFormDemoMode": "フォーラムはデモモードで動作しています。データベースに接続されていないため、投稿を保存できません。",
     "replyFailed": "返信を投稿できませんでした。もう一度お試しください。",
-    "deleteCommentFailed": "コメントを削除できませんでした。もう一度お試しください。"
+    "deleteCommentFailed": "コメントを削除できませんでした。もう一度お試しください。",
+    "postTitle": "フォーラムの投稿",
+    "postDescription": "NextCalc コミュニティフォーラムのディスカッション。",
+    "userProfileTitle": "ユーザープロフィール",
+    "userProfileDescription": "このメンバーのフォーラム投稿とアクティビティ"
   },
   "learn": {
     "title": "学習ハブ",
@@ -417,6 +478,18 @@
       "geometry": "図形、角度、空間的推論",
       "setTheory": "集合、濃度、関係",
       "logic": "命題、量化子、証明"
+    },
+    "topicNotFound": "トピックが見つかりません",
+    "topicMetaDescription": "充実した定義・定理・練習問題で{topic}を学びましょう。",
+    "bookmarkTopic": "{topic}をブックマーク",
+    "removeTopicBookmark": "{topic}のブックマークを削除",
+    "statisticsLabel": "学習ハブの統計",
+    "difficultyLevels": {
+      "beginner": "初級",
+      "intermediate": "中級",
+      "advanced": "上級",
+      "expert": "エキスパート",
+      "research": "研究レベル"
     }
   },
   "practice": {
@@ -430,7 +503,6 @@
     "questionCount": "問題数",
     "timeLimit": "制限時間",
     "timeLimitMinutes": "{count} 分",
-    "adaptiveDifficulty": "適応型難易度",
     "start": "練習を開始",
     "pause": "一時停止",
     "resume": "再開",
@@ -468,8 +540,6 @@
     "noLimit": "制限なし",
     "secondsPerQuestion": "1問あたり {count} 秒",
     "unlimited": "無制限",
-    "adaptiveDifficultyDescription": "パフォーマンスに基づいて難易度を自動調整",
-    "adaptiveDifficultyEnabled": "適応型難易度が有効",
     "sessionSummary": "セッションまとめ",
     "startPracticeSession": "練習セッションを開始",
     "noProblemsFound": "選択したフィルターに該当する問題が見つかりません。別のトピックや難易度をお試しください。",
@@ -545,12 +615,55 @@
       "notAutoGraded": "この問題は自動採点されません。解答と自分の答えを比べてください。",
       "submitFailed": "解答を確認できませんでした。もう一度お試しください。",
       "notSaved": "解答は確認されましたが、学習進捗には保存されていません。",
-      "checking": "解答を確認しています…"
+      "checking": "解答を確認しています…",
+      "hintUnavailable": "このヒントを読み込めませんでした。ヒントを使うにはサインインしてから、もう一度お試しください。",
+      "ariaLabel": "インタラクティブな問題ソルバー",
+      "time": "時間: {time}",
+      "points": "ポイント: {score} / {potential}",
+      "workAreaTitle": "作業エリア",
+      "workAreaDescription": "解答を下に入力してください。数式には LaTeX 記法を使えます。",
+      "answerPlaceholder": "ここに答えを入力...",
+      "answerAriaLabel": "解答の入力欄",
+      "correctTitle": "正解です！",
+      "correctMessage": "素晴らしい！{points, plural, other {#ポイント}}を獲得しました。",
+      "incorrectTitle": "惜しい、不正解です",
+      "incorrectMessage": "解答を見直して、もう一度試してください。行き詰まったらヒントを使ってみましょう。",
+      "checkAnswer": "答えを確認",
+      "checkAnswerAria": "答えを確認",
+      "clear": "クリア",
+      "clearAria": "解答をクリア",
+      "solutionSteps": "解答の手順",
+      "showSolution": "解答を表示",
+      "hideSolution": "解答を隠す",
+      "showSolutionAria": "解答を表示",
+      "hideSolutionAria": "解答を隠す",
+      "primaryMethod": "基本の解法",
+      "showSolutionPrompt": "「解答を表示」をクリックすると、手順ごとの解答が表示されます。",
+      "tryFirst": "まずは自分で解いてみましょう！",
+      "keyInsights": "重要なポイント",
+      "hints": "ヒント",
+      "hintsDescription": "ヒントを使うと獲得できるポイントが減ります。上手に使いましょう！",
+      "noHints": "この問題にはヒントがありません。",
+      "navigation": "ナビゲーション",
+      "previousProblem": "前の問題",
+      "nextProblem": "次の問題",
+      "relatedProblems": "関連する問題",
+      "relatedProblem": "問題 {id}",
+      "hintNumber": "ヒント {number}",
+      "hintCost": "−{cost}pt",
+      "revealHint": "ヒントを表示",
+      "revealHintAria": "ヒント {number} を表示"
     },
     "pagination": "問題のページ",
     "pageStatus": "{total} ページ中 {page} ページ目",
     "linkCopied": "リンクをクリップボードにコピーしました。",
-    "linkCopyFailed": "リンクをコピーできませんでした。アドレスバーからコピーしてください。"
+    "linkCopyFailed": "リンクをコピーできませんでした。アドレスバーからコピーしてください。",
+    "stats": {
+      "label": "ライブラリの統計",
+      "problems": "{count, plural, other {#問}}",
+      "topics": "{count, plural, other {#トピック}}",
+      "difficulties": "{count, plural, other {#段階の難易度}}"
+    }
   },
   "worksheet": {
     "title": "ワークシート",
@@ -644,7 +757,11 @@
       "overwrite": "自分の変更を残す",
       "saveCopy": "自分の変更をコピーとして保存"
     },
-    "importFailed": "このファイルをインポートできませんでした。NextCalc から JSON 形式でエクスポートしたワークシートを選んでください。"
+    "importFailed": "このファイルをインポートできませんでした。NextCalc から JSON 形式でエクスポートしたワークシートを選んでください。",
+    "loadingEditor": "ワークシートエディターを読み込み中...",
+    "collab": {
+      "you": "あなた"
+    }
   },
   "settings": {
     "title": "設定",
@@ -725,7 +842,6 @@
     "clearAllFilters": "すべてのフィルターをクリア",
     "learningTitle": "インタラクションで学ぶ",
     "learningDescription": "各アルゴリズムのビジュアライゼーションには、ステップバイステップの説明、調整可能なパラメータ、リアルタイムのフィードバックが含まれています。さまざまな入力で実験して、これらのアルゴリズムの動作に対する直感を養いましょう。すべてのビジュアライゼーションはモダンなWeb技術で構築され、完全にアクセシブルです。",
-    "skipToContent": "メインコンテンツにスキップ",
     "quantumTitle": "量子回路シミュレーション",
     "quantumDescription": "量子回路は古典的な論理回路の量子版です。量子ビットに量子ゲートを適用し、重ね合わせとエンタングルメントを活用した操作を可能にします。このシミュレーターでは量子回路を構築・可視化できます。",
     "quantumBreadcrumbCategory": "量子コンピューティング",
@@ -788,44 +904,252 @@
       "description": "A*（Aスター）は、ヒューリスティックを使用して最適な経路を効率的に見つける情報探索アルゴリズムです。ダイクストラ法の利点（最適性の保証）と貪欲最良優先探索の利点（ヒューリスティックによる高速性）を組み合わせており、ゲームやロボティクスでの経路探索に最適です。",
       "breadcrumbCategory": "グラフ理論",
       "breadcrumbCurrent": "A* 探索",
-      "pathFound": "経路が見つかりました: {moves} 手、コスト {cost}"
+      "pathFound": "経路が見つかりました: {moves} 手、コスト {cost}",
+      "tags": {
+        "0": "グラフ理論",
+        "1": "経路探索",
+        "2": "ヒューリスティック探索",
+        "3": "AI"
+      },
+      "applications": {
+        "0": "ビデオゲームの経路探索",
+        "1": "ロボットのナビゲーション",
+        "2": "パズルの解法",
+        "3": "地図アプリ",
+        "4": "AIプランニングシステム",
+        "5": "物流の最適化"
+      },
+      "viz": {
+        "subtitle": "ヒューリスティックに導かれる最適経路探索",
+        "badge": "ヒューリスティック",
+        "canvasTitle": "グリッド上の経路探索",
+        "canvasLabel": "A* 探索グリッド",
+        "instructions": "探索は開始セルからゴールへ広がります。探索済みのセルは色付けされ、ゴールに到達すると最終経路が強調表示されます。",
+        "noPath": "経路が存在しません",
+        "scenario": "シナリオ",
+        "heuristic": "ヒューリスティック関数",
+        "heuristics": {
+          "manhattan": "マンハッタン (L1)",
+          "euclidean": "ユークリッド (L2)",
+          "chebyshev": "チェビシェフ (L∞)"
+        },
+        "openSet": "オープンリスト",
+        "closedSet": "クローズドリスト",
+        "pathLength": "経路の長さ",
+        "presets": {
+          "simpleMaze": "シンプルな迷路",
+          "complexMaze": "複雑な迷路",
+          "openField": "開けたフィールド"
+        }
+      }
     },
     "dijkstra": {
       "title": "ダイクストラの最短経路アルゴリズム",
       "description": "ダイクストラのアルゴリズムは、重み付きグラフ内のノード間の最短経路を見つけます。優先度キュー付きの貪欲法アプローチを使用して効率的に経路を探索し、非負の辺の重みを持つグラフに対して最適な結果を保証します。",
       "breadcrumbCategory": "グラフ理論",
-      "breadcrumbCurrent": "ダイクストラ"
+      "breadcrumbCurrent": "ダイクストラ",
+      "tags": {
+        "0": "グラフ理論",
+        "1": "最短経路",
+        "2": "貪欲法",
+        "3": "優先度付きキュー"
+      },
+      "applications": {
+        "0": "GPSナビゲーションシステム",
+        "1": "ネットワークルーティングプロトコル",
+        "2": "ソーシャルネットワーク分析",
+        "3": "ロボットの経路計画",
+        "4": "通信ネットワーク",
+        "5": "航空路線の最適化"
+      },
+      "viz": {
+        "subtitle": "重み付きグラフで 2 つのノード間の最短経路を求めます",
+        "canvasLabel": "ダイクストラ法の重み付きグラフ",
+        "instructions": "開始ノードから終了ノードまで探索を 1 ステップずつ進めます。実行が終わったら、別のノードをクリックすると新しい開始ノードになります。",
+        "pathFound": "最短経路が見つかりました！距離: {distance, number}",
+        "noPath": "開始ノードと終了ノードの間に経路はありません",
+        "currentNode": "現在のノード",
+        "none": "なし",
+        "visitedNodes": "訪問済みノード",
+        "queueSize": "キューのサイズ",
+        "totalDistance": "総距離",
+        "shortestPath": "最短経路",
+        "presets": {
+          "simplePath": {
+            "name": "シンプルな経路",
+            "description": "学習用の基本的な 5 ノードのグラフ"
+          },
+          "cityNetwork": {
+            "name": "都市ネットワーク",
+            "description": "8 都市を結ぶグラフ"
+          },
+          "complexNetwork": {
+            "name": "複雑なネットワーク",
+            "description": "複数の経路を持つ 10 ノードのグラフ"
+          }
+        }
+      }
     },
     "graphTraversal": {
       "title": "グラフ走査：BFS vs DFS",
       "description": "グラフ走査アルゴリズムは、グラフ内のすべての頂点を体系的に訪問します。幅優先探索（BFS）はキューを使用してレベルごとに探索し、深さ優先探索（DFS）はスタックを使用して深く潜ります。どちらも多くのグラフアルゴリズムの基本であり、異なるユースケースがあります。",
       "breadcrumbCategory": "グラフ理論",
-      "breadcrumbCurrent": "BFS と DFS"
+      "breadcrumbCurrent": "BFS と DFS",
+      "tags": {
+        "0": "グラフ理論",
+        "1": "走査",
+        "2": "探索",
+        "3": "基礎"
+      },
+      "applications": {
+        "0": "ウェブクローリング",
+        "1": "SNSの友達提案",
+        "2": "迷路の解法",
+        "3": "トポロジカルソート",
+        "4": "閉路検出",
+        "5": "連結成分",
+        "6": "ガベージコレクション",
+        "7": "依存関係の解決"
+      },
+      "viz": {
+        "subtitle": "幅優先探索と深さ優先探索を比較します",
+        "bfsTitle": "幅優先探索",
+        "dfsTitle": "深さ優先探索",
+        "canvasLabel": "BFS と DFS の有向グラフ",
+        "instructions": "ノードをクリックすると、そこから探索を開始します。各ノードの下の数字は訪問順です。",
+        "complete": "探索完了！{count, plural, other {# 個のノード}}を訪問しました",
+        "algorithm": "アルゴリズム",
+        "structure": "グラフ構造",
+        "visitedNodes": "訪問済みノード",
+        "queueSize": "キューのサイズ",
+        "stackSize": "スタックのサイズ",
+        "currentLevel": "現在のレベル",
+        "order": "訪問順序",
+        "comparison": "BFS と DFS の比較",
+        "bfsName": "BFS（幅優先）",
+        "bfsSummary": "レベルごとに探索します。重みなしグラフで最短経路を見つけます。キュー（FIFO）を使います。",
+        "dfsName": "DFS（深さ優先）",
+        "dfsSummary": "まず深く進みます。メモリ効率が良く、スタック（LIFO）を使います。",
+        "presets": {
+          "binaryTree": {
+            "name": "二分木",
+            "description": "典型的な木構造"
+          },
+          "cyclicGraph": {
+            "name": "巡回グラフ",
+            "description": "閉路を含むグラフ"
+          },
+          "complexNetwork": {
+            "name": "複雑なネットワーク",
+            "description": "多階層のグラフ"
+          }
+        }
+      }
     },
     "mst": {
       "title": "最小全域木（クラスカルのアルゴリズム）",
       "description": "クラスカルのアルゴリズムは、重み付き無向グラフの最小全域木（MST）を見つけます。貪欲法アプローチを使用：辺を重みで並べ替え、サイクルを作成しない辺をMSTに追加します。効率的なサイクル検出のためにUnion-Findデータ構造を使用します。",
       "breadcrumbCategory": "グラフ理論",
-      "breadcrumbCurrent": "MST"
+      "breadcrumbCurrent": "MST",
+      "tags": {
+        "0": "グラフ理論",
+        "1": "貪欲法",
+        "2": "Union-Find",
+        "3": "全域木"
+      },
+      "applications": {
+        "0": "ネットワーク設計(ケーブルコストの最小化)",
+        "1": "NP困難問題の近似アルゴリズム",
+        "2": "クラスタ分析",
+        "3": "画像セグメンテーション",
+        "4": "分類体系の構築",
+        "5": "送電網の設計"
+      },
+      "viz": {
+        "subtitle": "すべてのノードをつなぐ最小コストの辺の集合を求めます",
+        "canvasLabel": "クラスカル法の重み付きグラフ",
+        "instructions": "辺は重みの小さい順に調べられます。強調表示された辺は木に加わり、薄く表示された辺は閉路を作るため除外されます。",
+        "complete": "最小全域木が完成しました！総重み: {weight, number}",
+        "mstEdges": "最小全域木の辺",
+        "rejectedEdges": "除外された辺",
+        "totalWeight": "総重み",
+        "sortedEdges": "辺（重み順）",
+        "presets": {
+          "simpleNetwork": {
+            "name": "シンプルなネットワーク",
+            "description": "6 ノードの重み付きグラフ"
+          },
+          "complexNetwork": {
+            "name": "複雑なネットワーク",
+            "description": "8 ノードの重み付きグラフ"
+          },
+          "denseGraph": {
+            "name": "密なグラフ",
+            "description": "7 ノードの高密度に接続されたグラフ"
+          }
+        }
+      }
     },
     "pagerank": {
       "title": "PageRank アルゴリズム",
       "description": "PageRank は Google の初期の検索エンジンを支えたアルゴリズムです。リンク構造に基づいてウェブページに重要度スコアを割り当て、ウェブをリンクが辺であるグラフとして扱います。多くの重要なページからリンクされているページはより高いスコアを受け取ります。",
       "breadcrumbCategory": "グラフ理論",
-      "breadcrumbCurrent": "PageRank"
+      "breadcrumbCurrent": "PageRank",
+      "tags": {
+        "0": "グラフ理論",
+        "1": "リンク解析",
+        "2": "固有ベクトル",
+        "3": "マルコフ連鎖"
+      },
+      "applications": {
+        "0": "ウェブ検索のランキング(Google)",
+        "1": "ソーシャルネットワーク分析",
+        "2": "引用分析",
+        "3": "レコメンデーションシステム",
+        "4": "交通流の分析",
+        "5": "タンパク質相互作用ネットワーク"
+      }
     },
     "transformers": {
       "title": "トランスフォーマーのアテンション",
       "description": "トランスフォーマーアーキテクチャは自然言語処理とシーケンスモデリングに革命をもたらしました。その中核にあるのは自己アテンションメカニズムで、各要素を処理する際にシーケンス内の異なる位置の重要度を重み付けすることができます。",
       "breadcrumbCategory": "機械学習",
-      "breadcrumbCurrent": "トランスフォーマー"
+      "breadcrumbCurrent": "トランスフォーマー",
+      "tags": {
+        "0": "アテンション",
+        "1": "ニューラルネットワーク",
+        "2": "NLP",
+        "3": "深層学習"
+      },
+      "applications": {
+        "0": "自然言語処理(GPT、BERT、T5)",
+        "1": "機械翻訳(Google翻訳)",
+        "2": "テキスト要約",
+        "3": "質問応答",
+        "4": "画像処理(Vision Transformer)",
+        "5": "タンパク質の折りたたみ(AlphaFold)"
+      }
     },
     "metaLearning": {
       "title": "メタ学習（MAML）",
       "description": "モデル非依存メタ学習（MAML）は、最小限のデータで新しいタスクに素早く適応できるようにモデルを訓練します。特定のタスクを学習する代わりに、MAMLは素早く微調整できる初期化を学習します。",
       "breadcrumbCategory": "機械学習",
       "breadcrumbCurrent": "メタ学習",
-      "outerLoopStep": "3. 外側ループ: θ = θ − β∇θ (1/N) Σ L(Tᵢ, θ'ᵢ)"
+      "outerLoopStep": "3. 外側ループ: θ = θ − β∇θ (1/N) Σ L(Tᵢ, θ'ᵢ)",
+      "tags": {
+        "0": "メタ学習",
+        "1": "少数ショット",
+        "2": "転移学習",
+        "3": "最適化"
+      },
+      "applications": {
+        "0": "少数ショット画像分類",
+        "1": "ロボットの高速適応",
+        "2": "パーソナライズされた推薦",
+        "3": "創薬",
+        "4": "言語モデルのファインチューニング",
+        "5": "適応制御システム"
+      }
     },
     "zkp": {
       "title": "ゼロ知識証明",
@@ -841,7 +1165,28 @@
       "cpuFallback": "CPU フォールバック（TypeScript）",
       "gpuMismatch": "{count, plural, other {#}} ラウンドで GPU の結果が CPU と一致しませんでした。CPU の判定を表示し、高速化率は表示しません。",
       "gpuKernelNoteTitle": "GPU カーネルの仕組み:",
-      "gpuKernelNote": "各ワークグループ呼び出しは WGSL の二乗乗算法で g^s mod p と t·y^c mod p を独立に計算し、シフト加算による mulmod ですべての中間値を 2^32 未満に保ちます。{count, plural, other {# 個}}のラウンドはすべて GPU 上で同時に実行され、CPU はそれらを順番に評価して GPU の判定をすべて再確認します。このデモでは見やすさのため 32 ビットに収まる小さな素数を使用しています。実運用のシステムでは 2048 ビット以上の演算が必要です(例: Barretenberg / Halo2)。"
+      "gpuKernelNote": "各ワークグループ呼び出しは WGSL の二乗乗算法で g^s mod p と t·y^c mod p を独立に計算し、シフト加算による mulmod ですべての中間値を 2^32 未満に保ちます。{count, plural, other {# 個}}のラウンドはすべて GPU 上で同時に実行され、CPU はそれらを順番に評価して GPU の判定をすべて再確認します。このデモでは見やすさのため 32 ビットに収まる小さな素数を使用しています。実運用のシステムでは 2048 ビット以上の演算が必要です(例: Barretenberg / Halo2)。",
+      "webgpuBackendLabel": "GPUバックエンドの説明",
+      "cpuBackendLabel": "CPUフォールバックの説明",
+      "webgpuBullet1": "WGSLコンピュートシェーダー：<code>batch_verify</code>",
+      "webgpuBullet2": "ワークグループのディスパッチごとに256ラウンド",
+      "webgpuBullet3": "WGSLでのオーバーフローを避けるため、16ビット分割による32ビットmulmod",
+      "webgpuBullet4": "WGSLによる二乗乗算法のべき乗剰余",
+      "webgpuBullet5": "<code>mapAsync</code>によるGPUストレージバッファの読み戻し",
+      "cpuBullet1": "純粋なTypeScriptのBigInt二乗乗算法",
+      "cpuBullet2": "逐次評価：1ラウンドずつ処理",
+      "cpuBullet3": "正しさは同一で、処理時間の比較に使用",
+      "cpuBullet4": "WebGPUアダプターが利用できない場合に自動で有効化",
+      "applications": {
+        "privacy": "暗号資産のプライバシー（Zcash、Monero）",
+        "authentication": "匿名認証",
+        "voting": "プライバシーを保護する投票",
+        "transactions": "機密トランザクション",
+        "identity": "本人確認",
+        "mpc": "安全なマルチパーティ計算",
+        "rollups": "zkRollupによるレイヤー2スケーリング",
+        "verifiableComputation": "検証可能な計算"
+      }
     },
     "landing": {
       "transformers": {
@@ -891,6 +1236,22 @@
       "mlAlgorithms": {
         "title": "MLアルゴリズム",
         "description": "ニューラルネットワーク、決定木、クラスタリングを含む機械学習アルゴリズムのインタラクティブビジュアライゼーション。"
+      },
+      "astar": {
+        "title": "A*探索アルゴリズム",
+        "description": "ヒューリスティックで最適経路を見つけます。A*が経路コストと推定距離のバランスを取りながら、オープン集合とクローズド集合が広がる様子を観察できます。"
+      },
+      "dijkstra": {
+        "title": "ダイクストラ法の最短経路",
+        "description": "優先度付きキューで重み付きグラフの最短経路を求めます。各緩和ステップを順に追い、距離が確定していく様子を確認できます。"
+      },
+      "graphTraversal": {
+        "title": "グラフ探索：BFSとDFS",
+        "description": "幅優先探索と深さ優先探索を並べて比較します。キューとスタックが頂点の訪問順序をどう変えるかを確認できます。"
+      },
+      "mst": {
+        "title": "最小全域木（クラスカル法）",
+        "description": "辺をソートし、Union-Findで連結成分を結合して最小全域木を構築します。閉路が棄却される様子を観察できます。"
       }
     },
     "graphView": {
@@ -920,7 +1281,133 @@
       "recompute": "ランクを再計算"
     },
     "zkpDemo": {
-      "toggleSecret": "シークレットの表示と非表示を切り替え"
+      "toggleSecret": "シークレットの表示と非表示を切り替え",
+      "soundnessDemoNote": "このデモの群はブラウザ上で総当たりできるほど小さく、不正な証明者が1ラウンドを通過する確率はここでは約 10^6 分の 1 です。",
+      "soundnessSecurityNote": "秘密がなければ、不正な証明者が1ラウンドを通過する確率はチャレンジ空間の大きさの逆数です。このデモのチャレンジは [1, 10^6] から選ばれるため約 1/10^6 です。実際のシステムは2048ビット以上の群と2^128以上のチャレンジ空間を使い、離散対数問題の困難性に基づきます。"
+    },
+    "metadata": {
+      "description": "トランスフォーマー、ゼロ知識証明、量子コンピューティング、グラフアルゴリズム、PageRank、メタ学習などのインタラクティブなアルゴリズム可視化。探索しながら学べます。",
+      "keywords": "アルゴリズム, 機械学習, 暗号, 量子コンピューティング, グラフ理論, トランスフォーマー, アテンション機構, ゼロ知識証明, 量子回路, PageRank, メタ学習, MAML, インタラクティブ可視化, 教育ツール",
+      "ogTitle": "インタラクティブなアルゴリズム可視化 | NextCalc Pro",
+      "ogDescription": "トランスフォーマー、ZKP、量子コンピューティング、グラフアルゴリズム、PageRank、メタ学習などの高度なアルゴリズムをインタラクティブな可視化で探求しましょう。"
+    },
+    "quantumTags": {
+      "0": "量子",
+      "1": "量子ビット",
+      "2": "重ね合わせ",
+      "3": "量子もつれ",
+      "4": "ゲート"
+    },
+    "quantumApplications": {
+      "0": "量子暗号(QKD)",
+      "1": "量子探索(グローバーのアルゴリズム)",
+      "2": "整数の素因数分解(ショアのアルゴリズム)",
+      "3": "量子シミュレーション",
+      "4": "量子機械学習",
+      "5": "最適化問題(QAOA)"
+    },
+    "player": {
+      "play": "再生",
+      "pause": "一時停止",
+      "speed": "速度",
+      "speedValue": "{ms} ミリ秒",
+      "progress": "進行状況",
+      "stepOf": "ステップ {current} / {total}",
+      "controls": "操作",
+      "statistics": "統計",
+      "status": "アルゴリズムの状態",
+      "graphPreset": "グラフのプリセット",
+      "interactiveVisualization": "インタラクティブな可視化"
+    },
+    "transformer": {
+      "title": "Transformer アテンション可視化",
+      "subtitle": "マルチヘッド自己アテンションの仕組みをインタラクティブな可視化で探求します",
+      "headBadge": "ヘッド {current}/{total}",
+      "sentence": {
+        "title": "カスタム文の入力",
+        "description": "文を入力するとトークン化され、アテンションの可視化が更新されます。先頭の {count, plural, other {# トークン}} が使われます。",
+        "placeholder": "例: 素早い茶色の狐がのろまな犬を飛び越える",
+        "inputLabel": "トークン化する文",
+        "applyLabel": "文をトークンとして適用",
+        "apply": "トークン化",
+        "empty": "文を入力してください。",
+        "tokensLabel": "現在のトークン"
+      },
+      "matrix": {
+        "title": "アテンション行列",
+        "play": "アニメーションを再生",
+        "pause": "アニメーションを一時停止",
+        "export": "アテンションパターンを PNG として書き出す",
+        "selectHead": "アテンションヘッド {number} を選択",
+        "head": "ヘッド {number}",
+        "flowBadge": "アテンションフロー — ヘッド {number}",
+        "flowFrom": "「{token}」からのフローを表示中",
+        "heatmapLabel": "アテンションスコアのヒートマップ",
+        "cornerLabel": "クエリトークン / キートークン",
+        "cellLabel": "「{from}」から「{to}」へのアテンション: {score}",
+        "low": "低",
+        "high": "高",
+        "scaleLabel": "アテンション強度のカラースケール（低から高）",
+        "hover": "<strong>アテンションフロー:</strong> <flow>「{from}」→「{to}」</flow> スコア <code>{score}</code>"
+      },
+      "config": {
+        "title": "設定",
+        "heads": "ヘッド数",
+        "headsLabel": "アテンションヘッドの数",
+        "dModel": "モデル次元 (d_model)",
+        "dModelLabel": "モデル次元",
+        "sequenceLength": "シーケンス長",
+        "sequenceLengthLabel": "シーケンス長",
+        "showHeatmap": "ヒートマップの色を表示",
+        "heatmapToggleLabel": "ヒートマップ表示を切り替える",
+        "reset": "初期設定に戻す"
+      },
+      "tokens": {
+        "title": "トークンを編集",
+        "description": "個々のトークンを編集するか、上の文入力を使用します。",
+        "tokenLabel": "トークン {number}",
+        "apply": "トークンの編集を適用"
+      },
+      "explain": {
+        "title": "自己アテンションの仕組み",
+        "tabs": {
+          "overview": "概要",
+          "math": "数学",
+          "multihead": "マルチヘッド",
+          "tips": "ヒント"
+        },
+        "overview": {
+          "intro": "<strong>自己アテンション</strong>により、系列内の各トークンが他のすべてのトークンに注目し、文脈上の関係を学習できます。",
+          "embeddings": "トークン埋め込みは、各トークンのシード付きハッシュと正弦波の位置から作られます。射影行列 W_Q と W_K は学習されていない固定の乱数重みなので、パターンは学習済みモデルが得たものではなく、アテンションの計算方法を示します。[PAD] トークンはマスクされ、アテンションを受けません。",
+          "reading": "行列の各セルは、トークン（行）がトークン（列）にどれだけ注目するかを示します。値が大きいほど（鮮やかな紫/ローズ）アテンションが強いことを表します。",
+          "diagonal": "対角のセルは自己アテンション（トークン自身への注目）を示します",
+          "offDiagonal": "対角以外のセルは、異なるトークン間のクロスアテンションを示します",
+          "rowSum": "各行の合計は 1.0 になります（softmax 正規化）"
+        },
+        "math": {
+          "title": "スケーリング付きドット積アテンション:",
+          "query": "Q = クエリ（探しているもの）",
+          "key": "K = キー（見ている対象）",
+          "value": "V = バリュー（取り出す内容）",
+          "dk": "d_k = キーベクトルの次元（勾配の飽和を防ぎます）"
+        },
+        "multihead": {
+          "intro": "<strong>マルチヘッドアテンション</strong>は複数のアテンション機構を並列に実行し、モデルが異なる側面に同時に注目できるようにします。",
+          "patterns": "各ヘッドは異なるアテンションパターンを学習します",
+          "headDim": "ヘッド次元: d_k = d_model / num_heads（現在 {dk}）",
+          "concat": "出力は連結され、線形変換されます",
+          "diverse": "ヘッドが多いほど、アテンションパターンは多様になります"
+        },
+        "tips": {
+          "title": "次の実験を試してみましょう:",
+          "sentence": "上に文を入力して「トークン化」をクリックすると、自分の言葉を使えます",
+          "heads": "ヘッド数を増やして、アテンションパターンが多様化する様子を確認しましょう",
+          "hover": "セルにホバーまたはフォーカス（矢印キーで移動）すると、正確なアテンションスコアとフローの弧が表示されます",
+          "animate": "アニメーションを使うと、すべてのヘッドをすばやく比較できます",
+          "export": "パターンを PNG に書き出して、オフラインで分析できます",
+          "keyboard": "<strong>キーボードショートカット:</strong> 文の入力欄で Enter キーを押すとトークン化されます。ヒートマップのセルにホバーまたはフォーカスすると、そのクエリのアテンションの弧がフロー図で強調表示されます。"
+        }
+      }
     }
   },
   "symbolic": {
@@ -946,7 +1433,11 @@
     "taylorSubtitle": "多項式近似が超越関数に項ごとに収束する様子を観察できます。インタラクティブな操作とアニメーションプロットでテイラー級数とマクローリン級数を探索しましょう。",
     "taylorFormula": "テイラー級数の公式",
     "taylorFormulaDesc": "点 a の周りの関数 f(x) のテイラー級数は次のように定義されます：",
-    "maclaurinNote": "a = 0 の場合、これはマクローリン級数と呼ばれます。項を追加するにつれて近似は改善され、級数は関数の収束半径 R 内で収束します。"
+    "maclaurinNote": "a = 0 の場合、これはマクローリン級数と呼ばれます。項を追加するにつれて近似は改善され、級数は関数の収束半径 R 内で収束します。",
+    "pillDiff": "記号微分",
+    "pillIntegration": "積分",
+    "pillSolver": "方程式ソルバー",
+    "featureEquationSolving": "方程式の解法"
   },
   "units": {
     "title": "単位変換",
@@ -1011,6 +1502,22 @@
       "highPrecisionDesc": "最大10桁の有効数字でSI準拠の変換",
       "accessible": "アクセシブル",
       "accessibleDesc": "完全なキーボードナビゲーションとスクリーンリーダー対応（WCAG 2.2 AAA）"
+    },
+    "examples": {
+      "kmMiles": "1 キロメートル = 0.621 371 マイル = 3 280.84 フィート",
+      "inchCm": "1 インチ = 2.54 cm（厳密値）",
+      "kgPounds": "1 キログラム = 2.204 62 ポンド",
+      "stonePounds": "1 ストーン = 14 ポンド = 6.350 29 kg",
+      "celsius": "0 °C = 32 °F = 273.15 K",
+      "gallonLiters": "1 米ガロン = 3.785 41 リットル",
+      "hectare": "1 ヘクタール = 10 000 m² = 2.471 エーカー",
+      "knot": "1 ノット = 1.852 km/h = 1 海里/時",
+      "year": "1 年 ≈ 365.2425 日 = 31 556 952 秒",
+      "gib": "1 GiB = 1 073 741 824 バイト ≠ 1 GB（1 000 000 000 バイト）",
+      "atm": "1 atm = 101 325 Pa = 14.696 psi = 760 mmHg",
+      "kcal": "1 kcal = 4 184 J（食品の「カロリー」）",
+      "lbf": "1 lbf = 4.448 22 N",
+      "radian": "1 ラジアン = 180/π ≈ 57.296°"
     }
   },
   "stats": {
@@ -1053,7 +1560,76 @@
       "regression": "回帰分析",
       "boxPlot": "箱ひげ図",
       "predictions": "予測"
-    }
+    },
+    "copyFailed": "クリップボードにコピーできませんでした",
+    "moduleLoadFailed": "統計モジュールを読み込めませんでした",
+    "calculationFailed": "このデータの統計を計算できませんでした",
+    "loading": "統計モジュールを読み込み中…",
+    "panelDescription": "データの記述統計と回帰分析",
+    "dismissError": "エラーを閉じる",
+    "valuesCount": "{count}個の値",
+    "tabManual": "手動入力",
+    "tabPaste": "データを貼り付け",
+    "manualPlaceholder": "カンマまたはスペース区切りで値を入力: 1, 2, 3, 4, 5",
+    "manualAria": "データの手動入力",
+    "pastePlaceholder": "データを貼り付け（1行に1つ、またはタブ・カンマ・セミコロン区切り）",
+    "pasteAria": "貼り付けによるデータ入力",
+    "processing": "処理中…",
+    "calculateStatistics": "統計を計算",
+    "exampleNormal": "正規分布",
+    "exampleBimodal": "二峰性",
+    "clear": "クリア",
+    "sampleStatistics": "標本統計",
+    "groupCentral": "中心傾向",
+    "groupSpread": "ばらつきと散布",
+    "groupQuartiles": "範囲と四分位数",
+    "modeNone": "なし",
+    "stdDevKind": "標準偏差（{kind, select, sample {標本} other {母集団}}）",
+    "varianceKind": "分散（{kind, select, sample {標本} other {母集団}}）",
+    "copyStat": "{label}をコピー",
+    "copyAll": "すべての統計をコピー",
+    "boxPlotVisualization": "箱ひげ図の可視化",
+    "boxPlotCaption": "分布の四分位数、中央値、データ範囲を表示します",
+    "boxPlotLabel": "箱ひげ図：最小 {min}、Q1 {q1}、中央値 {median}、Q3 {q3}、最大 {max}",
+    "regressionAnalysis": "回帰分析",
+    "xValues": "X値",
+    "independent": "（独立変数）",
+    "yValues": "Y値",
+    "dependent": "（従属変数）",
+    "xAria": "X値の入力",
+    "yAria": "Y値の入力",
+    "regressionType": "回帰の種類",
+    "regressionTypeAria": "回帰の種類を選択",
+    "degree": "次数",
+    "degreeAria": "多項式の次数を選択",
+    "calculateRegression": "回帰を計算",
+    "linearExample": "線形の例",
+    "regressionResults": "回帰結果",
+    "coefficients": "係数",
+    "slope": "傾き",
+    "intercept": "切片",
+    "correlationLabel": "相関 (r)",
+    "predictionTool": "予測ツール",
+    "predictionPlaceholder": "Yを予測するX値を入力",
+    "predictionAria": "予測用のX値の入力",
+    "predictY": "Yを予測",
+    "predictedY": "Y の予測値",
+    "predictedYLabel": "Yの予測値：{value}",
+    "r2Label": "決定係数 {value}、品質：{quality}",
+    "qualityExcellent": "非常に良い",
+    "qualityGood": "良い",
+    "qualityModerate": "中程度",
+    "qualityPoor": "低い",
+    "invalidNumbers": "無効なデータ：有効な数値を入力してください",
+    "invalidData": "無効なデータ：{details}",
+    "rejectedValues": "{count}個の値を数値として読み取れませんでした（{shown}）",
+    "enterXY": "有効なXとYのデータを入力してください",
+    "lengthMismatch": "データの長さが一致しません：Xは{x}個、Yは{y}個の値です",
+    "seriesLengthMismatch": "XとYのデータは同じ長さでなければなりません",
+    "invalidPrediction": "予測の入力が無効です",
+    "noRegression": "この予測の回帰を計算できません",
+    "regressionError": "回帰エラー：{details}",
+    "predictionError": "予測エラー：{details}"
   },
   "difficulty": {
     "beginner": "Beginner",
@@ -1128,6 +1704,10 @@
         "title": "Special Matrices",
         "description": "Create identity, zero, ones, and random matrices."
       }
+    },
+    "exampleLabels": {
+      "multiplication": "行列の積",
+      "inverse": "逆行列"
     }
   },
   "solver": {
@@ -1435,6 +2015,61 @@
       "finalAnswer": "答え",
       "evaluation": "評価",
       "limit": "極限"
+    },
+    "page": {
+      "subtitle": "方程式を自動で解き、解法を段階的に示します",
+      "typesHeading": "対応する方程式の種類",
+      "examplesHeading": "方程式の例",
+      "tipsHeading": "ヒント",
+      "badges": {
+        "linearQuadratic": "一次・二次方程式",
+        "newtonRaphson": "ニュートン・ラフソン法",
+        "complexRoots": "複素数解",
+        "stepByStep": "ステップごと"
+      },
+      "cards": {
+        "linear": {
+          "title": "一次方程式",
+          "description": "1変数の一次方程式を解きます。一次の形を自動で検出して解きます。"
+        },
+        "quadratic": {
+          "title": "二次方程式",
+          "description": "二次方程式の解の公式を使います。実数解と複素数解を自動で扱います。"
+        },
+        "transcendental": {
+          "title": "超越方程式",
+          "description": "三角関数・指数関数・対数関数を含む方程式にニュートン・ラフソン法を使います。"
+        },
+        "complex": {
+          "title": "複素数解",
+          "description": "実数解が存在しない場合は複素数を自動で扱い、a+bi の形で表示します。"
+        }
+      },
+      "examples": {
+        "linear": "一次",
+        "quadratic": "二次",
+        "complex": "複素数",
+        "transcendental": "超越",
+        "transcendentalSolution": "x ≈ 0.5236（{method}）"
+      },
+      "tips": {
+        "format": {
+          "title": "形式",
+          "body": "方程式は「式 = 値」の形で入力します（例：x^2 + 2*x = 3）"
+        },
+        "variable": {
+          "title": "変数",
+          "body": "既定の変数は「x」ですが、他の変数も指定できます"
+        },
+        "complex": {
+          "title": "複素数",
+          "body": "虚部を持つ解は a+bi の形で表示されます"
+        },
+        "precision": {
+          "title": "精度",
+          "body": "数値解法は収束のために 10 回反復します"
+        }
+      }
     }
   },
   "complex": {
@@ -1468,6 +2103,55 @@
       "argand": "アルガン図",
       "latex": "LaTeX レンダリング",
       "history": "演算履歴"
+    },
+    "ops": {
+      "add": "加算: z₁ + z₂",
+      "sub": "減算: z₁ − z₂",
+      "mul": "乗算: z₁ × z₂",
+      "div": "除算: z₁ ÷ z₂",
+      "pow": "べき乗: z₁ ^ z₂ (一般の複素数べき乗)"
+    },
+    "unary": {
+      "conjNeg": "共役 z̄、符号反転 −z",
+      "modArg": "絶対値 |z|、偏角 arg(z)",
+      "sqrt": "平方根 √z (主枝)",
+      "expLn": "指数関数 e^z、自然対数 ln(z)",
+      "trig": "三角関数 sin(z)、cos(z)"
+    },
+    "forms": {
+      "rect": "直交形式: a + bi",
+      "polar": "極形式: r ∠ θ°",
+      "exp": "指数形式: r · e^(iθ)",
+      "auto": "すべての形式間の自動変換",
+      "katex": "KaTeX で描画された LaTeX 出力"
+    },
+    "argand": {
+      "svg": "複素平面の SVG 可視化",
+      "vectors": "原点から各数へのベクトル",
+      "projections": "実軸と虚軸への射影線",
+      "autoscale": "すべての点に合わせた自動スケーリング",
+      "colors": "オペランドと結果を色分け"
+    },
+    "example": {
+      "mul": "乗算",
+      "div": "除算",
+      "euler": "オイラーの等式",
+      "eulerDetail": "数学で最も美しい等式",
+      "sqrt": "−1 の平方根",
+      "eulerExpr": "0+πi に exp を適用した e^(iπ)",
+      "sqrtDetail": "極形式: 1 ∠ 90°"
+    },
+    "tip": {
+      "inputTitle": "入力形式",
+      "input": "直交形式の数は {a}、{b}、{c} のように入力します",
+      "polarTitle": "極形式での入力",
+      "polar": "r∠θ モードに切り替え、大きさと角度（度）を入力します",
+      "modeTitle": "モードの切り替え",
+      "mode": "a+bi または r∠θ をクリックしてモードを切り替えます。値は自動的に変換されます",
+      "powerTitle": "べき乗",
+      "power": "整数べきにはド・モアブルの定理を、分数・複素数べきには一般式 e^(z₂ ln z₁) を使います",
+      "resultsTitle": "結果",
+      "results": "各形式のコピーアイコンをクリックすると、値がプレーンテキストでクリップボードにコピーされます"
     }
   },
   "plots": {
@@ -1584,6 +2268,17 @@
         "droppedRows": "欠損値または数値でない値を含む {count} 行を無視しました",
         "boundHit": "パラメータ {name} が境界に達しました",
         "zeroVariance": "従属変数の列が一定のため、R² は意味を持ちません"
+      },
+      "errors": {
+        "noTilde": "従属変数の列と数式の間に「~」が必要です",
+        "multipleTildes": "モデルには「~」をちょうど1つ含める必要があります",
+        "invalidDependent": "「~」の左辺はデータ列のいずれかでなければなりません",
+        "parseError": "数式を解析できませんでした",
+        "noParameters": "フィッティングする自由パラメータがありません。すべての記号がデータ列です",
+        "reservedNameCollision": "列名が組み込み定数（e、pi、tau、phi）と衝突しています。列名を変更してください",
+        "notDifferentiable": "モデルをパラメータで微分できません",
+        "duplicateColumns": "列名は重複できません。フィッティングの前に重複する列名を変更してください",
+        "details": "技術的な詳細"
       }
     },
     "relation": {
@@ -1619,7 +2314,241 @@
     "surfaceEditor": {
       "unknownVariables": "不明な変数: {names}。x と y のみを使用してください。",
       "parseError": "無効な方程式: {detail}",
-      "available": "使用可能: x, y, sin, cos, tan, sqrt, exp, log, ln, abs, ^（累乗）, pi, e"
+      "available": "使用可能: x, y, sin, cos, tan, sqrt, exp, log, ln, abs, ^（累乗）, pi, e",
+      "title": "3Dサーフェスエディタ",
+      "subtitle": "3Dサーフェスを作成・カスタマイズ",
+      "presetShapes": "プリセット形状",
+      "selectPreset": "プリセットを選択",
+      "presets": {
+        "sphere": {
+          "name": "球面",
+          "description": "完全な3D球"
+        },
+        "sinc": {
+          "name": "sinc関数",
+          "description": "古典的な sinc(r) = sin(r)/r"
+        },
+        "ripple": {
+          "name": "波紋",
+          "description": "同心円状の波模様"
+        },
+        "saddle": {
+          "name": "双曲放物面",
+          "description": "鞍型曲面 z = x² − y²"
+        },
+        "egg": {
+          "name": "エッグカートン",
+          "description": "山と谷が周期的に並ぶ曲面"
+        },
+        "monkey": {
+          "name": "モンキーサドル",
+          "description": "z = x³ − 3xy²"
+        },
+        "peaks": {
+          "name": "peaks関数",
+          "description": "Matlab風のpeaks曲面"
+        },
+        "gaussian": {
+          "name": "ガウス曲面",
+          "description": "2次元ガウス分布"
+        },
+        "torus": {
+          "name": "トーラス",
+          "description": "ドーナツ形の曲面"
+        },
+        "helix": {
+          "name": "らせん面",
+          "description": "らせん状のスロープ曲面"
+        }
+      },
+      "customEquation": "カスタム式 z = f(x, y)",
+      "use": "使用",
+      "resolution": "解像度",
+      "resolutionHint": "高いほど滑らかですが、処理が遅くなります",
+      "extremeTitle": "極端に高い解像度 ({grid}):",
+      "extremeBody": "{vertices} 個の頂点が生成されます。パフォーマンスが大きく低下する可能性があります。スムーズな操作には解像度 300 以下を推奨します。",
+      "highTitle": "高解像度 ({grid}):",
+      "highBody": "{vertices} 個の頂点を生成します。低速なデバイスではパフォーマンスに影響する場合があります。",
+      "colorMap": "カラーマップ",
+      "colorMaps": {
+        "viridis": "Viridis",
+        "plasma": "Plasma",
+        "turbo": "Turbo",
+        "inferno": "Inferno",
+        "cividis": "Cividis",
+        "magma": "Magma",
+        "rainbow": "レインボー",
+        "coolwarm": "寒色-暖色",
+        "spectral": "スペクトル"
+      },
+      "wireframe": "ワイヤーフレームモード",
+      "on": "オン",
+      "off": "オフ",
+      "hdrLighting": "HDR照明",
+      "hdrHint": "プロシージャル環境マップ",
+      "spaceTheme": "宇宙テーマ",
+      "spaceThemes": {
+        "neutron-star-collision": "中性子星の衝突",
+        "black-hole-merger": "ブラックホールの合体",
+        "great-attractor": "グレートアトラクター",
+        "dipole-repeller": "ダイポールリペラー",
+        "shapley-attractor": "シャプレー・アトラクター"
+      },
+      "cubemapResolution": "キューブマップ解像度: {size}px",
+      "cubemapVeryHigh": "VRAM使用量が非常に多く、生成に1〜2秒かかる場合があります",
+      "cubemapHigh": "高品質、VRAM使用量は中程度",
+      "cubemapBalanced": "品質とパフォーマンスのバランス",
+      "ssaoHint": "アンビエントオクルージョンによる奥行き表現",
+      "visualization": "3D可視化",
+      "visualizationHint": "ドラッグで回転、スクロールでズーム、右ドラッグで移動",
+      "customSurface": "カスタムサーフェス"
+    },
+    "plot2d": {
+      "canvasLabel": "2D 数学グラフ",
+      "errorTitle": "描画エラー",
+      "initFailed": "レンダラーを起動できませんでした。",
+      "renderFailed": "グラフを描画できませんでした。",
+      "initializing": "レンダラーを起動しています…"
+    },
+    "polarOverlay": {
+      "title": "極座標 (r, θ)"
+    },
+    "analysisPanel": {
+      "title": "解析: 切片と臨界点",
+      "noPoints": "(表示範囲内に点がありません)",
+      "panelLabel": "関数解析パネル",
+      "functionLabel": "{label} の解析",
+      "xIntercepts": "X切片",
+      "yIntercept": "Y切片",
+      "localMaxima": "極大値",
+      "localMinima": "極小値",
+      "inflections": "変曲点",
+      "verticalAsymptotes": "垂直漸近線",
+      "noneInViewport": "表示範囲内になし",
+      "noneDetected": "検出されませんでした",
+      "zeroNotInViewport": "x=0 は表示範囲外です",
+      "undefinedAtZero": "x=0 では定義されません",
+      "intersectionsLabel": "交点",
+      "intersections": "交点",
+      "noIntersections": "表示範囲内に交点はありません",
+      "note": "値は数値計算によるものです。精度は関数の滑らかさと表示のズーム倍率に依存します。"
+    },
+    "polarAnalysis": {
+      "panelLabel": "極座標解析パネル",
+      "title": "極座標解析",
+      "curveTypeLabel": "曲線の種類",
+      "curveType": {
+        "circle": "円",
+        "spiral": "螺旋",
+        "lemniscate": "レムニスケート",
+        "rose": "バラ曲線 (花びら {count} 枚)",
+        "cardioid": "カージオイド",
+        "limaconInnerLoop": "リマソン (内側にループあり)",
+        "limaconDimpled": "リマソン (くぼみあり)",
+        "limaconConvex": "リマソン (凸形)",
+        "roseLike": "バラ曲線状 (ローブ {count} 個)",
+        "twoLobed": "二葉曲線",
+        "polar": "極座標曲線"
+      },
+      "symmetry": "対称性",
+      "symmetryXAxis": "x軸",
+      "symmetryYAxis": "y軸",
+      "symmetryOrigin": "原点",
+      "petalsLabel": "花びら / ループ",
+      "notAvailable": "該当なし",
+      "maxRadius": "最大半径",
+      "sweptArea": "掃過面積",
+      "note": "値は [0, 2pi] 上で数値計算されています。面積は台形則による A = (1/2) 積分(r^2 dtheta) で、曲線を一周分たどる区間で求めます (r(theta + pi) = -r(theta) を満たす曲線、たとえば n が奇数のバラ曲線では [0, pi])。重なり合うループは通過ごとに数えます。"
+    },
+    "functionPanel": {
+      "title": "関数",
+      "addButton": "関数を追加",
+      "labelField": "ラベル",
+      "labelPlaceholder": "関数のラベル",
+      "expressionField": "式",
+      "placeholderCartesian": "例: sin(x) または x^2",
+      "placeholderPolar": "例: 2 + sin(5*theta)",
+      "placeholderParametric": "関数 x(t) と y(t)",
+      "colorLabel": "{label} の色",
+      "removeLabel": "{label} を削除",
+      "valid": "有効",
+      "errorEmpty": "式を空にすることはできません",
+      "errorSyntax": "構文が正しくありません",
+      "errorExpectedX": "変数「x」が必要です",
+      "errorExpectedTheta": "変数「theta」または「θ」が必要です",
+      "errorEvaluation": "評価エラー",
+      "errorValidation": "検証に失敗しました",
+      "emptyTitle": "関数はまだ追加されていません",
+      "emptyHint": "「関数を追加」をクリックして開始します",
+      "helperFunctions": "対応する関数: sin、cos、tan、exp、log、sqrt、abs など",
+      "helperOperators": "標準の演算子を使用: +、-、*、/、^(べき乗)",
+      "helperConstants": "定数: pi (π)、e、tau (τ)"
+    },
+    "exportMenu": {
+      "label": "プロットをエクスポート",
+      "trigger": "エクスポート",
+      "heading": "形式を選択",
+      "png": "PNG画像",
+      "pngLoading": "(読み込み中)",
+      "resolution": "解像度",
+      "standard": "標準",
+      "retina": "Retina",
+      "highRes": "高解像度(印刷用)",
+      "svg": "SVGベクター",
+      "csv": "CSVデータ点",
+      "errorPng": "PNGのエクスポートに失敗しました",
+      "errorSvg": "SVGのエクスポートに失敗しました",
+      "errorCsv": "CSVのエクスポートに失敗しました",
+      "errorNoData": "エクスポートするデータ点がありません"
+    },
+    "plot3d": {
+      "ariaLabel": "3D数学グラフ",
+      "errorTitle": "レンダリングエラー",
+      "initFailed": "3Dレンダラーを初期化できませんでした。",
+      "renderFailed": "3Dグラフを描画できませんでした。",
+      "loading": "3Dレンダラーを読み込み中...",
+      "controlsHint": "ドラッグで回転 | スクロールでズーム | 右ドラッグで移動"
+    },
+    "container": {
+      "loadingAria": "グラフの可視化を読み込み中",
+      "rendering": "可視化を描画中...",
+      "preparing": "GPUアクセラレーション対応のグラフを準備中",
+      "errorTitle": "可視化エラー",
+      "unexpectedError": "グラフの描画中に予期しないエラーが発生しました",
+      "retry": "再試行",
+      "help": "問題が続く場合は、ページを再読み込みするか入力値を確認してください"
+    },
+    "annotations": {
+      "toolbarLabel": "注釈ツール",
+      "addLabel": "ラベルを追加",
+      "addLabelTitle": "テキストラベルを追加（クリックして配置）",
+      "setStart": "始点を設定...",
+      "setEnd": "終点を設定...",
+      "addArrow": "矢印を追加",
+      "addArrowTitle": "矢印注釈を追加（始点、次に終点をクリック）",
+      "clearAll": "すべて消去",
+      "clearAllTitle": "すべての注釈を削除",
+      "count": "{count, plural, other {#件の注釈}}",
+      "hintLabel": "グラフ上の任意の位置をクリックしてテキストラベルを配置します。",
+      "hintArrowTail": "クリックして矢印の始点を設定します。",
+      "hintArrowHead": "クリックして矢印の終点を設定します。",
+      "escToCancel": "Escでキャンセル",
+      "deleteAnnotation": "注釈を削除: {label}",
+      "arrowAnnotation": "矢印注釈",
+      "arrowAnnotationText": "矢印注釈: {text}",
+      "arrowFallback": "矢印",
+      "textAnnotation": "({x}, {y}) のテキスト注釈: {text}"
+    },
+    "heatmap": {
+      "ariaLabel": "偏微分方程式シミュレーションのヒートマップ",
+      "fps": "{fps} FPS",
+      "fpsCompute": "{fps} FPS · WebGPU コンピュート",
+      "gridPosition": "グリッド位置",
+      "value": "値:",
+      "lowFps": "フレームレートが低下しています。グリッドサイズを小さくしてください"
+    },
+    "pde": {
+      "scene3dAriaLabel": "偏微分方程式の解のインタラクティブな3D可視化"
     }
   },
   "chaos": {
@@ -1777,6 +2706,48 @@
         "panHint": "ドラッグで移動",
         "draw": "描画 {ms}ms"
       }
+    },
+    "loading3d": "3D レンダラーを読み込んでいます...",
+    "logisticRenderer": {
+      "title": "ロジスティック写像 — 時系列",
+      "axisIteration": "反復 (n)",
+      "zoomBadge": "{zoom}倍ズーム",
+      "ariaLabel": "ロジスティック写像の時系列({count} 個のデータ点)",
+      "zoomControls": "ズーム操作",
+      "zoomIn": "拡大",
+      "zoomOut": "縮小",
+      "zoomLevel": "ズーム {zoom}倍",
+      "zoomShort": "{zoom}倍",
+      "tooltipIndex": "n = {index}",
+      "tooltipValue": "x = {value}",
+      "reset": "リセット",
+      "resetLabel": "表示をリセット",
+      "points": "<num>{count}</num> 点",
+      "zoomHint": "スクロール/ピンチでズーム",
+      "panHint": "ドラッグで移動",
+      "rendering": "描画中…"
+    },
+    "lorenzRenderer": {
+      "canvasLabel": "{count, plural, other {# 点}}のインタラクティブな 3D ローレンツアトラクター",
+      "initFailed": "3D ビューを開始できませんでした。WebGPU と WebGL 2 は利用できないか、初期化に失敗しました。",
+      "zoomControls": "ズーム操作",
+      "zoomIn": "拡大",
+      "zoomOut": "縮小",
+      "zoomCurrent": "現在のズーム: {percent}",
+      "cage": "枠",
+      "cageToggle": "バウンディングケージの表示を切り替え",
+      "cageShow": "バウンディングケージを表示",
+      "space": "宇宙",
+      "spaceToggle": "宇宙背景の切り替え",
+      "spaceShow": "宇宙背景を表示",
+      "particles": "パーティクル",
+      "particlesToggle": "GPU パーティクルクラウドの切り替え",
+      "particlesShow": "GPU パーティクルを表示",
+      "particleCount": "パーティクル数",
+      "stats": "WebGPU/WebGL2 · HDR Bloom · {count, plural, other {# 点}}",
+      "pipeline": "ACESFilmic · TSL Bloom",
+      "hintInteracting": "ドラッグで回転 · スクロール/ピンチでズーム · 右ドラッグで移動",
+      "hintIdle": "ドラッグで回転 · スクロールでズーム"
     }
   },
   "fourier": {
@@ -1830,7 +2801,31 @@
     "frequencyResolution": "周波数分解能",
     "frequencyResolutionAbout": "周波数分解能はサンプリングレートをサンプル数で割ったものです。サンプル数が多いほど分解能は向上しますが、計算時間が増加します。",
     "nyquistTheorem": "ナイキストの定理",
-    "nyquistTheoremAbout": "信号を正確に再構成するには、サンプリングレートは信号に含まれる最高周波数の少なくとも2倍でなければなりません（ナイキスト周波数）。"
+    "nyquistTheoremAbout": "信号を正確に再構成するには、サンプリングレートは信号に含まれる最高周波数の少なくとも2倍でなければなりません（ナイキスト周波数）。",
+    "fpsRendering": "60fps 描画",
+    "frequencyN": "周波数 {n}",
+    "signalMeta": "{count, plural, other {# サンプル}} @ {rate} Hz • 長さ: {ms} ms",
+    "spectrumMeta": "{bins, plural, other {# 周波数ビン}} • 分解能: {width} Hz/ビン",
+    "spectrumRenderer": {
+      "bandBass": "低音",
+      "bandMid": "中音",
+      "bandTreble": "高音",
+      "axisFrequency": "周波数 (Hz)",
+      "axisPhase": "位相 (rad)",
+      "kiloTick": "{value}k",
+      "badge": "{bins} ビン • {ms} ms • {fps} fps",
+      "ariaLabel": "周波数スペクトル({count} 個の周波数ビン)",
+      "hertz": "{value} Hz",
+      "kilohertz": "{value} kHz",
+      "tooltipMagnitude": "振幅: {value}",
+      "tooltipPhase": "位相: {value} rad",
+      "reset": "表示をリセット",
+      "resetLabel": "ズームと移動を既定の表示に戻す",
+      "peak": "ピーク: {value}",
+      "energy": "エネルギー: {value}",
+      "zoomHint": "スクロールでズーム",
+      "panHint": "ドラッグで移動"
+    }
   },
   "gameTheory": {
     "title": "ゲーム理論",
@@ -1907,7 +2902,102 @@
       "strategyC": "戦略 C"
     },
     "mixedEquilibrium": "混合戦略均衡",
-    "expectedPayoff": "期待利得: {value}"
+    "expectedPayoff": "期待利得: {value}",
+    "cellAria": "{row} 行 {col} 列のセル",
+    "cellAriaNash": "{row} 行 {col} 列のセル、ナッシュ均衡",
+    "payoffInputAria": "プレイヤー{player}の利得、{row} 行 {col} 列",
+    "payoffMatrixAria": "利得行列",
+    "player1Short": "P1",
+    "player2Short": "P2",
+    "playerRowAria": "プレイヤー1：{label}",
+    "playerColumnAria": "プレイヤー2：{label}",
+    "rowFallback": "{index} 行",
+    "columnFallback": "{index} 列",
+    "strategyFallback": "戦略 {index}",
+    "matrixHint": "各セルにプレイヤー1／プレイヤー2の利得を表示します",
+    "highlightedHint": "— 強調表示されたセルはナッシュ均衡です",
+    "presetInfo": {
+      "prisoners-dilemma": {
+        "label": "囚人のジレンマ",
+        "description": "相互協力が最適でも、各プレイヤーは裏切りたくなる"
+      },
+      "battle-of-sexes": {
+        "label": "男女の戦い",
+        "description": "二人は協調したいが、どの均衡にするかで意見が分かれる"
+      },
+      "chicken-game": {
+        "label": "チキンゲーム",
+        "description": "相互の破滅を避けるため譲ることが合理的になる反協調ゲーム"
+      },
+      "stag-hunt": {
+        "label": "鹿狩りゲーム",
+        "description": "利得支配的均衡とリスク支配的均衡を持つ協調ゲーム"
+      },
+      "matching-pennies": {
+        "label": "マッチングペニー",
+        "description": "純粋戦略のナッシュ均衡を持たない純粋なゼロ和ゲーム"
+      },
+      "hawk-dove": {
+        "label": "タカ・ハト",
+        "description": "攻撃的な戦略と受動的な戦略の対立をモデル化する進化ゲーム"
+      },
+      "coordination": {
+        "label": "純粋協調",
+        "description": "両者が同じ戦略を選んだときだけ利益が得られる"
+      },
+      "deadlock": {
+        "label": "デッドロック",
+        "description": "相互裏切りが両者にとって支配的な均衡となる"
+      },
+      "hero-game": {
+        "label": "ヒーローゲーム",
+        "description": "一方が犠牲を買って出て、もう一方はただ乗りする"
+      },
+      "assurance-game": {
+        "label": "安心ゲーム",
+        "description": "協力は利得面で優位だが、相手も協力する場合にのみ合理的"
+      },
+      "rock-paper-scissors": {
+        "label": "じゃんけん",
+        "description": "純粋戦略の均衡を持たない古典的な循環型ゼロ和ゲーム"
+      },
+      "extended-matching-pennies": {
+        "label": "拡張マッチングペニー",
+        "description": "マッチングペニーを一般化した3戦略のゼロ和ゲーム"
+      },
+      "three-strategy-coordination": {
+        "label": "3戦略の協調",
+        "description": "3つの技術から選び、足並みが揃うと利得が最大になる"
+      },
+      "voting-game": {
+        "label": "投票ゲーム",
+        "description": "候補者は3人。有権者は誠実な投票と戦略的投票の間で選ぶ"
+      },
+      "market-entry": {
+        "label": "市場参入",
+        "description": "企業は大・中・小のどの規模で市場に参入するかを決める"
+      },
+      "traffic-light": {
+        "label": "信号機",
+        "description": "ドライバーが速度を選ぶ。交差点での協調が衝突を防ぐ"
+      },
+      "resource-allocation": {
+        "label": "リソース配分",
+        "description": "波及効果のある3つのプロジェクトに労力を配分する"
+      },
+      "auction": {
+        "label": "第一価格オークション",
+        "description": "入札者は低・中・高の入札額を選び、勝者は自分の入札額を支払う"
+      },
+      "signaling": {
+        "label": "シグナリングゲーム",
+        "description": "情報を持つ送り手が型を示し、受け手は信頼するか無視するかを選ぶ"
+      },
+      "election": {
+        "label": "選挙ゲーム",
+        "description": "3つの政党が政策位置を選び、有権者は中道への収束を評価する"
+      }
+    }
   },
   "pde": {
     "title": "PDEソルバー",
@@ -1981,7 +3071,33 @@
       "description": "等値面、スライス、点群ビジュアライゼーション付き3D PDEソルバー",
       "isosurface": "等値面",
       "sliceView": "スライスビュー",
-      "pointCloud": "点群"
+      "pointCloud": "点群",
+      "loadingRenderer": "3Dレンダラーを読み込み中…",
+      "gridCubed": "{size}³ グリッド",
+      "stepBadge": "ステップ {count}",
+      "msPerStep": "{ms} ms/ステップ",
+      "equation": "方程式",
+      "parameters": "パラメーター",
+      "gridSizeLabel": "グリッドサイズ: {size}（{size}³ = {cells} セル）",
+      "diffusivityLabel": "拡散率 α: {value}",
+      "waveSpeedLabel": "波の速さ c: {value}",
+      "dtAuto": "Δt = {dt}（安定性のため自動設定）",
+      "ic": {
+        "gaussian": "ガウス分布の塊",
+        "randomHotspots": "ランダムなホットスポット",
+        "planeWave": "平面波"
+      },
+      "visualization": "可視化",
+      "modeIso": "等値面",
+      "modeSlices": "スライス",
+      "modePoints": "点群",
+      "isovalueLabel": "等値: {value}",
+      "sliceLabel": "{axis} スライス: {value}",
+      "colormap": "カラーマップ",
+      "playback": "再生",
+      "stepForward": "1ステップ進める",
+      "resetSimulation": "シミュレーションをリセット",
+      "stepsCount": "ステップ数: {count}"
     },
     "effectiveR": "拡散数 r = α·Δt/Δx² = フレームあたり {r}（安定なサブステップ {substeps, plural, other {#}} 回）",
     "effectiveCfl": "クーラン数 c·Δt/Δx = {cfl}（0.707 まで安定）"
@@ -2010,7 +3126,239 @@
     "subtitle": "ステップバイステップアニメーション付きインタラクティブグラフアルゴリズムビジュアライゼーション",
     "aboutTitle": "グラフアルゴリズムについて",
     "negativeWeightUnsupported": "{algorithm} には非負の辺の重みが必要です。負の重みを変更するか、ベルマン–フォード法を使用してください。",
-    "negativeUndirectedEdge": "{algorithm} は負の重みを持つ無向辺を扱えません。負閉路となり、最短経路が定義されないためです。辺を有向にするか、重みを非負にしてください。"
+    "negativeUndirectedEdge": "{algorithm} は負の重みを持つ無向辺を扱えません。負閉路となり、最短経路が定義されないためです。辺を有向にするか、重みを非負にしてください。",
+    "algorithms": {
+      "bfs": {
+        "label": "BFS — 幅優先探索",
+        "short": "BFS",
+        "description": "現在の深さの隣接ノードをすべて調べてから次のレベルへ進みます。重みなしグラフの最短経路を求めます。"
+      },
+      "dfs": {
+        "label": "DFS — 深さ優先探索",
+        "short": "DFS",
+        "description": "各枝をできるだけ深く進んでからバックトラックします。閉路検出、連結性の判定、順序付けに使われます。"
+      },
+      "dijkstra": {
+        "label": "ダイクストラ — 最短経路",
+        "short": "ダイクストラ",
+        "description": "非負の辺重みを持つ重み付きグラフで、始点からの最短経路を求める貪欲法です。GPS ルート探索の基礎です。"
+      },
+      "astar": {
+        "label": "A* — ヒューリスティック探索",
+        "short": "A*",
+        "description": "ヒューリスティック（ユークリッド距離）で探索をゴールへ導きます。良いヒューリスティックがあればダイクストラより高速です。"
+      },
+      "bellman-ford": {
+        "label": "ベルマン–フォード — 負の重み",
+        "short": "ベルマン–フォード",
+        "description": "負の辺重みがあっても最短経路を求め、負閉路を検出します。ダイクストラより遅いものの、より汎用的です。"
+      },
+      "floyd": {
+        "label": "フロイド–ワーシャル — 全点対",
+        "short": "フロイド–ワーシャル",
+        "description": "動的計画法ですべてのノード対の最短経路を計算します。負の重みは扱えますが、負閉路は扱えません。"
+      },
+      "kruskal": {
+        "label": "クラスカル — 最小全域木",
+        "short": "クラスカル",
+        "description": "辺を重み順に並べ、閉路を作らない辺を追加していく最小全域木の貪欲法です。Union-Find データ構造を使います。"
+      },
+      "prim": {
+        "label": "プリム — 最小全域木",
+        "short": "プリム",
+        "description": "現在の木と新しい頂点を結ぶ最も安い辺を貪欲に追加して最小全域木を構築します。密なグラフで効率的です。"
+      },
+      "topo-sort": {
+        "label": "トポロジカルソート",
+        "short": "トポソート",
+        "description": "有向非巡回グラフ (DAG) の頂点を、すべての有向辺 u→v で u が v より前に来るように並べます。タスクのスケジューリングに使われます。"
+      },
+      "tarjan-scc": {
+        "label": "タージャンの強連結成分",
+        "short": "タージャン SCC",
+        "description": "スタックを用いた 1 回の DFS で有向グラフの強連結成分をすべて求めます。線形時間です。"
+      }
+    },
+    "presets": {
+      "simple-path": {
+        "label": "単純パス",
+        "description": "一直線に並んだ 5 ノード"
+      },
+      "complete-k5": {
+        "label": "完全グラフ K5",
+        "description": "すべてのノードが互いに接続"
+      },
+      "binary-tree": {
+        "label": "二分木",
+        "description": "7 ノードの完全二分木"
+      },
+      "grid-3x3": {
+        "label": "グリッドグラフ 3×3",
+        "description": "3×3 グリッドの 9 ノード"
+      },
+      "petersen": {
+        "label": "ピーターセングラフ",
+        "description": "10 頂点の古典的な 3-正則グラフ"
+      },
+      "random-sparse": {
+        "label": "ランダム疎グラフ",
+        "description": "まばらなランダム接続を持つ 8 ノード"
+      },
+      "dag": {
+        "label": "DAG",
+        "description": "トポロジカルソート用の有向非巡回グラフ"
+      },
+      "bipartite-k33": {
+        "label": "二部グラフ K₃,₃",
+        "description": "3+3 ノードの完全二部グラフ"
+      },
+      "weighted-network": {
+        "label": "重み付きネットワーク",
+        "description": "最短経路用にさまざまな辺重みを持つ 7 ノード"
+      },
+      "disconnected": {
+        "label": "非連結成分",
+        "description": "2 つの独立成分：三角形 + 四角形"
+      }
+    },
+    "config": {
+      "title": "設定",
+      "description": "アルゴリズムを選び、グラフ構造を編集します",
+      "algorithm": "アルゴリズム",
+      "startNode": "開始ノード",
+      "endNode": "終了ノード",
+      "presets": "プリセットグラフ"
+    },
+    "runAlgorithm": "アルゴリズムを実行",
+    "errors": {
+      "cycle": "グラフに閉路があります。トポロジカルソートには DAG が必要です。",
+      "negativeCycle": "負閉路が検出されました。最短経路は定義されません。",
+      "runFailed": "アルゴリズムの実行中にエラーが発生しました。"
+    },
+    "addEdge": {
+      "title": "辺を追加",
+      "from": "始点",
+      "to": "終点",
+      "weight": "重み",
+      "weightLabel": "辺の重み",
+      "submit": "辺を追加"
+    },
+    "edges": {
+      "title": "辺 ({count})",
+      "listLabel": "辺の一覧",
+      "empty": "まだ辺がありません。キャンバス上でノード間をドラッグしてください。",
+      "weightFor": "辺 {from} → {to} の重み",
+      "delete": "辺 {from} → {to} を削除"
+    },
+    "canvas": {
+      "title": "グラフの可視化",
+      "stats": "{nodes, plural, other {# ノード}} · {edges, plural, other {# 辺}}",
+      "particlesEnable": "辺のフローパーティクルを有効にする",
+      "particlesDisable": "辺のフローパーティクルを無効にする",
+      "particles": "パーティクル",
+      "clickCanvas": "キャンバスをクリック",
+      "addNode": "ノードを追加",
+      "hintMove": "ノードをドラッグして移動",
+      "hintConnect": "Shift+ドラッグで接続",
+      "hintDelete": "右クリックで削除",
+      "label": "インタラクティブなグラフキャンバス",
+      "node": "グラフノード {id}",
+      "placeNode": "キャンバスの任意の場所をクリックしてノードを配置"
+    },
+    "contextMenu": {
+      "nodeLabel": "ノード {id} のコンテキストメニュー",
+      "edgeLabel": "辺のコンテキストメニュー",
+      "nodeTitle": "ノード {id}",
+      "edgeTitle": "辺",
+      "deleteNode": "ノードを削除",
+      "deleteEdge": "辺を削除"
+    },
+    "results": {
+      "title": "アルゴリズムの結果",
+      "shortestPath": "最短経路",
+      "path": "経路:",
+      "noPath": "経路が見つかりません",
+      "totalDistance": "総距離:",
+      "unreachable": "∞（到達不能）",
+      "traversalOrder": "{algorithm} の訪問順序",
+      "visited": "{total, plural, other {# ノード}}中 {visited} ノードを訪問",
+      "topoOrder": "トポロジカル順序",
+      "topoHint": "わかりやすい例として DAG プリセットを読み込んでください",
+      "scc": "強連結成分 ({count})",
+      "sccItem": "SCC {index}:",
+      "mst": "最小全域木",
+      "totalWeight": "総重み:",
+      "matrixCaption": "全点対最短経路（∞ = 到達不能）"
+    },
+    "proof": {
+      "title": "詳細な証明",
+      "description": "アルゴリズムがこの結果を出した理由",
+      "why": "正しい理由:",
+      "relaxTitle": "{algorithm} の緩和トレース",
+      "noPathStep": "選択したノード間に経路はありません。",
+      "noPathExplanation": "アルゴリズムは到達可能なノードをすべて探索しましたが、目標への接続は見つかりませんでした。",
+      "startStep": "ノード {node} から距離 0 で開始します。",
+      "relaxStep": "辺 {from}→{to} を緩和: {formula}。",
+      "finalStep": "最終的な最短経路: {path}（総距離 {distance}）。",
+      "bellmanFordExplanation": "ベルマン–フォードは各辺を V−1 回緩和します。負閉路がなければ、各ノードは最短距離で確定します。",
+      "astarExplanation": "A* は実際の経路コスト g(n) とヒューリスティック推定 h(n) を組み合わせます。許容的なヒューリスティックなら、最初に見つかったゴールへの経路が最適です。",
+      "dijkstraExplanation": "ダイクストラ法の貪欲性により、各ノードは優先度付きキューから取り出された時点で最短距離が確定します。",
+      "bfsTitle": "BFS のレベル別走査",
+      "bfsLevel": "レベル {level}: {nodes}。",
+      "bfsExplanation": "BFS は始点からの重みなし距離の順にノードを発見します。各レベルには前のレベルよりちょうど 1 ホップ遠いノードが含まれます。",
+      "dfsTitle": "DFS の発見とバックトラックのトレース",
+      "dfsVisit": "{node} を訪問。",
+      "dfsBacktrack": "{node} へバックトラック。",
+      "dfsExplanation": "DFS は各枝をできるだけ深く進んでからバックトラックします。スタック（再帰による暗黙のもの）を使い、深さ優先の順にノードを訪れます。",
+      "mstSorted": "重み順に並べた辺: {edges}。",
+      "mstAdd": "辺 {edge}: 最小全域木に追加（閉路なし）。",
+      "mstSkip": "辺 {edge}: スキップ（閉路ができる）。",
+      "mstTotal": "最小全域木の総重み: {weight}。",
+      "kruskalTitle": "クラスカル法の辺選択トレース",
+      "primTitle": "プリム法の成長トレース",
+      "kruskalExplanation": "クラスカル法は Union-Find データ構造で閉路を効率よく検出します。辺を重み順に調べ、両端が異なる成分にあれば最小全域木に追加します。",
+      "primExplanation": "プリム法は開始頂点から最小全域木を育て、常に現在の木と新しい頂点を結ぶ最も安い辺を追加します。",
+      "topoOrder": "トポロジカル順序: {order}。",
+      "topoEdge": "辺 {from}→{to}: {from} は位置 {fromIndex} < {to} は位置 {toIndex}。✓",
+      "topoViolations": "違反が見つかりました: {edges}（グラフに閉路がある可能性があります）。",
+      "topoTitle": "トポロジカル順序の検証",
+      "topoExplanation": "カーンのアルゴリズムはすべての先行ノードの後でしかノードを出力しないため、各有向辺 u→v で u は v より前に現れます。",
+      "sccComponent": "成分 {index}: {nodes} — この集合のどのノードからも他のすべてのノードへ到達できます。",
+      "sccSingletons": "すべての成分が単一ノードです。強連結な閉路はありません。",
+      "sccTitle": "タージャン法による強連結成分の発見",
+      "sccExplanation": "タージャン法はスタックを用いた 1 回の DFS を行います。各ノードはインデックス（発見時刻）と lowlink（到達可能な最小インデックス）を持ちます。lowlink がインデックスと等しいノードは強連結成分の根であり、スタック上でその上にあるノードがその成分を構成します。",
+      "floydInit": "フロイド–ワーシャルは、辺があれば d[i][j] = w(i,j)、なければ ∞、対角成分は 0 で初期化します。",
+      "floydStep": "{node} を中間頂点として: 各対 (i,j) について d[i][j] = min(d[i][j], d[i][{node}] + d[{node}][j])。",
+      "floydFinal": "V 回の反復後、d[i][j] は i から j への最短経路長（到達不能なら ∞）になります。",
+      "floydTitle": "フロイド–ワーシャルの距離行列の推移",
+      "floydExplanation": "フロイド–ワーシャルは、あり得るすべての中間頂点について動的計画法を適用します。反復 k の後、d[i][j] は最初の k 頂点だけを中継に使う i から j への最短経路を保持します。計算時間は O(V³) です。"
+    },
+    "about": {
+      "traversal": {
+        "title": "グラフ走査 (BFS / DFS)",
+        "description": "BFS はキューを使ってノードをレベルごとに探索し、重みなしグラフの最短経路を求めます。DFS はスタックを使って深く潜り、連結性の判定、閉路検出、トポロジカル順序付けに適しています。"
+      },
+      "shortestPaths": {
+        "title": "最短経路",
+        "description": "ダイクストラと A* は貪欲に最短経路を求め、A* はヒューリスティックで探索を絞り込みます。ベルマン–フォードは負の重みを扱えます。フロイド–ワーシャルは全点対の経路を O(V³) で計算します。"
+      },
+      "mst": {
+        "title": "最小全域木",
+        "description": "クラスカル法は辺を重み順に並べ、閉路を作らない辺を追加します。プリム法は開始頂点から木を育てます。どちらも同じ総重みの最小全域木を与えますが、効率が異なります。"
+      },
+      "topo": {
+        "title": "トポロジカルソート",
+        "description": "DAG の頂点を、有向辺が前の位置から後の位置へ向かうように並べます。カーンのアルゴリズム（入次数に基づく BFS）を使います。ビルドシステム、タスクスケジューリング、依存関係の解決に使われます。"
+      },
+      "scc": {
+        "title": "タージャンの強連結成分",
+        "description": "スタックを用いた 1 回の DFS で、すべての強連結成分（どの頂点からも他のすべての頂点へ到達できる極大部分グラフ）を求めます。Web クローリングやコンパイラ解析で重要です。"
+      },
+      "applications": {
+        "title": "応用",
+        "description": "グラフアルゴリズムは GPS ナビゲーション、ソーシャルネットワーク、Web 検索 (PageRank)、コンパイラ最適化、ネットワークルーティング、回路設計、パッケージ依存関係の解決を支えています。"
+      }
+    }
   },
   "error": {
     "title": "エラーが発生しました",
@@ -2109,7 +3457,8 @@
     "clearFilters": "フィルターをクリア",
     "noResults": "現在のフィルターに一致するテンプレートはありません。",
     "howToTitle": "テンプレートの使い方",
-    "howToDescription": "ラベル付き入力フィールドに値を入力してください — 任意の数値式を入力できます。Enter キーを押すか「計算」をクリックして結果を確認します。各テンプレートは基礎となる数式を表示するので、数学を検証できます。カテゴリフィルターバーを使用して特定の分野に絞り込めます。"
+    "howToDescription": "ラベル付き入力フィールドに値を入力してください — 任意の数値式を入力できます。Enter キーを押すか「計算」をクリックして結果を確認します。各テンプレートは基礎となる数式を表示するので、数学を検証できます。カテゴリフィルターバーを使用して特定の分野に絞り込めます。",
+    "sectionLabel": "計算テンプレート"
   },
   "worksheets": {
     "title": "マイワークシート",
@@ -2159,6 +3508,10 @@
       "algorithmsSubtitle": "ビジュアライゼーションとシミュレーション",
       "complexNumbers": "複素数",
       "complexNumbersSubtitle": "アルガン図と表現形式"
+    },
+    "meta": {
+      "title": "NextCalc Pro - モダン関数電卓",
+      "description": "数式処理、2D・3D グラフ、行列、方程式の求解、単位変換、アルゴリズムの可視化を備えた関数電卓。"
     }
   },
   "gpuLab": {
@@ -2215,7 +3568,77 @@
   },
   "eigenPanel": {
     "complexNotice": "この行列は共役複素数の固有値を持ちます。その固有ベクトルは複素数のため、実数の固有値に対する固有ベクトルのみを表示します。A は実数の範囲では対角化できません。",
-    "invalidCell": "{row} 行 {col} 列の値は数値ではありません。"
+    "invalidCell": "{row} 行 {col} 列の値は数値ではありません。",
+    "title": "固有値と固有ベクトル",
+    "description": "QR 反復による完全な固有値分解。特性多項式、すべての固有値と固有ベクトルの組、対角化 P D P⁻¹ を表示します。",
+    "sizeLabel": "行列のサイズ:",
+    "presetIdentity": "単位行列",
+    "presetIdentityLabel": "単位行列を読み込む",
+    "presetSymmetric": "対称",
+    "presetSymmetricLabel": "ランダムな対称行列を読み込む",
+    "presetRandom": "ランダム",
+    "presetRandomLabel": "ランダムな行列を読み込む",
+    "matrixHeading": "行列 A ({size}×{size})",
+    "squareBadge": "正方",
+    "cellLabel": "{row} 行 {col} 列",
+    "computing": "計算中…",
+    "compute": "固有値と固有ベクトルを計算",
+    "notSquare": "固有値を計算するには行列が正方である必要があります。",
+    "computeFailed": "計算に失敗しました。",
+    "resultsRegion": "固有値分解の結果",
+    "charPolyHeading": "特性多項式",
+    "eigenvaluesHeading": "固有値",
+    "eigenvaluesListLabel": "固有値の一覧",
+    "eigenvalueLabel": "固有値 {index} は {value}",
+    "eigenvectorsHeading": "固有ベクトル",
+    "eigenvectorFor": "v{index}：",
+    "eigenvectorComponents": "固有ベクトル {index} の成分",
+    "eigenvectorLabel": "固有ベクトル {index}: [{values}]",
+    "vis2dHeading": "固有ベクトルの可視化 (2D)",
+    "vis3dHeading": "固有ベクトルの可視化 (3D 等角投影)",
+    "vis4dHeading": "固有ベクトルの可視化 (4D — 2D 投影と表)",
+    "vis2dFigureLabel": "2D 固有ベクトルの可視化：実線の矢印は固有ベクトル、破線の矢印は変換後のベクトル λv",
+    "vis2dSvgLabel": "2D 座標平面上の固有ベクトルの矢印",
+    "vis2dTitle": "2D 固有ベクトルの可視化 (SVG)",
+    "vis2dCaption": "描画：SVG (2D)。実線の矢印 = 固有ベクトルの方向。破線 = 変換後のベクトル (固有値倍)。",
+    "vis3dFigureLabel": "3D 等角投影による固有ベクトルの可視化 (SVG)",
+    "vis3dSvgLabel": "等角平面に投影した 3D 固有ベクトル",
+    "vis3dTitle": "3D 固有ベクトルの可視化 (等角 SVG 投影)",
+    "vis3dCaption": "描画：SVG (3D 等角投影)。実線の矢印 = 固有ベクトル。破線 = スケーリングされた変換 λv。",
+    "vis4dFigureLabel": "4D 固有ベクトルの 2D 投影：各固有ベクトルの最初の 2 成分",
+    "vis4dSvgLabel": "2D 平面上の 4D 固有ベクトルの最初の 2 成分",
+    "vis4dTitle": "4D 固有ベクトルの投影 (最初の 2 成分)",
+    "vis4dCaption": "描画：SVG (x₁, x₂ 成分の 2D 投影)。破線 = スケーリングされた変換 λv。",
+    "componentsTableLabel": "固有ベクトル成分の一覧表",
+    "componentHeader": "成分",
+    "diagHeading": "対角化 A = P D P⁻¹",
+    "diagToggleTitle": "対角化の表示を切り替える",
+    "diagUnavailableTitle": "この行列は対角化できません (重複または複素数の固有値)",
+    "diagPossible": "可能",
+    "diagNotApplicable": "適用不可",
+    "diagExplanation": "A = P D P⁻¹。P の列は固有ベクトル、D は固有値を並べた対角行列です。",
+    "pHeading": "P (固有ベクトル):",
+    "dHeading": "D (対角に並んだ固有値):",
+    "pMatrixLabel": "行列 P: {values}",
+    "dMatrixLabel": "対角行列 D: {values}",
+    "pinvMatrixLabel": "逆行列 P⁻¹: {values}",
+    "verifySummary": "検証：P、D、P⁻¹ の値をそのまま表示",
+    "algorithmHeading": "アルゴリズム:",
+    "algorithmNote": "固有値はヘッセンベルグ化とフランシスのダブルシフト QR 反復で、実固有ベクトルは逆反復で求めます。4×4 までの密行列向けです。結果は小数点以下 6 桁に丸めて表示します。",
+    "guideSummary": "キーボード操作と概念",
+    "keyboardHeading": "キーボード操作",
+    "keyTab": "次のセルまたはコントロールへ移動",
+    "keyArrows": "行列のセル間を移動",
+    "keyEnter": "ボタンを実行",
+    "conceptsHeading": "数学的な概念",
+    "conceptEigenvalueTerm": "固有値 λ:",
+    "conceptEigenvalue": "ある非零ベクトル v について Av = λv を満たすスカラー。",
+    "conceptEigenvectorTerm": "固有ベクトル v:",
+    "conceptEigenvector": "A が保つ (伸縮するだけの) 方向。",
+    "conceptCharPolyTerm": "特性多項式 p(λ):",
+    "conceptCharPoly": "det(λI − A)。その根が固有値です。",
+    "conceptDiagTerm": "対角化:",
+    "conceptDiag": "P が列フルランクのとき A = PDP⁻¹。"
   },
   "topicTag": {
     "removeTag": "タグ「{label}」を削除",
@@ -2241,6 +3664,874 @@
     "light": "ライト",
     "dark": "ダーク",
     "current": "現在のテーマ: {theme}。Alt+T でテーマを切り替えます。",
-    "switchTo": "{theme}テーマに切り替え (Alt+T)"
+    "switchTo": "{theme}テーマに切り替え (Alt+T)",
+    "system": "システム"
+  },
+  "formulas": {
+    "meta": {
+      "title": "公式ライブラリ",
+      "description": "代数、三角法、微積分、線形代数、統計、物理、幾何をカバーする、検索可能な数学・物理公式のリファレンスライブラリ。LaTeX表示とコピーに対応しています。",
+      "ogDescription": "LaTeX表示に対応した、検索可能な数学・物理公式のリファレンスライブラリ。",
+      "keywords": "公式ライブラリ, 数学公式, 代数, 三角法, 微積分, 線形代数, 統計, 物理公式, 幾何, LaTeX, 二次方程式の解の公式, 部分積分"
+    },
+    "categories": {
+      "algebra": "代数",
+      "trigonometry": "三角法",
+      "calculus": "微積分",
+      "linear-algebra": "線形代数",
+      "statistics": "統計",
+      "physics": "物理",
+      "geometry": "幾何"
+    },
+    "ui": {
+      "badge": "リファレンスライブラリ",
+      "title": "公式ライブラリ",
+      "subtitle": "{categories}分野にわたる{count}以上の重要な公式。LaTeXで表示され、検索やワンクリックでのコピーが可能です。",
+      "filtersAria": "公式のフィルター",
+      "filters": "フィルター",
+      "clearAllAria": "すべてのフィルターを解除",
+      "clearAll": "すべて解除",
+      "searchLabel": "公式を検索",
+      "searchPlaceholder": "公式を検索…",
+      "searchAria": "名前、説明、タグで公式を検索",
+      "clearSearch": "検索をクリア",
+      "categories": "カテゴリ",
+      "filterBy": "{category}で絞り込む",
+      "filterByActive": "{category}で絞り込む（現在有効）",
+      "summary": "{total}件中<strong>{shown}</strong>件の公式を表示",
+      "summaryInCategories": "{categories}カテゴリで、{total}件中<strong>{shown}</strong>件の公式を表示",
+      "filteredResults": "絞り込み結果",
+      "allFormulas": "すべての公式",
+      "resultCount": "公式 {count} 件",
+      "resultCountMatching": "「<strong>{query}</strong>」に一致する公式 {count} 件",
+      "copyHint": "カードをクリックすると式をコピーできます",
+      "emptyTitle": "公式が見つかりません",
+      "emptyBody": "別の検索語を試すか、カテゴリのフィルターを解除してすべての公式を表示してください。",
+      "tipAria": "ヒント",
+      "tipTitle": "このライブラリの使い方",
+      "tipBody": "公式カードをクリックすると、その式のプレーンテキストがクリップボードにコピーされ、電卓やワークシート、ご自身のメモにそのまま貼り付けられます。検索ボックスでは、名前・説明・キーワード（例：「二次」「ベイズ」「行列式」）で公式を探せます。カテゴリで数学や物理の特定の分野に絞り込むこともできます。",
+      "cardAria": "{name}：{description}。クリックすると式をコピーします。",
+      "copied": "コピーしました！"
+    },
+    "items": {
+      "quadratic-formula": {
+        "name": "二次方程式の解の公式",
+        "description": "任意の二次方程式 ax² + bx + c = 0 の解を係数から求めます。"
+      },
+      "binomial-theorem": {
+        "name": "二項定理",
+        "description": "二項和のべき乗 (x + y)ⁿ を二項係数を用いた多項式に展開します。"
+      },
+      "geometric-series": {
+        "name": "等比級数の和",
+        "description": "初項 a、公比 r、項数 n の有限等比級数の和です。"
+      },
+      "arithmetic-series": {
+        "name": "等差級数の和",
+        "description": "初項 a₁、末項 aₙ の等差数列の初項から第 n 項までの和です。"
+      },
+      "difference-of-squares": {
+        "name": "平方の差",
+        "description": "因数分解の恒等式：和と差の積は、二乗の差に等しくなります。"
+      },
+      "logarithm-change-base": {
+        "name": "底の変換公式",
+        "description": "底 b の対数を、任意の便利な底 c の対数の商に変換します。"
+      },
+      "exponent-product": {
+        "name": "指数の積の法則",
+        "description": "同じ底のべき乗どうしを掛けるときは、指数を足します。"
+      },
+      "perfect-square-trinomial": {
+        "name": "完全平方式",
+        "description": "二項式の二乗は常に完全平方の三項式になります。"
+      },
+      "sum-of-cubes": {
+        "name": "立方の和と差",
+        "description": "2つの完全立方数の和または差の因数分解の恒等式です。"
+      },
+      "infinite-geometric-series": {
+        "name": "無限等比級数",
+        "description": "無限等比級数の和は |r| < 1 のとき収束します。"
+      },
+      "pythagorean-identity": {
+        "name": "ピタゴラスの恒等式",
+        "description": "任意の角について、正弦と余弦の二乗を結び付ける基本的な恒等式です。"
+      },
+      "double-angle-sin": {
+        "name": "倍角の公式（正弦）",
+        "description": "加法定理を用いて sin(2θ) を sin θ と cos θ で表します。"
+      },
+      "double-angle-cos": {
+        "name": "倍角の公式（余弦）",
+        "description": "cos(2θ) の3つの等価な形で、場面に応じて式の簡略化に役立ちます。"
+      },
+      "law-of-cosines": {
+        "name": "余弦定理",
+        "description": "ピタゴラスの定理を任意の三角形に一般化し、辺と挟む角を結び付けます。"
+      },
+      "law-of-sines": {
+        "name": "正弦定理",
+        "description": "任意の三角形で、各辺とその対角の正弦との比が一定であることを表します。"
+      },
+      "angle-addition-sin": {
+        "name": "正弦の加法定理",
+        "description": "sin(α ± β) を各角の正弦と余弦の積に展開します。"
+      },
+      "product-to-sum": {
+        "name": "積和の公式",
+        "description": "2つの三角関数の積を和に変換します。積分に便利です。"
+      },
+      "euler-formula": {
+        "name": "オイラーの公式",
+        "description": "複素指数関数と三角関数を結び付けます。θ = π のときオイラーの等式になります。"
+      },
+      "half-angle-sin": {
+        "name": "半角の公式",
+        "description": "半角の正弦と余弦を元の角で表します。符号は象限によって決まります。"
+      },
+      "sum-to-product": {
+        "name": "和積の公式",
+        "description": "2つの正弦の和を積に変換します。波の干渉の問題に役立ちます。"
+      },
+      "power-rule": {
+        "name": "べき乗の微分法則",
+        "description": "指数を1つ減らすことで、べき関数 xⁿ を微分します。"
+      },
+      "chain-rule": {
+        "name": "連鎖律",
+        "description": "外側と内側の関数の導関数を掛けて、合成関数を微分します。"
+      },
+      "product-rule": {
+        "name": "積の微分法則",
+        "description": "2つの関数の積を、展開せずに微分します。"
+      },
+      "integration-by-parts": {
+        "name": "部分積分",
+        "description": "積の微分法則を逆に使い、積の積分を簡単にします。u と dv は慎重に選びます（LIATE）。"
+      },
+      "fundamental-theorem": {
+        "name": "微積分学の基本定理",
+        "description": "微分と積分を結び付けます：面積関数の導関数は被積分関数に一致します。"
+      },
+      "taylor-series": {
+        "name": "テイラー級数",
+        "description": "なめらかな関数を x = a を中心とする無限次の多項式で近似します。"
+      },
+      "lhopital-rule": {
+        "name": "ロピタルの定理",
+        "description": "0/0 や ∞/∞ 型の不定形の極限を、分子と分母を微分して求めます。"
+      },
+      "gaussian-integral": {
+        "name": "ガウス積分",
+        "description": "実数全体にわたる釣鐘型曲線の積分で、確率論や物理学の基礎となります。"
+      },
+      "u-substitution": {
+        "name": "置換積分",
+        "description": "積分において連鎖律を逆に使う変数変換の手法です。"
+      },
+      "epsilon-delta": {
+        "name": "イプシロン-デルタ論法による極限の定義",
+        "description": "極限の厳密な定義：任意の ε > 0 に対し、入力の近傍を制御する δ > 0 が存在します。"
+      },
+      "matrix-determinant-2x2": {
+        "name": "2×2 行列式",
+        "description": "2×2 行列の行列式を計算します。行が作る平行四辺形の符号付き面積を表します。"
+      },
+      "matrix-inverse-2x2": {
+        "name": "2×2 逆行列",
+        "description": "可逆な 2×2 行列 A の逆行列を与えます。det(A) ≠ 0 のときのみ存在します。"
+      },
+      "eigenvalue-equation": {
+        "name": "固有値方程式",
+        "description": "線形変換 A の固有値 λ と固有ベクトル v を定義します。A を v に掛けても大きさが変わるだけです。"
+      },
+      "characteristic-polynomial": {
+        "name": "特性多項式",
+        "description": "固有値はこの多項式の根で、det(A − λI) = 0 とおいて求めます。"
+      },
+      "dot-product": {
+        "name": "内積",
+        "description": "2つのベクトルのスカラー積で、|a||b|cos θ に等しくなります（θ は両者のなす角）。"
+      },
+      "cross-product": {
+        "name": "外積の大きさ",
+        "description": "外積の大きさは、2つのベクトルが作る平行四辺形の面積に等しくなります。"
+      },
+      "gram-schmidt": {
+        "name": "グラム・シュミットの射影",
+        "description": "ベクトル u を v の張る空間に射影します。基底の直交化に繰り返し使われます。"
+      },
+      "matrix-product": {
+        "name": "行列の積",
+        "description": "積 AB の (i,j) 成分は、A の第 i 行と B の第 j 列の内積です。"
+      },
+      "trace": {
+        "name": "トレースと固有値の関係",
+        "description": "行列のトレース（対角成分の和）は固有値の和に等しくなります。"
+      },
+      "rank-nullity": {
+        "name": "階数・零度の定理",
+        "description": "行列の階数と零度の和は、常にその列数に等しくなります。"
+      },
+      "mean": {
+        "name": "算術平均",
+        "description": "データセットの平均値：すべての値を合計し、観測数で割ります。"
+      },
+      "variance": {
+        "name": "標本分散",
+        "description": "平均まわりのデータの散らばりを測ります。不偏推定のため n−1（ベッセルの補正）を用います。"
+      },
+      "standard-deviation": {
+        "name": "標準偏差",
+        "description": "分散の平方根で、データと同じ単位で表されます。"
+      },
+      "normal-distribution": {
+        "name": "正規分布の確率密度関数",
+        "description": "平均 μ、標準偏差 σ のガウス分布（釣鐘型曲線）の確率密度関数です。"
+      },
+      "bayes-theorem": {
+        "name": "ベイズの定理",
+        "description": "新しい証拠 E が得られたとき、事前知識を取り入れて仮説 H の確率を更新します。"
+      },
+      "correlation-coefficient": {
+        "name": "ピアソンの相関係数",
+        "description": "2変数の線形関係の強さを測ります。−1（完全な負の相関）から +1（完全な正の相関）までの値をとります。"
+      },
+      "binomial-distribution": {
+        "name": "二項分布の確率質量関数",
+        "description": "成功確率 p の独立なベルヌーイ試行 n 回のうち、ちょうど k 回成功する確率です。"
+      },
+      "central-limit-theorem": {
+        "name": "中心極限定理",
+        "description": "母集団の分布にかかわらず、n → ∞ で標本平均の分布は正規分布に近づきます。"
+      },
+      "confidence-interval": {
+        "name": "信頼区間（平均）",
+        "description": "母平均の 95% 信頼区間は、標本平均 ± 1.96 標準誤差で求められます。"
+      },
+      "poisson-distribution": {
+        "name": "ポアソン分布の確率質量関数",
+        "description": "事象が一定の発生率 λ で起こるとき、一定区間内の発生回数をモデル化します。"
+      },
+      "newtons-second-law": {
+        "name": "ニュートンの運動の第2法則",
+        "description": "物体にはたらく合力は、質量と加速度の積に等しくなります。古典力学の基礎です。"
+      },
+      "kinetic-energy": {
+        "name": "運動エネルギー",
+        "description": "物体が運動によって持つエネルギーで、質量と速度の二乗に比例します。"
+      },
+      "coulombs-law": {
+        "name": "クーロンの法則",
+        "description": "2つの点電荷の間にはたらく静電気力で、距離の二乗に反比例して小さくなります。"
+      },
+      "schrodinger-equation": {
+        "name": "時間依存シュレーディンガー方程式",
+        "description": "ハミルトニアン H のもとでの粒子の量子状態 ψ の時間発展を記述します。"
+      },
+      "mass-energy-equivalence": {
+        "name": "質量とエネルギーの等価性",
+        "description": "アインシュタインの有名な結果：静止質量とエネルギーは、光速の二乗を介して相互に変換できます。"
+      },
+      "gravitational-force": {
+        "name": "ニュートンの万有引力の法則",
+        "description": "2つの質量は、それぞれの質量に比例し距離の二乗に反比例する力で引き合います。"
+      },
+      "maxwell-faraday": {
+        "name": "ファラデーの法則（マクスウェル）",
+        "description": "磁束が時間変化すると、閉回路に起電力（EMF）が誘導されます。"
+      },
+      "ideal-gas-law": {
+        "name": "理想気体の状態方程式",
+        "description": "理想気体の圧力・体積・物質量（モル）・温度の関係を表します。"
+      },
+      "wave-equation": {
+        "name": "波の速さの関係式",
+        "description": "波の速さは振動数と波長の積に等しく、光学・音響学・電磁気学の基礎となります。"
+      },
+      "de-broglie": {
+        "name": "ド・ブロイ波長",
+        "description": "運動量 p をもつすべての粒子には物質波の波長が対応し、波と粒子の描像を結び付けます。"
+      },
+      "pythagorean-theorem": {
+        "name": "ピタゴラスの定理",
+        "description": "直角三角形では、斜辺の二乗は他の2辺の二乗の和に等しくなります。"
+      },
+      "circle-area": {
+        "name": "円の面積",
+        "description": "半径 r の円が囲む面積で、半径の二乗に比例します。"
+      },
+      "circle-circumference": {
+        "name": "円周の長さ",
+        "description": "円の周の長さで、半径（または直径）に比例します。"
+      },
+      "sphere-volume": {
+        "name": "球の体積",
+        "description": "半径 r の球が囲む体積で、円形の断面を積分して導かれます。"
+      },
+      "sphere-surface": {
+        "name": "球の表面積",
+        "description": "球の表面全体の面積で、大円の面積の4倍です。"
+      },
+      "heron-formula": {
+        "name": "ヘロンの公式",
+        "description": "3辺の長さだけから三角形の面積を求めます。半周長 s = (a+b+c)/2 を用います。"
+      },
+      "cylinder-volume": {
+        "name": "円柱の体積",
+        "description": "底面の半径 r、高さ h の直円柱の体積です。"
+      },
+      "cone-volume": {
+        "name": "円錐の体積",
+        "description": "直円錐の体積で、それを囲む円柱の体積の3分の1です。"
+      },
+      "distance-formula": {
+        "name": "距離の公式（2D）",
+        "description": "平面上の2点間のユークリッド距離で、ピタゴラスの定理から直接導かれます。"
+      },
+      "ellipse-area": {
+        "name": "楕円の面積",
+        "description": "長半径 a、短半径 b の楕円の面積で、円の場合は πr² になります。"
+      }
+    }
+  },
+  "share": {
+    "sharedCalculation": "共有された計算",
+    "notFoundTitle": "共有された計算が見つかりません",
+    "notFoundDescription": "この共有された計算は見つからないか、有効期限が切れています。",
+    "defaultDescription": "NextCalc Pro でこの計算を見る: {calculation}",
+    "mathExpressionLabel": "数式: {expression}",
+    "expression": "式",
+    "openInCalculator": "電卓で開く",
+    "copyLink": "リンクをコピー",
+    "copied": "コピーしました！",
+    "sharedBy": "共有者: {name}",
+    "anonymous": "匿名",
+    "backToApp": "NextCalc Pro に戻る"
+  },
+  "og": {
+    "tagline": "高度な科学計算機",
+    "pillSymbolic": "記号数学",
+    "pillGpu": "GPU プロット",
+    "pillWasm": "WASM の高精度",
+    "pillCas": "リアルタイム CAS"
+  },
+  "symbolicPanel": {
+    "category": {
+      "Identification": "識別",
+      "Simplification": "簡約",
+      "Differentiation": "微分",
+      "Integration": "積分",
+      "Rearrangement": "整理",
+      "Isolation": "分離",
+      "Factorization": "因数分解",
+      "Formula": "公式",
+      "Substitution": "代入",
+      "Expansion": "展開",
+      "Identity": "恒等式",
+      "FinalAnswer": "答え",
+      "Evaluation": "評価",
+      "Default": "ステップ"
+    },
+    "operation": "演算: {operation}",
+    "stepsRegion": "ステップごとの解法",
+    "solutionHeading": "解法 — {count, plural, other {#ステップ}}",
+    "computedIn": "{ms} ms で計算",
+    "collapseAll": "すべて折りたたむ",
+    "expandAll": "すべて展開",
+    "collapseAllLabel": "すべてのステップを折りたたむ",
+    "expandAllLabel": "すべてのステップを展開",
+    "stepsListLabel": "{count, plural, other {解法のステップ: #個}}",
+    "finalAnswer": "最終的な答え",
+    "finalAnswerHeading": "最終的な答え",
+    "copyFinalAnswer": "最終的な答えをクリップボードにコピー",
+    "showSteps": "ステップを表示",
+    "hideSteps": "ステップを非表示",
+    "tabDifferentiate": "微分 (d/d{variable})",
+    "tabIntegrate": "積分 (∫d{variable})",
+    "differentiateInfo": "連鎖律・積の法則・商の法則による記号微分です。計算後、下の解析パネルに切片と臨界点が表示されます。",
+    "integrateInfo": "記号積分はべき乗の公式、指数関数、対数関数、三角関数、部分積分に対応しています。sin(x)/x と cos(x)/x には、それぞれ特殊関数 Si(x) と Ci(x) が返されます。複雑な式には数値積分を提案します。",
+    "functionLabel": "関数 f({variable})",
+    "integrandLabel": "被積分関数 f({variable})",
+    "expressionHelp": "x、+、-、*、/、^、sin、cos、tan、exp、ln、sqrt を使って数式を入力してください",
+    "integrandHelp": "積分する数式を入力してください",
+    "withRespectTo": "変数",
+    "calculating": "計算中...",
+    "calculateDerivative": "d/d{variable} を計算",
+    "calculateIntegral": "∫ d{variable} を計算",
+    "derivativeAriaLabel": "{expression} の {variable} についての導関数を計算",
+    "integralAriaLabel": "{expression} の {variable} についての積分を計算",
+    "differentiateFailed": "式を微分できませんでした",
+    "integrateFailed": "式を積分できませんでした",
+    "calculationResult": "計算結果",
+    "integrationResult": "積分結果",
+    "result": "結果:",
+    "analysisNote": "解析は {variable} ∈ [−6, 6] の範囲で計算されています。関数の定義域が異なる場合は、範囲を移動して再計算してください。",
+    "exampleExpressions": "数式の例:",
+    "exampleIntegrands": "被積分関数の例:",
+    "supportedFunctions": "対応している関数",
+    "group": {
+      "trigonometric": "三角関数:",
+      "inverseTrig": "逆三角関数:",
+      "hyperbolic": "双曲線関数:",
+      "exponential": "指数関数:",
+      "logarithmic": "対数関数:",
+      "power": "べき乗:",
+      "other": "その他:",
+      "operations": "演算:"
+    },
+    "integrateNote": "注: 複雑な式には数値積分が提案される場合があります。除算や連鎖律のパターンへの対応は限定的です。",
+    "example": {
+      "polynomial": "多項式",
+      "trigonometric": "三角関数",
+      "exponential": "指数関数",
+      "logarithmic": "対数関数",
+      "productRule": "積の法則",
+      "quotientRule": "商の法則",
+      "chainRule": "連鎖律",
+      "polyExp": "多項式 × 指数",
+      "logTrig": "対数 × 三角",
+      "radicalChain": "根号の連鎖",
+      "powerRule": "べき乗の公式",
+      "ibpXSin": "部分積分: x·sin",
+      "sineIntegral": "正弦積分",
+      "cosineIntegral": "余弦積分",
+      "ibpX2Exp": "部分積分: x²·eˣ",
+      "ibpXLn": "部分積分: x·ln",
+      "inverseTrig": "逆三角関数"
+    }
+  },
+  "matrixPanel": {
+    "title": "行列演算",
+    "description": "線形代数の演算を高精度で実行します。加算、乗算、転置、行列式、逆行列に対応しています。",
+    "info": "各行列は10×10までの独自のサイズを持てます。加算と減算には同じ形状、乗算には列数(A) = 行数(B)、行列式・逆行列・トレース・LU・固有値には正方行列が必要です。",
+    "matrixLabel": "行列 {label}",
+    "preset": {
+      "button": "プリセット",
+      "aria": "行列 {label} のプリセット",
+      "menuLabel": "標準の行列",
+      "identity": "単位行列",
+      "zeros": "零行列",
+      "ones": "全て1の行列",
+      "random": "ランダム行列 (0-9)"
+    },
+    "rows": "行数",
+    "columns": "列数",
+    "rowsAria": "行列 {label} の行数",
+    "columnsAria": "行列 {label} の列数",
+    "cellAria": "{label} の {row} 行 {col} 列",
+    "reset": {
+      "button": "単位行列に戻す",
+      "aria": "行列を単位行列に戻す"
+    },
+    "operations": {
+      "heading": "演算",
+      "addAria": "行列 A と B を加算",
+      "addNeedsSameShape": "加算には同じサイズの行列が必要です",
+      "subtractAria": "行列 A から B を減算",
+      "subtractNeedsSameShape": "減算には同じサイズの行列が必要です",
+      "multiplyAria": "行列 A と B を乗算",
+      "multiplyNeedsCompatible": "乗算にはAの列数とBの行数が等しい必要があります",
+      "transposeAria": "行列 {label} を転置",
+      "determinantAria": "{label} の行列式を計算",
+      "determinantNeedsSquare": "行列式には正方行列が必要です",
+      "inverseAria": "{label} の逆行列を計算",
+      "inverseNeedsSquare": "逆行列には正方行列が必要です"
+    },
+    "advanced": {
+      "heading": "高度な演算",
+      "properties": "行列の性質",
+      "decompositions": "行列分解",
+      "eigen": "固有値と固有ベクトル",
+      "subspaces": "部分空間"
+    },
+    "hints": {
+      "trace": "対角成分の和",
+      "traceNeedsSquare": "トレースには正方行列が必要です",
+      "rank": "一次独立な行または列の数",
+      "frobenius": "フロベニウスノルム ||A||_F",
+      "condition": "κ(A) - 数値的安定性の尺度",
+      "conditionNeedsSquare": "条件数には正方行列が必要です",
+      "qr": "QR分解（Q行列を返します）",
+      "lu": "LU分解（L行列を返します）",
+      "luNeedsSquare": "LU分解には正方行列が必要です",
+      "gramSchmidt": "グラム・シュミットの直交化",
+      "eigenvalue": "べき乗法による絶対値最大の固有値",
+      "eigenvalueNeedsSquare": "固有値には正方行列が必要です",
+      "nullspace": "零空間の基底ベクトル",
+      "columnSpace": "列空間の基底ベクトル"
+    },
+    "result": {
+      "heading": "結果",
+      "label": "結果:",
+      "copyAria": "結果をクリップボードにコピー",
+      "options": "結果のオプション",
+      "copyTo": "結果のコピー先",
+      "copyToClipboard": "クリップボードにコピー",
+      "matrixAria": "結果の行列",
+      "latex": "LaTeX表現"
+    },
+    "errors": {
+      "operationFailed": "演算に失敗しました",
+      "copyFailed": "クリップボードにコピーできませんでした",
+      "invalidBasis": "無効な基底です"
+    },
+    "latex": {
+      "nullspaceTrivial": "零空間: 自明（零ベクトルのみ）",
+      "columnSpaceEmpty": "列空間: 空",
+      "basisVector": "基底ベクトル 1 / {count}"
+    },
+    "help": {
+      "title": "行列演算ガイド",
+      "basic": {
+        "heading": "基本演算",
+        "addition": "<strong>加算 (A + B):</strong> 行列の次元が同じである必要があります。対応する要素同士を足します。",
+        "subtraction": "<strong>減算 (A − B):</strong> 行列の次元が同じである必要があります。Aの各要素から、対応するBの要素を引きます。",
+        "multiplication": "<strong>乗算 (A × B):</strong> Aの列数とBの行数が等しい必要があります。結果の次元は 行数(A) × 列数(B) です。",
+        "transpose": "<strong>転置 (A<sup>T</sup>):</strong> 行列を対角線に関して反転します。結果の次元は 列数(A) × 行数(A) です。",
+        "determinant": "<strong>行列式 det(A):</strong> 正方行列のみ。線形変換の拡大率を表します。行列式が0なら特異行列です。",
+        "inverse": "<strong>逆行列 (A<sup>-1</sup>):</strong> 正則な正方行列（det ≠ 0）のみ。A × A<sup>-1</sup> = I（単位行列）。"
+      },
+      "properties": {
+        "heading": "行列の性質",
+        "trace": "<strong>トレース tr(A):</strong> 対角成分の和。正方行列のみ。基底の変更に対して不変で、固有値の和に等しくなります。",
+        "rank": "<strong>階数 rank(A):</strong> 一次独立な行または列の数。列空間・行空間の次元を表します。最大階数は min(行数, 列数) です。",
+        "frobenius": "<strong>フロベニウスノルム ||A||<sub>F</sub>:</strong> 要素の二乗和の平方根。行列の大きさを表し、常に0以上です。",
+        "condition": "<strong>条件数 κ(A):</strong> 最大特異値と最小特異値の比。数値的安定性を表します。直交行列では κ = 1 で、κ が大きいと悪条件の行列です。"
+      },
+      "decompositions": {
+        "heading": "行列分解",
+        "qr": "<strong>QR分解 QR(A):</strong> A = QR に分解します。Qは直交行列（Q<sup>T</sup>Q = I）、Rは上三角行列です。最小二乗問題や固有値アルゴリズムに使われます。",
+        "lu": "<strong>LU分解 LU(A):</strong> A = PLU に分解します。Pは置換行列、Lは下三角行列、Uは上三角行列です。連立一次方程式を効率よく解けます。正方行列のみ。",
+        "gramSchmidt": "<strong>グラム・シュミット GS(A):</strong> 古典的グラム・シュミット法でAの列ベクトルを直交化し、列空間の正規直交基底を作ります。"
+      },
+      "eigen": {
+        "heading": "固有値と固有ベクトル",
+        "eigenvalue": "<strong>固有値 λ(A):</strong> べき乗法で絶対値最大の固有値を求めます。正方行列のみ。絶対値が最大の固有値に収束します。固有ベクトル v に対して λv = Av です。"
+      },
+      "subspaces": {
+        "heading": "部分空間",
+        "nullspace": "<strong>零空間 null(A):</strong> Av = 0 を満たすすべてのベクトル v の集合。基底ベクトルが核を張ります。次元は n − rank(A)（n は列数）です。",
+        "columnSpace": "<strong>列空間 col(A):</strong> 列ベクトルが張る空間。基底ベクトルは一次独立な列です。次元は rank(A) に等しくなります。"
+      },
+      "shortcuts": "<strong>キーボードショートカット:</strong> Tab/Shift+Tab でセル間を移動、矢印キーでグリッド内を移動、Enter で入力を確定します。"
+    }
+  },
+  "complexPanel": {
+    "title": "複素数電卓",
+    "subtitle": "複素数の四則演算と関数を計算します",
+    "tabs": {
+      "binary": "二項演算",
+      "unary": "単項関数",
+      "history": "履歴"
+    },
+    "operation": "演算",
+    "calculateBinary": "z₁ {op} z₂ を計算",
+    "calculateUnary": "{operation} を計算",
+    "unaryExampleConjugate": "{z} の共役",
+    "swap": {
+      "label": "z1 と z2 を入れ替える",
+      "title": "オペランドを入れ替える"
+    },
+    "binaryOps": {
+      "add": "加算",
+      "subtract": "減算",
+      "multiply": "乗算",
+      "divide": "除算",
+      "power": "べき乗"
+    },
+    "unaryOps": {
+      "conjugate": "共役 z̅",
+      "modulus": "絶対値 |z|",
+      "argument": "偏角 arg(z)",
+      "sqrt": "平方根 √z",
+      "exp": "指数関数 e^z",
+      "ln": "自然対数 ln(z)",
+      "sin": "正弦 sin(z)",
+      "cos": "余弦 cos(z)",
+      "negate": "符号反転 −z"
+    },
+    "input": {
+      "rectangularPlaceholder": "例: 3+4i または -2-i",
+      "rectangularHint": "形式: a+bi、a-bi、3i、-2.5+1.5i",
+      "magnitudePlaceholder": "r (絶対値)",
+      "anglePlaceholder": "θ(度)",
+      "magnitudeLabel": "{label} の絶対値",
+      "angleLabel": "{label} の角度(度)",
+      "polarHint": "r ∠ θ°(絶対値と角度。角度は度)",
+      "invalidComplex": "無効な複素数です",
+      "invalidPolar": "無効な極形式です"
+    },
+    "errors": {
+      "invalidZ1": "z₁ の値が無効です",
+      "invalidZ2": "z₂ の値が無効です",
+      "divisionByZero": "ゼロでは除算できません",
+      "zeroPower": "実部が正でない数によるゼロのべき乗は定義されません",
+      "calculation": "計算エラー",
+      "logOfZero": "ゼロの対数は定義されません"
+    },
+    "result": {
+      "heading": "結果",
+      "rectangular": "直交形式",
+      "polar": "極形式",
+      "exponential": "指数形式",
+      "copy": "{form}をコピー",
+      "copyFailed": "クリップボードにコピーできませんでした",
+      "modulus": "絶対値 |z|",
+      "argument": "偏角 arg(z)"
+    },
+    "argand": {
+      "title": "アルガン図",
+      "subtitle": "複素平面",
+      "summary": "アルガン図: {points}",
+      "noPoints": "点なし",
+      "result": "結果"
+    },
+    "history": {
+      "empty": "まだ計算がありません。",
+      "emptyHint": "二項演算または単項関数のタブで計算を実行してください。",
+      "count": "{count, plural, other {# 件の計算}}",
+      "clear": "クリア",
+      "polar": "極形式: {value}"
+    },
+    "reference": {
+      "title": "複素数リファレンス",
+      "forms": {
+        "title": "表現形式",
+        "rectangular": "直交形式: a + bi",
+        "polar": "極形式: r∠θ (r=|z|, θ=arg z)",
+        "exponential": "指数形式: r·e^(iθ)"
+      },
+      "identities": {
+        "title": "主な恒等式",
+        "euler": "e^(iπ) = −1(オイラー)"
+      },
+      "arithmetic": {
+        "title": "演算規則",
+        "add": "加算: 実部と虚部を別々に足す",
+        "multiply": "乗算: 展開してから i²=−1 を用いる",
+        "divide": "除算: 分母の共役を掛ける"
+      },
+      "conjugate": {
+        "title": "共役と絶対値"
+      }
+    }
+  },
+  "unitConverter": {
+    "title": "単位変換",
+    "description": "12 カテゴリ、80 種類以上の単位。SI に基づく高精度な変換をリアルタイムで表示します。",
+    "category": "カテゴリ",
+    "value": "値",
+    "valueAria": "変換する値",
+    "valuePlaceholder": "値を入力...",
+    "from": "変換元",
+    "to": "変換先",
+    "searchPlaceholder": "単位を検索...",
+    "searchFromAria": "変換元の単位を検索",
+    "searchToAria": "変換先の単位を検索",
+    "selectFromAria": "変換元の単位を選択",
+    "selectToAria": "変換先の単位を選択",
+    "noUnitsMatch": "一致する単位がありません",
+    "swapAria": "変換元と変換先の単位を入れ替え",
+    "swapTitle": "単位を入れ替え",
+    "resetAria": "初期設定に戻す",
+    "resetTitle": "リセット",
+    "resultAria": "変換結果",
+    "result": "結果",
+    "undefined": "未定義",
+    "commonConversions": "よく使う変換",
+    "commonSetAria": "{from} から {to} に設定",
+    "recent": "最近の変換",
+    "recentAria": "最近の変換",
+    "restoreAria": "復元: {from} → {to}",
+    "referenceFacts": "{category}の参考情報",
+    "categoryAria": "{category}の変換",
+    "categories": {
+      "length": "長さ",
+      "mass": "質量",
+      "temperature": "温度",
+      "volume": "体積",
+      "area": "面積",
+      "speed": "速度",
+      "time": "時間",
+      "data": "データ",
+      "pressure": "圧力",
+      "energy": "エネルギー",
+      "force": "力",
+      "angle": "角度"
+    },
+    "units": {
+      "nanometer": "ナノメートル",
+      "micrometer": "マイクロメートル",
+      "millimeter": "ミリメートル",
+      "centimeter": "センチメートル",
+      "meter": "メートル",
+      "kilometer": "キロメートル",
+      "inch": "インチ",
+      "foot": "フィート",
+      "yard": "ヤード",
+      "mile": "マイル",
+      "nauticalMile": "海里",
+      "milligram": "ミリグラム",
+      "gram": "グラム",
+      "kilogram": "キログラム",
+      "tonne": "トン（メートルトン）",
+      "ounce": "オンス",
+      "pound": "ポンド",
+      "stone": "ストーン",
+      "shortTon": "ショートトン",
+      "kelvin": "ケルビン",
+      "celsius": "摂氏",
+      "fahrenheit": "華氏",
+      "rankine": "ランキン度",
+      "milliliter": "ミリリットル",
+      "liter": "リットル",
+      "cubicMeter": "立方メートル",
+      "fluidOunceUs": "液量オンス（米）",
+      "cupUs": "カップ（米）",
+      "pintUs": "パイント（米）",
+      "quartUs": "クォート（米）",
+      "gallonUs": "ガロン（米）",
+      "gallonUk": "ガロン（英）",
+      "sqMillimeter": "平方ミリメートル",
+      "sqCentimeter": "平方センチメートル",
+      "sqMeter": "平方メートル",
+      "sqKilometer": "平方キロメートル",
+      "sqInch": "平方インチ",
+      "sqFoot": "平方フィート",
+      "sqYard": "平方ヤード",
+      "sqMile": "平方マイル",
+      "acre": "エーカー",
+      "hectare": "ヘクタール",
+      "meterPerSecond": "メートル毎秒",
+      "kmPerHour": "キロメートル毎時",
+      "milePerHour": "マイル毎時",
+      "knot": "ノット",
+      "footPerSecond": "フィート毎秒",
+      "mach": "マッハ（海面）",
+      "millisecond": "ミリ秒",
+      "second": "秒",
+      "minute": "分",
+      "hour": "時間",
+      "day": "日",
+      "week": "週",
+      "month": "月",
+      "year": "年",
+      "bit": "ビット",
+      "byte": "バイト",
+      "kilobyte": "キロバイト",
+      "megabyte": "メガバイト",
+      "gigabyte": "ギガバイト",
+      "terabyte": "テラバイト",
+      "petabyte": "ペタバイト",
+      "kibibyte": "キビバイト",
+      "mebibyte": "メビバイト",
+      "gibibyte": "ギビバイト",
+      "pascal": "パスカル",
+      "kilopascal": "キロパスカル",
+      "megapascal": "メガパスカル",
+      "bar": "バール",
+      "millibar": "ミリバール",
+      "atmosphere": "気圧",
+      "psi": "psi",
+      "mmHg": "mmHg（トル）",
+      "joule": "ジュール",
+      "kilojoule": "キロジュール",
+      "calorie": "カロリー",
+      "kilocalorie": "キロカロリー",
+      "wattHour": "ワット時",
+      "kilowattHour": "キロワット時",
+      "electronvolt": "電子ボルト",
+      "btu": "BTU",
+      "footPound": "フィートポンド",
+      "newton": "ニュートン",
+      "kilonewton": "キロニュートン",
+      "dyne": "ダイン",
+      "poundForce": "ポンド重",
+      "kgf": "kgf",
+      "ounceForce": "オンス重",
+      "degree": "度",
+      "radian": "ラジアン",
+      "gradian": "グラード",
+      "arcminute": "分（角度）",
+      "arcsecond": "秒（角度）",
+      "revolution": "回転"
+    },
+    "facts": {
+      "length": {
+        "0": "1 mi = 1.609 344 km = 5 280 ft",
+        "1": "1 m = 3.280 84 ft = 39.3701 in",
+        "2": "1 in = 2.54 cm（厳密値）",
+        "3": "1 nmi = 1.852 km（厳密値）",
+        "4": "1 光年 ≈ 9.461 × 10¹² km"
+      },
+      "mass": {
+        "0": "1 kg = 2.204 62 lb",
+        "1": "1 lb = 16 oz = 453.592 g",
+        "2": "1 st = 14 lb = 6.350 kg",
+        "3": "1 t = 1 000 kg = 2 204.62 lb"
+      },
+      "temperature": {
+        "0": "0 °C = 32 °F = 273.15 K（水が凍る温度）",
+        "1": "100 °C = 212 °F = 373.15 K（水が沸騰する温度）",
+        "2": "−40 °C = −40 °F（両方の目盛りが一致）",
+        "3": "絶対零度 = 0 K = −273.15 °C = −459.67 °F"
+      },
+      "volume": {
+        "0": "1 US gal = 3.785 41 L = 4 qt = 8 pt",
+        "1": "1 L = 1 000 mL = 33.814 US fl oz",
+        "2": "1 Imp gal = 4.546 09 L",
+        "3": "1 US cup = 236.588 mL ≈ 8 fl oz"
+      },
+      "area": {
+        "0": "1 ha = 10 000 m² = 2.471 ac",
+        "1": "1 ac = 4 046.86 m² = 43 560 ft²",
+        "2": "1 km² = 100 ha = 0.386 mi²",
+        "3": "1 ft² = 929.03 cm²"
+      },
+      "speed": {
+        "0": "1 mph = 1.609 344 km/h（厳密値）",
+        "1": "1 kn = 1.852 km/h = 1 nmi/h",
+        "2": "音速 ≈ 340.29 m/s（海面、15 °C）",
+        "3": "光速 = 299 792 458 m/s（厳密値）"
+      },
+      "time": {
+        "0": "1 h = 60 min = 3 600 s",
+        "1": "1 d = 24 h = 86 400 s",
+        "2": "1 wk = 7 d = 168 h",
+        "3": "1 yr ≈ 365.2425 d = 31 556 952 s"
+      },
+      "data": {
+        "0": "1 B = 8 b",
+        "1": "1 kB = 1 000 B (SI), 1 KiB = 1 024 B (IEC)",
+        "2": "1 GB = 10⁹ B, 1 GiB = 2³⁰ B = 1 073 741 824 B",
+        "3": "1 TB = 1 000 GB ≈ 0.909 TiB"
+      },
+      "pressure": {
+        "0": "1 atm = 101 325 Pa = 14.696 psi = 760 mmHg",
+        "1": "1 bar = 100 000 Pa ≈ 0.987 atm = 14.504 psi",
+        "2": "1 psi = 6 894.76 Pa = 0.068 046 atm",
+        "3": "標準大気圧 = 1 013.25 mbar"
+      },
+      "energy": {
+        "0": "1 kcal = 4 184 J（食品のカロリー、「大文字の C」）",
+        "1": "1 kWh = 3 600 000 J = 3 600 kJ",
+        "2": "1 BTU ≈ 1 055 J ≈ 252 cal",
+        "3": "1 cal = 4.184 J（熱化学カロリー）"
+      },
+      "force": {
+        "0": "1 N = 1 kg·m/s²",
+        "1": "1 lbf = 4.448 22 N",
+        "2": "1 kgf = 9.806 65 N（標準重力下での 1 kg の重さ）",
+        "3": "1 kN = 1 000 N ≈ 224.81 lbf"
+      },
+      "angle": {
+        "0": "1 回転 = 360° = 2π rad = 400 grad",
+        "1": "1 rad ≈ 57.295 78°",
+        "2": "1° = 60′ = 3 600″",
+        "3": "π rad = 180°"
+      }
+    }
   }
 }

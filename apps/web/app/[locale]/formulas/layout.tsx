@@ -1,43 +1,38 @@
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
+import { localeFromParams } from '@/app/[locale]/locale-params';
 
-export const metadata: Metadata = {
-  title: 'Formula Library | NextCalc Pro',
-  description:
-    'Searchable reference library of 60+ mathematical and physics formulas spanning Algebra, Trigonometry, Calculus, Linear Algebra, Statistics, Physics, and Geometry. LaTeX-rendered with copy support.',
-  keywords: [
-    'formula library',
-    'math formulas',
-    'algebra',
-    'trigonometry',
-    'calculus',
-    'linear algebra',
-    'statistics',
-    'physics formulas',
-    'geometry',
-    'LaTeX',
-    'quadratic formula',
-    'integration by parts',
-  ],
-  openGraph: {
-    title: 'Formula Library | NextCalc Pro',
-    description:
-      'Searchable reference library of 60+ mathematical and physics formulas with LaTeX rendering.',
-    type: 'website',
-  },
-};
+/**
+ * Locale-aware metadata. The title is bare because the root layout applies the
+ * `%s | NextCalc Pro` template (app/layout.tsx).
+ */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await localeFromParams(params);
+  const t = await getTranslations({ locale, namespace: 'formulas.meta' });
 
+  return {
+    title: t('title'),
+    description: t('description'),
+    keywords: t('keywords')
+      .split(',')
+      .map((keyword) => keyword.trim()),
+    openGraph: {
+      title: t('title'),
+      description: t('ogDescription'),
+      type: 'website',
+    },
+  };
+}
+
+/**
+ * The locale layout already renders the page's skip link and `<main>`, so this
+ * wrapper only supplies the page background.
+ */
 export default function FormulasLayout({ children }: { children: ReactNode }) {
-  return (
-    <div className="min-h-screen bg-background">
-      {/* Skip to main content link for keyboard users */}
-      <a
-        href="#formulas-main"
-        className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:top-4 focus-visible:left-4 focus-visible:z-50 focus-visible:px-4 focus-visible:py-2 focus-visible:bg-primary focus-visible:text-primary-foreground focus-visible:rounded-md"
-      >
-        Skip to formula library
-      </a>
-      <main id="formulas-main">{children}</main>
-    </div>
-  );
+  return <div className="min-h-screen bg-background">{children}</div>;
 }

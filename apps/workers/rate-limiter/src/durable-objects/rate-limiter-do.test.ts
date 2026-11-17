@@ -82,6 +82,14 @@ describe('RateLimiterDurableObject identifier index (workers-12)', () => {
     expect((await durableObject.check('pro')).indexDue).toBe(false);
   });
 
+  it('does not stamp or report the index when the caller will not write it', async () => {
+    const { durableObject, store } = createDo();
+    const silent = await durableObject.check('free', { recordIndex: false });
+    expect(silent.indexDue).toBe(false);
+    expect(store.has('indexedAt')).toBe(false);
+    expect((await durableObject.check('free')).indexDue).toBe(true);
+  });
+
   it('asks again once the index entry is a day old', async () => {
     vi.useFakeTimers({ now: Date.UTC(2026, 10, 16, 12) });
     const { durableObject } = createDo();

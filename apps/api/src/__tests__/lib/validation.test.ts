@@ -149,14 +149,10 @@ describe('Basic schemas', () => {
       expect(nameSchema.safeParse('').success).toBe(false);
     });
 
-    it('passes whitespace-only string (min check runs before trim transform)', () => {
-      // Zod 4: .min(1) checks raw input length (3), then .trim() transforms to "".
-      // This is a known Zod ordering behavior — min runs on pre-trim value.
-      const result = nameSchema.safeParse('   ');
-      expect(result.success).toBe(true);
-      if (result.success) {
-        expect(result.data).toBe('');
-      }
+    it('rejects whitespace-only string (trim runs before the min check)', () => {
+      // Zod 4: .trim() is an overwrite check that runs in declared order, so it
+      // must precede .min(1) for a blank value to fail the length check.
+      expect(nameSchema.safeParse('   ').success).toBe(false);
     });
 
     it('rejects a string exceeding 255 characters', () => {
@@ -514,6 +510,12 @@ describe('Domain schemas', () => {
       expect(calculationSchema.safeParse({ expression: '2+2' }).success).toBe(true);
     });
 
+    it('accepts null mode and latex', () => {
+      expect(
+        calculationSchema.safeParse({ expression: '2+2', mode: null, latex: null }).success,
+      ).toBe(true);
+    });
+
     it('accepts expression with optional fields', () => {
       const input = { expression: 'x+1', variables: { x: 5 }, precision: 32 };
       expect(calculationSchema.safeParse(input).success).toBe(true);
@@ -532,6 +534,26 @@ describe('Domain schemas', () => {
     it('rejects non-integer precision', () => {
       const input = { expression: '2+2', precision: 10.5 };
       expect(calculationSchema.safeParse(input).success).toBe(false);
+    });
+
+    it.each(['approximate', 'exact', 'scientific'])('accepts mode %s', (mode) => {
+      expect(calculationSchema.safeParse({ expression: '2+2', mode }).success).toBe(true);
+    });
+
+    it('rejects a mode outside the enum, including one over the 50-char column', () => {
+      expect(calculationSchema.safeParse({ expression: '2+2', mode: 'bogus' }).success).toBe(false);
+      expect(calculationSchema.safeParse({ expression: '2+2', mode: 'x'.repeat(51) }).success).toBe(
+        false,
+      );
+    });
+
+    it('accepts latex up to 10000 chars and rejects longer', () => {
+      expect(
+        calculationSchema.safeParse({ expression: '2+2', latex: 'x'.repeat(10000) }).success,
+      ).toBe(true);
+      expect(
+        calculationSchema.safeParse({ expression: '2+2', latex: 'x'.repeat(10001) }).success,
+      ).toBe(false);
     });
   });
 
@@ -642,6 +664,10 @@ describe('Domain schemas', () => {
       expect(updateUserProfileSchema.safeParse({ name: 'x'.repeat(101) }).success).toBe(false);
     });
 
+    it('accepts a null bio so a saved bio can be cleared', () => {
+      expect(updateUserProfileSchema.safeParse({ bio: null }).success).toBe(true);
+    });
+
     it('rejects bio exceeding 500 characters', () => {
       expect(updateUserProfileSchema.safeParse({ bio: 'x'.repeat(501) }).success).toBe(false);
     });
@@ -661,6 +687,48 @@ describe('Domain schemas', () => {
 // ============================================================================
 // 3. validate() function
 // ============================================================================
+
+describe('whitespace-only strings are rejected (trim runs before min)', () => {
+  const blank = '   ';
+
+  it('rejects a blank name in the profile, folder and nameSchema', () => {
+    expect(updateUserProfileSchema.safeParse({ name: blank }).success).toBe(false);
+    expect(createFolderSchema.safeParse({ name: blank }).success).toBe(false);
+    expect(updateFolderSchema.safeParse({ name: blank }).success).toBe(false);
+    expect(nameSchema.safeParse(blank).success).toBe(false);
+  });
+
+  it('rejects a blank worksheet title', () => {
+    const content = { cells: [] };
+    expect(createWorksheetSchema.safeParse({ title: blank, content }).success).toBe(false);
+    expect(updateWorksheetSchema.safeParse({ title: blank }).success).toBe(false);
+  });
+
+  it('rejects a blank comment, forum title, tag, share target and shared latex', () => {
+    expect(createCommentSchema.safeParse({ postId: 'a1234567890', content: blank }).success).toBe(
+      false,
+    );
+    expect(updateCommentSchema.safeParse({ content: blank }).success).toBe(false);
+    expect(
+      createForumPostSchema.safeParse({ title: blank, content: 'valid content here', tags: ['a'] })
+        .success,
+    ).toBe(false);
+    expect(
+      createForumPostSchema.safeParse({
+        title: 'Valid title',
+        content: 'valid content here',
+        tags: [blank],
+      }).success,
+    ).toBe(false);
+    expect(shareCalculationSchema.safeParse({ latex: blank, expression: '1+1' }).success).toBe(
+      false,
+    );
+  });
+
+  it('trims surrounding whitespace on valid values', () => {
+    expect(updateUserProfileSchema.parse({ name: '  Ada  ' }).name).toBe('Ada');
+  });
+});
 
 describe('validate()', () => {
   it('returns parsed data on valid input', () => {

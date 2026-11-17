@@ -148,14 +148,16 @@ vi.mock('modern-pdf-lib', () => {
   };
 });
 
+import { LatexRenderError } from './handlers/math-svg.js';
+import { generateRasterSvgFromLatex } from './handlers/svg-internal.js';
 import app from './index.js';
 
 // ---------------------------------------------------------------------------
 // R2 mock factory
 // ---------------------------------------------------------------------------
 
-// R2Object / R2Bucket are ambient globals from @cloudflare/workers-types
-// (see tsconfig.json "types") — no import needed.
+// R2Object / R2Bucket are ambient globals from the wrangler-generated
+// worker-configuration.d.ts (tsconfig.json "include") — no import needed.
 type MockR2Object = R2Object;
 
 function createMockR2Bucket(
@@ -243,7 +245,7 @@ function makeRequest(
   options: RequestInit = {},
   env = createTestEnv(),
 ): Promise<Response> {
-  return app.request(url, options, env);
+  return Promise.resolve(app.request(url, options, env));
 }
 
 function postJson(
@@ -276,7 +278,11 @@ describe('GET /health', () => {
     const res = await makeRequest('/health');
     expect(res.status).toBe(200);
 
-    const json = (await res.json()) as Record<string, unknown>;
+    const json = (await res.json()) as {
+      status: string;
+      service: string;
+      version: string;
+    };
     expect(json.status).toBe('healthy');
     expect(json.service).toBe('export-service');
     expect(json.version).toBe('1.0.0');
@@ -284,8 +290,8 @@ describe('GET /health', () => {
 
   it('includes a valid ISO 8601 timestamp', async () => {
     const res = await makeRequest('/health');
-    const json = (await res.json()) as Record<string, unknown>;
-    expect(Number.isNaN(Date.parse(json.timestamp as string))).toBe(false);
+    const json = (await res.json()) as { timestamp: string };
+    expect(Number.isNaN(Date.parse(json.timestamp))).toBe(false);
   });
 });
 
@@ -298,11 +304,16 @@ describe('GET /', () => {
     const res = await makeRequest('/');
     expect(res.status).toBe(200);
 
-    const json = (await res.json()) as Record<string, unknown>;
+    const json = (await res.json()) as {
+      name: string;
+      version: string;
+      endpoints: Record<string, string>;
+    };
     expect(json.name).toContain('Export Service');
     expect(json.version).toBe('1.0.0');
+    expect(json).not.toHaveProperty('documentation');
 
-    const endpoints = json.endpoints as Record<string, string>;
+    const { endpoints } = json;
     expect(endpoints).toHaveProperty('pdf');
     expect(endpoints).toHaveProperty('png');
     expect(endpoints).toHaveProperty('svg');
@@ -350,6 +361,64 @@ describe('CORS middleware', () => {
       },
     });
     expect([200, 204]).toContain(res.status);
+  });
+
+  it('answers a preflight from a production origin with ACAO and no credentials header', async () => {
+    const env = createTestEnv({ ALLOWED_ORIGINS: 'https://nextcalc.io,https://nextcalc.pro' });
+    const res = await makeRequest(
+      '/export/pdf',
+      {
+        method: 'OPTIONS',
+        headers: {
+          Origin: 'https://nextcalc.pro',
+          'Access-Control-Request-Method': 'POST',
+          'Access-Control-Request-Headers': 'authorization,content-type',
+        },
+      },
+      env,
+    );
+    expect(res.status).toBe(204);
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('https://nextcalc.pro');
+    expect(res.headers.get('Access-Control-Allow-Credentials')).toBeNull();
+    expect(res.headers.get('Access-Control-Allow-Headers')).toContain('Authorization');
+    expect(res.headers.get('Access-Control-Max-Age')).toBe('86400');
+  });
+
+  it('sends no ACAO header to an origin outside ALLOWED_ORIGINS', async () => {
+    const env = createTestEnv({ ALLOWED_ORIGINS: 'https://nextcalc.io,https://nextcalc.pro' });
+    const preflight = await makeRequest(
+      '/export/pdf',
+      {
+        method: 'OPTIONS',
+        headers: { Origin: 'https://evil.example', 'Access-Control-Request-Method': 'POST' },
+      },
+      env,
+    );
+    expect(preflight.headers.get('Access-Control-Allow-Origin')).toBeNull();
+
+    const simple = await makeRequest(
+      '/health',
+      { headers: { Origin: 'http://localhost:3005' } },
+      env,
+    );
+    expect(simple.headers.get('Access-Control-Allow-Origin')).toBeNull();
+  });
+
+  it('follows a changed ALLOWED_ORIGINS value between requests', async () => {
+    const headers = { Origin: 'https://nextcalc.pro' };
+    const before = await makeRequest(
+      '/health',
+      { headers },
+      createTestEnv({ ALLOWED_ORIGINS: 'https://nextcalc.io' }),
+    );
+    expect(before.headers.get('Access-Control-Allow-Origin')).toBeNull();
+
+    const after = await makeRequest(
+      '/health',
+      { headers },
+      createTestEnv({ ALLOWED_ORIGINS: 'https://nextcalc.io, https://nextcalc.pro' }),
+    );
+    expect(after.headers.get('Access-Control-Allow-Origin')).toBe('https://nextcalc.pro');
   });
 });
 
@@ -702,6 +771,40 @@ describe('POST /export/pdf', () => {
     const json = (await res.json()) as { error: { code: string } };
     expect(json.error.code).toBe('VALIDATION_ERROR');
   });
+});
+
+describe('A TeX error from the raster renderer is a client error', () => {
+  it.each(['/export/png', '/export/pdf'])(
+    '%s answers 400 INVALID_LATEX with the renderer message',
+    async (path) => {
+      vi.mocked(generateRasterSvgFromLatex).mockRejectedValueOnce(
+        new LatexRenderError('Missing close brace'),
+      );
+      const res = await postJson(path, { latex: 'a & b' });
+      expect(res.status).toBe(400);
+
+      const json = (await res.json()) as {
+        success: boolean;
+        error: { code: string; message: string };
+      };
+      expect(json).toEqual({
+        success: false,
+        error: { code: 'INVALID_LATEX', message: 'Missing close brace' },
+      });
+    },
+  );
+
+  it.each(['/export/png', '/export/pdf'])(
+    '%s still answers 500 EXPORT_ERROR for any other failure',
+    async (path) => {
+      vi.mocked(generateRasterSvgFromLatex).mockRejectedValueOnce(new Error('boom'));
+      const res = await postJson(path, { latex: 'x' });
+      expect(res.status).toBe(500);
+
+      const json = (await res.json()) as { error: { code: string } };
+      expect(json.error.code).toBe('EXPORT_ERROR');
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------

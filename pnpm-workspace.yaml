@@ -1,62 +1,62 @@
 packages:
-  - 'apps/*'
-  - 'apps/workers/*'
-  - 'packages/*'
+  - "apps/*"
+  - "apps/workers/*"
+  - "packages/*"
 
 allowBuilds:
-  '@apollo/protobufjs': true
-  '@parcel/watcher': true
-  '@prisma/engines': true
-  '@sentry/cli': true
-  '@swc/core': true
+  "@apollo/protobufjs": true
+  "@parcel/watcher": true
+  "@prisma/engines": true
+  "@sentry/cli": true
+  "@swc/core": true
   esbuild: true
   prisma: true
   sharp: true
   workerd: true
 
 minimumReleaseAgeExclude:
-  - '@axe-core/playwright@4.14.1-b75ee10.0.sha-b75ee10'
-  - '@cloudflare/workerd-darwin-64@1.20261116.1'
-  - '@cloudflare/workerd-darwin-arm64@1.20261116.1'
-  - '@cloudflare/workerd-linux-64@1.20261116.1'
-  - '@cloudflare/workerd-linux-arm64@1.20261116.1'
-  - '@cloudflare/workerd-windows-64@1.20261116.1'
-  - '@cloudflare/workers-types@5.20261117.1'
-  - '@fastify/busboy@3.2.6'
-  - '@next/env@16.5.0-canary.53'
-  - '@next/swc-darwin-arm64@16.5.0-canary.53'
-  - '@next/swc-darwin-x64@16.5.0-canary.53'
-  - '@next/swc-linux-arm64-gnu@16.5.0-canary.53'
-  - '@next/swc-linux-arm64-musl@16.5.0-canary.53'
-  - '@next/swc-linux-x64-gnu@16.5.0-canary.53'
-  - '@next/swc-linux-x64-musl@16.5.0-canary.53'
-  - '@next/swc-win32-arm64-msvc@16.5.0-canary.53'
-  - '@next/swc-win32-x64-msvc@16.5.0-canary.53'
-  - '@nosecone/next@1.16.0'
-  - '@playwright/test@1.66.0-alpha-2026-11-16'
-  - '@sentry/browser-utils@11.13.0'
-  - '@sentry/browser@11.13.0'
-  - '@sentry/bundler-plugins@11.13.0'
-  - '@sentry/cloudflare@11.13.0'
-  - '@sentry/core@11.13.0'
-  - '@sentry/feedback@11.13.0'
-  - '@sentry/nextjs@11.13.0'
-  - '@sentry/node@11.13.0'
-  - '@sentry/opentelemetry@11.13.0'
-  - '@sentry/react@11.13.0'
-  - '@sentry/replay-canvas@11.13.0'
-  - '@sentry/replay@11.13.0'
-  - '@sentry/server-runtime-injection@11.13.0'
-  - '@sentry/server-utils@11.13.0'
-  - '@sentry/vercel-edge@11.13.0'
-  - '@testing-library/user-event@14.6.12'
-  - '@typescript/typescript-darwin-arm64@7.1.0-dev.20261116.1'
-  - '@typescript/typescript-darwin-x64@7.1.0-dev.20261116.1'
-  - '@typescript/typescript-linux-arm@7.1.0-dev.20261116.1'
-  - '@typescript/typescript-linux-arm64@7.1.0-dev.20261116.1'
-  - '@typescript/typescript-linux-x64@7.1.0-dev.20261116.1'
-  - '@typescript/typescript-win32-arm64@7.1.0-dev.20261116.1'
-  - '@typescript/typescript-win32-x64@7.1.0-dev.20261116.1'
+  - "@axe-core/playwright@4.14.1-b75ee10.0.sha-b75ee10"
+  - "@cloudflare/workerd-darwin-64@1.20261116.1"
+  - "@cloudflare/workerd-darwin-arm64@1.20261116.1"
+  - "@cloudflare/workerd-linux-64@1.20261116.1"
+  - "@cloudflare/workerd-linux-arm64@1.20261116.1"
+  - "@cloudflare/workerd-windows-64@1.20261116.1"
+  - "@cloudflare/workers-types@5.20261117.1"
+  - "@fastify/busboy@3.2.6"
+  - "@next/env@16.5.0-canary.53"
+  - "@next/swc-darwin-arm64@16.5.0-canary.53"
+  - "@next/swc-darwin-x64@16.5.0-canary.53"
+  - "@next/swc-linux-arm64-gnu@16.5.0-canary.53"
+  - "@next/swc-linux-arm64-musl@16.5.0-canary.53"
+  - "@next/swc-linux-x64-gnu@16.5.0-canary.53"
+  - "@next/swc-linux-x64-musl@16.5.0-canary.53"
+  - "@next/swc-win32-arm64-msvc@16.5.0-canary.53"
+  - "@next/swc-win32-x64-msvc@16.5.0-canary.53"
+  - "@nosecone/next@1.16.0"
+  - "@playwright/test@1.66.0-alpha-2026-11-16"
+  - "@sentry/browser-utils@11.13.0"
+  - "@sentry/browser@11.13.0"
+  - "@sentry/bundler-plugins@11.13.0"
+  - "@sentry/cloudflare@11.13.0"
+  - "@sentry/core@11.13.0"
+  - "@sentry/feedback@11.13.0"
+  - "@sentry/nextjs@11.13.0"
+  - "@sentry/node@11.13.0"
+  - "@sentry/opentelemetry@11.13.0"
+  - "@sentry/react@11.13.0"
+  - "@sentry/replay-canvas@11.13.0"
+  - "@sentry/replay@11.13.0"
+  - "@sentry/server-runtime-injection@11.13.0"
+  - "@sentry/server-utils@11.13.0"
+  - "@sentry/vercel-edge@11.13.0"
+  - "@testing-library/user-event@14.6.12"
+  - "@typescript/typescript-darwin-arm64@7.1.0-dev.20261116.1"
+  - "@typescript/typescript-darwin-x64@7.1.0-dev.20261116.1"
+  - "@typescript/typescript-linux-arm@7.1.0-dev.20261116.1"
+  - "@typescript/typescript-linux-arm64@7.1.0-dev.20261116.1"
+  - "@typescript/typescript-linux-x64@7.1.0-dev.20261116.1"
+  - "@typescript/typescript-win32-arm64@7.1.0-dev.20261116.1"
+  - "@typescript/typescript-win32-x64@7.1.0-dev.20261116.1"
   - axe-core@4.14.1-canary.e80f6b7 || 4.14.1
   - miniflare@5.20261116.0-beta
   - minimatch@11.0.9
@@ -76,23 +76,23 @@ minimumReleaseAgeExclude:
 # rxjs 9 (`next` channel, 9.0.0-beta.x) is held back: it drops the RxJS 7 Observable/operators
 # that @apollo/client imports, so Apollo cannot load — see .peak-modern-holds.json.
 overrides:
-  react: '19.3.0-canary-df6aa4ec-20261112'
-  react-dom: '19.3.0-canary-df6aa4ec-20261112'
-  rxjs: '8.0.0-alpha.14'
+  react: "19.3.0-canary-df6aa4ec-20261112"
+  react-dom: "19.3.0-canary-df6aa4ec-20261112"
+  rxjs: "8.0.0-alpha.14"
   # graphql 17: force across @apollo/server 5.5.2 (peer ^16.11.0), the one consumer whose
   # range still excludes 17; graphql-subscriptions 3.1.0 (^15.7.2 || ^16.0.0 || ^17.0.0),
   # graphql-ws, graphql-sse, graphql-scalars and @graphql-tools/* already accept 17. Apollo's
   # code uses graphql's public API, which is 17-compatible (no @defer in this app).
-  graphql: '17.1.0'
+  graphql: "17.1.0"
 
 # Silence peer-range warnings that strict semver raises for prerelease pins.
 peerDependencyRules:
   allowedVersions:
     # Prerelease pins (next canary / playwright alpha) never satisfy the consumers'
     # plain ">=" peer ranges under strict semver; the majors line up fine.
-    next: '16'
-    playwright-core: '1'
+    next: "16"
+    playwright-core: "1"
     # @vercel/analytics and @vercel/speed-insights declare nuxt as an (optional) peer,
     # which still drags in a nuxt graph with an internally mismatched @nuxt/schema
     # (@nuxt/cli wants ^4.4.6); irrelevant to this Next.js app.
-    '@nuxt/schema': '4'
+    "@nuxt/schema": "4"

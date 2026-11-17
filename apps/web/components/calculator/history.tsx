@@ -3,7 +3,7 @@
 import type { HistoryEntry } from '@nextcalc/types';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { AnimatePresence, m } from 'motion/react';
-import { useFormatter } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { memo, useDeferredValue, useMemo, useRef } from 'react';
 import { Card } from '@/components/ui/card';
 import { formatResultWithSeparators, useThousandsSeparator } from '@/lib/stores/settings-store';
@@ -24,7 +24,9 @@ const HistoryItem = memo(function HistoryItem({
   thousandsSeparator: boolean;
 }) {
   const format = useFormatter();
-  const formattedResult = formatResultWithSeparators(entry.result, thousandsSeparator);
+  const t = useTranslations('calc');
+  const locale = useLocale();
+  const formattedResult = formatResultWithSeparators(entry.result, thousandsSeparator, locale);
 
   return (
     <m.button
@@ -37,7 +39,7 @@ const HistoryItem = memo(function HistoryItem({
       whileTap={{ scale: 0.98 }}
       onClick={() => onSelect?.(entry)}
       className="w-full text-left p-4 rounded-xl glass backdrop-blur-md border border-white/10 shadow-sm hover:shadow-lg hover:shadow-primary/10 transition-all duration-300 group ring-1 ring-white/5 hover:ring-white/10"
-      aria-label={`Load calculation: ${entry.expression} equals ${formattedResult}`}
+      aria-label={t('loadCalculation', { expression: entry.expression, result: formattedResult })}
     >
       <div className="flex items-center gap-2 mb-1">
         <span className="text-xs text-muted-foreground/60 font-medium tracking-wide uppercase">
@@ -59,6 +61,7 @@ const HistoryItem = memo(function HistoryItem({
 });
 
 export function History({ entries, onSelect }: HistoryProps) {
+  const t = useTranslations('calc');
   // React 19: useDeferredValue keeps UI responsive during expensive history renders
   const deferredEntries = useDeferredValue(entries);
   const thousandsSeparator = useThousandsSeparator();
@@ -94,7 +97,7 @@ export function History({ entries, onSelect }: HistoryProps) {
       <Card className="p-6 glass-heavy noise rounded-2xl shadow-2xl shadow-primary/10 ring-1 ring-white/5 transition-all duration-300">
         <h3 className="text-xs font-semibold mb-4 text-muted-foreground uppercase tracking-[0.15em] flex items-center gap-2">
           <span className="w-1 h-4 bg-linear-to-b/oklab from-primary to-primary/50 rounded-full" />
-          History ({deferredEntries.length})
+          {t('historyCount', { count: deferredEntries.length })}
         </h3>
 
         {/* Virtualized scroll container */}
@@ -107,7 +110,7 @@ export function History({ entries, onSelect }: HistoryProps) {
           <ul
             className="relative m-0 w-full list-none p-0"
             style={{ height: `${virtualizer.getTotalSize()}px` }}
-            aria-label="Calculation history"
+            aria-label={t('historyLabel')}
           >
             {/* Only render visible items + overscan */}
             <AnimatePresence initial={false}>

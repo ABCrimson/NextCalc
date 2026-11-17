@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { THEME_COLOR } from '@/lib/theme-constants';
 import manifest, { BRAND_SURFACE } from './manifest';
 
 const publicDir = resolve(__dirname, '..', 'public');
@@ -26,7 +27,8 @@ describe('web app manifest', () => {
   });
 
   it('uses one brand surface for theme and splash colours', () => {
-    expect(m.theme_color).toBe(BRAND_SURFACE);
+    expect(m.theme_color).toBe(THEME_COLOR.dark);
+    expect(BRAND_SURFACE).toBe(THEME_COLOR.dark);
     expect(m.background_color).toBe(m.theme_color);
   });
 

@@ -18,7 +18,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { createInMemoryStorage } from './durable-objects/in-memory-storage.js';
-import { RateLimiterDurableObject } from './durable-objects/rate-limiter-do.js';
+import { type CheckOptions, RateLimiterDurableObject } from './durable-objects/rate-limiter-do.js';
 import app from './index.js';
 import type { RateLimitStatus, UserTier } from './utils/sliding-window.js';
 import { RATE_LIMIT_CONFIGS } from './utils/sliding-window.js';
@@ -40,7 +40,7 @@ function createDoStub(initialRequests: number[] = []) {
   );
 
   return {
-    check: vi.fn((tier: UserTier) => durableObject.check(tier)),
+    check: vi.fn((tier: UserTier, options?: CheckOptions) => durableObject.check(tier, options)),
     status: vi.fn((tier: UserTier): Promise<RateLimitStatus> => durableObject.status(tier)),
     reset: vi.fn((): Promise<void> => durableObject.reset()),
   };
@@ -173,7 +173,9 @@ function makeRequest(
   env = createTestEnv(),
   executionCtx = createExecutionContext(),
 ): Promise<Response> {
-  return app.request(url, options, env, executionCtx as unknown as ExecutionContext);
+  return Promise.resolve(
+    app.request(url, options, env, executionCtx as unknown as ExecutionContext),
+  );
 }
 
 /** POST with the service credential the /check route requires. */
@@ -217,7 +219,7 @@ describe('GET /health', () => {
     const res = await makeRequest('/health');
     expect(res.status).toBe(200);
 
-    const json = (await res.json()) as Record<string, unknown>;
+    const json = (await res.json()) as { status: string; service: string };
     expect(json.status).toBe('healthy');
     expect(json.service).toBe('rate-limiter');
   });
@@ -238,7 +240,7 @@ describe('GET /', () => {
     const res = await makeRequest('/');
     expect(res.status).toBe(200);
 
-    const json = (await res.json()) as Record<string, unknown>;
+    const json = (await res.json()) as { name: string };
     expect(json.name).toContain('Rate Limiter');
   });
 
@@ -281,6 +283,58 @@ describe('CORS middleware', () => {
     expect(exposed).toContain('X-RateLimit-Limit');
     expect(exposed).toContain('X-RateLimit-Remaining');
     expect(exposed).toContain('X-RateLimit-Reset');
+  });
+
+  const productionEnv = () =>
+    createTestEnv({ ALLOWED_ORIGINS: 'https://nextcalc.io,https://nextcalc.pro' });
+
+  it('answers a preflight from a production origin with ACAO and no credentials header', async () => {
+    const res = await makeRequest(
+      '/check',
+      {
+        method: 'OPTIONS',
+        headers: {
+          Origin: 'https://nextcalc.pro',
+          'Access-Control-Request-Method': 'POST',
+          'Access-Control-Request-Headers': 'authorization,content-type',
+        },
+      },
+      productionEnv(),
+    );
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('https://nextcalc.pro');
+    expect(res.headers.get('Access-Control-Allow-Credentials')).toBeNull();
+    expect(res.headers.get('Access-Control-Allow-Headers') ?? '').toContain('Authorization');
+  });
+
+  it('does not allow localhost when ALLOWED_ORIGINS lists only production origins', async () => {
+    const res = await makeRequest(
+      '/health',
+      { headers: { Origin: 'http://localhost:3005' } },
+      productionEnv(),
+    );
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
+  });
+
+  it('sends no CORS headers to an unknown origin', async () => {
+    const res = await makeRequest(
+      '/check',
+      {
+        method: 'OPTIONS',
+        headers: { Origin: 'https://evil.example', 'Access-Control-Request-Method': 'POST' },
+      },
+      productionEnv(),
+    );
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
+    expect(res.headers.get('Access-Control-Allow-Credentials')).toBeNull();
+  });
+
+  it('tolerates spaces around origins in ALLOWED_ORIGINS', async () => {
+    const res = await makeRequest(
+      '/health',
+      { headers: { Origin: 'https://nextcalc.pro' } },
+      createTestEnv({ ALLOWED_ORIGINS: 'https://nextcalc.io, https://nextcalc.pro' }),
+    );
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('https://nextcalc.pro');
   });
 });
 

@@ -23,8 +23,10 @@
  *   @nextcalc/math-engine/game-theory
  *   @nextcalc/math-engine/equivalence
  *
- * The package is `sideEffects: false`; the prover's module-scope `theoremDB` instance carries
- * a `@__PURE__` annotation so a bundler can drop it when unused.
+ * The package is `sideEffects: false`, so a bundler drops every re-exported module whose
+ * exports go unused. A few modules keep module-scope state (the parser's parse cache, the
+ * shared `templateEngine`, the integration engine), and that state is bundled whenever its
+ * module is imported.
  *
  * For optimal tree-shaking, consumers should generally prefer subpath
  * imports even for the submodules re-exported here:
@@ -73,6 +75,7 @@ export {
   // Rings
   verifyRingAxioms,
 } from './algebra/index';
+export type { PageRankOptions } from './algorithms/graph/pagerank';
 // Algorithms
 // Re-export all from algorithms except duplicate LossFunction
 export {
@@ -133,6 +136,7 @@ export {
   topKPages,
   type Vector,
 } from './algorithms/index';
+export { MAX_SHOR_N } from './algorithms/quantum/shor';
 // Complex numbers module
 export { abs, arg, Complex, conj, Im, Re } from './complex/index';
 // Content Management System (selective exports to avoid conflicts)
@@ -158,6 +162,7 @@ export {
   type Problem as ContentProblem,
   type ProblemSet as ContentProblemSet,
   type ProblemSetIndex,
+  type ProblemSetLoadResult,
   parseLaTeXEnvironments,
   // Markdown
   parseMarkdown,
@@ -194,6 +199,7 @@ export {
 // Graph Theory Algorithms
 export {
   type Graph,
+  GraphValidationError,
   graphColoring,
   hasCycleDirected,
   hasCycleUndirected,
@@ -221,9 +227,11 @@ export {
   discreteLog,
   eulerPhi,
   extendedGCD,
+  factorizeBigInt,
   findAllPrimitiveRoots,
   hasPrimitiveRoot,
   isPrime,
+  isPrimeBigInt,
   isPrimitiveRoot,
   isQuadraticResidue,
   jacobiSymbol,
@@ -239,6 +247,7 @@ export {
   multiplicativeOrder,
   nextPrime,
   type PrimeFactorization,
+  pollardRhoBigInt,
   primeFactorize,
   sieveOfEratosthenes,
   trialDivision,

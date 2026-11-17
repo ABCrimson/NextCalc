@@ -1618,7 +1618,7 @@ export default function ODESolverPage() {
   const csvData = buildCSV(currentPoints, odeType);
 
   return (
-    <main className="min-h-screen py-12 px-4 bg-linear-to-br/oklab from-background via-background/95 to-background">
+    <div className="min-h-screen py-12 px-4 bg-linear-to-br/oklab from-background via-background/95 to-background">
       <div className="container mx-auto max-w-7xl">
         {/* Header */}
         <header className="mb-8">
@@ -2339,6 +2339,6 @@ export default function ODESolverPage() {
           </div>
         </section>
       </div>
-    </main>
+    </div>
   );
 }

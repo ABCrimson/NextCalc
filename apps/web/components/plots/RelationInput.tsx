@@ -12,7 +12,7 @@
 import { isRelationalExpression, parseRelationSystem } from '@nextcalc/math-engine';
 import { AlertCircle, CheckCircle2, Plus, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -91,21 +91,11 @@ export function RelationInput({
   className = '',
 }: RelationInputProps) {
   const t = useTranslations('plots');
-  // Editing buffer: follows the `relations` prop (e.g. a preset load) and holds
-  // edits until the parent passes them back. A new prop replaces it during
-  // render (no effect, no extra commit with stale rows).
-  const [localRelations, setLocalRelations] = useState<RelationDefinition[]>(relations);
-  const [syncedRelations, setSyncedRelations] = useState(relations);
-  if (relations !== syncedRelations) {
-    setSyncedRelations(relations);
-    setLocalRelations(relations);
-  }
-
   const handleExpressionChange = useCallback(
     (id: string, expression: string) => {
       const validation = validateRelation(expression, t);
 
-      const updated = localRelations.map(
+      const updated = relations.map(
         (rel): RelationDefinition =>
           rel.id === id
             ? {
@@ -122,57 +112,52 @@ export function RelationInput({
             : rel,
       );
 
-      setLocalRelations(updated);
       onChange(updated);
     },
-    [localRelations, onChange, t],
+    [relations, onChange, t],
   );
 
   const handleLabelChange = useCallback(
     (id: string, label: string) => {
-      const updated = localRelations.map((rel) => (rel.id === id ? { ...rel, label } : rel));
-      setLocalRelations(updated);
+      const updated = relations.map((rel) => (rel.id === id ? { ...rel, label } : rel));
       onChange(updated);
     },
-    [localRelations, onChange],
+    [relations, onChange],
   );
 
   const handleColorChange = useCallback(
     (id: string, color: string) => {
-      const updated = localRelations.map((rel) => (rel.id === id ? { ...rel, color } : rel));
-      setLocalRelations(updated);
+      const updated = relations.map((rel) => (rel.id === id ? { ...rel, color } : rel));
       onChange(updated);
     },
-    [localRelations, onChange],
+    [relations, onChange],
   );
 
   const handleAdd = useCallback(() => {
-    if (localRelations.length >= maxRelations) return;
+    if (relations.length >= maxRelations) return;
 
     const newId = `rel-${crypto.randomUUID()}`;
-    const colorIndex = localRelations.length % RELATION_COLORS.length;
+    const colorIndex = relations.length % RELATION_COLORS.length;
 
     const newRelation: RelationDefinition = {
       id: newId,
       expression: '',
-      label: `R${localRelations.length + 1}`,
+      label: `R${relations.length + 1}`,
       color: RELATION_COLORS[colorIndex] ?? '#06b6d4',
       isValid: false,
       error: t('relation.errorEmpty'),
     };
 
-    const updated = [...localRelations, newRelation];
-    setLocalRelations(updated);
+    const updated = [...relations, newRelation];
     onChange(updated);
-  }, [localRelations, maxRelations, onChange, t]);
+  }, [relations, maxRelations, onChange, t]);
 
   const handleRemove = useCallback(
     (id: string) => {
-      const updated = localRelations.filter((rel) => rel.id !== id);
-      setLocalRelations(updated);
+      const updated = relations.filter((rel) => rel.id !== id);
       onChange(updated);
     },
-    [localRelations, onChange],
+    [relations, onChange],
   );
 
   return (
@@ -183,7 +168,7 @@ export function RelationInput({
           onClick={handleAdd}
           size="sm"
           variant="outline"
-          disabled={localRelations.length >= maxRelations}
+          disabled={relations.length >= maxRelations}
           className="text-xs"
         >
           <Plus className="size-3 mr-1" />
@@ -192,7 +177,7 @@ export function RelationInput({
       </div>
 
       <div className="space-y-3">
-        {localRelations.map((rel) => (
+        {relations.map((rel) => (
           <div
             key={rel.id}
             className="relative p-4 rounded-lg bg-background/50 border border-border"
@@ -278,7 +263,7 @@ export function RelationInput({
         ))}
       </div>
 
-      {localRelations.length === 0 && (
+      {relations.length === 0 && (
         <div className="text-center py-8 border border-dashed border-border rounded-lg">
           <p className="text-sm text-muted-foreground">{t('relation.emptyTitle')}</p>
           <p className="text-xs text-muted-foreground/70 mt-1">{t('relation.emptyHint')}</p>

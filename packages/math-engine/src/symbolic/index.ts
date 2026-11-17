@@ -3,6 +3,9 @@
  * Provides symbolic differentiation, integration, and simplification
  */
 
+// Shared AST walkers (containsVariable and substitute are re-exported by
+// expression-tree and simplify)
+export { mapChildren, someNode } from './ast-walk';
 // CAS Core
 export * from './cas-core';
 // Core symbolic operations

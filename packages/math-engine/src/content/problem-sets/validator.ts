@@ -1,11 +1,13 @@
 /**
- * Problem Set Validator - Validate Problem Structure and Content
+ * Problem Set Validator - Structural checks on loaded problem sets
  *
- * Validates:
- * - Problem syntax
- * - Solution correctness
- * - Difficulty levels
- * - Metadata completeness
+ * Checks that:
+ * - a set has a title and a category (errors) and at least one problem (warning)
+ * - a problem has a statement, a difficulty of 1-5 and a solution answer (errors),
+ *   and a solution, hints and tags (warnings)
+ * - LaTeX text has balanced $ delimiters and no empty \frac{} (errors) or \sqrt{} (warning)
+ *
+ * It does not check that a solution is mathematically correct.
  */
 
 import type { Problem, ProblemSet } from './loader';

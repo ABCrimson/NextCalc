@@ -7,13 +7,12 @@
  *   level icons (`/icons/levels/*.svg`) as the user's avatar (`User.image`).
  */
 
-import { UserRole } from '@nextcalc/database';
+import { prisma, UserRole } from '@nextcalc/database';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { auth } from '@/auth';
-import { prisma } from '@/lib/prisma';
+import type { ActionResult } from '@/lib/actions/types';
 import { isAvatarIconPath } from '@/lib/profile/avatar-icons';
-import type { ActionResult } from './problems';
 
 // ---------------------------------------------------------------------------
 // setAvatarIcon

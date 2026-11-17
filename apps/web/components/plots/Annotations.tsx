@@ -16,6 +16,7 @@
 
 import { X } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useCallback, useId, useMemo } from 'react';
 
 // ---------------------------------------------------------------------------
@@ -69,6 +70,9 @@ export interface AnnotationsProps {
   onSelect: (id: string | null) => void;
   onDelete: (id: string) => void;
 }
+
+const COORD_FULL = { minimumFractionDigits: 2, maximumFractionDigits: 2 } as const;
+const COORD_SHORT = { minimumFractionDigits: 1, maximumFractionDigits: 1 } as const;
 
 // ---------------------------------------------------------------------------
 // Coordinate conversion helpers
@@ -142,6 +146,7 @@ interface DeleteButtonProps {
 }
 
 function DeleteButton({ onDelete, label }: DeleteButtonProps) {
+  const t = useTranslations('plots.annotations');
   return (
     <button
       type="button"
@@ -157,7 +162,7 @@ function DeleteButton({ onDelete, label }: DeleteButtonProps) {
         hover:bg-red-500 transition-colors duration-150
         focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
       "
-      aria-label={`Delete annotation: ${label}`}
+      aria-label={t('deleteAnnotation', { label })}
     >
       <X className="size-3" />
     </button>
@@ -177,6 +182,8 @@ export function Annotations({
   onSelect,
   onDelete,
 }: AnnotationsProps) {
+  const t = useTranslations('plots.annotations');
+  const format = useFormatter();
   // Stable unique prefix for SVG marker IDs so multiple plot instances on the
   // same page don't share marker elements.
   const instanceId = useId();
@@ -299,7 +306,9 @@ export function Annotations({
                     onSelect(isSelected ? null : ann.id);
                   }}
                   role="button"
-                  aria-label={ann.text ? `Arrow annotation: ${ann.text}` : 'Arrow annotation'}
+                  aria-label={
+                    ann.text ? t('arrowAnnotationText', { text: ann.text }) : t('arrowAnnotation')
+                  }
                   tabIndex={0}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
@@ -395,7 +404,10 @@ export function Annotations({
                     height={24}
                     style={{ pointerEvents: 'auto', overflow: 'visible' }}
                   >
-                    <DeleteButton onDelete={() => onDelete(ann.id)} label={ann.text ?? 'arrow'} />
+                    <DeleteButton
+                      onDelete={() => onDelete(ann.id)}
+                      label={ann.text ?? t('arrowFallback')}
+                    />
                   </foreignObject>
                 )}
               </m.g>
@@ -461,7 +473,11 @@ export function Annotations({
               tabIndex={0}
               role="button"
               aria-pressed={isSelected}
-              aria-label={`Text annotation at (${ann.x.toFixed(2)}, ${ann.y.toFixed(2)}): ${ann.text}`}
+              aria-label={t('textAnnotation', {
+                x: format.number(ann.x, COORD_FULL),
+                y: format.number(ann.y, COORD_FULL),
+                text: ann.text,
+              })}
             >
               {/* Small anchor dot connecting label to its math point */}
               <span
@@ -478,7 +494,7 @@ export function Annotations({
 
               {/* Coordinates hint */}
               <span className="text-[9px] opacity-60 tabular-nums" aria-hidden="true">
-                ({ann.x.toFixed(1)}, {ann.y.toFixed(1)})
+                ({format.number(ann.x, COORD_SHORT)}, {format.number(ann.y, COORD_SHORT)})
               </span>
 
               {/* Delete button — always visible when selected, hover on others */}

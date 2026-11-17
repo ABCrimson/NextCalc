@@ -7,7 +7,7 @@
 
 import crypto from 'node:crypto';
 import type { GraphQLContext } from '../../lib/context';
-import { ValidationError } from '../../lib/errors';
+import { isUniqueViolation, ValidationError } from '../../lib/errors';
 import { shareCalculationSchema, validate } from '../../lib/validation';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -25,10 +25,6 @@ function generateShortCode(): string {
     code += ALPHABET[crypto.randomInt(ALPHABET.length)];
   }
   return code;
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'P2002';
 }
 
 export const sharedCalculationResolvers = {

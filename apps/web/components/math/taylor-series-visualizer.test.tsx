@@ -75,6 +75,35 @@ describe('TaylorSeriesVisualizer', () => {
     expect(screen.getByText('1 / 1')).toBeInTheDocument();
   });
 
+  it('expands ln(1+x) at center 0 with the coefficients 1, -1/2, 1/3', async () => {
+    const user = userEvent.setup();
+    render(<TaylorSeriesVisualizer />);
+    await screen.findByText('1 / 5');
+
+    await user.click(screen.getByRole('button', { name: /ln\(1\+x\)/ }));
+    const next = screen.getByRole('button', { name: 'Next term' });
+    expect(await screen.findByText(/= 1[.]0000$/)).toBeInTheDocument();
+    await user.click(next);
+    expect(await screen.findByText(/= -0[.]50000$/)).toBeInTheDocument();
+    await user.click(next);
+    expect(await screen.findByText(/= 0[.]33333$/)).toBeInTheDocument();
+  });
+
+  it('expands ln(1+x), not ln(x), at a non-zero center', async () => {
+    const user = userEvent.setup();
+    render(<TaylorSeriesVisualizer />);
+    await screen.findByText('1 / 5');
+
+    await user.click(screen.getByRole('button', { name: /ln\(1\+x\)/ }));
+    const slider = screen.getAllByRole('slider')[0]!;
+    slider.focus();
+    await user.keyboard('{ArrowRight}');
+
+    // Constant term at a = 0.5 is ln(1.5) = 0.405465 (ln(0.5) would be -0.69315)
+    expect(await screen.findByText(/= 0\.40547$/)).toBeInTheDocument();
+    expect(screen.queryByText(/-0\.69315/)).not.toBeInTheDocument();
+  });
+
   it('plays through the terms and stops at the last one under StrictMode', async () => {
     render(
       <StrictMode>

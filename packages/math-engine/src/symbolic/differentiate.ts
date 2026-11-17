@@ -11,6 +11,7 @@ import type {
   SymbolNode,
 } from '../parser/ast';
 import {
+  assertNever,
   createConstantNode,
   createFunctionNode,
   createOperatorNode,
@@ -19,8 +20,6 @@ import {
   isConstantNode,
   isFunctionNode,
   isOperatorNode,
-  isSymbolNode,
-  isUnaryOperatorNode,
   NodeType,
 } from '../parser/ast';
 
@@ -31,37 +30,29 @@ import {
  * @returns Derivative as AST
  */
 export function differentiate(expr: ExpressionNode, variable = 'x'): ExpressionNode {
-  if (isConstantNode(expr)) return differentiateConstant();
-  if (isSymbolNode(expr)) return differentiateSymbol(expr, variable);
-  if (isOperatorNode(expr)) return differentiateOperator(expr, variable);
-  if (isFunctionNode(expr)) return differentiateFunction(expr, variable);
-  if (isUnaryOperatorNode(expr)) {
-    const argPrime = differentiate(expr.args[0], variable);
-    if (expr.op === '-') {
-      // d/dx(-f) = -1 * f'
-      return createOperatorNode('*', 'multiply', [createConstantNode(-1), argPrime]);
-    }
-    // d/dx(+f) = f'
-    return argPrime;
-  }
-
-  // Every node kind is listed, so a new NodeType fails to compile here until it is handled.
-  const kind: NodeType = expr.type;
-  switch (kind) {
-    case NodeType.RelationalNode:
-    case NodeType.ParenthesisNode:
-    case NodeType.AccessorNode:
-      throw new Error(`Cannot differentiate node type: ${kind}`);
+  // assertNever makes a node kind added to ExpressionNode fail to compile here until handled.
+  switch (expr.type) {
     case NodeType.ConstantNode:
+      return differentiateConstant();
     case NodeType.SymbolNode:
+      return differentiateSymbol(expr, variable);
     case NodeType.OperatorNode:
-    case NodeType.UnaryOperatorNode:
+      return differentiateOperator(expr, variable);
     case NodeType.FunctionNode:
-      throw new TypeError(`Malformed ${kind}: it does not satisfy its node guard`);
-    default: {
-      const unhandled: never = kind;
-      throw new Error(`Cannot differentiate node type: ${String(unhandled)}`);
+      return differentiateFunction(expr, variable);
+    case NodeType.UnaryOperatorNode: {
+      const argPrime = differentiate(expr.args[0], variable);
+      if (expr.op === '-') {
+        // d/dx(-f) = -1 * f'
+        return createOperatorNode('*', 'multiply', [createConstantNode(-1), argPrime]);
+      }
+      // d/dx(+f) = f'
+      return argPrime;
     }
+    case NodeType.RelationalNode:
+      throw new Error(`Cannot differentiate node type: ${expr.type}`);
+    default:
+      return assertNever(expr);
   }
 }
 
@@ -183,6 +174,17 @@ function differentiateFunction(node: FunctionNode, variable: string): Expression
       ]),
       variable,
     );
+  }
+
+  // nCr and nPr are defined on integers only: constant in the variable they
+  // contribute 0, otherwise there is no derivative to give.
+  if (node.fn === 'nCr' || node.fn === 'nPr') {
+    if (node.args.some((a) => dependsOn(a, variable))) {
+      throw new Error(
+        `Function ${node.fn} is not differentiable: its arguments are integers, not a continuous ${variable}`,
+      );
+    }
+    return createConstantNode(0);
   }
 
   const argPrime = differentiate(arg, variable);
@@ -489,6 +491,12 @@ function differentiateFunction(node: FunctionNode, variable: string): Expression
     default:
       throw new Error(`Differentiation of function ${node.fn} not implemented`);
   }
+}
+
+/** Whether `node` contains the symbol `variable` anywhere in its subtree. */
+function dependsOn(node: ExpressionNode, variable: string): boolean {
+  if (node.type === NodeType.SymbolNode) return node.name === variable;
+  return node.args?.some((a) => dependsOn(a, variable)) ?? false;
 }
 
 /**

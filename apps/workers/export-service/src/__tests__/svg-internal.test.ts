@@ -4,15 +4,19 @@
  * The rendered SVG is published on a first-party domain, so untrusted LaTeX
  * must never produce script URLs, external resource loads, or attacker-chosen
  * HTML attributes, and user-specified sizes must stay bounded. The SVG's size
- * comes from KaTeX's layout metrics, and the raster SVG (PNG/PDF pipeline) is
- * a pure <text> SVG with escaped content.
+ * comes from KaTeX's layout metrics. The raster SVG (PNG/PDF pipeline) comes
+ * from MathJax and draws every glyph as a path, which resvg can rasterise
+ * without fonts.
  */
 
 import { describe, expect, it, vi } from 'vitest';
+import { MAX_LATEX_NESTING_DEPTH, validateLatexSyntax } from '../handlers/pdf.js';
+import { convertSvgToPng } from '../handlers/png.js';
 import { exportToSvg } from '../handlers/svg.js';
 import {
   generateRasterSvgFromLatex,
   generateSvgFromLatex,
+  LatexRenderError,
   type SvgOptions,
 } from '../handlers/svg-internal.js';
 
@@ -32,6 +36,13 @@ describe('generateSvgFromLatex: untrusted input', () => {
     // The LaTeX source stays readable in <desc>; it must never become a link target.
     expect(svg).not.toMatch(/href\s*=\s*["']?\s*javascript:/i);
     expect(svg).not.toContain('<a ');
+  });
+
+  it('drops characters XML 1.0 forbids, so the SVG stays well-formed', async () => {
+    const svg = await generateSvgFromLatex('a\u000cb + \u0001c', OPTIONS);
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: the test looks for exactly these characters
+    expect(svg).not.toMatch(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/);
+    expect(svg).toContain('<desc>ab + c</desc>');
   });
 
   it('\\includegraphics does not load an external image', async () => {
@@ -162,17 +173,65 @@ describe('generateSvgFromLatex: sizing', () => {
 // ---------------------------------------------------------------------------
 
 describe('generateRasterSvgFromLatex', () => {
-  it('emits a pure SVG with a <text> element and no foreignObject', async () => {
-    const svg = await generateRasterSvgFromLatex(String.raw`\alpha + \beta \leq \pi`, OPTIONS);
-    expect(svg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
-    expect(svg).not.toContain('foreignObject');
-    expect(svg).toContain('>α + β ≤ π</text>');
+  it.each([
+    ['\\le', String.raw`a \le b`],
+    ['\\mathbb{R}', String.raw`x \in \mathbb{R}`],
+    ['\\cdots', String.raw`1 + 2 + \cdots + n`],
+    ['a pmatrix', String.raw`\begin{pmatrix}1&2\\3&4\end{pmatrix}`],
+    ['\\frac', String.raw`\frac{a}{b}`],
+  ])(
+    'draws %s with glyph paths only (no <text>, no foreignObject, no error)',
+    async (_n, latex) => {
+      const svg = await generateRasterSvgFromLatex(latex, OPTIONS);
+      expect(svg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+      expect(svg).toMatch(/<path |<use /);
+      expect(svg).not.toContain('<text');
+      expect(svg).not.toContain('foreignObject');
+      expect(svg).not.toContain('merror');
+      expect(svg).not.toContain('data-mjx-error');
+    },
+  );
+
+  it('draws \\cdots as one glyph, not a centred dot followed by "s"', async () => {
+    const cdots = await generateRasterSvgFromLatex(String.raw`\cdots`, OPTIONS);
+    // U+22EF MIDLINE HORIZONTAL ELLIPSIS; MathJax names each glyph by its code point.
+    expect(cdots).toMatch(/22EF/);
+    expect(cdots).not.toMatch(/-73"/);
+  });
+
+  it('stacks a fraction: \\frac{a}{b} is taller than the one-line ab', async () => {
+    const fraction = svgSize(await generateRasterSvgFromLatex(String.raw`\frac{a}{b}`, OPTIONS));
+    const line = svgSize(await generateRasterSvgFromLatex('ab', OPTIONS));
+    expect(fraction.height).toBeGreaterThan(line.height * 1.4);
+  });
+
+  it('names the image with the spoken reading and keeps the LaTeX in <desc>', async () => {
+    const svg = await generateRasterSvgFromLatex(String.raw`\frac{a}{b}`, OPTIONS);
+    expect(svg).toContain('<title>the fraction a over b end fraction</title>');
+    expect(svg).toContain(String.raw`<desc>\frac{a}{b}</desc>`);
+    expect(svg).toContain('xml:lang="en"');
   });
 
   it('escapes markup in the source so it cannot inject elements', async () => {
-    const svg = await generateRasterSvgFromLatex('</text><script>alert(1)</script>', OPTIONS);
+    const svg = await generateRasterSvgFromLatex(
+      String.raw`\text{</desc><script>alert(1)</script>}`,
+      OPTIONS,
+    );
     expect(svg).not.toContain('<script');
     expect(svg).toContain('&lt;script&gt;');
+  });
+
+  it('defines the \\RR shorthand like the KaTeX export', async () => {
+    const shorthand = await generateRasterSvgFromLatex(String.raw`\RR`, OPTIONS);
+    expect(shorthand).toMatch(/NCM-DS-211D/); // U+211D DOUBLE-STRUCK CAPITAL R
+  });
+
+  it('drops characters XML forbids, so resvg can still parse the SVG', async () => {
+    const svg = await generateRasterSvgFromLatex('a\u000c+b\u0000', OPTIONS);
+    const controls = [...svg].filter((c) => c < ' ' && !'\t\n\r'.includes(c));
+    expect(controls).toEqual([]);
+    const png = await convertSvgToPng(svg, 'transparent', () => 1);
+    expect(png.width).toBeGreaterThan(0);
   });
 
   it('paints the background only when it is not transparent', async () => {
@@ -180,6 +239,76 @@ describe('generateRasterSvgFromLatex', () => {
     expect(
       await generateRasterSvgFromLatex('x', { ...OPTIONS, backgroundColor: '#FFFFFF' }),
     ).toContain('<rect width="100%" height="100%" fill="#FFFFFF"/>');
+  });
+
+  it('applies the glyph colour', async () => {
+    const svg = await generateRasterSvgFromLatex('x', { ...OPTIONS, color: '#cc0000' });
+    expect(svg).toContain('color="#cc0000"');
+    expect(svg).toContain('fill="currentColor"');
+  });
+
+  it('scales with the font size', async () => {
+    const small = svgSize(await generateRasterSvgFromLatex('x^2+y^2', OPTIONS));
+    const large = svgSize(
+      await generateRasterSvgFromLatex('x^2+y^2', { ...OPTIONS, fontSize: 48 }),
+    );
+    expect(large.width).toBeGreaterThanOrEqual(3 * small.width - 3);
+    expect(large.width).toBeLessThanOrEqual(3 * small.width + 3);
+  });
+
+  it.each([
+    ['an unbalanced brace', String.raw`\frac{a}{b`],
+    ['a misplaced alignment tab', 'a & b'],
+    ['a character the bundled font lacks', String.raw`\text{א}`],
+  ])('throws a LatexRenderError for %s instead of drawing an error glyph', async (_n, latex) => {
+    await expect(generateRasterSvgFromLatex(latex, OPTIONS)).rejects.toBeInstanceOf(
+      LatexRenderError,
+    );
+  });
+});
+
+describe('generateRasterSvgFromLatex: no state carries over between renders', () => {
+  it('a \\renewcommand in one render does not change the next', async () => {
+    await generateRasterSvgFromLatex(String.raw`\renewcommand{\frac}[2]{Z}x`, OPTIONS);
+    const svg = await generateRasterSvgFromLatex(String.raw`\frac{a}{b}`, OPTIONS);
+    expect(svg).toContain('data-mml-node="mfrac"');
+  });
+
+  it('the same \\label renders twice', async () => {
+    const latex = String.raw`\begin{equation}\label{a}x\end{equation}`;
+    await expect(generateRasterSvgFromLatex(latex, OPTIONS)).resolves.toContain('<svg');
+    await expect(generateRasterSvgFromLatex(latex, OPTIONS)).resolves.toContain('<svg');
+  });
+
+  it.each([
+    ['\\mathit{é}', String.raw`\mathit{é}`],
+    ['\\mathbf{ά}', String.raw`\mathbf{ά}`],
+  ])('%s rejects with a LatexRenderError and the next render still works', async (_n, latex) => {
+    await expect(generateRasterSvgFromLatex(latex, OPTIONS)).rejects.toBeInstanceOf(
+      LatexRenderError,
+    );
+    await expect(generateRasterSvgFromLatex(String.raw`\frac{a}{b}`, OPTIONS)).resolves.toContain(
+      'data-mml-node="mfrac"',
+    );
+  });
+
+  it('rejects 3000 nested braces with a LatexRenderError naming the nesting, and the next render still works', async () => {
+    const latex = `${'{'.repeat(3000)}x${'}'.repeat(3000)}`;
+    await expect(generateRasterSvgFromLatex(latex, OPTIONS)).rejects.toThrow(/nested too deeply/);
+    await expect(generateRasterSvgFromLatex(String.raw`\frac{a}{b}`, OPTIONS)).resolves.toContain(
+      'data-mml-node="mfrac"',
+    );
+  });
+
+  it('renders the deepest nesting validateLatexSyntax accepts', async () => {
+    const depth = MAX_LATEX_NESTING_DEPTH;
+    expect(validateLatexSyntax(`${'\\sqrt{'.repeat(depth)}x${'}'.repeat(depth)}`)).toBe(true);
+    await expect(
+      generateRasterSvgFromLatex(`${'\\sqrt{'.repeat(depth)}x${'}'.repeat(depth)}`, OPTIONS),
+    ).resolves.toContain('data-mml-node="msqrt"');
+    await expect(
+      generateRasterSvgFromLatex(`${'{'.repeat(depth)}x${'}'.repeat(depth)}`, OPTIONS),
+    ).resolves.toContain('data-mml-node="mi"');
   });
 });
 

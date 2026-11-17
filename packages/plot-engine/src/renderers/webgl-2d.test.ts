@@ -8,8 +8,15 @@
  * initialising a real context.
  */
 
-import { describe, expect, it } from 'vitest';
-import type { Plot2DPolarConfig, Plot2DVectorFieldConfig } from '../types/index';
+import { describe, expect, it, vi } from 'vitest';
+import type {
+  AxisConfig,
+  Plot2DCartesianConfig,
+  Plot2DParametricConfig,
+  Plot2DPolarConfig,
+  Plot2DVectorFieldConfig,
+  Viewport,
+} from '../types/index';
 import { WebGL2DRenderer } from './webgl-2d';
 
 interface StripRecord {
@@ -17,19 +24,26 @@ interface StripRecord {
   count: number;
 }
 
+type PlainViewport = Omit<Viewport, 'zMin' | 'zMax'>;
+
 interface DrawHarness {
   renderPolarFunction(
     fn: (theta: number) => number,
     thetaRange: { min: number; max: number },
   ): void;
+  renderParametric(config: Plot2DParametricConfig): void;
   renderParametricCurve(
     xFn: (t: number) => number,
     yFn: (t: number) => number,
     tRange: { min: number; max: number },
+    viewport: PlainViewport,
   ): void;
   renderVectorField(config: Plot2DVectorFieldConfig): void;
   renderPolar(config: Plot2DPolarConfig): void;
-  viewMatrix: Float32Array | null;
+  renderGrid(config: Plot2DCartesianConfig): void;
+  updateViewMatrix(viewport: PlainViewport): void;
+  relativeViewMatrix: Float32Array | null;
+  viewCenter: { x: number; y: number };
   metrics: { drawCalls: number };
   gl: unknown;
   shaderCache: unknown;
@@ -37,18 +51,25 @@ interface DrawHarness {
 }
 
 function drawHarness(): {
+  renderer: WebGL2DRenderer;
   harness: DrawHarness;
   strips: StripRecord[];
   lists: StripRecord[];
   uploads: Float32Array[];
+  compiled: string[];
+  events: string[];
+  viewports: number[][];
 } {
   const strips: StripRecord[] = [];
   const lists: StripRecord[] = [];
   const uploads: Float32Array[] = [];
+  const compiled: string[] = [];
+  const events: string[] = [];
+  const viewports: number[][] = [];
   const LINE_STRIP = 3;
   const LINES = 1;
 
-  // Any WebGL method is a no-op except the two the assertions read.
+  // Any WebGL method is a no-op except the ones the assertions read.
   const gl = new Proxy(
     {
       LINE_STRIP,
@@ -62,8 +83,12 @@ function drawHarness(): {
         uploads.push(data.slice());
       },
       drawArrays: (mode: number, first: number, count: number) => {
+        events.push('drawArrays');
         if (mode === LINE_STRIP) strips.push({ first, count });
         if (mode === LINES) lists.push({ first, count });
+      },
+      viewport: (...args: number[]) => {
+        viewports.push(args);
       },
     } as Record<string | symbol, unknown>,
     {
@@ -83,11 +108,46 @@ function drawHarness(): {
   const renderer = new WebGL2DRenderer(canvas);
   const harness = renderer as unknown as DrawHarness;
   harness.gl = gl;
-  harness.shaderCache = { compile: () => program };
+  harness.shaderCache = {
+    compile: (name: string) => {
+      compiled.push(name);
+      return program;
+    },
+  };
   // One pooled buffer is handed out again after each release, as the real pool does.
   const pooled = { buffer: {} };
-  harness.bufferPool = { acquire: () => pooled, release: () => undefined };
-  return { harness, strips, lists, uploads };
+  harness.bufferPool = {
+    acquire: () => pooled,
+    release: () => undefined,
+    cleanup: () => undefined,
+  };
+  return { renderer, harness, strips, lists, uploads, compiled, events, viewports };
+}
+
+function axis(majorStep: number): AxisConfig {
+  return {
+    label: '',
+    min: 0,
+    max: 1,
+    scale: 'linear',
+    grid: { enabled: true, majorStep, color: '#ffffff', opacity: 1 },
+    ticks: { enabled: false, format: String },
+  };
+}
+
+function cartesian(
+  viewport: PlainViewport,
+  xStep: number,
+  yStep = xStep,
+  functions: Plot2DCartesianConfig['functions'] = [],
+): Plot2DCartesianConfig {
+  return {
+    type: '2d-cartesian',
+    functions,
+    viewport,
+    xAxis: axis(xStep),
+    yAxis: axis(yStep),
+  };
 }
 
 describe('WebGL2DRenderer curve gaps (plot-engine-09)', () => {
@@ -104,9 +164,11 @@ describe('WebGL2DRenderer curve gaps (plot-engine-09)', () => {
 
     expect(strips).toHaveLength(2);
     const vertices = uploads[uploads.length - 1]!;
-    const thetaAt = (k: number) => vertices[k * 2 + 1]!;
+    // Vertices are Cartesian points of the unit circle (view centre at the
+    // origin), so atan2 recovers theta on [0, 3].
+    const thetaAt = (k: number) => Math.atan2(vertices[k * 2 + 1]!, vertices[k * 2]!);
     const [a, b] = strips as [StripRecord, StripRecord];
-    // Vertices are (r, theta) pairs; each strip stays on one side of the gap.
+    // Each strip stays on one side of the gap.
     expect(thetaAt(a.first + a.count - 1)).toBeLessThan(1);
     expect(thetaAt(b.first)).toBeGreaterThan(2);
     expect(thetaAt(b.first + b.count - 1)).toBeLessThanOrEqual(2.5);
@@ -121,6 +183,7 @@ describe('WebGL2DRenderer curve gaps (plot-engine-09)', () => {
       (t) => t,
       (t) => Math.log(Math.abs(t) - 0.5),
       { min: -2, max: 2 },
+      { xMin: -2, xMax: 2, yMin: -3, yMax: 3 },
     );
 
     expect(strips).toHaveLength(2);
@@ -162,11 +225,12 @@ describe('WebGL2DRenderer polar aspect (plot-engine-17)', () => {
       center: { x: 1, y: 0 },
     } as unknown as Plot2DPolarConfig);
 
-    const m = harness.viewMatrix!;
+    const m = harness.relativeViewMatrix!;
     // x half-width 4 * 4/3 -> scale 3/16; y half-width 4 -> scale 1/4.
     expect(m[0]).toBeCloseTo(3 / 16, 6);
     expect(m[5]).toBeCloseTo(1 / 4, 6);
-    expect(m[12]).toBeCloseTo(-3 / 16, 6);
+    // The frame is centred on the pan centre (1, 0).
+    expect(harness.viewCenter).toEqual({ x: 1, y: 0 });
     // One math unit spans the same number of pixels on both axes.
     expect(m[0]! * 800).toBeCloseTo(m[5]! * 600, 6);
   });
@@ -236,17 +300,15 @@ describe('WebGL2DRenderer.dispose releases the context (plot-engine-36)', () => 
 describe('WebGL2DRenderer relative-to-centre vertices (plot-engine-31)', () => {
   it('uploads curve vertices relative to the viewport centre in f64 precision', () => {
     const { harness, uploads } = drawHarness();
-    const internals = harness as unknown as {
-      updateViewMatrix(viewport: { xMin: number; xMax: number; yMin: number; yMax: number }): void;
-      relativeViewMatrix: Float32Array | null;
-    };
     // x ~ 1000 over a width of 1e-4: an absolute f32 vertex has a spacing of
     // 6.1e-5 there and would collapse the 1e-7 sample steps onto a few values.
-    internals.updateViewMatrix({ xMin: 1000 - 5e-5, xMax: 1000 + 5e-5, yMin: -5e-5, yMax: 5e-5 });
+    const viewport = { xMin: 1000 - 5e-5, xMax: 1000 + 5e-5, yMin: -5e-5, yMax: 5e-5 };
+    harness.updateViewMatrix(viewport);
     harness.renderParametricCurve(
       (t) => 1000 + t,
       (t) => t,
       { min: -5e-5, max: 5e-5 },
+      viewport,
     );
 
     const vertices = uploads[uploads.length - 1]!;
@@ -254,22 +316,185 @@ describe('WebGL2DRenderer relative-to-centre vertices (plot-engine-31)', () => {
     expect(Math.max(...xs.map(Math.abs))).toBeLessThanOrEqual(5e-5 * (1 + 1e-6));
     expect(new Set(xs).size).toBeGreaterThan(500);
     // The matrix used with these vertices only scales: no translation column.
-    expect(internals.relativeViewMatrix![12]).toBe(0);
-    expect(internals.relativeViewMatrix![0]).toBeCloseTo(2 / 1e-4, 0);
+    expect(harness.relativeViewMatrix![12]).toBe(0);
+    expect(harness.relativeViewMatrix![0]).toBeCloseTo(2 / 1e-4, 0);
   });
 
-  it('keeps the translating matrix for the polar-line shader', () => {
-    const { harness } = drawHarness();
+  it('converts polar curves to Cartesian on the CPU, relative to the centre', () => {
+    const { harness, uploads, compiled } = drawHarness();
+    // A window of radius 1e-4 around (1000, 0) on the circle r = 1000: in
+    // absolute f32 the points would be (1000, theta) pairs, |x| = 1000.
     harness.renderPolar({
       type: '2d-polar',
-      functions: [],
-      thetaRange: { min: 0, max: 2 * Math.PI },
-      rRange: { min: 0, max: 4 },
-      center: { x: 1, y: 0 },
+      functions: [{ fn: () => 1000 }],
+      thetaRange: { min: -1e-7, max: 1e-7 },
+      rRange: { min: 0, max: 1e-4 },
+      center: { x: 1000, y: 0 },
     } as unknown as Plot2DPolarConfig);
-    // viewMatrix keeps its offset (-3/16): (r, theta) -> (x, y) happens in the
-    // shader in absolute coordinates.
-    expect(harness.viewMatrix![12]).toBeCloseTo(-3 / 16, 6);
+
+    const vertices = uploads[uploads.length - 1]!;
+    const values = Array.from(vertices);
+    expect(values.length).toBeGreaterThan(0);
+    expect(values.every((v) => Math.abs(v) < 1)).toBe(true);
+    // y = 1000 sin(theta) spans [-1e-4, 1e-4]; f32 keeps the samples apart.
+    const ys = values.filter((_, k) => k % 2 === 1);
+    expect(new Set(ys).size).toBeGreaterThan(500);
+    expect(Math.max(...ys)).toBeCloseTo(1e-4, 9);
+    expect(compiled).not.toContain('polar-line');
+    expect(compiled).toContain('cartesian-line');
+    // Drawn with the scale-only matrix.
+    expect(harness.relativeViewMatrix![12]).toBe(0);
+  });
+});
+
+describe('WebGL2DRenderer grid bounds (plot-engine-10)', () => {
+  // Two axes x (≤ 200 + 1 lines) x 2 vertices x 2 floats.
+  const GRID_FLOAT_BOUND = 2 * 201 * 2 * 2;
+
+  it.each([
+    ['0', 0],
+    ['NaN', Number.NaN],
+    ['-1', -1],
+  ])('draws a bounded nice grid for majorStep %s', (_label, step) => {
+    const { harness, uploads } = drawHarness();
+    const config = cartesian({ xMin: -10, xMax: 10, yMin: -10, yMax: 10 }, step);
+    harness.updateViewMatrix(config.viewport);
+    harness.renderGrid(config);
+    expect(uploads).toHaveLength(1);
+    const floats = uploads[0]!.length;
+    expect(floats).toBeGreaterThan(0);
+    expect(floats).toBeLessThanOrEqual(GRID_FLOAT_BOUND);
+  });
+
+  it('caps a step-1 grid over a [-1e5, 1e5] viewport', () => {
+    const { harness, uploads } = drawHarness();
+    const config = cartesian({ xMin: -1e5, xMax: 1e5, yMin: -1e5, yMax: 1e5 }, 1);
+    harness.updateViewMatrix(config.viewport);
+    harness.renderGrid(config);
+    expect(uploads[0]!.length).toBeGreaterThan(0);
+    expect(uploads[0]!.length).toBeLessThanOrEqual(GRID_FLOAT_BOUND);
+  });
+
+  it('uses the x axis step for vertical lines and the y axis step for horizontal ones', () => {
+    const { harness, uploads } = drawHarness();
+    const config = cartesian({ xMin: 0, xMax: 10, yMin: 0, yMax: 10 }, 1, 2);
+    harness.updateViewMatrix(config.viewport);
+    harness.renderGrid(config);
+    const v = uploads[0]!;
+    // Pairs of vertices: a vertical line has equal x, a horizontal one equal y.
+    let vertical = 0;
+    let horizontal = 0;
+    for (let k = 0; k < v.length; k += 4) {
+      if (v[k] === v[k + 2]) vertical++;
+      else if (v[k + 1] === v[k + 3]) horizontal++;
+    }
+    expect(vertical).toBe(11);
+    expect(horizontal).toBe(6);
+  });
+
+  it('bounds the parametric grid over a [-1e5, 1e5] viewport', () => {
+    const { harness, uploads } = drawHarness();
+    harness.renderParametric({
+      type: '2d-parametric',
+      functions: [],
+      tRange: { min: 0, max: 1 },
+      viewport: { xMin: -1e5, xMax: 1e5, yMin: -1, yMax: 1 },
+    });
+    expect(uploads).toHaveLength(1);
+    // Grid lines plus the two axis lines.
+    expect(uploads[0]!.length).toBeLessThanOrEqual(GRID_FLOAT_BOUND + 8);
+  });
+});
+
+describe('WebGL2DRenderer parametric sampling (plot-engine-20)', () => {
+  const viewport = { xMin: -1, xMax: 1, yMin: -1, yMax: 1 };
+
+  it('breaks x = t, y = 1/t at the pole into two draws', () => {
+    const { harness, strips } = drawHarness();
+    harness.renderParametric({
+      type: '2d-parametric',
+      functions: [{ x: (t) => t, y: (t) => 1 / t }],
+      tRange: { min: -1, max: 1 },
+      viewport,
+    });
+    expect(strips).toHaveLength(2);
+  });
+
+  it('refines a corner that falls between uniform samples', () => {
+    const { harness, uploads } = drawHarness();
+    // A V with its tip at t = 0.0005, inside the uniform cell [0, 0.002].
+    harness.renderParametric({
+      type: '2d-parametric',
+      functions: [{ x: (t) => t, y: (t) => 1000 * Math.abs(t - 0.0005) - 0.5 }],
+      tRange: { min: -1, max: 1 },
+      viewport,
+    });
+    const vertices = uploads[uploads.length - 1]!;
+    const xs = Array.from(vertices.filter((_, k) => k % 2 === 0));
+    expect(xs.length).toBeGreaterThan(1001);
+    expect(xs.some((x) => x > 1e-5 && x < 0.002 - 1e-5)).toBe(true);
+  });
+});
+
+describe('WebGL2DRenderer frame export (plot-engine-05, plot-engine-46)', () => {
+  it('requests a context without preserveDrawingBuffer or desynchronized', async () => {
+    const canvas = document.createElement('canvas');
+    const requests: { id: string; options: unknown }[] = [];
+    vi.spyOn(canvas, 'getContext').mockImplementation(((id: string, options?: unknown) => {
+      requests.push({ id, options });
+      return null;
+    }) as HTMLCanvasElement['getContext']);
+    await expect(new WebGL2DRenderer(canvas).initialize()).rejects.toThrow(/not supported/);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.id).toBe('webgl2');
+    const options = requests[0]!.options as Record<string, unknown>;
+    expect(options).not.toHaveProperty('preserveDrawingBuffer');
+    expect(options).not.toHaveProperty('desynchronized');
+  });
+
+  it('throws before any render', () => {
+    const { renderer } = drawHarness();
+    const ctx = { drawImage: vi.fn() } as unknown as CanvasRenderingContext2D;
+    expect(() => renderer.drawFrameInto(ctx, 10, 10)).toThrow('webgl2: nothing rendered yet');
+  });
+
+  it('re-renders the last config and copies it in the same task', () => {
+    const { renderer, events } = drawHarness();
+    renderer.render(
+      cartesian({ xMin: -1, xMax: 1, yMin: -1, yMax: 1 }, 0.5, 0.5, [{ fn: (x) => x }]),
+    );
+    events.length = 0;
+
+    const drawImage = vi.fn(() => {
+      events.push('drawImage');
+    });
+    const ctx = { drawImage } as unknown as CanvasRenderingContext2D;
+    // drawFrameInto is synchronous: the copy is recorded before it returns.
+    renderer.drawFrameInto(ctx, 320, 240);
+
+    expect(events.at(-1)).toBe('drawImage');
+    expect(events.filter((e) => e === 'drawArrays').length).toBeGreaterThan(0);
+    expect(events.indexOf('drawArrays')).toBeLessThan(events.indexOf('drawImage'));
+    expect(drawImage).toHaveBeenCalledExactlyOnceWith(renderer.canvas, 0, 0, 320, 240);
+  });
+});
+
+describe('WebGL2DRenderer.resize (plot-engine-25)', () => {
+  it('sizes the backing store in device pixels and leaves the CSS box alone', () => {
+    const { renderer, viewports } = drawHarness();
+    renderer.resize(400, 300, 2);
+    expect(renderer.canvas.width).toBe(800);
+    expect(renderer.canvas.height).toBe(600);
+    expect(viewports).toEqual([[0, 0, 800, 600]]);
+    expect(renderer.canvas.style.width).toBe('');
+    expect(renderer.canvas.style.height).toBe('');
+  });
+
+  it('never sizes the backing store below one pixel', () => {
+    const { renderer } = drawHarness();
+    renderer.resize(0.2, 0, 1);
+    expect(renderer.canvas.width).toBe(1);
+    expect(renderer.canvas.height).toBe(1);
   });
 });
 

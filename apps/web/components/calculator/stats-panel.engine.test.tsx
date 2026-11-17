@@ -1,12 +1,15 @@
 /**
- * StatsPanel against the real statistics engine (nothing mocked): the shown
- * numbers must equal closed-form values.
+ * StatsPanel against the real statistics engine and the shipped English
+ * catalogue (nothing mocked): the shown numbers must equal closed-form values.
  */
 
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { renderWithIntl } from '@/test/renderWithIntl';
 import { StatsPanel } from './stats-panel';
+
+vi.unmock('next-intl');
 
 /** Text of the statistic card whose label is `label`, e.g. the number under "Mean". */
 function cardOf(label: string | RegExp): HTMLElement {
@@ -19,7 +22,7 @@ function cardOf(label: string | RegExp): HTMLElement {
 describe('StatsPanel with the real engine', () => {
   it('shows the textbook statistics of 2 4 4 4 5 5 7 9', async () => {
     const user = userEvent.setup();
-    render(<StatsPanel />);
+    renderWithIntl(<StatsPanel />);
 
     await user.type(
       await screen.findByPlaceholderText(/comma or space-separated/i),

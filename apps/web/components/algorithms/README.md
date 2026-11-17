@@ -4,7 +4,7 @@ Comprehensive, interactive UI components for visualizing advanced algorithms in 
 
 ## Overview
 
-This module documents the five flagship interactive demos (plus supporting graph visualizers and UI components — see `index.ts` for the full export list):
+This module documents the five flagship interactive demos (plus supporting graph visualizers and UI components):
 
 1. **TransformerVisualizer** - Multi-head self-attention visualization
 2. **ZKPDemo** - Zero-knowledge proof (Schnorr protocol) demonstration
@@ -44,11 +44,15 @@ Interactive visualization of transformer attention mechanism.
 - Token editor with live updates
 - Export attention patterns as PNG
 - Educational explanations of self-attention
+- Head-cycling animation (Play/Pause) driven by `useInterval`; pausing or unmounting clears the timer
+- Strings come from `algorithms.transformer` in `messages/*.json` (`next-intl`)
 
 **Usage:**
 
 ```tsx
-import { TransformerVisualizer } from '@/components/algorithms';
+'use client';
+
+import { TransformerVisualizer } from '@/components/algorithms/TransformerVisualizer';
 
 export default function TransformerPage() {
   return (
@@ -79,9 +83,8 @@ export default function TransformerPage() {
 
 **Keyboard Shortcuts:**
 
-- Arrow keys: Navigate cells
-- Space: Toggle animation
-- R: Reset configuration
+- Arrow keys, Home, End: Move between heatmap cells
+- Enter (sentence field): Tokenize the sentence
 
 ### 2. ZKPDemo
 
@@ -98,7 +101,9 @@ Interactive demonstration of zero-knowledge proofs using Schnorr protocol.
 **Usage:**
 
 ```tsx
-import { ZKPDemo } from '@/components/algorithms';
+'use client';
+
+import { ZKPDemo } from '@/components/algorithms/ZKPDemo';
 
 export default function ZKPPage() {
   return (
@@ -137,14 +142,16 @@ Quantum circuit simulator with visual state representation.
 - Visual quantum state vector display
 - Circuit diagram with gate visualization
 - Hadamard, Pauli-X, CNOT gates
-- Step-by-step circuit execution
+- Step-by-step circuit execution (Run/Stop, one gate per tick via `useInterval`; Stop and unmount clear the timers)
 - Measurement with probabilistic outcomes
 - Preset circuits (Bell state, GHZ, superposition)
 
 **Usage:**
 
 ```tsx
-import { QuantumSimulator } from '@/components/algorithms';
+'use client';
+
+import { QuantumSimulator } from '@/components/algorithms/QuantumSimulator';
 
 export default function QuantumPage() {
   return (
@@ -190,7 +197,9 @@ Interactive graph builder with real-time PageRank computation.
 **Usage:**
 
 ```tsx
-import { PageRankExplorer } from '@/components/algorithms';
+'use client';
+
+import { PageRankExplorer } from '@/components/algorithms/PageRankExplorer';
 
 export default function PageRankPage() {
   return (
@@ -241,7 +250,9 @@ MAML (Model-Agnostic Meta-Learning) algorithm visualization.
 **Usage:**
 
 ```tsx
-import { MetaLearningPlayground } from '@/components/algorithms';
+'use client';
+
+import { MetaLearningPlayground } from '@/components/algorithms/MetaLearningPlayground';
 
 export default function MetaLearningPage() {
   return (
@@ -337,7 +348,7 @@ Coverage for this module is:
 
 ```tsx
 // app/algorithms/page.tsx
-import { TransformerVisualizer } from '@/components/algorithms';
+import { TransformerVisualizer } from '@/components/algorithms/TransformerVisualizer';
 
 export default function AlgorithmsPage() {
   return (
@@ -352,9 +363,11 @@ export default function AlgorithmsPage() {
 ### With State Management (Zustand)
 
 ```tsx
+'use client';
+
 import { create } from 'zustand';
-import { TransformerVisualizer } from '@/components/algorithms';
-import type { AttentionHead } from '@/components/algorithms';
+import { TransformerVisualizer } from '@/components/algorithms/TransformerVisualizer';
+import type { AttentionHead } from '@/components/algorithms/types';
 
 interface AlgorithmStore {
   attentionHeads: ReadonlyArray<AttentionHead> | null;
@@ -377,7 +390,7 @@ export default function Page() {
 
 ```tsx
 // app/algorithms/transformer/page.tsx
-import { TransformerVisualizer } from '@/components/algorithms';
+import { TransformerVisualizer } from '@/components/algorithms/TransformerVisualizer';
 
 export const metadata = {
   title: 'Transformer Visualizer | NextCalc',
@@ -392,10 +405,15 @@ export default function TransformerPage() {
 ### Dynamic Import (Code Splitting)
 
 ```tsx
+'use client';
+
 import dynamic from 'next/dynamic';
 
 const TransformerVisualizer = dynamic(
-  () => import('@/components/algorithms').then((mod) => mod.TransformerVisualizer),
+  () =>
+    import('@/components/algorithms/TransformerVisualizer').then(
+      (mod) => mod.TransformerVisualizer,
+    ),
   { ssr: false, loading: () => <p>Loading...</p> },
 );
 
@@ -447,13 +465,11 @@ See the main NextCalc CONTRIBUTING.md for guidelines.
 
 import { useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  TransformerVisualizer,
-  ZKPDemo,
-  QuantumSimulator,
-  PageRankExplorer,
-  MetaLearningPlayground,
-} from '@/components/algorithms';
+import { MetaLearningPlayground } from '@/components/algorithms/MetaLearningPlayground';
+import { PageRankExplorer } from '@/components/algorithms/PageRankExplorer';
+import { QuantumSimulator } from '@/components/algorithms/QuantumSimulator';
+import { TransformerVisualizer } from '@/components/algorithms/TransformerVisualizer';
+import { ZKPDemo } from '@/components/algorithms/ZKPDemo';
 
 export default function AlgorithmsPage() {
   return (

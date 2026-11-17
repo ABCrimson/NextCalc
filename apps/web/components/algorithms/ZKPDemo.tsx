@@ -36,6 +36,7 @@ import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import { modPow, parseMessage, pedersenCommitment } from './pedersen';
+import { ANIMATION_DURATIONS, type AnimationSpeed } from './types';
 
 // ============================================================================
 // PROTOCOL SEQUENCE DIAGRAM
@@ -71,6 +72,12 @@ interface ProtocolSequenceDiagramProps {
   hasChallenge: boolean;
   hasResponse: boolean;
   verified: boolean | undefined;
+  animationSpeed: AnimationSpeed;
+}
+
+/** Duration factor of a speed preset relative to 'normal' (500 ms): slow 2, normal 1, fast 0.5, instant 0. */
+function animationSpeedScale(speed: AnimationSpeed): number {
+  return ANIMATION_DURATIONS[speed] / ANIMATION_DURATIONS.normal;
 }
 
 /**
@@ -92,8 +99,12 @@ function ProtocolSequenceDiagram({
   hasChallenge,
   hasResponse,
   verified,
+  animationSpeed,
 }: ProtocolSequenceDiagramProps) {
   const prefersReduced = useReducedMotion();
+  // Every transition duration and delay below is a base value in seconds scaled by this factor:
+  // 1 at the 'normal' preset, 0 for 'instant' and for prefers-reduced-motion.
+  const motionScale = prefersReduced ? 0 : animationSpeedScale(animationSpeed);
 
   // SVG layout constants
   const SVG_W = 600;
@@ -126,7 +137,7 @@ function ProtocolSequenceDiagram({
       key: 'challenge',
       direction: 'left',
       label: 'c (challenge)',
-      math: 'c \u2208 {0,1}',
+      math: 'c \u2208 [1, 10\u2076]',
       color: {
         stroke: 'oklch(0.72 0.20 60)', // amber-orange
         band: 'oklch(0.72 0.20 60 / 0.10)',
@@ -138,7 +149,7 @@ function ProtocolSequenceDiagram({
       key: 'response',
       direction: 'right',
       label: 's (response)',
-      math: 's = r + c\u00B7x mod q',
+      math: 's = r + c\u00B7x mod (p-1)',
       color: {
         stroke: 'oklch(0.62 0.20 145)', // green
         band: 'oklch(0.62 0.20 145 / 0.10)',
@@ -159,11 +170,12 @@ function ProtocolSequenceDiagram({
     visible: {
       pathLength: 1,
       opacity: 1,
-      transition: prefersReduced
-        ? { duration: 0, pathLength: { duration: 0 }, opacity: { duration: 0 } }
-        : { pathLength: { duration: 0.5, ease: 'easeOut' }, opacity: { duration: 0.1 } },
+      transition: {
+        pathLength: { duration: 0.5 * motionScale, ease: 'easeOut' },
+        opacity: { duration: 0.1 * motionScale },
+      },
     },
-    exit: { pathLength: 0, opacity: 0, transition: { duration: 0.2 } },
+    exit: { pathLength: 0, opacity: 0, transition: { duration: 0.2 * motionScale } },
   };
 
   // labelVariants uses a factory function (custom prop) — cast to Variants
@@ -172,11 +184,9 @@ function ProtocolSequenceDiagram({
     visible: (delay: number) => ({
       opacity: 1,
       y: 0,
-      transition: prefersReduced
-        ? { duration: 0, delay: 0, ease: 'linear' }
-        : { delay, duration: 0.3, ease: 'easeOut' },
+      transition: { delay: delay * motionScale, duration: 0.3 * motionScale, ease: 'easeOut' },
     }),
-    exit: { opacity: 0, y: 0, transition: { duration: 0.15 } },
+    exit: { opacity: 0, y: 0, transition: { duration: 0.15 * motionScale } },
   };
 
   const verifyVariants: Variants = {
@@ -184,11 +194,9 @@ function ProtocolSequenceDiagram({
     visible: {
       opacity: 1,
       scale: 1,
-      transition: prefersReduced
-        ? { duration: 0, ease: 'linear' }
-        : { duration: 0.4, ease: 'backOut' },
+      transition: { duration: 0.4 * motionScale, ease: 'backOut' },
     },
-    exit: { opacity: 0, scale: 0.92, transition: { duration: 0.2 } },
+    exit: { opacity: 0, scale: 0.92, transition: { duration: 0.2 * motionScale } },
   };
 
   return (
@@ -225,8 +233,8 @@ function ProtocolSequenceDiagram({
                   height={BAND_H * 2}
                   fill={arrow.color.band}
                   initial={{ opacity: 0 }}
-                  animate={{ opacity: 1, transition: { duration: prefersReduced ? 0 : 0.3 } }}
-                  exit={{ opacity: 0, transition: { duration: 0.2 } }}
+                  animate={{ opacity: 1, transition: { duration: 0.3 * motionScale } }}
+                  exit={{ opacity: 0, transition: { duration: 0.2 * motionScale } }}
                 />
               ) : null,
             )}
@@ -240,7 +248,9 @@ function ProtocolSequenceDiagram({
               y1={LIFELINE_TOP}
               x2={x}
               y2={LIFELINE_BOT}
-              stroke="oklch(0.55 0.02 250 / 0.35)"
+              style={{
+                stroke: 'color-mix(in oklch, var(--color-muted-foreground) 35%, transparent)',
+              }}
               strokeWidth={1.5}
               strokeDasharray="6 4"
             />
@@ -448,8 +458,8 @@ function ProtocolSequenceDiagram({
                 fontSize={12}
                 className="fill-muted-foreground"
                 initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
+                animate={{ opacity: 1, transition: { duration: 0.3 * motionScale } }}
+                exit={{ opacity: 0, transition: { duration: 0.2 * motionScale } }}
               >
                 Run the protocol steps above to see message flow
               </m.text>
@@ -484,9 +494,9 @@ function ProtocolSequenceDiagram({
               initial={{ scale: 0, rotate: -30 }}
               animate={{ scale: 1, rotate: 0 }}
               transition={
-                prefersReduced
+                motionScale === 0
                   ? { duration: 0 }
-                  : { type: 'spring', stiffness: 260, damping: 18, delay: 0.1 }
+                  : { type: 'spring', stiffness: 260, damping: 18, delay: 0.1 * motionScale }
               }
               className={cn(
                 'flex size-8 shrink-0 items-center justify-center rounded-full',
@@ -532,7 +542,7 @@ export interface ZKPDemoProps {
   /**
    * Animation speed preset
    */
-  animationSpeed?: 'slow' | 'normal' | 'fast' | 'instant';
+  animationSpeed?: AnimationSpeed;
 
   /**
    * Callback when proof is completed
@@ -613,7 +623,12 @@ interface RangeState {
  * />
  * ```
  */
-export function ZKPDemo({ showExplanations = true, onProofCompleted, className }: ZKPDemoProps) {
+export function ZKPDemo({
+  showExplanations = true,
+  animationSpeed = 'normal',
+  onProofCompleted,
+  className,
+}: ZKPDemoProps) {
   const t = useTranslations('algorithms.zkpDemo');
   // Protocol selection
   const [activeProtocol, setActiveProtocol] = useState<ProtocolType>('schnorr');
@@ -640,9 +655,9 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
 
   // Cryptographic parameters (shared across protocols)
   const cryptoParams = useMemo(() => {
-    const p = 32452843n; // Safe prime for demo
-    const g = 5n; // Generator
-    const h = 7n; // Second generator for Pedersen
+    const p = 32452843n; // Demo prime (not a safe prime)
+    const g = 5n; // Base of large order (not a generator of Z_p*)
+    const h = 7n; // Second base of large order for Pedersen
     return { p, g, h };
   }, []);
 
@@ -1103,7 +1118,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
             )}
 
             {schnorrState.verified !== undefined && (
-              <Alert variant={schnorrState.verified ? 'default' : 'destructive'}>
+              <Alert live="polite" variant={schnorrState.verified ? 'default' : 'destructive'}>
                 {schnorrState.verified ? (
                   <>
                     <Check className="size-4" />
@@ -1146,6 +1161,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
             hasChallenge={schnorrState.challenge !== undefined}
             hasResponse={schnorrState.response !== undefined}
             verified={schnorrState.verified}
+            animationSpeed={animationSpeed}
           />
         </CardContent>
       </Card>
@@ -1266,7 +1282,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
                   </Button>
 
                   {pedersenState.opened !== undefined && (
-                    <Alert variant={pedersenState.opened ? 'default' : 'destructive'}>
+                    <Alert live="polite" variant={pedersenState.opened ? 'default' : 'destructive'}>
                       {pedersenState.opened ? (
                         <>
                           <Check className="size-4" />
@@ -1340,7 +1356,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
                     </code>
                   </div>
 
-                  <Alert variant={pedersenState.opened ? 'default' : 'destructive'}>
+                  <Alert live="polite" variant={pedersenState.opened ? 'default' : 'destructive'}>
                     {pedersenState.opened ? (
                       <>
                         <Check className="size-4" />
@@ -1383,7 +1399,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="range-value">
+            <Label id="range-value-label" htmlFor="range-value">
               Secret Value: {rangeState.value}
               <Badge variant="outline" className="ml-2 text-xs">
                 Range: [0, {2 ** rangeState.bitLength - 1}]
@@ -1391,6 +1407,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
             </Label>
             <Slider
               id="range-value"
+              aria-labelledby="range-value-label"
               value={[rangeState.value]}
               onValueChange={([value]) =>
                 changeRangeInputs({ value: value ?? 0, bitLength: rangeState.bitLength })
@@ -1403,9 +1420,12 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="bit-length">Bit Length: {rangeState.bitLength}</Label>
+            <Label id="bit-length-label" htmlFor="bit-length">
+              Bit Length: {rangeState.bitLength}
+            </Label>
             <Slider
               id="bit-length"
+              aria-labelledby="bit-length-label"
               value={[rangeState.bitLength]}
               onValueChange={([value]) => {
                 const bitLength = value ?? 8;
@@ -1525,7 +1545,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
         )}
 
         {rangeState.verified !== undefined && (
-          <Alert variant={rangeState.verified ? 'default' : 'destructive'}>
+          <Alert live="polite" variant={rangeState.verified ? 'default' : 'destructive'}>
             {rangeState.verified ? (
               <>
                 <Check className="size-4" />
@@ -1602,10 +1622,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
                 </p>
                 <Alert className="mt-3">
                   <AlertTriangle className="size-4" />
-                  <p className="ml-2 text-xs">
-                    Without the secret, verification will fail. The probability of cheating
-                    successfully is cryptographically negligible.
-                  </p>
+                  <p className="ml-2 text-xs">{t('soundnessDemoNote')}</p>
                 </Alert>
               </div>
             </div>
@@ -1919,10 +1936,7 @@ export function ZKPDemo({ showExplanations = true, onProofCompleted, className }
                       <ShieldCheck className="size-4 text-blue-500" />
                       Soundness
                     </h4>
-                    <p className="text-muted-foreground mt-1">
-                      Without the secret, the probability of successful cheating is negligibly small
-                      (e.g., 2^-128). Based on hardness of discrete logarithm problem.
-                    </p>
+                    <p className="text-muted-foreground mt-1">{t('soundnessSecurityNote')}</p>
                   </div>
 
                   <div>

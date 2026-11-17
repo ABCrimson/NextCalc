@@ -12,17 +12,13 @@
 import type { ExpressionNode } from '../parser/ast';
 import {
   createConstantNode,
-  createFunctionNode,
   createOperatorNode,
   createSymbolNode,
   createUnaryOperatorNode,
-  type FunctionNode,
-  NodeType,
-  type OperatorNode,
-  type UnaryOperatorNode,
 } from '../parser/ast';
 import { evaluate } from '../parser/evaluator';
 import { parse } from '../parser/parser';
+import { substitute } from './ast-walk';
 import {
   IntegrationError,
   type IntegrationResult,
@@ -37,96 +33,9 @@ export interface ImproperIntegralConfig extends NumericalIntegrationConfig {
   /** Strategy for infinite limits */
   infiniteStrategy?: 'substitution' | 'truncation';
 
-  /** Singularity handling */
-  singularityStrategy?: 'subtraction' | 'transformation' | 'adaptive';
-
-  /** Detect oscillatory behavior */
-  detectOscillation?: boolean;
-
   /** Truncation point for infinite integrals (default: based on decay) */
   truncationPoint?: number;
 }
-
-/**
- * Substitute a variable in an expression with another expression
- * Creates a deep copy with the substitution applied
- */
-function substituteVariable(
-  expr: ExpressionNode,
-  variable: string,
-  replacement: ExpressionNode,
-): ExpressionNode {
-  switch (expr.type) {
-    case NodeType.ConstantNode:
-      return expr;
-
-    case NodeType.SymbolNode:
-      if (expr.name === variable) {
-        return replacement;
-      }
-      return expr;
-
-    case NodeType.OperatorNode: {
-      const opNode = expr as OperatorNode;
-      return createOperatorNode(opNode.op, opNode.fn, [
-        substituteVariable(opNode.args[0], variable, replacement),
-        substituteVariable(opNode.args[1], variable, replacement),
-      ] as const);
-    }
-
-    case NodeType.UnaryOperatorNode: {
-      const unaryNode = expr as UnaryOperatorNode;
-      return createUnaryOperatorNode(unaryNode.op, unaryNode.fn, [
-        substituteVariable(unaryNode.args[0], variable, replacement),
-      ] as const);
-    }
-
-    case NodeType.FunctionNode: {
-      const fnNode = expr as FunctionNode;
-      return createFunctionNode(
-        fnNode.fn,
-        fnNode.args.map((arg) => substituteVariable(arg, variable, replacement)),
-      );
-    }
-
-    default:
-      // For any other node type (ParenthesisNode, AccessorNode), return as-is
-      return expr;
-  }
-}
-
-/**
- * Check if function appears to decay exponentially
- * Planned: optimize infinite integrals by detecting exponential decay in the integrand
- */
-// function hasExponentialDecay(
-//   expr: ExpressionNode,
-//   variable: string,
-//   x: number
-// ): boolean {
-//   const testPoints = [x, x * 2, x * 4];
-//   const values: number[] = [];
-//
-//   for (const point of testPoints) {
-//     const result = evaluate(expr, { variables: { [variable]: point } });
-//     if (!result.success) return false;
-//
-//     const value = Math.abs(Number(result.value));
-//     if (!Number.isFinite(value)) return false;
-//
-//     values.push(value);
-//   }
-//
-//   // Check if values decrease exponentially
-//   const val0 = values[0];
-//   const val1 = values[1];
-//   const val2 = values[2];
-//   if (val0 === undefined || val1 === undefined || val2 === undefined) return false;
-//   const ratio1 = val1 / val0;
-//   const ratio2 = val2 / val1;
-//
-//   return ratio1 < 0.5 && ratio2 < 0.5 && Math.abs(ratio1 - ratio2) < 0.1;
-// }
 
 /** Default absolute tolerance, matching `integrateNumerical`. */
 const DEFAULT_TOLERANCE = 1e-10;
@@ -693,7 +602,7 @@ function integrateToInfinity(
   // u = 1/x, dx = −du/u²: ∫[c, ∞) f(x) dx = ∫(0, 1/c] f(1/u)/u² du
   const u = createSymbolNode('u');
   const transformed: ExpressionNode = createOperatorNode('*', 'multiply', [
-    substituteVariable(
+    substitute(
       expr,
       variable,
       createOperatorNode('/', 'divide', [createConstantNode(1), u] as const),
@@ -724,7 +633,7 @@ function integrateFromNegInfinity(
   b: number,
   config: ImproperIntegralConfig,
 ): IntegrationResult {
-  const reflected = substituteVariable(
+  const reflected = substitute(
     expr,
     variable,
     createUnaryOperatorNode('-', 'unaryMinus', [createSymbolNode(variable)] as const),
@@ -754,35 +663,6 @@ function integrateOverRealLine(
     integrateToInfinity(expr, variable, 0, config),
   ]);
 }
-
-/**
- * Filon's method for oscillatory integrals
- *
- * Efficient for integrals of the form: ∫ f(x) * sin(ωx) dx or ∫ f(x) * cos(ωx) dx
- * Planned: automatic detection and handling of oscillatory integrals using Filon's method
- */
-// function integrateOscillatory(
-//   expr: ExpressionNode,
-//   variable: string,
-//   a: number,
-//   b: number,
-//   omega: number,
-//   config: ImproperIntegralConfig
-// ): IntegrationResult {
-//   // For high-frequency oscillation, use adaptive method with careful subdivision
-//   const n = Math.max(100, Math.ceil(Math.abs(omega * (b - a)) / Math.PI));
-//
-//   const result = integratePiece(expr, variable, a, b, {
-//     ...config,
-//     subdivisions: n,
-//   });
-//
-//   result.warnings.push(
-//     `Oscillatory integral with ω ≈ ${omega.toFixed(2)}, used ${n} subdivisions`
-//   );
-//
-//   return result;
-// }
 
 /**
  * Main improper integral function

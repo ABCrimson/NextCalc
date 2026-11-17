@@ -4,8 +4,9 @@
  * The input goes through the engine's parser and `astToLatex`, the same AST
  * the evaluator works on, so the displayed expression always matches what was
  * computed. Named constants and Greek letters render as TeX symbols. Input the
- * parser rejects, and input with a factorial (which `astToLatex` drops), is
- * shown verbatim in `\texttt{}`.
+ * parser rejects, and input with a factorial (which `astToLatex` prints as
+ * `\operatorname{factorial}(…)` rather than `n!`), is shown verbatim in
+ * `\texttt{}`.
  */
 
 import {
@@ -14,7 +15,7 @@ import {
   isSymbolNode,
   parse,
 } from '@nextcalc/math-engine/parser';
-import { astToLatex } from '@nextcalc/math-engine/symbolic';
+import { astToLatex, mapChildren } from '@nextcalc/math-engine/symbolic';
 
 /**
  * Split "name = expr" into `{ name, rhs }`, or return null when the input is
@@ -68,14 +69,15 @@ function texSymbols(node: ExpressionNode): ExpressionNode {
     const tex = SYMBOL_LATEX[node.name];
     return tex === undefined ? node : createSymbolNode(tex);
   }
-  if (node.args === undefined) return node;
-  return { ...node, args: node.args.map(texSymbols) };
+  return mapChildren(node, texSymbols);
 }
 
-/** True when the tree contains a factorial (postfix `!` or `factorial()`). */
+/**
+ * True when the tree contains a factorial. The parser turns postfix `n!` into
+ * the same `factorial(n)` call as the spelled-out function.
+ */
 function hasFactorial(node: ExpressionNode): boolean {
-  if (node.type === 'UnaryOperatorNode' && 'op' in node && node.op === '!') return true;
-  if (node.type === 'FunctionNode' && 'fn' in node && node.fn === 'factorial') return true;
+  if (node.type === 'FunctionNode' && node.fn === 'factorial') return true;
   return node.args?.some(hasFactorial) ?? false;
 }
 

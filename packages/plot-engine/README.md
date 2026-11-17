@@ -175,22 +175,26 @@ const controller = new Plot2DController(canvas, {
 
 controller.enable();
 
-controller.addEventListener('pan', (event) => {
-  console.log('Viewport panned:', event.data.viewport);
+controller.addEventListener('pan', () => {
+  const viewport = controller.getViewport();
+  console.log('Viewport panned:', viewport);
   // Re-render with new viewport
-  renderer.render({ ...config, viewport: event.data.viewport });
+  renderer.render({ ...config, viewport });
 });
 
-controller.addEventListener('zoom', (event) => {
-  console.log('Viewport zoomed:', event.data.viewport);
+controller.addEventListener('zoom', () => {
+  const viewport = controller.getViewport();
+  console.log('Viewport zoomed:', viewport);
   // Re-render with new viewport
-  renderer.render({ ...config, viewport: event.data.viewport });
+  renderer.render({ ...config, viewport });
 });
 
 // Reset to initial viewport
-controller.addEventListener('reset', (event) => {
+controller.addEventListener('reset', () => {
+  const viewport = controller.getViewport();
   console.log('Viewport reset');
-  renderer.render({ ...config, viewport: event.data.viewport });
+  // Re-render with new viewport
+  renderer.render({ ...config, viewport });
 });
 ```
 
@@ -199,8 +203,10 @@ controller.addEventListener('reset', (event) => {
 ```typescript
 import { downloadAsPNG, downloadAsSVG, downloadAsCSV2D } from '@nextcalc/plot-engine';
 
-// Export as PNG
-await downloadAsPNG(canvas, 'plot.png', {
+// Export as PNG: pass the IRenderer (in React, take it from Plot2D/Plot3D's
+// onRendererReady). The renderer re-renders its last config and copies that
+// frame through drawFrameInto, so the export is never a blank WebGPU buffer.
+await downloadAsPNG(renderer, 'plot.png', {
   width: 1920,
   height: 1080,
   scale: 2,
@@ -208,14 +214,15 @@ await downloadAsPNG(canvas, 'plot.png', {
 });
 
 // Export as SVG (2D only)
-await downloadAsSVG([points], viewport, 'plot.svg', {
+downloadAsSVG([points], viewport, 'plot.svg', {
   width: 800,
   height: 600,
   backgroundColor: '#ffffff',
 });
 
-// Export as CSV (2D only)
-await downloadAsCSV2D(points, 'plot-data.csv', {
+// Export as CSV (RFC 4180, CRLF rows; downloadAsCSV3D takes Point3D[]).
+// precision is significant digits; omit it for the shortest exact value.
+downloadAsCSV2D(points, 'plot-data.csv', {
   delimiter: ',',
   includeHeader: true,
   precision: 6,
@@ -228,7 +235,8 @@ The React wrappers live in the web app at `apps/web/components/plots/` (imported
 
 ```tsx
 import type { Plot2DCartesianConfig } from '@nextcalc/plot-engine';
-import { Plot2D, PlotContainer } from '@/components/plots';
+import { Plot2D } from '@/components/plots/Plot2D';
+import { PlotContainer } from '@/components/plots/PlotContainer';
 
 function MyPlot() {
   const config: Plot2DCartesianConfig = {
@@ -293,7 +301,7 @@ const renderer = await createBest2DRenderer(canvas);
 ## Testing
 
 ```bash
-# Run tests (Vitest; watch mode is Vitest's default -- press q to quit)
+# Run the suite once (the test script is vitest run; test:watch watches)
 pnpm --filter @nextcalc/plot-engine test
 ```
 

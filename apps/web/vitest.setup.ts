@@ -287,6 +287,8 @@ vi.mock('motion/react', async () => {
       'onAnimationComplete',
       'custom',
       'inherit',
+      'layoutDependency',
+      'transformTemplate',
       'style',
     ];
     // biome-ignore lint/suspicious/noExplicitAny: mock implementation — untyped by design
@@ -309,26 +311,26 @@ vi.mock('motion/react', async () => {
     ({ children, ref, ...props }: any) =>
       createElement(tag, { ...filterMotionProps(props), ref }, children);
 
-  const motionProxy = {
-    div: createMotionComponent('div'),
-    button: createMotionComponent('button'),
-    span: createMotionComponent('span'),
-    section: createMotionComponent('section'),
-    ul: createMotionComponent('ul'),
-    li: createMotionComponent('li'),
-    p: createMotionComponent('p'),
-    nav: createMotionComponent('nav'),
-    a: createMotionComponent('a'),
-    h1: createMotionComponent('h1'),
-    h2: createMotionComponent('h2'),
-    h3: createMotionComponent('h3'),
-  };
+  // Every HTML and SVG tag resolves to one component with a stable identity.
+  const motionProxy = new Proxy({} as Record<string, ReturnType<typeof createMotionComponent>>, {
+    get: (cache, tag) => {
+      if (typeof tag !== 'string') return undefined;
+      cache[tag] ??= createMotionComponent(tag);
+      return cache[tag];
+    },
+  });
 
   return {
     motion: motionProxy,
     m: motionProxy,
     // biome-ignore lint/suspicious/noExplicitAny: mock implementation — untyped by design
     AnimatePresence: ({ children }: any) => children,
+    // biome-ignore lint/suspicious/noExplicitAny: mock implementation — untyped by design
+    MotionConfig: ({ children }: any) => children,
+    // biome-ignore lint/suspicious/noExplicitAny: mock implementation — untyped by design
+    LazyMotion: ({ children }: any) => children,
+    domAnimation: {},
+    domMax: {},
     useAnimation: () => ({
       start: vi.fn(),
       set: vi.fn(),
@@ -340,6 +342,7 @@ vi.mock('motion/react', async () => {
       onChange: vi.fn(),
     }),
     useReducedMotion: () => false,
+    useReducedMotionConfig: () => false,
     useInView: () => true,
     // biome-ignore lint/suspicious/noExplicitAny: mock implementation — untyped by design
     useTransform: (value: any, _transformer: any) => value,

@@ -1,4 +1,4 @@
-import type { Definition } from '@nextcalc/math-engine/knowledge';
+import { type Definition, getDefinition } from '@nextcalc/math-engine/knowledge';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { KnowledgeExplorer } from './knowledge-explorer';
@@ -15,6 +15,7 @@ const make = (id: string, related: string[] = []) =>
     examples: [],
     prerequisites: [],
     related,
+    seeAlso: [],
   }) as unknown as Definition;
 
 const defs = [make('limit', ['integral']), make('integral')];
@@ -67,5 +68,40 @@ describe('KnowledgeExplorer related-concept anchors', () => {
     expect(container.querySelector('#limit')).not.toBeNull();
     expect(screen.getByText('Formal limit')).toBeInTheDocument();
     expect(container.querySelector('a[href="#integral"]')).not.toBeNull();
+  });
+});
+
+describe('KnowledgeExplorer related, prerequisite and see-also labels', () => {
+  it('labels a related id with the term of that definition and keeps the #id link', () => {
+    const limit = getDefinition('limit');
+    expect(limit?.term).toBeTruthy();
+    window.location.hash = '#integral';
+    const { container } = render(
+      <KnowledgeExplorer
+        definitions={[make('integral', ['limit', 'unknown-id']), make('limit')]}
+      />,
+    );
+    const link = container.querySelector('a[href="#limit"]');
+    expect(link?.textContent).toBe(limit?.term);
+    // An id without a definition falls back to the id itself.
+    expect(container.querySelector('a[href="#unknown-id"]')?.textContent).toBe('unknown-id');
+  });
+
+  it('labels prerequisite ids with definition terms', () => {
+    window.location.hash = '#integral';
+    const definition = { ...make('integral'), prerequisites: ['limit'] } as unknown as Definition;
+    render(<KnowledgeExplorer definitions={[definition, make('limit')]} />);
+    expect(screen.getByText(getDefinition('limit')?.term ?? 'missing')).toBeInTheDocument();
+  });
+
+  it('renders seeAlso strings as badges', () => {
+    window.location.hash = '#integral';
+    const definition = {
+      ...make('integral'),
+      seeAlso: ['area under a curve', 'antiderivative'],
+    } as unknown as Definition;
+    render(<KnowledgeExplorer definitions={[definition]} />);
+    expect(screen.getByText('area under a curve')).toBeInTheDocument();
+    expect(screen.getByText('antiderivative')).toBeInTheDocument();
   });
 });

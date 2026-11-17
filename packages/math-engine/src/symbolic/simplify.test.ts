@@ -3,12 +3,19 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { ExpressionNode } from '../parser/ast';
+import {
+  createRelationalNode,
+  createSymbolNode,
+  type ExpressionNode,
+  isConstantNode,
+} from '../parser/ast';
 import { evaluate } from '../parser/evaluator';
 import { parse } from '../parser/parser';
+import { someNode } from './ast-walk';
+import { differentiate } from './differentiate';
 import { astToString } from './integrate';
 import { taylorSeries } from './series';
-import { expand, factor, simplify, substitute } from './simplify';
+import { astEquals, expand, factor, simplify, substitute } from './simplify';
 
 /** Evaluate an expression with no free variables; throws if evaluation fails. */
 function evalClosed(expr: ExpressionNode): number {
@@ -449,5 +456,96 @@ describe('Symbolic Simplification', () => {
       const simplified = simplify(expr);
       expect(astToString(simplified)).toBeDefined();
     });
+  });
+});
+
+describe('like-term and like-factor collection', () => {
+  it.each([
+    ['1 + x - x', '1'],
+    ['x - x', '0'],
+    ['2*x + 3*x', '(5 * x)'],
+    ['x - 2*x', '(-1 * x)'],
+    ['2 + x + 3', '(x + 5)'],
+    ['x + y - x + 2*y', '(3 * y)'],
+    ['x*y/x', 'y'],
+    ['2*x*3', '(6 * x)'],
+    ['(1+x)/(1+x)^4', '((1 + x))^(-3)'],
+    ['x*y/x^2', '(y / x)'],
+    ['-2*(1+x)/(1+x)^4', '(-2 / ((1 + x))^(3))'],
+  ])('simplify(%s) = %s', (source, expected) => {
+    expect(astToString(simplify(parse(source)))).toBe(expected);
+  });
+
+  it('keeps sums and products with nothing to combine unchanged', () => {
+    expect(astToString(simplify(parse('x + y')))).toBe('(x + y)');
+    expect(astToString(simplify(parse('x * y')))).toBe('(x * y)');
+    expect(astToString(simplify(parse('x / y')))).toBe('(x / y)');
+  });
+
+  it('preserves the value of a collected sum and quotient', () => {
+    const source = parse('3*x - (x + 1) + 2*(x*y)/y - 4');
+    const simplified = simplify(source);
+    for (const [x, y] of [
+      [0.5, 2],
+      [-3, 7],
+    ] as const) {
+      const before = evaluate(source, { variables: { x, y } });
+      const after = evaluate(simplified, { variables: { x, y } });
+      expect(after.success && Number(after.value)).toBeCloseTo(
+        before.success ? Number(before.value) : Number.NaN,
+        12,
+      );
+    }
+  });
+
+  it('cancels a numeric divisor exactly: x/49*49 = x', () => {
+    expect(astToString(simplify(parse('x/49*49')))).toBe('x');
+  });
+
+  it.each(['2*x/3', '6*x/4', 'x/7+x/7'])(
+    'keeps the numeric coefficients of %s exact (integer constants only)',
+    (source) => {
+      const original = parse(source);
+      const simplified = simplify(original);
+      expect(someNode(simplified, (n) => isConstantNode(n) && !Number.isInteger(n.value))).toBe(
+        false,
+      );
+      expect(evalAt(simplified, 0.37)).toBeCloseTo(evalAt(original, 0.37), 15);
+    },
+  );
+
+  it('simplifies raw repeated derivatives of x^2 to 2x, 2, 0 without hitting the iteration cap', () => {
+    let derivative: ExpressionNode = parse('x^2');
+    const expected = ['(2 * x)', '2', '0', '0', '0', '0'];
+    for (const want of expected) {
+      derivative = differentiate(derivative, 'x');
+      expect(astToString(simplify(derivative))).toBe(want);
+    }
+  });
+});
+
+describe('astEquals', () => {
+  it('compares relations by operator and both sides', () => {
+    const a = createRelationalNode('=', [parse('x + 1'), createSymbolNode('y')]);
+    const b = createRelationalNode('=', [parse('x + 1'), createSymbolNode('y')]);
+    const c = createRelationalNode('<', [parse('x + 1'), createSymbolNode('y')]);
+    const d = createRelationalNode('=', [parse('x + 2'), createSymbolNode('y')]);
+    expect(astEquals(a, b)).toBe(true);
+    expect(astEquals(a, c)).toBe(false);
+    expect(astEquals(a, d)).toBe(false);
+  });
+});
+
+describe('abs of a numeric constant', () => {
+  it('folds to the absolute value', () => {
+    expect(simplify(parse('abs(-3)'))).toEqual(parse('3'));
+    expect(simplify(parse('abs(2.5)'))).toEqual(parse('2.5'));
+  });
+
+  it('does not fold 0 / abs(0) to 0: the denominator is zero', () => {
+    expect(() => simplify(parse('0 / abs(0)'))).toThrow('Division by zero');
+    expect(() => simplify(substitute(parse('(1-cos(x))/abs(x)^2'), 'x', parse('0')))).toThrow(
+      'Division by zero',
+    );
   });
 });

@@ -10,6 +10,7 @@ import {
   createOperatorNode,
   createSymbolNode,
 } from '../parser/ast';
+import { TraceCollector } from '../trace/step-trace';
 import { limit } from './limits';
 
 describe('Limits - Direct Substitution', () => {
@@ -366,5 +367,121 @@ describe('Limits - Poles reached after cancellation', () => {
   it('x/x^3 at 0 is +infinity (double pole)', () => {
     const result = limit(over(x(), pow(x(), 3)), 'x', { point: 0 });
     expect(result.value).toBe('infinity');
+  });
+});
+
+describe('Limits - quotients whose denominator vanishes are never direct', () => {
+  it('(1-cos(x))/abs(x)^2 at 0 is 1/2 (abs(x)^2 = x^2 is smooth)', () => {
+    // Taylor: 1 - cos(x) = x^2/2 - x^4/24 + ..., so the ratio tends to 1/2.
+    const result = limit(parse('(1-cos(x))/abs(x)^2'), 'x', { point: 0 });
+    expect(result.value).toBeCloseTo(0.5, 10);
+    expect(result.exists).toBe(true);
+    expect(result.method).not.toBe('direct');
+  });
+
+  it('abs(x)^4/x^4 at 0 is 1 by the same identity', () => {
+    const result = limit(parse('abs(x)^4/x^4'), 'x', { point: 0 });
+    expect(result.value).toBeCloseTo(1, 10);
+  });
+
+  it('sin(x)/abs(x) at 0 does not exist two-sided (sides tend to -1 and 1)', () => {
+    const result = limit(parse('sin(x)/abs(x)'), 'x', { point: 0 });
+    expect(result.value).toBe('DNE');
+    expect(result.exists).toBe(false);
+  });
+
+  it('a vanishing quotient nested in a sum is not substituted: 1 + sin(x)/abs(x) from the right is 2', () => {
+    const result = limit(parse('1 + sin(x)/abs(x)'), 'x', { point: 0, direction: 'right' });
+    expect(result.value).toBeCloseTo(2, 5);
+  });
+
+  // Negative powers divide just as '/' does. Taylor references at 0:
+  // sin(x)^2 = x^2 - x^4/3 + ..., 1 - cos(x) = x^2/2 - x^4/24 + ...
+  it('sin(x)^2*abs(x)^(-2) at 0 is 1', () => {
+    const result = limit(parse('sin(x)^2*abs(x)^(-2)'), 'x', { point: 0 });
+    expect(result.value).toBeCloseTo(1, 10);
+    expect(result.method).not.toBe('direct');
+  });
+
+  it('(1-cos(x))*abs(x)^(-2) at 0 is 1/2', () => {
+    const result = limit(parse('(1-cos(x))*abs(x)^(-2)'), 'x', { point: 0 });
+    expect(result.value).toBeCloseTo(0.5, 10);
+    expect(result.method).not.toBe('direct');
+  });
+
+  it('(1-cos(x))/abs(x^2) at 0 is 1/2 (abs(x^2) = x^2)', () => {
+    const result = limit(parse('(1-cos(x))/abs(x^2)'), 'x', { point: 0 });
+    expect(result.value).toBeCloseTo(0.5, 10);
+    expect(result.exists).toBe(true);
+    expect(result.method).not.toBe('direct');
+  });
+
+  it('sin(x)*abs(x)^(-1) at 0 does not exist two-sided (sides tend to -1 and 1)', () => {
+    const result = limit(parse('sin(x)*abs(x)^(-1)'), 'x', { point: 0 });
+    expect(result.value).toBe('DNE');
+    expect(result.method).not.toBe('direct');
+  });
+});
+
+describe('a small nonzero denominator is substituted', () => {
+  it('1/x^2 at 1e-7 is 1e14', () => {
+    const result = limit(parse('1/x^2'), 'x', { point: 1e-7 });
+    expect(result.method).toBe('direct');
+    expect(Number(result.value) / 1e14).toBeCloseTo(1, 9);
+  });
+
+  it('sin(x)/x^2 at 1e-7 is sin(1e-7)/1e-14', () => {
+    const result = limit(parse('sin(x)/x^2'), 'x', { point: 1e-7 });
+    expect(result.method).toBe('direct');
+    expect(Number(result.value) / (Math.sin(1e-7) / 1e-14)).toBeCloseTo(1, 9);
+  });
+
+  it('1/exp(-x^2) at 6 is e^36', () => {
+    const result = limit(parse('1/exp(-x^2)'), 'x', { point: 6 });
+    expect(result.method).toBe('direct');
+    expect(Number(result.value) / Math.exp(36)).toBeCloseTo(1, 9);
+  });
+
+  it('1/(x-1) at 1+1e-13 is 1/((1+1e-13)-1)', () => {
+    const point = 1 + 1e-13;
+    const result = limit(parse('1/(x-1)'), 'x', { point });
+    expect(result.method).toBe('direct');
+    expect(Number(result.value) / (1 / (point - 1))).toBeCloseTo(1, 9);
+  });
+});
+
+describe('Limits - unary minus', () => {
+  it('-x at 3 is -3 by substitution', () => {
+    const result = limit(parse('-x'), 'x', { point: 3 });
+    expect(result.value).toBe(-3);
+    expect(result.method).toBe('direct');
+  });
+
+  it('-sin(x)/x at 0 is -1', () => {
+    const result = limit(parse('-sin(x)/x'), 'x', { point: 0 });
+    expect(result.value).toBeCloseTo(-1, 10);
+    expect(result.exists).toBe(true);
+  });
+
+  it('exp(-x) at infinity is 0', () => {
+    const result = limit(parse('exp(-x)'), 'x', { point: 'infinity' });
+    expect(result.value).toBe(0);
+  });
+
+  it('-1/x at 0 from the right is -infinity', () => {
+    const result = limit(parse('-1/x'), 'x', { point: 0, direction: 'right' });
+    expect(result.value).toBe('-infinity');
+  });
+});
+
+describe('the limit.setup trace step shows the input expression', () => {
+  it('emits the caller’s tree as before, not the internally rewritten one', () => {
+    for (const source of ['(1-cos(x))/abs(x)^2', 'sin(x)*x^(-1)']) {
+      const input = parse(source);
+      const trace = new TraceCollector();
+      limit(input, 'x', { point: 0, trace });
+      const setup = trace.steps.find((s) => s.ruleId === 'limit.setup');
+      expect(setup?.before, source).toBe(input);
+    }
   });
 });

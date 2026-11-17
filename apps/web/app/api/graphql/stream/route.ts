@@ -11,10 +11,10 @@
 
 import type { GraphQLContext } from '@nextcalc/api/server';
 import { createDataLoaders, RateLimitError, rateLimit, schema } from '@nextcalc/api/server';
+import { prisma } from '@nextcalc/database';
 import { createHandler } from 'graphql-sse/lib/use/fetch';
 import type { Session } from 'next-auth';
 import { auth } from '@/auth';
-import { prisma } from '@/lib/prisma';
 
 /**
  * Session resolved once per incoming request by the route handler and read
@@ -147,5 +147,3 @@ async function handle(req: Request): Promise<Response> {
 
 export const GET = handle;
 export const POST = handle;
-
-export const dynamic = 'force-dynamic';

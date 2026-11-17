@@ -2,7 +2,7 @@
 
 import { useBackgroundQuery, useReadQuery } from '@apollo/client/react';
 import { m } from 'motion/react';
-import { useTranslations } from 'next-intl';
+import { type Messages, useTranslations } from 'next-intl';
 import { Suspense } from 'react';
 import { AchievementGrid } from '@/components/profile/achievement-grid';
 import { AnalyticsCharts } from '@/components/profile/analytics-charts';
@@ -48,7 +48,7 @@ interface UserProfileData {
       name: string;
       description: string;
       type: string;
-      icon: string;
+      icon: string | null;
       points: number;
       badgeUrl: string | null;
       earnedAt: string;
@@ -69,7 +69,7 @@ interface UserAnalyticsData {
     accuracyTrend: Array<{ date: string; accuracy: number }>;
     practiceHistory: Array<{
       id: string;
-      topic: string;
+      topic: string | null;
       score: number;
       accuracy: number;
       totalTime: number;
@@ -110,8 +110,9 @@ interface DashboardRecentActivityData {
 // ---------------------------------------------------------------------------
 
 function ProfileSkeleton() {
+  const t = useTranslations('profile');
   return (
-    <div className="space-y-6" role="status" aria-busy="true" aria-label="Loading profile data">
+    <div className="space-y-6" role="status" aria-busy="true" aria-label={t('loading')}>
       {/* Hero card skeleton */}
       <div className="rounded-xl border border-border bg-card p-6">
         <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-start">
@@ -292,10 +293,13 @@ const fadeInVariants = {
 
 type TabId = 'overview' | 'achievements' | 'analytics' | 'history';
 
+/** A tab label key under `profile.tab`. */
+type TabLabelKey = `tab.${keyof Messages['profile']['tab']}`;
+
 interface TabDef {
   id: TabId;
-  labelKey: string;
-  ariaLabelKey: string;
+  labelKey: TabLabelKey;
+  ariaLabelKey: TabLabelKey;
 }
 
 const TABS: readonly TabDef[] = [
@@ -378,6 +382,11 @@ function ProfileDashboardContent({ userId }: ProfileDashboardProps) {
   const streakHistory = analytics?.streakHistory ?? [];
   const practiceHistory = analytics?.practiceHistory ?? [];
 
+  // A null achievement icon or session topic is passed through: the children
+  // render a trophy for the one and "All Topics" (a session drawn from every
+  // topic) for the other.
+  const recentAchievements = profile.recentAchievements;
+
   const recentCalculations = recentData?.calculationHistory ?? [];
   const recentWorksheets = recentData?.worksheets?.nodes ?? [];
 
@@ -394,7 +403,7 @@ function ProfileDashboardContent({ userId }: ProfileDashboardProps) {
       )}
 
       <Tabs defaultValue="overview">
-        <TabsList className="w-full sm:w-auto" aria-label="Profile sections">
+        <TabsList className="w-full sm:w-auto" aria-label={tProfile('sections')}>
           {TABS.map((tab) => (
             <TabsTrigger key={tab.id} value={tab.id} aria-label={tProfile(tab.ariaLabelKey)}>
               {tProfile(tab.labelKey)}
@@ -410,7 +419,7 @@ function ProfileDashboardContent({ userId }: ProfileDashboardProps) {
             worksheetCount={profile.worksheetCount}
             forumPostCount={profile.forumPostCount}
             calculationCount={profile.calculationCount}
-            recentAchievements={profile.recentAchievements}
+            recentAchievements={recentAchievements}
             activityData={activityList}
             recentCalculations={recentCalculations}
             recentWorksheets={recentWorksheets}
@@ -419,7 +428,7 @@ function ProfileDashboardContent({ userId }: ProfileDashboardProps) {
 
         {/* Achievements */}
         <TabsContent value="achievements" className="mt-6">
-          <AchievementGrid achievements={profile.recentAchievements} />
+          <AchievementGrid achievements={recentAchievements} />
         </TabsContent>
 
         {/* Analytics */}

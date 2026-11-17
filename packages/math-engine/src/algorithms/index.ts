@@ -1,18 +1,28 @@
 /**
  * Algorithms Module
  *
- * Comprehensive collection of modern and classic algorithms:
- * - Machine Learning: Transformers, meta-learning, gradient descent, neural networks
+ * Modern and classic algorithms:
+ * - Machine Learning: transformers, meta-learning, gradient descent, neural networks,
+ *   contrastive and distillation losses, federated averaging
+ * - Optimization: Adam, AdamW, RAdam, Lion
  * - Cryptography: RSA, zero-knowledge proofs, differential privacy
  * - Quantum Computing: Grover's, Shor's algorithm
  * - Graph Algorithms: PageRank, Dijkstra
- * - Classic Algorithms: Sorting, searching, dynamic programming
+ * - Classic Algorithms: sorting
  */
 
 // ============================================================================
 // MACHINE LEARNING
 // ============================================================================
 
+// Contrastive and distillation losses
+export { distillationLoss, ntXentLoss } from './ml/contrastive';
+// Federated learning
+export {
+  type FederatedAverageResult,
+  type FederatedClientUpdate,
+  federatedAverage,
+} from './ml/federated';
 // Gradient Descent
 export {
   batchGradientDescent,
@@ -23,7 +33,7 @@ export {
   nesterovAcceleratedGradient,
   stochasticGradientDescent,
 } from './ml/gradient-descent';
-// Meta-Learning (NEW)
+// Meta-Learning
 export {
   cosineSimilarity,
   type LossFunction as MetaLossFunction,
@@ -46,10 +56,10 @@ export {
   type TrainingData,
   type Vector,
 } from './ml/neural-network';
-// Transformers (NEW)
+// Transformers
 export * from './ml/transformers/index';
 
-// Optimization (exports LossFunction for compatibility)
+// Optimization (LossFunction is the gradient-descent loss type, re-exported by adam.ts)
 export {
   type AdamOptions,
   type AdamResult,
@@ -58,13 +68,15 @@ export {
   type LossFunction,
   radam,
 } from './optimization/adam';
+export { type LionOptions, type LionResult, lion } from './optimization/lion';
 
 // ============================================================================
 // CRYPTOGRAPHY
 // ============================================================================
 
-// Differential Privacy (NEW)
+// Differential Privacy
 export {
+  analyticGaussianSigma,
   exponentialMechanism,
   gaussianMechanism,
   laplaceMechanism,
@@ -73,6 +85,7 @@ export {
   privateHistogram,
   privateMean,
   privateSum,
+  type RandomSource,
   reportNoisyMax,
 } from './crypto/differential-privacy';
 // RSA
@@ -92,7 +105,7 @@ export {
   rsaSign,
   rsaVerify,
 } from './crypto/rsa';
-// Zero-Knowledge Proofs (NEW)
+// Zero-Knowledge Proofs
 export {
   PedersenCommitment,
   RangeProof,
@@ -114,12 +127,11 @@ export {
   QuantumState,
 } from './quantum/grover';
 
-// Shor's Algorithm (NEW)
+// Shor's Algorithm
 export {
   findPeriod,
-  gcd,
   isPerfectPower,
-  modPow,
+  MAX_SHOR_N,
   QuantumPeriodFinding,
   type ShorResult,
   shorAlgorithm,
@@ -131,9 +143,10 @@ export {
 
 export * from './graph/index';
 
-// PageRank (NEW)
+// PageRank
 export {
   type Graph,
+  type PageRankOptions,
   type PageRankResult,
   pageRank,
   personalizedPageRank,

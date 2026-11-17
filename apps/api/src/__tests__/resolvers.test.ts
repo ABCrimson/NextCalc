@@ -415,6 +415,17 @@ describe('User Resolvers', () => {
       expect(loaders.worksheetsByUserId.load).not.toHaveBeenCalled();
     });
 
+    it('worksheets – the direct path orders like the DataLoader, with an id tiebreak for stable offset pages', async () => {
+      const prisma = createMockPrisma();
+      prisma.worksheet.findMany.mockResolvedValue([]);
+      const ctx = makeContext({ prisma: prisma as unknown as GraphQLContext['prisma'] });
+
+      await userResolvers.User.worksheets(mockUser, { limit: 5, offset: 10 }, ctx);
+
+      const callArg = (prisma.worksheet.findMany as Mock).mock.calls[0]?.[0];
+      expect(callArg.orderBy).toEqual([{ updatedAt: 'desc' }, { id: 'desc' }]);
+    });
+
     it('folders – loads via foldersByUserId DataLoader', async () => {
       const loaders = createMockLoaders();
       loaders.foldersByUserId.load.mockResolvedValue([mockFolder]);
@@ -463,6 +474,17 @@ describe('User Resolvers', () => {
       expect(callArg.skip).toBe(10);
       expect(callArg.where.deletedAt).toBeNull();
       expect(loaders.forumPostsByUserId.load).not.toHaveBeenCalled();
+    });
+
+    it('forumPosts – the direct path orders like the DataLoader, with an id tiebreak for stable offset pages', async () => {
+      const prisma = createMockPrisma();
+      prisma.forumPost.findMany.mockResolvedValue([]);
+      const ctx = makeContext({ prisma: prisma as unknown as GraphQLContext['prisma'] });
+
+      await userResolvers.User.forumPosts(mockUser, { limit: 5, offset: 10 }, ctx);
+
+      const callArg = (prisma.forumPost.findMany as Mock).mock.calls[0]?.[0];
+      expect(callArg.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
     });
   });
 });
@@ -1344,7 +1366,8 @@ describe('Folder Resolvers', () => {
       const ctx = makeContext({ loaders: loaders as unknown as GraphQLContext['loaders'] });
 
       await folderResolvers.Folder.children(mockFolder, {}, ctx);
-      expect(loaders.childFoldersByParentId.load).toHaveBeenCalledWith('folder1');
+      // Compound key: parent folder id and owner, so the owner filter runs in SQL
+      expect(loaders.childFoldersByParentId.load).toHaveBeenCalledWith('folder1:user1');
     });
 
     it('worksheets – queries non-deleted worksheets for the folder', async () => {
@@ -1354,7 +1377,8 @@ describe('Folder Resolvers', () => {
 
       const result = await folderResolvers.Folder.worksheets(mockFolder, {}, ctx);
       expect(result).toEqual([mockWorksheet]);
-      expect(loaders.worksheetsByFolderId.load).toHaveBeenCalledWith('folder1');
+      // Compound key: folder id and owner, so the owner filter runs in SQL
+      expect(loaders.worksheetsByFolderId.load).toHaveBeenCalledWith('folder1:user1');
     });
   });
 });
@@ -2074,7 +2098,7 @@ describe('Comment Resolvers', () => {
   describe('Mutation.updateComment', () => {
     it('updates comment content for the owner', async () => {
       const prisma = createMockPrisma();
-      prisma.comment.findUnique.mockResolvedValue(mockComment);
+      prisma.comment.findUnique.mockResolvedValue({ ...mockComment, post: { deletedAt: null } });
       const updated = { ...mockComment, content: 'Updated content' };
       prisma.comment.update.mockResolvedValue(updated);
       const ctx = userContext(prisma);
@@ -2127,7 +2151,11 @@ describe('Comment Resolvers', () => {
 
     it('throws when non-owner tries to update', async () => {
       const prisma = createMockPrisma();
-      prisma.comment.findUnique.mockResolvedValue({ ...mockComment, userId: 'user2' });
+      prisma.comment.findUnique.mockResolvedValue({
+        ...mockComment,
+        userId: 'user2',
+        post: { deletedAt: null },
+      });
       const ctx = userContext(prisma);
 
       await expect(

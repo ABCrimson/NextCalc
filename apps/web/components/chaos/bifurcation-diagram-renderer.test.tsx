@@ -144,23 +144,41 @@ describe('BifurcationDiagramRenderer', () => {
   });
 
   it('redraws when the container resizes', async () => {
-    let notify: () => void = () => {};
+    let notify: (entries: ResizeObserverEntry[]) => void = () => {};
+    let observed: Element | null = null;
     vi.stubGlobal(
       'ResizeObserver',
       class {
-        constructor(cb: () => void) {
+        constructor(cb: (entries: ResizeObserverEntry[]) => void) {
           notify = cb;
         }
-        observe() {}
+        observe(target: Element) {
+          observed = target;
+        }
         disconnect() {}
         unobserve() {}
       },
     );
-    render(<BifurcationDiagramRenderer data={SEED} enableGPU={false} />);
+    const { container } = render(<BifurcationDiagramRenderer data={SEED} enableGPU={false} />);
     await waitFor(() => expect(canvas.texts()).toContain('axis.rLogistic'));
+    const target = observed ?? container;
+    // The container shrinks from the measured 800×400 to 640×320 CSS pixels.
+    const box = { inlineSize: 640, blockSize: 320 };
+    const devicePixels = {
+      inlineSize: 640 * window.devicePixelRatio,
+      blockSize: 320 * window.devicePixelRatio,
+    };
+    const entry: ResizeObserverEntry = {
+      target,
+      contentRect: new DOMRect(0, 0, 640, 320),
+      borderBoxSize: [box],
+      contentBoxSize: [box],
+      devicePixelContentBoxSize: [devicePixels],
+    };
     canvas.calls.length = 0;
-    await act(async () => notify());
+    await act(async () => notify([entry]));
     await waitFor(() => expect(canvas.texts()).toContain('axis.rLogistic'));
+    expect(container.querySelector('canvas')?.width).toBe(devicePixels.inlineSize);
     vi.unstubAllGlobals();
   });
 

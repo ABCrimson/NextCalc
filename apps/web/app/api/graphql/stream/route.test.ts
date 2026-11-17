@@ -7,7 +7,7 @@ const { authMock, rateLimitMock } = vi.hoisted(() => ({
 
 vi.mock('@/auth', () => ({ auth: authMock }));
 
-vi.mock('@/lib/prisma', () => ({
+vi.mock('@nextcalc/database', () => ({
   prisma: { user: { findUnique: vi.fn(async () => null) } },
 }));
 

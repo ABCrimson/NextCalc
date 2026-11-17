@@ -10,12 +10,17 @@
  * @module components/plots/regression/RegressionModelInput
  */
 
-import { buildCannedModel, type CannedModelKind } from '@nextcalc/math-engine/stats';
+import {
+  buildCannedModel,
+  type CannedModelKind,
+  type TildeModelErrorCode,
+} from '@nextcalc/math-engine/stats';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useId } from 'react';
 import { Input } from '../../ui/input';
 import { Label } from '../../ui/label';
+import { PARSE_ERROR_KEYS } from './regression-errors';
 
 const CANNED_KINDS: readonly CannedModelKind[] = [
   'linear',
@@ -28,7 +33,7 @@ const CANNED_KINDS: readonly CannedModelKind[] = [
 
 export type ModelParseState =
   | { ok: true; parameters: readonly string[] }
-  | { ok: false; message: string };
+  | { ok: false; code: TildeModelErrorCode; message: string };
 
 export interface RegressionModelInputProps {
   model: string;
@@ -80,7 +85,13 @@ export function RegressionModelInput({
           {model.trim() !== '' && parseState?.ok === false && (
             <>
               <AlertCircle className="size-3 text-red-400" aria-hidden="true" />
-              <span className="text-red-400">{parseState.message}</span>
+              <div className="text-red-400">
+                {t(PARSE_ERROR_KEYS[parseState.code])}
+                <details className="mt-0.5 text-red-400/70">
+                  <summary className="cursor-pointer">{t('errors.details')}</summary>
+                  <span lang="en">{parseState.message}</span>
+                </details>
+              </div>
             </>
           )}
         </div>

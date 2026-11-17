@@ -7,7 +7,21 @@
  * - Limits (direct substitution)
  */
 
+import { fraction, fractionTerm, polynomial, power, signedTerm } from './format';
 import { createTemplate, narrow, type ProblemTemplate } from './template-engine';
+
+/** `a·x^n` in textbook form (`x`, `3x^{2}`). */
+function monomial(a: number, n: number): string {
+  return signedTerm(a, power('x', n), { leading: true });
+}
+
+/** `ax + b` in textbook form (`x + 3`, `2x - 1`). */
+function linear(a: number, b: number): string {
+  return polynomial([
+    [a, 'x'],
+    [b, ''],
+  ]);
+}
 
 /**
  * Power rule derivative
@@ -17,25 +31,28 @@ export const derivativePowerRuleTemplate = createTemplate({
   category: 'calculus',
   subcategory: 'derivatives',
   difficulty: 2,
-  template: 'Find the derivative: $f(x) = {{a}}x^{{{n}}}$',
+  template: (params) => {
+    const { a, n } = narrow<{ a: number; n: number }>(params);
+    return `Find the derivative: $f(x) = ${monomial(a, n)}$`;
+  },
   parameters: [
     { name: 'a', type: 'integer', min: 1, max: 10 },
     { name: 'n', type: 'integer', min: 2, max: 6 },
   ],
   solution: (params) => {
     const { a, n } = narrow<{ a: number; n: number }>(params);
-    const coeff = a * n;
+    const derivative = monomial(a * n, n - 1);
 
     return {
-      answer: `f'(x) = ${coeff}x^{${n - 1}}`,
+      answer: `f'(x) = ${derivative}`,
       steps: [
         {
           description: 'Apply power rule: $\\frac{d}{dx}[x^n] = nx^{n-1}$',
-          expression: `f'(x) = ${a} \\cdot ${n}x^{${n - 1}}`,
+          expression: `f'(x) = ${a} \\cdot ${n}${power('x', n - 1)}`,
         },
         {
           description: 'Simplify',
-          expression: `f'(x) = ${coeff}x^{${n - 1}}`,
+          expression: `f'(x) = ${derivative}`,
         },
       ],
     };
@@ -75,7 +92,10 @@ export const derivativeProductRuleTemplate = createTemplate({
   category: 'calculus',
   subcategory: 'derivatives',
   difficulty: 3,
-  template: 'Find the derivative: $f(x) = ({{a}}x + {{b}})({{c}}x + {{d}})$',
+  template: (params) => {
+    const { a, b, c, d } = narrow<{ a: number; b: number; c: number; d: number }>(params);
+    return `Find the derivative: $f(x) = (${linear(a, b)})(${linear(c, d)})$`;
+  },
   parameters: [
     { name: 'a', type: 'integer', min: 1, max: 5 },
     { name: 'b', type: 'integer', min: 1, max: 10 },
@@ -84,21 +104,24 @@ export const derivativeProductRuleTemplate = createTemplate({
   ],
   solution: (params) => {
     const { a, b, c, d } = narrow<{ a: number; b: number; c: number; d: number }>(params);
+    const u = linear(a, b);
+    const v = linear(c, d);
+    const productRule = `${signedTerm(a, `(${v})`, { leading: true })} ${signedTerm(c, `(${u})`)}`;
 
     return {
-      answer: `f'(x) = ${a}(${c}x + ${d}) + ${c}(${a}x + ${b})`,
+      answer: `f'(x) = ${productRule}`,
       steps: [
         {
           description: "Apply product rule: $(uv)' = u'v + uv'$",
-          expression: `f'(x) = (${a}x + ${b})' \\cdot (${c}x + ${d}) + (${a}x + ${b}) \\cdot (${c}x + ${d})'`,
+          expression: `f'(x) = (${u})' \\cdot (${v}) + (${u}) \\cdot (${v})'`,
         },
         {
           description: 'Find derivatives',
-          expression: `f'(x) = ${a}(${c}x + ${d}) + ${c}(${a}x + ${b})`,
+          expression: `f'(x) = ${productRule}`,
         },
         {
           description: 'Expand and simplify',
-          expression: `f'(x) = ${a * c + a * c}x + ${a * d + c * b}`,
+          expression: `f'(x) = ${linear(2 * a * c, a * d + b * c)}`,
         },
       ],
     };
@@ -130,7 +153,10 @@ export const derivativeChainRuleTemplate = createTemplate({
   category: 'calculus',
   subcategory: 'derivatives',
   difficulty: 3,
-  template: 'Find the derivative: $f(x) = ({{a}}x + {{b}})^{{{n}}}$',
+  template: (params) => {
+    const { a, b, n } = narrow<{ a: number; b: number; n: number }>(params);
+    return `Find the derivative: $f(x) = ${power(`(${linear(a, b)})`, n)}$`;
+  },
   parameters: [
     { name: 'a', type: 'integer', min: 1, max: 5 },
     { name: 'b', type: 'integer', min: 1, max: 10 },
@@ -138,18 +164,19 @@ export const derivativeChainRuleTemplate = createTemplate({
   ],
   solution: (params) => {
     const { a, b, n } = narrow<{ a: number; b: number; n: number }>(params);
-    const coeff = n * a;
+    const inner = power(`(${linear(a, b)})`, n - 1);
+    const derivative = `${n * a}${inner}`;
 
     return {
-      answer: `f'(x) = ${coeff}(${a}x + ${b})^{${n - 1}}`,
+      answer: `f'(x) = ${derivative}`,
       steps: [
         {
           description: "Apply chain rule: $(f(g(x)))' = f'(g(x)) \\cdot g'(x)$",
-          expression: `f'(x) = ${n}(${a}x + ${b})^{${n - 1}} \\cdot ${a}`,
+          expression: `f'(x) = ${n}${inner} \\cdot ${a}`,
         },
         {
           description: 'Simplify',
-          expression: `f'(x) = ${coeff}(${a}x + ${b})^{${n - 1}}`,
+          expression: `f'(x) = ${derivative}`,
         },
       ],
     };
@@ -180,7 +207,10 @@ export const integralPowerRuleTemplate = createTemplate({
   category: 'calculus',
   subcategory: 'integrals',
   difficulty: 2,
-  template: 'Evaluate the integral: $\\int {{a}}x^{{{n}}} \\, dx$',
+  template: (params) => {
+    const { a, n } = narrow<{ a: number; n: number }>(params);
+    return `Evaluate the integral: $\\int ${monomial(a, n)} \\, dx$`;
+  },
   parameters: [
     { name: 'a', type: 'integer', min: 1, max: 10 },
     { name: 'n', type: 'integer', min: 1, max: 5 },
@@ -188,9 +218,10 @@ export const integralPowerRuleTemplate = createTemplate({
   solution: (params) => {
     const { a, n } = narrow<{ a: number; n: number }>(params);
     const newN = n + 1;
+    const antiderivative = fractionTerm(a, newN, power('x', newN));
 
     return {
-      answer: `\\frac{${a}}{${newN}}x^{${newN}} + C`,
+      answer: `${antiderivative} + C`,
       steps: [
         {
           description: 'Apply power rule for integration',
@@ -198,7 +229,11 @@ export const integralPowerRuleTemplate = createTemplate({
         },
         {
           description: 'Substitute values',
-          expression: `${a} \\cdot \\frac{x^{${newN}}}{${newN}} + C`,
+          expression: `${a === 1 ? '' : `${a} \\cdot `}\\frac{${power('x', newN)}}{${newN}} + C`,
+        },
+        {
+          description: 'Simplify',
+          expression: `${antiderivative} + C`,
         },
       ],
     };
@@ -243,7 +278,10 @@ export const definiteIntegralTemplate = createTemplate({
   category: 'calculus',
   subcategory: 'integrals',
   difficulty: 3,
-  template: 'Evaluate: $\\int_{{{a}}}^{{{b}}} {{c}}x^{{{n}}} \\, dx$',
+  template: (params) => {
+    const { a, b, c, n } = narrow<{ a: number; b: number; c: number; n: number }>(params);
+    return `Evaluate: $\\int_{${a}}^{${b}} ${monomial(c, n)} \\, dx$`;
+  },
   parameters: [
     { name: 'a', type: 'integer', min: 0, max: 3 },
     { name: 'b', type: 'integer', min: 4, max: 10 },
@@ -253,16 +291,17 @@ export const definiteIntegralTemplate = createTemplate({
   solution: (params) => {
     const { a, b, c, n } = narrow<{ a: number; b: number; c: number; n: number }>(params);
     const newN = n + 1;
-    const upperValue = (c * b ** newN) / newN;
-    const lowerValue = (c * a ** newN) / newN;
-    const result = upperValue - lowerValue;
+    // Exact: F(t) = c·t^(n+1)/(n+1), every value a reduced fraction
+    const upperValue = fraction(c * b ** newN, newN);
+    const lowerValue = fraction(c * a ** newN, newN);
+    const result = fraction(c * (b ** newN - a ** newN), newN);
 
     return {
-      answer: `${result}`,
+      answer: result,
       steps: [
         {
           description: 'Find antiderivative',
-          expression: `F(x) = \\frac{${c}x^{${newN}}}{${newN}}`,
+          expression: `F(x) = ${fractionTerm(c, newN, power('x', newN))}`,
         },
         {
           description: 'Apply FTC: $F(b) - F(a)$',
@@ -270,7 +309,7 @@ export const definiteIntegralTemplate = createTemplate({
         },
         {
           description: 'Simplify',
-          expression: `${result}`,
+          expression: result,
         },
       ],
     };
@@ -299,7 +338,10 @@ export const limitBasicTemplate = createTemplate({
   category: 'calculus',
   subcategory: 'limits',
   difficulty: 2,
-  template: 'Evaluate: $\\lim_{x \\to {{a}}} ({{b}}x + {{c}})$',
+  template: (params) => {
+    const { a, b, c } = narrow<{ a: number; b: number; c: number }>(params);
+    return `Evaluate: $\\lim_{x \\to ${a}} (${linear(b, c)})$`;
+  },
   parameters: [
     { name: 'a', type: 'integer', min: -5, max: 5 },
     { name: 'b', type: 'integer', min: 1, max: 5 },
@@ -308,13 +350,14 @@ export const limitBasicTemplate = createTemplate({
   solution: (params) => {
     const { a, b, c } = narrow<{ a: number; b: number; c: number }>(params);
     const result = b * a + c;
+    const substituted = `${b === 1 ? '' : b}(${a})${c === 0 ? '' : ` ${signedTerm(c)}`}`;
 
     return {
       answer: `${result}`,
       steps: [
         {
           description: 'Direct substitution (continuous function)',
-          expression: `${b}(${a}) + ${c} = ${result}`,
+          expression: `${substituted} = ${result}`,
         },
       ],
     };

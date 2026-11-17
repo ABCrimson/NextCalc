@@ -1,12 +1,19 @@
 import { BarChart3 } from 'lucide-react';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import { localeFromParams } from '@/app/[locale]/locale-params';
 import { StatsPanel } from '@/components/calculator/stats-panel';
 
-export const metadata: Metadata = {
-  title: 'Statistical Analysis - NextCalc Pro',
-  description: 'Comprehensive descriptive statistics and regression analysis for data insights',
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await localeFromParams(params);
+  const t = await getTranslations({ locale, namespace: 'stats' });
+  // Bare title: the root layout's title template appends the site name.
+  return { title: t('title'), description: t('description') };
+}
 
 /**
  * Statistics Page
@@ -22,7 +29,7 @@ export const metadata: Metadata = {
 export default async function StatsPage() {
   const t = await getTranslations('stats');
   return (
-    <main className="min-h-screen bg-background relative overflow-hidden">
+    <div className="min-h-screen bg-background relative overflow-hidden">
       {/* Ambient mesh gradient background — matches the app-wide design language */}
       <div
         className="fixed inset-0 -z-10 pointer-events-none"
@@ -129,6 +136,6 @@ export default async function StatsPage() {
           </footer>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

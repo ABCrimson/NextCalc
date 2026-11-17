@@ -9,7 +9,7 @@
  * the framework redirects here instead of its built-in page.
  *
  * Accessibility:
- * - Main landmark with descriptive label
+ * - Labelled region inside the root layout's main landmark
  * - Keyboard navigable buttons (Tab, Enter, Space)
  * - Descriptive aria-labels on all interactive elements
  * - Focus rings via focus-visible
@@ -22,7 +22,7 @@ import { AlertCircle, Calculator, Loader2 } from 'lucide-react';
 import NextLink from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { signIn as nextAuthSignIn } from 'next-auth/react';
-import { useTranslations } from 'next-intl';
+import { type Messages, useTranslations } from 'next-intl';
 import { type ComponentType, Suspense, useEffect, useState } from 'react';
 import { Link } from '@/i18n/navigation';
 import { safeCallbackUrl } from '@/lib/auth/safe-callback';
@@ -68,7 +68,7 @@ type OAuthProvider = 'github' | 'google';
 
 interface ProviderConfig {
   id: OAuthProvider;
-  label: string;
+  label: 'continueWithGithub' | 'continueWithGoogle';
   icon: ComponentType<{ className?: string; 'aria-hidden'?: 'true' }>;
   colorClasses: string;
 }
@@ -90,8 +90,11 @@ const PROVIDERS: ProviderConfig[] = [
   },
 ];
 
+/** Message key under `auth` for a sign-in error. */
+type AuthErrorKey = `error.${keyof Messages['auth']['error']}`;
+
 /** Known error codes from NextAuth. */
-const AUTH_ERROR_KEYS: Record<string, string> = {
+const AUTH_ERROR_KEYS: Record<string, AuthErrorKey> = {
   OAuthSignin: 'error.OAuthSignin',
   OAuthCallback: 'error.OAuthCallback',
   OAuthCreateAccount: 'error.OAuthCreateAccount',
@@ -104,9 +107,9 @@ const AUTH_ERROR_KEYS: Record<string, string> = {
   Default: 'error.Default',
 };
 
-function resolveErrorKey(errorCode: string | null): string | null {
+function resolveErrorKey(errorCode: string | null): AuthErrorKey | null {
   if (!errorCode) return null;
-  return AUTH_ERROR_KEYS[errorCode] ?? AUTH_ERROR_KEYS['Default'] ?? null;
+  return AUTH_ERROR_KEYS[errorCode] ?? 'error.Default';
 }
 
 export default function SignInPage() {
@@ -167,7 +170,7 @@ function SignInContent() {
   };
 
   return (
-    <main
+    <section
       className="flex min-h-screen flex-col items-center justify-center bg-background px-4 py-12"
       aria-label={t('signInLabel')}
     >
@@ -256,9 +259,7 @@ function SignInContent() {
           </div>
         </div>
 
-        {/* Guest option — callbackUrl is already a fully-localized app path
-            (e.g. /en/profile), so the locale-aware Link would double the
-            locale prefix (/en/en/...). Use the plain next/link here. */}
+        {/* Guest option — safeCallbackUrl guarantees only a same-origin path. Senders pass a locale-prefixed path (/en/forum/new; signIn in lib/auth/hooks prefixes an unprefixed one), so the plain next/link keeps it as is, where the locale-aware Link would prefix again (/en/en/forum/new). A hand-typed unprefixed path is still redirected to its locale by the proxy's i18n routing. */}
         <div className="text-center">
           <NextLink
             href={callbackUrl}
@@ -272,6 +273,6 @@ function SignInContent() {
           </NextLink>
         </div>
       </div>
-    </main>
+    </section>
   );
 }

@@ -7,87 +7,92 @@ import {
   TrendingUp,
   Variable,
 } from 'lucide-react';
+import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import type { CSSProperties } from 'react';
 import { Link } from '@/i18n/navigation';
 import { STACK_VERSIONS } from '@/lib/stack-versions';
 import { HomeCalculator, HomeInstallPrompt } from './_components/home-calculator';
+import { localeFromParams } from './locale-params';
+import { getLocaleAlternates } from './seo';
 
-type FeatureCard = {
-  href: string;
-  icon: typeof TrendingUp;
-  titleKey: string;
-  subtitleKey: string;
-  accentClass: string;
-  iconBg: string;
-  glowColor: string;
-};
-
-const featureCards: FeatureCard[] = [
+/**
+ * Feature cards. Each title is painted with its feature's `-fg` accent token (4.5:1 on
+ * the card in both themes), the icon and its tint with the fill token (3:1, WCAG 1.4.11);
+ * the tokens live in globals.css. The class strings are literal so Tailwind sees them.
+ */
+const featureCards = [
   {
     href: '/plot',
     icon: TrendingUp,
-    titleKey: 'home.feature.plotFunctions',
-    subtitleKey: 'home.feature.plotFunctionsSubtitle',
-    accentClass: 'text-blue-300',
-    iconBg: 'bg-blue-500/20 group-hover:bg-blue-500/30',
-    glowColor: 'rgba(59,130,246,0.35)',
+    titleKey: 'plotFunctions',
+    subtitleKey: 'plotFunctionsSubtitle',
+    titleClass: 'text-accent-plot-fg',
+    iconClass: 'text-accent-plot',
+    iconBg: 'bg-accent-plot/15 group-hover:bg-accent-plot/25',
+    glowColor: 'var(--color-accent-plot)',
   },
   {
     href: '/symbolic',
     icon: Variable,
-    titleKey: 'home.feature.symbolicMath',
-    subtitleKey: 'home.feature.symbolicMathSubtitle',
-    accentClass: 'text-purple-300',
-    iconBg: 'bg-purple-500/20 group-hover:bg-purple-500/30',
-    glowColor: 'rgba(168,85,247,0.35)',
+    titleKey: 'symbolicMath',
+    subtitleKey: 'symbolicMathSubtitle',
+    titleClass: 'text-accent-symbolic-fg',
+    iconClass: 'text-accent-symbolic',
+    iconBg: 'bg-accent-symbolic/15 group-hover:bg-accent-symbolic/25',
+    glowColor: 'var(--color-accent-symbolic)',
   },
   {
     href: '/matrix',
     icon: Grid3x3,
-    titleKey: 'home.feature.matrixOps',
-    subtitleKey: 'home.feature.matrixOpsSubtitle',
-    accentClass: 'text-emerald-300',
-    iconBg: 'bg-emerald-500/20 group-hover:bg-emerald-500/30',
-    glowColor: 'rgba(16,185,129,0.35)',
+    titleKey: 'matrixOps',
+    subtitleKey: 'matrixOpsSubtitle',
+    titleClass: 'text-accent-matrix-fg',
+    iconClass: 'text-accent-matrix',
+    iconBg: 'bg-accent-matrix/15 group-hover:bg-accent-matrix/25',
+    glowColor: 'var(--color-accent-matrix)',
   },
   {
     href: '/solver',
     icon: Square,
-    titleKey: 'home.feature.equationSolver',
-    subtitleKey: 'home.feature.equationSolverSubtitle',
-    accentClass: 'text-rose-300',
-    iconBg: 'bg-rose-500/20 group-hover:bg-rose-500/30',
-    glowColor: 'rgba(244,63,94,0.35)',
+    titleKey: 'equationSolver',
+    subtitleKey: 'equationSolverSubtitle',
+    titleClass: 'text-accent-solver-fg',
+    iconClass: 'text-accent-solver',
+    iconBg: 'bg-accent-solver/15 group-hover:bg-accent-solver/25',
+    glowColor: 'var(--color-accent-solver)',
   },
   {
     href: '/units',
     icon: Ruler,
-    titleKey: 'home.feature.unitConverter',
-    subtitleKey: 'home.feature.unitConverterSubtitle',
-    accentClass: 'text-amber-300',
-    iconBg: 'bg-amber-500/20 group-hover:bg-amber-500/30',
-    glowColor: 'rgba(245,158,11,0.35)',
+    titleKey: 'unitConverter',
+    subtitleKey: 'unitConverterSubtitle',
+    titleClass: 'text-accent-units-fg',
+    iconClass: 'text-accent-units',
+    iconBg: 'bg-accent-units/15 group-hover:bg-accent-units/25',
+    glowColor: 'var(--color-accent-units)',
   },
   {
     href: '/algorithms',
     icon: Sparkles,
-    titleKey: 'home.feature.algorithms',
-    subtitleKey: 'home.feature.algorithmsSubtitle',
-    accentClass: 'text-cyan-300',
-    iconBg: 'bg-cyan-500/20 group-hover:bg-cyan-500/30',
-    glowColor: 'rgba(6,182,212,0.35)',
+    titleKey: 'algorithms',
+    subtitleKey: 'algorithmsSubtitle',
+    titleClass: 'text-accent-algorithms-fg',
+    iconClass: 'text-accent-algorithms',
+    iconBg: 'bg-accent-algorithms/15 group-hover:bg-accent-algorithms/25',
+    glowColor: 'var(--color-accent-algorithms)',
   },
   {
     href: '/complex',
     icon: InfinityIcon,
-    titleKey: 'home.feature.complexNumbers',
-    subtitleKey: 'home.feature.complexNumbersSubtitle',
-    accentClass: 'text-violet-300',
-    iconBg: 'bg-violet-500/20 group-hover:bg-violet-500/30',
-    glowColor: 'rgba(139,92,246,0.35)',
+    titleKey: 'complexNumbers',
+    subtitleKey: 'complexNumbersSubtitle',
+    titleClass: 'text-accent-complex-fg',
+    iconClass: 'text-accent-complex',
+    iconBg: 'bg-accent-complex/15 group-hover:bg-accent-complex/25',
+    glowColor: 'var(--color-accent-complex)',
   },
-];
+] as const;
 
 /** Staggered entrance: CSS animation with a per-item delay (seconds). */
 const enter = (delay: number): CSSProperties => ({
@@ -95,13 +100,28 @@ const enter = (delay: number): CSSProperties => ({
   animationFillMode: 'backwards',
 });
 
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await localeFromParams(params);
+  const t = await getTranslations({ locale, namespace: 'home.meta' });
+  return {
+    // The localized home title stands alone, without the root '%s | NextCalc Pro' template.
+    title: { absolute: t('title') },
+    description: t('description'),
+    alternates: getLocaleAlternates(locale),
+  };
+}
+
 export default async function Home({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
+  const locale = await localeFromParams(params);
   setRequestLocale(locale);
-  const t = await getTranslations();
+  const [t, tf] = await Promise.all([getTranslations(), getTranslations('home.feature')]);
 
   return (
-    <main className="min-h-screen py-12 px-4 relative overflow-hidden">
+    <div className="min-h-screen py-12 px-4 relative overflow-hidden">
       {/* Mesh gradient background with animated layers */}
       <div
         className="fixed inset-0 -z-10 animate-mesh"
@@ -120,14 +140,14 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
         {/* Hero Section */}
         <header className="text-center mb-12 animate-slide-up">
           <div className="inline-block mb-4 relative">
-            <h1 className="text-6xl md:text-7xl font-bold bg-linear-to-r/oklab from-primary via-calculator-operator to-calculator-equals bg-clip-text text-transparent animate-gradient bg-[length:200%_auto] drop-shadow-[0_0_30px_oklch(0.6231_0.188_259.81_/_0.3)]">
-              {t('home.hero.title' as Parameters<typeof t>[0])}
+            <h1 className="text-6xl md:text-7xl font-bold heading-gradient animate-gradient bg-[length:200%_auto] drop-shadow-[0_0_30px_oklch(0.6231_0.188_259.81_/_0.3)]">
+              {t('home.hero.title')}
             </h1>
             <div className="h-1.5 w-full bg-linear-to-r/oklab from-primary via-calculator-operator to-calculator-equals rounded-full mt-3 shadow-lg shadow-primary/50 animate-pulse" />
           </div>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
             {/* <react>/<nextjs> are rich-text tags: next-intl takes a render function per tag. */}
-            {t.rich('home.hero.subtitle' as Parameters<typeof t>[0], {
+            {t.rich('home.hero.subtitle', {
               react: (chunks) => (
                 <span className="font-semibold text-foreground">
                   {chunks} {STACK_VERSIONS.react}
@@ -149,7 +169,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
             >
               <div className="absolute inset-0 bg-linear-to-r/oklab from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-in-out" />
               <div className="size-2 bg-white rounded-full animate-pulse" />
-              <span className="relative z-10">{t('common.live' as Parameters<typeof t>[0])}</span>
+              <span className="relative z-10">{t('common.live')}</span>
             </div>
             <div
               style={enter(0.3)}
@@ -180,18 +200,15 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
         {/* Quick links to the advanced tools */}
         <div className="mt-12 flex flex-col items-center gap-6">
           <div className="text-center animate-slide-up" style={enter(0.3)}>
-            <h2 className="text-2xl font-semibold mb-2">
-              {t('home.explore.title' as Parameters<typeof t>[0])}
-            </h2>
-            <p className="text-muted-foreground">
-              {t('home.explore.subtitle' as Parameters<typeof t>[0])}
-            </p>
+            <h2 className="text-2xl font-semibold mb-2">{t('home.explore.title')}</h2>
+            <p className="text-muted-foreground">{t('home.explore.subtitle')}</p>
           </div>
 
           {/* Uniform card grid: one column, two from md, three from lg */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 w-full max-w-5xl auto-rows-[minmax(120px,auto)]">
             {featureCards.map((card, index) => {
               const Icon = card.icon;
+              const glow = `color-mix(in oklab, ${card.glowColor} 35%, transparent)`;
               return (
                 <div key={card.href} className="animate-slide-up" style={enter(0.4 + index * 0.1)}>
                   <Link
@@ -201,7 +218,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
                       hover:shadow-[0_0_30px_var(--_glow)] hover:-translate-y-1"
                     style={
                       {
-                        '--_glow': card.glowColor,
+                        '--_glow': glow,
                       } as CSSProperties
                     }
                   >
@@ -209,7 +226,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
                     <div
                       className="absolute inset-0 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
                       style={{
-                        boxShadow: `inset 0 0 0 1px ${card.glowColor}, 0 0 20px ${card.glowColor}`,
+                        boxShadow: `inset 0 0 0 1px ${glow}, 0 0 20px ${glow}`,
                       }}
                     />
                     <div className="relative flex items-center gap-4">
@@ -217,17 +234,15 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
                         className={`p-3 rounded-xl ${card.iconBg} transition-colors duration-300`}
                       >
                         <Icon
-                          className={`size-6 ${card.accentClass} group-hover:scale-110 transition-transform duration-300`}
+                          className={`size-6 ${card.iconClass} group-hover:scale-110 transition-transform duration-300`}
                         />
                       </div>
                       <div className="flex flex-col items-start">
-                        <span
-                          className={`font-semibold ${card.accentClass} group-hover:brightness-125 transition-all duration-300`}
-                        >
-                          {t(card.titleKey as Parameters<typeof t>[0])}
+                        <span className={`font-semibold ${card.titleClass}`}>
+                          {tf(card.titleKey)}
                         </span>
                         <span className="text-xs text-muted-foreground mt-0.5">
-                          {t(card.subtitleKey as Parameters<typeof t>[0])}
+                          {tf(card.subtitleKey)}
                         </span>
                       </div>
                     </div>
@@ -241,14 +256,12 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
         {/* Modern minimal footer with gradient divider */}
         <footer className="mt-16">
           <div className="h-px w-full bg-linear-to-r/oklab from-transparent via-primary/40 to-transparent mb-6" />
-          <p className="text-center text-sm text-muted-foreground">
-            {t('app.footer' as Parameters<typeof t>[0])}
-          </p>
+          <p className="text-center text-sm text-muted-foreground">{t('app.footer')}</p>
         </footer>
       </div>
 
       {/* PWA Install Prompt */}
       <HomeInstallPrompt />
-    </main>
+    </div>
   );
 }

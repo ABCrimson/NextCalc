@@ -1,7 +1,8 @@
 'use client';
 
 import { AlertCircle, Check, Copy, Info, MoreVertical, Plus } from 'lucide-react';
-import { useState, useTransition } from 'react';
+import { useTranslations } from 'next-intl';
+import { type ReactNode, useEffect, useRef, useState, useTransition } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -96,7 +97,18 @@ function shapeOf(matrix: number[][]): { rows: number; cols: number } {
   return { rows: matrix.length, cols: matrix[0]?.length ?? 0 };
 }
 
+/** How long the copy-confirmation check mark stays visible. */
+const COPY_FEEDBACK_MS = 2000;
+
+/** Rich-text tags used by the translated messages. */
+const richTags = {
+  strong: (chunks: ReactNode) => <strong>{chunks}</strong>,
+  sup: (chunks: ReactNode) => <sup>{chunks}</sup>,
+  sub: (chunks: ReactNode) => <sub>{chunks}</sub>,
+};
+
 export function MatrixPanel() {
+  const t = useTranslations('matrixPanel');
   const [matrixA, setMatrixA] = useState<number[][]>(() => identity(2, 2));
   const [matrixB, setMatrixB] = useState<number[][]>(() => identity(2, 2));
   const shapeA = shapeOf(matrixA);
@@ -109,11 +121,26 @@ export function MatrixPanel() {
   const [error, setError] = useState<string | null>(null);
   const [copiedResult, setCopiedResult] = useState(false);
   const [isPending, startTransition] = useTransition();
+  // Identifies the newest operation; a result from an older one, from before
+  // the matrices changed, or from after unmount is dropped.
+  const requestRef = useRef(0);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      requestRef.current += 1;
+      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   /**
    * Resize one matrix; it restarts as an identity pattern of the new shape
    */
   const handleDimensionChange = (matrix: 'A' | 'B', newRows: number, newCols: number) => {
+    requestRef.current += 1;
     const resized = identity(newRows, newCols);
     if (matrix === 'A') {
       setMatrixA(resized);
@@ -128,6 +155,7 @@ export function MatrixPanel() {
    * Reset both matrices to identity patterns of their current shapes
    */
   const resetToIdentity = () => {
+    requestRef.current += 1;
     setMatrixA(identity(shapeA.rows, shapeA.cols));
     setMatrixB(identity(shapeB.rows, shapeB.cols));
     setResult(null);
@@ -138,6 +166,7 @@ export function MatrixPanel() {
    * Handle cell value changes with validation
    */
   const handleCellChange = (matrix: 'A' | 'B', row: number, col: number, value: string) => {
+    requestRef.current += 1;
     const num = parseFloat(value) || 0;
     const target = matrix === 'A' ? matrixA : matrixB;
     const newMatrix = target.map((r, i) => r.map((c, j) => (i === row && j === col ? num : c)));
@@ -154,6 +183,7 @@ export function MatrixPanel() {
    * Set matrix to factory preset
    */
   const setMatrixPreset = (matrix: 'A' | 'B', preset: 'identity' | 'zeros' | 'ones' | 'random') => {
+    requestRef.current += 1;
     const { rows, cols } = matrix === 'A' ? shapeA : shapeB;
     let newMatrix: number[][];
 
@@ -186,6 +216,7 @@ export function MatrixPanel() {
   const copyResultToMatrix = (target: 'A' | 'B') => {
     if (result?.type !== 'matrix') return;
 
+    requestRef.current += 1;
     const resultMatrix = result.value as number[][];
 
     // The target takes the result's shape; the other matrix keeps its own
@@ -200,6 +231,8 @@ export function MatrixPanel() {
    * Perform matrix operation using math-engine
    */
   const performOperation = (operation: MatrixOperation) => {
+    requestRef.current += 1;
+    const requestId = requestRef.current;
     startTransition(async () => {
       setError(null);
       setResult(null);
@@ -207,6 +240,7 @@ export function MatrixPanel() {
       try {
         // Dynamic import for code splitting
         const { Matrix } = await import('@nextcalc/math-engine/matrix');
+        if (requestId !== requestRef.current) return;
 
         const A = new Matrix(matrixA);
         const B = new Matrix(matrixB);
@@ -454,17 +488,17 @@ export function MatrixPanel() {
               operationResult = {
                 type: 'scalar',
                 value: 0,
-                latex: 'Nullspace: {0} (trivial)',
+                latex: t('latex.nullspaceTrivial'),
               };
             } else if (basis[0]) {
               // Display first basis vector
               operationResult = {
                 type: 'matrix',
                 value: basis[0].toArray(),
-                latex: `Basis vector 1 of ${basis.length}`,
+                latex: t('latex.basisVector', { count: basis.length }),
               };
             } else {
-              throw new Error('Invalid nullspace basis');
+              throw new Error(t('errors.invalidBasis'));
             }
             break;
           }
@@ -475,17 +509,17 @@ export function MatrixPanel() {
               operationResult = {
                 type: 'scalar',
                 value: 0,
-                latex: 'Column space: empty',
+                latex: t('latex.columnSpaceEmpty'),
               };
             } else if (basis[0]) {
               // Display first basis vector
               operationResult = {
                 type: 'matrix',
                 value: basis[0].toArray(),
-                latex: `Basis vector 1 of ${basis.length}`,
+                latex: t('latex.basisVector', { count: basis.length }),
               };
             } else {
-              throw new Error('Invalid column space basis');
+              throw new Error(t('errors.invalidBasis'));
             }
             break;
           }
@@ -504,9 +538,11 @@ export function MatrixPanel() {
             throw new Error(`Unknown operation: ${operation}`);
         }
 
+        if (requestId !== requestRef.current) return;
         setResult(operationResult);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Operation failed');
+        if (requestId !== requestRef.current) return;
+        setError(err instanceof Error ? err.message : t('errors.operationFailed'));
       }
     });
   };
@@ -528,10 +564,15 @@ export function MatrixPanel() {
       }
 
       await navigator.clipboard.writeText(textToCopy);
+      if (!mountedRef.current) return;
       setCopiedResult(true);
-      setTimeout(() => setCopiedResult(false), 2000);
+      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopiedResult(false);
+      }, COPY_FEEDBACK_MS);
     } catch (_err) {
-      setError('Failed to copy to clipboard');
+      setError(t('errors.copyFailed'));
     }
   };
 
@@ -543,35 +584,35 @@ export function MatrixPanel() {
     return (
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <Label className="text-base font-semibold">Matrix {label}</Label>
+          <Label className="text-base font-semibold">{t('matrixLabel', { label })}</Label>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" aria-label={`Matrix ${label} preset options`}>
+              <Button variant="ghost" size="sm" aria-label={t('preset.aria', { label })}>
                 <Plus className="size-4 mr-1" />
-                Preset
+                {t('preset.button')}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuLabel>Factory Methods</DropdownMenuLabel>
+              <DropdownMenuLabel>{t('preset.menuLabel')}</DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => setMatrixPreset(matrixKey, 'identity')}>
-                Identity Matrix
+                {t('preset.identity')}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setMatrixPreset(matrixKey, 'zeros')}>
-                Zero Matrix
+                {t('preset.zeros')}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setMatrixPreset(matrixKey, 'ones')}>
-                Ones Matrix
+                {t('preset.ones')}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setMatrixPreset(matrixKey, 'random')}>
-                Random Matrix (0-9)
+                {t('preset.random')}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
         <div className="flex gap-3 items-end flex-wrap">
           <div className="space-y-1">
-            <Label htmlFor={`matrix-rows-${matrixKey}`}>Rows</Label>
+            <Label htmlFor={`matrix-rows-${matrixKey}`}>{t('rows')}</Label>
             <Input
               id={`matrix-rows-${matrixKey}`}
               type="number"
@@ -583,11 +624,11 @@ export function MatrixPanel() {
                 handleDimensionChange(matrixKey, Math.max(1, Math.min(10, val)), cols);
               }}
               className="w-20"
-              aria-label={`Number of rows in matrix ${matrixKey}`}
+              aria-label={t('rowsAria', { label: matrixKey })}
             />
           </div>
           <div className="space-y-1">
-            <Label htmlFor={`matrix-cols-${matrixKey}`}>Columns</Label>
+            <Label htmlFor={`matrix-cols-${matrixKey}`}>{t('columns')}</Label>
             <Input
               id={`matrix-cols-${matrixKey}`}
               type="number"
@@ -599,7 +640,7 @@ export function MatrixPanel() {
                 handleDimensionChange(matrixKey, rows, Math.max(1, Math.min(10, val)));
               }}
               className="w-20"
-              aria-label={`Number of columns in matrix ${matrixKey}`}
+              aria-label={t('columnsAria', { label: matrixKey })}
             />
           </div>
         </div>
@@ -622,7 +663,7 @@ export function MatrixPanel() {
                   value={val}
                   onChange={(e) => handleCellChange(matrixKey, i, j, e.target.value)}
                   className="w-full text-center font-mono text-sm p-2"
-                  aria-label={`${label} row ${i + 1} column ${j + 1}`}
+                  aria-label={t('cellAria', { label, row: i + 1, col: j + 1 })}
                 />
               );
             })}
@@ -640,8 +681,13 @@ export function MatrixPanel() {
 
     if (result.type === 'scalar') {
       return (
-        <section className="p-6 bg-muted rounded-lg relative overflow-hidden" aria-label="Result">
-          <div className="text-sm text-muted-foreground font-semibold mb-2">Result:</div>
+        <section
+          className="p-6 bg-muted rounded-lg relative overflow-hidden"
+          aria-label={t('result.heading')}
+        >
+          <div className="text-sm text-muted-foreground font-semibold mb-2">
+            {t('result.label')}
+          </div>
           <div className="text-3xl font-mono overflow-x-auto whitespace-nowrap pr-10 scrollbar-none">
             {(result.value as number).toFixed(8)}
           </div>
@@ -650,7 +696,7 @@ export function MatrixPanel() {
             size="icon"
             className="absolute top-2 right-2"
             onClick={copyToClipboard}
-            aria-label="Copy result to clipboard"
+            aria-label={t('result.copyAria')}
           >
             {copiedResult ? (
               <Check className="size-4 text-green-600 dark:text-green-400" />
@@ -666,27 +712,27 @@ export function MatrixPanel() {
     return (
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <Label className="text-base font-semibold">Result</Label>
+          <Label className="text-base font-semibold">{t('result.heading')}</Label>
           <div className="flex gap-2">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="Result options">
+                <Button variant="ghost" size="icon" aria-label={t('result.options')}>
                   <MoreVertical className="size-4" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuLabel>Copy Result To</DropdownMenuLabel>
+                <DropdownMenuLabel>{t('result.copyTo')}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => copyResultToMatrix('A')}>
-                  Matrix A
+                  {t('matrixLabel', { label: 'A' })}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => copyResultToMatrix('B')}>
-                  Matrix B
+                  {t('matrixLabel', { label: 'B' })}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={copyToClipboard}>
                   <Copy className="size-4 mr-2" />
-                  Copy to Clipboard
+                  {t('result.copyToClipboard')}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -694,7 +740,7 @@ export function MatrixPanel() {
         </div>
         <div className="overflow-x-auto">
           <fieldset
-            aria-label="Result matrix"
+            aria-label={t('result.matrixAria')}
             className="m-0 min-w-0 border-0 grid gap-1 p-4 bg-muted rounded-lg"
             style={{
               gridTemplateColumns: `repeat(${matrix[0]?.length || 1}, minmax(0, 1fr))`,
@@ -722,7 +768,7 @@ export function MatrixPanel() {
         {result.latex && (
           <details className="text-sm">
             <summary className="cursor-pointer font-semibold hover:text-primary">
-              LaTeX Representation
+              {t('result.latex')}
             </summary>
             <div className="mt-2 p-3 bg-background rounded border font-mono text-xs overflow-x-auto break-all">
               {result.latex}
@@ -733,24 +779,21 @@ export function MatrixPanel() {
     );
   };
 
+  /** The title of a control: the reason it is disabled, or its description when it is allowed. */
+  const hintFor = (allowed: boolean, blocked: string, allowedHint = '') =>
+    allowed ? allowedHint : blocked;
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Matrix Operations</CardTitle>
-        <CardDescription>
-          Perform linear algebra operations with precision. Supports addition, multiplication,
-          transpose, determinant, and inverse.
-        </CardDescription>
+        <CardTitle>{t('title')}</CardTitle>
+        <CardDescription>{t('description')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         {/* Info banner */}
         <Alert>
           <Info className="size-4" />
-          <AlertDescription>
-            Each matrix has its own size, up to 10×10. Addition and subtraction need equal shapes,
-            multiplication needs columns(A) = rows(B), and determinant, inverse, trace, LU and
-            eigenvalues need a square matrix.
-          </AlertDescription>
+          <AlertDescription>{t('info')}</AlertDescription>
         </Alert>
 
         {/* Matrix inputs */}
@@ -758,21 +801,21 @@ export function MatrixPanel() {
           {renderMatrix(matrixA, 'A', 'A')}
           {renderMatrix(matrixB, 'B', 'B')}
         </div>
-        <Button variant="outline" onClick={resetToIdentity} aria-label="Reset matrices to identity">
-          Reset to Identity
+        <Button variant="outline" onClick={resetToIdentity} aria-label={t('reset.aria')}>
+          {t('reset.button')}
         </Button>
 
         {/* Operations */}
         <div className="space-y-4">
-          <Label className="text-base font-semibold">Operations</Label>
+          <Label className="text-base font-semibold">{t('operations.heading')}</Label>
 
           <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
             <Button
               variant="outline"
               onClick={() => performOperation('add')}
               disabled={!sameShape || isPending}
-              title={sameShape ? '' : 'Addition requires matrices of the same size'}
-              aria-label="Add matrix A and B"
+              title={hintFor(sameShape, t('operations.addNeedsSameShape'))}
+              aria-label={t('operations.addAria')}
             >
               A + B
             </Button>
@@ -780,8 +823,8 @@ export function MatrixPanel() {
               variant="outline"
               onClick={() => performOperation('subtract')}
               disabled={!sameShape || isPending}
-              title={sameShape ? '' : 'Subtraction requires matrices of the same size'}
-              aria-label="Subtract matrix B from A"
+              title={hintFor(sameShape, t('operations.subtractNeedsSameShape'))}
+              aria-label={t('operations.subtractAria')}
             >
               A − B
             </Button>
@@ -789,8 +832,8 @@ export function MatrixPanel() {
               variant="outline"
               onClick={() => performOperation('multiply')}
               disabled={!canMultiply || isPending}
-              title={canMultiply ? '' : 'Multiplication requires columns of A to equal rows of B'}
-              aria-label="Multiply matrix A and B"
+              title={hintFor(canMultiply, t('operations.multiplyNeedsCompatible'))}
+              aria-label={t('operations.multiplyAria')}
             >
               A × B
             </Button>
@@ -799,7 +842,7 @@ export function MatrixPanel() {
               variant="outline"
               onClick={() => performOperation('transpose-a')}
               disabled={isPending}
-              aria-label="Transpose matrix A"
+              aria-label={t('operations.transposeAria', { label: 'A' })}
             >
               A<sup>T</sup>
             </Button>
@@ -807,7 +850,7 @@ export function MatrixPanel() {
               variant="outline"
               onClick={() => performOperation('transpose-b')}
               disabled={isPending}
-              aria-label="Transpose matrix B"
+              aria-label={t('operations.transposeAria', { label: 'B' })}
             >
               B<sup>T</sup>
             </Button>
@@ -816,8 +859,8 @@ export function MatrixPanel() {
               variant="outline"
               onClick={() => performOperation('determinant-a')}
               disabled={!isSquareA || isPending}
-              aria-label="Calculate determinant of A"
-              title={!isSquareA ? 'Determinant requires square matrix' : ''}
+              aria-label={t('operations.determinantAria', { label: 'A' })}
+              title={hintFor(isSquareA, t('operations.determinantNeedsSquare'))}
             >
               det(A)
             </Button>
@@ -825,8 +868,8 @@ export function MatrixPanel() {
               variant="outline"
               onClick={() => performOperation('determinant-b')}
               disabled={!isSquareB || isPending}
-              aria-label="Calculate determinant of B"
-              title={!isSquareB ? 'Determinant requires square matrix' : ''}
+              aria-label={t('operations.determinantAria', { label: 'B' })}
+              title={hintFor(isSquareB, t('operations.determinantNeedsSquare'))}
             >
               det(B)
             </Button>
@@ -835,8 +878,8 @@ export function MatrixPanel() {
               variant="outline"
               onClick={() => performOperation('inverse-a')}
               disabled={!isSquareA || isPending}
-              aria-label="Calculate inverse of A"
-              title={!isSquareA ? 'Inverse requires square matrix' : ''}
+              aria-label={t('operations.inverseAria', { label: 'A' })}
+              title={hintFor(isSquareA, t('operations.inverseNeedsSquare'))}
             >
               A<sup>-1</sup>
             </Button>
@@ -844,8 +887,8 @@ export function MatrixPanel() {
               variant="outline"
               onClick={() => performOperation('inverse-b')}
               disabled={!isSquareB || isPending}
-              aria-label="Calculate inverse of B"
-              title={!isSquareB ? 'Inverse requires square matrix' : ''}
+              aria-label={t('operations.inverseAria', { label: 'B' })}
+              title={hintFor(isSquareB, t('operations.inverseNeedsSquare'))}
             >
               B<sup>-1</sup>
             </Button>
@@ -853,18 +896,18 @@ export function MatrixPanel() {
 
           {/* Advanced Linear Algebra Operations */}
           <div className="pt-4 border-t space-y-4">
-            <Label className="text-base font-semibold text-primary">Advanced Operations</Label>
+            <Label className="text-base font-semibold text-primary">{t('advanced.heading')}</Label>
 
             {/* Properties */}
             <div>
-              <p className="text-sm text-muted-foreground mb-2">Matrix Properties</p>
+              <p className="text-sm text-muted-foreground mb-2">{t('advanced.properties')}</p>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => performOperation('trace-a')}
                   disabled={!isSquareA || isPending}
-                  title={!isSquareA ? 'Trace requires square matrix' : 'Sum of diagonal elements'}
+                  title={hintFor(isSquareA, t('hints.traceNeedsSquare'), t('hints.trace'))}
                 >
                   tr(A)
                 </Button>
@@ -873,7 +916,7 @@ export function MatrixPanel() {
                   size="sm"
                   onClick={() => performOperation('rank-a')}
                   disabled={isPending}
-                  title="Number of linearly independent rows/columns"
+                  title={t('hints.rank')}
                 >
                   rank(A)
                 </Button>
@@ -882,7 +925,7 @@ export function MatrixPanel() {
                   size="sm"
                   onClick={() => performOperation('frobenius-norm-a')}
                   disabled={isPending}
-                  title="Frobenius norm ||A||_F"
+                  title={t('hints.frobenius')}
                 >
                   ||A||<sub>F</sub>
                 </Button>
@@ -891,11 +934,7 @@ export function MatrixPanel() {
                   size="sm"
                   onClick={() => performOperation('condition-number-a')}
                   disabled={!isSquareA || isPending}
-                  title={
-                    !isSquareA
-                      ? 'Condition number requires square matrix'
-                      : 'κ(A) - Numerical stability measure'
-                  }
+                  title={hintFor(isSquareA, t('hints.conditionNeedsSquare'), t('hints.condition'))}
                 >
                   κ(A)
                 </Button>
@@ -904,14 +943,14 @@ export function MatrixPanel() {
 
             {/* Decompositions */}
             <div>
-              <p className="text-sm text-muted-foreground mb-2">Matrix Decompositions</p>
+              <p className="text-sm text-muted-foreground mb-2">{t('advanced.decompositions')}</p>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => performOperation('qr-a')}
                   disabled={isPending}
-                  title="QR decomposition (returns Q matrix)"
+                  title={t('hints.qr')}
                 >
                   QR(A)
                 </Button>
@@ -920,9 +959,7 @@ export function MatrixPanel() {
                   size="sm"
                   onClick={() => performOperation('lu-a')}
                   disabled={!isSquareA || isPending}
-                  title={
-                    !isSquareA ? 'LU requires square matrix' : 'LU decomposition (returns L matrix)'
-                  }
+                  title={hintFor(isSquareA, t('hints.luNeedsSquare'), t('hints.lu'))}
                 >
                   LU(A)
                 </Button>
@@ -931,7 +968,7 @@ export function MatrixPanel() {
                   size="sm"
                   onClick={() => performOperation('gramschmidt-a')}
                   disabled={isPending}
-                  title="Gram-Schmidt orthogonalization"
+                  title={t('hints.gramSchmidt')}
                 >
                   GS(A)
                 </Button>
@@ -940,18 +977,18 @@ export function MatrixPanel() {
 
             {/* Eigenvalues */}
             <div>
-              <p className="text-sm text-muted-foreground mb-2">Eigenvalues & Eigenvectors</p>
+              <p className="text-sm text-muted-foreground mb-2">{t('advanced.eigen')}</p>
               <div className="grid grid-cols-2 gap-2">
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => performOperation('eigenvalue-a')}
                   disabled={!isSquareA || isPending}
-                  title={
-                    !isSquareA
-                      ? 'Eigenvalues require square matrix'
-                      : 'Dominant eigenvalue via power iteration'
-                  }
+                  title={hintFor(
+                    isSquareA,
+                    t('hints.eigenvalueNeedsSquare'),
+                    t('hints.eigenvalue'),
+                  )}
                 >
                   λ(A)
                 </Button>
@@ -960,11 +997,11 @@ export function MatrixPanel() {
                   size="sm"
                   onClick={() => performOperation('eigenvalue-b')}
                   disabled={!isSquareB || isPending}
-                  title={
-                    !isSquareB
-                      ? 'Eigenvalues require square matrix'
-                      : 'Dominant eigenvalue via power iteration'
-                  }
+                  title={hintFor(
+                    isSquareB,
+                    t('hints.eigenvalueNeedsSquare'),
+                    t('hints.eigenvalue'),
+                  )}
                 >
                   λ(B)
                 </Button>
@@ -973,14 +1010,14 @@ export function MatrixPanel() {
 
             {/* Subspaces */}
             <div>
-              <p className="text-sm text-muted-foreground mb-2">Subspaces</p>
+              <p className="text-sm text-muted-foreground mb-2">{t('advanced.subspaces')}</p>
               <div className="grid grid-cols-2 gap-2">
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => performOperation('nullspace-a')}
                   disabled={isPending}
-                  title="Nullspace basis vectors"
+                  title={t('hints.nullspace')}
                 >
                   null(A)
                 </Button>
@@ -989,7 +1026,7 @@ export function MatrixPanel() {
                   size="sm"
                   onClick={() => performOperation('columnspace-a')}
                   disabled={isPending}
-                  title="Column space basis vectors"
+                  title={t('hints.columnSpace')}
                 >
                   col(A)
                 </Button>
@@ -1012,115 +1049,53 @@ export function MatrixPanel() {
         {/* Help section */}
         <details className="text-sm">
           <summary className="cursor-pointer font-semibold hover:text-primary">
-            Matrix Operations Guide
+            {t('help.title')}
           </summary>
           <div className="mt-2 space-y-3 text-muted-foreground">
-            {/* Basic Operations */}
             <div className="space-y-2">
-              <h4 className="font-semibold text-foreground text-sm">Basic Operations</h4>
-              <p>
-                <strong>Addition (A + B):</strong> Matrices must have same dimensions. Each
-                corresponding element is added.
-              </p>
-              <p>
-                <strong>Subtraction (A − B):</strong> Matrices must have same dimensions. Each
-                element of B is subtracted from corresponding element of A.
-              </p>
-              <p>
-                <strong>Multiplication (A × B):</strong> Columns of A must equal rows of B. Result
-                has dimensions rows(A) × cols(B).
-              </p>
-              <p>
-                <strong>
-                  Transpose (A<sup>T</sup>):
-                </strong>{' '}
-                Flips matrix over its diagonal. Result dimensions are cols(A) × rows(A).
-              </p>
-              <p>
-                <strong>Determinant det(A):</strong> Only for square matrices. Measures scaling
-                factor of linear transformation. Zero determinant indicates singular matrix.
-              </p>
-              <p>
-                <strong>
-                  Inverse (A<sup>-1</sup>):
-                </strong>{' '}
-                Only for non-singular square matrices (det ≠ 0). A × A<sup>-1</sup> = I (identity).
-              </p>
+              <h4 className="font-semibold text-foreground text-sm">{t('help.basic.heading')}</h4>
+              <p>{t.rich('help.basic.addition', richTags)}</p>
+              <p>{t.rich('help.basic.subtraction', richTags)}</p>
+              <p>{t.rich('help.basic.multiplication', richTags)}</p>
+              <p>{t.rich('help.basic.transpose', richTags)}</p>
+              <p>{t.rich('help.basic.determinant', richTags)}</p>
+              <p>{t.rich('help.basic.inverse', richTags)}</p>
             </div>
 
-            {/* Matrix Properties */}
             <div className="space-y-2 pt-2 border-t">
-              <h4 className="font-semibold text-foreground text-sm">Matrix Properties</h4>
-              <p>
-                <strong>Trace tr(A):</strong> Sum of diagonal elements. Only for square matrices.
-                Invariant under change of basis. Equal to sum of eigenvalues.
-              </p>
-              <p>
-                <strong>Rank rank(A):</strong> Number of linearly independent rows or columns.
-                Indicates dimension of column/row space. Maximum rank is min(rows, cols).
-              </p>
-              <p>
-                <strong>
-                  Frobenius Norm ||A||<sub>F</sub>:
-                </strong>{' '}
-                Square root of sum of squared elements. Measures matrix magnitude. Always
-                non-negative.
-              </p>
-              <p>
-                <strong>Condition Number κ(A):</strong> Ratio of largest to smallest singular value.
-                Measures numerical stability. κ = 1 for orthogonal matrices. Large κ indicates
-                ill-conditioned matrix.
-              </p>
+              <h4 className="font-semibold text-foreground text-sm">
+                {t('help.properties.heading')}
+              </h4>
+              <p>{t.rich('help.properties.trace', richTags)}</p>
+              <p>{t.rich('help.properties.rank', richTags)}</p>
+              <p>{t.rich('help.properties.frobenius', richTags)}</p>
+              <p>{t.rich('help.properties.condition', richTags)}</p>
             </div>
 
-            {/* Matrix Decompositions */}
             <div className="space-y-2 pt-2 border-t">
-              <h4 className="font-semibold text-foreground text-sm">Matrix Decompositions</h4>
-              <p>
-                <strong>QR Decomposition QR(A):</strong> Factorizes A = QR where Q is orthogonal (Q
-                <sup>T</sup>Q = I) and R is upper triangular. Used for solving least squares
-                problems and eigenvalue algorithms.
-              </p>
-              <p>
-                <strong>LU Decomposition LU(A):</strong> Factorizes A = PLU where P is permutation,
-                L is lower triangular, U is upper triangular. Efficient for solving linear systems.
-                Only for square matrices.
-              </p>
-              <p>
-                <strong>Gram-Schmidt GS(A):</strong> Orthogonalizes column vectors of A using
-                classical Gram-Schmidt process. Produces orthonormal basis for column space.
-              </p>
+              <h4 className="font-semibold text-foreground text-sm">
+                {t('help.decompositions.heading')}
+              </h4>
+              <p>{t.rich('help.decompositions.qr', richTags)}</p>
+              <p>{t.rich('help.decompositions.lu', richTags)}</p>
+              <p>{t.rich('help.decompositions.gramSchmidt', richTags)}</p>
             </div>
 
-            {/* Eigenvalues & Eigenvectors */}
             <div className="space-y-2 pt-2 border-t">
-              <h4 className="font-semibold text-foreground text-sm">Eigenvalues & Eigenvectors</h4>
-              <p>
-                <strong>Eigenvalue λ(A):</strong> Computes dominant eigenvalue using power iteration
-                method. For square matrices only. Converges to eigenvalue with largest absolute
-                value. λv = Av for eigenvector v.
-              </p>
+              <h4 className="font-semibold text-foreground text-sm">{t('help.eigen.heading')}</h4>
+              <p>{t.rich('help.eigen.eigenvalue', richTags)}</p>
             </div>
 
-            {/* Subspaces */}
             <div className="space-y-2 pt-2 border-t">
-              <h4 className="font-semibold text-foreground text-sm">Subspaces</h4>
-              <p>
-                <strong>Nullspace null(A):</strong> Set of all vectors v where Av = 0. Basis vectors
-                span the kernel. Dimension is n - rank(A) where n is number of columns.
-              </p>
-              <p>
-                <strong>Column Space col(A):</strong> Span of column vectors. Basis vectors are
-                linearly independent columns. Dimension equals rank(A).
-              </p>
+              <h4 className="font-semibold text-foreground text-sm">
+                {t('help.subspaces.heading')}
+              </h4>
+              <p>{t.rich('help.subspaces.nullspace', richTags)}</p>
+              <p>{t.rich('help.subspaces.columnSpace', richTags)}</p>
             </div>
 
-            {/* Keyboard Shortcuts */}
             <div className="pt-2 border-t">
-              <p className="text-xs">
-                <strong>Keyboard Shortcuts:</strong> Tab/Shift+Tab to navigate cells, Arrow keys
-                within grid, Enter to confirm input.
-              </p>
+              <p className="text-xs">{t.rich('help.shortcuts', richTags)}</p>
             </div>
           </div>
         </details>

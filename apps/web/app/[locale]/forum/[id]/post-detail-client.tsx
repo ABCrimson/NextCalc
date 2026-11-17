@@ -21,7 +21,7 @@ import {
   Send,
 } from 'lucide-react';
 import { m, useReducedMotion } from 'motion/react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { Suspense, useCallback, useState, useTransition } from 'react';
 import { CommentThread } from '@/components/forum/comment-thread';
 import { ForumBackground } from '@/components/forum/forum-background';
@@ -32,7 +32,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
-import { Link, useRouter } from '@/i18n/navigation';
+import { getPathname, Link, useRouter } from '@/i18n/navigation';
 import { useSession } from '@/lib/auth/hooks';
 import { CREATE_COMMENT_MUTATION, FORUM_POST_QUERY } from '@/lib/graphql/forum-operations';
 import { useFragment } from '@/lib/graphql/generated';
@@ -93,7 +93,7 @@ export function PostDetailClient({ id }: PostDetailClientProps) {
   const router = useRouter();
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-background">
+    <div className="relative min-h-screen overflow-hidden bg-background">
       <ForumBackground />
 
       <div className="relative z-10 py-12 px-4">
@@ -124,7 +124,7 @@ export function PostDetailClient({ id }: PostDetailClientProps) {
           </Suspense>
         </div>
       </div>
-    </main>
+    </div>
   );
 }
 
@@ -135,6 +135,7 @@ function PostDetailContent({ id }: PostDetailClientProps) {
   const format = useFormatter();
   const prefersReduced = useReducedMotion();
   const router = useRouter();
+  const locale = useLocale();
   const { status: authStatus } = useSession();
 
   const { data, error, refetch } = useSuspenseQuery(FORUM_POST_QUERY, {
@@ -468,8 +469,10 @@ function PostDetailContent({ id }: PostDetailClientProps) {
                       <button
                         type="button"
                         onClick={() => {
+                          // Sign-in redirects to this absolute path, so it carries the locale prefix
+                          const callbackUrl = getPathname({ href: `/forum/${id}`, locale });
                           router.push(
-                            `/auth/signin?callbackUrl=${encodeURIComponent(`/forum/${id}`)}`,
+                            `/auth/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`,
                           );
                         }}
                         className="text-indigo-400 hover:text-indigo-300 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"

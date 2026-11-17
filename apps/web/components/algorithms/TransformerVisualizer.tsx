@@ -2,6 +2,7 @@
 
 import { Download, Info, Pause, Play, RotateCcw, Send } from 'lucide-react';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
+import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -22,6 +23,7 @@ import {
   type AttentionHead,
   type TransformerConfig,
 } from './types';
+import { useInterval } from './use-interval';
 
 /**
  * Props for TransformerVisualizer component
@@ -139,6 +141,8 @@ export function TransformerVisualizer({
   animationSpeed = 'normal',
   className,
 }: TransformerVisualizerProps) {
+  const t = useTranslations('algorithms.transformer');
+
   // State management
   const [config, setConfig] = useState<TransformerConfig>(() => {
     const merged = { ...DEFAULT_CONFIG, ...initialConfig };
@@ -205,14 +209,14 @@ export function TransformerVisualizer({
   const applySentence = useCallback(() => {
     const trimmed = sentenceInput.trim();
     if (!trimmed) {
-      setSentenceError('Please enter a sentence.');
+      setSentenceError(t('sentence.empty'));
       return;
     }
     setSentenceError('');
     const parsed = parseSentenceIntoTokens(trimmed, config.sequenceLength);
     setTokens(parsed);
     updateConfig({ tokens: parsed });
-  }, [sentenceInput, config.sequenceLength, updateConfig]);
+  }, [sentenceInput, config.sequenceLength, updateConfig, t]);
 
   // The flow canvas reads everything it draws from refs, so the draw function
   // and the animation loop below keep a stable identity across hovers.
@@ -526,25 +530,22 @@ export function TransformerVisualizer({
     );
   }, [currentHead, config.sequenceLength, selectedHead, tokens]);
 
-  // Animate through all heads
+  // Animate through all heads: one head per tick, stopping once the cycle is back at the head
+  // where Play started. Pausing flips isAnimating, which clears the interval.
+  const cycleStartRef = useRef(0);
   const animateThroughHeads = useCallback(() => {
-    if (isAnimating) {
-      setIsAnimating(false);
-      return;
-    }
+    if (!isAnimating) cycleStartRef.current = selectedHead;
+    setIsAnimating(!isAnimating);
+  }, [isAnimating, selectedHead]);
 
-    setIsAnimating(true);
-    let currentIndex = 0;
-    const interval = setInterval(() => {
-      currentIndex = (currentIndex + 1) % config.numHeads;
-      setSelectedHead(currentIndex);
-
-      if (currentIndex === 0) {
-        setIsAnimating(false);
-        clearInterval(interval);
-      }
-    }, ANIMATION_DURATIONS[animationSpeed]);
-  }, [isAnimating, config.numHeads, animationSpeed]);
+  useInterval(
+    () => {
+      const next = (selectedHead + 1) % config.numHeads;
+      setSelectedHead(next);
+      if (next === cycleStartRef.current) setIsAnimating(false);
+    },
+    isAnimating ? ANIMATION_DURATIONS[animationSpeed] : null,
+  );
 
   // Reset to default configuration
   const resetConfig = useCallback(() => {
@@ -563,14 +564,14 @@ export function TransformerVisualizer({
           <div className="flex flex-col sm:flex-row items-start justify-between gap-3 sm:gap-4">
             <div className="space-y-1 flex-1 min-w-0">
               <CardTitle className="text-2xl sm:text-3xl font-bold break-words">
-                Transformer Attention Visualizer
+                {t('title')}
               </CardTitle>
               <CardDescription className="text-sm sm:text-base break-words">
-                Explore multi-head self-attention mechanism with interactive visualization
+                {t('subtitle')}
               </CardDescription>
             </div>
             <Badge variant="secondary" className="text-sm shrink-0 whitespace-nowrap">
-              Head {selectedHead + 1}/{config.numHeads}
+              {t('headBadge', { current: selectedHead + 1, total: config.numHeads })}
             </Badge>
           </div>
         </CardHeader>
@@ -581,11 +582,10 @@ export function TransformerVisualizer({
         <CardHeader className="pb-2">
           <CardTitle className="text-base sm:text-lg flex items-center gap-2">
             <Send className="size-4 shrink-0" />
-            Custom Sentence Input
+            {t('sentence.title')}
           </CardTitle>
           <CardDescription className="text-xs sm:text-sm">
-            Type a sentence to tokenize it and update the attention visualization. The first{' '}
-            {config.sequenceLength} tokens will be used.
+            {t('sentence.description', { count: config.sequenceLength })}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -601,8 +601,8 @@ export function TransformerVisualizer({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') applySentence();
                 }}
-                placeholder="e.g. The quick brown fox jumps over the lazy dog"
-                aria-label="Input sentence for tokenization"
+                placeholder={t('sentence.placeholder')}
+                aria-label={t('sentence.inputLabel')}
                 aria-describedby={sentenceError ? 'sentence-error' : undefined}
                 className="w-full"
                 maxLength={200}
@@ -616,15 +616,15 @@ export function TransformerVisualizer({
             <Button
               onClick={applySentence}
               disabled={isAnimating}
-              aria-label="Apply sentence as tokens"
+              aria-label={t('sentence.applyLabel')}
               className="shrink-0"
             >
               <Send className="size-4 mr-2" />
-              Tokenize
+              {t('sentence.apply')}
             </Button>
           </div>
           {/* Token preview chips */}
-          <ul className="flex flex-wrap gap-1.5 mt-3" aria-label="Current tokens">
+          <ul className="flex flex-wrap gap-1.5 mt-3" aria-label={t('sentence.tokensLabel')}>
             {tokens.map((token, i) => (
               <li
                 key={i}
@@ -645,13 +645,13 @@ export function TransformerVisualizer({
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between flex-wrap gap-2">
-                <CardTitle className="text-lg sm:text-xl">Attention Matrix</CardTitle>
+                <CardTitle className="text-lg sm:text-xl">{t('matrix.title')}</CardTitle>
                 <div className="flex gap-2">
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={animateThroughHeads}
-                    aria-label={isAnimating ? 'Pause animation' : 'Play animation'}
+                    aria-label={isAnimating ? t('matrix.pause') : t('matrix.play')}
                   >
                     {isAnimating ? <Pause className="size-4" /> : <Play className="size-4" />}
                   </Button>
@@ -659,7 +659,7 @@ export function TransformerVisualizer({
                     variant="outline"
                     size="sm"
                     onClick={exportAttentionPattern}
-                    aria-label="Export attention pattern as PNG"
+                    aria-label={t('matrix.export')}
                   >
                     <Download className="size-4" />
                   </Button>
@@ -680,9 +680,9 @@ export function TransformerVisualizer({
                       onClick={() => setSelectedHead(i)}
                       disabled={isAnimating}
                       aria-pressed={selectedHead === i}
-                      aria-label={`Select attention head ${i + 1}`}
+                      aria-label={t('matrix.selectHead', { number: i + 1 })}
                     >
-                      Head {i + 1}
+                      {t('matrix.head', { number: i + 1 })}
                     </Button>
                   ))}
                 </div>
@@ -714,7 +714,7 @@ export function TransformerVisualizer({
                       color: 'oklch(0.78 0.12 270)',
                     }}
                   >
-                    Attention Flow — Head {selectedHead + 1}
+                    {t('matrix.flowBadge', { number: selectedHead + 1 })}
                   </div>
                   {hoveredCell !== null && (
                     <div
@@ -726,7 +726,7 @@ export function TransformerVisualizer({
                         color: 'oklch(0.82 0.08 300)',
                       }}
                     >
-                      Showing flows from "{tokens[hoveredCell.row]}"
+                      {t('matrix.flowFrom', { token: tokens[hoveredCell.row] ?? '' })}
                     </div>
                   )}
                 </div>
@@ -749,7 +749,7 @@ export function TransformerVisualizer({
                       boxShadow:
                         '0 8px 32px rgba(0,0,0,0.32), inset 0 1px 1px rgba(255,255,255,0.06)',
                     }}
-                    aria-label="Attention scores heatmap"
+                    aria-label={t('matrix.heatmapLabel')}
                   >
                     {/* Column headers */}
                     {/* biome-ignore lint/a11y/useSemanticElements: interactive grid widget (role="grid", arrow-key navigation) laid out with CSS grid; a <table> would break the layout and the interaction model */}
@@ -758,7 +758,7 @@ export function TransformerVisualizer({
                       {/* biome-ignore lint/a11y/useSemanticElements: interactive grid widget (role="grid", arrow-key navigation) laid out with CSS grid; a <table> would break the layout and the interaction model */}
                       {/* biome-ignore lint/a11y/useFocusableInteractive: per the WAI-ARIA grid pattern rows and headers are structural; focus lives on the gridcells (roving tabIndex) */}
                       <div role="columnheader" className="shrink-0" style={{ minWidth: '6rem' }}>
-                        <span className="sr-only">Query token / key token</span>
+                        <span className="sr-only">{t('matrix.cornerLabel')}</span>
                       </div>
                       {tokens.map((token, i) => (
                         <m.div
@@ -877,7 +877,11 @@ export function TransformerVisualizer({
                                 damping: 22,
                               }}
                               role="gridcell"
-                              aria-label={`Attention from "${tokens[i]}" to "${tokens[j]}": ${intensity.toFixed(3)}`}
+                              aria-label={t('matrix.cellLabel', {
+                                from: tokens[i] ?? '',
+                                to: tokens[j] ?? '',
+                                score: intensity.toFixed(3),
+                              })}
                             >
                               {/* Pulsing glow overlay for high attention: motion opacity keyframes, static under reduced motion */}
                               {intensity > 0.68 && (
@@ -912,17 +916,21 @@ export function TransformerVisualizer({
 
                 {/* Color scale legend */}
                 <div className="flex items-center gap-3 px-1">
-                  <span className="text-[0.65rem] text-muted-foreground shrink-0">Low</span>
+                  <span className="text-[0.65rem] text-muted-foreground shrink-0">
+                    {t('matrix.low')}
+                  </span>
                   <div
                     className="flex-1 h-2.5 rounded-full"
                     style={{
                       background:
                         'linear-gradient(to right, oklch(0.88 0.04 250), oklch(0.65 0.18 280), oklch(0.45 0.28 320))',
                     }}
-                    aria-label="Attention intensity color scale from low to high"
+                    aria-label={t('matrix.scaleLabel')}
                     role="img"
                   />
-                  <span className="text-[0.65rem] text-muted-foreground shrink-0">High</span>
+                  <span className="text-[0.65rem] text-muted-foreground shrink-0">
+                    {t('matrix.high')}
+                  </span>
                 </div>
 
                 {/* Hovered cell info */}
@@ -936,18 +944,21 @@ export function TransformerVisualizer({
                       <Alert>
                         <Info className="size-4 shrink-0" />
                         <div className="ml-2 min-w-0 overflow-hidden">
-                          <strong>Attention Flow:</strong>{' '}
-                          <span className="font-mono text-xs break-all">
-                            &ldquo;{tokens[hoveredCell.row]}&rdquo; &rarr; &ldquo;
-                            {tokens[hoveredCell.col]}&rdquo;
-                          </span>{' '}
-                          with score{' '}
-                          <code className="font-mono text-xs">
-                            {currentHead &&
+                          {t.rich('matrix.hover', {
+                            from: tokens[hoveredCell.row] ?? '',
+                            to: tokens[hoveredCell.col] ?? '',
+                            score:
                               (
-                                currentHead.scores[hoveredCell.row]?.[hoveredCell.col] as number
-                              )?.toFixed(4)}
-                          </code>
+                                currentHead?.scores[hoveredCell.row]?.[hoveredCell.col] as
+                                  | number
+                                  | undefined
+                              )?.toFixed(4) ?? '',
+                            strong: (chunks) => <strong>{chunks}</strong>,
+                            flow: (chunks) => (
+                              <span className="font-mono text-xs break-all">{chunks}</span>
+                            ),
+                            code: (chunks) => <code className="font-mono text-xs">{chunks}</code>,
+                          })}
                         </div>
                       </Alert>
                     </m.div>
@@ -962,14 +973,14 @@ export function TransformerVisualizer({
         <div className="space-y-4 sm:space-y-6 order-1 xl:order-2">
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg sm:text-xl">Configuration</CardTitle>
+              <CardTitle className="text-lg sm:text-xl">{t('config.title')}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4 sm:space-y-6">
               {/* Number of Heads */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <Label htmlFor="num-heads" className="text-sm">
-                    Number of Heads
+                    {t('config.heads')}
                   </Label>
                   <span className="text-sm font-mono text-muted-foreground shrink-0">
                     {config.numHeads}
@@ -981,11 +992,13 @@ export function TransformerVisualizer({
                   max={16}
                   step={1}
                   value={[config.numHeads]}
-                  onValueChange={([value]) =>
-                    updateConfig({ numHeads: value ?? DEFAULT_CONFIG.numHeads })
-                  }
+                  onValueChange={([value]) => {
+                    const numHeads = value ?? DEFAULT_CONFIG.numHeads;
+                    updateConfig({ numHeads });
+                    setSelectedHead((head) => Math.min(head, numHeads - 1));
+                  }}
                   disabled={isAnimating}
-                  aria-label="Number of attention heads"
+                  aria-label={t('config.headsLabel')}
                 />
               </div>
 
@@ -993,7 +1006,7 @@ export function TransformerVisualizer({
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <Label htmlFor="d-model" className="text-sm">
-                    Model Dimension (d_model)
+                    {t('config.dModel')}
                   </Label>
                   <span className="text-sm font-mono text-muted-foreground shrink-0">
                     {config.dModel}
@@ -1009,7 +1022,7 @@ export function TransformerVisualizer({
                     updateConfig({ dModel: value ?? DEFAULT_CONFIG.dModel })
                   }
                   disabled={isAnimating}
-                  aria-label="Model dimension"
+                  aria-label={t('config.dModelLabel')}
                 />
               </div>
 
@@ -1017,7 +1030,7 @@ export function TransformerVisualizer({
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <Label htmlFor="seq-length" className="text-sm">
-                    Sequence Length
+                    {t('config.sequenceLength')}
                   </Label>
                   <span className="text-sm font-mono text-muted-foreground shrink-0">
                     {config.sequenceLength}
@@ -1043,7 +1056,7 @@ export function TransformerVisualizer({
                     updateConfig({ sequenceLength: newLength, tokens: newTokens });
                   }}
                   disabled={isAnimating}
-                  aria-label="Sequence length"
+                  aria-label={t('config.sequenceLengthLabel')}
                 />
               </div>
 
@@ -1053,13 +1066,13 @@ export function TransformerVisualizer({
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <Label htmlFor="show-heatmap" className="text-sm">
-                    Show Heatmap Colors
+                    {t('config.showHeatmap')}
                   </Label>
                   <Switch
                     id="show-heatmap"
                     checked={showHeatmap}
                     onCheckedChange={setShowHeatmap}
-                    aria-label="Toggle heatmap visualization"
+                    aria-label={t('config.heatmapToggleLabel')}
                   />
                 </div>
               </div>
@@ -1075,7 +1088,7 @@ export function TransformerVisualizer({
                   disabled={isAnimating}
                 >
                   <RotateCcw className="size-4 mr-2" />
-                  Reset to Default
+                  {t('config.reset')}
                 </Button>
               </div>
             </CardContent>
@@ -1084,9 +1097,9 @@ export function TransformerVisualizer({
           {/* Token Editor */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg sm:text-xl">Edit Tokens</CardTitle>
+              <CardTitle className="text-lg sm:text-xl">{t('tokens.title')}</CardTitle>
               <CardDescription className="text-xs break-words">
-                Edit individual tokens or use the sentence input above.
+                {t('tokens.description')}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -1106,14 +1119,14 @@ export function TransformerVisualizer({
                         onChange={(e) => updateToken(i, e.target.value)}
                         className="flex-1 min-w-0 font-mono text-sm"
                         maxLength={20}
-                        aria-label={`Token ${i + 1}`}
+                        aria-label={t('tokens.tokenLabel', { number: i + 1 })}
                       />
                     </div>
                   ))}
                 </div>
               </ScrollArea>
               <Button className="w-full mt-4" onClick={applyTokens} disabled={isAnimating}>
-                Apply Token Edits
+                {t('tokens.apply')}
               </Button>
             </CardContent>
           </Card>
@@ -1126,7 +1139,7 @@ export function TransformerVisualizer({
           <CardHeader>
             <CardTitle className="flex items-center gap-2 flex-wrap">
               <Info className="size-5 shrink-0" />
-              <span>How Self-Attention Works</span>
+              <span>{t('explain.title')}</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -1145,53 +1158,46 @@ export function TransformerVisualizer({
                   value="overview"
                   className="text-xs sm:text-sm py-2 rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=active]:shadow-md data-[state=inactive]:text-muted-foreground"
                 >
-                  Overview
+                  {t('explain.tabs.overview')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="math"
                   className="text-xs sm:text-sm py-2 rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=active]:shadow-md data-[state=inactive]:text-muted-foreground"
                 >
-                  Mathematics
+                  {t('explain.tabs.math')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="multihead"
                   className="text-xs sm:text-sm py-2 rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=active]:shadow-md data-[state=inactive]:text-muted-foreground"
                 >
-                  Multi-Head
+                  {t('explain.tabs.multihead')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="tips"
                   className="text-xs sm:text-sm py-2 rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=active]:shadow-md data-[state=inactive]:text-muted-foreground"
                 >
-                  Tips
+                  {t('explain.tabs.tips')}
                 </TabsTrigger>
               </TabsList>
 
               <TabsContent value="overview" className="space-y-3 text-sm mt-4">
                 <p>
-                  <strong>Self-attention</strong> allows each token in a sequence to attend to all
-                  other tokens, learning contextual relationships.
+                  {t.rich('explain.overview.intro', {
+                    strong: (chunks) => <strong>{chunks}</strong>,
+                  })}
                 </p>
-                <p>
-                  Token embeddings come from a seeded hash of each token plus sinusoidal positions.
-                  The projection matrices W_Q and W_K are fixed random weights, not trained, so the
-                  patterns show how attention is computed, not what a trained model has learned.{' '}
-                  [PAD] tokens are masked and receive zero attention.
-                </p>
-                <p>
-                  Each cell in the matrix shows how much attention token (row) pays to token
-                  (column). Higher values (vivid violet/rose) indicate stronger attention.
-                </p>
+                <p>{t('explain.overview.embeddings')}</p>
+                <p>{t('explain.overview.reading')}</p>
                 <ul className="list-disc list-inside space-y-1 ml-4">
-                  <li>Diagonal cells show self-attention (token attending to itself)</li>
-                  <li>Off-diagonal cells show cross-attention between different tokens</li>
-                  <li>Each row sums to 1.0 (softmax normalization)</li>
+                  <li>{t('explain.overview.diagonal')}</li>
+                  <li>{t('explain.overview.offDiagonal')}</li>
+                  <li>{t('explain.overview.rowSum')}</li>
                 </ul>
               </TabsContent>
 
               <TabsContent value="math" className="space-y-3 text-sm mt-4">
                 <p>
-                  <strong>Scaled Dot-Product Attention:</strong>
+                  <strong>{t('explain.math.title')}</strong>
                 </p>
                 <div className="bg-muted/50 p-4 rounded-lg overflow-x-auto">
                   <code className="text-xs sm:text-sm whitespace-nowrap font-mono">
@@ -1199,51 +1205,48 @@ export function TransformerVisualizer({
                   </code>
                 </div>
                 <ul className="list-disc list-inside space-y-1 ml-4">
-                  <li>Q = Queries (what we&apos;re looking for)</li>
-                  <li>K = Keys (what we&apos;re looking at)</li>
-                  <li>V = Values (what we retrieve)</li>
-                  <li>d_k = dimension of key vectors (prevents gradient saturation)</li>
+                  <li>{t('explain.math.query')}</li>
+                  <li>{t('explain.math.key')}</li>
+                  <li>{t('explain.math.value')}</li>
+                  <li>{t('explain.math.dk')}</li>
                 </ul>
               </TabsContent>
 
               <TabsContent value="multihead" className="space-y-3 text-sm mt-4">
                 <p>
-                  <strong>Multi-head attention</strong> runs multiple attention mechanisms in
-                  parallel, allowing the model to attend to different aspects simultaneously.
+                  {t.rich('explain.multihead.intro', {
+                    strong: (chunks) => <strong>{chunks}</strong>,
+                  })}
                 </p>
                 <ul className="list-disc list-inside space-y-1 ml-4">
-                  <li>Each head learns different attention patterns</li>
+                  <li>{t('explain.multihead.patterns')}</li>
                   <li>
-                    Head dimension: d_k = d_model / num_heads (currently{' '}
-                    {Math.floor(config.dModel / config.numHeads)})
+                    {t('explain.multihead.headDim', {
+                      dk: Math.floor(config.dModel / config.numHeads),
+                    })}
                   </li>
-                  <li>Outputs are concatenated and linearly transformed</li>
-                  <li>More heads = more diverse attention patterns</li>
+                  <li>{t('explain.multihead.concat')}</li>
+                  <li>{t('explain.multihead.diverse')}</li>
                 </ul>
               </TabsContent>
 
               <TabsContent value="tips" className="space-y-3 text-sm mt-4">
                 <p>
-                  <strong>Try these experiments:</strong>
+                  <strong>{t('explain.tips.title')}</strong>
                 </p>
                 <ul className="list-disc list-inside space-y-1 ml-4">
-                  <li>
-                    Type a sentence above and click &ldquo;Tokenize&rdquo; to use your own words
-                  </li>
-                  <li>Increase heads to see how attention patterns diversify</li>
-                  <li>
-                    Hover over or focus cells (arrow keys move between them) to see exact attention
-                    scores and flow arcs
-                  </li>
-                  <li>Use animation to compare all heads quickly</li>
-                  <li>Export the pattern to PNG for offline analysis</li>
+                  <li>{t('explain.tips.sentence')}</li>
+                  <li>{t('explain.tips.heads')}</li>
+                  <li>{t('explain.tips.hover')}</li>
+                  <li>{t('explain.tips.animate')}</li>
+                  <li>{t('explain.tips.export')}</li>
                 </ul>
                 <Alert className="mt-4">
                   <Info className="size-4 shrink-0" />
                   <p className="ml-2 text-xs break-words min-w-0">
-                    <strong>Keyboard shortcut:</strong> Press Enter in the sentence field to
-                    tokenize. Hover or focus any heatmap cell to highlight that query&apos;s
-                    attention arcs in the flow diagram.
+                    {t.rich('explain.tips.keyboard', {
+                      strong: (chunks) => <strong>{chunks}</strong>,
+                    })}
                   </p>
                 </Alert>
               </TabsContent>

@@ -1,16 +1,21 @@
 /**
- * Type-safe Abstract Syntax Tree for mathematical expressions
- * Uses branded types for compile-time safety
+ * Type-safe Abstract Syntax Tree for mathematical expressions.
+ *
+ * `ExpressionNode` is a closed discriminated union over `type`: a
+ * `switch (node.type)` narrows each case to its node interface, and
+ * {@link assertNever} in the default branch turns a missing case into a
+ * compile error. Each member declares the fields of the other members as
+ * optional `never`, so `node.args`, `node.name` or `node.value` stay readable
+ * on the union itself (`undefined` on the members that lack them).
  */
 
-// Branded type for expression nodes
-export type ExpressionNode = {
-  readonly _brand: 'ExpressionNode';
-  readonly type: NodeType;
-  readonly value?: unknown;
-  readonly args?: readonly ExpressionNode[];
-  readonly name?: string;
-};
+export type ExpressionNode =
+  | ConstantNode
+  | SymbolNode
+  | OperatorNode
+  | UnaryOperatorNode
+  | FunctionNode
+  | RelationalNode;
 
 export const NodeType = {
   // Literals
@@ -22,10 +27,6 @@ export const NodeType = {
   UnaryOperatorNode: 'UnaryOperatorNode',
   FunctionNode: 'FunctionNode',
   RelationalNode: 'RelationalNode',
-
-  // Structural
-  ParenthesisNode: 'ParenthesisNode',
-  AccessorNode: 'AccessorNode',
 } as const satisfies Record<string, string>;
 
 export type NodeType = (typeof NodeType)[keyof typeof NodeType];
@@ -55,45 +56,63 @@ export function isRelationalNode(node: ExpressionNode): node is RelationalNode {
   return node.type === NodeType.RelationalNode;
 }
 
-// Specific node types
-export interface ConstantNode extends ExpressionNode {
+// Union members. The optional `never` fields name what the other members carry.
+export interface ConstantNode {
   readonly type: typeof NodeType.ConstantNode;
   readonly value: number | bigint | string;
+  readonly name?: never;
+  readonly op?: never;
+  readonly fn?: never;
+  readonly args?: never;
 }
 
-export interface SymbolNode extends ExpressionNode {
+export interface SymbolNode {
   readonly type: typeof NodeType.SymbolNode;
   readonly name: string;
+  readonly value?: never;
+  readonly op?: never;
+  readonly fn?: never;
+  readonly args?: never;
 }
 
-export interface OperatorNode extends ExpressionNode {
+export interface OperatorNode {
   readonly type: typeof NodeType.OperatorNode;
   readonly op: Operator;
   readonly fn: string;
   readonly args: readonly [ExpressionNode, ExpressionNode];
+  readonly value?: never;
+  readonly name?: never;
 }
 
-export interface UnaryOperatorNode extends ExpressionNode {
+export interface UnaryOperatorNode {
   readonly type: typeof NodeType.UnaryOperatorNode;
   readonly op: UnaryOperator;
   readonly fn: string;
   readonly args: readonly [ExpressionNode];
+  readonly value?: never;
+  readonly name?: never;
 }
 
-export interface FunctionNode extends ExpressionNode {
+export interface FunctionNode {
   readonly type: typeof NodeType.FunctionNode;
   readonly fn: MathFunction;
   readonly args: readonly ExpressionNode[];
+  readonly value?: never;
+  readonly name?: never;
+  readonly op?: never;
 }
 
 /**
  * Relational (comparison) node — a binary relation between two expressions.
  * `=` denotes mathematical equality (an equation, not an assignment).
  */
-export interface RelationalNode extends ExpressionNode {
+export interface RelationalNode {
   readonly type: typeof NodeType.RelationalNode;
   readonly op: RelationalOperator;
   readonly args: readonly [ExpressionNode, ExpressionNode];
+  readonly value?: never;
+  readonly name?: never;
+  readonly fn?: never;
 }
 
 // Supported binary operators
@@ -134,6 +153,10 @@ export type MathFunction =
   | 'floor'
   | 'round'
   | 'factorial'
+  /** Binomial coefficient: nCr(n, r) = n! / (r! (n − r)!) for integers 0 ≤ r ≤ n, computed exactly in BigInt and rounded to the nearest double */
+  | 'nCr'
+  /** Permutations: nPr(n, r) = n! / (n − r)! for integers 0 ≤ r ≤ n, computed exactly in BigInt and rounded to the nearest double */
+  | 'nPr'
   /** Sine Integral: Si(x) = ∫₀ˣ sin(t)/t dt */
   | 'Si'
   /** Cosine Integral: Ci(x) = −∫ₓ^∞ cos(t)/t dt */
@@ -146,18 +169,16 @@ export type MathFunction =
 // AST builder functions (smart constructors)
 export function createConstantNode(value: number | bigint | string): ConstantNode {
   return {
-    _brand: 'ExpressionNode',
     type: NodeType.ConstantNode,
     value,
-  } as ConstantNode;
+  };
 }
 
 export function createSymbolNode(name: string): SymbolNode {
   return {
-    _brand: 'ExpressionNode',
     type: NodeType.SymbolNode,
     name,
-  } as SymbolNode;
+  };
 }
 
 export function createOperatorNode(
@@ -166,12 +187,11 @@ export function createOperatorNode(
   args: readonly [ExpressionNode, ExpressionNode],
 ): OperatorNode {
   return {
-    _brand: 'ExpressionNode',
     type: NodeType.OperatorNode,
     op,
     fn,
     args,
-  } as OperatorNode;
+  };
 }
 
 export function createUnaryOperatorNode(
@@ -180,12 +200,11 @@ export function createUnaryOperatorNode(
   args: readonly [ExpressionNode],
 ): UnaryOperatorNode {
   return {
-    _brand: 'ExpressionNode',
     type: NodeType.UnaryOperatorNode,
     op,
     fn,
     args,
-  } as UnaryOperatorNode;
+  };
 }
 
 export function createFunctionNode(
@@ -193,11 +212,10 @@ export function createFunctionNode(
   args: readonly ExpressionNode[],
 ): FunctionNode {
   return {
-    _brand: 'ExpressionNode',
     type: NodeType.FunctionNode,
     fn,
     args,
-  } as FunctionNode;
+  };
 }
 
 export function createRelationalNode(
@@ -205,11 +223,10 @@ export function createRelationalNode(
   args: readonly [ExpressionNode, ExpressionNode],
 ): RelationalNode {
   return {
-    _brand: 'ExpressionNode',
     type: NodeType.RelationalNode,
     op,
     args,
-  } as RelationalNode;
+  };
 }
 
 // Visitor pattern for AST traversal
@@ -225,18 +242,33 @@ export interface ASTVisitor<T> {
 export function visit<T>(node: ExpressionNode, visitor: ASTVisitor<T>): T {
   switch (node.type) {
     case NodeType.ConstantNode:
-      return visitor.visitConstant(node as ConstantNode);
+      return visitor.visitConstant(node);
     case NodeType.SymbolNode:
-      return visitor.visitSymbol(node as SymbolNode);
+      return visitor.visitSymbol(node);
     case NodeType.OperatorNode:
-      return visitor.visitOperator(node as OperatorNode);
+      return visitor.visitOperator(node);
     case NodeType.UnaryOperatorNode:
-      return visitor.visitUnaryOperator(node as UnaryOperatorNode);
+      return visitor.visitUnaryOperator(node);
     case NodeType.FunctionNode:
-      return visitor.visitFunction(node as FunctionNode);
+      return visitor.visitFunction(node);
     case NodeType.RelationalNode:
-      return visitor.visitRelational(node as RelationalNode);
+      return visitor.visitRelational(node);
     default:
-      throw new Error(`Unknown node type: ${node.type}`);
+      return assertNever(node);
   }
+}
+
+/**
+ * Exhaustiveness check for a `switch` over `ExpressionNode['type']`: the call
+ * compiles only when every node kind is handled, so `value` is `never`. At
+ * runtime it throws for a value from outside the type system (untyped input
+ * whose `type` names no node kind).
+ */
+export function assertNever(value: never): never {
+  const input: unknown = value;
+  const kind =
+    typeof input === 'object' && input !== null && 'type' in input
+      ? String(input.type)
+      : String(input);
+  throw new Error(`Unknown node type: ${kind}`);
 }

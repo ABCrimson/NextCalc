@@ -12,9 +12,9 @@
  * (not test-only fixtures) and `t.has()` behaves like next-intl's own
  * `resolvePath` (dot-segments walk nested objects).
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SolverPanel } from './solver-panel';
 
 vi.mock('next-intl', async (importOriginal) => {
@@ -252,5 +252,84 @@ describe('SolverPanel — ruleId localization (localizeStep)', () => {
     // Category badge gracefully falls back to the generic "Step" label when
     // neither CATEGORY_STYLES nor solver.stepCategories recognizes the id.
     expect(screen.getByText('Step')).toBeInTheDocument();
+  });
+});
+
+describe('SolverPanel — async hygiene', () => {
+  const solved = {
+    problem: '2*x + 3 = 7',
+    problemType: 'Equation',
+    steps: [
+      {
+        stepNumber: 1,
+        description: 'Only step',
+        explanation: 'Detail',
+        operation: 'Divide',
+        category: 'Isolation',
+        latex: 'x = 2',
+        to: null,
+      },
+    ],
+    answer: [{ value: 2, multiplicity: 1 }],
+    timeMs: 1,
+  };
+
+  beforeEach(() => {
+    mockSolveWithSteps.mockReset();
+    mockLimitWithSteps.mockReset();
+    mockSolveWithSteps.mockReturnValue(solved);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('drops the result of a solve that a tab switch superseded', async () => {
+    render(<SolverPanel />);
+    // The engine loads asynchronously, so the tab switch lands before the solve resolves.
+    fireEvent.click(screen.getByRole('button', { name: /^solve equation:/i }));
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /simplify/i }), { button: 0 });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.queryByRole('region', { name: 'Step-by-step solution' })).not.toBeInTheDocument();
+  });
+
+  it('gives no MathRenderer a raw-TeX aria-label', async () => {
+    const user = userEvent.setup();
+    // The limit tab's final answer is the last step's TeX, so it carries a backslash.
+    mockLimitWithSteps.mockReturnValue({
+      ...solved,
+      steps: [{ ...solved.steps[0], latex: String.raw`\lim_{x \to 0} \frac{\sin x}{x} = 1` }],
+    });
+    const { container } = render(<SolverPanel />);
+    await user.click(screen.getByRole('tab', { name: /limit/i }));
+    await user.click(screen.getByRole('button', { name: /^limit:/i }));
+    await screen.findByRole('region', { name: 'Step-by-step solution' });
+    const labelled = [...container.querySelectorAll('[aria-label]')].map(
+      (el) => el.getAttribute('aria-label') ?? '',
+    );
+    expect(labelled.length).toBeGreaterThan(0);
+    expect(labelled.filter((label) => label.includes('\\'))).toEqual([]);
+  });
+
+  it('leaves no copy-feedback timer behind when the panel unmounts', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const view = render(<SolverPanel />);
+    await user.click(screen.getByRole('button', { name: /^solve equation:/i }));
+    const copy = await screen.findByRole('button', { name: 'Copy final answer to clipboard' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await act(async () => {
+      fireEvent.click(copy);
+    });
+    expect(vi.getTimerCount()).toBe(1);
+    await act(async () => {
+      fireEvent.click(copy);
+    });
+    expect(vi.getTimerCount()).toBe(1);
+    view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

@@ -69,8 +69,9 @@
     }
   ],
 
-  // CORS configuration
-  //
+  // Local dev server port (apps/web LOCAL_EXPORT_SERVICE_URL); cas uses 8788, rate-limiter 8789.
+  "dev": { "port": 8787 },
+
   // R2 S3-compatible API credentials (required for private export presigned URLs)
   //
   // These MUST be provisioned as encrypted secrets — do NOT put real values here.
@@ -94,8 +95,10 @@
   // Public exports (no token) do NOT require these secrets and use the plain
   // public-domain URL from R2_PUBLIC_BASE_URL.
   // Private exports (token-identified) throw a clear error if any R2 secret is missing.
+  // ALLOWED_ORIGINS is the production CORS allow-list. `pnpm dev` replaces it
+  // with http://localhost:3005 (`wrangler dev --var` overrides the value).
   "vars": {
-    "ALLOWED_ORIGINS": "http://localhost:3005,https://nextcalc.io,https://nextcalc.pro",
+    "ALLOWED_ORIGINS": "https://nextcalc.io,https://nextcalc.pro",
     "SIGNED_URL_EXPIRY": "3600",
     "MAX_FILE_SIZE": "5242880"
   }

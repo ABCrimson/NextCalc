@@ -13,7 +13,14 @@
  */
 
 import { gcd } from '../../number-theory';
-import { createTemplate, narrow, type ProblemTemplate } from './template-engine';
+import { fraction, paren, polynomial, quadraticRoots, signedTerm } from './format';
+import {
+  createTemplate,
+  type InequalityOperator,
+  narrow,
+  type ProblemTemplate,
+  type SolutionStep,
+} from './template-engine';
 
 /**
  * Linear equation: ax + b = c
@@ -23,8 +30,13 @@ export const linearEquationTemplate = createTemplate({
   category: 'algebra',
   subcategory: 'linear-equations',
   difficulty: 1,
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: literal placeholder substituted by the template engine, not a JS template literal
-  template: 'Solve for $x$: ${{a}}x + {{b}} = {{c}}$',
+  template: (params) => {
+    const { a, b, c } = narrow<{ a: number; b: number; c: number }>(params);
+    return `Solve for $x$: $${polynomial([
+      [a, 'x'],
+      [b, ''],
+    ])} = ${c}$`;
+  },
   parameters: [
     { name: 'a', type: 'integer', min: 1, max: 10 },
     { name: 'b', type: 'integer', min: -20, max: 20 },
@@ -32,27 +44,27 @@ export const linearEquationTemplate = createTemplate({
   ],
   solution: (params) => {
     const { a, b, c } = narrow<{ a: number; b: number; c: number }>(params);
-    const x = (c - b) / a;
-
-    return {
-      answer: `x = ${x}`,
-      steps: [
-        {
-          description: `Subtract ${b} from both sides`,
-          expression: `${a}x = ${c - b}`,
-          explanation: `${c} - ${b} = ${c - b}`,
-        },
-        {
-          description: `Divide both sides by ${a}`,
-          expression: `x = ${x}`,
-          explanation: `${c - b} / ${a} = ${x}`,
-        },
-      ],
-    };
+    const x = fraction(c - b, a);
+    const steps: SolutionStep[] = [];
+    if (b !== 0) {
+      steps.push({
+        description: moveConstant(b),
+        expression: `${signedTerm(a, 'x', { leading: true })} = ${c - b}`,
+        explanation: `${c} ${signedTerm(-b)} = ${c - b}`,
+      });
+    }
+    if (a !== 1 || steps.length === 0) {
+      steps.push({
+        description: a === 1 ? 'The variable is already isolated' : `Divide both sides by ${a}`,
+        expression: `x = ${x}`,
+        ...(a === 1 ? {} : { explanation: `\\frac{${c - b}}{${a}} = ${x}` }),
+      });
+    }
+    return { answer: `x = ${x}`, steps };
   },
   hints: [
     () => 'Isolate the variable term by moving the constant to the other side',
-    (params) => `Subtract ${Number(params['b'])} from both sides`,
+    (params) => moveConstant(Number(params['b'])),
     (params) => `Then divide both sides by ${Number(params['a'])}`,
   ],
   commonMistakes: [
@@ -86,8 +98,14 @@ export const quadraticEquationTemplate = createTemplate({
   category: 'algebra',
   subcategory: 'quadratic-equations',
   difficulty: 3,
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: literal placeholder substituted by the template engine, not a JS template literal
-  template: 'Solve for $x$ using the quadratic formula: ${{a}}x^2 + {{b}}x + {{c}} = 0$',
+  template: (params) => {
+    const { a, b, c } = narrow<{ a: number; b: number; c: number }>(params);
+    return `Solve for $x$ using the quadratic formula: $${polynomial([
+      [a, 'x^2'],
+      [b, 'x'],
+      [c, ''],
+    ])} = 0$`;
+  },
   parameters: [
     { name: 'a', type: 'integer', min: 1, max: 5 },
     { name: 'b', type: 'integer', min: -10, max: 10 },
@@ -108,13 +126,14 @@ export const quadraticEquationTemplate = createTemplate({
   solution: (params) => {
     const { a, b, c } = narrow<{ a: number; b: number; c: number }>(params);
     const discriminant = b * b - 4 * a * c;
-    const sqrtDisc = Math.sqrt(discriminant);
-
-    const x1 = (-b + sqrtDisc) / (2 * a);
-    const x2 = (-b - sqrtDisc) / (2 * a);
+    const roots = quadraticRoots(a, b, c);
+    const answer =
+      roots.length === 0
+        ? 'No real solutions'
+        : roots.map((root) => `x = ${root}`).join(' \\text{ or } ');
 
     return {
-      answer: `x = ${x1} or x = ${x2}`,
+      answer,
       steps: [
         {
           description: 'Identify coefficients',
@@ -122,15 +141,15 @@ export const quadraticEquationTemplate = createTemplate({
         },
         {
           description: 'Calculate discriminant',
-          expression: `\\Delta = b^2 - 4ac = ${b}^2 - 4(${a})(${c}) = ${discriminant}`,
+          expression: `\\Delta = b^2 - 4ac = ${paren(b)}^2 - 4(${a})(${c}) = ${discriminant}`,
         },
         {
           description: 'Apply quadratic formula',
           expression: `x = \\frac{-b \\pm \\sqrt{\\Delta}}{2a} = \\frac{${-b} \\pm \\sqrt{${discriminant}}}{${2 * a}}`,
         },
         {
-          description: 'Simplify',
-          expression: `x = ${x1} \\text{ or } x = ${x2}`,
+          description: discriminant === 0 ? 'Simplify (Δ = 0: one double root)' : 'Simplify',
+          expression: answer,
         },
       ],
     };
@@ -173,8 +192,22 @@ export const systemLinearTemplate = createTemplate({
   category: 'algebra',
   subcategory: 'systems',
   difficulty: 2,
-  template:
-    'Solve the system of equations:\n$$\\begin{cases}{{a1}}x + {{b1}}y = {{c1}}\\\\{{a2}}x + {{b2}}y = {{c2}}\\end{cases}$$',
+  template: (params) => {
+    const { a1, b1, c1, a2, b2, c2 } = narrow<{
+      a1: number;
+      b1: number;
+      c1: number;
+      a2: number;
+      b2: number;
+      c2: number;
+    }>(params);
+    const row = (a: number, b: number, c: number) =>
+      `${polynomial([
+        [a, 'x'],
+        [b, 'y'],
+      ])} = ${c}`;
+    return `Solve the system of equations:\n$$\\begin{cases}${row(a1, b1, c1)}\\\\${row(a2, b2, c2)}\\end{cases}$$`;
+  },
   parameters: [
     { name: 'a1', type: 'integer', min: 1, max: 5 },
     { name: 'b1', type: 'integer', min: 1, max: 5 },
@@ -206,10 +239,10 @@ export const systemLinearTemplate = createTemplate({
       c2: number;
     }>(params);
 
-    // Cramer's rule
+    // Cramer's rule, kept exact as reduced fractions
     const det = a1 * b2 - a2 * b1;
-    const x = (c1 * b2 - c2 * b1) / det;
-    const y = (a1 * c2 - a2 * c1) / det;
+    const x = fraction(c1 * b2 - c2 * b1, det);
+    const y = fraction(a1 * c2 - a2 * c1, det);
 
     return {
       answer: `x = ${x}, y = ${y}`,
@@ -263,7 +296,14 @@ export const factorizationTemplate = createTemplate({
   category: 'algebra',
   subcategory: 'polynomials',
   difficulty: 2,
-  template: 'Factor completely: $x^2 + {{b}}x + {{c}}$',
+  template: (params) => {
+    const { b, c } = narrow<{ b: number; c: number }>(params);
+    return `Factor completely: $${polynomial([
+      [1, 'x^2'],
+      [b, 'x'],
+      [c, ''],
+    ])}$`;
+  },
   parameters: [
     {
       name: 'b',
@@ -311,16 +351,17 @@ export const factorizationTemplate = createTemplate({
       }
     }
 
+    const factored = linearFactors(p, q);
     return {
-      answer: `(x + ${p})(x + ${q})`,
+      answer: factored,
       steps: [
         {
           description: `Find two numbers that multiply to ${c} and add to ${b}`,
-          expression: `${p} \\times ${q} = ${c}, ${p} + ${q} = ${b}`,
+          expression: `${paren(p)} \\times ${paren(q)} = ${c}, ${p} ${signedTerm(q) || '+ 0'} = ${b}`,
         },
         {
           description: 'Factor as product',
-          expression: `(x + ${p})(x + ${q})`,
+          expression: factored,
         },
       ],
     };
@@ -350,8 +391,13 @@ export const linearInequalityTemplate = createTemplate({
   category: 'algebra',
   subcategory: 'inequalities',
   difficulty: 2,
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: literal placeholder substituted by the template engine, not a JS template literal
-  template: 'Solve for $x$: ${{a}}x + {{b}} {{op}} {{c}}$',
+  template: (params) => {
+    const { a, b, c, op } = narrow<{ a: number; b: number; c: number; op: string }>(params);
+    return `Solve for $x$: $${polynomial([
+      [a, 'x'],
+      [b, ''],
+    ])} ${op} ${c}$`;
+  },
   parameters: [
     { name: 'a', type: 'integer', min: -10, max: 10, constraint: (a) => a !== 0 },
     { name: 'b', type: 'integer', min: -20, max: 20 },
@@ -360,24 +406,28 @@ export const linearInequalityTemplate = createTemplate({
   ],
   solution: (params) => {
     const { a, b, c, op } = narrow<{ a: number; b: number; c: number; op: string }>(params);
-    const x = (c - b) / a;
+    const x = fraction(c - b, a);
 
     // Flip inequality if dividing by negative
     const finalOp = a > 0 ? op : flipInequality(op);
 
-    return {
-      answer: `x ${finalOp} ${x}`,
-      steps: [
-        {
-          description: `Subtract ${b} from both sides`,
-          expression: `${a}x ${op} ${c - b}`,
-        },
-        {
-          description: `Divide both sides by ${a}${a < 0 ? ' (flip inequality)' : ''}`,
-          expression: `x ${finalOp} ${x}`,
-        },
-      ],
-    };
+    const steps: SolutionStep[] = [];
+    if (b !== 0) {
+      steps.push({
+        description: moveConstant(b),
+        expression: `${signedTerm(a, 'x', { leading: true })} ${op} ${c - b}`,
+      });
+    }
+    if (a !== 1 || steps.length === 0) {
+      steps.push({
+        description:
+          a === 1
+            ? 'The variable is already isolated'
+            : `Divide both sides by ${a}${a < 0 ? ' (flip inequality)' : ''}`,
+        expression: `x ${finalOp} ${x}`,
+      });
+    }
+    return { answer: `x ${finalOp} ${x}`, steps };
   },
   hints: [
     () => 'Treat it like an equation, but remember...',
@@ -402,6 +452,11 @@ export const linearInequalityTemplate = createTemplate({
   tags: ['inequalities', 'linear', 'solving'],
   prerequisites: ['linear-equations'],
   learningObjectives: ['Solve linear inequalities', 'Handle sign flipping'],
+  canonical: (params) => {
+    const { a, b, c, op } = narrow<{ a: number; b: number; c: number; op: string }>(params);
+    const finalOp = a > 0 ? op : flipInequality(op);
+    return { kind: 'inequality', variable: 'x', op: toAsciiRelation(finalOp), bound: (c - b) / a };
+  },
 });
 
 /**
@@ -412,7 +467,10 @@ export const absoluteValueTemplate = createTemplate({
   category: 'algebra',
   subcategory: 'absolute-value',
   difficulty: 3,
-  template: 'Solve for $x$: $|x + {{a}}| = {{b}}$',
+  template: (params) => {
+    const { a, b } = narrow<{ a: number; b: number }>(params);
+    return `Solve for $x$: $|${xPlus(a)}| = ${b}$`;
+  },
   parameters: [
     { name: 'a', type: 'integer', min: -10, max: 10 },
     { name: 'b', type: 'integer', min: 1, max: 20 },
@@ -423,11 +481,11 @@ export const absoluteValueTemplate = createTemplate({
     const x2 = -b - a;
 
     return {
-      answer: `x = ${x1} or x = ${x2}`,
+      answer: `x = ${x1} \\text{ or } x = ${x2}`,
       steps: [
         {
           description: 'Set up two cases',
-          expression: `x + ${a} = ${b} \\text{ or } x + ${a} = ${-b}`,
+          expression: `${xPlus(a)} = ${b} \\text{ or } ${xPlus(a)} = ${-b}`,
         },
         {
           description: 'Solve first case',
@@ -442,8 +500,8 @@ export const absoluteValueTemplate = createTemplate({
   },
   hints: [
     () => 'Absolute value equations have two cases: positive and negative',
-    (params) => `Case 1: x + ${Number(params['a'])} = ${Number(params['b'])}`,
-    (params) => `Case 2: x + ${Number(params['a'])} = ${-Number(params['b'])}`,
+    (params) => `Case 1: $${xPlus(Number(params['a']))} = ${Number(params['b'])}$`,
+    (params) => `Case 2: $${xPlus(Number(params['a']))} = ${-Number(params['b'])}$`,
   ],
   commonMistakes: [
     (params, answer) => {
@@ -482,7 +540,10 @@ export const radicalEquationTemplate = createTemplate({
   category: 'algebra',
   subcategory: 'radicals',
   difficulty: 3,
-  template: 'Solve for $x$: $\\sqrt{x + {{a}}} = {{b}}$',
+  template: (params) => {
+    const { a, b } = narrow<{ a: number; b: number }>(params);
+    return `Solve for $x$: $\\sqrt{${xPlus(a)}} = ${b}$`;
+  },
   parameters: [
     { name: 'a', type: 'integer', min: 0, max: 20 },
     { name: 'b', type: 'integer', min: 1, max: 10 },
@@ -496,14 +557,14 @@ export const radicalEquationTemplate = createTemplate({
       steps: [
         {
           description: 'Square both sides',
-          expression: `x + ${a} = ${b}^2 = ${b * b}`,
+          expression: `${xPlus(a)} = ${b}^2 = ${b * b}`,
         },
         {
           description: 'Solve for x',
           expression: `x = ${x}`,
         },
         {
-          description: `Check: $\\sqrt{${x} + ${a}} = \\sqrt{${x + a}} = ${b}$ ✓`,
+          description: `Check: $\\sqrt{${a === 0 ? x : `${paren(x)} ${signedTerm(a)}`}} = \\sqrt{${x + a}} = ${b}$ ✓`,
           expression: 'Solution is valid',
         },
       ],
@@ -534,7 +595,10 @@ export const rationalSimplificationTemplate = createTemplate({
   category: 'algebra',
   subcategory: 'rational-expressions',
   difficulty: 3,
-  template: 'Simplify: $\\frac{{{a}}x + {{b}}}{{{c}}x + {{d}}}$',
+  template: (params) => {
+    const { a, b, c, d } = narrow<{ a: number; b: number; c: number; d: number }>(params);
+    return `Simplify: $\\frac{${linear(a, b)}}{${linear(c, d)}}$`;
+  },
   parameters: [
     { name: 'a', type: 'integer', min: 1, max: 10 },
     { name: 'b', type: 'integer', min: 1, max: 10 },
@@ -547,17 +611,17 @@ export const rationalSimplificationTemplate = createTemplate({
     // a·d = b·c makes the numerator the constant multiple a/c of the
     // denominator, so the whole expression collapses to that constant.
     if (a * d === b * c) {
-      const g = gcd(a, c);
-      const ratio = c / g === 1 ? `${a / g}` : `\\frac{${a / g}}{${c / g}}`;
+      const ratio = fraction(a, c);
+      const multiple = ratio === '1' ? '' : ratio;
       return {
         answer: ratio,
         steps: [
           {
             description: 'The numerator is a constant multiple of the denominator',
-            expression: `${a}x + ${b} = ${ratio}(${c}x + ${d})`,
+            expression: `${linear(a, b)} = ${multiple}(${linear(c, d)})`,
           },
           {
-            description: `Cancel the common factor ${c}x + ${d}`,
+            description: `Cancel the common factor $${linear(c, d)}$`,
             expression: ratio,
           },
         ],
@@ -565,32 +629,31 @@ export const rationalSimplificationTemplate = createTemplate({
     }
 
     // Otherwise the only possible cancellation is a shared constant factor
-    const gcdNum = gcd(a, b);
-    const gcdDen = gcd(c, d);
-    const commonGcd = gcd(gcdNum, gcdDen);
+    const g = gcd(gcd(a, b), gcd(c, d));
+    const reduced = `\\frac{${linear(a / g, b / g)}}{${linear(c / g, d / g)}}`;
 
-    if (commonGcd > 1) {
+    if (g > 1) {
       return {
-        answer: `\\frac{${a / commonGcd}x + ${b / commonGcd}}{${c / commonGcd}x + ${d / commonGcd}}`,
+        answer: reduced,
         steps: [
           {
-            description: `Factor out common factor ${commonGcd}`,
-            expression: `\\frac{${commonGcd}(${a / commonGcd}x + ${b / commonGcd})}{${commonGcd}(${c / commonGcd}x + ${d / commonGcd})}`,
+            description: `Factor out common factor ${g}`,
+            expression: `\\frac{${g}(${linear(a / g, b / g)})}{${g}(${linear(c / g, d / g)})}`,
           },
           {
             description: 'Cancel common factor',
-            expression: `\\frac{${a / commonGcd}x + ${b / commonGcd}}{${c / commonGcd}x + ${d / commonGcd}}`,
+            expression: reduced,
           },
         ],
       };
     }
 
     return {
-      answer: `\\frac{${a}x + ${b}}{${c}x + ${d}}`,
+      answer: reduced,
       steps: [
         {
           description: 'Already in simplest form',
-          expression: `\\frac{${a}x + ${b}}{${c}x + ${d}}`,
+          expression: reduced,
         },
       ],
     };
@@ -613,6 +676,48 @@ export const rationalSimplificationTemplate = createTemplate({
     };
   },
 });
+
+/** The first solving step for a constant term b: "Subtract 5" or "Add 5". */
+function moveConstant(b: number): string {
+  if (b === 0) return 'The constant term is already 0';
+  return b > 0 ? `Subtract ${b} from both sides` : `Add ${-b} to both sides`;
+}
+
+/** `ax + b` in textbook form (`x - 3`, `2x`, `-x + 1`). */
+function linear(a: number, b: number): string {
+  return polynomial([
+    [a, 'x'],
+    [b, ''],
+  ]);
+}
+
+/** `x + a` in textbook form (`x - 3`, `x`). */
+function xPlus(a: number): string {
+  return linear(1, a);
+}
+
+/** (x + p)(x + q) in textbook form: `(x - 2)(x + 5)`, `x(x - 4)`, `(x + 3)^2`. */
+function linearFactors(p: number, q: number): string {
+  if (p === q) return p === 0 ? 'x^2' : `(${xPlus(p)})^2`;
+  if (p === 0 || q === 0) return `x(${xPlus(p === 0 ? q : p)})`;
+  return `(${xPlus(p)})(${xPlus(q)})`;
+}
+
+/** Map a template's LaTeX relation (`\leq`, `<`) to an ASCII {@link InequalityOperator}. */
+function toAsciiRelation(op: string): InequalityOperator {
+  switch (op) {
+    case '<':
+      return '<';
+    case '>':
+      return '>';
+    case '\\leq':
+      return '<=';
+    case '\\geq':
+      return '>=';
+    default:
+      throw new RangeError(`linear-inequality: unknown relation ${op}`);
+  }
+}
 
 /**
  * Helper function: Flip inequality

@@ -11,12 +11,19 @@ import { randomSeedString } from '@nextcalc/math-engine/problems/templates';
 import { Play, Settings, Target, Timer, TrendingUp, Zap } from 'lucide-react';
 import { m, useReducedMotion } from 'motion/react';
 import { useSearchParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { type MessageKeys, type Messages, type NestedKeyOf, useTranslations } from 'next-intl';
 import type { CSSProperties } from 'react';
-import { Suspense, useActionState, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Suspense,
+  startTransition,
+  useActionState,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { PracticeSessionResult, StartSessionResult } from '@/app/actions/practice';
 import { completePracticeSession, startPracticeSession } from '@/app/actions/practice';
-import type { ActionResult } from '@/app/actions/problems';
 import { DrillMode } from '@/components/math/drill-mode';
 import { type PracticeMetrics, PracticeMode } from '@/components/math/practice-mode';
 import { Button } from '@/components/ui/button';
@@ -29,6 +36,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import type { ActionResult } from '@/lib/actions/types';
 import { sampleWithoutReplacement } from './sample-problems';
 
 /**
@@ -39,7 +47,6 @@ interface PracticeConfig {
   difficulty: number | 'all';
   questionCount: number;
   timeLimit: number;
-  adaptiveDifficulty: boolean;
 }
 
 // ─── Animation Variants ────────────────────────────────────────────────────────
@@ -75,10 +82,13 @@ const heroVariants = {
 
 // ─── Stat Card Data ────────────────────────────────────────────────────────────
 
+/** A message key under the `practice` namespace. */
+type PracticeKey = MessageKeys<Messages['practice'], NestedKeyOf<Messages['practice']>>;
+
 interface StatCardData {
-  labelKey: string;
+  labelKey: PracticeKey;
   value: string;
-  subLabelKey: string;
+  subLabelKey: PracticeKey;
   Icon: typeof Target;
   /** OKLCH hue for the icon accent */
   hue: number;
@@ -297,7 +307,6 @@ function PracticePageInner() {
     difficulty: 'all',
     questionCount: 10,
     timeLimit: 60,
-    adaptiveDifficulty: false,
   });
 
   const [, completeSessionAction] = useActionState<ActionResult<PracticeSessionResult>, FormData>(
@@ -385,8 +394,9 @@ function PracticePageInner() {
     if (config.difficulty !== 'all') fd.set('difficulty', config.difficulty.toString());
     fd.set('questionCount', config.questionCount.toString());
     if (config.timeLimit > 0) fd.set('timeLimit', config.timeLimit.toString());
-    fd.set('adaptive', config.adaptiveDifficulty.toString());
-    startSessionAction(fd);
+    startTransition(() => {
+      startSessionAction(fd);
+    });
   }, [loadProblems, config, startSessionAction]);
 
   // Capture sessionId from eager session creation
@@ -406,7 +416,9 @@ function PracticePageInner() {
       fd.set('bestStreak', metrics.bestStreak.toString());
       fd.set('totalTime', metrics.timePerProblem.reduce((a, b) => a + b, 0).toString());
       fd.set('correctCount', metrics.correctAnswers.toString());
-      completeSessionAction(fd);
+      startTransition(() => {
+        completeSessionAction(fd);
+      });
     },
     [completeSessionAction],
   );
@@ -455,7 +467,6 @@ function PracticePageInner() {
             timeLimit: config.timeLimit,
             questionCount: config.questionCount,
             ...(config.topic !== 'all' ? { topic: config.topic } : {}),
-            adaptiveDifficulty: config.adaptiveDifficulty,
           }}
           onComplete={handleComplete}
           onPause={() => {}}
@@ -751,27 +762,6 @@ function PracticePageInner() {
                   </Select>
                 </div>
 
-                {/* Adaptive Difficulty */}
-                <div className="flex items-center space-x-3">
-                  <input
-                    type="checkbox"
-                    id="adaptive"
-                    checked={config.adaptiveDifficulty}
-                    onChange={(e) =>
-                      setConfig((prev) => ({ ...prev, adaptiveDifficulty: e.target.checked }))
-                    }
-                    className="rounded border-border text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  />
-                  <Label htmlFor="adaptive" className="cursor-pointer">
-                    <div>
-                      <div className="font-semibold">{t('adaptiveDifficulty')}</div>
-                      <div className="text-sm text-muted-foreground">
-                        {t('adaptiveDifficultyDescription')}
-                      </div>
-                    </div>
-                  </Label>
-                </div>
-
                 {/* Session Summary */}
                 <Card
                   className="backdrop-blur-sm bg-muted/30 border-border"
@@ -811,32 +801,6 @@ function PracticePageInner() {
                           : t('secondsPerQuestion', { count: config.timeLimit })}
                       </span>
                     </div>
-                    {config.adaptiveDifficulty && (
-                      <m.div
-                        {...(prefersReduced
-                          ? {}
-                          : {
-                              initial: { opacity: 0, height: 0 },
-                              animate: { opacity: 1, height: 'auto' },
-                              exit: { opacity: 0, height: 0 },
-                              transition: { duration: 0.2 },
-                            })}
-                        className="flex items-center gap-2 mt-3 p-2 rounded border"
-                        style={{
-                          background: 'oklch(0.65 0.22 264 / 0.08)',
-                          borderColor: 'oklch(0.65 0.22 264 / 0.25)',
-                        }}
-                      >
-                        <Zap
-                          className="size-4 flex-shrink-0"
-                          style={{ color: 'oklch(0.65 0.22 264)' }}
-                          aria-hidden="true"
-                        />
-                        <span className="text-sm text-foreground">
-                          {t('adaptiveDifficultyEnabled')}
-                        </span>
-                      </m.div>
-                    )}
                   </CardContent>
                 </Card>
 

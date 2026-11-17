@@ -8,7 +8,9 @@
 
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { getTranslations } from 'next-intl/server';
 import { cache } from 'react';
+import { localeFromParams } from '@/app/[locale]/locale-params';
 import { SHARED_CALCULATION_QUERY } from '@/lib/graphql/operations';
 import { query } from '@/lib/graphql/rsc-client';
 import { SharedCalculationView } from './shared-calculation-view';
@@ -45,22 +47,29 @@ const getSharedCalculation = cache(async (shortCode: string) => {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { code } = await params;
-  const shared = await getSharedCalculation(code);
+  const locale = await localeFromParams(params);
+  const [shared, t] = await Promise.all([
+    getSharedCalculation(code),
+    getTranslations({ locale, namespace: 'share' }),
+  ]);
 
+  // Bare titles: the root layout's title template appends the site name.
   if (!shared) {
     return {
-      title: 'Shared Calculation Not Found | NextCalc Pro',
-      description: 'This shared calculation could not be found or has expired.',
+      title: t('notFoundTitle'),
+      description: t('notFoundDescription'),
     };
   }
 
   const title = shared.title || `${shared.expression}${shared.result ? ` = ${shared.result}` : ''}`;
   const description =
     shared.description ||
-    `View this calculation on NextCalc Pro: ${shared.expression}${shared.result ? ` = ${shared.result}` : ''}`;
+    t('defaultDescription', {
+      calculation: `${shared.expression}${shared.result ? ` = ${shared.result}` : ''}`,
+    });
 
   return {
-    title: `${title} | NextCalc Pro`,
+    title,
     description,
     openGraph: {
       title: `${title} | NextCalc Pro`,

@@ -36,6 +36,7 @@ import {
   type TraceRuleId,
   type TraceStep,
 } from '../trace/step-trace';
+import { containsVariable } from './ast-walk';
 import { differentiate } from './differentiate';
 import { analyzeExpression } from './expression-tree';
 import { astToString, integrate } from './integrate';
@@ -213,17 +214,6 @@ type EquationType =
   | 'exponential'
   | 'logarithmic'
   | 'transcendental';
-
-/** Does `node` (or any descendant) reference the variable? */
-function containsVariable(node: ExpressionNode, variable: string): boolean {
-  if (isSymbolNode(node)) return node.name === variable;
-  if (node.args) {
-    for (const arg of node.args) {
-      if (containsVariable(arg, variable)) return true;
-    }
-  }
-  return false;
-}
 
 /**
  * True when the expression contains a division whose denominator involves

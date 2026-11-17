@@ -1,7 +1,22 @@
 import { Navigation } from 'lucide-react';
+import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import { localeFromParams } from '@/app/[locale]/locale-params';
 import { AlgorithmPage } from '@/components/algorithms/AlgorithmPage';
 import { DijkstraVisualizer } from '@/components/algorithms/DijkstraVisualizer';
+
+const TAG_IDS = [0, 1, 2, 3] as const;
+const APPLICATION_IDS = [0, 1, 2, 3, 4, 5] as const;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await localeFromParams(params);
+  const t = await getTranslations({ locale, namespace: 'algorithms.dijkstra' });
+  return { title: t('title'), description: t('description') };
+}
 
 /**
  * Dijkstra's Algorithm Page
@@ -27,21 +42,14 @@ export default async function DijkstraPage() {
       timeComplexity="O((V+E) log V)"
       spaceComplexity="O(V)"
       yearIntroduced={1956}
-      tags={['graph theory', 'shortest path', 'greedy', 'priority queue']}
+      tags={TAG_IDS.map((i) => t(`tags.${i}`))}
       breadcrumbs={[
         { label: ta('title'), href: '/algorithms' },
         { label: t('breadcrumbCategory'), href: '/algorithms?category=graph-theory' },
         { label: t('breadcrumbCurrent') },
       ]}
       description={t('description')}
-      applications={[
-        'GPS Navigation Systems',
-        'Network Routing Protocols',
-        'Social Network Analysis',
-        'Robot Path Planning',
-        'Telecommunication Networks',
-        'Flight Route Optimization',
-      ]}
+      applications={APPLICATION_IDS.map((i) => t(`applications.${i}`))}
       references={[
         {
           title: 'A Note on Two Problems in Connexion with Graphs',

@@ -133,10 +133,13 @@ Each worker's `wrangler.jsonc` needs:
 
 After deployment, verify each worker:
 
+Each worker is served on the custom domain in its `wrangler.jsonc` (the cas and
+rate-limiter workers set `workers_dev: false`, so they have no `workers.dev` URL):
+
 ```bash
-curl https://your-cas-worker.workers.dev/health
-curl https://your-export-worker.workers.dev/health
-curl https://your-rate-limiter.workers.dev/health
+curl https://cas.nextcalc.io/health
+curl https://export.nextcalc.io/health
+curl https://ratelimit.nextcalc.io/health
 ```
 
 ---
@@ -220,22 +223,21 @@ Create **separate** OAuth apps for production:
 
 ### GitHub Actions CI Pipeline
 
-The CI pipeline (`.github/workflows/ci.yml`) runs 5 jobs on every push to `main` and on pull requests:
+The CI pipeline (`.github/workflows/ci.yml`) runs 4 jobs on every push to `main` and on pull requests. Each job installs through `.github/actions/setup` (`pnpm install --frozen-lockfile`, which generates the Prisma client). On pull requests the typecheck, test and build jobs pass `--affected`, so turbo runs only the packages the change touches; a change to a `globalDependencies` file (root `tsconfig.json`, `.nvmrc`, `turbo.json`, the lockfile) selects every package.
 
 | Job | What It Does | Timeout |
 |-----|-------------|---------|
-| **Install** | `pnpm install --frozen-lockfile` + Prisma generate + cache `node_modules` | 10 min |
-| **Lint** | `pnpm turbo run lint` (Biome) | 10 min |
+| **Lint** | `pnpm exec biome ci --error-on-warnings --reporter=github .` -- one Biome run that lints and format-checks every file in the repository; any warning fails it | 10 min |
 | **Typecheck** | `pnpm turbo run typecheck` -- TypeScript 7 native (the Go-based compiler, `7.1.0-dev` line) gates **all 10 packages** as of 2026-08-27 (see [DEVELOPMENT.md](../DEVELOPMENT.md#typescript)). There is no separate advisory/`tsgo` job -- this single job is the real gate for every package. | 15 min |
 | **Build** | `pnpm turbo run build` (requires `AUTH_SECRET` env var) | 20 min |
-| **Test** | `pnpm turbo run test` (Vitest, with 300s timeout) | 10 min |
+| **Test** | `pnpm turbo run test` (Vitest), then `pnpm turbo run test:coverage`, which enforces the `vitest.config.ts` coverage thresholds of the packages that define that script (api, plot-engine, the three workers) | 15 min |
 
 **Key details:**
-- Actions: `actions/checkout@v7.0.1`, `actions/setup-node@v7.1.0`, `pnpm/action-setup@v6.1.1`, `actions/cache@v6.1.0`
-- Node 27.0.0-alpha.0.1.0 (`NODE_VERSION` in `ci.yml`; the root `engines.node` is `>=26.0.0`, which Vercel builds on its latest 26.x), pnpm 12.21.0 (resolved from the `packageManager` field) with `--frozen-lockfile`
+- Actions: `actions/checkout@v7.0.1`, `actions/setup-node@v7.1.0` (with its pnpm store cache), `pnpm/action-setup@v6.1.1`
+- Node 27.0.0-alpha.0.1.0 (from `.nvmrc`; the root `engines.node` is `>=26.0.0`, which Vercel builds on its latest 26.x), pnpm 12.21.0 (resolved from the `packageManager` field) with `--frozen-lockfile`
 - `AUTH_SECRET: ci-build-placeholder` must be set in the Build step (NextAuth requires it at build time)
 - Turbo remote caching via `TURBO_TOKEN` / `TURBO_TEAM` secrets
-- Test step handles Vitest cleanup timeout (exit code 124 treated as success)
+- A hanging test suite runs into the job's `timeout-minutes` and fails the job; no exit code is exempted
 
 ### Workers Deploy Workflow
 

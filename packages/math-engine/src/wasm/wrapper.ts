@@ -27,13 +27,35 @@ export type RoundingMode =
   | 'up' // Round toward +∞ (MPFR_RNDU)
   | 'down'; // Round toward -∞ (MPFR_RNDD)
 
+/** The `rnd` code each native operation takes for a rounding mode (mpfr_wrapper.cpp). */
+export const NATIVE_ROUNDING = {
+  nearest: 0,
+  zero: 1,
+  up: 2,
+  down: 3,
+} as const satisfies Record<RoundingMode, number>;
+
+/** Precision of a number created without one: 256 bits (~77 decimal digits). */
+export const DEFAULT_PRECISION_BITS = 256;
+
+/** MPFR_PREC_MAX on wasm32, where `mpfr_prec_t` is a 32-bit `long`: 2^31 - 1 - 256. */
+export const MAX_PRECISION_BITS = 2_147_483_391;
+
+/**
+ * Precision and rounding of a number. Every operation rounds its result to the
+ * precision and rounding mode of the number it is called on.
+ */
+export interface NumberOptions {
+  /** Bits of significand, or a named mode (default 256 bits). */
+  precision?: PrecisionMode | number;
+  /** Rounding of every result (default `'nearest'`). */
+  rounding?: RoundingMode;
+}
+
 /**
  * Configuration for WASM wrapper
  */
-export interface WASMConfig {
-  precision?: PrecisionMode | number;
-  rounding?: RoundingMode;
-  autoCleanup?: boolean; // Auto-free on scope exit
+export interface WASMConfig extends NumberOptions {
   enableLogging?: boolean; // Log operations for debugging
 }
 
@@ -43,20 +65,29 @@ export interface WASMConfig {
 export class WASMArithmeticError extends Error {
   override readonly name = 'WASMArithmeticError';
 
-  constructor(
-    message: string,
-    public readonly operation: string,
-    cause?: unknown,
-  ) {
+  readonly operation: string;
+
+  constructor(message: string, operation: string, cause?: unknown) {
     super(`WASM ${operation}: ${message}`, cause === undefined ? undefined : { cause });
+    this.operation = operation;
   }
 }
 
 /**
  * Get precision in bits from mode
+ *
+ * @throws WASMArithmeticError for a bit count that is not an integer in 1..MAX_PRECISION_BITS
  */
 function getPrecisionBits(mode: PrecisionMode | number): number {
-  if (typeof mode === 'number') return mode;
+  if (typeof mode === 'number') {
+    if (!Number.isInteger(mode) || mode < 1 || mode > MAX_PRECISION_BITS) {
+      throw new WASMArithmeticError(
+        `Invalid precision ${mode}, must be an integer from 1 to ${MAX_PRECISION_BITS} bits`,
+        'precision',
+      );
+    }
+    return mode;
+  }
 
   const precisionMap: Record<PrecisionMode, number> = {
     standard: 128,
@@ -66,6 +97,19 @@ function getPrecisionBits(mode: PrecisionMode | number): number {
   };
 
   return precisionMap[mode];
+}
+
+/** A number's precision in bits and rounding mode, resolved from its options. */
+interface Rounding {
+  readonly precision: number;
+  readonly rounding: RoundingMode;
+}
+
+function resolveOptions(options: NumberOptions): Rounding {
+  return {
+    precision: getPrecisionBits(options.precision ?? DEFAULT_PRECISION_BITS),
+    rounding: options.rounding ?? 'nearest',
+  };
 }
 
 /** A native context awaiting release, held apart from the number that owns it. */
@@ -79,39 +123,52 @@ interface NativeContext {
  * without `free()` or disposal. Prompt release is still the caller's job.
  */
 const leakedContexts = new FinalizationRegistry<NativeContext>(({ module, ctx }) => {
-  module._mpfr_free_context(ctx);
+  module._nc_mpfr_free_context(ctx);
 });
 
 /**
  * Arbitrary-precision number over one native MPFR context.
  *
- * Release it with `free()`, a `using` declaration, or a `HighPrecisionScope`;
- * a FinalizationRegistry frees contexts that are collected unreleased.
+ * The number carries its own precision and rounding mode (see `NumberOptions`);
+ * nothing is shared between numbers or modules. Release it with `free()`, a
+ * `using` declaration, or a `HighPrecisionScope`; a FinalizationRegistry frees
+ * contexts that are collected unreleased.
  */
 export class HighPrecisionNumber implements Disposable {
   readonly #module: MPFRModule;
+  readonly #precision: number;
+  readonly #rounding: RoundingMode;
   #ctx: number;
   #freed = false;
 
   /** Context handed to the constructor by `#adopt`; set only for the duration of that call. */
   static #adopting: number | undefined;
 
-  constructor(module: MPFRModule, value?: string | number | bigint) {
-    this.#module = module;
+  /**
+   * @param value - Decimal value; omitted, the number is +0
+   * @param options - Precision and rounding of this number and of every result computed from it
+   * @throws WASMArithmeticError for an invalid precision or a value the module cannot parse
+   */
+  constructor(module: MPFRModule, value?: string | number | bigint, options: NumberOptions = {}) {
     const adopted = HighPrecisionNumber.#adopting;
     HighPrecisionNumber.#adopting = undefined;
+    this.#module = module;
+    const { precision, rounding } = resolveOptions(options);
+    this.#precision = precision;
+    this.#rounding = rounding;
+    const rnd = NATIVE_ROUNDING[rounding];
 
     if (adopted !== undefined) {
       this.#ctx = adopted;
     } else if (value !== undefined) {
       const strPtr = this.#allocString(String(value));
       try {
-        this.#ctx = module._mpfr_from_string(strPtr, 10);
+        this.#ctx = module._nc_mpfr_from_string(strPtr, 10, precision, rnd);
       } finally {
         module._free(strPtr);
       }
     } else {
-      this.#ctx = module._mpfr_init_default();
+      this.#ctx = module._nc_mpfr_init(precision);
     }
 
     if (this.#ctx === 0) {
@@ -126,23 +183,37 @@ export class HighPrecisionNumber implements Disposable {
   /**
    * Wrap a context the native side already allocated (no extra allocation).
    */
-  static #adopt(module: MPFRModule, ctx: number): HighPrecisionNumber {
+  static #adopt(module: MPFRModule, ctx: number, options: Rounding): HighPrecisionNumber {
     HighPrecisionNumber.#adopting = ctx;
     try {
-      return new HighPrecisionNumber(module);
+      return new HighPrecisionNumber(module, undefined, options);
     } finally {
       HighPrecisionNumber.#adopting = undefined;
     }
   }
 
-  /** The constant π at the module's current precision. */
-  static pi(module: MPFRModule): HighPrecisionNumber {
-    return HighPrecisionNumber.#adopt(module, module._mpfr_const_pi());
+  /** The constant π, correctly rounded to the given precision and rounding mode. */
+  static pi(module: MPFRModule, options: NumberOptions = {}): HighPrecisionNumber {
+    const resolved = resolveOptions(options);
+    const ctx = module._nc_mpfr_const_pi(resolved.precision, NATIVE_ROUNDING[resolved.rounding]);
+    return HighPrecisionNumber.#adopt(module, ctx, resolved);
   }
 
-  /** The constant e at the module's current precision. */
-  static e(module: MPFRModule): HighPrecisionNumber {
-    return HighPrecisionNumber.#adopt(module, module._mpfr_const_e());
+  /** The constant e, correctly rounded to the given precision and rounding mode. */
+  static e(module: MPFRModule, options: NumberOptions = {}): HighPrecisionNumber {
+    const resolved = resolveOptions(options);
+    const ctx = module._nc_mpfr_const_e(resolved.precision, NATIVE_ROUNDING[resolved.rounding]);
+    return HighPrecisionNumber.#adopt(module, ctx, resolved);
+  }
+
+  /** Bits of significand of this number and of every result computed from it. */
+  get precision(): number {
+    return this.#precision;
+  }
+
+  /** Rounding mode of every result computed from this number. */
+  get rounding(): RoundingMode {
+    return this.#rounding;
   }
 
   /**
@@ -175,15 +246,26 @@ export class HighPrecisionNumber implements Disposable {
     }
   }
 
-  /** Wrap the result context of a native operation on this number's module. */
+  /** Wrap the result context of a native operation, with this number's precision and rounding. */
   #wrap(ctx: number): HighPrecisionNumber {
-    return HighPrecisionNumber.#adopt(this.#module, ctx);
+    return HighPrecisionNumber.#adopt(this.#module, ctx, this.#options);
+  }
+
+  /** This number's precision and rounding, given to every number derived from it. */
+  get #options(): Rounding {
+    return { precision: this.#precision, rounding: this.#rounding };
+  }
+
+  /** This number's precision and native rounding code, the trailing arguments of every native op. */
+  get #target(): [prec: number, rnd: number] {
+    return [this.#precision, NATIVE_ROUNDING[this.#rounding]];
   }
 
   /**
    * Convert to string representation
    * @param base - Number base (2-62, default 10)
-   * @param digits - Significant digits (0 = all, default 0)
+   * @param digits - Significant digits (default 0: as many as the precision needs
+   *   for the text to read back to the same value)
    */
   toString(base = 10, digits = 0): string {
     this.#assertNotFreed();
@@ -192,7 +274,7 @@ export class HighPrecisionNumber implements Disposable {
       throw new WASMArithmeticError(`Invalid base ${base}, must be 2-62`, 'toString');
     }
 
-    const strPtr = this.#module._mpfr_to_string(this.#ctx, base, digits);
+    const strPtr = this.#module._nc_mpfr_to_string(this.#ctx, base, digits);
     if (strPtr === 0) {
       throw new WASMArithmeticError('String conversion failed', 'toString');
     }
@@ -213,41 +295,59 @@ export class HighPrecisionNumber implements Disposable {
   }
 
   /**
-   * Convert to BigInt (truncates decimal part)
+   * Convert to BigInt, truncating toward zero.
+   *
+   * @throws WASMArithmeticError for NaN and the infinities
    */
   toBigInt(): bigint {
-    const str = this.toString(10, 0);
-    const parts = str.split('.');
-    const firstPart = parts[0];
-    if (!firstPart) {
-      throw new WASMArithmeticError('Invalid number format', 'toBigInt');
+    this.#assertNotFreed();
+    if (this.isNaN()) {
+      throw new WASMArithmeticError('Cannot convert NaN to a BigInt', 'toBigInt');
     }
-    return BigInt(firstPart);
+    const strPtr = this.#module._nc_mpfr_trunc_to_string(this.#ctx);
+    if (strPtr === 0) {
+      throw new WASMArithmeticError('Cannot convert an infinity to a BigInt', 'toBigInt');
+    }
+    try {
+      return BigInt(this.#module.UTF8ToString(strPtr));
+    } finally {
+      this.#module._free(strPtr);
+    }
   }
 
   /**
-   * Check if number is integer
+   * Check if number is integer (false for NaN and the infinities)
    */
   isInteger(): boolean {
-    const str = this.toString(10, 0);
-    return !str.includes('.') && !str.includes('e');
+    this.#assertNotFreed();
+    return this.#module._nc_mpfr_is_integer(this.#ctx) !== 0;
   }
 
   /**
-   * Check if number is zero
+   * Check if number is NaN
+   */
+  isNaN(): boolean {
+    this.#assertNotFreed();
+    return this.#module._nc_mpfr_is_nan(this.#ctx) !== 0;
+  }
+
+  /**
+   * Check if number is zero (+0 or -0; false for NaN)
    */
   isZero(): boolean {
-    const str = this.toString(10, 1);
-    return str === '0' || str === '-0';
+    return !this.isNaN() && this.#module._nc_mpfr_sgn(this.#ctx) === 0;
   }
 
   /**
    * Get sign (-1, 0, or 1)
+   *
+   * @throws WASMArithmeticError for NaN, which has no sign
    */
   sign(): number {
-    const str = this.toString(10, 1);
-    if (str === '0' || str === '-0') return 0;
-    return str.startsWith('-') ? -1 : 1;
+    if (this.isNaN()) {
+      throw new WASMArithmeticError('NaN has no sign', 'sign');
+    }
+    return this.#module._nc_mpfr_sgn(this.#ctx);
   }
 
   // ============ Arithmetic Operations ============
@@ -259,7 +359,7 @@ export class HighPrecisionNumber implements Disposable {
     this.#assertNotFreed();
     other.#assertNotFreed();
 
-    const result = this.#module._mpfr_add(this.#ctx, other.#ctx);
+    const result = this.#module._nc_mpfr_add(this.#ctx, other.#ctx, ...this.#target);
     return this.#wrap(result);
   }
 
@@ -270,7 +370,7 @@ export class HighPrecisionNumber implements Disposable {
     this.#assertNotFreed();
     other.#assertNotFreed();
 
-    const result = this.#module._mpfr_sub(this.#ctx, other.#ctx);
+    const result = this.#module._nc_mpfr_sub(this.#ctx, other.#ctx, ...this.#target);
     return this.#wrap(result);
   }
 
@@ -281,7 +381,7 @@ export class HighPrecisionNumber implements Disposable {
     this.#assertNotFreed();
     other.#assertNotFreed();
 
-    const result = this.#module._mpfr_mul(this.#ctx, other.#ctx);
+    const result = this.#module._nc_mpfr_mul(this.#ctx, other.#ctx, ...this.#target);
     return this.#wrap(result);
   }
 
@@ -296,7 +396,7 @@ export class HighPrecisionNumber implements Disposable {
       throw new WASMArithmeticError('Division by zero', 'divide');
     }
 
-    const result = this.#module._mpfr_div(this.#ctx, other.#ctx);
+    const result = this.#module._nc_mpfr_div(this.#ctx, other.#ctx, ...this.#target);
     return this.#wrap(result);
   }
 
@@ -307,7 +407,7 @@ export class HighPrecisionNumber implements Disposable {
     this.#assertNotFreed();
     exponent.#assertNotFreed();
 
-    const result = this.#module._mpfr_pow(this.#ctx, exponent.#ctx);
+    const result = this.#module._nc_mpfr_pow(this.#ctx, exponent.#ctx, ...this.#target);
     return this.#wrap(result);
   }
 
@@ -317,7 +417,7 @@ export class HighPrecisionNumber implements Disposable {
   negate(): HighPrecisionNumber {
     this.#assertNotFreed();
 
-    const zero = new HighPrecisionNumber(this.#module, 0);
+    const zero = new HighPrecisionNumber(this.#module, 0, this.#options);
     try {
       return zero.subtract(this);
     } finally {
@@ -331,7 +431,7 @@ export class HighPrecisionNumber implements Disposable {
   abs(): HighPrecisionNumber {
     this.#assertNotFreed();
 
-    const result = this.#module._mpfr_abs(this.#ctx);
+    const result = this.#module._nc_mpfr_abs(this.#ctx, ...this.#target);
     return this.#wrap(result);
   }
 
@@ -343,7 +443,7 @@ export class HighPrecisionNumber implements Disposable {
   sin(): HighPrecisionNumber {
     this.#assertNotFreed();
 
-    const result = this.#module._mpfr_sin(this.#ctx);
+    const result = this.#module._nc_mpfr_sin(this.#ctx, ...this.#target);
     return this.#wrap(result);
   }
 
@@ -353,7 +453,7 @@ export class HighPrecisionNumber implements Disposable {
   cos(): HighPrecisionNumber {
     this.#assertNotFreed();
 
-    const result = this.#module._mpfr_cos(this.#ctx);
+    const result = this.#module._nc_mpfr_cos(this.#ctx, ...this.#target);
     return this.#wrap(result);
   }
 
@@ -363,7 +463,7 @@ export class HighPrecisionNumber implements Disposable {
   tan(): HighPrecisionNumber {
     this.#assertNotFreed();
 
-    const result = this.#module._mpfr_tan(this.#ctx);
+    const result = this.#module._nc_mpfr_tan(this.#ctx, ...this.#target);
     return this.#wrap(result);
   }
 
@@ -373,7 +473,7 @@ export class HighPrecisionNumber implements Disposable {
   exp(): HighPrecisionNumber {
     this.#assertNotFreed();
 
-    const result = this.#module._mpfr_exp(this.#ctx);
+    const result = this.#module._nc_mpfr_exp(this.#ctx, ...this.#target);
     return this.#wrap(result);
   }
 
@@ -387,7 +487,7 @@ export class HighPrecisionNumber implements Disposable {
       throw new WASMArithmeticError('Logarithm of non-positive number', 'log');
     }
 
-    const result = this.#module._mpfr_log(this.#ctx);
+    const result = this.#module._nc_mpfr_log(this.#ctx, ...this.#target);
     return this.#wrap(result);
   }
 
@@ -401,7 +501,7 @@ export class HighPrecisionNumber implements Disposable {
       throw new WASMArithmeticError('Square root of negative number', 'sqrt');
     }
 
-    const result = this.#module._mpfr_sqrt(this.#ctx);
+    const result = this.#module._nc_mpfr_sqrt(this.#ctx, ...this.#target);
     return this.#wrap(result);
   }
 
@@ -460,7 +560,7 @@ export class HighPrecisionNumber implements Disposable {
   free(): void {
     if (!this.#freed && this.#ctx !== 0) {
       leakedContexts.unregister(this);
-      this.#module._mpfr_free_context(this.#ctx);
+      this.#module._nc_mpfr_free_context(this.#ctx);
       this.#ctx = 0;
       this.#freed = true;
     }
@@ -476,7 +576,7 @@ export class HighPrecisionNumber implements Disposable {
    */
   clone(): HighPrecisionNumber {
     this.#assertNotFreed();
-    return new HighPrecisionNumber(this.#module, this.toString());
+    return new HighPrecisionNumber(this.#module, this.toString(), this.#options);
   }
 }
 
@@ -486,10 +586,13 @@ export class HighPrecisionNumber implements Disposable {
  */
 export class HighPrecisionScope implements Disposable {
   readonly #module: MPFRModule;
+  readonly #options: NumberOptions;
   #stack = new DisposableStack();
 
-  constructor(module: MPFRModule) {
+  /** @param options - Precision and rounding of the numbers `create` makes */
+  constructor(module: MPFRModule, options: NumberOptions = {}) {
     this.#module = module;
+    this.#options = options;
   }
 
   /**
@@ -503,7 +606,7 @@ export class HighPrecisionScope implements Disposable {
    * Create and track a new number
    */
   create(value?: string | number | bigint): HighPrecisionNumber {
-    return this.track(new HighPrecisionNumber(this.#module, value));
+    return this.track(new HighPrecisionNumber(this.#module, value, this.#options));
   }
 
   /**
@@ -526,43 +629,49 @@ export class HighPrecisionScope implements Disposable {
   static async run<T>(
     module: MPFRModule,
     fn: (scope: HighPrecisionScope) => T | Promise<T>,
+    options: NumberOptions = {},
   ): Promise<T> {
-    using scope = new HighPrecisionScope(module);
+    using scope = new HighPrecisionScope(module, options);
     return await fn(scope);
   }
 }
 
 /**
- * High-level WASM manager with convenience methods
+ * High-level WASM manager with convenience methods.
+ *
+ * The manager's precision and rounding apply to the numbers it creates (and,
+ * through them, to every result computed from those numbers). Managers sharing
+ * one module do not affect each other.
  */
 export class HighPrecisionManager {
   private module: MPFRModule | null = null;
-  private currentPrecision: number = 256; // Default: high precision
+  private currentPrecision: number;
+  private currentRounding: RoundingMode;
 
-  constructor(private config: WASMConfig = {}) {
-    const precision = config.precision ?? 'high';
-    this.currentPrecision = getPrecisionBits(precision);
+  private readonly config: WASMConfig;
+
+  /** @throws WASMArithmeticError for an invalid `config.precision` */
+  constructor(config: WASMConfig = {}) {
+    this.config = config;
+    this.currentPrecision = getPrecisionBits(config.precision ?? 'high');
+    this.currentRounding = config.rounding ?? 'nearest';
   }
 
   /**
-   * Initialize WASM module (must be called before use)
+   * Attach the WASM module (must be called before use)
    */
-  async initialize(module: MPFRModule): Promise<void> {
+  initialize(module: MPFRModule): void {
     this.module = module;
-    await this.setPrecision(this.config.precision ?? 'high');
   }
 
   /**
-   * Set precision for all subsequent operations
+   * Set the precision of numbers this manager creates from now on
+   *
+   * @throws WASMArithmeticError for a bit count that is not an integer in 1..MAX_PRECISION_BITS
    */
-  async setPrecision(mode: PrecisionMode | number): Promise<void> {
-    if (!this.module) {
-      throw new WASMArithmeticError('Module not initialized', 'setPrecision');
-    }
-
-    const bits = getPrecisionBits(mode as PrecisionMode | number);
+  setPrecision(mode: PrecisionMode | number): void {
+    const bits = getPrecisionBits(mode);
     this.currentPrecision = bits;
-    this.module._mpfr_set_default_precision(bits);
 
     if (this.config.enableLogging) {
       console.log(`[WASM] Precision set to ${bits} bits`);
@@ -577,58 +686,64 @@ export class HighPrecisionManager {
   }
 
   /**
+   * Set the rounding mode of numbers this manager creates from now on
+   */
+  setRounding(mode: RoundingMode): void {
+    this.currentRounding = mode;
+  }
+
+  /**
+   * Get current rounding mode
+   */
+  getRounding(): RoundingMode {
+    return this.currentRounding;
+  }
+
+  /** Precision and rounding of the numbers this manager creates. */
+  get #options(): NumberOptions {
+    return { precision: this.currentPrecision, rounding: this.currentRounding };
+  }
+
+  #requireModule(operation: string): MPFRModule {
+    if (!this.module) {
+      throw new WASMArithmeticError('Module not initialized', operation);
+    }
+    return this.module;
+  }
+
+  /**
    * Create new high-precision number
    */
   create(value?: string | number | bigint): HighPrecisionNumber {
-    if (!this.module) {
-      throw new WASMArithmeticError('Module not initialized', 'create');
-    }
-
-    return new HighPrecisionNumber(this.module, value);
+    return new HighPrecisionNumber(this.#requireModule('create'), value, this.#options);
   }
 
   /**
    * Create mathematical constant π
    */
   pi(): HighPrecisionNumber {
-    if (!this.module) {
-      throw new WASMArithmeticError('Module not initialized', 'pi');
-    }
-
-    return HighPrecisionNumber.pi(this.module);
+    return HighPrecisionNumber.pi(this.#requireModule('pi'), this.#options);
   }
 
   /**
    * Create mathematical constant e
    */
   e(): HighPrecisionNumber {
-    if (!this.module) {
-      throw new WASMArithmeticError('Module not initialized', 'e');
-    }
-
-    return HighPrecisionNumber.e(this.module);
+    return HighPrecisionNumber.e(this.#requireModule('e'), this.#options);
   }
 
   /**
    * Create scope for automatic memory management
    */
   scope(): HighPrecisionScope {
-    if (!this.module) {
-      throw new WASMArithmeticError('Module not initialized', 'scope');
-    }
-
-    return new HighPrecisionScope(this.module);
+    return new HighPrecisionScope(this.#requireModule('scope'), this.#options);
   }
 
   /**
    * Execute computation with automatic cleanup
    */
   async compute<T>(fn: (scope: HighPrecisionScope) => T | Promise<T>): Promise<T> {
-    if (!this.module) {
-      throw new WASMArithmeticError('Module not initialized', 'compute');
-    }
-
-    return HighPrecisionScope.run(this.module, fn);
+    return HighPrecisionScope.run(this.#requireModule('compute'), fn, this.#options);
   }
 }
 

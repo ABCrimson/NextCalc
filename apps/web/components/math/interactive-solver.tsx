@@ -18,14 +18,18 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { useTranslations } from 'next-intl';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { CheckWorkPanel } from '@/components/math/check-work-panel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DifficultyBadge } from '@/components/ui/difficulty-badge';
 import { DisplayMath } from '@/components/ui/math-renderer';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
+import { Link } from '@/i18n/navigation';
+import { toDifficultyRank } from '@/lib/difficulty';
 import { cn } from '@/lib/utils';
 
 /** Solution reveal state */
@@ -57,6 +61,10 @@ export interface InteractiveSolverProps {
   currentScore?: number;
   /** Time spent on problem (seconds) */
   timeSpent?: number;
+  /** An answer is being checked: the submit button is disabled and marked busy */
+  isSubmitting?: boolean;
+  /** A hint request is in flight: every hint button is disabled */
+  hintPending?: boolean;
 }
 
 /**
@@ -103,7 +111,11 @@ export function InteractiveSolver({
   onPreviousProblem,
   currentScore = 0,
   timeSpent = 0,
+  isSubmitting = false,
+  hintPending = false,
 }: InteractiveSolverProps) {
+  const t = useTranslations('problems.solver');
+
   // State
   const [answer, setAnswer] = useState(userAnswer);
   const [revealState, setRevealState] = useState<RevealState>('hidden');
@@ -156,13 +168,13 @@ export function InteractiveSolver({
   // `code` so they do not depend on the layout or on Option-key characters,
   // and avoid the browser's Ctrl+H (history) and Ctrl+S (save).
   const handleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
-    if (e.ctrlKey && e.key === 'Enter' && answer.trim() && !answerChecked) {
+    if (e.ctrlKey && e.key === 'Enter' && answer.trim() && !answerChecked && !isSubmitting) {
       e.preventDefault();
       onSubmitAnswer?.(answer);
     } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyH') {
       e.preventDefault();
       const nextHintIndex = revealedHints.length;
-      if (nextHintIndex < problem.hints.length) {
+      if (nextHintIndex < problem.hints.length && !hintPending) {
         onRequestHint?.(nextHintIndex);
       }
     } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyS') {
@@ -176,7 +188,7 @@ export function InteractiveSolver({
   return (
     <section
       className="max-w-6xl mx-auto space-y-6"
-      aria-label="Interactive Problem Solver"
+      aria-label={t('ariaLabel')}
       aria-keyshortcuts="Control+Enter Alt+H Alt+S Escape"
       onKeyDown={handleKeyDown}
     >
@@ -186,9 +198,7 @@ export function InteractiveSolver({
           <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
             <div className="flex-1">
               <div className="flex items-center gap-2 mb-2">
-                <Badge variant={getDifficultyVariant(problem.difficulty)}>
-                  {getDifficultyLabel(problem.difficulty)}
-                </Badge>
+                <DifficultyBadge level={toDifficultyRank(problem.difficulty)} />
                 <Badge variant="outline">{problem.topic}</Badge>
                 <Badge variant="outline">{problem.type}</Badge>
               </div>
@@ -197,12 +207,14 @@ export function InteractiveSolver({
             <div className="flex flex-col gap-2 text-sm">
               <div className="flex items-center gap-2">
                 <Clock className="size-4 text-muted-foreground" />
-                <span className="text-muted-foreground">Time: {formatTime(timeSpent)}</span>
+                <span className="text-muted-foreground">
+                  {t('time', { time: formatTime(timeSpent) })}
+                </span>
               </div>
               <div className="flex items-center gap-2">
                 <Trophy className="size-4 text-muted-foreground" />
                 <span className="text-muted-foreground">
-                  Points: {currentScore} / {potentialPoints}
+                  {t('points', { score: currentScore, potential: potentialPoints })}
                 </span>
               </div>
             </div>
@@ -226,11 +238,9 @@ export function InteractiveSolver({
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Sparkles className="size-5 text-primary" />
-                Your Work Area
+                {t('workAreaTitle')}
               </CardTitle>
-              <CardDescription>
-                Enter your solution below. You can use LaTeX notation for mathematical expressions.
-              </CardDescription>
+              <CardDescription>{t('workAreaDescription')}</CardDescription>
             </CardHeader>
             <CardContent>
               <textarea
@@ -238,9 +248,9 @@ export function InteractiveSolver({
                 value={answer}
                 onChange={(e) => setAnswer(e.target.value)}
                 className="w-full min-h-[200px] p-4 rounded-lg border bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring resize-y font-mono text-sm"
-                placeholder="Type your answer here..."
+                placeholder={t('answerPlaceholder')}
                 disabled={answerChecked && isCorrect}
-                aria-label="Answer input area"
+                aria-label={t('answerAriaLabel')}
               />
 
               {/* Answer Feedback */}
@@ -264,10 +274,10 @@ export function InteractiveSolver({
                         <CheckCircle2 className="size-5 text-green-500 mt-0.5 shrink-0" />
                         <div className="flex-1">
                           <h4 className="font-semibold text-green-700 dark:text-green-400 mb-1">
-                            Correct!
+                            {t('correctTitle')}
                           </h4>
                           <p className="text-sm text-green-600 dark:text-green-300">
-                            Excellent work! You earned {potentialPoints} points.
+                            {t('correctMessage', { points: currentScore })}
                           </p>
                         </div>
                       </>
@@ -276,11 +286,10 @@ export function InteractiveSolver({
                         <XCircle className="size-5 text-red-500 mt-0.5 shrink-0" />
                         <div className="flex-1">
                           <h4 className="font-semibold text-red-700 dark:text-red-400 mb-1">
-                            Not quite right
+                            {t('incorrectTitle')}
                           </h4>
                           <p className="text-sm text-red-600 dark:text-red-300">
-                            Review your work and try again. Consider requesting a hint if you're
-                            stuck.
+                            {t('incorrectMessage')}
                           </p>
                         </div>
                       </>
@@ -299,19 +308,24 @@ export function InteractiveSolver({
               <div className="mt-4 flex gap-2">
                 <Button
                   onClick={() => onSubmitAnswer?.(answer)}
-                  disabled={!answer.trim() || (answerChecked && isCorrect)}
+                  disabled={!answer.trim() || (answerChecked && isCorrect) || isSubmitting}
+                  aria-busy={isSubmitting}
                   className="flex-1 sm:flex-none"
-                  aria-label="Check answer"
+                  aria-label={t('checkAnswerAria')}
                 >
                   <CheckCircle2 className="size-4 mr-2" />
-                  Check Answer
+                  {isSubmitting ? t('checking') : t('checkAnswer')}
                   <kbd className="ml-2 hidden sm:inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium">
                     <span className="text-xs">Ctrl+↵</span>
                   </kbd>
                 </Button>
                 {answer.trim() && !answerChecked && (
-                  <Button variant="outline" onClick={() => setAnswer('')} aria-label="Clear answer">
-                    Clear
+                  <Button
+                    variant="outline"
+                    onClick={() => setAnswer('')}
+                    aria-label={t('clearAria')}
+                  >
+                    {t('clear')}
                   </Button>
                 )}
               </div>
@@ -324,7 +338,7 @@ export function InteractiveSolver({
               <div className="flex items-center justify-between">
                 <CardTitle className="flex items-center gap-2">
                   <BookOpen className="size-5 text-primary" />
-                  Solution Steps
+                  {t('solutionSteps')}
                 </CardTitle>
                 <div className="flex gap-2">
                   <Button
@@ -333,17 +347,19 @@ export function InteractiveSolver({
                     onClick={() =>
                       setRevealState((prev) => (prev === 'hidden' ? 'full' : 'hidden'))
                     }
-                    aria-label={revealState === 'hidden' ? 'Show solution' : 'Hide solution'}
+                    aria-label={
+                      revealState === 'hidden' ? t('showSolutionAria') : t('hideSolutionAria')
+                    }
                   >
                     {revealState === 'hidden' ? (
                       <>
                         <Eye className="size-4 mr-2" />
-                        Show Solution
+                        {t('showSolution')}
                       </>
                     ) : (
                       <>
                         <EyeOff className="size-4 mr-2" />
-                        Hide Solution
+                        {t('hideSolution')}
                       </>
                     )}
                   </Button>
@@ -353,7 +369,7 @@ export function InteractiveSolver({
                 problem.solution.alternativeSolutions.length > 0 && (
                   <div className="flex gap-2 mt-3">
                     {[
-                      'Primary Method',
+                      t('primaryMethod'),
                       ...problem.solution.alternativeSolutions.map((s) => s.method),
                     ].map((method, index) => (
                       <Button
@@ -379,8 +395,8 @@ export function InteractiveSolver({
                     className="text-center py-12 text-muted-foreground"
                   >
                     <EyeOff className="size-12 mx-auto mb-4 opacity-50" />
-                    <p>Click "Show Solution" to reveal the step-by-step solution.</p>
-                    <p className="text-sm mt-2">Try solving it yourself first!</p>
+                    <p>{t('showSolutionPrompt')}</p>
+                    <p className="text-sm mt-2">{t('tryFirst')}</p>
                   </m.div>
                 ) : (
                   <m.div
@@ -405,7 +421,7 @@ export function InteractiveSolver({
                         <CardHeader>
                           <CardTitle className="text-base flex items-center gap-2">
                             <Lightbulb className="size-4 text-primary" />
-                            Key Insights
+                            {t('keyInsights')}
                           </CardTitle>
                         </CardHeader>
                         <CardContent>
@@ -434,14 +450,14 @@ export function InteractiveSolver({
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-lg">
                 <Lightbulb className="size-5 text-yellow-500" />
-                Hints
+                {t('hints')}
                 {revealedHints.length > 0 && (
                   <Badge variant="outline" className="ml-auto">
                     {revealedHints.length} / {problem.hints.length}
                   </Badge>
                 )}
               </CardTitle>
-              <CardDescription>Hints reduce your potential score. Use them wisely!</CardDescription>
+              <CardDescription>{t('hintsDescription')}</CardDescription>
             </CardHeader>
             <CardContent>
               <ScrollArea className="max-h-[400px]">
@@ -454,16 +470,15 @@ export function InteractiveSolver({
                       isRevealed={revealedHints.includes(index)}
                       onReveal={() => onRequestHint?.(index)}
                       disabled={
-                        !revealedHints.includes(index) &&
-                        index > 0 &&
-                        !revealedHints.includes(index - 1)
+                        hintPending ||
+                        (!revealedHints.includes(index) &&
+                          index > 0 &&
+                          !revealedHints.includes(index - 1))
                       }
                     />
                   ))}
                   {problem.hints.length === 0 && (
-                    <p className="text-sm text-muted-foreground text-center py-4">
-                      No hints available for this problem.
-                    </p>
+                    <p className="text-sm text-muted-foreground text-center py-4">{t('noHints')}</p>
                   )}
                 </div>
               </ScrollArea>
@@ -473,7 +488,7 @@ export function InteractiveSolver({
           {/* Navigation */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg">Navigation</CardTitle>
+              <CardTitle className="text-lg">{t('navigation')}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
               <Button
@@ -483,7 +498,7 @@ export function InteractiveSolver({
                 disabled={!onPreviousProblem}
               >
                 <ChevronLeft className="size-4 mr-2" />
-                Previous Problem
+                {t('previousProblem')}
               </Button>
               <Button
                 variant="outline"
@@ -491,7 +506,7 @@ export function InteractiveSolver({
                 onClick={onNextProblem}
                 disabled={!onNextProblem}
               >
-                Next Problem
+                {t('nextProblem')}
                 <ChevronRight className="size-4 ml-2" />
               </Button>
             </CardContent>
@@ -501,7 +516,7 @@ export function InteractiveSolver({
           {problem.related.length > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle className="text-lg">Related Problems</CardTitle>
+                <CardTitle className="text-lg">{t('relatedProblems')}</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="space-y-2">
@@ -512,10 +527,10 @@ export function InteractiveSolver({
                       className="w-full justify-start text-sm"
                       asChild
                     >
-                      <a href={`/problems/${relatedId}`}>
+                      <Link href={`/problems/${relatedId}`}>
                         <ArrowRight className="size-3 mr-2" />
-                        Problem {relatedId}
-                      </a>
+                        {t('relatedProblem', { id: relatedId })}
+                      </Link>
                     </Button>
                   ))}
                 </div>
@@ -616,14 +631,16 @@ interface HintCardProps {
 }
 
 function HintCard({ hint, index, isRevealed, onReveal, disabled }: HintCardProps) {
+  const t = useTranslations('problems.solver');
+
   return (
     <Card className={cn(isRevealed ? 'bg-yellow-500/5 border-yellow-500/30' : '')}>
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <CardTitle className="text-sm flex items-center gap-2">
-            Hint {index + 1}
+            {t('hintNumber', { number: index + 1 })}
             <Badge variant="outline" className="text-xs">
-              -{hint.cost} pts
+              {t('hintCost', { cost: hint.cost })}
             </Badge>
           </CardTitle>
           <Badge variant="outline" className="text-xs capitalize">
@@ -643,28 +660,13 @@ function HintCard({ hint, index, isRevealed, onReveal, disabled }: HintCardProps
             onClick={onReveal}
             disabled={disabled}
             className="w-full"
-            aria-label={`Reveal hint ${index + 1}`}
+            aria-label={t('revealHintAria', { number: index + 1 })}
           >
             <Eye className="size-3 mr-2" />
-            Reveal Hint
+            {t('revealHint')}
           </Button>
         )}
       </CardContent>
     </Card>
   );
-}
-
-/**
- * Helper functions
- */
-function getDifficultyVariant(
-  difficulty: number,
-): 'beginner' | 'intermediate' | 'advanced' | 'expert' | 'research' {
-  const variants = ['beginner', 'intermediate', 'advanced', 'expert', 'research'] as const;
-  return variants[difficulty - 1] || 'intermediate';
-}
-
-function getDifficultyLabel(difficulty: number): string {
-  const labels = ['Beginner', 'Intermediate', 'Advanced', 'Expert', 'Research'];
-  return labels[difficulty - 1] || 'Intermediate';
 }

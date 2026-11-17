@@ -5,12 +5,10 @@
 
 import { derivative, evaluate } from 'mathjs';
 import { describe, expect, it } from 'vitest';
-import {
-  differentiateMathExpression,
-  expressionContainsVariable,
-} from '../handlers/differentiate.js';
+import { differentiateMathExpression } from '../handlers/differentiate.js';
 import { computeArcLength, integrateMathExpression } from '../handlers/integrate.js';
-import { solveMathExpression, verifySolution } from '../handlers/solve.js';
+import { solveMathExpression } from '../handlers/solve.js';
+import { MAX_NODES, parse, parseUntrusted, UNSUPPORTED_EXPRESSION_MESSAGE } from '../math.js';
 
 /**
  * Asserts that `antiderivative` is an antiderivative of `integrand` in `x`:
@@ -67,11 +65,6 @@ describe('Solve Handler', () => {
 
     expect(result.success).toBe(false);
     expect(result.error?.code).toBe('INVALID_EQUATION');
-  });
-
-  it('should verify solutions correctly', () => {
-    expect(verifySolution('2*x + 5 = 13', 'x', 4)).toBe(true);
-    expect(verifySolution('2*x + 5 = 13', 'x', 5)).toBe(false);
   });
 
   it('does not report the poles of tan(x) as roots', async () => {
@@ -175,12 +168,6 @@ describe('Differentiate Handler', () => {
     });
 
     expect(result.success).toBe(false);
-  });
-
-  it('should detect variable presence', () => {
-    expect(expressionContainsVariable('x^2 + 3*x', 'x')).toBe(true);
-    expect(expressionContainsVariable('5 + 2', 'x')).toBe(false);
-    expect(expressionContainsVariable('y^2', 'x')).toBe(false);
   });
 });
 
@@ -326,5 +313,258 @@ describe('Integrate Handler', () => {
 
     expect(result.success).toBe(true);
     expect(result.data?.numericValue).toBeCloseTo(10, 4);
+  });
+});
+
+describe('Untrusted input (one hardened mathjs instance)', () => {
+  const attacks = [
+    'import({pi: 4}, {override: true})',
+    'createUnit("u")',
+    'ones(20000, 20000)',
+    'sum(1:1e9)',
+    'evaluate("2+2")',
+    'f(t) = t^2',
+    'a = 3',
+    'x; x',
+    '[1, 2, 3]',
+    'y * x',
+  ];
+
+  it.each(attacks)('solve rejects %s with PARSE_ERROR before evaluating it', async (attack) => {
+    // A side containing "=" splits differently; put the attack on the left.
+    const result = await solveFor(attack.includes('=') ? attack : `${attack} = x`);
+    expect(result.success).toBe(false);
+    if (!attack.includes('=')) expect(result.error?.code).toBe('PARSE_ERROR');
+  });
+
+  it.each(attacks)('differentiate rejects %s with PARSE_ERROR', async (attack) => {
+    const result = await differentiateMathExpression({
+      expression: attack,
+      variable: 'x',
+      order: 1,
+      simplify: true,
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.code).toBe('PARSE_ERROR');
+  });
+
+  it.each(attacks)('integrate rejects %s with PARSE_ERROR', async (attack) => {
+    const result = await integrateMathExpression({
+      expression: attack,
+      variable: 'x',
+      lowerBound: 0,
+      upperBound: 1,
+      simplify: true,
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.code).toBe('PARSE_ERROR');
+  });
+
+  it('rejects ones(20000,20000) = x with the fixed message, before any allocation', async () => {
+    const result = await solveFor('ones(20000,20000) = x');
+    expect(result.success).toBe(false);
+    expect(result.error?.code).toBe('PARSE_ERROR');
+    expect(result.error?.message).toBe(UNSUPPORTED_EXPRESSION_MESSAGE);
+  });
+
+  it('keeps pi intact for later requests after attempts to redefine it', async () => {
+    await solveFor('pi = x');
+    await solveFor('import({pi: 4}, {override: true}) + x = 1');
+    await differentiateMathExpression({
+      expression: 'import({pi: 4}, {override: true})',
+      variable: 'x',
+      order: 1,
+      simplify: true,
+    });
+    await integrateMathExpression({
+      expression: 'import({pi: 4}, {override: true})',
+      variable: 'x',
+      lowerBound: 0,
+      upperBound: 1,
+      simplify: true,
+    });
+    const result = await integrateMathExpression({
+      expression: 'pi',
+      variable: 'x',
+      lowerBound: 0,
+      upperBound: 1,
+      simplify: true,
+    });
+    expect(result.success).toBe(true);
+    // The integral of the constant pi over [0, 1] is pi.
+    expect(result.data?.numericValue).toBeCloseTo(Math.PI, 10);
+  });
+
+  it('disables mutating, evaluating and allocating functions on the instance itself', () => {
+    // Defence below the allow-list: even a compiled tree cannot reach them.
+    for (const source of ['createUnit("zz")', 'evaluate("1")', 'ones(3, 3)', '1:5', 'import({})']) {
+      expect(() => parse(source).compile().evaluate({})).toThrow(/is disabled/);
+    }
+    expect(parse('pi').compile().evaluate({})).toBe(Math.PI);
+  });
+
+  it('accepts elementary functions, constants and the request variable', () => {
+    for (const expression of ['sin(x)^2 + log(x, 2) - sqrt(abs(x))', 'e^(i*pi) + PI*E', '2x + 3']) {
+      expect(parseUntrusted(expression, 'x').ok).toBe(true);
+    }
+    expect(parseUntrusted('t^2', 't').ok).toBe(true);
+    expect(parseUntrusted('t^2', 'x').ok).toBe(false);
+  });
+
+  it('rejects trees larger than MAX_NODES', () => {
+    const large = Array.from({ length: MAX_NODES }, () => 'x').join(' + ');
+    const outcome = parseUntrusted(large, 'x');
+    expect(outcome.ok).toBe(false);
+    expect(outcome.ok ? '' : outcome.message).toBe(UNSUPPORTED_EXPRESSION_MESSAGE);
+  });
+
+  it('keeps the parser message for a syntax error in the user text', () => {
+    const outcome = parseUntrusted('2 +* x', 'x');
+    expect(outcome.ok).toBe(false);
+    expect(outcome.ok ? '' : outcome.message).toMatch(/^Failed to parse expression: /);
+  });
+});
+
+describe('Error messages do not leak internals', () => {
+  it('reports a differentiation failure with a fixed message', async () => {
+    // mathjs itself throws: Cannot process function "sign" in derivative ...
+    const result = await differentiateMathExpression({
+      expression: 'sign(x)',
+      variable: 'x',
+      order: 1,
+      simplify: true,
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.code).toBe('DIFFERENTIATION_ERROR');
+    expect(result.error?.message).not.toMatch(/Cannot process|derivative:/);
+    expect(result.error?.details).toBeUndefined();
+  });
+
+  it('reports an arc length whose derivative mathjs cannot form with a fixed message', async () => {
+    const result = await computeArcLength('sign(x)', 'x', 0, 1);
+    expect(result.success).toBe(false);
+    expect(result.error?.code).toBe('ARC_LENGTH_ERROR');
+    expect(result.error?.message).not.toMatch(/Cannot process/);
+  });
+
+  it('reports quadrature failures with fixed wording and no evaluation details', async () => {
+    const result = await integrateMathExpression({
+      expression: 'sqrt(x)',
+      variable: 'x',
+      lowerBound: -1,
+      upperBound: 1,
+      simplify: true,
+    });
+    expect(result.error?.code).toBe('NON_REAL_OR_SINGULAR');
+    expect(result.error?.message).toBe(
+      'The integrand is not a finite real number everywhere on the interval',
+    );
+  });
+});
+
+describe('Solve tolerances follow the scale of the equation', () => {
+  it.each(['1e-9*x = 0', 'x/1e9 = 0'])('solves %s as a linear equation with root 0', async (eq) => {
+    const result = await solveFor(eq, 12);
+    expect(result.success).toBe(true);
+    expect(result.data?.solutionType).not.toBe('identity');
+    expect(result.data?.solutions).toEqual([0]);
+  });
+
+  it('reports 0.1*x + 0.2*x = 0.3*x as an identity despite rounding', async () => {
+    const result = await solveFor('0.1*x + 0.2*x = 0.3*x');
+    expect(result.success).toBe(true);
+    expect(result.data?.solutionType).toBe('identity');
+  });
+
+  it('finds no solution for x = x + 1e-9 (a non-zero constant difference)', async () => {
+    const result = await solveFor('x = x + 1e-9', 12);
+    expect(result.success).toBe(false);
+  });
+
+  it('does not report the tiny values of (x-0.3)^2*exp(x) for negative x as roots', async () => {
+    const result = await solveFor('(x-0.3)^2*exp(x) = 0', 6);
+    expect(result.success).toBe(true);
+    expect(result.data?.solutions).toEqual([0.3]);
+  });
+
+  it('finds no root for exp(-x^2) = 0, which only underflows far from 0', async () => {
+    const result = await solveFor('exp(-x^2) = 0', 6);
+    expect(result.success).toBe(false);
+  });
+
+  it('finds only x = 0 for x*exp(-x^2) = 0, despite its underflowing tails', async () => {
+    const result = await solveFor('x*exp(-x^2) = 0', 6);
+    expect(result.success).toBe(true);
+    expect(result.data?.solutions).toEqual([0]);
+  });
+
+  it('finds the sign-change root of 1e-15*exp(x)*(x-0.3) = 0 whatever the scale', async () => {
+    const result = await solveFor('1e-15*exp(x)*(x-0.3) = 0', 6);
+    expect(result.success).toBe(true);
+    expect(result.data?.solutions).toEqual([0.3]);
+  });
+
+  it('finds the same roots for 1e-12*sin(x) = 0 as for sin(x) = 0', async () => {
+    const scaled = await solveFor('1e-12*sin(x) = 0');
+    const plain = await solveFor('sin(x) = 0');
+    expect(plain.success).toBe(true);
+    // k*pi on [-100, 100]: k = -31..31
+    expect(plain.data?.solutions).toHaveLength(63);
+    expect(scaled.success).toBe(true);
+    expect(scaled.data?.solutions).toEqual(plain.data?.solutions);
+  });
+
+  it('finds all 201 integer roots of sin(pi*x) = 0 on [-100, 100]', async () => {
+    const result = await solveFor('sin(pi*x) = 0');
+    expect(result.success).toBe(true);
+    const roots = result.data?.solutions as number[];
+    expect(roots).toHaveLength(201);
+    expect(roots).toContain(-100);
+    expect(roots).toContain(100);
+  });
+
+  // A grid root at the edge of the domain or of the interval has one finite neighbour
+  it.each([
+    ['sqrt(x) = 0', [0]],
+    ['x*sqrt(x) = 0', [0]],
+    ['acos(x) = 0', [1]],
+    ['sqrt(1 - x^2) = 0', [-1, 1]],
+    ['exp(x)*(x-100) = 0', [100]],
+  ])('finds the root of %s with only one finite neighbour', async (eq, expected) => {
+    const result = await solveFor(eq, 6);
+    expect(result.success).toBe(true);
+    expect(result.data?.solutions).toEqual(expected);
+  });
+
+  // Smooth enough on the samples 0..10 to pass as a degree-9 polynomial there
+  it.each([
+    ['sin(pi*x/200) = 0', [0]],
+    ['2^(x/200) = 1', [0]],
+    ['pow(2, x/200) = 1', [0]],
+  ])('solves %s by the numeric scan, not as a polynomial', async (eq, expected) => {
+    const result = await solveFor(eq, 6);
+    expect(result.success).toBe(true);
+    expect(result.data?.solutionType).toBe('numeric');
+    expect(result.data?.searchInterval).toEqual({ lower: -100, upper: 100 });
+    expect(result.data?.solutions).toEqual(expected);
+  });
+
+  it.each([
+    ['pow(x, 2) + 1 = 0', 'x^2 + 1 = 0'],
+    ['pow(x, 3) + 8 = 0', 'x^3 + 8 = 0'],
+  ])('solves %s like %s', async (p, c) => {
+    const viaPow = await solveFor(p, 6);
+    const viaCaret = await solveFor(c, 6);
+    expect(viaPow.success).toBe(true);
+    expect(viaPow.data).toEqual({ ...viaCaret.data, expression: p });
+  });
+
+  it('finds all 201 touching roots of sin(pi*x)^2 = 0, including the interval ends', async () => {
+    const result = await solveFor('sin(pi*x)^2 = 0');
+    expect(result.success).toBe(true);
+    const roots = result.data?.solutions as number[];
+    expect(roots).toHaveLength(201);
+    expect(roots).toContain(-100);
+    expect(roots).toContain(100);
   });
 });

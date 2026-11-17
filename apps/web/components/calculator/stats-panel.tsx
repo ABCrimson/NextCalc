@@ -1,8 +1,9 @@
 'use client';
 
 import { AlertCircle, BarChart3, Check, Copy, Sparkles, TrendingUp, X } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import type { MouseEvent, ReactNode } from 'react';
-import { useEffect, useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -48,13 +49,19 @@ interface DescriptiveStats {
   count: number;
 }
 
+interface Coefficient {
+  /** Translated through the stats catalogue when 'slope' or 'intercept'; shown verbatim otherwise. */
+  name: string;
+  value: string;
+}
+
 /**
  * Regression analysis result with quality indicator
  */
 interface RegressionResult {
   type: 'linear' | 'polynomial' | 'exponential';
   equation: string;
-  coefficients: string[];
+  coefficients: Coefficient[];
   r2: number;
   quality: RegressionQuality;
   correlation?: number;
@@ -106,12 +113,11 @@ function parseNumbers(input: string): ParsedNumbers {
 }
 
 /**
- * Describe rejected tokens for an error message.
+ * Summarise rejected tokens (count and the first three) for an error message.
  */
-function describeRejected(rejected: string[]): string {
+function summariseRejected(rejected: string[]): { count: number; shown: string } {
   const shown = rejected.slice(0, 3).join(', ');
-  const more = rejected.length > 3 ? ', \u2026' : '';
-  return `${rejected.length} value${rejected.length === 1 ? '' : 's'} could not be read as numbers (${shown}${more})`;
+  return { count: rejected.length, shown: rejected.length > 3 ? `${shown}, \u2026` : shown };
 }
 
 /**
@@ -147,8 +153,7 @@ async function copyToClipboard(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;
-  } catch (err) {
-    console.error('Failed to copy:', err);
+  } catch {
     return false;
   }
 }
@@ -167,6 +172,7 @@ interface StatCardProps {
 }
 
 function StatCard({ label, value, accent, onCopy, copied }: StatCardProps) {
+  const t = useTranslations('stats');
   const accentBar = {
     primary: 'bg-[oklch(0.65_0.22_264)]',
     emerald: 'bg-[oklch(0.65_0.18_155)]',
@@ -211,7 +217,7 @@ function StatCard({ label, value, accent, onCopy, copied }: StatCardProps) {
             'hover:bg-primary/10',
           )}
           onClick={onCopy}
-          aria-label={`Copy ${label}`}
+          aria-label={t('copyStat', { label })}
         >
           {copied ? (
             <Check className="size-4 text-[oklch(0.65_0.18_155)]" aria-hidden="true" />
@@ -244,6 +250,7 @@ interface HoveredStat {
 }
 
 function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
+  const t = useTranslations('stats');
   const { min, max, q1, q2, q3, iqr } = stats;
   const [hoveredStat, setHoveredStat] = useState<HoveredStat | null>(null);
 
@@ -284,9 +291,15 @@ function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
         viewBox={`0 0 ${width} ${height}`}
         className="mx-auto max-w-full"
         role="img"
-        aria-label={`Box plot: min ${formatNumber(min)}, Q1 ${formatNumber(q1)}, median ${formatNumber(q2)}, Q3 ${formatNumber(q3)}, max ${formatNumber(max)}`}
+        aria-label={t('boxPlotLabel', {
+          min: formatNumber(min),
+          q1: formatNumber(q1),
+          median: formatNumber(q2),
+          q3: formatNumber(q3),
+          max: formatNumber(max),
+        })}
       >
-        <title>Box Plot Visualization</title>
+        <title>{t('boxPlotVisualization')}</title>
         <defs>
           <linearGradient id="boxFill" x1="0" y1="0" x2="1" y2="0">
             <stop offset="0%" stopColor={colorPrimary} stopOpacity="0.15" />
@@ -340,7 +353,7 @@ function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
           height={36}
           fill="transparent"
           className="cursor-pointer"
-          onMouseEnter={handleMouseEnter('IQR', iqr)}
+          onMouseEnter={handleMouseEnter(t('iqr'), iqr)}
           onMouseMove={handleMouseMove}
           onMouseLeave={handleMouseLeave}
         />
@@ -365,7 +378,7 @@ function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
           stroke="transparent"
           strokeWidth={hitTargetWidth}
           className="cursor-pointer"
-          onMouseEnter={handleMouseEnter('Median (Q2)', q2)}
+          onMouseEnter={handleMouseEnter(t('q2'), q2)}
           onMouseMove={handleMouseMove}
           onMouseLeave={handleMouseLeave}
         />
@@ -390,7 +403,7 @@ function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
           stroke="transparent"
           strokeWidth={hitTargetWidth}
           className="cursor-pointer"
-          onMouseEnter={handleMouseEnter('Min', min)}
+          onMouseEnter={handleMouseEnter(t('min'), min)}
           onMouseMove={handleMouseMove}
           onMouseLeave={handleMouseLeave}
         />
@@ -415,7 +428,7 @@ function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
           stroke="transparent"
           strokeWidth={hitTargetWidth}
           className="cursor-pointer"
-          onMouseEnter={handleMouseEnter('Max', max)}
+          onMouseEnter={handleMouseEnter(t('max'), max)}
           onMouseMove={handleMouseMove}
           onMouseLeave={handleMouseLeave}
         />
@@ -430,7 +443,7 @@ function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
           stroke="transparent"
           strokeWidth={hitTargetWidth}
           className="cursor-pointer"
-          onMouseEnter={handleMouseEnter('Q1 (25th percentile)', q1)}
+          onMouseEnter={handleMouseEnter(t('q1'), q1)}
           onMouseMove={handleMouseMove}
           onMouseLeave={handleMouseLeave}
         />
@@ -445,7 +458,7 @@ function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
           stroke="transparent"
           strokeWidth={hitTargetWidth}
           className="cursor-pointer"
-          onMouseEnter={handleMouseEnter('Q3 (75th percentile)', q3)}
+          onMouseEnter={handleMouseEnter(t('q3'), q3)}
           onMouseMove={handleMouseMove}
           onMouseLeave={handleMouseLeave}
         />
@@ -522,6 +535,13 @@ interface R2BadgeProps {
 }
 
 function R2Badge({ r2, quality }: R2BadgeProps) {
+  const t = useTranslations('stats');
+  const qualityText = {
+    excellent: t('qualityExcellent'),
+    good: t('qualityGood'),
+    moderate: t('qualityModerate'),
+    poor: t('qualityPoor'),
+  } satisfies Record<RegressionQuality, string>;
   /**
    * Each quality level maps to an OKLCH-derived inline style so the badge
    * respects the design system palette without leaking raw color utility classes.
@@ -543,8 +563,8 @@ function R2Badge({ r2, quality }: R2BadgeProps) {
       color: 'oklch(0.60 0.18 80)',
     },
     poor: {
-      background: 'oklch(0.60 0.20 25 / 0.12)',
-      border: 'oklch(0.60 0.20 25 / 0.35)',
+      background: 'color-mix(in oklch, var(--color-destructive) 12%, transparent)',
+      border: 'color-mix(in oklch, var(--color-destructive) 35%, transparent)',
       color: 'oklch(0.50 0.20 25)',
     },
   } satisfies Record<RegressionQuality, { background: string; border: string; color: string }>;
@@ -560,10 +580,10 @@ function R2Badge({ r2, quality }: R2BadgeProps) {
         color: style.color,
       }}
       role="status"
-      aria-label={`R-squared value ${formatNumber(r2)}, quality: ${quality}`}
+      aria-label={t('r2Label', { value: formatNumber(r2), quality: qualityText[quality] })}
     >
       <span>R&sup2; = {formatNumber(r2)}</span>
-      <span className="capitalize opacity-80">({quality})</span>
+      <span className="capitalize opacity-80">({qualityText[quality]})</span>
     </div>
   );
 }
@@ -625,6 +645,15 @@ function GlassPanel({ children, className, accent = 'primary' }: GlassPanelProps
 }
 
 /**
+ * An error derived from the committed data, kept as data so it is translated at render time.
+ */
+type DerivedError =
+  | { kind: 'seriesLengthMismatch' }
+  | { kind: 'noRegression' }
+  | { kind: 'regression'; details: string }
+  | { kind: 'prediction'; details: string };
+
+/**
  * Main Statistics Panel Component
  */
 export function StatsPanel() {
@@ -648,7 +677,10 @@ export function StatsPanel() {
   const [predictionX, setPredictionX] = useState<number | null>(null);
 
   // UI state
+  const t = useTranslations('stats');
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const copyTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const [copiedStats, setCopiedStats] = useState<Set<string>>(new Set());
   const [useSampleStats, setUseSampleStats] = useState(true);
 
@@ -661,23 +693,22 @@ export function StatsPanel() {
   useEffect(() => {
     import('@nextcalc/math-engine/stats')
       .then((module) => setStatsModule(module))
-      .catch((err) => {
-        console.error('Failed to load stats module:', err);
-        setError('Failed to load statistics module');
+      .catch(() => {
+        setLoadFailed(true);
       });
   }, []);
 
   /**
    * Calculate descriptive statistics
    */
-  const descriptiveStats = useMemo<DescriptiveStats | null>(() => {
-    if (!statsModule || data.length === 0) return null;
+  const descriptiveOutcome = useMemo<{ stats: DescriptiveStats | null; failed: boolean }>(() => {
+    if (!statsModule || data.length === 0) return { stats: null, failed: false };
 
     try {
       const rangeResult = statsModule.range(data);
       const quartilesResult = statsModule.quartiles(data);
 
-      return {
+      const stats: DescriptiveStats = {
         mean: statsModule.mean(data),
         median: statsModule.median(data),
         mode: statsModule.mode(data),
@@ -692,38 +723,39 @@ export function StatsPanel() {
         iqr: quartilesResult.iqr,
         count: data.length,
       };
-    } catch (err) {
-      console.error('Statistics calculation error:', err);
-      return null;
+      return { stats, failed: false };
+    } catch {
+      return { stats: null, failed: true };
     }
   }, [statsModule, data, useSampleStats]);
+  const descriptiveStats = descriptiveOutcome.stats;
 
   /**
    * Calculate regression analysis
    */
   const regressionOutcome = useMemo<{
     result: RegressionResult | null;
-    error: string | null;
+    error: DerivedError | null;
   }>(() => {
     if (!statsModule || xData.length === 0 || yData.length === 0) {
       return { result: null, error: null };
     }
 
     if (xData.length !== yData.length) {
-      return { result: null, error: 'X and Y data must have the same length' };
+      return { result: null, error: { kind: 'seriesLengthMismatch' } };
     }
 
     try {
       let equation = '';
-      let coeffs: string[] = [];
+      let coeffs: Coefficient[] = [];
       let r2 = 0;
 
       if (regressionType === 'linear') {
         const linear = statsModule.linearRegression(xData, yData);
         equation = `y = ${formatNumber(linear.slope)}x + ${formatNumber(linear.intercept)}`;
         coeffs = [
-          `Slope: ${formatNumber(linear.slope)}`,
-          `Intercept: ${formatNumber(linear.intercept)}`,
+          { name: 'slope', value: formatNumber(linear.slope) },
+          { name: 'intercept', value: formatNumber(linear.intercept) },
         ];
         r2 = linear.r2;
       } else if (regressionType === 'polynomial') {
@@ -736,12 +768,18 @@ export function StatsPanel() {
           })
           .reverse();
         equation = `y = ${terms.join(' + ')}`;
-        coeffs = poly.coefficients.map((c: number, i: number) => `a${i}: ${formatNumber(c)}`);
+        coeffs = poly.coefficients.map((c: number, i: number) => ({
+          name: `a${i}`,
+          value: formatNumber(c),
+        }));
         r2 = poly.r2;
       } else if (regressionType === 'exponential') {
         const exp = statsModule.exponentialRegression(xData, yData);
         equation = `y = ${formatNumber(exp.a)} * e^(${formatNumber(exp.b)}x)`;
-        coeffs = [`a: ${formatNumber(exp.a)}`, `b: ${formatNumber(exp.b)}`];
+        coeffs = [
+          { name: 'a', value: formatNumber(exp.a) },
+          { name: 'b', value: formatNumber(exp.b) },
+        ];
         r2 = exp.r2;
       }
 
@@ -761,7 +799,7 @@ export function StatsPanel() {
     } catch (err) {
       return {
         result: null,
-        error: `Regression error: ${err instanceof Error ? err.message : String(err)}`,
+        error: { kind: 'regression', details: err instanceof Error ? err.message : String(err) },
       };
     }
   }, [statsModule, xData, yData, regressionType, polynomialDegree]);
@@ -771,7 +809,7 @@ export function StatsPanel() {
    * Prediction for the committed X value, derived from the current regression so
    * that changing the type, degree or data never leaves a stale value on screen.
    */
-  const predictionOutcome = useMemo<{ value: number | null; error: string | null }>(() => {
+  const predictionOutcome = useMemo<{ value: number | null; error: DerivedError | null }>(() => {
     if (!statsModule || !regressionResult || predictionX === null) {
       return { value: null, error: null };
     }
@@ -787,7 +825,7 @@ export function StatsPanel() {
       }
 
       if (!regression) {
-        return { value: null, error: 'Unable to compute a regression for this prediction' };
+        return { value: null, error: { kind: 'noRegression' } };
       }
       const predicted = statsModule.predict(regression, predictionX);
       return {
@@ -797,14 +835,40 @@ export function StatsPanel() {
     } catch (err) {
       return {
         value: null,
-        error: `Prediction error: ${err instanceof Error ? err.message : String(err)}`,
+        error: { kind: 'prediction', details: err instanceof Error ? err.message : String(err) },
       };
     }
   }, [statsModule, regressionResult, predictionX, regressionType, xData, yData, polynomialDegree]);
   const predictionResult = predictionOutcome.value;
 
+  function describeDerivedError(derived: DerivedError): string {
+    switch (derived.kind) {
+      case 'seriesLengthMismatch':
+        return t('seriesLengthMismatch');
+      case 'noRegression':
+        return t('noRegression');
+      case 'regression':
+        return t('regressionError', { details: derived.details });
+      case 'prediction':
+        return t('predictionError', { details: derived.details });
+    }
+  }
+
   // Errors raised by user actions take precedence over errors derived from the data.
-  const displayedError = error ?? regressionOutcome.error ?? predictionOutcome.error;
+  const derivedError = regressionOutcome.error ?? predictionOutcome.error;
+  const displayedError =
+    error ??
+    (descriptiveOutcome.failed ? t('calculationFailed') : null) ??
+    (derivedError ? describeDerivedError(derivedError) : null);
+
+  // Clear every pending copy-feedback timer when the panel unmounts.
+  useEffect(() => {
+    const timers = copyTimers.current;
+    return () => {
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
 
   /**
    * Handle data input processing
@@ -814,13 +878,13 @@ export function StatsPanel() {
       setError(null);
       const { values, rejected } = parseNumbers(dataInput);
       if (rejected.length > 0) {
-        setError(`Invalid data: ${describeRejected(rejected)}`);
+        setError(t('invalidData', { details: t('rejectedValues', summariseRejected(rejected)) }));
         return;
       }
 
       const validated = validateDataset(values);
       if (!validated) {
-        setError('Invalid data: Please enter valid numbers');
+        setError(t('invalidNumbers'));
         return;
       }
 
@@ -839,19 +903,17 @@ export function StatsPanel() {
 
       const rejected = [...rejectedX, ...rejectedY];
       if (rejected.length > 0) {
-        setError(`Invalid data: ${describeRejected(rejected)}`);
+        setError(t('invalidData', { details: t('rejectedValues', summariseRejected(rejected)) }));
         return;
       }
 
       if (parsedX.length === 0 || parsedY.length === 0) {
-        setError('Please enter valid X and Y data');
+        setError(t('enterXY'));
         return;
       }
 
       if (parsedX.length !== parsedY.length) {
-        setError(
-          `Data length mismatch: X has ${parsedX.length} values, Y has ${parsedY.length} values`,
-        );
+        setError(t('lengthMismatch', { x: parsedX.length, y: parsedY.length }));
         return;
       }
 
@@ -859,7 +921,7 @@ export function StatsPanel() {
       const validatedY = validateDataset(parsedY);
 
       if (!validatedX || !validatedY) {
-        setError('Invalid data: Please enter valid numbers');
+        setError(t('invalidNumbers'));
         return;
       }
 
@@ -876,7 +938,7 @@ export function StatsPanel() {
 
     const xValue = Number(predictionInput.trim());
     if (predictionInput.trim() === '' || !Number.isFinite(xValue)) {
-      setError('Invalid prediction input');
+      setError(t('invalidPrediction'));
       return;
     }
 
@@ -906,16 +968,24 @@ export function StatsPanel() {
    */
   const handleCopyStat = async (label: string, value: string) => {
     const success = await copyToClipboard(value);
-    if (success) {
-      setCopiedStats((prev) => new Set(prev).add(label));
+    if (!success) {
+      setError(t('copyFailed'));
+      return;
+    }
+    setCopiedStats((prev) => new Set(prev).add(label));
+    const pending = copyTimers.current.get(label);
+    if (pending !== undefined) clearTimeout(pending);
+    copyTimers.current.set(
+      label,
       setTimeout(() => {
+        copyTimers.current.delete(label);
         setCopiedStats((prev) => {
           const next = new Set(prev);
           next.delete(label);
           return next;
         });
-      }, 2000);
-    }
+      }, 2000),
+    );
   };
 
   /**
@@ -942,7 +1012,7 @@ Q3: ${formatNumber(descriptiveStats.q3)}
 IQR: ${formatNumber(descriptiveStats.iqr)}
     `.trim();
 
-    await copyToClipboard(text);
+    if (!(await copyToClipboard(text))) setError(t('copyFailed'));
   };
 
   /**
@@ -968,13 +1038,20 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
     return (
       <Card className="w-full max-w-4xl bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border-border shadow-[0_8px_32px_0_oklch(0_0_0_/_0.10)]">
         <CardContent className="p-8">
-          <div className="flex flex-col items-center justify-center gap-3 text-muted-foreground py-8">
-            <div
-              className="size-8 rounded-full border-2 border-primary border-t-transparent animate-spin"
-              aria-hidden="true"
-            />
-            <span className="text-sm font-medium">Loading statistics module&hellip;</span>
-          </div>
+          {loadFailed ? (
+            <Alert variant="destructive" live="assertive" className="flex items-start gap-2">
+              <AlertCircle className="size-5 mt-0.5 shrink-0 text-destructive" aria-hidden="true" />
+              <div className="flex-1 text-destructive text-sm">{t('moduleLoadFailed')}</div>
+            </Alert>
+          ) : (
+            <div className="flex flex-col items-center justify-center gap-3 text-muted-foreground py-8">
+              <div
+                className="size-8 rounded-full border-2 border-primary border-t-transparent animate-spin"
+                aria-hidden="true"
+              />
+              <span className="text-sm font-medium">{t('loading')}</span>
+            </div>
+          )}
         </CardContent>
       </Card>
     );
@@ -1011,11 +1088,9 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
             <BarChart3 className="size-6" style={{ color: 'oklch(0.65 0.22 264)' }} />
           </div>
           <div>
-            <CardTitle className="text-xl font-bold text-foreground">
-              Statistical Analysis
-            </CardTitle>
+            <CardTitle className="text-xl font-bold text-foreground">{t('title')}</CardTitle>
             <CardDescription className="text-muted-foreground text-sm">
-              Descriptive statistics and regression analysis for your data
+              {t('panelDescription')}
             </CardDescription>
           </div>
         </div>
@@ -1026,6 +1101,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
         {displayedError && (
           <Alert
             variant="destructive"
+            live="assertive"
             className="flex items-start gap-2 border-destructive/40 bg-destructive/8"
           >
             <AlertCircle className="size-5 mt-0.5 shrink-0 text-destructive" aria-hidden="true" />
@@ -1036,7 +1112,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
                 size="icon"
                 className="size-6 shrink-0 hover:bg-destructive/15 text-destructive"
                 onClick={() => setError(null)}
-                aria-label="Dismiss error"
+                aria-label={t('dismissError')}
               >
                 <X className="size-4" aria-hidden="true" />
               </Button>
@@ -1048,7 +1124,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
         <section aria-labelledby="data-input-heading" className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 id="data-input-heading" className="text-base font-semibold text-foreground">
-              Input Data
+              {t('dataInput')}
             </h2>
             {data.length > 0 && (
               <span
@@ -1059,20 +1135,20 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
                   border: '1px solid oklch(0.65 0.22 264 / 0.25)',
                 }}
               >
-                {data.length} values
+                {t('valuesCount', { count: data.length })}
               </span>
             )}
           </div>
 
           <Tabs value={inputMode} onValueChange={(v) => setInputMode(v as 'manual' | 'paste')}>
             <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="manual">Manual Entry</TabsTrigger>
-              <TabsTrigger value="paste">Paste Data</TabsTrigger>
+              <TabsTrigger value="manual">{t('tabManual')}</TabsTrigger>
+              <TabsTrigger value="paste">{t('tabPaste')}</TabsTrigger>
             </TabsList>
 
             <TabsContent value="manual" className="space-y-2 mt-3">
               <Input
-                placeholder="Enter comma or space-separated values: 1, 2, 3, 4, 5"
+                placeholder={t('manualPlaceholder')}
                 value={dataInput}
                 onChange={(e) => setDataInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -1080,17 +1156,17 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
                     handleProcessData();
                   }
                 }}
-                aria-label="Manual data entry"
+                aria-label={t('manualAria')}
               />
             </TabsContent>
 
             <TabsContent value="paste" className="space-y-2 mt-3">
               <Textarea
-                placeholder="Paste data (one value per line, or separated by tabs, commas, semicolons)"
+                placeholder={t('pastePlaceholder')}
                 value={dataInput}
                 onChange={(e) => setDataInput(e.target.value)}
                 className="min-h-[120px] font-mono"
-                aria-label="Paste data entry"
+                aria-label={t('pasteAria')}
               />
             </TabsContent>
           </Tabs>
@@ -1101,7 +1177,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
               disabled={isPending || !dataInput.trim()}
               className="flex-1 sm:flex-none"
             >
-              {isPending ? 'Processing\u2026' : 'Calculate Statistics'}
+              {isPending ? t('processing') : t('calculateStatistics')}
             </Button>
 
             <Button
@@ -1111,7 +1187,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
               className="gap-1.5"
             >
               <Sparkles className="size-3.5" aria-hidden="true" />
-              Normal
+              {t('exampleNormal')}
             </Button>
 
             <Button
@@ -1121,12 +1197,12 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
               className="gap-1.5"
             >
               <Sparkles className="size-3.5" aria-hidden="true" />
-              Bimodal
+              {t('exampleBimodal')}
             </Button>
 
             {data.length > 0 && (
               <Button variant="outline" size="sm" onClick={handleClear} className="ml-auto">
-                Clear
+                {t('clear')}
               </Button>
             )}
           </div>
@@ -1139,7 +1215,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
 
             <div className="flex items-center justify-between pt-1">
               <h2 id="descriptive-stats-heading" className="text-lg font-semibold text-foreground">
-                Descriptive Statistics
+                {t('descriptive')}
               </h2>
               <label
                 htmlFor="sample-toggle"
@@ -1152,43 +1228,43 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
                   onChange={(e) => setUseSampleStats(e.target.checked)}
                   className="size-4 rounded border-input accent-primary"
                 />
-                Sample statistics
+                {t('sampleStatistics')}
               </label>
             </div>
 
             {/* Central tendency group */}
             <div>
               <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2 pl-1">
-                Central Tendency
+                {t('groupCentral')}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 <StatCard
-                  label="Count"
+                  label={t('count')}
                   value={descriptiveStats.count}
                   accent="primary"
                   onCopy={() => handleCopyStat('Count', descriptiveStats.count.toString())}
                   copied={copiedStats.has('Count')}
                 />
                 <StatCard
-                  label="Mean"
+                  label={t('mean')}
                   value={formatNumber(descriptiveStats.mean)}
                   accent="primary"
                   onCopy={() => handleCopyStat('Mean', formatNumber(descriptiveStats.mean))}
                   copied={copiedStats.has('Mean')}
                 />
                 <StatCard
-                  label="Median"
+                  label={t('median')}
                   value={formatNumber(descriptiveStats.median)}
                   accent="primary"
                   onCopy={() => handleCopyStat('Median', formatNumber(descriptiveStats.median))}
                   copied={copiedStats.has('Median')}
                 />
                 <StatCard
-                  label="Mode"
+                  label={t('mode')}
                   value={
                     descriptiveStats.mode.length > 0
                       ? descriptiveStats.mode.map(formatNumber).join(', ')
-                      : 'None'
+                      : t('modeNone')
                   }
                   accent="primary"
                   onCopy={() =>
@@ -1196,7 +1272,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
                       'Mode',
                       descriptiveStats.mode.length > 0
                         ? descriptiveStats.mode.map(formatNumber).join(', ')
-                        : 'None',
+                        : t('modeNone'),
                     )
                   }
                   copied={copiedStats.has('Mode')}
@@ -1207,25 +1283,25 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
             {/* Spread group */}
             <div>
               <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2 pl-1">
-                Spread &amp; Dispersion
+                {t('groupSpread')}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 <StatCard
-                  label={`Std Dev (${useSampleStats ? 'sample' : 'population'})`}
+                  label={t('stdDevKind', { kind: useSampleStats ? 'sample' : 'population' })}
                   value={formatNumber(descriptiveStats.stdDev)}
                   accent="violet"
                   onCopy={() => handleCopyStat('Std Dev', formatNumber(descriptiveStats.stdDev))}
                   copied={copiedStats.has('Std Dev')}
                 />
                 <StatCard
-                  label={`Variance (${useSampleStats ? 'sample' : 'population'})`}
+                  label={t('varianceKind', { kind: useSampleStats ? 'sample' : 'population' })}
                   value={formatNumber(descriptiveStats.variance)}
                   accent="violet"
                   onCopy={() => handleCopyStat('Variance', formatNumber(descriptiveStats.variance))}
                   copied={copiedStats.has('Variance')}
                 />
                 <StatCard
-                  label="Range"
+                  label={t('range')}
                   value={formatNumber(descriptiveStats.range)}
                   accent="violet"
                   onCopy={() => handleCopyStat('Range', formatNumber(descriptiveStats.range))}
@@ -1237,46 +1313,46 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
             {/* Quartiles group */}
             <div>
               <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2 pl-1">
-                Range &amp; Quartiles
+                {t('groupQuartiles')}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 <StatCard
-                  label="Minimum"
+                  label={t('min')}
                   value={formatNumber(descriptiveStats.min)}
                   accent="emerald"
                   onCopy={() => handleCopyStat('Minimum', formatNumber(descriptiveStats.min))}
                   copied={copiedStats.has('Minimum')}
                 />
                 <StatCard
-                  label="Maximum"
+                  label={t('max')}
                   value={formatNumber(descriptiveStats.max)}
                   accent="emerald"
                   onCopy={() => handleCopyStat('Maximum', formatNumber(descriptiveStats.max))}
                   copied={copiedStats.has('Maximum')}
                 />
                 <StatCard
-                  label="Q1 (25th percentile)"
+                  label={t('q1')}
                   value={formatNumber(descriptiveStats.q1)}
                   accent="amber"
                   onCopy={() => handleCopyStat('Q1', formatNumber(descriptiveStats.q1))}
                   copied={copiedStats.has('Q1')}
                 />
                 <StatCard
-                  label="Q2 (50th percentile)"
+                  label={t('q2')}
                   value={formatNumber(descriptiveStats.q2)}
                   accent="amber"
                   onCopy={() => handleCopyStat('Q2', formatNumber(descriptiveStats.q2))}
                   copied={copiedStats.has('Q2')}
                 />
                 <StatCard
-                  label="Q3 (75th percentile)"
+                  label={t('q3')}
                   value={formatNumber(descriptiveStats.q3)}
                   accent="amber"
                   onCopy={() => handleCopyStat('Q3', formatNumber(descriptiveStats.q3))}
                   copied={copiedStats.has('Q3')}
                 />
                 <StatCard
-                  label="IQR"
+                  label={t('iqr')}
                   value={formatNumber(descriptiveStats.iqr)}
                   accent="amber"
                   onCopy={() => handleCopyStat('IQR', formatNumber(descriptiveStats.iqr))}
@@ -1291,19 +1367,19 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
               className="w-full gap-2 border-border hover:border-primary/40 hover:bg-primary/5 transition-colors"
             >
               <Copy className="size-4" aria-hidden="true" />
-              Copy All Statistics
+              {t('copyAll')}
             </Button>
 
             {/* Box Plot */}
             <GlassPanel accent="primary" className="mt-2">
               <h3 className="text-sm font-semibold text-foreground text-center mb-4">
-                Box Plot Visualization
+                {t('boxPlotVisualization')}
               </h3>
               <div className="overflow-x-auto">
                 <BoxPlot stats={descriptiveStats} width={560} height={110} />
               </div>
               <p className="text-xs text-muted-foreground text-center mt-3">
-                Displays distribution quartiles, median, and data range
+                {t('boxPlotCaption')}
               </p>
             </GlassPanel>
           </section>
@@ -1325,16 +1401,16 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
               <TrendingUp className="size-4" style={{ color: 'oklch(0.63 0.20 300)' }} />
             </div>
             <h2 id="regression-heading" className="text-lg font-semibold text-foreground">
-              Regression Analysis
+              {t('regressionAnalysis')}
             </h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="x-values" className="text-sm font-medium text-foreground">
-                X Values
+                {t('xValues')}
                 <span className="ml-1 text-xs text-muted-foreground font-normal">
-                  (independent)
+                  {t('independent')}
                 </span>
               </Label>
               <Input
@@ -1342,21 +1418,23 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
                 placeholder="1, 2, 3, 4, 5"
                 value={xInput}
                 onChange={(e) => setXInput(e.target.value)}
-                aria-label="X values input"
+                aria-label={t('xAria')}
               />
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="y-values" className="text-sm font-medium text-foreground">
-                Y Values
-                <span className="ml-1 text-xs text-muted-foreground font-normal">(dependent)</span>
+                {t('yValues')}
+                <span className="ml-1 text-xs text-muted-foreground font-normal">
+                  {t('dependent')}
+                </span>
               </Label>
               <Input
                 id="y-values"
                 placeholder="2, 4, 6, 8, 10"
                 value={yInput}
                 onChange={(e) => setYInput(e.target.value)}
-                aria-label="Y values input"
+                aria-label={t('yAria')}
               />
             </div>
           </div>
@@ -1364,7 +1442,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
           <div className="flex flex-wrap gap-3">
             <div className="flex-1 min-w-[200px] space-y-2">
               <Label htmlFor="regression-type" className="text-sm font-medium text-foreground">
-                Regression Type
+                {t('regressionType')}
               </Label>
               <Select
                 value={regressionType}
@@ -1372,13 +1450,13 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
                   setRegressionType(v as 'linear' | 'polynomial' | 'exponential')
                 }
               >
-                <SelectTrigger id="regression-type" aria-label="Select regression type">
+                <SelectTrigger id="regression-type" aria-label={t('regressionTypeAria')}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="linear">Linear (y = mx + b)</SelectItem>
-                  <SelectItem value="polynomial">Polynomial</SelectItem>
-                  <SelectItem value="exponential">Exponential (y = ae^(bx))</SelectItem>
+                  <SelectItem value="linear">{t('linear')} (y = mx + b)</SelectItem>
+                  <SelectItem value="polynomial">{t('polynomial')}</SelectItem>
+                  <SelectItem value="exponential">{t('exponential')} (y = ae^(bx))</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -1386,13 +1464,13 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
             {regressionType === 'polynomial' && (
               <div className="w-32 space-y-2">
                 <Label htmlFor="poly-degree" className="text-sm font-medium text-foreground">
-                  Degree
+                  {t('degree')}
                 </Label>
                 <Select
                   value={polynomialDegree.toString()}
                   onValueChange={(v) => setPolynomialDegree(parseInt(v, 10))}
                 >
-                  <SelectTrigger id="poly-degree" aria-label="Select polynomial degree">
+                  <SelectTrigger id="poly-degree" aria-label={t('degreeAria')}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -1412,7 +1490,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
               disabled={isPending || !xInput.trim() || !yInput.trim()}
               className="flex-1 sm:flex-none"
             >
-              {isPending ? 'Processing\u2026' : 'Calculate Regression'}
+              {isPending ? t('processing') : t('calculateRegression')}
             </Button>
 
             <Button
@@ -1422,7 +1500,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
               className="gap-1.5"
             >
               <Sparkles className="size-3.5" aria-hidden="true" />
-              Linear Example
+              {t('linearExample')}
             </Button>
 
             {(xData.length > 0 || yData.length > 0) && (
@@ -1432,7 +1510,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
                 onClick={handleClearRegression}
                 className="ml-auto"
               >
-                Clear
+                {t('clear')}
               </Button>
             )}
           </div>
@@ -1441,7 +1519,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
           {regressionResult && (
             <GlassPanel accent="violet" className="mt-2">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-semibold text-foreground">Regression Results</h3>
+                <h3 className="font-semibold text-foreground">{t('regressionResults')}</h3>
                 <R2Badge r2={regressionResult.r2} quality={regressionResult.quality} />
               </div>
 
@@ -1449,7 +1527,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
                 {/* Equation display */}
                 <div>
                   <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">
-                    Equation
+                    {t('equation')}
                   </p>
                   <div
                     className="font-mono text-base text-foreground px-4 py-3 rounded-lg"
@@ -1465,12 +1543,15 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">
-                      Coefficients
+                      {t('coefficients')}
                     </p>
                     <div className="space-y-1">
                       {regressionResult.coefficients.map((coeff) => (
-                        <p key={coeff} className="text-sm font-mono text-foreground">
-                          {coeff}
+                        <p key={coeff.name} className="text-sm font-mono text-foreground">
+                          {coeff.name === 'slope' || coeff.name === 'intercept'
+                            ? t(coeff.name)
+                            : coeff.name}
+                          : {coeff.value}
                         </p>
                       ))}
                     </div>
@@ -1479,7 +1560,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
                   {regressionResult.correlation !== undefined && (
                     <div>
                       <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">
-                        Correlation (r)
+                        {t('correlationLabel')}
                       </p>
                       <p className="text-xl font-mono font-semibold text-foreground">
                         {formatNumber(regressionResult.correlation)}
@@ -1496,10 +1577,10 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
                   borderTop: '1px solid oklch(0.63 0.20 300 / 0.20)',
                 }}
               >
-                <h4 className="font-semibold text-sm text-foreground">Prediction Tool</h4>
+                <h4 className="font-semibold text-sm text-foreground">{t('predictionTool')}</h4>
                 <div className="flex gap-2">
                   <Input
-                    placeholder="Enter X value to predict Y"
+                    placeholder={t('predictionPlaceholder')}
                     value={predictionInput}
                     onChange={(e) => setPredictionInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -1508,10 +1589,10 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
                       }
                     }}
                     className="flex-1"
-                    aria-label="Prediction X value input"
+                    aria-label={t('predictionAria')}
                   />
                   <Button onClick={handlePredict} disabled={!predictionInput.trim()}>
-                    Predict Y
+                    {t('predictY')}
                   </Button>
                 </div>
 
@@ -1524,10 +1605,10 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
                     }}
                     role="status"
                     aria-live="polite"
-                    aria-label={`Predicted Y value: ${formatNumber(predictionResult)}`}
+                    aria-label={t('predictedYLabel', { value: formatNumber(predictionResult) })}
                   >
                     <p className="text-xs font-medium text-muted-foreground mb-1">
-                      Predicted Y value
+                      {t('predictedY')}
                     </p>
                     <p
                       className="text-2xl font-mono font-bold"

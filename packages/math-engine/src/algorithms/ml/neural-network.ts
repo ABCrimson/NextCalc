@@ -213,121 +213,89 @@ function applyActivation(vec: Vector, type: ActivationType): Vector {
  * console.log(network.predict([1, 1])); // Should be close to 0
  */
 export class NeuralNetwork {
-  private readonly layers: ReadonlyArray<LayerConfig>;
-  private weights: number[][][]; // weights[l][j][i]: weight from neuron i in layer l to neuron j in layer l+1
-  private biases: number[][]; // biases[l][j]: bias for neuron j in layer l+1
+  /**
+   * One entry per weight layer l (from layer l to layer l + 1). `weights` is row-major:
+   * `weights[j * fanIn + i]` is the weight from neuron i of layer l to neuron j of layer l + 1,
+   * and `biases[j]` is the bias of neuron j of layer l + 1. Loop indices stay below
+   * `fanOut × fanIn` by construction, which is why typed-array reads carry `!`.
+   */
+  private readonly params: ReadonlyArray<DenseLayer>;
 
   constructor(layers: ReadonlyArray<LayerConfig>) {
     if (layers.length < 2) {
       throw new Error('NeuralNetwork: At least 2 layers required (input + output)');
     }
 
-    this.layers = layers;
-    this.weights = [];
-    this.biases = [];
-
-    this.initializeWeights();
-  }
-
-  /**
-   * Initializes weights using Xavier initialization
-   */
-  private initializeWeights(): void {
-    for (let l = 0; l < this.layers.length - 1; l++) {
-      const currentLayer = this.layers[l];
-      const nextLayer = this.layers[l + 1];
-
-      if (!currentLayer || !nextLayer) continue;
-
-      const layerWeights: number[][] = [];
-      const layerBiases: number[] = [];
-
-      // Xavier initialization: scale = sqrt(2 / (inputSize + outputSize))
-      const scale = Math.sqrt(2 / (currentLayer.size + nextLayer.size));
-
-      for (let j = 0; j < nextLayer.size; j++) {
-        const neuronWeights: number[] = [];
-        for (let i = 0; i < currentLayer.size; i++) {
-          // Random initialization with Xavier scaling
-          neuronWeights.push((Math.random() * 2 - 1) * scale);
-        }
-        layerWeights.push(neuronWeights);
-        layerBiases.push(0); // Initialize biases to 0
-      }
-
-      this.weights.push(layerWeights);
-      this.biases.push(layerBiases);
-    }
+    this.params = layers.slice(1).map((next, l) => {
+      const fanIn = layers[l]?.size ?? 0;
+      const fanOut = next.size;
+      return {
+        fanIn,
+        fanOut,
+        activation: next.activation,
+        hiddenActivation: layers[l]?.activation ?? next.activation,
+        weights: initialWeights(fanIn, fanOut),
+        biases: new Float64Array(fanOut),
+      };
+    });
   }
 
   /**
    * Forward propagation
    *
-   * @param input - Input vector
-   * @returns Array of activations for each layer
+   * @param input - Input vector; its length must equal the input layer size
+   * @returns Activations of every layer, the input first
+   * @throws RangeError if the input length does not match the input layer
    */
   private forward(input: Vector): ReadonlyArray<Vector> {
+    const inputSize = this.params[0]?.fanIn ?? 0;
+    if (input.length !== inputSize) {
+      throw new RangeError(
+        `NeuralNetwork: input has length ${input.length}, expected ${inputSize}`,
+      );
+    }
+
     const activations: Vector[] = [input];
+    let prev = input;
 
-    for (let l = 0; l < this.weights.length; l++) {
-      const prevActivation = activations[l];
-      const layerWeights = this.weights[l];
-      const layerBiases = this.biases[l];
-      const nextLayerConfig = this.layers[l + 1];
-
-      if (!prevActivation || !layerWeights || !layerBiases || !nextLayerConfig) continue;
-
-      const z: number[] = [];
-
-      // Compute weighted sum: z = Wx + b
-      for (let j = 0; j < layerWeights.length; j++) {
-        const neuronWeights = layerWeights[j];
-        const bias = layerBiases[j];
-        if (!neuronWeights || bias === undefined) continue;
-
-        let sum = bias;
-        for (let i = 0; i < neuronWeights.length; i++) {
-          const weight = neuronWeights[i];
-          const activation = prevActivation[i];
-          if (weight !== undefined && activation !== undefined) {
-            sum += weight * activation;
-          }
+    for (const { fanIn, fanOut, activation, weights, biases } of this.params) {
+      // Weighted sum: z = Wx + b
+      const z = new Array<number>(fanOut);
+      for (let j = 0; j < fanOut; j++) {
+        const row = j * fanIn;
+        let sum = biases[j]!;
+        for (let i = 0; i < fanIn; i++) {
+          sum += weights[row + i]! * prev[i]!;
         }
-        z.push(sum);
+        z[j] = sum;
       }
 
-      // Apply activation function
-      const activation = applyActivation(z, nextLayerConfig.activation);
-      activations.push(activation);
+      prev = applyActivation(z, activation);
+      activations.push(prev);
     }
 
     return activations;
   }
 
   /**
-   * Backward propagation
+   * Backward propagation for one sample. Adds this sample's gradients to the
+   * accumulators, which have the shapes of the weight and bias buffers.
    *
    * @param activations - Forward pass activations
    * @param target - Target output
    * @param lambda - L2 regularization parameter
-   * @returns Gradients for weights and biases
+   * @param weightGradients - Per-layer weight gradient accumulators
+   * @param biasGradients - Per-layer bias gradient accumulators
    */
   private backward(
     activations: ReadonlyArray<Vector>,
     target: Vector,
-    lambda = 0,
-  ): {
-    readonly weightGradients: number[][][];
-    readonly biasGradients: number[][];
-  } {
-    const weightGradients: number[][][] = this.weights.map((layer) =>
-      layer.map((neuron) => neuron.map(() => 0)),
-    );
-    const biasGradients: number[][] = this.biases.map((layer) => layer.map(() => 0));
-
-    // Output layer error (delta)
-    const output = activations[activations.length - 1] ?? [];
-    const outputLayer = this.layers[this.layers.length - 1];
+    lambda: number,
+    weightGradients: ReadonlyArray<Float64Array>,
+    biasGradients: ReadonlyArray<Float64Array>,
+  ): void {
+    const output = activations.at(-1) ?? [];
+    const outputLayer = this.params.at(-1);
 
     if (!outputLayer) {
       throw new Error('backward: Output layer not found');
@@ -345,65 +313,42 @@ export class NeuralNetwork {
     }
 
     // Backpropagate through layers
-    for (let l = this.weights.length - 1; l >= 0; l--) {
+    for (let l = this.params.length - 1; l >= 0; l--) {
+      const layer = this.params[l];
       const prevActivation = activations[l];
-      const layerWeights = this.weights[l];
-      const layerConfig = this.layers[l + 1];
+      const weightGrad = weightGradients[l];
+      const biasGrad = biasGradients[l];
+      if (!layer || !prevActivation || !weightGrad || !biasGrad) continue;
 
-      if (!prevActivation || !layerWeights || !layerConfig) continue;
+      const { fanIn, fanOut, weights } = layer;
 
-      // Compute gradients for this layer
-      for (let j = 0; j < delta.length; j++) {
-        const d = delta[j];
-        if (d === undefined) continue;
-
-        for (let i = 0; i < prevActivation.length; i++) {
-          const activation = prevActivation[i];
-          if (activation !== undefined) {
-            const weightLayer = weightGradients[l];
-            const weightNeuron = weightLayer?.[j];
-            if (weightLayer && weightNeuron && weightNeuron[i] !== undefined) {
-              // Add L2 regularization term
-              const regularization = lambda * (layerWeights[j]?.[i] ?? 0);
-              weightNeuron[i] = d * activation + regularization;
-            }
-          }
+      // Gradients for this layer, with the L2 regularization term on the weights
+      for (let j = 0; j < fanOut; j++) {
+        const d = delta[j]!;
+        const row = j * fanIn;
+        for (let i = 0; i < fanIn; i++) {
+          const grad = d * prevActivation[i]! + lambda * weights[row + i]!;
+          weightGrad[row + i] = weightGrad[row + i]! + grad;
         }
-
-        const biasLayer = biasGradients[l];
-        if (biasLayer && biasLayer[j] !== undefined) {
-          biasLayer[j] = d;
-        }
+        biasGrad[j] = biasGrad[j]! + d;
       }
 
-      // Propagate error to previous layer
+      // Propagate error to the previous layer
       if (l > 0) {
-        const prevLayerConfig = this.layers[l];
-        if (!prevLayerConfig) continue;
+        const activationDeriv = getActivationDerivative(layer.hiddenActivation);
+        const nextDelta = new Array<number>(fanIn);
 
-        const nextDelta: number[] = new Array(prevActivation.length).fill(0);
-        const activationDeriv = getActivationDerivative(prevLayerConfig.activation);
-
-        for (let i = 0; i < prevActivation.length; i++) {
+        for (let i = 0; i < fanIn; i++) {
           let error = 0;
-          for (let j = 0; j < delta.length; j++) {
-            const d = delta[j];
-            const weight = layerWeights[j]?.[i];
-            if (d !== undefined && weight !== undefined) {
-              error += d * weight;
-            }
+          for (let j = 0; j < fanOut; j++) {
+            error += delta[j]! * weights[j * fanIn + i]!;
           }
-          const activation = prevActivation[i];
-          if (activation !== undefined) {
-            nextDelta[i] = error * activationDeriv(activation);
-          }
+          nextDelta[i] = error * activationDeriv(prevActivation[i]!);
         }
 
         delta = nextDelta;
       }
     }
-
-    return { weightGradients, biasGradients };
   }
 
   /**
@@ -431,94 +376,26 @@ export class NeuralNetwork {
       for (let i = 0; i < shuffledData.length; i += batchSize) {
         const batch = shuffledData.slice(i, i + batchSize);
 
-        // Accumulate gradients over batch
-        const accWeightGrad: number[][][] = this.weights.map((layer) =>
-          layer.map((neuron) => neuron.map(() => 0)),
-        );
-        const accBiasGrad: number[][] = this.biases.map((layer) => layer.map(() => 0));
+        // Accumulate gradients over the batch
+        const accWeightGrad = this.params.map(({ weights }) => new Float64Array(weights.length));
+        const accBiasGrad = this.params.map(({ biases }) => new Float64Array(biases.length));
 
         for (const sample of batch) {
           const activations = this.forward(sample.input);
-          const { weightGradients, biasGradients } = this.backward(
-            activations,
-            sample.target,
-            lambda,
-          );
-
-          // Accumulate gradients
-          for (let l = 0; l < weightGradients.length; l++) {
-            const layerGrad = weightGradients[l];
-            if (!layerGrad) continue;
-
-            for (let j = 0; j < layerGrad.length; j++) {
-              const neuronGrad = layerGrad[j];
-              if (!neuronGrad) continue;
-
-              for (let k = 0; k < neuronGrad.length; k++) {
-                const grad = neuronGrad[k];
-                if (grad !== undefined) {
-                  const accLayer = accWeightGrad[l];
-                  const accNeuron = accLayer?.[j];
-                  if (accLayer && accNeuron) {
-                    const currentVal = accNeuron[k];
-                    if (currentVal !== undefined) {
-                      accNeuron[k] = currentVal + grad;
-                    }
-                  }
-                }
-              }
-            }
-          }
-
-          for (let l = 0; l < biasGradients.length; l++) {
-            const layerBiasGrad = biasGradients[l];
-            if (!layerBiasGrad) continue;
-
-            for (let j = 0; j < layerBiasGrad.length; j++) {
-              const grad = layerBiasGrad[j];
-              if (grad !== undefined) {
-                const accLayer = accBiasGrad[l];
-                if (accLayer) {
-                  const currentVal = accLayer[j];
-                  if (currentVal !== undefined) {
-                    accLayer[j] = currentVal + grad;
-                  }
-                }
-              }
-            }
-          }
+          this.backward(activations, sample.target, lambda, accWeightGrad, accBiasGrad);
         }
 
         // Update weights and biases
         const batchSizeActual = batch.length;
-        for (let l = 0; l < this.weights.length; l++) {
-          const layerWeights = this.weights[l];
-          const layerGrad = accWeightGrad[l];
-          if (!layerWeights || !layerGrad) continue;
+        for (const [l, { weights, biases }] of this.params.entries()) {
+          const weightGrad = accWeightGrad[l]!;
+          const biasGrad = accBiasGrad[l]!;
 
-          for (let j = 0; j < layerWeights.length; j++) {
-            const neuronWeights = layerWeights[j];
-            const neuronGrad = layerGrad[j];
-            if (!neuronWeights || !neuronGrad) continue;
-
-            for (let k = 0; k < neuronWeights.length; k++) {
-              const grad = neuronGrad[k];
-              if (grad !== undefined) {
-                neuronWeights[k] =
-                  (neuronWeights[k] ?? 0) - (learningRate * grad) / batchSizeActual;
-              }
-            }
+          for (let k = 0; k < weights.length; k++) {
+            weights[k] = weights[k]! - (learningRate * weightGrad[k]!) / batchSizeActual;
           }
-
-          const layerBiases = this.biases[l];
-          const layerBiasGrad = accBiasGrad[l];
-          if (!layerBiases || !layerBiasGrad) continue;
-
-          for (let j = 0; j < layerBiases.length; j++) {
-            const grad = layerBiasGrad[j];
-            if (grad !== undefined) {
-              layerBiases[j] = (layerBiases[j] ?? 0) - (learningRate * grad) / batchSizeActual;
-            }
+          for (let j = 0; j < biases.length; j++) {
+            biases[j] = biases[j]! - (learningRate * biasGrad[j]!) / batchSizeActual;
           }
         }
       }
@@ -534,12 +411,12 @@ export class NeuralNetwork {
   /**
    * Makes prediction on input
    *
-   * @param input - Input vector
+   * @param input - Input vector; its length must equal the input layer size
    * @returns Output vector
+   * @throws RangeError if the input length does not match the input layer
    */
   predict(input: Vector): Vector {
-    const activations = this.forward(input);
-    return activations[activations.length - 1] ?? [];
+    return this.forward(input).at(-1) ?? [];
   }
 
   /**
@@ -563,23 +440,86 @@ export class NeuralNetwork {
   }
 
   /**
-   * Exports network weights for serialization
+   * Exports network weights for serialization: `weights[l][j][i]` is the weight from
+   * neuron i of layer l to neuron j of layer l + 1, `biases[l][j]` the bias of neuron j
+   * of layer l + 1
    */
   exportWeights(): {
     readonly weights: number[][][];
     readonly biases: number[][];
   } {
     return {
-      weights: this.weights.map((layer) => layer.map((neuron) => [...neuron])),
-      biases: this.biases.map((layer) => [...layer]),
+      weights: this.params.map(({ fanIn, fanOut, weights }) =>
+        Array.from({ length: fanOut }, (_, j) =>
+          Array.from(weights.subarray(j * fanIn, (j + 1) * fanIn)),
+        ),
+      ),
+      biases: this.params.map(({ biases }) => Array.from(biases)),
     };
   }
 
   /**
-   * Imports network weights
+   * Imports network weights in the shape `exportWeights` produces
+   *
+   * @throws RangeError if a layer's shape does not match the network's layer sizes
    */
   importWeights(data: { readonly weights: number[][][]; readonly biases: number[][] }): void {
-    this.weights = data.weights.map((layer) => layer.map((neuron) => [...neuron]));
-    this.biases = data.biases.map((layer) => [...layer]);
+    if (data.weights.length !== this.params.length || data.biases.length !== this.params.length) {
+      throw new RangeError(
+        `NeuralNetwork.importWeights: expected ${this.params.length} weight and bias layers`,
+      );
+    }
+
+    const weights: Float64Array[] = [];
+    const biases: Float64Array[] = [];
+    for (const [l, { fanIn, fanOut }] of this.params.entries()) {
+      const layerWeights = data.weights[l] ?? [];
+      const layerBiases = data.biases[l] ?? [];
+      if (
+        layerWeights.length !== fanOut ||
+        layerBiases.length !== fanOut ||
+        layerWeights.some((neuron) => neuron.length !== fanIn)
+      ) {
+        throw new RangeError(
+          `NeuralNetwork.importWeights: layer ${l} must be ${fanOut} × ${fanIn} weights and ${fanOut} biases`,
+        );
+      }
+      const flat = new Float64Array(fanOut * fanIn);
+      for (const [j, neuron] of layerWeights.entries()) flat.set(neuron, j * fanIn);
+      weights.push(flat);
+      biases.push(Float64Array.from(layerBiases));
+    }
+
+    for (const [l, layer] of this.params.entries()) {
+      layer.weights.set(weights[l]!);
+      layer.biases.set(biases[l]!);
+    }
   }
+}
+
+/**
+ * Parameters of one dense layer (see `NeuralNetwork.params`)
+ */
+interface DenseLayer {
+  readonly fanIn: number;
+  readonly fanOut: number;
+  /** Activation of this layer's output neurons */
+  readonly activation: ActivationType;
+  /** Activation of this layer's input neurons, used when backpropagating into them */
+  readonly hiddenActivation: ActivationType;
+  readonly weights: Float64Array;
+  readonly biases: Float64Array;
+}
+
+/**
+ * Initial weights for a fanIn → fanOut layer, row-major (neuron j's weights start at
+ * j × fanIn), each drawn uniformly from [−s, s) with s = √(2 / (fanIn + fanOut))
+ */
+function initialWeights(fanIn: number, fanOut: number): Float64Array {
+  const scale = Math.sqrt(2 / (fanIn + fanOut));
+  const weights = new Float64Array(fanOut * fanIn);
+  for (let k = 0; k < weights.length; k++) {
+    weights[k] = (Math.random() * 2 - 1) * scale;
+  }
+  return weights;
 }

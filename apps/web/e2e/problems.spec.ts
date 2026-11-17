@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { message } from './messages';
 
 test.describe('Problems Page', () => {
   test.beforeEach(async ({ page }) => {
@@ -7,44 +8,48 @@ test.describe('Problems Page', () => {
   });
 
   test('page loads with heading visible', async ({ page }) => {
-    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({ timeout: 10000 });
+    await expect(
+      page.getByRole('heading', { level: 1, name: message('problems.title') }),
+    ).toBeVisible();
   });
 
-  test('problem list is displayed', async ({ page }) => {
-    // The page renders mock problem data as a list
-    await expect(page.getByText(/Quadratic Equation/i)).toBeVisible({ timeout: 10000 });
+  test('library statistics list is displayed', async ({ page }) => {
+    const stats = page.getByRole('list', { name: message('problems.stats.label') });
+    await expect(stats.getByRole('listitem')).toHaveCount(3);
   });
 
-  test('difficulty indicators are present', async ({ page }) => {
-    const difficulties = page.getByText(/beginner|intermediate|advanced|master/i);
-    const count = await difficulties.count();
-    expect(count).toBeGreaterThanOrEqual(1);
+  test('problem cards are listed and each names its difficulty', async ({ page }) => {
+    const cards = page.getByRole('article');
+    await expect(cards.first()).toBeVisible();
+    for (const card of await cards.all()) {
+      await expect(card).toHaveAccessibleName(
+        / - (?:beginner|intermediate|advanced|expert|master) difficulty$/,
+      );
+    }
   });
 
-  test('filtering or search functionality exists', async ({ page }) => {
-    // ProblemBrowser should have filter controls
-    const filterControls = page.locator(
-      'input[type="text"], input[type="search"], select, [role="combobox"]',
-    );
-    await expect(filterControls.first()).toBeVisible({ timeout: 10000 });
+  test('search box and topic and difficulty filters are present', async ({ page }) => {
+    const browser = page.getByRole('region', { name: 'Problem browser', exact: true });
+    await expect(browser.getByRole('searchbox', { name: 'Search problems' })).toBeVisible();
+    await expect(
+      browser.getByRole('combobox', { name: 'Filter by topic', exact: true }),
+    ).toBeVisible();
+    await expect(
+      browser.getByRole('combobox', { name: 'Filter by difficulty', exact: true }),
+    ).toBeVisible();
   });
 
-  test('problem cards have topic tags', async ({ page }) => {
-    const topicTags = page.getByText(/algebra|calculus|topology|linear algebra/i);
-    const count = await topicTags.count();
-    expect(count).toBeGreaterThanOrEqual(1);
-  });
-
-  test('selecting a problem card opens its detail page', async ({ page }) => {
+  test('click first problem card -> URL is /en/problems/<slug> and the h1 equals the card title', async ({
+    page,
+  }) => {
     const card = page.getByRole('article').first();
     await expect(card).toBeVisible({ timeout: 10000 });
     const title = (await card.locator('[data-slot="card-title"]').textContent())?.trim() ?? '';
     expect(title).not.toBe('');
     await card.click();
 
-    await expect(page).toHaveURL(/\/problems\/[^/]+$/, { timeout: 10000 });
-    await expect(page.getByRole('heading', { name: title, exact: true }).first()).toBeVisible({
-      timeout: 10000,
-    });
+    // Cards link by the database slug (lowercase words and hyphens), never the row id
+    await expect(page).toHaveURL(/\/en\/problems\/[a-z0-9]+(?:-[a-z0-9]+)*$/, { timeout: 10000 });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title, { timeout: 10000 });
   });
 });

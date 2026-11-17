@@ -1,147 +1,32 @@
-'use client';
-
-import { Cpu, Shield, Zap } from 'lucide-react';
-import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { Shield } from 'lucide-react';
+import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
+import { localeFromParams } from '@/app/[locale]/locale-params';
 import { AlgorithmPage } from '@/components/algorithms/AlgorithmPage';
-import { ZKPComputeVisualizer } from '@/components/algorithms/ZKPComputeVisualizer';
-import { ZKPDemo } from '@/components/algorithms/ZKPDemo';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ZeroKnowledgeContent } from './zero-knowledge-content';
 
-/** Glass-morphism card style used across NextCalc chaos/algorithm pages. */
-const GLASS_CARD =
-  'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 ' +
-  'backdrop-blur-md border border-border ' +
-  'shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)]';
-
-function ZeroKnowledgeContent() {
-  const t = useTranslations('algorithms.zkp');
-  const [activeTab, setActiveTab] = useState<'interactive' | 'gpu'>('interactive');
-
-  return (
-    <div className="space-y-6">
-      {/* GPU acceleration callout */}
-      <div
-        className={`${GLASS_CARD} rounded-2xl p-4 flex items-start gap-3`}
-        role="note"
-        aria-label={t('webgpuAvailable')}
-      >
-        <div className="p-2 rounded-lg bg-indigo-500/15 border border-indigo-500/25 shrink-0">
-          <Zap className="size-4 text-indigo-400" aria-hidden="true" />
-        </div>
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-foreground">{t('webgpuAvailable')}</p>
-          <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-            {t('webgpuDescription')}
-          </p>
-        </div>
-      </div>
-
-      {/* Main tabs */}
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'interactive' | 'gpu')}>
-        <TabsList
-          className="grid w-full grid-cols-2 h-auto p-1 rounded-xl"
-          style={{
-            background: 'linear-gradient(135deg, rgba(10,8,28,0.55) 0%, rgba(18,14,42,0.55) 100%)',
-            backdropFilter: 'blur(12px)',
-            border: '1px solid rgba(90,70,180,0.25)',
-            boxShadow: '0 4px 16px oklch(0 0 0 / 0.28), inset 0 1px 1px oklch(1 0 0 / 0.06)',
-          }}
-        >
-          <TabsTrigger
-            value="interactive"
-            className="flex items-center gap-1.5 py-2.5 text-xs sm:text-sm rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=active]:shadow-md data-[state=inactive]:text-muted-foreground"
-          >
-            <Shield className="size-3.5 shrink-0" aria-hidden="true" />
-            {t('interactiveProtocols')}
-          </TabsTrigger>
-          <TabsTrigger
-            value="gpu"
-            className="flex items-center gap-1.5 py-2.5 text-xs sm:text-sm rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=active]:shadow-md data-[state=inactive]:text-muted-foreground"
-          >
-            <Zap className="size-3.5 shrink-0" aria-hidden="true" />
-            {t('gpuAcceleration')}
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="interactive" className="mt-6">
-          <ZKPDemo animationSpeed="normal" />
-        </TabsContent>
-
-        <TabsContent value="gpu" className="mt-6">
-          <ZKPComputeVisualizer roundCount={64} injectFailures={true} />
-
-          {/* Backend comparison info */}
-          <div className="mt-6 grid sm:grid-cols-2 gap-4">
-            <section
-              className={`${GLASS_CARD} rounded-xl p-4`}
-              aria-label="GPU backend description"
-            >
-              <div className="flex items-center gap-2 mb-2">
-                <Zap className="size-4 text-emerald-400" aria-hidden="true" />
-                <span className="text-sm font-semibold text-foreground">{t('webgpuPrimary')}</span>
-              </div>
-              <ul className="space-y-1 text-xs text-muted-foreground list-none">
-                <li className="flex items-start gap-1.5">
-                  <span className="text-emerald-400 mt-0.5 shrink-0">•</span>
-                  WGSL compute shader: <code className="text-emerald-300">batch_verify</code>
-                </li>
-                <li className="flex items-start gap-1.5">
-                  <span className="text-emerald-400 mt-0.5 shrink-0">•</span>
-                  256 rounds per workgroup dispatch
-                </li>
-                <li className="flex items-start gap-1.5">
-                  <span className="text-emerald-400 mt-0.5 shrink-0">•</span>
-                  32-bit mulmod with 16-bit split to avoid WGSL overflow
-                </li>
-                <li className="flex items-start gap-1.5">
-                  <span className="text-emerald-400 mt-0.5 shrink-0">•</span>
-                  Square-and-multiply modular exponentiation in WGSL
-                </li>
-                <li className="flex items-start gap-1.5">
-                  <span className="text-emerald-400 mt-0.5 shrink-0">•</span>
-                  GPU storage buffer readback via <code className="text-emerald-300">mapAsync</code>
-                </li>
-              </ul>
-            </section>
-
-            <section
-              className={`${GLASS_CARD} rounded-xl p-4`}
-              aria-label="CPU fallback description"
-            >
-              <div className="flex items-center gap-2 mb-2">
-                <Cpu className="size-4 text-amber-400" aria-hidden="true" />
-                <span className="text-sm font-semibold text-foreground">{t('cpuFallback')}</span>
-              </div>
-              <ul className="space-y-1 text-xs text-muted-foreground list-none">
-                <li className="flex items-start gap-1.5">
-                  <span className="text-amber-400 mt-0.5 shrink-0">•</span>
-                  Pure TypeScript BigInt square-and-multiply
-                </li>
-                <li className="flex items-start gap-1.5">
-                  <span className="text-amber-400 mt-0.5 shrink-0">•</span>
-                  Sequential evaluation — one round at a time
-                </li>
-                <li className="flex items-start gap-1.5">
-                  <span className="text-amber-400 mt-0.5 shrink-0">•</span>
-                  Identical correctness, used for timing comparison
-                </li>
-                <li className="flex items-start gap-1.5">
-                  <span className="text-amber-400 mt-0.5 shrink-0">•</span>
-                  Auto-activated when WebGPU adapter unavailable
-                </li>
-              </ul>
-            </section>
-          </div>
-        </TabsContent>
-      </Tabs>
-    </div>
-  );
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await localeFromParams(params);
+  const t = await getTranslations({ locale, namespace: 'algorithms.zkp' });
+  return { title: t('title'), description: t('description') };
 }
 
-export default function ZeroKnowledgePage() {
-  const t = useTranslations('algorithms.zkp');
-  const ta = useTranslations('algorithms');
+/**
+ * Zero-Knowledge Proofs Page
+ *
+ * Server Component — page-level strings are translated on the server and
+ * passed to the client `AlgorithmPage` shell as plain props. The interactive
+ * tabs live in the client component `ZeroKnowledgeContent`.
+ */
+export default async function ZeroKnowledgePage() {
+  const [t, ta] = await Promise.all([
+    getTranslations('algorithms.zkp'),
+    getTranslations('algorithms'),
+  ]);
 
   return (
     <AlgorithmPage
@@ -160,14 +45,14 @@ export default function ZeroKnowledgePage() {
       ]}
       description={t('fullDescription')}
       applications={[
-        'Cryptocurrency Privacy (Zcash, Monero)',
-        'Anonymous Authentication',
-        'Privacy-Preserving Voting',
-        'Confidential Transactions',
-        'Identity Verification',
-        'Secure Multi-Party Computation',
-        'zkRollup Layer-2 Scaling',
-        'Verifiable Computation',
+        t('applications.privacy'),
+        t('applications.authentication'),
+        t('applications.voting'),
+        t('applications.transactions'),
+        t('applications.identity'),
+        t('applications.mpc'),
+        t('applications.rollups'),
+        t('applications.verifiableComputation'),
       ]}
       references={[
         {
@@ -190,8 +75,8 @@ export default function ZeroKnowledgePage() {
         },
       ]}
       relatedAlgorithms={[
-        { title: 'Quantum Computing', href: '/algorithms/quantum' },
-        { title: 'Cryptographic Primitives', href: '/algorithms/crypto' },
+        { title: ta('quantumTitle'), href: '/algorithms/quantum' },
+        { title: ta('landing.pagerank.title'), href: '/algorithms/pagerank' },
       ]}
     >
       <ZeroKnowledgeContent />

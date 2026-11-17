@@ -34,7 +34,7 @@
 
 import { SchemaLink } from '@apollo/client/link/schema';
 import { createDataLoaders, type GraphQLContext, schema } from '@nextcalc/api/server';
-import { prisma } from '@/lib/prisma';
+import { prisma } from '@nextcalc/database';
 
 /**
  * Create the SSR terminating link.

@@ -63,8 +63,10 @@ pnpm dev
 | `pnpm dev` | Start all packages in dev mode |
 | `pnpm build` | Build everything (Turborepo) |
 | `pnpm test` | Run all tests (Vitest) |
-| `pnpm lint` | Lint with Biome |
-| `pnpm turbo run typecheck` | TypeScript type checking (no root `typecheck` script) |
+| `pnpm lint` | Lint the whole repository with Biome (warnings fail) |
+| `pnpm check` | `biome ci`: lint + format check, exactly what CI runs |
+| `pnpm format` | Write Biome formatting |
+| `pnpm typecheck` | TypeScript type checking (`turbo run typecheck`) |
 | `pnpm --filter @nextcalc/database db:studio` | Open Prisma Studio |
 
 ## Troubleshooting

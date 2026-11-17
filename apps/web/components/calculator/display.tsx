@@ -1,13 +1,14 @@
 'use client';
 
 import { m, useReducedMotion } from 'motion/react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 import { Card } from '@/components/ui/card';
 import { MathRenderer } from '@/components/ui/math-renderer';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { convertToLatex } from '@/lib/latex';
 import type { ShareAngleMode, ShareMode } from '@/lib/share';
+import type { EvaluationStatus } from '@/lib/stores/calculator-store';
 import { formatResultWithSeparators, useThousandsSeparator } from '@/lib/stores/settings-store';
 import { ExportMenu } from './export-menu';
 import { ShareButton } from './share-button';
@@ -15,7 +16,8 @@ import { ShareButton } from './share-button';
 interface DisplayProps {
   expression: string;
   result: number | string | null;
-  isPending?: boolean;
+  /** Evaluation status from the calculator store; drives the pending and error text. */
+  status?: EvaluationStatus;
   /** Current calculator mode — forwarded to the share payload. */
   mode?: ShareMode;
   /** Current angle mode — forwarded to the share payload. */
@@ -38,24 +40,26 @@ const contentVariants = {
   transition: { duration: 0.3 },
 };
 
-export function Display({ expression, result, isPending = false, mode, angle }: DisplayProps) {
+export function Display({ expression, result, status = 'idle', mode, angle }: DisplayProps) {
   const t = useTranslations('calc');
   const tCommon = useTranslations('common');
   const prefersReduced = useReducedMotion();
   const latex = convertToLatex(expression);
   const thousandsSeparator = useThousandsSeparator();
+  const locale = useLocale();
+  const isPending = status === 'evaluating';
 
   // Localized pending / error text replaces the raw result while computing or on failure
   const displayResult = isPending
     ? tCommon('calculating')
-    : result === 'Error'
+    : status === 'error'
       ? tCommon('error')
       : result;
 
   // Format the display result with thousands separators when enabled
   const formattedResult = useMemo(
-    () => formatResultWithSeparators(displayResult, thousandsSeparator),
-    [displayResult, thousandsSeparator],
+    () => formatResultWithSeparators(displayResult, thousandsSeparator, locale),
+    [displayResult, thousandsSeparator, locale],
   );
 
   // Determine aria-live announcement
@@ -68,11 +72,11 @@ export function Display({ expression, result, isPending = false, mode, angle }: 
 
   // Stringify result for share payload (share only actual computed results)
   const shareResult = useMemo<string | undefined>(() => {
-    if (result === null || result === 'Error' || isPending) {
+    if (result === null || status !== 'idle') {
       return undefined;
     }
     return String(result);
-  }, [result, isPending]);
+  }, [result, status]);
 
   // resultVariants depends on isPending — keep it memoized
   const resultVariants = useMemo(

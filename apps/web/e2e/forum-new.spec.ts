@@ -1,36 +1,38 @@
 import { expect, test } from '@playwright/test';
+import { AUTH_ENV_SKIP_REASON, AUTH_TAG, hasAuthEnv } from './auth-state';
+import { message } from './messages';
 
 test.describe('Forum New Post Page', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/forum/new');
-    await page.waitForLoadState('domcontentloaded');
+  test('sends a signed-out visitor to sign-in and back here afterwards', async ({ page }) => {
+    await page.goto('/en/forum/new');
+    await expect(page).toHaveURL(/\/en\/auth\/signin\?callbackUrl=%2Fen%2Fforum%2Fnew$/);
+    await expect(page.locator('#main-content')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: message('auth.welcomeBack') }),
+    ).toBeVisible();
   });
 
-  test('page loads successfully', async ({ page }) => {
-    // The new post page should either show a login prompt or the post form
-    await expect(page.locator('main, [role="main"], body')).toBeVisible({ timeout: 10000 });
-  });
+  test.describe('signed in', { tag: AUTH_TAG }, () => {
+    test.skip(!hasAuthEnv, AUTH_ENV_SKIP_REASON);
 
-  test('shows either login prompt or post creation form', async ({ page }) => {
-    // When not authenticated, it may redirect to sign-in or show a prompt
-    // When authenticated, it shows the new post form
-    const hasSignIn = await page
-      .getByText(/sign in|log in/i)
-      .first()
-      .isVisible()
-      .catch(() => false);
-    const hasForm = await page
-      .locator('form, textarea, input[type="text"]')
-      .first()
-      .isVisible()
-      .catch(() => false);
-    const hasHeading = await page
-      .getByRole('heading', { name: /new post|create/i })
-      .first()
-      .isVisible()
-      .catch(() => false);
+    test('publishes a post and lands on its detail page', async ({ page }) => {
+      const title = `E2E post ${Date.now()}`;
+      await page.goto('/en/forum/new');
+      await expect(
+        page.getByRole('heading', { level: 1, name: message('forum.newDiscussion') }),
+      ).toBeVisible();
 
-    // At least one of these should be true
-    expect(hasSignIn || hasForm || hasHeading).toBeTruthy();
+      // PostForm's field labels, tag chips and submit button are not in the
+      // message catalogue, so they are named by the component's own copy.
+      await page.getByLabel('Title', { exact: true }).fill(title);
+      await page
+        .getByLabel('Content', { exact: true })
+        .fill('Created by the signed-in Playwright suite.');
+      await page.getByRole('button', { name: '#calculus', exact: true }).click();
+      await page.getByRole('button', { name: 'Publish Post', exact: true }).click();
+
+      await expect(page).toHaveURL(/\/en\/forum\/(?!new$)[^/?#]+$/);
+      await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+    });
   });
 });

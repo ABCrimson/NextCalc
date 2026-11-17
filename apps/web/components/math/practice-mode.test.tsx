@@ -11,6 +11,15 @@ vi.mock('@/components/ui/math-renderer', () => ({
   MathRenderer: ({ expression }: { expression: string }) => <span>{expression}</span>,
 }));
 
+// The locale-aware Link marks its anchor so a plain <a href> is distinguishable.
+vi.mock('@/i18n/navigation', () => ({
+  Link: ({ href, children }: { href: string; children: React.ReactNode }) => (
+    <a href={href} data-locale-link="true">
+      {children}
+    </a>
+  ),
+}));
+
 // Warm the dynamically imported engine modules so the first grading is not
 // slowed by a cold transform.
 beforeAll(async () => {
@@ -158,6 +167,24 @@ describe('PracticeMode reporting', () => {
     await answer(user, '1');
     await user.click(await screen.findByRole('button', { name: /try again/i }));
     expect(screen.getByRole('button', { name: /start practice session/i })).toBeInTheDocument();
+  });
+});
+
+describe('PracticeMode summary', () => {
+  it('links "New Session" through the locale-aware Link', async () => {
+    render(<PracticeMode problems={[makeProblem('a', '1')]} config={{ questionCount: 1 }} />);
+    const user = await startSession();
+    await answer(user, '1');
+    const link = await screen.findByRole('link', { name: /new session/i });
+    expect(link).toHaveAttribute('href', '/practice');
+    expect(link).toHaveAttribute('data-locale-link', 'true');
+  });
+
+  it('renders the difficulty through DifficultyBadge, not an English label', async () => {
+    render(<PracticeMode problems={[makeProblem('a', '1')]} config={{ questionCount: 1 }} />);
+    await startSession();
+    expect(screen.getByText('beginner')).toBeInTheDocument();
+    expect(screen.queryByText('Beginner')).not.toBeInTheDocument();
   });
 });
 

@@ -2,15 +2,18 @@
  * Unit tests for AST builders, type guards, and visitor pattern
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   type ASTVisitor,
+  assertNever,
   type ConstantNode,
   createConstantNode,
   createFunctionNode,
   createOperatorNode,
+  createRelationalNode,
   createSymbolNode,
   createUnaryOperatorNode,
+  type ExpressionNode,
   type FunctionNode,
   isConstantNode,
   isFunctionNode,
@@ -56,9 +59,10 @@ describe('AST Builders', () => {
       expect(node.value).toBe('hello');
     });
 
-    it('has correct brand', () => {
+    it('carries only its discriminant and value, with no runtime brand', () => {
       const node = createConstantNode(1);
-      expect(node._brand).toBe('ExpressionNode');
+      expect(node.type).toBe('ConstantNode');
+      expect(Object.keys(node).sort()).toEqual(['type', 'value']);
     });
   });
 
@@ -359,5 +363,68 @@ describe('AST Tree Construction', () => {
 
     const inner = negated.args[0];
     expect(isOperatorNode(inner)).toBe(true);
+  });
+});
+
+// ===========================================================================
+// CLOSED UNION
+// ===========================================================================
+
+describe('ExpressionNode closed union', () => {
+  it('NodeType has exactly the six node kinds the parser produces', () => {
+    expect(Object.keys(NodeType).sort()).toEqual([
+      'ConstantNode',
+      'FunctionNode',
+      'OperatorNode',
+      'RelationalNode',
+      'SymbolNode',
+      'UnaryOperatorNode',
+    ]);
+    expectTypeOf<NodeType>().toEqualTypeOf<ExpressionNode['type']>();
+  });
+
+  it('narrows on node.type and checks exhaustiveness with assertNever', () => {
+    // Type-level: each case sees its own fields without a cast, and the default
+    // branch only compiles because `node` is `never` once all six are handled.
+    const describeNode = (node: ExpressionNode): string => {
+      switch (node.type) {
+        case NodeType.ConstantNode:
+          return `c:${String(node.value)}`;
+        case NodeType.SymbolNode:
+          return `s:${node.name}`;
+        case NodeType.OperatorNode:
+          return `o:${node.op}${node.args.length}`;
+        case NodeType.UnaryOperatorNode:
+          return `u:${node.op}`;
+        case NodeType.FunctionNode:
+          return `f:${node.fn}`;
+        case NodeType.RelationalNode:
+          return `r:${node.op}`;
+        default:
+          return assertNever(node);
+      }
+    };
+    expect(
+      describeNode(createOperatorNode('+', 'add', [createSymbolNode('x'), createConstantNode(1)])),
+    ).toBe('o:+2');
+    expect(
+      describeNode(createRelationalNode('<', [createSymbolNode('x'), createConstantNode(1)])),
+    ).toBe('r:<');
+    expectTypeOf<Extract<ExpressionNode, { type: 'SymbolNode' }>>().toEqualTypeOf<SymbolNode>();
+  });
+
+  it('assertNever throws on a node kind outside the union at runtime', () => {
+    const visitor: ASTVisitor<string> = {
+      visitConstant: () => 'c',
+      visitSymbol: () => 's',
+      visitOperator: () => 'o',
+      visitUnaryOperator: () => 'u',
+      visitFunction: () => 'f',
+      visitRelational: () => 'r',
+    };
+    // Simulates untyped input (e.g. JSON from a worker) that bypasses the type system;
+    // the cast is the point of the test.
+    const forged = JSON.parse('{"type":"ParenthesisNode"}') as ExpressionNode;
+    expect(() => visit(forged, visitor)).toThrow(/Unknown node type: ParenthesisNode/);
   });
 });

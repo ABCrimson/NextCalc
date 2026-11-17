@@ -18,6 +18,9 @@ import type { Formula } from './logic-core';
 import {
   and,
   atom,
+  constant,
+  formulasEqual,
+  func,
   iff,
   implies,
   isEquivalent,
@@ -26,11 +29,11 @@ import {
   not,
   or,
   parse,
+  variable,
 } from './logic-core';
 import {
   backwardChaining,
   buildProofTree,
-  formulasEqual,
   forwardChaining,
   iterativeDeepeningProof,
   type Proof,
@@ -667,5 +670,61 @@ describe('resolutionProof vs isTautology (property)', () => {
     expect(proof).not.toBeNull();
     expect(verifyProof(proof!).valid).toBe(true);
     expect(Date.now() - started).toBeLessThan(3000);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// First-order atoms compare their arguments (me-rest-12)
+// ---------------------------------------------------------------------------
+
+describe('predicate arguments in proof search (me-rest-12)', () => {
+  const Pa = atom('P', constant('a'));
+  const Pb = atom('P', constant('b'));
+
+  it('formulasEqual compares predicate arguments', () => {
+    expect(formulasEqual(Pa, Pb)).toBe(false);
+    expect(formulasEqual(Pa, atom('P', constant('a')))).toBe(true);
+    expect(
+      formulasEqual(atom('P', func('f', constant('a'))), atom('P', func('f', constant('a')))),
+    ).toBe(true);
+    expect(
+      formulasEqual(atom('P', func('f', constant('a'))), atom('P', func('g', constant('a')))),
+    ).toBe(false);
+    expect(formulasEqual(atom('P', variable('x')), atom('P', variable('y')))).toBe(false);
+    expect(formulasEqual(atom('P', variable('a')), Pa)).toBe(false);
+  });
+
+  it('forwardChaining does not prove P(b) from P(a)', () => {
+    expect(forwardChaining([Pa], Pb)).toBeNull();
+  });
+
+  it('backwardChaining does not prove P(b) from P(a)', () => {
+    expect(backwardChaining([Pa], Pb)?.valid ?? false).toBe(false);
+  });
+
+  it('resolutionProof does not prove P(b) from P(a) but still proves P(a)', () => {
+    expect(resolutionProof([Pa], Pb)).toBeNull();
+    const proof = resolutionProof([Pa], Pa);
+    expect(proof?.valid).toBe(true);
+    expect(proof !== null && verifyProof(proof).valid).toBe(true);
+  });
+
+  it('forwardChaining still proves P(a) from P(a)', () => {
+    expect(forwardChaining([Pa], Pa)?.valid).toBe(true);
+  });
+
+  it('verifyProof rejects a proof ending in P(a) when the goal is P(b)', () => {
+    expect(verifyProof(proofOf([Pa], Pb, [])).valid).toBe(false);
+  });
+
+  it('verifyProof rejects a premise step that restates P(b) for premise P(a)', () => {
+    const proof: Proof = {
+      premises: [Pa],
+      goal: Pb,
+      steps: [{ formula: Pb, premises: [], justification: 'Premise' }],
+      valid: true,
+      strategy: 'forward',
+    };
+    expect(verifyProof(proof).valid).toBe(false);
   });
 });

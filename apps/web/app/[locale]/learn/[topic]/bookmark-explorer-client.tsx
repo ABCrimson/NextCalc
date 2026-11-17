@@ -4,8 +4,8 @@ import type { Definition } from '@nextcalc/math-engine/knowledge';
 import { useActionState, useCallback, useOptimistic, useTransition } from 'react';
 import type { ToggleBookmarkResult } from '@/app/actions/learn';
 import { toggleBookmark } from '@/app/actions/learn';
-import type { ActionResult } from '@/app/actions/problems';
 import { KnowledgeExplorer } from '@/components/math/knowledge-explorer';
+import type { ActionResult } from '@/lib/actions/types';
 
 interface BookmarkExplorerClientProps {
   definitions: ReadonlyArray<Definition>;

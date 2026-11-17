@@ -27,41 +27,19 @@ import { verify } from 'hono/jwt';
 import { logger } from 'hono/logger';
 import { z } from 'zod';
 
+// LatexRenderError comes from math-svg.js: the route tests mock svg-internal.js
+import { LatexRenderError } from './handlers/math-svg.js';
 import { exportToPdf, type PdfExportRequest, validateLatexSyntax } from './handlers/pdf.js';
 import { exportToPng, getRecommendedDpi, type PngExportRequest } from './handlers/png.js';
 import { exportToSvg, type SvgExportRequest } from './handlers/svg.js';
 import { r2ConfigFromEnv } from './utils/r2.js';
 
 /**
- * Cloudflare Worker environment bindings.
- *
- * `R2Bucket` is the ambient global type from `@cloudflare/workers-types`
- * (see tsconfig.json `"types"`) — no import needed.
- *
- * R2 S3 secrets (required for private export presigned URLs):
- *   wrangler secret put R2_ACCOUNT_ID
- *   wrangler secret put R2_ACCESS_KEY_ID
- *   wrangler secret put R2_SECRET_ACCESS_KEY
- *   wrangler secret put R2_PRIVATE_BUCKET
- *   wrangler secret put R2_PUBLIC_BASE_URL
+ * Worker bindings come from `Cloudflare.Env`: generated from wrangler.jsonc
+ * into worker-configuration.d.ts (`pnpm cf-typegen`), plus the secrets that
+ * wrangler.jsonc cannot declare, merged in by src/env.d.ts.
  */
-type Bindings = {
-  EXPORTS_PUBLIC: R2Bucket;
-  EXPORTS_PRIVATE: R2Bucket;
-  /** Workers rate-limiting binding (wrangler.jsonc `ratelimits`), keyed per client IP. */
-  EXPORT_RATE_LIMITER: RateLimit;
-  /** HS256 secret shared with the token issuer (wrangler secret). Unset disables private exports. */
-  EXPORT_JWT_SECRET?: string;
-  ALLOWED_ORIGINS: string;
-  SIGNED_URL_EXPIRY: string;
-  MAX_FILE_SIZE: string;
-  // R2 S3-compatible API credentials (provisioned as wrangler secrets)
-  R2_ACCOUNT_ID?: string;
-  R2_ACCESS_KEY_ID?: string;
-  R2_SECRET_ACCESS_KEY?: string;
-  R2_PRIVATE_BUCKET?: string;
-  R2_PUBLIC_BASE_URL?: string;
-};
+type Bindings = Cloudflare.Env;
 
 /** Per-request values set by middleware. */
 type Variables = {
@@ -138,21 +116,34 @@ const svgExportSchema = z.object({
  * Middleware configuration
  */
 
-// CORS configuration
-app.use('/*', async (c, next) => {
-  const allowedOrigins = c.env.ALLOWED_ORIGINS?.split(',') ?? [];
+// CORS: one middleware for the app's lifetime. The allow-list is the
+// comma-separated ALLOWED_ORIGINS var, parsed once per distinct value. No
+// credentials mode: clients authenticate with the Authorization bearer header.
+let allowedOriginsSource: string | undefined;
+let allowedOrigins: ReadonlySet<string> = new Set();
 
-  const corsMiddleware = cors({
-    origin: (requestOrigin: string) =>
-      allowedOrigins.includes(requestOrigin) ? requestOrigin : null,
+function allowedOriginsFor(source: string | undefined): ReadonlySet<string> {
+  if (source !== allowedOriginsSource) {
+    allowedOriginsSource = source;
+    allowedOrigins = new Set(
+      (source ?? '')
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter((origin) => origin !== ''),
+    );
+  }
+  return allowedOrigins;
+}
+
+app.use(
+  '/*',
+  cors({
+    origin: (origin, c) => (allowedOriginsFor(c.env.ALLOWED_ORIGINS).has(origin) ? origin : null),
     allowMethods: ['GET', 'POST', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization'],
     maxAge: 86400,
-    credentials: true,
-  });
-
-  return corsMiddleware(c, next);
-});
+  }),
+);
 
 // Request logging
 app.use('*', logger());
@@ -268,7 +259,6 @@ app.get('/', (c) => {
       svg: 'POST /export/svg - Export to SVG',
       health: 'GET /health - Health check',
     },
-    documentation: 'https://docs.nextcalc.pro/api/export',
   });
 });
 
@@ -348,6 +338,12 @@ app.post(
         data: result,
       });
     } catch (error) {
+      if (error instanceof LatexRenderError) {
+        return c.json(
+          { success: false, error: { message: error.message, code: 'INVALID_LATEX' } },
+          400,
+        );
+      }
       console.error('Error in /export/pdf:', error);
       return c.json(
         {
@@ -440,6 +436,12 @@ app.post(
         data: result,
       });
     } catch (error) {
+      if (error instanceof LatexRenderError) {
+        return c.json(
+          { success: false, error: { message: error.message, code: 'INVALID_LATEX' } },
+          400,
+        );
+      }
       console.error('Error in /export/png:', error);
       return c.json(
         {

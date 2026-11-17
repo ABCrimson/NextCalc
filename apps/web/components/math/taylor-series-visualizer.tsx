@@ -161,7 +161,7 @@ const FUNCTION_PRESETS: ReadonlyArray<FunctionPreset> = [
     id: 'ln',
     label: 'ln(1+x)',
     displayLabel: 'ln(1+x)',
-    expression: 'ln(x)',
+    expression: 'ln(1 + x)',
     trueExpr: 'log(x + 1)',
     defaultCenter: 0,
     color: '#c084fc',
@@ -846,7 +846,7 @@ function TaylorPlot({
                 y1={dims.paddingTop}
                 x2={sx}
                 y2={dims.height - dims.paddingBottom}
-                stroke={isOrigin ? 'oklch(0.55 0.02 250)' : 'oklch(0.25 0.02 250)'}
+                stroke={isOrigin ? 'var(--color-muted-foreground)' : 'oklch(0.25 0.02 250)'}
                 strokeWidth={isOrigin ? 1 : 0.5}
               />
             );
@@ -863,7 +863,7 @@ function TaylorPlot({
                 y1={sy}
                 x2={dims.width - dims.paddingRight}
                 y2={sy}
-                stroke={isOrigin ? 'oklch(0.55 0.02 250)' : 'oklch(0.25 0.02 250)'}
+                stroke={isOrigin ? 'var(--color-muted-foreground)' : 'oklch(0.25 0.02 250)'}
                 strokeWidth={isOrigin ? 1 : 0.5}
               />
             );

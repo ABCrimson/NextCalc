@@ -57,6 +57,7 @@ export {
   type Formula,
   type FunctionTerm,
   forall,
+  formulasEqual,
   func,
   generateTruthTable,
   // Analysis functions
@@ -95,7 +96,6 @@ export {
 export {
   backwardChaining,
   buildProofTree,
-  formulasEqual,
   forwardChaining,
   iterativeDeepeningProof,
   type Proof,
@@ -111,5 +111,4 @@ export {
   loadStandardTheorems,
   type Theorem,
   TheoremDatabase,
-  theoremDB,
 } from './theorem-database';

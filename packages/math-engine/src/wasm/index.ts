@@ -5,32 +5,30 @@
  * for high-precision mathematical operations.
  *
  * Note: Requires the WASM module to be built first.
- * Run: pnpm run build:wasm
+ * Run: pnpm --filter @nextcalc/math-engine wasm:docker
  *
  * See ./README.md for detailed setup instructions.
  */
 
-// Original WASM bindings
-export {
-  getHighPrecision,
-  getWASMManager,
-  type MPFRModule,
-  MPFRNumber,
-  MPFRWASMManager,
-} from './loader';
-// Mock implementation for development/fallback
+// Module loading
+export { getHighPrecision, getWASMManager, type MPFRModule, MPFRWASMManager } from './loader';
+// Pure-JS mock of the module, for tests
 export {
   createMockWASM,
   MockHighPrecisionNumber,
   type MockMPFRModule,
   MockWASMManager,
 } from './mock';
-// Enhanced wrapper with better API
+// Numbers, scopes and the manager over a loaded module
 export {
   createHighPrecision,
+  DEFAULT_PRECISION_BITS,
   HighPrecisionManager,
   HighPrecisionNumber,
   HighPrecisionScope,
+  MAX_PRECISION_BITS,
+  NATIVE_ROUNDING,
+  type NumberOptions,
   type PrecisionMode,
   type RoundingMode,
   WASMArithmeticError,

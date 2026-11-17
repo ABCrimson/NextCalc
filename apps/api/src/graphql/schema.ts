@@ -63,7 +63,8 @@ export const typeDefs = gql`
   """
   type User {
     id: ID!
-    email: String!
+    "Visible only to the user themself and to admins; null for everyone else."
+    email: String @cacheControl(maxAge: 0, scope: PRIVATE)
     name: String
     image: String
     bio: String
@@ -86,6 +87,12 @@ export const typeDefs = gql`
 
     "User's forum posts"
     forumPosts(limit: Int = 20, offset: Int = 0): [ForumPost!]!
+
+    "Number of the user's forum posts that are not deleted"
+    forumPostCount: Int!
+
+    "Upvotes received on the user's forum posts that are not deleted"
+    totalUpvotes: Int!
   }
 
   """
@@ -224,28 +231,6 @@ export const typeDefs = gql`
   }
 
   """
-  Cell types supported in worksheets
-  """
-  enum CellType {
-    CALCULATION
-    TEXT
-    HEADING
-    IMAGE
-    PLOT
-  }
-
-  """
-  Individual cell in a worksheet
-  """
-  type WorksheetCell {
-    id: ID!
-    type: CellType!
-    content: String!
-    result: String
-    metadata: JSON
-  }
-
-  """
   Complete worksheet with cells
   """
   type Worksheet @cacheControl(inheritMaxAge: true) {
@@ -302,12 +287,24 @@ export const typeDefs = gql`
     children: [Folder!]!
 
     "Worksheets in this folder"
-    worksheets: [Worksheet!]!
+    worksheets(limit: Int = 50, offset: Int = 0): [Worksheet!]!
   }
 
   # ============================================================================
   # FORUM TYPES
   # ============================================================================
+
+  """
+  Order of a forum post listing; pinned posts come first in every order
+  """
+  enum ForumSort {
+    "Ranked by upvotes and comments, decayed by post age"
+    HOT
+    "Newest first"
+    NEW
+    "Most upvoted first"
+    TOP
+  }
 
   """
   Forum post in the community
@@ -358,7 +355,7 @@ export const typeDefs = gql`
     parent: Comment
 
     "Replies to this comment"
-    replies: [Comment!]!
+    replies(limit: Int = 50, offset: Int = 0): [Comment!]!
 
     "Number of upvotes"
     upvoteCount: Int!
@@ -654,31 +651,6 @@ export const typeDefs = gql`
   }
 
   # ============================================================================
-  # ERROR TYPES
-  # ============================================================================
-
-  """
-  Error codes for structured error handling
-  """
-  enum ErrorCode {
-    UNAUTHORIZED
-    FORBIDDEN
-    NOT_FOUND
-    VALIDATION_ERROR
-    INTERNAL_ERROR
-    RATE_LIMIT_EXCEEDED
-  }
-
-  """
-  Structured error response
-  """
-  type Error {
-    code: ErrorCode!
-    message: String!
-    field: String
-  }
-
-  # ============================================================================
   # QUERIES
   # ============================================================================
 
@@ -742,6 +714,7 @@ export const typeDefs = gql`
       offset: Int = 0
       tags: [String!]
       searchQuery: String
+      sort: ForumSort = NEW
     ): ForumPostConnection!
 
     """

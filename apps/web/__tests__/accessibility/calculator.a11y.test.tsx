@@ -41,7 +41,7 @@ describe('Accessibility Tests (axe, WCAG A/AA rules)', () => {
   });
 
   it('Display component has no accessibility violations', async () => {
-    const { container } = render(<Display expression="2+2" result={4} isPending={false} />);
+    const { container } = render(<Display expression="2+2" result={4} status="idle" />);
     const results = await axe(container);
     expect(results).toHaveNoViolations();
   });
@@ -75,14 +75,14 @@ describe('Accessibility Tests (axe, WCAG A/AA rules)', () => {
   });
 
   it('Display in pending state has no accessibility violations', async () => {
-    const { container } = render(<Display expression="2+2" result={null} isPending={true} />);
+    const { container } = render(<Display expression="2+2" result={null} status="evaluating" />);
     const results = await axe(container);
     expect(results).toHaveNoViolations();
   });
 
   it('Display with LaTeX mode has proper ARIA labels', async () => {
     const { container, getByLabelText } = render(
-      <Display expression="sin(x)" result={null} isPending={false} />,
+      <Display expression="sin(x)" result={null} status="idle" />,
     );
 
     // The expression is labelled with the calc.expression message
@@ -166,9 +166,9 @@ describe('Accessibility Tests (axe, WCAG A/AA rules)', () => {
 
     const { getByLabelText } = render(<History entries={mockEntries} onSelect={vi.fn()} />);
 
-    // Should have accessible button with descriptive label
-    // Format: "Load calculation: {expression} equals {result}"
-    const historyButton = getByLabelText(/load calculation: 10\+5 equals 15/i);
+    // The button is labelled with calc.loadCalculation and its expression and result
+    // ("Load calculation: {expression} equals {result}"); the global next-intl mock echoes it.
+    const historyButton = getByLabelText('loadCalculation:{"expression":"10+5","result":"15"}');
     expect(historyButton).toBeInTheDocument();
   });
 
@@ -195,10 +195,17 @@ describe('Accessibility Tests (axe, WCAG A/AA rules)', () => {
   });
 
   it('Results have proper busy states during calculation', () => {
-    const { getByLabelText } = render(<Display expression="2+2" result={null} isPending={true} />);
+    const { getByLabelText, rerender } = render(
+      <Display expression="2+2" result={null} status="evaluating" />,
+    );
 
-    const resultElement = getByLabelText(/result:/i);
-    expect(resultElement).toHaveAttribute('aria-busy', 'true');
+    // While evaluating, the result group shows common.calculating and is busy
+    // (the global next-intl mock echoes keys and their values)
+    expect(getByLabelText('result:{"result":"calculating"}')).toHaveAttribute('aria-busy', 'true');
+
+    // Idle without a result: calc.noResult, not busy
+    rerender(<Display expression="2+2" result={null} status="idle" />);
+    expect(getByLabelText('noResult')).toHaveAttribute('aria-busy', 'false');
   });
 
   it('Screen reader instructions are provided', () => {

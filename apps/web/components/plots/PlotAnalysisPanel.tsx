@@ -29,6 +29,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { useFormatter, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { useDeferredValue, useId, useMemo, useState } from 'react';
 
@@ -58,13 +59,11 @@ export interface PlotAnalysisPanelProps {
 interface FoundPoint {
   x: number;
   y: number;
-  label: string;
 }
 
 interface AsymptoteInfo {
   /** x value of the vertical asymptote */
   value: number;
-  label: string;
 }
 
 interface FunctionAnalysis {
@@ -380,14 +379,18 @@ function findVerticalAsymptotes(
   return asymptotes;
 }
 
+type NumberFormatter = ReturnType<typeof useFormatter>['number'];
+
 /**
- * Formats a number to a compact readable string (5 significant figures,
- * strips trailing zeros).
+ * Formats a number to a compact, locale-aware string: 5 significant figures
+ * with trailing zeros dropped, scientific notation below 1e-4.
  */
-function fmt(n: number): string {
+function formatValue(format: NumberFormatter, n: number): string {
   if (!Number.isFinite(n)) return '—';
-  if (Math.abs(n) < 1e-4 && n !== 0) return n.toExponential(3);
-  return parseFloat(n.toPrecision(5)).toString();
+  if (Math.abs(n) < 1e-4 && n !== 0) {
+    return format(n, { notation: 'scientific', maximumFractionDigits: 3 });
+  }
+  return format(n, { maximumSignificantDigits: 5 });
 }
 
 // --------------------------------------------------------------------------
@@ -410,45 +413,29 @@ function useAnalysis(
 
       // X-intercepts
       const xRoots = findRoots(fn, xMin, xMax, samples);
-      const xIntercepts: FoundPoint[] = xRoots.map((x) => ({
-        x,
-        y: 0,
-        label: `(${fmt(x)}, 0)`,
-      }));
+      const xIntercepts: FoundPoint[] = xRoots.map((x) => ({ x, y: 0 }));
 
       // Y-intercept: f(0) if 0 is in domain
       let yIntercept: FoundPoint | null = null;
       if (xMin <= 0 && 0 <= xMax) {
         const y0 = fn(0);
         if (Number.isFinite(y0)) {
-          yIntercept = { x: 0, y: y0, label: `(0, ${fmt(y0)})` };
+          yIntercept = { x: 0, y: y0 };
         }
       }
 
       // Extrema
       const { minima, maxima } = findExtrema(fn, xMin, xMax, samples);
-      const localMinima: FoundPoint[] = minima.map((x) => {
-        const y = fn(x);
-        return { x, y, label: `(${fmt(x)}, ${fmt(y)})` };
-      });
-      const localMaxima: FoundPoint[] = maxima.map((x) => {
-        const y = fn(x);
-        return { x, y, label: `(${fmt(x)}, ${fmt(y)})` };
-      });
+      const localMinima: FoundPoint[] = minima.map((x) => ({ x, y: fn(x) }));
+      const localMaxima: FoundPoint[] = maxima.map((x) => ({ x, y: fn(x) }));
 
       // Inflection points
       const inflectionXs = findInflectionPoints(fn, xMin, xMax, samples);
-      const inflectionPoints: FoundPoint[] = inflectionXs.map((x) => {
-        const y = fn(x);
-        return { x, y, label: `(${fmt(x)}, ${fmt(y)})` };
-      });
+      const inflectionPoints: FoundPoint[] = inflectionXs.map((x) => ({ x, y: fn(x) }));
 
       // Asymptotes
       const verticalAsymptoteXs = findVerticalAsymptotes(fn, xMin, xMax, samples);
-      const asymptotes: AsymptoteInfo[] = verticalAsymptoteXs.map((x) => ({
-        value: x,
-        label: `x = ${fmt(x)}`,
-      }));
+      const asymptotes: AsymptoteInfo[] = verticalAsymptoteXs.map((value) => ({ value }));
 
       return {
         label: lbl,
@@ -517,12 +504,14 @@ function SectionRow({
   points,
   color,
   emptyText,
+  formatPoint,
 }: {
   icon: ReactNode;
   title: string;
   points: FoundPoint[];
   color: string;
   emptyText: string;
+  formatPoint: (point: FoundPoint) => string;
 }) {
   return (
     <div className="flex items-start gap-2 text-xs">
@@ -536,7 +525,7 @@ function SectionRow({
         ) : (
           <span className="flex flex-wrap gap-1 mt-0.5">
             {points.map((p, index) => (
-              <PointBadge key={`${p.label}-${index}`} label={p.label} color={color} />
+              <PointBadge key={`${p.x}-${index}`} label={formatPoint(p)} color={color} />
             ))}
           </span>
         )}
@@ -545,25 +534,37 @@ function SectionRow({
   );
 }
 
-function AsymptoteRow({ asymptotes, color }: { asymptotes: AsymptoteInfo[]; color: string }) {
+function AsymptoteRow({
+  asymptotes,
+  color,
+  title,
+  emptyText,
+  formatAsymptote,
+}: {
+  asymptotes: AsymptoteInfo[];
+  color: string;
+  title: string;
+  emptyText: string;
+  formatAsymptote: (asymptote: AsymptoteInfo) => string;
+}) {
   return (
     <div className="flex items-start gap-2 text-xs">
       <span className="mt-0.5 shrink-0" style={{ color }}>
         <MoveHorizontal className="size-3 rotate-90" />
       </span>
       <div className="flex-1 min-w-0">
-        <span className="font-medium text-foreground/80 mr-2">Vertical asymptotes:</span>
+        <span className="font-medium text-foreground/80 mr-2">{title}:</span>
         {asymptotes.length === 0 ? (
-          <span className="text-muted-foreground italic">none detected</span>
+          <span className="text-muted-foreground italic">{emptyText}</span>
         ) : (
           <span className="flex flex-wrap gap-1 mt-0.5">
             {asymptotes.map((a, index) => (
               <span
-                key={`${a.label}-${index}`}
+                key={`${a.value}-${index}`}
                 className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-mono bg-orange-950/40 border border-orange-500/30 text-orange-200"
                 style={{ borderLeftColor: color, borderLeftWidth: 2 }}
               >
-                {a.label}
+                {formatAsymptote(a)}
               </span>
             ))}
           </span>
@@ -583,9 +584,15 @@ export function PlotAnalysisPanel({
   samples = 400,
   className = '',
 }: PlotAnalysisPanelProps) {
+  const t = useTranslations('plots.analysisPanel');
+  const format = useFormatter();
   const [isOpen, setIsOpen] = useState(true);
   const bodyId = useId();
   const { fnAnalyses, intersections } = useAnalysis(functions, viewport, samples);
+
+  const num = (n: number): string => formatValue(format.number, n);
+  const formatPoint = (p: FoundPoint): string => `(${num(p.x)}, ${num(p.y)})`;
+  const formatAsymptote = (a: AsymptoteInfo): string => `x = ${num(a.value)}`;
 
   const hasAnyData =
     fnAnalyses.some(
@@ -607,7 +614,7 @@ export function PlotAnalysisPanel({
         'shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)]',
         className,
       ].join(' ')}
-      aria-label="Function analysis panel"
+      aria-label={t('panelLabel')}
     >
       {/* Header / toggle */}
       <button
@@ -625,11 +632,9 @@ export function PlotAnalysisPanel({
       >
         <div className="flex items-center gap-2">
           <Crosshair className="size-4 text-cyan-400" />
-          <span>Analysis: Intercepts &amp; Critical Points</span>
+          <span>{t('title')}</span>
           {!hasAnyData && (
-            <span className="text-xs text-muted-foreground font-normal">
-              (no points in viewport)
-            </span>
+            <span className="text-xs text-muted-foreground font-normal">{t('noPoints')}</span>
           )}
         </div>
         {isOpen ? (
@@ -656,7 +661,7 @@ export function PlotAnalysisPanel({
                 <section
                   key={`${analysis.label}-${fnIndex}`}
                   className="space-y-2"
-                  aria-label={`Analysis for ${analysis.label}`}
+                  aria-label={t('functionLabel', { label: analysis.label })}
                 >
                   {/* Function header with color swatch */}
                   <div className="flex items-center gap-2">
@@ -677,10 +682,11 @@ export function PlotAnalysisPanel({
                     {/* X-intercepts */}
                     <SectionRow
                       icon={<ArrowDownUp className="size-3" />}
-                      title="X-intercepts"
+                      title={t('xIntercepts')}
                       points={analysis.xIntercepts}
                       color={analysis.color}
-                      emptyText="none in viewport"
+                      emptyText={t('noneInViewport')}
+                      formatPoint={formatPoint}
                     />
 
                     {/* Y-intercept */}
@@ -689,14 +695,19 @@ export function PlotAnalysisPanel({
                         <ArrowDownUp className="size-3 rotate-90" />
                       </span>
                       <div className="flex-1 min-w-0">
-                        <span className="font-medium text-foreground/80 mr-2">Y-intercept:</span>
+                        <span className="font-medium text-foreground/80 mr-2">
+                          {t('yIntercept')}:
+                        </span>
                         {analysis.yIntercept ? (
-                          <PointBadge label={analysis.yIntercept.label} color={analysis.color} />
+                          <PointBadge
+                            label={formatPoint(analysis.yIntercept)}
+                            color={analysis.color}
+                          />
                         ) : (
                           <span className="text-muted-foreground italic">
                             {viewport.xMin > 0 || viewport.xMax < 0
-                              ? 'x=0 not in viewport'
-                              : 'undefined at x=0'}
+                              ? t('zeroNotInViewport')
+                              : t('undefinedAtZero')}
                           </span>
                         )}
                       </div>
@@ -705,32 +716,41 @@ export function PlotAnalysisPanel({
                     {/* Local maxima */}
                     <SectionRow
                       icon={<TrendingUp className="size-3" />}
-                      title="Local maxima"
+                      title={t('localMaxima')}
                       points={analysis.localMaxima}
                       color={analysis.color}
-                      emptyText="none in viewport"
+                      emptyText={t('noneInViewport')}
+                      formatPoint={formatPoint}
                     />
 
                     {/* Local minima */}
                     <SectionRow
                       icon={<TrendingDown className="size-3" />}
-                      title="Local minima"
+                      title={t('localMinima')}
                       points={analysis.localMinima}
                       color={analysis.color}
-                      emptyText="none in viewport"
+                      emptyText={t('noneInViewport')}
+                      formatPoint={formatPoint}
                     />
 
                     {/* Inflection points */}
                     <SectionRow
                       icon={<GitCommitHorizontal className="size-3" />}
-                      title="Inflections"
+                      title={t('inflections')}
                       points={analysis.inflectionPoints}
                       color={analysis.color}
-                      emptyText="none in viewport"
+                      emptyText={t('noneInViewport')}
+                      formatPoint={formatPoint}
                     />
 
                     {/* Asymptotes */}
-                    <AsymptoteRow asymptotes={analysis.asymptotes} color={analysis.color} />
+                    <AsymptoteRow
+                      asymptotes={analysis.asymptotes}
+                      color={analysis.color}
+                      title={t('verticalAsymptotes')}
+                      emptyText={t('noneDetected')}
+                      formatAsymptote={formatAsymptote}
+                    />
                   </div>
                 </section>
               ))}
@@ -739,16 +759,18 @@ export function PlotAnalysisPanel({
               {functions.length > 1 && (
                 <section
                   className="space-y-2 border-t border-border/40 pt-3"
-                  aria-label="Intersection points"
+                  aria-label={t('intersectionsLabel')}
                 >
                   <div className="flex items-center gap-2">
                     <Crosshair className="size-3.5 text-amber-400" />
-                    <span className="text-xs font-semibold text-amber-300">Intersections</span>
+                    <span className="text-xs font-semibold text-amber-300">
+                      {t('intersections')}
+                    </span>
                   </div>
 
                   {intersections.length === 0 ? (
                     <p className="text-xs text-muted-foreground italic pl-5">
-                      No intersections in viewport
+                      {t('noIntersections')}
                     </p>
                   ) : (
                     <div className="pl-5 flex flex-wrap gap-1.5">
@@ -760,7 +782,7 @@ export function PlotAnalysisPanel({
                             px-2 py-0.5 rounded-md text-xs font-mono
                             bg-amber-950/40 border border-amber-500/30 text-amber-200
                           "
-                          title={`${pt.labels[0]} \u2229 ${pt.labels[1]}`}
+                          title={`${pt.labels[0]} ∩ ${pt.labels[1]}`}
                         >
                           {/* Tiny dual color dot */}
                           <span className="flex gap-0.5">
@@ -773,7 +795,7 @@ export function PlotAnalysisPanel({
                               style={{ background: pt.colors[1] }}
                             />
                           </span>
-                          ({fmt(pt.x)}, {fmt(pt.y)})
+                          {formatPoint(pt)}
                         </span>
                       ))}
                     </div>
@@ -783,8 +805,7 @@ export function PlotAnalysisPanel({
 
               {/* Numerical note */}
               <p className="text-[10px] text-muted-foreground/60 border-t border-border/30 pt-2">
-                Values computed numerically. Accuracy depends on function smoothness and viewport
-                zoom level.
+                {t('note')}
               </p>
             </div>
           </m.div>

@@ -7,12 +7,30 @@
  * - contextCreationDidFail / unexpectedErrorProcessingRequest
  */
 
-import type {
-  ApolloServerPlugin,
-  GraphQLRequestContext,
-  GraphQLRequestListener,
+import {
+  type ApolloServerPlugin,
+  type GraphQLRequestContext,
+  type GraphQLRequestListener,
+  HeaderMap,
 } from '@apollo/server';
 import { ApolloServerErrorCode, ApolloServerValidationErrorCode } from '@apollo/server/errors';
+import {
+  type ConstValueNode,
+  type DocumentNode,
+  type FieldNode,
+  type FragmentDefinitionNode,
+  type GraphQLArgument,
+  type GraphQLCompositeType,
+  GraphQLError,
+  type GraphQLField,
+  type GraphQLNamedType,
+  type GraphQLOutputType,
+  type GraphQLSchema,
+  Kind,
+  type OperationDefinitionNode,
+  type SelectionSetNode,
+  type ValueNode,
+} from 'graphql';
 import type { GraphQLContext } from '../lib/context';
 import { QueryComplexityError } from '../lib/errors';
 import { logger } from '../lib/logger';
@@ -138,63 +156,223 @@ export const performanceMonitoringPlugin = (): ApolloServerPlugin<GraphQLContext
 });
 
 /**
- * Count selections recursively to compute query complexity.
+ * Largest operation cost the server executes.
  *
- * Each leaf field contributes a base cost of 1. Nested selection sets
- * multiply by a depth factor so deeply nested queries are penalised.
- *
- * @param selections - The SelectionSet selections array from the parsed query.
- * @param depthFactor - Multiplier applied at each nesting level (default 10).
+ * Costs of the web client's operations (apps/web/lib/graphql), computed with
+ * `operationCost` against the executable schema: ForumPost (post detail,
+ * comments(limit: 100), each with up to 50 replies) 46,221; ForumPosts at its
+ * 100-row maximum 2,201; GpuLabWorksheets at 100 rows 1,301; ForumUserProfile
+ * 309; every other operation 265 or less. The authorization tests' widest
+ * query (publicWorksheets → user → folders → worksheets, three default-size
+ * lists) costs 60,861. 100,000 leaves ForumPost 54% headroom, while one more
+ * nested list level (forumPosts(limit: 100) → comments(limit: 100) →
+ * replies { user { name } } costs 1,010,201) is far over it.
  */
-function countSelections(
-  selections: readonly {
-    readonly kind: string;
-    readonly selectionSet?:
-      | {
-          readonly selections: readonly {
-            readonly kind: string;
-            readonly selectionSet?: unknown;
-          }[];
-        }
-      | undefined;
-  }[],
-  depthFactor: number,
-): number {
-  let total = 0;
-  for (const sel of selections) {
-    if (sel.selectionSet && Array.isArray(sel.selectionSet.selections)) {
-      // This field has nested selections — add the depth factor plus recurse
-      total +=
-        depthFactor +
-        countSelections(sel.selectionSet.selections as typeof selections, depthFactor);
-    } else {
-      // Leaf field — base cost of 1
-      total += 1;
-    }
+export const MAX_QUERY_COMPLEXITY = 100_000;
+
+/** Deepest field nesting the server executes; the deepest web operation (ForumPost) has 5 levels. */
+export const MAX_QUERY_DEPTH = 12;
+
+/** Rows a list field is assumed to return when no `limit`/`first`/`last` applies. */
+const DEFAULT_LIST_SIZE = 20;
+
+/**
+ * Page-size bounds the list resolvers apply (pageBounds, buildCursorParams): 1..100.
+ * calculationHistory caps at 200, but its rows have no list fields.
+ */
+const MAX_LIST_SIZE = 100;
+
+const PAGE_SIZE_ARGUMENTS: readonly string[] = ['limit', 'first', 'last'];
+
+/**
+ * The schema may come from a different graphql-js instance than this module:
+ * graphql's exports map serves a separate development build under the
+ * `development` condition (Vitest resolves it), while @graphql-tools loads the
+ * default build. graphql's `is*Type` guards are instanceof checks that throw
+ * across instances, so the cost walker inspects types through the schema's own
+ * methods and each type's `Symbol.toStringTag`, which both builds share.
+ */
+const typeTag = (type: GraphQLOutputType | GraphQLNamedType): string => type[Symbol.toStringTag];
+
+const isCompositeType = (type: GraphQLNamedType | undefined): type is GraphQLCompositeType =>
+  type !== undefined &&
+  ['GraphQLObjectType', 'GraphQLInterfaceType', 'GraphQLUnionType'].includes(typeTag(type));
+
+/** Strips NonNull and List wrappers; `isList` is true when a List wrapper was present. */
+function unwrapOutputType(type: GraphQLOutputType): { named: GraphQLNamedType; isList: boolean } {
+  let current: GraphQLOutputType = type;
+  let isList = false;
+  while ('ofType' in current) {
+    if (typeTag(current) === 'GraphQLList') isList = true;
+    current = current.ofType;
   }
-  return total;
+  return { named: current, isList };
+}
+
+interface CostInput {
+  schema: GraphQLSchema;
+  document: DocumentNode;
+  operation: OperationDefinitionNode;
+  variables: Readonly<Record<string, unknown>> | undefined;
+}
+
+/** Thrown when an operation nests fields deeper than {@link MAX_QUERY_DEPTH}. */
+function depthError(maxDepth: number): GraphQLError {
+  return new GraphQLError(`Query too deep: field depth exceeds ${maxDepth} levels`, {
+    extensions: {
+      code: ApolloServerErrorCode.GRAPHQL_VALIDATION_FAILED,
+      maxDepth,
+      http: { status: 400, headers: new HeaderMap() },
+    },
+  });
 }
 
 /**
- * Query complexity guard (prevents DoS via deeply nested queries).
+ * Estimated cost of an operation: the number of fields it resolves.
  *
- * Recursively walks the selection set so nested fields are counted.
- * Each nesting level adds a multiplier (depthFactor) to penalise
- * deeply nested queries that could cause expensive resolver chains.
+ * A leaf field costs 1; a field with a selection costs 1 + multiplier × the
+ * cost of its selection. The multiplier is 1 for a single object. For a list,
+ * or a type named `…Connection`, it is the largest `limit`/`first`/`last`
+ * argument the request sets (a literal, a request variable, or the variable's
+ * default in the operation), else the largest schema default of those
+ * arguments, else 20 rows; capped at the resolvers' 100. A list field of a connection type (its `nodes`
+ * or `edges`) has multiplier 1: the connection field already counted the page.
+ * Named fragments cost what their selection costs (each is costed once per
+ * depth), inline fragments narrow the parent type, and `__typename` and
+ * introspection fields cost 0.
+ *
+ * @throws GraphQLError (GRAPHQL_VALIDATION_FAILED) when nesting exceeds `maxDepth`.
+ */
+export function operationCost(
+  { schema, document, operation, variables }: CostInput,
+  maxDepth = MAX_QUERY_DEPTH,
+): number {
+  const fragments = new Map<string, FragmentDefinitionNode>();
+  for (const definition of document.definitions) {
+    if (definition.kind === Kind.FRAGMENT_DEFINITION) {
+      fragments.set(definition.name.value, definition);
+    }
+  }
+  const variableDefaults = new Map<string, ConstValueNode>();
+  for (const definition of operation.variableDefinitions ?? []) {
+    if (definition.defaultValue) {
+      variableDefaults.set(definition.variable.name.value, definition.defaultValue);
+    }
+  }
+  const fragmentCosts = new Map<string, number>();
+
+  const intOf = (value: ValueNode | undefined): number | undefined => {
+    if (value?.kind === Kind.INT) return Number.parseInt(value.value, 10);
+    if (value?.kind === Kind.VARIABLE) {
+      const name = value.name.value;
+      const supplied = variables?.[name];
+      if (typeof supplied === 'number') return supplied;
+      return intOf(variableDefaults.get(name));
+    }
+    return undefined;
+  };
+
+  const schemaDefault = (argument: GraphQLArgument): number | undefined => {
+    const fallback = argument.default;
+    if (fallback?.literal !== undefined) return intOf(fallback.literal);
+    return typeof fallback?.value === 'number' ? fallback.value : undefined;
+  };
+
+  /** Largest page size the request asks for; schema defaults only when it sets none. */
+  const pageSize = (field: GraphQLField<unknown, unknown>, node: FieldNode): number => {
+    const pageArguments = field.args.filter((arg) => PAGE_SIZE_ARGUMENTS.includes(arg.name));
+    const sizeOf = (read: (argument: GraphQLArgument) => number | undefined) =>
+      pageArguments.map(read).filter((size) => size !== undefined);
+
+    let sizes = sizeOf((argument) =>
+      intOf(node.arguments?.find((arg) => arg.name.value === argument.name)?.value),
+    );
+    if (sizes.length === 0) sizes = sizeOf(schemaDefault);
+    const size = sizes.length > 0 ? Math.max(...sizes) : DEFAULT_LIST_SIZE;
+    return Math.min(Math.max(size, 1), MAX_LIST_SIZE);
+  };
+
+  const selectionCost = (
+    selectionSet: SelectionSetNode,
+    parentType: GraphQLCompositeType,
+    depth: number,
+  ): number => {
+    let total = 0;
+    for (const selection of selectionSet.selections) {
+      switch (selection.kind) {
+        case Kind.FIELD:
+          total += fieldCost(selection, parentType, depth + 1);
+          break;
+        case Kind.INLINE_FRAGMENT: {
+          const condition = selection.typeCondition
+            ? schema.getType(selection.typeCondition.name.value)
+            : parentType;
+          if (isCompositeType(condition)) {
+            total += selectionCost(selection.selectionSet, condition, depth);
+          }
+          break;
+        }
+        case Kind.FRAGMENT_SPREAD: {
+          const key = `${selection.name.value}@${depth}`;
+          let cost = fragmentCosts.get(key);
+          if (cost === undefined) {
+            const fragment = fragments.get(selection.name.value);
+            const condition = fragment && schema.getType(fragment.typeCondition.name.value);
+            cost =
+              fragment && isCompositeType(condition)
+                ? selectionCost(fragment.selectionSet, condition, depth)
+                : 0;
+            fragmentCosts.set(key, cost);
+          }
+          total += cost;
+          break;
+        }
+      }
+    }
+    return total;
+  };
+
+  const fieldCost = (node: FieldNode, parentType: GraphQLCompositeType, depth: number): number => {
+    if (node.name.value.startsWith('__')) return 0;
+    if (depth > maxDepth) throw depthError(maxDepth);
+    if (!node.selectionSet) return 1;
+
+    const field = schema.getField(parentType, node.name.value);
+    if (!field) return 1;
+    const { named, isList } = unwrapOutputType(field.type);
+    if (!isCompositeType(named)) return 1;
+
+    const isConnection = named.name.endsWith('Connection');
+    const parentIsConnection = parentType.name.endsWith('Connection');
+    const multiplier = (isList && !parentIsConnection) || isConnection ? pageSize(field, node) : 1;
+    return 1 + multiplier * selectionCost(node.selectionSet, named, depth);
+  };
+
+  const rootType = schema.getRootType(operation.operation);
+  return rootType ? selectionCost(operation.selectionSet, rootType, 0) : 0;
+}
+
+/**
+ * Query cost and depth guard (prevents DoS through large or deeply nested
+ * operations). Runs after validation, so fragments are known to exist and be
+ * acyclic; rejects an operation whose {@link operationCost} exceeds
+ * `maxComplexity` or whose field nesting exceeds `maxDepth`.
  */
 export const queryComplexityPlugin = (
-  maxComplexity = 1000,
+  maxComplexity = MAX_QUERY_COMPLEXITY,
+  maxDepth = MAX_QUERY_DEPTH,
 ): ApolloServerPlugin<GraphQLContext> => ({
   async requestDidStart() {
     return {
-      async didResolveOperation(requestContext) {
-        const selections = requestContext.operation?.selectionSet.selections;
-        if (!selections) return;
+      async didResolveOperation({ schema, document, operation, request }) {
+        if (!operation) return;
+        const complexity = operationCost(
+          { schema, document, operation, variables: request.variables },
+          maxDepth,
+        );
 
-        const estimatedComplexity = countSelections(selections, 10);
-
-        if (estimatedComplexity > maxComplexity) {
-          throw new QueryComplexityError(estimatedComplexity, maxComplexity);
+        if (complexity > maxComplexity) {
+          throw new QueryComplexityError(complexity, maxComplexity);
         }
       },
     };
@@ -206,6 +384,14 @@ export const queryComplexityPlugin = (
  */
 export const errorTrackingPlugin = (): ApolloServerPlugin<GraphQLContext> => ({
   async contextCreationDidFail({ error }) {
+    // The context function rejects throttled requests with RateLimitError; a
+    // client error code here is an expected outcome, not a server fault.
+    const code = error instanceof GraphQLError ? error.extensions['code'] : undefined;
+    if (typeof code === 'string' && CLIENT_ERROR_CODES.has(code)) {
+      logger.info('GraphQL context rejected the request', { message: error.message, code });
+      return;
+    }
+
     logger.error('Context creation failed in error tracking plugin', {
       error: error instanceof Error ? error.message : String(error),
       stack: error instanceof Error ? error.stack : undefined,

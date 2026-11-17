@@ -117,7 +117,7 @@ export function UnitsBackground() {
         className="absolute inset-0"
         style={{
           backgroundImage:
-            'radial-gradient(circle, oklch(0.55 0.02 250 / 0.15) 1px, transparent 1px)',
+            'radial-gradient(circle, color-mix(in oklch, var(--color-muted-foreground) 15%, transparent) 1px, transparent 1px)',
           backgroundSize: '32px 32px',
         }}
       />

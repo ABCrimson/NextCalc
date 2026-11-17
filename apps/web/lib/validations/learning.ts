@@ -1,7 +1,8 @@
 /**
- * Validation Schemas for Learning Platform API
+ * Validation Schemas for the Learning Platform
  *
- * Zod schemas for runtime validation of API requests
+ * Zod schemas for runtime validation of the learning server actions' input
+ * (problems, practice, progress, worksheets)
  */
 
 import { z } from 'zod';
@@ -10,19 +11,6 @@ import { MAX_WORKSHEET_CELLS, worksheetCellSchema } from './worksheet';
 // ============================================================================
 // Problem Schemas
 // ============================================================================
-
-export const ProblemListQuerySchema = z.object({
-  difficulty: z.enum(['BEGINNER', 'INTERMEDIATE', 'ADVANCED', 'MASTER']).optional(),
-  topicIds: z
-    .string()
-    .optional()
-    .transform((val) => (val ? val.split(',') : undefined)),
-  search: z.string().optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
-  offset: z.coerce.number().int().min(0).default(0),
-  sortBy: z.enum(['popularity', 'difficulty', 'createdAt', 'points']).default('createdAt'),
-  sortOrder: z.enum(['asc', 'desc']).default('desc'),
-});
 
 export const ProblemSubmissionSchema = z.object({
   submission: z.string().min(1),
@@ -56,12 +44,13 @@ export const AnswerSubmissionSchema = z.object({
   // Bounded: the answer drives symbolic simplification and numeric probing
   answer: z.string().min(1).max(1000),
   timeSpent: z.coerce.number().int().min(0).default(0),
-  hintsUsed: z.coerce.number().int().min(0).default(0),
+  // No hint count: submitAnswer reads the penalty from the stored hint reveals
 });
 
 export const HintRequestSchema = z.object({
   problemId: z.string().min(1),
-  hintOrder: z.coerce.number().int().min(1),
+  // The stored Hint.order: 0-based for database problems, 1-based for bank problems
+  hintOrder: z.coerce.number().int().min(0),
 });
 
 export const FavoriteToggleSchema = z.object({
@@ -142,45 +131,12 @@ export const PracticeSessionCompleteSchema = z.object({
 });
 
 // ============================================================================
-// Knowledge Base Schemas
-// ============================================================================
-
-export const TopicQuerySchema = z.object({
-  category: z
-    .enum([
-      'CALCULUS',
-      'ALGEBRA',
-      'TOPOLOGY',
-      'ANALYSIS',
-      'GEOMETRY',
-      'NUMBER_THEORY',
-      'ALGORITHMS',
-      'GAME_THEORY',
-      'CHAOS_THEORY',
-      'CRYPTOGRAPHY',
-      'QUANTUM',
-      'OPTIMIZATION',
-      'PROBABILITY',
-      'STATISTICS',
-    ])
-    .optional(),
-});
-
-export const SearchQuerySchema = z.object({
-  q: z.string().min(2),
-  limit: z.coerce.number().int().min(1).max(50).default(20),
-});
-
-// ============================================================================
 // Type Exports
 // ============================================================================
 
-export type ProblemListQuery = z.infer<typeof ProblemListQuerySchema>;
 export type ProblemSubmission = z.infer<typeof ProblemSubmissionSchema>;
 export type AttemptCreate = z.infer<typeof AttemptCreateSchema>;
 export type FavoriteCreate = z.infer<typeof FavoriteCreateSchema>;
-export type TopicQuery = z.infer<typeof TopicQuerySchema>;
-export type SearchQuery = z.infer<typeof SearchQuerySchema>;
 export type AnswerSubmission = z.infer<typeof AnswerSubmissionSchema>;
 export type HintRequest = z.infer<typeof HintRequestSchema>;
 export type FavoriteToggle = z.infer<typeof FavoriteToggleSchema>;

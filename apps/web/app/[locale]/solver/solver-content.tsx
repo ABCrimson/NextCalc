@@ -1,6 +1,7 @@
 'use client';
 
 import { m } from 'motion/react';
+import { useTranslations } from 'next-intl';
 import { SolverPanel } from '@/components/calculator/solver-panel';
 
 // ---------------------------------------------------------------------------
@@ -37,128 +38,73 @@ const headerVariants = {
 } as const;
 
 // ---------------------------------------------------------------------------
+// Theme accents
+// ---------------------------------------------------------------------------
+
+/** Feature accent tokens defined in globals.css (`--color-accent-<name>` and `-fg`). */
+type Accent = 'solver' | 'plot' | 'symbolic' | 'algorithms' | 'complex';
+
+/** Fill tint of a surface: the card colour with a faint accent wash, legible in both themes. */
+const tint = (accent: Accent, percent: number) =>
+  `color-mix(in oklab, var(--color-card), var(--color-accent-${accent}) ${percent}%)`;
+
+/** Border or glow colour: the accent fill token at a given opacity. */
+const edge = (accent: Accent, percent: number) =>
+  `color-mix(in oklab, var(--color-accent-${accent}) ${percent}%, transparent)`;
+
+/** Accent text colour (4.5:1 on background and card in both themes). */
+const ink = (accent: Accent) => `var(--color-accent-${accent}-fg)`;
+
+// ---------------------------------------------------------------------------
 // Feature card data
 // ---------------------------------------------------------------------------
 
 interface FeatureCard {
+  /** Key under `solver.page.cards`. */
+  id: 'linear' | 'quadratic' | 'transcendental' | 'complex';
   formula: string;
-  title: string;
-  description: string;
-  accentHue: number;
-  accentChroma: number;
+  accent: Accent;
 }
 
-const featureCards: FeatureCard[] = [
-  {
-    formula: 'ax + b = c',
-    title: 'Linear Equations',
-    description:
-      'Solve first-degree equations in one variable. Automatically detects and solves linear forms.',
-    accentHue: 200,
-    accentChroma: 0.22,
-  },
-  {
-    formula: 'ax² + bx + c = 0',
-    title: 'Quadratic Equations',
-    description: 'Uses the quadratic formula. Handles real and complex solutions automatically.',
-    accentHue: 300,
-    accentChroma: 0.2,
-  },
-  {
-    formula: 'f(x) = 0',
-    title: 'Transcendental Equations',
-    description:
-      'Uses Newton–Raphson for equations involving trigonometric, exponential, and logarithmic functions.',
-    accentHue: 155,
-    accentChroma: 0.18,
-  },
-  {
-    formula: 'ℂ — Complex Solutions',
-    title: 'Complex Solutions',
-    description:
-      'Automatically handles complex numbers when real solutions don\u2019t exist. Displays in a+bi form.',
-    accentHue: 30,
-    accentChroma: 0.2,
-  },
+const featureCards: readonly FeatureCard[] = [
+  { id: 'linear', formula: 'ax + b = c', accent: 'solver' },
+  { id: 'quadratic', formula: 'ax² + bx + c = 0', accent: 'symbolic' },
+  { id: 'transcendental', formula: 'f(x) = 0', accent: 'algorithms' },
+  { id: 'complex', formula: 'x = a + bi', accent: 'complex' },
 ];
+
+const featureBadges = [
+  { id: 'linearQuadratic', accent: 'solver' },
+  { id: 'newtonRaphson', accent: 'algorithms' },
+  { id: 'complexRoots', accent: 'symbolic' },
+  { id: 'stepByStep', accent: 'complex' },
+] as const satisfies readonly { id: string; accent: Accent }[];
 
 // ---------------------------------------------------------------------------
 // Example row data
 // ---------------------------------------------------------------------------
 
-interface Example {
-  accentHue: number;
-  label: string;
+const examples = [
+  { id: 'linear', accent: 'solver', equation: '2*x + 5 = 13', solution: 'x = 4' },
+  { id: 'quadratic', accent: 'symbolic', equation: 'x^2 − 5*x + 6 = 0', solution: 'x = 2, x = 3' },
+  { id: 'complex', accent: 'complex', equation: 'x^2 + 1 = 0', solution: 'x = i, x = −i' },
+  { id: 'transcendental', accent: 'algorithms', equation: 'sin(x) − 0.5 = 0', solution: null },
+] as const satisfies readonly {
+  id: string;
+  accent: Accent;
   equation: string;
-  solution: string;
-}
+  solution: string | null;
+}[];
 
-const examples: Example[] = [
-  {
-    accentHue: 200,
-    label: 'Linear',
-    equation: '2*x + 5 = 13',
-    solution: 'x = 4',
-  },
-  {
-    accentHue: 300,
-    label: 'Quadratic',
-    equation: 'x^2 − 5*x + 6 = 0',
-    solution: 'x = 2, x = 3',
-  },
-  {
-    accentHue: 30,
-    label: 'Complex',
-    equation: 'x^2 + 1 = 0',
-    solution: 'x = i, x = −i',
-  },
-  {
-    accentHue: 155,
-    label: 'Transcendental',
-    equation: 'sin(x) − 0.5 = 0',
-    solution: 'x ≈ 0.5236 (Newton–Raphson)',
-  },
-];
-
-// ---------------------------------------------------------------------------
-// Tip data
-// ---------------------------------------------------------------------------
-
-const tips: { title: string; body: string }[] = [
-  {
-    title: 'Format',
-    body: 'Enter equations as \u201cexpression = value\u201d (e.g., x^2 + 2*x = 3)',
-  },
-  {
-    title: 'Variable',
-    body: "Default variable is 'x', but you can specify others",
-  },
-  {
-    title: 'Complex',
-    body: 'Solutions with imaginary parts are displayed as a+bi',
-  },
-  {
-    title: 'Precision',
-    body: 'Numerical methods use 10 iterations for convergence',
-  },
-];
+const tipIds = ['format', 'variable', 'complex', 'precision'] as const;
 
 // ---------------------------------------------------------------------------
 // Feature card component
 // ---------------------------------------------------------------------------
 
 function FeatureCard({ card }: { card: FeatureCard }) {
-  const { formula, title, description, accentHue, accentChroma } = card;
-  const baseColor = `oklch(0.65 ${accentChroma} ${accentHue})`;
-  const darkBg = `oklch(0.18 0.03 ${accentHue} / 0.5)`;
-  const darkBg2 = `oklch(0.16 0.025 ${accentHue} / 0.4)`;
-  const borderColor = `oklch(0.65 ${accentChroma} ${accentHue} / 0.4)`;
-  const glowColor = `oklch(0.55 ${accentChroma + 0.05} ${accentHue} / 0.15)`;
-  const hoverBg = `oklch(0.65 ${accentChroma} ${accentHue} / 0.06)`;
-  const titleColor = `oklch(0.78 ${accentChroma - 0.04} ${accentHue})`;
-  const textColor = `oklch(0.75 0.07 ${accentHue})`;
-  const tagBg = `oklch(0.65 ${accentChroma} ${accentHue} / 0.15)`;
-  const tagColor = `oklch(0.80 ${accentChroma - 0.02} ${accentHue})`;
+  const t = useTranslations('solver.page.cards');
+  const { id, formula, accent } = card;
 
   return (
     <m.div
@@ -167,42 +113,23 @@ function FeatureCard({ card }: { card: FeatureCard }) {
       transition={{ duration: 0.2, ease: 'easeOut' }}
       className="group relative p-6 rounded-xl overflow-hidden border backdrop-blur-md cursor-default"
       style={{
-        background: `linear-gradient(135deg, ${darkBg}, ${darkBg2})`,
-        borderColor,
-        boxShadow: `0 0 20px ${glowColor}`,
+        background: tint(accent, 8),
+        borderColor: edge(accent, 40),
+        boxShadow: `0 0 20px ${edge(accent, 15)}`,
       }}
     >
-      {/* Hover overlay */}
-      <div
-        className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-xl"
-        style={{ background: `linear-gradient(135deg, ${hoverBg}, transparent)` }}
-        aria-hidden="true"
-      />
-
-      {/* Corner accent */}
-      <div
-        className="absolute top-0 right-0 size-24 rounded-bl-full opacity-20"
-        style={{
-          background: `radial-gradient(circle at top right, ${baseColor.replace(')', ' / 0.4)')} , transparent)`,
-        }}
-        aria-hidden="true"
-      />
-
       <div className="relative min-w-0">
         {/* Accent dot + formula */}
         <div className="flex items-center gap-2 mb-3">
           <div
             className="size-2 rounded-full shrink-0"
-            style={{
-              background: baseColor,
-              boxShadow: `0 0 8px ${baseColor.replace(')', ' / 0.8)')}`,
-            }}
+            style={{ background: `var(--color-accent-${accent})` }}
             aria-hidden="true"
           />
           <div className="overflow-x-auto">
             <h3
               className="text-lg font-semibold font-mono whitespace-nowrap"
-              style={{ color: tagColor }}
+              style={{ color: ink(accent) }}
             >
               {formula}
             </h3>
@@ -213,18 +140,16 @@ function FeatureCard({ card }: { card: FeatureCard }) {
         <p
           className="text-xs font-semibold mb-2 px-2 py-0.5 rounded-full inline-block border"
           style={{
-            background: tagBg,
-            borderColor,
-            color: titleColor,
+            background: tint(accent, 14),
+            borderColor: edge(accent, 40),
+            color: ink(accent),
           }}
         >
-          {title}
+          {t(`${id}.title`)}
         </p>
 
         {/* Description */}
-        <p className="text-sm mt-2" style={{ color: textColor }}>
-          {description}
-        </p>
+        <p className="text-sm mt-2 text-foreground">{t(`${id}.description`)}</p>
       </div>
     </m.div>
   );
@@ -235,8 +160,9 @@ function FeatureCard({ card }: { card: FeatureCard }) {
 // ---------------------------------------------------------------------------
 
 export function SolverPageContent() {
+  const t = useTranslations('solver');
   return (
-    <main className="relative min-h-screen">
+    <div className="relative min-h-screen">
       {/* ------------------------------------------------------------------ */}
       {/* Animated background                                                  */}
       {/* ------------------------------------------------------------------ */}
@@ -314,15 +240,11 @@ export function SolverPageContent() {
             {/* Icon badge */}
             <div
               className="p-3 rounded-2xl border shrink-0"
-              style={{
-                background:
-                  'linear-gradient(135deg, oklch(0.65 0.18 155 / 0.20), oklch(0.65 0.20 200 / 0.20))',
-                borderColor: 'oklch(0.65 0.18 155 / 0.35)',
-              }}
+              style={{ background: tint('solver', 15), borderColor: edge('solver', 40) }}
             >
               <span
                 className="text-3xl font-mono leading-none select-none"
-                style={{ color: 'oklch(0.75 0.18 155)' }}
+                style={{ color: ink('solver') }}
                 aria-hidden="true"
               >
                 &#x3D;
@@ -330,33 +252,24 @@ export function SolverPageContent() {
             </div>
 
             <div>
-              <h1 className="text-4xl font-bold bg-linear-to-r/oklab from-emerald-400 via-teal-400 to-cyan-400 bg-clip-text text-transparent">
-                Equation Solver
-              </h1>
-              <p className="text-base text-muted-foreground mt-1">
-                Solve equations automatically with step-by-step solution methods
-              </p>
+              <h1 className="text-4xl font-bold heading-gradient">{t('title')}</h1>
+              <p className="text-base text-muted-foreground mt-1">{t('page.subtitle')}</p>
             </div>
           </div>
 
           {/* Feature badges */}
           <div className="flex flex-wrap gap-2 mt-4">
-            {[
-              { label: 'Linear & Quadratic', hue: 155 },
-              { label: 'Newton–Raphson', hue: 200 },
-              { label: 'Complex Roots', hue: 300 },
-              { label: 'Step-by-Step', hue: 30 },
-            ].map(({ label, hue }) => (
+            {featureBadges.map(({ id, accent }) => (
               <span
-                key={label}
+                key={id}
                 className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium border"
                 style={{
-                  background: `oklch(0.65 0.18 ${hue} / 0.10)`,
-                  borderColor: `oklch(0.65 0.18 ${hue} / 0.35)`,
-                  color: `oklch(0.78 0.18 ${hue})`,
+                  background: tint(accent, 10),
+                  borderColor: edge(accent, 40),
+                  color: ink(accent),
                 }}
               >
-                {label}
+                {t(`page.badges.${id}`)}
               </span>
             ))}
           </div>
@@ -377,19 +290,13 @@ export function SolverPageContent() {
         <section className="mt-14" aria-labelledby="equation-types-heading">
           <m.h2
             id="equation-types-heading"
-            className="text-2xl font-semibold mb-6"
-            style={{
-              background: 'linear-gradient(90deg, oklch(0.85 0.015 200), oklch(0.65 0.18 155))',
-              backgroundClip: 'text',
-              WebkitBackgroundClip: 'text',
-              color: 'transparent',
-            }}
+            className="text-2xl font-semibold mb-6 heading-gradient"
             initial={{ opacity: 0, x: -12 }}
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.4 }}
           >
-            Supported Equation Types
+            {t('page.typesHeading')}
           </m.h2>
 
           <m.div
@@ -400,7 +307,7 @@ export function SolverPageContent() {
             viewport={{ once: true, margin: '-60px' }}
           >
             {featureCards.map((card) => (
-              <FeatureCard key={card.title} card={card} />
+              <FeatureCard key={card.id} card={card} />
             ))}
           </m.div>
         </section>
@@ -411,19 +318,13 @@ export function SolverPageContent() {
         <section className="mt-14" aria-labelledby="examples-heading">
           <m.h2
             id="examples-heading"
-            className="text-2xl font-semibold mb-6"
-            style={{
-              background: 'linear-gradient(90deg, oklch(0.85 0.015 200), oklch(0.65 0.18 155))',
-              backgroundClip: 'text',
-              WebkitBackgroundClip: 'text',
-              color: 'transparent',
-            }}
+            className="text-2xl font-semibold mb-6 heading-gradient"
             initial={{ opacity: 0, x: -12 }}
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.4 }}
           >
-            Example Equations
+            {t('page.examplesHeading')}
           </m.h2>
 
           <m.div
@@ -433,36 +334,33 @@ export function SolverPageContent() {
             whileInView="visible"
             viewport={{ once: true, margin: '-40px' }}
           >
-            {examples.map(({ accentHue, label, equation, solution }) => (
+            {examples.map(({ id, accent, equation, solution }) => (
               <m.div
-                key={label}
+                key={id}
                 variants={itemVariants}
                 whileHover={{ scale: 1.008 }}
                 transition={{ duration: 0.15 }}
                 className="group relative p-4 rounded-xl border overflow-hidden backdrop-blur-md"
-                style={{
-                  background: `linear-gradient(135deg, oklch(0.18 0.02 ${accentHue} / 0.35), oklch(0.14 0.015 200 / 0.55))`,
-                  borderColor: `oklch(0.65 0.18 ${accentHue} / 0.28)`,
-                }}
+                style={{ background: tint(accent, 8), borderColor: edge(accent, 30) }}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex-1 min-w-0">
                     <span
                       className="text-xs font-semibold uppercase tracking-wider"
-                      style={{ color: `oklch(0.75 0.18 ${accentHue})` }}
+                      style={{ color: ink(accent) }}
                     >
-                      {label}
+                      {t(`page.examples.${id}`)}
                     </span>
-                    <p className="font-mono text-sm text-foreground/80 mt-1 overflow-x-auto whitespace-nowrap">
+                    <p className="font-mono text-sm text-foreground mt-1 overflow-x-auto whitespace-nowrap">
                       {equation}
                     </p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p
-                      className="font-mono text-sm font-bold"
-                      style={{ color: `oklch(0.82 0.18 ${accentHue})` }}
-                    >
-                      {solution}
+                    <p className="font-mono text-sm font-bold" style={{ color: ink(accent) }}>
+                      {solution ??
+                        t('page.examples.transcendentalSolution', {
+                          method: t('page.badges.newtonRaphson'),
+                        })}
                     </p>
                   </div>
                 </div>
@@ -477,54 +375,38 @@ export function SolverPageContent() {
         <section className="mt-14" aria-labelledby="tips-heading">
           <m.h2
             id="tips-heading"
-            className="text-2xl font-semibold mb-6"
-            style={{
-              background: 'linear-gradient(90deg, oklch(0.85 0.015 200), oklch(0.65 0.18 155))',
-              backgroundClip: 'text',
-              WebkitBackgroundClip: 'text',
-              color: 'transparent',
-            }}
+            className="text-2xl font-semibold mb-6 heading-gradient"
             initial={{ opacity: 0, x: -12 }}
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.4 }}
           >
-            Tips
+            {t('page.tipsHeading')}
           </m.h2>
 
           <m.div
             className="relative p-6 rounded-xl border overflow-hidden backdrop-blur-md"
             style={{
-              background:
-                'linear-gradient(135deg, oklch(0.18 0.025 155 / 0.40), oklch(0.16 0.02 200 / 0.30))',
-              borderColor: 'oklch(0.60 0.18 155 / 0.30)',
-              boxShadow: '0 0 20px oklch(0.55 0.18 155 / 0.10)',
+              background: tint('solver', 8),
+              borderColor: edge('solver', 30),
+              boxShadow: `0 0 20px ${edge('solver', 10)}`,
             }}
             initial={{ opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.45 }}
           >
-            {/* Radial accent */}
-            <div
-              className="absolute inset-0 rounded-xl pointer-events-none"
-              style={{
-                background:
-                  'radial-gradient(ellipse at top left, oklch(0.65 0.18 155 / 0.07), transparent 60%)',
-              }}
-              aria-hidden="true"
-            />
-
             <div className="relative space-y-3">
-              {tips.map(({ title, body }) => (
-                <p key={title} className="text-sm" style={{ color: 'oklch(0.75 0.05 155)' }}>
-                  <strong style={{ color: 'oklch(0.82 0.15 155)' }}>{title}:</strong> {body}
+              {tipIds.map((id) => (
+                <p key={id} className="text-sm text-foreground">
+                  <strong style={{ color: ink('solver') }}>{t(`page.tips.${id}.title`)}:</strong>{' '}
+                  {t(`page.tips.${id}.body`)}
                 </p>
               ))}
             </div>
           </m.div>
         </section>
       </div>
-    </main>
+    </div>
   );
 }

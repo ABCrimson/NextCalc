@@ -2,6 +2,7 @@
  * Tests for Matrix class
  */
 
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { solveLinearSystem } from './linear-system';
 import { det, inv, Matrix, matrix, transpose } from './Matrix';
@@ -941,5 +942,37 @@ describe('solveLinearSystem shape validation (me-numeric-16)', () => {
     expect(m.determinant()).toBeCloseTo(36, 12);
     const { L, U, P } = m.lu();
     expect(P.multiply(m).equals(L.multiply(U), 1e-12)).toBe(true);
+  });
+});
+
+describe('Matrix reference properties (me-numeric-76)', () => {
+  it('conditionNumber of identity(n) is 1 for n = 1..6', () => {
+    for (let n = 1; n <= 6; n++) {
+      expect(Matrix.identity(n).conditionNumber()).toBeCloseTo(1, 12);
+    }
+  });
+
+  it('QR of a random 5x4 matrix gives QᵀQ = I and QR = A to 1e-12', () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.array(
+            fc.integer({ min: -10000, max: 10000 }).map((v) => v / 1000),
+            { minLength: 4, maxLength: 4 },
+          ),
+          {
+            minLength: 5,
+            maxLength: 5,
+          },
+        ),
+        (rows) => {
+          const a = new Matrix(rows);
+          const { Q, R } = a.qrDecomposition();
+          expect(orthogonalityError(Q)).toBeLessThan(1e-12);
+          expect(maxDiff(Q.multiply(R), a)).toBeLessThan(1e-12);
+        },
+      ),
+      { seed: 20261116, numRuns: 200 },
+    );
   });
 });

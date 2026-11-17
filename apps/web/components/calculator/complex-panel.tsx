@@ -3,7 +3,8 @@
 import { Complex } from '@nextcalc/math-engine/complex';
 import { AlertCircle, ArrowLeftRight, Check, Copy, RefreshCw, Zap } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -66,11 +67,19 @@ interface ComplexResult {
 }
 
 /**
+ * What a history entry computed. Operands are formatted numbers; the sentence around them is
+ * built at render time so it follows the active locale.
+ */
+type HistoryOperation =
+  | { kind: 'binary'; op: BinaryOp; z1: string; z2: string }
+  | { kind: 'unary'; op: UnaryOp; z: string; note: string | null };
+
+/**
  * A history entry for previous operations.
  */
 interface HistoryEntry {
   id: number;
-  operation: string;
+  operation: HistoryOperation;
   result: ComplexResult;
   timestamp: number;
 }
@@ -222,19 +231,44 @@ function parsePolar(rStr: string, thetaStr: string): ComplexValue | null {
   };
 }
 
+/** Thrown by `complexPower` for 0^w with Re(w) <= 0; the panel maps it to a localized message. */
+class ZeroPowerError extends Error {
+  constructor() {
+    super('0 raised to a power whose real part is not positive is undefined');
+    this.name = 'ZeroPowerError';
+  }
+}
+
+/** Raised by the panel before taking ln(0); mapped to a localized message. */
+class LogOfZeroError extends Error {
+  constructor() {
+    super('The logarithm of zero is undefined');
+    this.name = 'LogOfZeroError';
+  }
+}
+
+/** Raised by the panel before dividing by zero; mapped to a localized message. */
+class DivisionByZeroError extends Error {
+  constructor() {
+    super('Division by zero');
+    this.name = 'DivisionByZeroError';
+  }
+}
+
 /**
- * Raise a complex base to a complex exponent. Integer exponents use repeated
- * multiplication; every other exponent uses exp(w * ln z), which is undefined
- * for a zero base, so that case follows the principal-value limits: 0^w = 0
- * when Re(w) > 0 and the result is undefined when Re(w) <= 0.
+ * Raise a complex base to a complex exponent. A zero base follows the
+ * principal-value limits: 0^0 = 1, 0^w = 0 when Re(w) > 0, and every other
+ * exponent is undefined. A non-zero base uses repeated multiplication for an
+ * integer exponent and exp(w * ln z) otherwise.
  */
 export function complexPower(base: Complex, exponent: Complex): Complex {
+  if (base.isZero()) {
+    if (exponent.isReal() && exponent.real === 0) return new Complex(1, 0);
+    if (exponent.real > 0) return new Complex(0, 0);
+    throw new ZeroPowerError();
+  }
   if (exponent.isReal() && Number.isInteger(exponent.real)) {
     return base.pow(exponent.real);
-  }
-  if (base.isZero()) {
-    if (exponent.real > 0) return new Complex(0, 0);
-    throw new Error('0 raised to a power whose real part is not positive is undefined');
   }
   return exponent.multiply(base.ln()).exp();
 }
@@ -281,6 +315,8 @@ const POINT_GLOW = {
 // ---------------------------------------------------------------------------
 
 interface ArgandPoint {
+  /** Stable identifier for keys, SVG ids and hover state; `label` is display text. */
+  id: string;
   z: Complex;
   label: string;
   color: string;
@@ -302,6 +338,7 @@ interface ArgandDiagramProps {
  * - Animated entry for each point
  */
 function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps) {
+  const t = useTranslations('complexPanel.argand');
   const [hoveredPoint, setHoveredPoint] = useState<string | null>(null);
   const padding = { top: 36, right: 48, bottom: 36, left: 48 };
   const innerW = width - padding.left - padding.right;
@@ -341,7 +378,9 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
       viewBox={`0 0 ${width} ${height}`}
       className="mx-auto select-none overflow-visible"
       role="img"
-      aria-label={`Argand diagram: ${points.map((p) => `${p.label} = ${toRectangular(p.z)}`).join('; ') || 'no points'}`}
+      aria-label={t('summary', {
+        points: points.map((p) => `${p.label} = ${toRectangular(p.z)}`).join('; ') || t('noPoints'),
+      })}
       style={{ fontFamily: 'var(--font-mono, monospace)' }}
     >
       <defs>
@@ -359,7 +398,7 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
 
         {/* Per-point glow gradients */}
         {points.map((p) => (
-          <radialGradient key={`glow-${p.label}`} id={`glow-${p.label}`} cx="50%" cy="50%" r="50%">
+          <radialGradient key={`glow-${p.id}`} id={`glow-${p.id}`} cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor={p.color} stopOpacity="0.5" />
             <stop offset="100%" stopColor={p.color} stopOpacity="0" />
           </radialGradient>
@@ -368,8 +407,8 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
         {/* Arrow marker defs — one per point color */}
         {points.map((p) => (
           <marker
-            key={`arrow-${p.label}`}
-            id={`arrow-${p.label}`}
+            key={`arrow-${p.id}`}
+            id={`arrow-${p.id}`}
             markerWidth="8"
             markerHeight="8"
             refX="6"
@@ -568,7 +607,7 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
         const dx = px - cx;
         const dy = py - cy;
         const len = Math.sqrt(dx * dx + dy * dy);
-        const isHovered = hoveredPoint === p.label;
+        const isHovered = hoveredPoint === p.id;
 
         // Shorten line a bit so arrowhead tip is at the point
         const arrowShorten = 10;
@@ -576,9 +615,9 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
         const lineEndY = len > arrowShorten ? py - (dy / len) * arrowShorten : py;
 
         return (
-          <g key={p.label}>
+          <g key={p.id}>
             {/* Glow bloom behind point */}
-            {isHovered && <circle cx={px} cy={py} r={20} fill={`url(#glow-${p.label})`} />}
+            {isHovered && <circle cx={px} cy={py} r={20} fill={`url(#glow-${p.id})`} />}
 
             {/* Projection lines with gradient fade */}
             <line
@@ -620,7 +659,7 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
                 stroke={p.color}
                 strokeWidth={isHovered ? 2.5 : 2}
                 strokeOpacity="0.90"
-                markerEnd={`url(#arrow-${p.label})`}
+                markerEnd={`url(#arrow-${p.id})`}
                 style={{ transition: 'stroke-width 0.15s ease' }}
               />
             )}
@@ -642,7 +681,7 @@ function ArgandDiagram({ points, width = 420, height = 340 }: ArgandDiagramProps
               stroke="oklch(0.14 0.015 250)"
               strokeWidth="1.5"
               style={{ transition: 'r 0.15s ease' }}
-              onMouseEnter={() => setHoveredPoint(p.label)}
+              onMouseEnter={() => setHoveredPoint(p.id)}
               onMouseLeave={() => setHoveredPoint(null)}
               className="cursor-pointer"
             />
@@ -697,16 +736,39 @@ interface ResultDisplayProps {
 }
 
 function ResultDisplay({ result }: ResultDisplayProps) {
+  const t = useTranslations('complexPanel.result');
   const [copied, setCopied] = useState<string | null>(null);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+    };
+  }, []);
 
   const handleCopy = useCallback(async (text: string, key: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(key);
-      setTimeout(() => setCopied(null), 2000);
     } catch {
-      // Clipboard write not available in all contexts
+      // The Clipboard API is unavailable or denied (insecure context, permission policy).
+      if (mounted.current) {
+        setCopied(null);
+        setCopyFailed(true);
+      }
+      return;
     }
+    if (!mounted.current) return;
+    setCopyFailed(false);
+    setCopied(key);
+    if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => {
+      copyTimer.current = null;
+      setCopied(null);
+    }, 2000);
   }, []);
 
   const rows: Array<{
@@ -718,7 +780,7 @@ function ResultDisplay({ result }: ResultDisplayProps) {
     hue: string;
   }> = [
     {
-      label: 'Rectangular',
+      label: t('rectangular'),
       text: result.rectangular,
       latex: result.latex.rectangular,
       key: 'rect',
@@ -726,7 +788,7 @@ function ResultDisplay({ result }: ResultDisplayProps) {
       hue: 'blue',
     },
     {
-      label: 'Polar',
+      label: t('polar'),
       text: result.polar,
       latex: result.latex.polar,
       key: 'polar',
@@ -734,7 +796,7 @@ function ResultDisplay({ result }: ResultDisplayProps) {
       hue: 'purple',
     },
     {
-      label: 'Exponential',
+      label: t('exponential'),
       text: result.exponential,
       latex: result.latex.exponential,
       key: 'exp',
@@ -783,7 +845,7 @@ function ResultDisplay({ result }: ResultDisplayProps) {
                 : undefined
             }
             onClick={() => handleCopy(row.text, row.key)}
-            aria-label={`Copy ${row.label} form`}
+            aria-label={t('copy', { form: row.label })}
           >
             {copied === row.key ? (
               <Check className="size-4" />
@@ -793,6 +855,13 @@ function ResultDisplay({ result }: ResultDisplayProps) {
           </Button>
         </m.div>
       ))}
+
+      {copyFailed && (
+        <Alert variant="destructive" live="assertive">
+          <AlertCircle className="size-4" />
+          <AlertDescription>{t('copyFailed')}</AlertDescription>
+        </Alert>
+      )}
 
       {/* Modulus and Argument chips */}
       <m.div
@@ -810,7 +879,7 @@ function ResultDisplay({ result }: ResultDisplayProps) {
           }}
         >
           <p className="text-xs font-semibold mb-1" style={{ color: 'oklch(0.72 0.15 155)' }}>
-            Modulus |z|
+            {t('modulus')}
           </p>
           <p className="text-base font-mono font-bold" style={{ color: 'oklch(0.85 0.15 155)' }}>
             {fmt(result.value.magnitude)}
@@ -825,7 +894,7 @@ function ResultDisplay({ result }: ResultDisplayProps) {
           }}
         >
           <p className="text-xs font-semibold mb-1" style={{ color: 'oklch(0.72 0.15 30)' }}>
-            Argument arg(z)
+            {t('argument')}
           </p>
           <p className="text-base font-mono font-bold" style={{ color: 'oklch(0.85 0.15 30)' }}>
             {fmt((result.value.argument * 180) / Math.PI)}&deg;
@@ -845,6 +914,7 @@ interface ArgandDiagramCardProps {
 }
 
 function ArgandDiagramCard({ points }: ArgandDiagramCardProps) {
+  const t = useTranslations('complexPanel.argand');
   return (
     <m.div
       initial={{ opacity: 0, scale: 0.97 }}
@@ -873,11 +943,11 @@ function ArgandDiagramCard({ points }: ArgandDiagramCardProps) {
             }}
           />
           <h3 className="text-sm font-semibold" style={{ color: 'oklch(0.82 0.15 264)' }}>
-            Argand Diagram
+            {t('title')}
           </h3>
         </div>
         <span className="text-xs" style={{ color: 'oklch(0.55 0.06 264)' }}>
-          Complex Plane
+          {t('subtitle')}
         </span>
       </div>
 
@@ -893,7 +963,7 @@ function ArgandDiagramCard({ points }: ArgandDiagramCardProps) {
       >
         {points.map((p) => (
           <span
-            key={p.label}
+            key={p.id}
             className="flex items-center gap-1.5 text-xs font-mono"
             style={{ color: 'oklch(0.70 0.06 264)' }}
           >
@@ -947,6 +1017,7 @@ function ComplexInput({
   error,
   accentHue = '264',
 }: ComplexInputProps) {
+  const t = useTranslations('complexPanel.input');
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
@@ -975,7 +1046,7 @@ function ComplexInput({
                       fontWeight: 700,
                     }
                   : {
-                      color: 'oklch(0.55 0.02 250)',
+                      color: 'var(--color-muted-foreground)',
                     }
               }
               aria-pressed={mode === m}
@@ -992,7 +1063,7 @@ function ComplexInput({
             id={id}
             value={rectValue}
             onChange={(e) => onRectChange(e.target.value)}
-            placeholder="e.g. 3+4i or -2-i"
+            placeholder={t('rectangularPlaceholder')}
             className={cn(
               'font-mono',
               error && 'border-destructive focus-visible:outline-destructive',
@@ -1004,7 +1075,7 @@ function ComplexInput({
             aria-invalid={!!error}
           />
           <p id={`${id}-hint`} className="text-xs text-muted-foreground mt-1">
-            Format: a+bi, a-bi, 3i, -2.5+1.5i
+            {t('rectangularHint')}
           </p>
         </div>
       ) : (
@@ -1013,9 +1084,9 @@ function ComplexInput({
             id={`${id}-r`}
             value={polarR}
             onChange={(e) => onPolarRChange(e.target.value)}
-            placeholder="r (magnitude)"
+            placeholder={t('magnitudePlaceholder')}
             className="font-mono"
-            aria-label={`${label} magnitude`}
+            aria-label={t('magnitudeLabel', { label })}
             type="number"
             min="0"
             step="any"
@@ -1024,15 +1095,13 @@ function ComplexInput({
             id={`${id}-theta`}
             value={polarTheta}
             onChange={(e) => onPolarThetaChange(e.target.value)}
-            placeholder="θ in degrees"
+            placeholder={t('anglePlaceholder')}
             className="font-mono"
-            aria-label={`${label} angle in degrees`}
+            aria-label={t('angleLabel', { label })}
             type="number"
             step="any"
           />
-          <p className="col-span-2 text-xs text-muted-foreground -mt-1">
-            r ∠ θ° (magnitude and angle in degrees)
-          </p>
+          <p className="col-span-2 text-xs text-muted-foreground -mt-1">{t('polarHint')}</p>
         </div>
       )}
 
@@ -1056,7 +1125,6 @@ function ComplexInput({
 // ---------------------------------------------------------------------------
 
 interface QuickExample {
-  label: string;
   description: string;
   z1: string;
   z2: string;
@@ -1064,14 +1132,15 @@ interface QuickExample {
 }
 
 const QUICK_EXAMPLES: QuickExample[] = [
-  { label: 'Multiply', description: '(3+4i)(1-2i)', z1: '3+4i', z2: '1-2i', op: 'multiply' },
-  { label: 'Divide', description: '(1+i)/(1-i)', z1: '1+i', z2: '1-i', op: 'divide' },
-  { label: 'Add', description: '(2+3i)+(4-i)', z1: '2+3i', z2: '4-i', op: 'add' },
-  { label: 'Power', description: 'i^4', z1: 'i', z2: '4', op: 'power' },
+  { description: '(3+4i)(1-2i)', z1: '3+4i', z2: '1-2i', op: 'multiply' },
+  { description: '(1+i)/(1-i)', z1: '1+i', z2: '1-i', op: 'divide' },
+  { description: '(2+3i)+(4-i)', z1: '2+3i', z2: '4-i', op: 'add' },
+  { description: 'i^4', z1: 'i', z2: '4', op: 'power' },
 ];
 
-const UNARY_EXAMPLES: Array<{ label: string; z: string; op: UnaryOp }> = [
-  { label: 'Conjugate of 3+4i', z: '3+4i', op: 'conjugate' },
+/** Example chips; `label` is notation shown verbatim, `null` selects the localized conjugate label. */
+const UNARY_EXAMPLES: Array<{ label: string | null; z: string; op: UnaryOp }> = [
+  { label: null, z: '3+4i', op: 'conjugate' },
   { label: '|3+4i| = 5', z: '3+4i', op: 'modulus' },
   { label: 'sqrt(-1) = i', z: '-1', op: 'sqrt' },
   { label: 'e^(iπ) = -1', z: '0+3.14159i', op: 'exp' },
@@ -1081,6 +1150,11 @@ const UNARY_EXAMPLES: Array<{ label: string; z: string; op: UnaryOp }> = [
 // Operation label maps
 // ---------------------------------------------------------------------------
 
+/** Operand names: mathematical notation, identical in every locale. */
+const Z1_LABEL = 'z₁';
+const Z2_LABEL = 'z₂';
+
+/** Operator symbols; the spoken names come from `complexPanel.binaryOps`. */
 const BINARY_OP_LABELS: Record<BinaryOp, string> = {
   add: '+',
   subtract: '−',
@@ -1089,17 +1163,18 @@ const BINARY_OP_LABELS: Record<BinaryOp, string> = {
   power: '^',
 };
 
-const UNARY_OP_LABELS: Record<UnaryOp, string> = {
-  conjugate: 'Conjugate z̅',
-  modulus: 'Modulus |z|',
-  argument: 'Argument arg(z)',
-  sqrt: 'Square Root √z',
-  exp: 'Exponential e^z',
-  ln: 'Natural Log ln(z)',
-  sin: 'Sine sin(z)',
-  cos: 'Cosine cos(z)',
-  negate: 'Negate −z',
-};
+/** Unary operations in display order; their names come from `complexPanel.unaryOps`. */
+const UNARY_OPS: readonly UnaryOp[] = [
+  'conjugate',
+  'modulus',
+  'argument',
+  'sqrt',
+  'exp',
+  'ln',
+  'sin',
+  'cos',
+  'negate',
+];
 
 // ---------------------------------------------------------------------------
 // Main ComplexPanel
@@ -1116,6 +1191,7 @@ const UNARY_OP_LABELS: Record<UnaryOp, string> = {
  * - Operation history
  */
 export function ComplexPanel() {
+  const t = useTranslations('complexPanel');
   // -------------------------------------------------------------------------
   // Binary operation state
   // -------------------------------------------------------------------------
@@ -1188,27 +1264,27 @@ export function ComplexPanel() {
 
   const z1Error = useMemo(() => {
     if (z1Mode === 'rectangular' && z1Rect.trim() !== '' && !parsedZ1)
-      return 'Invalid complex number';
+      return t('input.invalidComplex');
     if (z1Mode === 'polar' && (z1PolarR.trim() !== '' || z1PolarTheta.trim() !== '') && !parsedZ1)
-      return 'Invalid polar form';
+      return t('input.invalidPolar');
     return null;
-  }, [z1Mode, z1Rect, z1PolarR, z1PolarTheta, parsedZ1]);
+  }, [t, z1Mode, z1Rect, z1PolarR, z1PolarTheta, parsedZ1]);
 
   const z2Error = useMemo(() => {
     if (z2Mode === 'rectangular' && z2Rect.trim() !== '' && !parsedZ2)
-      return 'Invalid complex number';
+      return t('input.invalidComplex');
     if (z2Mode === 'polar' && (z2PolarR.trim() !== '' || z2PolarTheta.trim() !== '') && !parsedZ2)
-      return 'Invalid polar form';
+      return t('input.invalidPolar');
     return null;
-  }, [z2Mode, z2Rect, z2PolarR, z2PolarTheta, parsedZ2]);
+  }, [t, z2Mode, z2Rect, z2PolarR, z2PolarTheta, parsedZ2]);
 
   const uzError = useMemo(() => {
     if (uzMode === 'rectangular' && uzRect.trim() !== '' && !parsedUZ)
-      return 'Invalid complex number';
+      return t('input.invalidComplex');
     if (uzMode === 'polar' && (uzPolarR.trim() !== '' || uzPolarTheta.trim() !== '') && !parsedUZ)
-      return 'Invalid polar form';
+      return t('input.invalidPolar');
     return null;
-  }, [uzMode, uzRect, uzPolarR, uzPolarTheta, parsedUZ]);
+  }, [t, uzMode, uzRect, uzPolarR, uzPolarTheta, parsedUZ]);
 
   // -------------------------------------------------------------------------
   // Mode sync
@@ -1263,6 +1339,24 @@ export function ComplexPanel() {
   // Binary calculation
   // -------------------------------------------------------------------------
 
+  const calculationErrorMessage = useCallback(
+    (err: unknown): string => {
+      if (err instanceof DivisionByZeroError) return t('errors.divisionByZero');
+      if (err instanceof ZeroPowerError) return t('errors.zeroPower');
+      if (err instanceof LogOfZeroError) return t('errors.logOfZero');
+      return t('errors.calculation');
+    },
+    [t],
+  );
+
+  const describeOperation = useCallback(
+    (operation: HistoryOperation): string =>
+      operation.kind === 'binary'
+        ? `(${operation.z1}) ${BINARY_OP_LABELS[operation.op]} (${operation.z2})`
+        : `${t(`unaryOps.${operation.op}`)}(${operation.z})${operation.note ? ` = ${operation.note}` : ''}`,
+    [t],
+  );
+
   const handleBinaryCalculate = useCallback(() => {
     setBinaryError(null);
     setBinaryResult(null);
@@ -1271,11 +1365,11 @@ export function ComplexPanel() {
     const z2 = parseZ2();
 
     if (!z1) {
-      setBinaryError('Invalid value for z\u2081');
+      setBinaryError(t('errors.invalidZ1'));
       return;
     }
     if (!z2) {
-      setBinaryError('Invalid value for z\u2082');
+      setBinaryError(t('errors.invalidZ2'));
       return;
     }
 
@@ -1292,6 +1386,7 @@ export function ComplexPanel() {
           resultZ = z1.multiply(z2);
           break;
         case 'divide':
+          if (z2.isZero()) throw new DivisionByZeroError();
           resultZ = z1.divide(z2);
           break;
         case 'power': {
@@ -1303,18 +1398,17 @@ export function ComplexPanel() {
       const res = buildResult(resultZ);
       setBinaryResult(res);
 
-      const opSymbol = BINARY_OP_LABELS[binaryOp];
       const entry: HistoryEntry = {
         id: ++historyId.current,
-        operation: `(${toRectangular(z1)}) ${opSymbol} (${toRectangular(z2)})`,
+        operation: { kind: 'binary', op: binaryOp, z1: toRectangular(z1), z2: toRectangular(z2) },
         result: res,
         timestamp: Date.now(),
       };
       setHistory((prev) => [entry, ...prev].slice(0, 20));
     } catch (err) {
-      setBinaryError(err instanceof Error ? err.message : 'Calculation error');
+      setBinaryError(calculationErrorMessage(err));
     }
-  }, [parseZ1, parseZ2, binaryOp]);
+  }, [parseZ1, parseZ2, binaryOp, calculationErrorMessage, t]);
 
   // -------------------------------------------------------------------------
   // Unary calculation
@@ -1327,7 +1421,7 @@ export function ComplexPanel() {
 
     const z = parseUZ();
     if (!z) {
-      setUnaryError('Invalid complex number');
+      setUnaryError(t('input.invalidComplex'));
       return;
     }
 
@@ -1354,6 +1448,7 @@ export function ComplexPanel() {
           resultZ = z.exp();
           break;
         case 'ln':
+          if (z.isZero()) throw new LogOfZeroError();
           resultZ = z.ln();
           break;
         case 'sin':
@@ -1373,15 +1468,15 @@ export function ComplexPanel() {
 
       const entry: HistoryEntry = {
         id: ++historyId.current,
-        operation: `${UNARY_OP_LABELS[unaryOp]}(${toRectangular(z)})${note ? ` = ${note}` : ''}`,
+        operation: { kind: 'unary', op: unaryOp, z: toRectangular(z), note },
         result: res,
         timestamp: Date.now(),
       };
       setHistory((prev) => [entry, ...prev].slice(0, 20));
     } catch (err) {
-      setUnaryError(err instanceof Error ? err.message : 'Calculation error');
+      setUnaryError(calculationErrorMessage(err));
     }
-  }, [parseUZ, unaryOp]);
+  }, [parseUZ, unaryOp, calculationErrorMessage, t]);
 
   // -------------------------------------------------------------------------
   // Argand diagram data — with typed OKLCH colors
@@ -1390,23 +1485,37 @@ export function ComplexPanel() {
   const argandPoints = useMemo((): ArgandPoint[] => {
     const pts: ArgandPoint[] = [];
     if (parsedZ1)
-      pts.push({ z: parsedZ1, label: 'z\u2081', color: POINT_COLORS.z1, glowColor: POINT_GLOW.z1 });
+      pts.push({
+        id: 'z1',
+        z: parsedZ1,
+        label: Z1_LABEL,
+        color: POINT_COLORS.z1,
+        glowColor: POINT_GLOW.z1,
+      });
     if (parsedZ2)
-      pts.push({ z: parsedZ2, label: 'z\u2082', color: POINT_COLORS.z2, glowColor: POINT_GLOW.z2 });
+      pts.push({
+        id: 'z2',
+        z: parsedZ2,
+        label: Z2_LABEL,
+        color: POINT_COLORS.z2,
+        glowColor: POINT_GLOW.z2,
+      });
     if (binaryResult)
       pts.push({
+        id: 'result',
         z: binaryResult.value,
-        label: 'Result',
+        label: t('argand.result'),
         color: POINT_COLORS.result,
         glowColor: POINT_GLOW.result,
       });
     return pts;
-  }, [parsedZ1, parsedZ2, binaryResult]);
+  }, [t, parsedZ1, parsedZ2, binaryResult]);
 
   const unaryArgandPoints = useMemo((): ArgandPoint[] => {
     const pts: ArgandPoint[] = [];
     if (parsedUZ)
       pts.push({
+        id: 'z',
         z: parsedUZ,
         label: 'z',
         color: POINT_COLORS.unaryInput,
@@ -1414,13 +1523,14 @@ export function ComplexPanel() {
       });
     if (unaryResult && unaryNote === null)
       pts.push({
+        id: 'result',
         z: unaryResult.value,
-        label: 'Result',
+        label: t('argand.result'),
         color: POINT_COLORS.unaryResult,
         glowColor: POINT_GLOW.unaryResult,
       });
     return pts;
-  }, [parsedUZ, unaryResult, unaryNote]);
+  }, [t, parsedUZ, unaryResult, unaryNote]);
 
   // -------------------------------------------------------------------------
   // Load quick examples
@@ -1506,11 +1616,9 @@ export function ComplexPanel() {
         </div>
         <div>
           <h2 className="text-lg font-bold" style={{ color: 'oklch(0.90 0.10 264)' }}>
-            Complex Number Calculator
+            {t('title')}
           </h2>
-          <p className="text-xs text-muted-foreground">
-            Perform arithmetic and functions on complex numbers
-          </p>
+          <p className="text-xs text-muted-foreground">{t('subtitle')}</p>
         </div>
       </div>
 
@@ -1531,11 +1639,7 @@ export function ComplexPanel() {
                 className="rounded-lg text-sm transition-all duration-200 data-[state=active]:shadow-sm"
                 style={{}}
               >
-                {tab === 'binary'
-                  ? 'Binary Operations'
-                  : tab === 'unary'
-                    ? 'Unary Functions'
-                    : 'History'}
+                {t(`tabs.${tab}`)}
               </TabsTrigger>
             ))}
           </TabsList>
@@ -1574,7 +1678,7 @@ export function ComplexPanel() {
                 }}
               >
                 <ComplexInput
-                  label="z₁"
+                  label={Z1_LABEL}
                   id="z1"
                   mode={z1Mode}
                   onModeChange={handleZ1ModeChange}
@@ -1623,10 +1727,10 @@ export function ComplexPanel() {
                           : {
                               background: 'oklch(0.18 0.02 250 / 0.4)',
                               borderColor: 'oklch(0.40 0.02 250 / 0.4)',
-                              color: 'oklch(0.55 0.02 250)',
+                              color: 'var(--color-muted-foreground)',
                             }
                       }
-                      aria-label={op}
+                      aria-label={t(`binaryOps.${op}`)}
                       aria-pressed={binaryOp === op}
                     >
                       {BINARY_OP_LABELS[op]}
@@ -1638,8 +1742,8 @@ export function ComplexPanel() {
                   size="icon"
                   className="size-8 mt-1 text-muted-foreground hover:text-foreground"
                   onClick={swapOperands}
-                  aria-label="Swap z1 and z2"
-                  title="Swap operands"
+                  aria-label={t('swap.label')}
+                  title={t('swap.title')}
                 >
                   <ArrowLeftRight className="size-4" />
                 </Button>
@@ -1654,7 +1758,7 @@ export function ComplexPanel() {
                 }}
               >
                 <ComplexInput
-                  label="z₂"
+                  label={Z2_LABEL}
                   id="z2"
                   mode={z2Mode}
                   onModeChange={handleZ2ModeChange}
@@ -1698,7 +1802,7 @@ export function ComplexPanel() {
               disabled={!parsedZ1 || !parsedZ2}
             >
               <Zap className="size-4" />
-              Calculate z₁ {BINARY_OP_LABELS[binaryOp]} z₂
+              {t('calculateBinary', { op: BINARY_OP_LABELS[binaryOp] })}
             </button>
 
             {/* Error */}
@@ -1709,7 +1813,7 @@ export function ComplexPanel() {
                   animate={{ opacity: 1, height: 'auto' }}
                   exit={{ opacity: 0, height: 0 }}
                 >
-                  <Alert variant="destructive">
+                  <Alert variant="destructive" live="assertive">
                     <AlertCircle className="size-4" />
                     <AlertDescription>{binaryError}</AlertDescription>
                   </Alert>
@@ -1738,7 +1842,7 @@ export function ComplexPanel() {
                       className="text-xs font-semibold mb-3 uppercase tracking-wider"
                       style={{ color: 'oklch(0.68 0.10 264)' }}
                     >
-                      Result
+                      {t('result.heading')}
                     </h3>
                     <ResultDisplay result={binaryResult} />
                   </div>
@@ -1756,7 +1860,7 @@ export function ComplexPanel() {
             <div className="flex flex-wrap gap-2">
               {UNARY_EXAMPLES.map((ex) => (
                 <button
-                  key={ex.label}
+                  key={ex.op}
                   type="button"
                   onClick={() => loadUnaryExample(ex)}
                   className="px-3 py-1 rounded-lg text-xs font-mono border transition-all duration-150 hover:scale-105"
@@ -1766,7 +1870,7 @@ export function ComplexPanel() {
                     color: 'oklch(0.78 0.15 300)',
                   }}
                 >
-                  {ex.label}
+                  {ex.label ?? t('unaryExampleConjugate', { z: ex.z })}
                 </button>
               ))}
             </div>
@@ -1809,10 +1913,10 @@ export function ComplexPanel() {
             {/* Operation selector */}
             <div>
               <Label className="text-sm font-semibold mb-2 block text-muted-foreground">
-                Operation
+                {t('operation')}
               </Label>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {(Object.keys(UNARY_OP_LABELS) as UnaryOp[]).map((op) => (
+                {UNARY_OPS.map((op) => (
                   <button
                     key={op}
                     type="button"
@@ -1833,12 +1937,12 @@ export function ComplexPanel() {
                         : {
                             background: 'oklch(0.18 0.02 250 / 0.4)',
                             borderColor: 'oklch(0.35 0.02 250 / 0.4)',
-                            color: 'oklch(0.55 0.02 250)',
+                            color: 'var(--color-muted-foreground)',
                           }
                     }
                     aria-pressed={unaryOp === op}
                   >
-                    {UNARY_OP_LABELS[op]}
+                    {t(`unaryOps.${op}`)}
                   </button>
                 ))}
               </div>
@@ -1860,7 +1964,7 @@ export function ComplexPanel() {
               disabled={!parsedUZ}
             >
               <Zap className="size-4" />
-              Calculate {UNARY_OP_LABELS[unaryOp]}
+              {t('calculateUnary', { operation: t(`unaryOps.${unaryOp}`) })}
             </button>
 
             {/* Error */}
@@ -1871,7 +1975,7 @@ export function ComplexPanel() {
                   animate={{ opacity: 1, height: 'auto' }}
                   exit={{ opacity: 0, height: 0 }}
                 >
-                  <Alert variant="destructive">
+                  <Alert variant="destructive" live="assertive">
                     <AlertCircle className="size-4" />
                     <AlertDescription>{unaryError}</AlertDescription>
                   </Alert>
@@ -1900,7 +2004,7 @@ export function ComplexPanel() {
                       className="text-xs font-semibold mb-3 uppercase tracking-wider"
                       style={{ color: 'oklch(0.68 0.10 300)' }}
                     >
-                      Result
+                      {t('result.heading')}
                     </h3>
                     {unaryNote && (
                       <p
@@ -1939,14 +2043,14 @@ export function ComplexPanel() {
                     &#x2102;
                   </span>
                 </div>
-                <p className="text-sm">No calculations yet.</p>
-                <p className="text-xs mt-1">Perform operations in the Binary or Unary tabs.</p>
+                <p className="text-sm">{t('history.empty')}</p>
+                <p className="text-xs mt-1">{t('history.emptyHint')}</p>
               </div>
             ) : (
               <>
                 <div className="flex justify-between items-center py-1">
                   <p className="text-sm text-muted-foreground">
-                    {history.length} calculation{history.length !== 1 ? 's' : ''}
+                    {t('history.count', { count: history.length })}
                   </p>
                   <Button
                     variant="ghost"
@@ -1955,7 +2059,7 @@ export function ComplexPanel() {
                     className="text-xs text-muted-foreground gap-1"
                   >
                     <RefreshCw className="size-3" />
-                    Clear
+                    {t('history.clear')}
                   </Button>
                 </div>
                 <div className="space-y-2 max-h-[560px] overflow-y-auto pr-1">
@@ -1973,7 +2077,7 @@ export function ComplexPanel() {
                       }}
                     >
                       <p className="text-xs font-mono text-muted-foreground mb-1.5 truncate">
-                        {entry.operation}
+                        {describeOperation(entry.operation)}
                       </p>
                       <p
                         className="text-sm font-mono font-bold"
@@ -1982,7 +2086,7 @@ export function ComplexPanel() {
                         = {entry.result.rectangular}
                       </p>
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        Polar: {entry.result.polar}
+                        {t('history.polar', { value: entry.result.polar })}
                       </p>
                     </m.div>
                   ))}
@@ -2004,7 +2108,7 @@ export function ComplexPanel() {
             className="cursor-pointer font-semibold px-4 py-3 transition-colors hover:text-primary select-none"
             style={{ color: 'oklch(0.78 0.12 264)' }}
           >
-            Complex Number Reference
+            {t('reference.title')}
           </summary>
           <div
             className="px-4 pb-4 space-y-3 border-t pt-3"
@@ -2014,39 +2118,39 @@ export function ComplexPanel() {
               {[
                 {
                   hue: '264',
-                  title: 'Forms',
+                  title: t('reference.forms.title'),
                   items: [
-                    'Rectangular: a + bi',
-                    'Polar: r\u2220\u03b8 (r=|z|, \u03b8=arg z)',
-                    'Exponential: r·e^(i\u03b8)',
+                    t('reference.forms.rectangular'),
+                    t('reference.forms.polar'),
+                    t('reference.forms.exponential'),
                   ],
                 },
                 {
                   hue: '300',
-                  title: 'Key Identities',
+                  title: t('reference.identities.title'),
                   items: [
                     'i² = −1',
-                    'e^(iπ) = −1 (Euler)',
+                    t('reference.identities.euler'),
                     '|z| = √(a²+b²)',
                     'z·ζ = |z||ζ|\u2220(\u03b8+\u03c6)',
                   ],
                 },
                 {
                   hue: '155',
-                  title: 'Arithmetic Rules',
+                  title: t('reference.arithmetic.title'),
                   items: [
-                    'Add: real and imag parts separately',
-                    'Multiply: FOIL then use i²=−1',
-                    'Divide: multiply by conjugate of denominator',
+                    t('reference.arithmetic.add'),
+                    t('reference.arithmetic.multiply'),
+                    t('reference.arithmetic.divide'),
                   ],
                 },
                 {
                   hue: '30',
-                  title: 'Conjugate & Modulus',
+                  title: t('reference.conjugate.title'),
                   items: ['z̄ of a+bi = a−bi', 'z·z̄ = |z|²', 'arg(z) ∈ (−π, π] = (−180°, 180°]'],
                 },
               ].map(({ hue, title, items }) => (
-                <div key={title}>
+                <div key={hue}>
                   <p
                     className="font-semibold mb-1 text-xs"
                     style={{ color: `oklch(0.78 0.15 ${hue})` }}

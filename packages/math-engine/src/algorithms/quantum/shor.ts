@@ -2,8 +2,8 @@
  * Shor's Algorithm (Classical Simulation)
  *
  * Quantum algorithm for integer factorization.
- * Can factor N-bit numbers in O(N³) time, exponentially faster than
- * classical algorithms like the General Number Field Sieve.
+ * Can factor N-bit numbers in O(N³) time, super-polynomially faster than the
+ * sub-exponential General Number Field Sieve, the best known classical algorithm.
  *
  * Published by Peter Shor in 1994.
  * Reference: https://arxiv.org/abs/quant-ph/9508027
@@ -16,10 +16,6 @@
  */
 
 import { gcd, isPrime, modPow } from '../../number-theory';
-
-// Re-exported: this module's own tests (and algorithms/index.ts) import
-// modPow/gcd directly from here rather than from number-theory.
-export { gcd, modPow };
 
 /**
  * Largest modulus the classical period finder handles exactly: residues are below n, so the
@@ -271,45 +267,6 @@ export function isPerfectPower(n: number): { base: number; exp: number } | null 
  */
 function randomInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min)) + min;
-}
-
-/**
- * Demonstrate Shor's algorithm
- */
-export function demonstrateShorAlgorithm(): void {
-  console.log("=== Shor's Algorithm Demo ===\n");
-
-  const testCases = [15, 21, 35, 91];
-
-  for (const n of testCases) {
-    console.log(`Factoring N = ${n}:`);
-    console.log('─'.repeat(50));
-
-    const result = shorAlgorithm(n, 5);
-
-    if (result.success) {
-      const [f1, f2] = result.factors;
-      if (f1 === undefined || f2 === undefined) throw new Error('Factors missing despite success');
-      console.log(`\nFactors: ${f1} × ${f2} = ${f1 * f2}`);
-
-      // Verify
-      if (f1 * f2 === n) {
-        console.log('Verification: PASSED ✓');
-      } else {
-        console.log('Verification: FAILED ✗');
-      }
-    } else {
-      console.log('\nFactorization failed');
-    }
-
-    console.log('\n');
-  }
-
-  console.log("Note: Real Shor's algorithm runs on quantum computers");
-  console.log('and can factor large numbers exponentially faster!');
-  console.log('\nQuantum speedup:');
-  console.log('  Classical: ~O(exp(n^(1/3))) for n-bit numbers');
-  console.log('  Quantum (Shor): O(n³) operations');
 }
 
 /**

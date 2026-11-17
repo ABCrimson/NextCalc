@@ -288,14 +288,17 @@ export function privateHistogram(
  * Privacy budget accounting under composition
  */
 export class PrivacyBudget {
+  /** Total ε of the budget */
+  public readonly totalEpsilon: number;
+  /** Total δ of the budget */
+  public readonly totalDelta: number;
   private remainingEpsilon: number;
   private remainingDelta: number;
 
-  constructor(
-    public readonly totalEpsilon: number,
-    public readonly totalDelta: number = 0,
-  ) {
+  constructor(totalEpsilon: number, totalDelta = 0) {
     assertBudgetShare(totalEpsilon, totalDelta);
+    this.totalEpsilon = totalEpsilon;
+    this.totalDelta = totalDelta;
     this.remainingEpsilon = totalEpsilon;
     this.remainingDelta = totalDelta;
   }
@@ -463,34 +466,4 @@ function erfc(x: number): number {
                                 t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))),
     );
   return x >= 0 ? r : 2 - r;
-}
-
-/**
- * Demonstrate differential privacy
- */
-export function demonstrateDifferentialPrivacy(): void {
-  console.log('=== Differential Privacy Demo ===\n');
-
-  // True database
-  const salaries = [50000, 60000, 70000, 80000, 90000, 100000];
-  const trueMean = salaries.reduce((s, v) => s + v, 0) / salaries.length;
-
-  console.log(`True mean salary: $${trueMean.toFixed(2)}\n`);
-
-  // Different privacy budgets
-  const epsilons = [0.1, 1.0, 10.0];
-
-  console.log('Privacy Budget (ε) | Noisy Mean | Error');
-  console.log('-------------------|------------|-------');
-
-  for (const eps of epsilons) {
-    const noisyMean = privateMean(salaries, [0, 200000], eps);
-    const error = Math.abs(noisyMean - trueMean);
-
-    console.log(
-      `${eps.toFixed(1).padStart(18)} | $${noisyMean.toFixed(2).padStart(9)} | $${error.toFixed(2)}`,
-    );
-  }
-
-  console.log('\nNote: Smaller ε = more privacy but less accuracy');
 }

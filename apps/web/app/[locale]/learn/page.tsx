@@ -1,17 +1,27 @@
 import { getAllTopics, getDefinitionCountByTopic } from '@nextcalc/math-engine/knowledge';
 import type { Metadata } from 'next';
-import { setRequestLocale } from 'next-intl/server';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { localeFromParams } from '@/app/[locale]/locale-params';
 import { LearnContent } from './learn-content';
 
 /**
  * Metadata for the Learning Hub page.
  * Exported from the server component so Next.js can statically generate it.
  */
-export const metadata: Metadata = {
-  title: 'Learning Hub | NextCalc Pro',
-  description: 'Explore mathematical concepts, definitions, and theorems across all topics.',
-  keywords: ['math learning', 'definitions', 'theorems', 'mathematics education'],
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await localeFromParams(params);
+  const t = await getTranslations({ locale, namespace: 'learn' });
+  return {
+    // Bare title: the root layout's '%s | NextCalc Pro' template adds the brand.
+    title: t('title'),
+    description: t('description'),
+    keywords: ['math learning', 'definitions', 'theorems', 'mathematics education'],
+  };
+}
 
 /**
  * Cached data loader for the learning hub.
@@ -49,7 +59,7 @@ async function getLearnPageData() {
  * data to the client component.
  */
 export default async function LearnPage({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
+  const locale = await localeFromParams(params);
   setRequestLocale(locale);
   const { topics, definitionCounts } = await getLearnPageData();
   return <LearnContent topics={topics} definitionCounts={definitionCounts} />;

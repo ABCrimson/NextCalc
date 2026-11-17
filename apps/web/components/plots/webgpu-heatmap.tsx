@@ -28,6 +28,7 @@
  */
 
 import { Info } from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
 import { type MouseEvent, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   PDE_UNIFORM_SIZE,
@@ -518,6 +519,8 @@ export function WebGPUHeatmap({
   solverAlpha = 0.1,
   onFps,
 }: WebGPUHeatmapProps) {
+  const t = useTranslations('plots.heatmap');
+  const format = useFormatter();
   const [gpuAvailable, setGpuAvailable] = useState(false);
   /** Bumped after a lost device is to be re-created; re-runs initialization. */
   const [deviceEpoch, setDeviceEpoch] = useState(0);
@@ -864,7 +867,7 @@ export function WebGPUHeatmap({
         }}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
-        aria-label="PDE simulation heatmap"
+        aria-label={t('ariaLabel')}
         role="img"
       />
 
@@ -876,8 +879,7 @@ export function WebGPUHeatmap({
           aria-atomic="true"
           suppressHydrationWarning
         >
-          <span suppressHydrationWarning>{fps} FPS</span>
-          <span suppressHydrationWarning> · WebGPU Compute</span>
+          <span suppressHydrationWarning>{t('fpsCompute', { fps: format.number(fps) })}</span>
         </div>
       )}
 
@@ -890,19 +892,24 @@ export function WebGPUHeatmap({
         >
           <div className="flex items-center gap-1 mb-1">
             <Info className="size-3 text-blue-400" />
-            <span className="text-blue-400">Grid Position</span>
+            <span className="text-blue-400">{t('gridPosition')}</span>
           </div>
           <div className="space-y-0.5">
             <div>
-              <span className="text-muted-foreground">X:</span> {hovered.x}
+              <span className="text-muted-foreground">X:</span> {format.number(hovered.x)}
             </div>
             <div>
-              <span className="text-muted-foreground">Y:</span> {hovered.y}
+              <span className="text-muted-foreground">Y:</span> {format.number(hovered.y)}
             </div>
             <div>
-              <span className="text-muted-foreground">Value:</span>{' '}
+              <span className="text-muted-foreground">{t('value')}</span>{' '}
               <span className="text-yellow-400">
-                {hovered.value === null ? '…' : hovered.value.toFixed(4)}
+                {hovered.value === null
+                  ? '…'
+                  : format.number(hovered.value, {
+                      minimumFractionDigits: 4,
+                      maximumFractionDigits: 4,
+                    })}
               </span>
             </div>
           </div>
@@ -912,7 +919,7 @@ export function WebGPUHeatmap({
       {/* Low-FPS warning */}
       {gpuSolverEnabled && fps > 0 && fps < 30 && (
         <div className="absolute bottom-2 left-2 px-3 py-1.5 rounded-lg backdrop-blur-md bg-orange-500/20 border border-orange-500/30 text-xs text-orange-300 shadow-lg">
-          Low FPS detected — consider reducing grid size
+          {t('lowFps')}
         </div>
       )}
     </div>

@@ -6,8 +6,12 @@ import {
   BookOpen,
   Box,
   Brain,
+  Compass,
   Flame,
+  GitBranch,
+  GitMerge,
   type LucideIcon,
+  Navigation,
   Network,
   Shield,
   Sparkles,
@@ -17,7 +21,7 @@ import {
 } from 'lucide-react';
 import { m } from 'motion/react';
 import { useSearchParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { type Messages, useTranslations } from 'next-intl';
 import { Suspense, useCallback, useMemo, useState } from 'react';
 import {
   AlgorithmCard,
@@ -34,7 +38,7 @@ import { parseFilterParams, withFilterParams } from './filter-params';
 interface Algorithm {
   id: string;
   /** Translation key under algorithms.landing.* */
-  translationKey: string;
+  translationKey: keyof Messages['algorithms']['landing'];
   category: AlgorithmCategory;
   difficulty: DifficultyLevel;
   href: string;
@@ -70,7 +74,7 @@ const algorithmDefs: Algorithm[] = [
     translationKey: 'zkp',
     category: 'cryptography',
     difficulty: 'advanced',
-    href: '/algorithms/crypto',
+    href: '/algorithms/zero-knowledge',
     icon: Shield,
     timeComplexity: 'O(1)',
   },
@@ -88,9 +92,45 @@ const algorithmDefs: Algorithm[] = [
     translationKey: 'pagerank',
     category: 'graph-theory',
     difficulty: 'intermediate',
-    href: '/algorithms/graphs',
+    href: '/algorithms/pagerank',
     icon: Network,
     timeComplexity: 'O(kn)',
+  },
+  {
+    id: 'astar',
+    translationKey: 'astar',
+    category: 'graph-theory',
+    difficulty: 'advanced',
+    href: '/algorithms/astar',
+    icon: Compass,
+    timeComplexity: 'O(b^d)',
+  },
+  {
+    id: 'dijkstra',
+    translationKey: 'dijkstra',
+    category: 'graph-theory',
+    difficulty: 'intermediate',
+    href: '/algorithms/dijkstra',
+    icon: Navigation,
+    timeComplexity: 'O((V+E) log V)',
+  },
+  {
+    id: 'graph-traversal',
+    translationKey: 'graphTraversal',
+    category: 'graph-theory',
+    difficulty: 'beginner',
+    href: '/algorithms/graph-traversal',
+    icon: GitBranch,
+    timeComplexity: 'O(V + E)',
+  },
+  {
+    id: 'mst',
+    translationKey: 'mst',
+    category: 'graph-theory',
+    difficulty: 'intermediate',
+    href: '/algorithms/mst',
+    icon: GitMerge,
+    timeComplexity: 'O(E log E)',
   },
   {
     id: 'fourier',

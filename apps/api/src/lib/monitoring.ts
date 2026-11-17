@@ -2,7 +2,8 @@
  * API Monitoring and Metrics Utilities
  *
  * Provides centralized monitoring interfaces for the GraphQL API server.
- * Can be configured to send metrics to DataDog, New Relic, Prometheus, etc.
+ * sendMetrics, sendError and sendUsage go through a single ConsoleMonitoringService
+ * that writes to the structured logger.
  *
  * @module apps/api/src/lib/monitoring
  */
@@ -95,14 +96,7 @@ class ConsoleMonitoringService implements MonitoringService {
 // Singleton Instance
 // ============================================================================
 
-let monitoringService: MonitoringService = new ConsoleMonitoringService();
-
-/**
- * Configure the monitoring service
- */
-export function configureMonitoring(service: MonitoringService): void {
-  monitoringService = service;
-}
+const monitoringService: MonitoringService = new ConsoleMonitoringService();
 
 // ============================================================================
 // Public API
@@ -143,37 +137,4 @@ export async function sendUsage(usage: AnalyticsUsage): Promise<void> {
       error: e instanceof Error ? e.message : String(e),
     });
   }
-}
-
-// ============================================================================
-// Utility Functions
-// ============================================================================
-
-/**
- * Create a timer for measuring operation duration
- */
-export function startTimer(): () => number {
-  const start = process.hrtime.bigint();
-  return () => {
-    const end = process.hrtime.bigint();
-    return Number(end - start) / 1_000_000; // Convert to milliseconds
-  };
-}
-
-/**
- * Format resolver durations for logging
- */
-export function formatResolverDurations(
-  durations: Map<string, number>,
-  totalDuration: number,
-  limit = 10,
-): Array<{ field: string; duration: string; percentage: string }> {
-  return Array.from(durations.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, limit)
-    .map(([field, ms]) => ({
-      field,
-      duration: `${ms}ms`,
-      percentage: `${((ms / totalDuration) * 100).toFixed(1)}%`,
-    }));
 }

@@ -1,8 +1,10 @@
 /**
- * Per-sample evaluators for polar and parametric curves shared by the GPU
- * renderers. A sample whose function throws or returns a non-finite value
+ * Curve evaluators shared by the GPU renderers: a per-sample polar evaluator
+ * and a 3D curve sampler. A polar sample whose r throws or is non-finite
  * becomes a break marker (NaN y, see `isSampleBreak`), so callers split the
- * result with `splitSampleSegments` and never bridge a gap with a chord.
+ * result with `splitSampleSegments` and never bridge a gap with a chord; the
+ * 3D sampler ends a run there instead. Parametric 2D curves are sampled by
+ * `adaptiveSampleParametric2D` (sampling/adaptive.ts).
  * @module renderers/curve-samples
  */
 
@@ -28,29 +30,6 @@ export function polarSample(fn: (theta: number) => number, theta: number): Point
   const r = finiteOrNaN(fn, theta);
   if (Number.isNaN(r)) return { ...BREAK };
   return { x: r * Math.cos(theta), y: r * Math.sin(theta) };
-}
-
-/**
- * Samples the polar curve r = fn(θ) at `theta` in polar form (`x` = r,
- * `y` = θ) for renderers that convert in the shader, or a break marker
- * where r is undefined.
- */
-export function polarSampleRaw(fn: (theta: number) => number, theta: number): Point2D {
-  const r = finiteOrNaN(fn, theta);
-  if (Number.isNaN(r)) return { ...BREAK };
-  return { x: r, y: theta };
-}
-
-/** Samples (x(t), y(t)), or a break marker where either coordinate is undefined. */
-export function parametricSample(
-  xFn: (t: number) => number,
-  yFn: (t: number) => number,
-  t: number,
-): Point2D {
-  const x = finiteOrNaN(xFn, t);
-  const y = finiteOrNaN(yFn, t);
-  if (Number.isNaN(x) || Number.isNaN(y)) return { ...BREAK };
-  return { x, y };
 }
 
 /**

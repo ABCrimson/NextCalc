@@ -1,11 +1,129 @@
 /**
  * SymbolicPanel against the real math engine: the "Show Steps" solution is
  * computed for the variable the user chose, so it agrees with the quick result.
+ * Renders through the real next-intl provider with the panel's own message
+ * catalogue (`messages`), so a missing or misnamed key fails the test.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderWithIntl } from '@/test/renderWithIntl';
 import { SymbolicPanel } from './symbolic-panel';
+
+vi.unmock('next-intl');
+
+// The analysis panel is a separate component with its own tests; a stub keeps
+// this file about the symbolic panel.
+vi.mock('@/components/plots/PlotAnalysisPanel', () => ({
+  PlotAnalysisPanel: () => <div data-testid="plot-analysis" />,
+}));
+
+// KaTeX cannot render in happy-dom's quirks-mode document, so the renderer is a
+// stub that exposes the props it receives.
+vi.mock('@/components/ui/math-renderer', () => ({
+  MathRenderer: (props: { expression: string; ariaLabel?: string }) => (
+    <span
+      data-testid="math"
+      data-expression={props.expression}
+      data-has-aria-label={String(props.ariaLabel !== undefined)}
+    />
+  ),
+}));
+
+const messages = {
+  symbolicPanel: {
+    category: {
+      Identification: 'Identify',
+      Simplification: 'Simplify',
+      Differentiation: 'Differentiate',
+      Integration: 'Integrate',
+      Rearrangement: 'Rearrange',
+      Isolation: 'Isolate',
+      Factorization: 'Factor',
+      Formula: 'Formula',
+      Substitution: 'Substitute',
+      Expansion: 'Expand',
+      Identity: 'Identity',
+      FinalAnswer: 'Answer',
+      Evaluation: 'Evaluate',
+      Default: 'Step',
+    },
+    operation: 'Operation: {operation}',
+    stepsRegion: 'Step-by-step solution',
+    solutionHeading: 'Solution — {count, plural, one {# step} other {# steps}}',
+    computedIn: 'Computed in {ms} ms',
+    collapseAll: 'Collapse all',
+    expandAll: 'Expand all',
+    collapseAllLabel: 'Collapse all steps',
+    expandAllLabel: 'Expand all steps',
+    stepsListLabel: '{count, plural, one {# solution step} other {# solution steps}}',
+    finalAnswer: 'Final answer',
+    finalAnswerHeading: 'Final Answer',
+    copyFinalAnswer: 'Copy final answer to clipboard',
+    showSteps: 'Show Steps',
+    hideSteps: 'Hide Steps',
+    tabDifferentiate: 'Differentiate (d/d{variable})',
+    tabIntegrate: 'Integrate (∫d{variable})',
+    differentiateInfo:
+      'Symbolic differentiation with chain, product, and quotient rules. After computing, the analysis panel below will show intercepts and critical points.',
+    integrateInfo:
+      'Symbolic integration supports power rule, exponential, logarithmic, trigonometric, and integration by parts. Special functions Si(x) and Ci(x) are returned for sin(x)/x and cos(x)/x respectively. Complex expressions will suggest numerical integration.',
+    functionLabel: 'Function f({variable})',
+    integrandLabel: 'Integrand f({variable})',
+    expressionHelp:
+      'Enter a mathematical expression using x, +, -, *, /, ^, sin, cos, tan, exp, ln, sqrt',
+    integrandHelp: 'Enter a mathematical expression to integrate',
+    withRespectTo: 'With respect to',
+    calculating: 'Calculating...',
+    calculateDerivative: 'Calculate d/d{variable}',
+    calculateIntegral: 'Calculate ∫ d{variable}',
+    derivativeAriaLabel: 'Calculate derivative of {expression} with respect to {variable}',
+    integralAriaLabel: 'Calculate integral of {expression} with respect to {variable}',
+    differentiateFailed: 'Failed to differentiate expression',
+    integrateFailed: 'Failed to integrate expression',
+    calculationResult: 'Calculation result',
+    integrationResult: 'Integration result',
+    result: 'Result:',
+    analysisNote:
+      'Analysis computed over {variable} ∈ [−6, 6]. Scroll into range and re-compute if your function lives on a different domain.',
+    exampleExpressions: 'Example Expressions:',
+    exampleIntegrands: 'Example Integrands:',
+    supportedFunctions: 'Supported Functions',
+    group: {
+      trigonometric: 'Trigonometric:',
+      inverseTrig: 'Inverse Trig:',
+      hyperbolic: 'Hyperbolic:',
+      exponential: 'Exponential:',
+      logarithmic: 'Logarithmic:',
+      power: 'Power:',
+      other: 'Other:',
+      operations: 'Operations:',
+    },
+    integrateNote:
+      'Note: Complex expressions may suggest numerical integration. Division and chain rule patterns have limited support.',
+    example: {
+      polynomial: 'Polynomial',
+      trigonometric: 'Trigonometric',
+      exponential: 'Exponential',
+      logarithmic: 'Logarithmic',
+      productRule: 'Product rule',
+      quotientRule: 'Quotient rule',
+      chainRule: 'Chain rule',
+      polyExp: 'Poly × Exp',
+      logTrig: 'Log × Trig',
+      radicalChain: 'Radical chain',
+      powerRule: 'Power rule',
+      ibpXSin: 'IBP: x·sin',
+      sineIntegral: 'Sine Integral',
+      cosineIntegral: 'Cosine Integral',
+      ibpX2Exp: 'IBP: x²·eˣ',
+      ibpXLn: 'IBP: x·ln',
+      inverseTrig: 'Inverse trig',
+    },
+  },
+};
+
+const renderPanel = () => renderWithIntl(<SymbolicPanel />, { messages });
 
 const solveWithStepsSpy = vi.hoisted(() => ({
   calls: [] as Array<{ args: unknown[]; result: unknown }>,
@@ -26,7 +144,7 @@ vi.mock('@nextcalc/math-engine/symbolic', async (importOriginal) => {
 describe('SymbolicPanel — step solution variable', () => {
   it('computes the derivative steps with respect to the chosen variable', async () => {
     solveWithStepsSpy.calls.length = 0;
-    render(<SymbolicPanel />);
+    renderPanel();
 
     fireEvent.change(screen.getByLabelText(/^Function f/), { target: { value: 'x*y' } });
     fireEvent.change(screen.getAllByLabelText('With respect to')[0] as HTMLElement, {
@@ -50,7 +168,7 @@ describe('SymbolicPanel — step solution variable', () => {
   it('computes integration steps, not simplification steps, for the chosen variable', async () => {
     solveWithStepsSpy.calls.length = 0;
     const user = userEvent.setup();
-    render(<SymbolicPanel />);
+    renderPanel();
     await user.click(screen.getByRole('tab', { name: /^Integrate/ }));
 
     fireEvent.change(screen.getByLabelText(/^Integrand f/), { target: { value: 'cos(t)' } });
@@ -79,7 +197,7 @@ describe('SymbolicPanel — step solution variable', () => {
 describe('SymbolicPanel — final answer LaTeX keeps grouping', () => {
   it('parenthesises the subtracted sum in d/dx (x - (x^2 + x)) = 1 - (2x + 1)', async () => {
     const user = userEvent.setup();
-    render(<SymbolicPanel />);
+    renderPanel();
 
     fireEvent.change(screen.getByLabelText(/^Function f/), { target: { value: 'x - (x^2 + x)' } });
     await user.click(
@@ -89,15 +207,14 @@ describe('SymbolicPanel — final answer LaTeX keeps grouping', () => {
     );
     await user.click(await screen.findByRole('button', { name: 'Show Steps' }));
 
-    const finalAnswer = await screen.findByRole('math', { name: /^Final answer: / });
-    expect(finalAnswer.getAttribute('aria-label')).toBe(
-      String.raw`Final answer: \frac{d}{dx}\left[x - \left(x^{2} + x\right)\right] = 1 - \left(2x + 1\right)`,
+    await expectFinalAnswerTex(
+      String.raw`\frac{d}{dx}\left[x - \left(x^{2} + x\right)\right] = -2x`,
     );
   });
 
   it('renders the integral statement from the parsed integrand, not the raw input', async () => {
     const user = userEvent.setup();
-    render(<SymbolicPanel />);
+    renderPanel();
     await user.click(screen.getByRole('tab', { name: /^Integrate/ }));
 
     fireEvent.change(screen.getByLabelText(/^Integrand f/), { target: { value: 'x - (x^2 + x)' } });
@@ -106,9 +223,8 @@ describe('SymbolicPanel — final answer LaTeX keeps grouping', () => {
     );
     await user.click(await screen.findByRole('button', { name: 'Show Steps' }));
 
-    const finalAnswer = await screen.findByRole('math', { name: /^Final answer: / });
-    expect(finalAnswer.getAttribute('aria-label')).toBe(
-      String.raw`Final answer: \int x - \left(x^{2} + x\right) \, dx = \frac{x^{2}}{2} - \left(\frac{x^{3}}{3} + \frac{x^{2}}{2}\right) + C`,
+    await expectFinalAnswerTex(
+      String.raw`\int x - \left(x^{2} + x\right) \, dx = -1 \cdot \frac{x^{3}}{3} + C`,
     );
   });
 });
@@ -116,7 +232,7 @@ describe('SymbolicPanel — final answer LaTeX keeps grouping', () => {
 describe('SymbolicPanel — results belong to their tab', () => {
   it('does not show a derivative under the Integrate tab', async () => {
     const user = userEvent.setup();
-    render(<SymbolicPanel />);
+    renderPanel();
 
     fireEvent.change(screen.getByLabelText(/^Function f/), { target: { value: 'x^2' } });
     await user.click(
@@ -135,7 +251,7 @@ describe('SymbolicPanel — results belong to their tab', () => {
 
   it('does not show an integration error under the Differentiate tab', async () => {
     const user = userEvent.setup();
-    render(<SymbolicPanel />);
+    renderPanel();
     await user.click(screen.getByRole('tab', { name: /^Integrate/ }));
 
     fireEvent.change(screen.getByLabelText(/^Integrand f/), { target: { value: 'x^x' } });
@@ -152,7 +268,7 @@ describe('SymbolicPanel — results belong to their tab', () => {
 describe('SymbolicPanel — variable input', () => {
   it('differentiates with respect to x when the variable field is empty', async () => {
     const user = userEvent.setup();
-    render(<SymbolicPanel />);
+    renderPanel();
 
     fireEvent.change(screen.getByLabelText(/^Function f/), { target: { value: 'x^2' } });
     fireEvent.change(screen.getAllByLabelText('With respect to')[0] as HTMLElement, {
@@ -163,13 +279,27 @@ describe('SymbolicPanel — variable input', () => {
     );
 
     const region = await screen.findByRole('region', { name: 'Calculation result' });
-    // The unsimplified d/dx x^2; with an empty variable the derivative was 0
-    expect(region.textContent).toContain('d/dx [x^2] = ((2 * (x)^(1)) * 1)');
+    // d/dx x^2 = 2x; with an empty variable the derivative was 0
+    expect(region.textContent).toContain('d/dx [x^2] = (2 * x)');
+  });
+
+  it('shows the simplified derivative: d/dx sin(x) = cos(x), not (cos(x) * 1)', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+
+    fireEvent.change(screen.getByLabelText(/^Function f/), { target: { value: 'sin(x)' } });
+    await user.click(
+      screen.getByRole('button', { name: 'Calculate derivative of sin(x) with respect to x' }),
+    );
+
+    const region = await screen.findByRole('region', { name: 'Calculation result' });
+    expect(region.textContent).toContain('d/dx [sin(x)] = cos(x)');
+    expect(region.textContent).not.toContain('* 1');
   });
 
   it('shows the critical-point analysis for a variable other than x', async () => {
     const user = userEvent.setup();
-    render(<SymbolicPanel />);
+    renderPanel();
 
     fireEvent.change(screen.getByLabelText(/^Function f/), { target: { value: 't^2' } });
     fireEvent.change(screen.getAllByLabelText('With respect to')[0] as HTMLElement, {
@@ -181,5 +311,146 @@ describe('SymbolicPanel — variable input', () => {
 
     await screen.findByRole('region', { name: 'Calculation result' });
     expect(screen.getByText(/Analysis computed over t ∈/)).toBeInTheDocument();
+  });
+});
+
+/**
+ * The final answer is announced through KaTeX's MathML, so its renderer must
+ * get the TeX as the expression and no `ariaLabel` that would replace it.
+ */
+async function expectFinalAnswerTex(tex: string) {
+  const section = await screen.findByRole('region', { name: 'Final answer' });
+  const math = await within(section).findByTestId('math');
+  expect(math.dataset['hasAriaLabel']).toBe('false');
+  expect(math.dataset['expression']).toBe(tex);
+}
+
+/**
+ * Holds the next dynamic import of the parser until the returned function is
+ * called, so a test decides when an in-flight computation finishes.
+ */
+function holdNextComputation(): () => void {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.resetModules();
+  vi.doMock('@nextcalc/math-engine/parser', async (importOriginal) => {
+    await gate;
+    return importOriginal();
+  });
+  return release;
+}
+
+/** Releases a held computation and lets its dynamic imports and state updates settle. */
+async function finish(release: () => void) {
+  await act(async () => {
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  });
+}
+
+describe('SymbolicPanel — stale computations', () => {
+  afterEach(() => {
+    vi.doUnmock('@nextcalc/math-engine/parser');
+    vi.resetModules();
+  });
+
+  it('keeps the newest result when an older computation finishes last', async () => {
+    renderPanel();
+    const input = screen.getByLabelText(/^Function f/);
+
+    fireEvent.change(input, { target: { value: 'x^2' } });
+    const releaseOlder = holdNextComputation();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Calculate derivative of x^2 with respect to x' }),
+    );
+
+    // Let the older run reach its held parser import before the newer run is armed
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    });
+
+    // Editing the field supersedes the older run and frees the button again
+    fireEvent.change(input, { target: { value: 'x^3' } });
+    const releaseNewer = holdNextComputation();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Calculate derivative of x^3 with respect to x' }),
+    );
+
+    await finish(releaseNewer);
+    const region = await screen.findByRole('region', { name: 'Calculation result' });
+    expect(region.textContent).toContain('d/dx [x^3]');
+
+    await finish(releaseOlder);
+    // d/dx x^3 carries the exponent 2; the older d/dx x^2 would carry 1
+    const shown = screen.getByRole('region', { name: 'Calculation result' }).textContent;
+    expect(shown).toContain('(x)^(2)');
+    expect(shown).not.toContain('(x)^(1)');
+  });
+
+  it('drops the result of a computation the user has edited away from', async () => {
+    renderPanel();
+    const input = screen.getByLabelText(/^Function f/);
+
+    fireEvent.change(input, { target: { value: 'x^2' } });
+    const release = holdNextComputation();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Calculate derivative of x^2 with respect to x' }),
+    );
+    fireEvent.change(input, { target: { value: 'x^3' } });
+
+    await finish(release);
+    expect(screen.queryByRole('region', { name: 'Calculation result' })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Calculate derivative of x^3 with respect to x' }),
+    ).toBeEnabled();
+  });
+});
+
+describe('SymbolicPanel — copy feedback timer', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  async function showStepsAndCopy(user: ReturnType<typeof userEvent.setup>) {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Calculate derivative of x^2 + sin(x) with respect to x',
+      }),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Show Steps' }));
+    const copy = await screen.findByRole('button', { name: 'Copy final answer to clipboard' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await act(async () => {
+      fireEvent.click(copy);
+    });
+    return copy;
+  }
+
+  it('leaves no timer behind when the panel unmounts within two seconds', async () => {
+    const user = userEvent.setup();
+    const view = renderPanel();
+    await showStepsAndCopy(user);
+    expect(vi.getTimerCount()).toBe(1);
+    view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('re-arms a single timer on a second copy', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    const copy = await showStepsAndCopy(user);
+    await act(async () => {
+      fireEvent.click(copy);
+    });
+    expect(vi.getTimerCount()).toBe(1);
+    await act(async () => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

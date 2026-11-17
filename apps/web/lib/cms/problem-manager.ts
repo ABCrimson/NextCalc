@@ -9,10 +9,9 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { Difficulty, Prisma, Problem } from '@nextcalc/database';
+import { type Difficulty, type Prisma, type Problem, prisma } from '@nextcalc/database';
 import matter from 'gray-matter';
 import { z } from 'zod';
-import { prisma } from '../prisma';
 
 // ============================================================================
 // Single-problem projections

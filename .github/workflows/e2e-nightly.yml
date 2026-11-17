@@ -5,7 +5,7 @@ name: E2E Nightly
 # on demand.
 on:
   schedule:
-    - cron: '0 6 * * *'
+    - cron: "0 6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -46,10 +46,6 @@ jobs:
         env:
           AUTH_SECRET: ci-e2e-placeholder
         run: pnpm --filter @nextcalc/web run test:e2e
-
-      - name: Merge Playwright blob report
-        if: ${{ !cancelled() }}
-        run: pnpm --filter @nextcalc/web exec playwright merge-reports --reporter html ./blob-report
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}

@@ -1,4 +1,5 @@
 import type { MathTopic } from '@nextcalc/math-engine/knowledge';
+import type { Messages } from 'next-intl';
 
 /**
  * Single source of truth for the Learning Hub topics.
@@ -20,7 +21,7 @@ export interface TopicDefinition {
   /** Glyph shown in the icon badge */
   readonly icon: string;
   /** Key under the `learn.topicDescriptions` message namespace */
-  readonly descriptionKey: string;
+  readonly descriptionKey: keyof Messages['learn']['topicDescriptions'];
 }
 
 export const TOPICS = [

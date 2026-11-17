@@ -57,9 +57,9 @@ curl -X POST https://export.nextcalc.io/export/svg \
 ## Rate Limiter
 
 **Endpoints:**
-- `POST /check` -- Check and consume rate limit
-- `GET /status/:identifier` -- Current status
-- `DELETE /reset/:identifier` -- Reset (admin only)
+- `POST /check` -- Check and consume rate limit (`Authorization: Bearer <SERVICE_KEY>`)
+- `GET /status/:identifier` -- Current status (`Authorization: Bearer <SERVICE_KEY>`)
+- `DELETE /admin/reset/:identifier` -- Reset (admin only, `X-Admin-Key: <ADMIN_KEY>`)
 - `GET /configs` -- Tier configurations
 - `GET /recommend/:requestsPerHour` -- Recommended tier for a given req/hour
 - `GET /admin/keys` -- List indexed identifiers (admin only)
@@ -81,12 +81,12 @@ curl -X POST https://export.nextcalc.io/export/svg \
 ## Local Development
 
 ```bash
-cd apps/workers/cas-service && pnpm dev      # Port 8787 (default)
-cd apps/workers/export-service && pnpm dev   # Port 8787 (default)
-cd apps/workers/rate-limiter && pnpm dev     # Port 8787 (default)
+cd apps/workers/export-service && pnpm dev   # Port 8787 (dev.port)
+cd apps/workers/cas-service && pnpm dev      # Port 8788 (dev.port)
+cd apps/workers/rate-limiter && pnpm dev     # Port 8789 (dev.port)
 ```
 
-> **Note:** No custom dev port is configured in any `wrangler.jsonc`, so each worker defaults to `8787`. To run them concurrently, pass `--port` (e.g. `pnpm dev -- --port 8788`).
+> **Note:** Each wrangler.jsonc sets its own dev.port, so all three workers can run at once. The dev script passes --var ALLOWED_ORIGINS:http://localhost:3005 so the web app passes CORS locally.
 
 ## Deployment
 

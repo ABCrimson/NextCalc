@@ -10,8 +10,8 @@
  *       public/apple-touch-icon.png      180, full-bleed (iOS applies its own mask)
  *       public/icon-192.png, icon-512.png            squircle, transparent corners
  *       public/icon-192-maskable.png, icon-512-maskable.png   full-bleed (safe zone ≥ 80%)
- *       public/manifest.json + app/layout.tsx        theme/background colors (sRGB hex,
- *                                                     converted from OKLCH by Chromium)
+ *       app/manifest.ts + app/layout.tsx             favicon.ico sizes only; the theme and
+ *                                                     background colors live in lib/theme-constants.ts
  *
  * Rasterization uses headless Chromium (Playwright): it is the only renderer we
  * have that understands oklch() — sharp/librsvg paints it black.
@@ -28,6 +28,7 @@ import {
   isFaviconId,
 } from '../lib/brand/favicons';
 import { packIco, pngSize } from '../lib/brand/ico';
+import { rewriteLayoutIcoSizes, rewriteManifestIcoSizes } from './favicon-rewrites';
 
 const webRoot = join(import.meta.dirname, '..');
 const publicDir = join(webRoot, 'public');
@@ -125,27 +126,26 @@ async function applyConcept(id: FaviconId): Promise<void> {
   await browser.close();
 
   const icoSizes = '16x16 32x32 48x48';
-  const manifestPath = join(publicDir, 'manifest.json');
-  const manifest = readFileSync(manifestPath, 'utf8')
-    .replace(/"theme_color":\s*"[^"]*"/, `"theme_color": "${themeHex}"`)
-    .replace(/"background_color":\s*"[^"]*"/, `"background_color": "${bgHex}"`)
-    .replace(/("src":\s*"\/favicon\.ico",\s*"sizes":\s*")[^"]*(")/, `$1${icoSizes}$2`);
-  writeFileSync(manifestPath, manifest, 'utf8');
-
+  const manifestPath = join(webRoot, 'app', 'manifest.ts');
+  writeFileSync(
+    manifestPath,
+    rewriteManifestIcoSizes(readFileSync(manifestPath, 'utf8'), icoSizes),
+    'utf8',
+  );
   const layoutPath = join(webRoot, 'app', 'layout.tsx');
-  const layout = readFileSync(layoutPath, 'utf8');
-  const darkThemeRe = /(\{ media: '\(prefers-color-scheme: dark\)', color: ')#[0-9A-Fa-f]{6}(' \})/;
-  const icoSizesRe = /(url: '\/favicon\.ico', sizes: ')[^']*(')/;
-  if (!darkThemeRe.test(layout)) throw new Error('layout.tsx: dark themeColor entry not found');
-  if (!icoSizesRe.test(layout)) throw new Error('layout.tsx: favicon.ico sizes entry not found');
   writeFileSync(
     layoutPath,
-    layout.replace(darkThemeRe, `$1${bgHex}$2`).replace(icoSizesRe, `$1${icoSizes}$2`),
+    rewriteLayoutIcoSizes(readFileSync(layoutPath, 'utf8'), icoSizes),
     'utf8',
   );
 
-  console.log(`  theme_color ${themeHex} (${themeOklch}), background ${bgHex} (${bgOklch})`);
-  console.log(`  manifest.json + app/layout.tsx updated (favicon.ico sizes → ${icoSizes})`);
+  console.log(
+    `  concept colors: theme ${themeHex} (${themeOklch}), background ${bgHex} (${bgOklch})`,
+  );
+  console.log(
+    '  Colors are not written: edit THEME_BACKGROUND in lib/theme-constants.ts to change the brand surface.',
+  );
+  console.log(`  app/manifest.ts + app/layout.tsx updated (favicon.ico sizes → ${icoSizes})`);
 }
 
 main().catch((error: unknown) => {

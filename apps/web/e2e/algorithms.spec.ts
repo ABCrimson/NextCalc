@@ -45,3 +45,21 @@ test.describe('Algorithms Hub Page', () => {
     await expect(page.getByText(/learning through interaction/i)).toBeVisible({ timeout: 10000 });
   });
 });
+
+test.describe('Algorithms legacy aliases', () => {
+  test('/algorithms/crypto permanently redirects to zero-knowledge', async ({ page, request }) => {
+    const redirect = await request.get('/en/algorithms/crypto', { maxRedirects: 0 });
+    expect(redirect.status()).toBe(308);
+    expect(redirect.headers()['location']).toContain('/en/algorithms/zero-knowledge');
+
+    const response = await page.goto('/en/algorithms/crypto');
+    expect(response?.status()).toBe(200);
+    await expect(page).toHaveURL(/\/en\/algorithms\/zero-knowledge$/);
+  });
+
+  test('/algorithms/graphs permanently redirects to pagerank', async ({ request }) => {
+    const redirect = await request.get('/en/algorithms/graphs', { maxRedirects: 0 });
+    expect(redirect.status()).toBe(308);
+    expect(redirect.headers()['location']).toContain('/en/algorithms/pagerank');
+  });
+});

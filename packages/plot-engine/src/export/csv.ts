@@ -6,57 +6,90 @@
 
 import type { ExportCSVOptions, Point2D, Point3D } from '../types/index';
 
+/** RFC 4180 record terminator. */
+const EOL = '\r\n';
+
 /**
- * Exports 2D points to CSV format
- * @param points Array of 2D points
- * @param options Export options
- * @returns CSV string
+ * Formats a number for a CSV cell. A non-finite value (a sampler break marker)
+ * becomes an empty cell. Without `precision` the shortest round-tripping decimal
+ * is written; with it, the value is rounded to that many significant digits.
  */
-export function exportToCSV2D(points: Point2D[], options: ExportCSVOptions = {}): string {
-  const { delimiter = ',', includeHeader = true, precision = 6 } = options;
+function formatValue(v: number, precision: number | undefined): string {
+  if (!Number.isFinite(v)) return '';
+  if (precision === undefined) return String(v);
+  const digits = Math.min(100, Math.max(1, Math.trunc(precision)));
+  return String(Number(v.toPrecision(digits)));
+}
 
-  const rows: string[] = [];
-
-  // Header
-  if (includeHeader) {
-    rows.push(`x${delimiter}y`);
+/** Quotes a field containing the delimiter, a double quote, CR or LF (RFC 4180). */
+function quoteField(field: string, delimiter: string): string {
+  if (field.includes(delimiter) || /["\r\n]/.test(field)) {
+    return `"${field.replaceAll('"', '""')}"`;
   }
+  return field;
+}
 
-  // Data rows
-  for (const point of points) {
-    const x = point.x.toFixed(precision);
-    const y = point.y.toFixed(precision);
-    rows.push(`${x}${delimiter}${y}`);
-  }
-
-  return rows.length > 0 ? `${rows.join('\n')}\n` : '';
+function joinRow(cells: readonly string[], delimiter: string): string {
+  return cells.map((c) => quoteField(c, delimiter)).join(delimiter);
 }
 
 /**
- * Exports 3D points to CSV format
- * @param points Array of 3D points
- * @param options Export options
+ * Exports 2D points to CSV format (RFC 4180: CRLF line endings, quoted fields where needed).
+ * Points with a non-finite coordinate yield an empty cell, so gaps keep their row position.
+ * @param points Array of 2D points
+ * @param options Export options; `precision` is the number of significant digits
+ *   (1-100). Omit it for the shortest exact representation of each value.
  * @returns CSV string
  */
-export function exportToCSV3D(points: Point3D[], options: ExportCSVOptions = {}): string {
-  const { delimiter = ',', includeHeader = true, precision = 6 } = options;
+export function exportToCSV2D(points: Point2D[], options: ExportCSVOptions = {}): string {
+  const { delimiter = ',', includeHeader = true, precision } = options;
 
   const rows: string[] = [];
 
-  // Header
   if (includeHeader) {
-    rows.push(`x${delimiter}y${delimiter}z`);
+    rows.push(joinRow(['x', 'y'], delimiter));
   }
 
-  // Data rows
   for (const point of points) {
-    const x = point.x.toFixed(precision);
-    const y = point.y.toFixed(precision);
-    const z = point.z.toFixed(precision);
-    rows.push(`${x}${delimiter}${y}${delimiter}${z}`);
+    rows.push(
+      joinRow([formatValue(point.x, precision), formatValue(point.y, precision)], delimiter),
+    );
   }
 
-  return rows.length > 0 ? `${rows.join('\n')}\n` : '';
+  return rows.length > 0 ? `${rows.join(EOL)}${EOL}` : '';
+}
+
+/**
+ * Exports 3D points to CSV format (RFC 4180: CRLF line endings, quoted fields where needed).
+ * Points with a non-finite coordinate yield an empty cell, so gaps keep their row position.
+ * @param points Array of 3D points
+ * @param options Export options; `precision` is the number of significant digits
+ *   (1-100). Omit it for the shortest exact representation of each value.
+ * @returns CSV string
+ */
+export function exportToCSV3D(points: Point3D[], options: ExportCSVOptions = {}): string {
+  const { delimiter = ',', includeHeader = true, precision } = options;
+
+  const rows: string[] = [];
+
+  if (includeHeader) {
+    rows.push(joinRow(['x', 'y', 'z'], delimiter));
+  }
+
+  for (const point of points) {
+    rows.push(
+      joinRow(
+        [
+          formatValue(point.x, precision),
+          formatValue(point.y, precision),
+          formatValue(point.z, precision),
+        ],
+        delimiter,
+      ),
+    );
+  }
+
+  return rows.length > 0 ? `${rows.join(EOL)}${EOL}` : '';
 }
 
 /**

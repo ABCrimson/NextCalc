@@ -21,6 +21,7 @@ import {
   exists,
   type Formula,
   forall,
+  formulasEqual,
   toString as formulaToString,
   func,
   generateTruthTable,
@@ -47,7 +48,6 @@ import {
 } from '../../prover/natural-deduction';
 import {
   backwardChaining,
-  formulasEqual,
   forwardChaining,
   iterativeDeepeningProof,
   resolutionProof,

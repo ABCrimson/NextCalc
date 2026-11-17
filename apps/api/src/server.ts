@@ -1,5 +1,5 @@
 /**
- * Apollo Server 5.5.1 Configuration
+ * Apollo Server 5.5.2 Configuration
  *
  * Production-ready GraphQL server with:
  * - unwrapResolverError for proper error formatting (AS5 best practice)
@@ -7,7 +7,7 @@
  * - Modern plugin architecture for monitoring and caching
  * - Structured error handling with HTTP status codes
  * - WebSocket subscriptions support (schema ready)
- * - Performance monitoring and query complexity analysis
+ * - Performance monitoring, and query cost, depth and recursive-selection limits
  */
 
 import { ApolloServer } from '@apollo/server';
@@ -31,6 +31,7 @@ import {
   queryComplexityPlugin,
   usageReportingPlugin,
 } from './plugins';
+import { MAX_QUERY_COMPLEXITY, MAX_QUERY_DEPTH } from './plugins/performance-monitoring';
 
 /** Executable GraphQL schema with subscriptions support */
 export const schema = makeExecutableSchema({
@@ -87,6 +88,9 @@ export function createApolloServer(httpServer?: import('node:http').Server) {
   return new ApolloServer<GraphQLContext>({
     schema,
     introspection: isDevelopment,
+    // Validation rule that rejects an operation expanding to more than
+    // 10,000,000 field selections (fragment fan-out) before any plugin walks it.
+    maxRecursiveSelections: true,
     plugins: [
       // Graceful shutdown (production with HTTP server)
       ...(httpServer ? [ApolloServerPluginDrainHttpServer({ httpServer })] : []),
@@ -114,7 +118,10 @@ export function createApolloServer(httpServer?: import('node:http').Server) {
       // Custom plugins (errorTrackingPlugin handles contextCreationDidFail
       // and unexpectedErrorProcessingRequest — no inline duplicates needed)
       performanceMonitoringPlugin(),
-      queryComplexityPlugin(1000),
+      // Cost and depth guard: the largest web operation (ForumPost) costs 46,221
+      // of the 100,000 budget; nesting is capped at 12 field levels. Figures and
+      // the cost model are documented at MAX_QUERY_COMPLEXITY.
+      queryComplexityPlugin(MAX_QUERY_COMPLEXITY, MAX_QUERY_DEPTH),
       errorTrackingPlugin(),
       usageReportingPlugin(),
     ],

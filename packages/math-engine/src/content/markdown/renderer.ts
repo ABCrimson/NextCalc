@@ -9,12 +9,7 @@
  * - Optional table of contents
  */
 
-import {
-  assignSectionIds,
-  type MarkdownSection,
-  type MathBlock,
-  type ParsedMarkdown,
-} from './parser';
+import { assignSectionIds, type MarkdownSection, type ParsedMarkdown } from './parser';
 
 /**
  * Render options
@@ -32,7 +27,6 @@ export interface RenderOptions {
     heading?: string;
     paragraph?: string;
     code?: string;
-    math?: string;
   };
 }
 
@@ -63,7 +57,7 @@ export function renderMarkdown(doc: ParsedMarkdown, options: RenderOptions = {})
 
   // Render sections
   for (const section of doc.sections) {
-    html += renderSection(section, doc.mathBlocks, options, ids);
+    html += renderSection(section, options, ids);
   }
 
   html += '</div>\n';
@@ -135,7 +129,6 @@ function renderTOC(
  */
 function renderSection(
   section: MarkdownSection,
-  mathBlocks: MathBlock[],
   options: RenderOptions,
   ids: Map<MarkdownSection, string>,
 ): string {
@@ -146,11 +139,11 @@ function renderSection(
   html += `<h${section.level} class="${escapeHtml(options.classes?.heading || '')}">${escapeHtml(section.heading)}</h${section.level}>\n`;
 
   // Render content
-  html += renderContent(section.content, mathBlocks, options);
+  html += renderContent(section.content, options);
 
   // Render subsections
   for (const subsection of section.subsections) {
-    html += renderSection(subsection, mathBlocks, options, ids);
+    html += renderSection(subsection, options, ids);
   }
 
   html += '</section>\n';
@@ -161,7 +154,7 @@ function renderSection(
 /**
  * Render content with inline markdown
  */
-function renderContent(content: string, _mathBlocks: MathBlock[], options: RenderOptions): string {
+function renderContent(content: string, options: RenderOptions): string {
   let html = '';
 
   // Split into paragraphs

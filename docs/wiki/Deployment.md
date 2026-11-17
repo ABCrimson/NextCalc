@@ -68,13 +68,14 @@ Or via GitHub Actions: `.github/workflows/deploy-workers.yml` triggers on change
 
 ## CI/CD Pipeline
 
-`.github/workflows/ci.yml` runs on every push (5 jobs, all passing):
+`.github/workflows/ci.yml` runs on pushes to and pull requests against `main`, in 4 jobs; each job installs through `.github/actions/setup` (pnpm, Node from `.nvmrc`, `pnpm install --frozen-lockfile`):
 
-1. **Install** -- pnpm install + dependency caching
-2. **Lint** -- Biome
-3. **Typecheck** -- TypeScript 7 native (7.1-dev line) gates **all 10 packages** as of 2026-08-27 (see [[Home]] and `DEVELOPMENT.md`). One job, no separate advisory track.
-4. **Test** -- Vitest
-5. **Build** -- Turborepo (all packages). Requires `AUTH_SECRET` env var for NextAuth.
+1. **Lint** -- `pnpm check` (`biome ci --error-on-warnings .`, the whole repository)
+2. **Typecheck** -- `pnpm typecheck` (TypeScript 7 native, see `DEVELOPMENT.md`)
+3. **Test** -- `pnpm test`, then the coverage thresholds (`turbo run test:coverage`)
+4. **Build** -- `pnpm build` (Turborepo, all packages). Sets a placeholder `AUTH_SECRET` for NextAuth.
+
+Pull requests run typecheck, test and build only for the packages their changes affect (`turbo --affected`); pushes to `main` run the full graph.
 
 **CI tooling**: `actions/checkout@v7.0.1`, `actions/setup-node@v7.1.0`, and `pnpm/action-setup@v6.1.1` (pnpm 12.21.0, resolved from the `packageManager` field). CI runs on Node 27.0.0-alpha.0.1.0, while Vercel builds on its latest 26.x (the root `engines.node` is `>=26.0.0`).
 

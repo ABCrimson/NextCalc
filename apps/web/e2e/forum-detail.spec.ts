@@ -5,15 +5,17 @@ test.describe('Forum Detail Page', () => {
     await page.goto('/forum');
     await page.waitForLoadState('domcontentloaded');
 
-    // Wait for post cards to appear (mock data fallback)
-    const firstPostLink = page.locator('a[href^="/forum/"]').first();
+    // Post links carry the locale prefix; /forum/new and /forum/user/* are not posts.
+    const firstPostLink = page
+      .locator('a[href^="/en/forum/"]:not([href$="/new"]):not([href*="/user/"])')
+      .first();
     await expect(firstPostLink).toBeVisible({ timeout: 10000 });
 
     // Click the first post link
     await firstPostLink.click();
 
-    // The URL should now contain /forum/ followed by an id
-    await expect(page).toHaveURL(/\/forum\/.+/, { timeout: 10000 });
+    // The URL should now contain /en/forum/ followed by an id
+    await expect(page).toHaveURL(/\/en\/forum\/.+/, { timeout: 10000 });
   });
 
   test('forum detail page loads directly', async ({ page }) => {
@@ -23,6 +25,6 @@ test.describe('Forum Detail Page', () => {
     await page.waitForLoadState('domcontentloaded');
 
     // The page should load without crashing - verify the main content area exists
-    await expect(page.locator('main, [role="main"], body')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#main-content')).toBeVisible({ timeout: 10000 });
   });
 });

@@ -12,7 +12,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { ActionResult } from '@/app/actions/problems';
 import type {
   LoadWorksheetResult,
   SaveWorksheetResult,
@@ -20,29 +19,28 @@ import type {
 } from '@/app/actions/worksheet';
 import { loadWorksheet, saveWorksheet } from '@/app/actions/worksheet';
 import { Button } from '@/components/ui/button';
+import type { ActionResult } from '@/lib/actions/types';
 import { useWorksheetStore, type WorksheetDocument } from '@/lib/stores/worksheet-store';
 import { worksheetJsonReplacer } from '@/lib/validations/worksheet';
+
+function EditorLoading() {
+  const t = useTranslations('worksheet');
+  return (
+    <div className="flex items-center justify-center min-h-[60vh]" role="status" aria-live="polite">
+      <div className="flex flex-col items-center gap-4 text-muted-foreground rounded-2xl border border-border/50 bg-card/50 backdrop-blur-md px-10 py-8 shadow-sm">
+        <Loader2 className="size-8 animate-spin" aria-hidden="true" />
+        <p className="text-sm">{t('loadingEditor')}</p>
+      </div>
+    </div>
+  );
+}
 
 const WorksheetEditor = dynamic(
   () =>
     import('@/components/worksheet/worksheet-editor').then((m) => ({
       default: m.WorksheetEditor,
     })),
-  {
-    ssr: false,
-    loading: () => (
-      <div
-        className="flex items-center justify-center min-h-[60vh]"
-        role="status"
-        aria-live="polite"
-      >
-        <div className="flex flex-col items-center gap-4 text-muted-foreground rounded-2xl border border-border/50 bg-card/50 backdrop-blur-md px-10 py-8 shadow-sm">
-          <Loader2 className="size-8 animate-spin" aria-hidden="true" />
-          <p className="text-sm">Loading worksheet editor...</p>
-        </div>
-      </div>
-    ),
-  },
+  { ssr: false, loading: EditorLoading },
 );
 
 interface WorksheetClientWrapperProps {

@@ -749,13 +749,16 @@ export function PageRankExplorer({
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="damping">Damping Factor</Label>
+                  <Label id="damping-label" htmlFor="damping">
+                    Damping Factor
+                  </Label>
                   <span className="text-sm font-mono text-muted-foreground">
                     {graph.dampingFactor.toFixed(2)}
                   </span>
                 </div>
                 <Slider
                   id="damping"
+                  aria-labelledby="damping-label"
                   min={0}
                   max={1}
                   step={0.05}
@@ -771,11 +774,14 @@ export function PageRankExplorer({
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="iterations">Iterations</Label>
+                  <Label id="iterations-label" htmlFor="iterations">
+                    Iterations
+                  </Label>
                   <span className="text-sm font-mono text-muted-foreground">{iterations}</span>
                 </div>
                 <Slider
                   id="iterations"
+                  aria-labelledby="iterations-label"
                   min={5}
                   max={50}
                   step={5}

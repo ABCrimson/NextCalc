@@ -5,11 +5,45 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ZKPDemo } from './ZKPDemo';
 
 // The global setup mocks motion without SVG elements; the demo draws with m.circle and m.path.
-vi.mock('motion/react', async (importOriginal) => importOriginal());
+// The m.path wrapper records its variants so a test can read the transition durations.
+type PathVariants = {
+  visible: { transition: { pathLength?: { duration: number }; opacity?: { duration: number } } };
+};
+const pathVariants = vi.hoisted(() => ({ seen: [] as unknown[] }));
+const textProps = vi.hoisted(() => ({ seen: [] as { animate?: unknown; children?: unknown }[] }));
+vi.mock('motion/react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('motion/react')>();
+  const RealPath = actual.m.path;
+  const RecordingPath = (props: ComponentProps<typeof RealPath>) => {
+    pathVariants.seen.push(props.variants);
+    return <RealPath {...props} />;
+  };
+  const RealText = actual.m.text;
+  const RecordingText = (props: ComponentProps<typeof RealText>) => {
+    textProps.seen.push({ animate: props.animate, children: props.children });
+    return <RealText {...props} />;
+  };
+  return {
+    ...actual,
+    m: new Proxy(actual.m, {
+      get: (t, k) => {
+        if (k === 'path') return RecordingPath;
+        if (k === 'text') return RecordingText;
+        return Reflect.get(t, k);
+      },
+    }),
+  };
+});
+
+function hasPathLength(v: unknown): v is PathVariants {
+  const transition = (v as PathVariants | undefined)?.visible?.transition;
+  return transition !== undefined && 'pathLength' in transition;
+}
 
 async function openPedersen() {
   const user = userEvent.setup();
@@ -115,9 +149,9 @@ describe('ZKPDemo accessibility', () => {
     await user.click(screen.getByRole('button', { name: /send challenge/i }));
     await user.click(screen.getByRole('button', { name: /compute response/i }));
     await user.click(screen.getByRole('button', { name: /verify proof/i }));
-    const status = screen.getByRole('status');
+    const status = screen.getAllByRole('status').find((el) => el.classList.contains('sr-only'));
     expect(status).toHaveTextContent('Proof Accepted');
-    expect(status.closest('[role="img"]')).toBeNull();
+    expect(status?.closest('[role="img"]')).toBeNull();
   });
 
   it('switches protocol from a keyboard-reachable button in the comparison table', async () => {
@@ -127,5 +161,71 @@ describe('ZKPDemo accessibility', () => {
     const button = screen.getByRole('button', { name: 'Pedersen' });
     await user.click(button);
     expect(screen.getByRole('tab', { name: 'Pedersen' })).toHaveAttribute('data-state', 'active');
+  });
+});
+
+async function reachCommitment(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: /generate secret/i }));
+  await user.click(screen.getByRole('button', { name: /create commitment/i }));
+}
+
+describe('ZKPDemo result alerts and diagram', () => {
+  it('announces the Schnorr result Alert as a polite status', async () => {
+    const user = userEvent.setup();
+    render(<ZKPDemo showExplanations={false} />);
+    await reachCommitment(user);
+    await user.click(screen.getByRole('button', { name: /send challenge/i }));
+    await user.click(screen.getByRole('button', { name: /compute response/i }));
+    await user.click(screen.getByRole('button', { name: /verify proof/i }));
+    const alert = screen.getByText('Proof Verified!').closest('[data-slot="alert"]');
+    expect(alert).toHaveAttribute('role', 'status');
+  });
+
+  it('labels the response with the real modulus and the challenge range', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<ZKPDemo showExplanations={false} />);
+    await reachCommitment(user);
+    await user.click(screen.getByRole('button', { name: /send challenge/i }));
+    await user.click(screen.getByRole('button', { name: /compute response/i }));
+    expect(container.textContent).toContain('mod (p-1)');
+    expect(container.textContent).not.toContain('mod q');
+    expect(container.textContent).toContain('c ∈ [1, 10⁶]');
+  });
+
+  it('draws the diagram arrows with zero duration at animationSpeed instant', async () => {
+    const user = userEvent.setup();
+    pathVariants.seen.length = 0;
+    render(<ZKPDemo showExplanations={false} animationSpeed="instant" />);
+    await reachCommitment(user);
+    const variants = pathVariants.seen.filter(hasPathLength).at(-1);
+    expect(variants?.visible.transition.pathLength?.duration).toBe(0);
+    expect(variants?.visible.transition.opacity?.duration).toBe(0);
+  });
+
+  it('scales the arrow duration with the speed preset', async () => {
+    const user = userEvent.setup();
+    pathVariants.seen.length = 0;
+    render(<ZKPDemo showExplanations={false} animationSpeed="slow" />);
+    await reachCommitment(user);
+    const variants = pathVariants.seen.filter(hasPathLength).at(-1);
+    expect(variants?.visible.transition.pathLength?.duration).toBe(1);
+  });
+
+  it('fades the idle hint with zero duration at animationSpeed instant', () => {
+    textProps.seen.length = 0;
+    render(<ZKPDemo showExplanations={false} animationSpeed="instant" />);
+    const hint = textProps.seen.find(
+      (p) => p.children === 'Run the protocol steps above to see message flow',
+    );
+    const animate = hint?.animate as { transition?: { duration?: number } } | undefined;
+    expect(animate?.transition?.duration).toBe(0);
+  });
+});
+
+describe('ZKPDemo range proof slider names', () => {
+  it('names both slider thumbs after their visible labels', async () => {
+    await openRange();
+    expect(screen.getByRole('slider', { name: /^Secret Value: \d+/ })).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: /^Bit Length: \d+$/ })).toBeInTheDocument();
   });
 });

@@ -40,10 +40,9 @@ import {
   type StartSessionResult,
   startPracticeSession,
 } from '@/app/actions/practice';
-import type { ActionResult } from '@/app/actions/problems';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DifficultyBadge } from '@/components/ui/difficulty-badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { MathRenderer } from '@/components/ui/math-renderer';
@@ -56,6 +55,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import type { ActionResult } from '@/lib/actions/types';
 import { cn } from '@/lib/utils';
 
 // Idempotent (Map.set) — safe on repeated module evaluation and under
@@ -80,8 +80,6 @@ interface DrillTally {
   bestStreak: number;
 }
 
-const DIFFICULTY_VARIANTS = ['beginner', 'intermediate', 'advanced', 'expert', 'research'] as const;
-
 /** "linear-equation-basic" → "Linear Equation Basic" */
 function humanizeId(id: string): string {
   return id
@@ -92,11 +90,11 @@ function humanizeId(id: string): string {
 
 /**
  * Group registered, machine-gradable templates by category (stable
- * module-level data). Templates with no `canonical` (e.g. linear-inequality,
- * prime-factorization) are excluded: their only fallback is exact
- * case-insensitive string match against the raw LaTeX display answer, which
- * no reasonable free-form student input can satisfy — offering them in the
- * infinite-drill picker would make those drills effectively ungradeable.
+ * module-level data). A template without a `canonical` answer is excluded:
+ * its only fallback is exact case-insensitive string match against the raw
+ * LaTeX display answer, which no reasonable free-form student input can
+ * satisfy, so offering it in the infinite-drill picker would make that drill
+ * effectively ungradeable.
  */
 const TEMPLATE_GROUPS: ReadonlyArray<{ category: string; templates: ProblemTemplate[] }> = (() => {
   const groups = new Map<string, ProblemTemplate[]>();
@@ -572,14 +570,7 @@ export function DrillMode({ templateId, seed, onSeedChange, onExit }: DrillModeP
                 >
                   {seed}
                 </code>
-                {template && (
-                  <Badge
-                    variant={DIFFICULTY_VARIANTS[template.difficulty - 1] ?? 'intermediate'}
-                    aria-label={`${template.difficulty}/5`}
-                  >
-                    {'★'.repeat(template.difficulty)}
-                  </Badge>
-                )}
+                {template && <DifficultyBadge level={template.difficulty} showIcon />}
               </div>
             </div>
           </div>

@@ -18,6 +18,7 @@ import { useId } from 'react';
 import { Badge } from '../../ui/badge';
 import { Label } from '../../ui/label';
 import { Switch } from '../../ui/switch';
+import { invalidModelReasonKey } from './regression-errors';
 
 export interface FitStatsPanelProps {
   fit: FitResult | null;
@@ -52,13 +53,20 @@ export function FitStatsPanel({ fit, showResiduals, onToggleResiduals }: FitStat
   };
 
   if (!fit.ok) {
+    const reasonKey = invalidModelReasonKey(fit);
     return (
       <div role="alert" className="p-4 rounded-lg border border-red-500/40 bg-red-950/40 space-y-1">
         <p className="text-sm font-semibold text-red-300 flex items-center gap-1.5">
           <AlertTriangle className="size-4" aria-hidden="true" />
           {t(FAILURE_KEYS[fit.status])}
         </p>
-        <p className="text-xs text-red-400/80">{fit.message}</p>
+        {reasonKey !== null && <p className="text-xs text-red-400/80">{t(reasonKey)}</p>}
+        {fit.message !== '' && (
+          <details className="text-xs text-red-400/70">
+            <summary className="cursor-pointer">{t('errors.details')}</summary>
+            <span lang="en">{fit.message}</span>
+          </details>
+        )}
       </div>
     );
   }

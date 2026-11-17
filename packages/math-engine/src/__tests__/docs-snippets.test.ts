@@ -10,7 +10,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 const SOURCES: Readonly<Record<string, () => Promise<Record<string, unknown>>>> = {
   '@nextcalc/math-engine': () => import('../index'),
@@ -103,6 +103,14 @@ function find(doc: string, heading: string): Snippet {
   if (!found) throw new Error(`no snippet under '${heading}' in ${doc}`);
   return found;
 }
+
+// The first import of the package barrel transforms the whole source tree. Under a
+// parallel monorepo test run that takes longer than the 5 s test timeout, so the
+// sources load once here, under the hook's own timeout, and every test below
+// measures only its snippet.
+beforeAll(async () => {
+  await Promise.all(Object.values(SOURCES).map((load) => load()));
+}, 60_000);
 
 describe('documentation snippets execute', () => {
   it('finds the documented blocks', () => {

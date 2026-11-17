@@ -17,6 +17,7 @@
 
 import { evaluate, parseRelationSystem } from '@nextcalc/math-engine';
 import type {
+  IRenderer,
   Plot2DCartesianConfig,
   Plot2DParametricConfig,
   Plot2DPolarConfig,
@@ -501,10 +502,10 @@ export default function PlotsExamplesPage() {
   const t = useTranslations('plots');
   const [activeTab, setActiveTab] = useState('2d-cartesian');
 
-  // Canvas refs for export — populated by Plot2D's onCanvasReady callback
-  const [cartesianCanvas, setCartesianCanvas] = useState<HTMLCanvasElement | null>(null);
-  const [polarCanvas, setPolarCanvas] = useState<HTMLCanvasElement | null>(null);
-  const [parametricCanvas, setParametricCanvas] = useState<HTMLCanvasElement | null>(null);
+  // Renderers for PNG export, set by Plot2D's onRendererReady callback.
+  const [cartesianRenderer, setCartesianRenderer] = useState<IRenderer | null>(null);
+  const [polarRenderer, setPolarRenderer] = useState<IRenderer | null>(null);
+  const [parametricRenderer, setParametricRenderer] = useState<IRenderer | null>(null);
 
   // Live viewport state — updated by the Plot2D pan/zoom events so the
   // analysis panel always reflects the current view.
@@ -514,24 +515,14 @@ export default function PlotsExamplesPage() {
     yMin: -1.5,
     yMax: 1.5,
   });
-  // parametricViewport is tracked for future analysis panel use
-  const [_parametricViewport, setParametricViewport] = useState({
+  const [parametricViewport, setParametricViewport] = useState({
     xMin: -4,
     xMax: 4,
     yMin: -4,
     yMax: 4,
   });
-
-  // Stable callbacks so Plot2D's initialization effect sees a consistent reference
-  const handleCartesianCanvasReady = useCallback((c: HTMLCanvasElement) => {
-    setCartesianCanvas(c);
-  }, []);
-  const handlePolarCanvasReady = useCallback((c: HTMLCanvasElement) => {
-    setPolarCanvas(c);
-  }, []);
-  const handleParametricCanvasReady = useCallback((c: HTMLCanvasElement) => {
-    setParametricCanvas(c);
-  }, []);
+  const [relationRenderer, setRelationRenderer] = useState<IRenderer | null>(null);
+  const [relationViewport, setRelationViewport] = useState(RELATION_VIEWPORT);
 
   // Custom function state
   const [customFunctions, setCustomFunctions] = useState<FunctionDefinition[]>([
@@ -758,7 +749,6 @@ export default function PlotsExamplesPage() {
       ticks: { enabled: true, format: (v) => Number(v.toPrecision(4)).toString() },
     },
     title: 'Cartesian Functions',
-    legend: { enabled: true, position: 'top-right' },
   };
 
   const polarConfig: Plot2DPolarConfig = {
@@ -851,9 +841,7 @@ export default function PlotsExamplesPage() {
                   <div className="p-2 rounded-lg bg-linear-to-br/oklab from-cyan-500/20 to-blue-500/20 border border-cyan-500/30">
                     <Layers className="size-6 text-cyan-400" />
                   </div>
-                  <h1 className="text-3xl font-bold bg-linear-to-r/oklab from-cyan-300 via-blue-300 to-purple-300 bg-clip-text text-transparent">
-                    {t('pageTitle')}
-                  </h1>
+                  <h1 className="text-3xl font-bold heading-gradient">{t('pageTitle')}</h1>
                 </div>
                 <p className="text-muted-foreground text-sm md:text-base ml-14">{t('subtitle')}</p>
               </div>
@@ -990,8 +978,9 @@ export default function PlotsExamplesPage() {
               <div className="lg:col-span-2 space-y-4">
                 <div className="flex items-center justify-end mb-2">
                   <PlotExportToolbar
-                    canvas={cartesianCanvas}
+                    renderer={cartesianRenderer}
                     plotConfig={cartesianConfig}
+                    viewport={cartesianViewport}
                     label="cartesian"
                   />
                 </div>
@@ -1004,7 +993,7 @@ export default function PlotsExamplesPage() {
                       config={cartesianConfig}
                       enableInteractions={true}
                       enableAnnotations={true}
-                      onCanvasReady={handleCartesianCanvasReady}
+                      onRendererReady={setCartesianRenderer}
                       onViewportChange={setCartesianViewport}
                     />
                   </div>
@@ -1098,7 +1087,11 @@ const config = {
               {/* Plot area + analysis */}
               <div className="lg:col-span-2 space-y-4">
                 <div className="flex items-center justify-end mb-2">
-                  <PlotExportToolbar canvas={polarCanvas} plotConfig={polarConfig} label="polar" />
+                  <PlotExportToolbar
+                    renderer={polarRenderer}
+                    plotConfig={polarConfig}
+                    label="polar"
+                  />
                 </div>
                 <PlotContainer
                   title="2D Polar Plot"
@@ -1108,7 +1101,7 @@ const config = {
                     <Plot2D
                       config={polarConfig}
                       enableInteractions={true}
-                      onCanvasReady={handlePolarCanvasReady}
+                      onRendererReady={setPolarRenderer}
                     />
                   </div>
                 </PlotContainer>
@@ -1221,8 +1214,9 @@ const config = {
               <div className="lg:col-span-2 space-y-4">
                 <div className="flex items-center justify-end mb-2">
                   <PlotExportToolbar
-                    canvas={parametricCanvas}
+                    renderer={parametricRenderer}
                     plotConfig={parametricConfig}
+                    viewport={parametricViewport}
                     label="parametric"
                   />
                 </div>
@@ -1234,7 +1228,7 @@ const config = {
                     <Plot2D
                       config={parametricConfig}
                       enableInteractions={true}
-                      onCanvasReady={handleParametricCanvasReady}
+                      onRendererReady={setParametricRenderer}
                       onViewportChange={setParametricViewport}
                     />
                   </div>
@@ -1352,10 +1346,15 @@ const config = {
               </div>
 
               {/* Plot area */}
-              {/* Note: PlotExportToolbar only supports function-sampled configs
-                  (cartesian/polar/parametric) — implicit/relation fields have no
-                  simple point series to re-derive, so export is out of scope here. */}
               <div className="lg:col-span-2 space-y-4">
+                <div className="flex items-center justify-end mb-2">
+                  <PlotExportToolbar
+                    renderer={relationRenderer}
+                    plotConfig={relationConfig}
+                    viewport={relationViewport}
+                    label="relation"
+                  />
+                </div>
                 <PlotContainer
                   title={t('relation.plotTitle')}
                   description={t('relation.plotDescription')}
@@ -1365,6 +1364,8 @@ const config = {
                       config={relationConfig}
                       enableInteractions={true}
                       enableAnnotations={true}
+                      onRendererReady={setRelationRenderer}
+                      onViewportChange={setRelationViewport}
                     />
                   </div>
                 </PlotContainer>

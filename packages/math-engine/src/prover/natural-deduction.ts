@@ -12,6 +12,7 @@ import type { Formula } from './logic-core';
 import {
   and,
   escapeLatexText,
+  formulasEqual,
   formulaToLatex,
   toString as formulaToString,
   iff,
@@ -19,7 +20,6 @@ import {
   not,
   or,
 } from './logic-core';
-import { formulasEqual } from './proof-search';
 
 /**
  * Natural deduction rule types
@@ -273,7 +273,11 @@ export class NDProofBuilder {
   /** Open-subproof stack at the moment each line was written */
   private scopes = new Map<number, readonly number[]>();
 
-  constructor(private goal: Formula) {}
+  private readonly goal: Formula;
+
+  constructor(goal: Formula) {
+    this.goal = goal;
+  }
 
   private get currentLevel(): number {
     return this.openSubproofs.length;

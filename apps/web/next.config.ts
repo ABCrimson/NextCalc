@@ -3,6 +3,7 @@ import { withSentryConfig } from '@sentry/nextjs/config';
 import withSerwistInit from '@serwist/next';
 import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
+import { offlinePrecacheEntries } from './app/sw-offline';
 import { stackEnv } from './lib/stack-env';
 
 /**
@@ -65,10 +66,12 @@ const nextConfig: NextConfig = {
 
   // Experimental features
   experimental: {
-    // Enables the 'use cache' directive for per-function caching while keeping
-    // the 'export const dynamic' route segment configs in app/api, which
-    // `cacheComponents` rejects. The flag is deprecated in favour of
-    // `cacheComponents`; migrate once those segment configs are removed.
+    // Enables the 'use cache' directive for per-function caching. The flag is
+    // deprecated in favour of top-level `cacheComponents`. No route segment
+    // config (`dynamic`, `revalidate`, `fetchCache`) remains to block that
+    // switch, but `cacheComponents` also turns on instant-navigation validation
+    // for every route, so it is its own migration (see the installed
+    // next/dist/docs/01-app/02-guides/migrating-to-cache-components.md).
     useCache: true,
 
     // Optimize package imports (expanded for better bundle size)
@@ -110,10 +113,16 @@ const nextConfig: NextConfig = {
 
 const withNextIntl = createNextIntlPlugin('./i18n/request.ts');
 
+// The offline pages are server-rendered, so no build file hash tracks them: the
+// deployment's commit (or a fresh id per build) is their precache revision.
+const offlinePageRevision = process.env['VERCEL_GIT_COMMIT_SHA'] ?? crypto.randomUUID();
+
 const withSerwist = withSerwistInit({
   swSrc: 'app/sw.ts',
   swDest: 'public/sw.js',
   disable: process.env.NODE_ENV === 'development',
+  // The worker's offline fallback (app/sw.ts) serves these from the precache.
+  additionalPrecacheEntries: offlinePrecacheEntries(offlinePageRevision),
 });
 
 export default withSentryConfig(withSerwist(withNextIntl(nextConfig)), {

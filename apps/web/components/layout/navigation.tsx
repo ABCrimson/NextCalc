@@ -4,6 +4,7 @@ import { Check, Globe, Grid3x3, LogIn, LogOut, Menu, Settings, Sparkles, User } 
 import Image from 'next/image';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { CLEAR_USER_CACHES_MESSAGE } from '@/app/sw-caching';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -44,6 +45,34 @@ const algorithmPaths = algorithmLinks.map((l) => l.href);
 
 /** Every nav href; the longest segment match among them owns the current page. */
 const allNavHrefs: readonly string[] = [...allCoreLinks, ...algorithmLinks].map((l) => l.href);
+
+/** Longest wait for the service worker to confirm its caches are cleared. */
+const CLEAR_CACHES_TIMEOUT_MS = 1500;
+
+/**
+ * Asks the active service worker to drop every per-user runtime cache and
+ * resolves once it confirms or after {@link CLEAR_CACHES_TIMEOUT_MS}.
+ */
+function clearServiceWorkerCaches(): Promise<void> {
+  const controller = navigator.serviceWorker?.controller;
+  if (!controller) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const channel = new MessageChannel();
+    const timer = setTimeout(done, CLEAR_CACHES_TIMEOUT_MS);
+    function done() {
+      clearTimeout(timer);
+      channel.port1.close();
+      resolve();
+    }
+    channel.port1.onmessage = done;
+    controller.postMessage({ type: CLEAR_USER_CACHES_MESSAGE }, [channel.port2]);
+  });
+}
+
+async function signOutClearingCaches() {
+  await clearServiceWorkerCaches();
+  await signOut('/');
+}
 
 function UserAvatar({ name, image }: { name?: string; image?: string }) {
   const [imgError, setImgError] = useState(false);
@@ -499,7 +528,7 @@ export function Navigation() {
                   <button
                     type="button"
                     className="flex w-full items-center gap-2 text-destructive"
-                    onClick={() => signOut('/')}
+                    onClick={() => void signOutClearingCaches()}
                   >
                     <LogOut className="size-4" aria-hidden="true" />
                     {t('nav.signOut')}

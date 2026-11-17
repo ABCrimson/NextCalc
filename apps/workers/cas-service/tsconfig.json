@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    /* Language and Environment - TypeScript 6.0 */
+    /* Language and Environment */
     "target": "ESNext",
     "lib": ["ESNext"],
     "moduleDetection": "force",
@@ -9,7 +9,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
-    "types": ["@cloudflare/workers-types", "vitest/globals"],
+    "types": ["vitest/globals"],
 
     /* Emit */
     "noEmit": true,
@@ -18,11 +18,9 @@
     /* Interop Constraints */
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
-    "allowSyntheticDefaultImports": true,
-    "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
 
-    /* Type Checking - TypeScript 6.0 Strict Mode */
+    /* Type Checking - Strict Mode */
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
@@ -40,6 +38,6 @@
     /* Completeness */
     "skipLibCheck": true
   },
-  "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "**/*.test.ts"]
+  "include": ["src/**/*", "worker-configuration.d.ts"],
+  "exclude": ["node_modules", "dist"]
 }

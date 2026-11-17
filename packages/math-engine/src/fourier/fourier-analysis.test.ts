@@ -12,6 +12,7 @@
  * @module fourier/fourier-analysis.test
  */
 
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   applyWindow,
@@ -680,3 +681,34 @@ describe('FFT twiddle cache (me-numeric-53)', () => {
     }
   });
 });
+
+describe('FFT round trip (property)', () => {
+  it('ifft(fft(x)) reproduces x to 1e-9 relative, zero-padded to a power of two', () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.double({ min: -1e3, max: 1e3, noNaN: true }), { minLength: 1, maxLength: 64 }),
+        (x) => {
+          const spectrum = fft(x);
+          const back = ifft(spectrum.real, spectrum.imag);
+          const scale = Math.max(1, ...x.map(Math.abs));
+          expect(back.length).toBe(nextPow2(x.length));
+          for (let i = 0; i < x.length; i++) {
+            expect(Math.abs((back[i] ?? Number.NaN) - (x[i] ?? 0))).toBeLessThanOrEqual(
+              1e-9 * scale,
+            );
+          }
+          for (let i = x.length; i < back.length; i++) {
+            expect(Math.abs(back[i] ?? Number.NaN)).toBeLessThanOrEqual(1e-9 * scale);
+          }
+        },
+      ),
+      { seed: 20261116, numRuns: 200 },
+    );
+  });
+});
+
+function nextPow2(n: number): number {
+  let p = 1;
+  while (p < n) p *= 2;
+  return p;
+}

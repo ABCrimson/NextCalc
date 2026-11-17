@@ -1,5 +1,6 @@
 'use client';
 
+import { factorizeBigInt, isPrimeBigInt } from '@nextcalc/math-engine';
 import {
   ArrowRight,
   CheckCircle2,
@@ -730,33 +731,6 @@ function modPow(base: bigint, exp: bigint, mod: bigint): bigint {
   return result;
 }
 
-function isPrime(n: bigint): boolean {
-  if (n < 2n) return false;
-  if (n === 2n || n === 3n || n === 5n || n === 7n) return true;
-  if (n % 2n === 0n || n % 3n === 0n || n % 5n === 0n) return false;
-
-  let d = n - 1n;
-  let r = 0n;
-  while (d % 2n === 0n) {
-    d /= 2n;
-    r++;
-  }
-
-  const witnesses = [2n, 3n, 5n, 7n, 11n, 13n, 17n, 19n, 23n, 29n, 31n, 37n];
-
-  outerLoop: for (const a of witnesses) {
-    if (a >= n) continue;
-    let x = modPow(a, d, n);
-    if (x === 1n || x === n - 1n) continue;
-    for (let i = 0n; i < r - 1n; i++) {
-      x = modPow(x, 2n, n);
-      if (x === n - 1n) continue outerLoop;
-    }
-    return false;
-  }
-  return true;
-}
-
 function modInverse(a: bigint, m: bigint): bigint | null {
   const extGcd = (x: bigint, y: bigint): [bigint, bigint, bigint] => {
     if (y === 0n) return [x, 1n, 0n];
@@ -773,74 +747,10 @@ interface FactorResult {
   exponent: number;
 }
 
-function randomBelow(bound: bigint): bigint {
-  const bits = bound.toString(2).length + 32;
-  let r = 0n;
-  for (let have = 0; have < bits; have += 32) {
-    r = (r << 32n) | BigInt(Math.floor(Math.random() * 2 ** 32));
-  }
-  return r % bound;
-}
-
-/**
- * Pollard's rho with Brent's cycle detection: a non-trivial factor of an odd
- * composite n in about n^(1/4) BigInt multiplications (milliseconds for n ≤ 10^18).
- */
-function pollardBrent(n: bigint): bigint {
-  const BATCH = 128n;
-  for (;;) {
-    const c = randomBelow(n - 1n) + 1n;
-    const f = (v: bigint): bigint => (v * v + c) % n;
-    let y = randomBelow(n);
-    let x = y;
-    let ys = y;
-    let g = 1n;
-    let q = 1n;
-    for (let r = 1n; g === 1n; r <<= 1n) {
-      x = y;
-      for (let i = 0n; i < r; i++) y = f(y);
-      for (let k = 0n; k < r && g === 1n; k += BATCH) {
-        ys = y;
-        const steps = r - k < BATCH ? r - k : BATCH;
-        for (let i = 0n; i < steps; i++) {
-          y = f(y);
-          q = (q * (x > y ? x - y : y - x)) % n;
-        }
-        g = gcd(q, n);
-      }
-    }
-    if (g === n) {
-      do {
-        ys = f(ys);
-        g = gcd(x - ys, n);
-      } while (g === 1n);
-    }
-    if (g !== n) return g;
-  }
-}
-
 function primeFactorization(n: bigint): FactorResult[] {
-  let remaining = n < 0n ? -n : n;
-  if (remaining <= 1n) return [];
-  const counts = new Map<bigint, number>();
-  while ((remaining & 1n) === 0n) {
-    remaining >>= 1n;
-    counts.set(2n, (counts.get(2n) ?? 0) + 1);
-  }
-  const stack: bigint[] = [remaining];
-  while (stack.length > 0) {
-    const m = stack.pop();
-    if (m === undefined || m === 1n) continue;
-    if (isPrime(m)) {
-      counts.set(m, (counts.get(m) ?? 0) + 1);
-    } else {
-      const d = pollardBrent(m);
-      stack.push(d, m / d);
-    }
-  }
-  return [...counts.entries()]
-    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-    .map(([factor, exponent]) => ({ factor, exponent }));
+  const magnitude = n < 0n ? -n : n;
+  if (magnitude <= 1n) return [];
+  return [...factorizeBigInt(magnitude)];
 }
 
 function eulerTotient(n: bigint): bigint {
@@ -1033,7 +943,7 @@ function PrimeChecker() {
         setError('Number too large (max 10¹⁸).');
         return;
       }
-      const prime = isPrime(n);
+      const prime = isPrimeBigInt(n);
       setResult({ n, prime, factors: prime ? [] : primeFactorization(n) });
     } catch {
       setError('Invalid input.');
@@ -1129,7 +1039,7 @@ function PrimeChecker() {
                       />
                       <p className="text-sm text-muted-foreground">
                         Divisible only by 1 and itself. Verified via deterministic Miller-Rabin with
-                        witnesses {'{2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37}'}.
+                        witnesses {'{2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41}'}.
                       </p>
                     </div>
                   ) : (
@@ -1196,7 +1106,7 @@ interface FactorNode {
 
 function buildFactorTree(n: bigint): FactorNode {
   function build(val: bigint, depth: number): FactorNode {
-    if (isPrime(val) || val === 1n) {
+    if (isPrimeBigInt(val) || val === 1n) {
       return { value: val, isPrime: true, x: 0, y: depth * 80, width: 1 };
     }
     let f = 2n;

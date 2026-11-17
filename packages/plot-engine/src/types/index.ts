@@ -38,12 +38,10 @@ export type PlotType =
   | '2d-cartesian'
   | '2d-polar'
   | '2d-parametric'
-  | '2d-implicit'
   | '2d-relation'
   | '2d-vector-field'
   | '3d-surface'
   | '3d-parametric'
-  | '3d-curve'
   | '3d-parametric-curve';
 
 /** Coordinate system types */
@@ -92,7 +90,6 @@ export interface AxisConfig {
   grid: {
     enabled: boolean;
     majorStep: number;
-    minorStep?: number;
     color: Color;
     opacity: number;
   };
@@ -114,10 +111,6 @@ export interface Plot2DCartesianConfig {
   xAxis: AxisConfig;
   yAxis: AxisConfig;
   title?: string;
-  legend?: {
-    enabled: boolean;
-    position: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
-  };
 }
 
 /** Plot configuration for 2D polar plots */
@@ -193,52 +186,6 @@ export interface Plot3DParametricSurfaceConfig {
   title?: string;
 }
 
-/** Plot configuration for 3D parametric curves */
-export interface Plot3DCurveConfig {
-  type: '3d-curve';
-  functions: {
-    x: (t: number) => number;
-    y: (t: number) => number;
-    z: (t: number) => number;
-  };
-  tRange: { min: number; max: number };
-  style?: Partial<PlotStyle>;
-  title?: string;
-}
-
-/**
- * Plot configuration for 2D implicit plots f(x,y) = 0
- * Uses marching squares algorithm to find contours where f(x,y) ≈ 0
- * Examples: x² + y² = 25 (circle), x²/16 + y²/9 = 1 (ellipse)
- *
- * @deprecated Use {@link Plot2DRelationConfig} ('2d-relation') instead — it
- * renders the same zero contours plus shaded inequality regions, systems, and
- * strict/inclusive boundary styling. This config keeps working.
- */
-export interface Plot2DImplicitConfig {
-  type: '2d-implicit';
-  /** Implicit function that returns f(x,y). Zero contour will be plotted */
-  fn: (x: number, y: number) => number;
-  /** Viewport bounds for sampling the function */
-  viewport: {
-    xMin: number;
-    xMax: number;
-    yMin: number;
-    yMax: number;
-  };
-  /** Grid resolution for marching squares (default: 200x200) */
-  resolution?: { x: number; y: number };
-  /** Visual styling for the contour line */
-  style?: {
-    line?: LineStyle;
-  };
-  /** X-axis configuration */
-  xAxis?: AxisConfig;
-  /** Y-axis configuration */
-  yAxis?: AxisConfig;
-  title?: string;
-}
-
 /**
  * Relational operator for 2D relation plots.
  * Declared locally — plot-engine deliberately has no dependency on
@@ -292,9 +239,10 @@ export interface Plot2DRelationConfig {
   combine?: 'separate' | 'intersection';
   viewport: Omit<Viewport, 'zMin' | 'zMax'>;
   /**
-   * Scalar-field sampling resolution (default 256×256). Raise it when
-   * hunting features smaller than a coarse sampling cell (~1/48 of the
-   * viewport); the adaptive sampler only refines where signs change.
+   * Scalar-field sampling resolution (default 256×256). The adaptive sampler
+   * refines coarse cells (1/48 of the viewport) where F changes sign or comes
+   * near zero, but a narrow, deep feature much smaller than a coarse cell can
+   * still be missed (see the `utils/implicit-field` module doc).
    */
   resolution?: { x: number; y: number };
   xAxis?: AxisConfig;
@@ -388,21 +336,20 @@ export type PlotConfig =
   | Plot2DCartesianConfig
   | Plot2DPolarConfig
   | Plot2DParametricConfig
-  | Plot2DImplicitConfig
   | Plot2DRelationConfig
   | Plot2DVectorFieldConfig
   | Plot3DSurfaceConfig
   | Plot3DParametricSurfaceConfig
-  | Plot3DCurveConfig
   | Plot3DParametricCurveConfig;
 
-/** Adaptive sampling configuration */
+/** Adaptive sampling configuration (recursive subdivision) */
 export interface SamplingConfig {
+  /** Uniform cells sampled before refinement */
   initialSamples: number;
+  /** Most subdivision levels per cell */
   maxDepth: number;
+  /** Largest turning angle, in radians, accepted without refinement */
   angleTolerance: number;
-  method: 'recursive-subdivision' | 'curvature-based' | 'uniform';
-  useGPU?: boolean;
 }
 
 /** Camera configuration for 3D plots */
@@ -469,7 +416,27 @@ export interface IRenderer {
 
   initialize(): Promise<void>;
   render(config: PlotConfig): void;
-  resize(width: number, height: number): void;
+  /**
+   * Resizes the drawing surface. Sizes are CSS pixels; the renderer sets its
+   * backing store to `Math.max(1, Math.round(css * dpr))` on each axis and
+   * never writes `canvas.style` (the host owns the CSS box).
+   * @param cssWidth Width of the canvas's CSS box
+   * @param cssHeight Height of the canvas's CSS box
+   * @param dpr Device pixel ratio to render at
+   */
+  resize(cssWidth: number, cssHeight: number, dpr: number): void;
+  /**
+   * Re-renders the config most recently passed to {@link IRenderer.render}
+   * and, in the same synchronous task, draws this renderer's canvas into
+   * `ctx` with `ctx.drawImage(this.canvas, 0, 0, width, height)`.
+   *
+   * A WebGPU canvas's drawing buffer is replaced when it is presented, so it
+   * is readable only inside the task that rendered it; exports must copy the
+   * frame through this method, never from a later task.
+   *
+   * @throws Error `${backend}: nothing rendered yet` when render() was never called
+   */
+  drawFrameInto(ctx: CanvasRenderingContext2D, width: number, height: number): void;
   dispose(): void;
   /** TC39 Explicit Resource Management — enables `using renderer = ...` */
   [Symbol.dispose](): void;
@@ -499,7 +466,6 @@ export function is2DPlot(
   | Plot2DCartesianConfig
   | Plot2DPolarConfig
   | Plot2DParametricConfig
-  | Plot2DImplicitConfig
   | Plot2DRelationConfig
   | Plot2DVectorFieldConfig {
   return config.type.startsWith('2d-');
@@ -508,23 +474,15 @@ export function is2DPlot(
 /** Type guard for 3D plot configurations */
 export function is3DPlot(
   config: PlotConfig,
-): config is
-  | Plot3DSurfaceConfig
-  | Plot3DParametricSurfaceConfig
-  | Plot3DCurveConfig
-  | Plot3DParametricCurveConfig {
+): config is Plot3DSurfaceConfig | Plot3DParametricSurfaceConfig | Plot3DParametricCurveConfig {
   return config.type.startsWith('3d-');
 }
 
 /** Type guard for parametric plots */
 export function isParametricPlot(
   config: PlotConfig,
-): config is
-  | Plot2DParametricConfig
-  | Plot3DParametricSurfaceConfig
-  | Plot3DCurveConfig
-  | Plot3DParametricCurveConfig {
-  return config.type.includes('parametric') || config.type === '3d-curve';
+): config is Plot2DParametricConfig | Plot3DParametricSurfaceConfig | Plot3DParametricCurveConfig {
+  return config.type.includes('parametric');
 }
 
 /** Type guard for surface plots */
@@ -532,11 +490,6 @@ export function isSurfacePlot(
   config: PlotConfig,
 ): config is Plot3DSurfaceConfig | Plot3DParametricSurfaceConfig {
   return config.type === '3d-surface' || config.type === '3d-parametric';
-}
-
-/** Type guard for implicit plots */
-export function isImplicitPlot(config: PlotConfig): config is Plot2DImplicitConfig {
-  return config.type === '2d-implicit';
 }
 
 /** Type guard for relation plots (implicit curves + inequality regions) */

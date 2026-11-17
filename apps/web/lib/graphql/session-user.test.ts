@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const findUnique = vi.hoisted(() => vi.fn());
 
-vi.mock('@/lib/prisma', () => ({ prisma: { user: { findUnique } } }));
+vi.mock('@nextcalc/database', () => ({ prisma: { user: { findUnique } } }));
 
 import { loadSessionUser } from './session-user';
 

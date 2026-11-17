@@ -1,7 +1,22 @@
 import { Sparkles } from 'lucide-react';
+import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import { localeFromParams } from '@/app/[locale]/locale-params';
 import { AlgorithmPage } from '@/components/algorithms/AlgorithmPage';
 import { MetaLearningPlayground } from '@/components/algorithms/MetaLearningPlayground';
+
+const TAG_IDS = [0, 1, 2, 3] as const;
+const APPLICATION_IDS = [0, 1, 2, 3, 4, 5] as const;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await localeFromParams(params);
+  const t = await getTranslations({ locale, namespace: 'algorithms.metaLearning' });
+  return { title: t('title'), description: t('description') };
+}
 
 /**
  * Meta-Learning (MAML) Page
@@ -24,21 +39,14 @@ export default async function MetaLearningPage() {
       timeComplexity="O(kT)"
       spaceComplexity="O(m)"
       yearIntroduced={2017}
-      tags={['meta-learning', 'few-shot', 'transfer learning', 'optimization']}
+      tags={TAG_IDS.map((i) => t(`tags.${i}`))}
       breadcrumbs={[
         { label: ta('title'), href: '/algorithms' },
         { label: t('breadcrumbCategory'), href: '/algorithms?category=machine-learning' },
         { label: t('breadcrumbCurrent') },
       ]}
       description={t('description')}
-      applications={[
-        'Few-Shot Image Classification',
-        'Rapid Robot Adaptation',
-        'Personalized Recommendations',
-        'Drug Discovery',
-        'Language Model Fine-Tuning',
-        'Adaptive Control Systems',
-      ]}
+      applications={APPLICATION_IDS.map((i) => t(`applications.${i}`))}
       references={[
         {
           title: 'Model-Agnostic Meta-Learning for Fast Adaptation of Deep Networks',

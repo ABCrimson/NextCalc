@@ -2,9 +2,9 @@
  * SolverPanel against the real math engine: the chosen variable reaches the
  * step solver, and the integral explanations render real symbols.
  */
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { SolverPanel } from './solver-panel';
 
 const solveWithStepsSpy = vi.hoisted(() => ({
@@ -54,8 +54,14 @@ vi.mock('next-intl', async (importOriginal) => {
   return {
     ...actual,
     useTranslations: (namespace: string) => makeTranslator(namespace),
+    useMessages: () => messages,
     useLocale: () => 'en',
   };
+});
+
+// happy-dom reports quirks mode, which KaTeX refuses; standards mode lets the real MathML render.
+beforeAll(() => {
+  Object.defineProperty(document, 'compatMode', { value: 'CSS1Compat', configurable: true });
 });
 
 async function solveIn(tab: RegExp, label: string, input: string, variable?: string) {
@@ -112,13 +118,16 @@ describe('SolverPanel — integral explanations', () => {
 describe('SolverPanel — answer LaTeX keeps grouping', () => {
   async function finalAnswerLabel(tab: RegExp, label: string, input: string) {
     const region = await solveIn(tab, label, input);
-    const math = within(region).getByRole('math', { name: /^Final answer: / });
-    return math.getAttribute('aria-label') ?? '';
+    const answer = within(region).getByRole('region', { name: 'Final answer' });
+    // KaTeX's MathML carries the TeX source in its annotation element.
+    const selector = 'annotation[encoding="application/x-tex"]';
+    await waitFor(() => expect(answer.querySelector(selector)).not.toBeNull());
+    return answer.querySelector(selector)?.textContent ?? '';
   }
 
-  it('parenthesises the right operand of a subtraction: d/dx (x - (x^2 + x))', async () => {
-    expect(await finalAnswerLabel(/derivative/i, 'Differentiate', 'x - (x^2 + x)')).toBe(
-      String.raw`Final answer: 1 - \left(2x + 1\right)`,
+  it('parenthesises the right operand of a subtraction: d/dx (x - (x^2 + y*x))', async () => {
+    expect(await finalAnswerLabel(/derivative/i, 'Differentiate', 'x - (x^2 + y*x)')).toBe(
+      String.raw`1 - \left(2x + y\right)`,
     );
   });
 
@@ -136,7 +145,7 @@ describe('SolverPanel — answer LaTeX keeps grouping', () => {
 
   it('parenthesises the subtracted sum in an antiderivative: ∫ x - (x^2 + x) dx', async () => {
     expect(await finalAnswerLabel(/integral/i, 'Integrate', 'x - (x^2 + x)')).toBe(
-      String.raw`Final answer: \frac{x^{2}}{2} - \left(\frac{x^{3}}{3} + \frac{x^{2}}{2}\right) + C`,
+      String.raw`\frac{x^{2}}{2} - \left(\frac{x^{3}}{3} + \frac{x^{2}}{2}\right) + C`,
     );
   });
 

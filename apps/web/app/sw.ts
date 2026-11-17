@@ -6,6 +6,7 @@ import {
   LEGACY_API_CACHE,
   runtimeCaching,
 } from './sw-caching';
+import { offlineFallbackEntries } from './sw-offline';
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -30,17 +31,10 @@ const serwist = createSerwist({
   navigationPreload: true,
   disableDevLogs: true,
   extensions: [
+    // A failed navigation gets its locale's offline page, which next.config.ts
+    // precaches for every locale.
     new RuntimeCache(runtimeCaching, {
-      fallbacks: {
-        entries: [
-          {
-            url: '/~offline',
-            matcher({ request }) {
-              return request.destination === 'document';
-            },
-          },
-        ],
-      },
+      fallbacks: { entries: offlineFallbackEntries },
     }),
   ],
 });

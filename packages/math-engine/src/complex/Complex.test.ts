@@ -2,6 +2,7 @@
  * Unit tests for Complex number class
  */
 
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { abs, arg, Complex, conj, Im, Re } from './Complex';
 
@@ -638,5 +639,23 @@ describe('pow — non-integer and complex exponents (principal branch)', () => {
     const viaInteger = z.pow(3);
     expect(viaInteger.real).toBeCloseTo(-2, 12);
     expect(viaInteger.imag).toBeCloseTo(2, 12);
+  });
+});
+
+describe('Complex division round trip (property)', () => {
+  it('z.divide(w).multiply(w) equals z to 1e-9 relative', () => {
+    const part = fc.double({ min: -1e6, max: 1e6, noNaN: true });
+    fc.assert(
+      fc.property(part, part, part, part, (a, b, c, d) => {
+        const z = new Complex(a, b);
+        const w = new Complex(c, d);
+        fc.pre(w.magnitude > 1e-6);
+        const back = z.divide(w).multiply(w);
+        const scale = Math.max(1, z.magnitude);
+        expect(Math.abs(back.real - z.real)).toBeLessThanOrEqual(1e-9 * scale);
+        expect(Math.abs(back.imag - z.imag)).toBeLessThanOrEqual(1e-9 * scale);
+      }),
+      { seed: 20261116, numRuns: 500 },
+    );
   });
 });

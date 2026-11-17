@@ -18,11 +18,21 @@ export {
   exportToSVG,
 } from './export/index';
 export { createAndInitBest2DRenderer, createBest2DRenderer } from './renderers/index';
+export { polarViewport } from './renderers/polar-viewport';
 // Renderers
 export { WebGL2DRenderer } from './renderers/webgl-2d';
 // Space cubemap themes
-export type { CubemapResolution, SpaceTheme, WebGL3DRenderer } from './renderers/webgl-3d';
-export { createProceduralHDRCubeMap, SPACE_THEMES } from './renderers/webgl-3d';
+export type {
+  CubeMapAsyncOptions,
+  CubemapResolution,
+  SpaceTheme,
+  WebGL3DRenderer,
+} from './renderers/webgl-3d';
+export {
+  createProceduralHDRCubeMap,
+  createProceduralHDRCubeMapAsync,
+  SPACE_THEMES,
+} from './renderers/webgl-3d';
 export { WebGPU2DRenderer } from './renderers/webgpu-2d';
 // WGSL shaders (WebGPU)
 export {
@@ -38,6 +48,8 @@ export {
   adaptiveSampleParametric2D,
   defaultSamplingConfig,
   isSampleBreak,
+  type ParametricSampleView,
+  type ParametricSamplingResult,
   type SampleView,
   type SamplingResult,
   splitSampleSegments,

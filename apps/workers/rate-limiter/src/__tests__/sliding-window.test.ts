@@ -14,8 +14,12 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  BURST_WINDOW_MS,
+  evaluateRateLimit,
   evaluateSlidingWindow,
   getRecommendedTier,
+  HOUR_MS,
+  MAX_TRACKED_REQUESTS,
   RATE_LIMIT_CONFIGS,
   type UserTier,
 } from '../utils/sliding-window.js';
@@ -311,5 +315,70 @@ describe('getRecommendedTier', () => {
 
   it('recommends enterprise for very high usage', () => {
     expect(getRecommendedTier(100_000)).toBe('enterprise');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// evaluateRateLimit — hourly window plus burst window
+// ---------------------------------------------------------------------------
+
+describe('evaluateRateLimit', () => {
+  const now = 1_800_000_000_000;
+
+  it('denies at burstLimit hits inside the burst window while hourly room remains', () => {
+    const { burstLimit, requestsPerHour } = RATE_LIMIT_CONFIGS.free;
+    const hits = Array.from({ length: burstLimit }, (_, i) => now - 1_000 * (burstLimit - i));
+    const { allowed, status, nextRequests } = evaluateRateLimit(hits, now, 'free');
+
+    expect(burstLimit).toBeLessThan(requestsPerHour);
+    expect(allowed).toBe(false);
+    expect(status.remaining).toBe(0);
+    expect(nextRequests).toEqual(hits);
+  });
+
+  it('retryAfter is the wait until the oldest counted burst hit leaves the window', () => {
+    const { burstLimit } = RATE_LIMIT_CONFIGS.free;
+    // Oldest hit 40 s ago: it leaves the 60 s burst window in 20 s.
+    const hits = Array.from({ length: burstLimit }, (_, i) => now - 40_000 + i * 1_000);
+    const { status } = evaluateRateLimit(hits, now, 'free');
+
+    expect(status.retryAfter).toBe((BURST_WINDOW_MS - 40_000) / 1000);
+  });
+
+  it('retryAfter is the wait until the oldest counted hourly hit leaves the window', () => {
+    const { requestsPerHour } = RATE_LIMIT_CONFIGS.free;
+    // Spread over the last 10 to 50 minutes so no burst window is full.
+    const hits = Array.from({ length: requestsPerHour }, (_, i) => now - 50 * 60_000 + i * 24_000);
+    const { allowed, status } = evaluateRateLimit(hits, now, 'free');
+
+    expect(allowed).toBe(false);
+    expect(status.retryAfter).toBe((HOUR_MS - 50 * 60_000) / 1000);
+  });
+
+  it('enforces the burst limit on enterprise although its hourly limit is unlimited', () => {
+    const { burstLimit } = RATE_LIMIT_CONFIGS.enterprise;
+    // The oldest hit is 1 s old: it leaves the 60 s burst window in 59 s.
+    const hits = Array.from({ length: burstLimit }, (_, i) => now - 1 - i);
+    const denied = evaluateRateLimit(hits, now, 'enterprise');
+
+    expect(denied.allowed).toBe(false);
+    expect(denied.status.retryAfter).toBe((BURST_WINDOW_MS - burstLimit) / 1000);
+    expect(evaluateRateLimit(hits.slice(1), now, 'enterprise').allowed).toBe(true);
+  });
+
+  it('caps the returned history at MAX_TRACKED_REQUESTS', () => {
+    const hits = Array.from({ length: MAX_TRACKED_REQUESTS + 300 }, (_, i) => now - 3_000_000 + i);
+    const { nextRequests } = evaluateRateLimit(hits, now, 'enterprise', false);
+
+    expect(nextRequests).toHaveLength(MAX_TRACKED_REQUESTS);
+    expect(nextRequests.at(-1)).toBe(hits.at(-1));
+  });
+
+  it('allowed results carry no retryAfter and record now', () => {
+    const { allowed, status, nextRequests } = evaluateRateLimit([], now, 'pro');
+
+    expect(allowed).toBe(true);
+    expect(status).not.toHaveProperty('retryAfter');
+    expect(nextRequests).toEqual([now]);
   });
 });

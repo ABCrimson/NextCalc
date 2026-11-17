@@ -1,17 +1,21 @@
+import { prisma } from '@nextcalc/database';
 import { type Definition, getDefinitionsByTopic, MathTopic } from '@nextcalc/math-engine/knowledge';
 import { getProblemsByTopic, type Problem } from '@nextcalc/math-engine/problems';
 import { ArrowLeft, BookOpen, Code, Puzzle } from 'lucide-react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { localeFromParams } from '@/app/[locale]/locale-params';
 import { auth } from '@/auth';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Link } from '@/i18n/navigation';
 import { getTopicBySlug, TOPICS } from '@/lib/learn/topics';
-import { prisma } from '@/lib/prisma';
 import { BookmarkExplorerClient } from './bookmark-explorer-client';
+
+/** Message keys (learn.difficultyLevels.*) for difficulty levels 1 to 5. */
+const DIFFICULTY_KEYS = ['beginner', 'intermediate', 'advanced', 'expert', 'research'] as const;
 
 /**
  * Pre-render one page per topic in the shared TOPICS table; the locale segment
@@ -27,20 +31,23 @@ export function generateStaticParams() {
 export async function generateMetadata({
   params,
 }: {
-  params: Promise<{ topic: string }>;
+  params: Promise<{ locale: string; topic: string }>;
 }): Promise<Metadata> {
   const { topic: topicSlug } = await params;
+  const locale = await localeFromParams(params);
+  const t = await getTranslations({ locale, namespace: 'learn' });
   const topic = getTopicBySlug(topicSlug)?.topic;
 
+  // Bare titles: the root layout's '%s | NextCalc Pro' template adds the brand.
   if (!topic) {
     return {
-      title: 'Topic Not Found | NextCalc Pro',
+      title: t('topicNotFound'),
     };
   }
 
   return {
-    title: `${topic} | Learning Hub | NextCalc Pro`,
-    description: `Learn ${topic} through comprehensive definitions, theorems, and practice problems.`,
+    title: `${topic} · ${t('title')}`,
+    description: t('topicMetaDescription', { topic }),
     keywords: [topic, 'mathematics', 'learning', 'definitions'],
   };
 }
@@ -77,7 +84,8 @@ export default async function TopicPage({
 }: {
   params: Promise<{ locale: string; topic: string }>;
 }) {
-  const { locale, topic: topicSlug } = await params;
+  const { topic: topicSlug } = await params;
+  const locale = await localeFromParams(params);
   setRequestLocale(locale);
   const t = await getTranslations('learn');
   const topic = getTopicBySlug(topicSlug)?.topic;
@@ -157,11 +165,7 @@ export default async function TopicPage({
               {Object.entries(difficultyDistribution).map(([level, count]) => (
                 <div key={level} className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">
-                    {
-                      ['Beginner', 'Intermediate', 'Advanced', 'Expert', 'Research'][
-                        Number(level) - 1
-                      ]
-                    }
+                    {t(`difficultyLevels.${DIFFICULTY_KEYS[Number(level) - 1] ?? 'beginner'}`)}
                   </span>
                   <Badge variant="outline" className="text-xs">
                     {count}

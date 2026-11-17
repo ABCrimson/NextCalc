@@ -12,12 +12,14 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
-      exclude: ['node_modules/', 'dist/', '**/*.d.ts', '**/*.test.ts'],
+      include: ['src/**/*.ts'],
+      exclude: ['node_modules/', 'dist/', '**/*.d.ts', '**/*.test.ts', 'src/**/__tests__/**'],
+      // Floors are the figures measured on 2026-11-16 (statements 88.3, branches 77.55, functions 90.19, lines 89.05) rounded down.
       thresholds: {
-        statements: 75,
-        branches: 70,
-        functions: 75,
-        lines: 75,
+        statements: 88,
+        branches: 77,
+        functions: 90,
+        lines: 89,
       },
     },
   },

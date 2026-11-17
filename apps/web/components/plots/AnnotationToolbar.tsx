@@ -15,6 +15,7 @@
 
 import { MousePointerClick, MoveRight, Tag, Trash2 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { useEffect } from 'react';
 
@@ -55,14 +56,16 @@ const hintVariants = {
 // Helper
 // ---------------------------------------------------------------------------
 
-function modeHint(mode: AnnotationMode): string | null {
+type HintKey = 'hintLabel' | 'hintArrowTail' | 'hintArrowHead';
+
+function modeHintKey(mode: AnnotationMode): HintKey | null {
   switch (mode) {
     case 'placing-label':
-      return 'Click anywhere on the graph to place a text label.';
+      return 'hintLabel';
     case 'placing-arrow-tail':
-      return 'Click to set the arrow start point.';
+      return 'hintArrowTail';
     case 'placing-arrow-head':
-      return 'Click to set the arrow end point.';
+      return 'hintArrowHead';
     default:
       return null;
   }
@@ -133,6 +136,7 @@ export function AnnotationToolbar({
   onClearAll,
   annotationCount,
 }: AnnotationToolbarProps) {
+  const t = useTranslations('plots.annotations');
   // Press Escape to cancel any active placement mode.
   useEffect(() => {
     if (mode === 'idle') return;
@@ -148,17 +152,17 @@ export function AnnotationToolbar({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [mode, onModeChange]);
 
-  const hint = modeHint(mode);
+  const hintKey = modeHintKey(mode);
   const isPlacing = mode !== 'idle';
 
   return (
-    <div className="flex flex-col gap-1.5" role="toolbar" aria-label="Annotation tools">
+    <div className="flex flex-col gap-1.5" role="toolbar" aria-label={t('toolbarLabel')}>
       {/* Button row */}
       <div className="flex items-center flex-wrap gap-1.5">
         {/* Add Label */}
         <ToolbarButton
-          label="Add Label"
-          title="Add a text label (click to place)"
+          label={t('addLabel')}
+          title={t('addLabelTitle')}
           icon={<Tag className="size-3.5" />}
           isActive={mode === 'placing-label'}
           onClick={() => onModeChange(mode === 'placing-label' ? 'idle' : 'placing-label')}
@@ -168,12 +172,12 @@ export function AnnotationToolbar({
         <ToolbarButton
           label={
             mode === 'placing-arrow-tail'
-              ? 'Set start...'
+              ? t('setStart')
               : mode === 'placing-arrow-head'
-                ? 'Set end...'
-                : 'Add Arrow'
+                ? t('setEnd')
+                : t('addArrow')
           }
-          title="Add an arrow annotation (click start, then end)"
+          title={t('addArrowTitle')}
           icon={<MoveRight className="size-3.5" />}
           isActive={mode === 'placing-arrow-tail' || mode === 'placing-arrow-head'}
           onClick={() => {
@@ -187,8 +191,8 @@ export function AnnotationToolbar({
 
         {/* Clear All */}
         <ToolbarButton
-          label="Clear All"
-          title="Remove all annotations"
+          label={t('clearAll')}
+          title={t('clearAllTitle')}
           icon={<Trash2 className="size-3.5" />}
           isDestructive
           disabled={annotationCount === 0}
@@ -201,16 +205,16 @@ export function AnnotationToolbar({
             className="ml-auto text-[10px] font-mono text-muted-foreground tabular-nums"
             role="status"
             aria-live="polite"
-            aria-label={`${annotationCount} annotation${annotationCount === 1 ? '' : 's'}`}
+            aria-label={t('count', { count: annotationCount })}
           >
-            {annotationCount} annotation{annotationCount === 1 ? '' : 's'}
+            {t('count', { count: annotationCount })}
           </span>
         )}
       </div>
 
       {/* Placement hint pill */}
       <AnimatePresence mode="wait">
-        {isPlacing && hint && (
+        {isPlacing && hintKey && (
           <m.div
             key={mode}
             variants={hintVariants}
@@ -226,8 +230,10 @@ export function AnnotationToolbar({
             aria-live="polite"
           >
             <MousePointerClick className="size-3.5 shrink-0 animate-pulse" />
-            <span>{hint}</span>
-            <span className="ml-auto text-[10px] text-cyan-400/60 shrink-0">Esc to cancel</span>
+            <span>{t(hintKey)}</span>
+            <span className="ml-auto text-[10px] text-cyan-400/60 shrink-0">
+              {t('escToCancel')}
+            </span>
           </m.div>
         )}
       </AnimatePresence>

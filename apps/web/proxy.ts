@@ -149,9 +149,9 @@ export const config = {
      * - api (API routes)
      * - _next/static (static files)
      * - _next/image (image optimization files)
-     * - favicon.ico, sw.js, manifest.json, icons (static assets)
+     * - favicon.ico, sw.js, manifest.webmanifest, icons (static assets)
      * - wasm (WebAssembly binaries)
      */
-    '/((?!api|_next/static|_next/image|favicon.ico|sw.js|sw.js.map|swe-worker|manifest.json|icon|wasm).*)',
+    '/((?!api|_next/static|_next/image|favicon.ico|sw.js|sw.js.map|swe-worker|manifest.webmanifest|icon|wasm).*)',
   ],
 };

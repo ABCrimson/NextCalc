@@ -48,12 +48,11 @@ import type { RendererWithExtras } from './Plot3D';
 import { Plot3D } from './Plot3D';
 
 /**
- * Preset 3D Surface Shapes
+ * Preset 3D surface shapes: geometry only. Names and descriptions live in the
+ * `plots.surfaceEditor.presets.<key>` messages.
  */
 const PRESET_SHAPES = {
   sphere: {
-    name: 'Sphere',
-    description: 'Perfect 3D sphere',
     fn: (x: number, y: number) => {
       const r = 5;
       const z2 = r * r - x * x - y * y;
@@ -62,8 +61,6 @@ const PRESET_SHAPES = {
     viewport: { xMin: -5, xMax: 5, yMin: -5, yMax: 5, zMin: -5, zMax: 5 },
   },
   sinc: {
-    name: 'Sinc Function',
-    description: 'Classic sinc(r) = sin(r)/r',
     fn: (x: number, y: number) => {
       const r = Math.sqrt(x * x + y * y);
       return r !== 0 ? Math.sin(r) / r : 1;
@@ -71,8 +68,6 @@ const PRESET_SHAPES = {
     viewport: { xMin: -10, xMax: 10, yMin: -10, yMax: 10, zMin: -0.5, zMax: 1 },
   },
   ripple: {
-    name: 'Ripple Wave',
-    description: 'Concentric wave pattern',
     fn: (x: number, y: number) => {
       const r = Math.sqrt(x * x + y * y);
       return Math.cos(r) * Math.exp(-r / 10);
@@ -80,14 +75,10 @@ const PRESET_SHAPES = {
     viewport: { xMin: -10, xMax: 10, yMin: -10, yMax: 10, zMin: -1, zMax: 1 },
   },
   saddle: {
-    name: 'Hyperbolic Paraboloid',
-    description: 'Saddle surface z = x²- y²',
     fn: (x: number, y: number) => x * x - y * y,
     viewport: { xMin: -3, xMax: 3, yMin: -3, yMax: 3, zMin: -9, zMax: 9 },
   },
   egg: {
-    name: 'Egg Carton',
-    description: 'Periodic surface with peaks and valleys',
     fn: (x: number, y: number) => Math.sin(x) + Math.cos(y),
     viewport: {
       xMin: -2 * Math.PI,
@@ -99,14 +90,10 @@ const PRESET_SHAPES = {
     },
   },
   monkey: {
-    name: 'Monkey Saddle',
-    description: 'z = x³ - 3xy²',
     fn: (x: number, y: number) => x * x * x - 3 * x * y * y,
     viewport: { xMin: -2, xMax: 2, yMin: -2, yMax: 2, zMin: -8, zMax: 8 },
   },
   peaks: {
-    name: 'Peaks Function',
-    description: 'Matlab-style peaks surface',
     fn: (x: number, y: number) => {
       const term1 = 3 * (1 - x) * (1 - x) * Math.exp(-(x * x) - (y + 1) * (y + 1));
       const term2 = -10 * (x / 5 - x * x * x - y * y * y * y * y) * Math.exp(-x * x - y * y);
@@ -116,8 +103,6 @@ const PRESET_SHAPES = {
     viewport: { xMin: -3, xMax: 3, yMin: -3, yMax: 3, zMin: -7, zMax: 9 },
   },
   gaussian: {
-    name: 'Gaussian Bell',
-    description: '2D Gaussian distribution',
     fn: (x: number, y: number) => {
       const sigma = 2;
       return Math.exp(-(x * x + y * y) / (2 * sigma * sigma));
@@ -125,8 +110,6 @@ const PRESET_SHAPES = {
     viewport: { xMin: -5, xMax: 5, yMin: -5, yMax: 5, zMin: 0, zMax: 1 },
   },
   torus: {
-    name: 'Torus',
-    description: 'Donut-shaped surface',
     fn: (x: number, y: number) => {
       const R = 3; // Major radius
       const r = 1; // Minor radius
@@ -137,8 +120,6 @@ const PRESET_SHAPES = {
     viewport: { xMin: -5, xMax: 5, yMin: -5, yMax: 5, zMin: -2, zMax: 2 },
   },
   helix: {
-    name: 'Helical Surface',
-    description: 'Spiral ramp surface',
     fn: (x: number, y: number) => {
       const r = Math.sqrt(x * x + y * y);
       const theta = Math.atan2(y, x);
@@ -162,6 +143,18 @@ const COLOR_MAPS = [
 
 type ColorMap = (typeof COLOR_MAPS)[number];
 type PresetKey = keyof typeof PRESET_SHAPES;
+const PRESET_KEYS = [
+  'sphere',
+  'sinc',
+  'ripple',
+  'saddle',
+  'egg',
+  'monkey',
+  'peaks',
+  'gaussian',
+  'torus',
+  'helix',
+] as const satisfies readonly PresetKey[];
 
 /** Why a custom surface equation cannot be plotted. */
 export type SurfaceEquationError =
@@ -293,6 +286,11 @@ export function SurfaceEditor3D({
         ? t('surfaceEditor.unknownVariables', { names: equationError.names })
         : t('surfaceEditor.parseError', { detail: equationError.detail });
 
+  const presetName = useCallback((key: PresetKey) => t(`surfaceEditor.presets.${key}.name`), [t]);
+  const presetDescription = (key: PresetKey) => t(`surfaceEditor.presets.${key}.description`);
+  const gridSize = `${format.number(resolution)}×${format.number(resolution)}`;
+  const vertexCount = format.number(resolution * resolution);
+
   // Build surface configuration
   const surfaceConfig = useMemo<Plot3DSurfaceConfig>(() => {
     const preset = PRESET_SHAPES[selectedPreset];
@@ -312,9 +310,9 @@ export function SurfaceEditor3D({
       resolution: { x: resolution, y: resolution },
       colorMap,
       wireframe,
-      title: isCustom ? 'Custom Surface' : preset.name,
+      title: isCustom ? t('surfaceEditor.customSurface') : presetName(selectedPreset),
     };
-  }, [selectedPreset, customSurface, resolution, colorMap, wireframe]);
+  }, [selectedPreset, customSurface, resolution, colorMap, wireframe, t, presetName]);
 
   // Handle preset change
   const handlePresetChange = useCallback((preset: PresetKey) => {
@@ -335,35 +333,37 @@ export function SurfaceEditor3D({
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Shapes className="size-5" />
-              3D Surface Editor
+              {t('surfaceEditor.title')}
             </CardTitle>
-            <CardDescription>Create and customize 3D surfaces</CardDescription>
+            <CardDescription>{t('surfaceEditor.subtitle')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             {/* Preset Shapes */}
             <div className="space-y-2">
               <Label className="flex items-center gap-2">
                 <Box className="size-4" />
-                Preset Shapes
+                {t('surfaceEditor.presetShapes')}
               </Label>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" className="w-full justify-between">
-                    <span>{PRESET_SHAPES[selectedPreset].name}</span>
+                    <span>{presetName(selectedPreset)}</span>
                     <Sparkles className="size-4" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent className="w-full max-h-96 overflow-y-auto">
-                  <DropdownMenuLabel>Select a Preset</DropdownMenuLabel>
+                  <DropdownMenuLabel>{t('surfaceEditor.selectPreset')}</DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  {Object.entries(PRESET_SHAPES).map(([key, shape]) => (
+                  {PRESET_KEYS.map((key) => (
                     <DropdownMenuItem
                       key={key}
-                      onClick={() => handlePresetChange(key as PresetKey)}
+                      onClick={() => handlePresetChange(key)}
                       className="flex flex-col items-start"
                     >
-                      <span className="font-semibold">{shape.name}</span>
-                      <span className="text-xs text-muted-foreground">{shape.description}</span>
+                      <span className="font-semibold">{presetName(key)}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {presetDescription(key)}
+                      </span>
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
@@ -372,7 +372,7 @@ export function SurfaceEditor3D({
 
             {/* Custom Equation */}
             <div className="space-y-2">
-              <Label htmlFor="custom-eq">Custom Equation z = f(x, y)</Label>
+              <Label htmlFor="custom-eq">{t('surfaceEditor.customEquation')}</Label>
               <div className="flex gap-2">
                 <Input
                   id="custom-eq"
@@ -386,7 +386,7 @@ export function SurfaceEditor3D({
                   variant={useCustom ? 'default' : 'outline'}
                   size="sm"
                 >
-                  Use
+                  {t('surfaceEditor.use')}
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">{t('surfaceEditor.available')}</p>
@@ -405,13 +405,12 @@ export function SurfaceEditor3D({
               <Label className="flex items-center justify-between">
                 <span className="flex items-center gap-2">
                   <Grid3x3 className="size-4" />
-                  Resolution
+                  {t('surfaceEditor.resolution')}
                 </span>
-                <span className="text-sm font-mono">
-                  {resolution}×{resolution}
-                </span>
+                <span className="text-sm font-mono">{gridSize}</span>
               </Label>
               <Slider
+                aria-label={t('surfaceEditor.resolution')}
                 value={[resolution]}
                 onValueChange={([val]) => val !== undefined && setResolution(val)}
                 min={20}
@@ -419,7 +418,7 @@ export function SurfaceEditor3D({
                 step={10}
                 className="w-full"
               />
-              <p className="text-xs text-muted-foreground">Higher = smoother, but slower</p>
+              <p className="text-xs text-muted-foreground">{t('surfaceEditor.resolutionHint')}</p>
 
               {/* Performance warning for high resolutions */}
               {resolution > 300 && (
@@ -428,20 +427,13 @@ export function SurfaceEditor3D({
                   <AlertDescription>
                     {resolution > 500 ? (
                       <>
-                        <strong>
-                          Extreme Resolution ({resolution}×{resolution}):
-                        </strong>{' '}
-                        This will generate {format.number(resolution * resolution)} vertices. Expect
-                        significant performance impact. Consider using resolution ≤ 300 for smooth
-                        interaction.
+                        <strong>{t('surfaceEditor.extremeTitle', { grid: gridSize })}</strong>{' '}
+                        {t('surfaceEditor.extremeBody', { vertices: vertexCount })}
                       </>
                     ) : (
                       <>
-                        <strong>
-                          High Resolution ({resolution}×{resolution}):
-                        </strong>{' '}
-                        Generating {format.number(resolution * resolution)} vertices. May impact
-                        performance on slower devices.
+                        <strong>{t('surfaceEditor.highTitle', { grid: gridSize })}</strong>{' '}
+                        {t('surfaceEditor.highBody', { vertices: vertexCount })}
                       </>
                     )}
                   </AlertDescription>
@@ -453,12 +445,12 @@ export function SurfaceEditor3D({
             <div className="space-y-2">
               <Label className="flex items-center gap-2">
                 <Palette className="size-4" />
-                Color Map
+                {t('surfaceEditor.colorMap')}
               </Label>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" className="w-full justify-between capitalize">
-                    {colorMap}
+                    {t(`surfaceEditor.colorMaps.${colorMap}`)}
                     <Palette className="size-4" />
                   </Button>
                 </DropdownMenuTrigger>
@@ -469,7 +461,7 @@ export function SurfaceEditor3D({
                       onClick={() => setColorMap(map)}
                       className="capitalize"
                     >
-                      {map}
+                      {t(`surfaceEditor.colorMaps.${map}`)}
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
@@ -480,7 +472,7 @@ export function SurfaceEditor3D({
             <div className="flex items-center justify-between">
               <Label htmlFor="wireframe" className="flex items-center gap-2">
                 <Waves className="size-4" />
-                Wireframe Mode
+                {t('surfaceEditor.wireframe')}
               </Label>
               <Button
                 id="wireframe"
@@ -488,7 +480,7 @@ export function SurfaceEditor3D({
                 size="sm"
                 onClick={() => setWireframe(!wireframe)}
               >
-                {wireframe ? 'ON' : 'OFF'}
+                {wireframe ? t('surfaceEditor.on') : t('surfaceEditor.off')}
               </Button>
             </div>
 
@@ -497,9 +489,9 @@ export function SurfaceEditor3D({
               <Label htmlFor="hdr-env" className="flex items-center gap-2">
                 <Lightbulb className="size-4" />
                 <span>
-                  HDR Lighting
+                  {t('surfaceEditor.hdrLighting')}
                   <span className="block text-[10px] text-muted-foreground font-normal leading-tight">
-                    Procedural environment map
+                    {t('surfaceEditor.hdrHint')}
                   </span>
                 </span>
               </Label>
@@ -510,7 +502,7 @@ export function SurfaceEditor3D({
                 onClick={handleEnvMapToggle}
                 aria-pressed={envMapEnabled}
               >
-                {envMapEnabled ? 'ON' : 'OFF'}
+                {envMapEnabled ? t('surfaceEditor.on') : t('surfaceEditor.off')}
               </Button>
             </div>
 
@@ -518,7 +510,9 @@ export function SurfaceEditor3D({
             {envMapEnabled && (
               <div className="space-y-3 pl-6 border-l-2 border-primary/20">
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">Space Theme</Label>
+                  <Label className="text-xs text-muted-foreground">
+                    {t('surfaceEditor.spaceTheme')}
+                  </Label>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
@@ -526,18 +520,18 @@ export function SurfaceEditor3D({
                         size="sm"
                         className="w-full justify-between text-xs"
                       >
-                        {SPACE_THEMES.find((t) => t.id === spaceTheme)?.label ?? spaceTheme}
+                        {t(`surfaceEditor.spaceThemes.${spaceTheme}`)}
                         <Lightbulb className="size-3" />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent className="w-full">
-                      {SPACE_THEMES.map((t) => (
+                      {SPACE_THEMES.map((theme) => (
                         <DropdownMenuItem
-                          key={t.id}
-                          onClick={() => handleThemeChange(t.id)}
+                          key={theme.id}
+                          onClick={() => handleThemeChange(theme.id)}
                           className="text-xs"
                         >
-                          {t.label}
+                          {t(`surfaceEditor.spaceThemes.${theme.id}`)}
                         </DropdownMenuItem>
                       ))}
                     </DropdownMenuContent>
@@ -545,7 +539,7 @@ export function SurfaceEditor3D({
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs text-muted-foreground">
-                    Cubemap Resolution: {cubemapRes}px
+                    {t('surfaceEditor.cubemapResolution', { size: format.number(cubemapRes) })}
                   </Label>
                   <div className="flex gap-1">
                     {([512, 1024, 2048, 4096] as const).map((res) => (
@@ -562,10 +556,10 @@ export function SurfaceEditor3D({
                   </div>
                   <p className="text-[10px] text-muted-foreground">
                     {cubemapRes >= 4096
-                      ? 'Very high VRAM — may take 1-2s to generate'
+                      ? t('surfaceEditor.cubemapVeryHigh')
                       : cubemapRes >= 2048
-                        ? 'High quality — moderate VRAM usage'
-                        : 'Balanced quality and performance'}
+                        ? t('surfaceEditor.cubemapHigh')
+                        : t('surfaceEditor.cubemapBalanced')}
                   </p>
                 </div>
               </div>
@@ -578,7 +572,7 @@ export function SurfaceEditor3D({
                 <span>
                   SSAO
                   <span className="block text-[10px] text-muted-foreground font-normal leading-tight">
-                    Ambient occlusion depth cue
+                    {t('surfaceEditor.ssaoHint')}
                   </span>
                 </span>
               </Label>
@@ -589,17 +583,15 @@ export function SurfaceEditor3D({
                 onClick={handleSsaoToggle}
                 aria-pressed={ssaoEnabled}
               >
-                {ssaoEnabled ? 'ON' : 'OFF'}
+                {ssaoEnabled ? t('surfaceEditor.on') : t('surfaceEditor.off')}
               </Button>
             </div>
 
             {/* Shape Info */}
             {!useCustom && (
               <div className="p-3 rounded-lg bg-muted border">
-                <p className="text-sm font-semibold mb-1">{PRESET_SHAPES[selectedPreset].name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {PRESET_SHAPES[selectedPreset].description}
-                </p>
+                <p className="text-sm font-semibold mb-1">{presetName(selectedPreset)}</p>
+                <p className="text-xs text-muted-foreground">{presetDescription(selectedPreset)}</p>
               </div>
             )}
           </CardContent>
@@ -610,8 +602,8 @@ export function SurfaceEditor3D({
       <div className="lg:col-span-2">
         <Card>
           <CardHeader>
-            <CardTitle>3D Visualization</CardTitle>
-            <CardDescription>Drag to rotate, scroll to zoom, right-drag to pan</CardDescription>
+            <CardTitle>{t('surfaceEditor.visualization')}</CardTitle>
+            <CardDescription>{t('surfaceEditor.visualizationHint')}</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="relative w-full aspect-[4/3] overflow-hidden rounded-lg">

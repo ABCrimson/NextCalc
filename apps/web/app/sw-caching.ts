@@ -6,8 +6,8 @@ import { cacheNames, NetworkOnly } from 'serwist';
  * Runtime caching rules for the service worker.
  *
  * Serwist's `defaultCache` stores same-origin `/api/` GET responses in a
- * NetworkFirst `apis` cache. Those responses carry per-user data (progress,
- * favorites, worksheets), so a NetworkOnly rule for `/api/` comes first and
+ * NetworkFirst `apis` cache. Those responses carry per-user data (the
+ * worksheets list, GraphQL, the session), so a NetworkOnly rule for `/api/` comes first and
  * the API never reaches Cache Storage. The remaining defaults apply unchanged.
  */
 export const runtimeCaching: RuntimeCaching[] = [

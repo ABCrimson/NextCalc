@@ -32,9 +32,9 @@ interface AnalyticsChartsProps {
 // ---------------------------------------------------------------------------
 
 function getMasteryColor(mastery: number): string {
-  if (mastery >= 80) return 'oklch(0.65 0.25 145)';
-  if (mastery >= 60) return 'oklch(0.65 0.20 200)';
-  if (mastery >= 40) return 'oklch(0.65 0.20 264)';
+  if (mastery >= 80) return 'oklch(0.60 0.22 145)';
+  if (mastery >= 60) return 'oklch(0.60 0.17 200)';
+  if (mastery >= 40) return 'oklch(0.60 0.20 264)';
   return 'oklch(0.60 0.15 30)';
 }
 
@@ -85,6 +85,11 @@ function TopicMasteryChart({ data }: { data: TopicMastery[] }) {
 
 const CHART_WIDTH = 560;
 const CHART_HEIGHT = 160;
+/** Grid lines: 3.8:1 on the light card, 3.3:1 on the dark card. */
+const GRID_LINE = 'stroke-[oklch(0.60_0.01_264)] dark:stroke-[oklch(0.52_0.01_264)]';
+/** Axis text uses the theme token: 4.5:1 or more on the card in both themes. */
+const AXIS_TEXT = 'fill-muted-foreground';
+
 const PADDING = { top: 12, right: 16, bottom: 32, left: 36 };
 
 function AccuracyTrendChart({ data }: { data: TrendPoint[] }) {
@@ -154,12 +159,12 @@ function AccuracyTrendChart({ data }: { data: TrendPoint[] }) {
       height={CHART_HEIGHT}
       aria-label="Accuracy trend over time"
       role="img"
-      className="overflow-visible"
+      className="overflow-visible text-[oklch(0.55_0.20_264)] dark:text-[oklch(0.65_0.25_264)]"
     >
       <defs>
         <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="oklch(0.65 0.25 264)" stopOpacity="0.4" />
-          <stop offset="100%" stopColor="oklch(0.65 0.25 264)" stopOpacity="0.02" />
+          <stop offset="0%" stopColor="currentColor" stopOpacity="0.4" />
+          <stop offset="100%" stopColor="currentColor" stopOpacity="0.02" />
         </linearGradient>
       </defs>
 
@@ -171,7 +176,7 @@ function AccuracyTrendChart({ data }: { data: TrendPoint[] }) {
             y1={y}
             x2={CHART_WIDTH - PADDING.right}
             y2={y}
-            stroke="oklch(0.35 0.01 264)"
+            className={GRID_LINE}
             strokeWidth={0.5}
             strokeDasharray="4 4"
           />
@@ -179,7 +184,7 @@ function AccuracyTrendChart({ data }: { data: TrendPoint[] }) {
             x={PADDING.left - 6}
             y={y + 4}
             fontSize={9}
-            fill="oklch(0.55 0.01 264)"
+            className={AXIS_TEXT}
             textAnchor="end"
             fontFamily="inherit"
           >
@@ -195,7 +200,7 @@ function AccuracyTrendChart({ data }: { data: TrendPoint[] }) {
       <path
         d={pathD}
         fill="none"
-        stroke="oklch(0.65 0.25 264)"
+        stroke="currentColor"
         strokeWidth={2}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -209,8 +214,8 @@ function AccuracyTrendChart({ data }: { data: TrendPoint[] }) {
           cx={p.x}
           cy={p.y}
           r={3}
-          fill="oklch(0.65 0.25 264)"
-          stroke="oklch(0.12 0.01 264)"
+          fill="currentColor"
+          className="stroke-card"
           strokeWidth={1.5}
           aria-label={`${p.label}: ${p.accuracy.toFixed(1)}%`}
         />
@@ -223,7 +228,7 @@ function AccuracyTrendChart({ data }: { data: TrendPoint[] }) {
           x={x}
           y={CHART_HEIGHT - 6}
           fontSize={9}
-          fill="oklch(0.55 0.01 264)"
+          className={AXIS_TEXT}
           textAnchor="middle"
           fontFamily="inherit"
         >
@@ -301,7 +306,7 @@ function StreakHistoryChart({ data }: { data: StreakPoint[] }) {
             y1={y}
             x2={CHART_WIDTH - STREAK_PADDING.right}
             y2={y}
-            stroke="oklch(0.35 0.01 264)"
+            className={GRID_LINE}
             strokeWidth={0.5}
             strokeDasharray="4 4"
           />
@@ -309,7 +314,7 @@ function StreakHistoryChart({ data }: { data: StreakPoint[] }) {
             x={STREAK_PADDING.left - 6}
             y={y + 4}
             fontSize={9}
-            fill="oklch(0.55 0.01 264)"
+            className={AXIS_TEXT}
             textAnchor="end"
             fontFamily="inherit"
           >
@@ -328,7 +333,11 @@ function StreakHistoryChart({ data }: { data: StreakPoint[] }) {
           width={bar.width}
           height={Math.max(bar.height, 1)}
           rx={1}
-          fill={bar.streak >= maxStreak * 0.8 ? 'oklch(0.65 0.25 30)' : 'oklch(0.55 0.18 264)'}
+          className={
+            bar.streak >= maxStreak * 0.8
+              ? 'fill-[oklch(0.58_0.22_30)] dark:fill-[oklch(0.65_0.25_30)]'
+              : 'fill-[oklch(0.55_0.18_264)] dark:fill-[oklch(0.60_0.18_264)]'
+          }
           opacity={0.85}
           aria-label={`${bar.date}: ${bar.streak} day streak`}
         />

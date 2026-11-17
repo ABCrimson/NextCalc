@@ -3,7 +3,7 @@
  *
  * Converts LaTeX math expressions to PNG format via a two-stage pipeline:
  *
- *   1. LaTeX → SVG   (text-based raster SVG, generateRasterSvgFromLatex in svg-internal.ts)
+ *   1. LaTeX → SVG   (MathJax path-only SVG, generateRasterSvgFromLatex in svg-internal.ts)
  *   2. SVG   → PNG   (@cf-wasm/resvg, WebAssembly running inside Workers)
  *
  * The @cf-wasm/resvg package provides a Cloudflare-Workers-compatible WASM
@@ -65,17 +65,6 @@ export interface PngExportResult extends UploadResult {
   dpi: number;
 }
 
-/**
- * Per-item result of a batch PNG export.
- *
- * A discriminated union keyed on `status` so callers can tell, for every
- * input expression, whether the export succeeded or failed — failures are
- * never silently dropped from the returned array.
- */
-export type BatchPngExportResult =
-  | { latex: string; status: 'ok'; result: PngExportResult }
-  | { latex: string; status: 'error'; error: string };
-
 /** Intrinsic size of an SVG in CSS px. */
 export interface SvgSize {
   width: number;
@@ -107,6 +96,25 @@ export interface PngConversionResult {
 export const CSS_PX_PER_INCH = 96;
 
 /**
+ * Most pixels one rasterisation may produce: 8 Mpx is 32 MiB of RGBA, which
+ * leaves room for the PNG encoder inside a 128 MB isolate. Larger requests
+ * are rendered at the zoom that meets the cap, and the reported dpi is the
+ * effective one.
+ */
+export const MAX_OUTPUT_PIXELS = 8_388_608;
+
+/**
+ * Largest zoom whose bitmap fits MAX_OUTPUT_PIXELS. resvg rounds each side up
+ * to whole pixels, so the bound holds for (w·z + 1)(h·z + 1) ≤ MAX: the
+ * positive root of w·h·z² + (w + h)·z + 1 − MAX = 0.
+ */
+function maxZoom({ width, height }: SvgSize): number {
+  const a = width * height;
+  const b = width + height;
+  return (-b + Math.sqrt(b * b - 4 * a * (1 - MAX_OUTPUT_PIXELS))) / (2 * a);
+}
+
+/**
  * Scale for PNG exports: fit the requested `width` and/or `height` box in
  * pixels (aspect ratio preserved) when given, otherwise render at `dpi`.
  */
@@ -133,7 +141,7 @@ export function pngRasterScale(options: {
  * Converts a LaTeX expression to PNG and uploads it to R2.
  *
  * Pipeline:
- *   1. Render LaTeX → SVG  via generateRasterSvgFromLatex (text-based)
+ *   1. Render LaTeX → SVG  via generateRasterSvgFromLatex (MathJax, glyphs as paths)
  *   2. Rasterise SVG → PNG via resvg WASM
  *   3. Extract pixel dimensions from the rendered image
  *   4. Validate file size against the caller-supplied limit
@@ -217,7 +225,8 @@ export async function exportToPng(
  * Converts an SVG string to PNG using resvg (WASM).
  *
  * The SVG is parsed once to read its intrinsic size, `scale` turns that size
- * into a zoom factor, and a second instance renders at that zoom. WASM-side
+ * into a zoom factor (lowered when needed so the bitmap stays within
+ * MAX_OUTPUT_PIXELS), and a second instance renders at that zoom. WASM-side
  * objects are freed once the PNG bytes are copied out.
  *
  * @param svgString       - Complete SVG markup
@@ -236,7 +245,7 @@ export async function convertSvgToPng(
   const intrinsic: SvgSize = { width: probe.width, height: probe.height };
   probe.free();
 
-  const zoom = scale(intrinsic);
+  const zoom = Math.min(scale(intrinsic), maxZoom(intrinsic));
   const resvg = await Resvg.async(svgBytes, {
     fitTo: { mode: 'zoom', value: zoom },
     ...(backgroundColor !== 'transparent' ? { background: backgroundColor } : {}),
@@ -262,67 +271,6 @@ export async function convertSvgToPng(
 }
 
 // ---------------------------------------------------------------------------
-// Batch export
-// ---------------------------------------------------------------------------
-
-/**
- * Batch export multiple LaTeX expressions to PNG.
- *
- * Expressions are processed sequentially to avoid overwhelming CPU time
- * limits in the Worker.  Every input expression yields exactly one entry in
- * the returned array: a discriminated union that is either a success
- * (`status: 'ok'`) or a failure (`status: 'error'`).  Failures are still
- * logged but are no longer silently dropped, so callers can surface an
- * accurate error count and distinguish partial failure from full success.
- *
- * @param expressions  - Array of LaTeX strings
- * @param userId       - Optional user ID for R2 key namespacing
- * @param bucket       - R2 bucket binding
- * @param maxFileSize  - Maximum file size per PNG in bytes
- * @param isPrivate    - True for user-scoped private exports
- * @param r2Config     - R2 S3 credentials for presigned URL generation
- * @param options      - Common export options applied to every expression
- * @returns One result per expression, each tagged ok or error
- */
-export async function batchExportToPng(
-  expressions: string[],
-  userId: string | undefined,
-  bucket: R2Bucket,
-  maxFileSize: number,
-  isPrivate: boolean,
-  r2Config: R2S3Config | undefined,
-  options?: PngExportRequest['options'],
-): Promise<BatchPngExportResult[]> {
-  const results: BatchPngExportResult[] = [];
-
-  for (const latex of expressions) {
-    try {
-      const result = await exportToPng(
-        {
-          latex,
-          ...(userId !== undefined ? { userId } : {}),
-          ...(options ? { options } : {}),
-        },
-        bucket,
-        maxFileSize,
-        isPrivate,
-        r2Config,
-      );
-      results.push({ latex, status: 'ok', result });
-    } catch (error) {
-      console.error(`Failed to export expression "${latex}":`, error);
-      results.push({
-        latex,
-        status: 'error',
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
-
-  return results;
-}
-
-// ---------------------------------------------------------------------------
 // Utility helpers
 // ---------------------------------------------------------------------------
 
@@ -341,24 +289,4 @@ export function getRecommendedDpi(useCase: 'web' | 'print' | 'retina' | 'present
   };
 
   return dpiMap[useCase];
-}
-
-/**
- * Estimates the uncompressed PNG file size based on pixel dimensions.
- *
- * This is a rough upper-bound estimate.  Actual PNG files will typically
- * be smaller due to DEFLATE compression, especially for math content
- * which is mostly flat colour and large transparent areas.
- *
- * @param width           - Image width in pixels
- * @param height          - Image height in pixels
- * @param hasTransparency - Whether the PNG will include an alpha channel
- * @returns Estimated size in bytes
- */
-export function estimatePngSize(width: number, height: number, hasTransparency: boolean): number {
-  // RGBA (4 bytes) vs RGB (3 bytes) per pixel, plus PNG header overhead
-  const bytesPerPixel = hasTransparency ? 4 : 3;
-  const overhead = 1024;
-
-  return width * height * bytesPerPixel + overhead;
 }

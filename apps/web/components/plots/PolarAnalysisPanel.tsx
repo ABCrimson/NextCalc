@@ -25,6 +25,7 @@ import {
   Shapes,
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { useFormatter, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { useId, useMemo, useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
@@ -53,10 +54,24 @@ interface SymmetryInfo {
   origin: boolean;
 }
 
+/** Language-neutral curve classification; the panel translates it at render. */
+export type PolarCurveType =
+  | 'circle'
+  | 'spiral'
+  | 'lemniscate'
+  | 'rose'
+  | 'cardioid'
+  | 'limaconInnerLoop'
+  | 'limaconDimpled'
+  | 'limaconConvex'
+  | 'roseLike'
+  | 'twoLobed'
+  | 'polar';
+
 interface PolarAnalysisResult {
   label: string;
   color: string;
-  curveType: string;
+  curveType: PolarCurveType;
   symmetry: SymmetryInfo;
   petalCount: number;
   maxRadius: number;
@@ -279,7 +294,9 @@ function computeMaxRadius(fn: (theta: number) => number, samples: number): numbe
 }
 
 /**
- * Classify the polar curve type by analyzing its shape and expression.
+ * Classify the polar curve type by analyzing its shape and expression. The
+ * result is a type code; the petal or lobe count of the rose types travels
+ * separately as `petalCount`.
  */
 export function classifyCurve(
   fn: (theta: number) => number,
@@ -288,7 +305,7 @@ export function classifyCurve(
   symmetry: SymmetryInfo,
   expression: string,
   samples: number,
-): string {
+): PolarCurveType {
   const expr = expression.toLowerCase().replace(/\s/g, '');
 
   // Check if it's a constant (circle)
@@ -303,43 +320,43 @@ export function classifyCurve(
       break;
     }
   }
-  if (isConstant && Number.isFinite(firstR)) return 'Circle';
+  if (isConstant && Number.isFinite(firstR)) return 'circle';
 
   // Check for spiral: r increases or decreases monotonically with theta
-  if (isSpiral(fn, samples)) return 'Spiral';
+  if (isSpiral(fn, samples)) return 'spiral';
 
   // Check for lemniscate pattern: r^2 = a*cos(2*theta) or r^2 = a*sin(2*theta)
   if (expr.includes('sqrt') && (expr.includes('cos(2') || expr.includes('sin(2'))) {
-    return 'Lemniscate';
+    return 'lemniscate';
   }
 
   // Rose curves: r = a*cos(n*theta) or r = a*sin(n*theta)
   // Characterized by having multiple symmetric petals with zero crossings
   if (petalCount >= 3 && (symmetry.xAxis || symmetry.yAxis || symmetry.origin)) {
-    return `Rose (${petalCount} petals)`;
+    return 'rose';
   }
 
   // Cardioid: r = a(1 + cos(theta)) or r = a(1 + sin(theta))
   // Has exactly one cusp (r touches zero once) and one lobe
-  if (isCardioid(fn, samples)) return 'Cardioid';
+  if (isCardioid(fn, samples)) return 'cardioid';
 
   // Limacon with inner loop: r = a + b*cos(theta) where |b| > |a|
   // Has an inner loop (r goes negative)
-  if (hasInnerLoop(fn, samples) && petalCount <= 2) return 'Limacon (inner loop)';
+  if (hasInnerLoop(fn, samples) && petalCount <= 2) return 'limaconInnerLoop';
 
   // Dimpled limacon: r = a + b*cos(theta) where |a| > |b| but close
   // No inner loop, but has a dimple
-  if (petalCount <= 2 && isDimpled(fn, samples)) return 'Limacon (dimpled)';
+  if (petalCount <= 2 && isDimpled(fn, samples)) return 'limaconDimpled';
 
   // Convex limacon: r = a + b*cos(theta) where |a| >> |b|
-  if (petalCount <= 2 && !isConstant) return 'Limacon (convex)';
+  if (petalCount <= 2 && !isConstant) return 'limaconConvex';
 
   // Rose with offset (e.g., r = 2 + sin(3*theta))
-  if (petalCount >= 3) return `Rose-like (${petalCount} lobes)`;
+  if (petalCount >= 3) return 'roseLike';
 
   // Generic fallback
-  if (petalCount === 2) return 'Two-lobed curve';
-  return 'Polar curve';
+  if (petalCount === 2) return 'twoLobed';
+  return 'polar';
 }
 
 /**
@@ -434,14 +451,17 @@ function isDimpled(fn: (theta: number) => number, samples: number): boolean {
   return minR > 0 && minR < maxR * 0.4;
 }
 
+type NumberFormatter = ReturnType<typeof useFormatter>['number'];
+
 /**
- * Formats a number to a compact readable string.
+ * Formats a number to a compact, locale-aware string: up to 4 decimals with
+ * trailing zeros dropped, scientific notation below 1e-3.
  */
-function fmt(n: number, decimals = 4): string {
+function formatValue(format: NumberFormatter, n: number): string {
   if (!Number.isFinite(n)) return '--';
-  if (Math.abs(n) < 1e-10) return '0';
-  if (Math.abs(n) < 1e-3 && n !== 0) return n.toExponential(3);
-  return parseFloat(n.toFixed(decimals)).toString();
+  if (Math.abs(n) < 1e-10) return format(0);
+  if (Math.abs(n) < 1e-3) return format(n, { notation: 'scientific', maximumFractionDigits: 3 });
+  return format(n, { maximumFractionDigits: 4 });
 }
 
 // --------------------------------------------------------------------------
@@ -512,17 +532,18 @@ function AnalysisRow({
 }
 
 function SymmetryBadges({ symmetry, color }: { symmetry: SymmetryInfo; color: string }) {
-  const badges: { label: string; active: boolean }[] = [
-    { label: 'x-axis', active: symmetry.xAxis },
-    { label: 'y-axis', active: symmetry.yAxis },
-    { label: 'Origin', active: symmetry.origin },
+  const t = useTranslations('plots.polarAnalysis');
+  const badges: { key: string; label: string; active: boolean }[] = [
+    { key: 'x', label: t('symmetryXAxis'), active: symmetry.xAxis },
+    { key: 'y', label: t('symmetryYAxis'), active: symmetry.yAxis },
+    { key: 'origin', label: t('symmetryOrigin'), active: symmetry.origin },
   ];
 
   return (
     <div className="flex flex-wrap gap-1.5">
       {badges.map((badge) => (
         <span
-          key={badge.label}
+          key={badge.key}
           className={[
             'inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium',
             'border transition-colors duration-150',
@@ -551,9 +572,12 @@ export function PolarAnalysisPanel({
   samples = 1000,
   className = '',
 }: PolarAnalysisPanelProps) {
+  const t = useTranslations('plots.polarAnalysis');
+  const format = useFormatter();
   const [isOpen, setIsOpen] = useState(true);
   const bodyId = useId();
   const analyses = usePolarAnalysis(functions, samples);
+  const num = (n: number): string => formatValue(format.number, n);
 
   if (analyses.length === 0) return null;
 
@@ -566,7 +590,7 @@ export function PolarAnalysisPanel({
         'shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)]',
         className,
       ].join(' ')}
-      aria-label="Polar analysis panel"
+      aria-label={t('panelLabel')}
     >
       {/* Header / toggle */}
       <button
@@ -584,7 +608,7 @@ export function PolarAnalysisPanel({
       >
         <div className="flex items-center gap-2">
           <Compass className="size-4 text-purple-400" />
-          <span>Polar Analysis</span>
+          <span>{t('title')}</span>
         </div>
         {isOpen ? (
           <ChevronDown className="size-4 text-muted-foreground" />
@@ -630,8 +654,8 @@ export function PolarAnalysisPanel({
                       {/* Curve Type */}
                       <AnalysisRow
                         icon={<Shapes className="size-3" />}
-                        label="Curve Type"
-                        value={analysis.curveType}
+                        label={t('curveTypeLabel')}
+                        value={t(`curveType.${analysis.curveType}`, { count: analysis.petalCount })}
                         color={analysis.color}
                       />
 
@@ -640,7 +664,7 @@ export function PolarAnalysisPanel({
                         <span className="shrink-0 mt-0.5" style={{ color: analysis.color }}>
                           <FlipHorizontal className="size-3" />
                         </span>
-                        <span className="text-muted-foreground shrink-0">Symmetry</span>
+                        <span className="text-muted-foreground shrink-0">{t('symmetry')}</span>
                         <div className="ml-auto">
                           <SymmetryBadges symmetry={analysis.symmetry} color={analysis.color} />
                         </div>
@@ -649,24 +673,28 @@ export function PolarAnalysisPanel({
                       {/* Petals / Loops */}
                       <AnalysisRow
                         icon={<Flower2 className="size-3" />}
-                        label="Petals / Loops"
-                        value={analysis.petalCount > 0 ? String(analysis.petalCount) : 'N/A'}
+                        label={t('petalsLabel')}
+                        value={
+                          analysis.petalCount > 0
+                            ? format.number(analysis.petalCount)
+                            : t('notAvailable')
+                        }
                         color={analysis.color}
                       />
 
                       {/* Max Radius */}
                       <AnalysisRow
                         icon={<Maximize2 className="size-3" />}
-                        label="Max Radius"
-                        value={fmt(analysis.maxRadius)}
+                        label={t('maxRadius')}
+                        value={num(analysis.maxRadius)}
                         color={analysis.color}
                       />
 
                       {/* Swept area */}
                       <AnalysisRow
                         icon={<Radar className="size-3" />}
-                        label="Swept Area"
-                        value={fmt(analysis.enclosedArea)}
+                        label={t('sweptArea')}
+                        value={num(analysis.enclosedArea)}
                         color={analysis.color}
                       />
                     </div>
@@ -676,10 +704,7 @@ export function PolarAnalysisPanel({
 
               {/* Numerical note */}
               <p className="text-[10px] text-muted-foreground/60 border-t border-border/30 pt-2">
-                Values computed numerically over [0, 2pi]. Area via the trapezoidal rule: A = (1/2)
-                integral(r^2 dtheta) over one full trace of the curve ([0, pi] for curves with
-                r(theta + pi) = -r(theta), such as odd-n roses); overlapping loops count once per
-                pass.
+                {t('note')}
               </p>
             </div>
           </m.div>

@@ -121,32 +121,34 @@ export function CommandPalette({ className }: CommandPaletteProps) {
 
   // Calculator action commands (depend on the dispatch closure).
   const actions = useMemo(
-    () => [
-      {
-        id: 'action-clear',
-        labelKey: 'commandPalette.actions.clear',
-        descKey: 'commandPalette.actions.clearDescription',
-        icon: Trash2,
-        keywords: ['reset', 'wipe', 'erase', 'ac', 'all clear'],
-        run: () => dispatch({ type: 'CLEAR' }),
-      },
-      {
-        id: 'action-mode-exact',
-        labelKey: 'commandPalette.actions.modeExact',
-        descKey: 'commandPalette.actions.modeExactDescription',
-        icon: FlipHorizontal,
-        keywords: ['exact', 'symbolic', 'fraction', 'rational'],
-        run: () => dispatch({ type: 'SET_MODE', payload: 'exact' }),
-      },
-      {
-        id: 'action-mode-approximate',
-        labelKey: 'commandPalette.actions.modeApproximate',
-        descKey: 'commandPalette.actions.modeApproximateDescription',
-        icon: Zap,
-        keywords: ['decimal', 'float', 'numeric', 'approximate'],
-        run: () => dispatch({ type: 'SET_MODE', payload: 'approximate' }),
-      },
-    ],
+    () =>
+      [
+        {
+          id: 'action-clear',
+          labelKey: 'commandPalette.actions.clear',
+          descKey: 'commandPalette.actions.clearDescription',
+          icon: Trash2,
+          keywords: ['reset', 'wipe', 'erase', 'ac', 'all clear'],
+          run: () => dispatch({ type: 'CLEAR' }),
+        },
+        {
+          id: 'action-mode-exact',
+          labelKey: 'commandPalette.actions.modeExact',
+          descKey: 'commandPalette.actions.modeExactDescription',
+          icon: FlipHorizontal,
+          keywords: ['exact', 'symbolic', 'fraction', 'rational'],
+          run: () => dispatch({ type: 'SET_MODE', payload: 'exact' }),
+        },
+        {
+          id: 'action-mode-approximate',
+          labelKey: 'commandPalette.actions.modeApproximate',
+          descKey: 'commandPalette.actions.modeApproximateDescription',
+          icon: Zap,
+          keywords: ['decimal', 'float', 'numeric', 'approximate'],
+          run: () => dispatch({ type: 'SET_MODE', payload: 'approximate' }),
+        },
+        // `as const` keeps the message keys literal, so `t` checks them against the catalogue.
+      ] as const,
     [dispatch],
   );
 

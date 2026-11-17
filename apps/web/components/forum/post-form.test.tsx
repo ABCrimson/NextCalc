@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 interface MutationOptions {
   update?: (cache: InMemoryCache, result: { data?: { createForumPost?: { id: string } } }) => void;
+  onCompleted?: (data: { createForumPost: { id: string } }) => void;
   onError?: (error: Error) => void;
 }
 
@@ -19,7 +20,14 @@ vi.mock('@apollo/client/react', () => ({
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => key,
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), back: vi.fn() }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => {
+    throw new Error('post-form must use the locale-aware router from @/i18n/navigation');
+  },
+}));
+const push = vi.fn();
+const back = vi.fn();
+vi.mock('@/i18n/navigation', () => ({ useRouter: () => ({ push, back }) }));
 vi.mock('motion/react', async () => (await import('@/app/[locale]/forum/motion-mock')).motionMock);
 vi.mock('@/lib/graphql/forum-operations', () => ({ CREATE_FORUM_POST_MUTATION: {} }));
 
@@ -81,6 +89,12 @@ describe('PostForm', () => {
     render(<PostForm />);
     act(() => lastOptions.onError?.(new TypeError('Failed to fetch')));
     expect(screen.getByText('postFormDemoMode')).toBeTruthy();
+  });
+
+  it('redirects to the new post with the locale-aware router on success', () => {
+    render(<PostForm />);
+    act(() => lastOptions.onCompleted?.({ createForumPost: { id: 'n1' } }));
+    expect(push).toHaveBeenCalledWith('/forum/n1');
   });
 
   it('does not submit an empty form', () => {

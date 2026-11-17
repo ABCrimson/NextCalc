@@ -254,10 +254,39 @@ describe('graded answers stay exact (solver back-substitution)', () => {
     }
   });
 
-  it('templates without machine-gradable answers omit graded (never guess)', () => {
-    for (const id of ['prime-factorization', 'linear-inequality']) {
-      const instance = templateEngine.generate(id, 'no-graded');
-      expect(instance.graded).toBeUndefined();
+  it('every built-in template declares a machine-gradable answer', () => {
+    for (const template of allTemplates) {
+      expect(template.canonical, template.id).toBeDefined();
+      expect(templateEngine.generate(template.id, 'graded').graded, template.id).toBeDefined();
+    }
+  });
+
+  it('linear-inequality grades the flipped relation and exact bound', () => {
+    for (const seed of exactnessSeeds) {
+      const instance = templateEngine.generate('linear-inequality', seed);
+      const { a, b, c, op } = narrow<{ a: number; b: number; c: number; op: string }>(
+        instance.parameters,
+      );
+      const ascii: Record<string, string> = { '<': '<', '>': '>', '\\leq': '<=', '\\geq': '>=' };
+      const flip: Record<string, string> = { '<': '>', '>': '<', '<=': '>=', '>=': '<=' };
+      const stated = ascii[op] ?? '';
+      expect(instance.graded).toEqual({
+        kind: 'inequality',
+        variable: 'x',
+        op: a > 0 ? stated : flip[stated],
+        bound: (c - b) / a,
+      });
+    }
+  });
+
+  it('prime-factorization grades the prime powers whose product is n', () => {
+    for (const seed of exactnessSeeds) {
+      const instance = templateEngine.generate('prime-factorization', seed);
+      const n = Number(instance.parameters['n']);
+      const graded = instance.graded;
+      expect(graded?.kind).toBe('factorization');
+      if (graded?.kind !== 'factorization') continue;
+      expect(graded.factors.reduce((acc, [p, e]) => acc * p ** e, 1)).toBe(n);
     }
   });
 });
@@ -312,7 +341,13 @@ describe('worked solutions are mathematically right', () => {
       expect(match, instance.solution.answer).not.toBeNull();
       const [, rel, bound] = match!;
       const boundary = (c - b) / a;
-      expect(Number(bound)).toBeCloseTo(boundary, 9);
+      // The bound prints as an integer or a reduced \frac, never a float
+      const exact = /^(-?)\\frac\{(\d+)\}\{(\d+)\}$/.exec(bound!);
+      const value = exact
+        ? (exact[1] === '-' ? -1 : 1) * (Number(exact[2]) / Number(exact[3]))
+        : Number(bound);
+      expect(bound).toMatch(/^-?(?:\d+|\\frac\{\d+\}\{\d+\})$/);
+      expect(value).toBeCloseTo(boundary, 9);
       for (const t of [boundary - 1, boundary - 1e-3, boundary, boundary + 1e-3, boundary + 1]) {
         expect(holds(t, rel!, boundary)).toBe(holds(a * t + b, op, c));
       }
@@ -410,6 +445,36 @@ describe('generated text is fully substituted (50-seed sweep)', () => {
         ...instance.hints,
       ];
       for (const text of texts) expect(text, `${id} @ ${seed}`).not.toContain('{{');
+    }
+  });
+
+  // Textbook number display: no "+ -5" or "- -5", no unit coefficient
+  // ("1x", "1\pi", "1(…)"), no "^{1}", no raw float such as 0.3333333333333333
+  const UNTEXTBOOK = [
+    /[+-] -\d/,
+    /(?<![\d.\w{])1(?=[a-z(]|\\pi)/,
+    /\^\{1\}/,
+    /\d\.\d{4,}/,
+    /(?:Subtract|Add) -\d/,
+  ];
+  it.each(templateIds)('%s: numbers print in textbook form', (id) => {
+    for (const seed of textSeeds) {
+      const instance = templateEngine.generate(id, seed);
+      const texts = [
+        instance.statement,
+        instance.solution.answer,
+        ...instance.solution.steps.flatMap((s) => [
+          s.description,
+          s.expression,
+          s.explanation ?? '',
+        ]),
+        ...instance.hints,
+      ];
+      for (const text of texts) {
+        for (const pattern of UNTEXTBOOK) {
+          expect(text, `${id} @ ${seed}: ${pattern}`).not.toMatch(pattern);
+        }
+      }
     }
   });
 });

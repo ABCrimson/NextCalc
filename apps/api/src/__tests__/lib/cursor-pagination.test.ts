@@ -259,3 +259,40 @@ describe('buildConnection', () => {
     expect(ids).toEqual(['item-2', 'item-3']);
   });
 });
+
+// ---------------------------------------------------------------------------
+// buildCursorParams: malformed cursors (api-database-types-19)
+// ---------------------------------------------------------------------------
+
+describe('buildCursorParams with a malformed cursor', () => {
+  const noPrefix = Buffer.from('nope:abc').toString('base64url');
+  const emptyId = encodeCursor('');
+
+  it.each([['not-a-cursor'], [noPrefix], [emptyId]])(
+    'throws BAD_USER_INPUT for forward cursor %s',
+    (after) => {
+      expect(() => buildCursorParams({ first: 10, after })).toThrow(
+        expect.objectContaining({
+          message: 'Invalid cursor',
+          extensions: expect.objectContaining({ code: 'BAD_USER_INPUT', field: 'after' }),
+        }),
+      );
+    },
+  );
+
+  it('throws BAD_USER_INPUT naming `before` for backward paging', () => {
+    expect(() => buildCursorParams({ last: 5, before: 'not-a-cursor' })).toThrow(
+      expect.objectContaining({
+        extensions: expect.objectContaining({ code: 'BAD_USER_INPUT', field: 'before' }),
+      }),
+    );
+  });
+
+  it('still treats absent or empty cursors as the first page and accepts a valid one', () => {
+    expect(buildCursorParams({ first: 10, after: null }).cursor).toBeUndefined();
+    expect(buildCursorParams({ first: 10, after: '' }).cursor).toBeUndefined();
+    expect(buildCursorParams({ first: 10, after: encodeCursor('item-1') }).cursor).toEqual({
+      id: 'item-1',
+    });
+  });
+});

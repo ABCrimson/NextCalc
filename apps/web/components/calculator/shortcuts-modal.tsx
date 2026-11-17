@@ -9,19 +9,20 @@
  *
  * Accessibility:
  *  - Dialog role with aria-labelledby / aria-describedby wired through Radix Dialog
- *  - Kbd elements use role="term" so screen readers announce them as keyboard keys
+ *  - Key caps render as native <kbd> elements; key names stay literal, descriptions come from calc.shortcuts.*
  *  - Focus is trapped inside the dialog while open (Radix built-in)
  *  - Escape closes the dialog (Radix built-in)
  *  - Onboarding tooltip is aria-live="polite" so screen readers surface it without interruption
- *  - Respects prefers-reduced-motion via Framer Motion's useReducedMotion hook
+ *  - Respects prefers-reduced-motion via Motion's useReducedMotion hook (motion/react)
  *
  * Keyboard shortcuts handled here:
  *  - `?` or `Shift+/`  — open the dialog
- *  - `Escape`          — close the dialog (Radix built-in, also caught in global handler)
+ *  - `Escape`          — close the dialog (Radix built-in)
  */
 
 import { Keyboard, X } from 'lucide-react';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
+import { type Messages, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Dialog,
@@ -37,10 +38,13 @@ import { cn } from '@/lib/utils';
 // Types
 // ---------------------------------------------------------------------------
 
+/** A message key under `calc.shortcuts`. */
+type ShortcutMessageKey = keyof Messages['calc']['shortcuts'];
+
 /** A single shortcut entry within a category. */
 interface ShortcutEntry {
-  /** Human-readable description of what the shortcut does. */
-  readonly label: string;
+  /** Message key (under `calc.shortcuts`) of the description of what the shortcut does. */
+  readonly id: ShortcutMessageKey;
   /**
    * Key combination parts shown in the UI.
    * Each string becomes its own <kbd> element.
@@ -52,7 +56,8 @@ interface ShortcutEntry {
 /** A logical grouping of related shortcuts. */
 interface ShortcutCategory {
   readonly id: string;
-  readonly title: string;
+  /** Message key (under `calc.shortcuts`) of the category heading. */
+  readonly titleKey: ShortcutMessageKey;
   readonly shortcuts: readonly ShortcutEntry[];
 }
 
@@ -63,39 +68,39 @@ interface ShortcutCategory {
 const SHORTCUT_CATEGORIES: readonly ShortcutCategory[] = [
   {
     id: 'calculator',
-    title: 'Calculator',
+    titleKey: 'categoryCalculator',
     shortcuts: [
-      { label: 'Type digits and operators', keys: ['0–9', '+', '-', '*', '/'] },
-      { label: 'Evaluate expression', keys: ['Enter'] },
-      { label: 'Clear (Escape)', keys: ['Esc'] },
-      { label: 'Delete last character', keys: ['Backspace'] },
-      { label: 'Open parenthesis', keys: ['('] },
-      { label: 'Close parenthesis', keys: [')'] },
-      { label: 'Exponentiation', keys: ['^'] },
-      { label: 'Decimal point', keys: ['.'] },
+      { id: 'calcDigits', keys: ['0–9', '+', '-', '*', '/'] },
+      { id: 'calcEvaluate', keys: ['Enter'] },
+      { id: 'calcClear', keys: ['Esc'] },
+      { id: 'calcBackspace', keys: ['Backspace'] },
+      { id: 'calcOpenParen', keys: ['('] },
+      { id: 'calcCloseParen', keys: [')'] },
+      { id: 'calcPower', keys: ['^'] },
+      { id: 'calcDecimal', keys: ['.'] },
     ],
   },
   {
     id: 'navigation',
-    title: 'Navigation',
+    titleKey: 'categoryNavigation',
     shortcuts: [
-      { label: 'Move focus between buttons', keys: ['Tab'] },
-      { label: 'Move focus backwards', keys: ['Shift', 'Tab'] },
-      { label: 'Activate focused button', keys: ['Space'] },
-      { label: 'Activate focused button (alt)', keys: ['Enter'] },
-      { label: 'Close any open panel or modal', keys: ['Esc'] },
+      { id: 'navTab', keys: ['Tab'] },
+      { id: 'navShiftTab', keys: ['Shift', 'Tab'] },
+      { id: 'navSpace', keys: ['Space'] },
+      { id: 'navEnter', keys: ['Enter'] },
+      { id: 'navEscape', keys: ['Esc'] },
     ],
   },
   {
     id: 'general',
-    title: 'General',
+    titleKey: 'categoryGeneral',
     shortcuts: [
-      { label: 'Open this shortcuts dialog', keys: ['?'] },
-      { label: 'Open this shortcuts dialog (alt)', keys: ['Shift', '/'] },
-      { label: 'Go to Plot Functions', keys: ['Alt', 'P'] },
-      { label: 'Go to Symbolic Math', keys: ['Alt', 'S'] },
-      { label: 'Go to Matrix Operations', keys: ['Alt', 'M'] },
-      { label: 'Go to Equation Solver', keys: ['Alt', 'E'] },
+      { id: 'genOpen', keys: ['?'] },
+      { id: 'genOpenAlt', keys: ['Shift', '/'] },
+      { id: 'genPlot', keys: ['Alt', 'P'] },
+      { id: 'genSymbolic', keys: ['Alt', 'S'] },
+      { id: 'genMatrix', keys: ['Alt', 'M'] },
+      { id: 'genSolver', keys: ['Alt', 'E'] },
     ],
   },
 ] as const satisfies readonly ShortcutCategory[];
@@ -105,6 +110,10 @@ const SHORTCUT_CATEGORIES: readonly ShortcutCategory[] = [
 // ---------------------------------------------------------------------------
 
 const ONBOARDING_SEEN_KEY = 'nextcalc:shortcuts-hint-seen';
+
+// Placeholder substituted into a message that embeds a key cap, so the translated
+// word order decides where the <kbd> element lands.
+const KEY_TOKEN = '␞';
 
 // ---------------------------------------------------------------------------
 // Sub-components
@@ -132,15 +141,38 @@ function Kbd({ children }: KbdProps) {
   );
 }
 
+interface MessageWithKeyProps {
+  /** A translated message in which {@link KEY_TOKEN} marks where the key cap goes. */
+  message: string;
+  /** The literal key shown on the cap. */
+  keyLabel: string;
+  /** Classes of an inline cap; the standard {@link Kbd} is used when omitted. */
+  keyClassName?: string;
+}
+
+/** Renders a message with one key cap embedded at the position the translation chose. */
+function MessageWithKey({ message, keyLabel, keyClassName }: MessageWithKeyProps) {
+  const [before = '', after = ''] = message.split(KEY_TOKEN);
+  return (
+    <>
+      {before}
+      {keyClassName ? <kbd className={keyClassName}>{keyLabel}</kbd> : <Kbd>{keyLabel}</Kbd>}
+      {after}
+    </>
+  );
+}
+
 interface ShortcutRowProps {
   entry: ShortcutEntry;
 }
 
 /** A single row: label on the left, key badges on the right. */
 function ShortcutRow({ entry }: ShortcutRowProps) {
+  const t = useTranslations('calc.shortcuts');
+
   return (
     <li className="flex items-center justify-between gap-4 py-2.5 border-b border-border/40 last:border-b-0">
-      <span className="text-sm text-foreground">{entry.label}</span>
+      <span className="text-sm text-foreground">{t(entry.id)}</span>
       <span className="flex items-center gap-1 shrink-0">
         {entry.keys.map((key, i) => (
           <span key={key} className="flex items-center gap-1">
@@ -166,17 +198,19 @@ interface CategorySectionProps {
 
 /** Renders one category heading followed by its shortcut rows. */
 function CategorySection({ category }: CategorySectionProps) {
+  const t = useTranslations('calc.shortcuts');
+
   return (
     <section aria-labelledby={`shortcut-cat-${category.id}`} className="mb-6 last:mb-0">
       <h3
         id={`shortcut-cat-${category.id}`}
         className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-2 px-1"
       >
-        {category.title}
+        {t(category.titleKey)}
       </h3>
       <ul className="rounded-xl border border-border/60 bg-muted/30 px-4 divide-y-0">
         {category.shortcuts.map((entry) => (
-          <ShortcutRow key={entry.label} entry={entry} />
+          <ShortcutRow key={entry.id} entry={entry} />
         ))}
       </ul>
     </section>
@@ -193,6 +227,7 @@ interface OnboardingTooltipProps {
 }
 
 function OnboardingTooltip({ visible, onDismiss }: OnboardingTooltipProps) {
+  const t = useTranslations('calc.shortcuts');
   const prefersReduced = useReducedMotion();
 
   return (
@@ -201,7 +236,7 @@ function OnboardingTooltip({ visible, onDismiss }: OnboardingTooltipProps) {
         <m.div
           role="status"
           aria-live="polite"
-          aria-label="Tip: press ? to see all keyboard shortcuts"
+          aria-label={t('tipLabel')}
           initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.95 }}
           animate={prefersReduced ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
           exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.95 }}
@@ -224,11 +259,11 @@ function OnboardingTooltip({ visible, onDismiss }: OnboardingTooltipProps) {
           >
             <Keyboard className="size-3.5 text-primary shrink-0" aria-hidden="true" />
             <span>
-              Press{' '}
-              <kbd className="inline-flex items-center px-1.5 h-5 rounded border border-border bg-muted text-xs font-mono font-medium mx-0.5">
-                ?
-              </kbd>{' '}
-              to see all shortcuts
+              <MessageWithKey
+                message={t('tipText', { key: KEY_TOKEN })}
+                keyClassName="inline-flex items-center px-1.5 h-5 rounded border border-border bg-muted text-xs font-mono font-medium mx-0.5"
+                keyLabel="?"
+              />
             </span>
             {/* Tooltip caret */}
             <span
@@ -248,7 +283,7 @@ function OnboardingTooltip({ visible, onDismiss }: OnboardingTooltipProps) {
           <button
             type="button"
             onClick={onDismiss}
-            aria-label="Dismiss shortcuts tip"
+            aria-label={t('dismissTip')}
             className={cn(
               'absolute -top-2 -right-2',
               'pointer-events-auto',
@@ -281,6 +316,7 @@ export interface ShortcutsModalProps {
 }
 
 export function ShortcutsModal({ registerGlobalHotkey = true }: ShortcutsModalProps) {
+  const t = useTranslations('calc.shortcuts');
   const [isOpen, setIsOpen] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const prefersReduced = useReducedMotion();
@@ -383,7 +419,7 @@ export function ShortcutsModal({ registerGlobalHotkey = true }: ShortcutsModalPr
           <m.button
             type="button"
             onClick={openModal}
-            aria-label="Open keyboard shortcuts (press ? or Shift+/)"
+            aria-label={t('openLabel')}
             aria-haspopup="dialog"
             aria-expanded={isOpen}
             {...(!prefersReduced ? { whileHover: { scale: 1.08, y: -2 } } : {})}
@@ -440,17 +476,17 @@ export function ShortcutsModal({ registerGlobalHotkey = true }: ShortcutsModalPr
               </div>
               <div>
                 <DialogTitle className="text-base font-semibold text-foreground">
-                  Keyboard Shortcuts
+                  {t('title')}
                 </DialogTitle>
                 <DialogDescription
                   id="shortcuts-dialog-desc"
                   className="text-xs text-muted-foreground mt-0.5"
                 >
-                  All available shortcuts in NextCalc Pro. Press{' '}
-                  <kbd className="inline-flex items-center px-1 h-4 rounded border border-border bg-muted text-[10px] font-mono font-medium mx-0.5">
-                    Esc
-                  </kbd>{' '}
-                  to close.
+                  <MessageWithKey
+                    message={t('description', { key: KEY_TOKEN })}
+                    keyClassName="inline-flex items-center px-1 h-4 rounded border border-border bg-muted text-[10px] font-mono font-medium mx-0.5"
+                    keyLabel="Esc"
+                  />
                 </DialogDescription>
               </div>
             </div>
@@ -465,7 +501,7 @@ export function ShortcutsModal({ registerGlobalHotkey = true }: ShortcutsModalPr
 
               {/* Footer hint */}
               <p className="mt-4 text-xs text-center text-muted-foreground/70">
-                Open this dialog at any time by pressing <Kbd>?</Kbd>
+                <MessageWithKey message={t('footer', { key: KEY_TOKEN })} keyLabel="?" />
               </p>
             </div>
           </ScrollArea>

@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { THEME_COLOR } from '@/lib/theme';
+import { THEME_COLOR } from '@/lib/theme-constants';
+import { APP_URL } from './[locale]/seo';
 
 const cookieValue = vi.hoisted(() => ({ theme: undefined as string | undefined }));
 const cspValue = vi.hoisted(() => ({ csp: "script-src 'self' 'nonce-abc'" }));
@@ -22,7 +23,7 @@ vi.mock('next-intl/server', () => ({ getLocale: async () => 'en' }));
 vi.mock('@vercel/analytics/next', () => ({ Analytics: () => null }));
 vi.mock('@vercel/speed-insights/next', () => ({ SpeedInsights: () => null }));
 
-import RootLayout, { generateViewport } from './layout';
+import RootLayout, { generateViewport, metadata } from './layout';
 
 describe('generateViewport', () => {
   beforeEach(() => {
@@ -61,5 +62,41 @@ describe('root layout inline scripts', () => {
   it('stamps the CSP nonce on both inline scripts', async () => {
     const html = renderToStaticMarkup(await RootLayout({ children: null }));
     expect(html.match(/<script nonce="abc"/g)).toHaveLength(2);
+  });
+});
+
+describe('root layout theme', () => {
+  beforeEach(() => {
+    cookieValue.theme = undefined;
+  });
+
+  it.each(['light', 'dark'] as const)(
+    'paints the %s cookie on <html> with its color-scheme',
+    async (t) => {
+      cookieValue.theme = t;
+      const html = renderToStaticMarkup(await RootLayout({ children: null }));
+      expect(html).toMatch(new RegExp(`<html[^>]*data-theme="${t}"`));
+      expect(html).toMatch(new RegExp(`<html[^>]*style="color-scheme:${t}"`));
+    },
+  );
+
+  it('leaves a system preference to the inline script', async () => {
+    cookieValue.theme = 'system';
+    const html = renderToStaticMarkup(await RootLayout({ children: null }));
+    expect(html).not.toMatch(/<html[^>]*data-theme=/);
+    // The init script reads the cookie and nothing else; localStorage is not a theme source.
+    expect(html).not.toContain('localStorage');
+  });
+});
+
+describe('root layout metadata', () => {
+  it('takes metadataBase from the single APP_URL', () => {
+    expect(metadata.metadataBase).toBeInstanceOf(URL);
+    expect(new URL(String(metadata.metadataBase)).origin).toBe(new URL(APP_URL).origin);
+  });
+
+  it('leaves the manifest link to app/manifest.ts', () => {
+    expect(metadata.manifest).toBeUndefined();
+    expect(readFileSync(join(__dirname, 'layout.tsx'), 'utf8')).not.toContain('/manifest.json');
   });
 });

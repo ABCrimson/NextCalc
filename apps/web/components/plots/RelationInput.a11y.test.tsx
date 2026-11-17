@@ -7,8 +7,28 @@
 
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type RelationDefinition, RelationInput } from './RelationInput';
+
+function Harness({
+  initial,
+  spy = vi.fn(),
+}: {
+  initial: RelationDefinition[];
+  spy?: (relations: RelationDefinition[]) => void;
+}) {
+  const [relations, setRelations] = useState(initial);
+  return (
+    <RelationInput
+      relations={relations}
+      onChange={(next) => {
+        spy(next);
+        setRelations(next);
+      }}
+    />
+  );
+}
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -19,7 +39,7 @@ describe('RelationInput ids and error linkage', () => {
     vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(<RelationInput relations={[]} onChange={onChange} />);
+    render(<Harness initial={[]} spy={onChange} />);
 
     const add = screen.getByRole('button', { name: /relation.addButton/ });
     await user.click(add);
@@ -33,9 +53,8 @@ describe('RelationInput ids and error linkage', () => {
   it('links the inline error to the expression input', async () => {
     const user = userEvent.setup();
     render(
-      <RelationInput
-        relations={[{ id: 'r1', expression: '', label: 'R1', color: '#06b6d4', isValid: false }]}
-        onChange={vi.fn()}
+      <Harness
+        initial={[{ id: 'r1', expression: '', label: 'R1', color: '#06b6d4', isValid: false }]}
       />,
     );
 

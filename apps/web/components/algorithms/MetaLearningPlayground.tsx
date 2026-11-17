@@ -1203,13 +1203,16 @@ export function MetaLearningPlayground({
             <CardContent className="space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="inner-steps">Inner Steps</Label>
+                  <Label id="inner-steps-label" htmlFor="inner-steps">
+                    Inner Steps
+                  </Label>
                   <span className="text-sm font-mono text-muted-foreground">
                     {mamlState.innerSteps}
                   </span>
                 </div>
                 <Slider
                   id="inner-steps"
+                  aria-labelledby="inner-steps-label"
                   min={1}
                   max={20}
                   step={1}
@@ -1223,13 +1226,16 @@ export function MetaLearningPlayground({
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="outer-steps">Outer Steps</Label>
+                  <Label id="outer-steps-label" htmlFor="outer-steps">
+                    Outer Steps
+                  </Label>
                   <span className="text-sm font-mono text-muted-foreground">
                     {mamlState.outerSteps}
                   </span>
                 </div>
                 <Slider
                   id="outer-steps"
+                  aria-labelledby="outer-steps-label"
                   min={5}
                   max={50}
                   step={5}
@@ -1243,13 +1249,16 @@ export function MetaLearningPlayground({
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="inner-lr">Inner Learning Rate</Label>
+                  <Label id="inner-lr-label" htmlFor="inner-lr">
+                    Inner Learning Rate
+                  </Label>
                   <span className="text-sm font-mono text-muted-foreground">
                     {mamlState.innerLearningRate.toFixed(3)}
                   </span>
                 </div>
                 <Slider
                   id="inner-lr"
+                  aria-labelledby="inner-lr-label"
                   min={0.001}
                   max={0.1}
                   step={0.001}
@@ -1263,13 +1272,16 @@ export function MetaLearningPlayground({
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="outer-lr">Outer Learning Rate</Label>
+                  <Label id="outer-lr-label" htmlFor="outer-lr">
+                    Outer Learning Rate
+                  </Label>
                   <span className="text-sm font-mono text-muted-foreground">
                     {mamlState.outerLearningRate.toFixed(3)}
                   </span>
                 </div>
                 <Slider
                   id="outer-lr"
+                  aria-labelledby="outer-lr-label"
                   min={0.001}
                   max={0.1}
                   step={0.001}

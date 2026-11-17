@@ -142,7 +142,7 @@ export function WorksheetsPageClient({ initialWorksheets, user }: WorksheetsPage
   const relativeTime = (date: string) => format.relativeTime(new Date(date));
 
   return (
-    <main className="min-h-screen px-4 py-8 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+    <div className="min-h-screen px-4 py-8 sm:px-6 lg:px-8 max-w-7xl mx-auto">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
         <div>
@@ -421,6 +421,6 @@ export function WorksheetsPageClient({ initialWorksheets, user }: WorksheetsPage
           </AlertDialog.Content>
         </AlertDialog.Portal>
       </AlertDialog.Root>
-    </main>
+    </div>
   );
 }

@@ -1013,11 +1013,22 @@ export const DEFINITIONS: ReadonlyArray<Definition> = [
 // QUERY FUNCTIONS
 // ============================================================================
 
+/** Definitions keyed by id, built once at module load. */
+const DEFINITIONS_BY_ID: ReadonlyMap<string, Definition> = new Map(
+  DEFINITIONS.map((def) => [def.id, def]),
+);
+
+/** Definitions grouped by topic, in {@link DEFINITIONS} order, built once at module load. */
+const DEFINITIONS_BY_TOPIC: ReadonlyMap<MathTopic, ReadonlyArray<Definition>> = Map.groupBy(
+  DEFINITIONS,
+  (def) => def.topic,
+);
+
 /**
  * Get definition by ID
  */
 export function getDefinition(id: string): Definition | undefined {
-  return DEFINITIONS.find((def) => def.id === id);
+  return DEFINITIONS_BY_ID.get(id);
 }
 
 /**
@@ -1037,7 +1048,7 @@ export function searchDefinitions(query: string): ReadonlyArray<Definition> {
  * Get definitions by topic
  */
 export function getDefinitionsByTopic(topic: MathTopic): ReadonlyArray<Definition> {
-  return DEFINITIONS.filter((def) => def.topic === topic);
+  return DEFINITIONS_BY_TOPIC.get(topic) ?? [];
 }
 
 /**

@@ -18,10 +18,13 @@
  * Complex number for quantum amplitudes
  */
 export class Complex {
-  constructor(
-    public readonly real: number,
-    public readonly imag: number,
-  ) {}
+  readonly real: number;
+  readonly imag: number;
+
+  constructor(real: number, imag: number) {
+    this.real = real;
+    this.imag = imag;
+  }
 
   /** Add complex numbers */
   add(other: Complex): Complex {
@@ -61,11 +64,15 @@ export class Complex {
 
 /**
  * Quantum state vector
- * Represents superposition of basis states
+ * Represents superposition of basis states.
+ *
+ * The amplitudes live in one interleaved Float64Array of length 2N
+ * (re₀, im₀, re₁, im₁, …), and every gate updates it in place; Complex objects
+ * are created only by the accessor getAmplitude.
  */
 export class QuantumState {
-  /** Amplitudes for each basis state */
-  private amplitudes: Complex[];
+  /** Interleaved amplitudes: real part at 2i, imaginary part at 2i + 1 */
+  private readonly amplitudes: Float64Array;
 
   /** Number of qubits */
   public readonly numQubits: number;
@@ -76,40 +83,59 @@ export class QuantumState {
   constructor(numQubits: number) {
     this.numQubits = numQubits;
     this.numStates = 2 ** numQubits;
-    this.amplitudes = new Array(this.numStates).fill(null).map(() => new Complex(0, 0));
+    this.amplitudes = new Float64Array(2 * this.numStates);
+  }
+
+  /** Throws RangeError unless state is an integer basis-state index */
+  private checkState(state: number): void {
+    if (!Number.isInteger(state) || state < 0 || state >= this.numStates) {
+      throw new RangeError(`Basis state ${state} out of range [0, ${this.numStates - 1}]`);
+    }
   }
 
   /** Get amplitude for basis state */
   getAmplitude(state: number): Complex {
-    return this.amplitudes[state]!;
+    this.checkState(state);
+    return new Complex(this.amplitudes[2 * state] ?? 0, this.amplitudes[2 * state + 1] ?? 0);
   }
 
   /** Set amplitude for basis state */
   setAmplitude(state: number, amplitude: Complex): void {
-    this.amplitudes[state] = amplitude;
+    this.checkState(state);
+    this.amplitudes[2 * state] = amplitude.real;
+    this.amplitudes[2 * state + 1] = amplitude.imag;
   }
 
   /** Initialize to uniform superposition (Hadamard on all qubits) */
   uniformSuperposition(): void {
     const amplitude = 1 / Math.sqrt(this.numStates);
-    for (let i = 0; i < this.numStates; i++) {
-      this.amplitudes[i] = new Complex(amplitude, 0);
+    const amps = this.amplitudes;
+    for (let i = 0; i < amps.length; i += 2) {
+      amps[i] = amplitude;
+      amps[i + 1] = 0;
     }
   }
 
   /** Get probability of measuring each state */
   getProbabilities(): ReadonlyArray<number> {
-    return this.amplitudes.map((amp) => amp.magnitudeSquared());
+    const amps = this.amplitudes;
+    return Array.from({ length: this.numStates }, (_, i) => {
+      const re = amps[2 * i] ?? 0;
+      const im = amps[2 * i + 1] ?? 0;
+      return re * re + im * im;
+    });
   }
 
-  /** Measure state (collapses to basis state) */
+  /** Measure state (samples a basis state with probability |amplitude|²; the vector is unchanged) */
   measure(): number {
-    const probabilities = this.getProbabilities();
+    const amps = this.amplitudes;
     const random = Math.random();
 
     let cumulative = 0;
     for (let i = 0; i < this.numStates; i++) {
-      cumulative += probabilities[i]!;
+      const re = amps[2 * i] ?? 0;
+      const im = amps[2 * i + 1] ?? 0;
+      cumulative += re * re + im * im;
       if (random < cumulative) {
         return i;
       }
@@ -120,28 +146,28 @@ export class QuantumState {
 
   /** Apply oracle (flip phase of target state) */
   applyOracle(targetState: number): void {
-    const currentAmp = this.amplitudes[targetState]!;
-    this.amplitudes[targetState] = currentAmp.scale(-1);
+    this.checkState(targetState);
+    const amps = this.amplitudes;
+    amps[2 * targetState] = -(amps[2 * targetState] ?? 0);
+    amps[2 * targetState + 1] = -(amps[2 * targetState + 1] ?? 0);
   }
 
   /** Apply diffusion operator (inversion about average) */
   applyDiffusion(): void {
-    // Compute average amplitude
+    const amps = this.amplitudes;
     let sumReal = 0;
     let sumImag = 0;
-
-    for (const amp of this.amplitudes) {
-      sumReal += amp.real;
-      sumImag += amp.imag;
+    for (let i = 0; i < amps.length; i += 2) {
+      sumReal += amps[i] ?? 0;
+      sumImag += amps[i + 1] ?? 0;
     }
 
-    const avgReal = sumReal / this.numStates;
-    const avgImag = sumImag / this.numStates;
-
-    // Inversion about average: amplitude_new = 2×average - amplitude_old
-    for (let i = 0; i < this.numStates; i++) {
-      const oldAmp = this.amplitudes[i]!;
-      this.amplitudes[i] = new Complex(2 * avgReal - oldAmp.real, 2 * avgImag - oldAmp.imag);
+    // Inversion about average: amplitude_new = 2×average − amplitude_old
+    const twoAvgReal = (2 * sumReal) / this.numStates;
+    const twoAvgImag = (2 * sumImag) / this.numStates;
+    for (let i = 0; i < amps.length; i += 2) {
+      amps[i] = twoAvgReal - (amps[i] ?? 0);
+      amps[i + 1] = twoAvgImag - (amps[i + 1] ?? 0);
     }
   }
 
@@ -149,9 +175,10 @@ export class QuantumState {
   toString(): string {
     let result = 'Quantum State:\n';
     for (let i = 0; i < this.numStates; i++) {
-      const prob = this.amplitudes[i]!.magnitudeSquared();
+      const amp = this.getAmplitude(i);
+      const prob = amp.magnitudeSquared();
       if (prob > 0.001) {
-        result += `|${i.toString(2).padStart(this.numQubits, '0')}⟩: ${this.amplitudes[i]!.toString()} (prob: ${prob.toFixed(4)})\n`;
+        result += `|${i.toString(2).padStart(this.numQubits, '0')}⟩: ${amp.toString()} (prob: ${prob.toFixed(4)})\n`;
       }
     }
     return result;
@@ -305,39 +332,6 @@ export function groverExperiment(
     averageIterations: totalIterations / trials,
     results,
   };
-}
-
-/**
- * Demonstrate quantum speedup comparison
- */
-export function demonstrateGroverSpeedup(): void {
-  console.log('\n=== Quantum Speedup Demonstration ===\n');
-
-  const testCases = [
-    { qubits: 3, states: 8 },
-    { qubits: 4, states: 16 },
-    { qubits: 5, states: 32 },
-    { qubits: 6, states: 64 },
-    { qubits: 8, states: 256 },
-    { qubits: 10, states: 1024 },
-  ];
-
-  console.log('| Qubits | States | Classical Avg | Quantum | Speedup |');
-  console.log('|--------|--------|---------------|---------|---------|');
-
-  for (const { qubits, states } of testCases) {
-    const classicalQueries = states / 2;
-    const quantumQueries = groverIterations(1, states);
-    const speedup = classicalQueries / quantumQueries;
-
-    console.log(
-      `| ${qubits.toString().padStart(6)} | ${states.toString().padStart(6)} | ` +
-        `${classicalQueries.toString().padStart(13)} | ${quantumQueries.toString().padStart(7)} | ` +
-        `${speedup.toFixed(2)}x    |`,
-    );
-  }
-
-  console.log('\nNote: Speedup increases as search space grows!');
 }
 
 /**

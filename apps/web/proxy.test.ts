@@ -1,3 +1,4 @@
+import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { type NextRequest, NextRequest as NextRequestCtor, NextResponse } from 'next/server';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -31,7 +32,8 @@ vi.mock('next-intl/middleware', () => ({
     },
 }));
 
-const { default: proxy } = (await import('./proxy')) as unknown as { default: Handler };
+const proxyModule = await import('./proxy');
+const proxy = proxyModule.default as unknown as Handler;
 
 function request(path: string, loggedIn = false): AuthedRequest {
   const req = new NextRequestCtor(`https://nextcalc.test${path}`, {
@@ -146,5 +148,18 @@ describe('proxy auth redirects', () => {
   it('lets a signed-in user reach other auth pages such as the error page', async () => {
     const res = await proxy(request('/en/auth/error', true));
     expect(res.headers.get('location')).toBeNull();
+  });
+});
+
+describe('proxy matcher', () => {
+  const { config } = proxyModule;
+  const matches = (url: string) => unstable_doesMiddlewareMatch({ config, url });
+
+  it('leaves the generated web app manifest to Next.js', () => {
+    expect(matches('/manifest.webmanifest')).toBe(false);
+  });
+
+  it('still runs on localized pages', () => {
+    expect(matches('/en/settings')).toBe(true);
   });
 });

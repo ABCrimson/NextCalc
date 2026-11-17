@@ -1,13 +1,19 @@
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import { localeFromParams } from '@/app/[locale]/locale-params';
 import { UnitConverter } from '@/components/calculator/unit-converter';
 import { UnitsBackground, UnitsCategories } from './units-client';
 
-export const metadata: Metadata = {
-  title: 'Unit Converter | NextCalc Pro',
-  description:
-    'Convert between 80+ units across 12 categories: length, mass, temperature, volume, area, speed, time, data, pressure, energy, force, and angle.',
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await localeFromParams(params);
+  const t = await getTranslations({ locale, namespace: 'units' });
+  // Bare title: the root layout's title template appends the site name.
+  return { title: t('title'), description: t('description') };
+}
 
 interface CategoryCard {
   icon: string;
@@ -21,11 +27,11 @@ interface CategoryCard {
   countClasses: string;
 }
 
-const CATEGORY_CARDS: CategoryCard[] = [
+/** Static card data; the label and description come from the `units.category` catalogue. */
+const CATEGORY_CARDS = [
   {
     icon: '📏',
-    label: 'Length',
-    description: 'Linear distance from nanometers to miles',
+    key: 'length',
     unitCount: 11,
     exampleUnits: 'nm, μm, mm, cm, m, km, in, ft, yd, mi, nmi',
     colorClasses:
@@ -36,8 +42,7 @@ const CATEGORY_CARDS: CategoryCard[] = [
   },
   {
     icon: '⚖️',
-    label: 'Mass',
-    description: 'Weight and mass from milligrams to tons',
+    key: 'mass',
     unitCount: 8,
     exampleUnits: 'mg, g, kg, t, oz, lb, st, ton',
     colorClasses:
@@ -48,8 +53,7 @@ const CATEGORY_CARDS: CategoryCard[] = [
   },
   {
     icon: '🌡️',
-    label: 'Temperature',
-    description: 'Temperature scales including Rankine',
+    key: 'temperature',
     unitCount: 4,
     exampleUnits: '°C, °F, K, °R',
     colorClasses:
@@ -60,8 +64,7 @@ const CATEGORY_CARDS: CategoryCard[] = [
   },
   {
     icon: '🧴',
-    label: 'Volume',
-    description: 'Liquid and solid volumes',
+    key: 'volume',
     unitCount: 9,
     exampleUnits: 'mL, L, m³, fl oz, cup, pt, qt, gal, Imp gal',
     colorClasses:
@@ -72,8 +75,7 @@ const CATEGORY_CARDS: CategoryCard[] = [
   },
   {
     icon: '⬜',
-    label: 'Area',
-    description: 'Surface area from mm² to square miles',
+    key: 'area',
     unitCount: 10,
     exampleUnits: 'mm², cm², m², km², in², ft², yd², mi², ac, ha',
     colorClasses:
@@ -84,8 +86,7 @@ const CATEGORY_CARDS: CategoryCard[] = [
   },
   {
     icon: '🚀',
-    label: 'Speed',
-    description: 'Velocity from m/s to Mach',
+    key: 'speed',
     unitCount: 6,
     exampleUnits: 'm/s, km/h, mph, kn, ft/s, Mach',
     colorClasses:
@@ -96,8 +97,7 @@ const CATEGORY_CARDS: CategoryCard[] = [
   },
   {
     icon: '⏱️',
-    label: 'Time',
-    description: 'Duration from milliseconds to years',
+    key: 'time',
     unitCount: 8,
     exampleUnits: 'ms, s, min, h, d, wk, mo, yr',
     colorClasses:
@@ -108,8 +108,7 @@ const CATEGORY_CARDS: CategoryCard[] = [
   },
   {
     icon: '💾',
-    label: 'Data',
-    description: 'Digital storage: SI and IEC (binary) prefixes',
+    key: 'data',
     unitCount: 10,
     exampleUnits: 'b, B, KB, MB, GB, TB, PB, KiB, MiB, GiB',
     colorClasses:
@@ -120,8 +119,7 @@ const CATEGORY_CARDS: CategoryCard[] = [
   },
   {
     icon: '🔵',
-    label: 'Pressure',
-    description: 'Fluid and atmospheric pressure',
+    key: 'pressure',
     unitCount: 8,
     exampleUnits: 'Pa, kPa, MPa, bar, mbar, atm, psi, mmHg',
     colorClasses:
@@ -132,8 +130,7 @@ const CATEGORY_CARDS: CategoryCard[] = [
   },
   {
     icon: '⚡',
-    label: 'Energy',
-    description: 'Work, heat, and electrical energy',
+    key: 'energy',
     unitCount: 9,
     exampleUnits: 'J, kJ, cal, kcal, Wh, kWh, eV, BTU, ft·lbf',
     colorClasses:
@@ -144,8 +141,7 @@ const CATEGORY_CARDS: CategoryCard[] = [
   },
   {
     icon: '💪',
-    label: 'Force',
-    description: 'Mechanical force in SI and imperial',
+    key: 'force',
     unitCount: 6,
     exampleUnits: 'N, kN, dyn, lbf, kgf, ozf',
     colorClasses:
@@ -156,8 +152,7 @@ const CATEGORY_CARDS: CategoryCard[] = [
   },
   {
     icon: '📐',
-    label: 'Angle',
-    description: 'Angular measurement in all common systems',
+    key: 'angle',
     unitCount: 6,
     exampleUnits: '°, rad, grad, arcmin, arcsec, rev',
     colorClasses:
@@ -166,45 +161,35 @@ const CATEGORY_CARDS: CategoryCard[] = [
     textClasses: 'text-teal-200/80',
     countClasses: 'text-teal-300/60',
   },
-];
+] as const satisfies readonly (Omit<CategoryCard, 'label' | 'description'> & { key: string })[];
 
+/** One worked conversion per row: its category label and text come from `units.*`. */
 const EXAMPLE_CONVERSIONS = [
-  {
-    accent: 'text-blue-400',
-    category: 'Length',
-    text: '1 kilometer = 0.621 371 miles = 3 280.84 feet',
-  },
-  { accent: 'text-blue-400', category: 'Length', text: '1 inch = 2.54 cm (exact)' },
-  { accent: 'text-emerald-400', category: 'Mass', text: '1 kilogram = 2.204 62 pounds' },
-  { accent: 'text-emerald-400', category: 'Mass', text: '1 stone = 14 pounds = 6.350 29 kg' },
-  { accent: 'text-rose-400', category: 'Temperature', text: '0 °C = 32 °F = 273.15 K' },
-  { accent: 'text-cyan-400', category: 'Volume', text: '1 US gallon = 3.785 41 liters' },
-  { accent: 'text-amber-400', category: 'Area', text: '1 hectare = 10 000 m² = 2.471 acres' },
-  { accent: 'text-orange-400', category: 'Speed', text: '1 knot = 1.852 km/h = 1 nautical mile/h' },
-  {
-    accent: 'text-purple-400',
-    category: 'Time',
-    text: '1 year ≈ 365.2425 days = 31 556 952 seconds',
-  },
-  {
-    accent: 'text-indigo-400',
-    category: 'Data',
-    text: '1 GiB = 1 073 741 824 bytes ≠ 1 GB (1 000 000 000 bytes)',
-  },
-  {
-    accent: 'text-sky-400',
-    category: 'Pressure',
-    text: '1 atm = 101 325 Pa = 14.696 psi = 760 mmHg',
-  },
-  { accent: 'text-yellow-400', category: 'Energy', text: '1 kcal = 4 184 J (food "Calorie")' },
-  { accent: 'text-red-400', category: 'Force', text: '1 lbf = 4.448 22 N' },
-  { accent: 'text-teal-400', category: 'Angle', text: '1 radian = 180/π ≈ 57.296°' },
-];
+  { accent: 'text-blue-400', category: 'length', id: 'kmMiles' },
+  { accent: 'text-blue-400', category: 'length', id: 'inchCm' },
+  { accent: 'text-emerald-400', category: 'mass', id: 'kgPounds' },
+  { accent: 'text-emerald-400', category: 'mass', id: 'stonePounds' },
+  { accent: 'text-rose-400', category: 'temperature', id: 'celsius' },
+  { accent: 'text-cyan-400', category: 'volume', id: 'gallonLiters' },
+  { accent: 'text-amber-400', category: 'area', id: 'hectare' },
+  { accent: 'text-orange-400', category: 'speed', id: 'knot' },
+  { accent: 'text-purple-400', category: 'time', id: 'year' },
+  { accent: 'text-indigo-400', category: 'data', id: 'gib' },
+  { accent: 'text-sky-400', category: 'pressure', id: 'atm' },
+  { accent: 'text-yellow-400', category: 'energy', id: 'kcal' },
+  { accent: 'text-red-400', category: 'force', id: 'lbf' },
+  { accent: 'text-teal-400', category: 'angle', id: 'radian' },
+] as const;
 
 export default async function UnitsPage() {
   const t = await getTranslations('units');
+  const categoryCards: CategoryCard[] = CATEGORY_CARDS.map(({ key, ...card }) => ({
+    ...card,
+    label: t(`category.${key}`),
+    description: t(`category.${key}Description`),
+  }));
   return (
-    <main className="relative min-h-screen">
+    <div className="relative min-h-screen">
       {/* Animated gradient background with floating orbs and noise texture */}
       <UnitsBackground />
 
@@ -282,7 +267,7 @@ export default async function UnitsPage() {
           </h2>
 
           {/* Staggered animated grid — client component */}
-          <UnitsCategories categoryCards={CATEGORY_CARDS} />
+          <UnitsCategories categoryCards={categoryCards} />
         </section>
 
         {/* Example conversions */}
@@ -300,14 +285,14 @@ export default async function UnitsPage() {
             {t('exampleConversions')}
           </h2>
           <div className="grid gap-2 sm:grid-cols-2">
-            {EXAMPLE_CONVERSIONS.map(({ accent, category, text }) => (
+            {EXAMPLE_CONVERSIONS.map(({ accent, category, id }) => (
               <div
-                key={text}
+                key={id}
                 className="p-3 rounded-xl backdrop-blur-md bg-card/50 border border-border shadow-sm hover:border-border/80 transition-colors duration-200"
               >
                 <p className="font-mono text-sm text-foreground/80">
-                  <span className={`font-semibold ${accent}`}>{category}: </span>
-                  {text}
+                  <span className={`font-semibold ${accent}`}>{t(`category.${category}`)}: </span>
+                  {t(`examples.${id}`)}
                 </p>
               </div>
             ))}
@@ -372,6 +357,6 @@ export default async function UnitsPage() {
           </div>
         </section>
       </div>
-    </main>
+    </div>
   );
 }

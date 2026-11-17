@@ -15,6 +15,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { type Messages, useTranslations } from 'next-intl';
 import type { ComponentType } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MathRenderer } from '@/components/ui/math-renderer';
@@ -37,21 +38,20 @@ type FormulaCategory =
   | 'physics'
   | 'geometry';
 
-/** A single formula entry in the library */
+/**
+ * A single formula entry in the library. The visible name and description live
+ * in the message catalogue under `formulas.items.<id>.{name,description}`.
+ */
 interface FormulaEntry {
-  /** Stable unique ID (used as React key and clipboard anchor) */
-  id: string;
-  /** Human-readable name */
-  name: string;
-  /** Brief description explaining when / why the formula is used */
-  description: string;
+  /** Stable unique ID (React key, clipboard anchor and message key under formulas.items) */
+  id: keyof Messages['formulas']['items'];
   /** LaTeX string for KaTeX rendering */
   latex: string;
   /** Plain-text expression for clipboard copy */
   expression: string;
   /** Category this formula belongs to */
   category: FormulaCategory;
-  /** Optional tags for richer search matching */
+  /** Optional English search aliases, matched in addition to the translated name, description and category */
   tags?: string[];
 }
 
@@ -63,9 +63,6 @@ const FORMULAS: FormulaEntry[] = [
   // --- Algebra ---------------------------------------------------------------
   {
     id: 'quadratic-formula',
-    name: 'Quadratic Formula',
-    description:
-      'Solves any quadratic equation ax² + bx + c = 0 for its roots in terms of the coefficients.',
     latex: 'x = \\dfrac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}',
     expression: 'x = (-b ± sqrt(b² - 4ac)) / (2a)',
     category: 'algebra',
@@ -73,9 +70,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'binomial-theorem',
-    name: 'Binomial Theorem',
-    description:
-      'Expands the power of a binomial sum (x + y)ⁿ as a polynomial using binomial coefficients.',
     latex: '(x+y)^n = \\sum_{k=0}^{n} \\binom{n}{k} x^{n-k} y^k',
     expression: '(x + y)^n = Σ C(n,k) x^(n-k) y^k',
     category: 'algebra',
@@ -83,8 +77,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'geometric-series',
-    name: 'Geometric Series Sum',
-    description: 'Sum of a finite geometric series with first term a, common ratio r, and n terms.',
     latex: 'S_n = a \\cdot \\dfrac{1 - r^n}{1 - r}, \\quad r \\neq 1',
     expression: 'S_n = a(1 - r^n) / (1 - r)',
     category: 'algebra',
@@ -92,9 +84,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'arithmetic-series',
-    name: 'Arithmetic Series Sum',
-    description:
-      'Sum of the first n terms of an arithmetic sequence with first term a₁ and last term aₙ.',
     latex: 'S_n = \\dfrac{n}{2}(a_1 + a_n)',
     expression: 'S_n = n(a₁ + aₙ) / 2',
     category: 'algebra',
@@ -102,9 +91,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'difference-of-squares',
-    name: 'Difference of Squares',
-    description:
-      'Factorisation identity: the product of a sum and a difference equals the difference of their squares.',
     latex: 'a^2 - b^2 = (a+b)(a-b)',
     expression: 'a² - b² = (a+b)(a-b)',
     category: 'algebra',
@@ -112,9 +98,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'logarithm-change-base',
-    name: 'Change-of-Base Formula',
-    description:
-      'Converts a logarithm in base b to a quotient of logarithms in any convenient base c.',
     latex: '\\log_b a = \\dfrac{\\log_c a}{\\log_c b}',
     expression: 'log_b(a) = log(a) / log(b)',
     category: 'algebra',
@@ -122,8 +105,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'exponent-product',
-    name: 'Exponent Product Rule',
-    description: 'When multiplying powers with the same base, add the exponents.',
     latex: 'a^m \\cdot a^n = a^{m+n}',
     expression: 'a^m · a^n = a^(m+n)',
     category: 'algebra',
@@ -131,8 +112,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'perfect-square-trinomial',
-    name: 'Perfect Square Trinomial',
-    description: 'The square of a binomial always produces a perfect square trinomial.',
     latex: '(a \\pm b)^2 = a^2 \\pm 2ab + b^2',
     expression: '(a ± b)² = a² ± 2ab + b²',
     category: 'algebra',
@@ -140,8 +119,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'sum-of-cubes',
-    name: 'Sum / Difference of Cubes',
-    description: 'Factorisation identities for the sum or difference of two perfect cubes.',
     latex: 'a^3 \\pm b^3 = (a \\pm b)(a^2 \\mp ab + b^2)',
     expression: 'a³ ± b³ = (a ± b)(a² ∓ ab + b²)',
     category: 'algebra',
@@ -149,8 +126,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'infinite-geometric-series',
-    name: 'Infinite Geometric Series',
-    description: 'Sum of an infinite geometric series converges when |r| < 1.',
     latex: 'S = \\dfrac{a}{1 - r}, \\quad |r| < 1',
     expression: 'S = a / (1 - r), |r| < 1',
     category: 'algebra',
@@ -160,8 +135,6 @@ const FORMULAS: FormulaEntry[] = [
   // --- Trigonometry ----------------------------------------------------------
   {
     id: 'pythagorean-identity',
-    name: 'Pythagorean Identity',
-    description: 'Fundamental identity relating the squares of sine and cosine for any angle.',
     latex: '\\sin^2\\theta + \\cos^2\\theta = 1',
     expression: 'sin²θ + cos²θ = 1',
     category: 'trigonometry',
@@ -169,8 +142,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'double-angle-sin',
-    name: 'Double Angle — sine',
-    description: 'Expresses sin(2θ) in terms of sin θ and cos θ using the angle addition formula.',
     latex: '\\sin 2\\theta = 2\\sin\\theta\\cos\\theta',
     expression: 'sin(2θ) = 2 sin(θ) cos(θ)',
     category: 'trigonometry',
@@ -178,9 +149,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'double-angle-cos',
-    name: 'Double Angle — cosine',
-    description:
-      'Three equivalent forms for cos(2θ), each useful in different simplification contexts.',
     latex: '\\cos 2\\theta = \\cos^2\\theta - \\sin^2\\theta = 1 - 2\\sin^2\\theta',
     expression: 'cos(2θ) = cos²θ - sin²θ = 1 - 2sin²θ',
     category: 'trigonometry',
@@ -188,9 +156,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'law-of-cosines',
-    name: 'Law of Cosines',
-    description:
-      'Generalises the Pythagorean theorem to any triangle, relating sides and the included angle.',
     latex: 'c^2 = a^2 + b^2 - 2ab\\cos C',
     expression: 'c² = a² + b² - 2ab cos(C)',
     category: 'trigonometry',
@@ -198,9 +163,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'law-of-sines',
-    name: 'Law of Sines',
-    description:
-      'States that the ratio of each side to the sine of its opposite angle is constant in any triangle.',
     latex: '\\dfrac{a}{\\sin A} = \\dfrac{b}{\\sin B} = \\dfrac{c}{\\sin C}',
     expression: 'a/sin(A) = b/sin(B) = c/sin(C)',
     category: 'trigonometry',
@@ -208,8 +170,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'angle-addition-sin',
-    name: 'Sine Angle Addition',
-    description: 'Expands sin(α ± β) into products of sines and cosines of the individual angles.',
     latex: '\\sin(\\alpha \\pm \\beta) = \\sin\\alpha\\cos\\beta \\pm \\cos\\alpha\\sin\\beta',
     expression: 'sin(α ± β) = sin(α)cos(β) ± cos(α)sin(β)',
     category: 'trigonometry',
@@ -217,8 +177,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'product-to-sum',
-    name: 'Product-to-Sum Identity',
-    description: 'Converts a product of two trig functions into a sum, useful for integration.',
     latex: '\\sin A \\cos B = \\tfrac{1}{2}[\\sin(A+B)+\\sin(A-B)]',
     expression: 'sin(A)cos(B) = [sin(A+B) + sin(A-B)] / 2',
     category: 'trigonometry',
@@ -226,9 +184,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'euler-formula',
-    name: "Euler's Formula",
-    description:
-      "Links complex exponentials to trigonometric functions. At θ = π gives Euler's identity.",
     latex: 'e^{i\\theta} = \\cos\\theta + i\\sin\\theta',
     expression: 'e^(iθ) = cos(θ) + i·sin(θ)',
     category: 'trigonometry',
@@ -236,9 +191,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'half-angle-sin',
-    name: 'Half-Angle Formulas',
-    description:
-      'Express sin and cos of half an angle in terms of the full angle; sign depends on quadrant.',
     latex:
       '\\sin\\tfrac{\\theta}{2} = \\pm\\sqrt{\\tfrac{1-\\cos\\theta}{2}}, \\quad \\cos\\tfrac{\\theta}{2} = \\pm\\sqrt{\\tfrac{1+\\cos\\theta}{2}}',
     expression: 'sin(θ/2) = ±√((1-cos θ)/2), cos(θ/2) = ±√((1+cos θ)/2)',
@@ -247,9 +199,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'sum-to-product',
-    name: 'Sum-to-Product Identity',
-    description:
-      'Converts a sum of two sines into a product, useful for wave interference problems.',
     latex: '\\sin A + \\sin B = 2\\sin\\!\\tfrac{A+B}{2}\\cos\\!\\tfrac{A-B}{2}',
     expression: 'sin(A) + sin(B) = 2 sin((A+B)/2) cos((A-B)/2)',
     category: 'trigonometry',
@@ -259,8 +208,6 @@ const FORMULAS: FormulaEntry[] = [
   // --- Calculus -------------------------------------------------------------
   {
     id: 'power-rule',
-    name: 'Power Rule',
-    description: 'Differentiates any power function xⁿ by reducing the exponent by one.',
     latex: '\\dfrac{d}{dx}\\,x^n = n x^{n-1}',
     expression: 'd/dx [x^n] = n·x^(n-1)',
     category: 'calculus',
@@ -268,9 +215,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'chain-rule',
-    name: 'Chain Rule',
-    description:
-      'Differentiates composite functions by multiplying the outer and inner derivatives.',
     latex: "\\dfrac{d}{dx}[f(g(x))] = f'(g(x))\\,g'(x)",
     expression: "d/dx [f(g(x))] = f'(g(x)) · g'(x)",
     category: 'calculus',
@@ -278,8 +222,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'product-rule',
-    name: 'Product Rule',
-    description: 'Differentiates the product of two functions without multiplying them out first.',
     latex: "\\dfrac{d}{dx}[u\\,v] = u'v + u\\,v'",
     expression: "d/dx [u·v] = u'·v + u·v'",
     category: 'calculus',
@@ -287,9 +229,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'integration-by-parts',
-    name: 'Integration by Parts',
-    description:
-      'Reduces the integral of a product using the reverse product rule. Choose u and dv wisely (LIATE).',
     latex: '\\int u\\,dv = uv - \\int v\\,du',
     expression: '∫ u dv = u·v - ∫ v du',
     category: 'calculus',
@@ -297,9 +236,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'fundamental-theorem',
-    name: 'Fundamental Theorem of Calculus',
-    description:
-      'Links differentiation and integration: the derivative of the area function returns the integrand.',
     latex: '\\dfrac{d}{dx}\\int_a^x f(t)\\,dt = f(x)',
     expression: 'd/dx ∫_a^x f(t) dt = f(x)',
     category: 'calculus',
@@ -307,8 +243,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'taylor-series',
-    name: 'Taylor Series',
-    description: 'Approximates a smooth function as an infinite polynomial centred at x = a.',
     latex: 'f(x) = \\sum_{n=0}^{\\infty} \\dfrac{f^{(n)}(a)}{n!}(x-a)^n',
     expression: 'f(x) = Σ f^(n)(a)/n! · (x-a)^n',
     category: 'calculus',
@@ -316,9 +250,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'lhopital-rule',
-    name: "L'Hôpital's Rule",
-    description:
-      'Evaluates indeterminate limits of the form 0/0 or ∞/∞ by differentiating numerator and denominator.',
     latex: "\\lim_{x \\to c}\\frac{f(x)}{g(x)} = \\lim_{x \\to c}\\frac{f'(x)}{g'(x)}",
     expression: "lim f(x)/g(x) = lim f'(x)/g'(x)  [0/0 or ∞/∞ forms]",
     category: 'calculus',
@@ -326,9 +257,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'gaussian-integral',
-    name: 'Gaussian Integral',
-    description:
-      'The integral of the bell curve over the entire real line, fundamental in probability and physics.',
     latex: '\\int_{-\\infty}^{\\infty} e^{-x^2}\\,dx = \\sqrt{\\pi}',
     expression: '∫_{-∞}^{∞} e^(-x²) dx = √π',
     category: 'calculus',
@@ -336,8 +264,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'u-substitution',
-    name: 'U-Substitution',
-    description: 'Change of variable technique that reverses the chain rule for integration.',
     latex: "\\int f(g(x))\\,g'(x)\\,dx = \\int f(u)\\,du,\\quad u = g(x)",
     expression: "∫ f(g(x)) g'(x) dx = ∫ f(u) du",
     category: 'calculus',
@@ -345,9 +271,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'epsilon-delta',
-    name: 'Epsilon-Delta Limit Definition',
-    description:
-      'Formal definition of a limit: for every ε > 0 there exists δ > 0 controlling the input neighbourhood.',
     latex:
       '\\lim_{x \\to a} f(x) = L \\iff \\forall\\varepsilon>0\\,\\exists\\delta>0:\\,0<|x-a|<\\delta\\Rightarrow|f(x)-L|<\\varepsilon',
     expression: 'lim f(x) = L iff for all ε>0 ∃δ>0: 0<|x-a|<δ → |f(x)-L|<ε',
@@ -358,9 +281,6 @@ const FORMULAS: FormulaEntry[] = [
   // --- Linear Algebra -------------------------------------------------------
   {
     id: 'matrix-determinant-2x2',
-    name: '2×2 Determinant',
-    description:
-      'Computes the determinant of a 2×2 matrix, representing the signed area of the parallelogram formed by its rows.',
     latex: '\\det\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix} = ad - bc',
     expression: 'det([[a,b],[c,d]]) = ad - bc',
     category: 'linear-algebra',
@@ -368,8 +288,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'matrix-inverse-2x2',
-    name: '2×2 Matrix Inverse',
-    description: 'Gives the inverse of an invertible 2×2 matrix A. Exists only when det(A) ≠ 0.',
     latex: 'A^{-1} = \\dfrac{1}{ad-bc}\\begin{pmatrix}d&-b\\\\-c&a\\end{pmatrix}',
     expression: 'A^(-1) = 1/(ad-bc) · [[d,-b],[-c,a]]',
     category: 'linear-algebra',
@@ -377,9 +295,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'eigenvalue-equation',
-    name: 'Eigenvalue Equation',
-    description:
-      'Defines eigenvalues λ and eigenvectors v of a linear transformation A: multiplying A by v merely scales it.',
     latex: 'A\\mathbf{v} = \\lambda\\mathbf{v}',
     expression: 'A·v = λ·v',
     category: 'linear-algebra',
@@ -387,9 +302,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'characteristic-polynomial',
-    name: 'Characteristic Polynomial',
-    description:
-      'Eigenvalues are roots of this polynomial; it is found by setting det(A − λI) = 0.',
     latex: '\\det(A - \\lambda I) = 0',
     expression: 'det(A - λI) = 0',
     category: 'linear-algebra',
@@ -397,9 +309,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'dot-product',
-    name: 'Dot Product',
-    description:
-      'Scalar product of two vectors; equals |a||b|cos θ where θ is the angle between them.',
     latex:
       '\\mathbf{a}\\cdot\\mathbf{b} = \\sum_{i} a_i b_i = |\\mathbf{a}||\\mathbf{b}|\\cos\\theta',
     expression: 'a·b = Σ aᵢbᵢ = |a||b| cos(θ)',
@@ -408,9 +317,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'cross-product',
-    name: 'Cross Product Magnitude',
-    description:
-      'Magnitude of the cross product equals the area of the parallelogram spanned by the two vectors.',
     latex: '|\\mathbf{a}\\times\\mathbf{b}| = |\\mathbf{a}||\\mathbf{b}|\\sin\\theta',
     expression: '|a × b| = |a| |b| sin(θ)',
     category: 'linear-algebra',
@@ -418,8 +324,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'gram-schmidt',
-    name: 'Gram-Schmidt Projection',
-    description: 'Projects vector u onto the span of v, used iteratively to orthogonalise a basis.',
     latex:
       '\\text{proj}_{\\mathbf{v}}\\mathbf{u} = \\dfrac{\\mathbf{u}\\cdot\\mathbf{v}}{\\mathbf{v}\\cdot\\mathbf{v}}\\mathbf{v}',
     expression: 'proj_v(u) = (u·v / v·v) · v',
@@ -428,9 +332,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'matrix-product',
-    name: 'Matrix Multiplication',
-    description:
-      'Element (i,j) of the product AB is the dot product of row i of A with column j of B.',
     latex: '(AB)_{ij} = \\sum_{k} A_{ik} B_{kj}',
     expression: '(AB)_ij = Σ_k A_ik · B_kj',
     category: 'linear-algebra',
@@ -438,9 +339,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'trace',
-    name: 'Trace and Eigenvalue Relation',
-    description:
-      'The trace of a matrix (sum of diagonal entries) equals the sum of its eigenvalues.',
     latex: '\\text{tr}(A) = \\sum_i A_{ii} = \\sum_i \\lambda_i',
     expression: 'tr(A) = Σ A_ii = Σ λᵢ',
     category: 'linear-algebra',
@@ -448,8 +346,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'rank-nullity',
-    name: 'Rank-Nullity Theorem',
-    description: 'The rank plus the nullity of a matrix always equal the number of its columns.',
     latex: '\\text{rank}(A) + \\text{nullity}(A) = n',
     expression: 'rank(A) + nullity(A) = n',
     category: 'linear-algebra',
@@ -459,9 +355,6 @@ const FORMULAS: FormulaEntry[] = [
   // --- Statistics ------------------------------------------------------------
   {
     id: 'mean',
-    name: 'Arithmetic Mean',
-    description:
-      'The average value of a data set: sum all values and divide by the number of observations.',
     latex: '\\bar{x} = \\dfrac{1}{n}\\sum_{i=1}^{n} x_i',
     expression: 'x̄ = (1/n) Σ xᵢ',
     category: 'statistics',
@@ -469,9 +362,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'variance',
-    name: 'Sample Variance',
-    description:
-      'Measures spread of data around the mean. Uses n−1 (Bessel correction) for unbiased estimation.',
     latex: 's^2 = \\dfrac{1}{n-1}\\sum_{i=1}^{n}(x_i - \\bar{x})^2',
     expression: 's² = Σ(xᵢ - x̄)² / (n-1)',
     category: 'statistics',
@@ -479,8 +369,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'standard-deviation',
-    name: 'Standard Deviation',
-    description: 'The square root of variance; expressed in the same units as the data.',
     latex: 's = \\sqrt{\\dfrac{1}{n-1}\\sum_{i=1}^{n}(x_i - \\bar{x})^2}',
     expression: 's = √(Σ(xᵢ - x̄)² / (n-1))',
     category: 'statistics',
@@ -488,9 +376,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'normal-distribution',
-    name: 'Normal Distribution PDF',
-    description:
-      'Probability density function of the Gaussian (bell curve) with mean μ and standard deviation σ.',
     latex:
       'f(x) = \\dfrac{1}{\\sigma\\sqrt{2\\pi}}\\exp\\!\\left(-\\dfrac{(x-\\mu)^2}{2\\sigma^2}\\right)',
     expression: 'f(x) = 1/(σ√(2π)) · exp(-(x-μ)² / (2σ²))',
@@ -499,9 +384,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'bayes-theorem',
-    name: "Bayes' Theorem",
-    description:
-      'Updates the probability of hypothesis H given new evidence E, incorporating prior knowledge.',
     latex: 'P(H|E) = \\dfrac{P(E|H)\\,P(H)}{P(E)}',
     expression: 'P(H|E) = P(E|H) P(H) / P(E)',
     category: 'statistics',
@@ -509,9 +391,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'correlation-coefficient',
-    name: 'Pearson Correlation Coefficient',
-    description:
-      'Measures linear association between two variables; ranges from −1 (perfect negative) to +1 (perfect positive).',
     latex:
       'r = \\dfrac{\\sum(x_i-\\bar{x})(y_i-\\bar{y})}{\\sqrt{\\sum(x_i-\\bar{x})^2\\sum(y_i-\\bar{y})^2}}',
     expression: 'r = Σ(xᵢ-x̄)(yᵢ-ȳ) / √(Σ(xᵢ-x̄)² Σ(yᵢ-ȳ)²)',
@@ -520,9 +399,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'binomial-distribution',
-    name: 'Binomial Distribution PMF',
-    description:
-      'Probability of exactly k successes in n independent Bernoulli trials each with probability p.',
     latex: 'P(X=k) = \\binom{n}{k}p^k(1-p)^{n-k}',
     expression: 'P(X=k) = C(n,k) p^k (1-p)^(n-k)',
     category: 'statistics',
@@ -530,9 +406,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'central-limit-theorem',
-    name: 'Central Limit Theorem',
-    description:
-      'The sampling distribution of the mean approaches normality as n → ∞, regardless of the population distribution.',
     latex:
       '\\bar{X} \\xrightarrow{d} N\\!\\left(\\mu,\\,\\dfrac{\\sigma^2}{n}\\right) \\text{ as } n\\to\\infty',
     expression: 'X̄ → N(μ, σ²/n) as n → ∞',
@@ -541,8 +414,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'confidence-interval',
-    name: 'Confidence Interval (Mean)',
-    description: 'A 95% CI for the population mean uses the sample mean ± 1.96 standard errors.',
     latex: '\\bar{x} \\pm z_{\\alpha/2}\\dfrac{s}{\\sqrt{n}}',
     expression: 'CI = x̄ ± z_(α/2) · s/√n',
     category: 'statistics',
@@ -550,9 +421,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'poisson-distribution',
-    name: 'Poisson Distribution PMF',
-    description:
-      'Models the number of events occurring in a fixed interval when events happen at constant rate λ.',
     latex: 'P(X=k) = \\dfrac{\\lambda^k e^{-\\lambda}}{k!}',
     expression: 'P(X=k) = λ^k e^(-λ) / k!',
     category: 'statistics',
@@ -562,9 +430,6 @@ const FORMULAS: FormulaEntry[] = [
   // --- Physics ---------------------------------------------------------------
   {
     id: 'newtons-second-law',
-    name: "Newton's Second Law",
-    description:
-      'Net force on an object equals its mass times acceleration. Foundation of classical mechanics.',
     latex: '\\mathbf{F} = m\\mathbf{a}',
     expression: 'F = m·a',
     category: 'physics',
@@ -572,9 +437,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'kinetic-energy',
-    name: 'Kinetic Energy',
-    description:
-      'Energy an object possesses due to its motion; proportional to mass and the square of velocity.',
     latex: 'K = \\dfrac{1}{2}mv^2',
     expression: 'K = (1/2) m v²',
     category: 'physics',
@@ -582,9 +444,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'coulombs-law',
-    name: "Coulomb's Law",
-    description:
-      'Electrostatic force between two point charges; decreases as the inverse square of the distance.',
     latex: 'F = k_e\\dfrac{q_1 q_2}{r^2}',
     expression: 'F = k_e q₁ q₂ / r²',
     category: 'physics',
@@ -592,8 +451,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'schrodinger-equation',
-    name: 'Time-Dependent Schrödinger Equation',
-    description: 'Governs the evolution of the quantum state ψ of a particle under Hamiltonian H.',
     latex: 'i\\hbar\\dfrac{\\partial\\psi}{\\partial t} = \\hat{H}\\psi',
     expression: 'iℏ ∂ψ/∂t = H·ψ',
     category: 'physics',
@@ -601,9 +458,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'mass-energy-equivalence',
-    name: 'Mass-Energy Equivalence',
-    description:
-      "Einstein's iconic result: rest mass and energy are interconvertible via the speed of light squared.",
     latex: 'E = mc^2',
     expression: 'E = m·c²',
     category: 'physics',
@@ -611,9 +465,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'gravitational-force',
-    name: "Newton's Law of Gravitation",
-    description:
-      'Two masses attract each other with a force proportional to their masses and inversely proportional to the square of their distance.',
     latex: 'F = G\\dfrac{m_1 m_2}{r^2}',
     expression: 'F = G m₁ m₂ / r²',
     category: 'physics',
@@ -621,8 +472,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'maxwell-faraday',
-    name: "Faraday's Law (Maxwell)",
-    description: 'A changing magnetic flux induces an electromotive force (EMF) in a closed loop.',
     latex: '\\mathcal{E} = -\\dfrac{d\\Phi_B}{dt}',
     expression: 'EMF = -dΦ_B/dt',
     category: 'physics',
@@ -630,8 +479,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'ideal-gas-law',
-    name: 'Ideal Gas Law',
-    description: 'Relates pressure, volume, amount (moles), and temperature of an ideal gas.',
     latex: 'PV = nRT',
     expression: 'P·V = n·R·T',
     category: 'physics',
@@ -639,9 +486,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'wave-equation',
-    name: 'Wave Speed Relation',
-    description:
-      'Wave speed equals frequency times wavelength; fundamental to optics, acoustics, and electromagnetism.',
     latex: 'v = f\\lambda',
     expression: 'v = f · λ',
     category: 'physics',
@@ -649,9 +493,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'de-broglie',
-    name: 'de Broglie Wavelength',
-    description:
-      'Every particle with momentum p has an associated matter wavelength, merging wave and particle pictures.',
     latex: '\\lambda = \\dfrac{h}{p}',
     expression: 'λ = h / p',
     category: 'physics',
@@ -661,9 +502,6 @@ const FORMULAS: FormulaEntry[] = [
   // --- Geometry -------------------------------------------------------------
   {
     id: 'pythagorean-theorem',
-    name: 'Pythagorean Theorem',
-    description:
-      'In a right triangle, the square of the hypotenuse equals the sum of the squares of the other two sides.',
     latex: 'a^2 + b^2 = c^2',
     expression: 'a² + b² = c²',
     category: 'geometry',
@@ -671,8 +509,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'circle-area',
-    name: 'Area of a Circle',
-    description: 'Area enclosed by a circle of radius r; proportional to the square of the radius.',
     latex: 'A = \\pi r^2',
     expression: 'A = π · r²',
     category: 'geometry',
@@ -680,8 +516,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'circle-circumference',
-    name: 'Circumference of a Circle',
-    description: 'Perimeter of a circle; linear in the radius (or diameter).',
     latex: 'C = 2\\pi r = \\pi d',
     expression: 'C = 2π·r = π·d',
     category: 'geometry',
@@ -689,9 +523,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'sphere-volume',
-    name: 'Volume of a Sphere',
-    description:
-      '3D volume enclosed by a sphere of radius r; derived by integrating circular cross-sections.',
     latex: 'V = \\dfrac{4}{3}\\pi r^3',
     expression: 'V = (4/3) π r³',
     category: 'geometry',
@@ -699,8 +530,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'sphere-surface',
-    name: 'Surface Area of a Sphere',
-    description: 'Total surface area of a sphere; four times the area of a great circle.',
     latex: 'S = 4\\pi r^2',
     expression: 'S = 4π·r²',
     category: 'geometry',
@@ -708,9 +537,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'heron-formula',
-    name: "Heron's Formula",
-    description:
-      'Area of a triangle from its three side lengths alone, using the semi-perimeter s = (a+b+c)/2.',
     latex: 'A = \\sqrt{s(s-a)(s-b)(s-c)},\\quad s=\\tfrac{a+b+c}{2}',
     expression: 'A = √(s(s-a)(s-b)(s-c)), s = (a+b+c)/2',
     category: 'geometry',
@@ -718,8 +544,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'cylinder-volume',
-    name: 'Volume of a Cylinder',
-    description: 'Volume of a right circular cylinder with base radius r and height h.',
     latex: 'V = \\pi r^2 h',
     expression: 'V = π r² h',
     category: 'geometry',
@@ -727,8 +551,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'cone-volume',
-    name: 'Volume of a Cone',
-    description: 'Volume of a right circular cone: one-third the volume of its enclosing cylinder.',
     latex: 'V = \\dfrac{1}{3}\\pi r^2 h',
     expression: 'V = (1/3) π r² h',
     category: 'geometry',
@@ -736,9 +558,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'distance-formula',
-    name: 'Distance Formula (2D)',
-    description:
-      'Euclidean distance between two points in the plane, derived directly from the Pythagorean theorem.',
     latex: 'd = \\sqrt{(x_2-x_1)^2 + (y_2-y_1)^2}',
     expression: 'd = √((x₂-x₁)² + (y₂-y₁)²)',
     category: 'geometry',
@@ -746,9 +565,6 @@ const FORMULAS: FormulaEntry[] = [
   },
   {
     id: 'ellipse-area',
-    name: 'Area of an Ellipse',
-    description:
-      'Area enclosed by an ellipse with semi-major axis a and semi-minor axis b; reduces to πr² for a circle.',
     latex: 'A = \\pi a b',
     expression: 'A = π·a·b',
     category: 'geometry',
@@ -761,7 +577,6 @@ const FORMULAS: FormulaEntry[] = [
 // ---------------------------------------------------------------------------
 
 interface CategoryMeta {
-  label: string;
   icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>;
   gradient: string;
   border: string;
@@ -772,7 +587,6 @@ interface CategoryMeta {
 
 const CATEGORY_META: Record<FormulaCategory, CategoryMeta> = {
   algebra: {
-    label: 'Algebra',
     icon: FunctionSquare,
     gradient: 'from-blue-950/40 to-blue-900/40',
     border: 'border-blue-500/40 hover:border-blue-400/60',
@@ -781,7 +595,6 @@ const CATEGORY_META: Record<FormulaCategory, CategoryMeta> = {
     text: 'text-blue-300',
   },
   trigonometry: {
-    label: 'Trigonometry',
     icon: Triangle,
     gradient: 'from-purple-950/40 to-purple-900/40',
     border: 'border-purple-500/40 hover:border-purple-400/60',
@@ -790,7 +603,6 @@ const CATEGORY_META: Record<FormulaCategory, CategoryMeta> = {
     text: 'text-purple-300',
   },
   calculus: {
-    label: 'Calculus',
     icon: InfinityIcon,
     gradient: 'from-emerald-950/40 to-emerald-900/40',
     border: 'border-emerald-500/40 hover:border-emerald-400/60',
@@ -799,7 +611,6 @@ const CATEGORY_META: Record<FormulaCategory, CategoryMeta> = {
     text: 'text-emerald-300',
   },
   'linear-algebra': {
-    label: 'Linear Algebra',
     icon: Grid3x3,
     gradient: 'from-amber-950/40 to-amber-900/40',
     border: 'border-amber-500/40 hover:border-amber-400/60',
@@ -808,7 +619,6 @@ const CATEGORY_META: Record<FormulaCategory, CategoryMeta> = {
     text: 'text-amber-300',
   },
   statistics: {
-    label: 'Statistics',
     icon: BarChart3,
     gradient: 'from-cyan-950/40 to-cyan-900/40',
     border: 'border-cyan-500/40 hover:border-cyan-400/60',
@@ -817,7 +627,6 @@ const CATEGORY_META: Record<FormulaCategory, CategoryMeta> = {
     text: 'text-cyan-300',
   },
   physics: {
-    label: 'Physics',
     icon: Zap,
     gradient: 'from-rose-950/40 to-rose-900/40',
     border: 'border-rose-500/40 hover:border-rose-400/60',
@@ -826,7 +635,6 @@ const CATEGORY_META: Record<FormulaCategory, CategoryMeta> = {
     text: 'text-rose-300',
   },
   geometry: {
-    label: 'Geometry',
     icon: Circle,
     gradient: 'from-orange-950/40 to-orange-900/40',
     border: 'border-orange-500/40 hover:border-orange-400/60',
@@ -856,6 +664,9 @@ interface FormulaCardProps {
 }
 
 function FormulaCard({ formula, index }: FormulaCardProps) {
+  const t = useTranslations('formulas');
+  const name = t(`items.${formula.id}.name`);
+  const description = t(`items.${formula.id}.description`);
   const [copied, setCopied] = useState(false);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const meta = CATEGORY_META[formula.category];
@@ -906,7 +717,7 @@ function FormulaCard({ formula, index }: FormulaCardProps) {
       onClick={handleCopy}
       role="button"
       tabIndex={0}
-      aria-label={`${formula.name}: ${formula.description}. Click to copy expression.`}
+      aria-label={t('ui.cardAria', { name, description })}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -924,7 +735,7 @@ function FormulaCard({ formula, index }: FormulaCardProps) {
           aria-hidden="true"
         >
           <CategoryIcon className="size-3" aria-hidden="true" />
-          {meta.label}
+          {t(`categories.${formula.category}`)}
         </span>
 
         <m.div
@@ -947,7 +758,7 @@ function FormulaCard({ formula, index }: FormulaCardProps) {
       </div>
 
       {/* Formula name */}
-      <h3 className={cn('text-sm font-semibold leading-tight', meta.text)}>{formula.name}</h3>
+      <h3 className={cn('text-sm font-semibold leading-tight', meta.text)}>{name}</h3>
 
       {/* KaTeX rendered formula */}
       <div
@@ -958,14 +769,12 @@ function FormulaCard({ formula, index }: FormulaCardProps) {
           expression={formula.latex}
           displayMode
           className="text-base pointer-events-none select-none"
-          ariaLabel={formula.name}
+          ariaLabel={name}
         />
       </div>
 
       {/* Description */}
-      <p className="text-xs text-foreground/70 leading-relaxed line-clamp-2">
-        {formula.description}
-      </p>
+      <p className="text-xs text-foreground/70 leading-relaxed line-clamp-2">{description}</p>
 
       {/* Copied feedback overlay */}
       <AnimatePresence>
@@ -982,7 +791,7 @@ function FormulaCard({ formula, index }: FormulaCardProps) {
           >
             <span className="flex items-center gap-2 px-4 py-2 bg-emerald-900/80 border border-emerald-500/40 rounded-full text-emerald-300 text-sm font-medium">
               <Check className="size-4" aria-hidden="true" />
-              Copied!
+              {t('ui.copied')}
             </span>
           </m.div>
         )}
@@ -1020,6 +829,7 @@ function FormulaCard({ formula, index }: FormulaCardProps) {
  * - Screen-reader-only copy state announcements
  */
 export default function FormulasPage() {
+  const t = useTranslations('formulas');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategories, setActiveCategories] = useState<FormulaCategory[]>([]);
 
@@ -1046,9 +856,9 @@ export default function FormulasPage() {
       // Text search
       if (query) {
         const haystack = [
-          formula.name,
-          formula.description,
-          CATEGORY_META[formula.category].label,
+          t(`items.${formula.id}.name`),
+          t(`items.${formula.id}.description`),
+          t(`categories.${formula.category}`),
           ...(formula.tags ?? []),
         ]
           .join(' ')
@@ -1057,7 +867,7 @@ export default function FormulasPage() {
       }
       return true;
     });
-  }, [searchQuery, activeCategories]);
+  }, [searchQuery, activeCategories, t]);
 
   // Group filtered formulas by category for the count summary
   const countByCategory = useMemo(() => {
@@ -1099,16 +909,15 @@ export default function FormulasPage() {
             {/* Badge */}
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary border border-primary/20 mb-6">
               <BookOpen className="size-4" aria-hidden="true" />
-              <span className="text-sm font-medium">Reference Library</span>
+              <span className="text-sm font-medium">{t('ui.badge')}</span>
             </div>
 
             <h1 className="text-5xl md:text-6xl font-bold mb-5 bg-linear-to-r/oklab from-blue-400 via-purple-400 to-emerald-400 bg-clip-text text-transparent">
-              Formula Library
+              {t('ui.title')}
             </h1>
 
             <p className="text-xl text-muted-foreground max-w-3xl mx-auto leading-relaxed mb-8">
-              {FORMULAS.length}+ essential formulas across 7 disciplines — rendered in LaTeX,
-              searchable, and one-click copyable.
+              {t('ui.subtitle', { count: FORMULAS.length, categories: ALL_CATEGORIES.length })}
             </p>
 
             {/* Category highlight pills */}
@@ -1128,7 +937,7 @@ export default function FormulasPage() {
                     )}
                   >
                     <Icon className="size-3.5" aria-hidden="true" />
-                    {meta.label}
+                    {t(`categories.${cat}`)}
                   </span>
                 );
               })}
@@ -1143,20 +952,20 @@ export default function FormulasPage() {
       <section className="max-w-7xl mx-auto px-4 pb-20">
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
           {/* Sidebar filters */}
-          <aside className="lg:col-span-1" aria-label="Formula filters">
+          <aside className="lg:col-span-1" aria-label={t('ui.filtersAria')}>
             <div className="sticky top-24 flex flex-col gap-4 p-5 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
               {/* Header */}
               <div className="flex items-center justify-between">
-                <h2 className="text-base font-semibold">Filters</h2>
+                <h2 className="text-base font-semibold">{t('ui.filters')}</h2>
                 {hasActiveFilters && (
                   <button
                     type="button"
                     onClick={clearFilters}
                     className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                    aria-label="Clear all filters"
+                    aria-label={t('ui.clearAllAria')}
                   >
                     <X className="size-3.5" aria-hidden="true" />
-                    Clear all
+                    {t('ui.clearAll')}
                   </button>
                 )}
               </div>
@@ -1164,7 +973,7 @@ export default function FormulasPage() {
               {/* Search input */}
               <div>
                 <label htmlFor="formula-search" className="sr-only">
-                  Search formulas
+                  {t('ui.searchLabel')}
                 </label>
                 <div className="relative">
                   <Search
@@ -1174,7 +983,7 @@ export default function FormulasPage() {
                   <input
                     id="formula-search"
                     type="search"
-                    placeholder="Search formulas…"
+                    placeholder={t('ui.searchPlaceholder')}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className={cn(
@@ -1183,14 +992,14 @@ export default function FormulasPage() {
                       'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                       'transition-colors',
                     )}
-                    aria-label="Search formulas by name, description, or tag"
+                    aria-label={t('ui.searchAria')}
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-ring rounded"
-                      aria-label="Clear search"
+                      aria-label={t('ui.clearSearch')}
                     >
                       <X className="size-3.5" aria-hidden="true" />
                     </button>
@@ -1201,7 +1010,7 @@ export default function FormulasPage() {
               {/* Category filter chips */}
               <div>
                 <p className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wider">
-                  Categories
+                  {t('ui.categories')}
                 </p>
                 <div className="flex flex-col gap-1.5">
                   {ALL_CATEGORIES.map((cat) => {
@@ -1215,7 +1024,9 @@ export default function FormulasPage() {
                         key={cat}
                         onClick={() => toggleCategory(cat)}
                         aria-pressed={isActive}
-                        aria-label={`Filter by ${meta.label}${isActive ? ', currently active' : ''}`}
+                        aria-label={t(isActive ? 'ui.filterByActive' : 'ui.filterBy', {
+                          category: t(`categories.${cat}`),
+                        })}
                         className={cn(
                           'flex items-center justify-between w-full px-3 py-2 rounded-lg text-sm font-medium',
                           'border transition-all duration-200',
@@ -1227,7 +1038,7 @@ export default function FormulasPage() {
                       >
                         <span className="flex items-center gap-2">
                           <Icon className="size-3.5" aria-hidden="true" />
-                          {meta.label}
+                          {t(`categories.${cat}`)}
                         </span>
                         <span
                           className={cn(
@@ -1247,19 +1058,14 @@ export default function FormulasPage() {
               {hasActiveFilters && (
                 <div className="pt-3 border-t border-border">
                   <p className="text-xs text-muted-foreground">
-                    Showing{' '}
-                    <span className="font-semibold text-foreground">{filteredFormulas.length}</span>{' '}
-                    of {FORMULAS.length} formulas
-                    {activeCategories.length > 0 && (
-                      <span>
-                        {' '}
-                        in{' '}
-                        <span className="font-semibold text-foreground">
-                          {activeCategories.length}
-                        </span>{' '}
-                        {activeCategories.length === 1 ? 'category' : 'categories'}
-                      </span>
-                    )}
+                    {t.rich(activeCategories.length > 0 ? 'ui.summaryInCategories' : 'ui.summary', {
+                      shown: filteredFormulas.length,
+                      total: FORMULAS.length,
+                      categories: activeCategories.length,
+                      strong: (chunks) => (
+                        <span className="font-semibold text-foreground">{chunks}</span>
+                      ),
+                    })}
                   </p>
                 </div>
               )}
@@ -1272,7 +1078,7 @@ export default function FormulasPage() {
             <div className="mb-6 flex items-center justify-between flex-wrap gap-2">
               <div>
                 <h2 className="text-xl font-semibold">
-                  {hasActiveFilters ? 'Filtered Results' : 'All Formulas'}
+                  {hasActiveFilters ? t('ui.filteredResults') : t('ui.allFormulas')}
                 </h2>
                 <p
                   className="text-sm text-muted-foreground mt-0.5"
@@ -1280,20 +1086,18 @@ export default function FormulasPage() {
                   aria-live="polite"
                   aria-atomic="true"
                 >
-                  {filteredFormulas.length === 1
-                    ? '1 formula'
-                    : `${filteredFormulas.length} formulas`}
-                  {searchQuery && (
-                    <span>
-                      {' '}
-                      matching &ldquo;
-                      <span className="font-medium text-foreground">{searchQuery}</span>
-                      &rdquo;
-                    </span>
-                  )}
+                  {searchQuery
+                    ? t.rich('ui.resultCountMatching', {
+                        count: filteredFormulas.length,
+                        query: searchQuery,
+                        strong: (chunks) => (
+                          <span className="font-medium text-foreground">{chunks}</span>
+                        ),
+                      })
+                    : t('ui.resultCount', { count: filteredFormulas.length })}
                 </p>
               </div>
-              <p className="text-xs text-muted-foreground">Click any card to copy the expression</p>
+              <p className="text-xs text-muted-foreground">{t('ui.copyHint')}</p>
             </div>
 
             {/* Formula grid */}
@@ -1317,16 +1121,14 @@ export default function FormulasPage() {
                 <div className="mb-4 p-4 rounded-full bg-muted/20">
                   <Search className="size-10 text-muted-foreground/40" aria-hidden="true" />
                 </div>
-                <h3 className="text-lg font-semibold mb-2">No formulas found</h3>
-                <p className="text-sm text-muted-foreground mb-6 max-w-xs">
-                  Try a different search term or clear the category filters to see all formulas.
-                </p>
+                <h3 className="text-lg font-semibold mb-2">{t('ui.emptyTitle')}</h3>
+                <p className="text-sm text-muted-foreground mb-6 max-w-xs">{t('ui.emptyBody')}</p>
                 <button
                   type="button"
                   onClick={clearFilters}
                   className="px-4 py-2 bg-primary text-primary-foreground rounded-md text-sm font-medium hover:bg-primary/90 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
-                  Clear all filters
+                  {t('ui.clearAllAria')}
                 </button>
               </m.div>
             )}
@@ -1337,7 +1139,7 @@ export default function FormulasPage() {
       {/* ------------------------------------------------------------------ */}
       {/* Educational callout                                                  */}
       {/* ------------------------------------------------------------------ */}
-      <section className="max-w-7xl mx-auto px-4 pb-16" aria-label="Tip">
+      <section className="max-w-7xl mx-auto px-4 pb-16" aria-label={t('ui.tipAria')}>
         <m.div
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -1350,14 +1152,8 @@ export default function FormulasPage() {
               <BookOpen className="size-6 text-primary" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="text-lg font-semibold mb-1">Using This Library</h3>
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                Click any formula card to copy its plain-text expression to the clipboard — ready to
-                paste into the calculator, worksheet, or your own notes. Use the search box to find
-                formulas by name, description, or keyword (e.g. &ldquo;quadratic&rdquo;,
-                &ldquo;Bayes&rdquo;, or &ldquo;determinant&rdquo;). Category chips let you narrow
-                down to a specific branch of mathematics or physics.
-              </p>
+              <h3 className="text-lg font-semibold mb-1">{t('ui.tipTitle')}</h3>
+              <p className="text-sm text-muted-foreground leading-relaxed">{t('ui.tipBody')}</p>
             </div>
           </div>
         </m.div>

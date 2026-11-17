@@ -71,10 +71,10 @@ describe('SurfaceEditor3D custom equation', () => {
     const user = userEvent.setup();
     render(<SurfaceEditor3D />);
 
-    await user.click(screen.getByRole('button', { name: 'Use' }));
+    await user.click(screen.getByRole('button', { name: 'surfaceEditor.use' }));
 
     const config = seenConfigs.at(-1);
-    expect(config?.title).toBe('Custom Surface');
+    expect(config?.title).toBe('surfaceEditor.customSurface');
     expect(config?.fn(3, 4)).toBeCloseTo(Math.sin(5), 12);
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -83,13 +83,20 @@ describe('SurfaceEditor3D custom equation', () => {
     const user = userEvent.setup();
     render(<SurfaceEditor3D />);
 
-    const input = screen.getByLabelText('Custom Equation z = f(x, y)');
+    const input = screen.getByLabelText('surfaceEditor.customEquation');
     await user.clear(input);
     await user.type(input, 'x + q');
-    await user.click(screen.getByRole('button', { name: 'Use' }));
+    await user.click(screen.getByRole('button', { name: 'surfaceEditor.use' }));
 
     expect(screen.getByRole('alert')).toHaveTextContent('surfaceEditor.unknownVariables');
     // Sinc preset is the fallback: sinc(0) = 1.
     expect(seenConfigs.at(-1)?.fn(0, 0)).toBe(1);
+  });
+});
+
+describe('SurfaceEditor3D slider names', () => {
+  it('names the resolution slider thumb', () => {
+    render(<SurfaceEditor3D />);
+    expect(screen.getByRole('slider', { name: 'surfaceEditor.resolution' })).toBeInTheDocument();
   });
 });

@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.json",
   "compilerOptions": {
     "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
     "outDir": "./dist",
     "rootDir": "./src",
     "composite": true,

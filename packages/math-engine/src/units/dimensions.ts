@@ -196,12 +196,13 @@ function toSuperscript(n: number): string {
  * Dimensional analysis error
  */
 export class DimensionalError extends Error {
-  constructor(
-    message: string,
-    public expected: Dimension,
-    public actual: Dimension,
-  ) {
+  expected: Dimension;
+  actual: Dimension;
+
+  constructor(message: string, expected: Dimension, actual: Dimension) {
     super(`${message}\nExpected: ${formatDimension(expected)}\nActual: ${formatDimension(actual)}`);
+    this.expected = expected;
+    this.actual = actual;
     this.name = 'DimensionalError';
   }
 }

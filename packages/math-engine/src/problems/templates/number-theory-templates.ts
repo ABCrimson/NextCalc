@@ -39,6 +39,10 @@ export const primeFactorizationTemplate = createTemplate({
   tags: ['primes', 'factorization', 'number-theory'],
   prerequisites: ['primes', 'division'],
   learningObjectives: ['Find prime factorization'],
+  canonical: (params) => {
+    const { n } = narrow<{ n: number }>(params);
+    return { kind: 'factorization', factors: [...trialDivision(n).factors] };
+  },
 });
 
 /**

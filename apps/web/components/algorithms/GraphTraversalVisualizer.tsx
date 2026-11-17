@@ -3,8 +3,9 @@
 /**
  * Graph Traversal Visualizer (BFS & DFS)
  *
- * Interactive visualization comparing Breadth-First Search and Depth-First Search.
- * Features side-by-side comparison, beautiful animations, and educational insights.
+ * Interactive visualization comparing Breadth-First Search and Depth-First Search
+ * on directed presets, rendered through the Canvas 2D graph renderer and
+ * stepped with a shared step player; clicking a node restarts from it.
  *
  * Algorithms:
  * - BFS: O(V + E) time, O(V) space
@@ -16,295 +17,44 @@
  * ```
  */
 
-import {
-  GitBranch,
-  Info,
-  Layers,
-  Pause,
-  Play,
-  RotateCcw,
-  SkipForward,
-  TrendingDown,
-} from 'lucide-react';
+import { GitBranch, Info, Layers, TrendingDown } from 'lucide-react';
 import { m } from 'motion/react';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
-import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { runTraversal, TRAVERSAL_PRESETS, type TraversalType } from './graph-algorithms';
+import { StepPlayerControls } from './StepPlayerControls';
 import {
   type GraphEdge,
   type GraphNode,
   type NodeId,
   UnifiedGraphRenderer,
 } from './UnifiedGraphRenderer';
-
-// ============================================================================
-// Types
-// ============================================================================
-
-type TraversalType = 'bfs' | 'dfs';
-
-interface TraversalState {
-  visited: Set<NodeId>;
-  queue: NodeId[];
-  current: NodeId | null;
-  order: NodeId[];
-  finished: boolean;
-  level?: number; // For BFS levels
-}
-
-interface PresetGraph {
-  name: string;
-  description: string;
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-}
-
-// ============================================================================
-// Preset Graphs
-// ============================================================================
-
-const PRESET_GRAPHS: PresetGraph[] = [
-  {
-    name: 'Binary Tree',
-    description: 'Classic tree structure',
-    nodes: [
-      { id: '1', label: '1', x: 400, y: 100 },
-      { id: '2', label: '2', x: 250, y: 220 },
-      { id: '3', label: '3', x: 550, y: 220 },
-      { id: '4', label: '4', x: 150, y: 340 },
-      { id: '5', label: '5', x: 350, y: 340 },
-      { id: '6', label: '6', x: 450, y: 340 },
-      { id: '7', label: '7', x: 650, y: 340 },
-    ],
-    edges: [
-      { id: '1-2', source: '1', target: '2', directed: true },
-      { id: '1-3', source: '1', target: '3', directed: true },
-      { id: '2-4', source: '2', target: '4', directed: true },
-      { id: '2-5', source: '2', target: '5', directed: true },
-      { id: '3-6', source: '3', target: '6', directed: true },
-      { id: '3-7', source: '3', target: '7', directed: true },
-    ],
-  },
-  {
-    name: 'Cyclic Graph',
-    description: 'Graph with cycles',
-    nodes: [
-      { id: 'A', label: 'A', x: 200, y: 250 },
-      { id: 'B', label: 'B', x: 350, y: 150 },
-      { id: 'C', label: 'C', x: 500, y: 250 },
-      { id: 'D', label: 'D', x: 350, y: 400 },
-      { id: 'E', label: 'E', x: 600, y: 350 },
-    ],
-    edges: [
-      { id: 'A-B', source: 'A', target: 'B', directed: true },
-      { id: 'B-C', source: 'B', target: 'C', directed: true },
-      { id: 'C-D', source: 'C', target: 'D', directed: true },
-      { id: 'D-A', source: 'D', target: 'A', directed: true },
-      { id: 'C-E', source: 'C', target: 'E', directed: true },
-      { id: 'E-D', source: 'E', target: 'D', directed: true },
-    ],
-  },
-  {
-    name: 'Complex Network',
-    description: 'Multi-level graph',
-    nodes: [
-      { id: '0', label: '0', x: 400, y: 100 },
-      { id: '1', label: '1', x: 250, y: 200 },
-      { id: '2', label: '2', x: 550, y: 200 },
-      { id: '3', label: '3', x: 150, y: 300 },
-      { id: '4', label: '4', x: 350, y: 300 },
-      { id: '5', label: '5', x: 450, y: 300 },
-      { id: '6', label: '6', x: 650, y: 300 },
-      { id: '7', label: '7', x: 200, y: 400 },
-      { id: '8', label: '8', x: 600, y: 400 },
-    ],
-    edges: [
-      { id: '0-1', source: '0', target: '1', directed: true },
-      { id: '0-2', source: '0', target: '2', directed: true },
-      { id: '1-3', source: '1', target: '3', directed: true },
-      { id: '1-4', source: '1', target: '4', directed: true },
-      { id: '2-5', source: '2', target: '5', directed: true },
-      { id: '2-6', source: '2', target: '6', directed: true },
-      { id: '3-7', source: '3', target: '7', directed: true },
-      { id: '4-7', source: '4', target: '7', directed: true },
-      { id: '5-8', source: '5', target: '8', directed: true },
-      { id: '6-8', source: '6', target: '8', directed: true },
-    ],
-  },
-];
-
-// ============================================================================
-// Traversal Algorithm Implementations
-// ============================================================================
-
-function* bfsGenerator(
-  _nodes: GraphNode[],
-  edges: GraphEdge[],
-  startId: NodeId,
-): Generator<TraversalState> {
-  const visited = new Set<NodeId>();
-  const queue: NodeId[] = [startId];
-  const order: NodeId[] = [];
-  const levels = new Map<NodeId, number>();
-  levels.set(startId, 0);
-
-  // Build adjacency list
-  const adjacency = new Map<NodeId, NodeId[]>();
-  for (const edge of edges) {
-    if (!adjacency.has(edge.source)) adjacency.set(edge.source, []);
-    adjacency.get(edge.source)!.push(edge.target);
-  }
-
-  while (queue.length > 0) {
-    const current = queue.shift()!;
-
-    if (visited.has(current)) continue;
-
-    visited.add(current);
-    order.push(current);
-
-    const level = levels.get(current);
-    yield {
-      visited: new Set(visited),
-      queue: [...queue],
-      current,
-      order: [...order],
-      finished: false,
-      ...(level !== undefined && { level }),
-    };
-
-    const neighbors = adjacency.get(current) ?? [];
-    for (const neighbor of neighbors) {
-      if (!visited.has(neighbor) && !queue.includes(neighbor)) {
-        queue.push(neighbor);
-        if (!levels.has(neighbor)) {
-          levels.set(neighbor, (levels.get(current) ?? 0) + 1);
-        }
-      }
-    }
-  }
-
-  yield {
-    visited: new Set(visited),
-    queue: [],
-    current: null,
-    order: [...order],
-    finished: true,
-  };
-}
-
-function* dfsGenerator(
-  _nodes: GraphNode[],
-  edges: GraphEdge[],
-  startId: NodeId,
-): Generator<TraversalState> {
-  const visited = new Set<NodeId>();
-  const stack: NodeId[] = [startId];
-  const order: NodeId[] = [];
-
-  // Build adjacency list
-  const adjacency = new Map<NodeId, NodeId[]>();
-  for (const edge of edges) {
-    if (!adjacency.has(edge.source)) adjacency.set(edge.source, []);
-    adjacency.get(edge.source)!.push(edge.target);
-  }
-
-  while (stack.length > 0) {
-    const current = stack.pop()!;
-
-    if (visited.has(current)) continue;
-
-    visited.add(current);
-    order.push(current);
-
-    yield {
-      visited: new Set(visited),
-      queue: [...stack],
-      current,
-      order: [...order],
-      finished: false,
-    };
-
-    // Add neighbors in reverse order for correct DFS ordering
-    const neighbors = (adjacency.get(current) ?? []).slice().reverse();
-    for (const neighbor of neighbors) {
-      if (!visited.has(neighbor)) {
-        stack.push(neighbor);
-      }
-    }
-  }
-
-  yield {
-    visited: new Set(visited),
-    queue: [],
-    current: null,
-    order: [...order],
-    finished: true,
-  };
-}
-
-// ============================================================================
-// Main Component
-// ============================================================================
+import { useStepPlayer } from './use-step-player';
 
 export function GraphTraversalVisualizer() {
   const t = useTranslations('algorithms');
+  const instructionsId = useId();
+  const algorithmLabelId = useId();
+  const structureLabelId = useId();
   const [selectedPreset, setSelectedPreset] = useState(0);
   const [traversalType, setTraversalType] = useState<TraversalType>('bfs');
-  const [isPlaying, setIsPlaying] = useState(false);
   const [speed, setSpeed] = useState(500);
-  const [currentStep, setCurrentStep] = useState(0);
-  const [algorithmState, setAlgorithmState] = useState<TraversalState | null>(null);
-  const [startNode, setStartNode] = useState<NodeId>('1');
+  const [startNode, setStartNode] = useState<NodeId>(TRAVERSAL_PRESETS[0].start);
 
-  const preset = PRESET_GRAPHS[selectedPreset]!;
+  const preset = TRAVERSAL_PRESETS[selectedPreset] ?? TRAVERSAL_PRESETS[0];
 
-  // Generate algorithm steps
-  const algorithmSteps = useMemo(() => {
-    const steps: TraversalState[] = [];
-    const generator =
-      traversalType === 'bfs'
-        ? bfsGenerator(preset.nodes, preset.edges, startNode)
-        : dfsGenerator(preset.nodes, preset.edges, startNode);
+  const algorithmSteps = useMemo(
+    () => runTraversal(traversalType, preset.edges, startNode),
+    [preset, startNode, traversalType],
+  );
 
-    for (const state of generator) {
-      steps.push(state);
-    }
+  const player = useStepPlayer({ total: algorithmSteps.length, intervalMs: speed });
+  const algorithmState = algorithmSteps[Math.min(player.step, algorithmSteps.length - 1)] ?? null;
 
-    return steps;
-  }, [preset, startNode, traversalType]);
-
-  // Update current state
-  useEffect(() => {
-    if (algorithmSteps.length > 0) {
-      setAlgorithmState(algorithmSteps[Math.min(currentStep, algorithmSteps.length - 1)]!);
-    }
-  }, [currentStep, algorithmSteps]);
-
-  // Auto-play
-  useEffect(() => {
-    if (!isPlaying) return;
-
-    const interval = setInterval(() => {
-      setCurrentStep((prev) => {
-        if (prev >= algorithmSteps.length - 1) {
-          setIsPlaying(false);
-          return prev;
-        }
-        return prev + 1;
-      });
-    }, speed);
-
-    return () => clearInterval(interval);
-  }, [isPlaying, speed, algorithmSteps]);
-
-  // Prepare visualization data
   const visualNodes: GraphNode[] = useMemo(() => {
     if (!algorithmState) return preset.nodes;
 
@@ -346,28 +96,21 @@ export function GraphTraversalVisualizer() {
     });
   }, [preset.edges, algorithmState]);
 
-  // Control handlers
-  const handlePlayPause = useCallback(() => setIsPlaying((prev) => !prev), []);
+  const handleNodeClick = (nodeId: NodeId) => {
+    setStartNode(nodeId);
+    player.reset();
+  };
 
-  const handleReset = useCallback(() => {
-    setIsPlaying(false);
-    setCurrentStep(0);
-  }, []);
-
-  const handleStepForward = useCallback(() => {
-    setCurrentStep((prev) => Math.min(prev + 1, algorithmSteps.length - 1));
-  }, [algorithmSteps]);
-
-  const handleNodeClick = useCallback(
-    (nodeId: NodeId) => {
-      setStartNode(nodeId);
-      handleReset();
-    },
-    [handleReset],
-  );
+  const statusText = algorithmState?.finished
+    ? t('graphTraversal.viz.complete', { count: algorithmState.visited.size })
+    : t('player.stepOf', { current: player.step + 1, total: algorithmSteps.length });
 
   return (
     <div className="w-full space-y-6">
+      <p role="status" aria-live="polite" className="sr-only">
+        {statusText}
+      </p>
+
       {/* Header */}
       <m.div
         initial={{ opacity: 0, y: -20 }}
@@ -377,23 +120,21 @@ export function GraphTraversalVisualizer() {
         <div className="flex items-start justify-between">
           <div>
             <h2 className="text-3xl font-bold bg-linear-to-r/oklab from-green-600 to-teal-600 bg-clip-text text-transparent">
-              Graph Traversal: BFS vs DFS
+              {t('graphTraversal.title')}
             </h2>
-            <p className="text-muted-foreground mt-2">
-              Compare breadth-first and depth-first search algorithms
-            </p>
+            <p className="text-muted-foreground mt-2">{t('graphTraversal.viz.subtitle')}</p>
           </div>
 
           <div className="flex gap-2">
             <Badge variant="outline" className="bg-green-500/10 text-green-700 dark:text-green-300">
               {traversalType === 'bfs' ? (
                 <>
-                  <Layers className="size-3 mr-1" />
+                  <Layers className="size-3 mr-1" aria-hidden="true" />
                   BFS
                 </>
               ) : (
                 <>
-                  <TrendingDown className="size-3 mr-1" />
+                  <TrendingDown className="size-3 mr-1" aria-hidden="true" />
                   DFS
                 </>
               )}
@@ -408,15 +149,16 @@ export function GraphTraversalVisualizer() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>
-              {traversalType === 'bfs' ? 'Breadth-First Search' : 'Depth-First Search'}
+              {traversalType === 'bfs'
+                ? t('graphTraversal.viz.bfsTitle')
+                : t('graphTraversal.viz.dfsTitle')}
             </CardTitle>
-            <CardDescription>
-              {algorithmState?.finished
-                ? `Traversal complete! Visited ${algorithmState.visited.size} nodes`
-                : `Step ${currentStep + 1} of ${algorithmSteps.length}`}
-            </CardDescription>
+            <CardDescription>{statusText}</CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-3">
+            <p id={instructionsId} className="text-sm text-muted-foreground">
+              {t('graphTraversal.viz.instructions')}
+            </p>
             <div className="w-full h-[600px] rounded-lg border bg-linear-to-br/oklab from-green-50 to-teal-50 dark:from-green-950 dark:to-teal-950">
               <UnifiedGraphRenderer
                 nodes={visualNodes}
@@ -428,6 +170,8 @@ export function GraphTraversalVisualizer() {
                   enablePhysics: false,
                 }}
                 onNodeClick={handleNodeClick}
+                ariaLabel={t('graphTraversal.viz.canvasLabel')}
+                ariaDescribedBy={instructionsId}
               />
             </div>
           </CardContent>
@@ -437,26 +181,29 @@ export function GraphTraversalVisualizer() {
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Controls</CardTitle>
+              <CardTitle>{t('player.controls')}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               {/* Algorithm Selection */}
               <div className="space-y-2">
-                <Label>Algorithm</Label>
+                <span id={algorithmLabelId} className="text-sm font-medium">
+                  {t('graphTraversal.viz.algorithm')}
+                </span>
                 <Tabs
                   value={traversalType}
                   onValueChange={(v) => {
-                    setTraversalType(v as TraversalType);
-                    handleReset();
+                    if (v !== 'bfs' && v !== 'dfs') return;
+                    setTraversalType(v);
+                    player.reset();
                   }}
                 >
-                  <TabsList className="grid w-full grid-cols-2">
+                  <TabsList aria-labelledby={algorithmLabelId} className="grid w-full grid-cols-2">
                     <TabsTrigger value="bfs">
-                      <Layers className="size-4 mr-2" />
+                      <Layers className="size-4 mr-2" aria-hidden="true" />
                       BFS
                     </TabsTrigger>
                     <TabsTrigger value="dfs">
-                      <TrendingDown className="size-4 mr-2" />
+                      <TrendingDown className="size-4 mr-2" aria-hidden="true" />
                       DFS
                     </TabsTrigger>
                   </TabsList>
@@ -465,100 +212,46 @@ export function GraphTraversalVisualizer() {
 
               {/* Graph Preset */}
               <div className="space-y-2">
-                <Label>Graph Structure</Label>
+                <span id={structureLabelId} className="text-sm font-medium">
+                  {t('graphTraversal.viz.structure')}
+                </span>
                 <Tabs
                   value={selectedPreset.toString()}
                   onValueChange={(v) => {
-                    setSelectedPreset(parseInt(v, 10));
-                    setStartNode(PRESET_GRAPHS[parseInt(v, 10)]!.nodes[0]!.id);
-                    handleReset();
+                    const index = Number.parseInt(v, 10);
+                    const next = TRAVERSAL_PRESETS[index];
+                    if (!next) return;
+                    setSelectedPreset(index);
+                    setStartNode(next.start);
+                    player.reset();
                   }}
                 >
-                  <TabsList className="grid w-full grid-cols-3">
-                    {PRESET_GRAPHS.map((graph, i) => (
-                      <TabsTrigger key={graph.name} value={i.toString()}>
+                  <TabsList aria-labelledby={structureLabelId} className="grid w-full grid-cols-3">
+                    {TRAVERSAL_PRESETS.map((graph, i) => (
+                      <TabsTrigger
+                        key={graph.key}
+                        value={i.toString()}
+                        aria-label={t(`graphTraversal.viz.presets.${graph.key}.name`)}
+                      >
                         {i + 1}
                       </TabsTrigger>
                     ))}
                   </TabsList>
                 </Tabs>
-                <p className="text-sm text-muted-foreground">{preset.description}</p>
+                <p className="text-sm text-muted-foreground">
+                  {t(`graphTraversal.viz.presets.${preset.key}.description`)}
+                </p>
               </div>
 
               <Separator />
 
-              {/* Playback Controls */}
-              <div className="space-y-3">
-                <div className="flex gap-2">
-                  <Button
-                    onClick={handlePlayPause}
-                    className="flex-1"
-                    variant={isPlaying ? 'default' : 'outline'}
-                  >
-                    {isPlaying ? (
-                      <>
-                        <Pause className="size-4 mr-2" />
-                        Pause
-                      </>
-                    ) : (
-                      <>
-                        <Play className="size-4 mr-2" />
-                        Play
-                      </>
-                    )}
-                  </Button>
-
-                  <Button
-                    onClick={handleStepForward}
-                    variant="outline"
-                    size="icon"
-                    aria-label={t('controls.stepForward')}
-                  >
-                    <SkipForward className="size-4" />
-                  </Button>
-
-                  <Button
-                    onClick={handleReset}
-                    variant="outline"
-                    size="icon"
-                    aria-label={t('controls.reset')}
-                  >
-                    <RotateCcw className="size-4" />
-                  </Button>
-                </div>
-
-                {/* Speed Control */}
-                <div className="space-y-2">
-                  <div className="flex justify-between">
-                    <Label>Speed</Label>
-                    <span className="text-sm text-muted-foreground">{speed}ms</span>
-                  </div>
-                  <Slider
-                    value={[speed]}
-                    onValueChange={([v]) => v !== undefined && setSpeed(v)}
-                    min={100}
-                    max={2000}
-                    step={100}
-                  />
-                </div>
-
-                {/* Progress */}
-                <div className="space-y-2">
-                  <div className="flex justify-between">
-                    <Label>Progress</Label>
-                    <span className="text-sm text-muted-foreground">
-                      {currentStep + 1} / {algorithmSteps.length}
-                    </span>
-                  </div>
-                  <Slider
-                    value={[currentStep]}
-                    onValueChange={([v]) => v !== undefined && setCurrentStep(v)}
-                    min={0}
-                    max={algorithmSteps.length - 1}
-                    step={1}
-                  />
-                </div>
-              </div>
+              <StepPlayerControls
+                player={player}
+                total={algorithmSteps.length}
+                speedMs={speed}
+                onSpeedChange={setSpeed}
+                speedRange={{ min: 100, max: 2000, step: 100 }}
+              />
             </CardContent>
           </Card>
 
@@ -566,28 +259,34 @@ export function GraphTraversalVisualizer() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <Info className="size-5" />
-                Statistics
+                <Info className="size-5" aria-hidden="true" />
+                {t('player.statistics')}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               {algorithmState && (
                 <>
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Visited Nodes</span>
+                    <span className="text-sm text-muted-foreground">
+                      {t('graphTraversal.viz.visitedNodes')}
+                    </span>
                     <Badge variant="outline">{algorithmState.visited.size}</Badge>
                   </div>
 
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-muted-foreground">
-                      {traversalType === 'bfs' ? 'Queue' : 'Stack'} Size
+                      {traversalType === 'bfs'
+                        ? t('graphTraversal.viz.queueSize')
+                        : t('graphTraversal.viz.stackSize')}
                     </span>
                     <Badge variant="outline">{algorithmState.queue.length}</Badge>
                   </div>
 
                   {traversalType === 'bfs' && algorithmState.level !== undefined && (
                     <div className="flex items-center justify-between">
-                      <span className="text-sm text-muted-foreground">Current Level</span>
+                      <span className="text-sm text-muted-foreground">
+                        {t('graphTraversal.viz.currentLevel')}
+                      </span>
                       <Badge variant="outline">{algorithmState.level}</Badge>
                     </div>
                   )}
@@ -597,7 +296,7 @@ export function GraphTraversalVisualizer() {
                   {/* Traversal Order */}
                   {algorithmState.order.length > 0 && (
                     <div className="space-y-2">
-                      <Label>Traversal Order</Label>
+                      <span className="text-sm font-medium">{t('graphTraversal.viz.order')}</span>
                       <div className="flex flex-wrap gap-1">
                         {algorithmState.order.map((nodeId, i) => (
                           <div key={nodeId} className="flex items-center">
@@ -605,7 +304,9 @@ export function GraphTraversalVisualizer() {
                               {nodeId}
                             </Badge>
                             {i < algorithmState.order.length - 1 && (
-                              <span className="mx-1 text-muted-foreground">→</span>
+                              <span className="mx-1 text-muted-foreground" aria-hidden="true">
+                                →
+                              </span>
                             )}
                           </div>
                         ))}
@@ -621,28 +322,28 @@ export function GraphTraversalVisualizer() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <GitBranch className="size-5" />
-                BFS vs DFS
+                <GitBranch className="size-5" aria-hidden="true" />
+                {t('graphTraversal.viz.comparison')}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="space-y-2">
                 <div className="flex items-start gap-2">
-                  <Layers className="size-4 mt-1 text-green-600" />
+                  <Layers className="size-4 mt-1 text-green-600" aria-hidden="true" />
                   <div>
-                    <p className="font-medium text-sm">BFS (Breadth-First)</p>
+                    <p className="font-medium text-sm">{t('graphTraversal.viz.bfsName')}</p>
                     <p className="text-xs text-muted-foreground">
-                      Explores level by level. Finds shortest path. Uses queue (FIFO).
+                      {t('graphTraversal.viz.bfsSummary')}
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-start gap-2">
-                  <TrendingDown className="size-4 mt-1 text-teal-600" />
+                  <TrendingDown className="size-4 mt-1 text-teal-600" aria-hidden="true" />
                   <div>
-                    <p className="font-medium text-sm">DFS (Depth-First)</p>
+                    <p className="font-medium text-sm">{t('graphTraversal.viz.dfsName')}</p>
                     <p className="text-xs text-muted-foreground">
-                      Goes deep first. Memory efficient. Uses stack (LIFO).
+                      {t('graphTraversal.viz.dfsSummary')}
                     </p>
                   </div>
                 </div>

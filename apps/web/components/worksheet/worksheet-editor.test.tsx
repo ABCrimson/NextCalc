@@ -5,7 +5,7 @@
  * mocked with a promise the test resolves, so the pending window is observable.
  */
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { setWorksheetVisibility } from '@/app/actions/worksheet';
@@ -133,5 +133,29 @@ describe('WorksheetEditor import and export', () => {
       URL.revokeObjectURL = original.revoke;
       vi.useRealTimers();
     }
+  });
+});
+
+describe('WorksheetEditor add-cell strips', () => {
+  it('adds a cell at the beginning from the top strip and after a cell from its own strip', async () => {
+    const user = userEvent.setup();
+    const [original] = useWorksheetStore.getState().worksheet.cells;
+    render(<WorksheetEditor />);
+
+    const top = screen.getByRole('toolbar', { name: 'Add cell at the beginning' });
+    await user.click(within(top).getByRole('button', { name: 'Add text cell' }));
+    const afterTop = useWorksheetStore.getState().worksheet.cells;
+    expect(afterTop.map((c) => c.kind)).toEqual(['text', 'math']);
+    expect(afterTop[1]?.id).toBe(original?.id);
+
+    const afterSecond = screen.getByRole('toolbar', { name: 'Add cell after cell 2' });
+    await user.click(
+      within(afterSecond).getByRole('button', { name: 'Add plot cell after current cell' }),
+    );
+    expect(useWorksheetStore.getState().worksheet.cells.map((c) => c.kind)).toEqual([
+      'text',
+      'math',
+      'plot',
+    ]);
   });
 });

@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function ProfilePage() {
   return (
-    <main className="min-h-screen relative" aria-label="User profile dashboard">
+    <div className="min-h-screen relative">
       <div
         className="fixed inset-0 -z-10 pointer-events-none"
         aria-hidden="true"
@@ -21,6 +21,6 @@ export default function ProfilePage() {
       />
       <div className="fixed inset-0 -z-10 noise pointer-events-none" aria-hidden="true" />
       <ProfileClient />
-    </main>
+    </div>
   );
 }

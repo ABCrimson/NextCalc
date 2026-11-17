@@ -147,10 +147,10 @@ Shared TypeScript type definitions used across the monorepo.
 
 Three edge microservices deployed to Cloudflare's global network:
 
-| Worker | Purpose | Port (dev) | Bindings |
+| Worker | Purpose | Port (`dev.port`) | Bindings |
 |--------|---------|-----------|----------|
-| cas-service | Symbolic math (solve, differentiate, integrate) | 8787 | -- |
-| export-service | LaTeX to PDF/PNG/SVG conversion | 8788 | R2 bucket |
+| cas-service | Symbolic math (solve, differentiate, integrate) | 8788 | -- |
+| export-service | LaTeX to PDF/PNG/SVG conversion | 8787 | R2 bucket |
 | rate-limiter | API quota enforcement (sliding window) | 8789 | Durable Object (+ KV id index) |
 
 **Tech:** Hono 5.0 RC, Wrangler 4.x, Zod, TypeScript 7 native

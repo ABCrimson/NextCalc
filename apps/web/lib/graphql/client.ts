@@ -54,10 +54,36 @@ function offsetPaginationMerge(
 }
 
 /**
- * Window event dispatched when an operation that opted in with
- * `context: { requiresAuth: true }` is rejected as UNAUTHENTICATED. A client
- * component listens and routes to sign-in through `i18n/navigation` with a
- * `callbackUrl`, so the locale and the user's place are preserved.
+ * Names of the operations whose root fields call `requireAuth` in the API
+ * resolvers (apps/api/src/graphql/resolvers), so an anonymous or expired
+ * session always gets UNAUTHENTICATED for them. Operations that are public
+ * (GpuLabWorksheets, SharedCalculation, the forum reads), auth-optional
+ * (ShareCalculation) or that answer FORBIDDEN instead (WorksheetSync) are not
+ * listed.
+ */
+export const AUTH_REQUIRED_OPERATIONS: ReadonlySet<string> = new Set([
+  'UpdateProfile',
+  'SaveCalculation',
+  'DashboardRecentActivity',
+  'UserProfile',
+  'UserActivity',
+  'UserAnalytics',
+  'CreateForumPost',
+  'DeleteForumPost',
+  'ToggleUpvote',
+  'CreateComment',
+  'DeleteComment',
+]);
+
+/**
+ * Window event dispatched when an operation with `requiresAuth: true` in its
+ * context is rejected as UNAUTHENTICATED. The client's auth-marker link sets
+ * `requiresAuth: true` for every operation named in `AUTH_REQUIRED_OPERATIONS`
+ * unless the caller already set `requiresAuth` (so `false` opts out); a caller
+ * may also set `true` for any other operation. `useUnauthenticatedRedirect`
+ * (mounted by the Apollo provider) listens and routes to the locale-aware
+ * sign-in page with a `callbackUrl`, so the locale and the user's place are
+ * preserved.
  */
 export const UNAUTHENTICATED_EVENT = 'nextcalc:unauthenticated';
 
@@ -101,6 +127,19 @@ export function makeClient() {
     };
   });
 
+  // Auth marker: operations in AUTH_REQUIRED_OPERATIONS default to
+  // `requiresAuth: true`; an explicit caller value (including `false`) wins.
+  const authRequiredLink = new ApolloLink((operation, forward) => {
+    if (
+      operation.operationName !== undefined &&
+      AUTH_REQUIRED_OPERATIONS.has(operation.operationName) &&
+      operation.getContext()['requiresAuth'] === undefined
+    ) {
+      operation.setContext({ requiresAuth: true });
+    }
+    return forward(operation);
+  });
+
   // AC4 ErrorLink: uses CombinedGraphQLErrors.is() for type-safe
   // unified error discrimination (replaces AC3's separate graphqlErrors/networkError)
   const errorLink = new ErrorLink(({ error, operation }) => {
@@ -113,8 +152,9 @@ export function makeClient() {
           path: gqlError.path,
         });
 
-        // Auth errors: only operations that opted in with `requiresAuth`
-        // ask for sign-in; auth-optional fields on public pages stay quiet.
+        // Auth errors: only operations marked `requiresAuth` (by the auth
+        // marker link or the caller) ask for sign-in; auth-optional fields
+        // on public pages stay quiet.
         if (
           !authNotified &&
           code === 'UNAUTHENTICATED' &&
@@ -171,7 +211,7 @@ export function makeClient() {
       return definition.kind === 'OperationDefinition' && definition.operation === 'subscription';
     },
     sseLink,
-    ApolloLink.from([errorLink, authLink, terminatingLink]),
+    ApolloLink.from([authRequiredLink, errorLink, authLink, terminatingLink]),
   );
 
   return new ApolloClient({

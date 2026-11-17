@@ -11,6 +11,7 @@ vi.mock('@apollo/client/react', () => ({
 }));
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => key,
+  useLocale: () => 'fr',
   useFormatter: () => ({
     number: (n: number) => String(n),
     relativeTime: () => 'now',
@@ -21,6 +22,7 @@ vi.mock('motion/react', async () => (await import('../motion-mock')).motionMock)
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ children, href }: { children: never; href: string }) => <a href={href}>{children}</a>,
   useRouter: () => ({ push: vi.fn() }),
+  getPathname: ({ href, locale }: { href: string; locale: string }) => `/${locale}${href}`,
 }));
 vi.mock('@/lib/auth/hooks', () => ({ useSession: () => ({ status: 'authenticated' }) }));
 vi.mock('@/lib/graphql/generated', () => ({ useFragment: (_doc: unknown, v: unknown) => v }));

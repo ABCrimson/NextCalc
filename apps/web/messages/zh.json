@@ -176,7 +176,62 @@
       "approximate": "近似"
     },
     "liveExpression": "表达式：{expression}",
-    "latexExpression": "LaTeX 表达式：{expression}"
+    "latexExpression": "LaTeX 表达式：{expression}",
+    "sharePanel": {
+      "trigger": "分享",
+      "triggerLabel": "分享此计算",
+      "triggerDescription": "打开面板，可复制分享链接或打开系统分享面板。",
+      "panelLabel": "分享计算",
+      "heading": "分享计算",
+      "hint": "任何拥有此链接的人都可以查看你的计算。",
+      "hintCreating": "正在创建永久分享链接...",
+      "statusCreating": "正在创建分享链接...",
+      "statusCopying": "正在复制...",
+      "statusCopied": "链接已复制到剪贴板！",
+      "statusError": "复制失败，请手动复制网址。",
+      "generating": "正在生成永久链接...",
+      "copy": "复制链接",
+      "copied": "已复制！",
+      "creating": "创建中...",
+      "copyLabel": "复制链接到剪贴板",
+      "copiedLabel": "链接已复制到剪贴板",
+      "systemShare": "通过其他方式分享...",
+      "systemShareLabel": "通过系统分享面板分享",
+      "expressionPrefix": "表达式:",
+      "shareTitle": "NextCalc Pro 计算",
+      "shareFallbackText": "来看看 NextCalc Pro 上的这个计算！"
+    },
+    "shortcuts": {
+      "title": "键盘快捷键",
+      "description": "NextCalc Pro 中的所有可用快捷键。按 {key} 关闭。",
+      "footer": "随时按 {key} 即可打开此对话框",
+      "openLabel": "打开键盘快捷键（按 ? 或 Shift+/）",
+      "tipLabel": "提示：按 ? 查看所有键盘快捷键",
+      "tipText": "按 {key} 查看所有快捷键",
+      "dismissTip": "关闭快捷键提示",
+      "categoryCalculator": "计算器",
+      "categoryNavigation": "导航",
+      "categoryGeneral": "常规",
+      "calcDigits": "输入数字和运算符",
+      "calcEvaluate": "计算表达式",
+      "calcClear": "清除（Escape）",
+      "calcBackspace": "删除最后一个字符",
+      "calcOpenParen": "左括号",
+      "calcCloseParen": "右括号",
+      "calcPower": "乘方",
+      "calcDecimal": "小数点",
+      "navTab": "在按钮之间移动焦点",
+      "navShiftTab": "向后移动焦点",
+      "navSpace": "激活当前焦点按钮",
+      "navEnter": "激活当前焦点按钮（备用）",
+      "navEscape": "关闭任何打开的面板或对话框",
+      "genOpen": "打开此快捷键对话框",
+      "genOpenAlt": "打开此快捷键对话框（备用）",
+      "genPlot": "前往函数绘图",
+      "genSymbolic": "前往符号数学",
+      "genMatrix": "前往矩阵运算",
+      "genSolver": "前往方程求解器"
+    }
   },
   "profile": {
     "title": "个人资料",
@@ -269,7 +324,9 @@
       "streak": "当前连续天数",
       "worksheets": "工作表",
       "forumPosts": "论坛帖子"
-    }
+    },
+    "sections": "个人资料分区",
+    "allTopics": "所有主题"
   },
   "forum": {
     "title": "社区",
@@ -350,7 +407,11 @@
     "upvoteFailed": "点赞失败",
     "postFormDemoMode": "论坛正在演示模式下运行——没有数据库连接，帖子无法保存。",
     "replyFailed": "无法发布你的回复，请重试。",
-    "deleteCommentFailed": "无法删除该评论，请重试。"
+    "deleteCommentFailed": "无法删除该评论，请重试。",
+    "postTitle": "论坛帖子",
+    "postDescription": "NextCalc 社区论坛中的讨论。",
+    "userProfileTitle": "用户资料",
+    "userProfileDescription": "该成员的论坛帖子与动态"
   },
   "learn": {
     "title": "学习中心",
@@ -417,6 +478,18 @@
       "geometry": "形状、角度与空间推理",
       "setTheory": "集合、基数与关系",
       "logic": "命题、量词与证明"
+    },
+    "topicNotFound": "未找到主题",
+    "topicMetaDescription": "通过全面的定义、定理和练习题学习{topic}。",
+    "bookmarkTopic": "收藏{topic}",
+    "removeTopicBookmark": "取消收藏{topic}",
+    "statisticsLabel": "学习中心统计",
+    "difficultyLevels": {
+      "beginner": "入门",
+      "intermediate": "中级",
+      "advanced": "高级",
+      "expert": "专家",
+      "research": "研究级"
     }
   },
   "practice": {
@@ -430,7 +503,6 @@
     "questionCount": "题目数量",
     "timeLimit": "时间限制",
     "timeLimitMinutes": "{count} 分钟",
-    "adaptiveDifficulty": "自适应难度",
     "start": "开始练习",
     "pause": "暂停",
     "resume": "继续",
@@ -468,8 +540,6 @@
     "noLimit": "无限制",
     "secondsPerQuestion": "每题 {count} 秒",
     "unlimited": "无限制",
-    "adaptiveDifficultyDescription": "根据您的表现自动调整难度",
-    "adaptiveDifficultyEnabled": "自适应难度已启用",
     "sessionSummary": "练习总结",
     "startPracticeSession": "开始练习",
     "noProblemsFound": "未找到符合所选筛选条件的题目。请尝试其他主题或难度。",
@@ -545,12 +615,55 @@
       "notAutoGraded": "此题目不支持自动评分。请将你的答案与解答进行比较。",
       "submitFailed": "无法检查你的答案，请重试。",
       "notSaved": "你的答案已检查，但未保存到学习进度中。",
-      "checking": "正在检查你的答案…"
+      "checking": "正在检查你的答案…",
+      "hintUnavailable": "无法加载此提示。请登录后使用提示，然后重试。",
+      "ariaLabel": "交互式解题器",
+      "time": "用时：{time}",
+      "points": "得分：{score} / {potential}",
+      "workAreaTitle": "你的作答区",
+      "workAreaDescription": "请在下方输入你的解答。数学表达式可以使用 LaTeX 记法。",
+      "answerPlaceholder": "在此输入你的答案...",
+      "answerAriaLabel": "答案输入区",
+      "correctTitle": "回答正确！",
+      "correctMessage": "做得很好！你获得了 {points, plural, other {# 分}}。",
+      "incorrectTitle": "答案不太对",
+      "incorrectMessage": "请检查你的解答后再试一次。如果卡住了，可以请求提示。",
+      "checkAnswer": "检查答案",
+      "checkAnswerAria": "检查答案",
+      "clear": "清除",
+      "clearAria": "清除答案",
+      "solutionSteps": "解题步骤",
+      "showSolution": "显示解答",
+      "hideSolution": "隐藏解答",
+      "showSolutionAria": "显示解答",
+      "hideSolutionAria": "隐藏解答",
+      "primaryMethod": "主要方法",
+      "showSolutionPrompt": "点击“显示解答”即可查看分步解答。",
+      "tryFirst": "先自己试着解答吧！",
+      "keyInsights": "关键要点",
+      "hints": "提示",
+      "hintsDescription": "使用提示会减少可得分数，请谨慎使用！",
+      "noHints": "这道题没有可用的提示。",
+      "navigation": "导航",
+      "previousProblem": "上一题",
+      "nextProblem": "下一题",
+      "relatedProblems": "相关题目",
+      "relatedProblem": "题目 {id}",
+      "hintNumber": "提示 {number}",
+      "hintCost": "−{cost} 分",
+      "revealHint": "显示提示",
+      "revealHintAria": "显示提示 {number}"
     },
     "pagination": "题目分页",
     "pageStatus": "第 {page} 页，共 {total} 页",
     "linkCopied": "链接已复制到剪贴板。",
-    "linkCopyFailed": "无法复制链接。请从地址栏复制。"
+    "linkCopyFailed": "无法复制链接。请从地址栏复制。",
+    "stats": {
+      "label": "题库统计",
+      "problems": "{count, plural, other {#道题}}",
+      "topics": "{count, plural, other {#个主题}}",
+      "difficulties": "{count, plural, other {#个难度等级}}"
+    }
   },
   "worksheet": {
     "title": "工作表",
@@ -644,7 +757,11 @@
       "overwrite": "保留我的版本",
       "saveCopy": "将我的版本另存为副本"
     },
-    "importFailed": "无法导入此文件。请选择从 NextCalc 以 JSON 格式导出的工作表。"
+    "importFailed": "无法导入此文件。请选择从 NextCalc 以 JSON 格式导出的工作表。",
+    "loadingEditor": "正在加载工作表编辑器...",
+    "collab": {
+      "you": "你"
+    }
   },
   "settings": {
     "title": "设置",
@@ -725,7 +842,6 @@
     "clearAllFilters": "清除所有筛选",
     "learningTitle": "通过互动学习",
     "learningDescription": "每个算法可视化都包含分步说明、可调参数和实时反馈。尝试不同的输入来建立对算法工作原理的直觉。所有可视化均使用现代 Web 技术构建，完全无障碍。",
-    "skipToContent": "跳至主要内容",
     "quantumTitle": "量子电路模拟",
     "quantumDescription": "量子电路是经典逻辑电路的量子类比。它们由应用于量子比特的量子门组成，利用叠加态和纠缠态实现运算。此模拟器允许您构建和可视化量子电路。",
     "quantumBreadcrumbCategory": "量子计算",
@@ -788,44 +904,252 @@
       "description": "A*（A-star）是一种启发式搜索算法，利用启发函数高效找到最优路径。它结合了 Dijkstra 算法（保证最优性）和贪心最优优先搜索（通过启发函数加速）的优点，适用于游戏和机器人中的路径规划。",
       "breadcrumbCategory": "图论",
       "breadcrumbCurrent": "A* 搜索",
-      "pathFound": "已找到路径：{moves} 步，代价 {cost}"
+      "pathFound": "已找到路径：{moves} 步，代价 {cost}",
+      "tags": {
+        "0": "图论",
+        "1": "寻路",
+        "2": "启发式搜索",
+        "3": "人工智能"
+      },
+      "applications": {
+        "0": "电子游戏寻路",
+        "1": "机器人导航",
+        "2": "解谜",
+        "3": "地图应用",
+        "4": "人工智能规划系统",
+        "5": "物流优化"
+      },
+      "viz": {
+        "subtitle": "启发式引导的最优寻路",
+        "badge": "启发式",
+        "canvasTitle": "网格寻路",
+        "canvasLabel": "A* 搜索网格",
+        "instructions": "搜索从起点单元格向目标扩展：已探索的单元格会被着色，到达目标后最终路径会高亮显示。",
+        "noPath": "不存在路径",
+        "scenario": "场景",
+        "heuristic": "启发函数",
+        "heuristics": {
+          "manhattan": "曼哈顿 (L1)",
+          "euclidean": "欧几里得 (L2)",
+          "chebyshev": "切比雪夫 (L∞)"
+        },
+        "openSet": "开放集",
+        "closedSet": "关闭集",
+        "pathLength": "路径长度",
+        "presets": {
+          "simpleMaze": "简单迷宫",
+          "complexMaze": "复杂迷宫",
+          "openField": "开阔场地"
+        }
+      }
     },
     "dijkstra": {
       "title": "Dijkstra 最短路径算法",
       "description": "Dijkstra 算法用于在加权图中找到节点间的最短路径。它使用贪心策略和优先队列高效探索路径，对于非负权重的图可保证最优结果。",
       "breadcrumbCategory": "图论",
-      "breadcrumbCurrent": "Dijkstra"
+      "breadcrumbCurrent": "Dijkstra",
+      "tags": {
+        "0": "图论",
+        "1": "最短路径",
+        "2": "贪心算法",
+        "3": "优先队列"
+      },
+      "applications": {
+        "0": "GPS 导航系统",
+        "1": "网络路由协议",
+        "2": "社交网络分析",
+        "3": "机器人路径规划",
+        "4": "电信网络",
+        "5": "航线优化"
+      },
+      "viz": {
+        "subtitle": "在加权图中找出两个节点之间的最短路径",
+        "canvasLabel": "Dijkstra 算法的加权图",
+        "instructions": "从起点到终点逐步查看搜索过程。运行结束后，点击其他节点可将其设为新的起点。",
+        "pathFound": "已找到最短路径！距离：{distance, number}",
+        "noPath": "起点与终点之间不存在路径",
+        "currentNode": "当前节点",
+        "none": "无",
+        "visitedNodes": "已访问节点",
+        "queueSize": "队列大小",
+        "totalDistance": "总距离",
+        "shortestPath": "最短路径",
+        "presets": {
+          "simplePath": {
+            "name": "简单路径",
+            "description": "用于学习的基础 5 节点图"
+          },
+          "cityNetwork": {
+            "name": "城市网络",
+            "description": "8 个城市的连接图"
+          },
+          "complexNetwork": {
+            "name": "复杂网络",
+            "description": "含多条路径的 10 节点图"
+          }
+        }
+      }
     },
     "graphTraversal": {
       "title": "图遍历：BFS vs DFS",
       "description": "图遍历算法系统地访问图中的所有顶点。广度优先搜索 (BFS) 使用队列逐层探索，深度优先搜索 (DFS) 使用栈深入探索。两者都是许多图算法的基础，各有不同的应用场景。",
       "breadcrumbCategory": "图论",
-      "breadcrumbCurrent": "BFS 和 DFS"
+      "breadcrumbCurrent": "BFS 和 DFS",
+      "tags": {
+        "0": "图论",
+        "1": "遍历",
+        "2": "搜索",
+        "3": "基础"
+      },
+      "applications": {
+        "0": "网络爬虫",
+        "1": "社交网络好友推荐",
+        "2": "迷宫求解",
+        "3": "拓扑排序",
+        "4": "环检测",
+        "5": "连通分量",
+        "6": "垃圾回收",
+        "7": "依赖解析"
+      },
+      "viz": {
+        "subtitle": "比较广度优先与深度优先搜索算法",
+        "bfsTitle": "广度优先搜索",
+        "dfsTitle": "深度优先搜索",
+        "canvasLabel": "用于 BFS 与 DFS 的有向图",
+        "instructions": "点击某个节点即可从该节点开始遍历。每个节点下方的数字是其访问顺序。",
+        "complete": "遍历完成！共访问 {count, plural, other {# 个节点}}",
+        "algorithm": "算法",
+        "structure": "图结构",
+        "visitedNodes": "已访问节点",
+        "queueSize": "队列大小",
+        "stackSize": "栈大小",
+        "currentLevel": "当前层级",
+        "order": "遍历顺序",
+        "comparison": "BFS 与 DFS 对比",
+        "bfsName": "BFS（广度优先）",
+        "bfsSummary": "逐层探索。可在无权图中找到最短路径。使用队列（FIFO）。",
+        "dfsName": "DFS（深度优先）",
+        "dfsSummary": "优先深入探索。节省内存。使用栈（LIFO）。",
+        "presets": {
+          "binaryTree": {
+            "name": "二叉树",
+            "description": "经典树结构"
+          },
+          "cyclicGraph": {
+            "name": "有环图",
+            "description": "包含环的图"
+          },
+          "complexNetwork": {
+            "name": "复杂网络",
+            "description": "多层图"
+          }
+        }
+      }
     },
     "mst": {
       "title": "最小生成树（Kruskal 算法）",
       "description": "Kruskal 算法用于在加权无向图中找到最小生成树 (MST)。它采用贪心策略：按权重排序边，然后将不形成环的边加入 MST。使用并查集数据结构进行高效的环检测。",
       "breadcrumbCategory": "图论",
-      "breadcrumbCurrent": "MST"
+      "breadcrumbCurrent": "MST",
+      "tags": {
+        "0": "图论",
+        "1": "贪心算法",
+        "2": "并查集",
+        "3": "生成树"
+      },
+      "applications": {
+        "0": "网络设计(最小化布线成本)",
+        "1": "NP 难问题的近似算法",
+        "2": "聚类分析",
+        "3": "图像分割",
+        "4": "分类体系构建",
+        "5": "电网设计"
+      },
+      "viz": {
+        "subtitle": "找出连接所有节点的最小代价边集",
+        "canvasLabel": "Kruskal 算法的加权图",
+        "instructions": "按权重顺序尝试各条边：高亮的边加入树中，淡化的边会形成环而被舍弃。",
+        "complete": "最小生成树已完成！总权重：{weight, number}",
+        "mstEdges": "生成树的边",
+        "rejectedEdges": "被舍弃的边",
+        "totalWeight": "总权重",
+        "sortedEdges": "边（按权重排序）",
+        "presets": {
+          "simpleNetwork": {
+            "name": "简单网络",
+            "description": "6 节点加权图"
+          },
+          "complexNetwork": {
+            "name": "复杂网络",
+            "description": "8 节点加权图"
+          },
+          "denseGraph": {
+            "name": "稠密图",
+            "description": "7 节点高度连通图"
+          }
+        }
+      }
     },
     "pagerank": {
       "title": "PageRank 算法",
       "description": "PageRank 是 Google 早期搜索引擎的核心算法。它基于链接结构为网页分配重要性分数，将网络视为一个图，链接为边。被许多重要页面链接的页面会获得更高的分数。",
       "breadcrumbCategory": "图论",
-      "breadcrumbCurrent": "PageRank"
+      "breadcrumbCurrent": "PageRank",
+      "tags": {
+        "0": "图论",
+        "1": "链接分析",
+        "2": "特征向量",
+        "3": "马尔可夫链"
+      },
+      "applications": {
+        "0": "网页搜索排名(Google)",
+        "1": "社交网络分析",
+        "2": "引文分析",
+        "3": "推荐系统",
+        "4": "交通流分析",
+        "5": "蛋白质相互作用网络"
+      }
     },
     "transformers": {
       "title": "Transformer 注意力机制",
       "description": "Transformer 架构彻底改变了自然语言处理和序列建模。其核心是自注意力机制，允许模型在处理每个元素时权衡序列中不同位置的重要性。",
       "breadcrumbCategory": "机器学习",
-      "breadcrumbCurrent": "Transformer"
+      "breadcrumbCurrent": "Transformer",
+      "tags": {
+        "0": "注意力",
+        "1": "神经网络",
+        "2": "NLP",
+        "3": "深度学习"
+      },
+      "applications": {
+        "0": "自然语言处理(GPT、BERT、T5)",
+        "1": "机器翻译(Google 翻译)",
+        "2": "文本摘要",
+        "3": "问答系统",
+        "4": "图像处理(Vision Transformer)",
+        "5": "蛋白质折叠(AlphaFold)"
+      }
     },
     "metaLearning": {
       "title": "元学习 (MAML)",
       "description": "模型无关元学习 (MAML) 训练模型以最少的数据快速适应新任务。MAML 不是学习特定任务，而是学习可以快速微调的初始化参数。",
       "breadcrumbCategory": "机器学习",
       "breadcrumbCurrent": "元学习",
-      "outerLoopStep": "3. 外层循环：θ = θ − β∇θ (1/N) Σ L(Tᵢ, θ'ᵢ)"
+      "outerLoopStep": "3. 外层循环：θ = θ − β∇θ (1/N) Σ L(Tᵢ, θ'ᵢ)",
+      "tags": {
+        "0": "元学习",
+        "1": "小样本",
+        "2": "迁移学习",
+        "3": "优化"
+      },
+      "applications": {
+        "0": "小样本图像分类",
+        "1": "机器人快速适应",
+        "2": "个性化推荐",
+        "3": "药物发现",
+        "4": "语言模型微调",
+        "5": "自适应控制系统"
+      }
     },
     "zkp": {
       "title": "零知识证明",
@@ -841,7 +1165,28 @@
       "cpuFallback": "CPU 回退（TypeScript）",
       "gpuMismatch": "GPU 在 {count, plural, other {#}} 轮中与 CPU 结果不一致；显示 CPU 的判定结果，不报告加速比。",
       "gpuKernelNoteTitle": "GPU 内核的工作原理：",
-      "gpuKernelNote": "每个工作组调用都使用 WGSL 中的平方乘算法独立计算 g^s mod p 和 t·y^c mod p，并通过移位加法的 mulmod 使所有中间值保持在 2^32 以下。全部 {count, plural, other {# 轮}}在 GPU 上同时运行，而 CPU 依次计算这些轮次并复核每个 GPU 判定。为便于演示，本例使用可容纳于 32 位的小素数；生产系统需要 2048 位以上的运算（如 Barretenberg / Halo2）。"
+      "gpuKernelNote": "每个工作组调用都使用 WGSL 中的平方乘算法独立计算 g^s mod p 和 t·y^c mod p，并通过移位加法的 mulmod 使所有中间值保持在 2^32 以下。全部 {count, plural, other {# 轮}}在 GPU 上同时运行，而 CPU 依次计算这些轮次并复核每个 GPU 判定。为便于演示，本例使用可容纳于 32 位的小素数；生产系统需要 2048 位以上的运算（如 Barretenberg / Halo2）。",
+      "webgpuBackendLabel": "GPU 后端说明",
+      "cpuBackendLabel": "CPU 回退说明",
+      "webgpuBullet1": "WGSL 计算着色器：<code>batch_verify</code>",
+      "webgpuBullet2": "每次工作组调度处理 256 轮",
+      "webgpuBullet3": "采用 16 位拆分的 32 位 mulmod，避免 WGSL 溢出",
+      "webgpuBullet4": "WGSL 中的平方乘模幂运算",
+      "webgpuBullet5": "通过 <code>mapAsync</code> 回读 GPU 存储缓冲区",
+      "cpuBullet1": "纯 TypeScript BigInt 平方乘算法",
+      "cpuBullet2": "顺序计算：每次一轮",
+      "cpuBullet3": "正确性相同，用于时间对比",
+      "cpuBullet4": "WebGPU 适配器不可用时自动启用",
+      "applications": {
+        "privacy": "加密货币隐私（Zcash、Monero）",
+        "authentication": "匿名身份验证",
+        "voting": "保护隐私的投票",
+        "transactions": "保密交易",
+        "identity": "身份验证",
+        "mpc": "安全多方计算",
+        "rollups": "zkRollup 二层扩容",
+        "verifiableComputation": "可验证计算"
+      }
     },
     "landing": {
       "transformers": {
@@ -891,6 +1236,22 @@
       "mlAlgorithms": {
         "title": "ML 算法",
         "description": "机器学习算法的交互式可视化，包括神经网络、决策树和聚类。"
+      },
+      "astar": {
+        "title": "A* 搜索算法",
+        "description": "借助启发式找到最优路径。观察 A* 在路径代价与估计距离之间权衡时，开放集与关闭集如何增长。"
+      },
+      "dijkstra": {
+        "title": "迪杰斯特拉最短路径",
+        "description": "用优先队列计算加权图中的最短路径。逐步查看每次松弛，观察距离如何确定。"
+      },
+      "graphTraversal": {
+        "title": "图遍历：BFS 与 DFS",
+        "description": "并排比较广度优先和深度优先搜索，了解队列与栈如何改变顶点的访问顺序。"
+      },
+      "mst": {
+        "title": "最小生成树（克鲁斯卡尔算法）",
+        "description": "通过对边排序并用并查集合并连通分量来构建最小生成树，观察环如何被拒绝。"
       }
     },
     "graphView": {
@@ -920,7 +1281,133 @@
       "recompute": "重新计算排名"
     },
     "zkpDemo": {
-      "toggleSecret": "显示或隐藏密钥"
+      "toggleSecret": "显示或隐藏密钥",
+      "soundnessDemoNote": "此演示中的群足够小，可在浏览器中暴力破解。作弊的证明者在这里通过一轮的概率约为 10^6 分之一。",
+      "soundnessSecurityNote": "没有秘密时，作弊证明者每轮的成功概率等于挑战空间大小的倒数；本演示的挑战取自 [1, 10^6]，因此约为 1/10^6。实际系统使用 2048 位以上的群和 2^128 以上的挑战空间，依赖离散对数问题的困难性。"
+    },
+    "metadata": {
+      "description": "交互式算法可视化，涵盖 Transformer、零知识证明、量子计算、图算法、PageRank 和元学习。在探索中学习。",
+      "keywords": "算法, 机器学习, 密码学, 量子计算, 图论, Transformer, 注意力机制, 零知识证明, 量子电路, PageRank, 元学习, MAML, 交互式可视化, 教育工具",
+      "ogTitle": "交互式算法可视化 | NextCalc Pro",
+      "ogDescription": "通过交互式可视化探索高级算法：Transformer、ZKP、量子计算、图算法、PageRank 和元学习。"
+    },
+    "quantumTags": {
+      "0": "量子",
+      "1": "量子比特",
+      "2": "叠加",
+      "3": "纠缠",
+      "4": "量子门"
+    },
+    "quantumApplications": {
+      "0": "量子密码学(QKD)",
+      "1": "量子搜索(Grover 算法)",
+      "2": "整数分解(Shor 算法)",
+      "3": "量子模拟",
+      "4": "量子机器学习",
+      "5": "优化问题(QAOA)"
+    },
+    "player": {
+      "play": "播放",
+      "pause": "暂停",
+      "speed": "速度",
+      "speedValue": "{ms} 毫秒",
+      "progress": "进度",
+      "stepOf": "第 {current} 步，共 {total} 步",
+      "controls": "控制",
+      "statistics": "统计",
+      "status": "算法状态",
+      "graphPreset": "预设图",
+      "interactiveVisualization": "交互式可视化"
+    },
+    "transformer": {
+      "title": "Transformer 注意力可视化",
+      "subtitle": "通过交互式可视化探索多头自注意力机制",
+      "headBadge": "头 {current}/{total}",
+      "sentence": {
+        "title": "自定义句子输入",
+        "description": "输入一句话进行分词并更新注意力可视化。将使用前 {count, plural, other {# 个词元}}。",
+        "placeholder": "例如：敏捷的棕色狐狸跳过了懒狗",
+        "inputLabel": "待分词的输入句子",
+        "applyLabel": "将句子应用为词元",
+        "apply": "分词",
+        "empty": "请输入一句话。",
+        "tokensLabel": "当前词元"
+      },
+      "matrix": {
+        "title": "注意力矩阵",
+        "play": "播放动画",
+        "pause": "暂停动画",
+        "export": "将注意力模式导出为 PNG",
+        "selectHead": "选择注意力头 {number}",
+        "head": "头 {number}",
+        "flowBadge": "注意力流 — 第 {number} 个头",
+        "flowFrom": "显示来自“{token}”的注意力流",
+        "heatmapLabel": "注意力得分热力图",
+        "cornerLabel": "查询词元 / 键词元",
+        "cellLabel": "从“{from}”到“{to}”的注意力：{score}",
+        "low": "低",
+        "high": "高",
+        "scaleLabel": "注意力强度色标（从低到高）",
+        "hover": "<strong>注意力流：</strong><flow>“{from}” → “{to}”</flow>，得分 <code>{score}</code>"
+      },
+      "config": {
+        "title": "配置",
+        "heads": "头数",
+        "headsLabel": "注意力头数",
+        "dModel": "模型维度 (d_model)",
+        "dModelLabel": "模型维度",
+        "sequenceLength": "序列长度",
+        "sequenceLengthLabel": "序列长度",
+        "showHeatmap": "显示热力图颜色",
+        "heatmapToggleLabel": "切换热力图显示",
+        "reset": "恢复默认"
+      },
+      "tokens": {
+        "title": "编辑词元",
+        "description": "可逐个编辑词元，或使用上方的句子输入。",
+        "tokenLabel": "词元 {number}",
+        "apply": "应用词元修改"
+      },
+      "explain": {
+        "title": "自注意力的工作原理",
+        "tabs": {
+          "overview": "概览",
+          "math": "数学原理",
+          "multihead": "多头",
+          "tips": "提示"
+        },
+        "overview": {
+          "intro": "<strong>自注意力</strong>让序列中的每个词元都能关注所有其他词元，从而学习上下文关系。",
+          "embeddings": "词元嵌入由每个词元的带种子哈希加上正弦位置编码生成。投影矩阵 W_Q 和 W_K 是固定的随机权重，未经训练，因此这些模式展示的是注意力的计算方式，而不是训练后模型学到的内容。[PAD] 词元会被屏蔽，不获得任何注意力。",
+          "reading": "矩阵中的每个单元格表示词元（行）对词元（列）的关注程度。数值越高（鲜艳的紫色/玫红色），注意力越强。",
+          "diagonal": "对角线单元格表示自注意力（词元关注自身）",
+          "offDiagonal": "非对角线单元格表示不同词元之间的交叉注意力",
+          "rowSum": "每一行之和为 1.0（softmax 归一化）"
+        },
+        "math": {
+          "title": "缩放点积注意力：",
+          "query": "Q = 查询（我们要找的内容）",
+          "key": "K = 键（我们查看的内容）",
+          "value": "V = 值（我们取回的内容）",
+          "dk": "d_k = 键向量的维度（防止梯度饱和）"
+        },
+        "multihead": {
+          "intro": "<strong>多头注意力</strong>并行运行多个注意力机制，使模型能够同时关注不同的方面。",
+          "patterns": "每个头学习不同的注意力模式",
+          "headDim": "头维度：d_k = d_model / num_heads（当前为 {dk}）",
+          "concat": "各头的输出被拼接后再做线性变换",
+          "diverse": "头越多，注意力模式越多样"
+        },
+        "tips": {
+          "title": "试试这些实验：",
+          "sentence": "在上方输入一句话并点击“分词”，即可使用你自己的文字",
+          "heads": "增加头数，观察注意力模式如何变得多样",
+          "hover": "悬停或聚焦单元格（方向键可在单元格间移动），即可查看精确的注意力得分和流向弧线",
+          "animate": "使用动画可快速比较所有头",
+          "export": "将模式导出为 PNG，便于离线分析",
+          "keyboard": "<strong>键盘快捷键：</strong>在句子输入框中按 Enter 即可分词。悬停或聚焦任意热力图单元格，可在流向图中高亮该查询的注意力弧线。"
+        }
+      }
     }
   },
   "symbolic": {
@@ -946,7 +1433,11 @@
     "taylorSubtitle": "观察多项式近似如何逐项收敛到超越函数。通过交互式控件和动画图探索 Taylor 和 Maclaurin 级数。",
     "taylorFormula": "Taylor 级数公式",
     "taylorFormulaDesc": "函数 f(x) 在点 a 附近的 Taylor 级数定义为：",
-    "maclaurinNote": "当 a = 0 时称为 Maclaurin 级数。随着更多项的添加，近似精度提高，级数在函数的收敛半径 R 内收敛。"
+    "maclaurinNote": "当 a = 0 时称为 Maclaurin 级数。随着更多项的添加，近似精度提高，级数在函数的收敛半径 R 内收敛。",
+    "pillDiff": "符号微分",
+    "pillIntegration": "积分",
+    "pillSolver": "方程求解器",
+    "featureEquationSolving": "方程求解"
   },
   "units": {
     "title": "单位转换器",
@@ -1011,6 +1502,22 @@
       "highPrecisionDesc": "基于 SI 的转换，最多 10 位有效数字",
       "accessible": "无障碍",
       "accessibleDesc": "完整的键盘导航和屏幕阅读器支持 (WCAG 2.2 AAA)"
+    },
+    "examples": {
+      "kmMiles": "1 千米 = 0.621 371 英里 = 3 280.84 英尺",
+      "inchCm": "1 英寸 = 2.54 cm（精确值）",
+      "kgPounds": "1 千克 = 2.204 62 磅",
+      "stonePounds": "1 英石 = 14 磅 = 6.350 29 kg",
+      "celsius": "0 °C = 32 °F = 273.15 K",
+      "gallonLiters": "1 美制加仑 = 3.785 41 升",
+      "hectare": "1 公顷 = 10 000 m² = 2.471 英亩",
+      "knot": "1 节 = 1.852 km/h = 1 海里/小时",
+      "year": "1 年 ≈ 365.2425 天 = 31 556 952 秒",
+      "gib": "1 GiB = 1 073 741 824 字节 ≠ 1 GB（1 000 000 000 字节）",
+      "atm": "1 atm = 101 325 Pa = 14.696 psi = 760 mmHg",
+      "kcal": "1 kcal = 4 184 J（食品“大卡”）",
+      "lbf": "1 lbf = 4.448 22 N",
+      "radian": "1 弧度 = 180/π ≈ 57.296°"
     }
   },
   "stats": {
@@ -1053,7 +1560,76 @@
       "regression": "回归分析",
       "boxPlot": "箱线图",
       "predictions": "预测"
-    }
+    },
+    "copyFailed": "无法复制到剪贴板",
+    "moduleLoadFailed": "无法加载统计模块",
+    "calculationFailed": "无法计算这些数据的统计信息",
+    "loading": "正在加载统计模块…",
+    "panelDescription": "针对您的数据的描述统计和回归分析",
+    "dismissError": "关闭错误提示",
+    "valuesCount": "{count} 个值",
+    "tabManual": "手动输入",
+    "tabPaste": "粘贴数据",
+    "manualPlaceholder": "输入以逗号或空格分隔的数值：1, 2, 3, 4, 5",
+    "manualAria": "手动输入数据",
+    "pastePlaceholder": "粘贴数据（每行一个值，或以制表符、逗号、分号分隔）",
+    "pasteAria": "粘贴数据输入",
+    "processing": "处理中…",
+    "calculateStatistics": "计算统计",
+    "exampleNormal": "正态",
+    "exampleBimodal": "双峰",
+    "clear": "清除",
+    "sampleStatistics": "样本统计",
+    "groupCentral": "集中趋势",
+    "groupSpread": "离散程度",
+    "groupQuartiles": "范围与四分位数",
+    "modeNone": "无",
+    "stdDevKind": "标准差（{kind, select, sample {样本} other {总体}}）",
+    "varianceKind": "方差（{kind, select, sample {样本} other {总体}}）",
+    "copyStat": "复制{label}",
+    "copyAll": "复制全部统计",
+    "boxPlotVisualization": "箱线图可视化",
+    "boxPlotCaption": "显示分布的四分位数、中位数和数据范围",
+    "boxPlotLabel": "箱线图：最小值 {min}，Q1 {q1}，中位数 {median}，Q3 {q3}，最大值 {max}",
+    "regressionAnalysis": "回归分析",
+    "xValues": "X 值",
+    "independent": "（自变量）",
+    "yValues": "Y 值",
+    "dependent": "（因变量）",
+    "xAria": "X 值输入",
+    "yAria": "Y 值输入",
+    "regressionType": "回归类型",
+    "regressionTypeAria": "选择回归类型",
+    "degree": "次数",
+    "degreeAria": "选择多项式次数",
+    "calculateRegression": "计算回归",
+    "linearExample": "线性示例",
+    "regressionResults": "回归结果",
+    "coefficients": "系数",
+    "slope": "斜率",
+    "intercept": "截距",
+    "correlationLabel": "相关系数 (r)",
+    "predictionTool": "预测工具",
+    "predictionPlaceholder": "输入 X 值以预测 Y",
+    "predictionAria": "预测用 X 值输入",
+    "predictY": "预测 Y",
+    "predictedY": "Y 的预测值",
+    "predictedYLabel": "Y 的预测值：{value}",
+    "r2Label": "R 方值 {value}，质量：{quality}",
+    "qualityExcellent": "优秀",
+    "qualityGood": "良好",
+    "qualityModerate": "中等",
+    "qualityPoor": "较差",
+    "invalidNumbers": "数据无效：请输入有效数字",
+    "invalidData": "数据无效：{details}",
+    "rejectedValues": "有 {count} 个值无法解析为数字（{shown}）",
+    "enterXY": "请输入有效的 X 和 Y 数据",
+    "lengthMismatch": "数据长度不一致：X 有 {x} 个值，Y 有 {y} 个值",
+    "seriesLengthMismatch": "X 和 Y 数据的长度必须相同",
+    "invalidPrediction": "预测输入无效",
+    "noRegression": "无法为此预测计算回归",
+    "regressionError": "回归错误：{details}",
+    "predictionError": "预测错误：{details}"
   },
   "difficulty": {
     "beginner": "Beginner",
@@ -1128,6 +1704,10 @@
         "title": "Special Matrices",
         "description": "Create identity, zero, ones, and random matrices."
       }
+    },
+    "exampleLabels": {
+      "multiplication": "矩阵乘法",
+      "inverse": "逆矩阵"
     }
   },
   "solver": {
@@ -1435,6 +2015,61 @@
       "finalAnswer": "答案",
       "evaluation": "求值",
       "limit": "极限"
+    },
+    "page": {
+      "subtitle": "自动求解方程，并提供分步解法",
+      "typesHeading": "支持的方程类型",
+      "examplesHeading": "方程示例",
+      "tipsHeading": "提示",
+      "badges": {
+        "linearQuadratic": "线性与二次",
+        "newtonRaphson": "牛顿–拉弗森法",
+        "complexRoots": "复根",
+        "stepByStep": "分步"
+      },
+      "cards": {
+        "linear": {
+          "title": "线性方程",
+          "description": "求解单变量的一次方程。自动识别并求解线性形式。"
+        },
+        "quadratic": {
+          "title": "二次方程",
+          "description": "使用求根公式，自动处理实数解和复数解。"
+        },
+        "transcendental": {
+          "title": "超越方程",
+          "description": "对含三角、指数和对数函数的方程使用牛顿–拉弗森法。"
+        },
+        "complex": {
+          "title": "复数解",
+          "description": "当不存在实数解时自动处理复数，并以 a+bi 形式显示。"
+        }
+      },
+      "examples": {
+        "linear": "线性",
+        "quadratic": "二次",
+        "complex": "复数",
+        "transcendental": "超越",
+        "transcendentalSolution": "x ≈ 0.5236（{method}）"
+      },
+      "tips": {
+        "format": {
+          "title": "格式",
+          "body": "以“表达式 = 值”的形式输入方程（例如 x^2 + 2*x = 3）"
+        },
+        "variable": {
+          "title": "变量",
+          "body": "默认变量为“x”，也可以指定其他变量"
+        },
+        "complex": {
+          "title": "复数",
+          "body": "含虚部的解以 a+bi 的形式显示"
+        },
+        "precision": {
+          "title": "精度",
+          "body": "数值方法使用 10 次迭代以达到收敛"
+        }
+      }
     }
   },
   "complex": {
@@ -1468,6 +2103,55 @@
       "argand": "Argand 图",
       "latex": "LaTeX 渲染",
       "history": "运算历史"
+    },
+    "ops": {
+      "add": "加法：z₁ + z₂",
+      "sub": "减法：z₁ − z₂",
+      "mul": "乘法：z₁ × z₂",
+      "div": "除法：z₁ ÷ z₂",
+      "pow": "乘方：z₁ ^ z₂（一般复数幂）"
+    },
+    "unary": {
+      "conjNeg": "共轭 z̄，取反 −z",
+      "modArg": "模 |z|，辐角 arg(z)",
+      "sqrt": "平方根 √z（主值分支）",
+      "expLn": "指数 e^z，自然对数 ln(z)",
+      "trig": "三角函数 sin(z)，cos(z)"
+    },
+    "forms": {
+      "rect": "直角形式：a + bi",
+      "polar": "极坐标形式：r ∠ θ°",
+      "exp": "指数形式：r · e^(iθ)",
+      "auto": "所有形式之间自动转换",
+      "katex": "由 KaTeX 渲染的 LaTeX 输出"
+    },
+    "argand": {
+      "svg": "复平面的 SVG 可视化",
+      "vectors": "从原点到每个数的向量",
+      "projections": "到实轴和虚轴的投影线",
+      "autoscale": "自动缩放以容纳所有点",
+      "colors": "操作数与结果以颜色区分"
+    },
+    "example": {
+      "mul": "乘法",
+      "div": "除法",
+      "euler": "欧拉恒等式",
+      "eulerDetail": "数学中最美的等式",
+      "sqrt": "−1 的平方根",
+      "eulerExpr": "对 0+πi 使用 exp 求 e^(iπ)",
+      "sqrtDetail": "极坐标形式：1 ∠ 90°"
+    },
+    "tip": {
+      "inputTitle": "输入格式",
+      "input": "以直角形式输入复数，例如 {a}、{b} 或 {c}",
+      "polarTitle": "极坐标输入",
+      "polar": "切换到 r∠θ 模式，输入模长和以度为单位的角度",
+      "modeTitle": "模式转换",
+      "mode": "点击 a+bi 或 r∠θ 切换模式，数值会自动转换",
+      "powerTitle": "乘方",
+      "power": "整数幂使用棣莫弗定理；分数或复数幂使用通用公式 e^(z₂ ln z₁)",
+      "resultsTitle": "结果",
+      "results": "点击任一形式上的复制图标，即可将纯文本值复制到剪贴板"
     }
   },
   "plots": {
@@ -1584,6 +2268,17 @@
         "droppedRows": "已忽略 {count} 行缺失或非数值数据",
         "boundHit": "参数 {name} 已达到边界",
         "zeroVariance": "因变量列为常数 — R² 无意义"
+      },
+      "errors": {
+        "noTilde": "模型的因变量列与公式之间需要一个“~”",
+        "multipleTildes": "模型必须恰好包含一个“~”",
+        "invalidDependent": "“~”左侧必须是数据列之一",
+        "parseError": "无法解析该公式",
+        "noParameters": "公式中没有可拟合的自由参数——所有符号都是数据列",
+        "reservedNameCollision": "列名与内置常量（e、pi、tau、phi）冲突——请重命名该列",
+        "notDifferentiable": "模型无法对其参数求导",
+        "duplicateColumns": "列名必须唯一——拟合前请重命名重复的列",
+        "details": "技术详情"
       }
     },
     "relation": {
@@ -1619,7 +2314,241 @@
     "surfaceEditor": {
       "unknownVariables": "未知变量：{names}。只能使用 x 和 y。",
       "parseError": "无效的方程：{detail}",
-      "available": "可用：x, y, sin, cos, tan, sqrt, exp, log, ln, abs, ^（幂）, pi, e"
+      "available": "可用：x, y, sin, cos, tan, sqrt, exp, log, ln, abs, ^（幂）, pi, e",
+      "title": "3D曲面编辑器",
+      "subtitle": "创建并自定义3D曲面",
+      "presetShapes": "预设形状",
+      "selectPreset": "选择预设",
+      "presets": {
+        "sphere": {
+          "name": "球面",
+          "description": "完美的3D球体"
+        },
+        "sinc": {
+          "name": "sinc函数",
+          "description": "经典的 sinc(r) = sin(r)/r"
+        },
+        "ripple": {
+          "name": "涟漪波",
+          "description": "同心圆波纹"
+        },
+        "saddle": {
+          "name": "双曲抛物面",
+          "description": "马鞍面 z = x² − y²"
+        },
+        "egg": {
+          "name": "蛋托",
+          "description": "具有峰谷的周期曲面"
+        },
+        "monkey": {
+          "name": "猴鞍面",
+          "description": "z = x³ − 3xy²"
+        },
+        "peaks": {
+          "name": "peaks函数",
+          "description": "Matlab风格的peaks曲面"
+        },
+        "gaussian": {
+          "name": "高斯钟形面",
+          "description": "二维高斯分布"
+        },
+        "torus": {
+          "name": "圆环面",
+          "description": "甜甜圈形曲面"
+        },
+        "helix": {
+          "name": "螺旋面",
+          "description": "螺旋坡道曲面"
+        }
+      },
+      "customEquation": "自定义方程 z = f(x, y)",
+      "use": "使用",
+      "resolution": "分辨率",
+      "resolutionHint": "数值越高越平滑，但速度越慢",
+      "extremeTitle": "极高分辨率 ({grid})：",
+      "extremeBody": "将生成 {vertices} 个顶点，性能会受到明显影响。为保证流畅交互，建议使用不超过 300 的分辨率。",
+      "highTitle": "高分辨率 ({grid})：",
+      "highBody": "正在生成 {vertices} 个顶点，在较慢的设备上可能影响性能。",
+      "colorMap": "色彩映射",
+      "colorMaps": {
+        "viridis": "Viridis",
+        "plasma": "Plasma",
+        "turbo": "Turbo",
+        "inferno": "Inferno",
+        "cividis": "Cividis",
+        "magma": "Magma",
+        "rainbow": "彩虹",
+        "coolwarm": "冷暖",
+        "spectral": "光谱"
+      },
+      "wireframe": "线框模式",
+      "on": "开",
+      "off": "关",
+      "hdrLighting": "HDR光照",
+      "hdrHint": "程序化环境贴图",
+      "spaceTheme": "太空主题",
+      "spaceThemes": {
+        "neutron-star-collision": "中子星碰撞",
+        "black-hole-merger": "黑洞合并",
+        "great-attractor": "巨引源",
+        "dipole-repeller": "偶极排斥源",
+        "shapley-attractor": "沙普利吸引源"
+      },
+      "cubemapResolution": "立方体贴图分辨率：{size}px",
+      "cubemapVeryHigh": "显存占用很高，生成可能需要 1-2 秒",
+      "cubemapHigh": "高画质，显存占用适中",
+      "cubemapBalanced": "画质与性能均衡",
+      "ssaoHint": "环境光遮蔽深度提示",
+      "visualization": "3D可视化",
+      "visualizationHint": "拖动旋转，滚动缩放，右键拖动平移",
+      "customSurface": "自定义曲面"
+    },
+    "plot2d": {
+      "canvasLabel": "二维数学图形",
+      "errorTitle": "渲染错误",
+      "initFailed": "无法启动渲染器。",
+      "renderFailed": "无法绘制图形。",
+      "initializing": "正在启动渲染器…"
+    },
+    "polarOverlay": {
+      "title": "极坐标 (r, θ)"
+    },
+    "analysisPanel": {
+      "title": "分析：截距与临界点",
+      "noPoints": "（视图范围内没有点）",
+      "panelLabel": "函数分析面板",
+      "functionLabel": "{label} 的分析",
+      "xIntercepts": "X 轴截距",
+      "yIntercept": "Y 轴截距",
+      "localMaxima": "局部极大值",
+      "localMinima": "局部极小值",
+      "inflections": "拐点",
+      "verticalAsymptotes": "垂直渐近线",
+      "noneInViewport": "视图范围内没有",
+      "noneDetected": "未检测到",
+      "zeroNotInViewport": "x=0 不在视图范围内",
+      "undefinedAtZero": "在 x=0 处无定义",
+      "intersectionsLabel": "交点",
+      "intersections": "交点",
+      "noIntersections": "视图范围内没有交点",
+      "note": "数值为数值计算结果，精度取决于函数的光滑程度和视图缩放级别。"
+    },
+    "polarAnalysis": {
+      "panelLabel": "极坐标分析面板",
+      "title": "极坐标分析",
+      "curveTypeLabel": "曲线类型",
+      "curveType": {
+        "circle": "圆",
+        "spiral": "螺线",
+        "lemniscate": "双纽线",
+        "rose": "玫瑰线（{count} 个花瓣）",
+        "cardioid": "心形线",
+        "limaconInnerLoop": "蚶线（带内圈）",
+        "limaconDimpled": "蚶线（带凹陷）",
+        "limaconConvex": "蚶线（凸）",
+        "roseLike": "类玫瑰线（{count} 个波瓣）",
+        "twoLobed": "双瓣曲线",
+        "polar": "极坐标曲线"
+      },
+      "symmetry": "对称性",
+      "symmetryXAxis": "x 轴",
+      "symmetryYAxis": "y 轴",
+      "symmetryOrigin": "原点",
+      "petalsLabel": "花瓣 / 圈数",
+      "notAvailable": "不适用",
+      "maxRadius": "最大半径",
+      "sweptArea": "扫过面积",
+      "note": "数值在 [0, 2pi] 上计算。面积采用梯形法则：A = (1/2) 积分(r^2 dtheta)，积分区间为曲线完整描绘一次所需的范围（对满足 r(theta + pi) = -r(theta) 的曲线，如 n 为奇数的玫瑰线，为 [0, pi]）；相互重叠的圈每经过一次计一次。"
+    },
+    "functionPanel": {
+      "title": "函数",
+      "addButton": "添加函数",
+      "labelField": "标签",
+      "labelPlaceholder": "函数标签",
+      "expressionField": "表达式",
+      "placeholderCartesian": "例如:sin(x) 或 x^2",
+      "placeholderPolar": "例如:2 + sin(5*theta)",
+      "placeholderParametric": "函数 x(t) 和 y(t)",
+      "colorLabel": "{label} 的颜色",
+      "removeLabel": "删除 {label}",
+      "valid": "有效",
+      "errorEmpty": "表达式不能为空",
+      "errorSyntax": "语法无效",
+      "errorExpectedX": "需要变量“x”",
+      "errorExpectedTheta": "需要变量“theta”或“θ”",
+      "errorEvaluation": "计算错误",
+      "errorValidation": "验证失败",
+      "emptyTitle": "尚未添加函数",
+      "emptyHint": "点击“添加函数”开始",
+      "helperFunctions": "支持的函数:sin、cos、tan、exp、log、sqrt、abs 等",
+      "helperOperators": "使用标准运算符:+、-、*、/、^(幂)",
+      "helperConstants": "常量:pi (π)、e、tau (τ)"
+    },
+    "exportMenu": {
+      "label": "导出图表",
+      "trigger": "导出",
+      "heading": "导出为",
+      "png": "PNG 图片",
+      "pngLoading": "(加载中)",
+      "resolution": "分辨率",
+      "standard": "标准",
+      "retina": "Retina",
+      "highRes": "高分辨率(打印)",
+      "svg": "SVG 矢量图",
+      "csv": "CSV 数据点",
+      "errorPng": "PNG 导出失败",
+      "errorSvg": "SVG 导出失败",
+      "errorCsv": "CSV 导出失败",
+      "errorNoData": "没有可导出的数据点"
+    },
+    "plot3d": {
+      "ariaLabel": "三维数学图形",
+      "errorTitle": "渲染错误",
+      "initFailed": "无法初始化3D渲染器。",
+      "renderFailed": "无法渲染3D图形。",
+      "loading": "正在加载3D渲染器...",
+      "controlsHint": "拖动旋转 | 滚动缩放 | 右键拖动平移"
+    },
+    "container": {
+      "loadingAria": "正在加载图形可视化",
+      "rendering": "正在渲染可视化...",
+      "preparing": "正在准备GPU加速图形",
+      "errorTitle": "可视化错误",
+      "unexpectedError": "渲染图形时发生意外错误",
+      "retry": "重试",
+      "help": "如果问题持续，请刷新页面或检查输入值"
+    },
+    "annotations": {
+      "toolbarLabel": "注释工具",
+      "addLabel": "添加标签",
+      "addLabelTitle": "添加文本标签（点击放置）",
+      "setStart": "设置起点...",
+      "setEnd": "设置终点...",
+      "addArrow": "添加箭头",
+      "addArrowTitle": "添加箭头注释（先点击起点，再点击终点）",
+      "clearAll": "全部清除",
+      "clearAllTitle": "删除所有注释",
+      "count": "{count, plural, other {# 条注释}}",
+      "hintLabel": "在图形上任意位置点击以放置文本标签。",
+      "hintArrowTail": "点击以设置箭头起点。",
+      "hintArrowHead": "点击以设置箭头终点。",
+      "escToCancel": "按 Esc 取消",
+      "deleteAnnotation": "删除注释：{label}",
+      "arrowAnnotation": "箭头注释",
+      "arrowAnnotationText": "箭头注释：{text}",
+      "arrowFallback": "箭头",
+      "textAnnotation": "位于 ({x}, {y}) 的文本注释：{text}"
+    },
+    "heatmap": {
+      "ariaLabel": "偏微分方程模拟热力图",
+      "fps": "{fps} 帧/秒",
+      "fpsCompute": "{fps} 帧/秒 · WebGPU 计算",
+      "gridPosition": "网格位置",
+      "value": "数值：",
+      "lowFps": "检测到帧率较低，请考虑减小网格尺寸"
+    },
+    "pde": {
+      "scene3dAriaLabel": "偏微分方程解的交互式三维可视化"
     }
   },
   "chaos": {
@@ -1777,6 +2706,48 @@
         "panHint": "拖动平移",
         "draw": "绘制 {ms}毫秒"
       }
+    },
+    "loading3d": "正在加载 3D 渲染器...",
+    "logisticRenderer": {
+      "title": "逻辑斯谛映射 — 时间序列",
+      "axisIteration": "迭代 (n)",
+      "zoomBadge": "缩放 {zoom}x",
+      "ariaLabel": "逻辑斯谛映射时间序列,共 {count} 个数据点",
+      "zoomControls": "缩放控件",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "zoomLevel": "缩放 {zoom}x",
+      "zoomShort": "{zoom}x",
+      "tooltipIndex": "n = {index}",
+      "tooltipValue": "x = {value}",
+      "reset": "重置",
+      "resetLabel": "重置视图",
+      "points": "<num>{count}</num> 点",
+      "zoomHint": "滚动/捏合以缩放",
+      "panHint": "拖动以平移",
+      "rendering": "正在渲染…"
+    },
+    "lorenzRenderer": {
+      "canvasLabel": "包含 {count, plural, other {# 个点}}的交互式 3D 洛伦兹吸引子",
+      "initFailed": "无法启动 3D 视图。WebGPU 和 WebGL 2 不可用或初始化失败。",
+      "zoomControls": "缩放控制",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "zoomCurrent": "当前缩放:{percent}",
+      "cage": "边框",
+      "cageToggle": "切换边界框显示",
+      "cageShow": "显示边界框",
+      "space": "太空",
+      "spaceToggle": "切换太空背景",
+      "spaceShow": "显示太空背景",
+      "particles": "粒子",
+      "particlesToggle": "切换 GPU 粒子云",
+      "particlesShow": "显示 GPU 粒子",
+      "particleCount": "粒子数量",
+      "stats": "WebGPU/WebGL2 · HDR Bloom · {count, plural, other {# 个点}}",
+      "pipeline": "ACESFilmic · TSL Bloom",
+      "hintInteracting": "拖动旋转 · 滚动/捏合缩放 · 右键拖动平移",
+      "hintIdle": "拖动旋转 · 滚动缩放"
     }
   },
   "fourier": {
@@ -1830,7 +2801,31 @@
     "frequencyResolution": "频率分辨率",
     "frequencyResolutionAbout": "频率分辨率由采样率除以采样数决定。更多的采样点提供更好的分辨率，但需要更多的计算时间。",
     "nyquistTheorem": "Nyquist 定理",
-    "nyquistTheoremAbout": "要准确重建信号，采样率必须至少是信号中最高频率的两倍（Nyquist 频率）。"
+    "nyquistTheoremAbout": "要准确重建信号，采样率必须至少是信号中最高频率的两倍（Nyquist 频率）。",
+    "fpsRendering": "60 帧/秒渲染",
+    "frequencyN": "频率 {n}",
+    "signalMeta": "{count, plural, other {# 个采样}} @ {rate} Hz • 时长：{ms} ms",
+    "spectrumMeta": "{bins, plural, other {# 个频率区间}} • 分辨率：{width} Hz/区间",
+    "spectrumRenderer": {
+      "bandBass": "低音",
+      "bandMid": "中音",
+      "bandTreble": "高音",
+      "axisFrequency": "频率 (Hz)",
+      "axisPhase": "相位 (rad)",
+      "kiloTick": "{value}k",
+      "badge": "{bins} 个频点 • {ms} ms • {fps} fps",
+      "ariaLabel": "频谱,共 {count} 个频点",
+      "hertz": "{value} Hz",
+      "kilohertz": "{value} kHz",
+      "tooltipMagnitude": "幅值:{value}",
+      "tooltipPhase": "相位:{value} rad",
+      "reset": "重置视图",
+      "resetLabel": "将缩放和平移恢复为默认视图",
+      "peak": "峰值:{value}",
+      "energy": "能量:{value}",
+      "zoomHint": "滚动以缩放",
+      "panHint": "拖动以平移"
+    }
   },
   "gameTheory": {
     "title": "博弈论",
@@ -1907,7 +2902,102 @@
       "strategyC": "策略 C"
     },
     "mixedEquilibrium": "混合策略均衡",
-    "expectedPayoff": "期望收益：{value}"
+    "expectedPayoff": "期望收益：{value}",
+    "cellAria": "第 {row} 行第 {col} 列单元格",
+    "cellAriaNash": "第 {row} 行第 {col} 列单元格，纳什均衡",
+    "payoffInputAria": "玩家 {player} 的收益，第 {row} 行第 {col} 列",
+    "payoffMatrixAria": "收益矩阵",
+    "player1Short": "P1",
+    "player2Short": "P2",
+    "playerRowAria": "玩家 1：{label}",
+    "playerColumnAria": "玩家 2：{label}",
+    "rowFallback": "第 {index} 行",
+    "columnFallback": "第 {index} 列",
+    "strategyFallback": "策略 {index}",
+    "matrixHint": "每个单元格显示玩家 1 / 玩家 2 的收益",
+    "highlightedHint": "— 高亮的单元格为纳什均衡",
+    "presetInfo": {
+      "prisoners-dilemma": {
+        "label": "囚徒困境",
+        "description": "尽管相互合作最优，每个玩家仍倾向背叛"
+      },
+      "battle-of-sexes": {
+        "label": "性别之战",
+        "description": "两位玩家都想协调一致，但对选择哪个均衡存在分歧"
+      },
+      "chicken-game": {
+        "label": "胆小鬼博弈",
+        "description": "为避免两败俱伤而选择退让才是理性的反协调博弈"
+      },
+      "stag-hunt": {
+        "label": "猎鹿博弈",
+        "description": "兼有收益占优均衡与风险占优均衡的协调博弈"
+      },
+      "matching-pennies": {
+        "label": "匹配硬币",
+        "description": "不存在纯策略纳什均衡的纯零和博弈"
+      },
+      "hawk-dove": {
+        "label": "鹰鸽博弈",
+        "description": "刻画攻击型与被动型冲突策略的演化博弈"
+      },
+      "coordination": {
+        "label": "纯协调",
+        "description": "只有双方选择相同策略时才有收益"
+      },
+      "deadlock": {
+        "label": "僵局",
+        "description": "相互背叛是双方的占优均衡"
+      },
+      "hero-game": {
+        "label": "英雄博弈",
+        "description": "一方必须自愿牺牲，另一方则搭便车"
+      },
+      "assurance-game": {
+        "label": "保证博弈",
+        "description": "合作在收益上占优，但仅当对方也合作时才理性"
+      },
+      "rock-paper-scissors": {
+        "label": "石头剪刀布",
+        "description": "不存在纯策略均衡的经典循环零和博弈"
+      },
+      "extended-matching-pennies": {
+        "label": "扩展匹配硬币",
+        "description": "推广匹配硬币的三策略零和博弈"
+      },
+      "three-strategy-coordination": {
+        "label": "三策略协调",
+        "description": "玩家在三种技术中选择，步调一致时收益最大"
+      },
+      "voting-game": {
+        "label": "投票博弈",
+        "description": "三位候选人；选民在真实投票与策略投票之间权衡"
+      },
+      "market-entry": {
+        "label": "市场进入",
+        "description": "企业决定以大、中或小规模进入市场"
+      },
+      "traffic-light": {
+        "label": "红绿灯",
+        "description": "司机选择车速；路口的协调可避免碰撞"
+      },
+      "resource-allocation": {
+        "label": "资源分配",
+        "description": "玩家在存在溢出效应的三个项目间分配精力"
+      },
+      "auction": {
+        "label": "第一价格拍卖",
+        "description": "竞拍者选择低、中或高出价；胜者支付自己的出价"
+      },
+      "signaling": {
+        "label": "信号博弈",
+        "description": "知情的发送方发出类型信号；接收方选择信任或忽略"
+      },
+      "election": {
+        "label": "选举博弈",
+        "description": "三个政党选择政策立场；选民奖励向中间靠拢"
+      }
+    }
   },
   "pde": {
     "title": "PDE 求解器",
@@ -1981,7 +3071,33 @@
       "description": "3D PDE 求解器，支持等值面、切面和点云可视化",
       "isosurface": "等值面",
       "sliceView": "切面视图",
-      "pointCloud": "点云"
+      "pointCloud": "点云",
+      "loadingRenderer": "正在加载 3D 渲染器…",
+      "gridCubed": "{size}³ 网格",
+      "stepBadge": "第 {count} 步",
+      "msPerStep": "{ms} 毫秒/步",
+      "equation": "方程",
+      "parameters": "参数",
+      "gridSizeLabel": "网格大小：{size}（{size}³ = {cells} 个单元）",
+      "diffusivityLabel": "扩散系数 α：{value}",
+      "waveSpeedLabel": "波速 c：{value}",
+      "dtAuto": "Δt = {dt}（为保证稳定性自动选取）",
+      "ic": {
+        "gaussian": "高斯斑",
+        "randomHotspots": "随机热点",
+        "planeWave": "平面波"
+      },
+      "visualization": "可视化",
+      "modeIso": "等值面",
+      "modeSlices": "切面",
+      "modePoints": "点云",
+      "isovalueLabel": "等值：{value}",
+      "sliceLabel": "{axis} 切面：{value}",
+      "colormap": "色图",
+      "playback": "播放",
+      "stepForward": "前进一步",
+      "resetSimulation": "重置模拟",
+      "stepsCount": "步数：{count}"
     },
     "effectiveR": "扩散数 r = α·Δt/Δx² = 每帧 {r}（{substeps, plural, other {# 个稳定子步}}）",
     "effectiveCfl": "库朗数 c·Δt/Δx = {cfl}（不超过 0.707 时稳定）"
@@ -2010,7 +3126,239 @@
     "subtitle": "交互式图算法可视化，支持分步动画",
     "aboutTitle": "关于图算法",
     "negativeWeightUnsupported": "{algorithm} 要求边权非负。请修改负权重，或改用 Bellman-Ford 算法。",
-    "negativeUndirectedEdge": "{algorithm} 不能使用负权无向边：它会构成负环，最短路径因此无定义。请将该边改为有向边，或将其权重改为非负。"
+    "negativeUndirectedEdge": "{algorithm} 不能使用负权无向边：它会构成负环，最短路径因此无定义。请将该边改为有向边，或将其权重改为非负。",
+    "algorithms": {
+      "bfs": {
+        "label": "BFS — 广度优先搜索",
+        "short": "BFS",
+        "description": "先访问当前深度的所有邻居，再进入下一层。可在无权图中求最短路径。"
+      },
+      "dfs": {
+        "label": "DFS — 深度优先搜索",
+        "short": "DFS",
+        "description": "沿每个分支尽可能深入，然后回溯。用于环检测、连通性判断和排序。"
+      },
+      "dijkstra": {
+        "label": "Dijkstra — 最短路径",
+        "short": "Dijkstra",
+        "description": "在边权非负的带权图中求源点最短路径的贪心算法，是 GPS 导航的基础。"
+      },
+      "astar": {
+        "label": "A* — 启发式搜索",
+        "short": "A*",
+        "description": "用启发函数（欧几里得距离）引导搜索朝向目标。有良好启发函数时比 Dijkstra 更快。"
+      },
+      "bellman-ford": {
+        "label": "Bellman-Ford — 负权边",
+        "short": "Bellman-Ford",
+        "description": "即使存在负权边也能求最短路径，并能检测负权环。比 Dijkstra 慢，但适用范围更广。"
+      },
+      "floyd": {
+        "label": "Floyd-Warshall — 全源最短路",
+        "short": "Floyd-Warshall",
+        "description": "用动态规划计算每对节点之间的最短路径。可处理负权边，但不能处理负权环。"
+      },
+      "kruskal": {
+        "label": "Kruskal — 最小生成树",
+        "short": "Kruskal",
+        "description": "按权重排序边，若不成环则加入的最小生成树贪心算法，使用并查集数据结构。"
+      },
+      "prim": {
+        "label": "Prim — 最小生成树",
+        "short": "Prim",
+        "description": "每次贪心地加入连接当前树与新顶点的最便宜的边来构建最小生成树，适合稠密图。"
+      },
+      "topo-sort": {
+        "label": "拓扑排序",
+        "short": "拓扑排序",
+        "description": "对有向无环图 (DAG) 的顶点排序，使每条有向边 u→v 中 u 都排在 v 之前。用于任务调度。"
+      },
+      "tarjan-scc": {
+        "label": "Tarjan 强连通分量",
+        "short": "Tarjan SCC",
+        "description": "用一次带栈的 DFS 找出有向图的所有强连通分量，时间复杂度为线性。"
+      }
+    },
+    "presets": {
+      "simple-path": {
+        "label": "简单路径",
+        "description": "5 个节点组成的线性链"
+      },
+      "complete-k5": {
+        "label": "完全图 K5",
+        "description": "每个节点都与其他所有节点相连"
+      },
+      "binary-tree": {
+        "label": "二叉树",
+        "description": "含 7 个节点的完全二叉树"
+      },
+      "grid-3x3": {
+        "label": "3×3 网格图",
+        "description": "3×3 网格中的 9 个节点"
+      },
+      "petersen": {
+        "label": "彼得森图",
+        "description": "经典的 10 顶点 3-正则图"
+      },
+      "random-sparse": {
+        "label": "随机稀疏图",
+        "description": "8 个节点，随机稀疏连接"
+      },
+      "dag": {
+        "label": "DAG",
+        "description": "用于拓扑排序的有向无环图"
+      },
+      "bipartite-k33": {
+        "label": "二部图 K₃,₃",
+        "description": "3+3 个节点的完全二部图"
+      },
+      "weighted-network": {
+        "label": "带权网络",
+        "description": "7 个节点，边权各异，用于最短路径"
+      },
+      "disconnected": {
+        "label": "不连通分量",
+        "description": "2 个独立分量：三角形 + 正方形"
+      }
+    },
+    "config": {
+      "title": "配置",
+      "description": "选择算法并管理图结构",
+      "algorithm": "算法",
+      "startNode": "起始节点",
+      "endNode": "终止节点",
+      "presets": "预设图"
+    },
+    "runAlgorithm": "运行算法",
+    "errors": {
+      "cycle": "图中存在环，拓扑排序需要 DAG。",
+      "negativeCycle": "检测到负权环，最短路径无定义。",
+      "runFailed": "运行算法时出错。"
+    },
+    "addEdge": {
+      "title": "添加边",
+      "from": "起点",
+      "to": "终点",
+      "weight": "权重",
+      "weightLabel": "边权重",
+      "submit": "添加边"
+    },
+    "edges": {
+      "title": "边 ({count})",
+      "listLabel": "边列表",
+      "empty": "还没有边。在画布上的节点之间拖动即可添加。",
+      "weightFor": "边 {from} 到 {to} 的权重",
+      "delete": "删除边 {from} 到 {to}"
+    },
+    "canvas": {
+      "title": "图可视化",
+      "stats": "{nodes, plural, other {# 个节点}} · {edges, plural, other {# 条边}}",
+      "particlesEnable": "启用边上的流动粒子",
+      "particlesDisable": "停用边上的流动粒子",
+      "particles": "粒子",
+      "clickCanvas": "点击画布",
+      "addNode": "添加节点",
+      "hintMove": "拖动节点以移动",
+      "hintConnect": "Shift+拖动以连接",
+      "hintDelete": "右键单击以删除",
+      "label": "交互式图画布",
+      "node": "图节点 {id}",
+      "placeNode": "点击画布任意位置放置节点"
+    },
+    "contextMenu": {
+      "nodeLabel": "节点 {id} 的上下文菜单",
+      "edgeLabel": "边的上下文菜单",
+      "nodeTitle": "节点 {id}",
+      "edgeTitle": "边",
+      "deleteNode": "删除节点",
+      "deleteEdge": "删除边"
+    },
+    "results": {
+      "title": "算法结果",
+      "shortestPath": "最短路径",
+      "path": "路径：",
+      "noPath": "未找到路径",
+      "totalDistance": "总距离：",
+      "unreachable": "∞（不可达）",
+      "traversalOrder": "{algorithm} 遍历顺序",
+      "visited": "已访问 {visited} / {total, plural, other {# 个节点}}",
+      "topoOrder": "拓扑顺序",
+      "topoHint": "加载 DAG 预设可查看清晰示例",
+      "scc": "强连通分量 ({count})",
+      "sccItem": "SCC {index}：",
+      "mst": "最小生成树",
+      "totalWeight": "总权重：",
+      "matrixCaption": "全源最短路径（∞ = 不可达）"
+    },
+    "proof": {
+      "title": "详细证明",
+      "description": "算法为何得出此结果",
+      "why": "正确性说明：",
+      "relaxTitle": "{algorithm} 松弛过程",
+      "noPathStep": "所选节点之间不存在路径。",
+      "noPathExplanation": "算法已探索所有可达节点，但未找到通往目标的连接。",
+      "startStep": "从节点 {node} 出发，距离为 0。",
+      "relaxStep": "松弛边 {from}→{to}：{formula}。",
+      "finalStep": "最终最短路径：{path}，总距离 {distance}。",
+      "bellmanFordExplanation": "Bellman-Ford 对每条边松弛 V−1 次。若不存在负权环，每个节点都会得到其最短距离。",
+      "astarExplanation": "A* 将实际路径代价 g(n) 与启发式估计 h(n) 结合。若启发函数可采纳，首次找到的到达目标的路径即为最优。",
+      "dijkstraExplanation": "根据 Dijkstra 算法的贪心性质，每个节点从优先队列中取出时即确定其最短距离。",
+      "bfsTitle": "BFS 逐层遍历",
+      "bfsLevel": "第 {level} 层：{nodes}。",
+      "bfsExplanation": "BFS 按与源点的无权距离顺序发现节点。每一层的节点都比上一层恰好远一跳。",
+      "dfsTitle": "DFS 发现与回溯过程",
+      "dfsVisit": "访问 {node}。",
+      "dfsBacktrack": "回溯到 {node}。",
+      "dfsExplanation": "DFS 沿每个分支尽可能深入后再回溯。它使用栈（通过递归隐式实现），按深度优先顺序访问节点。",
+      "mstSorted": "按权重排序的边：{edges}。",
+      "mstAdd": "边 {edge}：加入最小生成树（不成环）。",
+      "mstSkip": "边 {edge}：跳过（会成环）。",
+      "mstTotal": "最小生成树总权重：{weight}。",
+      "kruskalTitle": "Kruskal 选边过程",
+      "primTitle": "Prim 生长过程",
+      "kruskalExplanation": "Kruskal 算法用并查集高效检测环。按权重顺序考察每条边，若其两端属于不同分量，则将其加入最小生成树。",
+      "primExplanation": "Prim 算法从起始顶点开始生长最小生成树，每次加入连接当前树与新顶点的最便宜的边。",
+      "topoOrder": "拓扑顺序：{order}。",
+      "topoEdge": "边 {from}→{to}：{from} 位于 {fromIndex} < {to} 位于 {toIndex}。✓",
+      "topoViolations": "发现违规：{edges}（图中可能存在环）。",
+      "topoTitle": "拓扑顺序验证",
+      "topoExplanation": "Kahn 算法只在所有前驱都输出后才输出一个节点，因此对每条有向边 u→v，u 都排在 v 之前。",
+      "sccComponent": "分量 {index}：{nodes}——该集合中每个节点都能到达其他所有节点。",
+      "sccSingletons": "所有分量都只含一个节点：不存在强连通的环。",
+      "sccTitle": "Tarjan 强连通分量发现",
+      "sccExplanation": "Tarjan 算法使用一次带栈的 DFS。每个节点获得一个索引（发现时间）和一个 lowlink（可达的最小索引）。当某节点的 lowlink 等于其索引时，它是一个强连通分量的根，栈中位于其上方的所有节点构成该分量。",
+      "floydInit": "Floyd-Warshall 初始化：若边存在则 d[i][j] = w(i,j)，否则为 ∞，对角线为 0。",
+      "floydStep": "以 {node} 为中间顶点：对每对 (i,j)，d[i][j] = min(d[i][j], d[i][{node}] + d[{node}][j])。",
+      "floydFinal": "完成全部 V 次迭代后，d[i][j] 即为 i 到 j 的最短路径长度（不可达则为 ∞）。",
+      "floydTitle": "Floyd-Warshall 距离矩阵演化",
+      "floydExplanation": "Floyd-Warshall 对每个可能的中间顶点做动态规划。第 k 次迭代后，d[i][j] 保存仅以前 k 个顶点为中转的 i 到 j 最短路径。时间复杂度为 O(V³)。"
+    },
+    "about": {
+      "traversal": {
+        "title": "图遍历 (BFS / DFS)",
+        "description": "BFS 借助队列逐层探索节点，可求无权图的最短路径。DFS 借助栈向深处搜索，适合连通性检查、环检测和拓扑排序。"
+      },
+      "shortestPaths": {
+        "title": "最短路径",
+        "description": "Dijkstra 和 A* 以贪心方式求最短路径，A* 还借助启发函数聚焦搜索。Bellman-Ford 可处理负权边。Floyd-Warshall 以 O(V³) 计算全源最短路径。"
+      },
+      "mst": {
+        "title": "最小生成树",
+        "description": "Kruskal 按权重排序边并加入不成环的边；Prim 从起始顶点生长树。两者得到总权重相同的最小生成树，但效率不同。"
+      },
+      "topo": {
+        "title": "拓扑排序",
+        "description": "对 DAG 的顶点排序，使有向边总是从前面的位置指向后面的位置。采用 Kahn 算法（基于入度的 BFS），用于构建系统、任务调度和依赖解析。"
+      },
+      "scc": {
+        "title": "Tarjan 强连通分量",
+        "description": "通过一次带栈的 DFS 找出所有强连通分量（其中任一顶点都能到达其他所有顶点的极大子图），在网页爬取和编译器分析中至关重要。"
+      },
+      "applications": {
+        "title": "应用",
+        "description": "图算法支撑着 GPS 导航、社交网络、网页搜索 (PageRank)、编译器优化、网络路由、电路设计和软件包依赖解析。"
+      }
+    }
   },
   "error": {
     "title": "出了点问题",
@@ -2109,7 +3457,8 @@
     "clearFilters": "清除筛选",
     "noResults": "没有模板匹配当前筛选条件。",
     "howToTitle": "如何使用模板",
-    "howToDescription": "在标注的输入字段中输入值 — 您可以输入任何数字表达式。按 Enter 或点击计算查看结果。每个模板都显示底层公式，以便验证数学。使用类别筛选栏聚焦于特定领域。"
+    "howToDescription": "在标注的输入字段中输入值 — 您可以输入任何数字表达式。按 Enter 或点击计算查看结果。每个模板都显示底层公式，以便验证数学。使用类别筛选栏聚焦于特定领域。",
+    "sectionLabel": "计算模板"
   },
   "worksheets": {
     "title": "我的工作表",
@@ -2159,6 +3508,10 @@
       "algorithmsSubtitle": "可视化与仿真",
       "complexNumbers": "复数",
       "complexNumbersSubtitle": "Argand 图与各种形式"
+    },
+    "meta": {
+      "title": "NextCalc Pro - 现代科学计算器",
+      "description": "支持符号运算、2D 与 3D 绘图、矩阵、方程求解、单位换算和算法可视化的科学计算器。"
     }
   },
   "gpuLab": {
@@ -2215,7 +3568,77 @@
   },
   "eigenPanel": {
     "complexNotice": "该矩阵具有共轭复数特征值。其特征向量为复向量，因此仅显示实特征值对应的特征向量，且 A 无法在实数域上对角化。",
-    "invalidCell": "第 {row} 行第 {col} 列不是数字。"
+    "invalidCell": "第 {row} 行第 {col} 列不是数字。",
+    "title": "特征值与特征向量",
+    "description": "通过 QR 迭代进行完整的特征分解。显示特征多项式、所有特征值/特征向量对以及对角化 P D P⁻¹。",
+    "sizeLabel": "矩阵大小：",
+    "presetIdentity": "单位矩阵",
+    "presetIdentityLabel": "载入单位矩阵",
+    "presetSymmetric": "对称",
+    "presetSymmetricLabel": "载入随机对称矩阵",
+    "presetRandom": "随机",
+    "presetRandomLabel": "载入随机矩阵",
+    "matrixHeading": "矩阵 A（{size}×{size}）",
+    "squareBadge": "方阵",
+    "cellLabel": "第 {row} 行，第 {col} 列",
+    "computing": "正在计算…",
+    "compute": "计算特征值与特征向量",
+    "notSquare": "计算特征值需要方阵。",
+    "computeFailed": "计算失败。",
+    "resultsRegion": "特征分解结果",
+    "charPolyHeading": "特征多项式",
+    "eigenvaluesHeading": "特征值",
+    "eigenvaluesListLabel": "特征值列表",
+    "eigenvalueLabel": "特征值 {index} 等于 {value}",
+    "eigenvectorsHeading": "特征向量",
+    "eigenvectorFor": "v{index} 对应",
+    "eigenvectorComponents": "特征向量 {index} 的分量",
+    "eigenvectorLabel": "特征向量 {index}：[{values}]",
+    "vis2dHeading": "特征向量可视化（2D）",
+    "vis3dHeading": "特征向量可视化（3D 等轴投影）",
+    "vis4dHeading": "特征向量可视化（4D — 2D 投影与表格）",
+    "vis2dFigureLabel": "2D 特征向量可视化：实线箭头为特征向量，虚线箭头为变换后的向量 λv",
+    "vis2dSvgLabel": "二维坐标平面上的特征向量箭头",
+    "vis2dTitle": "2D 特征向量可视化（SVG）",
+    "vis2dCaption": "渲染：SVG（二维）。实线箭头 = 特征向量方向。虚线 = 变换后的向量（按特征值缩放）。",
+    "vis3dFigureLabel": "3D 等轴特征向量可视化（SVG 投影）",
+    "vis3dSvgLabel": "投影到等轴平面上的三维特征向量",
+    "vis3dTitle": "3D 特征向量可视化（等轴 SVG 投影）",
+    "vis3dCaption": "渲染：SVG（3D 等轴投影）。实线箭头 = 特征向量。虚线 = 缩放后的变换 λv。",
+    "vis4dFigureLabel": "4D 特征向量的 2D 投影：每个特征向量的前两个分量",
+    "vis4dSvgLabel": "二维平面上 4D 特征向量的前两个分量",
+    "vis4dTitle": "4D 特征向量投影（前两个分量）",
+    "vis4dCaption": "渲染：SVG（x₁、x₂ 分量的 2D 投影）。虚线 = 缩放后的变换 λv。",
+    "componentsTableLabel": "特征向量分量完整表",
+    "componentHeader": "分量",
+    "diagHeading": "对角化 A = P D P⁻¹",
+    "diagToggleTitle": "显示或隐藏对角化",
+    "diagUnavailableTitle": "该矩阵不可对角化（重复或复数特征值）",
+    "diagPossible": "可行",
+    "diagNotApplicable": "不适用",
+    "diagExplanation": "A = P D P⁻¹，其中 P 的列是特征向量，D 是由特征值构成的对角矩阵。",
+    "pHeading": "P（特征向量）：",
+    "dHeading": "D（对角线上的特征值）：",
+    "pMatrixLabel": "矩阵 P：{values}",
+    "dMatrixLabel": "对角矩阵 D：{values}",
+    "pinvMatrixLabel": "逆矩阵 P⁻¹：{values}",
+    "verifySummary": "验证：显示 P、D 和 P⁻¹ 的原始数值",
+    "algorithmHeading": "算法：",
+    "algorithmNote": "特征值通过海森伯格约化和 Francis 双位移 QR 迭代求得，实特征向量随后由反迭代求得。适用于最大 4×4 的稠密矩阵。结果四舍五入到小数点后 6 位显示。",
+    "guideSummary": "键盘操作与概念指南",
+    "keyboardHeading": "键盘导航",
+    "keyTab": "移到下一个单元格或控件",
+    "keyArrows": "在矩阵网格中移动",
+    "keyEnter": "激活按钮",
+    "conceptsHeading": "数学概念",
+    "conceptEigenvalueTerm": "特征值 λ：",
+    "conceptEigenvalue": "对某个非零向量 v 满足 Av = λv 的标量。",
+    "conceptEigenvectorTerm": "特征向量 v：",
+    "conceptEigenvector": "A 保持不变（仅缩放）的方向。",
+    "conceptCharPolyTerm": "特征多项式 p(λ)：",
+    "conceptCharPoly": "det(λI − A)。其根即为特征值。",
+    "conceptDiagTerm": "对角化：",
+    "conceptDiag": "当 P 列满秩时 A = PDP⁻¹。"
   },
   "topicTag": {
     "removeTag": "移除标签“{label}”",
@@ -2241,6 +3664,874 @@
     "light": "浅色",
     "dark": "深色",
     "current": "当前主题：{theme}。按 Alt+T 切换主题。",
-    "switchTo": "切换到{theme}主题 (Alt+T)"
+    "switchTo": "切换到{theme}主题 (Alt+T)",
+    "system": "系统"
+  },
+  "formulas": {
+    "meta": {
+      "title": "公式库",
+      "description": "涵盖代数、三角函数、微积分、线性代数、统计、物理和几何的可搜索数学与物理公式参考库，支持 LaTeX 渲染和复制。",
+      "ogDescription": "支持 LaTeX 渲染的可搜索数学与物理公式参考库。",
+      "keywords": "公式库, 数学公式, 代数, 三角函数, 微积分, 线性代数, 统计, 物理公式, 几何, LaTeX, 二次方程求根公式, 分部积分"
+    },
+    "categories": {
+      "algebra": "代数",
+      "trigonometry": "三角函数",
+      "calculus": "微积分",
+      "linear-algebra": "线性代数",
+      "statistics": "统计",
+      "physics": "物理",
+      "geometry": "几何"
+    },
+    "ui": {
+      "badge": "参考资料库",
+      "title": "公式库",
+      "subtitle": "涵盖 {categories} 个学科的 {count} 多个重要公式，采用 LaTeX 渲染，可搜索，一键复制。",
+      "filtersAria": "公式筛选",
+      "filters": "筛选",
+      "clearAllAria": "清除所有筛选",
+      "clearAll": "全部清除",
+      "searchLabel": "搜索公式",
+      "searchPlaceholder": "搜索公式…",
+      "searchAria": "按名称、描述或标签搜索公式",
+      "clearSearch": "清除搜索",
+      "categories": "分类",
+      "filterBy": "按{category}筛选",
+      "filterByActive": "按{category}筛选，当前已启用",
+      "summary": "显示 {total} 个公式中的 <strong>{shown}</strong> 个",
+      "summaryInCategories": "在 <strong>{categories}</strong> 个分类中显示 {total} 个公式中的 <strong>{shown}</strong> 个",
+      "filteredResults": "筛选结果",
+      "allFormulas": "全部公式",
+      "resultCount": "{count} 个公式",
+      "resultCountMatching": "{count} 个公式匹配“<strong>{query}</strong>”",
+      "copyHint": "点击任意卡片即可复制表达式",
+      "emptyTitle": "未找到公式",
+      "emptyBody": "请尝试其他搜索词，或清除分类筛选以查看全部公式。",
+      "tipAria": "提示",
+      "tipTitle": "如何使用本库",
+      "tipBody": "点击任意公式卡片，即可将其纯文本表达式复制到剪贴板，方便粘贴到计算器、工作表或您自己的笔记中。在搜索框中可按名称、描述或关键词（如“二次”“贝叶斯”“行列式”）查找公式。使用分类标签可缩小到数学或物理的某个具体分支。",
+      "cardAria": "{name}：{description}。点击复制表达式。",
+      "copied": "已复制！"
+    },
+    "items": {
+      "quadratic-formula": {
+        "name": "二次方程求根公式",
+        "description": "根据系数求解任意一元二次方程 ax² + bx + c = 0 的根。"
+      },
+      "binomial-theorem": {
+        "name": "二项式定理",
+        "description": "利用二项式系数，将二项和的幂 (x + y)ⁿ 展开为多项式。"
+      },
+      "geometric-series": {
+        "name": "等比数列求和",
+        "description": "首项为 a、公比为 r、共 n 项的有限等比数列之和。"
+      },
+      "arithmetic-series": {
+        "name": "等差数列求和",
+        "description": "首项为 a₁、末项为 aₙ 的等差数列前 n 项之和。"
+      },
+      "difference-of-squares": {
+        "name": "平方差公式",
+        "description": "因式分解恒等式：和与差的乘积等于它们的平方差。"
+      },
+      "logarithm-change-base": {
+        "name": "换底公式",
+        "description": "将以 b 为底的对数转换为以任意方便的底 c 表示的对数之商。"
+      },
+      "exponent-product": {
+        "name": "同底幂的乘法法则",
+        "description": "同底数的幂相乘时，指数相加。"
+      },
+      "perfect-square-trinomial": {
+        "name": "完全平方公式",
+        "description": "二项式的平方总是得到一个完全平方三项式。"
+      },
+      "sum-of-cubes": {
+        "name": "立方和与立方差公式",
+        "description": "两个完全立方数之和或之差的因式分解恒等式。"
+      },
+      "infinite-geometric-series": {
+        "name": "无穷等比级数",
+        "description": "当 |r| < 1 时，无穷等比级数的和收敛。"
+      },
+      "pythagorean-identity": {
+        "name": "勾股恒等式",
+        "description": "联系任意角的正弦与余弦平方的基本恒等式。"
+      },
+      "double-angle-sin": {
+        "name": "二倍角公式——正弦",
+        "description": "利用角的加法公式，将 sin(2θ) 用 sin θ 和 cos θ 表示。"
+      },
+      "double-angle-cos": {
+        "name": "二倍角公式——余弦",
+        "description": "cos(2θ) 的三种等价形式，分别适用于不同的化简场合。"
+      },
+      "law-of-cosines": {
+        "name": "余弦定理",
+        "description": "将勾股定理推广到任意三角形，联系各边与夹角。"
+      },
+      "law-of-sines": {
+        "name": "正弦定理",
+        "description": "说明在任意三角形中，每条边与其对角正弦之比为常数。"
+      },
+      "angle-addition-sin": {
+        "name": "正弦的和角公式",
+        "description": "将 sin(α ± β) 展开为各角正弦与余弦的乘积。"
+      },
+      "product-to-sum": {
+        "name": "积化和差公式",
+        "description": "将两个三角函数的乘积化为和，便于积分。"
+      },
+      "euler-formula": {
+        "name": "欧拉公式",
+        "description": "联系复指数与三角函数。当 θ = π 时得到欧拉恒等式。"
+      },
+      "half-angle-sin": {
+        "name": "半角公式",
+        "description": "用整角表示半角的正弦和余弦；符号取决于所在象限。"
+      },
+      "sum-to-product": {
+        "name": "和差化积公式",
+        "description": "将两个正弦之和化为乘积，适用于波的干涉问题。"
+      },
+      "power-rule": {
+        "name": "幂函数求导法则",
+        "description": "对幂函数 xⁿ 求导时，指数减一。"
+      },
+      "chain-rule": {
+        "name": "链式法则",
+        "description": "对复合函数求导，等于外层导数与内层导数的乘积。"
+      },
+      "product-rule": {
+        "name": "乘积法则",
+        "description": "无需先展开，即可对两个函数的乘积求导。"
+      },
+      "integration-by-parts": {
+        "name": "分部积分",
+        "description": "利用乘积法则的逆运算化简乘积的积分。请慎重选择 u 和 dv（LIATE）。"
+      },
+      "fundamental-theorem": {
+        "name": "微积分基本定理",
+        "description": "联系微分与积分：面积函数的导数等于被积函数。"
+      },
+      "taylor-series": {
+        "name": "泰勒级数",
+        "description": "以 x = a 为中心，用无穷多项式逼近光滑函数。"
+      },
+      "lhopital-rule": {
+        "name": "洛必达法则",
+        "description": "通过对分子和分母分别求导，求 0/0 或 ∞/∞ 型不定式的极限。"
+      },
+      "gaussian-integral": {
+        "name": "高斯积分",
+        "description": "钟形曲线在整个实数轴上的积分，是概率论和物理学的基础。"
+      },
+      "u-substitution": {
+        "name": "换元积分法",
+        "description": "积分时反用链式法则的变量替换技巧。"
+      },
+      "epsilon-delta": {
+        "name": "极限的 ε-δ 定义",
+        "description": "极限的严格定义：对任意 ε > 0，存在 δ > 0 来限定输入的邻域。"
+      },
+      "matrix-determinant-2x2": {
+        "name": "2×2 行列式",
+        "description": "计算 2×2 矩阵的行列式，表示由其行向量构成的平行四边形的有向面积。"
+      },
+      "matrix-inverse-2x2": {
+        "name": "2×2 逆矩阵",
+        "description": "给出可逆 2×2 矩阵 A 的逆矩阵。仅当 det(A) ≠ 0 时存在。"
+      },
+      "eigenvalue-equation": {
+        "name": "特征值方程",
+        "description": "定义线性变换 A 的特征值 λ 与特征向量 v：A 乘以 v 仅使其缩放。"
+      },
+      "characteristic-polynomial": {
+        "name": "特征多项式",
+        "description": "特征值是该多项式的根，通过令 det(A − λI) = 0 求得。"
+      },
+      "dot-product": {
+        "name": "点积",
+        "description": "两个向量的数量积，等于 |a||b|cos θ，其中 θ 为两向量夹角。"
+      },
+      "cross-product": {
+        "name": "叉积的模",
+        "description": "叉积的模等于两向量所张成的平行四边形的面积。"
+      },
+      "gram-schmidt": {
+        "name": "格拉姆-施密特投影",
+        "description": "将向量 u 投影到 v 张成的空间上，迭代使用可将一组基正交化。"
+      },
+      "matrix-product": {
+        "name": "矩阵乘法",
+        "description": "乘积 AB 的第 (i,j) 个元素是 A 的第 i 行与 B 的第 j 列的点积。"
+      },
+      "trace": {
+        "name": "迹与特征值的关系",
+        "description": "矩阵的迹（对角线元素之和）等于其特征值之和。"
+      },
+      "rank-nullity": {
+        "name": "秩-零度定理",
+        "description": "矩阵的秩与零度之和始终等于其列数。"
+      },
+      "mean": {
+        "name": "算术平均数",
+        "description": "数据集的平均值：将所有数值相加后除以观测个数。"
+      },
+      "variance": {
+        "name": "样本方差",
+        "description": "衡量数据围绕均值的离散程度。为获得无偏估计，使用 n−1（贝塞尔校正）。"
+      },
+      "standard-deviation": {
+        "name": "标准差",
+        "description": "方差的平方根，单位与数据相同。"
+      },
+      "normal-distribution": {
+        "name": "正态分布概率密度",
+        "description": "均值为 μ、标准差为 σ 的高斯分布（钟形曲线）的概率密度函数。"
+      },
+      "bayes-theorem": {
+        "name": "贝叶斯定理",
+        "description": "结合先验知识，在获得新证据 E 后更新假设 H 的概率。"
+      },
+      "correlation-coefficient": {
+        "name": "皮尔逊相关系数",
+        "description": "衡量两个变量之间的线性关系，取值范围从 −1（完全负相关）到 +1（完全正相关）。"
+      },
+      "binomial-distribution": {
+        "name": "二项分布概率质量函数",
+        "description": "在 n 次独立的伯努利试验（每次成功概率为 p）中恰好成功 k 次的概率。"
+      },
+      "central-limit-theorem": {
+        "name": "中心极限定理",
+        "description": "无论总体分布如何，当 n → ∞ 时，样本均值的抽样分布趋近于正态分布。"
+      },
+      "confidence-interval": {
+        "name": "置信区间（均值）",
+        "description": "总体均值的 95% 置信区间为样本均值 ± 1.96 个标准误。"
+      },
+      "poisson-distribution": {
+        "name": "泊松分布概率质量函数",
+        "description": "当事件以恒定速率 λ 发生时，对固定区间内事件发生次数建模。"
+      },
+      "newtons-second-law": {
+        "name": "牛顿第二定律",
+        "description": "物体所受合力等于其质量乘以加速度，是经典力学的基础。"
+      },
+      "kinetic-energy": {
+        "name": "动能",
+        "description": "物体因运动而具有的能量，与质量及速度的平方成正比。"
+      },
+      "coulombs-law": {
+        "name": "库仑定律",
+        "description": "两个点电荷之间的静电力，随距离的平方成反比减小。"
+      },
+      "schrodinger-equation": {
+        "name": "含时薛定谔方程",
+        "description": "描述粒子的量子态 ψ 在哈密顿量 H 作用下的演化。"
+      },
+      "mass-energy-equivalence": {
+        "name": "质能等价",
+        "description": "爱因斯坦的著名结论：静止质量与能量可通过光速的平方相互转换。"
+      },
+      "gravitational-force": {
+        "name": "牛顿万有引力定律",
+        "description": "两个质量相互吸引，引力与它们的质量成正比，与距离的平方成反比。"
+      },
+      "maxwell-faraday": {
+        "name": "法拉第定律（麦克斯韦）",
+        "description": "变化的磁通量会在闭合回路中感应出电动势（EMF）。"
+      },
+      "ideal-gas-law": {
+        "name": "理想气体状态方程",
+        "description": "联系理想气体的压强、体积、物质的量（摩尔）和温度。"
+      },
+      "wave-equation": {
+        "name": "波速关系",
+        "description": "波速等于频率乘以波长，是光学、声学和电磁学的基础。"
+      },
+      "de-broglie": {
+        "name": "德布罗意波长",
+        "description": "每个动量为 p 的粒子都对应一个物质波波长，将波动图像与粒子图像统一起来。"
+      },
+      "pythagorean-theorem": {
+        "name": "勾股定理",
+        "description": "在直角三角形中，斜边的平方等于两直角边的平方和。"
+      },
+      "circle-area": {
+        "name": "圆的面积",
+        "description": "半径为 r 的圆所围成的面积，与半径的平方成正比。"
+      },
+      "circle-circumference": {
+        "name": "圆的周长",
+        "description": "圆的周长，与半径（或直径）成正比。"
+      },
+      "sphere-volume": {
+        "name": "球的体积",
+        "description": "半径为 r 的球所围成的体积，由圆形截面积分推导得出。"
+      },
+      "sphere-surface": {
+        "name": "球的表面积",
+        "description": "球的总表面积，等于大圆面积的四倍。"
+      },
+      "heron-formula": {
+        "name": "海伦公式",
+        "description": "仅凭三边长度，利用半周长 s = (a+b+c)/2 求三角形面积。"
+      },
+      "cylinder-volume": {
+        "name": "圆柱的体积",
+        "description": "底面半径为 r、高为 h 的直圆柱的体积。"
+      },
+      "cone-volume": {
+        "name": "圆锥的体积",
+        "description": "直圆锥的体积：等于与其等底等高的圆柱体积的三分之一。"
+      },
+      "distance-formula": {
+        "name": "两点间距离公式（2D）",
+        "description": "平面上两点间的欧几里得距离，直接由勾股定理推出。"
+      },
+      "ellipse-area": {
+        "name": "椭圆的面积",
+        "description": "半长轴为 a、半短轴为 b 的椭圆所围成的面积；对圆而言简化为 πr²。"
+      }
+    }
+  },
+  "share": {
+    "sharedCalculation": "共享的计算",
+    "notFoundTitle": "未找到共享的计算",
+    "notFoundDescription": "找不到此共享计算，或它已过期。",
+    "defaultDescription": "在 NextCalc Pro 中查看此计算：{calculation}",
+    "mathExpressionLabel": "数学表达式：{expression}",
+    "expression": "表达式",
+    "openInCalculator": "在计算器中打开",
+    "copyLink": "复制链接",
+    "copied": "已复制！",
+    "sharedBy": "分享者：{name}",
+    "anonymous": "匿名",
+    "backToApp": "返回 NextCalc Pro"
+  },
+  "og": {
+    "tagline": "高级科学计算器",
+    "pillSymbolic": "符号数学",
+    "pillGpu": "GPU 绘图",
+    "pillWasm": "WASM 高精度",
+    "pillCas": "实时 CAS"
+  },
+  "symbolicPanel": {
+    "category": {
+      "Identification": "识别",
+      "Simplification": "化简",
+      "Differentiation": "求导",
+      "Integration": "积分",
+      "Rearrangement": "重排",
+      "Isolation": "分离",
+      "Factorization": "因式分解",
+      "Formula": "公式",
+      "Substitution": "代入",
+      "Expansion": "展开",
+      "Identity": "恒等式",
+      "FinalAnswer": "答案",
+      "Evaluation": "求值",
+      "Default": "步骤"
+    },
+    "operation": "运算：{operation}",
+    "stepsRegion": "分步解答",
+    "solutionHeading": "解答 — {count, plural, other {#步}}",
+    "computedIn": "计算耗时 {ms} 毫秒",
+    "collapseAll": "全部折叠",
+    "expandAll": "全部展开",
+    "collapseAllLabel": "折叠所有步骤",
+    "expandAllLabel": "展开所有步骤",
+    "stepsListLabel": "{count, plural, other {# 个解答步骤}}",
+    "finalAnswer": "最终答案",
+    "finalAnswerHeading": "最终答案",
+    "copyFinalAnswer": "将最终答案复制到剪贴板",
+    "showSteps": "显示步骤",
+    "hideSteps": "隐藏步骤",
+    "tabDifferentiate": "求导 (d/d{variable})",
+    "tabIntegrate": "积分 (∫d{variable})",
+    "differentiateInfo": "支持链式法则、乘积法则和商法则的符号求导。计算后，下方的分析面板会显示截距和临界点。",
+    "integrateInfo": "符号积分支持幂法则、指数、对数、三角函数以及分部积分。sin(x)/x 和 cos(x)/x 分别返回特殊函数 Si(x) 和 Ci(x)。复杂表达式将建议使用数值积分。",
+    "functionLabel": "函数 f({variable})",
+    "integrandLabel": "被积函数 f({variable})",
+    "expressionHelp": "请使用 x、+、-、*、/、^、sin、cos、tan、exp、ln、sqrt 输入数学表达式",
+    "integrandHelp": "请输入要积分的数学表达式",
+    "withRespectTo": "对变量",
+    "calculating": "计算中...",
+    "calculateDerivative": "计算 d/d{variable}",
+    "calculateIntegral": "计算 ∫ d{variable}",
+    "derivativeAriaLabel": "计算 {expression} 对 {variable} 的导数",
+    "integralAriaLabel": "计算 {expression} 对 {variable} 的积分",
+    "differentiateFailed": "无法对该表达式求导",
+    "integrateFailed": "无法对该表达式积分",
+    "calculationResult": "计算结果",
+    "integrationResult": "积分结果",
+    "result": "结果：",
+    "analysisNote": "分析在 {variable} ∈ [−6, 6] 范围内计算。如果函数位于其他定义域，请滚动到相应范围后重新计算。",
+    "exampleExpressions": "示例表达式：",
+    "exampleIntegrands": "示例被积函数：",
+    "supportedFunctions": "支持的函数",
+    "group": {
+      "trigonometric": "三角函数：",
+      "inverseTrig": "反三角函数：",
+      "hyperbolic": "双曲函数：",
+      "exponential": "指数函数：",
+      "logarithmic": "对数函数：",
+      "power": "幂：",
+      "other": "其他：",
+      "operations": "运算："
+    },
+    "integrateNote": "注意：复杂表达式可能会建议使用数值积分。对除法和链式法则模式的支持有限。",
+    "example": {
+      "polynomial": "多项式",
+      "trigonometric": "三角函数",
+      "exponential": "指数函数",
+      "logarithmic": "对数函数",
+      "productRule": "乘积法则",
+      "quotientRule": "商法则",
+      "chainRule": "链式法则",
+      "polyExp": "多项式 × 指数",
+      "logTrig": "对数 × 三角",
+      "radicalChain": "根式链式",
+      "powerRule": "幂法则",
+      "ibpXSin": "分部积分：x·sin",
+      "sineIntegral": "正弦积分",
+      "cosineIntegral": "余弦积分",
+      "ibpX2Exp": "分部积分：x²·eˣ",
+      "ibpXLn": "分部积分：x·ln",
+      "inverseTrig": "反三角函数"
+    }
+  },
+  "matrixPanel": {
+    "title": "矩阵运算",
+    "description": "精确执行线性代数运算，支持加法、乘法、转置、行列式和求逆。",
+    "info": "每个矩阵可独立设置大小，最大 10×10。加减法要求形状相同，乘法要求列数(A) = 行数(B)，行列式、逆矩阵、迹、LU 和特征值要求方阵。",
+    "matrixLabel": "矩阵 {label}",
+    "preset": {
+      "button": "预设",
+      "aria": "矩阵 {label} 的预设选项",
+      "menuLabel": "内置矩阵",
+      "identity": "单位矩阵",
+      "zeros": "零矩阵",
+      "ones": "全一矩阵",
+      "random": "随机矩阵 (0-9)"
+    },
+    "rows": "行数",
+    "columns": "列数",
+    "rowsAria": "矩阵 {label} 的行数",
+    "columnsAria": "矩阵 {label} 的列数",
+    "cellAria": "{label} 第 {row} 行第 {col} 列",
+    "reset": {
+      "button": "重置为单位矩阵",
+      "aria": "将矩阵重置为单位矩阵"
+    },
+    "operations": {
+      "heading": "运算",
+      "addAria": "计算矩阵 A 与 B 之和",
+      "addNeedsSameShape": "加法要求矩阵大小相同",
+      "subtractAria": "计算矩阵 A 减去 B",
+      "subtractNeedsSameShape": "减法要求矩阵大小相同",
+      "multiplyAria": "计算矩阵 A 与 B 之积",
+      "multiplyNeedsCompatible": "乘法要求 A 的列数等于 B 的行数",
+      "transposeAria": "转置矩阵 {label}",
+      "determinantAria": "计算 {label} 的行列式",
+      "determinantNeedsSquare": "行列式要求方阵",
+      "inverseAria": "计算 {label} 的逆矩阵",
+      "inverseNeedsSquare": "求逆要求方阵"
+    },
+    "advanced": {
+      "heading": "高级运算",
+      "properties": "矩阵性质",
+      "decompositions": "矩阵分解",
+      "eigen": "特征值与特征向量",
+      "subspaces": "子空间"
+    },
+    "hints": {
+      "trace": "对角线元素之和",
+      "traceNeedsSquare": "迹要求方阵",
+      "rank": "线性无关的行（列）数",
+      "frobenius": "弗罗贝尼乌斯范数 ||A||_F",
+      "condition": "κ(A) - 数值稳定性的度量",
+      "conditionNeedsSquare": "条件数要求方阵",
+      "qr": "QR 分解（返回矩阵 Q）",
+      "lu": "LU 分解（返回矩阵 L）",
+      "luNeedsSquare": "LU 分解要求方阵",
+      "gramSchmidt": "格拉姆-施密特正交化",
+      "eigenvalue": "用幂迭代法求主特征值",
+      "eigenvalueNeedsSquare": "特征值要求方阵",
+      "nullspace": "零空间的基向量",
+      "columnSpace": "列空间的基向量"
+    },
+    "result": {
+      "heading": "结果",
+      "label": "结果：",
+      "copyAria": "将结果复制到剪贴板",
+      "options": "结果选项",
+      "copyTo": "将结果复制到",
+      "copyToClipboard": "复制到剪贴板",
+      "matrixAria": "结果矩阵",
+      "latex": "LaTeX 表示"
+    },
+    "errors": {
+      "operationFailed": "运算失败",
+      "copyFailed": "复制到剪贴板失败",
+      "invalidBasis": "基无效"
+    },
+    "latex": {
+      "nullspaceTrivial": "零空间：平凡（仅零向量）",
+      "columnSpaceEmpty": "列空间：空",
+      "basisVector": "第 1 个基向量，共 {count} 个"
+    },
+    "help": {
+      "title": "矩阵运算指南",
+      "basic": {
+        "heading": "基本运算",
+        "addition": "<strong>加法 (A + B)：</strong>两个矩阵的维数必须相同，对应元素相加。",
+        "subtraction": "<strong>减法 (A − B)：</strong>两个矩阵的维数必须相同，用 A 的每个元素减去 B 的对应元素。",
+        "multiplication": "<strong>乘法 (A × B)：</strong>A 的列数必须等于 B 的行数，结果的维数为 行数(A) × 列数(B)。",
+        "transpose": "<strong>转置 (A<sup>T</sup>)：</strong>沿主对角线翻转矩阵，结果的维数为 列数(A) × 行数(A)。",
+        "determinant": "<strong>行列式 det(A)：</strong>仅适用于方阵，表示线性变换的缩放比例。行列式为零表示矩阵奇异。",
+        "inverse": "<strong>逆矩阵 (A<sup>-1</sup>)：</strong>仅适用于非奇异方阵 (det ≠ 0)。A × A<sup>-1</sup> = I（单位矩阵）。"
+      },
+      "properties": {
+        "heading": "矩阵性质",
+        "trace": "<strong>迹 tr(A)：</strong>对角线元素之和，仅适用于方阵，在基变换下保持不变，等于特征值之和。",
+        "rank": "<strong>秩 rank(A)：</strong>线性无关的行（列）数，等于列空间（行空间）的维数，最大值为 min(行数, 列数)。",
+        "frobenius": "<strong>弗罗贝尼乌斯范数 ||A||<sub>F</sub>：</strong>所有元素平方和的平方根，衡量矩阵的大小，始终非负。",
+        "condition": "<strong>条件数 κ(A)：</strong>最大奇异值与最小奇异值之比，衡量数值稳定性。正交矩阵的 κ = 1，κ 很大表示矩阵病态。"
+      },
+      "decompositions": {
+        "heading": "矩阵分解",
+        "qr": "<strong>QR 分解 QR(A)：</strong>将 A 分解为 A = QR，其中 Q 为正交矩阵 (Q<sup>T</sup>Q = I)，R 为上三角矩阵，用于最小二乘问题和特征值算法。",
+        "lu": "<strong>LU 分解 LU(A)：</strong>将 A 分解为 A = PLU，其中 P 为置换矩阵，L 为下三角矩阵，U 为上三角矩阵，可高效求解线性方程组，仅适用于方阵。",
+        "gramSchmidt": "<strong>格拉姆-施密特 GS(A)：</strong>用经典格拉姆-施密特过程对 A 的列向量正交化，得到列空间的标准正交基。"
+      },
+      "eigen": {
+        "heading": "特征值与特征向量",
+        "eigenvalue": "<strong>特征值 λ(A)：</strong>用幂迭代法计算主特征值，仅适用于方阵，收敛到绝对值最大的特征值。对特征向量 v 有 λv = Av。"
+      },
+      "subspaces": {
+        "heading": "子空间",
+        "nullspace": "<strong>零空间 null(A)：</strong>满足 Av = 0 的所有向量 v 的集合，基向量张成核。维数为 n − rank(A)，其中 n 为列数。",
+        "columnSpace": "<strong>列空间 col(A)：</strong>由列向量张成的空间，基向量为线性无关的列，维数等于 rank(A)。"
+      },
+      "shortcuts": "<strong>键盘快捷键：</strong>Tab/Shift+Tab 在单元格间切换，方向键在网格内移动，Enter 确认输入。"
+    }
+  },
+  "complexPanel": {
+    "title": "复数计算器",
+    "subtitle": "对复数进行算术运算和函数计算",
+    "tabs": {
+      "binary": "二元运算",
+      "unary": "一元函数",
+      "history": "历史记录"
+    },
+    "operation": "运算",
+    "calculateBinary": "计算 z₁ {op} z₂",
+    "calculateUnary": "计算 {operation}",
+    "unaryExampleConjugate": "{z} 的共轭",
+    "swap": {
+      "label": "交换 z1 和 z2",
+      "title": "交换操作数"
+    },
+    "binaryOps": {
+      "add": "加",
+      "subtract": "减",
+      "multiply": "乘",
+      "divide": "除",
+      "power": "乘方"
+    },
+    "unaryOps": {
+      "conjugate": "共轭 z̅",
+      "modulus": "模 |z|",
+      "argument": "辐角 arg(z)",
+      "sqrt": "平方根 √z",
+      "exp": "指数 e^z",
+      "ln": "自然对数 ln(z)",
+      "sin": "正弦 sin(z)",
+      "cos": "余弦 cos(z)",
+      "negate": "取反 −z"
+    },
+    "input": {
+      "rectangularPlaceholder": "例如 3+4i 或 -2-i",
+      "rectangularHint": "格式:a+bi、a-bi、3i、-2.5+1.5i",
+      "magnitudePlaceholder": "r(模)",
+      "anglePlaceholder": "θ(角度)",
+      "magnitudeLabel": "{label} 的模",
+      "angleLabel": "{label} 的角度(度)",
+      "polarHint": "r ∠ θ°(模和角度,角度以度为单位)",
+      "invalidComplex": "复数无效",
+      "invalidPolar": "极坐标形式无效"
+    },
+    "errors": {
+      "invalidZ1": "z₁ 的值无效",
+      "invalidZ2": "z₂ 的值无效",
+      "divisionByZero": "不能除以零",
+      "zeroPower": "0 的实部不为正的幂没有定义",
+      "calculation": "计算错误",
+      "logOfZero": "零的对数没有定义"
+    },
+    "result": {
+      "heading": "结果",
+      "rectangular": "直角坐标",
+      "polar": "极坐标",
+      "exponential": "指数形式",
+      "copy": "复制{form}形式",
+      "copyFailed": "无法复制到剪贴板",
+      "modulus": "模 |z|",
+      "argument": "辐角 arg(z)"
+    },
+    "argand": {
+      "title": "阿尔冈图",
+      "subtitle": "复平面",
+      "summary": "阿尔冈图:{points}",
+      "noPoints": "无点",
+      "result": "结果"
+    },
+    "history": {
+      "empty": "尚无计算记录。",
+      "emptyHint": "请在“二元运算”或“一元函数”选项卡中进行计算。",
+      "count": "{count, plural, other {# 条计算}}",
+      "clear": "清除",
+      "polar": "极坐标:{value}"
+    },
+    "reference": {
+      "title": "复数参考",
+      "forms": {
+        "title": "表示形式",
+        "rectangular": "直角坐标形式:a + bi",
+        "polar": "极坐标形式:r∠θ(r=|z|,θ=arg z)",
+        "exponential": "指数形式:r·e^(iθ)"
+      },
+      "identities": {
+        "title": "重要恒等式",
+        "euler": "e^(iπ) = −1(欧拉)"
+      },
+      "arithmetic": {
+        "title": "运算法则",
+        "add": "加法:实部与虚部分别相加",
+        "multiply": "乘法:展开后使用 i²=−1",
+        "divide": "除法:乘以分母的共轭"
+      },
+      "conjugate": {
+        "title": "共轭与模"
+      }
+    }
+  },
+  "unitConverter": {
+    "title": "单位换算器",
+    "description": "12 个类别，80 多种单位。基于国际单位制的高精度换算，实时显示结果。",
+    "category": "类别",
+    "value": "数值",
+    "valueAria": "要换算的数值",
+    "valuePlaceholder": "输入数值...",
+    "from": "从",
+    "to": "到",
+    "searchPlaceholder": "搜索单位...",
+    "searchFromAria": "搜索源单位",
+    "searchToAria": "搜索目标单位",
+    "selectFromAria": "选择源单位",
+    "selectToAria": "选择目标单位",
+    "noUnitsMatch": "没有匹配的单位",
+    "swapAria": "交换源单位和目标单位",
+    "swapTitle": "交换单位",
+    "resetAria": "恢复默认值",
+    "resetTitle": "重置",
+    "resultAria": "换算结果",
+    "result": "结果",
+    "undefined": "未定义",
+    "commonConversions": "常用换算",
+    "commonSetAria": "将 {from} 设为 {to}",
+    "recent": "最近",
+    "recentAria": "最近的换算",
+    "restoreAria": "恢复：{from} → {to}",
+    "referenceFacts": "{category}参考资料",
+    "categoryAria": "{category}换算",
+    "categories": {
+      "length": "长度",
+      "mass": "质量",
+      "temperature": "温度",
+      "volume": "体积",
+      "area": "面积",
+      "speed": "速度",
+      "time": "时间",
+      "data": "数据",
+      "pressure": "压强",
+      "energy": "能量",
+      "force": "力",
+      "angle": "角度"
+    },
+    "units": {
+      "nanometer": "纳米",
+      "micrometer": "微米",
+      "millimeter": "毫米",
+      "centimeter": "厘米",
+      "meter": "米",
+      "kilometer": "千米",
+      "inch": "英寸",
+      "foot": "英尺",
+      "yard": "码",
+      "mile": "英里",
+      "nauticalMile": "海里",
+      "milligram": "毫克",
+      "gram": "克",
+      "kilogram": "千克",
+      "tonne": "吨",
+      "ounce": "盎司",
+      "pound": "磅",
+      "stone": "英石",
+      "shortTon": "短吨",
+      "kelvin": "开尔文",
+      "celsius": "摄氏度",
+      "fahrenheit": "华氏度",
+      "rankine": "兰氏度",
+      "milliliter": "毫升",
+      "liter": "升",
+      "cubicMeter": "立方米",
+      "fluidOunceUs": "液体盎司（美）",
+      "cupUs": "杯（美）",
+      "pintUs": "品脱（美）",
+      "quartUs": "夸脱（美）",
+      "gallonUs": "加仑（美）",
+      "gallonUk": "加仑（英）",
+      "sqMillimeter": "平方毫米",
+      "sqCentimeter": "平方厘米",
+      "sqMeter": "平方米",
+      "sqKilometer": "平方千米",
+      "sqInch": "平方英寸",
+      "sqFoot": "平方英尺",
+      "sqYard": "平方码",
+      "sqMile": "平方英里",
+      "acre": "英亩",
+      "hectare": "公顷",
+      "meterPerSecond": "米/秒",
+      "kmPerHour": "千米/小时",
+      "milePerHour": "英里/小时",
+      "knot": "节",
+      "footPerSecond": "英尺/秒",
+      "mach": "马赫（海平面）",
+      "millisecond": "毫秒",
+      "second": "秒",
+      "minute": "分钟",
+      "hour": "小时",
+      "day": "天",
+      "week": "周",
+      "month": "月",
+      "year": "年",
+      "bit": "比特",
+      "byte": "字节",
+      "kilobyte": "千字节",
+      "megabyte": "兆字节",
+      "gigabyte": "吉字节",
+      "terabyte": "太字节",
+      "petabyte": "拍字节",
+      "kibibyte": "千比字节",
+      "mebibyte": "兆比字节",
+      "gibibyte": "吉比字节",
+      "pascal": "帕斯卡",
+      "kilopascal": "千帕",
+      "megapascal": "兆帕",
+      "bar": "巴",
+      "millibar": "毫巴",
+      "atmosphere": "标准大气压",
+      "psi": "psi",
+      "mmHg": "毫米汞柱（托）",
+      "joule": "焦耳",
+      "kilojoule": "千焦",
+      "calorie": "卡",
+      "kilocalorie": "千卡",
+      "wattHour": "瓦时",
+      "kilowattHour": "千瓦时",
+      "electronvolt": "电子伏特",
+      "btu": "BTU",
+      "footPound": "英尺磅",
+      "newton": "牛顿",
+      "kilonewton": "千牛",
+      "dyne": "达因",
+      "poundForce": "磅力",
+      "kgf": "千克力",
+      "ounceForce": "盎司力",
+      "degree": "度",
+      "radian": "弧度",
+      "gradian": "百分度",
+      "arcminute": "角分",
+      "arcsecond": "角秒",
+      "revolution": "转"
+    },
+    "facts": {
+      "length": {
+        "0": "1 mi = 1.609 344 km = 5 280 ft",
+        "1": "1 m = 3.280 84 ft = 39.3701 in",
+        "2": "1 in = 2.54 cm（精确值）",
+        "3": "1 nmi = 1.852 km（精确值）",
+        "4": "1 光年 ≈ 9.461 × 10¹² km"
+      },
+      "mass": {
+        "0": "1 kg = 2.204 62 lb",
+        "1": "1 lb = 16 oz = 453.592 g",
+        "2": "1 st = 14 lb = 6.350 kg",
+        "3": "1 t = 1 000 kg = 2 204.62 lb"
+      },
+      "temperature": {
+        "0": "0 °C = 32 °F = 273.15 K（水的冰点）",
+        "1": "100 °C = 212 °F = 373.15 K（水的沸点）",
+        "2": "−40 °C = −40 °F（两种温标相交）",
+        "3": "绝对零度 = 0 K = −273.15 °C = −459.67 °F"
+      },
+      "volume": {
+        "0": "1 US gal = 3.785 41 L = 4 qt = 8 pt",
+        "1": "1 L = 1 000 mL = 33.814 US fl oz",
+        "2": "1 Imp gal = 4.546 09 L",
+        "3": "1 US cup = 236.588 mL ≈ 8 fl oz"
+      },
+      "area": {
+        "0": "1 ha = 10 000 m² = 2.471 ac",
+        "1": "1 ac = 4 046.86 m² = 43 560 ft²",
+        "2": "1 km² = 100 ha = 0.386 mi²",
+        "3": "1 ft² = 929.03 cm²"
+      },
+      "speed": {
+        "0": "1 mph = 1.609 344 km/h（精确值）",
+        "1": "1 kn = 1.852 km/h = 1 nmi/h",
+        "2": "声速 ≈ 340.29 m/s（海平面，15 °C）",
+        "3": "光速 = 299 792 458 m/s（精确值）"
+      },
+      "time": {
+        "0": "1 h = 60 min = 3 600 s",
+        "1": "1 d = 24 h = 86 400 s",
+        "2": "1 wk = 7 d = 168 h",
+        "3": "1 yr ≈ 365.2425 d = 31 556 952 s"
+      },
+      "data": {
+        "0": "1 B = 8 b",
+        "1": "1 kB = 1 000 B (SI), 1 KiB = 1 024 B (IEC)",
+        "2": "1 GB = 10⁹ B, 1 GiB = 2³⁰ B = 1 073 741 824 B",
+        "3": "1 TB = 1 000 GB ≈ 0.909 TiB"
+      },
+      "pressure": {
+        "0": "1 atm = 101 325 Pa = 14.696 psi = 760 mmHg",
+        "1": "1 bar = 100 000 Pa ≈ 0.987 atm = 14.504 psi",
+        "2": "1 psi = 6 894.76 Pa = 0.068 046 atm",
+        "3": "标准大气压 = 1 013.25 mbar"
+      },
+      "energy": {
+        "0": "1 kcal = 4 184 J（食品热量，“大写 C”）",
+        "1": "1 kWh = 3 600 000 J = 3 600 kJ",
+        "2": "1 BTU ≈ 1 055 J ≈ 252 cal",
+        "3": "1 cal = 4.184 J（热化学卡）"
+      },
+      "force": {
+        "0": "1 N = 1 kg·m/s²",
+        "1": "1 lbf = 4.448 22 N",
+        "2": "1 kgf = 9.806 65 N（1 kg 在标准重力下的重量）",
+        "3": "1 kN = 1 000 N ≈ 224.81 lbf"
+      },
+      "angle": {
+        "0": "1 圈 = 360° = 2π rad = 400 grad",
+        "1": "1 rad ≈ 57.295 78°",
+        "2": "1° = 60′ = 3 600″",
+        "3": "π rad = 180°"
+      }
+    }
   }
 }

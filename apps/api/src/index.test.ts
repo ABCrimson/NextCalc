@@ -19,7 +19,7 @@ vi.mock('./lib/cache', () => ({
 
 const findUnique = vi.fn();
 
-vi.mock('./lib/prisma', () => ({
+vi.mock('@nextcalc/database', () => ({
   prisma: { user: { findUnique: (...args: unknown[]) => findUnique(...args) } },
 }));
 

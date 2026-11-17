@@ -1,7 +1,16 @@
 'use client';
 
 import { AnimatePresence, m } from 'motion/react';
-import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useCanvasSize } from '@/components/plots/use-canvas-size';
 
 interface TimeDomainRendererProps {
   signal: number[];
@@ -15,11 +24,25 @@ interface TimeDomainRendererProps {
  * sample markers when zoomed in, axes, ticks and titles, plus wheel zoom, drag pan
  * and a hover tooltip. Signals here are at most a few thousand samples, which
  * Canvas 2D draws within a frame.
+ *
+ * The backing store follows the container's device-pixel size (`useCanvasSize`): it is
+ * resized only when that size changes, and a resize redraws without a prop change.
  */
 export function TimeDomainRenderer({ signal, sampleRate = 1 }: TimeDomainRendererProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number | null>(null);
+  const size = useCanvasSize(containerRef);
+  const pixelWidth = size?.pixelWidth ?? 0;
+  const pixelHeight = size?.pixelHeight ?? 0;
+
+  // Resize the backing store only when the device-pixel size changes.
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || pixelWidth === 0 || pixelHeight === 0) return;
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }, [pixelWidth, pixelHeight]);
 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState(0);
@@ -48,8 +71,7 @@ export function TimeDomainRenderer({ signal, sampleRate = 1 }: TimeDomainRendere
   // -------------------------------------------------------------------------
   const draw2D = useCallback(() => {
     const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container || signal.length === 0) return;
+    if (!canvas || !size || size.pixelWidth === 0 || signal.length === 0) return;
 
     const startTime = performance.now();
     const ctx = canvas.getContext('2d', {
@@ -59,16 +81,11 @@ export function TimeDomainRenderer({ signal, sampleRate = 1 }: TimeDomainRendere
     });
     if (!ctx) return;
 
-    const rect = container.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
-    canvas.style.width = `${rect.width}px`;
-    canvas.style.height = `${rect.height}px`;
-    ctx.scale(dpr, dpr);
-
-    const w = rect.width;
-    const h = rect.height;
+    // Draw in CSS pixels; the extent comes from the same rounded device-pixel size
+    // as the backing store, so the plot fills the canvas exactly.
+    ctx.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
+    const w = size.pixelWidth / size.dpr;
+    const h = size.pixelHeight / size.dpr;
     const margin = { top: 40, right: 40, bottom: 50, left: 60 };
     const plotWidth = w - margin.left - margin.right;
     const plotHeight = h - margin.top - margin.bottom;
@@ -342,7 +359,7 @@ export function TimeDomainRenderer({ signal, sampleRate = 1 }: TimeDomainRendere
       badgeX + badgeW / 2,
       badgeY + 17,
     );
-  }, [signal, zoom, pan, signalStats, sampleRate]);
+  }, [signal, zoom, pan, signalStats, sampleRate, size]);
 
   useEffect(() => {
     if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);

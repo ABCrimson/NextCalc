@@ -18,6 +18,80 @@ import {
 import { NotFoundError } from '../../lib/errors';
 import { logger } from '../../lib/logger';
 import { createForumPostSchema, updateForumPostSchema, validate } from '../../lib/validation';
+import { pageBounds } from './page-bounds';
+
+/** GraphQL `enum ForumSort`: the order of Query.forumPosts. */
+type ForumSort = 'HOT' | 'NEW' | 'TOP';
+
+/**
+ * ILIKE pattern that matches `term` anywhere, with the LIKE wildcards `%`
+ * and `_` and the escape character `\` taken literally.
+ */
+function containsPattern(term: string): string {
+  return `%${term.replace(/[\\%_]/g, '\\$&')}%`;
+}
+
+/**
+ * One page of forum posts ranked by TOP or HOT over the whole filtered set.
+ *
+ * Upvotes live in the polymorphic `upvotes` table (no foreign key) and the
+ * ranking needs them for every candidate row, so one raw query selects the
+ * page of ids and Prisma loads those rows. Pinned posts come first. TOP
+ * orders by upvote count; HOT by
+ * (upvotes + 0.5 * comments) / (max(1, age in hours) + 2) ^ 1.5.
+ * Ties fall to the newest post, then to id, so pages never overlap.
+ * `createdAt` is a UTC `timestamp`, so the age is measured from `now()` in UTC.
+ */
+async function rankedForumPosts(
+  context: GraphQLContext,
+  args: {
+    sort: Exclude<ForumSort, 'NEW'>;
+    limit: number;
+    offset: number;
+    tags?: string[];
+    searchQuery?: string;
+  },
+): Promise<ForumPost[]> {
+  const tags = args.tags?.length ? args.tags : null;
+  const pattern = args.searchQuery ? containsPattern(args.searchQuery) : null;
+
+  const rows = await context.prisma.$queryRaw<{ id: string }[]>`
+    SELECT p.id
+    FROM forum_posts p
+    CROSS JOIN LATERAL (
+      SELECT count(*)::float8 AS n FROM upvotes u
+      WHERE u."targetId" = p.id AND u."targetType" = 'POST'
+    ) up
+    CROSS JOIN LATERAL (
+      SELECT count(*)::float8 AS n FROM comments c
+      WHERE c."postId" = p.id AND c."deletedAt" IS NULL
+    ) cm
+    WHERE p."deletedAt" IS NULL
+      AND (${tags}::text[] IS NULL OR p.tags && ${tags}::text[])
+      AND (${pattern}::text IS NULL OR p.title ILIKE ${pattern} OR p.content ILIKE ${pattern})
+    ORDER BY
+      p."isPinned" DESC,
+      CASE WHEN ${args.sort}::text = 'TOP' THEN up.n
+        ELSE (up.n + 0.5 * cm.n) / power(
+          greatest(1, extract(epoch FROM (now() AT TIME ZONE 'UTC') - p."createdAt")::float8 / 3600) + 2,
+          1.5
+        )
+      END DESC,
+      p."createdAt" DESC,
+      p.id DESC
+    LIMIT ${args.limit} OFFSET ${args.offset}
+  `;
+
+  if (rows.length === 0) return [];
+
+  const ids = rows.map((row) => row.id);
+  const posts = await context.prisma.forumPost.findMany({
+    where: { id: { in: ids }, deletedAt: null },
+  });
+  const byId = new Map(posts.map((post) => [post.id, post]));
+  // A post deleted between the two queries is dropped, not returned as null.
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
 
 export const forumResolvers = {
   Query: {
@@ -61,6 +135,7 @@ export const forumResolvers = {
         offset?: number;
         tags?: string[];
         searchQuery?: string;
+        sort?: ForumSort;
       },
       context: GraphQLContext,
       info?: GraphQLResolveInfo,
@@ -70,8 +145,8 @@ export const forumResolvers = {
       // changes the list more frequently.
       setCacheHint(info, { maxAge: 30, scope: 'PUBLIC' });
 
-      const limit = Math.min(args.limit ?? 20, 100);
-      const offset = args.offset ?? 0;
+      const { limit, offset } = pageBounds(args);
+      const sort = args.sort ?? 'NEW';
 
       const where: Prisma.ForumPostWhereInput = { deletedAt: null };
 
@@ -88,12 +163,14 @@ export const forumResolvers = {
 
       const [totalCount, posts] = await Promise.all([
         context.prisma.forumPost.count({ where }),
-        context.prisma.forumPost.findMany({
-          where,
-          take: limit,
-          skip: offset,
-          orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }],
-        }),
+        sort === 'NEW'
+          ? context.prisma.forumPost.findMany({
+              where,
+              take: limit,
+              skip: offset,
+              orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+            })
+          : rankedForumPosts(context, { ...args, sort, limit, offset }),
       ]);
 
       return {
@@ -143,7 +220,7 @@ export const forumResolvers = {
           take: params.take,
           skip: params.skip,
           ...(params.cursor ? { cursor: params.cursor } : {}),
-          orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }],
+          orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         }),
         context.prisma.forumPost.count({ where }),
       ]);
@@ -255,15 +332,16 @@ export const forumResolvers = {
         return context.loaders.commentsByPostId.load(parent.id);
       }
 
+      const { limit, offset } = pageBounds(args);
       return context.prisma.comment.findMany({
         where: {
           postId: parent.id,
           parentId: null, // Top-level comments only
           deletedAt: null,
         },
-        take: args.limit ?? 20,
-        skip: args.offset ?? 0,
-        orderBy: { createdAt: 'asc' },
+        take: limit,
+        skip: offset,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       });
     },
 

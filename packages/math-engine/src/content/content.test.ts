@@ -5,7 +5,7 @@
  * - Problem set validator
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { autoRenderMath, renderLaTeX, renderLaTeXToElement } from './latex/katex-wrapper';
 import {
   extractCodeBlocks,
@@ -533,20 +533,31 @@ describe('loadProblemSetsFromFiles', () => {
       'set1.md': sampleProblemSetMd,
       'set2.md': '# Another Set\n\n## Problem 1\n\nSimple problem.\n\nDifficulty: 1\n',
     };
-    const sets = loadProblemSetsFromFiles(files);
+    const { sets, errors } = loadProblemSetsFromFiles(files);
     expect(sets.length).toBe(2);
+    expect(errors).toEqual([]);
   });
 
   it('strips .md from the set ID', () => {
     const files = { 'calculus-basics.md': sampleProblemSetMd };
-    const sets = loadProblemSetsFromFiles(files);
+    const { sets } = loadProblemSetsFromFiles(files);
     expect(sets[0]!.id).toBe('calculus-basics');
   });
 
-  it('skips files that cause errors gracefully', () => {
-    // A valid file will still load
-    const files = { 'valid.md': sampleProblemSetMd };
-    expect(() => loadProblemSetsFromFiles(files)).not.toThrow();
+  it('reports a malformed file in errors, loads the valid sets and logs nothing', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const files = {
+      'valid.md': sampleProblemSetMd,
+      'broken.md': '# Broken\n\n## Problem 1\n\nFirst.\n\n## Problem 1\n\nSame number again.\n',
+    };
+    const { sets, errors } = loadProblemSetsFromFiles(files);
+    expect(sets.map((s) => s.id)).toEqual(['valid']);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]!.filename).toBe('broken.md');
+    expect(errors[0]!.error).toBeInstanceOf(Error);
+    expect(errors[0]!.error.message).toMatch(/Duplicate problem number 1/);
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 });
 

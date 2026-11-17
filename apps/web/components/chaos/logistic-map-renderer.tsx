@@ -1,16 +1,19 @@
 'use client';
 
 import { AnimatePresence, m } from 'motion/react';
+import { useFormatter, useTranslations } from 'next-intl';
 import {
   type MouseEvent,
   type TouchEvent as ReactTouchEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   useTransition,
 } from 'react';
+import { useCanvasSize } from '@/components/plots/use-canvas-size';
 
 interface LogisticMapRendererProps {
   data: number[];
@@ -37,12 +40,33 @@ function visibleIndexRange(length: number, zoom: number, panX: number, plotW: nu
  * gradient line with glow and fill, per-point markers when zoomed in, plus
  * wheel/pinch zoom, drag pan and a hover tooltip. A series is at most a few
  * thousand points, which Canvas 2D draws well within a frame.
+ *
+ * The backing store follows the container's device-pixel size (`useCanvasSize`): it is
+ * resized only when that size changes, and a resize redraws without a prop change.
  */
 export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendererProps) {
+  const t = useTranslations('chaos.logisticRenderer');
+  const format = useFormatter();
+  const zoomText = useCallback(
+    (value: number) => format.number(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
+    [format],
+  );
+
   // Shared refs
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number | null>(null);
+  const size = useCanvasSize(containerRef);
+  const pixelWidth = size?.pixelWidth ?? 0;
+  const pixelHeight = size?.pixelHeight ?? 0;
+
+  // Resize the backing store only when the device-pixel size changes.
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || pixelWidth === 0 || pixelHeight === 0) return;
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }, [pixelWidth, pixelHeight]);
 
   // Interaction state
   const [isPanning, setIsPanning] = useState(false);
@@ -88,23 +112,16 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
   // -------------------------------------------------------------------------
   const draw2D = useCallback(() => {
     const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container || data.length === 0) return;
+    if (!canvas || !size || size.pixelWidth === 0 || data.length === 0) return;
 
     const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
     if (!ctx) return;
 
-    const rect = container.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
-    canvas.style.width = `${rect.width}px`;
-    canvas.style.height = `${rect.height}px`;
-    ctx.scale(dpr, dpr);
-
-    const W = rect.width;
-    const H = rect.height;
+    // Draw in CSS pixels; the extent comes from the same rounded device-pixel size
+    // as the backing store, so the plot fills the canvas exactly.
+    ctx.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
+    const W = size.pixelWidth / size.dpr;
+    const H = size.pixelHeight / size.dpr;
     const m = MARGIN;
     const plotW = W - m.left - m.right;
     const plotH = H - m.top - m.bottom;
@@ -160,7 +177,11 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
       ctx.fillStyle = '#64748b';
       ctx.font = '10px ui-monospace, monospace';
       ctx.textAlign = 'right';
-      ctx.fillText(val.toFixed(3), m.left - 8, y + 3.5);
+      ctx.fillText(
+        format.number(val, { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+        m.left - 8,
+        y + 3.5,
+      );
     }
 
     for (let i = 0; i <= NUM_V; i++) {
@@ -179,7 +200,7 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
         ctx.fillStyle = '#64748b';
         ctx.font = '10px ui-monospace, monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(String(idx), x, m.top + plotH + 16);
+        ctx.fillText(format.number(idx), x, m.top + plotH + 16);
       }
     }
 
@@ -309,7 +330,7 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
     ctx.fillStyle = '#a5b4fc';
     ctx.font = 'bold 13px ui-sans-serif, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('Iteration (n)', m.left + plotW / 2, H - 10);
+    ctx.fillText(t('axisIteration'), m.left + plotW / 2, H - 10);
     ctx.translate(14, m.top + plotH / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.textAlign = 'center';
@@ -328,7 +349,7 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
     ctx.textAlign = 'center';
     ctx.shadowBlur = 8;
     ctx.shadowColor = 'rgba(129,140,248,0.7)';
-    ctx.fillText('Logistic Map — Time Series', m.left + plotW / 2, 26);
+    ctx.fillText(t('title'), m.left + plotW / 2, 26);
     ctx.restore();
 
     if (zoom !== 1 || pan.x !== 0 || pan.y !== 0) {
@@ -345,10 +366,10 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
       ctx.fillStyle = '#06b6d4';
       ctx.font = 'bold 10px ui-monospace, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(`${zoom.toFixed(1)}x zoom`, bx + bw / 2, by + 14);
+      ctx.fillText(t('zoomBadge', { zoom: zoomText(zoom) }), bx + bw / 2, by + 14);
       ctx.restore();
     }
-  }, [data, zoom, pan, title, dataStats]);
+  }, [data, zoom, pan, title, dataStats, size, t, format, zoomText]);
 
   useEffect(() => {
     if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
@@ -465,13 +486,13 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
         role="img"
-        aria-label={`Logistic map time series with ${data.length} data points`}
+        aria-label={t('ariaLabel', { count: data.length })}
       />
 
       {/* Zoom controls */}
       <fieldset
         className="absolute top-3 right-3 flex flex-col gap-1 border-0 p-0 m-0"
-        aria-label="Zoom controls"
+        aria-label={t('zoomControls')}
       >
         <button
           type="button"
@@ -481,7 +502,7 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
             hover:bg-white/10 hover:text-white hover:border-white/25
             focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
             transition-colors duration-150"
-          aria-label="Zoom in"
+          aria-label={t('zoomIn')}
         >
           +
         </button>
@@ -490,9 +511,9 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
             font-mono text-white/50 bg-black/40 border border-white/5"
           role="status"
           aria-live="polite"
-          aria-label={`Zoom ${zoom.toFixed(1)}x`}
+          aria-label={t('zoomLevel', { zoom: zoomText(zoom) })}
         >
-          {zoom.toFixed(1)}x
+          {t('zoomShort', { zoom: zoomText(zoom) })}
         </div>
         <button
           type="button"
@@ -502,7 +523,7 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
             hover:bg-white/10 hover:text-white hover:border-white/25
             focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
             transition-colors duration-150"
-          aria-label="Zoom out"
+          aria-label={t('zoomOut')}
         >
           −
         </button>
@@ -528,8 +549,17 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
             }}
           >
             <div className="text-xs font-mono space-y-0.5">
-              <div className="text-indigo-300 font-semibold">n = {hoveredPoint.index}</div>
-              <div className="text-cyan-300">x = {hoveredPoint.value.toFixed(6)}</div>
+              <div className="text-indigo-300 font-semibold">
+                {t('tooltipIndex', { index: format.number(hoveredPoint.index) })}
+              </div>
+              <div className="text-cyan-300">
+                {t('tooltipValue', {
+                  value: format.number(hoveredPoint.value, {
+                    minimumFractionDigits: 6,
+                    maximumFractionDigits: 6,
+                  }),
+                })}
+              </div>
             </div>
           </m.div>
         )}
@@ -553,9 +583,9 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
               color: '#06b6d4',
               boxShadow: '0 4px 16px oklch(0.7148 0.1257 215.22 / 0.15)',
             }}
-            aria-label="Reset view"
+            aria-label={t('resetLabel')}
           >
-            Reset
+            {t('reset')}
           </m.button>
         )}
       </AnimatePresence>
@@ -573,11 +603,14 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
           color: '#64748b',
         }}
       >
-        <span className="text-indigo-300 font-semibold">{data.length.toLocaleString()}</span> pts
+        {t.rich('points', {
+          count: format.number(data.length),
+          num: (chunks) => <span className="text-indigo-300 font-semibold">{chunks}</span>,
+        })}
         <span className="mx-1.5">·</span>
-        scroll/pinch to zoom
+        {t('zoomHint')}
         <span className="mx-1.5">·</span>
-        drag to pan
+        {t('panHint')}
       </m.div>
 
       {/* Loading overlay */}
@@ -591,7 +624,7 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
             style={{ background: 'rgba(0,0,0,0.08)', backdropFilter: 'blur(1px)' }}
           >
             <span className="px-3 py-1.5 rounded bg-black/60 text-foreground text-xs font-medium">
-              Rendering…
+              {t('rendering')}
             </span>
           </m.div>
         )}

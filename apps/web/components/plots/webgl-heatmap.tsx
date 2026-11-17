@@ -19,6 +19,7 @@
  */
 
 import { Info } from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
 import { type MouseEvent, useEffect, useRef, useState } from 'react';
 
 interface WebGLHeatmapProps {
@@ -175,6 +176,8 @@ export function WebGLHeatmap({
   smoothing = true,
   onReady,
 }: WebGLHeatmapProps) {
+  const t = useTranslations('plots.heatmap');
+  const format = useFormatter();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const glRef = useRef<WebGL2RenderingContext | null>(null);
   const programRef = useRef<WebGLProgram | null>(null);
@@ -508,13 +511,13 @@ export function WebGLHeatmap({
         }}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
-        aria-label="PDE simulation heatmap"
+        aria-label={t('ariaLabel')}
         role="img"
       />
 
       {/* Glass-morphism overlay with FPS counter */}
       <div className="absolute top-2 right-2 px-3 py-1.5 rounded-lg backdrop-blur-md bg-black/40 border border-white/10 text-xs font-mono text-emerald-400 shadow-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-        {fps} FPS
+        {t('fps', { fps: format.number(fps) })}
       </div>
 
       {/* Value inspector tooltip */}
@@ -522,18 +525,23 @@ export function WebGLHeatmap({
         <div className="absolute top-2 left-2 px-3 py-2 rounded-lg backdrop-blur-md bg-black/40 border border-white/10 text-xs font-mono text-white shadow-lg">
           <div className="flex items-center gap-1 mb-1">
             <Info className="size-3 text-blue-400" />
-            <span className="text-blue-400">Grid Position</span>
+            <span className="text-blue-400">{t('gridPosition')}</span>
           </div>
           <div className="space-y-0.5">
             <div>
-              <span className="text-muted-foreground">X:</span> {hoveredValue.x}
+              <span className="text-muted-foreground">X:</span> {format.number(hoveredValue.x)}
             </div>
             <div>
-              <span className="text-muted-foreground">Y:</span> {hoveredValue.y}
+              <span className="text-muted-foreground">Y:</span> {format.number(hoveredValue.y)}
             </div>
             <div>
-              <span className="text-muted-foreground">Value:</span>{' '}
-              <span className="text-yellow-400">{hoveredValue.value.toFixed(4)}</span>
+              <span className="text-muted-foreground">{t('value')}</span>{' '}
+              <span className="text-yellow-400">
+                {format.number(hoveredValue.value, {
+                  minimumFractionDigits: 4,
+                  maximumFractionDigits: 4,
+                })}
+              </span>
             </div>
           </div>
         </div>
@@ -542,7 +550,7 @@ export function WebGLHeatmap({
       {/* Performance warning */}
       {fps > 0 && fps < 30 && (
         <div className="absolute bottom-2 left-2 px-3 py-1.5 rounded-lg backdrop-blur-md bg-orange-500/20 border border-orange-500/30 text-xs text-orange-300 shadow-lg">
-          Low FPS detected - consider reducing grid size
+          {t('lowFps')}
         </div>
       )}
     </div>

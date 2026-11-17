@@ -47,6 +47,47 @@ test.describe('Axe scan (WCAG 2.x A/AA, including colour contrast)', () => {
   }
 });
 
+/** Feature pages whose headings and accents come from the theme tokens. */
+const THEMED_ROUTES = [
+  '/en',
+  '/en/matrix',
+  '/en/solver',
+  '/en/forum',
+  '/en/settings',
+  '/en/plot',
+] as const;
+
+for (const theme of ['light', 'dark'] as const) {
+  test.describe(`Axe scan in the ${theme} theme (colour contrast enforced)`, () => {
+    test.beforeEach(async ({ page, context, baseURL }) => {
+      if (!baseURL) throw new Error('playwright.config.ts must set use.baseURL');
+      // The theme preference lives in the `theme` cookie: the server reads it for the first
+      // paint and the inline init script reads it before falling back to the OS scheme, so
+      // the cookie and the emulated scheme agree on the theme under test.
+      await context.addCookies([{ name: 'theme', value: theme, url: baseURL }]);
+      await page.emulateMedia({ colorScheme: theme });
+    });
+
+    for (const route of THEMED_ROUTES) {
+      test(`axe ${route} (${theme})`, async ({ page }) => {
+        await page.goto(route);
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        await expect(page.locator('#main-content')).toBeVisible();
+
+        // options() replaces the run options, so it comes before withTags().
+        const results = await new AxeBuilder({ page })
+          .options({ rules: { 'color-contrast': { enabled: true } } })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+          .analyze();
+
+        const ran = [...results.passes, ...results.violations, ...results.incomplete];
+        expect(ran.map((r) => r.id)).toContain('color-contrast');
+        expect(results.violations).toEqual([]);
+      });
+    }
+  });
+}
+
 test.describe('Accessibility', () => {
   test('calculator page has proper ARIA landmarks', async ({ page }) => {
     await page.goto('/');

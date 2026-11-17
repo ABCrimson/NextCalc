@@ -3,23 +3,16 @@
  *
  * Converts LaTeX math expressions to PDF format via a three-stage pipeline:
  *
- *   1. LaTeX  -> SVG   (text-based raster SVG, generateRasterSvgFromLatex in svg-internal.ts)
+ *   1. LaTeX  -> SVG   (MathJax path-only SVG, generateRasterSvgFromLatex in svg-internal.ts)
  *   2. SVG    -> PNG   (@cf-wasm/resvg, see png.ts)
  *   3. PNG    -> PDF   (modern-pdf-lib, embedded raster image)
  *
- * The resulting PDF is a single (or multi-page for batch) document with
- * the math expression centred horizontally near the top of the page,
- * scaled to fit within the configured margins while preserving aspect ratio.
+ * The resulting PDF is a one-page document with the math expression centred
+ * horizontally near the top of the page, scaled to fit within the configured
+ * margins while preserving aspect ratio.
  */
 
-import {
-  accessibilityPlugin,
-  createPdf,
-  deduplicateImages,
-  initWasm,
-  PageSizes,
-  tagFigure,
-} from 'modern-pdf-lib';
+import { accessibilityPlugin, createPdf, initWasm, PageSizes, tagFigure } from 'modern-pdf-lib';
 import {
   generateExportKey,
   getMimeType,
@@ -56,13 +49,12 @@ const PAGE_SIZE_MAP = {
 // via a pure-JS fallback — so we initialise it once, lazily, and swallow failures.
 let wasmInit: Promise<unknown> | null = null;
 function ensureWasm(): Promise<unknown> {
-  // Observability: log once whether acceleration actually engaged.
-  // VERIFIED 2026-06-28 against modern-pdf-lib 0.40.2: the published package still
-  // ships NO .wasm binaries (its `dist/wasm/**` is declared in `files` but empty)
-  // and bundles no inline WASM (`hasInlineWasmData()` === false), so `initWasm`
-  // ENOENTs on `dist/wasm/libdeflate/modern_pdf_deflate_bg.wasm` and we fall back
-  // to pure-JS — which still produces valid, fully-compressed PDFs. The day
-  // modern-pdf-lib ships/inlines its .wasm, this call upgrades to WASM for free.
+  // Observability: log once whether acceleration actually engaged. With the
+  // installed modern-pdf-lib, `initWasm` rejects here: called without
+  // `deflateWasm` bytes it looks for `dist/wasm/libdeflate/modern_pdf_deflate_bg.wasm`,
+  // a name the package does not ship (it ships `modern_pdf_libdeflate_bg.wasm`),
+  // and PNG decoding always runs in JavaScript. Exports therefore use the pure-JS
+  // path, which produces valid, fully-compressed PDFs.
   wasmInit ??= initWasm({ png: true, deflate: true })
     .then(() => {
       console.info('[export-service] modern-pdf-lib WASM acceleration enabled');
@@ -336,202 +328,12 @@ export async function exportToPdf(
   };
 }
 
-// ---------------------------------------------------------------------------
-// Batch export
-// ---------------------------------------------------------------------------
-
 /**
- * Batch export multiple LaTeX expressions into a single multi-page PDF.
- *
- * Each expression is rendered onto its own page.  The resulting document
- * is uploaded to R2 as a single file.
- *
- * @param expressions  - Array of LaTeX strings (one per page)
- * @param userId       - Optional user ID for R2 key namespacing
- * @param bucket       - R2 bucket binding
- * @param maxFileSize  - Maximum file size in bytes
- * @param isPrivate    - True for user-scoped private exports
- * @param r2Config     - R2 S3 credentials for presigned URL generation
- * @param options      - Common PDF options applied to every page
- * @returns PDF export result for the combined document
+ * Deepest brace nesting a request may use. MathJax's parser and layout recurse
+ * once per level, so a few thousand levels overflow the stack (a RangeError in
+ * renderTexToSvg); real formulas stay far below this bound.
  */
-export async function batchExportToPdf(
-  expressions: string[],
-  userId: string | undefined,
-  bucket: R2Bucket,
-  maxFileSize: number,
-  isPrivate: boolean,
-  r2Config: R2S3Config | undefined,
-  options?: PdfExportRequest['options'],
-): Promise<PdfExportResult> {
-  const pageSize = options?.pageSize ?? 'a4';
-  const margin = options?.margin ?? 1;
-  const fontSize = options?.fontSize ?? 12;
-  const title = options?.title ?? `NextCalc Export (${expressions.length} expressions)`;
-  const includeMetadata = options?.includeMetadata ?? true;
-  const lang = options?.lang ?? 'en';
-
-  // Margin in inches -> PDF points
-  const marginPt = margin * 72;
-  const dims = PAGE_DIMENSIONS[pageSize];
-
-  await ensureWasm();
-  const doc = createPdf();
-  // Tagged-PDF accessibility (see generatePdfFromLatex for rationale).
-  doc.use(accessibilityPlugin({ language: lang, markAsTagged: true }));
-  const structureTree = doc.createStructureTree();
-
-  if (includeMetadata) {
-    doc.setTitle(title);
-    doc.setAuthor('NextCalc Pro');
-    doc.setSubject('Mathematical Expression Export');
-    doc.setCreator('NextCalc Export Service');
-    doc.setProducer('modern-pdf-lib + @cf-wasm/resvg');
-    doc.setCreationDate(new Date());
-    // Document language for tagged-PDF / screen-reader accessibility.
-    doc.setLanguage(lang);
-  }
-
-  // Available drawing area after margins
-  const availableWidth = dims.width - marginPt * 2;
-  const availableHeight = dims.height - marginPt * 2;
-
-  for (const [pageIndex, latex] of expressions.entries()) {
-    // Step 1: LaTeX -> SVG
-    const svgOptions: SvgOptions = {
-      fontSize: fontSize * 2,
-      color: '#000000',
-      backgroundColor: 'transparent',
-      inline: false,
-    };
-
-    const svgString = await generateRasterSvgFromLatex(latex, svgOptions);
-
-    // Step 2: SVG -> PNG, 300 dpi at its drawn size
-    const { png, intrinsicWidth, intrinsicHeight } = await convertSvgToPng(
-      svgString,
-      'transparent',
-      (intrinsic) => printRasterScale(intrinsic, availableWidth, availableHeight),
-    );
-
-    // Step 3: Add page, embed PNG, scale to fit
-    const pdfPage = doc.addPage(PAGE_SIZE_MAP[pageSize]);
-    const pngImage = await doc.embedPng(png);
-
-    const { width: drawWidth, height: drawHeight } = fitToArea(
-      { width: intrinsicWidth, height: intrinsicHeight },
-      availableWidth,
-      availableHeight,
-    );
-
-    const x = marginPt + (availableWidth - drawWidth) / 2;
-    const y = dims.height - marginPt - drawHeight;
-
-    // Tagged figure with the spoken reading as alternate text (one per page).
-    const figure = tagFigure(structureTree, null, accessibleName(latex, lang));
-    const mcid = structureTree.assignMcid(figure, pageIndex);
-
-    pdfPage.beginMarkedContent('Figure', mcid);
-    pdfPage.drawImage(pngImage, {
-      x,
-      y,
-      width: drawWidth,
-      height: drawHeight,
-    });
-    pdfPage.endMarkedContentSequence();
-  }
-
-  // Batch documents frequently embed byte-identical math images across pages
-  // (repeated symbols / duplicate expressions); collapse identical image
-  // XObjects into a single shared object to shrink the output. The returned
-  // report is surfaced for the deployed Worker's observability.
-  const dedupeReport = deduplicateImages(doc);
-  if (dedupeReport.duplicatesRemoved > 0) {
-    console.info(
-      `[export-service] deduplicateImages: collapsed ${dedupeReport.duplicatesRemoved} of ${dedupeReport.totalImages} images (${dedupeReport.bytesSaved} bytes saved)`,
-    );
-  }
-
-  const pdfBytes = await doc.save({
-    objectStreamThreshold: 100,
-    compressionLevel: 9,
-    useWasm: true,
-  });
-
-  // Validate file size
-  validateFileSize(pdfBytes.byteLength, maxFileSize);
-
-  // Upload to R2
-  const key = generateExportKey(userId, 'pdf');
-
-  const uploadResult = await uploadToR2(
-    bucket,
-    key,
-    pdfBytes,
-    getMimeType('pdf'),
-    isPrivate,
-    r2Config,
-    {
-      latex: expressions.join(' | '),
-      pageSize,
-      title,
-      pages: expressions.length.toString(),
-      createdAt: new Date().toISOString(),
-      userId: userId ?? 'anonymous',
-    },
-  );
-
-  return {
-    ...uploadResult,
-    format: 'pdf',
-    pages: expressions.length,
-    pageSize,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// LaTeX document utilities
-// ---------------------------------------------------------------------------
-
-/**
- * Creates a LaTeX document template
- *
- * @param content - LaTeX content to include
- * @param options - Document options
- * @returns Complete LaTeX document source
- */
-export function createLatexDocument(
-  content: string,
-  options: {
-    documentClass?: string;
-    packages?: string[];
-    title?: string;
-    author?: string;
-  } = {},
-): string {
-  const documentClass = options.documentClass ?? 'article';
-  const packages = options.packages ?? ['amsmath', 'amssymb', 'amsfonts'];
-  const title = options.title ?? 'Mathematical Expressions';
-  const author = options.author ?? 'NextCalc Pro';
-
-  const packageImports = packages.map((pkg) => `\\usepackage{${pkg}}`).join('\n');
-
-  return `\\documentclass{${documentClass}}
-
-${packageImports}
-
-\\title{${title}}
-\\author{${author}}
-\\date{\\today}
-
-\\begin{document}
-
-\\maketitle
-
-${content}
-
-\\end{document}`;
-}
+export const MAX_LATEX_NESTING_DEPTH = 100;
 
 /**
  * Validates LaTeX syntax (basic check)
@@ -547,6 +349,16 @@ export function validateLatexSyntax(latex: string): boolean {
       const openBraces = (latex.match(/\{/g) ?? []).length;
       const closeBraces = (latex.match(/\}/g) ?? []).length;
       return openBraces === closeBraces;
+    },
+    // Check that braces nest at most MAX_LATEX_NESTING_DEPTH deep
+    () => {
+      let depth = 0;
+      for (const char of latex) {
+        if (char === '{') depth++;
+        else if (char === '}') depth--;
+        if (depth > MAX_LATEX_NESTING_DEPTH) return false;
+      }
+      return true;
     },
     // Check for balanced math delimiters
     () => {

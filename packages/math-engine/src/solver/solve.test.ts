@@ -3,6 +3,7 @@
  */
 
 import { assert, describe, expect, it } from 'vitest';
+import { NodeType } from '../parser/ast';
 import { evaluate } from '../parser/evaluator';
 import { parseRelationSystem } from '../parser/parser';
 import { createSeededRandom } from '../problems/templates/seeded-rng';
@@ -287,9 +288,10 @@ describe('solve', () => {
       expect(ids).toContain('quadratic.formula');
       expect(ids).toContain('quadratic.evaluateRoots');
 
+      const nodeKinds: readonly string[] = Object.values(NodeType);
       for (const step of trace.steps) {
-        expect(step.before._brand).toBe('ExpressionNode');
-        expect(step.after._brand).toBe('ExpressionNode');
+        expect(nodeKinds).toContain(step.before.type);
+        expect(nodeKinds).toContain(step.after.type);
       }
 
       // The traced call solves identically

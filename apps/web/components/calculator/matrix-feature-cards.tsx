@@ -1,10 +1,11 @@
 'use client';
 
 import { m } from 'motion/react';
-import { useTranslations } from 'next-intl';
+import { type Messages, useTranslations } from 'next-intl';
 
 interface FeatureCard {
-  key: string;
+  /** Card key under `matrix.cards` (title and description). */
+  key: keyof Messages['matrix']['cards'];
   symbol: string;
   symbolIsMono: boolean;
   hue: number;

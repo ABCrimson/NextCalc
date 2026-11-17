@@ -29,14 +29,17 @@ export type CompareFn<T> = (a: T, b: T) => number;
 // ============================================================================
 
 /**
- * Default comparator for number arrays. It throws on anything else, because `a - b` on
+ * Default comparator for number arrays: ascending, with NaN ordered after every other number so
+ * the order is total and all three sorts agree. It throws on anything else, because `a - b` on
  * non-numbers is NaN and would leave the array silently unsorted.
  */
 function numericCompare(a: unknown, b: unknown): number {
   if (typeof a !== 'number' || typeof b !== 'number') {
-    throw new TypeError('quickSort: pass a compareFn to sort values that are not numbers');
+    throw new TypeError('pass a compareFn to sort values that are not numbers');
   }
-  return a - b;
+  if (Number.isNaN(a)) return Number.isNaN(b) ? 0 : 1;
+  if (Number.isNaN(b)) return -1;
+  return a === b ? 0 : a < b ? -1 : 1;
 }
 
 /**
@@ -163,11 +166,19 @@ function quickSortWith<T>(arr: ReadonlyArray<T>, compareFn: CompareFn<T>): SortR
  * - Stable (preserves relative order of equal elements)
  * - Predictable performance
  * - Good for linked lists
+ *
+ * The compare function is optional only for number arrays (NaN sorts last).
  */
-export function mergeSort<T>(
-  arr: ReadonlyArray<T>,
-  compareFn: CompareFn<T> = (a, b) => (a as number) - (b as number),
-): SortResult<T> {
+export function mergeSort(
+  arr: ReadonlyArray<number>,
+  compareFn?: CompareFn<number>,
+): SortResult<number>;
+export function mergeSort<T>(arr: ReadonlyArray<T>, compareFn: CompareFn<T>): SortResult<T>;
+export function mergeSort<T>(arr: ReadonlyArray<T>, compareFn?: CompareFn<T>): SortResult<T> {
+  return mergeSortWith(arr, compareFn ?? numericCompare);
+}
+
+function mergeSortWith<T>(arr: ReadonlyArray<T>, compareFn: CompareFn<T>): SortResult<T> {
   const startTime = performance.now();
   let comparisons = 0;
   let swaps = 0;
@@ -233,11 +244,19 @@ export function mergeSort<T>(
  * - Not stable
  * - In-place sorting
  * - Guaranteed O(n log n) performance
+ *
+ * The compare function is optional only for number arrays (NaN sorts last).
  */
-export function heapSort<T>(
-  arr: ReadonlyArray<T>,
-  compareFn: CompareFn<T> = (a, b) => (a as number) - (b as number),
-): SortResult<T> {
+export function heapSort(
+  arr: ReadonlyArray<number>,
+  compareFn?: CompareFn<number>,
+): SortResult<number>;
+export function heapSort<T>(arr: ReadonlyArray<T>, compareFn: CompareFn<T>): SortResult<T>;
+export function heapSort<T>(arr: ReadonlyArray<T>, compareFn?: CompareFn<T>): SortResult<T> {
+  return heapSortWith(arr, compareFn ?? numericCompare);
+}
+
+function heapSortWith<T>(arr: ReadonlyArray<T>, compareFn: CompareFn<T>): SortResult<T> {
   const startTime = performance.now();
   let comparisons = 0;
   let swaps = 0;
@@ -314,8 +333,8 @@ export function compareSortingAlgorithms<T>(
 } {
   return {
     quickSort: quickSortWith(arr, compareFn ?? numericCompare),
-    mergeSort: mergeSort(arr, compareFn),
-    heapSort: heapSort(arr, compareFn),
+    mergeSort: mergeSortWith(arr, compareFn ?? numericCompare),
+    heapSort: heapSortWith(arr, compareFn ?? numericCompare),
   };
 }
 

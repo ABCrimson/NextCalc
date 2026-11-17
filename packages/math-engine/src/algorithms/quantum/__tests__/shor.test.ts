@@ -11,14 +11,8 @@
 
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import {
-  findPeriod,
-  gcd,
-  isPerfectPower,
-  modPow,
-  QuantumPeriodFinding,
-  shorAlgorithm,
-} from '../shor';
+import { gcd, modPow } from '../../../number-theory';
+import { findPeriod, isPerfectPower, QuantumPeriodFinding, shorAlgorithm } from '../shor';
 
 describe("Shor's Algorithm", () => {
   describe('modPow', () => {

@@ -140,37 +140,35 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByText('Statistical Analysis')).toBeInTheDocument();
+        expect(screen.getByText('title')).toBeInTheDocument();
       });
 
-      expect(
-        screen.getByText('Descriptive statistics and regression analysis for your data'),
-      ).toBeInTheDocument();
+      expect(screen.getByText('panelDescription')).toBeInTheDocument();
     });
 
     it('shows loading state initially', () => {
       render(<StatsPanel />);
-      expect(screen.getByText(/Loading statistics module/)).toBeInTheDocument();
+      expect(screen.getByText('loading')).toBeInTheDocument();
     });
 
     it('renders input tabs', async () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByRole('tab', { name: /manual entry/i })).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: /tabManual/i })).toBeInTheDocument();
       });
 
-      expect(screen.getByRole('tab', { name: /paste data/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /tabPaste/i })).toBeInTheDocument();
     });
 
     it('renders example buttons', async () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: /normal/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /exampleNormal/i })).toBeInTheDocument();
       });
 
-      expect(screen.getByRole('button', { name: /bimodal/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /exampleBimodal/i })).toBeInTheDocument();
     });
   });
 
@@ -180,10 +178,10 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByPlaceholderText(/comma or space-separated/i)).toBeInTheDocument();
+        expect(screen.getByPlaceholderText(/manualPlaceholder/i)).toBeInTheDocument();
       });
 
-      const input = screen.getByPlaceholderText(/comma or space-separated/i);
+      const input = screen.getByPlaceholderText(/manualPlaceholder/i);
       await user.type(input, '1, 2, 3, 4, 5');
 
       expect(input).toHaveValue('1, 2, 3, 4, 5');
@@ -194,13 +192,13 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByRole('tab', { name: /paste data/i })).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: /tabPaste/i })).toBeInTheDocument();
       });
 
-      const pasteTab = screen.getByRole('tab', { name: /paste data/i });
+      const pasteTab = screen.getByRole('tab', { name: /tabPaste/i });
       await user.click(pasteTab);
 
-      const textarea = screen.getByPlaceholderText(/one value per line/i);
+      const textarea = screen.getByPlaceholderText(/pastePlaceholder/i);
       await user.type(textarea, '1\n2\n3\n4\n5');
 
       expect(textarea).toHaveValue('1\n2\n3\n4\n5');
@@ -211,17 +209,17 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByPlaceholderText(/comma or space-separated/i)).toBeInTheDocument();
+        expect(screen.getByPlaceholderText(/manualPlaceholder/i)).toBeInTheDocument();
       });
 
-      const input = screen.getByPlaceholderText(/comma or space-separated/i);
+      const input = screen.getByPlaceholderText(/manualPlaceholder/i);
       await user.type(input, '1, 2, 3, 4, 5');
 
-      const calcButton = screen.getByRole('button', { name: /calculate statistics/i });
+      const calcButton = screen.getByRole('button', { name: /calculateStatistics/i });
       await user.click(calcButton);
 
       await waitFor(() => {
-        expect(screen.getByText('Descriptive Statistics')).toBeInTheDocument();
+        expect(screen.getByText('descriptive')).toBeInTheDocument();
       });
     });
 
@@ -230,14 +228,14 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByPlaceholderText(/comma or space-separated/i)).toBeInTheDocument();
+        expect(screen.getByPlaceholderText(/manualPlaceholder/i)).toBeInTheDocument();
       });
 
-      const input = screen.getByPlaceholderText(/comma or space-separated/i);
+      const input = screen.getByPlaceholderText(/manualPlaceholder/i);
       await user.type(input, '1, 2, 3, 4, 5{Enter}');
 
       await waitFor(() => {
-        expect(screen.getByText('Descriptive Statistics')).toBeInTheDocument();
+        expect(screen.getByText('descriptive')).toBeInTheDocument();
       });
     });
 
@@ -246,14 +244,14 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByPlaceholderText(/comma or space-separated/i)).toBeInTheDocument();
+        expect(screen.getByPlaceholderText(/manualPlaceholder/i)).toBeInTheDocument();
       });
 
-      const input = screen.getByPlaceholderText(/comma or space-separated/i);
+      const input = screen.getByPlaceholderText(/manualPlaceholder/i);
       await user.type(input, '1, 2, 3, 4, 5{Enter}');
 
       await waitFor(() => {
-        expect(screen.getByText('5 values')).toBeInTheDocument();
+        expect(screen.getByText('valuesCount:{"count":5}')).toBeInTheDocument();
       });
     });
 
@@ -262,23 +260,23 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByPlaceholderText(/comma or space-separated/i)).toBeInTheDocument();
+        expect(screen.getByPlaceholderText(/manualPlaceholder/i)).toBeInTheDocument();
       });
 
-      const input = screen.getByPlaceholderText(/comma or space-separated/i);
+      const input = screen.getByPlaceholderText(/manualPlaceholder/i);
       await user.type(input, '1, 2, 3, 4, 5{Enter}');
 
       await waitFor(() => {
-        expect(screen.getByText('5 values')).toBeInTheDocument();
+        expect(screen.getByText('valuesCount:{"count":5}')).toBeInTheDocument();
       });
 
-      const clearButtons = screen.getAllByRole('button', { name: /clear/i });
+      const clearButtons = screen.getAllByRole('button', { name: /^clear$/i });
       const clearButton = clearButtons[0];
       if (!clearButton) throw new Error('Clear button not found');
       await user.click(clearButton);
 
       await waitFor(() => {
-        expect(screen.queryByText('5 values')).not.toBeInTheDocument();
+        expect(screen.queryByText('valuesCount:{"count":5}')).not.toBeInTheDocument();
       });
     });
   });
@@ -289,14 +287,14 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: /normal/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /exampleNormal/i })).toBeInTheDocument();
       });
 
-      const normalButton = screen.getByRole('button', { name: /normal/i });
+      const normalButton = screen.getByRole('button', { name: /exampleNormal/i });
       await user.click(normalButton);
 
       await waitFor(() => {
-        expect(screen.getByText('15 values')).toBeInTheDocument();
+        expect(screen.getByText('valuesCount:{"count":15}')).toBeInTheDocument();
       });
     });
 
@@ -305,14 +303,14 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: /bimodal/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /exampleBimodal/i })).toBeInTheDocument();
       });
 
-      const bimodalButton = screen.getByRole('button', { name: /bimodal/i });
+      const bimodalButton = screen.getByRole('button', { name: /exampleBimodal/i });
       await user.click(bimodalButton);
 
       await waitFor(() => {
-        expect(screen.getByText('12 values')).toBeInTheDocument();
+        expect(screen.getByText('valuesCount:{"count":12}')).toBeInTheDocument();
       });
     });
 
@@ -321,14 +319,14 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: /linear example/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /linearExample/i })).toBeInTheDocument();
       });
 
-      const linearButton = screen.getByRole('button', { name: /linear example/i });
+      const linearButton = screen.getByRole('button', { name: /linearExample/i });
       await user.click(linearButton);
 
       await waitFor(() => {
-        const xInput = screen.getByLabelText(/x values input/i);
+        const xInput = screen.getByLabelText(/xAria/i);
         expect(xInput).toHaveValue();
       });
     });
@@ -340,24 +338,24 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByPlaceholderText(/comma or space-separated/i)).toBeInTheDocument();
+        expect(screen.getByPlaceholderText(/manualPlaceholder/i)).toBeInTheDocument();
       });
 
-      const input = screen.getByPlaceholderText(/comma or space-separated/i);
+      const input = screen.getByPlaceholderText(/manualPlaceholder/i);
       await user.type(input, '1, 2, 3, 4, 5{Enter}');
 
       await waitFor(() => {
-        expect(screen.getByText('Mean')).toBeInTheDocument();
+        expect(screen.getByText('mean')).toBeInTheDocument();
       });
 
-      expect(screen.getByText('Median')).toBeInTheDocument();
-      expect(screen.getByText('Mode')).toBeInTheDocument();
-      expect(screen.getByText('Minimum')).toBeInTheDocument();
-      expect(screen.getByText('Maximum')).toBeInTheDocument();
-      expect(screen.getByText('Range')).toBeInTheDocument();
-      expect(screen.getByText(/Q1 \(25th/)).toBeInTheDocument();
-      expect(screen.getByText(/Q3 \(75th/)).toBeInTheDocument();
-      expect(screen.getByText('IQR')).toBeInTheDocument();
+      expect(screen.getByText('median')).toBeInTheDocument();
+      expect(screen.getByText('mode')).toBeInTheDocument();
+      expect(screen.getByText('min')).toBeInTheDocument();
+      expect(screen.getByText('max')).toBeInTheDocument();
+      expect(screen.getByText('range')).toBeInTheDocument();
+      expect(screen.getByText('q1')).toBeInTheDocument();
+      expect(screen.getByText('q3')).toBeInTheDocument();
+      expect(screen.getByText('iqr')).toBeInTheDocument();
     });
 
     it('toggles between sample and population statistics', async () => {
@@ -365,21 +363,21 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByPlaceholderText(/comma or space-separated/i)).toBeInTheDocument();
+        expect(screen.getByPlaceholderText(/manualPlaceholder/i)).toBeInTheDocument();
       });
 
-      const input = screen.getByPlaceholderText(/comma or space-separated/i);
+      const input = screen.getByPlaceholderText(/manualPlaceholder/i);
       await user.type(input, '1, 2, 3, 4, 5{Enter}');
 
       await waitFor(() => {
-        expect(screen.getByText(/Std Dev \(sample\)/i)).toBeInTheDocument();
+        expect(screen.getByText('stdDevKind:{"kind":"sample"}')).toBeInTheDocument();
       });
 
-      const toggle = screen.getByLabelText(/sample statistics/i);
+      const toggle = screen.getByLabelText(/sampleStatistics/i);
       await user.click(toggle);
 
       await waitFor(() => {
-        expect(screen.getByText(/Std Dev \(population\)/i)).toBeInTheDocument();
+        expect(screen.getByText('stdDevKind:{"kind":"population"}')).toBeInTheDocument();
       });
     });
 
@@ -388,18 +386,18 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByPlaceholderText(/comma or space-separated/i)).toBeInTheDocument();
+        expect(screen.getByPlaceholderText(/manualPlaceholder/i)).toBeInTheDocument();
       });
 
-      const input = screen.getByPlaceholderText(/comma or space-separated/i);
+      const input = screen.getByPlaceholderText(/manualPlaceholder/i);
       await user.type(input, '1, 2, 3, 4, 5{Enter}');
 
       await waitFor(() => {
-        const boxPlotElements = screen.getAllByText('Box Plot Visualization');
+        const boxPlotElements = screen.getAllByText('boxPlotVisualization');
         expect(boxPlotElements.length).toBeGreaterThan(0);
       });
 
-      expect(screen.getByRole('img', { name: /box plot/i })).toBeInTheDocument();
+      expect(screen.getByRole('img', { name: /boxPlotLabel/ })).toBeInTheDocument();
     });
 
     it('copies individual statistics to clipboard', async () => {
@@ -409,17 +407,17 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByPlaceholderText(/comma or space-separated/i)).toBeInTheDocument();
+        expect(screen.getByPlaceholderText(/manualPlaceholder/i)).toBeInTheDocument();
       });
 
-      const input = screen.getByPlaceholderText(/comma or space-separated/i);
+      const input = screen.getByPlaceholderText(/manualPlaceholder/i);
       await user.type(input, '1, 2, 3, 4, 5{Enter}');
 
       await waitFor(() => {
-        expect(screen.getByLabelText(/copy mean/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/copyStat.*mean/)).toBeInTheDocument();
       });
 
-      const copyButton = screen.getByLabelText(/copy mean/i);
+      const copyButton = screen.getByLabelText(/copyStat.*mean/);
       await user.click(copyButton);
 
       await waitFor(() => {
@@ -434,17 +432,17 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByPlaceholderText(/comma or space-separated/i)).toBeInTheDocument();
+        expect(screen.getByPlaceholderText(/manualPlaceholder/i)).toBeInTheDocument();
       });
 
-      const input = screen.getByPlaceholderText(/comma or space-separated/i);
+      const input = screen.getByPlaceholderText(/manualPlaceholder/i);
       await user.type(input, '1, 2, 3, 4, 5{Enter}');
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: /copy all statistics/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /copyAll/i })).toBeInTheDocument();
       });
 
-      const copyAllButton = screen.getByRole('button', { name: /copy all statistics/i });
+      const copyAllButton = screen.getByRole('button', { name: /copyAll/i });
       await user.click(copyAllButton);
 
       expect(writeTextSpy).toHaveBeenCalled();
@@ -457,11 +455,11 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByLabelText(/x values input/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/xAria/i)).toBeInTheDocument();
       });
 
-      const xInput = screen.getByLabelText(/x values input/i);
-      const yInput = screen.getByLabelText(/y values input/i);
+      const xInput = screen.getByLabelText(/xAria/i);
+      const yInput = screen.getByLabelText(/yAria/i);
 
       await user.type(xInput, '1, 2, 3, 4, 5');
       await user.type(yInput, '2, 4, 6, 8, 10');
@@ -475,20 +473,20 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByLabelText(/x values input/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/xAria/i)).toBeInTheDocument();
       });
 
-      const xInput = screen.getByLabelText(/x values input/i);
-      const yInput = screen.getByLabelText(/y values input/i);
+      const xInput = screen.getByLabelText(/xAria/i);
+      const yInput = screen.getByLabelText(/yAria/i);
 
       await user.type(xInput, '1, 2, 3, 4, 5');
       await user.type(yInput, '2, 4, 6, 8, 10');
 
-      const calcButton = screen.getByRole('button', { name: /calculate regression/i });
+      const calcButton = screen.getByRole('button', { name: /calculateRegression/i });
       await user.click(calcButton);
 
       await waitFor(() => {
-        expect(screen.getByText('Regression Results')).toBeInTheDocument();
+        expect(screen.getByText('regressionResults')).toBeInTheDocument();
       });
     });
 
@@ -497,16 +495,16 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByLabelText(/x values input/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/xAria/i)).toBeInTheDocument();
       });
 
-      const xInput = screen.getByLabelText(/x values input/i);
-      const yInput = screen.getByLabelText(/y values input/i);
+      const xInput = screen.getByLabelText(/xAria/i);
+      const yInput = screen.getByLabelText(/yAria/i);
 
       await user.type(xInput, '1, 2, 3, 4, 5');
       await user.type(yInput, '2, 4, 6, 8, 10');
 
-      const calcButton = screen.getByRole('button', { name: /calculate regression/i });
+      const calcButton = screen.getByRole('button', { name: /calculateRegression/i });
       await user.click(calcButton);
 
       await waitFor(() => {
@@ -519,18 +517,18 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByLabelText(/select regression type/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/regressionTypeAria/i)).toBeInTheDocument();
       });
 
-      const select = screen.getByLabelText(/select regression type/i);
+      const select = screen.getByLabelText(/regressionTypeAria/i);
       await user.click(select);
 
-      const polynomialOption = screen.getByRole('option', { name: /polynomial/i });
+      const polynomialOption = screen.getByRole('option', { name: /^polynomial$/ });
       await user.click(polynomialOption);
 
       // Should show degree selector
       await waitFor(() => {
-        expect(screen.getByLabelText(/select polynomial degree/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/degreeAria/i)).toBeInTheDocument();
       });
     });
 
@@ -539,30 +537,30 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByLabelText(/x values input/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/xAria/i)).toBeInTheDocument();
       });
 
-      const xInput = screen.getByLabelText(/x values input/i);
-      const yInput = screen.getByLabelText(/y values input/i);
+      const xInput = screen.getByLabelText(/xAria/i);
+      const yInput = screen.getByLabelText(/yAria/i);
 
       await user.type(xInput, '1, 2, 3, 4, 5');
       await user.type(yInput, '2, 4, 6, 8, 10');
 
-      const calcButton = screen.getByRole('button', { name: /calculate regression/i });
+      const calcButton = screen.getByRole('button', { name: /calculateRegression/i });
       await user.click(calcButton);
 
       await waitFor(() => {
-        expect(screen.getByLabelText(/prediction x value/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/predictionAria/i)).toBeInTheDocument();
       });
 
-      const predictionInput = screen.getByLabelText(/prediction x value/i);
+      const predictionInput = screen.getByLabelText(/predictionAria/i);
       await user.type(predictionInput, '6');
 
-      const predictButton = screen.getByRole('button', { name: /predict y/i });
+      const predictButton = screen.getByRole('button', { name: /predictY/i });
       await user.click(predictButton);
 
       await waitFor(() => {
-        expect(screen.getByText(/Predicted Y value/)).toBeInTheDocument();
+        expect(screen.getByText('predictedY')).toBeInTheDocument();
       });
     });
 
@@ -571,20 +569,20 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByLabelText(/x values input/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/xAria/i)).toBeInTheDocument();
       });
 
-      const xInput = screen.getByLabelText(/x values input/i);
-      const yInput = screen.getByLabelText(/y values input/i);
+      const xInput = screen.getByLabelText(/xAria/i);
+      const yInput = screen.getByLabelText(/yAria/i);
 
       await user.type(xInput, '1, 2, 3');
       await user.type(yInput, '2, 4, 6, 8, 10');
 
-      const calcButton = screen.getByRole('button', { name: /calculate regression/i });
+      const calcButton = screen.getByRole('button', { name: /calculateRegression/i });
       await user.click(calcButton);
 
       await waitFor(() => {
-        expect(screen.getByText(/data length mismatch/i)).toBeInTheDocument();
+        expect(screen.getByText(/lengthMismatch/i)).toBeInTheDocument();
       });
     });
   });
@@ -594,12 +592,12 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByLabelText(/manual data entry/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/manualAria/i)).toBeInTheDocument();
       });
 
-      expect(screen.getByLabelText(/x values input/i)).toBeInTheDocument();
-      expect(screen.getByLabelText(/y values input/i)).toBeInTheDocument();
-      expect(screen.getByLabelText(/select regression type/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(/xAria/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(/yAria/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(/regressionTypeAria/i)).toBeInTheDocument();
     });
 
     it('supports keyboard navigation', async () => {
@@ -607,7 +605,7 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByPlaceholderText(/comma or space-separated/i)).toBeInTheDocument();
+        expect(screen.getByPlaceholderText(/manualPlaceholder/i)).toBeInTheDocument();
       });
 
       // Tab should move focus to interactive elements
@@ -617,7 +615,7 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       expect(document.activeElement).not.toBe(document.body);
 
       // Input should be reachable and typeable
-      const input = screen.getByPlaceholderText(/comma or space-separated/i);
+      const input = screen.getByPlaceholderText(/manualPlaceholder/i);
       await user.click(input);
       await user.type(input, '1, 2, 3, 4, 5');
 
@@ -630,24 +628,24 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByPlaceholderText(/comma or space-separated/i)).toBeInTheDocument();
+        expect(screen.getByPlaceholderText(/manualPlaceholder/i)).toBeInTheDocument();
       });
 
-      const input = screen.getByPlaceholderText(/comma or space-separated/i);
+      const input = screen.getByPlaceholderText(/manualPlaceholder/i);
       await user.type(input, 'invalid data');
 
-      const calcButton = screen.getByRole('button', { name: /calculate statistics/i });
+      const calcButton = screen.getByRole('button', { name: /calculateStatistics/i });
       await user.click(calcButton);
 
       await waitFor(() => {
-        expect(screen.getByLabelText(/dismiss error/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/dismissError/i)).toBeInTheDocument();
       });
 
-      const dismissButton = screen.getByLabelText(/dismiss error/i);
+      const dismissButton = screen.getByLabelText(/dismissError/i);
       await user.click(dismissButton);
 
       await waitFor(() => {
-        expect(screen.queryByLabelText(/dismiss error/i)).not.toBeInTheDocument();
+        expect(screen.queryByLabelText(/dismissError/i)).not.toBeInTheDocument();
       });
     });
   });
@@ -658,17 +656,17 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByPlaceholderText(/comma or space-separated/i)).toBeInTheDocument();
+        expect(screen.getByPlaceholderText(/manualPlaceholder/i)).toBeInTheDocument();
       });
 
-      const input = screen.getByPlaceholderText(/comma or space-separated/i);
+      const input = screen.getByPlaceholderText(/manualPlaceholder/i);
       await user.type(input, 'abc, def, ghi');
 
-      const calcButton = screen.getByRole('button', { name: /calculate statistics/i });
+      const calcButton = screen.getByRole('button', { name: /calculateStatistics/i });
       await user.click(calcButton);
 
       await waitFor(() => {
-        expect(screen.getByText(/invalid data/i)).toBeInTheDocument();
+        expect(screen.getByText(/invalidData/i)).toBeInTheDocument();
       });
     });
 
@@ -676,10 +674,10 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: /calculate statistics/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /calculateStatistics/i })).toBeInTheDocument();
       });
 
-      const calcButton = screen.getByRole('button', { name: /calculate statistics/i });
+      const calcButton = screen.getByRole('button', { name: /calculateStatistics/i });
       expect(calcButton).toBeDisabled();
     });
   });
@@ -688,51 +686,49 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
     it('reads tab, comma and semicolon separated values in paste mode', async () => {
       const user = userEvent.setup();
       render(<StatsPanel />);
-      await user.click(await screen.findByRole('tab', { name: /paste data/i }));
+      await user.click(await screen.findByRole('tab', { name: /tabPaste/i }));
 
-      const textarea = screen.getByPlaceholderText(/one value per line/i);
+      const textarea = screen.getByPlaceholderText(/pastePlaceholder/i);
       await user.click(textarea);
       await user.paste('1\t2\t3\n4, 5; 6');
-      await user.click(screen.getByRole('button', { name: /calculate statistics/i }));
+      await user.click(screen.getByRole('button', { name: /calculateStatistics/i }));
 
-      expect(await screen.findByText('6 values')).toBeInTheDocument();
+      expect(await screen.findByText('valuesCount:{"count":6}')).toBeInTheDocument();
     });
 
     it('reports rejected tokens instead of dropping them', async () => {
       const user = userEvent.setup();
       render(<StatsPanel />);
-      await user.click(await screen.findByRole('tab', { name: /paste data/i }));
+      await user.click(await screen.findByRole('tab', { name: /tabPaste/i }));
 
-      const textarea = screen.getByPlaceholderText(/one value per line/i);
+      const textarea = screen.getByPlaceholderText(/pastePlaceholder/i);
       await user.click(textarea);
       await user.paste('1\n2\nthree\n4x');
-      await user.click(screen.getByRole('button', { name: /calculate statistics/i }));
+      await user.click(screen.getByRole('button', { name: /calculateStatistics/i }));
 
-      expect(
-        await screen.findByText(/2 values could not be read as numbers \(three, 4x\)/),
-      ).toBeInTheDocument();
-      expect(screen.queryByText(/\d+ values$/)).not.toBeInTheDocument();
+      expect(await screen.findByText(/rejectedValues.*count.*2.*three, 4x/)).toBeInTheDocument();
+      expect(screen.queryByText(/^valuesCount/)).not.toBeInTheDocument();
     });
 
     it('drops a regression error once the inputs stop causing it', async () => {
       const user = userEvent.setup();
       render(<StatsPanel />);
 
-      await user.type(await screen.findByLabelText(/x values input/i), '1, 2, 3');
-      await user.type(screen.getByLabelText(/y values input/i), '0, 1, 2');
-      await user.click(screen.getByLabelText(/select regression type/i));
-      await user.click(screen.getByRole('option', { name: /exponential/i }));
-      await user.click(screen.getByRole('button', { name: /calculate regression/i }));
+      await user.type(await screen.findByLabelText(/xAria/i), '1, 2, 3');
+      await user.type(screen.getByLabelText(/yAria/i), '0, 1, 2');
+      await user.click(screen.getByLabelText(/regressionTypeAria/i));
+      await user.click(screen.getByRole('option', { name: /^exponential/ }));
+      await user.click(screen.getByRole('button', { name: /calculateRegression/i }));
 
       expect(
-        await screen.findByText(/regression error: y values must be positive/i),
+        await screen.findByText(/regressionError.*y values must be positive/),
       ).toBeInTheDocument();
 
-      await user.click(screen.getByLabelText(/select regression type/i));
-      await user.click(screen.getByRole('option', { name: /linear/i }));
+      await user.click(screen.getByLabelText(/regressionTypeAria/i));
+      await user.click(screen.getByRole('option', { name: /^linear/ }));
 
       await waitFor(() => {
-        expect(screen.queryByText(/regression error/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/regressionError/)).not.toBeInTheDocument();
       });
       expect(screen.getByText(/R² =/)).toBeInTheDocument();
     });
@@ -741,16 +737,16 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       const user = userEvent.setup();
       render(<StatsPanel />);
 
-      await user.type(await screen.findByLabelText(/x values input/i), '1, 2, 3, 4, 5');
-      await user.type(screen.getByLabelText(/y values input/i), '2, 4, 6, 8, 10');
-      await user.click(screen.getByRole('button', { name: /calculate regression/i }));
-      await user.type(await screen.findByLabelText(/prediction x value/i), '6');
-      await user.click(screen.getByRole('button', { name: /predict y/i }));
+      await user.type(await screen.findByLabelText(/xAria/i), '1, 2, 3, 4, 5');
+      await user.type(screen.getByLabelText(/yAria/i), '2, 4, 6, 8, 10');
+      await user.click(screen.getByRole('button', { name: /calculateRegression/i }));
+      await user.type(await screen.findByLabelText(/predictionAria/i), '6');
+      await user.click(screen.getByRole('button', { name: /predictY/i }));
 
       expect(await screen.findByText('12.0000')).toBeInTheDocument();
 
-      await user.click(screen.getByLabelText(/select regression type/i));
-      await user.click(screen.getByRole('option', { name: /exponential/i }));
+      await user.click(screen.getByLabelText(/regressionTypeAria/i));
+      await user.click(screen.getByRole('option', { name: /^exponential/ }));
 
       await waitFor(() => {
         expect(screen.queryByText('12.0000')).not.toBeInTheDocument();
@@ -765,12 +761,90 @@ describe('StatsPanel (UI isolation, math engine mocked)', () => {
       render(<StatsPanel />);
 
       await user.type(
-        await screen.findByPlaceholderText(/comma or space-separated/i),
+        await screen.findByPlaceholderText(/manualPlaceholder/i),
         '1, 2, 3, 4, 5{Enter}',
       );
-      const plot = await screen.findByRole('img', { name: /box plot/i });
+      const plot = await screen.findByRole('img', { name: /boxPlotLabel/ });
 
       expect(plot.querySelectorAll('[role="button"], [tabindex]')).toHaveLength(0);
     });
+  });
+});
+
+describe('StatsPanel error surfacing', () => {
+  it('announces a failing calculation through an assertive alert, without console output', async () => {
+    const stats = await import('@nextcalc/math-engine/stats');
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(stats, 'mean').mockImplementation(() => {
+      throw new Error('boom');
+    });
+    const user = userEvent.setup();
+    render(<StatsPanel />);
+    const input = await screen.findByPlaceholderText(/manualPlaceholder/i);
+    await user.type(input, '1, 2, 3');
+    await user.click(screen.getByRole('button', { name: /calculateStatistics/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('calculationFailed');
+    expect(consoleError).not.toHaveBeenCalled();
+    spy.mockRestore();
+    consoleError.mockRestore();
+  });
+
+  it('shows a translated alert and stays silent when the stats module import rejects', async () => {
+    vi.resetModules();
+    vi.doMock('@nextcalc/math-engine/stats', () => {
+      throw new Error('chunk failed');
+    });
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { StatsPanel: Fresh } = await import('./stats-panel');
+    render(<Fresh />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('moduleLoadFailed');
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+    vi.doUnmock('@nextcalc/math-engine/stats');
+  });
+
+  it('shows a translated alert when copying a statistic or all statistics fails', async () => {
+    const writeText = vi
+      .spyOn(navigator.clipboard, 'writeText')
+      .mockRejectedValue(new Error('denied'));
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const user = userEvent.setup();
+      render(<StatsPanel />);
+      await user.type(await screen.findByPlaceholderText(/manualPlaceholder/i), '1, 2, 3');
+      await user.click(screen.getByRole('button', { name: /calculateStatistics/i }));
+
+      await user.click(await screen.findByLabelText(/copyStat.*mean/));
+      expect(await screen.findByRole('alert')).toHaveTextContent('copyFailed');
+      await user.click(screen.getByLabelText(/dismissError/i));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: /copyAll/i }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('copyFailed');
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      writeText.mockRestore();
+      consoleError.mockRestore();
+    }
+  });
+
+  it('leaves no pending timer after unmounting following a copy', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const { unmount } = render(<StatsPanel />);
+      const input = await screen.findByPlaceholderText(/manualPlaceholder/i);
+      await user.type(input, '1, 2, 3');
+      await user.click(screen.getByRole('button', { name: /calculateStatistics/i }));
+      const copy = (await screen.findAllByRole('button', { name: /copy/i }))[0];
+      if (!copy) throw new Error('no copy button');
+      await user.click(copy);
+      const before = vi.getTimerCount();
+      unmount();
+      expect(vi.getTimerCount()).toBeLessThan(before);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

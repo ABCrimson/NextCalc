@@ -3,6 +3,9 @@
  *
  * Both solvers use homogeneous Dirichlet boundaries (u = 0 on the grid edge)
  * and return one frame per output step, starting with the initial state.
+ * Each frame is one row-major `Float32Array` of `width * height` values
+ * (cell (i, j) of the input grid is at `i * width + j`), so the frames can be
+ * transferred out of a worker without copying.
  *
  * @module app/pde/pde-solvers
  */
@@ -45,19 +48,42 @@ export function waveCfl(dx: number, dt: number, c: number): number {
   return (c * dt) / dx;
 }
 
-function zeroGrid(nx: number, ny: number): number[][] {
-  return Array.from({ length: nx }, () => new Array<number>(ny).fill(0));
+/** Simulation output: `frames[k]` holds the grid after `k` output steps. */
+export interface PdeFrames {
+  /** Cells per row (the inner length of the input grid). */
+  width: number;
+  /** Rows (the outer length of the input grid). */
+  height: number;
+  /** One row-major `width * height` grid per output frame. */
+  frames: Float32Array<ArrayBuffer>[];
 }
 
-function applyDirichlet(grid: number[][], nx: number, ny: number): void {
-  for (let i = 0; i < nx; i++) {
-    grid[i]![0] = 0;
-    grid[i]![ny - 1] = 0;
+/** Flattens a rectangular grid into a row-major Float64Array working buffer. */
+function toWorkingGrid(grid: readonly (readonly number[])[], width: number, height: number) {
+  const out = new Float64Array(width * height);
+  for (let i = 0; i < height; i++) {
+    const row = grid[i];
+    if (row) out.set(row.slice(0, width), i * width);
   }
-  for (let j = 0; j < ny; j++) {
-    grid[0]![j] = 0;
-    grid[nx - 1]![j] = 0;
+  return out;
+}
+
+/** Zeroes the edge cells (homogeneous Dirichlet boundary). */
+function applyDirichlet(grid: Float64Array, width: number, height: number): void {
+  if (height === 0 || width === 0) return;
+  grid.fill(0, 0, width);
+  grid.fill(0, (height - 1) * width, height * width);
+  for (let i = 0; i < height; i++) {
+    grid[i * width] = 0;
+    grid[i * width + width - 1] = 0;
   }
+}
+
+/** Five-point Laplacian (unit spacing) at interior cell k of a row-major grid. */
+function laplacian(u: Float64Array, k: number, width: number): number {
+  return (
+    (u[k + width] ?? 0) + (u[k - width] ?? 0) + (u[k + 1] ?? 0) + (u[k - 1] ?? 0) - 4 * (u[k] ?? 0)
+  );
 }
 
 /**
@@ -67,105 +93,98 @@ function applyDirichlet(grid: number[][], nx: number, ny: number): void {
  * into as many sub-steps as the stability limit α·dt/dx² ≤ 1/4 requires.
  */
 export function solveHeatPDE2D(
-  initial: number[][],
+  initial: readonly (readonly number[])[],
   dx: number,
   dt: number,
   alpha: number,
   numSteps: number,
-): number[][][] {
-  const nx = initial.length;
-  const ny = initial[0]?.length ?? 0;
+): PdeFrames {
+  const height = initial.length;
+  const width = initial[0]?.length ?? 0;
   const { substeps, rPerSubstep } = planHeatStep(dx, dt, alpha);
 
-  const results: number[][][] = [initial.map((row) => [...row])];
-  let current = initial.map((row) => [...row]);
-  let next = zeroGrid(nx, ny);
+  let current = toWorkingGrid(initial, width, height);
+  let next = new Float64Array(width * height);
+  const frames = [Float32Array.from(current)];
 
   for (let step = 0; step < numSteps; step++) {
     for (let sub = 0; sub < substeps; sub++) {
-      for (let i = 1; i < nx - 1; i++) {
-        for (let j = 1; j < ny - 1; j++) {
-          const center = current[i]![j]!;
-          const laplacian =
-            current[i + 1]![j]! +
-            current[i - 1]![j]! +
-            current[i]![j + 1]! +
-            current[i]![j - 1]! -
-            4 * center;
-          next[i]![j] = center + rPerSubstep * laplacian;
+      for (let i = 1; i < height - 1; i++) {
+        for (let j = 1; j < width - 1; j++) {
+          const k = i * width + j;
+          next[k] = (current[k] ?? 0) + rPerSubstep * laplacian(current, k, width);
         }
       }
-      applyDirichlet(next, nx, ny);
-      const tmp = current;
-      current = next;
-      next = tmp;
+      applyDirichlet(next, width, height);
+      [current, next] = [next, current];
     }
-    results.push(current.map((row) => [...row]));
+    frames.push(Float32Array.from(current));
   }
 
-  return results;
+  return { width, height, frames };
 }
 
 /**
  * 2D wave equation ∂²u/∂t² = c²(∂²u/∂x² + ∂²u/∂y²), leapfrog scheme.
  *
- * Stable while c·dt/dx ≤ 1/√2 (see {@link waveTimeStep}).
+ * Stable while c·dt/dx ≤ 1/√2 (see {@link waveTimeStep}). A missing
+ * `initialVelocity` means the field starts at rest.
  */
 export function solveWavePDE2D(
-  initial: number[][],
-  initialVelocity: number[][],
+  initial: readonly (readonly number[])[],
+  initialVelocity: readonly (readonly number[])[] | undefined,
   dx: number,
   dt: number,
   c: number,
   numSteps: number,
-): number[][][] {
-  const nx = initial.length;
-  const ny = initial[0]?.length ?? 0;
+): PdeFrames {
+  const height = initial.length;
+  const width = initial[0]?.length ?? 0;
   const r = waveCfl(dx, dt, c) ** 2;
 
-  const results: number[][][] = [initial.map((row) => [...row])];
-  let uPrev = initial.map((row) => [...row]);
-  let uCurr = initial.map((row) => [...row]);
+  let uPrev = toWorkingGrid(initial, width, height);
+  const velocity = initialVelocity
+    ? toWorkingGrid(initialVelocity, width, height)
+    : new Float64Array(width * height);
+  const frames = [Float32Array.from(uPrev)];
+  if (numSteps < 1) return { width, height, frames };
 
   // First step from the initial velocity: u1 = u0 + dt*v0 + (r/2)*laplacian(u0)
-  const uNext = zeroGrid(nx, ny);
-  for (let i = 1; i < nx - 1; i++) {
-    for (let j = 1; j < ny - 1; j++) {
-      const laplacian =
-        (uCurr[i + 1]?.[j] ?? 0) +
-        (uCurr[i - 1]?.[j] ?? 0) +
-        (uCurr[i]?.[j + 1] ?? 0) +
-        (uCurr[i]?.[j - 1] ?? 0) -
-        4 * (uCurr[i]?.[j] ?? 0);
-      uNext[i]![j] =
-        (uCurr[i]?.[j] ?? 0) + dt * (initialVelocity[i]?.[j] ?? 0) + 0.5 * r * laplacian;
+  let uCurr = new Float64Array(width * height);
+  for (let i = 1; i < height - 1; i++) {
+    for (let j = 1; j < width - 1; j++) {
+      const k = i * width + j;
+      uCurr[k] = (uPrev[k] ?? 0) + dt * (velocity[k] ?? 0) + 0.5 * r * laplacian(uPrev, k, width);
     }
   }
-  results.push(uNext.map((row) => [...row]));
+  frames.push(Float32Array.from(uCurr));
 
-  uPrev = uCurr;
-  uCurr = uNext;
-
+  // Leapfrog: u(n+1) = 2u(n) - u(n-1) + r*laplacian(u(n)); the u(n-1) buffer is reused for u(n+1).
   for (let step = 1; step < numSteps; step++) {
-    const next = zeroGrid(nx, ny);
-
-    for (let i = 1; i < nx - 1; i++) {
-      for (let j = 1; j < ny - 1; j++) {
-        const laplacian =
-          (uCurr[i + 1]?.[j] ?? 0) +
-          (uCurr[i - 1]?.[j] ?? 0) +
-          (uCurr[i]?.[j + 1] ?? 0) +
-          (uCurr[i]?.[j - 1] ?? 0) -
-          4 * (uCurr[i]?.[j] ?? 0);
-        next[i]![j] = 2 * (uCurr[i]?.[j] ?? 0) - (uPrev[i]?.[j] ?? 0) + r * laplacian;
+    const next = uPrev;
+    for (let i = 1; i < height - 1; i++) {
+      for (let j = 1; j < width - 1; j++) {
+        const k = i * width + j;
+        next[k] = 2 * (uCurr[k] ?? 0) - (next[k] ?? 0) + r * laplacian(uCurr, k, width);
       }
     }
-    applyDirichlet(next, nx, ny);
-
+    applyDirichlet(next, width, height);
     uPrev = uCurr;
     uCurr = next;
-    results.push(uCurr.map((row) => [...row]));
+    frames.push(Float32Array.from(uCurr));
   }
 
-  return results;
+  return { width, height, frames };
+}
+
+/** Reads cell (row, col) of a row-major frame; 0 outside the grid. */
+export function frameValue(frame: Float32Array, width: number, row: number, col: number): number {
+  return frame[row * width + col] ?? 0;
+}
+
+/** Expands a row-major frame into rows, the layout the heatmap renderer takes. */
+export function frameToRows(frame: Float32Array, width: number, height: number): number[][] {
+  return Array.from({ length: height }, (_, i) =>
+    Array.from(frame.subarray(i * width, (i + 1) * width)),
+  );
 }

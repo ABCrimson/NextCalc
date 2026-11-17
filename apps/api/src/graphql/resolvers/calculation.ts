@@ -15,7 +15,7 @@
 
 import { all, create } from 'mathjs';
 import packageJson from '../../../package.json' with { type: 'json' };
-import { redisHealthCheck } from '../../lib/cache';
+import { rateLimit, redisHealthCheck } from '../../lib/cache';
 import type { GraphQLContext } from '../../lib/context';
 import { requireAuth } from '../../lib/context';
 import {
@@ -23,8 +23,47 @@ import {
   buildCursorParams,
   type CursorPaginationArgs,
 } from '../../lib/cursor-pagination';
-import { ValidationError } from '../../lib/errors';
+import { RateLimitError, ValidationError } from '../../lib/errors';
+import { logger } from '../../lib/logger';
 import { calculationSchema, validate } from '../../lib/validation';
+
+/** Length in seconds of one Query.calculate rate-limit window. */
+const CALC_WINDOW_SECONDS = 60;
+
+/** Per-window ceiling for `Query.calculate`: signed-in callers, `RATE_LIMIT_CALC_AUTH` (default 120). */
+const calcAuthRateLimit = parseInt(process.env['RATE_LIMIT_CALC_AUTH'] ?? '120', 10);
+
+/** Per-window ceiling for anonymous `Query.calculate` callers, `RATE_LIMIT_CALC_ANON` (default 20). */
+const calcAnonRateLimit = parseInt(process.env['RATE_LIMIT_CALC_ANON'] ?? '20', 10);
+
+/**
+ * Dedicated bucket for `Query.calculate`, separate from the general request
+ * bucket in index.ts because every call evaluates an expression. Fails open
+ * when the limiter is unavailable.
+ */
+async function enforceCalculateRateLimit(context: GraphQLContext): Promise<void> {
+  const identifier = context.user
+    ? `calc:user:${context.user.id}`
+    : `calc:anon:${context.req.ip ?? 'unknown'}`;
+  const limit = context.user ? calcAuthRateLimit : calcAnonRateLimit;
+
+  try {
+    const result = await rateLimit(identifier, limit, CALC_WINDOW_SECONDS);
+    if (!result.allowed) {
+      const retryAfter = Math.ceil((result.resetAt.getTime() - Date.now()) / 1000);
+      throw new RateLimitError(
+        retryAfter,
+        `Rate limit exceeded. Try again in ${retryAfter} seconds.`,
+      );
+    }
+  } catch (error) {
+    if (error instanceof RateLimitError) throw error;
+    logger.warn('Calculate rate limit check failed, failing open', {
+      error: error instanceof Error ? error.message : String(error),
+      identifier,
+    });
+  }
+}
 
 /** Largest number of elements a single allocating call may produce. */
 export const MAX_RESULT_ELEMENTS = 100_000;
@@ -281,8 +320,9 @@ export const calculationResolvers = {
           precision?: number;
         };
       },
-      _context: GraphQLContext,
+      context: GraphQLContext,
     ) => {
+      await enforceCalculateRateLimit(context);
       const input = validate(calculationSchema, args.input);
 
       const { result, formatted } = performCalculation(
@@ -313,12 +353,12 @@ export const calculationResolvers = {
     ) => {
       const user = requireAuth(context);
 
-      const limit = Math.min(args.limit ?? 50, 200);
-      const offset = args.offset ?? 0;
+      const limit = Math.max(Math.min(args.limit ?? 50, 200), 1);
+      const offset = Math.max(args.offset ?? 0, 0);
 
       const rows = await context.prisma.calculationHistory.findMany({
         where: { userId: user.id },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: limit,
         skip: offset,
         select: {
@@ -361,7 +401,7 @@ export const calculationResolvers = {
           take: params.take,
           skip: params.skip,
           ...(params.cursor ? { cursor: params.cursor } : {}),
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           select: {
             id: true,
             userId: true,
@@ -451,30 +491,27 @@ export const calculationResolvers = {
           expression: string;
           variables?: Record<string, unknown>;
           precision?: number;
-          mode?: string;
-          latex?: string;
+          mode?: string | null;
+          latex?: string | null;
         };
       },
       context: GraphQLContext,
     ) => {
       const user = requireAuth(context);
+      const input = validate(calculationSchema, args.input);
 
       // Evaluate expression server-side so the stored result is authoritative.
-      const { result } = performCalculation(
-        args.input.expression,
-        args.input.variables,
-        args.input.precision,
-      );
+      const { result } = performCalculation(input.expression, input.variables, input.precision);
 
-      const mode = args.input.mode ?? 'approximate';
+      const mode = input.mode ?? 'approximate';
 
       const row = await context.prisma.calculationHistory.create({
         data: {
           userId: user.id,
-          expression: args.input.expression,
+          expression: input.expression,
           result,
           mode,
-          ...(args.input.latex ? { latex: args.input.latex } : {}),
+          ...(input.latex ? { latex: input.latex } : {}),
         },
         select: {
           id: true,
@@ -492,7 +529,7 @@ export const calculationResolvers = {
         userId: row.userId,
         expression: row.expression,
         result: row.result,
-        variables: args.input.variables ?? {},
+        variables: input.variables ?? {},
         timestamp: row.createdAt,
       };
     },

@@ -5,6 +5,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  exportSolutionToString,
   type PDESolution,
   solveHeatEquationExplicit,
   solveHeatEquationImplicit,
@@ -276,5 +277,29 @@ describe('boundary timing and stability reporting (me-core-25)', () => {
     );
     expect(sol.converged).toBe(false);
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('exportSolutionToString steady-state row labels', () => {
+  it('labels each row with its y coordinate', () => {
+    const sol = solveLaplaceEquation([0, 1], [2, 3], 3, 5, () => 0, 1e-6, 100);
+    const lines = exportSolutionToString(sol).split('\n');
+
+    expect(lines[0]).toBe('y\\x,0,0.5,1');
+    expect(lines.slice(1).map((line) => Number(line.split(',')[0]))).toEqual([...(sol.y ?? [])]);
+    expect(sol.y).toEqual([2, 2.25, 2.5, 2.75, 3]);
+  });
+
+  it('falls back to the row index when the solution has no y grid', () => {
+    const lines = exportSolutionToString({
+      solution: [
+        [1, 2],
+        [3, 4],
+      ],
+      x: [0, 1],
+      converged: true,
+    }).split('\n');
+
+    expect(lines).toEqual(['y\\x,0,1', '0,1,2', '1,3,4']);
   });
 });

@@ -4,6 +4,8 @@
  */
 
 export * from './canvas-2d';
+export * from './polar-grid';
+export * from './polar-viewport';
 export * from './shaders';
 export * from './webgl-2d';
 // 3D renderer will be lazy-loaded via loadWebGL3DRenderer() in the barrel
@@ -81,10 +83,12 @@ export async function createBest2DRenderer(canvas: HTMLCanvasElement): Promise<I
  * compile or link) spends the canvas. When a backend fails after taking the
  * context (`hasCanvasContext`), the remaining backends need another canvas:
  * pass `createFallbackCanvas`, which receives the spent canvas and returns a
- * fresh one that the caller has put in its place (for example
- * `const c = spent.cloneNode() as HTMLCanvasElement; spent.replaceWith(c);
- * return c;`). Read `renderer.canvas` for the canvas the returned renderer
- * draws into. Without the callback the remaining backends are skipped and
+ * fresh one that the caller has put in its place (for example clone it with
+ * `spent.cloneNode(false)`, insert the clone with `spent.after(clone)`, set
+ * `spent.hidden = true` and return the clone). Keep the spent canvas in the
+ * DOM rather than replacing it: a framework such as React still owns that
+ * node and removes it on unmount. Read `renderer.canvas` for the canvas the
+ * returned renderer draws into. Without the callback the remaining backends are skipped and
  * the call rejects with an error naming the backend that spent the canvas.
  *
  * @param canvas  The HTMLCanvasElement to render into.

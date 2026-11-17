@@ -13,8 +13,6 @@ updates:
       time: "09:00"
       timezone: "America/New_York"
     open-pull-requests-limit: 15
-    reviewers:
-      - "nextcalc/maintainers"
     labels:
       - "dependencies"
       - "automated"
@@ -61,15 +59,15 @@ updates:
 
   # ─── GitHub Actions ────────────────────────────────────────────────
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/actions/*"
     schedule:
       interval: "weekly"
       day: "monday"
       time: "09:00"
       timezone: "America/New_York"
     open-pull-requests-limit: 5
-    reviewers:
-      - "nextcalc/infrastructure-team"
     labels:
       - "ci"
       - "automated"

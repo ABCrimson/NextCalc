@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { findUnique } = vi.hoisted(() => ({ findUnique: vi.fn() }));
 
-vi.mock('@/lib/prisma', () => ({ prisma: { forumPost: { findUnique } } }));
+vi.mock('@nextcalc/database', () => ({ prisma: { forumPost: { findUnique } } }));
 // React's request-scoped cache() only memoizes inside a server render; model it
 // with a per-id memo so the test can assert that both callers share one read.
 vi.mock('react', async (importOriginal) => ({

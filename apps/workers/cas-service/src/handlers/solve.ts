@@ -1,24 +1,32 @@
 /**
  * Algebraic equation solver handler
- * Solves linear, quadratic, and polynomial equations using mathjs
+ * Solves linear, quadratic, and polynomial equations with the service's
+ * hardened mathjs instance
  */
 
-import { all, create } from 'mathjs';
+import type { MathNode } from 'mathjs';
+import { isFunctionNode, isOperatorNode, isSymbolNode, parseUntrusted } from '../math.js';
 import type { ApiResponse, SolveRequest } from '../utils/validators.js';
 import { createErrorResponse, createSuccessResponse } from '../utils/validators.js';
 
-// `all!`: mathjs 15.2.0's types destructure `all` from a `Record<string,
-// FactoryFunctionMap>`, so under this project's `noUncheckedIndexedAccess`
-// the binding types as `FactoryFunctionMap | undefined` although the runtime
-// export is always defined; `create()` does not accept `undefined`.
-const math = create(all!);
-
 type Root = number | { re: number; im: number };
+
+/** One side of the equation, evaluated at a value of the variable. */
+type Side = (x: number) => unknown;
+
+/**
+ * Relative size (to the largest |side| sampled) below which a coefficient or a
+ * finite difference counts as zero. Rounding noise in the order-10 differences
+ * of the samples stays below about 2^10 * 2.2e-16 = 2.3e-13 of that size, so
+ * this leaves a 40x margin while a genuine relative difference of 1e-10, as in
+ * `x = x + 1e-9`, still counts as non-zero.
+ */
+const ZERO_TOLERANCE = 1e-11;
 
 /** Interval scanned by the numeric fallback; roots outside it are not reported. */
 const SEARCH_INTERVAL = { lower: -100, upper: 100 } as const;
 const SEARCH_STEP = 0.5;
-/** |f(x)| at or below this counts as a root. */
+/** |f(x)| at or below this, relative to the size of f nearby, counts as a root. */
 const ROOT_TOLERANCE = 1e-10;
 
 /**
@@ -35,24 +43,38 @@ export interface SolveResult {
   searchInterval?: { lower: number; upper: number };
 }
 
+/** The polynomial left - right, with the magnitude its zero tests are relative to. */
+interface Polynomial {
+  /** [a0, a1, a2, ...] for a0 + a1*x + a2*x^2 + ..., unrounded. */
+  coeffs: number[];
+  /** The largest |left| or |right| over the samples x = 0..10. */
+  scale: number;
+}
+
 /**
- * Extract polynomial coefficients from an expression string.
- * Returns an array [a0, a1, a2, ...] where the polynomial is a0 + a1*x + a2*x^2 + ...
- * Returns null if the expression is not a polynomial of degree at most 9 in
- * the given variable. The coefficients are not rounded.
+ * Extracts the coefficients of left(x) - right(x) from samples at x = 0..10.
+ * Returns null if the difference is not a polynomial of degree at most 9 in
+ * the variable. A difference counts as zero when it is at most
+ * ZERO_TOLERANCE times `scale`, so the test follows the size of the sides
+ * (`1e-9*x = 0` is linear, `0.1*x + 0.2*x = 0.3*x` is an identity).
  */
-function extractPolynomialCoefficients(expr: string, variable: string): number[] | null {
+function extractPolynomialCoefficients(left: Side, right: Side): Polynomial | null {
   try {
-    // Evaluate at multiple points to determine coefficients
     // For a polynomial of degree n, we need n+1 points
     const maxDegree = 10;
     const points: number[] = [];
+    let scale = 0;
 
     for (let i = 0; i <= maxDegree; i++) {
-      const val = math.evaluate(expr, { [variable]: i }) as number;
-      if (typeof val !== 'number' || !Number.isFinite(val)) return null;
+      const l = left(i);
+      const r = right(i);
+      if (typeof l !== 'number' || typeof r !== 'number') return null;
+      const val = l - r;
+      if (!Number.isFinite(val)) return null;
+      scale = Math.max(scale, Math.abs(l), Math.abs(r));
       points.push(val);
     }
+    const zero = ZERO_TOLERANCE * scale;
 
     // Use finite differences to extract coefficients
     // First, compute the forward difference table
@@ -69,7 +91,7 @@ function extractPolynomialCoefficients(expr: string, variable: string): number[]
     // Find the degree: the first order where all differences are ~0
     let degree = 0;
     for (let d = 0; d <= maxDegree; d++) {
-      const allZero = diffs[d]!.every((v) => Math.abs(v) < 1e-8);
+      const allZero = diffs[d]!.every((v) => Math.abs(v) <= zero);
       if (allZero) {
         degree = d - 1;
         break;
@@ -106,16 +128,42 @@ function extractPolynomialCoefficients(expr: string, variable: string): number[]
     // The samples at 0..10 fix a polynomial only if the expression is one:
     // sin(pi*x), for example, vanishes at every integer. Check off the grid.
     for (const x of [0.5, -1.5, 2.25, -3.75]) {
-      const actual: unknown = math.evaluate(expr, { [variable]: x });
-      if (typeof actual !== 'number' || !Number.isFinite(actual)) return null;
+      const l = left(x);
+      const r = right(x);
+      if (typeof l !== 'number' || typeof r !== 'number') return null;
+      const actual = l - r;
+      if (!Number.isFinite(actual)) return null;
       const predicted = coeffs.reduceRight((acc, c) => acc * x + c, 0);
       if (Math.abs(predicted - actual) > 1e-7 * Math.max(1, Math.abs(actual))) return null;
     }
 
-    return coeffs;
+    return { coeffs, scale };
   } catch {
     return null;
   }
+}
+
+/**
+ * True when `node` can be a polynomial in `variable`: no function other
+ * than pow takes the variable as an argument and no power (^ or pow) has it in
+ * the exponent. Samples alone cannot tell: sin(pi*x/200) matches its degree-9
+ * Taylor polynomial on 0..10 and at every off-grid check point to within
+ * rounding.
+ */
+function mayBePolynomial(node: MathNode, variable: string): boolean {
+  const dependsOnVariable = (n: MathNode): boolean =>
+    n.filter((child) => isSymbolNode(child) && child.name === variable).length > 0;
+  const exponentHasVariable = (args: MathNode[]): boolean =>
+    args[1] !== undefined && dependsOnVariable(args[1]);
+  return (
+    node.filter((child) => {
+      if (isOperatorNode(child)) return child.op === '^' && exponentHasVariable(child.args);
+      if (!isFunctionNode(child)) return false;
+      return isSymbolNode(child.fn) && child.fn.name === 'pow'
+        ? exponentHasVariable(child.args)
+        : child.args.some(dependsOnVariable);
+    }).length === 0
+  );
 }
 
 /** Compute unsigned Stirling numbers of the first kind (for polynomial conversion) */
@@ -157,10 +205,10 @@ function roundRoots(roots: Root[], precision: number): Root[] {
   return output;
 }
 
-/** Drops leading-power coefficients that are zero. */
-function trimCoefficients(coeffs: number[]): number[] {
+/** Drops leading-power coefficients that are zero relative to `scale`. */
+function trimCoefficients(coeffs: number[], scale: number): number[] {
   const trimmed = coeffs.slice();
-  while (trimmed.length > 1 && Math.abs(trimmed[trimmed.length - 1]!) < 1e-10) {
+  while (trimmed.length > 1 && Math.abs(trimmed[trimmed.length - 1]!) <= ZERO_TOLERANCE * scale) {
     trimmed.pop();
   }
   return trimmed;
@@ -288,8 +336,12 @@ function durandKerner(coeffs: number[]): Root[] {
 }
 
 /**
- * Fallback: numeric root finding on SEARCH_INTERVAL for equations that are
- * not polynomials. Samples every SEARCH_STEP, then
+ * Fallback: numeric root finding of `f` on SEARCH_INTERVAL for equations that
+ * are not polynomials. Samples every SEARCH_STEP, then
+ * - keeps a grid point x_i whose |f| is at most ROOT_TOLERANCE times the
+ *   smaller |f| of its finite neighbours (only one at an end of the interval
+ *   or at the edge of the domain), so a function that is merely
+ *   small, such as (x-0.3)^2*exp(x) for very negative x, has no spurious roots;
  * - bisects each sign change and keeps the limit only if |f| vanishes there,
  *   so a sign change across a pole (tan(x) at pi/2, 1/x at 0) is rejected;
  * - at each local minimum of |f| without a sign change, bisects the sign
@@ -298,16 +350,7 @@ function durandKerner(coeffs: number[]): Root[] {
  * Non-real and non-finite samples are skipped. Roots are returned sorted,
  * de-duplicated and unrounded.
  */
-function numericalSolve(expr: string, variable: string): number[] {
-  const code = math.compile(expr);
-  const f = (x: number): number => {
-    try {
-      const y: unknown = code.evaluate({ [variable]: x });
-      return typeof y === 'number' ? y : Number.NaN;
-    } catch {
-      return Number.NaN;
-    }
-  };
+function numericalSolve(f: (x: number) => number): number[] {
   const vanishesAt = (x: number, scale: number): boolean => {
     const y = f(x);
     return Number.isFinite(y) && Math.abs(y) <= ROOT_TOLERANCE * Math.max(1, scale);
@@ -339,25 +382,35 @@ function numericalSolve(expr: string, variable: string): number[] {
   const ys = xs.map(f);
 
   const roots: number[] = [];
+  let previousWasGridRoot = false;
   for (let i = 0; i < xs.length; i++) {
+    const wasGridRoot = previousWasGridRoot;
+    previousWasGridRoot = false;
     const x = xs[i]!;
     const y = ys[i]!;
     if (!Number.isFinite(y)) continue;
 
-    if (Math.abs(y) <= ROOT_TOLERANCE) {
-      roots.push(x);
-      continue;
+    const prevY = i > 0 ? ys[i - 1]! : Number.NaN;
+    const nextY = i + 1 < xs.length ? ys[i + 1]! : Number.NaN;
+
+    // A root on the grid: |f| vanishes relative to its finite neighbours
+    const neighbours = [prevY, nextY].filter(Number.isFinite).map(Math.abs);
+    if (neighbours.length > 0) {
+      const neighbourhood = Math.min(...neighbours);
+      if (neighbourhood > 0 && Math.abs(y) <= ROOT_TOLERANCE * neighbourhood) {
+        roots.push(x);
+        previousWasGridRoot = true;
+        continue;
+      }
     }
 
-    // Sign change on [x_{i-1}, x_i]
-    const prevY = i > 0 ? ys[i - 1]! : Number.NaN;
-    if (Number.isFinite(prevY) && Math.abs(prevY) > ROOT_TOLERANCE && prevY * y < 0) {
+    // Sign change on [x_{i-1}, x_i], unless x_{i-1} is already a grid root
+    if (Number.isFinite(prevY) && !wasGridRoot && prevY * y < 0) {
       const candidate = bisect(f, xs[i - 1]!, x);
       if (vanishesAt(candidate, Math.min(Math.abs(prevY), Math.abs(y)))) roots.push(candidate);
     }
 
     // Local minimum of |f| at x_i with no sign change on either side
-    const nextY = i + 1 < xs.length ? ys[i + 1]! : Number.NaN;
     if (
       Number.isFinite(prevY) &&
       Number.isFinite(nextY) &&
@@ -384,6 +437,18 @@ function numericalSolve(expr: string, variable: string): number[] {
   );
 }
 
+/** Compiles one side of the equation; an evaluation error reads as NaN. */
+function compileSide(node: MathNode, variable: string): Side {
+  const code = node.compile();
+  return (x) => {
+    try {
+      return code.evaluate({ [variable]: x });
+    } catch {
+      return Number.NaN;
+    }
+  };
+}
+
 /**
  * Solves algebraic equations
  *
@@ -392,6 +457,10 @@ function numericalSolve(expr: string, variable: string): number[] {
  * - Quadratic: x^2 - 5x + 6 = 0
  * - Polynomial: x^3 + 2x^2 - x - 2 = 0
  *
+ * Either side that does not parse or leaves the allow-list of
+ * `parseUntrusted` yields `PARSE_ERROR`. Error messages are fixed texts; an
+ * unexpected error propagates to the route, which answers with a generic 500.
+ *
  * @param request - Validated solve request
  * @returns Solution result with all roots
  */
@@ -399,114 +468,76 @@ export async function solveMathExpression(
   request: SolveRequest,
 ): Promise<ApiResponse<SolveResult>> {
   const startTime = performance.now();
+  const { expression, variable, precision } = request;
 
-  try {
-    const { expression, variable, precision } = request;
+  // Parse the equation (split on =)
+  const parts = expression.split('=').map((part) => part.trim());
+  const [leftSide, rightSide] = parts;
 
-    // Parse the equation (split on =)
-    const parts = expression.split('=').map((part) => part.trim());
-
-    if (parts.length !== 2) {
-      return createErrorResponse('Equation must have exactly one equals sign', 'INVALID_EQUATION');
-    }
-
-    const leftSide = parts[0]!;
-    const rightSide = parts[1]!;
-
-    // Rewrite as: leftSide - rightSide = 0
-    const equationToSolve = `${leftSide} - (${rightSide})`;
-
-    let solutions: Root[];
-    let solutionType: SolveResult['solutionType'] = 'numeric';
-    let searchInterval: SolveResult['searchInterval'];
-
-    try {
-      // Parse to validate the expression
-      math.parse(equationToSolve);
-
-      // Try polynomial coefficient extraction
-      const extracted = extractPolynomialCoefficients(equationToSolve, variable);
-
-      if (extracted) {
-        const coeffs = trimCoefficients(extracted);
-        if (coeffs.length === 1 && Math.abs(coeffs[0]!) < 1e-10) {
-          // The zero polynomial: every value of the variable is a solution
-          return createSuccessResponse(
-            { solutions: [], expression, variable, solutionType: 'identity' },
-            performance.now() - startTime,
-          );
-        }
-        // Solve with the exact coefficients; round only the output
-        solutions = roundRoots(solvePolynomial(coeffs), precision);
-        if (solutions.some((s) => typeof s === 'object')) {
-          solutionType = 'complex';
-        }
-      } else {
-        // Fallback to numerical root finding
-        const numericRoots = numericalSolve(equationToSolve, variable);
-        if (numericRoots.length === 0) {
-          throw new Error(
-            `Unable to find solutions in [${SEARCH_INTERVAL.lower}, ${SEARCH_INTERVAL.upper}]`,
-          );
-        }
-        solutions = roundRoots(numericRoots, precision);
-        searchInterval = { lower: SEARCH_INTERVAL.lower, upper: SEARCH_INTERVAL.upper };
-      }
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      return createErrorResponse(`Failed to solve equation: ${errorMessage}`, 'SOLVE_ERROR', {
-        originalError: errorMessage,
-      });
-    }
-
-    // Validate solutions exist
-    if (!solutions || solutions.length === 0) {
-      return createErrorResponse('No solutions found for the given equation', 'NO_SOLUTIONS');
-    }
-
-    const executionTime = performance.now() - startTime;
-
-    const result: SolveResult = {
-      solutions,
-      expression,
-      variable,
-      solutionType,
-      ...(searchInterval && { searchInterval }),
-    };
-
-    return createSuccessResponse(result, executionTime);
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
-    return createErrorResponse(
-      `Unexpected error while solving: ${errorMessage}`,
-      'INTERNAL_ERROR',
-      { error: errorMessage },
-    );
+  if (parts.length !== 2 || leftSide === undefined || rightSide === undefined) {
+    return createErrorResponse('Equation must have exactly one equals sign', 'INVALID_EQUATION');
   }
-}
 
-/**
- * Verifies a solution by substituting it back into the original equation
- * @param expression - Original equation
- * @param variable - Variable name
- * @param solution - Solution to verify
- * @returns True if solution is valid (within tolerance)
- */
-export function verifySolution(expression: string, variable: string, solution: number): boolean {
-  try {
-    const parts = expression.split('=');
-    if (parts.length !== 2) return false;
+  const leftParsed = parseUntrusted(leftSide, variable);
+  if (!leftParsed.ok) return createErrorResponse(leftParsed.message, 'PARSE_ERROR');
+  const rightParsed = parseUntrusted(rightSide, variable);
+  if (!rightParsed.ok) return createErrorResponse(rightParsed.message, 'PARSE_ERROR');
+  const left = compileSide(leftParsed.node, variable);
+  const right = compileSide(rightParsed.node, variable);
 
-    const leftSide = parts[0]!;
-    const rightSide = parts[1]!;
+  let solutions: Root[];
+  let solutionType: SolveResult['solutionType'] = 'numeric';
+  let searchInterval: SolveResult['searchInterval'];
 
-    const leftResult = math.evaluate(leftSide, { [variable]: solution }) as number;
-    const rightResult = math.evaluate(rightSide, { [variable]: solution }) as number;
+  // Try polynomial coefficient extraction
+  const polynomial =
+    mayBePolynomial(leftParsed.node, variable) && mayBePolynomial(rightParsed.node, variable)
+      ? extractPolynomialCoefficients(left, right)
+      : null;
 
-    // Check if both sides are approximately equal (within tolerance)
-    const tolerance = 1e-10;
-    return Math.abs(leftResult - rightResult) < tolerance;
-  } catch {
-    return false;
+  if (polynomial) {
+    const coeffs = trimCoefficients(polynomial.coeffs, polynomial.scale);
+    if (coeffs.length === 1 && Math.abs(coeffs[0]!) <= ZERO_TOLERANCE * polynomial.scale) {
+      // The zero polynomial: every value of the variable is a solution
+      return createSuccessResponse(
+        { solutions: [], expression, variable, solutionType: 'identity' },
+        performance.now() - startTime,
+      );
+    }
+    // Solve with the exact coefficients; round only the output
+    solutions = roundRoots(solvePolynomial(coeffs), precision);
+    if (solutions.some((s) => typeof s === 'object')) {
+      solutionType = 'complex';
+    }
+  } else {
+    // Fallback to numerical root finding of left - right
+    const numericRoots = numericalSolve((x) => {
+      const l = left(x);
+      const r = right(x);
+      return typeof l === 'number' && typeof r === 'number' ? l - r : Number.NaN;
+    });
+    if (numericRoots.length === 0) {
+      return createErrorResponse(
+        `Failed to solve equation: no solutions found in [${SEARCH_INTERVAL.lower}, ${SEARCH_INTERVAL.upper}]`,
+        'SOLVE_ERROR',
+      );
+    }
+    solutions = roundRoots(numericRoots, precision);
+    searchInterval = { lower: SEARCH_INTERVAL.lower, upper: SEARCH_INTERVAL.upper };
   }
+
+  // Validate solutions exist
+  if (solutions.length === 0) {
+    return createErrorResponse('No solutions found for the given equation', 'NO_SOLUTIONS');
+  }
+
+  const result: SolveResult = {
+    solutions,
+    expression,
+    variable,
+    solutionType,
+    ...(searchInterval && { searchInterval }),
+  };
+
+  return createSuccessResponse(result, performance.now() - startTime);
 }

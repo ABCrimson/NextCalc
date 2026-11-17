@@ -168,3 +168,17 @@ describe('MetaLearningPlayground training', () => {
     }
   });
 });
+
+describe('MetaLearningPlayground slider names', () => {
+  it('names every slider thumb after its visible label', () => {
+    render(<MetaLearningPlayground showExplanations={false} />);
+    for (const name of [
+      'Inner Steps',
+      'Outer Steps',
+      'Inner Learning Rate',
+      'Outer Learning Rate',
+    ]) {
+      expect(screen.getByRole('slider', { name })).toBeInTheDocument();
+    }
+  });
+});

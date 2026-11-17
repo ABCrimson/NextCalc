@@ -1,18 +1,21 @@
 'use client';
 
 /**
- * Polar axis labels overlay for 2D polar plots.
+ * Polar axis labels overlay for 2D polar plots, placed in the frame the 2D renderers draw
+ * (POLAR_GRID and polarToPixel from @nextcalc/plot-engine/renderers).
  * Tick labels are plain positioned elements; only the origin marker and the two header chips
  * animate once, and the origin pulse stops under prefers-reduced-motion. The overlay is one
  * image whose label summarizes the radial range.
  * @module components/plots/PolarAxisLabels
  */
 
+import { POLAR_GRID, polarToPixel } from '@nextcalc/plot-engine/renderers';
 import { m, useReducedMotion } from 'motion/react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
 export interface PolarAxisLabelsProps {
+  /** Radial range of the plot; the renderers draw the grid out to `rRange.max`. */
   rRange: {
     min: number;
     max: number;
@@ -20,22 +23,24 @@ export interface PolarAxisLabelsProps {
   width: number;
   height: number;
   showDegrees?: boolean; // Show degrees instead of radians
-  radialSteps?: number; // Number of radial circles
-  angularSteps?: number; // Number of angular divisions
 }
 
-/**
- * Calculates adaptive angular step based on viewport size
- * Prevents overcrowding of angular labels
- */
-function calculateAdaptiveAngularSteps(radius: number): number {
-  const minLabelSpacing = 50; // Minimum pixels between labels
-  const circumference = 2 * Math.PI * radius;
-  const maxLabels = Math.floor(circumference / minLabelSpacing);
+/** Pixels between the outer ring and an angle label's centre, along its ray. */
+const ANGLE_LABEL_OFFSET = 16;
+/** Closest an angle label's centre comes to the overlay edge. */
+const EDGE_PADDING = 14;
+/** Minimum arc length, in pixels, between neighbouring angle labels. */
+const MIN_LABEL_SPACING = 50;
 
-  // Largest common division that fits: 4, 8, 12, 16, 24, 32
-  const commonSteps = [4, 8, 12, 16, 24, 32];
-  return commonSteps.findLast((step) => step <= maxLabels) ?? 4;
+/**
+ * Number of angle labels: the largest divisor of `POLAR_GRID.rays` (12, 6, 4)
+ * whose labels sit at least MIN_LABEL_SPACING px apart on a ring of `radius` px,
+ * so every label marks a ray the renderers draw.
+ */
+export function angleLabelCount(radius: number): number {
+  const maxLabels = Math.floor((2 * Math.PI * radius) / MIN_LABEL_SPACING);
+  const counts = [4, 6, POLAR_GRID.rays];
+  return counts.findLast((count) => count <= maxLabels) ?? 4;
 }
 
 function gcd(a: number, b: number): number {
@@ -86,87 +91,60 @@ const headerVariants = {
 
 /**
  * Polar axis labels component.
- * Displays radial circle values and angular divisions as reduced fractions of π.
+ * Labels the grid the renderers draw: one "r=" label per ring (POLAR_GRID.circles
+ * rings at r = rMax * i / circles) and angle labels on drawn rays, placed with
+ * the renderers' own frame (`polarToPixel`): theta = 0 to the right,
+ * counter-clockwise, rMax at min(width, height) / 2 px from the pole.
  */
 export function PolarAxisLabels({
   rRange,
   width,
   height,
   showDegrees = false,
-  radialSteps = 4,
-  angularSteps: providedAngularSteps,
 }: PolarAxisLabelsProps) {
   const t = useTranslations('plots');
-  const centerX = width / 2;
-  const centerY = height / 2;
-  const maxRadius = Math.min(width, height) / 2 - 40; // Leave margin
-
-  // Adaptive angular steps based on viewport size
-  const angularSteps = useMemo(
-    () => providedAngularSteps ?? calculateAdaptiveAngularSteps(maxRadius),
-    [providedAngularSteps, maxRadius],
-  );
-
+  const format = useFormatter();
+  const rMax = rRange.max;
+  const center = polarToPixel(0, 0, rMax, width, height);
   const reducedMotion = useReducedMotion();
 
-  // Calculate radial tick marks (circles)
-  const radialTicks = useMemo(() => {
-    const ticks: Array<{ radius: number; value: number; label: string }> = [];
-    const step = (rRange.max - rRange.min) / radialSteps;
+  // One label per drawn ring, where the ring crosses the theta = 0 ray.
+  const radialTicks = useMemo(
+    () =>
+      Array.from({ length: POLAR_GRID.circles }, (_, index) => {
+        const value = (rMax * (index + 1)) / POLAR_GRID.circles;
+        return { index, value, ...polarToPixel(value, 0, rMax, width, height) };
+      }),
+    [rMax, width, height],
+  );
 
-    for (let i = 1; i <= radialSteps; i++) {
-      const value = rRange.min + i * step;
-      const radius = (value / rRange.max) * maxRadius;
-      ticks.push({
-        radius,
-        value,
-        label: value.toFixed(1),
-      });
-    }
-
-    return ticks;
-  }, [rRange.min, rRange.max, radialSteps, maxRadius]);
-
-  // Calculate angular tick marks (rays)
+  // Angle labels on drawn rays, just outside the outer ring, kept inside the box.
   const angularTicks = useMemo(() => {
-    const ticks: Array<{
-      angle: number;
-      label: string;
-      x: number;
-      y: number;
-      isCardinal: boolean;
-    }> = [];
+    const count = angleLabelCount(Math.min(width, height) / 2);
+    const raysPerLabel = POLAR_GRID.rays / count;
+    return Array.from({ length: count }, (_, k) => {
+      const ray = k * raysPerLabel;
+      const angle = (2 * Math.PI * ray) / POLAR_GRID.rays;
+      const onRing = polarToPixel(rMax, angle, rMax, width, height);
+      const x = onRing.x + ANGLE_LABEL_OFFSET * Math.cos(angle);
+      const y = onRing.y - ANGLE_LABEL_OFFSET * Math.sin(angle);
+      return {
+        ray,
+        label: showDegrees
+          ? `${Math.round((angle * 180) / Math.PI)}°`
+          : formatPiFraction(ray, POLAR_GRID.rays),
+        x: Math.min(Math.max(x, EDGE_PADDING), Math.max(EDGE_PADDING, width - EDGE_PADDING)),
+        y: Math.min(Math.max(y, EDGE_PADDING), Math.max(EDGE_PADDING, height - EDGE_PADDING)),
+        // Multiples of pi/2 (0, 90, 180, 270 degrees) get the cardinal style.
+        isCardinal: (4 * ray) % POLAR_GRID.rays === 0,
+      };
+    });
+  }, [rMax, width, height, showDegrees]);
 
-    const angleStep = (2 * Math.PI) / angularSteps;
-
-    for (let i = 0; i < angularSteps; i++) {
-      const angle = i * angleStep;
-      const labelRadius = maxRadius + 25;
-
-      // Position label outside the plot
-      const x = centerX + labelRadius * Math.cos(angle - Math.PI / 2);
-      const y = centerY + labelRadius * Math.sin(angle - Math.PI / 2);
-
-      let label: string;
-      if (showDegrees) {
-        const degrees = (angle * 180) / Math.PI;
-        label = `${Math.round(degrees)}°`;
-      } else {
-        label = formatPiFraction(i, angularSteps);
-      }
-
-      // Cardinal directions (0°, 90°, 180°, 270°) get special styling
-      const isCardinal = i % Math.max(1, angularSteps / 4) === 0;
-
-      ticks.push({ angle, label, x, y, isCardinal });
-    }
-
-    return ticks;
-  }, [angularSteps, maxRadius, centerX, centerY, showDegrees]);
-
+  const formatR = (value: number) => format.number(value, { maximumSignificantDigits: 4 });
   const summary = t('axisSummary.polar', {
-    rMin: rRange.min.toFixed(1),
-    rMax: rRange.max.toFixed(1),
+    rMin: formatR(rRange.min),
+    rMax: formatR(rRange.max),
   });
 
   return (
@@ -182,8 +160,8 @@ export function PolarAxisLabels({
         animate="visible"
         className="absolute size-3 rounded-full bg-cyan-400 shadow-[0_0_12px_oklch(0.7148_0.1257_215.22_/_0.6)]"
         style={{
-          left: `${centerX}px`,
-          top: `${centerY}px`,
+          left: `${center.x}px`,
+          top: `${center.y}px`,
           transform: 'translate(-50%, -50%)',
         }}
       >
@@ -205,7 +183,8 @@ export function PolarAxisLabels({
 
       {radialTicks.map((tick) => (
         <div
-          key={`r-${tick.value}`}
+          key={`r-${tick.index}`}
+          data-radial-tick=""
           className="
               absolute text-xs font-mono font-medium
               text-foreground bg-background/80 backdrop-blur-sm
@@ -214,19 +193,19 @@ export function PolarAxisLabels({
               shadow-[0_2px_8px_0_oklch(0.7148_0.1257_215.22_/_0.15)]
             "
           style={{
-            left: `${centerX + tick.radius}px`,
-            top: `${centerY - 4}px`,
-            transform: 'translateY(-50%)',
+            left: `${tick.x}px`,
+            top: `${tick.y - 4}px`,
+            transform: 'translate(-100%, -100%)',
           }}
         >
           <span className="text-cyan-300">r=</span>
-          <span className="text-cyan-100">{tick.label}</span>
+          <span className="text-cyan-100">{formatR(tick.value)}</span>
         </div>
       ))}
 
       {angularTicks.map((tick) => (
         <div
-          key={`theta-${tick.angle}`}
+          key={`theta-${tick.ray}`}
           data-angular-tick=""
           className={`
               absolute text-xs font-mono px-2 py-1 rounded-md
@@ -261,7 +240,7 @@ export function PolarAxisLabels({
           "
         style={{ left: '12px', top: '12px' }}
       >
-        <span className="tracking-wide">Polar (r, θ)</span>
+        <span className="tracking-wide">{t('polarOverlay.title')}</span>
       </m.div>
 
       <m.div
@@ -277,8 +256,7 @@ export function PolarAxisLabels({
           "
         style={{ right: '12px', top: '12px' }}
       >
-        <span className="text-cyan-400">r</span> ∈ [{rRange.min.toFixed(1)}, {rRange.max.toFixed(1)}
-        ]
+        <span className="text-cyan-400">r</span> ∈ [{formatR(rRange.min)}, {formatR(rRange.max)}]
       </m.div>
     </div>
   );

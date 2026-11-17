@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
+  AxisConfig,
   Plot2DCartesianConfig,
   Plot2DParametricConfig,
   Plot2DPolarConfig,
@@ -190,11 +191,13 @@ function installGpu(
   };
 }
 
-const axis = {
+const axis: AxisConfig = {
   label: '',
   min: -10,
   max: 10,
-  grid: { majorStep: 1, color: '#334155', opacity: 0.3, minorStep: 0.5 },
+  scale: 'linear',
+  grid: { enabled: true, majorStep: 1, color: '#334155', opacity: 0.3 },
+  ticks: { enabled: false, format: String },
 };
 
 function cartesian(viewport: Plot2DCartesianConfig['viewport']): Plot2DCartesianConfig {
@@ -830,6 +833,252 @@ describe('WebGPU2DRenderer pipelines and draw uniforms (plot-engine-27)', () => 
       (b: { hasDynamicOffset?: boolean } | undefined) => b?.hasDynamicOffset,
     );
     expect(draw?.minBindingSize).toBe(16);
+  });
+});
+
+describe('WebGPU2DRenderer grid lines (plot-engine-10)', () => {
+  /** gridLines returns at most maxLines + 1 = 201 positions per axis, two vertices each. */
+  const GRID_VERTEX_BOUND = 2 * (200 + 1) * 2;
+
+  const gridDraws = (draws: DrawRecord[]) => draws.filter((d) => d.pipeline === 'grid-list');
+  const gridVertexCount = (draws: DrawRecord[]) =>
+    gridDraws(draws).reduce((sum, d) => sum + d.vertexCount, 0);
+
+  function withSteps(
+    viewport: Plot2DCartesianConfig['viewport'],
+    xStep: number,
+    yStep: number,
+  ): Plot2DCartesianConfig {
+    return {
+      type: '2d-cartesian',
+      functions: [],
+      viewport,
+      xAxis: { ...axis, grid: { ...axis.grid, majorStep: xStep } },
+      yAxis: { ...axis, grid: { ...axis.grid, majorStep: yStep } },
+    };
+  }
+
+  it.each([0, -1, Number.NaN])(
+    'draws a bounded grid with a nice step for majorStep %s',
+    async (step) => {
+      const gpu = installGpu();
+      const renderer = new WebGPU2DRenderer(gpu.canvas);
+      await renderer.initialize();
+
+      renderer.render(withSteps({ xMin: -10, xMax: 10, yMin: -5, yMax: 5 }, step, step));
+
+      const count = gridVertexCount(gpu.draws);
+      expect(count).toBeGreaterThan(0);
+      expect(count).toBeLessThanOrEqual(GRID_VERTEX_BOUND);
+    },
+  );
+
+  it('caps the grid of a [-1e5, 1e5] viewport with majorStep 1', async () => {
+    const gpu = installGpu();
+    const renderer = new WebGPU2DRenderer(gpu.canvas);
+    await renderer.initialize();
+
+    renderer.render(withSteps({ xMin: -1e5, xMax: 1e5, yMin: -1e5, yMax: 1e5 }, 1, 1));
+
+    const count = gridVertexCount(gpu.draws);
+    expect(count).toBeGreaterThan(0);
+    expect(count).toBeLessThanOrEqual(GRID_VERTEX_BOUND);
+  });
+
+  it('spaces vertical lines by the x step and horizontal lines by the y step', async () => {
+    const gpu = installGpu();
+    const renderer = new WebGPU2DRenderer(gpu.canvas);
+    await renderer.initialize();
+
+    // x in [-10, 10] at step 5: -10, -5, 0, 5, 10. y in [-5, 5] at step 1: 11 lines.
+    renderer.render(withSteps({ xMin: -10, xMax: 10, yMin: -5, yMax: 5 }, 5, 1));
+
+    const [grid] = gridDraws(gpu.draws);
+    expect(grid).toBeDefined();
+    const v = grid!.vertices;
+    let vertical = 0;
+    let horizontal = 0;
+    for (let k = 0; k < grid!.vertexCount; k += 2) {
+      const [x0, y0, x1, y1] = [v[k * 2], v[k * 2 + 1], v[k * 2 + 2], v[k * 2 + 3]];
+      if (x0 === x1) vertical++;
+      else if (y0 === y1) horizontal++;
+    }
+    expect(vertical).toBe(5);
+    expect(horizontal).toBe(11);
+  });
+
+  it('draws about ten parametric grid lines per axis, as WebGL2 does', async () => {
+    const gpu = installGpu();
+    const renderer = new WebGPU2DRenderer(gpu.canvas);
+    await renderer.initialize();
+
+    renderer.render({
+      type: '2d-parametric',
+      functions: [{ x: (t: number) => t, y: (t: number) => t }],
+      tRange: { min: -1, max: 1 },
+      viewport: { xMin: -10, xMax: 10, yMin: -10, yMax: 10 },
+    });
+
+    const [grid] = gridDraws(gpu.draws);
+    expect(grid).toBeDefined();
+    const v = grid!.vertices;
+    let vertical = 0;
+    let horizontal = 0;
+    for (let k = 0; k < grid!.vertexCount; k += 2) {
+      const [x0, y0, x1, y1] = [v[k * 2], v[k * 2 + 1], v[k * 2 + 2], v[k * 2 + 3]];
+      if (x0 === x1) vertical++;
+      else if (y0 === y1) horizontal++;
+    }
+    // gridLines(-10, 10, NaN, SIMPLE_GRID_LINES = 10) picks step 5: -10, -5, 0, 5, 10,
+    // plus one axis line per direction.
+    expect(vertical).toBe(6);
+    expect(horizontal).toBe(6);
+  });
+
+  it('bounds the parametric grid of a [-1e5, 1e5] viewport', async () => {
+    const gpu = installGpu();
+    const renderer = new WebGPU2DRenderer(gpu.canvas);
+    await renderer.initialize();
+
+    renderer.render({
+      type: '2d-parametric',
+      functions: [{ x: (t: number) => t, y: (t: number) => t }],
+      tRange: { min: -1, max: 1 },
+      viewport: { xMin: -1e5, xMax: 1e5, yMin: -1e5, yMax: 1e5 },
+    });
+
+    const count = gridVertexCount(gpu.draws);
+    expect(count).toBeGreaterThan(0);
+    expect(count).toBeLessThanOrEqual(GRID_VERTEX_BOUND);
+  });
+});
+
+describe('WebGPU2DRenderer adaptive parametric sampling (plot-engine-20)', () => {
+  const curveDraws = (draws: DrawRecord[]) => draws.filter((d) => d.pipeline === 'cartesian-line');
+
+  it('draws x = t, y = 1/t over [-1, 1] as two strips, never bridging the pole', async () => {
+    const gpu = installGpu();
+    const renderer = new WebGPU2DRenderer(gpu.canvas);
+    await renderer.initialize();
+
+    renderer.render({
+      type: '2d-parametric',
+      functions: [{ x: (t: number) => t, y: (t: number) => 1 / t }],
+      tRange: { min: -1, max: 1 },
+      viewport: { xMin: -1, xMax: 1, yMin: -10, yMax: 10 },
+    });
+
+    const strips = curveDraws(gpu.draws);
+    expect(strips).toHaveLength(2);
+    for (const strip of strips) {
+      const xs = Array.from(strip.vertices.filter((_, k) => k % 2 === 0));
+      expect(new Set(xs.map((x) => Math.sign(x))).size).toBe(1);
+    }
+  });
+
+  it('refines between the 1000 initial samples where the curve turns on screen', async () => {
+    const gpu = installGpu();
+    const renderer = new WebGPU2DRenderer(gpu.canvas);
+    await renderer.initialize();
+
+    // Period 2*pi/2000 ~ 0.0031 against a t step of 0.002: a uniform 1000-step
+    // walk undersamples every oscillation, so the turning angle forces refinement.
+    renderer.render({
+      type: '2d-parametric',
+      functions: [{ x: (t: number) => t, y: (t: number) => 0.5 * Math.sin(2000 * t) }],
+      tRange: { min: -1, max: 1 },
+      viewport: { xMin: -1, xMax: 1, yMin: -1, yMax: 1 },
+    });
+
+    const strips = curveDraws(gpu.draws);
+    expect(strips).toHaveLength(1);
+    expect(strips[0]!.vertexCount).toBeGreaterThan(1001);
+    // Refinement inserts points in increasing t, so x = t stays sorted.
+    const xs = Array.from(strips[0]!.vertices.filter((_, k) => k % 2 === 0));
+    for (let k = 1; k < xs.length; k++) expect(xs[k]!).toBeGreaterThanOrEqual(xs[k - 1]!);
+  });
+});
+
+describe('WebGPU2DRenderer resize (plot-engine-25)', () => {
+  it('sizes the backing store in device pixels and leaves canvas.style alone', async () => {
+    const gpu = installGpu();
+    const style = { width: '', height: '' };
+    Object.assign(gpu.canvas, { style });
+    const renderer = new WebGPU2DRenderer(gpu.canvas);
+    await renderer.initialize();
+
+    renderer.resize(400, 300, 2);
+
+    expect(gpu.canvas.width).toBe(800);
+    expect(gpu.canvas.height).toBe(600);
+    expect(style.width).toBe('');
+    expect(style.height).toBe('');
+    expect(gpu.context.configure).toHaveBeenCalledTimes(2);
+  });
+
+  it('rounds fractional sizes and never sets a zero-sized backing store', async () => {
+    const gpu = installGpu();
+    const renderer = new WebGPU2DRenderer(gpu.canvas);
+    await renderer.initialize();
+
+    renderer.resize(100.4, 0, 1.5);
+
+    expect(gpu.canvas.width).toBe(151);
+    expect(gpu.canvas.height).toBe(1);
+  });
+});
+
+describe('WebGPU2DRenderer drawFrameInto (plot-engine-05)', () => {
+  function recordingContext(log: string[]) {
+    const drawImage = vi.fn((..._args: unknown[]) => {
+      log.push('drawImage');
+    });
+    return { drawImage, ctx: { drawImage } as unknown as CanvasRenderingContext2D };
+  }
+
+  it('renders the last config and copies it in the same task', async () => {
+    const gpu = installGpu();
+    const log: string[] = [];
+    gpu.device.queue.submit.mockImplementation(() => {
+      log.push('submit');
+    });
+    const renderer = new WebGPU2DRenderer(gpu.canvas);
+    await renderer.initialize();
+    renderer.render(cartesian({ xMin: -10, xMax: 10, yMin: -5, yMax: 5 }));
+    log.length = 0;
+    const { drawImage, ctx } = recordingContext(log);
+
+    const result: unknown = renderer.drawFrameInto(ctx, 320, 240);
+
+    // Checked before any await: the copy happened synchronously after the render.
+    expect(result).toBeUndefined();
+    expect(log).toEqual(['submit', 'drawImage']);
+    expect(drawImage).toHaveBeenCalledWith(gpu.canvas, 0, 0, 320, 240);
+  });
+
+  it('throws before anything was rendered', async () => {
+    const gpu = installGpu();
+    const renderer = new WebGPU2DRenderer(gpu.canvas);
+    await renderer.initialize();
+    const { drawImage, ctx } = recordingContext([]);
+
+    expect(() => renderer.drawFrameInto(ctx, 10, 10)).toThrow('webgpu: nothing rendered yet');
+    expect(drawImage).not.toHaveBeenCalled();
+    expect(gpu.device.queue.submit).not.toHaveBeenCalled();
+  });
+
+  it('throws while the device is lost instead of copying a blank canvas', async () => {
+    const gpu = installGpu();
+    const renderer = new WebGPU2DRenderer(gpu.canvas);
+    await renderer.initialize();
+    renderer.render(cartesian({ xMin: -10, xMax: 10, yMin: -5, yMax: 5 }));
+    renderer.dispose();
+    const { drawImage, ctx } = recordingContext([]);
+
+    expect(() => renderer.drawFrameInto(ctx, 10, 10)).toThrow(
+      'webgpu: device lost, cannot capture a frame',
+    );
+    expect(drawImage).not.toHaveBeenCalled();
   });
 });
 

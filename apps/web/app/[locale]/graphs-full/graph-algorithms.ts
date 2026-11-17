@@ -1,8 +1,15 @@
 /**
  * Graph algorithms behind the interactive graphs-full page, on string node ids
- * and canvas coordinates. MST algorithms (Kruskal, Prim) come from
- * `@nextcalc/math-engine/graph-theory`; the rest live here.
+ * and canvas coordinates. Topological sort and Tarjan's SCC wrap
+ * `@nextcalc/math-engine/graph-theory` (the page calls its Kruskal and Prim
+ * directly); traversals and shortest paths live here.
  */
+
+import {
+  tarjanSCC as engineTarjanSCC,
+  type Graph,
+  topologicalSortKahn,
+} from '@nextcalc/math-engine/graph-theory';
 
 export interface GraphNode {
   id: string;
@@ -42,20 +49,6 @@ export function buildAdjacency(
   for (const edge of edges) {
     adj.get(edge.from)?.push({ node: edge.to, weight: edge.weight });
     if (!edge.directed) adj.get(edge.to)?.push({ node: edge.from, weight: edge.weight });
-  }
-  return adj;
-}
-
-/** Unweighted adjacency; an undirected edge appears in both directions. */
-export function buildDirectedAdjacency(
-  nodes: readonly GraphNode[],
-  edges: readonly GraphEdge[],
-): Map<string, string[]> {
-  const adj = new Map<string, string[]>();
-  for (const node of nodes) adj.set(node.id, []);
-  for (const edge of edges) {
-    adj.get(edge.from)?.push(edge.to);
-    if (!edge.directed) adj.get(edge.to)?.push(edge.from);
   }
   return adj;
 }
@@ -137,6 +130,62 @@ export function dfs(adj: Adjacency, start: string): string[] {
   return order;
 }
 
+/** Binary min-heap entry: a priority (the tentative distance; f = g + h in astar) and the node's index in `adj`. */
+interface HeapEntry {
+  distance: number;
+  order: number;
+  node: string;
+}
+
+/** Orders by distance, then by the node's position in `adj` (the order nodes were added). */
+function heapLess(a: HeapEntry, b: HeapEntry): boolean {
+  return a.distance < b.distance || (a.distance === b.distance && a.order < b.order);
+}
+
+function heapPush(heap: HeapEntry[], entry: HeapEntry): void {
+  heap.push(entry);
+  let i = heap.length - 1;
+  while (i > 0) {
+    const parent = (i - 1) >> 1;
+    const p = heap[parent];
+    if (p === undefined || !heapLess(entry, p)) break;
+    heap[i] = p;
+    i = parent;
+  }
+  heap[i] = entry;
+}
+
+function heapPop(heap: HeapEntry[]): HeapEntry | undefined {
+  const top = heap[0];
+  const last = heap.pop();
+  if (top === undefined || last === undefined || heap.length === 0) return top;
+  let i = 0;
+  for (;;) {
+    const left = 2 * i + 1;
+    if (left >= heap.length) break;
+    let child = left;
+    let c = heap[left];
+    const r = heap[left + 1];
+    if (c === undefined) break;
+    if (r !== undefined && heapLess(r, c)) {
+      child = left + 1;
+      c = r;
+    }
+    if (!heapLess(c, last)) break;
+    heap[i] = c;
+    i = child;
+  }
+  heap[i] = last;
+  return top;
+}
+
+/**
+ * Dijkstra's single-source shortest path with a binary min-heap and lazy
+ * deletion: O((V + E) log V). Ties between equal distances settle the node
+ * added to `adj` first. Returns the path from `start` to `end` (empty when
+ * `end` is unreachable or equals `start`) and its distance (`Infinity` when
+ * unreachable). Requires non-negative weights (see `edgeWeightIssue`).
+ */
 export function dijkstra(
   adj: Adjacency,
   start: string,
@@ -144,35 +193,33 @@ export function dijkstra(
 ): { path: string[]; distance: number } {
   const distances = new Map<string, number>();
   const previous = new Map<string, string | null>();
-  const unvisited = new Set<string>();
+  const order = new Map<string, number>();
+  const settled = new Set<string>();
 
   for (const node of adj.keys()) {
     distances.set(node, node === start ? 0 : Infinity);
     previous.set(node, null);
-    unvisited.add(node);
+    order.set(node, order.size);
   }
 
-  while (unvisited.size > 0) {
-    let current: string | null = null;
-    let minDist = Infinity;
-    for (const node of unvisited) {
-      const dist = distances.get(node) ?? Infinity;
-      if (dist < minDist) {
-        minDist = dist;
-        current = node;
-      }
-    }
+  const heap: HeapEntry[] = [];
+  const startOrder = order.get(start);
+  if (startOrder !== undefined) heapPush(heap, { distance: 0, order: startOrder, node: start });
 
-    if (current === null || minDist === Infinity) break;
-    unvisited.delete(current);
+  for (let entry = heapPop(heap); entry !== undefined; entry = heapPop(heap)) {
+    const current = entry.node;
+    // Lazy deletion: skip entries superseded by a shorter distance.
+    if (settled.has(current) || entry.distance !== distances.get(current)) continue;
+    settled.add(current);
 
-    const neighbors = adj.get(current) ?? [];
-    for (const { node: neighbor, weight } of neighbors) {
-      if (!unvisited.has(neighbor)) continue;
-      const altDist = (distances.get(current) ?? Infinity) + weight;
+    for (const { node: neighbor, weight } of adj.get(current) ?? []) {
+      const neighborOrder = order.get(neighbor);
+      if (neighborOrder === undefined || settled.has(neighbor)) continue;
+      const altDist = entry.distance + weight;
       if (altDist < (distances.get(neighbor) ?? Infinity)) {
         distances.set(neighbor, altDist);
         previous.set(neighbor, current);
+        heapPush(heap, { distance: altDist, order: neighborOrder, node: neighbor });
       }
     }
   }
@@ -226,41 +273,45 @@ export function astar(
   }
 
   const gScore = new Map<string, number>();
-  const fScore = new Map<string, number>();
   const previous = new Map<string, string | null>();
-  const openSet = new Set<string>();
+  const order = new Map<string, number>();
+  const closed = new Set<string>();
 
   for (const node of adj.keys()) {
     gScore.set(node, node === start ? 0 : Infinity);
-    fScore.set(node, node === start ? heuristic(start, end) : Infinity);
     previous.set(node, null);
+    order.set(node, order.size);
   }
-  openSet.add(start);
 
-  while (openSet.size > 0) {
-    let current: string | null = null;
-    let minF = Infinity;
-    for (const node of openSet) {
-      const f = fScore.get(node) ?? Infinity;
-      if (f < minF) {
-        minF = f;
-        current = node;
-      }
-    }
+  // Open set: a binary min-heap on f = g + h with lazy deletion, as in
+  // dijkstra, so A* runs in O((V + E) log V). The heuristic is consistent, so
+  // a node's g is final once it leaves the heap.
+  const open: HeapEntry[] = [];
+  const startOrder = order.get(start);
+  if (startOrder !== undefined) {
+    heapPush(open, { distance: heuristic(start, end), order: startOrder, node: start });
+  }
 
-    if (current === null) break;
+  for (let entry = heapPop(open); entry !== undefined; entry = heapPop(open)) {
+    const current = entry.node;
+    const currentG = gScore.get(current) ?? Infinity;
+    // Lazy deletion: skip entries superseded by a shorter path.
+    if (closed.has(current) || entry.distance !== currentG + heuristic(current, end)) continue;
     if (current === end) break;
+    closed.add(current);
 
-    openSet.delete(current);
-
-    const neighbors = adj.get(current) ?? [];
-    for (const { node: neighbor, weight } of neighbors) {
-      const tentativeG = (gScore.get(current) ?? Infinity) + weight;
+    for (const { node: neighbor, weight } of adj.get(current) ?? []) {
+      const neighborOrder = order.get(neighbor);
+      if (neighborOrder === undefined || closed.has(neighbor)) continue;
+      const tentativeG = currentG + weight;
       if (tentativeG < (gScore.get(neighbor) ?? Infinity)) {
         previous.set(neighbor, current);
         gScore.set(neighbor, tentativeG);
-        fScore.set(neighbor, tentativeG + heuristic(neighbor, end));
-        openSet.add(neighbor);
+        heapPush(open, {
+          distance: tentativeG + heuristic(neighbor, end),
+          order: neighborOrder,
+          node: neighbor,
+        });
       }
     }
   }
@@ -383,84 +434,54 @@ export function floydWarshall(adj: Adjacency, nodeIds: string[]): number[][] {
   return dist;
 }
 
-export function topologicalSort(
-  directedAdj: Map<string, string[]>,
-  nodeIds: string[],
-): { order: string[]; hasCycle: boolean } {
-  const inDegree = new Map<string, number>();
-  for (const id of nodeIds) inDegree.set(id, 0);
-
-  for (const [, neighbors] of Array.from(directedAdj)) {
-    for (const n of neighbors) {
-      inDegree.set(n, (inDegree.get(n) ?? 0) + 1);
-    }
+/**
+ * The numeric math-engine `Graph` for `nodes` and `edges`: node `i` becomes
+ * vertex `i`, a directed edge one arc and an undirected edge an arc each way.
+ * Edges with an endpoint missing from `nodes` are dropped.
+ */
+function toDirectedGraph(nodes: readonly GraphNode[], edges: readonly GraphEdge[]): Graph {
+  const index = new Map(nodes.map((n, i) => [n.id, i]));
+  const arcs: Array<readonly [number, number, number]> = [];
+  for (const edge of edges) {
+    const from = index.get(edge.from);
+    const to = index.get(edge.to);
+    if (from === undefined || to === undefined) continue;
+    arcs.push([from, to, edge.weight]);
+    if (!edge.directed) arcs.push([to, from, edge.weight]);
   }
-
-  const queue: string[] = [];
-  for (const [id, deg] of Array.from(inDegree)) {
-    if (deg === 0) queue.push(id);
-  }
-
-  const order: string[] = [];
-  while (queue.length > 0) {
-    const node = queue.shift()!;
-    order.push(node);
-    const neighbors = directedAdj.get(node) ?? [];
-    for (const n of neighbors) {
-      const newDeg = (inDegree.get(n) ?? 0) - 1;
-      inDegree.set(n, newDeg);
-      if (newDeg === 0) queue.push(n);
-    }
-  }
-
-  return {
-    order,
-    hasCycle: order.length !== nodeIds.length,
-  };
+  return { vertices: nodes.length, edges: arcs, directed: true };
 }
 
-export function tarjanSCC(directedAdj: Map<string, string[]>, nodeIds: string[]): string[][] {
-  const index = new Map<string, number>();
-  const lowlink = new Map<string, number>();
-  const onStack = new Map<string, boolean>();
-  const stack: string[] = [];
-  const sccs: string[][] = [];
-  let counter = 0;
+/** Maps vertex indices back to node ids. */
+function toIds(nodes: readonly GraphNode[], vertices: readonly number[]): string[] {
+  return vertices.flatMap((v) => {
+    const node = nodes[v];
+    return node ? [node.id] : [];
+  });
+}
 
-  function strongconnect(v: string): void {
-    index.set(v, counter);
-    lowlink.set(v, counter);
-    counter++;
-    stack.push(v);
-    onStack.set(v, true);
+/**
+ * Strongly connected components through math-engine's Tarjan, in the order
+ * Tarjan completes them. An undirected edge joins its endpoints both ways.
+ */
+export function tarjanSCC(nodes: readonly GraphNode[], edges: readonly GraphEdge[]): string[][] {
+  return engineTarjanSCC(toDirectedGraph(nodes, edges)).components.map((c) => toIds(nodes, c));
+}
 
-    const neighbors = directedAdj.get(v) ?? [];
-    for (const w of neighbors) {
-      if (!index.has(w)) {
-        strongconnect(w);
-        lowlink.set(v, Math.min(lowlink.get(v) ?? 0, lowlink.get(w) ?? 0));
-      } else if (onStack.get(w)) {
-        lowlink.set(v, Math.min(lowlink.get(v) ?? 0, index.get(w) ?? 0));
-      }
-    }
-
-    if (lowlink.get(v) === index.get(v)) {
-      const scc: string[] = [];
-      let w: string;
-      do {
-        w = stack.pop()!;
-        onStack.set(w, false);
-        scc.push(w);
-      } while (w !== v);
-      sccs.push(scc);
-    }
-  }
-
-  for (const id of nodeIds) {
-    if (!index.has(id)) {
-      strongconnect(id);
-    }
-  }
-
-  return sccs;
+/**
+ * Kahn's topological order through math-engine. An undirected edge counts as
+ * arcs both ways, so it forms a cycle. A graph has a cycle exactly when some
+ * strongly connected component has more than one node or a node has an arc to
+ * itself; then `order` is empty and `hasCycle` is true.
+ */
+export function topologicalSort(
+  nodes: readonly GraphNode[],
+  edges: readonly GraphEdge[],
+): { order: string[]; hasCycle: boolean } {
+  const graph = toDirectedGraph(nodes, edges);
+  const hasCycle =
+    graph.edges.some(([from, to]) => from === to) ||
+    engineTarjanSCC(graph).components.some((c) => c.length > 1);
+  if (hasCycle) return { order: [], hasCycle };
+  return { order: toIds(nodes, topologicalSortKahn(graph)), hasCycle };
 }

@@ -26,7 +26,7 @@
   --color-destructive: oklch(0.58 0.22 25);
   --color-destructive-foreground: oklch(1.0 0 0);
   --color-muted: oklch(0.92 0.008 250);
-  --color-muted-foreground: oklch(0.55 0.02 250);
+  --color-muted-foreground: oklch(0.50 0.02 250);
   --color-accent: oklch(0.92 0.008 250);
   --color-accent-foreground: oklch(0.15 0.02 250);
   --color-popover: oklch(1.0 0 0);
@@ -58,6 +58,35 @@
   --color-glow-primary: oklch(0.55 0.27 264 / 0.4);
   --color-glow-success: oklch(0.65 0.20 155 / 0.4);
   --color-glow-purple: oklch(0.58 0.22 300 / 0.4);
+
+  /* ============================================
+     Page heading gradient and feature accents — semantic tokens with
+     dark overrides in [data-theme='dark'], so pages never pick raw
+     palette steps. The heading-gradient utility paints heading-from →
+     heading-via → heading-to; every stop is 4.5:1 or more on the
+     background and card of its theme. Each feature accent has a fill
+     token (icons, borders, tints; 3:1 or more, WCAG 1.4.11) and an -fg
+     text token (4.5:1 or more on background and card). globals.test.ts
+     measures every pair.
+     ============================================ */
+  --color-heading-from: oklch(0.50 0.20 264);
+  --color-heading-via: oklch(0.50 0.20 300);
+  --color-heading-to: oklch(0.50 0.13 160);
+
+  --color-accent-plot: oklch(0.60 0.18 255);
+  --color-accent-plot-fg: oklch(0.50 0.16 255);
+  --color-accent-symbolic: oklch(0.60 0.18 300);
+  --color-accent-symbolic-fg: oklch(0.50 0.16 300);
+  --color-accent-matrix: oklch(0.60 0.18 275);
+  --color-accent-matrix-fg: oklch(0.50 0.16 275);
+  --color-accent-solver: oklch(0.60 0.15 160);
+  --color-accent-solver-fg: oklch(0.50 0.13 160);
+  --color-accent-units: oklch(0.60 0.15 70);
+  --color-accent-units-fg: oklch(0.50 0.13 70);
+  --color-accent-algorithms: oklch(0.60 0.12 200);
+  --color-accent-algorithms-fg: oklch(0.50 0.11 200);
+  --color-accent-complex: oklch(0.60 0.20 340);
+  --color-accent-complex-fg: oklch(0.50 0.18 340);
 
   /* ============================================
      Topic category colors — semantic oklch tokens for ui/topic-tag.tsx.
@@ -126,10 +155,11 @@
   --color-primary-foreground: oklch(0.16 0.03 264);
   --color-secondary: oklch(0.25 0.02 250);
   --color-secondary-foreground: oklch(0.93 0.008 250);
-  --color-destructive: oklch(0.60 0.20 25);
-  --color-destructive-foreground: oklch(1.0 0 0);
+  /* Like primary, the bright destructive keeps text-destructive at 4.5:1 or more on the dark background and card, so text on a destructive fill uses dark ink. */
+  --color-destructive: oklch(0.66 0.20 25);
+  --color-destructive-foreground: oklch(0.16 0.03 25);
   --color-muted: oklch(0.25 0.02 250);
-  --color-muted-foreground: oklch(0.60 0.015 250);
+  --color-muted-foreground: oklch(0.66 0.015 250);
   --color-accent: oklch(0.25 0.02 250);
   --color-accent-foreground: oklch(0.93 0.008 250);
   --color-popover: oklch(0.20 0.015 250);
@@ -152,6 +182,26 @@
   --color-glow-primary: oklch(0.65 0.22 264 / 0.5);
   --color-glow-success: oklch(0.65 0.18 155 / 0.5);
   --color-glow-purple: oklch(0.63 0.20 300 / 0.5);
+
+  /* Heading gradient and feature accents — dark overrides (same contrast floors as light). */
+  --color-heading-from: oklch(0.78 0.13 264);
+  --color-heading-via: oklch(0.78 0.13 300);
+  --color-heading-to: oklch(0.78 0.13 160);
+
+  --color-accent-plot: oklch(0.68 0.16 255);
+  --color-accent-plot-fg: oklch(0.80 0.12 255);
+  --color-accent-symbolic: oklch(0.68 0.16 300);
+  --color-accent-symbolic-fg: oklch(0.80 0.12 300);
+  --color-accent-matrix: oklch(0.68 0.16 275);
+  --color-accent-matrix-fg: oklch(0.80 0.12 275);
+  --color-accent-solver: oklch(0.68 0.15 160);
+  --color-accent-solver-fg: oklch(0.80 0.12 160);
+  --color-accent-units: oklch(0.68 0.15 70);
+  --color-accent-units-fg: oklch(0.80 0.12 70);
+  --color-accent-algorithms: oklch(0.68 0.12 200);
+  --color-accent-algorithms-fg: oklch(0.80 0.11 200);
+  --color-accent-complex: oklch(0.68 0.18 340);
+  --color-accent-complex-fg: oklch(0.80 0.12 340);
 
   /* Topic category colors — dark overrides (bg = -900 at 30% over transparent,
      fg = -400, border = -700). logic's fg/border intentionally inherit the
@@ -388,6 +438,19 @@
     opacity, box-shadow, transform, translate, scale, rotate, filter, backdrop-filter;
   transition-timing-function: var(--ease-in-out);
   transition-duration: var(--duration-smooth);
+}
+
+/* Gradient page heading in the theme's heading tokens, clipped to the text.
+   Pages use it instead of raw from-*-400 via-*-400 to-*-400 palette steps. */
+@utility heading-gradient {
+  background-image: linear-gradient(
+    to right in oklab,
+    var(--color-heading-from),
+    var(--color-heading-via),
+    var(--color-heading-to)
+  );
+  background-clip: text;
+  color: transparent;
 }
 
 /* Noise texture overlay for depth */

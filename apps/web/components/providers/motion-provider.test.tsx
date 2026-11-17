@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { MotionConfigContext } from 'motion/react';
+import { MotionConfigContext, motion } from 'motion/react';
 import { useContext } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { MotionProvider } from './motion-provider';
@@ -20,5 +20,20 @@ describe('MotionProvider', () => {
       </MotionProvider>,
     );
     expect(screen.getByTestId('reduced-motion').textContent).toBe('user');
+  });
+
+  it('rejects the full motion component so only the lightweight m component ships', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() =>
+        render(
+          <MotionProvider>
+            <motion.div />
+          </MotionProvider>,
+        ),
+      ).toThrow(/LazyMotion/);
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 });

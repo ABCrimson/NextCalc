@@ -12,17 +12,14 @@ export type PresetId =
   | 'weighted-network'
   | 'disconnected';
 
+/** Node layout and edges of a preset; its label and description come from `graphs.presets.<id>.*`. */
 export interface PresetDef {
-  label: string;
-  description: string;
   nodes: GraphNode[];
   edges: GraphEdge[];
 }
 
 export const PRESETS: Record<PresetId, PresetDef> = {
   'simple-path': {
-    label: 'Simple Path',
-    description: '5 nodes in a linear chain',
     nodes: [
       { id: 'A', x: 80, y: 170 },
       { id: 'B', x: 180, y: 100 },
@@ -38,8 +35,6 @@ export const PRESETS: Record<PresetId, PresetDef> = {
     ],
   },
   'complete-k5': {
-    label: 'Complete Graph K5',
-    description: 'Every node connected to every other',
     nodes: [
       { id: 'A', x: 270, y: 60 },
       { id: 'B', x: 440, y: 170 },
@@ -61,8 +56,6 @@ export const PRESETS: Record<PresetId, PresetDef> = {
     ],
   },
   'binary-tree': {
-    label: 'Binary Tree',
-    description: 'Complete binary tree with 7 nodes',
     nodes: [
       { id: 'A', x: 270, y: 60 },
       { id: 'B', x: 160, y: 150 },
@@ -82,8 +75,6 @@ export const PRESETS: Record<PresetId, PresetDef> = {
     ],
   },
   'grid-3x3': {
-    label: 'Grid Graph 3×3',
-    description: '9 nodes in a 3×3 grid',
     nodes: [
       { id: 'A', x: 140, y: 100 },
       { id: 'B', x: 270, y: 100 },
@@ -111,8 +102,6 @@ export const PRESETS: Record<PresetId, PresetDef> = {
     ],
   },
   petersen: {
-    label: 'Petersen Graph',
-    description: 'Classic 3-regular graph on 10 vertices',
     nodes: [
       { id: 'A', x: 270, y: 50 },
       { id: 'B', x: 440, y: 175 },
@@ -147,8 +136,6 @@ export const PRESETS: Record<PresetId, PresetDef> = {
     ],
   },
   'random-sparse': {
-    label: 'Random Sparse',
-    description: '8 nodes with sparse random connections',
     nodes: [
       { id: 'A', x: 120, y: 100 },
       { id: 'B', x: 300, y: 80 },
@@ -173,8 +160,6 @@ export const PRESETS: Record<PresetId, PresetDef> = {
     ],
   },
   dag: {
-    label: 'DAG',
-    description: 'Directed acyclic graph for topological sort',
     nodes: [
       { id: 'A', x: 100, y: 170 },
       { id: 'B', x: 230, y: 100 },
@@ -194,8 +179,6 @@ export const PRESETS: Record<PresetId, PresetDef> = {
     ],
   },
   'bipartite-k33': {
-    label: 'Bipartite K₃,₃',
-    description: 'Complete bipartite graph with 3+3 nodes',
     nodes: [
       { id: 'L1', x: 120, y: 80 },
       { id: 'L2', x: 120, y: 170 },
@@ -217,8 +200,6 @@ export const PRESETS: Record<PresetId, PresetDef> = {
     ],
   },
   'weighted-network': {
-    label: 'Weighted Network',
-    description: '7 nodes with varied edge weights for shortest path',
     nodes: [
       { id: 'S', x: 80, y: 170 },
       { id: 'A', x: 200, y: 80 },
@@ -242,8 +223,6 @@ export const PRESETS: Record<PresetId, PresetDef> = {
     ],
   },
   disconnected: {
-    label: 'Disconnected Components',
-    description: '2 separate components: triangle + square',
     nodes: [
       { id: 'A', x: 100, y: 100 },
       { id: 'B', x: 220, y: 80 },

@@ -1,11 +1,12 @@
 import type { MetadataRoute } from 'next';
+import { THEME_COLOR } from '@/lib/theme-constants';
 
 /**
  * Brand surface shared by the manifest's `theme_color` (browser chrome of the
  * installed app) and `background_color` (splash screen). It is the dark value
- * of `viewport.themeColor` in `app/layout.tsx`.
+ * of `THEME_COLOR` in `lib/theme-constants.ts`.
  */
-export const BRAND_SURFACE = '#0F1629';
+export const BRAND_SURFACE = THEME_COLOR.dark;
 
 const ICON = { src: '/icon-192.png', sizes: '192x192' } as const;
 

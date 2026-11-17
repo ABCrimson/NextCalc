@@ -9,7 +9,7 @@ import { LEVEL_ICON_FILES, levelIconSvg } from './index';
  * to the generator so art changes can never ship without `pnpm icons:levels` /
  * `pnpm icons:favicons` being re-run.
  */
-const PUBLIC = join(__dirname, '..', '..', 'public');
+const PUBLIC = join(import.meta.dirname, '..', '..', 'public');
 
 describe('committed public icon files are fresh', () => {
   it('every public/icons/levels/*.svg equals its generator output', () => {

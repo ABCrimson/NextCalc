@@ -33,7 +33,6 @@ import {
   bellmanFord,
   bfs,
   buildAdjacency,
-  buildDirectedAdjacency,
   dfs,
   dijkstra,
   edgeWeightIssue,
@@ -45,6 +44,7 @@ import {
   topologicalSort,
 } from './graph-algorithms';
 import { PRESETS, type PresetId } from './graph-presets';
+import { keyRepeatedLines } from './step-keys';
 
 // ============================================================================
 // EDGE FLOW PARTICLE SYSTEM
@@ -316,11 +316,10 @@ const GRID_SIZE = 20;
 // ============================================================================
 // ALGORITHM METADATA
 // ============================================================================
+/** Names and descriptions live in the `graphs.algorithms.<id>` messages. */
 interface AlgorithmMeta {
   id: AlgorithmId;
-  label: string;
   complexity: string;
-  description: string;
   needsStart: boolean;
   needsEnd: boolean;
   needsWeights: boolean;
@@ -330,10 +329,7 @@ interface AlgorithmMeta {
 const ALGORITHMS: AlgorithmMeta[] = [
   {
     id: 'bfs',
-    label: 'BFS — Breadth-First Search',
     complexity: 'O(V + E)',
-    description:
-      'Explores all neighbors at the current depth before moving to the next level. Finds shortest paths in unweighted graphs.',
     needsStart: true,
     needsEnd: false,
     needsWeights: false,
@@ -341,10 +337,7 @@ const ALGORITHMS: AlgorithmMeta[] = [
   },
   {
     id: 'dfs',
-    label: 'DFS — Depth-First Search',
     complexity: 'O(V + E)',
-    description:
-      'Explores as far as possible along each branch before backtracking. Used for cycle detection, connectivity, and ordering.',
     needsStart: true,
     needsEnd: false,
     needsWeights: false,
@@ -352,10 +345,7 @@ const ALGORITHMS: AlgorithmMeta[] = [
   },
   {
     id: 'dijkstra',
-    label: 'Dijkstra — Shortest Path',
     complexity: 'O((V+E) log V)',
-    description:
-      'Greedy algorithm finding shortest paths from a source in weighted graphs with non-negative edge weights. Foundation of GPS routing.',
     needsStart: true,
     needsEnd: true,
     needsWeights: true,
@@ -363,10 +353,7 @@ const ALGORITHMS: AlgorithmMeta[] = [
   },
   {
     id: 'astar',
-    label: 'A* — Heuristic Search',
     complexity: 'O(E log V)',
-    description:
-      'Uses a heuristic (Euclidean distance) to guide search toward the goal. Faster than Dijkstra when a good heuristic exists.',
     needsStart: true,
     needsEnd: true,
     needsWeights: true,
@@ -374,10 +361,7 @@ const ALGORITHMS: AlgorithmMeta[] = [
   },
   {
     id: 'bellman-ford',
-    label: 'Bellman-Ford — Negative Weights',
     complexity: 'O(V·E)',
-    description:
-      'Finds shortest paths even with negative edge weights. Detects negative-weight cycles. Slower than Dijkstra but more general.',
     needsStart: true,
     needsEnd: true,
     needsWeights: true,
@@ -385,10 +369,7 @@ const ALGORITHMS: AlgorithmMeta[] = [
   },
   {
     id: 'floyd',
-    label: 'Floyd-Warshall — All Pairs',
     complexity: 'O(V³)',
-    description:
-      'Computes shortest paths between every pair of nodes using dynamic programming. Handles negative weights but not negative cycles.',
     needsStart: false,
     needsEnd: false,
     needsWeights: true,
@@ -396,10 +377,7 @@ const ALGORITHMS: AlgorithmMeta[] = [
   },
   {
     id: 'kruskal',
-    label: 'Kruskal — MST',
     complexity: 'O(E log E)',
-    description:
-      "Greedy MST algorithm sorting edges by weight and adding them if they don't create a cycle. Uses union-find data structure.",
     needsStart: false,
     needsEnd: false,
     needsWeights: true,
@@ -407,10 +385,7 @@ const ALGORITHMS: AlgorithmMeta[] = [
   },
   {
     id: 'prim',
-    label: 'Prim — MST',
     complexity: 'O(E log V)',
-    description:
-      'Builds the MST by greedily adding the cheapest edge connecting the current tree to a new vertex. Efficient on dense graphs.',
     needsStart: true,
     needsEnd: false,
     needsWeights: true,
@@ -418,10 +393,7 @@ const ALGORITHMS: AlgorithmMeta[] = [
   },
   {
     id: 'topo-sort',
-    label: 'Topological Sort',
     complexity: 'O(V + E)',
-    description:
-      'Orders vertices of a directed acyclic graph (DAG) such that every directed edge u→v has u before v. Used for task scheduling.',
     needsStart: false,
     needsEnd: false,
     needsWeights: false,
@@ -429,10 +401,7 @@ const ALGORITHMS: AlgorithmMeta[] = [
   },
   {
     id: 'tarjan-scc',
-    label: "Tarjan's SCC",
     complexity: 'O(V + E)',
-    description:
-      'Finds all strongly connected components in a directed graph using a single DFS pass with a stack. Linear time complexity.',
     needsStart: false,
     needsEnd: false,
     needsWeights: false,
@@ -532,13 +501,33 @@ function getEdgePath(
 // PROOF CONTENT GENERATOR
 // ============================================================================
 
+/** The page's `graphs` translator. */
+type GraphsT = ReturnType<typeof useTranslations<'graphs'>>;
+
 interface ProofSection {
   title: string;
   steps: string[];
   explanation: string;
 }
 
+/** Undirected adjacency lists keyed by node id; a directed edge appears once. */
+function proofAdjacency(graphEdges: GraphEdge[]): Map<string, string[]> {
+  const adj = new Map<string, string[]>();
+  const link = (from: string, to: string) => {
+    const list = adj.get(from);
+    if (list) list.push(to);
+    else adj.set(from, [to]);
+  };
+  for (const e of graphEdges) {
+    if (!adj.has(e.to)) adj.set(e.to, []);
+    link(e.from, e.to);
+    if (!e.directed) link(e.to, e.from);
+  }
+  return adj;
+}
+
 function getProofContent(
+  t: GraphsT,
   result: GraphResult,
   algoId: AlgorithmId,
   graphNodes: GraphNode[],
@@ -561,57 +550,54 @@ function getProofContent(
     case 'shortest-path': {
       const path = result.path ?? [];
       const dist = result.distance ?? Infinity;
+      const algorithm = t(`algorithms.${algoId}.short`);
+      const title = t('proof.relaxTitle', { algorithm });
       if (path.length === 0) {
         return {
-          title: `${algoId === 'bellman-ford' ? 'Bellman-Ford' : algoId === 'astar' ? 'A*' : 'Dijkstra'} Relaxation Trace`,
-          steps: ['No path exists between the selected nodes.'],
-          explanation:
-            'The algorithm explored all reachable nodes and could not find a connection to the target.',
+          title,
+          steps: [t('proof.noPathStep')],
+          explanation: t('proof.noPathExplanation'),
         };
       }
-      const steps: string[] = [];
-      steps.push(`Starting from node ${path[0]} with distance 0.`);
+      const steps: string[] = [t('proof.startStep', { node: path[0] ?? '' })];
       let cumulative = 0;
       for (let i = 0; i < path.length - 1; i++) {
-        const from = path[i]!;
-        const to = path[i + 1]!;
+        const from = path[i] ?? '';
+        const to = path[i + 1] ?? '';
         const w = getWeight(from, to);
         cumulative += w;
         steps.push(
-          `Relaxing edge ${from}\u2192${to}: d[${to}] = d[${from}] + w(${from},${to}) = ${cumulative - w} + ${w} = ${cumulative}.`,
+          t('proof.relaxStep', {
+            from,
+            to,
+            formula: `d[${to}] = d[${from}] + w(${from},${to}) = ${cumulative - w} + ${w} = ${cumulative}`,
+          }),
         );
       }
-      steps.push(`Final shortest path: ${path.join(' \u2192 ')} with total distance ${dist}.`);
-      const algoName =
-        algoId === 'bellman-ford' ? 'Bellman-Ford' : algoId === 'astar' ? 'A*' : 'Dijkstra';
+      steps.push(t('proof.finalStep', { path: path.join(' → '), distance: String(dist) }));
       return {
-        title: `${algoName} Relaxation Trace`,
+        title,
         steps,
         explanation:
           algoId === 'bellman-ford'
-            ? 'Bellman-Ford relaxes every edge V−1 times. If no negative-weight cycle exists, each node is finalized with its shortest distance.'
+            ? t('proof.bellmanFordExplanation')
             : algoId === 'astar'
-              ? 'A* combines actual path cost g(n) with a heuristic estimate h(n). With an admissible heuristic, the first path found to the goal is optimal.'
-              : 'By the greedy property of Dijkstra\u2019s algorithm, each node is finalized with its shortest distance when extracted from the priority queue.',
+              ? t('proof.astarExplanation')
+              : t('proof.dijkstraExplanation'),
       };
     }
 
     case 'traversal': {
       const order = result.order ?? [];
+      const adj = proofAdjacency(graphEdges);
+      const first = order[0];
       if (algoId === 'bfs') {
-        // Build level-by-level breakdown
-        const adj = new Map<string, string[]>();
-        for (const e of graphEdges) {
-          if (!adj.has(e.from)) adj.set(e.from, []);
-          if (!adj.has(e.to)) adj.set(e.to, []);
-          adj.get(e.from)!.push(e.to);
-          if (!e.directed) adj.get(e.to)!.push(e.from);
-        }
+        // Level-by-level breakdown from the first visited node.
         const visited = new Set<string>();
         const levels: string[][] = [];
-        if (order.length > 0) {
-          let currentLevel = [order[0]!];
-          visited.add(order[0]!);
+        if (first !== undefined) {
+          let currentLevel = [first];
+          visited.add(first);
           levels.push(currentLevel);
           while (currentLevel.length > 0) {
             const nextLevel: string[] = [];
@@ -627,84 +613,63 @@ function getProofContent(
             currentLevel = nextLevel;
           }
         }
-        const steps = levels.map((level, i) => `Level ${i}: {${level.join(', ')}}.`);
         return {
-          title: 'BFS Level-by-Level Traversal',
-          steps,
-          explanation:
-            'BFS guarantees that nodes are discovered in order of their distance (unweighted) from the source. Each level contains nodes exactly one hop further than the previous level.',
+          title: t('proof.bfsTitle'),
+          steps: levels.map((level, i) =>
+            t('proof.bfsLevel', { level: i, nodes: `{${level.join(', ')}}` }),
+          ),
+          explanation: t('proof.bfsExplanation'),
         };
       }
       // DFS
       const steps: string[] = [];
       const visited = new Set<string>();
-      const adj = new Map<string, string[]>();
-      for (const e of graphEdges) {
-        if (!adj.has(e.from)) adj.set(e.from, []);
-        if (!adj.has(e.to)) adj.set(e.to, []);
-        adj.get(e.from)!.push(e.to);
-        if (!e.directed) adj.get(e.to)!.push(e.from);
-      }
       function traceDfs(node: string): void {
         visited.add(node);
-        steps.push(`Visit ${node}.`);
+        steps.push(t('proof.dfsVisit', { node }));
         for (const neighbor of adj.get(node) ?? []) {
           if (!visited.has(neighbor)) {
             traceDfs(neighbor);
-            steps.push(`Backtrack to ${node}.`);
+            steps.push(t('proof.dfsBacktrack', { node }));
           }
         }
       }
-      if (order.length > 0) traceDfs(order[0]!);
+      if (first !== undefined) traceDfs(first);
       return {
-        title: 'DFS Discovery & Backtracking Trace',
+        title: t('proof.dfsTitle'),
         steps,
-        explanation:
-          'DFS explores as far as possible along each branch before backtracking. It uses a stack (implicit via recursion) and visits nodes in depth-first order.',
+        explanation: t('proof.dfsExplanation'),
       };
     }
 
     case 'mst': {
       const mstEdges = result.edges ?? [];
-      // Sort all graph edges by weight for Kruskal explanation
+      // All graph edges in weight order, each marked as taken or skipped.
       const sorted = [...graphEdges].sort((a, b) => a.weight - b.weight);
-      const mstSet = new Set(mstEdges.map((e) => `${e.from}-${e.to}`));
-      const mstSetReverse = new Set(mstEdges.map((e) => `${e.to}-${e.from}`));
-      const steps: string[] = [];
-      steps.push(
-        `Edges sorted by weight: ${sorted.map((e) => `(${e.from}\u2014${e.to}, ${e.weight})`).join(', ')}.`,
-      );
+      const inMst = new Set(mstEdges.flatMap((e) => [`${e.from}-${e.to}`, `${e.to}-${e.from}`]));
+      const edgeText = (e: GraphEdge) => `(${e.from}—${e.to}, ${e.weight})`;
+      const steps: string[] = [t('proof.mstSorted', { edges: sorted.map(edgeText).join(', ') })];
       for (const e of sorted) {
-        const key = `${e.from}-${e.to}`;
-        const keyRev = `${e.to}-${e.from}`;
-        if (
-          mstSet.has(key) ||
-          mstSetReverse.has(key) ||
-          mstSet.has(keyRev) ||
-          mstSetReverse.has(keyRev)
-        ) {
-          steps.push(`Edge (${e.from}\u2014${e.to}, ${e.weight}): adds to MST (no cycle formed).`);
-        } else {
-          steps.push(`Edge (${e.from}\u2014${e.to}, ${e.weight}): SKIP (would create a cycle).`);
-        }
+        steps.push(
+          inMst.has(`${e.from}-${e.to}`)
+            ? t('proof.mstAdd', { edge: edgeText(e) })
+            : t('proof.mstSkip', { edge: edgeText(e) }),
+        );
       }
       const totalWeight = mstEdges.reduce((s, e) => s + e.weight, 0);
-      steps.push(`MST total weight: ${totalWeight}.`);
+      steps.push(t('proof.mstTotal', { weight: String(totalWeight) }));
       const isKruskal = algoId === 'kruskal';
       return {
-        title: isKruskal ? "Kruskal's Edge Selection Trace" : "Prim's Growth Trace",
+        title: isKruskal ? t('proof.kruskalTitle') : t('proof.primTitle'),
         steps,
-        explanation: isKruskal
-          ? 'Kruskal\u2019s algorithm uses a Union-Find data structure to efficiently detect cycles. Each edge is considered in weight order; if its endpoints are in different components, it is added to the MST.'
-          : 'Prim\u2019s algorithm grows the MST from a starting vertex, always adding the cheapest edge that connects the current tree to a new vertex.',
+        explanation: isKruskal ? t('proof.kruskalExplanation') : t('proof.primExplanation'),
       };
     }
 
     case 'topological': {
       const order = result.order ?? [];
-      const steps: string[] = [];
-      steps.push(`Topological ordering: ${order.join(' \u2192 ')}.`);
-      // Verify each edge
+      const steps: string[] = [t('proof.topoOrder', { order: order.join(' → ') })];
+      // Check every directed edge against the order.
       const violations: string[] = [];
       for (const e of graphEdges) {
         if (e.directed) {
@@ -713,63 +678,49 @@ function getProofContent(
           if (uIdx !== -1 && vIdx !== -1) {
             if (uIdx < vIdx) {
               steps.push(
-                `Edge ${e.from}\u2192${e.to}: ${e.from} at position ${uIdx} < ${e.to} at position ${vIdx}. \u2713`,
+                t('proof.topoEdge', { from: e.from, to: e.to, fromIndex: uIdx, toIndex: vIdx }),
               );
             } else {
-              violations.push(`${e.from}\u2192${e.to}`);
+              violations.push(`${e.from}→${e.to}`);
             }
           }
         }
       }
       if (violations.length > 0) {
-        steps.push(`Violations found: ${violations.join(', ')} (graph may contain a cycle).`);
+        steps.push(t('proof.topoViolations', { edges: violations.join(', ') }));
       }
       return {
-        title: 'Topological Order Verification',
+        title: t('proof.topoTitle'),
         steps,
-        explanation:
-          "For each directed edge u\u2192v in the graph, u appears before v in the ordering. This is guaranteed by the DFS-based (Kahn's) algorithm that processes nodes with in-degree zero first.",
+        explanation: t('proof.topoExplanation'),
       };
     }
 
     case 'scc': {
       const components = result.components ?? [];
-      const steps: string[] = [];
-      for (let i = 0; i < components.length; i++) {
-        const comp = components[i]!;
-        steps.push(
-          `Component ${i + 1}: {${comp.join(', ')}} \u2014 every node can reach every other node in this set.`,
-        );
-      }
+      const steps = components.map((comp, i) =>
+        t('proof.sccComponent', { index: i + 1, nodes: `{${comp.join(', ')}}` }),
+      );
       if (components.length === nodeIds.length) {
-        steps.push('All components are singletons: no strongly connected cycles exist.');
+        steps.push(t('proof.sccSingletons'));
       }
       return {
-        title: "Tarjan's SCC Discovery",
+        title: t('proof.sccTitle'),
         steps,
-        explanation:
-          "Tarjan's algorithm uses a single DFS pass with a stack. Each node receives an index (discovery time) and a lowlink (lowest index reachable). When a node's lowlink equals its index, it is the root of a strongly connected component, and all nodes above it on the stack form that SCC.",
+        explanation: t('proof.sccExplanation'),
       };
     }
 
     case 'all-pairs': {
-      const steps: string[] = [];
-      steps.push(
-        'Floyd-Warshall initialises d[i][j] = w(i,j) if edge exists, \u221E otherwise, and 0 on the diagonal.',
-      );
+      const steps: string[] = [t('proof.floydInit')];
       for (const node of nodeIds) {
-        steps.push(
-          `Considering ${node} as intermediate vertex: for each pair (i,j), d[i][j] = min(d[i][j], d[i][${node}] + d[${node}][j]).`,
-        );
+        steps.push(t('proof.floydStep', { node }));
       }
-      steps.push(
-        'After all V iterations, d[i][j] contains the shortest path from i to j (or \u221E if unreachable).',
-      );
+      steps.push(t('proof.floydFinal'));
       return {
-        title: 'Floyd-Warshall Distance Matrix Evolution',
+        title: t('proof.floydTitle'),
         steps,
-        explanation:
-          'Floyd-Warshall uses dynamic programming to consider every possible intermediate vertex. After iteration k, d[i][j] holds the shortest path from i to j using only vertices {1, \u2026, k} as intermediaries. The algorithm runs in O(V\u00B3) time.',
+        explanation: t('proof.floydExplanation'),
       };
     }
   }
@@ -786,6 +737,7 @@ interface ContextMenuProps {
 }
 
 function ContextMenu({ target, onDeleteNode, onDeleteEdge, onClose }: ContextMenuProps) {
+  const t = useTranslations('graphs');
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -811,7 +763,11 @@ function ContextMenu({ target, onDeleteNode, onDeleteEdge, onClose }: ContextMen
     <m.div
       ref={ref}
       role="menu"
-      aria-label={target.kind === 'node' ? `Node ${target.id} context menu` : 'Edge context menu'}
+      aria-label={
+        target.kind === 'node'
+          ? t('contextMenu.nodeLabel', { id: target.id })
+          : t('contextMenu.edgeLabel')
+      }
       initial={{ opacity: 0, scale: 0.92 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.92 }}
@@ -820,7 +776,9 @@ function ContextMenu({ target, onDeleteNode, onDeleteEdge, onClose }: ContextMen
       className="absolute z-50 min-w-36 rounded-lg border border-border bg-popover/95 backdrop-blur-md shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)] overflow-hidden"
     >
       <div className="px-3 py-1.5 text-xs font-medium text-muted-foreground border-b border-border">
-        {target.kind === 'node' ? `Node ${target.id}` : 'Edge'}
+        {target.kind === 'node'
+          ? t('contextMenu.nodeTitle', { id: target.id })
+          : t('contextMenu.edgeTitle')}
       </div>
       <button
         type="button"
@@ -833,7 +791,7 @@ function ContextMenu({ target, onDeleteNode, onDeleteEdge, onClose }: ContextMen
         className="flex w-full items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         <Trash2 className="size-3.5" />
-        Delete {target.kind === 'node' ? 'node' : 'edge'}
+        {target.kind === 'node' ? t('contextMenu.deleteNode') : t('contextMenu.deleteEdge')}
       </button>
     </m.div>
   );
@@ -1370,7 +1328,7 @@ export default function GraphAlgorithmsPage() {
         case 'bellman-ford': {
           const r = bellmanFord(adj, nodeIds, edges, startNode, endNode);
           if (r.hasNegativeCycle) {
-            setErrorMsg('Negative-weight cycle detected. Result may be unreliable.');
+            setErrorMsg(t('errors.negativeCycle'));
           }
           setResult({ type: 'shortest-path', path: r.path, distance: r.distance });
           break;
@@ -1422,27 +1380,25 @@ export default function GraphAlgorithmsPage() {
         }
 
         case 'topo-sort': {
-          const dirAdj = buildDirectedAdjacency(nodes, edges);
-          const { order, hasCycle } = topologicalSort(dirAdj, nodeIds);
+          const { order, hasCycle } = topologicalSort(nodes, edges);
           if (hasCycle) {
-            setErrorMsg('Graph contains a cycle — topological sort requires a DAG.');
+            setErrorMsg(t('errors.cycle'));
           }
           setResult({ type: 'topological', order });
           break;
         }
 
         case 'tarjan-scc': {
-          const dirAdj = buildDirectedAdjacency(nodes, edges);
-          const components = tarjanSCC(dirAdj, nodeIds);
+          const components = tarjanSCC(nodes, edges);
           setResult({ type: 'scc', components });
           break;
         }
       }
     } catch (err) {
       console.error('Graph algorithm error:', err);
-      setErrorMsg('An error occurred while running the algorithm.');
+      setErrorMsg(t('errors.runFailed'));
     }
-  }, [algorithm, edges, endNode, nodes, startNode, weightIssue]);
+  }, [algorithm, edges, endNode, nodes, startNode, weightIssue, t]);
 
   // -------------------------------------------------------------------------
   // Load preset
@@ -1465,7 +1421,7 @@ export default function GraphAlgorithmsPage() {
     'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)]';
 
   return (
-    <main className="min-h-screen py-10 px-4 relative">
+    <div className="min-h-screen py-10 px-4 relative">
       {/* Animated background orbs */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
         <m.div
@@ -1549,13 +1505,7 @@ export default function GraphAlgorithmsPage() {
                 variant={algorithm === a.id ? 'default' : 'outline'}
                 className="text-xs"
               >
-                {a.id === algorithm
-                  ? a.label.split(' — ')[0]
-                  : a.id === 'topo-sort'
-                    ? 'Topo Sort'
-                    : a.id === 'tarjan-scc'
-                      ? 'Tarjan SCC'
-                      : a.label.split(' — ')[0]}
+                {t(`algorithms.${a.id}.short`)}
               </Badge>
             ))}
           </div>
@@ -1570,13 +1520,13 @@ export default function GraphAlgorithmsPage() {
           >
             <Card className={glassPanel}>
               <CardHeader className="pb-4">
-                <CardTitle className="text-lg">Configuration</CardTitle>
-                <CardDescription>Select algorithm and manage graph structure</CardDescription>
+                <CardTitle className="text-lg">{t('config.title')}</CardTitle>
+                <CardDescription>{t('config.description')}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-5">
                 {/* Algorithm */}
                 <div className="space-y-1.5">
-                  <Label>Algorithm</Label>
+                  <Label>{t('config.algorithm')}</Label>
                   <Select
                     value={algorithm}
                     onValueChange={(v) => {
@@ -1591,7 +1541,7 @@ export default function GraphAlgorithmsPage() {
                     <SelectContent>
                       {ALGORITHMS.map((a) => (
                         <SelectItem key={a.id} value={a.id}>
-                          {a.label}
+                          {t(`algorithms.${a.id}.label`)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -1601,7 +1551,7 @@ export default function GraphAlgorithmsPage() {
                     <span className="font-mono text-primary/80 mr-2">
                       {currentAlgoMeta.complexity}
                     </span>
-                    {currentAlgoMeta.description}
+                    {t(`algorithms.${currentAlgoMeta.id}.description`)}
                   </div>
                 </div>
 
@@ -1610,7 +1560,7 @@ export default function GraphAlgorithmsPage() {
                   <div className="grid grid-cols-2 gap-3">
                     {currentAlgoMeta.needsStart && (
                       <div className="space-y-1.5">
-                        <Label>Start Node</Label>
+                        <Label>{t('config.startNode')}</Label>
                         <Select value={startNode} onValueChange={setStartNode}>
                           <SelectTrigger>
                             <SelectValue />
@@ -1627,7 +1577,7 @@ export default function GraphAlgorithmsPage() {
                     )}
                     {currentAlgoMeta.needsEnd && (
                       <div className="space-y-1.5">
-                        <Label>End Node</Label>
+                        <Label>{t('config.endNode')}</Label>
                         <Select value={endNode} onValueChange={setEndNode}>
                           <SelectTrigger>
                             <SelectValue />
@@ -1647,7 +1597,7 @@ export default function GraphAlgorithmsPage() {
 
                 {/* Presets */}
                 <div className="space-y-1.5">
-                  <Label>Preset Graphs</Label>
+                  <Label>{t('config.presets')}</Label>
                   <div className="grid grid-cols-2 gap-1.5">
                     {(Object.keys(PRESETS) as PresetId[]).map((p) => (
                       <Button
@@ -1656,9 +1606,9 @@ export default function GraphAlgorithmsPage() {
                         size="sm"
                         onClick={() => loadPreset(p)}
                         className="text-xs h-8 justify-start truncate"
-                        title={PRESETS[p].description}
+                        title={t(`presets.${p}.description`)}
                       >
-                        {PRESETS[p].label}
+                        {t(`presets.${p}.label`)}
                       </Button>
                     ))}
                   </div>
@@ -1667,7 +1617,7 @@ export default function GraphAlgorithmsPage() {
                 {/* Run button */}
                 <Button onClick={runAlgorithm} className="w-full" size="lg">
                   <Route className="size-4 mr-2" />
-                  Run Algorithm
+                  {t('runAlgorithm')}
                 </Button>
 
                 {/* Weight validation */}
@@ -1677,7 +1627,7 @@ export default function GraphAlgorithmsPage() {
                     className="rounded-md bg-destructive/10 border border-destructive/30 px-3 py-2 text-xs text-destructive"
                   >
                     {t('negativeWeightUnsupported', {
-                      algorithm: currentAlgoMeta.label.split(' — ')[0] ?? '',
+                      algorithm: t(`algorithms.${currentAlgoMeta.id}.short`),
                     })}
                   </p>
                 )}
@@ -1687,7 +1637,7 @@ export default function GraphAlgorithmsPage() {
                     className="rounded-md bg-destructive/10 border border-destructive/30 px-3 py-2 text-xs text-destructive"
                   >
                     {t('negativeUndirectedEdge', {
-                      algorithm: currentAlgoMeta.label.split(' — ')[0] ?? '',
+                      algorithm: t(`algorithms.${currentAlgoMeta.id}.short`),
                     })}
                   </p>
                 )}
@@ -1701,12 +1651,12 @@ export default function GraphAlgorithmsPage() {
 
                 {/* Add Edge form */}
                 <div className="space-y-1.5">
-                  <Label>Add Edge</Label>
+                  <Label>{t('addEdge.title')}</Label>
                   <div className="rounded-lg border border-border bg-background/40 p-3 space-y-2">
                     <div className="grid grid-cols-3 gap-2">
                       <Select value={edgeFrom} onValueChange={setEdgeFrom}>
                         <SelectTrigger className="h-8 text-xs">
-                          <SelectValue placeholder="From" />
+                          <SelectValue placeholder={t('addEdge.from')} />
                         </SelectTrigger>
                         <SelectContent>
                           {nodes.map((n) => (
@@ -1718,7 +1668,7 @@ export default function GraphAlgorithmsPage() {
                       </Select>
                       <Select value={edgeTo} onValueChange={setEdgeTo}>
                         <SelectTrigger className="h-8 text-xs">
-                          <SelectValue placeholder="To" />
+                          <SelectValue placeholder={t('addEdge.to')} />
                         </SelectTrigger>
                         <SelectContent>
                           {nodes.map((n) => (
@@ -1734,8 +1684,8 @@ export default function GraphAlgorithmsPage() {
                         onChange={(e) => setNewEdgeWeightText(e.target.value)}
                         className="h-8 text-xs"
                         step="any"
-                        placeholder="Weight"
-                        aria-label="Edge weight"
+                        placeholder={t('addEdge.weight')}
+                        aria-label={t('addEdge.weightLabel')}
                         aria-invalid={newEdgeWeight === null}
                       />
                     </div>
@@ -1747,22 +1697,22 @@ export default function GraphAlgorithmsPage() {
                       className="w-full h-8"
                     >
                       <Plus className="size-3.5 mr-1.5" />
-                      Add Edge
+                      {t('addEdge.submit')}
                     </Button>
                   </div>
                 </div>
 
                 {/* Edge list */}
                 <div className="space-y-1.5">
-                  <Label>Edges ({edges.length})</Label>
+                  <Label>{t('edges.title', { count: edges.length })}</Label>
                   <ul
                     className="max-h-44 overflow-y-auto rounded-lg border border-border bg-background/40 p-2 space-y-1.5"
-                    aria-label="Edge list"
+                    aria-label={t('edges.listLabel')}
                   >
                     <AnimatePresence initial={false}>
                       {edges.length === 0 && (
                         <li className="text-xs text-muted-foreground text-center py-3">
-                          No edges yet. Drag between nodes on the canvas.
+                          {t('edges.empty')}
                         </li>
                       )}
                       {edges.map((edge, index) => (
@@ -1786,12 +1736,12 @@ export default function GraphAlgorithmsPage() {
                             }}
                             className="h-6 w-14 text-xs px-1.5"
                             step="any"
-                            aria-label={`Weight for edge ${edge.from} to ${edge.to}`}
+                            aria-label={t('edges.weightFor', { from: edge.from, to: edge.to })}
                           />
                           <button
                             type="button"
                             onClick={() => deleteEdge(index)}
-                            aria-label={`Delete edge ${edge.from} to ${edge.to}`}
+                            aria-label={t('edges.delete', { from: edge.from, to: edge.to })}
                             className="ml-auto flex-shrink-0 size-6 rounded flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                           >
                             <Trash2 className="size-3" />
@@ -1815,9 +1765,9 @@ export default function GraphAlgorithmsPage() {
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <CardTitle className="text-lg">Graph Visualization</CardTitle>
+                    <CardTitle className="text-lg">{t('canvas.title')}</CardTitle>
                     <CardDescription className="mt-0.5">
-                      {nodes.length} nodes · {edges.length} edges
+                      {t('canvas.stats', { nodes: nodes.length, edges: edges.length })}
                     </CardDescription>
                   </div>
                   <div className="flex items-center gap-2 flex-shrink-0">
@@ -1827,14 +1777,14 @@ export default function GraphAlgorithmsPage() {
                       onClick={() => setShowParticles((v) => !v)}
                       aria-pressed={showParticles}
                       title={
-                        showParticles ? 'Disable edge flow particles' : 'Enable edge flow particles'
+                        showParticles ? t('canvas.particlesDisable') : t('canvas.particlesEnable')
                       }
                       aria-label={
-                        showParticles ? 'Disable edge flow particles' : 'Enable edge flow particles'
+                        showParticles ? t('canvas.particlesDisable') : t('canvas.particlesEnable')
                       }
                     >
                       <Sparkles className="size-3.5 mr-1.5" />
-                      Particles
+                      {t('canvas.particles')}
                     </Button>
                     <Button
                       variant={addingNode ? 'default' : 'outline'}
@@ -1845,12 +1795,12 @@ export default function GraphAlgorithmsPage() {
                       {addingNode ? (
                         <>
                           <MousePointer2 className="size-3.5 mr-1.5" />
-                          Click canvas
+                          {t('canvas.clickCanvas')}
                         </>
                       ) : (
                         <>
                           <Plus className="size-3.5 mr-1.5" />
-                          Add Node
+                          {t('canvas.addNode')}
                         </>
                       )}
                     </Button>
@@ -1860,15 +1810,15 @@ export default function GraphAlgorithmsPage() {
                 <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-xs text-muted-foreground">
                   <span className="flex items-center gap-1">
                     <span className="inline-block size-2 rounded-full bg-primary/60" />
-                    Drag node to move
+                    {t('canvas.hintMove')}
                   </span>
                   <span className="flex items-center gap-1">
                     <span className="inline-block size-2 rounded-full bg-emerald-500/60" />
-                    Shift+drag to connect
+                    {t('canvas.hintConnect')}
                   </span>
                   <span className="flex items-center gap-1">
                     <Info className="size-3" />
-                    Right-click to delete
+                    {t('canvas.hintDelete')}
                   </span>
                 </div>
               </CardHeader>
@@ -1892,7 +1842,7 @@ export default function GraphAlgorithmsPage() {
                     }}
                     onPointerMove={handleSvgPointerMove}
                     onPointerUp={handleSvgPointerUp}
-                    aria-label="Interactive graph canvas"
+                    aria-label={t('canvas.label')}
                     role="application"
                   >
                     <defs>
@@ -2165,7 +2115,7 @@ export default function GraphAlgorithmsPage() {
                           onMouseEnter={() => setHoveredNode(node.id)}
                           onMouseLeave={() => setHoveredNode(null)}
                           role="button"
-                          aria-label={`Graph node ${node.id}`}
+                          aria-label={t('canvas.node', { id: node.id })}
                           tabIndex={0}
                           onKeyDown={(e) => {
                             if (e.key === 'Delete' || e.key === 'Backspace') deleteNode(node.id);
@@ -2300,7 +2250,7 @@ export default function GraphAlgorithmsPage() {
                         fontSize="11"
                         className="select-none"
                       >
-                        Click anywhere on canvas to place a node
+                        {t('canvas.placeNode')}
                       </text>
                     )}
                   </svg>
@@ -2344,16 +2294,20 @@ export default function GraphAlgorithmsPage() {
               <Card className={glassPanel}>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-lg text-emerald-500 dark:text-emerald-400">
-                    Algorithm Results
+                    {t('results.title')}
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   {result.type === 'shortest-path' && (
                     <div className="p-4 rounded-lg bg-linear-to-br/oklab from-emerald-500/10 to-emerald-500/5 border border-emerald-500/25">
-                      <p className="text-sm font-semibold text-emerald-500 mb-3">Shortest Path</p>
+                      <p className="text-sm font-semibold text-emerald-500 mb-3">
+                        {t('results.shortestPath')}
+                      </p>
                       <div className="space-y-2">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs text-muted-foreground w-24">Path:</span>
+                          <span className="text-xs text-muted-foreground w-24">
+                            {t('results.path')}
+                          </span>
                           <div className="flex items-center gap-1 flex-wrap">
                             {result.path && result.path.length > 0 ? (
                               result.path.map((nodeId, i) => (
@@ -2367,17 +2321,19 @@ export default function GraphAlgorithmsPage() {
                                 </span>
                               ))
                             ) : (
-                              <span className="text-destructive text-xs">No path found</span>
+                              <span className="text-destructive text-xs">
+                                {t('results.noPath')}
+                              </span>
                             )}
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="text-xs text-muted-foreground w-24">
-                            Total distance:
+                            {t('results.totalDistance')}
                           </span>
                           <span className="font-mono font-bold text-emerald-500">
                             {result.distance === Infinity
-                              ? '∞ (unreachable)'
+                              ? t('results.unreachable')
                               : result.distance?.toFixed(2)}
                           </span>
                         </div>
@@ -2388,7 +2344,9 @@ export default function GraphAlgorithmsPage() {
                   {result.type === 'traversal' && result.order && (
                     <div className="p-4 rounded-lg bg-linear-to-br/oklab from-emerald-500/10 to-emerald-500/5 border border-emerald-500/25">
                       <p className="text-sm font-semibold text-emerald-500 mb-3">
-                        {algorithm === 'bfs' ? 'BFS' : 'DFS'} Traversal Order
+                        {t('results.traversalOrder', {
+                          algorithm: t(`algorithms.${algorithm}.short`),
+                        })}
                       </p>
                       <div className="flex items-center gap-1 flex-wrap">
                         {result.order.map((nodeId, i) => (
@@ -2403,7 +2361,10 @@ export default function GraphAlgorithmsPage() {
                         ))}
                       </div>
                       <p className="text-xs text-muted-foreground mt-2">
-                        Visited {result.order.length} of {nodes.length} nodes
+                        {t('results.visited', {
+                          visited: result.order.length,
+                          total: nodes.length,
+                        })}
                       </p>
                     </div>
                   )}
@@ -2411,7 +2372,7 @@ export default function GraphAlgorithmsPage() {
                   {result.type === 'topological' && result.order && (
                     <div className="p-4 rounded-lg bg-linear-to-br/oklab from-purple-500/10 to-purple-500/5 border border-purple-500/25">
                       <p className="text-sm font-semibold text-purple-500 mb-3">
-                        Topological Order
+                        {t('results.topoOrder')}
                       </p>
                       <div className="flex items-center gap-1 flex-wrap">
                         {result.order.map((nodeId, i) => (
@@ -2425,16 +2386,14 @@ export default function GraphAlgorithmsPage() {
                           </span>
                         ))}
                       </div>
-                      <p className="text-xs text-muted-foreground mt-2">
-                        Load the DAG preset for a clean example
-                      </p>
+                      <p className="text-xs text-muted-foreground mt-2">{t('results.topoHint')}</p>
                     </div>
                   )}
 
                   {result.type === 'scc' && result.components && (
                     <div className="p-4 rounded-lg bg-linear-to-br/oklab from-primary/10 to-primary/5 border border-primary/25">
                       <p className="text-sm font-semibold text-primary mb-3">
-                        Strongly Connected Components ({result.components.length})
+                        {t('results.scc', { count: result.components.length })}
                       </p>
                       <div className="space-y-2">
                         {result.components.map((component, i) => {
@@ -2453,7 +2412,7 @@ export default function GraphAlgorithmsPage() {
                               className="flex items-center gap-2 flex-wrap"
                             >
                               <span className="text-xs text-muted-foreground w-16">
-                                SCC {i + 1}:
+                                {t('results.sccItem', { index: i + 1 })}
                               </span>
                               {component.map((nodeId) => (
                                 <span
@@ -2472,9 +2431,7 @@ export default function GraphAlgorithmsPage() {
 
                   {result.type === 'mst' && (
                     <div className="p-4 rounded-lg bg-linear-to-br/oklab from-primary/10 to-primary/5 border border-primary/25">
-                      <p className="text-sm font-semibold text-primary mb-3">
-                        Minimum Spanning Tree
-                      </p>
+                      <p className="text-sm font-semibold text-primary mb-3">{t('results.mst')}</p>
                       <div className="space-y-1.5">
                         {result.edges?.map((edge) => (
                           <div
@@ -2490,7 +2447,9 @@ export default function GraphAlgorithmsPage() {
                           </div>
                         ))}
                         <div className="mt-3 pt-2.5 border-t border-primary/20 flex items-center gap-2">
-                          <span className="text-xs text-muted-foreground">Total weight:</span>
+                          <span className="text-xs text-muted-foreground">
+                            {t('results.totalWeight')}
+                          </span>
                           <span className="font-bold text-primary font-mono">
                             {result.edges?.reduce((sum, e) => sum + e.weight, 0)}
                           </span>
@@ -2503,7 +2462,7 @@ export default function GraphAlgorithmsPage() {
                     <div className="overflow-x-auto">
                       <table className="w-full text-sm border-collapse">
                         <caption className="text-xs text-muted-foreground mb-2 text-left">
-                          All-pairs shortest paths (∞ = unreachable)
+                          {t('results.matrixCaption')}
                         </caption>
                         <thead>
                           <tr>
@@ -2571,20 +2530,20 @@ export default function GraphAlgorithmsPage() {
                 <CardHeader className="pb-3">
                   <CardTitle className="text-lg flex items-center gap-2 text-foreground">
                     <BookOpen className="size-5 text-primary" />
-                    Detailed Proof
+                    {t('proof.title')}
                   </CardTitle>
-                  <CardDescription>Why the algorithm produced this result</CardDescription>
+                  <CardDescription>{t('proof.description')}</CardDescription>
                 </CardHeader>
                 <CardContent>
                   {(() => {
-                    const proof = getProofContent(result, algorithm, nodes, edges);
+                    const proof = getProofContent(t, result, algorithm, nodes, edges);
                     return (
                       <div className="space-y-4">
                         <p className="text-sm font-semibold text-primary">{proof.title}</p>
                         <div className="space-y-1.5 rounded-lg bg-muted/20 border border-border/40 p-4">
-                          {proof.steps.map((step, i) => (
+                          {keyRepeatedLines(proof.steps).map(({ key, text: step }, i) => (
                             <p
-                              key={step}
+                              key={key}
                               className="text-sm text-muted-foreground font-mono leading-relaxed"
                             >
                               <span className="text-primary/60 mr-2 select-none">{i + 1}.</span>
@@ -2594,9 +2553,7 @@ export default function GraphAlgorithmsPage() {
                         </div>
                         <div className="rounded-lg bg-primary/5 border border-primary/20 p-3">
                           <p className="text-sm text-muted-foreground leading-relaxed">
-                            <span className="font-semibold text-primary/80">
-                              Why this is correct:{' '}
-                            </span>
+                            <span className="font-semibold text-primary/80">{t('proof.why')} </span>
                             {proof.explanation}
                           </p>
                         </div>
@@ -2618,40 +2575,18 @@ export default function GraphAlgorithmsPage() {
         >
           <h2 className="text-2xl font-semibold tracking-tight">{t('aboutTitle')}</h2>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {[
-              {
-                title: 'Graph Traversal (BFS / DFS)',
-                desc: 'BFS explores nodes level by level using a queue, finding shortest paths in unweighted graphs. DFS dives deep using a stack, ideal for connectivity checks, cycle detection, and topological ordering.',
-                accent: 'blue',
-              },
-              {
-                title: 'Shortest Paths',
-                desc: "Dijkstra's and A* find shortest paths greedily. A* uses a heuristic to focus search. Bellman-Ford handles negative weights. Floyd-Warshall computes all-pairs paths in O(V³).",
-                accent: 'emerald',
-              },
-              {
-                title: 'Minimum Spanning Trees',
-                desc: "Kruskal's sorts edges by weight and adds cycle-free edges. Prim's grows the tree from a start vertex. Both yield the same MST but differ in efficiency characteristics.",
-                accent: 'purple',
-              },
-              {
-                title: 'Topological Sort',
-                desc: "Orders vertices of a DAG so directed edges go from earlier to later positions. Based on Kahn's algorithm (BFS on in-degrees). Used for build systems, task scheduling, and dependency resolution.",
-                accent: 'rose',
-              },
-              {
-                title: "Tarjan's SCC",
-                desc: 'Finds all strongly connected components — maximal subgraphs where every vertex is reachable from every other. Uses a single DFS pass with a stack. Critical for web crawling and compiler analysis.',
-                accent: 'amber',
-              },
-              {
-                title: 'Applications',
-                desc: 'Graph algorithms power GPS navigation, social networks, web search (PageRank), compiler optimization, network routing, circuit design, and package dependency resolution.',
-                accent: 'cyan',
-              },
-            ].map(({ title, desc, accent }) => (
+            {(
+              [
+                ['traversal', 'blue'],
+                ['shortestPaths', 'emerald'],
+                ['mst', 'purple'],
+                ['topo', 'rose'],
+                ['scc', 'amber'],
+                ['applications', 'cyan'],
+              ] as const
+            ).map(([key, accent]) => (
               <m.div
-                key={title}
+                key={key}
                 {...(!prefersReducedMotion ? { whileHover: { y: -2 } } : {})}
                 transition={{ duration: 0.2 }}
                 className={`group relative p-5 rounded-xl border transition-all duration-300
@@ -2673,14 +2608,16 @@ export default function GraphAlgorithmsPage() {
                     ${accent === 'cyan' ? 'text-cyan-500 dark:text-cyan-400' : ''}
                   `}
                 >
-                  {title}
+                  {t(`about.${key}.title`)}
                 </h3>
-                <p className="text-sm text-muted-foreground leading-relaxed">{desc}</p>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  {t(`about.${key}.description`)}
+                </p>
               </m.div>
             ))}
           </div>
         </m.section>
       </div>
-    </main>
+    </div>
   );
 }

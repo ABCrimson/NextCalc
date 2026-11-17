@@ -9,6 +9,12 @@ const notFound = vi.hoisted(() =>
 
 vi.mock('@/lib/graphql/rsc-client', () => ({ query }));
 vi.mock('next/navigation', () => ({ notFound }));
+vi.mock('next-intl/server', () => ({
+  getTranslations:
+    async ({ locale, namespace }: { locale: string; namespace: string }) =>
+    (key: string, values?: Record<string, string>) =>
+      `${locale}:${namespace}.${key}${values ? JSON.stringify(values) : ''}`,
+}));
 vi.mock('./shared-calculation-view', () => ({ SharedCalculationView: () => null }));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react')>();
@@ -54,6 +60,22 @@ describe('shared calculation page', () => {
     await generateMetadata(props);
     await SharedCalculationPage(props);
     expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns bare translated titles for the templated <title>', async () => {
+    query.mockResolvedValue({ data: { sharedCalculation: { ...shared, title: 'My calc' } } });
+    const found = await generateMetadata({
+      params: Promise.resolve({ code: 'titled', locale: 'de' }),
+    });
+    expect(found.title).toBe('My calc');
+    expect(found.openGraph?.title).toBe('My calc | NextCalc Pro');
+
+    query.mockResolvedValue({ data: { sharedCalculation: null } });
+    const missing = await generateMetadata({
+      params: Promise.resolve({ code: 'gone', locale: 'de' }),
+    });
+    expect(missing.title).toBe('de:share.notFoundTitle');
+    expect(missing.description).toBe('de:share.notFoundDescription');
   });
 
   it('renders not-found only for a missing calculation', async () => {

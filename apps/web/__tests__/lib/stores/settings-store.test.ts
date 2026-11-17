@@ -3,15 +3,16 @@ import { formatResultWithSeparators, useSettingsStore } from '@/lib/stores/setti
 
 describe('settings-store', () => {
   beforeEach(() => {
-    useSettingsStore.setState({ thousandsSeparator: false });
+    useSettingsStore.setState(useSettingsStore.getInitialState(), true);
   });
 
   afterEach(() => {
-    useSettingsStore.setState({ thousandsSeparator: false });
+    useSettingsStore.setState(useSettingsStore.getInitialState(), true);
   });
 
   describe('thousandsSeparator', () => {
     it('defaults to false', () => {
+      expect(useSettingsStore.getInitialState().thousandsSeparator).toBe(false);
       expect(useSettingsStore.getState().thousandsSeparator).toBe(false);
     });
 

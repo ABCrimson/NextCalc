@@ -14,6 +14,7 @@
  * @module lib/simulation/registry
  */
 
+import type { Messages } from 'next-intl';
 import type { FieldEquationType } from '@/app/[locale]/solver/ode/GpuDirectionField';
 import { INITIAL_CONDITION_TYPES } from './initial-conditions';
 
@@ -40,6 +41,16 @@ export function isSimulationKind(value: string): value is SimulationKind {
 // Types
 // ---------------------------------------------------------------------------
 
+type SimulationMessages = Messages['worksheet']['simulation'];
+
+/** A key under `worksheet.simulation.*` whose message is a string. */
+export type SimLabelKey = {
+  [Key in keyof SimulationMessages]: SimulationMessages[Key] extends string ? Key : never;
+}[keyof SimulationMessages];
+
+/** A key under `worksheet.simulation.params.*`. */
+export type SimParamLabelKey = keyof SimulationMessages['params'];
+
 /** Spec for a single parameter slider row. */
 export interface SimParamSpec {
   /** Key inside SimulationCell.params */
@@ -51,12 +62,12 @@ export interface SimParamSpec {
   readonly step: number;
   readonly default: number;
   /** i18n key under `worksheet.simulation.params.*` */
-  readonly labelKey: string;
+  readonly labelKey: SimParamLabelKey;
 }
 
 export interface SimRegistryEntry {
   /** i18n key under `worksheet.simulation.*` */
-  readonly labelKey: string;
+  readonly labelKey: SimLabelKey;
   readonly params: readonly SimParamSpec[];
   readonly presets: readonly string[];
 }

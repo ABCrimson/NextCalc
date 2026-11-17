@@ -75,12 +75,13 @@ export function addPositionalEncoding(embeddings: Matrix, positionalEncoding: Ma
  * during training. Used in models like BERT.
  */
 export class LearnedPositionalEmbedding {
+  readonly maxLen: number;
+  readonly dim: number;
   private embeddings: Matrix;
 
-  constructor(
-    public readonly maxLen: number,
-    public readonly dim: number,
-  ) {
+  constructor(maxLen: number, dim: number) {
+    this.maxLen = maxLen;
+    this.dim = dim;
     // Initialize with small random values
     this.embeddings = this.initialize();
   }
@@ -155,12 +156,13 @@ export class LearnedPositionalEmbedding {
  * Allows better generalization to longer sequences.
  */
 export class RelativePositionalEncoding {
+  readonly maxRelativePosition: number;
+  readonly numHeads: number;
   private biases: Matrix;
 
-  constructor(
-    public readonly maxRelativePosition: number,
-    public readonly numHeads: number,
-  ) {
+  constructor(maxRelativePosition: number, numHeads: number) {
+    this.maxRelativePosition = maxRelativePosition;
+    this.numHeads = numHeads;
     this.biases = this.initialize();
   }
 
@@ -215,10 +217,8 @@ export class RelativePositionalEncoding {
 /**
  * Rotary Position Embedding (RoPE)
  *
- * Used in models like GPT-Neo, LLaMA.
+ * Used in models like GPT-J, GPT-NeoX and LLaMA.
  * Applies rotation to query and key vectors based on position.
- *
- * More efficient than adding position encodings.
  *
  * Coordinates are rotated in pairs (2i, 2i + 1) by pos · 10000^(-2i/dim).
  *
@@ -268,18 +268,20 @@ export function applyRotaryEmbedding(
  * Used in models like BLOOM.
  */
 export class ALiBiPositionalBias {
+  readonly numHeads: number;
   /** Slope of each head, following Press et al. (2022) */
   readonly slopes: ReadonlyArray<number>;
 
   /**
    * @throws RangeError if numHeads is not a positive integer
    */
-  constructor(public readonly numHeads: number) {
+  constructor(numHeads: number) {
     if (!Number.isInteger(numHeads) || numHeads <= 0) {
       throw new RangeError(
         `ALiBiPositionalBias: numHeads must be a positive integer, got ${numHeads}`,
       );
     }
+    this.numHeads = numHeads;
     this.slopes = ALiBiPositionalBias.computeSlopes(numHeads);
   }
 

@@ -1,7 +1,17 @@
 'use client';
 
 import { AnimatePresence, m } from 'motion/react';
-import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useFormatter, useTranslations } from 'next-intl';
+import {
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useCanvasSize } from '@/components/plots/use-canvas-size';
 
 interface FrequencySpectrumRendererProps {
   frequencies: number[];
@@ -20,6 +30,9 @@ interface FrequencySpectrumRendererProps {
  * `showPhase` and `phases` it plots the signed phases (radians) instead, as bars rising
  * above or falling below a zero baseline on a [-pi, pi] axis; the peak and energy
  * footer, which describe magnitudes, is hidden.
+ *
+ * The backing store follows the container's device-pixel size (`useCanvasSize`): it is
+ * resized only when that size changes, and a resize redraws without a prop change.
  */
 export function FrequencySpectrumRenderer({
   frequencies,
@@ -28,9 +41,36 @@ export function FrequencySpectrumRenderer({
   sampleRate = 1,
   showPhase = false,
 }: FrequencySpectrumRendererProps) {
+  const t = useTranslations('fourier');
+  const format = useFormatter();
+  const fixed = useCallback(
+    (value: number, digits: number) =>
+      format.number(value, { minimumFractionDigits: digits, maximumFractionDigits: digits }),
+    [format],
+  );
+  /** A frequency as "x.x Hz" below 1 kHz, otherwise "x.xx kHz". */
+  const frequencyText = useCallback(
+    (hz: number) =>
+      hz >= 1000
+        ? t('spectrumRenderer.kilohertz', { value: fixed(hz / 1000, 2) })
+        : t('spectrumRenderer.hertz', { value: fixed(hz, 1) }),
+    [t, fixed],
+  );
+
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number | null>(null);
+  const size = useCanvasSize(containerRef);
+  const pixelWidth = size?.pixelWidth ?? 0;
+  const pixelHeight = size?.pixelHeight ?? 0;
+
+  // Resize the backing store only when the device-pixel size changes.
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || pixelWidth === 0 || pixelHeight === 0) return;
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }, [pixelWidth, pixelHeight]);
 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState(0);
@@ -72,8 +112,7 @@ export function FrequencySpectrumRenderer({
   // -------------------------------------------------------------------------
   const draw2D = useCallback(() => {
     const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container || magnitudes.length === 0) return;
+    if (!canvas || !size || size.pixelWidth === 0 || magnitudes.length === 0) return;
 
     const startTime = performance.now();
     const ctx = canvas.getContext('2d', {
@@ -83,16 +122,11 @@ export function FrequencySpectrumRenderer({
     });
     if (!ctx) return;
 
-    const rect = container.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
-    canvas.style.width = `${rect.width}px`;
-    canvas.style.height = `${rect.height}px`;
-    ctx.scale(dpr, dpr);
-
-    const w = rect.width;
-    const h = rect.height;
+    // Draw in CSS pixels; the extent comes from the same rounded device-pixel size
+    // as the backing store, so the plot fills the canvas exactly.
+    ctx.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
+    const w = size.pixelWidth / size.dpr;
+    const h = size.pixelHeight / size.dpr;
     const margin = { top: 40, right: 40, bottom: 60, left: 70 };
     const plotWidth = w - margin.left - margin.right;
     const plotHeight = h - margin.top - margin.bottom;
@@ -133,13 +167,17 @@ export function FrequencySpectrumRenderer({
       const bassEnd = Math.min(250, sampleRate / 2);
       const bassX = margin.left + (bassEnd / (sampleRate / 2)) * plotWidth;
       ctx.fillStyle = '#10b981';
-      ctx.fillText('BASS', (margin.left + bassX) / 2, margin.top + 20);
+      ctx.fillText(t('spectrumRenderer.bandBass'), (margin.left + bassX) / 2, margin.top + 20);
       const midEnd = Math.min(4000, sampleRate / 2);
       const midX = margin.left + (midEnd / (sampleRate / 2)) * plotWidth;
       ctx.fillStyle = '#06b6d4';
-      ctx.fillText('MID', (bassX + midX) / 2, margin.top + 20);
+      ctx.fillText(t('spectrumRenderer.bandMid'), (bassX + midX) / 2, margin.top + 20);
       ctx.fillStyle = '#8b5cf6';
-      ctx.fillText('TREBLE', (midX + margin.left + plotWidth) / 2, margin.top + 20);
+      ctx.fillText(
+        t('spectrumRenderer.bandTreble'),
+        (midX + margin.left + plotWidth) / 2,
+        margin.top + 20,
+      );
       ctx.restore();
     }
 
@@ -182,7 +220,7 @@ export function FrequencySpectrumRenderer({
       ctx.textAlign = 'right';
       ctx.shadowBlur = 4;
       ctx.shadowColor = 'rgba(0,0,0,0.8)';
-      ctx.fillText(value.toFixed(phaseMode ? 2 : 1), margin.left - 10, y + 4);
+      ctx.fillText(fixed(value, phaseMode ? 2 : 1), margin.left - 10, y + 4);
     }
 
     // X-axis ticks: use visible window range, not full frequency range
@@ -205,7 +243,8 @@ export function FrequencySpectrumRenderer({
       ctx.textAlign = 'center';
       ctx.shadowBlur = 4;
       ctx.shadowColor = 'rgba(0,0,0,0.8)';
-      const label = f >= 1000 ? `${(f / 1000).toFixed(1)}k` : f.toFixed(0);
+      const label =
+        f >= 1000 ? t('spectrumRenderer.kiloTick', { value: fixed(f / 1000, 1) }) : fixed(f, 0);
       ctx.fillText(label, x, margin.top + plotHeight + 20);
     }
     ctx.restore();
@@ -309,11 +348,11 @@ export function FrequencySpectrumRenderer({
     ctx.textAlign = 'center';
     ctx.shadowBlur = 6;
     ctx.shadowColor = 'rgba(99,102,241,0.6)';
-    ctx.fillText('Frequency (Hz)', margin.left + plotWidth / 2, h - 15);
+    ctx.fillText(t('spectrumRenderer.axisFrequency'), margin.left + plotWidth / 2, h - 15);
     ctx.translate(20, margin.top + plotHeight / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.textAlign = 'center';
-    ctx.fillText(phaseMode ? 'Phase (rad)' : 'Magnitude', 0, 0);
+    ctx.fillText(phaseMode ? t('spectrumRenderer.axisPhase') : t('magnitude'), 0, 0);
     ctx.restore();
 
     const titleGradient = ctx.createLinearGradient(0, 25, w, 25);
@@ -326,7 +365,7 @@ export function FrequencySpectrumRenderer({
     ctx.shadowBlur = 8;
     ctx.shadowColor = 'rgba(99,102,241,0.8)';
     ctx.fillText(
-      phaseMode ? 'Phase Spectrum' : 'Magnitude Spectrum',
+      phaseMode ? t('phaseSpectrum') : t('magnitudeSpectrum'),
       margin.left + plotWidth / 2,
       25,
     );
@@ -347,11 +386,28 @@ export function FrequencySpectrumRenderer({
     ctx.font = 'bold 10px ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.fillText(
-      `${magnitudes.length} bins • ${frameTime.toFixed(1)}ms • ${(1000 / frameTime).toFixed(0)} fps`,
+      t('spectrumRenderer.badge', {
+        bins: magnitudes.length,
+        ms: fixed(frameTime, 1),
+        fps: fixed(1000 / frameTime, 0),
+      }),
       badgeX + badgeW / 2,
       badgeY + 17,
     );
-  }, [magnitudes, values, frequencies, zoom, pan, axisMax, phaseMode, spectrumStats, sampleRate]);
+  }, [
+    magnitudes,
+    values,
+    frequencies,
+    zoom,
+    pan,
+    axisMax,
+    phaseMode,
+    spectrumStats,
+    sampleRate,
+    size,
+    t,
+    fixed,
+  ]);
 
   useEffect(() => {
     if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
@@ -452,7 +508,7 @@ export function FrequencySpectrumRenderer({
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseLeave}
         role="img"
-        aria-label={`Frequency spectrum with ${magnitudes.length} frequency bins`}
+        aria-label={t('spectrumRenderer.ariaLabel', { count: magnitudes.length })}
       />
 
       <AnimatePresence>
@@ -476,13 +532,15 @@ export function FrequencySpectrumRenderer({
           >
             <div className="text-xs font-mono space-y-0.5">
               <div className="text-emerald-300 font-semibold">
-                {hoveredBin.frequency >= 1000
-                  ? `${(hoveredBin.frequency / 1000).toFixed(2)} kHz`
-                  : `${hoveredBin.frequency.toFixed(1)} Hz`}
+                {frequencyText(hoveredBin.frequency)}
               </div>
-              <div className="text-cyan-300">Magnitude: {hoveredBin.magnitude.toFixed(3)}</div>
+              <div className="text-cyan-300">
+                {t('spectrumRenderer.tooltipMagnitude', { value: fixed(hoveredBin.magnitude, 3) })}
+              </div>
               {hoveredBin.phase !== undefined && (
-                <div className="text-purple-300">Phase: {hoveredBin.phase.toFixed(3)} rad</div>
+                <div className="text-purple-300">
+                  {t('spectrumRenderer.tooltipPhase', { value: fixed(hoveredBin.phase, 3) })}
+                </div>
               )}
             </div>
           </m.div>
@@ -507,9 +565,9 @@ export function FrequencySpectrumRenderer({
               color: '#06b6d4',
               boxShadow: '0 4px 16px oklch(0.7148 0.1257 215.22 / 0.2)',
             }}
-            aria-label="Reset view to default zoom and pan"
+            aria-label={t('spectrumRenderer.resetLabel')}
           >
-            Reset View
+            {t('spectrumRenderer.reset')}
           </m.button>
         )}
       </AnimatePresence>
@@ -530,19 +588,20 @@ export function FrequencySpectrumRenderer({
         {!phaseMode && (
           <>
             <span className="text-emerald-300 font-semibold">
-              Peak:{' '}
-              {spectrumStats.dominantFrequency >= 1000
-                ? `${(spectrumStats.dominantFrequency / 1000).toFixed(2)} kHz`
-                : `${spectrumStats.dominantFrequency.toFixed(1)} Hz`}
+              {t('spectrumRenderer.peak', {
+                value: frequencyText(spectrumStats.dominantFrequency),
+              })}
             </span>
             <span className="mx-2 text-muted-foreground">•</span>
-            <span className="text-cyan-300">Energy: {spectrumStats.totalEnergy.toFixed(1)}</span>
+            <span className="text-cyan-300">
+              {t('spectrumRenderer.energy', { value: fixed(spectrumStats.totalEnergy, 1) })}
+            </span>
             <span className="mx-2 text-muted-foreground">•</span>
           </>
         )}
-        Scroll to zoom
+        {t('spectrumRenderer.zoomHint')}
         <span className="mx-2 text-muted-foreground">•</span>
-        Drag to pan
+        {t('spectrumRenderer.panHint')}
       </m.div>
     </div>
   );

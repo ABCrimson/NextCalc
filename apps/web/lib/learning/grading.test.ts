@@ -1,9 +1,9 @@
-import { getProblemById } from '@nextcalc/math-engine/problems';
+import { getProblem } from '@nextcalc/math-engine/problems';
 import { describe, expect, it } from 'vitest';
 import { bankAnswerCandidates, gradeBankProblemAnswer } from './grading';
 
 function bank(id: string) {
-  const problem = getProblemById(id);
+  const problem = getProblem(id);
   if (!problem) throw new Error(`bank problem ${id} missing`);
   return problem;
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { Search, X } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { type Messages, useTranslations } from 'next-intl';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
@@ -24,7 +24,11 @@ export interface CategoryFilterProps {
   className?: string;
 }
 
-const categoryItems: { value: AlgorithmCategory; key: string; color: string }[] = [
+const categoryItems: {
+  value: AlgorithmCategory;
+  key: keyof Messages['algorithms']['category'];
+  color: string;
+}[] = [
   { value: 'machine-learning', key: 'machineLearning', color: 'bg-blue-700' },
   { value: 'cryptography', key: 'cryptography', color: 'bg-purple-700' },
   { value: 'quantum', key: 'quantumComputing', color: 'bg-emerald-700' },
@@ -35,7 +39,11 @@ const categoryItems: { value: AlgorithmCategory; key: string; color: string }[] 
   { value: 'numerical-analysis', key: 'numericalAnalysis', color: 'bg-orange-700' },
 ];
 
-const difficultyItems: { value: DifficultyLevel; key: string; color: string }[] = [
+const difficultyItems: {
+  value: DifficultyLevel;
+  key: keyof Messages['algorithms']['difficulty'];
+  color: string;
+}[] = [
   { value: 'beginner', key: 'beginner', color: 'bg-green-700' },
   { value: 'intermediate', key: 'intermediate', color: 'bg-blue-700' },
   { value: 'advanced', key: 'advanced', color: 'bg-orange-700' },

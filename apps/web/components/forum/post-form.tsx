@@ -15,7 +15,6 @@ import { CombinedGraphQLErrors } from '@apollo/client';
 import { useMutation } from '@apollo/client/react';
 import { AlertCircle, Hash, Loader2, Send } from 'lucide-react';
 import { m, useReducedMotion } from 'motion/react';
-import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useCallback, useState } from 'react';
 import { getTagStyle, TAGS } from '@/components/forum/forum-shared';
@@ -23,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useRouter } from '@/i18n/navigation';
 import { CREATE_FORUM_POST_MUTATION } from '@/lib/graphql/forum-operations';
 import { cn } from '@/lib/utils';
 

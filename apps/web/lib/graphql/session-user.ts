@@ -6,8 +6,8 @@
  * shares a single `users` query per user id.
  */
 
+import { prisma } from '@nextcalc/database';
 import { cache } from 'react';
-import { prisma } from '@/lib/prisma';
 
 export const loadSessionUser = cache((id: string) =>
   prisma.user.findUnique({

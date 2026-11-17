@@ -9,6 +9,7 @@
  * - Common mistake detection against a student's answer ({@link TemplateEngine.diagnose})
  */
 
+import { isPrime } from '../../number-theory';
 import { Complex, solve } from '../../solver';
 import { createSeededRandom } from './seeded-rng';
 
@@ -79,7 +80,29 @@ export type CanonicalSpec =
       allowConstantOfIntegration?: boolean;
     }
   | { kind: 'number'; value: number; tolerance?: number }
-  | { kind: 'assignments'; variables: ReadonlyArray<string>; values: ReadonlyArray<number> };
+  | { kind: 'assignments'; variables: ReadonlyArray<string>; values: ReadonlyArray<number> }
+  | InequalityAnswer
+  | FactorizationAnswer;
+
+/** Relational operator of an {@link InequalityAnswer}. */
+export type InequalityOperator = '<' | '<=' | '>' | '>=';
+
+/** Solution set `variable op bound` of a one-variable inequality, e.g. x > 7/3. */
+export interface InequalityAnswer {
+  kind: 'inequality';
+  variable: string;
+  op: InequalityOperator;
+  bound: number;
+}
+
+/**
+ * Prime factorization as `[prime, exponent]` pairs, e.g. 360 →
+ * [[2, 3], [3, 2], [5, 1]]. Grading is order-insensitive.
+ */
+export interface FactorizationAnswer {
+  kind: 'factorization';
+  factors: ReadonlyArray<readonly [prime: number, exp: number]>;
+}
 
 /**
  * Machine-gradable answer attached to a generated problem instance.
@@ -92,6 +115,9 @@ export type CanonicalSpec =
  * - `number` — a single numeric value (optionally with a custom
  *   tolerance for π-style answers).
  * - `assignments` — labeled variable values (e.g. systems: x = 2, y = 3).
+ * - `inequality` — the solution set `variable op bound` (e.g. x > 7/3);
+ *   any equivalent relation (`3 < x`, `x>3.0`) grades as correct.
+ * - `factorization` — prime powers; any order of the factors is accepted.
  */
 export type GradedAnswer =
   | {
@@ -107,7 +133,9 @@ export type GradedAnswer =
       allowConstantOfIntegration?: boolean;
     }
   | { kind: 'number'; value: number; tolerance?: number }
-  | { kind: 'assignments'; variables: ReadonlyArray<string>; values: ReadonlyArray<number> };
+  | { kind: 'assignments'; variables: ReadonlyArray<string>; values: ReadonlyArray<number> }
+  | InequalityAnswer
+  | FactorizationAnswer;
 
 /**
  * Generated problem instance
@@ -192,8 +220,12 @@ export interface ProblemTemplate {
   subcategory?: string;
   /** Difficulty level */
   difficulty: 1 | 2 | 3 | 4 | 5;
-  /** Template string with {{variable}} placeholders */
-  template: string;
+  /**
+   * Problem statement: a string with `{{variable}}` placeholders, or a
+   * function of the generated parameters for statements whose numbers need
+   * formatting (signs, unit coefficients — see `./format`).
+   */
+  template: string | ((params: TemplateParams) => string);
   /** Parameter specifications */
   parameters: ParameterSpec[];
   /** Solution generator */
@@ -249,8 +281,10 @@ export class TemplateEngine {
     const seedString = String(seed);
     const { template, parameters } = this.resolve(templateId, seedString);
 
-    // Substitute template
-    const statement = this.substituteTemplate(template.template, parameters);
+    const statement =
+      typeof template.template === 'function'
+        ? template.template(parameters)
+        : this.substituteTemplate(template.template, parameters);
 
     // Generate solution
     const solution = template.solution(parameters);
@@ -368,6 +402,17 @@ export class TemplateEngine {
         }
         if (spec.values.some((v) => !Number.isFinite(v))) return undefined;
         return { kind: 'assignments', variables: spec.variables, values: spec.values };
+      case 'inequality':
+        if (!Number.isFinite(spec.bound)) return undefined;
+        return { kind: 'inequality', variable: spec.variable, op: spec.op, bound: spec.bound };
+      case 'factorization':
+        if (
+          spec.factors.length === 0 ||
+          spec.factors.some(([p, e]) => !isPrime(p) || !Number.isSafeInteger(e) || e < 1)
+        ) {
+          return undefined;
+        }
+        return { kind: 'factorization', factors: spec.factors };
       default: {
         const unhandled: never = spec;
         throw new TypeError(

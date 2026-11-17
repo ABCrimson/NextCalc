@@ -7,40 +7,18 @@
  * protected content, and returns a typed result.
  */
 
-import { getProblemById as getBankProblem } from '@nextcalc/math-engine/problems';
+import { prisma } from '@nextcalc/database';
+import { getProblem as getBankProblem } from '@nextcalc/math-engine/problems';
 import { revalidatePath } from 'next/cache';
 import { auth } from '@/auth';
+import type { ActionResult } from '@/lib/actions/types';
 import { gradeBankProblemAnswer, gradeProblemAnswer } from '@/lib/learning/grading';
-import { prisma } from '@/lib/prisma';
+import { getOrCreateUserProgress } from '@/lib/learning/user-progress';
 import {
   AnswerSubmissionSchema,
   FavoriteToggleSchema,
   HintRequestSchema,
 } from '@/lib/validations/learning';
-
-// ---------------------------------------------------------------------------
-// Shared types
-// ---------------------------------------------------------------------------
-
-export interface ActionResult<T = unknown> {
-  success: boolean;
-  data?: T;
-  error?: string;
-  /** Machine-readable failure reason, for callers that show a translated message */
-  code?: string;
-}
-
-// ---------------------------------------------------------------------------
-// Helper: get-or-create UserProgress
-// ---------------------------------------------------------------------------
-
-export async function getOrCreateUserProgress(userId: string) {
-  return prisma.userProgress.upsert({
-    where: { userId },
-    update: {},
-    create: { userId },
-  });
-}
 
 // ---------------------------------------------------------------------------
 // Helper: resolve a solver problem id
@@ -56,8 +34,6 @@ async function findStoredProblem(idOrSlug: string) {
     include: {
       // Grading uses every test case, hidden ones included
       testCases: { orderBy: { order: 'asc' } },
-      // Hint costs price the hint penalty
-      hints: { select: { pointCost: true }, orderBy: { order: 'asc' } },
       topics: { include: { topic: { select: { slug: true } } } },
     },
   });
@@ -155,19 +131,23 @@ export async function submitAnswer(
     // Get or create user progress
     const userProgress = await getOrCreateUserProgress(session.user.id);
 
-    // Hint penalty: the costs of the first `hintsUsed` hints, never more hints
-    // than the problem has. The count itself is still client-reported.
-    const hintsUsed = Math.min(data.hintsUsed, problem.hints.length);
-    const hintPenalty = problem.hints
-      .slice(0, hintsUsed)
-      .reduce((sum, hint) => sum + hint.pointCost, 0);
-    const pointsEarned = isCorrect ? Math.max(0, problem.points - hintPenalty) : 0;
-
     // The first-solve check, the attempt and the progress credit run in one
     // transaction behind a row lock on user_progress, so two concurrent
     // correct submissions cannot both (or neither) see "not yet solved".
-    const attempt = await prisma.$transaction(async (tx) => {
+    const { attempt, pointsEarned } = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM user_progress WHERE id = ${userProgress.id} FOR UPDATE`;
+
+      // Hint penalty: the summed cost of the hints this user has revealed for
+      // the problem, read from the reveals requestHint stores, never from a
+      // client-reported count.
+      const reveals = await tx.hintReveal.findMany({
+        where: { userProgressId: userProgress.id, problemId: problem.id },
+        select: { hint: { select: { pointCost: true } } },
+      });
+      const hintsUsed = reveals.length;
+      const hintPenalty = reveals.reduce((sum, reveal) => sum + reveal.hint.pointCost, 0);
+      const pointsEarned = isCorrect ? Math.max(0, problem.points - hintPenalty) : 0;
+
       const previousSuccess = isCorrect
         ? await tx.attempt.findFirst({
             where: { userProgressId: userProgress.id, problemId: problem.id, correct: true },
@@ -225,7 +205,7 @@ export async function submitAnswer(
         }
       }
 
-      return created;
+      return { attempt: created, pointsEarned };
     });
 
     // Update problem popularity
@@ -269,6 +249,8 @@ export interface RequestHintResult {
 /**
  * Reveals one hint to a signed-in user. The problem id resolves like
  * {@link submitAnswer}: database row id or slug first, then the static bank.
+ * A database hint is recorded as a reveal, which prices the hint penalty of
+ * the user's later attempts; bank hints carry no penalty and are not stored.
  */
 export async function requestHint(
   _prevState: ActionResult<RequestHintResult>,
@@ -311,6 +293,14 @@ export async function requestHint(
     if (!hint) {
       return { success: false, error: 'Hint not found' };
     }
+
+    // One reveal row per user and hint; submitAnswer prices the hint penalty from these
+    const userProgress = await getOrCreateUserProgress(session.user.id);
+    await prisma.hintReveal.upsert({
+      where: { userProgressId_hintId: { userProgressId: userProgress.id, hintId: hint.id } },
+      update: {},
+      create: { userProgressId: userProgress.id, problemId: stored.id, hintId: hint.id },
+    });
 
     return {
       success: true,

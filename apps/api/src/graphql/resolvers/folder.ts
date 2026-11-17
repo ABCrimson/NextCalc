@@ -12,6 +12,7 @@ import {
   buildCursorParams,
   type CursorPaginationArgs,
 } from '../../lib/cursor-pagination';
+import { CHILD_LIST_LIMIT } from '../../lib/dataloaders';
 import {
   ForbiddenError,
   isUniqueViolation,
@@ -66,7 +67,7 @@ export const folderResolvers = {
 
       return context.prisma.folder.findMany({
         where: { userId: targetUserId },
-        orderBy: { name: 'asc' },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
       });
     },
 
@@ -97,7 +98,7 @@ export const folderResolvers = {
           take: params.take,
           skip: params.skip,
           ...(params.cursor ? { cursor: params.cursor } : {}),
-          orderBy: { name: 'asc' },
+          orderBy: [{ name: 'asc' }, { id: 'asc' }],
         }),
         context.prisma.folder.count({ where }),
       ]);
@@ -330,24 +331,39 @@ export const folderResolvers = {
     },
 
     /**
-     * Resolve child folders (batched via DataLoader): only children owned by
-     * this folder's owner, and only for a viewer who may see this folder.
+     * Resolve child folders (batched via DataLoader): the first 200 children
+     * owned by this folder's owner (the owner filter runs in SQL), and only
+     * for a viewer who may see this folder.
      */
     children: async (parent: Folder, _args: unknown, context: GraphQLContext) => {
       if (!canViewFolder(context.user, parent)) return [];
-      const children = await context.loaders.childFoldersByParentId.load(parent.id);
-      return children.filter((child) => child.userId === parent.userId);
+      return context.loaders.childFoldersByParentId.load(`${parent.id}:${parent.userId}`);
     },
 
     /**
-     * Resolve worksheets in folder (batched via DataLoader): only worksheets
-     * owned by this folder's owner, and only for a viewer who may see this
-     * folder.
+     * Resolve worksheets in folder: only worksheets owned by this folder's
+     * owner (filtered in SQL), and only for a viewer who may see this folder.
+     * Default arguments (limit 50, offset 0) are batched through the
+     * DataLoader; any other page is a direct query with `limit` clamped to
+     * 1..100.
      */
-    worksheets: async (parent: Folder, _args: unknown, context: GraphQLContext) => {
+    worksheets: async (
+      parent: Folder,
+      args: { limit?: number | null; offset?: number | null } | undefined,
+      context: GraphQLContext,
+    ) => {
       if (!canViewFolder(context.user, parent)) return [];
-      const worksheets = await context.loaders.worksheetsByFolderId.load(parent.id);
-      return worksheets.filter((worksheet) => worksheet.userId === parent.userId);
+      const limit = Math.min(100, Math.max(1, Math.trunc(args?.limit ?? CHILD_LIST_LIMIT)));
+      const offset = Math.max(0, Math.trunc(args?.offset ?? 0));
+      if (limit === CHILD_LIST_LIMIT && offset === 0) {
+        return context.loaders.worksheetsByFolderId.load(`${parent.id}:${parent.userId}`);
+      }
+      return context.prisma.worksheet.findMany({
+        where: { folderId: parent.id, userId: parent.userId, deletedAt: null },
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        take: limit,
+        skip: offset,
+      });
     },
   },
 };

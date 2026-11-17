@@ -1,15 +1,19 @@
 /**
- * Mock MPFR module for tests and development without an Emscripten build.
+ * Mock MPFR module for tests, without an Emscripten build.
  *
  * Decimal fixed-point with 50 fractional digits (BigInt) for parsing, printing,
  * + - * / and integer powers; f64 (`Math.*`) for non-integer powers, the
- * transcendental functions and the constants π and e. It is never substituted
- * for the real module at runtime (`getHighPrecision` throws instead).
+ * transcendental functions and the constants π and e. The module's operations
+ * then round each result to the requested precision in bits and rounding mode,
+ * as MPFR does, and hold it again to 50 fractional digits in the same rounding
+ * direction. It is never substituted for the real module at runtime
+ * (`getHighPrecision` throws instead).
  *
  * @module @nextcalc/math-engine/wasm/mock
  */
 
 import type { MPFRModule } from './loader';
+import { MAX_PRECISION_BITS, NATIVE_ROUNDING, type RoundingMode } from './wrapper';
 
 /** Fractional decimal digits kept by the fixed-point representation. */
 const DECIMAL_PLACES = 50;
@@ -64,6 +68,46 @@ function toScaledBigInt(value: string | number | bigint): bigint {
 
   return sign === '-' ? -magnitude : magnitude;
 }
+
+/**
+ * The integer nearest `num / den` (both non-negative, `den` > 0) in the
+ * direction `rounding` asks for, for a value of sign `negative`.
+ */
+function roundQuotient(
+  num: bigint,
+  den: bigint,
+  rounding: RoundingMode,
+  negative: boolean,
+): bigint {
+  const quotient = num / den;
+  const remainder = num % den;
+  if (remainder === 0n) return quotient;
+  switch (rounding) {
+    case 'zero':
+      return quotient;
+    case 'up':
+      return negative ? quotient : quotient + 1n;
+    case 'down':
+      return negative ? quotient + 1n : quotient;
+    case 'nearest': {
+      const twice = 2n * remainder;
+      if (twice !== den) return twice > den ? quotient + 1n : quotient;
+      return quotient % 2n === 0n ? quotient : quotient + 1n;
+    }
+  }
+}
+
+/** Number of bits in a positive bigint. */
+function bitLength(value: bigint): number {
+  return value.toString(2).length;
+}
+
+/** Rounding modes by native `rnd` code. */
+const ROUNDING_BY_CODE = new Map<number, RoundingMode>(
+  (['nearest', 'zero', 'up', 'down'] as const satisfies readonly RoundingMode[]).map(
+    (mode) => [NATIVE_ROUNDING[mode], mode] as const,
+  ),
+);
 
 /**
  * Helper: Convert scaled BigInt to string
@@ -345,6 +389,40 @@ export class MockHighPrecisionNumber {
     return this.value >= other.value;
   }
 
+  /**
+   * This value rounded to `bits` significant bits in the direction `rounding`
+   * (as MPFR rounds a result), then held to 50 fractional digits in the same
+   * direction. Directed rounding sees the 50-digit value, not the exact one.
+   */
+  roundToPrecision(bits: number, rounding: RoundingMode): MockHighPrecisionNumber {
+    const result = new MockHighPrecisionNumber();
+    if (this.value === 0n) return result;
+
+    const negative = this.value < 0n;
+    const magnitude = negative ? -this.value : this.value;
+    // Find e with 2^(bits-1) <= |value| / 2^e < 2^bits, where |value| = magnitude / SCALE.
+    const quotientAt = (e: number): [bigint, bigint] =>
+      e >= 0 ? [magnitude, SCALE << BigInt(e)] : [magnitude << BigInt(-e), SCALE];
+    const floorAt = (e: number) => {
+      const [num, den] = quotientAt(e);
+      return num / den;
+    };
+    const low = 1n << BigInt(bits - 1);
+    const high = 1n << BigInt(bits);
+    let e = bitLength(magnitude) - bitLength(SCALE) - bits;
+    while (floorAt(e) >= high) e++;
+    while (floorAt(e) < low) e--;
+
+    const [num, den] = quotientAt(e);
+    const significand = roundQuotient(num, den, rounding, negative);
+    const scaled =
+      e >= 0
+        ? (significand * SCALE) << BigInt(e)
+        : roundQuotient(significand * SCALE, 1n << BigInt(-e), rounding, negative);
+    result.value = negative ? -scaled : scaled;
+    return result;
+  }
+
   // ============ Memory Management (no-op for mock) ============
 
   free(): void {
@@ -392,18 +470,37 @@ export class MockWASMManager {
     return str;
   }
 
+  /**
+   * Store `make()` rounded to `prec` bits under rounding code `rnd`, or return
+   * 0 (null) for an out-of-range precision or code, as the native module does.
+   */
+  #compute(prec: number, rnd: number, make: () => MockHighPrecisionNumber): number {
+    const rounding = ROUNDING_BY_CODE.get(rnd);
+    if (
+      rounding === undefined ||
+      !Number.isInteger(prec) ||
+      prec < 1 ||
+      prec > MAX_PRECISION_BITS
+    ) {
+      return 0;
+    }
+    return this.#store(make().roundToPrecision(prec, rounding));
+  }
+
   #unary(op: (num: MockHighPrecisionNumber) => MockHighPrecisionNumber) {
-    return (ctx: number) => this.#store(op(this.#context(ctx)));
+    return (ctx: number, prec: number, rnd: number) =>
+      this.#compute(prec, rnd, () => op(this.#context(ctx)));
   }
 
   #binary(op: (a: MockHighPrecisionNumber, b: MockHighPrecisionNumber) => MockHighPrecisionNumber) {
-    return (a: number, b: number) => this.#store(op(this.#context(a), this.#context(b)));
+    return (a: number, b: number, prec: number, rnd: number) =>
+      this.#compute(prec, rnd, () => op(this.#context(a), this.#context(b)));
   }
 
   /**
-   * Create a mock module. `_mpfr_to_string` prints plain decimal with
+   * Create a mock module. `_nc_mpfr_to_string` prints plain decimal with
    * `n_digits` fractional digits (0 = all significant ones), unlike the native
-   * mantissa-and-exponent form.
+   * significant-digit form.
    */
   createModule(): MockMPFRModule {
     return {
@@ -418,41 +515,55 @@ export class MockWASMManager {
       },
 
       // Context management
-      _mpfr_init_default: () => this.#store(new MockHighPrecisionNumber(0)),
-      _mpfr_free_context: (ctx: number) => {
+      _nc_mpfr_init: (prec: number) =>
+        this.#compute(prec, NATIVE_ROUNDING.nearest, () => new MockHighPrecisionNumber(0)),
+      _nc_mpfr_free_context: (ctx: number) => {
         this.#contexts.delete(ctx);
       },
-      // Precision is fixed at 50 fractional digits.
-      _mpfr_set_default_precision: (_prec: number) => {},
 
       // String conversion (decimal only)
-      _mpfr_from_string: (str: number, _base: number) =>
-        this.#store(new MockHighPrecisionNumber(this.#string(str))),
-      _mpfr_to_string: (ctx: number, base: number, n_digits: number) => {
+      _nc_mpfr_from_string: (str: number, _base: number, prec: number, rnd: number) =>
+        this.#compute(prec, rnd, () => new MockHighPrecisionNumber(this.#string(str))),
+      _nc_mpfr_to_string: (ctx: number, base: number, n_digits: number) => {
         const ptr = this.#nextHandle++;
         this.#heap.set(ptr, this.#context(ctx).toString(base, n_digits));
         return ptr;
       },
+      _nc_mpfr_trunc_to_string: (ctx: number) => {
+        const ptr = this.#nextHandle++;
+        this.#heap.set(ptr, String(this.#context(ctx).toBigInt()));
+        return ptr;
+      },
+
+      // Predicates (the mock holds no NaN)
+      _nc_mpfr_sgn: (ctx: number) => this.#context(ctx).sign(),
+      _nc_mpfr_is_integer: (ctx: number) => (this.#context(ctx).isInteger() ? 1 : 0),
+      _nc_mpfr_is_nan: (ctx: number) => {
+        this.#context(ctx);
+        return 0;
+      },
 
       // Arithmetic operations
-      _mpfr_add: this.#binary((a, b) => a.add(b)),
-      _mpfr_sub: this.#binary((a, b) => a.subtract(b)),
-      _mpfr_mul: this.#binary((a, b) => a.multiply(b)),
-      _mpfr_div: this.#binary((a, b) => a.divide(b)),
-      _mpfr_pow: this.#binary((a, b) => a.pow(b)),
+      _nc_mpfr_add: this.#binary((a, b) => a.add(b)),
+      _nc_mpfr_sub: this.#binary((a, b) => a.subtract(b)),
+      _nc_mpfr_mul: this.#binary((a, b) => a.multiply(b)),
+      _nc_mpfr_div: this.#binary((a, b) => a.divide(b)),
+      _nc_mpfr_pow: this.#binary((a, b) => a.pow(b)),
 
       // Transcendental functions
-      _mpfr_sin: this.#unary((x) => x.sin()),
-      _mpfr_cos: this.#unary((x) => x.cos()),
-      _mpfr_tan: this.#unary((x) => x.tan()),
-      _mpfr_exp: this.#unary((x) => x.exp()),
-      _mpfr_log: this.#unary((x) => x.log()),
-      _mpfr_sqrt: this.#unary((x) => x.sqrt()),
-      _mpfr_abs: this.#unary((x) => x.abs()),
+      _nc_mpfr_sin: this.#unary((x) => x.sin()),
+      _nc_mpfr_cos: this.#unary((x) => x.cos()),
+      _nc_mpfr_tan: this.#unary((x) => x.tan()),
+      _nc_mpfr_exp: this.#unary((x) => x.exp()),
+      _nc_mpfr_log: this.#unary((x) => x.log()),
+      _nc_mpfr_sqrt: this.#unary((x) => x.sqrt()),
+      _nc_mpfr_abs: this.#unary((x) => x.abs()),
 
-      // Constants (f64)
-      _mpfr_const_pi: () => this.#store(new MockHighPrecisionNumber(Math.PI)),
-      _mpfr_const_e: () => this.#store(new MockHighPrecisionNumber(Math.E)),
+      // Constants (f64 values, then rounded like every result)
+      _nc_mpfr_const_pi: (prec: number, rnd: number) =>
+        this.#compute(prec, rnd, () => new MockHighPrecisionNumber(Math.PI)),
+      _nc_mpfr_const_e: (prec: number, rnd: number) =>
+        this.#compute(prec, rnd, () => new MockHighPrecisionNumber(Math.E)),
 
       // Utility methods: the heap holds strings only, so raw memory reads see 0.
       getValue: (_ptr: number, _type: string) => 0,
@@ -468,7 +579,7 @@ export class MockWASMManager {
 }
 
 /**
- * Create a mock WASM module for tests and development
+ * Create a mock WASM module for tests
  */
 export function createMockWASM(): MockMPFRModule {
   console.debug('[Mock WASM] Using JavaScript fallback (limited precision)');

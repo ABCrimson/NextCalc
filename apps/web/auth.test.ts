@@ -2,13 +2,24 @@ import { UserRole } from '@nextcalc/database';
 import type { NextAuthConfig } from 'next-auth';
 import type { JWT } from 'next-auth/jwt';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadSessionUser } from '@/lib/graphql/session-user';
 
 const { findUnique, captured } = vi.hoisted(() => ({
   findUnique: vi.fn(),
   captured: { config: undefined as NextAuthConfig | undefined },
 }));
 
-vi.mock('@/lib/prisma', () => ({ prisma: { user: { findUnique } } }));
+vi.mock('@nextcalc/database', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@nextcalc/database')>()),
+  prisma: { user: { findUnique } },
+}));
+// Wrap the real loader in a spy so a test can prove the jwt callback reads the
+// row through loadSessionUser (the cache()-shared read), not an inline query.
+// vi.fn(impl) keeps calling through after the config's mockReset between tests.
+vi.mock('@/lib/graphql/session-user', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/graphql/session-user')>();
+  return { loadSessionUser: vi.fn(actual.loadSessionUser) };
+});
 vi.mock('@auth/prisma-adapter', () => ({ PrismaAdapter: () => ({}) }));
 vi.mock('next-auth', () => ({
   default: (config: NextAuthConfig) => {
@@ -51,6 +62,32 @@ const attackerToken: JWT = {
 describe('auth jwt callback', () => {
   beforeEach(() => {
     findUnique.mockReset();
+  });
+
+  it('reads the user row through the shared loadSessionUser loader', async () => {
+    findUnique.mockResolvedValue({ ...victimRow, tokenVersion: 0, role: UserRole.USER });
+
+    await runJwt({ token: { ...attackerToken, id: 'u1', version: 0 } });
+
+    expect(vi.mocked(loadSessionUser)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(loadSessionUser)).toHaveBeenCalledWith('u1');
+    // The query is loadSessionUser's ten-field select, not a narrower inline one.
+    expect(findUnique).toHaveBeenCalledTimes(1);
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { id: 'u1' },
+      select: {
+        id: true,
+        email: true,
+        emailVerified: true,
+        name: true,
+        image: true,
+        bio: true,
+        role: true,
+        tokenVersion: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
   });
 
   it('ignores identity and authorization fields in a client session update', async () => {
@@ -109,5 +146,47 @@ describe('auth jwt callback', () => {
     const token = await runJwt({ token: { ...attackerToken, version: 0 } });
 
     expect(token).toBeNull();
+  });
+
+  it('ends the session of a user whose row was deleted', async () => {
+    findUnique.mockResolvedValue(null);
+
+    const token = await runJwt({ token: { ...attackerToken, id: 'u1', version: 0 } });
+
+    expect(findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'u1' } }));
+    expect(token).toBeNull();
+  });
+
+  it('keeps the session of a user whose row matches the token', async () => {
+    findUnique.mockResolvedValue({ ...victimRow, tokenVersion: 0, role: UserRole.USER });
+
+    const token = await runJwt({ token: { ...attackerToken, id: 'u1', version: 0 } });
+
+    expect(token).not.toBeNull();
+    expect(token?.id).toBe('u1');
+    expect(token?.role).toBe(UserRole.USER);
+  });
+
+  it('refuses a sign-in whose user row is missing', async () => {
+    findUnique.mockResolvedValue(null);
+
+    const token = await runJwt({
+      token: {} as JWT,
+      user: { id: 'u1', email: 'u1@example.com', name: 'U1', image: null },
+      trigger: 'signIn',
+    });
+
+    expect(token).toBeNull();
+  });
+
+  it('keeps the token when the database is unreachable', async () => {
+    findUnique.mockRejectedValue(new Error('connection refused'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const token = await runJwt({ token: { ...attackerToken } });
+
+    expect(token?.id).toBe('attacker');
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

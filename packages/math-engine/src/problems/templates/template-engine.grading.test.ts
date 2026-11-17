@@ -1,12 +1,15 @@
 /**
  * Template engine: parameter generation bounds, mistake diagnosis against a
- * real student answer, and the constant-of-integration grading signal.
+ * real student answer, self-consistency of every template's displayed and
+ * graded answers, and the constant-of-integration grading signal.
  */
 
 import { describe, expect, it } from 'vitest';
 import { checkGradedAnswer } from '../../equivalence/equivalence';
 import { derivativePowerRuleTemplate, integralPowerRuleTemplate } from './calculus-templates';
-import { createTemplate, TemplateEngine } from './template-engine';
+import { allTemplates, createDefaultTemplateEngine } from './index';
+import { createSeededRandom } from './seeded-rng';
+import { createTemplate, type GradedAnswer, TemplateEngine } from './template-engine';
 
 function makeTemplate(
   constraint: (value: number, params: Record<string, number>) => boolean,
@@ -80,6 +83,70 @@ describe('TemplateEngine.diagnose', () => {
   it('throws for an unknown template id', () => {
     expect(() => engine.diagnose('missing', 'seed', 'x')).toThrow(/Template missing not found/);
   });
+});
+
+/** A wrong answer built from the key: every kind moves one value or relation. */
+function perturbedAnswers(graded: GradedAnswer): string[] {
+  switch (graded.kind) {
+    case 'solutions':
+      return graded.values.length === 0
+        ? ['0']
+        : [graded.values.map((v, i) => (i === 0 ? v + 1 : v)).join(', ')];
+    case 'number':
+      return [`${graded.value + 1 + Math.abs(graded.value) * 0.1}`];
+    case 'assignments':
+      return [
+        graded.variables
+          .map((name, i) => `${name} = ${(graded.values[i] ?? 0) + (i === 0 ? 1 : 0)}`)
+          .join(', '),
+      ];
+    case 'expression':
+      return [`(${graded.expression}) + 1`];
+    case 'inequality': {
+      const flipped = { '<': '>=', '<=': '>', '>': '<=', '>=': '<' }[graded.op];
+      return [
+        `${graded.variable} ${flipped} ${graded.bound}`,
+        `${graded.variable} ${graded.op} ${graded.bound + 1}`,
+      ];
+    }
+    case 'factorization':
+      return [
+        graded.factors.map(([p, e], i) => `${p}^${i === 0 ? e + 1 : e}`).join(' * '),
+        `${graded.factors.reduce((acc, [p, e]) => acc * p ** e, 1)}`.concat(' * 1'),
+      ];
+    default: {
+      const unhandled: never = graded;
+      throw new TypeError(`no perturbation for ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
+describe('every template grades its own displayed answer (50 seeded seeds)', () => {
+  const engine = createDefaultTemplateEngine();
+  const rng = createSeededRandom('grading-sweep');
+  const seeds = Array.from({ length: 50 }, () => Math.floor(rng() * 2 ** 32).toString(36));
+  const gradable = allTemplates.filter((template) => template.canonical);
+
+  it('covers every built-in template', () => {
+    expect(gradable.map((t) => t.id)).toEqual(allTemplates.map((t) => t.id));
+  });
+
+  it.each(gradable.map((t) => t.id))(
+    '%s: displayed answer passes, perturbed answers fail',
+    (id) => {
+      for (const seed of seeds) {
+        const instance = engine.generate(id, seed);
+        const graded = instance.graded;
+        expect(graded, `${id} @ ${seed}`).toBeDefined();
+        if (!graded) continue;
+        const label = `${id} @ ${seed}: ${instance.solution.answer}`;
+        expect(checkGradedAnswer(instance.solution.answer, graded).correct, label).toBe(true);
+        for (const wrong of perturbedAnswers(graded)) {
+          expect(checkGradedAnswer(wrong, graded).correct, `${label} vs ${wrong}`).toBe(false);
+        }
+      }
+    },
+  );
 });
 
 describe('constant-of-integration grading signal', () => {

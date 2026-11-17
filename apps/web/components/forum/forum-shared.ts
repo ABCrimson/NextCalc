@@ -82,7 +82,7 @@ export interface ForumPostDetail {
   comments: CommentNode[];
 }
 
-/** User profile shape from USER_PROFILE_QUERY */
+/** User profile shape from FORUM_USER_PROFILE_QUERY */
 export interface UserProfileData {
   id: string;
   name: string | null;
@@ -108,37 +108,51 @@ export type SortMode = 'hot' | 'new' | 'top';
 // ============================================================================
 
 export const TAGS = [
-  { name: 'calculus', color: 'from-blue-500/20 to-blue-600/20 text-blue-300 border-blue-500/30' },
+  {
+    name: 'calculus',
+    color: 'from-blue-500/20 to-blue-600/20 text-blue-800 dark:text-blue-300 border-blue-500/30',
+  },
   {
     name: 'linear-algebra',
-    color: 'from-purple-500/20 to-purple-600/20 text-purple-300 border-purple-500/30',
+    color:
+      'from-purple-500/20 to-purple-600/20 text-purple-800 dark:text-purple-300 border-purple-500/30',
   },
   {
     name: 'statistics',
-    color: 'from-emerald-500/20 to-emerald-600/20 text-emerald-300 border-emerald-500/30',
+    color:
+      'from-emerald-500/20 to-emerald-600/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/30',
   },
   {
     name: 'differential-eq',
-    color: 'from-orange-500/20 to-orange-600/20 text-orange-300 border-orange-500/30',
+    color:
+      'from-orange-500/20 to-orange-600/20 text-orange-800 dark:text-orange-300 border-orange-500/30',
   },
   {
     name: 'number-theory',
-    color: 'from-rose-500/20 to-rose-600/20 text-rose-300 border-rose-500/30',
+    color: 'from-rose-500/20 to-rose-600/20 text-rose-800 dark:text-rose-300 border-rose-500/30',
   },
   {
     name: 'complex-analysis',
-    color: 'from-cyan-500/20 to-cyan-600/20 text-cyan-300 border-cyan-500/30',
+    color: 'from-cyan-500/20 to-cyan-600/20 text-cyan-800 dark:text-cyan-300 border-cyan-500/30',
   },
   {
     name: 'help',
-    color: 'from-yellow-500/20 to-yellow-600/20 text-yellow-300 border-yellow-500/30',
+    color:
+      'from-yellow-500/20 to-yellow-600/20 text-yellow-800 dark:text-yellow-300 border-yellow-500/30',
   },
   {
     name: 'discussion',
-    color: 'from-indigo-500/20 to-indigo-600/20 text-indigo-300 border-indigo-500/30',
+    color:
+      'from-indigo-500/20 to-indigo-600/20 text-indigo-800 dark:text-indigo-300 border-indigo-500/30',
   },
-  { name: 'showcase', color: 'from-pink-500/20 to-pink-600/20 text-pink-300 border-pink-500/30' },
-  { name: 'bug-report', color: 'from-red-500/20 to-red-600/20 text-red-300 border-red-500/30' },
+  {
+    name: 'showcase',
+    color: 'from-pink-500/20 to-pink-600/20 text-pink-800 dark:text-pink-300 border-pink-500/30',
+  },
+  {
+    name: 'bug-report',
+    color: 'from-red-500/20 to-red-600/20 text-red-800 dark:text-red-300 border-red-500/30',
+  },
 ] as const;
 
 export function getTagStyle(tagName: string): string {

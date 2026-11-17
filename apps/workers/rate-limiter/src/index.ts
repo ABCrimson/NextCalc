@@ -32,7 +32,6 @@ import { cors } from 'hono/cors';
 import { defineMiddleware } from 'hono/factory';
 import { logger } from 'hono/logger';
 import { z } from 'zod';
-import type { RateLimiterDurableObject } from './durable-objects/rate-limiter-do.js';
 import { ipRateLimitMiddleware } from './middleware/ratelimit.js';
 import { getRecommendedTier, RATE_LIMIT_CONFIGS } from './utils/sliding-window.js';
 
@@ -45,20 +44,14 @@ export { RateLimiterDurableObject } from './durable-objects/rate-limiter-do.js';
 // Environment bindings
 // ---------------------------------------------------------------------------
 
-type Bindings = {
-  /** DO namespace — one instance per identifier, holds the rate-limit state. */
-  RATE_LIMITER: DurableObjectNamespace<RateLimiterDurableObject>;
-  /**
-   * KV namespace — used exclusively as an identifier index for /admin/keys.
-   * The rate-limit counter is never stored here; the DO owns all counters.
-   */
-  RATE_LIMITS: KVNamespace;
-  ALLOWED_ORIGINS: string;
-  /** Admin credential for /admin/* (wrangler secret). Unset disables the admin routes. */
-  ADMIN_KEY?: string;
-  /** Service credential for /check and /status (wrangler secret). Unset disables them. */
-  SERVICE_KEY?: string;
-};
+/**
+ * Worker bindings come from the generated `Env` in worker-configuration.d.ts
+ * (`pnpm cf-typegen`): the RATE_LIMITER Durable Object namespace, the
+ * RATE_LIMITS KV identifier index (never the counters), ALLOWED_ORIGINS and the
+ * two required secrets. A secret is empty only in local dev without .dev.vars,
+ * so the credential checks below still fail closed.
+ */
+type Bindings = Env;
 
 // ---------------------------------------------------------------------------
 // Timing-safe string comparison
@@ -155,7 +148,7 @@ const serviceAuth = requireSecret({
 // DO helper — obtain a stub for the given identifier
 // ---------------------------------------------------------------------------
 
-function getDoStub(env: Bindings, identifier: string): DurableObjectStub<RateLimiterDurableObject> {
+function getDoStub(env: Bindings, identifier: string) {
   return env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName(identifier));
 }
 
@@ -179,15 +172,32 @@ async function recordIdentifierInIndex(kv: KVNamespace, identifier: string): Pro
 
 const app = new Hono<{ Bindings: Bindings }>();
 
-// CORS
-app.use('/*', async (c, next) => {
-  const allowedOrigins = c.env.ALLOWED_ORIGINS?.split(',') ?? [];
+// CORS: built once. The origin list is parsed once per distinct
+// ALLOWED_ORIGINS string. Bearer and X-Admin-Key headers need no credentials
+// mode, so Access-Control-Allow-Credentials is never sent.
+const originSets = new Map<string, ReadonlySet<string>>();
 
-  const corsMiddleware = cors({
-    origin: (requestOrigin: string) =>
-      allowedOrigins.includes(requestOrigin) ? requestOrigin : null,
+function allowedOrigins(raw: string | undefined): ReadonlySet<string> {
+  const key = raw ?? '';
+  let set = originSets.get(key);
+  if (set === undefined) {
+    set = new Set(
+      key
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter((origin) => origin !== ''),
+    );
+    originSets.set(key, set);
+  }
+  return set;
+}
+
+app.use(
+  '/*',
+  cors({
+    origin: (origin, c) => (allowedOrigins(c.env.ALLOWED_ORIGINS).has(origin) ? origin : null),
     allowMethods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
-    allowHeaders: ['Content-Type', 'Authorization'],
+    allowHeaders: ['Content-Type', 'Authorization', 'X-Admin-Key'],
     exposeHeaders: [
       'X-RateLimit-Limit',
       'X-RateLimit-Remaining',
@@ -196,11 +206,8 @@ app.use('/*', async (c, next) => {
       'Retry-After',
     ],
     maxAge: 86400,
-    credentials: true,
-  });
-
-  return corsMiddleware(c, next);
-});
+  }),
+);
 
 app.use('*', logger());
 
@@ -255,7 +262,6 @@ app.get('/', (c) => {
       health: 'GET /health - Health check',
     },
     tiers: RATE_LIMIT_CONFIGS,
-    documentation: 'https://docs.nextcalc.pro/api/rate-limiter',
   });
 });
 

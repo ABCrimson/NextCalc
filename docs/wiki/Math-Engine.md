@@ -146,7 +146,7 @@ Use builder functions: `createConstantNode()`, `createSymbolNode()`, `createOper
 
 ## BigInt Safety
 
-Since v1.1.0, `modPow` and `lucasLehmer` expose `number` signatures (`modPow(base, exp, m): number`, `lucasLehmer(p): boolean`) while computing internally with BigInt to prevent integer overflow. Within RSA key generation (`algorithms/crypto/rsa.ts`), a private `randomBigIntBelow()` helper replaces unsafe `Number(bigint)` conversions, ensuring correct uniform sampling for arbitrarily large key candidates. It is an internal helper scoped to RSA, not a cross-cutting public export.
+Since v1.1.0, `modPow` and `lucasLehmer` expose `number` signatures (`modPow(base, exp, m): number`, `lucasLehmer(p): boolean`) while computing internally with BigInt to prevent integer overflow. `randomBigIntBelow(max)` lives in `packages/math-engine/src/algorithms/crypto/bigint.ts`: it samples uniformly from `[0, max)` without unsafe `Number(bigint)` conversions, is shared by `rsa.ts` and the zero-knowledge-proof module (`zero-knowledge-proofs.ts`), and throws `RangeError` for `max <= 0n`. For bigint operands, `modPowBig(base, exponent, modulus)` in `number-theory/modular.ts` computes modular powers (a negative exponent uses the modular inverse).
 
 ## Performance
 

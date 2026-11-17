@@ -31,10 +31,15 @@ import {
   type InitialConditionType,
 } from '@/lib/simulation/initial-conditions';
 import {
+  handlePdeSolveRequest,
+  type PdeSolveRequest,
+  type PdeSolveResponse,
+} from './pde-solver.worker';
+import {
+  frameToRows,
   HEAT_FRAME_DT,
+  type PdeFrames,
   planHeatStep,
-  solveHeatPDE2D,
-  solveWavePDE2D,
   waveCfl,
   waveTimeStep,
 } from './pde-solvers';
@@ -56,7 +61,8 @@ export default function PDESolverPage() {
   const [timeSteps, setTimeSteps] = useState(200);
   const [currentStep, setCurrentStep] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [simulationData, setSimulationData] = useState<number[][][]>([]);
+  const [simulation, setSimulation] = useState<PdeFrames | null>(null);
+  const frameCount = simulation?.frames.length ?? 0;
   const [diffusionCoeff, setDiffusionCoeff] = useState(0.1);
   const [waveSpeed, setWaveSpeed] = useState(1.0);
   const [smoothRendering, setSmoothRendering] = useState(true);
@@ -74,54 +80,6 @@ export default function PDESolverPage() {
   const animationFrameRef = useRef<number | null>(null);
 
   /**
-   * Solve PDE with performance tracking
-   */
-  const solvePDE = useCallback(
-    (initialCondition: number[][]) => {
-      setIsComputing(true);
-      const startTime = performance.now();
-
-      try {
-        let results: number[][][] = [];
-
-        if (equationType === 'heat') {
-          results = solveHeatPDE2D(
-            initialCondition,
-            GRID_DX,
-            HEAT_FRAME_DT,
-            diffusionCoeff,
-            timeSteps,
-          );
-        } else {
-          const dt = waveTimeStep(GRID_DX, waveSpeed);
-          const initialVelocity = Array(gridSize)
-            .fill(0)
-            .map(() => Array(gridSize).fill(0));
-          results = solveWavePDE2D(
-            initialCondition,
-            initialVelocity,
-            GRID_DX,
-            dt,
-            waveSpeed,
-            timeSteps,
-          );
-        }
-
-        setSimulationData(results);
-        setCurrentStep(0);
-
-        const endTime = performance.now();
-        setComputeTime(endTime - startTime);
-      } catch (error) {
-        console.error('PDE solver error:', error);
-      } finally {
-        setIsComputing(false);
-      }
-    },
-    [equationType, gridSize, timeSteps, diffusionCoeff, waveSpeed],
-  );
-
-  /**
    * Toggle animation playback
    */
   const toggleAnimation = useCallback(() => {
@@ -137,27 +95,82 @@ export default function PDESolverPage() {
   }, []);
 
   /**
-   * Run simulation on mount and whenever any solver parameter or
-   * initial-condition selection changes.  This replaces a previous
-   * effect that hard-coded 'center' and only depended on equationType,
-   * which left the heatmap blank when other parameters changed.
+   * Solve on mount and whenever a solver parameter or the initial condition
+   * changes. The solve runs in a module worker; a newer run or unmounting
+   * terminates the worker of the previous one. Without Worker support the
+   * solver runs on the main thread.
    */
   useEffect(() => {
-    solvePDE(generateInitialCondition(initialCondition, gridSize));
-  }, [solvePDE, initialCondition, gridSize]);
+    const initial = generateInitialCondition(initialCondition, gridSize);
+    const request: PdeSolveRequest =
+      equationType === 'heat'
+        ? {
+            kind: 'heat',
+            params: {
+              initial,
+              dx: GRID_DX,
+              dt: HEAT_FRAME_DT,
+              alpha: diffusionCoeff,
+              numSteps: timeSteps,
+            },
+          }
+        : {
+            kind: 'wave',
+            params: {
+              initial,
+              dx: GRID_DX,
+              dt: waveTimeStep(GRID_DX, waveSpeed),
+              c: waveSpeed,
+              numSteps: timeSteps,
+            },
+          };
+    const startTime = performance.now();
+
+    const finish = (response: PdeSolveResponse) => {
+      if (response.ok) {
+        setSimulation(response.result);
+        setCurrentStep(0);
+        setComputeTime(performance.now() - startTime);
+      } else {
+        console.error('PDE solver error:', response.error);
+      }
+      setIsComputing(false);
+    };
+
+    if (typeof Worker === 'undefined') {
+      finish(handlePdeSolveRequest(request));
+      return undefined;
+    }
+
+    setIsComputing(true);
+    const worker = new Worker(new URL('./pde-solver.worker.ts', import.meta.url), {
+      type: 'module',
+    });
+    worker.onmessage = (event: MessageEvent<PdeSolveResponse>) => {
+      worker.terminate();
+      finish(event.data);
+    };
+    worker.onerror = (event) => {
+      worker.terminate();
+      finish({ ok: false, error: event.message });
+    };
+    worker.postMessage(request);
+
+    return () => worker.terminate();
+  }, [equationType, initialCondition, gridSize, timeSteps, diffusionCoeff, waveSpeed]);
 
   /**
    * High-performance animation loop
    */
   useEffect(() => {
-    if (isPlaying && simulationData.length > 0) {
+    if (isPlaying && frameCount > 0) {
       let lastUpdateTime = performance.now();
       const targetFrameTime = 1000 / (30 * playbackSpeed); // Adjust based on playback speed
 
       const animate = (currentTime: number) => {
         if (currentTime - lastUpdateTime >= targetFrameTime) {
           setCurrentStep((prev) => {
-            if (prev >= simulationData.length - 1) {
+            if (prev >= frameCount - 1) {
               setIsPlaying(false);
               return prev;
             }
@@ -180,45 +193,37 @@ export default function PDESolverPage() {
       };
     }
     return undefined;
-  }, [isPlaying, simulationData, playbackSpeed]);
+  }, [isPlaying, frameCount, playbackSpeed]);
 
   /**
-   * Get current grid for rendering
+   * The displayed frame expanded into rows for the heatmap; an all-zero grid
+   * before the first solve finishes.
    */
-  const getCurrentGrid = useCallback((): number[][] => {
-    if (simulationData.length === 0) {
-      return Array(gridSize)
-        .fill(0)
-        .map(() => Array(gridSize).fill(0));
+  const currentGrid = useMemo((): number[][] => {
+    const frame = simulation?.frames[currentStep] ?? simulation?.frames[0];
+    if (!simulation || !frame) {
+      return Array.from({ length: gridSize }, () => new Array<number>(gridSize).fill(0));
     }
-    return (
-      simulationData[currentStep] ??
-      simulationData[0] ??
-      Array(gridSize)
-        .fill(0)
-        .map(() => Array(gridSize).fill(0))
-    );
-  }, [simulationData, currentStep, gridSize]);
+    return frameToRows(frame, simulation.width, simulation.height);
+  }, [simulation, currentStep, gridSize]);
 
   /**
    * Calculate the global value range across ALL simulation frames.
    *
-   * Memoised on simulationData identity so we don't iterate every cell
+   * Memoised on the simulation's identity so we don't iterate every cell
    * on every render. A fixed global range keeps the color scale consistent
    * and makes amplitude changes (especially wave decay/propagation) obvious.
    */
   const valueRange = useMemo((): { min: number; max: number } => {
-    if (simulationData.length === 0) return { min: 0, max: 100 };
+    if (!simulation || simulation.frames.length === 0) return { min: 0, max: 100 };
 
     let globalMin = Number.POSITIVE_INFINITY;
     let globalMax = Number.NEGATIVE_INFINITY;
 
-    for (const frame of simulationData) {
-      for (const row of frame) {
-        for (const value of row) {
-          if (value < globalMin) globalMin = value;
-          if (value > globalMax) globalMax = value;
-        }
+    for (const frame of simulation.frames) {
+      for (const value of frame) {
+        if (value < globalMin) globalMin = value;
+        if (value > globalMax) globalMax = value;
       }
     }
 
@@ -232,10 +237,10 @@ export default function PDESolverPage() {
     }
 
     return { min: globalMin, max: globalMax };
-  }, [simulationData]);
+  }, [simulation]);
 
   return (
-    <main className="min-h-screen py-12 px-4 bg-linear-to-br/oklab from-background via-background/95 to-background">
+    <div className="min-h-screen py-12 px-4 bg-linear-to-br/oklab from-background via-background/95 to-background">
       <div className="container mx-auto max-w-7xl">
         {/* Header */}
         <header className="mb-8">
@@ -259,10 +264,10 @@ export default function PDESolverPage() {
               {t('rendering60fps')}
             </Badge>
             <Badge variant="outline" className="backdrop-blur-sm bg-muted/50 border-border">
-              {gridSize}×{gridSize} Grid
+              {t('grid', { size: gridSize })}
             </Badge>
             <Badge variant="outline" className="backdrop-blur-sm bg-muted/50 border-border">
-              {timeSteps} Time Steps
+              {t('timeStepsCount', { count: timeSteps })}
             </Badge>
             {computeTime > 0 && (
               <Badge
@@ -314,7 +319,7 @@ export default function PDESolverPage() {
                 {/* Grid Size */}
                 <div className="space-y-2">
                   <Label htmlFor="grid-size" className="text-sm font-medium">
-                    Grid Resolution: {gridSize}×{gridSize}
+                    {t('gridResolution', { size: gridSize })}
                   </Label>
                   <Slider
                     id="grid-size"
@@ -331,7 +336,7 @@ export default function PDESolverPage() {
                 {/* Time Steps */}
                 <div className="space-y-2">
                   <Label htmlFor="time-steps" className="text-sm font-medium">
-                    Time Steps: {timeSteps}
+                    {t('timeStepsLabel', { count: timeSteps })}
                   </Label>
                   <Slider
                     id="time-steps"
@@ -348,7 +353,7 @@ export default function PDESolverPage() {
                 {equationType === 'heat' ? (
                   <div className="space-y-2">
                     <Label htmlFor="diffusion" className="text-sm font-medium">
-                      Diffusion Coefficient α: {diffusionCoeff.toFixed(2)}
+                      {t('diffusionCoeffLabel', { value: diffusionCoeff.toFixed(2) })}
                     </Label>
                     <Slider
                       id="diffusion"
@@ -367,7 +372,7 @@ export default function PDESolverPage() {
                 ) : (
                   <div className="space-y-2">
                     <Label htmlFor="wave-speed" className="text-sm font-medium">
-                      Wave Speed c: {waveSpeed.toFixed(2)}
+                      {t('waveSpeedLabel', { value: waveSpeed.toFixed(2) })}
                     </Label>
                     <Slider
                       id="wave-speed"
@@ -388,7 +393,7 @@ export default function PDESolverPage() {
                 {/* Playback Speed */}
                 <div className="space-y-2">
                   <Label htmlFor="playback-speed" className="text-sm font-medium">
-                    Playback Speed: {playbackSpeed.toFixed(1)}×
+                    {t('playbackSpeed', { value: playbackSpeed.toFixed(1) })}
                   </Label>
                   <Slider
                     id="playback-speed"
@@ -505,7 +510,7 @@ export default function PDESolverPage() {
                     {t('solutionHeatmap')}
                   </CardTitle>
                   <CardDescription className="mt-1">
-                    Frame {currentStep + 1} / {simulationData.length || 1}
+                    {t('frame', { current: currentStep + 1, total: frameCount || 1 })}
                   </CardDescription>
                 </div>
               </div>
@@ -522,7 +527,7 @@ export default function PDESolverPage() {
                   </div>
                 ) : (
                   <WebGPUHeatmap
-                    data={getCurrentGrid()}
+                    data={currentGrid}
                     minValue={valueRange.min}
                     maxValue={valueRange.max}
                     colorMode={equationType}
@@ -534,7 +539,7 @@ export default function PDESolverPage() {
               </div>
 
               {/* Animation Controls */}
-              {simulationData.length > 0 && (
+              {frameCount > 0 && (
                 <div className="space-y-4">
                   {/* Play/Pause/Reset */}
                   <div className="flex gap-2">
@@ -568,12 +573,14 @@ export default function PDESolverPage() {
 
                   {/* Time Scrubber */}
                   <div className="space-y-2">
-                    <Label className="text-sm font-medium">Time Step: {currentStep}</Label>
+                    <Label className="text-sm font-medium">
+                      {t('timeStep', { step: currentStep })}
+                    </Label>
                     <Slider
                       value={[currentStep]}
                       onValueChange={([value]) => setCurrentStep(value ?? 0)}
                       min={0}
-                      max={simulationData.length - 1}
+                      max={frameCount - 1}
                       step={1}
                       disabled={isPlaying || isComputing}
                       className="py-2"
@@ -660,6 +667,6 @@ export default function PDESolverPage() {
           </div>
         </section>
       </div>
-    </main>
+    </div>
   );
 }

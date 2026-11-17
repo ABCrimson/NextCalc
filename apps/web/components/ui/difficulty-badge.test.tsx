@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { type DifficultyLevel, DifficultyScale } from './difficulty-badge';
+import { DifficultyBadge, type DifficultyLevel, DifficultyScale } from './difficulty-badge';
 
 const LEVELS: readonly DifficultyLevel[] = ['beginner', 'intermediate', 'advanced', 'master'];
 
@@ -35,4 +35,27 @@ describe('DifficultyScale', () => {
     expect(screen.getAllByRole('img')).toHaveLength(LEVELS.length);
     expect(document.querySelectorAll('[aria-current="true"]')).toHaveLength(1);
   });
+});
+
+describe('DifficultyBadge', () => {
+  it('resolves a numeric rank through lib/difficulty to the expert label key', () => {
+    render(<DifficultyBadge level={4} />);
+    expect(screen.getByText('expert')).toBeInTheDocument();
+  });
+
+  it('rounds and clamps numeric ranks', () => {
+    const { unmount } = render(<DifficultyBadge level={9} />);
+    expect(screen.getByText('master')).toBeInTheDocument();
+    unmount();
+    render(<DifficultyBadge level={0} />);
+    expect(screen.getByText('beginner')).toBeInTheDocument();
+  });
+
+  it.each(['beginner', 'intermediate', 'advanced', 'expert', 'master'] as const)(
+    'renders the %s name unchanged',
+    (level) => {
+      render(<DifficultyBadge level={level} showIcon />);
+      expect(screen.getByText(level)).toBeInTheDocument();
+    },
+  );
 });

@@ -9,9 +9,15 @@
  * it resets only when the seed `config.viewport` changes by value.
  * Polar plots support wheel zoom through rRange scaling.
  * Annotations (text labels and arrows) render as an HTML overlay with a toolbar.
+ * The renderer owns the canvas backing store: the component sizes the CSS box
+ * and passes CSS pixels plus the device pixel ratio to `renderer.resize`.
+ * When a backend spends the canvas (takes its context, then fails), the
+ * fallback backend draws into a sibling canvas the component inserts after
+ * the React-owned one; `canvasRef` always points at the canvas being drawn.
  * @module components/plots/Plot2D
  */
 
+import { polarViewport } from '@nextcalc/plot-engine';
 import { Plot2DController } from '@nextcalc/plot-engine/controls';
 import { createAndInitBest2DRenderer } from '@nextcalc/plot-engine/renderers';
 import type {
@@ -35,8 +41,11 @@ export interface Plot2DProps {
   className?: string;
   enableInteractions?: boolean;
   onViewportChange?: (viewport: { xMin: number; xMax: number; yMin: number; yMax: number }) => void;
-  /** Callback fired when the canvas element is ready. Use this to access the canvas for export. */
-  onCanvasReady?: (canvas: HTMLCanvasElement) => void;
+  /**
+   * Called once the renderer has initialized, with the renderer instance.
+   * PNG export goes through it (`IRenderer.drawFrameInto`), never the canvas.
+   */
+  onRendererReady?: (renderer: IRenderer) => void;
   /** When true, renders the annotation toolbar and overlay. Defaults to false. */
   enableAnnotations?: boolean;
   /**
@@ -58,20 +67,24 @@ export function Plot2D({
   className = '',
   enableInteractions = true,
   onViewportChange,
-  onCanvasReady,
+  onRendererReady,
   enableAnnotations = false,
   fillParent = false,
 }: Plot2DProps) {
   const t = useTranslations('plots');
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  // The React-owned <canvas> element.
+  const elementRef = useRef<HTMLCanvasElement>(null);
+  // The canvas the renderer draws into: the element, or the fallback canvas
+  // inserted after it when a backend spent the element.
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<IRenderer | null>(null);
   const controllerRef = useRef<Plot2DController | null>(null);
 
   // Effect Event: the initialization effect calls the latest callback
   // without needing to re-run when the callback identity changes.
-  const emitCanvasReady = useEffectEvent((canvas: HTMLCanvasElement) => {
-    onCanvasReady?.(canvas);
+  const emitRendererReady = useEffectEvent((renderer: IRenderer) => {
+    onRendererReady?.(renderer);
   });
 
   // Keep a stable ref to onViewportChange so the controller effect does not
@@ -80,8 +93,14 @@ export function Plot2D({
   onViewportChangeRef.current = onViewportChange;
 
   const [isReady, setIsReady] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // `detail` is the thrown Error's message; null when the thrown value was not
+  // an Error, in which case the phase picks a translated fallback.
+  const [error, setError] = useState<{ phase: 'init' | 'render'; detail: string | null } | null>(
+    null,
+  );
   const [canvasSize, setCanvasSize] = useState({ width, height });
+  // The (CSS width, CSS height, dpr) last passed to renderer.resize().
+  const appliedSizeRef = useRef<{ width: number; height: number; dpr: number } | null>(null);
 
   // --- Annotation system state ---
   const annotationIdCounter = useRef(0);
@@ -179,28 +198,58 @@ export function Plot2D({
 
   // Initialize the best available renderer (WebGPU -> WebGL2 -> Canvas2D).
   // createAndInitBest2DRenderer falls through to the next backend when
-  // initialize() itself fails, so the component works on any browser.
+  // initialize() itself fails, so the component works on any browser. A
+  // backend that took the canvas context before failing spends the canvas:
+  // the next backend gets a clone inserted after it, and the spent one is
+  // hidden. React keeps owning its element (it must still be there for React
+  // to remove on unmount), so cleanup removes the clones and unhides it.
   useEffect(() => {
-    const canvas = canvasRef.current;
+    const canvas = elementRef.current;
     if (!canvas) return;
+    canvasRef.current = canvas;
 
     let cancelled = false;
+    const spentCanvases: HTMLCanvasElement[] = [];
+    const fallbackCanvases: HTMLCanvasElement[] = [];
+
+    const createFallbackCanvas = (spent: HTMLCanvasElement): HTMLCanvasElement => {
+      const fresh = spent.cloneNode(false);
+      if (!(fresh instanceof HTMLCanvasElement)) {
+        throw new Error('Plot2D: cloning the spent canvas did not yield a canvas');
+      }
+      spent.after(fresh);
+      spent.hidden = true;
+      spentCanvases.push(spent);
+      fallbackCanvases.push(fresh);
+      return fresh;
+    };
+
+    const restoreElement = () => {
+      for (const fresh of fallbackCanvases) fresh.remove();
+      for (const spent of spentCanvases) spent.hidden = false;
+      fallbackCanvases.length = 0;
+      spentCanvases.length = 0;
+      canvasRef.current = canvas;
+    };
 
     const initRenderer = async () => {
       try {
-        const renderer = await createAndInitBest2DRenderer(canvas);
+        const renderer = await createAndInitBest2DRenderer(canvas, { createFallbackCanvas });
         if (cancelled) {
           renderer.dispose();
+          restoreElement();
           return;
         }
 
         rendererRef.current = renderer;
+        // Sizing, the pointer controller and annotations use the live canvas.
+        canvasRef.current = renderer.canvas;
         setIsReady(true);
         setError(null);
-        emitCanvasReady(canvas);
+        emitRendererReady(renderer);
       } catch (err) {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : 'Failed to initialize renderer');
+        setError({ phase: 'init', detail: err instanceof Error ? err.message : null });
         console.error('Renderer initialization error:', err);
       }
     };
@@ -213,6 +262,8 @@ export function Plot2D({
         rendererRef.current.dispose();
         rendererRef.current = null;
       }
+      appliedSizeRef.current = null;
+      restoreElement();
     };
   }, []);
 
@@ -245,7 +296,7 @@ export function Plot2D({
       try {
         renderNow();
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to render plot');
+        setError({ phase: 'render', detail: err instanceof Error ? err.message : null });
         console.error('Render error:', err);
       }
     });
@@ -292,6 +343,8 @@ export function Plot2D({
 
   const annotationModeRef = useRef(annotationMode);
   annotationModeRef.current = annotationMode;
+  // The overlay's polar frame (assigned below, once per render).
+  const annotationViewportRef = useRef<Viewport>(initialCartesianViewport);
 
   const handleCanvasAnnotationClick = useCallback(
     (e: MouseEvent) => {
@@ -305,7 +358,12 @@ export function Plot2D({
       const rect = canvas.getBoundingClientRect();
       const px = e.clientX - rect.left;
       const py = e.clientY - rect.top;
-      const vp = liveViewportRef.current;
+      // The frame the overlay draws in, so a placed annotation lands under the
+      // cursor: the live viewport, or the polar frame for polar plots.
+      const vp =
+        configRef.current.type === '2d-polar'
+          ? annotationViewportRef.current
+          : liveViewportRef.current;
 
       // Convert pixel -> math-space (Y is inverted).
       const mx = vp.xMin + (px / rect.width) * (vp.xMax - vp.xMin);
@@ -472,27 +530,31 @@ export function Plot2D({
     };
   }, [fillParent]);
 
-  // Resize the backing store when the integer pixel size changes, then render.
-  // Config changes are handled by the effect above, not here.
+  // Size the canvas's CSS box and hand the renderer CSS pixels plus the device
+  // pixel ratio whenever one of them changes, then render; the renderer sets
+  // the backing store. Config changes are handled by the effect above.
   useEffect(() => {
     const canvas = canvasRef.current;
     const renderer = rendererRef.current;
     if (!canvas || !renderer || !isReady) return;
+    if (canvasSize.width <= 0 || canvasSize.height <= 0) return;
 
     const dpr = window.devicePixelRatio || 1;
-    const renderWidth = Math.round(canvasSize.width * dpr);
-    const renderHeight = Math.round(canvasSize.height * dpr);
-    if (renderWidth < 1 || renderHeight < 1) return;
-
-    if (canvas.width !== renderWidth || canvas.height !== renderHeight) {
-      canvas.width = renderWidth;
-      canvas.height = renderHeight;
-      canvas.style.width = `${canvasSize.width}px`;
-      canvas.style.height = `${canvasSize.height}px`;
-
-      renderer.resize(renderWidth, renderHeight);
-      scheduleRender();
+    const last = appliedSizeRef.current;
+    if (
+      last &&
+      last.width === canvasSize.width &&
+      last.height === canvasSize.height &&
+      last.dpr === dpr
+    ) {
+      return;
     }
+    appliedSizeRef.current = { width: canvasSize.width, height: canvasSize.height, dpr };
+
+    canvas.style.width = `${canvasSize.width}px`;
+    canvas.style.height = `${canvasSize.height}px`;
+    renderer.resize(canvasSize.width, canvasSize.height, dpr);
+    scheduleRender();
   }, [canvasSize.width, canvasSize.height, isReady, scheduleRender]);
 
   // Derive the canvas cursor style based on annotation mode.
@@ -503,17 +565,27 @@ export function Plot2D({
         ? 'cell'
         : undefined;
 
+  // React styles only its own element; a fallback canvas takes the cursor here.
+  useEffect(() => {
+    const live = canvasRef.current;
+    if (!isReady || !live || live === elementRef.current) return;
+    live.style.cursor = canvasCursor ?? '';
+  }, [isReady, canvasCursor]);
+
   // The annotation overlay needs the live Cartesian/Parametric viewport.
-  // For polar plots annotations use a synthetic ±rMax viewport so the math
-  // coordinates still map sensibly onto screen pixels.
+  // For polar plots annotations use the frame the renderers draw: the ±rMax
+  // square around the centre, widened along the longer canvas side.
+  const polarCenter = config.type === '2d-polar' ? config.center : undefined;
   const annotationViewport: Viewport = isViewportConfig
     ? liveViewport
-    : {
-        xMin: -liveRRange.max,
-        xMax: liveRRange.max,
-        yMin: -liveRRange.max,
-        yMax: liveRRange.max,
-      };
+    : polarViewport(
+        polarCenter?.x ?? 0,
+        polarCenter?.y ?? 0,
+        liveRRange.max,
+        canvasSize.width,
+        canvasSize.height,
+      );
+  annotationViewportRef.current = annotationViewport;
 
   return (
     <div
@@ -546,7 +618,7 @@ export function Plot2D({
       )}
 
       <canvas
-        ref={canvasRef}
+        ref={elementRef}
         className="absolute inset-0 size-full border border-border rounded-lg shadow-[0_0_20px_oklch(0.7148_0.1257_215.22_/_0.15)]"
         style={{
           width: '100%',
@@ -556,7 +628,7 @@ export function Plot2D({
         aria-label={
           (config.type === '2d-cartesian' || config.type === '2d-relation') && config.title
             ? config.title
-            : '2D mathematical plot'
+            : t('plot2d.canvasLabel')
         }
         role="img"
       />
@@ -586,8 +658,6 @@ export function Plot2D({
           width={canvasSize.width}
           height={canvasSize.height}
           showDegrees={false}
-          radialSteps={4}
-          angularSteps={12}
         />
       )}
 
@@ -609,8 +679,11 @@ export function Plot2D({
       {error && (
         <div className="absolute inset-0 flex items-center justify-center bg-red-950/90 rounded-lg border border-red-800">
           <div className="text-center p-4">
-            <p className="text-red-300 font-semibold">Rendering Error</p>
-            <p className="text-sm text-red-400 mt-2">{error}</p>
+            <p className="text-red-300 font-semibold">{t('plot2d.errorTitle')}</p>
+            <p className="text-sm text-red-400 mt-2">
+              {error.detail ??
+                (error.phase === 'init' ? t('plot2d.initFailed') : t('plot2d.renderFailed'))}
+            </p>
           </div>
         </div>
       )}
@@ -619,7 +692,7 @@ export function Plot2D({
         <div className="absolute inset-0 flex items-center justify-center bg-background/90 rounded-lg border border-border">
           <div className="text-center">
             <div className="animate-spin rounded-full size-8 border-b-2 border-cyan-400 mx-auto" />
-            <p className="text-sm text-foreground/80 mt-2">Initializing renderer...</p>
+            <p className="text-sm text-foreground/80 mt-2">{t('plot2d.initializing')}</p>
           </div>
         </div>
       )}

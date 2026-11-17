@@ -6,7 +6,13 @@ import { cookies, headers } from 'next/headers';
 import { getLocale } from 'next-intl/server';
 import type { ReactNode } from 'react';
 import { STACK_VERSIONS } from '@/lib/stack-versions';
-import { THEME_COLOR, themeColorSyncScript } from '@/lib/theme';
+import {
+  THEME_COLOR,
+  THEME_COOKIE,
+  themeColorSyncScript,
+  themeInitScript,
+} from '@/lib/theme-constants';
+import { APP_URL } from './[locale]/seo';
 import './globals.css';
 
 const inter = Inter({
@@ -29,7 +35,7 @@ const NEXT_LABEL = `Next.js ${STACK_VERSIONS.next}`;
 
 // Enhanced Metadata API with comprehensive SEO + PWA
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env['NEXT_PUBLIC_APP_URL'] || 'http://localhost:3005'),
+  metadataBase: new URL(APP_URL),
   title: {
     template: '%s | NextCalc Pro',
     default: 'NextCalc Pro - Modern Scientific Calculator',
@@ -88,7 +94,6 @@ export const metadata: Metadata = {
     ],
     apple: '/apple-touch-icon.png',
   },
-  manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
@@ -99,11 +104,11 @@ export const metadata: Metadata = {
 
 /**
  * Viewport configuration. `themeColor` follows the in-app theme from the `theme`
- * cookie; first-time visitors without a cookie get the OS-scheme pair until the
+ * cookie; a `system` preference (no cookie) gets the OS-scheme pair until the
  * inline script below resolves the theme and keeps the tags in step afterwards.
  */
 export async function generateViewport(): Promise<Viewport> {
-  const cookieTheme = (await cookies()).get('theme')?.value;
+  const cookieTheme = (await cookies()).get(THEME_COOKIE)?.value;
   return {
     width: 'device-width',
     initialScale: 1,
@@ -125,9 +130,11 @@ export async function generateViewport(): Promise<Viewport> {
  * All providers (Apollo, next-intl, etc.) and the Navigation component
  * live in the [locale] layout so they have access to the current locale.
  *
- * Reads the `theme` cookie server-side to set the initial data-theme attribute
- * on <html>, preventing a flash of wrong theme on first load. The inline script
- * still runs as a fallback for first-time visitors who don't have a cookie yet.
+ * Reads the `theme` cookie server-side to set the initial `data-theme` and
+ * `color-scheme` on <html>, preventing a flash of the wrong theme. A `system`
+ * preference (the cookie is absent or `system`) is resolved by the inline
+ * theme-init script from `prefers-color-scheme` before first paint. The web
+ * app manifest link comes from `app/manifest.ts`.
  */
 export default async function RootLayout({
   children,
@@ -135,8 +142,8 @@ export default async function RootLayout({
   children: ReactNode;
 }>) {
   const cookieStore = await cookies();
-  const themeCookie = cookieStore.get('theme')?.value;
-  // Only use known valid values; fall back to inline script detection otherwise
+  const themeCookie = cookieStore.get(THEME_COOKIE)?.value;
+  // 'system' and unknown values leave the theme to the inline script.
   const serverTheme = themeCookie === 'light' || themeCookie === 'dark' ? themeCookie : undefined;
   // Active locale → <html lang>. next-intl resolves it from the request;
   // required for screen readers, hyphenation, translation tooling, and SEO.
@@ -148,19 +155,17 @@ export default async function RootLayout({
     <html
       lang={locale}
       suppressHydrationWarning
-      {...(serverTheme ? { 'data-theme': serverTheme } : {})}
+      {...(serverTheme ? { 'data-theme': serverTheme, style: { colorScheme: serverTheme } } : {})}
     >
       <head>
-        {/* Theme initialization — inline script as fallback for first-time visitors
-            without a theme cookie. Also syncs localStorage → cookie for persistence.
+        {/* Theme initialization: paints the cookie's theme, or the OS scheme for a
+            `system` preference, before first render (see themeInitScript).
             suppressHydrationWarning avoids browser-extension-induced mismatch. */}
         <script
           nonce={nonce}
           suppressHydrationWarning
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: static hardcoded theme-init IIFE; no user input involved
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',t);document.cookie='theme='+t+';path=/;max-age=31536000;SameSite=Lax'}catch(e){}})()`,
-          }}
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: static theme-init IIFE built from constants; no user input involved
+          dangerouslySetInnerHTML={{ __html: themeInitScript() }}
         />
         <script
           nonce={nonce}

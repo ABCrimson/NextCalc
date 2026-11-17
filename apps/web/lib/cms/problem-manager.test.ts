@@ -21,7 +21,7 @@ const { prismaMock, row } = vi.hoisted(() => ({
   row: {} as Row,
 }));
 
-vi.mock('../prisma', () => ({ prisma: prismaMock }));
+vi.mock('@nextcalc/database', () => ({ prisma: prismaMock }));
 
 import { ProblemManager } from './problem-manager';
 

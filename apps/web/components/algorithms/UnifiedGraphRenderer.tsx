@@ -3,15 +3,22 @@
 /**
  * Unified Graph Renderer (Canvas 2D)
  *
- * The main canvas draws edges (with arrows, weights and flow dots), nodes,
- * labels and distances; an overlay canvas draws edge-flow particles and node
- * ripples. Optional force-directed physics runs on the CPU.
+ * The main canvas draws edges (with arrows and weights), nodes, labels and
+ * distances; an overlay canvas draws edge-flow particles and node ripples.
+ * Optional force-directed physics runs on the CPU.
+ *
+ * Positions, velocities and drag pins live in a renderer-owned simulation map
+ * keyed by node id. Each new `nodes` prop is merged into it by id: known nodes
+ * keep their simulated state while their prop coordinates stay the same and
+ * take the visual fields from the prop; a changed prop position re-places the
+ * node; new nodes start at their prop position or at a seed derived from their
+ * id. The renderer never writes to its props.
  *
  * Frames are drawn on demand: a frame is requested when anything drawn changes
  * (props, pan, zoom, hover, drag), and the loop keeps running only while
- * something moves (physics settling, flow dots on active edges, particles,
- * ripples). Nothing is drawn while the page is hidden or the graph is scrolled
- * out of view, and reduced motion turns off flow dots, particles and ripples.
+ * something moves (physics settling, particles, ripples). Nothing is drawn
+ * while the page is hidden or the graph is scrolled out of view, and reduced
+ * motion turns off particles and ripples.
  */
 
 import { Hand, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
@@ -138,7 +145,6 @@ export interface GraphEdge {
   weight?: number;
   directed?: boolean;
   state?: 'unvisited' | 'current' | 'visited' | 'path';
-  flow?: number;
 }
 
 export interface GraphConfig {
@@ -231,70 +237,159 @@ const COLORS = {
 /** Below this speed (px per frame) on every node the layout counts as settled. */
 const PHYSICS_REST_SPEED = 0.05;
 
+/** Distance kept between nodes and the canvas edge by physics and seed positions. */
+const LAYOUT_MARGIN = 50;
+
+/**
+ * A node as the renderer simulates it: the prop's visual fields plus a
+ * renderer-owned position, velocity and drag pin (`fx`/`fy`, null when free).
+ */
+interface SimNode extends Omit<GraphNode, 'x' | 'y' | 'vx' | 'vy' | 'fx' | 'fy'> {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  fx: number | null;
+  fy: number | null;
+  /** The prop's x when this node was last reconciled (undefined when the prop gave none). */
+  propX: number | undefined;
+  /** The prop's y when this node was last reconciled (undefined when the prop gave none). */
+  propY: number | undefined;
+}
+
+/** FNV-1a 32-bit hash of a string. */
+function hashString(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+/** A stable start position for a node the parent placed nowhere, inside the layout margin. */
+function seedPosition(id: NodeId, width: number, height: number): { x: number; y: number } {
+  const hx = hashString(id);
+  const hy = hashString(`${id}\u0000y`);
+  const spanX = Math.max(0, width - 2 * LAYOUT_MARGIN);
+  const spanY = Math.max(0, height - 2 * LAYOUT_MARGIN);
+  return {
+    x: LAYOUT_MARGIN + (hx / 0xffffffff) * spanX,
+    y: LAYOUT_MARGIN + (hy / 0xffffffff) * spanY,
+  };
+}
+
+/**
+ * Merges the `nodes` prop into the simulation map by id. A known id whose prop
+ * coordinates are the same as last time keeps its simulated position, velocity
+ * and pin and takes every other field from the prop. A new id, or a known id
+ * whose prop position changed, is (re-)placed at the prop position or a seed.
+ * Ids missing from the prop are dropped.
+ */
+function reconcileSimNodes(
+  sim: Map<NodeId, SimNode>,
+  nodes: readonly GraphNode[],
+  width: number,
+  height: number,
+): void {
+  const present = new Set<NodeId>();
+  for (const node of nodes) {
+    present.add(node.id);
+    const { x, y, vx, vy, fx, fy, ...visual } = node;
+    const previous = sim.get(node.id);
+    if (previous && previous.propX === x && previous.propY === y) {
+      sim.set(node.id, {
+        ...visual,
+        x: previous.x,
+        y: previous.y,
+        vx: previous.vx,
+        vy: previous.vy,
+        fx: previous.fx,
+        fy: previous.fy,
+        propX: x,
+        propY: y,
+      });
+      continue;
+    }
+    const seed =
+      x === undefined || y === undefined ? seedPosition(node.id, width, height) : undefined;
+    sim.set(node.id, {
+      ...visual,
+      x: x ?? seed?.x ?? 0,
+      y: y ?? seed?.y ?? 0,
+      vx: vx ?? 0,
+      vy: vy ?? 0,
+      fx: fx ?? null,
+      fy: fy ?? null,
+      propX: x,
+      propY: y,
+    });
+  }
+  for (const id of sim.keys()) {
+    if (!present.has(id)) sim.delete(id);
+  }
+}
+
 /** Advances the force layout one step and returns the fastest node's speed. */
 function applyForces(
-  nodes: GraphNode[],
-  edges: GraphEdge[],
+  sim: Map<NodeId, SimNode>,
+  edges: readonly GraphEdge[],
   config: Required<GraphConfig>,
 ): number {
   const { forceStrength, width, height } = config;
   const alpha = 0.3;
+  const nodes = Array.from(sim.values());
 
-  for (let i = 0; i < nodes.length; i++) {
-    for (let j = i + 1; j < nodes.length; j++) {
-      const dx = (nodes[j]!.x ?? 0) - (nodes[i]!.x ?? 0);
-      const dy = (nodes[j]!.y ?? 0) - (nodes[i]!.y ?? 0);
+  for (const [i, a] of nodes.entries()) {
+    for (const b of nodes.slice(i + 1)) {
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
       const distance = Math.sqrt(dx * dx + dy * dy) || 1;
       const force = (forceStrength * 100) / (distance * distance);
       const fx = (dx / distance) * force;
       const fy = (dy / distance) * force;
-      nodes[i]!.vx = (nodes[i]!.vx ?? 0) - fx * alpha;
-      nodes[i]!.vy = (nodes[i]!.vy ?? 0) - fy * alpha;
-      nodes[j]!.vx = (nodes[j]!.vx ?? 0) + fx * alpha;
-      nodes[j]!.vy = (nodes[j]!.vy ?? 0) + fy * alpha;
+      a.vx -= fx * alpha;
+      a.vy -= fy * alpha;
+      b.vx += fx * alpha;
+      b.vy += fy * alpha;
     }
   }
 
-  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
   for (const edge of edges) {
-    const source = nodeMap.get(edge.source);
-    const target = nodeMap.get(edge.target);
+    const source = sim.get(edge.source);
+    const target = sim.get(edge.target);
     if (!source || !target) continue;
-    const dx = (target.x ?? 0) - (source.x ?? 0);
-    const dy = (target.y ?? 0) - (source.y ?? 0);
+    const dx = target.x - source.x;
+    const dy = target.y - source.y;
     const distance = Math.sqrt(dx * dx + dy * dy) || 1;
     const targetDistance = 100;
     const force = (distance - targetDistance) * 0.1 * forceStrength;
     const fx = (dx / distance) * force;
     const fy = (dy / distance) * force;
-    source.vx = (source.vx ?? 0) + fx * alpha;
-    source.vy = (source.vy ?? 0) + fy * alpha;
-    target.vx = (target.vx ?? 0) - fx * alpha;
-    target.vy = (target.vy ?? 0) - fy * alpha;
+    source.vx += fx * alpha;
+    source.vy += fy * alpha;
+    target.vx -= fx * alpha;
+    target.vy -= fy * alpha;
   }
 
   const centerX = width / 2;
   const centerY = height / 2;
   for (const node of nodes) {
-    const dx = centerX - (node.x ?? 0);
-    const dy = centerY - (node.y ?? 0);
-    node.vx = (node.vx ?? 0) + dx * 0.01 * alpha;
-    node.vy = (node.vy ?? 0) + dy * 0.01 * alpha;
+    node.vx += (centerX - node.x) * 0.01 * alpha;
+    node.vy += (centerY - node.y) * 0.01 * alpha;
   }
 
   let maxSpeed = 0;
   for (const node of nodes) {
-    if (node.fx !== undefined && node.fy !== undefined) {
+    if (node.fx !== null && node.fy !== null) {
       node.x = node.fx;
       node.y = node.fy;
     } else {
-      node.x = (node.x ?? 0) + (node.vx ?? 0);
-      node.y = (node.y ?? 0) + (node.vy ?? 0);
-      node.x = Math.max(50, Math.min(width - 50, node.x));
-      node.y = Math.max(50, Math.min(height - 50, node.y));
+      node.x = Math.max(LAYOUT_MARGIN, Math.min(width - LAYOUT_MARGIN, node.x + node.vx));
+      node.y = Math.max(LAYOUT_MARGIN, Math.min(height - LAYOUT_MARGIN, node.y + node.vy));
     }
-    node.vx = (node.vx ?? 0) * 0.9;
-    node.vy = (node.vy ?? 0) * 0.9;
+    node.vx *= 0.9;
+    node.vy *= 0.9;
     maxSpeed = Math.max(maxSpeed, Math.hypot(node.vx, node.vy));
   }
   return maxSpeed;
@@ -359,14 +454,13 @@ export function UnifiedGraphRenderer({
     [config, dimensions],
   );
 
-  const initializedNodes = useMemo(() => {
-    return nodes.map((node) => ({
-      ...node,
-      x: node.x ?? Math.random() * fullConfig.width,
-      y: node.y ?? Math.random() * fullConfig.height,
-      vx: node.vx ?? 0,
-      vy: node.vy ?? 0,
-    }));
+  /** Renderer-owned simulation state; drawing, physics and hit testing read only this. */
+  const simRef = useRef(new Map<NodeId, SimNode>());
+
+  // Merge each new `nodes` prop into the simulation. Declared before the redraw effect so the
+  // frame it requests sees the merged map.
+  useEffect(() => {
+    reconcileSimNodes(simRef.current, nodes, fullConfig.width, fullConfig.height);
   }, [nodes, fullConfig.width, fullConfig.height]);
 
   // -------------------------------------------------------------------------
@@ -387,16 +481,14 @@ export function UnifiedGraphRenderer({
     ctx.translate(pan.x, pan.y);
     ctx.scale(zoom, zoom);
 
-    const nodeMap = new Map(initializedNodes.map((n) => [n.id, n]));
+    const sim = simRef.current;
 
     for (const edge of edges) {
-      const source = nodeMap.get(edge.source);
-      const target = nodeMap.get(edge.target);
+      const source = sim.get(edge.source);
+      const target = sim.get(edge.target);
       if (!source || !target) continue;
-      const sx = source.x ?? 0;
-      const sy = source.y ?? 0;
-      const tx = target.x ?? 0;
-      const ty = target.y ?? 0;
+      const { x: sx, y: sy } = source;
+      const { x: tx, y: ty } = target;
       const state = edge.state ?? 'unvisited';
       ctx.strokeStyle = COLORS.edge[state];
       ctx.lineWidth = state === 'current' || state === 'path' ? 3 : 2;
@@ -458,23 +550,10 @@ export function UnifiedGraphRenderer({
         ctx.textBaseline = 'middle';
         ctx.fillText(text, midX, midY);
       }
-
-      if ((state === 'current' || state === 'path') && edge.flow !== undefined) {
-        const flowX = sx + (tx - sx) * (edge.flow % 1);
-        const flowY = sy + (ty - sy) * (edge.flow % 1);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-        ctx.shadowBlur = 8;
-        ctx.shadowColor = ctx.fillStyle;
-        ctx.beginPath();
-        ctx.arc(flowX, flowY, 4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.shadowBlur = 0;
-      }
     }
 
-    for (const node of initializedNodes) {
-      const x = node.x ?? 0;
-      const y = node.y ?? 0;
+    for (const node of sim.values()) {
+      const { x, y } = node;
       const state = node.state ?? 'unvisited';
       const colors = COLORS.node[state];
       const isHovered = hoveredNode === node.id;
@@ -512,7 +591,7 @@ export function UnifiedGraphRenderer({
       }
     }
     ctx.restore();
-  }, [initializedNodes, edges, fullConfig, zoom, pan, hoveredNode]);
+  }, [edges, fullConfig, zoom, pan, hoveredNode]);
 
   // -------------------------------------------------------------------------
   // Particle system: sync state from edge/node states each frame
@@ -579,7 +658,8 @@ export function UnifiedGraphRenderer({
       state.particles = state.particles.filter((p) => activeEdgeIndices.has(p.edgeIndex));
 
       // Detect newly activated nodes → spawn ripples
-      for (const node of initializedNodes) {
+      const sim = simRef.current;
+      for (const node of sim.values()) {
         const nodeState = node.state ?? 'unvisited';
         const prevState = prevNodeStatesRef.current.get(node.id);
         if (nodeState !== 'unvisited' && nodeState !== prevState) {
@@ -588,8 +668,8 @@ export function UnifiedGraphRenderer({
           if (existingRipple !== -1) state.ripples.splice(existingRipple, 1);
           state.ripples.push({
             nodeId: node.id,
-            x: node.x ?? 0,
-            y: node.y ?? 0,
+            x: node.x,
+            y: node.y,
             radius: fullConfig.nodeRadius,
             maxRadius: fullConfig.nodeRadius * 3.5,
             opacity: 0.75,
@@ -608,12 +688,11 @@ export function UnifiedGraphRenderer({
       });
 
       // Advance particle positions and trails
-      const nodeMap = new Map(initializedNodes.map((n) => [n.id, n]));
       for (const particle of state.particles) {
         const edge = edges[particle.edgeIndex];
         if (!edge) continue;
-        const from = nodeMap.get(edge.source);
-        const to = nodeMap.get(edge.target);
+        const from = sim.get(edge.source);
+        const to = sim.get(edge.target);
         if (!from || !to) continue;
 
         particle.t += particle.speed * dt * particle.direction;
@@ -636,7 +715,7 @@ export function UnifiedGraphRenderer({
         }
       }
     },
-    [particlesEnabled, edges, initializedNodes, fullConfig.nodeRadius],
+    [particlesEnabled, edges, fullConfig.nodeRadius],
   );
 
   // -------------------------------------------------------------------------
@@ -659,7 +738,7 @@ export function UnifiedGraphRenderer({
     if (!particlesEnabled) return;
 
     const state = particleStateRef.current;
-    const nodeMap = new Map(initializedNodes.map((n) => [n.id, n]));
+    const sim = simRef.current;
 
     // Apply the same pan/zoom transform as the main canvas
     ctx.save();
@@ -682,14 +761,12 @@ export function UnifiedGraphRenderer({
     for (const particle of state.particles) {
       const edge = edges[particle.edgeIndex];
       if (!edge) continue;
-      const from = nodeMap.get(edge.source);
-      const to = nodeMap.get(edge.target);
+      const from = sim.get(edge.source);
+      const to = sim.get(edge.target);
       if (!from || !to) continue;
 
-      const sx = from.x ?? 0;
-      const sy = from.y ?? 0;
-      const tx = to.x ?? 0;
-      const ty = to.y ?? 0;
+      const { x: sx, y: sy } = from;
+      const { x: tx, y: ty } = to;
       const { cx, cy } = rendererEdgeControl(sx, sy, tx, ty);
 
       // Draw trail
@@ -718,7 +795,7 @@ export function UnifiedGraphRenderer({
     }
 
     ctx.restore();
-  }, [particlesEnabled, edges, initializedNodes, pan, zoom]);
+  }, [particlesEnabled, edges, pan, zoom]);
 
   // -------------------------------------------------------------------------
   // On-demand frame loop
@@ -726,30 +803,17 @@ export function UnifiedGraphRenderer({
 
   /** Draws one frame; returns true while something is still moving. */
   const drawFrame = useEffectEvent((deltaTime: number): boolean => {
-    let physicsLive = false;
-    if (fullConfig.enablePhysics) {
-      if (draggedNode) {
-        physicsLive = true;
-      } else {
-        physicsLive = applyForces(initializedNodes, edges, fullConfig) > PHYSICS_REST_SPEED;
-      }
-    }
+    // A dragged node moves with the pointer, so the loop runs for the whole drag.
+    const dragLive = draggedNode !== null;
+    const physicsLive =
+      fullConfig.enablePhysics &&
+      !dragLive &&
+      applyForces(simRef.current, edges, fullConfig) > PHYSICS_REST_SPEED;
     render2D();
-
-    let flowLive = false;
-    if (!prefersReducedMotion) {
-      for (const edge of edges) {
-        if (edge.state === 'current' || edge.state === 'path') {
-          edge.flow = ((edge.flow ?? 0) + deltaTime * 0.001) % 1;
-          flowLive = true;
-        }
-      }
-    }
-
     updateParticles(deltaTime);
     renderParticles();
     const { particles, ripples } = particleStateRef.current;
-    return physicsLive || flowLive || particles.length > 0 || ripples.length > 0;
+    return dragLive || physicsLive || particles.length > 0 || ripples.length > 0;
   });
 
   const isDrawable = () => inViewRef.current && document.visibilityState !== 'hidden';
@@ -782,7 +846,7 @@ export function UnifiedGraphRenderer({
   useEffect(() => {
     requestDraw();
   }, [
-    initializedNodes,
+    nodes,
     edges,
     fullConfig,
     pan,
@@ -872,15 +936,13 @@ export function UnifiedGraphRenderer({
   );
 
   const findNodeAtPosition = useCallback(
-    (x: number, y: number): GraphNode | null => {
-      for (const node of initializedNodes) {
-        const dx = (node.x ?? 0) - x;
-        const dy = (node.y ?? 0) - y;
-        if (Math.sqrt(dx * dx + dy * dy) <= fullConfig.nodeRadius) return node;
+    (x: number, y: number): SimNode | null => {
+      for (const node of simRef.current.values()) {
+        if (Math.hypot(node.x - x, node.y - y) <= fullConfig.nodeRadius) return node;
       }
       return null;
     },
-    [initializedNodes, fullConfig.nodeRadius],
+    [fullConfig.nodeRadius],
   );
 
   const handlePointerDown = useCallback(
@@ -893,8 +955,8 @@ export function UnifiedGraphRenderer({
         nodeDragMovedRef.current = false;
         nodePressRef.current = { x: e.clientX, y: e.clientY };
         setDraggedNode(node.id);
-        node.fx = node.x!;
-        node.fy = node.y!;
+        node.fx = node.x;
+        node.fy = node.y;
         onInteraction?.({ type: 'node-drag-start', nodeId: node.id, position: pos });
       } else {
         setIsDragging(true);
@@ -912,10 +974,13 @@ export function UnifiedGraphRenderer({
         if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 3) {
           nodeDragMovedRef.current = true;
         }
-        const node = initializedNodes.find((n) => n.id === draggedNode);
+        const node = simRef.current.get(draggedNode);
         if (node) {
+          // Pin for the physics step and move now, so the node follows with physics off too.
           node.fx = pos.x;
           node.fy = pos.y;
+          node.x = pos.x;
+          node.y = pos.y;
         }
         onInteraction?.({ type: 'node-drag', nodeId: draggedNode, position: pos });
       } else if (isDragging) {
@@ -925,15 +990,7 @@ export function UnifiedGraphRenderer({
         setHoveredNode(node?.id ?? null);
       }
     },
-    [
-      getPointerPos,
-      draggedNode,
-      isDragging,
-      dragStart,
-      initializedNodes,
-      findNodeAtPosition,
-      onInteraction,
-    ],
+    [getPointerPos, draggedNode, isDragging, dragStart, findNodeAtPosition, onInteraction],
   );
 
   const handlePointerUp = useCallback(
@@ -943,10 +1000,13 @@ export function UnifiedGraphRenderer({
       }
       const pos = getPointerPos(e);
       if (draggedNode) {
-        const node = initializedNodes.find((n) => n.id === draggedNode);
+        const node = simRef.current.get(draggedNode);
         if (node) {
-          delete node.fx;
-          delete node.fy;
+          // Release the pin; the node stays where it was dropped.
+          node.fx = null;
+          node.fy = null;
+          node.vx = 0;
+          node.vy = 0;
         }
         onInteraction?.({ type: 'node-drag-end', nodeId: draggedNode, position: pos });
         if (!nodeDragMovedRef.current && e.type !== 'pointercancel') {
@@ -966,15 +1026,7 @@ export function UnifiedGraphRenderer({
       }
       setIsDragging(false);
     },
-    [
-      getPointerPos,
-      draggedNode,
-      isDragging,
-      initializedNodes,
-      findNodeAtPosition,
-      onNodeClick,
-      onInteraction,
-    ],
+    [getPointerPos, draggedNode, isDragging, findNodeAtPosition, onNodeClick, onInteraction],
   );
 
   // React registers `wheel` as a passive listener, which ignores preventDefault and lets the

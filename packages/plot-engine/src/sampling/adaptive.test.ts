@@ -399,5 +399,83 @@ describe('Adaptive Sampling', () => {
       );
       expect(result.points.length).toBeGreaterThan(21);
     });
+
+    it('breaks the curve at a pole and keeps every finite run increasing in t', () => {
+      // x = t, y = 1/t on [-1, 1]: the grid hits t = 0, where y is infinite
+      const result = adaptiveSampleParametric2D(
+        (t) => t,
+        (t) => 1 / t,
+        -1,
+        1,
+        { ...defaultSamplingConfig, initialSamples: 4 },
+      );
+      const points = result.points;
+      const breaks = points.filter(isSampleBreak);
+      expect(breaks.length).toBeGreaterThanOrEqual(1);
+      expect(breaks.some((p) => Math.abs(p.t) < 1e-9)).toBe(true);
+
+      for (let i = 1; i < points.length; i++) {
+        expect(points[i]!.t).toBeGreaterThan(points[i - 1]!.t);
+      }
+      // No drawable segment bridges the pole: each run stays on one side of t = 0
+      const runs = splitSampleSegments(points);
+      expect(runs).toHaveLength(2);
+      for (const run of runs) {
+        const signs = new Set(run.map((p) => Math.sign(p.x)));
+        expect(signs.size).toBe(1);
+      }
+    });
+
+    it('evaluates refinement points at t strictly between their neighbours after a throwing sample', () => {
+      const tMax = 2 * Math.PI;
+      const initialSamples = 8;
+      const dt = tMax / initialSamples;
+      const xFn = (t: number): number => {
+        if (t === dt) throw new Error('undefined at the second sample');
+        return Math.cos(t);
+      };
+      const yFn = (t: number): number => Math.sin(t);
+      const result = adaptiveSampleParametric2D(xFn, yFn, 0, tMax, {
+        ...defaultSamplingConfig,
+        initialSamples,
+      });
+      const points = result.points;
+
+      expect(points.some((p) => p.t === dt && isSampleBreak(p))).toBe(true);
+      const grid = new Set(Array.from({ length: initialSamples + 1 }, (_, i) => i * dt));
+      const refinements = points.filter((p) => !grid.has(p.t));
+      expect(refinements.length).toBeGreaterThan(0);
+
+      for (let i = 1; i < points.length - 1; i++) {
+        const p = points[i]!;
+        expect(p.t).toBeGreaterThan(points[i - 1]!.t);
+        expect(p.t).toBeLessThan(points[i + 1]!.t);
+        // Every drawable point lies on the curve at its own t
+        if (!isSampleBreak(p)) {
+          expect(p.x).toBeCloseTo(Math.cos(p.t), 12);
+          expect(p.y).toBeCloseTo(Math.sin(p.t), 12);
+        }
+      }
+    });
+
+    it('judges curvature in pixels when given a view', () => {
+      // A flat ellipse in data units that fills the plot on screen
+      const xFn = (t: number): number => Math.cos(t);
+      const yFn = (t: number): number => 0.001 * Math.sin(t);
+      const config = { ...defaultSamplingConfig, initialSamples: 16 };
+      const view = { xMin: -1.5, xMax: 1.5, yMin: -0.002, yMax: 0.002, width: 400, height: 400 };
+
+      const dataUnits = adaptiveSampleParametric2D(xFn, yFn, 0, 2 * Math.PI, config);
+      const pixels = adaptiveSampleParametric2D(xFn, yFn, 0, 2 * Math.PI, config, view);
+      expect(pixels.points.length).toBeGreaterThan(dataUnits.points.length);
+    });
+
+    it('does not subdivide chords shorter than half a pixel', () => {
+      // The whole circle spans 0.1 px on screen: no refinement at all
+      const config = { ...defaultSamplingConfig, initialSamples: 16 };
+      const view = { xMin: -2000, xMax: 2000, yMin: -2000, yMax: 2000, width: 400, height: 400 };
+      const result = adaptiveSampleParametric2D(Math.cos, Math.sin, 0, 2 * Math.PI, config, view);
+      expect(result.points).toHaveLength(17);
+    });
   });
 });

@@ -8,18 +8,31 @@ import { describe, expect, it, vi } from 'vitest';
 import type { GraphEdge, GraphNode } from './UnifiedGraphRenderer';
 
 /** Props of the most recent renderer render. */
-const rendererProps: { current: { nodes: GraphNode[]; edges: GraphEdge[] } | null } = {
+const rendererProps: {
+  current: {
+    nodes: GraphNode[];
+    edges: GraphEdge[];
+    ariaLabel?: string;
+    ariaDescribedBy?: string;
+  } | null;
+} = {
   current: null,
 };
 
 vi.mock('./UnifiedGraphRenderer', () => ({
-  UnifiedGraphRenderer: (props: { nodes: GraphNode[]; edges: GraphEdge[] }) => {
+  UnifiedGraphRenderer: (props: {
+    nodes: GraphNode[];
+    edges: GraphEdge[];
+    ariaLabel?: string;
+    ariaDescribedBy?: string;
+  }) => {
     rendererProps.current = props;
     return null;
   },
 }));
 
-const { DijkstraVisualizer, PRESET_GRAPHS, runDijkstra } = await import('./DijkstraVisualizer');
+const { DijkstraVisualizer } = await import('./DijkstraVisualizer');
+const { DIJKSTRA_PRESETS, runDijkstra } = await import('./graph-algorithms');
 
 /** Independent reference: Bellman-Ford shortest distance on an undirected graph. */
 function bellmanFord(nodes: GraphNode[], edges: GraphEdge[], start: string, end: string): number {
@@ -54,7 +67,7 @@ describe('Dijkstra presets', () => {
   it('finds the shortest path from each preset start to its end', () => {
     // Hand-checked optima: A-C-D-E = 5, NYC-PHI-DC-ATL-LA = 30, 0..9 = 12.
     const expected = [5, 30, 12];
-    PRESET_GRAPHS.forEach((preset, i) => {
+    DIJKSTRA_PRESETS.forEach((preset, i) => {
       const steps = runDijkstra(preset.nodes, preset.edges, preset.start, preset.end);
       const final = steps.at(-1)!;
       expect(final.finished).toBe(true);
@@ -72,7 +85,12 @@ describe('DijkstraVisualizer', () => {
   it('runs the City Network preset from NYC to LA', () => {
     render(<DijkstraVisualizer />);
 
-    fireEvent.mouseDown(screen.getByRole('tab', { name: '2' }), { button: 0 });
+    fireEvent.mouseDown(
+      screen.getByRole('tab', { name: 'dijkstra.viz.presets.cityNetwork.name' }),
+      {
+        button: 0,
+      },
+    );
 
     const nodes = rendererProps.current!.nodes;
     expect(nodes.find((n) => n.id === 'NYC')?.state).toBe('start');
@@ -81,6 +99,33 @@ describe('DijkstraVisualizer', () => {
     const stepForward = screen.getByRole('button', { name: 'controls.stepForward' });
     for (let i = 0; i < 100; i++) fireEvent.click(stepForward);
 
-    expect(screen.getByText('Shortest path found! Distance: 30.0')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('dijkstra.viz.pathFound:{"distance":30}');
+    expect(screen.getAllByText('dijkstra.viz.pathFound:{"distance":30}')).toHaveLength(2);
+  });
+
+  it('names its sliders and every preset tab', () => {
+    render(<DijkstraVisualizer />);
+
+    expect(screen.getByRole('slider', { name: 'player.speed' })).toBeTruthy();
+    expect(screen.getByRole('slider', { name: 'player.progress' })).toBeTruthy();
+    expect(screen.getByRole('tablist', { name: 'player.graphPreset' })).toBeTruthy();
+    for (const tab of screen.getAllByRole('tab')) {
+      expect(tab.getAttribute('aria-label')).toMatch(/^dijkstra\.viz\.presets\.\w+\.name$/);
+    }
+  });
+
+  it('announces the step in a polite status region after Step forward', () => {
+    render(<DijkstraVisualizer />);
+    const status = screen.getByRole('status');
+    expect(status.getAttribute('aria-live')).toBe('polite');
+    const before = status.textContent;
+
+    fireEvent.click(screen.getByRole('button', { name: 'controls.stepForward' }));
+
+    expect(status.textContent).not.toBe(before);
+    expect(rendererProps.current?.ariaLabel).toBe('dijkstra.viz.canvasLabel');
+    expect(document.getElementById(rendererProps.current?.ariaDescribedBy ?? '')?.textContent).toBe(
+      'dijkstra.viz.instructions',
+    );
   });
 });

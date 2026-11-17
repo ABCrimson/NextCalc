@@ -283,3 +283,150 @@ describe('UnifiedGraphRenderer interaction and accessibility', () => {
     expect(onNodeClick).not.toHaveBeenCalled();
   });
 });
+
+describe('UnifiedGraphRenderer simulation state', () => {
+  function stubPointer(canvas: HTMLCanvasElement) {
+    canvas.setPointerCapture = () => undefined;
+    canvas.hasPointerCapture = () => true;
+    canvas.releasePointerCapture = () => undefined;
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0 }) as DOMRect;
+  }
+
+  it('keeps a dragged position when the parent passes a new nodes array', () => {
+    const onNodeClick = vi.fn();
+    const { container, rerender } = render(
+      <UnifiedGraphRenderer
+        nodes={NODES}
+        edges={IDLE_EDGES}
+        config={{ enablePhysics: false }}
+        onNodeClick={onNodeClick}
+      />,
+    );
+    const canvas = container.querySelector('canvas') as HTMLCanvasElement;
+    stubPointer(canvas);
+    fireEvent.pointerDown(canvas, { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(canvas, { clientX: 200, clientY: 200, pointerId: 1 });
+    fireEvent.pointerUp(canvas, { clientX: 200, clientY: 200, pointerId: 1 });
+    expect(onNodeClick).not.toHaveBeenCalled();
+
+    // Every visualizer step hands the renderer a fresh array of fresh objects.
+    rerender(
+      <UnifiedGraphRenderer
+        nodes={NODES.map((n) => (n.id === 'A' ? { ...n, state: 'current' as const } : { ...n }))}
+        edges={IDLE_EDGES}
+        config={{ enablePhysics: false }}
+        onNodeClick={onNodeClick}
+      />,
+    );
+    act(() => {
+      flushFrames(5);
+    });
+
+    fireEvent.pointerDown(canvas, { clientX: 200, clientY: 200, pointerId: 2 });
+    fireEvent.pointerUp(canvas, { clientX: 200, clientY: 200, pointerId: 2 });
+    expect(onNodeClick).toHaveBeenCalledTimes(1);
+    expect(onNodeClick).toHaveBeenCalledWith('A');
+  });
+
+  it('re-places a known node when the parent moves its prop position', () => {
+    const onNodeClick = vi.fn();
+    const { container, rerender } = render(
+      <UnifiedGraphRenderer
+        nodes={NODES}
+        edges={IDLE_EDGES}
+        config={{ enablePhysics: false }}
+        onNodeClick={onNodeClick}
+      />,
+    );
+    const canvas = container.querySelector('canvas') as HTMLCanvasElement;
+    stubPointer(canvas);
+
+    // A preset switch: same ids, new layout.
+    rerender(
+      <UnifiedGraphRenderer
+        nodes={[
+          { id: 'A', label: 'A', x: 500, y: 400 },
+          { id: 'B', label: 'B', x: 300, y: 100 },
+        ]}
+        edges={IDLE_EDGES}
+        config={{ enablePhysics: false }}
+        onNodeClick={onNodeClick}
+      />,
+    );
+    act(() => {
+      flushFrames(5);
+    });
+
+    fireEvent.pointerDown(canvas, { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerUp(canvas, { clientX: 100, clientY: 100, pointerId: 1 });
+    expect(onNodeClick).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(canvas, { clientX: 500, clientY: 400, pointerId: 2 });
+    fireEvent.pointerUp(canvas, { clientX: 500, clientY: 400, pointerId: 2 });
+    expect(onNodeClick).toHaveBeenCalledTimes(1);
+    expect(onNodeClick).toHaveBeenCalledWith('A');
+  });
+
+  it('never writes to the node and edge props while physics and flow run', () => {
+    const nodes = Object.freeze(NODES.map((n) => Object.freeze({ ...n })));
+    const edges = Object.freeze(ACTIVE_EDGES.map((e) => Object.freeze({ ...e })));
+    const errors: unknown[] = [];
+    const { container } = render(
+      <UnifiedGraphRenderer
+        nodes={nodes as GraphNode[]}
+        edges={edges as GraphEdge[]}
+        config={{ enablePhysics: true }}
+      />,
+    );
+    const canvas = container.querySelector('canvas') as HTMLCanvasElement;
+    stubPointer(canvas);
+    act(() => {
+      try {
+        flushFrames(10);
+        fireEvent.pointerDown(canvas, { clientX: 100, clientY: 100, pointerId: 1 });
+        fireEvent.pointerMove(canvas, { clientX: 150, clientY: 150, pointerId: 1 });
+        flushFrames(3);
+        fireEvent.pointerUp(canvas, { clientX: 150, clientY: 150, pointerId: 1 });
+        flushFrames(10);
+      } catch (error) {
+        errors.push(error);
+      }
+    });
+    expect(errors).toEqual([]);
+    expect(nodes[0]).toEqual(NODES[0]);
+    expect(edges[0]).toEqual(ACTIVE_EDGES[0]);
+  });
+
+  it('places a node without coordinates at the same spot on every render', () => {
+    function labelPosition(): [number, number] {
+      const fillText = vi.fn();
+      const ctx = makeContextStub();
+      Object.defineProperty(ctx, 'fillText', { value: fillText });
+      getContextSpy.mockImplementation((kind: string) => (kind === '2d' ? ctx : null));
+      const view = render(
+        <UnifiedGraphRenderer
+          nodes={[{ id: 'unplaced', label: 'U' }]}
+          edges={[]}
+          config={{ enablePhysics: false, width: 800, height: 600 }}
+          showParticles={false}
+        />,
+      );
+      act(() => {
+        flushFrames(5);
+      });
+      view.unmount();
+      const call = fillText.mock.calls.find(([text]) => text === 'U');
+      return [call?.[1] as number, call?.[2] as number];
+    }
+
+    const first = labelPosition();
+    const second = labelPosition();
+    expect(Number.isFinite(first[0]) && Number.isFinite(first[1])).toBe(true);
+    expect(second).toEqual(first);
+    // The seed keeps the node inside the canvas margin.
+    expect(first[0]).toBeGreaterThanOrEqual(50);
+    expect(first[0]).toBeLessThanOrEqual(750);
+    expect(first[1]).toBeGreaterThanOrEqual(50);
+    expect(first[1]).toBeLessThanOrEqual(550);
+  });
+});

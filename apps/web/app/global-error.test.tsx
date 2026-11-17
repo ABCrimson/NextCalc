@@ -34,6 +34,32 @@ describe('RootGlobalError', () => {
     );
   });
 
+  it('renders German copy and html lang when the path starts with /de', () => {
+    window.history.pushState({}, '', '/de/plot');
+    try {
+      render(<RootGlobalError error={new Error('x')} retry={vi.fn()} />);
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+        'Kritischer Anwendungsfehler',
+      );
+      expect(document.documentElement.lang).toBe('de');
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
+  it('falls back to English for an unknown path segment', () => {
+    window.history.pushState({}, '', '/xx/plot');
+    try {
+      render(<RootGlobalError error={new Error('x')} retry={vi.fn()} />);
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+        'Critical Application Error',
+      );
+      expect(document.documentElement.lang).toBe('en');
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
   it('styles through CSS, not JS style mutation or hex colours', () => {
     const html = renderToStaticMarkup(<RootGlobalError error={new Error('x')} retry={vi.fn()} />);
     expect(html).toContain('light-dark(');

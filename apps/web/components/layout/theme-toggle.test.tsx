@@ -6,12 +6,13 @@ vi.mock('next-intl', () => ({
     values ? `${key}:${Object.values(values).join(',')}` : key,
 }));
 
+import { getThemePreference, setTheme } from '@/lib/theme';
 import { ThemeToggle } from './theme-toggle';
 
 describe('ThemeToggle', () => {
   beforeEach(() => {
-    localStorage.clear();
-    localStorage.setItem('theme', 'dark');
+    // No `theme` cookie: the preference is `system`, painted dark here.
+    setTheme('system');
     document.documentElement.setAttribute('data-theme', 'dark');
   });
 
@@ -32,20 +33,36 @@ describe('ThemeToggle', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
   });
 
-  it('renders immediately (no mount gate) with a translated, enabled button that follows data-theme', async () => {
+  it('renders immediately (no mount gate) with a translated, enabled button that follows the theme store', async () => {
+    setTheme('dark');
     render(<ThemeToggle />);
     const button = screen.getByRole('button');
     expect(button).not.toBeDisabled();
-    expect(button).toHaveAttribute('aria-label', 'switchTo:light');
+    expect(button).toHaveAttribute('aria-label', 'switchTo:system');
+    // Another control (the settings page) writes the shared store.
     await act(async () => {
-      document.documentElement.setAttribute('data-theme', 'light');
+      setTheme('light');
     });
     expect(screen.getByRole('button')).toHaveAttribute('aria-label', 'switchTo:dark');
   });
 
-  it('persists the choice in localStorage', () => {
+  it('cycles light, dark, system and persists the choice in the theme cookie', () => {
+    setTheme('light');
     render(<ThemeToggle />);
-    fireEvent.click(screen.getByRole('button'));
-    expect(localStorage.getItem('theme')).toBe('light');
+    const button = screen.getByRole('button');
+
+    fireEvent.click(button);
+    expect(getThemePreference()).toBe('dark');
+    expect(document.cookie).toContain('theme=dark');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+
+    fireEvent.click(button);
+    expect(getThemePreference()).toBe('system');
+    expect(document.cookie).not.toContain('theme=');
+
+    fireEvent.click(button);
+    expect(getThemePreference()).toBe('light');
+    expect(document.cookie).toContain('theme=light');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
   });
 });

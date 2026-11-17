@@ -1,32 +1,63 @@
 /**
  * Plot2D regression tests: tick formatters reach the axis labels, the live
  * (panned) viewport survives config rebuilds, config bursts coalesce into one
- * render per frame, the polar hint matches the supported gestures, and
- * `fillParent` drops the minimum-size clamps.
+ * render per frame, the polar hint matches the supported gestures,
+ * `fillParent` drops the minimum-size clamps, resizes pass CSS pixels plus the
+ * device pixel ratio, a spent canvas falls back to a sibling canvas, and polar
+ * annotations use the aspect-corrected polar frame.
  */
 
 import type { Plot2DCartesianConfig, Plot2DPolarConfig } from '@nextcalc/plot-engine';
+import { createAndInitBest2DRenderer } from '@nextcalc/plot-engine/renderers';
+import type { IRenderer } from '@nextcalc/plot-engine/types';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AnnotationsProps } from './Annotations';
 import { Plot2D } from './Plot2D';
 
 const renderMock = vi.fn();
 const resizeMock = vi.fn();
+const annotationViewports: AnnotationsProps['viewport'][] = [];
+
+function fakeRenderer(canvas: HTMLCanvasElement): IRenderer {
+  return {
+    backend: 'canvas2d',
+    canvas,
+    initialize: vi.fn(async () => {}),
+    render: renderMock,
+    resize: resizeMock,
+    drawFrameInto: vi.fn(),
+    dispose: vi.fn(),
+    getMetrics: vi.fn(() => ({
+      initTime: 0,
+      renderTime: 0,
+      frameTime: 0,
+      fps: 60,
+      memoryUsage: 0,
+      pointCount: 0,
+      drawCalls: 0,
+    })),
+    [Symbol.dispose]: vi.fn(),
+  };
+}
 
 vi.mock('@nextcalc/plot-engine/renderers', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@nextcalc/plot-engine/renderers')>();
   return {
     ...actual,
-    createAndInitBest2DRenderer: vi.fn(async (canvas: HTMLCanvasElement) => ({
-      backend: 'canvas2d' as const,
-      canvas,
-      initialize: vi.fn(async () => {}),
-      render: renderMock,
-      resize: resizeMock,
-      dispose: vi.fn(),
-      getMetrics: vi.fn(() => ({ fps: 60, memoryUsage: 0, pointCount: 0, drawCalls: 0 })),
-      [Symbol.dispose]: vi.fn(),
-    })),
+    createAndInitBest2DRenderer: vi.fn(async (canvas: HTMLCanvasElement) => fakeRenderer(canvas)),
+  };
+});
+
+// Records the viewport the annotation overlay is drawn in.
+vi.mock('./Annotations', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./Annotations')>();
+  return {
+    ...actual,
+    Annotations: (props: AnnotationsProps) => {
+      annotationViewports.push(props.viewport);
+      return actual.Annotations(props);
+    },
   };
 });
 
@@ -56,6 +87,11 @@ describe('Plot2D viewport and render scheduling', () => {
   beforeEach(() => {
     renderMock.mockClear();
     resizeMock.mockClear();
+    annotationViewports.length = 0;
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('applies ticks.format from the axis config to the tick labels', async () => {
@@ -76,7 +112,7 @@ describe('Plot2D viewport and render scheduling', () => {
     const { rerender } = render(<Plot2D config={makeConfig()} width={800} height={600} />);
     await waitFor(() => expect(renderMock).toHaveBeenCalled());
 
-    const canvas = screen.getByRole('img', { name: '2D mathematical plot' });
+    const canvas = screen.getByRole('img', { name: 'plot2d.canvasLabel' });
     fireEvent.pointerDown(canvas, { pointerId: 1, button: 0, clientX: 400, clientY: 300 });
     fireEvent.pointerMove(canvas, { pointerId: 1, clientX: 350, clientY: 300 });
     fireEvent.pointerUp(canvas, { pointerId: 1 });
@@ -151,5 +187,77 @@ describe('Plot2D viewport and render scheduling', () => {
     expect(container.firstElementChild?.className).toContain('min-h-[400px]');
     rerender(<Plot2D config={makeConfig()} width={800} height={600} fillParent />);
     expect(container.firstElementChild?.className).not.toContain('min-h-[400px]');
+  });
+
+  it('passes CSS size and dpr to renderer.resize and leaves the backing store to it', async () => {
+    vi.stubGlobal('devicePixelRatio', 2);
+    render(<Plot2D config={makeConfig()} width={800} height={600} />);
+    await waitFor(() => expect(resizeMock).toHaveBeenCalled());
+
+    expect(resizeMock).toHaveBeenCalledTimes(1);
+    expect(resizeMock).toHaveBeenCalledWith(800, 600, 2);
+    const canvas = screen.getByRole('img', { name: 'plot2d.canvasLabel' });
+    if (!(canvas instanceof HTMLCanvasElement)) throw new Error('not a canvas');
+    // The HTML default backing store: the fake renderer never sets it.
+    expect({ width: canvas.width, height: canvas.height }).toEqual({ width: 300, height: 150 });
+    expect(canvas.style.width).toBe('800px');
+    expect(canvas.style.height).toBe('600px');
+  });
+
+  it('draws into a sibling canvas when a backend spends the element and removes it on unmount', async () => {
+    let fresh: HTMLCanvasElement | null = null;
+    vi.mocked(createAndInitBest2DRenderer).mockImplementationOnce(async (canvas, options) => {
+      const create = options?.createFallbackCanvas;
+      if (!create) throw new Error('createFallbackCanvas was not passed');
+      const next = create(canvas);
+      fresh = next;
+      return fakeRenderer(next);
+    });
+    const onRendererReady = vi.fn();
+    const { container, unmount } = render(
+      <Plot2D config={makeConfig()} width={800} height={600} onRendererReady={onRendererReady} />,
+    );
+    await waitFor(() => expect(renderMock).toHaveBeenCalled());
+
+    const canvases = container.querySelectorAll('canvas');
+    expect(canvases).toHaveLength(2);
+    const [original, sibling] = canvases;
+    expect(fresh).not.toBeNull();
+    expect(sibling).toBe(fresh);
+    expect(original?.nextElementSibling).toBe(fresh);
+    expect(original?.hidden).toBe(true);
+    expect(sibling?.hidden).toBe(false);
+    // Sizing follows the live canvas.
+    expect(sibling?.style.width).toBe('800px');
+    expect(onRendererReady).toHaveBeenCalledTimes(1);
+    expect(onRendererReady.mock.calls[0]?.[0].canvas).toBe(fresh);
+
+    expect(() => unmount()).not.toThrow();
+    expect(sibling?.isConnected).toBe(false);
+    expect(container.querySelectorAll('canvas')).toHaveLength(0);
+  });
+
+  it('frames polar annotations like the renderers: a 2:1 canvas gives a 2:1 viewport', async () => {
+    const polar: Plot2DPolarConfig = {
+      type: '2d-polar',
+      functions: [{ fn: () => 1 }],
+      thetaRange: { min: 0, max: 2 * Math.PI },
+      rRange: { min: 0, max: 5 },
+    };
+    render(<Plot2D config={polar} width={800} height={400} enableAnnotations />);
+    await waitFor(() => expect(renderMock).toHaveBeenCalled());
+
+    const canvas = screen.getByRole('img', { name: 'plot2d.canvasLabel' });
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 400));
+    fireEvent.click(screen.getByRole('button', { name: 'addLabelTitle' }));
+    // A quarter of the way across and down the 2:1 frame [-10, 10] x [-5, 5].
+    fireEvent.click(canvas, { button: 0, clientX: 200, clientY: 100 });
+
+    await waitFor(() => expect(annotationViewports.length).toBeGreaterThan(0));
+    const vp = annotationViewports.at(-1);
+    if (!vp) throw new Error('no annotation viewport');
+    expect(vp).toEqual({ xMin: -10, xMax: 10, yMin: -5, yMax: 5 });
+    expect(vp.xMax - vp.xMin).toBe(2 * (vp.yMax - vp.yMin));
+    expect(screen.getByText('(-5.00, 2.50)')).toBeInTheDocument();
   });
 });

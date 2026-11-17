@@ -1,6 +1,6 @@
 'use client';
 
-import type { Definition, MathTopic } from '@nextcalc/math-engine/knowledge';
+import { type Definition, getDefinition, type MathTopic } from '@nextcalc/math-engine/knowledge';
 import {
   Bookmark,
   BookmarkPlus,
@@ -16,9 +16,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DifficultyBadge } from '@/components/ui/difficulty-badge';
 import { Input } from '@/components/ui/input';
 import { DisplayMath } from '@/components/ui/math-renderer';
 import { Separator } from '@/components/ui/separator';
+import { toDifficultyRank } from '@/lib/difficulty';
 
 /**
  * Props for KnowledgeExplorer component
@@ -188,7 +190,7 @@ export function KnowledgeExplorer({
               <option value="2">Intermediate</option>
               <option value="3">Advanced</option>
               <option value="4">Expert</option>
-              <option value="5">Research</option>
+              <option value="5">Master</option>
             </select>
           </div>
         </CardContent>
@@ -247,14 +249,6 @@ function DefinitionCard({
   onSelect: _onSelect,
   index,
 }: DefinitionCardProps) {
-  const difficultyConfig = {
-    1: { label: 'Beginner', variant: 'beginner' as const },
-    2: { label: 'Intermediate', variant: 'intermediate' as const },
-    3: { label: 'Advanced', variant: 'advanced' as const },
-    4: { label: 'Expert', variant: 'expert' as const },
-    5: { label: 'Research', variant: 'research' as const },
-  }[definition.difficulty] || { label: 'Intermediate', variant: 'intermediate' as const };
-
   return (
     <m.div
       id={definition.id}
@@ -274,7 +268,7 @@ function DefinitionCard({
               aria-expanded={isExpanded}
             >
               <div className="flex items-center gap-2 mb-2">
-                <Badge variant={difficultyConfig.variant}>{difficultyConfig.label}</Badge>
+                <DifficultyBadge level={toDifficultyRank(definition.difficulty)} />
                 <Badge variant="outline">{definition.topic}</Badge>
               </div>
               <CardTitle className="text-xl group-hover:text-primary transition-colors">
@@ -362,7 +356,7 @@ function DefinitionCard({
                     <div className="flex flex-wrap gap-2">
                       {definition.prerequisites.map((prereq) => (
                         <Badge key={prereq} variant="outline" className="text-xs">
-                          {prereq}
+                          {getDefinition(prereq)?.term ?? prereq}
                         </Badge>
                       ))}
                     </div>
@@ -386,10 +380,24 @@ function DefinitionCard({
                           asChild
                         >
                           <a href={`#${related}`}>
-                            {related}
+                            {getDefinition(related)?.term ?? related}
                             <ExternalLink className="size-3 ml-1" />
                           </a>
                         </Button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* See also: free-text concepts without a definition of their own */}
+                {definition.seeAlso.length > 0 && (
+                  <div>
+                    <h4 className="text-sm font-semibold mb-2">See Also</h4>
+                    <div className="flex flex-wrap gap-2">
+                      {definition.seeAlso.map((topic) => (
+                        <Badge key={topic} variant="secondary" className="text-xs">
+                          {topic}
+                        </Badge>
                       ))}
                     </div>
                   </div>

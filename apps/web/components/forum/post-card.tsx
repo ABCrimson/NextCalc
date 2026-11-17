@@ -9,8 +9,7 @@
  */
 
 import { ChevronRight, Clock, Eye, Hash, MessageSquare, Pin } from 'lucide-react';
-import { m, useReducedMotion } from 'motion/react';
-import { useRouter } from 'next/navigation';
+import { type MotionStyle, m, useReducedMotion } from 'motion/react';
 import { useFormatter } from 'next-intl';
 import { useCallback, useState } from 'react';
 import {
@@ -21,7 +20,7 @@ import {
 } from '@/components/forum/forum-shared';
 import { UpvoteButton } from '@/components/forum/upvote-button';
 import { Badge } from '@/components/ui/badge';
-import { Link } from '@/i18n/navigation';
+import { Link, useRouter } from '@/i18n/navigation';
 import { useFragment } from '@/lib/graphql/generated';
 import { UserSummaryFragmentDoc } from '@/lib/graphql/generated/graphql';
 import { cn } from '@/lib/utils';
@@ -79,6 +78,9 @@ function AuthorAvatar({ name, image }: { name: string | null; image: string | nu
 // POST CARD
 // ============================================================================
 
+/** Card style carrying the per-post hue as a CSS custom property the theme classes read. */
+type PostCardStyle = MotionStyle & { '--post-hue': number };
+
 interface PostCardProps {
   post: ForumPostNode;
   index: number;
@@ -91,6 +93,11 @@ export function PostCard({ post, index }: PostCardProps) {
   const hue = getPostHue(post.id);
   const commentCount = post.commentCount ?? post.comments?.length ?? 0;
   const user = useFragment(UserSummaryFragmentDoc, post.user);
+  const cardStyle: PostCardStyle = {
+    '--post-hue': hue,
+    borderColor: `oklch(0.45 0.06 ${hue} / 0.3)`,
+    backdropFilter: 'blur(16px)',
+  };
 
   const handleClick = useCallback(() => {
     router.push(`/forum/${post.id}`);
@@ -107,12 +114,8 @@ export function PostCard({ post, index }: PostCardProps) {
             exit: { opacity: 0, y: -8 },
             transition: { delay: index * 0.04, duration: 0.35, ease: [0.25, 0.46, 0.45, 0.94] },
           })}
-      className="group relative flex gap-4 rounded-2xl border p-5 transition-all duration-300 cursor-pointer"
-      style={{
-        background: `oklch(0.20 0.02 ${hue} / 0.45)`,
-        borderColor: `oklch(0.45 0.06 ${hue} / 0.3)`,
-        backdropFilter: 'blur(16px)',
-      }}
+      className="group relative flex gap-4 rounded-2xl border p-5 transition-all duration-300 cursor-pointer text-foreground bg-[oklch(0.97_0.015_var(--post-hue))] dark:bg-[oklch(0.20_0.02_var(--post-hue)/0.45)]"
+      style={cardStyle}
       onClick={handleClick}
     >
       {/* Left accent bar */}

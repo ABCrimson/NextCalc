@@ -13,7 +13,13 @@
 
 import { applyAnyRule, findRuleByName, INFERENCE_RULES } from './inference-rules';
 import type { Formula } from './logic-core';
-import { toString as formulaToString, implies, LogicalOperator, not } from './logic-core';
+import {
+  formulasEqual,
+  toString as formulaToString,
+  implies,
+  LogicalOperator,
+  not,
+} from './logic-core';
 
 /**
  * Proof step in a derivation
@@ -1221,35 +1227,4 @@ function isTautologicalClause(clause: Formula): boolean {
  */
 function isEmptyClause(formula: Formula): boolean {
   return formula.type === 'atomic' && formula.symbol === '⊥';
-}
-
-/**
- * Helper to check formula equality (re-exported for convenience)
- */
-export function formulasEqual(f1: Formula, f2: Formula): boolean {
-  if (f1.type !== f2.type) return false;
-
-  switch (f1.type) {
-    case 'atomic':
-      return f2.type === 'atomic' && f1.symbol === f2.symbol && f1.args.length === f2.args.length;
-
-    case 'not':
-      return f2.type === 'not' && formulasEqual(f1.operand, f2.operand);
-
-    case 'binary':
-      return (
-        f2.type === 'binary' &&
-        f1.operator === f2.operator &&
-        formulasEqual(f1.left, f2.left) &&
-        formulasEqual(f1.right, f2.right)
-      );
-
-    case 'quantified':
-      return (
-        f2.type === 'quantified' &&
-        f1.quantifier === f2.quantifier &&
-        f1.variable === f2.variable &&
-        formulasEqual(f1.scope, f2.scope)
-      );
-  }
 }

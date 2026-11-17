@@ -37,6 +37,18 @@ function executeCommand(command: string, description: string): boolean {
   }
 }
 
+const LOCAL_HOSTNAMES: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '::1']);
+
+/** Returns the URL's hostname (never user or password), or null when it does not parse. */
+function parseHostname(url: string): string | null {
+  try {
+    // WHATWG URL keeps IPv6 hostnames bracketed ("[::1]").
+    return new URL(url).hostname.replace(/^\[|\]$/g, '');
+  } catch {
+    return null;
+  }
+}
+
 async function setupDatabase() {
   console.log('╔═══════════════════════════════════════════════════════════╗');
   console.log('║  NextCalc Pro - Database Setup Script                    ║');
@@ -119,14 +131,33 @@ async function setupDatabase() {
   console.log('Step 5: Seed initial data (optional)');
   console.log('='.repeat(60));
   console.log('\nThis will create sample data for testing:');
-  console.log('- Test user account');
+  console.log('- Two sample user accounts (USER role)');
   console.log('- Sample worksheets');
   console.log('- Forum posts');
   console.log('');
 
+  const seedHost = parseHostname(databaseUrl);
   const continueSeed = await question('Seed database with sample data? (y/N): ');
   if (continueSeed.toLowerCase() === 'y') {
-    executeCommand('pnpm --filter @nextcalc/database db:seed:samples', 'Seeding database');
+    if (seedHost === null) {
+      console.log('⚠️  DATABASE_URL could not be parsed; skipping seeding.');
+    } else if (LOCAL_HOSTNAMES.has(seedHost)) {
+      executeCommand('pnpm --filter @nextcalc/database db:seed:samples', 'Seeding database');
+    } else {
+      console.log(`\nThe seed target is a remote database (host: ${seedHost}).`);
+      console.log('⚠️  Never seed a production database with sample data.');
+      const confirmation = await question(
+        'Type the database host to confirm seeding a remote database: ',
+      );
+      if (confirmation.trim() === seedHost) {
+        executeCommand(
+          'pnpm --filter @nextcalc/database db:seed:samples -- --allow-remote-database',
+          'Seeding remote database',
+        );
+      } else {
+        console.log('Host did not match; skipping seeding.');
+      }
+    }
   }
 
   // Step 6: Verify setup

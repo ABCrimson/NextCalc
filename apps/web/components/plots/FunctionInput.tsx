@@ -8,7 +8,8 @@
 
 import { evaluate, extractVariables, isValidExpression } from '@nextcalc/math-engine';
 import { AlertCircle, CheckCircle2, Plus, X } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { useCallback } from 'react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -42,7 +43,9 @@ const DEFAULT_COLORS = [
 ];
 
 /**
- * Interactive function input panel
+ * Interactive function input panel. Fully controlled: rows render from
+ * `functions` and every edit goes through `onChange`. Labels and validation
+ * messages come from the `plots.functionPanel` namespace.
  */
 export function FunctionInput({
   functions,
@@ -51,26 +54,17 @@ export function FunctionInput({
   maxFunctions = 8,
   className = '',
 }: FunctionInputProps) {
-  // Editing buffer: follows the `functions` prop and holds edits until the
-  // parent passes them back. A new prop replaces it during render (no effect,
-  // no extra commit with stale rows).
-  const [localFunctions, setLocalFunctions] = useState<FunctionDefinition[]>(functions);
-  const [syncedFunctions, setSyncedFunctions] = useState(functions);
-  if (functions !== syncedFunctions) {
-    setSyncedFunctions(functions);
-    setLocalFunctions(functions);
-  }
-
+  const t = useTranslations('plots');
   const validateFunction = useCallback(
     (expression: string): { isValid: boolean; error?: string } => {
       if (!expression.trim()) {
-        return { isValid: false, error: 'Expression cannot be empty' };
+        return { isValid: false, error: t('functionPanel.errorEmpty') };
       }
 
       try {
         // Check syntax
         if (!isValidExpression(expression)) {
-          return { isValid: false, error: 'Invalid syntax' };
+          return { isValid: false, error: t('functionPanel.errorSyntax') };
         }
 
         // Extract variables
@@ -79,7 +73,7 @@ export function FunctionInput({
         // For 2D Cartesian, expect 'x' variable
         if (plotType === '2d-cartesian') {
           if (!variables.has('x') && variables.size > 0) {
-            return { isValid: false, error: 'Expected variable "x"' };
+            return { isValid: false, error: t('functionPanel.errorExpectedX') };
           }
         }
 
@@ -87,7 +81,7 @@ export function FunctionInput({
         if (plotType === '2d-polar') {
           const hasTheta = variables.has('theta') || variables.has('θ');
           if (!hasTheta && variables.size > 0) {
-            return { isValid: false, error: 'Expected variable "theta" or "θ"' };
+            return { isValid: false, error: t('functionPanel.errorExpectedTheta') };
           }
         }
 
@@ -96,25 +90,22 @@ export function FunctionInput({
         const result = evaluate(expression, { variables: { [testVariable]: 1 } });
 
         if (!result.success) {
-          return { isValid: false, error: 'Evaluation error' };
+          return { isValid: false, error: t('functionPanel.errorEvaluation') };
         }
 
         return { isValid: true };
-      } catch (error) {
-        return {
-          isValid: false,
-          error: error instanceof Error ? error.message : 'Validation failed',
-        };
+      } catch {
+        return { isValid: false, error: t('functionPanel.errorValidation') };
       }
     },
-    [plotType],
+    [plotType, t],
   );
 
   const handleExpressionChange = useCallback(
     (id: string, expression: string) => {
       const validation = validateFunction(expression);
 
-      const updated = localFunctions.map((fn) =>
+      const updated = functions.map((fn) =>
         fn.id === id
           ? {
               ...fn,
@@ -125,90 +116,85 @@ export function FunctionInput({
           : fn,
       );
 
-      setLocalFunctions(updated);
       onChange(updated);
     },
-    [localFunctions, onChange, validateFunction],
+    [functions, onChange, validateFunction],
   );
 
   const handleLabelChange = useCallback(
     (id: string, label: string) => {
-      const updated = localFunctions.map((fn) => (fn.id === id ? { ...fn, label } : fn));
+      const updated = functions.map((fn) => (fn.id === id ? { ...fn, label } : fn));
 
-      setLocalFunctions(updated);
       onChange(updated);
     },
-    [localFunctions, onChange],
+    [functions, onChange],
   );
 
   const handleColorChange = useCallback(
     (id: string, color: string) => {
-      const updated = localFunctions.map((fn) => (fn.id === id ? { ...fn, color } : fn));
+      const updated = functions.map((fn) => (fn.id === id ? { ...fn, color } : fn));
 
-      setLocalFunctions(updated);
       onChange(updated);
     },
-    [localFunctions, onChange],
+    [functions, onChange],
   );
 
   const handleAdd = useCallback(() => {
-    if (localFunctions.length >= maxFunctions) return;
+    if (functions.length >= maxFunctions) return;
 
     const newId = `fn-${crypto.randomUUID()}`;
-    const colorIndex = localFunctions.length % DEFAULT_COLORS.length;
+    const colorIndex = functions.length % DEFAULT_COLORS.length;
 
     const newFunction: FunctionDefinition = {
       id: newId,
       expression: '',
-      label: `f${localFunctions.length + 1}(x)`,
+      label: `f${functions.length + 1}(x)`,
       color: DEFAULT_COLORS[colorIndex]!,
       isValid: false,
-      error: 'Expression cannot be empty',
+      error: t('functionPanel.errorEmpty'),
     };
 
-    const updated = [...localFunctions, newFunction];
-    setLocalFunctions(updated);
+    const updated = [...functions, newFunction];
     onChange(updated);
-  }, [localFunctions, maxFunctions, onChange]);
+  }, [functions, maxFunctions, onChange, t]);
 
   const handleRemove = useCallback(
     (id: string) => {
-      const updated = localFunctions.filter((fn) => fn.id !== id);
-      setLocalFunctions(updated);
+      const updated = functions.filter((fn) => fn.id !== id);
       onChange(updated);
     },
-    [localFunctions, onChange],
+    [functions, onChange],
   );
 
   const getPlaceholder = () => {
     switch (plotType) {
       case '2d-polar':
-        return 'e.g., 2 + sin(5*theta)';
+        return t('functionPanel.placeholderPolar');
       case '2d-parametric':
-        return 'x(t) and y(t) functions';
+        return t('functionPanel.placeholderParametric');
       default:
-        return 'e.g., sin(x) or x^2';
+        return t('functionPanel.placeholderCartesian');
     }
   };
 
   return (
     <div className={`space-y-4 ${className}`}>
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-foreground">Functions</h3>
+        <h3 className="text-sm font-semibold text-foreground">{t('functionPanel.title')}</h3>
         <Button
           onClick={handleAdd}
           size="sm"
           variant="outline"
-          disabled={localFunctions.length >= maxFunctions}
+          disabled={functions.length >= maxFunctions}
           className="text-xs"
         >
           <Plus className="size-3 mr-1" />
-          Add Function
+          {t('functionPanel.addButton')}
         </Button>
       </div>
 
       <div className="space-y-3">
-        {localFunctions.map((fn) => (
+        {functions.map((fn) => (
           <div
             key={fn.id}
             className="relative p-4 rounded-lg bg-background/50 border border-border"
@@ -221,7 +207,7 @@ export function FunctionInput({
                   value={fn.color}
                   onChange={(e) => handleColorChange(fn.id, e.target.value)}
                   className="size-8 rounded cursor-pointer border-2 border-border"
-                  aria-label={`Color for ${fn.label}`}
+                  aria-label={t('functionPanel.colorLabel', { label: fn.label })}
                 />
               </div>
 
@@ -230,21 +216,21 @@ export function FunctionInput({
                 {/* Label input */}
                 <div>
                   <Label htmlFor={`${fn.id}-label`} className="text-xs text-muted-foreground">
-                    Label
+                    {t('functionPanel.labelField')}
                   </Label>
                   <Input
                     id={`${fn.id}-label`}
                     value={fn.label}
                     onChange={(e) => handleLabelChange(fn.id, e.target.value)}
                     className="h-8 text-sm"
-                    placeholder="Function label"
+                    placeholder={t('functionPanel.labelPlaceholder')}
                   />
                 </div>
 
                 {/* Expression input */}
                 <div>
                   <Label htmlFor={`${fn.id}-expr`} className="text-xs text-muted-foreground">
-                    Expression
+                    {t('functionPanel.expressionField')}
                   </Label>
                   <Input
                     id={`${fn.id}-expr`}
@@ -263,7 +249,7 @@ export function FunctionInput({
                     {fn.expression && fn.isValid && (
                       <>
                         <CheckCircle2 className="size-3 text-green-400" />
-                        <span className="text-green-400">Valid</span>
+                        <span className="text-green-400">{t('functionPanel.valid')}</span>
                       </>
                     )}
                     {fn.expression && !fn.isValid && fn.error && (
@@ -281,7 +267,7 @@ export function FunctionInput({
                 type="button"
                 onClick={() => handleRemove(fn.id)}
                 className="flex-shrink-0 p-1 rounded hover:bg-muted text-muted-foreground hover:text-red-400 transition-colors"
-                aria-label={`Remove ${fn.label}`}
+                aria-label={t('functionPanel.removeLabel', { label: fn.label })}
               >
                 <X className="size-4" />
               </button>
@@ -290,20 +276,18 @@ export function FunctionInput({
         ))}
       </div>
 
-      {localFunctions.length === 0 && (
+      {functions.length === 0 && (
         <div className="text-center py-8 border border-dashed border-border rounded-lg">
-          <p className="text-sm text-muted-foreground">No functions added yet</p>
-          <p className="text-xs text-muted-foreground/70 mt-1">
-            Click "Add Function" to get started
-          </p>
+          <p className="text-sm text-muted-foreground">{t('functionPanel.emptyTitle')}</p>
+          <p className="text-xs text-muted-foreground/70 mt-1">{t('functionPanel.emptyHint')}</p>
         </div>
       )}
 
       {/* Helper text */}
       <div className="text-xs text-muted-foreground space-y-1">
-        <p>Supported functions: sin, cos, tan, exp, log, sqrt, abs, etc.</p>
-        <p>Use standard operators: +, -, *, /, ^ (power)</p>
-        <p>Constants: pi (π), e, tau (τ)</p>
+        <p>{t('functionPanel.helperFunctions')}</p>
+        <p>{t('functionPanel.helperOperators')}</p>
+        <p>{t('functionPanel.helperConstants')}</p>
       </div>
     </div>
   );

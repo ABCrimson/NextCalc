@@ -13,11 +13,13 @@
 
 import {
   type AttentionConfig,
+  type AttentionOutput,
   causalAttention,
   type Matrix,
   randomWeights,
   scaledDotProductAttention,
 } from './attention';
+import { matmul } from './tensor-ops';
 
 /**
  * Multi-head attention configuration
@@ -83,55 +85,13 @@ export function multiHeadAttention(
   weights: MultiHeadWeights,
   config: MultiHeadAttentionConfig,
 ): MultiHeadOutput {
-  const { numHeads, dropout = 0, training = false } = config;
-  const headDim = headDimension(config);
-
-  // Store outputs and weights from each head
-  const headOutputs: Matrix[] = [];
-  const headWeights: Matrix[] = [];
-
-  // Process each head in parallel (conceptually)
-  for (let h = 0; h < numHeads; h++) {
-    // Project to head-specific subspace
-    const qHead = matmul(queries, weights.wq[h]!);
-    const kHead = matmul(keys, weights.wk[h]!);
-    const vHead = matmul(values, weights.wv[h]!);
-
-    // Run attention for this head; it throws if a projection's width is not headDim
-    const attentionConfig: AttentionConfig = {
-      embedDim: headDim,
-      scaled: true,
-      dropout,
-      training,
-    };
-
-    const { output, weights: attnWeights } = scaledDotProductAttention(
-      qHead,
-      kHead,
-      vHead,
-      attentionConfig,
-    );
-
-    headOutputs.push(output);
-    headWeights.push(attnWeights);
-  }
-
-  // Concatenate all head outputs
-  const concatenated = concatenateHeads(headOutputs);
-
-  // Final projection
-  const output = matmul(concatenated, weights.wo);
-
-  return {
-    output,
-    headWeights,
-  };
+  return runHeads(scaledDotProductAttention, queries, keys, values, weights, config);
 }
 
 /**
  * Initialize weights for multi-head attention
  *
- * Uses Xavier/Glorot initialization scaled by √(2/n)
+ * Every entry is drawn uniformly from [−√(2 / modelDim), √(2 / modelDim))
  */
 export function initializeMultiHeadWeights(config: MultiHeadAttentionConfig): MultiHeadWeights {
   const { modelDim, numHeads } = config;
@@ -197,38 +157,56 @@ export function maskedMultiHeadAttention(
   weights: MultiHeadWeights,
   config: MultiHeadAttentionConfig,
 ): MultiHeadOutput {
-  const { numHeads, dropout = 0, training = false } = config;
-  const headDim = headDimension(config);
-
-  const headOutputs: Matrix[] = [];
-  const headWeights: Matrix[] = [];
-
-  for (let h = 0; h < numHeads; h++) {
-    const qHead = matmul(queries, weights.wq[h]!);
-    const kHead = matmul(keys, weights.wk[h]!);
-    const vHead = matmul(values, weights.wv[h]!);
-
-    // Apply causal masking; it throws if a projection's width is not headDim
-    const { output, weights: attnWeights } = causalAttention(qHead, kHead, vHead, {
-      embedDim: headDim,
-      scaled: true,
-      dropout,
-      training,
-    });
-
-    headOutputs.push(output);
-    headWeights.push(attnWeights);
-  }
-
-  const concatenated = concatenateHeads(headOutputs);
-  const output = matmul(concatenated, weights.wo);
-
-  return { output, headWeights };
+  return runHeads(causalAttention, queries, keys, values, weights, config);
 }
 
 // ============================================================================
 // UTILITY FUNCTIONS
 // ============================================================================
+
+/**
+ * Shared multi-head pipeline: project Q, K, V into each head's subspace, run
+ * `attend` per head (it throws if a projection's width is not d_k), concatenate
+ * the head outputs and apply the output projection Wᵒ.
+ */
+function runHeads(
+  attend: (q: Matrix, k: Matrix, v: Matrix, config: AttentionConfig) => AttentionOutput,
+  queries: Matrix,
+  keys: Matrix,
+  values: Matrix,
+  weights: MultiHeadWeights,
+  config: MultiHeadAttentionConfig,
+): MultiHeadOutput {
+  const { numHeads, dropout = 0, training = false } = config;
+  const headDim = headDimension(config);
+  const attentionConfig: AttentionConfig = { embedDim: headDim, scaled: true, dropout, training };
+
+  const headOutputs: Matrix[] = [];
+  const headWeights: Matrix[] = [];
+
+  for (let h = 0; h < numHeads; h++) {
+    const wq = weights.wq[h];
+    const wk = weights.wk[h];
+    const wv = weights.wv[h];
+    if (wq === undefined || wk === undefined || wv === undefined) {
+      throw new Error(`Multi-head weights are missing projections for head ${h} of ${numHeads}`);
+    }
+
+    const { output, weights: attnWeights } = attend(
+      matmul(queries, wq),
+      matmul(keys, wk),
+      matmul(values, wv),
+      attentionConfig,
+    );
+
+    headOutputs.push(output);
+    headWeights.push(attnWeights);
+  }
+
+  const output = matmul(concatenateHeads(headOutputs), weights.wo);
+
+  return { output, headWeights };
+}
 
 /**
  * Per-head dimension d_k = modelDim / numHeads; throws unless it divides evenly
@@ -255,34 +233,6 @@ function concatenateHeads(heads: ReadonlyArray<Matrix>): Matrix {
       row.push(...(head[i] || []));
     }
     result[i] = row;
-  }
-
-  return result;
-}
-
-/**
- * Matrix multiplication
- */
-function matmul(a: Matrix, b: Matrix): Matrix {
-  const m = a.length;
-  const n = b[0]?.length ?? 0;
-  const p = b.length;
-
-  if (a[0]?.length !== p) {
-    throw new Error(`Matrix dimension mismatch: ${a[0]?.length} vs ${p}`);
-  }
-
-  const result: number[][] = [];
-
-  for (let i = 0; i < m; i++) {
-    result[i] = [];
-    for (let j = 0; j < n; j++) {
-      let sum = 0;
-      for (let k = 0; k < p; k++) {
-        sum += (a[i]?.[k] ?? 0) * (b[k]?.[j] ?? 0);
-      }
-      result[i]![j] = sum;
-    }
   }
 
   return result;

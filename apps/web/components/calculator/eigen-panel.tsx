@@ -29,7 +29,7 @@ import { AnimatePresence, m, type Variants } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { RadioGroup } from 'radix-ui';
 import type { KeyboardEvent, ReactElement } from 'react';
-import { useCallback, useId, useMemo, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -132,6 +132,7 @@ function EigenVectorVisualisation2D({
   eigenvalues: number[];
   eigenvectors: number[][];
 }) {
+  const t = useTranslations('eigenPanel');
   const W = 280;
   const H = 280;
   const cx = W / 2;
@@ -218,7 +219,7 @@ function EigenVectorVisualisation2D({
 
   return (
     <figure
-      aria-label="2D eigenvector visualisation using SVG: solid arrows are eigenvectors, dashed arrows are transformed (λv)"
+      aria-label={t('vis2dFigureLabel')}
       className="flex flex-col items-center gap-2 w-full overflow-x-auto"
     >
       <svg
@@ -227,10 +228,10 @@ function EigenVectorVisualisation2D({
         viewBox={`0 0 ${W} ${H}`}
         className="rounded-lg border border-border bg-card max-w-full"
         role="img"
-        aria-label="Eigenvector arrows on 2D coordinate plane"
+        aria-label={t('vis2dSvgLabel')}
         style={{ minWidth: `${W}px` }}
       >
-        <title>2D eigenvector visualisation (SVG)</title>
+        <title>{t('vis2dTitle')}</title>
         <defs>
           {arrowColors.map((color, i) => (
             <marker
@@ -268,8 +269,7 @@ function EigenVectorVisualisation2D({
         <circle cx={cx} cy={cy} r={3} fill="var(--color-foreground)" />
       </svg>
       <figcaption className="text-xs text-muted-foreground text-center max-w-[280px] break-words">
-        Rendering: SVG (2D canvas). Solid arrows = eigenvector direction. Dashed = transformed
-        vector (scaled by eigenvalue).
+        {t('vis2dCaption')}
       </figcaption>
     </figure>
   );
@@ -288,6 +288,7 @@ function EigenVectorVisualisation3D({
   eigenvalues: number[];
   eigenvectors: number[][];
 }) {
+  const t = useTranslations('eigenPanel');
   const W = 320;
   const H = 300;
   const cx = W / 2;
@@ -397,7 +398,7 @@ function EigenVectorVisualisation3D({
 
   return (
     <figure
-      aria-label="3D isometric eigenvector visualisation (SVG projection)"
+      aria-label={t('vis3dFigureLabel')}
       className="flex flex-col items-center gap-2 w-full overflow-x-auto"
     >
       <svg
@@ -406,10 +407,10 @@ function EigenVectorVisualisation3D({
         viewBox={`0 0 ${W} ${H}`}
         className="rounded-lg border border-border bg-card max-w-full"
         role="img"
-        aria-label="3D eigenvectors projected onto isometric plane"
+        aria-label={t('vis3dSvgLabel')}
         style={{ minWidth: `${W}px` }}
       >
-        <title>3D eigenvector visualisation (isometric SVG projection)</title>
+        <title>{t('vis3dTitle')}</title>
         <defs>
           {evColors.map((color, i) => (
             <marker
@@ -431,8 +432,7 @@ function EigenVectorVisualisation3D({
         {arrows}
       </svg>
       <figcaption className="text-xs text-muted-foreground text-center max-w-[320px] break-words">
-        Rendering: SVG (isometric 3D projection). Solid arrows = eigenvectors. Dashed = λv scaled
-        transformation.
+        {t('vis3dCaption')}
       </figcaption>
     </figure>
   );
@@ -450,6 +450,7 @@ function EigenVectorVisualisation4D({
   eigenvalues: number[];
   eigenvectors: number[][];
 }) {
+  const t = useTranslations('eigenPanel');
   const W = 320;
   const H = 240;
   const cx = W / 2;
@@ -543,7 +544,7 @@ function EigenVectorVisualisation4D({
     <div className="space-y-4">
       {/* 2D projection of first two components */}
       <figure
-        aria-label="4D eigenvector 2D projection: first two components of each eigenvector"
+        aria-label={t('vis4dFigureLabel')}
         className="flex flex-col items-center gap-2 w-full overflow-x-auto"
       >
         <svg
@@ -552,10 +553,10 @@ function EigenVectorVisualisation4D({
           viewBox={`0 0 ${W} ${H}`}
           className="rounded-lg border border-border bg-card max-w-full"
           role="img"
-          aria-label="First two components of 4D eigenvectors on 2D plane"
+          aria-label={t('vis4dSvgLabel')}
           style={{ minWidth: `${W}px` }}
         >
-          <title>4D eigenvector projection (first two components)</title>
+          <title>{t('vis4dTitle')}</title>
           <defs>
             {evColors.map((color, i) => (
               <marker
@@ -593,16 +594,18 @@ function EigenVectorVisualisation4D({
           <circle cx={cx} cy={cy} r={3} fill="var(--color-foreground)" />
         </svg>
         <figcaption className="text-xs text-muted-foreground text-center max-w-[320px] break-words">
-          Rendering: SVG (2D projection of x₁, x₂ components). Dashed = λv scaled transformation.
+          {t('vis4dCaption')}
         </figcaption>
       </figure>
 
       {/* Full numeric table */}
       <div className="overflow-x-auto rounded-lg border border-border bg-muted/20">
-        <table className="w-full text-xs font-mono" aria-label="Full eigenvector components table">
+        <table className="w-full text-xs font-mono" aria-label={t('componentsTableLabel')}>
           <thead>
             <tr className="border-b border-border">
-              <th className="p-2 text-left text-muted-foreground font-semibold">Component</th>
+              <th className="p-2 text-left text-muted-foreground font-semibold">
+                {t('componentHeader')}
+              </th>
               {eigenvectors.map((_, idx) => {
                 const color = evColors[idx] ?? evColors[0]!;
                 return (
@@ -659,6 +662,7 @@ const staggerContainer: Variants = {
 
 /** Renders one eigenvalue entry in the results list. */
 function EigenvalueItem({ lam, idx }: { lam: Eigenvalue; idx: number }) {
+  const t = useTranslations('eigenPanel');
   return (
     <m.li
       variants={fadeSlide}
@@ -673,7 +677,7 @@ function EigenvalueItem({ lam, idx }: { lam: Eigenvalue; idx: number }) {
       </Badge>
       <MathRenderer
         expression={eigenvalueLatex(lam, idx)}
-        ariaLabel={`Eigenvalue ${idx + 1} equals ${formatEigenvalue(lam)}`}
+        ariaLabel={t('eigenvalueLabel', { index: idx + 1, value: formatEigenvalue(lam) })}
       />
     </m.li>
   );
@@ -681,6 +685,7 @@ function EigenvalueItem({ lam, idx }: { lam: Eigenvalue; idx: number }) {
 
 /** Renders one eigenvector card in the results grid. */
 function EigenvectorCard({ ev, idx, lam }: { ev: number[]; idx: number; lam: number }) {
+  const t = useTranslations('eigenPanel');
   return (
     <m.div
       variants={fadeSlide}
@@ -691,14 +696,13 @@ function EigenvectorCard({ ev, idx, lam }: { ev: number[]; idx: number; lam: num
       )}
     >
       <div className="text-xs text-muted-foreground mb-3 flex items-center gap-1.5 leading-normal">
-        <span className="shrink-0">v{idx + 1} for</span>
+        <span className="shrink-0">{t('eigenvectorFor', { index: idx + 1 })}</span>
         <MathRenderer
           expression={`\\lambda_{${idx + 1}} = ${formatNum(round(lam, 4))}`}
-          ariaLabel={`eigenvector for eigenvalue ${idx + 1}`}
           className="text-emerald-300 shrink-0"
         />
       </div>
-      <ol aria-label={`Eigenvector ${idx + 1} components`} className="space-y-1.5 mb-3">
+      <ol aria-label={t('eigenvectorComponents', { index: idx + 1 })} className="space-y-1.5 mb-3">
         {ev.map((x, vi) => (
           <li key={vi} className="flex items-baseline gap-2 font-mono text-sm leading-6">
             <span className="text-muted-foreground text-xs w-4 shrink-0">{vi + 1}:</span>
@@ -710,7 +714,10 @@ function EigenvectorCard({ ev, idx, lam }: { ev: number[]; idx: number; lam: num
         <MathRenderer
           expression={vectorLatex(ev)}
           displayMode
-          ariaLabel={`Eigenvector ${idx + 1}: [${ev.map((x) => round(x, 6)).join(', ')}]`}
+          ariaLabel={t('eigenvectorLabel', {
+            index: idx + 1,
+            values: ev.map((x) => formatNum(round(x, 6))).join(', '),
+          })}
           className="text-foreground text-sm"
         />
       </div>
@@ -737,7 +744,17 @@ export function EigenPanel() {
   const [showDiag, setShowDiag] = useState(false);
   const [showCharPoly, setShowCharPoly] = useState(true);
   const resultRef = useRef<HTMLDivElement>(null);
+  // Id of the latest compute request. Editing the matrix, changing its size or
+  // unmounting bumps it, so a compute that finishes afterwards is dropped.
+  const requestRef = useRef(0);
   const gridId = useId();
+
+  useEffect(
+    () => () => {
+      requestRef.current += 1;
+    },
+    [],
+  );
 
   const realPairs = result
     ? result.eigenvalues.flatMap((lam, idx) => {
@@ -747,6 +764,7 @@ export function EigenPanel() {
     : [];
 
   const handleSizeChange = (newSize: MatrixSize) => {
+    requestRef.current += 1;
     setSize(newSize);
     setCells(toCells(makeDefaultMatrix(newSize)));
     setResult(null);
@@ -754,6 +772,7 @@ export function EigenPanel() {
   };
 
   const handleCellChange = useCallback((row: number, col: number, raw: string) => {
+    requestRef.current += 1;
     setCells((prev) => prev.map((r, ri) => r.map((c, ci) => (ri === row && ci === col ? raw : c))));
     setError(null);
   }, []);
@@ -782,6 +801,7 @@ export function EigenPanel() {
         );
         break;
     }
+    requestRef.current += 1;
     setCells(toCells(m));
     setResult(null);
     setError(null);
@@ -798,17 +818,21 @@ export function EigenPanel() {
     }
     setError(null);
     setResult(null);
+    requestRef.current += 1;
+    const requestId = requestRef.current;
 
     startTransition(async () => {
       try {
         // Dynamic import to keep math-engine out of initial JS bundle
         const { Matrix } = await import('@nextcalc/math-engine/matrix');
+        // The matrix changed or the panel unmounted while the import was pending.
+        if (requestId !== requestRef.current) return;
 
         // Validate: must be square
         const n = matrix.length;
         for (let i = 0; i < n; i++) {
           if (matrix[i]!.length !== n) {
-            throw new Error('Matrix must be square for eigenvalue computation');
+            throw new Error(t('notSquare'));
           }
         }
 
@@ -829,7 +853,8 @@ export function EigenPanel() {
           resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         });
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Computation failed');
+        if (requestId !== requestRef.current) return;
+        setError(err instanceof Error ? err.message : t('computeFailed'));
       }
     });
   };
@@ -882,11 +907,8 @@ export function EigenPanel() {
             λ
           </span>
           <div>
-            <CardTitle>Eigenvalues &amp; Eigenvectors</CardTitle>
-            <CardDescription>
-              Full eigendecomposition via QR iteration. Displays characteristic polynomial, all
-              eigenvalue/eigenvector pairs, and diagonalisation P D P⁻¹.
-            </CardDescription>
+            <CardTitle>{t('title')}</CardTitle>
+            <CardDescription>{t('description')}</CardDescription>
           </div>
         </div>
       </CardHeader>
@@ -895,7 +917,7 @@ export function EigenPanel() {
         {/* ---- Size selector ------------------------------------------- */}
         <div className="flex items-center gap-3 flex-wrap">
           <span className="text-sm font-medium text-foreground" id="size-label">
-            Matrix size:
+            {t('sizeLabel')}
           </span>
           <RadioGroup.Root
             value={String(size)}
@@ -925,25 +947,25 @@ export function EigenPanel() {
               variant="outline"
               size="sm"
               onClick={() => handlePreset('identity')}
-              aria-label="Load identity matrix preset"
+              aria-label={t('presetIdentityLabel')}
             >
-              Identity
+              {t('presetIdentity')}
             </Button>
             <Button
               variant="outline"
               size="sm"
               onClick={() => handlePreset('symmetric')}
-              aria-label="Load random symmetric matrix preset"
+              aria-label={t('presetSymmetricLabel')}
             >
-              Symmetric
+              {t('presetSymmetric')}
             </Button>
             <Button
               variant="outline"
               size="sm"
               onClick={() => handlePreset('random')}
-              aria-label="Load random matrix preset"
+              aria-label={t('presetRandomLabel')}
             >
-              Random
+              {t('presetRandom')}
             </Button>
           </div>
         </div>
@@ -952,10 +974,10 @@ export function EigenPanel() {
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-sm font-semibold text-foreground" id="matrix-grid-label">
-              Matrix A ({size}×{size})
+              {t('matrixHeading', { size })}
             </span>
             <Badge variant="outline" className="font-mono text-xs">
-              Square
+              {t('squareBadge')}
             </Badge>
           </div>
 
@@ -985,7 +1007,7 @@ export function EigenPanel() {
                       'w-16 text-center font-mono text-sm p-1.5 h-9',
                       'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                     )}
-                    aria-label={`Row ${ri + 1}, column ${ci + 1}`}
+                    aria-label={t('cellLabel', { row: ri + 1, col: ci + 1 })}
                   />
                 );
               })}
@@ -1011,10 +1033,10 @@ export function EigenPanel() {
           {isPending ? (
             <>
               <RefreshCw className="size-4 mr-2 animate-spin" aria-hidden="true" />
-              Computing…
+              {t('computing')}
             </>
           ) : (
-            'Compute Eigenvalues & Eigenvectors'
+            t('compute')
           )}
         </Button>
 
@@ -1043,7 +1065,7 @@ export function EigenPanel() {
               role="region"
               className="space-y-6"
               aria-live="polite"
-              aria-label="Eigendecomposition results"
+              aria-label={t('resultsRegion')}
             >
               {/* Characteristic polynomial */}
               <m.section variants={fadeSlide} className="space-y-2">
@@ -1062,7 +1084,7 @@ export function EigenPanel() {
                   ) : (
                     <ChevronDown className="size-4" aria-hidden="true" />
                   )}
-                  Characteristic Polynomial
+                  {t('charPolyHeading')}
                 </button>
                 <AnimatePresence>
                   {showCharPoly && (
@@ -1076,7 +1098,6 @@ export function EigenPanel() {
                       <MathRenderer
                         expression={result.charPolyLatex}
                         displayMode
-                        ariaLabel={`Characteristic polynomial: ${result.charPolyLatex}`}
                         className="text-violet-200"
                       />
                     </m.div>
@@ -1093,12 +1114,12 @@ export function EigenPanel() {
                   >
                     λ
                   </span>
-                  Eigenvalues
+                  {t('eigenvaluesHeading')}
                 </h4>
                 <m.ul
                   variants={staggerContainer}
                   className="grid gap-2 sm:grid-cols-2"
-                  aria-label="List of eigenvalues"
+                  aria-label={t('eigenvaluesListLabel')}
                 >
                   {result.eigenvalues.map((lam, idx) => (
                     <EigenvalueItem key={idx} lam={lam} idx={idx} />
@@ -1126,7 +1147,7 @@ export function EigenPanel() {
                     >
                       v
                     </span>
-                    Eigenvectors
+                    {t('eigenvectorsHeading')}
                   </h4>
                   <m.div
                     variants={staggerContainer}
@@ -1143,9 +1164,9 @@ export function EigenPanel() {
               {realPairs.length > 0 && (
                 <m.section variants={fadeSlide} className="space-y-2">
                   <h4 className="text-sm font-semibold text-foreground">
-                    {size === 2 && 'Eigenvector Visualisation (2D)'}
-                    {size === 3 && 'Eigenvector Visualisation (3D Isometric Projection)'}
-                    {size === 4 && 'Eigenvector Visualisation (4D — 2D Projection + Table)'}
+                    {size === 2 && t('vis2dHeading')}
+                    {size === 3 && t('vis3dHeading')}
+                    {size === 4 && t('vis4dHeading')}
                   </h4>
                   {size === 2 && (
                     <EigenVectorVisualisation2D
@@ -1183,25 +1204,21 @@ export function EigenPanel() {
                   )}
                   aria-expanded={showDiag}
                   disabled={!result.isDiagonalisable}
-                  title={
-                    result.isDiagonalisable
-                      ? 'Toggle diagonalisation display'
-                      : 'Matrix is not diagonalisable (repeated or complex eigenvalues)'
-                  }
+                  title={result.isDiagonalisable ? t('diagToggleTitle') : t('diagUnavailableTitle')}
                 >
                   {showDiag ? (
                     <ChevronUp className="size-4" aria-hidden="true" />
                   ) : (
                     <ChevronDown className="size-4" aria-hidden="true" />
                   )}
-                  Diagonalisation A = P D P⁻¹
+                  {t('diagHeading')}
                   {result.isDiagonalisable ? (
                     <Badge className="ml-1 bg-amber-600/80 text-white border-0 text-xs">
-                      Possible
+                      {t('diagPossible')}
                     </Badge>
                   ) : (
                     <Badge variant="outline" className="ml-1 text-xs opacity-60">
-                      Not applicable
+                      {t('diagNotApplicable')}
                     </Badge>
                   )}
                 </button>
@@ -1215,21 +1232,18 @@ export function EigenPanel() {
                       exit="exit"
                       className="space-y-4 p-4 rounded-lg bg-amber-950/20 border border-amber-500/30"
                     >
-                      <p className="text-xs text-muted-foreground">
-                        A = P D P<sup>-1</sup> where P contains eigenvectors as columns, D is the
-                        diagonal eigenvalue matrix.
-                      </p>
+                      <p className="text-xs text-muted-foreground">{t('diagExplanation')}</p>
 
                       {/* P matrix */}
                       <div className="space-y-1">
                         <span className="text-xs font-semibold text-amber-300">
-                          P (eigenvectors):
+                          {t('pHeading')}
                         </span>
                         <div className="overflow-x-auto">
                           <MathRenderer
                             expression={`P = ${matrixLatex(result.P)}`}
                             displayMode
-                            ariaLabel={`P matrix: ${JSON.stringify(result.P)}`}
+                            ariaLabel={t('pMatrixLabel', { values: JSON.stringify(result.P) })}
                           />
                         </div>
                       </div>
@@ -1237,13 +1251,13 @@ export function EigenPanel() {
                       {/* D matrix */}
                       <div className="space-y-1">
                         <span className="text-xs font-semibold text-amber-300">
-                          D (diagonal eigenvalues):
+                          {t('dHeading')}
                         </span>
                         <div className="overflow-x-auto">
                           <MathRenderer
                             expression={`D = ${matrixLatex(result.D)}`}
                             displayMode
-                            ariaLabel={`D diagonal matrix: ${JSON.stringify(result.D)}`}
+                            ariaLabel={t('dMatrixLabel', { values: JSON.stringify(result.D) })}
                           />
                         </div>
                       </div>
@@ -1255,7 +1269,9 @@ export function EigenPanel() {
                           <MathRenderer
                             expression={`P^{-1} = ${matrixLatex(result.Pinv)}`}
                             displayMode
-                            ariaLabel={`P inverse matrix: ${JSON.stringify(result.Pinv)}`}
+                            ariaLabel={t('pinvMatrixLabel', {
+                              values: JSON.stringify(result.Pinv),
+                            })}
                           />
                         </div>
                       </div>
@@ -1263,7 +1279,7 @@ export function EigenPanel() {
                       {/* Verification grid: show numeric cells */}
                       <details className="text-xs">
                         <summary className="cursor-pointer text-muted-foreground hover:text-foreground transition-colors">
-                          Verify: show raw values of P, D, P⁻¹
+                          {t('verifySummary')}
                         </summary>
                         <div className="mt-3 grid gap-4">
                           {[
@@ -1302,9 +1318,7 @@ export function EigenPanel() {
                 variants={fadeSlide}
                 className="text-xs text-muted-foreground border-t border-border pt-3"
               >
-                <strong>Algorithm:</strong> Hessenberg reduction and Francis double-shift QR
-                iteration for eigenvalues, followed by inverse iteration for real eigenvectors.
-                Suitable for dense matrices up to 4×4. Results are rounded to 6 decimal places.
+                <strong>{t('algorithmHeading')}</strong> {t('algorithmNote')}
               </m.div>
             </m.div>
           )}
@@ -1313,46 +1327,46 @@ export function EigenPanel() {
         {/* ---- Help / keyboard guide ----------------------------------- */}
         <details className="text-sm">
           <summary className="cursor-pointer font-semibold hover:text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring rounded-sm">
-            Keyboard &amp; Concepts Guide
+            {t('guideSummary')}
           </summary>
           <div className="mt-3 space-y-3 text-muted-foreground text-xs leading-relaxed">
             <div className="grid sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <h5 className="font-semibold text-foreground text-sm">Keyboard Navigation</h5>
+                <h5 className="font-semibold text-foreground text-sm">{t('keyboardHeading')}</h5>
                 <ul className="space-y-1 list-none">
                   <li>
                     <kbd className="px-1.5 py-0.5 rounded bg-muted border border-border font-mono text-xs">
                       Tab
                     </kbd>{' '}
-                    — move to next cell or control
+                    — {t('keyTab')}
                   </li>
                   <li>
                     <kbd className="px-1.5 py-0.5 rounded bg-muted border border-border font-mono text-xs">
                       ↑ ↓ ← →
                     </kbd>{' '}
-                    — navigate matrix grid
+                    — {t('keyArrows')}
                   </li>
                   <li>
                     <kbd className="px-1.5 py-0.5 rounded bg-muted border border-border font-mono text-xs">
                       Enter
                     </kbd>{' '}
-                    — activate buttons
+                    — {t('keyEnter')}
                   </li>
                 </ul>
               </div>
               <div className="space-y-2">
-                <h5 className="font-semibold text-foreground text-sm">Mathematical Concepts</h5>
+                <h5 className="font-semibold text-foreground text-sm">{t('conceptsHeading')}</h5>
                 <p>
-                  <strong>Eigenvalue λ:</strong> scalar where Av = λv for non-zero vector v.
+                  <strong>{t('conceptEigenvalueTerm')}</strong> {t('conceptEigenvalue')}
                 </p>
                 <p>
-                  <strong>Eigenvector v:</strong> direction preserved (only scaled) by A.
+                  <strong>{t('conceptEigenvectorTerm')}</strong> {t('conceptEigenvector')}
                 </p>
                 <p>
-                  <strong>Char. poly p(λ):</strong> det(λI − A). Roots are eigenvalues.
+                  <strong>{t('conceptCharPolyTerm')}</strong> {t('conceptCharPoly')}
                 </p>
                 <p>
-                  <strong>Diagonalisation:</strong> A = PDP⁻¹ when P has full column rank.
+                  <strong>{t('conceptDiagTerm')}</strong> {t('conceptDiag')}
                 </p>
               </div>
             </div>

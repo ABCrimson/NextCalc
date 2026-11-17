@@ -33,7 +33,7 @@ export default async function OfflinePage() {
   }));
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-background px-4 text-foreground">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4 text-foreground">
       <div className="mx-auto max-w-md text-center">
         <div className="mb-6 text-6xl" role="img" aria-label={t('noConnection')}>
           &#x1F4F4;
@@ -42,6 +42,6 @@ export default async function OfflinePage() {
         <p className="mb-8 text-muted-foreground">{t('description')}</p>
         <OfflinePages pages={pages} label={t('cachedPages')} emptyMessage={t('noCachedPages')} />
       </div>
-    </main>
+    </div>
   );
 }

@@ -105,7 +105,11 @@ function evaluateAST(node: ExpressionNode, context: EvaluationContext): number |
  * AST evaluator visitor implementation
  */
 class ASTEvaluator implements ASTVisitor<number | bigint | string> {
-  constructor(private context: EvaluationContext) {}
+  private readonly context: EvaluationContext;
+
+  constructor(context: EvaluationContext) {
+    this.context = context;
+  }
 
   visitConstant(node: ConstantNode): number | bigint | string {
     return node.value;
@@ -285,6 +289,11 @@ class ASTEvaluator implements ASTVisitor<number | bigint | string> {
       case 'factorial':
         return factorial(a);
 
+      // Combinatorics (exact in BigInt, then correctly rounded)
+      case 'nCr':
+      case 'nPr':
+        return combinatoric(node.fn, a, args[1]);
+
       // Error function (Abramowitz & Stegun approximation, max error 1.5e-7)
       case 'erf': {
         const t = 1 / (1 + 0.3275911 * Math.abs(a));
@@ -347,6 +356,54 @@ function factorial(n: number): number {
   }
 
   return FACT_TABLE[n]!;
+}
+
+/**
+ * 2^1024: every BigInt at or above it converts to Infinity, so a growing
+ * product can stop there. (Values from 2^1024 − 2^970 up also round to
+ * Infinity; the final `Number.isFinite` check catches those.)
+ */
+const DOUBLE_OVERFLOW = 2n ** 1024n;
+
+/**
+ * Exact `nCr(n, r) = n! / (r! (n - r)!)` or `nPr(n, r) = n! / (n - r)!` for
+ * integers `0 <= r <= n`, computed in BigInt and returned as `Number(exact)`,
+ * which rounds the exact integer to the nearest double.
+ *
+ * nCr uses the multiplicative formula over `k = min(r, n - r)` terms:
+ * `C_i = C_(i-1) * (n - k + i) / i`, where every intermediate `C_i` is the
+ * binomial `C(n - k + i, i)`, so each division is exact. nPr multiplies the `r`
+ * factors `n, n - 1, ..., n - r + 1`. Both products grow monotonically, so the
+ * loop stops with an overflow error as soon as the value passes the largest
+ * double, which bounds the work to about a thousand steps for any input.
+ */
+function combinatoric(fn: 'nCr' | 'nPr', n: number, r: number | undefined): number {
+  if (r === undefined || !Number.isInteger(n) || !Number.isInteger(r) || n < 0 || r < 0 || r > n) {
+    throw new EvaluationError(`${fn} requires integers with 0 ≤ r ≤ n`);
+  }
+
+  const bigN = BigInt(n);
+  let result = 1n;
+  if (fn === 'nCr') {
+    const k = BigInt(Math.min(r, n - r));
+    const base = bigN - k;
+    for (let i = 1n; i <= k; i++) {
+      result = (result * (base + i)) / i;
+      if (result >= DOUBLE_OVERFLOW) break;
+    }
+  } else {
+    const stop = bigN - BigInt(r);
+    for (let factor = bigN; factor > stop; factor--) {
+      result *= factor;
+      if (result >= DOUBLE_OVERFLOW) break;
+    }
+  }
+
+  const value = Number(result);
+  if (!Number.isFinite(value)) {
+    throw new EvaluationError(`${fn} overflow: the result exceeds the largest finite number`);
+  }
+  return value;
 }
 
 /**

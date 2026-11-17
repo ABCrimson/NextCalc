@@ -8,6 +8,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { BifurcationDiagramRenderer } from '@/components/chaos/bifurcation-diagram-renderer';
 import { LogisticMapRenderer } from '@/components/chaos/logistic-map-renderer';
 
+function Lorenz3DLoading() {
+  const t = useTranslations('chaos');
+  return (
+    <div className="h-full flex items-center justify-center text-muted-foreground">
+      {t('loading3d')}
+    </div>
+  );
+}
+
 const Lorenz3DRenderer = dynamic(
   () =>
     import('@/components/chaos/lorenz-3d-renderer').then((m) => ({
@@ -15,11 +24,7 @@ const Lorenz3DRenderer = dynamic(
     })),
   {
     ssr: false,
-    loading: () => (
-      <div className="h-full flex items-center justify-center text-muted-foreground">
-        Loading 3D renderer...
-      </div>
-    ),
+    loading: () => <Lorenz3DLoading />,
   },
 );
 
@@ -42,34 +47,55 @@ const GLASS_CARD =
   'backdrop-blur-md border border-border ' +
   'shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)]';
 
+interface BifurcationPoint {
+  r: number;
+  x: number;
+}
+
+const BIFURCATION_R_STEPS = 500; // 500 r-values gives dense coverage
+/** Longest stretch of synchronous work before the sweep hands the thread back. */
+const SWEEP_SLICE_MS = 16;
+
+/** Hands the main thread back: `scheduler.yield()` where it exists, a zero-delay timer elsewhere. */
+function yieldToEventLoop(): Promise<void> {
+  return globalThis.scheduler?.yield?.() ?? new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
 /**
  * Samples the logistic map across r in [2.5, 4.0): 500 r-values, 500 discarded
  * transient iterations and 150 plotted points each (75,000 points in total).
+ * Yields one r-column at a time and returns the thread to the event loop every
+ * {@link SWEEP_SLICE_MS} ms; it stops as soon as `signal` aborts.
  */
-function computeBifurcationPoints(): { r: number; x: number }[] {
-  const points: { r: number; x: number }[] = [];
+async function* bifurcationColumns(signal: AbortSignal): AsyncGenerator<BifurcationPoint[]> {
   const rStart = 2.5;
   const rEnd = 4.0;
-  const rSteps = 500; // 500 r-values gives dense coverage
   const burnIn = 500; // discard transient behaviour
   const plotPoints = 150;
 
-  for (let i = 0; i < rSteps; i++) {
-    const rValue = rStart + (i / rSteps) * (rEnd - rStart);
+  let sliceStart = performance.now();
+  for (let i = 0; i < BIFURCATION_R_STEPS; i++) {
+    if (signal.aborted) return;
+    const rValue = rStart + (i / BIFURCATION_R_STEPS) * (rEnd - rStart);
+    const column: BifurcationPoint[] = [];
     try {
       const logistic = new LogisticMap(rValue);
       const result = logistic.timeSeries(0.5, burnIn + plotPoints, 0);
       for (let j = burnIn; j < result.length; j++) {
         const xValue = result[j];
         if (xValue !== undefined) {
-          points.push({ r: rValue, x: xValue });
+          column.push({ r: rValue, x: xValue });
         }
       }
     } catch (err) {
       console.error('Bifurcation error at r =', rValue, err);
     }
+    yield column;
+    if (performance.now() - sliceStart >= SWEEP_SLICE_MS) {
+      await yieldToEventLoop();
+      sliceStart = performance.now();
+    }
   }
-  return points;
 }
 
 /** Min and max of each Lorenz axis, computed in a single pass. */
@@ -106,12 +132,17 @@ export default function ChaosTheoryPage() {
 
   const [lorenzData, setLorenzData] = useState<Point3D[]>([]);
   const [logisticData, setLogisticData] = useState<number[]>([]);
-  const [bifurcationData, setBifurcationData] = useState<{ r: number; x: number }[]>([]);
+  const [bifurcationData, setBifurcationData] = useState<BifurcationPoint[]>([]);
   const [isAnimating, setIsAnimating] = useState(false);
   const [isBifurcating, setIsBifurcating] = useState(false);
   const [activeTab, setActiveTab] = useState('lorenz');
   // A ref (not state) so two tab-change events in one batch cannot both start the sweep.
   const bifurcationRequested = useRef(false);
+  const sweepController = useRef<AbortController | null>(null);
+  const [bifurcationProgress, setBifurcationProgress] = useState(0);
+
+  // Unmounting cancels a sweep still in flight.
+  useEffect(() => () => sweepController.current?.abort(), []);
 
   const lorenzRange = useMemo(() => lorenzRanges(lorenzData), [lorenzData]);
   const bifurcationRRange = useMemo(() => {
@@ -158,13 +189,26 @@ export default function ChaosTheoryPage() {
   };
 
   // --- Bifurcation diagram ---
-  const generateBifurcationDiagram = () => {
+  const generateBifurcationDiagram = async () => {
+    sweepController.current?.abort();
+    const controller = new AbortController();
+    sweepController.current = controller;
     setIsBifurcating(true);
-    // Use setTimeout so the loading state renders before the heavy computation.
-    setTimeout(() => {
-      setBifurcationData(computeBifurcationPoints());
-      setIsBifurcating(false);
-    }, 16);
+    setBifurcationProgress(0);
+    // Let the loading state paint before the sweep starts.
+    await yieldToEventLoop();
+
+    const points: BifurcationPoint[] = [];
+    let columns = 0;
+    for await (const column of bifurcationColumns(controller.signal)) {
+      points.push(...column);
+      columns++;
+      if (!controller.signal.aborted) setBifurcationProgress(columns / BIFURCATION_R_STEPS);
+    }
+    // A newer run or an unmount aborted this sweep: the newer run owns the state.
+    if (controller.signal.aborted) return;
+    setBifurcationData(points);
+    setIsBifurcating(false);
   };
 
   // The diagram is expensive (75,000 points), so it is computed the first time
@@ -173,7 +217,7 @@ export default function ChaosTheoryPage() {
     setActiveTab(value);
     if (value === 'bifurcation' && !bifurcationRequested.current) {
       bifurcationRequested.current = true;
-      generateBifurcationDiagram();
+      void generateBifurcationDiagram();
     }
   };
 
@@ -184,7 +228,7 @@ export default function ChaosTheoryPage() {
   }, []);
 
   return (
-    <main className="min-h-screen py-12 px-4">
+    <div className="min-h-screen py-12 px-4">
       <div className="container mx-auto max-w-6xl">
         {/* Header */}
         <header className="mb-8">
@@ -219,7 +263,7 @@ export default function ChaosTheoryPage() {
                 <CardContent className="space-y-6">
                   <div className="space-y-2">
                     <Label htmlFor="sigma" className="text-foreground">
-                      σ (Prandtl number):{' '}
+                      σ ({t('prandtlNumber')}):{' '}
                       <span className="text-cyan-400 font-mono">{sigma.toFixed(2)}</span>
                     </Label>
                     <Slider
@@ -267,7 +311,7 @@ export default function ChaosTheoryPage() {
 
                   <div className="space-y-2">
                     <Label htmlFor="steps" className="text-foreground">
-                      Time Steps:{' '}
+                      {t('timeSteps')}:{' '}
                       <span className="text-amber-400 font-mono">{format.number(timeSteps)}</span>
                     </Label>
                     <Slider
@@ -443,7 +487,7 @@ export default function ChaosTheoryPage() {
               <CardContent>
                 <div className="flex gap-3 mb-4">
                   <Button
-                    onClick={generateBifurcationDiagram}
+                    onClick={() => void generateBifurcationDiagram()}
                     variant="outline"
                     disabled={isBifurcating}
                     className="flex-1"
@@ -457,7 +501,9 @@ export default function ChaosTheoryPage() {
                     <BifurcationDiagramRenderer data={bifurcationData} enableGPU={true} />
                   ) : (
                     <div className="h-full flex items-center justify-center text-muted-foreground">
-                      {isBifurcating ? t('computingBifurcation') : t('clickRegenerate')}
+                      {isBifurcating
+                        ? `${t('computingBifurcation')} ${format.number(bifurcationProgress, { style: 'percent' })}`
+                        : t('clickRegenerate')}
                     </div>
                   )}
                 </div>
@@ -516,6 +562,6 @@ export default function ChaosTheoryPage() {
           </div>
         </section>
       </div>
-    </main>
+    </div>
   );
 }

@@ -31,24 +31,25 @@ export interface DataLoaders {
   folderById: DataLoader<string, Folder | null>;
   worksheetById: DataLoader<string, Worksheet | null>;
   worksheetSharesByWorksheetId: DataLoader<string, WorksheetShare[]>;
+  /** Key format: "parentId:ownerUserId"; at most 200 children owned by that user, name order. */
   childFoldersByParentId: DataLoader<string, Folder[]>;
   upvoteCountByTargetId: DataLoader<string, number>;
   commentCountByPostId: DataLoader<string, number>;
   forumPostById: DataLoader<string, ForumPost | null>;
   commentById: DataLoader<string, Comment | null>;
   repliesByParentCommentId: DataLoader<string, Comment[]>;
+  /** Key format: "folderId:ownerUserId"; first 50 non-deleted worksheets owned by that user, newest first. */
   worksheetsByFolderId: DataLoader<string, Worksheet[]>;
   foldersByUserId: DataLoader<string, Folder[]>;
   forumPostsByUserId: DataLoader<string, ForumPost[]>;
   commentsByPostId: DataLoader<string, Comment[]>;
   /**
    * Batched User.worksheets default-args listing.
-   * Key format: "userId:scope" where scope is "all" (owner/admin — every
-   * non-deleted worksheet) or "public" (any other viewer — PUBLIC only).
-   * The scope must be part of the key (rather than filtered client-side
-   * after an unscoped fetch) so that a viewer restricted to PUBLIC results
-   * doesn't miss public worksheets that fall outside the target's most
-   * recent N non-public-filtered rows.
+   * Key format: "userId:scope" where scope is "all" (owner/admin — the first
+   * page of non-deleted worksheets) or "public" (any other viewer — the first
+   * page of PUBLIC ones). The scope is part of the key and the visibility
+   * filter runs in SQL, so a PUBLIC-only viewer's page is never shrunk by
+   * non-public rows.
    */
   worksheetsByUserId: DataLoader<string, Worksheet[]>;
   /** Batched hasUpvoted check. Key format: "userId:targetId:targetType" */
@@ -57,6 +58,18 @@ export interface DataLoaders {
 
 /** Default page size mirrored from the GraphQL schema's `limit: Int = 20` args. */
 const DEFAULT_PAGE_SIZE = 20;
+
+/** Bound for folder lists (`User.folders`, `Folder.children`). */
+const FOLDER_LIST_LIMIT = 200;
+
+/** Default page size of `Folder.worksheets` and `Comment.replies` (`limit: Int = 50`). */
+export const CHILD_LIST_LIMIT = 50;
+
+/** Splits a compound loader key `"<a>:<b>"` (ids are cuids and never contain a colon). */
+function splitKey(key: string): [string, string] {
+  const i = key.indexOf(':');
+  return [key.slice(0, i), key.slice(i + 1)];
+}
 
 export function createDataLoaders(prisma: PrismaClient): DataLoaders {
   return {
@@ -92,17 +105,18 @@ export function createDataLoaders(prisma: PrismaClient): DataLoaders {
       return worksheetIds.map((id) => shareMap.get(id) ?? []);
     }),
 
-    childFoldersByParentId: new DataLoader<string, Folder[]>(async (parentIds) => {
-      const folders = await prisma.folder.findMany({
-        where: { parentId: { in: [...parentIds] } },
-        orderBy: { name: 'asc' },
-      });
-      const folderMap = Map.groupBy(
-        folders.filter((f): f is Folder & { parentId: string } => f.parentId !== null),
-        (f) => f.parentId,
-      );
-      return parentIds.map((id) => folderMap.get(id) ?? []);
-    }),
+    childFoldersByParentId: new DataLoader<string, Folder[]>(async (compoundKeys) =>
+      Promise.all(
+        compoundKeys.map((key) => {
+          const [parentId, userId] = splitKey(key);
+          return prisma.folder.findMany({
+            where: { parentId, userId },
+            orderBy: [{ name: 'asc' }, { id: 'asc' }],
+            take: FOLDER_LIST_LIMIT,
+          });
+        }),
+      ),
+    ),
 
     upvoteCountByTargetId: new DataLoader<string, number>(async (targetIds) => {
       const counts = await prisma.upvote.groupBy({
@@ -140,92 +154,82 @@ export function createDataLoaders(prisma: PrismaClient): DataLoaders {
       return ids.map((id) => commentMap.get(id) ?? null);
     }),
 
-    repliesByParentCommentId: new DataLoader<string, Comment[]>(async (parentIds) => {
-      const replies = await prisma.comment.findMany({
-        where: { parentId: { in: [...parentIds] }, deletedAt: null },
-        orderBy: { createdAt: 'asc' },
-      });
-      const repliesMap = Map.groupBy(
-        replies.filter((r): r is Comment & { parentId: string } => r.parentId !== null),
-        (r) => r.parentId,
-      );
-      return parentIds.map((id) => repliesMap.get(id) ?? []);
-    }),
+    repliesByParentCommentId: new DataLoader<string, Comment[]>(async (parentIds) =>
+      Promise.all(
+        parentIds.map((parentId) =>
+          prisma.comment.findMany({
+            where: { parentId, deletedAt: null },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: CHILD_LIST_LIMIT,
+          }),
+        ),
+      ),
+    ),
 
-    worksheetsByFolderId: new DataLoader<string, Worksheet[]>(async (folderIds) => {
-      const worksheets = await prisma.worksheet.findMany({
-        where: { folderId: { in: [...folderIds] }, deletedAt: null },
-        orderBy: { updatedAt: 'desc' },
-      });
-      const worksheetMap = Map.groupBy(
-        worksheets.filter((w): w is Worksheet & { folderId: string } => w.folderId !== null),
-        (w) => w.folderId,
-      );
-      return folderIds.map((id) => worksheetMap.get(id) ?? []);
-    }),
+    worksheetsByFolderId: new DataLoader<string, Worksheet[]>(async (compoundKeys) =>
+      Promise.all(
+        compoundKeys.map((key) => {
+          const [folderId, userId] = splitKey(key);
+          return prisma.worksheet.findMany({
+            where: { folderId, userId, deletedAt: null },
+            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+            take: CHILD_LIST_LIMIT,
+          });
+        }),
+      ),
+    ),
 
-    foldersByUserId: new DataLoader<string, Folder[]>(async (userIds) => {
-      const folders = await prisma.folder.findMany({
-        where: { userId: { in: [...userIds] } },
-        orderBy: { name: 'asc' },
-      });
-      const folderMap = Map.groupBy(folders, (f) => f.userId);
-      return userIds.map((id) => (folderMap.get(id) ?? []).slice(0, 200));
-    }),
+    foldersByUserId: new DataLoader<string, Folder[]>(async (userIds) =>
+      Promise.all(
+        userIds.map((userId) =>
+          prisma.folder.findMany({
+            where: { userId },
+            orderBy: [{ name: 'asc' }, { id: 'asc' }],
+            take: FOLDER_LIST_LIMIT,
+          }),
+        ),
+      ),
+    ),
 
-    forumPostsByUserId: new DataLoader<string, ForumPost[]>(async (userIds) => {
-      const posts = await prisma.forumPost.findMany({
-        where: { userId: { in: [...userIds] }, deletedAt: null },
-        orderBy: { createdAt: 'desc' },
-      });
-      const postMap = Map.groupBy(posts, (p) => p.userId);
-      return userIds.map((id) => (postMap.get(id) ?? []).slice(0, DEFAULT_PAGE_SIZE));
-    }),
+    forumPostsByUserId: new DataLoader<string, ForumPost[]>(async (userIds) =>
+      Promise.all(
+        userIds.map((userId) =>
+          prisma.forumPost.findMany({
+            where: { userId, deletedAt: null },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: DEFAULT_PAGE_SIZE,
+          }),
+        ),
+      ),
+    ),
 
-    commentsByPostId: new DataLoader<string, Comment[]>(async (postIds) => {
-      const comments = await prisma.comment.findMany({
-        where: { postId: { in: [...postIds] }, parentId: null, deletedAt: null },
-        orderBy: { createdAt: 'asc' },
-      });
-      const commentMap = Map.groupBy(comments, (c) => c.postId);
-      return postIds.map((id) => (commentMap.get(id) ?? []).slice(0, DEFAULT_PAGE_SIZE));
-    }),
+    commentsByPostId: new DataLoader<string, Comment[]>(async (postIds) =>
+      Promise.all(
+        postIds.map((postId) =>
+          prisma.comment.findMany({
+            where: { postId, parentId: null, deletedAt: null },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: DEFAULT_PAGE_SIZE,
+          }),
+        ),
+      ),
+    ),
 
-    worksheetsByUserId: new DataLoader<string, Worksheet[]>(async (compoundKeys) => {
-      const parsed = compoundKeys.map((k) => {
-        const [userId, scope] = k.split(':') as [string, 'all' | 'public'];
-        return { userId, scope };
-      });
-
-      const allUserIds = [...new Set(parsed.filter((p) => p.scope === 'all').map((p) => p.userId))];
-      const publicUserIds = [
-        ...new Set(parsed.filter((p) => p.scope === 'public').map((p) => p.userId)),
-      ];
-
-      const [allWorksheets, publicWorksheets] = await Promise.all([
-        allUserIds.length
-          ? prisma.worksheet.findMany({
-              where: { userId: { in: allUserIds }, deletedAt: null },
-              orderBy: { updatedAt: 'desc' },
-            })
-          : [],
-        publicUserIds.length
-          ? prisma.worksheet.findMany({
-              where: { userId: { in: publicUserIds }, deletedAt: null, visibility: 'PUBLIC' },
-              orderBy: { updatedAt: 'desc' },
-            })
-          : [],
-      ]);
-
-      const allMap = Map.groupBy(allWorksheets, (w) => w.userId);
-      const publicMap = Map.groupBy(publicWorksheets, (w) => w.userId);
-
-      return compoundKeys.map((key) => {
-        const [userId, scope] = key.split(':') as [string, 'all' | 'public'];
-        const map = scope === 'all' ? allMap : publicMap;
-        return (map.get(userId) ?? []).slice(0, DEFAULT_PAGE_SIZE);
-      });
-    }),
+    worksheetsByUserId: new DataLoader<string, Worksheet[]>(async (compoundKeys) =>
+      Promise.all(
+        compoundKeys.map((key) => {
+          const [userId, scope] = splitKey(key);
+          return prisma.worksheet.findMany({
+            where:
+              scope === 'public'
+                ? { userId, deletedAt: null, visibility: 'PUBLIC' }
+                : { userId, deletedAt: null },
+            orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+            take: DEFAULT_PAGE_SIZE,
+          });
+        }),
+      ),
+    ),
 
     hasUpvoted: new DataLoader<string, boolean>(async (keys) => {
       // Parse compound keys back to components

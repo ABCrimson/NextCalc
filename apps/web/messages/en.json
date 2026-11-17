@@ -176,7 +176,62 @@
       "approximate": "Approximate"
     },
     "liveExpression": "Expression: {expression}",
-    "latexExpression": "LaTeX expression: {expression}"
+    "latexExpression": "LaTeX expression: {expression}",
+    "sharePanel": {
+      "trigger": "Share",
+      "triggerLabel": "Share this calculation",
+      "triggerDescription": "Opens a panel to copy a shareable link or open the native share sheet.",
+      "panelLabel": "Share calculation",
+      "heading": "Share Calculation",
+      "hint": "Anyone with this link can view your calculation.",
+      "hintCreating": "Creating a permanent share link...",
+      "statusCreating": "Creating share link...",
+      "statusCopying": "Copying...",
+      "statusCopied": "Link copied to clipboard!",
+      "statusError": "Failed to copy. Please copy the URL manually.",
+      "generating": "Generating permalink...",
+      "copy": "Copy Link",
+      "copied": "Copied!",
+      "creating": "Creating...",
+      "copyLabel": "Copy link to clipboard",
+      "copiedLabel": "Link copied to clipboard",
+      "systemShare": "Share via...",
+      "systemShareLabel": "Share via system share sheet",
+      "expressionPrefix": "expr:",
+      "shareTitle": "NextCalc Pro Calculation",
+      "shareFallbackText": "Check out this calculation on NextCalc Pro!"
+    },
+    "shortcuts": {
+      "title": "Keyboard Shortcuts",
+      "description": "All available shortcuts in NextCalc Pro. Press {key} to close.",
+      "footer": "Open this dialog at any time by pressing {key}",
+      "openLabel": "Open keyboard shortcuts (press ? or Shift+/)",
+      "tipLabel": "Tip: press ? to see all keyboard shortcuts",
+      "tipText": "Press {key} to see all shortcuts",
+      "dismissTip": "Dismiss shortcuts tip",
+      "categoryCalculator": "Calculator",
+      "categoryNavigation": "Navigation",
+      "categoryGeneral": "General",
+      "calcDigits": "Type digits and operators",
+      "calcEvaluate": "Evaluate expression",
+      "calcClear": "Clear (Escape)",
+      "calcBackspace": "Delete last character",
+      "calcOpenParen": "Open parenthesis",
+      "calcCloseParen": "Close parenthesis",
+      "calcPower": "Exponentiation",
+      "calcDecimal": "Decimal point",
+      "navTab": "Move focus between buttons",
+      "navShiftTab": "Move focus backwards",
+      "navSpace": "Activate focused button",
+      "navEnter": "Activate focused button (alt)",
+      "navEscape": "Close any open panel or modal",
+      "genOpen": "Open this shortcuts dialog",
+      "genOpenAlt": "Open this shortcuts dialog (alt)",
+      "genPlot": "Go to Plot Functions",
+      "genSymbolic": "Go to Symbolic Math",
+      "genMatrix": "Go to Matrix Operations",
+      "genSolver": "Go to Equation Solver"
+    }
   },
   "profile": {
     "title": "Profile",
@@ -269,7 +324,9 @@
       "streak": "Current Streak",
       "worksheets": "Worksheets",
       "forumPosts": "Forum Posts"
-    }
+    },
+    "sections": "Profile sections",
+    "allTopics": "All Topics"
   },
   "forum": {
     "title": "Community",
@@ -350,7 +407,11 @@
     "upvoteFailed": "Upvote failed",
     "postFormDemoMode": "The forum is running in demo mode — posts cannot be saved without a database connection.",
     "replyFailed": "Your reply could not be posted. Please try again.",
-    "deleteCommentFailed": "The comment could not be deleted. Please try again."
+    "deleteCommentFailed": "The comment could not be deleted. Please try again.",
+    "postTitle": "Forum post",
+    "postDescription": "A discussion in the NextCalc community forum.",
+    "userProfileTitle": "User Profile",
+    "userProfileDescription": "Forum posts and activity of this community member"
   },
   "learn": {
     "title": "Learning Hub",
@@ -417,6 +478,18 @@
       "geometry": "Shapes, angles, and spatial reasoning",
       "setTheory": "Sets, cardinality, and relations",
       "logic": "Propositions, quantifiers, and proofs"
+    },
+    "topicNotFound": "Topic Not Found",
+    "topicMetaDescription": "Learn {topic} through comprehensive definitions, theorems, and practice problems.",
+    "bookmarkTopic": "Bookmark {topic}",
+    "removeTopicBookmark": "Remove {topic} bookmark",
+    "statisticsLabel": "Learning Hub statistics",
+    "difficultyLevels": {
+      "beginner": "Beginner",
+      "intermediate": "Intermediate",
+      "advanced": "Advanced",
+      "expert": "Expert",
+      "research": "Research"
     }
   },
   "practice": {
@@ -430,7 +503,6 @@
     "questionCount": "Questions",
     "timeLimit": "Time Limit",
     "timeLimitMinutes": "{count} minutes",
-    "adaptiveDifficulty": "Adaptive Difficulty",
     "start": "Start Practice",
     "pause": "Pause",
     "resume": "Resume",
@@ -468,8 +540,6 @@
     "noLimit": "No Limit",
     "secondsPerQuestion": "{count} seconds per question",
     "unlimited": "Unlimited",
-    "adaptiveDifficultyDescription": "Automatically adjust difficulty based on your performance",
-    "adaptiveDifficultyEnabled": "Adaptive difficulty enabled",
     "sessionSummary": "Session Summary",
     "startPracticeSession": "Start Practice Session",
     "noProblemsFound": "No problems found for the selected filters. Try a different topic or difficulty.",
@@ -545,12 +615,55 @@
       "notAutoGraded": "This problem is not graded automatically. Compare your answer with the solution.",
       "submitFailed": "Your answer could not be checked. Please try again.",
       "notSaved": "Your answer was checked but not saved to your progress.",
-      "checking": "Checking your answer…"
+      "checking": "Checking your answer…",
+      "hintUnavailable": "This hint could not be loaded. Sign in to use hints, then try again.",
+      "ariaLabel": "Interactive problem solver",
+      "time": "Time: {time}",
+      "points": "Points: {score} / {potential}",
+      "workAreaTitle": "Your Work Area",
+      "workAreaDescription": "Enter your solution below. You can use LaTeX notation for mathematical expressions.",
+      "answerPlaceholder": "Type your answer here...",
+      "answerAriaLabel": "Answer input area",
+      "correctTitle": "Correct!",
+      "correctMessage": "Excellent work! You earned {points, plural, one {# point} other {# points}}.",
+      "incorrectTitle": "Not quite right",
+      "incorrectMessage": "Review your work and try again. Consider requesting a hint if you are stuck.",
+      "checkAnswer": "Check Answer",
+      "checkAnswerAria": "Check answer",
+      "clear": "Clear",
+      "clearAria": "Clear answer",
+      "solutionSteps": "Solution Steps",
+      "showSolution": "Show Solution",
+      "hideSolution": "Hide Solution",
+      "showSolutionAria": "Show solution",
+      "hideSolutionAria": "Hide solution",
+      "primaryMethod": "Primary Method",
+      "showSolutionPrompt": "Click \"Show Solution\" to reveal the step-by-step solution.",
+      "tryFirst": "Try solving it yourself first!",
+      "keyInsights": "Key Insights",
+      "hints": "Hints",
+      "hintsDescription": "Hints reduce your potential score. Use them wisely!",
+      "noHints": "No hints available for this problem.",
+      "navigation": "Navigation",
+      "previousProblem": "Previous Problem",
+      "nextProblem": "Next Problem",
+      "relatedProblems": "Related Problems",
+      "relatedProblem": "Problem {id}",
+      "hintNumber": "Hint {number}",
+      "hintCost": "-{cost} pts",
+      "revealHint": "Reveal Hint",
+      "revealHintAria": "Reveal hint {number}"
     },
     "pagination": "Problem pages",
     "pageStatus": "Page {page} of {total}",
     "linkCopied": "Link copied to the clipboard.",
-    "linkCopyFailed": "The link could not be copied. Copy it from the address bar."
+    "linkCopyFailed": "The link could not be copied. Copy it from the address bar.",
+    "stats": {
+      "label": "Library statistics",
+      "problems": "{count, plural, one {# problem} other {# problems}}",
+      "topics": "{count, plural, one {# topic} other {# topics}}",
+      "difficulties": "{count, plural, one {# difficulty level} other {# difficulty levels}}"
+    }
   },
   "worksheet": {
     "title": "Worksheet",
@@ -644,7 +757,11 @@
       "overwrite": "Keep mine",
       "saveCopy": "Save mine as a copy"
     },
-    "importFailed": "This file could not be imported. Choose a worksheet exported from NextCalc as JSON."
+    "importFailed": "This file could not be imported. Choose a worksheet exported from NextCalc as JSON.",
+    "loadingEditor": "Loading worksheet editor...",
+    "collab": {
+      "you": "you"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -725,7 +842,6 @@
     "clearAllFilters": "Clear all filters",
     "learningTitle": "Learning Through Interaction",
     "learningDescription": "Each algorithm visualization includes step-by-step explanations, adjustable parameters, and real-time feedback. Experiment with different inputs to develop intuition for how these algorithms work. All visualizations are built with modern web technologies and are fully accessible.",
-    "skipToContent": "Skip to main content",
     "quantumTitle": "Quantum Circuit Simulation",
     "quantumDescription": "Quantum circuits are the quantum analog of classical logic circuits. They consist of quantum gates applied to qubits, enabling operations that leverage superposition and entanglement. This simulator lets you build and visualize quantum circuits.",
     "quantumBreadcrumbCategory": "Quantum Computing",
@@ -788,44 +904,252 @@
       "description": "A* (A-star) is an informed search algorithm that uses heuristics to find optimal paths efficiently. It combines the benefits of Dijkstra's algorithm (guaranteed optimality) with greedy best-first search (speed through heuristics), making it ideal for pathfinding in games and robotics.",
       "breadcrumbCategory": "Graph Theory",
       "breadcrumbCurrent": "A* Search",
-      "pathFound": "Path found: {moves, plural, one {# move} other {# moves}}, cost {cost}"
+      "pathFound": "Path found: {moves, plural, one {# move} other {# moves}}, cost {cost}",
+      "tags": {
+        "0": "graph theory",
+        "1": "pathfinding",
+        "2": "heuristic search",
+        "3": "AI"
+      },
+      "applications": {
+        "0": "Video Game Pathfinding",
+        "1": "Robot Navigation",
+        "2": "Puzzle Solving",
+        "3": "Map Applications",
+        "4": "AI Planning Systems",
+        "5": "Logistics Optimization"
+      },
+      "viz": {
+        "subtitle": "Optimal pathfinding with heuristic guidance",
+        "badge": "Heuristic",
+        "canvasTitle": "Grid pathfinding",
+        "canvasLabel": "A* search grid",
+        "instructions": "The search spreads from the start cell toward the goal: explored cells are shaded, and the final path is highlighted once the goal is reached.",
+        "noPath": "No path exists",
+        "scenario": "Scenario",
+        "heuristic": "Heuristic function",
+        "heuristics": {
+          "manhattan": "Manhattan (L1)",
+          "euclidean": "Euclidean (L2)",
+          "chebyshev": "Chebyshev (L∞)"
+        },
+        "openSet": "Open set",
+        "closedSet": "Closed set",
+        "pathLength": "Path length",
+        "presets": {
+          "simpleMaze": "Simple maze",
+          "complexMaze": "Complex maze",
+          "openField": "Open field"
+        }
+      }
     },
     "dijkstra": {
       "title": "Dijkstra's Shortest Path Algorithm",
       "description": "Dijkstra's algorithm finds the shortest path between nodes in a weighted graph. It uses a greedy approach with a priority queue to efficiently explore paths, guaranteeing optimal results for graphs with non-negative edge weights.",
       "breadcrumbCategory": "Graph Theory",
-      "breadcrumbCurrent": "Dijkstra"
+      "breadcrumbCurrent": "Dijkstra",
+      "tags": {
+        "0": "graph theory",
+        "1": "shortest path",
+        "2": "greedy",
+        "3": "priority queue"
+      },
+      "applications": {
+        "0": "GPS Navigation Systems",
+        "1": "Network Routing Protocols",
+        "2": "Social Network Analysis",
+        "3": "Robot Path Planning",
+        "4": "Telecommunication Networks",
+        "5": "Flight Route Optimization"
+      },
+      "viz": {
+        "subtitle": "Find the shortest path between two nodes in a weighted graph",
+        "canvasLabel": "Weighted graph for Dijkstra's algorithm",
+        "instructions": "Step through the search from the start node to the end node. After a run finishes, click another node to make it the new start node.",
+        "pathFound": "Shortest path found! Distance: {distance, number}",
+        "noPath": "No path exists between the start and end nodes",
+        "currentNode": "Current node",
+        "none": "None",
+        "visitedNodes": "Visited nodes",
+        "queueSize": "Queue size",
+        "totalDistance": "Total distance",
+        "shortestPath": "Shortest path",
+        "presets": {
+          "simplePath": {
+            "name": "Simple path",
+            "description": "Basic 5-node graph for learning"
+          },
+          "cityNetwork": {
+            "name": "City network",
+            "description": "8-node city connection graph"
+          },
+          "complexNetwork": {
+            "name": "Complex network",
+            "description": "10-node graph with multiple paths"
+          }
+        }
+      }
     },
     "graphTraversal": {
       "title": "Graph Traversal: BFS vs DFS",
       "description": "Graph traversal algorithms systematically visit all vertices in a graph. Breadth-First Search (BFS) explores level by level using a queue, while Depth-First Search (DFS) dives deep using a stack. Both are fundamental to many graph algorithms and have distinct use cases.",
       "breadcrumbCategory": "Graph Theory",
-      "breadcrumbCurrent": "BFS & DFS"
+      "breadcrumbCurrent": "BFS & DFS",
+      "tags": {
+        "0": "graph theory",
+        "1": "traversal",
+        "2": "search",
+        "3": "fundamentals"
+      },
+      "applications": {
+        "0": "Web Crawling",
+        "1": "Social Network Friend Suggestions",
+        "2": "Maze Solving",
+        "3": "Topological Sorting",
+        "4": "Cycle Detection",
+        "5": "Connected Components",
+        "6": "Garbage Collection",
+        "7": "Dependency Resolution"
+      },
+      "viz": {
+        "subtitle": "Compare breadth-first and depth-first search algorithms",
+        "bfsTitle": "Breadth-first search",
+        "dfsTitle": "Depth-first search",
+        "canvasLabel": "Directed graph for BFS and DFS",
+        "instructions": "Click a node to start the traversal from it. The number under each node is its visit order.",
+        "complete": "Traversal complete! Visited {count, plural, one {# node} other {# nodes}}",
+        "algorithm": "Algorithm",
+        "structure": "Graph structure",
+        "visitedNodes": "Visited nodes",
+        "queueSize": "Queue size",
+        "stackSize": "Stack size",
+        "currentLevel": "Current level",
+        "order": "Traversal order",
+        "comparison": "BFS vs DFS",
+        "bfsName": "BFS (breadth-first)",
+        "bfsSummary": "Explores level by level. Finds shortest paths in unweighted graphs. Uses a queue (FIFO).",
+        "dfsName": "DFS (depth-first)",
+        "dfsSummary": "Goes deep first. Memory efficient. Uses a stack (LIFO).",
+        "presets": {
+          "binaryTree": {
+            "name": "Binary tree",
+            "description": "Classic tree structure"
+          },
+          "cyclicGraph": {
+            "name": "Cyclic graph",
+            "description": "Graph with cycles"
+          },
+          "complexNetwork": {
+            "name": "Complex network",
+            "description": "Multi-level graph"
+          }
+        }
+      }
     },
     "mst": {
       "title": "Minimum Spanning Tree (Kruskal's Algorithm)",
       "description": "Kruskal's algorithm finds a minimum spanning tree (MST) for a weighted undirected graph. It uses a greedy approach: sort edges by weight, then add edges to the MST if they don't create a cycle. Uses the Union-Find data structure for efficient cycle detection.",
       "breadcrumbCategory": "Graph Theory",
-      "breadcrumbCurrent": "MST"
+      "breadcrumbCurrent": "MST",
+      "tags": {
+        "0": "graph theory",
+        "1": "greedy",
+        "2": "union-find",
+        "3": "spanning tree"
+      },
+      "applications": {
+        "0": "Network Design (minimize cable costs)",
+        "1": "Approximation Algorithms for NP-hard problems",
+        "2": "Cluster Analysis",
+        "3": "Image Segmentation",
+        "4": "Taxonomy Construction",
+        "5": "Electric Grid Design"
+      },
+      "viz": {
+        "subtitle": "Find the minimum-cost set of edges that connects all nodes",
+        "canvasLabel": "Weighted graph for Kruskal's algorithm",
+        "instructions": "Edges are tried in order of weight: highlighted edges join the tree, faded ones would close a cycle and are rejected.",
+        "complete": "MST complete! Total weight: {weight, number}",
+        "mstEdges": "MST edges",
+        "rejectedEdges": "Rejected edges",
+        "totalWeight": "Total weight",
+        "sortedEdges": "Edges (sorted by weight)",
+        "presets": {
+          "simpleNetwork": {
+            "name": "Simple network",
+            "description": "6-node weighted graph"
+          },
+          "complexNetwork": {
+            "name": "Complex network",
+            "description": "8-node weighted graph"
+          },
+          "denseGraph": {
+            "name": "Dense graph",
+            "description": "7-node highly connected graph"
+          }
+        }
+      }
     },
     "pagerank": {
       "title": "PageRank Algorithm",
       "description": "PageRank is the algorithm that powered Google's early search engine. It assigns importance scores to web pages based on link structure, treating the web as a graph where links are edges. Pages linked by many important pages receive higher scores.",
       "breadcrumbCategory": "Graph Theory",
-      "breadcrumbCurrent": "PageRank"
+      "breadcrumbCurrent": "PageRank",
+      "tags": {
+        "0": "graph theory",
+        "1": "link analysis",
+        "2": "eigenvectors",
+        "3": "markov chains"
+      },
+      "applications": {
+        "0": "Web Search Ranking (Google)",
+        "1": "Social Network Analysis",
+        "2": "Citation Analysis",
+        "3": "Recommendation Systems",
+        "4": "Traffic Flow Analysis",
+        "5": "Protein Interaction Networks"
+      }
     },
     "transformers": {
       "title": "Transformer Attention",
       "description": "The transformer architecture revolutionized natural language processing and sequence modeling. At its heart is the self-attention mechanism, which allows the model to weigh the importance of different positions in a sequence when processing each element.",
       "breadcrumbCategory": "Machine Learning",
-      "breadcrumbCurrent": "Transformers"
+      "breadcrumbCurrent": "Transformers",
+      "tags": {
+        "0": "attention",
+        "1": "neural networks",
+        "2": "NLP",
+        "3": "deep learning"
+      },
+      "applications": {
+        "0": "Natural Language Processing (GPT, BERT, T5)",
+        "1": "Machine Translation (Google Translate)",
+        "2": "Text Summarization",
+        "3": "Question Answering",
+        "4": "Image Processing (Vision Transformers)",
+        "5": "Protein Folding (AlphaFold)"
+      }
     },
     "metaLearning": {
       "title": "Meta-Learning (MAML)",
       "description": "Model-Agnostic Meta-Learning (MAML) trains models to quickly adapt to new tasks with minimal data. Instead of learning a specific task, MAML learns an initialization that can be rapidly fine-tuned.",
       "breadcrumbCategory": "Machine Learning",
       "breadcrumbCurrent": "Meta-Learning",
-      "outerLoopStep": "3. Outer loop: θ = θ − β∇θ (1/N) Σ L(Tᵢ, θ'ᵢ)"
+      "outerLoopStep": "3. Outer loop: θ = θ − β∇θ (1/N) Σ L(Tᵢ, θ'ᵢ)",
+      "tags": {
+        "0": "meta-learning",
+        "1": "few-shot",
+        "2": "transfer learning",
+        "3": "optimization"
+      },
+      "applications": {
+        "0": "Few-Shot Image Classification",
+        "1": "Rapid Robot Adaptation",
+        "2": "Personalized Recommendations",
+        "3": "Drug Discovery",
+        "4": "Language Model Fine-Tuning",
+        "5": "Adaptive Control Systems"
+      }
     },
     "zkp": {
       "title": "Zero-Knowledge Proofs",
@@ -841,7 +1165,28 @@
       "cpuFallback": "CPU Fallback (TypeScript)",
       "gpuMismatch": "The GPU disagreed with the CPU on {count, plural, one {# round} other {# rounds}}; the CPU verdicts are shown and no speedup is reported.",
       "gpuKernelNoteTitle": "How the GPU kernel works:",
-      "gpuKernelNote": "Each workgroup invocation computes g^s mod p and t·y^c mod p independently using square-and-multiply in WGSL, with a shift-and-add mulmod that keeps every intermediate below 2^32. All {count, plural, one {# round runs} other {# rounds run}} simultaneously on the GPU, while the CPU evaluates them sequentially and re-checks every GPU verdict. This demo uses a small prime that fits in 32 bits for visual clarity; production systems require 2048+ bit arithmetic (e.g. Barretenberg / Halo2)."
+      "gpuKernelNote": "Each workgroup invocation computes g^s mod p and t·y^c mod p independently using square-and-multiply in WGSL, with a shift-and-add mulmod that keeps every intermediate below 2^32. All {count, plural, one {# round runs} other {# rounds run}} simultaneously on the GPU, while the CPU evaluates them sequentially and re-checks every GPU verdict. This demo uses a small prime that fits in 32 bits for visual clarity; production systems require 2048+ bit arithmetic (e.g. Barretenberg / Halo2).",
+      "webgpuBackendLabel": "GPU backend description",
+      "cpuBackendLabel": "CPU fallback description",
+      "webgpuBullet1": "WGSL compute shader: <code>batch_verify</code>",
+      "webgpuBullet2": "256 rounds per workgroup dispatch",
+      "webgpuBullet3": "32-bit mulmod with 16-bit split to avoid WGSL overflow",
+      "webgpuBullet4": "Square-and-multiply modular exponentiation in WGSL",
+      "webgpuBullet5": "GPU storage buffer readback via <code>mapAsync</code>",
+      "cpuBullet1": "Pure TypeScript BigInt square-and-multiply",
+      "cpuBullet2": "Sequential evaluation — one round at a time",
+      "cpuBullet3": "Identical correctness, used for timing comparison",
+      "cpuBullet4": "Auto-activated when WebGPU adapter unavailable",
+      "applications": {
+        "privacy": "Cryptocurrency Privacy (Zcash, Monero)",
+        "authentication": "Anonymous Authentication",
+        "voting": "Privacy-Preserving Voting",
+        "transactions": "Confidential Transactions",
+        "identity": "Identity Verification",
+        "mpc": "Secure Multi-Party Computation",
+        "rollups": "zkRollup Layer-2 Scaling",
+        "verifiableComputation": "Verifiable Computation"
+      }
     },
     "landing": {
       "transformers": {
@@ -891,6 +1236,22 @@
       "mlAlgorithms": {
         "title": "ML Algorithms",
         "description": "Interactive visualizations of machine learning algorithms including neural networks, decision trees, and clustering."
+      },
+      "astar": {
+        "title": "A* Search Algorithm",
+        "description": "Find optimal paths with heuristic guidance. Watch the open and closed sets grow as A* balances path cost and estimated distance."
+      },
+      "dijkstra": {
+        "title": "Dijkstra's Shortest Path",
+        "description": "Compute shortest paths in weighted graphs with a priority queue. Step through each relaxation and see distances settle."
+      },
+      "graphTraversal": {
+        "title": "Graph Traversal: BFS vs DFS",
+        "description": "Compare breadth-first and depth-first search side by side. See how a queue and a stack change the order in which vertices are visited."
+      },
+      "mst": {
+        "title": "Minimum Spanning Tree (Kruskal's)",
+        "description": "Build a minimum spanning tree by sorting edges and joining components with Union-Find. Watch cycles get rejected."
       }
     },
     "graphView": {
@@ -920,7 +1281,133 @@
       "recompute": "Recompute ranks"
     },
     "zkpDemo": {
-      "toggleSecret": "Show or hide the secret"
+      "toggleSecret": "Show or hide the secret",
+      "soundnessDemoNote": "This demo group is small enough to brute-force in a browser. A cheating prover's chance of passing a round here is about 1 in 10^6.",
+      "soundnessSecurityNote": "Without the secret, a cheating prover's chance per round equals 1 divided by the challenge space; this demo's challenges come from [1, 10^6], so about 1/10^6. Real deployments use groups of 2048+ bits and challenge spaces of 2^128 or more, based on the hardness of the discrete logarithm problem."
+    },
+    "metadata": {
+      "description": "Interactive algorithm visualizations including transformers, zero-knowledge proofs, quantum computing, graph algorithms, PageRank, and meta-learning. Learn by exploring.",
+      "keywords": "algorithms, machine learning, cryptography, quantum computing, graph theory, transformers, attention mechanism, zero-knowledge proofs, quantum circuits, PageRank, meta-learning, MAML, interactive visualization, educational tools",
+      "ogTitle": "Interactive Algorithm Visualizations | NextCalc Pro",
+      "ogDescription": "Explore advanced algorithms through interactive visualizations: transformers, ZKPs, quantum computing, graph algorithms, PageRank, and meta-learning."
+    },
+    "quantumTags": {
+      "0": "quantum",
+      "1": "qubits",
+      "2": "superposition",
+      "3": "entanglement",
+      "4": "gates"
+    },
+    "quantumApplications": {
+      "0": "Quantum Cryptography (QKD)",
+      "1": "Quantum Search (Grover's Algorithm)",
+      "2": "Integer Factorization (Shor's Algorithm)",
+      "3": "Quantum Simulation",
+      "4": "Quantum Machine Learning",
+      "5": "Optimization Problems (QAOA)"
+    },
+    "player": {
+      "play": "Play",
+      "pause": "Pause",
+      "speed": "Speed",
+      "speedValue": "{ms} ms",
+      "progress": "Progress",
+      "stepOf": "Step {current} of {total}",
+      "controls": "Controls",
+      "statistics": "Statistics",
+      "status": "Algorithm status",
+      "graphPreset": "Graph preset",
+      "interactiveVisualization": "Interactive visualization"
+    },
+    "transformer": {
+      "title": "Transformer Attention Visualizer",
+      "subtitle": "Explore multi-head self-attention mechanism with interactive visualization",
+      "headBadge": "Head {current}/{total}",
+      "sentence": {
+        "title": "Custom Sentence Input",
+        "description": "Type a sentence to tokenize it and update the attention visualization. The first {count, plural, one {# token} other {# tokens}} will be used.",
+        "placeholder": "e.g. The quick brown fox jumps over the lazy dog",
+        "inputLabel": "Input sentence for tokenization",
+        "applyLabel": "Apply sentence as tokens",
+        "apply": "Tokenize",
+        "empty": "Please enter a sentence.",
+        "tokensLabel": "Current tokens"
+      },
+      "matrix": {
+        "title": "Attention Matrix",
+        "play": "Play animation",
+        "pause": "Pause animation",
+        "export": "Export attention pattern as PNG",
+        "selectHead": "Select attention head {number}",
+        "head": "Head {number}",
+        "flowBadge": "Attention Flow — Head {number}",
+        "flowFrom": "Showing flows from \"{token}\"",
+        "heatmapLabel": "Attention scores heatmap",
+        "cornerLabel": "Query token / key token",
+        "cellLabel": "Attention from \"{from}\" to \"{to}\": {score}",
+        "low": "Low",
+        "high": "High",
+        "scaleLabel": "Attention intensity color scale from low to high",
+        "hover": "<strong>Attention Flow:</strong> <flow>“{from}” → “{to}”</flow> with score <code>{score}</code>"
+      },
+      "config": {
+        "title": "Configuration",
+        "heads": "Number of Heads",
+        "headsLabel": "Number of attention heads",
+        "dModel": "Model Dimension (d_model)",
+        "dModelLabel": "Model dimension",
+        "sequenceLength": "Sequence Length",
+        "sequenceLengthLabel": "Sequence length",
+        "showHeatmap": "Show Heatmap Colors",
+        "heatmapToggleLabel": "Toggle heatmap visualization",
+        "reset": "Reset to Default"
+      },
+      "tokens": {
+        "title": "Edit Tokens",
+        "description": "Edit individual tokens or use the sentence input above.",
+        "tokenLabel": "Token {number}",
+        "apply": "Apply Token Edits"
+      },
+      "explain": {
+        "title": "How Self-Attention Works",
+        "tabs": {
+          "overview": "Overview",
+          "math": "Mathematics",
+          "multihead": "Multi-Head",
+          "tips": "Tips"
+        },
+        "overview": {
+          "intro": "<strong>Self-attention</strong> allows each token in a sequence to attend to all other tokens, learning contextual relationships.",
+          "embeddings": "Token embeddings come from a seeded hash of each token plus sinusoidal positions. The projection matrices W_Q and W_K are fixed random weights, not trained, so the patterns show how attention is computed, not what a trained model has learned. [PAD] tokens are masked and receive zero attention.",
+          "reading": "Each cell in the matrix shows how much attention token (row) pays to token (column). Higher values (vivid violet/rose) indicate stronger attention.",
+          "diagonal": "Diagonal cells show self-attention (token attending to itself)",
+          "offDiagonal": "Off-diagonal cells show cross-attention between different tokens",
+          "rowSum": "Each row sums to 1.0 (softmax normalization)"
+        },
+        "math": {
+          "title": "Scaled Dot-Product Attention:",
+          "query": "Q = Queries (what we’re looking for)",
+          "key": "K = Keys (what we’re looking at)",
+          "value": "V = Values (what we retrieve)",
+          "dk": "d_k = dimension of key vectors (prevents gradient saturation)"
+        },
+        "multihead": {
+          "intro": "<strong>Multi-head attention</strong> runs multiple attention mechanisms in parallel, allowing the model to attend to different aspects simultaneously.",
+          "patterns": "Each head learns different attention patterns",
+          "headDim": "Head dimension: d_k = d_model / num_heads (currently {dk})",
+          "concat": "Outputs are concatenated and linearly transformed",
+          "diverse": "More heads = more diverse attention patterns"
+        },
+        "tips": {
+          "title": "Try these experiments:",
+          "sentence": "Type a sentence above and click “Tokenize” to use your own words",
+          "heads": "Increase heads to see how attention patterns diversify",
+          "hover": "Hover over or focus cells (arrow keys move between them) to see exact attention scores and flow arcs",
+          "animate": "Use animation to compare all heads quickly",
+          "export": "Export the pattern to PNG for offline analysis",
+          "keyboard": "<strong>Keyboard shortcut:</strong> Press Enter in the sentence field to tokenize. Hover or focus any heatmap cell to highlight that query’s attention arcs in the flow diagram."
+        }
+      }
     }
   },
   "symbolic": {
@@ -946,7 +1433,11 @@
     "taylorSubtitle": "Watch how polynomial approximations converge to transcendental functions, term by term. Explore Taylor and Maclaurin series with interactive controls and animated plots.",
     "taylorFormula": "Taylor Series Formula",
     "taylorFormulaDesc": "The Taylor series of a function f(x) around a point a is defined as:",
-    "maclaurinNote": "When a = 0 this is called a Maclaurin series. The approximation improves as more terms are added, and the series converges within the radius of convergence R of the function."
+    "maclaurinNote": "When a = 0 this is called a Maclaurin series. The approximation improves as more terms are added, and the series converges within the radius of convergence R of the function.",
+    "pillDiff": "Symbolic Diff",
+    "pillIntegration": "Integration",
+    "pillSolver": "Equation Solver",
+    "featureEquationSolving": "Equation Solving"
   },
   "units": {
     "title": "Unit Converter",
@@ -1011,6 +1502,22 @@
       "highPrecisionDesc": "SI-based conversions with up to 10 significant figures",
       "accessible": "Accessible",
       "accessibleDesc": "Full keyboard navigation and screen reader support (WCAG 2.2 AAA)"
+    },
+    "examples": {
+      "kmMiles": "1 kilometer = 0.621 371 miles = 3 280.84 feet",
+      "inchCm": "1 inch = 2.54 cm (exact)",
+      "kgPounds": "1 kilogram = 2.204 62 pounds",
+      "stonePounds": "1 stone = 14 pounds = 6.350 29 kg",
+      "celsius": "0 °C = 32 °F = 273.15 K",
+      "gallonLiters": "1 US gallon = 3.785 41 liters",
+      "hectare": "1 hectare = 10 000 m² = 2.471 acres",
+      "knot": "1 knot = 1.852 km/h = 1 nautical mile/h",
+      "year": "1 year ≈ 365.2425 days = 31 556 952 seconds",
+      "gib": "1 GiB = 1 073 741 824 bytes ≠ 1 GB (1 000 000 000 bytes)",
+      "atm": "1 atm = 101 325 Pa = 14.696 psi = 760 mmHg",
+      "kcal": "1 kcal = 4 184 J (food \"Calorie\")",
+      "lbf": "1 lbf = 4.448 22 N",
+      "radian": "1 radian = 180/π ≈ 57.296°"
     }
   },
   "stats": {
@@ -1053,7 +1560,76 @@
       "regression": "Regression Analysis",
       "boxPlot": "Box Plot",
       "predictions": "Predictions"
-    }
+    },
+    "copyFailed": "Could not copy to the clipboard",
+    "moduleLoadFailed": "Failed to load the statistics module",
+    "calculationFailed": "The statistics could not be calculated for this data",
+    "loading": "Loading statistics module…",
+    "panelDescription": "Descriptive statistics and regression analysis for your data",
+    "dismissError": "Dismiss error",
+    "valuesCount": "{count, plural, one {# value} other {# values}}",
+    "tabManual": "Manual Entry",
+    "tabPaste": "Paste Data",
+    "manualPlaceholder": "Enter comma or space-separated values: 1, 2, 3, 4, 5",
+    "manualAria": "Manual data entry",
+    "pastePlaceholder": "Paste data (one value per line, or separated by tabs, commas, semicolons)",
+    "pasteAria": "Paste data entry",
+    "processing": "Processing…",
+    "calculateStatistics": "Calculate Statistics",
+    "exampleNormal": "Normal",
+    "exampleBimodal": "Bimodal",
+    "clear": "Clear",
+    "sampleStatistics": "Sample statistics",
+    "groupCentral": "Central Tendency",
+    "groupSpread": "Spread & Dispersion",
+    "groupQuartiles": "Range & Quartiles",
+    "modeNone": "None",
+    "stdDevKind": "Std Dev ({kind, select, sample {sample} other {population}})",
+    "varianceKind": "Variance ({kind, select, sample {sample} other {population}})",
+    "copyStat": "Copy {label}",
+    "copyAll": "Copy All Statistics",
+    "boxPlotVisualization": "Box Plot Visualization",
+    "boxPlotCaption": "Displays distribution quartiles, median, and data range",
+    "boxPlotLabel": "Box plot: min {min}, Q1 {q1}, median {median}, Q3 {q3}, max {max}",
+    "regressionAnalysis": "Regression Analysis",
+    "xValues": "X Values",
+    "independent": "(independent)",
+    "yValues": "Y Values",
+    "dependent": "(dependent)",
+    "xAria": "X values input",
+    "yAria": "Y values input",
+    "regressionType": "Regression Type",
+    "regressionTypeAria": "Select regression type",
+    "degree": "Degree",
+    "degreeAria": "Select polynomial degree",
+    "calculateRegression": "Calculate Regression",
+    "linearExample": "Linear Example",
+    "regressionResults": "Regression Results",
+    "coefficients": "Coefficients",
+    "slope": "Slope",
+    "intercept": "Intercept",
+    "correlationLabel": "Correlation (r)",
+    "predictionTool": "Prediction Tool",
+    "predictionPlaceholder": "Enter X value to predict Y",
+    "predictionAria": "Prediction X value input",
+    "predictY": "Predict Y",
+    "predictedY": "Predicted Y value",
+    "predictedYLabel": "Predicted Y value: {value}",
+    "r2Label": "R-squared value {value}, quality: {quality}",
+    "qualityExcellent": "excellent",
+    "qualityGood": "good",
+    "qualityModerate": "moderate",
+    "qualityPoor": "poor",
+    "invalidNumbers": "Invalid data: Please enter valid numbers",
+    "invalidData": "Invalid data: {details}",
+    "rejectedValues": "{count, plural, one {# value could not be read as a number} other {# values could not be read as numbers}} ({shown})",
+    "enterXY": "Please enter valid X and Y data",
+    "lengthMismatch": "Data length mismatch: X has {x, plural, one {# value} other {# values}}, Y has {y, plural, one {# value} other {# values}}",
+    "seriesLengthMismatch": "X and Y data must have the same length",
+    "invalidPrediction": "Invalid prediction input",
+    "noRegression": "Unable to compute a regression for this prediction",
+    "regressionError": "Regression error: {details}",
+    "predictionError": "Prediction error: {details}"
   },
   "difficulty": {
     "beginner": "Beginner",
@@ -1128,6 +1704,10 @@
         "title": "Special Matrices",
         "description": "Create identity, zero, ones, and random matrices."
       }
+    },
+    "exampleLabels": {
+      "multiplication": "Matrix Multiplication",
+      "inverse": "Matrix Inverse"
     }
   },
   "solver": {
@@ -1435,6 +2015,61 @@
       "finalAnswer": "Answer",
       "evaluation": "Evaluate",
       "limit": "Limit"
+    },
+    "page": {
+      "subtitle": "Solve equations automatically with step-by-step solution methods",
+      "typesHeading": "Supported Equation Types",
+      "examplesHeading": "Example Equations",
+      "tipsHeading": "Tips",
+      "badges": {
+        "linearQuadratic": "Linear & Quadratic",
+        "newtonRaphson": "Newton–Raphson",
+        "complexRoots": "Complex Roots",
+        "stepByStep": "Step-by-Step"
+      },
+      "cards": {
+        "linear": {
+          "title": "Linear Equations",
+          "description": "Solve first-degree equations in one variable. Automatically detects and solves linear forms."
+        },
+        "quadratic": {
+          "title": "Quadratic Equations",
+          "description": "Uses the quadratic formula. Handles real and complex solutions automatically."
+        },
+        "transcendental": {
+          "title": "Transcendental Equations",
+          "description": "Uses Newton–Raphson for equations involving trigonometric, exponential, and logarithmic functions."
+        },
+        "complex": {
+          "title": "Complex Solutions",
+          "description": "Automatically handles complex numbers when real solutions don’t exist. Displays in a+bi form."
+        }
+      },
+      "examples": {
+        "linear": "Linear",
+        "quadratic": "Quadratic",
+        "complex": "Complex",
+        "transcendental": "Transcendental",
+        "transcendentalSolution": "x ≈ 0.5236 ({method})"
+      },
+      "tips": {
+        "format": {
+          "title": "Format",
+          "body": "Enter equations as “expression = value” (e.g., x^2 + 2*x = 3)"
+        },
+        "variable": {
+          "title": "Variable",
+          "body": "The default variable is ‘x’, but you can specify others"
+        },
+        "complex": {
+          "title": "Complex",
+          "body": "Solutions with imaginary parts are displayed as a+bi"
+        },
+        "precision": {
+          "title": "Precision",
+          "body": "Numerical methods use 10 iterations for convergence"
+        }
+      }
     }
   },
   "complex": {
@@ -1468,6 +2103,55 @@
       "argand": "Argand Diagram",
       "latex": "LaTeX Rendering",
       "history": "Operation History"
+    },
+    "ops": {
+      "add": "Addition: z₁ + z₂",
+      "sub": "Subtraction: z₁ − z₂",
+      "mul": "Multiplication: z₁ × z₂",
+      "div": "Division: z₁ ÷ z₂",
+      "pow": "Power: z₁ ^ z₂ (general complex power)"
+    },
+    "unary": {
+      "conjNeg": "Conjugate z̄, Negate −z",
+      "modArg": "Modulus |z|, Argument arg(z)",
+      "sqrt": "Square root √z (principal branch)",
+      "expLn": "Exponential e^z, Natural log ln(z)",
+      "trig": "Trigonometric sin(z), cos(z)"
+    },
+    "forms": {
+      "rect": "Rectangular: a + bi",
+      "polar": "Polar: r ∠ θ°",
+      "exp": "Exponential: r · e^(iθ)",
+      "auto": "Automatic conversion between all forms",
+      "katex": "KaTeX-rendered LaTeX output"
+    },
+    "argand": {
+      "svg": "SVG complex plane visualization",
+      "vectors": "Vectors from origin to each number",
+      "projections": "Projection lines to real and imaginary axes",
+      "autoscale": "Auto-scaling to fit all points",
+      "colors": "Color-coded operands and results"
+    },
+    "example": {
+      "mul": "Multiplication",
+      "div": "Division",
+      "euler": "Euler's Identity",
+      "eulerDetail": "The most beautiful equation in mathematics",
+      "sqrt": "Square Root of -1",
+      "eulerExpr": "e^(iπ) using exp on 0+πi",
+      "sqrtDetail": "Polar: 1 ∠ 90°"
+    },
+    "tip": {
+      "inputTitle": "Input Format",
+      "input": "Enter rectangular numbers as {a}, {b}, or {c}",
+      "polarTitle": "Polar Input",
+      "polar": "Switch to r∠θ mode and enter magnitude and angle in degrees",
+      "modeTitle": "Mode Conversion",
+      "mode": "Click a+bi or r∠θ to switch mode — values are automatically converted",
+      "powerTitle": "Power",
+      "power": "Integer powers use De Moivre's theorem; fractional/complex powers use the general formula e^(z₂ ln z₁)",
+      "resultsTitle": "Results",
+      "results": "Click the copy icon on any form to copy the plain-text value to clipboard"
     }
   },
   "plots": {
@@ -1584,6 +2268,17 @@
         "droppedRows": "Ignored {count} rows with missing or non-numeric values",
         "boundHit": "Parameter {name} hit its bound",
         "zeroVariance": "The dependent column is constant — R² is not meaningful"
+      },
+      "errors": {
+        "noTilde": "The model needs a \"~\" between the dependent column and the formula",
+        "multipleTildes": "The model must contain exactly one \"~\"",
+        "invalidDependent": "The left side of \"~\" must be one of the data columns",
+        "parseError": "The formula could not be parsed",
+        "noParameters": "The formula has no free parameters to fit — every symbol is a data column",
+        "reservedNameCollision": "A column name collides with a built-in constant (e, pi, tau, phi) — rename the column",
+        "notDifferentiable": "The model cannot be differentiated with respect to its parameters",
+        "duplicateColumns": "Column names must be unique — rename the duplicate columns before fitting",
+        "details": "Technical details"
       }
     },
     "relation": {
@@ -1619,7 +2314,241 @@
     "surfaceEditor": {
       "unknownVariables": "Unknown variable: {names}. Use only x and y.",
       "parseError": "Invalid equation: {detail}",
-      "available": "Available: x, y, sin, cos, tan, sqrt, exp, log, ln, abs, ^ (power), pi, e"
+      "available": "Available: x, y, sin, cos, tan, sqrt, exp, log, ln, abs, ^ (power), pi, e",
+      "title": "3D Surface Editor",
+      "subtitle": "Create and customize 3D surfaces",
+      "presetShapes": "Preset Shapes",
+      "selectPreset": "Select a Preset",
+      "presets": {
+        "sphere": {
+          "name": "Sphere",
+          "description": "Perfect 3D sphere"
+        },
+        "sinc": {
+          "name": "Sinc Function",
+          "description": "Classic sinc(r) = sin(r)/r"
+        },
+        "ripple": {
+          "name": "Ripple Wave",
+          "description": "Concentric wave pattern"
+        },
+        "saddle": {
+          "name": "Hyperbolic Paraboloid",
+          "description": "Saddle surface z = x²- y²"
+        },
+        "egg": {
+          "name": "Egg Carton",
+          "description": "Periodic surface with peaks and valleys"
+        },
+        "monkey": {
+          "name": "Monkey Saddle",
+          "description": "z = x³ - 3xy²"
+        },
+        "peaks": {
+          "name": "Peaks Function",
+          "description": "Matlab-style peaks surface"
+        },
+        "gaussian": {
+          "name": "Gaussian Bell",
+          "description": "2D Gaussian distribution"
+        },
+        "torus": {
+          "name": "Torus",
+          "description": "Donut-shaped surface"
+        },
+        "helix": {
+          "name": "Helical Surface",
+          "description": "Spiral ramp surface"
+        }
+      },
+      "customEquation": "Custom Equation z = f(x, y)",
+      "use": "Use",
+      "resolution": "Resolution",
+      "resolutionHint": "Higher = smoother, but slower",
+      "extremeTitle": "Extreme Resolution ({grid}):",
+      "extremeBody": "This will generate {vertices} vertices. Expect significant performance impact. Consider using resolution ≤ 300 for smooth interaction.",
+      "highTitle": "High Resolution ({grid}):",
+      "highBody": "Generating {vertices} vertices. May impact performance on slower devices.",
+      "colorMap": "Color Map",
+      "colorMaps": {
+        "viridis": "Viridis",
+        "plasma": "Plasma",
+        "turbo": "Turbo",
+        "inferno": "Inferno",
+        "cividis": "Cividis",
+        "magma": "Magma",
+        "rainbow": "Rainbow",
+        "coolwarm": "Cool-warm",
+        "spectral": "Spectral"
+      },
+      "wireframe": "Wireframe Mode",
+      "on": "ON",
+      "off": "OFF",
+      "hdrLighting": "HDR Lighting",
+      "hdrHint": "Procedural environment map",
+      "spaceTheme": "Space Theme",
+      "spaceThemes": {
+        "neutron-star-collision": "Neutron Star Collision",
+        "black-hole-merger": "Black Hole Merger",
+        "great-attractor": "Great Attractor",
+        "dipole-repeller": "Dipole Repeller",
+        "shapley-attractor": "Shapley Attractor"
+      },
+      "cubemapResolution": "Cubemap Resolution: {size}px",
+      "cubemapVeryHigh": "Very high VRAM — may take 1-2s to generate",
+      "cubemapHigh": "High quality — moderate VRAM usage",
+      "cubemapBalanced": "Balanced quality and performance",
+      "ssaoHint": "Ambient occlusion depth cue",
+      "visualization": "3D Visualization",
+      "visualizationHint": "Drag to rotate, scroll to zoom, right-drag to pan",
+      "customSurface": "Custom Surface"
+    },
+    "plot2d": {
+      "canvasLabel": "2D mathematical plot",
+      "errorTitle": "Rendering error",
+      "initFailed": "The renderer could not be started.",
+      "renderFailed": "The plot could not be drawn.",
+      "initializing": "Starting the renderer…"
+    },
+    "polarOverlay": {
+      "title": "Polar (r, θ)"
+    },
+    "analysisPanel": {
+      "title": "Analysis: Intercepts & Critical Points",
+      "noPoints": "(no points in viewport)",
+      "panelLabel": "Function analysis panel",
+      "functionLabel": "Analysis for {label}",
+      "xIntercepts": "X-intercepts",
+      "yIntercept": "Y-intercept",
+      "localMaxima": "Local maxima",
+      "localMinima": "Local minima",
+      "inflections": "Inflections",
+      "verticalAsymptotes": "Vertical asymptotes",
+      "noneInViewport": "none in viewport",
+      "noneDetected": "none detected",
+      "zeroNotInViewport": "x=0 not in viewport",
+      "undefinedAtZero": "undefined at x=0",
+      "intersectionsLabel": "Intersection points",
+      "intersections": "Intersections",
+      "noIntersections": "No intersections in viewport",
+      "note": "Values computed numerically. Accuracy depends on function smoothness and viewport zoom level."
+    },
+    "polarAnalysis": {
+      "panelLabel": "Polar analysis panel",
+      "title": "Polar Analysis",
+      "curveTypeLabel": "Curve Type",
+      "curveType": {
+        "circle": "Circle",
+        "spiral": "Spiral",
+        "lemniscate": "Lemniscate",
+        "rose": "Rose ({count, plural, one {# petal} other {# petals}})",
+        "cardioid": "Cardioid",
+        "limaconInnerLoop": "Limaçon (inner loop)",
+        "limaconDimpled": "Limaçon (dimpled)",
+        "limaconConvex": "Limaçon (convex)",
+        "roseLike": "Rose-like ({count, plural, one {# lobe} other {# lobes}})",
+        "twoLobed": "Two-lobed curve",
+        "polar": "Polar curve"
+      },
+      "symmetry": "Symmetry",
+      "symmetryXAxis": "x-axis",
+      "symmetryYAxis": "y-axis",
+      "symmetryOrigin": "Origin",
+      "petalsLabel": "Petals / Loops",
+      "notAvailable": "N/A",
+      "maxRadius": "Max Radius",
+      "sweptArea": "Swept Area",
+      "note": "Values computed numerically over [0, 2pi]. Area via the trapezoidal rule: A = (1/2) integral(r^2 dtheta) over one full trace of the curve ([0, pi] for curves with r(theta + pi) = -r(theta), such as odd-n roses); overlapping loops count once per pass."
+    },
+    "functionPanel": {
+      "title": "Functions",
+      "addButton": "Add Function",
+      "labelField": "Label",
+      "labelPlaceholder": "Function label",
+      "expressionField": "Expression",
+      "placeholderCartesian": "e.g., sin(x) or x^2",
+      "placeholderPolar": "e.g., 2 + sin(5*theta)",
+      "placeholderParametric": "x(t) and y(t) functions",
+      "colorLabel": "Color for {label}",
+      "removeLabel": "Remove {label}",
+      "valid": "Valid",
+      "errorEmpty": "Expression cannot be empty",
+      "errorSyntax": "Invalid syntax",
+      "errorExpectedX": "Expected variable \"x\"",
+      "errorExpectedTheta": "Expected variable \"theta\" or \"θ\"",
+      "errorEvaluation": "Evaluation error",
+      "errorValidation": "Validation failed",
+      "emptyTitle": "No functions added yet",
+      "emptyHint": "Click \"Add Function\" to get started",
+      "helperFunctions": "Supported functions: sin, cos, tan, exp, log, sqrt, abs, etc.",
+      "helperOperators": "Use standard operators: +, -, *, /, ^ (power)",
+      "helperConstants": "Constants: pi (π), e, tau (τ)"
+    },
+    "exportMenu": {
+      "label": "Export plot",
+      "trigger": "Export",
+      "heading": "Export as",
+      "png": "PNG image",
+      "pngLoading": "(loading)",
+      "resolution": "Resolution",
+      "standard": "Standard",
+      "retina": "Retina",
+      "highRes": "High-res print",
+      "svg": "SVG vector",
+      "csv": "CSV data points",
+      "errorPng": "PNG export failed",
+      "errorSvg": "SVG export failed",
+      "errorCsv": "CSV export failed",
+      "errorNoData": "No data points to export"
+    },
+    "plot3d": {
+      "ariaLabel": "3D mathematical plot",
+      "errorTitle": "Rendering Error",
+      "initFailed": "The 3D renderer could not be initialized.",
+      "renderFailed": "The 3D plot could not be rendered.",
+      "loading": "Loading 3D renderer...",
+      "controlsHint": "Drag to rotate | Scroll to zoom | Right-drag to pan"
+    },
+    "container": {
+      "loadingAria": "Loading plot visualization",
+      "rendering": "Rendering visualization...",
+      "preparing": "Preparing GPU-accelerated plot",
+      "errorTitle": "Visualization Error",
+      "unexpectedError": "An unexpected error occurred while rendering the plot",
+      "retry": "Try Again",
+      "help": "If this persists, try refreshing the page or checking your input values"
+    },
+    "annotations": {
+      "toolbarLabel": "Annotation tools",
+      "addLabel": "Add Label",
+      "addLabelTitle": "Add a text label (click to place)",
+      "setStart": "Set start...",
+      "setEnd": "Set end...",
+      "addArrow": "Add Arrow",
+      "addArrowTitle": "Add an arrow annotation (click start, then end)",
+      "clearAll": "Clear All",
+      "clearAllTitle": "Remove all annotations",
+      "count": "{count, plural, one {# annotation} other {# annotations}}",
+      "hintLabel": "Click anywhere on the graph to place a text label.",
+      "hintArrowTail": "Click to set the arrow start point.",
+      "hintArrowHead": "Click to set the arrow end point.",
+      "escToCancel": "Esc to cancel",
+      "deleteAnnotation": "Delete annotation: {label}",
+      "arrowAnnotation": "Arrow annotation",
+      "arrowAnnotationText": "Arrow annotation: {text}",
+      "arrowFallback": "arrow",
+      "textAnnotation": "Text annotation at ({x}, {y}): {text}"
+    },
+    "heatmap": {
+      "ariaLabel": "PDE simulation heatmap",
+      "fps": "{fps} FPS",
+      "fpsCompute": "{fps} FPS · WebGPU Compute",
+      "gridPosition": "Grid Position",
+      "value": "Value:",
+      "lowFps": "Low FPS detected — consider reducing grid size"
+    },
+    "pde": {
+      "scene3dAriaLabel": "Interactive 3D visualization of the PDE solution"
     }
   },
   "chaos": {
@@ -1777,6 +2706,48 @@
         "panHint": "drag to pan",
         "draw": "{ms}ms draw"
       }
+    },
+    "loading3d": "Loading 3D renderer...",
+    "logisticRenderer": {
+      "title": "Logistic Map — Time Series",
+      "axisIteration": "Iteration (n)",
+      "zoomBadge": "{zoom}x zoom",
+      "ariaLabel": "Logistic map time series with {count, plural, one {# data point} other {# data points}}",
+      "zoomControls": "Zoom controls",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "zoomLevel": "Zoom {zoom}x",
+      "zoomShort": "{zoom}x",
+      "tooltipIndex": "n = {index}",
+      "tooltipValue": "x = {value}",
+      "reset": "Reset",
+      "resetLabel": "Reset view",
+      "points": "<num>{count}</num> pts",
+      "zoomHint": "scroll/pinch to zoom",
+      "panHint": "drag to pan",
+      "rendering": "Rendering…"
+    },
+    "lorenzRenderer": {
+      "canvasLabel": "Interactive 3D Lorenz attractor with {count, plural, one {# point} other {# points}}",
+      "initFailed": "The 3D view couldn't start. WebGPU and WebGL 2 are unavailable or failed to initialise.",
+      "zoomControls": "Zoom controls",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "zoomCurrent": "Current zoom: {percent}",
+      "cage": "Cage",
+      "cageToggle": "Toggle bounding cage",
+      "cageShow": "Show bounding cage",
+      "space": "Space",
+      "spaceToggle": "Toggle space background",
+      "spaceShow": "Show space background",
+      "particles": "Particles",
+      "particlesToggle": "Toggle GPU particle cloud",
+      "particlesShow": "Show GPU particles",
+      "particleCount": "Particle count",
+      "stats": "WebGPU/WebGL2 · HDR Bloom · {count, plural, one {# point} other {# points}}",
+      "pipeline": "ACESFilmic · TSL Bloom",
+      "hintInteracting": "Drag to rotate · Scroll/pinch to zoom · Right-drag to pan",
+      "hintIdle": "Drag to rotate · Scroll to zoom"
     }
   },
   "fourier": {
@@ -1830,7 +2801,31 @@
     "frequencyResolution": "Frequency Resolution",
     "frequencyResolutionAbout": "The frequency resolution is determined by the sample rate divided by the number of samples. More samples provide better resolution but require more computation time.",
     "nyquistTheorem": "Nyquist Theorem",
-    "nyquistTheoremAbout": "To accurately reconstruct a signal, the sampling rate must be at least twice the highest frequency present in the signal (Nyquist frequency)."
+    "nyquistTheoremAbout": "To accurately reconstruct a signal, the sampling rate must be at least twice the highest frequency present in the signal (Nyquist frequency).",
+    "fpsRendering": "60fps Rendering",
+    "frequencyN": "Frequency {n}",
+    "signalMeta": "{count, plural, one {# sample} other {# samples}} @ {rate} Hz • Duration: {ms} ms",
+    "spectrumMeta": "{bins, plural, one {# frequency bin} other {# frequency bins}} • Resolution: {width} Hz/bin",
+    "spectrumRenderer": {
+      "bandBass": "BASS",
+      "bandMid": "MID",
+      "bandTreble": "TREBLE",
+      "axisFrequency": "Frequency (Hz)",
+      "axisPhase": "Phase (rad)",
+      "kiloTick": "{value}k",
+      "badge": "{bins, plural, one {# bin} other {# bins}} • {ms} ms • {fps} fps",
+      "ariaLabel": "Frequency spectrum with {count, plural, one {# frequency bin} other {# frequency bins}}",
+      "hertz": "{value} Hz",
+      "kilohertz": "{value} kHz",
+      "tooltipMagnitude": "Magnitude: {value}",
+      "tooltipPhase": "Phase: {value} rad",
+      "reset": "Reset View",
+      "resetLabel": "Reset view to default zoom and pan",
+      "peak": "Peak: {value}",
+      "energy": "Energy: {value}",
+      "zoomHint": "Scroll to zoom",
+      "panHint": "Drag to pan"
+    }
   },
   "gameTheory": {
     "title": "Game Theory",
@@ -1907,7 +2902,102 @@
       "strategyC": "Strategy C"
     },
     "mixedEquilibrium": "Mixed-strategy equilibrium",
-    "expectedPayoff": "Expected payoff: {value}"
+    "expectedPayoff": "Expected payoff: {value}",
+    "cellAria": "Cell row {row} column {col}",
+    "cellAriaNash": "Cell row {row} column {col}, Nash equilibrium",
+    "payoffInputAria": "Player {player} payoff, row {row} column {col}",
+    "payoffMatrixAria": "Payoff matrix",
+    "player1Short": "P1",
+    "player2Short": "P2",
+    "playerRowAria": "Player 1 {label}",
+    "playerColumnAria": "Player 2 {label}",
+    "rowFallback": "Row {index}",
+    "columnFallback": "Column {index}",
+    "strategyFallback": "Strategy {index}",
+    "matrixHint": "Each cell shows Player 1 / Player 2 payoffs",
+    "highlightedHint": "— highlighted cells are Nash equilibria",
+    "presetInfo": {
+      "prisoners-dilemma": {
+        "label": "Prisoner's Dilemma",
+        "description": "Each player tempted to defect despite mutual cooperation being optimal"
+      },
+      "battle-of-sexes": {
+        "label": "Battle of the Sexes",
+        "description": "Two players prefer to coordinate but disagree on which equilibrium"
+      },
+      "chicken-game": {
+        "label": "Chicken Game",
+        "description": "Anti-coordination game where yielding is rational to avoid mutual disaster"
+      },
+      "stag-hunt": {
+        "label": "Stag Hunt",
+        "description": "Coordination game with a payoff-dominant and a risk-dominant equilibrium"
+      },
+      "matching-pennies": {
+        "label": "Matching Pennies",
+        "description": "Pure zero-sum game with no pure strategy Nash equilibrium"
+      },
+      "hawk-dove": {
+        "label": "Hawk-Dove",
+        "description": "Evolutionary game modeling aggressive vs. passive conflict strategies"
+      },
+      "coordination": {
+        "label": "Pure Coordination",
+        "description": "Players benefit only when they choose the same strategy"
+      },
+      "deadlock": {
+        "label": "Deadlock",
+        "description": "Mutual defection is the dominant equilibrium for both players"
+      },
+      "hero-game": {
+        "label": "Hero Game",
+        "description": "One player must volunteer to sacrifice while the other free-rides"
+      },
+      "assurance-game": {
+        "label": "Assurance Game",
+        "description": "Cooperation is payoff-dominant but only rational if the other cooperates"
+      },
+      "rock-paper-scissors": {
+        "label": "Rock-Paper-Scissors",
+        "description": "Classic zero-sum cyclic game with no pure strategy equilibrium"
+      },
+      "extended-matching-pennies": {
+        "label": "Extended Matching Pennies",
+        "description": "Three-strategy zero-sum game generalising matching pennies"
+      },
+      "three-strategy-coordination": {
+        "label": "Three-Strategy Coordination",
+        "description": "Players choose among three technologies; alignment maximises payoffs"
+      },
+      "voting-game": {
+        "label": "Voting Game",
+        "description": "Three candidates; voters balance sincerity against strategic voting"
+      },
+      "market-entry": {
+        "label": "Market Entry",
+        "description": "Firms decide whether to enter a market at high, medium, or low scale"
+      },
+      "traffic-light": {
+        "label": "Traffic Light",
+        "description": "Drivers choose speed; coordination at intersections avoids collisions"
+      },
+      "resource-allocation": {
+        "label": "Resource Allocation",
+        "description": "Players allocate effort across three projects with spillover effects"
+      },
+      "auction": {
+        "label": "First-Price Auction",
+        "description": "Bidders choose low, medium, or high bids; winner pays their bid"
+      },
+      "signaling": {
+        "label": "Signaling Game",
+        "description": "Informed sender signals type; receiver chooses to trust or ignore"
+      },
+      "election": {
+        "label": "Election Game",
+        "description": "Three parties choose policy positions; voters reward centrist convergence"
+      }
+    }
   },
   "pde": {
     "title": "PDE Solver",
@@ -1981,7 +3071,33 @@
       "description": "3D PDE solver with isosurface, slice, and point cloud visualization",
       "isosurface": "Isosurface",
       "sliceView": "Slice View",
-      "pointCloud": "Point Cloud"
+      "pointCloud": "Point Cloud",
+      "loadingRenderer": "Loading 3D renderer…",
+      "gridCubed": "{size}³ grid",
+      "stepBadge": "Step {count}",
+      "msPerStep": "{ms} ms/step",
+      "equation": "Equation",
+      "parameters": "Parameters",
+      "gridSizeLabel": "Grid size: {size} ({size}³ = {cells} cells)",
+      "diffusivityLabel": "Diffusivity α: {value}",
+      "waveSpeedLabel": "Wave speed c: {value}",
+      "dtAuto": "Δt = {dt} (chosen automatically for stability)",
+      "ic": {
+        "gaussian": "Gaussian Blob",
+        "randomHotspots": "Random Hotspots",
+        "planeWave": "Plane Wave"
+      },
+      "visualization": "Visualization",
+      "modeIso": "Iso",
+      "modeSlices": "Slices",
+      "modePoints": "Points",
+      "isovalueLabel": "Isovalue: {value}",
+      "sliceLabel": "{axis} slice: {value}",
+      "colormap": "Colormap",
+      "playback": "Playback",
+      "stepForward": "Step forward",
+      "resetSimulation": "Reset simulation",
+      "stepsCount": "Steps: {count}"
     },
     "effectiveR": "Diffusion number r = α·Δt/Δx² = {r} per frame ({substeps, plural, one {# stable sub-step} other {# stable sub-steps}})",
     "effectiveCfl": "Courant number c·Δt/Δx = {cfl} (stable up to 0.707)"
@@ -2010,7 +3126,239 @@
     "subtitle": "Interactive graph algorithm visualization with step-by-step animation",
     "aboutTitle": "About Graph Algorithms",
     "negativeWeightUnsupported": "{algorithm} requires non-negative edge weights. Change the negative weights or use Bellman-Ford.",
-    "negativeUndirectedEdge": "{algorithm} cannot use a negative undirected edge: it forms a negative cycle, so shortest paths are undefined. Make the edge directed or its weight non-negative."
+    "negativeUndirectedEdge": "{algorithm} cannot use a negative undirected edge: it forms a negative cycle, so shortest paths are undefined. Make the edge directed or its weight non-negative.",
+    "algorithms": {
+      "bfs": {
+        "label": "BFS — Breadth-First Search",
+        "short": "BFS",
+        "description": "Explores all neighbors at the current depth before moving to the next level. Finds shortest paths in unweighted graphs."
+      },
+      "dfs": {
+        "label": "DFS — Depth-First Search",
+        "short": "DFS",
+        "description": "Explores as far as possible along each branch before backtracking. Used for cycle detection, connectivity, and ordering."
+      },
+      "dijkstra": {
+        "label": "Dijkstra — Shortest Path",
+        "short": "Dijkstra",
+        "description": "Greedy algorithm finding shortest paths from a source in weighted graphs with non-negative edge weights. Foundation of GPS routing."
+      },
+      "astar": {
+        "label": "A* — Heuristic Search",
+        "short": "A*",
+        "description": "Uses a heuristic (Euclidean distance) to guide search toward the goal. Faster than Dijkstra when a good heuristic exists."
+      },
+      "bellman-ford": {
+        "label": "Bellman-Ford — Negative Weights",
+        "short": "Bellman-Ford",
+        "description": "Finds shortest paths even with negative edge weights. Detects negative-weight cycles. Slower than Dijkstra but more general."
+      },
+      "floyd": {
+        "label": "Floyd-Warshall — All Pairs",
+        "short": "Floyd-Warshall",
+        "description": "Computes shortest paths between every pair of nodes using dynamic programming. Handles negative weights but not negative cycles."
+      },
+      "kruskal": {
+        "label": "Kruskal — MST",
+        "short": "Kruskal",
+        "description": "Greedy MST algorithm sorting edges by weight and adding them if they do not create a cycle. Uses a union-find data structure."
+      },
+      "prim": {
+        "label": "Prim — MST",
+        "short": "Prim",
+        "description": "Builds the MST by greedily adding the cheapest edge connecting the current tree to a new vertex. Efficient on dense graphs."
+      },
+      "topo-sort": {
+        "label": "Topological Sort",
+        "short": "Topo Sort",
+        "description": "Orders vertices of a directed acyclic graph (DAG) such that every directed edge u→v has u before v. Used for task scheduling."
+      },
+      "tarjan-scc": {
+        "label": "Tarjan’s SCC",
+        "short": "Tarjan SCC",
+        "description": "Finds all strongly connected components in a directed graph using a single DFS pass with a stack. Linear time complexity."
+      }
+    },
+    "presets": {
+      "simple-path": {
+        "label": "Simple Path",
+        "description": "5 nodes in a linear chain"
+      },
+      "complete-k5": {
+        "label": "Complete Graph K5",
+        "description": "Every node connected to every other"
+      },
+      "binary-tree": {
+        "label": "Binary Tree",
+        "description": "Complete binary tree with 7 nodes"
+      },
+      "grid-3x3": {
+        "label": "Grid Graph 3×3",
+        "description": "9 nodes in a 3×3 grid"
+      },
+      "petersen": {
+        "label": "Petersen Graph",
+        "description": "Classic 3-regular graph on 10 vertices"
+      },
+      "random-sparse": {
+        "label": "Random Sparse",
+        "description": "8 nodes with sparse random connections"
+      },
+      "dag": {
+        "label": "DAG",
+        "description": "Directed acyclic graph for topological sort"
+      },
+      "bipartite-k33": {
+        "label": "Bipartite K₃,₃",
+        "description": "Complete bipartite graph with 3+3 nodes"
+      },
+      "weighted-network": {
+        "label": "Weighted Network",
+        "description": "7 nodes with varied edge weights for shortest path"
+      },
+      "disconnected": {
+        "label": "Disconnected Components",
+        "description": "2 separate components: triangle + square"
+      }
+    },
+    "config": {
+      "title": "Configuration",
+      "description": "Select algorithm and manage graph structure",
+      "algorithm": "Algorithm",
+      "startNode": "Start Node",
+      "endNode": "End Node",
+      "presets": "Preset Graphs"
+    },
+    "runAlgorithm": "Run Algorithm",
+    "errors": {
+      "cycle": "Graph contains a cycle — topological sort requires a DAG.",
+      "negativeCycle": "Negative-weight cycle detected. Shortest paths are undefined.",
+      "runFailed": "An error occurred while running the algorithm."
+    },
+    "addEdge": {
+      "title": "Add Edge",
+      "from": "From",
+      "to": "To",
+      "weight": "Weight",
+      "weightLabel": "Edge weight",
+      "submit": "Add Edge"
+    },
+    "edges": {
+      "title": "Edges ({count})",
+      "listLabel": "Edge list",
+      "empty": "No edges yet. Drag between nodes on the canvas.",
+      "weightFor": "Weight for edge {from} to {to}",
+      "delete": "Delete edge {from} to {to}"
+    },
+    "canvas": {
+      "title": "Graph Visualization",
+      "stats": "{nodes, plural, one {# node} other {# nodes}} · {edges, plural, one {# edge} other {# edges}}",
+      "particlesEnable": "Enable edge flow particles",
+      "particlesDisable": "Disable edge flow particles",
+      "particles": "Particles",
+      "clickCanvas": "Click canvas",
+      "addNode": "Add Node",
+      "hintMove": "Drag node to move",
+      "hintConnect": "Shift+drag to connect",
+      "hintDelete": "Right-click to delete",
+      "label": "Interactive graph canvas",
+      "node": "Graph node {id}",
+      "placeNode": "Click anywhere on canvas to place a node"
+    },
+    "contextMenu": {
+      "nodeLabel": "Node {id} context menu",
+      "edgeLabel": "Edge context menu",
+      "nodeTitle": "Node {id}",
+      "edgeTitle": "Edge",
+      "deleteNode": "Delete node",
+      "deleteEdge": "Delete edge"
+    },
+    "results": {
+      "title": "Algorithm Results",
+      "shortestPath": "Shortest Path",
+      "path": "Path:",
+      "noPath": "No path found",
+      "totalDistance": "Total distance:",
+      "unreachable": "∞ (unreachable)",
+      "traversalOrder": "{algorithm} Traversal Order",
+      "visited": "Visited {visited} of {total, plural, one {# node} other {# nodes}}",
+      "topoOrder": "Topological Order",
+      "topoHint": "Load the DAG preset for a clean example",
+      "scc": "Strongly Connected Components ({count})",
+      "sccItem": "SCC {index}:",
+      "mst": "Minimum Spanning Tree",
+      "totalWeight": "Total weight:",
+      "matrixCaption": "All-pairs shortest paths (∞ = unreachable)"
+    },
+    "proof": {
+      "title": "Detailed Proof",
+      "description": "Why the algorithm produced this result",
+      "why": "Why this is correct:",
+      "relaxTitle": "{algorithm} Relaxation Trace",
+      "noPathStep": "No path exists between the selected nodes.",
+      "noPathExplanation": "The algorithm explored all reachable nodes and could not find a connection to the target.",
+      "startStep": "Starting from node {node} with distance 0.",
+      "relaxStep": "Relaxing edge {from}→{to}: {formula}.",
+      "finalStep": "Final shortest path: {path} with total distance {distance}.",
+      "bellmanFordExplanation": "Bellman-Ford relaxes every edge V−1 times. If no negative-weight cycle exists, each node is finalized with its shortest distance.",
+      "astarExplanation": "A* combines the actual path cost g(n) with a heuristic estimate h(n). With an admissible heuristic, the first path found to the goal is optimal.",
+      "dijkstraExplanation": "By the greedy property of Dijkstra’s algorithm, each node is finalized with its shortest distance when extracted from the priority queue.",
+      "bfsTitle": "BFS Level-by-Level Traversal",
+      "bfsLevel": "Level {level}: {nodes}.",
+      "bfsExplanation": "BFS discovers nodes in order of their unweighted distance from the source. Each level contains the nodes exactly one hop further than the previous level.",
+      "dfsTitle": "DFS Discovery and Backtracking Trace",
+      "dfsVisit": "Visit {node}.",
+      "dfsBacktrack": "Backtrack to {node}.",
+      "dfsExplanation": "DFS explores as far as possible along each branch before backtracking. It uses a stack (implicit via recursion) and visits nodes in depth-first order.",
+      "mstSorted": "Edges sorted by weight: {edges}.",
+      "mstAdd": "Edge {edge}: added to the MST (no cycle formed).",
+      "mstSkip": "Edge {edge}: skipped (would create a cycle).",
+      "mstTotal": "MST total weight: {weight}.",
+      "kruskalTitle": "Kruskal’s Edge Selection Trace",
+      "primTitle": "Prim’s Growth Trace",
+      "kruskalExplanation": "Kruskal’s algorithm uses a union-find data structure to detect cycles efficiently. Each edge is considered in weight order; if its endpoints are in different components, it is added to the MST.",
+      "primExplanation": "Prim’s algorithm grows the MST from a starting vertex, always adding the cheapest edge that connects the current tree to a new vertex.",
+      "topoOrder": "Topological ordering: {order}.",
+      "topoEdge": "Edge {from}→{to}: {from} at position {fromIndex} < {to} at position {toIndex}. ✓",
+      "topoViolations": "Violations found: {edges} (graph may contain a cycle).",
+      "topoTitle": "Topological Order Verification",
+      "topoExplanation": "Kahn’s algorithm outputs a node only after all of its predecessors, so for every directed edge u→v, u appears before v in the ordering.",
+      "sccComponent": "Component {index}: {nodes} — every node can reach every other node in this set.",
+      "sccSingletons": "All components are singletons: no strongly connected cycles exist.",
+      "sccTitle": "Tarjan’s SCC Discovery",
+      "sccExplanation": "Tarjan’s algorithm uses a single DFS pass with a stack. Each node receives an index (discovery time) and a lowlink (lowest index reachable). When a node’s lowlink equals its index, it is the root of a strongly connected component, and all nodes above it on the stack form that component.",
+      "floydInit": "Floyd-Warshall initialises d[i][j] = w(i,j) if the edge exists, ∞ otherwise, and 0 on the diagonal.",
+      "floydStep": "Considering {node} as intermediate vertex: for each pair (i,j), d[i][j] = min(d[i][j], d[i][{node}] + d[{node}][j]).",
+      "floydFinal": "After all V iterations, d[i][j] holds the shortest path length from i to j (∞ if unreachable).",
+      "floydTitle": "Floyd-Warshall Distance Matrix Evolution",
+      "floydExplanation": "Floyd-Warshall uses dynamic programming over every possible intermediate vertex. After iteration k, d[i][j] holds the shortest path from i to j that uses only the first k vertices as intermediaries. The algorithm runs in O(V³) time."
+    },
+    "about": {
+      "traversal": {
+        "title": "Graph Traversal (BFS / DFS)",
+        "description": "BFS explores nodes level by level using a queue, finding shortest paths in unweighted graphs. DFS dives deep using a stack, ideal for connectivity checks, cycle detection, and topological ordering."
+      },
+      "shortestPaths": {
+        "title": "Shortest Paths",
+        "description": "Dijkstra and A* find shortest paths greedily, and A* uses a heuristic to focus the search. Bellman-Ford handles negative weights. Floyd-Warshall computes all-pairs paths in O(V³)."
+      },
+      "mst": {
+        "title": "Minimum Spanning Trees",
+        "description": "Kruskal sorts edges by weight and adds the ones that form no cycle. Prim grows the tree from a start vertex. Both yield a minimum spanning tree of the same total weight but differ in efficiency."
+      },
+      "topo": {
+        "title": "Topological Sort",
+        "description": "Orders the vertices of a DAG so that directed edges go from earlier to later positions. Uses Kahn’s algorithm (BFS on in-degrees). Used for build systems, task scheduling, and dependency resolution."
+      },
+      "scc": {
+        "title": "Tarjan’s SCC",
+        "description": "Finds all strongly connected components — maximal subgraphs where every vertex is reachable from every other — in a single DFS pass with a stack. Critical for web crawling and compiler analysis."
+      },
+      "applications": {
+        "title": "Applications",
+        "description": "Graph algorithms power GPS navigation, social networks, web search (PageRank), compiler optimization, network routing, circuit design, and package dependency resolution."
+      }
+    }
   },
   "error": {
     "title": "Something went wrong",
@@ -2109,7 +3457,8 @@
     "clearFilters": "Clear filters",
     "noResults": "No templates match the current filters.",
     "howToTitle": "How to use templates",
-    "howToDescription": "Enter values into the labelled input fields — you can type any numeric expression. Press Enter or click Calculate to see the result. Every template shows the underlying formula so you can verify the mathematics. Use the category filter bar to focus on a particular domain."
+    "howToDescription": "Enter values into the labelled input fields — you can type any numeric expression. Press Enter or click Calculate to see the result. Every template shows the underlying formula so you can verify the mathematics. Use the category filter bar to focus on a particular domain.",
+    "sectionLabel": "Calculation templates"
   },
   "worksheets": {
     "title": "My Worksheets",
@@ -2159,6 +3508,10 @@
       "algorithmsSubtitle": "Visualizations & Simulations",
       "complexNumbers": "Complex Numbers",
       "complexNumbersSubtitle": "Argand Diagram & Forms"
+    },
+    "meta": {
+      "title": "NextCalc Pro - Modern Scientific Calculator",
+      "description": "Scientific calculator with symbolic math, 2D and 3D plotting, matrices, equation solving, unit conversion and algorithm visualizations."
     }
   },
   "gpuLab": {
@@ -2215,7 +3568,77 @@
   },
   "eigenPanel": {
     "complexNotice": "This matrix has complex-conjugate eigenvalues. Their eigenvectors are complex, so only the eigenvectors of real eigenvalues are shown and A cannot be diagonalised over the real numbers.",
-    "invalidCell": "Row {row}, column {col} is not a number."
+    "invalidCell": "Row {row}, column {col} is not a number.",
+    "title": "Eigenvalues & Eigenvectors",
+    "description": "Full eigendecomposition via QR iteration. Shows the characteristic polynomial, every eigenvalue/eigenvector pair and the diagonalisation P D P⁻¹.",
+    "sizeLabel": "Matrix size:",
+    "presetIdentity": "Identity",
+    "presetIdentityLabel": "Load identity matrix preset",
+    "presetSymmetric": "Symmetric",
+    "presetSymmetricLabel": "Load random symmetric matrix preset",
+    "presetRandom": "Random",
+    "presetRandomLabel": "Load random matrix preset",
+    "matrixHeading": "Matrix A ({size}×{size})",
+    "squareBadge": "Square",
+    "cellLabel": "Row {row}, column {col}",
+    "computing": "Computing…",
+    "compute": "Compute Eigenvalues & Eigenvectors",
+    "notSquare": "The matrix must be square to compute eigenvalues.",
+    "computeFailed": "The computation failed.",
+    "resultsRegion": "Eigendecomposition results",
+    "charPolyHeading": "Characteristic Polynomial",
+    "eigenvaluesHeading": "Eigenvalues",
+    "eigenvaluesListLabel": "List of eigenvalues",
+    "eigenvalueLabel": "Eigenvalue {index} equals {value}",
+    "eigenvectorsHeading": "Eigenvectors",
+    "eigenvectorFor": "v{index} for",
+    "eigenvectorComponents": "Eigenvector {index} components",
+    "eigenvectorLabel": "Eigenvector {index}: [{values}]",
+    "vis2dHeading": "Eigenvector Visualisation (2D)",
+    "vis3dHeading": "Eigenvector Visualisation (3D Isometric Projection)",
+    "vis4dHeading": "Eigenvector Visualisation (4D — 2D Projection + Table)",
+    "vis2dFigureLabel": "2D eigenvector visualisation: solid arrows are eigenvectors, dashed arrows are the transformed vectors λv",
+    "vis2dSvgLabel": "Eigenvector arrows on a 2D coordinate plane",
+    "vis2dTitle": "2D eigenvector visualisation (SVG)",
+    "vis2dCaption": "Rendering: SVG (2D canvas). Solid arrows = eigenvector direction. Dashed = transformed vector (scaled by the eigenvalue).",
+    "vis3dFigureLabel": "3D isometric eigenvector visualisation (SVG projection)",
+    "vis3dSvgLabel": "3D eigenvectors projected onto an isometric plane",
+    "vis3dTitle": "3D eigenvector visualisation (isometric SVG projection)",
+    "vis3dCaption": "Rendering: SVG (isometric 3D projection). Solid arrows = eigenvectors. Dashed = the scaled transformation λv.",
+    "vis4dFigureLabel": "4D eigenvector 2D projection: first two components of each eigenvector",
+    "vis4dSvgLabel": "First two components of the 4D eigenvectors on a 2D plane",
+    "vis4dTitle": "4D eigenvector projection (first two components)",
+    "vis4dCaption": "Rendering: SVG (2D projection of the x₁, x₂ components). Dashed = the scaled transformation λv.",
+    "componentsTableLabel": "Full eigenvector components table",
+    "componentHeader": "Component",
+    "diagHeading": "Diagonalisation A = P D P⁻¹",
+    "diagToggleTitle": "Toggle the diagonalisation display",
+    "diagUnavailableTitle": "The matrix is not diagonalisable (repeated or complex eigenvalues)",
+    "diagPossible": "Possible",
+    "diagNotApplicable": "Not applicable",
+    "diagExplanation": "A = P D P⁻¹, where the columns of P are the eigenvectors and D is the diagonal matrix of eigenvalues.",
+    "pHeading": "P (eigenvectors):",
+    "dHeading": "D (diagonal eigenvalues):",
+    "pMatrixLabel": "P matrix: {values}",
+    "dMatrixLabel": "Diagonal matrix D: {values}",
+    "pinvMatrixLabel": "Inverse matrix P⁻¹: {values}",
+    "verifySummary": "Verify: show the raw values of P, D and P⁻¹",
+    "algorithmHeading": "Algorithm:",
+    "algorithmNote": "Hessenberg reduction and Francis double-shift QR iteration for the eigenvalues, then inverse iteration for the real eigenvectors. Suited to dense matrices up to 4×4. Results are shown rounded to 6 decimal places.",
+    "guideSummary": "Keyboard & Concepts Guide",
+    "keyboardHeading": "Keyboard Navigation",
+    "keyTab": "move to the next cell or control",
+    "keyArrows": "navigate the matrix grid",
+    "keyEnter": "activate buttons",
+    "conceptsHeading": "Mathematical Concepts",
+    "conceptEigenvalueTerm": "Eigenvalue λ:",
+    "conceptEigenvalue": "a scalar with Av = λv for some non-zero vector v.",
+    "conceptEigenvectorTerm": "Eigenvector v:",
+    "conceptEigenvector": "a direction that A preserves (only scales).",
+    "conceptCharPolyTerm": "Char. poly p(λ):",
+    "conceptCharPoly": "det(λI − A). Its roots are the eigenvalues.",
+    "conceptDiagTerm": "Diagonalisation:",
+    "conceptDiag": "A = PDP⁻¹ when P has full column rank."
   },
   "topicTag": {
     "removeTag": "Remove {label} tag",
@@ -2241,6 +3664,874 @@
     "light": "light",
     "dark": "dark",
     "current": "Current theme: {theme}. Press Alt+T to toggle theme.",
-    "switchTo": "Switch to {theme} theme (Alt+T)"
+    "switchTo": "Switch to {theme} theme (Alt+T)",
+    "system": "system"
+  },
+  "formulas": {
+    "meta": {
+      "title": "Formula Library",
+      "description": "Searchable reference library of mathematical and physics formulas spanning Algebra, Trigonometry, Calculus, Linear Algebra, Statistics, Physics, and Geometry. LaTeX-rendered with copy support.",
+      "ogDescription": "Searchable reference library of mathematical and physics formulas with LaTeX rendering.",
+      "keywords": "formula library, math formulas, algebra, trigonometry, calculus, linear algebra, statistics, physics formulas, geometry, LaTeX, quadratic formula, integration by parts"
+    },
+    "categories": {
+      "algebra": "Algebra",
+      "trigonometry": "Trigonometry",
+      "calculus": "Calculus",
+      "linear-algebra": "Linear Algebra",
+      "statistics": "Statistics",
+      "physics": "Physics",
+      "geometry": "Geometry"
+    },
+    "ui": {
+      "badge": "Reference Library",
+      "title": "Formula Library",
+      "subtitle": "{count}+ essential formulas across {categories} disciplines — rendered in LaTeX, searchable, and one-click copyable.",
+      "filtersAria": "Formula filters",
+      "filters": "Filters",
+      "clearAllAria": "Clear all filters",
+      "clearAll": "Clear all",
+      "searchLabel": "Search formulas",
+      "searchPlaceholder": "Search formulas…",
+      "searchAria": "Search formulas by name, description, or tag",
+      "clearSearch": "Clear search",
+      "categories": "Categories",
+      "filterBy": "Filter by {category}",
+      "filterByActive": "Filter by {category}, currently active",
+      "summary": "Showing <strong>{shown}</strong> of {total} formulas",
+      "summaryInCategories": "Showing <strong>{shown}</strong> of {total} formulas in <strong>{categories}</strong> {categories, plural, one {category} other {categories}}",
+      "filteredResults": "Filtered Results",
+      "allFormulas": "All Formulas",
+      "resultCount": "{count, plural, one {# formula} other {# formulas}}",
+      "resultCountMatching": "{count, plural, one {# formula} other {# formulas}} matching “<strong>{query}</strong>”",
+      "copyHint": "Click any card to copy the expression",
+      "emptyTitle": "No formulas found",
+      "emptyBody": "Try a different search term or clear the category filters to see all formulas.",
+      "tipAria": "Tip",
+      "tipTitle": "Using This Library",
+      "tipBody": "Click any formula card to copy its plain-text expression to the clipboard — ready to paste into the calculator, worksheet, or your own notes. Use the search box to find formulas by name, description, or keyword (e.g. “quadratic”, “Bayes”, or “determinant”). Category chips let you narrow down to a specific branch of mathematics or physics.",
+      "cardAria": "{name}: {description}. Click to copy expression.",
+      "copied": "Copied!"
+    },
+    "items": {
+      "quadratic-formula": {
+        "name": "Quadratic Formula",
+        "description": "Solves any quadratic equation ax² + bx + c = 0 for its roots in terms of the coefficients."
+      },
+      "binomial-theorem": {
+        "name": "Binomial Theorem",
+        "description": "Expands the power of a binomial sum (x + y)ⁿ as a polynomial using binomial coefficients."
+      },
+      "geometric-series": {
+        "name": "Geometric Series Sum",
+        "description": "Sum of a finite geometric series with first term a, common ratio r, and n terms."
+      },
+      "arithmetic-series": {
+        "name": "Arithmetic Series Sum",
+        "description": "Sum of the first n terms of an arithmetic sequence with first term a₁ and last term aₙ."
+      },
+      "difference-of-squares": {
+        "name": "Difference of Squares",
+        "description": "Factorisation identity: the product of a sum and a difference equals the difference of their squares."
+      },
+      "logarithm-change-base": {
+        "name": "Change-of-Base Formula",
+        "description": "Converts a logarithm in base b to a quotient of logarithms in any convenient base c."
+      },
+      "exponent-product": {
+        "name": "Exponent Product Rule",
+        "description": "When multiplying powers with the same base, add the exponents."
+      },
+      "perfect-square-trinomial": {
+        "name": "Perfect Square Trinomial",
+        "description": "The square of a binomial always produces a perfect square trinomial."
+      },
+      "sum-of-cubes": {
+        "name": "Sum / Difference of Cubes",
+        "description": "Factorisation identities for the sum or difference of two perfect cubes."
+      },
+      "infinite-geometric-series": {
+        "name": "Infinite Geometric Series",
+        "description": "Sum of an infinite geometric series converges when |r| < 1."
+      },
+      "pythagorean-identity": {
+        "name": "Pythagorean Identity",
+        "description": "Fundamental identity relating the squares of sine and cosine for any angle."
+      },
+      "double-angle-sin": {
+        "name": "Double Angle — sine",
+        "description": "Expresses sin(2θ) in terms of sin θ and cos θ using the angle addition formula."
+      },
+      "double-angle-cos": {
+        "name": "Double Angle — cosine",
+        "description": "Three equivalent forms for cos(2θ), each useful in different simplification contexts."
+      },
+      "law-of-cosines": {
+        "name": "Law of Cosines",
+        "description": "Generalises the Pythagorean theorem to any triangle, relating sides and the included angle."
+      },
+      "law-of-sines": {
+        "name": "Law of Sines",
+        "description": "States that the ratio of each side to the sine of its opposite angle is constant in any triangle."
+      },
+      "angle-addition-sin": {
+        "name": "Sine Angle Addition",
+        "description": "Expands sin(α ± β) into products of sines and cosines of the individual angles."
+      },
+      "product-to-sum": {
+        "name": "Product-to-Sum Identity",
+        "description": "Converts a product of two trig functions into a sum, useful for integration."
+      },
+      "euler-formula": {
+        "name": "Euler's Formula",
+        "description": "Links complex exponentials to trigonometric functions. At θ = π gives Euler's identity."
+      },
+      "half-angle-sin": {
+        "name": "Half-Angle Formulas",
+        "description": "Express sin and cos of half an angle in terms of the full angle; sign depends on quadrant."
+      },
+      "sum-to-product": {
+        "name": "Sum-to-Product Identity",
+        "description": "Converts a sum of two sines into a product, useful for wave interference problems."
+      },
+      "power-rule": {
+        "name": "Power Rule",
+        "description": "Differentiates any power function xⁿ by reducing the exponent by one."
+      },
+      "chain-rule": {
+        "name": "Chain Rule",
+        "description": "Differentiates composite functions by multiplying the outer and inner derivatives."
+      },
+      "product-rule": {
+        "name": "Product Rule",
+        "description": "Differentiates the product of two functions without multiplying them out first."
+      },
+      "integration-by-parts": {
+        "name": "Integration by Parts",
+        "description": "Reduces the integral of a product using the reverse product rule. Choose u and dv wisely (LIATE)."
+      },
+      "fundamental-theorem": {
+        "name": "Fundamental Theorem of Calculus",
+        "description": "Links differentiation and integration: the derivative of the area function returns the integrand."
+      },
+      "taylor-series": {
+        "name": "Taylor Series",
+        "description": "Approximates a smooth function as an infinite polynomial centred at x = a."
+      },
+      "lhopital-rule": {
+        "name": "L'Hôpital's Rule",
+        "description": "Evaluates indeterminate limits of the form 0/0 or ∞/∞ by differentiating numerator and denominator."
+      },
+      "gaussian-integral": {
+        "name": "Gaussian Integral",
+        "description": "The integral of the bell curve over the entire real line, fundamental in probability and physics."
+      },
+      "u-substitution": {
+        "name": "U-Substitution",
+        "description": "Change of variable technique that reverses the chain rule for integration."
+      },
+      "epsilon-delta": {
+        "name": "Epsilon-Delta Limit Definition",
+        "description": "Formal definition of a limit: for every ε > 0 there exists δ > 0 controlling the input neighbourhood."
+      },
+      "matrix-determinant-2x2": {
+        "name": "2×2 Determinant",
+        "description": "Computes the determinant of a 2×2 matrix, representing the signed area of the parallelogram formed by its rows."
+      },
+      "matrix-inverse-2x2": {
+        "name": "2×2 Matrix Inverse",
+        "description": "Gives the inverse of an invertible 2×2 matrix A. Exists only when det(A) ≠ 0."
+      },
+      "eigenvalue-equation": {
+        "name": "Eigenvalue Equation",
+        "description": "Defines eigenvalues λ and eigenvectors v of a linear transformation A: multiplying A by v merely scales it."
+      },
+      "characteristic-polynomial": {
+        "name": "Characteristic Polynomial",
+        "description": "Eigenvalues are roots of this polynomial; it is found by setting det(A − λI) = 0."
+      },
+      "dot-product": {
+        "name": "Dot Product",
+        "description": "Scalar product of two vectors; equals |a||b|cos θ where θ is the angle between them."
+      },
+      "cross-product": {
+        "name": "Cross Product Magnitude",
+        "description": "Magnitude of the cross product equals the area of the parallelogram spanned by the two vectors."
+      },
+      "gram-schmidt": {
+        "name": "Gram-Schmidt Projection",
+        "description": "Projects vector u onto the span of v, used iteratively to orthogonalise a basis."
+      },
+      "matrix-product": {
+        "name": "Matrix Multiplication",
+        "description": "Element (i,j) of the product AB is the dot product of row i of A with column j of B."
+      },
+      "trace": {
+        "name": "Trace and Eigenvalue Relation",
+        "description": "The trace of a matrix (sum of diagonal entries) equals the sum of its eigenvalues."
+      },
+      "rank-nullity": {
+        "name": "Rank-Nullity Theorem",
+        "description": "The rank plus the nullity of a matrix always equal the number of its columns."
+      },
+      "mean": {
+        "name": "Arithmetic Mean",
+        "description": "The average value of a data set: sum all values and divide by the number of observations."
+      },
+      "variance": {
+        "name": "Sample Variance",
+        "description": "Measures spread of data around the mean. Uses n−1 (Bessel correction) for unbiased estimation."
+      },
+      "standard-deviation": {
+        "name": "Standard Deviation",
+        "description": "The square root of variance; expressed in the same units as the data."
+      },
+      "normal-distribution": {
+        "name": "Normal Distribution PDF",
+        "description": "Probability density function of the Gaussian (bell curve) with mean μ and standard deviation σ."
+      },
+      "bayes-theorem": {
+        "name": "Bayes' Theorem",
+        "description": "Updates the probability of hypothesis H given new evidence E, incorporating prior knowledge."
+      },
+      "correlation-coefficient": {
+        "name": "Pearson Correlation Coefficient",
+        "description": "Measures linear association between two variables; ranges from −1 (perfect negative) to +1 (perfect positive)."
+      },
+      "binomial-distribution": {
+        "name": "Binomial Distribution PMF",
+        "description": "Probability of exactly k successes in n independent Bernoulli trials each with probability p."
+      },
+      "central-limit-theorem": {
+        "name": "Central Limit Theorem",
+        "description": "The sampling distribution of the mean approaches normality as n → ∞, regardless of the population distribution."
+      },
+      "confidence-interval": {
+        "name": "Confidence Interval (Mean)",
+        "description": "A 95% CI for the population mean uses the sample mean ± 1.96 standard errors."
+      },
+      "poisson-distribution": {
+        "name": "Poisson Distribution PMF",
+        "description": "Models the number of events occurring in a fixed interval when events happen at constant rate λ."
+      },
+      "newtons-second-law": {
+        "name": "Newton's Second Law",
+        "description": "Net force on an object equals its mass times acceleration. Foundation of classical mechanics."
+      },
+      "kinetic-energy": {
+        "name": "Kinetic Energy",
+        "description": "Energy an object possesses due to its motion; proportional to mass and the square of velocity."
+      },
+      "coulombs-law": {
+        "name": "Coulomb's Law",
+        "description": "Electrostatic force between two point charges; decreases as the inverse square of the distance."
+      },
+      "schrodinger-equation": {
+        "name": "Time-Dependent Schrödinger Equation",
+        "description": "Governs the evolution of the quantum state ψ of a particle under Hamiltonian H."
+      },
+      "mass-energy-equivalence": {
+        "name": "Mass-Energy Equivalence",
+        "description": "Einstein's iconic result: rest mass and energy are interconvertible via the speed of light squared."
+      },
+      "gravitational-force": {
+        "name": "Newton's Law of Gravitation",
+        "description": "Two masses attract each other with a force proportional to their masses and inversely proportional to the square of their distance."
+      },
+      "maxwell-faraday": {
+        "name": "Faraday's Law (Maxwell)",
+        "description": "A changing magnetic flux induces an electromotive force (EMF) in a closed loop."
+      },
+      "ideal-gas-law": {
+        "name": "Ideal Gas Law",
+        "description": "Relates pressure, volume, amount (moles), and temperature of an ideal gas."
+      },
+      "wave-equation": {
+        "name": "Wave Speed Relation",
+        "description": "Wave speed equals frequency times wavelength; fundamental to optics, acoustics, and electromagnetism."
+      },
+      "de-broglie": {
+        "name": "de Broglie Wavelength",
+        "description": "Every particle with momentum p has an associated matter wavelength, merging wave and particle pictures."
+      },
+      "pythagorean-theorem": {
+        "name": "Pythagorean Theorem",
+        "description": "In a right triangle, the square of the hypotenuse equals the sum of the squares of the other two sides."
+      },
+      "circle-area": {
+        "name": "Area of a Circle",
+        "description": "Area enclosed by a circle of radius r; proportional to the square of the radius."
+      },
+      "circle-circumference": {
+        "name": "Circumference of a Circle",
+        "description": "Perimeter of a circle; linear in the radius (or diameter)."
+      },
+      "sphere-volume": {
+        "name": "Volume of a Sphere",
+        "description": "3D volume enclosed by a sphere of radius r; derived by integrating circular cross-sections."
+      },
+      "sphere-surface": {
+        "name": "Surface Area of a Sphere",
+        "description": "Total surface area of a sphere; four times the area of a great circle."
+      },
+      "heron-formula": {
+        "name": "Heron's Formula",
+        "description": "Area of a triangle from its three side lengths alone, using the semi-perimeter s = (a+b+c)/2."
+      },
+      "cylinder-volume": {
+        "name": "Volume of a Cylinder",
+        "description": "Volume of a right circular cylinder with base radius r and height h."
+      },
+      "cone-volume": {
+        "name": "Volume of a Cone",
+        "description": "Volume of a right circular cone: one-third the volume of its enclosing cylinder."
+      },
+      "distance-formula": {
+        "name": "Distance Formula (2D)",
+        "description": "Euclidean distance between two points in the plane, derived directly from the Pythagorean theorem."
+      },
+      "ellipse-area": {
+        "name": "Area of an Ellipse",
+        "description": "Area enclosed by an ellipse with semi-major axis a and semi-minor axis b; reduces to πr² for a circle."
+      }
+    }
+  },
+  "share": {
+    "sharedCalculation": "Shared Calculation",
+    "notFoundTitle": "Shared Calculation Not Found",
+    "notFoundDescription": "This shared calculation could not be found or has expired.",
+    "defaultDescription": "View this calculation on NextCalc Pro: {calculation}",
+    "mathExpressionLabel": "Math expression: {expression}",
+    "expression": "Expression",
+    "openInCalculator": "Open in Calculator",
+    "copyLink": "Copy Link",
+    "copied": "Copied!",
+    "sharedBy": "Shared by {name}",
+    "anonymous": "Anonymous",
+    "backToApp": "Back to NextCalc Pro"
+  },
+  "og": {
+    "tagline": "Advanced Scientific Calculator",
+    "pillSymbolic": "Symbolic Math",
+    "pillGpu": "GPU Plotting",
+    "pillWasm": "WASM Precision",
+    "pillCas": "Real-time CAS"
+  },
+  "symbolicPanel": {
+    "category": {
+      "Identification": "Identify",
+      "Simplification": "Simplify",
+      "Differentiation": "Differentiate",
+      "Integration": "Integrate",
+      "Rearrangement": "Rearrange",
+      "Isolation": "Isolate",
+      "Factorization": "Factor",
+      "Formula": "Formula",
+      "Substitution": "Substitute",
+      "Expansion": "Expand",
+      "Identity": "Identity",
+      "FinalAnswer": "Answer",
+      "Evaluation": "Evaluate",
+      "Default": "Step"
+    },
+    "operation": "Operation: {operation}",
+    "stepsRegion": "Step-by-step solution",
+    "solutionHeading": "Solution — {count, plural, one {# step} other {# steps}}",
+    "computedIn": "Computed in {ms} ms",
+    "collapseAll": "Collapse all",
+    "expandAll": "Expand all",
+    "collapseAllLabel": "Collapse all steps",
+    "expandAllLabel": "Expand all steps",
+    "stepsListLabel": "{count, plural, one {# solution step} other {# solution steps}}",
+    "finalAnswer": "Final answer",
+    "finalAnswerHeading": "Final Answer",
+    "copyFinalAnswer": "Copy final answer to clipboard",
+    "showSteps": "Show Steps",
+    "hideSteps": "Hide Steps",
+    "tabDifferentiate": "Differentiate (d/d{variable})",
+    "tabIntegrate": "Integrate (∫d{variable})",
+    "differentiateInfo": "Symbolic differentiation with chain, product, and quotient rules. After computing, the analysis panel below will show intercepts and critical points.",
+    "integrateInfo": "Symbolic integration supports power rule, exponential, logarithmic, trigonometric, and integration by parts. Special functions Si(x) and Ci(x) are returned for sin(x)/x and cos(x)/x respectively. Complex expressions will suggest numerical integration.",
+    "functionLabel": "Function f({variable})",
+    "integrandLabel": "Integrand f({variable})",
+    "expressionHelp": "Enter a mathematical expression using x, +, -, *, /, ^, sin, cos, tan, exp, ln, sqrt",
+    "integrandHelp": "Enter a mathematical expression to integrate",
+    "withRespectTo": "With respect to",
+    "calculating": "Calculating...",
+    "calculateDerivative": "Calculate d/d{variable}",
+    "calculateIntegral": "Calculate ∫ d{variable}",
+    "derivativeAriaLabel": "Calculate derivative of {expression} with respect to {variable}",
+    "integralAriaLabel": "Calculate integral of {expression} with respect to {variable}",
+    "differentiateFailed": "Failed to differentiate expression",
+    "integrateFailed": "Failed to integrate expression",
+    "calculationResult": "Calculation result",
+    "integrationResult": "Integration result",
+    "result": "Result:",
+    "analysisNote": "Analysis computed over {variable} ∈ [−6, 6]. Scroll into range and re-compute if your function lives on a different domain.",
+    "exampleExpressions": "Example Expressions:",
+    "exampleIntegrands": "Example Integrands:",
+    "supportedFunctions": "Supported Functions",
+    "group": {
+      "trigonometric": "Trigonometric:",
+      "inverseTrig": "Inverse Trig:",
+      "hyperbolic": "Hyperbolic:",
+      "exponential": "Exponential:",
+      "logarithmic": "Logarithmic:",
+      "power": "Power:",
+      "other": "Other:",
+      "operations": "Operations:"
+    },
+    "integrateNote": "Note: Complex expressions may suggest numerical integration. Division and chain rule patterns have limited support.",
+    "example": {
+      "polynomial": "Polynomial",
+      "trigonometric": "Trigonometric",
+      "exponential": "Exponential",
+      "logarithmic": "Logarithmic",
+      "productRule": "Product rule",
+      "quotientRule": "Quotient rule",
+      "chainRule": "Chain rule",
+      "polyExp": "Poly × Exp",
+      "logTrig": "Log × Trig",
+      "radicalChain": "Radical chain",
+      "powerRule": "Power rule",
+      "ibpXSin": "IBP: x·sin",
+      "sineIntegral": "Sine Integral",
+      "cosineIntegral": "Cosine Integral",
+      "ibpX2Exp": "IBP: x²·eˣ",
+      "ibpXLn": "IBP: x·ln",
+      "inverseTrig": "Inverse trig"
+    }
+  },
+  "matrixPanel": {
+    "title": "Matrix Operations",
+    "description": "Perform linear algebra operations with precision. Supports addition, multiplication, transpose, determinant, and inverse.",
+    "info": "Each matrix has its own size, up to 10×10. Addition and subtraction need equal shapes, multiplication needs columns(A) = rows(B), and determinant, inverse, trace, LU and eigenvalues need a square matrix.",
+    "matrixLabel": "Matrix {label}",
+    "preset": {
+      "button": "Preset",
+      "aria": "Matrix {label} preset options",
+      "menuLabel": "Factory Methods",
+      "identity": "Identity Matrix",
+      "zeros": "Zero Matrix",
+      "ones": "Ones Matrix",
+      "random": "Random Matrix (0-9)"
+    },
+    "rows": "Rows",
+    "columns": "Columns",
+    "rowsAria": "Number of rows in matrix {label}",
+    "columnsAria": "Number of columns in matrix {label}",
+    "cellAria": "{label} row {row} column {col}",
+    "reset": {
+      "button": "Reset to Identity",
+      "aria": "Reset matrices to identity"
+    },
+    "operations": {
+      "heading": "Operations",
+      "addAria": "Add matrix A and B",
+      "addNeedsSameShape": "Addition requires matrices of the same size",
+      "subtractAria": "Subtract matrix B from A",
+      "subtractNeedsSameShape": "Subtraction requires matrices of the same size",
+      "multiplyAria": "Multiply matrix A and B",
+      "multiplyNeedsCompatible": "Multiplication requires columns of A to equal rows of B",
+      "transposeAria": "Transpose matrix {label}",
+      "determinantAria": "Calculate determinant of {label}",
+      "determinantNeedsSquare": "Determinant requires square matrix",
+      "inverseAria": "Calculate inverse of {label}",
+      "inverseNeedsSquare": "Inverse requires square matrix"
+    },
+    "advanced": {
+      "heading": "Advanced Operations",
+      "properties": "Matrix Properties",
+      "decompositions": "Matrix Decompositions",
+      "eigen": "Eigenvalues & Eigenvectors",
+      "subspaces": "Subspaces"
+    },
+    "hints": {
+      "trace": "Sum of diagonal elements",
+      "traceNeedsSquare": "Trace requires square matrix",
+      "rank": "Number of linearly independent rows/columns",
+      "frobenius": "Frobenius norm ||A||_F",
+      "condition": "κ(A) - Numerical stability measure",
+      "conditionNeedsSquare": "Condition number requires square matrix",
+      "qr": "QR decomposition (returns Q matrix)",
+      "lu": "LU decomposition (returns L matrix)",
+      "luNeedsSquare": "LU requires square matrix",
+      "gramSchmidt": "Gram-Schmidt orthogonalization",
+      "eigenvalue": "Dominant eigenvalue via power iteration",
+      "eigenvalueNeedsSquare": "Eigenvalues require square matrix",
+      "nullspace": "Nullspace basis vectors",
+      "columnSpace": "Column space basis vectors"
+    },
+    "result": {
+      "heading": "Result",
+      "label": "Result:",
+      "copyAria": "Copy result to clipboard",
+      "options": "Result options",
+      "copyTo": "Copy Result To",
+      "copyToClipboard": "Copy to Clipboard",
+      "matrixAria": "Result matrix",
+      "latex": "LaTeX Representation"
+    },
+    "errors": {
+      "operationFailed": "Operation failed",
+      "copyFailed": "Failed to copy to clipboard",
+      "invalidBasis": "Invalid basis"
+    },
+    "latex": {
+      "nullspaceTrivial": "Nullspace: trivial (only the zero vector)",
+      "columnSpaceEmpty": "Column space: empty",
+      "basisVector": "Basis vector 1 of {count}"
+    },
+    "help": {
+      "title": "Matrix Operations Guide",
+      "basic": {
+        "heading": "Basic Operations",
+        "addition": "<strong>Addition (A + B):</strong> Matrices must have same dimensions. Each corresponding element is added.",
+        "subtraction": "<strong>Subtraction (A − B):</strong> Matrices must have same dimensions. Each element of B is subtracted from corresponding element of A.",
+        "multiplication": "<strong>Multiplication (A × B):</strong> Columns of A must equal rows of B. Result has dimensions rows(A) × cols(B).",
+        "transpose": "<strong>Transpose (A<sup>T</sup>):</strong> Flips matrix over its diagonal. Result dimensions are cols(A) × rows(A).",
+        "determinant": "<strong>Determinant det(A):</strong> Only for square matrices. Measures scaling factor of linear transformation. Zero determinant indicates singular matrix.",
+        "inverse": "<strong>Inverse (A<sup>-1</sup>):</strong> Only for non-singular square matrices (det ≠ 0). A × A<sup>-1</sup> = I (identity)."
+      },
+      "properties": {
+        "heading": "Matrix Properties",
+        "trace": "<strong>Trace tr(A):</strong> Sum of diagonal elements. Only for square matrices. Invariant under change of basis. Equal to sum of eigenvalues.",
+        "rank": "<strong>Rank rank(A):</strong> Number of linearly independent rows or columns. Indicates dimension of column/row space. Maximum rank is min(rows, cols).",
+        "frobenius": "<strong>Frobenius Norm ||A||<sub>F</sub>:</strong> Square root of sum of squared elements. Measures matrix magnitude. Always non-negative.",
+        "condition": "<strong>Condition Number κ(A):</strong> Ratio of largest to smallest singular value. Measures numerical stability. κ = 1 for orthogonal matrices. Large κ indicates ill-conditioned matrix."
+      },
+      "decompositions": {
+        "heading": "Matrix Decompositions",
+        "qr": "<strong>QR Decomposition QR(A):</strong> Factorizes A = QR where Q is orthogonal (Q<sup>T</sup>Q = I) and R is upper triangular. Used for solving least squares problems and eigenvalue algorithms.",
+        "lu": "<strong>LU Decomposition LU(A):</strong> Factorizes A = PLU where P is permutation, L is lower triangular, U is upper triangular. Efficient for solving linear systems. Only for square matrices.",
+        "gramSchmidt": "<strong>Gram-Schmidt GS(A):</strong> Orthogonalizes column vectors of A using classical Gram-Schmidt process. Produces orthonormal basis for column space."
+      },
+      "eigen": {
+        "heading": "Eigenvalues & Eigenvectors",
+        "eigenvalue": "<strong>Eigenvalue λ(A):</strong> Computes dominant eigenvalue using power iteration method. For square matrices only. Converges to eigenvalue with largest absolute value. λv = Av for eigenvector v."
+      },
+      "subspaces": {
+        "heading": "Subspaces",
+        "nullspace": "<strong>Nullspace null(A):</strong> Set of all vectors v where Av = 0. Basis vectors span the kernel. Dimension is n - rank(A) where n is number of columns.",
+        "columnSpace": "<strong>Column Space col(A):</strong> Span of column vectors. Basis vectors are linearly independent columns. Dimension equals rank(A)."
+      },
+      "shortcuts": "<strong>Keyboard Shortcuts:</strong> Tab/Shift+Tab to navigate cells, Arrow keys within grid, Enter to confirm input."
+    }
+  },
+  "complexPanel": {
+    "title": "Complex Number Calculator",
+    "subtitle": "Perform arithmetic and functions on complex numbers",
+    "tabs": {
+      "binary": "Binary Operations",
+      "unary": "Unary Functions",
+      "history": "History"
+    },
+    "operation": "Operation",
+    "calculateBinary": "Calculate z₁ {op} z₂",
+    "calculateUnary": "Calculate {operation}",
+    "unaryExampleConjugate": "Conjugate of {z}",
+    "swap": {
+      "label": "Swap z1 and z2",
+      "title": "Swap operands"
+    },
+    "binaryOps": {
+      "add": "Add",
+      "subtract": "Subtract",
+      "multiply": "Multiply",
+      "divide": "Divide",
+      "power": "Power"
+    },
+    "unaryOps": {
+      "conjugate": "Conjugate z̅",
+      "modulus": "Modulus |z|",
+      "argument": "Argument arg(z)",
+      "sqrt": "Square Root √z",
+      "exp": "Exponential e^z",
+      "ln": "Natural Log ln(z)",
+      "sin": "Sine sin(z)",
+      "cos": "Cosine cos(z)",
+      "negate": "Negate −z"
+    },
+    "input": {
+      "rectangularPlaceholder": "e.g. 3+4i or -2-i",
+      "rectangularHint": "Format: a+bi, a-bi, 3i, -2.5+1.5i",
+      "magnitudePlaceholder": "r (magnitude)",
+      "anglePlaceholder": "θ in degrees",
+      "magnitudeLabel": "{label} magnitude",
+      "angleLabel": "{label} angle in degrees",
+      "polarHint": "r ∠ θ° (magnitude and angle in degrees)",
+      "invalidComplex": "Invalid complex number",
+      "invalidPolar": "Invalid polar form"
+    },
+    "errors": {
+      "invalidZ1": "Invalid value for z₁",
+      "invalidZ2": "Invalid value for z₂",
+      "divisionByZero": "Cannot divide by zero",
+      "zeroPower": "0 raised to a power whose real part is not positive is undefined",
+      "calculation": "Calculation error",
+      "logOfZero": "The logarithm of zero is undefined"
+    },
+    "result": {
+      "heading": "Result",
+      "rectangular": "Rectangular",
+      "polar": "Polar",
+      "exponential": "Exponential",
+      "copy": "Copy {form} form",
+      "copyFailed": "Could not copy to the clipboard",
+      "modulus": "Modulus |z|",
+      "argument": "Argument arg(z)"
+    },
+    "argand": {
+      "title": "Argand Diagram",
+      "subtitle": "Complex Plane",
+      "summary": "Argand diagram: {points}",
+      "noPoints": "no points",
+      "result": "Result"
+    },
+    "history": {
+      "empty": "No calculations yet.",
+      "emptyHint": "Perform operations in the Binary or Unary tabs.",
+      "count": "{count, plural, one {# calculation} other {# calculations}}",
+      "clear": "Clear",
+      "polar": "Polar: {value}"
+    },
+    "reference": {
+      "title": "Complex Number Reference",
+      "forms": {
+        "title": "Forms",
+        "rectangular": "Rectangular: a + bi",
+        "polar": "Polar: r∠θ (r=|z|, θ=arg z)",
+        "exponential": "Exponential: r·e^(iθ)"
+      },
+      "identities": {
+        "title": "Key Identities",
+        "euler": "e^(iπ) = −1 (Euler)"
+      },
+      "arithmetic": {
+        "title": "Arithmetic Rules",
+        "add": "Add: real and imag parts separately",
+        "multiply": "Multiply: FOIL then use i²=−1",
+        "divide": "Divide: multiply by conjugate of denominator"
+      },
+      "conjugate": {
+        "title": "Conjugate & Modulus"
+      }
+    }
+  },
+  "unitConverter": {
+    "title": "Unit Converter",
+    "description": "12 categories, 80+ units. High-precision SI-based conversions with live results.",
+    "category": "Category",
+    "value": "Value",
+    "valueAria": "Value to convert",
+    "valuePlaceholder": "Enter value...",
+    "from": "From",
+    "to": "To",
+    "searchPlaceholder": "Search units...",
+    "searchFromAria": "Search from units",
+    "searchToAria": "Search to units",
+    "selectFromAria": "Select from unit",
+    "selectToAria": "Select to unit",
+    "noUnitsMatch": "No units match",
+    "swapAria": "Swap from and to units",
+    "swapTitle": "Swap units",
+    "resetAria": "Reset to defaults",
+    "resetTitle": "Reset",
+    "resultAria": "Conversion result",
+    "result": "Result",
+    "undefined": "Undefined",
+    "commonConversions": "Common Conversions",
+    "commonSetAria": "Set {from} to {to}",
+    "recent": "Recent",
+    "recentAria": "Recent conversions",
+    "restoreAria": "Restore: {from} to {to}",
+    "referenceFacts": "{category} Reference Facts",
+    "categoryAria": "{category} conversions",
+    "categories": {
+      "length": "Length",
+      "mass": "Mass",
+      "temperature": "Temperature",
+      "volume": "Volume",
+      "area": "Area",
+      "speed": "Speed",
+      "time": "Time",
+      "data": "Data",
+      "pressure": "Pressure",
+      "energy": "Energy",
+      "force": "Force",
+      "angle": "Angle"
+    },
+    "units": {
+      "nanometer": "nanometer",
+      "micrometer": "micrometer",
+      "millimeter": "millimeter",
+      "centimeter": "centimeter",
+      "meter": "meter",
+      "kilometer": "kilometer",
+      "inch": "inch",
+      "foot": "foot",
+      "yard": "yard",
+      "mile": "mile",
+      "nauticalMile": "nautical mile",
+      "milligram": "milligram",
+      "gram": "gram",
+      "kilogram": "kilogram",
+      "tonne": "tonne",
+      "ounce": "ounce",
+      "pound": "pound",
+      "stone": "stone",
+      "shortTon": "short ton",
+      "kelvin": "kelvin",
+      "celsius": "celsius",
+      "fahrenheit": "fahrenheit",
+      "rankine": "rankine",
+      "milliliter": "milliliter",
+      "liter": "liter",
+      "cubicMeter": "cubic meter",
+      "fluidOunceUs": "fluid ounce (US)",
+      "cupUs": "cup (US)",
+      "pintUs": "pint (US)",
+      "quartUs": "quart (US)",
+      "gallonUs": "gallon (US)",
+      "gallonUk": "gallon (UK)",
+      "sqMillimeter": "sq millimeter",
+      "sqCentimeter": "sq centimeter",
+      "sqMeter": "sq meter",
+      "sqKilometer": "sq kilometer",
+      "sqInch": "sq inch",
+      "sqFoot": "sq foot",
+      "sqYard": "sq yard",
+      "sqMile": "sq mile",
+      "acre": "acre",
+      "hectare": "hectare",
+      "meterPerSecond": "meter/second",
+      "kmPerHour": "km/hour",
+      "milePerHour": "mile/hour",
+      "knot": "knot",
+      "footPerSecond": "foot/second",
+      "mach": "Mach (sea lvl)",
+      "millisecond": "millisecond",
+      "second": "second",
+      "minute": "minute",
+      "hour": "hour",
+      "day": "day",
+      "week": "week",
+      "month": "month",
+      "year": "year",
+      "bit": "bit",
+      "byte": "byte",
+      "kilobyte": "kilobyte",
+      "megabyte": "megabyte",
+      "gigabyte": "gigabyte",
+      "terabyte": "terabyte",
+      "petabyte": "petabyte",
+      "kibibyte": "kibibyte",
+      "mebibyte": "mebibyte",
+      "gibibyte": "gibibyte",
+      "pascal": "pascal",
+      "kilopascal": "kilopascal",
+      "megapascal": "megapascal",
+      "bar": "bar",
+      "millibar": "millibar",
+      "atmosphere": "atmosphere",
+      "psi": "psi",
+      "mmHg": "mmHg (Torr)",
+      "joule": "joule",
+      "kilojoule": "kilojoule",
+      "calorie": "calorie",
+      "kilocalorie": "kilocalorie",
+      "wattHour": "watt-hour",
+      "kilowattHour": "kilowatt-hour",
+      "electronvolt": "electronvolt",
+      "btu": "BTU",
+      "footPound": "foot-pound",
+      "newton": "newton",
+      "kilonewton": "kilonewton",
+      "dyne": "dyne",
+      "poundForce": "pound-force",
+      "kgf": "kgf",
+      "ounceForce": "ounce-force",
+      "degree": "degree",
+      "radian": "radian",
+      "gradian": "gradian",
+      "arcminute": "arcminute",
+      "arcsecond": "arcsecond",
+      "revolution": "revolution"
+    },
+    "facts": {
+      "length": {
+        "0": "1 mi = 1.609 344 km = 5 280 ft",
+        "1": "1 m = 3.280 84 ft = 39.3701 in",
+        "2": "1 in = 2.54 cm (exact)",
+        "3": "1 nmi = 1.852 km (exact)",
+        "4": "1 light-year ≈ 9.461 × 10¹² km"
+      },
+      "mass": {
+        "0": "1 kg = 2.204 62 lb",
+        "1": "1 lb = 16 oz = 453.592 g",
+        "2": "1 st = 14 lb = 6.350 kg",
+        "3": "1 t = 1 000 kg = 2 204.62 lb"
+      },
+      "temperature": {
+        "0": "0 °C = 32 °F = 273.15 K (water freezes)",
+        "1": "100 °C = 212 °F = 373.15 K (water boils)",
+        "2": "−40 °C = −40 °F (the scales intersect)",
+        "3": "Absolute zero = 0 K = −273.15 °C = −459.67 °F"
+      },
+      "volume": {
+        "0": "1 US gal = 3.785 41 L = 4 qt = 8 pt",
+        "1": "1 L = 1 000 mL = 33.814 US fl oz",
+        "2": "1 Imp gal = 4.546 09 L",
+        "3": "1 US cup = 236.588 mL ≈ 8 fl oz"
+      },
+      "area": {
+        "0": "1 ha = 10 000 m² = 2.471 ac",
+        "1": "1 ac = 4 046.86 m² = 43 560 ft²",
+        "2": "1 km² = 100 ha = 0.386 mi²",
+        "3": "1 ft² = 929.03 cm²"
+      },
+      "speed": {
+        "0": "1 mph = 1.609 344 km/h (exact)",
+        "1": "1 kn = 1.852 km/h = 1 nmi/h",
+        "2": "Speed of sound ≈ 340.29 m/s at sea level (15 °C)",
+        "3": "Speed of light = 299 792 458 m/s (exact)"
+      },
+      "time": {
+        "0": "1 h = 60 min = 3 600 s",
+        "1": "1 d = 24 h = 86 400 s",
+        "2": "1 wk = 7 d = 168 h",
+        "3": "1 yr ≈ 365.2425 d = 31 556 952 s"
+      },
+      "data": {
+        "0": "1 B = 8 b",
+        "1": "1 kB = 1 000 B (SI), 1 KiB = 1 024 B (IEC)",
+        "2": "1 GB = 10⁹ B, 1 GiB = 2³⁰ B = 1 073 741 824 B",
+        "3": "1 TB = 1 000 GB ≈ 0.909 TiB"
+      },
+      "pressure": {
+        "0": "1 atm = 101 325 Pa = 14.696 psi = 760 mmHg",
+        "1": "1 bar = 100 000 Pa ≈ 0.987 atm = 14.504 psi",
+        "2": "1 psi = 6 894.76 Pa = 0.068 046 atm",
+        "3": "Standard atmospheric pressure = 1 013.25 mbar"
+      },
+      "energy": {
+        "0": "1 kcal = 4 184 J (food calorie, \"big C\")",
+        "1": "1 kWh = 3 600 000 J = 3 600 kJ",
+        "2": "1 BTU ≈ 1 055 J ≈ 252 cal",
+        "3": "1 cal = 4.184 J (thermochemical calorie)"
+      },
+      "force": {
+        "0": "1 N = 1 kg·m/s²",
+        "1": "1 lbf = 4.448 22 N",
+        "2": "1 kgf = 9.806 65 N (weight of 1 kg at standard gravity)",
+        "3": "1 kN = 1 000 N ≈ 224.81 lbf"
+      },
+      "angle": {
+        "0": "1 turn = 360° = 2π rad = 400 grad",
+        "1": "1 rad ≈ 57.295 78°",
+        "2": "1° = 60′ = 3 600″",
+        "3": "π rad = 180°"
+      }
+    }
   }
 }

@@ -2,7 +2,7 @@
  * Modular Arithmetic
  *
  * Comprehensive modular arithmetic operations:
- * - Modular exponentiation, inverse
+ * - Modular exponentiation (number and bigint), inverse
  * - Chinese Remainder Theorem
  * - Euler's totient function φ(n)
  * - Primitive roots
@@ -149,6 +149,67 @@ export function modPow(base: number, exp: number, m: number): number {
   }
 
   return Number(result);
+}
+
+/**
+ * Inverse of `a` modulo `m` (m ≥ 1) by the iterative extended Euclidean
+ * algorithm, or null when gcd(a, m) ≠ 1.
+ */
+function modInverseBig(a: bigint, m: bigint): bigint | null {
+  let [oldR, r] = [((a % m) + m) % m, m];
+  let [oldS, s] = [1n, 0n];
+  while (r !== 0n) {
+    const q = oldR / r;
+    [oldR, r] = [r, oldR - q * r];
+    [oldS, s] = [s, oldS - q * s];
+  }
+  return oldR === 1n ? ((oldS % m) + m) % m : null;
+}
+
+/**
+ * Modular exponentiation over bigint: (base^exponent) mod modulus
+ *
+ * Square-and-multiply, O(log |exponent|) multiplications. A negative base is
+ * normalised into [0, modulus). A negative exponent raises the modular inverse
+ * of the base to |exponent|. Not constant-time: it branches on exponent bits.
+ *
+ * @param base - Base (any bigint)
+ * @param exponent - Exponent (any bigint; negative needs gcd(base, modulus) = 1)
+ * @param modulus - Modulus (positive bigint); modulus 1n always gives 0n
+ * @returns (base^exponent) mod modulus in [0, modulus)
+ * @throws RangeError if modulus ≤ 0n, or if exponent < 0n and base has no
+ * inverse modulo modulus
+ *
+ * @example
+ * modPowBig(2n, 10n, 1000n); // 24n
+ * modPowBig(3n, -1n, 7n); // 5n (3 × 5 = 15 ≡ 1 mod 7)
+ */
+export function modPowBig(base: bigint, exponent: bigint, modulus: bigint): bigint {
+  if (modulus <= 0n) {
+    throw new RangeError(`modPowBig: Modulus must be positive (got ${modulus})`);
+  }
+  if (modulus === 1n) return 0n;
+
+  let b = ((base % modulus) + modulus) % modulus;
+  let e = exponent;
+  if (e < 0n) {
+    const inverse = modInverseBig(b, modulus);
+    if (inverse === null) {
+      throw new RangeError(
+        `modPowBig: ${base} has no inverse modulo ${modulus}, so exponent ${exponent} is undefined`,
+      );
+    }
+    b = inverse;
+    e = -e;
+  }
+
+  let result = 1n;
+  while (e > 0n) {
+    if (e & 1n) result = (result * b) % modulus;
+    e >>= 1n;
+    b = (b * b) % modulus;
+  }
+  return result;
 }
 
 /**

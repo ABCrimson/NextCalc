@@ -305,7 +305,7 @@ export class Matrix {
    *
    * @param tolerance - Pivot threshold in the matrix's own scale; a pivot at or
    *   below it counts as zero. Defaults to the scale-relative pivot tolerance
-   *   `max(rows, cols) · ε · max|a_ij|`.
+   *   `4096 · max(rows, cols) · ε · max|a_ij|`.
    */
   rank(tolerance?: number): number {
     return this.rowEchelon(tolerance ?? pivotTolerance(this.data)).pivotCols.length;

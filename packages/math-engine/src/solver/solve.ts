@@ -34,10 +34,13 @@ import { formatTraceNumber, type TraceCollector } from '../trace/step-trace';
  * string form is the compact `a+bi` shown to students.
  */
 export class Complex {
-  constructor(
-    public readonly real: number,
-    public readonly imag: number,
-  ) {}
+  readonly real: number;
+  readonly imag: number;
+
+  constructor(real: number, imag: number) {
+    this.real = real;
+    this.imag = imag;
+  }
 
   toString(): string {
     if (this.imag === 0) return this.real.toString();

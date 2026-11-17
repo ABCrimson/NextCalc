@@ -1,13 +1,15 @@
 'use client';
 
-import { useFormatter } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 
 interface PracticeSession {
   id: string;
-  topic: string;
+  /** Null for a session drawn from all topics. */
+  topic: string | null;
   score: number;
+  /** Percentage on a 0-100 scale. */
   accuracy: number;
   totalTime: number;
   completedAt: string | null;
@@ -34,6 +36,7 @@ function getAccuracyColor(accuracy: number): string {
 
 export function PracticeHistoryTable({ sessions }: PracticeHistoryTableProps) {
   const format = useFormatter();
+  const t = useTranslations('profile');
   const [page, setPage] = useState(0);
 
   const totalPages = Math.max(1, Math.ceil(sessions.length / PAGE_SIZE));
@@ -101,7 +104,9 @@ export function PracticeHistoryTable({ sessions }: PracticeHistoryTableProps) {
                       idx % 2 === 0 ? '' : 'bg-muted/10',
                     ].join(' ')}
                   >
-                    <td className="px-4 py-3 font-medium text-foreground">{session.topic}</td>
+                    <td className="px-4 py-3 font-medium text-foreground">
+                      {session.topic ?? t('allTopics')}
+                    </td>
                     <td className="px-4 py-3 text-right tabular-nums text-foreground">
                       {format.number(session.score)}
                     </td>

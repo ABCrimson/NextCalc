@@ -14,7 +14,6 @@
 import { describe, expect, it } from 'vitest';
 import type {
   Plot2DCartesianConfig,
-  Plot3DCurveConfig,
   Plot3DParametricCurveConfig,
   Plot3DParametricSurfaceConfig,
   Plot3DSurfaceConfig,
@@ -83,16 +82,16 @@ describe('hashPlot3DConfig', () => {
     });
   });
 
-  describe('3d-curve (regression: JSON.stringify silently drops function props)', () => {
-    it('detects a changed function with an otherwise byte-identical config', () => {
+  describe('3d-parametric-curve (regression: JSON.stringify silently drops function props)', () => {
+    it('detects a changed x function with an otherwise byte-identical config', () => {
       const identity = (t: number) => t;
-      const configA: Plot3DCurveConfig = {
-        type: '3d-curve',
+      const configA: Plot3DParametricCurveConfig = {
+        type: '3d-parametric-curve',
         functions: { x: identity, y: identity, z: identity },
         tRange: { min: 0, max: 1 },
       };
       const doubled = (t: number) => t * 2;
-      const configB: Plot3DCurveConfig = {
+      const configB: Plot3DParametricCurveConfig = {
         ...configA,
         functions: { ...configA.functions, x: doubled },
       };
@@ -124,7 +123,7 @@ describe('hashPlot3DConfig', () => {
 });
 
 describe('isPlot3DConfig', () => {
-  it('accepts all four 3D plot types', () => {
+  it('accepts all three 3D plot types', () => {
     const t = (v: number) => v;
     const threeD = [
       {
@@ -142,7 +141,6 @@ describe('isPlot3DConfig', () => {
         vRange: { min: 0, max: 1 },
         resolution: { u: 10, v: 10 },
       },
-      { type: '3d-curve', functions: { x: t, y: t, z: t }, tRange: { min: 0, max: 1 } },
       {
         type: '3d-parametric-curve',
         functions: { x: t, y: t, z: t },

@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { irreducibilityStatus, isIrreducible } from './fields';
+import { irreducibilityStatus, isIrreducible, modInverse, verifyFieldAxioms } from './fields';
 
 describe('irreducibility over Q', () => {
   it('x^3 + 2x = x(x^2 + 2) is reducible (zero constant term)', () => {
@@ -43,5 +43,25 @@ describe('irreducibility over Q', () => {
     // x^2 - 1/4 = (x - 1/2)(x + 1/2); the rational root theorem needs integer coefficients
     expect(irreducibilityStatus([-0.25, 0, 1])).not.toBe('irreducible');
     expect(irreducibilityStatus([-0.5, 0, 1])).toBe('unknown');
+  });
+});
+
+describe('verifyFieldAxioms multiplicative identity', () => {
+  it('rejects a one that is not a multiplicative identity even when every inverse exists', () => {
+    // Z_5 with the false identity 2: mul(a, inv(a)) = 2 = one for every nonzero a,
+    // so hasInverses holds while 2 * a = 2a != a for a = 1.
+    const result = verifyFieldAxioms<number>(
+      [0, 1, 2, 3, 4],
+      (a, b) => (a + b) % 5,
+      (a, b) => (a * b) % 5,
+      0,
+      2,
+      (a) => (5 - a) % 5,
+      (a) => (2 * modInverse(a, 5)) % 5,
+    );
+
+    expect(result.hasInverses).toBe(true);
+    expect(result.multiplicativeIdentityValid).toBe(false);
+    expect(result.isField).toBe(false);
   });
 });

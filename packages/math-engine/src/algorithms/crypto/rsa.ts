@@ -26,33 +26,8 @@
  * and `RSA-PSS` for signatures.
  */
 
-/**
- * Uniform random BigInt with at most `bits` bits, i.e. in [0, 2^bits),
- * drawn from the platform CSPRNG (`crypto.getRandomValues`).
- */
-function randomBits(bits: number): bigint {
-  if (bits <= 0) return 0n;
-  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(Math.ceil(bits / 8)));
-  let result = 0n;
-  for (const byte of bytes) {
-    result = (result << 8n) | BigInt(byte);
-  }
-  return result & ((1n << BigInt(bits)) - 1n);
-}
-
-/**
- * Uniform random BigInt in [0, max) by rejection sampling over
- * `crypto.getRandomValues` output (no modulo bias). Returns 0n when max ≤ 0n.
- */
-function randomBigIntBelow(max: bigint): bigint {
-  if (max <= 0n) return 0n;
-  const bits = max.toString(2).length;
-  let result: bigint;
-  do {
-    result = randomBits(bits);
-  } while (result >= max);
-  return result;
-}
+import { modPowBig } from '../../number-theory/modular';
+import { randomBigIntBelow, randomBits } from './bigint';
 
 /**
  * Number of whole bytes a plaintext block may hold for modulus n: the largest
@@ -151,27 +126,14 @@ export function modInverse(a: bigint, m: bigint): bigint | null {
 }
 
 /**
- * Modular exponentiation: (base^exponent) mod modulus
- * Uses binary exponentiation for efficiency
- * Time Complexity: O(log(exponent))
+ * Modular exponentiation: (base^exponent) mod modulus, delegating to the
+ * number-theory {@link modPowBig} (square-and-multiply, O(log exponent)).
  *
+ * @throws RangeError when modulus ≤ 0n, or when exponent < 0n and base has no inverse modulo modulus
  * @remarks Not constant-time (branches on exponent bits); educational only, see the module remarks.
  */
 export function modPow(base: bigint, exponent: bigint, modulus: bigint): bigint {
-  if (modulus === 1n) return 0n;
-
-  let result = 1n;
-  base = base % modulus;
-
-  while (exponent > 0n) {
-    if (exponent % 2n === 1n) {
-      result = (result * base) % modulus;
-    }
-    exponent = exponent / 2n;
-    base = (base * base) % modulus;
-  }
-
-  return result;
+  return modPowBig(base, exponent, modulus);
 }
 
 /**
@@ -475,35 +437,4 @@ export function rsaVerify(
   // Recovered message = signature^e mod n
   const recovered = rsaEncrypt(signature, publicKey);
   return recovered === message;
-}
-
-/**
- * Example usage demonstration
- *
- * @remarks Educational textbook RSA with a toy 16-bit key; never use it for real data.
- */
-export function rsaExample(): void {
-  console.log('=== RSA Encryption Demo ===\n');
-
-  // Generate keys (use small key for demonstration)
-  console.log('Generating RSA key pair (16-bit)...');
-  const keyPair = generateRSAKeyPair(16, true);
-
-  console.log('Public key (e, n):', keyPair.publicKey.e, keyPair.publicKey.n);
-  console.log('Private key (d, n):', keyPair.privateKey.d, keyPair.privateKey.n);
-
-  if (keyPair.primes) {
-    console.log('Primes (p, q):', keyPair.primes.p, keyPair.primes.q);
-  }
-
-  // Encrypt and decrypt a number
-  const message = 42n;
-  console.log('\nOriginal message:', message);
-
-  const encrypted = rsaEncrypt(message, keyPair.publicKey);
-  console.log('Encrypted:', encrypted);
-
-  const decrypted = rsaDecrypt(encrypted, keyPair.privateKey);
-  console.log('Decrypted:', decrypted);
-  console.log('Match:', message === decrypted);
 }

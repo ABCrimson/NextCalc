@@ -1,5 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const nav = vi.hoisted(() => ({ push: vi.fn(), status: 'authenticated' }));
 
 vi.mock('@apollo/client/react', () => ({
   useQuery: () => ({
@@ -20,13 +22,17 @@ vi.mock('@apollo/client/react', () => ({
     fetchMore: vi.fn(),
   }),
 }));
-vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
+vi.mock('next-intl', () => ({
+  useTranslations: () => (key: string) => key,
+  useLocale: () => 'de',
+}));
 vi.mock('motion/react', async () => (await import('./motion-mock')).motionMock);
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ children, href }: { children: never; href: string }) => <a href={href}>{children}</a>,
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: nav.push }),
+  getPathname: ({ href, locale }: { href: string; locale: string }) => `/${locale}${href}`,
 }));
-vi.mock('@/lib/auth/hooks', () => ({ useSession: () => ({ status: 'authenticated' }) }));
+vi.mock('@/lib/auth/hooks', () => ({ useSession: () => ({ status: nav.status }) }));
 vi.mock('@/lib/graphql/generated', () => ({ useFragment: (_doc: unknown, v: unknown) => v }));
 vi.mock('@/lib/graphql/generated/graphql', () => ({ UserSummaryFragmentDoc: {} }));
 vi.mock('@/lib/graphql/forum-operations', () => ({ FORUM_POSTS_QUERY: {} }));
@@ -56,5 +62,26 @@ describe('ForumPage accessibility and honesty', () => {
     expect(screen.getByText('contributorsLoaded')).toBeInTheDocument();
     expect(screen.getByText('repliesLoaded')).toBeInTheDocument();
     expect(screen.queryByText('realTime')).toBeNull();
+  });
+});
+
+describe('ForumPage new post', () => {
+  beforeEach(() => {
+    nav.status = 'authenticated';
+  });
+
+  it('sends a signed-out user to sign in with a callback in their own locale', () => {
+    nav.status = 'unauthenticated';
+    render(<ForumPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'newPost' }));
+    expect(nav.push).toHaveBeenCalledWith(
+      `/auth/signin?callbackUrl=${encodeURIComponent('/de/forum/new')}`,
+    );
+  });
+
+  it('opens the editor directly for a signed-in user', () => {
+    render(<ForumPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'newPost' }));
+    expect(nav.push).toHaveBeenCalledWith('/forum/new');
   });
 });

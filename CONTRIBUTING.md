@@ -63,7 +63,7 @@ Example: `feat: add polar plot analysis section`
 
 2. Run the full check suite:
    ```bash
-   pnpm build && pnpm test && pnpm lint && pnpm turbo run typecheck
+   pnpm build && pnpm test && pnpm check && pnpm typecheck
    ```
 
 3. Push your branch and open a PR against `main`

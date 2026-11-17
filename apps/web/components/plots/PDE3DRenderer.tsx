@@ -20,6 +20,7 @@
  * @module components/plots/PDE3DRenderer
  */
 
+import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -130,6 +131,7 @@ export function PDE3DRenderer({
   slicePositions,
   colormap,
 }: PDE3DRendererProps) {
+  const t = useTranslations('plots.pde');
   const containerRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -281,6 +283,8 @@ export function PDE3DRenderer({
   return (
     <div
       ref={containerRef}
+      role="img"
+      aria-label={t('scene3dAriaLabel')}
       className="size-full min-h-[400px] rounded-lg overflow-hidden"
       style={{ touchAction: 'none' }}
     />

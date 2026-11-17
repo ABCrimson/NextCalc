@@ -4,9 +4,17 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { evaluate } from '../parser/evaluator';
 import { Complex, type Solution } from '../solver/solve';
 import type { TraceRuleId } from '../trace/step-trace';
-import { limitWithSteps, type SolutionStep, StepCategory, solveWithSteps } from './step-solver';
+import {
+  limitWithSteps,
+  ProblemType,
+  type SolutionStep,
+  StepCategory,
+  type StepSolution,
+  solveWithSteps,
+} from './step-solver';
 
 function ruleIds(steps: ReadonlyArray<SolutionStep>): ReadonlyArray<TraceRuleId | undefined> {
   return steps.map((s) => s.ruleId);
@@ -195,5 +203,50 @@ describe('limitWithSteps', () => {
     const solution = limitWithSteps('x^2 + 1', 'x', { point: 2, direction: 'right' });
     expect(solution.steps[0]?.latex).toContain('2^{+}');
     expect(solution.answer).toBe(5);
+  });
+});
+
+/** Value of an expression answer at the given variables. */
+function answerAt(answer: StepSolution['answer'], variables: Record<string, number>): number {
+  if (typeof answer === 'number') return answer;
+  if (!('type' in answer)) return Number.NaN;
+  const result = evaluate(answer, { variables, mode: 'approximate' });
+  return result.success ? Number(result.value) : Number.NaN;
+}
+
+describe('solveWithSteps — Integral mode', () => {
+  it("integrates 'integrate x^2 + 3*x dx' term by term to an antiderivative (+ C)", () => {
+    const solution = solveWithSteps('integrate x^2 + 3*x dx');
+    expect(solution.problemType).toBe(ProblemType.Integral);
+    expect(solution.steps.filter((s) => s.category === StepCategory.Integration).length).toBe(4);
+    const final = solution.steps.at(-1);
+    expect(final?.category).toBe(StepCategory.FinalAnswer);
+    expect(final?.latex).toMatch(/\+ C$/);
+    // F(x) = x^3/3 + 3x^2/2, so F(2) - F(1) = 7/3 + 9/2
+    const definite = answerAt(solution.answer, { x: 2 }) - answerAt(solution.answer, { x: 1 });
+    expect(definite).toBeCloseTo(7 / 3 + 9 / 2, 12);
+  });
+
+  it("takes the variable from the trailing differential: '∫ sin(t) dt' is -cos(t)", () => {
+    const solution = solveWithSteps('∫ sin(t) dt');
+    expect(solution.problemType).toBe(ProblemType.Integral);
+    expect(solution.steps[0]?.latex).toContain('dt');
+    expect(answerAt(solution.answer, { t: 0.7 })).toBeCloseTo(-Math.cos(0.7), 12);
+  });
+
+  it('integrates with an explicit ProblemType.Integral and a unary minus integrand', () => {
+    const solution = solveWithSteps('-exp(-x)', ProblemType.Integral);
+    expect(solution.problemType).toBe(ProblemType.Integral);
+    expect(answerAt(solution.answer, { x: 0.4 })).toBeCloseTo(Math.exp(-0.4), 12);
+  });
+});
+
+describe('solveWithSteps — d/dt', () => {
+  it("differentiates 'd/dt t^3 + x*t' with respect to t, holding x constant", () => {
+    const solution = solveWithSteps('d/dt t^3 + x*t');
+    expect(solution.problemType).toBe(ProblemType.Derivative);
+    // d/dt = 3t^2 + x; at t = 2, x = 5 that is 17
+    expect(answerAt(solution.answer, { t: 2, x: 5 })).toBeCloseTo(17, 12);
+    expect(solution.steps.some((s) => s.category === StepCategory.Differentiation)).toBe(true);
   });
 });

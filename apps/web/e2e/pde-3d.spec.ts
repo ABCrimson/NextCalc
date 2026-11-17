@@ -8,7 +8,7 @@ test.describe('PDE 3D Solver Page', () => {
 
   test('page loads successfully', async ({ page }) => {
     // PDE3DClient is dynamically loaded
-    await expect(page.locator('main, [role="main"], body')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#main-content')).toBeVisible({ timeout: 10000 });
   });
 
   test('heading is visible', async ({ page }) => {

@@ -1,60 +1,46 @@
 'use client';
 
-import { Moon, Sun } from 'lucide-react';
+import { type LucideIcon, Monitor, Moon, Sun } from 'lucide-react';
 import { m } from 'motion/react';
 import { useTranslations } from 'next-intl';
-import { useEffect, useEffectEvent, useSyncExternalStore } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import { Button } from '@/components/ui/button';
+import { setTheme, type ThemePreference, useTheme } from '@/lib/theme';
 
-type Theme = 'light' | 'dark';
+/** The toggle's cycle: light, then dark, then system, then light again. */
+const NEXT_THEME: Readonly<Record<ThemePreference, ThemePreference>> = {
+  light: 'dark',
+  dark: 'system',
+  system: 'light',
+};
 
-const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
+/** One icon per preference; only the active one is shown. */
+const ICONS = [
+  { value: 'light', Icon: Sun, className: 'text-amber-500' },
+  { value: 'dark', Icon: Moon, className: 'text-blue-300' },
+  { value: 'system', Icon: Monitor, className: 'text-muted-foreground' },
+] as const satisfies readonly {
+  value: ThemePreference;
+  Icon: LucideIcon;
+  className: string;
+}[];
 
-/** The `data-theme` attribute on `<html>` is the single source of truth for the active theme. */
-function subscribeTheme(onChange: () => void) {
-  const observer = new MutationObserver(onChange);
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  return () => observer.disconnect();
-}
-
-function getThemeSnapshot(): Theme {
-  return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
-}
-
-function getServerThemeSnapshot(): Theme {
-  return 'dark';
-}
-
-/** Applies a theme to the document and persists it as a cookie for server-side rendering. */
-function applyTheme(theme: Theme) {
-  document.documentElement.setAttribute('data-theme', theme);
-
-  if ('cookieStore' in window) {
-    void window.cookieStore.set({
-      name: 'theme',
-      value: theme,
-      path: '/',
-      sameSite: 'lax',
-      expires: Date.now() + COOKIE_MAX_AGE * 1000,
-    });
-    return;
-  }
-
-  // Fallback for browsers without the async Cookie Store API.
-  // biome-ignore lint/suspicious/noDocumentCookie: fallback path when the Cookie Store API is unavailable
-  document.cookie = `theme=${theme};path=/;max-age=${COOKIE_MAX_AGE};SameSite=Lax`;
-}
+/** Hover glow per preference. */
+const GLOW: Readonly<Record<ThemePreference, string>> = {
+  light: '0 0 20px rgba(251, 191, 36, 0.3)',
+  dark: '0 0 20px rgba(96, 165, 250, 0.3)',
+  system: '0 0 20px rgba(148, 163, 184, 0.3)',
+};
 
 /**
  * Theme Toggle Component
  *
- * An animated toggle between light and dark themes. Uses the system preference
- * until the user chooses, then persists the choice in localStorage and a cookie.
+ * Cycles the theme preference light, dark, system. The preference lives in the
+ * shared theme store (`lib/theme.ts`), so the settings page and this toggle
+ * always show the same choice.
  *
  * Features:
- * - Both icons render on the server and cross-fade through the `dark:` variant,
- *   so no mount gate is needed
- * - The active theme is read from `html[data-theme]`
+ * - One icon per preference: sun, moon, and a monitor for system
  * - Keyboard shortcut Alt+T, matched on the physical key (`KeyT`) so it works on
  *   macOS and non-Latin layouts
  * - Translated labels and a polite live region
@@ -66,34 +52,10 @@ function applyTheme(theme: Theme) {
  */
 export function ThemeToggle() {
   const t = useTranslations('theme');
-  const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerThemeSnapshot);
-
-  // Resolve the stored or system theme once on mount
-  useEffect(() => {
-    const storedTheme = localStorage.getItem('theme');
-    const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches
-      ? 'dark'
-      : 'light';
-    applyTheme(storedTheme === 'light' || storedTheme === 'dark' ? storedTheme : systemTheme);
-  }, []);
-
-  // Follow system theme changes until the user has chosen explicitly
-  useEffect(() => {
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleChange = (e: MediaQueryListEvent) => {
-      if (!localStorage.getItem('theme')) {
-        applyTheme(e.matches ? 'dark' : 'light');
-      }
-    };
-
-    mediaQuery.addEventListener('change', handleChange);
-    return () => mediaQuery.removeEventListener('change', handleChange);
-  }, []);
+  const theme = useTheme();
 
   function toggleTheme() {
-    const newTheme: Theme = getThemeSnapshot() === 'dark' ? 'light' : 'dark';
-    localStorage.setItem('theme', newTheme);
-    applyTheme(newTheme);
+    setTheme(NEXT_THEME[theme]);
   }
 
   // Effect Event: the keydown listener is registered once and always calls the latest toggle.
@@ -114,7 +76,7 @@ export function ThemeToggle() {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const label = t('switchTo', { theme: t(theme === 'dark' ? 'light' : 'dark') });
+  const label = t('switchTo', { theme: t(NEXT_THEME[theme]) });
 
   return (
     <>
@@ -131,14 +93,15 @@ export function ThemeToggle() {
         aria-label={label}
         title={label}
       >
-        <Moon
-          className="absolute size-5 text-blue-300 transition-all duration-300 scale-0 -rotate-90 opacity-0 dark:scale-100 dark:rotate-0 dark:opacity-100"
-          aria-hidden="true"
-        />
-        <Sun
-          className="absolute size-5 text-amber-500 transition-all duration-300 scale-100 rotate-0 opacity-100 dark:scale-0 dark:rotate-90 dark:opacity-0"
-          aria-hidden="true"
-        />
+        {ICONS.map(({ value, Icon, className }) => (
+          <Icon
+            key={value}
+            className={`absolute size-5 transition-all duration-300 ${className} ${
+              value === theme ? 'scale-100 rotate-0 opacity-100' : 'scale-0 -rotate-90 opacity-0'
+            }`}
+            aria-hidden="true"
+          />
+        ))}
 
         {/* Glow effect on hover */}
         <m.div
@@ -146,10 +109,7 @@ export function ThemeToggle() {
           initial={{ opacity: 0 }}
           whileHover={{
             opacity: 1,
-            boxShadow:
-              theme === 'dark'
-                ? '0 0 20px rgba(96, 165, 250, 0.3)'
-                : '0 0 20px rgba(251, 191, 36, 0.3)',
+            boxShadow: GLOW[theme],
           }}
           transition={{ duration: 0.2 }}
         />

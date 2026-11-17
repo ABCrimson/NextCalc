@@ -5,7 +5,13 @@
 
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { compareSortingAlgorithms, generateTestArray, quickSort } from './sorting';
+import {
+  compareSortingAlgorithms,
+  generateTestArray,
+  heapSort,
+  mergeSort,
+  quickSort,
+} from './sorting';
 
 /** Comparison budget: a small constant times n log₂ n. */
 const budget = (n: number): number => 4 * n * Math.log2(n);
@@ -66,5 +72,30 @@ describe('quickSort', () => {
     const all = compareSortingAlgorithms(input);
     expect(all.quickSort.sorted).toEqual(all.mergeSort.sorted);
     expect(all.quickSort.sorted).toEqual(all.heapSort.sorted);
+  });
+
+  it('orders NaN last and identically in quick, merge and heap sort', () => {
+    const input = [3, Number.NaN, 1, 2, Number.NaN, 0];
+    const expected = [0, 1, 2, 3, Number.NaN, Number.NaN];
+    expect(quickSort(input).sorted).toEqual(expected);
+    expect(mergeSort(input).sorted).toEqual(expected);
+    expect(heapSort(input).sorted).toEqual(expected);
+  });
+
+  it('merge sort and heap sort refuse non-numbers without a comparator', () => {
+    const mergeUntyped = mergeSort as (arr: ReadonlyArray<unknown>) => unknown;
+    const heapUntyped = heapSort as (arr: ReadonlyArray<unknown>) => unknown;
+    expect(() => mergeUntyped(['b', 'a'])).toThrow(TypeError);
+    expect(() => heapUntyped(['b', 'a'])).toThrow(TypeError);
+  });
+
+  it('requires a comparator for non-number arrays at the type level', () => {
+    const objects = [{ k: 2 }, { k: 1 }];
+    // @ts-expect-error a comparator is mandatory unless the elements are numbers
+    expect(() => mergeSort(objects)).toThrow(TypeError);
+    // @ts-expect-error a comparator is mandatory unless the elements are numbers
+    expect(() => heapSort(objects)).toThrow(TypeError);
+    expect(mergeSort(objects, (a, b) => a.k - b.k).sorted).toEqual([{ k: 1 }, { k: 2 }]);
+    expect(heapSort(objects, (a, b) => a.k - b.k).sorted).toEqual([{ k: 1 }, { k: 2 }]);
   });
 });

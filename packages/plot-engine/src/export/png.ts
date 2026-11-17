@@ -3,11 +3,16 @@
  * @module export/png
  */
 
-import type { ExportPNGOptions } from '../types/index';
+import type { ExportPNGOptions, IRenderer } from '../types/index';
 import { colorToString } from '../utils/color';
 
 /**
- * Exports a canvas to a PNG object URL.
+ * Exports a renderer's current plot to a PNG object URL.
+ *
+ * The frame is copied with {@link IRenderer.drawFrameInto}, which re-renders
+ * the last config and draws the canvas in the same task: a WebGPU canvas's
+ * drawing buffer is replaced when it is presented, so reading the live
+ * canvas from a later task (such as a click handler) yields a blank image.
  *
  * Uses `canvas.toBlob()` (async, off the main thread's synchronous encode
  * path) instead of `canvas.toDataURL()`, which synchronously base64-encodes
@@ -15,14 +20,12 @@ import { colorToString } from '../utils/color';
  * The returned `blob:` URL must eventually be released with
  * `URL.revokeObjectURL()` — `downloadAsPNG` below does this automatically.
  *
- * @param canvas Canvas element to export
- * @param options Export options
+ * @param renderer Renderer whose last rendered config is exported
+ * @param options Export options; `width`/`height` are the drawn size, and the
+ *   PNG measures `width * scale` by `height * scale` pixels
  * @returns Object URL (`blob:...`) pointing at the encoded PNG
  */
-export async function exportToPNG(
-  canvas: HTMLCanvasElement,
-  options: ExportPNGOptions,
-): Promise<string> {
+export async function exportToPNG(renderer: IRenderer, options: ExportPNGOptions): Promise<string> {
   const { width, height, scale = 1, backgroundColor, transparent = false } = options;
 
   // Create offscreen canvas for export
@@ -41,9 +44,9 @@ export async function exportToPNG(
     ctx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
   }
 
-  // Scale and draw original canvas
+  // Scale, then let the renderer draw a fresh frame into the export context
   ctx.scale(scale, scale);
-  ctx.drawImage(canvas, 0, 0, width, height);
+  renderer.drawFrameInto(ctx, width, height);
 
   // Convert to a PNG blob, then to an object URL.
   return new Promise<string>((resolve, reject) => {
@@ -58,17 +61,17 @@ export async function exportToPNG(
 }
 
 /**
- * Downloads a canvas as PNG file
- * @param canvas Canvas element to download
+ * Downloads a renderer's current plot as a PNG file
+ * @param renderer Renderer whose last rendered config is exported
  * @param filename Output filename
  * @param options Export options
  */
 export async function downloadAsPNG(
-  canvas: HTMLCanvasElement,
+  renderer: IRenderer,
   filename: string,
   options: ExportPNGOptions,
 ): Promise<void> {
-  const url = await exportToPNG(canvas, options);
+  const url = await exportToPNG(renderer, options);
 
   // Create download link
   const link = document.createElement('a');

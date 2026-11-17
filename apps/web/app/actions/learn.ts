@@ -6,12 +6,12 @@
  * Toggles definition bookmarks using the polymorphic Favorite model.
  */
 
+import { prisma } from '@nextcalc/database';
 import { revalidatePath } from 'next/cache';
 import { auth } from '@/auth';
-import { prisma } from '@/lib/prisma';
+import type { ActionResult } from '@/lib/actions/types';
+import { getOrCreateUserProgress } from '@/lib/learning/user-progress';
 import { BookmarkToggleSchema } from '@/lib/validations/learning';
-import type { ActionResult } from './problems';
-import { getOrCreateUserProgress } from './problems';
 
 // ---------------------------------------------------------------------------
 // toggleBookmark

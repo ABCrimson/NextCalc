@@ -21,8 +21,8 @@
 
 - [ ] `pnpm build` passes
 - [ ] `pnpm test` passes
-- [ ] `pnpm lint` passes
-- [ ] `pnpm turbo run typecheck` passes
+- [ ] `pnpm check` passes (Biome lint + format)
+- [ ] `pnpm typecheck` passes
 - [ ] Manual testing completed
 
 ## Screenshots

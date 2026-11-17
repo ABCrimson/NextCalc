@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 
 // ---------------------------------------------------------------------------
@@ -32,6 +33,8 @@ const SymbolicPanel = dynamic(
 
 interface FeatureCard {
   symbol: string;
+  /** Message key under `symbolic`; when set it replaces `title`. */
+  titleKey?: 'featureEquationSolving';
   title: string;
   badge: string;
   badgeHue: number;
@@ -60,6 +63,7 @@ const FEATURE_CARDS: readonly FeatureCard[] = [
   },
   {
     symbol: '=',
+    titleKey: 'featureEquationSolving',
     title: 'Equation Solving',
     badge: 'Available',
     badgeHue: 155,
@@ -191,9 +195,17 @@ function AnimatedBackground() {
 // Main client component
 // ---------------------------------------------------------------------------
 
+const FEATURE_PILLS = [
+  { key: 'pillDiff', hue: 295 },
+  { key: 'pillIntegration', hue: 330 },
+  { key: 'pillSolver', hue: 155 },
+  { key: 'taylor', hue: 45 },
+] as const;
+
 export function SymbolicPageClient() {
+  const t = useTranslations('symbolic');
   return (
-    <main className="relative min-h-screen">
+    <div className="relative min-h-screen">
       <AnimatedBackground />
 
       <div className="container mx-auto max-w-4xl py-12 px-4 relative">
@@ -238,14 +250,9 @@ export function SymbolicPageClient() {
               animation: 'symbolic-fade-up 0.5s cubic-bezier(0.22,1,0.36,1) 0.12s both',
             }}
           >
-            {[
-              { label: 'Symbolic Diff', hue: 295 },
-              { label: 'Integration', hue: 330 },
-              { label: 'Equation Solver', hue: 155 },
-              { label: 'Taylor Series', hue: 45 },
-            ].map(({ label, hue }) => (
+            {FEATURE_PILLS.map(({ key, hue }) => (
               <span
-                key={label}
+                key={key}
                 className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium border"
                 style={{
                   background: `oklch(0.65 0.18 ${hue} / 0.10)`,
@@ -253,7 +260,7 @@ export function SymbolicPageClient() {
                   color: `oklch(0.78 0.18 ${hue})`,
                 }}
               >
-                {label}
+                {t(key)}
               </span>
             ))}
           </div>
@@ -305,7 +312,7 @@ export function SymbolicPageClient() {
                     <span className="text-2xl shrink-0" aria-hidden="true">
                       ~
                     </span>
-                    <span className="shrink-0">Taylor Series Visualizer</span>
+                    <span className="shrink-0">{t('taylorTitle')}</span>
                     <span
                       className="text-xs px-2 py-1 rounded border shrink-0"
                       style={{
@@ -377,7 +384,9 @@ export function SymbolicPageClient() {
                       <span className="shrink-0" aria-hidden="true">
                         {card.symbol}
                       </span>
-                      <span className="shrink-0">{card.title}</span>
+                      <span className="shrink-0">
+                        {card.titleKey ? t(card.titleKey) : card.title}
+                      </span>
                       <span
                         className="text-xs px-2 py-1 rounded border shrink-0"
                         style={{
@@ -445,6 +454,6 @@ export function SymbolicPageClient() {
           </div>
         </section>
       </div>
-    </main>
+    </div>
   );
 }

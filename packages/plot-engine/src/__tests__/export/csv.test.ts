@@ -11,60 +11,60 @@ describe('exportToCSV2D', () => {
 
   // ── Default options ───────────────────────────────────────────────
 
-  it('should export with default options (comma delimiter, header, precision 6)', () => {
+  it('should export with default options (comma delimiter, header, shortest round-trip)', () => {
     const csv = exportToCSV2D(samplePoints);
-    const lines = csv.split('\n');
+    const lines = csv.split(/\r?\n/);
 
     expect(lines[0]).toBe('x,y');
-    expect(lines[1]).toBe('1.000000,2.000000');
-    expect(lines[2]).toBe('3.000000,4.000000');
-    expect(lines[3]).toBe('5.123457,-6.987654');
+    expect(lines[1]).toBe('1,2');
+    expect(lines[2]).toBe('3,4');
+    expect(lines[3]).toBe('5.123456789,-6.987654321');
   });
 
   it('should end each data line with a newline character', () => {
     const csv = exportToCSV2D([{ x: 1, y: 2 }]);
-    expect(csv).toContain('1.000000,2.000000\n');
+    expect(csv).toContain('1,2\r\n');
   });
 
   // ── Header ────────────────────────────────────────────────────────
 
   it('should include header by default', () => {
     const csv = exportToCSV2D(samplePoints);
-    expect(csv.startsWith('x,y\n')).toBe(true);
+    expect(csv.startsWith('x,y\r\n')).toBe(true);
   });
 
   it('should omit header when includeHeader is false', () => {
     const csv = exportToCSV2D(samplePoints, { includeHeader: false });
-    expect(csv.startsWith('1.000000')).toBe(true);
+    expect(csv.startsWith('1,2')).toBe(true);
   });
 
   // ── Delimiter ─────────────────────────────────────────────────────
 
   it('should use semicolon delimiter', () => {
     const csv = exportToCSV2D(samplePoints, { delimiter: ';' });
-    const lines = csv.split('\n');
+    const lines = csv.split(/\r?\n/);
     expect(lines[0]).toBe('x;y');
-    expect(lines[1]).toBe('1.000000;2.000000');
+    expect(lines[1]).toBe('1;2');
   });
 
   it('should use tab delimiter', () => {
     const csv = exportToCSV2D(samplePoints, { delimiter: '\t' });
-    const lines = csv.split('\n');
+    const lines = csv.split(/\r?\n/);
     expect(lines[0]).toBe('x\ty');
-    expect(lines[1]).toBe('1.000000\t2.000000');
+    expect(lines[1]).toBe('1\t2');
   });
 
   // ── Precision ─────────────────────────────────────────────────────
 
   it('should respect custom precision', () => {
     const csv = exportToCSV2D([{ x: 1.23456789, y: 9.87654321 }], { precision: 2 });
-    const lines = csv.split('\n');
-    expect(lines[1]).toBe('1.23,9.88');
+    const lines = csv.split(/\r?\n/);
+    expect(lines[1]).toBe('1.2,9.9');
   });
 
   it('should handle precision of 0', () => {
     const csv = exportToCSV2D([{ x: 1.7, y: 2.3 }], { precision: 0 });
-    const lines = csv.split('\n');
+    const lines = csv.split(/\r?\n/);
     expect(lines[1]).toBe('2,2');
   });
 
@@ -72,7 +72,7 @@ describe('exportToCSV2D', () => {
 
   it('should return only header for empty point array', () => {
     const csv = exportToCSV2D([]);
-    expect(csv).toBe('x,y\n');
+    expect(csv).toBe('x,y\r\n');
   });
 
   it('should return empty string for empty array with no header', () => {
@@ -84,9 +84,9 @@ describe('exportToCSV2D', () => {
 
   it('should handle a single point', () => {
     const csv = exportToCSV2D([{ x: 42, y: -7 }]);
-    const lines = csv.split('\n').filter(Boolean);
+    const lines = csv.split(/\r?\n/).filter(Boolean);
     expect(lines).toHaveLength(2); // header + 1 data line
-    expect(lines[1]).toBe('42.000000,-7.000000');
+    expect(lines[1]).toBe('42,-7');
   });
 
   // ── Negative and zero values ──────────────────────────────────────
@@ -96,9 +96,9 @@ describe('exportToCSV2D', () => {
       { x: 0, y: 0 },
       { x: -1, y: -2 },
     ]);
-    const lines = csv.split('\n');
-    expect(lines[1]).toBe('0.000000,0.000000');
-    expect(lines[2]).toBe('-1.000000,-2.000000');
+    const lines = csv.split(/\r?\n/);
+    expect(lines[1]).toBe('0,0');
+    expect(lines[2]).toBe('-1,-2');
   });
 
   // ── Large dataset ─────────────────────────────────────────────────
@@ -109,7 +109,7 @@ describe('exportToCSV2D', () => {
       y: Math.sin(i),
     }));
     const csv = exportToCSV2D(points);
-    const lines = csv.split('\n').filter(Boolean);
+    const lines = csv.split(/\r?\n/).filter(Boolean);
     expect(lines).toHaveLength(1001); // header + 1000 data
   });
 });
@@ -122,38 +122,38 @@ describe('exportToCSV3D', () => {
 
   it('should export 3D points with default options', () => {
     const csv = exportToCSV3D(samplePoints);
-    const lines = csv.split('\n');
+    const lines = csv.split(/\r?\n/);
     expect(lines[0]).toBe('x,y,z');
-    expect(lines[1]).toBe('1.000000,2.000000,3.000000');
-    expect(lines[2]).toBe('4.000000,5.000000,6.000000');
+    expect(lines[1]).toBe('1,2,3');
+    expect(lines[2]).toBe('4,5,6');
   });
 
   it('should include z column in header', () => {
     const csv = exportToCSV3D(samplePoints);
-    expect(csv.startsWith('x,y,z\n')).toBe(true);
+    expect(csv.startsWith('x,y,z\r\n')).toBe(true);
   });
 
   it('should omit header when includeHeader is false', () => {
     const csv = exportToCSV3D(samplePoints, { includeHeader: false });
-    expect(csv.startsWith('1.000000')).toBe(true);
+    expect(csv.startsWith('1,2,3')).toBe(true);
   });
 
   it('should use custom delimiter for 3D', () => {
     const csv = exportToCSV3D(samplePoints, { delimiter: '|' });
-    const lines = csv.split('\n');
+    const lines = csv.split(/\r?\n/);
     expect(lines[0]).toBe('x|y|z');
-    expect(lines[1]).toBe('1.000000|2.000000|3.000000');
+    expect(lines[1]).toBe('1|2|3');
   });
 
   it('should respect custom precision for 3D', () => {
     const csv = exportToCSV3D([{ x: 1.111, y: 2.222, z: 3.333 }], { precision: 1 });
-    const lines = csv.split('\n');
-    expect(lines[1]).toBe('1.1,2.2,3.3');
+    const lines = csv.split(/\r?\n/);
+    expect(lines[1]).toBe('1,2,3');
   });
 
   it('should return only header for empty 3D array', () => {
     const csv = exportToCSV3D([]);
-    expect(csv).toBe('x,y,z\n');
+    expect(csv).toBe('x,y,z\r\n');
   });
 });
 

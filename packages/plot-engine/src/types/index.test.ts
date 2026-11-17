@@ -14,12 +14,10 @@ import type {
   ExportPNGOptions,
   ExportSVGOptions,
   Plot2DCartesianConfig,
-  Plot2DImplicitConfig,
   Plot2DParametricConfig,
   Plot2DPolarConfig,
   Plot2DRelationConfig,
   Plot2DVectorFieldConfig,
-  Plot3DCurveConfig,
   Plot3DParametricCurveConfig,
   Plot3DParametricSurfaceConfig,
   Plot3DSurfaceConfig,
@@ -30,7 +28,6 @@ import type {
 import {
   is2DPlot,
   is3DPlot,
-  isImplicitPlot,
   isParametricPlot,
   isRelationPlot,
   isSurfacePlot,
@@ -80,12 +77,6 @@ const parametric2D: Plot2DParametricConfig = {
   viewport: { xMin: -5, xMax: 5, yMin: -5, yMax: 5 },
 };
 
-const implicit2D: Plot2DImplicitConfig = {
-  type: '2d-implicit',
-  fn: noop2,
-  viewport: { xMin: -10, xMax: 10, yMin: -10, yMax: 10 },
-};
-
 const relation2D: Plot2DRelationConfig = {
   type: '2d-relation',
   relations: [{ field: noop2, op: '<' }],
@@ -113,12 +104,6 @@ const parametricSurface3D: Plot3DParametricSurfaceConfig = {
   resolution: { u: 32, v: 32 },
 };
 
-const curve3D: Plot3DCurveConfig = {
-  type: '3d-curve',
-  functions: { x: noop, y: noop, z: noop },
-  tRange: { min: 0, max: 10 },
-};
-
 const parametricCurve3D: Plot3DParametricCurveConfig = {
   type: '3d-parametric-curve',
   functions: { x: noop, y: noop, z: noop },
@@ -130,12 +115,10 @@ const allConfigs: PlotConfig[] = [
   cartesian2D,
   polar2D,
   parametric2D,
-  implicit2D,
   relation2D,
   vectorField2D,
   surface3D,
   parametricSurface3D,
-  curve3D,
   parametricCurve3D,
 ];
 
@@ -156,10 +139,6 @@ describe('is2DPlot', () => {
     expect(is2DPlot(parametric2D)).toBe(true);
   });
 
-  it('should return true for 2d-implicit', () => {
-    expect(is2DPlot(implicit2D)).toBe(true);
-  });
-
   it('should return true for 2d-relation', () => {
     expect(is2DPlot(relation2D)).toBe(true);
   });
@@ -176,17 +155,13 @@ describe('is2DPlot', () => {
     expect(is2DPlot(parametricSurface3D)).toBe(false);
   });
 
-  it('should return false for 3d-curve', () => {
-    expect(is2DPlot(curve3D)).toBe(false);
-  });
-
   it('should return false for 3d-parametric-curve', () => {
     expect(is2DPlot(parametricCurve3D)).toBe(false);
   });
 
-  it('should classify exactly 6 configs as 2D out of all 10', () => {
+  it('should classify exactly 5 configs as 2D out of all 8', () => {
     const twoDCount = allConfigs.filter(is2DPlot).length;
-    expect(twoDCount).toBe(6);
+    expect(twoDCount).toBe(5);
   });
 });
 
@@ -207,10 +182,6 @@ describe('is3DPlot', () => {
     expect(is3DPlot(parametric2D)).toBe(false);
   });
 
-  it('should return false for 2d-implicit', () => {
-    expect(is3DPlot(implicit2D)).toBe(false);
-  });
-
   it('should return false for 2d-relation', () => {
     expect(is3DPlot(relation2D)).toBe(false);
   });
@@ -227,17 +198,13 @@ describe('is3DPlot', () => {
     expect(is3DPlot(parametricSurface3D)).toBe(true);
   });
 
-  it('should return true for 3d-curve', () => {
-    expect(is3DPlot(curve3D)).toBe(true);
-  });
-
   it('should return true for 3d-parametric-curve', () => {
     expect(is3DPlot(parametricCurve3D)).toBe(true);
   });
 
-  it('should classify exactly 4 configs as 3D out of all 10', () => {
+  it('should classify exactly 3 configs as 3D out of all 8', () => {
     const threeDCount = allConfigs.filter(is3DPlot).length;
-    expect(threeDCount).toBe(4);
+    expect(threeDCount).toBe(3);
   });
 
   it('should be the complement of is2DPlot for all known configs', () => {
@@ -264,10 +231,6 @@ describe('isParametricPlot', () => {
     expect(isParametricPlot(parametric2D)).toBe(true);
   });
 
-  it('should return false for 2d-implicit', () => {
-    expect(isParametricPlot(implicit2D)).toBe(false);
-  });
-
   it('should return false for 2d-relation', () => {
     expect(isParametricPlot(relation2D)).toBe(false);
   });
@@ -284,17 +247,13 @@ describe('isParametricPlot', () => {
     expect(isParametricPlot(parametricSurface3D)).toBe(true);
   });
 
-  it('should return true for 3d-curve (matches the "3d-curve" special case)', () => {
-    expect(isParametricPlot(curve3D)).toBe(true);
-  });
-
   it('should return true for 3d-parametric-curve', () => {
     expect(isParametricPlot(parametricCurve3D)).toBe(true);
   });
 
-  it('should classify exactly 4 configs as parametric out of all 10', () => {
+  it('should classify exactly 3 configs as parametric out of all 8', () => {
     const parametricCount = allConfigs.filter(isParametricPlot).length;
-    expect(parametricCount).toBe(4);
+    expect(parametricCount).toBe(3);
   });
 });
 
@@ -316,10 +275,8 @@ describe('isSurfacePlot', () => {
       cartesian2D,
       polar2D,
       parametric2D,
-      implicit2D,
       relation2D,
       vectorField2D,
-      curve3D,
       parametricCurve3D,
     ];
     for (const config of nonSurface) {
@@ -327,41 +284,9 @@ describe('isSurfacePlot', () => {
     }
   });
 
-  it('should classify exactly 2 configs as surface plots out of all 10', () => {
+  it('should classify exactly 2 configs as surface plots out of all 8', () => {
     const surfaceCount = allConfigs.filter(isSurfacePlot).length;
     expect(surfaceCount).toBe(2);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// isImplicitPlot
-// ---------------------------------------------------------------------------
-
-describe('isImplicitPlot', () => {
-  it('should return true for 2d-implicit', () => {
-    expect(isImplicitPlot(implicit2D)).toBe(true);
-  });
-
-  it('should return false for all other plot types', () => {
-    const others: PlotConfig[] = [
-      cartesian2D,
-      polar2D,
-      parametric2D,
-      relation2D,
-      vectorField2D,
-      surface3D,
-      parametricSurface3D,
-      curve3D,
-      parametricCurve3D,
-    ];
-    for (const config of others) {
-      expect(isImplicitPlot(config)).toBe(false);
-    }
-  });
-
-  it('should classify exactly 1 config as implicit out of all 10', () => {
-    const implicitCount = allConfigs.filter(isImplicitPlot).length;
-    expect(implicitCount).toBe(1);
   });
 });
 
@@ -381,7 +306,7 @@ describe('isRelationPlot', () => {
     }
   });
 
-  it('should classify exactly 1 config as a relation plot out of all 10', () => {
+  it('should classify exactly 1 config as a relation plot out of all 8', () => {
     expect(allConfigs.filter(isRelationPlot).length).toBe(1);
   });
 
@@ -410,11 +335,9 @@ describe('isVectorFieldPlot', () => {
       cartesian2D,
       polar2D,
       parametric2D,
-      implicit2D,
       relation2D,
       surface3D,
       parametricSurface3D,
-      curve3D,
       parametricCurve3D,
     ];
     for (const config of others) {
@@ -422,7 +345,7 @@ describe('isVectorFieldPlot', () => {
     }
   });
 
-  it('should classify exactly 1 config as a vector field out of all 10', () => {
+  it('should classify exactly 1 config as a vector field out of all 8', () => {
     const vfCount = allConfigs.filter(isVectorFieldPlot).length;
     expect(vfCount).toBe(1);
   });
@@ -433,15 +356,15 @@ describe('isVectorFieldPlot', () => {
 // ---------------------------------------------------------------------------
 
 describe('type guard mutual exclusivity', () => {
-  it('isSurfacePlot and isImplicitPlot should never both be true for the same config', () => {
+  it('isSurfacePlot and isRelationPlot should never both be true for the same config', () => {
     for (const config of allConfigs) {
-      expect(isSurfacePlot(config) && isImplicitPlot(config)).toBe(false);
+      expect(isSurfacePlot(config) && isRelationPlot(config)).toBe(false);
     }
   });
 
-  it('isImplicitPlot and isVectorFieldPlot should never both be true for the same config', () => {
+  it('isRelationPlot and isVectorFieldPlot should never both be true for the same config', () => {
     for (const config of allConfigs) {
-      expect(isImplicitPlot(config) && isVectorFieldPlot(config)).toBe(false);
+      expect(isRelationPlot(config) && isVectorFieldPlot(config)).toBe(false);
     }
   });
 
@@ -485,38 +408,10 @@ describe('interface structural shapes', () => {
         initialSamples: 100,
         maxDepth: 5,
         angleTolerance: 0.01,
-        method: 'recursive-subdivision',
       };
       expect(cfg.initialSamples).toBe(100);
-      expect(cfg.method).toBe('recursive-subdivision');
-    });
-
-    it('should accept all three method values', () => {
-      const methods: SamplingConfig['method'][] = [
-        'recursive-subdivision',
-        'curvature-based',
-        'uniform',
-      ];
-      for (const method of methods) {
-        const cfg: SamplingConfig = {
-          initialSamples: 10,
-          maxDepth: 3,
-          angleTolerance: 0.1,
-          method,
-        };
-        expect(cfg.method).toBe(method);
-      }
-    });
-
-    it('should accept optional useGPU flag', () => {
-      const cfg: SamplingConfig = {
-        initialSamples: 10,
-        maxDepth: 3,
-        angleTolerance: 0.1,
-        method: 'uniform',
-        useGPU: true,
-      };
-      expect(cfg.useGPU).toBe(true);
+      expect(cfg.maxDepth).toBe(5);
+      expect(cfg.angleTolerance).toBe(0.01);
     });
   });
 
@@ -598,15 +493,14 @@ describe('interface structural shapes', () => {
 
     it('should carry every type discriminant in the union', () => {
       const types = allConfigs.map((c) => c.type);
+      expect(new Set(types).size).toBe(8);
       expect(types).toContain('2d-cartesian');
       expect(types).toContain('2d-polar');
       expect(types).toContain('2d-parametric');
-      expect(types).toContain('2d-implicit');
       expect(types).toContain('2d-relation');
       expect(types).toContain('2d-vector-field');
       expect(types).toContain('3d-surface');
       expect(types).toContain('3d-parametric');
-      expect(types).toContain('3d-curve');
       expect(types).toContain('3d-parametric-curve');
     });
   });

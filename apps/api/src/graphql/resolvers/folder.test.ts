@@ -33,7 +33,11 @@ const folders: Record<string, Folder> = {
   [VICTIM_FOLDER]: folder(VICTIM_FOLDER, 'victim'),
 };
 
-function makeContext(viewer: User | null, loaders: Partial<DataLoaders> = {}) {
+function makeContext(
+  viewer: User | null,
+  loaders: Partial<DataLoaders> = {},
+  worksheetFindMany: (args: unknown) => Promise<Worksheet[]> = async () => [],
+) {
   const update = vi.fn(async ({ data }: { data: Partial<Folder> }) => ({
     ...folders[OWN_FOLDER],
     ...data,
@@ -44,6 +48,7 @@ function makeContext(viewer: User | null, loaders: Partial<DataLoaders> = {}) {
       findFirst: vi.fn(async () => null),
       update,
     },
+    worksheet: { findMany: vi.fn(worksheetFindMany) },
   } as unknown as PrismaClient;
   const context = {
     user: viewer,
@@ -54,7 +59,7 @@ function makeContext(viewer: User | null, loaders: Partial<DataLoaders> = {}) {
     } as unknown as DataLoaders,
     req: { headers: {} },
   } satisfies GraphQLContext;
-  return { context, update };
+  return { context, update, worksheetFindMany: vi.mocked(prisma.worksheet.findMany) };
 }
 
 describe('Mutation.updateFolder parent ownership (api-database-types-08)', () => {
@@ -83,14 +88,14 @@ describe('Mutation.updateFolder parent ownership (api-database-types-08)', () =>
 
 describe('Folder field resolvers (api-database-types-01)', () => {
   const owned = folder(OWN_FOLDER, 'me', VICTIM_FOLDER);
-  const worksheets = [
-    { id: 'mine', userId: 'me' },
-    { id: 'planted', userId: 'victim' },
-  ] as Worksheet[];
-  const children = [folder('child-mine', 'me'), folder('child-planted', 'victim')];
+  // The loaders filter on the owner in SQL, so they only ever return the owner's rows.
+  const worksheets = [{ id: 'mine', userId: 'me' }] as Worksheet[];
+  const children = [folder('child-mine', 'me')];
+  const worksheetLoad = vi.fn(async (_key: string) => worksheets);
+  const childrenLoad = vi.fn(async (_key: string) => children);
   const loaders = {
-    worksheetsByFolderId: { load: vi.fn(async () => worksheets) },
-    childFoldersByParentId: { load: vi.fn(async () => children) },
+    worksheetsByFolderId: { load: worksheetLoad },
+    childFoldersByParentId: { load: childrenLoad },
   } as unknown as Partial<DataLoaders>;
 
   it('returns nothing to a viewer who does not own the folder', async () => {
@@ -102,12 +107,16 @@ describe('Folder field resolvers (api-database-types-01)', () => {
     }
   });
 
-  it('shows the owner only their own rows, not rows another user filed under the folder', async () => {
+  it('asks the loaders for the folder owner only (compound key), not rows another user filed under the folder', async () => {
+    worksheetLoad.mockClear();
+    childrenLoad.mockClear();
     const { context } = makeContext(user('me'), loaders);
     const ws = await folderResolvers.Folder.worksheets(owned, undefined, context);
     expect(ws.map((w) => w.id)).toEqual(['mine']);
     const kids = await folderResolvers.Folder.children(owned, undefined, context);
     expect(kids.map((f) => f.id)).toEqual(['child-mine']);
+    expect(worksheetLoad).toHaveBeenCalledWith(`${OWN_FOLDER}:me`);
+    expect(childrenLoad).toHaveBeenCalledWith(`${OWN_FOLDER}:me`);
     // The parent belongs to someone else (a pre-existing cross-owner link).
     expect(await folderResolvers.Folder.parent(owned, undefined, context)).toBeNull();
   });
@@ -119,6 +128,59 @@ describe('Folder field resolvers (api-database-types-01)', () => {
     expect(await folderResolvers.Folder.parent(owned, undefined, context)).toEqual(
       folders[VICTIM_FOLDER],
     );
+  });
+});
+
+describe('Folder.worksheets paging (api-database-types-18)', () => {
+  const owned = folder(OWN_FOLDER, 'me');
+  const page = [{ id: 'w6', userId: 'me' }] as Worksheet[];
+  const load = vi.fn(async (_key: string) => [] as Worksheet[]);
+  const loaders = { worksheetsByFolderId: { load } } as unknown as Partial<DataLoaders>;
+
+  it('queries directly with take and skip for non-default arguments', async () => {
+    load.mockClear();
+    const { context, worksheetFindMany } = makeContext(user('me'), loaders, async () => page);
+    const result = await folderResolvers.Folder.worksheets(owned, { limit: 5, offset: 5 }, context);
+    expect(result).toBe(page);
+    expect(worksheetFindMany).toHaveBeenCalledWith({
+      where: { folderId: OWN_FOLDER, userId: 'me', deletedAt: null },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      take: 5,
+      skip: 5,
+    });
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('uses the loader for the default arguments', async () => {
+    load.mockClear();
+    const { context, worksheetFindMany } = makeContext(user('me'), loaders);
+    await folderResolvers.Folder.worksheets(owned, { limit: 50, offset: 0 }, context);
+    await folderResolvers.Folder.worksheets(owned, {}, context);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(load).toHaveBeenCalledWith(`${OWN_FOLDER}:me`);
+    expect(worksheetFindMany).not.toHaveBeenCalled();
+  });
+
+  it('clamps limit to 1..100 and offset to 0 or more', async () => {
+    const { context, worksheetFindMany } = makeContext(user('me'), loaders);
+    await folderResolvers.Folder.worksheets(owned, { limit: 5000, offset: -3 }, context);
+    await folderResolvers.Folder.worksheets(owned, { limit: 0, offset: 1 }, context);
+    expect(worksheetFindMany).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ take: 100, skip: 0 }),
+    );
+    expect(worksheetFindMany).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ take: 1, skip: 1 }),
+    );
+  });
+
+  it('still returns [] to a non-owner viewer without querying', async () => {
+    const { context, worksheetFindMany } = makeContext(user('stranger'), loaders);
+    expect(
+      await folderResolvers.Folder.worksheets(owned, { limit: 5, offset: 5 }, context),
+    ).toEqual([]);
+    expect(worksheetFindMany).not.toHaveBeenCalled();
   });
 });
 

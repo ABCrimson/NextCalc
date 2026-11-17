@@ -7,6 +7,8 @@
  * @see https://relay.dev/graphql/connections.htm
  */
 
+import { ValidationError } from './errors';
+
 // ---------------------------------------------------------------------------
 // Cursor encoding / decoding
 // ---------------------------------------------------------------------------
@@ -75,12 +77,28 @@ export interface PrismaCursorParams {
 }
 
 /**
+ * Resolve a client-supplied cursor to a record ID. An absent or empty cursor
+ * means the first page (`null`); a present cursor that does not decode to a
+ * non-empty ID is rejected, so a corrupted or forged cursor cannot silently
+ * restart the listing at page 1.
+ */
+function requireValidCursor(
+  cursor: string | null | undefined,
+  field: 'after' | 'before',
+): string | null {
+  if (!cursor) return null;
+  const id = decodeCursor(cursor);
+  if (!id) throw new ValidationError('Invalid cursor', field);
+  return id;
+}
+
+/**
  * Validate and normalise cursor pagination arguments, returning the Prisma
  * parameters needed for the query.
  *
  * Supports forward pagination (`first` / `after`) and backward pagination
  * (`last` / `before`). When both directions are supplied, forward takes
- * precedence.
+ * precedence. Throws `ValidationError` (BAD_USER_INPUT) for a malformed cursor.
  *
  * @param args    Raw GraphQL arguments.
  * @param maxSize Hard upper-limit for page size (default 100).
@@ -99,12 +117,8 @@ export function buildCursorParams(
   );
 
   const cursorId = isBackward
-    ? args.before
-      ? decodeCursor(args.before)
-      : null
-    : args.after
-      ? decodeCursor(args.after)
-      : null;
+    ? requireValidCursor(args.before, 'before')
+    : requireValidCursor(args.after, 'after');
 
   // Fetch one extra item to determine has{Next,Previous}Page.
   const take = isBackward ? -(requestedSize + 1) : requestedSize + 1;

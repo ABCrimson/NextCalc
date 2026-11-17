@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { message } from './messages';
+
+const functionLabel = () => message('symbolicPanel.functionLabel', { variable: 'x' });
 
 test.describe('Symbolic Mathematics Page', () => {
   test.beforeEach(async ({ page }) => {
@@ -7,40 +10,36 @@ test.describe('Symbolic Mathematics Page', () => {
   });
 
   test('page loads with heading visible', async ({ page }) => {
-    await expect(page.getByRole('heading', { name: /symbolic/i }).first()).toBeVisible({
-      timeout: 10000,
-    });
+    await expect(
+      page.getByRole('heading', { level: 1, name: message('symbolic.title') }),
+    ).toBeVisible();
   });
 
-  test('expression input field exists', async ({ page }) => {
-    const input = page.locator('input[type="text"], textarea').first();
-    await expect(input).toBeVisible({ timeout: 10000 });
-  });
-
-  test('can type an expression into the input', async ({ page }) => {
-    const input = page.locator('input[type="text"], textarea').first();
+  test('expression input accepts an expression', async ({ page }) => {
+    const input = page.getByRole('textbox', { name: functionLabel() });
+    await expect(input).toBeVisible();
     await input.fill('x^2 + 3*x');
-    await expect(input).toHaveValue(/x\^2/);
+    await expect(input).toHaveValue('x^2 + 3*x');
   });
 
-  test('differentiate or integrate buttons are present', async ({ page }) => {
-    const diffButton = page
-      .getByRole('button', { name: /differentiat/i })
-      .or(page.getByRole('button', { name: /derive/i }))
-      .or(page.locator('button:has-text("d/dx")'));
-    const intButton = page
-      .getByRole('button', { name: /integrat/i })
-      .or(page.locator('button:has-text("\\u222B")'));
+  test('differentiate and integrate tabs are present', async ({ page }) => {
+    await expect(page.getByRole('tab', { name: message('symbolic.differentiate') })).toBeVisible();
+    await expect(page.getByRole('tab', { name: message('symbolic.integrate') })).toBeVisible();
+  });
 
-    // At least one symbolic operation button should be visible
-    const hasDiff = await diffButton
-      .first()
-      .isVisible()
-      .catch(() => false);
-    const hasInt = await intButton
-      .first()
-      .isVisible()
-      .catch(() => false);
-    expect(hasDiff || hasInt).toBeTruthy();
+  test('differentiates sin(x) to cos(x)', async ({ page }) => {
+    await page.getByRole('textbox', { name: functionLabel() }).fill('sin(x)');
+    await page
+      .getByRole('button', {
+        name: message('symbolicPanel.derivativeAriaLabel', {
+          expression: 'sin(x)',
+          variable: 'x',
+        }),
+        exact: true,
+      })
+      .click();
+
+    const result = page.getByRole('region', { name: message('symbolicPanel.calculationResult') });
+    await expect(result.getByText('cos(x)', { exact: true })).toBeVisible();
   });
 });

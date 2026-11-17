@@ -108,10 +108,8 @@ export function Calculator() {
     <div className="max-w-3xl mx-auto space-y-6 p-6">
       <Display
         expression={state.current}
-        // Display reads the 'Error' result as its failure marker; the store keeps the
-        // failure in `status`, so the marker exists only at this boundary.
-        result={status === 'error' ? 'Error' : state.result}
-        isPending={status === 'evaluating'}
+        result={state.result}
+        status={status}
         mode={state.mode}
         angle={state.angleMode}
       />

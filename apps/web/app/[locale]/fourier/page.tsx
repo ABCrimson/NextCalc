@@ -81,7 +81,7 @@ export default function FourierAnalysisPage() {
   };
 
   return (
-    <main className="min-h-screen py-12 px-4 bg-linear-to-br/oklab from-background via-background/95 to-background">
+    <div className="min-h-screen py-12 px-4 bg-linear-to-br/oklab from-background via-background/95 to-background">
       <div className="container mx-auto max-w-7xl">
         <header className="mb-8">
           <div className="flex items-center gap-3 mb-2">
@@ -95,7 +95,7 @@ export default function FourierAnalysisPage() {
           <p className="text-lg text-foreground/80">{t('subtitle')}</p>
           <div className="flex gap-2 mt-4 flex-wrap">
             <Badge variant="outline" className="border-cyan-500/50 text-cyan-400 bg-cyan-500/10">
-              60fps Rendering
+              {t('fpsRendering')}
             </Badge>
             <Badge
               variant="outline"
@@ -119,7 +119,7 @@ export default function FourierAnalysisPage() {
               {/* Sample Size Slider */}
               <div className="space-y-2">
                 <Label htmlFor="sample-size" className="text-foreground/80">
-                  Sample Size: <span className="text-cyan-400 font-mono">{sampleSize}</span>
+                  {t('sampleSize')}: <span className="text-cyan-400 font-mono">{sampleSize}</span>
                 </Label>
                 <Slider
                   id="sample-size"
@@ -136,7 +136,8 @@ export default function FourierAnalysisPage() {
               {/* Sample Rate Slider */}
               <div className="space-y-2">
                 <Label htmlFor="sample-rate" className="text-foreground/80">
-                  Sample Rate: <span className="text-cyan-400 font-mono">{sampleRate} Hz</span>
+                  {t('sampleRate')}:{' '}
+                  <span className="text-cyan-400 font-mono">{sampleRate} Hz</span>
                 </Label>
                 <Slider
                   id="sample-rate"
@@ -148,7 +149,7 @@ export default function FourierAnalysisPage() {
                   className="w-full"
                 />
                 <p className="text-xs text-muted-foreground/70">
-                  Max frequency = {format.number(sampleRate / 2)} Hz (Nyquist)
+                  {t('nyquistMax', { freq: format.number(sampleRate / 2) })}
                 </p>
               </div>
 
@@ -160,7 +161,8 @@ export default function FourierAnalysisPage() {
 
                 <div className="space-y-2">
                   <Label htmlFor="freq1" className="text-foreground/80">
-                    Frequency 1: <span className="text-cyan-400 font-mono">{frequency1} Hz</span>
+                    {t('frequencyN', { n: 1 })}:{' '}
+                    <span className="text-cyan-400 font-mono">{frequency1} Hz</span>
                   </Label>
                   <Slider
                     id="freq1"
@@ -191,7 +193,8 @@ export default function FourierAnalysisPage() {
 
                 <div className="space-y-2">
                   <Label htmlFor="freq2" className="text-foreground/80">
-                    Frequency 2: <span className="text-cyan-400 font-mono">{frequency2} Hz</span>
+                    {t('frequencyN', { n: 2 })}:{' '}
+                    <span className="text-cyan-400 font-mono">{frequency2} Hz</span>
                   </Label>
                   <Slider
                     id="freq2"
@@ -320,8 +323,11 @@ export default function FourierAnalysisPage() {
                   {t('timeDomainSignal')}
                 </CardTitle>
                 <CardDescription className="text-muted-foreground">
-                  {signal.length} samples @ {sampleRate} Hz • Duration:{' '}
-                  {((signal.length / sampleRate) * 1000).toFixed(2)} ms
+                  {t('signalMeta', {
+                    count: signal.length,
+                    rate: sampleRate,
+                    ms: ((signal.length / sampleRate) * 1000).toFixed(2),
+                  })}
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -346,8 +352,10 @@ export default function FourierAnalysisPage() {
                     {t('frequencySpectrum')}
                   </CardTitle>
                   <CardDescription className="text-muted-foreground">
-                    {frequencyData.frequencies.length} frequency bins • Resolution:{' '}
-                    {analysis.spectrum.binWidth.toFixed(2)} Hz/bin
+                    {t('spectrumMeta', {
+                      bins: frequencyData.frequencies.length,
+                      width: analysis.spectrum.binWidth.toFixed(2),
+                    })}
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -425,6 +433,6 @@ export default function FourierAnalysisPage() {
           </div>
         </section>
       </div>
-    </main>
+    </div>
   );
 }

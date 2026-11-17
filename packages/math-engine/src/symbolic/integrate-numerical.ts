@@ -89,10 +89,13 @@ export class IntegrationError extends Error {
 class FunctionEvaluator {
   private evalCount = 0;
 
-  constructor(
-    private readonly expr: ExpressionNode,
-    private readonly variable: string,
-  ) {}
+  private readonly expr: ExpressionNode;
+  private readonly variable: string;
+
+  constructor(expr: ExpressionNode, variable: string) {
+    this.expr = expr;
+    this.variable = variable;
+  }
 
   /**
    * Evaluate function at point x
@@ -136,84 +139,102 @@ class FunctionEvaluator {
 // ============ Adaptive Simpson's Rule ============
 
 /**
- * Simpson's rule for interval [a, b]
+ * Diagnostics of an adaptive Simpson integration; one object may be shared by several
+ * calls (the nested levels of an iterated integral).
  */
-function simpsonRule(
-  f: FunctionEvaluator,
-  a: number,
-  b: number,
-): { value: number; fa: number; fc: number; fb: number } {
-  const c = (a + b) / 2;
-  const h = b - a;
-
-  const fa = f.evaluate(a);
-  const fc = f.evaluate(c);
-  const fb = f.evaluate(b);
-
-  const value = (h / 6) * (fa + 4 * fc + fb);
-
-  return { value, fa, fc, fb };
-}
-
-/**
- * Running diagnostics of one adaptive Simpson integration
- */
-interface SimpsonState {
+export interface QuadratureStats {
+  /** Number of integrand evaluations */
+  evaluations: number;
   /** Number of intervals split in two */
   subdivisions: number;
+  /** False once some interval was accepted at `maxDepth` without meeting its tolerance */
+  converged: boolean;
+}
+
+/** Value and error estimate of one adaptive Simpson integration. */
+export interface Quadrature {
+  value: number;
   /** Sum of the local error estimates of the accepted intervals */
   error: number;
-  /** Whether some interval was accepted at the depth cap without meeting its tolerance */
-  depthCapped: boolean;
 }
 
 /**
- * Adaptive Simpson's rule with recursive subdivision
+ * Adaptive Simpson's rule for a closure on [a, b] (b < a gives the negated integral).
  *
- * On each interval the two-halves Simpson value S2 is compared with the whole-interval
- * value S1. |S2 - S1| / 15 estimates the error of S2, and S2 + (S2 - S1) / 15 (the signed
- * Richardson correction, i.e. Boole's rule) is the accepted value.
+ * The interval is first cut into `panels` equal panels (the last one ends exactly at b),
+ * each refined independently with a tolerance proportional to its width. On each interval
+ * the two-halves Simpson value S2 is compared with the whole-interval value S1:
+ * |S2 - S1| / 15 estimates the error of S2, and S2 + (S2 - S1) / 15 (the signed Richardson
+ * correction, i.e. Boole's rule) is the accepted value. An interval accepted at `maxDepth`
+ * without meeting its tolerance clears `stats.converged`. Errors thrown by `f` propagate.
  */
-function adaptiveSimpson(
-  f: FunctionEvaluator,
+export function adaptiveSimpson(
+  f: (x: number) => number,
   a: number,
   b: number,
   tolerance: number,
-  whole: number,
-  fa: number,
-  fc: number,
-  fb: number,
+  panels: number,
   maxDepth: number,
-  depth: number,
-  state: SimpsonState,
-): number {
-  const c = (a + b) / 2;
-  const d = (a + c) / 2;
-  const e = (c + b) / 2;
-
-  const fd = f.evaluate(d);
-  const fe = f.evaluate(e);
-
-  const h = b - a;
-  const left = (h / 12) * (fa + 4 * fd + fc);
-  const right = (h / 12) * (fc + 4 * fe + fb);
-  const sum = left + right;
-
-  const delta = sum - whole;
-  const localError = Math.abs(delta) / 15;
-
-  if (localError <= tolerance || depth >= maxDepth) {
-    if (localError > tolerance) state.depthCapped = true;
-    state.error += localError;
-    return sum + delta / 15;
+  stats: QuadratureStats,
+): Quadrature {
+  if (a === b) return { value: 0, error: 0 };
+  if (b < a) {
+    const reversed = adaptiveSimpson(f, b, a, tolerance, panels, maxDepth, stats);
+    return { value: -reversed.value, error: reversed.error };
   }
 
-  state.subdivisions++;
+  const evalAt = (x: number): number => {
+    stats.evaluations++;
+    return f(x);
+  };
 
-  return (
-    adaptiveSimpson(f, a, c, tolerance / 2, left, fa, fd, fc, maxDepth, depth + 1, state) +
-    adaptiveSimpson(f, c, b, tolerance / 2, right, fc, fe, fb, maxDepth, depth + 1, state)
-  );
+  const quad = { value: 0, error: 0 };
+
+  const refine = (
+    lo: number,
+    hi: number,
+    tol: number,
+    whole: number,
+    flo: number,
+    fmid: number,
+    fhi: number,
+    depth: number,
+  ): number => {
+    const mid = (lo + hi) / 2;
+    const fd = evalAt((lo + mid) / 2);
+    const fe = evalAt((mid + hi) / 2);
+    const h = hi - lo;
+    const left = (h / 12) * (flo + 4 * fd + fmid);
+    const right = (h / 12) * (fmid + 4 * fe + fhi);
+    const delta = left + right - whole;
+    const localError = Math.abs(delta) / 15;
+
+    if (localError <= tol || depth >= maxDepth) {
+      if (localError > tol) stats.converged = false;
+      quad.error += localError;
+      return left + right + delta / 15;
+    }
+
+    stats.subdivisions++;
+    return (
+      refine(lo, mid, tol / 2, left, flo, fd, fmid, depth + 1) +
+      refine(mid, hi, tol / 2, right, fmid, fe, fhi, depth + 1)
+    );
+  };
+
+  const width = (b - a) / panels;
+  let flo = evalAt(a);
+  for (let p = 0; p < panels; p++) {
+    const lo = a + p * width;
+    const hi = p === panels - 1 ? b : a + (p + 1) * width;
+    const fmid = evalAt((lo + hi) / 2);
+    const fhi = evalAt(hi);
+    const whole = ((hi - lo) / 6) * (flo + 4 * fmid + fhi);
+    quad.value += refine(lo, hi, tolerance / panels, whole, flo, fmid, fhi, 0);
+    flo = fhi;
+  }
+
+  return quad;
 }
 
 /**
@@ -233,39 +254,32 @@ export function integrateAdaptiveSimpson(
   const warnings: string[] = [];
 
   try {
-    const initial = simpsonRule(f, a, b);
-    const state: SimpsonState = { subdivisions: 0, error: 0, depthCapped: false };
+    const stats: QuadratureStats = { evaluations: 0, subdivisions: 0, converged: true };
     // A binary subdivision tree of depth floor(log2(maxIterations)) has at most maxIterations leaves
     const maxDepth = Math.floor(Math.log2(maxIterations));
 
-    const value = adaptiveSimpson(
-      f,
+    const { value, error } = adaptiveSimpson(
+      (x) => f.evaluate(x),
       a,
       b,
       tolerance,
-      initial.value,
-      initial.fa,
-      initial.fc,
-      initial.fb,
+      1,
       maxDepth,
-      0,
-      state,
+      stats,
     );
 
-    const converged = !state.depthCapped;
-
-    if (!converged) {
+    if (!stats.converged) {
       warnings.push(
-        `Maximum subdivision depth reached (maxIterations ${maxIterations}) before every interval met its tolerance; error estimate ${state.error.toExponential(2)}`,
+        `Maximum subdivision depth reached (maxIterations ${maxIterations}) before every interval met its tolerance; error estimate ${error.toExponential(2)}`,
       );
     }
 
     return {
       value,
-      error: state.error,
+      error,
       evaluations: f.getEvaluationCount(),
-      subdivisions: state.subdivisions,
-      converged,
+      subdivisions: stats.subdivisions,
+      converged: stats.converged,
       warnings,
     };
   } catch (err) {

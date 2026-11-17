@@ -23,7 +23,7 @@ export default async function WorksheetPage({
   const { id: worksheetId } = await searchParams;
 
   return (
-    <main className="min-h-screen relative" aria-label={t('editorLabel')}>
+    <section className="min-h-screen relative" aria-label={t('editorLabel')}>
       {/* Enhanced multi-stop radial gradient background */}
       <div
         className="fixed inset-0 -z-10 pointer-events-none"
@@ -48,6 +48,6 @@ export default async function WorksheetPage({
       <div className="fixed inset-0 -z-10 noise pointer-events-none" aria-hidden="true" />
 
       <WorksheetClientWrapper {...(worksheetId ? { worksheetId } : {})} />
-    </main>
+    </section>
   );
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { auth } from '@/auth';
-import { prisma } from '@/lib/prisma';
+import { listWorksheets } from '@/lib/worksheets/list-worksheets';
 import { type WorksheetSummary, WorksheetsPageClient } from './worksheets-page-client';
 
 export const metadata: Metadata = {
@@ -22,37 +22,7 @@ export default async function WorksheetsPage() {
   let worksheets: WorksheetSummary[] = [];
 
   if (userId) {
-    const rows = await prisma.worksheet.findMany({
-      where: {
-        userId,
-        deletedAt: null,
-      },
-      select: {
-        id: true,
-        title: true,
-        description: true,
-        visibility: true,
-        views: true,
-        version: true,
-        content: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-      orderBy: { updatedAt: 'desc' },
-      take: 100,
-    });
-
-    worksheets = rows.map((w) => ({
-      id: w.id,
-      title: w.title,
-      description: w.description,
-      visibility: w.visibility,
-      views: w.views,
-      version: w.version,
-      cellCount: Array.isArray(w.content) ? w.content.length : 0,
-      createdAt: w.createdAt.toISOString(),
-      updatedAt: w.updatedAt.toISOString(),
-    }));
+    worksheets = await listWorksheets(userId);
   }
 
   return (

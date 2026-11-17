@@ -1,6 +1,6 @@
 'use client';
 
-import type { ExpressionNode } from '@nextcalc/math-engine/parser';
+import type { ExpressionNode, NodeType } from '@nextcalc/math-engine/parser';
 import {
   AlertCircle,
   BookOpen,
@@ -17,9 +17,15 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { useTranslations } from 'next-intl';
+import {
+  type MessageKeys,
+  type Messages,
+  type NestedKeyOf,
+  useMessages,
+  useTranslations,
+} from 'next-intl';
 import type { KeyboardEvent } from 'react';
-import { useCallback, useId, useState, useTransition } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, useTransition } from 'react';
 import { CheckWorkPanel } from '@/components/math/check-work-panel';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -64,13 +70,25 @@ type LimitApproachPoint = number | 'infinity' | '-infinity';
 /** Approach direction of a limit (mirrors the engine's LimitDirection). */
 type LimitDirectionOption = 'both' | 'left' | 'right';
 
+/** next-intl translator for the `solver` namespace. */
+type SolverTranslator = ReturnType<typeof useTranslations<'solver'>>;
+
+/** A message key under the `solver` namespace. */
+type SolverMessageKey = MessageKeys<Messages['solver'], NestedKeyOf<Messages['solver']>>;
+
 /**
- * Translator shape used by the localization mapper. Structural subset of
- * next-intl's `useTranslations()` return value (call signature + `has`).
+ * Whether `key` (built at runtime from an engine rule id or step category) names a
+ * message in the loaded `solver` catalogue; narrows the key for the typed translator.
  */
-interface SolverTranslator {
-  (key: string, values?: Readonly<Record<string, string | number>>): string;
-  has(key: string): boolean;
+function isSolverMessageKey(solverMessages: unknown, key: string): key is SolverMessageKey {
+  let node = solverMessages;
+  for (const segment of key.split('.')) {
+    if (typeof node !== 'object' || node === null || !Object.hasOwn(node, segment)) {
+      return false;
+    }
+    node = Reflect.get(node, segment);
+  }
+  return typeof node === 'string';
 }
 
 /** Category badge color mapping */
@@ -687,6 +705,7 @@ type ToLatex = (node: ExpressionNode) => string;
 function localizeStep(
   step: EngineSolutionStep,
   t: SolverTranslator,
+  solverMessages: unknown,
   toLatex: ToLatex,
 ): RenderedStep {
   const latex = step.latex ?? toLatex(step.to);
@@ -697,12 +716,18 @@ function localizeStep(
     latex,
   };
 
-  if (step.ruleId && t.has(`stepRules.${step.ruleId}.title`)) {
+  const titleKey = `stepRules.${step.ruleId}.title`;
+  const detailKey = `stepRules.${step.ruleId}.detail`;
+  if (
+    step.ruleId &&
+    isSolverMessageKey(solverMessages, titleKey) &&
+    isSolverMessageKey(solverMessages, detailKey)
+  ) {
     const params = step.params ?? {};
     return {
       ...base,
-      description: t(`stepRules.${step.ruleId}.title`, params),
-      explanation: t(`stepRules.${step.ruleId}.detail`, params),
+      description: t(titleKey, params),
+      explanation: t(detailKey, params),
     };
   }
 
@@ -716,6 +741,7 @@ function localizeStep(
 /** Step category badge — localized label with English fallback */
 function CategoryBadge({ category }: { category: string }) {
   const t = useTranslations('solver');
+  const solverMessages = useMessages().solver;
   const style = CATEGORY_STYLES[category] ?? DEFAULT_CATEGORY_STYLE;
   const labelKey = `stepCategories.${category.charAt(0).toLowerCase()}${category.slice(1)}`;
   return (
@@ -727,7 +753,7 @@ function CategoryBadge({ category }: { category: string }) {
         style.border,
       )}
     >
-      {t.has(labelKey) ? t(labelKey) : style.label}
+      {isSolverMessageKey(solverMessages, labelKey) ? t(labelKey) : style.label}
     </span>
   );
 }
@@ -1017,7 +1043,6 @@ function ResultsPanel({ solution, onCopyAnswer, copied }: ResultsPanelProps) {
                 expression={solution.finalLatex}
                 displayMode={true}
                 className="text-lg"
-                ariaLabel={`Final answer: ${solution.finalLatex}`}
               />
             </div>
           </div>
@@ -1085,7 +1110,7 @@ function ResultsPanel({ solution, onCopyAnswer, copied }: ResultsPanelProps) {
  * Accessibility:
  * - All controls are keyboard navigable (Tab, Enter, Space, Arrow keys on tabs)
  * - Step cards use aria-expanded / aria-controls pattern
- * - Math expressions have aria-label for screen readers (via MathRenderer)
+ * - Math expressions are read by screen readers from the MathML that KaTeX renders
  * - Errors announced via aria-live="assertive"
  * - Loading state announced via aria-busy
  * - WCAG 2.2 AAA color contrast on all text
@@ -1103,6 +1128,7 @@ function ResultsPanel({ solution, onCopyAnswer, copied }: ResultsPanelProps) {
  */
 export function SolverPanel() {
   const t = useTranslations('solver');
+  const solverMessages = useMessages().solver;
 
   // ---- State ----
   const [mode, setMode] = useState<ProblemMode>('equation');
@@ -1115,6 +1141,19 @@ export function SolverPanel() {
   const [isPending, startTransition] = useTransition();
   const [copied, setCopied] = useState(false);
 
+  // Identifies the newest solve; a solve whose id is no longer current (superseded by a
+  // later solve, a tab/example/reset change, or unmount) drops its outcome.
+  const latestSolveId = useRef(0);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      latestSolveId.current += 1;
+      if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+    },
+    [],
+  );
+
   const inputId = useId();
   const variableId = useId();
   const limitPointId = useId();
@@ -1126,6 +1165,7 @@ export function SolverPanel() {
 
   const handleModeChange = useCallback((newMode: string) => {
     const m = newMode as ProblemMode;
+    latestSolveId.current += 1;
     setMode(m);
     setSolution(null);
     setError(null);
@@ -1138,6 +1178,7 @@ export function SolverPanel() {
   }, []);
 
   const handleExampleSelect = useCallback((example: ModeExample) => {
+    latestSolveId.current += 1;
     setInput(example.input);
     if (example.point !== undefined) setLimitPoint(example.point);
     setSolution(null);
@@ -1145,6 +1186,7 @@ export function SolverPanel() {
   }, []);
 
   const handleReset = useCallback(() => {
+    latestSolveId.current += 1;
     setSolution(null);
     setError(null);
     setInput('');
@@ -1155,7 +1197,11 @@ export function SolverPanel() {
     try {
       await navigator.clipboard.writeText(solution.finalLatex);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (copyTimer.current !== null) clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => {
+        copyTimer.current = null;
+        setCopied(false);
+      }, 2000);
     } catch {
       // clipboard permission denied — silent fail
     }
@@ -1173,6 +1219,10 @@ export function SolverPanel() {
     if (!validated) return;
     const varName = validateVariable(variable);
 
+    latestSolveId.current += 1;
+    const solveId = latestSolveId.current;
+    const isCurrent = () => latestSolveId.current === solveId;
+
     startTransition(async () => {
       setError(null);
       setSolution(null);
@@ -1188,7 +1238,7 @@ export function SolverPanel() {
         if (mode === 'limit') {
           const point = parseLimitPoint(limitPoint);
           if (point === null) {
-            setError(t('limitTab.invalidPoint'));
+            if (isCurrent()) setError(t('limitTab.invalidPoint'));
             return;
           }
 
@@ -1198,11 +1248,15 @@ export function SolverPanel() {
           });
           const elapsed = performance.now() - startTime;
 
-          const renderedSteps = stepSolution.steps.map((s) => localizeStep(s, t, astToLatex));
+          const renderedSteps = stepSolution.steps.map((s) =>
+            localizeStep(s, t, solverMessages, astToLatex),
+          );
           // The final step's LaTeX is the full "lim … = value" statement —
           // limit values ('infinity'/'DNE') must not flow through the numeric
           // answer formatter.
           const finalLatex = renderedSteps.at(-1)?.latex ?? '';
+
+          if (!isCurrent()) return;
 
           setSolution({
             problem: validated,
@@ -1259,6 +1313,8 @@ export function SolverPanel() {
             },
           ];
 
+          if (!isCurrent()) return;
+
           setSolution({
             problem: validated,
             mode,
@@ -1287,7 +1343,7 @@ export function SolverPanel() {
         // Map SolutionStep[] → RenderedStep[] — ruleId-tagged steps localize,
         // untagged steps keep the engine's English text.
         const renderedSteps: RenderedStep[] = stepSolution.steps.map((s) =>
-          localizeStep(s, t, astToLatex),
+          localizeStep(s, t, solverMessages, astToLatex),
         );
 
         // Build final answer LaTeX
@@ -1322,18 +1378,15 @@ export function SolverPanel() {
             }
           } else {
             const answer = stepSolution.answer;
-            if (
-              answer !== null &&
-              typeof answer === 'object' &&
-              !Array.isArray(answer) &&
-              '_brand' in answer
-            ) {
+            if (isExpressionNode(answer)) {
               finalRaw = symbolic.astToString(answer);
             }
           }
         } catch {
           finalRaw = null;
         }
+
+        if (!isCurrent()) return;
 
         setSolution({
           problem: validated,
@@ -1345,10 +1398,10 @@ export function SolverPanel() {
         });
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'An unexpected error occurred.';
-        setError(sanitizeErrorMessage(msg));
+        if (isCurrent()) setError(sanitizeErrorMessage(msg));
       }
     });
-  }, [input, mode, variable, limitPoint, limitDirection, t]);
+  }, [input, mode, variable, limitPoint, limitDirection, t, solverMessages]);
 
   // Handle Enter key in input
   const handleKeyDown = useCallback(
@@ -1637,6 +1690,31 @@ function buildProblemInput(
 }
 
 /**
+ * Every ExpressionNode kind. `satisfies Record<NodeType, true>` keeps the table
+ * complete and exact against the engine's type without importing the engine
+ * eagerly (it loads on demand).
+ */
+const EXPRESSION_NODE_TYPES = {
+  ConstantNode: true,
+  SymbolNode: true,
+  OperatorNode: true,
+  UnaryOperatorNode: true,
+  FunctionNode: true,
+  RelationalNode: true,
+} as const satisfies Record<NodeType, true>;
+
+/** Runtime check that a solver answer is an AST node: an object whose `type` is a NodeType. */
+function isExpressionNode(value: unknown): value is ExpressionNode {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'type' in value &&
+    typeof value.type === 'string' &&
+    Object.hasOwn(EXPRESSION_NODE_TYPES, value.type)
+  );
+}
+
+/**
  * Converts the `answer` field from a StepSolution into a display LaTeX string.
  * The answer can be an ExpressionNode, a number, or an array of Solutions.
  */
@@ -1666,8 +1744,8 @@ function buildFinalLatex(answer: unknown, variable: VariableName, toLatex: ToLat
   }
 
   // ExpressionNode — convert through the engine's LaTeX converter
-  if (typeof answer === 'object' && '_brand' in answer) {
-    return toLatex(answer as ExpressionNode);
+  if (isExpressionNode(answer)) {
+    return toLatex(answer);
   }
 
   return String(answer);

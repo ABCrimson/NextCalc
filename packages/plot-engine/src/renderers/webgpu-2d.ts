@@ -19,20 +19,23 @@
  *   - Context loss recovery via device.lost promise chain
  *   - Render pass uses loadOp:'clear' + storeOp:'store'
  *
- * Supported 2D plot types: Cartesian, Polar, Parametric, Implicit, Relation
+ * Supported 2D plot types: Cartesian, Polar, Parametric, Relation
  * (implicit curves + shaded inequality regions), VectorField.
  * 3D types are rejected with a helpful error (handled by WebGL3DRenderer).
  *
  * @module renderers/webgpu-2d
  */
 
-import { splitSampleSegments } from '../sampling/adaptive';
+import {
+  adaptiveSampleParametric2D,
+  defaultSamplingConfig,
+  splitSampleSegments,
+} from '../sampling/adaptive';
 import type {
   Color,
   IRenderer,
   PerformanceMetrics,
   Plot2DCartesianConfig,
-  Plot2DImplicitConfig,
   Plot2DParametricConfig,
   Plot2DPolarConfig,
   Plot2DRelationConfig,
@@ -44,6 +47,7 @@ import type {
 } from '../types/index';
 import { parseColor } from '../utils/color';
 import { dashPolyline, dashScaleFor } from '../utils/dash';
+import { gridLines } from '../utils/grid-lines';
 import type { ScalarField, ScalarGrid } from '../utils/implicit-field';
 import {
   combineIntersectionGrids,
@@ -54,7 +58,8 @@ import { marchingSquares } from '../utils/marching-squares';
 import { multiply, ortho, scaling } from '../utils/matrix';
 import { CartesianSampleCache } from '../utils/sample-cache';
 import { pushArrowSegments } from './arrows';
-import { parametricSample, polarSample } from './curve-samples';
+import { polarSample } from './curve-samples';
+import { POLAR_GRID } from './polar-grid';
 import { polarViewport } from './polar-viewport';
 import type { WGSLShaderSource } from './wgsl-shaders';
 import {
@@ -63,6 +68,12 @@ import {
   gridShaderWGSL,
   regionFillShaderWGSL,
 } from './wgsl-shaders';
+
+/**
+ * Most lines per axis of the grid drawn behind parametric plots, which have no
+ * axis config: about ten, as a nice 1/2/5 step allows.
+ */
+const SIMPLE_GRID_LINES = 10;
 
 // ---------------------------------------------------------------------------
 // Uniform buffer layout constants (must match WGSL struct definitions)
@@ -234,7 +245,7 @@ export class WebGPU2DRenderer implements IRenderer {
   // function identity, x-domain, y-span and CSS pixel size (see utils/sample-cache.ts)
   private sampleCache: CartesianSampleCache = new CartesianSampleCache();
 
-  // Scalar-field cache for implicit/relation plots, keyed by field-closure
+  // Scalar-field cache for relation plots, keyed by field-closure
   // identity + viewport + resolution (see utils/implicit-field.ts)
   private fieldCache: ScalarFieldCache = new ScalarFieldCache();
 
@@ -859,9 +870,6 @@ export class WebGPU2DRenderer implements IRenderer {
         case '2d-parametric':
           this.renderParametric(renderPass, config);
           break;
-        case '2d-implicit':
-          this.renderImplicit(renderPass, config);
-          break;
         case '2d-relation':
           this.renderRelation(renderPass, config);
           break;
@@ -904,6 +912,7 @@ export class WebGPU2DRenderer implements IRenderer {
       pass,
       config.viewport,
       config.xAxis.grid.majorStep,
+      config.yAxis.grid.majorStep,
       config.xAxis.grid.color,
       config.xAxis.grid.opacity,
     );
@@ -956,41 +965,7 @@ export class WebGPU2DRenderer implements IRenderer {
           : '#10b981'
         : (defaultColors[i % defaultColors.length] ?? '#10b981');
 
-      this.drawParametricCurve(pass, func.x, func.y, config.tRange, colorStr);
-    }
-  }
-
-  private renderImplicit(pass: GPURenderPassEncoder, config: Plot2DImplicitConfig): void {
-    const { fn, viewport, resolution = { x: 200, y: 200 }, style } = config;
-
-    if (config.xAxis && config.yAxis) {
-      this.drawGrid(
-        pass,
-        viewport,
-        config.xAxis.grid.majorStep,
-        config.xAxis.grid.color,
-        config.xAxis.grid.opacity,
-      );
-      this.drawAxes(pass, viewport);
-    }
-
-    // Adaptive scalar-field sampling, cached per fn identity + viewport.
-    // Non-finite samples stay NaN (skipped by marching squares) instead of
-    // being zeroed into fake contours at singularities.
-    const field = this.fieldCache.get(fn, viewport, resolution);
-    const contours = marchingSquares(field, 0, field.dx, field.dy, viewport);
-
-    const colorStr = style?.line?.color
-      ? typeof style.line.color === 'string'
-        ? style.line.color
-        : '#f59e0b'
-      : '#f59e0b';
-
-    for (const contour of contours) {
-      if (contour.points.length >= 2) {
-        this.drawLineStrip(pass, contour.points, 'cartesian-line', colorStr);
-        this.metrics.pointCount += contour.points.length;
-      }
+      this.drawParametricCurve(pass, func.x, func.y, config.tRange, config.viewport, colorStr);
     }
   }
 
@@ -1007,6 +982,7 @@ export class WebGPU2DRenderer implements IRenderer {
         pass,
         viewport,
         config.xAxis.grid.majorStep,
+        config.yAxis.grid.majorStep,
         config.xAxis.grid.color,
         config.xAxis.grid.opacity,
       );
@@ -1378,6 +1354,7 @@ export class WebGPU2DRenderer implements IRenderer {
         pass,
         viewport,
         config.xAxis.grid.majorStep,
+        config.yAxis.grid.majorStep,
         config.xAxis.grid.color,
         config.xAxis.grid.opacity,
       );
@@ -1496,24 +1473,33 @@ export class WebGPU2DRenderer implements IRenderer {
   }
 
   /**
-   * Evaluates x(t), y(t) over tRange and draws the parametric curve. Samples
+   * Samples x(t), y(t) over tRange adaptively (1000 initial cells, refined
+   * where the curve turns on screen) and draws the parametric curve. Samples
    * where either coordinate throws or is non-finite become break markers, and
    * each contiguous run is drawn as its own strip so gaps are never bridged.
+   * The vertices are made relative to the viewport centre in f64 when they
+   * are packed (see pointsToFloat32).
    */
   private drawParametricCurve(
     pass: GPURenderPassEncoder,
     xFn: (t: number) => number,
     yFn: (t: number) => number,
     tRange: { min: number; max: number },
+    viewport: Viewport,
     colorStr: string,
   ): void {
-    const samples = 1000;
-    const dt = (tRange.max - tRange.min) / samples;
-    const points: Point2D[] = [];
-
-    for (let i = 0; i <= samples; i++) {
-      points.push(parametricSample(xFn, yFn, tRange.min + i * dt));
-    }
+    const { points } = adaptiveSampleParametric2D(
+      xFn,
+      yFn,
+      tRange.min,
+      tRange.max,
+      { ...defaultSamplingConfig, initialSamples: 1000 },
+      {
+        ...viewport,
+        width: this.canvas.clientWidth || this.canvas.width,
+        height: this.canvas.clientHeight || this.canvas.height,
+      },
+    );
 
     for (const segment of splitSampleSegments(points)) {
       this.metrics.pointCount += segment.length;
@@ -1522,27 +1508,41 @@ export class WebGPU2DRenderer implements IRenderer {
   }
 
   /**
-   * Draws a Cartesian grid using line-list topology.
+   * Vertex pairs of the vertical lines at {@link gridLines}(xMin, xMax, xStep)
+   * followed by the horizontal lines at gridLines(yMin, yMax, yStep). A step
+   * that is not finite, not positive or too fine for the viewport is replaced
+   * by a nice step, so the line count stays bounded by `maxLines` per axis;
+   * an undefined `maxLines` falls back to the gridLines default of 200.
+   */
+  private gridVertices(
+    viewport: Viewport,
+    xStep: number,
+    yStep: number,
+    maxLines?: number,
+  ): Point2D[] {
+    const lines: Point2D[] = [];
+    for (const x of gridLines(viewport.xMin, viewport.xMax, xStep, maxLines)) {
+      lines.push({ x, y: viewport.yMin }, { x, y: viewport.yMax });
+    }
+    for (const y of gridLines(viewport.yMin, viewport.yMax, yStep, maxLines)) {
+      lines.push({ x: viewport.xMin, y }, { x: viewport.xMax, y });
+    }
+    return lines;
+  }
+
+  /**
+   * Draws a Cartesian grid using line-list topology: vertical lines every
+   * `xStep` and horizontal lines every `yStep` (see {@link gridVertices}).
    */
   private drawGrid(
     pass: GPURenderPassEncoder,
     viewport: Viewport,
-    gridStep: number,
+    xStep: number,
+    yStep: number,
     gridColor: Color,
     gridOpacity: number,
   ): void {
-    const lines: Point2D[] = [];
-
-    const xStart = Math.ceil(viewport.xMin / gridStep) * gridStep;
-    for (let x = xStart; x <= viewport.xMax; x += gridStep) {
-      lines.push({ x, y: viewport.yMin }, { x, y: viewport.yMax });
-    }
-
-    const yStart = Math.ceil(viewport.yMin / gridStep) * gridStep;
-    for (let y = yStart; y <= viewport.yMax; y += gridStep) {
-      lines.push({ x: viewport.xMin, y }, { x: viewport.xMax, y });
-    }
-
+    const lines = this.gridVertices(viewport, xStep, yStep);
     if (lines.length === 0) return;
 
     const colorStr = typeof gridColor === 'string' ? gridColor : '#334155';
@@ -1556,25 +1556,12 @@ export class WebGPU2DRenderer implements IRenderer {
   }
 
   /**
-   * Draws a simple Cartesian grid (for parametric plots that lack axis config).
+   * Draws a simple Cartesian grid plus the axes (for parametric plots, which
+   * carry no axis config). The steps are left to {@link gridLines}, which
+   * picks a nice step with at most {@link SIMPLE_GRID_LINES} lines per axis.
    */
   private drawSimpleGrid(pass: GPURenderPassEncoder, viewport: Viewport): void {
-    const gridStep = Math.max(
-      (viewport.xMax - viewport.xMin) / 10,
-      (viewport.yMax - viewport.yMin) / 10,
-    );
-
-    const lines: Point2D[] = [];
-
-    const xStart = Math.ceil(viewport.xMin / gridStep) * gridStep;
-    for (let x = xStart; x <= viewport.xMax; x += gridStep) {
-      lines.push({ x, y: viewport.yMin }, { x, y: viewport.yMax });
-    }
-
-    const yStart = Math.ceil(viewport.yMin / gridStep) * gridStep;
-    for (let y = yStart; y <= viewport.yMax; y += gridStep) {
-      lines.push({ x: viewport.xMin, y }, { x: viewport.xMax, y });
-    }
+    const lines = this.gridVertices(viewport, Number.NaN, Number.NaN, SIMPLE_GRID_LINES);
 
     if (viewport.yMin <= 0 && viewport.yMax >= 0) {
       lines.push({ x: viewport.xMin, y: 0 }, { x: viewport.xMax, y: 0 });
@@ -1592,8 +1579,7 @@ export class WebGPU2DRenderer implements IRenderer {
    */
   private drawPolarGrid(pass: GPURenderPassEncoder, rMax: number): void {
     const lines: Point2D[] = [];
-    const numCircles = 5;
-    const numRadialLines = 12;
+    const { circles: numCircles, rays: numRadialLines } = POLAR_GRID;
     const circleSteps = 64;
 
     for (let i = 1; i <= numCircles; i++) {
@@ -1841,7 +1827,6 @@ export class WebGPU2DRenderer implements IRenderer {
         );
       case '2d-cartesian':
       case '2d-parametric':
-      case '2d-implicit':
       case '2d-relation':
       case '2d-vector-field':
         return config.viewport;
@@ -1924,9 +1909,13 @@ export class WebGPU2DRenderer implements IRenderer {
   // IRenderer.resize
   // ---------------------------------------------------------------------------
 
-  resize(width: number, height: number): void {
-    this.canvas.width = width;
-    this.canvas.height = height;
+  /**
+   * Sets the backing store to `Math.max(1, Math.round(css * dpr))` device
+   * pixels per axis. `canvas.style` is never written: the host owns the CSS box.
+   */
+  resize(cssWidth: number, cssHeight: number, dpr: number): void {
+    this.canvas.width = Math.max(1, Math.round(cssWidth * dpr));
+    this.canvas.height = Math.max(1, Math.round(cssHeight * dpr));
 
     // Re-configure the canvas context for the new size
     if (this.device && this.context) {
@@ -1939,6 +1928,29 @@ export class WebGPU2DRenderer implements IRenderer {
 
     this.updateProjectionMatrix();
     this.sceneUniformsDirty = true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // IRenderer.drawFrameInto
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Re-renders the last config and copies the canvas into `ctx` in the same
+   * synchronous task. The canvas's current texture is presented (and its
+   * drawing buffer replaced) only after the task ends, so `drawImage` here
+   * reads the frame just rendered; from a later task it would read a blank one.
+   *
+   * @throws Error when the device is lost or disposed, or before the first render()
+   */
+  drawFrameInto(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+    if (this.isLost) {
+      throw new Error(`${this.backend}: device lost, cannot capture a frame`);
+    }
+    if (!this.lastConfig) {
+      throw new Error(`${this.backend}: nothing rendered yet`);
+    }
+    this.render(this.lastConfig);
+    ctx.drawImage(this.canvas, 0, 0, width, height);
   }
 
   // ---------------------------------------------------------------------------

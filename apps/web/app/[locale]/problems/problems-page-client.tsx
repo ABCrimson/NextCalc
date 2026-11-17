@@ -2,11 +2,12 @@
 
 import { m, useReducedMotion } from 'motion/react';
 import { useTranslations } from 'next-intl';
-import { useActionState } from 'react';
-import type { ActionResult, ToggleFavoriteResult } from '@/app/actions/problems';
+import { useActionState, useMemo } from 'react';
+import type { ToggleFavoriteResult } from '@/app/actions/problems';
 import { toggleFavorite } from '@/app/actions/problems';
 import { ProblemBrowser } from '@/components/problems/problem-browser';
 import { useRouter } from '@/i18n/navigation';
+import type { ActionResult } from '@/lib/actions/types';
 import type { Problem } from '@/types/problems';
 
 // ---------------------------------------------------------------------------
@@ -19,8 +20,11 @@ export interface ProblemsPageStats {
   difficulties: number;
 }
 
+/** A listed problem: the browser's shape plus the slug its card links to. */
+export type ListedProblem = Problem & { slug: string };
+
 export interface ProblemsPageClientProps {
-  problems: Problem[];
+  problems: ListedProblem[];
   stats: ProblemsPageStats;
 }
 
@@ -28,20 +32,11 @@ export interface ProblemsPageClientProps {
 // Helper: build the three glass-pill badge descriptors from real stats
 // ---------------------------------------------------------------------------
 
-function buildStatBadges(stats: ProblemsPageStats) {
+function buildStatBadges(labels: { problems: string; topics: string; difficulties: string }) {
   return [
-    {
-      label: `${stats.problems} Problem${stats.problems === 1 ? '' : 's'}`,
-      color: 'oklch(0.65 0.22 264)',
-    },
-    {
-      label: `${stats.topics} Topic${stats.topics === 1 ? '' : 's'}`,
-      color: 'oklch(0.70 0.20 220)',
-    },
-    {
-      label: `${stats.difficulties} Difficulty Level${stats.difficulties === 1 ? '' : 's'}`,
-      color: 'oklch(0.72 0.18 200)',
-    },
+    { label: labels.problems, color: 'oklch(0.65 0.22 264)' },
+    { label: labels.topics, color: 'oklch(0.70 0.20 220)' },
+    { label: labels.difficulties, color: 'oklch(0.72 0.18 200)' },
   ] as const;
 }
 
@@ -97,7 +92,12 @@ export default function ProblemsPageClient({ problems, stats }: ProblemsPageClie
     ? {}
     : { x: [0, 40, -80, 0], y: [0, -40, 60, 0], scale: [1, 0.9, 1.1, 1] };
 
-  const quickStats = buildStatBadges(stats);
+  const quickStats = buildStatBadges({
+    problems: t('stats.problems', { count: stats.problems }),
+    topics: t('stats.topics', { count: stats.topics }),
+    difficulties: t('stats.difficulties', { count: stats.difficulties }),
+  });
+  const slugById = useMemo(() => new Map(problems.map((p) => [p.id, p.slug])), [problems]);
 
   return (
     <div className="relative min-h-screen">
@@ -232,7 +232,7 @@ export default function ProblemsPageClient({ problems, stats }: ProblemsPageClie
             </p>
 
             {/* Quick stats badges — populated from real DB data */}
-            <ul className="flex flex-wrap gap-2 list-none p-0 m-0" aria-label="Library statistics">
+            <ul className="flex flex-wrap gap-2 list-none p-0 m-0" aria-label={t('stats.label')}>
               {quickStats.map(({ label, color }) => (
                 <li
                   key={label}
@@ -274,7 +274,9 @@ export default function ProblemsPageClient({ problems, stats }: ProblemsPageClie
             <ProblemBrowser
               problems={problems}
               onProblemSelect={(problem) => {
-                router.push(`/problems/${problem.id}`);
+                // The detail route resolves database slugs; every listed problem has one
+                const slug = slugById.get(problem.id);
+                if (slug !== undefined) router.push(`/problems/${slug}`);
               }}
               onToggleFavorite={(problemId) => {
                 const fd = new FormData();

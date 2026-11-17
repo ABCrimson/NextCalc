@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { ExportSVGOptions, Point2D } from '../types/index';
-import { downloadAsSVG, exportToSVG } from './svg';
+import { downloadAsSVG, exportToSVG, type SVGSeries } from './svg';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -358,6 +358,123 @@ describe('exportToSVG', () => {
       );
       expect(getPaths(svg)).toHaveLength(2);
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Gaps, rounding and per-series style
+// ---------------------------------------------------------------------------
+
+describe('exportToSVG gaps and style', () => {
+  const gapSeries: Point2D[] = [
+    { x: 0, y: 0 },
+    { x: 1, y: 1 },
+    { x: Number.NaN, y: Number.NaN },
+    { x: 2, y: 2 },
+    { x: 3, y: 3 },
+  ];
+
+  it('starts a new subpath after a break marker and never writes NaN or Infinity', () => {
+    const svg = exportToSVG([gapSeries], defaultViewport, defaultOptions);
+    const path = getPaths(svg)[0]!;
+    expect(path.match(/M /g)).toHaveLength(2);
+    expect(path).not.toMatch(/NaN|Infinity/);
+    expect(parsePathCoords(path)).toHaveLength(4);
+  });
+
+  it('draws nothing for a lone finite point between gaps', () => {
+    const svg = exportToSVG(
+      [
+        [
+          { x: 0, y: 0 },
+          { x: 1, y: 1 },
+          { x: Number.POSITIVE_INFINITY, y: 0 },
+          { x: 2, y: 2 },
+          { x: Number.NaN, y: 0 },
+          { x: 3, y: 3 },
+          { x: 4, y: 4 },
+        ],
+      ],
+      defaultViewport,
+      defaultOptions,
+    );
+    expect(getPaths(svg)[0]!.match(/M /g)).toHaveLength(2);
+  });
+
+  it('emits no path for a series with no drawable segment', () => {
+    const svg = exportToSVG(
+      [
+        [
+          { x: Number.NaN, y: 0 },
+          { x: 1, y: 1 },
+          { x: Number.NaN, y: 0 },
+        ],
+      ],
+      defaultViewport,
+      defaultOptions,
+    );
+    expect(getPaths(svg)).toHaveLength(0);
+  });
+
+  it('rounds pixel coordinates to three decimals', () => {
+    const svg = exportToSVG(
+      [[{ x: 1 / 3, y: 2 / 3 }]],
+      { xMin: 0, xMax: 1, yMin: 0, yMax: 1 },
+      { width: 100, height: 100 },
+    );
+    expect(getPaths(svg)[0]).toBe('M 33.333 33.333');
+  });
+
+  it('keeps #2563eb, width 2 and no dash for one plain series', () => {
+    const svg = exportToSVG([gapSeries], defaultViewport, defaultOptions);
+    expect(svg).toContain('stroke="#2563eb" stroke-width="2"/>');
+    expect(svg).not.toContain('stroke-dasharray');
+  });
+
+  it('cycles default colours per series index', () => {
+    const line: Point2D[] = [
+      { x: 0, y: 0 },
+      { x: 1, y: 1 },
+    ];
+    const svg = exportToSVG([line, line], defaultViewport, defaultOptions);
+    const strokes = [...svg.matchAll(/stroke="([^"]+)"/g)].map((m) => m[1]);
+    expect(strokes).toHaveLength(2);
+    expect(strokes[0]).toBe('#2563eb');
+    expect(strokes[1]).not.toBe(strokes[0]);
+  });
+
+  it('applies and escapes per-series colour, width and dash', () => {
+    const styled: SVGSeries = {
+      points: [
+        { x: 0, y: 0 },
+        { x: 1, y: 1 },
+      ],
+      color: 'red" onload="x',
+      width: 3.5,
+      dash: [4, 2],
+    };
+    const svg = exportToSVG([styled], defaultViewport, defaultOptions);
+    expect(svg).toContain('stroke="red&quot; onload=&quot;x"');
+    expect(svg).toContain('stroke-width="3.5"');
+    expect(svg).toContain('stroke-dasharray="4 2"');
+    expect(svg).not.toContain('onload="x"');
+  });
+
+  it('renders an rgb object colour', () => {
+    const svg = exportToSVG(
+      [
+        {
+          points: [
+            { x: 0, y: 0 },
+            { x: 1, y: 1 },
+          ],
+          color: { r: 1, g: 2, b: 3 },
+        },
+      ],
+      defaultViewport,
+      defaultOptions,
+    );
+    expect(svg).toContain('stroke="rgb(1,2,3)"');
   });
 });
 

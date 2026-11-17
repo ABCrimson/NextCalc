@@ -7,6 +7,7 @@ import {
   createBattleOfSexes,
   createMatchingPennies,
   createPrisonersDilemma,
+  createSymmetricGame,
   EvolutionaryGameDynamics,
   type GameNode,
   MinimaxSolver,
@@ -769,5 +770,39 @@ describe('Mixed ESS (me-numeric-62)', () => {
       [-1, 1, 0],
     ];
     expect(new EvolutionaryGameDynamics(payoffs, ['R', 'P', 'S']).findESS()).toBeNull();
+  });
+});
+
+describe('createSymmetricGame', () => {
+  it('gives the column player the transposed payoff matrix', () => {
+    const game = createSymmetricGame([
+      [3, 0],
+      [5, 1],
+    ]);
+    const columnPayoffs = [0, 1].map((i) => [0, 1].map((j) => game.getPayoff([i, j], 1)));
+
+    expect(columnPayoffs).toEqual([
+      [3, 5],
+      [0, 1],
+    ]);
+  });
+
+  it('is a Prisoners Dilemma whose only pure Nash equilibrium is mutual defection', () => {
+    const game = createSymmetricGame([
+      [3, 0],
+      [5, 1],
+    ]);
+
+    expect(game.findPureNashEquilibria().map((eq) => eq.strategies)).toEqual([[1, 1]]);
+  });
+
+  it('reduces by iterated dominance to the single profile (Defect, Defect)', () => {
+    const result = createSymmetricGame([
+      [3, 0],
+      [5, 1],
+    ]).eliminateDominatedStrategies();
+
+    expect(result.reducedPayoffA).toEqual([[1]]);
+    expect(result.reducedPayoffB).toEqual([[1]]);
   });
 });

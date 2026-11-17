@@ -19,7 +19,7 @@
  *   - Cell mount/unmount: the editor wraps each cell in an m.div (layout, initial, exit)
  *     that AnimatePresence tracks
  *   - Result reveal: opacity + translateY spring
- *   - Respects prefers-reduced-motion via Framer Motion's built-in support
+ *   - Reduced motion follows the app-wide MotionConfig reducedMotion=user
  */
 
 import { evaluate as evaluateExpr } from '@nextcalc/math-engine';
@@ -49,6 +49,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   useTransition,
 } from 'react';
 import { Button } from '@/components/ui/button';
@@ -300,11 +301,7 @@ function MathCellContent({ cell, cellIndex, getVariablesUpTo }: MathCellContentP
                 {/* LaTeX */}
                 {cell.latex && cell.input.trim() && (
                   <div className="text-sm text-muted-foreground overflow-x-auto">
-                    <MathRenderer
-                      expression={expressionToLatex(cell.input)}
-                      displayMode={false}
-                      ariaLabel={`Expression: ${cell.input}`}
-                    />
+                    <MathRenderer expression={expressionToLatex(cell.input)} displayMode={false} />
                   </div>
                 )}
 
@@ -322,7 +319,7 @@ function MathCellContent({ cell, cellIndex, getVariablesUpTo }: MathCellContentP
                     {cell.variables.map((v) => (
                       <span
                         key={v.name}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/15 border border-blue-500/20 text-xs text-blue-300 font-mono"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/15 border border-blue-500/20 text-xs text-blue-800 dark:text-blue-300 font-mono"
                       >
                         <span className="font-medium">{v.name}</span>
                         <span className="text-muted-foreground">=</span>
@@ -639,14 +636,7 @@ function InlineMarkdown({ text }: { text: string }) {
         </em>,
       );
     } else if (best.type === 'math') {
-      segments.push(
-        <MathRenderer
-          key={key++}
-          expression={best.content}
-          displayMode={false}
-          ariaLabel={`Inline math: ${best.content}`}
-        />,
-      );
+      segments.push(<MathRenderer key={key++} expression={best.content} displayMode={false} />);
     }
 
     remaining = best.suffix;
@@ -658,6 +648,30 @@ function InlineMarkdown({ text }: { text: string }) {
 // ---------------------------------------------------------------------------
 // Plot Cell
 // ---------------------------------------------------------------------------
+
+/**
+ * Tick label at 12 significant digits: exact for the viewport-derived ticks, and it absorbs the
+ * float drift of the canvas renderer's running sum.
+ */
+const formatTick = (v: number): string => Number(v.toPrecision(12)).toString();
+
+/** Grid line colours that stay visible on the light and the dark surface. */
+const GRID_COLOR = { light: '#6b7280', dark: '#9ca3af' } as const;
+
+function subscribeToTheme(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  return () => observer.disconnect();
+}
+
+function useGridColor(): string {
+  const theme = useSyncExternalStore(
+    subscribeToTheme,
+    () => document.documentElement.getAttribute('data-theme'),
+    () => undefined,
+  );
+  return theme === 'dark' ? GRID_COLOR.dark : GRID_COLOR.light;
+}
 interface PlotCellContentProps {
   cell: PlotCell;
   cellIndex: number;
@@ -678,6 +692,8 @@ function PlotCellContent({ cell, cellIndex, getVariablesUpTo }: PlotCellContentP
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: bindingsKey is the serialised value of the bindings read here
   const bindings = useMemo(() => numericBindings(getVariablesUpTo(cell.id)), [bindingsKey]);
+
+  const gridColor = useGridColor();
 
   const plotConfig = useMemo(() => {
     const exprs = splitTopLevelExpressions(cell.expressions);
@@ -714,10 +730,10 @@ function PlotCellContent({ cell, cellIndex, getVariablesUpTo }: PlotCellContentP
         grid: {
           enabled: true,
           majorStep: (cell.xMax - cell.xMin) / 10,
-          color: '#e5e7eb',
+          color: gridColor,
           opacity: 0.4,
         },
-        ticks: { enabled: true, format: (v: number) => v.toFixed(1) },
+        ticks: { enabled: true, format: formatTick },
       },
       yAxis: {
         label: 'y',
@@ -727,13 +743,13 @@ function PlotCellContent({ cell, cellIndex, getVariablesUpTo }: PlotCellContentP
         grid: {
           enabled: true,
           majorStep: (cell.yMax - cell.yMin) / 10,
-          color: '#e5e7eb',
+          color: gridColor,
           opacity: 0.4,
         },
-        ticks: { enabled: true, format: (v: number) => v.toFixed(1) },
+        ticks: { enabled: true, format: formatTick },
       },
     };
-  }, [cell.expressions, cell.xMin, cell.xMax, cell.yMin, cell.yMax, bindings]);
+  }, [cell.expressions, cell.xMin, cell.xMax, cell.yMin, cell.yMax, bindings, gridColor]);
 
   const cellLabel = `Plot cell ${cellIndex + 1}`;
 

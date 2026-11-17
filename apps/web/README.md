@@ -89,11 +89,15 @@ pnpm test:watch             # Vitest in watch mode
 pnpm test:e2e               # Playwright end-to-end tests
 pnpm test:e2e:ui             # Playwright UI mode
 pnpm typecheck                # next typegen, then tsc --noEmit against tsconfig.json
-pnpm lint / lint:fix            # Biome
+# Lint and format run from the repo root: pnpm check, pnpm format
 pnpm db:seed                     # Seed the database (delegates to @nextcalc/database)
 ```
 
 See [DEVELOPMENT.md](../../DEVELOPMENT.md) at the repo root for the full monorepo command set, environment setup, and code conventions.
+
+## Supported Browsers
+
+Chrome 123+, Edge 123+, Firefox 129+ and Safari 17.5+, declared as the `browserslist` field in `package.json` (Next.js compiles for it instead of its default Chrome 111 / Safari 16.4 targets). The floor is set by the CSS the visual system requires: `@starting-style` (Chrome 117, Safari 17.5, Firefox 129) and `light-dark()` (Chrome 123, Safari 17.5, Firefox 120). The JavaScript it allows, such as `Map.groupBy` in the math engine's knowledge and problem modules, is used directly, without shims.
 
 ## Internationalization
 

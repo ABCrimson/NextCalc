@@ -617,3 +617,75 @@ describe('worksheet shares (api-database-types-34)', () => {
     expect(again.errors?.[0]?.extensions?.['code']).toBe('CONFLICT');
   });
 });
+
+// ---------------------------------------------------------------------------
+// api-database-types-19 / -10 — stable page order and clamped paging arguments
+// ---------------------------------------------------------------------------
+
+describe('worksheet listing order and paging bounds (api-database-types-19, -10)', () => {
+  /** Runs one query and returns the `findMany` arguments the resolver sent to Prisma. */
+  async function findManyArgs(
+    query: string,
+    viewer: User | null,
+    variables?: Record<string, unknown>,
+  ) {
+    const context = makeContext(viewer);
+    const response = await createApolloServer().executeOperation(
+      { query, ...(variables ? { variables } : {}) },
+      { contextValue: context },
+    );
+    if (response.body.kind !== 'single') throw new Error('expected a single result');
+    expect(response.body.singleResult.errors).toBeUndefined();
+    const calls = vi.mocked(context.prisma.worksheet.findMany).mock.calls;
+    // The mock's call args are typed as Prisma's generic findMany args; narrow to the fields asserted here.
+    return calls[0]?.[0] as { orderBy?: unknown; skip?: number; take?: number } | undefined;
+  }
+
+  const tiebreak = { id: 'desc' };
+  const mine = /* GraphQL */ `query Q { worksheets { nodes { id } } }`;
+  const gallery = /* GraphQL */ `query Q { publicWorksheets { nodes { id } } }`;
+  const mineConn = /* GraphQL */ `query Q { worksheetsConnection { totalCount } }`;
+  const galleryConn = /* GraphQL */ `query Q { publicWorksheetsConnection { totalCount } }`;
+
+  it('breaks updatedAt ties by id in the offset list and the cursor list', async () => {
+    const offsetArgs = await findManyArgs(mine, user(OWNER_ID));
+    expect(offsetArgs?.orderBy).toEqual([{ updatedAt: 'desc' }, tiebreak]);
+    const cursorArgs = await findManyArgs(mineConn, user(OWNER_ID));
+    expect(cursorArgs?.orderBy).toEqual([{ updatedAt: 'desc' }, tiebreak]);
+  });
+
+  it('breaks views and updatedAt ties by id in both gallery lists', async () => {
+    const expected = [{ views: 'desc' }, { updatedAt: 'desc' }, tiebreak];
+    expect((await findManyArgs(gallery, null))?.orderBy).toEqual(expected);
+    expect((await findManyArgs(galleryConn, null))?.orderBy).toEqual(expected);
+  });
+
+  it('clamps a negative offset to 0 and a non-positive limit to 1', async () => {
+    const q = /* GraphQL */ `query Q($limit: Int, $offset: Int) {
+      publicWorksheets(limit: $limit, offset: $offset) { nodes { id } }
+    }`;
+    const negative = await findManyArgs(q, null, { limit: -3, offset: -5 });
+    expect(negative?.skip).toBe(0);
+    expect(negative?.take).toBe(1);
+    const zero = await findManyArgs(q, null, { limit: 0, offset: 40 });
+    expect(zero?.take).toBe(1);
+    expect(zero?.skip).toBe(40);
+    const big = await findManyArgs(q, null, { limit: 1000, offset: 0 });
+    expect(big?.take).toBe(100);
+  });
+
+  it('clamps the owner list the same way', async () => {
+    const q = /* GraphQL */ `query Q($limit: Int, $offset: Int) {
+      worksheets(limit: $limit, offset: $offset) { nodes { id } }
+    }`;
+    const args = await findManyArgs(q, user(OWNER_ID), { limit: -1, offset: -9 });
+    expect(args?.skip).toBe(0);
+    expect(args?.take).toBe(1);
+  });
+
+  it('rejects a forged cursor on the cursor lists instead of restarting at page 1', async () => {
+    const q = /* GraphQL */ `query Q($after: String) { worksheetsConnection(after: $after) { totalCount } }`;
+    const result = await run(q, user(OWNER_ID), { after: 'not-a-cursor' });
+    expect(result.errors?.[0]?.extensions?.['code']).toBe('BAD_USER_INPUT');
+  });
+});

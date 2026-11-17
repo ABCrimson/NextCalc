@@ -14,7 +14,12 @@ const { prismaMock, authMock } = vi.hoisted(() => ({
   authMock: vi.fn(),
 }));
 
-vi.mock('@/lib/prisma', () => ({ prisma: prismaMock }));
+vi.mock('@nextcalc/database', () => ({ prisma: prismaMock }));
+vi.mock('@/lib/learning/user-progress', () => ({
+  // The real helper is a server-only module; this one forwards to the same upsert.
+  getOrCreateUserProgress: (userId: string) =>
+    prismaMock.userProgress.upsert({ where: { userId }, update: {}, create: { userId } }),
+}));
 vi.mock('@/auth', () => ({ auth: authMock }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 

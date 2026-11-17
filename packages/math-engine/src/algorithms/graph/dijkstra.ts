@@ -316,11 +316,15 @@ export function bellmanFord(
  * reported through `hasNegativeCycle` (some `distances[i][i] < 0`), and the
  * distances and paths through such a cycle are then not shortest paths.
  *
+ * The O(V³) loop runs on flat typed arrays (Float64Array distances, Int32Array
+ * next hops); the result is copied out into the nested arrays below.
+ *
  * Time Complexity: O(V³)
  * Space Complexity: O(V²)
  *
- * @param graph - Adjacency list or adjacency matrix
- * @param numVertices - Number of vertices
+ * @param graph - Adjacency list
+ * @param numVertices - Number of vertices; vertices are 0..numVertices-1 and
+ *   edges with an endpoint outside that range are ignored
  * @returns Distance matrix, next vertex matrix for path reconstruction, and
  *   whether the graph contains a negative cycle
  *
@@ -337,53 +341,60 @@ export function floydWarshall(
   readonly next: ReadonlyArray<ReadonlyArray<number | null>>;
   readonly hasNegativeCycle: boolean;
 } {
-  // Initialize distance matrix
-  const dist: number[][] = Array.from({ length: numVertices }, (_, i) =>
-    Array.from({ length: numVertices }, (_, j) => (i === j ? 0 : Infinity)),
-  );
+  const n = numVertices;
+  const inRange = (v: number): boolean => Number.isInteger(v) && v >= 0 && v < n;
 
-  // Initialize next matrix for path reconstruction
-  const next: (number | null)[][] = Array.from({ length: numVertices }, () =>
-    Array(numVertices).fill(null),
-  );
+  // Row-major V×V matrices: dist[i * n + j]; next holds -1 where there is no path
+  const dist = new Float64Array(n * n).fill(Infinity);
+  const next = new Int32Array(n * n).fill(-1);
+  for (let i = 0; i < n; i++) dist[i * n + i] = 0;
 
-  // Fill in edge weights
-  for (const [from, edges] of graph.entries()) {
-    const distRow = dist[from];
-    const nextRow = next[from];
-    if (distRow && nextRow) {
-      for (const edge of edges) {
-        if (edge.weight < (distRow[edge.to] ?? Infinity)) {
-          distRow[edge.to] = edge.weight;
-          nextRow[edge.to] = edge.to;
-        }
+  // Fill in edge weights (edges with an endpoint outside 0..numVertices-1 are ignored)
+  for (const [from, edges] of graph) {
+    if (!inRange(from)) continue;
+    const row = from * n;
+    for (const edge of edges) {
+      if (inRange(edge.to) && edge.weight < (dist[row + edge.to] ?? Infinity)) {
+        dist[row + edge.to] = edge.weight;
+        next[row + edge.to] = edge.to;
       }
     }
   }
 
   // Floyd-Warshall main loop
-  for (let k = 0; k < numVertices; k++) {
-    for (let i = 0; i < numVertices; i++) {
-      for (let j = 0; j < numVertices; j++) {
-        const distIk = dist[i]?.[k] ?? Infinity;
-        const distKj = dist[k]?.[j] ?? Infinity;
-        const distIj = dist[i]?.[j] ?? Infinity;
-
-        if (distIk + distKj < distIj) {
-          const distRow = dist[i];
-          const nextRow = next[i];
-          if (distRow && nextRow) {
-            distRow[j] = distIk + distKj;
-            nextRow[j] = next[i]?.[k] ?? null;
-          }
+  for (let k = 0; k < n; k++) {
+    const rowK = k * n;
+    for (let i = 0; i < n; i++) {
+      const rowI = i * n;
+      const distIk = dist[rowI + k] ?? Infinity;
+      if (distIk === Infinity) continue;
+      const nextIk = next[rowI + k] ?? -1;
+      for (let j = 0; j < n; j++) {
+        const through = distIk + (dist[rowK + j] ?? Infinity);
+        if (through < (dist[rowI + j] ?? Infinity)) {
+          dist[rowI + j] = through;
+          next[rowI + j] = nextIk;
         }
       }
     }
   }
 
-  const hasNegativeCycle = dist.some((row, i) => (row[i] ?? 0) < 0);
+  let hasNegativeCycle = false;
+  for (let i = 0; i < n; i++) {
+    if ((dist[i * n + i] ?? 0) < 0) {
+      hasNegativeCycle = true;
+      break;
+    }
+  }
 
-  return { distances: dist, next, hasNegativeCycle };
+  const distances = Array.from({ length: n }, (_, i) =>
+    Array.from(dist.subarray(i * n, i * n + n)),
+  );
+  const nextMatrix = Array.from({ length: n }, (_, i) =>
+    Array.from(next.subarray(i * n, i * n + n), (v) => (v < 0 ? null : v)),
+  );
+
+  return { distances, next: nextMatrix, hasNegativeCycle };
 }
 
 /**

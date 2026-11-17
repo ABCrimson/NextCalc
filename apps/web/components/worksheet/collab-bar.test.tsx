@@ -31,3 +31,16 @@ describe('CollabBar auto-join', () => {
     expect(joinSession).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('CollabBar live indicator', () => {
+  it('disables the CSS ping pulse under prefers-reduced-motion', () => {
+    window.history.replaceState(null, '', '/');
+    useCollabStore.setState({
+      session: { sessionId: 'abc', status: 'live', peers: {} } as never,
+    });
+    const { container } = render(<CollabBar />);
+    const ping = container.querySelector('.animate-ping');
+    expect(ping).not.toBeNull();
+    expect(ping?.className).toContain('motion-reduce:animate-none');
+  });
+});

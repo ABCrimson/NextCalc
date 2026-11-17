@@ -40,26 +40,20 @@ export default function NotFound() {
         <div className="text-center space-y-8">
           {/* Large 404 */}
           <div className="space-y-4">
-            <h1 className="text-9xl font-bold bg-linear-to-r/oklab from-primary via-calculator-operator to-calculator-equals bg-clip-text text-transparent">
-              {t('error.notFound.code' as Parameters<typeof t>[0])}
-            </h1>
+            <h1 className="text-9xl font-bold heading-gradient">{t('error.notFound.code')}</h1>
             <div className="h-1 w-32 mx-auto bg-linear-to-r/oklab from-primary via-calculator-operator to-calculator-equals rounded-full" />
           </div>
 
           {/* Error Message */}
           <div className="space-y-2">
-            <h2 className="text-3xl font-bold text-foreground">
-              {t('error.notFound.title' as Parameters<typeof t>[0])}
-            </h2>
-            <p className="text-muted-foreground text-lg">
-              {t('error.notFound.description' as Parameters<typeof t>[0])}
-            </p>
+            <h2 className="text-3xl font-bold text-foreground">{t('error.notFound.title')}</h2>
+            <p className="text-muted-foreground text-lg">{t('error.notFound.description')}</p>
           </div>
 
           {/* Suggested Actions */}
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground/70 font-medium">
-              {t('error.notFound.helpfulLinks' as Parameters<typeof t>[0])}
+              {t('error.notFound.helpfulLinks')}
             </p>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -71,7 +65,7 @@ export default function NotFound() {
               >
                 <Link href="/">
                   <Home className="size-5 mr-2" />
-                  <span>{t('error.notFound.home' as Parameters<typeof t>[0])}</span>
+                  <span>{t('error.notFound.home')}</span>
                 </Link>
               </Button>
 
@@ -83,7 +77,7 @@ export default function NotFound() {
               >
                 <Link href="/plot">
                   <TrendingUp className="size-5 mr-2" />
-                  <span>{t('error.notFound.plotFunctions' as Parameters<typeof t>[0])}</span>
+                  <span>{t('error.notFound.plotFunctions')}</span>
                 </Link>
               </Button>
 
@@ -95,7 +89,7 @@ export default function NotFound() {
               >
                 <Link href="/symbolic">
                   <Variable className="size-5 mr-2" />
-                  <span>{t('error.notFound.symbolicMath' as Parameters<typeof t>[0])}</span>
+                  <span>{t('error.notFound.symbolicMath')}</span>
                 </Link>
               </Button>
             </div>
@@ -108,7 +102,7 @@ export default function NotFound() {
               className="bg-linear-to-r/oklab from-primary via-calculator-operator to-calculator-equals hover:opacity-90 transition-opacity"
               size="lg"
             >
-              {t('error.notFound.goBack' as Parameters<typeof t>[0])}
+              {t('error.notFound.goBack')}
             </Button>
           </div>
         </div>

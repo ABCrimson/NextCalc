@@ -7,16 +7,17 @@
 import type { GraphQLContext } from '../../lib/context';
 import { requireAuth } from '../../lib/context';
 import { ForbiddenError } from '../../lib/errors';
+import { updateUserProfileSchema, validate } from '../../lib/validation';
 
 export const profileResolvers = {
   Mutation: {
     updateProfile: async (
       _parent: unknown,
-      args: { input: { name?: string; bio?: string } },
+      args: { input: { name?: string; bio?: string | null } },
       context: GraphQLContext,
     ) => {
       const user = requireAuth(context);
-      const { name, bio } = args.input;
+      const { name, bio } = validate(updateUserProfileSchema, args.input);
       const updated = await context.prisma.user.update({
         where: { id: user.id },
         data: {

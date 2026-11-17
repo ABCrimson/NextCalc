@@ -479,6 +479,71 @@ export function isEquivalent(f1: Formula, f2: Formula): boolean {
   return isTautology(iff(f1, f2));
 }
 
+/**
+ * Check two formulas for structural equality: same shape, operators, quantifiers, bound
+ * variables and predicate symbols, with predicate arguments compared term by term
+ * (so `P(a)` and `P(b)` differ). This is syntactic identity, not logical equivalence
+ * (see {@link isEquivalent}) and not equality up to renaming of bound variables.
+ */
+export function formulasEqual(f1: Formula, f2: Formula): boolean {
+  switch (f1.type) {
+    case 'atomic':
+      return (
+        f2.type === 'atomic' &&
+        f1.symbol === f2.symbol &&
+        f1.args.length === f2.args.length &&
+        f1.args.every((arg, i) => {
+          const arg2 = f2.args[i];
+          return arg2 !== undefined && termsEqual(arg, arg2);
+        })
+      );
+
+    case 'not':
+      return f2.type === 'not' && formulasEqual(f1.operand, f2.operand);
+
+    case 'binary':
+      return (
+        f2.type === 'binary' &&
+        f1.operator === f2.operator &&
+        formulasEqual(f1.left, f2.left) &&
+        formulasEqual(f1.right, f2.right)
+      );
+
+    case 'quantified':
+      return (
+        f2.type === 'quantified' &&
+        f1.quantifier === f2.quantifier &&
+        f1.variable === f2.variable &&
+        formulasEqual(f1.scope, f2.scope)
+      );
+  }
+}
+
+/**
+ * Check two terms for structural equality: variables by name, constants by value,
+ * function terms by symbol and arguments.
+ */
+function termsEqual(t1: Term, t2: Term): boolean {
+  switch (t1.type) {
+    case 'variable':
+      return t2.type === 'variable' && t1.name === t2.name;
+
+    case 'constant':
+      return t2.type === 'constant' && t1.value === t2.value;
+
+    case 'function':
+      return (
+        t2.type === 'function' &&
+        t1.symbol === t2.symbol &&
+        t1.args.length === t2.args.length &&
+        t1.args.every((arg, i) => {
+          const arg2 = t2.args[i];
+          return arg2 !== undefined && termsEqual(arg, arg2);
+        })
+      );
+  }
+}
+
 /** Notation used to print a formula: plain text (Unicode or ASCII) or LaTeX math. */
 interface PrintStyle {
   not: string;

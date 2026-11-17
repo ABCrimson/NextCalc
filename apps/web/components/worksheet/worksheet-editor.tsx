@@ -48,10 +48,10 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { ActionResult } from '@/app/actions/problems';
 import { type SetWorksheetVisibilityResult, setWorksheetVisibility } from '@/app/actions/worksheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import type { ActionResult } from '@/lib/actions/types';
 import {
   type CellKind,
   useWorksheetActions,
@@ -296,10 +296,11 @@ function Toolbar({ titleInputId }: ToolbarProps) {
 }
 
 // ---------------------------------------------------------------------------
-// Add-cell button strip — appears between/after cells
+// Add-cell button strip — appears above the first cell and after each cell
 // ---------------------------------------------------------------------------
 interface AddCellStripProps {
-  afterId?: string;
+  /** The cell the new one follows; `null` inserts at the beginning. */
+  afterId: string | null;
   label: string;
 }
 
@@ -530,7 +531,7 @@ export function WorksheetEditor() {
         ) : (
           <>
             {/* Top add-cell strip */}
-            <AddCellStrip label="Add cell at the beginning" />
+            <AddCellStrip afterId={null} label="Add cell at the beginning" />
 
             <AnimatePresence initial={false}>
               {cells.map((cell, index) => (

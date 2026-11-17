@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import { m, useReducedMotion } from 'motion/react';
 import dynamic from 'next/dynamic';
-import { useFormatter } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RenderMode } from '@/components/plots/PDE3DRenderer';
 import { Badge } from '@/components/ui/badge';
@@ -63,16 +63,21 @@ const PDE3DRenderer = dynamic(
     })),
   {
     ssr: false,
-    loading: () => (
-      <div className="flex items-center justify-center size-full min-h-[400px]">
-        <div className="text-center space-y-4">
-          <div className="size-14 border-4 border-violet-500/30 border-t-violet-500 rounded-full animate-spin mx-auto" />
-          <p className="text-sm text-muted-foreground">Loading 3D renderer...</p>
-        </div>
-      </div>
-    ),
+    loading: () => <RendererLoading />,
   },
 );
+
+function RendererLoading() {
+  const t = useTranslations('pde');
+  return (
+    <div className="flex items-center justify-center size-full min-h-[400px]">
+      <div className="text-center space-y-4">
+        <div className="size-14 border-4 border-violet-500/30 border-t-violet-500 rounded-full animate-spin mx-auto" />
+        <p className="text-sm text-muted-foreground">{t('3d.loadingRenderer')}</p>
+      </div>
+    </div>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Types
@@ -124,6 +129,7 @@ function FloatingOrb({
 
 export function PDE3DClient() {
   const format = useFormatter();
+  const t = useTranslations('pde');
   // -- Equation settings --
   const [equationType, setEquationType] = useState<EquationType>('heat');
   const [gridSize, setGridSize] = useState(64);
@@ -247,7 +253,7 @@ export function PDE3DClient() {
   // Render
   // -------------------------------------------------------------------
   return (
-    <main className="relative min-h-screen overflow-hidden bg-background">
+    <div className="relative min-h-screen overflow-hidden bg-background">
       {/* ---- Animated background ---- */}
       <div className="pointer-events-none fixed inset-0" aria-hidden="true">
         <FloatingOrb
@@ -293,21 +299,19 @@ export function PDE3DClient() {
             </div>
             <div>
               <h1 className="text-3xl sm:text-4xl font-bold bg-linear-to-r/oklab from-violet-400 via-blue-400 to-cyan-400 bg-clip-text text-transparent">
-                PDE Solver 3D
+                {t('3d.title')}
               </h1>
-              <p className="text-sm text-muted-foreground mt-0.5">
-                Three-dimensional PDE solver with isosurface, slice, and point cloud visualization
-              </p>
+              <p className="text-sm text-muted-foreground mt-0.5">{t('3d.description')}</p>
             </div>
           </div>
 
           <div className="flex flex-wrap gap-2 mt-3">
             <Badge variant="outline" className="gap-1 backdrop-blur-sm bg-muted/50 border-border">
               <Box className="size-3 text-violet-400" aria-hidden="true" />
-              {gridSize}^3 Grid
+              {t('3d.gridCubed', { size: gridSize })}
             </Badge>
             <Badge variant="outline" className="backdrop-blur-sm bg-muted/50 border-border">
-              Step {stepCount}
+              {t('3d.stepBadge', { count: stepCount })}
             </Badge>
             {msPerStep > 0 && (
               <Badge
@@ -315,7 +319,7 @@ export function PDE3DClient() {
                 className="gap-1 backdrop-blur-sm bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
               >
                 <Timer className="size-3" aria-hidden="true" />
-                {msPerStep.toFixed(1)} ms/step
+                {t('3d.msPerStep', { ms: msPerStep.toFixed(1) })}
               </Badge>
             )}
           </div>
@@ -330,7 +334,7 @@ export function PDE3DClient() {
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm flex items-center gap-2">
                   <Sparkles className="size-4 text-violet-400" aria-hidden="true" />
-                  Equation
+                  {t('3d.equation')}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -341,11 +345,11 @@ export function PDE3DClient() {
                   <TabsList className="grid w-full grid-cols-2 bg-muted/50">
                     <TabsTrigger value="heat" className="gap-1.5">
                       <Flame className="size-3.5" aria-hidden="true" />
-                      Heat
+                      {t('heat')}
                     </TabsTrigger>
                     <TabsTrigger value="wave" className="gap-1.5">
                       <Radio className="size-3.5" aria-hidden="true" />
-                      Wave
+                      {t('wave')}
                     </TabsTrigger>
                   </TabsList>
                 </Tabs>
@@ -360,13 +364,13 @@ export function PDE3DClient() {
             {/* Grid & parameter controls */}
             <Card className="backdrop-blur-xl bg-card/40 border-border/50">
               <CardHeader className="pb-3">
-                <CardTitle className="text-sm">Parameters</CardTitle>
+                <CardTitle className="text-sm">{t('3d.parameters')}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-5">
                 {/* Grid size */}
                 <div className="space-y-2">
                   <Label className="text-xs">
-                    Grid Size: {gridSize} ({gridSize}^3 = {format.number(gridSize ** 3)} cells)
+                    {t('3d.gridSizeLabel', { size: gridSize, cells: format.number(gridSize ** 3) })}
                   </Label>
                   <Slider
                     min={32}
@@ -383,7 +387,9 @@ export function PDE3DClient() {
                 {/* Alpha or c */}
                 {equationType === 'heat' ? (
                   <div className="space-y-2">
-                    <Label className="text-xs">Diffusivity (alpha): {alpha.toFixed(2)}</Label>
+                    <Label className="text-xs">
+                      {t('3d.diffusivityLabel', { value: alpha.toFixed(2) })}
+                    </Label>
                     <Slider
                       min={0.01}
                       max={0.5}
@@ -397,7 +403,9 @@ export function PDE3DClient() {
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    <Label className="text-xs">Wave Speed (c): {waveC.toFixed(2)}</Label>
+                    <Label className="text-xs">
+                      {t('3d.waveSpeedLabel', { value: waveC.toFixed(2) })}
+                    </Label>
                     <Slider
                       min={0.1}
                       max={2.0}
@@ -413,12 +421,12 @@ export function PDE3DClient() {
 
                 {/* dt display */}
                 <p className="text-xs text-muted-foreground">
-                  dt = {dt.toFixed(4)} (auto-computed for stability)
+                  {t('3d.dtAuto', { dt: dt.toFixed(4) })}
                 </p>
 
                 {/* Initial condition */}
                 <div className="space-y-2">
-                  <Label className="text-xs">Initial Condition</Label>
+                  <Label className="text-xs">{t('initialCondition')}</Label>
                   <Select
                     value={initialCondition}
                     onValueChange={(v) => setInitialCondition(v as InitialCondition3D)}
@@ -427,9 +435,9 @@ export function PDE3DClient() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="gaussian">Gaussian Blob</SelectItem>
-                      <SelectItem value="randomHotspots">Random Hotspots</SelectItem>
-                      <SelectItem value="planeWave">Plane Wave</SelectItem>
+                      <SelectItem value="gaussian">{t('3d.ic.gaussian')}</SelectItem>
+                      <SelectItem value="randomHotspots">{t('3d.ic.randomHotspots')}</SelectItem>
+                      <SelectItem value="planeWave">{t('3d.ic.planeWave')}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -439,7 +447,7 @@ export function PDE3DClient() {
             {/* Render mode controls */}
             <Card className="backdrop-blur-xl bg-card/40 border-border/50">
               <CardHeader className="pb-3">
-                <CardTitle className="text-sm">Visualization</CardTitle>
+                <CardTitle className="text-sm">{t('3d.visualization')}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-5">
                 {/* Render mode */}
@@ -447,15 +455,15 @@ export function PDE3DClient() {
                   <TabsList className="grid w-full grid-cols-3 bg-muted/50">
                     <TabsTrigger value="isosurface" className="text-xs gap-1">
                       <Box className="size-3" aria-hidden="true" />
-                      Iso
+                      {t('3d.modeIso')}
                     </TabsTrigger>
                     <TabsTrigger value="slices" className="text-xs gap-1">
                       <Layers className="size-3" aria-hidden="true" />
-                      Slices
+                      {t('3d.modeSlices')}
                     </TabsTrigger>
                     <TabsTrigger value="pointcloud" className="text-xs gap-1">
                       <Sparkles className="size-3" aria-hidden="true" />
-                      Points
+                      {t('3d.modePoints')}
                     </TabsTrigger>
                   </TabsList>
                 </Tabs>
@@ -463,7 +471,9 @@ export function PDE3DClient() {
                 {/* Isovalue slider (isosurface mode) */}
                 {renderMode === 'isosurface' && (
                   <div className="space-y-2">
-                    <Label className="text-xs">Isovalue: {isovalue.toFixed(2)}</Label>
+                    <Label className="text-xs">
+                      {t('3d.isovalueLabel', { value: isovalue.toFixed(2) })}
+                    </Label>
                     <Slider
                       min={0.01}
                       max={1.0}
@@ -481,7 +491,9 @@ export function PDE3DClient() {
                 {renderMode === 'slices' && (
                   <div className="space-y-3">
                     <div className="space-y-1">
-                      <Label className="text-xs">X Slice: {slicePositions[0].toFixed(2)}</Label>
+                      <Label className="text-xs">
+                        {t('3d.sliceLabel', { axis: 'X', value: slicePositions[0].toFixed(2) })}
+                      </Label>
                       <Slider
                         min={0}
                         max={1}
@@ -494,7 +506,9 @@ export function PDE3DClient() {
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">Y Slice: {slicePositions[1].toFixed(2)}</Label>
+                      <Label className="text-xs">
+                        {t('3d.sliceLabel', { axis: 'Y', value: slicePositions[1].toFixed(2) })}
+                      </Label>
                       <Slider
                         min={0}
                         max={1}
@@ -507,7 +521,9 @@ export function PDE3DClient() {
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs">Z Slice: {slicePositions[2].toFixed(2)}</Label>
+                      <Label className="text-xs">
+                        {t('3d.sliceLabel', { axis: 'Z', value: slicePositions[2].toFixed(2) })}
+                      </Label>
                       <Slider
                         min={0}
                         max={1}
@@ -524,7 +540,7 @@ export function PDE3DClient() {
 
                 {/* Colormap */}
                 <div className="space-y-2">
-                  <Label className="text-xs">Colormap</Label>
+                  <Label className="text-xs">{t('3d.colormap')}</Label>
                   <Select value={colormap} onValueChange={(v) => setColormap(v as ColormapName)}>
                     <SelectTrigger className="bg-muted/50 border-border/50">
                       <SelectValue />
@@ -544,7 +560,7 @@ export function PDE3DClient() {
             {/* Playback controls */}
             <Card className="backdrop-blur-xl bg-card/40 border-border/50">
               <CardHeader className="pb-3">
-                <CardTitle className="text-sm">Playback</CardTitle>
+                <CardTitle className="text-sm">{t('3d.playback')}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="flex gap-2">
@@ -556,12 +572,12 @@ export function PDE3DClient() {
                     {playing ? (
                       <>
                         <Pause className="size-4 mr-1.5" aria-hidden="true" />
-                        Pause
+                        {t('pause')}
                       </>
                     ) : (
                       <>
                         <Play className="size-4 mr-1.5" aria-hidden="true" />
-                        Play
+                        {t('play')}
                       </>
                     )}
                   </Button>
@@ -570,7 +586,7 @@ export function PDE3DClient() {
                     size="icon"
                     className="backdrop-blur-sm bg-muted/50 border-border/50 hover:bg-muted/70"
                     onClick={stepSimulation}
-                    aria-label="Step forward"
+                    aria-label={t('3d.stepForward')}
                     disabled={playing}
                   >
                     <SkipForward className="size-4" aria-hidden="true" />
@@ -580,15 +596,15 @@ export function PDE3DClient() {
                     size="icon"
                     className="backdrop-blur-sm bg-muted/50 border-border/50 hover:bg-muted/70"
                     onClick={resetSimulation}
-                    aria-label="Reset simulation"
+                    aria-label={t('3d.resetSimulation')}
                   >
                     <RotateCcw className="size-4" aria-hidden="true" />
                   </Button>
                 </div>
 
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>Steps: {stepCount}</span>
-                  {msPerStep > 0 && <span>{msPerStep.toFixed(1)} ms/step</span>}
+                  <span>{t('3d.stepsCount', { count: stepCount })}</span>
+                  {msPerStep > 0 && <span>{t('3d.msPerStep', { ms: msPerStep.toFixed(1) })}</span>}
                 </div>
               </CardContent>
             </Card>
@@ -611,6 +627,6 @@ export function PDE3DClient() {
           </div>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

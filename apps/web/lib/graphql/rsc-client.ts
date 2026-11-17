@@ -28,8 +28,8 @@ import {
   registerApolloClient,
 } from '@apollo/client-integration-nextjs';
 import { createDataLoaders, type GraphQLContext, schema } from '@nextcalc/api/server';
+import { prisma } from '@nextcalc/database';
 import { auth } from '@/auth';
-import { prisma } from '@/lib/prisma';
 import { loadSessionUser } from './session-user';
 
 export const { getClient, query, PreloadQuery } = registerApolloClient(async () => {

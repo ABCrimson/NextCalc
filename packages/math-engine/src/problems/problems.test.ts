@@ -8,7 +8,6 @@ import { MathTopic } from '../knowledge/definitions';
 import {
   getAllProblems,
   getProblem,
-  getProblemById,
   getProblemsByDifficulty,
   getProblemsByTopic,
   getRelatedProblems,
@@ -93,7 +92,7 @@ describe('PROBLEMS database', () => {
 });
 
 // ============================================================================
-// getProblem / getProblemById
+// getProblem
 // ============================================================================
 
 describe('getProblem', () => {
@@ -124,15 +123,18 @@ describe('getProblem', () => {
   });
 });
 
-describe('getProblemById', () => {
-  it('is an alias for getProblem and returns the same result', () => {
-    const p1 = getProblem('calc-deriv-001');
-    const p2 = getProblemById('calc-deriv-001');
-    expect(p1).toStrictEqual(p2);
+describe('problem indexes', () => {
+  it('getProblem returns the very entry of PROBLEMS for every id', () => {
+    for (const p of PROBLEMS) expect(getProblem(p.id)).toBe(p);
   });
 
-  it('returns undefined for unknown ID', () => {
-    expect(getProblemById('unknown')).toBeUndefined();
+  it('topic and difficulty lookups keep source order and equal a filter', () => {
+    for (const topic of new Set(PROBLEMS.map((p) => p.topic))) {
+      expect(getProblemsByTopic(topic)).toEqual(PROBLEMS.filter((p) => p.topic === topic));
+    }
+    for (const d of Object.values(DifficultyLevel)) {
+      expect(getProblemsByDifficulty(d)).toEqual(PROBLEMS.filter((p) => p.difficulty === d));
+    }
   });
 });
 

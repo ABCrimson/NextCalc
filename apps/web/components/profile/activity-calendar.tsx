@@ -39,13 +39,52 @@ const MONTH_LABELS = [
 ];
 const DAY_LABELS = ['', 'Mon', '', 'Wed', '', 'Fri', ''];
 
-function getActivityColor(count: number, max: number): string {
-  if (count === 0) return 'oklch(0.25 0.01 264)';
+/**
+ * Activity levels, empty first. Each level pairs a light-theme and a dark-theme
+ * colour (the `dark:` variant follows `[data-theme=dark]`); the full class
+ * names stay literal so Tailwind generates them. Light fills darken with
+ * activity, dark fills brighten. Every in-range cell also carries the
+ * `CELL_OUTLINE` stroke, which keeps the cell shape at 3:1 or more against the
+ * card in both themes even when the fill alone is close to the card colour.
+ */
+const ACTIVITY_LEVELS = [
+  {
+    fill: 'fill-[oklch(0.93_0.01_264)] dark:fill-[oklch(0.25_0.01_264)]',
+    swatch: 'bg-[oklch(0.93_0.01_264)] dark:bg-[oklch(0.25_0.01_264)]',
+  },
+  {
+    fill: 'fill-[oklch(0.84_0.08_264)] dark:fill-[oklch(0.35_0.08_264)]',
+    swatch: 'bg-[oklch(0.84_0.08_264)] dark:bg-[oklch(0.35_0.08_264)]',
+  },
+  {
+    fill: 'fill-[oklch(0.74_0.15_264)] dark:fill-[oklch(0.45_0.15_264)]',
+    swatch: 'bg-[oklch(0.74_0.15_264)] dark:bg-[oklch(0.45_0.15_264)]',
+  },
+  {
+    fill: 'fill-[oklch(0.62_0.20_264)] dark:fill-[oklch(0.55_0.20_264)]',
+    swatch: 'bg-[oklch(0.62_0.20_264)] dark:bg-[oklch(0.55_0.20_264)]',
+  },
+  {
+    fill: 'fill-[oklch(0.50_0.25_264)] dark:fill-[oklch(0.65_0.25_264)]',
+    swatch: 'bg-[oklch(0.50_0.25_264)] dark:bg-[oklch(0.65_0.25_264)]',
+  },
+] as const;
+
+/** Outline of an in-range cell: 3.1:1 on the light card, 3.7:1 on the dark card. */
+const CELL_OUTLINE = 'stroke-[oklch(0.65_0.01_264)] dark:stroke-[oklch(0.55_0.01_264)]';
+const SWATCH_OUTLINE = 'border border-[oklch(0.65_0.01_264)] dark:border-[oklch(0.55_0.01_264)]';
+/** Cells after today are decorative filler, drawn faint in each theme. */
+const OUT_OF_RANGE_FILL = 'fill-[oklch(0.96_0.005_264)] dark:fill-[oklch(0.18_0.005_264)]';
+/** Axis text uses the theme token: 4.5:1 or more on the card in both themes. */
+const AXIS_TEXT = 'fill-muted-foreground';
+
+function getActivityLevel(count: number, max: number): number {
+  if (count === 0) return 0;
   const ratio = Math.min(count / Math.max(max, 1), 1);
-  if (ratio < 0.25) return 'oklch(0.35 0.08 264)';
-  if (ratio < 0.5) return 'oklch(0.45 0.15 264)';
-  if (ratio < 0.75) return 'oklch(0.55 0.20 264)';
-  return 'oklch(0.65 0.25 264)';
+  if (ratio < 0.25) return 1;
+  if (ratio < 0.5) return 2;
+  if (ratio < 0.75) return 3;
+  return 4;
 }
 
 export function ActivityCalendar({ data }: ActivityCalendarProps) {
@@ -97,7 +136,7 @@ export function ActivityCalendar({ data }: ActivityCalendarProps) {
             x={LEFT_OFFSET + weekIndex * CELL_STRIDE}
             y={14}
             fontSize={10}
-            fill="oklch(0.55 0.01 264)"
+            className={AXIS_TEXT}
             fontFamily="inherit"
           >
             {label}
@@ -112,7 +151,7 @@ export function ActivityCalendar({ data }: ActivityCalendarProps) {
               x={LEFT_OFFSET - 4}
               y={TOP_OFFSET + dayIndex * CELL_STRIDE + CELL_SIZE - 2}
               fontSize={9}
-              fill="oklch(0.55 0.01 264)"
+              className={AXIS_TEXT}
               textAnchor="end"
               fontFamily="inherit"
             >
@@ -133,7 +172,12 @@ export function ActivityCalendar({ data }: ActivityCalendarProps) {
               height={CELL_SIZE}
               rx={2}
               ry={2}
-              fill={cell.inRange ? getActivityColor(cell.count, maxCount) : 'oklch(0.18 0.005 264)'}
+              className={
+                cell.inRange
+                  ? `${ACTIVITY_LEVELS[getActivityLevel(cell.count, maxCount)]?.fill ?? ''} ${CELL_OUTLINE}`
+                  : OUT_OF_RANGE_FILL
+              }
+              strokeWidth={cell.inRange ? 1 : 0}
               opacity={cell.inRange ? 1 : 0.4}
               style={{ cursor: cell.inRange ? 'pointer' : 'default' }}
               onMouseEnter={(e) => {
@@ -178,17 +222,10 @@ export function ActivityCalendar({ data }: ActivityCalendarProps) {
       {/* Legend */}
       <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
         <span>Less</span>
-        {[
-          'oklch(0.25 0.01 264)',
-          'oklch(0.35 0.08 264)',
-          'oklch(0.45 0.15 264)',
-          'oklch(0.55 0.20 264)',
-          'oklch(0.65 0.25 264)',
-        ].map((color) => (
+        {ACTIVITY_LEVELS.map(({ swatch }) => (
           <span
-            key={color}
-            className="inline-block size-3 rounded-sm"
-            style={{ backgroundColor: color }}
+            key={swatch}
+            className={`inline-block size-3 rounded-sm ${swatch} ${SWATCH_OUTLINE}`}
             aria-hidden="true"
           />
         ))}

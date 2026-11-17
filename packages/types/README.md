@@ -22,7 +22,8 @@ import type { CalculatorState, HistoryEntry } from '@nextcalc/types';
 
 ```bash
 pnpm --filter @nextcalc/types typecheck  # tsc --noEmit (TypeScript 7 native)
-pnpm --filter @nextcalc/types lint       # Biome
 ```
+
+Lint and format run once for the whole repository from the root (`pnpm check`, `pnpm format`).
 
 This package has no build step -- it's consumed directly as TypeScript source (`main`/`types` both point at `src/index.ts`), like the other workspace packages.

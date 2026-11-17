@@ -14,14 +14,17 @@
  * numerical stability through careful evaluation strategies.
  */
 
-import type { ExpressionNode } from '../parser/ast';
+import type { ExpressionNode, OperatorNode } from '../parser/ast';
 import {
   createConstantNode,
+  createFunctionNode,
   createOperatorNode,
+  createUnaryOperatorNode,
   isConstantNode,
   isFunctionNode,
   isOperatorNode,
   isSymbolNode,
+  isUnaryOperatorNode,
 } from '../parser/ast';
 import { evaluate } from '../parser/evaluator';
 import { formatTraceNumber, type TraceCollector } from '../trace/step-trace';
@@ -116,7 +119,7 @@ export interface LimitResult {
  * 5. Series expansion (Taylor/Maclaurin)
  * 6. Numerical approximation (fallback)
  *
- * @param expr - Expression to compute limit of
+ * @param input - Expression to compute limit of
  * @param variable - Variable approaching the limit point
  * @param config - Limit configuration
  * @returns Limit computation result
@@ -130,7 +133,12 @@ export interface LimitResult {
  * console.log(result.method); // 'pattern'
  * ```
  */
-export function limit(expr: ExpressionNode, variable: string, config: LimitConfig): LimitResult {
+export function limit(input: ExpressionNode, variable: string, config: LimitConfig): LimitResult {
+  // w^(-c) = 1/(w^c) and a*(1/b) = a/b: a product with a negative power
+  // reaches the quotient strategies. abs(u)^(2k) = abs(u^(2k)) = u^(2k) for
+  // real u: that rewrite removes a corner that is not there, so L'Hôpital
+  // and series expansion stay available.
+  const expr = rewriteEvenAbsPowers(rewriteNegativePowers(input));
   const {
     direction = 'both',
     point,
@@ -150,7 +158,7 @@ export function limit(expr: ExpressionNode, variable: string, config: LimitConfi
   // simplification (marked by _skipAlgebraic) shares the same collector
   // and must not emit a second setup step.
   if (!config._skipAlgebraic) {
-    trace?.emit('limit.setup', expr, expr, {
+    trace?.emit('limit.setup', input, expr, {
       variable,
       point: formatPoint(point),
       direction,
@@ -357,6 +365,23 @@ function tryDirectSubstitution(
     } catch {
       denominatorValue = 'undefined';
     }
+  }
+
+  // A quotient or negative power whose denominator (or base) vanishes at a
+  // finite point is a 0/0 or c/0 form, which substitution cannot decide
+  // anywhere in the tree. The check does not rely on simplify() to notice:
+  // it can fold 0/u to 0 when u does not reduce to a constant node, as
+  // abs(0) does not.
+  if (typeof point === 'number' && hasVanishingDenominator(expr, variable, point)) {
+    if (includeSteps) {
+      steps.push('Direct substitution: a denominator vanishes at the limit point');
+    }
+    return {
+      success: false,
+      value: 'undefined',
+      ...(numeratorValue !== undefined ? { numeratorValue } : {}),
+      ...(denominatorValue !== undefined ? { denominatorValue } : {}),
+    };
   }
 
   try {
@@ -1285,6 +1310,161 @@ function hasCornerAt(node: ExpressionNode, variable: string, point: LimitPoint):
   } catch {
     return true;
   }
+}
+
+/**
+ * Whether some quotient or negative power in the tree divides by a quantity
+ * that depends on the variable and evaluates to exactly zero at the
+ * finite point: the denominator of a quotient, or the base of a power whose
+ * exponent does not depend on the variable and is negative.
+ */
+function hasVanishingDenominator(node: ExpressionNode, variable: string, point: number): boolean {
+  if (isOperatorNode(node) && node.op === '/') {
+    const denominator = node.args[1];
+    if (dependsOn(denominator, variable) && vanishesAt(denominator, variable, point)) return true;
+  }
+  if (isOperatorNode(node) && node.op === '^') {
+    const [base, exponent] = node.args;
+    if (dependsOn(base, variable) && !dependsOn(exponent, variable)) {
+      try {
+        const e = evaluateAtPoint(exponent, variable, point);
+        if (typeof e === 'number' && e < 0 && vanishesAt(base, variable, point)) return true;
+      } catch {
+        // An unevaluable exponent is left to the full substitution.
+      }
+    }
+  }
+  return childrenOf(node).some((child) => hasVanishingDenominator(child, variable, point));
+}
+
+/** Whether the expression evaluates to exactly zero at the point. */
+function vanishesAt(expr: ExpressionNode, variable: string, point: number): boolean {
+  try {
+    const v = evaluateAtPoint(expr, variable, point);
+    return v === 0;
+  } catch {
+    // An unevaluable expression is left to the full substitution.
+    return false;
+  }
+}
+
+/**
+ * The positive constant c of an exponent written -c (a unary minus over a
+ * positive numeric constant) or as a negative numeric constant; undefined
+ * for any other exponent.
+ */
+function negatedPositiveConstant(exponent: ExpressionNode): ExpressionNode | undefined {
+  if (isUnaryOperatorNode(exponent) && exponent.op === '-') {
+    const [operand] = exponent.args;
+    if (isConstantNode(operand) && typeof operand.value === 'number' && operand.value > 0) {
+      return operand;
+    }
+  }
+  if (isConstantNode(exponent) && typeof exponent.value === 'number' && exponent.value < 0) {
+    return createConstantNode(-exponent.value);
+  }
+  return undefined;
+}
+
+/** Whether the node is the quotient 1/b. */
+function isReciprocal(node: ExpressionNode): node is OperatorNode {
+  return (
+    isOperatorNode(node) &&
+    node.op === '/' &&
+    isConstantNode(node.args[0]) &&
+    node.args[0].value === 1
+  );
+}
+
+/**
+ * Rewrite every w^(-c) with a positive numeric constant c to 1/(w^c), then
+ * every a*(1/b) and (1/b)*a to a/b, so a product with a negative power
+ * reaches the quotient strategies (L'Hôpital, quotient series) as a/b.
+ */
+function rewriteNegativePowers(node: ExpressionNode): ExpressionNode {
+  if (isOperatorNode(node)) {
+    const left = rewriteNegativePowers(node.args[0]);
+    const right = rewriteNegativePowers(node.args[1]);
+    if (node.op === '^') {
+      const c = negatedPositiveConstant(right);
+      if (c) {
+        return createOperatorNode('/', 'divide', [
+          createConstantNode(1),
+          createOperatorNode('^', node.fn, [left, c]),
+        ]);
+      }
+    }
+    if (node.op === '*') {
+      if (isReciprocal(right)) return createOperatorNode('/', 'divide', [left, right.args[1]]);
+      if (isReciprocal(left)) return createOperatorNode('/', 'divide', [right, left.args[1]]);
+    }
+    return createOperatorNode(node.op, node.fn, [left, right]);
+  }
+  if (isUnaryOperatorNode(node)) {
+    return createUnaryOperatorNode(node.op, node.fn, [rewriteNegativePowers(node.args[0])]);
+  }
+  if (isFunctionNode(node)) {
+    return createFunctionNode(node.fn, node.args.map(rewriteNegativePowers));
+  }
+  return node;
+}
+
+/** Whether the node is an even positive integer numeric constant. */
+function isEvenPositiveInteger(node: ExpressionNode): boolean {
+  return (
+    isConstantNode(node) &&
+    typeof node.value === 'number' &&
+    Number.isInteger(node.value) &&
+    node.value > 0 &&
+    node.value % 2 === 0
+  );
+}
+
+/**
+ * Rewrite every abs(u)^n and abs(u^n) with an even integer constant n > 0 to
+ * u^n, which is equal for real u and has no corner.
+ */
+function rewriteEvenAbsPowers(node: ExpressionNode): ExpressionNode {
+  if (isOperatorNode(node)) {
+    const [base, exponent] = node.args;
+    if (
+      node.op === '^' &&
+      isFunctionNode(base) &&
+      base.fn === 'abs' &&
+      base.args.length === 1 &&
+      isEvenPositiveInteger(exponent)
+    ) {
+      const [inner] = base.args;
+      if (inner) {
+        return createOperatorNode('^', node.fn, [rewriteEvenAbsPowers(inner), exponent]);
+      }
+    }
+    return createOperatorNode(node.op, node.fn, [
+      rewriteEvenAbsPowers(base),
+      rewriteEvenAbsPowers(exponent),
+    ]);
+  }
+  if (isUnaryOperatorNode(node)) {
+    return createUnaryOperatorNode(node.op, node.fn, [rewriteEvenAbsPowers(node.args[0])]);
+  }
+  if (isFunctionNode(node)) {
+    const [inner] = node.args;
+    if (
+      node.fn === 'abs' &&
+      node.args.length === 1 &&
+      inner &&
+      isOperatorNode(inner) &&
+      inner.op === '^' &&
+      isEvenPositiveInteger(inner.args[1])
+    ) {
+      return createOperatorNode('^', inner.fn, [
+        rewriteEvenAbsPowers(inner.args[0]),
+        inner.args[1],
+      ]);
+    }
+    return createFunctionNode(node.fn, node.args.map(rewriteEvenAbsPowers));
+  }
+  return node;
 }
 
 /**

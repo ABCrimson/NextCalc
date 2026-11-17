@@ -7,6 +7,8 @@ const fixture = vi.hoisted(() => ({
   isClosed: false,
   comments: [] as unknown[],
   threadProps: null as null | Record<string, unknown>,
+  authStatus: 'authenticated',
+  push: vi.fn(),
 }));
 
 vi.mock('@apollo/client/react', () => ({
@@ -42,6 +44,7 @@ vi.mock('@apollo/client/react', () => ({
 }));
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => key,
+  useLocale: () => 'fr',
   useFormatter: () => ({
     number: (n: number) => String(n),
     relativeTime: () => 'now',
@@ -51,9 +54,10 @@ vi.mock('next-intl', () => ({
 vi.mock('motion/react', async () => (await import('../motion-mock')).motionMock);
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ children, href }: { children: never; href: string }) => <a href={href}>{children}</a>,
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: fixture.push }),
+  getPathname: ({ href, locale }: { href: string; locale: string }) => `/${locale}${href}`,
 }));
-vi.mock('@/lib/auth/hooks', () => ({ useSession: () => ({ status: 'authenticated' }) }));
+vi.mock('@/lib/auth/hooks', () => ({ useSession: () => ({ status: fixture.authStatus }) }));
 vi.mock('@/lib/graphql/generated', () => ({ useFragment: (_doc: unknown, v: unknown) => v }));
 vi.mock('@/lib/graphql/generated/graphql', () => ({ UserSummaryFragmentDoc: {} }));
 vi.mock('@/lib/graphql/forum-operations', () => ({
@@ -86,6 +90,7 @@ describe('PostDetailClient comment submission', () => {
     fixture.isClosed = false;
     fixture.comments = [];
     fixture.threadProps = null;
+    fixture.authStatus = 'authenticated';
   });
 
   it('shows an alert and keeps the draft when the mutation throws', async () => {
@@ -124,5 +129,20 @@ describe('PostDetailClient comment submission', () => {
     fixture.comments = [{ id: 'c1' }];
     render(<PostDetailClient id="p1" />);
     expect(fixture.threadProps?.['isClosed']).toBe(true);
+  });
+});
+
+describe('PostDetailClient sign-in prompt', () => {
+  beforeEach(() => {
+    fixture.isClosed = false;
+    fixture.authStatus = 'unauthenticated';
+  });
+
+  it('sends a signed-out reader to sign in with a callback to this post in their locale', () => {
+    render(<PostDetailClient id="p1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'signIn' }));
+    expect(fixture.push).toHaveBeenCalledWith(
+      `/auth/signin?callbackUrl=${encodeURIComponent('/fr/forum/p1')}`,
+    );
   });
 });

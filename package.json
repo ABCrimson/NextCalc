@@ -7,7 +7,9 @@
     "dev": "turbo run dev",
     "build": "turbo run build",
     "test": "turbo run test",
-    "lint": "turbo run lint",
+    "lint": "biome lint --error-on-warnings .",
+    "check": "biome ci --error-on-warnings .",
+    "format": "biome format --write .",
     "typecheck": "turbo run typecheck",
     "clean": "turbo run clean && node -e \"require('node:fs').rmSync('node_modules',{recursive:true,force:true})\"",
     "deploy:workers": "pnpm --filter './apps/workers/*' run deploy"

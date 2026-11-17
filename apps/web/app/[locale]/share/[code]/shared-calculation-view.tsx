@@ -9,7 +9,7 @@
 
 import { Calculator, Check, Copy, Share2, User } from 'lucide-react';
 import { m } from 'motion/react';
-import { useFormatter } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -39,6 +39,7 @@ interface SharedCalculationViewProps {
 // ---------------------------------------------------------------------------
 
 export function SharedCalculationView({ shared }: SharedCalculationViewProps) {
+  const t = useTranslations('share');
   const format = useFormatter();
   const user = useFragment(PublicUserSummaryFragmentDoc, shared.user);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied'>('idle');
@@ -82,7 +83,7 @@ export function SharedCalculationView({ shared }: SharedCalculationViewProps) {
   const calculatorUrl = `/?${calculatorParams.toString()}`;
 
   return (
-    <main className="min-h-screen py-12 px-4 relative overflow-hidden">
+    <div className="min-h-screen py-12 px-4 relative overflow-hidden">
       {/* Mesh gradient background */}
       <div
         className="fixed inset-0 -z-10 animate-mesh"
@@ -105,7 +106,7 @@ export function SharedCalculationView({ shared }: SharedCalculationViewProps) {
         >
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 border border-primary/20 mb-4">
             <Share2 className="size-4 text-primary" aria-hidden="true" />
-            <span className="text-sm font-medium text-primary">Shared Calculation</span>
+            <span className="text-sm font-medium text-primary">{t('sharedCalculation')}</span>
           </div>
           {shared.title && <h1 className="text-3xl font-bold text-foreground">{shared.title}</h1>}
           {shared.description && (
@@ -125,7 +126,7 @@ export function SharedCalculationView({ shared }: SharedCalculationViewProps) {
               <div
                 className="overflow-x-auto py-4 flex justify-center"
                 role="math"
-                aria-label={`Math expression: ${shared.expression}`}
+                aria-label={t('mathExpressionLabel', { expression: shared.expression })}
               >
                 <MathRenderer expression={shared.latex} displayMode={true} className="text-2xl" />
               </div>
@@ -145,7 +146,7 @@ export function SharedCalculationView({ shared }: SharedCalculationViewProps) {
 
             {/* Plain expression */}
             <div className="rounded-lg bg-muted/60 border border-border px-4 py-3 mb-6">
-              <p className="text-xs text-muted-foreground/70 mb-1 font-medium">Expression</p>
+              <p className="text-xs text-muted-foreground/70 mb-1 font-medium">{t('expression')}</p>
               <p className="text-sm font-mono text-foreground select-all break-all">
                 {shared.expression}
               </p>
@@ -163,7 +164,7 @@ export function SharedCalculationView({ shared }: SharedCalculationViewProps) {
               >
                 <Link href={calculatorUrl}>
                   <Calculator className="size-5 mr-2" aria-hidden="true" />
-                  Open in Calculator
+                  {t('openInCalculator')}
                 </Link>
               </Button>
 
@@ -176,12 +177,12 @@ export function SharedCalculationView({ shared }: SharedCalculationViewProps) {
                 {copyStatus === 'copied' ? (
                   <>
                     <Check className="size-4 mr-2 text-calculator-equals" aria-hidden="true" />
-                    Copied!
+                    {t('copied')}
                   </>
                 ) : (
                   <>
                     <Copy className="size-4 mr-2" aria-hidden="true" />
-                    Copy Link
+                    {t('copyLink')}
                   </>
                 )}
               </Button>
@@ -200,7 +201,7 @@ export function SharedCalculationView({ shared }: SharedCalculationViewProps) {
             {user && (
               <>
                 <User className="size-3.5" aria-hidden="true" />
-                <span>Shared by {user.name || 'Anonymous'}</span>
+                <span>{t('sharedBy', { name: user.name || t('anonymous') })}</span>
               </>
             )}
           </div>
@@ -218,10 +219,10 @@ export function SharedCalculationView({ shared }: SharedCalculationViewProps) {
             href="/"
             className="text-sm text-muted-foreground hover:text-foreground transition-colors underline underline-offset-4 decoration-border hover:decoration-foreground"
           >
-            Back to NextCalc Pro
+            {t('backToApp')}
           </Link>
         </m.div>
       </div>
-    </main>
+    </div>
   );
 }

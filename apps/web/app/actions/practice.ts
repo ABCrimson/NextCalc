@@ -9,12 +9,12 @@
  * - completePracticeSession: finalises a session once and credits server-computed points
  */
 
+import { prisma } from '@nextcalc/database';
 import { auth } from '@/auth';
+import type { ActionResult } from '@/lib/actions/types';
 import { gradeProblemAnswer } from '@/lib/learning/grading';
-import { prisma } from '@/lib/prisma';
+import { getOrCreateUserProgress } from '@/lib/learning/user-progress';
 import { PracticeAttemptSchema, PracticeSessionCompleteSchema } from '@/lib/validations/learning';
-import type { ActionResult } from './problems';
-import { getOrCreateUserProgress } from './problems';
 
 /**
  * Points per correct answer in a session without graded Attempt rows (drill

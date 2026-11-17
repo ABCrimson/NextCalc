@@ -10,7 +10,7 @@
  */
 
 import type { Formula, Term } from './logic-core';
-import { and, atom, implies, not, or } from './logic-core';
+import { and, atom, formulasEqual, implies, not, or } from './logic-core';
 
 /**
  * Inference rule interface
@@ -268,7 +268,11 @@ export class DisjunctionIntroduction implements InferenceRule {
   name = 'Disjunction Introduction';
   description = 'From A, infer A ∨ B';
 
-  constructor(private readonly addedFormula?: Formula) {}
+  private readonly addedFormula: Formula | undefined;
+
+  constructor(addedFormula?: Formula) {
+    this.addedFormula = addedFormula;
+  }
 
   isApplicable(premises: Formula[]): boolean {
     return premises.length === 1 && this.addedFormula !== undefined;
@@ -445,71 +449,6 @@ export class ChainRule implements InferenceRule {
     }
 
     return null;
-  }
-}
-
-/**
- * Check if two formulas are structural equals
- */
-function formulasEqual(f1: Formula, f2: Formula): boolean {
-  if (f1.type !== f2.type) return false;
-
-  switch (f1.type) {
-    case 'atomic':
-      return (
-        f2.type === 'atomic' &&
-        f1.symbol === f2.symbol &&
-        f1.args.length === f2.args.length &&
-        f1.args.every((arg, i) => {
-          const arg2 = f2.args[i];
-          return arg2 !== undefined && termsEqual(arg, arg2);
-        })
-      );
-
-    case 'not':
-      return f2.type === 'not' && formulasEqual(f1.operand, f2.operand);
-
-    case 'binary':
-      return (
-        f2.type === 'binary' &&
-        f1.operator === f2.operator &&
-        formulasEqual(f1.left, f2.left) &&
-        formulasEqual(f1.right, f2.right)
-      );
-
-    case 'quantified':
-      return (
-        f2.type === 'quantified' &&
-        f1.quantifier === f2.quantifier &&
-        f1.variable === f2.variable &&
-        formulasEqual(f1.scope, f2.scope)
-      );
-  }
-}
-
-/**
- * Check if two terms are equal
- */
-function termsEqual(t1: Term, t2: Term): boolean {
-  if (t1.type !== t2.type) return false;
-
-  switch (t1.type) {
-    case 'variable':
-      return t2.type === 'variable' && t1.name === t2.name;
-
-    case 'constant':
-      return t2.type === 'constant' && t1.value === t2.value;
-
-    case 'function':
-      return (
-        t2.type === 'function' &&
-        t1.symbol === t2.symbol &&
-        t1.args.length === t2.args.length &&
-        t1.args.every((arg, i) => {
-          const arg2 = t2.args[i];
-          return arg2 !== undefined && termsEqual(arg, arg2);
-        })
-      );
   }
 }
 

@@ -70,12 +70,8 @@ export default function ErrorPage({
 
             {/* Error Message */}
             <div>
-              <h2 className="text-2xl font-bold text-foreground mb-2">
-                {t('error.title' as Parameters<typeof t>[0])}
-              </h2>
-              <p className="text-muted-foreground">
-                {t('error.description' as Parameters<typeof t>[0])}
-              </p>
+              <h2 className="text-2xl font-bold text-foreground mb-2">{t('error.title')}</h2>
+              <p className="text-muted-foreground">{t('error.description')}</p>
             </div>
 
             {/* Error Details (Development only) */}
@@ -85,7 +81,7 @@ export default function ErrorPage({
                 {error.stack && (
                   <details className="mt-2">
                     <summary className="text-xs text-muted-foreground cursor-pointer hover:text-foreground/80">
-                      {t('error.viewStackTrace' as Parameters<typeof t>[0])}
+                      {t('error.viewStackTrace')}
                     </summary>
                     <pre className="text-xs text-muted-foreground/70 mt-2 overflow-x-auto max-h-32 overflow-y-auto">
                       {error.stack}
@@ -94,7 +90,7 @@ export default function ErrorPage({
                 )}
                 {error.digest && (
                   <p className="text-xs text-muted-foreground/70 mt-2">
-                    {t('error.errorId' as Parameters<typeof t>[0], { id: error.digest })}
+                    {t('error.errorId', { id: error.digest })}
                   </p>
                 )}
               </Card>
@@ -106,14 +102,14 @@ export default function ErrorPage({
                 onClick={reset}
                 className="bg-linear-to-r/oklab from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700"
               >
-                {t('error.tryAgain' as Parameters<typeof t>[0])}
+                {t('error.tryAgain')}
               </Button>
               <Button
                 variant="outline"
                 onClick={() => router.push('/')}
                 className="border-border text-foreground/80 hover:bg-muted/50"
               >
-                {t('error.goHome' as Parameters<typeof t>[0])}
+                {t('error.goHome')}
               </Button>
             </div>
           </div>

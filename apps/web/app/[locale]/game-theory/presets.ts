@@ -1,6 +1,8 @@
 /**
  * Classic two-player normal-form games offered as presets on the game-theory page.
  *
+ * Names and descriptions resolve by id from `gameTheory.presetInfo.<key>.label|description`.
+ *
  * Every matrix is indexed `[row][column] = [player1Payoff, player2Payoff]`; `rowLabels` and
  * `colLabels` name each strategy by its `gameTheory.strategy.*` message key, in index order.
  */
@@ -57,8 +59,6 @@ export type StrategyKey =
 
 export interface Preset {
   key: PresetKey;
-  label: string;
-  description: string;
   matrix: number[][][];
   size: 2 | 3;
   rowLabels: StrategyKey[];
@@ -68,8 +68,6 @@ export interface Preset {
 export const PRESETS_2x2: Preset[] = [
   {
     key: 'prisoners-dilemma',
-    label: "Prisoner's Dilemma",
-    description: 'Each player tempted to defect despite mutual cooperation being optimal',
     matrix: [
       [
         [3, 3],
@@ -86,8 +84,6 @@ export const PRESETS_2x2: Preset[] = [
   },
   {
     key: 'battle-of-sexes',
-    label: 'Battle of the Sexes',
-    description: 'Two players prefer to coordinate but disagree on which equilibrium',
     matrix: [
       [
         [2, 1],
@@ -104,8 +100,6 @@ export const PRESETS_2x2: Preset[] = [
   },
   {
     key: 'chicken-game',
-    label: 'Chicken Game',
-    description: 'Anti-coordination game where yielding is rational to avoid mutual disaster',
     matrix: [
       [
         [0, 0],
@@ -122,8 +116,6 @@ export const PRESETS_2x2: Preset[] = [
   },
   {
     key: 'stag-hunt',
-    label: 'Stag Hunt',
-    description: 'Coordination game with a payoff-dominant and a risk-dominant equilibrium',
     matrix: [
       [
         [4, 4],
@@ -140,8 +132,6 @@ export const PRESETS_2x2: Preset[] = [
   },
   {
     key: 'matching-pennies',
-    label: 'Matching Pennies',
-    description: 'Pure zero-sum game with no pure strategy Nash equilibrium',
     matrix: [
       [
         [1, -1],
@@ -158,8 +148,6 @@ export const PRESETS_2x2: Preset[] = [
   },
   {
     key: 'hawk-dove',
-    label: 'Hawk-Dove',
-    description: 'Evolutionary game modeling aggressive vs. passive conflict strategies',
     matrix: [
       [
         [-1, -1],
@@ -176,8 +164,6 @@ export const PRESETS_2x2: Preset[] = [
   },
   {
     key: 'coordination',
-    label: 'Pure Coordination',
-    description: 'Players benefit only when they choose the same strategy',
     matrix: [
       [
         [2, 2],
@@ -194,8 +180,6 @@ export const PRESETS_2x2: Preset[] = [
   },
   {
     key: 'deadlock',
-    label: 'Deadlock',
-    description: 'Mutual defection is the dominant equilibrium for both players',
     // DC > DD > CC > CD: defecting dominates and, unlike the Prisoner's Dilemma, players also
     // prefer mutual defection to mutual cooperation.
     matrix: [
@@ -214,8 +198,6 @@ export const PRESETS_2x2: Preset[] = [
   },
   {
     key: 'hero-game',
-    label: 'Hero Game',
-    description: 'One player must volunteer to sacrifice while the other free-rides',
     matrix: [
       [
         [3, 3],
@@ -232,8 +214,6 @@ export const PRESETS_2x2: Preset[] = [
   },
   {
     key: 'assurance-game',
-    label: 'Assurance Game',
-    description: 'Cooperation is payoff-dominant but only rational if the other cooperates',
     matrix: [
       [
         [4, 4],
@@ -253,8 +233,6 @@ export const PRESETS_2x2: Preset[] = [
 export const PRESETS_3x3: Preset[] = [
   {
     key: 'rock-paper-scissors',
-    label: 'Rock-Paper-Scissors',
-    description: 'Classic zero-sum cyclic game with no pure strategy equilibrium',
     matrix: [
       [
         [0, 0],
@@ -278,8 +256,6 @@ export const PRESETS_3x3: Preset[] = [
   },
   {
     key: 'extended-matching-pennies',
-    label: 'Extended Matching Pennies',
-    description: 'Three-strategy zero-sum game generalising matching pennies',
     matrix: [
       [
         [0, 0],
@@ -303,8 +279,6 @@ export const PRESETS_3x3: Preset[] = [
   },
   {
     key: 'three-strategy-coordination',
-    label: 'Three-Strategy Coordination',
-    description: 'Players choose among three technologies; alignment maximises payoffs',
     matrix: [
       [
         [4, 4],
@@ -328,8 +302,6 @@ export const PRESETS_3x3: Preset[] = [
   },
   {
     key: 'voting-game',
-    label: 'Voting Game',
-    description: 'Three candidates; voters balance sincerity against strategic voting',
     matrix: [
       [
         [3, 3],
@@ -353,8 +325,6 @@ export const PRESETS_3x3: Preset[] = [
   },
   {
     key: 'market-entry',
-    label: 'Market Entry',
-    description: 'Firms decide whether to enter a market at high, medium, or low scale',
     matrix: [
       [
         [-2, -2],
@@ -378,8 +348,6 @@ export const PRESETS_3x3: Preset[] = [
   },
   {
     key: 'traffic-light',
-    label: 'Traffic Light',
-    description: 'Drivers choose speed; coordination at intersections avoids collisions',
     matrix: [
       [
         [2, 2],
@@ -403,8 +371,6 @@ export const PRESETS_3x3: Preset[] = [
   },
   {
     key: 'resource-allocation',
-    label: 'Resource Allocation',
-    description: 'Players allocate effort across three projects with spillover effects',
     matrix: [
       [
         [3, 2],
@@ -428,8 +394,6 @@ export const PRESETS_3x3: Preset[] = [
   },
   {
     key: 'auction',
-    label: 'First-Price Auction',
-    description: 'Bidders choose low, medium, or high bids; winner pays their bid',
     matrix: [
       [
         [2, 0],
@@ -453,8 +417,6 @@ export const PRESETS_3x3: Preset[] = [
   },
   {
     key: 'signaling',
-    label: 'Signaling Game',
-    description: 'Informed sender signals type; receiver chooses to trust or ignore',
     matrix: [
       [
         [3, 3],
@@ -478,8 +440,6 @@ export const PRESETS_3x3: Preset[] = [
   },
   {
     key: 'election',
-    label: 'Election Game',
-    description: 'Three parties choose policy positions; voters reward centrist convergence',
     matrix: [
       [
         [2, 1],

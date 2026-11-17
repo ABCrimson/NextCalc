@@ -2,9 +2,17 @@
 
 import type { Problem } from '@nextcalc/math-engine/problems';
 import { useTranslations } from 'next-intl';
-import { startTransition, useActionState, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  startTransition,
+  useActionState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from 'react';
 import type {
-  ActionResult,
   RequestHintResult,
   SubmitAnswerErrorCode,
   SubmitAnswerResult,
@@ -12,9 +20,18 @@ import type {
 import { requestHint, submitAnswer } from '@/app/actions/problems';
 import { InteractiveSolver } from '@/components/math/interactive-solver';
 import { useRouter } from '@/i18n/navigation';
+import type { ActionResult } from '@/lib/actions/types';
 
 interface ProblemSolverClientProps {
+  /** The problem in the solver's shape; its `id` is the database slug or the bank id. */
   problem: Problem;
+  /**
+   * Where the problem lives. A bank problem carries its hint texts; a
+   * database problem's hints arrive one at a time from requestHint. Defaults
+   * to `'bank'`.
+   */
+  source?: 'db' | 'bank';
+  /** `/problems/[id]` segments of related problems; the first is "next". */
   relatedProblemIds: ReadonlyArray<string>;
 }
 
@@ -32,18 +49,23 @@ function isSubmitErrorCode(code: string | undefined): code is SubmitAnswerErrorC
   return code !== undefined && Object.hasOwn(SUBMIT_ERROR_KEYS, code);
 }
 
-export function ProblemSolverClient({ problem, relatedProblemIds }: ProblemSolverClientProps) {
+export function ProblemSolverClient({
+  problem,
+  source = 'bank',
+  relatedProblemIds,
+}: ProblemSolverClientProps) {
   const t = useTranslations('problems.solver');
   const router = useRouter();
   const [answerState, submitAnswerAction, answerPending] = useActionState(
     submitAnswer,
     initialAnswerState,
   );
-  // The solver reveals hint text from the problem itself; the action only
-  // records the reveal on the server, so its result is not read here
-  const [, requestHintAction, hintPending] = useActionState(requestHint, initialHintState);
+  const [hintPending, startHintTransition] = useTransition();
 
   const [revealedHints, setRevealedHints] = useState<number[]>([]);
+  /** Hint texts served by requestHint, keyed by hint order (database problems). */
+  const [hintTexts, setHintTexts] = useState<ReadonlyMap<number, string>>(() => new Map());
+  const [hintFailed, setHintFailed] = useState(false);
   const [timeSpent, setTimeSpent] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval>>(null);
 
@@ -61,7 +83,6 @@ export function ProblemSolverClient({ problem, relatedProblemIds }: ProblemSolve
       fd.set('problemId', problem.id);
       fd.set('answer', answer);
       fd.set('timeSpent', timeSpent.toString());
-      fd.set('hintsUsed', revealedHints.length.toString());
       startTransition(() => submitAnswerAction(fd));
 
       if (timerRef.current) {
@@ -69,18 +90,53 @@ export function ProblemSolverClient({ problem, relatedProblemIds }: ProblemSolve
         timerRef.current = null;
       }
     },
-    [answerPending, problem.id, timeSpent, revealedHints.length, submitAnswerAction],
+    [answerPending, problem.id, timeSpent, submitAnswerAction],
   );
 
   const handleRequestHint = useCallback(
     (hintIndex: number) => {
+      const hint = problem.hints[hintIndex];
+      if (hint === undefined || revealedHints.includes(hintIndex)) return;
       const fd = new FormData();
       fd.set('problemId', problem.id);
-      fd.set('hintOrder', (hintIndex + 1).toString());
-      startTransition(() => requestHintAction(fd));
-      setRevealedHints((prev) => [...prev, hintIndex]);
+      fd.set('hintOrder', hint.order.toString());
+
+      if (source === 'bank') {
+        // The bank problem carries the text; the action records the reveal
+        setRevealedHints((prev) => [...prev, hintIndex]);
+        startHintTransition(async () => {
+          await requestHint(initialHintState, fd);
+        });
+        return;
+      }
+
+      // A database hint is shown once the server has served its text
+      startHintTransition(async () => {
+        const result = await requestHint(initialHintState, fd);
+        startTransition(() => {
+          if (result.success && result.data !== undefined) {
+            const { order, content } = result.data;
+            setHintTexts((prev) => new Map(prev).set(order, content));
+            setRevealedHints((prev) => (prev.includes(hintIndex) ? prev : [...prev, hintIndex]));
+            setHintFailed(false);
+          } else {
+            setHintFailed(true);
+          }
+        });
+      });
     },
-    [problem.id, requestHintAction],
+    [problem.hints, problem.id, revealedHints, source],
+  );
+
+  const solverProblem = useMemo<Problem>(
+    () =>
+      source === 'db'
+        ? {
+            ...problem,
+            hints: problem.hints.map((h) => ({ ...h, text: hintTexts.get(h.order) ?? '' })),
+          }
+        : problem,
+    [hintTexts, problem, source],
   );
 
   const answerChecked = answerState.success && answerState.data !== undefined;
@@ -103,12 +159,20 @@ export function ProblemSolverClient({ problem, relatedProblemIds }: ProblemSolve
           {submitError}
         </p>
       )}
+      {hintFailed && (
+        <p
+          role="alert"
+          className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          {t('hintUnavailable')}
+        </p>
+      )}
       <p role="status" className="mb-4 text-sm text-muted-foreground empty:hidden">
         {answerPending ? t('checking') : notSaved ? t('notSaved') : null}
       </p>
       <div aria-busy={answerPending || hintPending}>
         <InteractiveSolver
-          problem={problem}
+          problem={solverProblem}
           userAnswer=""
           onSubmitAnswer={handleSubmitAnswer}
           onRequestHint={handleRequestHint}
@@ -117,6 +181,8 @@ export function ProblemSolverClient({ problem, relatedProblemIds }: ProblemSolve
           isCorrect={isCorrect}
           currentScore={currentScore}
           timeSpent={timeSpent}
+          isSubmitting={answerPending}
+          hintPending={hintPending}
           {...(relatedProblemIds.length > 0
             ? {
                 onNextProblem: () => {

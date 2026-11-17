@@ -5,7 +5,7 @@
  * CRT, eulerPhi, verifyEulerTheorem, multiplicativeOrder,
  * isPrimitiveRoot, findAllPrimitiveRoots, hasPrimitiveRoot,
  * isQuadraticResidue, legendreSymbol, jacobiSymbol, modSqrt,
- * discreteLog
+ * discreteLog, modPowBig
  */
 
 import { describe, expect, it } from 'vitest';
@@ -24,6 +24,7 @@ import {
   modInverse,
   modMul,
   modPow,
+  modPowBig,
   modSqrt,
   modSub,
   multiplicativeOrder,
@@ -739,5 +740,64 @@ describe('multiplicative order and primitive roots at scale', () => {
     expect(roots.length).toBe(eulerPhi(p - 1));
     expect(roots[0]).toBe(2);
     expect(isPrimitiveRoot(roots.at(-1) ?? 0, p)).toBe(true);
+  });
+});
+
+// ===========================================================================
+// BIGINT MODULAR EXPONENTIATION
+// ===========================================================================
+
+describe('modPowBig', () => {
+  it('matches known values', () => {
+    expect(modPowBig(2n, 10n, 1000n)).toBe(24n);
+    expect(modPowBig(3n, 5n, 7n)).toBe(5n);
+  });
+
+  it('returns 1 mod m for a zero exponent, including 0^0', () => {
+    expect(modPowBig(5n, 0n, 7n)).toBe(1n);
+    expect(modPowBig(0n, 0n, 7n)).toBe(1n);
+  });
+
+  it('returns 0n for modulus 1n whatever the base and exponent', () => {
+    expect(modPowBig(5n, 3n, 1n)).toBe(0n);
+    expect(modPowBig(0n, 0n, 1n)).toBe(0n);
+    expect(modPowBig(4n, -3n, 1n)).toBe(0n);
+  });
+
+  it('normalises a negative base into [0, m)', () => {
+    // (-2)^3 = -8 ≡ 2 (mod 5)
+    expect(modPowBig(-2n, 3n, 5n)).toBe(2n);
+    expect(modPowBig(-7n, 1n, 5n)).toBe(3n);
+  });
+
+  it('reduces a base larger than the modulus', () => {
+    expect(modPowBig(12n, 2n, 5n)).toBe(4n);
+  });
+
+  it('computes a negative exponent through the modular inverse', () => {
+    // 3⁻¹ ≡ 5 (mod 7), so 3^-2 ≡ 25 ≡ 4 (mod 7)
+    expect(modPowBig(3n, -1n, 7n)).toBe(5n);
+    expect(modPowBig(3n, -2n, 7n)).toBe(4n);
+    expect((modPowBig(3n, -2n, 7n) * modPowBig(3n, 2n, 7n)) % 7n).toBe(1n);
+  });
+
+  it('throws RangeError for a negative exponent when the base has no inverse', () => {
+    expect(() => modPowBig(4n, -1n, 8n)).toThrow(RangeError);
+    expect(() => modPowBig(0n, -1n, 7n)).toThrow(RangeError);
+  });
+
+  it('throws RangeError for a modulus <= 0n', () => {
+    expect(() => modPowBig(2n, 3n, 0n)).toThrow(RangeError);
+    expect(() => modPowBig(2n, 3n, -5n)).toThrow(RangeError);
+  });
+
+  it('agrees with the number modPow on safe-integer inputs', () => {
+    for (const [b, e, m] of [
+      [2, 100, 1_000_000_007],
+      [123_456, 789, 94_906_267],
+      [7, 0, 13],
+    ] as const) {
+      expect(modPowBig(BigInt(b), BigInt(e), BigInt(m))).toBe(BigInt(modPow(b, e, m)));
+    }
   });
 });

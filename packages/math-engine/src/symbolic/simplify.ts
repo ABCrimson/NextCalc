@@ -11,7 +11,13 @@
  */
 
 import { gcd } from '../number-theory';
-import type { ExpressionNode, FunctionNode, OperatorNode, UnaryOperatorNode } from '../parser/ast';
+import type {
+  ExpressionNode,
+  FunctionNode,
+  Operator,
+  OperatorNode,
+  UnaryOperatorNode,
+} from '../parser/ast';
 import {
   createConstantNode,
   createFunctionNode,
@@ -21,9 +27,11 @@ import {
   isConstantNode,
   isFunctionNode,
   isOperatorNode,
+  isRelationalNode,
   isSymbolNode,
   isUnaryOperatorNode,
 } from '../parser/ast';
+import { containsVariable } from './ast-walk';
 
 // ============================================================================
 // HELPER FUNCTIONS
@@ -70,53 +78,42 @@ export function astEquals(a: ExpressionNode, b: ExpressionNode): boolean {
     });
   }
 
+  if (isRelationalNode(a) && isRelationalNode(b)) {
+    return a.op === b.op && astEquals(a.args[0], b.args[0]) && astEquals(a.args[1], b.args[1]);
+  }
+
   return false;
 }
+
+/** An operator node whose operator is known to be `Op`. */
+type OperatorWith<Op extends Operator> = OperatorNode & { readonly op: Op };
 
 /**
  * Check if expression is a power operation
  */
-function isPower(node: ExpressionNode): node is OperatorNode {
+function isPower(node: ExpressionNode): node is OperatorWith<'^'> {
   return isOperatorNode(node) && node.op === '^';
 }
 
 /**
  * Check if expression is multiplication
  */
-function isMultiplication(node: ExpressionNode): node is OperatorNode {
+function isMultiplication(node: ExpressionNode): node is OperatorWith<'*'> {
   return isOperatorNode(node) && node.op === '*';
 }
 
 /**
  * Check if expression is addition
  */
-function isAddition(node: ExpressionNode): node is OperatorNode {
+function isAddition(node: ExpressionNode): node is OperatorWith<'+'> {
   return isOperatorNode(node) && node.op === '+';
 }
 
 /**
  * Check if expression is subtraction
  */
-function isSubtraction(node: ExpressionNode): node is OperatorNode {
+function isSubtraction(node: ExpressionNode): node is OperatorWith<'-'> {
   return isOperatorNode(node) && node.op === '-';
-}
-
-/**
- * Check if expression contains a specific variable
- */
-function containsVariable(expr: ExpressionNode, variable: string): boolean {
-  if (isConstantNode(expr)) return false;
-  if (isSymbolNode(expr)) return expr.name === variable;
-
-  if (isOperatorNode(expr)) {
-    return expr.args.some((arg) => arg && containsVariable(arg, variable));
-  }
-
-  if (isFunctionNode(expr)) {
-    return expr.args.some((arg) => arg && containsVariable(arg, variable));
-  }
-
-  return false;
 }
 
 // ============================================================================
@@ -270,7 +267,8 @@ function simplifyAddition(
   const combined = combineLikeTerms(left, right, '+');
   if (combined) return combined;
 
-  return createOperatorNode('+', 'add', [left, right] as const);
+  const node = createOperatorNode('+', 'add', [left, right] as const);
+  return collectSum(node) ?? node;
 }
 
 /**
@@ -300,7 +298,8 @@ function simplifySubtraction(
     return createConstantNode(0);
   }
 
-  return createOperatorNode('-', 'subtract', [left, right] as const);
+  const node = createOperatorNode('-', 'subtract', [left, right] as const);
+  return collectSum(node) ?? node;
 }
 
 /**
@@ -341,7 +340,8 @@ function simplifyMultiplication(
   const powerCombined = combinePowers(left, right);
   if (powerCombined) return powerCombined;
 
-  return createOperatorNode('*', 'multiply', [left, right] as const);
+  const node = createOperatorNode('*', 'multiply', [left, right] as const);
+  return collectProduct(node) ?? node;
 }
 
 /**
@@ -376,7 +376,8 @@ function simplifyDivision(
   const cancelled = cancelDivision(left, right);
   if (cancelled) return cancelled;
 
-  return createOperatorNode('/', 'divide', [left, right] as const);
+  const node = createOperatorNode('/', 'divide', [left, right] as const);
+  return collectProduct(node) ?? node;
 }
 
 /**
@@ -502,9 +503,11 @@ function simplifyFunction(node: FunctionNode): ExpressionNode {
     }
   }
 
-  // abs(-x) = abs(x)
+  // abs(c) = |c| for a numeric constant; abs(-x) = abs(x)
   if (node.fn === 'abs') {
     const arg = simplifiedArgs[0];
+    const argVal = arg ? getNumericValue(arg) : null;
+    if (argVal !== null) return createConstantNode(Math.abs(argVal));
     if (arg && isMultiplication(arg)) {
       const left = arg.args[0];
       const right = arg.args[1];
@@ -702,6 +705,237 @@ function cancelDivision(
 }
 
 // ============================================================================
+// N-ARY COLLECTION: like terms in sums, like factors in products
+// ============================================================================
+
+/** One signed term of a flattened sum: `coefficient · rest`, or a number when `rest` is null. */
+interface SumTerm {
+  coefficient: number;
+  rest: ExpressionNode | null;
+}
+
+/** Split a term into its numeric coefficient and the remaining factor (null for a number). */
+function splitCoefficient(node: ExpressionNode): SumTerm {
+  const value = getNumericValue(node);
+  if (value !== null) return { coefficient: value, rest: null };
+
+  if (isUnaryOperatorNode(node)) {
+    const inner = splitCoefficient(node.args[0]);
+    return node.op === '-' ? { coefficient: -inner.coefficient, rest: inner.rest } : inner;
+  }
+
+  if (isMultiplication(node)) {
+    const [left, right] = node.args;
+    const leftVal = getNumericValue(left);
+    if (leftVal !== null) {
+      const inner = splitCoefficient(right);
+      return { coefficient: leftVal * inner.coefficient, rest: inner.rest };
+    }
+    const rightVal = getNumericValue(right);
+    if (rightVal !== null) {
+      const inner = splitCoefficient(left);
+      return { coefficient: rightVal * inner.coefficient, rest: inner.rest };
+    }
+  }
+
+  return { coefficient: 1, rest: node };
+}
+
+/** Flatten a chain of `+`, `-` and unary minus into signed terms. */
+function flattenSum(node: ExpressionNode, sign: number, out: SumTerm[]): void {
+  if (isAddition(node) || isSubtraction(node)) {
+    flattenSum(node.args[0], sign, out);
+    flattenSum(node.args[1], isSubtraction(node) ? -sign : sign, out);
+    return;
+  }
+  if (isUnaryOperatorNode(node)) {
+    flattenSum(node.args[0], node.op === '-' ? -sign : sign, out);
+    return;
+  }
+  const term = splitCoefficient(node);
+  out.push({ coefficient: sign * term.coefficient, rest: term.rest });
+}
+
+/** `c · rest` in the engine's usual shape: a constant, `rest`, or `c * rest`. */
+function scaledTerm(coefficient: number, rest: ExpressionNode | null): ExpressionNode {
+  if (rest === null) return createConstantNode(coefficient);
+  if (coefficient === 1) return rest;
+  return createOperatorNode('*', 'multiply', [createConstantNode(coefficient), rest] as const);
+}
+
+/**
+ * Collect like terms across a whole sum: `1 + x - x → 1`, `2x + 3x - x → 4x`,
+ * `2 + x + 3 → x + 5`. Terms keep the order of their first occurrence and the
+ * folded constant goes last. Returns null when nothing combines, so a sum
+ * with distinct terms keeps its shape.
+ */
+function collectSum(node: ExpressionNode): ExpressionNode | null {
+  const terms: SumTerm[] = [];
+  flattenSum(node, 1, terms);
+
+  let constant = 0;
+  let constantCount = 0;
+  const groups: { coefficient: number; rest: ExpressionNode }[] = [];
+  for (const term of terms) {
+    const rest = term.rest;
+    if (rest === null) {
+      constant += term.coefficient;
+      constantCount++;
+      continue;
+    }
+    const group = groups.find((g) => astEquals(g.rest, rest));
+    if (group) group.coefficient += term.coefficient;
+    else groups.push({ coefficient: term.coefficient, rest });
+  }
+
+  if (groups.length + Math.min(constantCount, 1) >= terms.length) return null;
+
+  let result: ExpressionNode | null = null;
+  for (const group of groups) {
+    if (group.coefficient !== 0) result = appendTerm(result, group.coefficient, group.rest);
+  }
+  if (constant !== 0 || result === null) result = appendTerm(result, constant, null);
+  return result;
+}
+
+/** `sum ± |c|·rest`, or just `c·rest` when the sum is still empty. */
+function appendTerm(
+  sum: ExpressionNode | null,
+  coefficient: number,
+  rest: ExpressionNode | null,
+): ExpressionNode {
+  if (sum === null) return scaledTerm(coefficient, rest);
+  return coefficient < 0
+    ? createOperatorNode('-', 'subtract', [sum, scaledTerm(-coefficient, rest)] as const)
+    : createOperatorNode('+', 'add', [sum, scaledTerm(coefficient, rest)] as const);
+}
+
+/** A flattened product: `numerator / denominator` times `base^exponent` factors. */
+interface ProductParts {
+  /** Product of the numeric constants in the numerator (and the sign of unary minuses). */
+  numerator: number;
+  /** Product of the numeric constants in the denominator. */
+  denominator: number;
+  /** Number of numeric constants folded into `numerator` and `denominator`. */
+  numbers: number;
+  factors: { base: ExpressionNode; exponent: number }[];
+}
+
+/**
+ * Flatten a chain of `*`, `/` and unary minus. `sign` is 1 in a numerator and -1
+ * in a denominator. Returns false when a numeric divisor is zero.
+ */
+function flattenProduct(node: ExpressionNode, sign: 1 | -1, parts: ProductParts): boolean {
+  const value = getNumericValue(node);
+  if (value !== null) {
+    if (sign === 1) {
+      parts.numerator *= value;
+    } else {
+      if (value === 0) return false;
+      parts.denominator *= value;
+    }
+    parts.numbers++;
+    return true;
+  }
+  if (isMultiplication(node)) {
+    return flattenProduct(node.args[0], sign, parts) && flattenProduct(node.args[1], sign, parts);
+  }
+  if (isOperatorNode(node) && node.op === '/') {
+    return (
+      flattenProduct(node.args[0], sign, parts) &&
+      flattenProduct(node.args[1], sign === 1 ? -1 : 1, parts)
+    );
+  }
+  if (isUnaryOperatorNode(node) && node.op === '-') {
+    parts.numerator = -parts.numerator;
+    return flattenProduct(node.args[0], sign, parts);
+  }
+  if (isPower(node)) {
+    const exponent = getNumericValue(node.args[1]);
+    if (exponent !== null) {
+      parts.factors.push({ base: node.args[0], exponent: sign * exponent });
+      return true;
+    }
+  }
+  parts.factors.push({ base: node, exponent: sign });
+  return true;
+}
+
+/** Product of `nodes` as a left-nested `*` chain; null when empty. */
+function productOf(nodes: readonly ExpressionNode[]): ExpressionNode | null {
+  let result: ExpressionNode | null = null;
+  for (const n of nodes) {
+    result = result === null ? n : createOperatorNode('*', 'multiply', [result, n] as const);
+  }
+  return result;
+}
+
+/**
+ * Collect like factors across a whole product or quotient: `x*y/x → y`,
+ * `2*(1+x)/(1+x)^4 → 2/(1+x)^3`, `2*x*3 → 6*x`, `6*x/4 → 3*x/2`. Exponents of
+ * equal bases are added and factors whose exponent reaches zero cancel (as
+ * `x/x → 1` does, for a non-zero x). Numeric constants fold into a numerator and
+ * a denominator kept apart, reduced by their gcd when both are integers, so an
+ * exact rational stays exact (`x/49*49 → x`); a non-integer pair folds into one
+ * float. Returns null when nothing combines.
+ */
+function collectProduct(node: ExpressionNode): ExpressionNode | null {
+  const parts: ProductParts = { numerator: 1, denominator: 1, numbers: 0, factors: [] };
+  if (!flattenProduct(node, 1, parts)) return null;
+
+  const groups: { base: ExpressionNode; exponent: number }[] = [];
+  for (const factor of parts.factors) {
+    const group = groups.find((g) => astEquals(g.base, factor.base));
+    if (group) group.exponent += factor.exponent;
+    else groups.push({ ...factor });
+  }
+
+  if (groups.length >= parts.factors.length && parts.numbers <= 1) return null;
+  if (parts.numerator === 0) return createConstantNode(0);
+
+  let num = parts.numerator;
+  let den = parts.denominator;
+  if (Number.isInteger(num) && Number.isInteger(den)) {
+    const divisor = gcd(Math.abs(num), Math.abs(den));
+    num /= divisor;
+    den /= divisor;
+  } else {
+    num /= den;
+    den = 1;
+  }
+  if (den < 0) {
+    num = -num;
+    den = -den;
+  }
+
+  const power = (base: ExpressionNode, exponent: number): ExpressionNode =>
+    exponent === 1
+      ? base
+      : createOperatorNode('^', 'pow', [base, createConstantNode(exponent)] as const);
+  const numeratorFactors = groups
+    .filter((g) => g.exponent > 0)
+    .map((g) => power(g.base, g.exponent));
+  const denominator = productOf([
+    ...(den !== 1 ? [createConstantNode(den)] : []),
+    ...groups.filter((g) => g.exponent < 0).map((g) => power(g.base, -g.exponent)),
+  ]);
+
+  const product = productOf(numeratorFactors);
+  const numerator =
+    product === null
+      ? createConstantNode(num)
+      : num === 1
+        ? product
+        : createOperatorNode('*', 'multiply', [createConstantNode(num), product] as const);
+
+  const result =
+    denominator === null
+      ? numerator
+      : createOperatorNode('/', 'divide', [numerator, denominator] as const);
+  return astEquals(result, node) ? null : result;
+}
+
+// ============================================================================
 // EXPAND: Algebraic Expansion
 // ============================================================================
 
@@ -743,11 +977,6 @@ export function expand(expr: ExpressionNode): ExpressionNode {
         return expandMultiplication(leftExp, rightExp);
       case '^':
         return expandPower(leftExp, rightExp);
-      case '+':
-      case '-':
-      case '/':
-      case '%':
-        return createOperatorNode(expr.op, expr.fn, [leftExp, rightExp] as const);
       default:
         return createOperatorNode(expr.op, expr.fn, [leftExp, rightExp] as const);
     }
@@ -1305,68 +1534,11 @@ function extractQuadraticCoefficients(
 // ============================================================================
 
 /**
- * Substitute a variable with a value or expression
- *
- * Replaces all occurrences of a variable with the given value or expression.
- * Useful for partial evaluation and symbolic manipulation.
- *
- * @param expr - Expression to substitute into
- * @param variable - Variable name to replace
- * @param value - Value or expression to substitute
- * @returns Expression with substitution applied
- *
- * @example
- * ```typescript
- * const expr = parse("x^2 + 2*x + 1");
- * const substituted = substitute(expr, 'x', parse("y + 1"));
- * // → (y + 1)^2 + 2*(y + 1) + 1
- * ```
+ * `substitute(expr, variable, value)` replaces every occurrence of `variable`
+ * with `value` (an expression or a number), e.g. `substitute(parse('x^2'), 'x',
+ * parse('y + 1'))` gives `(y + 1)^2`. It is defined once in `./ast-walk`.
  */
-export function substitute(
-  expr: ExpressionNode,
-  variable: string,
-  value: ExpressionNode | number,
-): ExpressionNode {
-  const valueNode = typeof value === 'number' ? createConstantNode(value) : value;
-
-  return substituteRecursive(expr, variable, valueNode);
-}
-
-/**
- * Recursive substitution helper
- */
-function substituteRecursive(
-  expr: ExpressionNode,
-  variable: string,
-  value: ExpressionNode,
-): ExpressionNode {
-  if (isConstantNode(expr)) {
-    return expr;
-  }
-
-  if (isSymbolNode(expr)) {
-    return expr.name === variable ? value : expr;
-  }
-
-  if (isOperatorNode(expr)) {
-    const [left, right] = expr.args;
-    const leftSub = substituteRecursive(left, variable, value);
-    const rightSub = substituteRecursive(right, variable, value);
-    return createOperatorNode(expr.op, expr.fn, [leftSub, rightSub] as const);
-  }
-
-  if (isUnaryOperatorNode(expr)) {
-    const operandSub = substituteRecursive(expr.args[0], variable, value);
-    return createUnaryOperatorNode(expr.op, expr.fn, [operandSub] as const);
-  }
-
-  if (isFunctionNode(expr)) {
-    const argsSub = expr.args.map((arg) => substituteRecursive(arg, variable, value));
-    return createFunctionNode(expr.fn, argsSub);
-  }
-
-  return expr;
-}
+export { substitute } from './ast-walk';
 
 // ============================================================================
 // UTILITY EXPORTS

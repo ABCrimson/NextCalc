@@ -1,16 +1,16 @@
 /**
  * NextAuth.js v5 (next-auth@5.0.0-beta.32) Main Configuration
  *
- * Integrates with the Prisma 7 adapter and extends session with custom user data.
+ * Integrates with @auth/prisma-adapter over the shared @nextcalc/database client and extends the session with custom user data.
  *
  * @see https://authjs.dev/getting-started/session-management
  */
 
 import { PrismaAdapter } from '@auth/prisma-adapter';
-import { UserRole } from '@nextcalc/database';
+import { prisma, UserRole } from '@nextcalc/database';
 import NextAuth from 'next-auth';
 import type { JWT } from 'next-auth/jwt';
-import { prisma } from '@/lib/prisma';
+import { loadSessionUser } from '@/lib/graphql/session-user';
 import { authConfig } from './auth.config';
 
 /**
@@ -29,11 +29,10 @@ export const {
   signOut,
 } = NextAuth({
   ...authConfig,
-  // @auth/prisma-adapter is typed against its own bundled @prisma/client; our Prisma 7
-  // client (@nextcalc/database) is structurally identical but a distinct nominal type, so
-  // we cast to the adapter's exact expected parameter type (not `any`). Upstream type-only
-  // incompatibility — safe at runtime.
-  adapter: PrismaAdapter(prisma as Parameters<typeof PrismaAdapter>[0]),
+  // @auth/prisma-adapter declares its parameter as PrismaClient from @prisma/client, which
+  // re-exports the never-generated .prisma/client (this schema's prisma-client generator writes
+  // to packages/database/src/generated/prisma), so the type is `any` and no cast is needed.
+  adapter: PrismaAdapter(prisma),
   session: {
     strategy: 'jwt',
     maxAge: 30 * 24 * 60 * 60, // 30 days
@@ -60,34 +59,39 @@ export const {
         token.picture = user.image ?? null;
       }
 
-      // Every request re-reads the user row: sign-in stamps the current
-      // tokenVersion, later requests are rejected once revokeAllSessions has
-      // incremented it, and the role always follows the database.
+      // Every request re-reads the user row through loadSessionUser, whose
+      // React cache() lets the RSC GraphQL client in the same server render
+      // reuse this read (in route handlers and server actions it calls
+      // through, one read per call). Sign-in stamps the current tokenVersion,
+      // later requests are rejected once revokeAllSessions has incremented it,
+      // a deleted user row ends the session, and the role always follows the
+      // database.
       if (token.id) {
+        let dbUser: Awaited<ReturnType<typeof loadSessionUser>>;
         try {
-          const dbUser = await prisma.user.findUnique({
-            where: { id: token.id },
-            select: { tokenVersion: true, role: true, name: true, email: true, image: true },
-          });
-
-          if (dbUser) {
-            if (isSignIn) {
-              token.version = dbUser.tokenVersion;
-            } else if (dbUser.tokenVersion !== (token.version ?? 0)) {
-              return null;
-            }
-
-            token.role = dbUser.role;
-
-            if (trigger === 'update') {
-              token.name = dbUser.name;
-              token.email = dbUser.email;
-              token.picture = dbUser.image;
-            }
-          }
+          dbUser = await loadSessionUser(token.id);
         } catch (error) {
-          // Database not available - continue with token data
+          // Deliberate fail-open: when the database is unreachable the token
+          // is kept as it is (no revocation, deletion or role check runs) so a
+          // database outage does not sign every user out.
           console.warn('Database not available for token refresh:', error);
+          return token;
+        }
+
+        if (!dbUser) return null;
+
+        if (isSignIn) {
+          token.version = dbUser.tokenVersion;
+        } else if (dbUser.tokenVersion !== (token.version ?? 0)) {
+          return null;
+        }
+
+        token.role = dbUser.role;
+
+        if (trigger === 'update') {
+          token.name = dbUser.name;
+          token.email = dbUser.email;
+          token.picture = dbUser.image;
         }
       }
 

@@ -1,19 +1,25 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { localeFromParams } from '@/app/[locale]/locale-params';
 import { ComplexPanel } from '@/components/calculator/complex-panel';
 
-export const metadata: Metadata = {
-  title: 'Complex Numbers',
-  description:
-    'Complex number calculator with support for rectangular, polar, and exponential forms. Perform arithmetic, functions, and visualize on the Argand diagram.',
-};
+/** Localized metadata; the root layout's title template adds the site name. */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await localeFromParams(params);
+  const t = await getTranslations({ locale, namespace: 'complex' });
+  return { title: t('title'), description: t('description') };
+}
 
 export default async function ComplexPage({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
+  const locale = await localeFromParams(params);
   setRequestLocale(locale);
   const t = await getTranslations('complex');
   return (
-    <main className="relative min-h-screen">
+    <div className="relative min-h-screen">
       {/* Animated gradient background matching other pages */}
       <div className="fixed inset-0 -z-10 overflow-hidden">
         {/* Base gradient */}
@@ -53,7 +59,7 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
           className="absolute inset-0"
           style={{
             backgroundImage:
-              'radial-gradient(circle, oklch(0.55 0.02 250 / 0.15) 1px, transparent 1px)',
+              'radial-gradient(circle, color-mix(in oklch, var(--color-muted-foreground) 15%, transparent) 1px, transparent 1px)',
             backgroundSize: '32px 32px',
           }}
         />
@@ -184,7 +190,7 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
                     >
                       +
                     </span>
-                    Addition: z&#x2081; + z&#x2082;
+                    {t('ops.add')}
                   </li>
                   <li className="flex items-center gap-2">
                     <span
@@ -196,7 +202,7 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
                     >
                       &minus;
                     </span>
-                    Subtraction: z&#x2081; &minus; z&#x2082;
+                    {t('ops.sub')}
                   </li>
                   <li className="flex items-center gap-2">
                     <span
@@ -208,7 +214,7 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
                     >
                       &times;
                     </span>
-                    Multiplication: z&#x2081; &times; z&#x2082;
+                    {t('ops.mul')}
                   </li>
                   <li className="flex items-center gap-2">
                     <span
@@ -220,7 +226,7 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
                     >
                       &divide;
                     </span>
-                    Division: z&#x2081; &divide; z&#x2082;
+                    {t('ops.div')}
                   </li>
                   <li className="flex items-center gap-2">
                     <span
@@ -232,7 +238,7 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
                     >
                       ^
                     </span>
-                    Power: z&#x2081; ^ z&#x2082; (general complex power)
+                    {t('ops.pow')}
                   </li>
                 </ul>
               </div>
@@ -275,11 +281,11 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
                   </h3>
                 </div>
                 <ul className="text-sm space-y-1.5" style={{ color: 'oklch(0.75 0.08 300)' }}>
-                  <li>Conjugate &#x7a;&#x305;, Negate &minus;z</li>
-                  <li>Modulus |z|, Argument arg(z)</li>
-                  <li>Square root &#x221a;z (principal branch)</li>
-                  <li>Exponential e^z, Natural log ln(z)</li>
-                  <li>Trigonometric sin(z), cos(z)</li>
+                  <li>{t('unary.conjNeg')}</li>
+                  <li>{t('unary.modArg')}</li>
+                  <li>{t('unary.sqrt')}</li>
+                  <li>{t('unary.expLn')}</li>
+                  <li>{t('unary.trig')}</li>
                 </ul>
               </div>
             </div>
@@ -321,11 +327,11 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
                   </h3>
                 </div>
                 <ul className="text-sm space-y-1.5" style={{ color: 'oklch(0.75 0.07 155)' }}>
-                  <li>Rectangular: a + bi</li>
-                  <li>Polar: r &ang; &theta;&deg;</li>
-                  <li>Exponential: r &middot; e^(i&theta;)</li>
-                  <li>Automatic conversion between all forms</li>
-                  <li>KaTeX-rendered LaTeX output</li>
+                  <li>{t('forms.rect')}</li>
+                  <li>{t('forms.polar')}</li>
+                  <li>{t('forms.exp')}</li>
+                  <li>{t('forms.auto')}</li>
+                  <li>{t('forms.katex')}</li>
                 </ul>
               </div>
             </div>
@@ -367,11 +373,11 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
                   </h3>
                 </div>
                 <ul className="text-sm space-y-1.5" style={{ color: 'oklch(0.75 0.07 30)' }}>
-                  <li>SVG complex plane visualization</li>
-                  <li>Vectors from origin to each number</li>
-                  <li>Projection lines to real and imaginary axes</li>
-                  <li>Auto-scaling to fit all points</li>
-                  <li>Color-coded operands and results</li>
+                  <li>{t('argand.svg')}</li>
+                  <li>{t('argand.vectors')}</li>
+                  <li>{t('argand.projections')}</li>
+                  <li>{t('argand.autoscale')}</li>
+                  <li>{t('argand.colors')}</li>
                 </ul>
               </div>
             </div>
@@ -396,31 +402,31 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
             {[
               {
                 accent: '264',
-                label: 'Multiplication',
+                label: t('example.mul'),
                 expression: '(3+4i) × (1−2i)',
                 result: '11−2i',
                 detail: '|z| = √125 ≈ 11.18 | arg ≈ −10.3°',
               },
               {
                 accent: '300',
-                label: 'Division',
+                label: t('example.div'),
                 expression: '(1+i) ÷ (1−i)',
                 result: 'i',
                 detail: '|z| = 1 | arg = 90°',
               },
               {
                 accent: '155',
-                label: "Euler's Identity",
-                expression: 'e^(iπ) using exp on 0+πi',
+                label: t('example.euler'),
+                expression: t('example.eulerExpr'),
                 result: '−1 + 0i',
-                detail: 'The most beautiful equation in mathematics',
+                detail: t('example.eulerDetail'),
               },
               {
                 accent: '30',
-                label: 'Square Root of -1',
+                label: t('example.sqrt'),
                 expression: '√(−1) = i',
                 result: '0+i',
-                detail: 'Polar: 1 ∠ 90°',
+                detail: t('example.sqrtDetail'),
               },
             ].map(({ accent, label, expression, result, detail }) => (
               <div
@@ -488,57 +494,24 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
             <div className="relative space-y-3">
               {[
                 {
-                  title: 'Input Format',
-                  body: (
-                    <>
-                      Enter rectangular numbers as{' '}
-                      <code
-                        className="font-mono text-xs px-1.5 py-0.5 rounded"
-                        style={{
-                          background: 'oklch(0.65 0.22 264 / 0.15)',
-                          color: 'oklch(0.82 0.18 264)',
-                        }}
-                      >
-                        3+4i
-                      </code>
-                      ,{' '}
-                      <code
-                        className="font-mono text-xs px-1.5 py-0.5 rounded"
-                        style={{
-                          background: 'oklch(0.65 0.22 264 / 0.15)',
-                          color: 'oklch(0.82 0.18 264)',
-                        }}
-                      >
-                        -2-i
-                      </code>
-                      , or{' '}
-                      <code
-                        className="font-mono text-xs px-1.5 py-0.5 rounded"
-                        style={{
-                          background: 'oklch(0.65 0.22 264 / 0.15)',
-                          color: 'oklch(0.82 0.18 264)',
-                        }}
-                      >
-                        5i
-                      </code>
-                    </>
-                  ),
+                  title: t('tip.inputTitle'),
+                  body: t('tip.input', { a: '3+4i', b: '-2-i', c: '5i' }),
                 },
                 {
-                  title: 'Polar Input',
-                  body: 'Switch to r∠\u03b8 mode and enter magnitude and angle in degrees',
+                  title: t('tip.polarTitle'),
+                  body: t('tip.polar'),
                 },
                 {
-                  title: 'Mode Conversion',
-                  body: 'Click a+bi or r∠\u03b8 to switch mode \u2014 values are automatically converted',
+                  title: t('tip.modeTitle'),
+                  body: t('tip.mode'),
                 },
                 {
-                  title: 'Power',
-                  body: "Integer powers use De Moivre's theorem; fractional/complex powers use the general formula e^(z\u2082 ln z\u2081)",
+                  title: t('tip.powerTitle'),
+                  body: t('tip.power'),
                 },
                 {
-                  title: 'Results',
-                  body: 'Click the copy icon on any form to copy the plain-text value to clipboard',
+                  title: t('tip.resultsTitle'),
+                  body: t('tip.results'),
                 },
               ].map(({ title, body }) => (
                 <p key={title} className="text-sm" style={{ color: 'oklch(0.75 0.05 264)' }}>
@@ -549,6 +522,6 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
           </div>
         </section>
       </div>
-    </main>
+    </div>
   );
 }

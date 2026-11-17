@@ -2,6 +2,7 @@
  * Tests for symbolic integration
  */
 
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { ExpressionNode } from '../parser/ast';
 import { evaluate } from '../parser/evaluator';
@@ -215,6 +216,9 @@ describe('integrate', () => {
       '3/x',
       '-x',
       '-sin(x)',
+      'exp(-x)',
+      '-exp(-2*x)',
+      'sin(-x)',
       'a',
       'e^x',
       'e^(2*x)',
@@ -328,4 +332,78 @@ describe('error causes (me-symbolic-39)', () => {
     expect(Error.isError(thrown)).toBe(true);
     expect(Error.isError((thrown as Error).cause)).toBe(true);
   });
+});
+
+describe('antiderivative property (me-symbolic-36)', () => {
+  /** A number as a parseable literal: negatives are parenthesised. */
+  const literal = (n: number): string => (n < 0 ? `(${n})` : `${n}`);
+  /** Round to four decimals so the literal never prints in exponent notation. */
+  const round4 = (n: number): number => Math.round(n * 1e4) / 1e4;
+
+  const slope = fc
+    .tuple(fc.double({ min: 0.25, max: 2, noNaN: true }), fc.boolean())
+    .map(([magnitude, negative]) => round4(negative ? -magnitude : magnitude));
+  const offset = fc.double({ min: -1, max: 1, noNaN: true }).map(round4);
+
+  /** c * x^n * f(a*x + b) with f one of sin, cos, exp or the constant 1. */
+  const term = fc
+    .record({
+      coefficient: fc.integer({ min: -5, max: 5 }).filter((c) => c !== 0),
+      power: fc.integer({ min: 0, max: 3 }),
+      fn: fc.constantFrom('sin', 'cos', 'exp', 'one'),
+      a: slope,
+      b: offset,
+    })
+    .map(({ coefficient, power, fn, a, b }) => {
+      const factors = [
+        ...(coefficient === 1 ? [] : [literal(coefficient)]),
+        ...(power === 0 ? [] : [`x^${power}`]),
+        ...(fn === 'one' ? [] : [`${fn}(${literal(a)}*x+${literal(b)})`]),
+      ];
+      return factors.length === 0 ? '1' : factors.join('*');
+    });
+
+  const integrand = fc.array(term, { minLength: 1, maxLength: 4 });
+
+  const at = (expr: string | ExpressionNode, x: number): number => {
+    const result = evaluate(expr, { variables: { x } });
+    return result.success ? Number(result.value) : Number.NaN;
+  };
+
+  it('d/dx of integrate(f) equals f at random points in [0.5, 2] to 1e-6', () => {
+    fc.assert(
+      fc.property(integrand, fc.double({ min: 0.5, max: 2, noNaN: true }), (terms, x) => {
+        const f = terms.join(' + ');
+        const antiderivative = integrate(f, 'x');
+        const h = 1e-4;
+        const derivative = (at(antiderivative, x + h) - at(antiderivative, x - h)) / (2 * h);
+        // Relative to the summed term magnitudes, so a sum whose terms
+        // cancel near x is not held to a relative error of its tiny total.
+        const scale = Math.max(1, ...terms.map((t) => Math.abs(at(t, x))));
+        const expected = at(f, x);
+        expect(Number.isFinite(derivative), `${f} at x = ${x}`).toBe(true);
+        expect(Math.abs(derivative - expected) / scale, `${f} at x = ${x}`).toBeLessThan(1e-6);
+      }),
+      { seed: 20261116, numRuns: 200 },
+    );
+  });
+});
+
+describe('a factor of 1 beside a single variable factor', () => {
+  const at = (expr: string | ExpressionNode, x: number): number => {
+    const result = evaluate(expr, { variables: { x } });
+    return result.success ? Number(result.value) : Number.NaN;
+  };
+
+  it.each(['1*sin(x)', '1*x^2*1', 'sin(2*x+0.5)*1'])(
+    'integrates %s like the factor without the 1',
+    (f) => {
+      const antiderivative = integrate(f, 'x');
+      for (const x of [0.5, 1.25, 2]) {
+        const h = 1e-4;
+        const derivative = (at(antiderivative, x + h) - at(antiderivative, x - h)) / (2 * h);
+        expect(Math.abs(derivative - at(f, x)), `${f} at x = ${x}`).toBeLessThan(1e-6);
+      }
+    },
+  );
 });

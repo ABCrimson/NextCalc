@@ -16,7 +16,32 @@
 import type { UserRole } from '@nextcalc/database';
 import type { Session } from 'next-auth';
 import { signOut as nextAuthSignOut, useSession as useNextAuthSession } from 'next-auth/react';
+import { hasLocale } from 'next-intl';
 import { useEffect, useState } from 'react';
+import { getPathname, useRouter } from '@/i18n/navigation';
+import { type Locale, routing } from '@/i18n/routing';
+
+/** Locale-agnostic pathname of the custom sign-in page. */
+const SIGN_IN_PATHNAME = '/auth/signin';
+
+/**
+ * Locale of the current page: the first path segment when it is a configured
+ * locale, otherwise the default locale.
+ */
+function currentLocale(): Locale {
+  const segment = window.location.pathname.split('/')[1];
+  return routing.locales.find((locale) => locale === segment) ?? routing.defaultLocale;
+}
+
+/**
+ * `path` as a URL of `locale`: a path whose first segment is already a
+ * configured locale is kept as is, any other same-origin path gets the
+ * locale prefix from the i18n routing.
+ */
+function localizedPath(path: string, locale: Locale): string {
+  const segment = path.split(/[/?#]/)[1];
+  return hasLocale(routing.locales, segment) ? path : getPathname({ href: path, locale });
+}
 
 /**
  * Session type — re-exported from NextAuth so the augmented `user` shape
@@ -68,22 +93,25 @@ export const useUser = () => {
 /**
  * Use Required Auth Hook
  *
- * Redirects to sign-in page if user is not authenticated.
+ * Routes to the current locale's sign-in page (client-side, through the
+ * `i18n/navigation` router) if the user is not authenticated.
  * Useful for protected pages.
  *
- * @param redirectUrl URL to redirect to after sign in (default: current page)
+ * @param redirectUrl URL to redirect to after sign in (default: the current
+ *   locale-prefixed path plus its search string)
  */
 export const useRequireAuth = (redirectUrl?: string) => {
   const { session, status } = useSession();
+  const router = useRouter();
   const [isRedirecting, setIsRedirecting] = useState(false);
 
   useEffect(() => {
     if (status === 'unauthenticated' && !isRedirecting) {
       setIsRedirecting(true);
-      const callbackUrl = redirectUrl || window.location.pathname;
-      window.location.href = `/auth/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`;
+      const callbackUrl = redirectUrl || `${window.location.pathname}${window.location.search}`;
+      router.push({ pathname: SIGN_IN_PATHNAME, query: { callbackUrl } });
     }
-  }, [status, redirectUrl, isRedirecting]);
+  }, [status, redirectUrl, isRedirecting, router]);
 
   if (status === 'loading' || status === 'unauthenticated' || isRedirecting) {
     return null;
@@ -106,12 +134,23 @@ export const useHasRole = (...requiredRoles: UserRole[]) => {
 /**
  * Sign In Function
  *
- * Redirects to the app's custom sign-in page with a callback URL.
+ * Navigates to the app's custom sign-in page for the current locale (taken
+ * from the first path segment, else the default locale) with a callback URL.
+ * The callback is sent locale-prefixed, so the sign-in page can use it as is.
  *
- * @param callbackUrl URL to redirect to after sign in
+ * @param callbackUrl Path to return to after sign in, usually unprefixed
+ *   (`'/profile'`); it gets the current locale's prefix unless it already
+ *   starts with a locale (default: the current locale's home page)
  */
 export const signIn = (callbackUrl = '/') => {
-  window.location.href = `/auth/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`;
+  const locale = currentLocale();
+  window.location.href = getPathname({
+    href: {
+      pathname: SIGN_IN_PATHNAME,
+      query: { callbackUrl: localizedPath(callbackUrl, locale) },
+    },
+    locale,
+  });
 };
 
 /**
@@ -119,10 +158,10 @@ export const signIn = (callbackUrl = '/') => {
  *
  * Signs out the current user via NextAuth and redirects.
  *
- * @param callbackUrl URL to redirect to after sign out (default: home page)
+ * @param redirectTo URL to redirect to after sign out (default: home page)
  */
-export const signOut = async (callbackUrl = '/') => {
-  await nextAuthSignOut({ callbackUrl });
+export const signOut = async (redirectTo = '/') => {
+  await nextAuthSignOut({ redirectTo });
 };
 
 /**

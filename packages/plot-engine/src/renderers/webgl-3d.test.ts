@@ -12,14 +12,14 @@
  */
 
 import * as THREE from 'three/webgpu';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import type {
   Plot2DCartesianConfig,
-  Plot3DCurveConfig,
   Plot3DParametricCurveConfig,
   Plot3DParametricSurfaceConfig,
   Plot3DSurfaceConfig,
 } from '../types/index';
+import * as painter from './cubemap-painter';
 import {
   type CubemapResolution,
   createProceduralHDRCubeMap,
@@ -27,6 +27,14 @@ import {
   toHalf,
   WebGL3DRenderer,
 } from './webgl-3d';
+
+// createCubePainter is wrapped in a spy so tests can tell whether the cubemap
+// was painted on the main thread (webgl-3d.ts calls it) or in the fake worker
+// (which runs the unwrapped module from vi.importActual).
+vi.mock('./cubemap-painter', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./cubemap-painter')>();
+  return { ...actual, createCubePainter: vi.fn(actual.createCubePainter) };
+});
 
 function make2DConfig(): Plot2DCartesianConfig {
   const axis = {
@@ -67,7 +75,6 @@ describe('WebGL3DRenderer.render', () => {
 interface GeometryHarness {
   renderSurface(config: Plot3DSurfaceConfig): void;
   renderParametricSurface(config: Plot3DParametricSurfaceConfig): void;
-  renderCurve(config: Plot3DCurveConfig): void;
   renderParametricCurve(config: Plot3DParametricCurveConfig): void;
   scene: THREE.Scene | null;
   currentMesh: THREE.Mesh | THREE.Line | null;
@@ -188,11 +195,20 @@ describe('WebGL3DRenderer curve gaps (plot-engine-09)', () => {
     z: (t: number) => (Math.abs(t) < 0.5 ? Number.NaN : t),
   };
 
-  it('does not bridge the gap of a 3d-curve', () => {
+  it('does not bridge the gap of a tube 3d-parametric-curve', () => {
     const h = geometryHarness();
-    h.renderCurve({ type: '3d-curve', functions: gapFunctions, tRange: { min: -1, max: 1 } });
-    // Sample spacing is 0.002 in x and z; a bridge would be about 1.4 long.
-    expect(longestPiece(h.currentMesh as THREE.Line)).toBeLessThan(0.01);
+    h.renderParametricCurve({
+      type: '3d-parametric-curve',
+      functions: gapFunctions,
+      tRange: { min: -1, max: 1 },
+      style: { tube: { enabled: true, radius: 0.05 } },
+    });
+    // Every tube vertex lies within the radius of a defined sample (|x| >= 0.5);
+    // a tube bridging the gap would put vertices near x = 0.
+    const pos = h.currentMesh!.geometry.getAttribute('position');
+    let innermost = Infinity;
+    for (let v = 0; v < pos.count; v++) innermost = Math.min(innermost, Math.abs(pos.getX(v)));
+    expect(innermost).toBeGreaterThan(0.4);
   });
 
   it('does not bridge the gap of a 3d-parametric-curve', () => {
@@ -245,16 +261,21 @@ describe('WebGL3DRenderer curve colours (plot-engine-26)', () => {
     expect([c.r, c.g, c.b].map((v) => Math.round(v))).toEqual([0, 1, 0]);
   });
 
-  it('3d-curve honours style.line.color', () => {
+  it('line curve honours a short hex style.line.color', () => {
     const h = geometryHarness();
-    h.renderCurve({ type: '3d-curve', functions, tRange, style: { line: { color: '#00f' } } });
+    h.renderParametricCurve({
+      type: '3d-parametric-curve',
+      functions,
+      tRange,
+      style: { line: { color: '#00f' } },
+    });
     const c = lineColour(h.currentMesh).getRGB(new THREE.Color(), THREE.SRGBColorSpace);
     expect([c.r, c.g, c.b].map((v) => Math.round(v))).toEqual([0, 0, 1]);
   });
 
   it('falls back to the default blue without a colour', () => {
     const h = geometryHarness();
-    h.renderCurve({ type: '3d-curve', functions, tRange });
+    h.renderParametricCurve({ type: '3d-parametric-curve', functions, tRange });
     expect(lineColour(h.currentMesh).getHex(THREE.SRGBColorSpace)).toBe(0x2563eb);
   });
 });
@@ -408,5 +429,208 @@ describe('WebGL3DRenderer memory metric (plot-engine-44)', () => {
     await vi.waitFor(() => expect(harness.scene!.environment).not.toBeNull());
     // Six RGBA half-float faces of 32 x 32 texels.
     expect(renderer.getMetrics().memoryUsage).toBe(expected + 6 * 32 * 32 * 4 * 2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Cubemap generation in a module worker (plot-engine-24). happy-dom has no
+// Worker, so FakeWorker stands in: it speaks the real protocol, painting with
+// the unwrapped cubemap-painter module and delivering one message per task.
+// ---------------------------------------------------------------------------
+
+class FakeWorker extends EventTarget {
+  /** 'paint' answers like cubemap.worker.ts; 'error' fails as an unbuildable worker does. */
+  static mode: 'paint' | 'error' = 'paint';
+  static instances: FakeWorker[] = [];
+
+  readonly url: URL | string;
+  readonly options: WorkerOptions | undefined;
+  delivered = 0;
+  terminated = false;
+  readonly terminate = vi.fn(() => {
+    this.terminated = true;
+  });
+
+  constructor(url: URL | string, options?: WorkerOptions) {
+    super();
+    this.url = url;
+    this.options = options;
+    FakeWorker.instances.push(this);
+  }
+
+  postMessage(request: painter.CubemapWorkerRequest): void {
+    void this.answer(request);
+  }
+
+  private async answer(request: painter.CubemapWorkerRequest): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (this.terminated) return;
+    if (FakeWorker.mode === 'error') {
+      this.dispatchEvent(new Event('error'));
+      return;
+    }
+    const actual = await vi.importActual<typeof painter>('./cubemap-painter');
+    const messages: painter.CubemapWorkerResponse[] = [];
+    actual.paintCubemapFaces(request, (message) => messages.push(message));
+    for (const data of messages) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (this.terminated) return;
+      this.delivered++;
+      this.dispatchEvent(new MessageEvent('message', { data }));
+    }
+  }
+}
+
+describe('createProceduralHDRCubeMapAsync in a worker (plot-engine-24)', () => {
+  const tiny = 32 as unknown as CubemapResolution;
+  const mainThreadPainter = vi.mocked(painter.createCubePainter);
+
+  function faceData(texture: THREE.CubeTexture, face: number): number[] {
+    const image = (texture.images as THREE.DataTexture[])[face]!;
+    return Array.from(image.image.data as Uint16Array);
+  }
+
+  beforeEach(() => {
+    FakeWorker.mode = 'paint';
+    FakeWorker.instances = [];
+    vi.stubGlobal('Worker', FakeWorker);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('paints in the module worker and matches the synchronous result texel for texel', async () => {
+    const sync = createProceduralHDRCubeMap('great-attractor', tiny);
+    mainThreadPainter.mockClear();
+
+    const async = await createProceduralHDRCubeMapAsync('great-attractor', tiny);
+
+    expect(mainThreadPainter).not.toHaveBeenCalled();
+    expect(FakeWorker.instances).toHaveLength(1);
+    const worker = FakeWorker.instances[0]!;
+    // Vite's worker transform rewrites the emitted .js specifier to the .ts source.
+    expect(String(worker.url)).toMatch(/\/cubemap\.worker\.(js|ts)(\?|$)/);
+    expect(worker.options).toEqual({ type: 'module' });
+    expect(worker.terminate).toHaveBeenCalled();
+    for (let face = 0; face < 6; face++) {
+      expect(faceData(async, face)).toEqual(faceData(sync, face));
+    }
+  });
+
+  it('terminates the worker and rejects with the reason when aborted mid-build', async () => {
+    const controller = new AbortController();
+    const build = createProceduralHDRCubeMapAsync('dipole-repeller', tiny, {
+      signal: controller.signal,
+    });
+    const settled = build.catch((error: unknown) => error);
+
+    await vi.waitFor(() => expect(FakeWorker.instances[0]?.delivered).toBeGreaterThan(0));
+    const reason = new Error('superseded');
+    controller.abort(reason);
+
+    expect(await settled).toBe(reason);
+    expect(FakeWorker.instances[0]!.terminate).toHaveBeenCalled();
+  });
+
+  it('falls back to the main-thread loop with identical data when the worker errors', async () => {
+    FakeWorker.mode = 'error';
+    const sync = createProceduralHDRCubeMap('shapley-attractor', tiny);
+    mainThreadPainter.mockClear();
+
+    const async = await createProceduralHDRCubeMapAsync('shapley-attractor', tiny);
+
+    expect(FakeWorker.instances[0]!.terminate).toHaveBeenCalled();
+    expect(mainThreadPainter).toHaveBeenCalledTimes(1);
+    for (let face = 0; face < 6; face++) {
+      expect(faceData(async, face)).toEqual(faceData(sync, face));
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// resize() and drawFrameInto() (plot-engine-25, plot-engine-05). A stub stands
+// in for the WebGPURenderer, which needs a GPU device.
+// ---------------------------------------------------------------------------
+
+interface FrameHarness {
+  renderer: { setPixelRatio: Mock; setSize: Mock; render: Mock } | null;
+  scene: THREE.Scene | null;
+  camera: THREE.PerspectiveCamera | null;
+  currentMesh: THREE.Mesh | THREE.Line | null;
+}
+
+function frameHarness(canvas = document.createElement('canvas')) {
+  const renderer = new WebGL3DRenderer(canvas);
+  const harness = renderer as unknown as FrameHarness;
+  const three = { setPixelRatio: vi.fn(), setSize: vi.fn(), render: vi.fn() };
+  harness.renderer = three;
+  harness.scene = new THREE.Scene();
+  harness.camera = new THREE.PerspectiveCamera(75, 1, 0.1, 2000);
+  return { renderer, harness, three, canvas };
+}
+
+describe('WebGL3DRenderer.resize (plot-engine-25)', () => {
+  it('sets the pixel ratio, then sizes in CSS pixels without touching the canvas', () => {
+    const { renderer, harness, three, canvas } = frameHarness();
+    canvas.width = 123;
+    canvas.height = 45;
+
+    renderer.resize(400, 300, 2);
+
+    expect(three.setPixelRatio).toHaveBeenCalledWith(2);
+    expect(three.setSize).toHaveBeenCalledWith(400, 300, false);
+    expect(three.setPixelRatio.mock.invocationCallOrder[0]!).toBeLessThan(
+      three.setSize.mock.invocationCallOrder[0]!,
+    );
+    expect(canvas.width).toBe(123);
+    expect(canvas.height).toBe(45);
+    expect(harness.camera!.aspect).toBeCloseTo(400 / 300, 12);
+  });
+
+  it('caps the pixel ratio at 2', () => {
+    const { renderer, three } = frameHarness();
+    renderer.resize(400, 300, 3);
+    expect(three.setPixelRatio).toHaveBeenCalledWith(2);
+  });
+});
+
+describe('WebGL3DRenderer.drawFrameInto (plot-engine-05)', () => {
+  const config: Plot3DSurfaceConfig = {
+    type: '3d-surface',
+    fn: (x, y) => x * y,
+    viewport: { xMin: -1, xMax: 1, yMin: -1, yMax: 1 },
+    resolution: { x: 4, y: 4 },
+  };
+
+  /** A 2D context double; drawFrameInto only calls drawImage on it. */
+  function contextDouble() {
+    const drawImage = vi.fn();
+    return { ctx: { drawImage } as unknown as CanvasRenderingContext2D, drawImage };
+  }
+
+  it('throws before any render and draws nothing', () => {
+    const { renderer } = frameHarness();
+    const { ctx, drawImage } = contextDouble();
+
+    expect(() => renderer.drawFrameInto(ctx, 800, 600)).toThrow('webgl2: nothing rendered yet');
+    expect(drawImage).not.toHaveBeenCalled();
+  });
+
+  it('redraws the last config without rebuilding it, then copies the canvas', () => {
+    const { renderer, harness, three, canvas } = frameHarness();
+    const { ctx, drawImage } = contextDouble();
+    renderer.render(config);
+    const mesh = harness.currentMesh;
+    expect(three.render).toHaveBeenCalledTimes(1);
+
+    renderer.drawFrameInto(ctx, 800, 600);
+
+    expect(three.render).toHaveBeenCalledTimes(2);
+    expect(harness.currentMesh).toBe(mesh);
+    expect(drawImage).toHaveBeenCalledWith(canvas, 0, 0, 800, 600);
+    expect(three.render.mock.invocationCallOrder[1]!).toBeLessThan(
+      drawImage.mock.invocationCallOrder[0]!,
+    );
   });
 });

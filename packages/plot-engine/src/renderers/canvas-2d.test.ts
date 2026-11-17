@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AxisConfig, Plot2DCartesianConfig, Plot2DPolarConfig } from '../types/index';
+import type {
+  AxisConfig,
+  Plot2DCartesianConfig,
+  Plot2DParametricConfig,
+  Plot2DPolarConfig,
+} from '../types/index';
 import { CartesianSampleCache } from '../utils/sample-cache';
 import { Canvas2DRenderer } from './canvas-2d';
 
@@ -82,5 +87,196 @@ describe('Canvas2DRenderer cartesian sampling view (plot-engine-19)', () => {
 
     // No CSS layout in the stand-in canvas, so the backing size is the pixel size.
     expect(get).toHaveBeenCalledWith(fn, -5, 5, { yMin: -2, yMax: 30, width: 800, height: 600 });
+  });
+});
+
+/** A 2D context stand-in that records path calls, strokes and drawImage calls. */
+function pathRecorder() {
+  const log: Array<{ op: string; args: unknown[] }> = [];
+  const ctx = new Proxy({} as Record<string | symbol, unknown>, {
+    get: (_target, key) =>
+      typeof key === 'string'
+        ? (...args: unknown[]) => {
+            log.push({ op: key, args });
+            return key === 'measureText' ? { width: 0 } : undefined;
+          }
+        : undefined,
+    set: () => true,
+  });
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, log };
+}
+
+async function rendererWith(width = 800, height = 600) {
+  const { ctx, log } = pathRecorder();
+  const canvas = { width, height, getContext: () => ctx } as unknown as HTMLCanvasElement;
+  const renderer = new Canvas2DRenderer(canvas);
+  await renderer.initialize();
+  return { renderer, canvas, log };
+}
+
+const noGridAxis = (majorStep: number, enabled = true): AxisConfig => ({
+  label: '',
+  min: -5,
+  max: 5,
+  scale: 'linear',
+  grid: { enabled, majorStep, color: '#ffffff', opacity: 0.1 },
+  ticks: { enabled: false, format: String },
+});
+
+describe('Canvas2DRenderer grid bounds (plot-engine-10)', () => {
+  it('strokes at most 2 * 201 grid lines for a parametric viewport of [-1e5, 1e5]', async () => {
+    const { renderer, log } = await rendererWith();
+    renderer.render({
+      type: '2d-parametric',
+      functions: [{ x: (t: number) => t, y: (t: number) => t }],
+      tRange: { min: 0, max: 1 },
+      viewport: { xMin: -1e5, xMax: 1e5, yMin: -1e5, yMax: 1e5 },
+    } as unknown as Plot2DParametricConfig);
+
+    // The grid pass is the two strokes after the background fill.
+    let strokes = 0;
+    let gridMoves = 0;
+    for (const { op } of log) {
+      if (op === 'stroke') {
+        strokes++;
+        if (strokes === 2) break;
+      } else if (op === 'moveTo') gridMoves++;
+    }
+    expect(strokes).toBe(2);
+    expect(gridMoves).toBeLessThanOrEqual(2 * 201);
+  });
+
+  it.each([0, Number.NaN, -1])('terminates for a cartesian majorStep of %s', async (step) => {
+    const { renderer, log } = await rendererWith();
+    renderer.render({
+      type: '2d-cartesian',
+      functions: [],
+      viewport: { xMin: -5, xMax: 5, yMin: -5, yMax: 5 },
+      xAxis: noGridAxis(step),
+      yAxis: noGridAxis(step),
+    } as unknown as Plot2DCartesianConfig);
+    expect(log.filter(({ op }) => op === 'moveTo').length).toBeLessThanOrEqual(2 * 201 + 2);
+  });
+});
+
+describe('Canvas2DRenderer simple grid density (plot-engine-10)', () => {
+  it('strokes at most 2 * 10 grid lines for a parametric viewport of [-5, 5]', async () => {
+    const { renderer, log } = await rendererWith();
+    renderer.render({
+      type: '2d-parametric',
+      functions: [{ x: (t: number) => t, y: (t: number) => t }],
+      tRange: { min: 0, max: 1 },
+      viewport: { xMin: -5, xMax: 5, yMin: -5, yMax: 5 },
+    } as unknown as Plot2DParametricConfig);
+    let strokes = 0;
+    let gridMoves = 0;
+    for (const { op } of log) {
+      if (op === 'stroke') {
+        strokes++;
+        if (strokes === 2) break;
+      } else if (op === 'moveTo') gridMoves++;
+    }
+    expect(strokes).toBe(2);
+    expect(gridMoves).toBeLessThanOrEqual(2 * 10);
+  });
+
+  it('terminates with at most 2 * 201 tick labels for majorStep 0', async () => {
+    const { renderer, log } = await rendererWith();
+    const axis = (): AxisConfig => ({
+      ...noGridAxis(0, false),
+      ticks: { enabled: true, format: String },
+    });
+    renderer.render({
+      type: '2d-cartesian',
+      functions: [],
+      viewport: { xMin: -5, xMax: 5, yMin: -5, yMax: 5 },
+      xAxis: axis(),
+      yAxis: axis(),
+    } as unknown as Plot2DCartesianConfig);
+    const labels = log.filter(({ op }) => op === 'fillText').length;
+    expect(labels).toBeGreaterThan(0);
+    expect(labels).toBeLessThanOrEqual(2 * 201);
+  });
+});
+
+describe('Canvas2DRenderer resize (plot-engine-25)', () => {
+  it('sets the backing store from css size times dpr and never writes style', async () => {
+    const style = new Proxy({}, { set: () => expect.unreachable('canvas.style written') });
+    const { ctx } = pathRecorder();
+    const canvas = {
+      width: 1,
+      height: 1,
+      style,
+      getContext: () => ctx,
+    } as unknown as HTMLCanvasElement;
+    const renderer = new Canvas2DRenderer(canvas);
+    renderer.resize(400, 300, 2);
+    expect(canvas.width).toBe(800);
+    expect(canvas.height).toBe(600);
+    renderer.resize(0, 0, 1.5);
+    expect(canvas.width).toBe(1);
+    expect(canvas.height).toBe(1);
+  });
+});
+
+describe('Canvas2DRenderer drawFrameInto (plot-engine-05)', () => {
+  it('throws before any render', async () => {
+    const { renderer } = await rendererWith();
+    const { ctx } = pathRecorder();
+    expect(() => renderer.drawFrameInto(ctx, 100, 50)).toThrow('canvas2d: nothing rendered yet');
+  });
+
+  it('re-renders the last config, then draws the canvas into the target', async () => {
+    const { renderer, canvas, log } = await rendererWith();
+    renderer.render({
+      type: '2d-polar',
+      functions: [{ fn: () => 1 }],
+      thetaRange: { min: 0, max: 2 * Math.PI },
+      rRange: { min: 0, max: 2 },
+    } as unknown as Plot2DPolarConfig);
+    const target = pathRecorder();
+    const before = log.length;
+    renderer.drawFrameInto(target.ctx, 100, 50);
+    expect(log.length).toBeGreaterThan(before);
+    expect(target.log).toEqual([{ op: 'drawImage', args: [canvas, 0, 0, 100, 50] }]);
+  });
+});
+
+describe('Canvas2DRenderer parametric sampling (plot-engine-20)', () => {
+  it('splits the curve into one subpath per finite run', async () => {
+    const { renderer, log } = await rendererWith();
+    renderer.render({
+      type: '2d-parametric',
+      functions: [{ x: (t: number) => t, y: (t: number) => (Math.abs(t) < 0.2 ? Number.NaN : t) }],
+      tRange: { min: -1, max: 1 },
+      viewport: { xMin: -2, xMax: 2, yMin: -2, yMax: 2 },
+    } as unknown as Plot2DParametricConfig);
+    const lastStroke = log.map(({ op }) => op).lastIndexOf('stroke');
+    let moves = 0;
+    for (let i = lastStroke - 1; i >= 0 && log[i]!.op !== 'beginPath'; i--) {
+      if (log[i]!.op === 'moveTo') moves++;
+    }
+    expect(moves).toBe(2);
+  });
+
+  it('samples adaptively: refines a corner and emits points in t order', async () => {
+    const { renderer, log } = await rendererWith();
+    renderer.render({
+      type: '2d-parametric',
+      functions: [{ x: (t: number) => t, y: (t: number) => Math.abs(t - 0.0001) }],
+      tRange: { min: -1, max: 1 },
+      viewport: { xMin: -0.01, xMax: 0.01, yMin: -0.01, yMax: 0.01 },
+    } as unknown as Plot2DParametricConfig);
+    // A uniform 1000-step loop yields exactly 1001 points.
+    expect(renderer.getMetrics().pointCount).toBeGreaterThan(1001);
+    const lastStroke = log.map(({ op }) => op).lastIndexOf('stroke');
+    let begin = lastStroke - 1;
+    while (begin >= 0 && log[begin]!.op !== 'beginPath') begin--;
+    const xs = log
+      .slice(begin + 1, lastStroke)
+      .filter(({ op }) => op === 'moveTo' || op === 'lineTo')
+      .map(({ args }) => args[0] as number);
+    expect(xs.length).toBeGreaterThan(1001);
+    for (let i = 1; i < xs.length; i++) expect(xs[i]!).toBeGreaterThan(xs[i - 1]!);
   });
 });

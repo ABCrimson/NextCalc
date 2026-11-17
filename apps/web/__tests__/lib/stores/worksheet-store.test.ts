@@ -61,6 +61,19 @@ describe('worksheet-store', () => {
       expect(cells[1]!.kind).toBe('text');
     });
 
+    it('inserts at the beginning when afterId is null', () => {
+      const firstId = getStore().worksheet.cells[0]!.id;
+      const secondId = getStore().addCell('math');
+      const insertedId = getStore().addCell('text', null);
+      expect(getStore().worksheet.cells.map((c) => c.id)).toEqual([insertedId, firstId, secondId]);
+    });
+
+    it('appends when afterId is undefined', () => {
+      const firstId = getStore().worksheet.cells[0]!.id;
+      const appendedId = getStore().addCell('text', undefined);
+      expect(getStore().worksheet.cells.map((c) => c.id)).toEqual([firstId, appendedId]);
+    });
+
     it('returns the new cell id', () => {
       const id = getStore().addCell('math');
       expect(typeof id).toBe('string');

@@ -28,8 +28,10 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { DifficultyBadge } from '@/components/ui/difficulty-badge';
 import { MathRenderer } from '@/components/ui/math-renderer';
 import { Separator } from '@/components/ui/separator';
+import { Link } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
 
 /** Practice mode state */
@@ -473,10 +475,10 @@ export function PracticeMode({
                 Try Again
               </Button>
               <Button className="flex-1" asChild>
-                <a href="/practice">
+                <Link href="/practice">
                   <ArrowRight className="size-4 mr-2" />
                   New Session
-                </a>
+                </Link>
               </Button>
             </CardFooter>
           </Card>
@@ -552,9 +554,7 @@ export function PracticeMode({
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-2 mb-2">
-                    <Badge variant={getDifficultyVariant(currentProblem!.difficulty)}>
-                      {getDifficultyLabel(currentProblem!.difficulty)}
-                    </Badge>
+                    <DifficultyBadge level={currentProblem!.difficulty} />
                     <Badge variant="outline">{currentProblem!.topic}</Badge>
                   </div>
                   <CardTitle className="text-xl">{currentProblem!.title}</CardTitle>
@@ -677,19 +677,4 @@ function MetricCard({ icon, label, value, color }: MetricCardProps) {
       <div className="text-2xl font-bold">{value}</div>
     </m.div>
   );
-}
-
-/**
- * Helper functions
- */
-function getDifficultyVariant(
-  difficulty: number,
-): 'beginner' | 'intermediate' | 'advanced' | 'expert' | 'research' {
-  const variants = ['beginner', 'intermediate', 'advanced', 'expert', 'research'] as const;
-  return variants[difficulty - 1] || 'intermediate';
-}
-
-function getDifficultyLabel(difficulty: number): string {
-  const labels = ['Beginner', 'Intermediate', 'Advanced', 'Expert', 'Research'];
-  return labels[difficulty - 1] || 'Intermediate';
 }

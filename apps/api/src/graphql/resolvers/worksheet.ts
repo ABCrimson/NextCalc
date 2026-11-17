@@ -168,8 +168,8 @@ export const worksheetResolvers = {
       context: GraphQLContext,
     ) => {
       const user = requireAuth(context);
-      const limit = Math.min(args.limit || 20, 100);
-      const offset = args.offset || 0;
+      const limit = Math.min(Math.max(args.limit ?? 20, 1), 100);
+      const offset = Math.max(args.offset ?? 0, 0);
 
       // Prevent accessing other users' private worksheets
       const targetUserId = args.userId || user.id;
@@ -206,7 +206,7 @@ export const worksheetResolvers = {
           where,
           take: limit,
           skip: offset,
-          orderBy: { updatedAt: 'desc' },
+          orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
         }),
       ]);
 
@@ -239,8 +239,8 @@ export const worksheetResolvers = {
       // cache at the shared/CDN level for a short window.
       setCacheHint(info, { maxAge: 60, scope: 'PUBLIC' });
 
-      const limit = Math.min(args.limit || 20, 100);
-      const offset = args.offset || 0;
+      const limit = Math.min(Math.max(args.limit ?? 20, 1), 100);
+      const offset = Math.max(args.offset ?? 0, 0);
 
       const where: Prisma.WorksheetWhereInput = {
         deletedAt: null,
@@ -260,7 +260,7 @@ export const worksheetResolvers = {
           where,
           take: limit,
           skip: offset,
-          orderBy: [{ views: 'desc' }, { updatedAt: 'desc' }],
+          orderBy: [{ views: 'desc' }, { updatedAt: 'desc' }, { id: 'desc' }],
         }),
       ]);
 
@@ -325,7 +325,7 @@ export const worksheetResolvers = {
           take: params.take,
           skip: params.skip,
           ...(params.cursor ? { cursor: params.cursor } : {}),
-          orderBy: { updatedAt: 'desc' },
+          orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
           include: { user: true, folder: true },
         }),
         context.prisma.worksheet.count({ where }),
@@ -369,7 +369,7 @@ export const worksheetResolvers = {
           take: params.take,
           skip: params.skip,
           ...(params.cursor ? { cursor: params.cursor } : {}),
-          orderBy: [{ views: 'desc' }, { updatedAt: 'desc' }],
+          orderBy: [{ views: 'desc' }, { updatedAt: 'desc' }, { id: 'desc' }],
           include: { user: true },
         }),
         context.prisma.worksheet.count({ where }),

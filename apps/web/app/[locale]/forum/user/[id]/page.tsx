@@ -1,22 +1,17 @@
+import { prisma } from '@nextcalc/database';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
-import { prisma } from '@/lib/prisma';
 import { UserProfileClient } from './user-profile-client';
 
 /**
  * Generate dynamic metadata for user profile pages.
  */
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}): Promise<Metadata> {
-  const { id } = await params;
+export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('forum');
 
   return {
-    title: `${t('userProfileTitle', { id })} | NextCalc Pro`,
+    title: t('userProfileTitle'),
     description: t('userProfileDescription'),
   };
 }

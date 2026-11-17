@@ -1,7 +1,22 @@
 import { GitBranch } from 'lucide-react';
+import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import { localeFromParams } from '@/app/[locale]/locale-params';
 import { AlgorithmPage } from '@/components/algorithms/AlgorithmPage';
 import { GraphTraversalVisualizer } from '@/components/algorithms/GraphTraversalVisualizer';
+
+const TAG_IDS = [0, 1, 2, 3] as const;
+const APPLICATION_IDS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await localeFromParams(params);
+  const t = await getTranslations({ locale, namespace: 'algorithms.graphTraversal' });
+  return { title: t('title'), description: t('description') };
+}
 
 /**
  * Graph Traversal Page (BFS & DFS)
@@ -27,23 +42,14 @@ export default async function GraphTraversalPage() {
       timeComplexity="O(V + E)"
       spaceComplexity="O(V)"
       yearIntroduced={1959}
-      tags={['graph theory', 'traversal', 'search', 'fundamentals']}
+      tags={TAG_IDS.map((i) => t(`tags.${i}`))}
       breadcrumbs={[
         { label: ta('title'), href: '/algorithms' },
         { label: t('breadcrumbCategory'), href: '/algorithms?category=graph-theory' },
         { label: t('breadcrumbCurrent') },
       ]}
       description={t('description')}
-      applications={[
-        'Web Crawling',
-        'Social Network Friend Suggestions',
-        'Maze Solving',
-        'Topological Sorting',
-        'Cycle Detection',
-        'Connected Components',
-        'Garbage Collection',
-        'Dependency Resolution',
-      ]}
+      applications={APPLICATION_IDS.map((i) => t(`applications.${i}`))}
       references={[
         {
           title: 'Introduction to Algorithms',

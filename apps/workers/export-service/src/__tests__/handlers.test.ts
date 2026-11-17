@@ -2,8 +2,8 @@
  * Unit tests for Export service handlers
  *
  * These cover the small pure helpers; rendering is covered unmocked by
- * png.test.ts and svg-internal.test.ts. modern-pdf-lib and the KaTeX
- * renderer are mocked so these tests stay independent of both.
+ * png.test.ts, pdf.test.ts and svg-internal.test.ts. modern-pdf-lib and the
+ * SVG renderers are mocked so these tests stay independent of them.
  */
 
 import { describe, expect, it, vi } from 'vitest';
@@ -38,8 +38,8 @@ vi.mock('modern-pdf-lib', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Mock the KaTeX renderer — these helper tests do not exercise rendering;
-// svg-internal.test.ts covers it unmocked.
+// Mock the SVG renderers (KaTeX and MathJax) — these helper tests do not
+// exercise rendering; svg-internal.test.ts covers them unmocked.
 // ---------------------------------------------------------------------------
 vi.mock('../handlers/svg-internal.js', () => ({
   generateSvgFromLatex: vi
@@ -54,9 +54,8 @@ vi.mock('../handlers/svg-internal.js', () => ({
     ),
 }));
 
-import { createLatexDocument, validateLatexSyntax } from '../handlers/pdf.js';
-import { estimatePngSize, getRecommendedDpi } from '../handlers/png.js';
-import { optimizeSvg } from '../handlers/svg.js';
+import { MAX_LATEX_NESTING_DEPTH, validateLatexSyntax } from '../handlers/pdf.js';
+import { getRecommendedDpi } from '../handlers/png.js';
 import { uploadToR2 } from '../utils/r2.js';
 
 describe('PDF Handler', () => {
@@ -75,30 +74,15 @@ describe('PDF Handler', () => {
       expect(validateLatexSyntax('\\int x dx')).toBe(true);
       expect(validateLatexSyntax('\\sum_{i=1}^{n} i')).toBe(true);
     });
-  });
 
-  describe('createLatexDocument', () => {
-    it('should create a complete LaTeX document', () => {
-      const doc = createLatexDocument('E = mc^2', {
-        title: 'Test Document',
-        author: 'Test Author',
-      });
-
-      expect(doc).toContain('\\documentclass');
-      expect(doc).toContain('\\title{Test Document}');
-      expect(doc).toContain('\\author{Test Author}');
-      expect(doc).toContain('E = mc^2');
-      expect(doc).toContain('\\begin{document}');
-      expect(doc).toContain('\\end{document}');
-    });
-
-    it('should include specified packages', () => {
-      const doc = createLatexDocument('content', {
-        packages: ['amsmath', 'graphicx'],
-      });
-
-      expect(doc).toContain('\\usepackage{amsmath}');
-      expect(doc).toContain('\\usepackage{graphicx}');
+    it('bounds brace nesting at MAX_LATEX_NESTING_DEPTH, where rendering would overflow the stack', () => {
+      const nested = (depth: number) => `${'{'.repeat(depth)}x${'}'.repeat(depth)}`;
+      expect(validateLatexSyntax(nested(MAX_LATEX_NESTING_DEPTH))).toBe(true);
+      expect(validateLatexSyntax(nested(MAX_LATEX_NESTING_DEPTH + 1))).toBe(false);
+      expect(validateLatexSyntax(nested(3000))).toBe(false);
+      expect(validateLatexSyntax(`${'\\sqrt{'.repeat(1500)}x${'}'.repeat(1500)}`)).toBe(false);
+      // Sequential groups do not nest
+      expect(validateLatexSyntax('{x}'.repeat(3000))).toBe(true);
     });
   });
 });
@@ -121,61 +105,34 @@ describe('PNG Handler', () => {
       expect(getRecommendedDpi('presentation')).toBe(150);
     });
   });
-
-  describe('estimatePngSize', () => {
-    it('should estimate size for RGB image', () => {
-      const size = estimatePngSize(800, 600, false);
-      expect(size).toBeGreaterThan(0);
-      expect(size).toBe(800 * 600 * 3 + 1024);
-    });
-
-    it('should estimate size for RGBA image', () => {
-      const size = estimatePngSize(800, 600, true);
-      expect(size).toBeGreaterThan(0);
-      expect(size).toBe(800 * 600 * 4 + 1024);
-    });
-  });
-});
-
-describe('SVG Handler', () => {
-  describe('optimizeSvg', () => {
-    it('should remove XML declaration', () => {
-      const svg = '<?xml version="1.0"?><svg></svg>';
-      const optimized = optimizeSvg(svg);
-      expect(optimized).not.toContain('<?xml');
-    });
-
-    it('should remove comments', () => {
-      const svg = '<svg><!-- comment --></svg>';
-      const optimized = optimizeSvg(svg);
-      expect(optimized).not.toContain('<!--');
-    });
-
-    it('should remove unnecessary whitespace', () => {
-      const svg = '<svg>  <rect>  </rect>  </svg>';
-      const optimized = optimizeSvg(svg);
-      expect(optimized).toBe('<svg><rect></rect></svg>');
-    });
-  });
 });
 
 describe('R2 upload of exported SVGs', () => {
+  /** The Content-Disposition a put call stored, from either form of httpMetadata. */
+  function contentDisposition(options: R2PutOptions | undefined): string | undefined {
+    const metadata = options?.httpMetadata;
+    return metadata instanceof Headers
+      ? (metadata.get('content-disposition') ?? undefined)
+      : metadata?.contentDisposition;
+  }
+
   function createBucket() {
-    const put = vi.fn(async (key: string, value: string) => ({ key, size: value.length }));
+    const put = vi.fn(async (key: string, value: string, _options?: R2PutOptions) => ({
+      key,
+      size: value.length,
+    }));
     return { bucket: { put } as unknown as R2Bucket, put };
   }
 
   it('stores SVGs with an attachment disposition so a navigation never renders them inline', async () => {
     const { bucket, put } = createBucket();
     await uploadToR2(bucket, 'public/x.svg', '<svg/>', 'image/svg+xml', false, undefined);
-    const options = put.mock.calls[0]?.[2] as { httpMetadata?: { contentDisposition?: string } };
-    expect(options.httpMetadata?.contentDisposition).toBe('attachment; filename="x.svg"');
+    expect(contentDisposition(put.mock.calls[0]?.[2])).toBe('attachment; filename="x.svg"');
   });
 
   it('leaves PNG uploads without a forced disposition', async () => {
     const { bucket, put } = createBucket();
     await uploadToR2(bucket, 'public/x.png', 'png', 'image/png', false, undefined);
-    const options = put.mock.calls[0]?.[2] as { httpMetadata?: { contentDisposition?: string } };
-    expect(options.httpMetadata?.contentDisposition).toBeUndefined();
+    expect(contentDisposition(put.mock.calls[0]?.[2])).toBeUndefined();
   });
 });

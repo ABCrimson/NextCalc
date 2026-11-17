@@ -1,4 +1,4 @@
-import { getProblemById as getBankProblem } from '@nextcalc/math-engine/problems';
+import { getProblem as getBankProblem } from '@nextcalc/math-engine/problems';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 interface StoredTestCase {
@@ -23,6 +23,7 @@ const { prismaMock, authMock, rows } = vi.hoisted(() => ({
     $queryRaw: vi.fn(),
     problem: { findFirst: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
     hint: { findFirst: vi.fn() },
+    hintReveal: { findMany: vi.fn(), upsert: vi.fn() },
     attempt: { create: vi.fn(), findFirst: vi.fn() },
     userProgress: { update: vi.fn(), upsert: vi.fn() },
     topicProgress: { upsert: vi.fn() },
@@ -32,7 +33,12 @@ const { prismaMock, authMock, rows } = vi.hoisted(() => ({
   rows: [] as StoredProblem[],
 }));
 
-vi.mock('@/lib/prisma', () => ({ prisma: prismaMock }));
+vi.mock('@nextcalc/database', () => ({ prisma: prismaMock }));
+vi.mock('@/lib/learning/user-progress', () => ({
+  // The real helper is a server-only module; this one forwards to the same upsert.
+  getOrCreateUserProgress: (userId: string) =>
+    prismaMock.userProgress.upsert({ where: { userId }, update: {}, create: { userId } }),
+}));
 vi.mock('@/auth', () => ({ auth: authMock }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
@@ -99,6 +105,8 @@ beforeEach(() => {
   prismaMock.userProgress.update.mockResolvedValue({});
   prismaMock.attempt.create.mockResolvedValue({ id: 'attempt-1' });
   prismaMock.attempt.findFirst.mockResolvedValue(null);
+  prismaMock.hintReveal.findMany.mockResolvedValue([]);
+  prismaMock.hintReveal.upsert.mockResolvedValue({});
 });
 
 describe('submitAnswer grading source', () => {
@@ -208,6 +216,44 @@ describe('requestHint', () => {
     };
     expect(query.where.problemId).toBe('cuid-1');
   });
+
+  it('records a stored hint reveal once per user and hint', async () => {
+    rows.push(storedProblem({ slug: 'stored-slug' }));
+    prismaMock.hint.findFirst.mockResolvedValue({
+      id: 'hint-1',
+      content: 'Try 2+2',
+      pointCost: 5,
+      order: 1,
+    });
+
+    const result = await requestHint(
+      { success: false },
+      form({ problemId: 'stored-slug', hintOrder: '1' }),
+    );
+
+    expect(result).toEqual({
+      success: true,
+      data: { content: 'Try 2+2', pointCost: 5, order: 1 },
+    });
+    expect(prismaMock.hintReveal.upsert).toHaveBeenCalledWith({
+      where: { userProgressId_hintId: { userProgressId: 'progress-1', hintId: 'hint-1' } },
+      update: {},
+      create: { userProgressId: 'progress-1', problemId: 'cuid-1', hintId: 'hint-1' },
+    });
+  });
+
+  it('refuses a missing stored hint without recording a reveal', async () => {
+    rows.push(storedProblem({ slug: 'stored-slug' }));
+    prismaMock.hint.findFirst.mockResolvedValue(null);
+
+    const result = await requestHint(
+      { success: false },
+      form({ problemId: 'stored-slug', hintOrder: '7' }),
+    );
+
+    expect(result).toEqual({ success: false, error: 'Hint not found' });
+    expect(prismaMock.hintReveal.upsert).not.toHaveBeenCalled();
+  });
 });
 
 describe('submitAnswer hardening', () => {
@@ -223,12 +269,17 @@ describe('submitAnswer hardening', () => {
     expect(prismaMock.attempt.create).not.toHaveBeenCalled();
   });
 
-  it('caps the hint penalty at the hints the problem has, priced by their cost', async () => {
+  it('prices the hint penalty from the stored reveals, ignoring the client-reported count', async () => {
     rows.push(storedProblem({ points: 20, hints: [{ pointCost: 3 }, { pointCost: 4 }] }));
+    prismaMock.hintReveal.findMany.mockResolvedValue([
+      { hint: { pointCost: 3 } },
+      { hint: { pointCost: 4 } },
+    ]);
 
+    // The client claims no hints; the two stored reveals still cost 3 + 4 points
     const result = await submitAnswer(
       { success: false },
-      form({ problemId: 'cuid-1', answer: '4', hintsUsed: '99' }),
+      form({ problemId: 'cuid-1', answer: '4', hintsUsed: '0' }),
     );
 
     expect(result.data?.pointsEarned).toBe(13);
@@ -237,6 +288,40 @@ describe('submitAnswer hardening', () => {
     };
     expect(created.data.hintsUsed).toBe(2);
     expect(created.data.pointsEarned).toBe(13);
+    expect(prismaMock.hintReveal.findMany).toHaveBeenCalledWith({
+      where: { userProgressId: 'progress-1', problemId: 'cuid-1' },
+      select: { hint: { select: { pointCost: true } } },
+    });
+  });
+
+  it('charges no penalty without stored reveals, whatever count the client reports', async () => {
+    rows.push(storedProblem({ points: 20, hints: [{ pointCost: 3 }, { pointCost: 4 }] }));
+
+    const result = await submitAnswer(
+      { success: false },
+      form({ problemId: 'cuid-1', answer: '4', hintsUsed: '99' }),
+    );
+
+    expect(result.data?.pointsEarned).toBe(20);
+    const created = prismaMock.attempt.create.mock.calls[0]?.[0] as {
+      data: { hintsUsed: number };
+    };
+    expect(created.data.hintsUsed).toBe(0);
+  });
+
+  it('never earns fewer than zero points when the reveals cost more than the problem is worth', async () => {
+    rows.push(storedProblem({ points: 5 }));
+    prismaMock.hintReveal.findMany.mockResolvedValue([
+      { hint: { pointCost: 4 } },
+      { hint: { pointCost: 4 } },
+    ]);
+
+    const result = await submitAnswer(
+      { success: false },
+      form({ problemId: 'cuid-1', answer: '4' }),
+    );
+
+    expect(result.data?.pointsEarned).toBe(0);
   });
 
   it('credits concurrent correct submissions exactly once', async () => {
@@ -327,5 +412,12 @@ describe('toggleFavorite', () => {
 
     expect(await toggle()).toEqual({ success: true, data: { isFavorite: false } });
     expect(revalidatePath).toHaveBeenCalledExactlyOnceWith('/[locale]/problems', 'page');
+  });
+});
+
+describe("the 'use server' module surface", () => {
+  it('exports no helper that trusts a caller-supplied user id', async () => {
+    // Every export of a 'use server' module is a callable Server Action.
+    expect(Object.keys(await import('./problems'))).not.toContain('getOrCreateUserProgress');
   });
 });

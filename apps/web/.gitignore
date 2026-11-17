@@ -1,0 +1,2 @@
+# Playwright signed-in storage state (session cookie), written by e2e/auth.setup.ts
+/playwright/.auth/

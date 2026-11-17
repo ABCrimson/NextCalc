@@ -574,12 +574,8 @@ export function getPolynomialDegree(node: ExpressionNode, variable: string): num
   return -1;
 }
 
-/**
- * Check if expression contains a specific variable
- */
-export function containsVariable(node: ExpressionNode, variable: string): boolean {
-  return getVariables(node).includes(variable);
-}
+/** `containsVariable(node, variable)`: whether the symbol occurs in `node`; defined in `./ast-walk`. */
+export { containsVariable } from './ast-walk';
 
 /**
  * Estimate the "simplicity" of an expression (lower is simpler)

@@ -16,6 +16,7 @@ import {
   multiHeadCrossAttention,
   multiHeadSelfAttention,
 } from './multi-head-attention';
+import { applyDropout, matmul } from './tensor-ops';
 
 /**
  * Feed-forward network configuration
@@ -93,39 +94,15 @@ export interface LayerNormParams {
  */
 export function feedForwardNetwork(input: Matrix, weights: FFNWeights, config: FFNConfig): Matrix {
   const { dropout = 0, training = false } = config;
-  const seqLen = input.length;
 
   // First layer with ReLU activation
-  const hidden: number[][] = [];
-  for (let i = 0; i < seqLen; i++) {
-    hidden[i] = [];
-    for (let j = 0; j < weights.w1[0]!.length; j++) {
-      let sum = weights.b1[j] ?? 0;
-      for (let k = 0; k < input[i]!.length; k++) {
-        sum += (input[i]?.[k] ?? 0) * (weights.w1[k]?.[j] ?? 0);
-      }
-      // ReLU activation
-      hidden[i]![j] = Math.max(0, sum);
-    }
-  }
+  const hidden = matmul(input, weights.w1, weights.b1).map((row) => row.map((x) => Math.max(0, x)));
 
   // Apply dropout (training mode only)
   const droppedHidden = training ? applyDropout(hidden, dropout) : hidden;
 
   // Second layer
-  const output: number[][] = [];
-  for (let i = 0; i < seqLen; i++) {
-    output[i] = [];
-    for (let j = 0; j < weights.w2[0]!.length; j++) {
-      let sum = weights.b2[j] ?? 0;
-      for (let k = 0; k < droppedHidden[i]!.length; k++) {
-        sum += (droppedHidden[i]?.[k] ?? 0) * (weights.w2[k]?.[j] ?? 0);
-      }
-      output[i]![j] = sum;
-    }
-  }
-
-  return output;
+  return matmul(droppedHidden, weights.w2, weights.b2);
 }
 
 /**
@@ -304,17 +281,6 @@ function addResidual(input: Matrix, output: Matrix): Matrix {
 }
 
 /**
- * Inverted dropout: zero each element with the given probability and scale the
- * survivors by 1 / (1 − p). Callers apply it only in training mode.
- */
-function applyDropout(matrix: Matrix, probability: number): Matrix {
-  if (probability === 0) return matrix;
-
-  const scale = 1 / (1 - probability);
-  return matrix.map((row) => row.map((val) => (Math.random() < probability ? 0 : val * scale)));
-}
-
-/**
  * Initialize encoder block weights: per-head attention projections, the
  * feed-forward layers, and identity layer norms (γ = 1, β = 0)
  */
@@ -347,7 +313,7 @@ export function initializeDecoderWeights(config: EncoderBlockConfig): DecoderBlo
 }
 
 /**
- * Feed-forward weights with Glorot-scaled matrices and zero biases
+ * Feed-forward weights with uniform random matrices (see `randomMatrix`) and zero biases
  */
 function initializeFFNWeights({ modelDim, ffnHiddenDim }: EncoderBlockConfig): FFNWeights {
   return {
@@ -369,7 +335,7 @@ function identityLayerNorm(modelDim: number): LayerNormParams {
 }
 
 /**
- * Random matrix initialization
+ * Random matrix with entries drawn uniformly from [−√(2 / (rows + cols)), √(2 / (rows + cols)))
  */
 function randomMatrix(rows: number, cols: number): Matrix {
   const scale = Math.sqrt(2 / (rows + cols));

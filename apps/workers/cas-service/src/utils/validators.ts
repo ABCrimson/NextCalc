@@ -133,17 +133,6 @@ export interface ApiResponse<T> {
 }
 
 /**
- * Validates request body against a Zod schema
- * @param data - Raw request data to validate
- * @param schema - Zod schema to validate against
- * @returns Validated and typed data
- * @throws ZodError if validation fails
- */
-export function validateRequest<T>(data: unknown, schema: z.ZodType<T>): T {
-  return schema.parse(data);
-}
-
-/**
  * Creates a standardized success response
  */
 export function createSuccessResponse<T>(data: T, executionTime?: number): ApiResponse<T> {

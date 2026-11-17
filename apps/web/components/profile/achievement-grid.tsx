@@ -1,5 +1,6 @@
 'use client';
 
+import { Trophy } from 'lucide-react';
 import { m } from 'motion/react';
 import { useFormatter } from 'next-intl';
 import { Badge } from '@/components/ui/badge';
@@ -10,7 +11,7 @@ interface Achievement {
   name: string;
   description: string;
   type: string;
-  icon: string;
+  icon: string | null;
   points: number;
   badgeUrl: string | null;
   earnedAt: string;
@@ -115,8 +116,10 @@ export function AchievementGrid({ achievements }: AchievementGridProps) {
                   alt=""
                   className="size-12 rounded-full object-cover"
                 />
-              ) : (
+              ) : achievement.icon ? (
                 <span>{achievement.icon}</span>
+              ) : (
+                <Trophy className="size-8" aria-hidden="true" />
               )}
             </div>
 

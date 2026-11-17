@@ -1,12 +1,14 @@
-import { Crown, Flame, Sparkles, Zap } from 'lucide-react';
+import { Crown, Flame, Gem, Sparkles, Zap } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Badge } from '@/components/ui/badge';
+import { type DifficultyName, difficultyName, toDifficultyRank } from '@/lib/difficulty';
 import { cn } from '@/lib/utils';
 
 /**
- * Difficulty levels, ordered from easiest to hardest.
+ * Difficulty levels shown on the four-segment `DifficultyScale`, easiest to hardest.
+ * `DifficultyBadge` also renders `expert` (see `DifficultyName` in `@/lib/difficulty`).
  */
-export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced' | 'master';
+export type DifficultyLevel = Exclude<DifficultyName, 'expert'>;
 
 /**
  * DifficultyBadge Component
@@ -31,8 +33,8 @@ export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced' | 'master
  */
 
 export interface DifficultyBadgeProps {
-  /** Difficulty level */
-  level: DifficultyLevel;
+  /** Difficulty name, or a numeric rank (1..5) resolved through `@/lib/difficulty`. */
+  level: DifficultyName | number;
 
   /** Show icon alongside text */
   showIcon?: boolean;
@@ -66,6 +68,13 @@ const difficultyConfig = {
     className:
       'bg-[oklch(0.92_0.08_60)] text-[oklch(0.40_0.12_60)] dark:bg-[oklch(0.30_0.06_60/0.30)] dark:text-[oklch(0.75_0.15_60)] border-[oklch(0.80_0.10_60)] dark:border-[oklch(0.40_0.08_60)]',
   },
+  expert: {
+    icon: Gem,
+    /** Solid fill of the active segment in DifficultyScale. */
+    barClass: 'bg-[oklch(0.62_0.16_25)] dark:bg-[oklch(0.75_0.16_25)]',
+    className:
+      'bg-[oklch(0.92_0.07_25)] text-[oklch(0.38_0.13_25)] dark:bg-[oklch(0.30_0.06_25/0.30)] dark:text-[oklch(0.75_0.16_25)] border-[oklch(0.80_0.10_25)] dark:border-[oklch(0.40_0.08_25)]',
+  },
   master: {
     icon: Crown,
     /** Solid fill of the active segment in DifficultyScale. */
@@ -88,9 +97,11 @@ export function DifficultyBadge({
   className,
 }: DifficultyBadgeProps) {
   const t = useTranslations('difficulty');
-  const config = difficultyConfig[level];
+  const tName = useTranslations('problems.difficulty');
+  const name = typeof level === 'number' ? difficultyName(toDifficultyRank(level)) : level;
+  const config = difficultyConfig[name];
   const Icon = config.icon;
-  const label = t(level);
+  const label = tName(name);
 
   return (
     <Badge

@@ -30,6 +30,7 @@ vi.mock('../../lib/cache', () => ({
 import type { GraphQLContext } from '../../lib/context';
 import { typeDefs } from '../schema';
 import { resolvers } from './index';
+import { profileResolvers } from './profile';
 
 // @graphql-tools/schema loads graphql's CommonJS build under vitest; executing
 // with the ESM build would trip graphql's cross-realm instanceof guard.
@@ -159,5 +160,49 @@ describe('userAnalytics through the schema', () => {
         },
       }),
     );
+  });
+});
+
+describe('updateProfile validation', () => {
+  const run = (input: { name?: string; bio?: string | null }) => {
+    const update = vi.fn().mockResolvedValue(user);
+    const result = profileResolvers.Mutation.updateProfile(null, { input }, {
+      user,
+      prisma: { user: { update } },
+    } as unknown as GraphQLContext);
+    return { update, result };
+  };
+
+  it('rejects a 101-character name without writing', async () => {
+    const { update, result } = run({ name: 'x'.repeat(101) });
+    await expect(result).rejects.toMatchObject({ extensions: { code: 'BAD_USER_INPUT' } });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('rejects a whitespace-only name without writing', async () => {
+    const { update, result } = run({ name: '   ' });
+    await expect(result).rejects.toMatchObject({ extensions: { code: 'BAD_USER_INPUT' } });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('rejects a bio over 500 characters without writing', async () => {
+    const { update, result } = run({ bio: 'x'.repeat(501) });
+    await expect(result).rejects.toMatchObject({ extensions: { code: 'BAD_USER_INPUT' } });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('clears the bio when bio is null', async () => {
+    const { update, result } = run({ bio: null });
+    await result;
+    expect(update).toHaveBeenCalledWith({ where: { id: 'user1' }, data: { bio: null } });
+  });
+
+  it('writes the trimmed values', async () => {
+    const { update, result } = run({ name: '  Ada  ', bio: ' hi ' });
+    await result;
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'user1' },
+      data: { name: 'Ada', bio: 'hi' },
+    });
   });
 });

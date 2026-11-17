@@ -16,16 +16,18 @@ concurrency:
 env:
   TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
   TURBO_TEAM: ${{ vars.TURBO_TEAM }}
-  # Pull requests run only the packages their changes affect (compared with
-  # the merge base of `main`); pushes to `main` run the full graph. Turbo's
-  # remote cache (TURBO_TOKEN) replays unchanged tasks in both cases.
+  # Pull requests typecheck, test and build only the packages their changes
+  # affect (compared with the merge base of `main`); pushes to `main` run the
+  # full graph. Turbo's remote cache (TURBO_TOKEN) replays unchanged tasks in
+  # both cases. Lint is not a turbo task: one Biome run checks the whole repo.
   TURBO_AFFECTED: ${{ github.event_name == 'pull_request' && '--affected' || '' }}
 
-# Every job checks out full, blobless history, which `--affected` needs to
-# compute the merge base, then installs through .github/actions/setup.
+# The turbo jobs check out full, blobless history, which `--affected` needs
+# to compute the merge base; every job installs through .github/actions/setup.
 jobs:
   # ---------------------------------------------------------------------------
-  # Lint (Biome)
+  # Lint (`pnpm check` = `biome ci --error-on-warnings .`: lint + format check
+  # over every file in the repository; any warning fails the job)
   # ---------------------------------------------------------------------------
   lint:
     name: Lint
@@ -34,17 +36,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
-          filter: blob:none
           persist-credentials: false
 
       - uses: ./.github/actions/setup
 
-      - name: Run Biome lint
-        run: pnpm turbo run lint $TURBO_AFFECTED
+      - name: Biome (lint + format, whole repo)
+        run: pnpm check --reporter=github
 
   # ---------------------------------------------------------------------------
-  # Typecheck (tsc --noEmit in every package via turbo; TypeScript 7)
+  # Typecheck (`pnpm typecheck` = `turbo run typecheck`: tsc --noEmit in every
+  # package; TypeScript 7)
   # ---------------------------------------------------------------------------
   typecheck:
     name: Typecheck
@@ -60,7 +61,7 @@ jobs:
       - uses: ./.github/actions/setup
 
       - name: Run typecheck
-        run: pnpm turbo run typecheck $TURBO_AFFECTED
+        run: pnpm typecheck $TURBO_AFFECTED
 
   # ---------------------------------------------------------------------------
   # Test (Vitest in every package that defines `test`)
@@ -82,7 +83,13 @@ jobs:
       - uses: ./.github/actions/setup
 
       - name: Run tests
-        run: pnpm turbo run test $TURBO_AFFECTED
+        run: pnpm test $TURBO_AFFECTED
+
+      # Packages that define `test:coverage` (api, plot-engine and the three
+      # workers) fail here when coverage drops below their vitest.config.ts
+      # thresholds.
+      - name: Coverage thresholds
+        run: pnpm turbo run test:coverage $TURBO_AFFECTED
 
   # ---------------------------------------------------------------------------
   # Build (production build via turbo)
@@ -103,4 +110,4 @@ jobs:
       - name: Build all packages
         env:
           AUTH_SECRET: ci-build-placeholder
-        run: pnpm turbo run build $TURBO_AFFECTED
+        run: pnpm build $TURBO_AFFECTED

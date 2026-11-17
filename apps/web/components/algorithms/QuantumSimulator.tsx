@@ -3,7 +3,7 @@
 import { type ShorResult, shorAlgorithm } from '@nextcalc/math-engine';
 import { Activity, ChevronRight, Cpu, Info, Pause, Play, RotateCcw, X, Zap } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -23,6 +23,10 @@ import {
   type QuantumGate,
   type QuantumState,
 } from './types';
+import { useInterval } from './use-interval';
+
+/** Delay before the Shor factoring runs, so the running state paints first. */
+const SHOR_COMPUTE_DELAY_MS = 100;
 
 export interface QuantumSimulatorProps {
   initialQubits?: number;
@@ -431,6 +435,7 @@ export function QuantumSimulator({
   const [shorResult, setShorResult] = useState<ShorResult | null>(null);
   const [shorExecuting, setShorExecuting] = useState<boolean>(false);
   const [shorCurrentStep, setShorCurrentStep] = useState<number>(-1);
+  const [shorPending, setShorPending] = useState<boolean>(false);
 
   // Every width change installs a fresh |0…0⟩ register together with its circuit,
   // in the same handler: an effect on numQubits would run after loadPreset and wipe it.
@@ -452,34 +457,49 @@ export function QuantumSimulator({
     setMeasureResult(null);
   }, []);
 
+  // Playback progress lives in a ref so ticks that land before a re-render still advance.
+  const playbackRef = useRef<{ index: number; state: QuantumState }>({
+    index: -1,
+    state: quantumState,
+  });
+
+  // Play starts from |0…0⟩; Stop only pauses the interval (isExecuting false clears it).
   const executeCircuit = useCallback(() => {
     if (isExecuting) {
       setIsExecuting(false);
       return;
     }
-    setIsExecuting(true);
+    const initial = initializeQuantumState(numQubits);
+    playbackRef.current = { index: -1, state: initial };
     setCurrentGateIdx(-1);
-    setQuantumState(initializeQuantumState(numQubits));
+    setQuantumState(initial);
+    setIsExecuting(true);
+  }, [isExecuting, numQubits]);
 
-    let idx = -1;
-    const interval = setInterval(() => {
-      idx++;
-      if (idx >= circuit.length) {
+  // One tick per gate: apply it, advance the index, and stop after the last one.
+  useInterval(
+    () => {
+      const playback = playbackRef.current;
+      const next = playback.index + 1;
+      const gate = circuit[next];
+      if (!gate) {
         setIsExecuting(false);
-        clearInterval(interval);
         return;
       }
-      const gate = circuit[idx];
-      if (!gate) return;
-      setQuantumState((prev) => applyGate(prev, gate));
-      setCurrentGateIdx(idx);
-    }, ANIMATION_DURATIONS[animationSpeed]);
-  }, [isExecuting, circuit, numQubits, animationSpeed]);
+      const state = applyGate(playback.state, gate);
+      playbackRef.current = { index: next, state };
+      setQuantumState(state);
+      setCurrentGateIdx(next);
+    },
+    isExecuting ? ANIMATION_DURATIONS[animationSpeed] : null,
+  );
 
   const measure = useCallback(() => {
     const result = measureState(quantumState);
     // Measurement is projective: the register stays in the observed basis state.
-    setQuantumState(collapseState(quantumState, result.result));
+    const collapsed = collapseState(quantumState, result.result);
+    playbackRef.current = { ...playbackRef.current, state: collapsed };
+    setQuantumState(collapsed);
     setMeasureResult(result);
     onMeasurement?.(result.result, result.probabilities);
   }, [quantumState, onMeasurement]);
@@ -520,28 +540,39 @@ export function QuantumSimulator({
     setShorExecuting(true);
     setShorCurrentStep(-1);
     setShorResult(null);
-    setTimeout(() => {
+    setShorPending(true);
+  }, []);
+
+  // The factoring runs after a short delay so the running state paints first;
+  // the cleanup cancels it on reset or unmount.
+  useEffect(() => {
+    if (!shorPending) return;
+    const timeout = setTimeout(() => {
       const result = shorAlgorithm(shorNumber, 10);
       setShorResult(result);
-      if (result.steps.length > 0) {
-        let si = 0;
-        const iv = setInterval(() => {
-          setShorCurrentStep(si++);
-          if (si >= result.steps.length) {
-            clearInterval(iv);
-            setShorExecuting(false);
-          }
-        }, ANIMATION_DURATIONS[animationSpeed]);
-      } else {
-        setShorExecuting(false);
-      }
-    }, 100);
-  }, [shorNumber, animationSpeed]);
+      setShorPending(false);
+      if (result.steps.length === 0) setShorExecuting(false);
+    }, SHOR_COMPUTE_DELAY_MS);
+    return () => clearTimeout(timeout);
+  }, [shorPending, shorNumber]);
+
+  // Reveal one step per tick once the result exists.
+  useInterval(
+    () => {
+      const next = shorCurrentStep + 1;
+      setShorCurrentStep(next);
+      if (next >= (shorResult?.steps.length ?? 0) - 1) setShorExecuting(false);
+    },
+    shorExecuting && shorResult !== null && shorResult.steps.length > 0
+      ? ANIMATION_DURATIONS[animationSpeed]
+      : null,
+  );
 
   const resetShorDemo = useCallback(() => {
     setShorResult(null);
     setShorCurrentStep(-1);
     setShorExecuting(false);
+    setShorPending(false);
   }, []);
 
   const statistics = useMemo(() => {
@@ -837,11 +868,14 @@ export function QuantumSimulator({
             <CardContent className="space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="num-qubits">Number of Qubits</Label>
+                  <Label id="num-qubits-label" htmlFor="num-qubits">
+                    Number of Qubits
+                  </Label>
                   <span className="text-sm font-mono text-muted-foreground">{numQubits}</span>
                 </div>
                 <Slider
                   id="num-qubits"
+                  aria-labelledby="num-qubits-label"
                   min={1}
                   max={5}
                   step={1}
@@ -1148,13 +1182,16 @@ export function QuantumSimulator({
                   <div className="font-semibold text-sm">Try Shor's Algorithm:</div>
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <Label htmlFor="shor-number">Number to Factor</Label>
+                      <Label id="shor-number-label" htmlFor="shor-number">
+                        Number to Factor
+                      </Label>
                       <span className="text-sm font-mono text-muted-foreground">
                         N = {shorNumber}
                       </span>
                     </div>
                     <Slider
                       id="shor-number"
+                      aria-labelledby="shor-number-label"
                       min={0}
                       max={SHOR_COMPOSITES.length - 1}
                       step={1}

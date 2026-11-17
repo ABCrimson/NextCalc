@@ -27,21 +27,21 @@ export const idSchema = z
 
 export const emailSchema = z.email().max(255);
 
-export const nameSchema = z.string().min(1).max(255).trim();
+export const nameSchema = z.string().trim().min(1).max(255);
 
 export const urlSchema = z.url().max(2048);
 
-export const textSchema = z.string().max(10000).trim();
+export const textSchema = z.string().trim().max(10000);
 
-export const markdownSchema = z.string().max(50000).trim();
+export const markdownSchema = z.string().trim().max(50000);
 
 // ============================================================================
 // USER SCHEMAS
 // ============================================================================
 
 export const updateUserProfileSchema = z.object({
-  name: z.string().min(1).max(100).trim().optional(),
-  bio: z.string().max(500).trim().optional(),
+  name: z.string().trim().min(1).max(100).optional(),
+  bio: z.string().trim().max(500).nullable().optional(),
   image: urlSchema.optional(),
 });
 
@@ -63,8 +63,8 @@ const worksheetContentSchema = z.object({
 });
 
 export const createWorksheetSchema = z.object({
-  title: z.string().min(1).max(255).trim(),
-  description: z.string().max(1000).trim().optional(),
+  title: z.string().trim().min(1).max(255),
+  description: z.string().trim().max(1000).optional(),
   content: worksheetContentSchema,
   visibility: z.enum(['PRIVATE', 'UNLISTED', 'PUBLIC']).optional(),
   folderId: idSchema.optional(),
@@ -73,8 +73,8 @@ export const createWorksheetSchema = z.object({
 export type CreateWorksheetInput = z.infer<typeof createWorksheetSchema>;
 
 export const updateWorksheetSchema = z.object({
-  title: z.string().min(1).max(255).trim().optional(),
-  description: z.string().max(1000).trim().optional(),
+  title: z.string().trim().min(1).max(255).optional(),
+  description: z.string().trim().max(1000).optional(),
   content: worksheetContentSchema.optional(),
   visibility: z.enum(['PRIVATE', 'UNLISTED', 'PUBLIC']).optional(),
   folderId: idSchema.nullable().optional(),
@@ -87,16 +87,16 @@ export type UpdateWorksheetInput = z.infer<typeof updateWorksheetSchema>;
 // ============================================================================
 
 export const createFolderSchema = z.object({
-  name: z.string().min(1).max(100).trim(),
-  description: z.string().max(500).trim().optional(),
+  name: z.string().trim().min(1).max(100),
+  description: z.string().trim().max(500).optional(),
   parentId: idSchema.optional(),
 });
 
 export type CreateFolderInput = z.infer<typeof createFolderSchema>;
 
 export const updateFolderSchema = z.object({
-  name: z.string().min(1).max(100).trim().optional(),
-  description: z.string().max(500).trim().optional(),
+  name: z.string().trim().min(1).max(100).optional(),
+  description: z.string().trim().max(500).optional(),
   parentId: idSchema.nullable().optional(),
 });
 
@@ -107,17 +107,17 @@ export type UpdateFolderInput = z.infer<typeof updateFolderSchema>;
 // ============================================================================
 
 export const createForumPostSchema = z.object({
-  title: z.string().min(3).max(255).trim(),
+  title: z.string().trim().min(3).max(255),
   content: markdownSchema.min(10),
-  tags: z.array(z.string().min(1).max(50).trim()).min(1).max(5),
+  tags: z.array(z.string().trim().min(1).max(50)).min(1).max(5),
 });
 
 export type CreateForumPostInput = z.infer<typeof createForumPostSchema>;
 
 export const updateForumPostSchema = z.object({
-  title: z.string().min(3).max(255).trim().optional(),
+  title: z.string().trim().min(3).max(255).optional(),
   content: markdownSchema.min(10).optional(),
-  tags: z.array(z.string().min(1).max(50).trim()).min(1).max(5).optional(),
+  tags: z.array(z.string().trim().min(1).max(50)).min(1).max(5).optional(),
 });
 
 export type UpdateForumPostInput = z.infer<typeof updateForumPostSchema>;
@@ -128,14 +128,14 @@ export type UpdateForumPostInput = z.infer<typeof updateForumPostSchema>;
 
 export const createCommentSchema = z.object({
   postId: idSchema,
-  content: z.string().min(1).max(5000).trim(),
+  content: z.string().trim().min(1).max(5000),
   parentId: idSchema.optional(),
 });
 
 export type CreateCommentInput = z.infer<typeof createCommentSchema>;
 
 export const updateCommentSchema = z.object({
-  content: z.string().min(1).max(5000).trim(),
+  content: z.string().trim().min(1).max(5000),
 });
 
 export type UpdateCommentInput = z.infer<typeof updateCommentSchema>;
@@ -146,7 +146,7 @@ export type UpdateCommentInput = z.infer<typeof updateCommentSchema>;
 
 export const shareWorksheetSchema = z.object({
   worksheetId: idSchema,
-  sharedWith: z.string().min(1).max(255).trim(), // Email or user ID
+  sharedWith: z.string().trim().min(1).max(255), // Email or user ID
   permission: z.enum(['VIEW', 'EDIT']),
 });
 
@@ -157,11 +157,11 @@ export type ShareWorksheetInput = z.infer<typeof shareWorksheetSchema>;
 // ============================================================================
 
 export const shareCalculationSchema = z.object({
-  latex: z.string().min(1).max(10000).trim(),
-  expression: z.string().min(1).max(10000).trim(),
-  title: z.string().max(255).trim().optional(),
-  description: z.string().max(2000).trim().optional(),
-  result: z.string().max(10000).trim().optional(),
+  latex: z.string().trim().min(1).max(10000),
+  expression: z.string().trim().min(1).max(10000),
+  title: z.string().trim().max(255).optional(),
+  description: z.string().trim().max(2000).optional(),
+  result: z.string().trim().max(10000).optional(),
 });
 
 export type ShareCalculationInput = z.infer<typeof shareCalculationSchema>;
@@ -174,6 +174,8 @@ export const calculationSchema = z.object({
   expression: z.string().min(1).max(10000),
   variables: z.record(z.string(), z.unknown()).optional(),
   precision: z.number().int().min(1).max(64).optional(),
+  mode: z.enum(['approximate', 'exact', 'scientific']).nullish(),
+  latex: z.string().max(10000).nullish(),
 });
 
 export type CalculationInput = z.infer<typeof calculationSchema>;
@@ -185,7 +187,7 @@ export type CalculationInput = z.infer<typeof calculationSchema>;
 export const worksheetFilterSchema = z.object({
   visibility: z.enum(['PRIVATE', 'UNLISTED', 'PUBLIC']).optional(),
   folderId: idSchema.optional(),
-  search: z.string().max(100).trim().optional(),
+  search: z.string().trim().max(100).optional(),
 });
 
 export type WorksheetFilterInput = z.infer<typeof worksheetFilterSchema>;
@@ -194,7 +196,7 @@ export const forumPostFilterSchema = z.object({
   tags: z.array(z.string()).optional(),
   isPinned: z.boolean().optional(),
   isClosed: z.boolean().optional(),
-  search: z.string().max(100).trim().optional(),
+  search: z.string().trim().max(100).optional(),
 });
 
 export type ForumPostFilterInput = z.infer<typeof forumPostFilterSchema>;

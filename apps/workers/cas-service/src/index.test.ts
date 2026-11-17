@@ -15,28 +15,52 @@
  */
 
 import { derivative, evaluate } from 'mathjs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import app from './index.js';
 
 // ---------------------------------------------------------------------------
 // Shared test environment binding
 // ---------------------------------------------------------------------------
 
-/** Minimal env supplied to every request so CORS middleware does not crash. */
-const TEST_ENV = {
+/** A rate-limiter binding that admits or rejects every call. */
+function createRateLimiter(success = true): RateLimit {
+  return { limit: async () => ({ success }) };
+}
+
+/** Env supplied to every request: the CORS allow-list and an admitting rate limiter. */
+const TEST_ENV: Env = {
   ALLOWED_ORIGINS: 'http://localhost:3005',
+  CAS_RATE_LIMITER: createRateLimiter(),
 };
+
+const PRODUCTION_ENV: Env = {
+  ...TEST_ENV,
+  ALLOWED_ORIGINS: 'https://nextcalc.io,https://nextcalc.pro',
+};
+
+interface HealthBody {
+  status: string;
+  service: string;
+  version: string;
+  timestamp: string;
+}
+
+interface RootBody {
+  name: string;
+  version: string;
+  endpoints: Record<string, string>;
+}
 
 // ---------------------------------------------------------------------------
 // Helper: fire a request against the Hono app
 // ---------------------------------------------------------------------------
 
-function makeRequest(
+async function makeRequest(
   url: string,
   options: RequestInit = {},
-  env: Record<string, unknown> = TEST_ENV,
+  env: Env = TEST_ENV,
 ): Promise<Response> {
-  return app.request(url, options, env);
+  return await app.request(url, options, env);
 }
 
 /**
@@ -50,11 +74,7 @@ function expectAntiderivative(antiderivative: string, integrand: string): void {
   }
 }
 
-function postJson(
-  url: string,
-  body: unknown,
-  env: Record<string, unknown> = TEST_ENV,
-): Promise<Response> {
+function postJson(url: string, body: unknown, env: Env = TEST_ENV): Promise<Response> {
   return makeRequest(
     url,
     {
@@ -75,7 +95,7 @@ describe('GET /health', () => {
     const res = await makeRequest('/health');
     expect(res.status).toBe(200);
 
-    const json = (await res.json()) as Record<string, unknown>;
+    const json = (await res.json()) as HealthBody;
     expect(json.status).toBe('healthy');
     expect(json.service).toBe('cas-service');
     expect(json.version).toBe('1.0.0');
@@ -84,9 +104,9 @@ describe('GET /health', () => {
 
   it('returns a valid ISO 8601 timestamp', async () => {
     const res = await makeRequest('/health');
-    const json = (await res.json()) as Record<string, unknown>;
+    const json = (await res.json()) as HealthBody;
     // ISO 8601 strings are parseable by Date constructor without NaN
-    expect(Number.isNaN(Date.parse(json.timestamp as string))).toBe(false);
+    expect(Number.isNaN(Date.parse(json.timestamp))).toBe(false);
   });
 });
 
@@ -99,11 +119,12 @@ describe('GET /', () => {
     const res = await makeRequest('/');
     expect(res.status).toBe(200);
 
-    const json = (await res.json()) as Record<string, unknown>;
+    const json = (await res.json()) as RootBody;
     expect(json.name).toContain('CAS Service');
     expect(json.version).toBe('1.0.0');
+    expect(json).not.toHaveProperty('documentation');
 
-    const endpoints = json.endpoints as Record<string, string>;
+    const { endpoints } = json;
     expect(endpoints).toHaveProperty('solve');
     expect(endpoints).toHaveProperty('differentiate');
     expect(endpoints).toHaveProperty('integrate');
@@ -156,11 +177,86 @@ describe('CORS middleware', () => {
     expect([200, 204]).toContain(res.status);
   });
 
-  it('sets Access-Control-Allow-Credentials header', async () => {
+  it('does not set Access-Control-Allow-Credentials (no Worker uses cookies)', async () => {
     const res = await makeRequest('/health', {
       headers: { Origin: 'http://localhost:3005' },
     });
-    expect(res.headers.get('Access-Control-Allow-Credentials')).toBe('true');
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:3005');
+    expect(res.headers.has('Access-Control-Allow-Credentials')).toBe(false);
+  });
+
+  it('answers a preflight from an allowed production origin without credentials', async () => {
+    const res = await makeRequest(
+      '/solve',
+      {
+        method: 'OPTIONS',
+        headers: { Origin: 'https://nextcalc.pro', 'Access-Control-Request-Method': 'POST' },
+      },
+      PRODUCTION_ENV,
+    );
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('https://nextcalc.pro');
+    expect(res.headers.has('Access-Control-Allow-Credentials')).toBe(false);
+  });
+
+  it('gives a preflight from an unlisted origin no Access-Control-Allow-Origin', async () => {
+    const res = await makeRequest(
+      '/solve',
+      {
+        method: 'OPTIONS',
+        headers: { Origin: 'https://evil.example', 'Access-Control-Request-Method': 'POST' },
+      },
+      PRODUCTION_ENV,
+    );
+    expect(res.headers.has('Access-Control-Allow-Origin')).toBe(false);
+  });
+
+  it('does not allow localhost when the production allow-list omits it', async () => {
+    const res = await makeRequest(
+      '/health',
+      { headers: { Origin: 'http://localhost:3005' } },
+      PRODUCTION_ENV,
+    );
+    expect(res.headers.has('Access-Control-Allow-Origin')).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Rate limiting
+// ---------------------------------------------------------------------------
+
+describe('Rate limiting', () => {
+  const rejecting: Env = { ...TEST_ENV, CAS_RATE_LIMITER: createRateLimiter(false) };
+
+  it.each(['/solve', '/differentiate', '/integrate', '/arc-length'])(
+    'answers POST %s with 429 RATE_LIMITED and Retry-After when the limiter rejects',
+    async (path) => {
+      const res = await postJson(path, { expression: 'x' }, rejecting);
+      expect(res.status).toBe(429);
+      expect(res.headers.get('Retry-After')).toBe('60');
+      const json = (await res.json()) as { success: boolean; error: { code: string } };
+      expect(json.success).toBe(false);
+      expect(json.error.code).toBe('RATE_LIMITED');
+    },
+  );
+
+  it('keys the limiter by CF-Connecting-IP', async () => {
+    const limit = vi.fn(async (_options: RateLimitOptions) => ({ success: true }));
+    const env: Env = { ...TEST_ENV, CAS_RATE_LIMITER: { limit } };
+    await makeRequest(
+      '/integrate',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '203.0.113.7' },
+        body: JSON.stringify({ expression: 'x' }),
+      },
+      env,
+    );
+    expect(limit).toHaveBeenCalledWith({ key: '203.0.113.7' });
+  });
+
+  it('does not rate-limit GET routes', async () => {
+    const res = await makeRequest('/health', {}, rejecting);
+    expect(res.status).toBe(200);
   });
 });
 

@@ -1,6 +1,6 @@
 // NextCalc Pro Database Schema
 // Prisma 8 with PostgreSQL (Neon)
-// Features: query plan caching, partial indexes, nested transaction savepoints, relation joins
+// Features: query plan caching, partial indexes, nested transaction savepoints
 // Shared across all apps via @nextcalc/database
 
 generator client {
@@ -19,9 +19,9 @@ datasource db {
 // ============================================================================
 
 enum UserRole {
-  USER      // Regular user
+  USER // Regular user
   MODERATOR // Forum moderator
-  ADMIN     // System administrator
+  ADMIN // System administrator
 }
 
 model User {
@@ -51,9 +51,9 @@ model User {
   userProgress       UserProgress?
   sharedCalculations SharedCalculation[]
 
-  @@map("users")
   @@index([role])
   @@index([createdAt(sort: Desc)])
+  @@map("users")
 }
 
 // NextAuth.js required tables
@@ -74,8 +74,8 @@ model Account {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([provider, providerAccountId])
-  @@map("accounts")
   @@index([userId])
+  @@map("accounts")
 }
 
 model Session {
@@ -85,9 +85,9 @@ model Session {
   expires      DateTime
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@map("sessions")
   @@index([userId])
   @@index([expires])
+  @@map("sessions")
 }
 
 model VerificationToken {
@@ -104,9 +104,9 @@ model VerificationToken {
 // ============================================================================
 
 enum WorksheetVisibility {
-  PRIVATE  // Only owner can view
+  PRIVATE // Only owner can view
   UNLISTED // Anyone with link can view
-  PUBLIC   // Listed in public gallery
+  PUBLIC // Listed in public gallery
 }
 
 model Worksheet {
@@ -124,11 +124,10 @@ model Worksheet {
   deletedAt   DateTime? // Soft delete for recovery
 
   // Relations
-  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  folder Folder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  folder Folder?          @relation(fields: [folderId], references: [id], onDelete: SetNull)
   shares WorksheetShare[]
 
-  @@map("worksheets")
   @@index([folderId])
   @@index([visibility])
   @@index([createdAt(sort: Desc)])
@@ -142,6 +141,7 @@ model Worksheet {
   @@index([userId, updatedAt(sort: Desc)], map: "worksheets_userId_updatedAt_active_idx", where: { deletedAt: null })
   // Public gallery: filter by visibility, rank by views then last edit
   @@index([visibility, views(sort: Desc), updatedAt(sort: Desc)], map: "worksheets_visibility_views_active_idx", where: { deletedAt: null })
+  @@map("worksheets")
 }
 
 model Folder {
@@ -163,9 +163,9 @@ model Folder {
   // constraint covers nested folders only; the partial one covers root folders.
   @@unique([userId, name, parentId])
   @@unique([userId, name], map: "folders_userId_name_root_key", where: { parentId: null })
-  @@map("folders")
   @@index([userId])
   @@index([parentId])
+  @@map("folders")
 }
 
 enum SharePermission {
@@ -183,8 +183,8 @@ model WorksheetShare {
   worksheet Worksheet @relation(fields: [worksheetId], references: [id], onDelete: Cascade)
 
   @@unique([worksheetId, sharedWith]) // also serves worksheetId alone
-  @@map("worksheet_shares")
   @@index([sharedWith])
+  @@map("worksheet_shares")
 }
 
 // ============================================================================
@@ -202,9 +202,9 @@ model CalculationHistory {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@map("calculation_history")
   @@index([userId, createdAt(sort: Desc)]) // also serves userId alone
   @@index([createdAt(sort: Desc)])
+  @@map("calculation_history")
 }
 
 // ============================================================================
@@ -228,7 +228,6 @@ model ForumPost {
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   comments Comment[]
 
-  @@map("forum_posts")
   @@index([userId])
   @@index([createdAt(sort: Desc)])
   @@index([isPinned, createdAt(sort: Desc)]) // Pinned posts first
@@ -237,6 +236,7 @@ model ForumPost {
   // Partial indexes (7.4+): optimized for non-deleted forum posts
   @@index([createdAt(sort: Desc)], map: "forum_posts_createdAt_active_idx", where: { deletedAt: null })
   @@index([isPinned, createdAt(sort: Desc)], map: "forum_posts_isPinned_createdAt_active_idx", where: { deletedAt: null })
+  @@map("forum_posts")
 }
 
 model Comment {
@@ -255,7 +255,6 @@ model Comment {
   parent  Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
   replies Comment[] @relation("CommentReplies")
 
-  @@map("comments")
   @@index([userId])
   @@index([parentId])
   @@index([createdAt(sort: Desc)])
@@ -264,10 +263,11 @@ model Comment {
   // Partial indexes over non-deleted comments (previewFeatures "partialIndexes")
   @@index([postId], map: "comments_postId_active_idx", where: { deletedAt: null })
   @@index([parentId], map: "comments_parentId_active_idx", where: { deletedAt: null })
+  @@map("comments")
 }
 
 enum UpvoteTarget {
-  POST    // Forum post
+  POST // Forum post
   COMMENT // Comment on post
 }
 
@@ -287,8 +287,8 @@ model Upvote {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, targetId, targetType]) // Prevent duplicate upvotes; also serves userId alone
-  @@map("upvotes")
   @@index([targetId, targetType]) // For counting upvotes efficiently
+  @@map("upvotes")
 }
 
 // ============================================================================
@@ -298,21 +298,21 @@ model Upvote {
 model SharedCalculation {
   id          String    @id @default(cuid(2))
   shortCode   String    @unique @db.VarChar(8) // 8-char alphanumeric code
-  latex       String    @db.Text               // LaTeX expression
-  expression  String    @db.Text               // Plain-text expression (for calculator restore)
+  latex       String    @db.Text // LaTeX expression
+  expression  String    @db.Text // Plain-text expression (for calculator restore)
   title       String?   @db.VarChar(255)
   description String?   @db.Text
-  result      String?   @db.Text               // Pre-computed result string
-  userId      String?                          // Optional — anonymous shares allowed
+  result      String?   @db.Text // Pre-computed result string
+  userId      String? // Optional — anonymous shares allowed
   createdAt   DateTime  @default(now())
-  expiresAt   DateTime?                        // Optional expiry for auto-cleanup
+  expiresAt   DateTime? // Optional expiry for auto-cleanup
 
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
-  @@map("shared_calculations")
   @@index([userId])
   @@index([createdAt(sort: Desc)])
   @@index([expiresAt])
+  @@map("shared_calculations")
 }
 
 // ============================================================================
@@ -332,11 +332,11 @@ model AuditLog {
 
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
-  @@map("audit_logs")
   @@index([userId])
   @@index([entity, entityId])
   @@index([createdAt(sort: Desc)])
   @@index([action, createdAt(sort: Desc)])
+  @@map("audit_logs")
 }
 
 // ============================================================================
@@ -344,42 +344,42 @@ model AuditLog {
 // ============================================================================
 
 enum Difficulty {
-  BEGINNER      // Introductory problems
-  INTERMEDIATE  // Standard problems requiring understanding
-  ADVANCED      // Complex problems requiring deep knowledge
-  MASTER        // Expert-level challenges
+  BEGINNER // Introductory problems
+  INTERMEDIATE // Standard problems requiring understanding
+  ADVANCED // Complex problems requiring deep knowledge
+  MASTER // Expert-level challenges
 }
 
 model Problem {
-  id            String     @id @default(cuid(2))
-  title         String     @db.VarChar(255)
-  slug          String     @unique @db.VarChar(255)
-  description   String     @db.Text
-  difficulty    Difficulty
-  content       String     @db.Text // Markdown problem statement
-  solution      String     @db.Text // Step-by-step solution in markdown
-  solutionCode  String?    @db.Text // Optional code solution
+  id           String     @id @default(cuid(2))
+  title        String     @db.VarChar(255)
+  slug         String     @unique @db.VarChar(255)
+  description  String     @db.Text
+  difficulty   Difficulty
+  content      String     @db.Text // Markdown problem statement
+  solution     String     @db.Text // Step-by-step solution in markdown
+  solutionCode String?    @db.Text // Optional code solution
 
   // Metadata
-  estimatedTime Int        @default(15) // Estimated time in minutes
-  points        Int        @default(10) // Points awarded for solving
-  popularity    Int        @default(0) // View count
-  successRate   Float?     // Percentage of successful attempts
+  estimatedTime Int    @default(15) // Estimated time in minutes
+  points        Int    @default(10) // Points awarded for solving
+  popularity    Int    @default(0) // View count
+  successRate   Float? // Percentage of successful attempts
 
   // Timestamps
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
-  deletedAt     DateTime? // Soft delete
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime? // Soft delete
 
   // Relations
-  topics        ProblemTopic[]
-  hints         Hint[]
-  testCases     TestCase[]
-  attempts      Attempt[]
-  favorites     Favorite[]
-  examples      Example[]
+  topics      ProblemTopic[]
+  hints       Hint[]
+  testCases   TestCase[]
+  attempts    Attempt[]
+  favorites   Favorite[]
+  examples    Example[]
+  hintReveals HintReveal[]
 
-  @@map("problems")
   @@index([difficulty])
   @@index([popularity(sort: Desc)])
   @@index([createdAt(sort: Desc)])
@@ -388,6 +388,7 @@ model Problem {
   // Partial indexes (7.4+): optimized for non-deleted problems
   @@index([difficulty, popularity(sort: Desc)], map: "problems_difficulty_popularity_active_idx", where: { deletedAt: null })
   @@index([createdAt(sort: Desc)], map: "problems_createdAt_active_idx", where: { deletedAt: null })
+  @@map("problems")
 }
 
 model Hint {
@@ -398,10 +399,28 @@ model Hint {
   pointCost Int      @default(5) // Points deducted for using hint
   createdAt DateTime @default(now())
 
-  problem Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  problem Problem      @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  reveals HintReveal[]
 
-  @@map("hints")
   @@index([problemId, order])
+  @@map("hints")
+}
+
+// One row per hint a user has revealed (unique per userProgressId + hintId); problemId is denormalised for the per-problem penalty lookup
+model HintReveal {
+  id             String   @id @default(cuid(2))
+  userProgressId String
+  problemId      String
+  hintId         String
+  createdAt      DateTime @default(now())
+
+  userProgress UserProgress @relation(fields: [userProgressId], references: [id], onDelete: Cascade)
+  problem      Problem      @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  hint         Hint         @relation(fields: [hintId], references: [id], onDelete: Cascade)
+
+  @@unique([userProgressId, hintId])
+  @@index([userProgressId, problemId])
+  @@map("hint_reveals")
 }
 
 model TestCase {
@@ -414,8 +433,8 @@ model TestCase {
 
   problem Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
 
-  @@map("test_cases")
   @@index([problemId])
+  @@map("test_cases")
 }
 
 model Example {
@@ -431,9 +450,9 @@ model Example {
   problem Problem? @relation(fields: [problemId], references: [id], onDelete: Cascade)
   topic   Topic?   @relation(fields: [topicId], references: [id], onDelete: Cascade)
 
-  @@map("examples")
   @@index([problemId])
   @@index([topicId])
+  @@map("examples")
 }
 
 // ============================================================================
@@ -441,20 +460,20 @@ model Example {
 // ============================================================================
 
 enum Category {
-  CALCULUS       // Differential & Integral Calculus
-  ALGEBRA        // Linear & Abstract Algebra
-  TOPOLOGY       // Point-set & Algebraic Topology
-  ANALYSIS       // Real & Complex Analysis
-  GEOMETRY       // Euclidean & Differential Geometry
-  NUMBER_THEORY  // Prime numbers, divisibility, modular arithmetic
-  ALGORITHMS     // Sorting, searching, graph algorithms
-  GAME_THEORY    // Nash equilibrium, mechanism design
-  CHAOS_THEORY   // Dynamical systems, fractals, attractors
-  CRYPTOGRAPHY   // Encryption, signatures, zero-knowledge proofs
-  QUANTUM        // Quantum computing, quantum algorithms
-  OPTIMIZATION   // Linear programming, convex optimization
-  PROBABILITY    // Probability theory, stochastic processes
-  STATISTICS     // Descriptive & inferential statistics
+  CALCULUS // Differential & Integral Calculus
+  ALGEBRA // Linear & Abstract Algebra
+  TOPOLOGY // Point-set & Algebraic Topology
+  ANALYSIS // Real & Complex Analysis
+  GEOMETRY // Euclidean & Differential Geometry
+  NUMBER_THEORY // Prime numbers, divisibility, modular arithmetic
+  ALGORITHMS // Sorting, searching, graph algorithms
+  GAME_THEORY // Nash equilibrium, mechanism design
+  CHAOS_THEORY // Dynamical systems, fractals, attractors
+  CRYPTOGRAPHY // Encryption, signatures, zero-knowledge proofs
+  QUANTUM // Quantum computing, quantum algorithms
+  OPTIMIZATION // Linear programming, convex optimization
+  PROBABILITY // Probability theory, stochastic processes
+  STATISTICS // Descriptive & inferential statistics
 }
 
 model Topic {
@@ -466,9 +485,9 @@ model Topic {
   definition  String?  @db.Text // LaTeX/Markdown definition
 
   // Hierarchy (e.g., Calculus -> Differential Calculus -> Derivatives)
-  parentId    String?
-  parent      Topic?   @relation("TopicHierarchy", fields: [parentId], references: [id])
-  children    Topic[]  @relation("TopicHierarchy")
+  parentId String?
+  parent   Topic?  @relation("TopicHierarchy", fields: [parentId], references: [id])
+  children Topic[] @relation("TopicHierarchy")
 
   // Relations
   problems      ProblemTopic[]
@@ -478,13 +497,13 @@ model Topic {
   topicProgress TopicProgress[]
 
   // Metadata
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  @@map("topics")
   @@index([category])
   @@index([parentId])
   @@index([category, parentId]) // Topics by category
+  @@map("topics")
 }
 
 // Junction table for many-to-many relationship
@@ -496,30 +515,30 @@ model ProblemTopic {
   topic   Topic   @relation(fields: [topicId], references: [id], onDelete: Cascade)
 
   @@id([problemId, topicId])
-  @@map("problem_topics")
   @@index([topicId]) // problemId alone is served by the primary key
+  @@map("problem_topics")
 }
 
 model Theorem {
-  id            String   @id @default(cuid(2))
-  name          String   @db.VarChar(255)
-  statement     String   @db.Text // LaTeX theorem statement
-  proof         String   @db.Text // Markdown/LaTeX proof
-  intuition     String?  @db.Text // Intuitive explanation
-  applications  String?  @db.Text // Real-world applications
+  id           String  @id @default(cuid(2))
+  name         String  @db.VarChar(255)
+  statement    String  @db.Text // LaTeX theorem statement
+  proof        String  @db.Text // Markdown/LaTeX proof
+  intuition    String? @db.Text // Intuitive explanation
+  applications String? @db.Text // Real-world applications
 
-  topicId       String
-  topic         Topic    @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  topicId String
+  topic   Topic  @relation(fields: [topicId], references: [id], onDelete: Cascade)
 
   // Theorem dependencies (prerequisites)
   prerequisites Theorem[] @relation("TheoremDependencies")
   dependents    Theorem[] @relation("TheoremDependencies")
 
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  @@map("theorems")
   @@index([topicId])
+  @@map("theorems")
 }
 
 model Resource {
@@ -533,18 +552,18 @@ model Resource {
   topic     Topic    @relation(fields: [topicId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
 
-  @@map("resources")
   @@index([topicId])
   @@index([type])
+  @@map("resources")
 }
 
 enum ResourceType {
-  VIDEO      // YouTube, educational videos
-  ARTICLE    // Blog posts, tutorials
-  BOOK       // Textbook references
-  PAPER      // Academic papers
+  VIDEO // YouTube, educational videos
+  ARTICLE // Blog posts, tutorials
+  BOOK // Textbook references
+  PAPER // Academic papers
   INTERACTIVE // Interactive demos
-  COURSE     // Online courses
+  COURSE // Online courses
 }
 
 // ============================================================================
@@ -552,46 +571,46 @@ enum ResourceType {
 // ============================================================================
 
 enum AlgorithmCategory {
-  SORTING              // QuickSort, MergeSort, HeapSort
-  SEARCHING            // Binary Search, DFS, BFS
-  GRAPH                // Dijkstra, Kruskal, Floyd-Warshall
-  DYNAMIC_PROGRAMMING  // Knapsack, LCS, Edit Distance
-  GREEDY               // Huffman coding, activity selection
-  DIVIDE_CONQUER       // Merge sort, quick sort
-  ML_OPTIMIZATION      // Gradient Descent, Adam, RMSprop
-  CRYPTOGRAPHIC        // RSA, DH, AES, SHA
-  QUANTUM              // Shor's, Grover's, QFT
-  NUMERICAL            // Newton-Raphson, Runge-Kutta
-  STRING               // KMP, Rabin-Karp, suffix arrays
+  SORTING // QuickSort, MergeSort, HeapSort
+  SEARCHING // Binary Search, DFS, BFS
+  GRAPH // Dijkstra, Kruskal, Floyd-Warshall
+  DYNAMIC_PROGRAMMING // Knapsack, LCS, Edit Distance
+  GREEDY // Huffman coding, activity selection
+  DIVIDE_CONQUER // Merge sort, quick sort
+  ML_OPTIMIZATION // Gradient Descent, Adam, RMSprop
+  CRYPTOGRAPHIC // RSA, DH, AES, SHA
+  QUANTUM // Shor's, Grover's, QFT
+  NUMERICAL // Newton-Raphson, Runge-Kutta
+  STRING // KMP, Rabin-Karp, suffix arrays
 }
 
 model Algorithm {
-  id                String            @id @default(cuid(2))
-  name              String            @db.VarChar(255)
-  slug              String            @unique @db.VarChar(255)
-  description       String            @db.Text
-  pseudocode        String            @db.Text
+  id          String @id @default(cuid(2))
+  name        String @db.VarChar(255)
+  slug        String @unique @db.VarChar(255)
+  description String @db.Text
+  pseudocode  String @db.Text
 
   // Complexity analysis
-  timeComplexity    String            @db.VarChar(100) // e.g., "O(n log n)"
-  spaceComplexity   String            @db.VarChar(100) // e.g., "O(n)"
-  bestCase          String?           @db.VarChar(100)
-  averageCase       String?           @db.VarChar(100)
-  worstCase         String?           @db.VarChar(100)
+  timeComplexity  String  @db.VarChar(100) // e.g., "O(n log n)"
+  spaceComplexity String  @db.VarChar(100) // e.g., "O(n)"
+  bestCase        String? @db.VarChar(100)
+  averageCase     String? @db.VarChar(100)
+  worstCase       String? @db.VarChar(100)
 
-  category          AlgorithmCategory
+  category AlgorithmCategory
 
   // Visualization
-  visualizationCode String?           @db.Text // TypeScript/React code for viz
+  visualizationCode String? @db.Text // TypeScript/React code for viz
 
   // Relations
-  implementations   Implementation[]
+  implementations Implementation[]
 
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  @@map("algorithms")
   @@index([category])
+  @@map("algorithms")
 }
 
 enum ProgrammingLanguage {
@@ -616,9 +635,9 @@ model Implementation {
 
   algorithm Algorithm @relation(fields: [algorithmId], references: [id], onDelete: Cascade)
 
-  @@map("implementations")
   @@index([algorithmId])
   @@index([language])
+  @@map("implementations")
 }
 
 // ============================================================================
@@ -626,8 +645,8 @@ model Implementation {
 // ============================================================================
 
 model UserProgress {
-  id             String   @id @default(cuid(2))
-  userId         String   @unique
+  id     String @id @default(cuid(2))
+  userId String @unique
 
   // Overall statistics
   problemsSolved Int      @default(0)
@@ -637,102 +656,103 @@ model UserProgress {
   lastActive     DateTime @default(now())
 
   // Experience & Leveling
-  level          Int      @default(1)
-  experience     Int      @default(0)
+  level      Int @default(1)
+  experience Int @default(0)
 
   // Relations
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  topicProgress  TopicProgress[]
-  attempts       Attempt[]
-  favorites      Favorite[]
-  achievements   UserAchievement[]
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topicProgress    TopicProgress[]
+  attempts         Attempt[]
+  favorites        Favorite[]
+  achievements     UserAchievement[]
   practiceSessions PracticeSession[]
+  hintReveals      HintReveal[]
 
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  @@map("user_progress")
   @@index([totalPoints(sort: Desc)]) // Leaderboard
   @@index([level(sort: Desc)])
+  @@map("user_progress")
 }
 
 model TopicProgress {
-  id               String       @id @default(cuid(2))
-  userProgressId   String
-  topicId          String
+  id             String @id @default(cuid(2))
+  userProgressId String
+  topicId        String
 
   // Progress metrics
-  masteryLevel     Float        @default(0.0) // 0.0 to 1.0
-  problemsSolved   Int          @default(0)
-  timeSpent        Int          @default(0) // Total time in seconds
-  lastPracticed    DateTime     @default(now())
+  masteryLevel   Float    @default(0.0) // 0.0 to 1.0
+  problemsSolved Int      @default(0)
+  timeSpent      Int      @default(0) // Total time in seconds
+  lastPracticed  DateTime @default(now())
 
   userProgress UserProgress @relation(fields: [userProgressId], references: [id], onDelete: Cascade)
   topic        Topic        @relation(fields: [topicId], references: [id], onDelete: Cascade)
 
   @@unique([userProgressId, topicId])
-  @@map("topic_progress")
   @@index([topicId])
   @@index([userProgressId])
+  @@map("topic_progress")
 }
 
 model Attempt {
-  id             String   @id @default(cuid(2))
+  id             String @id @default(cuid(2))
   userProgressId String
   problemId      String
 
   // Attempt details
-  correct        Boolean
-  timeSpent      Int      @default(0) // Time in seconds
-  hintsUsed      Int      @default(0)
-  submission     String   @db.Text // User's submitted solution
-  feedback       String?  @db.Text // Automated feedback
+  correct    Boolean
+  timeSpent  Int     @default(0) // Time in seconds
+  hintsUsed  Int     @default(0)
+  submission String  @db.Text // User's submitted solution
+  feedback   String? @db.Text // Automated feedback
 
   // Scoring
-  pointsEarned   Int      @default(0)
+  pointsEarned Int @default(0)
 
   // Optional link to practice session
   practiceSessionId String?
 
-  createdAt      DateTime @default(now())
+  createdAt DateTime @default(now())
 
-  userProgress UserProgress @relation(fields: [userProgressId], references: [id], onDelete: Cascade)
-  problem      Problem      @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  userProgress    UserProgress     @relation(fields: [userProgressId], references: [id], onDelete: Cascade)
+  problem         Problem          @relation(fields: [problemId], references: [id], onDelete: Cascade)
   practiceSession PracticeSession? @relation(fields: [practiceSessionId], references: [id], onDelete: SetNull)
 
-  @@map("attempts")
   @@index([userProgressId])
   @@index([problemId])
   @@index([userProgressId, problemId]) // User's attempts per problem
   @@index([createdAt(sort: Desc)])
   @@index([practiceSessionId])
+  @@map("attempts")
 }
 
 model PracticeSession {
-  id             String    @id @default(cuid(2))
+  id             String  @id @default(cuid(2))
   userProgressId String
-  topic          String?   @db.VarChar(100)
-  difficulty     String?   @db.VarChar(50)
+  topic          String? @db.VarChar(100)
+  difficulty     String? @db.VarChar(50)
   questionCount  Int
   timeLimit      Int?
-  adaptive       Boolean   @default(false)
+  adaptive       Boolean @default(false)
 
   // Results (filled on completion)
-  score          Float?
-  accuracy       Float?
-  bestStreak     Int       @default(0)
-  totalTime      Int       @default(0)
-  pointsEarned   Int       @default(0)
-  completedAt    DateTime?
+  score        Float?
+  accuracy     Float?
+  bestStreak   Int       @default(0)
+  totalTime    Int       @default(0)
+  pointsEarned Int       @default(0)
+  completedAt  DateTime?
 
-  createdAt      DateTime  @default(now())
+  createdAt DateTime @default(now())
 
-  userProgress   UserProgress @relation(fields: [userProgressId], references: [id], onDelete: Cascade)
-  attempts       Attempt[]
+  userProgress UserProgress @relation(fields: [userProgressId], references: [id], onDelete: Cascade)
+  attempts     Attempt[]
 
-  @@map("practice_sessions")
   @@index([userProgressId])
   @@index([createdAt(sort: Desc)])
+  @@map("practice_sessions")
 }
 
 enum FavoriteType {
@@ -753,10 +773,10 @@ model Favorite {
 
   @@unique([userProgressId, problemId])
   @@unique([userProgressId, definitionId])
-  @@map("favorites")
   @@index([userProgressId])
   @@index([problemId])
   @@index([definitionId])
+  @@map("favorites")
 }
 
 // ============================================================================
@@ -764,12 +784,12 @@ model Favorite {
 // ============================================================================
 
 enum AchievementType {
-  PROBLEM_SOLVING  // Solve X problems
-  STREAK           // Maintain streak
-  MASTERY          // Master a topic
-  SPEED            // Solve quickly
-  EXPLORATION      // Try different topics
-  SOCIAL           // Forum participation
+  PROBLEM_SOLVING // Solve X problems
+  STREAK // Maintain streak
+  MASTERY // Master a topic
+  SPEED // Solve quickly
+  EXPLORATION // Try different topics
+  SOCIAL // Forum participation
 }
 
 model Achievement {
@@ -783,29 +803,29 @@ model Achievement {
   requirement Json // e.g., {"problemsSolved": 10, "difficulty": "ADVANCED"}
 
   // Rewards
-  points      Int             @default(0)
-  badgeUrl    String?         @db.Text
+  points   Int     @default(0)
+  badgeUrl String? @db.Text
 
-  createdAt   DateTime        @default(now())
+  createdAt DateTime @default(now())
 
-  users       UserAchievement[]
+  users UserAchievement[]
 
-  @@map("achievements")
   @@index([type])
+  @@map("achievements")
 }
 
 model UserAchievement {
-  id             String   @id @default(cuid(2))
+  id             String @id @default(cuid(2))
   userProgressId String
   achievementId  String
 
-  earnedAt       DateTime @default(now())
+  earnedAt DateTime @default(now())
 
   userProgress UserProgress @relation(fields: [userProgressId], references: [id], onDelete: Cascade)
   achievement  Achievement  @relation(fields: [achievementId], references: [id], onDelete: Cascade)
 
   @@unique([userProgressId, achievementId])
-  @@map("user_achievements")
   @@index([userProgressId])
   @@index([achievementId])
+  @@map("user_achievements")
 }

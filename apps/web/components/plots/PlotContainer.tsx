@@ -9,6 +9,7 @@
 
 import { AlertTriangle, Loader2, RefreshCw, TrendingUp } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { useTranslations } from 'next-intl';
 import type { ErrorInfo, ReactNode } from 'react';
 import { Component, Suspense } from 'react';
 import { Button } from '../ui/button';
@@ -81,6 +82,7 @@ const skeletonItemVariants = {
  * Provides visual feedback while plot is rendering
  */
 function PlotSkeleton() {
+  const t = useTranslations('plots.container');
   return (
     <m.div
       variants={skeletonVariants}
@@ -95,7 +97,7 @@ function PlotSkeleton() {
       "
       role="status"
       aria-live="polite"
-      aria-label="Loading plot visualization"
+      aria-label={t('loadingAria')}
     >
       {/* Animated gradient background */}
       <div className="absolute inset-0 bg-linear-to-br/oklab from-cyan-500/5 via-purple-500/5 to-blue-500/5 animate-pulse" />
@@ -114,10 +116,8 @@ function PlotSkeleton() {
           <div className="absolute inset-0 flex items-center justify-center">
             <div className="text-center">
               <Loader2 className="size-12 text-cyan-400 animate-spin mx-auto mb-3" />
-              <p className="text-sm font-medium text-foreground/80">Rendering visualization...</p>
-              <p className="text-xs text-muted-foreground/70 mt-1">
-                Preparing GPU-accelerated plot
-              </p>
+              <p className="text-sm font-medium text-foreground/80">{t('rendering')}</p>
+              <p className="text-xs text-muted-foreground/70 mt-1">{t('preparing')}</p>
             </div>
           </div>
         </m.div>
@@ -137,7 +137,9 @@ function PlotSkeleton() {
  * Beautiful error UI with retry functionality
  * Provides clear feedback and recovery options
  */
-function PlotError({ error, onRetry }: { error: string; onRetry?: () => void }) {
+/** `error` is already localized by the caller; `null` shows the generic message. */
+function PlotError({ error, onRetry }: { error: string | null; onRetry?: () => void }) {
+  const t = useTranslations('plots.container');
   return (
     <m.div
       variants={errorVariants}
@@ -169,8 +171,10 @@ function PlotError({ error, onRetry }: { error: string; onRetry?: () => void }) 
         </m.div>
 
         {/* Error message */}
-        <h3 className="text-xl font-semibold text-red-200 mb-2">Visualization Error</h3>
-        <p className="text-sm text-red-300/90 mb-6 leading-relaxed">{error}</p>
+        <h3 className="text-xl font-semibold text-red-200 mb-2">{t('errorTitle')}</h3>
+        <p className="text-sm text-red-300/90 mb-6 leading-relaxed">
+          {error ?? t('unexpectedError')}
+        </p>
 
         {/* Retry button */}
         {onRetry && (
@@ -186,14 +190,12 @@ function PlotError({ error, onRetry }: { error: string; onRetry?: () => void }) 
             "
           >
             <RefreshCw className="size-4 mr-2" />
-            Try Again
+            {t('retry')}
           </Button>
         )}
 
         {/* Help text */}
-        <p className="text-xs text-red-400/70 mt-4">
-          If this persists, try refreshing the page or checking your input values
-        </p>
+        <p className="text-xs text-red-400/70 mt-4">{t('help')}</p>
       </div>
     </m.div>
   );
@@ -232,14 +234,7 @@ class PlotErrorBoundary extends Component<
       if (this.props.fallback) {
         return this.props.fallback(this.state.error, this.resetError);
       }
-      return (
-        <PlotError
-          error={
-            this.state.error.message || 'An unexpected error occurred while rendering the plot'
-          }
-          onRetry={this.resetError}
-        />
-      );
+      return <PlotError error={null} onRetry={this.resetError} />;
     }
 
     return this.props.children;

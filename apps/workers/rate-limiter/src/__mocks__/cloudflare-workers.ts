@@ -3,11 +3,9 @@
  *
  * This file is only used by Vitest (node environment). The real
  * `cloudflare:workers` module is provided by the Cloudflare runtime and
- * is not available in Node. We expose a minimal DurableObject base class
- * so that tests can import modules that extend it without crashing.
- *
- * The DO class itself is never instantiated during node-based tests — only
- * the pure helper functions and the Hono routes are exercised.
+ * is not available in Node. We expose a minimal DurableObject base class so
+ * that the real RateLimiterDurableObject can extend it: the tests construct it
+ * directly over the in-memory storage in durable-objects/in-memory-storage.ts.
  */
 
 export class DurableObject<Env = unknown> {

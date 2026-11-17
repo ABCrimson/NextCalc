@@ -4,7 +4,6 @@ import {
   bellmanFord,
   bfs,
   buildAdjacency,
-  buildDirectedAdjacency,
   dfs,
   dijkstra,
   edgeWeightIssue,
@@ -135,12 +134,12 @@ describe('preset sanity (closed-form values)', () => {
 
     const dag = PRESETS.dag;
     const dagIds = dag.nodes.map((n) => n.id);
-    const topo = topologicalSort(buildDirectedAdjacency(dag.nodes, dag.edges), dagIds);
+    const topo = topologicalSort(dag.nodes, dag.edges);
     expect(topo.hasCycle).toBe(false);
     for (const e of dag.edges) {
       expect(topo.order.indexOf(e.from)).toBeLessThan(topo.order.indexOf(e.to));
     }
-    const sccs = tarjanSCC(buildDirectedAdjacency(dag.nodes, dag.edges), dagIds);
+    const sccs = tarjanSCC(dag.nodes, dag.edges);
     expect(sccs).toHaveLength(dagIds.length);
   });
 });
@@ -245,5 +244,134 @@ describe('bellmanFord', () => {
     const r = run(['S', 'A', 'B'], edges, 'S', 'B');
     expect(r.hasNegativeCycle).toBe(true);
     expect(r.path).toEqual([]);
+  });
+});
+
+describe('dijkstra (binary heap)', () => {
+  it('equals Bellman-Ford on a 2,000-node random sparse graph', () => {
+    let seed = 20261116;
+    const rand = () => {
+      seed = (seed * 1103515245 + 12345) % 2 ** 31;
+      return seed / 2 ** 31;
+    };
+    const n = 2000;
+    const nodes: GraphNode[] = Array.from({ length: n }, (_, i) => ({ id: `n${i}`, x: 0, y: 0 }));
+    const edges: GraphEdge[] = [];
+    // A random spanning tree keeps every node reachable; ~3 extra edges per node keep it sparse.
+    for (let i = 1; i < n; i++) {
+      const j = Math.floor(rand() * i);
+      edges.push({ from: `n${j}`, to: `n${i}`, weight: Math.floor(rand() * 20) });
+    }
+    for (let k = 0; k < 3 * n; k++) {
+      const a = Math.floor(rand() * n);
+      const b = Math.floor(rand() * n);
+      if (a !== b) {
+        edges.push({
+          from: `n${a}`,
+          to: `n${b}`,
+          weight: Math.floor(rand() * 50) + 1,
+          directed: rand() < 0.5,
+        });
+      }
+    }
+    const adj = buildAdjacency(nodes, edges);
+    const ids = nodes.map((node) => node.id);
+    const queries: Array<[string, string]> = [
+      ['n0', 'n1999'],
+      ['n17', 'n1203'],
+      ['n1500', 'n3'],
+      ['n999', 'n1000'],
+    ];
+    for (const [s, t] of queries) {
+      const d = dijkstra(adj, s, t);
+      const bf = bellmanFord(adj, ids, edges, s, t);
+      expect(bf.hasNegativeCycle).toBe(false);
+      expect(d.distance, `${s}->${t}`).toBe(bf.distance);
+      // The returned path is a real path whose weights add up to the distance.
+      let total = 0;
+      for (let i = 0; i + 1 < d.path.length; i++) {
+        const u = d.path[i] ?? '';
+        const v = d.path[i + 1];
+        const steps = (adj.get(u) ?? []).filter((e) => e.node === v).map((e) => e.weight);
+        expect(steps.length, `${u}->${v} is an edge`).toBeGreaterThan(0);
+        total += Math.min(...steps);
+      }
+      expect(d.path[0]).toBe(s);
+      expect(d.path.at(-1)).toBe(t);
+      expect(total).toBe(d.distance);
+    }
+  });
+
+  it('gives Infinity and no path when the target is unreachable, and no path to itself', () => {
+    const nodes: GraphNode[] = ['A', 'B', 'C'].map((id) => ({ id, x: 0, y: 0 }));
+    const adj = buildAdjacency(nodes, [{ from: 'A', to: 'B', weight: 2 }]);
+    expect(dijkstra(adj, 'A', 'C')).toEqual({ path: [], distance: Infinity });
+    expect(dijkstra(adj, 'A', 'A')).toEqual({ path: [], distance: 0 });
+  });
+
+  it('settles equal distances in node order, as the linear scan did', () => {
+    // A-B-D and A-C-D both cost 2; B was added before C, so the path runs through B.
+    const nodes: GraphNode[] = ['A', 'B', 'C', 'D'].map((id) => ({ id, x: 0, y: 0 }));
+    const edges: GraphEdge[] = [
+      { from: 'A', to: 'C', weight: 1 },
+      { from: 'A', to: 'B', weight: 1 },
+      { from: 'C', to: 'D', weight: 1 },
+      { from: 'B', to: 'D', weight: 1 },
+    ];
+    expect(dijkstra(buildAdjacency(nodes, edges), 'A', 'D')).toEqual({
+      path: ['A', 'B', 'D'],
+      distance: 2,
+    });
+  });
+});
+
+describe('topologicalSort and tarjanSCC (math-engine)', () => {
+  // Outputs of the page's former local implementations on every preset.
+  const expected: Record<PresetId, { topo: string[]; scc: string[][] }> = {
+    'simple-path': { topo: [], scc: [['E', 'D', 'C', 'B', 'A']] },
+    'complete-k5': { topo: [], scc: [['E', 'D', 'C', 'B', 'A']] },
+    'binary-tree': { topo: [], scc: [['G', 'F', 'C', 'E', 'D', 'B', 'A']] },
+    'grid-3x3': { topo: [], scc: [['I', 'H', 'G', 'D', 'E', 'F', 'C', 'B', 'A']] },
+    petersen: { topo: [], scc: [['G', 'I', 'F', 'H', 'J', 'E', 'D', 'C', 'B', 'A']] },
+    'random-sparse': { topo: [], scc: [['F', 'D', 'H', 'E', 'G', 'C', 'B', 'A']] },
+    dag: {
+      topo: ['A', 'B', 'C', 'D', 'E', 'F'],
+      scc: [['F'], ['D'], ['E'], ['B'], ['C'], ['A']],
+    },
+    'bipartite-k33': { topo: [], scc: [['R3', 'L3', 'R2', 'L2', 'R1', 'L1']] },
+    'weighted-network': { topo: [], scc: [['T', 'B', 'D', 'E', 'C', 'A', 'S']] },
+    disconnected: {
+      topo: [],
+      scc: [
+        ['C', 'B', 'A'],
+        ['S', 'R', 'Q', 'P'],
+      ],
+    },
+  };
+
+  it.each(presetIds)('gives the same order, cycle flag and components on the %s preset', (id) => {
+    const { nodes, edges } = PRESETS[id];
+    const want = expected[id];
+    expect(topologicalSort(nodes, edges)).toEqual({
+      order: want.topo,
+      hasCycle: want.topo.length === 0,
+    });
+    expect(tarjanSCC(nodes, edges)).toEqual(want.scc);
+  });
+
+  it('flags a directed cycle and ignores edges to unknown nodes', () => {
+    const nodes: GraphNode[] = ['A', 'B', 'C'].map((id) => ({ id, x: 0, y: 0 }));
+    const cyclic: GraphEdge[] = [
+      { from: 'A', to: 'B', weight: 1, directed: true },
+      { from: 'B', to: 'C', weight: 1, directed: true },
+      { from: 'C', to: 'A', weight: 1, directed: true },
+    ];
+    expect(topologicalSort(nodes, cyclic)).toEqual({ order: [], hasCycle: true });
+    expect(tarjanSCC(nodes, cyclic)).toEqual([['C', 'B', 'A']]);
+    const dangling: GraphEdge[] = [
+      { from: 'A', to: 'B', weight: 1, directed: true },
+      { from: 'B', to: 'Z', weight: 1, directed: true },
+    ];
+    expect(topologicalSort(nodes, dangling)).toEqual({ order: ['A', 'C', 'B'], hasCycle: false });
   });
 });

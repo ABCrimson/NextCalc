@@ -10,7 +10,7 @@
 #   - GMP and MPFR installed for wasm32 under $WASM_PREFIX
 #     (include/gmp.h, include/mpfr.h, lib/libgmp.a, lib/libmpfr.a)
 #
-# Dockerfile.wasm provides both and is the supported way to run this script:
+# wasm.Dockerfile provides both and is the supported way to run this script:
 #   pnpm --filter @nextcalc/math-engine wasm:docker
 #
 # Usage:
@@ -53,27 +53,31 @@ COMMON_FLAGS=(
   --no-entry
 )
 
-# Exported WASM functions
+# Exported WASM functions: the nc_mpfr_* bindings of mpfr_wrapper.cpp (the
+# MPFRModule interface in src/wasm/loader.ts) plus the heap allocator
 EXPORTED_FUNCTIONS='[
-  "_mpfr_init_default",
-  "_mpfr_free_context",
-  "_mpfr_set_default_precision",
-  "_mpfr_from_string",
-  "_mpfr_to_string",
-  "_mpfr_add",
-  "_mpfr_sub",
-  "_mpfr_mul",
-  "_mpfr_div",
-  "_mpfr_pow",
-  "_mpfr_sin",
-  "_mpfr_cos",
-  "_mpfr_tan",
-  "_mpfr_exp",
-  "_mpfr_log",
-  "_mpfr_sqrt",
-  "_mpfr_abs",
-  "_mpfr_const_pi",
-  "_mpfr_const_e",
+  "_nc_mpfr_init",
+  "_nc_mpfr_free_context",
+  "_nc_mpfr_from_string",
+  "_nc_mpfr_to_string",
+  "_nc_mpfr_trunc_to_string",
+  "_nc_mpfr_sgn",
+  "_nc_mpfr_is_integer",
+  "_nc_mpfr_is_nan",
+  "_nc_mpfr_add",
+  "_nc_mpfr_sub",
+  "_nc_mpfr_mul",
+  "_nc_mpfr_div",
+  "_nc_mpfr_pow",
+  "_nc_mpfr_sin",
+  "_nc_mpfr_cos",
+  "_nc_mpfr_tan",
+  "_nc_mpfr_exp",
+  "_nc_mpfr_log",
+  "_nc_mpfr_sqrt",
+  "_nc_mpfr_abs",
+  "_nc_mpfr_const_pi",
+  "_nc_mpfr_const_e",
   "_malloc",
   "_free"
 ]'
@@ -152,7 +156,7 @@ check_prerequisites() {
   if [ "$missing" -ne 0 ]; then
     echo ""
     echo "Build GMP and MPFR for wasm32 into \$WASM_PREFIX (see the deps stage"
-    echo "of Dockerfile.wasm), or run: pnpm --filter @nextcalc/math-engine wasm:docker"
+    echo "of wasm.Dockerfile), or run: pnpm --filter @nextcalc/math-engine wasm:docker"
     exit 1
   fi
   print_success "Found GMP/MPFR for wasm32 in $WASM_PREFIX"

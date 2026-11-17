@@ -1,19 +1,17 @@
 import type { MetadataRoute } from 'next';
+import { routing } from '@/i18n/routing';
+import { APP_URL } from './[locale]/seo';
 
 /**
  * Dynamic sitemap generator for NextCalc Pro.
  *
- * Generates sitemap entries for all static routes across all 8 supported locales.
+ * Generates sitemap entries for all static routes across every locale in `routing.locales`.
  * Dynamic routes (forum posts, shared calculations, learn topics, problem IDs)
  * are excluded here — they should be served from a database-backed dynamic
  * sitemap segment in production.
  *
  * @see https://nextjs.org/docs/app/api-reference/file-conventions/metadata/sitemap
  */
-
-const BASE_URL = process.env['NEXT_PUBLIC_APP_URL'] || 'https://nextcalc.dev';
-
-const locales = ['en', 'ru', 'es', 'uk', 'de', 'fr', 'ja', 'zh'] as const;
 
 type ChangeFrequency = 'always' | 'hourly' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'never';
 
@@ -53,10 +51,8 @@ const staticRoutes: RouteConfig[] = [
   // ─── Algorithms ─────────────────────────────────────────────────────
   { path: '/algorithms', changeFrequency: 'weekly', priority: 0.8 },
   { path: '/algorithms/astar', changeFrequency: 'monthly', priority: 0.6 },
-  { path: '/algorithms/crypto', changeFrequency: 'monthly', priority: 0.6 },
   { path: '/algorithms/dijkstra', changeFrequency: 'monthly', priority: 0.6 },
   { path: '/algorithms/graph-traversal', changeFrequency: 'monthly', priority: 0.6 },
-  { path: '/algorithms/graphs', changeFrequency: 'monthly', priority: 0.6 },
   { path: '/algorithms/meta-learning', changeFrequency: 'monthly', priority: 0.6 },
   { path: '/algorithms/mst', changeFrequency: 'monthly', priority: 0.6 },
   { path: '/algorithms/pagerank', changeFrequency: 'monthly', priority: 0.6 },
@@ -90,11 +86,11 @@ const staticRoutes: RouteConfig[] = [
  */
 function buildAlternates(path: string): Record<string, string> {
   const languages: Record<string, string> = {};
-  for (const locale of locales) {
-    languages[locale] = `${BASE_URL}/${locale}${path}`;
+  for (const locale of routing.locales) {
+    languages[locale] = `${APP_URL}/${locale}${path}`;
   }
-  // x-default points to English
-  languages['x-default'] = `${BASE_URL}/en${path}`;
+  // x-default points to the default locale
+  languages['x-default'] = `${APP_URL}/${routing.defaultLocale}${path}`;
   return languages;
 }
 
@@ -109,9 +105,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
 
   for (const route of staticRoutes) {
-    for (const locale of locales) {
+    for (const locale of routing.locales) {
       entries.push({
-        url: `${BASE_URL}/${locale}${route.path}`,
+        url: `${APP_URL}/${locale}${route.path}`,
         ...(dynamicContentPaths.has(route.path) ? { lastModified: now } : {}),
         changeFrequency: route.changeFrequency,
         priority: route.priority,

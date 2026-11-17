@@ -20,12 +20,10 @@
 import { AwsClient } from 'aws4fetch';
 
 /**
- * R2 bucket, object, and options types (`R2Bucket`, `R2Object`, `R2ObjectBody`,
- * `R2PutOptions`, `R2GetOptions`, `R2ListOptions`, `R2Objects`) come from the
- * `@cloudflare/workers-types` ambient globals (see tsconfig.json `"types"`) —
- * they are intentionally NOT imported or redeclared here so this file never
- * drifts from the real Workers runtime surface (checksums, storageClass,
- * bytes(), delete(string | string[]), put() overloads, etc.).
+ * R2 types (`R2Bucket`, `R2PutOptions`) are ambient globals from the runtime
+ * types that `wrangler types` generates into worker-configuration.d.ts (listed
+ * in tsconfig.json `include`). They are not imported or redeclared here, so this
+ * file stays in step with the Workers runtime surface.
  */
 
 /**
@@ -100,6 +98,52 @@ async function buildPresignedGetUrl(
   return signed.url;
 }
 
+/** R2 rejects an object whose custom metadata (keys plus values, in UTF-8 bytes) exceeds this (error 10012). */
+export const R2_METADATA_LIMIT_BYTES = 8192;
+
+/** Largest slice of `latex` kept verbatim in custom metadata, in UTF-8 bytes. */
+export const MAX_LATEX_METADATA_BYTES = 1024;
+
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder();
+
+/**
+ * Returns the custom metadata to store: a `latex` entry is cut to its longest
+ * UTF-8 prefix of at most {@link MAX_LATEX_METADATA_BYTES} bytes (on a code-point
+ * boundary) and accompanied by `latexSha256` (hex SHA-256 of the full text) and
+ * `latexBytes` (its full UTF-8 length), so the full expression stays identifiable.
+ *
+ * @throws Error when the result still exceeds {@link R2_METADATA_LIMIT_BYTES}
+ */
+async function fitMetadata(metadata: Record<string, string>): Promise<Record<string, string>> {
+  const fitted: Record<string, string> = { ...metadata };
+  const latex = metadata['latex'];
+
+  if (latex !== undefined) {
+    const bytes = utf8Encoder.encode(latex);
+    let end = Math.min(bytes.length, MAX_LATEX_METADATA_BYTES);
+    // A continuation byte (10xxxxxx) at `end` means the cut would split a code point.
+    while (end > 0 && end < bytes.length && ((bytes[end] ?? 0) & 0xc0) === 0x80) {
+      end--;
+    }
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    fitted['latex'] = end === bytes.length ? latex : utf8Decoder.decode(bytes.subarray(0, end));
+    fitted['latexSha256'] = new Uint8Array(digest).toHex();
+    fitted['latexBytes'] = String(bytes.length);
+  }
+
+  const total = Object.entries(fitted).reduce(
+    (sum, [k, v]) => sum + utf8Encoder.encode(k).length + utf8Encoder.encode(v).length,
+    0,
+  );
+  if (total > R2_METADATA_LIMIT_BYTES) {
+    throw new Error(
+      `R2 custom metadata is ${total} bytes, over the ${R2_METADATA_LIMIT_BYTES}-byte limit`,
+    );
+  }
+  return fitted;
+}
+
 /**
  * Uploads a file to an R2 bucket.
  *
@@ -116,7 +160,8 @@ async function buildPresignedGetUrl(
  * @param contentType - MIME type
  * @param isPrivate   - True for user-scoped private exports
  * @param r2Config    - S3 credentials; required when isPrivate is true
- * @param metadata    - Optional custom metadata
+ * @param metadata    - Optional custom metadata; `latex` is truncated to fit R2's
+ *                      8,192-byte metadata cap (see {@link fitMetadata})
  * @param expirySeconds - Presigned URL lifetime for private exports (default: 3600)
  * @returns Upload result with a correctly signed (private) or public URL
  */
@@ -141,6 +186,7 @@ export async function uploadToR2(
   // SVG is active content: opened by navigation on the exports domain it would
   // run as a document there. An attachment disposition makes a navigation
   // download it, while <img src> embedding keeps working.
+  const customMetadata = metadata ? await fitMetadata(metadata) : undefined;
   const filename = key.slice(key.lastIndexOf('/') + 1);
   const object = await bucket.put(key, content, {
     httpMetadata: {
@@ -151,7 +197,7 @@ export async function uploadToR2(
         ? { contentDisposition: `attachment; filename="${filename}"` }
         : {}),
     },
-    ...(metadata ? { customMetadata: metadata } : {}),
+    ...(customMetadata ? { customMetadata } : {}),
   });
 
   if (!object) {
@@ -177,89 +223,6 @@ export async function uploadToR2(
     contentType,
     expiresAt: expiresAt.toISOString(),
   };
-}
-
-/**
- * Generates a presigned (private) or plain-public URL for an R2 object.
- *
- * For private keys the function signs a GET request against the R2 S3
- * endpoint using SigV4 (aws4fetch).  The URL contains X-Amz-Signature,
- * X-Amz-Expires, and X-Amz-Credential — Cloudflare enforces expiry
- * server-side.
- *
- * For public keys a plain `${publicBaseUrl}/${key}` URL is returned.
- *
- * Missing S3 credentials for a private request throw immediately — there is
- * no silent fallback to an unsigned URL.
- *
- * @param bucket        - R2 bucket binding (used to verify object existence)
- * @param key           - Object key
- * @param isPrivate     - True for private user-scoped objects
- * @param r2Config      - S3 credentials; required when isPrivate is true
- * @param expirySeconds - URL lifetime in seconds (default: 3600)
- * @returns Presigned or public URL string
- */
-export async function generateExportUrl(
-  bucket: R2Bucket,
-  key: string,
-  isPrivate: boolean,
-  r2Config: R2S3Config | undefined,
-  expirySeconds = 3600,
-): Promise<string> {
-  if (isPrivate && !r2Config) {
-    throw new Error(
-      'R2 S3 credentials are required to generate a presigned URL for a private export ' +
-        'but were not provided. Provision R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, ' +
-        'R2_SECRET_ACCESS_KEY, R2_PRIVATE_BUCKET, and R2_PUBLIC_BASE_URL ' +
-        'via `wrangler secret put`.',
-    );
-  }
-
-  // Verify object exists
-  const object = await bucket.head(key);
-
-  if (!object) {
-    throw new Error('Object not found');
-  }
-
-  if (isPrivate && r2Config) {
-    return buildPresignedGetUrl(r2Config, key, expirySeconds);
-  }
-
-  // Public export — plain URL
-  const publicBase = r2Config?.publicBaseUrl ?? 'https://exports.nextcalc.pro';
-  return `${publicBase}/${key}`;
-}
-
-/**
- * Deletes a file from R2
- *
- * @param bucket - R2 bucket binding
- * @param key - Object key to delete
- */
-export async function deleteFromR2(bucket: R2Bucket, key: string): Promise<void> {
-  await bucket.delete(key);
-}
-
-/**
- * Lists objects in R2 bucket with optional prefix
- *
- * @param bucket - R2 bucket binding
- * @param prefix - Key prefix to filter by
- * @param limit - Maximum number of results
- * @returns List of objects
- */
-export async function listR2Objects(
-  bucket: R2Bucket,
-  prefix?: string,
-  limit = 100,
-): Promise<R2Object[]> {
-  const result = await bucket.list({
-    ...(prefix ? { prefix } : {}),
-    limit,
-  });
-
-  return result.objects;
 }
 
 /**

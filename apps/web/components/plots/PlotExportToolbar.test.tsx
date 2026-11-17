@@ -1,22 +1,64 @@
 /**
- * PlotExportToolbar tests: exports follow the live (panned/zoomed) viewport,
+ * PlotExportToolbar tests: PNG export hands the renderer to the engine, exports
+ * follow the live (panned/zoomed) viewport,
  * use the theme's background token as sRGB hex, defer object-URL revocation past the
- * click that starts the download, and cover relation plots.
+ * click that starts the download, and cover relation plots. The toolbar
+ * imports plot-engine only through its subpaths, so the 2D plot route never
+ * pulls the root's three.js modules: the root is mocked to throw. Labels come
+ * from the real next-intl provider with the test's own `plots.exportMenu`
+ * messages.
  */
 
-import type { Plot2DCartesianConfig, Plot2DRelationConfig } from '@nextcalc/plot-engine';
-import { render, screen } from '@testing-library/react';
+import type {
+  IRenderer,
+  Plot2DCartesianConfig,
+  Plot2DRelationConfig,
+} from '@nextcalc/plot-engine/types';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderWithIntl } from '@/test/renderWithIntl';
 import { PlotExportToolbar } from './PlotExportToolbar';
+
+vi.unmock('next-intl');
+
+const messages = {
+  plots: {
+    exportMenu: {
+      label: 'Export plot',
+      trigger: 'Export',
+      heading: 'Export as',
+      png: 'PNG image',
+      pngLoading: '(loading)',
+      resolution: 'Resolution',
+      standard: 'Standard',
+      retina: 'Retina',
+      highRes: 'High-res print',
+      svg: 'SVG vector',
+      csv: 'CSV data points',
+      errorPng: 'PNG export failed',
+      errorSvg: 'SVG export failed',
+      errorCsv: 'CSV export failed',
+      errorNoData: 'No data points to export',
+    },
+  },
+};
+
+function render(ui: React.ReactElement) {
+  return renderWithIntl(ui, { messages });
+}
 
 const { downloadAsSVG, downloadAsPNG } = vi.hoisted(() => ({
   downloadAsSVG: vi.fn(),
   downloadAsPNG: vi.fn(async (..._args: unknown[]) => {}),
 }));
 
-vi.mock('@nextcalc/plot-engine', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@nextcalc/plot-engine')>();
+vi.mock('@nextcalc/plot-engine', () => {
+  throw new Error('root import');
+});
+
+vi.mock('@nextcalc/plot-engine/export', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@nextcalc/plot-engine/export')>();
   return { ...actual, downloadAsSVG, downloadAsPNG };
 });
 
@@ -60,8 +102,13 @@ afterEach(() => {
 });
 
 describe('PlotExportToolbar', () => {
+  it('renders without importing the plot-engine root (no three.js in the 2D route)', () => {
+    render(<PlotExportToolbar renderer={null} plotConfig={cartesian} viewport={live} />);
+    expect(screen.getByRole('button', { name: 'Export plot' })).toBeTruthy();
+  });
+
   it('exports SVG over the live viewport, not the seed viewport', async () => {
-    render(<PlotExportToolbar canvas={null} plotConfig={cartesian} viewport={live} />);
+    render(<PlotExportToolbar renderer={null} plotConfig={cartesian} viewport={live} />);
     await chooseExport('SVG');
 
     expect(downloadAsSVG).toHaveBeenCalledTimes(1);
@@ -74,9 +121,30 @@ describe('PlotExportToolbar', () => {
     expect(options.backgroundColor).not.toContain('oklch');
   });
 
-  it('uses the theme background token for PNG export', async () => {
+  it('exports PNG through the renderer with the theme background token', async () => {
     const canvas = document.createElement('canvas');
-    render(<PlotExportToolbar canvas={canvas} plotConfig={cartesian} viewport={live} />);
+    canvas.width = 640;
+    canvas.height = 480;
+    const renderer: IRenderer = {
+      backend: 'canvas2d',
+      canvas,
+      initialize: vi.fn(async () => {}),
+      render: vi.fn(),
+      resize: vi.fn(),
+      drawFrameInto: vi.fn(),
+      dispose: vi.fn(),
+      [Symbol.dispose]: vi.fn(),
+      getMetrics: vi.fn(() => ({
+        initTime: 0,
+        renderTime: 0,
+        frameTime: 0,
+        fps: 60,
+        memoryUsage: 0,
+        pointCount: 0,
+        drawCalls: 0,
+      })),
+    };
+    render(<PlotExportToolbar renderer={renderer} plotConfig={cartesian} viewport={live} />);
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Export plot' }));
     (await screen.findByRole('menuitem', { name: /PNG image/ })).focus();
@@ -85,7 +153,15 @@ describe('PlotExportToolbar', () => {
     await user.keyboard('{Enter}');
 
     expect(downloadAsPNG).toHaveBeenCalledTimes(1);
-    const options = downloadAsPNG.mock.calls[0]!.at(2) as { backgroundColor: string };
+    // The renderer, not its canvas: it copies the frame in the task that renders it.
+    expect(downloadAsPNG.mock.calls[0]!.at(0)).toBe(renderer);
+    const options = downloadAsPNG.mock.calls[0]!.at(2) as {
+      backgroundColor: string;
+      width: number;
+      height: number;
+      scale: number;
+    };
+    expect(options).toMatchObject({ width: 640, height: 480, scale: 1 });
     expect(options.backgroundColor).toBe(THEME_HEX);
     expect(options.backgroundColor).not.toContain('oklch');
   });
@@ -102,7 +178,7 @@ describe('PlotExportToolbar', () => {
       });
     });
 
-    render(<PlotExportToolbar canvas={null} plotConfig={cartesian} viewport={live} />);
+    render(<PlotExportToolbar renderer={null} plotConfig={cartesian} viewport={live} />);
     await chooseExport('CSV');
 
     expect(created).toHaveBeenCalledTimes(1);
@@ -111,13 +187,41 @@ describe('PlotExportToolbar', () => {
     await vi.waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:csv'));
   });
 
+  it('writes multi-series CSV like single-series CSV: CRLF records, 8 significant digits', async () => {
+    const blobs: Blob[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      if (blob instanceof Blob) blobs.push(blob);
+      return 'blob:csv';
+    });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const twoSeries = {
+      ...cartesian,
+      functions: [{ fn: (x: number) => x / 3 }, { fn: (x: number) => 1000 * x }],
+    } as const satisfies Plot2DCartesianConfig;
+
+    render(<PlotExportToolbar renderer={null} plotConfig={twoSeries} viewport={live} />);
+    await chooseExport('CSV');
+
+    const text = await blobs[0]?.text();
+    expect(text).toBeDefined();
+    const records = (text ?? '').split('\r\n');
+    expect(records[0]).toBe('x0,y0,x1,y1');
+    expect(records.at(-1)).toBe('');
+    expect(text).not.toMatch(/[^\r]\n/);
+    // x = 2 is the first sample of the live viewport [2, 4]
+    expect(records[1]).toBe(
+      [2, Number((2 / 3).toPrecision(8)), 2, Number((2000).toPrecision(8))].join(','),
+    );
+  });
+
   it('exports relation boundaries as SVG polylines', async () => {
     const circle: Plot2DRelationConfig = {
       type: '2d-relation',
       relations: [{ field: (x: number, y: number) => x * x + y * y - 4, op: '=' }],
       viewport: { xMin: -3, xMax: 3, yMin: -3, yMax: 3 },
     };
-    render(<PlotExportToolbar canvas={null} plotConfig={circle} />);
+    render(<PlotExportToolbar renderer={null} plotConfig={circle} />);
     await chooseExport('SVG');
 
     const [series, viewport] = downloadAsSVG.mock.calls[0]!;
@@ -137,7 +241,7 @@ describe('PlotExportToolbar', () => {
       relations: [{ field: (x: number, y: number) => y - 1 / x, op: '=' }],
       viewport: seed,
     };
-    render(<PlotExportToolbar canvas={null} plotConfig={hyperbola} />);
+    render(<PlotExportToolbar renderer={null} plotConfig={hyperbola} />);
     await chooseExport('SVG');
 
     const [series] = downloadAsSVG.mock.calls[0]!;

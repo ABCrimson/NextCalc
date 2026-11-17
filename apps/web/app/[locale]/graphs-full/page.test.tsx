@@ -29,6 +29,11 @@ vi.mock('motion/react', () => {
 
 import GraphAlgorithmsPage from './page';
 
+// vitest.setup.ts mocks next-intl so t() echoes the key (with its values as JSON).
+function weightFor(from: string, to: string): string {
+  return `edges.weightFor:${JSON.stringify({ from, to })}`;
+}
+
 function weightField(label: string): HTMLInputElement {
   return screen.getByLabelText(label) as HTMLInputElement;
 }
@@ -36,27 +41,48 @@ function weightField(label: string): HTMLInputElement {
 describe('graphs-full edge weights', () => {
   it('keeps a typed 0 in the add-edge weight field instead of turning it into 1', () => {
     render(<GraphAlgorithmsPage />);
-    fireEvent.change(weightField('Edge weight'), { target: { value: '0' } });
-    expect(weightField('Edge weight').value).toBe('0');
+    fireEvent.change(weightField('addEdge.weightLabel'), { target: { value: '0' } });
+    expect(weightField('addEdge.weightLabel').value).toBe('0');
   });
 
   it('stores a typed 0 on an existing edge, so Dijkstra A->D costs 0 + 3', () => {
     // Default graph: A-B 4, A-C 2, B-C 1, B-D 5, C-D 3. With A-C = 0 the
     // shortest A->D is A-C-D = 3; coercing 0 to 1 would give 4.
     render(<GraphAlgorithmsPage />);
-    fireEvent.change(weightField('Weight for edge A to C'), { target: { value: '0' } });
-    expect(weightField('Weight for edge A to C').value).toBe('0');
-    fireEvent.click(screen.getByRole('button', { name: /Run Algorithm/ }));
-    expect(screen.getByText('Total distance:').nextElementSibling?.textContent).toBe('3.00');
+    fireEvent.change(weightField(weightFor('A', 'C')), { target: { value: '0' } });
+    expect(weightField(weightFor('A', 'C')).value).toBe('0');
+    fireEvent.click(screen.getByRole('button', { name: 'runAlgorithm' }));
+    expect(screen.getByText('results.totalDistance').nextElementSibling?.textContent).toBe('3.00');
   });
 
   it('shows an inline error and runs nothing when Dijkstra meets a negative weight', () => {
     render(<GraphAlgorithmsPage />);
     expect(screen.queryByRole('alert')).toBeNull();
-    fireEvent.change(weightField('Weight for edge C to D'), { target: { value: '-2' } });
-    expect(weightField('Weight for edge C to D').value).toBe('-2');
+    fireEvent.change(weightField(weightFor('C', 'D')), { target: { value: '-2' } });
+    expect(weightField(weightFor('C', 'D')).value).toBe('-2');
     expect(screen.getByRole('alert').textContent).toContain('negativeWeightUnsupported');
-    fireEvent.click(screen.getByRole('button', { name: /Run Algorithm/ }));
-    expect(screen.queryByText('Total distance:')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'runAlgorithm' }));
+    expect(screen.queryByText('results.totalDistance')).toBeNull();
+  });
+});
+
+describe('graphs-full landmarks and copy', () => {
+  it('renders no <main> of its own: the locale layout supplies the only one', () => {
+    const { container } = render(<GraphAlgorithmsPage />);
+    expect(container.querySelector('main')).toBeNull();
+  });
+
+  it('takes the algorithm copy, the canvas labels and the proof from the graphs messages', () => {
+    render(<GraphAlgorithmsPage />);
+    expect(screen.getByText('algorithms.dijkstra.description')).toBeTruthy();
+    expect(screen.getByRole('application', { name: 'canvas.label' })).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'edges.listLabel' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'runAlgorithm' }));
+    expect(
+      screen.getByText(
+        `proof.relaxTitle:${JSON.stringify({ algorithm: 'algorithms.dijkstra.short' })}`,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('proof.dijkstraExplanation')).toBeTruthy();
   });
 });

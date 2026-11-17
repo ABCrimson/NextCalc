@@ -41,6 +41,7 @@ import {
   Wind,
   Zap,
 } from 'lucide-react';
+import type { Messages } from 'next-intl';
 
 /**
  * Where a route appears. The navigation bar renders `calculator`, `tools`,
@@ -56,7 +57,9 @@ export type NavSection =
   | 'account';
 
 /** A message key in the `nav` or `commandPalette.pages` namespace. */
-export type NavMessageKey = `${'nav' | 'commandPalette.pages'}.${string}`;
+export type NavMessageKey =
+  | `nav.${keyof Messages['nav']}`
+  | `commandPalette.pages.${keyof Messages['commandPalette']['pages']}`;
 
 export interface NavRoute {
   /** Locale-free path. */

@@ -5,6 +5,11 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-16",
 
+  // Local dev port: export-service takes 8787, cas-service 8788.
+  "dev": {
+    "port": 8789
+  },
+
   // Observability and monitoring
   "observability": {
     "enabled": true
@@ -78,8 +83,14 @@
     }
   ],
 
-  // Credentials, set with `wrangler secret put <NAME>`. Each route group fails
-  // closed: while its secret is unset it answers 503.
+  // Credentials. `secrets.required` makes `wrangler deploy` fail with "The
+  // following required secrets have not been set" until both exist, so a
+  // deployed Worker always has them. Set each once:
+  //   wrangler secret put SERVICE_KEY
+  //   wrangler secret put ADMIN_KEY
+  // The routes still fail closed: only a local `wrangler dev` without a
+  // .dev.vars file runs with a secret unset, and there its route group
+  // answers 503 instead of opening.
   //   SERVICE_KEY — bearer token a trusted backend sends to POST /check and
   //                 GET /status/:identifier.
   //   ADMIN_KEY   — X-Admin-Key for /admin/reset/:identifier and /admin/keys.
@@ -87,8 +98,9 @@
     "required": ["SERVICE_KEY", "ADMIN_KEY"]
   },
 
-  // CORS configuration and shared variables
+  // Production CORS origins. Local dev adds http://localhost:3005 through the
+  // package `dev` script (`wrangler dev --var ALLOWED_ORIGINS:...`).
   "vars": {
-    "ALLOWED_ORIGINS": "http://localhost:3005,https://nextcalc.io,https://nextcalc.pro"
+    "ALLOWED_ORIGINS": "https://nextcalc.io,https://nextcalc.pro"
   }
 }

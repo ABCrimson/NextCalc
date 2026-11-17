@@ -12,6 +12,10 @@
  * Reference: https://arxiv.org/abs/1412.6980
  */
 
+import type { LossFunction } from '../ml/gradient-descent';
+
+export type { LossFunction } from '../ml/gradient-descent';
+
 /**
  * Adam optimizer result
  */
@@ -47,14 +51,6 @@ export interface AdamOptions {
   /** Convergence tolerance (default: 1e-6) */
   readonly tolerance?: number;
 }
-
-/**
- * Loss function type
- */
-export type LossFunction = (parameters: ReadonlyArray<number>) => {
-  loss: number;
-  gradient: ReadonlyArray<number>;
-};
 
 /**
  * Whether a loss evaluation is usable for an update step
@@ -340,98 +336,5 @@ export function radam(
     history,
     converged,
     diverged,
-  };
-}
-
-/**
- * Example: Neural Network Training with Adam
- *
- * Demonstrates Adam optimizer on a simple neural network
- */
-export function trainNeuralNetworkAdam(
-  X: ReadonlyArray<ReadonlyArray<number>>,
-  y: ReadonlyArray<number>,
-  hiddenSize: number,
-  options: AdamOptions = {},
-): {
-  weights1: ReadonlyArray<number>;
-  weights2: ReadonlyArray<number>;
-  result: AdamResult;
-} {
-  const n = X.length;
-  const inputSize = X[0]?.length || 0;
-  const outputSize = 1;
-
-  // Initialize weights randomly
-  const w1Size = inputSize * hiddenSize;
-  const w2Size = hiddenSize * outputSize;
-  const totalParams = w1Size + w2Size;
-
-  const initialParams = Array.from({ length: totalParams }, () => (Math.random() - 0.5) * 0.1);
-
-  // Sigmoid activation
-  const sigmoid = (z: number): number => 1 / (1 + Math.exp(-z));
-
-  // Loss function with forward pass
-  const lossFunction: LossFunction = (params) => {
-    // Extract weights
-    const w1 = params.slice(0, w1Size);
-    const w2 = params.slice(w1Size);
-
-    let loss = 0;
-    const gradient = new Array(totalParams).fill(0);
-
-    for (let i = 0; i < n; i++) {
-      // Forward pass
-      const hidden = new Array(hiddenSize).fill(0);
-      for (let h = 0; h < hiddenSize; h++) {
-        for (let j = 0; j < inputSize; j++) {
-          hidden[h] += w1[h * inputSize + j]! * X[i]![j]!;
-        }
-        hidden[h] = sigmoid(hidden[h]!);
-      }
-
-      let output = 0;
-      for (let h = 0; h < hiddenSize; h++) {
-        output += w2[h]! * hidden[h]!;
-      }
-      output = sigmoid(output);
-
-      // Loss (MSE)
-      const error = output - y[i]!;
-      loss += error * error;
-
-      // Backward pass (simplified gradient computation)
-      const outputGrad = 2 * error * output * (1 - output);
-
-      // Gradients for w2
-      for (let h = 0; h < hiddenSize; h++) {
-        gradient[w1Size + h] += outputGrad * hidden[h]!;
-      }
-
-      // Gradients for w1
-      for (let h = 0; h < hiddenSize; h++) {
-        const hiddenGrad = outputGrad * w2[h]! * hidden[h]! * (1 - hidden[h]!);
-        for (let j = 0; j < inputSize; j++) {
-          gradient[h * inputSize + j] += hiddenGrad * X[i]![j]!;
-        }
-      }
-    }
-
-    // Normalize
-    loss /= n;
-    for (let i = 0; i < totalParams; i++) {
-      gradient[i] /= n;
-    }
-
-    return { loss, gradient };
-  };
-
-  const result = adam(lossFunction, initialParams, options);
-
-  return {
-    weights1: result.parameters.slice(0, w1Size),
-    weights2: result.parameters.slice(w1Size),
-    result,
   };
 }

@@ -13,7 +13,7 @@
  */
 
 import { zValidator } from '@hono/zod-validator';
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 import { differentiateMathExpression } from './handlers/differentiate.js';
@@ -27,40 +27,67 @@ import {
   solveSchema,
 } from './utils/validators.js';
 
-/**
- * Cloudflare Worker environment bindings
- */
-type Bindings = {
-  ALLOWED_ORIGINS: string;
-};
+/** Hono environment: the bindings are the generated `Env` (worker-configuration.d.ts). */
+type AppEnv = { Bindings: Env };
 
 /**
  * Initialize Hono application with type-safe bindings
  */
-const app = new Hono<{ Bindings: Bindings }>();
+const app = new Hono<AppEnv>();
 
 /**
  * Middleware configuration
  */
 
-// CORS configuration - allows frontend to access API
-app.use('/*', async (c, next) => {
-  const allowedOrigins = c.env.ALLOWED_ORIGINS?.split(',') ?? [];
+/** Parsed `ALLOWED_ORIGINS` lists, memoised per raw binding string. */
+const allowedOriginCache = new Map<string, ReadonlySet<string>>();
 
-  const corsMiddleware = cors({
-    origin: (requestOrigin: string) =>
-      allowedOrigins.includes(requestOrigin) ? requestOrigin : null,
+function allowedOrigins(raw: string | undefined): ReadonlySet<string> {
+  const key = raw ?? '';
+  let origins = allowedOriginCache.get(key);
+  if (origins === undefined) {
+    origins = new Set(
+      key
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter((origin) => origin.length > 0),
+    );
+    allowedOriginCache.set(key, origins);
+  }
+  return origins;
+}
+
+// CORS configuration - allows frontend to access API. No Worker uses cookies,
+// so credentials are not enabled.
+app.use(
+  '/*',
+  cors({
+    origin: (origin: string, c: Context<AppEnv>) =>
+      allowedOrigins(c.env.ALLOWED_ORIGINS).has(origin) ? origin : null,
     allowMethods: ['GET', 'POST', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization'],
     maxAge: 86400,
-    credentials: true,
-  });
-
-  return corsMiddleware(c, next);
-});
+  }),
+);
 
 // Request logging for observability
 app.use('*', logger());
+
+/**
+ * Per-client-IP limit on every POST route, checked before any computation.
+ * `CF-Connecting-IP` is set by Cloudflare's edge on every request.
+ */
+app.post('*', async (c, next) => {
+  const ip = c.req.header('CF-Connecting-IP') ?? 'unknown';
+  const { success } = await c.env.CAS_RATE_LIMITER.limit({ key: ip });
+  if (!success) {
+    return c.json(createErrorResponse('Too many requests', 'RATE_LIMITED'), 429, {
+      'Retry-After': '60',
+    });
+  }
+  await next();
+  return undefined;
+});
 
 /**
  * Global error handler
@@ -107,7 +134,6 @@ app.get('/', (c) => {
       arcLength: 'POST /arc-length - Compute curve arc length',
       health: 'GET /health - Health check',
     },
-    documentation: 'https://docs.nextcalc.pro/api/cas',
   });
 });
 
@@ -116,7 +142,10 @@ app.get('/', (c) => {
  *
  * @route POST /solve
  * @body {expression: string, variable?: string, precision?: number}
- * @returns Solutions to the equation
+ * @returns Solutions to the equation. `solutionType` is 'numeric', 'complex' or 'identity' (the
+ * equation holds for every value; `solutions` is empty). Equations the polynomial fit rejects
+ * (not a polynomial, or degree 10 and above) are solved by a numeric root scan and report the
+ * scanned `searchInterval`.
  *
  * @example
  * POST /solve
@@ -190,7 +219,7 @@ app.post(
  *     "variable": "x",
  *     "order": 1,
  *     "simplified": true,
- *     "latex": "2x+3"
+ *     "latex": "2\\cdot x+3"
  *   }
  * }
  */
@@ -230,7 +259,12 @@ app.post(
  *
  * @route POST /integrate
  * @body {expression: string, variable?: string, lowerBound?: number, upperBound?: number, simplify?: boolean}
- * @returns Integral of the expression
+ * @returns Integral of the expression. A definite integral carries `numericValue` and the
+ * quadrature's `estimatedError`. Handler failures are 400 responses with
+ * code VALIDATION_ERROR, PARSE_ERROR, NO_CLOSED_FORM (no antiderivative and no bounds),
+ * NON_REAL_OR_SINGULAR (the integrand is not real and finite on the interval), NOT_CONVERGED (the
+ * quadrature missed its tolerance) or INTEGRATION_ERROR (any other quadrature failure).
+ * A rate-limited request gets 429 RATE_LIMITED; an unexpected error gets 500 INTEGRATE_ERROR.
  *
  * @example
  * POST /integrate
@@ -246,13 +280,15 @@ app.post(
  * {
  *   "success": true,
  *   "data": {
- *     "integral": "x^3/3",
+ *     "integral": "x ^ 3 / 3",
  *     "originalExpression": "x^2",
  *     "variable": "x",
  *     "definite": true,
  *     "bounds": {"lower": 0, "upper": 1},
- *     "numericValue": 0.333333,
- *     "simplified": true
+ *     "numericValue": 0.3333333333333333,
+ *     "estimatedError": 0,
+ *     "simplified": true,
+ *     "latex": "\\frac{{ x}^{3}}{3}"
  *   }
  * }
  */

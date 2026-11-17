@@ -21,7 +21,6 @@ import {
   createFunctionNode,
   createOperatorNode,
   createSymbolNode,
-  createUnaryOperatorNode,
   isConstantNode,
   isFunctionNode,
   isOperatorNode,
@@ -30,18 +29,14 @@ import {
 } from '../parser/ast';
 import { evaluate } from '../parser/evaluator';
 import { parse } from '../parser/parser';
+import { containsVariable, substitute } from './ast-walk';
 import { differentiate } from './differentiate';
 import { integrateAuto } from './integrate-improper';
-import type { IntegrationResult } from './integrate-numerical';
-
-/**
- * Check if an expression tree contains a given variable
- */
-function containsVariable(expr: ExpressionNode, variable: string): boolean {
-  if (isConstantNode(expr)) return false;
-  if (isSymbolNode(expr)) return expr.name === variable;
-  return expr.args?.some((a) => containsVariable(a, variable)) ?? false;
-}
+import {
+  adaptiveSimpson,
+  type IntegrationResult,
+  type QuadratureStats,
+} from './integrate-numerical';
 
 /**
  * Numeric value of a variable-free expression (built-in constants such as pi and e
@@ -99,33 +94,6 @@ function linearSlope(expr: ExpressionNode, variable: string): number | null {
     default:
       return null;
   }
-}
-
-/** Replace every occurrence of the variable in expr by replacement. */
-function substituteVariable(
-  expr: ExpressionNode,
-  variable: string,
-  replacement: ExpressionNode,
-): ExpressionNode {
-  if (isSymbolNode(expr)) return expr.name === variable ? replacement : expr;
-  if (isUnaryOperatorNode(expr)) {
-    return createUnaryOperatorNode(expr.op, expr.fn, [
-      substituteVariable(expr.args[0], variable, replacement),
-    ]);
-  }
-  if (isOperatorNode(expr)) {
-    return createOperatorNode(expr.op, expr.fn, [
-      substituteVariable(expr.args[0], variable, replacement),
-      substituteVariable(expr.args[1], variable, replacement),
-    ] as const);
-  }
-  if (isFunctionNode(expr)) {
-    return createFunctionNode(
-      expr.fn,
-      expr.args.map((a) => substituteVariable(a, variable, replacement)),
-    );
-  }
-  return expr;
 }
 
 /**
@@ -741,7 +709,7 @@ class IntegrationEngine {
           createFunctionNode(expr.fn, [createSymbolNode(variable)]),
           variable,
         );
-        const composed = substituteVariable(outer, variable, arg);
+        const composed = substitute(outer, variable, arg);
         return k === 1
           ? composed
           : createOperatorNode('/', 'divide', [composed, createConstantNode(k)] as const);
@@ -1241,9 +1209,8 @@ class IntegrationEngine {
     /**
      * Constant multiple rule: ∫(c * f) dx = c * ∫f dx
      *
-     * FIX: The old rule only matched when the direct left or right child was a
-     * ConstantNode.  That missed cases produced by IBP such as:
-     *   (-1 * cos(x)) * (2 * x)
+     * It matches at any depth of the multiply tree, so it also covers products
+     * that integration by parts produces, such as (-1 * cos(x)) * (2 * x),
      * where neither direct child is a ConstantNode.
      *
      * The rule uses flattenMultiply to pull every variable-free factor (numeric
@@ -1260,11 +1227,13 @@ class IntegrationEngine {
 
         const { constant, factors } = flattenMultiply(expr);
 
-        // Rule applies when something variable-free can be pulled out AND at least one
-        // variable-dependent factor remains.
+        // Rule applies when at least one variable-dependent factor remains and
+        // either something variable-free can be pulled out or the product is a
+        // single variable factor beside factors of 1 (1*sin(x)), which the rule
+        // reduces to that factor.
         const varCount = factors.filter((f) => containsVariable(f, variable)).length;
         if (varCount === 0) return false;
-        return constant !== 1 || varCount < factors.length;
+        return constant !== 1 || varCount < factors.length || varCount === 1;
       },
       apply: (expr, variable) => {
         const { constant, factors } = flattenMultiply(expr);
@@ -1462,7 +1431,7 @@ export function integrate(expression: string | ExpressionNode, variable = 'x'): 
  * @param variable    - Variable to integrate with respect to
  * @param lowerBound  - Lower bound of integration
  * @param upperBound  - Upper bound of integration
- * @param method      - 'symbolic' tries symbolic first; 'numerical' forces composite Simpson
+ * @param method      - 'symbolic' tries symbolic first; 'numerical' forces adaptive Simpson
  * @returns Numerical value of the definite integral
  * @throws Error whose message says the integral diverges when it diverges on [a, b], or that
  *   it could not be evaluated to tolerance when quadrature fails to settle
@@ -1551,87 +1520,38 @@ function symbolicDefinite(
   return Number.isFinite(difference) ? difference : null;
 }
 
+/** Panels, refinement depth and tolerance of the forced numerical method. */
+const NUMERICAL_PANELS = 16;
+const NUMERICAL_MAX_DEPTH = 10;
+const NUMERICAL_TOLERANCE = 1e-10;
+
 /**
- * Numerical integration using Simpson's Rule (composite).
+ * Numerical integration by the shared adaptive Simpson rule over 16 panels.
  * @param expression - Expression to integrate
  * @param variable   - Variable to integrate with respect to
  * @param a          - Lower bound
  * @param b          - Upper bound
- * @param n          - Number of intervals (must be even, default: 1000)
  * @returns Numerical approximation of the integral
+ * @throws Error when the integrand cannot be evaluated at a sample point
  */
 function numericalIntegrate(
   expression: string | ExpressionNode,
   variable: string,
   a: number,
   b: number,
-  n = 1000,
 ): number {
-  // Ensure n is even
-  if (n % 2 !== 0) n++;
-
-  const h = (b - a) / n;
-  let sum = 0;
-
   const expr = typeof expression === 'string' ? parse(expression) : expression;
-
-  for (let i = 0; i <= n; i++) {
-    const x = a + i * h;
+  const f = (x: number): number => {
     const result = evaluate(expr, { variables: { [variable]: x } });
-
     if (!result.success) {
       throw new Error(`Failed to evaluate at ${variable} = ${x}`);
     }
-
-    const fx = Number(result.value);
-
-    if (i === 0 || i === n) {
-      sum += fx;
-    } else if (i % 2 === 1) {
-      sum += 4 * fx;
-    } else {
-      sum += 2 * fx;
-    }
-  }
-
-  return (h / 3) * sum;
+    return Number(result.value);
+  };
+  const stats: QuadratureStats = { evaluations: 0, subdivisions: 0, converged: true };
+  return adaptiveSimpson(f, a, b, NUMERICAL_TOLERANCE, NUMERICAL_PANELS, NUMERICAL_MAX_DEPTH, stats)
+    .value;
 }
 
-/**
- * Convert an AST node to a human-readable infix string.
- * Useful for debugging and for displaying results to the user.
- */
-export function astToString(node: ExpressionNode): string {
-  if (isConstantNode(node)) {
-    return String(node.value);
-  }
-
-  if (isSymbolNode(node)) {
-    return node.name;
-  }
-
-  if (isUnaryOperatorNode(node)) {
-    const operandStr = astToString(node.args[0]);
-    return `${node.op}(${operandStr})`;
-  }
-
-  if (isOperatorNode(node)) {
-    const left = node.args[0];
-    const right = node.args[1];
-    if (!left || !right) return String(node);
-    const leftStr = astToString(left);
-    const rightStr = astToString(right);
-
-    if (node.op === '^') {
-      return `(${leftStr})^(${rightStr})`;
-    }
-
-    return `(${leftStr} ${node.op} ${rightStr})`;
-  }
-
-  if (isFunctionNode(node)) {
-    return `${node.fn}(${node.args.map(astToString).join(', ')})`;
-  }
-
-  return String(node);
-}
+/** `astToString(node)` renders an AST as fully parenthesized infix text; it is defined in `./print`. */
+export { astToString } from './print';

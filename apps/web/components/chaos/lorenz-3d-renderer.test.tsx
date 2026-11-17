@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   },
   render: vi.fn(),
   webgpu: false,
+  initFails: false,
 }));
 
 vi.mock('@nextcalc/plot-engine', () => ({ createProceduralHDRCubeMap: () => ({ dispose() {} }) }));
@@ -50,7 +51,9 @@ vi.mock('three/webgpu', async (importOriginal) => {
     constructor() {
       h.renderer = this;
     }
-    async init() {}
+    async init() {
+      if (h.initFails) throw new Error('no gpu');
+    }
   }
   class RenderPipeline {
     render = h.render;
@@ -150,13 +153,45 @@ describe('Lorenz3DRenderer', () => {
   });
 });
 
+describe('Lorenz3DRenderer strings', () => {
+  it('labels the canvas container with a message key', () => {
+    const { getByRole } = render(<Lorenz3DRenderer data={DATA} />);
+    expect(getByRole('img').getAttribute('aria-label')).toBe('canvasLabel:{"count":40}');
+  });
+
+  it('renders every control label and the hint through message keys', () => {
+    const { getByLabelText, getByText } = render(<Lorenz3DRenderer data={DATA} />);
+    for (const key of ['zoomControls', 'zoomIn', 'zoomOut', 'cageShow', 'spaceShow']) {
+      expect(getByLabelText(key)).toBeTruthy();
+    }
+    expect(getByText('cage')).toBeTruthy();
+    expect(getByText('space')).toBeTruthy();
+    expect(getByText('hintIdle')).toBeTruthy();
+    expect(getByText('stats:{"count":40}')).toBeTruthy();
+    expect(getByText('pipeline')).toBeTruthy();
+  });
+
+  it('shows the unavailable fallback as a message key when renderer init fails', async () => {
+    h.initFails = true;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { findByRole } = render(<Lorenz3DRenderer data={DATA} />);
+      const alert = await findByRole('alert');
+      expect(alert.textContent).toBe('initFailed');
+    } finally {
+      h.initFails = false;
+      error.mockRestore();
+    }
+  });
+});
+
 describe('Lorenz3DRenderer GPU particles', () => {
   it('dispatches the particle kernel with renderer.compute, never computeAsync', async () => {
     h.webgpu = true;
     try {
       const { findByLabelText } = render(<Lorenz3DRenderer data={DATA} />);
       await waitFor(() => expect(h.renderer?.setAnimationLoop).toHaveBeenCalled());
-      const toggle = await findByLabelText('Show GPU particles');
+      const toggle = await findByLabelText('particlesShow');
       await act(async () => toggle.click());
       const loop = h.renderer?.setAnimationLoop.mock.calls[0]?.[0] as () => void;
       loop();

@@ -26,6 +26,7 @@
 import { useMutation } from '@apollo/client/react';
 import { Check, Copy, ExternalLink, Loader2, Share2 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { useTranslations } from 'next-intl';
 import { Popover as PopoverPrimitive } from 'radix-ui';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -92,6 +93,8 @@ interface ShareCalculationData {
 
 /** Inline status line shown below the URL preview. */
 function StatusLine({ status, shareState }: { status: CopyStatus; shareState: ShareState }) {
+  const t = useTranslations('calc.sharePanel');
+
   if (shareState === 'creating') {
     return (
       <p
@@ -100,16 +103,16 @@ function StatusLine({ status, shareState }: { status: CopyStatus; shareState: Sh
         aria-atomic="true"
         className="text-xs mt-1 font-medium text-muted-foreground"
       >
-        Creating share link...
+        {t('statusCreating')}
       </p>
     );
   }
 
   const messages: Record<CopyStatus, string | null> = {
     idle: null,
-    copying: 'Copying...',
-    copied: 'Link copied to clipboard!',
-    error: 'Failed to copy. Please copy the URL manually.',
+    copying: t('statusCopying'),
+    copied: t('statusCopied'),
+    error: t('statusError'),
   };
 
   const msg = messages[status];
@@ -134,12 +137,14 @@ function StatusLine({ status, shareState }: { status: CopyStatus; shareState: Sh
 
 /** Small URL preview badge inside the popover. */
 function UrlPreview({ url, isLoading }: { url: string; isLoading: boolean }) {
+  const t = useTranslations('calc.sharePanel');
+
   return (
     <div className="rounded-lg bg-muted/60 border border-border px-3 py-2">
       {isLoading ? (
         <div className="flex items-center gap-2">
           <Loader2 className="size-3 animate-spin text-muted-foreground" aria-hidden="true" />
-          <p className="text-xs font-mono text-muted-foreground">Generating permalink...</p>
+          <p className="text-xs font-mono text-muted-foreground">{t('generating')}</p>
         </div>
       ) : (
         <p className="text-xs font-mono text-muted-foreground truncate select-all" title={url}>
@@ -155,6 +160,7 @@ function UrlPreview({ url, isLoading }: { url: string; isLoading: boolean }) {
 // ---------------------------------------------------------------------------
 
 export function ShareButton({ expression, result, mode, angle, className }: ShareButtonProps) {
+  const t = useTranslations('calc.sharePanel');
   const prefersReducedMotion = useReducedMotion();
 
   const [open, setOpen] = useState(false);
@@ -298,11 +304,11 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
     if (!shortCode) void ensureShortCode();
     const shareText = expression
       ? `${expression}${result ? ` = ${result}` : ''}`
-      : 'Check out this calculation on NextCalc Pro!';
+      : t('shareFallbackText');
 
     try {
       await navigator.share({
-        title: 'NextCalc Pro Calculation',
+        title: t('shareTitle'),
         text: shareText,
         url,
       });
@@ -311,7 +317,7 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
     }
     // Close popover after sharing regardless of result
     setOpen(false);
-  }, [ensureShortCode, expression, payload, result, shortCode]);
+  }, [ensureShortCode, expression, payload, result, shortCode, t]);
 
   const isDisabled = expression.trim() === '';
   const isCreating = shareState === 'creating';
@@ -336,7 +342,7 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
           variant="ghost"
           size="sm"
           disabled={isDisabled}
-          aria-label="Share this calculation"
+          aria-label={t('triggerLabel')}
           aria-describedby={isDisabled ? undefined : descId}
           className={cn(
             'gap-1.5 text-muted-foreground hover:text-foreground transition-colors',
@@ -345,13 +351,13 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
           )}
         >
           <Share2 className="size-4" aria-hidden="true" />
-          <span>Share</span>
+          <span>{t('trigger')}</span>
         </Button>
       </PopoverPrimitive.Trigger>
 
       {/* Hidden description for screen readers */}
       <span id={descId} className="sr-only">
-        Opens a panel to copy a shareable link or open the native share sheet.
+        {t('triggerDescription')}
       </span>
 
       <PopoverPrimitive.Portal>
@@ -359,7 +365,7 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
           align="end"
           sideOffset={8}
           collisionPadding={12}
-          aria-label="Share calculation"
+          aria-label={t('panelLabel')}
           className="z-50 w-72 outline-none"
           onOpenAutoFocus={(e) => {
             // Prevent Radix from stealing focus away from the first focusable
@@ -386,12 +392,10 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
                 {/* Header */}
                 <div className="mb-3">
                   <h3 className="text-sm font-semibold text-foreground leading-none">
-                    Share Calculation
+                    {t('heading')}
                   </h3>
                   <p className="text-xs text-muted-foreground mt-1">
-                    {shareState === 'creating'
-                      ? 'Creating a permanent share link...'
-                      : 'Anyone with this link can view your calculation.'}
+                    {shareState === 'creating' ? t('hintCreating') : t('hint')}
                   </p>
                 </div>
 
@@ -417,11 +421,7 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
                       'disabled:pointer-events-none disabled:opacity-60',
                       'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                     )}
-                    aria-label={
-                      copyStatus === 'copied'
-                        ? 'Link copied to clipboard'
-                        : 'Copy link to clipboard'
-                    }
+                    aria-label={copyStatus === 'copied' ? t('copiedLabel') : t('copyLabel')}
                   >
                     <AnimatePresence mode="wait" initial={false}>
                       {copyStatus === 'copied' ? (
@@ -436,7 +436,7 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
                           className="flex items-center gap-2"
                         >
                           <Check className="size-4" aria-hidden="true" />
-                          Copied!
+                          {t('copied')}
                         </m.span>
                       ) : isCreating ? (
                         <m.span
@@ -448,7 +448,7 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
                           className="flex items-center gap-2"
                         >
                           <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                          Creating...
+                          {t('creating')}
                         </m.span>
                       ) : (
                         <m.span
@@ -460,7 +460,7 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
                           className="flex items-center gap-2"
                         >
                           <Copy className="size-4" aria-hidden="true" />
-                          Copy Link
+                          {t('copy')}
                         </m.span>
                       )}
                     </AnimatePresence>
@@ -481,10 +481,10 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
                         'disabled:pointer-events-none disabled:opacity-60',
                         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                       )}
-                      aria-label="Share via system share sheet"
+                      aria-label={t('systemShareLabel')}
                     >
                       <ExternalLink className="size-4" aria-hidden="true" />
-                      Share via...
+                      {t('systemShare')}
                     </button>
                   )}
                 </div>
@@ -492,7 +492,7 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
                 {/* Expression summary */}
                 {expression && (
                   <p className="mt-3 pt-3 border-t border-border text-xs text-muted-foreground font-mono truncate">
-                    <span className="text-foreground/50 mr-1">expr:</span>
+                    <span className="text-foreground/50 mr-1">{t('expressionPrefix')}</span>
                     {expression}
                     {result !== undefined && (
                       <>

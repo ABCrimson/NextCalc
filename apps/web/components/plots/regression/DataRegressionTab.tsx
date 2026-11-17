@@ -22,6 +22,7 @@ import { DataPointsOverlay, type OverlayPoint } from './DataPointsOverlay';
 import { DataTable, type DataTableValue } from './DataTable';
 import { FitStatsPanel } from './FitStatsPanel';
 import { RegressionModelInput } from './RegressionModelInput';
+import { DUPLICATE_COLUMNS_ISSUE } from './regression-errors';
 
 const POINT_COLOR = '#0891b2';
 const CURVE_COLOR = '#7c3aed';
@@ -104,7 +105,7 @@ export function DataRegressionTab() {
       ? null
       : parsed.ok
         ? ({ ok: true, parameters: parsed.parameters } as const)
-        : ({ ok: false, message: parsed.message } as const);
+        : ({ ok: false, code: parsed.code, message: parsed.message } as const);
 
   // The expensive LM refit trails the latest keystroke/drag by a deferred frame.
   const deferredColumns = useDeferredValue(columns);
@@ -122,7 +123,8 @@ export function DataRegressionTab() {
         ? {
             ok: false,
             status: 'invalid-model',
-            message: 'Column names must be unique — rename the duplicate column(s) before fitting',
+            message: '',
+            issues: [DUPLICATE_COLUMNS_ISSUE],
           }
         : fitModel(buildDataRecord(deferredColumns, deferredRows), deferredModel);
 
@@ -176,7 +178,6 @@ export function DataRegressionTab() {
       ticks: { enabled: true, format: formatTick },
     },
     title: t('plotTitle'),
-    legend: { enabled: Boolean(fit?.ok && curveFn), position: 'top-right' },
   };
 
   // ---- Handlers ----

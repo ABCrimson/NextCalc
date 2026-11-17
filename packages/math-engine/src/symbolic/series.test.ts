@@ -661,6 +661,36 @@ describe('Bernoulli numbers are exact beyond B_16', () => {
     expect(relativeError(c19, 443861162 / 1856156927625)).toBeLessThan(1e-14);
   });
 
+  it('tan(x) with 12 terms matches 2^(2n)(2^(2n)-1)|B_2n|/(2n)! through x^23', () => {
+    // Exact Bernoulli numbers B_2..B_24 (|B_2n| as num/den), independent of computeBernoulliNumbers.
+    const bernoulli: ReadonlyArray<readonly [number, number]> = [
+      [1, 6],
+      [1, 30],
+      [1, 42],
+      [1, 30],
+      [5, 66],
+      [691, 2730],
+      [7, 6],
+      [3617, 510],
+      [43867, 798],
+      [174611, 330],
+      [854513, 138],
+      [236364091, 2730],
+    ];
+    const result = getKnownSeries('tan', 'x', { terms: 12 });
+    assert(result !== null);
+    expect(result.terms).toHaveLength(12);
+    const tangent = tangentNumbers(12);
+    result.terms.forEach((term, i) => {
+      const n = i + 1;
+      const [num, den] = bernoulli[i] ?? [Number.NaN, 1];
+      const fromBernoulli = (4 ** n * (4 ** n - 1) * (num / den)) / Number(bigFactorial(2 * n));
+      const fromTangentNumbers = Number(tangent[i]) / Number(bigFactorial(2 * n - 1));
+      expect(relativeError(fromBernoulli, fromTangentNumbers)).toBeLessThan(1e-14);
+      expect(relativeError(coefficientOf(term), fromBernoulli)).toBeLessThan(1e-14);
+    });
+  });
+
   it('tanh(x) with 12 terms reproduces Math.tanh to near machine precision at x = 0.3', () => {
     const result = getKnownSeries('tanh', 'x', { terms: 12 });
     const value = evaluate(result!.polynomial, { variables: { x: 0.3 }, mode: 'approximate' });
@@ -783,6 +813,9 @@ describe('Series - truncated power-series coefficients', () => {
     ['tan(x)', 0, [0, 1, 0, 1 / 3, 0, 2 / 15]],
     ['x^x', 1, [1, 1, 1, 1 / 2]],
     ['1/(1 - x)^2', 0, [1, 2, 3, 4, 5]],
+    ['-sin(x)', 0, [0, -1, 0, 1 / 6, 0, -1 / 120]],
+    ['exp(-x)', 0, [1, -1, 1 / 2, -1 / 6, 1 / 24]],
+    ['-(x - 1)^2 + x', 1, [1, 1, -1]],
   ] as const)('%s around %d', (source, center, expected) => {
     const actual = coefficients(source, center, expected.length);
     expected.forEach((value, k) => {

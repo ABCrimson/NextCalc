@@ -21,6 +21,8 @@ const badgeVariants = cva(
           'border-transparent bg-linear-to-r/oklab from-purple-500/90 to-pink-500/90 text-white',
         expert:
           'border-transparent bg-linear-to-r/oklab from-orange-500/90 to-red-500/90 text-white',
+        master: 'border-transparent bg-linear-to-r/oklab from-red-600/90 to-rose-600/90 text-white',
+        /** Alias of `master` for callers that still pass the rank-5 name `research`. */
         research:
           'border-transparent bg-linear-to-r/oklab from-red-600/90 to-rose-600/90 text-white',
       },

@@ -113,9 +113,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
-    "bench": "vitest bench",
-    "lint": "biome check .",
-    "lint:fix": "biome check --write ."
+    "bench": "vitest bench"
   },
   "dependencies": {
     "mathjs": "15.2.0"

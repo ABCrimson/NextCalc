@@ -1,8 +1,8 @@
+import { prisma } from '@nextcalc/database';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { cache } from 'react';
-import { prisma } from '@/lib/prisma';
 import { PostDetailClient } from './post-detail-client';
 
 /**
@@ -40,7 +40,7 @@ export async function generateMetadata({
   // title template (app/layout.tsx), so a manual suffix would double it.
   if (!post) {
     return {
-      title: t('postTitle', { id }),
+      title: t('postTitle'),
       description: t('postDescription'),
     };
   }

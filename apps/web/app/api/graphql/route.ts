@@ -1,7 +1,7 @@
 /**
  * GraphQL API Route
  *
- * Next.js route handler that serves the GraphQL API via Apollo Server 5.5.1.
+ * Next.js route handler that serves the GraphQL API via Apollo Server (createHandler from @nextcalc/api).
  * Injects the real NextAuth auth() function so the API can authenticate requests.
  *
  * Endpoint: /api/graphql
@@ -21,5 +21,3 @@ export const POST = (
   req: Request | NextRequest,
   ctx: { params: Promise<Record<string, string>> },
 ): Promise<Response> => handler.POST(req as NextRequest, ctx);
-
-export const dynamic = 'force-dynamic';

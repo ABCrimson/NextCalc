@@ -43,10 +43,6 @@ export interface GradientDescentOptions {
   readonly tolerance?: number;
   /** Momentum coefficient (0-1) */
   readonly momentum?: number;
-  /** Use Nesterov momentum */
-  readonly nesterov?: boolean;
-  /** Batch size (for SGD/mini-batch) */
-  readonly batchSize?: number;
 }
 
 /**

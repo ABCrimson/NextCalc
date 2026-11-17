@@ -1,0 +1,36 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/components/calculator/solver-panel', () => ({ SolverPanel: () => null }));
+
+import { SolverPageContent } from './solver-content';
+
+describe('SolverPageContent', () => {
+  it('renders no <main>: the locale layout owns the page landmark', () => {
+    const { container } = render(<SolverPageContent />);
+    expect(container.querySelector('main')).toBeNull();
+  });
+
+  it('takes every visible string from the solver namespace', () => {
+    render(<SolverPageContent />);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('title');
+    expect(screen.getByText('page.subtitle')).toBeTruthy();
+    expect(screen.getByText('linear.title')).toBeTruthy();
+    expect(screen.getByText('page.tips.format.title:')).toBeTruthy();
+    expect(screen.getByText('page.badges.newtonRaphson')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Equation Solver|Linear Equations|Tips/);
+  });
+
+  it('uses the theme tokens, not dark-only literals, for headings and cards', () => {
+    const { container } = render(<SolverPageContent />);
+    const h1 = screen.getByRole('heading', { level: 1 });
+    expect(h1.className).toContain('heading-gradient');
+    for (const h2 of screen.getAllByRole('heading', { level: 2 })) {
+      expect(h2.className).toContain('heading-gradient');
+    }
+    const html = container.innerHTML;
+    expect(html).not.toMatch(/oklch\(0\.1[0-9]/);
+    expect(html).not.toMatch(/oklch\(0\.85 0\.015/);
+    expect(html).not.toMatch(/(?:from|via|to)-(?:emerald|teal|cyan)-400/);
+  });
+});

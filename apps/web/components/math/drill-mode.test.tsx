@@ -74,7 +74,12 @@ describe('DrillMode', () => {
       <DrillMode templateId={TEMPLATE_ID} seed={SEED} onSeedChange={noop} onExit={noop} />,
     );
     const statementA = first.container.textContent;
-    expect(statementA).toContain(`${narrowParams(expected).a}x + ${narrowParams(expected).b}`);
+    // The engine formats signed terms itself (2x - 4, never 2x + -4); the math
+    // renderer shows the TeX between the `$` delimiters.
+    const { a, b, c } = narrowParams(expected);
+    const signed = b < 0 ? `- ${-b}` : `+ ${b}`;
+    expect(statementA).toContain(`${a === 1 ? '' : a}x ${signed} = ${c}`);
+    expect(statementA).toContain(expected.statement.replaceAll('$', ''));
     first.unmount();
 
     const second = render(

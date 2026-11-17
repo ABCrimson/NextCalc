@@ -1,6 +1,7 @@
 'use client';
 
 import { createProceduralHDRCubeMap } from '@nextcalc/plot-engine';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
@@ -87,6 +88,9 @@ export function trajectoryBounds(data: readonly Point3D[]) {
  * - Redraws and resizes with its container (ResizeObserver)
  */
 export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererProps) {
+  const t = useTranslations('chaos.lorenzRenderer');
+  const format = useFormatter();
+  const [initFailed, setInitFailed] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -122,6 +126,8 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
   } | null>(null);
   /** Ref holding the GPU particle reinitialisation function, set inside setup(). */
   const reinitGpuParticlesRef = useRef<((count: number) => void) | null>(null);
+
+  const zoomPercent = format.number(zoomLevel / 100, { style: 'percent' });
 
   // Sync zoom level display with camera position
   const syncZoomDisplay = useCallback(() => {
@@ -674,6 +680,7 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
 
     setup().catch((err: unknown) => {
       console.error('Lorenz3DRenderer: WebGPURenderer initialization failed:', err);
+      if (mounted) setInitFailed(true);
     });
 
     return () => {
@@ -687,12 +694,27 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
   return (
     <div className="relative size-full">
       {/* Renderer canvas container */}
-      <div ref={containerRef} className="size-full" style={{ touchAction: 'none' }} />
+      <div
+        ref={containerRef}
+        className="size-full"
+        style={{ touchAction: 'none' }}
+        role="img"
+        aria-label={t('canvasLabel', { count: data.length })}
+      />
+
+      {initFailed && (
+        <div
+          role="alert"
+          className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-white/70"
+        >
+          {t('initFailed')}
+        </div>
+      )}
 
       {/* Zoom controls - top left */}
       <fieldset
         className="absolute top-3 left-3 flex flex-col gap-1 border-0 p-0 m-0"
-        aria-label="Zoom controls"
+        aria-label={t('zoomControls')}
       >
         <button
           type="button"
@@ -702,7 +724,7 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
             hover:bg-white/10 hover:text-white hover:border-white/25
             focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
             transition-colors duration-150"
-          aria-label="Zoom in"
+          aria-label={t('zoomIn')}
         >
           +
         </button>
@@ -711,9 +733,9 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
             font-mono text-white/50 bg-black/40 border border-white/5"
           role="status"
           aria-live="polite"
-          aria-label={`Current zoom: ${zoomLevel}%`}
+          aria-label={t('zoomCurrent', { percent: zoomPercent })}
         >
-          {zoomLevel}%
+          {zoomPercent}
         </div>
         <button
           type="button"
@@ -723,7 +745,7 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
             hover:bg-white/10 hover:text-white hover:border-white/25
             focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
             transition-colors duration-150"
-          aria-label="Zoom out"
+          aria-label={t('zoomOut')}
         >
           −
         </button>
@@ -735,47 +757,47 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
           className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg cursor-pointer select-none
             bg-black/60 backdrop-blur-sm border border-white/10
             hover:border-white/25 transition-colors duration-150"
-          title="Toggle bounding cage"
+          title={t('cageToggle')}
         >
           <input
             type="checkbox"
             checked={cageVisible}
             onChange={(e) => setCageVisible(e.target.checked)}
             className="size-3.5 accent-white/70 cursor-pointer"
-            aria-label="Show bounding cage"
+            aria-label={t('cageShow')}
           />
-          <span className="text-[10px] font-mono text-white/60">Cage</span>
+          <span className="text-[10px] font-mono text-white/60">{t('cage')}</span>
         </label>
         <label
           className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg cursor-pointer select-none
             bg-black/60 backdrop-blur-sm border border-white/10
             hover:border-white/25 transition-colors duration-150"
-          title="Toggle space background"
+          title={t('spaceToggle')}
         >
           <input
             type="checkbox"
             checked={skyboxVisible}
             onChange={(e) => setSkyboxVisible(e.target.checked)}
             className="size-3.5 accent-white/70 cursor-pointer"
-            aria-label="Show space background"
+            aria-label={t('spaceShow')}
           />
-          <span className="text-[10px] font-mono text-white/60">Space</span>
+          <span className="text-[10px] font-mono text-white/60">{t('space')}</span>
         </label>
         {gpuAvailable && (
           <label
             className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg cursor-pointer select-none
               bg-black/60 backdrop-blur-sm border border-white/10
               hover:border-white/25 transition-colors duration-150"
-            title="Toggle GPU particle cloud"
+            title={t('particlesToggle')}
           >
             <input
               type="checkbox"
               checked={gpuParticlesEnabled}
               onChange={(e) => setGpuParticlesEnabled(e.target.checked)}
               className="size-3.5 accent-white/70 cursor-pointer"
-              aria-label="Show GPU particles"
+              aria-label={t('particlesShow')}
             />
-            <span className="text-[10px] font-mono text-white/60">Particles</span>
+            <span className="text-[10px] font-mono text-white/60">{t('particles')}</span>
           </label>
         )}
         {gpuParticlesEnabled && gpuAvailable && (
@@ -791,10 +813,10 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
               value={particleCount}
               onChange={(e) => setParticleCount(Number(e.target.value))}
               className="w-20 h-1 accent-white/70 cursor-pointer"
-              aria-label="Particle count"
+              aria-label={t('particleCount')}
             />
             <span className="text-[10px] font-mono text-white/50 w-12 text-right">
-              {(particleCount / 1000).toFixed(0)}K
+              {format.number(particleCount, { notation: 'compact' })}
             </span>
           </div>
         )}
@@ -806,22 +828,22 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
         style={{ top: gpuAvailable ? '9rem' : '5.5rem' }}
       >
         <div className="text-[10px] text-white/60 font-mono bg-black/55 backdrop-blur-sm px-2 py-1 rounded border border-white/8">
-          WebGPU/WebGL2 · HDR Bloom · {data.length.toLocaleString()} pts
+          {t('stats', { count: data.length })}
         </div>
         <div className="text-[10px] text-cyan-400/70 font-mono bg-black/55 backdrop-blur-sm px-2 py-1 rounded border border-white/8">
-          ACESFilmic · TSL Bloom
+          {t('pipeline')}
         </div>
       </div>
 
       {/* Bottom interaction hint */}
       {isInteracting && (
         <div className="absolute bottom-3 left-3 text-[10px] text-cyan-400/60 font-mono bg-black/50 backdrop-blur-sm px-2 py-1 rounded pointer-events-none">
-          Drag to rotate · Scroll/pinch to zoom · Right-drag to pan
+          {t('hintInteracting')}
         </div>
       )}
       {!isInteracting && (
         <div className="absolute bottom-3 left-3 text-[10px] text-white/30 font-mono pointer-events-none">
-          Drag to rotate · Scroll to zoom
+          {t('hintIdle')}
         </div>
       )}
     </div>

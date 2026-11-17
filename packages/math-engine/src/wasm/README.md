@@ -1,14 +1,14 @@
 # MPFR/GMP WebAssembly Module
 
 > [!WARNING]
-> **Status: scaffolding only** — no compiled WASM artifacts are built yet. When the module is unavailable, `getHighPrecision()` **throws** rather than silently degrading precision; the pure-JS mock (`createMockWASM` in `src/wasm/mock.ts`) is only used by tests/dev, not substituted into production. The MPFR/Emscripten build described below is the target, not the current state.
+> **Status: scaffolding only** — no compiled WASM artifacts are built yet. When the module is unavailable, `getHighPrecision()` **throws** rather than silently degrading precision; the pure-JS mock (`createMockWASM` in `src/wasm/mock.ts`) is only used by tests and is never substituted into production. The MPFR/Emscripten build described below is the target, not the current state.
 
 This directory contains the WebAssembly module for arbitrary precision arithmetic using MPFR (Multiple Precision Floating-Point Reliable Library) and GMP (GNU Multiple Precision Arithmetic Library).
 
 ## Prerequisites
 
 Emscripten ships no GMP or MPFR port, so both libraries have to be built for
-wasm32 from source before the bindings link. `Dockerfile.wasm` does this, so
+wasm32 from source before the bindings link. `wasm.Dockerfile` does this, so
 the only host requirement is Docker:
 
 - **Docker** (Docker Desktop on Windows and macOS, Docker Engine on Linux)
@@ -31,7 +31,7 @@ This runs `docker build -f wasm.Dockerfile -o ./src/wasm/compiled .` in
 exports only `mpfr.js` and `mpfr.wasm`.
 
 To run `wasm-build.sh` outside Docker, activate an Emscripten SDK, build GMP
-and MPFR for wasm32 the way the `deps` stage of `Dockerfile.wasm` does, and
+and MPFR for wasm32 the way the `deps` stage of `wasm.Dockerfile` does, and
 point `WASM_PREFIX` at that install prefix (default `/opt/wasm`):
 
 ```bash
@@ -52,36 +52,57 @@ The build writes to `packages/math-engine/src/wasm/compiled/` (git-ignored):
 
 ## Usage
 
+Every number carries its own precision (bits of significand) and rounding
+mode, and every operation rounds its result to the precision and rounding mode
+of the number it is called on (`a.add(b)` uses `a`'s). Nothing is shared
+between numbers, so managers and numbers with different settings can run side
+by side on one module. Defaults: 256 bits (~77 decimal digits), round to
+nearest. Rounding modes are `'nearest'` (ties to even), `'zero'`, `'up'`
+(toward +∞) and `'down'` (toward −∞).
+
 ```typescript
-import { getWASMManager } from '@nextcalc/math-engine/wasm';
+import {
+  createHighPrecision,
+  getHighPrecision,
+  HighPrecisionNumber,
+} from '@nextcalc/math-engine/wasm';
 
-// Initialize WASM module
-const manager = getWASMManager();
-await manager.initialize();
+// Throws when the WASM module is not built
+const module = await getHighPrecision();
 
-// Set precision (256 bits = ~77 decimal digits)
-await manager.setPrecision(256);
+const manager = createHighPrecision({ precision: 256, rounding: 'nearest' });
+manager.initialize(module);
 
-// Create numbers
-const a = await manager.createNumber('1.23456789012345678901234567890');
-const b = await manager.createNumber('9.87654321098765432109876543210');
+// A scope frees every number it tracks when the block ends
+{
+  using scope = manager.scope();
+  const a = scope.create('1.23456789012345678901234567890');
+  const b = scope.create('9.87654321098765432109876543210');
+  const sum = scope.track(a.add(b));
+  console.log(sum.toString()); // as many digits as 256 bits need to read back exactly
 
-// Perform operations
-const sum = a.add(b);
-console.log(sum.toString()); // High precision result
+  // sin(π/4) = √2/2
+  const pi = scope.track(manager.pi());
+  const sinPi4 = scope.track(pi.divide(scope.create(4)).sin());
+  console.log(sinPi4.toString(10, 30)); // 30 significant digits
+}
 
-// Transcendental functions
-const pi = await manager.createPi();
-const sin_pi_4 = pi.divide(await manager.createNumber('4')).sin();
-console.log(sin_pi_4.toString()); // Should be sqrt(2)/2
-
-// Clean up
-a.free();
-b.free();
-sum.free();
-pi.free();
-sin_pi_4.free();
+// Numbers with their own precision and rounding, each freed by `using`
+{
+  using one = new HighPrecisionNumber(module, 1, { precision: 10, rounding: 'down' });
+  using three = new HighPrecisionNumber(module, 3, { precision: 10 });
+  using third = one.divide(three); // 10 bits, rounded down: 682/2048
+  console.log(third.toString()); // 0.33301
+}
 ```
+
+`toString(base = 10, digits = 0)`: `digits = 0` prints as many significant
+digits as the number's precision needs for the text to read back to the same
+value; a positive `digits` rounds to that many significant digits.
+
+`free()` releases a number at once; a `using` declaration or a
+`HighPrecisionScope` does it at the end of the block, and a
+FinalizationRegistry frees numbers that are garbage-collected unreleased.
 
 ## Integration with Compute Worker
 
@@ -94,10 +115,8 @@ import { getWASMManager } from '@nextcalc/math-engine/wasm';
 const manager = getWASMManager();
 
 self.onmessage = async (event) => {
-  await manager.initialize();
-
-  // Use WASM for high-precision calculations
-  const result = await manager.createNumber(event.data.value);
+  // Loads the module on the first message and reuses it afterwards
+  using result = await manager.createNumber(event.data.value, { precision: 512 });
   // ... perform operations
 
   self.postMessage({ result: result.toString() });
@@ -106,17 +125,16 @@ self.onmessage = async (event) => {
 
 ## Performance
 
-- **Precision:** Configurable (default: 256 bits = ~77 decimal digits)
+- **Precision:** Per number, 1 to 2147483391 bits (default: 256 bits = ~77 decimal digits)
 - **Binary size:** `wasm-build.sh` warns when `mpfr.wasm` exceeds 5 MB
-- **Typical operations:** < 10ms for 256-bit precision
-- **Transcendental functions:** < 50ms for 256-bit precision
+- **Operation timings:** not measured yet (the module has not been built)
 
 ## Architecture
 
 ```
 ┌─────────────────────────────────────────┐
 │          TypeScript Layer               │
-│  (loader.ts - High-level API)           │
+│  (wrapper.ts API; loader.ts loads WASM) │
 └──────────────────┬──────────────────────┘
                    │
 ┌──────────────────▼──────────────────────┐
@@ -191,9 +209,20 @@ pnpm --filter @nextcalc/math-engine wasm:docker
 
 **Solution:**
 
-1. Verify precision is set correctly: `await manager.setPrecision(256)`
-2. Check for rounding mode (default: MPFR_RNDN - round to nearest)
-3. Ensure proper memory cleanup with `.free()` calls
+1. Check the precision of the number an operation is called on (`x.precision`):
+   the result takes that number's precision, not the other operand's
+2. Check its rounding mode (`x.rounding`; default `'nearest'`, MPFR_RNDN)
+3. Make sure no number is used after `free()`, the end of its `using` block, or
+   its scope's `cleanup()`
+
+## Native syntax check
+
+`mpfr_wrapper.cpp` compiles without Emscripten for a quick check against a
+system MPFR (on Windows, from WSL with `libmpfr-dev` installed):
+
+```bash
+g++ -std=c++17 -Wall -Wextra -fsyntax-only packages/math-engine/src/wasm/native/mpfr_wrapper.cpp
+```
 
 ## Further Reading
 

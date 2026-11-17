@@ -7,6 +7,7 @@
  */
 
 import type { IRenderer, PlotConfig } from '@nextcalc/plot-engine';
+import { useTranslations } from 'next-intl';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 /** Minimal interface for OrbitControls used in this component */
@@ -73,8 +74,13 @@ export function Plot3D({
   const controlsRef = useRef<OrbitControlsLike | null>(null);
   const configRef = useRef<PlotConfig>(config); // Store latest config
   const [isReady, setIsReady] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const t = useTranslations('plots.plot3d');
+  // Failure phase only: the engine raises plain Errors without codes, so the
+  // UI shows a localized message per phase and the raw text goes to the console.
+  const [error, setError] = useState<'init' | 'render' | null>(null);
   const [canvasSize, setCanvasSize] = useState({ width, height });
+  // The (CSS width, CSS height, dpr) last passed to renderer.resize().
+  const appliedSizeRef = useRef<{ width: number; height: number; dpr: number } | null>(null);
 
   // Effect Event: the init effect calls the latest callback without
   // re-running (and rebuilding the renderer) when its identity changes.
@@ -151,7 +157,7 @@ export function Plot3D({
         setError(null);
       } catch (err) {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : 'Failed to initialize 3D renderer');
+        setError('init');
         console.error('3D renderer initialization error:', err);
       }
     };
@@ -173,6 +179,7 @@ export function Plot3D({
         rendererRef.current.dispose();
         rendererRef.current = null;
       }
+      appliedSizeRef.current = null;
     };
   }, [enableControls]);
 
@@ -185,7 +192,7 @@ export function Plot3D({
     try {
       rendererRef.current.render(config);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to render 3D plot');
+      setError('render');
       console.error('3D render error:', err);
     }
   }, [isReady, config]);
@@ -214,27 +221,31 @@ export function Plot3D({
     };
   }, []);
 
-  // Handle canvas resize and re-render
+  // Size the canvas's CSS box and hand the renderer CSS pixels plus the device
+  // pixel ratio; the renderer owns the backing store (three applies the ratio).
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !rendererRef.current) return;
+    const renderer = rendererRef.current;
+    if (!canvas || !renderer) return;
 
     const dpr = window.devicePixelRatio || 1;
-    const renderWidth = canvasSize.width * dpr;
-    const renderHeight = canvasSize.height * dpr;
+    const last = appliedSizeRef.current;
+    if (
+      last &&
+      last.width === canvasSize.width &&
+      last.height === canvasSize.height &&
+      last.dpr === dpr
+    ) {
+      return;
+    }
+    appliedSizeRef.current = { width: canvasSize.width, height: canvasSize.height, dpr };
 
-    // Only resize if dimensions actually changed
-    if (canvas.width !== renderWidth || canvas.height !== renderHeight) {
-      canvas.width = renderWidth;
-      canvas.height = renderHeight;
-      canvas.style.width = `${canvasSize.width}px`;
-      canvas.style.height = `${canvasSize.height}px`;
+    canvas.style.width = `${canvasSize.width}px`;
+    canvas.style.height = `${canvasSize.height}px`;
+    renderer.resize(canvasSize.width, canvasSize.height, dpr);
 
-      rendererRef.current?.resize(renderWidth, renderHeight);
-
-      if (isReady) {
-        rendererRef.current?.render(config);
-      }
+    if (isReady) {
+      renderer.render(config);
     }
   }, [canvasSize.width, canvasSize.height, isReady, config]);
 
@@ -242,21 +253,19 @@ export function Plot3D({
     <div ref={containerRef} className={`relative size-full ${className}`}>
       <canvas
         ref={canvasRef}
-        width={canvasSize.width}
-        height={canvasSize.height}
         className="absolute inset-0 size-full border border-border rounded-lg shadow-[0_0_20px_oklch(0.6268_0.2325_303.9_/_0.15)]"
         style={{ width: '100%', height: '100%' }}
-        aria-label={
-          config.type === '3d-surface' && config.title ? config.title : '3D mathematical plot'
-        }
+        aria-label={config.type === '3d-surface' && config.title ? config.title : t('ariaLabel')}
         role="img"
       />
 
       {error && (
         <div className="absolute inset-0 flex items-center justify-center bg-red-950/90 rounded-lg border border-red-800">
           <div className="text-center p-4">
-            <p className="text-red-300 font-semibold">Rendering Error</p>
-            <p className="text-sm text-red-400 mt-2">{error}</p>
+            <p className="text-red-300 font-semibold">{t('errorTitle')}</p>
+            <p className="text-sm text-red-400 mt-2">
+              {error === 'init' ? t('initFailed') : t('renderFailed')}
+            </p>
           </div>
         </div>
       )}
@@ -265,14 +274,14 @@ export function Plot3D({
         <div className="absolute inset-0 flex items-center justify-center bg-background/90 rounded-lg border border-border">
           <div className="text-center">
             <div className="animate-spin rounded-full size-8 border-b-2 border-cyan-400 mx-auto" />
-            <p className="text-sm text-foreground/80 mt-2">Loading 3D renderer...</p>
+            <p className="text-sm text-foreground/80 mt-2">{t('loading')}</p>
           </div>
         </div>
       )}
 
       {enableControls && isReady && (
         <div className="absolute bottom-2 left-2 bg-background/90 backdrop-blur-sm p-2 rounded shadow-lg text-xs text-foreground/80 border border-border">
-          <p>Drag to rotate | Scroll to zoom | Right-drag to pan</p>
+          <p>{t('controlsHint')}</p>
         </div>
       )}
     </div>

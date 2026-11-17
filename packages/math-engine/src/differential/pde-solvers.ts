@@ -897,7 +897,7 @@ export function exportSolutionToString(solution: PDESolution): string {
     for (let j = 0; j < solution.solution.length; j++) {
       const row = solution.solution[j];
       if (row) {
-        lines.push(`${j},${row.join(',')}`);
+        lines.push(`${solution.y?.[j] ?? j},${row.join(',')}`);
       }
     }
   }

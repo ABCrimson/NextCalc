@@ -7,15 +7,21 @@
  */
 
 import type { MathNode } from 'mathjs';
-import { all, create } from 'mathjs';
+import {
+  derivative,
+  fraction,
+  isConstantNode,
+  isFunctionNode,
+  isMathName,
+  isOperatorNode,
+  isParenthesisNode,
+  isSymbolNode,
+  parse,
+  parseUntrusted,
+  simplify as simplifyNode,
+} from '../math.js';
 import type { ApiResponse, IntegrateRequest } from '../utils/validators.js';
 import { createErrorResponse, createSuccessResponse } from '../utils/validators.js';
-
-// `all!`: mathjs 15.2.0's types destructure `all` from a `Record<string,
-// FactoryFunctionMap>`, so under this project's `noUncheckedIndexedAccess`
-// the binding types as `FactoryFunctionMap | undefined` although the runtime
-// export is always defined; `create()` does not accept `undefined`.
-const math = create(all!);
 
 /**
  * Result type for integration operations
@@ -50,6 +56,10 @@ export interface IntegrateResult {
  *   `NON_REAL_OR_SINGULAR`; a quadrature that cannot meet its tolerance
  *   yields `NOT_CONVERGED`.
  *
+ * An expression that does not parse or leaves the allow-list of
+ * `parseUntrusted` yields `PARSE_ERROR`. Error messages are fixed texts; an
+ * unexpected error propagates to the route, which answers with a generic 500.
+ *
  * Examples:
  * - ∫ x^2 dx = x^3/3 + C
  * - ∫[0,1] x^2 dx = 1/3
@@ -62,76 +72,62 @@ export async function integrateMathExpression(
   request: IntegrateRequest,
 ): Promise<ApiResponse<IntegrateResult>> {
   const startTime = performance.now();
+  const { expression, variable, lowerBound, upperBound, simplify } = request;
 
-  try {
-    const { expression, variable, lowerBound, upperBound, simplify } = request;
+  const parsed = parseUntrusted(expression, variable);
+  if (!parsed.ok) {
+    return createErrorResponse(parsed.message, 'PARSE_ERROR');
+  }
+  const parsedExpression = parsed.node;
 
-    let parsedExpression: MathNode;
+  const antiderivative = findAntiderivative(parsedExpression, variable, simplify);
+
+  let quadrature: Quadrature | undefined;
+  if (lowerBound !== undefined && upperBound !== undefined) {
     try {
-      parsedExpression = math.parse(expression);
+      quadrature = integrateNumerically(parsedExpression, variable, lowerBound, upperBound);
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Parse error';
-      return createErrorResponse(`Failed to parse expression: ${errorMessage}`, 'PARSE_ERROR', {
-        originalError: errorMessage,
-      });
+      return quadratureErrorResponse(error);
     }
-
-    const antiderivative = findAntiderivative(parsedExpression, variable, simplify);
-
-    let quadrature: Quadrature | undefined;
-    if (lowerBound !== undefined && upperBound !== undefined) {
-      try {
-        quadrature = integrateNumerically(parsedExpression, variable, lowerBound, upperBound);
-      } catch (error) {
-        return quadratureErrorResponse(error);
-      }
-    } else if (!antiderivative) {
-      return createErrorResponse(
-        'No closed-form antiderivative was found. Provide lowerBound and upperBound for a numeric value.',
-        'NO_CLOSED_FORM',
-      );
-    }
-
-    const integralString = antiderivative
-      ? antiderivative.toString()
-      : `Numeric: ${quadrature?.value}`;
-
-    let latexOutput: string | undefined;
-    try {
-      latexOutput = antiderivative?.toTex();
-    } catch {
-      // LaTeX conversion is optional
-      latexOutput = undefined;
-    }
-
-    const executionTime = performance.now() - startTime;
-
-    const result: IntegrateResult = {
-      integral: integralString,
-      originalExpression: expression,
-      variable,
-      definite: quadrature !== undefined,
-      ...(lowerBound !== undefined &&
-        upperBound !== undefined && {
-          bounds: { lower: lowerBound, upper: upperBound },
-        }),
-      ...(quadrature && {
-        numericValue: quadrature.value,
-        estimatedError: quadrature.estimatedError,
-      }),
-      simplified: simplify,
-      ...(latexOutput && { latex: latexOutput }),
-    };
-
-    return createSuccessResponse(result, executionTime);
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+  } else if (!antiderivative) {
     return createErrorResponse(
-      `Unexpected error during integration: ${errorMessage}`,
-      'INTERNAL_ERROR',
-      { error: errorMessage },
+      'No closed-form antiderivative was found. Provide lowerBound and upperBound for a numeric value.',
+      'NO_CLOSED_FORM',
     );
   }
+
+  const integralString = antiderivative
+    ? antiderivative.toString()
+    : `Numeric: ${quadrature?.value}`;
+
+  let latexOutput: string | undefined;
+  try {
+    latexOutput = antiderivative?.toTex();
+  } catch {
+    // LaTeX conversion is optional
+    latexOutput = undefined;
+  }
+
+  const executionTime = performance.now() - startTime;
+
+  const result: IntegrateResult = {
+    integral: integralString,
+    originalExpression: expression,
+    variable,
+    definite: quadrature !== undefined,
+    ...(lowerBound !== undefined &&
+      upperBound !== undefined && {
+        bounds: { lower: lowerBound, upper: upperBound },
+      }),
+    ...(quadrature && {
+      numericValue: quadrature.value,
+      estimatedError: quadrature.estimatedError,
+    }),
+    simplified: simplify,
+    ...(latexOutput && { latex: latexOutput }),
+  };
+
+  return createSuccessResponse(result, executionTime);
 }
 
 // ---------------------------------------------------------------------------
@@ -157,7 +153,7 @@ function findAntiderivative(
 
   if (simplify) {
     try {
-      const simplified = math.simplify(candidate);
+      const simplified = simplifyNode(candidate);
       if (isAntiderivative(simplified, node, variable)) return simplified;
     } catch {
       // Fall through to the unsimplified candidate
@@ -168,7 +164,7 @@ function findAntiderivative(
 
 /** Parses `source`; every rule builds its result through this. */
 function build(source: string): MathNode {
-  return math.parse(source);
+  return parse(source);
 }
 
 /** Parenthesised source of a node, safe to splice into a larger expression. */
@@ -179,9 +175,8 @@ function wrap(node: MathNode): string {
 /** True when `node` refers to `variable` (function names do not count). */
 function dependsOn(node: MathNode, variable: string): boolean {
   return (
-    node.filter(
-      (child, path) => path !== 'fn' && math.isSymbolNode(child) && child.name === variable,
-    ).length > 0
+    node.filter((child, path) => path !== 'fn' && isSymbolNode(child) && child.name === variable)
+      .length > 0
   );
 }
 
@@ -191,9 +186,9 @@ function dependsOn(node: MathNode, variable: string): boolean {
  */
 function linearSlope(u: MathNode, variable: string): MathNode | undefined {
   if (!dependsOn(u, variable)) return undefined;
-  const slope = math.simplify(math.derivative(u, variable));
+  const slope = simplifyNode(derivative(u, variable));
   if (dependsOn(slope, variable)) return undefined;
-  if (math.isConstantNode(slope) && slope.value === 0) return undefined;
+  if (isConstantNode(slope) && slope.value === 0) return undefined;
   return slope;
 }
 
@@ -211,7 +206,7 @@ function numericValue(node: MathNode): number | undefined {
 function nextExponentSource(exponent: MathNode, value: number): string {
   const next = value + 1;
   if (Number.isInteger(next)) return String(next);
-  const ratio = math.fraction(next);
+  const ratio = fraction(next);
   if (Number(ratio.d) <= 1000 && Number(ratio.n) / Number(ratio.d) === Math.abs(next)) {
     return `(${next < 0 ? '-' : ''}${ratio.n}/${ratio.d})`;
   }
@@ -244,15 +239,15 @@ function antiderivativeOf(node: MathNode, variable: string): MathNode | undefine
     return build(`${wrap(node)} * ${variable}`);
   }
 
-  if (math.isParenthesisNode(node)) {
+  if (isParenthesisNode(node)) {
     return antiderivativeOf(node.content, variable);
   }
 
-  if (math.isSymbolNode(node)) {
+  if (isSymbolNode(node)) {
     return build(`${variable} ^ 2 / 2`);
   }
 
-  if (math.isOperatorNode(node)) {
+  if (isOperatorNode(node)) {
     const { fn, args } = node;
 
     if (args.length === 1) {
@@ -290,9 +285,9 @@ function antiderivativeOf(node: MathNode, variable: string): MathNode | undefine
         }
         if (dependsOn(left, variable)) return undefined;
         // c / u^n = c * u^(-n); c / u = c * u^(-1)
-        const denominator = math.isParenthesisNode(right) ? right.content : right;
+        const denominator = isParenthesisNode(right) ? right.content : right;
         const reciprocal =
-          math.isOperatorNode(denominator) && denominator.fn === 'pow'
+          isOperatorNode(denominator) && denominator.fn === 'pow'
             ? integratePower(
                 denominator.args[0] as MathNode,
                 build(`-${wrap(denominator.args[1] as MathNode)}`),
@@ -315,8 +310,8 @@ function antiderivativeOf(node: MathNode, variable: string): MathNode | undefine
     }
   }
 
-  if (math.isFunctionNode(node) && node.args.length === 1) {
-    const name = math.isSymbolNode(node.fn) ? node.fn.name : undefined;
+  if (isFunctionNode(node) && node.args.length === 1) {
+    const name = isSymbolNode(node.fn) ? node.fn.name : undefined;
     const argument = node.args[0] as MathNode;
     if (name === 'sqrt') {
       return integratePower(argument, build('1/2'), variable);
@@ -349,9 +344,9 @@ const VERIFICATION_POINTS = [-2.3, -1.1, -0.45, 0.35, 0.8, 1.6, 2.7] as const;
  * points. Other free symbols are given fixed sample values.
  */
 function isAntiderivative(candidate: MathNode, integrand: MathNode, variable: string): boolean {
-  let derivative: MathNode;
+  let candidateDerivative: MathNode;
   try {
-    derivative = math.derivative(candidate, variable);
+    candidateDerivative = derivative(candidate, variable);
   } catch {
     return false;
   }
@@ -361,9 +356,9 @@ function isAntiderivative(candidate: MathNode, integrand: MathNode, variable: st
     root.traverse((child, path) => {
       if (
         path !== 'fn' &&
-        math.isSymbolNode(child) &&
+        isSymbolNode(child) &&
         child.name !== variable &&
-        !(child.name in math)
+        !isMathName(child.name)
       ) {
         parameters.add(child.name);
       }
@@ -375,7 +370,7 @@ function isAntiderivative(candidate: MathNode, integrand: MathNode, variable: st
   });
 
   const integrandCode = integrand.compile();
-  const derivativeCode = derivative.compile();
+  const derivativeCode = candidateDerivative.compile();
   let agreeing = 0;
   for (const point of VERIFICATION_POINTS) {
     scope[variable] = point;
@@ -446,11 +441,8 @@ function integrateNumerically(
     let y: unknown;
     try {
       y = code.evaluate({ [variable]: x });
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      throw new NonRealOrSingularError(
-        `integrand cannot be evaluated at ${variable} = ${x}: ${reason}`,
-      );
+    } catch {
+      throw new NonRealOrSingularError(`integrand cannot be evaluated at ${variable} = ${x}`);
     }
     if (typeof y !== 'number' || !Number.isFinite(y)) {
       throw new NonRealOrSingularError(
@@ -505,29 +497,34 @@ function integrateNumerically(
   return result;
 }
 
-/** Maps a quadrature failure to the API error it stands for. */
+/**
+ * Maps a quadrature failure to the API error it stands for. The messages are
+ * fixed texts: the error objects' own messages stay on the server.
+ */
 function quadratureErrorResponse(error: unknown): ApiResponse<never> {
   if (error instanceof NonRealOrSingularError) {
     return createErrorResponse(
-      `The integrand is not real and finite on the interval: ${error.message}`,
+      'The integrand is not a finite real number everywhere on the interval',
       'NON_REAL_OR_SINGULAR',
     );
   }
   if (error instanceof NotConvergedError) {
     return createErrorResponse(
-      `Numeric integration did not converge (the integral may diverge): ${error.message}`,
+      'Numeric integration did not converge (the integral may diverge)',
       'NOT_CONVERGED',
     );
   }
-  const errorMessage = error instanceof Error ? error.message : 'Integration error';
-  return createErrorResponse(`Failed to compute integral: ${errorMessage}`, 'INTEGRATION_ERROR', {
-    originalError: errorMessage,
-  });
+  return createErrorResponse('The integral could not be computed numerically', 'INTEGRATION_ERROR');
 }
 
 /**
  * Computes the arc length of a curve y = f(x) from a to b
  * Arc length = ∫[a,b] √(1 + (dy/dx)²) dx
+ *
+ * An expression that does not parse or leaves the allow-list of
+ * `parseUntrusted` yields `PARSE_ERROR`; one that cannot be differentiated
+ * yields `ARC_LENGTH_ERROR`; quadrature failures map as in
+ * `integrateMathExpression`.
  *
  * @param expression - Function f(x)
  * @param variable - Variable (typically 'x')
@@ -543,14 +540,20 @@ export async function computeArcLength(
 ): Promise<ApiResponse<number>> {
   const startTime = performance.now();
 
+  const parsed = parseUntrusted(expression, variable);
+  if (!parsed.ok) {
+    return createErrorResponse(parsed.message, 'PARSE_ERROR');
+  }
+
   let integrand: MathNode;
   try {
-    const parsed = math.parse(expression);
-    const derivative = math.derivative(parsed, variable);
-    integrand = build(`sqrt(1 + ${wrap(derivative)} ^ 2)`);
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    return createErrorResponse(`Failed to compute arc length: ${errorMessage}`, 'ARC_LENGTH_ERROR');
+    const slope = derivative(parsed.node, variable);
+    integrand = build(`sqrt(1 + ${wrap(slope)} ^ 2)`);
+  } catch {
+    return createErrorResponse(
+      'The arc length needs a derivative that mathjs cannot compute for this expression',
+      'ARC_LENGTH_ERROR',
+    );
   }
 
   try {

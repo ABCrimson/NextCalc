@@ -1,7 +1,22 @@
 import { Atom } from 'lucide-react';
+import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import { localeFromParams } from '@/app/[locale]/locale-params';
 import { AlgorithmPage } from '@/components/algorithms/AlgorithmPage';
 import { QuantumSimulator } from '@/components/algorithms/QuantumSimulator';
+
+const TAG_IDS = [0, 1, 2, 3, 4] as const;
+const APPLICATION_IDS = [0, 1, 2, 3, 4, 5] as const;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await localeFromParams(params);
+  const t = await getTranslations({ locale, namespace: 'algorithms' });
+  return { title: t('quantumTitle'), description: t('quantumDescription') };
+}
 
 /**
  * Quantum Computing Page
@@ -21,21 +36,14 @@ export default async function QuantumPage() {
       timeComplexity="O(2ⁿ)"
       spaceComplexity="O(2ⁿ)"
       yearIntroduced={1980}
-      tags={['quantum', 'qubits', 'superposition', 'entanglement', 'gates']}
+      tags={TAG_IDS.map((i) => t(`quantumTags.${i}`))}
       breadcrumbs={[
         { label: t('title'), href: '/algorithms' },
         { label: t('quantumBreadcrumbCategory'), href: '/algorithms?category=quantum' },
         { label: t('quantumBreadcrumbCurrent') },
       ]}
       description={t('quantumDescription')}
-      applications={[
-        'Quantum Cryptography (QKD)',
-        "Quantum Search (Grover's Algorithm)",
-        "Integer Factorization (Shor's Algorithm)",
-        'Quantum Simulation',
-        'Quantum Machine Learning',
-        'Optimization Problems (QAOA)',
-      ]}
+      applications={APPLICATION_IDS.map((i) => t(`quantumApplications.${i}`))}
       references={[
         {
           title: 'Quantum Computation and Quantum Information',

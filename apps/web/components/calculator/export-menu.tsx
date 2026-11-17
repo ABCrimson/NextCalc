@@ -17,6 +17,7 @@
  */
 
 import { ChevronDown, Download, FileCode, FileText, Image, Loader2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { useCallback, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -27,7 +28,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ExportError, type ExportFormat, exportAndDownload } from '@/lib/export-client';
+import { type ExportFormat, exportAndDownload } from '@/lib/export-client';
 import { cn } from '@/lib/utils';
 
 // ---------------------------------------------------------------------------
@@ -46,9 +47,10 @@ export interface ExportMenuProps {
 // ---------------------------------------------------------------------------
 
 export function ExportMenu({ latex, className }: ExportMenuProps) {
+  const t = useTranslations('calc');
   const [isExporting, setIsExporting] = useState(false);
   const [activeFormat, setActiveFormat] = useState<ExportFormat | null>(null);
-  const [lastError, setLastError] = useState<string | null>(null);
+  const [hasError, setHasError] = useState(false);
 
   const isDisabled = latex.trim() === '' || isExporting;
 
@@ -58,17 +60,13 @@ export function ExportMenu({ latex, className }: ExportMenuProps) {
 
       setIsExporting(true);
       setActiveFormat(format);
-      setLastError(null);
+      setHasError(false);
 
       try {
         await exportAndDownload(format, latex);
-      } catch (err) {
-        if (err instanceof ExportError) {
-          setLastError(err.message);
-        } else {
-          setLastError('Export failed. Please try again.');
-        }
-        console.error('[ExportMenu] export error:', err);
+      } catch {
+        // Every failure maps to one translated, announced message; the error object carries no UI text.
+        setHasError(true);
       } finally {
         setIsExporting(false);
         setActiveFormat(null);
@@ -85,7 +83,7 @@ export function ExportMenu({ latex, className }: ExportMenuProps) {
             variant="ghost"
             size="sm"
             disabled={isDisabled}
-            aria-label="Export expression"
+            aria-label={t('exportLabel')}
             aria-haspopup="menu"
             className={cn(
               'gap-1.5 text-muted-foreground hover:text-foreground transition-colors',
@@ -97,7 +95,7 @@ export function ExportMenu({ latex, className }: ExportMenuProps) {
             ) : (
               <Download className="size-4" aria-hidden="true" />
             )}
-            <span>Export</span>
+            <span>{t('export')}</span>
             <ChevronDown className="size-3 opacity-60" aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
@@ -108,7 +106,7 @@ export function ExportMenu({ latex, className }: ExportMenuProps) {
           className="min-w-[180px] bg-popover/95 backdrop-blur-md border-border/70"
         >
           <DropdownMenuLabel className="text-xs text-muted-foreground font-normal">
-            Export LaTeX as
+            {t('exportHeading')}
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
 
@@ -125,7 +123,7 @@ export function ExportMenu({ latex, className }: ExportMenuProps) {
             ) : (
               <FileText className="size-4 text-red-400" aria-hidden="true" />
             )}
-            <span>PDF document</span>
+            <span>{t('exportPdf')}</span>
           </DropdownMenuItem>
 
           {/* PNG */}
@@ -141,7 +139,7 @@ export function ExportMenu({ latex, className }: ExportMenuProps) {
             ) : (
               <Image className="size-4 text-cyan-400" aria-hidden="true" />
             )}
-            <span>PNG image</span>
+            <span>{t('exportPng')}</span>
           </DropdownMenuItem>
 
           {/* SVG */}
@@ -157,19 +155,19 @@ export function ExportMenu({ latex, className }: ExportMenuProps) {
             ) : (
               <FileCode className="size-4 text-purple-400" aria-hidden="true" />
             )}
-            <span>SVG vector</span>
+            <span>{t('exportSvg')}</span>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
 
       {/* Inline error — announced to screen readers via role="alert" */}
-      {lastError !== null && (
+      {hasError && (
         <p
           role="alert"
           aria-live="assertive"
           className="text-xs text-destructive max-w-[220px] text-right"
         >
-          {lastError}
+          {t('exportError')}
         </p>
       )}
     </div>

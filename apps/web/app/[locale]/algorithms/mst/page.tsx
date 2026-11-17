@@ -1,7 +1,22 @@
 import { GitMerge } from 'lucide-react';
+import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import { localeFromParams } from '@/app/[locale]/locale-params';
 import { AlgorithmPage } from '@/components/algorithms/AlgorithmPage';
 import { MSTVisualizer } from '@/components/algorithms/MSTVisualizer';
+
+const TAG_IDS = [0, 1, 2, 3] as const;
+const APPLICATION_IDS = [0, 1, 2, 3, 4, 5] as const;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await localeFromParams(params);
+  const t = await getTranslations({ locale, namespace: 'algorithms.mst' });
+  return { title: t('title'), description: t('description') };
+}
 
 /**
  * Minimum Spanning Tree Page (Kruskal's Algorithm)
@@ -27,21 +42,14 @@ export default async function MSTPage() {
       timeComplexity="O(E log E)"
       spaceComplexity="O(V)"
       yearIntroduced={1956}
-      tags={['graph theory', 'greedy', 'union-find', 'spanning tree']}
+      tags={TAG_IDS.map((i) => t(`tags.${i}`))}
       breadcrumbs={[
         { label: ta('title'), href: '/algorithms' },
         { label: t('breadcrumbCategory'), href: '/algorithms?category=graph-theory' },
         { label: t('breadcrumbCurrent') },
       ]}
       description={t('description')}
-      applications={[
-        'Network Design (minimize cable costs)',
-        'Approximation Algorithms for NP-hard problems',
-        'Cluster Analysis',
-        'Image Segmentation',
-        'Taxonomy Construction',
-        'Electric Grid Design',
-      ]}
+      applications={APPLICATION_IDS.map((i) => t(`applications.${i}`))}
       references={[
         {
           title: 'On the Shortest Spanning Subtree of a Graph',

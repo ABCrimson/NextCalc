@@ -795,10 +795,13 @@ function isPositiveDefinite(matrix: number[][], eps: number): boolean {
 }
 
 /**
- * Create a symmetric game (same payoff matrix for both players)
+ * Create a symmetric game: both players face the same payoffs for the same
+ * action pair, so the column player's matrix (indexed `[row][column]`) is the
+ * transpose of the row player's.
  */
 export function createSymmetricGame(payoffMatrix: PayoffMatrix): NormalFormGame {
-  return new NormalFormGame(payoffMatrix, payoffMatrix);
+  const transpose = (payoffMatrix[0] ?? []).map((_, j) => payoffMatrix.map((row) => row[j] ?? 0));
+  return new NormalFormGame(payoffMatrix, transpose);
 }
 
 /**

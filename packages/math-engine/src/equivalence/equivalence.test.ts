@@ -318,10 +318,12 @@ describe('checkGradedAnswer — expression kind', () => {
 
 describe('checkGradedAnswer — unknown kind', () => {
   it('throws instead of silently grading an unhandled kind wrong', () => {
-    const unknown = { kind: 'inequality', value: 1 } as unknown as Parameters<
+    const unknown = { kind: 'matrix', value: 1 } as unknown as Parameters<
       typeof checkGradedAnswer
     >[1];
-    expect(() => checkGradedAnswer('x > 1', unknown)).toThrow(TypeError);
+    expect(() => checkGradedAnswer('x > 1', unknown)).toThrow(
+      new TypeError('checkGradedAnswer: unhandled graded answer kind "matrix"'),
+    );
   });
 });
 

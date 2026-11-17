@@ -20,10 +20,13 @@ import { evaluate } from '../parser/evaluator';
 import { parse } from '../parser/parser';
 import { createSeededRandom } from '../problems/templates/seeded-rng';
 import {
+  adaptiveSimpson,
   IntegrationError,
   type IntegrationResult,
   integrateNumerical,
   type NumericalIntegrationConfig,
+  type Quadrature,
+  type QuadratureStats,
 } from './integrate-numerical';
 
 // Re-export integrateNumerical for single-variable adaptive integration
@@ -90,101 +93,6 @@ function evaluatePoint(expr: ExpressionNode, vars: Record<string, number>): numb
   }
 
   return value;
-}
-
-// ============ Adaptive Simpson over closures ============
-
-/**
- * Diagnostics shared by every adaptive rule of one multi-dimensional integration
- */
-interface QuadratureStats {
-  evaluations: number;
-  subdivisions: number;
-  converged: boolean;
-}
-
-interface Quadrature {
-  value: number;
-  /** Sum of the local error estimates of the accepted intervals */
-  error: number;
-}
-
-/**
- * Adaptive Simpson's rule for a closure on [a, b].
- *
- * The interval is first cut into `panels` equal panels, each refined independently with
- * a tolerance proportional to its width. Each accepted interval contributes the signed
- * Richardson-corrected value S2 + (S2 - S1)/15 and the error estimate |S2 - S1|/15.
- * An interval accepted at `maxDepth` without meeting its tolerance clears
- * `stats.converged`.
- */
-function adaptiveSimpson(
-  f: (x: number) => number,
-  a: number,
-  b: number,
-  tolerance: number,
-  panels: number,
-  maxDepth: number,
-  stats: QuadratureStats,
-): Quadrature {
-  if (a === b) return { value: 0, error: 0 };
-  if (b < a) {
-    const reversed = adaptiveSimpson(f, b, a, tolerance, panels, maxDepth, stats);
-    return { value: -reversed.value, error: reversed.error };
-  }
-
-  const evalAt = (x: number): number => {
-    stats.evaluations++;
-    return f(x);
-  };
-
-  const quad = { value: 0, error: 0 };
-
-  const refine = (
-    lo: number,
-    hi: number,
-    tol: number,
-    whole: number,
-    flo: number,
-    fmid: number,
-    fhi: number,
-    depth: number,
-  ): number => {
-    const mid = (lo + hi) / 2;
-    const fd = evalAt((lo + mid) / 2);
-    const fe = evalAt((mid + hi) / 2);
-    const h = hi - lo;
-    const left = (h / 12) * (flo + 4 * fd + fmid);
-    const right = (h / 12) * (fmid + 4 * fe + fhi);
-    const delta = left + right - whole;
-    const localError = Math.abs(delta) / 15;
-
-    if (localError <= tol || depth >= maxDepth) {
-      if (localError > tol) stats.converged = false;
-      quad.error += localError;
-      return left + right + delta / 15;
-    }
-
-    stats.subdivisions++;
-    return (
-      refine(lo, mid, tol / 2, left, flo, fd, fmid, depth + 1) +
-      refine(mid, hi, tol / 2, right, fmid, fe, fhi, depth + 1)
-    );
-  };
-
-  const width = (b - a) / panels;
-  let flo = evalAt(a);
-  for (let p = 0; p < panels; p++) {
-    const lo = a + p * width;
-    const hi = p === panels - 1 ? b : a + (p + 1) * width;
-    const fmid = evalAt((lo + hi) / 2);
-    const fhi = evalAt(hi);
-    const whole = ((hi - lo) / 6) * (flo + 4 * fmid + fhi);
-    quad.value += refine(lo, hi, tolerance / panels, whole, flo, fmid, fhi, 0);
-    flo = fhi;
-  }
-
-  return quad;
 }
 
 // ============ Iterated integration ============

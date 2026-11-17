@@ -3,11 +3,24 @@
  * valid ARIA grid (grid -> row -> gridcell) reachable by keyboard.
  */
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { axe } from 'jest-axe';
+import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import en from '@/messages/en.json';
+import { renderWithIntl } from '@/test/renderWithIntl';
 import { TransformerVisualizer } from './TransformerVisualizer';
-import type { AttentionHead } from './types';
+import { transformerMessages } from './TransformerVisualizer.messages';
+import { ANIMATION_DURATIONS, type AttentionHead } from './types';
+
+// The component reads `algorithms.transformer`; the real provider renders the English strings.
+vi.unmock('next-intl');
+
+const messages = {
+  ...en,
+  algorithms: { ...en.algorithms, transformer: transformerMessages },
+};
+const render = (ui: ReactElement) => renderWithIntl(ui, { messages });
 
 const rm = vi.hoisted(() => ({ v: false }));
 vi.mock('motion/react', async (importOriginal) => ({
@@ -95,5 +108,122 @@ describe('TransformerVisualizer', () => {
     const cells = screen.getAllByRole('gridcell');
     for (const i of [0, 5, 10]) fireEvent.mouseEnter(cells[i] as HTMLElement);
     expect(io).toHaveBeenCalledTimes(1);
+  });
+
+  it('Pause stops head cycling: the selected head stays put', () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <TransformerVisualizer
+          animationSpeed="normal"
+          initialConfig={{ numHeads: 4, sequenceLength: 4, tokens: ['a', 'b', 'c', 'd'] }}
+        />,
+      );
+      const head = (n: number) =>
+        screen.getByRole('button', { name: `Select attention head ${n}` });
+      fireEvent.click(screen.getByRole('button', { name: 'Play animation' }));
+      act(() => {
+        vi.advanceTimersByTime(ANIMATION_DURATIONS.normal);
+      });
+      expect(head(2).getAttribute('aria-pressed')).toBe('true');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Pause animation' }));
+      act(() => {
+        vi.advanceTimersByTime(ANIMATION_DURATIONS.normal * 10);
+      });
+      expect(head(2).getAttribute('aria-pressed')).toBe('true');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('renders the sentence description with an ICU plural for the token count', () => {
+    render(
+      <TransformerVisualizer
+        initialConfig={{ numHeads: 2, sequenceLength: 4, tokens: ['a', 'b', 'c', 'd'] }}
+      />,
+    );
+    expect(screen.getByText(/The first 4 tokens will be used./)).toBeTruthy();
+  });
+
+  it('cycles from the head where Play started and stops back at it', () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <TransformerVisualizer
+          initialConfig={{ numHeads: 3, sequenceLength: 4, tokens: ['a', 'b', 'c', 'd'] }}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Select attention head 3' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Play animation' }));
+      for (let tick = 0; tick < 3; tick++) {
+        act(() => {
+          vi.advanceTimersByTime(ANIMATION_DURATIONS.normal);
+        });
+      }
+      expect(screen.getByRole('button', { name: 'Play animation' })).toBeTruthy();
+      expect(
+        screen
+          .getByRole('button', { name: 'Select attention head 3' })
+          .getAttribute('aria-pressed'),
+      ).toBe('true');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('cycles through every head once and stops after wrapping to head 1', () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <TransformerVisualizer
+          initialConfig={{ numHeads: 3, sequenceLength: 4, tokens: ['a', 'b', 'c', 'd'] }}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Play animation' }));
+      // One act per tick: each tick reads the head committed by the previous render.
+      for (let tick = 0; tick < 3; tick++) {
+        act(() => {
+          vi.advanceTimersByTime(ANIMATION_DURATIONS.normal);
+        });
+      }
+      expect(screen.getByRole('button', { name: 'Play animation' })).toBeTruthy();
+      expect(
+        screen
+          .getByRole('button', { name: 'Select attention head 1' })
+          .getAttribute('aria-pressed'),
+      ).toBe('true');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clamps the selected head when the head count shrinks so a cycle still ends', () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <TransformerVisualizer
+          initialConfig={{ numHeads: 8, sequenceLength: 4, tokens: ['a', 'b', 'c', 'd'] }}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Select attention head 8' }));
+      fireEvent.keyDown(screen.getByRole('slider', { name: 'Number of attention heads' }), {
+        key: 'Home',
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Play animation' }));
+      for (let tick = 0; tick < 3; tick++) {
+        act(() => {
+          vi.advanceTimersByTime(ANIMATION_DURATIONS.normal);
+        });
+      }
+      expect(screen.getByRole('button', { name: 'Play animation' })).toBeTruthy();
+      expect(
+        screen
+          .getByRole('button', { name: 'Select attention head 1' })
+          .getAttribute('aria-pressed'),
+      ).toBe('true');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

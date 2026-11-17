@@ -6,12 +6,15 @@
  */
 
 import { evaluate } from 'mathjs';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { rateLimit } = vi.hoisted(() => ({ rateLimit: vi.fn() }));
 
 vi.mock('../../lib/cache', () => ({
   redisHealthCheck: vi
     .fn()
     .mockResolvedValue({ status: 'unhealthy', error: 'ECONNREFUSED 10.0.0.7:6379' }),
+  rateLimit,
 }));
 
 import type { GraphQLContext } from '../../lib/context';
@@ -28,6 +31,18 @@ function context(userValue: GraphQLContext['user'], queryRaw?: () => Promise<unk
     req: { headers: {} },
   } as unknown as GraphQLContext;
 }
+
+const allowAll = () =>
+  rateLimit.mockResolvedValue({
+    allowed: true,
+    remaining: 1,
+    resetAt: new Date(Date.now() + 60_000),
+  });
+
+beforeEach(() => {
+  rateLimit.mockReset();
+  allowAll();
+});
 
 const calculate = (expression: string) =>
   calculationResolvers.Query.calculate(null, { input: { expression } }, context(null));
@@ -162,5 +177,159 @@ describe('Query.health error disclosure', () => {
     } finally {
       if (saved !== undefined) process.env['npm_package_version'] = saved;
     }
+  });
+});
+
+describe('Query.calculate rate bucket', () => {
+  it('throttles the 21st anonymous call in a window with RATE_LIMIT_EXCEEDED', async () => {
+    const counts = new Map<string, number>();
+    rateLimit.mockImplementation(async (id: string, limit: number) => {
+      const count = (counts.get(id) ?? 0) + 1;
+      counts.set(id, count);
+      return { allowed: count <= limit, remaining: 0, resetAt: new Date(Date.now() + 30_000) };
+    });
+    const ctx = {
+      ...context(null),
+      req: { ip: '203.0.113.9', headers: {} },
+    } as unknown as GraphQLContext;
+    const run = () =>
+      calculationResolvers.Query.calculate(null, { input: { expression: '1+1' } }, ctx);
+
+    for (let i = 0; i < 20; i++) await run();
+    await expect(run()).rejects.toMatchObject({ extensions: { code: 'RATE_LIMIT_EXCEEDED' } });
+    expect(rateLimit).toHaveBeenCalledWith('calc:anon:203.0.113.9', 20, 60);
+  });
+
+  it('uses a per-user bucket with the authenticated limit', async () => {
+    await calculationResolvers.Query.calculate(
+      null,
+      { input: { expression: '1+1' } },
+      context(user('USER')),
+    );
+    expect(rateLimit).toHaveBeenCalledWith('calc:user:user1', 120, 60);
+  });
+
+  it('fails open when the limiter throws', async () => {
+    rateLimit.mockRejectedValue(new Error('redis down'));
+    expect((await calculate('1+1')).result).toBe('2');
+  });
+});
+
+describe('Mutation.saveCalculation validation', () => {
+  const create = vi.fn();
+  const saveContext = () =>
+    ({
+      ...context(user('USER')),
+      prisma: { calculationHistory: { create } },
+    }) as unknown as GraphQLContext;
+
+  beforeEach(() => {
+    create.mockReset();
+    create.mockResolvedValue({
+      id: 'c1',
+      userId: 'user1',
+      expression: '1+1',
+      result: '2',
+      mode: 'approximate',
+      latex: null,
+      createdAt: new Date(),
+    });
+  });
+
+  it('rejects a mode outside the enum before touching the database', async () => {
+    await expect(
+      calculationResolvers.Mutation.saveCalculation(
+        null,
+        { input: { expression: '1+1', mode: 'bogus' } },
+        saveContext(),
+      ),
+    ).rejects.toMatchObject({ extensions: { code: 'BAD_USER_INPUT' } });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('rejects latex over 10000 characters', async () => {
+    await expect(
+      calculationResolvers.Mutation.saveCalculation(
+        null,
+        { input: { expression: '1+1', latex: 'x'.repeat(10001) } },
+        saveContext(),
+      ),
+    ).rejects.toMatchObject({ extensions: { code: 'BAD_USER_INPUT' } });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('stores the default mode and the validated values', async () => {
+    await calculationResolvers.Mutation.saveCalculation(
+      null,
+      { input: { expression: '1+1', latex: '1+1' } },
+      saveContext(),
+    );
+    expect(create.mock.calls[0]?.[0].data).toMatchObject({
+      userId: 'user1',
+      expression: '1+1',
+      result: '2',
+      mode: 'approximate',
+      latex: '1+1',
+    });
+  });
+
+  it('accepts null mode and latex as omitted', async () => {
+    await calculationResolvers.Mutation.saveCalculation(
+      null,
+      { input: { expression: '1+1', mode: null, latex: null } },
+      saveContext(),
+    );
+    const data = create.mock.calls[0]?.[0].data;
+    expect(data).toMatchObject({ mode: 'approximate', result: '2' });
+    expect(data).not.toHaveProperty('latex');
+  });
+
+  it('does not spend the calculate bucket', async () => {
+    await calculationResolvers.Mutation.saveCalculation(
+      null,
+      { input: { expression: '1+1' } },
+      saveContext(),
+    );
+    expect(rateLimit).not.toHaveBeenCalled();
+  });
+});
+
+describe('calculationHistory paging', () => {
+  const findMany = vi.fn();
+  const historyContext = () =>
+    ({
+      ...context(user('USER')),
+      prisma: { calculationHistory: { findMany } },
+    }) as unknown as GraphQLContext;
+
+  beforeEach(() => {
+    findMany.mockReset();
+    findMany.mockResolvedValue([]);
+  });
+
+  it('orders by createdAt then id so equal timestamps page stably', async () => {
+    await calculationResolvers.Query.calculationHistory(null, {}, historyContext());
+    expect(findMany.mock.calls[0]?.[0].orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
+  });
+
+  it('clamps a negative offset to 0 and a non-positive limit to 1', async () => {
+    await calculationResolvers.Query.calculationHistory(
+      null,
+      { limit: -5, offset: -10 },
+      historyContext(),
+    );
+    expect(findMany.mock.calls[0]?.[0]).toMatchObject({ skip: 0, take: 1 });
+  });
+});
+
+describe('calculationHistoryConnection ordering', () => {
+  it('orders by createdAt then id', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const ctx = {
+      ...context(user('USER')),
+      prisma: { calculationHistory: { findMany, count: vi.fn().mockResolvedValue(0) } },
+    } as unknown as GraphQLContext;
+    await calculationResolvers.Query.calculationHistoryConnection(null, {}, ctx);
+    expect(findMany.mock.calls[0]?.[0].orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
   });
 });

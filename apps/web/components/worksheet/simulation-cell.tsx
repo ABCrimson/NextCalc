@@ -35,7 +35,13 @@ import { LorenzAttractor } from '@nextcalc/math-engine/chaos';
 import { detectBestBackend, type RenderBackend } from '@nextcalc/plot-engine';
 import { AlertCircle, Info, Loader2, Pause, Play, RotateCcw, X, Zap } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { useTranslations } from 'next-intl';
+import {
+  type MessageKeys,
+  type Messages,
+  type NestedKeyOf,
+  useMessages,
+  useTranslations,
+} from 'next-intl';
 import { useDeferredValue, useEffect, useState } from 'react';
 import type { PdeEquationType } from '@/components/plots/webgpu-heatmap';
 import { Button } from '@/components/ui/button';
@@ -172,6 +178,27 @@ function formatParamValue(v: number): string {
 // Component
 // ---------------------------------------------------------------------------
 
+/** A message key under the `worksheet.simulation` namespace. */
+type SimulationMessageKey = MessageKeys<
+  Messages['worksheet']['simulation'],
+  NestedKeyOf<Messages['worksheet']['simulation']>
+>;
+
+/**
+ * Whether `key` (built at runtime from a preset name) names a message under
+ * `worksheet.simulation` in the loaded catalogue; narrows the key for the typed translator.
+ */
+function isSimulationMessageKey(messages: unknown, key: string): key is SimulationMessageKey {
+  let node = messages;
+  for (const segment of ['worksheet', 'simulation', ...key.split('.')]) {
+    if (typeof node !== 'object' || node === null || !Object.hasOwn(node, segment)) {
+      return false;
+    }
+    node = Reflect.get(node, segment);
+  }
+  return typeof node === 'string';
+}
+
 export interface SimulationCellContentProps {
   cell: SimulationCell;
   cellIndex: number;
@@ -179,6 +206,7 @@ export interface SimulationCellContentProps {
 
 export function SimulationCellContent({ cell, cellIndex }: SimulationCellContentProps) {
   const t = useTranslations('worksheet.simulation');
+  const messages = useMessages();
   const { updateSimulation } = useWorksheetActions();
 
   // Runtime state — intentionally component-local, NEVER serialized.
@@ -302,11 +330,14 @@ export function SimulationCellContent({ cell, cellIndex }: SimulationCellContent
               <SelectValue placeholder={t('preset')} />
             </SelectTrigger>
             <SelectContent>
-              {presets.map((preset) => (
-                <SelectItem key={preset} value={preset} className="text-xs">
-                  {t(`presets.${preset}`)}
-                </SelectItem>
-              ))}
+              {presets.map((preset) => {
+                const presetKey = `presets.${preset}`;
+                return (
+                  <SelectItem key={preset} value={preset} className="text-xs">
+                    {isSimulationMessageKey(messages, presetKey) ? t(presetKey) : preset}
+                  </SelectItem>
+                );
+              })}
             </SelectContent>
           </Select>
         )}
@@ -357,7 +388,7 @@ export function SimulationCellContent({ cell, cellIndex }: SimulationCellContent
                 className={cn(
                   'flex-shrink-0 min-w-6 h-6 px-1 flex items-center justify-center',
                   'rounded bg-linear-to-br/oklab from-cyan-500/20 to-blue-500/20',
-                  'border border-cyan-500/30 text-xs font-bold font-mono text-cyan-300',
+                  'border border-cyan-500/30 text-xs font-bold font-mono text-cyan-800 dark:text-cyan-300',
                 )}
                 aria-hidden="true"
               >
@@ -389,7 +420,7 @@ export function SimulationCellContent({ cell, cellIndex }: SimulationCellContent
       {/* WebGL2 fallback info banner (dismissible) */}
       {backend === 'webgl2' && !bannerDismissed && !noGpuForLorenz && (
         <div
-          className="flex items-start gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs text-blue-200"
+          className="flex items-start gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs text-blue-900 dark:text-blue-200"
           role="status"
         >
           <Info className="size-3.5 shrink-0 mt-0.5" aria-hidden="true" />

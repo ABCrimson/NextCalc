@@ -7,7 +7,7 @@ const { prismaMock, authMock } = vi.hoisted(() => ({
   authMock: vi.fn(),
 }));
 
-vi.mock('@/lib/prisma', () => ({ prisma: prismaMock }));
+vi.mock('@nextcalc/database', () => ({ prisma: prismaMock }));
 vi.mock('@/auth', () => ({ auth: authMock }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
@@ -192,5 +192,52 @@ describe('loadWorksheet', () => {
     const result = await loadWorksheet({ success: false }, form({ worksheetId: 'ws-1' }));
 
     expect(result).toMatchObject({ success: false, code: 'INVALID' });
+  });
+
+  describe('a private worksheet', () => {
+    function privateWorksheet(sharedWith: string) {
+      return {
+        ...storedWorksheet([mathCell]),
+        visibility: 'PRIVATE',
+        shares: [{ sharedWith, permission: 'VIEW' }],
+      };
+    }
+    const load = () => loadWorksheet({ success: false }, form({ worksheetId: 'ws-1' }));
+
+    it('opens for a viewer whose email matches an email share, ignoring case', async () => {
+      prismaMock.worksheet.findUnique.mockResolvedValue(privateWorksheet('Ana@Example.com'));
+      authMock.mockResolvedValue({ user: { id: 'user-ana', email: 'ana@example.com' } });
+
+      expect(await load()).toMatchObject({ success: true, data: { isOwner: false } });
+    });
+
+    it('opens for a viewer named by user id', async () => {
+      prismaMock.worksheet.findUnique.mockResolvedValue(privateWorksheet('user-ana'));
+      authMock.mockResolvedValue({ user: { id: 'user-ana', email: 'ana@example.com' } });
+
+      expect(await load()).toMatchObject({ success: true });
+    });
+
+    it('stays hidden from a viewer the share does not name', async () => {
+      prismaMock.worksheet.findUnique.mockResolvedValue(privateWorksheet('Ana@Example.com'));
+      authMock.mockResolvedValue({ user: { id: 'user-bo', email: 'bo@example.com' } });
+
+      expect(await load()).toEqual({ success: false, error: 'Worksheet not found' });
+    });
+
+    it('does not treat a user id share as an email match', async () => {
+      // An id never contains '@', so it is compared verbatim, never lowercased.
+      prismaMock.worksheet.findUnique.mockResolvedValue(privateWorksheet('USER-ANA'));
+      authMock.mockResolvedValue({ user: { id: 'user-ana', email: 'ana@example.com' } });
+
+      expect(await load()).toEqual({ success: false, error: 'Worksheet not found' });
+    });
+
+    it('stays hidden from a signed-out viewer', async () => {
+      prismaMock.worksheet.findUnique.mockResolvedValue(privateWorksheet('Ana@Example.com'));
+      authMock.mockResolvedValue(null);
+
+      expect(await load()).toEqual({ success: false, error: 'Worksheet not found' });
+    });
   });
 });

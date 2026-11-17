@@ -12,6 +12,8 @@
  * Space Complexity: O(n² + n×d)
  */
 
+import { applyCausalMask, applyDropout, matmul, softmax2D, transpose } from './tensor-ops';
+
 /**
  * Matrix type (2D array)
  */
@@ -74,9 +76,6 @@ export function scaledDotProductAttention(
 ): AttentionOutput {
   const { scaled = true, dropout = 0, training = false } = config;
 
-  const n = queries.length; // Target sequence length
-  const m = keys.length; // Source sequence length
-
   // Validate dimensions
   if (keys.length !== values.length) {
     throw new Error('Keys and values must have same sequence length');
@@ -84,14 +83,7 @@ export function scaledDotProductAttention(
   const dK = keyDimension(queries, keys, config.embedDim);
 
   // Step 1: Compute attention scores (Q × Kᵀ), scaled by √d_k to prevent softmax saturation
-  const scores: number[][] = [];
-  for (let i = 0; i < n; i++) {
-    scores[i] = [];
-    for (let j = 0; j < m; j++) {
-      const score = dot(queries[i]!, keys[j]!);
-      scores[i]![j] = scaled ? score / Math.sqrt(dK) : score;
-    }
-  }
+  const scores = attentionScores(queries, keys, dK, scaled);
 
   // Step 2: Apply softmax to get attention weights
   const weights = softmax2D(scores);
@@ -151,63 +143,33 @@ export function additiveAttention(
   w2: Matrix,
   v: Vector,
 ): AttentionOutput {
-  const n = queries.length;
-  const m = keys.length;
-
-  // Compute attention scores
-  const scores: number[][] = [];
-
-  for (let i = 0; i < n; i++) {
-    scores[i] = [];
-    const q = queries[i]!;
-
-    for (let j = 0; j < m; j++) {
-      const k = keys[j]!;
-
-      // W₁×q + W₂×k
-      const combined = new Array(w1.length).fill(0);
-      for (let d = 0; d < w1.length; d++) {
-        let sum = 0;
-        for (let e = 0; e < q.length; e++) {
-          sum += (w1[d]?.[e] ?? 0) * (q[e] ?? 0);
-        }
-        for (let e = 0; e < k.length; e++) {
-          sum += (w2[d]?.[e] ?? 0) * (k[e] ?? 0);
-        }
-        combined[d] = Math.tanh(sum);
-      }
-
-      // v^T × tanh(...)
-      let score = 0;
-      for (let d = 0; d < v.length; d++) {
-        score += (v[d] ?? 0) * combined[d]!;
-      }
-
-      scores[i]![j] = score;
-    }
+  if (keys.length !== values.length) {
+    throw new Error('Keys and values must have same sequence length');
+  }
+  if (w2.length !== w1.length || v.length !== w1.length) {
+    throw new Error(
+      `Attention dimension mismatch: W₁ (${w1.length} rows), W₂ (${w2.length} rows) and v (${v.length}) must agree`,
+    );
   }
 
-  // Apply softmax
+  // Project every query and key once: row i holds W₁×qᵢ, row j holds W₂×kⱼ
+  const projectedQueries = matmul(queries, transpose(w1));
+  const projectedKeys = matmul(keys, transpose(w2));
+
+  // score(i, j) = vᵀ × tanh(W₁×qᵢ + W₂×kⱼ); both projections have width v.length
+  const scores = projectedQueries.map((pq) =>
+    projectedKeys.map((pk) => {
+      let score = 0;
+      for (const [d, vd] of v.entries()) {
+        score += vd * Math.tanh(pq[d]! + pk[d]!);
+      }
+      return score;
+    }),
+  );
+
   const weights = softmax2D(scores);
 
-  // Compute weighted values
-  const output: number[][] = [];
-  const valueDim = values[0]?.length ?? 0;
-
-  for (let i = 0; i < n; i++) {
-    output[i] = new Array(valueDim).fill(0);
-    for (let j = 0; j < m; j++) {
-      const weight = weights[i]?.[j] ?? 0;
-      for (let k = 0; k < valueDim; k++) {
-        const currentVal = output[i]?.[k];
-        if (currentVal !== undefined) {
-          output[i]![k] = currentVal + weight * (values[j]?.[k] ?? 0);
-        }
-      }
-    }
-  }
-
-  return { output, weights };
+  return { output: weightedSum(weights, values), weights };
 }
 
 /**
@@ -229,33 +191,15 @@ export function causalAttention(
 ): AttentionOutput {
   const { scaled = true, dropout = 0, training = false } = config;
 
-  const n = queries.length;
-  const m = keys.length;
-
   if (keys.length !== values.length) {
     throw new Error('Keys and values must have same sequence length');
   }
   const dK = keyDimension(queries, keys, config.embedDim);
 
-  // Compute scores with causal mask
-  const scores: number[][] = [];
-  const maskValue = -1e9; // Large negative value for softmax
+  // Scores with every future position (j > i) masked to −∞
+  const scores = applyCausalMask(attentionScores(queries, keys, dK, scaled));
 
-  for (let i = 0; i < n; i++) {
-    scores[i] = [];
-    for (let j = 0; j < m; j++) {
-      // Mask future positions (j > i)
-      if (j > i) {
-        scores[i]![j] = maskValue;
-        continue;
-      }
-
-      const score = dot(queries[i]!, keys[j]!);
-      scores[i]![j] = scaled ? score / Math.sqrt(dK) : score;
-    }
-  }
-
-  // Apply softmax (masked positions will have ~0 weight)
+  // Apply softmax (masked positions get weight exactly 0)
   const weights = softmax2D(scores);
 
   // Apply dropout (training mode only)
@@ -267,30 +211,6 @@ export function causalAttention(
 // ============================================================================
 // UTILITY FUNCTIONS
 // ============================================================================
-
-/**
- * Apply softmax to 2D array (row-wise)
- */
-function softmax2D(matrix: number[][]): number[][] {
-  return matrix.map((row) => {
-    const maxVal = Math.max(...row);
-    const exps = row.map((x) => Math.exp(x - maxVal)); // Numerical stability
-    const sum = exps.reduce((a, b) => a + b, 0);
-    return exps.map((x) => x / sum);
-  });
-}
-
-/**
- * Inverted dropout: zero each element with the given probability and scale the
- * survivors by 1 / (1 − p) so the expected value is unchanged. Callers apply it
- * only in training mode.
- */
-function applyDropout(matrix: number[][], probability: number): number[][] {
-  if (probability === 0) return matrix;
-
-  const scale = 1 / (1 - probability);
-  return matrix.map((row) => row.map((val) => (Math.random() < probability ? 0 : val * scale)));
-}
 
 /**
  * Key/query dimension d_k, read from the data. Every query and key row must have
@@ -316,14 +236,18 @@ function keyDimension(queries: Matrix, keys: Matrix, embedDim: number): number {
 }
 
 /**
- * Dot product of two vectors of equal length
+ * Attention scores Q × Kᵀ, divided by √d_k when `scaled` is set. The caller has
+ * checked that every query and key row has width d_k.
  */
-function dot(a: Vector, b: Vector): number {
-  let sum = 0;
-  for (let k = 0; k < a.length; k++) {
-    sum += a[k]! * b[k]!;
-  }
-  return sum;
+function attentionScores(queries: Matrix, keys: Matrix, dK: number, scaled: boolean): number[][] {
+  // With no keys every query gets an empty score row
+  if (keys.length === 0) return queries.map(() => []);
+
+  const scores = matmul(queries, transpose(keys));
+  if (!scaled) return scores;
+
+  const scale = Math.sqrt(dK);
+  return scores.map((row) => row.map((score) => score / scale));
 }
 
 /**
@@ -340,45 +264,7 @@ function weightedSum(weights: Matrix, values: Matrix): number[][] {
     }
   }
 
-  return weights.map((weightRow) => {
-    const out = new Array<number>(valueDim).fill(0);
-    for (let j = 0; j < weightRow.length; j++) {
-      const weight = weightRow[j]!;
-      const value = values[j]!;
-      for (let k = 0; k < valueDim; k++) {
-        out[k] = out[k]! + weight * value[k]!;
-      }
-    }
-    return out;
-  });
-}
-
-/**
- * Matrix multiplication
- */
-function matmul(a: Matrix, b: Matrix): Matrix {
-  const m = a.length;
-  const n = b[0]?.length ?? 0;
-  const p = b.length;
-
-  if (a[0]?.length !== p) {
-    throw new Error(`Matrix dimensions don't match: ${a[0]?.length} !== ${p}`);
-  }
-
-  const result: number[][] = [];
-
-  for (let i = 0; i < m; i++) {
-    result[i] = [];
-    for (let j = 0; j < n; j++) {
-      let sum = 0;
-      for (let k = 0; k < p; k++) {
-        sum += (a[i]?.[k] ?? 0) * (b[k]?.[j] ?? 0);
-      }
-      result[i]![j] = sum;
-    }
-  }
-
-  return result;
+  return matmul(weights, values);
 }
 
 /**
@@ -411,14 +297,13 @@ export function visualizeAttention(weights: Matrix): string {
 }
 
 /**
- * Create random weight matrix for initialization
+ * Random weight matrix with entries drawn uniformly from [−scale, scale)
  */
 export function randomWeights(rows: number, cols: number, scale = 0.1): Matrix {
   const weights: number[][] = [];
   for (let i = 0; i < rows; i++) {
     weights[i] = [];
     for (let j = 0; j < cols; j++) {
-      // Xavier/Glorot initialization
       weights[i]![j] = (Math.random() * 2 - 1) * scale;
     }
   }

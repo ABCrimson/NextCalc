@@ -1,7 +1,22 @@
 import { Compass } from 'lucide-react';
+import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import { localeFromParams } from '@/app/[locale]/locale-params';
 import { AlgorithmPage } from '@/components/algorithms/AlgorithmPage';
 import { AStarVisualizer } from '@/components/algorithms/AStarVisualizer';
+
+const TAG_IDS = [0, 1, 2, 3] as const;
+const APPLICATION_IDS = [0, 1, 2, 3, 4, 5] as const;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = await localeFromParams(params);
+  const t = await getTranslations({ locale, namespace: 'algorithms.astar' });
+  return { title: t('title'), description: t('description') };
+}
 
 /**
  * A* Search Algorithm Page
@@ -27,21 +42,14 @@ export default async function AStarPage() {
       timeComplexity="O(b^d)"
       spaceComplexity="O(b^d)"
       yearIntroduced={1968}
-      tags={['graph theory', 'pathfinding', 'heuristic search', 'AI']}
+      tags={TAG_IDS.map((i) => t(`tags.${i}`))}
       breadcrumbs={[
         { label: ta('title'), href: '/algorithms' },
         { label: t('breadcrumbCategory'), href: '/algorithms?category=graph-theory' },
         { label: t('breadcrumbCurrent') },
       ]}
       description={t('description')}
-      applications={[
-        'Video Game Pathfinding',
-        'Robot Navigation',
-        'Puzzle Solving',
-        'Map Applications',
-        'AI Planning Systems',
-        'Logistics Optimization',
-      ]}
+      applications={APPLICATION_IDS.map((i) => t(`applications.${i}`))}
       references={[
         {
           title: 'A Formal Basis for the Heuristic Determination of Minimum Cost Paths',

@@ -3,11 +3,13 @@
  *
  * Performance Optimizations:
  * - Vertex Array Objects (VAO) for efficient state management
- * - Uniform Buffer Objects (UBO) for shared transformation matrices
  * - Reusable vertex buffers with smart pooling
  * - WebGL context loss recovery
  * - Adaptive sampling (curvature-aware subdivision) for Cartesian functions,
- *   refined in screen pixels and cached per function identity + view
+ *   refined in screen pixels and cached per function identity + view, and for
+ *   parametric curves, refined in screen pixels
+ * - Vertices uploaded relative to the viewport centre (f64 subtraction on the
+ *   CPU), so curves and grid stay steady at deep zoom
  * - Sub-1ms frame times for 60fps rendering
  *
  * Bundle size: <20KB (gzipped)
@@ -18,12 +20,16 @@
  * @module renderers/webgl-2d
  */
 
-import { splitSampleSegments } from '../sampling/adaptive';
+import {
+  adaptiveSampleParametric2D,
+  defaultSamplingConfig,
+  splitSampleSegments,
+} from '../sampling/adaptive';
 import type {
+  Color,
   IRenderer,
   PerformanceMetrics,
   Plot2DCartesianConfig,
-  Plot2DImplicitConfig,
   Plot2DParametricConfig,
   Plot2DPolarConfig,
   Plot2DRelationConfig,
@@ -37,23 +43,51 @@ import type {
 import { BufferPool } from '../utils/buffer-pool';
 import { parseColor } from '../utils/color';
 import { dashPolyline, dashScaleFor } from '../utils/dash';
+import { gridLines } from '../utils/grid-lines';
 import {
   combineIntersectionGrids,
   DEFAULT_FIELD_RESOLUTION,
   ScalarFieldCache,
 } from '../utils/implicit-field';
 import { marchingSquares, marchingSquaresFilledTriangles } from '../utils/marching-squares';
-import { multiply, ortho, scaling, translation } from '../utils/matrix';
+import { multiply, ortho, scaling } from '../utils/matrix';
 import { CartesianSampleCache } from '../utils/sample-cache';
 import { ShaderCache } from '../utils/shader-cache';
 import { pushArrowSegments } from './arrows';
-import { parametricSample, polarSampleRaw } from './curve-samples';
+import { polarSample } from './curve-samples';
+import { POLAR_GRID } from './polar-grid';
 import { polarViewport } from './polar-viewport';
-import { axisShader, cartesianLineShader, gridShader, polarLineShader } from './shaders';
+import { axisShader, cartesianLineShader, gridShader } from './shaders';
 
 /** Dash/gap length for strict-inequality boundaries, in CSS pixels. */
 const STRICT_DASH_PX = 10;
 const STRICT_GAP_PX = 6;
+
+/** Uniform θ samples of a polar curve. */
+const POLAR_SAMPLES = 1000;
+
+/** Uniform t cells of a parametric curve before adaptive refinement. */
+const PARAMETRIC_INITIAL_SAMPLES = 1000;
+
+/**
+ * Most lines per axis of the grid drawn behind parametric plots, which have no
+ * axis config: about ten, as a nice 1/2/5 step allows.
+ */
+const SIMPLE_GRID_LINES = 10;
+
+/**
+ * Pushes one line segment per grid position: vertical lines at `xs` spanning
+ * the viewport's y-range, horizontal lines at `ys` spanning its x-range.
+ */
+function pushGridSegments(
+  lines: Point2D[],
+  viewport: Omit<Viewport, 'zMin' | 'zMax'>,
+  xs: number[],
+  ys: number[],
+): void {
+  for (const x of xs) lines.push({ x, y: viewport.yMin }, { x, y: viewport.yMax });
+  for (const y of ys) lines.push({ x: viewport.xMin, y }, { x: viewport.xMax, y });
+}
 
 /**
  * Packs polyline segments back-to-back into one `[x, y, ...]` vertex array
@@ -116,7 +150,7 @@ export class WebGL2DRenderer implements IRenderer {
   // function identity, x-domain, y-span and CSS pixel size (see utils/sample-cache.ts)
   private sampleCache: CartesianSampleCache = new CartesianSampleCache();
 
-  // Scalar-field cache for implicit/relation plots, keyed by field-closure
+  // Scalar-field cache for relation plots, keyed by field-closure
   // identity + viewport + resolution (see utils/implicit-field.ts)
   private fieldCache: ScalarFieldCache = new ScalarFieldCache();
 
@@ -135,15 +169,15 @@ export class WebGL2DRenderer implements IRenderer {
   private frameCount = 0;
   private fpsUpdateTime = 0;
 
-  // Viewport transformation matrices. Vertices of every draw except polar
-  // curves are uploaded relative to `viewCenter` (subtracted in f64 on the CPU)
-  // and drawn with the scale-only `relativeViewMatrix`, which keeps full
-  // precision at deep zoom. The polar-line shader converts (r, theta) on the
-  // GPU in absolute coordinates, so it uses the translating `viewMatrix`.
-  private viewMatrix: Float32Array | null = null;
+  // Viewport transformation. Every vertex is uploaded relative to `viewCenter`
+  // (subtracted in f64 on the CPU) and drawn with the scale-only
+  // `relativeViewMatrix`, which keeps full precision at deep zoom.
   private relativeViewMatrix: Float32Array | null = null;
   private viewCenter: Point2D = { x: 0, y: 0 };
   private projectionMatrix: Float32Array | null = null;
+
+  // Config most recently passed to render(), re-rendered by drawFrameInto()
+  private lastConfig: PlotConfig | null = null;
 
   // Context loss recovery
   private contextLostHandler: ((e: Event) => void) | null = null;
@@ -170,10 +204,10 @@ export class WebGL2DRenderer implements IRenderer {
         antialias: true, // Hardware MSAA when available
         depth: false, // 2D rendering doesn't need depth buffer
         stencil: false,
-        preserveDrawingBuffer: true, // For screenshots/export
+        // No preserveDrawingBuffer: drawFrameInto() copies a frame in the task
+        // that rendered it, before the drawing buffer is presented and cleared.
         powerPreference: 'high-performance',
         failIfMajorPerformanceCaveat: false,
-        desynchronized: true, // Reduce input latency
       });
 
       if (!this.gl) {
@@ -258,7 +292,6 @@ export class WebGL2DRenderer implements IRenderer {
     // Only compile shaders that are actually used by a draw call below.
     const shadersToCompile = [
       { name: 'cartesian-line', source: cartesianLineShader },
-      { name: 'polar-line', source: polarLineShader },
       { name: 'grid', source: gridShader },
       { name: 'axis', source: axisShader },
     ];
@@ -322,6 +355,8 @@ export class WebGL2DRenderer implements IRenderer {
       throw new Error('Renderer not initialized');
     }
 
+    this.lastConfig = config;
+
     if (this.contextLost) {
       console.warn('Cannot render: WebGL context is lost');
       return;
@@ -345,9 +380,6 @@ export class WebGL2DRenderer implements IRenderer {
           break;
         case '2d-parametric':
           this.renderParametric(config);
-          break;
-        case '2d-implicit':
-          this.renderImplicit(config);
           break;
         case '2d-relation':
           this.renderRelation(config);
@@ -435,7 +467,7 @@ export class WebGL2DRenderer implements IRenderer {
 
     // Render each parametric curve
     config.functions.forEach((func, i) => {
-      this.renderParametricCurve(func.x, func.y, config.tRange, func.style, i);
+      this.renderParametricCurve(func.x, func.y, config.tRange, config.viewport, func.style, i);
     });
   }
 
@@ -451,8 +483,6 @@ export class WebGL2DRenderer implements IRenderer {
     style?: Partial<PlotStyle>,
     functionIndex = 0,
   ): void {
-    if (!this.gl || !this.shaderCache || !this.bufferPool) return;
-
     const points = this.sampleCache.get(fn, viewport.xMin, viewport.xMax, {
       yMin: viewport.yMin,
       yMax: viewport.yMax,
@@ -460,33 +490,106 @@ export class WebGL2DRenderer implements IRenderer {
       height: this.canvas.clientHeight || this.canvas.height || 1,
     });
 
-    // The sampler emits NaN-y break markers at poles/domain gaps. Split into
-    // contiguous segments and stroke each one separately so discontinuities
-    // are never bridged. All segments share a single vertex buffer; each is
-    // drawn by its own [first, count) range.
-    const segments = splitSampleSegments(points);
+    // The sampler emits NaN-y break markers at poles/domain gaps
+    this.strokeSegments(
+      splitSampleSegments(points),
+      `function-line-${functionIndex}`,
+      style?.line?.color ?? '#06b6d4', // Cyan-500 - vibrant modern color
+      2.0,
+      style?.line?.width ?? 3.0,
+    );
+  }
+
+  /**
+   * Renders a polar function r = f(theta). Samples are converted to Cartesian
+   * points in f64 on the CPU, so they are uploaded relative to the viewport
+   * centre like every other curve; each run of defined samples is its own strip.
+   */
+  private renderPolarFunction(
+    fn: (theta: number) => number,
+    thetaRange: { min: number; max: number },
+    style?: Partial<PlotStyle>,
+    functionIndex = 0,
+  ): void {
+    const dTheta = (thetaRange.max - thetaRange.min) / POLAR_SAMPLES;
+    const points: Point2D[] = [];
+    // Undefined r is a break marker
+    for (let i = 0; i <= POLAR_SAMPLES; i++) {
+      points.push(polarSample(fn, thetaRange.min + i * dTheta));
+    }
+
+    this.strokeSegments(
+      splitSampleSegments(points),
+      `polar-${functionIndex}`,
+      style?.line?.color ?? '#a855f7', // Purple-500
+      2.2,
+      style?.line?.width ?? 3.0,
+    );
+  }
+
+  /**
+   * Renders a parametric curve x = f(t), y = g(t), sampled adaptively with
+   * the turning angle measured in CSS pixels of `viewport`; each run of
+   * defined samples is its own strip.
+   */
+  private renderParametricCurve(
+    xFn: (t: number) => number,
+    yFn: (t: number) => number,
+    tRange: { min: number; max: number },
+    viewport: Omit<Viewport, 'zMin' | 'zMax'>,
+    style?: Partial<PlotStyle>,
+    functionIndex = 0,
+  ): void {
+    const { points } = adaptiveSampleParametric2D(
+      xFn,
+      yFn,
+      tRange.min,
+      tRange.max,
+      { ...defaultSamplingConfig, initialSamples: PARAMETRIC_INITIAL_SAMPLES },
+      {
+        ...viewport,
+        width: this.canvas.clientWidth || this.canvas.width,
+        height: this.canvas.clientHeight || this.canvas.height,
+      },
+    );
+
+    this.strokeSegments(
+      splitSampleSegments(points),
+      `parametric-${functionIndex}`,
+      style?.line?.color ?? '#10b981', // Emerald-500
+      2.2,
+      style?.line?.width ?? 3.0,
+    );
+  }
+
+  /**
+   * Strokes curve segments through the cartesian-line program with the
+   * scale-only matrix. The segments are packed back-to-back into one vertex
+   * buffer, relative to the viewport centre, and each one is drawn as its own
+   * LINE_STRIP range, so a discontinuity is never bridged.
+   *
+   * @param vaoKey VAO cache key, unique per curve so curves never share a VAO
+   * @param brightness Factor applied to the color's RGB (capped at 1) for the dark theme
+   */
+  private strokeSegments(
+    segments: Point2D[][],
+    vaoKey: string,
+    color: Color,
+    brightness: number,
+    width: number,
+  ): void {
+    if (!this.gl || !this.shaderCache || !this.bufferPool) return;
     if (segments.length === 0) return;
 
-    let vertexCount = 0;
-    for (const segment of segments) vertexCount += segment.length;
+    const { vertices, ranges, vertexCount } = packSegments(segments, this.viewCenter);
     this.metrics.pointCount += vertexCount;
-
-    // Prepare vertex data: segments packed back-to-back, draw range recorded
-    // per segment
-    const { vertices, ranges } = packSegments(segments, this.viewCenter);
-
-    // Get or create VAO for this function. Keyed per function index so
-    // multiple functions never share a VAO (each function needs its own
-    // stable attribute binding — see the buffer-rebind fix below).
-    const vaoKey = `function-line-${functionIndex}`;
-    let vaoState = this.vaoCache.get(vaoKey);
 
     const shader = this.shaderCache.compile('cartesian-line', cartesianLineShader);
     const buffer = this.bufferPool.acquire(vertices.byteLength);
 
-    // Upload data to GPU
     this.uploadVertices(buffer.buffer, vertices, this.gl.DYNAMIC_DRAW);
 
+    let vaoState = this.vaoCache.get(vaoKey);
     if (!vaoState) {
       const vao = this.gl.createVertexArray();
       if (!vao) return;
@@ -517,197 +620,6 @@ export class WebGL2DRenderer implements IRenderer {
     vaoState.buffer = buffer.buffer;
     vaoState.vertexCount = vertexCount;
 
-    // Use shader program
-    this.gl.useProgram(shader.program);
-
-    // Set uniforms
-    const matrixLoc = shader.uniforms.get('u_matrix');
-    const colorLoc = shader.uniforms.get('u_color');
-
-    if (matrixLoc && this.relativeViewMatrix && this.projectionMatrix) {
-      const mvp = multiply(this.projectionMatrix, this.relativeViewMatrix);
-      this.gl.uniformMatrix4fv(matrixLoc, false, mvp);
-    }
-
-    if (colorLoc) {
-      const color = parseColor(style?.line?.color ?? '#06b6d4'); // Cyan-500 - vibrant modern color
-      // Enhanced brightness and saturation for dark theme - much more visible
-      this.gl.uniform4f(
-        colorLoc,
-        Math.min(color.r * 2.0, 1.0),
-        Math.min(color.g * 2.0, 1.0),
-        Math.min(color.b * 2.0, 1.0),
-        color.a,
-      );
-    }
-
-    // Set line width - slightly thicker for better visibility
-    this.gl.lineWidth(style?.line?.width ?? 3.0);
-
-    // Draw each contiguous segment as its own strip so discontinuity markers
-    // (poles, domain gaps) break the line instead of being bridged
-    for (const range of ranges) {
-      this.gl.drawArrays(this.gl.LINE_STRIP, range.first, range.count);
-      this.metrics.drawCalls++;
-    }
-
-    // Unbind VAO
-    this.gl.bindVertexArray(null);
-
-    // Release buffer
-    this.bufferPool.release(buffer);
-  }
-
-  /**
-   * Renders a polar function r = f(theta); each run of defined samples is its own strip
-   */
-  private renderPolarFunction(
-    fn: (theta: number) => number,
-    thetaRange: { min: number; max: number },
-    style?: Partial<PlotStyle>,
-    functionIndex = 0,
-  ): void {
-    if (!this.gl || !this.shaderCache || !this.bufferPool) return;
-
-    const samples = 1000;
-    const dTheta = (thetaRange.max - thetaRange.min) / samples;
-    const points: Point2D[] = [];
-
-    // (r, theta) pairs, converted in the shader; undefined r is a break marker
-    for (let i = 0; i <= samples; i++) {
-      points.push(polarSampleRaw(fn, thetaRange.min + i * dTheta));
-    }
-
-    const { vertices, ranges, vertexCount } = packSegments(splitSampleSegments(points));
-    if (vertexCount === 0) return;
-    this.metrics.pointCount += vertexCount;
-
-    const shader = this.shaderCache.compile('polar-line', polarLineShader);
-    const buffer = this.bufferPool.acquire(vertices.byteLength);
-
-    this.uploadVertices(buffer.buffer, vertices, this.gl.DYNAMIC_DRAW);
-
-    // Get or create VAO for this polar function (keyed per function index —
-    // see renderFunction2D for why cross-function/cache-hit sharing is unsafe).
-    const vaoKey = `polar-${functionIndex}`;
-    let vaoState = this.vaoCache.get(vaoKey);
-
-    if (!vaoState) {
-      const vao = this.gl.createVertexArray();
-      if (!vao) return;
-      vaoState = {
-        vao,
-        buffer: buffer.buffer,
-        vertexCount: vertexCount,
-        attributes: new Map(),
-      };
-      this.vaoCache.set(vaoKey, vaoState);
-    }
-
-    // Rebind + re-run vertexAttribPointer on every use — see renderFunction2D.
-    this.gl.bindVertexArray(vaoState.vao);
-    const posLoc = shader.attributes.get('a_polar');
-    if (posLoc !== undefined) {
-      this.gl.enableVertexAttribArray(posLoc);
-      this.gl.vertexAttribPointer(posLoc, 2, this.gl.FLOAT, false, 0, 0);
-      vaoState.attributes.set('a_polar', { location: posLoc, size: 2, type: this.gl.FLOAT });
-    }
-    vaoState.buffer = buffer.buffer;
-    vaoState.vertexCount = vertexCount;
-
-    this.gl.useProgram(shader.program);
-
-    const matrixLoc = shader.uniforms.get('u_matrix');
-    const colorLoc = shader.uniforms.get('u_color');
-
-    if (matrixLoc && this.viewMatrix && this.projectionMatrix) {
-      const mvp = multiply(this.projectionMatrix, this.viewMatrix);
-      this.gl.uniformMatrix4fv(matrixLoc, false, mvp);
-    }
-
-    if (colorLoc) {
-      const color = parseColor(style?.line?.color ?? '#a855f7'); // Purple-500
-      // Enhanced brightness for dark theme
-      this.gl.uniform4f(
-        colorLoc,
-        Math.min(color.r * 2.2, 1.0),
-        Math.min(color.g * 2.2, 1.0),
-        Math.min(color.b * 2.2, 1.0),
-        color.a,
-      );
-    }
-
-    this.gl.lineWidth(style?.line?.width ?? 3.0);
-    for (const range of ranges) {
-      this.gl.drawArrays(this.gl.LINE_STRIP, range.first, range.count);
-      this.metrics.drawCalls++;
-    }
-
-    this.gl.bindVertexArray(null);
-    this.bufferPool.release(buffer);
-  }
-
-  /**
-   * Renders a parametric curve x = f(t), y = g(t); each run of defined samples is its own strip
-   */
-  private renderParametricCurve(
-    xFn: (t: number) => number,
-    yFn: (t: number) => number,
-    tRange: { min: number; max: number },
-    style?: Partial<PlotStyle>,
-    functionIndex = 0,
-  ): void {
-    if (!this.gl || !this.shaderCache || !this.bufferPool) return;
-
-    const samples = 1000;
-    const dt = (tRange.max - tRange.min) / samples;
-    const points: Point2D[] = [];
-
-    // Undefined samples are break markers; each finite run is its own strip
-    for (let i = 0; i <= samples; i++) {
-      points.push(parametricSample(xFn, yFn, tRange.min + i * dt));
-    }
-
-    const { vertices, ranges, vertexCount } = packSegments(
-      splitSampleSegments(points),
-      this.viewCenter,
-    );
-    if (vertexCount === 0) return;
-    this.metrics.pointCount += vertexCount;
-
-    const shader = this.shaderCache.compile('cartesian-line', cartesianLineShader);
-    const buffer = this.bufferPool.acquire(vertices.byteLength);
-
-    this.uploadVertices(buffer.buffer, vertices, this.gl.DYNAMIC_DRAW);
-
-    // Get or create VAO for this parametric curve (keyed per function index —
-    // see renderFunction2D for why cross-function/cache-hit sharing is unsafe).
-    const vaoKey = `parametric-${functionIndex}`;
-    let vaoState = this.vaoCache.get(vaoKey);
-
-    if (!vaoState) {
-      const vao = this.gl.createVertexArray();
-      if (!vao) return;
-      vaoState = {
-        vao,
-        buffer: buffer.buffer,
-        vertexCount: vertexCount,
-        attributes: new Map(),
-      };
-      this.vaoCache.set(vaoKey, vaoState);
-    }
-
-    // Rebind + re-run vertexAttribPointer on every use — see renderFunction2D.
-    this.gl.bindVertexArray(vaoState.vao);
-    const posLoc = shader.attributes.get('a_position');
-    if (posLoc !== undefined) {
-      this.gl.enableVertexAttribArray(posLoc);
-      this.gl.vertexAttribPointer(posLoc, 2, this.gl.FLOAT, false, 0, 0);
-      vaoState.attributes.set('a_position', { location: posLoc, size: 2, type: this.gl.FLOAT });
-    }
-    vaoState.buffer = buffer.buffer;
-    vaoState.vertexCount = vertexCount;
-
     this.gl.useProgram(shader.program);
 
     const matrixLoc = shader.uniforms.get('u_matrix');
@@ -719,18 +631,17 @@ export class WebGL2DRenderer implements IRenderer {
     }
 
     if (colorLoc) {
-      const color = parseColor(style?.line?.color ?? '#10b981'); // Emerald-500
-      // Enhanced brightness for dark theme
+      const rgba = parseColor(color);
       this.gl.uniform4f(
         colorLoc,
-        Math.min(color.r * 2.2, 1.0),
-        Math.min(color.g * 2.2, 1.0),
-        Math.min(color.b * 2.2, 1.0),
-        color.a,
+        Math.min(rgba.r * brightness, 1.0),
+        Math.min(rgba.g * brightness, 1.0),
+        Math.min(rgba.b * brightness, 1.0),
+        rgba.a,
       );
     }
 
-    this.gl.lineWidth(style?.line?.width ?? 3.0);
+    this.gl.lineWidth(width);
     for (const range of ranges) {
       this.gl.drawArrays(this.gl.LINE_STRIP, range.first, range.count);
       this.metrics.drawCalls++;
@@ -738,57 +649,6 @@ export class WebGL2DRenderer implements IRenderer {
 
     this.gl.bindVertexArray(null);
     this.bufferPool.release(buffer);
-  }
-
-  /**
-   * Renders an implicit plot f(x,y) = 0 using marching squares
-   */
-  private renderImplicit(config: Plot2DImplicitConfig): void {
-    if (!this.gl || !this.shaderCache || !this.bufferPool) return;
-
-    const { fn, viewport, resolution = { x: 200, y: 200 }, style } = config;
-
-    this.updateViewMatrix(viewport);
-
-    // Render grid and axes if provided
-    if (config.xAxis && config.yAxis) {
-      const cartesianConfig: Plot2DCartesianConfig = {
-        type: '2d-cartesian',
-        functions: [],
-        viewport,
-        xAxis: config.xAxis,
-        yAxis: config.yAxis,
-      };
-      this.renderGrid(cartesianConfig);
-      this.renderAxes(cartesianConfig);
-    }
-
-    // Adaptive scalar-field sampling, cached per fn identity + viewport.
-    // Non-finite samples stay NaN (skipped by marching squares) instead of
-    // being zeroed into fake contours at singularities.
-    const field = this.fieldCache.get(fn, viewport, resolution);
-
-    // Apply marching squares algorithm
-    const contours = marchingSquares(field, 0, field.dx, field.dy, viewport);
-
-    // Render contour lines
-    let totalPoints = 0;
-    for (const contour of contours) {
-      if (contour.points.length >= 2) {
-        const lineStyle: { width?: number; color?: string; opacity?: number } | undefined =
-          style?.line
-            ? {
-                width: style.line.width,
-                color: typeof style.line.color === 'string' ? style.line.color : '#2563eb',
-                ...(style.line.opacity !== undefined ? { opacity: style.line.opacity } : {}),
-              }
-            : undefined;
-        this.renderLineSegment(contour.points, lineStyle);
-        totalPoints += contour.points.length;
-      }
-    }
-
-    this.metrics.pointCount += totalPoints;
   }
 
   /**
@@ -993,7 +853,7 @@ export class WebGL2DRenderer implements IRenderer {
   }
 
   /**
-   * Renders a line segment (helper for implicit plots and arrows)
+   * Renders a polyline as one LINE_STRIP (helper for relation boundary contours)
    */
   private renderLineSegment(
     points: Point2D[],
@@ -1162,20 +1022,16 @@ export class WebGL2DRenderer implements IRenderer {
     if (!this.gl || !this.shaderCache || !this.bufferPool) return;
 
     const viewport = config.viewport;
-    const gridStep = config.xAxis.grid.majorStep;
     const lines: Point2D[] = [];
 
-    // Vertical grid lines
-    const xStart = Math.ceil(viewport.xMin / gridStep) * gridStep;
-    for (let x = xStart; x <= viewport.xMax; x += gridStep) {
-      lines.push({ x, y: viewport.yMin }, { x, y: viewport.yMax });
-    }
-
-    // Horizontal grid lines
-    const yStart = Math.ceil(viewport.yMin / gridStep) * gridStep;
-    for (let y = yStart; y <= viewport.yMax; y += gridStep) {
-      lines.push({ x: viewport.xMin, y }, { x: viewport.xMax, y });
-    }
+    // Vertical lines at the x axis's step, horizontal ones at the y axis's;
+    // gridLines substitutes a nice step for an invalid or too-dense one.
+    pushGridSegments(
+      lines,
+      viewport,
+      gridLines(viewport.xMin, viewport.xMax, config.xAxis.grid.majorStep),
+      gridLines(viewport.yMin, viewport.yMax, config.yAxis.grid.majorStep),
+    );
 
     if (lines.length === 0) return;
 
@@ -1236,8 +1092,7 @@ export class WebGL2DRenderer implements IRenderer {
     if (!this.gl || !this.shaderCache || !this.bufferPool) return;
 
     const rMax = config.rRange.max;
-    const numCircles = 5;
-    const numRadialLines = 12;
+    const { circles: numCircles, rays: numRadialLines } = POLAR_GRID;
     const lines: Point2D[] = [];
 
     // Render concentric circles
@@ -1313,22 +1168,14 @@ export class WebGL2DRenderer implements IRenderer {
     if (!this.gl || !this.shaderCache || !this.bufferPool) return;
 
     const lines: Point2D[] = [];
-    const gridStep = Math.max(
-      (viewport.xMax - viewport.xMin) / 10,
-      (viewport.yMax - viewport.yMin) / 10,
+
+    // A NaN step asks gridLines for a nice step per axis
+    pushGridSegments(
+      lines,
+      viewport,
+      gridLines(viewport.xMin, viewport.xMax, Number.NaN, SIMPLE_GRID_LINES),
+      gridLines(viewport.yMin, viewport.yMax, Number.NaN, SIMPLE_GRID_LINES),
     );
-
-    // Vertical grid lines
-    const xStart = Math.ceil(viewport.xMin / gridStep) * gridStep;
-    for (let x = xStart; x <= viewport.xMax; x += gridStep) {
-      lines.push({ x, y: viewport.yMin }, { x, y: viewport.yMax });
-    }
-
-    // Horizontal grid lines
-    const yStart = Math.ceil(viewport.yMin / gridStep) * gridStep;
-    for (let y = yStart; y <= viewport.yMax; y += gridStep) {
-      lines.push({ x: viewport.xMin, y }, { x: viewport.xMax, y });
-    }
 
     // Add axes
     if (viewport.yMin <= 0 && viewport.yMax >= 0) {
@@ -1472,15 +1319,12 @@ export class WebGL2DRenderer implements IRenderer {
   private updateViewMatrix(viewport: Viewport): void {
     const scaleX = 2 / (viewport.xMax - viewport.xMin);
     const scaleY = 2 / (viewport.yMax - viewport.yMin);
-    const translateX = -(viewport.xMax + viewport.xMin) / 2;
-    const translateY = -(viewport.yMax + viewport.yMin) / 2;
 
-    const scale = scaling(scaleX, scaleY, 1);
-    const translate = translation(translateX, translateY, 0);
-
-    this.viewMatrix = multiply(scale, translate);
-    this.relativeViewMatrix = scale;
-    this.viewCenter = { x: -translateX, y: -translateY };
+    this.relativeViewMatrix = scaling(scaleX, scaleY, 1);
+    this.viewCenter = {
+      x: (viewport.xMax + viewport.xMin) / 2,
+      y: (viewport.yMax + viewport.yMin) / 2,
+    };
   }
 
   /**
@@ -1511,16 +1355,32 @@ export class WebGL2DRenderer implements IRenderer {
   }
 
   /**
-   * Resizes the renderer and updates viewport
+   * Sizes the backing store to the CSS box times `dpr` (at least 1 pixel per
+   * axis) and the GL viewport to match. Never writes `canvas.style`: the host
+   * owns the CSS box.
    */
-  resize(width: number, height: number): void {
-    this.canvas.width = width;
-    this.canvas.height = height;
+  resize(cssWidth: number, cssHeight: number, dpr: number): void {
+    this.canvas.width = Math.max(1, Math.round(cssWidth * dpr));
+    this.canvas.height = Math.max(1, Math.round(cssHeight * dpr));
 
     if (this.gl) {
-      this.gl.viewport(0, 0, width, height);
+      this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
       this.updateProjectionMatrix();
     }
+  }
+
+  /**
+   * Re-renders the config most recently passed to {@link render} and copies
+   * the frame into `ctx` in the same synchronous task. The context has no
+   * `preserveDrawingBuffer`, so the drawing buffer is readable only until the
+   * task ends and the frame is composited.
+   *
+   * @throws Error `webgl2: nothing rendered yet` when render() was never called
+   */
+  drawFrameInto(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+    if (!this.lastConfig) throw new Error(`${this.backend}: nothing rendered yet`);
+    this.render(this.lastConfig);
+    ctx.drawImage(this.canvas, 0, 0, width, height);
   }
 
   /**

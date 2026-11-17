@@ -34,12 +34,14 @@ const cardHover = {
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
 interface PresetButtonProps {
+  label: string;
+  description: string;
   preset: Preset;
   isActive: boolean;
   onClick: () => void;
 }
 
-function PresetButton({ preset, isActive, onClick }: PresetButtonProps) {
+function PresetButton({ label, description, isActive, onClick }: PresetButtonProps) {
   return (
     <m.button
       type="button"
@@ -65,9 +67,9 @@ function PresetButton({ preset, isActive, onClick }: PresetButtonProps) {
         aria-hidden="true"
       />
       <span className="min-w-0">
-        <span className="block text-sm font-medium leading-tight">{preset.label}</span>
+        <span className="block text-sm font-medium leading-tight">{label}</span>
         <span className="block text-xs text-muted-foreground mt-0.5 leading-snug">
-          {preset.description}
+          {description}
         </span>
       </span>
     </m.button>
@@ -77,12 +79,15 @@ function PresetButton({ preset, isActive, onClick }: PresetButtonProps) {
 interface MatrixCellProps {
   row: number;
   col: number;
-  payoffs: [number, number];
+  drafts: [string, string];
+  invalid: [boolean, boolean];
   isNashEquilibrium: boolean;
   onUpdate: (row: number, col: number, player: 0 | 1, value: string) => void;
 }
 
-function MatrixCell({ row, col, payoffs, isNashEquilibrium, onUpdate }: MatrixCellProps) {
+function MatrixCell({ row, col, drafts, invalid, isNashEquilibrium, onUpdate }: MatrixCellProps) {
+  const t = useTranslations('gameTheory');
+  const position = { row: row + 1, col: col + 1 };
   return (
     <m.div
       className={[
@@ -91,7 +96,7 @@ function MatrixCell({ row, col, payoffs, isNashEquilibrium, onUpdate }: MatrixCe
           ? 'bg-linear-to-br/oklab from-primary/20 via-primary/10 to-primary/5 border-primary/50 shadow-[0_0_12px_0_oklch(0.65_0.22_264_/_0.25)]'
           : 'bg-linear-to-br/oklab from-background/80 to-card/60 border-border/70 hover:border-border',
       ].join(' ')}
-      aria-label={`Cell row ${row + 1} column ${col + 1}${isNashEquilibrium ? ', Nash equilibrium' : ''}`}
+      aria-label={t(isNashEquilibrium ? 'cellAriaNash' : 'cellAria', position)}
     >
       {isNashEquilibrium && (
         <m.div
@@ -102,25 +107,31 @@ function MatrixCell({ row, col, payoffs, isNashEquilibrium, onUpdate }: MatrixCe
         />
       )}
       <div className="flex gap-1 items-center">
-        <span className="text-[10px] font-medium text-primary/80 w-4 shrink-0">P1</span>
+        <span className="text-[10px] font-medium text-primary/80 w-4 shrink-0">
+          {t('player1Short')}
+        </span>
         <Input
-          type="number"
-          value={payoffs[0]}
+          type="text"
+          inputMode="decimal"
+          value={drafts[0]}
           onChange={(e) => onUpdate(row, col, 0, e.target.value)}
           className="h-6 text-xs px-1.5 bg-background/60 border-border/50 focus-visible:border-primary/60"
-          aria-label={`Player 1 payoff, row ${row + 1} column ${col + 1}`}
+          aria-label={t('payoffInputAria', { player: 1, ...position })}
+          aria-invalid={invalid[0] || undefined}
         />
       </div>
       <div className="flex gap-1 items-center mt-1">
         <span className="text-[10px] font-medium text-[oklch(0.63_0.20_300)]/80 w-4 shrink-0">
-          P2
+          {t('player2Short')}
         </span>
         <Input
-          type="number"
-          value={payoffs[1]}
+          type="text"
+          inputMode="decimal"
+          value={drafts[1]}
           onChange={(e) => onUpdate(row, col, 1, e.target.value)}
           className="h-6 text-xs px-1.5 bg-background/60 border-border/50 focus-visible:border-[oklch(0.63_0.20_300)]/60"
-          aria-label={`Player 2 payoff, row ${row + 1} column ${col + 1}`}
+          aria-label={t('payoffInputAria', { player: 2, ...position })}
+          aria-invalid={invalid[1] || undefined}
         />
       </div>
     </m.div>
@@ -145,6 +156,8 @@ export default function GameTheoryPage() {
   ]);
   const [result, setResult] = useState<GameAnalysis | null>(null);
   const [activePreset, setActivePreset] = useState<PresetKey>('prisoners-dilemma');
+  // Raw text of the cells being edited, keyed `row-col-player`; absent keys show the committed number.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
 
   const activePresets = gridSize === 2 ? PRESETS_2x2 : PRESETS_3x3;
 
@@ -160,12 +173,16 @@ export default function GameTheoryPage() {
     setActivePreset(preset.key);
     setGridSize(preset.size);
     setPayoffMatrix(preset.matrix);
+    setDrafts({});
     setResult(null);
   };
 
   const updatePayoff = (row: number, col: number, player: 0 | 1, value: string) => {
+    setDrafts((previous) => ({ ...previous, [`${row}-${col}-${player}`]: value }));
+    const numValue = value.trim() === '' ? Number.NaN : Number(value);
+    // Incomplete or malformed text ('-', '1e', '') stays in the draft and never reaches the matrix.
+    if (!Number.isFinite(numValue)) return;
     const newMatrix = payoffMatrix.map((r) => r.map((c) => [...c] as [number, number]));
-    const numValue = parseFloat(value) || 0;
     const cell = newMatrix[row]?.[col];
     if (cell) {
       cell[player] = numValue;
@@ -186,6 +203,7 @@ export default function GameTheoryPage() {
       );
       setPayoffMatrix(newMatrix);
     }
+    setDrafts({});
     setResult(null);
   };
 
@@ -199,12 +217,19 @@ export default function GameTheoryPage() {
     (gridSize === 2 ? PRESETS_2x2 : PRESETS_3x3).find((p) => p.key === activePreset) ?? null;
   const rowLabels = (activePresetObj?.rowLabels ?? []).map((key) => t(`strategy.${key}`));
   const colLabels = (activePresetObj?.colLabels ?? []).map((key) => t(`strategy.${key}`));
+  const strategyFallback = (index: number) => t('strategyFallback', { index: index + 1 });
+  const draftFor = (row: number, col: number, player: 0 | 1): string =>
+    drafts[`${row}-${col}-${player}`] ?? String(payoffMatrix[row]?.[col]?.[player] ?? 0);
+  const isInvalidDraft = (row: number, col: number, player: 0 | 1): boolean => {
+    const draft = drafts[`${row}-${col}-${player}`];
+    return draft !== undefined && (draft.trim() === '' || !Number.isFinite(Number(draft)));
+  };
   const formatProbability = (value: number) =>
     format.number(value, { style: 'percent', maximumFractionDigits: 1 });
   const formatPayoff = (value: number) => format.number(value, { maximumFractionDigits: 3 });
 
   return (
-    <main className="min-h-screen py-12 px-4 bg-linear-to-br/oklab from-background via-background/95 to-background">
+    <div className="min-h-screen py-12 px-4 bg-linear-to-br/oklab from-background via-background/95 to-background">
       {/* Background texture */}
       <div
         className="fixed inset-0 pointer-events-none opacity-[0.025]"
@@ -309,6 +334,8 @@ export default function GameTheoryPage() {
                       {activePresets.map((preset) => (
                         <m.div key={preset.key} variants={fadeInUp}>
                           <PresetButton
+                            label={t(`presetInfo.${preset.key}.label`)}
+                            description={t(`presetInfo.${preset.key}.description`)}
                             preset={preset}
                             isActive={activePreset === preset.key}
                             onClick={() => loadPreset(preset)}
@@ -347,14 +374,9 @@ export default function GameTheoryPage() {
                       {t('payoffMatrix')}
                     </CardTitle>
                     <CardDescription className="mt-1">
-                      Each cell shows <span className="text-primary font-medium">Player 1</span>
-                      {' / '}
-                      <span className="text-[oklch(0.63_0.20_300)] font-medium">Player 2</span>{' '}
-                      payoffs
+                      {t('matrixHint')}
                       {result && result.nashEquilibria.length > 0 && (
-                        <span className="ml-2 text-primary">
-                          — highlighted cells are Nash equilibria
-                        </span>
+                        <span className="ml-2 text-primary">{t('highlightedHint')}</span>
                       )}
                     </CardDescription>
                   </div>
@@ -363,7 +385,7 @@ export default function GameTheoryPage() {
                       variant="outline"
                       className="shrink-0 border-primary/30 text-primary bg-primary/8 text-xs"
                     >
-                      {activePresetObj.label}
+                      {t(`presetInfo.${activePresetObj.key}.label`)}
                     </Badge>
                   )}
                 </div>
@@ -391,14 +413,17 @@ export default function GameTheoryPage() {
                         className="size-2.5 rounded-full bg-primary inline-block ring-2 ring-background"
                         aria-hidden="true"
                       />
-                      Nash equilibrium
+                      {t('nashEquilibriumBadge')}
                     </span>
                   )}
                 </div>
 
                 {/* Matrix grid */}
                 <div className="overflow-auto">
-                  <table className="border-separate border-spacing-2" aria-label="Payoff matrix">
+                  <table
+                    className="border-separate border-spacing-2"
+                    aria-label={t('payoffMatrixAria')}
+                  >
                     <thead>
                       <tr>
                         <th className="pb-1 min-w-[80px]" />
@@ -409,13 +434,16 @@ export default function GameTheoryPage() {
                               key={colKey}
                               scope="col"
                               className="text-center pb-1 min-w-[90px]"
-                              aria-label={`Player 2 ${colLabels[colIdx] ?? `Column ${colIdx + 1}`}`}
+                              aria-label={t('playerColumnAria', {
+                                label:
+                                  colLabels[colIdx] ?? t('columnFallback', { index: colIdx + 1 }),
+                              })}
                             >
                               <span className="text-[10px] font-semibold uppercase tracking-wider text-[oklch(0.63_0.20_300)]/80 block">
-                                P2
+                                {t('player2Short')}
                               </span>
                               <span className="text-xs font-medium text-foreground/70">
-                                {colLabels[colIdx] ?? `Col ${colIdx + 1}`}
+                                {colLabels[colIdx] ?? t('columnFallback', { index: colIdx + 1 })}
                               </span>
                             </th>
                           );
@@ -430,24 +458,32 @@ export default function GameTheoryPage() {
                             <th
                               scope="row"
                               className="flex flex-col justify-center pr-2 min-w-[80px]"
-                              aria-label={`Player 1 ${rowLabels[rowIdx] ?? `Row ${rowIdx + 1}`}`}
+                              aria-label={t('playerRowAria', {
+                                label: rowLabels[rowIdx] ?? t('rowFallback', { index: rowIdx + 1 }),
+                              })}
                             >
                               <span className="text-[10px] font-semibold uppercase tracking-wider text-primary/80">
-                                P1
+                                {t('player1Short')}
                               </span>
                               <span className="text-xs font-medium text-foreground/70 leading-tight">
-                                {rowLabels[rowIdx] ?? `Row ${rowIdx + 1}`}
+                                {rowLabels[rowIdx] ?? t('rowFallback', { index: rowIdx + 1 })}
                               </span>
                             </th>
                             {Array.from({ length: gridSize }, (_, colIdx) => {
                               const cellKey = `cell-${String.fromCharCode(65 + rowIdx)}-${String.fromCharCode(65 + colIdx)}`;
-                              const payoffs = payoffMatrix[rowIdx]?.[colIdx] ?? [0, 0];
                               return (
                                 <td key={cellKey} className="align-top">
                                   <MatrixCell
                                     row={rowIdx}
                                     col={colIdx}
-                                    payoffs={[payoffs[0] ?? 0, payoffs[1] ?? 0]}
+                                    drafts={[
+                                      draftFor(rowIdx, colIdx, 0),
+                                      draftFor(rowIdx, colIdx, 1),
+                                    ]}
+                                    invalid={[
+                                      isInvalidDraft(rowIdx, colIdx, 0),
+                                      isInvalidDraft(rowIdx, colIdx, 1),
+                                    ]}
                                     isNashEquilibrium={isNashEquilibrium(rowIdx, colIdx)}
                                     onUpdate={updatePayoff}
                                   />
@@ -496,8 +532,8 @@ export default function GameTheoryPage() {
                       {result.nashEquilibria.map((eq, index) => {
                         const p1Payoff = payoffMatrix[eq.player1]?.[eq.player2]?.[0] ?? 0;
                         const p2Payoff = payoffMatrix[eq.player1]?.[eq.player2]?.[1] ?? 0;
-                        const rowLabel = rowLabels[eq.player1] ?? `Strategy ${eq.player1 + 1}`;
-                        const colLabel = colLabels[eq.player2] ?? `Strategy ${eq.player2 + 1}`;
+                        const rowLabel = rowLabels[eq.player1] ?? strategyFallback(eq.player1);
+                        const colLabel = colLabels[eq.player2] ?? strategyFallback(eq.player2);
                         return (
                           <m.div
                             key={`${eq.player1}-${eq.player2}`}
@@ -506,7 +542,7 @@ export default function GameTheoryPage() {
                           >
                             <div className="flex items-center justify-between mb-3">
                               <span className="text-sm font-semibold text-foreground">
-                                Equilibrium {index + 1}
+                                {t('equilibrium', { index: index + 1 })}
                               </span>
                               <Badge
                                 variant="outline"
@@ -518,24 +554,25 @@ export default function GameTheoryPage() {
                             <div className="grid grid-cols-2 gap-3">
                               <div className="p-2.5 rounded-lg bg-background/50 border border-border/60">
                                 <div className="text-[10px] font-semibold uppercase tracking-wider text-primary/70 mb-1">
-                                  Player 1
+                                  {t('player1')}
                                 </div>
                                 <div className="text-sm font-medium text-foreground">
                                   {rowLabel}
                                 </div>
                                 <div className="text-xs text-muted-foreground mt-0.5">
-                                  Payoff: <span className="font-mono text-primary">{p1Payoff}</span>
+                                  {t('payoff')}:{' '}
+                                  <span className="font-mono text-primary">{p1Payoff}</span>
                                 </div>
                               </div>
                               <div className="p-2.5 rounded-lg bg-background/50 border border-border/60">
                                 <div className="text-[10px] font-semibold uppercase tracking-wider text-[oklch(0.63_0.20_300)]/70 mb-1">
-                                  Player 2
+                                  {t('player2')}
                                 </div>
                                 <div className="text-sm font-medium text-foreground">
                                   {colLabel}
                                 </div>
                                 <div className="text-xs text-muted-foreground mt-0.5">
-                                  Payoff:{' '}
+                                  {t('payoff')}:{' '}
                                   <span className="font-mono text-[oklch(0.63_0.20_300)]">
                                     {p2Payoff}
                                   </span>
@@ -617,7 +654,7 @@ export default function GameTheoryPage() {
                                   key={labels[strategy] ?? strategy}
                                   className="flex justify-between gap-2 text-sm text-foreground"
                                 >
-                                  <span>{labels[strategy] ?? `Strategy ${strategy + 1}`}</span>
+                                  <span>{labels[strategy] ?? strategyFallback(strategy)}</span>
                                   <span className={`font-mono tabular-nums ${colorClass}`}>
                                     {formatProbability(probability)}
                                   </span>
@@ -651,19 +688,21 @@ export default function GameTheoryPage() {
                   <div className="space-y-4">
                     {[
                       {
-                        label: 'Player 1',
+                        label: t('player1'),
+                        side: 'row' as const,
                         strategies: result.dominatedStrategies.player1,
                         colorClass: 'text-primary',
                         accentStyle: 'border-primary/30 text-primary bg-primary/8',
                       },
                       {
-                        label: 'Player 2',
+                        label: t('player2'),
+                        side: 'col' as const,
                         strategies: result.dominatedStrategies.player2,
                         colorClass: 'text-[oklch(0.63_0.20_300)]',
                         accentStyle:
                           'border-[oklch(0.63_0.20_300)]/30 text-[oklch(0.63_0.20_300)] bg-[oklch(0.63_0.20_300)]/8',
                       },
-                    ].map(({ label, strategies, colorClass, accentStyle }) => (
+                    ].map(({ label, side, strategies, colorClass, accentStyle }) => (
                       <div
                         key={label}
                         className="p-3.5 rounded-xl bg-background/40 border border-border/60"
@@ -681,9 +720,8 @@ export default function GameTheoryPage() {
                                 variant="outline"
                                 className={`text-xs ${accentStyle}`}
                               >
-                                {label === 'Player 1'
-                                  ? (rowLabels[strategy] ?? `Strategy ${strategy + 1}`)
-                                  : (colLabels[strategy] ?? `Strategy ${strategy + 1}`)}
+                                {(side === 'row' ? rowLabels : colLabels)[strategy] ??
+                                  strategyFallback(strategy)}
                               </Badge>
                             ))}
                           </div>
@@ -696,8 +734,7 @@ export default function GameTheoryPage() {
                     {/* Summary insight */}
                     <div className="p-3.5 rounded-xl bg-muted/30 border border-border/40 mt-2">
                       <p className="text-xs text-muted-foreground leading-relaxed">
-                        Iterative elimination of dominated strategies (IESDS) simplifies the game
-                        and narrows down likely equilibrium outcomes.
+                        {t('iesdsHint')}
                       </p>
                     </div>
                   </div>
@@ -722,8 +759,8 @@ export default function GameTheoryPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             {[
               {
-                title: 'Nash Equilibrium',
-                body: 'Named after John Nash, a Nash equilibrium is a strategy profile where no player can unilaterally improve their payoff. It is the cornerstone of modern game theory, underpinning auction design, pricing strategy, and international relations.',
+                title: t('nashEquilibriumBadge'),
+                body: t('nashAbout'),
                 accentFrom: 'from-primary/15',
                 accentTo: 'to-primary/5',
                 borderColor: 'border-primary/25',
@@ -731,8 +768,8 @@ export default function GameTheoryPage() {
                 titleColor: 'text-primary',
               },
               {
-                title: "Prisoner's Dilemma",
-                body: 'The archetypal example of how individual rationality produces collectively suboptimal outcomes. Both players have a dominant strategy to defect, yet mutual defection (1,1) is worse than mutual cooperation (3,3) — the defining tension of social dilemmas.',
+                title: t('preset.prisonersDilemma'),
+                body: t('prisonersDilemmaAbout'),
                 accentFrom: 'from-[oklch(0.63_0.20_300)]/15',
                 accentTo: 'to-[oklch(0.63_0.20_300)]/5',
                 borderColor: 'border-[oklch(0.63_0.20_300)]/25',
@@ -740,8 +777,8 @@ export default function GameTheoryPage() {
                 titleColor: 'text-[oklch(0.63_0.20_300)]',
               },
               {
-                title: 'Applications',
-                body: 'Game theory informs economics, political science, evolutionary biology, computer science, and military strategy. Key applications include mechanism design for auctions, voting system analysis, firm pricing decisions, and modelling arms races.',
+                title: t('applicationsTitle'),
+                body: t('applicationsAbout'),
                 accentFrom: 'from-[oklch(0.65_0.20_155)]/15',
                 accentTo: 'to-[oklch(0.65_0.20_155)]/5',
                 borderColor: 'border-[oklch(0.65_0.20_155)]/25',
@@ -749,8 +786,8 @@ export default function GameTheoryPage() {
                 titleColor: 'text-[oklch(0.65_0.20_155)]',
               },
               {
-                title: 'Dominated Strategies',
-                body: 'A strategy is strictly dominated if another strategy always yields a higher payoff regardless of what opponents do. Rational players never play dominated strategies, and iterative elimination (IESDS) often uniquely solves the game.',
+                title: t('dominatedStrategies'),
+                body: t('dominatedAbout'),
                 accentFrom: 'from-destructive/12',
                 accentTo: 'to-destructive/4',
                 borderColor: 'border-destructive/25',
@@ -781,6 +818,6 @@ export default function GameTheoryPage() {
           </div>
         </m.section>
       </div>
-    </main>
+    </div>
   );
 }

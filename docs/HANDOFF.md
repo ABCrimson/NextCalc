@@ -48,7 +48,6 @@ Adversarial review before merge found and fixed **17 real bugs**, including two 
 - **GPU Lab clip export** — design documented in `simulation-cell.tsx` header: client-side `canvas.captureStream(30)` + MediaRecorder → WebM download; deliberately NOT via export-service.
 - **Multi-regressor fit visualization** — `fitModel` already handles `z ~ a*x + b*y`; only single-regressor curves are plotted (contour/3D surface would close it).
 - **CSV/XLSX file-upload import** for the data table (paste-only today).
-- **Canonical answers for linear-inequality and prime-factorization templates** (currently excluded from the drill picker as ungradeable).
 
 ## Remaining ranked backlog (see docs/ROADMAP.md for sketches)
 

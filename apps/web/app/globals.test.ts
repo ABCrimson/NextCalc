@@ -129,14 +129,38 @@ describe('contrast helper', () => {
   });
 });
 
+/** Feature accents: each has a fill/icon token and an `-fg` text token. */
+const ACCENTS = ['plot', 'symbolic', 'matrix', 'solver', 'units', 'algorithms', 'complex'] as const;
+
 describe('theme token pairs meet WCAG 2.2 AA', () => {
-  // [foreground token, background token, minimum ratio]: 4.5 for text, 3 for focus indicators.
+  // [foreground token, background token, minimum ratio]: 4.5 for text, 3 for focus indicators
+  // and non-text accents (WCAG 1.4.11).
   const pairs: Array<[string, string, number]> = [
     ['foreground', 'background', 4.5],
     ['primary-foreground', 'primary', 4.5],
     ['primary', 'background', 4.5],
     ['primary', 'card', 4.5],
     ['ring', 'background', 3],
+    ['destructive-foreground', 'destructive', 4.5],
+    ['destructive', 'background', 4.5],
+    ['destructive', 'card', 4.5],
+    ['muted-foreground', 'muted', 4.5],
+    ['muted-foreground', 'background', 4.5],
+    ['muted-foreground', 'card', 4.5],
+    ...['heading-from', 'heading-via', 'heading-to'].flatMap(
+      (stop): Array<[string, string, number]> => [
+        [stop, 'background', 4.5],
+        [stop, 'card', 4.5],
+      ],
+    ),
+    ...ACCENTS.flatMap(
+      (accent): Array<[string, string, number]> => [
+        [`accent-${accent}-fg`, 'background', 4.5],
+        [`accent-${accent}-fg`, 'card', 4.5],
+        [`accent-${accent}`, 'background', 3],
+        [`accent-${accent}`, 'card', 3],
+      ],
+    ),
   ];
 
   for (const [name, theme] of [
@@ -211,5 +235,48 @@ describe('custom utilities are Tailwind v4 @utility rules', () => {
     expect(rule).toMatch(/transition-duration:\s*var\(--duration-smooth\)/);
     expect(out).toMatch(/--duration-smooth:\s*300ms/);
     expect(out).toMatch(/--ease-in-out:\s*cubic-bezier\(0\.4, 0, 0\.2, 1\)/);
+  });
+
+  it('heading-gradient clips the theme heading gradient to the text', async () => {
+    const out = await build(['heading-gradient', 'md:heading-gradient']);
+    const rule = out.slice(out.indexOf('.heading-gradient {'));
+    expect(rule).toMatch(
+      /background-image:\s*linear-gradient\(\s*to right in oklab,\s*var\(--color-heading-from\),\s*var\(--color-heading-via\),\s*var\(--color-heading-to\)\s*\)/,
+    );
+    expect(rule).toMatch(/background-clip:\s*text/);
+    expect(rule).toMatch(/color:\s*transparent/);
+    expect(out).toContain('.md\\:heading-gradient {');
+  });
+
+  it('every feature accent yields text and fill utilities', async () => {
+    const out = await build(ACCENTS.flatMap((a) => [`text-accent-${a}-fg`, `bg-accent-${a}`]));
+    for (const accent of ACCENTS) {
+      expect(out).toMatch(
+        new RegExp(
+          `\\.text-accent-${accent}-fg \\{\\s*color: var\\(--color-accent-${accent}-fg\\)`,
+        ),
+      );
+      expect(out).toMatch(
+        new RegExp(
+          `\\.bg-accent-${accent} \\{\\s*background-color: var\\(--color-accent-${accent}\\)`,
+        ),
+      );
+    }
+  });
+});
+
+describe('heading and accent tokens are defined in both themes', () => {
+  const lightBlock = tokens(block('@theme {'));
+  const darkBlock = tokens(block("[data-theme='dark'] {"));
+  const names = [
+    'heading-from',
+    'heading-via',
+    'heading-to',
+    ...ACCENTS.flatMap((a) => [`accent-${a}`, `accent-${a}-fg`]),
+  ];
+
+  it.each(names)('--color-%s has a light value and a dark override', (name) => {
+    expect(lightBlock.has(name)).toBe(true);
+    expect(darkBlock.has(name)).toBe(true);
   });
 });

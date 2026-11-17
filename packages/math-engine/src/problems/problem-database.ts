@@ -1312,25 +1312,40 @@ export const PROBLEMS: ReadonlyArray<Problem> = [
   },
 ];
 
+/** Problems keyed by id, built once at module load. */
+const PROBLEMS_BY_ID: ReadonlyMap<string, Problem> = new Map(PROBLEMS.map((p) => [p.id, p]));
+
+/** Problems grouped by topic, in {@link PROBLEMS} order, built once at module load. */
+const PROBLEMS_BY_TOPIC: ReadonlyMap<MathTopic, ReadonlyArray<Problem>> = Map.groupBy(
+  PROBLEMS,
+  (p) => p.topic,
+);
+
+/** Problems grouped by difficulty, in {@link PROBLEMS} order, built once at module load. */
+const PROBLEMS_BY_DIFFICULTY: ReadonlyMap<DifficultyLevel, ReadonlyArray<Problem>> = Map.groupBy(
+  PROBLEMS,
+  (p) => p.difficulty,
+);
+
 /**
  * Get problem by ID
  */
 export function getProblem(id: string): Problem | undefined {
-  return PROBLEMS.find((p) => p.id === id);
+  return PROBLEMS_BY_ID.get(id);
 }
 
 /**
  * Get problems by topic
  */
 export function getProblemsByTopic(topic: MathTopic): ReadonlyArray<Problem> {
-  return PROBLEMS.filter((p) => p.topic === topic);
+  return PROBLEMS_BY_TOPIC.get(topic) ?? [];
 }
 
 /**
  * Get problems by difficulty
  */
 export function getProblemsByDifficulty(difficulty: DifficultyLevel): ReadonlyArray<Problem> {
-  return PROBLEMS.filter((p) => p.difficulty === difficulty);
+  return PROBLEMS_BY_DIFFICULTY.get(difficulty) ?? [];
 }
 
 /**
@@ -1351,13 +1366,6 @@ export function searchProblems(query: string): ReadonlyArray<Problem> {
  */
 export function getAllProblems(): ReadonlyArray<Problem> {
   return PROBLEMS;
-}
-
-/**
- * Get problem by ID (alias for getProblem for backward compatibility)
- */
-export function getProblemById(id: string): Problem | undefined {
-  return getProblem(id);
 }
 
 /**

@@ -38,14 +38,15 @@ export type PageRankEdgeId = Brand<string, 'EdgeId'>;
 export type AnimationSpeed = 'slow' | 'normal' | 'fast' | 'instant';
 
 /**
- * Transformer attention head configuration
+ * One attention head: its softmax attention matrix and the projected Q, K and V
+ * matrices (sequenceLength × d_k, X·W_Q, X·W_K, X·W_V), not the weight matrices.
  */
 export interface AttentionHead {
   readonly headId: number;
   readonly scores: ReadonlyArray<ReadonlyArray<AttentionScore>>;
-  readonly queryWeights: ReadonlyArray<ReadonlyArray<number>>;
-  readonly keyWeights: ReadonlyArray<ReadonlyArray<number>>;
-  readonly valueWeights: ReadonlyArray<ReadonlyArray<number>>;
+  readonly queries: ReadonlyArray<ReadonlyArray<number>>;
+  readonly keys: ReadonlyArray<ReadonlyArray<number>>;
+  readonly values: ReadonlyArray<ReadonlyArray<number>>;
 }
 
 /**

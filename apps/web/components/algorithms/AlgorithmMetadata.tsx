@@ -1,6 +1,9 @@
 import { Calendar, Clock, Layers, Tag } from 'lucide-react';
+import type { Messages } from 'next-intl';
 import { cn } from '@/lib/utils';
 import type { AlgorithmCategory, DifficultyLevel } from './AlgorithmCard';
+
+type AlgorithmMessages = Messages['algorithms'];
 
 /** Pre-translated field labels for the metadata panel. */
 export interface AlgorithmMetadataLabels {
@@ -35,7 +38,7 @@ export interface AlgorithmMetadataProps {
 }
 
 /** Maps algorithm categories to their `algorithms.category.*` message keys. */
-export const categoryKeyMap: Record<AlgorithmCategory, string> = {
+export const categoryKeyMap: Record<AlgorithmCategory, keyof AlgorithmMessages['category']> = {
   'machine-learning': 'machineLearning',
   cryptography: 'cryptography',
   quantum: 'quantumComputing',
@@ -47,7 +50,7 @@ export const categoryKeyMap: Record<AlgorithmCategory, string> = {
 };
 
 /** Maps difficulty levels to their `algorithms.difficulty.*` message keys. */
-export const difficultyKeyMap: Record<DifficultyLevel, string> = {
+export const difficultyKeyMap: Record<DifficultyLevel, keyof AlgorithmMessages['difficulty']> = {
   beginner: 'beginner',
   intermediate: 'intermediate',
   advanced: 'advanced',
