@@ -44,12 +44,16 @@ import {
   denseDivide,
   denseEval,
   denseTrim,
+  diskOffAxis,
+  disksDisjoint,
   findWitnessPoint,
+  type Gaussian,
   type Poly,
   polyEval,
   polyFromAstChecked,
   polyGcd,
   polyIsZero,
+  rootDisk,
   STURM_MAX_BITS,
   STURM_MAX_DEGREE,
   sturmSequence,
@@ -708,25 +712,63 @@ function distinctReals(claim: RootsClaim): readonly RealGroup[] {
   return groups;
 }
 
-/** C of step 6: real claims merged within h, finite complex claims merged within 1e-9 (Math.hypot). */
-function mergedClaimCount(claim: RootsClaim): number {
-  const complex: { readonly re: number; readonly im: number }[] = [];
-  for (const v of claimValues(claim)) {
-    const z = asParts(v);
-    if (z.im === 0 || !Number.isFinite(z.re) || !Number.isFinite(z.im)) continue;
-    if (!complex.some((w) => Math.hypot(z.re - w.re, z.im - w.im) <= 1e-9)) complex.push(z);
-  }
-  return distinctReals(claim).length + complex.length;
+/** The exact-equality key of a claimed value: String(-0) is '0', as -0 === 0. */
+function valueKey(v: RootClaim['value']): string {
+  const { re, im } = asParts(v);
+  return `${String(re)},${String(im)}`;
 }
 
-/** U of step 6: pairwise different claimed values before any merging (exact equality of (re, im)). */
+/** U of step 6: pairwise different claimed values (exact equality of (re, im)); nothing is merged. */
 const differentValueCount = (claim: RootsClaim): number =>
-  new Set(
-    claimValues(claim).map((v) => {
-      const { re, im } = asParts(v);
-      return `${String(re)},${String(im)}`; // String(-0) is '0', as -0 === 0
-    }),
-  ).size;
+  new Set(claimValues(claim).map(valueKey)).size;
+
+/**
+ * The finite non-real claims as exact Gaussian rationals (each part read by exactRational, the core's
+ * single reading of a point: ledger Ruling 28), an exactly repeated (re, im) kept once (controller
+ * ruling 52: it names one point). Nothing else is merged (revision ruling 33).
+ */
+function nonRealPoints(claim: RootsClaim): readonly Gaussian[] {
+  const points = new Map<string, Gaussian>();
+  for (const v of claimValues(claim)) {
+    const { re, im } = asParts(v);
+    const z = { re: exactRational(re), im: exactRational(im) };
+    if (im === 0 || z.re === null || z.im === null) continue; // real, or undecided (hasUndecided)
+    points.set(valueKey(v), { re: z.re, im: z.im });
+  }
+  return [...points.values()];
+}
+
+/**
+ * Revision ruling 33: the non-real claims cover every non-real root of G (the square-free part, of
+ * degree D0, with N distinct real roots) when their root disks (rootDisk, controller ruling 54) are each
+ * certified off the real axis, are pairwise certified disjoint, and number D0 - N: each disk then holds
+ * its own non-real root, and there are D0 - N of them. `inconclusive` for a count other than D0 - N (a
+ * count below may hide a disk holding two roots; a count above cannot happen), a zero derivative, or a
+ * failed off-axis or disjointness test (an overlap does not prove two claims are one root); `too-large`
+ * as soon as a built value exceeds STURM_MAX_BITS. Never a fail.
+ */
+function complexCover(
+  g: Dense,
+  points: readonly Gaussian[],
+  nonRealRoots: number,
+): 'certified' | 'inconclusive' | 'too-large' {
+  if (points.length !== nonRealRoots) return 'inconclusive';
+  const disks: { readonly z: Gaussian; readonly r2: Rational }[] = [];
+  for (const z of points) {
+    const disk = rootDisk(g, z, STURM_MAX_BITS);
+    if (disk.kind !== 'radius') return disk.kind === 'too-large' ? 'too-large' : 'inconclusive';
+    const off = diskOffAxis(z, disk.r2, STURM_MAX_BITS);
+    if (off === null) return 'too-large';
+    if (!off) return 'inconclusive';
+    for (const other of disks) {
+      const apart = disksDisjoint(z, disk.r2, other.z, other.r2, STURM_MAX_BITS);
+      if (apart === null) return 'too-large';
+      if (!apart) return 'inconclusive';
+    }
+    disks.push({ z, r2: disk.r2 });
+  }
+  return 'certified';
+}
 
 /** The Cauchy bound B = 1 + max over i < n of abs(a_i / a_n), exact; 1 for a constant. */
 function cauchyBound(dense: Dense): Rational {
@@ -912,7 +954,10 @@ function isFloatExact(q: Rational): boolean {
 const completeClaim = (claim: RootsClaim): boolean =>
   claim.kind === 'none' || (claim.kind === 'set' && claim.complete);
 
-/** Step 6: the Sturm count of real roots against the distinct real claims. */
+/**
+ * Step 6: the Sturm count of real roots against the distinct real claims and, for non-real claims,
+ * the disjoint root disks of revision ruling 33 against the D0 - N non-real roots.
+ */
 const sturmCountStep: RootsStep = {
   id: 'roots.sturmCount',
   obligations: ['roots.complete'],
@@ -940,7 +985,8 @@ const sturmCountStep: RootsStep = {
     const brackets = ranLadder ? state.brackets : isolateGroups(groups, seq).brackets;
     const g = polyGcd(dense, denseDerivative(dense), STURM_MAX_BITS);
     if (g === null) return skipped(sturmCountStep, params, 'too-large');
-    const D0 = denseDegree(denseDivide(dense, g).q);
+    const squareFree = denseDivide(dense, g).q;
+    const D0 = denseDegree(squareFree);
     const complex = claimValues(ctx.claim).some(isComplexValue);
     const U = differentValueCount(ctx.claim);
     if (complex && U < D0) {
@@ -967,10 +1013,14 @@ const sturmCountStep: RootsStep = {
     if (hasUndecided(ctx.claim)) return skipped(sturmCountStep, params, 'inconclusive');
     // Rule 4 (ruling 46): R = N counts, and every real group has its own isolating bracket, so the R
     // groups sit at R different roots (two claims h apart around one root do not cover two roots).
-    if (R === N && brackets.size === R && (!complex || mergedClaimCount(ctx.claim) === D0)) {
-      return passed(sturmCountStep, params);
-    }
-    return skipped(sturmCountStep, params, 'inconclusive');
+    if (R !== N || brackets.size !== R) return skipped(sturmCountStep, params, 'inconclusive');
+    if (!complex) return passed(sturmCountStep, params);
+    // With non-real claims, the disk certificate of revision ruling 33 must cover the D0 - N
+    // non-real roots; it never fails, so a claim it cannot certify is skipped.
+    const cover = complexCover(squareFree, nonRealPoints(ctx.claim), D0 - N);
+    return cover === 'certified'
+      ? passed(sturmCountStep, params)
+      : skipped(sturmCountStep, params, cover);
   },
 };
 

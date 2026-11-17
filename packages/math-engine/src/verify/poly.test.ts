@@ -12,7 +12,11 @@ import {
   type Dense,
   denseDerivative,
   denseDivide,
+  diskOffAxis,
+  disksDisjoint,
   findWitnessPoint,
+  type Gaussian,
+  gaussianEval,
   type Poly,
   polyDerivative,
   polyEquals,
@@ -25,11 +29,12 @@ import {
   polySub,
   polyVariables,
   rationalFunctionLimit,
+  rootDisk,
   STURM_MAX_BITS,
   sturmSequence,
   univariate,
 } from './poly';
-import { cmp, mul, type Rational, rat, rationalFromNumber } from './rational';
+import { cmp, exactRational, mul, type Rational, rat, rationalFromNumber } from './rational';
 
 const P = (s: string): Poly => {
   const p = polyFromAst(parse(s));
@@ -399,6 +404,64 @@ describe('rationalFunctionLimit (3.8)', () => {
     expect(rationalFunctionLimit(D('x^3'), D('x'), '-inf', 'both')).toEqual({ kind: '+inf' });
     expect(rationalFunctionLimit(D('x^3'), D('x^2'), '-inf', 'both')).toEqual({ kind: '-inf' });
     expect(rationalFunctionLimit(D('x'), D('0'), rat(0n), 'both')).toEqual({ kind: 'dne' });
+  });
+});
+
+describe('root disks for complex completeness (revision ruling 33)', () => {
+  const z = (re: Rational, im: Rational): Gaussian => ({ re, im });
+  const i = z(rat(0n), rat(1n));
+
+  it('evaluates a polynomial at a Gaussian rational exactly', () => {
+    // (1 + 2i)^2 + 1 = -2 + 4i.
+    expect(gaussianEval(D('x^2 + 1'), z(rat(1n), rat(2n)), STURM_MAX_BITS)).toEqual(
+      z(rat(-2n), rat(4n)),
+    );
+    // 3z^2 - z + 1/2 at z = 1/2 + i/3: 3z^2 = 5/12 + i, so the value is 5/12 + 2i/3.
+    expect(gaussianEval(D('3*x^2 - x + 1/2'), z(rat(1n, 2n), rat(1n, 3n)), STURM_MAX_BITS)).toEqual(
+      z(rat(5n, 12n), rat(2n, 3n)),
+    );
+    expect(gaussianEval(D('x^2 + 1'), i, STURM_MAX_BITS)).toEqual(z(rat(0n), rat(0n)));
+  });
+
+  it("gives r^2 = n^2 abs(G(z))^2 / abs(G'(z))^2, and 0 at an exact root", () => {
+    expect(rootDisk(D('x^2 + 1'), i, STURM_MAX_BITS)).toEqual({ kind: 'radius', r2: rat(0n) });
+    // G(2i) = -3, G'(2i) = 4i: r^2 = 4 * 9 / 16; the root i lies 1 <= 3/2 away.
+    expect(rootDisk(D('x^2 + 1'), z(rat(0n), rat(2n)), STURM_MAX_BITS)).toEqual({
+      kind: 'radius',
+      r2: rat(9n, 4n),
+    });
+  });
+
+  it('reports a vanishing derivative at a non-root', () => {
+    // G = x^3 + 3x: G(i) = 2i, G'(i) = 3i^2 + 3 = 0.
+    expect(rootDisk(D('x^3 + 3*x'), i, STURM_MAX_BITS)).toEqual({ kind: 'zero-derivative' });
+  });
+
+  it('stops at the bit cap (too-large), never a radius', () => {
+    // The real part 5e-324 = 2^-1074: its fourth power has a 4296-bit denominator.
+    const tiny = exactRational(5e-324);
+    if (tiny === null) throw new Error('5e-324 is finite');
+    expect(gaussianEval(D('x^4 + 1'), z(tiny, rat(1n)), STURM_MAX_BITS)).toBeNull();
+    expect(rootDisk(D('x^4 + 1'), z(tiny, rat(1n)), STURM_MAX_BITS)).toEqual({
+      kind: 'too-large',
+    });
+    expect(rootDisk(D('1000*x^2 + 1'), z(rat(0n), rat(2n)), 8)).toEqual({ kind: 'too-large' });
+  });
+
+  it('certifies off-axis and disjoint disks only by strict inequalities', () => {
+    expect(diskOffAxis(i, rat(1n), STURM_MAX_BITS)).toBe(false); // Im^2 = r^2: touches the axis
+    expect(diskOffAxis(i, rat(99n, 100n), STURM_MAX_BITS)).toBe(true);
+    expect(diskOffAxis(z(rat(0n), rat(-1n)), rat(99n, 100n), STURM_MAX_BITS)).toBe(true);
+    const zero = z(rat(0n), rat(0n));
+    const two = z(rat(2n), rat(0n));
+    // abs(z1 - z2)^2 = 4 = 2 * (1 + 1): not certified (the disks touch).
+    expect(disksDisjoint(zero, rat(1n), two, rat(1n), STURM_MAX_BITS)).toBe(false);
+    expect(disksDisjoint(zero, rat(99n, 100n), two, rat(99n, 100n), STURM_MAX_BITS)).toBe(true);
+    // abs(z1 - z2) = 2 > 1.4 + 0.5 = r1 + r2, yet 4 <= 2 * (1.96 + 0.25): the sufficient test declines.
+    expect(disksDisjoint(zero, rat(49n, 25n), two, rat(1n, 4n), STURM_MAX_BITS)).toBe(false);
+    // A built value over the cap: null (the caller reads too-large).
+    expect(diskOffAxis(z(rat(0n), rat(1000n)), rat(1n), 8)).toBeNull();
+    expect(disksDisjoint(zero, rat(1n), z(rat(1000n), rat(0n)), rat(1n), 8)).toBeNull();
   });
 });
 

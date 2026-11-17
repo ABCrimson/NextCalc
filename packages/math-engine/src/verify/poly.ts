@@ -640,6 +640,96 @@ export function complexHorner(
   return { re, im };
 }
 
+/** An exact Gaussian rational re + im·i. */
+export interface Gaussian {
+  readonly re: Rational;
+  readonly im: Rational;
+}
+
+/**
+ * p(z) at a Gaussian rational z by exact Horner on (re, im) pairs (revision ruling 33). Null as soon
+ * as a produced real or imaginary part has a numerator or denominator over maxBits bits, so the work
+ * stays bounded (spec 3.7).
+ */
+export function gaussianEval(p: Dense, z: Gaussian, maxBits: number): Gaussian | null {
+  let re = ZERO;
+  let im = ZERO;
+  for (let i = p.length - 1; i >= 0; i--) {
+    const nextRe = add(sub(mul(re, z.re), mul(im, z.im)), p[i] ?? ZERO);
+    const nextIm = add(mul(re, z.im), mul(im, z.re));
+    if (over(nextRe, maxBits) || over(nextIm, maxBits)) return null;
+    re = nextRe;
+    im = nextIm;
+  }
+  return { re, im };
+}
+
+/** abs(z)^2 = re^2 + im^2, exact; null when it has a numerator or denominator over maxBits bits. */
+function absSquared(z: Gaussian, maxBits: number): Rational | null {
+  const s = add(mul(z.re, z.re), mul(z.im, z.im));
+  return over(s, maxBits) ? null : s;
+}
+
+/** A root disk about a point (revision ruling 33): its squared radius, or why there is none. */
+export type RootDisk =
+  | { readonly kind: 'radius'; readonly r2: Rational }
+  | { readonly kind: 'zero-derivative' }
+  | { readonly kind: 'too-large' };
+
+/**
+ * The squared radius r^2 = n^2·abs(G(z))^2 / abs(G'(z))^2 of a closed disk about z that holds at least
+ * one root of G, n = deg G (revision ruling 33). The bound: G'/G = Σ 1/(z − ζ) over the n roots ζ of G
+ * with multiplicity, so abs(G'(z)/G(z)) <= n / min abs(z − ζ), that is min abs(z − ζ) <= n·abs(G(z)) /
+ * abs(G'(z)). Exact rational arithmetic on squared magnitudes only (no square root, no float).
+ * r^2 = 0 when G(z) = 0 (z is a root); `zero-derivative` when G(z) ≠ 0 and G'(z) = 0 (no bound);
+ * `too-large` as soon as a built numerator or denominator is over maxBits bits.
+ */
+export function rootDisk(g: Dense, z: Gaussian, maxBits: number): RootDisk {
+  const value = gaussianEval(g, z, maxBits);
+  if (value === null) return { kind: 'too-large' };
+  if (value.re.n === 0n && value.im.n === 0n) return { kind: 'radius', r2: ZERO };
+  const slope = gaussianEval(denseDerivative(g), z, maxBits);
+  if (slope === null) return { kind: 'too-large' };
+  const n = BigInt(Math.max(0, denseDegree(g)));
+  const top = absSquared(value, maxBits);
+  const bottom = absSquared(slope, maxBits);
+  if (top === null || bottom === null) return { kind: 'too-large' };
+  const scaled = mul(rat(n * n), top);
+  if (over(scaled, maxBits)) return { kind: 'too-large' };
+  const r2 = div(scaled, bottom); // null exactly when abs(G'(z))^2 = 0
+  if (r2 === null) return { kind: 'zero-derivative' };
+  return over(r2, maxBits) ? { kind: 'too-large' } : { kind: 'radius', r2 };
+}
+
+/**
+ * True when the closed disk of squared radius r2 about z misses the real axis: Im(z)^2 > r2, strictly
+ * (revision ruling 33; a disk that touches the axis certifies nothing). Null when Im(z)^2 is over
+ * maxBits bits.
+ */
+export function diskOffAxis(z: Gaussian, r2: Rational, maxBits: number): boolean | null {
+  const im2 = mul(z.im, z.im);
+  return over(im2, maxBits) ? null : cmp(im2, r2) > 0;
+}
+
+/**
+ * True when the closed disks (a, ra2) and (b, rb2) are certified disjoint: abs(a − b)^2 > 2·(ra2 + rb2),
+ * strictly (revision ruling 33). Sufficient, as (ra + rb)^2 <= 2·(ra^2 + rb^2) gives abs(a − b) > ra + rb.
+ * Null when a built numerator or denominator is over maxBits bits.
+ */
+export function disksDisjoint(
+  a: Gaussian,
+  ra2: Rational,
+  b: Gaussian,
+  rb2: Rational,
+  maxBits: number,
+): boolean | null {
+  const d = { re: sub(a.re, b.re), im: sub(a.im, b.im) };
+  if (over(d.re, maxBits) || over(d.im, maxBits)) return null;
+  const gap = absSquared(d, maxBits);
+  const reach = mul(rat(2n), add(ra2, rb2));
+  return gap === null || over(reach, maxBits) ? null : cmp(gap, reach) > 0;
+}
+
 export type ExactLimit =
   | { readonly kind: 'value'; readonly value: Rational }
   | { readonly kind: '+inf' }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createSeededRandom } from '../problems/templates/seeded-rng';
 import { solve } from '../solver/solve';
 import { sturmSequence } from './poly';
 import { cmp, rat } from './rational';
@@ -904,5 +905,121 @@ describe('verifyRoots: Task 10 fix round 2 (controller ruling 51)', () => {
     }
     // The root 1 of x^25 - 1 sits on a grid sign change; its plateau minimum is 1: still checked.
     expect(verifyRoots('x^25 - 1 = 0', 'x', set([1], true), OPTS).verdict).toBe('checked');
+  });
+});
+
+describe('verifyRoots: complex completeness by disjoint root disks (revision ruling 33)', () => {
+  type Value = number | { real: number; imag: number };
+  const c = (real: number, imag: number): Value => ({ real, imag });
+
+  it('never checks x^4 + 5x^2 + 4 claimed {i, 1.0000000015i, 2i, -2i} with -i missing', () => {
+    const start = performance.now();
+    const r = verifyRoots(
+      'x^4 + 5x^2 + 4 = 0',
+      'x',
+      set([c(0, 1), c(0, 1.0000000015), c(0, 2), c(0, -2)], true),
+      OPTS,
+    );
+    const elapsed = performance.now() - start;
+    expect(r.verdict).toBe('unverified');
+    expect(reason(r, 'roots.sturmCount')).toBe('inconclusive');
+    expect(elapsed).toBeLessThan(1000);
+    // The complete set {+-i, +-2i} stays checked.
+    const full = verifyRoots(
+      'x^4 + 5x^2 + 4 = 0',
+      'x',
+      set([c(0, 1), c(0, -1), c(0, 2), c(0, -2)], true),
+      OPTS,
+    );
+    expect([full.verdict, status(full, 'roots.sturmCount')]).toEqual(['checked', 'pass']);
+  });
+
+  it("keeps x^2 + 1 {i, -i} and x^2 + 10^-10 at the solver's output checked", () => {
+    const unit = verifyRoots('x^2 + 1 = 0', 'x', set([c(0, 1), c(0, -1)], true), OPTS);
+    expect([unit.verdict, status(unit, 'roots.sturmCount')]).toEqual(['checked', 'pass']);
+    const solved = rootsClaimFromSolveResult(solve('x^2 + 10^-10 = 0', 'x'));
+    const small = verifyRoots('x^2 + 10^-10 = 0', 'x', solved, OPTS);
+    expect([small.verdict, status(small, 'roots.sturmCount')]).toEqual(['checked', 'pass']);
+  });
+
+  it('never counts a claim with a tiny imaginary part beside a real root as a non-real root', () => {
+    // (x - 1)(x^2 + 1): the disk of 1 + 1e-20i reaches the real axis, so it certifies no non-real root.
+    for (const roots of [
+      [1, c(1, 1e-20), c(0, 1)], // -i missing: only the off-axis test catches it
+      [1, c(1, 1e-20), c(0, 1), c(0, -1)],
+    ]) {
+      const r = verifyRoots('(x - 1)*(x^2 + 1) = 0', 'x', set(roots, true), OPTS);
+      expect([roots.length, reason(r, 'roots.sturmCount')]).toEqual([roots.length, 'inconclusive']);
+      expect([roots.length, r.verdict]).toEqual([roots.length, 'unverified']);
+    }
+    const exact = verifyRoots(
+      '(x - 1)*(x^2 + 1) = 0',
+      'x',
+      set([1, c(0, 1), c(0, -1)], true),
+      OPTS,
+    );
+    expect([exact.verdict, status(exact, 'roots.sturmCount')]).toEqual(['checked', 'pass']);
+  });
+
+  it('reads an exactly repeated non-real claim as one disk (controller ruling 52)', () => {
+    const r = verifyRoots('x^2 + 1 = 0', 'x', set([c(0, 1), c(0, 1), c(0, -1)], true), OPTS);
+    expect([r.verdict, status(r, 'roots.sturmCount')]).toEqual(['checked', 'pass']);
+  });
+
+  it('property: random quartics with Gaussian-rational roots (seeded, 240 cases)', () => {
+    const rng = createSeededRandom('witness-s1#revision-ruling-33');
+    const halfInt = (): number => (Math.floor(rng() * 13) - 6) / 2; // -3, -2.5, ..., 3
+    const nonZero = (): number => ((rng() < 0.5 ? -1 : 1) * (1 + Math.floor(rng() * 6))) / 2;
+    const pair = (p: number, q: number): { text: string; roots: Value[] } => ({
+      text: `(x^2 + (${-2 * p})*x + (${p * p + q * q}))`,
+      roots: [c(p, q), c(p, -q)],
+    });
+    const key = (v: Value): string => (typeof v === 'number' ? `${v},0` : `${v.real},${v.imag}`);
+    const bad: string[] = [];
+    const start = performance.now();
+    for (let n = 0; n < 240; n++) {
+      const first = pair(halfInt(), nonZero());
+      let text: string;
+      let all: Value[];
+      if (n % 3 === 0) {
+        // One complex pair and one real pair (a = b gives a double real root).
+        const a = halfInt();
+        const b = halfInt();
+        text = `${first.text}*(x + (${-a}))*(x + (${-b}))`;
+        all = [...first.roots, a, b];
+      } else {
+        // Two complex pairs ((p, abs(q)) = (s, abs(t)) gives F = Q^2, D0 = 2).
+        const second = pair(halfInt(), nonZero());
+        text = `${first.text}*${second.text}`;
+        all = [...first.roots, ...second.roots];
+      }
+      // The correct complete claim lists each distinct root once, so its size is D0.
+      const distinct = [...new Map(all.map((v) => [key(v), v])).values()];
+      const equation = `${text} = 0`;
+      const sturm = (roots: readonly Value[]) =>
+        status(verifyRoots(equation, 'x', set(roots, true), OPTS), 'roots.sturmCount');
+      if (sturm(distinct) !== 'pass') bad.push(`complete ${equation}`);
+      // The counter-example's shape: drop a non-real root, add a perturbed copy of another one.
+      const nonReal = distinct.filter(
+        (v): v is { real: number; imag: number } => typeof v !== 'number',
+      );
+      const source = nonReal[0];
+      const dropped = nonReal.at(-1);
+      if (source === undefined || dropped === undefined || source === dropped) {
+        bad.push(`no two non-real roots ${equation}`);
+        continue;
+      }
+      const shifted = c(source.real, source.imag + 1.5e-9 * Math.max(1, Math.abs(source.imag)));
+      if (sturm([...distinct.filter((v) => v !== dropped), shifted]) === 'pass') {
+        bad.push(`perturbed ${equation}`);
+      }
+      const drop = Math.floor(rng() * distinct.length);
+      if (sturm(distinct.filter((_, k) => k !== drop)) === 'pass') {
+        bad.push(`dropped ${drop} ${equation}`);
+      }
+    }
+    const elapsed = performance.now() - start;
+    expect(bad).toEqual([]);
+    expect(elapsed).toBeLessThan(4000);
   });
 });
