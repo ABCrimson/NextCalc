@@ -18,9 +18,10 @@ env:
   TURBO_TEAM: ${{ vars.TURBO_TEAM }}
   # Pull requests typecheck, test and build only the packages their changes
   # affect (compared with the merge base of `main`); pushes to `main` run the
-  # full graph. The browser smoke job always builds the web app and its
-  # dependencies. Turbo's remote cache (TURBO_TOKEN) replays unchanged tasks
-  # in every job. Lint is not a turbo task: one Biome run checks the whole repo.
+  # full graph. The browser smoke job always builds the web app (the workspace
+  # packages ship source, so only web has a build). Turbo's remote cache
+  # (TURBO_TOKEN) replays unchanged tasks in every job. Lint is not a turbo task:
+  # one Biome run checks the whole repo.
   TURBO_AFFECTED: ${{ github.event_name == 'pull_request' && '--affected' || '' }}
 
 # The jobs that pass `--affected` (typecheck, test, build) check out full,
@@ -109,7 +110,7 @@ jobs:
 
       - uses: ./.github/actions/setup
 
-      - name: Build all packages
+      - name: Build the web app
         env:
           AUTH_SECRET: ci-build-placeholder
         run: pnpm build $TURBO_AFFECTED
@@ -145,8 +146,9 @@ jobs:
 
       # Under CI, playwright.config.ts serves the app with `next start`, which
       # needs the production build in .next; the workspace packages the app
-      # imports are built first, in dependency order.
-      - name: Build web and its dependencies
+      # imports ship source, so only the web build runs; the `...` filter also pulls in
+      # its typecheck dependency.
+      - name: Build the web app
         run: pnpm turbo run build --filter="@nextcalc/web..."
 
       # The browser cache is keyed on the installed @playwright/test version,

@@ -74,7 +74,7 @@ serves it at `http://localhost:3005/api/graphql`.
 ### Building
 
 ```bash
-pnpm build                         # Build all packages
+pnpm build                         # Build the web app (workspace packages are source-only, so nothing else builds)
 pnpm build --filter @nextcalc/web  # Build web only
 ```
 
@@ -151,8 +151,7 @@ pnpm --filter @nextcalc/rate-limiter dev     # http://localhost:8789
 
 ```bash
 pnpm --filter @nextcalc/math-engine test     # Run math engine tests
-pnpm --filter @nextcalc/math-engine build    # Build math engine
-pnpm --filter @nextcalc/math-engine rebuild  # Clean + build
+pnpm --filter @nextcalc/math-engine typecheck  # tsc --noEmit (packages ship source; there is no build step)
 ```
 
 ## Monorepo Package Map

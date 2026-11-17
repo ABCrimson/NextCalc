@@ -73,7 +73,7 @@ Or via GitHub Actions: `.github/workflows/deploy-workers.yml` triggers on change
 1. **Lint** -- `pnpm check` (`biome ci --error-on-warnings .`, the whole repository)
 2. **Typecheck** -- `pnpm typecheck` (TypeScript 7 native, see `DEVELOPMENT.md`)
 3. **Test** -- `pnpm test`, then the coverage thresholds (`turbo run test:coverage`)
-4. **Build** -- `pnpm build` (Turborepo, all packages). Sets a placeholder `AUTH_SECRET` for NextAuth.
+4. **Build** -- `pnpm build` (Turborepo; only the web app has a build, the internal packages ship source). Sets a placeholder `AUTH_SECRET` for NextAuth.
 
 Pull requests run typecheck, test and build only for the packages their changes affect (`turbo --affected`); pushes to `main` run the full graph.
 

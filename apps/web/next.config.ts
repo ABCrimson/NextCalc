@@ -30,24 +30,9 @@ const nextConfig: NextConfig = {
   // for new code; the compiler optimizes components at build time.
   reactCompiler: true,
 
-  // Turbopack (default dev bundler): workspace root and package aliases
+  // Turbopack (default dev bundler): workspace root
   turbopack: {
     root: resolve(import.meta.dirname, '../../'),
-    resolveAlias: {
-      '@nextcalc/types': '../../packages/types/src',
-      '@nextcalc/math-engine': '../../packages/math-engine/dist',
-      '@nextcalc/math-engine/stats': '../../packages/math-engine/dist/stats',
-      '@nextcalc/math-engine/complex': '../../packages/math-engine/dist/complex',
-      '@nextcalc/math-engine/matrix': '../../packages/math-engine/dist/matrix',
-      '@nextcalc/math-engine/solver': '../../packages/math-engine/dist/solver',
-      '@nextcalc/math-engine/symbolic': '../../packages/math-engine/dist/symbolic',
-      '@nextcalc/math-engine/units': '../../packages/math-engine/dist/units',
-      '@nextcalc/math-engine/parser': '../../packages/math-engine/dist/parser',
-      '@nextcalc/math-engine/wasm': '../../packages/math-engine/dist/wasm',
-      '@nextcalc/math-engine/chaos': '../../packages/math-engine/dist/chaos',
-      '@nextcalc/math-engine/game-theory': '../../packages/math-engine/dist/game-theory',
-      '@nextcalc/plot-engine': '../../packages/plot-engine/dist',
-    },
   },
 
   // Image optimization: `qualities` lists every allowed `quality` value
@@ -58,12 +43,6 @@ const nextConfig: NextConfig = {
     qualities: [50, 75, 90, 100],
     minimumCacheTTL: 14400, // 4 hours
   },
-
-  // Transpile workspace packages
-  // Only transpile @nextcalc/types (alias points to src/).
-  // math-engine and plot-engine aliases point to dist/ (pre-built), so
-  // they don't need transpilation and it would conflict with resolveAlias.
-  transpilePackages: ['@nextcalc/types'],
 
   // Experimental features
   experimental: {

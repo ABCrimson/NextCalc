@@ -34,14 +34,17 @@ Browser Client (Next.js 16 + React 19.3)
 @nextcalc/rate-limiter    (standalone, uses a Cloudflare Durable Object)
 ```
 
-**Build order** (enforced by Turborepo):
+Internal packages ship source (just-in-time packages) and have no build step: every tool resolves
+`@nextcalc/*` through each package's `exports` to its `src`. Only `@nextcalc/web` builds. Turborepo's
+`transit` task keeps the `typecheck` and `test` caches keyed on the sources of a package's
+dependencies while those tasks run in parallel:
 
-1. `@nextcalc/types` (no deps)
-2. `@nextcalc/math-engine` (depends on mathjs)
-3. `@nextcalc/database` (depends on Prisma + Neon adapter)
-4. `@nextcalc/plot-engine` (depends on math-engine, Three.js)
-5. `@nextcalc/api` (depends on database)
-6. `@nextcalc/web` (depends on all above)
+- `@nextcalc/types` (no deps)
+- `@nextcalc/math-engine` (depends on mathjs)
+- `@nextcalc/database` (depends on Prisma + Neon adapter)
+- `@nextcalc/plot-engine` (depends on math-engine, Three.js)
+- `@nextcalc/api` (depends on database)
+- `@nextcalc/web` (depends on all above; the only package with a build)
 
 ## Data Flow
 

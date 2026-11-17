@@ -4,7 +4,7 @@
   "globalDependencies": ["**/.env.*local", "tsconfig.json", ".nvmrc"],
   "tasks": {
     "build": {
-      "description": "Build all workspaces in dependency order",
+      "description": "Build the web app (internal packages ship source and have no build)",
       "dependsOn": ["^build"],
       "env": [
         "DATABASE_URL",
@@ -31,8 +31,12 @@
         "NEXT_PUBLIC_SENTRY_DSN",
         "NEXT_PUBLIC_EXPORT_SERVICE_URL"
       ],
-      "outputs": [".next/**", "dist/**", "build/**"],
+      "outputs": [".next/**", "build/**"],
       "outputLogs": "new-only"
+    },
+    "transit": {
+      "description": "No-op task that lets dependent tasks run in parallel while their cache keys still change when an internal dependency's source changes: workspace packages ship source (just-in-time), so typecheck and test need no dependency build",
+      "dependsOn": ["^transit"]
     },
     "dev": {
       "description": "Run dev servers (persistent, uncached)",
@@ -41,13 +45,13 @@
     },
     "test": {
       "description": "Run unit tests across workspaces",
-      "dependsOn": ["^build"],
+      "dependsOn": ["transit"],
       "outputs": ["coverage/**"],
       "outputLogs": "new-only"
     },
     "test:coverage": {
       "description": "Run unit tests with v8 coverage and enforce each package's thresholds",
-      "dependsOn": ["^build"],
+      "dependsOn": ["transit"],
       "outputs": ["coverage/**"],
       "outputLogs": "new-only"
     },
@@ -57,7 +61,7 @@
     },
     "typecheck": {
       "description": "Type-check all workspaces with tsc",
-      "dependsOn": ["^build"],
+      "dependsOn": ["transit"],
       "outputs": []
     }
   }

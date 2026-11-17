@@ -317,6 +317,9 @@ importers:
       '@nextcalc/plot-engine':
         specifier: workspace:*
         version: link:../../packages/plot-engine
+      '@nextcalc/types':
+        specifier: workspace:*
+        version: link:../../packages/types
       '@nosecone/next':
         specifier: 1.16.0
         version: 1.16.0(next@16.5.0-canary.53(@babel/core@8.1.2)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.0-alpha-2026-11-16)(@types/node@26.6.6)(babel-plugin-react-compiler@0.0.0-experimental-a1856f3-20260507)(react-dom@19.3.0-canary-df6aa4ec-20261112(react@19.3.0-canary-df6aa4ec-20261112))(react@19.3.0-canary-df6aa4ec-20261112))

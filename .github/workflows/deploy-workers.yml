@@ -65,8 +65,8 @@ jobs:
             *) echo "::error::turbo query affected failed (exit $code)"; exit 1 ;;
           esac
 
-      # Gate: the worker's own typecheck and tests (plus their ^build
-      # dependencies) must pass before wrangler deploys it.
+      # Gate: the worker's own typecheck and tests (workspace packages are
+      # source-only, so no dependency build runs) must pass before wrangler deploys it.
       - name: Typecheck and test ${{ matrix.worker }}
         if: steps.query.outputs.deploy == 'true'
         run: pnpm turbo run typecheck test --filter="@nextcalc/${{ matrix.worker }}"

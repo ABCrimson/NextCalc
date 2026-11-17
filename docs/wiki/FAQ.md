@@ -17,7 +17,7 @@ pnpm --filter @nextcalc/database db:generate
 ### Type errors after package update
 
 ```bash
-pnpm clean && pnpm install && pnpm build
+pnpm install && pnpm typecheck
 ```
 
 ### NextAuth `Configuration` error

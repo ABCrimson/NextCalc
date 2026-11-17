@@ -3,18 +3,13 @@
   "compilerOptions": {
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
-    "outDir": "./dist",
-    "rootDir": "./src",
-    "composite": true,
-    "declaration": true,
-    "declarationMap": true,
-    "sourceMap": true,
     "lib": ["ESNext", "WebWorker"],
     "target": "ESNext",
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "noEmit": true,
     "types": []
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "src/**/*.test.ts", "src/wasm/native/**"]
+  "exclude": ["node_modules", "src/**/*.test.ts", "src/wasm/native/**"]
 }

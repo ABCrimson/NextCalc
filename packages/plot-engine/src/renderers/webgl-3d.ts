@@ -317,7 +317,8 @@ function paintFacesInWorker(
   return new Promise((resolve, reject) => {
     let worker: Worker;
     try {
-      worker = new Worker(new URL('./cubemap.worker.js', import.meta.url), { type: 'module' });
+      // The package ships source, so the bundler resolves the worker from its .ts file.
+      worker = new Worker(new URL('./cubemap.worker.ts', import.meta.url), { type: 'module' });
     } catch {
       resolve(null);
       return;

@@ -61,7 +61,7 @@ pnpm dev
 | Command | Description |
 |:--------|:------------|
 | `pnpm dev` | Start all packages in dev mode |
-| `pnpm build` | Build everything (Turborepo) |
+| `pnpm build` | Build the web app (Turborepo; internal packages ship source and have no build) |
 | `pnpm test` | Run all tests (Vitest) |
 | `pnpm lint` | Lint the whole repository with Biome (warnings fail) |
 | `pnpm check` | `biome ci`: lint + format check, exactly what CI runs |

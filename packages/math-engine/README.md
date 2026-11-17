@@ -72,8 +72,6 @@ See [FOURIER_EXAMPLES.md](FOURIER_EXAMPLES.md) and [GRAPH_THEORY_EXAMPLES.md](GR
 
 ```bash
 pnpm --filter @nextcalc/math-engine test       # Vitest
-pnpm --filter @nextcalc/math-engine build      # tsc build
-pnpm --filter @nextcalc/math-engine rebuild    # clean + build
 pnpm --filter @nextcalc/math-engine typecheck  # tsc --noEmit
 ```
 

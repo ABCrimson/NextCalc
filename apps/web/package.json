@@ -37,6 +37,7 @@
     "@nextcalc/database": "workspace:*",
     "@nextcalc/math-engine": "workspace:*",
     "@nextcalc/plot-engine": "workspace:*",
+    "@nextcalc/types": "workspace:*",
     "@nosecone/next": "1.16.0",
     "@sentry/nextjs": "11.13.0",
     "@serwist/next": "10.0.0-preview.14",
