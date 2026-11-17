@@ -1384,6 +1384,44 @@ describe('deriveSeed and the budget clock', () => {
     expect(startBudget(0, () => 0).exhausted()).toBe(true);
   });
 });
+
+describe('hardening (fix round 1)', () => {
+  it('never matches non-finite inputs', () => {
+    expect(approxEqual(Number.POSITIVE_INFINITY, 1, 1e-9, 0)).toBe(false);
+    expect(approxEqual(Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 1e-9, 0)).toBe(false);
+    expect(approxEqual(0, 5, 1e-9, Number.POSITIVE_INFINITY)).toBe(false);
+  });
+
+  it('keeps a variable named __proto__ as an own data property', () => {
+    const points = probePoints(
+      { variables: ['__proto__'], count: 2, window: [0, 1] },
+      's',
+      'roots.substitute',
+    );
+    expect(points).toHaveLength(2);
+    for (const p of points) {
+      expect(Object.hasOwn(p, '__proto__')).toBe(true);
+      expect(typeof Object.getOwnPropertyDescriptor(p, '__proto__')?.value).toBe('number');
+    }
+  });
+
+  it('latches the budget once exhausted', () => {
+    const reads = [100, 110, 101];
+    let i = 0;
+    const clock = startBudget(5, () => reads[i++] ?? 0);
+    expect(clock.exhausted()).toBe(true); // reads 110
+    expect(clock.exhausted()).toBe(true); // reads 101, still latched
+  });
+
+  it('clamps the point count to 4000 (spec 3.7)', () => {
+    const points = probePoints(
+      { variables: ['x'], count: 5000, window: [0, 1] },
+      's',
+      'roots.substitute',
+    );
+    expect(points).toHaveLength(4000);
+  });
+});
 ```
 
 - [ ] **Step 2: Run, expect RED.**
@@ -1410,6 +1448,12 @@ export interface ProbePlan {
   readonly window: readonly [number, number];
 }
 
+/**
+ * Per-check bound on probe points: spec 3.7 bounds one check at 4001 interpreter evaluations, so a
+ * larger `count` (or Infinity) is clamped instead of looping without end.
+ */
+const MAX_PROBE_POINTS = 4000;
+
 const byCodePoint = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 export function probePoints(
@@ -1419,23 +1463,29 @@ export function probePoints(
 ): ReadonlyArray<Readonly<Record<string, number>>> {
   const rng = createSeededRandom(`${seed}#${checkId}`);
   const variables = [...plan.variables].sort(byCodePoint);
-  const n = Math.max(0, Math.floor(plan.count));
+  const n = Math.min(MAX_PROBE_POINTS, Math.max(0, Math.floor(plan.count)));
   const tail = Math.min(6, Math.max(1, Math.floor(n / 4)));
   const [lo, hi] = plan.window;
   const points: Array<Readonly<Record<string, number>>> = [];
   for (let i = 0; i < n; i++) {
     const isTail = i >= n - tail;
-    const point: Record<string, number> = {};
+    // Own data properties via fromEntries: assigning `point['__proto__']` would run the setter and drop the variable.
+    const entries: Array<[string, number]> = [];
     for (const v of variables) {
       const u = rng();
-      point[v] = isTail ? 0.1 + u * 2.9 : lo + u * (hi - lo);
+      entries.push([v, isTail ? 0.1 + u * 2.9 : lo + u * (hi - lo)]);
     }
-    points.push(point);
+    points.push(Object.fromEntries(entries));
   }
   return points;
 }
 
+/**
+ * Scaled comparison: abs(a - b) <= tol * max(abs(a), abs(b), scale, Number.MIN_VALUE). Non-finite
+ * inputs never match; a false result is the safe one (C1).
+ */
 export function approxEqual(a: number, b: number, tol: number, scale: number): boolean {
+  if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(scale)) return false;
   const s = Math.max(Math.abs(a), Math.abs(b), scale, Number.MIN_VALUE);
   return Math.abs(a - b) <= tol * s;
 }
@@ -1455,8 +1505,13 @@ export interface BudgetClock {
 
 export function startBudget(budgetMs: number, now: () => number): BudgetClock {
   const start = now();
+  let spent = false; // latched: once the budget is hit, it stays hit (spec 3.7)
   return {
-    exhausted: () => now() - start >= budgetMs,
+    exhausted: () => {
+      const hit = now() - start >= budgetMs; // read once per call, even when already latched
+      spent ||= hit;
+      return spent;
+    },
     elapsed: () => now() - start,
   };
 }
@@ -1464,9 +1519,9 @@ export function startBudget(budgetMs: number, now: () => number): BudgetClock {
 
 - [ ] **Step 4: Verify and commit.**
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/probe.test.ts`
-  Expected: PASS (exit 0), `Tests  9 passed (9)`.
+  Expected: PASS (exit 0), `Tests  13 passed (13)`.
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify`
-  Expected: PASS (exit 0), `Test Files  5 passed (5)`, `Tests  76 passed (76)` (Tasks 1-4 together).
+  Expected: PASS (exit 0), `Test Files  5 passed (5)`, `Tests  89 passed (89)` (Tasks 1-4 together).
   Run: `pnpm.exe exec tsc -b packages/math-engine`
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome check --error-on-warnings packages/math-engine/src/verify`
