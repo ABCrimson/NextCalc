@@ -10,7 +10,7 @@
 
 **Tech Stack (exact pins as installed on 2026-11-17).** Where to read them: shared pins live once in the `catalog:` block of `pnpm-workspace.yaml` (manifests say `"catalog:"`); the others are exact versions in the root `package.json` and `apps/web/package.json`; the installed version of any package is `<workspace>/node_modules/<name>/package.json` `version`. Root: pnpm 12.21.0 (`packageManager`), Node >=26.0.0 (`engines`; v26.13.0 on this host), turbo 2.11.12-canary.3, TypeScript 7.1.0-dev.20261117.1 (catalog), Biome 2.6.8, Vitest 5.1.0 (catalog) with @vitest/coverage-v8 5.1.0. `@nextcalc/math-engine`: mathjs 15.2.0, fast-check 4.10.2, @types/node 26.6.6 (all catalog). `@nextcalc/web`: next 16.5.0-canary.53, react and react-dom 19.3.0-canary-a8342585-20261117 (catalog), @types/react 19.3.0, next-intl 4.15.1, happy-dom 21.0.4 (catalog), @testing-library/react 16.3.3, @testing-library/user-event 14.6.12, @testing-library/jest-dom 7.0.1, @playwright/test 1.66.0-alpha-2026-11-17, lucide-react 1.74.0. No new dependency is added by this plan (Global Constraint 2).
 
-**Spec:** `docs/superpowers/specs/2026-11-16-witness-line-ink-design.md` (the docs folder is being consolidated; if that path is gone, locate the spec with `git ls-files '*witness-line-ink-design.md'`). Governing sections: 0.3 (moving tree), 2 (principles P1-P7, P9, P10, P12, P14, P15), 2.1 (soundness contract C1-C4 and fixture rows 1-9, 40, 41), 3.1 (S1 rows), 3.2, 3.4 (S1 ids), 3.5, 3.6 (preamble) and 3.6.1, 3.7, 3.8, 4.2 (S1 rows: `glyphs`, `verdict-seal`, `receipt`, `lib/witness/messages.ts`), 4.3 ("Solver panel integration (S1)"), 4.4 (the `witness` row), 4.5 (glyph rule, live regions), 6.1 (scope, files, tests, acceptance 1-11). Where the spec still names the all-reals `Infinity` sentinel, `rootsClaimFromSolutions`, `isPolynomialEquation` or the rule "complete = isPolynomialEquation", Global Constraints 13 and 14 win; the spec lines that change are listed in `.claude/run/2026-11-16/plans/rev/s1/spec-delta.md`.
+**Spec:** `docs/superpowers/specs/2026-11-16-witness-line-ink-design.md` (the docs folder is being consolidated; if that path is gone, locate the spec with `git ls-files '*witness-line-ink-design.md'`). Governing sections: 0.3 (moving tree), 2 (principles P1-P7, P9, P10, P12, P14, P15), 2.1 (soundness contract C1-C4 and fixture rows 1-9 and 40 to 43), 3.1 (S1 rows), 3.2, 3.4 (S1 ids), 3.5, 3.6 (preamble) and 3.6.1, 3.7, 3.8, 4.2 (S1 rows: `glyphs`, `verdict-seal`, `receipt`, `lib/witness/messages.ts`), 4.3 ("Solver panel integration (S1)"), 4.4 (the `witness` row), 4.5 (glyph rule, live regions), 6.1 (scope, files, tests, acceptance 1-11). Where the spec still names the all-reals `Infinity` sentinel, `rootsClaimFromSolutions`, `isPolynomialEquation` or the rule "complete = isPolynomialEquation", Global Constraints 13 and 14 win; the spec lines that change are listed in `.claude/run/2026-11-16/plans/rev/s1/spec-delta.md`.
 
 **Plan series:** Plan 1 of 6 (S1). Plans 2-6 are written separately: S2 visual foundation, S3 the Line, S4 calculus receipts, S5 corpus and trust ledger, S6 route registry. S3 and S4 consume the exact interfaces written in each task's **Produces** block here (the `verify/index.ts` barrel, `interp.ts`, `rational.ts`, `poly.ts`, `probe.ts`, `format.ts`, `combineVerdict`, `rootsClaimFromSolveResult`, `lib/witness/messages.ts`, `useWitnessTranslator`, `VerdictSeal`, `ReceiptView`); they must not re-derive them from the spec.
 
@@ -49,7 +49,7 @@ These bind every task. A task that cannot meet one stops and reports.
     - **P10** Additive engine APIs: no existing exported engine signature changes.
     - **P12** Never colour alone: each seal shows an inline-SVG glyph and a word; glyphs are never text characters.
     - **P15** Claims match copy: "All real solutions" only for `complete` claims (solve's own `complete: true`, Global Constraint 14), "Solutions found" for `some`.
-11. **Soundness contract (spec 2.1, restated for S1).** C1: a `fail` comes only from an exact-rational contradiction, disjoint `evalInterval` enclosures, or a structural contradiction; any sampled or float mismatch resolves to a skip, hence Unverified. C2: every Refuted witness reproduces by its route. C3: Proved only from exact rational or interval certificates; `roots.finite` certifies only `roots.wellFormed`. C4: the fixture rows are the acceptance; S1 owns rows 1-9, 40 and 41 of the 2.1 table.
+11. **Soundness contract (spec 2.1, restated for S1).** C1: a `fail` comes only from an exact-rational contradiction, disjoint `evalInterval` enclosures, or a structural contradiction; any sampled or float mismatch resolves to a skip, hence Unverified. C2: every Refuted witness reproduces by its route. C3: Proved only from exact rational or interval certificates; `roots.finite` certifies only `roots.wellFormed`. C4: the fixture rows are the acceptance; S1 owns rows 1-9 and 40 to 43 of the 2.1 table. Root residuals (revision rulings 30 to 32, controller rulings 21 to 24): a residual passes only within the pass tolerance 1e-9·T with no floor and no underflow in the evaluation of F, while every fail precondition and inconclusive trigger keeps the residual scale 1e-9·max(1, T); a pole is structural only when proved exactly (`nonFiniteCause` gives `unresolved` otherwise, which never fails); a null from a size cap is skipped `too-large`, never `unsupported`.
 12. **Known pre-existing noise.** If a gate fails in a file this plan does not touch, record its first error line in the task report and continue; the agent finishing the tree owns it. Do not fix it here.
 13. **Independence (binding ruling; overrides any note that says "reuse `solver/polynomial.ts`").** The verify core never imports, at runtime, from `solver/`, `symbolic/`, `cas/` or any module the solver uses to produce answers. It has its own interpreter (`interp.ts`), rationals (`rational.ts`) and polynomials (`poly.ts`); that duplication is the design: two implementations that must agree. The parser (`parser/parser.ts`) and the AST node types (`parser/ast.ts`) are the only shared input. The one other runtime import the verify core may make outside `verify/` is `problems/templates/seeded-rng.ts` (`createSeededRandom`, used by `probe.ts`, Task 4; revision ruling 6). It is allowed because it is a dependency-free leaf: it imports nothing, so importing it brings no code from `solver/`, `symbolic/`, `cas/` or `equivalence/` into the verify core, and a seeded PRNG carries no answer-producing logic. It is not exclusive to the verify core: on 2026-11-17 its runtime importers are `symbolic/integrate-multi.ts`, `equivalence/equivalence.ts`, `problems/templates/template-engine.ts` and the `problems/templates/index.ts` barrel (plus test files, `solver/solve.test.ts` among them); no runtime file under `solver/` imports it (`grep -rn "seeded-rng" packages/math-engine/src --include=*.ts`). The fence forbids `solver/`, `symbolic/`, `cas/` and `equivalence/` (with `parser/evaluator` and `trace/`) as sources and allow-lists this one file by path, with that reason in its comment. `solver/polynomial.ts` (the solver's exact structural polynomial extraction from wave C) is the producer's code and is never imported or copied. Task 12's `import-fence.test.ts` pins this rule.
 14. **The claim is solve's own claim (binding ruling).** The panel, and every test that verifies a solver output, builds the claim from `solve()`'s result as solve states it: `solve()` returns `SolveResult = { kind: 'set'; roots; complete } | { kind: 'allReals' } | { kind: 'none' }` (`packages/math-engine/src/solver/solve.ts`, search `export type SolveResult`), and `kind` and `complete` are solve's claim, passed through `rootsClaimFromSolveResult` (Task 9) or directly (a `SolveResult` is assignable to `RootsClaim`). `verifyRoots` never trusts `complete`: completeness is established only by its own exact isolation and Sturm count. A set that solve reports with `complete: false` (for example a quartic solved by multi-start) is claimed as an incomplete set ("Solutions found"); the receipt may still prove each member. No plan line may rely on an `Infinity` sentinel, on `rootsClaimFromSolutions` or on `isPolynomialEquation`.
@@ -82,12 +82,12 @@ Every path is repository-relative. `V/` abbreviates `packages/math-engine/src/ve
 | `V/format.test.ts` | Round trip and pinned output | 3 |
 | `V/probe.ts` | `probePoints`, `approxEqual`, `isClean`, `deriveSeed`, `startBudget`, `BudgetClock` (3.7) | 4 |
 | `V/probe.test.ts` | Point layout, tolerance, cleanliness (2.1 row 9) | 4 |
-| `V/interp.ts` | `evalReal`, `evalDual`, `compileReal`, `LOG_SEMANTICS`, `INTERP_CONSTANTS`, `containsFunction`, `Interval`, `InterpContext`, `Dual` (Task 5); `evalInterval`, `nonFiniteCause`, `nextUp`, `nextDown`, `piMultiplesIn`, `excludesZero` (Task 6) | 5, 6 |
-| `V/interp.test.ts` | Conventions, mathjs oracle, dual numbers, `containsFunction` (19 tests after Task 5); interval facts and containment (36 after Task 6) | 5, 6 |
-| `V/poly.ts` | Sparse polynomials, `univariate`, `polyNearlyEqual`, `findWitnessPoint`, `polyVariables` (Task 7); `sturmSequence`, `countRealRoots`, `complexHorner`, `polyGcd`, `rationalFunctionLimit`, the dense helpers and `STURM_*` limits (Task 8) | 7, 8 |
-| `V/poly.test.ts` | Kernel tests (3.8): 23 after Task 7, 33 after Task 8 | 7, 8 |
+| `V/interp.ts` | `evalReal`, `evalDual`, `compileReal`, `LOG_SEMANTICS`, `INTERP_CONSTANTS`, `containsFunction`, `Interval`, `InterpContext`, `Dual` (Task 5); `evalInterval`, `nonFiniteCause`, `nextUp`, `nextDown`, `piMultiplesIn`, `excludesZero` (Task 6); the ruling-31 pole prover, `nonFiniteCause`'s `'unresolved'` and `underflowsAnywhere` (Step A2, the amendment after Task 6) | 5, 6, A2 |
+| `V/interp.test.ts` | Conventions, mathjs oracle, dual numbers, `containsFunction` (19 tests after Task 5); interval facts and containment (36 after Task 6); the prover and `underflowsAnywhere` (40 after Step A2) | 5, 6, A2 |
+| `V/poly.ts` | Sparse polynomials, `univariate`, `polyNearlyEqual`, `findWitnessPoint`, `polyVariables` (Task 7); `polyFromAstChecked` (its reason for a null), `sturmSequence`, `countRealRoots`, `complexHorner`, `polyGcd`, `rationalFunctionLimit`, the dense helpers and `STURM_*` limits (Task 8) | 7, 8 |
+| `V/poly.test.ts` | Kernel tests (3.8): 23 after Task 7, 35 after Task 8 | 7, 8 |
 | `V/roots.ts` | `rootsClaimFromSolveResult`, `claimKindLabel`, `readEquation`, `verifyRoots` steps 1-4 (Task 9); steps 5-7, `certifiedRoots` and `certifiedDecimal` (Task 10) | 9, 10 |
-| `V/roots.test.ts` | The 3.6.1 expected-results table and the S1 rows of the 2.1 table (16 tests after Task 9, 37 after Task 10) | 9, 10 |
+| `V/roots.test.ts` | The 3.6.1 expected-results table and the S1 rows of the 2.1 table (22 tests after Task 9, 43 after Task 10) | 9, 10 |
 | `V/fixtures/audit-2026-11-16.ts` | `MUST_REFUTE`, S1 rows (6.1) | 11 |
 | `V/fixtures/receipts.ts` | `S1_FIXTURE_CALLS`: the 3.6.1 rows as call data shared by the cross-cutting tests | 11 |
 | `V/fixtures/must-refute.test.ts` | Every S1 `MUST_REFUTE` row is refuted by its deciding check | 11 |
@@ -3289,6 +3289,38 @@ Co-Authored-By: <trailer from your session's attribution reminder>
 MSG
 ```
 
+### Amendment: Step A2 (revision rulings 30 and 31; controller rulings 23 and 24), landed after Task 6
+
+Task 6's steps above are its history and stay as they were run. The exact pole prover and the underflow test landed after Task 6, in Step A2, which edits `interp.ts` and `interp.test.ts` only; where Task 6's Produces line, its `nonFiniteCause` algorithm or its doc comment says 'pole' or 'overflow', this block wins, and Tasks 9 to 11 consume this contract.
+
+**Produces (additive; P10 keeps every existing signature except the widened return union):**
+
+```ts
+/** Why evalReal is not finite at a point: 'domain'; 'pole' only when proved exactly (ruling 31);
+ *  'unresolved' for a candidate pole the prover cannot prove; else 'overflow'; null when finite. */
+export function nonFiniteCause(
+  ast: ExpressionNode,
+  ctx: InterpContext,
+): 'domain' | 'pole' | 'overflow' | 'unresolved' | null;
+/** True when some node of `ast` underflowed (Task 6's internal `underflowed`, applied at every node). */
+export function underflowsAnywhere(ast: ExpressionNode, ctx: InterpContext): boolean;
+```
+
+**Contract.**
+1. **Candidate poles are Task 6's poles.** A node whose own cause Task 6's `ownCause` gives as 'pole' (a finite, non-underflowed operand under the pole test, and for `/` and `%` a float divisor of exactly 0) is a candidate pole. Everything Task 6 reads as 'overflow' (an underflowed or non-finite operand, a divisor that is not exactly 0 as a float, unknown symbols, an unbounded `piMultiplesIn` scan) stays 'overflow', so the Task 6 tests keep their expectations. 'domain' is unchanged.
+2. **The prover (ruling 31, quoted).** A candidate pole is 'pole' only when its singular operand u is "PROVED exactly singular by a small sound prover inside verify/: (a) the operand subtree is rational-evaluable and `evalRational` at the point (a float is a rational) gives exactly 0 (or the exact singular argument); (b) a listed exact identity: f(u) with u proved exactly 0 for f in sin, tan, asin, atan, sinh, tanh, asinh, sqrt, cbrt, abs and positive integer powers; ln/log of an operand proved exactly 1; a product with a factor proved exactly 0 whose other factors are finite; degree-mode trig at an exact multiple by the existing exact quadrant reduction." The singular operand is the divisor of `/` and `%`, the base of `^` with a negative exponent, the argument of the log family (singular at 0; the base of `log(a, b)` is singular when b is exactly 1), and the argument of `tan`, `sec`, `csc`, `cot` (radian mode: only `csc` and `cot` at an argument proved exactly 0 are provable, since no other multiple of π is rational; degree mode: Task 5's exact quadrant reduction of an argument read exactly). Anything else non-finite at a candidate pole is 'unresolved': like 'overflow' it is non-structural, so a claim with it is undecided and a probe with it is dropped, never failed.
+3. **The reading of the point (controller ruling 23).** The prover reads each variable's point x as `rationalFromNumber(x)` (its shortest decimal), the reading `evalRational` gives literals, so `1/(x - 0.1)` at 0.1 is a pole and a printed witness re-reads to the same verdict (C2).
+4. **`underflowsAnywhere(ast, ctx)` (ruling 30, controller ruling 24 (b)).** True when some node of `ast` has a finite `evalReal` value whose magnitude is below 2^−1022 (0 included) while Task 6's `underflowed` holds for it: exp of a finite argument; a product of finite operands each non-zero or underflowed; a quotient or power of such a left operand by a finite non-zero right operand; a sum or difference of finite operands each 0 or underflowed, one underflowed; a floored modulo of an underflowed operand by a finite non-zero divisor; unary minus, `sqrt`, `cbrt`, `abs`, `sin`, `tan`, `asin`, `atan`, `sinh`, `tanh` of an underflowed argument. Bounded: one evaluation per node (memoise the node values of one call), the walk iterative or bounded by the 1024-node entry cap of Task 9 contract 2a. Task 9 passes a residual only when this is false.
+5. Imports stay inside the fence: the prover uses `evalRational` and `rationalFromNumber` from `./rational` (Task 2), nothing outside `verify/` but the parser AST guards.
+
+**Tests (appended to `interp.test.ts`; 36 after Task 6, 40 after Step A2):**
+- "gives unresolved, never pole, for a float divisor of 0 whose true divisor is not 0 (ruling 31)": `1/((x + 10^-17) - x)` at 1, `1/(sqrt(x^2+1) - 1)` at 1e-9, `1/ln(1 + exp(-1/x^2))` at 0.1 (on 2026-11-17 Task 6's code gives 'pole' for all three: `C:/Users/alber/.claude-tmp/s1/c2/a1/rederive-output.txt`).
+- "proves the poles 1/(x-1) at 1, (x^2-1)/(x-1) at 1 and 1/sin(x) at 0 (ruling 31)", which also re-asserts 'pole' for `1/(x - 0.1)` at 0.1 (controller ruling 23).
+- "whenever it says pole, exact re-evaluation of the singular operand agrees (ruling 31 property)": fast-check over random rational-evaluable divisors at random decimal points.
+- "underflowsAnywhere flags exp underflow and not exact cancellation (ruling 30)": true for `exp(-x)` at 1000 and `exp(-1000*x^2) + 1 - 1` at 1; false for `2*x - 2*x` at 3 and `exp(-x)` at 30.
+
+The Task 6 tests that expect 'pole' (`1/(x - 0.005)` at 0.005, `ln(x)` at 0, `x^(-2)` at 0, `1/(0*x)` at 1, `exp(-1/x^2)` at 0, `tan(x)` at 90° and `csc(x)` at 180°) are all provable: the five radian ones by (a) (the scratch run of 2026-11-17 proves each with `evalRational`, `rederive-output.txt`, section "nonFiniteCause and the ruling-31 prover"), the two degree ones by the degree-mode rule; Task 6's 'overflow' tests have no candidate pole (Task 6 already reads them as 'overflow'). Commit: `feat(math-engine): prove poles exactly and test underflow in the verify interpreter`.
+
 ---
 
 ## Task 7: Sparse polynomials (`poly.ts`, part 1)
@@ -3920,15 +3952,19 @@ MSG
 ## Task 8: Sturm sequences, gcd, complex Horner and exact rational limits (`poly.ts`, part 2)
 
 **Files:**
-- Modify: `packages/math-engine/src/verify/poly.ts` (append), `packages/math-engine/src/verify/poly.test.ts` (append)
+- Modify: `packages/math-engine/src/verify/poly.ts` (replace `polyFromAst`, `nodeCountExceeds` and `fromAst` with the `polyFromAstChecked` block of Step 3, then append), `packages/math-engine/src/verify/poly.test.ts` (append)
 
 **Tier:** mechanical
 
 **Interfaces:**
-- Consumes: Task 2 (`Rational`, `rat`, `add`, `sub`, `mul`, `div`, `cmp`, `toNumber`, `gcdBig`, `bitLength`; `rationalFromNumber` in the test only); Task 7 (`univariate`, the `P` test helper, the `ZERO` and `ONE` module constants). Nothing from `solver/` or `cas/` (ruling 1: the verify core keeps its own polynomial algebra, and the import-fence test pins it).
-- Produces (used by Task 10 and Plan 4 `limit.rational`):
+- Consumes: Task 2 (`Rational`, `rat`, `add`, `sub`, `mul`, `div`, `cmp`, `toNumber`, `gcdBig`, `bitLength`; `rationalFromNumber` in the test only); Task 7 (`univariate`, the `P` test helper, the `ZERO` and `ONE` module constants; for `polyFromAstChecked` the module-private `Budget`, `POLY_MAX_*`, `tooBig`, `buildChecked`, `mulChecked`, `totalDegree`, `hasVariable`, `polyConst`, `polyVar`, `polySub` and the `isOperatorNode`, `isSymbolNode`, `isUnaryOperatorNode` guards already imported); `parse` (already imported by the test file). Nothing from `solver/` or `cas/` (ruling 1: the verify core keeps its own polynomial algebra, and the import-fence test pins it).
+- Produces (used by Task 9, Task 10 and Plan 4 `limit.rational`):
 
 ```ts
+// revision ruling 32, controller ruling 24 (a); used by Tasks 9 and 10. polyFromAst keeps its behaviour.
+export function polyFromAstChecked(
+  ast: ExpressionNode,
+): { readonly poly: Poly } | { readonly reason: 'not-polynomial' | 'too-large' };
 export type Dense = readonly Rational[]; // a0..an; [] or [0] is the zero polynomial
 export function sturmSequence(coeffs: Dense): readonly Dense[];   // of the square-free part, each entry primitive
 export function countRealRoots(seq: readonly Dense[], lo: Rational | null, hi: Rational | null): number; // distinct roots in (lo, hi]
@@ -3953,6 +3989,8 @@ export const STURM_MAX_BITS = 4096;
 
 Rules (3.8, quoted): "Each Sturm remainder is made primitive (denominators cleared, then divided by the gcd of the numerators) to bound coefficient growth." Primitive scaling multiplies only by positive numbers, so signs, and hence sign variations, are kept. The sequence is built from the square-free part F / gcd(F, F′), so `x^2` counts 1 (3.8) and a root that is an interval end is counted on the half-open side: V(lo) − V(hi) counts the distinct roots in (lo, hi] (at a root c of a square-free p, V(c) equals the count just right of c). `STURM_MAX_DEGREE` and `STURM_MAX_BITS` are the 3.6.1 step-5 limits ("above degree 24 or when an intermediate coefficient exceeds 4096 bits").
 
+`polyFromAstChecked` (revision ruling 32: "A null from a size cap reads as skipped `too-large` (never `unsupported`)"; controller ruling 24 (a)) tells `polyFromAst`'s null apart: 'too-large' is exactly the five caps of spec 3.8 (degree 64, the 8192 term-pair budget, 4096 numerator bits, 72 denominator bits, 1024 nodes; an integer exponent above 64 is the degree cap) and a constant fold that `evalRational` refuses for size (an 8192-bit intermediate, or an exponent above 64); everything else is 'not-polynomial', and a part that is not a polynomial outranks a part that is too large (`x^65 + sin(x)` is 'not-polynomial'). `polyFromAst(ast)` becomes `'poly' in r ? r.poly : null` over it, unchanged in behaviour: the 23 Task 7 tests pass on the new code unchanged (run on a scratch copy on 2026-11-17, 25 passed with the two tests below: `C:/Users/alber/.claude-tmp/s1/c2/a1/poly/run-poly.log`).
+
 - [ ] **Step 1: Failing tests.** In `packages/math-engine/src/verify/poly.test.ts`, replace the `./poly` and `./rational` imports with these (sorted the way Biome's `organizeImports` wants them; any other order fails `biome ci`):
 
 ```ts
@@ -3967,6 +4005,7 @@ import {
   polyEquals,
   polyEval,
   polyFromAst,
+  polyFromAstChecked,
   polyGcd,
   polyMul,
   polyNearlyEqual,
@@ -4079,11 +4118,45 @@ describe('rationalFunctionLimit (3.8)', () => {
     expect(rationalFunctionLimit(D('x'), D('0'), rat(0n), 'both')).toEqual({ kind: 'dne' });
   });
 });
+
+describe('polyFromAstChecked (ruling 32)', () => {
+  const reason = (s: string): string => {
+    const built = polyFromAstChecked(parse(s));
+    return 'poly' in built ? 'poly' : built.reason;
+  };
+
+  it('reads what is no polynomial as not-polynomial, as polyFromAst reads it as null', () => {
+    for (const s of ['sin(x)', 'x^0.5', 'x^-1', '1/x', 'x/0', 'x % 2', 'pi*x', 'x^65 + sin(x)']) {
+      expect([s, reason(s)]).toEqual([s, 'not-polynomial']);
+      expect(polyFromAst(parse(s))).toBeNull();
+    }
+    expect(reason('(x-1)^3')).toBe('poly');
+  });
+
+  it('reads each size cap as too-large, never as not-polynomial', () => {
+    const sum = (n: number): string => Array.from({ length: n }, () => 'x').join(' + ');
+    for (const s of [
+      'x^65', // degree: an integer exponent above 64
+      '(x^8)^9', // degree: 72 before the power is built
+      'x^40*x^40', // degree: 80 before the product is built
+      '(x + y + z + w + 1)^10', // the 8192 term-pair budget
+      '(2^64*x)^64', // a 4097-bit numerator
+      '10^-22*x', // a 74-bit denominator
+      sum(513), // 1025 nodes
+      '((2^64)^64)^2*x', // a constant fold over 8192 bits
+    ]) {
+      expect([s.slice(0, 32), reason(s)]).toEqual([s.slice(0, 32), 'too-large']);
+      expect(polyFromAst(parse(s))).toBeNull();
+    }
+    expect(reason('(x + y + z + w + 1)^9')).toBe('poly');
+    expect(reason(sum(512))).toBe('poly');
+  });
+});
 ```
 
 - [ ] **Step 2: Run, expect RED.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/poly.test.ts`
-  Expected: FAIL (exit 1). `poly.test.ts` fails while tests are being collected with `TypeError: sturmSequence is not a function` (the `Sturm counts` describe body calls it); "Tests  no tests", so no test in the file reports a pass. Vitest inlines source modules, so a missing named export reads as `undefined`; there is no SyntaxError.
+  Expected: FAIL (exit 1). `poly.test.ts` fails while tests are being collected with `TypeError: sturmSequence is not a function` (the `Sturm counts` describe body calls it); "Tests  no tests", so no test in the file reports a pass. Vitest inlines source modules, so a missing named export reads as `undefined`; there is no SyntaxError. (The `polyFromAstChecked` describe body only defines its helper, so it adds no collection error of its own.)
 
 - [ ] **Step 3: Implement.** Replace the `./rational` import of `poly.ts` with this one (Biome breaks it over lines at width 100):
 
@@ -4103,7 +4176,159 @@ import {
 } from './rational';
 ```
 
-Then append to the end of the file:
+Then replace everything from `export function polyFromAst(` through the closing brace of `fromAst` (the `/** All integer tuples` comment of `box` follows it) with this block (Biome 2.6.8-clean at width 100 on the scratch copy):
+
+```ts
+/** A built polynomial, or why there is none (ruling 32: a size cap is never "not a polynomial"). */
+type Built = { readonly poly: Poly } | { readonly reason: 'not-polynomial' | 'too-large' };
+
+const TOO_LARGE = { reason: 'too-large' } as const;
+const NOT_POLYNOMIAL = { reason: 'not-polynomial' } as const;
+const sized = (p: Poly | null): Built => (p === null ? TOO_LARGE : { poly: p });
+
+/** The first failed part, 'not-polynomial' ahead of 'too-large'; null when every part was built. */
+function failure(...parts: readonly Built[]): Built | null {
+  let found: Built | null = null;
+  for (const part of parts) {
+    if ('poly' in part) continue;
+    if (part.reason === 'not-polynomial') return part;
+    found = part;
+  }
+  return found;
+}
+
+/**
+ * Why evalRational gives null for a variable-free subtree: 'too-large' when it refused a size (an
+ * integer exponent above 64, or a numerator or denominator over 8192 bits), else 'not-polynomial'
+ * (a function, a constant name such as pi, `%`, a division by zero, a non-integer exponent). It
+ * descends into the first operand that does not fold, so it classifies the node whose operands fold.
+ */
+function foldReason(ast: ExpressionNode): 'not-polynomial' | 'too-large' {
+  if (isUnaryOperatorNode(ast)) return foldReason(ast.args[0]);
+  if (!isOperatorNode(ast) || ast.op === '%') return 'not-polynomial';
+  const [leftAst, rightAst] = ast.args;
+  const left = evalRational(leftAst, {});
+  if (left === null) return foldReason(leftAst);
+  const right = evalRational(rightAst, {});
+  if (right === null) return foldReason(rightAst);
+  if (ast.op === '/') return right.n === 0n ? 'not-polynomial' : 'too-large';
+  if (ast.op === '^' && (right.d !== 1n || (right.n < 0n && left.n === 0n))) {
+    return 'not-polynomial';
+  }
+  return 'too-large';
+}
+
+/**
+ * polyFromAst with the reason for a null (ruling 32, controller ruling 24): 'too-large' exactly when
+ * one of the five caps above fires (degree 64, the 8192-pair budget, 4096 numerator bits, 72
+ * denominator bits, 1024 nodes; an integer exponent above 64 is the degree cap) or evalRational
+ * refuses a constant fold for size; 'not-polynomial' otherwise. A part that is not a polynomial
+ * outranks a part that is too large.
+ */
+export function polyFromAstChecked(
+  ast: ExpressionNode,
+): { readonly poly: Poly } | { readonly reason: 'not-polynomial' | 'too-large' } {
+  if (nodeCountExceeds(ast, POLY_MAX_NODES)) return TOO_LARGE;
+  return fromAst(ast, { pairs: 0 });
+}
+
+export function polyFromAst(ast: ExpressionNode): Poly | null {
+  const built = polyFromAstChecked(ast);
+  return 'poly' in built ? built.poly : null;
+}
+
+/** True when the AST has more than limit nodes. Explicit stack, no recursion; stops past the limit. */
+function nodeCountExceeds(ast: ExpressionNode, limit: number): boolean {
+  const stack: ExpressionNode[] = [ast];
+  let count = 0;
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    if (++count > limit) return true;
+    for (const child of node.args ?? []) stack.push(child);
+  }
+  return false;
+}
+
+function fromAst(ast: ExpressionNode, budget: Budget): Built {
+  if (!hasVariable(ast)) {
+    const c = evalRational(ast, {});
+    if (c === null) return { reason: foldReason(ast) };
+    return tooBig(c) ? TOO_LARGE : { poly: polyConst(c) };
+  }
+  if (isSymbolNode(ast)) return { poly: polyVar(ast.name) };
+  if (isUnaryOperatorNode(ast)) {
+    const inner = fromAst(ast.args[0], budget);
+    if (!('poly' in inner)) return inner;
+    return { poly: ast.op === '-' ? polySub(polyConst(ZERO), inner.poly) : inner.poly };
+  }
+  if (!isOperatorNode(ast)) return NOT_POLYNOMIAL;
+  const [leftAst, rightAst] = ast.args;
+  switch (ast.op) {
+    case '+':
+    case '-': {
+      const l = fromAst(leftAst, budget);
+      const r = fromAst(rightAst, budget);
+      if (!('poly' in l) || !('poly' in r)) return failure(l, r) ?? TOO_LARGE;
+      return sized(
+        buildChecked([
+          ...l.poly.terms,
+          ...[...r.poly.terms].map(([k, c]): [string, Rational] => [
+            k,
+            ast.op === '-' ? rat(-c.n, c.d) : c,
+          ]),
+        ]),
+      );
+    }
+    case '*': {
+      const l = fromAst(leftAst, budget);
+      const r = fromAst(rightAst, budget);
+      if (!('poly' in l) || !('poly' in r)) return failure(l, r) ?? TOO_LARGE;
+      return sized(mulChecked(l.poly, r.poly, budget));
+    }
+    case '/': {
+      if (hasVariable(rightAst)) return NOT_POLYNOMIAL;
+      const l = fromAst(leftAst, budget);
+      const c = evalRational(rightAst, {});
+      const inv = c === null ? null : div(ONE, c);
+      const divisor: Built =
+        c === null
+          ? { reason: foldReason(rightAst) }
+          : inv === null
+            ? NOT_POLYNOMIAL
+            : tooBig(inv)
+              ? TOO_LARGE
+              : { poly: polyConst(inv) };
+      if (!('poly' in l) || !('poly' in divisor)) return failure(l, divisor) ?? TOO_LARGE;
+      return sized(mulChecked(l.poly, divisor.poly, budget));
+    }
+    case '^': {
+      if (hasVariable(rightAst)) return NOT_POLYNOMIAL;
+      const e = evalRational(rightAst, {});
+      const exponent: Built =
+        e === null
+          ? { reason: foldReason(rightAst) }
+          : e.d !== 1n || e.n < 0n
+            ? NOT_POLYNOMIAL
+            : e.n > 64n
+              ? TOO_LARGE
+              : { poly: polyConst(e) };
+      const base = fromAst(leftAst, budget);
+      if (e === null || !('poly' in exponent) || !('poly' in base)) {
+        return failure(exponent, base) ?? TOO_LARGE;
+      }
+      if (totalDegree(base.poly) * Number(e.n) > POLY_MAX_DEGREE) return TOO_LARGE;
+      let result: Poly | null = polyConst(ONE);
+      for (let i = 0n; i < e.n && result !== null; i++) {
+        result = mulChecked(result, base.poly, budget);
+      }
+      return sized(result);
+    }
+    case '%':
+      return NOT_POLYNOMIAL;
+  }
+}
+```
+
+`foldReason` and `fromAst` recurse only below the 1024-node check, so their depth is bounded. Then append to the end of the file:
 
 ```ts
 export type Dense = readonly Rational[];
@@ -4314,7 +4539,7 @@ export function rationalFunctionLimit(
 
 - [ ] **Step 4: Verify and commit.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/poly.test.ts`
-  Expected: PASS (exit 0), "Tests  33 passed (33)".
+  Expected: PASS (exit 0), "Tests  35 passed (35)" (23 from Task 7, 10 Sturm, gcd and limit tests, 2 `polyFromAstChecked` tests).
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b`
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
@@ -4340,7 +4565,7 @@ MSG
 **Tier:** judgment (the pipeline shape, the claim adapter, the claim text and the per-check params are contracts that Tasks 10 to 17 and Plan 3 consume)
 
 **Interfaces:**
-- Consumes: `parse`, `parseRelationSystem`, `isRelationalExpression`, `extractVariables` from `../parser/parser` (`parser.ts:75`, `:387`, `:374`, `:464`; `parseRelationSystem` returns `RelationalNode[]` and throws `ParseError` on anything that is not a relation; `extractVariables` accepts an AST and returns a `Set<string>` without the built-in constants); `createOperatorNode`, `createConstantNode` (`ast.ts:170`), `isRelationalNode`, `isOperatorNode`, `isUnaryOperatorNode`, `isFunctionNode`, `ExpressionNode` from `../parser/ast` (the parser flattens parentheses, `parser.ts:97-99`, and `NodeType` has no `ParenthesisNode`, `ast.ts:20-30`, so no code here unwraps one). The parser and the AST types are the only inputs shared with the solver (independence ruling): nothing here imports from `solver/`, `symbolic/` or `cas/`, and the claim type is declared here, not imported; Task 1 (types, `combineVerdict`, `skippedFrom`, `DEFAULT_BUDGET_MS`, `DEFAULT_SAMPLES`, `MIN_CLEAN_SAMPLES`); Task 2 (`rationalFromNumber`, `formatRational` via Task 3); Task 3 (`formatAst`, `formatNumber`, `formatRational`); Task 4 (`probePoints`, `isClean`, `deriveSeed`, `startBudget`, `BudgetClock`); Task 5 (`compileReal`, `evalReal`, `containsFunction`, `INTERP_CONSTANTS`); Task 6 (`evalInterval`, `excludesZero`, `nonFiniteCause`); Task 7 (`polyFromAst`, `polyIsZero`, `polyEval`, `univariate`, `findWitnessPoint`, `Poly`); Task 8 (`Dense`, `complexHorner`).
+- Consumes: `parse`, `parseRelationSystem`, `isRelationalExpression`, `extractVariables` from `../parser/parser` (`parser.ts:75`, `:387`, `:374`, `:464`; `parseRelationSystem` returns `RelationalNode[]` and throws `ParseError` on anything that is not a relation; `extractVariables` accepts an AST and returns a `Set<string>` without the built-in constants); `createOperatorNode`, `createConstantNode` (`ast.ts:170`), `isRelationalNode`, `isOperatorNode`, `isUnaryOperatorNode`, `isFunctionNode`, `ExpressionNode` from `../parser/ast` (the parser flattens parentheses, `parser.ts:97-99`, and `NodeType` has no `ParenthesisNode`, `ast.ts:20-30`, so no code here unwraps one). The parser and the AST types are the only inputs shared with the solver (independence ruling): nothing here imports from `solver/`, `symbolic/` or `cas/`, and the claim type is declared here, not imported; Task 1 (types, `combineVerdict`, `skippedFrom`, `DEFAULT_BUDGET_MS`, `DEFAULT_SAMPLES`, `MIN_CLEAN_SAMPLES`); Task 2 (`rationalFromNumber`, `formatRational` via Task 3); Task 3 (`formatAst`, `formatNumber`, `formatRational`); Task 4 (`probePoints`, `isClean`, `deriveSeed`, `startBudget`, `BudgetClock`); Task 5 (`compileReal`, `evalReal`, `containsFunction`, `INTERP_CONSTANTS`); Task 6 (`evalInterval`, `excludesZero`, `nonFiniteCause`); Step A2 (interp.ts) (`underflowsAnywhere(ast: ExpressionNode, ctx: InterpContext): boolean`, and `nonFiniteCause`'s fourth, non-structural cause `'unresolved'`: the amendment after Task 6); Task 7 (`polyIsZero`, `polyEval`, `univariate`, `findWitnessPoint`, `Poly`); Task 8 (`polyFromAstChecked`, `Dense`, `complexHorner`).
 - Produces (used by Task 10, Tasks 11 to 13, Task 17 and Plan 3 `roots` view):
 
 ```ts
@@ -4371,12 +4596,17 @@ There is no `isPolynomialEquation` (ruling 2 of the revision: `complete` is solv
 
 1. **The claim is solve's own statement** (revision ruling 2; replaces the spec 3.6 sentinel table and its rule `complete = isPolynomialEquation(...)`). `rootsClaimFromSolveResult(result)` copies the result as solve states it: `allReals` and `none` unchanged; `set` keeps `complete` and the roots in order, each root as a plain object `{ value, multiplicity? }` whose complex value becomes the plain `{ real, imag }` (so a claim survives structured cloning to a worker in S4), with `multiplicity` present only when the result has it. It reads no flag of its own and decides nothing. `verifyRoots` never trusts `complete`: a `set` with `complete: true` only adds the `roots.complete` obligation, which steps 6 and 7 (Task 10) establish by exact isolation and the Sturm count or refute; a `set` with `complete: false` (for example the quartic below, which the multi-start solver returns incomplete) is claimed as an incomplete set, and the receipt may still prove each member. Re-read `solver/solve.ts:64-82` when the slice starts; the adapter test below pins the encoding against the live `solve()`, so a changed encoding fails a test (spec R3).
 2. **Reading the input** (the same reading as solve's `toZeroForm`, `solver/solve.ts:764-774`). If `isRelationalExpression(text)`, call `parseRelationSystem(text)`; it must return exactly one `RelationalNode` with `op === '='`, else the input is unreadable (`parseRelationSystem` normalises a lone `=` to `==` itself). For a relation, lhs and rhs are the `RelationalNode`'s args and F = `createOperatorNode('-', 'subtract', [lhs, rhs])`. Otherwise F = `parse(text)` (not wrapped in a subtraction), lhs = F and rhs = `createConstantNode(0)` (from `../parser/ast`, `ast.ts:170`). `readEquation` implements this reading and returns null instead of throwing. A null gives the parse-error receipt (3.6): `readAs` is the raw text, the only check is `roots.finite` skipped `unsupported` with params `{ count }`, assumptions `[domain.real]`, the obligations of the claim kind, verdict from `combineVerdict` (so `unverified`), seed `options.seed ?? 'solve|' + text + '|' + claimText`. `verifyRoots` never throws.
+2a. **Entry gates** (revision ruling 32: "`verifyRoots` caps the AST at 1024 nodes at entry (the polyFromAst cap) and returns the well-formedness check skipped `too-large`, so no recursive evaluator can overflow the stack; `tol` options are validated (finite, positive) at entry"). After a successful read, in this order: (1) F has more than 1024 nodes, counted with an explicit stack and never recursively (as `poly.ts` counts them; the count includes the subtraction node of contract 2, so `x + x + ... + x = 0` with 512 terms has 1025 nodes and with 511 terms 1023): the receipt's checks are every check that applies to the claim kind, in step order, each skipped `too-large` with its skip params (contract 11); (2) `options.tolerance` is present and `!(Number.isFinite(t) && t > 0)`: the same receipt with reason `unsupported`. Chosen design (the brief left it open): every applicable check is skipped with the gate's reason, so the receipt lists the same checks a normal call would; nothing evaluates F (no `formatAst`, `polyFromAstChecked`, `extractVariables` or interpreter call), so `readAs` is the raw text and the seed is `options.seed ?? 'solve|' + text + '|' + claimText`, as for the parse error; assumptions `[domain.real]`; obligations of the claim kind; verdict `unverified` from `combineVerdict`; `elapsedMs` from the clock. The applicable checks are decided as in contract 9 with `poly` and `dense` null: `set` gives `roots.finite`, `roots.substitute` and (Task 10) `roots.exactIsolation`, plus `roots.sturmCount` and `roots.signScan` when complete; `allReals` gives `roots.finite`, `roots.identicallyZero`, `roots.allRealsProbe`; `none` gives `roots.finite`, `roots.sturmCount`, `roots.signScan` (whose skip window is then the non-polynomial D of Task 10). `verifyRoots` never throws.
 3. **`input`** is `{ equation, variable }` with the raw strings. **`readAs`** is `formatAst(lhs) + ' = ' + formatAst(rhs)` (an implicit `= 0` reads `formatAst(F) + ' = 0'`, and the seed uses that unwrapped F). **Seed** (3.7): `options.seed ?? deriveSeed('solve', F, claimText)`.
 4. **Claim text** (D): set: `x = v1, v2, ...` where a real value is `formatNumber(v)` and a complex value is `formatNumber(re) + ' + ' + formatNumber(im) + 'i'` (or ` - ` with the absolute imaginary part; a zero real part prints only the imaginary term, `1i`, `-1i`), followed by ` (all real solutions)` when complete with real values only, ` (all solutions, complex included)` when complete with a complex value, ` (solutions found)` when not complete; an empty `some` set reads `x: none found (solutions found)`; `allReals` reads `every real x`; `none` reads `no real solution`; an empty set with `complete: true` reads `x: no solution (all real solutions)` (with the actual variable name in place of x everywhere), and `claimKindLabel` gives it `complete`. A value object with `imag === 0` is the real claim `real` everywhere in this file.
 5. **`claimKindLabel`**: `set` complete with a complex value gives `completeComplex`; `set` complete otherwise gives `complete`; `set` not complete gives `some`; `allReals` and `none` give their own kind.
 6. **Free variables** (D): `extractVariables(F)` minus `variable`. If any remain, every check except `roots.finite` is emitted as skipped `unsupported`, with its params as below.
 7. **Assumptions** (3.6 preamble), in `ASSUMPTION_IDS` order, each with params `{}` unless stated: `angle.radians` (or `angle.degrees` when `options.angleUnit === 'deg'`) when F calls `sin cos tan sec csc cot asin acos atan asec acsc acot`; `log.natural` when F calls `log`; `domain.real` always; `domain.window` with `{ lo, hi }` when `roots.signScan` ran (Task 10); `precision.float64` when a numeric check ran (status `pass` or `fail`, or skipped with `inconclusive`, `insufficient-samples` or `unstable`); `claim.some` when the claim is a `set` that is not complete.
-8. **Numbers** (3.6.1): h(r) = 1e-9·max(1, abs(r)). T(x), the term scale: flatten the top-level `+` and binary `−` chain of lhs and of rhs (no expansion; unary minus is not flattened), evaluate each term with `evalReal` at x and sum the absolute values. Root residual tolerance tol(r) = `(options.tolerance ?? 1e-9)`·max(1, T(r)).
+8. **Numbers** (3.6.1; revision ruling 30, controller rulings 21 and 22): h(r) = 1e-9·max(1, abs(r)). T(x), the term scale: flatten the top-level `+` and binary `−` chain of lhs and of rhs (no expansion; unary minus is not flattened), evaluate each term with `evalReal` at x and sum the absolute values. Two quantities, named apart in the code (`passTol`, `resScale`) and never interchanged:
+   - the **pass tolerance** passTol(x) = `(options.tolerance ?? 1e-9)`·T(x), with no floor, governs every rule where a small residual is evidence for a pass (step 3's pass and its "exceeded" bookkeeping, step 4 rule (ii)), always together with `!underflowsAnywhere(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit })` (Step A2): a residual that is small only because an operation underflowed is no evidence;
+   - the **residual scale** resScale(x) = `(options.tolerance ?? 1e-9)`·max(1, T(x)) governs every fail precondition (the 1e3 bar of steps 3 and 4 (iv), Task 10 step 7 rule 2) and every inconclusive trigger (Task 10 step 7 rules 2a and 3). Ruling 30 rewrites only the pass rule: dropping the floor from a fail precondition would newly interval-refute solver approximations near 0 that 2.1 row 3 and property (f) require never refuted (controller ruling 21).
+   - The complex Horner pass (step 4) uses 1e-9·Σ abs(aᵢ)·abs(z)ⁱ with no floor and the normal-term rule of controller ruling 22.
+   `options.tolerance` is validated at entry (contract 2a).
 9. **The pipeline and the budget** (3.7 "Budget"). `const clock = startBudget(options.budgetMs ?? DEFAULT_BUDGET_MS, options.now ?? (() => performance.now()))` calls `now()` once at entry. The checks run in step order (1 to 7). Before each check that applies to the claim kind, if `clock.exhausted()` (one `now()` call), that check and every later applicable check is emitted as `skippedFrom(<the check with its skip params>, 'budget')`, and nothing more runs. `elapsedMs` is `clock.elapsed()` (one final `now()` call). After the pipeline and before `combineVerdict`: if any check was emitted skipped `budget`, re-emit every numeric `fail` whose obligations include an obligation of a budget-skipped `exact` check as `skippedFrom(fail, 'budget')`, so a budget skip never chooses between rule 1a's unverified and refuted (P6: a budget skip may only lower a verdict). Example: `x^2 - 2 = 0` claimed `{-1.41422, 1.41422}` complete is unverified without a budget (exactIsolation passes at j = 4, substitute fails by interval, rule 1a) and must stay unverified when the budget cuts exactIsolation; Task 12's budget test pins it. Represent the pipeline as an ordered array so Task 10 inserts steps 5 to 7 after `roots.substitute` without touching steps 1 to 4:
 
 ```ts
@@ -4389,7 +4619,8 @@ interface RootsContext {
   readonly seed: string;
   readonly f: (x: number) => number;              // compileReal(F, variable, { angleUnit })
   readonly termScale: (x: number) => number;      // T
-  readonly poly: Poly | null;                     // polyFromAst(F)
+  readonly poly: Poly | null;                     // polyFromAstChecked(F).poly, or null
+  readonly polyReason: 'not-polynomial' | 'too-large' | null; // its reason when poly is null (ruling 32)
   readonly dense: Dense | null;                   // univariate(poly, variable) when poly is univariate in variable
   readonly freeVariables: readonly string[];      // rule 6
   readonly claimText: string;
@@ -4426,12 +4657,12 @@ const ROOT_STEPS: readonly RootsStep[] = [finiteStep, identicallyZeroStep, allRe
 **Algorithm, steps 1 to 4** (3.6.1 table, quoted rules in quotation marks):
 
 1. `roots.finite` (exact, obligation `roots.wellFormed`; every claim kind). For `set`, walk the claimed values in order (a complex value contributes both parts). Fail (structural) at the first claimed real value or complex part that is NaN or ±Infinity, with the witness of the table. Otherwise pass. `allReals` and `none` always pass with `count: 0`.
-2. `roots.identicallyZero` (exact, `roots.identity`; `allReals` only). `ctx.poly === null` gives skipped `unsupported`. `polyIsZero` gives pass. Otherwise `findWitnessPoint([variable], at => polyEval(poly, at).n !== 0n)`: a point gives the fail of the table (k = 0, 1, −1, 2, −2, ...); null gives skipped `inconclusive`.
-3. `roots.allRealsProbe` (numeric, `roots.identity`; `allReals` only). Window `options.domain ?? [-5, 5]` (3.7 "Windows"), points `probePoints({ variables: [variable], count: options.samples ?? DEFAULT_SAMPLES, window }, seed, 'roots.allRealsProbe')`. For each point in order: v = f(x). If v is not finite, `nonFiniteCause(F, { vars: { [variable]: x }, angleUnit })`: `domain` or `pole` fails at once (structural); `overflow` drops the point. If `!isClean(v)` drop it. Else the point is clean: if abs(v) > 1e3·tol(x) and `excludesZero(evalInterval(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit }))`, fail at once (interval route); else if abs(v) > tol(x), remember "exceeded". After the loop: fewer than `MIN_CLEAN_SAMPLES` clean points gives skipped `insufficient-samples`; "exceeded" gives skipped `inconclusive`; F calling `floor`, `ceil` or `round` gives skipped `inconclusive` (3.7 "Non-analytic functions"); otherwise pass. `samples` (outcome field and param) is the clean count.
-4. `roots.substitute` (numeric, `roots.members`; `set` only). An empty claim gives skipped `unsupported` (D). F not polynomial with any complex claim gives skipped `unsupported` (3.6.1). For each claim in order, decide pass, fail or undecided:
+2. `roots.identicallyZero` (exact, `roots.identity`; `allReals` only). `ctx.poly === null` gives skipped `too-large` when `ctx.polyReason === 'too-large'` (ruling 32: a size cap is never `unsupported`) and skipped `unsupported` otherwise. `polyIsZero` gives pass. Otherwise `findWitnessPoint([variable], at => polyEval(poly, at).n !== 0n)`: a point gives the fail of the table (k = 0, 1, −1, 2, −2, ...); null gives skipped `inconclusive`.
+3. `roots.allRealsProbe` (numeric, `roots.identity`; `allReals` only). Window `options.domain ?? [-5, 5]` (3.7 "Windows"), points `probePoints({ variables: [variable], count: options.samples ?? DEFAULT_SAMPLES, window }, seed, 'roots.allRealsProbe')`. For each point in order: v = f(x). If v is not finite, `nonFiniteCause(F, { vars: { [variable]: x }, angleUnit })`: `domain` or `pole` fails at once (structural; a pole is proved exactly, Step A2); `overflow` and `unresolved` drop the point. If `!isClean(v)` drop it. Else the point is clean: if abs(v) > 1e3·resScale(x) and `excludesZero(evalInterval(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit }))`, fail at once (interval route); else if abs(v) > passTol(x) or `underflowsAnywhere(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit })`, remember "exceeded" (that probe is no evidence for the pass, ruling 30: `exp(-x-30) = 0` has abs(F) = T at every probe). After the loop: fewer than `MIN_CLEAN_SAMPLES` clean points gives skipped `insufficient-samples`; "exceeded" gives skipped `inconclusive`; F calling `floor`, `ceil` or `round` gives skipped `inconclusive` (3.7 "Non-analytic functions"); otherwise pass. `samples` (outcome field and param) is the clean count.
+4. `roots.substitute` (numeric, `roots.members`; `set` only). An empty claim gives skipped `unsupported` (D). F not polynomial with any complex claim gives skipped `unsupported` (3.6.1), or `too-large` when `ctx.polyReason === 'too-large'` (ruling 32). For each claim in order, decide pass, fail or undecided:
    - a non-finite real claim or complex part is undecided (D; `roots.finite` already failed it);
-   - real r: "(i) Structural: fail if F is not finite at r because of a domain error or a pole (an overflow ... leaves this claim undecided). (ii) Pass if abs(F(r)) ≤ tol(r). (iii) Pass if F(r − h) and F(r + h) are finite with opposite signs and abs(F) grows away from r: max(abs F(r − h), abs F(r + h)) ≤ min(abs F(r − 4h), abs F(r + 4h)). (iv) Fail if abs(F(r)) > 1e3·tol(r) and the `evalInterval` enclosure of F at r excludes 0 ... (v) Otherwise the claim is undecided" (the enclosure in (i) and (iv) is `evalInterval(ctx.F, { vars: { [ctx.variable]: r }, angleUnit: ctx.angleUnit })`);
-   - complex z = (re, im) with polynomial F: w = `complexHorner(dense, z)`; pass if `Math.hypot(w.re, w.im)` ≤ 1e-9·max(1, Σ abs(aᵢ)·abs(z)ⁱ) (with `abs(z) = Math.hypot(re, im)` and abs(aᵢ) from `toNumber`); otherwise undecided.
+   - real r: "(i) Structural: fail if F is not finite at r because of a domain error or a pole (an overflow ... leaves this claim undecided)": `nonFiniteCause` `domain` or `pole` fails (a pole is proved exactly, Step A2), `overflow` and `unresolved` leave the claim undecided (ruling 31). (ii) Pass if abs(F(r)) ≤ passTol(r) and `!underflowsAnywhere(ctx.F, { vars: { [ctx.variable]: r }, angleUnit: ctx.angleUnit })` (ruling 30: no floor, and no underflow anywhere in F's evaluation at r). "(iii) Pass if F(r − h) and F(r + h) are finite with opposite signs and abs(F) grows away from r: max(abs F(r − h), abs F(r + h)) ≤ min(abs F(r − 4h), abs F(r + 4h)). (iv) Fail if abs(F(r)) > 1e3·tol(r) and the `evalInterval` enclosure of F at r excludes 0 ... (v) Otherwise the claim is undecided", where tol(r) of (iv) is resScale(r), the residual scale with its floor of 1 (controller ruling 21) (the enclosure in (i) and (iv) is `evalInterval(ctx.F, { vars: { [ctx.variable]: r }, angleUnit: ctx.angleUnit })`). A simple root at an inexact float passes by (iii) (`sin(x) = 0` at `Math.PI`: abs(F) = T = 1.2e-16 misses (ii), the sign change passes); an even-multiplicity root at an inexact float that neither rule reaches is undecided, which C1 allows;
+   - complex z = (re, im) with polynomial F: w = `complexHorner(dense, z)`; pass if `Math.hypot(w.re, w.im)` ≤ 1e-9·Σ abs(aᵢ)·abs(z)ⁱ, with no floor (ruling 30), and every term abs(aᵢ)·abs(z)ⁱ with aᵢ ≠ 0 and i ≥ 1 is exactly 0 only when z = 0 and otherwise at least 2^−1022 (controller ruling 22: for `x^2 = 0` claimed 1e-200·i both sides underflow to 0, and 0 ≤ 0 would pass) (with `abs(z) = Math.hypot(re, im)` and abs(aᵢ) from `toNumber`); otherwise undecided.
    The first failing claim makes the check fail with its witness (rule 3 of 3.5); otherwise any undecided claim makes it skipped `inconclusive`; otherwise pass.
 
 - [ ] **Step 1: Failing tests.** Create `packages/math-engine/src/verify/roots.test.ts`. Every call passes `now: () => 0` (P6).
@@ -4631,7 +4862,71 @@ describe('verifyRoots: Review Focus inputs', () => {
     expect(r.obligations.map((o) => o.id)).toEqual(['roots.wellFormed', 'roots.members']);
   });
 });
+
+describe('verifyRoots: revision rulings 30 to 32', () => {
+  it('never checks exp(-x) = 0 claimed {30, 1000}: no floor, no underflow (ruling 30, 2.1 row 42)', () => {
+    // At 30, abs(F) = T = 9.4e-14 > 1e-9*T; at 1000, F = 0 only because exp(-1000) underflowed.
+    const r = verifyRoots('exp(-x) = 0', 'x', set([30, 1000], false), OPTS);
+    expect(r.verdict).toBe('unverified');
+    expect(reason(r, 'roots.substitute')).toBe('inconclusive');
+  });
+
+  it('never checks exp(-x-30) = 0 claimed allReals (ruling 30, step 3, 2.1 row 42)', () => {
+    const r = verifyRoots('exp(-x-30) = 0', 'x', { kind: 'allReals' }, OPTS);
+    expect(r.verdict).toBe('unverified');
+    expect(reason(r, 'roots.identicallyZero')).toBe('unsupported');
+    expect(reason(r, 'roots.allRealsProbe')).toBe('inconclusive');
+  });
+
+  it('passes neither rule (ii) nor complex Horner on a zero reached by underflow (ruling 30, controller ruling 22)', () => {
+    const real = verifyRoots('exp(-1000*x^2) + 1 = 1', 'x', set([1], false), OPTS); // F = 0, T = 2
+    expect(real.verdict).toBe('unverified');
+    expect(reason(real, 'roots.substitute')).toBe('inconclusive');
+    const complex = verifyRoots('x^2 = 0', 'x', set([{ real: 0, imag: 1e-200 }], false), OPTS);
+    expect(complex.verdict).toBe('unverified');
+    expect(reason(complex, 'roots.substitute')).toBe('inconclusive');
+  });
+
+  it('never refutes where only the float divisor is 0, and still refutes a proved pole (ruling 31, 2.1 row 43)', () => {
+    for (const [equation, at] of [
+      ['1/((x + 10^-17) - x) = 0', 1],
+      ['1/(sqrt(x^2+1) - 1) = 0', 1e-9],
+      ['1/ln(1 + exp(-1/x^2)) = 0', 0.1],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', set([at], false), OPTS);
+      expect([equation, r.verdict, reason(r, 'roots.substitute')]).toEqual([equation, 'unverified', 'inconclusive']);
+    }
+    const pole = verifyRoots('1/(x-1) = 0', 'x', set([1], false), OPTS);
+    expect(pole.verdict).toBe('refuted');
+    expect(witness(pole, 'roots.substitute')).toEqual({ kind: 'point', at: { x: 1 }, expected: '0', actual: 'undefined' });
+  });
+
+  it('skips an F over 1024 nodes as too-large at entry and reads a polynomial size cap as too-large (ruling 32)', () => {
+    const sum = (n: number): string => Array.from({ length: n }, () => 'x').join(' + ');
+    const big = verifyRoots(`${sum(512)} = 0`, 'x', set([0], false), OPTS); // F has 1025 nodes
+    expect(big.verdict).toBe('unverified');
+    expect(big.readAs).toBe(`${sum(512)} = 0`);
+    expect(big.checks.length).toBeGreaterThan(0);
+    expect(big.checks.every((c) => c.status === 'skipped' && c.reason === 'too-large')).toBe(true);
+    expect(check(big, 'roots.finite')?.params).toEqual({ count: 1 });
+    expect(status(verifyRoots(`${sum(511)} = 0`, 'x', set([0], false), OPTS), 'roots.finite')).toBe('pass'); // 1023 nodes
+    const capped = verifyRoots('10^-22*x - 10^-22*x = 0', 'x', { kind: 'allReals' }, OPTS); // a 74-bit denominator
+    expect(reason(capped, 'roots.identicallyZero')).toBe('too-large');
+  });
+
+  it('skips every check as unsupported when the tolerance is not a finite positive number (ruling 32)', () => {
+    for (const tolerance of [Number.NaN, 0, -1e-9, Number.POSITIVE_INFINITY]) {
+      const r = verifyRoots('x^2 = 1', 'x', set([1, -1], true), { ...OPTS, tolerance });
+      expect(r.verdict).toBe('unverified');
+      expect(r.checks.every((c) => c.status === 'skipped' && c.reason === 'unsupported')).toBe(true);
+      expect(check(r, 'roots.finite')?.params).toEqual({ count: 2 });
+    }
+    expect(status(verifyRoots('x^2 = 1', 'x', set([1, -1], true), { ...OPTS, tolerance: 1e-6 }), 'roots.substitute')).toBe('pass');
+  });
+});
 ```
+
+Every expectation of this block was derived on 2026-11-17 by a scratch model of steps 3 and 4 over the landed kernels (`C:/Users/alber/.claude-tmp/s1/c2/a1/rederive-output.txt` and `extra-output.txt`): `exp(-x)` at 30 F = T = 9.36e-14, at 1000 F = 0 with an underflowed `exp`; `exp(-1000*x^2) + 1 = 1` at 1 F = 0, T = 2, underflowed; `exp(-x-30) = 0` misses the pass tolerance at all 24 clean probes and never reaches the 1e3 bar; `x^2 = 0` at 1e-200·i has a zero term sum; Task 6's `nonFiniteCause` gives 'pole' for the three divisors that Step A2 turns into 'unresolved'; `10^-22*x - 10^-22*x` has no polynomial (74-bit denominator) and its probe passes, so its verdict is `checked` (not asserted here).
 
 - [ ] **Step 2: Run, expect RED.** From the repository root (Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`):
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/roots.test.ts`
@@ -4678,7 +4973,7 @@ export { claimKindLabel, rootsClaimFromSolveResult, verifyRoots } from './roots'
 
 - [ ] **Step 5: Verify and commit.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/roots.test.ts`
-  Expected: PASS (exit 0), `Tests  16 passed (16)`.
+  Expected: PASS (exit 0), `Tests  22 passed (22)` (16 for steps 1 to 4 and the Review Focus inputs, 6 for revision rulings 30 to 32).
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b` (the package's `typecheck` script: the solution `tsconfig.json` builds `tsconfig.src.json` and `tsconfig.test.json`)
   Expected: exit 0, no output (TypeScript 7.1 exits 2 on a type error).
   Run: `pnpm.exe exec biome format --write packages/math-engine/src/verify/roots.ts packages/math-engine/src/verify/roots.test.ts packages/math-engine/src/verify/index.ts` (the test code above is written for reading; several lines exceed the repository's Biome `lineWidth` of 100 and the formatter wraps them without changing a token), then `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
@@ -4703,13 +4998,13 @@ MSG
 **Tier:** judgment (the bisection witness, the claim merging and the digit rule decide Proved; an error here is a false Proved or a false Refuted)
 
 **Interfaces:**
-- Consumes: Task 9 (`RootsContext`, `PipelineState`, `RootsStep`, `ROOT_STEPS`, h, T, tol, the params table); Task 2 (`rationalFromNumber`, `exactRational`, `toNumber`, `cmp`, `rat`, `sub`, `add`, `mul`); Task 3 (`formatNumber`, `formatRational`); Task 5 (`containsFunction`, `compileReal`); Task 6 (`evalInterval`, `excludesZero`); Task 8 (`sturmSequence`, `countRealRoots`, `polyGcd`, `denseDivide`, `denseDerivative`, `denseDegree`, `denseEval`, `maxCoefficientBits`, `STURM_MAX_DEGREE`, `STURM_MAX_BITS`); Task 1 (`MIN_CLEAN_SAMPLES`); Task 4 (`isClean`); Task 2 also `div` (the exact Cauchy bound of step 6 rule 2 and the step-7 window).
+- Consumes: Task 9 (`RootsContext` with `polyReason`, `PipelineState`, `RootsStep`, `ROOT_STEPS`, h, T, `resScale` (contract 8; steps 5 to 7 never use `passTol`), the entry gates of contract 2a, the params table); Task 2 (`rationalFromNumber`, `exactRational`, `toNumber`, `cmp`, `rat`, `sub`, `add`, `mul`); Task 3 (`formatNumber`, `formatRational`); Task 5 (`containsFunction`, `compileReal`); Task 6 (`evalInterval`, `excludesZero`); Task 8 (`sturmSequence`, `countRealRoots`, `polyGcd`, `denseDivide`, `denseDerivative`, `denseDegree`, `denseEval`, `maxCoefficientBits`, `STURM_MAX_DEGREE`, `STURM_MAX_BITS`); Task 1 (`MIN_CLEAN_SAMPLES`); Task 4 (`isClean`); Task 2 also `div` (the exact Cauchy bound of step 6 rule 2 and the step-7 window).
 - Produces (used by Task 11 to 13, Task 17 and Plan 3): `Receipt.certifiedRoots` filled per the rules below; additive export `certifiedDecimal(lo: Rational, hi: Rational): string` (not in the barrel).
 
 **Shared rules for steps 5 to 7.**
 - Real claims are the finite real values in claim order; a non-finite value or part is undecided in every step (D): a step that would pass is skipped `inconclusive` instead, and a step may still fail on another claim.
 - Distinct real claims: walk the real claims in order; a claim within h(r) of an earlier distinct claim joins it (3.6.1 "Merge claims within h of each other"). Complex claims (im ≠ 0) are merged within 1e-9 by `Math.hypot` distance.
-- The exact kernels apply when `ctx.dense !== null` and F is not the zero polynomial (D: the zero polynomial gives skipped `unsupported` in steps 5 and 6, Review Focus 5). `denseDegree(dense) > STURM_MAX_DEGREE` or `maxCoefficientBits(sturmSequence(dense)) > STURM_MAX_BITS` gives skipped `too-large`. Compute the Sturm sequence once and keep it on the context.
+- The exact kernels apply when `ctx.dense !== null` and F is not the zero polynomial (D: the zero polynomial gives skipped `unsupported` in steps 5 and 6, Review Focus 5). `denseDegree(dense) > STURM_MAX_DEGREE` or `maxCoefficientBits(sturmSequence(dense)) > STURM_MAX_BITS` gives skipped `too-large`. Compute the Sturm sequence once and keep it on the context. When `ctx.poly` is null because `ctx.polyReason === 'too-large'` (a `polyFromAstChecked` size cap), steps 5 and 6 are skipped `too-large` where they would read "F not univariate polynomial" as `unsupported` (revision ruling 32), and step 7 applies (`ctx.dense === null`), as for a degree above 24.
 
 **Step 5, `roots.exactIsolation`** (exact, `roots.members`; `set` only). Skipped `unsupported` for an empty claim, any complex claim, F not univariate polynomial, or the zero polynomial; `too-large` as above. Otherwise:
 1. For each distinct real claim r in order, for j = 0..5: hⱼ = `10 ** j * 1e-9 * Math.max(1, Math.abs(r))` (this exact float expression, which the halfWidth test reproduces); lo = `rationalFromNumber(r - hⱼ)`, hi = `rationalFromNumber(r + hⱼ)`. Choose the first j whose `countRealRoots(seq, lo, hi)` is exactly 1 and whose (lo, hi] is disjoint from every bracket already chosen (disjoint: `cmp(hi, other.lo) <= 0 || cmp(lo, other.hi) >= 0`). Record it in `state.brackets` under the claim's index.
@@ -4726,9 +5021,9 @@ Params always `{ roots: N, claims: R }` (`{ roots: 0, claims: R }` when skipped 
 
 **Step 7, `roots.signScan`** (numeric, `roots.complete`). Emitted only for `set` with `complete: true` or `none`, and only when step 6 was skipped `unsupported` because F is not univariate polynomial, or skipped `too-large` (3.6.1: "runs only when step 6 cannot"). Its `applies` is decided statically, so a budget skip never changes it: the claim kind matches and (`ctx.dense === null`, or the degree exceeds `STURM_MAX_DEGREE`, or the Sturm coefficients exceed `STURM_MAX_BITS`); when the budget runs out before step 6, step 7 is emitted as skipped `budget` exactly when it applies. Window D (3.6.1): the Cauchy bound [−B, B] for polynomial F; otherwise [−10, 10], widened to [−1.1·m, 1.1·m] when the largest claimed absolute real root m exceeds 10; `options.domain` overrides (3.7). Record the assumption `domain.window` with `{ lo: formatNumber(lo), hi: formatNumber(hi) }`.
 1. Evaluate F at the 2001 points xᵢ = lo + i·(hi − lo)/2000 with `ctx.f`. Fewer than `MIN_CLEAN_SAMPLES` clean values: skipped `insufficient-samples`.
-2. For each neighbour pair (a, b) of clean values with strictly opposite signs and no real claim in [a − h(a), b + h(b)]: it is certified when F calls none of `floor`, `ceil`, `round` and contains no `%` operator, abs(F(a)) > 1e3·tol(a) and abs(F(b)) > 1e3·tol(b), the cell enclosure `evalInterval(F, { vars: { [variable]: { lo: a, hi: b } }, angleUnit })` has finite ends, and the point enclosures at a and at b exclude 0 with opposite signs. The first certified pair fails with witness `bracket` `{ variable, lo: a, hi: b, fLo: formatNumber(F(a)), fHi: formatNumber(F(b)) }`, params add `a`, `b`. An uncertified pair is ignored when abs(F) rises toward the gap from both sides (abs F(x₍ᵢ₋₁₎) < abs F(a) and abs F(x₍ᵢ₊₂₎) < abs F(b), both clean), and otherwise marks the scan inconclusive.
-2a. A clean grid point xᵢ with abs(F(xᵢ)) ≤ tol(xᵢ) (spec-delta 25 writes 1e-9·max(1, T(xᵢ)); they agree unless `options.tolerance` is set) and no real claim within Δ + h(xᵢ) of it (Δ = (hi − lo)/2000, the grid step) marks the scan inconclusive; it never fails. (A zero that lands exactly on a grid point gives no strictly opposite pair for rule 2 and, when F changes sign across it, no minimum without a sign change for rule 3: for `x^25 - x = 0` on [−2, 2] the point x₅₀₀ is exactly −1 with F = 0, and without this rule the scan would pass with −1 unclaimed.)
-3. For each interior i where abs F(xᵢ) ≤ both clean neighbours and the neighbours do not change sign: refine abs F by 30 golden-section steps on [xᵢ₋₁, xᵢ₊₁]; if the minimum is ≤ 1e-9·max(1, T(x*)) and no real claim lies within 1e-6·max(1, abs(x*)), mark the scan inconclusive (3.6.1 (b)).
+2. For each neighbour pair (a, b) of clean values with strictly opposite signs and no real claim in [a − h(a), b + h(b)]: it is certified when F calls none of `floor`, `ceil`, `round` and contains no `%` operator, abs(F(a)) > 1e3·resScale(a) and abs(F(b)) > 1e3·resScale(b) (the residual scale, never the pass tolerance: controller ruling 21), the cell enclosure `evalInterval(F, { vars: { [variable]: { lo: a, hi: b } }, angleUnit })` has finite ends, and the point enclosures at a and at b exclude 0 with opposite signs. The first certified pair fails with witness `bracket` `{ variable, lo: a, hi: b, fLo: formatNumber(F(a)), fHi: formatNumber(F(b)) }`, params add `a`, `b`. An uncertified pair is ignored when abs(F) rises toward the gap from both sides (abs F(x₍ᵢ₋₁₎) < abs F(a) and abs F(x₍ᵢ₊₂₎) < abs F(b), both clean), and otherwise marks the scan inconclusive.
+2a. A clean grid point xᵢ with abs(F(xᵢ)) ≤ resScale(xᵢ) (spec-delta 25 writes 1e-9·max(1, T(xᵢ)); they agree unless `options.tolerance` is set; an inconclusive trigger keeps the floor, controller ruling 21) and no real claim within Δ + h(xᵢ) of it (Δ = (hi − lo)/2000, the grid step) marks the scan inconclusive; it never fails. (A zero that lands exactly on a grid point gives no strictly opposite pair for rule 2 and, when F changes sign across it, no minimum without a sign change for rule 3: for `x^25 - x = 0` on [−2, 2] the point x₅₀₀ is exactly −1 with F = 0, and without this rule the scan would pass with −1 unclaimed.)
+3. For each interior i where abs F(xᵢ) ≤ both clean neighbours and the neighbours do not change sign: refine abs F by 30 golden-section steps on [xᵢ₋₁, xᵢ₊₁]; if the minimum is ≤ 1e-9·max(1, T(x*)) (the residual scale) and no real claim lies within 1e-6·max(1, abs(x*)), mark the scan inconclusive (3.6.1 (b)).
 4. If marked: skipped `inconclusive`. Else, F not polynomial: skipped `inconclusive` (3.6.1 (c): "can fail but never pass"). Else pass. Params `{ samples: cleanCount, lo, hi }`; the outcome's `samples` is the clean count.
 
 **Multiplicity and `certifiedRoots`** (3.6.1). Present when the claim is a `set` and `ctx.dense` is non-null, one entry per distinct real claim in claim order, `value` the first claim of the group (so `[]`, never undefined, for such a set with no real claim). When `roots.exactIsolation` passed for the claim's group and the receipt verdict is `proved`: `decimal` = `certifiedDecimal(bracket.lo, bracket.hi)`; otherwise `decimal` is null (3.6.1: "A root whose `decimal` is null (its receipt is not Proved) is shown as the claim gives it"; Task 1's doc comment on `decimal` states the same rule). Compute `certifiedRoots` after `combineVerdict`, since the decimal needs the verdict. The multiplicity rule needs only the step-5 bracket: when `roots.exactIsolation` passed, the certified multiplicity = 1 + the number of i ≥ 1 for which gᵢ = `polyGcd(gᵢ₋₁, denseDerivative(gᵢ₋₁))` (g₀ = dense, stopping when degree < 1) has a root in the bracket (`countRealRoots(sturmSequence(gᵢ), lo, hi) >= 1`); `multiplicity` = the claim's own multiplicity when it equals the certified value, else null. When step 5 did not pass: `decimal` and `multiplicity` are null.
@@ -4850,6 +5145,8 @@ describe('verifyRoots: the 3.6.1 rows decided by steps 5 to 7', () => {
     const r = verifyRoots('(x - 2.00052)^3 = 0', 'x', set([2.000496], true), OPTS);
     expect(r.verdict).toBe('proved');
     expect(r.certifiedRoots?.[0]?.decimal).toBe('2.00');
+    // Ruling 30: abs(F) = T = 1.4e-14 misses the pass tolerance 1e-9*T, so exact isolation alone decides.
+    expect(reason(r, 'roots.substitute')).toBe('inconclusive');
   });
 
   it('shows a multiplicity only when it is certified (2.1 row 8)', () => {
@@ -4962,17 +5259,17 @@ describe('certifiedDecimal (3.6.1 displayed digits)', () => {
 });
 ```
 
-Notes the implementer must not "fix" in the tests: the cubic's `0` claim has the bracket (−1e-9, 1e-9], which contains 0, so its decimal comes from the fixed-point rule (`0.00000000`), and the brackets of 1 and 2 at h₀ ((0.999999999, 1.000000001] and (1.999999998, 2.000000002]) agree to 8 and 9 significant digits (`1.0000000`, `2.00000000`). `sin(x) = 0` claimed `{0}` as complete is a direct call (the UI never sends it): the scan on [−10, 10] meets unclaimed sign changes at the nonzero multiples of π, the first in grid order near −3π, and those are interval-certified, so it fails. `certifiedDecimal(rat(-1n), rat(1n))` reaches the bracket form because every `toFixed(f)` of −1 and 1 differs.
+Notes the implementer must not "fix" in the tests: the cubic's `0` claim has the bracket (−1e-9, 1e-9], which contains 0, so its decimal comes from the fixed-point rule (`0.00000000`), and the brackets of 1 and 2 at h₀ ((0.999999999, 1.000000001] and (1.999999998, 2.000000002]) agree to 8 and 9 significant digits (`1.0000000`, `2.00000000`). `sin(x) = 0` claimed `{0}` as complete is a direct call (the UI never sends it): the scan on [−10, 10] meets unclaimed sign changes at the nonzero multiples of π, the first in grid order near −3π, and those are interval-certified, so it fails. `certifiedDecimal(rat(-1n), rat(1n))` reaches the bracket form because every `toFixed(f)` of −1 and 1 differs. `(x - 2.00052)^3 = 0` claimed 2.000496 has a single term, so T = abs(F) = 1.38e-14: rule (ii) has no floor (revision ruling 30) and no sign change lies within h of the claim, so `roots.substitute` is skipped `inconclusive` while `roots.exactIsolation` passes and the verdict stays `proved` (`rederive-output.txt`).
 
 - [ ] **Step 2: Run, expect RED.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/roots.test.ts`
-  Expected: FAIL (exit 1) in a single run. The 16 Task 9 tests pass. The `certifiedDecimal` test fails with `TypeError: certifiedDecimal is not a function` (Vitest inlines source modules, so a missing named export reads as undefined; there is no SyntaxError). The new `verifyRoots` rows fail their assertions because `roots.exactIsolation`, `roots.sturmCount` and `roots.signScan` are absent from the receipts (status undefined) and `certifiedRoots` is undefined. A row whose assertions all hold before Task 10 (for example a `refuted` verdict already reached by `roots.substitute`) may pass; the summary reads `Tests  <f> failed | <p> passed (37)` with f ≥ 1.
+  Expected: FAIL (exit 1) in a single run. The 22 Task 9 tests pass. The `certifiedDecimal` test fails with `TypeError: certifiedDecimal is not a function` (Vitest inlines source modules, so a missing named export reads as undefined; there is no SyntaxError). The new `verifyRoots` rows fail their assertions because `roots.exactIsolation`, `roots.sturmCount` and `roots.signScan` are absent from the receipts (status undefined) and `certifiedRoots` is undefined. A row whose assertions all hold before Task 10 (for example a `refuted` verdict already reached by `roots.substitute`) may pass; the summary reads `Tests  <f> failed | <p> passed (43)` with f ≥ 1.
 
 - [ ] **Step 3: Implement** steps 5 to 7, `certifiedRoots` and `certifiedDecimal` by the rules above, inserting the three steps into `ROOT_STEPS` after `substituteStep` in the order exactIsolation, sturmCount, signScan. The obligations of Task 9 do not change.
 
 - [ ] **Step 4: Verify and commit.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/roots.test.ts`
-  Expected: PASS (exit 0), `Tests  37 passed (37)` (16 from Task 9, 21 here).
+  Expected: PASS (exit 0), `Tests  43 passed (43)` (22 from Task 9, 21 here).
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b`
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome format --write packages/math-engine/src/verify/roots.ts packages/math-engine/src/verify/roots.test.ts`, then `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
@@ -4998,7 +5295,7 @@ MSG
 **Tier:** integration
 
 **Interfaces:**
-- Consumes: Task 9 and 10 (`verifyRoots`, `readEquation`, `RootsClaim`, `RootClaim`; the witness rules of Task 10 steps 6 and 7: U, h(r) and the claim exclusion of a bracket); Task 6 (`evalInterval`, `excludesZero`, `nonFiniteCause`); Task 7 (`polyFromAst`, `polyEval`, `univariate`); Task 8 (`sturmSequence`, `countRealRoots`, `polyGcd`, `denseDivide`, `denseDerivative`, `denseDegree`); Task 2 (`rationalFromNumber`, `exactRational`); Task 1 types (`CheckId`, `Operation`, `CheckOutcome`, `Receipt`, `Verdict`).
+- Consumes: Task 9 and 10 (`verifyRoots`, `readEquation`, `RootsClaim`, `RootClaim`; the witness rules of Task 10 steps 6 and 7: U, h(r) and the claim exclusion of a bracket); Task 6 (`evalInterval`, `excludesZero`, `nonFiniteCause`, whose `'unresolved'` from Step A2 is non-structural, so a structural witness reproduces only on `'domain'` or an exactly proved `'pole'`); Task 7 (`polyFromAst`, `polyEval`, `univariate`); Task 8 (`sturmSequence`, `countRealRoots`, `polyGcd`, `denseDivide`, `denseDerivative`, `denseDegree`); Task 2 (`rationalFromNumber`, `exactRational`); Task 1 types (`CheckId`, `Operation`, `CheckOutcome`, `Receipt`, `Verdict`).
 - Produces (used by Task 12 and by Plans 3 and 4, which append rows to both arrays; not exported from the `verify/index.ts` barrel, so nothing outside `packages/math-engine/src/verify/` imports it; Task 15's `glyph-coverage.test.ts` builds its own receipts with `verifyRoots` from `@nextcalc/math-engine/verify`):
 
 ```ts
@@ -5154,6 +5451,10 @@ export const S1_FIXTURE_CALLS: readonly FixtureCall[] = [
   { name: 'sin(pi*x) allReals (me-core-01)', equation: 'sin(pi*x) = 0', variable: 'x', claim: ALL_REALS, verdict: 'refuted' },
   { name: 'x^2 - 1 none', equation: 'x^2 - 1 = 0', variable: 'x', claim: NONE, verdict: 'refuted' },
   { name: 'x^2 + 1 {i} complete', equation: 'x^2 + 1 = 0', variable: 'x', claim: { kind: 'set', roots: [{ value: { real: 0, imag: 1 } }], complete: true }, verdict: 'refuted' },
+  { name: 'no residual floor (2.1 row 42)', equation: 'exp(-x) = 0', variable: 'x', claim: real([30, 1000], false), verdict: 'unverified' },
+  { name: 'zero only through underflow (2.1 row 42)', equation: 'exp(-1000*x^2) + 1 = 1', variable: 'x', claim: real([1], false), verdict: 'unverified' },
+  { name: 'no floor for a probe (2.1 row 42)', equation: 'exp(-x-30) = 0', variable: 'x', claim: ALL_REALS, verdict: 'unverified' },
+  { name: 'float divisor 0, true divisor not (2.1 row 43)', equation: '1/((x + 10^-17) - x) = 0', variable: 'x', claim: real([1], false), verdict: 'unverified' },
 ];
 
 export function s1FixtureReceipts(): ReadonlyArray<{ readonly call: FixtureCall; readonly receipt: Receipt }> {
@@ -5372,7 +5673,7 @@ describe('P9: params and witness fields are plain values', () => {
 
 - [ ] **Step 4: Run.** The fixture code is complete, so these tests go green at once if Tasks 9 and 10 are right; a failure here is a verifier bug in `roots.ts` (or a wrong row), which you fix in `roots.ts` and report, never by editing a row's verdict.
   Run (Git Bash, repository root, after `source .claude/run/2026-11-16/bin/env.sh`): `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/fixtures/must-refute.test.ts packages/math-engine/src/verify/verdict.test.ts packages/math-engine/src/verify/params.test.ts`
-  Expected: PASS (exit 0), 3 files, 44 tests (must-refute.test.ts 31: 1 + 4 + 25 + 1; verdict.test.ts 11: the 9 of Task 1 + 2; params.test.ts 2).
+  Expected: PASS (exit 0), 3 files, 48 tests (must-refute.test.ts 35: 1 + 4 + 29 + 1; verdict.test.ts 11: the 9 of Task 1 + 2; params.test.ts 2). The last four fixture calls are the 2.1 rows 42 and 43 of revision rulings 30 and 31; none holds a fail, so the P1 sweep adds no witness for them.
 
 - [ ] **Step 5: Verify and commit.**
   Run: `pnpm.exe exec tsc -b packages/math-engine` (the package's `typecheck` script is `tsc -b`: it checks `tsconfig.src.json`, which compiles the two fixture files, and `tsconfig.test.json`, which compiles the tests)
@@ -5648,7 +5949,7 @@ Spec 6.1 says to replace this with the Vitest 5 benchmark API "once verified (0.
 
 - [ ] **Step 5: Run.**
   Run (Git Bash, repository root, after `source .claude/run/2026-11-16/bin/env.sh`): `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/determinism.test.ts packages/math-engine/src/verify/budget.test.ts packages/math-engine/src/verify/import-fence.test.ts packages/math-engine/src/verify/roots.timing.test.ts`
-  Expected: PASS (exit 0), 4 files. Counts: determinism 26 (25 fixture calls + 1), budget 6 (2 + 3 + 1), import fence 3 plus one per scanned non-test file (`index.ts`, `types.ts`, `verdict.ts`, `rational.ts`, `format.ts`, `probe.ts`, `interp.ts`, `poly.ts`, `roots.ts`, `fixtures/audit-2026-11-16.ts`, `fixtures/receipts.ts`: 11, so 14), timing 1.
+  Expected: PASS (exit 0), 4 files. Counts: determinism 30 (29 fixture calls + 1), budget 6 (2 + 3 + 1), import fence 3 plus one per scanned non-test file (`index.ts`, `types.ts`, `verdict.ts`, `rational.ts`, `format.ts`, `probe.ts`, `interp.ts`, `poly.ts`, `roots.ts`, `fixtures/audit-2026-11-16.ts`, `fixtures/receipts.ts`: 11, so 14), timing 1.
 
 - [ ] **Step 6: Demonstrate the fence (acceptance 5; run after Step 7).** Add the line `import { solve } from '../solver/solve';` at the top of `packages/math-engine/src/verify/format.ts`, then run:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/import-fence.test.ts`
@@ -5838,7 +6139,7 @@ describe('roots properties (6.1)', () => {
 });
 ```
 
-Spec 6.1 phrases (e) and (f) over "integers r1 ≠ r2" and "r ≠ s"; this plan enumerates every pair (272 and 156 cases) instead of sampling them, which covers the same set exhaustively. Spec 6.1 also says each output is "verified as a `complete` claim"; revision ruling 7 (ruling 2 applied to the property tests) replaces that with solve's own claim: (e) and (f) verify `solve()`'s own `SolveResult` as the claim, so the tests pass it to `verifyRoots` unchanged (spec-delta entry 23 carries the matching 6.1 wording). For (e), a cubic with integer coefficients takes solve's closed form, which reports `complete: true` when every root passes its back-substitution check and `complete: false` otherwise (`solve.ts`, the doc comment of `solve`); either claim must not be refuted, and a `complete: true` claim that misses a root is refuted by `roots.sturmCount`. For (f), a quartic is not a closed-form case (degree ≤ 3 only), so solve returns its multi-start set with `complete: false`: the receipt judges each member, `roots.sturmCount` does not run, and a missing root is not a refutation (an incomplete set claims none). A thrown error, an `allReals` or `none` result, or a fail of any check other than `roots.exactIsolation` and `roots.substitute` is listed as a producer bug. If (e) fails, read each listed claim: a solver output that misses a root is a producer bug (file it with the equation and stop, per Global Constraint 5); a refutation of a correct claim is a verifier bug in `roots.ts`.
+Spec 6.1 phrases (e) and (f) over "integers r1 ≠ r2" and "r ≠ s"; this plan enumerates every pair (272 and 156 cases) instead of sampling them, which covers the same set exhaustively. Spec 6.1 also says each output is "verified as a `complete` claim"; revision ruling 7 (ruling 2 applied to the property tests) replaces that with solve's own claim: (e) and (f) verify `solve()`'s own `SolveResult` as the claim, so the tests pass it to `verifyRoots` unchanged (spec-delta entry 23 carries the matching 6.1 wording). For (e), a cubic with integer coefficients takes solve's closed form, which reports `complete: true` when every root passes its back-substitution check and `complete: false` otherwise (`solve.ts`, the doc comment of `solve`); either claim must not be refuted, and a `complete: true` claim that misses a root is refuted by `roots.sturmCount`. For (f), a quartic is not a closed-form case (degree ≤ 3 only), so solve returns its multi-start set with `complete: false`: the receipt judges each member, `roots.sturmCount` does not run, and a missing root is not a refutation (an incomplete set claims none). A thrown error, an `allReals` or `none` result, or a fail of any check other than `roots.exactIsolation` and `roots.substitute` is listed as a producer bug. If (e) fails, read each listed claim: a solver output that misses a root is a producer bug (file it with the equation and stop, per Global Constraint 5); a refutation of a correct claim is a verifier bug in `roots.ts`. Revision ruling 30 can only lower a pass (every fail precondition keeps the residual scale, controller ruling 21), so it cannot add a refutation; on the 2026-11-17 solver it changes no `roots.substitute` outcome of (e) or (f) at all: all 544 real claims of (e) and all 312 of (f) pass `roots.substitute` under both the old and the new rules (`C:/Users/alber/.claude-tmp/s1/c2/a1/census-output.txt`).
 
 - [ ] **Step 2: The corpus guard.** Create `packages/math-engine/src/verify/roots.corpus.test.ts`:
 
@@ -5908,7 +6209,7 @@ MSG
 
 - [ ] **Step 5: Coverage checkpoint** (the engine's floors have thin margins: branches 81.27 measured against a floor of 81, functions 93.74 against 93; the verify core adds about 3,000 branch-dense lines). From the repository root in Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`:
   Run: `MSYS_NO_PATHCONV=1 pnpm.exe exec turbo run //#coverage`
-  Expected: exit 0, and no Vitest line `ERROR: Coverage for <metric> (<n>%) does not meet "packages/math-engine/**" threshold (<floor>%)` (floors 91 / 93 / 81 / 90 for lines / functions / branches / statements in root `vitest.config.ts`; measured 91.50 / 93.74 / 81.27 / 90.23 on 2026-11-17). If a floor is missed, read the text-reporter rows under `packages/math-engine/src/verify/` (the `text` reporter prints uncovered line numbers per file), add tests for the uncovered branches to the test file of the task that owns the source file (for example `roots.ts` branches the 37 tests of Tasks 9 and 10 leave uncovered, in `roots.test.ts` (Task 10's x^25 tests already cover `too-large` and the polynomial `roots.signScan`), `evalDual` and `evalInterval` rows the oracle does not draw in `interp.test.ts`), commit them (`test(math-engine): cover <file> branches`), and re-run. Never edit a threshold (`vitest.config.ts` is not in this plan). A floor still missed after that is BLOCKED, reported with Vitest's line.
+  Expected: exit 0, and no Vitest line `ERROR: Coverage for <metric> (<n>%) does not meet "packages/math-engine/**" threshold (<floor>%)` (floors 91 / 93 / 81 / 90 for lines / functions / branches / statements in root `vitest.config.ts`; measured 91.50 / 93.74 / 81.27 / 90.23 on 2026-11-17). If a floor is missed, read the text-reporter rows under `packages/math-engine/src/verify/` (the `text` reporter prints uncovered line numbers per file), add tests for the uncovered branches to the test file of the task that owns the source file (for example `roots.ts` branches the 43 tests of Tasks 9 and 10 leave uncovered, in `roots.test.ts` (Task 10's x^25 tests already cover `too-large` and the polynomial `roots.signScan`), `evalDual` and `evalInterval` rows the oracle does not draw in `interp.test.ts`), commit them (`test(math-engine): cover <file> branches`), and re-run. Never edit a threshold (`vitest.config.ts` is not in this plan). A floor still missed after that is BLOCKED, reported with Vitest's line.
 
 ---
 
@@ -7449,7 +7750,7 @@ Re-filled on 2026-11-17 for the revised plan (slices p1 to p6 after the wave C a
 |---|---|
 | 0.3 moving tree | Global Constraint 1; every task re-reads its files |
 | 6.1 acceptance 1: `verifyRoots` resolves from `apps/web` | 1 (source `exports` entry), 14 Step 4 (web typecheck; no engine build exists), 15 (glyph-coverage imports it at run time) |
-| 6.1 acceptance 2: every 3.6.1 row; the 2026-11-16 solver double and triple roots proved with 1.000000, 1.000000, −5.00; S1 rows of 2.1 | 9, 10 (`roots.test.ts`, 37 tests), 11 (`S1_FIXTURE_CALLS`, 25 calls) |
+| 6.1 acceptance 2: every 3.6.1 row; the 2026-11-16 solver double and triple roots proved with 1.000000, 1.000000, −5.00; S1 rows of 2.1 | 9, 10 (`roots.test.ts`, 43 tests), 11 (`S1_FIXTURE_CALLS`, 29 calls) |
 | 6.1 acceptance 3: `MUST_REFUTE` rows refuted, witnesses reproduce | 11 |
 | 6.1 acceptance 4: corpus guard | 13 |
 | 6.1 acceptance 5: import fence fails on a forbidden import, demonstrated | 12 (Step 6) |
@@ -7461,17 +7762,19 @@ Re-filled on 2026-11-17 for the revised plan (slices p1 to p6 after the wave C a
 | 6.1 acceptance 11: median under 5 ms | 12 |
 | 6.1 tests: properties (a) to (f); e2e | 13; 18 |
 | 3.6.1 claim types and the claim adapter (`rootsClaimFromSolveResult`, replacing `rootsClaimFromSolutions` and `isPolynomialEquation`, Global Constraint 14) | 9; consumed by 13 (passes the `SolveResult` directly), 17, 18 Step 1 |
-| 3.6.1 expected-results table, 19 rows | 9 and 10 (`roots.test.ts`); again as call data in 11 |
+| 3.6.1 expected-results table, 23 rows (19, plus the four rows of revision rulings 30 and 31) | 9 and 10 (`roots.test.ts`); again as call data in 11 |
+| Revision rulings 30 to 32 and controller rulings 21 to 24 (pass tolerance without a floor and without underflow; residual scale for fail and inconclusive rules; exact-proof poles and `unresolved`; size caps read `too-large`; entry gates) | Step A2 (`interp.ts`: prover, `underflowsAnywhere`), 8 (`polyFromAstChecked`), 9 (contracts 2a and 8, steps 2 to 4, six tests), 10 (shared rules, step 7 residual scale, row 41's `roots.substitute`), 11 (four fixture calls) |
 | 3.6.1 multiplicity, displayed digits, `certifiedRoots` (decimal null unless proved) | 10; displayed by 17 (`receiptRootsLatex`) |
 | 2.1 rows 1, 2, 3, 5, 6, 8, 41 | 10; row 3 also 13 (f) |
 | 2.1 rows 4, 7, 40 | 9 (row 40 also 6, the interval containment) |
+| 2.1 rows 42, 43 | 9 (`roots.test.ts`), 11 (fixture calls); row 43 also Step A2 (`interp.test.ts`) |
 | 2.1 row 9 | 4 (`probe.test.ts`) |
 | 2.1 row 18, S1 part (kernel values) | 5 |
 | 3.1 S1 rows, 3.2, 3.4 S1 ids | 1, 3, 9, 12 |
 | 3.5 | 1; the budget re-emission under rule 1a in 9 (contract 9), pinned by 12 |
 | 3.6 preamble (parse errors, assumptions, budget) | 9 |
 | 3.7 | 4, 9, 10, 12 |
-| 3.8 | 2, 5, 6, 7, 8 |
+| 3.8 | 2, 5, 6, Step A2, 7, 8 |
 | 4.2 S1 rows | 15, 16 |
 | 4.3 Solver panel integration (S1) | 17 |
 | 4.4 `witness` row | 14 |
@@ -7494,7 +7797,7 @@ Every step names its files and one action, with each command followed by its `Ex
 
 ### Type consistency
 
-Walked edges (producer task, then consumers, from the slices' Interfaces blocks): `combineVerdict` returns `{ verdict, obligations, checks }` (1), and 9 stores `checks` from it; `skippedFrom` (1) serves 9's budget rule and its rule-1a re-emission. `exactRational`, `rationalFromNumber`, `gcdBig`, `bitLength` (2) feed 6, 8, 10, 11. `formatNumber`, `formatRational`, `formatAst` (3) feed 4, 9, 10. `probePoints`, `isClean`, `deriveSeed`, `startBudget`/`BudgetClock` (4) feed 9 and 10; 12 exercises the budget clock only through `verifyRoots`. `Interval`, `InterpContext`, `evalReal`, `compileReal`, `containsFunction`, `INTERP_CONSTANTS` (5) feed 6, 7, 9, 10; `evalInterval`, `excludesZero`, `nonFiniteCause` (6) feed 9, 10, 11. `polyFromAst`, `polyIsZero`, `polyEval`, `univariate`, `findWitnessPoint` (7) feed 9, 11; `Dense`, `sturmSequence`, `countRealRoots`, `polyGcd`, `denseDivide`, `denseDerivative`, `denseDegree`, `denseEval`, `maxCoefficientBits`, `STURM_*`, `complexHorner` (8) feed 9, 10, 11 under those names. `RootClaim`/`RootsClaim` (9) stay structurally assignable from `SolveResult` (`solver/solve.ts:79-82`), which 13 relies on by passing `solve()`'s result directly and 17 and 18 rely on through `rootsClaimFromSolveResult(result: RootsClaim): RootsClaim`. `readEquation` (9) feeds 11; `claimKindLabel` (9) feeds 17. `certifiedRoots` (10: decimal null unless the receipt is proved; `[]` for a polynomial set with no real claim; absent for non-polynomial F) feeds 17's `receiptRootsLatex`. `S1_FIXTURE_CALLS` (11) feeds 12. The id lists (1) and the params table (9) are the key and ICU argument contract of 14. `WitnessTranslator`, `receiptLineMessage`, `verdictLabel` (`{ word, summary, points }`), `witnessMessage`, `assumptionMessage` and `useWitnessTranslator` (15) feed 16 and 17. `VerdictSeal` and `ReceiptView` (16) feed 17. Module dependency order has no cycle: rational, format, probe, interp (imports rational and types), poly (imports interp and rational), roots (imports all), fixtures (import roots); on the web, `lib/witness` imports no component, the components import `lib/witness`, and the panel imports both.
+Walked edges (producer task, then consumers, from the slices' Interfaces blocks): `combineVerdict` returns `{ verdict, obligations, checks }` (1), and 9 stores `checks` from it; `skippedFrom` (1) serves 9's budget rule and its rule-1a re-emission. `exactRational`, `rationalFromNumber`, `gcdBig`, `bitLength` (2) feed 6, 8, 10, 11. `formatNumber`, `formatRational`, `formatAst` (3) feed 4, 9, 10. `probePoints`, `isClean`, `deriveSeed`, `startBudget`/`BudgetClock` (4) feed 9 and 10; 12 exercises the budget clock only through `verifyRoots`. `Interval`, `InterpContext`, `evalReal`, `compileReal`, `containsFunction`, `INTERP_CONSTANTS` (5) feed 6, 7, 9, 10; `evalInterval`, `excludesZero`, `nonFiniteCause` (6; its `'unresolved'` from Step A2) feed 9, 10, 11; `underflowsAnywhere` (Step A2) feeds 9; `polyFromAstChecked` (8) feeds 9 and, through `polyReason`, 10. `polyFromAst`, `polyIsZero`, `polyEval`, `univariate`, `findWitnessPoint` (7) feed 9, 11; `Dense`, `sturmSequence`, `countRealRoots`, `polyGcd`, `denseDivide`, `denseDerivative`, `denseDegree`, `denseEval`, `maxCoefficientBits`, `STURM_*`, `complexHorner` (8) feed 9, 10, 11 under those names. `RootClaim`/`RootsClaim` (9) stay structurally assignable from `SolveResult` (`solver/solve.ts:79-82`), which 13 relies on by passing `solve()`'s result directly and 17 and 18 rely on through `rootsClaimFromSolveResult(result: RootsClaim): RootsClaim`. `readEquation` (9) feeds 11; `claimKindLabel` (9) feeds 17. `certifiedRoots` (10: decimal null unless the receipt is proved; `[]` for a polynomial set with no real claim; absent for non-polynomial F) feeds 17's `receiptRootsLatex`. `S1_FIXTURE_CALLS` (11) feeds 12. The id lists (1) and the params table (9) are the key and ICU argument contract of 14. `WitnessTranslator`, `receiptLineMessage`, `verdictLabel` (`{ word, summary, points }`), `witnessMessage`, `assumptionMessage` and `useWitnessTranslator` (15) feed 16 and 17. `VerdictSeal` and `ReceiptView` (16) feed 17. Module dependency order has no cycle: rational, format, probe, interp (imports rational and types), poly (imports interp and rational), roots (imports all), fixtures (import roots); on the web, `lib/witness` imports no component, the components import `lib/witness`, and the panel imports both.
 
 Mismatches found by this walk, all applied in this revision: the Task 1 `decimal` doc comment (null when the receipt is not proved, Task 10's rule); the Task 11 "triple root, tree values" row now claims `complete: false`; Task 18's Consumes names `rootsClaimFromSolveResult`; Task 18 Step 4 checks only the scratch path (`git status --short packages/math-engine/src/scratch-e2e-outcome.test.ts`); Task 9 names `ProblemType.Equation` (`'Equation'`).
 
@@ -7528,7 +7831,7 @@ Decisions for new contracts (the spec wins; each is a plan-level choice the cont
 15. Step 6's "fewer pairwise different claimed values than D₀" fails only when the claim contains a complex value (a real-only complete claim of a polynomial with complex roots is correct).
 16. `sturmSequence` works on the square-free part; bisection witnesses are dyadic and become `inconclusive` if a bracket end is not float-exact.
 17. `roots.signScan` applicability is static (decided before step 6 runs), so a budget skip cannot change which checks appear. Rule 2a (spec-delta entry 25): a clean grid point with abs(F) ≤ tol and no real claim within Δ + h makes the scan inconclusive, never a fail, so a zero exactly on a grid point (`x^25 - x = 0`, x₅₀₀ = −1) cannot be passed over.
-18. Unknown symbols in `evalInterval` give [−∞, ∞], and `nonFiniteCause` treats them as overflow (never structural); a negative base under a non-point exponent enclosure that contains an integer is overflow, not domain; an operand that underflowed (below 2^−1022 in magnitude only because a non-zero value rounded toward 0, for example `ln(exp(x))` at x = −800) is read as no pole, so the cause is 'overflow', never structural (Task 6). A pole needs a finite, non-underflowed operand under the pole test, and for `/` and `%` a float divisor of exactly 0; otherwise the cause is overflow (ruling 14).
+18. Unknown symbols in `evalInterval` give [−∞, ∞], and `nonFiniteCause` treats them as overflow (never structural); a negative base under a non-point exponent enclosure that contains an integer is overflow, not domain; an operand that underflowed (below 2^−1022 in magnitude only because a non-zero value rounded toward 0, for example `ln(exp(x))` at x = −800) is read as no pole, so the cause is 'overflow', never structural (Task 6). A pole needs a finite, non-underflowed operand under the pole test, and for `/` and `%` a float divisor of exactly 0; otherwise the cause is overflow (ruling 14). Since revision ruling 31 (Step A2) such a candidate is 'pole' only when the exact prover proves its singular operand singular at the point read as `rationalFromNumber(x)` (controller ruling 23); an unproved candidate is 'unresolved', non-structural like 'overflow'.
 19. `certifiedRoots` lists distinct real claims only; the panel appends complex claims without multiplicity and shows the claimed value where `decimal` is null; a claim without a multiplicity shows none.
 20. `certifiedDecimal` applies `toPrecision`/`toFixed` to the float bracket ends and prints `0.00000000`, not `-0.00000000`.
 21. `witness.verdict.checked.summary` is the plural "N points" suffix; the other verdict summaries are fallback sentences; the pending seal has no word (the spec defines no pending key).
@@ -7544,3 +7847,4 @@ Decisions for new contracts (the spec wins; each is a plan-level choice the cont
 31. A refuted panel answer also hides "Check my work" and the copy action (P7); the existing panel tests that click the copy button get arrange-only input changes, and the existing e2e test's two regexes accept certified decimals (Tasks 17, 18).
 32. The receipt component is exported as `ReceiptView` to avoid shadowing the `Receipt` type.
 33. Task 18 decides Proved or Refuted from a deterministic scratch run of `solveWithSteps` and `verifyRoots` (never committed) before writing the e2e, instead of watching a browser run.
+34. Revision rulings 30 to 32 (2026-11-17, after Tasks 1 to 7) and controller rulings 21 to 24, applied by Step A1 to this plan and the spec: the pass tolerance 1e-9·T has no floor and needs no underflow in F's evaluation (step 3's pass, step 4 rule (ii); the complex Horner pass also needs normal terms), while every fail precondition and inconclusive trigger keeps the residual scale 1e-9·max(1, T); a pole is structural only when proved exactly, else `nonFiniteCause` gives the non-structural 'unresolved' (prover and `underflowsAnywhere` in Step A2); `polyFromAstChecked` (Task 8) tells a size cap from "not a polynomial", and a size cap is skipped `too-large`; `verifyRoots` gates an F over 1024 nodes (`too-large`) and a tolerance that is not finite and positive (`unsupported`) by skipping every applicable check (Task 9 contract 2a). Re-derived by running the landed kernels: no expected verdict in the 2.1 or 3.6.1 tables changes; row 41's `roots.substitute` becomes skipped `inconclusive`; 2.1 rows 42 and 43 and four 3.6.1 rows are added.
