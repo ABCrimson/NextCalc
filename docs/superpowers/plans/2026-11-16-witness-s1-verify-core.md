@@ -1116,6 +1116,8 @@ const PINNED: ReadonlyArray<readonly [string, string]> = [
   ['(2^3)^2', '(2^3)^2'],
   ['log(x, 2)', 'ln(x)/ln(2)'],
   ['tan(x) = 0', 'tan(x) = 0'],
+  ['"-2"^2', '"-2"^2'],
+  ['"3" + x', '"3" + x'],
 ];
 
 describe('formatAst (spec 3.1)', () => {
@@ -1126,6 +1128,16 @@ describe('formatAst (spec 3.1)', () => {
   it.each(PINNED)('round-trips %s structurally', (input) => {
     const ast = read(input);
     expect(read(formatAst(ast))).toEqual(ast);
+  });
+});
+
+describe('formatAst nested relations', () => {
+  it('keeps the grouping of a relation inside a relation', () => {
+    const relations = parseRelationSystem('(a == b) == c');
+    expect(relations).toHaveLength(1);
+    const [relation] = relations;
+    if (relation === undefined) throw new Error('no relation');
+    expect(parseRelationSystem(formatAst(relation))).toEqual(relations);
   });
 });
 
@@ -1196,7 +1208,9 @@ const wrap = (ast: ExpressionNode): string => `(${formatAst(ast)})`;
 
 export function formatAst(node: ExpressionNode): string {
   if (isConstantNode(node)) {
-    return typeof node.value === 'number' ? formatNumber(node.value) : String(node.value);
+    if (typeof node.value === 'number') return formatNumber(node.value);
+    // A mathjs string literal parses back to the same string constant; bare text would not.
+    return typeof node.value === 'string' ? JSON.stringify(node.value) : String(node.value);
   }
   if (isSymbolNode(node)) return node.name;
   if (isUnaryOperatorNode(node)) {
@@ -1216,7 +1230,8 @@ export function formatAst(node: ExpressionNode): string {
   if (isFunctionNode(node)) return `${node.fn}(${node.args.map(formatAst).join(', ')})`;
   if (isRelationalNode(node)) {
     const [left, right] = node.args;
-    return `${formatAst(left)} ${node.op} ${formatAst(right)}`;
+    const side = (n: ExpressionNode): string => (isRelationalNode(n) ? wrap(n) : formatAst(n));
+    return `${side(left)} ${node.op} ${side(right)}`;
   }
   return '';
 }
@@ -1232,7 +1247,7 @@ If a pinned row fails because the parser reads the printed form differently (for
 
 - [ ] **Step 4: Verify and commit.**
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/format.test.ts`
-  Expected: PASS (exit 0), `Tests  44 passed (44)` (21 pinned rows, 21 round trips, 2 number tests).
+  Expected: PASS (exit 0), `Tests  49 passed (49)` (23 pinned rows, 23 round trips, 1 nested-relation test, 2 number tests).
   Run: `pnpm.exe exec tsc -b packages/math-engine`
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome check --error-on-warnings packages/math-engine/src/verify`
