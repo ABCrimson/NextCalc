@@ -192,7 +192,7 @@ export default defineConfig({
         'packages/graphql/**': { lines: 89, functions: 90, branches: 78, statements: 88 },
         // 91.50 / 93.74 / 81.27 / 90.23
         'packages/math-engine/**': { lines: 91, functions: 93, branches: 81, statements: 90 },
-        // 82.29 / 83.81 / 73.92 / 81.25
+        // 82.21 / 83.81 / 73.86 / 81.17 (dash.polyline.test.ts, a duplicate of dash.test.ts, was removed)
         'packages/plot-engine/**': { lines: 82, functions: 83, branches: 73, statements: 81 },
         // 93.92 / 97.50 / 88.35 / 91.89
         'apps/workers/cas-service/**': { lines: 93, functions: 97, branches: 88, statements: 91 },
@@ -203,7 +203,7 @@ export default defineConfig({
           branches: 83,
           statements: 93,
         },
-        // 92.04 / 98.21 / 87.50 / 91.95 (re-measured after the cloudflare-workers stub moved from
+        // 92.04 / 98.21 / 87.50 / 91.94 (re-measured after the cloudflare-workers stub moved from
         // src/__mocks__ to test/stubs, outside the coverage include)
         'apps/workers/rate-limiter/**': { lines: 92, functions: 98, branches: 87, statements: 91 },
       },

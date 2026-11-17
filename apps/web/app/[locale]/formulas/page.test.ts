@@ -79,34 +79,9 @@ function child(tree: Tree, key: string): Tree {
   return created;
 }
 
-/** The `formulas` namespace as `messages/en.json` ships it, or the English column of the i18n request until it is merged. */
+/** The `formulas` namespace as `messages/en.json` ships it, as a mutable copy. */
 function englishFormulas(): Tree {
-  if ('formulas' in en) return structuredClone(en.formulas) as Tree;
-  const request: { set: Record<string, { en: string }> } = JSON.parse(
-    readFileSync(
-      join(
-        process.cwd(),
-        '..',
-        '..',
-        '.claude',
-        'run',
-        '2026-11-16',
-        'i18n-requests',
-        'B-webapp-12.json',
-      ),
-      'utf8',
-    ),
-  );
-  const root: Tree = {};
-  for (const [path, value] of Object.entries(request.set)) {
-    const segments = path.split('.').slice(1);
-    const leaf = segments.pop();
-    if (leaf === undefined) continue;
-    let node = root;
-    for (const segment of segments) node = child(node, segment);
-    node[leaf] = value.en;
-  }
-  return root;
+  return structuredClone(en.formulas) as Tree;
 }
 
 /**

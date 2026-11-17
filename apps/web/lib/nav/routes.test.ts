@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import en from '../../messages/en.json';
 import { findActiveHref, NAV_ROUTES, routesIn } from './routes';
@@ -29,23 +27,7 @@ describe('findActiveHref', () => {
   });
 });
 
-/** Dotted message keys added by the pending i18n request, not yet merged into en.json. */
-const pendingKeys = (() => {
-  try {
-    const request = JSON.parse(
-      readFileSync(
-        resolve(process.cwd(), '../../.claude/run/2026-11-16/i18n-requests/A053.json'),
-        'utf8',
-      ),
-    ) as { set?: Record<string, unknown> };
-    return new Set(Object.keys(request.set ?? {}));
-  } catch {
-    return new Set<string>();
-  }
-})();
-
 function hasMessage(key: string): boolean {
-  if (pendingKeys.has(key)) return true;
   let node: unknown = en;
   for (const part of key.split('.')) {
     if (typeof node !== 'object' || node === null || !(part in node)) return false;

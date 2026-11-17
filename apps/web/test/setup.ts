@@ -13,6 +13,10 @@ import { afterEach, beforeEach, expect, vi } from 'vitest';
 // on the same cores) a chunk can take longer than Testing Library's 1 s default to resolve.
 configure({ asyncUtilTimeout: 5000 });
 
+// Testing Library sets IS_REACT_ACT_ENVIRONMENT in a global beforeAll only when Vitest globals are on; they are
+// off, so set it once per test file as that hook did, and React keeps warning about updates outside act().
+Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
+
 // Extend Vitest's expect with jest-dom matchers
 expect.extend(matchers);
 
