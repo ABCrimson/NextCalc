@@ -888,3 +888,21 @@ describe('verifyRoots: Task 10 fix round 1 (controller rulings 45 to 49)', () =>
     expect(findUnclaimedRoot(dense, seq, [2], [], 10)).toBeNull();
   });
 });
+
+describe('verifyRoots: Task 10 fix round 2 (controller ruling 51)', () => {
+  it('never exempts a near-zero scan minimum because a claim lies beside it (ruling 51)', () => {
+    // 0.3001 and 0.3004 fall between the same two grid points: no sign change, one minimum span.
+    for (const roots of [[0.3001], [0.3004]]) {
+      const r = verifyRoots(
+        '(x - 0.3001)*(x - 0.3004)*(x^24 + 0.5) = 0',
+        'x',
+        set(roots, true),
+        OPTS,
+      );
+      expect([roots, reason(r, 'roots.signScan')]).toEqual([roots, 'inconclusive']);
+      expect([roots, r.verdict]).not.toEqual([roots, 'checked']);
+    }
+    // The root 1 of x^25 - 1 sits on a grid sign change; its plateau minimum is 1: still checked.
+    expect(verifyRoots('x^25 - 1 = 0', 'x', set([1], true), OPTS).verdict).toBe('checked');
+  });
+});

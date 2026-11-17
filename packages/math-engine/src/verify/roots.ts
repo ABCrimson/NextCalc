@@ -1176,18 +1176,15 @@ const signScanStep: RootsStep = {
     }
 
     // Rule 3: a local minimum of abs(F) without a sign change that refines to within the residual
-    // scale. More than MAX_SCAN_MINIMA minima would pass the 3.7 bound: inconclusive (ruling 49).
+    // scale marks the scan, whether or not a claim lies near it (controller ruling 51: one refined
+    // minimum per span can land on a claimed root while a second root in the same span is missing).
+    // More than MAX_SCAN_MINIMA minima would pass the 3.7 bound: inconclusive (ruling 49).
     const minima = marked ? [] : scanMinima(vs, clean);
     if (minima.length > MAX_SCAN_MINIMA) marked = true;
     for (const { from, to } of minima) {
       if (marked) break;
       const min = goldenMinimum(ctx.f, at(from - 1), at(to + 1));
-      if (
-        min.v <= resScale(ctx, min.x) &&
-        !reals.some((r) => Math.abs(r - min.x) <= 1e-6 * Math.max(1, Math.abs(min.x)))
-      ) {
-        marked = true;
-      }
+      if (min.v <= resScale(ctx, min.x)) marked = true;
     }
 
     // Rule 4: F is a polynomial here (non-polynomial F returned inconclusive above: 3.6.1 (c)).
