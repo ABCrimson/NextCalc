@@ -830,6 +830,10 @@ describe('verifyRoots: Task 10 fix round 1 (controller rulings 45 to 49)', () =>
     // root never stands for a second one (controller ruling 69, refining ruling 60).
     expect(verifyRoots('(x-1)*(x-1.00005) = 0', 'x', set([1], true), OPTS).verdict).toBe('refuted');
     expect(verifyRoots('(x-1)*(x-1.0002) = 0', 'x', set([1], true), OPTS).verdict).toBe('refuted');
+    // A merged claim of a bracketed group belongs to that group: it gets h, never the 1e-4 width.
+    expect(
+      verifyRoots('(x-1)*(x-1.00005) = 0', 'x', set([1, 1.0000000005], true), OPTS).verdict,
+    ).toBe('refuted');
   });
 
   it('bounds the sign scan: rule 3 refines at most MAX_SCAN_MINIMA minima (ruling 49)', () => {
@@ -1113,7 +1117,7 @@ describe('verifyRoots: the whole-file soundness pass (controller rulings 56 to 6
     expect(elapsed).toBeLessThan(1000);
   });
 
-  it('never refutes a root within the ladder top 1e-4 relative of a claim (ruling 60)', () => {
+  it('never refutes a root within the ladder top 1e-4 relative of a claim whose group has no bracket (ruling 60)', () => {
     const r = verifyRoots(
       '(x-1)*(x-1.0000000001)*(x+5)^3*(x+5.0003) = 0',
       'x',
@@ -1128,12 +1132,15 @@ describe('verifyRoots: the whole-file soundness pass (controller rulings 56 to 6
     // 1.0000000009 merges into 1's group (1's rung-0 bracket isolates 1); the root 1.0000000018 is
     // within h of that merged claim, so it is claimed (3.6.1 step 6: "no claim within h").
     // A claim within h of two distinct claims joins the lower group; either way no root is unclaimed.
-    for (const roots of [
-      [1, 1.0000000009],
-      [1, 1.0000000018, 1.0000000009],
-      [1.0000000018, 1, 1.0000000009],
-    ]) {
-      const r = verifyRoots('(x-1)*(x-1.0000000018) = 0', 'x', set(roots, true), OPTS);
+    // 2.9999999985 merges into 3's bracketed group; the root 2.99999999625 lies within h of it but
+    // outside 3's own h: the merged claim keeps its own h, never 0 and never dropped.
+    for (const [equation, roots] of [
+      ['(x-1)*(x-1.0000000018) = 0', [1, 1.0000000009]],
+      ['(x-1)*(x-1.0000000018) = 0', [1, 1.0000000018, 1.0000000009]],
+      ['(x-1)*(x-1.0000000018) = 0', [1.0000000018, 1, 1.0000000009]],
+      ['(x - 3)*(x - 2.99999999625) = 0', [3, 2.9999999985]],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', set([...roots], true), OPTS);
       expect([roots, status(r, 'roots.sturmCount')]).not.toEqual([roots, 'fail']);
       expect([roots, r.verdict]).toEqual([roots, 'unverified']);
     }
@@ -1143,6 +1150,8 @@ describe('verifyRoots: the whole-file soundness pass (controller rulings 56 to 6
     for (const [equation, roots] of [
       ['(x - 1)*(x^2 + 1) = 0', [c(1, 1e-20), c(0, 1), c(0, -1)]],
       ['x^2 - 1 = 0', [c(1, 1e-17), -1]],
+      // 1.00001 is 1e-5 from the root 1: a near-real claim claims the ladder's top 1e-4, not h.
+      ['x^2 - 1 = 0', [c(1.00001, 1e-17), -1]],
     ] as const) {
       const r = verifyRoots(equation, 'x', set([...roots], true), OPTS);
       expect([equation, status(r, 'roots.sturmCount')]).not.toEqual([equation, 'fail']);

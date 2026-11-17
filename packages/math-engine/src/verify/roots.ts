@@ -1059,8 +1059,8 @@ function meetsBracketRoot(
 /**
  * Step 6 rule 2: a bisection of (-2^k, 2^k] (2^k at least the Cauchy bound, so it holds every real
  * root) with Sturm counts, depth-first and left half first, for an interval of width at most 1e-6
- * that holds exactly one root, no claimed position within the ladder's top half-width 1e-4·max(1,
- * abs(r)) (holdsClaim, controller rulings 60, 69 and 70; `positions` is claimedPositions: every real claim
+ * that holds exactly one root, no claimed position p with p.at in [lo − p.width, hi + p.width]
+ * (holdsClaim, controller rulings 60, 69 and 70; `positions` is claimedPositions: every real claim
  * with its width, and the real part of every non-real claim
  * whose imaginary part is within h of it, controller ruling 61), and no root that a step-5 bracket
  * isolates (controller ruling 48). null when there is none or the search visits more than

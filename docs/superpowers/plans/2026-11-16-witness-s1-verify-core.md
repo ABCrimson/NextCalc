@@ -5748,6 +5748,10 @@ describe('verifyRoots: Task 10 fix round 1 (controller rulings 45 to 49)', () =>
     // root never stands for a second one (controller ruling 69, refining ruling 60).
     expect(verifyRoots('(x-1)*(x-1.00005) = 0', 'x', set([1], true), OPTS).verdict).toBe('refuted');
     expect(verifyRoots('(x-1)*(x-1.0002) = 0', 'x', set([1], true), OPTS).verdict).toBe('refuted');
+    // A merged claim of a bracketed group belongs to that group: it gets h, never the 1e-4 width.
+    expect(
+      verifyRoots('(x-1)*(x-1.00005) = 0', 'x', set([1, 1.0000000005], true), OPTS).verdict,
+    ).toBe('refuted');
   });
 
   it('bounds the sign scan: rule 3 refines at most MAX_SCAN_MINIMA minima (ruling 49)', () => {
@@ -6171,7 +6175,7 @@ describe('verifyRoots: the whole-file soundness pass (controller rulings 56 to 6
     expect(elapsed).toBeLessThan(1000);
   });
 
-  it('never refutes a root within the ladder top 1e-4 relative of a claim (ruling 60)', () => {
+  it('never refutes a root within the ladder top 1e-4 relative of a claim whose group has no bracket (ruling 60)', () => {
     const r = verifyRoots(
       '(x-1)*(x-1.0000000001)*(x+5)^3*(x+5.0003) = 0',
       'x',
@@ -6186,6 +6190,8 @@ describe('verifyRoots: the whole-file soundness pass (controller rulings 56 to 6
     for (const [equation, roots] of [
       ['(x - 1)*(x^2 + 1) = 0', [c(1, 1e-20), c(0, 1), c(0, -1)]],
       ['x^2 - 1 = 0', [c(1, 1e-17), -1]],
+      // 1.00001 is 1e-5 from the root 1: a near-real claim claims the ladder's top 1e-4, not h.
+      ['x^2 - 1 = 0', [c(1.00001, 1e-17), -1]],
     ] as const) {
       const r = verifyRoots(equation, 'x', set([...roots], true), OPTS);
       expect([equation, status(r, 'roots.sturmCount')]).not.toEqual([equation, 'fail']);
@@ -6275,12 +6281,15 @@ describe('verifyRoots: the whole-file soundness pass (controller rulings 56 to 6
     // 1.0000000009 merges into 1's group (1's rung-0 bracket isolates 1); the root 1.0000000018 is
     // within h of that merged claim, so it is claimed (3.6.1 step 6: "no claim within h").
     // A claim within h of two distinct claims joins the lower group; either way no root is unclaimed.
-    for (const roots of [
-      [1, 1.0000000009],
-      [1, 1.0000000018, 1.0000000009],
-      [1.0000000018, 1, 1.0000000009],
-    ]) {
-      const r = verifyRoots('(x-1)*(x-1.0000000018) = 0', 'x', set(roots, true), OPTS);
+    // 2.9999999985 merges into 3's bracketed group; the root 2.99999999625 lies within h of it but
+    // outside 3's own h: the merged claim keeps its own h, never 0 and never dropped.
+    for (const [equation, roots] of [
+      ['(x-1)*(x-1.0000000018) = 0', [1, 1.0000000009]],
+      ['(x-1)*(x-1.0000000018) = 0', [1, 1.0000000018, 1.0000000009]],
+      ['(x-1)*(x-1.0000000018) = 0', [1.0000000018, 1, 1.0000000009]],
+      ['(x - 3)*(x - 2.99999999625) = 0', [3, 2.9999999985]],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', set([...roots], true), OPTS);
       expect([roots, status(r, 'roots.sturmCount')]).not.toEqual([roots, 'fail']);
       expect([roots, r.verdict]).toEqual([roots, 'unverified']);
     }
@@ -6288,6 +6297,8 @@ describe('verifyRoots: the whole-file soundness pass (controller rulings 56 to 6
 ```
 
   RED against 1918eae: `Tests  1 failed | 73 passed (74)` ({1, 1.0000000009} reads `fail`). `(x-1)*(x-1.00005)` {1}, the ruling-48 row and `(x-1)*(x-1.0002)` {1} stay refuted; the ruling-60 row stays unverified.
+
+  Fix round 7 (2026-11-17, Opus re-review of 484bf3f; tests only, no logic change). Three assertions pin the widths, each killing its mutant (count unchanged, 74 and 251): the ruling-70 test gains `(x - 3)*(x - 2.99999999625) = 0` {3, 2.9999999985} (unverified, never a sturmCount fail: fails when a bracketed group's merged claims are dropped or get width 0); the ruling-61 test gains `x^2 - 1 = 0` {1.00001 + 1e-17·i, −1} (unverified: fails when a near-real claim gets h instead of 1e-4); the ruling-48 test gains `(x-1)*(x-1.00005) = 0` {1, 1.0000000005} (refuted: fails when a merged claim's `ownerOf` is its own index or −1). The ruling-60 test is retitled "... of a claim whose group has no bracket (ruling 60)". All three blocks above show the final text.
 
   Row changes of fix round 4: no spec 3.6.1 Expected row and no S1 row of 2.1 changes verdict (all re-run green); the 29 calls of Task 11's `S1_FIXTURE_CALLS` and its four `MUST_REFUTE` rows keep their verdicts (re-run in scratch); Task 13's properties (a), (b), (d), (e) and (f) re-run exhaustively over their whole ranges hold. Task 12's first budget test changes: `roots.substitute` is now skipped `budget` (ruling 63), amended there. Two reviewer rows of ruling 62 stay checked as the ruling's formula reads them: `(x - 10^6)^2 + 1 = 0` claimed {1000000.4 + i, 1000000 − i} complete (r = 0.76) and {1000050 + i} some (r = 50) both lie within 1e-4·abs(z) = 100 of a root; the test pins them and the report names them to the controller.
 
