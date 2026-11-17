@@ -744,6 +744,53 @@ function cauchyBound(dense: Dense): Rational {
 /** Step 5: the half-width ladder h_j = 10^j * h(r), j = 0..5 (3.6.1). */
 const LADDER = [0, 1, 2, 3, 4, 5] as const;
 
+/** An exact bracket (lo, hi] with exactly one root (step 5). */
+export interface Bracket {
+  readonly lo: Rational;
+  readonly hi: Rational;
+}
+
+/**
+ * Step 5's ladder over the distinct real claims (controller ruling 46: steps 5 and 6 share it). For
+ * each group in order, the first j whose (r - h_j, r + h_j] holds exactly one root (Sturm count) and
+ * is disjoint from every bracket already chosen; `brackets` is keyed by the group's first claim
+ * index. `empty` is the first group whose j = 5 bracket counts 0 (no root within 1e-4 relative);
+ * `widest` the largest h_j chosen.
+ */
+function isolateGroups(
+  groups: readonly RealGroup[],
+  seq: readonly Dense[],
+): {
+  readonly brackets: ReadonlyMap<number, Bracket>;
+  readonly widest: number;
+  readonly empty: { readonly r: number; readonly at: Rational } | null;
+} {
+  const brackets = new Map<number, Bracket>();
+  let widest = 0;
+  let empty: { readonly r: number; readonly at: Rational } | null = null;
+  for (const { index, value: r } of groups) {
+    const at = rationalFromNumber(r);
+    if (at === null) continue; // unreachable: r is finite
+    for (const j of LADDER) {
+      const h = 10 ** j * 1e-9 * Math.max(1, Math.abs(r));
+      const lo = rationalFromNumber(r - h);
+      const hi = rationalFromNumber(r + h);
+      if (lo === null || hi === null) continue; // r +- h overflowed: no bracket at this width
+      const count = countRealRoots(seq, lo, hi);
+      if (j === 5 && count === 0 && empty === null) empty = { r, at };
+      const disjoint = [...brackets.values()].every(
+        (o) => cmp(hi, o.lo) <= 0 || cmp(lo, o.hi) >= 0,
+      );
+      if (count === 1 && disjoint) {
+        brackets.set(index, { lo, hi });
+        widest = Math.max(widest, h);
+        break;
+      }
+    }
+  }
+  return { brackets, widest, empty };
+}
+
 /** Step 5: each distinct real claim gets an exact bracket holding exactly one root. */
 const exactIsolationStep: RootsStep = {
   id: 'roots.exactIsolation',
@@ -762,28 +809,8 @@ const exactIsolationStep: RootsStep = {
     if (kernel.kind === 'skip') return skipped(exactIsolationStep, line, kernel.reason);
     const { dense, seq } = kernel;
     const groups = distinctReals(ctx.claim);
-    const chosen: { readonly lo: Rational; readonly hi: Rational }[] = [];
-    let widest = 0;
-    let empty: { readonly r: number; readonly at: Rational } | null = null;
-    for (const { index, value: r } of groups) {
-      const at = rationalFromNumber(r);
-      if (at === null) continue; // unreachable: r is finite
-      for (const j of LADDER) {
-        const h = 10 ** j * 1e-9 * Math.max(1, Math.abs(r));
-        const lo = rationalFromNumber(r - h);
-        const hi = rationalFromNumber(r + h);
-        if (lo === null || hi === null) continue; // r +- h overflowed: no bracket at this width
-        const count = countRealRoots(seq, lo, hi);
-        if (j === 5 && count === 0 && empty === null) empty = { r, at };
-        const disjoint = chosen.every((o) => cmp(hi, o.lo) <= 0 || cmp(lo, o.hi) >= 0);
-        if (count === 1 && disjoint) {
-          chosen.push({ lo, hi });
-          state.brackets.set(index, { lo, hi });
-          widest = Math.max(widest, h);
-          break;
-        }
-      }
-    }
+    const { brackets, widest, empty } = isolateGroups(groups, seq);
+    for (const [index, bracket] of brackets) state.brackets.set(index, bracket);
     const params = { count: groups.length, halfWidth: formatNumber(widest) };
     if (state.brackets.size === groups.length && !hasUndecided(ctx.claim)) {
       return passed(exactIsolationStep, params);
@@ -804,42 +831,68 @@ const exactIsolationStep: RootsStep = {
 const BISECTION_WIDTH = rat(1n, 1_000_000n);
 
 /** The most intervals the step-6 bisection visits before it gives up (3.7: every check is bounded). */
-const MAX_BISECTION_INTERVALS = 4096;
+export const MAX_BISECTION_INTERVALS = 4096;
 
-/** True when a real claim r lies in [lo - h(r), hi + h(r)]. lo and hi are dyadic, so toNumber is exact. */
+/**
+ * True when a real claim r lies in [lo - h(r), hi + h(r)], compared in floats. The ends are dyadic,
+ * but toNumber rounds them once they need more than 53 bits (an interval far out, about 2^33 and
+ * beyond), so this drop decision may use rounded ends; a fail never does, because isFloatExact gates
+ * the witness.
+ */
 const holdsClaim = (reals: readonly number[], lo: Rational, hi: Rational): boolean =>
   reals.some((r) => toNumber(lo) - hOf(r) <= r && r <= toNumber(hi) + hOf(r));
 
 /**
+ * True when (lo, hi] meets a step-5 bracket b in a part that holds a root (controller ruling 48):
+ * with lo2 = max(lo, b.lo) and hi2 = min(hi, b.hi), lo2 < hi2 and the Sturm count of (lo2, hi2] is
+ * at least 1. For a count-1 interval that root is the one b isolates for its claim.
+ */
+function meetsBracketRoot(
+  seq: readonly Dense[],
+  brackets: readonly Bracket[],
+  lo: Rational,
+  hi: Rational,
+): boolean {
+  return brackets.some((b) => {
+    const lo2 = cmp(lo, b.lo) >= 0 ? lo : b.lo;
+    const hi2 = cmp(hi, b.hi) <= 0 ? hi : b.hi;
+    return cmp(lo2, hi2) < 0 && countRealRoots(seq, lo2, hi2) >= 1;
+  });
+}
+
+/**
  * Step 6 rule 2: a bisection of (-2^k, 2^k] (2^k at least the Cauchy bound, so it holds every real
  * root) with Sturm counts, depth-first and left half first, for an interval of width at most 1e-6
- * that holds exactly one root and no claim. null when there is none or the search hits its cap.
+ * that holds exactly one root, no claim within h, and no root that a step-5 bracket isolates
+ * (controller ruling 48). null when there is none or the search visits more than `maxIntervals`
+ * intervals (exported for the cap test).
  */
-function findUnclaimedRoot(
+export function findUnclaimedRoot(
   dense: Dense,
   seq: readonly Dense[],
   reals: readonly number[],
+  brackets: readonly Bracket[],
+  maxIntervals = MAX_BISECTION_INTERVALS,
 ): { readonly lo: Rational; readonly hi: Rational } | null {
+  const claimed = (lo: Rational, hi: Rational): boolean =>
+    holdsClaim(reals, lo, hi) || meetsBracketRoot(seq, brackets, lo, hi);
   const bound = cauchyBound(dense);
   let edge = rat(1n);
   while (cmp(edge, bound) < 0) edge = mul(edge, rat(2n));
   const stack = [{ lo: rat(-edge.n, edge.d), hi: edge }];
   let visits = 0;
   for (let top = stack.pop(); top !== undefined; top = stack.pop()) {
-    if (++visits > MAX_BISECTION_INTERVALS) return null;
+    if (++visits > maxIntervals) return null;
     const { lo, hi } = top;
     const count = countRealRoots(seq, lo, hi);
     if (count === 0) continue;
     const width = sub(hi, lo);
     if (count === 1 && cmp(width, BISECTION_WIDTH) <= 0) {
-      if (holdsClaim(reals, lo, hi)) continue; // the root beside a claim is that claim's
+      if (claimed(lo, hi)) continue; // the root beside a claim, or in its bracket, is that claim's
       if (denseEval(dense, hi).n !== 0n) return { lo, hi };
       // The root is the end hi: centre the interval on it so the root lies strictly inside.
       const centred = { lo: sub(hi, width), hi: add(hi, width) };
-      if (
-        countRealRoots(seq, centred.lo, centred.hi) === 1 &&
-        !holdsClaim(reals, centred.lo, centred.hi)
-      ) {
+      if (countRealRoots(seq, centred.lo, centred.hi) === 1 && !claimed(centred.lo, centred.hi)) {
         return centred;
       }
       continue;
@@ -866,15 +919,25 @@ const sturmCountStep: RootsStep = {
   strength: 'exact',
   applies: (ctx) => completeClaim(ctx.claim),
   skipParams: (ctx) => ({ roots: 0, claims: distinctReals(ctx.claim).length }),
-  run(ctx) {
+  run(ctx, state) {
     const line = sturmCountStep.skipParams(ctx);
     const kernel = ctx.exact();
     if (kernel.kind === 'zero') return skipped(sturmCountStep, line, 'unsupported');
     if (kernel.kind === 'skip') return skipped(sturmCountStep, line, kernel.reason);
     const { dense, seq } = kernel;
     const N = countRealRoots(seq, null, null);
-    const R = distinctReals(ctx.claim).length;
+    const groups = distinctReals(ctx.claim);
+    const R = groups.length;
     const params = { roots: N, claims: R };
+    // Controller ruling 46: step 5's ladder (also when complex claims made step 5 skip), so rule 4
+    // knows the R groups sit at R different roots and rule 2 skips their roots. When step 5 ran
+    // its ladder (it passed, failed or was skipped `inconclusive`, its only outcomes after the
+    // ladder), state.brackets holds this same result (isolateGroups on the same groups and seq).
+    const isolation = state.outcomes.get('roots.exactIsolation');
+    const ranLadder =
+      isolation !== undefined &&
+      (isolation.status !== 'skipped' || isolation.reason === 'inconclusive');
+    const brackets = ranLadder ? state.brackets : isolateGroups(groups, seq).brackets;
     const g = polyGcd(dense, denseDerivative(dense), STURM_MAX_BITS);
     if (g === null) return skipped(sturmCountStep, params, 'too-large');
     const D0 = denseDegree(denseDivide(dense, g).q);
@@ -888,7 +951,7 @@ const sturmCountStep: RootsStep = {
       });
     }
     if (R < N) {
-      const found = findUnclaimedRoot(dense, seq, realClaims(ctx.claim));
+      const found = findUnclaimedRoot(dense, seq, realClaims(ctx.claim), [...brackets.values()]);
       if (found === null || !isFloatExact(found.lo) || !isFloatExact(found.hi)) {
         return skipped(sturmCountStep, params, 'inconclusive');
       }
@@ -902,7 +965,9 @@ const sturmCountStep: RootsStep = {
       });
     }
     if (hasUndecided(ctx.claim)) return skipped(sturmCountStep, params, 'inconclusive');
-    if (R === N && (!complex || mergedClaimCount(ctx.claim) === D0)) {
+    // Rule 4 (ruling 46): R = N counts, and every real group has its own isolating bracket, so the R
+    // groups sit at R different roots (two claims h apart around one root do not cover two roots).
+    if (R === N && brackets.size === R && (!complex || mergedClaimCount(ctx.claim) === D0)) {
       return passed(sturmCountStep, params);
     }
     return skipped(sturmCountStep, params, 'inconclusive');
@@ -986,6 +1051,48 @@ function goldenMinimum(
   return best;
 }
 
+/**
+ * The most local minima step 7 rule 3 refines (controller ruling 49): 2001 grid evaluations plus 32
+ * golden-section evaluations per minimum stay within 4001 interpreter evaluations.
+ */
+export const MAX_SCAN_MINIMA = 62;
+
+/**
+ * Step 7 rule 3's candidates, as index runs: a maximal run [from, to] of clean grid values with equal
+ * abs(F) whose clean neighbours from - 1 and to + 1 both have larger abs(F) and do not change sign.
+ * A single point is the rule's "abs F(x_i) <= both clean neighbours"; a plateau of ties (abs F = 1
+ * around 0 for x^25 - 1, whose float values tie there) is one candidate refined over its span, and
+ * a run whose abs(F) falls on one side is no minimum. Exported for the bound test.
+ */
+export function scanMinima(
+  values: readonly number[],
+  clean: readonly boolean[],
+): readonly { readonly from: number; readonly to: number }[] {
+  const out: { readonly from: number; readonly to: number }[] = [];
+  const abs = (i: number): number => Math.abs(values[i] ?? Number.NaN);
+  const last = values.length - 1;
+  for (let from = 1; from < last; ) {
+    if (clean[from] !== true) {
+      from++;
+      continue;
+    }
+    let to = from;
+    while (to + 1 < last && clean[to + 1] === true && abs(to + 1) === abs(from)) to++;
+    const [left, right] = [from - 1, to + 1];
+    if (
+      clean[left] === true &&
+      clean[right] === true &&
+      abs(left) > abs(from) &&
+      abs(right) > abs(from) &&
+      Math.sign(values[left] ?? Number.NaN) * Math.sign(values[right] ?? Number.NaN) !== -1
+    ) {
+      out.push({ from, to });
+    }
+    from = to + 1;
+  }
+  return out;
+}
+
 /** Step 7: a 2001-point sign scan of the window, where step 6 cannot run. */
 const signScanStep: RootsStep = {
   id: 'roots.signScan',
@@ -1041,15 +1148,19 @@ const signScanStep: RootsStep = {
           cleanCount,
         );
       }
-      // An uncertified pair is ignored only when abs(F) rises toward the gap from both sides (a
-      // pole), which a polynomial does not have: there it always marks the scan inconclusive.
-      const poleLike =
-        ctx.poly === null &&
-        clean[i - 1] === true &&
-        clean[j + 1] === true &&
-        Math.abs(val(i - 1)) < Math.abs(fa) &&
-        Math.abs(val(j + 1)) < Math.abs(fb);
-      if (!poleLike) marked = true;
+      // An uncertified pair marks the scan inconclusive (D2). The pole exemption of 3.6.1 (abs F
+      // rising toward the gap) could only matter for a polynomial, the one F that can pass, and a
+      // polynomial has no pole (controller ruling 49).
+      marked = true;
+    }
+
+    // Rules 2a, 3 and the pass concern polynomial F only: rule 4 makes any other F inconclusive, so
+    // they could not change its outcome (controller ruling 49, 3.7 bound). A polynomial passes only
+    // when every sample is clean (controller ruling 47: a root can hide where abs F > 1e12), and its
+    // window holds [-B, B], so an options.domain narrower than the Cauchy bound (3.7) cannot turn a
+    // scan of part of R into a completeness pass (D4).
+    if (ctx.poly === null || cleanCount < xs.length || !holdsEveryRealRoot(ctx, lo, hi)) {
+      return skipped(signScanStep, params, 'inconclusive', cleanCount);
     }
 
     // Rule 2a: a clean grid point within the residual scale and no real claim within step + h of it.
@@ -1064,13 +1175,13 @@ const signScanStep: RootsStep = {
       }
     }
 
-    // Rule 3: a local minimum of abs(F) without a sign change that refines to within the residual scale.
-    for (let i = 1; i < 2000 && !marked; i++) {
-      if (clean[i - 1] !== true || clean[i] !== true || clean[i + 1] !== true) continue;
-      const [left, here, right] = [val(i - 1), val(i), val(i + 1)];
-      if (Math.abs(here) > Math.abs(left) || Math.abs(here) > Math.abs(right)) continue;
-      if (Math.sign(left) * Math.sign(right) === -1) continue;
-      const min = goldenMinimum(ctx.f, at(i - 1), at(i + 1));
+    // Rule 3: a local minimum of abs(F) without a sign change that refines to within the residual
+    // scale. More than MAX_SCAN_MINIMA minima would pass the 3.7 bound: inconclusive (ruling 49).
+    const minima = marked ? [] : scanMinima(vs, clean);
+    if (minima.length > MAX_SCAN_MINIMA) marked = true;
+    for (const { from, to } of minima) {
+      if (marked) break;
+      const min = goldenMinimum(ctx.f, at(from - 1), at(to + 1));
       if (
         min.v <= resScale(ctx, min.x) &&
         !reals.some((r) => Math.abs(r - min.x) <= 1e-6 * Math.max(1, Math.abs(min.x)))
@@ -1079,12 +1190,8 @@ const signScanStep: RootsStep = {
       }
     }
 
-    // Rule 4: F not a polynomial can fail but never pass (3.6.1 (c)): the window is not all of R. A
-    // polynomial passes only when the window holds [-B, B], so an options.domain narrower than the
-    // Cauchy bound (3.7) cannot turn a scan of part of R into a completeness pass.
-    if (marked || ctx.poly === null || !holdsEveryRealRoot(ctx, lo, hi)) {
-      return skipped(signScanStep, params, 'inconclusive', cleanCount);
-    }
+    // Rule 4: F is a polynomial here (non-polynomial F returned inconclusive above: 3.6.1 (c)).
+    if (marked) return skipped(signScanStep, params, 'inconclusive', cleanCount);
     return passed(signScanStep, params, cleanCount);
   },
 };

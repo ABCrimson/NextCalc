@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { solve } from '../solver/solve';
-import { rat } from './rational';
+import { sturmSequence } from './poly';
+import { cmp, rat } from './rational';
 import {
   certifiedDecimal,
   claimKindLabel,
+  findUnclaimedRoot,
+  MAX_BISECTION_INTERVALS,
+  MAX_SCAN_MINIMA,
   type RootsClaim,
   rootsClaimFromSolveResult,
+  scanMinima,
   verifyRoots,
 } from './roots';
 import type { CheckId, CheckOutcome, Receipt } from './types';
@@ -772,5 +777,114 @@ describe('certifiedDecimal (3.6.1 displayed digits)', () => {
     expect(certifiedDecimal(rat(200030n, 100000n), rat(200070n, 100000n))).toBe('2.00');
     expect(certifiedDecimal(rat(-1n, 10n ** 9n), rat(1n, 10n ** 9n))).toBe('0.00000000');
     expect(certifiedDecimal(rat(-1n), rat(1n))).toBe('[-1, 1]');
+  });
+});
+
+describe('verifyRoots: Task 10 fix round 1 (controller rulings 45 to 49)', () => {
+  it('passes a complete count only when the R real groups sit at R different roots (ruling 46)', () => {
+    // Two claims h apart around one root and none at the other: R = N = 2, but one root is unclaimed.
+    for (const [equation, roots] of [
+      ['x^2 - 4x + 3 = 0', [1, 1.000000003]],
+      ['x^2 - 201x + 10100 = 0', [100, 100.00002]],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', set([...roots], true), OPTS);
+      expect([equation, reason(r, 'roots.sturmCount')]).toEqual([equation, 'inconclusive']);
+      expect([equation, r.verdict]).not.toEqual([equation, 'checked']);
+      expect([equation, r.verdict]).not.toEqual([equation, 'proved']);
+    }
+    // A complex claim skips step 5, yet step 6 still isolates the real groups: x^3 + x {0, +-i}.
+    const mixed = set([0, { real: 0, imag: 1 }, { real: 0, imag: -1 }], true);
+    expect(status(verifyRoots('x^3 + x = 0', 'x', mixed, OPTS), 'roots.sturmCount')).toBe('pass');
+  });
+
+  it('passes a polynomial sign scan only when every sample is clean (ruling 47)', () => {
+    // The double root 1.9 hides where abs(F) > 1e12: only 401 of 2001 samples are clean.
+    const r = verifyRoots('10^12*(x-1.9)^2*(x^23 - 0.5^23) = 0', 'x', set([0.5], true), OPTS);
+    expect(reason(r, 'roots.signScan')).toBe('inconclusive');
+    expect(r.verdict).not.toBe('checked');
+  });
+
+  it('never bisects to a root that a step-5 bracket already isolates (ruling 48)', () => {
+    // The claim -4.999929508921385 is 7e-5 from the triple root -5: its j = 5 bracket isolates it.
+    const r = verifyRoots(
+      '(x+5)^3*(x+6)*(x-1) = 0',
+      'x',
+      set([-4.999929508921385, -6], true),
+      OPTS,
+    );
+    expect(status(r, 'roots.exactIsolation')).toBe('pass');
+    expect(r.verdict).toBe('refuted');
+    const w = witness(r, 'roots.sturmCount');
+    expect(w?.kind === 'bracket' && w.lo < 1 && 1 <= w.hi).toBe(true);
+    // Every root listed (1 and 1 + 1e-10 merge into one group within h): never refuted.
+    const listed = verifyRoots(
+      '(x+5)^3*(x-1)*(x-1-10^-10) = 0',
+      'x',
+      set([-4.999929508921385, 1, 1.0000000001], true),
+      OPTS,
+    );
+    expect(listed.verdict).not.toBe('refuted');
+    // A root 5e-5 beyond the only claim's bracket is still found.
+    expect(verifyRoots('(x-1)*(x-1.00005) = 0', 'x', set([1], true), OPTS).verdict).toBe('refuted');
+  });
+
+  it('bounds the sign scan: rule 3 refines at most MAX_SCAN_MINIMA minima (ruling 49)', () => {
+    // At most 2001 grid values plus 32 golden-section evaluations per minimum.
+    expect(2001 + MAX_SCAN_MINIMA * 32).toBeLessThanOrEqual(4001);
+    // A plateau of equal abs(F) bounded by larger values is one minimum; a run falling on one side is none.
+    const values = [5, 3, 3, 3, 4, 2, 2, 1, 6];
+    expect(
+      scanMinima(
+        values,
+        values.map(() => true),
+      ),
+    ).toEqual([
+      { from: 1, to: 3 },
+      { from: 7, to: 7 },
+    ]);
+    // An unclean neighbour, or a sign change across the run, rules a point out.
+    expect(scanMinima([5, 1, 5], [true, true, false])).toEqual([]);
+    expect(scanMinima([5, 1, -5], [true, true, true])).toEqual([]);
+    // x^25 - 1 on its Cauchy window [-2, 2]: abs(F) = 1 on a plateau around 0 that falls toward 1.
+    const xs = Array.from({ length: 2001 }, (_, i) => -2 + (i * 4) / 2000);
+    const flat = xs.map((x) => x ** 25 - 1);
+    expect(
+      scanMinima(
+        flat,
+        flat.map((v) => Math.abs(v) <= 1e12),
+      ).length,
+    ).toBeLessThanOrEqual(MAX_SCAN_MINIMA);
+    // The 1605-character non-polynomial F of the review: rules 2a and 3 never run for it.
+    const terms = Array.from({ length: 110 }, (_, k) => `cos(${k + 50}*x)^2`).join(' + ');
+    const start = performance.now();
+    const slow = verifyRoots(`${terms} + 1 = 0`, 'x', { kind: 'none' }, OPTS);
+    const elapsed = performance.now() - start;
+    expect(reason(slow, 'roots.signScan')).toBe('inconclusive');
+    expect(elapsed).toBeLessThan(1000);
+  });
+
+  it('pins D2: a polynomial sign change that is not interval-certified is never passed over', () => {
+    // Root 1e-4 between the grid points 0 and 0.002: abs(F(0)) = 1e-7 is under the 1e3 bar.
+    const r = verifyRoots('x^25 + 0.001*x - 0.0000001 = 0', 'x', { kind: 'none' }, OPTS);
+    expect(reason(r, 'roots.signScan')).toBe('inconclusive');
+    expect(r.verdict).toBe('unverified');
+  });
+
+  it('pins D4: a domain narrower than the Cauchy window gives no completeness pass', () => {
+    const empty = set([], true);
+    const r = verifyRoots('x^25 - 1 = 0', 'x', empty, { ...OPTS, domain: [-0.5, 0.5] });
+    expect(reason(r, 'roots.signScan')).toBe('inconclusive');
+    expect(r.verdict).not.toBe('checked');
+  });
+
+  it('pins D5: the bisection gives up at its interval cap (a stubbed cap)', () => {
+    // (x - 2)(x - 3) claimed {2}: the search reaches the root 3 in a few dozen intervals; a stubbed cap
+    // of 10 stops it first, and a null search is skipped `inconclusive` by roots.sturmCount (rule 2).
+    const dense = [rat(6n), rat(-5n), rat(1n)];
+    const seq = sturmSequence(dense) ?? [];
+    expect(MAX_BISECTION_INTERVALS).toBe(4096);
+    const found = findUnclaimedRoot(dense, seq, [2], []);
+    expect(found !== null && cmp(found.lo, rat(3n)) < 0 && cmp(rat(3n), found.hi) <= 0).toBe(true);
+    expect(findUnclaimedRoot(dense, seq, [2], [], 10)).toBeNull();
   });
 });
