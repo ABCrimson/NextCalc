@@ -7,5 +7,5 @@
     "erasableSyntaxOnly": true
   },
   "include": ["src/**/*.test.ts", "src/**/*.d.ts", "benchmarks/**/*", "vitest.config.ts"],
-  "exclude": ["node_modules", "dist", "src/wasm/native/**"]
+  "exclude": ["node_modules", "src/wasm/native/**"]
 }

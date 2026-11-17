@@ -146,8 +146,7 @@ jobs:
 
       # Under CI, playwright.config.ts serves the app with `next start`, which
       # needs the production build in .next; the workspace packages the app
-      # imports ship source, so only the web build runs; the `...` filter also pulls in
-      # its typecheck dependency.
+      # imports ship source, so only the web build runs; apps/web/turbo.json makes it wait for web's typecheck.
       - name: Build the web app
         run: pnpm turbo run build --filter="@nextcalc/web..."
 

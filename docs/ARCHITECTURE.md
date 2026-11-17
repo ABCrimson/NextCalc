@@ -137,7 +137,7 @@ GraphQL API integrated into the Next.js app via route handler.
 - DataLoaders for N+1 prevention (see the canonical table in [docs/wiki/GraphQL-API.md](wiki/GraphQL-API.md) for the current list)
 - Resolvers: user, worksheet, folder, calculation, forum, comment, upvote
 - Upstash Redis caching in `src/lib/cache.ts` with `invalidateByPrefix` via SCAN
-- API package exports source `.ts` files (not dist/) for monorepo dev
+- Exports source `.ts` files, like every internal package (no build step)
 
 **Tech:** Apollo Server 5.5, GraphQL 17, DataLoader 2.2, Zod, TypeScript 7 native
 

@@ -277,7 +277,7 @@ test('no a11y violations', async () => {
 |-------|----------|
 | Port in use | `npx kill-port 3005` |
 | Prisma client missing | `pnpm --filter @nextcalc/database db:generate` |
-| Type errors after package update | `pnpm clean && pnpm install && pnpm build` |
+| Type errors after package update | `pnpm install && pnpm typecheck` |
 | Radix Slot expects single child | Don't wrap extra elements inside `Slot.Root` when using `asChild` |
 | Zod 4: `.errors` not found | Renamed to `.issues` on `ZodError` |
 | `@types/three` Line.material type | Use `!Array.isArray()` guard + `as THREE.LineBasicMaterial` |

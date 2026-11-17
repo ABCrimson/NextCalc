@@ -25,7 +25,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json'],
-      exclude: ['node_modules/', 'dist/', '**/*.d.ts', '**/*.test.ts'],
+      exclude: ['node_modules/', '**/*.d.ts', '**/*.test.ts'],
       thresholds: {
         statements: 70,
         branches: 65,
