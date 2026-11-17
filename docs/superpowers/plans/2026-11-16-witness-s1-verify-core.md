@@ -5409,16 +5409,17 @@ MSG
 
 **Files:**
 - Modify: `packages/math-engine/src/verify/roots.ts`, `packages/math-engine/src/verify/roots.test.ts` (append)
+- Modify (fix round 3, revision ruling 33): `packages/math-engine/src/verify/poly.ts` (additive kernels `Gaussian`, `gaussianEval`, `rootDisk`, `diskOffAxis`, `disksDisjoint`; not in the barrel), `packages/math-engine/src/verify/poly.test.ts` (append)
 
 **Tier:** judgment (the bisection witness, the claim merging and the digit rule decide Proved; an error here is a false Proved or a false Refuted)
 
 **Interfaces:**
-- Consumes: Task 9 (`RootsContext` with `polyReason`, `PipelineState`, `RootsStep`, `ROOT_STEPS`, h, T, `resScale` (contract 8; steps 5 to 7 never use `passTol`), the continuity certificate `continuousOver(ctx, lo, hi)` and `DISCONTINUOUS_FUNCTIONS` (step 4 (iii), controller ruling 34; internal to `roots.ts`; one `evalIntervalNodes` pass per call, controller ruling 40), the entry gates of contract 2a, the params table); Task 2 (`rationalFromNumber`, `exactRational`, `toNumber`, `cmp`, `rat`, `sub`, `add`, `mul`); Task 3 (`formatNumber`, `formatRational`); Task 5 (`containsFunction`, `compileReal`); Task 6 (`evalInterval`, `excludesZero`); Task 8 (`sturmSequence`, `countRealRoots`, `polyGcd`, `denseDivide`, `denseDerivative`, `denseDegree`, `denseEval`, `maxCoefficientBits`, `STURM_MAX_DEGREE`, `STURM_MAX_BITS`); Task 1 (`MIN_CLEAN_SAMPLES`); Task 4 (`isClean`); Task 2 also `div` (the exact Cauchy bound of step 6 rule 2 and the step-7 window).
+- Consumes: Task 9 (`RootsContext` with `polyReason`, `PipelineState`, `RootsStep`, `ROOT_STEPS`, h, T, `resScale` (contract 8; steps 5 to 7 never use `passTol`), the continuity certificate `continuousOver(ctx, lo, hi)` and `DISCONTINUOUS_FUNCTIONS` (step 4 (iii), controller ruling 34; internal to `roots.ts`; one `evalIntervalNodes` pass per call, controller ruling 40), the entry gates of contract 2a, the params table); Task 2 (`rationalFromNumber`, `exactRational`, `toNumber`, `cmp`, `rat`, `sub`, `add`, `mul`); Task 3 (`formatNumber`, `formatRational`); Task 5 (`containsFunction`, `compileReal`); Task 6 (`evalInterval`, `excludesZero`); Task 8 (`sturmSequence`, `countRealRoots`, `polyGcd`, `denseDivide`, `denseDerivative`, `denseDegree`, `denseEval`, `maxCoefficientBits`, `STURM_MAX_DEGREE`, `STURM_MAX_BITS`; fix round 3 adds `Gaussian`, `rootDisk`, `diskOffAxis` and `disksDisjoint` to `poly.ts`); Task 1 (`MIN_CLEAN_SAMPLES`); Task 4 (`isClean`); Task 2 also `div` (the exact Cauchy bound of step 6 rule 2 and the step-7 window).
 - Produces (used by Task 11 to 13, Task 17 and Plan 3): `Receipt.certifiedRoots` filled per the rules below; additive export `certifiedDecimal(lo: Rational, hi: Rational): string` (not in the barrel).
 
 **Shared rules for steps 5 to 7.**
 - Real claims are the finite real values in claim order; a non-finite value or part is undecided in every step (D): a step that would pass is skipped `inconclusive` instead, and a step may still fail on another claim.
-- Distinct real claims: walk the real claims in order; a claim within h(r) of an earlier distinct claim joins it (3.6.1 "Merge claims within h of each other"). Complex claims (im ≠ 0) are merged within 1e-9 by `Math.hypot` distance.
+- Distinct real claims: walk the real claims in order; a claim within h(r) of an earlier distinct claim joins it (3.6.1 "Merge claims within h of each other"). Complex claims (im ≠ 0) are never merged by distance (revision ruling 33): only an exactly repeated (re, im) is one claim (controller ruling 52).
 - The exact kernels apply when `ctx.dense !== null` and F is not the zero polynomial (D: the zero polynomial gives skipped `unsupported` in steps 5 and 6, Review Focus 5). `denseDegree(dense) > STURM_MAX_DEGREE` gives skipped `too-large`, and so does `sturmSequence(dense, STURM_MAX_BITS) === null` (controller ruling 33: the kernel stops as soon as a coefficient it builds exceeds 4096 bits, so a null is a stop and never a size measured after an unbounded build; `maxCoefficientBits` is no longer the cap test). Compute the Sturm sequence once with that call and keep it on the context; the D0 gcd of step 6 and the multiplicity chain below call `polyGcd(..., STURM_MAX_BITS)` and read a null the same way (step 6 skipped `too-large`; the chain gives `multiplicity` null). Order matters: the zero-polynomial test comes first, so `sturmSequence` is never called on F = 0 (its precondition). When `ctx.poly` is null because `ctx.polyReason === 'too-large'` (a `polyFromAstChecked` size cap), steps 5 and 6 are skipped `too-large` where they would read "F not univariate polynomial" as `unsupported` (revision ruling 32), and step 7 applies (`ctx.dense === null`), as for a degree above 24.
 
 **Step 5, `roots.exactIsolation`** (exact, `roots.members`; `set` only). Skipped `unsupported` for an empty claim, any complex claim, F not univariate polynomial, or the zero polynomial; `too-large` as above. Otherwise:
@@ -5427,11 +5428,13 @@ MSG
 3. Else, for the first claim whose j = 5 bracket counts 0: fail, witness `point` at r, expected `'0'`, actual `formatRational(denseEval(dense, rationalFromNumber(r)))` (never `'0'`: a zero at r would lie in the bracket); params add `x: formatNumber(r)`, `actual`.
 4. Else skipped `inconclusive` with `halfWidth` the largest hⱼ chosen so far, or `'0'`.
 
-**Step 6, `roots.sturmCount`** (exact, `roots.complete`; `set` with `complete: true`, or `none`). Skipped `unsupported` when F is not univariate polynomial or is the zero polynomial; `too-large` as above. Otherwise, with N = `countRealRoots(seq, null, null)` and D0 = `denseDegree(denseDivide(dense, g).q)` with `g = polyGcd(dense, denseDerivative(dense), STURM_MAX_BITS)` (g is non-null whenever the sequence was non-null, and then the same division already ran within the cap), R = the number of distinct real claims (0 for `none`), C = the number of claims after merging complex claims within 1e-9 and real claims within h (all claims), U = the number of pairwise different claimed values before any merging (exact equality of (re, im)), and the brackets of step 5's ladder over the distinct real claims (`isolateGroups(groups, seq)`, shared with step 5, controller ruling 46; run here as well when complex claims made step 5 skip `unsupported`; when step 5 ran its ladder, its `state.brackets` is that same result and is reused):
+**Step 6, `roots.sturmCount`** (exact, `roots.complete`; `set` with `complete: true`, or `none`). Skipped `unsupported` when F is not univariate polynomial or is the zero polynomial; `too-large` as above. Otherwise, with N = `countRealRoots(seq, null, null)` and D0 = `denseDegree(denseDivide(dense, g).q)` with `g = polyGcd(dense, denseDerivative(dense), STURM_MAX_BITS)` (g is non-null whenever the sequence was non-null, and then the same division already ran within the cap), R = the number of distinct real claims (0 for `none`), G = `denseDivide(dense, g).q` (the square-free part, of degree D0), U = the number of pairwise different claimed values (exact equality of (re, im); nothing is merged), and the brackets of step 5's ladder over the distinct real claims (`isolateGroups(groups, seq)`, shared with step 5, controller ruling 46; run here as well when complex claims made step 5 skip `unsupported`; when step 5 ran its ladder, its `state.brackets` is that same result and is reused):
 1. If the claim contains a complex value and U < D0: fail, witness `value`, expected `String(D0)`, actual `String(U)` (3.6.1: "a root is certainly missing").
 2. If R < N: search for an unclaimed root by bisection. Let k be the least integer ≥ 0 with 2^k ≥ the Cauchy bound B = 1 + max over i < n of abs(aᵢ/aₙ) (computed exactly), and start from (−2^k, 2^k], which holds every real root (all ends are dyadic). Depth-first, left half first, skipping intervals with count 0: an interval (lo, hi] with count c = 1 and hi − lo ≤ 1e-6 is the witness interval when no real claim r lies in [lo − h(r), hi + h(r)] and it meets no step-5 bracket b in a part that holds a root (with lo₂ = max(lo, b.lo) and hi₂ = min(hi, b.hi): lo₂ < hi₂ and `countRealRoots(seq, lo₂, hi₂) >= 1`, controller ruling 48: that one root is b's isolated, claimed root), and is dropped when either holds (the same test applies to the centred interval below); every other interval with c ≥ 1 is split at its midpoint into (lo, mid] and (mid, hi]. (Dropping a wider c = 1 interval because a claim lies in it would lose a root beside a claim: for (x − 2)(x − 3) claimed {2}, the interval (2, 4] holds 3 and touches the claim 2.) If the exact F(hi) is 0 for the witness interval, replace it by (hi − w, hi + w] with w = hi − lo and re-check that its count is 1 and that it holds no claim. If both ends survive `exactRational(toNumber(end))` equal to the end (they are dyadic, so they do unless B exceeds about 2^33), fail with witness `bracket` `{ variable, lo: toNumber(lo), hi: toNumber(hi), fLo: formatRational(F(lo)), fHi: formatRational(F(hi)) }`. Any other outcome of the search gives skipped `inconclusive`, and so does a search that visits more than `MAX_BISECTION_INTERVALS` = 4096 intervals (3.7: every check is bounded; `findUnclaimedRoot` is exported with an optional cap for the test that pins it). The float comparison of the claim test may use rounded ends far out (about 2^33 and beyond); a fail never does, because the float-exact test gates the witness.
 3. Else, if any claim is undecided: skipped `inconclusive`.
-4. Else pass when R = N, every real group has its own step-5 bracket (`brackets.size === R`, controller ruling 46: two claims h apart around one root, as `x^2 - 4x + 3 = 0` claimed {1, 1.000000003}, count R = N = 2 while the root 3 is unclaimed) and, if the claim contains a complex value, C = D0. Any other disagreement gives skipped `inconclusive` (3.6.1: "more real claims than N, which `roots.exactIsolation` judges per claim").
+4. Else pass when R = N, every real group has its own step-5 bracket (`brackets.size === R`, controller ruling 46: two claims h apart around one root, as `x^2 - 4x + 3 = 0` claimed {1, 1.000000003}, count R = N = 2 while the root 3 is unclaimed) and, if the claim contains a complex value, the disk certificate below holds. Any other disagreement gives skipped `inconclusive` (3.6.1: "more real claims than N, which `roots.exactIsolation` judges per claim").
+
+**The disk certificate of rule 4** (revision ruling 33, controller rulings 52 to 54; `complexCover` in `roots.ts`, the kernels in `poly.ts`). The non-real claims are the finite claims with im ≠ 0, each part read by `exactRational` (the float's exact binary value, ledger Ruling 28), an exactly repeated (re, im) kept once (controller ruling 52). Their count must equal D0 − N; otherwise skipped `inconclusive` (a count below may hide a disk holding two roots; a count above cannot happen). Each point z gets `rootDisk(G, z, STURM_MAX_BITS)`: r² = n²·abs(G(z))² / abs(G′(z))² with n = D0 (G′/G = Σ 1/(z − ζ), so min abs(z − ζ) ≤ n·abs(G(z))/abs(G′(z)): the closed disk holds a root of G), 0 when G(z) = 0, `zero-derivative` when G′(z) = 0 at a non-root, `too-large` as soon as a built numerator or denominator exceeds 4096 bits (controller ruling 54, checked as each value is produced). Every disk must be certified off the real axis (`diskOffAxis`: Im(z)² > r², strictly) and every pair certified disjoint (`disksDisjoint`: abs(z_j − z_k)² > 2·(r_j² + r_k²), strictly, which implies abs(z_j − z_k) > r_j + r_k). Then each disk holds its own non-real root, and the D0 − N disks cover them all: pass. A zero derivative or a failed off-axis or disjointness test gives skipped `inconclusive` (an overlap does not prove two claims are one root); a cap gives skipped `too-large`; the certificate never fails. Rule 1 (U < D0, controller ruling 53), rule 2, rule 3 and their order are unchanged. All exact, on squared magnitudes (no square root, no float); no float-distance merging of complex claims remains.
 Params always `{ roots: N, claims: R }` (`{ roots: 0, claims: R }` when skipped before N is known).
 
 **Step 7, `roots.signScan`** (numeric, `roots.complete`). Emitted only for `set` with `complete: true` or `none`, and only when step 6 was skipped `unsupported` because F is not univariate polynomial, or skipped `too-large` (3.6.1: "runs only when step 6 cannot"). Its `applies` is decided statically, so a budget skip never changes it: the claim kind matches and (`ctx.dense === null`, or the degree exceeds `STURM_MAX_DEGREE`, or `sturmSequence(dense, STURM_MAX_BITS)` is null); when the budget runs out before step 6, step 7 is emitted as skipped `budget` exactly when it applies. Window D (3.6.1): the Cauchy bound [−B, B] for polynomial F; otherwise [−10, 10], widened to [−1.1·m, 1.1·m] when the largest claimed absolute real root m exceeds 10; `options.domain` overrides (3.7). Record the assumption `domain.window` with `{ lo: formatNumber(lo), hi: formatNumber(hi) }`.
@@ -5832,9 +5835,193 @@ describe('verifyRoots: Task 10 fix round 2 (controller ruling 51)', () => {
 
   Row changes of fix round 2: none in the 58-row table, the fix-round-1 rows, any spec 3.6.1 Expected row or any S1 row of 2.1. The reviewer's repros change from checked to unverified: {0.3001}, {0.3001, 0.3004}, {0.3002}, {0.3002, 0.3003}, {0.7008}, {0.7001, 0.7008}, {−0.2496} and {−0.25, −0.2496} of the four two-root products, and the `(−1e-8 + c·(x(x − 0.001953125))^2)·(x^22 + 0.5)` claims of its four roots (indexed in ascending order) {0, 1, 3}, {0, 2, 3} and {0, 1, 2, 3}, for both probed c.
 
+  Fix round 3 (2026-11-17, revision ruling 33; controller rulings 52 to 54). Step 6 rule 4 merged complex claims by float distance (`Math.hypot` ≤ 1e-9), so `x^4 + 5x^2 + 4 = 0` claimed {i, 1.0000000015i, 2i, −2i} complete read checked with −i missing. The merge is removed; rule 4 needs the disk certificate above for non-real claims. `poly.ts` gains the exact kernels (appended to `poly.test.ts`):
+
+```ts
+describe('root disks for complex completeness (revision ruling 33)', () => {
+  const z = (re: Rational, im: Rational): Gaussian => ({ re, im });
+  const i = z(rat(0n), rat(1n));
+
+  it('evaluates a polynomial at a Gaussian rational exactly', () => {
+    // (1 + 2i)^2 + 1 = -2 + 4i.
+    expect(gaussianEval(D('x^2 + 1'), z(rat(1n), rat(2n)), STURM_MAX_BITS)).toEqual(
+      z(rat(-2n), rat(4n)),
+    );
+    // 3z^2 - z + 1/2 at z = 1/2 + i/3: 3z^2 = 5/12 + i, so the value is 5/12 + 2i/3.
+    expect(gaussianEval(D('3*x^2 - x + 1/2'), z(rat(1n, 2n), rat(1n, 3n)), STURM_MAX_BITS)).toEqual(
+      z(rat(5n, 12n), rat(2n, 3n)),
+    );
+    expect(gaussianEval(D('x^2 + 1'), i, STURM_MAX_BITS)).toEqual(z(rat(0n), rat(0n)));
+  });
+
+  it("gives r^2 = n^2 abs(G(z))^2 / abs(G'(z))^2, and 0 at an exact root", () => {
+    expect(rootDisk(D('x^2 + 1'), i, STURM_MAX_BITS)).toEqual({ kind: 'radius', r2: rat(0n) });
+    // G(2i) = -3, G'(2i) = 4i: r^2 = 4 * 9 / 16; the root i lies 1 <= 3/2 away.
+    expect(rootDisk(D('x^2 + 1'), z(rat(0n), rat(2n)), STURM_MAX_BITS)).toEqual({
+      kind: 'radius',
+      r2: rat(9n, 4n),
+    });
+  });
+
+  it('reports a vanishing derivative at a non-root', () => {
+    // G = x^3 + 3x: G(i) = 2i, G'(i) = 3i^2 + 3 = 0.
+    expect(rootDisk(D('x^3 + 3*x'), i, STURM_MAX_BITS)).toEqual({ kind: 'zero-derivative' });
+  });
+
+  it('stops at the bit cap (too-large), never a radius', () => {
+    // The real part 5e-324 = 2^-1074: its fourth power has a 4296-bit denominator.
+    const tiny = exactRational(5e-324);
+    if (tiny === null) throw new Error('5e-324 is finite');
+    expect(gaussianEval(D('x^4 + 1'), z(tiny, rat(1n)), STURM_MAX_BITS)).toBeNull();
+    expect(rootDisk(D('x^4 + 1'), z(tiny, rat(1n)), STURM_MAX_BITS)).toEqual({
+      kind: 'too-large',
+    });
+    expect(rootDisk(D('1000*x^2 + 1'), z(rat(0n), rat(2n)), 8)).toEqual({ kind: 'too-large' });
+  });
+
+  it('certifies off-axis and disjoint disks only by strict inequalities', () => {
+    expect(diskOffAxis(i, rat(1n), STURM_MAX_BITS)).toBe(false); // Im^2 = r^2: touches the axis
+    expect(diskOffAxis(i, rat(99n, 100n), STURM_MAX_BITS)).toBe(true);
+    expect(diskOffAxis(z(rat(0n), rat(-1n)), rat(99n, 100n), STURM_MAX_BITS)).toBe(true);
+    const zero = z(rat(0n), rat(0n));
+    const two = z(rat(2n), rat(0n));
+    // abs(z1 - z2)^2 = 4 = 2 * (1 + 1): not certified (the disks touch).
+    expect(disksDisjoint(zero, rat(1n), two, rat(1n), STURM_MAX_BITS)).toBe(false);
+    expect(disksDisjoint(zero, rat(99n, 100n), two, rat(99n, 100n), STURM_MAX_BITS)).toBe(true);
+    // abs(z1 - z2) = 2 > 1.4 + 0.5 = r1 + r2, yet 4 <= 2 * (1.96 + 0.25): the sufficient test declines.
+    expect(disksDisjoint(zero, rat(49n, 25n), two, rat(1n, 4n), STURM_MAX_BITS)).toBe(false);
+    // A built value over the cap: null (the caller reads too-large).
+    expect(diskOffAxis(z(rat(0n), rat(1000n)), rat(1n), 8)).toBeNull();
+    expect(disksDisjoint(zero, rat(1n), z(rat(1000n), rat(0n)), rat(1n), 8)).toBeNull();
+  });
+});
+```
+
+  and `roots.test.ts` gains one block (import `createSeededRandom` from `../problems/templates/seeded-rng`; the property draws 240 seeded quartics, a third of them one complex pair times one real pair; a repeated factor makes D0 smaller, and the correct claim lists each distinct root once, so its size follows D0):
+
+```ts
+describe('verifyRoots: complex completeness by disjoint root disks (revision ruling 33)', () => {
+  type Value = number | { real: number; imag: number };
+  const c = (real: number, imag: number): Value => ({ real, imag });
+
+  it('never checks x^4 + 5x^2 + 4 claimed {i, 1.0000000015i, 2i, -2i} with -i missing', () => {
+    const start = performance.now();
+    const r = verifyRoots(
+      'x^4 + 5x^2 + 4 = 0',
+      'x',
+      set([c(0, 1), c(0, 1.0000000015), c(0, 2), c(0, -2)], true),
+      OPTS,
+    );
+    const elapsed = performance.now() - start;
+    expect(r.verdict).toBe('unverified');
+    expect(reason(r, 'roots.sturmCount')).toBe('inconclusive');
+    expect(elapsed).toBeLessThan(1000);
+    // The complete set {+-i, +-2i} stays checked.
+    const full = verifyRoots(
+      'x^4 + 5x^2 + 4 = 0',
+      'x',
+      set([c(0, 1), c(0, -1), c(0, 2), c(0, -2)], true),
+      OPTS,
+    );
+    expect([full.verdict, status(full, 'roots.sturmCount')]).toEqual(['checked', 'pass']);
+  });
+
+  it("keeps x^2 + 1 {i, -i} and x^2 + 10^-10 at the solver's output checked", () => {
+    const unit = verifyRoots('x^2 + 1 = 0', 'x', set([c(0, 1), c(0, -1)], true), OPTS);
+    expect([unit.verdict, status(unit, 'roots.sturmCount')]).toEqual(['checked', 'pass']);
+    const solved = rootsClaimFromSolveResult(solve('x^2 + 10^-10 = 0', 'x'));
+    const small = verifyRoots('x^2 + 10^-10 = 0', 'x', solved, OPTS);
+    expect([small.verdict, status(small, 'roots.sturmCount')]).toEqual(['checked', 'pass']);
+  });
+
+  it('never counts a claim with a tiny imaginary part beside a real root as a non-real root', () => {
+    // (x - 1)(x^2 + 1): the disk of 1 + 1e-20i reaches the real axis, so it certifies no non-real root.
+    for (const roots of [
+      [1, c(1, 1e-20), c(0, 1)], // -i missing: only the off-axis test catches it
+      [1, c(1, 1e-20), c(0, 1), c(0, -1)],
+    ]) {
+      const r = verifyRoots('(x - 1)*(x^2 + 1) = 0', 'x', set(roots, true), OPTS);
+      expect([roots.length, reason(r, 'roots.sturmCount')]).toEqual([roots.length, 'inconclusive']);
+      expect([roots.length, r.verdict]).toEqual([roots.length, 'unverified']);
+    }
+    const exact = verifyRoots(
+      '(x - 1)*(x^2 + 1) = 0',
+      'x',
+      set([1, c(0, 1), c(0, -1)], true),
+      OPTS,
+    );
+    expect([exact.verdict, status(exact, 'roots.sturmCount')]).toEqual(['checked', 'pass']);
+  });
+
+  it('reads an exactly repeated non-real claim as one disk (controller ruling 52)', () => {
+    const r = verifyRoots('x^2 + 1 = 0', 'x', set([c(0, 1), c(0, 1), c(0, -1)], true), OPTS);
+    expect([r.verdict, status(r, 'roots.sturmCount')]).toEqual(['checked', 'pass']);
+  });
+
+  it('property: random quartics with Gaussian-rational roots (seeded, 240 cases)', () => {
+    const rng = createSeededRandom('witness-s1#revision-ruling-33');
+    const halfInt = (): number => (Math.floor(rng() * 13) - 6) / 2; // -3, -2.5, ..., 3
+    const nonZero = (): number => ((rng() < 0.5 ? -1 : 1) * (1 + Math.floor(rng() * 6))) / 2;
+    const pair = (p: number, q: number): { text: string; roots: Value[] } => ({
+      text: `(x^2 + (${-2 * p})*x + (${p * p + q * q}))`,
+      roots: [c(p, q), c(p, -q)],
+    });
+    const key = (v: Value): string => (typeof v === 'number' ? `${v},0` : `${v.real},${v.imag}`);
+    const bad: string[] = [];
+    const start = performance.now();
+    for (let n = 0; n < 240; n++) {
+      const first = pair(halfInt(), nonZero());
+      let text: string;
+      let all: Value[];
+      if (n % 3 === 0) {
+        // One complex pair and one real pair (a = b gives a double real root).
+        const a = halfInt();
+        const b = halfInt();
+        text = `${first.text}*(x + (${-a}))*(x + (${-b}))`;
+        all = [...first.roots, a, b];
+      } else {
+        // Two complex pairs ((p, abs(q)) = (s, abs(t)) gives F = Q^2, D0 = 2).
+        const second = pair(halfInt(), nonZero());
+        text = `${first.text}*${second.text}`;
+        all = [...first.roots, ...second.roots];
+      }
+      // The correct complete claim lists each distinct root once, so its size is D0.
+      const distinct = [...new Map(all.map((v) => [key(v), v])).values()];
+      const equation = `${text} = 0`;
+      const sturm = (roots: readonly Value[]) =>
+        status(verifyRoots(equation, 'x', set(roots, true), OPTS), 'roots.sturmCount');
+      if (sturm(distinct) !== 'pass') bad.push(`complete ${equation}`);
+      // The counter-example's shape: drop a non-real root, add a perturbed copy of another one.
+      const nonReal = distinct.filter(
+        (v): v is { real: number; imag: number } => typeof v !== 'number',
+      );
+      const source = nonReal[0];
+      const dropped = nonReal.at(-1);
+      if (source === undefined || dropped === undefined || source === dropped) {
+        bad.push(`no two non-real roots ${equation}`);
+        continue;
+      }
+      const shifted = c(source.real, source.imag + 1.5e-9 * Math.max(1, Math.abs(source.imag)));
+      if (sturm([...distinct.filter((v) => v !== dropped), shifted]) === 'pass') {
+        bad.push(`perturbed ${equation}`);
+      }
+      const drop = Math.floor(rng() * distinct.length);
+      if (sturm(distinct.filter((_, k) => k !== drop)) === 'pass') {
+        bad.push(`dropped ${drop} ${equation}`);
+      }
+    }
+    const elapsed = performance.now() - start;
+    expect(bad).toEqual([]);
+    expect(elapsed).toBeLessThan(4000);
+  });
+});
+```
+
+  Row changes of fix round 3: none in the 58-row table, the fix-round-1 and fix-round-2 rows, or any S1 row of 2.1; no existing assertion changes. The spec 3.6.1 Expected rows `x^2 + 1` {±i} and `x^2 + 1e-10` (the solver's ±1e-5·i) keep checked with new deciding-check wording, and two rows are added: the counter-example {i, 1.0000000015i, 2i, −2i} and `(x - 1)*(x^2 + 1)` {1, 1 + 1e-20·i, i}, both unverified with `roots.sturmCount` skipped `inconclusive`. `x^3 + x` {0, ±i} keeps its pass, and an exactly repeated claim {i, i, −i} of `x^2 + 1` is checked (controller ruling 52).
+
 - [ ] **Step 4: Verify and commit.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/roots.test.ts`
-  Expected: PASS (exit 0), `Tests  56 passed (56)` (26 from Task 9, 22 here, 7 from fix round 1, 1 from fix round 2); the whole `verify/` directory (`src/verify`) shows 8 files and 226 tests.
+  Expected: PASS (exit 0), `Tests  61 passed (61)` (26 from Task 9, 22 here, 7 from fix round 1, 1 from fix round 2, 5 from fix round 3); the whole `verify/` directory (`src/verify`) shows 8 files and 236 tests (fix round 3 adds 5 to `poly.test.ts`).
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b`
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome format --write packages/math-engine/src/verify/roots.ts packages/math-engine/src/verify/roots.test.ts`, then `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
@@ -8397,7 +8584,7 @@ Decisions for new contracts (the spec wins; each is a plan-level choice the cont
 12. The per-check params table, including fail params beyond the two 4.4 names and the line params of skipped outcomes (Task 9 contract 11).
 13. A parse error emits only `roots.finite` skipped `unsupported` with `{ count }`; a second free variable skips every check but `roots.finite` as `unsupported`.
 14. Non-finite claims are undecided in steps 4 to 7; an empty set skips `roots.substitute` and `roots.exactIsolation` as `unsupported`; the zero polynomial skips steps 5 and 6 as `unsupported` and emits no step 7.
-15. Step 6's "fewer pairwise different claimed values than D₀" fails only when the claim contains a complex value (a real-only complete claim of a polynomial with complex roots is correct).
+15. Step 6's "fewer pairwise different claimed values than D₀" fails only when the claim contains a complex value (a real-only complete claim of a polynomial with complex roots is correct). Its pass with complex values needs the disk certificate of revision ruling 33 (each non-real claim's root disk from G = F / gcd(F, F′) certified off the axis, pairwise disjoint, D₀ − N of them; exact duplicates are one disk, controller ruling 52; every value capped at 4096 bits, controller ruling 54); complex claims are never merged by float distance.
 16. `sturmSequence` works on the square-free part; bisection witnesses are dyadic and become `inconclusive` if a bracket end is not float-exact.
 17. `roots.signScan` applicability is static (decided before step 6 runs), so a budget skip cannot change which checks appear. Rule 2a (spec-delta entry 25): a clean grid point with abs(F) ≤ tol and no real claim within Δ + h makes the scan inconclusive, never a fail, so a zero exactly on a grid point (`x^25 - x = 0`, x₅₀₀ = −1) cannot be passed over.
 18. Unknown symbols in `evalInterval` give [−∞, ∞], and `nonFiniteCause` treats them as overflow (never structural); a negative base under a non-point exponent enclosure that contains an integer is overflow, not domain; an operand that underflowed (below 2^−1022 in magnitude only because a non-zero value rounded toward 0, for example `ln(exp(x))` at x = −800) is read as no pole, so the cause is 'overflow', never structural (Task 6). A pole needs a finite, non-underflowed operand under the pole test, and for `/` and `%` a float divisor of exactly 0; otherwise the cause is overflow (ruling 14). Since revision ruling 31 (Step A2) such a candidate is 'pole' only when the exact prover proves its singular operand singular at the point read as `exactRational(x)`, the float's exact binary value (controller ruling 28, replacing ruling 23's decimal reading); an unproved candidate is 'unresolved', non-structural like 'overflow'. `factorial` at an integer above 170 is overflow, not domain (Step A2 fix round 1).
