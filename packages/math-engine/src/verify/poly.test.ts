@@ -457,6 +457,11 @@ describe('root disks for complex completeness (revision ruling 33)', () => {
     // abs(z1 - z2)^2 = 4 = 2 * (1 + 1): not certified (the disks touch).
     expect(disksDisjoint(zero, rat(1n), two, rat(1n), STURM_MAX_BITS)).toBe(false);
     expect(disksDisjoint(zero, rat(99n, 100n), two, rat(99n, 100n), STURM_MAX_BITS)).toBe(true);
+    // True exactly, false in floats (1 - 2^-60 rounds to 1): the predicates never use toNumber.
+    expect(diskOffAxis(i, rat(2n ** 60n - 1n, 2n ** 60n), STURM_MAX_BITS)).toBe(true);
+    expect(disksDisjoint(zero, rat(2n ** 60n - 1n, 2n ** 60n), two, rat(1n), STURM_MAX_BITS)).toBe(
+      true,
+    );
     // abs(z1 - z2) = 2 > 1.4 + 0.5 = r1 + r2, yet 4 <= 2 * (1.96 + 0.25): the sufficient test declines.
     expect(disksDisjoint(zero, rat(49n, 25n), two, rat(1n, 4n), STURM_MAX_BITS)).toBe(false);
     // A built value over the cap: null (the caller reads too-large).

@@ -5888,6 +5888,11 @@ describe('root disks for complex completeness (revision ruling 33)', () => {
     // abs(z1 - z2)^2 = 4 = 2 * (1 + 1): not certified (the disks touch).
     expect(disksDisjoint(zero, rat(1n), two, rat(1n), STURM_MAX_BITS)).toBe(false);
     expect(disksDisjoint(zero, rat(99n, 100n), two, rat(99n, 100n), STURM_MAX_BITS)).toBe(true);
+    // True exactly, false in floats (1 - 2^-60 rounds to 1): the predicates never use toNumber.
+    expect(diskOffAxis(i, rat(2n ** 60n - 1n, 2n ** 60n), STURM_MAX_BITS)).toBe(true);
+    expect(disksDisjoint(zero, rat(2n ** 60n - 1n, 2n ** 60n), two, rat(1n), STURM_MAX_BITS)).toBe(
+      true,
+    );
     // abs(z1 - z2) = 2 > 1.4 + 0.5 = r1 + r2, yet 4 <= 2 * (1.96 + 0.25): the sufficient test declines.
     expect(disksDisjoint(zero, rat(49n, 25n), two, rat(1n, 4n), STURM_MAX_BITS)).toBe(false);
     // A built value over the cap: null (the caller reads too-large).
@@ -5951,6 +5956,24 @@ describe('verifyRoots: complex completeness by disjoint root disks (revision rul
       OPTS,
     );
     expect([exact.verdict, status(exact, 'roots.sturmCount')]).toEqual(['checked', 'pass']);
+  });
+
+  it('needs D0 - N disks: a near-duplicate real claim does not stand in for -i (fix round 1, I1)', () => {
+    // U = 3 = D0 and R = 1 = N (1 and 1 + 1e-12 are one group within h): only the count sees -i missing.
+    const r = verifyRoots('(x - 1)*(x^2 + 1) = 0', 'x', set([1, 1 + 1e-12, c(0, 1)], true), OPTS);
+    expect([r.verdict, reason(r, 'roots.sturmCount')]).toEqual(['unverified', 'inconclusive']);
+  });
+
+  it('skips the step too-large when a disk value passes the 4096-bit cap (fix round 1, I2)', () => {
+    // 1e-300 has a 1049-bit denominator; abs(G(z))^2 at 1e-300 + i needs about 4196 bits.
+    const r = verifyRoots('x^2 + 1 = 0', 'x', set([c(1e-300, 1), c(0, 1.0000000001)], true), OPTS);
+    expect([r.verdict, reason(r, 'roots.sturmCount')]).toEqual(['unverified', 'too-large']);
+  });
+
+  it("skips the step when G' vanishes at a claim that is not a root (fix round 1, M3)", () => {
+    // x^3 + 3x at i: G(i) = 2i, G'(i) = 0, so i gets no disk; the root i*sqrt(3) is unclaimed.
+    const r = verifyRoots('x^3 + 3*x = 0', 'x', set([0, c(0, 1), c(0, -Math.sqrt(3))], true), OPTS);
+    expect(reason(r, 'roots.sturmCount')).toBe('inconclusive');
   });
 
   it('reads an exactly repeated non-real claim as one disk (controller ruling 52)', () => {
@@ -6021,7 +6044,7 @@ describe('verifyRoots: complex completeness by disjoint root disks (revision rul
 
 - [ ] **Step 4: Verify and commit.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/roots.test.ts`
-  Expected: PASS (exit 0), `Tests  61 passed (61)` (26 from Task 9, 22 here, 7 from fix round 1, 1 from fix round 2, 5 from fix round 3); the whole `verify/` directory (`src/verify`) shows 8 files and 236 tests (fix round 3 adds 5 to `poly.test.ts`).
+  Expected: PASS (exit 0), `Tests  64 passed (64)` (26 from Task 9, 22 here, 7 from fix round 1, 1 from fix round 2, 8 from fix round 3: 5, then 3 pinning the count, cap and zero-derivative paths); the whole `verify/` directory (`src/verify`) shows 8 files and 239 tests (fix round 3 adds 5 to `poly.test.ts`, and its pinning round adds the two exact-not-float boundary assertions to one of them).
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b`
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome format --write packages/math-engine/src/verify/roots.ts packages/math-engine/src/verify/roots.test.ts`, then `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`

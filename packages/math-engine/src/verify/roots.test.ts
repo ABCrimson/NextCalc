@@ -961,6 +961,24 @@ describe('verifyRoots: complex completeness by disjoint root disks (revision rul
     expect([exact.verdict, status(exact, 'roots.sturmCount')]).toEqual(['checked', 'pass']);
   });
 
+  it('needs D0 - N disks: a near-duplicate real claim does not stand in for -i (fix round 1, I1)', () => {
+    // U = 3 = D0 and R = 1 = N (1 and 1 + 1e-12 are one group within h): only the count sees -i missing.
+    const r = verifyRoots('(x - 1)*(x^2 + 1) = 0', 'x', set([1, 1 + 1e-12, c(0, 1)], true), OPTS);
+    expect([r.verdict, reason(r, 'roots.sturmCount')]).toEqual(['unverified', 'inconclusive']);
+  });
+
+  it('skips the step too-large when a disk value passes the 4096-bit cap (fix round 1, I2)', () => {
+    // 1e-300 has a 1049-bit denominator; abs(G(z))^2 at 1e-300 + i needs about 4196 bits.
+    const r = verifyRoots('x^2 + 1 = 0', 'x', set([c(1e-300, 1), c(0, 1.0000000001)], true), OPTS);
+    expect([r.verdict, reason(r, 'roots.sturmCount')]).toEqual(['unverified', 'too-large']);
+  });
+
+  it("skips the step when G' vanishes at a claim that is not a root (fix round 1, M3)", () => {
+    // x^3 + 3x at i: G(i) = 2i, G'(i) = 0, so i gets no disk; the root i*sqrt(3) is unclaimed.
+    const r = verifyRoots('x^3 + 3*x = 0', 'x', set([0, c(0, 1), c(0, -Math.sqrt(3))], true), OPTS);
+    expect(reason(r, 'roots.sturmCount')).toBe('inconclusive');
+  });
+
   it('reads an exactly repeated non-real claim as one disk (controller ruling 52)', () => {
     const r = verifyRoots('x^2 + 1 = 0', 'x', set([c(0, 1), c(0, 1), c(0, -1)], true), OPTS);
     expect([r.verdict, status(r, 'roots.sturmCount')]).toEqual(['checked', 'pass']);
