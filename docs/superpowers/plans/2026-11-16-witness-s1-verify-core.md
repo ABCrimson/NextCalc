@@ -1,0 +1,6955 @@
+# Witness S1: verify core and root receipts in the Solver — Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development
+> (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use
+> checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Ship the `@nextcalc/math-engine/verify` core (types, `combineVerdict`, seeded probes, the three independent kernels, formatting) with `verifyRoots`, and show its functional seal and receipt in the Solver panel's equation mode, with `witness.*` messages in all 8 locales.
+
+**Architecture:** Wave A builds `packages/math-engine/src/verify/` bottom-up: `types.ts` and `verdict.ts` (Task 1), `rational.ts` (Task 2), `format.ts` (Task 3), `probe.ts` (Task 4), `interp.ts` real and dual evaluation (Task 5) and interval evaluation (Task 6), `poly.ts` algebra (Task 7) and Sturm, gcd and limits (Task 8), then `roots.ts` in two halves (Tasks 9 and 10). The verify core is a second, independent implementation: it has its own interpreter, rationals and polynomials and shares only the parser and the AST node types with the solver (Global Constraint 13), so it never reuses `solver/polynomial.ts`. Wave B pins the guarantees with fixtures and cross-cutting tests (Tasks 11 to 13). Wave C is the web: the `witness` message namespace in 8 locales with its key test (Task 14), `lib/witness/messages.ts`, the `useWitnessTranslator` hook and the glyph-coverage test (Task 15), the glyphs, seal and receipt components (Task 16), the Solver panel integration, which claims exactly what `solve()` states (Task 17, Global Constraint 14), and the e2e (Task 18). Task 19 is the wrap-up. Verification runs on the main thread in this slice; nothing touches the worker. Internal packages are consumed from source (`exports` point at `./src/*.ts`): there is no engine build and no `dist`.
+
+**Tech Stack (exact pins as installed on 2026-11-17).** Where to read them: shared pins live once in the `catalog:` block of `pnpm-workspace.yaml` (manifests say `"catalog:"`); the others are exact versions in the root `package.json` and `apps/web/package.json`; the installed version of any package is `<workspace>/node_modules/<name>/package.json` `version`. Root: pnpm 12.21.0 (`packageManager`), Node >=26.0.0 (`engines`; v26.13.0 on this host), turbo 2.11.12-canary.3, TypeScript 7.1.0-dev.20261117.1 (catalog), Biome 2.6.8, Vitest 5.1.0 (catalog) with @vitest/coverage-v8 5.1.0. `@nextcalc/math-engine`: mathjs 15.2.0, fast-check 4.10.2, @types/node 26.6.6 (all catalog). `@nextcalc/web`: next 16.5.0-canary.53, react and react-dom 19.3.0-canary-df6aa4ec-20261112 (catalog), @types/react 19.3.0, next-intl 4.15.1, happy-dom 21.0.4 (catalog), @testing-library/react 16.3.3, @testing-library/user-event 14.6.12, @testing-library/jest-dom 7.0.1, @playwright/test 1.66.0-alpha-2026-11-17, lucide-react 1.74.0. No new dependency is added by this plan (Global Constraint 2).
+
+**Spec:** `docs/superpowers/specs/2026-11-16-witness-line-ink-design.md` (the docs folder is being consolidated; if that path is gone, locate the spec with `git ls-files '*witness-line-ink-design.md'`). Governing sections: 0.3 (moving tree), 2 (principles P1-P7, P9, P10, P12, P14, P15), 2.1 (soundness contract C1-C4 and fixture rows 1-9, 40, 41), 3.1 (S1 rows), 3.2, 3.4 (S1 ids), 3.5, 3.6 (preamble) and 3.6.1, 3.7, 3.8, 4.2 (S1 rows: `glyphs`, `verdict-seal`, `receipt`, `lib/witness/messages.ts`), 4.3 ("Solver panel integration (S1)"), 4.4 (the `witness` row), 4.5 (glyph rule, live regions), 6.1 (scope, files, tests, acceptance 1-11). Where the spec still names the all-reals `Infinity` sentinel, `rootsClaimFromSolutions`, `isPolynomialEquation` or the rule "complete = isPolynomialEquation", Global Constraints 13 and 14 win; the spec lines that change are listed in `.claude/run/2026-11-16/plans/rev/s1/spec-delta.md`.
+
+**Plan series:** Plan 1 of 6 (S1). Plans 2-6 are written separately: S2 visual foundation, S3 the Line, S4 calculus receipts, S5 corpus and trust ledger, S6 route registry. S3 and S4 consume the exact interfaces written in each task's **Produces** block here (the `verify/index.ts` barrel, `interp.ts`, `rational.ts`, `poly.ts`, `probe.ts`, `format.ts`, `combineVerdict`, `rootsClaimFromSolveResult`, `lib/witness/messages.ts`, `useWitnessTranslator`, `VerdictSeal`, `ReceiptView`); they must not re-derive them from the spec.
+
+## Global Constraints
+
+These bind every task. A task that cannot meet one stops and reports.
+
+1. **Moving tree (spec 0.3).** Fix wave C and the structure wave have landed, and another agent may still be finishing repository hygiene and the docs consolidation in parallel. Before editing any existing file, re-read it from disk; line numbers cited in this plan are anchors as of 2026-11-17, so search for the quoted text. Other files may be modified and uncommitted (`git status --short`). Stage only the files your task names, by path. Never `git add -A`, `git add .`, `git commit -a`, `git stash`, or a checkout or restore of a file you did not create.
+2. **Peak-modern law.** Newest release on any channel, exact pins, no ranges, resolved live at execution time. This plan adds no dependency. If a step finds it needs one, it stops: a new dependency is added only by a step that resolves its newest version live (`pnpm.exe view <pkg> dist-tags time --json`), pins it exactly (in the `catalog:` of `pnpm-workspace.yaml` when two or more workspaces use it) and adds a line here. A plan line that names a version also says where the installed one is read (Tech Stack). Code is written at the idioms of the installed versions, grounded in `node_modules` docs and `.d.ts` files, never in memory. Every comment and doc you touch must be true to the code.
+3. **Host environment and gate.** Every command runs in Git Bash from the repository root after `source .claude/run/2026-11-16/bin/env.sh` (absolute: `C:/Users/alber/Desktop/Projects/NextCalc/.claude/run/2026-11-16/bin/env.sh`; it prunes PATH, puts the `packageManager` pnpm first, sets `TURBO_UI=false` and `FORCE_COLOR=0`, and changes to the repository root). Always `pnpm.exe`, through `pnpm.exe exec ...` or `pnpm.exe --filter <pkg> exec ...`; never `pnpm run` (the host PATH is too long for cmd.exe). Paths below are repository-relative.
+   - **Tests** sit beside their source (`foo.ts` + `foo.test.ts`; no `__tests__` folders). Web test helpers live in `apps/web/test/` (`setup.ts`, `renderWithIntl.tsx`, `wcag-contrast.ts`, `i18n/`), Playwright specs and helpers in `apps/web/e2e/` (`messages.ts`, `a11y-settle.ts`). All Vitest suites run from ONE root config, `vitest.config.ts` (`test.projects`, one project per package, named like the package: `@nextcalc/math-engine`, `@nextcalc/web`). Vitest globals are off: every test file imports `describe`, `it`, `expect`, `vi` from `vitest`. Run files: `pnpm.exe exec vitest run --project @nextcalc/math-engine <repo-relative paths>` (or `--project @nextcalc/web`). The package `test` script is `vitest run --root ../.. --project <name>`.
+   - **math-engine typecheck** (the package's `typecheck` script, `tsc -b` over `tsconfig.src.json`, `types: []`, and `tsconfig.test.json`, `types: ["node"]`): `pnpm.exe exec tsc -b packages/math-engine`, equivalently `pnpm.exe --filter @nextcalc/math-engine exec tsc -b`. Expected: exit 0, no output. There is no engine build and no `dist`: a new subpath export is one `exports` entry pointing at source.
+   - **web typecheck** (its `typecheck` script, `next typegen && tsc --noEmit`): `pnpm.exe exec turbo run typecheck --filter=@nextcalc/web`.
+   - **Biome** is a root devDependency only (packages have no `lint` script; `lineWidth` is 100, `biome.json`): format and apply safe fixes with `pnpm.exe exec biome check --write <paths>`, then gate with `pnpm.exe exec biome ci --error-on-warnings <paths>` (a slice may write `biome check --error-on-warnings <paths>`, which reports the same diagnostics). After editing message files: `pnpm.exe exec biome format --write apps/web/messages`. Layering is enforced at error level: nothing outside `apps/web/app/` imports from `app/`, and `apps/web/lib/` never imports `apps/web/components/`.
+   - **Full gate** (Task 19, and any task that asks for it):
+     `pnpm.exe exec biome ci --error-on-warnings .`
+     `pnpm.exe exec turbo run typecheck typecheck:root test build` (21 tasks)
+     `MSYS_NO_PATHCONV=1 pnpm.exe exec turbo run //#coverage` (the per-package thresholds in `vitest.config.ts` are measured floors; they only go up, never lower one)
+   - **e2e** (any task that changes what the web app renders): `bash .claude/run/2026-11-16/bin/e2e-serve.sh build`, then `E2E_SKIP_BUILD=1 bash .claude/run/2026-11-16/bin/e2e-run.sh <label> <spec files>`: signed-out Chromium against a production build on port 3005 with the database unreachable by design (tests tagged `@db` are excluded). Stop first: a browser run is valid only if port 3005 was free. `e2e-run.sh` stops any server on 3005 itself (`bin/e2e-stop.ps1`, by command line, then by port) and aborts with `PORT 3005 WAS TAKEN` if another server answered; to stop one by hand, `bash .claude/run/2026-11-16/bin/e2e-serve.sh stop`. Never use `pnpm dev` or a dev server for e2e. The script prints `chromium exit <code>` and `chromium expected <n> unexpected <n> flaky <n> skipped <n> duration <n>s`; failures are listed in `.claude/run/2026-11-16/e2e/<label>/chromium-failures.txt`.
+   - **Exit codes** of the installed tools: Vitest exits 1 on a failing or erroring test file and 0 when green; `tsc` 7.1 exits 2 on type errors and 0 when clean; Biome exits 1 on any error (and on warnings under `--error-on-warnings`) and 0 otherwise. Read exact `Expected:` output from the installed tool, never from memory. A command that did not start is not a result: report it as BLOCKED with its error.
+4. **Branch and commits.** Branch `modernize/2026-11-16`, local commits only; implementers never push. Conventional Commits. Each commit message ends with the executing model's own `Co-Authored-By:` trailer exactly as that session's attribution reminder gives it, never a model name fixed in the plan: the commit blocks below write `Co-Authored-By: <trailer from your session's attribution reminder>` and you replace the angle-bracket text with that line. The repository has no git hooks, so a commit runs no gate: run the task's checks before committing. Commit after every green task.
+5. **Tests first in every task.** Write the failing test, run it, see it fail for the stated reason, then implement. Never weaken, delete or skip an existing assertion to get green. If a test written in this plan is wrong about the mathematics, stop and report it with the counterexample; do not edit it silently.
+6. **Code rules.** Zero Biome warnings in touched files. No `any`, no non-null assertions, no `@ts-ignore`, `@ts-expect-error` or `biome-ignore` without a stated reason in the same comment. The shared base `packages/tsconfig/base.json` (extended by every workspace) sets `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature` and `verbatimModuleSyntax`: index records with brackets (`params['samples']`), spread optional fields conditionally, and use `import type` for types.
+7. **Backslashes.** This host's Bash heredocs collapse a doubled backslash. The code in this plan avoids backslashes on purpose (regexes use character classes such as `[0-9]` and `[.]`; a literal backslash character is `String.fromCharCode(92)`). Keep it that way in any file you write through the shell.
+8. **i18n (P14).** Every user-visible string goes through next-intl. New keys exist, non-empty, in all 8 locale files `apps/web/messages/{en,ru,es,uk,de,fr,ja,zh}.json`, as real translations, not English copies. ICU argument names are identical across locales.
+9. **Secrets.** Never print or copy values from `.env` files.
+10. **Principles that bind this slice (spec section 2, restated).**
+    - **P1** No red verdict without a witness: `fail` requires a `Witness` at the type level; `refuted` arises only from a `fail`.
+    - **P2** Import fence (Task 12 pins it; see also Global Constraint 13): files under `packages/math-engine/src/verify/` import at runtime only `../parser/parser`, `../parser/ast`, `../problems/templates/seeded-rng` (`createSeededRandom`, for `probe.ts`; the one allowed import besides the parser and the AST, revision ruling 6: allowed because it is a dependency-free leaf that imports nothing, so it brings in no code from a forbidden source, not because nothing else uses it) and other `verify/` files (from `verify/fixtures/` the same targets one directory further up). `import type` is allowed from anywhere, because the compiler erases it. Never `solver/`, `symbolic/`, `cas/`, `parser/evaluator`, `equivalence/` or `trace/` at runtime. Test files are exempt. The kernels are written from the mathematical definitions; a diff that copies producer code into `verify/` is rejected (3.8).
+    - **P3** A skipped probe is never a failure: an overflow or a magnitude above `1e12` is dropped; fewer than 8 clean points is skipped `insufficient-samples`; the all-reals root claim is the one place a domain error fails.
+    - **P4** Honest Unverified: all-skipped obligations are `unverified`, shown as "Not checked" with the skip reason.
+    - **P5** Verdicts are categorical; a Checked summary states its deciding check's method; sampling checks always carry `samples`, `lo` and `hi` in params.
+    - **P6** Deterministic: the same inputs and options give a byte-identical receipt except `elapsedMs`; a budget skip may only lower a verdict.
+    - **P7** Refuted is never an answer: the Solver answer slot reads "No verified answer"; the engine output appears only struck through inside the receipt; no copy action yields it.
+    - **P9** Params and witness fields are plain strings or numbers: no LaTeX, no backslash, no braces.
+    - **P10** Additive engine APIs: no existing exported engine signature changes.
+    - **P12** Never colour alone: each seal shows an inline-SVG glyph and a word; glyphs are never text characters.
+    - **P15** Claims match copy: "All real solutions" only for `complete` claims (solve's own `complete: true`, Global Constraint 14), "Solutions found" for `some`.
+11. **Soundness contract (spec 2.1, restated for S1).** C1: a `fail` comes only from an exact-rational contradiction, disjoint `evalInterval` enclosures, or a structural contradiction; any sampled or float mismatch resolves to a skip, hence Unverified. C2: every Refuted witness reproduces by its route. C3: Proved only from exact rational or interval certificates; `roots.finite` certifies only `roots.wellFormed`. C4: the fixture rows are the acceptance; S1 owns rows 1-9, 40 and 41 of the 2.1 table.
+12. **Known pre-existing noise.** If a gate fails in a file this plan does not touch, record its first error line in the task report and continue; the agent finishing the tree owns it. Do not fix it here.
+13. **Independence (binding ruling; overrides any note that says "reuse `solver/polynomial.ts`").** The verify core never imports, at runtime, from `solver/`, `symbolic/`, `cas/` or any module the solver uses to produce answers. It has its own interpreter (`interp.ts`), rationals (`rational.ts`) and polynomials (`poly.ts`); that duplication is the design: two implementations that must agree. The parser (`parser/parser.ts`) and the AST node types (`parser/ast.ts`) are the only shared input. The one other runtime import the verify core may make outside `verify/` is `problems/templates/seeded-rng.ts` (`createSeededRandom`, used by `probe.ts`, Task 4; revision ruling 6). It is allowed because it is a dependency-free leaf: it imports nothing, so importing it brings no code from `solver/`, `symbolic/`, `cas/` or `equivalence/` into the verify core, and a seeded PRNG carries no answer-producing logic. It is not exclusive to the verify core: on 2026-11-17 its runtime importers are `symbolic/integrate-multi.ts`, `equivalence/equivalence.ts`, `problems/templates/template-engine.ts` and the `problems/templates/index.ts` barrel (plus test files, `solver/solve.test.ts` among them); no runtime file under `solver/` imports it (`grep -rn "seeded-rng" packages/math-engine/src --include=*.ts`). The fence forbids `solver/`, `symbolic/`, `cas/` and `equivalence/` (with `parser/evaluator` and `trace/`) as sources and allow-lists this one file by path, with that reason in its comment. `solver/polynomial.ts` (the solver's exact structural polynomial extraction from wave C) is the producer's code and is never imported or copied. Task 12's `import-fence.test.ts` pins this rule.
+14. **The claim is solve's own claim (binding ruling).** The panel, and every test that verifies a solver output, builds the claim from `solve()`'s result as solve states it: `solve()` returns `SolveResult = { kind: 'set'; roots; complete } | { kind: 'allReals' } | { kind: 'none' }` (`packages/math-engine/src/solver/solve.ts`, search `export type SolveResult`), and `kind` and `complete` are solve's claim, passed through `rootsClaimFromSolveResult` (Task 9) or directly (a `SolveResult` is assignable to `RootsClaim`). `verifyRoots` never trusts `complete`: completeness is established only by its own exact isolation and Sturm count. A set that solve reports with `complete: false` (for example a quartic solved by multi-start) is claimed as an incomplete set ("Solutions found"); the receipt may still prove each member. No plan line may rely on an `Infinity` sentinel, on `rootsClaimFromSolutions` or on `isPolynomialEquation`.
+
+## Review Focus
+
+Spec-implied inputs that no single task's tests would otherwise exercise; each line's pinning test is written in the task named (test names as the slices write them).
+
+1. **An equation with a second free variable** (`x + a = 0` solved for `x`): every check except `roots.finite` is skipped `unsupported`, the receipt is `unverified`, never refuted (Task 9, `roots.test.ts` "a second free variable skips everything but roots.finite (Review Focus 1)").
+2. **A NaN claim beside good roots** (`x^2 = 1` claimed `{1, NaN, -1}` complete): only `roots.finite` fails; the other checks treat the NaN claim as undecided and nothing throws (Task 10, "a NaN beside good roots fails only roots.finite and leaves the rest undecided (Review Focus 2)").
+3. **A parse error** (`verifyRoots('x^^2 = 1', 'x', ...)`): the only check is `roots.finite` skipped `unsupported`, `readAs` is the raw text, verdict `unverified`, no throw (Task 9, "a parse error returns one skipped check and never throws (Review Focus 3)").
+4. **A Sturm count at an endpoint that is itself a root** (bisection midpoints of (x-1)(x-2)(x-3) hit 2 exactly): `countRealRoots` counts the half-open interval `(lo, hi]` correctly (Task 8, "counts a root at the right end and not at the left end: (lo, hi]").
+5. **A zero polynomial claimed as a set** (`x - x = 0` with claim `{1}` complete): `roots.exactIsolation` and `roots.sturmCount` are skipped `unsupported` instead of looping or dividing by zero, and no `roots.signScan` is emitted (Task 10, "the zero polynomial skips the exact kernels (Review Focus 5)").
+
+## File structure (locked)
+
+Every path is repository-relative. `V/` abbreviates `packages/math-engine/src/verify/`. This table lists every file the tasks create or modify (each task's **Files:** block names the same set); a file outside it is out of scope.
+
+| File | Responsibility | Task |
+|---|---|---|
+| `V/types.ts` | S1 id lists, `Verdict`, `Witness`, `CheckOutcome`, `Receipt`, `VerifyOptions`, constants (3.4) | 1 |
+| `V/verdict.ts` | `combineVerdict` (3.5), `skippedFrom` helper | 1 |
+| `V/index.ts` | Public barrel (3.1); grows in Task 3 (`formatAst`) and Task 9 (`RootClaim`, `RootsClaim`, `claimKindLabel`, `rootsClaimFromSolveResult`, `verifyRoots`) | 1, 3, 9 |
+| `V/verdict.test.ts` | `combineVerdict` table (3.5); the P1 witness sweep is appended in Task 11 | 1, 11 |
+| `V/types.test.ts` | Type-level tests (witness kinds; `fail` requires a witness) | 1 |
+| `packages/math-engine/package.json` | The `./verify` exports entry only (source export, `./src/verify/index.ts`) | 1 |
+| `V/rational.ts` | Exact BigInt rationals (3.8) plus `exactRational`, `bitLength`, `gcdBig` | 2 |
+| `V/rational.test.ts` | Field axioms, conversions, `evalRational` | 2 |
+| `V/format.ts` | `formatNumber`, `formatRational`, `formatAst` (3.1); Task 12 Step 6 adds a forbidden import in one commit and reverts it in the next (net no change) | 3, 12 |
+| `V/format.test.ts` | Round trip and pinned output | 3 |
+| `V/probe.ts` | `probePoints`, `approxEqual`, `isClean`, `deriveSeed`, `startBudget`, `BudgetClock` (3.7) | 4 |
+| `V/probe.test.ts` | Point layout, tolerance, cleanliness (2.1 row 9) | 4 |
+| `V/interp.ts` | `evalReal`, `evalDual`, `compileReal`, `LOG_SEMANTICS`, `INTERP_CONSTANTS`, `containsFunction`, `Interval`, `InterpContext`, `Dual` (Task 5); `evalInterval`, `nonFiniteCause`, `nextUp`, `nextDown`, `piMultiplesIn`, `excludesZero` (Task 6) | 5, 6 |
+| `V/interp.test.ts` | Conventions, mathjs oracle, dual numbers, `containsFunction` (13 tests after Task 5); interval facts and containment (27 after Task 6) | 5, 6 |
+| `V/poly.ts` | Sparse polynomials, `univariate`, `polyNearlyEqual`, `findWitnessPoint`, `polyVariables` (Task 7); `sturmSequence`, `countRealRoots`, `complexHorner`, `polyGcd`, `rationalFunctionLimit`, the dense helpers and `STURM_*` limits (Task 8) | 7, 8 |
+| `V/poly.test.ts` | Kernel tests (3.8): 12 after Task 7, 22 after Task 8 | 7, 8 |
+| `V/roots.ts` | `rootsClaimFromSolveResult`, `claimKindLabel`, `readEquation`, `verifyRoots` steps 1-4 (Task 9); steps 5-7, `certifiedRoots` and `certifiedDecimal` (Task 10) | 9, 10 |
+| `V/roots.test.ts` | The 3.6.1 expected-results table and the S1 rows of the 2.1 table (16 tests after Task 9, 37 after Task 10) | 9, 10 |
+| `V/fixtures/audit-2026-11-16.ts` | `MUST_REFUTE`, S1 rows (6.1) | 11 |
+| `V/fixtures/receipts.ts` | `S1_FIXTURE_CALLS`: the 3.6.1 rows as call data shared by the cross-cutting tests | 11 |
+| `V/fixtures/must-refute.test.ts` | Every S1 `MUST_REFUTE` row is refuted by its deciding check | 11 |
+| `V/params.test.ts` | P9 | 11 |
+| `V/determinism.test.ts` | P6 | 12 |
+| `V/budget.test.ts` | P8 budget rule, and a budget skip never turns rule 1a's unverified into refuted (P6) | 12 |
+| `V/import-fence.test.ts` | P2 and Global Constraint 13 | 12 |
+| `V/roots.timing.test.ts` | Median timing (6.1) | 12 |
+| `V/roots.property.test.ts` | Properties (a)-(f) (6.1) | 13 |
+| `V/roots.corpus.test.ts` | Corpus guard (6.1) | 13 |
+| `apps/web/messages/{en,ru,es,uk,de,fr,ja,zh}.json` | The top-level `witness` namespace in all 8 locales in one task (the parity tests need all 8 at once) | 14 |
+| `apps/web/test/i18n/witness-keys.test.ts` | P5 and P14 coverage for `witness.*` | 14 |
+| `apps/web/lib/witness/messages.ts` | `receiptLineMessage`, `verdictLabel`, `witnessMessage`, `assumptionMessage`, `WitnessTranslator` | 15 |
+| `apps/web/lib/witness/messages.test.ts` | Mapping tests | 15 |
+| `apps/web/lib/witness/use-witness-translator.ts` | `useWitnessTranslator(): WitnessTranslator` (runtime keys over next-intl's typed messages) | 15 |
+| `apps/web/lib/witness/use-witness-translator.test.tsx` | Hook tests | 15 |
+| `apps/web/test/i18n/glyph-coverage.test.ts` | The 4.5 code point rule | 15 |
+| `apps/web/components/witness/glyphs.tsx` | `Diamond`, `Check`, `DottedRing`, `Cross`, `Tombstone` | 16 |
+| `apps/web/components/witness/verdict-seal.tsx` | Functional seal (S1) | 16 |
+| `apps/web/components/witness/receipt.tsx` | S1 receipt list, exported as `ReceiptView` | 16 |
+| `apps/web/components/witness/verdict-seal.test.tsx` | Seal tests | 16 |
+| `apps/web/components/witness/receipt.test.tsx` | Receipt tests | 16 |
+| `apps/web/test/design/raw-colour-ratchet.json` | Conditional: only if S2 Task 14 (the raw-colour ratchet) has landed first, two hand-added entries for the seal and the receipt (absent on 2026-11-17) | 16 |
+| `apps/web/components/calculator/solver-panel.tsx` | Equation branch, `RenderedSolution.receipt` and `claimKind`, answer slot, claim label, live region, `receiptRootsLatex` (4.3) | 17 |
+| `apps/web/components/calculator/solver-panel.test.tsx` | Refuted, proved and some-claim panel tests; arrange-only input changes to the existing tests that click the copy button (assertions unchanged) | 17 |
+| `apps/web/e2e/solver.spec.ts` | Proved seal e2e; the two certified-decimal regexes of the existing x^2 - 5x + 6 test | 18 |
+| `packages/math-engine/src/scratch-e2e-outcome.test.ts` | Scratch probe of the e2e outcome: created, run and deleted in Task 18 Step 1, never staged or committed | 18 |
+| The docs that list the math-engine subpaths or modules (today `packages/math-engine/README.md` Module Index, `README.md`, `docs/ARCHITECTURE.md`, `docs/wiki/Math-Engine.md`; located by the grep of Task 19 Step 1) | One `verify` row each; the root README's subpath count | 19 |
+
+Not in this plan by design: the worker protocol and `ComputeManager.verify` (S3/S4), `evaluation.ts`, `graph.ts`, `calculus.ts`, `quadrature.ts`, `identity.ts` (S3/S4), the drawn seal, witness chips, sparklines, `receipt-line.tsx`, `copy-as.tsx` (S4), tokens and fonts (S2), the corpus runner and `/trust` (S5), the route registry (S6), Margin (2.1).
+
+---
+
+## Task 1: Verify types, `combineVerdict`, the barrel and the `./verify` export
+
+**Files:**
+- Create: `packages/math-engine/src/verify/types.ts`, `verify/verdict.ts`, `verify/index.ts`, `verify/verdict.test.ts`, `verify/types.test.ts`
+- Modify: `packages/math-engine/package.json` (the `exports` map only)
+
+**Tier:** mechanical
+
+**Interfaces:**
+- Consumes: `TraceParams` (type only) from `packages/math-engine/src/trace/step-trace.ts:112` (`Readonly<Record<string, string | number>>`). The import is `import type`, which the compiler erases, so `verify/` never loads `trace/` (whose `step-trace.ts` imports `symbolic/simplify` at runtime); P2 and ruling 1 allow type-only imports.
+- Produces (used by every later task, by Plan 3 S3 and Plan 4 S4): everything in `types.ts` below, verbatim; `combineVerdict(checks, obligations): { verdict; obligations; checks }`; `skippedFrom(check, reason): CheckOutcome` (internal, not in the barrel); the barrel `@nextcalc/math-engine/verify` exporting the id lists, the types and `combineVerdict`.
+
+Spec 3.5 writes the return type of `combineVerdict` as `{ verdict; obligations }`. Rule 1a requires the re-emitted check list, so the return type gains a third field, `checks`: the input checks with the rule-1a re-emissions applied. Every receipt stores `checks` from this return value, never its own input list.
+
+- [ ] **Step 1: Failing tests.** Create `packages/math-engine/src/verify/types.test.ts`:
+
+```ts
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import {
+  ASSUMPTION_IDS,
+  CHECK_IDS,
+  type CheckOutcome,
+  DEFAULT_BUDGET_MS,
+  DEFAULT_SAMPLES,
+  MIN_CLEAN_SAMPLES,
+  OBLIGATION_IDS,
+  OPERATIONS,
+  SKIP_REASONS,
+  VERDICTS,
+  WITNESS_KINDS,
+  type Witness,
+} from './types';
+
+describe('verify/types (spec 3.4, S1 ids only)', () => {
+  it('lists exactly the S1 ids', () => {
+    expect(VERDICTS).toEqual(['proved', 'checked', 'unverified', 'refuted']);
+    expect(OPERATIONS).toEqual([
+      'solve', 'evaluate', 'graph', 'differentiate', 'integrate',
+      'integrateDefinite', 'limit', 'factor', 'identity',
+    ]);
+    expect(OBLIGATION_IDS).toEqual([
+      'roots.wellFormed', 'roots.members', 'roots.complete', 'roots.identity',
+    ]);
+    expect(CHECK_IDS).toEqual([
+      'roots.finite', 'roots.substitute', 'roots.exactIsolation', 'roots.signScan',
+      'roots.sturmCount', 'roots.allRealsProbe', 'roots.identicallyZero',
+    ]);
+    expect(SKIP_REASONS).toEqual([
+      'insufficient-samples', 'domain-mismatch', 'budget', 'unsupported',
+      'too-large', 'inconclusive', 'unstable',
+    ]);
+    expect(ASSUMPTION_IDS).toEqual([
+      'angle.radians', 'angle.degrees', 'log.natural', 'domain.real',
+      'domain.window', 'domain.common', 'precision.float64', 'constant.integration', 'claim.some',
+    ]);
+    expect(WITNESS_KINDS).toEqual(['point', 'bracket', 'value', 'bound']);
+  });
+
+  it('pins the numeric defaults', () => {
+    expect(MIN_CLEAN_SAMPLES).toBe(8);
+    expect(DEFAULT_SAMPLES).toBe(24);
+    expect(DEFAULT_BUDGET_MS).toBe(40);
+  });
+
+  it('keeps Witness kinds and WITNESS_KINDS in step, and makes a fail carry a witness (P1)', () => {
+    expectTypeOf<Witness['kind']>().toEqualTypeOf<(typeof WITNESS_KINDS)[number]>();
+    expectTypeOf<Extract<CheckOutcome, { status: 'fail' }>['witness']>().toEqualTypeOf<Witness>();
+    expectTypeOf<Extract<CheckOutcome, { status: 'pass' }>>().not.toHaveProperty('witness');
+  });
+});
+```
+
+Create `packages/math-engine/src/verify/verdict.test.ts`:
+
+```ts
+import { describe, expect, it } from 'vitest';
+import type { CheckId, CheckOutcome, ObligationId, SkipReason, Strength, Witness } from './types';
+import { combineVerdict } from './verdict';
+
+const WITNESS: Witness = { kind: 'value', expected: 'a finite number', actual: 'NaN' };
+
+function pass(checkId: CheckId, obligations: readonly ObligationId[], strength: Strength): CheckOutcome {
+  return { checkId, obligations, strength, params: {}, status: 'pass' };
+}
+function fail(checkId: CheckId, obligations: readonly ObligationId[], strength: Strength): CheckOutcome {
+  return { checkId, obligations, strength, params: { x: '1' }, samples: 12, status: 'fail', witness: WITNESS };
+}
+function skip(
+  checkId: CheckId,
+  obligations: readonly ObligationId[],
+  strength: Strength,
+  reason: SkipReason = 'inconclusive',
+): CheckOutcome {
+  return { checkId, obligations, strength, params: {}, status: 'skipped', reason };
+}
+
+const SET_COMPLETE: readonly ObligationId[] = ['roots.wellFormed', 'roots.members', 'roots.complete'];
+
+describe('combineVerdict (spec 3.5)', () => {
+  it('all exact passes give proved', () => {
+    const r = combineVerdict(
+      [
+        pass('roots.finite', ['roots.wellFormed'], 'exact'),
+        pass('roots.exactIsolation', ['roots.members'], 'exact'),
+        pass('roots.sturmCount', ['roots.complete'], 'exact'),
+      ],
+      SET_COMPLETE,
+    );
+    expect(r.verdict).toBe('proved');
+    expect(r.obligations.map((o) => o.verdict)).toEqual(['proved', 'proved', 'proved']);
+  });
+
+  it('an exact pass on one obligation and a numeric pass on another give checked', () => {
+    const r = combineVerdict(
+      [
+        pass('roots.finite', ['roots.wellFormed'], 'exact'),
+        pass('roots.substitute', ['roots.members'], 'numeric'),
+      ],
+      ['roots.wellFormed', 'roots.members'],
+    );
+    expect(r.verdict).toBe('checked');
+    expect(r.obligations).toEqual([
+      { id: 'roots.wellFormed', verdict: 'proved' },
+      { id: 'roots.members', verdict: 'checked' },
+    ]);
+  });
+
+  it('an obligation with only skipped checks is unverified, and so is the receipt', () => {
+    const r = combineVerdict(
+      [
+        pass('roots.finite', ['roots.wellFormed'], 'exact'),
+        skip('roots.substitute', ['roots.members'], 'numeric'),
+      ],
+      ['roots.wellFormed', 'roots.members'],
+    );
+    expect(r.verdict).toBe('unverified');
+    expect(r.obligations[1]).toEqual({ id: 'roots.members', verdict: 'unverified' });
+  });
+
+  it('any fail anywhere gives refuted, even beside exact passes on other obligations', () => {
+    const r = combineVerdict(
+      [
+        fail('roots.finite', ['roots.wellFormed'], 'exact'),
+        pass('roots.exactIsolation', ['roots.members'], 'exact'),
+        pass('roots.sturmCount', ['roots.complete'], 'exact'),
+      ],
+      SET_COMPLETE,
+    );
+    expect(r.verdict).toBe('refuted');
+    expect(r.obligations.map((o) => o.verdict)).toEqual(['refuted', 'proved', 'proved']);
+  });
+
+  it('rule 1a: an exact pass and a numeric fail on one obligation re-emit the fail as skipped unstable', () => {
+    const r = combineVerdict(
+      [
+        pass('roots.finite', ['roots.wellFormed'], 'exact'),
+        pass('roots.sturmCount', ['roots.complete'], 'exact'),
+        fail('roots.signScan', ['roots.complete'], 'numeric'),
+      ],
+      ['roots.wellFormed', 'roots.complete'],
+    );
+    expect(r.verdict).toBe('unverified');
+    expect(r.obligations[1]).toEqual({ id: 'roots.complete', verdict: 'unverified' });
+    expect(r.checks[2]).toEqual({
+      checkId: 'roots.signScan',
+      obligations: ['roots.complete'],
+      strength: 'numeric',
+      params: { x: '1' },
+      samples: 12,
+      status: 'skipped',
+      reason: 'unstable',
+    });
+    expect(r.checks.slice(0, 2)).toEqual([
+      pass('roots.finite', ['roots.wellFormed'], 'exact'),
+      pass('roots.sturmCount', ['roots.complete'], 'exact'),
+    ]);
+  });
+
+  it('an exact fail beside an exact pass on one obligation stays refuted', () => {
+    const r = combineVerdict(
+      [
+        pass('roots.exactIsolation', ['roots.members'], 'exact'),
+        fail('roots.sturmCount', ['roots.members'], 'exact'),
+      ],
+      ['roots.members'],
+    );
+    expect(r.verdict).toBe('refuted');
+  });
+
+  it('a numeric fail with no exact pass on its obligation refutes', () => {
+    const r = combineVerdict([fail('roots.substitute', ['roots.members'], 'numeric')], ['roots.members']);
+    expect(r.verdict).toBe('refuted');
+    expect(r.checks[0]?.status).toBe('fail');
+  });
+
+  it('empty checks give unverified', () => {
+    expect(combineVerdict([], ['roots.wellFormed']).verdict).toBe('unverified');
+    expect(combineVerdict([], []).verdict).toBe('unverified');
+  });
+
+  it('a check whose obligations list is empty never decides anything', () => {
+    const r = combineVerdict(
+      [pass('roots.finite', [], 'exact'), skip('roots.substitute', ['roots.members'], 'numeric')],
+      ['roots.members'],
+    );
+    expect(r.verdict).toBe('unverified');
+  });
+});
+```
+
+- [ ] **Step 2: Run, expect RED.** Every command in this plan runs from the repository root in Git Bash after `source .claude/run/2026-11-16/bin/env.sh` (it prunes PATH and puts the pinned pnpm first).
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/types.test.ts packages/math-engine/src/verify/verdict.test.ts`
+  Expected: FAIL (exit 1), `Test Files  2 failed (2)`, `Tests  no tests`; the suites error with `Error: Cannot find module './types' imported from .../src/verify/types.test.ts` and `Error: Cannot find module './verdict' imported from .../src/verify/verdict.test.ts` (Vitest 5.1.0 wording; `verdict.test.ts` imports `./types` as types only, which is erased, so its first runtime failure is `./verdict`).
+
+- [ ] **Step 3: Implement `types.ts`.** Create `packages/math-engine/src/verify/types.ts`:
+
+```ts
+/**
+ * Exported types and id lists of the verify layer (spec 3.4). Each list holds the ids of the slices
+ * that have shipped; a later slice appends its own ids, never earlier, so each slice's i18n coverage
+ * test covers exactly what that slice ships.
+ */
+import type { TraceParams } from '../trace/step-trace'; // type-only, allowed by the import fence (P2)
+
+export const VERDICTS = ['proved', 'checked', 'unverified', 'refuted'] as const;
+export type Verdict = (typeof VERDICTS)[number];
+export type Strength = 'exact' | 'numeric';
+export type AngleUnit = 'rad' | 'deg';
+
+export const OPERATIONS = [
+  'solve', 'evaluate', 'graph', 'differentiate', 'integrate',
+  'integrateDefinite', 'limit', 'factor', 'identity',
+] as const;
+export type Operation = (typeof OPERATIONS)[number];
+
+export const OBLIGATION_IDS = [
+  // S1
+  'roots.wellFormed', 'roots.members', 'roots.complete', 'roots.identity',
+] as const;
+export type ObligationId = (typeof OBLIGATION_IDS)[number];
+
+export const CHECK_IDS = [
+  // S1
+  'roots.finite', 'roots.substitute', 'roots.exactIsolation', 'roots.signScan',
+  'roots.sturmCount', 'roots.allRealsProbe', 'roots.identicallyZero',
+] as const;
+export type CheckId = (typeof CHECK_IDS)[number];
+
+export const SKIP_REASONS = [
+  'insufficient-samples', // fewer than MIN_CLEAN_SAMPLES clean probe points
+  'domain-mismatch', // an equality claim whose sides are defined on different probe points (3.7)
+  'budget', // budgetMs was exhausted before this check ran
+  'unsupported', // the method does not apply (e.g. non-polynomial input to an exact check)
+  'too-large', // degree or coefficient size beyond the exact kernel's limits (3.8)
+  'inconclusive', // the method ran and could neither pass nor fail
+  'unstable', // two refinements of one numeric method disagree with each other
+] as const;
+export type SkipReason = (typeof SKIP_REASONS)[number];
+
+export const ASSUMPTION_IDS = [
+  'angle.radians', 'angle.degrees', 'log.natural', 'domain.real',
+  'domain.window', 'domain.common', 'precision.float64', 'constant.integration', 'claim.some',
+] as const; // domain.common: compared only where both sides are defined (3.7)
+export type AssumptionId = (typeof ASSUMPTION_IDS)[number];
+
+export interface Assumption {
+  readonly id: AssumptionId;
+  readonly params: TraceParams; // e.g. domain.window: { lo: '-10', hi: '10' }
+}
+
+export const WITNESS_KINDS = ['point', 'bracket', 'value', 'bound'] as const;
+
+/** Evidence that a claim is false. Every field is a plain, pre-formatted value (P9). */
+export type Witness =
+  | {
+      /** The claim fails at this point: re-evaluate both sides there. */
+      readonly kind: 'point';
+      readonly at: Readonly<Record<string, number>>;
+      readonly expected: string;
+      readonly actual: string;
+    }
+  | {
+      /** A root lies strictly inside (lo, hi) and no claim does. */
+      readonly kind: 'bracket';
+      readonly variable: string;
+      readonly lo: number;
+      readonly hi: number;
+      readonly fLo: string;
+      readonly fHi: string;
+    }
+  | {
+      /** The claim is wrong as a value, independent of any point (a NaN root, a wrong count). */
+      readonly kind: 'value';
+      readonly expected: string;
+      readonly actual: string;
+    }
+  | {
+      /** Interval enclosures contradict the claim (3.6.3; produced from S4 on). */
+      readonly kind: 'bound';
+      readonly samples: number;
+      readonly min: string;
+      readonly max: string;
+      readonly claim: string;
+    };
+
+interface CheckBase {
+  readonly checkId: CheckId;
+  readonly obligations: readonly ObligationId[]; // what a pass discharges
+  readonly strength: Strength;
+  readonly params: TraceParams; // ICU arguments for witness.checks.<checkId>.line and .fail
+  readonly samples?: number; // clean probe count; numeric checks only
+  /** Sparkline series, at most 512 [x, y] pairs; numeric checks only. */
+  readonly evidence?: ReadonlyArray<readonly [number, number]>;
+}
+
+export type CheckOutcome =
+  | (CheckBase & { readonly status: 'pass' })
+  | (CheckBase & { readonly status: 'fail'; readonly witness: Witness })
+  | (CheckBase & { readonly status: 'skipped'; readonly reason: SkipReason });
+
+export interface ObligationOutcome {
+  readonly id: ObligationId;
+  readonly verdict: Verdict;
+}
+
+export interface Receipt {
+  readonly v: 1;
+  readonly operation: Operation;
+  /** What was checked, as plain values, e.g. { equation: 'x^3 - 3*x^2 + 2*x = 0', variable: 'x' }. */
+  readonly input: Readonly<Record<string, string | number>>;
+  /** The claim in plain text, e.g. 'x = 0, 1, 2 (all real solutions)'. */
+  readonly claim: string;
+  /** The parsed input as the verifier read it, plain text: the "Read as" line. */
+  readonly readAs: string;
+  readonly verdict: Verdict;
+  readonly obligations: readonly ObligationOutcome[];
+  readonly checks: readonly CheckOutcome[];
+  readonly assumptions: readonly Assumption[];
+  readonly seed: string;
+  readonly elapsedMs: number;
+  /** Operation 'solve' with F polynomial only: per distinct real claim, in claim order, what may be displayed (3.6.1). */
+  readonly certifiedRoots?: ReadonlyArray<{
+    readonly value: number;
+    /** The certified decimal to display; null when the receipt is not proved or roots.exactIsolation found no bracket for this claim. */
+    readonly decimal: string | null;
+    /** The claim's multiplicity when it equals the certified one; null (show none) otherwise, and whenever roots.exactIsolation did not pass for this claim. */
+    readonly multiplicity: number | null;
+  }>;
+}
+
+export interface VerifyOptions {
+  /** Base seed. Default `${operation}|${formatAst(inputAst)}|${claim}` (3.7). */
+  readonly seed?: string;
+  /** Probe count for numeric identity checks. Default DEFAULT_SAMPLES. */
+  readonly samples?: number;
+  /** Probe window for every free variable. Per-check defaults in 3.7. */
+  readonly domain?: readonly [number, number];
+  /** Override the scaled tolerance (`approxEqual`) of numeric comparisons. Per-check defaults in 3.7. */
+  readonly tolerance?: number;
+  /** Wall-clock budget for the whole call, in ms. Default DEFAULT_BUDGET_MS. */
+  readonly budgetMs?: number;
+  /** Must equal the angle unit the producer used. Default 'rad'. */
+  readonly angleUnit?: AngleUnit;
+  /** Clock injection for tests. Default performance.now. Never sent to the worker (4.1). */
+  readonly now?: () => number;
+}
+
+export const MIN_CLEAN_SAMPLES = 8;
+export const DEFAULT_SAMPLES = 24;
+export const DEFAULT_BUDGET_MS = 40;
+```
+
+- [ ] **Step 4: Implement `verdict.ts`.** Create `packages/math-engine/src/verify/verdict.ts`:
+
+```ts
+/**
+ * combineVerdict (spec 3.5): the only place verdicts are computed.
+ */
+import type { CheckOutcome, ObligationId, ObligationOutcome, SkipReason, Verdict } from './types';
+
+/** Re-emit `check` as skipped with `reason`, keeping id, obligations, strength, params, samples and evidence. */
+export function skippedFrom(check: CheckOutcome, reason: SkipReason): CheckOutcome {
+  return {
+    checkId: check.checkId,
+    obligations: check.obligations,
+    strength: check.strength,
+    params: check.params,
+    ...(check.samples === undefined ? {} : { samples: check.samples }),
+    ...(check.evidence === undefined ? {} : { evidence: check.evidence }),
+    status: 'skipped',
+    reason,
+  };
+}
+
+const RANK: Readonly<Record<Exclude<Verdict, 'refuted'>, number>> = {
+  proved: 2,
+  checked: 1,
+  unverified: 0,
+};
+
+export function combineVerdict(
+  checks: readonly CheckOutcome[],
+  obligations: readonly ObligationId[],
+): {
+  readonly verdict: Verdict;
+  readonly obligations: readonly ObligationOutcome[];
+  readonly checks: readonly CheckOutcome[];
+} {
+  const hasExactPass = (id: ObligationId): boolean =>
+    checks.some((c) => c.status === 'pass' && c.strength === 'exact' && c.obligations.includes(id));
+
+  // Rule 1a: a numeric fail on an obligation that also has an exact pass is re-emitted as skipped
+  // `unstable`, and that obligation becomes unverified.
+  const disputed = new Set<ObligationId>();
+  const settled = checks.map((c) => {
+    if (c.status !== 'fail' || c.strength !== 'numeric') return c;
+    const shadowed = c.obligations.filter(hasExactPass);
+    if (shadowed.length === 0) return c;
+    for (const id of shadowed) disputed.add(id);
+    return skippedFrom(c, 'unstable');
+  });
+
+  const outcomes = obligations.map((id): ObligationOutcome => {
+    const covering = settled.filter((c) => c.obligations.includes(id));
+    if (covering.some((c) => c.status === 'fail')) return { id, verdict: 'refuted' };
+    if (disputed.has(id)) return { id, verdict: 'unverified' };
+    if (covering.some((c) => c.status === 'pass' && c.strength === 'exact')) {
+      return { id, verdict: 'proved' };
+    }
+    if (covering.some((c) => c.status === 'pass')) return { id, verdict: 'checked' };
+    return { id, verdict: 'unverified' };
+  });
+
+  if (outcomes.some((o) => o.verdict === 'refuted')) {
+    return { verdict: 'refuted', obligations: outcomes, checks: settled };
+  }
+  let verdict: Exclude<Verdict, 'refuted'> = outcomes.length === 0 ? 'unverified' : 'proved';
+  for (const o of outcomes) {
+    if (o.verdict !== 'refuted' && RANK[o.verdict] < RANK[verdict]) verdict = o.verdict;
+  }
+  return { verdict, obligations: outcomes, checks: settled };
+}
+```
+
+- [ ] **Step 5: The barrel.** Create `packages/math-engine/src/verify/index.ts`:
+
+```ts
+/**
+ * @nextcalc/math-engine/verify: independent checks of engine results (spec section 3).
+ * Not re-exported from the package root (see the tree-shaking note in src/index.ts). Each name
+ * lands with the slice that adds it; nothing else is exported from here (spec 3.1).
+ */
+export type {
+  AngleUnit,
+  Assumption,
+  AssumptionId,
+  CheckId,
+  CheckOutcome,
+  ObligationId,
+  ObligationOutcome,
+  Operation,
+  Receipt,
+  SkipReason,
+  Strength,
+  Verdict,
+  VerifyOptions,
+  Witness,
+} from './types';
+export {
+  ASSUMPTION_IDS,
+  CHECK_IDS,
+  OBLIGATION_IDS,
+  OPERATIONS,
+  SKIP_REASONS,
+  VERDICTS,
+  WITNESS_KINDS,
+} from './types';
+export { combineVerdict } from './verdict';
+```
+
+- [ ] **Step 6: The export entry.** Re-read `packages/math-engine/package.json` (another wave may have changed it since this plan was written). Internal packages are consumed from source, so the entry points at `./src/verify/index.ts` like every other subpath; there is no build step. Add this entry to `exports` directly after the `"./trace"` entry (today the last one, so add a comma after the `"./trace"` object's closing brace), in the same multi-line shape as its neighbours (spec 3.1). Do not touch any other field and do not add `./verify` to `src/index.ts`.
+
+```json
+    "./verify": {
+      "types": "./src/verify/index.ts",
+      "default": "./src/verify/index.ts"
+    }
+```
+
+- [ ] **Step 7: Verify and commit.**
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/types.test.ts packages/math-engine/src/verify/verdict.test.ts`
+  Expected: PASS (exit 0), `Test Files  2 passed (2)`, `Tests  12 passed (12)` (types 3, verdict 9).
+  Run: `pnpm.exe exec tsc -b packages/math-engine`
+  Expected: exit 0, no output. This is the package's own `typecheck` script (`tsc -b` over `tsconfig.src.json` and `tsconfig.test.json`); the test project checks the `expectTypeOf` assertions. A type error exits 2 (TypeScript 7.1 dev). `tsc --noEmit` at the package root checks nothing: `tsconfig.json` is a solution file with `"files": []`.
+  Run: `pnpm.exe exec biome check --write packages/math-engine/src/verify packages/math-engine/package.json`, then `pnpm.exe exec biome check --error-on-warnings packages/math-engine/src/verify packages/math-engine/package.json`
+  Expected: the first reflows the id lists and the long test helpers into Biome's 100-column format (formatting only; the plan's code has no lint diagnostic); the second prints `Checked 6 files in <n>ms. No fixes applied.` and exits 0. Biome is a root devDependency, so it runs from the root, not through `--filter`.
+
+```bash
+git add packages/math-engine/src/verify/types.ts packages/math-engine/src/verify/verdict.ts packages/math-engine/src/verify/index.ts packages/math-engine/src/verify/types.test.ts packages/math-engine/src/verify/verdict.test.ts packages/math-engine/package.json
+git diff --cached packages/math-engine/package.json
+```
+
+Expected: one hunk, the `./verify` entry in `exports`. If it shows any other hunk (uncommitted edits from another agent), run `git restore --staged packages/math-engine/package.json`, commit the other five files with the block below, and report the overlap to the controller.
+
+```bash
+git commit -F - <<'MSG'
+feat(math-engine): add verify types, combineVerdict and the ./verify export
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+```
+
+---
+
+## Task 2: Exact rationals (`rational.ts`)
+
+**Files:**
+- Create: `packages/math-engine/src/verify/rational.ts`, `packages/math-engine/src/verify/rational.test.ts`
+
+**Tier:** mechanical
+
+**Interfaces:**
+- Consumes: `ExpressionNode` (type), `isConstantNode`, `isOperatorNode`, `isSymbolNode`, `isUnaryOperatorNode` from `../parser/ast` (runtime import allowed by P2); `parse` from `../parser/parser` (tests only). The parser flattens parentheses (`parser.ts:97-99`) and `NodeType` has no `ParenthesisNode` (`ast.ts:20-30`; `ast.test.ts` asserts it is an unknown node type), so no verify module unwraps parentheses. `ConstantNode.value` is `number | bigint | string` (`ast.ts:62`).
+- Produces (used by Tasks 3, 6, 7, 8, 9, 10 and Plan 3/4 `value.exactRational`, `limit.rational`): the 3.8 signatures verbatim, plus three additive helpers:
+
+```ts
+export interface Rational { readonly n: bigint; readonly d: bigint } // d > 0 and gcd(n, d) = 1
+export function rat(n: bigint, d?: bigint): Rational;               // throws RangeError on d = 0
+export function add(a: Rational, b: Rational): Rational;
+export function sub(a: Rational, b: Rational): Rational;
+export function mul(a: Rational, b: Rational): Rational;
+export function div(a: Rational, b: Rational): Rational | null;    // null on division by zero
+export function powInt(a: Rational, e: number): Rational | null;   // integer e, abs(e) <= 64
+export function cmp(a: Rational, b: Rational): -1 | 0 | 1;
+export function toNumber(a: Rational): number;                     // within 1 ulp
+export function rationalFromNumber(x: number): Rational | null;    // the exact value of String(x)
+export function evalRational(ast: ExpressionNode, vars: Readonly<Record<string, Rational>>): Rational | null;
+// additive (not in the barrel):
+export function exactRational(x: number): Rational | null;         // the exact binary value of the float x
+export function bitLength(x: bigint): number;                      // bits of abs(x); 0 for 0
+export function gcdBig(a: bigint, b: bigint): bigint;              // non-negative gcd
+```
+
+`rationalFromNumber` reads what the user typed (3.8): `0.1` becomes exactly 1/10, and a computed `0.1 + 0.2` becomes the exact decimal `0.30000000000000004`. `exactRational` is the float's binary value; Task 6 needs it to compare a float with multiples of pi without the shortest-decimal rounding.
+
+- [ ] **Step 1: Confirm the fast-check API.** Read the installed version with `node -p "require('./packages/math-engine/node_modules/fast-check/package.json').version"` (the pin is the `fast-check` line of the `catalog:` in `pnpm-workspace.yaml`; 4.10.2 when this plan was revised). Run `grep -nE "declare function (bigInt|double|integer)[(]" packages/math-engine/node_modules/fast-check/lib/fast-check.d.ts | head` and `grep -c "bigInt, boolean" packages/math-engine/node_modules/fast-check/lib/fast-check.d.ts`. Expected (4.10.2): overloads of `bigInt` (lines 1665-1693; declared `declare function bigInt` and exported through the `export { ... }` list), `double` (2027) and `integer` (2198) from the first command, and `1` from the second. If `bigInt` is missing in the installed version, build the numerator as `fc.integer({ min: -1e9, max: 1e9 }).map(BigInt)` and the denominator as `fc.integer({ min: 1, max: 1e9 }).map(BigInt)` (never 0: `rat(n, 0n)` throws), and say so in the report.
+
+- [ ] **Step 2: Failing tests.** Create `packages/math-engine/src/verify/rational.test.ts`:
+
+```ts
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import { parse } from '../parser/parser';
+import {
+  add,
+  bitLength,
+  cmp,
+  div,
+  evalRational,
+  exactRational,
+  mul,
+  powInt,
+  type Rational,
+  rat,
+  rationalFromNumber,
+  sub,
+  toNumber,
+} from './rational';
+
+const rational = fc
+  .tuple(fc.bigInt({ min: -(10n ** 12n), max: 10n ** 12n }), fc.bigInt({ min: 1n, max: 10n ** 12n }))
+  .map(([n, d]) => rat(n, d));
+const eq = (a: Rational, b: Rational): boolean => cmp(a, b) === 0;
+
+describe('rat', () => {
+  it('normalises sign and gcd', () => {
+    expect(rat(2n, -4n)).toEqual({ n: -1n, d: 2n });
+    expect(rat(0n, 5n)).toEqual({ n: 0n, d: 1n });
+    expect(rat(6n)).toEqual({ n: 6n, d: 1n });
+    expect(() => rat(1n, 0n)).toThrow(RangeError);
+  });
+});
+
+describe('field axioms (fast-check)', () => {
+  it('add and mul are commutative and associative, mul distributes over add', () => {
+    fc.assert(
+      fc.property(rational, rational, rational, (a, b, c) => {
+        expect(eq(add(a, b), add(b, a))).toBe(true);
+        expect(eq(mul(a, b), mul(b, a))).toBe(true);
+        expect(eq(add(add(a, b), c), add(a, add(b, c)))).toBe(true);
+        expect(eq(mul(mul(a, b), c), mul(a, mul(b, c)))).toBe(true);
+        expect(eq(mul(a, add(b, c)), add(mul(a, b), mul(a, c)))).toBe(true);
+      }),
+      { numRuns: 500 },
+    );
+  });
+
+  it('identities, inverses and the order', () => {
+    fc.assert(
+      fc.property(rational, rational, (a, b) => {
+        expect(eq(sub(a, a), rat(0n))).toBe(true);
+        expect(eq(mul(a, rat(1n)), a)).toBe(true);
+        const q = div(mul(a, b), b);
+        if (b.n === 0n) expect(q).toBeNull();
+        else expect(q !== null && eq(q, a)).toBe(true);
+        expect(cmp(a, b) + cmp(b, a)).toBe(0);
+        expect(cmp(add(a, rat(1n)), a)).toBe(1);
+      }),
+      { numRuns: 500 },
+    );
+  });
+});
+
+describe('powInt', () => {
+  it('handles negative, zero and out-of-range exponents', () => {
+    expect(powInt(rat(2n), -2)).toEqual({ n: 1n, d: 4n });
+    expect(powInt(rat(-3n, 2n), 3)).toEqual({ n: -27n, d: 8n });
+    expect(powInt(rat(0n), 0)).toEqual({ n: 1n, d: 1n });
+    expect(powInt(rat(0n), -1)).toBeNull();
+    expect(powInt(rat(2n), 65)).toBeNull();
+    expect(powInt(rat(2n), 1.5)).toBeNull();
+  });
+});
+
+describe('conversions', () => {
+  it('rationalFromNumber reads the shortest decimal', () => {
+    expect(rationalFromNumber(0.1)).toEqual({ n: 1n, d: 10n });
+    const sum = rationalFromNumber(0.1 + 0.2);
+    expect(sum !== null && eq(sum, rat(30000000000000004n, 10n ** 17n))).toBe(true);
+    expect(rationalFromNumber(1e-10)).toEqual({ n: 1n, d: 10n ** 10n });
+    expect(rationalFromNumber(-2.5e21)).toEqual({ n: -25n * 10n ** 20n, d: 1n });
+    expect(rationalFromNumber(-0)).toEqual({ n: 0n, d: 1n });
+    expect(rationalFromNumber(Number.NaN)).toBeNull();
+    expect(rationalFromNumber(Number.POSITIVE_INFINITY)).toBeNull();
+  });
+
+  it('exactRational reads the binary value', () => {
+    expect(exactRational(0.1)).toEqual({ n: 3602879701896397n, d: 2n ** 55n });
+    expect(exactRational(Number.MIN_VALUE)).toEqual({ n: 1n, d: 2n ** 1074n });
+    expect(exactRational(-3)).toEqual({ n: -3n, d: 1n });
+    expect(exactRational(Number.NaN)).toBeNull();
+  });
+
+  it('toNumber round-trips every float through exactRational', () => {
+    fc.assert(
+      fc.property(fc.double({ noNaN: true, noDefaultInfinity: true }), (x) => {
+        const r = exactRational(x);
+        expect(r).not.toBeNull();
+        if (r !== null) expect(Object.is(toNumber(r), x === 0 ? 0 : x)).toBe(true);
+      }),
+      { numRuns: 1000 },
+    );
+  });
+
+  it('toNumber is correct for huge and tiny quotients', () => {
+    expect(toNumber(rat(1n, 3n))).toBe(1 / 3);
+    expect(toNumber(rat(-(10n ** 400n), 3n * 10n ** 399n))).toBe(-10 / 3);
+    expect(toNumber(rat(1n, 10n ** 400n))).toBe(0);
+    expect(toNumber(rat(10n ** 400n))).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it('bitLength', () => {
+    expect(bitLength(0n)).toBe(0);
+    expect(bitLength(-8n)).toBe(4);
+    expect(bitLength(2n ** 4096n)).toBe(4097);
+  });
+});
+
+describe('evalRational', () => {
+  const ev = (s: string, vars: Readonly<Record<string, Rational>> = {}) => evalRational(parse(s), vars);
+
+  it('folds rational arithmetic exactly', () => {
+    expect(ev('(10^16 + 1) - 10^16')).toEqual({ n: 1n, d: 1n });
+    expect(ev('0.1 + 0.2')).toEqual({ n: 3n, d: 10n });
+    expect(ev('7/2')).toEqual({ n: 7n, d: 2n });
+    expect(ev('2^-3')).toEqual({ n: 1n, d: 8n });
+    expect(ev('10^-10')).toEqual({ n: 1n, d: 10n ** 10n });
+    expect(ev('-(3 - 5)')).toEqual({ n: 2n, d: 1n });
+    expect(ev('x^2 + 1', { x: rat(1n, 2n) })).toEqual({ n: 5n, d: 4n });
+  });
+
+  it('returns null outside rational arithmetic', () => {
+    expect(ev('1/0')).toBeNull();
+    expect(ev('pi')).toBeNull();
+    expect(ev('e')).toBeNull();
+    expect(ev('sin(1)')).toBeNull();
+    expect(ev('2^0.5')).toBeNull();
+    expect(ev('2^65')).toBeNull();
+    expect(ev('5 % 3')).toBeNull();
+    expect(ev('x')).toBeNull();
+    expect(ev('constructor')).toBeNull();
+  });
+});
+```
+
+- [ ] **Step 3: Run, expect RED.**
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/rational.test.ts`
+  Expected: FAIL (exit 1), `Test Files  1 failed (1)`, `Error: Cannot find module './rational' imported from .../src/verify/rational.test.ts`.
+
+- [ ] **Step 4: Implement.** Create `packages/math-engine/src/verify/rational.ts`:
+
+```ts
+/**
+ * Exact BigInt rationals (spec 3.8). Written from the definitions; no producer code.
+ */
+import type { ExpressionNode } from '../parser/ast';
+import { isConstantNode, isOperatorNode, isSymbolNode, isUnaryOperatorNode } from '../parser/ast';
+
+export interface Rational {
+  readonly n: bigint;
+  readonly d: bigint;
+}
+
+function absBig(a: bigint): bigint {
+  return a < 0n ? -a : a;
+}
+
+/** Non-negative gcd; gcdBig(0, 0) is 0. */
+export function gcdBig(a: bigint, b: bigint): bigint {
+  let x = absBig(a);
+  let y = absBig(b);
+  while (y !== 0n) {
+    const r = x % y;
+    x = y;
+    y = r;
+  }
+  return x;
+}
+
+/** Bits of abs(x); 0 for 0. */
+export function bitLength(x: bigint): number {
+  const v = absBig(x);
+  return v === 0n ? 0 : v.toString(2).length;
+}
+
+export function rat(n: bigint, d = 1n): Rational {
+  if (d === 0n) throw new RangeError('rat: zero denominator');
+  const sign = d < 0n ? -1n : 1n;
+  const g = gcdBig(n, d);
+  return { n: (sign * n) / g, d: (sign * d) / g };
+}
+
+export function add(a: Rational, b: Rational): Rational {
+  return rat(a.n * b.d + b.n * a.d, a.d * b.d);
+}
+
+export function sub(a: Rational, b: Rational): Rational {
+  return rat(a.n * b.d - b.n * a.d, a.d * b.d);
+}
+
+export function mul(a: Rational, b: Rational): Rational {
+  return rat(a.n * b.n, a.d * b.d);
+}
+
+export function div(a: Rational, b: Rational): Rational | null {
+  if (b.n === 0n) return null;
+  return rat(a.n * b.d, a.d * b.n);
+}
+
+export function powInt(a: Rational, e: number): Rational | null {
+  if (!Number.isInteger(e) || Math.abs(e) > 64) return null;
+  if (e < 0) {
+    if (a.n === 0n) return null;
+    const k = BigInt(-e);
+    return rat(a.d ** k, a.n ** k);
+  }
+  const k = BigInt(e);
+  return rat(a.n ** k, a.d ** k);
+}
+
+export function cmp(a: Rational, b: Rational): -1 | 0 | 1 {
+  const s = a.n * b.d - b.n * a.d;
+  return s < 0n ? -1 : s > 0n ? 1 : 0;
+}
+
+/** Multiply by 2^k without overflowing the intermediate power. */
+function scalePow2(x: number, k: number): number {
+  let v = x;
+  let e = k;
+  while (e > 1000) {
+    v *= 2 ** 1000;
+    e -= 1000;
+  }
+  while (e < -1000) {
+    v *= 2 ** -1000;
+    e += 1000;
+  }
+  return v * 2 ** e;
+}
+
+/** Within 1 ulp: the integer quotient carries at least 66 bits and is rounded to a float once. */
+export function toNumber(a: Rational): number {
+  if (a.n === 0n) return 0;
+  const num = absBig(a.n);
+  const shift = 66 - (bitLength(num) - bitLength(a.d));
+  const q = shift >= 0 ? (num << BigInt(shift)) / a.d : num / (a.d << BigInt(-shift));
+  const value = scalePow2(Number(q), -shift);
+  return a.n < 0n ? -value : value;
+}
+
+const DECIMAL = /^(-?)([0-9]+)(?:[.]([0-9]+))?(?:e([-+]?[0-9]+))?$/;
+
+/** The exact value of x's shortest round-trip decimal (String(x)): 0.1 is 1/10. null if not finite. */
+export function rationalFromNumber(x: number): Rational | null {
+  if (!Number.isFinite(x)) return null;
+  const m = DECIMAL.exec(String(x));
+  if (m === null) return null;
+  const sign = m[1] === '-' ? -1n : 1n;
+  const intPart = m[2] ?? '0';
+  const fracPart = m[3] ?? '';
+  const exponent = Number(m[4] ?? '0');
+  const digits = sign * BigInt(intPart + fracPart);
+  const scale = fracPart.length - exponent;
+  return scale >= 0 ? rat(digits, 10n ** BigInt(scale)) : rat(digits * 10n ** BigInt(-scale));
+}
+
+/** The exact binary value of the float x. null if not finite. */
+export function exactRational(x: number): Rational | null {
+  if (!Number.isFinite(x)) return null;
+  if (x === 0) return rat(0n);
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, x);
+  const bits = view.getBigUint64(0);
+  const sign = bits >> 63n === 1n ? -1n : 1n;
+  const biased = Number((bits >> 52n) & 0x7ffn);
+  const fraction = bits & 0xfffffffffffffn;
+  const mantissa = biased === 0 ? fraction : fraction | 0x10000000000000n;
+  const e = (biased === 0 ? 1 : biased) - 1075; // x = mantissa * 2^e
+  return e >= 0 ? rat(sign * (mantissa << BigInt(e))) : rat(sign * mantissa, 1n << BigInt(-e));
+}
+
+function ownRational(vars: Readonly<Record<string, Rational>>, name: string): Rational | null {
+  return Object.hasOwn(vars, name) ? (vars[name] ?? null) : null;
+}
+
+/** Rational arithmetic only: numbers, + - * /, unary minus and plus, integer powers with abs(e) <= 64. */
+export function evalRational(
+  ast: ExpressionNode,
+  vars: Readonly<Record<string, Rational>>,
+): Rational | null {
+  // The parser flattens parentheses, so there is no parenthesis node to unwrap.
+  if (isConstantNode(ast)) {
+    const v = ast.value;
+    if (typeof v === 'bigint') return rat(v);
+    if (typeof v === 'number') return rationalFromNumber(v);
+    return v.trim() === '' ? null : rationalFromNumber(Number(v));
+  }
+  if (isSymbolNode(ast)) return ownRational(vars, ast.name);
+  if (isUnaryOperatorNode(ast)) {
+    const inner = evalRational(ast.args[0], vars);
+    if (inner === null) return null;
+    return ast.op === '-' ? rat(-inner.n, inner.d) : inner;
+  }
+  if (isOperatorNode(ast)) {
+    const left = evalRational(ast.args[0], vars);
+    if (left === null) return null;
+    const right = evalRational(ast.args[1], vars);
+    if (right === null) return null;
+    switch (ast.op) {
+      case '+':
+        return add(left, right);
+      case '-':
+        return sub(left, right);
+      case '*':
+        return mul(left, right);
+      case '/':
+        return div(left, right);
+      case '^':
+        return right.d === 1n && absBig(right.n) <= 64n ? powInt(left, Number(right.n)) : null;
+      case '%':
+        return null;
+    }
+  }
+  return null;
+}
+```
+
+- [ ] **Step 5: Verify and commit.**
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/rational.test.ts`
+  Expected: PASS (exit 0), `Tests  11 passed (11)`.
+  Run: `pnpm.exe exec tsc -b packages/math-engine`
+  Expected: exit 0, no output.
+  Run: `pnpm.exe exec biome check --write packages/math-engine/src/verify`, then `pnpm.exe exec biome check --error-on-warnings packages/math-engine/src/verify`
+  Expected: the first wraps the long `fc.tuple(...)` and `ev` lines of `rational.test.ts` (formatting only); the second prints `Checked 7 files in <n>ms. No fixes applied.` and exits 0.
+
+```bash
+git add packages/math-engine/src/verify/rational.ts packages/math-engine/src/verify/rational.test.ts
+git commit -F - <<'MSG'
+feat(math-engine): add exact BigInt rationals for the verify kernels
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+```
+
+---
+
+## Task 3: Plain-text formatting (`format.ts`)
+
+**Files:**
+- Create: `packages/math-engine/src/verify/format.ts`, `packages/math-engine/src/verify/format.test.ts`
+- Modify: `packages/math-engine/src/verify/index.ts` (add `formatAst`)
+
+**Tier:** mechanical
+
+**Interfaces:**
+- Consumes: `Rational` (Task 2), `rat` (Task 2, tests only); `ExpressionNode` (type) and the guards `isConstantNode`, `isFunctionNode`, `isOperatorNode`, `isRelationalNode`, `isSymbolNode`, `isUnaryOperatorNode` from `../parser/ast` (no `NodeType`: the parser flattens parentheses, see Task 2); `parse(expression: string): ExpressionNode` (`parser.ts:75`) and `parseRelationSystem(expression: string): RelationalNode[]` (`parser.ts:387`) from `../parser/parser` (tests only).
+- Produces (used by Tasks 4, 9, 10, 11 and Plans 3/4):
+
+```ts
+export function formatNumber(x: number): string;      // String(x), with -0 printed as '0'
+export function formatRational(r: Rational): string;  // '7/2', '-3'
+export function formatAst(node: ExpressionNode): string; // plain text, minimal parentheses (3.1); in the barrel
+```
+
+Spec 3.1: `formatAst` prints minimal parentheses by precedence, `^` right-associative, `name(args)` for calls, `formatNumber` for constants. Precedences: `+ -` 1, `* / %` 2, unary `- +` 3, `^` 4, atoms 5. Spacing: `+`, `-` and `%` with one space on each side, `*`, `/` and `^` without spaces, `, ` between call arguments, ` = ` (or the relation operator) between the sides of a relation. Because seeds depend on this output (3.7), the table below pins it; a change to it is a change to every seed.
+
+- [ ] **Step 1: Failing tests.** Create `packages/math-engine/src/verify/format.test.ts`:
+
+```ts
+import { describe, expect, it } from 'vitest';
+import type { ExpressionNode } from '../parser/ast';
+import { parse, parseRelationSystem } from '../parser/parser';
+import { formatAst, formatNumber, formatRational } from './format';
+import { rat } from './rational';
+
+const read = (s: string): ExpressionNode => {
+  if (s.includes('=')) {
+    const [relation] = parseRelationSystem(s);
+    if (relation === undefined) throw new Error(`no relation in ${s}`);
+    return relation;
+  }
+  return parse(s);
+};
+
+/** Input, then the pinned formatAst output. Seeds depend on these strings (spec 3.7). */
+const PINNED: ReadonlyArray<readonly [string, string]> = [
+  ['x^3 - 3x^2 + 2x', 'x^3 - 3*x^2 + 2*x'],
+  ['x^3 - 3x^2 + 2x = 0', 'x^3 - 3*x^2 + 2*x = 0'],
+  ['x^3 - 4x^2 + 5x - 2 = 0', 'x^3 - 4*x^2 + 5*x - 2 = 0'],
+  ['x^4 + 21x^3 + 165x^2 + 575x + 750 = 0', 'x^4 + 21*x^3 + 165*x^2 + 575*x + 750 = 0'],
+  ['sqrt(x)^2 = x', 'sqrt(x)^2 = x'],
+  ['sin((x + 10^11) - 10^11) = sin(x)', 'sin(x + 10^11 - 10^11) = sin(x)'],
+  ['(x-2)(x-3) = 0', '(x - 2)*(x - 3) = 0'],
+  ['(x - 2.00052)^3 = 0', '(x - 2.00052)^3 = 0'],
+  ['x^2 + 1e-10 = 0', 'x^2 + 1e-10 = 0'],
+  ['1/(x - 0.005) = 0', '1/(x - 0.005) = 0'],
+  ['e^x = -1', 'e^x = -1'],
+  ['-(x + 1)', '-(x + 1)'],
+  ['(-x)^2', '(-x)^2'],
+  ['-x^2', '-x^2'],
+  ['x^-2', 'x^(-2)'],
+  ['a - (b - c)', 'a - (b - c)'],
+  ['a / (b * c)', 'a/(b*c)'],
+  ['2^3^2', '2^3^2'],
+  ['(2^3)^2', '(2^3)^2'],
+  ['log(x, 2)', 'ln(x)/ln(2)'],
+  ['tan(x) = 0', 'tan(x) = 0'],
+];
+
+describe('formatAst (spec 3.1)', () => {
+  it.each(PINNED)('pins the output for %s', (input, expected) => {
+    expect(formatAst(read(input))).toBe(expected);
+  });
+
+  it.each(PINNED)('round-trips %s structurally', (input) => {
+    const ast = read(input);
+    expect(read(formatAst(ast))).toEqual(ast);
+  });
+});
+
+describe('formatNumber and formatRational (P9)', () => {
+  it('prints plain shortest decimals', () => {
+    expect(formatNumber(-0)).toBe('0');
+    expect(formatNumber(1e-10)).toBe('1e-10');
+    expect(formatNumber(16331239353195370)).toBe('16331239353195370');
+    expect(formatNumber(0.1 + 0.2)).toBe('0.30000000000000004');
+    expect(formatNumber(Number.NaN)).toBe('NaN');
+    expect(formatNumber(Number.NEGATIVE_INFINITY)).toBe('-Infinity');
+  });
+
+  it('prints fractions with a slash', () => {
+    expect(formatRational(rat(-7n, 2n))).toBe('-7/2');
+    expect(formatRational(rat(3n))).toBe('3');
+  });
+});
+```
+
+- [ ] **Step 2: Run, expect RED.**
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/format.test.ts`
+  Expected: FAIL (exit 1), `Test Files  1 failed (1)`, `Error: Cannot find module './format' imported from .../src/verify/format.test.ts`.
+
+- [ ] **Step 3: Implement.** Create `packages/math-engine/src/verify/format.ts`:
+
+```ts
+/**
+ * Plain-text formatting for receipts (spec 3.1, P9). Own code: not formatTraceNumber, astToString or
+ * astToLatex, which live behind the import fence.
+ */
+import type { ExpressionNode } from '../parser/ast';
+import {
+  isConstantNode,
+  isFunctionNode,
+  isOperatorNode,
+  isRelationalNode,
+  isSymbolNode,
+  isUnaryOperatorNode,
+} from '../parser/ast';
+import type { Rational } from './rational';
+
+export function formatNumber(x: number): string {
+  return Object.is(x, -0) ? '0' : String(x);
+}
+
+export function formatRational(r: Rational): string {
+  return r.d === 1n ? r.n.toString() : `${r.n.toString()}/${r.d.toString()}`;
+}
+
+const BINARY_PRECEDENCE = { '+': 1, '-': 1, '*': 2, '/': 2, '%': 2, '^': 4 } as const;
+const UNARY_PRECEDENCE = 3;
+const ATOM_PRECEDENCE = 5;
+
+// The parser flattens parentheses (parser.ts), so every node printed here is a real operation and
+// the printer decides alone where parentheses go.
+function precedence(node: ExpressionNode): number {
+  if (isOperatorNode(node)) return BINARY_PRECEDENCE[node.op];
+  if (isUnaryOperatorNode(node)) return UNARY_PRECEDENCE;
+  if (isRelationalNode(node)) return 0;
+  if (isConstantNode(node) && typeof node.value === 'number' && node.value < 0) {
+    return UNARY_PRECEDENCE;
+  }
+  return ATOM_PRECEDENCE;
+}
+
+const wrap = (ast: ExpressionNode): string => `(${formatAst(ast)})`;
+
+export function formatAst(node: ExpressionNode): string {
+  if (isConstantNode(node)) {
+    return typeof node.value === 'number' ? formatNumber(node.value) : String(node.value);
+  }
+  if (isSymbolNode(node)) return node.name;
+  if (isUnaryOperatorNode(node)) {
+    const [arg] = node.args;
+    return `${node.op}${precedence(arg) <= UNARY_PRECEDENCE ? wrap(arg) : formatAst(arg)}`;
+  }
+  if (isOperatorNode(node)) {
+    const [left, right] = node.args;
+    const p = BINARY_PRECEDENCE[node.op];
+    const pl = precedence(left);
+    const pr = precedence(right);
+    const l = pl < p || (node.op === '^' && pl === p) ? wrap(left) : formatAst(left);
+    const r = pr < p || (node.op !== '^' && pr === p) ? wrap(right) : formatAst(right);
+    const symbol = node.op === '+' || node.op === '-' || node.op === '%' ? ` ${node.op} ` : node.op;
+    return `${l}${symbol}${r}`;
+  }
+  if (isFunctionNode(node)) return `${node.fn}(${node.args.map(formatAst).join(', ')})`;
+  if (isRelationalNode(node)) {
+    const [left, right] = node.args;
+    return `${formatAst(left)} ${node.op} ${formatAst(right)}`;
+  }
+  return '';
+}
+```
+
+Add to `packages/math-engine/src/verify/index.ts` as its first export statement, directly after the doc comment and before `export type { ... } from './types'` (Biome's `organizeImports` orders re-exports by source, `./format` < `./types` < `./verdict`; appended at the end, `biome check` reports `assist/source/organizeImports`):
+
+```ts
+export { formatAst } from './format';
+```
+
+If a pinned row fails because the parser reads the printed form differently (for example `'-x*y'`), the printer is wrong, not the table: add the parentheses the parser needs, keep every other row green, and report the rule you changed. Do not change a pinned string without a controller ruling.
+
+- [ ] **Step 4: Verify and commit.**
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/format.test.ts`
+  Expected: PASS (exit 0), `Tests  44 passed (44)` (21 pinned rows, 21 round trips, 2 number tests).
+  Run: `pnpm.exe exec tsc -b packages/math-engine`
+  Expected: exit 0, no output.
+  Run: `pnpm.exe exec biome check --error-on-warnings packages/math-engine/src/verify`
+  Expected: `Checked 9 files in <n>ms. No fixes applied.`, exit 0. If it reports only formatting or `organizeImports`, run it once with `--write` instead of `--error-on-warnings`, then re-run it.
+
+```bash
+git add packages/math-engine/src/verify/format.ts packages/math-engine/src/verify/format.test.ts packages/math-engine/src/verify/index.ts
+git commit -F - <<'MSG'
+feat(math-engine): add the verify plain-text formatter
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+```
+
+---
+
+## Task 4: Probes, tolerance, seeds and the budget clock (`probe.ts`)
+
+**Files:**
+- Create: `packages/math-engine/src/verify/probe.ts`, `packages/math-engine/src/verify/probe.test.ts`
+
+**Tier:** mechanical
+
+**Interfaces:**
+- Consumes: `createSeededRandom(seed: string): () => number` from `../problems/templates/seeded-rng` (`packages/math-engine/src/problems/templates/seeded-rng.ts`, search `export function createSeededRandom(`, :52 on 2026-11-17; the module's other export is `randomSeedString`, which `probe.ts` does not use). This is the one runtime import of the verify core outside `verify/` other than the parser (`../parser/parser`) and the AST (`../parser/ast`) (revision ruling 6, Global Constraint 13, spec P2's allowlist): `seeded-rng.ts` is allowed because it is a dependency-free leaf that imports nothing, so it brings in no code from a forbidden source (`symbolic/integrate-multi.ts` and `equivalence/equivalence.ts` import it too; sharing a seeded PRNG shares no answer-producing logic). Task 12's import fence names it in its allow-list); `ExpressionNode` (type) from `../parser/ast`; `formatAst` (Task 3); `CheckId`, `Operation` (Task 1); `parse` from `../parser/parser` (tests only).
+- Produces (used by Tasks 9, 10, 12 and Plans 3/4): the 3.7 signatures verbatim, plus the budget clock:
+
+```ts
+export interface ProbePlan {
+  readonly variables: readonly string[];
+  readonly count: number;                      // default DEFAULT_SAMPLES (24)
+  readonly window: readonly [number, number];
+}
+export function probePoints(plan: ProbePlan, seed: string, checkId: CheckId): ReadonlyArray<Readonly<Record<string, number>>>;
+export function approxEqual(a: number, b: number, tol: number, scale: number): boolean;
+export function isClean(v: number): boolean;   // finite and abs(v) <= 1e12
+export function deriveSeed(operation: Operation, inputAst: ExpressionNode, claim: string): string;
+// additive:
+export interface BudgetClock { exhausted(): boolean; elapsed(): number }
+export function startBudget(budgetMs: number, now: () => number): BudgetClock;
+```
+
+Rules (3.7, quoted): each check draws from `createSeededRandom(seed + '#' + checkId)`; "Variables are sorted by code point; for point i, then for each variable in that order, `u = rng()` is drawn once." "For n = `count`, the last t = min(6, max(1, floor(n/4))) points are tail points, uniform on (0.1, 3] (0.1 + u·2.9) ...; the others are window points, lo + u·(hi − lo)." Tolerance: "abs(a − b) ≤ tol·max(abs(a), abs(b), scale)", "Floored at Number.MIN_VALUE". Budget: "`start = now()` at entry. Before each check, if `now() − start >= budgetMs`, that check and every later one is emitted as skipped `budget`." `startBudget` calls `now()` once when created; `exhausted()` and `elapsed()` each call it once per call.
+
+- [ ] **Step 1: Failing tests.** Create `packages/math-engine/src/verify/probe.test.ts`:
+
+```ts
+import { describe, expect, it } from 'vitest';
+import { parse } from '../parser/parser';
+import { createSeededRandom } from '../problems/templates/seeded-rng';
+import { approxEqual, deriveSeed, isClean, probePoints, startBudget } from './probe';
+
+describe('isClean (P3)', () => {
+  it('accepts finite values up to 1e12 in magnitude', () => {
+    expect(isClean(1e12)).toBe(true);
+    expect(isClean(-5)).toBe(true);
+    expect(isClean(1e12 + 1)).toBe(false);
+    expect(isClean(Number.POSITIVE_INFINITY)).toBe(false);
+    expect(isClean(Number.NaN)).toBe(false);
+  });
+});
+
+describe('approxEqual (3.7)', () => {
+  it('has no absolute floor of 1 (2.1 row 9)', () => {
+    expect(approxEqual(Math.sin(1e-10), 0, 1e-9, 1e-10)).toBe(false);
+    expect(approxEqual(1e-300, 0, 1e-9, 0)).toBe(false);
+  });
+
+  it('tolerates cancellation at the term scale', () => {
+    expect(approxEqual(2.220446049250313e-16, 0, 1e-9, 2)).toBe(true);
+    expect(approxEqual(1, 1 + 1e-10, 1e-9, 0)).toBe(true);
+    expect(approxEqual(0, 0, 1e-9, 0)).toBe(true);
+  });
+
+  it('never matches NaN', () => {
+    expect(approxEqual(Number.NaN, 0, 1e-9, 1)).toBe(false);
+    expect(approxEqual(Number.NaN, Number.NaN, 1e-9, 1)).toBe(false);
+  });
+});
+
+describe('probePoints (3.7 layout)', () => {
+  const plan = { variables: ['y', 'x'], count: 24, window: [-5, 5] } as const;
+
+  it('draws u once per variable in code-point order, window points first', () => {
+    const rng = createSeededRandom('s#roots.allRealsProbe');
+    const points = probePoints(plan, 's', 'roots.allRealsProbe');
+    expect(points).toHaveLength(24);
+    const x0 = -5 + rng() * 10;
+    const y0 = -5 + rng() * 10;
+    expect(points[0]).toEqual({ x: x0, y: y0 });
+  });
+
+  it('puts the last min(6, max(1, floor(n/4))) points on [0.1, 3]', () => {
+    const points = probePoints(plan, 's', 'roots.allRealsProbe');
+    for (const p of points.slice(18)) {
+      for (const v of Object.values(p)) {
+        expect(v).toBeGreaterThanOrEqual(0.1);
+        expect(v).toBeLessThanOrEqual(3);
+      }
+    }
+    const tails = (count: number) =>
+      probePoints({ variables: ['x'], count, window: [100, 200] }, 's', 'roots.substitute').filter(
+        (p) => (p['x'] ?? 0) < 100,
+      ).length;
+    expect(tails(1)).toBe(1);
+    expect(tails(4)).toBe(1);
+    expect(tails(24)).toBe(6);
+    expect(tails(40)).toBe(6);
+  });
+
+  it('is deterministic per seed and independent per check id', () => {
+    const a = probePoints(plan, 's', 'roots.allRealsProbe');
+    expect(probePoints(plan, 's', 'roots.allRealsProbe')).toEqual(a);
+    expect(probePoints(plan, 's', 'roots.signScan')).not.toEqual(a);
+    expect(probePoints(plan, 't', 'roots.allRealsProbe')).not.toEqual(a);
+  });
+});
+
+describe('deriveSeed and the budget clock', () => {
+  it('joins operation, formatAst and claim with |', () => {
+    expect(deriveSeed('solve', parse('x^2 - 2'), 'x = 1')).toBe('solve|x^2 - 2|x = 1');
+  });
+
+  it('is exhausted once now() - start >= budgetMs', () => {
+    let t = 0;
+    const clock = startBudget(25, () => {
+      const v = t;
+      t += 10;
+      return v;
+    });
+    expect(clock.exhausted()).toBe(false); // reads 10
+    expect(clock.exhausted()).toBe(false); // reads 20
+    expect(clock.exhausted()).toBe(true); // reads 30
+    expect(startBudget(0, () => 0).exhausted()).toBe(true);
+  });
+});
+```
+
+- [ ] **Step 2: Run, expect RED.**
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/probe.test.ts`
+  Expected: FAIL (exit 1), `Test Files  1 failed (1)`, `Error: Cannot find module './probe' imported from .../src/verify/probe.test.ts`.
+
+- [ ] **Step 3: Implement.** Create `packages/math-engine/src/verify/probe.ts`:
+
+```ts
+/**
+ * Probing, tolerance and seeds (spec 3.7). The point layout re-implements the one checkEquivalence
+ * uses (equivalence.ts); it is not imported (P2). `seeded-rng` is the one runtime import outside
+ * verify/ besides the parser and the AST: a dependency-free leaf that imports nothing, so it brings
+ * in no code from a forbidden source (the import fence allows exactly it).
+ */
+import type { ExpressionNode } from '../parser/ast';
+import { createSeededRandom } from '../problems/templates/seeded-rng';
+import { formatAst } from './format';
+import type { CheckId, Operation } from './types';
+
+export interface ProbePlan {
+  readonly variables: readonly string[];
+  readonly count: number;
+  readonly window: readonly [number, number];
+}
+
+const byCodePoint = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+export function probePoints(
+  plan: ProbePlan,
+  seed: string,
+  checkId: CheckId,
+): ReadonlyArray<Readonly<Record<string, number>>> {
+  const rng = createSeededRandom(`${seed}#${checkId}`);
+  const variables = [...plan.variables].sort(byCodePoint);
+  const n = Math.max(0, Math.floor(plan.count));
+  const tail = Math.min(6, Math.max(1, Math.floor(n / 4)));
+  const [lo, hi] = plan.window;
+  const points: Array<Readonly<Record<string, number>>> = [];
+  for (let i = 0; i < n; i++) {
+    const isTail = i >= n - tail;
+    const point: Record<string, number> = {};
+    for (const v of variables) {
+      const u = rng();
+      point[v] = isTail ? 0.1 + u * 2.9 : lo + u * (hi - lo);
+    }
+    points.push(point);
+  }
+  return points;
+}
+
+export function approxEqual(a: number, b: number, tol: number, scale: number): boolean {
+  const s = Math.max(Math.abs(a), Math.abs(b), scale, Number.MIN_VALUE);
+  return Math.abs(a - b) <= tol * s;
+}
+
+export function isClean(v: number): boolean {
+  return Number.isFinite(v) && Math.abs(v) <= 1e12;
+}
+
+export function deriveSeed(operation: Operation, inputAst: ExpressionNode, claim: string): string {
+  return `${operation}|${formatAst(inputAst)}|${claim}`;
+}
+
+export interface BudgetClock {
+  exhausted(): boolean;
+  elapsed(): number;
+}
+
+export function startBudget(budgetMs: number, now: () => number): BudgetClock {
+  const start = now();
+  return {
+    exhausted: () => now() - start >= budgetMs,
+    elapsed: () => now() - start,
+  };
+}
+```
+
+- [ ] **Step 4: Verify and commit.**
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/probe.test.ts`
+  Expected: PASS (exit 0), `Tests  9 passed (9)`.
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify`
+  Expected: PASS (exit 0), `Test Files  5 passed (5)`, `Tests  76 passed (76)` (Tasks 1-4 together).
+  Run: `pnpm.exe exec tsc -b packages/math-engine`
+  Expected: exit 0, no output.
+  Run: `pnpm.exe exec biome check --error-on-warnings packages/math-engine/src/verify`
+  Expected: `Checked 11 files in <n>ms. No fixes applied.`, exit 0.
+
+```bash
+git add packages/math-engine/src/verify/probe.ts packages/math-engine/src/verify/probe.test.ts
+git commit -F - <<'MSG'
+feat(math-engine): add seeded probes, scaled tolerance and the budget clock
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+```
+
+---
+
+## Task 5: The independent interpreter, real and dual (`interp.ts`, part 1)
+
+**Files:**
+- Create: `packages/math-engine/src/verify/interp.ts`, `packages/math-engine/src/verify/interp.test.ts`
+
+**Tier:** integration (complete code below; the tests include a mathjs oracle property that may expose a convention gap)
+
+**Interfaces:**
+- Consumes: `ExpressionNode` and the guards `isConstantNode`, `isSymbolNode`, `isOperatorNode`, `isUnaryOperatorNode`, `isFunctionNode` from `../parser/ast` (`packages/math-engine/src/parser/ast.ts`; `NodeType` has no `ParenthesisNode`: the parser flattens parentheses, `parser/parser.ts:97-99`, so no unwrap step exists); `AngleUnit` from `./types` (Task 1). Tests also use the AST builders and `MathFunction`, `Operator` from `../parser/ast`, `parse` from `../parser/parser`, `evaluate` from `../parser/evaluator` (tests are outside the fence), `formatAst` from `./format` (Task 3), `fast-check` (devDependency) and `create`, `all` from `mathjs` (a dependency of the package, `mathjs: catalog:`; read the installed version from `packages/math-engine/node_modules/mathjs/package.json`, 15.2.0 at revision time; used only as a test oracle, spec 3.8).
+- Produces (used by Tasks 6, 9, 10 and Plans 3/4):
+
+```ts
+export interface Interval { readonly lo: number; readonly hi: number }
+export interface InterpContext {
+  readonly vars: Readonly<Record<string, number | Interval>>;
+  readonly angleUnit: AngleUnit;
+}
+export function evalReal(ast: ExpressionNode, ctx: InterpContext): number;          // NaN on any domain error, unknown symbol or function; never throws
+export interface Dual { readonly v: number; readonly d: number }
+export function evalDual(ast: ExpressionNode, ctx: InterpContext, wrt: string): Dual;
+export function compileReal(
+  ast: ExpressionNode, variable: string, ctx: Omit<InterpContext, 'vars'>,
+  extra?: Readonly<Record<string, number>>,
+): (x: number) => number;
+export const LOG_SEMANTICS = 'natural' as const;
+export const INTERP_CONSTANTS: ReadonlyMap<string, number>; // pi, π, e, tau, τ, phi, φ (additive)
+export function containsFunction(ast: ExpressionNode, names: ReadonlySet<string>): boolean; // additive helper
+```
+
+Semantics (3.8, quoted): constants `pi`, `π`, `e`, `tau`, `τ`, `phi`, `φ`; binary `+ − * / ^ %`; unary `−` and `+`; every name in `MathFunction` except `Si`, `Ci` and `li` (NaN), which now includes the two-argument `nCr` and `nPr` (added by the fix wave, `parser/parser.ts` `FUNCTION_ARITY`). With `angleUnit: 'deg'` the arguments of `sin`, `cos`, `tan`, `sec`, `csc`, `cot` are multiplied by π/180 and the results of `asin`, `acos`, `atan`, `asec`, `acsc`, `acot` by 180/π; `sinh`, `cosh`, `tanh` are unaffected. `x^y` with x < 0 and non-integer y is NaN. Pinned conventions: `acot(x)` is π/2 − atan(x); `round` is `Math.round`; `%` is floored modulo (me-core-12 has landed: `parser/evaluator.ts:155-161`); `log(x, b)` is ln x / ln b (the parser already rewrites a typed `log(x, b)` to `ln(x)/ln(b)`, `parser/parser.ts` `convertFunctionNode`, so only a hand-built AST reaches the two-argument case); `factorial` only for integers 0..170, from the exact BigInt product rounded once; `nCr(n, r)` and `nPr(n, r)` only for integers 0 ≤ r ≤ n (the engine's domain, `parser/evaluator.ts` `combinatoric`), exact in BigInt and rounded once, Infinity past the double range; `cot` is 1/tan (the engine and mathjs both compute it so; cos/sin differs in the last ulp, which the oracle amplifies through ill-conditioned compositions); `erf` from the series of Abramowitz and Stegun 7.1.6, within 2e-15 relative on (0, 6) (measured maximum 1.22e-15 at x = 4.03 against an 80-digit reference), which meets spec 3.8's requirement as the controller's ruling restates it ("2e-15 relative", spec-delta entry 24; the spec's earlier 1e-15 was short of what the series reaches); the test bound is 2e-15, and Task 6 widens erf enclosures by 1e-14, which still encloses the true value. A variable binding shadows a constant of the same name, as in the engine. A symbol is looked up with `Object.hasOwn`, so `constructor` is an unknown symbol.
+
+`evalDual` for u^v (3.8): if v's derivative part is 0 and v.v is an integer, d = v·u^(v−1)·u′ for any sign of u (d = 0 when v.v = 0); if v's derivative part is 0 and v.v is not an integer, the same formula for u > 0 and NaN otherwise; if v depends on `wrt`, d = u^v·(v′·ln u + v·u′/u) for u > 0 and NaN otherwise.
+
+- [ ] **Step 1: Failing tests.** Create `packages/math-engine/src/verify/interp.test.ts`:
+
+```ts
+import fc from 'fast-check';
+import { all, create } from 'mathjs';
+import { describe, expect, it } from 'vitest';
+import {
+  createConstantNode,
+  createFunctionNode,
+  createOperatorNode,
+  createSymbolNode,
+  createUnaryOperatorNode,
+  type ExpressionNode,
+  type MathFunction,
+  type Operator,
+} from '../parser/ast';
+import { evaluate as engineEvaluate } from '../parser/evaluator';
+import { parse } from '../parser/parser';
+import { formatAst } from './format';
+import { compileReal, containsFunction, evalDual, evalReal, type InterpContext } from './interp';
+
+// mathjs 15.2.0 types its factory map as `Record<string, FactoryFunctionMap>` members, so under
+// noUncheckedIndexedAccess `all` reads as possibly undefined; the guard narrows it without a `!`.
+if (all === undefined) throw new Error('mathjs exports no `all` factory map');
+/** predictable: true makes mathjs return NaN instead of a Complex (sqrt(-1), acos(2)), so abs() of a complex intermediate is NaN, as in evalReal. */
+const mathjs = create(all, { predictable: true });
+
+const rad = (vars: InterpContext['vars'] = {}): InterpContext => ({ vars, angleUnit: 'rad' });
+const deg = (vars: InterpContext['vars'] = {}): InterpContext => ({ vars, angleUnit: 'deg' });
+const at = (s: string, x?: number, ctx: (v: InterpContext['vars']) => InterpContext = rad) =>
+  evalReal(parse(s), ctx(x === undefined ? {} : { x }));
+const relClose = (a: number, b: number, tol: number) =>
+  Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
+
+/** Random ASTs of depth <= maxDepth over x (spec 3.8 property tests). */
+function astArbitrary(
+  functions: readonly MathFunction[],
+  ops: readonly Operator[],
+  maxDepth: number,
+) {
+  const leaf = fc.oneof(
+    fc.constant(createSymbolNode('x')),
+    fc.integer({ min: 1, max: 5 }).map((n) => createConstantNode(n)),
+    fc.integer({ min: 1, max: 49 }).map((n) => createConstantNode(n / 10)),
+  );
+  const tree = fc.letrec<{ node: ExpressionNode }>((tie) => ({
+    node: fc.oneof(
+      { depthSize: 'small', maxDepth },
+      leaf,
+      fc
+        .tuple(fc.constantFrom(...ops), tie('node'), tie('node'), fc.integer({ min: 1, max: 3 }))
+        .map(([op, l, r, e]) =>
+          createOperatorNode(op, op, [l, op === '^' ? createConstantNode(e) : r]),
+        ),
+      tie('node').map((a) => createUnaryOperatorNode('-', 'unaryMinus', [a])),
+      fc
+        .tuple(fc.constantFrom(...functions), tie('node'))
+        .map(([fn, a]) => createFunctionNode(fn, [a])),
+    ),
+  }));
+  return tree.node;
+}
+
+describe('evalReal conventions (3.8)', () => {
+  it('pins the engine conventions', () => {
+    expect(at('acot(-1)')).toBeCloseTo((3 * Math.PI) / 4, 15);
+    expect(at('round(-2.5)')).toBe(-2);
+    expect(at('(-7) % 3')).toBe(2);
+    expect(at('7 % (-3)')).toBe(-2);
+    expect(at('5 % 0')).toBeNaN();
+    expect(
+      evalReal(createFunctionNode('log', [createConstantNode(8), createConstantNode(2)]), rad()),
+    ).toBeCloseTo(3, 15);
+    expect(at('log(8, 2)')).toBeCloseTo(3, 15);
+    expect(at('factorial(5)')).toBe(120);
+    expect(at('factorial(171)')).toBeNaN();
+    expect(at('factorial(2.5)')).toBeNaN();
+    expect(at('factorial(-1)')).toBeNaN();
+    expect(evalReal(createFunctionNode('Si', [createConstantNode(1)]), rad())).toBeNaN();
+    expect(evalReal(createFunctionNode('Ci', [createConstantNode(1)]), rad())).toBeNaN();
+    expect(evalReal(createFunctionNode('li', [createConstantNode(2)]), rad())).toBeNaN();
+  });
+
+  it('computes nCr and nPr exactly on 0 <= r <= n', () => {
+    expect(at('nCr(5, 2)')).toBe(10);
+    expect(at('nPr(5, 2)')).toBe(20);
+    expect(at('nCr(52, 5)')).toBe(2598960);
+    expect(at('nCr(5, 0)')).toBe(1);
+    expect(at('nCr(2, 3)')).toBeNaN();
+    expect(at('nCr(2.5, 1)')).toBeNaN();
+    expect(at('nPr(2000, 1000)')).toBe(Number.POSITIVE_INFINITY);
+    expect(evalDual(parse('nCr(5, 2) * x'), rad({ x: 1 }), 'x')).toEqual({ v: 10, d: 10 });
+    expect(evalDual(parse('nCr(x, 2)'), rad({ x: 5 }), 'x').d).toBeNaN();
+  });
+
+  it('computes erf to 2e-15 relative at 0.5, -1 and 2', () => {
+    expect(relClose(at('erf(0.5)'), 0.5204998778130465, 2e-15)).toBe(true);
+    expect(relClose(at('erf(-1)'), -0.8427007929497149, 2e-15)).toBe(true);
+    expect(relClose(at('erf(2)'), 0.9953222650189527, 2e-15)).toBe(true);
+    expect(at('erf(10)')).toBe(1);
+  });
+
+  it('converts angles in DEG and leaves hyperbolics alone', () => {
+    expect(Math.abs(at('sin(30)', undefined, deg) - 0.5)).toBeLessThan(1e-15);
+    expect(at('asin(1)', undefined, deg)).toBeCloseTo(90, 12);
+    expect(at('sinh(1)', undefined, deg)).toBe(Math.sinh(1));
+  });
+
+  it('keeps the real domain and the variable rules', () => {
+    expect(at('x^0.5', -4)).toBeNaN();
+    expect(at('(-8)^(1/3)')).toBeNaN();
+    expect(at('(-2)^3')).toBe(-8);
+    expect(at('sqrt(x)', -1)).toBeNaN();
+    expect(at('y + 1')).toBeNaN();
+    expect(at('constructor')).toBeNaN();
+    expect(evalReal(parse('e'), rad({ e: 2 }))).toBe(2);
+    expect(evalReal(parse('x'), rad({ x: { lo: 0, hi: 1 } }))).toBeNaN();
+  });
+
+  it('agrees with the engine on log (a semantics change must break the build)', () => {
+    for (const s of ['log(e)', 'log(100)', 'log(8, 2)']) {
+      const r = engineEvaluate(parse(s), { variables: {} });
+      expect(r.success).toBe(true);
+      if (r.success) expect(evalReal(parse(s), rad())).toBe(Number(r.value));
+    }
+  });
+
+  it('cross-checks mathjs 15.2.0 over 2000 random ASTs of depth <= 4', () => {
+    const functions: readonly MathFunction[] = [
+      'sin',
+      'cos',
+      'tan',
+      'sec',
+      'csc',
+      'cot',
+      'asin',
+      'acos',
+      'atan',
+      'asec',
+      'acsc',
+      'sinh',
+      'cosh',
+      'tanh',
+      'sqrt',
+      'cbrt',
+      'exp',
+      'log',
+      'log10',
+      'log2',
+      'abs',
+    ];
+    fc.assert(
+      fc.property(
+        astArbitrary(functions, ['+', '-', '*', '/', '^'], 4),
+        fc.double({ min: -5, max: 5, noNaN: true }),
+        (ast, x) => {
+          const mine = evalReal(ast, rad({ x }));
+          const theirs: unknown = mathjs.evaluate(formatAst(ast), { x });
+          if (typeof theirs !== 'number' || Number.isNaN(theirs)) {
+            expect(Number.isFinite(mine)).toBe(false);
+          } else if (!Number.isFinite(theirs)) {
+            expect(mine).toBe(theirs);
+          } else {
+            expect(relClose(mine, theirs, 1e-9)).toBe(true);
+          }
+        },
+      ),
+      { numRuns: 2000 },
+    );
+  }, 60_000);
+});
+
+describe('evalDual (3.8)', () => {
+  it('pins the two kernel values', () => {
+    expect(evalDual(parse('sin(x)^2'), rad({ x: -1 }), 'x').d).toBe(
+      2 * Math.sin(-1) * Math.cos(-1),
+    );
+    expect(evalDual(parse('x^3'), rad({ x: -2 }), 'x').d).toBe(12);
+  });
+
+  it('applies the power rules', () => {
+    expect(evalDual(parse('x^0'), rad({ x: 0 }), 'x')).toEqual({ v: 1, d: 0 });
+    expect(evalDual(parse('x^2'), rad({ x: 0 }), 'x').d).toBe(0);
+    expect(evalDual(parse('x^0.5'), rad({ x: -1 }), 'x').d).toBeNaN();
+    expect(evalDual(parse('2^x'), rad({ x: 3 }), 'x').d).toBeCloseTo(8 * Math.log(2), 14);
+    expect(evalDual(parse('x^x'), rad({ x: -1 }), 'x').d).toBeNaN();
+  });
+
+  it('matches the centred difference on every differentiable row', () => {
+    const h = 1e-6;
+    const check = (ast: ExpressionNode, x: number) => {
+      const f = compileReal(ast, 'x', { angleUnit: 'rad' });
+      const central = (f(x + h) - f(x - h)) / (2 * h);
+      expect(relClose(evalDual(ast, rad({ x }), 'x').d, central, 1e-6)).toBe(true);
+    };
+    const rows = ['sec', 'csc', 'cot', 'asin', 'acos', 'acot', 'cosh', 'sqrt', 'cbrt', 'ln'];
+    for (const fn of [...rows, 'log10', 'log2', 'erf']) check(parse(`${fn}(x)`), 0.6);
+    for (const fn of ['asec', 'acsc']) check(parse(`${fn}(x)`), 1.7);
+    check(parse('abs(x)'), -0.6);
+    check(parse('x % 0.25'), 0.6);
+    check(createFunctionNode('log', [createSymbolNode('x'), createConstantNode(3)]), 0.6);
+  });
+
+  it('matches centred differences at h = 1e-6 within 1e-5 relative', () => {
+    const smooth: readonly MathFunction[] = ['sin', 'cos', 'exp', 'atan', 'sinh', 'tanh'];
+    fc.assert(
+      fc.property(
+        astArbitrary(smooth, ['+', '-', '*', '^'], 3),
+        fc.double({ min: -2, max: 2, noNaN: true }),
+        (ast, x) => {
+          const f = compileReal(ast, 'x', { angleUnit: 'rad' });
+          const fx = f(x);
+          if (!Number.isFinite(fx) || Math.abs(fx) > 1e6) return;
+          const h = 1e-6;
+          const central = (f(x + h) - f(x - h)) / (2 * h);
+          const { d } = evalDual(ast, rad({ x }), 'x');
+          expect(relClose(d, central, 1e-5)).toBe(true);
+        },
+      ),
+      { numRuns: 500 },
+    );
+  });
+});
+
+describe('compileReal', () => {
+  it('binds the variable and the extra values', () => {
+    const f = compileReal(parse('x^2 + a'), 'x', { angleUnit: 'rad' }, { a: 1 });
+    expect(f(3)).toBe(10);
+    expect(f(-1)).toBe(2);
+  });
+});
+
+describe('containsFunction', () => {
+  it('finds a call at any depth', () => {
+    const names: ReadonlySet<string> = new Set(['floor', 'round']);
+    expect(containsFunction(parse('x + 2*floor(x/2)'), names)).toBe(true);
+    expect(containsFunction(parse('sin(x)^2 + 1'), names)).toBe(false);
+  });
+});
+```
+
+Task 6 appends its interval tests to this same file and reuses `astArbitrary`. mathjs runs with `predictable: true`: under the default config `abs(sqrt(-1))` is the real number 1 while `evalReal` gives NaN, which fails the property (4 of 6 runs failed in the pre-flight). The `all === undefined` guard exists only for the type checker: mathjs 15.2.0 declares its factory maps as members of a `Record<string, FactoryFunctionMap>` destructuring, so with `noUncheckedIndexedAccess` `all` is possibly undefined, and the house rules forbid a `!`. The `^` exponent is forced to a small integer 1 to 3 so powers stay moderate; the oracle excludes `acot`, `round`, `%`, `factorial` and `erf` (spec 3.8) and also `ln` (mathjs has no `ln`), `ceil` and `floor` (mathjs rounds within its configured epsilon, a convention, not an error). If the oracle property fails, read the shrunk counterexample: a convention difference not listed here is a bug in `interp.ts` or a new exclusion to report to the controller, never a reason to loosen 1e-9.
+
+- [ ] **Step 2: Run, expect RED.** From the repository root, in Git Bash after `source .claude/run/2026-11-16/bin/env.sh`:
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/interp.test.ts`
+  Expected: FAIL (exit 1); the file fails to load with `Error: Cannot find module './interp' imported from .../packages/math-engine/src/verify/interp.test.ts`, and the summary reads `Test Files  1 failed (1)` and `Tests  no tests`.
+
+- [ ] **Step 3: Implement.** Create `packages/math-engine/src/verify/interp.ts`. Written from the definitions; do not copy `parser/evaluator.ts`.
+
+```ts
+/**
+ * Independent float64 interpreter over ExpressionNode (spec 3.8): real values, forward-mode dual
+ * numbers and (Task 6) outward-rounded intervals. Written from the mathematical definitions, not
+ * ported from parser/evaluator.ts, symbolic/* or cas/* (import fence, P2).
+ */
+import type { ExpressionNode } from '../parser/ast';
+import {
+  isConstantNode,
+  isFunctionNode,
+  isOperatorNode,
+  isSymbolNode,
+  isUnaryOperatorNode,
+} from '../parser/ast';
+import type { AngleUnit } from './types';
+
+export interface Interval {
+  readonly lo: number;
+  readonly hi: number;
+}
+
+export interface InterpContext {
+  /** A number is a point. An Interval is read only by evalInterval; evalReal and evalDual give NaN for it. */
+  readonly vars: Readonly<Record<string, number | Interval>>;
+  readonly angleUnit: AngleUnit;
+}
+
+export interface Dual {
+  readonly v: number;
+  readonly d: number;
+}
+
+/** `log(x)` means ln, mirroring the engine today. */
+export const LOG_SEMANTICS = 'natural' as const;
+
+const PHI = (1 + Math.sqrt(5)) / 2;
+
+export const INTERP_CONSTANTS: ReadonlyMap<string, number> = new Map([
+  ['pi', Math.PI],
+  ['π', Math.PI],
+  ['e', Math.E],
+  ['tau', 2 * Math.PI],
+  ['τ', 2 * Math.PI],
+  ['phi', PHI],
+  ['φ', PHI],
+]);
+
+const ANGLE_IN: ReadonlySet<string> = new Set(['sin', 'cos', 'tan', 'sec', 'csc', 'cot']);
+const ANGLE_OUT: ReadonlySet<string> = new Set(['asin', 'acos', 'atan', 'asec', 'acsc', 'acot']);
+
+function lookup(ctx: InterpContext, name: string): number | Interval | undefined {
+  return Object.hasOwn(ctx.vars, name) ? ctx.vars[name] : undefined;
+}
+
+/** True when the AST calls any function in `names`. */
+export function containsFunction(ast: ExpressionNode, names: ReadonlySet<string>): boolean {
+  if (isFunctionNode(ast) && names.has(ast.fn)) return true;
+  return (ast.args ?? []).some((child) => containsFunction(child, names));
+}
+
+/** Floored modulo: the sign follows the divisor. NaN for a zero divisor. */
+function flooredMod(a: number, b: number): number {
+  if (b === 0) return Number.NaN;
+  const r = a % b;
+  return r !== 0 && r < 0 !== b < 0 ? r + b : r;
+}
+
+/** 2^1024: `Number()` of any bigint at or above it is Infinity. */
+const BEYOND_DOUBLE = 2n ** 1024n;
+
+/**
+ * n! for integers 0..170, from the exact BigInt product; `Number()` of a bigint rounds to nearest,
+ * so the result is within half an ulp of the true value (Task 6 widens it by two ulp).
+ */
+function factorial(n: number): number {
+  if (!Number.isInteger(n) || n < 0 || n > 170) return Number.NaN;
+  let p = 1n;
+  for (let k = 2n; k <= BigInt(n); k++) p *= k;
+  return Number(p);
+}
+
+/**
+ * nPr = n!/(n−r)! and nCr = n!/(r!(n−r)!) for integers 0 ≤ r ≤ n (the domain the engine accepts),
+ * from exact BigInt products rounded once; Infinity when the value is past the double range.
+ * After j factors, num/den is P(n, j) or C(n, j), both non-decreasing in j up to the k used here,
+ * so the first value past the double range proves the final one is too.
+ */
+function choose(fn: 'nCr' | 'nPr', n: number, r: number): number {
+  if (!Number.isInteger(n) || !Number.isInteger(r) || r < 0 || r > n) return Number.NaN;
+  const k = fn === 'nCr' ? Math.min(r, n - r) : r;
+  const bigN = BigInt(n);
+  let num = 1n;
+  let den = 1n;
+  for (let j = 0n; j < BigInt(k); j++) {
+    num *= bigN - j;
+    if (fn === 'nCr') den *= j + 1n;
+    if (num / den >= BEYOND_DOUBLE) return Number.POSITIVE_INFINITY;
+  }
+  return Number(num / den);
+}
+
+/**
+ * erf by the everywhere-convergent series of Abramowitz and Stegun 7.1.6:
+ * erf(x) = (2/sqrt(pi)) * exp(-x^2) * sum over n >= 0 of 2^n x^(2n+1) / (1*3*...*(2n+1)).
+ * All terms are positive, so there is no cancellation; erf(x) rounds to +-1 for abs(x) >= 6.
+ */
+function erf(x: number): number {
+  if (Number.isNaN(x)) return Number.NaN;
+  const ax = Math.abs(x);
+  if (ax >= 6) return Math.sign(x);
+  const twoX2 = 2 * ax * ax;
+  let term = ax;
+  let sum = ax;
+  for (let n = 1; n < 400; n++) {
+    term *= twoX2 / (2 * n + 1);
+    sum += term;
+    if (term <= sum * 1e-17) break;
+  }
+  // The rounding of the sum can carry the value a few ulp past 1 (up to 1 + 1e-15 near abs(x) = 6);
+  // erf(x) < 1 for every finite x, so clamp.
+  const value = Math.min(1, (2 / Math.sqrt(Math.PI)) * Math.exp(-ax * ax) * sum);
+  return x < 0 ? -value : value;
+}
+
+function constantValue(value: unknown): number {
+  if (typeof value === 'number') return value;
+  if (typeof value === 'bigint') return Number(value);
+  if (typeof value === 'string') return value.trim() === '' ? Number.NaN : Number(value);
+  return Number.NaN;
+}
+
+function applyReal(fn: string, args: readonly number[], unit: AngleUnit): number {
+  const a = args[0];
+  if (a === undefined) return Number.NaN;
+  const k = unit === 'deg' && ANGLE_IN.has(fn) ? Math.PI / 180 : 1;
+  const out = unit === 'deg' && ANGLE_OUT.has(fn) ? 180 / Math.PI : 1;
+  const t = a * k;
+  switch (fn) {
+    case 'sin':
+      return Math.sin(t);
+    case 'cos':
+      return Math.cos(t);
+    case 'tan':
+      return Math.tan(t);
+    case 'sec':
+      return 1 / Math.cos(t);
+    case 'csc':
+      return 1 / Math.sin(t);
+    case 'cot':
+      return 1 / Math.tan(t);
+    case 'asin':
+      return Math.asin(a) * out;
+    case 'acos':
+      return Math.acos(a) * out;
+    case 'atan':
+      return Math.atan(a) * out;
+    case 'asec':
+      return Math.acos(1 / a) * out;
+    case 'acsc':
+      return Math.asin(1 / a) * out;
+    case 'acot':
+      return (Math.PI / 2 - Math.atan(a)) * out;
+    case 'sinh':
+      return Math.sinh(a);
+    case 'cosh':
+      return Math.cosh(a);
+    case 'tanh':
+      return Math.tanh(a);
+    case 'sqrt':
+      return Math.sqrt(a);
+    case 'cbrt':
+      return Math.cbrt(a);
+    case 'exp':
+      return Math.exp(a);
+    case 'log': {
+      const base = args[1];
+      return base === undefined ? Math.log(a) : Math.log(a) / Math.log(base);
+    }
+    case 'ln':
+      return Math.log(a);
+    case 'log10':
+      return Math.log10(a);
+    case 'log2':
+      return Math.log2(a);
+    case 'abs':
+      return Math.abs(a);
+    case 'ceil':
+      return Math.ceil(a);
+    case 'floor':
+      return Math.floor(a);
+    case 'round':
+      return Math.round(a);
+    case 'factorial':
+      return factorial(a);
+    case 'nCr':
+    case 'nPr': {
+      const r = args[1];
+      return r === undefined ? Number.NaN : choose(fn, a, r);
+    }
+    case 'erf':
+      return erf(a);
+    default:
+      return Number.NaN; // Si, Ci, li and unknown names
+  }
+}
+
+/** NaN on any domain error, unknown symbol or unknown function; never throws. */
+export function evalReal(ast: ExpressionNode, ctx: InterpContext): number {
+  const node = ast;
+  if (isConstantNode(node)) return constantValue(node.value);
+  if (isSymbolNode(node)) {
+    const bound = lookup(ctx, node.name);
+    if (typeof bound === 'number') return bound;
+    if (bound !== undefined) return Number.NaN;
+    return INTERP_CONSTANTS.get(node.name) ?? Number.NaN;
+  }
+  if (isUnaryOperatorNode(node)) {
+    const v = evalReal(node.args[0], ctx);
+    return node.op === '-' ? -v : v;
+  }
+  if (isOperatorNode(node)) {
+    const a = evalReal(node.args[0], ctx);
+    const b = evalReal(node.args[1], ctx);
+    switch (node.op) {
+      case '+':
+        return a + b;
+      case '-':
+        return a - b;
+      case '*':
+        return a * b;
+      case '/':
+        return a / b;
+      case '^':
+        return a ** b;
+      case '%':
+        return flooredMod(a, b);
+    }
+  }
+  if (isFunctionNode(node)) {
+    return applyReal(
+      node.fn,
+      node.args.map((arg) => evalReal(arg, ctx)),
+      ctx.angleUnit,
+    );
+  }
+  return Number.NaN;
+}
+
+function powDual(u: Dual, w: Dual): Dual {
+  const v = u.v ** w.v;
+  if (w.d === 0) {
+    if (Number.isInteger(w.v)) return { v, d: w.v === 0 ? 0 : w.v * u.v ** (w.v - 1) * u.d };
+    return { v, d: u.v > 0 ? w.v * u.v ** (w.v - 1) * u.d : Number.NaN };
+  }
+  return { v, d: u.v > 0 ? v * (w.d * Math.log(u.v) + (w.v * u.d) / u.v) : Number.NaN };
+}
+
+const NAN_DUAL: Dual = { v: Number.NaN, d: Number.NaN };
+
+function applyDual(fn: string, args: readonly Dual[], unit: AngleUnit): Dual {
+  const a = args[0];
+  if (a === undefined) return NAN_DUAL;
+  const k = unit === 'deg' && ANGLE_IN.has(fn) ? Math.PI / 180 : 1;
+  const out = unit === 'deg' && ANGLE_OUT.has(fn) ? 180 / Math.PI : 1;
+  const t = a.v * k;
+  const dt = a.d * k;
+  switch (fn) {
+    case 'sin':
+      return { v: Math.sin(t), d: Math.cos(t) * dt };
+    case 'cos':
+      return { v: Math.cos(t), d: -Math.sin(t) * dt };
+    case 'tan': {
+      const v = Math.tan(t);
+      return { v, d: (1 + v * v) * dt };
+    }
+    case 'sec': {
+      const c = Math.cos(t);
+      return { v: 1 / c, d: (Math.sin(t) / (c * c)) * dt };
+    }
+    case 'csc': {
+      const s = Math.sin(t);
+      return { v: 1 / s, d: (-Math.cos(t) / (s * s)) * dt };
+    }
+    case 'cot': {
+      const s = Math.sin(t);
+      return { v: 1 / Math.tan(t), d: (-1 / (s * s)) * dt };
+    }
+    case 'asin':
+      return { v: Math.asin(a.v) * out, d: (out * a.d) / Math.sqrt(1 - a.v * a.v) };
+    case 'acos':
+      return { v: Math.acos(a.v) * out, d: (-out * a.d) / Math.sqrt(1 - a.v * a.v) };
+    case 'atan':
+      return { v: Math.atan(a.v) * out, d: (out * a.d) / (1 + a.v * a.v) };
+    case 'asec':
+      return {
+        v: Math.acos(1 / a.v) * out,
+        d: (out * a.d) / (Math.abs(a.v) * Math.sqrt(a.v * a.v - 1)),
+      };
+    case 'acsc':
+      return {
+        v: Math.asin(1 / a.v) * out,
+        d: (-out * a.d) / (Math.abs(a.v) * Math.sqrt(a.v * a.v - 1)),
+      };
+    case 'acot':
+      return { v: (Math.PI / 2 - Math.atan(a.v)) * out, d: (-out * a.d) / (1 + a.v * a.v) };
+    case 'sinh':
+      return { v: Math.sinh(a.v), d: Math.cosh(a.v) * a.d };
+    case 'cosh':
+      return { v: Math.cosh(a.v), d: Math.sinh(a.v) * a.d };
+    case 'tanh': {
+      const v = Math.tanh(a.v);
+      return { v, d: (1 - v * v) * a.d };
+    }
+    case 'sqrt': {
+      const v = Math.sqrt(a.v);
+      return { v, d: a.d / (2 * v) };
+    }
+    case 'cbrt': {
+      const v = Math.cbrt(a.v);
+      return { v, d: a.d / (3 * v * v) };
+    }
+    case 'exp': {
+      const v = Math.exp(a.v);
+      return { v, d: v * a.d };
+    }
+    case 'log':
+    case 'ln': {
+      const lnA: Dual = { v: Math.log(a.v), d: a.d / a.v };
+      const base = fn === 'log' ? args[1] : undefined;
+      if (base === undefined) return lnA;
+      const lnB: Dual = { v: Math.log(base.v), d: base.d / base.v };
+      return { v: lnA.v / lnB.v, d: (lnA.d * lnB.v - lnA.v * lnB.d) / (lnB.v * lnB.v) };
+    }
+    case 'log10':
+      return { v: Math.log10(a.v), d: a.d / (a.v * Math.LN10) };
+    case 'log2':
+      return { v: Math.log2(a.v), d: a.d / (a.v * Math.LN2) };
+    case 'abs':
+      return { v: Math.abs(a.v), d: Math.sign(a.v) * a.d };
+    case 'ceil':
+      return { v: Math.ceil(a.v), d: 0 };
+    case 'floor':
+      return { v: Math.floor(a.v), d: 0 };
+    case 'round':
+      return { v: Math.round(a.v), d: 0 };
+    case 'factorial':
+      return { v: factorial(a.v), d: a.d === 0 ? 0 : Number.NaN };
+    case 'nCr':
+    case 'nPr': {
+      const r = args[1];
+      if (r === undefined) return NAN_DUAL;
+      // Defined only at integers: constant in x when both arguments are, otherwise no derivative.
+      return { v: choose(fn, a.v, r.v), d: a.d === 0 && r.d === 0 ? 0 : Number.NaN };
+    }
+    case 'erf':
+      return { v: erf(a.v), d: (2 / Math.sqrt(Math.PI)) * Math.exp(-a.v * a.v) * a.d };
+    default:
+      return NAN_DUAL;
+  }
+}
+
+/** Forward-mode automatic differentiation with respect to `wrt`. */
+export function evalDual(ast: ExpressionNode, ctx: InterpContext, wrt: string): Dual {
+  const node = ast;
+  if (isConstantNode(node)) return { v: constantValue(node.value), d: 0 };
+  if (isSymbolNode(node)) {
+    const bound = lookup(ctx, node.name);
+    if (typeof bound === 'number') return { v: bound, d: node.name === wrt ? 1 : 0 };
+    if (bound !== undefined) return NAN_DUAL;
+    const c = INTERP_CONSTANTS.get(node.name);
+    return c === undefined ? NAN_DUAL : { v: c, d: 0 };
+  }
+  if (isUnaryOperatorNode(node)) {
+    const a = evalDual(node.args[0], ctx, wrt);
+    return node.op === '-' ? { v: -a.v, d: -a.d } : a;
+  }
+  if (isOperatorNode(node)) {
+    const a = evalDual(node.args[0], ctx, wrt);
+    const b = evalDual(node.args[1], ctx, wrt);
+    switch (node.op) {
+      case '+':
+        return { v: a.v + b.v, d: a.d + b.d };
+      case '-':
+        return { v: a.v - b.v, d: a.d - b.d };
+      case '*':
+        return { v: a.v * b.v, d: a.d * b.v + a.v * b.d };
+      case '/':
+        return { v: a.v / b.v, d: (a.d * b.v - a.v * b.d) / (b.v * b.v) };
+      case '^':
+        return powDual(a, b);
+      case '%':
+        return { v: flooredMod(a.v, b.v), d: a.d - Math.floor(a.v / b.v) * b.d };
+    }
+  }
+  if (isFunctionNode(node)) {
+    return applyDual(
+      node.fn,
+      node.args.map((arg) => evalDual(arg, ctx, wrt)),
+      ctx.angleUnit,
+    );
+  }
+  return NAN_DUAL;
+}
+
+/** Compile once, evaluate many times (scans of 2001 to 4001 points). */
+export function compileReal(
+  ast: ExpressionNode,
+  variable: string,
+  ctx: Omit<InterpContext, 'vars'>,
+  extra: Readonly<Record<string, number>> = {},
+): (x: number) => number {
+  const vars: Record<string, number> = { ...extra };
+  const context: InterpContext = { vars, angleUnit: ctx.angleUnit };
+  return (x: number) => {
+    vars[variable] = x;
+    return evalReal(ast, context);
+  };
+}
+```
+
+- [ ] **Step 4: Verify and commit.** From the repository root, after `source .claude/run/2026-11-16/bin/env.sh`:
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/interp.test.ts`
+  Expected: PASS (exit 0), `Tests  13 passed (13)`.
+  Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b` (the package's `typecheck` script: `tsconfig.src.json` checks `interp.ts` with no ambient types, `tsconfig.test.json` checks the test)
+  Expected: exit 0, no output (TypeScript 7.1 dev exits 2 on any error).
+  Run: `pnpm.exe exec biome check --error-on-warnings packages/math-engine/src/verify`
+  Expected: exit 0, `Checked N files in ...ms. No fixes applied.` and no diagnostics. The code above is already in Biome 2.6.8's format; if your Biome reports formatting only, run the same command with `--write` and re-run it.
+
+```bash
+git add packages/math-engine/src/verify/interp.ts packages/math-engine/src/verify/interp.test.ts
+git commit -F - <<'MSG'
+feat(math-engine): add the independent real and dual-number interpreter
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+```
+
+---
+
+## Task 6: Outward-rounded intervals and `nonFiniteCause` (`interp.ts`, part 2)
+
+**Files:**
+- Modify: `packages/math-engine/src/verify/interp.ts` (append), `packages/math-engine/src/verify/interp.test.ts` (append)
+
+**Tier:** judgment (outward rounding and the pole test against pi are where a subtle error turns into a false Refuted). The code below is complete and was run against these tests at revision time; the judgment is in reviewing it against the rules, not in writing it.
+
+**Interfaces:**
+- Consumes: Task 5, exported (`Interval`, `InterpContext`, `evalReal`) and module-private in the same file (`lookup`, `constantValue`, `flooredMod`, `factorial`, `choose`, `erf`, `ANGLE_IN`, `ANGLE_OUT`, `PHI`); `exactRational`, `rat`, `mul`, `cmp`, `Rational` from `./rational` (Task 2); the guards from `../parser/ast` already imported by Task 5. No `unwrap` exists (the parser flattens parentheses).
+- Produces (used by Tasks 9, 10 and Plans 3/4 for every interval route of C1):
+
+```ts
+export function nextUp(x: number): number;    // next float toward +Infinity (DataView bit step)
+export function nextDown(x: number): number;  // -nextUp(-x)
+/** Outward-rounded interval arithmetic. [NaN, NaN] when an argument enclosure lies wholly outside a
+ *  function's domain; [-Infinity, Infinity] when it straddles a domain boundary or meets a pole. */
+export function evalInterval(ast: ExpressionNode, ctx: InterpContext): Interval;
+/** Why evalReal is not finite at a point: 'domain', 'pole', else 'overflow'; null when finite. */
+export function nonFiniteCause(ast: ExpressionNode, ctx: InterpContext): 'domain' | 'pole' | 'overflow' | null;
+/** Integers k with (k + offset)*pi possibly inside [lo, hi], decided exactly from Math.PI < pi < nextUp(Math.PI). */
+export function piMultiplesIn(lo: number, hi: number, offset: 0 | 0.5): { readonly ks: readonly number[]; readonly unbounded: boolean };
+export function excludesZero(i: Interval): boolean; // i.lo > 0 or i.hi < 0 (false for [NaN, NaN])
+```
+
+**Rules (3.8, quoted where marked).**
+
+1. "each `+ − * /` widens its result by one ulp per side (next float up and down, by `DataView` bit steps); each `Math.*` call widens by two ulp." `**` and `%` count as `Math.*` calls (two ulp).
+2. Constants: "`pi`/`π` [Math.PI, nextUp(Math.PI)], `e` [Math.E, nextUp(Math.E)], `tau`/`τ` [2·Math.PI, nextUp(2·Math.PI)], `phi`/`φ` [nextDown(φ), nextUp(φ)]". "A literal that is not an integer of magnitude ≤ 2^53 enters as [nextDown(x), nextUp(x)]." A bound variable that is a number enters as the point [x, x]; an `Interval` variable enters as itself; an unknown symbol gives [−∞, ∞] (no information, never structural).
+3. Division: "by an enclosure with 0 as an endpoint gives a half-infinite interval (1/[0, w] = [1/w, +∞]) and by one with 0 strictly inside gives [−∞, ∞]"; division by [0, 0] gives [−∞, ∞]. Multiplication uses 0·(±∞) = 0.
+4. Integer powers (exponent enclosure is a point integer n): n = 0 gives [1, 1]; odd n maps endpoints; "an even power of an enclosure that contains 0 starts at 0" (lower bound exactly 0, not widened below); n < 0 is 1 divided by the power −n under rule 3. Any other exponent enclosure e: a base wholly below 0 gives [NaN, NaN] when e contains no integer (`Math.ceil(e.lo) > e.hi`) and [−∞, ∞] when it contains one (`0.3/0.1` is 3 as typed, though its float is 2.9999999999999996); a base straddling 0 gives [−∞, ∞]; a base ≥ 0 takes the hull of `**` at the four corners (x^y is monotone in each argument on x ≥ 0), widened two ulp, lower bound clamped at 0; a NaN corner (`1 ** Infinity`) gives [−∞, ∞].
+5. "Monotone pieces map endpoints; `sin` and `cos` take the hull up to [−1, 1] across an extremum; a pole inside the interval gives [−∞, ∞]." Extrema and poles are found with `piMultiplesIn`, so "the float nearest π/2, which lies below π/2, is not a pole", "while the typed `pi` enters as an enclosure that contains π, so `csc(pi)` and `tan(pi/2)` give [−∞, ∞]". In DEG the argument is first multiplied by the enclosure [nextDown(nextDown(Math.PI/180)), nextUp(nextUp(Math.PI/180))]; inverse-trig results by [nextDown(nextDown(180/Math.PI)), nextUp(nextUp(180/Math.PI))].
+6. Per function (argument enclosure a, after the DEG scaling where it applies; "up2"/"down2" mean two ulp outward):
+
+| Function | Enclosure |
+|---|---|
+| `sin` | ks = `piMultiplesIn(lo, hi, 0.5)`; `unbounded`, a non-finite end, or `hi − lo ≥ 7` gives [−1, 1]; else lo = −1 if some k is odd, else down2(min(sin lo, sin hi)); hi = 1 if some k is even, else up2(max(...)); clamp to [−1, 1] |
+| `cos` | the same with offset 0 (cos(kπ) = (−1)^k: k even is a maximum, odd a minimum) |
+| `tan`, `sec` | any k in `piMultiplesIn(lo, hi, 0.5)` or `unbounded` gives [−∞, ∞]; else tan maps endpoints (increasing), sec = 1 / cos(a) by rule 3 |
+| `csc`, `cot` | any k in `piMultiplesIn(lo, hi, 0)` or `unbounded` gives [−∞, ∞]; else csc = 1 / sin(a); cot = 1/tan (Task 5) is decreasing: [down2(cot hi), up2(cot lo)] |
+| `asin`, `acos` | a wholly outside [−1, 1] gives [NaN, NaN]; partly outside gives [−∞, ∞]; else map endpoints (asin increasing, acos decreasing) |
+| `atan`, `sinh`, `tanh`, `cbrt`, `exp` | increasing: map endpoints (exp lower bound clamped at 0) |
+| `asec`, `acsc` | acos(1/a) and asin(1/a) through rule 3 and the row above |
+| `acot` | [Math.PI/2, nextUp(Math.PI/2)] − atan(a) by interval subtraction (rule 1). Not down2/up2 of the float difference: near 0 it cancels, and acot(1e20) = 1e-20 would fall outside [−2·5e-324, 2·5e-324] |
+| `cosh` | containing 0: [1, up2(max(cosh lo, cosh hi))]; else map abs endpoints |
+| `sqrt` | hi < 0: [NaN, NaN]; lo < 0 ≤ hi: [−∞, ∞]; else [max(0, down2(sqrt lo)), up2(sqrt hi)] |
+| `log` (one argument), `ln`, `log10`, `log2` | hi < 0: [NaN, NaN]; lo < 0 or hi = 0: [−∞, ∞]; lo = 0 < hi: [−∞, up2(f hi)]; else map endpoints. `log(a, b)` is ln(a) / ln(b) by rule 3 |
+| `abs` | the usual three cases |
+| `floor`, `ceil`, `round` | [f(lo), f(hi)] (monotone, exact) |
+| `factorial` | point integer 0..170: down2/up2 of the value (Task 5 rounds the exact BigInt product once, so this encloses n!); point otherwise or hi < 0: [NaN, NaN]; non-point: [−∞, ∞] |
+| `nCr`, `nPr` | both arguments points: down2/up2 of the value, [NaN, NaN] outside 0 ≤ r ≤ n integers; otherwise [−∞, ∞] |
+| `erf` | increasing: map endpoints, then also widen by 1e-14 times the magnitude; clamp to [−1, 1] (Task 5 clamps its value at 1) |
+| `Si`, `Ci`, `li`, unknown | [−∞, ∞] |
+
+7. `%`: two point operands give [down2(r), up2(r)] around the floored modulo r; a divisor enclosure containing 0 gives [−∞, ∞]; otherwise [0, b.hi] for a positive divisor and [b.lo, 0] for a negative one.
+8. Any [NaN, NaN] operand propagates [NaN, NaN].
+
+**`piMultiplesIn(lo, hi, offset)` algorithm.** If an end is not finite, abs(lo) or abs(hi) exceeds 2^50, or hi − lo ≥ 8, return `{ ks: [], unbounded: true }`. (Past 2^50 the estimate lo / Math.PI is no longer within a fraction of 1 of lo/π, and past 2^53 `k++` no longer changes k, so `sin(1e20)` would loop forever. A wider enclosure holds multiples of both parities for either offset: sin and cos already return [−1, 1] from width 7, and tan, sec, csc and cot give [−∞, ∞] either way; without the bound, `tan(1000000*x)` over the cell [0, 1] scans 318k multiples, about 0.4 s, which breaks the bounded-check premise of 3.7.) `nonFiniteCause` reads an unbounded scan as no pole (null), the side that never counts. Let P0 = `exactRational(Math.PI)`, P1 = `exactRational(nextUp(Math.PI))`; the true π lies strictly between. For k from `Math.floor(lo / Math.PI - offset) - 1` to `Math.ceil(hi / Math.PI - offset) + 1`: let m = k + offset as a rational (`rat(BigInt(2 * k + 2 * offset), 2n)`). If m = 0 the multiple is exactly 0: keep k when lo ≤ 0 ≤ hi. Otherwise let A and B be the smaller and larger of m·P0 and m·P1 (exact); the true m·π lies strictly inside (A, B). Discard k when B ≤ exactRational(lo) or A ≥ exactRational(hi); otherwise keep it. This is the only place π is compared, and it is exact.
+
+**`nonFiniteCause(ast, ctx)` algorithm.** (a) If `evalReal(ast, ctx)` is finite, return null. (b) Return `cause(ast) ?? 'overflow'`, where `cause(node)` returns null when `evalReal(node)` is finite, else the first non-null `cause(child)` over the children left to right, else the node's own structural cause from the enclosures of its arguments: `/` or `%` whose divisor enclosure contains 0 gives 'pole'; `^` with a point negative integer exponent and a base containing 0 gives 'pole'; with any other exponent, a base wholly below 0 gives 'domain' only when the exponent enclosure contains no integer, else null, and a base containing 0 with an exponent enclosure below 0 gives 'pole'; `sqrt` with hi < 0 gives 'domain'; the log family with hi < 0 gives 'domain' and containing 0 gives 'pole' (and `log(a, b)` with ln b containing 0 gives 'pole'); `asin`, `acos` wholly outside [−1, 1], and `asec`, `acsc` wholly inside (−1, 1), give 'domain'; `tan`, `sec` containing an odd multiple of π/2, and `csc`, `cot` containing a multiple of π, give 'pole' (the argument enclosure is DEG-scaled first, as in rule 5); `factorial` at a point that is not an integer in 0..170 gives 'domain'; `nCr`, `nPr` at two points outside 0 ≤ r ≤ n integers give 'domain'; anything else (including unknown symbols and functions) gives null. An operand that underflowed gives null in place of 'pole' (the divisor of `/` and `%`, the base of `^`, the argument of the log family, `csc` and `cot`): `underflowed(node)` holds when `evalReal(node)` is below 2^−1022 in magnitude only because a non-zero value rounded toward 0 (`exp` of a finite argument; `*`, `/`, `^` of finite operands that are non-zero or themselves underflowed, with a non-zero right operand for `/` and `^`; unary minus, `sqrt`, `cbrt`, `abs`, `sin`, `tan`, `asin`, `atan`, `sinh`, `tanh` of an underflowed argument). Without it `ln(exp(x)) - x` at x = −800 reads as a pole, and an all-reals probe of that true identity would be Refuted; underflow, like overflow, never counts. Only 'domain' and 'pole' are structural (3.7).
+
+- [ ] **Step 1: Failing tests.** In `packages/math-engine/src/verify/interp.test.ts`, replace the import from `./interp` with the multi-line import below (Biome sorts the names), then append the test block after the last `describe`:
+
+```ts
+import {
+  compileReal,
+  containsFunction,
+  evalDual,
+  evalInterval,
+  evalReal,
+  excludesZero,
+  type InterpContext,
+  nextDown,
+  nextUp,
+  nonFiniteCause,
+  piMultiplesIn,
+} from './interp';
+```
+
+```ts
+describe('nextUp and nextDown', () => {
+  it('step by one float', () => {
+    expect(nextUp(1)).toBe(1 + Number.EPSILON);
+    expect(nextDown(1)).toBe(1 - Number.EPSILON / 2);
+    expect(nextUp(0)).toBe(Number.MIN_VALUE);
+    expect(nextUp(-Number.MIN_VALUE) === 0).toBe(true);
+    expect(nextUp(Number.MAX_VALUE)).toBe(Number.POSITIVE_INFINITY);
+    expect(nextDown(-Number.MAX_VALUE)).toBe(Number.NEGATIVE_INFINITY);
+    expect(nextUp(Number.POSITIVE_INFINITY)).toBe(Number.POSITIVE_INFINITY);
+  });
+});
+
+describe('piMultiplesIn (exact pole and extremum test)', () => {
+  it('does not treat the float nearest pi/2 as a pole', () => {
+    expect(piMultiplesIn(Math.PI / 2, Math.PI / 2, 0.5).ks).toEqual([]);
+  });
+  it('finds pi inside the enclosure of the typed pi', () => {
+    expect(piMultiplesIn(Math.PI, nextUp(Math.PI), 0).ks).toEqual([1]);
+  });
+  it('finds 0 exactly and reports huge ranges as unbounded', () => {
+    expect(piMultiplesIn(-1, 1, 0).ks).toEqual([0]);
+    expect(piMultiplesIn(0, 2 ** 21, 0).unbounded).toBe(true);
+    expect(piMultiplesIn(0, 7.5, 0).ks).toEqual([0, 1, 2]);
+    expect(piMultiplesIn(0, 8, 0).unbounded).toBe(true);
+    expect(piMultiplesIn(1e20, 1e20, 0.5).unbounded).toBe(true);
+  });
+});
+
+describe('evalInterval (3.8)', () => {
+  const iv = (s: string, vars: InterpContext['vars'] = {}) => evalInterval(parse(s), rad(vars));
+
+  it('encloses point constants so sin(pi) contains 0', () => {
+    const s = iv('sin(pi)');
+    expect(s.lo <= 0 && 0 <= s.hi).toBe(true);
+  });
+
+  it('keeps tan at the float nearest pi/2 finite and away from 0', () => {
+    const t = iv('tan(x)', { x: Math.PI / 2 });
+    expect(excludesZero(t)).toBe(true);
+    expect(t.lo <= 16331239353195370 && 16331239353195370 <= t.hi).toBe(true);
+  });
+
+  it('meets the poles of the typed pi', () => {
+    for (const s of ['csc(pi)', 'cot(pi)', '1/sin(pi)', 'tan(pi/2)']) {
+      expect(iv(s)).toEqual({ lo: Number.NEGATIVE_INFINITY, hi: Number.POSITIVE_INFINITY });
+    }
+  });
+
+  it('gives a half-infinite enclosure for 1/x^2 over a panel touching 0', () => {
+    const r = iv('1/x^2', { x: { lo: 0, hi: 2.5e-4 } });
+    expect(r.hi).toBe(Number.POSITIVE_INFINITY);
+    expect(r.lo).toBeLessThanOrEqual(1.6e7);
+    expect(r.lo).toBeGreaterThan(1.6e7 * (1 - 1e-12));
+  });
+
+  it('marks domain errors empty and straddles whole', () => {
+    expect(Number.isNaN(iv('sqrt(x)', { x: -2 }).lo)).toBe(true);
+    expect(iv('sqrt(x)', { x: { lo: -1, hi: 1 } })).toEqual({
+      lo: Number.NEGATIVE_INFINITY,
+      hi: Number.POSITIVE_INFINITY,
+    });
+    expect(excludesZero({ lo: Number.NaN, hi: Number.NaN })).toBe(false);
+    const p = iv('x^(4/2)', { x: -3 });
+    expect(p.lo <= 9 && 9 <= p.hi).toBe(true);
+    expect(Number.isNaN(iv('nCr(x, 2)', { x: 2.5 }).lo)).toBe(true);
+    const c = iv('nCr(52, 5)');
+    expect(c.lo <= 2598960 && 2598960 <= c.hi).toBe(true);
+  });
+
+  it('encloses acot(x) = pi/2 - atan(x) past the cancellation near 0', () => {
+    const r = iv('acot(x)', { x: 1e20 });
+    expect(r.lo <= 1e-20 && 1e-20 <= r.hi).toBe(true);
+  });
+
+  it('keeps the rounding of sin((x + 10^11) - 10^11) - sin(x) inside an enclosure of 0 (2.1 row 40)', () => {
+    for (const x of [-4.2, -1.234, 0.5, 3.3]) {
+      const r = iv('sin((x + 10^11) - 10^11) - sin(x)', { x });
+      expect(r.lo <= 0 && 0 <= r.hi).toBe(true);
+    }
+  });
+
+  it('contains the evalReal value at 2000 random ASTs', () => {
+    const all: readonly MathFunction[] = [
+      'sin',
+      'cos',
+      'tan',
+      'sec',
+      'csc',
+      'cot',
+      'asin',
+      'acos',
+      'atan',
+      'asec',
+      'acsc',
+      'acot',
+      'sinh',
+      'cosh',
+      'tanh',
+      'sqrt',
+      'cbrt',
+      'exp',
+      'log',
+      'ln',
+      'log10',
+      'log2',
+      'abs',
+      'ceil',
+      'floor',
+      'round',
+      'factorial',
+      'erf',
+    ];
+    fc.assert(
+      fc.property(
+        astArbitrary(all, ['+', '-', '*', '/', '^', '%'], 4),
+        fc.double({ min: -5, max: 5, noNaN: true }),
+        (ast, x) => {
+          const v = evalReal(ast, rad({ x }));
+          if (!Number.isFinite(v)) return;
+          const r = evalInterval(ast, rad({ x }));
+          expect(r.lo <= v && v <= r.hi).toBe(true);
+        },
+      ),
+      { numRuns: 2000 },
+    );
+  }, 60_000);
+});
+
+describe('nonFiniteCause (3.8)', () => {
+  const cause = (s: string, x: number) => nonFiniteCause(parse(s), rad({ x }));
+
+  it('classifies the three reference cases', () => {
+    expect(cause('sqrt(x)^2 - x', -2)).toBe('domain');
+    expect(cause('1/(x - 0.005)', 0.005)).toBe('pole');
+    expect(cause('exp(x)*(x - 1000)', 1000)).toBe('overflow');
+  });
+
+  it('classifies the other structural causes and is null when finite', () => {
+    expect(cause('x^2', 3)).toBeNull();
+    expect(cause('tan(x)', Math.PI / 2)).toBeNull();
+    expect(cause('ln(x)', 0)).toBe('pole');
+    expect(cause('asin(x)', 2)).toBe('domain');
+    expect(cause('x^0.5', -1)).toBe('domain');
+    expect(cause('y + x', 1)).toBe('overflow');
+    expect(cause('x^(0.3/0.1)', -2)).toBe('overflow');
+    expect(cause('nCr(x, 2)', 2.5)).toBe('domain');
+    // An operand that underflowed is no zero of the true expression, so no pole.
+    expect(cause('ln(exp(x)) - x', -800)).toBe('overflow');
+    expect(cause('ln(x^2)', 1e-170)).toBe('overflow');
+    expect(cause('1/(2*exp(x)^2)', -400)).toBe('overflow');
+    expect(cause('cot(exp(x))', -800)).toBe('overflow');
+    expect(cause('x^(-2)', 0)).toBe('pole');
+    expect(cause('1/(0*x)', 1)).toBe('pole');
+  });
+});
+```
+
+- [ ] **Step 2: Run, expect RED.** From the repository root, after `source .claude/run/2026-11-16/bin/env.sh`:
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/interp.test.ts`
+  Expected: FAIL (exit 1), `Tests  14 failed | 13 passed (27)`. The 13 Task 5 tests pass; each new test fails with `TypeError: nextUp is not a function` (or the same message for `piMultiplesIn`, `evalInterval` or `nonFiniteCause`). Vitest inlines source modules, so a missing named export reads as undefined; there is no SyntaxError.
+
+- [ ] **Step 3: Implement (literal code).** In `packages/math-engine/src/verify/interp.ts`, add `import { cmp, exactRational, mul as mulRat, type Rational, rat } from './rational';` above `import type { AngleUnit } from './types';`, then append:
+
+```ts
+const BITS = new DataView(new ArrayBuffer(8));
+
+export function nextUp(x: number): number {
+  if (Number.isNaN(x) || x === Number.POSITIVE_INFINITY) return x;
+  if (x === 0) return Number.MIN_VALUE;
+  BITS.setFloat64(0, x);
+  const bits = BITS.getBigUint64(0);
+  BITS.setBigUint64(0, x > 0 ? bits + 1n : bits - 1n);
+  return BITS.getFloat64(0);
+}
+
+export function nextDown(x: number): number {
+  return -nextUp(-x);
+}
+
+const down2 = (x: number): number => nextDown(nextDown(x));
+const up2 = (x: number): number => nextUp(nextUp(x));
+const EMPTY: Interval = { lo: Number.NaN, hi: Number.NaN };
+const WHOLE: Interval = { lo: Number.NEGATIVE_INFINITY, hi: Number.POSITIVE_INFINITY };
+const isEmpty = (i: Interval): boolean => Number.isNaN(i.lo) || Number.isNaN(i.hi);
+const point = (x: number): Interval => (Number.isNaN(x) ? EMPTY : { lo: x, hi: x });
+
+export function excludesZero(i: Interval): boolean {
+  return i.lo > 0 || i.hi < 0;
+}
+
+/** 0 * (+-Infinity) is 0 in interval products. */
+const times = (a: number, b: number): number => (a === 0 || b === 0 ? 0 : a * b);
+
+function addI(a: Interval, b: Interval): Interval {
+  if (isEmpty(a) || isEmpty(b)) return EMPTY;
+  const lo = a.lo + b.lo;
+  const hi = a.hi + b.hi;
+  return {
+    lo: Number.isNaN(lo) ? Number.NEGATIVE_INFINITY : nextDown(lo),
+    hi: Number.isNaN(hi) ? Number.POSITIVE_INFINITY : nextUp(hi),
+  };
+}
+
+function negI(a: Interval): Interval {
+  return { lo: -a.hi, hi: -a.lo };
+}
+
+function mulI(a: Interval, b: Interval): Interval {
+  if (isEmpty(a) || isEmpty(b)) return EMPTY;
+  const p = [times(a.lo, b.lo), times(a.lo, b.hi), times(a.hi, b.lo), times(a.hi, b.hi)];
+  return { lo: nextDown(Math.min(...p)), hi: nextUp(Math.max(...p)) };
+}
+
+function recipI(b: Interval): Interval {
+  if (isEmpty(b)) return EMPTY;
+  if (b.lo > 0 || b.hi < 0) return { lo: nextDown(1 / b.hi), hi: nextUp(1 / b.lo) };
+  if (b.lo === 0 && b.hi === 0) return WHOLE;
+  if (b.lo === 0) return { lo: nextDown(1 / b.hi), hi: Number.POSITIVE_INFINITY };
+  if (b.hi === 0) return { lo: Number.NEGATIVE_INFINITY, hi: nextUp(1 / b.lo) };
+  return WHOLE;
+}
+
+function divI(a: Interval, b: Interval): Interval {
+  if (isEmpty(a) || isEmpty(b)) return EMPTY;
+  if (b.lo <= 0 && b.hi >= 0 && !(b.lo === 0 || b.hi === 0)) return WHOLE;
+  if (b.lo === 0 && b.hi === 0) return WHOLE;
+  return mulI(a, recipI(b));
+}
+
+/** Integers k with (k + offset)*pi possibly in [lo, hi]; exact, from Math.PI < pi < nextUp(Math.PI). */
+export function piMultiplesIn(
+  lo: number,
+  hi: number,
+  offset: 0 | 0.5,
+): { readonly ks: readonly number[]; readonly unbounded: boolean } {
+  // Past 2^50, lo / Math.PI is no longer within a fraction of 1 of lo/pi, and k++ stops counting
+  // past 2^53; a width of 8 or more holds multiples of both parities for either offset, so the scan
+  // would decide nothing: report such enclosures as unbounded (sin, cos give [-1, 1]; tan, sec,
+  // csc, cot give [-inf, inf]).
+  if (
+    !Number.isFinite(lo) ||
+    !Number.isFinite(hi) ||
+    Math.abs(lo) > 2 ** 50 ||
+    Math.abs(hi) > 2 ** 50 ||
+    hi - lo >= 8
+  ) {
+    return { ks: [], unbounded: true };
+  }
+  const loR = exactRational(lo);
+  const hiR = exactRational(hi);
+  const p0 = exactRational(Math.PI);
+  const p1 = exactRational(nextUp(Math.PI));
+  if (loR === null || hiR === null || p0 === null || p1 === null)
+    return { ks: [], unbounded: true };
+  const ks: number[] = [];
+  const first = Math.floor(lo / Math.PI - offset) - 1;
+  const last = Math.ceil(hi / Math.PI - offset) + 1;
+  for (let k = first; k <= last; k++) {
+    const m: Rational = rat(BigInt(2 * k + 2 * offset), 2n);
+    if (m.n === 0n) {
+      if (lo <= 0 && 0 <= hi) ks.push(k);
+      continue;
+    }
+    const x0 = mulRat(m, p0);
+    const x1 = mulRat(m, p1);
+    const a = cmp(x0, x1) < 0 ? x0 : x1;
+    const b = cmp(x0, x1) < 0 ? x1 : x0;
+    if (cmp(b, loR) <= 0 || cmp(a, hiR) >= 0) continue;
+    ks.push(k);
+  }
+  return { ks, unbounded: false };
+}
+
+const ONE: Interval = { lo: 1, hi: 1 };
+const UNIT: Interval = { lo: -1, hi: 1 };
+const PI_I: Interval = { lo: Math.PI, hi: nextUp(Math.PI) };
+const TAU_I: Interval = { lo: 2 * Math.PI, hi: nextUp(2 * Math.PI) };
+const PHI_I: Interval = { lo: nextDown(PHI), hi: nextUp(PHI) };
+/** Math.PI / 2 is exact (a halving) and lies below pi/2. */
+const HALF_PI_I: Interval = { lo: Math.PI / 2, hi: nextUp(Math.PI / 2) };
+const DEG_IN: Interval = { lo: down2(Math.PI / 180), hi: up2(Math.PI / 180) };
+const DEG_OUT: Interval = { lo: down2(180 / Math.PI), hi: up2(180 / Math.PI) };
+
+/** Enclosures of the named constants (rule 2); the names are those of INTERP_CONSTANTS. */
+const CONSTANT_ENCLOSURES: ReadonlyMap<string, Interval> = new Map([
+  ['pi', PI_I],
+  ['π', PI_I],
+  ['e', { lo: Math.E, hi: nextUp(Math.E) }],
+  ['tau', TAU_I],
+  ['τ', TAU_I],
+  ['phi', PHI_I],
+  ['φ', PHI_I],
+]);
+
+const containsZero = (i: Interval): boolean => i.lo <= 0 && 0 <= i.hi;
+const isPoint = (i: Interval): boolean => i.lo === i.hi;
+
+function subI(a: Interval, b: Interval): Interval {
+  return addI(a, negI(b));
+}
+
+/** a^n for an integer n >= 1 (rule 4). */
+function intPowI(a: Interval, n: number): Interval {
+  const lo = a.lo ** n;
+  const hi = a.hi ** n;
+  if (n % 2 === 1) return { lo: down2(lo), hi: up2(hi) };
+  if (a.lo >= 0) return { lo: Math.max(0, down2(lo)), hi: up2(hi) };
+  if (a.hi <= 0) return { lo: Math.max(0, down2(hi)), hi: up2(lo) };
+  return { lo: 0, hi: up2(Math.max(lo, hi)) };
+}
+
+/** Rule 4. */
+function powI(a: Interval, e: Interval): Interval {
+  if (isEmpty(a) || isEmpty(e)) return EMPTY;
+  if (isPoint(e) && Number.isInteger(e.lo)) {
+    const n = e.lo;
+    if (n === 0) return ONE;
+    return n > 0 ? intPowI(a, n) : divI(ONE, intPowI(a, -n));
+  }
+  if (a.hi < 0) return Math.ceil(e.lo) > e.hi ? EMPTY : WHOLE;
+  if (a.lo < 0) return WHOLE;
+  const corners = [a.lo ** e.lo, a.lo ** e.hi, a.hi ** e.lo, a.hi ** e.hi];
+  // 1 ** Infinity is NaN in JavaScript: no information, never empty.
+  if (corners.some(Number.isNaN)) return WHOLE;
+  return { lo: Math.max(0, down2(Math.min(...corners))), hi: up2(Math.max(...corners)) };
+}
+
+/** Rule 7. */
+function modI(a: Interval, b: Interval): Interval {
+  if (isEmpty(a) || isEmpty(b)) return EMPTY;
+  if (containsZero(b)) return WHOLE;
+  if (isPoint(a) && isPoint(b)) {
+    const r = flooredMod(a.lo, b.lo);
+    return Number.isNaN(r) ? EMPTY : { lo: down2(r), hi: up2(r) };
+  }
+  return b.lo > 0 ? { lo: 0, hi: b.hi } : { lo: b.lo, hi: 0 };
+}
+
+/** Map an increasing (or decreasing) function over the endpoints, two ulp outward. */
+function monotoneI(a: Interval, f: (x: number) => number, increasing: boolean): Interval {
+  const fl = f(a.lo);
+  const fh = f(a.hi);
+  return increasing ? { lo: down2(fl), hi: up2(fh) } : { lo: down2(fh), hi: up2(fl) };
+}
+
+/** True when the argument enclosure may hold a multiple (k + offset)*pi, or is too wide to tell. */
+function meetsPiMultiple(a: Interval, offset: 0 | 0.5): boolean {
+  const { ks, unbounded } = piMultiplesIn(a.lo, a.hi, offset);
+  return unbounded || ks.length > 0;
+}
+
+/** sin (offset 0.5) and cos (offset 0): extrema at (k + offset)*pi, a maximum for even k. */
+function sinCosI(a: Interval, offset: 0 | 0.5, f: (x: number) => number): Interval {
+  if (a.hi - a.lo >= 7) return UNIT;
+  const { ks, unbounded } = piMultiplesIn(a.lo, a.hi, offset);
+  if (unbounded) return UNIT;
+  const fl = f(a.lo);
+  const fh = f(a.hi);
+  return {
+    lo: ks.some((k) => k % 2 !== 0) ? -1 : Math.max(-1, down2(Math.min(fl, fh))),
+    hi: ks.some((k) => k % 2 === 0) ? 1 : Math.min(1, up2(Math.max(fl, fh))),
+  };
+}
+
+function asinAcosI(a: Interval, increasing: boolean, f: (x: number) => number): Interval {
+  if (a.hi < -1 || a.lo > 1) return EMPTY;
+  if (a.lo < -1 || a.hi > 1) return WHOLE;
+  return monotoneI(a, f, increasing);
+}
+
+/** ln, log10, log2 and one-argument log. */
+function logI(a: Interval, f: (x: number) => number): Interval {
+  if (a.hi < 0) return EMPTY;
+  if (a.lo < 0 || a.hi === 0) return WHOLE;
+  if (a.lo === 0) return { lo: Number.NEGATIVE_INFINITY, hi: up2(f(a.hi)) };
+  return monotoneI(a, f, true);
+}
+
+function applyInterval(fn: string, args: readonly Interval[], unit: AngleUnit): Interval {
+  const raw = args[0];
+  if (raw === undefined) return EMPTY;
+  const a = unit === 'deg' && ANGLE_IN.has(fn) ? mulI(raw, DEG_IN) : raw;
+  const inner = applyIntervalRad(fn, a, args[1]);
+  return unit === 'deg' && ANGLE_OUT.has(fn) ? mulI(inner, DEG_OUT) : inner;
+}
+
+function applyIntervalRad(fn: string, a: Interval, b: Interval | undefined): Interval {
+  switch (fn) {
+    case 'sin':
+      return sinCosI(a, 0.5, Math.sin);
+    case 'cos':
+      return sinCosI(a, 0, Math.cos);
+    case 'tan':
+      return meetsPiMultiple(a, 0.5) ? WHOLE : monotoneI(a, Math.tan, true);
+    case 'sec':
+      return meetsPiMultiple(a, 0.5) ? WHOLE : divI(ONE, sinCosI(a, 0, Math.cos));
+    case 'csc':
+      return meetsPiMultiple(a, 0) ? WHOLE : divI(ONE, sinCosI(a, 0.5, Math.sin));
+    case 'cot':
+      return meetsPiMultiple(a, 0) ? WHOLE : monotoneI(a, (x) => 1 / Math.tan(x), false);
+    case 'asin':
+      return asinAcosI(a, true, Math.asin);
+    case 'acos':
+      return asinAcosI(a, false, Math.acos);
+    case 'asec':
+      return asinAcosI(divI(ONE, a), false, Math.acos);
+    case 'acsc':
+      return asinAcosI(divI(ONE, a), true, Math.asin);
+    case 'atan':
+      return monotoneI(a, Math.atan, true);
+    case 'acot':
+      // pi/2 - atan(a) by interval subtraction: near 0 the float subtraction cancels, so two ulp of
+      // the result would not cover the error of Math.PI / 2.
+      return subI(HALF_PI_I, monotoneI(a, Math.atan, true));
+    case 'sinh':
+      return monotoneI(a, Math.sinh, true);
+    case 'tanh':
+      return monotoneI(a, Math.tanh, true);
+    case 'cbrt':
+      return monotoneI(a, Math.cbrt, true);
+    case 'exp': {
+      const r = monotoneI(a, Math.exp, true);
+      return { lo: Math.max(0, r.lo), hi: r.hi };
+    }
+    case 'cosh': {
+      if (containsZero(a)) return { lo: 1, hi: up2(Math.max(Math.cosh(a.lo), Math.cosh(a.hi))) };
+      const m = Math.min(Math.abs(a.lo), Math.abs(a.hi));
+      const M = Math.max(Math.abs(a.lo), Math.abs(a.hi));
+      return { lo: Math.max(1, down2(Math.cosh(m))), hi: up2(Math.cosh(M)) };
+    }
+    case 'sqrt':
+      if (a.hi < 0) return EMPTY;
+      if (a.lo < 0) return WHOLE;
+      return { lo: Math.max(0, down2(Math.sqrt(a.lo))), hi: up2(Math.sqrt(a.hi)) };
+    case 'log':
+      return b === undefined ? logI(a, Math.log) : divI(logI(a, Math.log), logI(b, Math.log));
+    case 'ln':
+      return logI(a, Math.log);
+    case 'log10':
+      return logI(a, Math.log10);
+    case 'log2':
+      return logI(a, Math.log2);
+    case 'abs':
+      if (a.lo >= 0) return a;
+      if (a.hi <= 0) return negI(a);
+      return { lo: 0, hi: Math.max(-a.lo, a.hi) };
+    case 'ceil':
+      return { lo: Math.ceil(a.lo), hi: Math.ceil(a.hi) };
+    case 'floor':
+      return { lo: Math.floor(a.lo), hi: Math.floor(a.hi) };
+    case 'round':
+      return { lo: Math.round(a.lo), hi: Math.round(a.hi) };
+    case 'factorial': {
+      if (a.hi < 0) return EMPTY;
+      if (!isPoint(a)) return WHOLE;
+      const v = factorial(a.lo);
+      return Number.isNaN(v) ? EMPTY : { lo: down2(v), hi: up2(v) };
+    }
+    case 'nCr':
+    case 'nPr': {
+      if (b === undefined) return EMPTY;
+      if (!isPoint(a) || !isPoint(b)) return WHOLE;
+      const v = choose(fn, a.lo, b.lo);
+      return Number.isNaN(v) ? EMPTY : { lo: down2(v), hi: up2(v) };
+    }
+    case 'erf': {
+      const lo = erf(a.lo);
+      const hi = erf(a.hi);
+      return {
+        lo: Math.max(-1, down2(lo - 1e-14 * Math.abs(lo))),
+        hi: Math.min(1, up2(hi + 1e-14 * Math.abs(hi))),
+      };
+    }
+    default:
+      return WHOLE; // Si, Ci, li and unknown names: no information
+  }
+}
+
+/** Outward-rounded interval arithmetic (spec 3.8). */
+export function evalInterval(ast: ExpressionNode, ctx: InterpContext): Interval {
+  if (isConstantNode(ast)) {
+    const v = constantValue(ast.value);
+    if (Number.isNaN(v)) return EMPTY;
+    return Number.isInteger(v) && Math.abs(v) <= 2 ** 53
+      ? point(v)
+      : { lo: nextDown(v), hi: nextUp(v) };
+  }
+  if (isSymbolNode(ast)) {
+    const bound = lookup(ctx, ast.name);
+    if (typeof bound === 'number') return point(bound);
+    if (bound !== undefined) return bound;
+    return CONSTANT_ENCLOSURES.get(ast.name) ?? WHOLE;
+  }
+  if (isUnaryOperatorNode(ast)) {
+    const a = evalInterval(ast.args[0], ctx);
+    return ast.op === '-' ? negI(a) : a;
+  }
+  if (isOperatorNode(ast)) {
+    const a = evalInterval(ast.args[0], ctx);
+    const b = evalInterval(ast.args[1], ctx);
+    switch (ast.op) {
+      case '+':
+        return addI(a, b);
+      case '-':
+        return subI(a, b);
+      case '*':
+        return mulI(a, b);
+      case '/':
+        return divI(a, b);
+      case '^':
+        return powI(a, b);
+      case '%':
+        return modI(a, b);
+    }
+  }
+  if (isFunctionNode(ast)) {
+    const args = ast.args.map((arg) => evalInterval(arg, ctx));
+    if (args.some(isEmpty)) return EMPTY;
+    return applyInterval(ast.fn, args, ctx.angleUnit);
+  }
+  return WHOLE; // a RelationalNode has no value: no information
+}
+
+type Structural = 'domain' | 'pole';
+
+/** The smallest normal float; below it a float may be a non-zero value rounded toward 0. */
+const MIN_NORMAL = 2 ** -1022;
+/** Functions whose value is below MIN_NORMAL only when their argument is (f(t) ~ c*t near 0). */
+const TINY_AT_TINY: ReadonlySet<string> = new Set([
+  'sqrt',
+  'cbrt',
+  'abs',
+  'sin',
+  'tan',
+  'asin',
+  'atan',
+  'sinh',
+  'tanh',
+]);
+
+/**
+ * True when evalReal(node) is below MIN_NORMAL only because a non-zero value underflowed: exp of a
+ * finite argument, or a product, quotient or power of finite operands that are non-zero or
+ * themselves underflowed. Such a node is not a zero of the true expression, so it is no pole of
+ * the node above it (3.7: overflow never counts, and neither does underflow).
+ */
+function underflowed(node: ExpressionNode, ctx: InterpContext): boolean {
+  if (!(Math.abs(evalReal(node, ctx)) < MIN_NORMAL)) return false;
+  const nonZero = (child: ExpressionNode): boolean => {
+    const v = evalReal(child, ctx);
+    return Number.isFinite(v) && (v !== 0 || underflowed(child, ctx));
+  };
+  if (isUnaryOperatorNode(node)) return underflowed(node.args[0], ctx);
+  if (isOperatorNode(node)) {
+    const [left, right] = node.args;
+    if (node.op === '*') return nonZero(left) && nonZero(right);
+    if (node.op !== '/' && node.op !== '^') return false;
+    const r = evalReal(right, ctx);
+    return nonZero(left) && Number.isFinite(r) && r !== 0;
+  }
+  if (!isFunctionNode(node)) return false;
+  const arg = node.args[0];
+  if (arg === undefined) return false;
+  if (node.fn === 'exp') return Number.isFinite(evalReal(arg, ctx));
+  return TINY_AT_TINY.has(node.fn) && underflowed(arg, ctx);
+}
+
+/** The structural cause a node itself adds, read from the enclosures of its arguments. */
+function ownCause(ast: ExpressionNode, ctx: InterpContext): Structural | null {
+  if (isOperatorNode(ast)) {
+    const [left, right] = ast.args;
+    const a = evalInterval(left, ctx);
+    const b = evalInterval(right, ctx);
+    if (ast.op === '/' || ast.op === '%') {
+      return containsZero(b) && !underflowed(right, ctx) ? 'pole' : null;
+    }
+    if (ast.op !== '^') return null;
+    if (isPoint(b) && Number.isInteger(b.lo)) {
+      return b.lo < 0 && containsZero(a) && !underflowed(left, ctx) ? 'pole' : null;
+    }
+    if (a.hi < 0) return Math.ceil(b.lo) > b.hi ? 'domain' : null;
+    return containsZero(a) && b.hi < 0 && !underflowed(left, ctx) ? 'pole' : null;
+  }
+  if (!isFunctionNode(ast)) return null;
+  const raw = ast.args[0];
+  if (raw === undefined) return null;
+  const scaled = evalInterval(raw, ctx);
+  const a = ctx.angleUnit === 'deg' && ANGLE_IN.has(ast.fn) ? mulI(scaled, DEG_IN) : scaled;
+  const second = ast.args[1];
+  switch (ast.fn) {
+    case 'sqrt':
+      return a.hi < 0 ? 'domain' : null;
+    case 'log':
+    case 'ln':
+    case 'log10':
+    case 'log2': {
+      if (a.hi < 0) return 'domain';
+      if (containsZero(a)) return underflowed(raw, ctx) ? null : 'pole';
+      if (second === undefined) return null;
+      const base = evalInterval(second, ctx);
+      if (base.hi < 0) return 'domain';
+      return containsZero(logI(base, Math.log)) ? 'pole' : null;
+    }
+    case 'asin':
+    case 'acos':
+      return a.hi < -1 || a.lo > 1 ? 'domain' : null;
+    case 'asec':
+    case 'acsc':
+      return a.lo > -1 && a.hi < 1 ? 'domain' : null;
+    case 'tan':
+    case 'sec':
+      return piMultiplesIn(a.lo, a.hi, 0.5).ks.length > 0 ? 'pole' : null;
+    case 'csc':
+    case 'cot':
+      return piMultiplesIn(a.lo, a.hi, 0).ks.length > 0 && !underflowed(raw, ctx) ? 'pole' : null;
+    case 'factorial':
+      return isPoint(a) && Number.isNaN(factorial(a.lo)) ? 'domain' : null;
+    case 'nCr':
+    case 'nPr': {
+      if (second === undefined) return null;
+      const r = evalInterval(second, ctx);
+      return isPoint(a) && isPoint(r) && Number.isNaN(choose(ast.fn, a.lo, r.lo)) ? 'domain' : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** null when evalReal(node) is finite; else the first structural cause found below, else the node's own. */
+function structuralCause(ast: ExpressionNode, ctx: InterpContext): Structural | null {
+  if (Number.isFinite(evalReal(ast, ctx))) return null;
+  for (const child of ast.args ?? []) {
+    const c = structuralCause(child, ctx);
+    if (c !== null) return c;
+  }
+  return ownCause(ast, ctx);
+}
+
+/** Why evalReal is not finite at a point: 'domain', 'pole', else 'overflow'; null when finite. */
+export function nonFiniteCause(
+  ast: ExpressionNode,
+  ctx: InterpContext,
+): 'domain' | 'pole' | 'overflow' | null {
+  if (Number.isFinite(evalReal(ast, ctx))) return null;
+  return structuralCause(ast, ctx) ?? 'overflow';
+}
+```
+
+Review it against the rules before committing: every `Math.*` result passes through `down2`/`up2` (or a `monotoneI` that does), every `+ - * /` through `nextDown`/`nextUp` (inside `addI`, `mulI`, `recipI`), every pole and extremum test goes through `piMultiplesIn`, and `CONSTANT_ENCLOSURES` names the same constants as `INTERP_CONSTANTS`.
+
+- [ ] **Step 4: Verify and commit.** From the repository root, after `source .claude/run/2026-11-16/bin/env.sh`:
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/interp.test.ts`
+  Expected: PASS (exit 0), `Tests  27 passed (27)`. If the 2000-AST containment property fails, the shrunk counterexample names an operation whose enclosure misses the float that `evalReal` computes: widen that operation as rule 1 says, never the test.
+  Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b`
+  Expected: exit 0, no output.
+  Run: `pnpm.exe exec biome check --error-on-warnings packages/math-engine/src/verify`
+  Expected: exit 0, `Checked N files in ...ms. No fixes applied.` and no diagnostics (the code above is in Biome 2.6.8's format).
+
+```bash
+git add packages/math-engine/src/verify/interp.ts packages/math-engine/src/verify/interp.test.ts
+git commit -F - <<'MSG'
+feat(math-engine): add outward-rounded interval evaluation and nonFiniteCause
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+```
+
+---
+
+## Task 7: Sparse polynomials (`poly.ts`, part 1)
+
+**Files:**
+- Create: `packages/math-engine/src/verify/poly.ts`, `packages/math-engine/src/verify/poly.test.ts`
+
+**Tier:** mechanical
+
+**Interfaces:**
+- Consumes: Task 2 (`Rational`, `rat`, `add`, `mul`, `div`, `cmp`, `powInt`, `toNumber`, `evalRational`); `INTERP_CONSTANTS` (Task 5); from the tree: `type ExpressionNode`, `isOperatorNode`, `isSymbolNode`, `isUnaryOperatorNode` (`packages/math-engine/src/parser/ast.ts`) and, in the test only, `parse(expression: string): ExpressionNode` (`packages/math-engine/src/parser/parser.ts`). `ExpressionNode` is a closed union of six node kinds with no `ParenthesisNode` (`ast.ts`, `NodeType`): the parser flattens parentheses (`convertMathJSNode` in `parser.ts`), so no unwrapping is needed. `OperatorNode.args` is `readonly [ExpressionNode, ExpressionNode]` and `Operator` is `'+' | '-' | '*' | '/' | '^' | '%'`, so the `switch` in `polyFromAst` is exhaustive. Imports stay inside the P2 fence (`../parser/ast`, `./interp`, `./rational`); nothing from `solver/` (its `polynomial.ts` is the producer's extraction, and this is the independent one).
+- Produces (used by Tasks 8, 9, 10 and Plans 3/4 `*.polynomialIdentity`, `identity.polynomial`):
+
+```ts
+export interface Poly { readonly terms: ReadonlyMap<string, Rational> } // key 'x^2*y'; '' for the constant
+export function polyFromAst(ast: ExpressionNode): Poly | null;
+export function polyAdd(a: Poly, b: Poly): Poly;
+export function polySub(a: Poly, b: Poly): Poly;
+export function polyMul(a: Poly, b: Poly): Poly;
+export function polyDerivative(p: Poly, variable: string): Poly;
+export function polyEquals(a: Poly, b: Poly): boolean;
+export function polyIsZero(p: Poly): boolean;
+export function polyEval(p: Poly, at: Readonly<Record<string, Rational>>): Rational; // RangeError if a variable of p is missing from `at`
+export function univariate(p: Poly, variable: string): readonly Rational[] | null;  // dense a0..an; [0] for the zero polynomial
+export function polyNearlyEqual(a: Poly, b: Poly): boolean;
+export function findWitnessPoint(
+  variables: readonly string[], differs: (at: Readonly<Record<string, Rational>>) => boolean,
+): Readonly<Record<string, number>> | null;
+// additive:
+export function polyVariables(p: Poly): readonly string[]; // sorted by code point
+```
+
+Rules (3.8, quoted): `polyFromAst` is "null unless the AST is a polynomial: no function calls, no pi or e, only constant divisors, only non-negative integer exponents up to 64 on a base that contains a variable. A variable-free subtree is folded exactly by evalRational, so `10^-10` is the rational 1/10^10." Monomial keys list variables in code-point order, an exponent of 1 is omitted (`'x^2*y'`). The float-literal rule: `polyNearlyEqual` is "true when every differing coefficient pair (c, c′) satisfies abs(toNumber(c) − toNumber(c′)) ≤ 8·Number.EPSILON·max(abs(toNumber(c)), abs(toNumber(c′)))". The exact witness search: "with one variable, k = 0, 1, −1, 2, −2, … up to abs(k) ≤ 10^6. With several variables (sorted by code point), enumerate integer points by increasing max-norm m = 0..8, lexicographic in ascending integer order within each m, for at most 3 variables. Otherwise, or when no point qualifies," return null.
+
+- [ ] **Step 1: Failing tests.** Create `packages/math-engine/src/verify/poly.test.ts`:
+
+```ts
+import { describe, expect, it } from 'vitest';
+import { parse } from '../parser/parser';
+import {
+  findWitnessPoint,
+  type Poly,
+  polyDerivative,
+  polyEquals,
+  polyEval,
+  polyFromAst,
+  polyNearlyEqual,
+  polyVariables,
+  univariate,
+} from './poly';
+import { cmp, mul, type Rational, rat } from './rational';
+
+const P = (s: string): Poly => {
+  const p = polyFromAst(parse(s));
+  if (p === null) throw new Error(`not a polynomial: ${s}`);
+  return p;
+};
+const coeff = (p: Poly, key: string): Rational | undefined => p.terms.get(key);
+
+describe('polyFromAst (3.8)', () => {
+  it('expands (x-1)^3', () => {
+    const p = P('(x-1)^3');
+    expect(coeff(p, 'x^3')).toEqual(rat(1n));
+    expect(coeff(p, 'x^2')).toEqual(rat(-3n));
+    expect(coeff(p, 'x')).toEqual(rat(3n));
+    expect(coeff(p, '')).toEqual(rat(-1n));
+    expect(polyEquals(p, P('x^3 - 3*x^2 + 3*x - 1'))).toBe(true);
+  });
+
+  it('folds variable-free subtrees exactly and keys monomials by code point', () => {
+    expect(coeff(P('10^-10*x^2'), 'x^2')).toEqual(rat(1n, 10n ** 10n));
+    expect(coeff(P('x/2'), 'x')).toEqual(rat(1n, 2n));
+    expect(coeff(P('x*a'), 'a*x')).toEqual(rat(1n));
+    const sq = P('(x + y)^2');
+    expect([...sq.terms.keys()].sort()).toEqual(['x*y', 'x^2', 'y^2']);
+    expect(coeff(sq, 'x*y')).toEqual(rat(2n));
+    expect(polyVariables(sq)).toEqual(['x', 'y']);
+  });
+
+  it('rejects everything that is not a polynomial', () => {
+    for (const s of [
+      'sin(x)',
+      'pi*x',
+      'e^x',
+      'x^0.5',
+      'x^65',
+      '1/x',
+      'x % 2',
+      'x^x',
+      '2^x',
+      'x/(1-1)',
+    ]) {
+      expect(polyFromAst(parse(s))).toBeNull();
+    }
+  });
+});
+
+describe('derivative, evaluation and the dense form', () => {
+  it('differentiates term by term', () => {
+    expect(polyEquals(polyDerivative(P('x^3*y + y'), 'x'), P('3*x^2*y'))).toBe(true);
+  });
+
+  it('evaluates exactly', () => {
+    expect(polyEval(P('x^2 + 1'), { x: rat(1n, 2n) })).toEqual(rat(5n, 4n));
+    expect(() => polyEval(P('x + y'), { x: rat(1n) })).toThrow(RangeError);
+  });
+
+  it('gives dense coefficients a0..an', () => {
+    expect(univariate(P('x^3 - 2*x'), 'x')).toEqual([rat(0n), rat(-2n), rat(0n), rat(1n)]);
+    expect(univariate(P('x*y'), 'x')).toBeNull();
+    expect(univariate(P('x - x'), 'x')).toEqual([rat(0n)]);
+    expect(univariate(P('7'), 'x')).toEqual([rat(7n)]);
+  });
+});
+
+describe('polyNearlyEqual (the float-literal rule)', () => {
+  it('accepts float64 rounding of literals only', () => {
+    expect(polyNearlyEqual(P('0.30000000000000004*x'), P('0.3*x'))).toBe(true);
+    expect(polyNearlyEqual(P('0.3*x'), P('0.31*x'))).toBe(false);
+    expect(polyNearlyEqual(P('x'), P('2*x'))).toBe(false);
+    expect(polyNearlyEqual(P('x + 1'), P('x'))).toBe(false);
+    expect(polyNearlyEqual(P('x^2 + 1'), P('x^2 + 1'))).toBe(true);
+  });
+});
+
+describe('findWitnessPoint (the exact witness search)', () => {
+  it('visits 0, 1, -1, 2, -2 for one variable', () => {
+    const seen: number[] = [];
+    const found = findWitnessPoint(['x'], (at) => {
+      const k = Number(at['x']?.n ?? 0n);
+      seen.push(k);
+      return k === -2;
+    });
+    expect(seen).toEqual([0, 1, -1, 2, -2]);
+    expect(found).toEqual({ x: -2 });
+  });
+
+  it('finds x = 5001 for the derivative of 10^-10 x^2 claimed 0 (2.1 row 17)', () => {
+    const threshold = rat(1n, 10n ** 6n);
+    const found = findWitnessPoint(['x'], (at) => {
+      const x = at['x'] ?? rat(0n);
+      const diff = mul(rat(2n, 10n ** 10n), x);
+      return cmp(diff.n < 0n ? rat(-diff.n, diff.d) : diff, threshold) > 0;
+    });
+    expect(found).toEqual({ x: 5001 });
+  });
+
+  it('enumerates (a, x) by max-norm, lexicographically, up to m = 8', () => {
+    const seen: string[] = [];
+    const none = findWitnessPoint(['x', 'a'], (at) => {
+      seen.push(`${at['a']?.n ?? 'none'},${at['x']?.n ?? 'none'}`);
+      return false;
+    });
+    expect(none).toBeNull();
+    expect(seen.slice(0, 3)).toEqual(['0,0', '-1,-1', '-1,0']);
+    expect(seen).toHaveLength(17 * 17);
+  });
+
+  it('separates 2a + 4 from 2x + 4 at (a, x) = (-1, 0) (me-symbolic-06)', () => {
+    const left = P('2*a + 4');
+    const right = P('2*x + 4');
+    const found = findWitnessPoint(
+      ['a', 'x'],
+      (at) => cmp(polyEval(left, at), polyEval(right, at)) !== 0,
+    );
+    expect(found).toEqual({ a: -1, x: 0 });
+  });
+
+  it('gives up above 3 variables', () => {
+    expect(findWitnessPoint(['a', 'b', 'c', 'd'], () => true)).toBeNull();
+  });
+});
+```
+
+- [ ] **Step 2: Run, expect RED.** From the repository root (Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`):
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/poly.test.ts`
+  Expected: FAIL (exit 1), the file fails to load with `Error: Cannot find module './poly' imported from .../packages/math-engine/src/verify/poly.test.ts`; "Tests  no tests".
+
+- [ ] **Step 3: Implement.** Create `packages/math-engine/src/verify/poly.ts`:
+
+```ts
+/**
+ * Sparse multivariate polynomials with exact rational coefficients (spec 3.8). Written from the
+ * definitions; never from symbolic/* or cas/* (P2).
+ */
+import type { ExpressionNode } from '../parser/ast';
+import { isOperatorNode, isSymbolNode, isUnaryOperatorNode } from '../parser/ast';
+import { INTERP_CONSTANTS } from './interp';
+import { add, cmp, div, evalRational, mul, powInt, type Rational, rat, toNumber } from './rational';
+
+export interface Poly {
+  readonly terms: ReadonlyMap<string, Rational>;
+}
+
+const ZERO = rat(0n);
+const ONE = rat(1n);
+const byCodePoint = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+function parseKey(key: string): Map<string, number> {
+  const m = new Map<string, number>();
+  if (key === '') return m;
+  for (const part of key.split('*')) {
+    const [name = '', exp] = part.split('^');
+    m.set(name, exp === undefined ? 1 : Number(exp));
+  }
+  return m;
+}
+
+function keyOf(m: ReadonlyMap<string, number>): string {
+  return [...m.entries()]
+    .filter(([, e]) => e > 0)
+    .sort(([a], [b]) => byCodePoint(a, b))
+    .map(([v, e]) => (e === 1 ? v : `${v}^${e}`))
+    .join('*');
+}
+
+function build(entries: Iterable<readonly [string, Rational]>): Poly {
+  const terms = new Map<string, Rational>();
+  for (const [k, c] of entries) {
+    const prev = terms.get(k);
+    const sum = prev === undefined ? c : add(prev, c);
+    if (sum.n === 0n) terms.delete(k);
+    else terms.set(k, sum);
+  }
+  return { terms };
+}
+
+const polyConst = (c: Rational): Poly => build([['', c]]);
+const polyVar = (name: string): Poly => build([[name, ONE]]);
+
+export function polyAdd(a: Poly, b: Poly): Poly {
+  return build([...a.terms, ...b.terms]);
+}
+
+export function polySub(a: Poly, b: Poly): Poly {
+  return build([
+    ...a.terms,
+    ...[...b.terms].map(([k, c]): [string, Rational] => [k, rat(-c.n, c.d)]),
+  ]);
+}
+
+export function polyMul(a: Poly, b: Poly): Poly {
+  const out: Array<[string, Rational]> = [];
+  for (const [ka, ca] of a.terms) {
+    const ma = parseKey(ka);
+    for (const [kb, cb] of b.terms) {
+      const m = new Map(ma);
+      for (const [v, e] of parseKey(kb)) m.set(v, (m.get(v) ?? 0) + e);
+      out.push([keyOf(m), mul(ca, cb)]);
+    }
+  }
+  return build(out);
+}
+
+export function polyDerivative(p: Poly, variable: string): Poly {
+  const out: Array<[string, Rational]> = [];
+  for (const [k, c] of p.terms) {
+    const m = parseKey(k);
+    const e = m.get(variable) ?? 0;
+    if (e === 0) continue;
+    m.set(variable, e - 1);
+    out.push([keyOf(m), mul(c, rat(BigInt(e)))]);
+  }
+  return build(out);
+}
+
+export function polyIsZero(p: Poly): boolean {
+  return p.terms.size === 0;
+}
+
+export function polyEquals(a: Poly, b: Poly): boolean {
+  return polyIsZero(polySub(a, b));
+}
+
+export function polyVariables(p: Poly): readonly string[] {
+  const vars = new Set<string>();
+  for (const k of p.terms.keys()) for (const v of parseKey(k).keys()) vars.add(v);
+  return [...vars].sort(byCodePoint);
+}
+
+export function polyEval(p: Poly, at: Readonly<Record<string, Rational>>): Rational {
+  let sum = ZERO;
+  for (const [k, c] of p.terms) {
+    let term = c;
+    for (const [v, e] of parseKey(k)) {
+      const value = Object.hasOwn(at, v) ? at[v] : undefined;
+      if (value === undefined) throw new RangeError(`polyEval: no value for ${v}`);
+      term = mul(term, powInt(value, e) ?? ZERO);
+    }
+    sum = add(sum, term);
+  }
+  return sum;
+}
+
+export function univariate(p: Poly, variable: string): readonly Rational[] | null {
+  let degree = 0;
+  for (const k of p.terms.keys()) {
+    const m = parseKey(k);
+    for (const v of m.keys()) if (v !== variable) return null;
+    degree = Math.max(degree, m.get(variable) ?? 0);
+  }
+  const dense: Rational[] = Array.from({ length: degree + 1 }, () => ZERO);
+  for (const [k, c] of p.terms) dense[parseKey(k).get(variable) ?? 0] = c;
+  return dense;
+}
+
+export function polyNearlyEqual(a: Poly, b: Poly): boolean {
+  const keys = new Set([...a.terms.keys(), ...b.terms.keys()]);
+  for (const k of keys) {
+    const ca = a.terms.get(k) ?? ZERO;
+    const cb = b.terms.get(k) ?? ZERO;
+    if (cmp(ca, cb) === 0) continue;
+    const x = toNumber(ca);
+    const y = toNumber(cb);
+    if (!(Math.abs(x - y) <= 8 * Number.EPSILON * Math.max(Math.abs(x), Math.abs(y)))) return false;
+  }
+  return true;
+}
+
+const CONSTANT_NAMES: ReadonlySet<string> = new Set(INTERP_CONSTANTS.keys());
+
+/** The parser flattens parentheses (parser.ts convertMathJSNode), so no node wraps another. */
+function hasVariable(ast: ExpressionNode): boolean {
+  if (isSymbolNode(ast)) return !CONSTANT_NAMES.has(ast.name);
+  return (ast.args ?? []).some(hasVariable);
+}
+
+export function polyFromAst(ast: ExpressionNode): Poly | null {
+  if (!hasVariable(ast)) {
+    const c = evalRational(ast, {});
+    return c === null ? null : polyConst(c);
+  }
+  if (isSymbolNode(ast)) return polyVar(ast.name);
+  if (isUnaryOperatorNode(ast)) {
+    const inner = polyFromAst(ast.args[0]);
+    if (inner === null) return null;
+    return ast.op === '-' ? polySub(polyConst(ZERO), inner) : inner;
+  }
+  if (!isOperatorNode(ast)) return null;
+  const [leftAst, rightAst] = ast.args;
+  switch (ast.op) {
+    case '+':
+    case '-':
+    case '*': {
+      const l = polyFromAst(leftAst);
+      const r = polyFromAst(rightAst);
+      if (l === null || r === null) return null;
+      return ast.op === '+' ? polyAdd(l, r) : ast.op === '-' ? polySub(l, r) : polyMul(l, r);
+    }
+    case '/': {
+      if (hasVariable(rightAst)) return null;
+      const l = polyFromAst(leftAst);
+      const c = evalRational(rightAst, {});
+      const inv = c === null ? null : div(ONE, c);
+      return l === null || inv === null ? null : polyMul(l, polyConst(inv));
+    }
+    case '^': {
+      if (hasVariable(rightAst)) return null;
+      const e = evalRational(rightAst, {});
+      if (e === null || e.d !== 1n || e.n < 0n || e.n > 64n) return null;
+      const base = polyFromAst(leftAst);
+      if (base === null) return null;
+      let result = polyConst(ONE);
+      for (let i = 0n; i < e.n; i++) result = polyMul(result, base);
+      return result;
+    }
+    case '%':
+      return null;
+  }
+}
+
+/** All integer tuples in [-m, m]^n in lexicographic ascending order. */
+function* box(n: number, m: number): Generator<number[]> {
+  if (n === 0) {
+    yield [];
+    return;
+  }
+  for (let first = -m; first <= m; first++) {
+    for (const rest of box(n - 1, m)) yield [first, ...rest];
+  }
+}
+
+export function findWitnessPoint(
+  variables: readonly string[],
+  differs: (at: Readonly<Record<string, Rational>>) => boolean,
+): Readonly<Record<string, number>> | null {
+  const vars = [...variables].sort(byCodePoint);
+  if (vars.length > 3) return null;
+  const asRational = (coords: readonly number[]) =>
+    Object.fromEntries(vars.map((v, i) => [v, rat(BigInt(coords[i] ?? 0))]));
+  const asNumber = (coords: readonly number[]) =>
+    Object.fromEntries(vars.map((v, i) => [v, coords[i] ?? 0]));
+  if (vars.length <= 1) {
+    for (let m = 0; m <= 1_000_000; m++) {
+      for (const k of m === 0 ? [0] : [m, -m]) {
+        const coords = vars.length === 0 ? [] : [k];
+        if (differs(asRational(coords))) return asNumber(coords);
+        if (vars.length === 0) return null;
+      }
+    }
+    return null;
+  }
+  for (let m = 0; m <= 8; m++) {
+    for (const coords of box(vars.length, m)) {
+      if (Math.max(...coords.map(Math.abs)) !== m) continue;
+      if (differs(asRational(coords))) return asNumber(coords);
+    }
+  }
+  return null;
+}
+```
+
+- [ ] **Step 4: Verify and commit.** From the repository root:
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/poly.test.ts`
+  Expected: PASS (exit 0), "Tests  12 passed (12)".
+  Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b` (the package `typecheck` script: `tsconfig.src.json` and `tsconfig.test.json`)
+  Expected: exit 0, no output.
+  Run: `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
+  Expected: exit 0, "No fixes applied." and no diagnostics. (The code above is already in Biome 2.6.8 format at line width 100.)
+
+```bash
+git add packages/math-engine/src/verify/poly.ts packages/math-engine/src/verify/poly.test.ts
+git commit -F - <<'MSG'
+feat(math-engine): add exact sparse polynomials and the exact witness search
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+```
+
+---
+
+## Task 8: Sturm sequences, gcd, complex Horner and exact rational limits (`poly.ts`, part 2)
+
+**Files:**
+- Modify: `packages/math-engine/src/verify/poly.ts` (append), `packages/math-engine/src/verify/poly.test.ts` (append)
+
+**Tier:** mechanical
+
+**Interfaces:**
+- Consumes: Task 2 (`Rational`, `rat`, `add`, `sub`, `mul`, `div`, `cmp`, `toNumber`, `gcdBig`, `bitLength`; `rationalFromNumber` in the test only); Task 7 (`univariate`, the `P` test helper, the `ZERO` and `ONE` module constants). Nothing from `solver/` or `cas/` (ruling 1: the verify core keeps its own polynomial algebra, and the import-fence test pins it).
+- Produces (used by Task 10 and Plan 4 `limit.rational`):
+
+```ts
+export type Dense = readonly Rational[]; // a0..an; [] or [0] is the zero polynomial
+export function sturmSequence(coeffs: Dense): readonly Dense[];   // of the square-free part, each entry primitive
+export function countRealRoots(seq: readonly Dense[], lo: Rational | null, hi: Rational | null): number; // distinct roots in (lo, hi]
+export function complexHorner(coeffs: Dense, z: { readonly re: number; readonly im: number }): { readonly re: number; readonly im: number };
+export function polyGcd(a: Dense, b: Dense): Dense;               // monic; [0] when both are zero
+export type ExactLimit =
+  | { readonly kind: 'value'; readonly value: Rational }
+  | { readonly kind: '+inf' } | { readonly kind: '-inf' } | { readonly kind: 'dne' };
+export function rationalFunctionLimit(
+  num: Dense, den: Dense, point: Rational | '+inf' | '-inf', direction: 'both' | 'left' | 'right',
+): ExactLimit;
+// additive helpers (Task 10):
+export function denseTrim(p: Dense): readonly Rational[];          // trailing zeros removed; [] for zero
+export function denseDegree(p: Dense): number;                     // -1 for the zero polynomial
+export function denseEval(p: Dense, x: Rational): Rational;
+export function denseDerivative(p: Dense): readonly Rational[];
+export function denseDivide(a: Dense, b: Dense): { readonly q: readonly Rational[]; readonly r: readonly Rational[] }; // RangeError if b is zero
+export function maxCoefficientBits(seq: readonly Dense[]): number; // max bitLength over numerators and denominators
+export const STURM_MAX_DEGREE = 24;
+export const STURM_MAX_BITS = 4096;
+```
+
+Rules (3.8, quoted): "Each Sturm remainder is made primitive (denominators cleared, then divided by the gcd of the numerators) to bound coefficient growth." Primitive scaling multiplies only by positive numbers, so signs, and hence sign variations, are kept. The sequence is built from the square-free part F / gcd(F, F′), so `x^2` counts 1 (3.8) and a root that is an interval end is counted on the half-open side: V(lo) − V(hi) counts the distinct roots in (lo, hi] (at a root c of a square-free p, V(c) equals the count just right of c). `STURM_MAX_DEGREE` and `STURM_MAX_BITS` are the 3.6.1 step-5 limits ("above degree 24 or when an intermediate coefficient exceeds 4096 bits").
+
+- [ ] **Step 1: Failing tests.** In `packages/math-engine/src/verify/poly.test.ts`, replace the `./poly` and `./rational` imports with these (sorted the way Biome's `organizeImports` wants them; any other order fails `biome ci`):
+
+```ts
+import {
+  complexHorner,
+  countRealRoots,
+  type Dense,
+  denseDivide,
+  findWitnessPoint,
+  type Poly,
+  polyDerivative,
+  polyEquals,
+  polyEval,
+  polyFromAst,
+  polyGcd,
+  polyNearlyEqual,
+  polyVariables,
+  rationalFunctionLimit,
+  sturmSequence,
+  univariate,
+} from './poly';
+import { cmp, mul, type Rational, rat, rationalFromNumber } from './rational';
+```
+
+Then append to the end of the file:
+
+```ts
+const D = (s: string): Dense => {
+  const u = univariate(P(s), 'x');
+  if (u === null) throw new Error(`not univariate: ${s}`);
+  return u;
+};
+const R = (x: number): Rational => {
+  const r = rationalFromNumber(x);
+  if (r === null) throw new Error(`not finite: ${x}`);
+  return r;
+};
+
+describe('Sturm counts (3.8)', () => {
+  const cubic = sturmSequence(D('(x-1)*(x-2)*(x-3)'));
+
+  it('counts the three roots of (x-1)(x-2)(x-3) per interval', () => {
+    expect(countRealRoots(cubic, null, null)).toBe(3);
+    expect(countRealRoots(cubic, R(1.5), R(2.5))).toBe(1);
+    expect(countRealRoots(cubic, R(3), null)).toBe(0);
+  });
+
+  it('counts a root at the right end and not at the left end: (lo, hi]', () => {
+    expect(countRealRoots(cubic, R(1), R(2))).toBe(1);
+    expect(countRealRoots(cubic, R(0), R(1))).toBe(1);
+    expect(countRealRoots(cubic, R(2), R(3))).toBe(1);
+    expect(countRealRoots(cubic, R(2), R(2))).toBe(0);
+  });
+
+  it('counts distinct roots: x^2 counts 1, (x-1)^3*(x+2)^2 counts 2', () => {
+    expect(countRealRoots(sturmSequence(D('x^2')), null, null)).toBe(1);
+    expect(countRealRoots(sturmSequence(D('(x-1)^3*(x+2)^2')), null, null)).toBe(2);
+  });
+
+  it('counts no real roots of x^2 + 1 and of a nonzero constant', () => {
+    expect(countRealRoots(sturmSequence(D('x^2 + 1')), null, null)).toBe(0);
+    expect(countRealRoots(sturmSequence(D('7')), null, null)).toBe(0);
+  });
+
+  it('isolates the solver double root 1.000000001379327 at h1 = 1e-8 (3.6.1)', () => {
+    const seq = sturmSequence(D('x^3 - 4*x^2 + 5*x - 2'));
+    const r = 1.000000001379327;
+    expect(countRealRoots(seq, R(r - 1e-9), R(r + 1e-9))).toBe(0);
+    expect(countRealRoots(seq, R(r - 1e-8), R(r + 1e-8))).toBe(1);
+  });
+});
+
+describe('gcd, division and complex Horner', () => {
+  it('gives the monic gcd', () => {
+    const f = D('(x-1)^2*(x-2)');
+    const g = polyGcd(f, D('3*x^2 - 8*x + 5'));
+    expect(g).toEqual([rat(-1n), rat(1n)]);
+    expect(polyGcd(D('2*x + 4'), D('0'))).toEqual([rat(2n), rat(1n)]);
+    expect(polyGcd(D('0'), D('0'))).toEqual([rat(0n)]);
+  });
+
+  it('divides exactly', () => {
+    const { q, r } = denseDivide(D('x^3 - 1'), D('x - 1'));
+    expect(q).toEqual([rat(1n), rat(1n), rat(1n)]);
+    expect(r).toEqual([]);
+    expect(() => denseDivide(D('x'), D('0'))).toThrow(RangeError);
+  });
+
+  it('evaluates x^2 + 1 at i to 0', () => {
+    expect(complexHorner(D('x^2 + 1'), { re: 0, im: 1 })).toEqual({ re: 0, im: 0 });
+    expect(complexHorner(D('x^2 + 1'), { re: 1, im: 0 })).toEqual({ re: 2, im: 0 });
+  });
+});
+
+describe('rationalFunctionLimit (3.8)', () => {
+  it('pins the six reference limits', () => {
+    expect(rationalFunctionLimit(D('1'), D('x'), rat(0n), 'both')).toEqual({ kind: 'dne' });
+    expect(rationalFunctionLimit(D('1'), D('x'), rat(0n), 'right')).toEqual({ kind: '+inf' });
+    expect(rationalFunctionLimit(D('x^2 - 1'), D('x - 1'), rat(1n), 'both')).toEqual({
+      kind: 'value',
+      value: rat(2n),
+    });
+    expect(rationalFunctionLimit(D('2*x + 1'), D('x - 3'), '+inf', 'both')).toEqual({
+      kind: 'value',
+      value: rat(2n),
+    });
+    expect(rationalFunctionLimit(D('10^20'), D('x + 10^20'), '+inf', 'both')).toEqual({
+      kind: 'value',
+      value: rat(0n),
+    });
+    expect(rationalFunctionLimit(D('1'), D('x + 10^-20'), rat(0n), 'both')).toEqual({
+      kind: 'value',
+      value: rat(10n ** 20n),
+    });
+  });
+
+  it('reads one-sided signs from the zero order of the denominator', () => {
+    expect(rationalFunctionLimit(D('1'), D('x'), rat(0n), 'left')).toEqual({ kind: '-inf' });
+    expect(rationalFunctionLimit(D('1'), D('x^2'), rat(0n), 'both')).toEqual({ kind: '+inf' });
+    expect(rationalFunctionLimit(D('x^3'), D('x'), '-inf', 'both')).toEqual({ kind: '+inf' });
+    expect(rationalFunctionLimit(D('x^3'), D('x^2'), '-inf', 'both')).toEqual({ kind: '-inf' });
+    expect(rationalFunctionLimit(D('x'), D('0'), rat(0n), 'both')).toEqual({ kind: 'dne' });
+  });
+});
+```
+
+- [ ] **Step 2: Run, expect RED.** From the repository root:
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/poly.test.ts`
+  Expected: FAIL (exit 1). `poly.test.ts` fails while tests are being collected with `TypeError: sturmSequence is not a function` (the `Sturm counts` describe body calls it); "Tests  no tests", so no test in the file reports a pass. Vitest inlines source modules, so a missing named export reads as `undefined`; there is no SyntaxError.
+
+- [ ] **Step 3: Implement.** Replace the `./rational` import of `poly.ts` with this one (Biome breaks it over lines at width 100):
+
+```ts
+import {
+  add,
+  bitLength,
+  cmp,
+  div,
+  evalRational,
+  gcdBig,
+  mul,
+  powInt,
+  type Rational,
+  rat,
+  sub,
+  toNumber,
+} from './rational';
+```
+
+Then append to the end of the file:
+
+```ts
+export type Dense = readonly Rational[];
+
+export const STURM_MAX_DEGREE = 24;
+export const STURM_MAX_BITS = 4096;
+
+const signOf = (r: Rational): -1 | 0 | 1 => (r.n > 0n ? 1 : r.n < 0n ? -1 : 0);
+
+export function denseTrim(p: Dense): readonly Rational[] {
+  let n = p.length;
+  while (n > 0 && (p[n - 1]?.n ?? 0n) === 0n) n--;
+  return p.slice(0, n);
+}
+
+export function denseDegree(p: Dense): number {
+  return denseTrim(p).length - 1;
+}
+
+export function denseEval(p: Dense, x: Rational): Rational {
+  let acc = ZERO;
+  for (let i = p.length - 1; i >= 0; i--) acc = add(mul(acc, x), p[i] ?? ZERO);
+  return acc;
+}
+
+export function denseDerivative(p: Dense): readonly Rational[] {
+  return denseTrim(p.slice(1).map((c, i) => mul(c, rat(BigInt(i + 1)))));
+}
+
+export function denseDivide(
+  a: Dense,
+  b: Dense,
+): { readonly q: readonly Rational[]; readonly r: readonly Rational[] } {
+  const divisor = denseTrim(b);
+  const lead = divisor.at(-1);
+  if (lead === undefined) throw new RangeError('denseDivide: division by the zero polynomial');
+  const db = divisor.length - 1;
+  const r = [...denseTrim(a)];
+  const q: Rational[] = Array.from({ length: Math.max(0, r.length - db) }, () => ZERO);
+  while (r.length > db) {
+    const shift = r.length - 1 - db;
+    const c = div(r[r.length - 1] ?? ZERO, lead) ?? ZERO;
+    q[shift] = c;
+    for (let i = 0; i <= db; i++) {
+      r[shift + i] = sub(r[shift + i] ?? ZERO, mul(c, divisor[i] ?? ZERO));
+    }
+    r.pop();
+    while (r.length > 0 && (r[r.length - 1]?.n ?? 0n) === 0n) r.pop();
+  }
+  return { q: denseTrim(q), r };
+}
+
+/** Clear denominators, then divide by the gcd of the numerators: positive scaling only. */
+function primitive(p: Dense): readonly Rational[] {
+  const t = denseTrim(p);
+  if (t.length === 0) return [];
+  let l = 1n;
+  for (const c of t) l = (l / gcdBig(l, c.d)) * c.d;
+  const ints = t.map((c) => (c.n * l) / c.d);
+  let g = 0n;
+  for (const v of ints) g = gcdBig(g, v);
+  return ints.map((v) => rat(v / g));
+}
+
+export function polyGcd(a: Dense, b: Dense): Dense {
+  let x = denseTrim(a);
+  let y = denseTrim(b);
+  while (y.length > 0) {
+    const { r } = denseDivide(x, y);
+    x = y;
+    y = primitive(r);
+  }
+  const lead = x.at(-1);
+  if (lead === undefined) return [ZERO];
+  return x.map((c) => div(c, lead) ?? ZERO);
+}
+
+export function sturmSequence(coeffs: Dense): readonly Dense[] {
+  const p = denseTrim(coeffs);
+  if (p.length <= 1) return [p.length === 0 ? [ZERO] : primitive(p)];
+  const squareFree = denseDivide(p, polyGcd(p, denseDerivative(p))).q;
+  const seq: Dense[] = [primitive(squareFree), primitive(denseDerivative(squareFree))];
+  for (;;) {
+    const prev = seq[seq.length - 2] ?? [];
+    const last = seq[seq.length - 1] ?? [];
+    if (denseDegree(last) <= 0) break;
+    const { r } = denseDivide(prev, last);
+    if (r.length === 0) break;
+    seq.push(primitive(r.map((c) => rat(-c.n, c.d))));
+  }
+  return seq;
+}
+
+function signAt(p: Dense, at: Rational | '-inf' | '+inf'): -1 | 0 | 1 {
+  const t = denseTrim(p);
+  const lead = t.at(-1);
+  if (lead === undefined) return 0;
+  if (at === '+inf') return signOf(lead);
+  if (at === '-inf') return signOf((t.length - 1) % 2 === 0 ? lead : rat(-lead.n, lead.d));
+  return signOf(denseEval(t, at));
+}
+
+function variations(seq: readonly Dense[], at: Rational | '-inf' | '+inf'): number {
+  let count = 0;
+  let previous: -1 | 0 | 1 = 0;
+  for (const p of seq) {
+    const s = signAt(p, at);
+    if (s === 0) continue;
+    if (previous !== 0 && s !== previous) count++;
+    previous = s;
+  }
+  return count;
+}
+
+export function countRealRoots(
+  seq: readonly Dense[],
+  lo: Rational | null,
+  hi: Rational | null,
+): number {
+  if (lo !== null && hi !== null && cmp(lo, hi) >= 0) return 0;
+  return variations(seq, lo ?? '-inf') - variations(seq, hi ?? '+inf');
+}
+
+export function maxCoefficientBits(seq: readonly Dense[]): number {
+  let bits = 0;
+  for (const p of seq) for (const c of p) bits = Math.max(bits, bitLength(c.n), bitLength(c.d));
+  return bits;
+}
+
+export function complexHorner(
+  coeffs: Dense,
+  z: { readonly re: number; readonly im: number },
+): { readonly re: number; readonly im: number } {
+  let re = 0;
+  let im = 0;
+  for (let i = coeffs.length - 1; i >= 0; i--) {
+    const c = toNumber(coeffs[i] ?? ZERO);
+    const nextRe = re * z.re - im * z.im + c;
+    const nextIm = re * z.im + im * z.re;
+    re = nextRe;
+    im = nextIm;
+  }
+  return { re, im };
+}
+
+export type ExactLimit =
+  | { readonly kind: 'value'; readonly value: Rational }
+  | { readonly kind: '+inf' }
+  | { readonly kind: '-inf' }
+  | { readonly kind: 'dne' };
+
+const infinity = (sign: number): ExactLimit => (sign > 0 ? { kind: '+inf' } : { kind: '-inf' });
+
+/** Divide out (x - c) while p(c) = 0; returns the quotient and how many factors were removed. */
+function deflate(
+  p: Dense,
+  c: Rational,
+): { readonly rest: readonly Rational[]; readonly order: number } {
+  let rest = denseTrim(p);
+  let order = 0;
+  const linear: Dense = [rat(-c.n, c.d), ONE];
+  while (rest.length > 1 && denseEval(rest, c).n === 0n) {
+    rest = denseDivide(rest, linear).q;
+    order++;
+  }
+  return { rest, order };
+}
+
+export function rationalFunctionLimit(
+  num: Dense,
+  den: Dense,
+  point: Rational | '+inf' | '-inf',
+  direction: 'both' | 'left' | 'right',
+): ExactLimit {
+  const n = denseTrim(num);
+  const d = denseTrim(den);
+  const leadD = d.at(-1);
+  if (leadD === undefined) return { kind: 'dne' };
+  const leadN = n.at(-1);
+  if (leadN === undefined) return { kind: 'value', value: ZERO };
+  if (point === '+inf' || point === '-inf') {
+    const gap = n.length - 1 - (d.length - 1);
+    if (gap < 0) return { kind: 'value', value: ZERO };
+    const ratio = div(leadN, leadD) ?? ZERO;
+    if (gap === 0) return { kind: 'value', value: ratio };
+    const flip = point === '-inf' && gap % 2 === 1 ? -1 : 1;
+    return infinity(signOf(ratio) * flip);
+  }
+  const top = deflate(n, point);
+  const bottom = deflate(d, point);
+  const common = Math.min(top.order, bottom.order);
+  const excess = bottom.order - common;
+  const nAt = denseEval(top.rest, point);
+  const dAt = denseEval(bottom.rest, point);
+  if (excess === 0 || top.order > bottom.order) {
+    if (top.order > bottom.order) return { kind: 'value', value: ZERO };
+    return { kind: 'value', value: div(nAt, dAt) ?? ZERO };
+  }
+  const right = signOf(nAt) * signOf(dAt);
+  const left = excess % 2 === 0 ? right : -right;
+  if (direction === 'right') return infinity(right);
+  if (direction === 'left') return infinity(left);
+  return right === left ? infinity(right) : { kind: 'dne' };
+}
+```
+
+`deflate` only removes factors while the remaining polynomial has degree ≥ 1, so `dAt` is nonzero whenever `excess` is 0, and `nAt` is nonzero whenever `excess` is positive.
+
+- [ ] **Step 4: Verify and commit.** From the repository root:
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/poly.test.ts`
+  Expected: PASS (exit 0), "Tests  22 passed (22)".
+  Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b`
+  Expected: exit 0, no output.
+  Run: `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
+  Expected: exit 0, "No fixes applied." and no diagnostics.
+
+```bash
+git add packages/math-engine/src/verify/poly.ts packages/math-engine/src/verify/poly.test.ts
+git commit -F - <<'MSG'
+feat(math-engine): add Sturm counts, polynomial gcd and exact rational-function limits
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+```
+
+---
+
+## Task 9: `verifyRoots`, part 1: claims, parsing, the check pipeline and steps 1 to 4 (`roots.ts`)
+
+**Files:**
+- Create: `packages/math-engine/src/verify/roots.ts`, `packages/math-engine/src/verify/roots.test.ts`
+- Modify: `packages/math-engine/src/verify/index.ts` (add the roots exports)
+
+**Tier:** judgment (the pipeline shape, the claim adapter, the claim text and the per-check params are contracts that Tasks 10 to 17 and Plan 3 consume)
+
+**Interfaces:**
+- Consumes: `parse`, `parseRelationSystem`, `isRelationalExpression`, `extractVariables` from `../parser/parser` (`parser.ts:75`, `:387`, `:374`, `:464`; `parseRelationSystem` returns `RelationalNode[]` and throws `ParseError` on anything that is not a relation; `extractVariables` accepts an AST and returns a `Set<string>` without the built-in constants); `createOperatorNode`, `createConstantNode` (`ast.ts:170`), `isRelationalNode`, `isOperatorNode`, `isUnaryOperatorNode`, `isFunctionNode`, `ExpressionNode` from `../parser/ast` (the parser flattens parentheses, `parser.ts:97-99`, and `NodeType` has no `ParenthesisNode`, `ast.ts:20-30`, so no code here unwraps one). The parser and the AST types are the only inputs shared with the solver (independence ruling): nothing here imports from `solver/`, `symbolic/` or `cas/`, and the claim type is declared here, not imported; Task 1 (types, `combineVerdict`, `skippedFrom`, `DEFAULT_BUDGET_MS`, `DEFAULT_SAMPLES`, `MIN_CLEAN_SAMPLES`); Task 2 (`rationalFromNumber`, `formatRational` via Task 3); Task 3 (`formatAst`, `formatNumber`, `formatRational`); Task 4 (`probePoints`, `isClean`, `deriveSeed`, `startBudget`, `BudgetClock`); Task 5 (`compileReal`, `evalReal`, `containsFunction`, `INTERP_CONSTANTS`); Task 6 (`evalInterval`, `excludesZero`, `nonFiniteCause`); Task 7 (`polyFromAst`, `polyIsZero`, `polyEval`, `univariate`, `findWitnessPoint`, `Poly`); Task 8 (`Dense`, `complexHorner`).
+- Produces (used by Task 10, Tasks 11 to 13, Task 17 and Plan 3 `roots` view):
+
+```ts
+export interface RootClaim {
+  /** Structurally compatible with `Solution` from solver/solve.ts:64 (its `Complex` class has real and imag). */
+  readonly value: number | { readonly real: number; readonly imag: number };
+  readonly multiplicity?: number;
+}
+/** Structurally the same union as `SolveResult` (solver/solve.ts:79), so a SolveResult is assignable to it. */
+export type RootsClaim =
+  | { readonly kind: 'set'; readonly roots: readonly RootClaim[]; readonly complete: boolean }
+  | { readonly kind: 'allReals' }
+  | { readonly kind: 'none' };
+/** The only function that knows solve()'s output encoding: copies a SolveResult as solve states it. */
+export function rootsClaimFromSolveResult(result: RootsClaim): RootsClaim;
+export function verifyRoots(equation: string, variable: string, claim: RootsClaim, options?: VerifyOptions): Receipt;
+// additive, used by Task 17 and Plan 3 to pick the label (P15):
+export function claimKindLabel(claim: RootsClaim): 'complete' | 'completeComplex' | 'some' | 'allReals' | 'none';
+// additive, not in the barrel; rule 2 below, used by Task 11 to re-evaluate witnesses:
+export function readEquation(text: string): { readonly lhs: ExpressionNode; readonly rhs: ExpressionNode; readonly F: ExpressionNode } | null;
+```
+
+The barrel gains: `export type { RootClaim, RootsClaim } from './roots';` and `export { claimKindLabel, rootsClaimFromSolveResult, verifyRoots } from './roots';`.
+
+There is no `isPolynomialEquation` (ruling 2 of the revision: `complete` is solve's own claim, never derived by the verifier) and no `Infinity` sentinel: `solve()` returns `SolveResult = { kind: 'set'; roots; complete } | { kind: 'allReals' } | { kind: 'none' }` (`solver/solve.ts:79-82`), and `solveWithSteps` returns the same value as `answer` when `problemType === ProblemType.Equation` (value `'Equation'`; `symbolic/step-solver.ts:135`, enum at `:151`).
+
+**Contracts this task fixes (spec 3.6, 3.6.1, 3.7; decisions marked D are listed under Known judgment calls).**
+
+1. **The claim is solve's own statement** (revision ruling 2; replaces the spec 3.6 sentinel table and its rule `complete = isPolynomialEquation(...)`). `rootsClaimFromSolveResult(result)` copies the result as solve states it: `allReals` and `none` unchanged; `set` keeps `complete` and the roots in order, each root as a plain object `{ value, multiplicity? }` whose complex value becomes the plain `{ real, imag }` (so a claim survives structured cloning to a worker in S4), with `multiplicity` present only when the result has it. It reads no flag of its own and decides nothing. `verifyRoots` never trusts `complete`: a `set` with `complete: true` only adds the `roots.complete` obligation, which steps 6 and 7 (Task 10) establish by exact isolation and the Sturm count or refute; a `set` with `complete: false` (for example the quartic below, which the multi-start solver returns incomplete) is claimed as an incomplete set, and the receipt may still prove each member. Re-read `solver/solve.ts:64-82` when the slice starts; the adapter test below pins the encoding against the live `solve()`, so a changed encoding fails a test (spec R3).
+2. **Reading the input** (the same reading as solve's `toZeroForm`, `solver/solve.ts:765-775`). If `isRelationalExpression(text)`, call `parseRelationSystem(text)`; it must return exactly one `RelationalNode` with `op === '='`, else the input is unreadable (`parseRelationSystem` normalises a lone `=` to `==` itself). For a relation, lhs and rhs are the `RelationalNode`'s args and F = `createOperatorNode('-', 'subtract', [lhs, rhs])`. Otherwise F = `parse(text)` (not wrapped in a subtraction), lhs = F and rhs = `createConstantNode(0)` (from `../parser/ast`, `ast.ts:170`). `readEquation` implements this reading and returns null instead of throwing. A null gives the parse-error receipt (3.6): `readAs` is the raw text, the only check is `roots.finite` skipped `unsupported` with params `{ count }`, assumptions `[domain.real]`, the obligations of the claim kind, verdict from `combineVerdict` (so `unverified`), seed `options.seed ?? 'solve|' + text + '|' + claimText`. `verifyRoots` never throws.
+3. **`input`** is `{ equation, variable }` with the raw strings. **`readAs`** is `formatAst(lhs) + ' = ' + formatAst(rhs)` (an implicit `= 0` reads `formatAst(F) + ' = 0'`, and the seed uses that unwrapped F). **Seed** (3.7): `options.seed ?? deriveSeed('solve', F, claimText)`.
+4. **Claim text** (D): set: `x = v1, v2, ...` where a real value is `formatNumber(v)` and a complex value is `formatNumber(re) + ' + ' + formatNumber(im) + 'i'` (or ` - ` with the absolute imaginary part; a zero real part prints only the imaginary term, `1i`, `-1i`), followed by ` (all real solutions)` when complete with real values only, ` (all solutions, complex included)` when complete with a complex value, ` (solutions found)` when not complete; an empty `some` set reads `x: none found (solutions found)`; `allReals` reads `every real x`; `none` reads `no real solution`; an empty set with `complete: true` reads `x: no solution (all real solutions)` (with the actual variable name in place of x everywhere), and `claimKindLabel` gives it `complete`. A value object with `imag === 0` is the real claim `real` everywhere in this file.
+5. **`claimKindLabel`**: `set` complete with a complex value gives `completeComplex`; `set` complete otherwise gives `complete`; `set` not complete gives `some`; `allReals` and `none` give their own kind.
+6. **Free variables** (D): `extractVariables(F)` minus `variable`. If any remain, every check except `roots.finite` is emitted as skipped `unsupported`, with its params as below.
+7. **Assumptions** (3.6 preamble), in `ASSUMPTION_IDS` order, each with params `{}` unless stated: `angle.radians` (or `angle.degrees` when `options.angleUnit === 'deg'`) when F calls `sin cos tan sec csc cot asin acos atan asec acsc acot`; `log.natural` when F calls `log`; `domain.real` always; `domain.window` with `{ lo, hi }` when `roots.signScan` ran (Task 10); `precision.float64` when a numeric check ran (status `pass` or `fail`, or skipped with `inconclusive`, `insufficient-samples` or `unstable`); `claim.some` when the claim is a `set` that is not complete.
+8. **Numbers** (3.6.1): h(r) = 1e-9·max(1, abs(r)). T(x), the term scale: flatten the top-level `+` and binary `−` chain of lhs and of rhs (no expansion; unary minus is not flattened), evaluate each term with `evalReal` at x and sum the absolute values. Root residual tolerance tol(r) = `(options.tolerance ?? 1e-9)`·max(1, T(r)).
+9. **The pipeline and the budget** (3.7 "Budget"). `const clock = startBudget(options.budgetMs ?? DEFAULT_BUDGET_MS, options.now ?? (() => performance.now()))` calls `now()` once at entry. The checks run in step order (1 to 7). Before each check that applies to the claim kind, if `clock.exhausted()` (one `now()` call), that check and every later applicable check is emitted as `skippedFrom(<the check with its skip params>, 'budget')`, and nothing more runs. `elapsedMs` is `clock.elapsed()` (one final `now()` call). After the pipeline and before `combineVerdict`: if any check was emitted skipped `budget`, re-emit every numeric `fail` whose obligations include an obligation of a budget-skipped `exact` check as `skippedFrom(fail, 'budget')`, so a budget skip never chooses between rule 1a's unverified and refuted (P6: a budget skip may only lower a verdict). Example: `x^2 - 2 = 0` claimed `{-1.41422, 1.41422}` complete is unverified without a budget (exactIsolation passes at j = 4, substitute fails by interval, rule 1a) and must stay unverified when the budget cuts exactIsolation; Task 12's budget test pins it. Represent the pipeline as an ordered array so Task 10 inserts steps 5 to 7 after `roots.substitute` without touching steps 1 to 4:
+
+```ts
+interface RootsContext {
+  readonly F: ExpressionNode;
+  readonly variable: string;
+  readonly claim: RootsClaim;
+  readonly options: VerifyOptions;
+  readonly angleUnit: AngleUnit;
+  readonly seed: string;
+  readonly f: (x: number) => number;              // compileReal(F, variable, { angleUnit })
+  readonly termScale: (x: number) => number;      // T
+  readonly poly: Poly | null;                     // polyFromAst(F)
+  readonly dense: Dense | null;                   // univariate(poly, variable) when poly is univariate in variable
+  readonly freeVariables: readonly string[];      // rule 6
+  readonly claimText: string;
+}
+interface PipelineState {
+  readonly outcomes: Map<CheckId, CheckOutcome>;
+  /** Task 10: the chosen step-5 bracket per distinct real claim, keyed by the claim's index in claim order. */
+  readonly brackets: Map<number, { readonly lo: Rational; readonly hi: Rational }>;
+}
+interface RootsStep {
+  readonly id: CheckId;
+  readonly obligations: readonly ObligationId[];
+  readonly strength: Strength;
+  readonly applies: (ctx: RootsContext, state: PipelineState) => boolean;
+  readonly skipParams: (ctx: RootsContext) => TraceParams; // the params of a skipped outcome
+  readonly run: (ctx: RootsContext, state: PipelineState) => CheckOutcome;
+}
+const ROOT_STEPS: readonly RootsStep[] = [finiteStep, identicallyZeroStep, allRealsProbeStep, substituteStep];
+```
+
+10. **Obligations** (3.6.1, quoted): "`set`: `roots.wellFormed` and `roots.members`, plus `roots.complete` when `complete` is true. `allReals`: `roots.wellFormed` and `roots.identity`. `none`: `roots.wellFormed` and `roots.complete`." The receipt's `checks` are `combineVerdict(...).checks`.
+11. **Params per check** (P5, P9, 4.4; D). Line params are present on every outcome of the check; a `fail` adds the fail params. Counts are numbers; every other value is a string from `formatNumber`, `formatRational`, or the literal `'undefined'`. A skipped outcome (budget, unsupported, free variables, or any skip before the check computed its value) carries its line params with these values: `count` = number of claimed values, `claims` = distinct real claims, `roots: 0`, `samples: 0`, `lo`/`hi` = `formatNumber` of the window the check would use (allRealsProbe: `options.domain ?? [-5, 5]`; signScan: window D of Task 10), `halfWidth: '0'` (P5: sampling checks always carry `samples`, `lo` and `hi`, which the ICU summaries of Tasks 14 and 15 need).
+
+| Check | Line params | Added on fail | Witness on fail |
+|---|---|---|---|
+| `roots.finite` | `count` (claimed values; 0 for `allReals`, `none`, parse error) | `value` | `value`: expected `'a finite number'`, actual `formatNumber(v)` |
+| `roots.identicallyZero` | none | `x`, `actual` | `point` at `{ [variable]: k }`, expected `'0'`, actual `formatRational(F(k))` |
+| `roots.allRealsProbe` | `samples`, `lo`, `hi` | `x`, `actual` | `point`, expected `'0'`, actual `'undefined'` (structural) or `formatNumber(F(x))` |
+| `roots.substitute` | `count` | `x`, `actual` | `point`, expected `'0'`, actual `'undefined'` or `formatNumber(F(r))` |
+| `roots.exactIsolation` (Task 10) | `count`, `halfWidth` | `x`, `actual` | `point`, expected `'0'`, actual `formatRational(F(r))` exact |
+| `roots.sturmCount` (Task 10) | `roots`, `claims` | none | `value` (expected D0, actual distinct claims) or `bracket` |
+| `roots.signScan` (Task 10) | `samples`, `lo`, `hi` | `a`, `b` | `bracket` |
+
+**Algorithm, steps 1 to 4** (3.6.1 table, quoted rules in quotation marks):
+
+1. `roots.finite` (exact, obligation `roots.wellFormed`; every claim kind). For `set`, walk the claimed values in order (a complex value contributes both parts). Fail (structural) at the first claimed real value or complex part that is NaN or ±Infinity, with the witness of the table. Otherwise pass. `allReals` and `none` always pass with `count: 0`.
+2. `roots.identicallyZero` (exact, `roots.identity`; `allReals` only). `ctx.poly === null` gives skipped `unsupported`. `polyIsZero` gives pass. Otherwise `findWitnessPoint([variable], at => polyEval(poly, at).n !== 0n)`: a point gives the fail of the table (k = 0, 1, −1, 2, −2, ...); null gives skipped `inconclusive`.
+3. `roots.allRealsProbe` (numeric, `roots.identity`; `allReals` only). Window `options.domain ?? [-5, 5]` (3.7 "Windows"), points `probePoints({ variables: [variable], count: options.samples ?? DEFAULT_SAMPLES, window }, seed, 'roots.allRealsProbe')`. For each point in order: v = f(x). If v is not finite, `nonFiniteCause(F, { vars: { [variable]: x }, angleUnit })`: `domain` or `pole` fails at once (structural); `overflow` drops the point. If `!isClean(v)` drop it. Else the point is clean: if abs(v) > 1e3·tol(x) and `excludesZero(evalInterval(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit }))`, fail at once (interval route); else if abs(v) > tol(x), remember "exceeded". After the loop: fewer than `MIN_CLEAN_SAMPLES` clean points gives skipped `insufficient-samples`; "exceeded" gives skipped `inconclusive`; F calling `floor`, `ceil` or `round` gives skipped `inconclusive` (3.7 "Non-analytic functions"); otherwise pass. `samples` (outcome field and param) is the clean count.
+4. `roots.substitute` (numeric, `roots.members`; `set` only). An empty claim gives skipped `unsupported` (D). F not polynomial with any complex claim gives skipped `unsupported` (3.6.1). For each claim in order, decide pass, fail or undecided:
+   - a non-finite real claim or complex part is undecided (D; `roots.finite` already failed it);
+   - real r: "(i) Structural: fail if F is not finite at r because of a domain error or a pole (an overflow ... leaves this claim undecided). (ii) Pass if abs(F(r)) ≤ tol(r). (iii) Pass if F(r − h) and F(r + h) are finite with opposite signs and abs(F) grows away from r: max(abs F(r − h), abs F(r + h)) ≤ min(abs F(r − 4h), abs F(r + 4h)). (iv) Fail if abs(F(r)) > 1e3·tol(r) and the `evalInterval` enclosure of F at r excludes 0 ... (v) Otherwise the claim is undecided" (the enclosure in (i) and (iv) is `evalInterval(ctx.F, { vars: { [ctx.variable]: r }, angleUnit: ctx.angleUnit })`);
+   - complex z = (re, im) with polynomial F: w = `complexHorner(dense, z)`; pass if `Math.hypot(w.re, w.im)` ≤ 1e-9·max(1, Σ abs(aᵢ)·abs(z)ⁱ) (with `abs(z) = Math.hypot(re, im)` and abs(aᵢ) from `toNumber`); otherwise undecided.
+   The first failing claim makes the check fail with its witness (rule 3 of 3.5); otherwise any undecided claim makes it skipped `inconclusive`; otherwise pass.
+
+- [ ] **Step 1: Failing tests.** Create `packages/math-engine/src/verify/roots.test.ts`. Every call passes `now: () => 0` (P6).
+
+```ts
+import { describe, expect, it } from 'vitest';
+import { solve } from '../solver/solve';
+import { claimKindLabel, type RootsClaim, rootsClaimFromSolveResult, verifyRoots } from './roots';
+import type { CheckId, CheckOutcome, Receipt } from './types';
+
+const OPTS = { now: () => 0 } as const;
+const set = (values: ReadonlyArray<number | { real: number; imag: number }>, complete: boolean): RootsClaim => ({
+  kind: 'set',
+  roots: values.map((value) => ({ value })),
+  complete,
+});
+const check = (r: Receipt, id: CheckId): CheckOutcome | undefined => r.checks.find((c) => c.checkId === id);
+const status = (r: Receipt, id: CheckId) => check(r, id)?.status;
+const reason = (r: Receipt, id: CheckId) => {
+  const c = check(r, id);
+  return c?.status === 'skipped' ? c.reason : undefined;
+};
+const witness = (r: Receipt, id: CheckId) => {
+  const c = check(r, id);
+  return c?.status === 'fail' ? c.witness : undefined;
+};
+
+describe('rootsClaimFromSolveResult (the claim is what solve() states)', () => {
+  it('copies the live solve() result kind, roots and complete flag as plain data', () => {
+    // A test file may import the solver (the import fence of Task 12 scans non-test files only).
+    expect(rootsClaimFromSolveResult(solve('x - x', 'x'))).toStrictEqual({ kind: 'allReals' });
+    expect(rootsClaimFromSolveResult(solve('x - x + 3', 'x'))).toStrictEqual({ kind: 'none' });
+    expect(rootsClaimFromSolveResult(solve('e^x = -1', 'x'))).toStrictEqual({ kind: 'set', roots: [], complete: false });
+    expect(rootsClaimFromSolveResult(solve('x^2 + 1 = 0', 'x'))).toStrictEqual({
+      kind: 'set',
+      roots: [
+        { value: { real: 0, imag: 1 }, multiplicity: 1 },
+        { value: { real: 0, imag: -1 }, multiplicity: 1 },
+      ],
+      complete: true,
+    });
+    expect(rootsClaimFromSolveResult({ kind: 'set', roots: [{ value: 2 }], complete: false })).toStrictEqual({
+      kind: 'set',
+      roots: [{ value: 2 }],
+      complete: false,
+    });
+  });
+
+  it('labels each claim kind (P15)', () => {
+    expect(claimKindLabel(set([0, 1], true))).toBe('complete');
+    expect(claimKindLabel(set([{ real: 0, imag: 1 }], true))).toBe('completeComplex');
+    expect(claimKindLabel(set([{ real: 2, imag: 0 }], true))).toBe('complete');
+    expect(claimKindLabel(set([0], false))).toBe('some');
+    expect(claimKindLabel({ kind: 'allReals' })).toBe('allReals');
+    expect(claimKindLabel({ kind: 'none' })).toBe('none');
+  });
+});
+
+describe('verifyRoots: the receipt envelope', () => {
+  it('reads the input back, states the claim and seeds from it', () => {
+    const r = verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', { kind: 'allReals' }, OPTS);
+    expect(r.v).toBe(1);
+    expect(r.operation).toBe('solve');
+    expect(r.input).toEqual({ equation: 'x^3 - 3x^2 + 2x = 0', variable: 'x' });
+    expect(r.readAs).toBe('x^3 - 3*x^2 + 2*x = 0');
+    expect(r.claim).toBe('every real x');
+    expect(r.seed).toBe('solve|x^3 - 3*x^2 + 2*x - 0|every real x');
+    expect(r.elapsedMs).toBe(0);
+  });
+
+  it('writes the claim text per kind', () => {
+    expect(verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', set([0, 1, 2], true), OPTS).claim).toBe('x = 0, 1, 2 (all real solutions)');
+    expect(verifyRoots('x^2 + 1 = 0', 'x', set([{ real: 0, imag: 1 }, { real: 0, imag: -1 }], true), OPTS).claim).toBe(
+      'x = 1i, -1i (all solutions, complex included)',
+    );
+    expect(verifyRoots('sin(x) = 0', 'x', set([0], false), OPTS).claim).toBe('x = 0 (solutions found)');
+    expect(verifyRoots('e^x = -1', 'x', set([], false), OPTS).claim).toBe('x: none found (solutions found)');
+    expect(verifyRoots('x^2 + 1 = 0', 'x', { kind: 'none' }, OPTS).claim).toBe('no real solution');
+  });
+
+  it('records the assumptions in ASSUMPTION_IDS order', () => {
+    const tan = verifyRoots('tan(x) = 0', 'x', set([-Math.PI / 2, Math.PI / 2], false), OPTS);
+    expect(tan.assumptions.map((a) => a.id)).toEqual(['angle.radians', 'domain.real', 'precision.float64', 'claim.some']);
+    const cubic = verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', { kind: 'allReals' }, OPTS);
+    expect(cubic.assumptions.map((a) => a.id)).toEqual(['domain.real', 'precision.float64']);
+    const log = verifyRoots('log(x) = 0', 'x', set([1], false), OPTS);
+    expect(log.assumptions.map((a) => a.id)).toContain('log.natural');
+  });
+});
+
+describe('verifyRoots: the 3.6.1 rows decided by steps 1 to 4', () => {
+  it('refutes the pre-fix cubic allReals output by identicallyZero at x = -1 (me-core-01)', () => {
+    const r = verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', { kind: 'allReals' }, OPTS);
+    expect(r.verdict).toBe('refuted');
+    expect(witness(r, 'roots.identicallyZero')).toEqual({ kind: 'point', at: { x: -1 }, expected: '0', actual: '-6' });
+    expect(check(r, 'roots.identicallyZero')?.params).toEqual({ x: '-1', actual: '-6' });
+    expect(status(r, 'roots.allRealsProbe')).toBe('fail');
+    expect(r.obligations).toEqual([
+      { id: 'roots.wellFormed', verdict: 'proved' },
+      { id: 'roots.identity', verdict: 'refuted' },
+    ]);
+  });
+
+  it('refutes ln(x) = 0 claimed [NaN] by roots.finite (me-core-02)', () => {
+    const r = verifyRoots('ln(x) = 0', 'x', set([Number.NaN], false), OPTS);
+    expect(r.verdict).toBe('refuted');
+    expect(witness(r, 'roots.finite')).toEqual({ kind: 'value', expected: 'a finite number', actual: 'NaN' });
+    expect(check(r, 'roots.finite')?.params).toEqual({ count: 1, value: 'NaN' });
+    expect(reason(r, 'roots.substitute')).toBe('inconclusive');
+  });
+
+  it('refutes tan(x) = 0 claimed +-pi/2 by substitute step (iv) (workers-08, 2.1 row 4)', () => {
+    const r = verifyRoots('tan(x) = 0', 'x', set([-Math.PI / 2, Math.PI / 2], false), OPTS);
+    expect(r.verdict).toBe('refuted');
+    const w = witness(r, 'roots.substitute');
+    expect(w?.kind).toBe('point');
+    if (w?.kind === 'point') {
+      expect(w.at).toEqual({ x: -Math.PI / 2 });
+      expect(w.expected).toBe('0');
+      expect(Math.abs(Number(w.actual))).toBeGreaterThan(1e16);
+    }
+    expect(check(r, 'roots.substitute')?.params['x']).toBe(String(-Math.PI / 2));
+  });
+
+  it('proves 2x - 2x = 0 claimed allReals by identicallyZero', () => {
+    const r = verifyRoots('2x - 2x = 0', 'x', { kind: 'allReals' }, OPTS);
+    expect(r.verdict).toBe('proved');
+    expect(status(r, 'roots.identicallyZero')).toBe('pass');
+    expect(status(r, 'roots.allRealsProbe')).toBe('pass');
+    expect(check(r, 'roots.allRealsProbe')?.params).toEqual({ samples: 24, lo: '-5', hi: '5' });
+  });
+
+  it('refutes sqrt(x)^2 = x claimed allReals by the structural probe route (2.1 row 7)', () => {
+    const r = verifyRoots('sqrt(x)^2 = x', 'x', { kind: 'allReals' }, OPTS);
+    expect(r.verdict).toBe('refuted');
+    expect(reason(r, 'roots.identicallyZero')).toBe('unsupported');
+    const w = witness(r, 'roots.allRealsProbe');
+    expect(w?.kind).toBe('point');
+    if (w?.kind === 'point') {
+      expect(w.actual).toBe('undefined');
+      expect(w.at['x']).toBeLessThan(0);
+    }
+  });
+
+  it('never refutes sin((x + 10^11) - 10^11) = sin(x) claimed allReals (2.1 row 40)', () => {
+    const r = verifyRoots('sin((x + 10^11) - 10^11) = sin(x)', 'x', { kind: 'allReals' }, OPTS);
+    expect(r.verdict).toBe('unverified');
+    expect(reason(r, 'roots.identicallyZero')).toBe('unsupported');
+    expect(reason(r, 'roots.allRealsProbe')).toBe('inconclusive');
+  });
+
+  it('checks sin(x) = 0 claimed {0} as some', () => {
+    const r = verifyRoots('sin(x) = 0', 'x', set([0], false), OPTS);
+    expect(r.verdict).toBe('checked');
+    expect(status(r, 'roots.substitute')).toBe('pass');
+    expect(r.obligations.map((o) => o.id)).toEqual(['roots.wellFormed', 'roots.members']);
+  });
+
+  it('leaves e^x = -1 with an empty some set unverified', () => {
+    const r = verifyRoots('e^x = -1', 'x', set([], false), OPTS);
+    expect(r.verdict).toBe('unverified');
+    expect(reason(r, 'roots.substitute')).toBe('unsupported');
+  });
+});
+
+describe('verifyRoots: Review Focus inputs', () => {
+  it('a parse error returns one skipped check and never throws (Review Focus 3)', () => {
+    const r = verifyRoots('x^^2 = 1', 'x', set([1, -1], true), OPTS);
+    expect(r.verdict).toBe('unverified');
+    expect(r.readAs).toBe('x^^2 = 1');
+    expect(r.checks).toEqual([
+      {
+        checkId: 'roots.finite',
+        obligations: ['roots.wellFormed'],
+        strength: 'exact',
+        params: { count: 2 },
+        status: 'skipped',
+        reason: 'unsupported',
+      },
+    ]);
+    expect(r.assumptions.map((a) => a.id)).toEqual(['domain.real']);
+  });
+
+  it('a second free variable skips everything but roots.finite (Review Focus 1)', () => {
+    const r = verifyRoots('x + a = 0', 'x', set([0], true), OPTS);
+    expect(r.verdict).toBe('unverified');
+    expect(status(r, 'roots.finite')).toBe('pass');
+    for (const c of r.checks.filter((c) => c.checkId !== 'roots.finite')) {
+      expect(c.status === 'skipped' && c.reason).toBe('unsupported');
+    }
+  });
+
+  it('accepts a plain expression as "= 0"', () => {
+    const r = verifyRoots('x^2 - 4', 'x', set([2, -2], false), OPTS);
+    expect(r.readAs).toBe('x^2 - 4 = 0');
+    expect(status(r, 'roots.substitute')).toBe('pass');
+    expect(r.obligations.map((o) => o.id)).toEqual(['roots.wellFormed', 'roots.members']);
+  });
+});
+```
+
+- [ ] **Step 2: Run, expect RED.** From the repository root (Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`):
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/roots.test.ts`
+  Expected: FAIL (exit 1). The file errors before any test runs: `Error: Cannot find module './roots' imported from <repo>/packages/math-engine/src/verify/roots.test.ts`, and the summary reads `Tests  no tests` (Vitest 5.1.0 on the Vite 8 module runner; there is no "Failed to resolve import" message).
+
+- [ ] **Step 3: Implement** `roots.ts` by the contracts and algorithm above. Literal code for the parts later tasks parse:
+
+```ts
+/** The only function that knows solve()'s output encoding (solver/solve.ts:64-82). */
+export function rootsClaimFromSolveResult(result: RootsClaim): RootsClaim {
+  if (result.kind !== 'set') return { kind: result.kind };
+  return {
+    kind: 'set',
+    roots: result.roots.map(({ value, multiplicity }) => ({
+      value: typeof value === 'number' ? value : { real: value.real, imag: value.imag },
+      ...(multiplicity === undefined ? {} : { multiplicity }),
+    })),
+    complete: result.complete,
+  };
+}
+
+/** A value object with imag === 0 is the real claim `real`. */
+function asParts(v: RootClaim['value']): { readonly re: number; readonly im: number } {
+  return typeof v === 'number' ? { re: v, im: 0 } : { re: v.real, im: v.imag };
+}
+
+function formatClaimValue(v: RootClaim['value']): string {
+  const { re, im } = asParts(v);
+  if (im === 0) return formatNumber(re);
+  const imag = `${formatNumber(Math.abs(im))}i`;
+  if (re === 0) return im < 0 ? `-${imag}` : imag;
+  return `${formatNumber(re)} ${im < 0 ? '-' : '+'} ${imag}`;
+}
+```
+
+Keep the module's public surface to the Produces block; `RootsContext`, `PipelineState`, `RootsStep` and `ROOT_STEPS` stay internal (Task 10 edits this same file).
+
+- [ ] **Step 4: Barrel.** In `packages/math-engine/src/verify/index.ts` insert the two lines directly after `export { formatAst } from './format';` and before `export type { ... } from './types';`, type line first (Biome `assist/source/organizeImports` orders re-exports by source, `./format` < `./roots` < `./types` < `./verdict`; appended at the end, `biome ci` reports "Sort these exports", which `biome format --write` does not fix):
+
+```ts
+export type { RootClaim, RootsClaim } from './roots';
+export { claimKindLabel, rootsClaimFromSolveResult, verifyRoots } from './roots';
+```
+
+- [ ] **Step 5: Verify and commit.** From the repository root:
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/roots.test.ts`
+  Expected: PASS (exit 0), `Tests  16 passed (16)`.
+  Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b` (the package's `typecheck` script: the solution `tsconfig.json` builds `tsconfig.src.json` and `tsconfig.test.json`)
+  Expected: exit 0, no output (TypeScript 7.1 exits 2 on a type error).
+  Run: `pnpm.exe exec biome format --write packages/math-engine/src/verify/roots.ts packages/math-engine/src/verify/roots.test.ts packages/math-engine/src/verify/index.ts` (the test code above is written for reading; several lines exceed the repository's Biome `lineWidth` of 100 and the formatter wraps them without changing a token), then `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
+  Expected: exit 0, `Checked <n> files in <t>ms. No fixes applied.`
+
+```bash
+git add packages/math-engine/src/verify/roots.ts packages/math-engine/src/verify/roots.test.ts packages/math-engine/src/verify/index.ts
+git commit -F - <<'MSG'
+feat(math-engine): add verifyRoots with the finite, identity, probe and substitution checks
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+```
+
+---
+
+## Task 10: `verifyRoots`, part 2: exact isolation, Sturm count, sign scan, multiplicity and displayed digits
+
+**Files:**
+- Modify: `packages/math-engine/src/verify/roots.ts`, `packages/math-engine/src/verify/roots.test.ts` (append)
+
+**Tier:** judgment (the bisection witness, the claim merging and the digit rule decide Proved; an error here is a false Proved or a false Refuted)
+
+**Interfaces:**
+- Consumes: Task 9 (`RootsContext`, `PipelineState`, `RootsStep`, `ROOT_STEPS`, h, T, tol, the params table); Task 2 (`rationalFromNumber`, `exactRational`, `toNumber`, `cmp`, `rat`, `sub`, `add`, `mul`); Task 3 (`formatNumber`, `formatRational`); Task 5 (`containsFunction`, `compileReal`); Task 6 (`evalInterval`, `excludesZero`); Task 8 (`sturmSequence`, `countRealRoots`, `polyGcd`, `denseDivide`, `denseDerivative`, `denseDegree`, `denseEval`, `maxCoefficientBits`, `STURM_MAX_DEGREE`, `STURM_MAX_BITS`).
+- Produces (used by Task 11 to 13, Task 17 and Plan 3): `Receipt.certifiedRoots` filled per the rules below; additive export `certifiedDecimal(lo: Rational, hi: Rational): string` (not in the barrel).
+
+**Shared rules for steps 5 to 7.**
+- Real claims are the finite real values in claim order; a non-finite value or part is undecided in every step (D): a step that would pass is skipped `inconclusive` instead, and a step may still fail on another claim.
+- Distinct real claims: walk the real claims in order; a claim within h(r) of an earlier distinct claim joins it (3.6.1 "Merge claims within h of each other"). Complex claims (im ≠ 0) are merged within 1e-9 by `Math.hypot` distance.
+- The exact kernels apply when `ctx.dense !== null` and F is not the zero polynomial (D: the zero polynomial gives skipped `unsupported` in steps 5 and 6, Review Focus 5). `denseDegree(dense) > STURM_MAX_DEGREE` or `maxCoefficientBits(sturmSequence(dense)) > STURM_MAX_BITS` gives skipped `too-large`. Compute the Sturm sequence once and keep it on the context.
+
+**Step 5, `roots.exactIsolation`** (exact, `roots.members`; `set` only). Skipped `unsupported` for an empty claim, any complex claim, F not univariate polynomial, or the zero polynomial; `too-large` as above. Otherwise:
+1. For each distinct real claim r in order, for j = 0..5: hⱼ = `10 ** j * 1e-9 * Math.max(1, Math.abs(r))` (this exact float expression, which the halfWidth test reproduces); lo = `rationalFromNumber(r - hⱼ)`, hi = `rationalFromNumber(r + hⱼ)`. Choose the first j whose `countRealRoots(seq, lo, hi)` is exactly 1 and whose (lo, hi] is disjoint from every bracket already chosen (disjoint: `cmp(hi, other.lo) <= 0 || cmp(lo, other.hi) >= 0`). Record it in `state.brackets` under the claim's index.
+2. If every distinct claim has a bracket and no claim is undecided: pass, params `{ count: distinctCount, halfWidth: formatNumber(max hⱼ used) }`.
+3. Else, for the first claim whose j = 5 bracket counts 0: fail, witness `point` at r, expected `'0'`, actual `formatRational(denseEval(dense, rationalFromNumber(r)))` (never `'0'`: a zero at r would lie in the bracket); params add `x: formatNumber(r)`, `actual`.
+4. Else skipped `inconclusive` with `halfWidth` the largest hⱼ chosen so far, or `'0'`.
+
+**Step 6, `roots.sturmCount`** (exact, `roots.complete`; `set` with `complete: true`, or `none`). Skipped `unsupported` when F is not univariate polynomial or is the zero polynomial; `too-large` as above. Otherwise, with N = `countRealRoots(seq, null, null)` and D0 = `denseDegree(denseDivide(dense, polyGcd(dense, denseDerivative(dense))).q)`, R = the number of distinct real claims (0 for `none`), C = the number of claims after merging complex claims within 1e-9 and real claims within h (all claims), U = the number of pairwise different claimed values before any merging (exact equality of (re, im)):
+1. If the claim contains a complex value and U < D0: fail, witness `value`, expected `String(D0)`, actual `String(U)` (3.6.1: "a root is certainly missing").
+2. If R < N: search for an unclaimed root by bisection. Let k be the least integer ≥ 0 with 2^k ≥ the Cauchy bound B = 1 + max over i < n of abs(aᵢ/aₙ) (computed exactly), and start from (−2^k, 2^k], which holds every real root (all ends are dyadic). Depth-first, left half first, skipping intervals with count 0: an interval (lo, hi] with count c = 1 and hi − lo ≤ 1e-6 is the witness interval when no real claim r lies in [lo − h(r), hi + h(r)], and is dropped when one does; every other interval with c ≥ 1 is split at its midpoint into (lo, mid] and (mid, hi]. (Dropping a wider c = 1 interval because a claim lies in it would lose a root beside a claim: for (x − 2)(x − 3) claimed {2}, the interval (2, 4] holds 3 and touches the claim 2.) If the exact F(hi) is 0 for the witness interval, replace it by (hi − w, hi + w] with w = hi − lo and re-check that its count is 1 and that it holds no claim. If both ends survive `exactRational(toNumber(end))` equal to the end (they are dyadic, so they do unless B exceeds about 2^33), fail with witness `bracket` `{ variable, lo: toNumber(lo), hi: toNumber(hi), fLo: formatRational(F(lo)), fHi: formatRational(F(hi)) }`. Any other outcome of the search gives skipped `inconclusive`.
+3. Else, if any claim is undecided: skipped `inconclusive`.
+4. Else pass when R = N and, if the claim contains a complex value, C = D0. Any other disagreement gives skipped `inconclusive` (3.6.1: "more real claims than N, which `roots.exactIsolation` judges per claim").
+Params always `{ roots: N, claims: R }` (`{ roots: 0, claims: R }` when skipped before N is known).
+
+**Step 7, `roots.signScan`** (numeric, `roots.complete`). Emitted only for `set` with `complete: true` or `none`, and only when step 6 was skipped `unsupported` because F is not univariate polynomial, or skipped `too-large` (3.6.1: "runs only when step 6 cannot"). Its `applies` is decided statically, so a budget skip never changes it: the claim kind matches and (`ctx.dense === null`, or the degree exceeds `STURM_MAX_DEGREE`, or the Sturm coefficients exceed `STURM_MAX_BITS`); when the budget runs out before step 6, step 7 is emitted as skipped `budget` exactly when it applies. Window D (3.6.1): the Cauchy bound [−B, B] for polynomial F; otherwise [−10, 10], widened to [−1.1·m, 1.1·m] when the largest claimed absolute real root m exceeds 10; `options.domain` overrides (3.7). Record the assumption `domain.window` with `{ lo: formatNumber(lo), hi: formatNumber(hi) }`.
+1. Evaluate F at the 2001 points xᵢ = lo + i·(hi − lo)/2000 with `ctx.f`. Fewer than `MIN_CLEAN_SAMPLES` clean values: skipped `insufficient-samples`.
+2. For each neighbour pair (a, b) of clean values with strictly opposite signs and no real claim in [a − h(a), b + h(b)]: it is certified when F calls none of `floor`, `ceil`, `round` and contains no `%` operator, abs(F(a)) > 1e3·tol(a) and abs(F(b)) > 1e3·tol(b), the cell enclosure `evalInterval(F, { vars: { [variable]: { lo: a, hi: b } }, angleUnit })` has finite ends, and the point enclosures at a and at b exclude 0 with opposite signs. The first certified pair fails with witness `bracket` `{ variable, lo: a, hi: b, fLo: formatNumber(F(a)), fHi: formatNumber(F(b)) }`, params add `a`, `b`. An uncertified pair is ignored when abs(F) rises toward the gap from both sides (abs F(x₍ᵢ₋₁₎) < abs F(a) and abs F(x₍ᵢ₊₂₎) < abs F(b), both clean), and otherwise marks the scan inconclusive.
+2a. A clean grid point xᵢ with abs(F(xᵢ)) ≤ tol(xᵢ) and no real claim within Δ + h(xᵢ) of it (Δ = (hi − lo)/2000, the grid step) marks the scan inconclusive; it never fails. (A zero that lands exactly on a grid point gives no strictly opposite pair for rule 2 and, when F changes sign across it, no minimum without a sign change for rule 3: for `x^25 - x = 0` on [−2, 2] the point x₅₀₀ is exactly −1 with F = 0, and without this rule the scan would pass with −1 unclaimed.)
+3. For each interior i where abs F(xᵢ) ≤ both clean neighbours and the neighbours do not change sign: refine abs F by 30 golden-section steps on [xᵢ₋₁, xᵢ₊₁]; if the minimum is ≤ 1e-9·max(1, T(x*)) and no real claim lies within 1e-6·max(1, abs(x*)), mark the scan inconclusive (3.6.1 (b)).
+4. If marked: skipped `inconclusive`. Else, F not polynomial: skipped `inconclusive` (3.6.1 (c): "can fail but never pass"). Else pass. Params `{ samples: cleanCount, lo, hi }`; the outcome's `samples` is the clean count.
+
+**Multiplicity and `certifiedRoots`** (3.6.1). Present when the claim is a `set` and `ctx.dense` is non-null, one entry per distinct real claim in claim order, `value` the first claim of the group (so `[]`, never undefined, for such a set with no real claim). When `roots.exactIsolation` passed for the claim's group and the receipt verdict is `proved`: `decimal` = `certifiedDecimal(bracket.lo, bracket.hi)`; otherwise `decimal` is null (3.6.1: "A root whose `decimal` is null (its receipt is not Proved) is shown as the claim gives it"; this overrides the narrower Task 1 doc comment "null when roots.exactIsolation found no bracket"). Compute `certifiedRoots` after `combineVerdict`, since the decimal needs the verdict. The multiplicity rule needs only the step-5 bracket: when `roots.exactIsolation` passed, the certified multiplicity = 1 + the number of i ≥ 1 for which gᵢ = `polyGcd(gᵢ₋₁, denseDerivative(gᵢ₋₁))` (g₀ = dense, stopping when degree < 1) has a root in the bracket (`countRealRoots(sturmSequence(gᵢ), lo, hi) >= 1`); `multiplicity` = the claim's own multiplicity when it equals the certified value, else null. When step 5 did not pass: `decimal` and `multiplicity` are null.
+
+**`certifiedDecimal(lo, hi)`** (3.6.1 "Displayed digits"; literal code):
+
+```ts
+export function certifiedDecimal(lo: Rational, hi: Rational): string {
+  const a = toNumber(lo);
+  const b = toNumber(hi);
+  for (let d = 17; d >= 1; d--) {
+    const s = a.toPrecision(d);
+    if (s === b.toPrecision(d) && !(a < 0 && 0 < b)) return s;
+  }
+  const unsign = (s: string): string => (/^-0[.]?0*$/.test(s) ? s.slice(1) : s);
+  for (let f = 17; f >= 0; f--) {
+    const s = unsign(a.toFixed(f));
+    if (s === unsign(b.toFixed(f))) return s;
+  }
+  return `[${formatNumber(a)}, ${formatNumber(b)}]`;
+}
+```
+
+- [ ] **Step 1: Failing tests.** Append to `packages/math-engine/src/verify/roots.test.ts`. Add `certifiedDecimal` as the first name in the `./roots` import, and insert `import { rat } from './rational';` on its own line directly above the `./roots` import, so the imports read `vitest`, `../solver/solve`, `./rational`, `./roots`, `./types` (Biome 2.6.8 `assist/source/organizeImports` rejects any other order at Step 4). The `./roots` import then reads:
+
+```ts
+import {
+  certifiedDecimal,
+  claimKindLabel,
+  type RootsClaim,
+  rootsClaimFromSolveResult,
+  verifyRoots,
+} from './roots';
+```
+
+(The repository's Biome `lineWidth` is 100, so the formatter keeps this import wrapped.) The appended tests:
+
+```ts
+describe('verifyRoots: the 3.6.1 rows decided by steps 5 to 7', () => {
+  it('proves the cubic {0, 1, 2} complete by exact isolation and the Sturm count', () => {
+    const r = verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', set([0, 1, 2], true), OPTS);
+    expect(r.verdict).toBe('proved');
+    expect(status(r, 'roots.exactIsolation')).toBe('pass');
+    expect(check(r, 'roots.sturmCount')?.params).toEqual({ roots: 3, claims: 3 });
+    expect(r.certifiedRoots?.map((c) => c.decimal)).toEqual(['0.00000000', '1.0000000', '2.00000000']);
+  });
+
+  it('refutes (x-2)(x-3) = 0 claimed {2} complete with a bracket around 3', () => {
+    const r = verifyRoots('(x-2)(x-3) = 0', 'x', set([2], true), OPTS);
+    expect(r.verdict).toBe('refuted');
+    const w = witness(r, 'roots.sturmCount');
+    expect(w?.kind).toBe('bracket');
+    if (w?.kind === 'bracket') {
+      expect(w.variable).toBe('x');
+      expect(w.lo < 3 && 3 <= w.hi).toBe(true);
+      expect(w.hi - w.lo).toBeLessThanOrEqual(2e-6);
+    }
+    // exactIsolation passed for the claim 2, but the receipt is not proved, so no decimal (3.6.1).
+    expect(r.certifiedRoots?.[0]?.decimal).toBeNull();
+  });
+
+  it('proves x^2 = 2 claimed +-sqrt(2) complete', () => {
+    const r = verifyRoots('x^2 = 2', 'x', set([-Math.SQRT2, Math.SQRT2], true), OPTS);
+    expect(r.verdict).toBe('proved');
+    expect(check(r, 'roots.sturmCount')?.params).toEqual({ roots: 2, claims: 2 });
+    expect(verifyRoots('x^2 - 4', 'x', set([2, -2], false), OPTS).verdict).toBe('proved');
+  });
+
+  it("proves today's closed-form output for (x - 1)^2(x - 2) with certified multiplicities", () => {
+    // solve('x^3 - 4x^2 + 5x - 2 = 0', 'x') on the 2026-11-17 tree (closed form since fix wave C).
+    const claim: RootsClaim = {
+      kind: 'set',
+      roots: [
+        { value: 1, multiplicity: 2 },
+        { value: 2, multiplicity: 1 },
+      ],
+      complete: true,
+    };
+    const r = verifyRoots('x^3 - 4x^2 + 5x - 2 = 0', 'x', claim, OPTS);
+    expect(r.verdict).toBe('proved');
+    expect(r.certifiedRoots).toEqual([
+      { value: 1, decimal: '1.0000000', multiplicity: 2 },
+      { value: 2, decimal: '2.00000000', multiplicity: 1 },
+    ]);
+  });
+
+  it('proves the pre-fix solver double roots and shows 1.000000 (2.1 rows 1 and 2)', () => {
+    // The 2026-11-16 multi-start outputs, kept as direct claims (spec 3.6.1 rows); today's solve()
+    // returns the exact 1 with multiplicity 2 for both equations.
+    const a = verifyRoots('x^3 - 4x^2 + 5x - 2 = 0', 'x', set([1.000000001379327, 2], true), OPTS);
+    expect(a.verdict).toBe('proved');
+    expect(check(a, 'roots.exactIsolation')?.params['halfWidth']).toBe(String(10 ** 1 * 1e-9 * Math.max(1, Math.abs(1.000000001379327))));
+    expect(a.certifiedRoots?.[0]?.decimal).toBe('1.000000');
+    const b = verifyRoots('x^3 - 3x + 2 = 0', 'x', set([-2, 1.0000000045317594], true), OPTS);
+    expect(b.verdict).toBe('proved');
+    expect(b.certifiedRoots?.[1]?.decimal).toBe('1.000000');
+  });
+
+  it('proves the triple root of (x + 5)^3(x + 6) and shows -5.00 (2.1 row 3)', () => {
+    const eq = 'x^4 + 21x^3 + 165x^2 + 575x + 750 = 0';
+    const spec = verifyRoots(eq, 'x', set([-4.999929508921385, -6], true), OPTS);
+    expect(spec.verdict).toBe('proved');
+    expect(spec.certifiedRoots?.[0]?.decimal).toBe('-5.00');
+    // solve(eq, 'x') on the 2026-11-17 tree: these two values with complete: false (a quartic goes
+    // to the multi-start search). An incomplete claim still gets each member proved.
+    const tree = verifyRoots(eq, 'x', set([-5.999999999998961, -4.999929508921385], false), OPTS);
+    expect(tree.verdict).toBe('proved');
+    expect(tree.certifiedRoots?.[1]?.decimal).toBe('-5.00');
+  });
+
+  it("proves today's solve() output for the acceptance-2 equations (spec-delta 10)", () => {
+    // Live, not a snapshot: a solver change that this verifier cannot prove fails here.
+    for (const eq of ['x^3 - 4x^2 + 5x - 2 = 0', 'x^3 - 3x + 2 = 0', 'x^4 + 21x^3 + 165x^2 + 575x + 750 = 0']) {
+      expect(verifyRoots(eq, 'x', rootsClaimFromSolveResult(solve(eq, 'x')), OPTS).verdict).toBe('proved');
+    }
+  });
+
+  it('proves (x - 2.00052)^3 = 0 claimed {2.000496} and shows 2.00 (2.1 row 41)', () => {
+    const r = verifyRoots('(x - 2.00052)^3 = 0', 'x', set([2.000496], true), OPTS);
+    expect(r.verdict).toBe('proved');
+    expect(r.certifiedRoots?.[0]?.decimal).toBe('2.00');
+  });
+
+  it('shows a multiplicity only when it is certified (2.1 row 8)', () => {
+    const eq = 'x^3 - 4x^2 + 5x - 2 = 0';
+    const withMultiplicity = (m: number): RootsClaim => ({
+      kind: 'set',
+      roots: [{ value: 1, multiplicity: m }, { value: 2 }],
+      complete: true,
+    });
+    expect(verifyRoots(eq, 'x', withMultiplicity(2), OPTS).certifiedRoots?.map((c) => c.multiplicity)).toEqual([2, null]);
+    expect(verifyRoots(eq, 'x', withMultiplicity(1), OPTS).certifiedRoots?.[0]?.multiplicity).toBeNull();
+    expect(verifyRoots(eq, 'x', withMultiplicity(3), OPTS).certifiedRoots?.[0]?.multiplicity).toBeNull();
+  });
+
+  it('checks x^2 + 1 = 0 claimed {i, -i} complete', () => {
+    const r = verifyRoots('x^2 + 1 = 0', 'x', set([{ real: 0, imag: 1 }, { real: 0, imag: -1 }], true), OPTS);
+    expect(r.verdict).toBe('checked');
+    expect(status(r, 'roots.substitute')).toBe('pass');
+    expect(status(r, 'roots.sturmCount')).toBe('pass');
+    expect(reason(r, 'roots.exactIsolation')).toBe('unsupported');
+    expect(claimKindLabel(set([{ real: 0, imag: 1 }, { real: 0, imag: -1 }], true))).toBe('completeComplex');
+  });
+
+  it('checks x^2 + 1e-10 = 0 with the solver complex pair and never refutes (2.1 row 6)', () => {
+    const r = verifyRoots('x^2 + 1e-10 = 0', 'x', set([{ real: 0, imag: 1e-5 }, { real: 0, imag: -1e-5 }], true), OPTS);
+    expect(r.verdict).toBe('checked');
+    expect(status(r, 'roots.sturmCount')).toBe('pass');
+  });
+
+  it('fails a complete complex claim that lists fewer values than D0', () => {
+    const r = verifyRoots('x^2 + 1 = 0', 'x', set([{ real: 0, imag: 1 }], true), OPTS);
+    expect(r.verdict).toBe('refuted');
+    expect(witness(r, 'roots.sturmCount')).toEqual({ kind: 'value', expected: '2', actual: '1' });
+  });
+
+  it('never refutes 1/(x - 0.005) = 0 claimed none (2.1 row 5)', () => {
+    const r = verifyRoots('1/(x - 0.005) = 0', 'x', { kind: 'none' }, OPTS);
+    expect(r.verdict).toBe('unverified');
+    expect(reason(r, 'roots.sturmCount')).toBe('unsupported');
+    expect(reason(r, 'roots.signScan')).toBe('inconclusive');
+    expect(r.assumptions.map((a) => a.id)).toContain('domain.window');
+  });
+
+  it('proves none for x^2 + 1 = 0 and refutes none for x^2 - 1 = 0', () => {
+    expect(verifyRoots('x^2 + 1 = 0', 'x', { kind: 'none' }, OPTS).verdict).toBe('proved');
+    const r = verifyRoots('x^2 - 1 = 0', 'x', { kind: 'none' }, OPTS);
+    expect(r.verdict).toBe('refuted');
+    const w = witness(r, 'roots.sturmCount');
+    expect(w?.kind === 'bracket' && w.lo < -1 && -1 <= w.hi).toBe(true);
+  });
+
+  it('refutes a root moved by 1e-3 through exactIsolation', () => {
+    const r = verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', set([0, 1.001, 2], true), OPTS);
+    expect(r.verdict).toBe('refuted');
+    expect(witness(r, 'roots.exactIsolation')?.kind).toBe('point');
+    expect(check(r, 'roots.exactIsolation')?.params['x']).toBe('1.001');
+  });
+});
+
+describe('verifyRoots: Review Focus inputs for steps 5 to 7', () => {
+  it('a NaN beside good roots fails only roots.finite and leaves the rest undecided (Review Focus 2)', () => {
+    const r = verifyRoots('x^2 = 1', 'x', set([1, Number.NaN, -1], true), OPTS);
+    expect(r.verdict).toBe('refuted');
+    expect(r.checks.filter((c) => c.status === 'fail').map((c) => c.checkId)).toEqual(['roots.finite']);
+    expect(reason(r, 'roots.substitute')).toBe('inconclusive');
+    expect(reason(r, 'roots.exactIsolation')).toBe('inconclusive');
+    expect(reason(r, 'roots.sturmCount')).toBe('inconclusive');
+  });
+
+  it('the zero polynomial skips the exact kernels (Review Focus 5)', () => {
+    const r = verifyRoots('x - x = 0', 'x', set([1], true), OPTS);
+    expect(r.verdict).toBe('unverified');
+    expect(reason(r, 'roots.exactIsolation')).toBe('unsupported');
+    expect(reason(r, 'roots.sturmCount')).toBe('unsupported');
+    expect(check(r, 'roots.signScan')).toBeUndefined();
+  });
+
+  it('a non-polynomial complete claim runs the sign scan instead of the Sturm count', () => {
+    const r = verifyRoots('sin(x) = 0', 'x', set([0], true), OPTS);
+    expect(reason(r, 'roots.sturmCount')).toBe('unsupported');
+    expect(status(r, 'roots.signScan')).toBe('fail');
+    expect(witness(r, 'roots.signScan')?.kind).toBe('bracket');
+  });
+
+  it('a polynomial above degree 24 skips the exact kernels and the sign scan passes on the Cauchy window', () => {
+    const r = verifyRoots('x^25 - 1 = 0', 'x', set([1], true), OPTS);
+    expect(reason(r, 'roots.exactIsolation')).toBe('too-large');
+    expect(reason(r, 'roots.sturmCount')).toBe('too-large');
+    expect(status(r, 'roots.signScan')).toBe('pass');
+    expect(r.assumptions.find((a) => a.id === 'domain.window')?.params).toEqual({ lo: '-2', hi: '2' });
+    expect(r.verdict).toBe('checked');
+  });
+
+  it('a zero exactly on a sign-scan grid point is never passed over (rule 2a)', () => {
+    // Window [-2, 2], step 0.002: grid point 500 is exactly -1, where F = 0 and F changes sign.
+    const r = verifyRoots('x^25 - x = 0', 'x', set([0, 1], true), OPTS);
+    expect(status(r, 'roots.signScan')).not.toBe('pass');
+    expect(r.verdict).not.toBe('checked');
+  });
+});
+
+describe('certifiedDecimal (3.6.1 displayed digits)', () => {
+  it('keeps the digits both ends agree on, else fixed point, else the bracket', () => {
+    expect(certifiedDecimal(rat(99999999138n, 10n ** 11n), rat(100000001138n, 10n ** 11n))).toBe('1.000000');
+    expect(certifiedDecimal(rat(-500043n, 100000n), rat(-499943n, 100000n))).toBe('-5.00');
+    expect(certifiedDecimal(rat(200030n, 100000n), rat(200070n, 100000n))).toBe('2.00');
+    expect(certifiedDecimal(rat(-1n, 10n ** 9n), rat(1n, 10n ** 9n))).toBe('0.00000000');
+    expect(certifiedDecimal(rat(-1n), rat(1n))).toBe('[-1, 1]');
+  });
+});
+```
+
+Notes the implementer must not "fix" in the tests: the cubic's `0` claim has the bracket (−1e-9, 1e-9], which contains 0, so its decimal comes from the fixed-point rule (`0.00000000`), and the brackets of 1 and 2 at h₀ ((0.999999999, 1.000000001] and (1.999999998, 2.000000002]) agree to 8 and 9 significant digits (`1.0000000`, `2.00000000`). `sin(x) = 0` claimed `{0}` as complete is a direct call (the UI never sends it): the scan on [−10, 10] meets unclaimed sign changes at the nonzero multiples of π, the first in grid order near −3π, and those are interval-certified, so it fails. `certifiedDecimal(rat(-1n), rat(1n))` reaches the bracket form because every `toFixed(f)` of −1 and 1 differs.
+
+- [ ] **Step 2: Run, expect RED.** From the repository root:
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/roots.test.ts`
+  Expected: FAIL (exit 1) in a single run. The 16 Task 9 tests pass. The `certifiedDecimal` test fails with `TypeError: certifiedDecimal is not a function` (Vitest inlines source modules, so a missing named export reads as undefined; there is no SyntaxError). The new `verifyRoots` rows fail their assertions because `roots.exactIsolation`, `roots.sturmCount` and `roots.signScan` are absent from the receipts (status undefined) and `certifiedRoots` is undefined. A row whose assertions all hold before Task 10 (for example a `refuted` verdict already reached by `roots.substitute`) may pass; the summary reads `Tests  <f> failed | <p> passed (37)` with f ≥ 1.
+
+- [ ] **Step 3: Implement** steps 5 to 7, `certifiedRoots` and `certifiedDecimal` by the rules above, inserting the three steps into `ROOT_STEPS` after `substituteStep` in the order exactIsolation, sturmCount, signScan. The obligations of Task 9 do not change.
+
+- [ ] **Step 4: Verify and commit.** From the repository root:
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/roots.test.ts`
+  Expected: PASS (exit 0), `Tests  37 passed (37)` (16 from Task 9, 21 here).
+  Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b`
+  Expected: exit 0, no output.
+  Run: `pnpm.exe exec biome format --write packages/math-engine/src/verify/roots.ts packages/math-engine/src/verify/roots.test.ts`, then `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
+  Expected: exit 0, `Checked <n> files in <t>ms. No fixes applied.`
+
+```bash
+git add packages/math-engine/src/verify/roots.ts packages/math-engine/src/verify/roots.test.ts
+git commit -F - <<'MSG'
+feat(math-engine): certify roots by exact isolation, Sturm counts and sign scans
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+```
+
+---
+
+## Task 11: Fixtures, must-refute rows, the P1 witness sweep and plain params
+
+**Files:**
+- Create: `packages/math-engine/src/verify/fixtures/audit-2026-11-16.ts`, `packages/math-engine/src/verify/fixtures/receipts.ts`, `packages/math-engine/src/verify/fixtures/must-refute.test.ts`, `packages/math-engine/src/verify/params.test.ts`
+- Modify: `packages/math-engine/src/verify/verdict.test.ts` (append the P1 sweep)
+
+**Tier:** integration
+
+**Interfaces:**
+- Consumes: Task 9 and 10 (`verifyRoots`, `readEquation`, `RootsClaim`, `RootClaim`; the witness rules of Task 10 steps 6 and 7: U, h(r) and the claim exclusion of a bracket); Task 6 (`evalInterval`, `excludesZero`, `nonFiniteCause`); Task 7 (`polyFromAst`, `polyEval`, `univariate`); Task 8 (`sturmSequence`, `countRealRoots`, `polyGcd`, `denseDivide`, `denseDerivative`, `denseDegree`); Task 2 (`rationalFromNumber`, `exactRational`); Task 1 types (`CheckId`, `Operation`, `CheckOutcome`, `Receipt`, `Verdict`).
+- Produces (used by Task 12 and by Plans 3 and 4, which append rows to both arrays; not exported from the `verify/index.ts` barrel, so nothing outside `packages/math-engine/src/verify/` imports it; Task 15's `glyph-coverage.test.ts` builds its own receipts with `verifyRoots` from `@nextcalc/math-engine/verify`):
+
+```ts
+// fixtures/audit-2026-11-16.ts (6.1, verbatim interface)
+export interface MustRefute {
+  readonly id: string;
+  readonly operation: Operation;
+  readonly args: Readonly<Record<string, string | number>>;
+  readonly claim: unknown;
+  readonly decidingCheck: CheckId;
+}
+export const MUST_REFUTE: readonly MustRefute[];
+// fixtures/receipts.ts
+export interface FixtureCall {
+  readonly name: string;
+  readonly equation: string;
+  readonly variable: string;
+  readonly claim: RootsClaim;
+  readonly verdict: Verdict;
+}
+export const S1_FIXTURE_CALLS: readonly FixtureCall[];
+export function s1FixtureReceipts(): ReadonlyArray<{ readonly call: FixtureCall; readonly receipt: Receipt }>;
+export function isRootsClaim(value: unknown): value is RootsClaim;
+export function witnessReproduces(equation: string, variable: string, claim: RootsClaim, check: CheckOutcome): boolean;
+```
+
+`witnessReproduces` takes the claim because a witness is only valid against it (Task 1 `Witness`: a `bracket` holds a root "and no claim does"; Task 10 step 6 rule 1: a `value` witness's `actual` is U, the number of pairwise different claimed values). A bracket that holds a claimed root, or a value witness whose `actual` is not U, does not reproduce.
+
+`fixtures/receipts.ts` and `fixtures/audit-2026-11-16.ts` are not test files, so the import fence (Task 12) applies to them: they import only `verify/` files (the fence would also allow `../../parser/parser` and `../../parser/ast`, which they do not need: `readEquation` from `../roots` does the parsing). Like every non-test file under `src/`, they are compiled by `packages/math-engine/tsconfig.src.json` (`lib: ESNext, WebWorker`, `types: []`), so they use no Node global.
+
+- [ ] **Step 1: The fixture data.** Create `packages/math-engine/src/verify/fixtures/audit-2026-11-16.ts`:
+
+```ts
+/**
+ * Wrong outputs the 2026-11-16 audit reproduced, kept as data so they stay meaningful after the fix
+ * wave repairs the producers (spec 6.1). S3 and S4 append rows.
+ */
+import type { CheckId, Operation } from '../types';
+
+export interface MustRefute {
+  readonly id: string; // the audit finding id
+  readonly operation: Operation;
+  readonly args: Readonly<Record<string, string | number>>;
+  readonly claim: unknown; // the wrong output the audit reproduced, in the verifier's claim shape
+  readonly decidingCheck: CheckId;
+}
+
+export const MUST_REFUTE: readonly MustRefute[] = [
+  {
+    id: 'me-core-01',
+    operation: 'solve',
+    args: { equation: 'x^3 - 3x^2 + 2x = 0', variable: 'x' },
+    claim: { kind: 'allReals' },
+    decidingCheck: 'roots.identicallyZero',
+  },
+  {
+    id: 'me-core-01',
+    operation: 'solve',
+    args: { equation: 'sin(pi*x) = 0', variable: 'x' },
+    claim: { kind: 'allReals' },
+    decidingCheck: 'roots.allRealsProbe',
+  },
+  {
+    id: 'me-core-02',
+    operation: 'solve',
+    args: { equation: 'ln(x) = 0', variable: 'x' },
+    claim: { kind: 'set', roots: [{ value: Number.NaN }], complete: false },
+    decidingCheck: 'roots.finite',
+  },
+  {
+    id: 'workers-08',
+    operation: 'solve',
+    args: { equation: 'tan(x) = 0', variable: 'x' },
+    claim: { kind: 'set', roots: [{ value: -Math.PI / 2 }, { value: Math.PI / 2 }], complete: false },
+    decidingCheck: 'roots.substitute',
+  },
+];
+```
+
+- [ ] **Step 2: The shared calls and the witness re-evaluation.** Create `packages/math-engine/src/verify/fixtures/receipts.ts`:
+
+```ts
+/**
+ * The S1 fixture calls (the 3.6.1 expected-results table and the S1 rows of the 2.1 table) and the
+ * route-by-route witness re-evaluation of C2. Shared by the cross-cutting tests.
+ */
+import { evalInterval, excludesZero, nonFiniteCause } from '../interp';
+import {
+  countRealRoots,
+  denseDegree,
+  denseDerivative,
+  denseDivide,
+  polyEval,
+  polyFromAst,
+  polyGcd,
+  sturmSequence,
+  univariate,
+} from '../poly';
+import { exactRational, rationalFromNumber } from '../rational';
+import { type RootClaim, type RootsClaim, readEquation, verifyRoots } from '../roots';
+import type { CheckOutcome, Receipt, Verdict } from '../types';
+
+export interface FixtureCall {
+  readonly name: string;
+  readonly equation: string;
+  readonly variable: string;
+  readonly claim: RootsClaim;
+  readonly verdict: Verdict;
+}
+
+const real = (values: readonly number[], complete: boolean): RootsClaim => ({
+  kind: 'set',
+  roots: values.map((value) => ({ value })),
+  complete,
+});
+const complexPair = (im: number): RootsClaim => ({
+  kind: 'set',
+  roots: [{ value: { real: 0, imag: im } }, { value: { real: 0, imag: -im } }],
+  complete: true,
+});
+const withMultiplicity = (m: number): RootsClaim => ({
+  kind: 'set',
+  roots: [{ value: 1, multiplicity: m }, { value: 2 }],
+  complete: true,
+});
+const ALL_REALS: RootsClaim = { kind: 'allReals' };
+const NONE: RootsClaim = { kind: 'none' };
+const TRIPLE = 'x^4 + 21x^3 + 165x^2 + 575x + 750 = 0';
+
+export const S1_FIXTURE_CALLS: readonly FixtureCall[] = [
+  { name: 'cubic allReals (me-core-01)', equation: 'x^3 - 3x^2 + 2x = 0', variable: 'x', claim: ALL_REALS, verdict: 'refuted' },
+  { name: 'cubic {0, 1, 2}', equation: 'x^3 - 3x^2 + 2x = 0', variable: 'x', claim: real([0, 1, 2], true), verdict: 'proved' },
+  { name: 'ln(x) [NaN] (me-core-02)', equation: 'ln(x) = 0', variable: 'x', claim: real([Number.NaN], false), verdict: 'refuted' },
+  { name: 'tan(x) +-pi/2 (workers-08, 2.1 row 4)', equation: 'tan(x) = 0', variable: 'x', claim: real([-Math.PI / 2, Math.PI / 2], false), verdict: 'refuted' },
+  { name: '(x-2)(x-3) {2}', equation: '(x-2)(x-3) = 0', variable: 'x', claim: real([2], true), verdict: 'refuted' },
+  { name: 'x^2 = 2', equation: 'x^2 = 2', variable: 'x', claim: real([-Math.SQRT2, Math.SQRT2], true), verdict: 'proved' },
+  { name: 'double root (2.1 row 1)', equation: 'x^3 - 4x^2 + 5x - 2 = 0', variable: 'x', claim: real([1.000000001379327, 2], true), verdict: 'proved' },
+  { name: 'double root (2.1 row 2)', equation: 'x^3 - 3x + 2 = 0', variable: 'x', claim: real([-2, 1.0000000045317594], true), verdict: 'proved' },
+  { name: 'triple root, spec values (2.1 row 3)', equation: TRIPLE, variable: 'x', claim: real([-4.999929508921385, -6], true), verdict: 'proved' },
+  { name: 'triple root, tree values (2.1 row 3)', equation: TRIPLE, variable: 'x', claim: real([-5.999999999998961, -4.999929508921385], false), verdict: 'proved' },
+  { name: 'digits across a boundary (2.1 row 41)', equation: '(x - 2.00052)^3 = 0', variable: 'x', claim: real([2.000496], true), verdict: 'proved' },
+  { name: 'multiplicity 2 (2.1 row 8)', equation: 'x^3 - 4x^2 + 5x - 2 = 0', variable: 'x', claim: withMultiplicity(2), verdict: 'proved' },
+  { name: 'multiplicity 1 (2.1 row 8)', equation: 'x^3 - 4x^2 + 5x - 2 = 0', variable: 'x', claim: withMultiplicity(1), verdict: 'proved' },
+  { name: 'multiplicity 3 (2.1 row 8)', equation: 'x^3 - 4x^2 + 5x - 2 = 0', variable: 'x', claim: withMultiplicity(3), verdict: 'proved' },
+  { name: '2x - 2x allReals', equation: '2x - 2x = 0', variable: 'x', claim: ALL_REALS, verdict: 'proved' },
+  { name: 'sqrt(x)^2 = x allReals (2.1 row 7)', equation: 'sqrt(x)^2 = x', variable: 'x', claim: ALL_REALS, verdict: 'refuted' },
+  { name: 'rounding above the margin (2.1 row 40)', equation: 'sin((x + 10^11) - 10^11) = sin(x)', variable: 'x', claim: ALL_REALS, verdict: 'unverified' },
+  { name: 'x^2 + 1 {i, -i}', equation: 'x^2 + 1 = 0', variable: 'x', claim: complexPair(1), verdict: 'checked' },
+  { name: 'x^2 + 1e-10 solver pair (2.1 row 6)', equation: 'x^2 + 1e-10 = 0', variable: 'x', claim: complexPair(1e-5), verdict: 'checked' },
+  { name: 'sin(x) {0} some', equation: 'sin(x) = 0', variable: 'x', claim: real([0], false), verdict: 'checked' },
+  { name: 'e^x = -1 empty some', equation: 'e^x = -1', variable: 'x', claim: real([], false), verdict: 'unverified' },
+  { name: '1/(x - 0.005) none (2.1 row 5)', equation: '1/(x - 0.005) = 0', variable: 'x', claim: NONE, verdict: 'unverified' },
+  { name: 'sin(pi*x) allReals (me-core-01)', equation: 'sin(pi*x) = 0', variable: 'x', claim: ALL_REALS, verdict: 'refuted' },
+  { name: 'x^2 - 1 none', equation: 'x^2 - 1 = 0', variable: 'x', claim: NONE, verdict: 'refuted' },
+  { name: 'x^2 + 1 {i} complete', equation: 'x^2 + 1 = 0', variable: 'x', claim: { kind: 'set', roots: [{ value: { real: 0, imag: 1 } }], complete: true }, verdict: 'refuted' },
+];
+
+export function s1FixtureReceipts(): ReadonlyArray<{ readonly call: FixtureCall; readonly receipt: Receipt }> {
+  return S1_FIXTURE_CALLS.map((call) => ({
+    call,
+    receipt: verifyRoots(call.equation, call.variable, call.claim, { now: () => 0 }),
+  }));
+}
+
+const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> => typeof v === 'object' && v !== null;
+
+export function isRootsClaim(value: unknown): value is RootsClaim {
+  if (!isRecord(value)) return false;
+  if (value['kind'] === 'allReals' || value['kind'] === 'none') return true;
+  return value['kind'] === 'set' && Array.isArray(value['roots']) && typeof value['complete'] === 'boolean';
+}
+
+const parts = (v: RootClaim['value']): { readonly re: number; readonly im: number } =>
+  typeof v === 'number' ? { re: v, im: 0 } : { re: v.real, im: v.imag };
+const claimedValues = (claim: RootsClaim) => (claim.kind === 'set' ? claim.roots.map((root) => parts(root.value)) : []);
+/** The finite real claims (a complex value with imag 0 counts as its real part), as Task 10 reads them. */
+const realClaims = (claim: RootsClaim): number[] =>
+  claimedValues(claim)
+    .filter((p) => p.im === 0 && Number.isFinite(p.re))
+    .map((p) => p.re);
+/** U of Task 10 step 6: pairwise different claimed values before any merging (exact (re, im) equality). */
+const distinctClaimed = (claim: RootsClaim): number => new Set(claimedValues(claim).map((p) => `${p.re}|${p.im}`)).size;
+const h = (r: number): number => 1e-9 * Math.max(1, Math.abs(r));
+
+/** C2: re-evaluate a fail's witness by its route (exact, interval or structural), against the claim it refutes. */
+export function witnessReproduces(equation: string, variable: string, claim: RootsClaim, check: CheckOutcome): boolean {
+  if (check.status !== 'fail') return false;
+  const w = check.witness;
+  const read = readEquation(equation);
+  const poly = read === null ? null : polyFromAst(read.F);
+  if (w.kind === 'value') {
+    if (check.checkId === 'roots.finite') return !Number.isFinite(Number(w.actual));
+    // roots.sturmCount rule 1: re-derive D0 (the degree of the square-free part) through poly.ts,
+    // never from the witness's own strings, so a wrong D0 cannot reproduce (P1, C2); `actual` must be
+    // the claim's own U, so a miscounted claim cannot reproduce either.
+    const dense = poly === null ? null : univariate(poly, variable);
+    if (dense === null) return false;
+    const d0 = denseDegree(denseDivide(dense, polyGcd(dense, denseDerivative(dense))).q);
+    const u = distinctClaimed(claim);
+    return w.expected === String(d0) && w.actual === String(u) && u < d0;
+  }
+  if (read === null) return false;
+  if (w.kind === 'point') {
+    const x = w.at[variable];
+    if (x === undefined) return false;
+    if (check.checkId === 'roots.identicallyZero' || check.checkId === 'roots.exactIsolation') {
+      const r = rationalFromNumber(x);
+      return poly !== null && r !== null && polyEval(poly, { [variable]: r }).n !== 0n;
+    }
+    const ctx = { vars: { [variable]: x }, angleUnit: 'rad' as const };
+    const cause = nonFiniteCause(read.F, ctx);
+    if (cause === 'domain' || cause === 'pole') return w.actual === 'undefined';
+    return excludesZero(evalInterval(read.F, ctx));
+  }
+  if (w.kind === 'bracket') {
+    const reals = realClaims(claim);
+    if (check.checkId === 'roots.sturmCount') {
+      // Task 10 step 6 rule 2: the bracket holds one root and no real claim r lies in [lo - h(r), hi + h(r)].
+      if (!reals.every((r) => r < w.lo - h(r) || r > w.hi + h(r))) return false;
+      const dense = poly === null ? null : univariate(poly, variable);
+      const lo = exactRational(w.lo);
+      const hi = exactRational(w.hi);
+      return dense !== null && lo !== null && hi !== null && countRealRoots(sturmSequence(dense), lo, hi) === 1;
+    }
+    // Task 10 step 7 rule 2: no real claim lies in [lo - h(lo), hi + h(hi)].
+    if (!reals.every((r) => r < w.lo - h(w.lo) || r > w.hi + h(w.hi))) return false;
+    const at = (x: number) => evalInterval(read.F, { vars: { [variable]: x }, angleUnit: 'rad' });
+    const a = at(w.lo);
+    const b = at(w.hi);
+    const cell = evalInterval(read.F, { vars: { [variable]: { lo: w.lo, hi: w.hi } }, angleUnit: 'rad' });
+    return (
+      Number.isFinite(cell.lo) && Number.isFinite(cell.hi) && excludesZero(a) && excludesZero(b) && (a.lo > 0) !== (b.lo > 0)
+    );
+  }
+  return false; // 'bound' witnesses arrive with S4
+}
+```
+
+- [ ] **Step 3: Failing tests.** Create `packages/math-engine/src/verify/fixtures/must-refute.test.ts`:
+
+```ts
+import { describe, expect, it } from 'vitest';
+import { type RootsClaim, verifyRoots } from '../roots';
+import { MUST_REFUTE } from './audit-2026-11-16';
+import { isRootsClaim, s1FixtureReceipts, witnessReproduces } from './receipts';
+
+describe('MUST_REFUTE, S1 rows (6.1 acceptance 3)', () => {
+  const solveRows = MUST_REFUTE.filter((row) => row.operation === 'solve');
+
+  it('holds the four S1 rows', () => {
+    expect(solveRows.map((row) => `${row.id}:${row.decidingCheck}`)).toEqual([
+      'me-core-01:roots.identicallyZero',
+      'me-core-01:roots.allRealsProbe',
+      'me-core-02:roots.finite',
+      'workers-08:roots.substitute',
+    ]);
+  });
+
+  it.each(solveRows)('$id ($args.equation) is refuted by $decidingCheck with a reproducing witness', (row) => {
+    const equation = String(row.args['equation']);
+    const variable = String(row.args['variable']);
+    if (!isRootsClaim(row.claim)) throw new Error(`fixture ${row.id} has no roots claim`);
+    const receipt = verifyRoots(equation, variable, row.claim, { now: () => 0 });
+    expect(receipt.verdict).toBe('refuted');
+    const deciding = receipt.checks.find((c) => c.checkId === row.decidingCheck);
+    expect(deciding?.status).toBe('fail');
+    if (deciding !== undefined) expect(witnessReproduces(equation, variable, row.claim, deciding)).toBe(true);
+  });
+});
+
+describe('S1 fixture calls (C4)', () => {
+  it.each(s1FixtureReceipts().map(({ call, receipt }) => ({ name: call.name, want: call.verdict, got: receipt.verdict })))(
+    '$name gives $want',
+    ({ want, got }) => {
+      expect(got).toBe(want);
+    },
+  );
+});
+
+describe('witnessReproduces judges a witness against the claim (C2)', () => {
+  it('a sturmCount bracket around the claimed root does not reproduce', () => {
+    const equation = '(x-2)(x-3) = 0';
+    const claim: RootsClaim = { kind: 'set', roots: [{ value: 2 }], complete: true };
+    const receipt = verifyRoots(equation, 'x', claim, { now: () => 0 });
+    const fail = receipt.checks.find((c) => c.checkId === 'roots.sturmCount');
+    if (fail?.status !== 'fail' || fail.witness.kind !== 'bracket') throw new Error('expected a sturmCount bracket');
+    expect(witnessReproduces(equation, 'x', claim, fail)).toBe(true);
+    // (1.5, 2.5] holds exactly one root, so only the claim check rejects it: it is the claimed 2.
+    const onClaim = { ...fail, witness: { ...fail.witness, lo: 1.5, hi: 2.5 } };
+    expect(witnessReproduces(equation, 'x', claim, onClaim)).toBe(false);
+  });
+});
+```
+
+The last block pins the claim parameter: without it a roots.ts bug that bracketed the claimed 2 instead of the missing 3 would still count as reproduced (P1, C2).
+
+Append to `packages/math-engine/src/verify/verdict.test.ts`:
+
+```ts
+import { s1FixtureReceipts, witnessReproduces } from './fixtures/receipts';
+
+describe('P1 and C2: every fail in every fixture receipt carries a reproducing witness', () => {
+  const all = s1FixtureReceipts();
+
+  it('re-evaluates every witness by its route', () => {
+    for (const { call, receipt } of all) {
+      for (const check of receipt.checks.filter((c) => c.status === 'fail')) {
+        expect({ name: call.name, check: check.checkId, ok: witnessReproduces(call.equation, call.variable, call.claim, check) }).toEqual({
+          name: call.name,
+          check: check.checkId,
+          ok: true,
+        });
+      }
+    }
+  });
+
+  it('a refuted receipt always holds a fail, and only a refuted one does', () => {
+    for (const { receipt } of all) {
+      expect(receipt.checks.some((c) => c.status === 'fail')).toBe(receipt.verdict === 'refuted');
+    }
+  });
+});
+```
+
+(Move the new `import` line to the top of the file with the others; Biome's import sorting requires it.)
+
+Create `packages/math-engine/src/verify/params.test.ts`:
+
+```ts
+import { describe, expect, it } from 'vitest';
+import { s1FixtureReceipts } from './fixtures/receipts';
+
+const BACKSLASH = String.fromCharCode(92);
+const FORBIDDEN = [BACKSLASH, '{', '}'];
+
+function strings(receipt: ReturnType<typeof s1FixtureReceipts>[number]['receipt']): string[] {
+  const out: string[] = [receipt.claim, receipt.readAs];
+  for (const check of receipt.checks) {
+    for (const value of Object.values(check.params)) out.push(String(value));
+    if (check.status === 'fail') {
+      for (const value of Object.values(check.witness)) {
+        if (typeof value === 'string') out.push(value);
+      }
+    }
+  }
+  for (const assumption of receipt.assumptions) for (const value of Object.values(assumption.params)) out.push(String(value));
+  for (const root of receipt.certifiedRoots ?? []) if (root.decimal !== null) out.push(root.decimal);
+  return out;
+}
+
+describe('P9: params and witness fields are plain values', () => {
+  it('no param, witness, claim or decimal string holds a backslash or a brace', () => {
+    for (const { call, receipt } of s1FixtureReceipts()) {
+      for (const s of strings(receipt)) {
+        expect({ name: call.name, s, bad: FORBIDDEN.some((c) => s.includes(c)) }).toEqual({ name: call.name, s, bad: false });
+      }
+    }
+  });
+
+  it('every param value is a string or a finite number', () => {
+    for (const { receipt } of s1FixtureReceipts()) {
+      for (const check of receipt.checks) {
+        for (const value of Object.values(check.params)) {
+          expect(typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))).toBe(true);
+        }
+      }
+    }
+  });
+});
+```
+
+- [ ] **Step 4: Run.** The fixture code is complete, so these tests go green at once if Tasks 9 and 10 are right; a failure here is a verifier bug in `roots.ts` (or a wrong row), which you fix in `roots.ts` and report, never by editing a row's verdict.
+  Run (Git Bash, repository root, after `source .claude/run/2026-11-16/bin/env.sh`): `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/fixtures/must-refute.test.ts packages/math-engine/src/verify/verdict.test.ts packages/math-engine/src/verify/params.test.ts`
+  Expected: PASS (exit 0), 3 files, 44 tests (must-refute.test.ts 31: 1 + 4 + 25 + 1; verdict.test.ts 11: the 9 of Task 1 + 2; params.test.ts 2).
+
+- [ ] **Step 5: Verify and commit.**
+  Run: `pnpm.exe exec tsc -b packages/math-engine` (the package's `typecheck` script is `tsc -b`: it checks `tsconfig.src.json`, which compiles the two fixture files, and `tsconfig.test.json`, which compiles the tests)
+  Expected: exit 0, no output (TypeScript 7.1 exits 2 on a type error).
+  Run: `pnpm.exe exec biome check --error-on-warnings packages/math-engine/src/verify`
+  Expected: exit 0, no diagnostics. As written, every file of this task has lines over the 100-column `lineWidth` of `biome.json` (the fixture table most of all), so Biome reports `format` diagnostics and nothing else (checked on 2026-11-17 with Biome 2.6.8 on a scratch copy of this task's code under the repository's `biome.json`): run `pnpm.exe exec biome check --write packages/math-engine/src/verify` and re-run the check.
+
+```bash
+git add packages/math-engine/src/verify/fixtures/audit-2026-11-16.ts packages/math-engine/src/verify/fixtures/receipts.ts packages/math-engine/src/verify/fixtures/must-refute.test.ts packages/math-engine/src/verify/verdict.test.ts packages/math-engine/src/verify/params.test.ts
+git commit -F - <<'MSG'
+test(math-engine): pin the S1 must-refute rows, witness reproduction and plain params
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+```
+
+---
+
+## Task 12: Determinism, budget, the import fence and timing
+
+**Files:**
+- Create: `packages/math-engine/src/verify/determinism.test.ts`, `packages/math-engine/src/verify/budget.test.ts`, `packages/math-engine/src/verify/import-fence.test.ts`, `packages/math-engine/src/verify/roots.timing.test.ts`
+- Modify, then revert (Step 6, net no change): `packages/math-engine/src/verify/format.ts` (one forbidden import committed, then reverted in the next commit)
+
+**Tier:** mechanical
+
+**Interfaces:**
+- Consumes: `verifyRoots`, `RootsClaim` (Tasks 9, 10; the budget rule is Task 9 contract 9, including its budget re-emission of a numeric `fail` whose obligation lost its exact check to the budget); `Receipt` (Task 1); `S1_FIXTURE_CALLS` (Task 11); `node:fs`, `node:path` and `import.meta.dirname` (`ImportMeta.dirname` in `@types/node/web-globals/importmeta.d.ts`; the idiom `apps/web/app/page-contrast.test.ts` and the root `vitest.config.ts` use) (types from `@types/node`, pinned in the `catalog` of `pnpm-workspace.yaml`; read the installed version in `packages/math-engine/node_modules/@types/node/package.json`, 26.6.6 on 2026-11-17; `tsconfig.test.json` sets `types: ["node"]`, while `tsconfig.src.json` sets `types: []`, so only test files may use them).
+- Produces: the P2, P6 and P8 gates every later `verify/` change must pass. Plans 3 and 4 extend `determinism.test.ts` with their verifiers.
+
+- [ ] **Step 1: Determinism (P6, acceptance 6).** Create `packages/math-engine/src/verify/determinism.test.ts`:
+
+```ts
+import { describe, expect, it } from 'vitest';
+import { S1_FIXTURE_CALLS } from './fixtures/receipts';
+import { verifyRoots } from './roots';
+import type { Receipt } from './types';
+
+const stable = (r: Receipt): string => JSON.stringify({ ...r, elapsedMs: 0 });
+
+describe('P6: two calls with the same arguments give the same receipt', () => {
+  it.each(S1_FIXTURE_CALLS)('$name', (call) => {
+    const a = verifyRoots(call.equation, call.variable, call.claim, { now: () => 0 });
+    const b = verifyRoots(call.equation, call.variable, call.claim, { now: () => 0 });
+    expect(stable(a)).toBe(stable(b));
+    expect(a.seed).toBe(b.seed);
+  });
+
+  it('a caller seed changes only the seed and the probe points', () => {
+    const a = verifyRoots('2x - 2x = 0', 'x', { kind: 'allReals' }, { now: () => 0, seed: 's1' });
+    expect(a.seed).toBe('s1');
+    expect(a.verdict).toBe('proved');
+  });
+});
+```
+
+- [ ] **Step 2: Budget (P8, acceptance 7).** Create `packages/math-engine/src/verify/budget.test.ts`:
+
+```ts
+import { describe, expect, it } from 'vitest';
+import { type RootsClaim, verifyRoots } from './roots';
+
+/** A clock that advances 10 ms on every call: 0, 10, 20, ... */
+function steppingClock(): { readonly now: () => number; readonly calls: () => number } {
+  let t = -10;
+  let n = 0;
+  return {
+    now: () => {
+      n++;
+      t += 10;
+      return t;
+    },
+    calls: () => n,
+  };
+}
+
+const CUBIC = 'x^3 - 3x^2 + 2x = 0';
+const COMPLETE: RootsClaim = { kind: 'set', roots: [{ value: 0 }, { value: 1 }, { value: 2 }], complete: true };
+
+describe('budget (3.7, P8)', () => {
+  it('skips every check from the first one that starts after the deadline', () => {
+    const clock = steppingClock();
+    const r = verifyRoots(CUBIC, 'x', COMPLETE, { now: clock.now, budgetMs: 25 });
+    expect(r.checks.map((c) => [c.checkId, c.status === 'skipped' ? c.reason : c.status])).toEqual([
+      ['roots.finite', 'pass'],
+      ['roots.substitute', 'pass'],
+      ['roots.exactIsolation', 'budget'],
+      ['roots.sturmCount', 'budget'],
+    ]);
+    expect(r.verdict).toBe('unverified');
+    expect(r.elapsedMs).toBe(40);
+    expect(clock.calls()).toBe(5);
+  });
+
+  it('never passes a check after a budget skip', () => {
+    for (const budgetMs of [5, 15, 25, 35, 45]) {
+      const r = verifyRoots(CUBIC, 'x', COMPLETE, { now: steppingClock().now, budgetMs });
+      const first = r.checks.findIndex((c) => c.status === 'skipped' && c.reason === 'budget');
+      if (first >= 0) {
+        expect(r.checks.slice(first).every((c) => c.status === 'skipped' && c.reason === 'budget')).toBe(true);
+      }
+    }
+  });
+
+  it.each<[string, RootsClaim]>([
+    ['a complete set', COMPLETE],
+    ['allReals', { kind: 'allReals' }],
+    ['none', { kind: 'none' }],
+  ])('budgetMs 0 skips every check of %s and is never proved (acceptance 7)', (_name, claim) => {
+    const r = verifyRoots(CUBIC, 'x', claim, { now: () => 0, budgetMs: 0 });
+    expect(r.checks.length).toBeGreaterThan(0);
+    expect(r.checks.every((c) => c.status === 'skipped' && c.reason === 'budget')).toBe(true);
+    expect(r.verdict).toBe('unverified');
+  });
+
+  it('a budget skip of an exact check never turns rule 1a unverified into refuted (P6)', () => {
+    const c: RootsClaim = {
+      kind: 'set',
+      roots: [{ value: -1.41422 }, { value: 1.41422 }],
+      complete: true,
+    };
+    expect(verifyRoots('x^2 - 2 = 0', 'x', c, { now: () => 0 }).verdict).toBe('unverified');
+    const clock = steppingClock();
+    expect(verifyRoots('x^2 - 2 = 0', 'x', c, { now: clock.now, budgetMs: 25 }).verdict).toBe(
+      'unverified',
+    );
+  });
+});
+```
+
+Every budget test injects its clock (`now`) and its budget (`budgetMs`), and every other `verifyRoots` call in Tasks 12 and 13 passes `now: () => 0` (revision ruling 8: no unit test relies on the real clock). The timing test of Step 4 is the one test that reads `performance.now()`, and only to measure; its `verifyRoots` calls also take `now: () => 0`, so no receipt there depends on the real clock. The stepping clock is read once at entry (0), once before each applicable check (10 for `roots.finite`, 20 for `roots.substitute`, 30 for `roots.exactIsolation`, which is past 25), and once at the end (40): five calls. If the implementation reads the clock more often, the first test names the difference; fix the implementation to the 3.7 rule, not the test.
+
+The last test pins P6 ("a budget skip may only lower a verdict") against rule 1a. Without a budget, `x^2 - 2 = 0` claimed {-1.41422, 1.41422} is `unverified`: `roots.substitute` fails by the interval route (F(1.41422) = 1.82e-5 > 1e3·tol), `roots.exactIsolation` passes at j = 4 on the same obligation `roots.members`, and rule 1a re-emits the numeric fail as skipped `unstable`. Under the stepping clock with `budgetMs: 25`, `roots.exactIsolation` is skipped `budget`, so rule 1a has no exact pass to apply; Task 9 contract 9 therefore re-emits every numeric `fail` whose obligations include an obligation of a budget-skipped exact check as `skippedFrom(fail, 'budget')` before `combineVerdict`, and the verdict stays `unverified`. If this test fails with `refuted`, that re-emission is missing from `roots.ts`: fix `roots.ts`, not the test.
+
+- [ ] **Step 3: The import fence (P2, acceptance 5).** Create `packages/math-engine/src/verify/import-fence.test.ts`:
+
+```ts
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const VERIFY_DIR = import.meta.dirname;
+const SRC_DIR = resolve(VERIFY_DIR, '..');
+const NEWLINE = String.fromCharCode(10);
+
+/**
+ * Runtime import targets allowed besides verify/ itself, relative to src/ without extension (P2).
+ * Every other target outside verify/ is forbidden: solver/, symbolic/, cas/, equivalence/ first.
+ * The parser and the AST are the one shared input. seeded-rng is the one other allowed import
+ * (revision ruling 6), used by probe.ts for createSeededRandom. It is allowed because it is a
+ * dependency-free leaf (it imports nothing, so it brings in no code from a forbidden source), not
+ * because nothing else uses it: symbolic/integrate-multi.ts and equivalence/equivalence.ts import
+ * it too.
+ */
+const ALLOWED = new Set([
+  'parser/parser',
+  'parser/ast',
+  'problems/templates/seeded-rng', // dependency-free leaf: imports nothing
+]);
+
+/** Runtime module specifiers of a source text; `import type` and `export type` are skipped. */
+export function runtimeSpecifiers(source: string): string[] {
+  const noBlockComments = source.replace(/[/][*].*?[*][/]/gs, ' ');
+  const noLineComments = noBlockComments
+    .split(NEWLINE)
+    .map((line) => line.replace(/[/][/].*$/, ''))
+    .join(' ');
+  const flat = noLineComments.replace(/[^ -~]/g, ' ');
+  const found: string[] = [];
+  for (const m of flat.matchAll(/(import|export)([ ]+type[ {])?[^;'"]*?from[ ]*['"]([^'"]+)['"]/g)) {
+    if (m[2] === undefined && m[3] !== undefined) found.push(m[3]);
+  }
+  for (const m of flat.matchAll(/import[ ]*[(][ ]*['"]([^'"]+)['"]/g)) if (m[1] !== undefined) found.push(m[1]);
+  for (const m of flat.matchAll(/import[ ]*['"]([^'"]+)['"]/g)) if (m[1] !== undefined) found.push(m[1]);
+  return found;
+}
+
+function allowed(fromFile: string, specifier: string): boolean {
+  if (!specifier.startsWith('.')) return false;
+  const target = relative(SRC_DIR, resolve(dirname(fromFile), specifier)).split(sep).join('/').replace(/[.]ts$/, '');
+  return target.startsWith('verify/') || ALLOWED.has(target);
+}
+
+function verifySources(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name !== 'corpus') out.push(...verifySources(path));
+    } else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')) {
+      out.push(path);
+    }
+  }
+  return out;
+}
+
+describe('the scanner', () => {
+  it('finds runtime imports and skips type-only ones and comments', () => {
+    const src = [
+      "import type { Solution } from '../solver/solve';",
+      "export type { Receipt } from './types';",
+      '// import { solve } from "../solver/solve";',
+      '/* import { simplify } from "../symbolic/simplify"; */',
+      'import {',
+      '  parse,',
+      "} from '../parser/parser';",
+      "import { type Foo, bar } from '../symbolic/simplify';",
+      "export { verifyRoots } from './roots';",
+      "const m = await import('../cas/cas');",
+    ].join(NEWLINE);
+    expect(runtimeSpecifiers(src)).toEqual(['../parser/parser', '../symbolic/simplify', './roots', '../cas/cas']);
+  });
+
+  it('applies the allowlist relative to src/', () => {
+    const file = join(VERIFY_DIR, 'roots.ts');
+    expect(allowed(file, '../parser/parser')).toBe(true);
+    expect(allowed(file, '../parser/ast')).toBe(true);
+    expect(allowed(file, '../problems/templates/seeded-rng')).toBe(true);
+    expect(allowed(file, './poly')).toBe(true);
+    expect(allowed(file, '../parser/evaluator')).toBe(false);
+    expect(allowed(file, '../solver/solve')).toBe(false);
+    expect(allowed(file, 'mathjs')).toBe(false);
+    expect(allowed(join(VERIFY_DIR, 'fixtures', 'receipts.ts'), '../../parser/parser')).toBe(true);
+    expect(allowed(join(VERIFY_DIR, 'fixtures', 'receipts.ts'), '../roots')).toBe(true);
+  });
+});
+
+describe('P2: verify/ imports at runtime only the allowlist', () => {
+  const files = verifySources(VERIFY_DIR);
+
+  it('scans the verify sources', () => {
+    expect(files.map((f) => relative(VERIFY_DIR, f).split(sep).join('/'))).toEqual(
+      expect.arrayContaining(['types.ts', 'verdict.ts', 'roots.ts', 'interp.ts', 'poly.ts', 'fixtures/receipts.ts']),
+    );
+  });
+
+  it.each(files.map((f) => [relative(VERIFY_DIR, f).split(sep).join('/'), f]))('%s', (_name, file) => {
+    const bad = runtimeSpecifiers(readFileSync(file, 'utf8')).filter((s) => !allowed(file, s));
+    expect(bad).toEqual([]);
+  });
+});
+```
+
+`runtimeSpecifiers` is exported only so the file reads as a module; nothing imports it. The allow-list holds exactly three targets: the parser, the AST and `problems/templates/seeded-rng` (revision ruling 6, Global Constraint 13). `seeded-rng.ts` is allowed because it imports nothing (a dependency-free leaf), not because the verify core is its only user: on 2026-11-17 its runtime importers are `problems/templates/template-engine.ts`, `problems/templates/index.ts`, `equivalence/equivalence.ts` and `symbolic/integrate-multi.ts`, and several test files (`solver/solve.test.ts` among them) import it; no runtime file under `solver/` does (`grep -rn "seeded-rng" packages/math-engine/src --include=*.ts`). `probe.ts` (Task 4) is its only importer under `verify/`. Adding any other target to `ALLOWED` needs a new ruling.
+
+- [ ] **Step 4: Timing (6.1, acceptance 11).** Create `packages/math-engine/src/verify/roots.timing.test.ts`:
+
+```ts
+import { describe, expect, it } from 'vitest';
+import { verifyRoots } from './roots';
+
+describe('verifyRoots timing (6.1)', () => {
+  it('has a median under 5 ms on the cubic (20 ms when CI is set)', () => {
+    const claim = { kind: 'set', roots: [{ value: 0 }, { value: 1 }, { value: 2 }], complete: true } as const;
+    // Ruling 8: the budget clock is injected (it never runs out), so only the measurement below
+    // reads the real clock; the receipt itself never depends on it.
+    const opts = { now: () => 0 } as const;
+    for (let i = 0; i < 5; i++) verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', claim, opts);
+    const times: number[] = [];
+    for (let i = 0; i < 50; i++) {
+      const start = performance.now();
+      verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', claim, opts);
+      times.push(performance.now() - start);
+    }
+    times.sort((a, b) => a - b);
+    const median = ((times[24] ?? 0) + (times[25] ?? 0)) / 2;
+    expect(median).toBeLessThan(process.env['CI'] ? 20 : 5);
+  });
+});
+```
+
+Spec 6.1 says to replace this with the Vitest 5 benchmark API "once verified (0.4)". Verified against the installed Vitest 5.1.0 (`packages/math-engine/node_modules/vitest/package.json`) on 2026-11-17: `bench` is a test-context fixture marked `@experimental` (`test(name, async ({ bench }) => { await bench(name, fn).run(); })`, types in `node_modules/vitest/dist/chunks/config.d.*.d.ts`, `interface TestBenchmark` and `BenchmarkProvider`), and the repository runs its benchmarks as `packages/math-engine/benchmarks/*.bench.ts` under the root `bench` script (`vitest bench`, project `@nextcalc/math-engine (bench)`), outside the `turbo run test` gate. Acceptance 11 must hold in the gate, so keep this assertion test under `vitest run`; do not add a `.bench.ts` in this slice. Record in the task report that the replacement stays deferred while `bench` is experimental and outside the gate.
+
+- [ ] **Step 5: Run.**
+  Run (Git Bash, repository root, after `source .claude/run/2026-11-16/bin/env.sh`): `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/determinism.test.ts packages/math-engine/src/verify/budget.test.ts packages/math-engine/src/verify/import-fence.test.ts packages/math-engine/src/verify/roots.timing.test.ts`
+  Expected: PASS (exit 0), 4 files. Counts: determinism 26 (25 fixture calls + 1), budget 6 (2 + 3 + 1), import fence 3 plus one per scanned non-test file (`index.ts`, `types.ts`, `verdict.ts`, `rational.ts`, `format.ts`, `probe.ts`, `interp.ts`, `poly.ts`, `roots.ts`, `fixtures/audit-2026-11-16.ts`, `fixtures/receipts.ts`: 11, so 14), timing 1.
+
+- [ ] **Step 6: Demonstrate the fence (acceptance 5; run after Step 7).** Add the line `import { solve } from '../solver/solve';` at the top of `packages/math-engine/src/verify/format.ts`, then run:
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/import-fence.test.ts`
+  Expected: FAIL (exit 1), the `format.ts` case reports `['../solver/solve']`. (The repository has no git hooks, so the commit below runs no gate.)
+  Commit that state (no other gate runs on it), then revert it:
+
+```bash
+git add packages/math-engine/src/verify/format.ts
+git commit -F - <<'MSG'
+test(math-engine): demonstrate the verify import fence (reverted in the next commit)
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+git revert --no-commit HEAD
+git commit -F - <<'MSG'
+revert: remove the import-fence demonstration from verify/format.ts
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+```
+
+  Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/import-fence.test.ts`
+  Expected: PASS (exit 0). Record both commit shas in the task report for the PR description.
+
+- [ ] **Step 7: Verify and commit.**
+  Run: `pnpm.exe exec tsc -b packages/math-engine`
+  Expected: exit 0, no output.
+  Run: `pnpm.exe exec biome check --error-on-warnings packages/math-engine/src/verify`
+  Expected: exit 0, no diagnostics. As written, `budget.test.ts`, `import-fence.test.ts` and `roots.timing.test.ts` have lines over the 100-column `lineWidth`, so Biome reports `format` only: run `pnpm.exe exec biome check --write packages/math-engine/src/verify` and re-run the check.
+
+```bash
+git add packages/math-engine/src/verify/determinism.test.ts packages/math-engine/src/verify/budget.test.ts packages/math-engine/src/verify/import-fence.test.ts packages/math-engine/src/verify/roots.timing.test.ts
+git commit -F - <<'MSG'
+test(math-engine): add determinism, budget, import-fence and timing gates for verify
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+```
+
+Run Step 7 before Step 6, so the four gate files are committed before the demonstration commit and its revert.
+
+---
+
+## Task 13: Property tests (a) to (f) and the corpus guard
+
+**Files:**
+- Create: `packages/math-engine/src/verify/roots.property.test.ts`, `packages/math-engine/src/verify/roots.corpus.test.ts`
+
+**Tier:** integration (the tests call the producers, so a failure may be a producer bug to triage, not a verifier bug)
+
+**Interfaces:**
+- Consumes: `verifyRoots`, `RootsClaim` (Tasks 9, 10); `solve` from `../solver/solve` (signature `solve(equation: string | ExpressionNode, variable = 'x', options: { method?: 'auto' | 'numerical'; initialGuess?: number; trace?: TraceCollector } = {}): SolveResult`, search `export function solve(` in `packages/math-engine/src/solver/solve.ts`, :803 on 2026-11-17; `SolveResult` is `{ kind: 'set'; roots: readonly Solution[]; complete: boolean } | { kind: 'allReals' } | { kind: 'none' }` at :79-82, and `Solution.value` is `number | Complex` with `Complex`'s `readonly real` and `readonly imag`, so a `SolveResult` is assignable to `RootsClaim` as it stands; test files are outside the fence, 6.1); `createDefaultTemplateEngine` from `../problems/templates` (`problems/templates/index.ts:36`), `TemplateEngine.getAll()` (search `getAll(): ProblemTemplate[]`, :592), `generate(templateId: string, seed: string | number): ProblemInstance` (:280), `ProblemTemplate.canonical?: (params: TemplateParams) => CanonicalSpec` (:247), `ProblemInstance.parameters` (:151) and `ProblemInstance.graded?: GradedAnswer` (:157), whose `solutions` variant is `{ kind: 'solutions'; equation: string; variable: string; values: ReadonlyArray<number> }` (real values only; search `export type GradedAnswer` in `problems/templates/template-engine.ts`, :122-128 on 2026-11-17); fast-check (`fc.assert`, `fc.property`, `fc.integer`, `fc.nat`; pinned in the `pnpm-workspace.yaml` catalog, installed version in `packages/math-engine/node_modules/fast-check/package.json`, 4.10.2 on 2026-11-17).
+- Claims (revision rulings 2 and 7): properties (e) and (f) verify `solve()`'s own `SolveResult` as the claim, passed to `verifyRoots` unchanged (`kind` and `complete` are solve's claim; neither is overridden to `complete: true`); the template answer keys, which carry no `complete` flag, are verified as `complete` claims (spec 6.1, corpus guard).
+- Produces: nothing consumed later; the report lists every producer bug found (acceptance 4).
+
+- [ ] **Step 1: Property tests.** Create `packages/math-engine/src/verify/roots.property.test.ts`:
+
+```ts
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import { type SolveResult, solve } from '../solver/solve';
+import { type RootsClaim, verifyRoots } from './roots';
+
+const OPTS = { now: () => 0 } as const;
+
+/** Integer coefficients a0..an of the product of (x - r). */
+function expand(roots: readonly number[]): number[] {
+  let c = [1];
+  for (const r of roots) {
+    const next = Array.from({ length: c.length + 1 }, () => 0);
+    c.forEach((a, i) => {
+      next[i + 1] = (next[i + 1] ?? 0) + a;
+      next[i] = (next[i] ?? 0) - r * a;
+    });
+    c = next;
+  }
+  return c;
+}
+
+/** The expanded equation text, e.g. 'x^3 + (-3)*x^2 + (2)*x = 0'. */
+function equationText(roots: readonly number[]): string {
+  const c = expand(roots);
+  const terms: string[] = [];
+  for (let k = c.length - 1; k >= 0; k--) {
+    const a = c[k] ?? 0;
+    if (a === 0) continue;
+    const power = k === 1 ? 'x' : `x^${k}`;
+    terms.push(k === 0 ? `(${a})` : a === 1 ? power : `(${a})*${power}`);
+  }
+  return `${terms.join(' + ')} = 0`;
+}
+
+const distinct = (xs: readonly number[]): number[] => [...new Set(xs)];
+const claimOf = (values: readonly number[]): RootsClaim => ({
+  kind: 'set',
+  roots: values.map((value) => ({ value })),
+  complete: true,
+});
+const r8 = fc.integer({ min: -8, max: 8 });
+
+describe('roots properties (6.1)', () => {
+  it('(a) the exact distinct roots of an integer cubic are proved', () => {
+    fc.assert(
+      fc.property(r8, r8, r8, (a, b, c) => {
+        const r = verifyRoots(equationText([a, b, c]), 'x', claimOf(distinct([a, b, c])), OPTS);
+        expect(r.verdict).toBe('proved');
+      }),
+      { numRuns: 500 },
+    );
+  }, 60_000);
+
+  it('(b) dropping one distinct root is refuted by roots.sturmCount', () => {
+    fc.assert(
+      fc.property(r8, r8, r8, fc.nat(), (a, b, c, k) => {
+        const roots = distinct([a, b, c]);
+        const kept = roots.filter((_, i) => i !== k % roots.length);
+        const r = verifyRoots(equationText([a, b, c]), 'x', claimOf(kept), OPTS);
+        expect(r.verdict).toBe('refuted');
+        expect(r.checks.find((x) => x.checkId === 'roots.sturmCount')?.status).toBe('fail');
+      }),
+      { numRuns: 300 },
+    );
+  }, 60_000);
+
+  it('(c) p/q is proved for q*x - p = 0 with q <= 12', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: -60, max: 60 }), fc.integer({ min: 1, max: 12 }), (p, q) => {
+        const r = verifyRoots(`${q}*x - (${p}) = 0`, 'x', claimOf([p / q]), OPTS);
+        expect(r.verdict).toBe('proved');
+      }),
+      { numRuns: 300 },
+    );
+  }, 60_000);
+
+  it('(d) a root moved by 1e-3 * max(1, abs(r)) is refuted', () => {
+    fc.assert(
+      fc.property(r8, r8, r8, fc.nat(), (a, b, c, k) => {
+        const roots = distinct([a, b, c]);
+        const i = k % roots.length;
+        const moved = roots.map((r, j) => (j === i ? r + 1e-3 * Math.max(1, Math.abs(r)) : r));
+        expect(verifyRoots(equationText([a, b, c]), 'x', claimOf(moved), OPTS).verdict).toBe('refuted');
+      }),
+      { numRuns: 300 },
+    );
+  }, 60_000);
+
+  it('(e) solve() on every (x - r1)^2 (x - r2) with r1 != r2 in [-8, 8] is never refuted', () => {
+    const refuted: string[] = [];
+    for (let r1 = -8; r1 <= 8; r1++) {
+      for (let r2 = -8; r2 <= 8; r2++) {
+        if (r1 === r2) continue;
+        const equation = equationText([r1, r1, r2]);
+        // Rulings 2 and 7: the claim is solve()'s own SolveResult (its kind and complete).
+        const receipt = verifyRoots(equation, 'x', solve(equation, 'x'), OPTS);
+        if (receipt.verdict === 'refuted') refuted.push(`${equation} -> ${receipt.claim}`);
+      }
+    }
+    expect(refuted).toEqual([]);
+  }, 60_000);
+
+  it('(f) solve() on every (x - r)^3 (x - s) is never refuted by exactIsolation or substitute', () => {
+    const verifierBugs: string[] = [];
+    const producerBugs: string[] = [];
+    for (let r = -6; r <= 6; r++) {
+      for (let s = -6; s <= 6; s++) {
+        if (r === s) continue;
+        const equation = equationText([r, r, r, s]);
+        let result: SolveResult;
+        try {
+          result = solve(equation, 'x');
+        } catch (error) {
+          producerBugs.push(`${equation}: solve threw ${String(error)}`);
+          continue;
+        }
+        const receipt = verifyRoots(equation, 'x', result, OPTS);
+        for (const check of receipt.checks.filter((c) => c.status === 'fail')) {
+          const line = `${equation} -> ${receipt.claim}: ${check.checkId}`;
+          if (check.checkId === 'roots.exactIsolation' || check.checkId === 'roots.substitute') verifierBugs.push(line);
+          else producerBugs.push(line);
+        }
+      }
+    }
+    if (producerBugs.length > 0) process.stdout.write(`producer bugs (file each one):${String.fromCharCode(10)}${producerBugs.join(String.fromCharCode(10))}${String.fromCharCode(10)}`);
+    expect(verifierBugs).toEqual([]);
+  }, 60_000);
+});
+```
+
+Spec 6.1 phrases (e) and (f) over "integers r1 ≠ r2" and "r ≠ s"; this plan enumerates every pair (272 and 156 cases) instead of sampling them, which covers the same set exhaustively. Spec 6.1 also says each output is "verified as a `complete` claim"; revision ruling 7 (ruling 2 applied to the property tests) replaces that with solve's own claim: (e) and (f) verify `solve()`'s own `SolveResult` as the claim, so the tests pass it to `verifyRoots` unchanged (spec-delta entry 23 carries the matching 6.1 wording). For (e), a cubic with integer coefficients takes solve's closed form, which reports `complete: true` when every root passes its back-substitution check and `complete: false` otherwise (`solve.ts`, the doc comment of `solve`); either claim must not be refuted, and a `complete: true` claim that misses a root is refuted by `roots.sturmCount`. For (f), a quartic is not a closed-form case (degree ≤ 3 only), so solve returns its multi-start set with `complete: false`: the receipt judges each member, `roots.sturmCount` does not run, and a missing root is not a refutation (an incomplete set claims none). A thrown error, an `allReals` or `none` result, or a fail of any check other than `roots.exactIsolation` and `roots.substitute` is listed as a producer bug. If (e) fails, read each listed claim: a solver output that misses a root is a producer bug (file it with the equation and stop, per Global Constraint 5); a refutation of a correct claim is a verifier bug in `roots.ts`.
+
+- [ ] **Step 2: The corpus guard.** Create `packages/math-engine/src/verify/roots.corpus.test.ts`:
+
+```ts
+import { describe, expect, it } from 'vitest';
+import { createDefaultTemplateEngine } from '../problems/templates';
+import { solve } from '../solver/solve';
+import { verifyRoots } from './roots';
+
+const OPTS = { now: () => 0 } as const;
+
+describe('corpus guard (6.1): verified answer keys are never refuted', () => {
+  it('2*x^2 - 3*x - 5 = 0 from test/competitive-accuracy.test.ts (test 01a)', () => {
+    const equation = '2*x^2 - 3*x - 5 = 0';
+    const r = verifyRoots(equation, 'x', solve(equation, 'x'), OPTS);
+    expect(r.verdict).not.toBe('refuted');
+  });
+
+  it('every solutions template over seeds 1..200', () => {
+    const engine = createDefaultTemplateEngine();
+    const ids = engine
+      .getAll()
+      .filter((t) => t.canonical !== undefined && t.canonical(engine.generate(t.id, 1).parameters).kind === 'solutions')
+      .map((t) => t.id);
+    expect(ids.length).toBeGreaterThan(0);
+    const refuted: string[] = [];
+    let verified = 0;
+    for (const id of ids) {
+      for (let seed = 1; seed <= 200; seed++) {
+        const graded = engine.generate(id, seed).graded;
+        if (graded?.kind !== 'solutions') continue;
+        verified++;
+        const claim = { kind: 'set', roots: graded.values.map((value) => ({ value })), complete: true } as const;
+        const r = verifyRoots(graded.equation, graded.variable, claim, OPTS);
+        if (r.verdict === 'refuted') {
+          const failing = r.checks.filter((c) => c.status === 'fail').map((c) => c.checkId);
+          refuted.push(`${id} seed ${seed}: ${graded.equation} -> ${r.claim} (${failing.join(', ')})`);
+        }
+      }
+    }
+    expect(verified).toBeGreaterThan(0);
+    expect(refuted).toEqual([]);
+  }, 120_000);
+});
+```
+
+The first case verifies `solve()`'s own result (ruling 2), as in (e); its source is `packages/math-engine/test/competitive-accuracy.test.ts`, test `01a` (search `solve('2*x^2 - 3*x - 5 = 0')`; the `it` is at :27 and that call at :28 on 2026-11-17). The `solutions` answer keys come from `solve()` (the `case 'solutions'` branch of `computeGraded` in `problems/templates/template-engine.ts`; search `const result = solve(spec.equation, spec.variable)`, about :363 on 2026-11-17): a key exists only when solve returned a non-empty `set` (complete or not), and a complex root with abs(imag) ≤ 1e-9 enters as its real part, while any other complex root drops the key. The key does not record solve's `complete` flag, so it is verified as a `complete` claim (spec 6.1: the grader treats the key as the whole answer). On 2026-11-17 the four `solutions` templates are polynomial (`problems/templates/algebra-templates.ts`): `linear-equation-basic` (`a*x + b = c`, :89), `quadratic-equation-basic` (`a*x^2 + b*x + c = 0`, :183), `absolute-value-equation` (keyed as the expanded quadratic `x^2 + 2a*x + (a^2 - b^2) = 0`, for example `x^2 + -16*x + 0 = 0`, :529) and `radical-equation-square` (`x + a = b^2` written with the square evaluated, for example `x + 2 = 16`, :586), so the exact kernels (`roots.exactIsolation`, `roots.sturmCount`) apply to every key. A refutation here is a verifier bug or a real producer bug, and it blocks the slice until triaged (6.1 acceptance 4): fix a verifier bug in `roots.ts`; report a producer or answer-key bug with its template id and seed and stop.
+
+- [ ] **Step 3: Run.**
+  Run (Git Bash, repository root, after `source .claude/run/2026-11-16/bin/env.sh`): `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/roots.property.test.ts packages/math-engine/src/verify/roots.corpus.test.ts`
+  Expected: PASS (exit 0), 2 files, 8 tests (property 6, corpus 2). Copy any "producer bugs" lines that (f) printed into the task report.
+
+- [ ] **Step 4: Verify and commit.**
+  Run: `pnpm.exe exec tsc -b packages/math-engine`
+  Expected: exit 0, no output.
+  Run: `pnpm.exe exec biome check --error-on-warnings packages/math-engine/src/verify`
+  Expected: exit 0, no diagnostics. If Biome reports only formatting (the draft's long `process.stdout.write` line exceeds the 100-column `lineWidth`), run `pnpm.exe exec biome check --write packages/math-engine/src/verify` and re-run the check.
+
+```bash
+git add packages/math-engine/src/verify/roots.property.test.ts packages/math-engine/src/verify/roots.corpus.test.ts
+git commit -F - <<'MSG'
+test(math-engine): add root-verifier properties and the solutions corpus guard
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+```
+
+- [ ] **Step 5: Coverage checkpoint** (the engine's floors have thin margins: branches 81.27 measured against a floor of 81, functions 93.74 against 93; the verify core adds about 3,000 branch-dense lines). From the repository root in Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`:
+  Run: `MSYS_NO_PATHCONV=1 pnpm.exe exec turbo run //#coverage`
+  Expected: exit 0, and no Vitest line `ERROR: Coverage for <metric> (<n>%) does not meet "packages/math-engine/**" threshold (<floor>%)` (floors 91 / 93 / 81 / 90 for lines / functions / branches / statements in root `vitest.config.ts`; measured 91.50 / 93.74 / 81.27 / 90.23 on 2026-11-17). If a floor is missed, read the text-reporter rows under `packages/math-engine/src/verify/` (the `text` reporter prints uncovered line numbers per file), add tests for the uncovered branches to the test file of the task that owns the source file (for example the `too-large` and polynomial `roots.signScan` paths in `roots.test.ts`, `evalDual` and `evalInterval` rows the oracle does not draw in `interp.test.ts`), commit them (`test(math-engine): cover <file> branches`), and re-run. Never edit a threshold (`vitest.config.ts` is not in this plan). A floor still missed after that is BLOCKED, reported with Vitest's line.
+
+---
+
+## Task 14: The `witness` message namespace in 8 locales and its coverage test
+
+**Files:**
+- Modify: `apps/web/messages/en.json`, `ru.json`, `es.json`, `uk.json`, `de.json`, `fr.json`, `ja.json`, `zh.json` (add the top-level `witness` object only)
+- Create: `apps/web/test/i18n/witness-keys.test.ts`
+
+**Tier:** integration (seven translations; the existing `apps/web/test/i18n/parity.test.ts` and `apps/web/test/i18n/message-parity.test.ts` require every en key, with the same top-level ICU argument names, in all 8 files at once, so the namespace lands in all 8 locales in this one task. `apps/web/global.d.ts` types next-intl's `Messages` from `messages/en.json`, so the en object below also becomes the compile-time key set every `witness` translator call is checked against)
+
+**Interfaces:**
+- Consumes: the runtime lists `VERDICTS`, `WITNESS_KINDS`, `CHECK_IDS`, `OBLIGATION_IDS`, `SKIP_REASONS`, `ASSUMPTION_IDS` from `@nextcalc/math-engine/verify` (Task 1); the params table of Task 9 (ICU argument names).
+- Produces (used by Tasks 15 to 17; S3 and S4 append ids): the `witness` namespace below. Ids with dots nest (next-intl reads `checks.roots.finite.title` as nested objects), so `roots.finite` is `checks.roots.finite`, `angle.radians` is `assumptions.angle.radians`.
+
+Rules for every locale (4.4, 4.5, P9, P14): the same keys and the same ICU argument names as en; real translations, not English copies (the code names `log`, `x`, and the bracket notation `[{lo}, {hi}]` stay); no ASCII apostrophe anywhere in a message (ICU treats it as a quote character next to `{` or `#`): French uses U+2019, Ukrainian uses U+02BC or avoids the word; no glyph characters ◆ ✓ ◌ ✕ ∎ ⚠ as text; only code points the glyph-coverage test of Task 15 allows (Latin, Latin Extended, Cyrillic, Greek, General Punctuation U+2000-206F, and for ja and zh the CJK and kana blocks and fullwidth forms). Plural messages use each language's CLDR categories (ru and uk: `one`, `few`, `many`, `other`; ja and zh: `other` only).
+
+- [ ] **Step 1: Failing test.** Create `apps/web/test/i18n/witness-keys.test.ts`:
+
+```ts
+/**
+ * i18n coverage for the witness namespace (spec 4.4, P5, P14), driven by the runtime id lists of
+ * @nextcalc/math-engine/verify in the pattern of test/i18n/solver-step-rules.test.ts.
+ */
+import {
+  ASSUMPTION_IDS,
+  CHECK_IDS,
+  OBLIGATION_IDS,
+  SKIP_REASONS,
+  VERDICTS,
+  WITNESS_KINDS,
+} from '@nextcalc/math-engine/verify';
+import { describe, expect, it } from 'vitest';
+import de from '@/messages/de.json';
+import en from '@/messages/en.json';
+import es from '@/messages/es.json';
+import fr from '@/messages/fr.json';
+import ja from '@/messages/ja.json';
+import ru from '@/messages/ru.json';
+import uk from '@/messages/uk.json';
+import zh from '@/messages/zh.json';
+
+const LOCALES = { en, de, es, fr, ja, ru, uk, zh } as const;
+
+/** The sampling checks of P5 that S1 ships; S3 and S4 append theirs. */
+const SAMPLING_CHECKS: readonly string[] = ['roots.allRealsProbe', 'roots.signScan'];
+
+function lookup(root: unknown, dotted: string): unknown {
+  return dotted.split('.').reduce<unknown>((node, segment) => {
+    if (typeof node === 'object' && node !== null && Object.hasOwn(node, segment)) {
+      return (node as Readonly<Record<string, unknown>>)[segment];
+    }
+    return undefined;
+  }, root);
+}
+
+function args(message: string): string[] {
+  return [...message.matchAll(/[{]([A-Za-z0-9_]+)/g)].map((m) => m[1] ?? '');
+}
+
+function requiredKeys(): string[] {
+  const keys: string[] = [];
+  for (const v of VERDICTS) keys.push(`verdict.${v}.label`, `verdict.${v}.summary`);
+  for (const id of OBLIGATION_IDS) keys.push(`obligations.${id}`);
+  for (const id of CHECK_IDS) for (const part of ['title', 'summary', 'line', 'fail']) keys.push(`checks.${id}.${part}`);
+  for (const r of SKIP_REASONS) keys.push(`skip.${r}`);
+  for (const id of ASSUMPTION_IDS) keys.push(`assumptions.${id}`);
+  for (const k of WITNESS_KINDS) keys.push(`witnessKind.${k}`);
+  keys.push('claim.complete', 'claim.completeComplex', 'claim.some', 'answer.noVerified');
+  keys.push('receipt.open', 'receipt.close', 'receipt.rejectedOutput', 'receipt.seed');
+  return keys;
+}
+
+describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages) => {
+  const witness = lookup(messages, 'witness');
+
+  it('has every key, non-empty', () => {
+    const missing = requiredKeys().filter((key) => {
+      const value = lookup(witness, key);
+      return typeof value !== 'string' || value.trim() === '';
+    });
+    expect(missing).toEqual([]);
+  });
+
+  it('is translated, not copied, and has no ASCII apostrophe (P14)', () => {
+    /** Keys whose correct translation is spelled exactly as in English. */
+    const SAME_OK = new Set(['fr:verdict.checked.summary']);
+    const enWitness = lookup(en, 'witness');
+    const copied = requiredKeys().filter((key) => {
+      const value = String(lookup(witness, key));
+      return (
+        locale !== 'en' &&
+        !SAME_OK.has(`${locale}:${key}`) &&
+        value === String(lookup(enWitness, key)) &&
+        /[A-Za-z]{4}/.test(value)
+      );
+    });
+    expect(copied).toEqual([]);
+    expect(requiredKeys().filter((key) => String(lookup(witness, key)).includes("'"))).toEqual([]);
+  });
+
+  it('states the range of every sampling check (P5)', () => {
+    for (const id of SAMPLING_CHECKS) {
+      const summary = String(lookup(witness, `checks.${id}.summary`));
+      expect(args(summary)).toEqual(expect.arrayContaining(['samples', 'lo', 'hi']));
+    }
+  });
+
+  it('names x and actual in roots.substitute.fail (4.4)', () => {
+    expect(args(String(lookup(witness, 'checks.roots.substitute.fail')))).toEqual(expect.arrayContaining(['x', 'actual']));
+  });
+
+  it('uses only the params a check emits (Task 9 params table)', () => {
+    const lineParams: Readonly<Record<string, readonly string[]>> = {
+      'roots.finite': ['count'],
+      'roots.identicallyZero': [],
+      'roots.allRealsProbe': ['samples', 'lo', 'hi'],
+      'roots.substitute': ['count'],
+      'roots.exactIsolation': ['count', 'halfWidth'],
+      'roots.sturmCount': ['roots', 'claims'],
+      'roots.signScan': ['samples', 'lo', 'hi'],
+    };
+    const failParams: Readonly<Record<string, readonly string[]>> = {
+      'roots.finite': ['value'],
+      'roots.identicallyZero': ['x', 'actual'],
+      'roots.allRealsProbe': ['x', 'actual'],
+      'roots.substitute': ['x', 'actual'],
+      'roots.exactIsolation': ['x', 'actual'],
+      'roots.sturmCount': [],
+      'roots.signScan': ['a', 'b'],
+    };
+    for (const id of CHECK_IDS) {
+      const line = lineParams[id] ?? [];
+      const fail = [...line, ...(failParams[id] ?? [])];
+      for (const part of ['summary', 'line']) {
+        for (const a of args(String(lookup(witness, `checks.${id}.${part}`)))) expect({ id, part, a, ok: line.includes(a) }).toEqual({ id, part, a, ok: true });
+      }
+      for (const a of args(String(lookup(witness, `checks.${id}.fail`)))) expect({ id, a, ok: fail.includes(a) }).toEqual({ id, a, ok: true });
+    }
+  });
+});
+```
+
+  Run (Git Bash at the repository root, after `source .claude/run/2026-11-16/bin/env.sh`): `pnpm.exe exec vitest run --project @nextcalc/web apps/web/test/i18n/witness-keys.test.ts`
+  Expected: FAIL (exit 1), `Tests  31 failed | 9 passed (40)`: for all 8 locales "has every key" (lists every key as missing), "states the range of every sampling check" and "names x and actual" fail (no `witness` namespace yet); "is translated, not copied" fails for the 7 non-en locales (a missing key reads as the string `undefined` in both catalogues, so it counts as copied); "uses only the params" (8) and en's P14 test pass.
+
+- [ ] **Step 2: English.** Add this object as the top-level `"witness"` member of `apps/web/messages/en.json` (keep the file's existing key order; append it after the last top-level member, `"unitConverter"`):
+
+```json
+"witness": {
+  "verdict": {
+    "proved": { "label": "Proved", "summary": "Proved by exact computation" },
+    "checked": { "label": "Checked", "summary": "{samples, plural, one {# point} other {# points}}" },
+    "unverified": { "label": "Not checked", "summary": "The checks could not decide this answer" },
+    "refuted": { "label": "Refuted", "summary": "A check found a counterexample" }
+  },
+  "obligations": {
+    "roots": {
+      "wellFormed": "The claimed values are numbers",
+      "members": "Each claimed value is a solution",
+      "complete": "No solution is missing",
+      "identity": "Every real number is a solution"
+    }
+  },
+  "checks": {
+    "roots": {
+      "finite": {
+        "title": "Finite values",
+        "summary": "Every claimed value is a finite number",
+        "line": "Claimed values checked: {count}",
+        "fail": "A claimed value is {value}, not a finite number"
+      },
+      "substitute": {
+        "title": "Substitution",
+        "summary": "Each claimed value satisfies the equation within rounding",
+        "line": "Substituted {count} claimed values",
+        "fail": "At x = {x} the equation gives {actual}, not 0"
+      },
+      "exactIsolation": {
+        "title": "Exact isolation",
+        "summary": "Each claimed value has exactly one true root within {halfWidth}",
+        "line": "Each of {count} claimed values has exactly one root within {halfWidth}",
+        "fail": "No root lies near x = {x}; the equation there gives {actual}"
+      },
+      "signScan": {
+        "title": "Sign scan",
+        "summary": "Scanned {samples} points on [{lo}, {hi}] for sign changes",
+        "line": "No unclaimed sign change at {samples} points on [{lo}, {hi}]",
+        "fail": "An unclaimed root lies between {a} and {b}"
+      },
+      "sturmCount": {
+        "title": "Root count",
+        "summary": "A Sturm sequence counts {roots} real roots",
+        "line": "A Sturm sequence counts {roots} real roots; the answer lists {claims}",
+        "fail": "A Sturm sequence counts {roots} real roots, but the answer lists {claims}"
+      },
+      "allRealsProbe": {
+        "title": "All real numbers",
+        "summary": "Checked at {samples} points on [{lo}, {hi}]",
+        "line": "The equation holds at {samples} points on [{lo}, {hi}]",
+        "fail": "At x = {x} the difference is {actual}, not 0"
+      },
+      "identicallyZero": {
+        "title": "Exact identity",
+        "summary": "Exact polynomial arithmetic reduces the equation to 0 = 0",
+        "line": "The equation reduces exactly to 0 = 0",
+        "fail": "At x = {x} the two sides differ by {actual}"
+      }
+    }
+  },
+  "skip": {
+    "insufficient-samples": "Too few usable sample points",
+    "domain-mismatch": "The two sides are defined at different points",
+    "budget": "Out of time before this check ran",
+    "unsupported": "This check does not apply to this input",
+    "too-large": "Too large for exact arithmetic",
+    "inconclusive": "The check could not decide",
+    "unstable": "Two methods disagreed"
+  },
+  "assumptions": {
+    "angle": { "radians": "Angles in radians", "degrees": "Angles in degrees" },
+    "log": { "natural": "log means the natural logarithm" },
+    "domain": {
+      "real": "Real numbers only",
+      "window": "Searched on [{lo}, {hi}]",
+      "common": "Compared where both sides are defined"
+    },
+    "precision": { "float64": "Numeric checks use 64-bit floating point" },
+    "constant": { "integration": "Equal up to a constant of integration" },
+    "claim": { "some": "The answer lists solutions found, not necessarily all" }
+  },
+  "claim": {
+    "complete": "All real solutions",
+    "completeComplex": "All solutions, complex included",
+    "some": "Solutions found"
+  },
+  "answer": { "noVerified": "No verified answer" },
+  "receipt": {
+    "open": "Show receipt",
+    "close": "Hide receipt",
+    "rejectedOutput": "Rejected engine output",
+    "seed": "Seed: {seed}"
+  },
+  "witnessKind": {
+    "point": "At {at}: expected {expected}, got {actual}",
+    "bracket": "A root of {variable} lies between {lo} and {hi}, where the values are {fLo} and {fHi}",
+    "value": "Expected {expected}, got {actual}",
+    "bound": "Over {samples} samples the values lie in [{min}, {max}], not {claim}"
+  }
+}
+```
+
+- [ ] **Step 3: The seven translations.** Add the same `"witness"` object, translated, as the last top-level member of `ru.json`, `es.json`, `uk.json`, `de.json`, `fr.json`, `ja.json` and `zh.json`, following the rules above. Use these fixed terms, so the seal reads the same everywhere:
+
+| Key | ru | uk | es | de | fr | ja | zh |
+|---|---|---|---|---|---|---|---|
+| `verdict.proved.label` | Доказано | Доведено | Demostrado | Bewiesen | Démontré | 証明済み | 已证明 |
+| `verdict.checked.label` | Проверено | Перевірено | Comprobado | Geprüft | Vérifié | 確認済み | 已核验 |
+| `verdict.unverified.label` | Не проверено | Не перевірено | No comprobado | Nicht geprüft | Non vérifié | 未確認 | 未核验 |
+| `verdict.refuted.label` | Опровергнуто | Спростовано | Refutado | Widerlegt | Réfuté | 反証済み | 已反驳 |
+| `claim.complete` | Все действительные решения | Усі дійсні корені | Todas las soluciones reales | Alle reellen Lösungen | Toutes les solutions réelles | すべての実数解 | 所有实数解 |
+| `claim.completeComplex` | Все решения, включая комплексные | Усі корені, включно з комплексними | Todas las soluciones, incluidas las complejas | Alle Lösungen, auch komplexe | Toutes les solutions, complexes comprises | 複素数解を含むすべての解 | 所有解（含复数解） |
+| `claim.some` | Найденные решения | Знайдені корені | Soluciones encontradas | Gefundene Lösungen | Solutions trouvées | 見つかった解 | 已找到的解 |
+| `answer.noVerified` | Нет проверенного ответа | Немає перевіреної відповіді | Ninguna respuesta verificada | Keine verifizierte Antwort | Aucune réponse vérifiée | 検証済みの答えはありません | 没有经过验证的答案 |
+
+`verdict.checked.summary` per locale: ru `{samples, plural, one {# точка} few {# точки} many {# точек} other {# точки}}`; uk `{samples, plural, one {# точка} few {# точки} many {# точок} other {# точки}}`; es `{samples, plural, one {# punto} other {# puntos}}`; de `{samples, plural, one {# Punkt} other {# Punkte}}`; fr `{samples, plural, one {# point} other {# points}}`; ja `{samples, plural, other {#点}}`; zh `{samples, plural, other {#个点}}`.
+
+- [ ] **Step 4: Verify and commit.** All commands from the repository root in Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`.
+  Run: `pnpm.exe exec biome format --write apps/web/messages`
+  Expected: exit 0 (the 8 catalogues in Biome's JSON format).
+  Run: `pnpm.exe exec vitest run --project @nextcalc/web apps/web/test/i18n/witness-keys.test.ts apps/web/test/i18n/parity.test.ts apps/web/test/i18n/message-parity.test.ts apps/web/test/i18n/real-messages.test.tsx`
+  Expected: PASS (exit 0); witness-keys 40 tests (5 per locale), and the three existing files green.
+  Run: `pnpm.exe exec turbo run typecheck --filter=@nextcalc/web`
+  Expected: exit 0 (`next typegen && tsc --noEmit`; the web app reads `@nextcalc/math-engine/verify` from source through the package `exports` entry of Task 1, so there is no engine build step; this is acceptance 1: `@nextcalc/math-engine/verify` resolves from `apps/web`).
+  Run: `pnpm.exe exec biome check --write apps/web/test/i18n/witness-keys.test.ts apps/web/messages` (formats and applies safe fixes only), then `pnpm.exe exec biome ci --error-on-warnings apps/web/test/i18n/witness-keys.test.ts apps/web/messages`
+  Expected: the second command exits 0 with no diagnostics.
+
+```bash
+git add apps/web/messages/en.json apps/web/messages/ru.json apps/web/messages/es.json apps/web/messages/uk.json apps/web/messages/de.json apps/web/messages/fr.json apps/web/messages/ja.json apps/web/messages/zh.json apps/web/test/i18n/witness-keys.test.ts
+git commit -F - <<'MSG'
+feat(web): add the witness message namespace in all 8 locales
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+```
+
+---
+
+## Task 15: `lib/witness/messages.ts`, the witness translator hook and the glyph-coverage test
+
+**Files:**
+- Create: `apps/web/lib/witness/messages.ts`, `apps/web/lib/witness/messages.test.ts`, `apps/web/lib/witness/use-witness-translator.ts`, `apps/web/lib/witness/use-witness-translator.test.tsx`, `apps/web/test/i18n/glyph-coverage.test.ts`
+
+**Tier:** mechanical
+
+**Interfaces:**
+- Consumes: types `Assumption`, `CheckOutcome`, `Receipt`, `Witness` and the function `verifyRoots` from `@nextcalc/math-engine/verify` (Tasks 1, 9, 10); the `witness` namespace (Task 14); `useTranslations`, `useMessages` and the types `MessageKeys`, `Messages`, `NestedKeyOf` from `next-intl` (installed 4.15.1, read `apps/web/node_modules/next-intl/package.json`); `renderWithIntl` from `@/test/renderWithIntl` (tests).
+- Produces (used by Task 16 components, Task 17 and Plan 3 Line views):
+
+```ts
+export interface WitnessTranslator {
+  (key: string, values?: Readonly<Record<string, string | number>>): string;
+}
+export interface ReceiptLineText { readonly title: string; readonly text: string }
+export interface VerdictText {
+  readonly word: string;            // witness.verdict.<v>.label
+  readonly summary: string;         // the deciding check's sentence (P5), or the verdict summary
+  readonly points: string | null;   // "24 points" when the deciding check has samples (checked only)
+}
+export function receiptLineMessage(check: CheckOutcome, t: WitnessTranslator): ReceiptLineText;
+export function verdictLabel(receipt: Receipt, t: WitnessTranslator): VerdictText;
+export function witnessMessage(witness: Witness, t: WitnessTranslator): string;
+export function assumptionMessage(assumption: Assumption, t: WitnessTranslator): string;
+// use-witness-translator.ts
+export function useWitnessTranslator(): WitnessTranslator;
+```
+
+`apps/web/global.d.ts` types next-intl's `Messages` from `messages/en.json`, so `useTranslations('witness')` accepts only the literal keys of the en catalogue and cannot be passed where a `(key: string) => string` is expected. The receipt keys are built at runtime from engine ids (`checks.${checkId}.line`), so `useWitnessTranslator` adapts the typed translator the way `solver-panel.tsx` does for `solver.stepRules` (`isSolverMessageKey`, solver-panel.tsx:85): each runtime key is narrowed against the loaded `witness` catalogue before it reaches `t`, and an unknown key comes back as itself, as next-intl renders a missing message. The pure mapping functions take the structural `WitnessTranslator`, so their tests need no provider. Deciding check (P5): for `refuted`, the first `fail`; for `checked`, the first numeric `pass` covering an obligation whose verdict is `checked`; for `unverified`, the first `skipped` check covering an `unverified` obligation, whose skip reason is the summary (P4: "Not checked" with the skip reason).
+
+- [ ] **Step 1: Failing tests.** Create `apps/web/lib/witness/messages.test.ts`:
+
+```ts
+import { verifyRoots } from '@nextcalc/math-engine/verify';
+import { describe, expect, it } from 'vitest';
+import { assumptionMessage, receiptLineMessage, verdictLabel, type WitnessTranslator, witnessMessage } from './messages';
+
+/** The values as JSON with sorted keys, so no expectation depends on the order Task 9 builds params in. */
+const sorted = (v: Readonly<Record<string, string | number>>) =>
+  JSON.stringify(Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))));
+/** Echoes the key and its values, so the mapping is visible without ICU. */
+const t: WitnessTranslator = (key, values) =>
+  values === undefined ? key : `${key} ${sorted(values)}`;
+const OPTS = { now: () => 0 } as const;
+
+describe('witness message mapping', () => {
+  it('maps a refuted receipt to its failing check', () => {
+    const r = verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', { kind: 'allReals' }, OPTS);
+    expect(verdictLabel(r, t)).toEqual({
+      word: 'verdict.refuted.label',
+      summary: 'checks.roots.identicallyZero.fail {"actual":"-6","x":"-1"}',
+      points: null,
+    });
+  });
+
+  it('maps a checked receipt to its deciding numeric check', () => {
+    const some = verifyRoots('sin(x) = 0', 'x', { kind: 'set', roots: [{ value: 0 }], complete: false }, OPTS);
+    expect(verdictLabel(some, t)).toEqual({
+      word: 'verdict.checked.label',
+      summary: 'checks.roots.substitute.summary {"count":1}',
+      points: null,
+    });
+  });
+
+  it('maps an unverified receipt to the skip reason (P4)', () => {
+    const r = verifyRoots('e^x = -1', 'x', { kind: 'set', roots: [], complete: false }, OPTS);
+    expect(verdictLabel(r, t)).toEqual({ word: 'verdict.unverified.label', summary: 'skip.unsupported', points: null });
+  });
+
+  it('maps a proved receipt to the proved summary', () => {
+    const r = verifyRoots('x^2 = 2', 'x', { kind: 'set', roots: [{ value: -1.4142135623730951 }, { value: 1.4142135623730951 }], complete: true }, OPTS);
+    expect(verdictLabel(r, t)).toEqual({ word: 'verdict.proved.label', summary: 'verdict.proved.summary', points: null });
+  });
+
+  it('maps each check status to its line, fail or skip message', () => {
+    const r = verifyRoots('ln(x) = 0', 'x', { kind: 'set', roots: [{ value: Number.NaN }], complete: false }, OPTS);
+    const [finite, substitute] = r.checks;
+    if (finite === undefined || substitute === undefined) throw new Error('expected two checks');
+    expect(receiptLineMessage(finite, t)).toEqual({
+      title: 'checks.roots.finite.title',
+      text: 'checks.roots.finite.fail {"count":1,"value":"NaN"}',
+    });
+    expect(receiptLineMessage(substitute, t)).toEqual({ title: 'checks.roots.substitute.title', text: 'skip.inconclusive' });
+  });
+
+  it('formats witnesses and assumptions with plain values', () => {
+    expect(witnessMessage({ kind: 'point', at: { x: -1 }, expected: '0', actual: '-6' }, t)).toBe(
+      'witnessKind.point {"actual":"-6","at":"x = -1","expected":"0"}',
+    );
+    expect(witnessMessage({ kind: 'bracket', variable: 'x', lo: 2.5, hi: 3.5, fLo: '-0.25', fHi: '0.75' }, t)).toBe(
+      'witnessKind.bracket {"fHi":"0.75","fLo":"-0.25","hi":"3.5","lo":"2.5","variable":"x"}',
+    );
+    expect(witnessMessage({ kind: 'value', expected: 'a finite number', actual: 'NaN' }, t)).toBe(
+      'witnessKind.value {"actual":"NaN","expected":"a finite number"}',
+    );
+    expect(assumptionMessage({ id: 'domain.window', params: { lo: '-10', hi: '10' } }, t)).toBe(
+      'assumptions.domain.window {"hi":"10","lo":"-10"}',
+    );
+  });
+});
+```
+
+Create `apps/web/lib/witness/use-witness-translator.test.tsx` (it lifts the global echo mock of `test/setup.ts` and renders through the real provider, whose `onError` throws on a missing key):
+
+```tsx
+import { screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { renderWithIntl } from '@/test/renderWithIntl';
+import { useWitnessTranslator } from './use-witness-translator';
+
+vi.unmock('next-intl');
+
+function Probe({ id, values }: { readonly id: string; readonly values?: Record<string, number> }) {
+  const t = useWitnessTranslator();
+  return <p>{t(id, values)}</p>;
+}
+
+describe('useWitnessTranslator', () => {
+  it('translates a runtime-built witness key with its ICU values', () => {
+    renderWithIntl(<Probe id="checks.roots.substitute.line" values={{ count: 3 }} />);
+    expect(screen.getByText('Substituted 3 claimed values')).toBeInTheDocument();
+  });
+
+  it('returns an unknown key unchanged instead of asking next-intl for it', () => {
+    renderWithIntl(<Probe id="checks.roots.noSuchCheck.line" />);
+    expect(screen.getByText('checks.roots.noSuchCheck.line')).toBeInTheDocument();
+  });
+});
+```
+
+Create `apps/web/test/i18n/glyph-coverage.test.ts`:
+
+```ts
+/**
+ * The 4.5 code point rule: every witness.* and line.* message in the 8 locales, and every param and
+ * witness string of the S1 receipts, uses only code points the requested Plex subsets (5.3) or the
+ * STIX list cover; CJK blocks only in ja and zh. The ranges are the unicode-range lines the Google
+ * Fonts CSS2 API returned for IBM Plex Sans on 2026-11-16; S2 owns the font files, and a subset
+ * change there must change these ranges in the same PR.
+ */
+import { type Receipt, verifyRoots } from '@nextcalc/math-engine/verify';
+import { describe, expect, it } from 'vitest';
+import de from '@/messages/de.json';
+import en from '@/messages/en.json';
+import es from '@/messages/es.json';
+import fr from '@/messages/fr.json';
+import ja from '@/messages/ja.json';
+import ru from '@/messages/ru.json';
+import uk from '@/messages/uk.json';
+import zh from '@/messages/zh.json';
+
+type Range = readonly [number, number];
+const r = (lo: number, hi: number = lo): Range => [lo, hi];
+
+const LATIN: readonly Range[] = [
+  r(0x0000, 0x00ff), r(0x0131), r(0x0152, 0x0153), r(0x02bb, 0x02bc), r(0x02c6), r(0x02da), r(0x02dc),
+  r(0x0304), r(0x0308), r(0x0329), r(0x2000, 0x206f), r(0x20ac), r(0x2122), r(0x2191), r(0x2193),
+  r(0x2212), r(0x2215), r(0xfeff), r(0xfffd),
+];
+const LATIN_EXT: readonly Range[] = [
+  r(0x0100, 0x02ba), r(0x02bd, 0x02c5), r(0x02c7, 0x02cc), r(0x02ce, 0x02d7), r(0x02dd, 0x02ff), r(0x0304),
+  r(0x0308), r(0x0329), r(0x1d00, 0x1dbf), r(0x1e00, 0x1e9f), r(0x1ef2, 0x1eff), r(0x2020), r(0x20a0, 0x20ab),
+  r(0x20ad, 0x20c4), r(0x2113), r(0x2c60, 0x2c7f), r(0xa720, 0xa7ff),
+];
+const CYRILLIC: readonly Range[] = [r(0x0301), r(0x0400, 0x045f), r(0x0490, 0x0491), r(0x04b0, 0x04b1), r(0x2116)];
+const CYRILLIC_EXT: readonly Range[] = [
+  r(0x0460, 0x052f), r(0x1c80, 0x1c8a), r(0x20b4), r(0x2de0, 0x2dff), r(0xa640, 0xa69f), r(0xfe2e, 0xfe2f),
+];
+const GREEK: readonly Range[] = [
+  r(0x0370, 0x0377), r(0x037a, 0x037f), r(0x0384, 0x038a), r(0x038c), r(0x038e, 0x03a1), r(0x03a3, 0x03ff),
+];
+const STIX: readonly Range[] = [r(0x2212), r(0x2260), r(0x2264), r(0x2265), r(0x221e), r(0x221a), r(0x2248)];
+const CJK: readonly Range[] = [r(0x3000, 0x303f), r(0x3040, 0x30ff), r(0x4e00, 0x9fff), r(0xff00, 0xffef)];
+/** ◆ ✓ ◌ ✕ ∎ ⚠ must be inline SVG, never text (4.5). */
+const GLYPHS = [0x25c6, 0x2713, 0x25cc, 0x2715, 0x220e, 0x26a0];
+
+const BASE = [...LATIN, ...LATIN_EXT, ...CYRILLIC, ...CYRILLIC_EXT, ...GREEK, ...STIX];
+const LOCALES = { en, de, es, fr, ja, ru, uk, zh } as const;
+
+function strings(tree: unknown, out: string[] = []): string[] {
+  if (typeof tree === 'string') out.push(tree);
+  else if (typeof tree === 'object' && tree !== null) for (const v of Object.values(tree)) strings(v, out);
+  return out;
+}
+
+function outside(text: string, ranges: readonly Range[]): string[] {
+  const bad: string[] = [];
+  for (const ch of text) {
+    const cp = ch.codePointAt(0) ?? 0;
+    if (GLYPHS.includes(cp) || !ranges.some(([lo, hi]) => cp >= lo && cp <= hi)) {
+      bad.push(`U+${cp.toString(16).toUpperCase().padStart(4, '0')}`);
+    }
+  }
+  return bad;
+}
+
+const OPTS = { now: () => 0 } as const;
+const RECEIPTS: readonly Receipt[] = [
+  verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', { kind: 'allReals' }, OPTS),
+  verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', { kind: 'set', roots: [{ value: 0 }, { value: 1 }, { value: 2 }], complete: true }, OPTS),
+  verifyRoots('ln(x) = 0', 'x', { kind: 'set', roots: [{ value: Number.NaN }], complete: false }, OPTS),
+  verifyRoots('tan(x) = 0', 'x', { kind: 'set', roots: [{ value: -Math.PI / 2 }, { value: Math.PI / 2 }], complete: false }, OPTS),
+  verifyRoots('(x-2)(x-3) = 0', 'x', { kind: 'set', roots: [{ value: 2 }], complete: true }, OPTS),
+  verifyRoots('sqrt(x)^2 = x', 'x', { kind: 'allReals' }, OPTS),
+  verifyRoots('1/(x - 0.005) = 0', 'x', { kind: 'none' }, OPTS),
+  verifyRoots('x^2 + 1 = 0', 'x', { kind: 'set', roots: [{ value: { real: 0, imag: 1 } }, { value: { real: 0, imag: -1 } }], complete: true }, OPTS),
+];
+
+describe.each(Object.entries(LOCALES))('glyph coverage: %s', (locale, messages) => {
+  const ranges = locale === 'ja' || locale === 'zh' ? [...BASE, ...CJK] : BASE;
+
+  it('every witness.* and line.* message stays inside the loaded subsets', () => {
+    const tree = messages as Readonly<Record<string, unknown>>;
+    const texts = [...strings(tree['witness']), ...strings(tree['line'])];
+    expect(texts.length).toBeGreaterThan(0);
+    const bad = texts.flatMap((s) => outside(s, ranges).map((cp) => `${cp} in "${s}"`));
+    expect(bad).toEqual([]);
+  });
+});
+
+describe('glyph coverage: receipt strings', () => {
+  it('every param, witness, claim and decimal string of the S1 receipts stays inside the base subsets', () => {
+    const texts: string[] = [];
+    for (const receipt of RECEIPTS) {
+      texts.push(receipt.claim, receipt.readAs);
+      for (const check of receipt.checks) {
+        texts.push(...Object.values(check.params).map(String));
+        if (check.status === 'fail') texts.push(...strings(check.witness));
+      }
+      for (const root of receipt.certifiedRoots ?? []) if (root.decimal !== null) texts.push(root.decimal);
+    }
+    expect(texts.flatMap((s) => outside(s, BASE))).toEqual([]);
+  });
+});
+```
+
+  Run (repository root, Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`): `pnpm.exe exec vitest run --project @nextcalc/web apps/web/lib/witness apps/web/test/i18n/glyph-coverage.test.ts`
+  Expected: FAIL (exit 1): `messages.test.ts` and `use-witness-translator.test.tsx` fail with `Failed to resolve import "./messages"` and `Failed to resolve import "./use-witness-translator"`; `glyph-coverage.test.ts` may already pass (it tests Task 14's data); if it fails, the listed code points name a translation to fix in Task 14's files, which this task may then edit and stage.
+
+- [ ] **Step 2: Implement.** Create `apps/web/lib/witness/messages.ts`:
+
+```ts
+/**
+ * Pure mapping from verify receipts to witness.* message keys and plain ICU values (spec 4.2, P5).
+ * In components `t` is useWitnessTranslator() (./use-witness-translator).
+ */
+import type { Assumption, CheckOutcome, Receipt, Witness } from '@nextcalc/math-engine/verify';
+
+export interface WitnessTranslator {
+  (key: string, values?: Readonly<Record<string, string | number>>): string;
+}
+
+export interface ReceiptLineText {
+  readonly title: string;
+  readonly text: string;
+}
+
+export interface VerdictText {
+  readonly word: string;
+  readonly summary: string;
+  readonly points: string | null;
+}
+
+type Failed = Extract<CheckOutcome, { status: 'fail' }>;
+type Skipped = Extract<CheckOutcome, { status: 'skipped' }>;
+const isFail = (c: CheckOutcome): c is Failed => c.status === 'fail';
+const isSkipped = (c: CheckOutcome): c is Skipped => c.status === 'skipped';
+
+export function receiptLineMessage(check: CheckOutcome, t: WitnessTranslator): ReceiptLineText {
+  const title = t(`checks.${check.checkId}.title`);
+  switch (check.status) {
+    case 'pass':
+      return { title, text: t(`checks.${check.checkId}.line`, check.params) };
+    case 'fail':
+      return { title, text: t(`checks.${check.checkId}.fail`, check.params) };
+    case 'skipped':
+      return { title, text: t(`skip.${check.reason}`) };
+  }
+}
+
+export function verdictLabel(receipt: Receipt, t: WitnessTranslator): VerdictText {
+  const word = t(`verdict.${receipt.verdict}.label`);
+  const withVerdict = (v: string) => new Set(receipt.obligations.filter((o) => o.verdict === v).map((o) => o.id));
+  switch (receipt.verdict) {
+    case 'refuted': {
+      const failing = receipt.checks.find(isFail);
+      const summary = failing ? t(`checks.${failing.checkId}.fail`, failing.params) : t('verdict.refuted.summary');
+      return { word, summary, points: null };
+    }
+    case 'checked': {
+      const ids = withVerdict('checked');
+      const deciding = receipt.checks.find(
+        (c) => c.status === 'pass' && c.strength === 'numeric' && c.obligations.some((o) => ids.has(o)),
+      );
+      if (deciding === undefined) return { word, summary: word, points: null };
+      return {
+        word,
+        summary: t(`checks.${deciding.checkId}.summary`, deciding.params),
+        points: deciding.samples === undefined ? null : t('verdict.checked.summary', { samples: deciding.samples }),
+      };
+    }
+    case 'unverified': {
+      const ids = withVerdict('unverified');
+      const skipped = receipt.checks.filter(isSkipped).find((c) => c.obligations.some((o) => ids.has(o)));
+      return { word, summary: skipped ? t(`skip.${skipped.reason}`) : t('verdict.unverified.summary'), points: null };
+    }
+    case 'proved':
+      return { word, summary: t('verdict.proved.summary'), points: null };
+  }
+}
+
+export function witnessMessage(witness: Witness, t: WitnessTranslator): string {
+  switch (witness.kind) {
+    case 'point': {
+      const at = Object.entries(witness.at)
+        .map(([name, value]) => `${name} = ${String(value)}`)
+        .join(', ');
+      return t('witnessKind.point', { at, expected: witness.expected, actual: witness.actual });
+    }
+    case 'bracket':
+      return t('witnessKind.bracket', {
+        variable: witness.variable,
+        lo: String(witness.lo),
+        hi: String(witness.hi),
+        fLo: witness.fLo,
+        fHi: witness.fHi,
+      });
+    case 'value':
+      return t('witnessKind.value', { expected: witness.expected, actual: witness.actual });
+    case 'bound':
+      return t('witnessKind.bound', { samples: witness.samples, min: witness.min, max: witness.max, claim: witness.claim });
+  }
+}
+
+export function assumptionMessage(assumption: Assumption, t: WitnessTranslator): string {
+  return t(`assumptions.${assumption.id}`, assumption.params);
+}
+```
+
+Create `apps/web/lib/witness/use-witness-translator.ts`:
+
+```ts
+/**
+ * useTranslations('witness') as a WitnessTranslator. global.d.ts types next-intl's keys against
+ * messages/en.json, and receipt keys are built at runtime from engine ids, so each key is narrowed
+ * against the loaded witness catalogue first (as solver-panel.tsx does for solver.stepRules); an
+ * unknown key comes back unchanged, as next-intl renders a missing message.
+ */
+import {
+  type MessageKeys,
+  type Messages,
+  type NestedKeyOf,
+  useMessages,
+  useTranslations,
+} from 'next-intl';
+import { useCallback } from 'react';
+import type { WitnessTranslator } from './messages';
+
+type WitnessMessageKey = MessageKeys<Messages['witness'], NestedKeyOf<Messages['witness']>>;
+
+function isWitnessMessageKey(witnessMessages: unknown, key: string): key is WitnessMessageKey {
+  let node = witnessMessages;
+  for (const segment of key.split('.')) {
+    if (typeof node !== 'object' || node === null || !Object.hasOwn(node, segment)) return false;
+    node = Reflect.get(node, segment);
+  }
+  return typeof node === 'string';
+}
+
+export function useWitnessTranslator(): WitnessTranslator {
+  const t = useTranslations('witness');
+  const witnessMessages = useMessages().witness;
+  return useCallback<WitnessTranslator>(
+    (key, values) => (isWitnessMessageKey(witnessMessages, key) ? t(key, values) : key),
+    [t, witnessMessages],
+  );
+}
+```
+
+- [ ] **Step 3: Verify and commit.** All commands from the repository root in Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`.
+  Run: `pnpm.exe exec vitest run --project @nextcalc/web apps/web/lib/witness apps/web/test/i18n/glyph-coverage.test.ts`
+  Expected: PASS (exit 0), 17 tests (messages 6, translator hook 2, glyph coverage 8 + 1).
+  Run: `pnpm.exe exec turbo run typecheck --filter=@nextcalc/web`
+  Expected: exit 0. If `tsc` rejects `t(key, values)` in the hook, read the `useTranslations` return type in `apps/web/node_modules/next-intl/dist/types/` and match the solver panel's working call `t(titleKey, params)` (solver-panel.tsx:722), whose `params` has the same `Readonly<Record<string, string | number>>` type.
+  Run: `pnpm.exe exec biome check --write apps/web/lib/witness apps/web/test/i18n/glyph-coverage.test.ts` (formats and applies safe fixes only), then `pnpm.exe exec biome ci --error-on-warnings apps/web/lib/witness apps/web/test/i18n/glyph-coverage.test.ts`
+  Expected: the second command exits 0 with no diagnostics.
+
+```bash
+git add apps/web/lib/witness/messages.ts apps/web/lib/witness/messages.test.ts apps/web/lib/witness/use-witness-translator.ts apps/web/lib/witness/use-witness-translator.test.tsx apps/web/test/i18n/glyph-coverage.test.ts
+git commit -F - <<'MSG'
+feat(web): map verify receipts to witness messages and guard glyph coverage
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+```
+
+---
+
+## Task 16: Glyphs, the functional seal and the S1 receipt
+
+**Files:**
+- Create: `apps/web/components/witness/glyphs.tsx`, `verdict-seal.tsx`, `receipt.tsx`, `verdict-seal.test.tsx`, `receipt.test.tsx` (all under `apps/web/components/witness/`)
+- Modify (only if S2 Task 14 has landed on the branch, that is if `apps/web/test/design/raw-colour-ratchet.json` exists; absent on 2026-11-17): `apps/web/test/design/raw-colour-ratchet.json` (two entries by hand, Step 5)
+
+**Tier:** mechanical
+
+**Interfaces:**
+- Consumes: `Verdict`, `Receipt`, `CheckOutcome` types and `verifyRoots` (tests) from `@nextcalc/math-engine/verify`; Task 15 (`receiptLineMessage(check, t)`, `witnessMessage(witness, t)`, `assumptionMessage(assumption, t)` from `@/lib/witness/messages` and `useWitnessTranslator(): WitnessTranslator` from `@/lib/witness/use-witness-translator`; `verdictLabel` is not used here); `cn` from `@/lib/utils` (exists, `apps/web/lib/utils.ts:7`); `renderWithIntl` from `@/test/renderWithIntl` (`apps/web/test/renderWithIntl.tsx`) with `vi.unmock('next-intl')`, which lifts the global echo mock of `apps/web/test/setup.ts:164`.
+- Produces (used by Task 17, and by Plan 3 and Plan 4, which draw the S4 seal over the same props):
+
+```ts
+// glyphs.tsx
+// (return types are React's ReactElement: React 19 has no global JSX namespace)
+export interface GlyphProps { readonly className?: string | undefined }
+export function Diamond(props: GlyphProps): ReactElement;    // proved
+export function Check(props: GlyphProps): ReactElement;      // checked, pass line
+export function DottedRing(props: GlyphProps): ReactElement; // unverified, pending, skipped line
+export function Cross(props: GlyphProps): ReactElement;      // refuted, fail line
+export function Tombstone(props: GlyphProps): ReactElement;  // end of a Proved summary (S4)
+// verdict-seal.tsx
+export interface VerdictSealProps {
+  readonly verdict: Verdict | 'pending';
+  readonly summary?: string;        // appended after a middle dot, e.g. "24 points"
+  readonly size?: 'sm' | 'md';
+}
+export function VerdictSeal(props: VerdictSealProps): ReactElement | null;
+// receipt.tsx
+export interface ReceiptProps {
+  readonly receipt: Receipt;
+  readonly rejectedOutput?: ReactNode;
+  readonly defaultOpen?: boolean;   // default: open when refuted
+  readonly onWitness?: (at: Readonly<Record<string, number>>) => void;
+}
+export function ReceiptView(props: ReceiptProps): ReactElement;
+```
+
+The receipt component is exported as `ReceiptView` so it does not shadow the `Receipt` type in files that use both. Spec 4.2 states and colours: seal pending shows nothing for 150 ms, then a static dotted ring (no animation, P13); proved, checked, unverified, refuted use `text-green-700 dark:text-green-400`, `text-blue-700 dark:text-blue-400`, `text-muted-foreground`, `text-red-700 dark:text-red-400` (6.1 "Out of S1": the existing `text-green-*` utilities until S2; the spec names no shade). The 700 shade is used for every hue because the repo bans `text-<hue>-500/600` for text (`apps/web/app/page-contrast.test.ts:104-107`) and requires 4.5:1: on white, green-600 is 3.22:1 (fails), green-700 4.94:1 (Tailwind 4.3.5 `theme.css:76-77`). The seal is an `<output>` (implicit role `status`, a polite live region, 4.5) whose accessible name is the word plus the summary.
+
+- [ ] **Step 1: Failing tests.** Create `apps/web/components/witness/verdict-seal.test.tsx`:
+
+```tsx
+import { act, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderWithIntl } from '@/test/renderWithIntl';
+import { VerdictSeal } from './verdict-seal';
+
+vi.unmock('next-intl');
+
+const GLYPH_CHARS = [0x25c6, 0x2713, 0x25cc, 0x2715, 0x220e, 0x26a0].map((cp) => String.fromCodePoint(cp));
+
+describe('VerdictSeal (4.2, P4, P12)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['proved', 'Proved', 'diamond'],
+    ['checked', 'Checked', 'check'],
+    ['unverified', 'Not checked', 'dotted-ring'],
+    ['refuted', 'Refuted', 'cross'],
+  ] as const)('renders %s as an SVG glyph and the word', (verdict, word, glyph) => {
+    const { container } = renderWithIntl(<VerdictSeal verdict={verdict} />);
+    expect(screen.getByRole('status')).toHaveAccessibleName(word);
+    const svg = container.querySelector('svg');
+    expect(svg?.getAttribute('aria-hidden')).toBe('true');
+    expect(svg?.getAttribute('data-glyph')).toBe(glyph);
+    const text = container.textContent ?? '';
+    expect(text).toContain(word);
+    for (const ch of GLYPH_CHARS) expect(text.includes(ch)).toBe(false);
+  });
+
+  it('appends the summary after a middle dot', () => {
+    renderWithIntl(<VerdictSeal verdict="checked" summary="24 points" />);
+    expect(screen.getByRole('status')).toHaveAccessibleName('Checked · 24 points');
+  });
+
+  it('shows nothing while pending for 150 ms, then a static dotted ring', () => {
+    vi.useFakeTimers();
+    const { container } = renderWithIntl(<VerdictSeal verdict="pending" />);
+    expect(container.querySelector('svg')).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(container.querySelector('svg')?.getAttribute('data-glyph')).toBe('dotted-ring');
+    expect(container.querySelector('[class*="animate-"]')).toBeNull();
+  });
+});
+```
+
+Create `apps/web/components/witness/receipt.test.tsx`:
+
+```tsx
+import { verifyRoots } from '@nextcalc/math-engine/verify';
+import { screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { renderWithIntl } from '@/test/renderWithIntl';
+import { ReceiptView } from './receipt';
+
+vi.unmock('next-intl');
+
+const OPTS = { now: () => 0 } as const;
+const GLYPH_CHARS = [0x25c6, 0x2713, 0x25cc, 0x2715, 0x220e, 0x26a0].map((cp) => String.fromCodePoint(cp));
+
+describe('ReceiptView (4.2, 4.5, P7)', () => {
+  const refuted = verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', { kind: 'allReals' }, OPTS);
+  const proved = verifyRoots('x^2 = 2', 'x', {
+    kind: 'set',
+    roots: [{ value: -1.4142135623730951 }, { value: 1.4142135623730951 }],
+    complete: true,
+  }, OPTS);
+
+  it('opens a refuted receipt by default and shows the witness values', () => {
+    const { container } = renderWithIntl(<ReceiptView receipt={refuted} />);
+    expect(container.querySelector('details')?.open).toBe(true);
+    expect(screen.getByText('At x = -1 the two sides differ by -6')).toBeInTheDocument();
+    expect(screen.getByText('At x = -1: expected 0, got -6')).toBeInTheDocument();
+  });
+
+  it('names the verdict and the claim in the summary', () => {
+    const { container } = renderWithIntl(<ReceiptView receipt={refuted} />);
+    const summary = container.querySelector('summary');
+    expect(summary?.textContent).toContain('Refuted');
+    expect(summary?.textContent).toContain('every real x');
+  });
+
+  it('strikes the rejected engine output through, inside the receipt only', () => {
+    const { container } = renderWithIntl(<ReceiptView receipt={refuted} rejectedOutput="x ∈ ℝ" />);
+    const struck = container.querySelector('details s');
+    expect(struck?.textContent).toBe('x ∈ ℝ');
+    expect(screen.getByText(/Rejected engine output/)).toBeInTheDocument();
+  });
+
+  it('keeps a proved receipt closed and marks every line with an SVG glyph, never a glyph character', () => {
+    const { container } = renderWithIntl(<ReceiptView receipt={proved} />);
+    expect(container.querySelector('details')?.open).toBe(false);
+    const items = container.querySelectorAll('li[data-check]');
+    expect(items.length).toBe(proved.checks.length);
+    for (const li of items) expect(li.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    for (const ch of GLYPH_CHARS) expect((container.textContent ?? '').includes(ch)).toBe(false);
+    expect(screen.getByText(`Seed: ${proved.seed}`)).toBeInTheDocument();
+  });
+});
+```
+
+  Run (repository root, Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`): `pnpm.exe exec vitest run --project @nextcalc/web apps/web/components/witness`
+  Expected: FAIL (exit 1), `Failed to resolve import "./verdict-seal"` and `Failed to resolve import "./receipt"`.
+
+- [ ] **Step 2: Glyphs.** Create `apps/web/components/witness/glyphs.tsx`:
+
+```tsx
+/**
+ * Verdict and receipt glyphs as inline SVG (spec 4.5): 1em boxes, aria-hidden, currentColor. The
+ * shapes are never text characters, so they do not depend on platform symbol fonts.
+ */
+import type { ReactNode } from 'react';
+
+export interface GlyphProps {
+  readonly className?: string | undefined;
+}
+
+function Glyph({ name, className, children }: GlyphProps & { readonly name: string; readonly children: ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width="1em"
+      height="1em"
+      aria-hidden="true"
+      focusable="false"
+      data-glyph={name}
+      className={className}
+    >
+      {children}
+    </svg>
+  );
+}
+
+export function Diamond({ className }: GlyphProps) {
+  return (
+    <Glyph name="diamond" className={className}>
+      <path d="M8 1.5 14.5 8 8 14.5 1.5 8Z" fill="currentColor" />
+    </Glyph>
+  );
+}
+
+export function Check({ className }: GlyphProps) {
+  return (
+    <Glyph name="check" className={className}>
+      <path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </Glyph>
+  );
+}
+
+export function DottedRing({ className }: GlyphProps) {
+  return (
+    <Glyph name="dotted-ring" className={className}>
+      <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="1.5 2" />
+    </Glyph>
+  );
+}
+
+export function Cross({ className }: GlyphProps) {
+  return (
+    <Glyph name="cross" className={className}>
+      <path d="M4 4 12 12M12 4 4 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </Glyph>
+  );
+}
+
+export function Tombstone({ className }: GlyphProps) {
+  return (
+    <Glyph name="tombstone" className={className}>
+      <rect x="4" y="3" width="8" height="10" fill="currentColor" />
+    </Glyph>
+  );
+}
+```
+
+`className?: string | undefined` lets each glyph forward an absent className to `Glyph` and to the `<svg>` under `exactOptionalPropertyTypes` (set by the shared tsconfig the web app extends); React's `SVGProps` already declares `className?: string | undefined`. With `className?: string` the four forwarding call sites fail `tsc` with TS2379.
+
+- [ ] **Step 3: The seal.** Create `apps/web/components/witness/verdict-seal.tsx`:
+
+```tsx
+'use client';
+
+/**
+ * Functional verdict seal (S1; the drawn seal arrives in S4): an inline-SVG glyph and the verdict
+ * word, never colour alone (P12). Pending shows nothing for 150 ms, then a static dotted ring.
+ */
+import type { Verdict } from '@nextcalc/math-engine/verify';
+import { useEffect, useState } from 'react';
+import { cn } from '@/lib/utils';
+import { useWitnessTranslator } from '@/lib/witness/use-witness-translator';
+import { Check, Cross, Diamond, DottedRing } from './glyphs';
+
+export interface VerdictSealProps {
+  readonly verdict: Verdict | 'pending';
+  readonly summary?: string;
+  readonly size?: 'sm' | 'md';
+}
+
+const TONE: Readonly<Record<Verdict, string>> = {
+  proved: 'text-green-700 dark:text-green-400',
+  checked: 'text-blue-700 dark:text-blue-400',
+  unverified: 'text-muted-foreground',
+  refuted: 'text-red-700 dark:text-red-400',
+};
+
+const GLYPH = { proved: Diamond, checked: Check, unverified: DottedRing, refuted: Cross } as const;
+
+export function VerdictSeal({ verdict, summary, size = 'md' }: VerdictSealProps) {
+  const t = useWitnessTranslator();
+  const [showPending, setShowPending] = useState(false);
+
+  useEffect(() => {
+    if (verdict !== 'pending') return;
+    setShowPending(false);
+    const timer = setTimeout(() => setShowPending(true), 150);
+    return () => clearTimeout(timer);
+  }, [verdict]);
+
+  const text = size === 'sm' ? 'text-xs' : 'text-sm';
+  if (verdict === 'pending') {
+    if (!showPending) return null;
+    return (
+      <output aria-busy="true" className={cn('inline-flex items-center gap-1.5 text-muted-foreground', text)}>
+        <DottedRing />
+      </output>
+    );
+  }
+  const word = t(`verdict.${verdict}.label`);
+  const label = summary === undefined ? word : `${word} · ${summary}`;
+  const Glyph = GLYPH[verdict];
+  return (
+    <output aria-label={label} className={cn('inline-flex items-center gap-1.5 font-medium', TONE[verdict], text)}>
+      <Glyph />
+      <span>{word}</span>
+      {summary === undefined ? null : <span className="font-normal text-muted-foreground">· {summary}</span>}
+    </output>
+  );
+}
+```
+
+`cn` is the shadcn helper at `apps/web/lib/utils.ts:7`, imported as `@/lib/utils` across the repo's components (for example `solver-panel.tsx:47`).
+
+- [ ] **Step 4: The receipt.** Create `apps/web/components/witness/receipt.tsx`:
+
+```tsx
+'use client';
+
+/**
+ * S1 receipt (spec 4.2, 4.5): a <details> whose <summary> names the verdict and the claim. A refuted
+ * receipt opens by default; the engine output it rejected appears only here, struck through (P7).
+ */
+import type { CheckOutcome, Receipt } from '@nextcalc/math-engine/verify';
+import { type ReactNode, useState } from 'react';
+import { assumptionMessage, receiptLineMessage, witnessMessage } from '@/lib/witness/messages';
+import { useWitnessTranslator } from '@/lib/witness/use-witness-translator';
+import { Check, Cross, DottedRing } from './glyphs';
+
+export interface ReceiptProps {
+  readonly receipt: Receipt;
+  readonly rejectedOutput?: ReactNode;
+  readonly defaultOpen?: boolean;
+  readonly onWitness?: (at: Readonly<Record<string, number>>) => void;
+}
+
+function LineGlyph({ check }: { readonly check: CheckOutcome }) {
+  if (check.status === 'pass') return <Check className="mt-0.5 shrink-0 text-green-700 dark:text-green-400" />;
+  if (check.status === 'fail') return <Cross className="mt-0.5 shrink-0 text-red-700 dark:text-red-400" />;
+  return <DottedRing className="mt-0.5 shrink-0 text-muted-foreground" />;
+}
+
+export function ReceiptView({ receipt, rejectedOutput, defaultOpen, onWitness }: ReceiptProps) {
+  const t = useWitnessTranslator();
+  const [open, setOpen] = useState(defaultOpen ?? receipt.verdict === 'refuted');
+
+  return (
+    <details
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+      className="rounded-lg border border-border bg-muted/30 p-3 text-sm"
+    >
+      <summary className="cursor-pointer select-none">
+        <span className="font-medium">{t(`verdict.${receipt.verdict}.label`)}</span>
+        <span className="text-muted-foreground">: {receipt.claim}</span>
+        <span className="ml-2 text-xs text-muted-foreground">{open ? t('receipt.close') : t('receipt.open')}</span>
+      </summary>
+      {rejectedOutput === undefined ? null : (
+        <p className="mt-2">
+          {t('receipt.rejectedOutput')}: <s>{rejectedOutput}</s>
+        </p>
+      )}
+      <ul className="mt-2 space-y-1.5">
+        {receipt.checks.map((check) => {
+          const line = receiptLineMessage(check, t);
+          const witness = check.status === 'fail' ? check.witness : null;
+          return (
+            <li key={check.checkId} data-check={check.checkId} className="flex gap-2">
+              <LineGlyph check={check} />
+              <div>
+                <span className="font-medium">{line.title}</span>: <span>{line.text}</span>
+                {witness === null ? null : witness.kind === 'point' && onWitness ? (
+                  <button type="button" className="block underline" onClick={() => onWitness(witness.at)}>
+                    {witnessMessage(witness, t)}
+                  </button>
+                ) : (
+                  <p>{witnessMessage(witness, t)}</p>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <ul className="mt-2 text-xs text-muted-foreground">
+        {receipt.assumptions.map((a) => (
+          <li key={a.id}>{assumptionMessage(a, t)}</li>
+        ))}
+      </ul>
+      <p className="mt-1 text-xs text-muted-foreground">{t('receipt.seed', { seed: receipt.seed })}</p>
+    </details>
+  );
+}
+```
+
+- [ ] **Step 5: Verify and commit.** All commands from the repository root in Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`.
+  Run: `pnpm.exe exec vitest run --project @nextcalc/web apps/web/components/witness`
+  Expected: PASS (exit 0), 10 tests (seal 6, receipt 4).
+  Run: `pnpm.exe exec turbo run typecheck --filter=@nextcalc/web`
+  Expected: exit 0.
+  Run: `pnpm.exe exec biome check --write apps/web/components/witness` (formats and applies safe fixes only), then `pnpm.exe exec biome ci --error-on-warnings apps/web/components/witness`
+  Expected: the second command exits 0 with no diagnostics (`noSvgWithoutTitle` and `useSemanticElements` are `warn` in `biome.json`, which `--error-on-warnings` makes fatal: the SVGs are `aria-hidden="true"`, which `noSvgWithoutTitle` exempts, and the live regions are `<output>` elements, which `useSemanticElements` asks for).
+  Only if `apps/web/test/design/raw-colour-ratchet.json` exists (S2 Task 14, the raw-colour ratchet, has landed): add `"components/witness/verdict-seal.tsx": 6` and `"components/witness/receipt.tsx": 4` to it by hand (never regenerate the file; S2 Task 15 later removes the seal entry), then
+  Run: `pnpm.exe exec vitest run --project @nextcalc/web apps/web/test/design/raw-colour-ratchet.test.ts`
+  Expected: PASS (exit 0); without the two entries it fails "no file rises above its recorded count". Stage the JSON file in the commit below (append its path to the `git add` line). If the file does not exist, skip this paragraph.
+
+```bash
+git add apps/web/components/witness/glyphs.tsx apps/web/components/witness/verdict-seal.tsx apps/web/components/witness/receipt.tsx apps/web/components/witness/verdict-seal.test.tsx apps/web/components/witness/receipt.test.tsx
+git commit -F - <<'MSG'
+feat(web): add witness glyphs, the functional verdict seal and the S1 receipt
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+```
+
+---
+
+## Task 17: Root receipts in the Solver panel
+
+**Files:**
+- Modify: `apps/web/components/calculator/solver-panel.tsx`, `apps/web/components/calculator/solver-panel.test.tsx`
+
+**Tier:** integration (an existing 1750-line client component; re-read it from disk first, Global Constraint 1)
+
+**Interfaces:**
+- Consumes: `rootsClaimFromSolveResult`, `verifyRoots`, `claimKindLabel` and the types `Receipt`, `RootsClaim` from `@nextcalc/math-engine/verify` (Tasks 1, 9, 10), the functions loaded with a dynamic `import()` inside the existing `startTransition` callback, as the panel already loads `@nextcalc/math-engine/symbolic` (`solver-panel.tsx:1227`); `VerifyOptions.budgetMs` and `VerifyOptions.now` (Task 1; the panel passes `budgetMs: 40` and leaves `now` to the default real clock, the test injects `now: () => 0`, ruling 8); the type `SolveResult` from `@nextcalc/math-engine/solver` (`packages/math-engine/src/solver/solve.ts:79`, re-exported by `solver/index.ts`; the panel already imports `Solution` from there at `solver-panel.tsx:4`); `VerdictSeal`, `ReceiptView` (Task 16); `verdictLabel` from `@/lib/witness/messages` and `useWitnessTranslator` from `@/lib/witness/use-witness-translator` (Task 15); the `witness` namespace (Task 14).
+- Produces: nothing consumed by later plans (S4 moves this verification to the worker and replaces the receipt UI).
+
+Anchors in today's file (line numbers drift; search for the text): `interface RenderedSolution` (:120), `function solutionToLatex(sol: Solution)` (:346; it prints a number or a `Complex`, there is no string branch), `function ResultsPanel` (:911) with the "Final answer" `<section aria-label="Final answer">` (:1025-1074) and its copy button (:1042), the `CheckWorkPanel` block (:1077-1082), `handleCopyAnswer` (:1188), `handleSolve` (:1210-1387) with `buildProblemInput(validated, mode, varName)` (:1330), `solveWithSteps` (:1331), `buildFinalLatex(...)` (:1341), the `finalRaw` block (:1352-1370) and `setSolution` for the equation, simplify and derivative modes (:1374), `function latexText` (:1676), `function buildFinalLatex` (:1685), `function assertNever` (:1723).
+
+**The claim (ruling 2).** For an equation, `stepSolution.answer` is solve's `SolveResult` (`symbolic/step-solver.ts:135`): `{ kind: 'set'; roots; complete } | { kind: 'allReals' } | { kind: 'none' }`, with `roots` of `Solution { value: number | Complex; multiplicity?: number }` and `Complex` carrying `readonly real` and `readonly imag` (`solver/solve.ts:38-66`). That is structurally a `RootsClaim`, so the panel claims exactly what solve states (`kind`, and `complete` for a set) through Task 9's `rootsClaimFromSolveResult(result: RootsClaim): RootsClaim`, which copies the kind, the roots in order as plain `{ value, multiplicity? }` (a `Complex` instance becomes a plain `{ real, imag }`) and solve's own `complete`. There is no sentinel mapping, no `isPolynomialEquation`, no guard over `unknown` elements. If passing `stepSolution.answer` fails `tsc`, the `RootsClaim` of Task 9 has drifted from `SolveResult`: stop and report (do not cast). `verifyRoots` decides completeness by its own checks; it never trusts `complete`.
+
+**Algorithm (spec 4.3 "Solver panel integration (S1)").**
+
+1. Imports: extend `import type { Solution } from '@nextcalc/math-engine/solver';` to `import type { Solution, SolveResult } from '@nextcalc/math-engine/solver';`; add `import type { claimKindLabel, Receipt, RootsClaim } from '@nextcalc/math-engine/verify';`, `import { ReceiptView } from '@/components/witness/receipt';`, `import { VerdictSeal } from '@/components/witness/verdict-seal';`, `import { verdictLabel } from '@/lib/witness/messages';`, `import { useWitnessTranslator } from '@/lib/witness/use-witness-translator';` (let `biome check --write` order them).
+2. `RenderedSolution` gains `readonly receipt?: Receipt;` and `readonly claimKind?: ClaimKind;`, with `type ClaimKind = ReturnType<typeof claimKindLabel>;` declared beside it.
+3. In `handleSolve`, right after `const stepSolution = solveWithSteps(...)` and `const elapsed = ...` (literal code):
+
+```ts
+        // The Witness (spec 4.3): an equation's answer is checked by the independent verifier,
+        // claimed exactly as solve states it (kind, and `complete` for a set).
+        let receipt: Receipt | undefined;
+        let claimKind: ClaimKind | undefined;
+        if (stepSolution.problemType === ProblemType.Equation) {
+          const verify = await import('@nextcalc/math-engine/verify');
+          const claim: RootsClaim = verify.rootsClaimFromSolveResult(stepSolution.answer);
+          receipt = verify.verifyRoots(problemInput, varName, claim, { budgetMs: 40 });
+          claimKind = verify.claimKindLabel(claim);
+        }
+```
+
+   `problemInput` is the string `buildProblemInput` passed to the solver (4.3). Then replace the `const finalLatex = buildFinalLatex(...)` line with:
+
+```ts
+        const finalLatex =
+          receipt !== undefined && stepSolution.problemType === ProblemType.Equation
+            ? receiptRootsLatex(stepSolution.answer, receipt, varName, t('noSolutions'))
+            : buildFinalLatex(stepSolution, varName, astToLatex, t('noSolutions'));
+```
+
+4. The displayed answer (3.6.1: "every surface that shows roots ... reads the decimal and the multiplicity from there and from nowhere else"). Add this module-private helper after `buildFinalLatex` (literal code):
+
+```ts
+/**
+ * Final-answer LaTeX of an equation whose answer has a receipt (spec 3.6.1): the receipt's
+ * certified real roots in claim order, each with its certified decimal (the claimed value when the
+ * decimal is null) and its multiplicity only when certified, then the complex claims without
+ * multiplicity. Without certified roots no multiplicity is shown.
+ */
+function receiptRootsLatex(
+  answer: SolveResult,
+  receipt: Receipt,
+  variable: VariableName,
+  noSolutionsText: string,
+): string {
+  switch (answer.kind) {
+    case 'allReals':
+      return `${variable} \\in \\mathbb{R}`;
+    case 'none':
+      return latexText(noSolutionsText);
+    case 'set': {
+      const plain = (sol: Solution) => `${variable} = ${solutionToLatex({ value: sol.value })}`;
+      const shown =
+        receipt.certifiedRoots === undefined
+          ? answer.roots.map(plain)
+          : [
+              ...receipt.certifiedRoots.map((entry) => {
+                const mult =
+                  entry.multiplicity !== null && entry.multiplicity > 1
+                    ? ` \\; (\\text{multiplicity } ${entry.multiplicity})`
+                    : '';
+                const value = entry.decimal ?? solutionToLatex({ value: entry.value });
+                return `${variable} = ${value}${mult}`;
+              }),
+              ...answer.roots
+                .filter((sol) => typeof sol.value !== 'number' && sol.value.imag !== 0)
+                .map(plain),
+            ];
+      return shown.length === 0 ? latexText(noSolutionsText) : shown.join(' \\;,\\quad ');
+    }
+    default:
+      return assertNever(answer);
+  }
+}
+```
+
+   A certified decimal is a plain decimal string, so it goes into the LaTeX unchanged. Other modes keep `buildFinalLatex` and change nothing.
+5. Pass `receipt` and `claimKind` into the equation/simplify/derivative `setSolution` call with conditional spreads (`exactOptionalPropertyTypes`): `...(receipt === undefined ? {} : { receipt })`, `...(claimKind === undefined ? {} : { claimKind })`.
+6. In `ResultsPanel`: `const tw = useWitnessTranslator();`, `const receipt = solution.receipt;`, `const refuted = receipt?.verdict === 'refuted';` (declared at the top of the component, before the hooks, with `shownSteps`: see the step-list bullet below), `const label = receipt === undefined ? null : verdictLabel(receipt, tw);`. Inside the Final answer `<section>`:
+   - Under the "Final Answer" heading, when `solution.claimKind` is `complete`, `completeComplex` or `some`, a `<p className="mb-1 text-xs text-muted-foreground">` with `` tw(`claim.${solution.claimKind}`) `` ("All real solutions", "All solutions, complex included", "Solutions found"); nothing for `allReals` and `none` (P15).
+   - When a receipt exists (`receipt` and `label` both non-null), beside the answer: `<VerdictSeal verdict={receipt.verdict} {...(label.points === null ? {} : { summary: label.points })} />` followed by `<p className="text-xs text-muted-foreground">{label.summary}</p>` (P4, P5: the deciding check's sentence, or the skip reason for Not checked).
+   - Refuted (P7, acceptance 8): the answer slot renders `<p className="text-lg font-medium">{tw('answer.noVerified')}</p>` instead of the `MathRenderer`; the copy button is not rendered; the `CheckWorkPanel` block is not rendered; below the section (inside the results `m.div`, outside the `<section>`, so the slot never holds the engine's answer) a `ReceiptView` renders with `receipt={receipt}` and `rejectedOutput={<MathRenderer expression={solution.finalLatex} displayMode={false} />}`; it opens by default because the verdict is refuted.
+   - Otherwise: the answer, the seal, the copy button as today, and a closed `ReceiptView` (`receipt={receipt}`) below the section when a receipt exists.
+   - Refuted (P7): the step list leaves out every step whose `category === 'FinalAnswer'` (the step solver's last step states the answer, for example `x \in \mathbb{R}` for `allReals`, `symbolic/step-solver.ts:1073-1082`). Compute it at the top of `ResultsPanel`, before the hooks, right after `refuted`: `const shownSteps = refuted ? solution.steps.filter((s) => s.category !== 'FinalAnswer') : solution.steps;`. Use `shownSteps` wherever the step list reads `solution.steps` (the `useState` default, `expandAll`, `allExpanded`, the "Solution — N steps" header, the `<ol>` and its `aria-label` count, its `.map` and `isLast`), so the refuted answer appears only struck through inside the receipt.
+7. In `SolverPanel`: `const tw = useWitnessTranslator();` beside the existing `const t = useTranslations('solver');` (:1123), and, as a sibling after the results area that is always mounted, `<p className="sr-only" aria-live="polite">{liveVerdict}</p>` with `const receiptLabel = solution?.receipt === undefined ? null : verdictLabel(solution.receipt, tw);` and `` const liveVerdict = receiptLabel === null ? '' : `${receiptLabel.word}: ${receiptLabel.summary}`; `` (spec 4.5 "Live regions", 5.6 item 4: a newly mounted `<output>` is often not announced, the always-mounted region is).
+8. `handleCopyAnswer` returns early when `solution.receipt?.verdict === 'refuted'` (no copy action yields a refuted value, P7).
+
+- [ ] **Step 1: Failing tests.** Edit `apps/web/components/calculator/solver-panel.test.tsx`. This file's own `next-intl` mock (:20-82) resolves any namespace of `messages/en.json`, interpolates `{name}` arguments (not ICU plurals) and returns the whole catalogue from `useMessages`, so `useWitnessTranslator` works under it. The real verifier runs on the panel's input text, but no test may depend on the real clock (revision ruling 8): `verifyRoots` already takes an injected clock (`VerifyOptions.now`, Task 1; Task 9 contract 9 reads `options.now ?? (() => performance.now())`), so the test wraps the real `verifyRoots` and adds `now: () => 0` to whatever options the panel passes. The panel keeps `{ budgetMs: 40 }` on the real clock in production (no signature or default changes), and one test asserts that it passes that budget. The solve button is named "Show Steps" (`solver-panel.test.tsx:210`) and the input's accessible name is "Solve Equation input" (`solver-panel.tsx:1480`, `MODE_META.equation.label` at :293).
+
+   a. Imports: `import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';` and `import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';`.
+   b. After the `vi.mock('@nextcalc/math-engine/symbolic', ...)` block, wrap the real verifier with a deterministic clock (ruling 8; the same `importOriginal` pattern as this file's `next-intl` mock), then warm it once, so no test's 1 s `waitFor` includes the cold load of the verify graph (parser, mathjs; `vitest.config.ts` records that a cold math-engine import can pass testing-library's 1 s poll window). With `now: () => 0` the panel's 40 ms budget never runs out under test, whatever the machine's speed:
+
+```tsx
+vi.mock('@nextcalc/math-engine/verify', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@nextcalc/math-engine/verify')>();
+  return {
+    ...actual,
+    // Ruling 8: the real verifier on an injected clock; the panel's options (budgetMs) pass through.
+    verifyRoots: vi.fn<typeof actual.verifyRoots>((equation, variable, claim, options) =>
+      actual.verifyRoots(equation, variable, claim, { ...options, now: () => 0 }),
+    ),
+  };
+});
+
+beforeAll(async () => {
+  const { verifyRoots } = await import('@nextcalc/math-engine/verify');
+  verifyRoots('x^2 - 4 = 0', 'x', {
+    kind: 'set',
+    roots: [{ value: -2 }, { value: 2 }],
+    complete: true,
+  });
+}, 30_000);
+```
+
+   The wrapper's implementation is passed to `vi.fn` itself, so the web project's `mockReset: true` (root `vitest.config.ts`, project `@nextcalc/web`) resets it back to the wrapper, with its call log cleared, before every test (the idiom `apps/web/test/setup.ts` uses for `matchMedia`). `verifyRoots` is the only override; every other export of `@nextcalc/math-engine/verify` is the real one.
+
+   c. Existing tests whose mocked answer is not a correct answer of the panel's default input `x^2 - 4 = 0` would now be refuted, which hides the copy button they click. Their assertions do not change; only their arranged input does (a sanctioned arrange-only change, record it in the task report):
+      - `SolverPanel — async hygiene` › `leaves no copy-feedback timer behind when the panel unmounts`: after `const view = render(<SolverPanel />);` add `fireEvent.change(screen.getByLabelText('Solve Equation input'), { target: { value: '2*x + 3 = 7' } });` (the mocked answer `{2}` is its complete root set).
+      - `SolverPanel — equation final answer follows the SolveResult kind`: give each `it.each` row a third element, the equation the mocked answer is true of, and type it before the click:
+
+```tsx
+  it.each([
+    [{ kind: 'allReals' }, String.raw`x \in \mathbb{R}`, '0*x = 0'],
+    [{ kind: 'none' }, String.raw`\text{No solutions found}`, 'x^2 + 1 = 0'],
+    [{ kind: 'set', roots: [], complete: false }, String.raw`\text{No solutions found}`, 'x^2 + 1 = 0'],
+    [
+      {
+        kind: 'set',
+        roots: [
+          { value: 1, multiplicity: 1 },
+          { value: 3, multiplicity: 1 },
+        ],
+        complete: false,
+      },
+      String.raw`x = 1 \;,\quad x = 3`,
+      '(x - 1)*(x - 3)*sin(x) = 0',
+    ],
+  ])('renders %j as %s', async (answer, expected, equation) => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    mockSolveWithSteps.mockReturnValue(equationWith(answer));
+    render(<SolverPanel />);
+    fireEvent.change(screen.getByLabelText('Solve Equation input'), { target: { value: equation } });
+    await user.click(screen.getByRole('button', { name: 'Show Steps' }));
+    const copy = await screen.findByRole('button', { name: 'Copy final answer to clipboard' });
+    await act(async () => {
+      fireEvent.click(copy);
+    });
+    expect(writeText).toHaveBeenCalledWith(expected);
+  });
+```
+
+        The fourth equation is not polynomial, so its receipt has no `certifiedRoots` and the copied LaTeX keeps the claimed values; the third is a polynomial with no real root, so its empty certified list still reads "No solutions found".
+   d. Append the new block:
+
+```tsx
+describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
+  beforeEach(() => {
+    mockSolveWithSteps.mockReset();
+    mockLimitWithSteps.mockReset();
+  });
+
+  const finalStep = {
+    stepNumber: 1,
+    description: 'Final answer',
+    explanation: 'Solved.',
+    operation: 'Final Answer',
+    category: 'FinalAnswer',
+    latex: String.raw`x \in \mathbb{R}`,
+    to: null,
+  };
+
+  async function solve(equation: string, answer: unknown) {
+    const user = userEvent.setup();
+    mockSolveWithSteps.mockReturnValue({
+      problem: equation,
+      problemType: 'Equation',
+      steps: [finalStep],
+      answer,
+      timeMs: 1,
+    });
+    render(<SolverPanel />);
+    fireEvent.change(screen.getByLabelText('Solve Equation input'), { target: { value: equation } });
+    await user.click(screen.getByRole('button', { name: 'Show Steps' }));
+  }
+
+  it('refutes an all-reals claim for the cubic: no verified answer, Refuted, no copy', async () => {
+    await solve('x^3 - 3*x^2 + 2*x = 0', { kind: 'allReals' });
+    await waitFor(() => expect(screen.getByText('No verified answer')).toBeInTheDocument());
+    expect(screen.getByRole('status', { name: /Refuted/ })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Copy final answer to clipboard' }),
+    ).not.toBeInTheDocument();
+    const slot = screen.getByRole('region', { name: 'Final answer' });
+    expect(slot.querySelector('.math-renderer')).toBeNull();
+    expect(within(slot).queryByText(/every real/)).not.toBeInTheDocument();
+    const details = document.querySelector('details');
+    expect(details?.open).toBe(true);
+    expect(details?.querySelector('s')).not.toBeNull();
+    // P7: the step list drops the FinalAnswer step, so the refuted value renders only inside the receipt.
+    expect(
+      [...document.querySelectorAll('annotation')]
+        .filter((a) => !a.closest('details'))
+        .map((a) => a.textContent),
+    ).not.toContain(String.raw`x \in \mathbb{R}`);
+  });
+
+  it('proves the correct roots of the cubic and labels the claim complete', async () => {
+    await solve('x^3 - 3*x^2 + 2*x = 0', {
+      kind: 'set',
+      roots: [{ value: 0 }, { value: 1 }, { value: 2 }],
+      complete: true,
+    });
+    await waitFor(() => expect(screen.getByRole('status', { name: /Proved/ })).toBeInTheDocument());
+    expect(screen.getByText('All real solutions')).toBeInTheDocument();
+    expect(screen.queryByText('No verified answer')).not.toBeInTheDocument();
+    const { verifyRoots } = await import('@nextcalc/math-engine/verify');
+    expect(vi.mocked(verifyRoots)).toHaveBeenCalledWith(
+      expect.any(String),
+      'x',
+      expect.objectContaining({ kind: 'set' }),
+      { budgetMs: 40 },
+    );
+    expect(
+      screen.getByRole('button', { name: 'Copy final answer to clipboard' }),
+    ).toBeInTheDocument();
+  });
+
+  it('labels an incomplete non-polynomial answer "Solutions found" and names its check (acceptance 9, P5)', async () => {
+    await solve('sin(x) = 0', { kind: 'set', roots: [{ value: 0 }], complete: false });
+    await waitFor(() => expect(screen.getByText('Solutions found')).toBeInTheDocument());
+    expect(screen.getByRole('status', { name: /Checked/ })).toBeInTheDocument();
+    expect(
+      screen.getByText('Each claimed value satisfies the equation within rounding'),
+    ).toBeInTheDocument();
+  });
+});
+```
+
+  Run (repository root, Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`): `pnpm.exe exec vitest run --project @nextcalc/web apps/web/components/calculator/solver-panel.test.tsx`
+  Expected: FAIL (exit 1): the three new tests fail in `waitFor` (`Unable to find an element with the text: No verified answer`, and the `status` role lookups); the 12 existing tests still pass (the arrange-only input changes do not affect today's panel).
+
+- [ ] **Step 2: Implement** steps 1 to 8 above. Keep every existing behaviour of the other modes and of the step list. The two `SolverPanel — ruleId localization` tests keep the default input `x^2 - 4 = 0` with the mocked answer `{2}`, which is now refuted (−2 is missing from a complete claim); they assert only the step text, which still renders, so do not change them. If any `it.each` row of c. renders without a copy button, its equation was refuted: read that receipt (log `receipt.checks` in a scratch run) and report it rather than change the expectation.
+
+- [ ] **Step 3: Verify and commit.** All commands from the repository root in Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`.
+  Run: `pnpm.exe exec vitest run --project @nextcalc/web apps/web/components/calculator apps/web/components/witness`
+  Expected: PASS (exit 0); `solver-panel.test.tsx` 15 tests (12 existing + 3 new), `solver-panel.steps.test.tsx` green, witness components 10 tests.
+  Run: `pnpm.exe exec turbo run typecheck --filter=@nextcalc/web`
+  Expected: exit 0.
+  Run: `pnpm.exe exec biome check --write apps/web/components/calculator/solver-panel.tsx apps/web/components/calculator/solver-panel.test.tsx` (formats and applies safe fixes only), then `pnpm.exe exec biome ci --error-on-warnings apps/web/components/calculator/solver-panel.tsx apps/web/components/calculator/solver-panel.test.tsx`
+  Expected: the second command exits 0 with no diagnostics.
+
+```bash
+git add apps/web/components/calculator/solver-panel.tsx apps/web/components/calculator/solver-panel.test.tsx
+git commit -F - <<'MSG'
+feat(web): verify solver roots and show the seal and receipt in equation mode
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+```
+
+- [ ] **Step 4: Coverage checkpoint** (`apps/web/**` branches are 61.08 measured against a floor of 61, a margin of 0.08). From the repository root in Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`:
+  Run: `MSYS_NO_PATHCONV=1 pnpm.exe exec turbo run //#coverage`
+  Expected: exit 0, and no Vitest line `ERROR: Coverage for <metric> (<n>%) does not meet "apps/web/**" threshold (<floor>%)` nor one for `"packages/math-engine/**"` (web floors 71 / 66 / 61 / 69 for lines / functions / branches / statements in root `vitest.config.ts`; measured 71.09 / 66.96 / 61.08 / 69.39 on 2026-11-17). If a floor is missed, read the text-reporter rows under `apps/web/components/witness/`, `apps/web/lib/witness/` and `apps/web/components/calculator/solver-panel.tsx`, add tests for the uncovered branches to the test file of the task that owns the source file (for example `VerdictSeal` with `size="sm"` and `ReceiptView`'s `onWitness` in the component tests of Task 16, and a `bound` witness in `apps/web/lib/witness/messages.test.ts` of Task 15), commit them (`test(web): cover <file> branches`), and re-run. Never edit a threshold. A floor still missed after that is BLOCKED, reported with Vitest's line.
+
+---
+
+## Task 18: The solver e2e
+
+**Files:**
+- Modify: `apps/web/e2e/solver.spec.ts`
+- Create and delete (scratch, Step 1; never staged or committed): `packages/math-engine/src/scratch-e2e-outcome.test.ts`
+
+**Tier:** integration (a production build of `apps/web` served on port 3005 by the run-dir e2e scripts, signed out, with the database unreachable by design)
+
+**Interfaces:**
+- Consumes: Task 17 in the running app; the `witness` and `solver` messages through `message()` from `apps/web/e2e/messages.ts` (the helper the spec file already imports); `@playwright/test` as installed (read the version from `apps/web/node_modules/@playwright/test/package.json`; 1.66.0-alpha-2026-11-17 on 2026-11-17); `.claude/run/2026-11-16/bin/e2e-serve.sh` and `e2e-run.sh` (production build, `next start --port 3005`, project `chromium`); for Step 1, `solveWithSteps` and `ProblemType` from `packages/math-engine/src/symbolic/index.ts` and `verifyRoots` and `rootsClaimFromSolveResult` (Tasks 9, 10) from `packages/math-engine/src/verify/index.ts`.
+- Produces: nothing consumed later.
+
+`apps/web/e2e/solver.spec.ts` has 3 tests today (`page loads with heading visible`, `equation input field exists and accepts an equation`, `solves x^2 - 5x + 6 = 0 to x = 2 and x = 3`), all inside `test.describe('Equation Solver Page', ...)`; the solve button's accessible name is `message('solver.showSteps')` ("Show Steps") and the input is the textbox of the active tab panel.
+
+- [ ] **Step 1: Decide the outcome before writing the test.** Spec 6.1: "This e2e assumes me-core-01 has landed ...; if it has not, the e2e expects 'Refuted' and 'No verified answer' instead, and the PR description says which." The panel verifies what `solveWithSteps` returns, so ask it directly. Create the scratch file `packages/math-engine/src/scratch-e2e-outcome.test.ts` (outside `verify/`, so Task 12's import fence never sees it; do not commit it):
+
+```ts
+import { expect, it } from 'vitest';
+import { ProblemType, solveWithSteps } from './symbolic';
+import { rootsClaimFromSolveResult, verifyRoots } from './verify';
+
+it('prints the outcome the solver e2e must expect', () => {
+  const equation = 'x^3 - 3*x^2 + 2*x = 0';
+  const solved = solveWithSteps(equation, ProblemType.Equation, { variable: 'x' });
+  if (solved.problemType !== ProblemType.Equation) throw new Error('not an equation');
+  const receipt = verifyRoots(equation, 'x', rootsClaimFromSolveResult(solved.answer), { now: () => 0 });
+  console.log(JSON.stringify({ answer: solved.answer, verdict: receipt.verdict }));
+  expect(receipt.verdict).toBeDefined();
+});
+```
+
+  Run (repository root, Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`): `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/scratch-e2e-outcome.test.ts`, then delete the file (`rm packages/math-engine/src/scratch-e2e-outcome.test.ts`).
+  Expected: exit 0 and one printed line with `"verdict":"proved"` (wave C's solver returns `{ kind: 'set', roots: [0, 1, 2], complete: true }` for this cubic). `proved` means the Proved expectation of Step 2; `refuted` means the Refuted variant. Any other verdict, or `proved` here but "Not checked" in the browser in Step 3 (a budget skip under the panel's 40 ms), is BLOCKED: report the printed line and do not write either expectation.
+
+- [ ] **Step 2: Failing test.** Append inside the existing `test.describe('Equation Solver Page', ...)` block of `apps/web/e2e/solver.spec.ts`:
+
+```ts
+  test('a polynomial equation earns a Proved seal and the complete-claim label (S1)', async ({
+    page,
+  }) => {
+    const panel = page.getByRole('tabpanel');
+    await panel.getByRole('textbox').fill('x^3 - 3*x^2 + 2*x = 0');
+    await panel.getByRole('button', { name: message('solver.showSteps'), exact: true }).click();
+    await expect(
+      page.getByRole('status', { name: new RegExp(message('witness.verdict.proved.label')) }),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(message('witness.claim.complete'), { exact: true })).toBeVisible();
+  });
+```
+
+  For the Refuted variant (Step 1 printed `refuted`), name the test `a polynomial equation with a wrong engine answer reads Refuted (S1)` and assert `message('witness.verdict.refuted.label')` for the status and `message('witness.answer.noVerified')` for the text instead; record the variant in the task report for the PR description.
+
+  Task 17 shows certified decimals (spec 3.6.1), so for a proved receipt the existing test `solves x^2 - 5x + 6 = 0 to x = 2 and x = 3` now sees the certified form of each root (for example `x = 2.00000000`), which its regexes `/x\s*=\s*2(?![\d.])/` and `/x\s*=\s*3(?![\d.])/` reject. Update those two assertions to accept the certified form; this is a sanctioned, spec-driven change, record it in the task report:
+
+```ts
+    await expect(answer).toContainText(/x\s*=\s*2(?:[.]0+)?(?![\d.])/);
+    await expect(answer).toContainText(/x\s*=\s*3(?:[.]0+)?(?![\d.])/);
+```
+
+- [ ] **Step 3: Run.** From the repository root in Git Bash:
+  Run: `bash .claude/run/2026-11-16/bin/e2e-serve.sh build`
+  Expected: the script prints `web build exit 0` (a production `next build --webpack` of `apps/web`; the script itself always exits 0 because `tail` is its last command, so read the printed number). Any other number: report BLOCKED with the last lines of `.claude/run/2026-11-16/logs/e2e-webbuild.log` and do not run `e2e-run.sh` (a failed build leaves the old `.next` behind, which `E2E_SKIP_BUILD=1` would test).
+  Run: `E2E_SKIP_BUILD=1 bash .claude/run/2026-11-16/bin/e2e-run.sh witness-s1 e2e/solver.spec.ts`
+  Expected: the script prints `chromium exit 0` and `chromium expected 4 unexpected 0 flaky 0 skipped 0 duration <n>s` (3 existing tests + 1 new). If the server does not answer on port 3005 or the script prints `PORT 3005 WAS TAKEN`, report BLOCKED with that line; do not mark the task done. Failures are listed in `.claude/run/2026-11-16/e2e/witness-s1/chromium-failures.txt`.
+
+- [ ] **Step 4: Verify and commit.**
+  Run: `pnpm.exe exec biome check --write apps/web/e2e/solver.spec.ts` (formats and applies safe fixes only), then `pnpm.exe exec biome ci --error-on-warnings apps/web/e2e/solver.spec.ts`
+  Expected: the second command exits 0 with no diagnostics.
+  Run: `git status --short packages/math-engine/src/scratch-e2e-outcome.test.ts`
+  Expected: no output (the Step 1 scratch file is gone; the path is narrowed to that file because other agents may hold uncommitted edits elsewhere under `packages/math-engine/src`).
+
+```bash
+git add apps/web/e2e/solver.spec.ts
+git commit -F - <<'MSG'
+test(web): expect a Proved seal for a polynomial equation in the solver e2e
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+```
+
+---
+
+## Task 19: Wrap-up: module index, full gate, acceptance walk
+
+**Files:**
+- Modify: every Markdown doc that lists the math-engine subpaths or module folders (one `verify` row each) and every doc that states the number of subpath exports. The docs folder is being consolidated, so the paths are located by the greps of Steps 1 and 2; on 2026-11-17 they were `packages/math-engine/README.md` (the `## Module Index` table), `README.md` (the `packages/math-engine` table and its summary line), `docs/ARCHITECTURE.md` (the math-engine module table) and `docs/wiki/Math-Engine.md` (the `## Modules` table and its first paragraph).
+
+**Tier:** mechanical
+
+**Interfaces:**
+- Consumes: everything above; the `./verify` entry of `packages/math-engine/package.json` `exports` (Task 1).
+- Produces: the S1 evidence list for the PR description; the controller copies the task reports into the ledger (that copy is the controller's job, not a subagent's).
+
+All commands run in Git Bash from the repository root after `source .claude/run/2026-11-16/bin/env.sh` (Global Constraint 3).
+
+- [ ] **Step 1: Add the `verify` row to every module listing.** Locate the tables by their `trace` row:
+  Run: ``git grep -n -E '(\./|math-engine/)trace`|`trace/`' -- '*.md' ':!docs/superpowers'``
+  Expected: one line per module table. On 2026-11-17 it printed four: `README.md:255`, `docs/ARCHITECTURE.md:101`, `docs/wiki/Math-Engine.md:27` and `packages/math-engine/README.md:40`. Line numbers drift while the docs are consolidated; a moved or merged doc appears under its new path, and you edit what the grep prints. Re-read each file from disk (Global Constraint 1), then insert one row directly after its `trace` row, in that table's own format:
+  - `packages/math-engine/README.md` (padded columns; every row of the table is 236 characters, and this row is padded to match):
+
+```markdown
+| `./verify`             | Witness: independent checks of engine results, with receipts (`verifyRoots`, `combineVerdict`, the verdict and check id lists)                                                                                  |
+```
+
+  - `README.md`:
+
+```markdown
+| `verify/` | Witness: independent checks of engine results, with receipts (`verifyRoots`) |
+```
+
+  - `docs/ARCHITECTURE.md`:
+
+```markdown
+| `verify/` | Independent checks of engine results, with receipts (Witness) | `verifyRoots()`, `combineVerdict()` |
+```
+
+  - `docs/wiki/Math-Engine.md`:
+
+```markdown
+| Verify | `@nextcalc/math-engine/verify` | Witness: independent checks of engine results, with receipts (`verifyRoots`, `combineVerdict`) |
+```
+
+  A table at a path not listed here gets a row in the format of its own `trace` row, with the same description.
+
+- [ ] **Step 2: Correct the stated number of subpaths.**
+  Run: `node -e "console.log(Object.keys(require('./packages/math-engine/package.json').exports).filter((k) => k !== '.').length)"`
+  Expected: `24` (23 before Task 1 added `./verify`).
+  Run: `git grep -n 'subpath export modules' -- '*.md' ':!docs/superpowers'`
+  Expected (2026-11-17): `README.md:235` and `docs/wiki/Math-Engine.md:3`, each saying `23 subpath export modules`. In every line the grep prints, replace `23` by the number the first command printed.
+  Run: ``git grep -n -E '(\./|math-engine/)verify`|`verify/`' -- '*.md' ':!docs/superpowers'``
+  Expected: one line per table found in Step 1, each the row you added.
+
+- [ ] **Step 3: The full gate** (Global Constraint 3).
+  Run: `pnpm.exe exec biome ci --error-on-warnings .`
+  Expected: exit 0, `Checked <n> files in <t>ms. No fixes applied.`, no diagnostics.
+  Run: `pnpm.exe exec turbo run typecheck typecheck:root test build`
+  Expected: exit 0; turbo's summary reads `21 successful, 21 total`, and the `@nextcalc/math-engine#test` and `@nextcalc/web#test` logs list every test file of Tasks 1 to 17 among the passes.
+  Run: `MSYS_NO_PATHCONV=1 pnpm.exe exec turbo run //#coverage`
+  Expected: exit 0, no Vitest `does not meet` threshold error. The thresholds in `vitest.config.ts` are measured floors that only go up: never lower one (that file is not in this plan); a shortfall is BLOCKED, reported with Vitest's line.
+  A failure in a file this plan does not touch is pre-existing noise (Global Constraint 12): record its first error line and continue. A failure in a file of this plan goes back to the task that owns the file.
+
+- [ ] **Step 4: The signed-out browser suite** (S1 changes what `/solver` renders).
+  Run: `bash .claude/run/2026-11-16/bin/e2e-serve.sh build`
+  Expected: `web build exit 0`.
+  Run: `E2E_SKIP_BUILD=1 bash .claude/run/2026-11-16/bin/e2e-run.sh witness-s1-final`
+  Expected: `chromium exit 0` and `mobile exit 0`, and `unexpected 0` on both summary lines (`chromium expected <n> unexpected 0 ...`, `mobile expected <n> unexpected 0 ...`); with no spec files the script runs the whole signed-out suite on both projects. `PORT 3005 WAS TAKEN`, or a server that never answers, makes the run invalid: report BLOCKED with that line. Failures are listed in `.claude/run/2026-11-16/e2e/witness-s1-final/chromium-failures.txt` and `mobile-failures.txt`; a failure in `apps/web/e2e/solver.spec.ts` or on the solver page belongs to this plan (Tasks 17, 18), any other one is recorded as pre-existing noise (Global Constraint 12).
+
+- [ ] **Step 5: Walk the acceptance checklist (6.1) and write the evidence into the task report**, one line each, naming the test and its result line:
+  1. `verifyRoots` resolves from `apps/web`: Task 14 Step 4 `pnpm.exe exec turbo run typecheck --filter=@nextcalc/web` exit 0, and `apps/web/test/i18n/glyph-coverage.test.ts` (Task 15), which imports `verifyRoots` from `@nextcalc/math-engine/verify` at run time.
+  2. `packages/math-engine/src/verify/roots.test.ts` and `fixtures/must-refute.test.ts`: the solver outputs of the 2026-11-16 build, held as fixture data, proved with the decimals 1.000000, 1.000000 and −5.00; today's closed-form output `{1 with multiplicity 2, 2}` proved, and today's live `solve()` results for the three equations proved by "proves today's solve() output for the acceptance-2 equations (spec-delta 10)" (Task 10).
+  3. `fixtures/must-refute.test.ts`.
+  4. `roots.corpus.test.ts` and `roots.property.test.ts`, with every producer bug that property (e), property (f) or the corpus guard printed, listed for filing with its equation or template id.
+  5. The two commit shas of Task 12 Step 6.
+  6. `determinism.test.ts`.
+  7. `budget.test.ts`.
+  8. `apps/web/components/calculator/solver-panel.test.tsx`, "refutes an all-reals claim for the cubic: no verified answer, Refuted, no copy".
+  9. The same file, "labels an incomplete non-polynomial answer "Solutions found" and names its check (acceptance 9, P5)" and "proves the correct roots of the cubic and labels the claim complete".
+  10. `apps/web/test/i18n/witness-keys.test.ts`, `apps/web/test/i18n/glyph-coverage.test.ts`, `apps/web/components/witness/verdict-seal.test.tsx`.
+  11. `roots.timing.test.ts` with the observed median, and the note that the Vitest `bench` replacement stays deferred (Task 12 Step 4).
+  Also state which outcome the Task 18 e2e expects (Proved or Refuted) with the line Task 18 Step 1 printed, and list the sanctioned test changes recorded by Tasks 17 and 18 (the arrange-only inputs of the existing panel tests, the certified-decimal regexes of the existing e2e test).
+
+- [ ] **Step 6: Commit.** Stage exactly the docs Steps 1 and 2 changed, by path (on 2026-11-17 these four; use the paths the greps printed):
+
+```bash
+git add packages/math-engine/README.md README.md docs/ARCHITECTURE.md docs/wiki/Math-Engine.md
+git commit -F - <<'MSG'
+docs: list the math-engine ./verify subpath in the module indexes
+
+Co-Authored-By: <trailer from your session's attribution reminder>
+MSG
+```
+
+---
+
+## Planner self-review
+
+Re-filled on 2026-11-17 for the revised plan (slices p1 to p6 after the wave C and structure-wave revision).
+
+### Spec coverage
+
+| Spec item | Task |
+|---|---|
+| 0.3 moving tree | Global Constraint 1; every task re-reads its files |
+| 6.1 acceptance 1: `verifyRoots` resolves from `apps/web` | 1 (source `exports` entry), 14 Step 4 (web typecheck; no engine build exists), 15 (glyph-coverage imports it at run time) |
+| 6.1 acceptance 2: every 3.6.1 row; the 2026-11-16 solver double and triple roots proved with 1.000000, 1.000000, −5.00; S1 rows of 2.1 | 9, 10 (`roots.test.ts`, 37 tests), 11 (`S1_FIXTURE_CALLS`, 25 calls) |
+| 6.1 acceptance 3: `MUST_REFUTE` rows refuted, witnesses reproduce | 11 |
+| 6.1 acceptance 4: corpus guard | 13 |
+| 6.1 acceptance 5: import fence fails on a forbidden import, demonstrated | 12 (Step 6) |
+| 6.1 acceptance 6: determinism | 12 |
+| 6.1 acceptance 7: `budgetMs: 0` | 12 |
+| 6.1 acceptance 8: refuted never in the answer slot | 17 |
+| 6.1 acceptance 9: claim labels | 9 (`claimKindLabel`), 17 |
+| 6.1 acceptance 10: witness keys, glyph coverage, SVG glyphs | 14, 15, 16 |
+| 6.1 acceptance 11: median under 5 ms | 12 |
+| 6.1 tests: properties (a) to (f); e2e | 13; 18 |
+| 3.6.1 claim types and the claim adapter (`rootsClaimFromSolveResult`, replacing `rootsClaimFromSolutions` and `isPolynomialEquation`, Global Constraint 14) | 9; consumed by 13 (passes the `SolveResult` directly), 17, 18 Step 1 |
+| 3.6.1 expected-results table, 19 rows | 9 and 10 (`roots.test.ts`); again as call data in 11 |
+| 3.6.1 multiplicity, displayed digits, `certifiedRoots` (decimal null unless proved) | 10; displayed by 17 (`receiptRootsLatex`) |
+| 2.1 rows 1, 2, 3, 5, 6, 8, 41 | 10; row 3 also 13 (f) |
+| 2.1 rows 4, 7, 40 | 9 (row 40 also 6, the interval containment) |
+| 2.1 row 9 | 4 (`probe.test.ts`) |
+| 2.1 row 18, S1 part (kernel values) | 5 |
+| 3.1 S1 rows, 3.2, 3.4 S1 ids | 1, 3, 9, 12 |
+| 3.5 | 1; the budget re-emission under rule 1a in 9 (contract 9), pinned by 12 |
+| 3.6 preamble (parse errors, assumptions, budget) | 9 |
+| 3.7 | 4, 9, 10, 12 |
+| 3.8 | 2, 5, 6, 7, 8 |
+| 4.2 S1 rows | 15, 16 |
+| 4.3 Solver panel integration (S1) | 17 |
+| 4.4 `witness` row | 14 |
+| 4.5 glyph rule, live regions | 15, 16 (`<output>`), 17 (an always-mounted polite live region in `SolverPanel`) |
+| P1, P5, P9 | 1, 11, 14, 15 |
+| P2 and the independence ruling (Global Constraint 13) | 12 (`import-fence.test.ts`); every verify task's Consumes line |
+| P3 | 9 (`roots.allRealsProbe`), 10 (`roots.signScan`) |
+| P4, P12 | 1, 15, 16, 17 (the deciding check's sentence under the seal) |
+| P6, P8 | 9, 12 |
+| P7, P15 | 17 |
+| P10 | 1 (a new subpath only), 19 (full typecheck) |
+| P14 | 14 |
+| Module index docs | 19 |
+
+Not in this plan by design: the worker and `ComputeManager.verify` (S3, S4), the value, graph, derivative and calculus verifiers (S3, S4), the drawn seal, receipt lines, witness chips, sparklines and copy-as (S4), tokens and fonts (S2), the corpus runner and `/trust` (S5), the route registry (S6), Margin and the release CHANGELOG entry (2.0.0 release). The spec lines that still name the sentinel or the removed adapter are listed in `.claude/run/2026-11-16/plans/rev/s1/spec-delta.md`; the spec is edited separately.
+
+### Step scan
+
+Every step names its files and one action, with each command followed by its `Expected:` line; a grep of the six slices for `TBD`, `TODO`, `fill in` and `similar to Task` finds nothing. Tiers: mechanical 1, 2, 3, 4, 7, 8, 12, 15, 16, 19; integration 5, 11, 13, 14, 17, 18; judgment 6, 9, 10. Mechanical tasks carry complete code; Task 5 (integration) and Task 6 (judgment) also carry complete literal code, which their revisers ran against the plan's tests. Tasks 9 and 10 carry signatures, numbered contracts quoted from the spec, complete tests, and literal code where a later task depends on the exact output (`rootsClaimFromSolveResult`, claim formatting, `certifiedDecimal`). Commands are uniform: `pnpm.exe` only, the root `vitest run --project <name> <repo-relative paths>`, and the two equivalent spellings of the math-engine typecheck and of the Biome gate that Global Constraint 3 names. The remaining named alternatives are: a `biome check --write` (or `biome format --write`) step before the Biome gate where a slice says its code reflows to the 100-column `lineWidth` (Tasks 1, 2, 9 to 18), and Task 18's Proved or Refuted variant, which Step 1 decides from a deterministic scratch run (`now: () => 0`) before any test is written. Task 16's former `className` alternative is gone (`className?: string | undefined`).
+
+### Type consistency
+
+Walked edges (producer task, then consumers, from the slices' Interfaces blocks): `combineVerdict` returns `{ verdict, obligations, checks }` (1), and 9 stores `checks` from it; `skippedFrom` (1) serves 9's budget rule and its rule-1a re-emission. `exactRational`, `rationalFromNumber`, `gcdBig`, `bitLength` (2) feed 6, 8, 10, 11. `formatNumber`, `formatRational`, `formatAst` (3) feed 4, 9, 10. `probePoints`, `isClean`, `deriveSeed`, `startBudget`/`BudgetClock` (4) feed 9, 10, 12. `Interval`, `InterpContext`, `evalReal`, `compileReal`, `containsFunction`, `INTERP_CONSTANTS` (5) feed 6, 7, 9, 10; `evalInterval`, `excludesZero`, `nonFiniteCause` (6) feed 9, 10, 11. `polyFromAst`, `polyIsZero`, `polyEval`, `univariate`, `findWitnessPoint` (7) feed 9, 11; `Dense`, `sturmSequence`, `countRealRoots`, `polyGcd`, `denseDivide`, `denseDerivative`, `denseDegree`, `denseEval`, `maxCoefficientBits`, `STURM_*`, `complexHorner` (8) feed 9, 10, 11 under those names. `RootClaim`/`RootsClaim` (9) stay structurally assignable from `SolveResult` (`solver/solve.ts:79-82`), which 13 relies on by passing `solve()`'s result directly and 17 and 18 rely on through `rootsClaimFromSolveResult(result: RootsClaim): RootsClaim`. `readEquation` (9) feeds 11; `claimKindLabel` (9) feeds 17. `certifiedRoots` (10: decimal null unless the receipt is proved; `[]` for a polynomial set with no real claim; absent for non-polynomial F) feeds 17's `receiptRootsLatex`. `S1_FIXTURE_CALLS` (11) feeds 12. The id lists (1) and the params table (9) are the key and ICU argument contract of 14. `WitnessTranslator`, `receiptLineMessage`, `verdictLabel` (`{ word, summary, points }`), `witnessMessage`, `assumptionMessage` and `useWitnessTranslator` (15) feed 16 and 17. `VerdictSeal` and `ReceiptView` (16) feed 17. Module dependency order has no cycle: rational, format, probe, interp (imports rational and types), poly (imports interp and rational), roots (imports all), fixtures (import roots); on the web, `lib/witness` imports no component, the components import `lib/witness`, and the panel imports both.
+
+Mismatches found by this walk, all applied in this revision: the Task 1 `decimal` doc comment (null when the receipt is not proved, Task 10's rule); the Task 11 "triple root, tree values" row now claims `complete: false`; Task 18's Consumes names `rootsClaimFromSolveResult`; Task 18 Step 4 checks only the scratch path (`git status --short packages/math-engine/src/scratch-e2e-outcome.test.ts`); Task 9 names `ProblemType.Equation` (`'Equation'`).
+
+### Review Focus
+
+All five lines carry a pinning test in the owning task, named in the Review Focus section: line 1 and line 3 in Task 9 (`describe('verifyRoots: Review Focus inputs')`), line 2 and line 5 in Task 10 (`describe('verifyRoots: Review Focus inputs for steps 5 to 7')`), line 4 in Task 8 ("counts a root at the right end and not at the left end: (lo, hi]").
+
+### Proportion
+
+Mechanical tasks keep complete code (house exception). Task 6, judgment by risk, now carries complete code because "implement by the rules" left a fresh implementer with design questions; the judgment tasks 9 and 10 carry signatures, contracts and tests, plus literal code only where a later task parses the output (`rootsClaimFromSolveResult`, claim formatting, `certifiedDecimal`). Integration tasks 11, 13, 14, 17 and 18 carry complete test code because the tests are the contract; Task 17 gives the panel algorithm, one literal claim block and one literal display helper (`receiptRootsLatex`), not a rewrite of the 1750-line component.
+
+### Known judgment calls (controller rulings allowed)
+
+Disagreements between spec and tree (the tree wins for existing code; the spec text is corrected through `spec-delta.md`):
+1. next is `16.5.0-canary.53` in the tree; the spec quotes `.52`.
+2. The solver outputs that spec 3.6.1 and 2.1 rows 1 to 3 quote are those of the 2026-11-16 build; today's `solve()` returns exact closed forms for the cubics and, for (x + 5)³(x + 6), the multi-start set [−5.999999999998961, −4.999929508921385] with `complete: false`. The 2026-11-16 values are pinned as fixture data (Tasks 10, 11), today's outputs as solve states them (Task 10).
+3. Spec 3.8 asks for `erf` "from a published rational approximation"; Task 5 uses the published Abramowitz and Stegun 7.1.6 series, without a coefficient table. Measured against an 80-digit reference it is within 1.3e-15 relative on (0, 6) (maximum 1.22e-15 at x = 4.03), short of the spec's 1e-15; the controller's ruling changes the spec wording to "2e-15 relative" (spec-delta entry 24), which the series meets and Task 5's test pins, and Task 6 widens erf enclosures by 1e-14, which still encloses the true value. The series is clamped at 1 because the series rounds up to 1.000000000000001 at some points of [0, 6).
+4. The claim adapter is `rootsClaimFromSolveResult(result: RootsClaim): RootsClaim`, a copy of solve's own claim (Global Constraint 14); the spec's `rootsClaimFromSolutions` and `isPolynomialEquation` do not exist.
+5. `Receipt.certifiedRoots[i].decimal` is null unless the receipt is proved (spec 3.6.1 line 529, over the narrower comment at 3.4 line 414).
+
+Decisions for new contracts (the spec wins; each is a plan-level choice the controller may overrule):
+6. `combineVerdict` also returns `checks` (rule 1a needs the re-emitted list).
+7. When a check is skipped `budget`, every numeric `fail` whose obligation lost its exact check to the budget is re-emitted as skipped `budget`, so a budget skip never chooses between rule 1a's unverified and refuted (P6; Task 9 contract 9, Task 12).
+8. Additive exports outside the spec signatures: `exactRational`, `bitLength`, `gcdBig`, `formatNumber`, `formatRational`, `startBudget`, `BudgetClock`, `INTERP_CONSTANTS`, `containsFunction`, `nextUp`, `nextDown`, `piMultiplesIn`, `excludesZero`, `polyVariables`, the dense helpers and `STURM_*` limits, `claimKindLabel`, `readEquation`, `certifiedDecimal`; on the web, `useWitnessTranslator`. Only `claimKindLabel` and `formatAst` enter the barrel besides the spec names and `rootsClaimFromSolveResult`; `MIN_CLEAN_SAMPLES` and the other constants stay out of it.
+9. The interpreter follows the tree's `MathFunction`: `nCr` and `nPr` are exact (BigInt), `factorial` is the exact product rounded once, `cot` is `1/tan` (as the engine and mathjs compute it); `piMultiplesIn` reports `unbounded` (no multiples listed) when an end is not finite, abs(lo) or abs(hi) exceeds 2^50, or the enclosure is 8 or more wide; otherwise it lists every k whose multiple (k + offset)·π may lie in [lo, hi]: 0 exactly when lo ≤ 0 ≤ hi, else the exact rational bracket of (k + offset)·π built from `Math.PI` and nextUp(`Math.PI`) overlaps [lo, hi]; sin and cos read `unbounded` as [−1, 1], tan, sec, csc and cot as [−∞, ∞], and `nonFiniteCause` as no pole (Tasks 5, 6).
+10. `roots.allRealsProbe` draws on [−5, 5] (3.7 "Windows") rather than D (3.6.1 says D "is used only to draw the points").
+11. Claim text, `readAs`, `input` and seed formats (Task 9); the seed formats F = lhs − rhs.
+12. The per-check params table, including fail params beyond the two 4.4 names and the line params of skipped outcomes (Task 9 contract 11).
+13. A parse error emits only `roots.finite` skipped `unsupported` with `{ count }`; a second free variable skips every check but `roots.finite` as `unsupported`.
+14. Non-finite claims are undecided in steps 4 to 7; an empty set skips `roots.substitute` and `roots.exactIsolation` as `unsupported`; the zero polynomial skips steps 5 and 6 as `unsupported` and emits no step 7.
+15. Step 6's "fewer pairwise different claimed values than D₀" fails only when the claim contains a complex value (a real-only complete claim of a polynomial with complex roots is correct).
+16. `sturmSequence` works on the square-free part; bisection witnesses are dyadic and become `inconclusive` if a bracket end is not float-exact.
+17. `roots.signScan` applicability is static (decided before step 6 runs), so a budget skip cannot change which checks appear.
+18. Unknown symbols in `evalInterval` give [−∞, ∞], and `nonFiniteCause` treats them as overflow (never structural); a negative base under a non-point exponent enclosure that contains an integer is overflow, not domain; an operand that underflowed (below 2^−1022 in magnitude only because a non-zero value rounded toward 0, for example `ln(exp(x))` at x = −800) is read as no pole, so the cause is 'overflow', never structural (Task 6).
+19. `certifiedRoots` lists distinct real claims only; the panel appends complex claims without multiplicity and shows the claimed value where `decimal` is null; a claim without a multiplicity shows none.
+20. `certifiedDecimal` applies `toPrecision`/`toFixed` to the float bracket ends and prints `0.00000000`, not `-0.00000000`.
+21. `witness.verdict.checked.summary` is the plural "N points" suffix; the other verdict summaries are fallback sentences; the pending seal has no word (the spec defines no pending key).
+22. Ids with dots nest in the message files (`checks.roots.finite.title`).
+23. The glyph-coverage ranges are hard-coded from the Google Fonts CSS2 API response of 2026-11-16; S2, which owns the fonts, must change them with any subset change.
+24. The `witness` namespace lands in all 8 locales in one task (Task 14) because the existing parity tests require it; Task 14 also enforces "translated, not copied" and "no ASCII apostrophe".
+25. `useWitnessTranslator` adapts next-intl's typed translator (`apps/web/global.d.ts` types `Messages` from `en.json`) to runtime receipt keys, as `solver-panel.tsx` does for `solver.stepRules`.
+26. Extra test files beyond 6.1's list: `types.test.ts`, `format.test.ts`, `fixtures/receipts.ts` (support), `fixtures/must-refute.test.ts`, `lib/witness/messages.test.ts`, `lib/witness/use-witness-translator.test.tsx`.
+27. Properties (e) and (f) enumerate every pair instead of sampling and verify solve's own claim (Global Constraint 14) rather than a forced `complete` claim; the corpus guard verifies template answer keys, which carry no `complete` flag, as complete claims (6.1); (f) and the corpus guard print producer bugs for filing.
+28. The mathjs oracle runs with `predictable: true` and additionally excludes `ln` (absent in mathjs), `ceil` and `floor` (mathjs rounds within its epsilon).
+29. The timing test stays an assertion: Vitest 5.1.0 `bench` is an experimental test-context fixture, and the repository's benchmarks run outside the test gate.
+30. Acceptance 5 is demonstrated by a local commit and its revert (Task 12 Step 6); the repository has no git hooks.
+31. A refuted panel answer also hides "Check my work" and the copy action (P7); the existing panel tests that click the copy button get arrange-only input changes, and the existing e2e test's two regexes accept certified decimals (Tasks 17, 18).
+32. The receipt component is exported as `ReceiptView` to avoid shadowing the `Receipt` type.
+33. Task 18 decides Proved or Refuted from a deterministic scratch run of `solveWithSteps` and `verifyRoots` (never committed) before writing the e2e, instead of watching a browser run.
