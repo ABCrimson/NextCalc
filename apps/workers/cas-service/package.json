@@ -24,6 +24,6 @@
     "wrangler": "catalog:"
   },
   "engines": {
-    "node": "27.0.0-alpha.0.1.1"
+    "node": "26.13.1"
   }
 }

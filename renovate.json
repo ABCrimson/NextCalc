@@ -58,7 +58,7 @@
     },
     {
       "description": [
-        "Held: Vercel offers only Node majors, so the root package.json engines.node stays a range while .nvmrc, CI and the Workers pin the newest channel. See .peak-modern-holds.json; dep-freshness.mjs is the authority and lifts the hold."
+        "Held: Vercel offers only Node majors, so the root package.json engines.node stays a range while .nvmrc, CI and the Workers pin 26.13.1, the newest build that runs this repository. See .peak-modern-holds.json; dep-freshness.mjs is the authority and lifts the hold."
       ],
       "matchPackageNames": ["node"],
       "matchDepTypes": ["engines"],

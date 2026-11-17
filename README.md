@@ -18,7 +18,7 @@
 > [!NOTE]
 > **Current release: v1.5.2** — forum SSR now executes GraphQL in-process (no more "Post not found" streams), the admin profile renders its Architect tier, and the forum background became a compositor-only OKLCH aurora — on top of v1.5.1's hotfixes (avatars, comment upvotes, comment posting, Lorenz particles, ODE auto-fit, PDE 3D colormap) and the 2026-07 evergreen sweep. Full detail in [CHANGELOG.md](CHANGELOG.md).
 
-> **Evergreen bump (2026-11-16, unreleased):** every dependency re-pinned to its newest release on any channel, on top of the 2026-08-27 bump (63 bumps; TypeScript 7.1-dev gates **all 10 code packages**) — Next.js 16.5 canary (still `next build --webpack`: `@serwist/next` does not support Turbopack), Hono 5 RC, `@sentry/nextjs` 11, Motion 14, Vitest 5.1, Biome 2.6 (its Markdown formatter is available but stays off in `biome.json`), pnpm 12.21, Node 27 alpha for CI and the Workers. `rxjs` stays at 8.0.0-alpha.14 because the RxJS 9 beta breaks `@apollo/client`.
+> **Evergreen bump (2026-11-16, unreleased):** every dependency re-pinned to its newest release on any channel, on top of the 2026-08-27 bump (63 bumps; TypeScript 7.1-dev gates **all 10 code packages**) — Next.js 16.5 canary (still `next build --webpack`: `@serwist/next` does not support Turbopack), Hono 5 RC, `@sentry/nextjs` 11, Motion 14, Vitest 5.1, Biome 2.6 (its Markdown formatter is available but stays off in `biome.json`), pnpm 12.21, Node 26.13.1 for CI and the Workers (every 27 alpha and the 28 nightly crash `next start`). `rxjs` stays at 8.0.0-alpha.14 because the RxJS 9 beta breaks `@apollo/client`.
 
 <details>
 <summary><strong>Highlights</strong></summary>
@@ -28,7 +28,7 @@
 | **Dependencies** | Next.js 16.5 canary, React 19.3 canary, TypeScript 7.1-dev native (all 10 code packages), GraphQL 17, Apollo 5.5, Prisma 8.1 dev, Three.js 0.187-line, Biome 2.6, Turbo 2.11 canary, Vitest 5.1, Wrangler 4.x, pnpm 12 |
 | **Newest idioms** | TSL-compute Lorenz particles, GTAO SSAO, next-intl `useFormatter`, serwist 10, tagged-PDF export (modern-pdf-lib), modern-cmdk command palette |
 | **Lint sweep** | Biome 2.x — 2,222 warnings + 221 infos → 0 warnings (real fixes; only documented, principled overrides) |
-| **CI/CD** | Node 27 alpha, TypeScript 7 native typecheck gates all 10 code packages (single job, no advisory track), gate green |
+| **CI/CD** | Node 26.13.1, TypeScript 7 native typecheck gates all 10 code packages (single job, no advisory track), gate green |
 
 </details>
 
@@ -281,7 +281,7 @@ pnpm dev
 # Open http://localhost:3005
 ```
 
-> **Prerequisites**: Node.js >= 26 (root `engines.node` `>=26.0.0`; Vercel builds on its latest 26.x; CI, `.nvmrc` and the Workers use 27.0.0-alpha.0.1.1), pnpm 12.21.0
+> **Prerequisites**: Node.js >= 26 (root `engines.node` `>=26.0.0`; Vercel builds on its latest 26.x; CI, `.nvmrc` and the Workers pin 26.13.1, the newest build that runs this repository), pnpm 12.21.0
 
 ---
 
