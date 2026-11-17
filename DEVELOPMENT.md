@@ -83,6 +83,9 @@ pnpm build --filter @nextcalc/web  # Build web only
 ```bash
 pnpm test                          # Run all tests (Vitest)
 pnpm test --filter @nextcalc/web   # Test web only
+pnpm test:watch                    # Vitest watch mode over every project (root vitest.config.ts)
+pnpm coverage                      # Every project with v8 coverage, merged report in coverage/, per-package thresholds enforced
+pnpm bench                         # Vitest benchmarks (packages/math-engine/benchmarks)
 pnpm --filter @nextcalc/web test:e2e  # E2E tests (Playwright)
 ```
 
@@ -242,6 +245,7 @@ Regardless of which compiler gates a given package:
 
 ```typescript
 import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
 import { MyComponent } from './component';
 
 test('renders correctly', () => {

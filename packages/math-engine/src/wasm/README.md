@@ -183,7 +183,7 @@ Release builds add `-O3 -flto`. Debug builds add `-gsource-map`, `-sASSERTIONS=2
 `src/wasm/mock.test.ts` covers the pure-JS mock:
 
 ```bash
-pnpm --filter @nextcalc/math-engine exec vitest run src/wasm
+pnpm --filter @nextcalc/math-engine test src/wasm
 ```
 
 ## Troubleshooting

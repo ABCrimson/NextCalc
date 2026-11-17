@@ -8,6 +8,8 @@ on:
       # The workers extend packages/tsconfig/worker.json and base.json; esbuild reads target and
       # verbatimModuleSyntax from them.
       - "packages/tsconfig/**"
+      # Every worker's tests run from the root Vitest config (its `test` task input).
+      - "vitest.config.ts"
       - "pnpm-lock.yaml"
       # A catalog edit always comes with a lockfile edit; listed as well so it cannot be missed.
       - "pnpm-workspace.yaml"

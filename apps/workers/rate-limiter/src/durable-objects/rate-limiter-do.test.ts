@@ -1,7 +1,7 @@
 /**
  * RateLimiterDurableObject — unit tests against the real class.
  *
- * The `cloudflare:workers` base class is aliased to a stub (vitest.config.ts),
+ * The `cloudflare:workers` base class is aliased to a stub (the rate-limiter project of the root vitest.config.ts),
  * so the DO is constructed directly over the in-memory storage from
  * in-memory-storage.ts (KV-style get/put/deleteAll plus the alarm API).
  */

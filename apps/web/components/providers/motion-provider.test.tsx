@@ -4,7 +4,7 @@ import { useContext } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { MotionProvider } from './motion-provider';
 
-// vitest.setup.ts replaces motion/react with a stub; these tests exercise the real library.
+// test/setup.ts replaces motion/react with a stub; these tests exercise the real library.
 vi.unmock('motion/react');
 
 function ReducedMotionProbe() {

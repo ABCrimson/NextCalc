@@ -3,12 +3,12 @@ import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Guards the global browser mocks in `vitest.setup.ts` against the config's
+ * Guards the global browser mocks in `test/setup.ts` against the config's
  * `mockReset: true`, which resets every spy to its creation-time
  * implementation before each test. Each assertion runs in two tests so the
  * second one observes the state after a reset.
  */
-describe('vitest.setup global mocks survive mockReset', () => {
+describe('test/setup global mocks survive mockReset', () => {
   for (const run of ['first', 'second']) {
     it(`window.matchMedia returns a MediaQueryList (${run} test)`, () => {
       const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -20,7 +20,7 @@ describe('vitest.setup global mocks survive mockReset', () => {
   }
 });
 
-describe('vitest.setup motion/react mock', () => {
+describe('test/setup motion/react mock', () => {
   it('renders m.circle and m.path inside an svg with stable component identity', async () => {
     const { m } = await import('motion/react');
     expect(m.circle).toBe(m.circle);

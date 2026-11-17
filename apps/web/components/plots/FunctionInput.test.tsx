@@ -4,7 +4,7 @@
  * aria-invalid), the component is fully controlled by its `functions` prop,
  * and every edit reaches the parent. Rendering goes through a stateful parent
  * so typing builds up the way it does on a page. next-intl's useTranslations
- * is mocked globally (vitest.setup.ts) to return message keys.
+ * is mocked globally (test/setup.ts) to return message keys.
  */
 
 import { render, screen } from '@testing-library/react';

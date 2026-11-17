@@ -1,6 +1,6 @@
 /**
  * Component tests for RelationInput.
- * next-intl's useTranslations is globally mocked (vitest.setup.ts) to return
+ * next-intl's useTranslations is globally mocked (test/setup.ts) to return
  * the message key itself (or "key:{...}" when interpolation values are
  * passed), so assertions match on those keys rather than rendered prose.
  */

@@ -11,7 +11,7 @@ import {
 import en from '@/messages/en.json';
 import { renderWithIntl } from '@/test/renderWithIntl';
 
-// Lift the global echo-the-key mock from vitest.setup.ts: these tests resolve
+// Lift the global echo-the-key mock from test/setup.ts: these tests resolve
 // every key against the shipped en.json and fail on any missing message.
 vi.unmock('next-intl');
 

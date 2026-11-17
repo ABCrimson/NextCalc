@@ -44,14 +44,14 @@
       "persistent": true
     },
     "test": {
-      "description": "Run unit tests across workspaces",
+      "description": "Run unit tests across workspaces (each package selects its project of the root vitest.config.ts)",
       "dependsOn": ["transit"],
-      "outputs": ["coverage/**"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts"],
+      "outputs": [],
       "outputLogs": "new-only"
     },
-    "test:coverage": {
-      "description": "Run unit tests with v8 coverage and enforce each package's thresholds",
-      "dependsOn": ["transit"],
+    "//#coverage": {
+      "description": "Run every Vitest project from the root with v8 coverage: one merged report, and the per-package thresholds of vitest.config.ts enforced",
       "outputs": ["coverage/**"],
       "outputLogs": "new-only"
     },
@@ -66,6 +66,11 @@
     "typecheck": {
       "description": "Type-check all workspaces with tsc",
       "dependsOn": ["transit"],
+      "outputs": []
+    },
+    "//#typecheck:root": {
+      "description": "Type-check the root-level TypeScript (vitest.config.ts)",
+      "inputs": ["*.ts", "tsconfig.json", "packages/tsconfig/*.json"],
       "outputs": []
     }
   }

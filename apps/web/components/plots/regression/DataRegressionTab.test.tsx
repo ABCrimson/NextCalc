@@ -3,7 +3,7 @@
  *
  * Uses the REAL @nextcalc/math-engine fit implementation (workspace source
  * exports); only Plot2D is mocked because jsdom cannot initialize WebGL.
- * The global vitest.setup next-intl mock returns raw message keys, so
+ * The global test/setup.ts next-intl mock returns raw message keys, so
  * assertions target keys (e.g. 'status.converged'), while useFormatter
  * numbers format normally ('1.0000').
  */

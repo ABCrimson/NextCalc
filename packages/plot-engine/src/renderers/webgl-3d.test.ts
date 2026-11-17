@@ -485,6 +485,8 @@ class FakeWorker extends EventTarget {
   /** 'paint' answers like cubemap.worker.ts; 'error' fails as an unbuildable worker does. */
   static mode: 'paint' | 'error' = 'paint';
   static instances: FakeWorker[] = [];
+  /** Pauses delivery after this many messages, so a test can act mid-build however loaded the machine is. */
+  static holdAfter: number | undefined = undefined;
 
   readonly url: URL | string;
   readonly options: WorkerOptions | undefined;
@@ -517,6 +519,13 @@ class FakeWorker extends EventTarget {
     actual.paintCubemapFaces(request, (message) => messages.push(message));
     for (const data of messages) {
       await new Promise((resolve) => setTimeout(resolve, 0));
+      while (
+        FakeWorker.holdAfter !== undefined &&
+        this.delivered >= FakeWorker.holdAfter &&
+        !this.terminated
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
       if (this.terminated) return;
       this.delivered++;
       this.dispatchEvent(new MessageEvent('message', { data }));
@@ -536,6 +545,7 @@ describe('createProceduralHDRCubeMapAsync in a worker (plot-engine-24)', () => {
   beforeEach(() => {
     FakeWorker.mode = 'paint';
     FakeWorker.instances = [];
+    FakeWorker.holdAfter = undefined;
     vi.stubGlobal('Worker', FakeWorker);
   });
 
@@ -563,6 +573,7 @@ describe('createProceduralHDRCubeMapAsync in a worker (plot-engine-24)', () => {
 
   it('terminates the worker and rejects with the reason when aborted mid-build', async () => {
     const controller = new AbortController();
+    FakeWorker.holdAfter = 1;
     const build = createProceduralHDRCubeMapAsync('dipole-repeller', tiny, {
       signal: controller.signal,
     });

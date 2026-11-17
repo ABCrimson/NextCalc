@@ -111,7 +111,6 @@ packages/graphql/
 │   └── index.ts               # Next.js route handler exports (createHandler factory)
 ├── package.json
 ├── tsconfig.json
-├── vitest.config.ts
 └── README.md
 ```
 
@@ -295,10 +294,11 @@ Rate limiting is Redis-backed (Upstash) with a 60-second sliding window. Fails o
 # Run all tests once
 pnpm test
 
-# Run once with v8 coverage; fails below the thresholds in vitest.config.ts
-pnpm test:coverage
+# From the repo root: every project once with v8 coverage; fails below the
+# thresholds in the root vitest.config.ts
+pnpm coverage
 
-# Watch mode
+# From the repo root: watch mode (add `--project @nextcalc/graphql` for this package only)
 pnpm test:watch
 ```
 

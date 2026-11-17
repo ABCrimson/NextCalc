@@ -71,8 +71,8 @@ Or via GitHub Actions: `.github/workflows/deploy-workers.yml` triggers on change
 `.github/workflows/ci.yml` runs on pushes to and pull requests against `main`, in 4 jobs; each job installs through `.github/actions/setup` (pnpm, Node from `.nvmrc`, `pnpm install --frozen-lockfile`):
 
 1. **Lint** -- `pnpm check` (`biome ci --error-on-warnings .`, the whole repository)
-2. **Typecheck** -- `pnpm typecheck` (TypeScript 7 native, see `DEVELOPMENT.md`)
-3. **Test** -- `pnpm test`, then the coverage thresholds (`turbo run test:coverage`)
+2. **Typecheck** -- `pnpm turbo run typecheck typecheck:root` (TypeScript 7 native, see `DEVELOPMENT.md`)
+3. **Test** -- `pnpm test`, then the coverage thresholds (`turbo run //#coverage`)
 4. **Build** -- `pnpm build` (Turborepo; only the web app has a build, the internal packages ship source). Sets a placeholder `AUTH_SECRET` for NextAuth.
 
 Pull requests run typecheck, test and build only for the packages their changes affect (`turbo --affected`); pushes to `main` run the full graph.

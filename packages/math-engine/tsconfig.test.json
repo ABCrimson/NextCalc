@@ -6,6 +6,6 @@
     "types": ["node"],
     "erasableSyntaxOnly": true
   },
-  "include": ["src/**/*.test.ts", "src/**/*.d.ts", "benchmarks/**/*", "vitest.config.ts"],
+  "include": ["src/**/*.test.ts", "src/**/*.d.ts", "benchmarks/**/*"],
   "exclude": ["node_modules", "src/wasm/native/**"]
 }

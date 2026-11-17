@@ -1,9 +1,9 @@
 {
   "extends": "@nextcalc/tsconfig/library.json",
   "compilerOptions": {
-    // Runs inside the web app's Node route handlers: ES libraries only, plus Node and Vitest globals for sources and tests.
+    // Runs inside the web app's Node route handlers: ES libraries only, plus Node types; tests import from 'vitest' explicitly.
     "lib": ["ESNext"],
-    "types": ["node", "vitest/globals"]
+    "types": ["node"]
   },
   "include": ["src/**/*"]
 }

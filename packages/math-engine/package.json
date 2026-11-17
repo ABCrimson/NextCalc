@@ -105,10 +105,8 @@
   "scripts": {
     "build:wasm": "./wasm-build.sh release",
     "wasm:docker": "docker build -f wasm.Dockerfile -o ./src/wasm/compiled .",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "typecheck": "tsc -b",
-    "bench": "vitest bench"
+    "test": "vitest run --root ../.. --project @nextcalc/math-engine",
+    "typecheck": "tsc -b"
   },
   "dependencies": {
     "mathjs": "catalog:"

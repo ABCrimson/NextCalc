@@ -1,7 +1,7 @@
 /**
  * Tests for the draggable/keyboard-operable data points overlay.
  *
- * The global vitest.setup ResizeObserver mock is a no-op (`observe(){}`
+ * The global test/setup.ts ResizeObserver mock is a no-op (`observe(){}`
  * never invokes its callback), so under jsdom/happy-dom the component's
  * `size` state never leaves {0,0} and it permanently takes its early-return
  * branch — a bare `<svg aria-hidden="true">` with none of the interactive
@@ -24,7 +24,7 @@ const POINTS: OverlayPoint[] = [
 ];
 
 /** A ResizeObserver stub that immediately fires its callback with a fixed,
- *  non-zero content rect — unlike the global no-op mock in vitest.setup.ts. */
+ *  non-zero content rect — unlike the global no-op mock in test/setup.ts. */
 class FiringResizeObserver {
   #callback: ResizeObserverCallback;
 

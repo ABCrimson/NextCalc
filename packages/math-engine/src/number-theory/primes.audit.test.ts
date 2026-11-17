@@ -144,8 +144,12 @@ describe('primeCount (me-numeric-45)', () => {
     [1e8, 5_761_455],
     [1e9, 50_847_534],
     [1e10, 455_052_511],
-    [1e12, 37_607_912_018],
   ])('π(%d) = %d', (x, expected) => {
+    expect(primeCount(x)).toBe(expected);
+  });
+
+  // The π(10^12) row takes about 0.5 s plain and about 3.9 s under v8 coverage in a merged run.
+  it.each([[1e12, 37_607_912_018]])('π(%d) = %d', { timeout: 30_000 }, (x, expected) => {
     expect(primeCount(x)).toBe(expected);
   });
 

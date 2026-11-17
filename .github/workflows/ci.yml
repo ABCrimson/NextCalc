@@ -47,8 +47,9 @@ jobs:
         run: pnpm check --reporter=github
 
   # ---------------------------------------------------------------------------
-  # Typecheck (`pnpm typecheck` = `turbo run typecheck`: each package's `typecheck` script,
-  # `tsc --noEmit`, or `tsc -b` in math-engine and plot-engine; TypeScript 7)
+  # Typecheck (`turbo run typecheck typecheck:root`: each package's `typecheck` script,
+  # `tsc --noEmit`, or `tsc -b` in math-engine and plot-engine, plus the root `typecheck:root` task for
+  # the root vitest.config.ts; TypeScript 7)
   # ---------------------------------------------------------------------------
   typecheck:
     name: Typecheck
@@ -64,7 +65,7 @@ jobs:
       - uses: ./.github/actions/setup
 
       - name: Run typecheck
-        run: pnpm typecheck $TURBO_AFFECTED
+        run: pnpm turbo run typecheck typecheck:root $TURBO_AFFECTED
 
   # ---------------------------------------------------------------------------
   # Test (Vitest in every package that defines `test`)
@@ -88,11 +89,11 @@ jobs:
       - name: Run tests
         run: pnpm test $TURBO_AFFECTED
 
-      # Packages that define `test:coverage` (api, plot-engine and the three
-      # workers) fail here when coverage drops below their vitest.config.ts
-      # thresholds.
+      # One root run of every Vitest project with v8 coverage (no affected
+      # filter: the report is merged across packages). It fails when a package's
+      # coverage drops below its glob threshold in the root vitest.config.ts.
       - name: Coverage thresholds
-        run: pnpm turbo run test:coverage $TURBO_AFFECTED
+        run: pnpm turbo run //#coverage
 
   # ---------------------------------------------------------------------------
   # Build (production build via turbo)

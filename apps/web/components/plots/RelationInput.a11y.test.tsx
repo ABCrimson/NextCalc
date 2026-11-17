@@ -2,7 +2,7 @@
  * RelationInput row ids and error linkage: rows added within the same
  * millisecond get distinct ids, and the inline error is linked to its input
  * through aria-describedby with aria-invalid set. next-intl's useTranslations
- * is mocked globally (vitest.setup.ts) to return message keys.
+ * is mocked globally (test/setup.ts) to return message keys.
  */
 
 import { render, screen } from '@testing-library/react';

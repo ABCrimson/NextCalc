@@ -1,7 +1,8 @@
 /**
  * Graph theory algorithm benchmarks.
  *
- * Run with: `pnpm --filter @nextcalc/math-engine bench`
+ * Run with: `pnpm bench` from the repo root (the root `bench` script runs `vitest bench`; Vitest names this benchmark
+ * project `@nextcalc/math-engine (bench)`, which is what `--project` takes)
  *
  * Every graph is generated from a fixed seed (`createSeededRandom`), so each
  * run measures the same inputs. Vitest's benchmark runner warms each function

@@ -4,7 +4,7 @@
  * Guard: native <table> semantics with caption/headers, labelled inputs and
  * an accessibly-named residual toggle — verified with axe, not just biome.
  *
- * The global vitest.setup ResizeObserver mock is a no-op, so DataPointsOverlay
+ * The global test/setup.ts ResizeObserver mock is a no-op, so DataPointsOverlay
  * (rendered directly inside this tab) never leaves its {width:0,height:0}
  * early-return branch under happy-dom — the accessible, keyboard-operable
  * draggable points (`<g role="button" tabIndex={0} aria-label=...>`) would
@@ -26,7 +26,7 @@ vi.mock('@/components/plots/Plot2D', () => ({
 }));
 
 /** A ResizeObserver stub that immediately fires its callback with a fixed,
- *  non-zero content rect — unlike the global no-op mock in vitest.setup.ts. */
+ *  non-zero content rect — unlike the global no-op mock in test/setup.ts. */
 class FiringResizeObserver {
   #callback: ResizeObserverCallback;
 

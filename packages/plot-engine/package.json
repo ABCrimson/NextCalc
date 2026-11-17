@@ -39,9 +39,7 @@
     }
   },
   "scripts": {
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage",
+    "test": "vitest run --root ../.. --project @nextcalc/plot-engine",
     "typecheck": "tsc -b"
   },
   "dependencies": {
@@ -53,6 +51,7 @@
     "@types/three": "catalog:",
     "@webgpu/types": "catalog:",
     "fast-check": "catalog:",
+    "happy-dom": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

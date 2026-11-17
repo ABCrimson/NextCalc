@@ -98,7 +98,7 @@
   },
   "overrides": [
     {
-      "includes": ["**/*.test.ts", "**/*.test.tsx", "**/vitest.setup.ts", "**/test-utils.d.ts"],
+      "includes": ["**/*.test.ts", "**/*.test.tsx", "**/test/setup.ts", "**/test-utils.d.ts"],
       "linter": {
         "rules": {
           "suspicious": {

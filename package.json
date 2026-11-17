@@ -3,22 +3,30 @@
   "license": "MIT",
   "version": "1.5.2",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
     "test": "turbo run test",
+    "test:watch": "vitest",
+    "coverage": "vitest run --coverage",
+    "bench": "vitest bench",
     "lint": "biome lint --error-on-warnings .",
     "check": "biome ci --error-on-warnings .",
     "format": "biome format --write .",
     "typecheck": "turbo run typecheck",
+    "typecheck:root": "tsc --noEmit",
     "clean": "turbo run clean && node -e \"require('node:fs').rmSync('node_modules',{recursive:true,force:true})\"",
     "deploy:workers": "pnpm --filter './apps/workers/*' run deploy"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
+    "@nextcalc/tsconfig": "workspace:*",
+    "@types/node": "catalog:",
     "@vitest/coverage-v8": "5.1.0",
     "turbo": "2.11.12-canary.3",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
   "packageManager": "pnpm@12.21.0",
   "engines": {

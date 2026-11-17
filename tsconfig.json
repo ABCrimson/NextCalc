@@ -1,0 +1,9 @@
+{
+  // Type-checks the root-level TypeScript (vitest.config.ts) for `pnpm typecheck:root`; each
+  // workspace type-checks itself through its own `typecheck` script.
+  "extends": "@nextcalc/tsconfig/base.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["*.ts"]
+}

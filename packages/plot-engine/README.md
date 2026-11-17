@@ -308,8 +308,11 @@ given, and a series without one takes the theme palette's colour. Line widths
 ## Testing
 
 ```bash
-# Run the suite once (the test script is vitest run; test:watch watches)
+# Run the suite once (the `test` script selects this package's project of the root vitest.config.ts)
 pnpm --filter @nextcalc/plot-engine test
+
+# From the repo root: watch mode for this package only
+pnpm exec vitest --project @nextcalc/plot-engine
 ```
 
 ## License

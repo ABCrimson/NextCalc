@@ -16,9 +16,7 @@
     }
   },
   "scripts": {
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage",
+    "test": "vitest run --root ../.. --project @nextcalc/graphql",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

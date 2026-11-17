@@ -7,9 +7,7 @@
     "dev": "wrangler dev --var ALLOWED_ORIGINS:http://localhost:3005",
     "cf-typegen": "wrangler types --strict-vars=false",
     "deploy": "wrangler deploy",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage",
+    "test": "vitest run --root ../../.. --project @nextcalc/cas-service",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

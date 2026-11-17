@@ -182,7 +182,10 @@ describe('exportToPng', () => {
     expect(fraction.image.height).toBeGreaterThan(line.image.height * 1.4);
   });
 
-  it('keeps a long expression at 600 dpi within MAX_OUTPUT_PIXELS', async () => {
+  // About 0.9 s plain; over 5 s under v8 coverage in a merged run, which crosses the 5 s default.
+  it('keeps a long expression at 600 dpi within MAX_OUTPUT_PIXELS', {
+    timeout: 30_000,
+  }, async () => {
     const result = await exportToPng(
       { latex: 'x+'.repeat(5000), options: { dpi: 600 } },
       createBucket(),

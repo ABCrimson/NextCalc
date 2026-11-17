@@ -29,7 +29,7 @@ vi.mock('motion/react', () => {
 
 import GraphAlgorithmsPage from './page';
 
-// vitest.setup.ts mocks next-intl so t() echoes the key (with its values as JSON).
+// test/setup.ts mocks next-intl so t() echoes the key (with its values as JSON).
 function weightFor(from: string, to: string): string {
   return `edges.weightFor:${JSON.stringify({ from, to })}`;
 }

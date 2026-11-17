@@ -228,9 +228,9 @@ The CI pipeline (`.github/workflows/ci.yml`) runs 4 jobs on every push to `main`
 | Job | What It Does | Timeout |
 |-----|-------------|---------|
 | **Lint** | `pnpm exec biome ci --error-on-warnings --reporter=github .` -- one Biome run that lints and format-checks every file in the repository; any warning fails it | 10 min |
-| **Typecheck** | `pnpm turbo run typecheck` -- TypeScript 7 native (the Go-based compiler, `7.1.0-dev` line) gates **all 9 code packages** as of 2026-08-27 (see [DEVELOPMENT.md](../DEVELOPMENT.md#typescript)). There is no separate advisory/`tsgo` job -- this single job is the real gate for every package. | 15 min |
+| **Typecheck** | `pnpm turbo run typecheck typecheck:root` -- TypeScript 7 native (the Go-based compiler, `7.1.0-dev` line) gates **all 9 code packages** as of 2026-08-27 (see [DEVELOPMENT.md](../DEVELOPMENT.md#typescript)). There is no separate advisory/`tsgo` job -- this single job is the real gate for every package. | 15 min |
 | **Build** | `pnpm turbo run build` (requires `AUTH_SECRET` env var) | 20 min |
-| **Test** | `pnpm turbo run test` (Vitest), then `pnpm turbo run test:coverage`, which enforces the `vitest.config.ts` coverage thresholds of the packages that define that script (api, plot-engine, the three workers) | 15 min |
+| **Test** | `pnpm turbo run test` (Vitest), then `pnpm turbo run //#coverage`, which runs every Vitest project from the root and enforces the per-package coverage thresholds in the root `vitest.config.ts` | 15 min |
 
 **Key details:**
 - Actions: `actions/checkout@v7.0.1`, `actions/setup-node@v7.1.0` (with its pnpm store cache), `pnpm/action-setup@v6.1.1`

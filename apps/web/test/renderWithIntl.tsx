@@ -32,7 +32,7 @@ function throwOnIntlError(error: IntlError): never {
  * Renders `ui` inside the real `NextIntlClientProvider` with the shipped
  * message catalogue.
  *
- * `vitest.setup.ts` mocks `next-intl` globally so `useTranslations` echoes the
+ * `test/setup.ts` mocks `next-intl` globally so `useTranslations` echoes the
  * key. A test that uses this helper must lift that mock with
  * `vi.unmock('next-intl')` at the top of the file, otherwise the component
  * still receives the echoing mock. `rerender` keeps the same provider.

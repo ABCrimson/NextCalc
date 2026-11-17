@@ -4,7 +4,7 @@
  * integral tabs: tab wiring, approach-point parsing, ruleId localization
  * (translation vs. engine-English fallback), and category-badge fallback.
  *
- * The global `next-intl` mock in vitest.setup.ts stubs `t()` as an identity
+ * The global `next-intl` mock in test/setup.ts stubs `t()` as an identity
  * function with no `.has()` method, which can't exercise `localizeStep`'s
  * translate-vs-fallback branch. This file overrides that mock with a real
  * lookup against the actual `solver` namespace in messages/en.json, so the

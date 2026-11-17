@@ -85,7 +85,7 @@ pnpm dev                 # Turbopack dev server on port 3005
 pnpm build                # Production build (`next build --webpack`: @serwist/next does not support Turbopack)
 pnpm start                 # Serve the production build
 pnpm test                  # Vitest unit tests (single run)
-pnpm test:watch             # Vitest in watch mode
+pnpm exec vitest --root ../.. --project @nextcalc/web   # Vitest in watch mode (or `pnpm test:watch` at the repo root for every project)
 pnpm test:e2e               # Playwright end-to-end tests
 pnpm test:e2e:ui             # Playwright UI mode
 pnpm typecheck                # next typegen, then tsc --noEmit against tsconfig.json

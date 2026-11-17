@@ -612,6 +612,10 @@ describe('Performance Tests', () => {
   it('should be faster than DFT for large signals', () => {
     const signal = new Array(256).fill(0).map(() => Math.random());
 
+    // The timings compare steady-state speed, so the first-call JIT and coverage instrumentation cost is paid outside the stopwatch.
+    fft(signal);
+    dft(signal);
+
     const fftStart = performance.now();
     fft(signal);
     const fftTime = performance.now() - fftStart;

@@ -136,7 +136,7 @@ vi.mock('@nextcalc/math-engine/stats', () => ({
 // above, so they exercise the StatsPanel component's rendering and interaction
 // wiring, not the real statistics engine.
 describe('StatsPanel (UI isolation, math engine mocked)', () => {
-  // Clipboard mock is already set up in vitest.setup.ts
+  // Clipboard mock is already set up in test/setup.ts
 
   describe('Rendering', () => {
     it('renders the component with title and description', async () => {
