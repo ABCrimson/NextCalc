@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { resolveTheme } from '../scene/theme';
 import type {
   AxisConfig,
@@ -36,9 +36,42 @@ interface DrawRecord {
   clearValue: GPUColorDict | undefined;
 }
 
+/** The descriptor fields the fake device's `create*` mocks and the tests read. */
+interface LabelledDescriptor {
+  label?: string;
+}
+
+interface BindGroupLayoutDescriptor extends LabelledDescriptor {
+  entries: { buffer?: { minBindingSize?: number; hasDynamicOffset?: boolean } }[];
+}
+
+interface TextureDescriptor extends LabelledDescriptor {
+  size: { depthOrArrayLayers: number };
+}
+
+interface PipelineDescriptor {
+  label: string;
+  primitive: { topology: string };
+}
+
+interface DeviceRequest {
+  requiredLimits?: unknown;
+}
+
+/** Returns the arguments of the n-th call of a mock; fails with a clear error when it never happened. */
+function callArgs<Args extends unknown[]>(mock: { mock: { calls: Args[] } }, n = 0): Args {
+  const args = mock.mock.calls.at(n);
+  if (args === undefined) {
+    throw new Error(`expected mock call #${n} to exist, found ${mock.mock.calls.length} calls`);
+  }
+  return args;
+}
+
 interface GpuHarness {
   device: ReturnType<typeof makeDevice>;
-  adapter: { requestDevice: ReturnType<typeof vi.fn> };
+  adapter: {
+    requestDevice: Mock<(descriptor?: DeviceRequest) => Promise<ReturnType<typeof makeDevice>>>;
+  };
   requestAdapter: ReturnType<typeof vi.fn>;
   context: { configure: ReturnType<typeof vi.fn>; unconfigure: ReturnType<typeof vi.fn> };
   canvas: HTMLCanvasElement;
@@ -76,16 +109,19 @@ function makeDevice(opts: DeviceOptions) {
       return opts.scopeError ?? null;
     }),
     createBuffer: vi.fn(buffer),
-    createBindGroupLayout: vi.fn(passthrough),
-    createBindGroup: vi.fn(passthrough),
+    createBindGroupLayout: vi.fn((desc: BindGroupLayoutDescriptor) => desc),
+    createBindGroup: vi.fn((desc: LabelledDescriptor) => desc),
     createPipelineLayout: vi.fn(passthrough),
     createShaderModule: vi.fn(passthrough),
-    createTexture: vi.fn(() => ({ createView: () => ({}), destroy: vi.fn() })),
+    createTexture: vi.fn((_desc: TextureDescriptor) => ({
+      createView: () => ({}),
+      destroy: vi.fn(),
+    })),
     createRenderPipeline: vi.fn((desc: { label: string }) => {
       opts.calls.push(`createRenderPipeline:${desc.label}`);
       return { label: desc.label };
     }),
-    createRenderPipelineAsync: vi.fn(async (desc: { label: string }) => {
+    createRenderPipelineAsync: vi.fn(async (desc: PipelineDescriptor) => {
       opts.calls.push(`createRenderPipelineAsync:${desc.label}`);
       if (opts.pipelineAsyncError) throw opts.pipelineAsyncError;
       return { label: desc.label };
@@ -160,7 +196,7 @@ function installGpu(
   });
   const canvas = { width: 800, height: 600, getContext } as unknown as HTMLCanvasElement;
 
-  const adapter = { requestDevice: vi.fn(async () => device) };
+  const adapter = { requestDevice: vi.fn(async (_descriptor?: DeviceRequest) => device) };
   const requestAdapter = vi.fn(async () => adapter);
   Object.defineProperty(navigator, 'gpu', {
     configurable: true,
@@ -383,9 +419,8 @@ describe('createAndInitBest2DRenderer fallback canvas (plot-engine-04)', () => {
       );
       const getContext = vi.fn((kind: string) => (kind === 'webgl2' ? gl : null));
       const canvas = { width: 800, height: 600, getContext } as unknown as HTMLCanvasElement;
-      vi.spyOn(WebGL2DRenderer.prototype as never, 'compileShaders').mockRejectedValue(
-        new Error('link'),
-      );
+      // compileShaders is private; Vitest's spyOn accepts private method keys, and no public API reaches the step this test fails.
+      vi.spyOn(WebGL2DRenderer.prototype, 'compileShaders').mockRejectedValue(new Error('link'));
       vi.spyOn(console, 'error').mockImplementation(() => {});
       return { canvas, getContext };
     }
@@ -626,13 +661,9 @@ describe('WebGPU2DRenderer region field textures (plot-engine-15, plot-engine-16
   });
 
   const regionBindGroups = (gpu: GpuHarness) =>
-    gpu.device.createBindGroup.mock.calls.filter(
-      ([desc]: [{ label?: string }]) => desc.label === 'region-bind-group',
-    );
+    gpu.device.createBindGroup.mock.calls.filter(([desc]) => desc.label === 'region-bind-group');
   const fieldTextures = (gpu: GpuHarness) =>
-    gpu.device.createTexture.mock.calls.filter(
-      ([desc]: [{ label?: string }]) => desc.label === 'relation-fields',
-    );
+    gpu.device.createTexture.mock.calls.filter(([desc]) => desc.label === 'relation-fields');
 
   it('uploads each field set once and reuses its texture and bind group across frames', async () => {
     const gpu = installGpu();
@@ -669,7 +700,7 @@ describe('WebGPU2DRenderer region field textures (plot-engine-15, plot-engine-16
     expect(fieldTextures(gpu)).toHaveLength(1);
     expect(gpu.device.queue.writeTexture).toHaveBeenCalledTimes(1);
     const uniformWrites = gpu.device.queue.writeBuffer.mock.calls.filter(
-      ([target]: [MockBuffer]) => target.label === 'region-uniforms',
+      ([target]) => target.label === 'region-uniforms',
     );
     const alphaOf = (call: unknown[]) => new Float32Array(call[2] as ArrayBuffer)[3]!;
     expect(alphaOf(uniformWrites[uniformWrites.length - 1]!)).toBeCloseTo(0.6, 6);
@@ -712,8 +743,11 @@ describe('WebGPU2DRenderer region field textures (plot-engine-15, plot-engine-16
     expect(expected).toBe(-2);
 
     const uniforms = gpu.device.queue.writeBuffer.mock.calls.find(
-      ([target]: [MockBuffer]) => target.label === 'region-uniforms',
-    )!;
+      ([target]) => target.label === 'region-uniforms',
+    );
+    if (uniforms === undefined) {
+      throw new Error('expected a region-uniforms buffer write');
+    }
     const u32 = new Uint32Array(uniforms[2] as ArrayBuffer);
     const f32 = new Float32Array(uniforms[2] as ArrayBuffer);
     expect(u32[10]).toBe(1); // one layer
@@ -817,7 +851,7 @@ describe('WebGPU2DRenderer relative-to-centre vertices (plot-engine-31)', () => 
     expect(Array.from(quad!.vertices.slice(0, 4))).toEqual([-2, -2, 2, -2]);
     // The shader's viewportMin uniform is relative to the same centre.
     const uniforms = gpu.device.queue.writeBuffer.mock.calls
-      .filter(([target]: [MockBuffer]) => target.label === 'region-uniforms')
+      .filter(([target]) => target.label === 'region-uniforms')
       .map((call: unknown[]) => new Float32Array(call[2] as ArrayBuffer));
     expect(Array.from(uniforms[0]!.slice(4, 8))).toEqual([-2, -2, 4, 4]);
   });
@@ -836,9 +870,7 @@ describe('WebGPU2DRenderer pipelines and draw uniforms (plot-engine-27)', () => 
     const renderer = new WebGPU2DRenderer(gpu.canvas);
     await renderer.initialize();
     const layouts = gpu.device.createBindGroupLayout.mock.calls.map(
-      ([desc]: [
-        { entries: { buffer?: { minBindingSize?: number; hasDynamicOffset?: boolean } }[] },
-      ]) => desc.entries[0]?.buffer,
+      ([desc]) => desc.entries[0]?.buffer,
     );
     const draw = layouts.find(
       (b: { hasDynamicOffset?: boolean } | undefined) => b?.hasDynamicOffset,
@@ -1101,7 +1133,10 @@ describe('WebGPU2DRenderer device request and memory (plot-engine-42, plot-engin
     const gpu = installGpu();
     await new WebGPU2DRenderer(gpu.canvas).initialize();
 
-    const request = gpu.adapter.requestDevice.mock.calls[0]![0] as Record<string, unknown>;
+    const [request] = callArgs(gpu.adapter.requestDevice);
+    if (request === undefined) {
+      throw new Error('expected requestDevice to receive a descriptor');
+    }
     expect(request.requiredLimits).toBeUndefined();
   });
 
@@ -1131,7 +1166,7 @@ describe('WebGPU2DRenderer theme and line widths (plot-engine-18, plot-engine-29
   /** The draw-uniform slots written this test, eight floats each. */
   function drawUniformWrites(gpu: GpuHarness): Float32Array[] {
     return gpu.device.queue.writeBuffer.mock.calls
-      .filter(([target]: [MockBuffer]) => target.label === 'DrawUniforms-ring')
+      .filter(([target]) => target.label === 'DrawUniforms-ring')
       .map((call: unknown[]) => new Float32Array(call[2] as Float32Array));
   }
 
@@ -1146,12 +1181,10 @@ describe('WebGPU2DRenderer theme and line widths (plot-engine-18, plot-engine-29
     const gpu = installGpu();
     await new WebGPU2DRenderer(gpu.canvas).initialize();
     const topologies = new Map(
-      gpu.device.createRenderPipelineAsync.mock.calls.map(
-        ([desc]: [{ label: string; primitive: { topology: string } }]) => [
-          desc.label,
-          desc.primitive.topology,
-        ],
-      ),
+      gpu.device.createRenderPipelineAsync.mock.calls.map(([desc]) => [
+        desc.label,
+        desc.primitive.topology,
+      ]),
     );
     for (const name of ['cartesian-line', 'cartesian-line-list', 'grid-list', 'axis-list']) {
       expect(topologies.get(name)).toBe('triangle-list');

@@ -3,7 +3,7 @@
  * @module controls/interactions.test
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import type { ControlEvent, Viewport } from '../types/index';
 import { Plot2DController } from './interactions';
 
@@ -12,6 +12,18 @@ import { Plot2DController } from './interactions';
 // ---------------------------------------------------------------------------
 
 const DEFAULT_VIEWPORT: Viewport = { xMin: -10, xMax: 10, yMin: -10, yMax: 10 };
+
+/** A spy typed as a controller event listener. */
+type ControlEventSpy = Mock<(event: ControlEvent) => void>;
+
+/** Returns the first event a spy received; fails with a clear error when it never ran. */
+function firstEvent(spy: ControlEventSpy): ControlEvent {
+  const call = spy.mock.calls.at(0);
+  if (call === undefined) {
+    throw new Error('expected the listener to have been called at least once');
+  }
+  return call[0];
+}
 
 /**
  * Creates a minimal HTMLCanvasElement stub. The canvas is 400×300 pixels;
@@ -222,13 +234,13 @@ describe('reset()', () => {
 
   it('should emit a "reset" event with the restored viewport', () => {
     const { controller } = makeController();
-    const handler = vi.fn();
+    const handler = vi.fn<(event: ControlEvent) => void>();
     controller.addEventListener('reset', handler);
 
     controller.reset();
 
     expect(handler).toHaveBeenCalledOnce();
-    const event: ControlEvent = handler.mock.calls[0][0];
+    const event: ControlEvent = firstEvent(handler);
     expect(event.type).toBe('reset');
     expect((event.data as { viewport: Viewport }).viewport).toEqual(DEFAULT_VIEWPORT);
   });
@@ -261,13 +273,13 @@ describe('setViewport()', () => {
 
   it('should emit a "pan" event when the viewport is set', () => {
     const { controller } = makeController();
-    const handler = vi.fn();
+    const handler = vi.fn<(event: ControlEvent) => void>();
     controller.addEventListener('pan', handler);
 
     controller.setViewport({ xMin: 1, xMax: 2, yMin: 1, yMax: 2 });
 
     expect(handler).toHaveBeenCalledOnce();
-    const event: ControlEvent = handler.mock.calls[0][0];
+    const event: ControlEvent = firstEvent(handler);
     expect(event.type).toBe('pan');
   });
 
@@ -491,25 +503,25 @@ describe('wheel event contract', () => {
   };
 
   it('should emit a "zoom" event with factor 1/1.1 for a 100 px scroll-up notch', () => {
-    const handler = vi.fn();
+    const handler = vi.fn<(event: ControlEvent) => void>();
     controller.addEventListener('zoom', handler);
 
     wheel({ deltaY: -100 });
 
     expect(handler).toHaveBeenCalledOnce();
-    const event: ControlEvent = handler.mock.calls[0][0];
+    const event: ControlEvent = firstEvent(handler);
     expect(event.type).toBe('zoom');
     expect((event.data as { factor: number }).factor).toBeCloseTo(1 / 1.1, 12);
   });
 
   it('should emit a "zoom" event with factor 1.1 for a 100 px scroll-down notch', () => {
-    const handler = vi.fn();
+    const handler = vi.fn<(event: ControlEvent) => void>();
     controller.addEventListener('zoom', handler);
 
     wheel({ deltaY: 100 });
 
     expect(handler).toHaveBeenCalledOnce();
-    const event: ControlEvent = handler.mock.calls[0][0];
+    const event: ControlEvent = firstEvent(handler);
     expect(event.type).toBe('zoom');
     expect((event.data as { factor: number }).factor).toBeCloseTo(1.1, 12);
   });
@@ -527,15 +539,12 @@ describe('wheel event contract', () => {
   });
 
   it('normalises line-mode deltas to pixels (16 px per line)', () => {
-    const handler = vi.fn();
+    const handler = vi.fn<(event: ControlEvent) => void>();
     controller.addEventListener('zoom', handler);
 
     wheel({ deltaY: 3, deltaMode: 1 }); // DOM_DELTA_LINE
 
-    expect((handler.mock.calls[0][0].data as { factor: number }).factor).toBeCloseTo(
-      1.1 ** 0.48,
-      12,
-    );
+    expect((firstEvent(handler).data as { factor: number }).factor).toBeCloseTo(1.1 ** 0.48, 12);
   });
 
   it('keeps the world point under the cursor fixed', () => {
@@ -571,14 +580,14 @@ describe('pan calculations (via pointer events)', () => {
   });
 
   it('should emit a "pan" event during pointer move while panning', () => {
-    const handler = vi.fn();
+    const handler = vi.fn<(event: ControlEvent) => void>();
     controller.addEventListener('pan', handler);
 
     canvas.dispatchEvent(pointer('pointerdown', { button: 0, clientX: 100, clientY: 100 }));
     canvas.dispatchEvent(pointer('pointermove', { clientX: 150, clientY: 100 }));
 
     expect(handler).toHaveBeenCalled();
-    const event: ControlEvent = handler.mock.calls[0][0];
+    const event: ControlEvent = firstEvent(handler);
     expect(event.type).toBe('pan');
   });
 
@@ -877,27 +886,27 @@ describe('keyboard navigation', () => {
   });
 
   it('should emit a "pan" event on arrow key presses', () => {
-    const handler = vi.fn();
+    const handler = vi.fn<(event: ControlEvent) => void>();
     controller.addEventListener('pan', handler);
     canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     expect(handler).toHaveBeenCalledOnce();
-    expect(handler.mock.calls[0][0].type).toBe('pan');
+    expect(firstEvent(handler).type).toBe('pan');
   });
 
   it('should emit a "zoom" event on +/- key presses', () => {
-    const handler = vi.fn();
+    const handler = vi.fn<(event: ControlEvent) => void>();
     controller.addEventListener('zoom', handler);
     canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }));
     expect(handler).toHaveBeenCalledOnce();
-    expect(handler.mock.calls[0][0].type).toBe('zoom');
+    expect(firstEvent(handler).type).toBe('zoom');
   });
 
   it('should emit a "reset" event on "r" key press', () => {
-    const handler = vi.fn();
+    const handler = vi.fn<(event: ControlEvent) => void>();
     controller.addEventListener('reset', handler);
     canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true }));
     expect(handler).toHaveBeenCalledOnce();
-    expect(handler.mock.calls[0][0].type).toBe('reset');
+    expect(firstEvent(handler).type).toBe('reset');
   });
 
   it('should preserve the viewport width when panning with arrow keys', () => {

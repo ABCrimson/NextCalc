@@ -5,13 +5,5 @@
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "types": ["node", "@webgpu/types"]
   },
-  "include": ["src/**/*.test.ts", "vitest.config.ts"],
-  // These two suites were never type-checked (the old config excluded every test) and fail under
-  // strict settings: 23 errors, mostly mock-call tuple destructuring. Remove the entries when the
-  // suites are fixed.
-  "exclude": [
-    "node_modules",
-    "src/controls/interactions.test.ts",
-    "src/renderers/webgpu-2d.test.ts"
-  ]
+  "include": ["src/**/*.test.ts", "vitest.config.ts"]
 }
