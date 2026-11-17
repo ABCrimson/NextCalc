@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1
 # WASM Build Environment for NextCalc Math Engine
 # Builds GMP and MPFR for wasm32 from source (Emscripten ships no port for
-# either), then compiles the MPFR bindings with wasm-build.sh.
+# either), then compiles the MPFR bindings with native/build.sh.
 #
-# Usage (from packages/math-engine):
+# Usage (from packages/math-engine, which is also the build context):
 #   pnpm --filter @nextcalc/math-engine wasm:docker
-#   (runs: docker build -f wasm.Dockerfile -o ./src/wasm/compiled .)
+#   (runs: docker build -f native/wasm.Dockerfile -o ./src/wasm/compiled .)
 #
 # Output:
 #   mpfr.js + mpfr.wasm in the output directory
@@ -52,10 +52,11 @@ FROM deps AS builder
 
 WORKDIR /build
 
-COPY --chmod=755 wasm-build.sh ./
-COPY src/wasm/native/ ./src/wasm/native/
+COPY native/ ./native/
+# Copied again after the directory: git tracks build.sh as 0644, and this COPY sets the execute bit
+COPY --chmod=755 native/build.sh ./native/build.sh
 
-RUN ./wasm-build.sh release
+RUN ./native/build.sh release
 
 # Stage 3: only the compiled artifacts
 FROM scratch AS output

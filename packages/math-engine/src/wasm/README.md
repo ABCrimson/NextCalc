@@ -8,7 +8,7 @@ This directory contains the WebAssembly module for arbitrary precision arithmeti
 ## Prerequisites
 
 Emscripten ships no GMP or MPFR port, so both libraries have to be built for
-wasm32 from source before the bindings link. `wasm.Dockerfile` does this, so
+wasm32 from source before the bindings link. `native/wasm.Dockerfile` does this, so
 the only host requirement is Docker:
 
 - **Docker** (Docker Desktop on Windows and macOS, Docker Engine on Linux)
@@ -25,17 +25,17 @@ From the repository root:
 pnpm --filter @nextcalc/math-engine wasm:docker
 ```
 
-This runs `docker build -f wasm.Dockerfile -o ./src/wasm/compiled .` in
-`packages/math-engine`. The image's `builder` stage runs `wasm-build.sh release`
+This runs `docker build -f native/wasm.Dockerfile -o ./src/wasm/compiled .` in
+`packages/math-engine`. The image's `builder` stage runs `native/build.sh release`
 (the one script that holds the `emcc` invocation); the final `output` stage
 exports only `mpfr.js` and `mpfr.wasm`.
 
-To run `wasm-build.sh` outside Docker, activate an Emscripten SDK, build GMP
-and MPFR for wasm32 the way the `deps` stage of `wasm.Dockerfile` does, and
+To run `native/build.sh` outside Docker, activate an Emscripten SDK, build GMP
+and MPFR for wasm32 the way the `deps` stage of `native/wasm.Dockerfile` does, and
 point `WASM_PREFIX` at that install prefix (default `/opt/wasm`):
 
 ```bash
-WASM_PREFIX=/path/to/wasm-prefix ./packages/math-engine/wasm-build.sh release   # or: debug
+WASM_PREFIX=/path/to/wasm-prefix ./packages/math-engine/native/build.sh release   # or: debug
 ```
 
 The script checks for `include/gmp.h`, `include/mpfr.h`, `lib/libgmp.a` and
@@ -46,7 +46,7 @@ missing. On Windows, run it from WSL.
 
 The build writes to `packages/math-engine/src/wasm/compiled/` (git-ignored):
 
-- `mpfr.wasm` - The WebAssembly binary (`wasm-build.sh` warns above 5 MB)
+- `mpfr.wasm` - The WebAssembly binary (`native/build.sh` warns above 5 MB)
 - `mpfr.js` - ES module factory `createMPFRModule` with the Emscripten glue
 - `mpfr.wasm.map` - Source map (debug builds only)
 
@@ -126,7 +126,7 @@ self.onmessage = async (event) => {
 ## Performance
 
 - **Precision:** Per number, 1 to 2147483391 bits (default: 256 bits = ~77 decimal digits)
-- **Binary size:** `wasm-build.sh` warns when `mpfr.wasm` exceeds 5 MB
+- **Binary size:** `native/build.sh` warns when `mpfr.wasm` exceeds 5 MB
 - **Operation timings:** not measured yet (the module has not been built)
 
 ## Architecture
@@ -158,7 +158,7 @@ self.onmessage = async (event) => {
 
 ## Build Configuration
 
-`packages/math-engine/wasm-build.sh` holds the `emcc` invocation. Every build passes:
+`packages/math-engine/native/build.sh` holds the `emcc` invocation. Every build passes:
 
 - `-sMODULARIZE=1` - Export as a module factory
 - `-sEXPORT_ES6=1` - Emit an ES module
@@ -188,7 +188,7 @@ pnpm --filter @nextcalc/math-engine test src/wasm
 
 ## Troubleshooting
 
-### `wasm-build.sh` fails with "Emscripten (emcc) not found" or "Missing .../libmpfr.a"
+### `native/build.sh` fails with "Emscripten (emcc) not found" or "Missing .../libmpfr.a"
 
 **Solution:** The script needs an activated Emscripten SDK and GMP/MPFR built
 for wasm32 under `WASM_PREFIX`. Use the Docker build, which provides both:
@@ -221,7 +221,7 @@ pnpm --filter @nextcalc/math-engine wasm:docker
 system MPFR (on Windows, from WSL with `libmpfr-dev` installed):
 
 ```bash
-g++ -std=c++17 -Wall -Wextra -fsyntax-only packages/math-engine/src/wasm/native/mpfr_wrapper.cpp
+g++ -std=c++17 -Wall -Wextra -fsyntax-only packages/math-engine/native/mpfr_wrapper.cpp
 ```
 
 ## Further Reading

@@ -23,9 +23,9 @@ export interface GraphEdge {
 }
 
 /**
- * Graph representation as adjacency list
+ * Weighted directed graph as an adjacency map: vertex to its outgoing edges
  */
-export type Graph = ReadonlyMap<number, ReadonlyArray<GraphEdge>>;
+export type WeightedGraph = ReadonlyMap<number, ReadonlyArray<GraphEdge>>;
 
 /**
  * Path result
@@ -69,7 +69,7 @@ export interface PathResult {
  * const result = dijkstra(graph, 0, 3);
  * console.log(result.distance); // 4 (path: 0 -> 2 -> 1 -> 3)
  */
-export function dijkstra(graph: Graph, source: number, target?: number): PathResult {
+export function dijkstra(graph: WeightedGraph, source: number, target?: number): PathResult {
   const distances = new Map<number, number>();
   const previous = new Map<number, number | null>();
   const visited = new Set<number>();
@@ -160,7 +160,7 @@ export function dijkstra(graph: Graph, source: number, target?: number): PathRes
  * );
  */
 export function aStarSearch(
-  graph: Graph,
+  graph: WeightedGraph,
   source: number,
   target: number,
   heuristic: (vertex: number) => number,
@@ -250,7 +250,7 @@ export function aStarSearch(
  * }
  */
 export function bellmanFord(
-  graph: Graph,
+  graph: WeightedGraph,
   source: number,
 ): PathResult & { readonly hasNegativeCycle: boolean } {
   const vertices = [...graph.keys()];
@@ -334,7 +334,7 @@ export function bellmanFord(
  * const path = reconstructFloydWarshallPath(result.next, 0, 3);
  */
 export function floydWarshall(
-  graph: Graph,
+  graph: WeightedGraph,
   numVertices: number,
 ): {
   readonly distances: ReadonlyArray<ReadonlyArray<number>>;
@@ -472,7 +472,7 @@ function reconstructPath(
  * @param directed - Whether graph is directed
  * @returns Graph adjacency list
  */
-export function createGraph(edges: ReadonlyArray<GraphEdge>, directed = true): Graph {
+export function createGraph(edges: ReadonlyArray<GraphEdge>, directed = true): WeightedGraph {
   const graph = new Map<number, GraphEdge[]>();
 
   for (const edge of edges) {

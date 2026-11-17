@@ -12,13 +12,6 @@
 
 // Module loading
 export { getHighPrecision, getWASMManager, type MPFRModule, MPFRWASMManager } from './loader';
-// Pure-JS mock of the module, for tests
-export {
-  createMockWASM,
-  MockHighPrecisionNumber,
-  type MockMPFRModule,
-  MockWASMManager,
-} from './mock';
 // Numbers, scopes and the manager over a loaded module
 export {
   createHighPrecision,

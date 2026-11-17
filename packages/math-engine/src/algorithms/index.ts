@@ -145,7 +145,7 @@ export * from './graph/index';
 
 // PageRank
 export {
-  type Graph,
+  type AdjacencyList,
   type PageRankOptions,
   type PageRankResult,
   pageRank,

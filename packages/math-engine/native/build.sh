@@ -1,7 +1,7 @@
 #!/bin/bash
 # MPFR/GMP WASM Build Script for NextCalc Pro
 #
-# Compiles src/wasm/native/mpfr_wrapper.cpp with Emscripten and links it
+# Compiles native/mpfr_wrapper.cpp with Emscripten and links it
 # against GMP and MPFR static libraries built for wasm32 (Emscripten ships
 # no GMP or MPFR port). Output: src/wasm/compiled/mpfr.js + mpfr.wasm.
 #
@@ -10,17 +10,17 @@
 #   - GMP and MPFR installed for wasm32 under $WASM_PREFIX
 #     (include/gmp.h, include/mpfr.h, lib/libgmp.a, lib/libmpfr.a)
 #
-# wasm.Dockerfile provides both and is the supported way to run this script:
+# native/wasm.Dockerfile provides both and is the supported way to run this script:
 #   pnpm --filter @nextcalc/math-engine wasm:docker
 #
 # Usage:
-#   WASM_PREFIX=/path/to/wasm-prefix ./wasm-build.sh [debug|release]
+#   WASM_PREFIX=/path/to/wasm-prefix ./native/build.sh [debug|release]
 
 set -e  # Exit on error
 set -u  # Exit on undefined variable
 
 # Paths below are relative to the package root, wherever the script is run from
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 # Colors for output
 RED='\033[0;31m'
@@ -31,7 +31,7 @@ NC='\033[0m' # No Color
 
 # Configuration
 BUILD_MODE="${1:-release}"
-SOURCE_DIR="./src/wasm/native"
+SOURCE_DIR="native"
 OUTPUT_DIR="./src/wasm/compiled"
 SOURCE_FILE="$SOURCE_DIR/mpfr_wrapper.cpp"
 OUTPUT_BASE="$OUTPUT_DIR/mpfr"
@@ -156,7 +156,7 @@ check_prerequisites() {
   if [ "$missing" -ne 0 ]; then
     echo ""
     echo "Build GMP and MPFR for wasm32 into \$WASM_PREFIX (see the deps stage"
-    echo "of wasm.Dockerfile), or run: pnpm --filter @nextcalc/math-engine wasm:docker"
+    echo "of native/wasm.Dockerfile), or run: pnpm --filter @nextcalc/math-engine wasm:docker"
     exit 1
   fi
   print_success "Found GMP/MPFR for wasm32 in $WASM_PREFIX"
@@ -271,7 +271,7 @@ print_summary() {
   echo "     import { getWASMManager } from '@nextcalc/math-engine/wasm';"
   echo ""
   echo "  3. For debugging, rebuild with:"
-  echo "     ./wasm-build.sh debug"
+  echo "     ./native/build.sh debug"
   echo ""
   if [ "$BUILD_MODE" = "debug" ]; then
     echo -e "${YELLOW}Debug mode notes:${NC}"

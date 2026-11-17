@@ -12,7 +12,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
-  type Graph,
+  type AdjacencyList,
   pageRank,
   personalizedPageRank,
   topicSensitivePageRank,
@@ -25,7 +25,7 @@ describe('PageRank Algorithm', () => {
       // A -> B, C
       // B -> C
       // C -> A
-      const graph: Graph = [
+      const graph: AdjacencyList = [
         [1, 2], // A links to B, C
         [2], // B links to C
         [0], // C links to A
@@ -42,7 +42,7 @@ describe('PageRank Algorithm', () => {
     });
 
     it('should have ranks sum to 1', () => {
-      const graph: Graph = [[1, 2], [2], [0]];
+      const graph: AdjacencyList = [[1, 2], [2], [0]];
 
       const result = pageRank(graph);
 
@@ -51,7 +51,7 @@ describe('PageRank Algorithm', () => {
     });
 
     it('should converge within max iterations', () => {
-      const graph: Graph = [[1], [2], [0]];
+      const graph: AdjacencyList = [[1], [2], [0]];
 
       const result = pageRank(graph, { dampingFactor: 0.85, maxIterations: 100, tolerance: 1e-6 });
 
@@ -65,7 +65,7 @@ describe('PageRank Algorithm', () => {
       // B -> C
       // C -> nowhere
       // D -> C
-      const graph: Graph = [
+      const graph: AdjacencyList = [
         [2], // A -> C
         [2], // B -> C
         [], // C -> nowhere (no outdegree)
@@ -82,7 +82,7 @@ describe('PageRank Algorithm', () => {
     it('should respect damping factor', () => {
       // Use asymmetric graph to show damping effects
       // A links to B and C, B links to C, C links to A
-      const graph: Graph = [[1, 2], [2], [0]];
+      const graph: AdjacencyList = [[1, 2], [2], [0]];
 
       const highDamping = pageRank(graph, { dampingFactor: 0.99 });
       const lowDamping = pageRank(graph, { dampingFactor: 0.01 });
@@ -99,7 +99,7 @@ describe('PageRank Algorithm', () => {
 
     it('should handle disconnected graph', () => {
       // Two disconnected components
-      const graph: Graph = [
+      const graph: AdjacencyList = [
         [1], // A -> B
         [0], // B -> A
         [3], // C -> D
@@ -115,7 +115,7 @@ describe('PageRank Algorithm', () => {
     it('should handle nodes with no outgoing links', () => {
       // A -> B
       // B -> (nowhere)
-      const graph: Graph = [[1], []];
+      const graph: AdjacencyList = [[1], []];
 
       const result = pageRank(graph);
 
@@ -126,7 +126,7 @@ describe('PageRank Algorithm', () => {
 
     it('should handle self-loops', () => {
       // A -> A (self-loop)
-      const graph: Graph = [[0]];
+      const graph: AdjacencyList = [[0]];
 
       const result = pageRank(graph);
 
@@ -138,7 +138,7 @@ describe('PageRank Algorithm', () => {
       fc.assert(
         fc.property(fc.integer({ min: 2, max: 6 }), (numNodes) => {
           // Generate random graph
-          const graph: Graph = Array.from({ length: numNodes }, (_, i) => {
+          const graph: AdjacencyList = Array.from({ length: numNodes }, (_, i) => {
             const neighbors: number[] = [];
             for (let j = 0; j < numNodes; j++) {
               if (Math.random() > 0.5) neighbors.push(j);
@@ -162,7 +162,7 @@ describe('PageRank Algorithm', () => {
     it('property: all ranks are non-negative', () => {
       fc.assert(
         fc.property(fc.integer({ min: 2, max: 6 }), (numNodes) => {
-          const graph: Graph = Array.from({ length: numNodes }, (_, i) =>
+          const graph: AdjacencyList = Array.from({ length: numNodes }, (_, i) =>
             i < numNodes - 1 ? [i + 1] : [0],
           );
 
@@ -180,7 +180,7 @@ describe('PageRank Algorithm', () => {
 
   describe('personalizedPageRank', () => {
     it('should compute personalized PageRank', () => {
-      const graph: Graph = [[1, 2], [2], [0]];
+      const graph: AdjacencyList = [[1, 2], [2], [0]];
 
       // Personal vector favors node 0
       const personalVector = [1, 0, 0];
@@ -194,7 +194,7 @@ describe('PageRank Algorithm', () => {
     });
 
     it('should normalize personal vector', () => {
-      const graph: Graph = [[1], [2], [0]];
+      const graph: AdjacencyList = [[1], [2], [0]];
 
       // Non-normalized vector
       const personalVector = [10, 20, 30];
@@ -206,7 +206,7 @@ describe('PageRank Algorithm', () => {
     });
 
     it('should respect personal vector biases', () => {
-      const graph: Graph = [[1, 2], [2], [0]];
+      const graph: AdjacencyList = [[1, 2], [2], [0]];
 
       // Favor node 2
       const personalVector = [0, 0, 1];
@@ -219,7 +219,7 @@ describe('PageRank Algorithm', () => {
     });
 
     it('should reduce to standard PageRank with uniform vector', () => {
-      const graph: Graph = [[1, 2], [2], [0]];
+      const graph: AdjacencyList = [[1, 2], [2], [0]];
 
       const uniformVector = [1, 1, 1];
 
@@ -235,7 +235,7 @@ describe('PageRank Algorithm', () => {
 
   describe('topicSensitivePageRank', () => {
     it('should compute multiple topic-specific PageRanks', () => {
-      const graph: Graph = [[1, 2], [2], [0]];
+      const graph: AdjacencyList = [[1, 2], [2], [0]];
 
       const topics = [
         [1, 0, 0], // Topic 1: favors node 0
@@ -250,7 +250,7 @@ describe('PageRank Algorithm', () => {
     });
 
     it('should produce different rankings for different topics', () => {
-      const graph: Graph = [[1, 2], [2], [0]];
+      const graph: AdjacencyList = [[1, 2], [2], [0]];
 
       const topics = [
         [1, 0, 0],
@@ -311,7 +311,7 @@ describe('PageRank Algorithm', () => {
 
   describe('Convergence Properties', () => {
     it('should converge faster with higher tolerance', () => {
-      const graph: Graph = [[1, 2], [2], [0]];
+      const graph: AdjacencyList = [[1, 2], [2], [0]];
 
       const strictResult = pageRank(graph, {
         dampingFactor: 0.85,
@@ -329,7 +329,7 @@ describe('PageRank Algorithm', () => {
 
     it('should converge for strongly connected graphs', () => {
       // Complete cycle
-      const graph: Graph = [[1], [2], [3], [0]];
+      const graph: AdjacencyList = [[1], [2], [3], [0]];
 
       const result = pageRank(graph, { dampingFactor: 0.85, maxIterations: 100, tolerance: 1e-6 });
 
@@ -338,7 +338,7 @@ describe('PageRank Algorithm', () => {
 
     it('should eventually converge for any graph', () => {
       // Random graph
-      const graph: Graph = [[2, 3], [0, 3], [1], [0, 1, 2]];
+      const graph: AdjacencyList = [[2, 3], [0, 3], [1], [0, 1, 2]];
 
       const result = pageRank(graph, { dampingFactor: 0.85, maxIterations: 200, tolerance: 1e-6 });
 
@@ -347,7 +347,7 @@ describe('PageRank Algorithm', () => {
 
     it('should require fewer iterations for simple graphs', () => {
       // Very simple graph
-      const simpleGraph: Graph = [[1], [0]];
+      const simpleGraph: AdjacencyList = [[1], [0]];
 
       const simpleResult = pageRank(simpleGraph);
 
@@ -357,7 +357,7 @@ describe('PageRank Algorithm', () => {
 
   describe('Damping Factor Effects', () => {
     it('should produce more uniform ranks with low damping', () => {
-      const graph: Graph = [[1, 2, 3], [2], [3], []];
+      const graph: AdjacencyList = [[1, 2, 3], [2], [3], []];
 
       const lowDamping = pageRank(graph, { dampingFactor: 0.1 });
       const highDamping = pageRank(graph, { dampingFactor: 0.99 });
@@ -369,7 +369,7 @@ describe('PageRank Algorithm', () => {
     });
 
     it('should amplify link structure with high damping', () => {
-      const graph: Graph = [
+      const graph: AdjacencyList = [
         [2], // A -> C
         [2], // B -> C
         [], // C -> nowhere
@@ -386,7 +386,7 @@ describe('PageRank Algorithm', () => {
     });
 
     it('should use standard damping of 0.85 by default', () => {
-      const graph: Graph = [[1], [0]];
+      const graph: AdjacencyList = [[1], [0]];
 
       const defaultResult = pageRank(graph);
       const explicitResult = pageRank(graph, { dampingFactor: 0.85 });
@@ -402,7 +402,7 @@ describe('PageRank Algorithm', () => {
       const numNodes = 100;
 
       // Create chain graph
-      const graph: Graph = Array.from({ length: numNodes }, (_, i) =>
+      const graph: AdjacencyList = Array.from({ length: numNodes }, (_, i) =>
         i < numNodes - 1 ? [i + 1] : [0],
       );
 
@@ -415,7 +415,7 @@ describe('PageRank Algorithm', () => {
     });
 
     it('should handle single node graph', () => {
-      const graph: Graph = [[0]]; // Self-loop
+      const graph: AdjacencyList = [[0]]; // Self-loop
 
       const result = pageRank(graph);
 
@@ -425,7 +425,7 @@ describe('PageRank Algorithm', () => {
 
     it('should handle star graph (hub and spokes)', () => {
       // Center node connects to all, all connect back to center
-      const graph: Graph = [
+      const graph: AdjacencyList = [
         [1, 2, 3, 4], // Center -> all
         [0], // 1 -> center
         [0], // 2 -> center
@@ -442,7 +442,7 @@ describe('PageRank Algorithm', () => {
 
     it('should handle complete graph (all nodes link to all)', () => {
       const numNodes = 5;
-      const graph: Graph = Array.from({ length: numNodes }, (_, _i) =>
+      const graph: AdjacencyList = Array.from({ length: numNodes }, (_, _i) =>
         Array.from({ length: numNodes }, (_, j) => j),
       );
 
@@ -454,7 +454,7 @@ describe('PageRank Algorithm', () => {
     });
 
     it('should not produce NaN or Infinity', () => {
-      const graph: Graph = [[1, 2], [], [0]];
+      const graph: AdjacencyList = [[1, 2], [], [0]];
 
       const result = pageRank(graph);
 
@@ -469,7 +469,9 @@ describe('PageRank Algorithm', () => {
     it('property: ranks are probability distribution', () => {
       fc.assert(
         fc.property(fc.integer({ min: 2, max: 5 }), (numNodes) => {
-          const graph: Graph = Array.from({ length: numNodes }, (_, i) => [(i + 1) % numNodes]);
+          const graph: AdjacencyList = Array.from({ length: numNodes }, (_, i) => [
+            (i + 1) % numNodes,
+          ]);
 
           const result = pageRank(graph);
 
@@ -488,9 +490,9 @@ describe('PageRank Algorithm', () => {
 
     it('should preserve rank under graph isomorphism', () => {
       // Two isomorphic graphs (just relabeled nodes)
-      const graph1: Graph = [[1], [2], [0]];
+      const graph1: AdjacencyList = [[1], [2], [0]];
 
-      const graph2: Graph = [[1], [2], [0]]; // Same structure
+      const graph2: AdjacencyList = [[1], [2], [0]]; // Same structure
 
       const ranks1 = pageRank(graph1).ranks;
       const ranks2 = pageRank(graph2).ranks;
@@ -517,7 +519,7 @@ describe('PageRank input validation and shared result', () => {
   });
 
   it('rejects an all-zero, negative or wrong-length personal vector instead of returning NaN', () => {
-    const graph: Graph = [[1], [0]];
+    const graph: AdjacencyList = [[1], [0]];
     expect(() => personalizedPageRank(graph, [0, 0])).toThrow(RangeError);
     expect(() => personalizedPageRank(graph, [1, -1])).toThrow(RangeError);
     expect(() => personalizedPageRank(graph, [1])).toThrow(RangeError);
@@ -528,7 +530,7 @@ describe('PageRank input validation and shared result', () => {
   });
 
   it('gives personalized PageRank a convergence check and a PageRankResult', () => {
-    const graph: Graph = [[1, 2], [2], [0]];
+    const graph: AdjacencyList = [[1, 2], [2], [0]];
     const result = personalizedPageRank(graph, [1, 0, 0], {
       tolerance: 1e-12,
       maxIterations: 1000,

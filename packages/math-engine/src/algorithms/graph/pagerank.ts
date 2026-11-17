@@ -11,9 +11,9 @@
  */
 
 /**
- * Graph represented as adjacency list
+ * Unweighted graph as an adjacency list: entry `i` holds the vertices `i` links to
  */
-export type Graph = ReadonlyArray<ReadonlyArray<number>>;
+export type AdjacencyList = ReadonlyArray<ReadonlyArray<number>>;
 
 /**
  * Options shared by every PageRank variant
@@ -42,7 +42,7 @@ export interface PageRankResult {
 /**
  * Validates the adjacency list and options; throws RangeError on bad input.
  */
-function validate(graph: Graph, options: PageRankOptions): Required<PageRankOptions> {
+function validate(graph: AdjacencyList, options: PageRankOptions): Required<PageRankOptions> {
   const { dampingFactor = 0.85, maxIterations = 100, tolerance = 1e-6 } = options;
   const n = graph.length;
   for (const [node, neighbors] of graph.entries()) {
@@ -73,7 +73,7 @@ function validate(graph: Graph, options: PageRankOptions): Required<PageRankOpti
  * distribution (sums to 1) and dangling nodes (no out-links) redistribute their rank along v.
  */
 function powerIteration(
-  graph: Graph,
+  graph: AdjacencyList,
   teleport: Float64Array,
   { dampingFactor, maxIterations, tolerance }: Required<PageRankOptions>,
 ): PageRankResult {
@@ -148,7 +148,7 @@ function powerIteration(
  * @returns PageRank scores
  * @throws RangeError if a neighbor is not a node index or an option is out of range
  */
-export function pageRank(graph: Graph, options: PageRankOptions = {}): PageRankResult {
+export function pageRank(graph: AdjacencyList, options: PageRankOptions = {}): PageRankResult {
   const resolved = validate(graph, options);
   const n = graph.length;
   return powerIteration(graph, new Float64Array(n).fill(1 / n), resolved);
@@ -169,7 +169,7 @@ export function pageRank(graph: Graph, options: PageRankOptions = {}): PageRankR
  * @throws RangeError on a bad graph, option or personal vector
  */
 export function personalizedPageRank(
-  graph: Graph,
+  graph: AdjacencyList,
   personalVector: ReadonlyArray<number>,
   options: PageRankOptions = {},
 ): PageRankResult {
@@ -204,7 +204,7 @@ export function personalizedPageRank(
  * Compute one personalized PageRank result per topic vector.
  */
 export function topicSensitivePageRank(
-  graph: Graph,
+  graph: AdjacencyList,
   topics: ReadonlyArray<ReadonlyArray<number>>,
   options: PageRankOptions = {},
 ): ReadonlyArray<PageRankResult> {

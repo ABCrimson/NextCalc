@@ -6,7 +6,7 @@
 import { HighPrecisionNumber, type NumberOptions } from './wrapper';
 
 /**
- * The compiled module's interface (src/wasm/native/mpfr_wrapper.cpp).
+ * The compiled module's interface (native/mpfr_wrapper.cpp).
  *
  * Contexts and strings are pointers into the WASM heap; 0 is null. Every
  * operation that yields a number takes the result precision in bits (`prec`)

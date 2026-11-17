@@ -6,7 +6,7 @@ Core mathematical computation library for NextCalc Pro: expression parsing, symb
 
 - **Language:** TypeScript 7 native (the Go-based compiler is the real `typecheck` gate for this package)
 - **Numeric backend:** Math.js 15.x for expression parsing/evaluation, with a custom type-safe AST layer on top
-- **Arbitrary precision:** WASM scaffolding in `src/wasm/` (Emscripten/MPFR build still pending -- see [docs/ROADMAP.md](../../docs/ROADMAP.md); production **throws** if the module isn't built, no silent float fallback; the mock is test/dev-only)
+- **Arbitrary precision:** WASM scaffolding in `src/wasm/` (Emscripten/MPFR build still pending -- see [docs/ROADMAP.md](../../docs/ROADMAP.md); production **throws** if the module isn't built, no silent float fallback; the mock is test-only)
 - **Testing:** Vitest + property-based testing via `fast-check`
 
 > Exact pinned versions: dependencies shared with other workspaces are `catalog:` pins in the [`pnpm-workspace.yaml`](../../pnpm-workspace.yaml) catalog; the rest are pinned in [`package.json`](package.json).
@@ -26,8 +26,8 @@ Each row is an importable subpath, e.g. `import { differentiate } from '@nextcal
 | `./stats`              | Statistics, distributions, regression                                                                                                                                                                           |
 | `./complex`            | Complex number arithmetic (`Complex` class)                                                                                                                                                                     |
 | `./units`              | Unit conversion engine (SI + imperial)                                                                                                                                                                          |
-| `./fourier`            | FFT, IFFT, spectral analysis, Fourier series -- see [FOURIER_EXAMPLES.md](FOURIER_EXAMPLES.md)                                                                                                                  |
-| `./graph-theory`       | Graph algorithms: MST (Kruskal/Prim), topological sort, SCC (Tarjan/Kosaraju), max flow + min cut, TSP heuristics, coloring, bipartite/cycle checks -- see [GRAPH_THEORY_EXAMPLES.md](GRAPH_THEORY_EXAMPLES.md) |
+| `./fourier`            | FFT, IFFT, spectral analysis, Fourier series -- see [examples/fourier.md](examples/fourier.md)                                                                                                                  |
+| `./graph-theory`       | Graph algorithms: MST (Kruskal/Prim), topological sort, SCC (Tarjan/Kosaraju), max flow + min cut, TSP heuristics, coloring, bipartite/cycle checks -- see [examples/graph-theory.md](examples/graph-theory.md) |
 | `./game-theory`        | Nash equilibrium, dominant strategies                                                                                                                                                                           |
 | `./chaos`              | Lorenz attractor, bifurcation maps                                                                                                                                                                              |
 | `./calculus`           | Vector calculus, line/surface integrals                                                                                                                                                                         |
@@ -66,7 +66,7 @@ import { dijkstra, pageRank } from '@nextcalc/math-engine/algorithms';
 import { fft, fourierSeries } from '@nextcalc/math-engine/fourier';
 ```
 
-See [FOURIER_EXAMPLES.md](FOURIER_EXAMPLES.md) and [GRAPH_THEORY_EXAMPLES.md](GRAPH_THEORY_EXAMPLES.md) for worked, module-specific examples, and [docs/wiki/Math-Engine.md](../../docs/wiki/Math-Engine.md) for the full API reference including AST types, BigInt-safety notes, and performance characteristics.
+See [examples/fourier.md](examples/fourier.md) and [examples/graph-theory.md](examples/graph-theory.md) for worked, module-specific examples, and [docs/wiki/Math-Engine.md](../../docs/wiki/Math-Engine.md) for the full API reference including AST types, BigInt-safety notes, and performance characteristics.
 
 ## Commands
 

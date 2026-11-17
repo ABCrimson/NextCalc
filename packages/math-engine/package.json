@@ -103,8 +103,8 @@
     }
   },
   "scripts": {
-    "build:wasm": "./wasm-build.sh release",
-    "wasm:docker": "docker build -f wasm.Dockerfile -o ./src/wasm/compiled .",
+    "build:wasm": "./native/build.sh release",
+    "wasm:docker": "docker build -f native/wasm.Dockerfile -o ./src/wasm/compiled .",
     "test": "vitest run --root ../.. --project @nextcalc/math-engine",
     "typecheck": "tsc -b"
   },

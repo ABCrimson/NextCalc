@@ -12,9 +12,9 @@ import {
   createGraph,
   dijkstra,
   floydWarshall,
-  type Graph,
   type GraphEdge,
   reconstructFloydWarshallPath,
+  type WeightedGraph,
 } from './dijkstra';
 
 /** Random directed graph on vertices 0..V-1 (V in 1..12) with non-negative integer weights */
@@ -33,7 +33,7 @@ const nonNegativeGraph = fc.integer({ min: 1, max: 12 }).chain((numVertices) =>
 );
 
 /** Adjacency list in which every vertex is a key, so Bellman-Ford sees isolated vertices too */
-function buildGraph(numVertices: number, edges: ReadonlyArray<GraphEdge>): Graph {
+function buildGraph(numVertices: number, edges: ReadonlyArray<GraphEdge>): WeightedGraph {
   const graph = new Map<number, GraphEdge[]>();
   for (let v = 0; v < numVertices; v++) graph.set(v, []);
   for (const edge of edges) graph.get(edge.from)?.push(edge);

@@ -9,7 +9,8 @@
  * direction. It is never substituted for the real module at runtime
  * (`getHighPrecision` throws instead).
  *
- * @module @nextcalc/math-engine/wasm/mock
+ * Test-only module: it is not exported from the `@nextcalc/math-engine/wasm`
+ * entry point; its only consumer is `mock.test.ts`.
  */
 
 import type { MPFRModule } from './loader';
@@ -144,12 +145,9 @@ export class MockHighPrecisionNumber {
   }
 
   /**
-   * Convert to string
+   * Convert to string. The mock prints decimal for every base, so `_base` is unused.
    */
-  toString(base = 10, digits = 0): string {
-    if (base !== 10) {
-      console.debug('[Mock WASM] Non-decimal bases not fully supported, using decimal');
-    }
+  toString(_base = 10, digits = 0): string {
     return fromScaledBigInt(this.value, digits);
   }
 
@@ -582,6 +580,5 @@ export class MockWASMManager {
  * Create a mock WASM module for tests
  */
 export function createMockWASM(): MockMPFRModule {
-  console.debug('[Mock WASM] Using JavaScript fallback (limited precision)');
   return new MockWASMManager().createModule();
 }

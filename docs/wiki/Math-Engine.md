@@ -28,7 +28,7 @@
 | Prover | `@nextcalc/math-engine/prover` | Logic core + proof search |
 | Knowledge | `@nextcalc/math-engine/knowledge` | Mathematical knowledge base |
 | Content | `@nextcalc/math-engine/content` | Educational content, LaTeX/Markdown |
-| WASM | `@nextcalc/math-engine/wasm` | Arbitrary precision (scaffolded, mock fallback) |
+| WASM | `@nextcalc/math-engine/wasm` | Arbitrary precision (scaffolded: the loader throws until the WASM build exists; the JS mock is test-only) |
 
 ## Usage Examples
 
