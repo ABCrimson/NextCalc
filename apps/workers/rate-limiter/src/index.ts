@@ -27,11 +27,13 @@
  */
 
 import { zValidator } from '@hono/zod-validator';
+import { validateJson } from '@nextcalc/worker-kit/validate';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { defineMiddleware } from 'hono/factory';
 import { logger } from 'hono/logger';
 import { z } from 'zod';
+import { checkSchema, identifierSchema, tierSchema } from './schemas.js';
 import { getRecommendedTier, RATE_LIMIT_CONFIGS } from './utils/sliding-window.js';
 
 // Re-export the DO class so Wrangler can locate it as a named export of the
@@ -268,69 +270,42 @@ app.get('/', (c) => {
 // POST /check
 // ---------------------------------------------------------------------------
 
-const identifierSchema = z.string().min(1).max(200);
-const tierSchema = z.enum(['free', 'pro', 'enterprise']);
+app.post('/check', validateJson(checkSchema), async (c) => {
+  try {
+    const validated = c.req.valid('json');
 
-const checkSchema = z.object({
-  identifier: identifierSchema,
-  tier: tierSchema.optional().default('free'),
+    const stub = getDoStub(c.env, validated.identifier);
+    const { indexDue, ...status } = await stub.check(validated.tier);
+
+    // Record the identifier in the KV index so /admin/keys can enumerate it.
+    // The DO asks for this on an identifier's first check and then at most
+    // daily, keeping KV writes far below its one-write-per-second-per-key
+    // limit. The write runs after the response and never delays it.
+    if (indexDue) {
+      c.executionCtx.waitUntil(recordIdentifierInIndex(c.env.RATE_LIMITS, validated.identifier));
+    }
+
+    c.header('X-RateLimit-Limit', status.limit.toString());
+    c.header('X-RateLimit-Remaining', status.remaining.toString());
+    c.header('X-RateLimit-Reset', new Date(status.resetAt).toISOString());
+    c.header('X-RateLimit-Tier', status.tier);
+
+    if (!status.allowed && status.retryAfter !== undefined) {
+      c.header('Retry-After', status.retryAfter.toString());
+    }
+
+    return c.json({ success: true, data: status });
+  } catch (error) {
+    console.error('Error in /check:', error);
+    return c.json(
+      {
+        success: false,
+        error: { message: 'Failed to check rate limit', code: 'CHECK_ERROR' },
+      },
+      500,
+    );
+  }
 });
-
-app.post(
-  '/check',
-  zValidator('json', checkSchema, (result, c) => {
-    if (!result.success) {
-      return c.json(
-        {
-          success: false,
-          error: {
-            message: 'Validation error',
-            code: 'VALIDATION_ERROR',
-            details: result.error.issues,
-          },
-        },
-        400,
-      );
-    }
-    return undefined;
-  }),
-  async (c) => {
-    try {
-      const validated = c.req.valid('json');
-
-      const stub = getDoStub(c.env, validated.identifier);
-      const { indexDue, ...status } = await stub.check(validated.tier);
-
-      // Record the identifier in the KV index so /admin/keys can enumerate it.
-      // The DO asks for this on an identifier's first check and then at most
-      // daily, keeping KV writes far below its one-write-per-second-per-key
-      // limit. The write runs after the response and never delays it.
-      if (indexDue) {
-        c.executionCtx.waitUntil(recordIdentifierInIndex(c.env.RATE_LIMITS, validated.identifier));
-      }
-
-      c.header('X-RateLimit-Limit', status.limit.toString());
-      c.header('X-RateLimit-Remaining', status.remaining.toString());
-      c.header('X-RateLimit-Reset', new Date(status.resetAt).toISOString());
-      c.header('X-RateLimit-Tier', status.tier);
-
-      if (!status.allowed && status.retryAfter !== undefined) {
-        c.header('Retry-After', status.retryAfter.toString());
-      }
-
-      return c.json({ success: true, data: status });
-    } catch (error) {
-      console.error('Error in /check:', error);
-      return c.json(
-        {
-          success: false,
-          error: { message: 'Failed to check rate limit', code: 'CHECK_ERROR' },
-        },
-        500,
-      );
-    }
-  },
-);
 
 // ---------------------------------------------------------------------------
 // GET /status/:identifier

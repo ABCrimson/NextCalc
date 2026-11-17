@@ -46,9 +46,12 @@ graph TB
   │     └── @nextcalc/contracts
   └── @nextcalc/contracts
 
-@nextcalc/cas-service     (standalone, uses mathjs directly)
-@nextcalc/export-service  (standalone, uses KaTeX + resvg + modern-pdf-lib)
-@nextcalc/rate-limiter    (standalone, uses a SQLite-backed Durable Object)
+@nextcalc/cas-service     (uses mathjs directly)
+  └── @nextcalc/worker-kit
+@nextcalc/export-service  (uses KaTeX + resvg + modern-pdf-lib)
+  └── @nextcalc/worker-kit
+@nextcalc/rate-limiter    (uses a SQLite-backed Durable Object)
+  └── @nextcalc/worker-kit
 ```
 
 Internal packages ship source (just-in-time packages) and have no build step: every tool resolves
@@ -62,7 +65,8 @@ dependencies while those tasks run in parallel:
 - `@nextcalc/database` (depends on Prisma + Neon adapter; its seed scripts use contracts as a devDependency)
 - `@nextcalc/plot-engine` (depends on Three.js)
 - `@nextcalc/graphql` (depends on database and contracts)
-- `@nextcalc/web` (depends on all above; the only package with a build)
+- `@nextcalc/worker-kit` (depends on hono, @hono/zod-validator and zod; consumed by the three workers, never by web)
+- `@nextcalc/web` (depends on the web-facing packages above; the only package with a build)
 
 ## Package Descriptions
 
@@ -147,6 +151,12 @@ GraphQL library mounted in-process by the Next.js app (`apps/web`) through route
 Zod schemas and the types inferred from them for the worksheet cell contract shared by web, graphql and the database seed.
 
 **Exports:** `worksheetCellSchema`, `worksheetCellsSchema`, the per-kind cell schemas, `SIMULATION_KINDS`, `MAX_WORKSHEET_CELLS`, `worksheetJsonReplacer` / `worksheetJsonReviver`, `parseStoredWorksheetCells` and the inferred `WorksheetCell` types (all from `src/worksheet.ts`, re-exported via `src/index.ts`). The calculator-only types live in `apps/web/types/calculator.ts`.
+
+### @nextcalc/worker-kit
+
+The request-validation code the three Cloudflare Workers share, so they answer a rejected JSON body identically.
+
+**Exports:** `validateJson(schema, toBody?)` (`@nextcalc/worker-kit/validate`), a `zValidator('json', ...)` middleware that answers 400 with `toBody(issues)` and leaves `c.req.valid('json')` typed as the schema's output; and `validationErrorBody(issues)` (`@nextcalc/worker-kit/envelope`), the default `{ success: false, error: { message: 'Validation error', code: 'VALIDATION_ERROR', details } }` body. cas-service passes its own `toBody` to keep its `metadata.timestamp` and `details.errors` shape.
 
 ### Cloudflare Workers
 

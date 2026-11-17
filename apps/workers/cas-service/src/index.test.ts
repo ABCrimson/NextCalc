@@ -15,8 +15,14 @@
  */
 
 import { derivative, evaluate } from 'mathjs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import app from './index.js';
+import {
+  arcLengthSchema,
+  differentiateSchema,
+  integrateSchema,
+  solveSchema,
+} from './utils/validators.js';
 
 // ---------------------------------------------------------------------------
 // Shared test environment binding
@@ -903,4 +909,50 @@ describe('POST /arc-length', () => {
     const json = (await res.json()) as { error: { code: string } };
     expect(json.error.code).toBe('VALIDATION_ERROR');
   });
+});
+
+// ---------------------------------------------------------------------------
+// Validation error body, byte for byte
+// ---------------------------------------------------------------------------
+
+describe('JSON validation error body', () => {
+  const FROZEN_NOW = '2026-11-17T05:00:00.000Z';
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const cases = [
+    { route: '/solve', schema: solveSchema, body: { variable: 'x' } },
+    { route: '/differentiate', schema: differentiateSchema, body: { variable: 'x' } },
+    { route: '/integrate', schema: integrateSchema, body: { variable: 'x' } },
+    { route: '/arc-length', schema: arcLengthSchema, body: { expression: 'x', variable: 'x' } },
+  ] as const;
+
+  it.each(cases)(
+    'POST $route answers 400 with the exact envelope text (issues wrapped in errors, timestamp last)',
+    async ({ route, schema, body }) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(FROZEN_NOW));
+
+      const parsed = schema.safeParse(body);
+      expect(parsed.success).toBe(false);
+      const issues = parsed.error?.issues;
+      expect(issues?.length).toBeGreaterThan(0);
+
+      const res = await postJson(route, body);
+      expect(res.status).toBe(400);
+      expect(await res.text()).toBe(
+        JSON.stringify({
+          success: false,
+          error: {
+            message: 'Validation error',
+            code: 'VALIDATION_ERROR',
+            details: { errors: issues },
+          },
+          metadata: { timestamp: FROZEN_NOW },
+        }),
+      );
+    },
+  );
 });

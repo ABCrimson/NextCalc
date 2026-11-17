@@ -166,3 +166,12 @@ export function createErrorResponse(
     },
   };
 }
+
+/**
+ * The body of a rejected request body (status 400): the standard error response with the zod
+ * issues wrapped in `details.errors`. Passed to `validateJson` from `@nextcalc/worker-kit/validate`,
+ * which supplies the 400 and the hook.
+ */
+export function createValidationErrorResponse(issues: z.ZodError['issues']): ApiResponse<never> {
+  return createErrorResponse('Validation error', 'VALIDATION_ERROR', { errors: issues });
+}

@@ -8,6 +8,9 @@ on:
       # The workers extend packages/tsconfig/worker.json and base.json; esbuild reads target and
       # verbatimModuleSyntax from them.
       - "packages/tsconfig/**"
+      # Every worker imports its request-validation hook from packages/worker-kit (source, bundled
+      # by wrangler), so a kit change redeploys the workers that depend on it.
+      - "packages/worker-kit/**"
       # Every worker's tests run from the root Vitest config (its `test` task input).
       - "vitest.config.ts"
       - "pnpm-lock.yaml"

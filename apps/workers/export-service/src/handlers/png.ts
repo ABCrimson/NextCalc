@@ -19,6 +19,7 @@
  */
 
 import { Resvg } from '@cf-wasm/resvg';
+import type { PngExportRequest } from '../schemas.js';
 import {
   generateExportKey,
   getMimeType,
@@ -37,21 +38,6 @@ const encoder = new TextEncoder();
 // ---------------------------------------------------------------------------
 // Public interfaces
 // ---------------------------------------------------------------------------
-
-/**
- * Export configuration for PNG generation
- */
-export interface PngExportRequest {
-  latex: string;
-  userId?: string;
-  options?: {
-    width?: number;
-    height?: number;
-    dpi?: number;
-    backgroundColor?: string;
-    transparent?: boolean;
-  };
-}
 
 /**
  * PNG export result

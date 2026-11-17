@@ -30,9 +30,12 @@ Browser Client (Next.js 16 + React 19.3)
   |     +-- @nextcalc/contracts
   +-- @nextcalc/contracts
 
-@nextcalc/cas-service     (standalone, uses mathjs)
-@nextcalc/export-service  (standalone, uses KaTeX + @cf-wasm/resvg + modern-pdf-lib)
-@nextcalc/rate-limiter    (standalone, uses a Cloudflare Durable Object)
+@nextcalc/cas-service     (uses mathjs)
+  +-- @nextcalc/worker-kit
+@nextcalc/export-service  (uses KaTeX + @cf-wasm/resvg + modern-pdf-lib)
+  +-- @nextcalc/worker-kit
+@nextcalc/rate-limiter    (uses a Cloudflare Durable Object)
+  +-- @nextcalc/worker-kit
 ```
 
 Internal packages ship source (just-in-time packages) and have no build step: every tool resolves
@@ -46,7 +49,8 @@ dependencies while those tasks run in parallel:
 - `@nextcalc/database` (depends on Prisma + Neon adapter; its seed scripts use contracts as a devDependency)
 - `@nextcalc/plot-engine` (depends on Three.js)
 - `@nextcalc/graphql` (depends on database and contracts)
-- `@nextcalc/web` (depends on all above; the only package with a build)
+- `@nextcalc/worker-kit` (depends on hono, @hono/zod-validator and zod; consumed by the three workers, never by web)
+- `@nextcalc/web` (depends on the web-facing packages above; the only package with a build)
 
 ## Data Flow
 

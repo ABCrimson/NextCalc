@@ -179,6 +179,7 @@ NextCalc/
 │   ├── database/              # Prisma 8 shared package
 │   ├── graphql/               # GraphQL library (Apollo Server 5.5), mounted by web at /api/graphql
 │   ├── contracts/             # Zod schemas shared by web, graphql and the database seed
+│   ├── worker-kit/            # Hono JSON-validation hook and error envelope shared by the workers
 │   └── tsconfig/              # Shared tsconfig presets
 └── docs/                      # Documentation
 ```

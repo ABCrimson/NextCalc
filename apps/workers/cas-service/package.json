@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@hono/zod-validator": "catalog:",
+    "@nextcalc/worker-kit": "workspace:*",
     "hono": "catalog:",
     "mathjs": "catalog:",
     "zod": "catalog:"

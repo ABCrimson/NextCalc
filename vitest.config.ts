@@ -121,6 +121,17 @@ export default defineConfig({
       {
         extends: false,
         test: {
+          name: '@nextcalc/worker-kit',
+          root: 'packages/worker-kit',
+          environment: 'node',
+          restoreMocks: true,
+          clearMocks: true,
+          include: ['src/**/*.test.ts'],
+        },
+      },
+      {
+        extends: false,
+        test: {
           name: '@nextcalc/cas-service',
           root: 'apps/workers/cas-service',
           environment: 'node',
@@ -210,18 +221,21 @@ export default defineConfig({
         'packages/math-engine/**': { lines: 91, functions: 93, branches: 81, statements: 90 },
         // 82.28 / 83.80 / 73.92 / 81.24 (re-measured; ±0.08 run-to-run variance)
         'packages/plot-engine/**': { lines: 82, functions: 83, branches: 73, statements: 81 },
-        // 93.92 / 97.50 / 88.35 / 91.89
+        // 93.80 / 97.40 / 88.09 / 91.75 (re-measured after the JSON validation hook moved to worker-kit)
         'apps/workers/cas-service/**': { lines: 93, functions: 97, branches: 88, statements: 91 },
-        // 95.26 / 98.04 / 83.64 / 93.28
+        // 95.19 / 97.98 / 83.44 / 93.19 (re-measured after the JSON validation hook moved to worker-kit
+        // and the route schemas to src/schemas.ts)
         'apps/workers/export-service/**': {
           lines: 95,
-          functions: 98,
+          functions: 97,
           branches: 83,
           statements: 93,
         },
-        // 92.04 / 98.21 / 87.50 / 91.94 (re-measured after the cloudflare-workers stub moved from
-        // src/__mocks__ to test/stubs, outside the coverage include)
-        'apps/workers/rate-limiter/**': { lines: 92, functions: 98, branches: 87, statements: 91 },
+        // 91.93 / 98.18 / 88.18 / 91.85 (re-measured after the JSON validation hook moved to
+        // worker-kit; the covered lines it took with it lower the line ratio)
+        'apps/workers/rate-limiter/**': { lines: 91, functions: 98, branches: 88, statements: 91 },
+        // 100 / 100 / 100 / 100
+        'packages/worker-kit/**': { lines: 100, functions: 100, branches: 100, statements: 100 },
       },
     },
   },

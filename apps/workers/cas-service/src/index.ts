@@ -12,7 +12,7 @@
  * @version 1.0.0
  */
 
-import { zValidator } from '@hono/zod-validator';
+import { validateJson } from '@nextcalc/worker-kit/validate';
 import { type Context, Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
@@ -22,6 +22,7 @@ import { solveMathExpression } from './handlers/solve.js';
 import {
   arcLengthSchema,
   createErrorResponse,
+  createValidationErrorResponse,
   differentiateSchema,
   integrateSchema,
   solveSchema,
@@ -166,33 +167,19 @@ app.get('/', (c) => {
  *   }
  * }
  */
-app.post(
-  '/solve',
-  zValidator('json', solveSchema, (result, c) => {
-    if (!result.success) {
-      return c.json(
-        createErrorResponse('Validation error', 'VALIDATION_ERROR', {
-          errors: result.error.issues,
-        }),
-        400,
-      );
-    }
-    return undefined;
-  }),
-  async (c) => {
-    try {
-      const validatedRequest = c.req.valid('json');
+app.post('/solve', validateJson(solveSchema, createValidationErrorResponse), async (c) => {
+  try {
+    const validatedRequest = c.req.valid('json');
 
-      // Solve equation
-      const result = await solveMathExpression(validatedRequest);
+    // Solve equation
+    const result = await solveMathExpression(validatedRequest);
 
-      return c.json(result, result.success ? 200 : 400);
-    } catch (error) {
-      console.error('Error in /solve:', error);
-      return c.json(createErrorResponse('Failed to process solve request', 'SOLVE_ERROR'), 500);
-    }
-  },
-);
+    return c.json(result, result.success ? 200 : 400);
+  } catch (error) {
+    console.error('Error in /solve:', error);
+    return c.json(createErrorResponse('Failed to process solve request', 'SOLVE_ERROR'), 500);
+  }
+});
 
 /**
  * Compute symbolic derivatives
@@ -225,17 +212,7 @@ app.post(
  */
 app.post(
   '/differentiate',
-  zValidator('json', differentiateSchema, (result, c) => {
-    if (!result.success) {
-      return c.json(
-        createErrorResponse('Validation error', 'VALIDATION_ERROR', {
-          errors: result.error.issues,
-        }),
-        400,
-      );
-    }
-    return undefined;
-  }),
+  validateJson(differentiateSchema, createValidationErrorResponse),
   async (c) => {
     try {
       const validatedRequest = c.req.valid('json');
@@ -292,36 +269,22 @@ app.post(
  *   }
  * }
  */
-app.post(
-  '/integrate',
-  zValidator('json', integrateSchema, (result, c) => {
-    if (!result.success) {
-      return c.json(
-        createErrorResponse('Validation error', 'VALIDATION_ERROR', {
-          errors: result.error.issues,
-        }),
-        400,
-      );
-    }
-    return undefined;
-  }),
-  async (c) => {
-    try {
-      const validatedRequest = c.req.valid('json');
+app.post('/integrate', validateJson(integrateSchema, createValidationErrorResponse), async (c) => {
+  try {
+    const validatedRequest = c.req.valid('json');
 
-      // Compute integral
-      const result = await integrateMathExpression(validatedRequest);
+    // Compute integral
+    const result = await integrateMathExpression(validatedRequest);
 
-      return c.json(result, result.success ? 200 : 400);
-    } catch (error) {
-      console.error('Error in /integrate:', error);
-      return c.json(
-        createErrorResponse('Failed to process integrate request', 'INTEGRATE_ERROR'),
-        500,
-      );
-    }
-  },
-);
+    return c.json(result, result.success ? 200 : 400);
+  } catch (error) {
+    console.error('Error in /integrate:', error);
+    return c.json(
+      createErrorResponse('Failed to process integrate request', 'INTEGRATE_ERROR'),
+      500,
+    );
+  }
+});
 
 /**
  * Compute arc length of a curve
@@ -339,41 +302,27 @@ app.post(
  *   "upperBound": 1
  * }
  */
-app.post(
-  '/arc-length',
-  zValidator('json', arcLengthSchema, (result, c) => {
-    if (!result.success) {
-      return c.json(
-        createErrorResponse('Validation error', 'VALIDATION_ERROR', {
-          errors: result.error.issues,
-        }),
-        400,
-      );
-    }
-    return undefined;
-  }),
-  async (c) => {
-    try {
-      const validatedRequest = c.req.valid('json');
+app.post('/arc-length', validateJson(arcLengthSchema, createValidationErrorResponse), async (c) => {
+  try {
+    const validatedRequest = c.req.valid('json');
 
-      // Compute arc length
-      const result = await computeArcLength(
-        validatedRequest.expression,
-        validatedRequest.variable,
-        validatedRequest.lowerBound,
-        validatedRequest.upperBound,
-      );
+    // Compute arc length
+    const result = await computeArcLength(
+      validatedRequest.expression,
+      validatedRequest.variable,
+      validatedRequest.lowerBound,
+      validatedRequest.upperBound,
+    );
 
-      return c.json(result, result.success ? 200 : 400);
-    } catch (error) {
-      console.error('Error in /arc-length:', error);
-      return c.json(
-        createErrorResponse('Failed to process arc-length request', 'ARC_LENGTH_ERROR'),
-        500,
-      );
-    }
-  },
-);
+    return c.json(result, result.success ? 200 : 400);
+  } catch (error) {
+    console.error('Error in /arc-length:', error);
+    return c.json(
+      createErrorResponse('Failed to process arc-length request', 'ARC_LENGTH_ERROR'),
+      500,
+    );
+  }
+});
 
 /**
  * 404 handler for unknown routes

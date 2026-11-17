@@ -12,9 +12,9 @@
   },
   "dependencies": {
     "@cf-wasm/resvg": "0.4.0",
-    "@hono/zod-validator": "catalog:",
     "@mathjax/mathjax-newcm-font": "4.1.3",
     "@mathjax/src": "4.1.3",
+    "@nextcalc/worker-kit": "workspace:*",
     "aws4fetch": "1.0.20",
     "hono": "catalog:",
     "katex": "catalog:",

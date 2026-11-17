@@ -13,6 +13,7 @@
  */
 
 import { accessibilityPlugin, createPdf, initWasm, PageSizes, tagFigure } from 'modern-pdf-lib';
+import type { PdfExportRequest } from '../schemas.js';
 import {
   generateExportKey,
   getMimeType,
@@ -71,23 +72,6 @@ function ensureWasm(): Promise<unknown> {
 // ---------------------------------------------------------------------------
 // Public interfaces
 // ---------------------------------------------------------------------------
-
-/**
- * Export configuration for PDF generation
- */
-export interface PdfExportRequest {
-  latex: string;
-  userId?: string;
-  options?: {
-    pageSize?: 'letter' | 'a4' | 'legal';
-    margin?: number;
-    fontSize?: number;
-    title?: string;
-    includeMetadata?: boolean;
-    /** BCP 47 document language; also selects the language of the figure /Alt text. */
-    lang?: string;
-  };
-}
 
 /**
  * PDF export result

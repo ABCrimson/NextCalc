@@ -3,6 +3,7 @@
  * Converts LaTeX math expressions to SVG format using KaTeX
  */
 
+import type { SvgExportRequest } from '../schemas.js';
 import type { R2S3Config } from '../utils/r2.js';
 import {
   generateExportKey,
@@ -12,22 +13,6 @@ import {
   validateFileSize,
 } from '../utils/r2.js';
 import { generateSvgFromLatex as generateSvgInternal } from './svg-internal.js';
-
-/**
- * Export configuration for SVG generation
- */
-export interface SvgExportRequest {
-  latex: string;
-  userId?: string;
-  options?: {
-    fontSize?: number;
-    color?: string;
-    backgroundColor?: string;
-    inline?: boolean;
-    /** BCP 47 language of the SVG accessible name. */
-    lang?: string;
-  };
-}
 
 /**
  * SVG export result

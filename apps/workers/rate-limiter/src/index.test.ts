@@ -20,6 +20,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createInMemoryStorage } from './durable-objects/in-memory-storage.js';
 import { type CheckOptions, RateLimiterDurableObject } from './durable-objects/rate-limiter-do.js';
 import app from './index.js';
+import { checkSchema } from './schemas.js';
 import type { RateLimitStatus, UserTier } from './utils/sliding-window.js';
 import { RATE_LIMIT_CONFIGS } from './utils/sliding-window.js';
 
@@ -979,5 +980,36 @@ describe('GET /admin/keys pagination', () => {
     expect(page2.data.keys[0]).toBe('user-100');
     expect(page2.data.list_complete).toBe(true);
     expect(page2.data.cursor).toBeUndefined();
+  });
+});
+
+describe('Validation error bodies, byte for byte', () => {
+  it('POST /check answers 400 with the exact envelope text', async () => {
+    const issues = checkSchema.safeParse({ tier: 'free' }).error?.issues;
+    expect(issues?.length).toBe(1);
+
+    const res = await postJson('/check', { tier: 'free' });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toBe(
+      JSON.stringify({
+        success: false,
+        error: {
+          message: 'Validation error',
+          code: 'VALIDATION_ERROR',
+          details: issues,
+        },
+      }),
+    );
+  });
+
+  it('GET /admin/keys answers 400 with the exact INVALID_CURSOR text for an empty cursor', async () => {
+    const res = await makeRequest('/admin/keys?cursor=', { headers: { 'X-Admin-Key': ADMIN_KEY } });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toBe(
+      JSON.stringify({
+        success: false,
+        error: { message: 'Invalid cursor', code: 'INVALID_CURSOR' },
+      }),
+    );
   });
 });

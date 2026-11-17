@@ -1,0 +1,31 @@
+{
+  "name": "@nextcalc/worker-kit",
+  "version": "1.5.2",
+  "private": true,
+  "description": "Shared Hono request-validation helpers for the NextCalc Cloudflare Workers",
+  "type": "module",
+  "exports": {
+    "./envelope": {
+      "types": "./src/envelope.ts",
+      "default": "./src/envelope.ts"
+    },
+    "./validate": {
+      "types": "./src/validate.ts",
+      "default": "./src/validate.ts"
+    }
+  },
+  "scripts": {
+    "test": "vitest run --root ../.. --project @nextcalc/worker-kit",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hono/zod-validator": "catalog:",
+    "hono": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@nextcalc/tsconfig": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

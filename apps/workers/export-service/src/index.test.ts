@@ -24,6 +24,7 @@
 
 import { sign } from 'hono/jwt';
 import { describe, expect, it, type Mock, vi } from 'vitest';
+import { pdfExportSchema, pngExportSchema, svgExportSchema } from './schemas.js';
 
 // ---------------------------------------------------------------------------
 // Mock aws4fetch so private-export presigning works without network access.
@@ -941,5 +942,27 @@ describe('Per-IP export rate limit', () => {
       createTestEnv({ EXPORT_RATE_LIMITER: limiter }),
     );
     expect(limiter.limit).toHaveBeenCalledWith({ key: '203.0.113.7' });
+  });
+});
+
+describe('JSON validation error body, byte for byte', () => {
+  const body = { options: {} };
+
+  it.each([
+    ['/export/pdf', pdfExportSchema],
+    ['/export/png', pngExportSchema],
+    ['/export/svg', svgExportSchema],
+  ] as const)('POST %s answers 400 with the exact envelope text', async (route, schema) => {
+    const issues = schema.safeParse(body).error?.issues;
+    expect(issues?.length).toBe(1);
+
+    const res = await postJson(route, body);
+    expect(res.status).toBe(400);
+    expect(await res.text()).toBe(
+      JSON.stringify({
+        success: false,
+        error: { message: 'Validation error', code: 'VALIDATION_ERROR', details: issues },
+      }),
+    );
   });
 });

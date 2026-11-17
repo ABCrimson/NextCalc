@@ -181,6 +181,7 @@ packages/
   database/    -> @nextcalc/database     (Prisma schema + client)
   graphql/     -> @nextcalc/graphql      (GraphQL library, mounted by web at /api/graphql)
   contracts/   -> @nextcalc/contracts    (Zod schemas shared by web, graphql and the database seed)
+  worker-kit/  -> @nextcalc/worker-kit   (Hono JSON-validation hook and error envelope shared by the workers)
   tsconfig/    -> @nextcalc/tsconfig     (shared tsconfig presets)
 ```
 
@@ -204,7 +205,7 @@ import { prisma } from '@nextcalc/database';
 
 ### TypeScript
 
-TypeScript 7 (the native Go-based compiler, `tsc` built from the `typescript-go` codebase) is the `typecheck` gate for **all 9 packages with code** in the monorepo (10 workspace packages; `@nextcalc/tsconfig` holds only JSON presets). The two former TS 6.0.x holdouts were unblocked and migrated (2026-08-27, on the `typescript@7.1.0-dev` line):
+TypeScript 7 (the native Go-based compiler, `tsc` built from the `typescript-go` codebase) is the `typecheck` gate for **all 10 packages with code** in the monorepo (11 workspace packages; `@nextcalc/tsconfig` holds only JSON presets). The two former TS 6.0.x holdouts were unblocked and migrated (2026-08-27, on the `typescript@7.1.0-dev` line):
 
 | Package | Was pinned to TS 6.0.x because... | Verified unblocked by... |
 |:--------|:-----------------------------------|:--------------------------|
