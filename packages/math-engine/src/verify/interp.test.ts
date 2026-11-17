@@ -28,7 +28,6 @@ import {
   piMultiplesIn,
   underflowsAnywhere,
 } from './interp';
-import { evalRational, rationalFromNumber } from './rational';
 
 // mathjs 15.2.0 types its factory map as `Record<string, FactoryFunctionMap>` members, so under
 // noUncheckedIndexedAccess `all` reads as possibly undefined; the guard narrows it without a `!`.
@@ -102,6 +101,25 @@ describe('evalReal conventions (3.8)', () => {
     expect(evalReal(createFunctionNode('Si', [createConstantNode(1)]), rad())).toBeNaN();
     expect(evalReal(createFunctionNode('Ci', [createConstantNode(1)]), rad())).toBeNaN();
     expect(evalReal(createFunctionNode('li', [createConstantNode(2)]), rad())).toBeNaN();
+  });
+
+  it('computes acot without the pi/2 - atan(x) cancellation (A3)', () => {
+    // acot(x) = atan(1/x) for x > 0: about 1/x, never the 0 that pi/2 - atan(x) rounds to.
+    for (const x of [1e16, 1e300]) {
+      const v = at('acot(x)', x);
+      expect(v).toBeGreaterThan(0);
+      expect(relClose(v / (1 / x), 1, 1e-15)).toBe(true);
+      expect(evalDual(parse('acot(x)'), rad({ x }), 'x').v).toBe(v);
+      const r = evalInterval(parse('acot(x)'), rad({ x }));
+      expect(r.lo <= v && v <= r.hi).toBe(true);
+    }
+    expect(at('acot(x)', -1e16)).toBe(Math.PI);
+    const r = evalInterval(parse('acot(x)'), rad({ x: -1e16 }));
+    expect(r.lo <= Math.PI && Math.PI <= r.hi).toBe(true);
+    expect(at('acot(-1)')).toBeCloseTo((3 * Math.PI) / 4, 15);
+    expect(at('acot(0)')).toBe(Math.PI / 2);
+    expect(at('acot(1)', undefined, deg)).toBeCloseTo(45, 13);
+    expect(underflowsAnywhere(parse('acot(x)'), rad({ x: 1e16 }))).toBe(false);
   });
 
   it('computes nCr and nPr exactly on 0 <= r <= n', () => {
@@ -491,7 +509,9 @@ describe('nonFiniteCause (3.8)', () => {
 
   it('classifies the three reference cases', () => {
     expect(cause('sqrt(x)^2 - x', -2)).toBe('domain');
-    expect(cause('1/(x - 0.005)', 0.005)).toBe('pole');
+    // At the float 0.005 the true divisor is the float's binary value minus 1/200, about 1e-19, not 0:
+    // the float 0 is a rounding artifact (revision ruling 31, controller ruling 28).
+    expect(cause('1/(x - 0.005)', 0.005)).toBe('unresolved');
     expect(cause('exp(x)*(x - 1000)', 1000)).toBe('overflow');
   });
 
@@ -543,6 +563,18 @@ describe('nonFiniteCause (3.8)', () => {
     expect(c).not.toBe('pole');
     expect(c).not.toBe('domain');
   });
+
+  it('reads factorial above 170 as overflow, not domain (A3; spec 3.7)', () => {
+    // 171! is about 1.24e309: finite in truth, past the double range, so evalReal's NaN is overflow.
+    expect(cause('factorial(x)/factorial(x) - 1', 171)).toBe('overflow');
+    expect(cause('factorial(x)', 1000)).toBe('overflow');
+    expect(cause('factorial(x)', -1)).toBe('domain');
+    expect(cause('factorial(x)', 2.5)).toBe('domain');
+    // Its enclosure is past the double range, not empty (empty means outside the domain).
+    const big = evalInterval(parse('factorial(x)'), rad({ x: 171 }));
+    expect(big.lo).toBe(Number.MAX_VALUE);
+    expect(big.hi).toBe(Number.POSITIVE_INFINITY);
+  });
 });
 
 /** Rational-evaluable ASTs over x: + - * of leaves, small integer powers and unary minus. */
@@ -564,6 +596,186 @@ const rationalAst = fc.letrec<{ node: ExpressionNode }>((tie) => ({
   ),
 })).node;
 
+/** One wrap per prover route (ruling 31): the divisor's shape around the float-zero operand d. */
+const WRAPS = [
+  'none',
+  'neg',
+  'square',
+  'cube',
+  'sin',
+  'tan',
+  'asin',
+  'atan',
+  'sinh',
+  'tanh',
+  'sqrt',
+  'cbrt',
+  'abs',
+  'timesExp',
+  'cosTimes',
+  'ln',
+  'log10',
+  'log2',
+  'degSin',
+  'degTan',
+  'degCos',
+  'degCot',
+] as const;
+type Wrap = (typeof WRAPS)[number];
+const DEG_WRAPS: ReadonlySet<Wrap> = new Set(['degSin', 'degTan', 'degCos', 'degCot']);
+const DEG_FN = { degSin: 'sin', degTan: 'tan', degCos: 'cos', degCot: 'cot' } as const;
+const ZERO_FNS = ['sin', 'tan', 'asin', 'atan', 'sinh', 'tanh', 'sqrt', 'cbrt', 'abs'] as const;
+const LOG_FNS = ['ln', 'log10', 'log2'] as const;
+const xNode = createSymbolNode('x');
+
+function wrapped(wrap: Wrap, d: ExpressionNode): ExpressionNode {
+  switch (wrap) {
+    case 'none':
+      return d;
+    case 'neg':
+      return createUnaryOperatorNode('-', 'unaryMinus', [d]);
+    case 'square':
+      return createOperatorNode('^', '^', [d, createConstantNode(2)]);
+    case 'cube':
+      return createOperatorNode('^', '^', [d, createConstantNode(3)]);
+    case 'timesExp':
+      return createOperatorNode('*', '*', [d, createFunctionNode('exp', [xNode])]);
+    case 'cosTimes':
+      return createOperatorNode('*', '*', [createFunctionNode('cos', [xNode]), d]);
+    case 'ln':
+    case 'log10':
+    case 'log2':
+      return createFunctionNode(wrap, [createOperatorNode('+', '+', [createConstantNode(1), d])]);
+    case 'degSin':
+    case 'degTan':
+    case 'degCos':
+    case 'degCot':
+      // x + d is x in floats (d is 0 there) and x + (exact d) in truth.
+      return createFunctionNode(DEG_FN[wrap], [createOperatorNode('+', '+', [xNode, d])]);
+    default:
+      return createFunctionNode(wrap, [d]);
+  }
+}
+
+/** An exact rational n/d with d > 0, not necessarily reduced. */
+type Q = readonly [bigint, bigint];
+
+/** The float's exact binary value: doubling a non-integer double is exact until it is an integer. */
+function floatQ(x: number): Q {
+  let v = x;
+  let den = 1n;
+  while (!Number.isInteger(v)) {
+    v *= 2;
+    den *= 2n;
+  }
+  return [BigInt(v), den];
+}
+
+/** A literal's shortest decimal (the reading Task 2 gives literals), parsed from String(v). */
+function literalQ(v: number): Q {
+  const [mantissa = '0', exponent = '0'] = String(v).split('e');
+  const [whole = '0', fraction = ''] = mantissa.split('.');
+  const n = BigInt(`${whole}${fraction}`);
+  const scale = fraction.length - Number(exponent);
+  return scale >= 0 ? [n, 10n ** BigInt(scale)] : [n * 10n ** BigInt(-scale), 1n];
+}
+
+/** Exact value of + - * ^(positive integer literal) and unary minus over x and number literals. */
+function oracleQ(node: ExpressionNode, x: Q): Q | null {
+  if (node.type === 'ConstantNode')
+    return typeof node.value === 'number' ? literalQ(node.value) : null;
+  if (node.type === 'SymbolNode') return node.name === 'x' ? x : null;
+  if (node.type === 'UnaryOperatorNode') {
+    const a = oracleQ(node.args[0], x);
+    return a === null ? null : node.op === '-' ? [-a[0], a[1]] : a;
+  }
+  if (node.type !== 'OperatorNode') return null;
+  const a = oracleQ(node.args[0], x);
+  if (a === null) return null;
+  const [, right] = node.args;
+  if (node.op === '^') {
+    const e = right.type === 'ConstantNode' ? right.value : undefined;
+    if (typeof e !== 'number' || !Number.isInteger(e) || e < 1) return null;
+    return [a[0] ** BigInt(e), a[1] ** BigInt(e)];
+  }
+  const b = oracleQ(right, x);
+  if (b === null) return null;
+  if (node.op === '+') return [a[0] * b[1] + b[0] * a[1], a[1] * b[1]];
+  if (node.op === '-') return [a[0] * b[1] - b[0] * a[1], a[1] * b[1]];
+  if (node.op === '*') return [a[0] * b[0], a[1] * b[1]];
+  return null;
+}
+
+/** True when q - offset is an integer multiple of m (q an exact rational, m and offset integers). */
+const multipleOf = (q: Q, m: bigint, offset: bigint): boolean =>
+  (q[0] - offset * q[1]) % (m * q[1]) === 0n;
+
+/**
+ * Whether node's true value at x is exactly 0 (true), certainly not 0 (false) or unknown, from
+ * mathematical facts alone: a non-zero rational is no multiple of pi; f(u) = 0 iff u = 0 for the
+ * ZERO_FNS; ln u = 0 iff u = 1; sin and tan of r degrees are 0 iff r is a multiple of 180, cos and
+ * cot iff r is an odd multiple of 90.
+ */
+function oracleZero(node: ExpressionNode, x: Q, unit: 'rad' | 'deg'): boolean | undefined {
+  const q = oracleQ(node, x);
+  if (q !== null) return q[0] === 0n;
+  if (node.type === 'UnaryOperatorNode') return oracleZero(node.args[0], x, unit);
+  if (node.type === 'OperatorNode') {
+    const [l, r] = node.args;
+    if (node.op === '^') {
+      const e = r.type === 'ConstantNode' ? r.value : undefined;
+      return typeof e === 'number' && Number.isInteger(e) && e >= 1
+        ? oracleZero(l, x, unit)
+        : undefined;
+    }
+    if (node.op !== '*') return undefined;
+    const a = oracleZero(l, x, unit);
+    const b = oracleZero(r, x, unit);
+    if (a === true || b === true) return true;
+    return a === false && b === false ? false : undefined;
+  }
+  if (node.type !== 'FunctionNode' || node.args.length !== 1) return undefined;
+  const [arg] = node.args;
+  if (arg === undefined) return undefined;
+  const a = oracleQ(arg, x);
+  const fn: string = node.fn;
+  if (unit === 'deg' && (fn === 'sin' || fn === 'tan' || fn === 'cos' || fn === 'cot')) {
+    if (a === null) return undefined;
+    return fn === 'sin' || fn === 'tan' ? multipleOf(a, 180n, 0n) : multipleOf(a, 180n, 90n);
+  }
+  if ((ZERO_FNS as readonly string[]).includes(fn)) {
+    if (oracleZero(arg, x, unit) === true) return true;
+    return a === null ? undefined : a[0] === 0n;
+  }
+  if ((LOG_FNS as readonly string[]).includes(fn) || fn === 'log') {
+    return a === null ? undefined : a[0] === a[1];
+  }
+  return undefined;
+}
+
+/** Some node of `node` is truly singular at x: a zero divisor, base or log argument, or a trig pole. */
+function hasTrueSingularity(node: ExpressionNode, x: Q, unit: 'rad' | 'deg'): boolean {
+  if ((node.args ?? []).some((c) => hasTrueSingularity(c, x, unit))) return true;
+  if (node.type === 'OperatorNode') {
+    const [l, r] = node.args;
+    if (node.op === '/' || node.op === '%') return oracleZero(r, x, unit) === true;
+    const e = oracleQ(r, x);
+    return node.op === '^' && e !== null && e[0] < 0n && oracleZero(l, x, unit) === true;
+  }
+  if (node.type !== 'FunctionNode') return false;
+  const [arg] = node.args;
+  if (arg === undefined) return false;
+  if ((LOG_FNS as readonly string[]).includes(node.fn) || node.fn === 'log') {
+    return oracleZero(arg, x, unit) === true;
+  }
+  const a = oracleQ(arg, x);
+  if (unit === 'deg' && a !== null) {
+    if (node.fn === 'tan' || node.fn === 'sec') return multipleOf(a, 180n, 90n);
+    if (node.fn === 'csc' || node.fn === 'cot') return multipleOf(a, 180n, 0n);
+  }
+  return (node.fn === 'csc' || node.fn === 'cot') && oracleZero(arg, x, unit) === true;
+}
+
 describe('nonFiniteCause and underflowsAnywhere (Step A2, revision rulings 30 and 31)', () => {
   const cause = (s: string, x: number) => nonFiniteCause(parse(s), rad({ x }));
 
@@ -577,53 +789,54 @@ describe('nonFiniteCause and underflowsAnywhere (Step A2, revision rulings 30 an
     expect(cause('1/(x-1)', 1)).toBe('pole');
     expect(cause('(x^2-1)/(x-1)', 1)).toBe('pole');
     expect(cause('1/sin(x)', 0)).toBe('pole');
-    // Controller ruling 23: the point is read as its shortest decimal, as evalRational reads literals.
-    expect(cause('1/(x - 0.1)', 0.1)).toBe('pole');
+    // Controller ruling 28: the point is the float's exact binary value, so a non-dyadic decimal point
+    // is no pole of x minus the same decimal literal, while a dyadic one is.
+    expect(cause('1/(x - 0.1)', 0.1)).toBe('unresolved');
+    expect(cause('1/(x - 0.5)', 0.5)).toBe('pole');
+    expect(cause('1/(x - 0.375)', 0.375)).toBe('pole');
     // Degree mode: sin at an exact multiple of 180 degrees is exactly 0 (exact quadrant reduction).
     expect(nonFiniteCause(parse('1/sin(x)'), deg({ x: 180 }))).toBe('pole');
   });
 
   it('whenever it says pole, exact re-evaluation of the singular operand agrees (ruling 31 property)', () => {
     // A divisor g - c, with c the float value of g at x, is 0 in floats; its exact value at the
-    // decimal reading of x is 0 only when g's float evaluation was exact. Wrappers exercise the
-    // identity route (sin of a proved 0), unary minus and a positive integer power.
-    let poles = 0;
+    // float x is 0 only when g's float evaluation was exact. Each wrap reaches one prover route;
+    // the re-check is the test's own BigInt oracle (hasTrueSingularity), never the prover's code.
+    const poles = new Map<Wrap, number>();
     let unresolved = 0;
     fc.assert(
       fc.property(
         rationalAst,
         fc.boolean(),
-        fc.constantFrom('none', 'sin', 'neg', 'square'),
+        fc.constantFrom(...WRAPS),
         fc.oneof(
           fc.integer({ min: -50, max: 50 }).map((n) => n / 10),
+          fc.integer({ min: -40, max: 40 }).map((n) => n / 8),
           fc.double({ min: -5, max: 5, noNaN: true }),
         ),
-        (g, shifted, wrap, x) => {
-          const c = evalReal(g, rad({ x }));
+        fc.integer({ min: -4, max: 4 }),
+        (g, shifted, wrap, xRad, k) => {
+          const degree = DEG_WRAPS.has(wrap);
+          // Degree wraps sit at a multiple of 90 where the function is 0 in floats: sin and tan at
+          // even multiples, cos and cot at odd ones.
+          const odd = wrap === 'degCos' || wrap === 'degCot';
+          const x = degree ? 90 * (2 * k + (odd ? 1 : 0)) : xRad;
+          const ctx = degree ? deg({ x }) : rad({ x });
+          const c = evalReal(g, ctx);
           if (!Number.isFinite(c)) return;
           const d = shifted ? createOperatorNode('-', '-', [g, createConstantNode(c)]) : g;
-          const w =
-            wrap === 'sin'
-              ? createFunctionNode('sin', [d])
-              : wrap === 'neg'
-                ? createUnaryOperatorNode('-', 'unaryMinus', [d])
-                : wrap === 'square'
-                  ? createOperatorNode('^', '^', [d, createConstantNode(2)])
-                  : d;
-          const f = createOperatorNode('/', '/', [createConstantNode(1), w]);
-          const verdict = nonFiniteCause(f, rad({ x }));
+          const f = createOperatorNode('/', '/', [createConstantNode(1), wrapped(wrap, d)]);
+          const verdict = nonFiniteCause(f, ctx);
           if (verdict === 'unresolved') unresolved++;
           if (verdict !== 'pole') return;
-          poles++;
-          const xr = rationalFromNumber(x);
-          const exact = xr === null ? null : evalRational(d, { x: xr });
-          expect(exact?.n).toBe(0n);
+          poles.set(wrap, (poles.get(wrap) ?? 0) + 1);
+          expect(hasTrueSingularity(f, floatQ(x), ctx.angleUnit)).toBe(true);
         },
       ),
-      { numRuns: 1000 },
+      { numRuns: 3000 },
     );
-    // The property is not vacuous: both outcomes occur.
-    expect(poles).toBeGreaterThan(0);
+    // The property is not vacuous: every route proved some pole, and some candidates stayed open.
+    for (const wrap of WRAPS) expect([wrap, poles.get(wrap) ?? 0]).not.toEqual([wrap, 0]);
     expect(unresolved).toBeGreaterThan(0);
   }, 60_000);
 
@@ -653,5 +866,23 @@ describe('nonFiniteCause and underflowsAnywhere (Step A2, revision rulings 30 an
     const elapsed = performance.now() - start;
     expect(elapsed).toBeLessThan(1000);
     expect(flagged).toBe(true);
+  });
+
+  it('underflowsAnywhere counts subnormal literals and degree-mode sin and tan (A3)', () => {
+    const underDeg = (s: string, x: number) => underflowsAnywhere(parse(s), deg({ x }));
+    // x·pi/180 underflows to 0 while sin(x degrees) is not 0.
+    expect(underDeg('sin(x)', 5e-324)).toBe(true);
+    expect(underDeg('sin(x)', 1e-322)).toBe(true);
+    expect(underDeg('tan(x)', 5e-324)).toBe(true);
+    // Exact zeros of the quadrant reduction are no underflow.
+    expect(underDeg('sin(x)', 0)).toBe(false);
+    expect(underDeg('sin(x)', 180)).toBe(false);
+    expect(underDeg('tan(x)', 360)).toBe(false);
+    // A subnormal literal carries fewer than 53 bits.
+    expect(underflowsAnywhere(parse('x*0 + 1e-320'), rad({ x: 2 }))).toBe(true);
+    expect(underflowsAnywhere(parse('(1e-320/1e-17) - 9.99988867182683e-304'), rad({ x: 2 }))).toBe(
+      true,
+    );
+    expect(underflowsAnywhere(parse('x*0 + 1e-300'), rad({ x: 2 }))).toBe(false);
   });
 });

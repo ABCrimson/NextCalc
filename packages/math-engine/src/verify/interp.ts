@@ -15,15 +15,7 @@ import {
   isSymbolNode,
   isUnaryOperatorNode,
 } from '../parser/ast';
-import {
-  cmp,
-  evalRational,
-  exactRational,
-  mul as mulRat,
-  type Rational,
-  rat,
-  rationalFromNumber,
-} from './rational';
+import { cmp, evalRational, exactRational, mul as mulRat, type Rational, rat } from './rational';
 import type { AngleUnit } from './types';
 
 export interface Interval {
@@ -180,6 +172,23 @@ function degSinCos(a: number): { readonly s: number; readonly c: number } {
   }
 }
 
+/**
+ * acot(a) in (0, pi), the engine's convention pi/2 - atan(a), computed without its cancellation:
+ * atan(1/a) for a > 0 (about 1/a, where pi/2 - atan(a) rounds to 0 past 2^53), pi + atan(1/a)
+ * for a < 0, pi/2 at 0; NaN for NaN.
+ */
+function acot(a: number): number {
+  if (a > 0) return Math.atan(1 / a);
+  if (a < 0) return Math.PI + Math.atan(1 / a);
+  return a === 0 ? Math.PI / 2 : Number.NaN;
+}
+
+/** The leftover angle e of degSinCos: 0 exactly when the finite angle a is a multiple of 90. */
+function degLeftover(a: number): number {
+  const r = a % 360;
+  return r - 90 * Math.round(r / 90);
+}
+
 /** The six angle-input functions from sin and cos of the reduced angle; NaN at a pole. */
 function trigFromSinCos(fn: string, s: number, c: number): number {
   switch (fn) {
@@ -233,7 +242,7 @@ function applyReal(fn: string, args: readonly number[], unit: AngleUnit): number
     case 'acsc':
       return Math.asin(1 / a) * out;
     case 'acot':
-      return (Math.PI / 2 - Math.atan(a)) * out;
+      return acot(a) * out;
     case 'sinh':
       return Math.sinh(a);
     case 'cosh':
@@ -298,7 +307,9 @@ function binaryReal(op: string, a: number, b: number): number {
 }
 
 /**
- * NaN on any domain error, unknown symbol or unknown function; never throws. A non-finite operand
+ * NaN on any domain error, unknown symbol or unknown function; no error is thrown for those (the
+ * recursion is as deep as the AST, so an AST thousands of levels deep can exhaust the stack; Task 9
+ * caps ASTs at 1024 nodes at entry). A non-finite operand
  * or argument never yields a finite result (1/(1+1/x) at 0 is NaN, not 0, because the pole at 1/x
  * must not be absorbed by the outer operation); a non-finite result (NaN or +-Infinity) propagates.
  */
@@ -427,7 +438,7 @@ function applyDual(fn: string, args: readonly Dual[], unit: AngleUnit): Dual {
         d: (-out * a.d) / (Math.abs(a.v) * Math.sqrt(a.v * a.v - 1)),
       };
     case 'acot':
-      return { v: (Math.PI / 2 - Math.atan(a.v)) * out, d: (-out * a.d) / (1 + a.v * a.v) };
+      return { v: acot(a.v) * out, d: (-out * a.d) / (1 + a.v * a.v) };
     case 'sinh':
       return { v: Math.sinh(a.v), d: Math.cosh(a.v) * a.d };
     case 'cosh':
@@ -846,6 +857,10 @@ function applyIntervalRad(fn: string, a: Interval, b: Interval | undefined): Int
     case 'factorial': {
       if (a.hi < 0) return EMPTY;
       if (!isPoint(a)) return WHOLE;
+      // n! for an integer n > 170 exists and lies past the double range (spec 3.7: overflow).
+      if (Number.isInteger(a.lo) && a.lo > 170) {
+        return { lo: Number.MAX_VALUE, hi: Number.POSITIVE_INFINITY };
+      }
       const v = factorial(a.lo);
       return Number.isNaN(v) ? EMPTY : { lo: down2(v), hi: up2(v) };
     }
@@ -996,7 +1011,9 @@ class PointScope {
    * quotient or power of such a left operand by a finite non-zero right operand; a sum or
    * difference of finite operands that are each 0 or underflowed, at least one underflowed; a
    * floored modulo of an underflowed operand by a finite non-zero divisor; unary minus or plus, and
-   * the TINY_AT_TINY functions, of an underflowed argument. Such a node is not known to be a zero
+   * the TINY_AT_TINY functions, of an underflowed argument; a subnormal literal (fewer than 53
+   * bits); degree-mode sin and tan of a finite argument that is no exact multiple of 90 (the
+   * conversion of the leftover angle to radians underflowed). Such a node is not known to be a zero
    * of the true expression, so it is no pole of the node above it (3.7: overflow never counts, and
    * neither does underflow), and a residual reached through it is no evidence (ruling 30).
    */
@@ -1010,6 +1027,7 @@ class PointScope {
 
   #underflowed(node: ExpressionNode): boolean {
     if (!(Math.abs(this.value(node)) < MIN_NORMAL)) return false;
+    if (isConstantNode(node)) return this.value(node) !== 0;
     const nonZero = (child: ExpressionNode): boolean =>
       this.finite(child) && (this.value(child) !== 0 || this.under(child));
     if (isUnaryOperatorNode(node)) return this.under(node.args[0]);
@@ -1032,15 +1050,23 @@ class PointScope {
     const arg = node.args[0];
     if (arg === undefined) return false;
     if (node.fn === 'exp') return this.finite(arg);
+    if (this.ctx.angleUnit === 'deg' && (node.fn === 'sin' || node.fn === 'tan')) {
+      const a = this.value(arg);
+      if (Number.isFinite(a) && degLeftover(a) !== 0) return true;
+    }
     return TINY_AT_TINY.has(node.fn) && this.under(arg);
   }
 
-  /** Each variable's point read as its shortest decimal (controller ruling 23); built once. */
+  /**
+   * Each variable's point read as the float's exact binary value (controller ruling 28: a float is
+   * a rational, and evalInterval and the 'domain' test read the same float); built once. Literals
+   * keep evalRational's reading, their shortest decimal.
+   */
   #pointVars(): Readonly<Record<string, Rational>> {
     if (this.#point === undefined) {
       const entries: [string, Rational][] = [];
       for (const [name, bound] of Object.entries(this.ctx.vars)) {
-        const r = typeof bound === 'number' ? rationalFromNumber(bound) : null;
+        const r = typeof bound === 'number' ? exactRational(bound) : null;
         if (r !== null) entries.push([name, r]);
       }
       // fromEntries defines own properties, so even a variable named __proto__ stays a variable.
@@ -1075,7 +1101,8 @@ class PointScope {
             : evalRational(createOperatorNode(node.op, node.fn, [LEFT, RIGHT]), { l: a, r: b });
       }
     } catch {
-      // evalRational guards its divisions; any other failure is "not proved", never a throw.
+      // evalRational guards its divisions; any other failure here (a RangeError from a deep
+      // operand chain included) reads as "not proved".
       r = null;
     }
     this.#rationals.set(node, r);
@@ -1237,7 +1264,9 @@ function ownCause(ast: ExpressionNode, s: PointScope): OwnCause | null {
         ? proved(s.singularTrig(ast.fn, raw))
         : null;
     case 'factorial':
-      return isPoint(a) && Number.isNaN(factorial(a.lo)) ? 'domain' : null;
+      // Only a negative or non-integer argument is outside the domain; above 170 n! merely
+      // overflows (spec 3.7), so it falls through to 'overflow'.
+      return isPoint(a) && (!Number.isInteger(a.lo) || a.lo < 0) ? 'domain' : null;
     case 'nCr':
     case 'nPr': {
       if (second === undefined) return null;
@@ -1262,11 +1291,13 @@ function structuralCause(ast: ExpressionNode, s: PointScope): OwnCause | null {
 /**
  * Why evalReal is not finite at a point (spec 3.8): 'domain' (an argument enclosure wholly outside
  * a domain); 'pole' only when the singular operand of a candidate pole is proved exactly singular
- * (revision ruling 31: the point read as rationalFromNumber, then evalRational or a listed exact
- * identity); 'unresolved' for a candidate pole the prover cannot prove; else 'overflow'; null when
- * evalReal is finite. The first candidate or domain cause found (operands before the node) decides.
- * Only 'domain' and 'pole' are structural (3.7); 'overflow' and 'unresolved' leave a claim
- * undecided.
+ * (revision ruling 31: each variable read as its float's exact binary value, controller ruling 28,
+ * then evalRational or a listed exact identity); 'unresolved' for a candidate pole the prover
+ * cannot prove; else 'overflow'; null when evalReal is finite. The first candidate or domain cause
+ * found (operands before the node) decides. Only 'domain' and 'pole' are structural (3.7);
+ * 'overflow' and 'unresolved' leave a claim undecided. Recursive in the depth of `ast`, like
+ * evalReal: callers keep the AST within Task 9's 1024-node entry cap (spec 3.6.1 "Entry and
+ * size"); a far deeper AST can exhaust the stack (RangeError).
  */
 export function nonFiniteCause(
   ast: ExpressionNode,
@@ -1282,8 +1313,10 @@ export function nonFiniteCause(
  * included) only because a non-zero value underflowed (PointScope.under, the definition the pole
  * test uses, applied at every node). A residual reached through such a node is no evidence for a
  * pass: spec 3.6.1 step 4 rule (ii), revision ruling 30; `2*x - 2*x` is exactly 0 and never
- * counts. One evaluation and one underflow test per node (memoised), the walk iterative; never
- * throws.
+ * counts. One evaluation and one underflow test per node (memoised). The node walk is a loop, but
+ * the memoised evaluation and underflow test recurse in the depth of `ast`: callers keep the AST
+ * within Task 9's 1024-node entry cap (spec 3.6.1 "Entry and size"); a far deeper AST (thousands
+ * of levels) can exhaust the stack (RangeError), and callers outside that cap must bound it.
  */
 export function underflowsAnywhere(ast: ExpressionNode, ctx: InterpContext): boolean {
   const s = new PointScope(ctx);
