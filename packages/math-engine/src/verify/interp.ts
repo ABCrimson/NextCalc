@@ -136,19 +136,35 @@ const QUAD_SIN = [0, 1, 0, -1] as const;
 const QUAD_COS = [1, 0, -1, 0] as const;
 
 /**
- * sin and cos of an angle in degrees. The angle is reduced modulo 360 first (`%` is exact on
- * doubles), and the multiples of 90 take their exact values, so a pole such as tan(90) is a true
- * zero cosine rather than a rounded one. Non-finite angles give NaN.
+ * sin and cos of an angle in degrees, reduced by quadrant. `a % 360` is exact on doubles, `q` is
+ * the nearest multiple of 90, and the leftover angle `e = r - 90q` (|e| <= 45) is exact (e = r
+ * when q is 0, Sterbenz's lemma otherwise), so nothing is rounded before the one radian
+ * conversion of `e`; a tiny angle of either sign keeps its relative precision, and a pole such
+ * as tan(90) is a true zero cosine. Non-finite angles give NaN.
  */
 function degSinCos(a: number): { readonly s: number; readonly c: number } {
   const r = a % 360;
-  const wrapped = r < 0 ? r + 360 : r;
-  const d = wrapped === 360 ? 0 : wrapped;
-  if (d % 90 === 0) {
-    return { s: QUAD_SIN[d / 90] ?? Number.NaN, c: QUAD_COS[d / 90] ?? Number.NaN };
+  const q = Math.round(r / 90);
+  const e = r - 90 * q;
+  const quadrant = ((q % 4) + 4) % 4;
+  if (e === 0) {
+    return { s: QUAD_SIN[quadrant] ?? Number.NaN, c: QUAD_COS[quadrant] ?? Number.NaN };
   }
-  const t = (d * Math.PI) / 180;
-  return { s: Math.sin(t), c: Math.cos(t) };
+  const t = (e * Math.PI) / 180;
+  const se = Math.sin(t);
+  const ce = Math.cos(t);
+  switch (quadrant) {
+    case 0:
+      return { s: se, c: ce };
+    case 1:
+      return { s: ce, c: -se };
+    case 2:
+      return { s: -se, c: -ce };
+    case 3:
+      return { s: -ce, c: se };
+    default:
+      return { s: Number.NaN, c: Number.NaN };
+  }
 }
 
 /** The six angle-input functions from sin and cos of the reduced angle; NaN at a pole. */
@@ -423,13 +439,16 @@ function applyDual(fn: string, args: readonly Dual[], unit: AngleUnit): Dual {
     case 'log2':
       return { v: Math.log2(a.v), d: a.d / (a.v * Math.LN2) };
     case 'abs':
-      return { v: Math.abs(a.v), d: Math.sign(a.v) * a.d };
+      // abs has a corner at 0: no derivative there (ruling 13).
+      return { v: Math.abs(a.v), d: a.v === 0 ? Number.NaN : Math.sign(a.v) * a.d };
     case 'ceil':
-      return { v: Math.ceil(a.v), d: 0 };
+      // Piecewise constant: a jump at every integer, so no derivative there (ruling 13).
+      return { v: Math.ceil(a.v), d: Number.isInteger(a.v) ? Number.NaN : 0 };
     case 'floor':
-      return { v: Math.floor(a.v), d: 0 };
+      return { v: Math.floor(a.v), d: Number.isInteger(a.v) ? Number.NaN : 0 };
     case 'round':
-      return { v: Math.round(a.v), d: 0 };
+      // Math.round jumps at every k + 0.5.
+      return { v: Math.round(a.v), d: Math.abs(a.v % 1) === 0.5 ? Number.NaN : 0 };
     case 'factorial':
       return { v: factorial(a.v), d: a.d === 0 ? 0 : Number.NaN };
     case 'nCr':

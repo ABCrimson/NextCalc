@@ -29,11 +29,16 @@ const at = (s: string, x?: number, ctx: (v: InterpContext['vars']) => InterpCont
 const relClose = (a: number, b: number, tol: number) =>
   Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
 
-/** True when some proper subtree of `ast` evaluates to a non-finite number at `x`. */
-function hasNonFiniteProperSubtree(ast: ExpressionNode, x: number): boolean {
-  return (ast.args ?? []).some(
-    (child) => !Number.isFinite(evalReal(child, rad({ x }))) || hasNonFiniteProperSubtree(child, x),
-  );
+/** True when some proper subtree of `ast` is non-finite at `x` in both evalReal and mathjs. */
+function sharedNonFiniteProperSubtree(ast: ExpressionNode, x: number): boolean {
+  return (ast.args ?? []).some((child) => {
+    const theirs: unknown = mathjs.evaluate(formatAst(child), { x });
+    const theirsNonFinite = typeof theirs !== 'number' || !Number.isFinite(theirs);
+    return (
+      (!Number.isFinite(evalReal(child, rad({ x }))) && theirsNonFinite) ||
+      sharedNonFiniteProperSubtree(child, x)
+    );
+  });
 }
 
 /** Random ASTs of depth <= maxDepth over x (spec 3.8 property tests). */
@@ -155,6 +160,19 @@ describe('evalReal conventions (3.8)', () => {
     expect(evalDual(parse('tan(x)'), deg({ x: 90 }), 'x').d).toBeNaN();
   });
 
+  it('reduces small and near-quadrant degree angles without rounding (ruling 13)', () => {
+    const slope = Math.PI / 180;
+    for (const x of [1e-15, -1e-15]) {
+      expect(relClose(at('sin(x)/x', x, deg), slope, 1e-12)).toBe(true);
+    }
+    expect(relClose(at('cos(x)/(x+90)', -90 - 1.4210854715202004e-14, deg), slope, 1e-12)).toBe(
+      true,
+    );
+    const small = at('sin(x)', -1e-10, deg);
+    const truth = Math.sin((-1e-10 * Math.PI) / 180);
+    expect(Math.abs(small - truth)).toBeLessThanOrEqual(1e-15 * Math.abs(truth));
+  });
+
   it('agrees with the engine on log (a semantics change must break the build)', () => {
     for (const s of ['log(e)', 'log(100)', 'log(8, 2)']) {
       const r = engineEvaluate(parse(s), { variables: {} });
@@ -194,14 +212,15 @@ describe('evalReal conventions (3.8)', () => {
         (ast, x) => {
           const mine = evalReal(ast, rad({ x }));
           const theirs: unknown = mathjs.evaluate(formatAst(ast), { x });
-          // Convention exclusion (ruling 10): evalReal never turns a non-finite operand into a finite
-          // value, while mathjs lets 1/Infinity be 0, so a NaN here with a non-finite proper
-          // subtree is the documented difference, not an error.
+          // Convention exclusion (rulings 10 and 13): evalReal never turns a non-finite operand into a
+          // finite value, while mathjs lets 1/Infinity be 0 and goes on from there (even to
+          // +-Infinity). A NaN here is the documented difference only when a proper subtree is
+          // non-finite in both evaluators; one-sided non-finiteness stays a real disagreement.
           if (
             Number.isNaN(mine) &&
             typeof theirs === 'number' &&
-            Number.isFinite(theirs) &&
-            hasNonFiniteProperSubtree(ast, x)
+            !Number.isNaN(theirs) &&
+            sharedNonFiniteProperSubtree(ast, x)
           ) {
             return;
           }
@@ -239,6 +258,19 @@ describe('evalDual (3.8)', () => {
     // sqrt(x^2) = abs(x) is not differentiable at 0: a derivative of 0 there would be a wrong value.
     expect(Number.isNaN(evalDual(parse('sqrt(x^2)'), rad({ x: 0 }), 'x').d)).toBe(true);
     expect(Number.isNaN(evalDual(parse('sqrt(0) + x'), rad({ x: 2 }), 'x').d)).toBe(true);
+  });
+
+  it('gives NaN derivatives at the jumps of abs, floor, ceil and round (ruling 13)', () => {
+    const d = (s: string, x: number) => evalDual(parse(s), rad({ x }), 'x').d;
+    expect(d('abs(x)', 0)).toBeNaN();
+    expect(d('abs(x)', -2)).toBe(-1);
+    expect(d('floor(x)', 2)).toBeNaN();
+    expect(d('floor(x)', 2.5)).toBe(0);
+    expect(d('ceil(x)', 2)).toBeNaN();
+    expect(d('ceil(x)', 2.5)).toBe(0);
+    expect(d('round(x)', 2.5)).toBeNaN();
+    expect(d('round(x)', -0.5)).toBeNaN();
+    expect(d('round(x)', 2.4)).toBe(0);
   });
 
   it('matches the centred difference on every differentiable row', () => {
