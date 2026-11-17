@@ -1,20 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import { createOperatorNode, createSymbolNode, type ExpressionNode } from '../parser/ast';
+import {
+  createOperatorNode,
+  createSymbolNode,
+  createUnaryOperatorNode,
+  type ExpressionNode,
+} from '../parser/ast';
 import { parse } from '../parser/parser';
 import {
+  complexHorner,
+  countRealRoots,
+  type Dense,
+  denseDivide,
   findWitnessPoint,
   type Poly,
   polyDerivative,
   polyEquals,
   polyEval,
   polyFromAst,
+  polyFromAstChecked,
+  polyGcd,
   polyMul,
   polyNearlyEqual,
   polySub,
   polyVariables,
+  rationalFunctionLimit,
+  sturmSequence,
   univariate,
 } from './poly';
-import { cmp, mul, type Rational, rat } from './rational';
+import { cmp, mul, type Rational, rat, rationalFromNumber } from './rational';
 
 const P = (s: string): Poly => {
   const p = polyFromAst(parse(s));
@@ -190,6 +203,10 @@ describe('polyFromAst per-call budget and constant caps (fix round 2)', () => {
 
   it('returns null for a denominator over 72 bits', () => {
     expect(polyFromAst(parse('(x/7+1)^30'))).toBeNull();
+    // The upper edge: 2^-71 has a 72-bit denominator (accepted), 2^-72 a 73-bit one, 10^-22 a 74-bit one.
+    expect(polyFromAst(parse('x + 1/(2^64*2^7)'))).not.toBeNull();
+    expect(polyFromAst(parse('x + 1/(2^64*2^8)'))).toBeNull();
+    expect(polyFromAst(parse('x + 10^-22'))).toBeNull();
   });
 
   it('caps numerators at 4096 bits', () => {
@@ -218,11 +235,150 @@ describe('polyFromAst node cap and 72-bit denominators (fix round 3)', () => {
     expect(polyFromAst(sumOf(8000))).toBeNull();
   });
 
-  it('returns null quickly for a 4000-term sum', () => {
+  it('returns null for a 4000-term sum', () => {
     expect(polyFromAst(sumOf(4000))).toBeNull();
+    // The upper edge of the 1024-node cap: a sum of n symbols has 2n - 1 nodes, so 512 terms are 1023
+    // nodes (accepted), the negation of that sum is exactly 1024 nodes (accepted), and 513 terms are
+    // 1025 nodes (null).
+    expect(polyFromAst(sumOf(512))?.terms.size).toBe(512);
+    const negated = createUnaryOperatorNode('-', 'unaryMinus', [sumOf(512)]);
+    expect(polyFromAst(negated)?.terms.size).toBe(512);
+    expect(polyFromAst(sumOf(513))).toBeNull();
   });
 
   it('still accepts a 500-variable sum', () => {
     expect(polyFromAst(sumOf(500))?.terms.size).toBe(500);
+  });
+});
+
+const D = (s: string): Dense => {
+  const u = univariate(P(s), 'x');
+  if (u === null) throw new Error(`not univariate: ${s}`);
+  return u;
+};
+const R = (x: number): Rational => {
+  const r = rationalFromNumber(x);
+  if (r === null) throw new Error(`not finite: ${x}`);
+  return r;
+};
+
+describe('Sturm counts (3.8)', () => {
+  const cubic = sturmSequence(D('(x-1)*(x-2)*(x-3)'));
+
+  it('counts the three roots of (x-1)(x-2)(x-3) per interval', () => {
+    expect(countRealRoots(cubic, null, null)).toBe(3);
+    expect(countRealRoots(cubic, R(1.5), R(2.5))).toBe(1);
+    expect(countRealRoots(cubic, R(3), null)).toBe(0);
+  });
+
+  it('counts a root at the right end and not at the left end: (lo, hi]', () => {
+    expect(countRealRoots(cubic, R(1), R(2))).toBe(1);
+    expect(countRealRoots(cubic, R(0), R(1))).toBe(1);
+    expect(countRealRoots(cubic, R(2), R(3))).toBe(1);
+    expect(countRealRoots(cubic, R(2), R(2))).toBe(0);
+  });
+
+  it('counts distinct roots: x^2 counts 1, (x-1)^3*(x+2)^2 counts 2', () => {
+    expect(countRealRoots(sturmSequence(D('x^2')), null, null)).toBe(1);
+    expect(countRealRoots(sturmSequence(D('(x-1)^3*(x+2)^2')), null, null)).toBe(2);
+  });
+
+  it('counts no real roots of x^2 + 1 and of a nonzero constant', () => {
+    expect(countRealRoots(sturmSequence(D('x^2 + 1')), null, null)).toBe(0);
+    expect(countRealRoots(sturmSequence(D('7')), null, null)).toBe(0);
+  });
+
+  it('isolates the solver double root 1.000000001379327 at h1 = 1e-8 (3.6.1)', () => {
+    const seq = sturmSequence(D('x^3 - 4*x^2 + 5*x - 2'));
+    const r = 1.000000001379327;
+    expect(countRealRoots(seq, R(r - 1e-9), R(r + 1e-9))).toBe(0);
+    expect(countRealRoots(seq, R(r - 1e-8), R(r + 1e-8))).toBe(1);
+  });
+});
+
+describe('gcd, division and complex Horner', () => {
+  it('gives the monic gcd', () => {
+    const f = D('(x-1)^2*(x-2)');
+    const g = polyGcd(f, D('3*x^2 - 8*x + 5'));
+    expect(g).toEqual([rat(-1n), rat(1n)]);
+    expect(polyGcd(D('2*x + 4'), D('0'))).toEqual([rat(2n), rat(1n)]);
+    expect(polyGcd(D('0'), D('0'))).toEqual([rat(0n)]);
+  });
+
+  it('divides exactly', () => {
+    const { q, r } = denseDivide(D('x^3 - 1'), D('x - 1'));
+    expect(q).toEqual([rat(1n), rat(1n), rat(1n)]);
+    expect(r).toEqual([]);
+    expect(() => denseDivide(D('x'), D('0'))).toThrow(RangeError);
+  });
+
+  it('evaluates x^2 + 1 at i to 0', () => {
+    expect(complexHorner(D('x^2 + 1'), { re: 0, im: 1 })).toEqual({ re: 0, im: 0 });
+    expect(complexHorner(D('x^2 + 1'), { re: 1, im: 0 })).toEqual({ re: 2, im: 0 });
+  });
+});
+
+describe('rationalFunctionLimit (3.8)', () => {
+  it('pins the six reference limits', () => {
+    expect(rationalFunctionLimit(D('1'), D('x'), rat(0n), 'both')).toEqual({ kind: 'dne' });
+    expect(rationalFunctionLimit(D('1'), D('x'), rat(0n), 'right')).toEqual({ kind: '+inf' });
+    expect(rationalFunctionLimit(D('x^2 - 1'), D('x - 1'), rat(1n), 'both')).toEqual({
+      kind: 'value',
+      value: rat(2n),
+    });
+    expect(rationalFunctionLimit(D('2*x + 1'), D('x - 3'), '+inf', 'both')).toEqual({
+      kind: 'value',
+      value: rat(2n),
+    });
+    expect(rationalFunctionLimit(D('10^20'), D('x + 10^20'), '+inf', 'both')).toEqual({
+      kind: 'value',
+      value: rat(0n),
+    });
+    expect(rationalFunctionLimit(D('1'), D('x + 10^-20'), rat(0n), 'both')).toEqual({
+      kind: 'value',
+      value: rat(10n ** 20n),
+    });
+  });
+
+  it('reads one-sided signs from the zero order of the denominator', () => {
+    expect(rationalFunctionLimit(D('1'), D('x'), rat(0n), 'left')).toEqual({ kind: '-inf' });
+    expect(rationalFunctionLimit(D('1'), D('x^2'), rat(0n), 'both')).toEqual({ kind: '+inf' });
+    expect(rationalFunctionLimit(D('x^3'), D('x'), '-inf', 'both')).toEqual({ kind: '+inf' });
+    expect(rationalFunctionLimit(D('x^3'), D('x^2'), '-inf', 'both')).toEqual({ kind: '-inf' });
+    expect(rationalFunctionLimit(D('x'), D('0'), rat(0n), 'both')).toEqual({ kind: 'dne' });
+  });
+});
+
+describe('polyFromAstChecked (ruling 32)', () => {
+  const reason = (s: string): string => {
+    const built = polyFromAstChecked(parse(s));
+    return 'poly' in built ? 'poly' : built.reason;
+  };
+
+  it('reads what is no polynomial as not-polynomial, as polyFromAst reads it as null', () => {
+    for (const s of ['sin(x)', 'x^0.5', 'x^-1', '1/x', 'x/0', 'x % 2', 'pi*x', 'x^65 + sin(x)']) {
+      expect([s, reason(s)]).toEqual([s, 'not-polynomial']);
+      expect(polyFromAst(parse(s))).toBeNull();
+    }
+    expect(reason('(x-1)^3')).toBe('poly');
+  });
+
+  it('reads each size cap as too-large, never as not-polynomial', () => {
+    const sum = (n: number): string => Array.from({ length: n }, () => 'x').join(' + ');
+    for (const s of [
+      'x^65', // degree: an integer exponent above 64
+      '(x^8)^9', // degree: 72 before the power is built
+      'x^40*x^40', // degree: 80 before the product is built
+      '(x + y + z + w + 1)^10', // the 8192 term-pair budget
+      '(2^64*x)^64', // a 4097-bit numerator
+      '10^-22*x', // a 74-bit denominator
+      sum(513), // 1025 nodes
+      '((2^64)^64)^2*x', // a constant fold over 8192 bits
+    ]) {
+      expect([s.slice(0, 32), reason(s)]).toEqual([s.slice(0, 32), 'too-large']);
+      expect(polyFromAst(parse(s))).toBeNull();
+    }
+    expect(reason('(x + y + z + w + 1)^9')).toBe('poly');
+    expect(reason(sum(512))).toBe('poly');
   });
 });
