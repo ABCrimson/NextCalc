@@ -242,9 +242,10 @@ function failure(...parts: readonly Built[]): Built | null {
 
 /**
  * Why evalRational gives null for a variable-free subtree: 'too-large' when it refused a size (an
- * integer exponent above 64, or a numerator or denominator over 8192 bits), else 'not-polynomial'
- * (a function, a constant name such as pi, `%`, a division by zero, a non-integer exponent). It
- * descends into the first operand that does not fold, so it classifies the node whose operands fold.
+ * integer exponent of absolute value above 64, or a numerator or denominator over 8192 bits), else
+ * 'not-polynomial' (a function, a constant name such as pi, `%`, a division by zero, a non-integer
+ * exponent). It descends into the first operand that does not fold, so it classifies the node whose
+ * operands fold.
  */
 function foldReason(ast: ExpressionNode): 'not-polynomial' | 'too-large' {
   if (isUnaryOperatorNode(ast)) return foldReason(ast.args[0]);
@@ -264,7 +265,8 @@ function foldReason(ast: ExpressionNode): 'not-polynomial' | 'too-large' {
 /**
  * polyFromAst with the reason for a null (ruling 32, controller ruling 24): 'too-large' exactly when
  * one of the five caps above fires (degree 64, the 8192-pair budget, 4096 numerator bits, 72
- * denominator bits, 1024 nodes; an integer exponent above 64 is the degree cap) or evalRational
+ * denominator bits, 1024 nodes; an integer exponent above 64 on a base with a variable is the
+ * degree cap) or evalRational
  * refuses a constant fold for size; 'not-polynomial' otherwise. A part that is not a polynomial
  * outranks a part that is too large.
  */
@@ -410,37 +412,57 @@ export function findWitnessPoint(
   return null;
 }
 
+/** Dense coefficients a0..an; [] or [0] is the zero polynomial. */
 export type Dense = readonly Rational[];
 
+/** The degree above which the exact Sturm kernels do not run (spec 3.6.1 step 5). */
 export const STURM_MAX_DEGREE = 24;
+/** The bit size above which an intermediate coefficient stops the Sturm and gcd work (spec 3.6.1 step 5). */
 export const STURM_MAX_BITS = 4096;
 
 const signOf = (r: Rational): -1 | 0 | 1 => (r.n > 0n ? 1 : r.n < 0n ? -1 : 0);
 
+/** The coefficients with trailing zeros removed; [] for the zero polynomial. */
 export function denseTrim(p: Dense): readonly Rational[] {
   let n = p.length;
   while (n > 0 && (p[n - 1]?.n ?? 0n) === 0n) n--;
   return p.slice(0, n);
 }
 
+/** The degree; -1 for the zero polynomial. */
 export function denseDegree(p: Dense): number {
   return denseTrim(p).length - 1;
 }
 
+/** p(x) by exact Horner. */
 export function denseEval(p: Dense, x: Rational): Rational {
   let acc = ZERO;
   for (let i = p.length - 1; i >= 0; i--) acc = add(mul(acc, x), p[i] ?? ZERO);
   return acc;
 }
 
+/** The derivative, trimmed. */
 export function denseDerivative(p: Dense): readonly Rational[] {
   return denseTrim(p.slice(1).map((c, i) => mul(c, rat(BigInt(i + 1)))));
 }
 
-export function denseDivide(
+/** True when a numerator or a denominator of c has more than maxBits bits. */
+const over = (c: Rational, maxBits: number): boolean =>
+  bitLength(c.n) > maxBits || bitLength(c.d) > maxBits;
+
+/** True when no coefficient of p is over maxBits. */
+const fits = (p: Dense, maxBits: number): boolean => !p.some((c) => over(c, maxBits));
+
+/**
+ * Long division with a bit cap: null as soon as a produced quotient coefficient or running remainder
+ * coefficient is over maxBits, so one division cannot run away (spec 3.7: every check is bounded).
+ * Throws RangeError when b is the zero polynomial.
+ */
+function divideBounded(
   a: Dense,
   b: Dense,
-): { readonly q: readonly Rational[]; readonly r: readonly Rational[] } {
+  maxBits: number,
+): { readonly q: readonly Rational[]; readonly r: readonly Rational[] } | null {
   const divisor = denseTrim(b);
   const lead = divisor.at(-1);
   if (lead === undefined) throw new RangeError('denseDivide: division by the zero polynomial');
@@ -450,9 +472,12 @@ export function denseDivide(
   while (r.length > db) {
     const shift = r.length - 1 - db;
     const c = div(r[r.length - 1] ?? ZERO, lead) ?? ZERO;
+    if (over(c, maxBits)) return null;
     q[shift] = c;
     for (let i = 0; i <= db; i++) {
-      r[shift + i] = sub(r[shift + i] ?? ZERO, mul(c, divisor[i] ?? ZERO));
+      const v = sub(r[shift + i] ?? ZERO, mul(c, divisor[i] ?? ZERO));
+      if (over(v, maxBits)) return null;
+      r[shift + i] = v;
     }
     r.pop();
     while (r.length > 0 && (r[r.length - 1]?.n ?? 0n) === 0n) r.pop();
@@ -460,8 +485,22 @@ export function denseDivide(
   return { q: denseTrim(q), r };
 }
 
-/** Clear denominators, then divide by the gcd of the numerators: positive scaling only. */
-function primitive(p: Dense): readonly Rational[] {
+/** Exact polynomial division a = q·b + r with deg r < deg b; throws RangeError when b is zero. */
+export function denseDivide(
+  a: Dense,
+  b: Dense,
+): { readonly q: readonly Rational[]; readonly r: readonly Rational[] } {
+  const out = divideBounded(a, b, Number.POSITIVE_INFINITY);
+  // With an infinite cap `over` is never true, so null cannot occur; a throw states the invariant.
+  if (out === null) throw new RangeError('denseDivide: unreachable, the cap is infinite');
+  return out;
+}
+
+/**
+ * Clear denominators, then divide by the gcd of the numerators: positive scaling only. Null when a
+ * result coefficient is over maxBits.
+ */
+function primitive(p: Dense, maxBits: number): readonly Rational[] | null {
   const t = denseTrim(p);
   if (t.length === 0) return [];
   let l = 1n;
@@ -469,34 +508,72 @@ function primitive(p: Dense): readonly Rational[] {
   const ints = t.map((c) => (c.n * l) / c.d);
   let g = 0n;
   for (const v of ints) g = gcdBig(g, v);
-  return ints.map((v) => rat(v / g));
+  const out = ints.map((v) => rat(v / g));
+  return fits(out, maxBits) ? out : null;
 }
 
-export function polyGcd(a: Dense, b: Dense): Dense {
+/**
+ * Monic gcd of two univariate polynomials (dense coefficients); [0] when both are zero. Null as soon
+ * as an intermediate coefficient is over maxBits (spec 3.6.1 step 5, 3.7); with the default, infinite
+ * cap it never returns null.
+ */
+export function polyGcd(a: Dense, b: Dense, maxBits = Number.POSITIVE_INFINITY): Dense | null {
   let x = denseTrim(a);
   let y = denseTrim(b);
+  if (!fits(x, maxBits) || !fits(y, maxBits)) return null;
   while (y.length > 0) {
-    const { r } = denseDivide(x, y);
+    const division = divideBounded(x, y, maxBits);
+    if (division === null) return null;
+    const next = primitive(division.r, maxBits);
+    if (next === null) return null;
     x = y;
-    y = primitive(r);
+    y = next;
   }
   const lead = x.at(-1);
   if (lead === undefined) return [ZERO];
-  return x.map((c) => div(c, lead) ?? ZERO);
+  const monic = x.map((c) => div(c, lead) ?? ZERO);
+  return fits(monic, maxBits) ? monic : null;
 }
 
-export function sturmSequence(coeffs: Dense): readonly Dense[] {
+/**
+ * The Sturm sequence of the square-free part of coeffs, each entry primitive. Precondition: coeffs is
+ * not the zero polynomial (it has every real as a root, and the sequence [[0]] counts none); the
+ * caller handles F = 0 before. Null as soon as any coefficient built along the way (the square-free
+ * gcd, its quotient, every remainder, every entry) is over maxBits (spec 3.6.1 step 5, 3.7); with the
+ * default, infinite cap it never returns null.
+ */
+export function sturmSequence(
+  coeffs: Dense,
+  maxBits = Number.POSITIVE_INFINITY,
+): readonly Dense[] | null {
   const p = denseTrim(coeffs);
-  if (p.length <= 1) return [p.length === 0 ? [ZERO] : primitive(p)];
-  const squareFree = denseDivide(p, polyGcd(p, denseDerivative(p))).q;
-  const seq: Dense[] = [primitive(squareFree), primitive(denseDerivative(squareFree))];
+  if (!fits(p, maxBits)) return null;
+  if (p.length <= 1) {
+    const only = p.length === 0 ? [ZERO] : primitive(p, maxBits);
+    return only === null ? null : [only];
+  }
+  const g = polyGcd(p, denseDerivative(p), maxBits);
+  if (g === null) return null;
+  const squareFreeDivision = divideBounded(p, g, maxBits);
+  if (squareFreeDivision === null) return null;
+  const squareFree = squareFreeDivision.q;
+  const head = primitive(squareFree, maxBits);
+  const slope = primitive(denseDerivative(squareFree), maxBits);
+  if (head === null || slope === null) return null;
+  const seq: Dense[] = [head, slope];
   for (;;) {
     const prev = seq[seq.length - 2] ?? [];
     const last = seq[seq.length - 1] ?? [];
     if (denseDegree(last) <= 0) break;
-    const { r } = denseDivide(prev, last);
-    if (r.length === 0) break;
-    seq.push(primitive(r.map((c) => rat(-c.n, c.d))));
+    const division = divideBounded(prev, last, maxBits);
+    if (division === null) return null;
+    if (division.r.length === 0) break;
+    const next = primitive(
+      division.r.map((c) => rat(-c.n, c.d)),
+      maxBits,
+    );
+    if (next === null) return null;
+    seq.push(next);
   }
   return seq;
 }
@@ -522,6 +599,7 @@ function variations(seq: readonly Dense[], at: Rational | '-inf' | '+inf'): numb
   return count;
 }
 
+/** Distinct real roots in (lo, hi]; a null bound means infinity on that side. */
 export function countRealRoots(
   seq: readonly Dense[],
   lo: Rational | null,
@@ -531,12 +609,18 @@ export function countRealRoots(
   return variations(seq, lo ?? '-inf') - variations(seq, hi ?? '+inf');
 }
 
+/** The largest bit length over the numerators and denominators of a sequence. */
 export function maxCoefficientBits(seq: readonly Dense[]): number {
   let bits = 0;
   for (const p of seq) for (const c of p) bits = Math.max(bits, bitLength(c.n), bitLength(c.d));
   return bits;
 }
 
+/**
+ * Float Horner evaluation of the polynomial at z. NaN components when the float evaluation is not
+ * finite (a coefficient, or any intermediate real or imaginary part, is not a finite double): no pass
+ * rule may accept it (ruling 32).
+ */
 export function complexHorner(
   coeffs: Dense,
   z: { readonly re: number; readonly im: number },
@@ -547,6 +631,9 @@ export function complexHorner(
     const c = toNumber(coeffs[i] ?? ZERO);
     const nextRe = re * z.re - im * z.im + c;
     const nextIm = re * z.im + im * z.re;
+    if (!Number.isFinite(c) || !Number.isFinite(nextRe) || !Number.isFinite(nextIm)) {
+      return { re: Number.NaN, im: Number.NaN };
+    }
     re = nextRe;
     im = nextIm;
   }
@@ -576,6 +663,11 @@ function deflate(
   return { rest, order };
 }
 
+/**
+ * The exact limit of num/den (dense coefficients) at a rational point or +-infinity (3.6.3
+ * `limit.rational`): divides out (x - c)^m, then reads the remaining zero order of den per side, or
+ * compares degrees and leading coefficients at +-infinity.
+ */
 export function rationalFunctionLimit(
   num: Dense,
   den: Dense,

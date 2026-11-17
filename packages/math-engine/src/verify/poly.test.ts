@@ -10,6 +10,7 @@ import {
   complexHorner,
   countRealRoots,
   type Dense,
+  denseDerivative,
   denseDivide,
   findWitnessPoint,
   type Poly,
@@ -24,6 +25,7 @@ import {
   polySub,
   polyVariables,
   rationalFunctionLimit,
+  STURM_MAX_BITS,
   sturmSequence,
   univariate,
 } from './poly';
@@ -262,8 +264,15 @@ const R = (x: number): Rational => {
   return r;
 };
 
+/** sturmSequence without a cap cannot return null; a null here would be a test-setup error. */
+const seqOf = (c: Dense): readonly Dense[] => {
+  const seq = sturmSequence(c);
+  if (seq === null) throw new Error('sturmSequence returned null without a cap');
+  return seq;
+};
+
 describe('Sturm counts (3.8)', () => {
-  const cubic = sturmSequence(D('(x-1)*(x-2)*(x-3)'));
+  const cubic = seqOf(D('(x-1)*(x-2)*(x-3)'));
 
   it('counts the three roots of (x-1)(x-2)(x-3) per interval', () => {
     expect(countRealRoots(cubic, null, null)).toBe(3);
@@ -279,17 +288,17 @@ describe('Sturm counts (3.8)', () => {
   });
 
   it('counts distinct roots: x^2 counts 1, (x-1)^3*(x+2)^2 counts 2', () => {
-    expect(countRealRoots(sturmSequence(D('x^2')), null, null)).toBe(1);
-    expect(countRealRoots(sturmSequence(D('(x-1)^3*(x+2)^2')), null, null)).toBe(2);
+    expect(countRealRoots(seqOf(D('x^2')), null, null)).toBe(1);
+    expect(countRealRoots(seqOf(D('(x-1)^3*(x+2)^2')), null, null)).toBe(2);
   });
 
   it('counts no real roots of x^2 + 1 and of a nonzero constant', () => {
-    expect(countRealRoots(sturmSequence(D('x^2 + 1')), null, null)).toBe(0);
-    expect(countRealRoots(sturmSequence(D('7')), null, null)).toBe(0);
+    expect(countRealRoots(seqOf(D('x^2 + 1')), null, null)).toBe(0);
+    expect(countRealRoots(seqOf(D('7')), null, null)).toBe(0);
   });
 
   it('isolates the solver double root 1.000000001379327 at h1 = 1e-8 (3.6.1)', () => {
-    const seq = sturmSequence(D('x^3 - 4*x^2 + 5*x - 2'));
+    const seq = seqOf(D('x^3 - 4*x^2 + 5*x - 2'));
     const r = 1.000000001379327;
     expect(countRealRoots(seq, R(r - 1e-9), R(r + 1e-9))).toBe(0);
     expect(countRealRoots(seq, R(r - 1e-8), R(r + 1e-8))).toBe(1);
@@ -315,6 +324,50 @@ describe('gcd, division and complex Horner', () => {
   it('evaluates x^2 + 1 at i to 0', () => {
     expect(complexHorner(D('x^2 + 1'), { re: 0, im: 1 })).toEqual({ re: 0, im: 0 });
     expect(complexHorner(D('x^2 + 1'), { re: 1, im: 0 })).toEqual({ re: 2, im: 0 });
+    // Overflow (ruling 32): NaN components, so no pass rule can read the value as zero. The first
+    // repro overflows inside the evaluation (re*re - im*im = Infinity - Infinity), the second has a
+    // coefficient (2^1100) that is not a finite double.
+    const huge = complexHorner(D('x^2 + 1'), { re: 1e200, im: 1e200 });
+    expect([Number.isNaN(huge.re), Number.isNaN(huge.im)]).toEqual([true, true]);
+    const bigCoeff = complexHorner(D('(2^55)^20*x^2 + (2^55)^20'), { re: 1, im: 1 });
+    expect([Number.isNaN(bigCoeff.re), Number.isNaN(bigCoeff.im)]).toEqual([true, true]);
+  });
+});
+
+describe('the bit cap stops the work (fix round 1, I1)', () => {
+  // A deterministic 64-bit LCG over BigInt (no Math.random): 16 outputs make one 1024-bit coefficient.
+  const dense1024 = (): Dense => {
+    let state = 0x9e3779b97f4a7c15n;
+    const mask = (1n << 64n) - 1n;
+    const next = (): bigint => {
+      state = (state * 6364136223846793005n + 1442695040888963407n) & mask;
+      return state;
+    };
+    return Array.from({ length: 25 }, () => {
+      let n = 0n;
+      for (let i = 0; i < 16; i++) n = (n << 64n) | next();
+      return rat(n | (1n << 1023n)); // the top bit set: exactly 1024 bits
+    });
+  };
+
+  it('returns null from sturmSequence and polyGcd for degree 24 at 1024 bits, each under 1000 ms', () => {
+    const p = dense1024();
+    const startSturm = performance.now();
+    const seq = sturmSequence(p, STURM_MAX_BITS);
+    const sturmMs = performance.now() - startSturm;
+    const startGcd = performance.now();
+    const g = polyGcd(p, denseDerivative(p), STURM_MAX_BITS);
+    const gcdMs = performance.now() - startGcd;
+    expect([seq, g]).toEqual([null, null]);
+    expect(sturmMs).toBeLessThan(1000);
+    expect(gcdMs).toBeLessThan(1000);
+  });
+
+  it('gives the same result with and without a cap that is not reached', () => {
+    const f = D('(x-1)^2*(x-2)*(x^2+1)');
+    expect(sturmSequence(f, STURM_MAX_BITS)).toEqual(sturmSequence(f));
+    expect(polyGcd(f, denseDerivative(f), STURM_MAX_BITS)).toEqual(polyGcd(f, denseDerivative(f)));
+    expect(sturmSequence(D('x^3 - 3*x + 1'), 2)).toBeNull();
   });
 });
 
