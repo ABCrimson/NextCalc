@@ -1,17 +1,29 @@
 /**
  * Independent float64 interpreter over ExpressionNode (spec 3.8): real values, forward-mode dual
- * numbers, outward-rounded intervals and the non-finite cause of a point value. Written from the mathematical definitions, not
+ * numbers, outward-rounded intervals, the non-finite cause of a point value (with an exact pole
+ * prover over ./rational) and the underflow test. Written from the mathematical definitions, not
  * ported from parser/evaluator.ts, symbolic/* or cas/* (import fence, P2).
  */
 import type { ExpressionNode } from '../parser/ast';
 import {
+  createOperatorNode,
+  createSymbolNode,
+  createUnaryOperatorNode,
   isConstantNode,
   isFunctionNode,
   isOperatorNode,
   isSymbolNode,
   isUnaryOperatorNode,
 } from '../parser/ast';
-import { cmp, exactRational, mul as mulRat, type Rational, rat } from './rational';
+import {
+  cmp,
+  evalRational,
+  exactRational,
+  mul as mulRat,
+  type Rational,
+  rat,
+  rationalFromNumber,
+} from './rational';
 import type { AngleUnit } from './types';
 
 export interface Interval {
@@ -291,7 +303,16 @@ function binaryReal(op: string, a: number, b: number): number {
  * must not be absorbed by the outer operation); a non-finite result (NaN or +-Infinity) propagates.
  */
 export function evalReal(ast: ExpressionNode, ctx: InterpContext): number {
-  const node = ast;
+  const child = (node: ExpressionNode): number => evalReal(node, ctx);
+  return realStep(ast, ctx, child);
+}
+
+/** One node of evalReal, its operands read through `child` (direct recursion, or a per-call memo). */
+function realStep(
+  node: ExpressionNode,
+  ctx: InterpContext,
+  child: (node: ExpressionNode) => number,
+): number {
   if (isConstantNode(node)) return constantValue(node.value);
   if (isSymbolNode(node)) {
     const bound = lookup(ctx, node.name);
@@ -300,19 +321,19 @@ export function evalReal(ast: ExpressionNode, ctx: InterpContext): number {
     return INTERP_CONSTANTS.get(node.name) ?? Number.NaN;
   }
   if (isUnaryOperatorNode(node)) {
-    const v = evalReal(node.args[0], ctx);
+    const v = child(node.args[0]);
     return node.op === '-' ? -v : v;
   }
   if (isOperatorNode(node)) {
-    const a = evalReal(node.args[0], ctx);
-    const b = evalReal(node.args[1], ctx);
+    const a = child(node.args[0]);
+    const b = child(node.args[1]);
     const value = binaryReal(node.op, a, b);
     return Number.isFinite(value) && !(Number.isFinite(a) && Number.isFinite(b))
       ? Number.NaN
       : value;
   }
   if (isFunctionNode(node)) {
-    const args = node.args.map((arg) => evalReal(arg, ctx));
+    const args = node.args.map(child);
     const value = applyReal(node.fn, args, ctx.angleUnit);
     return Number.isFinite(value) && !args.every((v) => Number.isFinite(v)) ? Number.NaN : value;
   }
@@ -893,8 +914,6 @@ export function evalInterval(ast: ExpressionNode, ctx: InterpContext): Interval 
   return WHOLE; // a RelationalNode has no value: no information
 }
 
-type Structural = 'domain' | 'pole';
-
 /** The smallest normal float; below it a float may be a non-zero value rounded toward 0. */
 const MIN_NORMAL = 2 ** -1022;
 /**
@@ -914,69 +933,267 @@ const TINY_AT_TINY: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * True when evalReal(node) is below MIN_NORMAL only because a non-zero value underflowed: exp of a
- * finite argument; a product, quotient or power of finite operands that are non-zero or themselves
- * underflowed; a sum or difference of finite operands that are each 0 or underflowed, at least one
- * underflowed; a floored modulo of an underflowed operand by a finite non-zero divisor. Such a node
- * is not known to be a zero of the true expression, so it is no pole of the node above it (3.7:
- * overflow never counts, and neither does underflow).
+ * f(0) = 0 exactly (revision ruling 31's list, route (b)), in radians and in degrees alike. `asinh`
+ * is on the ruling's list but not in the parser's MathFunction union, so no node carries it today.
  */
-function underflowed(node: ExpressionNode, ctx: InterpContext): boolean {
-  if (!(Math.abs(evalReal(node, ctx)) < MIN_NORMAL)) return false;
-  const nonZero = (child: ExpressionNode): boolean => {
-    const v = evalReal(child, ctx);
-    return Number.isFinite(v) && (v !== 0 || underflowed(child, ctx));
-  };
-  if (isUnaryOperatorNode(node)) return underflowed(node.args[0], ctx);
-  if (isOperatorNode(node)) {
-    const [left, right] = node.args;
-    if (node.op === '*') return nonZero(left) && nonZero(right);
-    if (node.op === '+' || node.op === '-') {
-      // One underflow test per operand: testing twice doubles the work at every term of a chain.
-      const flags = [left, right].map((c) => {
-        const v = evalReal(c, ctx);
-        return { ok: Number.isFinite(v), zero: v === 0, under: underflowed(c, ctx) };
-      });
-      return flags.every((f) => f.ok && (f.zero || f.under)) && flags.some((f) => f.under);
-    }
-    const r = evalReal(right, ctx);
-    if (node.op === '%') return underflowed(left, ctx) && Number.isFinite(r) && r !== 0;
-    if (node.op !== '/' && node.op !== '^') return false;
-    return nonZero(left) && Number.isFinite(r) && r !== 0;
-  }
-  if (!isFunctionNode(node)) return false;
-  const arg = node.args[0];
-  if (arg === undefined) return false;
-  if (node.fn === 'exp') return Number.isFinite(evalReal(arg, ctx));
-  return TINY_AT_TINY.has(node.fn) && underflowed(arg, ctx);
-}
+const ZERO_AT_ZERO: ReadonlySet<string> = new Set([
+  'sin',
+  'tan',
+  'asin',
+  'atan',
+  'sinh',
+  'tanh',
+  'asinh',
+  'sqrt',
+  'cbrt',
+  'abs',
+]);
+/** One-argument logarithms: exactly 0 at an argument of exactly 1, singular at exactly 0. */
+const LOGS: ReadonlySet<string> = new Set(['log', 'ln', 'log10', 'log2']);
+/** Angle-input functions that are exactly 0 at some multiple of 90 degrees. */
+const DEG_ZEROS: ReadonlySet<string> = new Set(['sin', 'cos', 'tan', 'cot']);
+
+const RAT_ONE: Rational = rat(1n);
+/** Placeholders for operands whose exact values are already known (PointScope.rational). */
+const LEFT = createSymbolNode('l');
+const RIGHT = createSymbolNode('r');
+/** 2^53: an integer of at most this magnitude is exact as a float. */
+const EXACT_INT = 2n ** 53n;
 
 /**
- * The structural cause a node itself adds, read from the enclosures of its arguments. A pole needs
- * a finite, non-underflowed operand under the pole test, and for `/` and `%` a float divisor of
- * exactly 0 (ruling 14): an overflowed operand (1/Inf is 0) or a divisor whose enclosure merely
- * touches 0 is not a proven pole, so the cause falls through to overflow.
+ * The per-call state of nonFiniteCause and underflowsAnywhere at one point: evalReal values,
+ * underflow flags, exact values and the prover's answers, each memoised per node, so every node is
+ * evaluated, tested and proved at most once per call (no exponential re-evaluation, ruling 16).
  */
-function ownCause(ast: ExpressionNode, ctx: InterpContext): Structural | null {
-  const finite = (node: ExpressionNode): boolean => Number.isFinite(evalReal(node, ctx));
+class PointScope {
+  readonly #values = new Map<ExpressionNode, number>();
+  readonly #unders = new Map<ExpressionNode, boolean>();
+  readonly #rationals = new Map<ExpressionNode, Rational | null>();
+  readonly #zeros = new Map<ExpressionNode, boolean>();
+  #point: Readonly<Record<string, Rational>> | undefined;
+  readonly ctx: InterpContext;
+
+  constructor(ctx: InterpContext) {
+    this.ctx = ctx;
+  }
+
+  /** evalReal(node, ctx), memoised. */
+  value(node: ExpressionNode): number {
+    const known = this.#values.get(node);
+    if (known !== undefined) return known;
+    const v = realStep(node, this.ctx, (child) => this.value(child));
+    this.#values.set(node, v);
+    return v;
+  }
+
+  finite(node: ExpressionNode): boolean {
+    return Number.isFinite(this.value(node));
+  }
+
+  /**
+   * True when evalReal(node) is below MIN_NORMAL only because a non-zero value underflowed: exp of
+   * a finite argument; a product of finite operands that are each non-zero or underflowed; a
+   * quotient or power of such a left operand by a finite non-zero right operand; a sum or
+   * difference of finite operands that are each 0 or underflowed, at least one underflowed; a
+   * floored modulo of an underflowed operand by a finite non-zero divisor; unary minus or plus, and
+   * the TINY_AT_TINY functions, of an underflowed argument. Such a node is not known to be a zero
+   * of the true expression, so it is no pole of the node above it (3.7: overflow never counts, and
+   * neither does underflow), and a residual reached through it is no evidence (ruling 30).
+   */
+  under(node: ExpressionNode): boolean {
+    const known = this.#unders.get(node);
+    if (known !== undefined) return known;
+    const u = this.#underflowed(node);
+    this.#unders.set(node, u);
+    return u;
+  }
+
+  #underflowed(node: ExpressionNode): boolean {
+    if (!(Math.abs(this.value(node)) < MIN_NORMAL)) return false;
+    const nonZero = (child: ExpressionNode): boolean =>
+      this.finite(child) && (this.value(child) !== 0 || this.under(child));
+    if (isUnaryOperatorNode(node)) return this.under(node.args[0]);
+    if (isOperatorNode(node)) {
+      const [left, right] = node.args;
+      if (node.op === '*') return nonZero(left) && nonZero(right);
+      if (node.op === '+' || node.op === '-') {
+        const both = [left, right];
+        return (
+          both.every((c) => this.finite(c) && (this.value(c) === 0 || this.under(c))) &&
+          both.some((c) => this.under(c))
+        );
+      }
+      const r = this.value(right);
+      if (node.op === '%') return this.under(left) && Number.isFinite(r) && r !== 0;
+      if (node.op !== '/' && node.op !== '^') return false;
+      return nonZero(left) && Number.isFinite(r) && r !== 0;
+    }
+    if (!isFunctionNode(node)) return false;
+    const arg = node.args[0];
+    if (arg === undefined) return false;
+    if (node.fn === 'exp') return this.finite(arg);
+    return TINY_AT_TINY.has(node.fn) && this.under(arg);
+  }
+
+  /** Each variable's point read as its shortest decimal (controller ruling 23); built once. */
+  #pointVars(): Readonly<Record<string, Rational>> {
+    if (this.#point === undefined) {
+      const entries: [string, Rational][] = [];
+      for (const [name, bound] of Object.entries(this.ctx.vars)) {
+        const r = typeof bound === 'number' ? rationalFromNumber(bound) : null;
+        if (r !== null) entries.push([name, r]);
+      }
+      // fromEntries defines own properties, so even a variable named __proto__ stays a variable.
+      this.#point = Object.fromEntries(entries);
+    }
+    return this.#point;
+  }
+
+  /**
+   * The exact value of node at the point by evalRational, or null when it is not
+   * rational-evaluable. Each operator is folded by evalRational over placeholders bound to its
+   * operands' memoised exact values, so a chain costs one fold per node, not one per subtree.
+   */
+  rational(node: ExpressionNode): Rational | null {
+    if (this.#rationals.has(node)) return this.#rationals.get(node) ?? null;
+    let r: Rational | null = null;
+    try {
+      if (isConstantNode(node) || isSymbolNode(node)) {
+        r = evalRational(node, this.#pointVars());
+      } else if (isUnaryOperatorNode(node)) {
+        const a = this.rational(node.args[0]);
+        r =
+          a === null
+            ? null
+            : evalRational(createUnaryOperatorNode(node.op, node.fn, [LEFT]), { l: a });
+      } else if (isOperatorNode(node)) {
+        const a = this.rational(node.args[0]);
+        const b = a === null ? null : this.rational(node.args[1]);
+        r =
+          a === null || b === null
+            ? null
+            : evalRational(createOperatorNode(node.op, node.fn, [LEFT, RIGHT]), { l: a, r: b });
+      }
+    } catch {
+      // evalRational guards its divisions; any other failure is "not proved", never a throw.
+      r = null;
+    }
+    this.#rationals.set(node, r);
+    return r;
+  }
+
+  /** Route (a) for a target value: the exact value of node is exactly `target`. */
+  exactly(node: ExpressionNode, target: Rational): boolean {
+    const r = this.rational(node);
+    return r !== null && cmp(r, target) === 0;
+  }
+
+  /**
+   * True only when node's exact value at the point is PROVED to be exactly 0 (revision ruling 31):
+   * (a) evalRational gives exactly 0, or (b) a listed exact identity. Sound and incomplete: an
+   * unproved zero is reported as false, never guessed.
+   */
+  zero(node: ExpressionNode): boolean {
+    const known = this.#zeros.get(node);
+    if (known !== undefined) return known;
+    this.#zeros.set(node, false); // a node is proved at most once per call
+    const z = this.#proveZero(node);
+    this.#zeros.set(node, z);
+    return z;
+  }
+
+  #proveZero(node: ExpressionNode): boolean {
+    // (a) A rational-evaluable node is decided by its exact value alone.
+    const r = this.rational(node);
+    if (r !== null) return r.n === 0n;
+    // (b) The listed identities.
+    if (isUnaryOperatorNode(node)) return this.zero(node.args[0]);
+    if (isOperatorNode(node)) {
+      const [left, right] = node.args;
+      if (node.op === '*') {
+        return (this.zero(left) && this.finite(right)) || (this.zero(right) && this.finite(left));
+      }
+      if (node.op === '^') {
+        const e = this.rational(right);
+        return e !== null && e.d === 1n && e.n > 0n && this.zero(left);
+      }
+      return false;
+    }
+    if (!isFunctionNode(node)) return false;
+    const [arg, second] = node.args;
+    if (arg === undefined) return false;
+    // Not a final answer: sin(180) in degrees is 0 by the quadrant rule below.
+    if (second === undefined && ZERO_AT_ZERO.has(node.fn) && this.zero(arg)) return true;
+    if (LOGS.has(node.fn)) {
+      if (!this.exactly(arg, RAT_ONE)) return false;
+      if (second === undefined) return true;
+      // log(1, b) = 0 / ln(b) is 0 only for a base whose ln is certified finite and non-zero.
+      return this.finite(second) && excludesZero(logI(evalInterval(second, this.ctx), Math.log));
+    }
+    if (this.ctx.angleUnit === 'deg' && DEG_ZEROS.has(node.fn) && second === undefined) {
+      const q = this.#quadrants(arg);
+      return q !== null && trigFromSinCos(node.fn, q.s, q.c) === 0;
+    }
+    return false;
+  }
+
+  /**
+   * sin and cos, in degrees, of an argument whose exact value is an integer multiple of 90 of
+   * magnitude at most 2^53 (so the float is the exact value), by the exact quadrant reduction
+   * degSinCos: each is exactly 0, 1 or -1. null when the argument is not proved such a multiple.
+   */
+  #quadrants(arg: ExpressionNode): { readonly s: number; readonly c: number } | null {
+    const r = this.rational(arg);
+    if (r === null || r.d !== 1n || r.n % 90n !== 0n) return null;
+    if (r.n > EXACT_INT || r.n < -EXACT_INT) return null;
+    return degSinCos(Number(r.n));
+  }
+
+  /** tan, sec (cos is 0), csc, cot (sin is 0) are singular at their argument: proved exactly. */
+  singularTrig(fn: string, arg: ExpressionNode): boolean {
+    if (this.ctx.angleUnit === 'deg') {
+      const q = this.#quadrants(arg);
+      if (q === null) return false;
+      return fn === 'tan' || fn === 'sec' ? q.c === 0 : q.s === 0;
+    }
+    // Radians: no non-zero rational is a multiple of pi/2, so only csc and cot at an exact 0.
+    return (fn === 'csc' || fn === 'cot') && this.zero(arg);
+  }
+}
+
+type OwnCause = 'domain' | 'pole' | 'unresolved';
+
+/**
+ * The structural cause a node itself adds, read from the enclosures of its arguments. A candidate
+ * pole needs a finite, non-underflowed operand under the pole test, and for `/` and `%` a float
+ * divisor of exactly 0 (ruling 14): an overflowed operand (1/Inf is 0) or a divisor whose enclosure
+ * merely touches 0 is not a candidate, so the cause falls through to overflow. A candidate is
+ * 'pole' only when the exact prover proves its singular operand singular, else 'unresolved'
+ * (revision ruling 31).
+ */
+function ownCause(ast: ExpressionNode, s: PointScope): OwnCause | null {
+  const { ctx } = s;
+  const proved = (ok: boolean): OwnCause => (ok ? 'pole' : 'unresolved');
   if (isOperatorNode(ast)) {
     const [left, right] = ast.args;
     const a = evalInterval(left, ctx);
     const b = evalInterval(right, ctx);
     if (ast.op === '/' || ast.op === '%') {
-      return containsZero(b) &&
-        finite(right) &&
-        evalReal(right, ctx) === 0 &&
-        !underflowed(right, ctx)
-        ? 'pole'
+      return containsZero(b) && s.finite(right) && s.value(right) === 0 && !s.under(right)
+        ? proved(s.zero(right))
         : null;
     }
     if (ast.op !== '^') return null;
+    // The interval certifies the exponent negative; the pole needs the base proved exactly 0.
     if (isPoint(b) && Number.isInteger(b.lo)) {
-      return b.lo < 0 && containsZero(a) && finite(left) && !underflowed(left, ctx) ? 'pole' : null;
+      return b.lo < 0 && containsZero(a) && s.finite(left) && !s.under(left)
+        ? proved(s.zero(left))
+        : null;
     }
     if (a.hi < 0) return Math.ceil(b.lo) > b.hi ? 'domain' : null;
-    return containsZero(a) && b.hi < 0 && finite(left) && !underflowed(left, ctx) ? 'pole' : null;
+    return containsZero(a) && b.hi < 0 && s.finite(left) && !s.under(left)
+      ? proved(s.zero(left))
+      : null;
   }
   if (!isFunctionNode(ast)) return null;
   const raw = ast.args[0];
@@ -992,11 +1209,16 @@ function ownCause(ast: ExpressionNode, ctx: InterpContext): Structural | null {
     case 'log10':
     case 'log2': {
       if (a.hi < 0) return 'domain';
-      if (containsZero(a)) return finite(raw) && !underflowed(raw, ctx) ? 'pole' : null;
+      if (containsZero(a)) {
+        return s.finite(raw) && !s.under(raw) ? proved(s.zero(raw)) : null;
+      }
       if (second === undefined) return null;
       const base = evalInterval(second, ctx);
       if (base.hi < 0) return 'domain';
-      return containsZero(logI(base, Math.log)) && finite(second) ? 'pole' : null;
+      // log(a, b) = ln a / ln b is singular at a base of exactly 1.
+      return containsZero(logI(base, Math.log)) && s.finite(second)
+        ? proved(s.exactly(second, RAT_ONE))
+        : null;
     }
     case 'asin':
     case 'acos':
@@ -1006,11 +1228,13 @@ function ownCause(ast: ExpressionNode, ctx: InterpContext): Structural | null {
       return a.lo > -1 && a.hi < 1 ? 'domain' : null;
     case 'tan':
     case 'sec':
-      return finite(raw) && piMultiplesIn(a.lo, a.hi, 0.5).ks.length > 0 ? 'pole' : null;
+      return s.finite(raw) && piMultiplesIn(a.lo, a.hi, 0.5).ks.length > 0
+        ? proved(s.singularTrig(ast.fn, raw))
+        : null;
     case 'csc':
     case 'cot':
-      return finite(raw) && piMultiplesIn(a.lo, a.hi, 0).ks.length > 0 && !underflowed(raw, ctx)
-        ? 'pole'
+      return s.finite(raw) && piMultiplesIn(a.lo, a.hi, 0).ks.length > 0 && !s.under(raw)
+        ? proved(s.singularTrig(ast.fn, raw))
         : null;
     case 'factorial':
       return isPoint(a) && Number.isNaN(factorial(a.lo)) ? 'domain' : null;
@@ -1025,21 +1249,48 @@ function ownCause(ast: ExpressionNode, ctx: InterpContext): Structural | null {
   }
 }
 
-/** null when evalReal(node) is finite; else the first structural cause found below, else the node's own. */
-function structuralCause(ast: ExpressionNode, ctx: InterpContext): Structural | null {
-  if (Number.isFinite(evalReal(ast, ctx))) return null;
+/** null when evalReal(node) is finite; else the first cause found below, else the node's own. */
+function structuralCause(ast: ExpressionNode, s: PointScope): OwnCause | null {
+  if (s.finite(ast)) return null;
   for (const child of ast.args ?? []) {
-    const c = structuralCause(child, ctx);
+    const c = structuralCause(child, s);
     if (c !== null) return c;
   }
-  return ownCause(ast, ctx);
+  return ownCause(ast, s);
 }
 
-/** Why evalReal is not finite at a point: 'domain', 'pole', else 'overflow'; null when finite. */
+/**
+ * Why evalReal is not finite at a point (spec 3.8): 'domain' (an argument enclosure wholly outside
+ * a domain); 'pole' only when the singular operand of a candidate pole is proved exactly singular
+ * (revision ruling 31: the point read as rationalFromNumber, then evalRational or a listed exact
+ * identity); 'unresolved' for a candidate pole the prover cannot prove; else 'overflow'; null when
+ * evalReal is finite. The first candidate or domain cause found (operands before the node) decides.
+ * Only 'domain' and 'pole' are structural (3.7); 'overflow' and 'unresolved' leave a claim
+ * undecided.
+ */
 export function nonFiniteCause(
   ast: ExpressionNode,
   ctx: InterpContext,
-): 'domain' | 'pole' | 'overflow' | null {
-  if (Number.isFinite(evalReal(ast, ctx))) return null;
-  return structuralCause(ast, ctx) ?? 'overflow';
+): 'domain' | 'pole' | 'overflow' | 'unresolved' | null {
+  const s = new PointScope(ctx);
+  if (s.finite(ast)) return null;
+  return structuralCause(ast, s) ?? 'overflow';
+}
+
+/**
+ * True when some node of `ast` has a finite evalReal value below 2^-1022 in magnitude (0
+ * included) only because a non-zero value underflowed (PointScope.under, the definition the pole
+ * test uses, applied at every node). A residual reached through such a node is no evidence for a
+ * pass: spec 3.6.1 step 4 rule (ii), revision ruling 30; `2*x - 2*x` is exactly 0 and never
+ * counts. One evaluation and one underflow test per node (memoised), the walk iterative; never
+ * throws.
+ */
+export function underflowsAnywhere(ast: ExpressionNode, ctx: InterpContext): boolean {
+  const s = new PointScope(ctx);
+  const stack: ExpressionNode[] = [ast];
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    if (s.under(node)) return true;
+    stack.push(...(node.args ?? []));
+  }
+  return false;
 }

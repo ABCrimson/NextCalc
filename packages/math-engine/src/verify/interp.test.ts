@@ -26,7 +26,9 @@ import {
   nextUp,
   nonFiniteCause,
   piMultiplesIn,
+  underflowsAnywhere,
 } from './interp';
+import { evalRational, rationalFromNumber } from './rational';
 
 // mathjs 15.2.0 types its factory map as `Record<string, FactoryFunctionMap>` members, so under
 // noUncheckedIndexedAccess `all` reads as possibly undefined; the guard narrows it without a `!`.
@@ -540,5 +542,116 @@ describe('nonFiniteCause (3.8)', () => {
     expect(elapsed).toBeLessThan(1000);
     expect(c).not.toBe('pole');
     expect(c).not.toBe('domain');
+  });
+});
+
+/** Rational-evaluable ASTs over x: + - * of leaves, small integer powers and unary minus. */
+const rationalAst = fc.letrec<{ node: ExpressionNode }>((tie) => ({
+  node: fc.oneof(
+    { depthSize: 'small', maxDepth: 3 },
+    fc.oneof(
+      fc.constant(createSymbolNode('x')),
+      fc.integer({ min: 1, max: 5 }).map((n) => createConstantNode(n)),
+      fc.integer({ min: 1, max: 49 }).map((n) => createConstantNode(n / 10)),
+    ),
+    fc
+      .tuple(fc.constantFrom<Operator>('+', '-', '*'), tie('node'), tie('node'))
+      .map(([op, l, r]) => createOperatorNode(op, op, [l, r])),
+    fc
+      .tuple(tie('node'), fc.integer({ min: 2, max: 3 }))
+      .map(([b, e]) => createOperatorNode('^', '^', [b, createConstantNode(e)])),
+    tie('node').map((a) => createUnaryOperatorNode('-', 'unaryMinus', [a])),
+  ),
+})).node;
+
+describe('nonFiniteCause and underflowsAnywhere (Step A2, revision rulings 30 and 31)', () => {
+  const cause = (s: string, x: number) => nonFiniteCause(parse(s), rad({ x }));
+
+  it('gives unresolved, never pole, for a float divisor of 0 whose true divisor is not 0 (ruling 31)', () => {
+    expect(cause('1/((x + 10^-17) - x)', 1)).toBe('unresolved');
+    expect(cause('1/(sqrt(x^2+1) - 1)', 1e-9)).toBe('unresolved');
+    expect(cause('1/ln(1 + exp(-1/x^2))', 0.1)).toBe('unresolved');
+  });
+
+  it('proves the poles 1/(x-1) at 1, (x^2-1)/(x-1) at 1 and 1/sin(x) at 0 (ruling 31)', () => {
+    expect(cause('1/(x-1)', 1)).toBe('pole');
+    expect(cause('(x^2-1)/(x-1)', 1)).toBe('pole');
+    expect(cause('1/sin(x)', 0)).toBe('pole');
+    // Controller ruling 23: the point is read as its shortest decimal, as evalRational reads literals.
+    expect(cause('1/(x - 0.1)', 0.1)).toBe('pole');
+    // Degree mode: sin at an exact multiple of 180 degrees is exactly 0 (exact quadrant reduction).
+    expect(nonFiniteCause(parse('1/sin(x)'), deg({ x: 180 }))).toBe('pole');
+  });
+
+  it('whenever it says pole, exact re-evaluation of the singular operand agrees (ruling 31 property)', () => {
+    // A divisor g - c, with c the float value of g at x, is 0 in floats; its exact value at the
+    // decimal reading of x is 0 only when g's float evaluation was exact. Wrappers exercise the
+    // identity route (sin of a proved 0), unary minus and a positive integer power.
+    let poles = 0;
+    let unresolved = 0;
+    fc.assert(
+      fc.property(
+        rationalAst,
+        fc.boolean(),
+        fc.constantFrom('none', 'sin', 'neg', 'square'),
+        fc.oneof(
+          fc.integer({ min: -50, max: 50 }).map((n) => n / 10),
+          fc.double({ min: -5, max: 5, noNaN: true }),
+        ),
+        (g, shifted, wrap, x) => {
+          const c = evalReal(g, rad({ x }));
+          if (!Number.isFinite(c)) return;
+          const d = shifted ? createOperatorNode('-', '-', [g, createConstantNode(c)]) : g;
+          const w =
+            wrap === 'sin'
+              ? createFunctionNode('sin', [d])
+              : wrap === 'neg'
+                ? createUnaryOperatorNode('-', 'unaryMinus', [d])
+                : wrap === 'square'
+                  ? createOperatorNode('^', '^', [d, createConstantNode(2)])
+                  : d;
+          const f = createOperatorNode('/', '/', [createConstantNode(1), w]);
+          const verdict = nonFiniteCause(f, rad({ x }));
+          if (verdict === 'unresolved') unresolved++;
+          if (verdict !== 'pole') return;
+          poles++;
+          const xr = rationalFromNumber(x);
+          const exact = xr === null ? null : evalRational(d, { x: xr });
+          expect(exact?.n).toBe(0n);
+        },
+      ),
+      { numRuns: 1000 },
+    );
+    // The property is not vacuous: both outcomes occur.
+    expect(poles).toBeGreaterThan(0);
+    expect(unresolved).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('underflowsAnywhere flags exp underflow and not exact cancellation (ruling 30)', () => {
+    const under = (s: string, x: number) => underflowsAnywhere(parse(s), rad({ x }));
+    expect(under('exp(-x)', 1000)).toBe(true);
+    expect(under('exp(-1000*x^2) + 1 - 1', 1)).toBe(true);
+    expect(under('exp(-1000*x)', 1)).toBe(true);
+    expect(under('1 + exp(-x) - 1', 1000)).toBe(true);
+    expect(under('x*x', 1e-200)).toBe(true);
+    expect(under('2*x - 2*x', 3)).toBe(false);
+    expect(under('exp(-x)', 30)).toBe(false);
+    expect(under('x - x', 1)).toBe(false);
+    expect(under('sin(x)', 0)).toBe(false);
+    // Math.SQRT2 is the float 1.4142135623730951: x^2 - 2 is 4.4e-16 there, far above 2^-1022.
+    expect(under('x^2 - 2', Math.SQRT2)).toBe(false);
+    // Bounded (ruling 16's pattern, timing only our own call): one evaluation per node, so the
+    // 30-term chain of underflowed terms finishes in milliseconds.
+    const n = 30;
+    const terms = [
+      ...Array.from({ length: n / 2 }, () => '+ exp(-745)'),
+      ...Array.from({ length: n / 2 }, () => '- exp(-745)'),
+    ];
+    const ast = parse(`ln(0 ${terms.join(' ')})`);
+    const start = performance.now();
+    const flagged = underflowsAnywhere(ast, rad({ x: 0 }));
+    const elapsed = performance.now() - start;
+    expect(elapsed).toBeLessThan(1000);
+    expect(flagged).toBe(true);
   });
 });
