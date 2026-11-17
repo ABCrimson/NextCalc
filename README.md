@@ -281,7 +281,7 @@ pnpm dev
 # Open http://localhost:3005
 ```
 
-> **Prerequisites**: Node.js >= 26 (root `engines.node` `>=26.0.0`; Vercel builds on its latest 26.x; CI, `.nvmrc` and the Workers pin 26.13.1, the newest build that runs this repository), pnpm 12.21.0
+> **Prerequisites**: Node.js >= 26 (root `engines.node` `>=26.0.0`; Vercel builds on its latest 26.x; CI, `.nvmrc` and the Workers pin 26.13.1, the newest build that runs this repository), pnpm 12.22.0
 
 ---
 

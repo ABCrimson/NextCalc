@@ -62,21 +62,21 @@ minimumReleaseAgeExclude:
   - "@next/swc-win32-x64-msvc@16.5.0-canary.53"
   - "@nosecone/next@1.16.0"
   - "@playwright/test@1.66.0-alpha-2026-11-17"
-  - "@sentry/browser-utils@11.13.0"
-  - "@sentry/browser@11.13.0"
-  - "@sentry/bundler-plugins@11.13.0"
-  - "@sentry/cloudflare@11.13.0"
-  - "@sentry/core@11.13.0"
-  - "@sentry/feedback@11.13.0"
-  - "@sentry/nextjs@11.13.0"
-  - "@sentry/node@11.13.0"
-  - "@sentry/opentelemetry@11.13.0"
-  - "@sentry/react@11.13.0"
-  - "@sentry/replay-canvas@11.13.0"
-  - "@sentry/replay@11.13.0"
-  - "@sentry/server-runtime-injection@11.13.0"
-  - "@sentry/server-utils@11.13.0"
-  - "@sentry/vercel-edge@11.13.0"
+  - "@sentry/browser-utils@11.14.0"
+  - "@sentry/browser@11.14.0"
+  - "@sentry/bundler-plugins@11.14.0"
+  - "@sentry/cloudflare@11.14.0"
+  - "@sentry/core@11.14.0"
+  - "@sentry/feedback@11.14.0"
+  - "@sentry/nextjs@11.14.0"
+  - "@sentry/node@11.14.0"
+  - "@sentry/opentelemetry@11.14.0"
+  - "@sentry/react@11.14.0"
+  - "@sentry/replay-canvas@11.14.0"
+  - "@sentry/replay@11.14.0"
+  - "@sentry/server-runtime-injection@11.14.0"
+  - "@sentry/server-utils@11.14.0"
+  - "@sentry/vercel-edge@11.14.0"
   - "@testing-library/user-event@14.6.12"
   - "@typescript/typescript-darwin-arm64@7.1.0-dev.20261117.1"
   - "@typescript/typescript-darwin-x64@7.1.0-dev.20261117.1"
@@ -102,6 +102,14 @@ minimumReleaseAgeExclude:
   - vite@8.4.0-beta.1
   - lucide-react@1.74.0
   - scheduler@0.28.0-canary-a8342585-20261117
+  - "@turbo/darwin-64@2.11.12-canary.4"
+  - "@turbo/darwin-arm64@2.11.12-canary.4"
+  - "@turbo/linux-64@2.11.12-canary.4"
+  - "@turbo/linux-arm64@2.11.12-canary.4"
+  - "@turbo/windows-64@2.11.12-canary.4"
+  - "@turbo/windows-arm64@2.11.12-canary.4"
+  - tailwind-merge@3.7.0-dev.edad9f1ff1d9ed27a8b1df4b0af6e7104e60d2b3
+  - turbo@2.11.12-canary.4
 
 # Force a single React copy (deduplicate the 19.3 canary across all consumers); the pin lives in `catalog:`.
 # rxjs: force 8 for @apollo/client (its runtime is rxjs-8-compatible; the <8 peer pin is cosmetic).
