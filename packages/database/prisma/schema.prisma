@@ -1,6 +1,6 @@
 // NextCalc Pro Database Schema
 // Prisma 8 with PostgreSQL (Neon)
-// Features: query plan caching, partial indexes, nested transaction savepoints
+// Features: partial indexes (preview), nested transaction savepoints; the client caches query plans by default
 // Shared across all apps via @nextcalc/database
 
 generator client {

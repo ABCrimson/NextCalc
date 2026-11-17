@@ -21,18 +21,19 @@
         "GITHUB_CLIENT_SECRET",
         "UPSTASH_REDIS_REST_URL",
         "UPSTASH_REDIS_REST_TOKEN",
-        "NEXT_PUBLIC_ENABLE_PLOT_ENGINE",
-        "NEXT_PUBLIC_ENABLE_WORKSHEETS",
-        "NEXT_PUBLIC_ENABLE_FORUM",
-        "NEXT_PUBLIC_ENABLE_LATEX",
-        "NEXT_PUBLIC_ENABLE_PLOTS",
-        "NEXT_PUBLIC_ENABLE_HISTORY",
         "SENTRY_AUTH_TOKEN",
         "SENTRY_DSN",
         "NEXT_PUBLIC_SENTRY_DSN",
         "NEXT_PUBLIC_EXPORT_SERVICE_URL"
       ],
-      "outputs": [".next/**", "build/**"],
+      "outputs": [
+        ".next/**",
+        "!.next/cache/**",
+        "!.next/dev/**",
+        "public/sw.js",
+        "public/sw.js.map",
+        "public/swe-worker*"
+      ],
       "outputLogs": "new-only"
     },
     "transit": {

@@ -21,6 +21,9 @@ apps/web/public/sw.js
 apps/web/public/sw.js.map
 apps/web/public/swe-worker*
 
+# Wrangler local state (created by `wrangler dev` in the Workers)
+.wrangler/
+
 # Git worktrees
 .worktrees/
 

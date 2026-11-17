@@ -328,6 +328,7 @@ Generator settings in `packages/database/prisma/schema.prisma`:
 |---------|-------------|
 | `compilerBuild = "fast"` | Speed-optimized query compiler (larger footprint, suited to Node.js) |
 | `previewFeatures = ["partialIndexes"]` | Filtered indexes with `where:` conditions, used for the non-deleted-row indexes on worksheets, forum posts, comments and problems (plus one partial unique index for root folder names) |
+| Query plan cache (runtime, no setting) | On by default: LRU caches of up to 1000 single-query and 1000 batch plans; PrismaClient's queryPlanCacheMaxSize resizes it, 0 disables it |
 
 ## DataLoader Architecture
 

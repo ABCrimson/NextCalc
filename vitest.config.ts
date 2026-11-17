@@ -18,8 +18,10 @@ const serverOnlyEmpty = resolve(
 /**
  * The one Vitest configuration for the monorepo.
  *
- * Every package with Vitest tests is an inline project here, so a single run (`pnpm coverage`)
- * produces one merged coverage report. Each package's `test` script selects its own project
+ * Every package with Vitest tests is an inline project here, and so is the root `scripts/` folder
+ * (project `scripts`: the tests of `scripts/clean.ts`, which run it as a child process against a
+ * scratch fixture), so a single run (`//#coverage`) produces one merged coverage report and executes
+ * them all. Each package's `test` script selects its own project
  * (`vitest run --root <rel> --project @nextcalc/<name>`), which keeps `turbo run test` per package,
  * cacheable and `--affected`-filterable; the root `turbo.json` adds this file to `test.inputs`, so
  * editing it re-runs every package's tests. `@nextcalc/database` keeps `node:test` under
@@ -185,6 +187,20 @@ export default defineConfig({
           restoreMocks: true,
           clearMocks: true,
           include: ['src/**/*.test.ts'],
+        },
+      },
+      {
+        extends: false,
+        test: {
+          // The root scripts/ folder is no workspace package, so no package `test` script selects
+          // this project: the `//#coverage` task runs it with every other project. Its tests run the
+          // script in a child process, so they add nothing to the (package-only) coverage include.
+          name: 'scripts',
+          root: 'scripts',
+          environment: 'node',
+          restoreMocks: true,
+          clearMocks: true,
+          include: ['*.test.ts'],
         },
       },
     ],

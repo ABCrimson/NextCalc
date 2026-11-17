@@ -1,6 +1,5 @@
 /**
- * `pnpm clean`: removes everything the repository's tools write (all of it git-ignored except `.wrangler/`, which
- * wrangler creates on demand), including `node_modules`.
+ * `pnpm clean`: removes everything the repository's tools write, all of it git-ignored, including `node_modules`.
  *
  * Run by Node directly (`node scripts/clean.ts`): Node strips the types, so this file uses erasable
  * syntax only, and the root tsconfig (`erasableSyntaxOnly`) checks that. There is no shell syntax and
@@ -11,9 +10,16 @@
  *   --dry-run     print the targets and delete nothing
  *   --root <dir>  clean <dir> instead of the repository this script lives in (for a scratch copy)
  *
+ * Guards (each one refuses or skips before anything is deleted):
+ *   - the root must hold a `pnpm-workspace.yaml`, so a mistyped `--root` cannot clean an unrelated folder;
+ *   - the root must be inside a git work tree, because git is what proves a target is build output;
+ *   - a target that `git check-ignore` does not report as ignored is skipped with a message. Git never
+ *     reports a tracked path as ignored, nor a folder that holds one (a force-added file), so tracked
+ *     files are never deleted.
+ *
  * Reinstall afterwards with `pnpm install`: its `postinstall` regenerates the Prisma client.
  */
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, globSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +41,7 @@ const TARGET_PATTERNS = [
   '**/test-results', // playwright artifacts (apps/web)
   'apps/web/public/sw.js', // Serwist service worker, built from apps/web/app/sw.ts
   'apps/web/public/sw.js.map',
+  'apps/web/public/swe-worker*', // Serwist's runtime chunk (swe-worker-<hash>.js), written next to sw.js
   'packages/database/src/generated', // prisma generate (the postinstall of @nextcalc/database)
 ] as const;
 
@@ -55,27 +62,41 @@ function withoutNested(targets: readonly string[]): string[] {
   );
 }
 
+/** Prints the reason and exits non-zero; nothing has been deleted when this runs. */
+function refuse(message: string): never {
+  console.error(`refusing to clean: ${message}`);
+  process.exit(1);
+}
+
 /**
- * Fails when git tracks any file at or under a target. The patterns only name ignored output, so this
- * is a second lock: a tracked file means a pattern is wrong, and nothing is deleted. A tree with no
- * `.git` has nothing to ask.
+ * Splits the targets by `git check-ignore`, the proof that a path is build output. Without
+ * `--no-index` git never reports a tracked path, or a folder that contains one, as ignored, so a
+ * pattern that matches source is skipped here. Exit 0 lists the ignored paths and 1 means none is
+ * ignored. Anything else means git cannot answer, so nothing is provably ignored: a null status
+ * means git could not run (missing or killed), 128 means the root is not inside a git work tree.
  */
-function assertNothingTracked(root: string, targets: readonly string[]): void {
-  if (!existsSync(join(root, '.git'))) return;
-  const tracked = execFileSync('git', ['-C', root, 'ls-files', '-z'], {
+function splitByIgnored(
+  root: string,
+  targets: readonly string[],
+): { ignored: string[]; notIgnored: string[] } {
+  if (targets.length === 0) return { ignored: [], notIgnored: [] };
+  const result = spawnSync('git', ['-C', root, 'check-ignore', '--stdin', '-z'], {
     encoding: 'utf8',
+    input: targets.join('\0'),
     maxBuffer: 256 * 1024 * 1024,
-  })
-    .split('\0')
-    .filter(Boolean);
-  const hits = tracked.filter((file) =>
-    targets.some((target) => file === target || file.startsWith(`${target}/`)),
-  );
-  if (hits.length > 0) {
-    throw new Error(
-      `refusing to clean: git tracks ${hits.length} file(s) under a target, first: ${hits[0]}`,
+  });
+  if (result.status !== 0 && result.status !== 1) {
+    refuse(
+      result.error
+        ? `git could not run: ${result.error.message}`
+        : `git check-ignore exited ${result.status} in ${toPosix(root)} (not a git work tree?): ${result.stderr.trim()}`,
     );
   }
+  const ignoredSet = new Set(result.stdout.split('\0').filter(Boolean));
+  return {
+    ignored: targets.filter((target) => ignoredSet.has(target)),
+    notIgnored: targets.filter((target) => !ignoredSet.has(target)),
+  };
 }
 
 const { values } = parseArgs({
@@ -86,14 +107,19 @@ const { values } = parseArgs({
 });
 
 const root = resolve(values.root ?? fileURLToPath(new URL('..', import.meta.url)));
-const targets = withoutNested(
+if (!existsSync(join(root, 'pnpm-workspace.yaml'))) {
+  refuse(`${toPosix(root)} has no pnpm-workspace.yaml, so it is not a workspace root`);
+}
+
+const candidates = withoutNested(
   globSync([...TARGET_PATTERNS], {
     cwd: root,
     exclude: (path) => NEVER_ENTER.test(toPosix(path)),
   }).map(toPosix),
 );
 
-assertNothingTracked(root, targets);
+const { ignored: targets, notIgnored } = splitByIgnored(root, candidates);
+for (const target of notIgnored) console.log(`skip ${target} (not git-ignored)`);
 
 for (const target of targets) {
   console.log(`${values['dry-run'] ? 'would remove' : 'remove'} ${target}`);

@@ -5,7 +5,7 @@
  * Uses singleton pattern to prevent multiple instances during development HMR.
  *
  * Key capabilities:
- * - Query plan caching (7.4+) — LRU cache with ~100% hit rate for repeated query shapes
+ * - Query plan cache: on by default in the query-compiler runtime (LRU, up to 1000 single-query and 1000 batch plans; queryPlanCacheMaxSize resizes, 0 disables)
  * - Nested transaction savepoints (tx.$transaction creates SAVEPOINTs)
  * - Partial indexes for soft-delete optimization (7.4+ partialIndexes preview)
  * - Neon adapter with savepoint support (createSavepoint/rollbackToSavepoint/releaseSavepoint)

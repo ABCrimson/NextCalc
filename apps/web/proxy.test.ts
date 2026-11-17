@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs';
+import { join, relative, resolve, sep } from 'node:path';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { type NextRequest, NextRequest as NextRequestCtor, NextResponse } from 'next/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -174,6 +176,16 @@ describe('proxy matcher', () => {
     '/favicon.ico',
     '/icon.svg',
     '/favicons/favicon-1-prism-core.svg',
+    '/api',
+    '/api/graphql',
+    '/_next/image',
+    '/sw.js',
+    '/sw.js.map',
+    '/swe-worker-abc.js',
+    '/icon-192.png',
+    '/icon-512-maskable.png',
+    '/icons/levels/level-001.svg',
+    '/wasm/a.wasm',
   ])('leaves %s to Next.js', (url) => {
     expect(matches(url)).toBe(false);
   });
@@ -201,7 +213,32 @@ describe('proxy matcher', () => {
     '/favicon-16Xpng',
     '/en/sitemap.xml',
     '/en/robots.txt',
+    // an excluded name is a whole segment, never a prefix
+    '/apiary',
+    '/icons-of-math',
+    '/iconography',
+    '/wasm-demo',
+    '/favicons-gallery',
+    '/swXjs',
+    '/en/api',
   ])('still runs on %s', (url) => {
     expect(matches(url)).toBe(true);
+  });
+
+  // The list is read from disk, so a file added to public/ later is covered without a
+  // test edit. sw.js, sw.js.map and the swe-worker chunk are Serwist build products
+  // that exist only after a build, so their names are listed as well.
+  it('leaves every file under public/ and the generated service worker files to Next.js', () => {
+    const publicDir = resolve(import.meta.dirname, 'public');
+    const served = readdirSync(publicDir, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map(
+        (entry) =>
+          `/${relative(publicDir, join(entry.parentPath, entry.name)).replaceAll(sep, '/')}`,
+      );
+    const urls = new Set([...served, '/sw.js', '/sw.js.map', '/swe-worker-abc.js']);
+    expect(urls.size).toBeGreaterThan(100);
+    const proxied = [...urls].filter((url) => matches(url));
+    expect(proxied).toEqual([]);
   });
 });

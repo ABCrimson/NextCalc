@@ -158,7 +158,7 @@ Create **separate** OAuth apps for production:
 | `DIRECT_DATABASE_URL` | Direct (non-pooled) connection |
 | `UPSTASH_REDIS_REST_URL` | Redis for rate limiting/caching |
 | `UPSTASH_REDIS_REST_TOKEN` | Redis auth token |
-| `NEXT_PUBLIC_ENABLE_PLOT_ENGINE` | Reserved/unused — declared as a Turbo env passthrough but no code currently reads it |
+| `NEXT_PUBLIC_ENABLE_PLOT_ENGINE` | Reserved/unused — listed in `apps/web/.env.example`, but no code reads it |
 
 ---
 

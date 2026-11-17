@@ -6,7 +6,7 @@
   "packageRules": [
     {
       "description": [
-        "The repository pins the newest release on any channel. Each rule below follows the dist-tag whose version equals the current pin, so Renovate never proposes the stable line (a downgrade). Prerelease channels are never automerged."
+        "Each rule follows the dist-tag that held the current pin when written. followTag syncs to that tag exactly, so a tag that moves backwards yields a downgrade PR: review every PR against dep-freshness.mjs, which stays the authority. Nothing is automerged."
       ],
       "matchPackageNames": ["next", "react", "react-dom", "turbo"],
       "followTag": "canary"
@@ -58,9 +58,11 @@
     },
     {
       "description": [
-        "Held: Vercel offers only Node majors, so engines.node stays a range while .nvmrc, CI and the Workers pin the newest channel. See .peak-modern-holds.json; dep-freshness.mjs is the authority and lifts the hold."
+        "Held: Vercel offers only Node majors, so the root package.json engines.node stays a range while .nvmrc, CI and the Workers pin the newest channel. See .peak-modern-holds.json; dep-freshness.mjs is the authority and lifts the hold."
       ],
       "matchPackageNames": ["node"],
+      "matchDepTypes": ["engines"],
+      "matchFileNames": ["package.json"],
       "enabled": false
     },
     {
