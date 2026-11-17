@@ -16,6 +16,7 @@
   },
   "scripts": {
     "dev": "next dev --port 3005",
+    "codegen": "graphql-codegen --config codegen.ts",
     "build": "next build --webpack",
     "start": "next start",
     "test": "vitest run",

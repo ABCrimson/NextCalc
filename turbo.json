@@ -55,6 +55,10 @@
       "outputs": ["coverage/**"],
       "outputLogs": "new-only"
     },
+    "codegen": {
+      "description": "Regenerate committed GraphQL types (never a dependency of typecheck, test or build: the generated files are checked in)",
+      "outputs": ["**/generated/**"]
+    },
     "clean": {
       "description": "Remove build artifacts and caches",
       "cache": false

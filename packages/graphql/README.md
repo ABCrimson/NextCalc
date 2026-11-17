@@ -78,8 +78,7 @@ The GraphQL endpoint is reached through the **web** dev server at http://localho
 packages/graphql/
 ├── src/
 │   ├── graphql/
-│   │   ├── schema.ts          # GraphQL type definitions (SDL) for the executable schema
-│   │   ├── schema.graphql     # The same SDL as a file, consumed by apps/web codegen (schema-parity.test.ts keeps both equal)
+│   │   ├── schema.ts          # The one hand-maintained SDL (`typeDefs`, a `gql` template): the server executes it in-process and apps/web codegen reads it
 │   │   ├── test-queries.graphql  # Sample operations for manual testing (exercised by test-queries.test.ts)
 │   │   └── resolvers/
 │   │       ├── index.ts       # Combined resolvers
