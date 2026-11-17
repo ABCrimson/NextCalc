@@ -29,6 +29,13 @@ const at = (s: string, x?: number, ctx: (v: InterpContext['vars']) => InterpCont
 const relClose = (a: number, b: number, tol: number) =>
   Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
 
+/** True when some proper subtree of `ast` evaluates to a non-finite number at `x`. */
+function hasNonFiniteProperSubtree(ast: ExpressionNode, x: number): boolean {
+  return (ast.args ?? []).some(
+    (child) => !Number.isFinite(evalReal(child, rad({ x }))) || hasNonFiniteProperSubtree(child, x),
+  );
+}
+
 /** Random ASTs of depth <= maxDepth over x (spec 3.8 property tests). */
 function astArbitrary(
   functions: readonly MathFunction[],
@@ -124,6 +131,30 @@ describe('evalReal conventions (3.8)', () => {
     expect(evalReal(parse('toString + 1'), rad())).toBeNaN();
   });
 
+  it('never returns a finite value from a non-finite intermediate (ruling 10)', () => {
+    for (const s of ['1/(1+1/x)', 'exp(-1/x^2)', 'atan(1/x) - pi/2', 'ln(2)/ln(x)']) {
+      expect(Number.isNaN(at(s, 0))).toBe(true);
+    }
+    expect(evalDual(parse('1/(1+1/x)'), rad({ x: 0 }), 'x').v).toBeNaN();
+    expect(evalDual(parse('exp(-1/x^2)'), rad({ x: 0 }), 'x').v).toBeNaN();
+    // A non-finite result still propagates, so Task 6 can classify it.
+    expect(at('1/x', 0)).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it('reduces degree angles exactly and gives NaN at poles (ruling 10)', () => {
+    for (const s of ['tan(90)', 'sec(90)', 'csc(180)', 'cot(180)']) {
+      expect(at(s, undefined, deg)).toBeNaN();
+    }
+    expect(Math.abs(at('sin(30)', undefined, deg) - 0.5)).toBeLessThan(1e-15);
+    expect(at('sin(180)', undefined, deg)).toBe(0);
+    expect(at('cos(90)', undefined, deg)).toBe(0);
+    expect(
+      Math.abs(at('cos(1e17)', undefined, deg) - Math.cos((280 * Math.PI) / 180)),
+    ).toBeLessThan(1e-12);
+    expect(at('tan(x)*cos(x) - 1', 90, deg)).toBeNaN();
+    expect(evalDual(parse('tan(x)'), deg({ x: 90 }), 'x').d).toBeNaN();
+  });
+
   it('agrees with the engine on log (a semantics change must break the build)', () => {
     for (const s of ['log(e)', 'log(100)', 'log(8, 2)']) {
       const r = engineEvaluate(parse(s), { variables: {} });
@@ -163,6 +194,17 @@ describe('evalReal conventions (3.8)', () => {
         (ast, x) => {
           const mine = evalReal(ast, rad({ x }));
           const theirs: unknown = mathjs.evaluate(formatAst(ast), { x });
+          // Convention exclusion (ruling 10): evalReal never turns a non-finite operand into a finite
+          // value, while mathjs lets 1/Infinity be 0, so a NaN here with a non-finite proper
+          // subtree is the documented difference, not an error.
+          if (
+            Number.isNaN(mine) &&
+            typeof theirs === 'number' &&
+            Number.isFinite(theirs) &&
+            hasNonFiniteProperSubtree(ast, x)
+          ) {
+            return;
+          }
           if (typeof theirs !== 'number' || Number.isNaN(theirs)) {
             expect(Number.isFinite(mine)).toBe(false);
           } else if (!Number.isFinite(theirs)) {
@@ -191,6 +233,12 @@ describe('evalDual (3.8)', () => {
     expect(evalDual(parse('x^0.5'), rad({ x: -1 }), 'x').d).toBeNaN();
     expect(evalDual(parse('2^x'), rad({ x: 3 }), 'x').d).toBeCloseTo(8 * Math.log(2), 14);
     expect(evalDual(parse('x^x'), rad({ x: -1 }), 'x').d).toBeNaN();
+  });
+
+  it('gives a constant subtree a zero derivative, not NaN', () => {
+    expect(evalDual(parse('sqrt(0) + x'), rad({ x: 2 }), 'x').d).toBe(1);
+    expect(evalDual(parse('asin(1) * x'), rad({ x: 2 }), 'x').d).toBe(Math.PI / 2);
+    expect(evalDual(parse('0^0.5 + x'), rad({ x: 2 }), 'x').d).toBe(1);
   });
 
   it('matches the centred difference on every differentiable row', () => {

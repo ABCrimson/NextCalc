@@ -19,7 +19,11 @@ export interface Interval {
 }
 
 export interface InterpContext {
-  /** A number is a point. An Interval is read only by evalInterval; evalReal and evalDual give NaN for it. */
+  /**
+   * A number is a point. An Interval is read only by evalInterval; evalReal and evalDual give NaN for it.
+   * Looked up by own property only. evalReal and evalDual never turn a non-finite intermediate into
+   * a finite result.
+   */
   readonly vars: Readonly<Record<string, number | Interval>>;
   readonly angleUnit: AngleUnit;
 }
@@ -128,12 +132,54 @@ function constantValue(value: unknown): number {
   return Number.NaN;
 }
 
+const QUAD_SIN = [0, 1, 0, -1] as const;
+const QUAD_COS = [1, 0, -1, 0] as const;
+
+/**
+ * sin and cos of an angle in degrees. The angle is reduced modulo 360 first (`%` is exact on
+ * doubles), and the multiples of 90 take their exact values, so a pole such as tan(90) is a true
+ * zero cosine rather than a rounded one. Non-finite angles give NaN.
+ */
+function degSinCos(a: number): { readonly s: number; readonly c: number } {
+  const r = a % 360;
+  const wrapped = r < 0 ? r + 360 : r;
+  const d = wrapped === 360 ? 0 : wrapped;
+  if (d % 90 === 0) {
+    return { s: QUAD_SIN[d / 90] ?? Number.NaN, c: QUAD_COS[d / 90] ?? Number.NaN };
+  }
+  const t = (d * Math.PI) / 180;
+  return { s: Math.sin(t), c: Math.cos(t) };
+}
+
+/** The six angle-input functions from sin and cos of the reduced angle; NaN at a pole. */
+function trigFromSinCos(fn: string, s: number, c: number): number {
+  switch (fn) {
+    case 'sin':
+      return s;
+    case 'cos':
+      return c;
+    case 'tan':
+      return c === 0 ? Number.NaN : s / c;
+    case 'sec':
+      return c === 0 ? Number.NaN : 1 / c;
+    case 'csc':
+      return s === 0 ? Number.NaN : 1 / s;
+    case 'cot':
+      return s === 0 ? Number.NaN : c / s;
+    default:
+      return Number.NaN;
+  }
+}
+
 function applyReal(fn: string, args: readonly number[], unit: AngleUnit): number {
   const a = args[0];
   if (a === undefined) return Number.NaN;
-  const k = unit === 'deg' && ANGLE_IN.has(fn) ? Math.PI / 180 : 1;
+  if (unit === 'deg' && ANGLE_IN.has(fn)) {
+    const { s, c } = degSinCos(a);
+    return trigFromSinCos(fn, s, c);
+  }
   const out = unit === 'deg' && ANGLE_OUT.has(fn) ? 180 / Math.PI : 1;
-  const t = a * k;
+  const t = a;
   switch (fn) {
     case 'sin':
       return Math.sin(t);
@@ -203,7 +249,30 @@ function applyReal(fn: string, args: readonly number[], unit: AngleUnit): number
   }
 }
 
-/** NaN on any domain error, unknown symbol or unknown function; never throws. */
+function binaryReal(op: string, a: number, b: number): number {
+  switch (op) {
+    case '+':
+      return a + b;
+    case '-':
+      return a - b;
+    case '*':
+      return a * b;
+    case '/':
+      return a / b;
+    case '^':
+      return a ** b;
+    case '%':
+      return flooredMod(a, b);
+    default:
+      return Number.NaN;
+  }
+}
+
+/**
+ * NaN on any domain error, unknown symbol or unknown function; never throws. A non-finite operand
+ * or argument never yields a finite result (1/(1+1/x) at 0 is NaN, not 0, because the pole at 1/x
+ * must not be absorbed by the outer operation); a non-finite result (NaN or +-Infinity) propagates.
+ */
 export function evalReal(ast: ExpressionNode, ctx: InterpContext): number {
   const node = ast;
   if (isConstantNode(node)) return constantValue(node.value);
@@ -220,33 +289,22 @@ export function evalReal(ast: ExpressionNode, ctx: InterpContext): number {
   if (isOperatorNode(node)) {
     const a = evalReal(node.args[0], ctx);
     const b = evalReal(node.args[1], ctx);
-    switch (node.op) {
-      case '+':
-        return a + b;
-      case '-':
-        return a - b;
-      case '*':
-        return a * b;
-      case '/':
-        return a / b;
-      case '^':
-        return a ** b;
-      case '%':
-        return flooredMod(a, b);
-    }
+    const value = binaryReal(node.op, a, b);
+    return Number.isFinite(value) && !(Number.isFinite(a) && Number.isFinite(b))
+      ? Number.NaN
+      : value;
   }
   if (isFunctionNode(node)) {
-    return applyReal(
-      node.fn,
-      node.args.map((arg) => evalReal(arg, ctx)),
-      ctx.angleUnit,
-    );
+    const args = node.args.map((arg) => evalReal(arg, ctx));
+    const value = applyReal(node.fn, args, ctx.angleUnit);
+    return Number.isFinite(value) && !args.every((v) => Number.isFinite(v)) ? Number.NaN : value;
   }
   return Number.NaN;
 }
 
 function powDual(u: Dual, w: Dual): Dual {
   const v = u.v ** w.v;
+  if (u.d === 0 && w.d === 0) return { v, d: 0 };
   if (w.d === 0) {
     if (Number.isInteger(w.v)) return { v, d: w.v === 0 ? 0 : w.v * u.v ** (w.v - 1) * u.d };
     return { v, d: u.v > 0 ? w.v * u.v ** (w.v - 1) * u.d : Number.NaN };
@@ -256,86 +314,123 @@ function powDual(u: Dual, w: Dual): Dual {
 
 const NAN_DUAL: Dual = { v: Number.NaN, d: Number.NaN };
 
+/**
+ * A unary chain rule: d = factor * a.d. A zero inner derivative gives a zero derivative even where
+ * the factor is NaN or infinite (sqrt(0) + x has derivative 1, not NaN).
+ */
+function chain(v: number, factor: number, inner: number): Dual {
+  return { v, d: inner === 0 ? 0 : factor * inner };
+}
+
+/** An angle-input function in degrees: exact reduction, NaN value and derivative at a pole. */
+function degTrigDual(fn: string, a: Dual): Dual {
+  const { s, c } = degSinCos(a.v);
+  const v = trigFromSinCos(fn, s, c);
+  if (Number.isNaN(v)) return NAN_DUAL;
+  // Radian derivative at the reduced angle, then the chain factor pi/180 of the degree conversion.
+  let factor: number;
+  switch (fn) {
+    case 'sin':
+      factor = c;
+      break;
+    case 'cos':
+      factor = -s;
+      break;
+    case 'tan':
+      factor = 1 / (c * c);
+      break;
+    case 'sec':
+      factor = s / (c * c);
+      break;
+    case 'csc':
+      factor = -c / (s * s);
+      break;
+    case 'cot':
+      factor = -1 / (s * s);
+      break;
+    default:
+      return NAN_DUAL;
+  }
+  return chain(v, factor, (a.d * Math.PI) / 180);
+}
+
 function applyDual(fn: string, args: readonly Dual[], unit: AngleUnit): Dual {
   const a = args[0];
   if (a === undefined) return NAN_DUAL;
-  const k = unit === 'deg' && ANGLE_IN.has(fn) ? Math.PI / 180 : 1;
+  if (unit === 'deg' && ANGLE_IN.has(fn)) return degTrigDual(fn, a);
   const out = unit === 'deg' && ANGLE_OUT.has(fn) ? 180 / Math.PI : 1;
-  const t = a.v * k;
-  const dt = a.d * k;
+  const t = a.v;
   switch (fn) {
     case 'sin':
-      return { v: Math.sin(t), d: Math.cos(t) * dt };
+      return chain(Math.sin(t), Math.cos(t), a.d);
     case 'cos':
-      return { v: Math.cos(t), d: -Math.sin(t) * dt };
+      return chain(Math.cos(t), -Math.sin(t), a.d);
     case 'tan': {
       const v = Math.tan(t);
-      return { v, d: (1 + v * v) * dt };
+      return chain(v, 1 + v * v, a.d);
     }
     case 'sec': {
       const c = Math.cos(t);
-      return { v: 1 / c, d: (Math.sin(t) / (c * c)) * dt };
+      return chain(1 / c, Math.sin(t) / (c * c), a.d);
     }
     case 'csc': {
       const s = Math.sin(t);
-      return { v: 1 / s, d: (-Math.cos(t) / (s * s)) * dt };
+      return chain(1 / s, -Math.cos(t) / (s * s), a.d);
     }
     case 'cot': {
       const s = Math.sin(t);
-      return { v: 1 / Math.tan(t), d: (-1 / (s * s)) * dt };
+      return chain(1 / Math.tan(t), -1 / (s * s), a.d);
     }
     case 'asin':
-      return { v: Math.asin(a.v) * out, d: (out * a.d) / Math.sqrt(1 - a.v * a.v) };
+      return chain(Math.asin(a.v) * out, out / Math.sqrt(1 - a.v * a.v), a.d);
     case 'acos':
-      return { v: Math.acos(a.v) * out, d: (-out * a.d) / Math.sqrt(1 - a.v * a.v) };
+      return chain(Math.acos(a.v) * out, -out / Math.sqrt(1 - a.v * a.v), a.d);
     case 'atan':
-      return { v: Math.atan(a.v) * out, d: (out * a.d) / (1 + a.v * a.v) };
+      return chain(Math.atan(a.v) * out, out / (1 + a.v * a.v), a.d);
     case 'asec':
-      return {
-        v: Math.acos(1 / a.v) * out,
-        d: (out * a.d) / (Math.abs(a.v) * Math.sqrt(a.v * a.v - 1)),
-      };
+      return chain(Math.acos(1 / a.v) * out, out / (Math.abs(a.v) * Math.sqrt(a.v * a.v - 1)), a.d);
     case 'acsc':
-      return {
-        v: Math.asin(1 / a.v) * out,
-        d: (-out * a.d) / (Math.abs(a.v) * Math.sqrt(a.v * a.v - 1)),
-      };
+      return chain(
+        Math.asin(1 / a.v) * out,
+        -out / (Math.abs(a.v) * Math.sqrt(a.v * a.v - 1)),
+        a.d,
+      );
     case 'acot':
-      return { v: (Math.PI / 2 - Math.atan(a.v)) * out, d: (-out * a.d) / (1 + a.v * a.v) };
+      return chain((Math.PI / 2 - Math.atan(a.v)) * out, -out / (1 + a.v * a.v), a.d);
     case 'sinh':
-      return { v: Math.sinh(a.v), d: Math.cosh(a.v) * a.d };
+      return chain(Math.sinh(a.v), Math.cosh(a.v), a.d);
     case 'cosh':
-      return { v: Math.cosh(a.v), d: Math.sinh(a.v) * a.d };
+      return chain(Math.cosh(a.v), Math.sinh(a.v), a.d);
     case 'tanh': {
       const v = Math.tanh(a.v);
-      return { v, d: (1 - v * v) * a.d };
+      return chain(v, 1 - v * v, a.d);
     }
     case 'sqrt': {
       const v = Math.sqrt(a.v);
-      return { v, d: a.d / (2 * v) };
+      return chain(v, 1 / (2 * v), a.d);
     }
     case 'cbrt': {
       const v = Math.cbrt(a.v);
-      return { v, d: a.d / (3 * v * v) };
+      return chain(v, 1 / (3 * v * v), a.d);
     }
     case 'exp': {
       const v = Math.exp(a.v);
-      return { v, d: v * a.d };
+      return chain(v, v, a.d);
     }
     case 'log':
     case 'ln': {
-      const lnA: Dual = { v: Math.log(a.v), d: a.d / a.v };
+      const lnA: Dual = chain(Math.log(a.v), 1 / a.v, a.d);
       const base = fn === 'log' ? args[1] : undefined;
       if (base === undefined) return lnA;
-      const lnB: Dual = { v: Math.log(base.v), d: base.d / base.v };
+      const lnB: Dual = chain(Math.log(base.v), 1 / base.v, base.d);
       return { v: lnA.v / lnB.v, d: (lnA.d * lnB.v - lnA.v * lnB.d) / (lnB.v * lnB.v) };
     }
     case 'log10':
-      return { v: Math.log10(a.v), d: a.d / (a.v * Math.LN10) };
+      return chain(Math.log10(a.v), 1 / (a.v * Math.LN10), a.d);
     case 'log2':
-      return { v: Math.log2(a.v), d: a.d / (a.v * Math.LN2) };
+      return chain(Math.log2(a.v), 1 / (a.v * Math.LN2), a.d);
     case 'abs':
-      return { v: Math.abs(a.v), d: Math.sign(a.v) * a.d };
+      return chain(Math.abs(a.v), Math.sign(a.v), a.d);
     case 'ceil':
       return { v: Math.ceil(a.v), d: 0 };
     case 'floor':
@@ -352,7 +447,7 @@ function applyDual(fn: string, args: readonly Dual[], unit: AngleUnit): Dual {
       return { v: choose(fn, a.v, r.v), d: a.d === 0 && r.d === 0 ? 0 : Number.NaN };
     }
     case 'erf':
-      return { v: erf(a.v), d: (2 / Math.sqrt(Math.PI)) * Math.exp(-a.v * a.v) * a.d };
+      return chain(erf(a.v), (2 / Math.sqrt(Math.PI)) * Math.exp(-a.v * a.v), a.d);
     default:
       return NAN_DUAL;
   }
@@ -376,29 +471,39 @@ export function evalDual(ast: ExpressionNode, ctx: InterpContext, wrt: string): 
   if (isOperatorNode(node)) {
     const a = evalDual(node.args[0], ctx, wrt);
     const b = evalDual(node.args[1], ctx, wrt);
-    switch (node.op) {
-      case '+':
-        return { v: a.v + b.v, d: a.d + b.d };
-      case '-':
-        return { v: a.v - b.v, d: a.d - b.d };
-      case '*':
-        return { v: a.v * b.v, d: a.d * b.v + a.v * b.d };
-      case '/':
-        return { v: a.v / b.v, d: (a.d * b.v - a.v * b.d) / (b.v * b.v) };
-      case '^':
-        return powDual(a, b);
-      case '%':
-        return { v: flooredMod(a.v, b.v), d: a.d - Math.floor(a.v / b.v) * b.d };
-    }
+    return finiteFromFinite(binaryDual(node.op, a, b), [a, b]);
   }
   if (isFunctionNode(node)) {
-    return applyDual(
-      node.fn,
-      node.args.map((arg) => evalDual(arg, ctx, wrt)),
-      ctx.angleUnit,
-    );
+    const args = node.args.map((arg) => evalDual(arg, ctx, wrt));
+    return finiteFromFinite(applyDual(node.fn, args, ctx.angleUnit), args);
   }
   return NAN_DUAL;
+}
+
+function binaryDual(op: string, a: Dual, b: Dual): Dual {
+  switch (op) {
+    case '+':
+      return { v: a.v + b.v, d: a.d + b.d };
+    case '-':
+      return { v: a.v - b.v, d: a.d - b.d };
+    case '*':
+      return { v: a.v * b.v, d: a.d * b.v + a.v * b.d };
+    case '/':
+      return { v: a.v / b.v, d: (a.d * b.v - a.v * b.d) / (b.v * b.v) };
+    case '^':
+      return powDual(a, b);
+    case '%':
+      return { v: flooredMod(a.v, b.v), d: a.d - Math.floor(a.v / b.v) * b.d };
+    default:
+      return NAN_DUAL;
+  }
+}
+
+/** The evalReal rule on the value part: a finite value from a non-finite operand is NaN. */
+function finiteFromFinite(result: Dual, operands: readonly Dual[]): Dual {
+  return Number.isFinite(result.v) && !operands.every((o) => Number.isFinite(o.v))
+    ? NAN_DUAL
+    : result;
 }
 
 /** Compile once, evaluate many times (scans of 2001 to 4001 points). */
