@@ -779,6 +779,18 @@ interface RealGroup {
  * is within h(r), the nearest one on its side is too (and symmetrically above r).
  */
 function distinctReals(claim: RootsClaim): readonly RealGroup[] {
+  return realGroups(claim).groups;
+}
+
+/**
+ * distinctReals with each finite real claim's group: `ownerOf[i]` is the first claim index of the group
+ * that claim i joined (i itself for a distinct claim), -1 for a claim that is not a finite real.
+ */
+function realGroups(claim: RootsClaim): {
+  readonly groups: readonly RealGroup[];
+  readonly ownerOf: readonly number[];
+} {
+  const ownerOf = claimValues(claim).map(() => -1);
   const reals: RealGroup[] = [];
   claimValues(claim).forEach((v, index) => {
     const { re, im } = asParts(v);
@@ -821,11 +833,22 @@ function distinctReals(claim: RootsClaim): readonly RealGroup[] {
     const below = markedBelow(p);
     const near = (q: number): boolean =>
       Math.abs(r.value - claimAt(sorted[q] ?? 0)) <= hOf(r.value);
-    if ((below > 0 && near(kth(below))) || (below < groups.length && near(kth(below + 1)))) return;
+    // A merged claim joins the nearest earlier distinct claim it is within h of (below first).
+    const into =
+      below > 0 && near(kth(below))
+        ? kth(below)
+        : below < groups.length && near(kth(below + 1))
+          ? kth(below + 1)
+          : -1;
+    if (into >= 0) {
+      ownerOf[r.index] = reals[sorted[into] ?? 0]?.index ?? -1;
+      return;
+    }
     mark(p);
+    ownerOf[r.index] = r.index;
     groups.push(r);
   });
-  return groups;
+  return { groups, ownerOf };
 }
 
 /** The exact-equality key of a claimed value: String(-0) is '0', as -0 === 0. */
@@ -1002,7 +1025,8 @@ const ladderTop = (r: number): number => 1e-4 * Math.max(1, Math.abs(r));
 /**
  * True when a claimed real position r lies in [lo - w(r), hi + w(r)] with w the ladder's top half-width
  * 1e-4·max(1, abs(r)) (controller ruling 60: two close roots can merge into one claim group, and a
- * claim of a multiple root up to 1e-4 relative from it is that root's claim, as step 5 reads it), compared
+ * claim of a multiple root up to 1e-4 relative from it is that root's claim, as step 5 reads it; only a
+ * claim without a step-5 bracket is a position here, controller ruling 69, see claimedPositions), compared
  * in floats. It only drops candidates, so it can only turn a fail into skipped `inconclusive`. The ends
  * are dyadic, but toNumber rounds them once they need more than 53 bits (an interval far out, about
  * 2^33 and beyond), so this drop decision may use rounded ends; a fail never does, because isFloatExact
@@ -1033,7 +1057,8 @@ function meetsBracketRoot(
  * Step 6 rule 2: a bisection of (-2^k, 2^k] (2^k at least the Cauchy bound, so it holds every real
  * root) with Sturm counts, depth-first and left half first, for an interval of width at most 1e-6
  * that holds exactly one root, no claimed position within the ladder's top half-width 1e-4·max(1,
- * abs(r)) (holdsClaim, controller ruling 60; `reals` also holds the real part of every non-real claim
+ * abs(r)) (holdsClaim, controller rulings 60 and 69; `reals` is claimedPositions: the real claims
+ * whose group has no step-5 bracket, and the real part of every non-real claim
  * whose imaginary part is within h of it, controller ruling 61), and no root that a step-5 bracket
  * isolates (controller ruling 48). null when there is none or the search visits more than
  * `maxIntervals` intervals (exported for the cap test).
@@ -1081,17 +1106,25 @@ function isFloatExact(q: Rational): boolean {
 }
 
 /**
- * The positions rule 2's drop test reads (controller ruling 61, the fail path only): the finite real
- * claims and the real part of every finite non-real claim z with abs(Im z) <= h(Re z), a real root
- * claimed with a negligible imaginary part (3.6.1 step 6: "no claim within h"). R, the brackets and
- * every pass rule still read the real claims alone.
+ * The positions rule 2's drop test reads (the fail path only): the finite real claims whose group has
+ * no step-5 bracket (controller ruling 69: a claim certified to isolate its own root never stands for a
+ * second root; that root is dropped by meetsBracketRoot instead), and the real part of every finite
+ * non-real claim z with abs(Im z) <= h(Re z), a real root claimed with a negligible imaginary part
+ * (controller ruling 61; such a claim has no group, so no bracket). R, the brackets and every pass rule
+ * still read the real claims alone.
  */
-const claimedPositions = (claim: RootsClaim): readonly number[] =>
-  claimValues(claim).flatMap((v) => {
+function claimedPositions(
+  claim: RootsClaim,
+  brackets: ReadonlyMap<number, Bracket>,
+): readonly number[] {
+  const { ownerOf } = realGroups(claim);
+  return claimValues(claim).flatMap((v, index) => {
     const { re, im } = asParts(v);
     if (!Number.isFinite(re) || !Number.isFinite(im)) return [];
-    return im === 0 || Math.abs(im) <= hOf(re) ? [re] : [];
+    if (im === 0) return brackets.has(ownerOf[index] ?? -1) ? [] : [re];
+    return Math.abs(im) <= hOf(re) ? [re] : [];
   });
+}
 
 const completeClaim = (claim: RootsClaim): boolean =>
   claim.kind === 'none' || (claim.kind === 'set' && claim.complete);
@@ -1138,7 +1171,7 @@ const sturmCountStep: RootsStep = {
       });
     }
     if (R < N) {
-      const found = findUnclaimedRoot(dense, seq, claimedPositions(ctx.claim), [
+      const found = findUnclaimedRoot(dense, seq, claimedPositions(ctx.claim, brackets), [
         ...brackets.values(),
       ]);
       if (found === null || !isFloatExact(found.lo) || !isFloatExact(found.hi)) {

@@ -826,11 +826,9 @@ describe('verifyRoots: Task 10 fix round 1 (controller rulings 45 to 49)', () =>
       OPTS,
     );
     expect(listed.verdict).not.toBe('refuted');
-    // A root 5e-5 beyond the only claim's bracket lies within the ladder top 1e-4 of the claim, so it
-    // is that claim's (controller ruling 60) and never refuted; a root 2e-4 beyond it is still found.
-    expect(verifyRoots('(x-1)*(x-1.00005) = 0', 'x', set([1], true), OPTS).verdict).toBe(
-      'unverified',
-    );
+    // A root 5e-5 beyond the only claim's bracket is still found: a claim whose bracket isolates its own
+    // root never stands for a second one (controller ruling 69, refining ruling 60).
+    expect(verifyRoots('(x-1)*(x-1.00005) = 0', 'x', set([1], true), OPTS).verdict).toBe('refuted');
     expect(verifyRoots('(x-1)*(x-1.0002) = 0', 'x', set([1], true), OPTS).verdict).toBe('refuted');
   });
 
@@ -1094,6 +1092,10 @@ describe('verifyRoots: the whole-file soundness pass (controller rulings 56 to 6
       ['(x-0.2990)*(x-0.2992)*(x-0.2994)*(x^24+0.5) = 0', set([0.299], true)],
       ['10^6*(x-0.3001)*(x-0.3004)*(x^24+0.5) = 0', { kind: 'none' }],
       ['10^6*(x-0.3001)*(x-0.3004)*(x+1)*(x^24+0.5) = 0', set([-1], true)],
+      // A monotone cell with a sign change and no claim within h of it (the no-claim guard).
+      ['x^25 - 1.000000000025 + 17500000 - 17500000 = 0', set([1.001], true)],
+      // A monotone cell whose end enclosure holds 0 with no claim within h of that end.
+      ['x^25 - 1 + 17500000 - 17500000 = 0', set([1.001], true)],
     ] as const) {
       const r = verifyRoots(equation, 'x', claim, OPTS);
       expect([equation, reason(r, 'roots.signScan')]).toEqual([equation, 'inconclusive']);
