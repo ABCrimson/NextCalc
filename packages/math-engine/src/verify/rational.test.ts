@@ -144,4 +144,20 @@ describe('evalRational', () => {
     expect(ev('x')).toBeNull();
     expect(ev('constructor')).toBeNull();
   });
+
+  it('keeps a 4096-bit power', () => {
+    expect(ev('(2^64)^64')).toEqual({ n: 2n ** 4096n, d: 1n });
+  });
+
+  it('returns null for a power beyond 8192 bits', () => {
+    expect(ev('((2^64)^64)^64')).toBeNull();
+  });
+
+  it('returns null, without throwing, for a tower of powers', () => {
+    expect(ev('((((2^64)^64)^64)^64)^64')).toBeNull();
+  });
+
+  it('returns null, fast, for a quotient of huge operands', () => {
+    expect(ev('(((3^64)^64)^64+1)/(((2^64)^64)^64+1)')).toBeNull();
+  });
 });

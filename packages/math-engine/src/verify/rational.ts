@@ -86,7 +86,7 @@ function scalePow2(x: number, k: number): number {
   return v * 2 ** e;
 }
 
-/** Within 1 ulp: the integer quotient carries at least 66 bits and is rounded to a float once. */
+/** Within 1 ulp: the integer quotient carries at least 66 bits and is rounded to a float once (twice when the result is subnormal). */
 export function toNumber(a: Rational): number {
   if (a.n === 0n) return 0;
   const num = absBig(a.n);
@@ -131,7 +131,16 @@ function ownRational(vars: Readonly<Record<string, Rational>>, name: string): Ra
   return Object.hasOwn(vars, name) ? (vars[name] ?? null) : null;
 }
 
-/** Rational arithmetic only: numbers, + - * /, unary minus and plus, integer powers with abs(e) <= 64. */
+/** Largest numerator or denominator evalRational builds, in bits; beyond it the fold is null.
+ *  Euclid's gcd is quadratic: 16k-bit products cost about 17 ms on V8. */
+const EVAL_MAX_BITS = 8192;
+const tooBig = (r: Rational): boolean =>
+  bitLength(r.n) > EVAL_MAX_BITS || bitLength(r.d) > EVAL_MAX_BITS;
+
+/**
+ * Rational arithmetic only: numbers, + - * /, unary minus and plus, integer powers with abs(e) <= 64,
+ * and results of at most 8192 bits (a larger numerator or denominator gives null).
+ */
 export function evalRational(
   ast: ExpressionNode,
   vars: Readonly<Record<string, Rational>>,
@@ -154,20 +163,33 @@ export function evalRational(
     if (left === null) return null;
     const right = evalRational(ast.args[1], vars);
     if (right === null) return null;
+    let result: Rational | null = null;
     switch (ast.op) {
       case '+':
-        return add(left, right);
+        result = add(left, right);
+        break;
       case '-':
-        return sub(left, right);
+        result = sub(left, right);
+        break;
       case '*':
-        return mul(left, right);
+        result = mul(left, right);
+        break;
       case '/':
-        return div(left, right);
-      case '^':
-        return right.d === 1n && absBig(right.n) <= 64n ? powInt(left, Number(right.n)) : null;
+        result = div(left, right);
+        break;
+      case '^': {
+        if (right.d !== 1n || absBig(right.n) > 64n) return null;
+        const e = Number(right.n);
+        // x < 2^b implies x^e < 2^(e*b): the size is decided before any power is built.
+        if (Math.abs(e) * Math.max(bitLength(left.n), bitLength(left.d)) > EVAL_MAX_BITS)
+          return null;
+        result = powInt(left, e);
+        break;
+      }
       case '%':
         return null;
     }
+    return result !== null && tooBig(result) ? null : result;
   }
   return null;
 }
