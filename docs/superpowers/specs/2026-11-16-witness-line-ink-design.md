@@ -767,6 +767,7 @@ export function cmp(a: Rational, b: Rational): -1 | 0 | 1;
 export function toNumber(a: Rational): number;                     // within 1 ulp
 /** The exact value of x's shortest round-trip decimal (String(x)): 0.1 → 1/10. null if not finite. */
 export function rationalFromNumber(x: number): Rational | null;
+/** Returns null when an intermediate numerator or denominator would exceed 8192 bits. */
 export function evalRational(ast: ExpressionNode, vars: Readonly<Record<string, Rational>>): Rational | null;
 ```
 
