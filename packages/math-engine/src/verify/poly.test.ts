@@ -6,17 +6,22 @@ import {
   type ExpressionNode,
 } from '../parser/ast';
 import { parse } from '../parser/parser';
+import { createSeededRandom } from '../problems/templates/seeded-rng';
+import type { Interval } from './interp';
 import {
   complexHorner,
   countRealRoots,
   type Dense,
   denseDerivative,
   denseDivide,
+  denseEnclosure,
+  denseEval,
   diskOffAxis,
   disksDisjoint,
   findWitnessPoint,
   type Gaussian,
   gaussianEval,
+  hornerEnclosure,
   type Poly,
   polyDerivative,
   polyEquals,
@@ -501,5 +506,56 @@ describe('polyFromAstChecked (ruling 32)', () => {
     }
     expect(reason('(x + y + z + w + 1)^9')).toBe('poly');
     expect(reason(sum(512))).toBe('poly');
+  });
+});
+
+describe('interval Horner (step 7 cell certificate, controller ruling 59)', () => {
+  /** v lies in e, compared exactly (an infinite end bounds nothing). */
+  const holds = (e: Interval, v: Rational): boolean => {
+    const lo = exactRational(e.lo);
+    const hi = exactRational(e.hi);
+    return (lo === null || cmp(lo, v) <= 0) && (hi === null || cmp(v, hi) <= 0);
+  };
+
+  it('encloses every coefficient exactly, and p(t) at every point of the cell (seeded, 300 cases)', () => {
+    const rng = createSeededRandom('witness-s1#controller-ruling-59');
+    const bad: string[] = [];
+    for (let n = 0; n < 300; n++) {
+      const degree = 1 + Math.floor(rng() * 30);
+      const p: Dense = Array.from({ length: degree + 1 }, () =>
+        rat(BigInt(Math.floor(rng() * 101) - 50), BigInt(1 + Math.floor(rng() * 9))),
+      );
+      const coeffs = denseEnclosure(p);
+      p.forEach((c, i) => {
+        if (!holds(coeffs[i] ?? { lo: 0, hi: 0 }, c)) bad.push(`coefficient ${n}:${i}`);
+      });
+      const a = (rng() - 0.5) * 4;
+      const width = rng() * 10 ** -Math.floor(rng() * 6);
+      const cell = { lo: a, hi: a + width };
+      const over = hornerEnclosure(coeffs, cell);
+      for (const t of [cell.lo, cell.hi, a + width / 3, a + width / 2]) {
+        const exact = exactRational(t);
+        if (exact === null) continue;
+        const v = denseEval(p, exact);
+        if (!holds(over, v)) bad.push(`cell ${n} at ${t}`);
+        if (!holds(hornerEnclosure(coeffs, { lo: t, hi: t }), v)) bad.push(`point ${n} at ${t}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('never reads an underflowed product as 0, and stays tight at an exact root', () => {
+    // x^2 at 1e-200 is 1e-400, which underflows to 0 as a float: the enclosure still holds it.
+    const square = hornerEnclosure(denseEnclosure([rat(0n), rat(0n), rat(1n)]), {
+      lo: 1e-200,
+      hi: 1e-200,
+    });
+    expect(square.hi).toBeGreaterThan(0);
+    const unit = hornerEnclosure(denseEnclosure([rat(-1n), rat(0n), rat(1n)]), { lo: 1, hi: 1 });
+    expect(unit.lo <= 0 && 0 <= unit.hi && unit.hi - unit.lo < 1e-15).toBe(true);
+    // A coefficient outside the floats encloses to the whole line.
+    expect(denseEnclosure([rat(10n ** 400n)])).toEqual([
+      { lo: Number.NEGATIVE_INFINITY, hi: Number.POSITIVE_INFINITY },
+    ]);
   });
 });

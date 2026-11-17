@@ -4,13 +4,14 @@
  */
 import type { ExpressionNode } from '../parser/ast';
 import { isOperatorNode, isSymbolNode, isUnaryOperatorNode } from '../parser/ast';
-import { INTERP_CONSTANTS } from './interp';
+import { INTERP_CONSTANTS, type Interval, nextDown, nextUp } from './interp';
 import {
   add,
   bitLength,
   cmp,
   div,
   evalRational,
+  exactRational,
   gcdBig,
   mul,
   type Rational,
@@ -728,6 +729,71 @@ export function disksDisjoint(
   const gap = absSquared(d, maxBits);
   const reach = mul(rat(2n), add(ra2, rb2));
   return gap === null || over(reach, maxBits) ? null : cmp(gap, reach) > 0;
+}
+
+const WHOLE_LINE: Interval = { lo: Number.NEGATIVE_INFINITY, hi: Number.POSITIVE_INFINITY };
+
+/**
+ * The tightest float interval [lo, hi] with lo <= c <= hi exactly (each end checked by exactRational,
+ * the core's single reading of a float, ledger Ruling 28). toNumber is within 1 ulp, so each end moves
+ * at most a step or two; the whole line when c is outside the finite floats.
+ */
+function rationalEnclosure(c: Rational): Interval {
+  const t = toNumber(c);
+  if (!Number.isFinite(t)) return WHOLE_LINE;
+  let lo = t;
+  let hi = t;
+  for (let below = exactRational(lo); below === null || cmp(below, c) > 0; ) {
+    lo = nextDown(lo);
+    if (!Number.isFinite(lo)) return WHOLE_LINE;
+    below = exactRational(lo);
+  }
+  for (let above = exactRational(hi); above === null || cmp(above, c) < 0; ) {
+    hi = nextUp(hi);
+    if (!Number.isFinite(hi)) return WHOLE_LINE;
+    above = exactRational(hi);
+  }
+  return { lo, hi };
+}
+
+/** The coefficient enclosures of p, a0 first: the input of hornerEnclosure (controller ruling 59). */
+export function denseEnclosure(p: Dense): readonly Interval[] {
+  return p.map(rationalEnclosure);
+}
+
+/** 0 times an infinite end is 0: the ends bound a set of reals, and 0 times any real is 0. */
+const timesEnd = (a: number, b: number): number => (a === 0 || b === 0 ? 0 : a * b);
+
+/**
+ * An outward-rounded enclosure of the polynomial with coefficient enclosures `coeffs` over x (step 7's
+ * cell certificate, controller ruling 59): interval Horner, every product and sum rounded outward by
+ * one float step (interp's nextDown and nextUp), so it holds p(t) for every real t in x. A product
+ * by an accumulator or an x that is exactly [0, 0], and the sum with an exactly zero coefficient, are
+ * exact and not widened. The whole line when an end would be NaN.
+ */
+export function hornerEnclosure(coeffs: readonly Interval[], x: Interval): Interval {
+  const xZero = x.lo === 0 && x.hi === 0;
+  let lo = 0;
+  let hi = 0;
+  for (let i = coeffs.length - 1; i >= 0; i--) {
+    const c = coeffs[i] ?? WHOLE_LINE;
+    if (xZero || (lo === 0 && hi === 0)) {
+      lo = c.lo; // acc·x is exactly 0
+      hi = c.hi;
+      continue;
+    }
+    const a = timesEnd(lo, x.lo);
+    const b = timesEnd(lo, x.hi);
+    const d = timesEnd(hi, x.lo);
+    const e = timesEnd(hi, x.hi);
+    const pLo = nextDown(Math.min(a, b, d, e));
+    const pHi = nextUp(Math.max(a, b, d, e));
+    const zero = c.lo === 0 && c.hi === 0;
+    lo = zero ? pLo : nextDown(pLo + c.lo);
+    hi = zero ? pHi : nextUp(pHi + c.hi);
+    if (Number.isNaN(lo) || Number.isNaN(hi)) return WHOLE_LINE;
+  }
+  return { lo, hi };
 }
 
 export type ExactLimit =

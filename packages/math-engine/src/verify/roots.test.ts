@@ -8,6 +8,7 @@ import {
   claimKindLabel,
   findUnclaimedRoot,
   MAX_BISECTION_INTERVALS,
+  MAX_CLAIMS,
   MAX_SCAN_MINIMA,
   type RootsClaim,
   rootsClaimFromSolveResult,
@@ -825,8 +826,12 @@ describe('verifyRoots: Task 10 fix round 1 (controller rulings 45 to 49)', () =>
       OPTS,
     );
     expect(listed.verdict).not.toBe('refuted');
-    // A root 5e-5 beyond the only claim's bracket is still found.
-    expect(verifyRoots('(x-1)*(x-1.00005) = 0', 'x', set([1], true), OPTS).verdict).toBe('refuted');
+    // A root 5e-5 beyond the only claim's bracket lies within the ladder top 1e-4 of the claim, so it
+    // is that claim's (controller ruling 60) and never refuted; a root 2e-4 beyond it is still found.
+    expect(verifyRoots('(x-1)*(x-1.00005) = 0', 'x', set([1], true), OPTS).verdict).toBe(
+      'unverified',
+    );
+    expect(verifyRoots('(x-1)*(x-1.0002) = 0', 'x', set([1], true), OPTS).verdict).toBe('refuted');
   });
 
   it('bounds the sign scan: rule 3 refines at most MAX_SCAN_MINIMA minima (ruling 49)', () => {
@@ -1039,5 +1044,163 @@ describe('verifyRoots: complex completeness by disjoint root disks (revision rul
     const elapsed = performance.now() - start;
     expect(bad).toEqual([]);
     expect(elapsed).toBeLessThan(4000);
+  });
+});
+
+describe('verifyRoots: the whole-file soundness pass (controller rulings 56 to 65)', () => {
+  type Value = number | { real: number; imag: number };
+  const c = (real: number, imag: number): Value => ({ real, imag });
+  const verdictOf = (equation: string, claim: RootsClaim): string =>
+    verifyRoots(equation, 'x', claim, OPTS).verdict;
+
+  it('never passes the sign scan for a claim that holds a non-real value (ruling 56)', () => {
+    // x^26 + 1: degree 26 skips the exact kernels; a real-axis scan says nothing about i and -i.
+    for (const roots of [[c(0, 1), c(0, -1)], [c(0, 1)]]) {
+      const r = verifyRoots('x^26 + 1 = 0', 'x', set(roots, true), OPTS);
+      expect([roots.length, reason(r, 'roots.signScan')]).toEqual([roots.length, 'unsupported']);
+      expect([roots.length, r.verdict]).toEqual([roots.length, 'unverified']);
+    }
+    expect(verdictOf('x^26 + 1 = 0', { kind: 'none' })).toBe('checked');
+  });
+
+  it('certifies no continuity across the jump of ^ at base 0 and exponent 0 (ruling 57)', () => {
+    for (const [equation, claim] of [
+      ['x + 0^abs(x) = 0', set([0], false)], // F(0) = 1, F(+-h) = +-h: a false Checked by rule (iii)
+      ['0^(x^2) + x = 0', set([0], false)],
+      ['0^x = 0.5', { kind: 'none' }], // a false Refuted by step 7 rule 2
+      ['0^abs(x) = 0.5', { kind: 'none' }],
+      ['((abs(x) - x)^2)^abs(x) = 0.5', { kind: 'none' }],
+    ] as const) {
+      expect([equation, verdictOf(equation, claim)]).toEqual([equation, 'unverified']);
+    }
+    // A point exponent stays certified: rule (iii) passes 1.000001e-12 (F = 1e-18 misses the pass
+    // tolerance 2e-21) over a cell where the base x of x^2 encloses 0.
+    expect(verdictOf('x^2 + sin(x) = 10^-12', set([1.000001e-12], false))).toBe('checked');
+  });
+
+  it('passes rule (iii) only on certified opposite signs, never on float noise (ruling 58)', () => {
+    for (const [equation, root] of [
+      ['(1 - cos(x))/x^2 = 0.50001', 0.000001007437], // the left side is at most 1/2
+      ['(sin(x)^2 + cos(x)^2 - 1)/10^-16 = 0.3', 3.0326250000000003],
+      ['ln(sin(x)^2 + cos(x)^2) = 10^-20', 3.0326250000000003],
+    ] as const) {
+      expect([equation, verdictOf(equation, set([root], false))]).toEqual([equation, 'unverified']);
+    }
+  });
+
+  it('passes a polynomial sign scan only when every grid cell is certified (ruling 59)', () => {
+    for (const [equation, claim] of [
+      ['(x-0.2990)*(x-0.2992)*(x-0.2994)*(x^24+0.5) = 0', set([0.2992], true)],
+      ['(x-0.2990)*(x-0.2992)*(x-0.2994)*(x^24+0.5) = 0', set([0.299], true)],
+      ['10^6*(x-0.3001)*(x-0.3004)*(x^24+0.5) = 0', { kind: 'none' }],
+      ['10^6*(x-0.3001)*(x-0.3004)*(x+1)*(x^24+0.5) = 0', set([-1], true)],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', claim, OPTS);
+      expect([equation, reason(r, 'roots.signScan')]).toEqual([equation, 'inconclusive']);
+      expect([equation, r.verdict]).toEqual([equation, 'unverified']);
+    }
+    // Monotone cells around a claimed root and root-free cells elsewhere: still checked.
+    expect(verdictOf('x^25 - 1 = 0', set([1], true))).toBe('checked');
+    expect(verdictOf('x^26 + 1 = 0', { kind: 'none' })).toBe('checked');
+    // Degree 64, the polyFromAst cap (B = 1.5, so every sample is clean): the certificate stays bounded.
+    const root = 0.5 ** (1 / 64);
+    const start = performance.now();
+    const wide = verifyRoots('x^64 - 0.5 = 0', 'x', set([root, -root], true), OPTS);
+    const elapsed = performance.now() - start;
+    expect([wide.verdict, status(wide, 'roots.signScan')]).toEqual(['checked', 'pass']);
+    expect(elapsed).toBeLessThan(1000);
+  });
+
+  it('never refutes a root within the ladder top 1e-4 relative of a claim (ruling 60)', () => {
+    const r = verifyRoots(
+      '(x-1)*(x-1.0000000001)*(x+5)^3*(x+5.0003) = 0',
+      'x',
+      set([1, 1.0000000001, -4.999929508921385, -5.0003], true),
+      OPTS,
+    );
+    expect(status(r, 'roots.sturmCount')).not.toBe('fail');
+    expect(r.verdict).toBe('unverified');
+  });
+
+  it('never refutes a real root claimed with a negligible imaginary part (ruling 61)', () => {
+    for (const [equation, roots] of [
+      ['(x - 1)*(x^2 + 1) = 0', [c(1, 1e-20), c(0, 1), c(0, -1)]],
+      ['x^2 - 1 = 0', [c(1, 1e-17), -1]],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', set([...roots], true), OPTS);
+      expect([equation, status(r, 'roots.sturmCount')]).not.toEqual([equation, 'fail']);
+      expect([equation, r.verdict]).toEqual([equation, 'unverified']);
+    }
+  });
+
+  it('needs a non-real root disk within the ladder top 1e-4 relative (ruling 62)', () => {
+    // The disk of 3.5 + i about G = (x-3)^2 + 1 has r^2 = 0.85, above 1e-8 * abs(z)^2 = 1.3e-7.
+    for (const [equation, roots] of [
+      ['((x-3)^2+1)^6 = 0', [c(3.5, 1), c(3.5, -1)]],
+      ['((x-10)^2+1)^4 = 0', [c(10.5, 1), c(10, -1)]],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', set([...roots], true), OPTS);
+      expect([equation, reason(r, 'roots.substitute')]).toEqual([equation, 'inconclusive']);
+      expect([equation, reason(r, 'roots.sturmCount')]).toEqual([equation, 'inconclusive']);
+      expect([equation, r.verdict]).toEqual([equation, 'unverified']);
+    }
+    // Ruling 62's width is relative to abs(z): about 1e6 + i it is 100, and these disks are inside it
+    // (r = 0.76 about 1000000.4 + i; r = 50 about 1000050 + i), as a real claim 50 from a simple root
+    // at 10^6 gets a j = 5 bracket. The rule reads them checked (reported to the controller).
+    expect(verdictOf('(x - 10^6)^2 + 1 = 0', set([c(1000000.4, 1), c(1000000, -1)], true))).toBe(
+      'checked',
+    );
+    expect(verdictOf('(x - 10^6)^2 + 1 = 0', set([c(1000050, 1)], false))).toBe('checked');
+  });
+
+  it('re-emits a numeric pass whose obligation lost its exact check to the budget (ruling 63)', () => {
+    expect(verdictOf('x^3 - 3*x^2 + 3*x - 1 = 0', set([1.001], false))).toBe('refuted');
+    for (const equation of ['x^3 - 3*x^2 + 3*x - 1 = 0', 'x + 10^9 = 10^9 + 1']) {
+      let calls = 0;
+      const now = (): number => (calls++ < 3 ? 0 : 1000); // the budget runs out before step 5
+      const claim = set([equation.startsWith('x^3') ? 1.001 : 2], false);
+      const r = verifyRoots(equation, 'x', claim, { now, budgetMs: 40 });
+      expect([equation, reason(r, 'roots.exactIsolation')]).toEqual([equation, 'budget']);
+      expect([equation, reason(r, 'roots.substitute')]).toEqual([equation, 'budget']);
+      expect([equation, r.verdict]).toEqual([equation, 'unverified']);
+    }
+  });
+
+  it('skips every step after roots.finite as too-large above MAX_CLAIMS claims (ruling 65)', () => {
+    expect(MAX_CLAIMS).toBe(1024);
+    const many = Array.from({ length: 2000 }, (_, k) => k / 7);
+    for (const equation of ['x^2 - 2 = 0', 'sin(x) = 2']) {
+      const r = verifyRoots(equation, 'x', set(many, true), OPTS);
+      expect(status(r, 'roots.finite')).toBe('pass');
+      const rest = r.checks.filter((k) => k.checkId !== 'roots.finite');
+      expect(rest.length).toBeGreaterThan(0);
+      expect(rest.every((k) => k.status === 'skipped' && k.reason === 'too-large')).toBe(true);
+      expect(r.verdict).toBe('unverified');
+    }
+    // The O(n log n) grouping counts the groups the 3.6.1 walk counts (seeded clusters a few h wide).
+    const rng = createSeededRandom('witness-s1#controller-ruling-65');
+    const naive = (values: readonly number[]): number => {
+      const groups: number[] = [];
+      for (const v of values) {
+        if (!groups.some((g) => Math.abs(v - g) <= 1e-9 * Math.max(1, Math.abs(v)))) groups.push(v);
+      }
+      return groups.length;
+    };
+    for (let n = 0; n < 40; n++) {
+      const centres = [-3, 0, 1, 7, 1e6];
+      const values = Array.from({ length: 1 + Math.floor(rng() * 300) }, () => {
+        const centre = centres[Math.floor(rng() * centres.length)] ?? 0;
+        return centre + Math.floor(rng() * 8) * 0.6e-9 * Math.max(1, Math.abs(centre));
+      });
+      const scan = verifyRoots('sin(x) = 0', 'x', set(values, true), OPTS);
+      expect([n, check(scan, 'roots.sturmCount')?.params['claims']]).toEqual([n, naive(values)]);
+    }
+    // 130000 claims threw RangeError from a spread in scanWindow; the grouping stays near-linear.
+    const huge = Array.from({ length: 130_000 }, (_, k) => 20 + k);
+    const start = performance.now();
+    const r = verifyRoots('sin(x) = 2', 'x', set(huge, true), OPTS);
+    const elapsed = performance.now() - start;
+    expect(r.verdict).toBe('unverified');
+    expect(elapsed).toBeLessThan(3000);
   });
 });

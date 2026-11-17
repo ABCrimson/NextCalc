@@ -42,12 +42,14 @@ import {
   denseDegree,
   denseDerivative,
   denseDivide,
+  denseEnclosure,
   denseEval,
   denseTrim,
   diskOffAxis,
   disksDisjoint,
   findWitnessPoint,
   type Gaussian,
+  hornerEnclosure,
   type Poly,
   polyEval,
   polyFromAstChecked,
@@ -62,6 +64,7 @@ import {
 import { deriveSeed, isClean, probePoints, startBudget } from './probe';
 import {
   add,
+  bitLength,
   cmp,
   div,
   exactRational,
@@ -261,6 +264,18 @@ interface RootsContext {
   readonly claimText: string;
   /** The exact kernel of steps 5 to 7, computed once on first use (one capped sturmSequence call). */
   readonly exact: () => ExactKernel;
+  /**
+   * G = F / gcd(F, F'), the square-free part, computed once on first use (controller ruling 62: step 4's
+   * complex pass and step 6 share it). null when F is not a univariate polynomial, is the zero
+   * polynomial, or the gcd stopped at STURM_MAX_BITS.
+   */
+  readonly squareFree: () => Dense | null;
+}
+
+function squareFreeOf(dense: Dense | null): Dense | null {
+  if (dense === null || denseDegree(dense) < 0) return null;
+  const g = polyGcd(dense, denseDerivative(dense), STURM_MAX_BITS);
+  return g === null ? null : denseDivide(dense, g).q;
 }
 
 /**
@@ -393,16 +408,34 @@ const DISCONTINUOUS_FUNCTIONS: ReadonlySet<string> = new Set([
  * variable bound to the cell is finite (not NaN), so every operation is defined and continuous on the
  * cell (evalInterval gives an infinite enclosure for an argument partly outside a domain, and for a
  * divisor or a tangent argument meeting a pole). A whole-F enclosure is not enough: atan(1/(x - 1))
- * is bounded over a cell around 1 while 1/(x - 1) is not. One post-order pass per cell
+ * is bounded over a cell around 1 while 1/(x - 1) is not. Nor is a finite `^` enough (controller
+ * ruling 57): powI's corner hull encloses 0^0 = 1 and 0^e = 0, yet u^v jumps at u = 0, v = 0, so a
+ * `^` whose base and exponent enclosures both contain 0 fails the certificate unless the exponent
+ * enclosure is a single point (x^2 and x^0 stay certified). One post-order pass per cell
  * (evalIntervalNodes, controller ruling 40): O(n) interval operations, never O(n^2).
  */
 function continuousOver(ctx: RootsContext, lo: number, hi: number): boolean {
   if (hasDiscontinuity(ctx.F)) return false;
   const cell: InterpContext = { vars: { [ctx.variable]: { lo, hi } }, angleUnit: ctx.angleUnit };
-  for (const enclosure of evalIntervalNodes(ctx.F, cell).values()) {
+  const nodes = evalIntervalNodes(ctx.F, cell);
+  for (const [node, enclosure] of nodes) {
     if (!isFiniteInterval(enclosure)) return false;
+    if (isOperatorNode(node) && node.op === '^' && powerMayJump(nodes, node.args)) return false;
   }
   return true;
+}
+
+const holdsZero = (i: Interval): boolean => i.lo <= 0 && 0 <= i.hi;
+
+/** Ruling 57: base and exponent enclosures both hold 0 and the exponent is not a point (or unknown). */
+function powerMayJump(
+  nodes: ReadonlyMap<ExpressionNode, Interval>,
+  [base, exponent]: readonly ExpressionNode[],
+): boolean {
+  const b = base === undefined ? undefined : nodes.get(base);
+  const e = exponent === undefined ? undefined : nodes.get(exponent);
+  if (b === undefined || e === undefined) return true;
+  return holdsZero(b) && holdsZero(e) && e.lo !== e.hi;
 }
 
 /** True when F calls one of DISCONTINUOUS_FUNCTIONS or uses `%` (iterative, O(n)). */
@@ -564,15 +597,19 @@ function decideReal(ctx: RootsContext, r: number): Decision {
       : UNDECIDED;
   }
   if (withinPassTol(ctx, v, r)) return PASS; // (ii)
-  // (iii) A sign change within h on both sides, with abs(F) growing away from r, over a cell
-  // [r - 4h, r + 4h] on which F is certified continuous (controller ruling 34).
+  // (iii) A certified sign change within h on both sides (the point enclosures at r - h and r + h
+  // exclude 0 with opposite signs, controller ruling 58: a float sign change can be rounding noise),
+  // with abs(F) growing away from r, over a cell [r - 4h, r + 4h] on which F is certified continuous
+  // (controller ruling 34).
   const h = 1e-9 * Math.max(1, Math.abs(r));
   const below = ctx.f(r - h);
   const above = ctx.f(r + h);
+  const eb = evalInterval(ctx.F, pointAt(ctx, r - h));
+  const ea = evalInterval(ctx.F, pointAt(ctx, r + h));
   if (
     Number.isFinite(below) &&
     Number.isFinite(above) &&
-    Math.sign(below) * Math.sign(above) === -1 &&
+    ((eb.hi < 0 && ea.lo > 0) || (eb.lo > 0 && ea.hi < 0)) &&
     Math.max(Math.abs(below), Math.abs(above)) <=
       Math.min(Math.abs(ctx.f(r - 4 * h)), Math.abs(ctx.f(r + 4 * h))) &&
     continuousOver(ctx, r - 4 * h, r + 4 * h)
@@ -606,10 +643,18 @@ function decideReal(ctx: RootsContext, r: number): Decision {
 /**
  * Step 4 for a complex claim z with F polynomial: the complex Horner residual within tol times the
  * term sum (tol = options.tolerance ?? 1e-9, controller ruling 37; no floor, ruling 30), every
- * nonzero term i >= 1 a normal float unless z = 0 (controller ruling 22), and both the residual and
- * the term sum finite (ruling 32).
+ * nonzero term i >= 1 a normal float unless z = 0 (controller ruling 22), both the residual and
+ * the term sum finite (ruling 32), and the root disk of z about the square-free part G within the
+ * ladder's top relative width (diskWithinLadder, controller ruling 62). A residual within the term-sum
+ * tolerance is no evidence far from a root: about 10^6 the terms are 10^12. Never a fail.
  */
-function decideComplex(dense: Dense, re: number, im: number, tol: number): Decision {
+function decideComplex(
+  dense: Dense,
+  squareFree: Dense | null,
+  re: number,
+  im: number,
+  tol: number,
+): Decision {
   const w = complexHorner(dense, { re, im });
   const residual = Math.hypot(w.re, w.im);
   const absZ = Math.hypot(re, im);
@@ -620,9 +665,36 @@ function decideComplex(dense: Dense, re: number, im: number, tol: number): Decis
     if (i >= 1 && absZ !== 0 && term < MIN_NORMAL) return UNDECIDED;
     termSum += term;
   }
-  return Number.isFinite(residual) && Number.isFinite(termSum) && residual <= tol * termSum
-    ? PASS
-    : UNDECIDED;
+  if (!(Number.isFinite(residual) && Number.isFinite(termSum) && residual <= tol * termSum)) {
+    return UNDECIDED;
+  }
+  const z = { re: exactRational(re), im: exactRational(im) };
+  if (squareFree === null || z.re === null || z.im === null) return UNDECIDED;
+  return diskWithinLadder(squareFree, { re: z.re, im: z.im }) === 'within' ? PASS : UNDECIDED;
+}
+
+/** 1e-8 = (1e-4)^2, the squared top relative half-width of the step-5 ladder. */
+const LADDER_TOP_SQUARED = rat(1n, 100_000_000n);
+
+/**
+ * Controller ruling 62: the root disk of z about the square-free part G (rootDisk) has
+ * r^2 <= 1e-8·max(1, abs(z)^2), the step-5 ladder's top relative width (1e-4·max(1, abs(z)))
+ * applied to a non-real claim, compared exactly on squares (abs(z)^2 is exact from the Gaussian
+ * parts). `wide` for a larger radius or no radius (a zero derivative); `too-large` past
+ * STURM_MAX_BITS.
+ */
+function diskWithinLadder(g: Dense, z: Gaussian): 'within' | 'wide' | 'too-large' {
+  const disk = rootDisk(g, z, STURM_MAX_BITS);
+  if (disk.kind === 'too-large') return 'too-large';
+  if (disk.kind !== 'radius') return 'wide';
+  return withinLadder(z, disk.r2);
+}
+
+function withinLadder(z: Gaussian, r2: Rational): 'within' | 'wide' | 'too-large' {
+  const abs2 = add(mul(z.re, z.re), mul(z.im, z.im));
+  if (bitLength(abs2.n) > STURM_MAX_BITS || bitLength(abs2.d) > STURM_MAX_BITS) return 'too-large';
+  const scale = cmp(abs2, rat(1n)) > 0 ? abs2 : rat(1n);
+  return cmp(r2, mul(LADDER_TOP_SQUARED, scale)) <= 0 ? 'within' : 'wide';
 }
 
 /** Step 4: substitute each claimed root. */
@@ -656,7 +728,7 @@ const substituteStep: RootsStep = {
           ? decideReal(ctx, re)
           : dense === null
             ? UNDECIDED
-            : decideComplex(dense, re, im, tolOf(ctx));
+            : decideComplex(dense, ctx.squareFree(), re, im, tolOf(ctx));
       if (decision.kind === 'fail') {
         return failed(
           substituteStep,
@@ -700,14 +772,58 @@ interface RealGroup {
 
 /**
  * The distinct real claims (3.6.1 "Merge claims within h of each other"): walking the finite real
- * claims in order, a claim within h(r) of an earlier distinct claim joins it.
+ * claims in order, a claim within h(r) of an earlier distinct claim joins it. O(n log n) (controller
+ * ruling 65): the earlier distinct claims are marked in a Fenwick tree over the claims sorted by value,
+ * and only the nearest marked one below and above r is tested. That is exact: for g <= g' <= r the
+ * rounded r - g' is at most the rounded r - g (rounding is monotone), so if any earlier distinct claim
+ * is within h(r), the nearest one on its side is too (and symmetrically above r).
  */
 function distinctReals(claim: RootsClaim): readonly RealGroup[] {
-  const groups: RealGroup[] = [];
+  const reals: RealGroup[] = [];
   claimValues(claim).forEach((v, index) => {
     const { re, im } = asParts(v);
-    if (im !== 0 || !Number.isFinite(re)) return;
-    if (!groups.some((g) => Math.abs(re - g.value) <= hOf(re))) groups.push({ index, value: re });
+    if (im === 0 && Number.isFinite(re)) reals.push({ index, value: re });
+  });
+  const n = reals.length;
+  const claimAt = (k: number): number => reals[k]?.value ?? Number.NaN;
+  const sorted = reals.map((_, k) => k).sort((a, b) => claimAt(a) - claimAt(b) || a - b);
+  const position: number[] = new Array<number>(n).fill(0);
+  sorted.forEach((k, p) => {
+    position[k] = p;
+  });
+  const tree: number[] = new Array<number>(n + 1).fill(0); // tree[i] counts marked positions
+  let top = 1;
+  while (top * 2 <= n) top *= 2;
+  const mark = (p: number): void => {
+    for (let i = p + 1; i <= n; i += i & -i) tree[i] = (tree[i] ?? 0) + 1;
+  };
+  const markedBelow = (p: number): number => {
+    let count = 0;
+    for (let i = p; i > 0; i -= i & -i) count += tree[i] ?? 0;
+    return count;
+  };
+  /** The sorted position of the k-th marked position (k >= 1), by binary lifting. */
+  const kth = (k: number): number => {
+    let at = 0;
+    let rest = k;
+    for (let step = top; step > 0; step >>= 1) {
+      const next = at + step;
+      if (next <= n && (tree[next] ?? 0) < rest) {
+        at = next;
+        rest -= tree[next] ?? 0;
+      }
+    }
+    return at;
+  };
+  const groups: RealGroup[] = [];
+  reals.forEach((r, k) => {
+    const p = position[k] ?? 0;
+    const below = markedBelow(p);
+    const near = (q: number): boolean =>
+      Math.abs(r.value - claimAt(sorted[q] ?? 0)) <= hOf(r.value);
+    if ((below > 0 && near(kth(below))) || (below < groups.length && near(kth(below + 1)))) return;
+    mark(p);
+    groups.push(r);
   });
   return groups;
 }
@@ -743,9 +859,12 @@ function nonRealPoints(claim: RootsClaim): readonly Gaussian[] {
  * degree D0, with N distinct real roots) when their root disks (rootDisk, controller ruling 54) are each
  * certified off the real axis, are pairwise certified disjoint, and number D0 - N: each disk then holds
  * its own non-real root, and there are D0 - N of them. `inconclusive` for a count other than D0 - N (a
- * count below may hide a disk holding two roots; a count above cannot happen), a zero derivative, or a
- * failed off-axis or disjointness test (an overlap does not prove two claims are one root); `too-large`
- * as soon as a built value exceeds STURM_MAX_BITS. Never a fail.
+ * count below may hide a disk holding two roots; a count above cannot happen; the count is checked
+ * before any disk is built), a zero derivative, a disk wider than the step-5 ladder's top relative
+ * width (withinLadder, controller ruling 62: a far claim's disk can be certified off the axis and
+ * disjoint while it names no root to 1e-4), or a failed off-axis or disjointness test (an overlap does
+ * not prove two claims are one root); `too-large` as soon as a built value exceeds STURM_MAX_BITS.
+ * Never a fail.
  */
 function complexCover(
   g: Dense,
@@ -757,6 +876,8 @@ function complexCover(
   for (const z of points) {
     const disk = rootDisk(g, z, STURM_MAX_BITS);
     if (disk.kind !== 'radius') return disk.kind === 'too-large' ? 'too-large' : 'inconclusive';
+    const width = withinLadder(z, disk.r2);
+    if (width !== 'within') return width === 'too-large' ? 'too-large' : 'inconclusive';
     const off = diskOffAxis(z, disk.r2, STURM_MAX_BITS);
     if (off === null) return 'too-large';
     if (!off) return 'inconclusive';
@@ -875,14 +996,20 @@ const BISECTION_WIDTH = rat(1n, 1_000_000n);
 /** The most intervals the step-6 bisection visits before it gives up (3.7: every check is bounded). */
 export const MAX_BISECTION_INTERVALS = 4096;
 
+/** 1e-4·max(1, abs(r)), the step-5 ladder's top half-width h_5 (controller ruling 60). */
+const ladderTop = (r: number): number => 1e-4 * Math.max(1, Math.abs(r));
+
 /**
- * True when a real claim r lies in [lo - h(r), hi + h(r)], compared in floats. The ends are dyadic,
- * but toNumber rounds them once they need more than 53 bits (an interval far out, about 2^33 and
- * beyond), so this drop decision may use rounded ends; a fail never does, because isFloatExact gates
- * the witness.
+ * True when a claimed real position r lies in [lo - w(r), hi + w(r)] with w the ladder's top half-width
+ * 1e-4·max(1, abs(r)) (controller ruling 60: two close roots can merge into one claim group, and a
+ * claim of a multiple root up to 1e-4 relative from it is that root's claim, as step 5 reads it), compared
+ * in floats. It only drops candidates, so it can only turn a fail into skipped `inconclusive`. The ends
+ * are dyadic, but toNumber rounds them once they need more than 53 bits (an interval far out, about
+ * 2^33 and beyond), so this drop decision may use rounded ends; a fail never does, because isFloatExact
+ * gates the witness.
  */
 const holdsClaim = (reals: readonly number[], lo: Rational, hi: Rational): boolean =>
-  reals.some((r) => toNumber(lo) - hOf(r) <= r && r <= toNumber(hi) + hOf(r));
+  reals.some((r) => toNumber(lo) - ladderTop(r) <= r && r <= toNumber(hi) + ladderTop(r));
 
 /**
  * True when (lo, hi] meets a step-5 bracket b in a part that holds a root (controller ruling 48):
@@ -905,9 +1032,11 @@ function meetsBracketRoot(
 /**
  * Step 6 rule 2: a bisection of (-2^k, 2^k] (2^k at least the Cauchy bound, so it holds every real
  * root) with Sturm counts, depth-first and left half first, for an interval of width at most 1e-6
- * that holds exactly one root, no claim within h, and no root that a step-5 bracket isolates
- * (controller ruling 48). null when there is none or the search visits more than `maxIntervals`
- * intervals (exported for the cap test).
+ * that holds exactly one root, no claimed position within the ladder's top half-width 1e-4·max(1,
+ * abs(r)) (holdsClaim, controller ruling 60; `reals` also holds the real part of every non-real claim
+ * whose imaginary part is within h of it, controller ruling 61), and no root that a step-5 bracket
+ * isolates (controller ruling 48). null when there is none or the search visits more than
+ * `maxIntervals` intervals (exported for the cap test).
  */
 export function findUnclaimedRoot(
   dense: Dense,
@@ -951,6 +1080,19 @@ function isFloatExact(q: Rational): boolean {
   return back !== null && cmp(back, q) === 0;
 }
 
+/**
+ * The positions rule 2's drop test reads (controller ruling 61, the fail path only): the finite real
+ * claims and the real part of every finite non-real claim z with abs(Im z) <= h(Re z), a real root
+ * claimed with a negligible imaginary part (3.6.1 step 6: "no claim within h"). R, the brackets and
+ * every pass rule still read the real claims alone.
+ */
+const claimedPositions = (claim: RootsClaim): readonly number[] =>
+  claimValues(claim).flatMap((v) => {
+    const { re, im } = asParts(v);
+    if (!Number.isFinite(re) || !Number.isFinite(im)) return [];
+    return im === 0 || Math.abs(im) <= hOf(re) ? [re] : [];
+  });
+
 const completeClaim = (claim: RootsClaim): boolean =>
   claim.kind === 'none' || (claim.kind === 'set' && claim.complete);
 
@@ -983,9 +1125,8 @@ const sturmCountStep: RootsStep = {
       isolation !== undefined &&
       (isolation.status !== 'skipped' || isolation.reason === 'inconclusive');
     const brackets = ranLadder ? state.brackets : isolateGroups(groups, seq).brackets;
-    const g = polyGcd(dense, denseDerivative(dense), STURM_MAX_BITS);
-    if (g === null) return skipped(sturmCountStep, params, 'too-large');
-    const squareFree = denseDivide(dense, g).q;
+    const squareFree = ctx.squareFree(); // null here only when the gcd stopped at STURM_MAX_BITS
+    if (squareFree === null) return skipped(sturmCountStep, params, 'too-large');
     const D0 = denseDegree(squareFree);
     const complex = claimValues(ctx.claim).some(isComplexValue);
     const U = differentValueCount(ctx.claim);
@@ -997,7 +1138,9 @@ const sturmCountStep: RootsStep = {
       });
     }
     if (R < N) {
-      const found = findUnclaimedRoot(dense, seq, realClaims(ctx.claim), [...brackets.values()]);
+      const found = findUnclaimedRoot(dense, seq, claimedPositions(ctx.claim), [
+        ...brackets.values(),
+      ]);
       if (found === null || !isFloatExact(found.lo) || !isFloatExact(found.hi)) {
         return skipped(sturmCountStep, params, 'inconclusive');
       }
@@ -1041,7 +1184,9 @@ function scanWindow(ctx: RootsContext): readonly [number, number] {
     const b = floatAtLeast(cauchyBound(ctx.dense));
     return [-b, b];
   }
-  const m = Math.max(0, ...realClaims(ctx.claim).map(Math.abs));
+  // A loop, not Math.max(...spread): a spread of 130000 claims overflows the stack (controller ruling 65).
+  let m = 0;
+  for (const r of realClaims(ctx.claim)) m = Math.max(m, Math.abs(r));
   return m > 10 ? [-1.1 * m, 1.1 * m] : [-10, 10];
 }
 
@@ -1143,6 +1288,57 @@ export function scanMinima(
   return out;
 }
 
+/** The sign of an enclosure: -1 or 1 when it excludes 0, 0 when it holds 0. */
+const signOfEnclosure = (e: Interval): -1 | 0 | 1 => (e.lo > 0 ? 1 : e.hi < 0 ? -1 : 0);
+
+/**
+ * Step 7's cell certificate for polynomial F (controller ruling 59): a pass needs every cell [a, b]
+ * between neighbouring grid points certified, with outward-rounded interval Horner on the exact
+ * coefficients of F and F' (hornerEnclosure): (A) the enclosure of F over [a, b] excludes 0, so the
+ * cell holds no root; or (B) the enclosure of F' over [a, b] excludes 0, so F is strictly monotone on
+ * it and holds at most one root, and then the point enclosures at a and b decide: certified opposite
+ * signs hold exactly one root, which needs a real claim in [a - h(a), b + h(b)] (step 7's claim
+ * exemption, valid only here); certified equal signs hold none; an end whose enclosure holds 0 needs a
+ * real claim within h of that end. The grid must reach [-B, B] at both ends, so the cells cover every
+ * real root. Any other cell leaves the scan inconclusive. Rules 2a and 3 are searches; this is the
+ * certificate (it answers the step-7 polynomial question Ruling 51 left open). 2000 cells, each one or
+ * two Horner passes of degree at most 64 (the polyFromAst cap), plus at most 2001 point passes (3.7).
+ */
+function cellsCertified(dense: Dense, xs: readonly number[], reals: readonly number[]): boolean {
+  const b = floatAtLeast(cauchyBound(dense));
+  const first = xs[0];
+  const last = xs.at(-1);
+  if (first === undefined || last === undefined || first > -b || last < b) return false;
+  const f = denseEnclosure(dense);
+  const df = denseEnclosure(denseDerivative(dense));
+  const ends = new Map<number, Interval>();
+  const endSign = (i: number, x: number): -1 | 0 | 1 => {
+    let e = ends.get(i);
+    if (e === undefined) {
+      e = hornerEnclosure(f, { lo: x, hi: x });
+      ends.set(i, e);
+    }
+    return signOfEnclosure(e);
+  };
+  const claimNear = (x: number): boolean => reals.some((r) => Math.abs(r - x) <= hOf(x));
+  for (let i = 0; i + 1 < xs.length; i++) {
+    const a = xs[i] ?? Number.NaN;
+    const z = xs[i + 1] ?? Number.NaN;
+    const cell = { lo: a, hi: z };
+    if (excludesZero(hornerEnclosure(f, cell))) continue; // (A)
+    if (!excludesZero(hornerEnclosure(df, cell))) return false; // neither (A) nor (B)
+    const sa = endSign(i, a);
+    const sz = endSign(i + 1, z);
+    if (sa !== 0 && sz !== 0) {
+      if (sa === sz) continue; // monotone, same sign at both ends: no root
+      if (reals.some((r) => a - hOf(a) <= r && r <= z + hOf(z))) continue; // its one root is claimed
+      return false;
+    }
+    if ((sa === 0 && !claimNear(a)) || (sz === 0 && !claimNear(z))) return false;
+  }
+  return true;
+}
+
 /** Step 7: a 2001-point sign scan of the window, where step 6 cannot run. */
 const signScanStep: RootsStep = {
   id: 'roots.signScan',
@@ -1153,6 +1349,11 @@ const signScanStep: RootsStep = {
   applies: (ctx) => completeClaim(ctx.claim) && ctx.exact().kind === 'skip',
   skipParams: (ctx) => scanParams(ctx, 0),
   run(ctx) {
+    // Controller ruling 56: a real-axis scan is no evidence about non-real roots, and a complete claim
+    // with a non-real value needs the disk certificate of revision ruling 33, which only step 6 has.
+    if (claimValues(ctx.claim).some(isComplexValue)) {
+      return skipped(signScanStep, signScanStep.skipParams(ctx), 'unsupported');
+    }
     const [lo, hi] = scanWindow(ctx);
     const step = (hi - lo) / 2000;
     const xs = Array.from({ length: 2001 }, (_, i) => lo + (i * (hi - lo)) / 2000);
@@ -1237,8 +1438,11 @@ const signScanStep: RootsStep = {
       if (min.v <= resScale(ctx, min.x)) marked = true;
     }
 
-    // Rule 4: F is a polynomial here (non-polynomial F returned inconclusive above: 3.6.1 (c)).
-    if (marked) return skipped(signScanStep, params, 'inconclusive', cleanCount);
+    // Rule 4: F is a polynomial here (non-polynomial F returned inconclusive above: 3.6.1 (c)). Rules
+    // 2a and 3 are searches; the pass also needs every grid cell certified (controller ruling 59).
+    if (marked || ctx.dense === null || !cellsCertified(ctx.dense, xs, reals)) {
+      return skipped(signScanStep, params, 'inconclusive', cleanCount);
+    }
     return passed(signScanStep, params, cleanCount);
   },
 };
@@ -1386,6 +1590,7 @@ function inertContext(
     freeVariables: [],
     claimText,
     exact: () => ({ kind: 'skip', reason: 'unsupported' }),
+    squareFree: () => null,
   };
 }
 
@@ -1400,6 +1605,13 @@ function isPlainVariable(variable: string): boolean {
     return false; // a ParseError: not a variable name
   }
 }
+
+/**
+ * The most claimed values verifyRoots checks (controller ruling 65; spec 3.7): above it every step
+ * after roots.finite is skipped `too-large`, so the receipt is never stronger than unverified and every
+ * check stays bounded.
+ */
+export const MAX_CLAIMS = 1024;
 
 /** The largest accepted options.tolerance (controller ruling 37): a looser pass is no evidence. */
 const MAX_TOLERANCE = 1e-6;
@@ -1491,32 +1703,42 @@ export function verifyRoots(
     freeVariables: [...extractVariables(F)].filter((name) => name !== variable),
     claimText,
     exact: once(() => exactKernelOf(dense, polyReason)),
+    squareFree: once(() => squareFreeOf(dense)),
   };
 
   const state = emptyState();
   const checks: CheckOutcome[] = [];
+  // Every step after roots.finite (which is O(n)) is skipped `too-large` above MAX_CLAIMS claims.
+  const tooMany = claimValues(claim).length > MAX_CLAIMS;
   let budgetHit = false;
   for (const step of ROOT_STEPS) {
     if (!step.applies(ctx, state)) continue;
     budgetHit ||= clock.exhausted();
     const outcome = budgetHit
       ? skipped(step, step.skipParams(ctx), 'budget')
-      : ctx.freeVariables.length > 0 && step.id !== 'roots.finite'
-        ? skipped(step, step.skipParams(ctx), 'unsupported')
-        : step.run(ctx, state);
+      : step.id === 'roots.finite'
+        ? step.run(ctx, state)
+        : ctx.freeVariables.length > 0
+          ? skipped(step, step.skipParams(ctx), 'unsupported')
+          : tooMany
+            ? skipped(step, step.skipParams(ctx), 'too-large')
+            : step.run(ctx, state);
     state.outcomes.set(step.id, outcome);
     checks.push(outcome);
   }
 
-  // P6: a budget skip may only lower a verdict, so a numeric fail on an obligation of a
-  // budget-skipped exact check is no longer allowed to refute (combineVerdict rule 1a could not run).
+  // P6: a budget skip may only lower a verdict. A numeric check on an obligation of a budget-skipped
+  // exact check is re-emitted as skipped `budget`: a fail, because combineVerdict rule 1a could not
+  // weigh it against the exact check, and a pass (controller ruling 63), because the exact check could
+  // have refuted the obligation (x^3 - 3x^2 + 3x - 1 = 0 claimed {1.001} passes step 4 by the term
+  // scale and is refuted by step 5).
   const cut = new Set<ObligationId>(
     checks
       .filter((c) => c.status === 'skipped' && c.reason === 'budget' && c.strength === 'exact')
       .flatMap((c) => c.obligations),
   );
   const settled = checks.map((c) =>
-    c.status === 'fail' && c.strength === 'numeric' && c.obligations.some((id) => cut.has(id))
+    c.status !== 'skipped' && c.strength === 'numeric' && c.obligations.some((id) => cut.has(id))
       ? skippedFrom(c, 'budget')
       : c,
   );
