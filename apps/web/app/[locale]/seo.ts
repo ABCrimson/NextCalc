@@ -4,6 +4,12 @@ import { routing } from '@/i18n/routing';
 /** Public origin of the deployment; the single source for canonical and JSON-LD URLs. */
 export const APP_URL = process.env['NEXT_PUBLIC_APP_URL'] || 'https://nextcalc.dev';
 
+/**
+ * Page title template of the root layout. A segment layout whose `title` is a plain string resets
+ * the template for its child segments, so a layout with titled children repeats it explicitly.
+ */
+export const TITLE_TEMPLATE = '%s | NextCalc Pro';
+
 /** `og:locale` value per routing locale, keyed exhaustively by `routing.locales`. */
 export const OG_LOCALES: Record<(typeof routing.locales)[number], string> = {
   en: 'en_US',

@@ -12,7 +12,7 @@ import {
   themeColorSyncScript,
   themeInitScript,
 } from '@/lib/theme-constants';
-import { APP_URL } from './[locale]/seo';
+import { APP_URL, TITLE_TEMPLATE } from './[locale]/seo';
 import './globals.css';
 
 const inter = Inter({
@@ -37,7 +37,7 @@ const NEXT_LABEL = `Next.js ${STACK_VERSIONS.next}`;
 export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
   title: {
-    template: '%s | NextCalc Pro',
+    template: TITLE_TEMPLATE,
     default: 'NextCalc Pro - Modern Scientific Calculator',
   },
   description: `Advanced scientific calculator powered by ${REACT_LABEL}, ${NEXT_LABEL}, with symbolic math, WASM-powered precision, and real-time calculations`,
