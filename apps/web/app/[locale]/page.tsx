@@ -1,30 +1,32 @@
-import {
-  Grid3x3,
-  Infinity as InfinityIcon,
-  Ruler,
-  Sparkles,
-  Square,
-  TrendingUp,
-  Variable,
-} from 'lucide-react';
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import type { CSSProperties } from 'react';
 import { Link } from '@/i18n/navigation';
+import { type NavHref, navRoute } from '@/lib/nav/routes';
 import { STACK_VERSIONS } from '@/lib/stack-versions';
 import { HomeCalculator, HomeInstallPrompt } from './_components/home-calculator';
 import { localeFromParams } from './locale-params';
 import { getLocaleAlternates } from './seo';
 
+interface FeatureCard {
+  readonly href: NavHref;
+  readonly titleKey: string;
+  readonly subtitleKey: string;
+  readonly titleClass: string;
+  readonly iconClass: string;
+  readonly iconBg: string;
+  readonly glowColor: string;
+}
+
 /**
- * Feature cards. Each title is painted with its feature's `-fg` accent token (4.5:1 on
- * the card in both themes), the icon and its tint with the fill token (3:1, WCAG 1.4.11);
- * the tokens live in globals.css. The class strings are literal so Tailwind sees them.
+ * Feature cards. Each card names its route by `NavHref` and takes the icon from the nav registry;
+ * titles, subtitles and accents stay here. Each title is painted with its feature's `-fg` accent
+ * token (4.5:1 on the card in both themes), the icon and its tint with the fill token (3:1,
+ * WCAG 1.4.11); the tokens live in globals.css. The class strings are literal so Tailwind sees them.
  */
 const featureCards = [
   {
     href: '/plot',
-    icon: TrendingUp,
     titleKey: 'plotFunctions',
     subtitleKey: 'plotFunctionsSubtitle',
     titleClass: 'text-accent-plot-fg',
@@ -34,7 +36,6 @@ const featureCards = [
   },
   {
     href: '/symbolic',
-    icon: Variable,
     titleKey: 'symbolicMath',
     subtitleKey: 'symbolicMathSubtitle',
     titleClass: 'text-accent-symbolic-fg',
@@ -44,7 +45,6 @@ const featureCards = [
   },
   {
     href: '/matrix',
-    icon: Grid3x3,
     titleKey: 'matrixOps',
     subtitleKey: 'matrixOpsSubtitle',
     titleClass: 'text-accent-matrix-fg',
@@ -54,7 +54,6 @@ const featureCards = [
   },
   {
     href: '/solver',
-    icon: Square,
     titleKey: 'equationSolver',
     subtitleKey: 'equationSolverSubtitle',
     titleClass: 'text-accent-solver-fg',
@@ -64,7 +63,6 @@ const featureCards = [
   },
   {
     href: '/units',
-    icon: Ruler,
     titleKey: 'unitConverter',
     subtitleKey: 'unitConverterSubtitle',
     titleClass: 'text-accent-units-fg',
@@ -74,7 +72,6 @@ const featureCards = [
   },
   {
     href: '/algorithms',
-    icon: Sparkles,
     titleKey: 'algorithms',
     subtitleKey: 'algorithmsSubtitle',
     titleClass: 'text-accent-algorithms-fg',
@@ -84,7 +81,6 @@ const featureCards = [
   },
   {
     href: '/complex',
-    icon: InfinityIcon,
     titleKey: 'complexNumbers',
     subtitleKey: 'complexNumbersSubtitle',
     titleClass: 'text-accent-complex-fg',
@@ -92,7 +88,7 @@ const featureCards = [
     iconBg: 'bg-accent-complex/15 group-hover:bg-accent-complex/25',
     glowColor: 'var(--color-accent-complex)',
   },
-] as const;
+] as const satisfies readonly FeatureCard[];
 
 /** Staggered entrance: CSS animation with a per-item delay (seconds). */
 const enter = (delay: number): CSSProperties => ({
@@ -207,7 +203,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
           {/* Uniform card grid: one column, two from md, three from lg */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 w-full max-w-5xl auto-rows-[minmax(120px,auto)]">
             {featureCards.map((card, index) => {
-              const Icon = card.icon;
+              const Icon = navRoute(card.href).icon;
               const glow = `color-mix(in oklab, ${card.glowColor} 35%, transparent)`;
               return (
                 <div key={card.href} className="animate-slide-up" style={enter(0.4 + index * 0.1)}>

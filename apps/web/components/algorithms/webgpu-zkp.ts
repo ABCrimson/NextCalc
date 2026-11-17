@@ -25,6 +25,8 @@
  * Falls back gracefully when WebGPU is unavailable.
  */
 
+import { modPow } from './zkp-math';
+
 // ─── Public types ─────────────────────────────────────────────────────────────
 
 export interface SchnorrRound {
@@ -367,22 +369,9 @@ export function cpuBatchVerify(rounds: SchnorrRound[]): BatchVerifyResult {
  * arithmetic, independent of the 32-bit kernel and its emulation.
  */
 export function referenceBatchVerify(rounds: SchnorrRound[]): boolean[] {
-  const modPow = (base: number, exp: number, mod: number): bigint => {
-    const m = BigInt(mod);
-    if (m === 1n) return 0n;
-    let result = 1n;
-    let b = BigInt(base) % m;
-    let e = BigInt(exp);
-    while (e > 0n) {
-      if (e % 2n === 1n) result = (result * b) % m;
-      e >>= 1n;
-      b = (b * b) % m;
-    }
-    return result;
-  };
   return rounds.map((r) => {
-    const left = modPow(r.g, r.s, r.p);
-    const right = (BigInt(r.t) * modPow(r.y, r.c, r.p)) % BigInt(r.p);
+    const left = modPow(BigInt(r.g), BigInt(r.s), BigInt(r.p));
+    const right = (BigInt(r.t) * modPow(BigInt(r.y), BigInt(r.c), BigInt(r.p))) % BigInt(r.p);
     return left === right;
   });
 }

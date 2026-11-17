@@ -23,11 +23,11 @@ import { m } from 'motion/react';
 import { useSearchParams } from 'next/navigation';
 import { type Messages, useTranslations } from 'next-intl';
 import { Suspense, useCallback, useMemo, useState } from 'react';
-import {
-  AlgorithmCard,
-  type AlgorithmCategory,
-  type DifficultyLevel,
-} from '@/components/algorithms/AlgorithmCard';
+import { AlgorithmCard } from '@/components/algorithms/AlgorithmCard';
+import type {
+  AlgorithmCategory,
+  DifficultyLevel,
+} from '@/components/algorithms/algorithm-taxonomy';
 import { CategoryFilter } from '@/components/algorithms/CategoryFilter';
 import { usePathname, useRouter } from '@/i18n/navigation';
 import { parseFilterParams, withFilterParams } from './filter-params';

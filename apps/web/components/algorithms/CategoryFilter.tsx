@@ -5,7 +5,7 @@ import { type Messages, useTranslations } from 'next-intl';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
-import type { AlgorithmCategory, DifficultyLevel } from './AlgorithmCard';
+import type { AlgorithmCategory, DifficultyLevel } from './algorithm-taxonomy';
 
 export interface CategoryFilterProps {
   /** Selected categories */

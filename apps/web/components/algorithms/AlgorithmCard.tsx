@@ -5,27 +5,12 @@ import { m } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
-import { difficultyColors, difficultyKeyMap } from './AlgorithmMetadata';
-
-/**
- * Difficulty level for algorithms
- * Used for filtering and visual indicators
- */
-export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced' | 'expert';
-
-/**
- * Algorithm category
- * Determines color scheme and icon
- */
-export type AlgorithmCategory =
-  | 'machine-learning'
-  | 'cryptography'
-  | 'quantum'
-  | 'graph-theory'
-  | 'signal-processing'
-  | 'game-theory'
-  | 'dynamical-systems'
-  | 'numerical-analysis';
+import {
+  type AlgorithmCategory,
+  type DifficultyLevel,
+  difficultyColors,
+  difficultyKeyMap,
+} from './algorithm-taxonomy';
 
 export interface AlgorithmCardProps {
   /** Algorithm name */
@@ -196,23 +181,19 @@ export function AlgorithmCard({
           <div className="flex flex-col items-end gap-2 shrink-0 min-w-0">
             {/* Difficulty badge */}
             <span
-              role="img"
               className={cn(
                 'px-2 py-1 text-xs font-medium rounded-md border whitespace-nowrap',
                 difficultyColors[difficulty],
               )}
-              aria-label={`${t('page.difficulty')}: ${t(`difficulty.${difficultyKeyMap[difficulty]}`)}`}
             >
+              <span className="sr-only">{t('page.difficulty')}: </span>
               {t(`difficulty.${difficultyKeyMap[difficulty]}`)}
             </span>
 
             {/* Time complexity badge */}
             {timeComplexity && (
-              <span
-                role="img"
-                className="px-2 py-1 text-xs font-mono bg-muted/20 text-foreground/80 rounded-md border border-border whitespace-nowrap"
-                aria-label={`${t('page.timeComplexity')}: ${timeComplexity}`}
-              >
+              <span className="px-2 py-1 text-xs font-mono bg-muted/20 text-foreground/80 rounded-md border border-border whitespace-nowrap">
+                <span className="sr-only">{t('page.timeComplexity')}: </span>
                 {timeComplexity}
               </span>
             )}

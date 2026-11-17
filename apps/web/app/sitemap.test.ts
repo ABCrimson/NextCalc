@@ -14,6 +14,53 @@ describe('sitemap', () => {
     for (const e of entries) expect(e.url.startsWith(`${APP_URL}/`)).toBe(true);
   });
 
+  it('lists the static pages and learn topics in every locale, in a fixed order', () => {
+    expect(entries).toHaveLength((36 + TOPICS.length) * routing.locales.length);
+    expect(entries).toHaveLength(400);
+    const prefix = `${APP_URL}/${routing.defaultLocale}`;
+    const staticPaths = entries
+      .filter((e) => e.url.startsWith(prefix) && !e.url.startsWith(`${prefix}/learn/`))
+      .map((e) => e.url.slice(prefix.length));
+    expect(staticPaths).toEqual([
+      '',
+      '/plot',
+      '/solver',
+      '/solver/ode',
+      '/symbolic',
+      '/symbolic/taylor',
+      '/matrix',
+      '/stats',
+      '/complex',
+      '/units',
+      '/graphs-full',
+      '/chaos',
+      '/fourier',
+      '/game-theory',
+      '/pde',
+      '/pde/3d',
+      '/algorithms',
+      '/algorithms/astar',
+      '/algorithms/dijkstra',
+      '/algorithms/graph-traversal',
+      '/algorithms/meta-learning',
+      '/algorithms/mst',
+      '/algorithms/pagerank',
+      '/algorithms/quantum',
+      '/algorithms/transformers',
+      '/algorithms/zero-knowledge',
+      '/ml-algorithms',
+      '/learn',
+      '/practice',
+      '/problems',
+      '/problems/number-theory',
+      '/formulas',
+      '/templates',
+      '/forum',
+      '/worksheet',
+      '/gpu-lab',
+    ]);
+  });
+
   it('lists every routing locale', () => {
     for (const locale of routing.locales) {
       expect(entries.some((e) => e.url === `${APP_URL}/${locale}`)).toBe(true);

@@ -1,13 +1,16 @@
 import type { MetadataRoute } from 'next';
 import { routing } from '@/i18n/routing';
+import { PROTECTED_ROUTES } from '@/lib/auth/protected-routes';
 import { TOPICS } from '@/lib/learn/topics';
+import type { NavHref } from '@/lib/nav/routes';
 import { APP_URL } from './[locale]/seo';
 
 /**
  * Sitemap for NextCalc Pro.
  *
  * Lists exactly the public pages, once per locale in `routing.locales`, each with
- * hreflang alternates: the static routes below plus one page per learn topic
+ * hreflang alternates: the static routes below (registered pages typed by `NavHref`, the rest
+ * named by `unregisteredPage`) plus one page per learn topic
  * (`TOPICS`, the same table the topic page pre-renders from).
  *
  * Forum posts, shared calculations and problem detail pages are omitted on purpose:
@@ -28,72 +31,82 @@ interface RouteConfig {
 }
 
 /**
- * Pages that exist but are deliberately not listed: sign-in and the session-only pages (noindex)
- * and the service worker offline fallback `/~offline`.
+ * Pages that exist but are deliberately not listed: sign-in, the session-only pages (noindex;
+ * `PROTECTED_ROUTES` is their single source) and the service worker offline fallback `/~offline`.
  */
-export const PRIVATE_ROUTES = [
-  '/auth/signin',
-  '/profile',
-  '/settings',
-  '/forum/new',
-  '/worksheets',
-  '/~offline',
-] as const;
+export const PRIVATE_ROUTES = ['/auth/signin', ...PROTECTED_ROUTES, '/~offline'] as const;
+
+/** A page registered in the nav registry: its path is the registry's `NavHref`, `''` for the home page. */
+function navPage(href: NavHref, changeFrequency: ChangeFrequency, priority: number): RouteConfig {
+  return { path: href === '/' ? '' : href, changeFrequency, priority };
+}
 
 /**
- * All public static routes in the application, organized by category.
+ * A public page the nav registry does not list (sub-pages and detail pages that neither the
+ * navigation bar nor the command palette link to), so its path stays a plain string here.
+ */
+function unregisteredPage(
+  path: string,
+  changeFrequency: ChangeFrequency,
+  priority: number,
+): RouteConfig {
+  return { path, changeFrequency, priority };
+}
+
+/**
+ * All public static routes in the application, organized by category, in sitemap order.
  * Dynamic routes ([id], [topic], [code]) are excluded; learn topics are added separately.
  */
 const staticRoutes: RouteConfig[] = [
   // ─── Homepage ───────────────────────────────────────────────────────
-  { path: '', changeFrequency: 'daily', priority: 1.0 },
+  navPage('/', 'daily', 1.0),
 
   // ─── Core Calculator Tools ──────────────────────────────────────────
-  { path: '/plot', changeFrequency: 'weekly', priority: 0.9 },
-  { path: '/solver', changeFrequency: 'weekly', priority: 0.9 },
-  { path: '/solver/ode', changeFrequency: 'weekly', priority: 0.8 },
-  { path: '/symbolic', changeFrequency: 'weekly', priority: 0.9 },
-  { path: '/symbolic/taylor', changeFrequency: 'weekly', priority: 0.8 },
-  { path: '/matrix', changeFrequency: 'weekly', priority: 0.9 },
-  { path: '/stats', changeFrequency: 'weekly', priority: 0.9 },
-  { path: '/complex', changeFrequency: 'weekly', priority: 0.8 },
-  { path: '/units', changeFrequency: 'weekly', priority: 0.8 },
+  navPage('/plot', 'weekly', 0.9),
+  navPage('/solver', 'weekly', 0.9),
+  navPage('/solver/ode', 'weekly', 0.8),
+  navPage('/symbolic', 'weekly', 0.9),
+  unregisteredPage('/symbolic/taylor', 'weekly', 0.8),
+  navPage('/matrix', 'weekly', 0.9),
+  navPage('/stats', 'weekly', 0.9),
+  navPage('/complex', 'weekly', 0.8),
+  navPage('/units', 'weekly', 0.8),
 
   // ─── Visualization & Simulation ─────────────────────────────────────
-  { path: '/graphs-full', changeFrequency: 'weekly', priority: 0.8 },
-  { path: '/chaos', changeFrequency: 'weekly', priority: 0.7 },
-  { path: '/fourier', changeFrequency: 'weekly', priority: 0.7 },
-  { path: '/game-theory', changeFrequency: 'weekly', priority: 0.7 },
-  { path: '/pde', changeFrequency: 'weekly', priority: 0.7 },
-  { path: '/pde/3d', changeFrequency: 'weekly', priority: 0.7 },
+  navPage('/graphs-full', 'weekly', 0.8),
+  navPage('/chaos', 'weekly', 0.7),
+  navPage('/fourier', 'weekly', 0.7),
+  navPage('/game-theory', 'weekly', 0.7),
+  navPage('/pde', 'weekly', 0.7),
+  navPage('/pde/3d', 'weekly', 0.7),
 
   // ─── Algorithms ─────────────────────────────────────────────────────
-  { path: '/algorithms', changeFrequency: 'weekly', priority: 0.8 },
-  { path: '/algorithms/astar', changeFrequency: 'monthly', priority: 0.6 },
-  { path: '/algorithms/dijkstra', changeFrequency: 'monthly', priority: 0.6 },
-  { path: '/algorithms/graph-traversal', changeFrequency: 'monthly', priority: 0.6 },
-  { path: '/algorithms/meta-learning', changeFrequency: 'monthly', priority: 0.6 },
-  { path: '/algorithms/mst', changeFrequency: 'monthly', priority: 0.6 },
-  { path: '/algorithms/pagerank', changeFrequency: 'monthly', priority: 0.6 },
-  { path: '/algorithms/quantum', changeFrequency: 'monthly', priority: 0.6 },
-  { path: '/algorithms/transformers', changeFrequency: 'monthly', priority: 0.6 },
-  { path: '/algorithms/zero-knowledge', changeFrequency: 'monthly', priority: 0.6 },
-  { path: '/ml-algorithms', changeFrequency: 'weekly', priority: 0.7 },
+  navPage('/algorithms', 'weekly', 0.8),
+  unregisteredPage('/algorithms/astar', 'monthly', 0.6),
+  unregisteredPage('/algorithms/dijkstra', 'monthly', 0.6),
+  unregisteredPage('/algorithms/graph-traversal', 'monthly', 0.6),
+  unregisteredPage('/algorithms/meta-learning', 'monthly', 0.6),
+  unregisteredPage('/algorithms/mst', 'monthly', 0.6),
+  unregisteredPage('/algorithms/pagerank', 'monthly', 0.6),
+  unregisteredPage('/algorithms/quantum', 'monthly', 0.6),
+  unregisteredPage('/algorithms/transformers', 'monthly', 0.6),
+  unregisteredPage('/algorithms/zero-knowledge', 'monthly', 0.6),
+  navPage('/ml-algorithms', 'weekly', 0.7),
 
   // ─── Learning & Practice ────────────────────────────────────────────
-  { path: '/learn', changeFrequency: 'weekly', priority: 0.8 },
-  { path: '/practice', changeFrequency: 'weekly', priority: 0.7 },
-  { path: '/problems', changeFrequency: 'weekly', priority: 0.7 },
-  { path: '/problems/number-theory', changeFrequency: 'monthly', priority: 0.6 },
-  { path: '/formulas', changeFrequency: 'monthly', priority: 0.7 },
-  { path: '/templates', changeFrequency: 'monthly', priority: 0.6 },
+  navPage('/learn', 'weekly', 0.8),
+  navPage('/practice', 'weekly', 0.7),
+  navPage('/problems', 'weekly', 0.7),
+  unregisteredPage('/problems/number-theory', 'monthly', 0.6),
+  navPage('/formulas', 'monthly', 0.7),
+  navPage('/templates', 'monthly', 0.6),
 
   // ─── Community ──────────────────────────────────────────────────────
-  { path: '/forum', changeFrequency: 'daily', priority: 0.7 },
+  navPage('/forum', 'daily', 0.7),
 
   // ─── Tools ──────────────────────────────────────────────────────────
-  { path: '/worksheet', changeFrequency: 'weekly', priority: 0.6 },
-  { path: '/gpu-lab', changeFrequency: 'weekly', priority: 0.7 },
+  navPage('/worksheet', 'weekly', 0.6),
+  navPage('/gpu-lab', 'weekly', 0.7),
 ];
 
 /**

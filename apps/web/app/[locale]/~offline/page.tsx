@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getPathname } from '@/i18n/navigation';
+import type { NavHref } from '@/lib/nav/routes';
 import { OfflinePages } from '../offline-cached-pages';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -21,7 +22,7 @@ const pageCandidates = [
   { key: 'units', href: '/units' },
   { key: 'stats', href: '/stats' },
   { key: 'symbolic', href: '/symbolic' },
-] as const;
+] as const satisfies readonly { readonly key: string; readonly href: NavHref }[];
 
 export default async function OfflinePage() {
   const [t, nav, locale] = await Promise.all([

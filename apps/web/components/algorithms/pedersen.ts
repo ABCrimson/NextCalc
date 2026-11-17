@@ -1,3 +1,5 @@
+import { modPow } from './zkp-math';
+
 /**
  * Pedersen commitment arithmetic for the ZKP demo: C = g^m · h^r mod p.
  */
@@ -7,18 +9,6 @@ export interface PedersenParams {
   readonly p: bigint;
   readonly g: bigint;
   readonly h: bigint;
-}
-
-/** base^exp mod m by square-and-multiply; the exponent must be non-negative. */
-export function modPow(base: bigint, exp: bigint, mod: bigint): bigint {
-  if (exp < 0n) throw new RangeError('modPow: negative exponent');
-  let result = 1n;
-  let b = ((base % mod) + mod) % mod;
-  for (let e = exp; e > 0n; e >>= 1n) {
-    if (e & 1n) result = (result * b) % mod;
-    b = (b * b) % mod;
-  }
-  return result;
 }
 
 /** The message typed into the demo as a bigint, or `undefined` unless it is a non-negative integer. */

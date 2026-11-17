@@ -6,8 +6,13 @@ import { useTranslations } from 'next-intl';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link } from '@/i18n/navigation';
 import { AlgorithmBreadcrumb, type BreadcrumbItem } from './AlgorithmBreadcrumb';
-import type { AlgorithmCategory, DifficultyLevel } from './AlgorithmCard';
-import { AlgorithmMetadata, categoryKeyMap, difficultyKeyMap } from './AlgorithmMetadata';
+import { AlgorithmMetadata } from './AlgorithmMetadata';
+import {
+  type AlgorithmCategory,
+  categoryKeyMap,
+  type DifficultyLevel,
+  difficultyKeyMap,
+} from './algorithm-taxonomy';
 
 export interface Reference {
   title: string;

@@ -1,4 +1,7 @@
-import type { AlgorithmCategory, DifficultyLevel } from '@/components/algorithms/AlgorithmCard';
+import type {
+  AlgorithmCategory,
+  DifficultyLevel,
+} from '@/components/algorithms/algorithm-taxonomy';
 
 /** Every category the landing page can filter by. */
 export const ALGORITHM_CATEGORIES = [

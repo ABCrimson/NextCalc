@@ -37,6 +37,7 @@ import {
   referenceBatchVerify,
   type SchnorrRound,
 } from './webgpu-zkp';
+import { modPow, randomBelow } from './zkp-math';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -73,31 +74,6 @@ const GLASS_CARD =
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function modPow(base: bigint, exp: bigint, mod: bigint): bigint {
-  if (mod === 1n) return 0n;
-  let result = 1n;
-  let b = base % mod;
-  let e = exp;
-  while (e > 0n) {
-    if (e % 2n === 1n) result = (result * b) % mod;
-    e >>= 1n;
-    b = (b * b) % mod;
-  }
-  return result;
-}
-
-function cryptoRandomBigInt(max: number): bigint {
-  const arr = new Uint32Array(1);
-  crypto.getRandomValues(arr);
-  return BigInt(arr[0]! % max) + 1n;
-}
-
-function cryptoRandomInt(max: number): number {
-  const arr = new Uint32Array(1);
-  crypto.getRandomValues(arr);
-  return (arr[0]! % max) + 1;
-}
-
 function safeNumber(n: bigint): number {
   // Clamp to safe u32 range for the GPU buffer (our prime is < 2^25)
   const MAX = BigInt(DEMO_P);
@@ -108,16 +84,16 @@ function generateRound(injectFailure: boolean): SchnorrRound {
   const p = BigInt(DEMO_P);
   const g = BigInt(DEMO_G);
 
-  // Prover's secret x ∈ [1, p-1)
-  const x = cryptoRandomBigInt(1_000_000);
+  // Prover's secret x ∈ [1, 1_000_000]
+  const x = randomBelow(1_000_000n) + 1n;
   const y = safeNumber(modPow(g, x, p)); // public key y = g^x mod p
 
   // Commitment: random r, t = g^r mod p
-  const rRand = cryptoRandomBigInt(1_000_000);
+  const rRand = randomBelow(1_000_000n) + 1n;
   const t = safeNumber(modPow(g, rRand, p));
 
   // Challenge c
-  const c = cryptoRandomInt(1_000_000);
+  const c = Number(randomBelow(1_000_000n)) + 1;
   const cBig = BigInt(c);
 
   // Response: s = r + c*x mod (p-1)

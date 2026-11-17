@@ -5,7 +5,10 @@
  * the command palette are both built from, so a page added here shows up in
  * both. Each entry names its message keys (checked against the English
  * catalog in `routes.test.ts`), its icon, English search keywords and the
- * section that decides where the navigation bar places it.
+ * section that decides where the navigation bar places it. Surfaces with their
+ * own order or extra fields (home cards, offline links, manifest shortcuts,
+ * sitemap) name their routes by `NavHref`; the home cards also take their icons
+ * through `navRoute`.
  *
  * Route matching: a nav link owns a path when the path equals the link's href
  * or continues it at a segment boundary (`/stats` owns `/stats` and
@@ -308,6 +311,24 @@ export const NAV_ROUTES = [
     section: 'account',
   },
 ] as const satisfies readonly NavRoute[];
+
+/** The literal union of every registered href, so a surface can name a route and have the compiler check it. */
+export type NavHref = (typeof NAV_ROUTES)[number]['href'];
+
+const ROUTE_BY_HREF: ReadonlyMap<string, NavRoute> = new Map(
+  NAV_ROUTES.map((route) => [route.href, route]),
+);
+
+/**
+ * The registry entry for `href`. The home grid takes each card's icon from here; the offline links,
+ * manifest shortcuts and sitemap name their routes by `NavHref`.
+ */
+export function navRoute(href: NavHref): NavRoute {
+  const route = ROUTE_BY_HREF.get(href);
+  // Unreachable for a `NavHref`: the map is built from the same list the type derives from.
+  if (route === undefined) throw new Error(`Unregistered nav route: ${href}`);
+  return route;
+}
 
 /** The routes of the given sections, in registry order. */
 export function routesIn(...sections: readonly NavSection[]): readonly NavRoute[] {

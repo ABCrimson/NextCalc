@@ -47,6 +47,19 @@ describe('Home page (server component)', () => {
     expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toContain('/plot');
   });
 
+  it('links the seven tool cards in order', async () => {
+    render(await Home({ params: Promise.resolve({ locale: 'en' }) }));
+    expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+      '/plot',
+      '/symbolic',
+      '/matrix',
+      '/solver',
+      '/units',
+      '/algorithms',
+      '/complex',
+    ]);
+  });
+
   it('renders no <main>: the locale layout owns the page landmark', async () => {
     const { container } = render(await Home({ params: Promise.resolve({ locale: 'en' }) }));
     expect(container.querySelector('main')).toBeNull();

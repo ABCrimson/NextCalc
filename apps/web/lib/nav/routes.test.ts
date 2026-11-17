@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import en from '../../messages/en.json';
-import { findActiveHref, NAV_ROUTES, routesIn } from './routes';
+import { findActiveHref, NAV_ROUTES, navRoute, routesIn } from './routes';
 
 const HREFS = ['/', '/stats', '/solver', '/solver/ode', '/pde', '/pde/3d'];
 
@@ -61,6 +61,11 @@ describe('NAV_ROUTES', () => {
     ]) {
       expect(hrefs).toContain(href);
     }
+  });
+
+  it('navRoute returns the registry entry for an href', () => {
+    for (const route of NAV_ROUTES) expect(navRoute(route.href)).toBe(route);
+    expect(navRoute('/plot').labelKey).toBe('nav.plot');
   });
 
   it('routesIn keeps registry order within the requested sections', () => {

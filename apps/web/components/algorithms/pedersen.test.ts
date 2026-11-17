@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { modPow, parseMessage, pedersenCommitment } from './pedersen';
+import { parseMessage, pedersenCommitment } from './pedersen';
+import { modPow } from './zkp-math';
 
 const params = { p: 32452843n, g: 5n, h: 7n };
 
@@ -14,20 +15,6 @@ describe('parseMessage', () => {
     for (const text of ['', '1.5', '-5', '+5', '1e3', ' 4', 'abc']) {
       expect(parseMessage(text)).toBeUndefined();
     }
-  });
-});
-
-describe('modPow', () => {
-  it('matches repeated multiplication', () => {
-    let expected = 1n;
-    for (let e = 0n; e < 40n; e++) {
-      expect(modPow(5n, e, 97n)).toBe(expected);
-      expected = (expected * 5n) % 97n;
-    }
-  });
-
-  it('rejects a negative exponent instead of returning 1', () => {
-    expect(() => modPow(5n, -1n, 97n)).toThrow(RangeError);
   });
 });
 

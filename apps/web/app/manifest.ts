@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next';
+import type { NavHref } from '@/lib/nav/routes';
 import { THEME_COLOR } from '@/lib/theme-constants';
 
 /**
@@ -42,35 +43,35 @@ export default function manifest(): MetadataRoute.Manifest {
       {
         name: 'Scientific Calculator',
         short_name: 'Calculator',
-        url: '/',
+        url: '/' satisfies NavHref,
         description: 'Open main calculator',
         icons: [ICON],
       },
       {
         name: 'Plot Functions',
         short_name: 'Plot',
-        url: '/plot',
+        url: '/plot' satisfies NavHref,
         description: '2D and 3D function plotting',
         icons: [ICON],
       },
       {
         name: 'Matrix Calculator',
         short_name: 'Matrix',
-        url: '/matrix',
+        url: '/matrix' satisfies NavHref,
         description: 'Matrix operations and linear algebra',
         icons: [ICON],
       },
       {
         name: 'Equation Solver',
         short_name: 'Solver',
-        url: '/solver',
+        url: '/solver' satisfies NavHref,
         description: 'Solve linear and quadratic equations',
         icons: [ICON],
       },
       {
         name: 'Unit Converter',
         short_name: 'Units',
-        url: '/units',
+        url: '/units' satisfies NavHref,
         description: 'Convert between units of measurement',
         icons: [ICON],
       },

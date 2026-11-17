@@ -8,8 +8,12 @@ import { render, screen } from '@testing-library/react';
 import { Brain } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
 import { AlgorithmBreadcrumb } from './AlgorithmBreadcrumb';
-import { AlgorithmCard, type AlgorithmCategory, type DifficultyLevel } from './AlgorithmCard';
-import { difficultyColors } from './AlgorithmMetadata';
+import { AlgorithmCard } from './AlgorithmCard';
+import {
+  type AlgorithmCategory,
+  type DifficultyLevel,
+  difficultyColors,
+} from './algorithm-taxonomy';
 import { CategoryFilter } from './CategoryFilter';
 
 const CATEGORIES: AlgorithmCategory[] = [
@@ -55,9 +59,20 @@ describe('AlgorithmCard', () => {
     expect(link.textContent).toContain('card.comingSoon');
   });
 
-  it('labels the complexity badge from the message catalogue', () => {
+  it('names the complexity badge from the message catalogue in its text, with no aria-label on the span', () => {
     render(card());
-    expect(screen.getByLabelText('page.timeComplexity: O(n²)')).toBeTruthy();
+    const badge = screen.getByText('O(n²)').closest('span');
+    expect(badge?.textContent).toBe('page.timeComplexity: O(n²)');
+    expect(badge?.hasAttribute('role')).toBe(false);
+    expect(badge?.hasAttribute('aria-label')).toBe(false);
+  });
+
+  it('names the difficulty badge the same way', () => {
+    render(card());
+    const badge = screen.getByText('difficulty.intermediate').closest('span');
+    expect(badge?.textContent).toBe('page.difficulty: difficulty.intermediate');
+    expect(badge?.hasAttribute('role')).toBe(false);
+    expect(badge?.hasAttribute('aria-label')).toBe(false);
   });
 
   it.each(CATEGORIES)('gives %s a light pair and a dark pair', (category) => {

@@ -38,6 +38,17 @@ describe('web app manifest', () => {
     expect(m.launch_handler?.client_mode).toBe('navigate-existing');
   });
 
+  it('declares the five shortcuts in order', () => {
+    expect(m.shortcuts).toHaveLength(5);
+    expect((m.shortcuts ?? []).map((s) => s.url)).toEqual([
+      '/',
+      '/plot',
+      '/matrix',
+      '/solver',
+      '/units',
+    ]);
+  });
+
   it('keeps shortcut urls rooted inside the scope', () => {
     for (const s of m.shortcuts ?? []) expect(s.url.startsWith(m.scope ?? '/')).toBe(true);
   });

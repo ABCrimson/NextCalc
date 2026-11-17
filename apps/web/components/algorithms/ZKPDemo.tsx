@@ -35,8 +35,9 @@ import { Separator } from '@/components/ui/separator';
 import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
-import { modPow, parseMessage, pedersenCommitment } from './pedersen';
+import { parseMessage, pedersenCommitment } from './pedersen';
 import { ANIMATION_DURATIONS, type AnimationSpeed } from './types';
+import { modPow, randomBelow } from './zkp-math';
 
 // ============================================================================
 // PROTOCOL SEQUENCE DIAGRAM
@@ -674,17 +675,9 @@ export function ZKPDemo({
   }, []);
 
   /**
-   * Generate random bigint
+   * Uniform random bigint in [1, max]
    */
-  const randomBigInt = useCallback((max: bigint): bigint => {
-    const maxNumber = Number(max);
-    const arr = new Uint32Array(1);
-    crypto.getRandomValues(arr);
-    if (maxNumber > Number.MAX_SAFE_INTEGER) {
-      return BigInt(arr[0]! % 1000000) + 1n;
-    }
-    return BigInt(arr[0]! % maxNumber) + 1n;
-  }, []);
+  const randomBigInt = useCallback((max: bigint): bigint => randomBelow(max) + 1n, []);
 
   // ============================================================================
   // SCHNORR PROTOCOL FUNCTIONS

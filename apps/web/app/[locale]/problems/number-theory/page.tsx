@@ -21,6 +21,7 @@ import {
 import { AnimatePresence, m } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { type ElementType, useCallback, useEffect, useRef, useState } from 'react';
+import { modPow } from '@/components/algorithms/zkp-math';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -717,19 +718,6 @@ function euclideanSteps(a: bigint, b: bigint): GCDStep[] {
     y = r;
   }
   return steps;
-}
-
-function modPow(base: bigint, exp: bigint, mod: bigint): bigint {
-  if (mod === 1n) return 0n;
-  let result = 1n;
-  let b = base % mod;
-  let e = exp;
-  while (e > 0n) {
-    if (e % 2n === 1n) result = (result * b) % mod;
-    e /= 2n;
-    b = (b * b) % mod;
-  }
-  return result;
 }
 
 function modInverse(a: bigint, m: bigint): bigint | null {
