@@ -6414,12 +6414,18 @@ export const MUST_REFUTE: readonly MustRefute[] = [
 
 ```ts
 /**
- * The S1 fixture calls (the 3.6.1 expected-results table and the S1 rows of the 2.1 table) and the
+ * The S1 fixture calls (a chosen subset: the S1 rows of the 3.6.1 expected-results table and of the 2.1 table) and the
  * route-by-route witness re-evaluation of C2. Shared by the cross-cutting tests.
  */
 import type { ExpressionNode } from '../../parser/ast';
 import { isFunctionNode, isOperatorNode } from '../../parser/ast';
-import { evalInterval, evalIntervalNodes, excludesZero, type Interval, nonFiniteCause } from '../interp';
+import {
+  evalInterval,
+  evalIntervalNodes,
+  excludesZero,
+  type Interval,
+  nonFiniteCause,
+} from '../interp';
 import {
   countRealRoots,
   denseDegree,
@@ -6464,63 +6470,259 @@ const NONE: RootsClaim = { kind: 'none' };
 const TRIPLE = 'x^4 + 21x^3 + 165x^2 + 575x + 750 = 0';
 
 export const S1_FIXTURE_CALLS: readonly FixtureCall[] = [
-  { name: 'cubic allReals (me-core-01)', equation: 'x^3 - 3x^2 + 2x = 0', variable: 'x', claim: ALL_REALS, verdict: 'refuted' },
-  { name: 'cubic {0, 1, 2}', equation: 'x^3 - 3x^2 + 2x = 0', variable: 'x', claim: real([0, 1, 2], true), verdict: 'proved' },
-  { name: 'ln(x) [NaN] (me-core-02)', equation: 'ln(x) = 0', variable: 'x', claim: real([Number.NaN], false), verdict: 'refuted' },
-  { name: 'tan(x) +-pi/2 (workers-08, 2.1 row 4)', equation: 'tan(x) = 0', variable: 'x', claim: real([-Math.PI / 2, Math.PI / 2], false), verdict: 'refuted' },
-  { name: '(x-2)(x-3) {2}', equation: '(x-2)(x-3) = 0', variable: 'x', claim: real([2], true), verdict: 'refuted' },
-  { name: 'x^2 = 2', equation: 'x^2 = 2', variable: 'x', claim: real([-Math.SQRT2, Math.SQRT2], true), verdict: 'proved' },
-  { name: 'double root (2.1 row 1)', equation: 'x^3 - 4x^2 + 5x - 2 = 0', variable: 'x', claim: real([1.000000001379327, 2], true), verdict: 'proved' },
-  { name: 'double root (2.1 row 2)', equation: 'x^3 - 3x + 2 = 0', variable: 'x', claim: real([-2, 1.0000000045317594], true), verdict: 'proved' },
-  { name: 'triple root, spec values (2.1 row 3)', equation: TRIPLE, variable: 'x', claim: real([-4.999929508921385, -6], true), verdict: 'proved' },
-  { name: 'triple root, tree values (2.1 row 3)', equation: TRIPLE, variable: 'x', claim: real([-5.999999999998961, -4.999929508921385], false), verdict: 'proved' },
-  { name: 'digits across a boundary (2.1 row 41)', equation: '(x - 2.00052)^3 = 0', variable: 'x', claim: real([2.000496], true), verdict: 'proved' },
-  { name: 'multiplicity 2 (2.1 row 8)', equation: 'x^3 - 4x^2 + 5x - 2 = 0', variable: 'x', claim: withMultiplicity(2), verdict: 'proved' },
-  { name: 'multiplicity 1 (2.1 row 8)', equation: 'x^3 - 4x^2 + 5x - 2 = 0', variable: 'x', claim: withMultiplicity(1), verdict: 'proved' },
-  { name: 'multiplicity 3 (2.1 row 8)', equation: 'x^3 - 4x^2 + 5x - 2 = 0', variable: 'x', claim: withMultiplicity(3), verdict: 'proved' },
-  { name: '2x - 2x allReals', equation: '2x - 2x = 0', variable: 'x', claim: ALL_REALS, verdict: 'proved' },
-  { name: 'sqrt(x)^2 = x allReals (2.1 row 7)', equation: 'sqrt(x)^2 = x', variable: 'x', claim: ALL_REALS, verdict: 'refuted' },
-  { name: 'rounding above the margin (2.1 row 40)', equation: 'sin((x + 10^11) - 10^11) = sin(x)', variable: 'x', claim: ALL_REALS, verdict: 'unverified' },
-  { name: 'x^2 + 1 {i, -i}', equation: 'x^2 + 1 = 0', variable: 'x', claim: complexPair(1), verdict: 'checked' },
-  { name: 'x^2 + 1e-10 solver pair (2.1 row 6)', equation: 'x^2 + 1e-10 = 0', variable: 'x', claim: complexPair(1e-5), verdict: 'checked' },
-  { name: 'sin(x) {0} some', equation: 'sin(x) = 0', variable: 'x', claim: real([0], false), verdict: 'checked' },
-  { name: 'e^x = -1 empty some', equation: 'e^x = -1', variable: 'x', claim: real([], false), verdict: 'unverified' },
-  { name: '1/(x - 0.005) none (2.1 row 5)', equation: '1/(x - 0.005) = 0', variable: 'x', claim: NONE, verdict: 'unverified' },
-  { name: 'sin(pi*x) allReals (me-core-01)', equation: 'sin(pi*x) = 0', variable: 'x', claim: ALL_REALS, verdict: 'refuted' },
-  { name: 'x^2 - 1 none', equation: 'x^2 - 1 = 0', variable: 'x', claim: NONE, verdict: 'refuted' },
-  { name: 'x^2 + 1 {i} complete', equation: 'x^2 + 1 = 0', variable: 'x', claim: { kind: 'set', roots: [{ value: { real: 0, imag: 1 } }], complete: true }, verdict: 'refuted' },
-  { name: 'no residual floor (2.1 row 42)', equation: 'exp(-x) = 0', variable: 'x', claim: real([30, 1000], false), verdict: 'unverified' },
-  { name: 'zero only through underflow (2.1 row 42)', equation: 'exp(-1000*x^2) + 1 = 1', variable: 'x', claim: real([1], false), verdict: 'unverified' },
-  { name: 'no floor for a probe (2.1 row 42)', equation: 'exp(-x-30) = 0', variable: 'x', claim: ALL_REALS, verdict: 'unverified' },
-  { name: 'float divisor 0, true divisor not (2.1 row 43)', equation: '1/((x + 10^-17) - x) = 0', variable: 'x', claim: real([1], false), verdict: 'unverified' },
+  {
+    name: 'cubic allReals (me-core-01)',
+    equation: 'x^3 - 3x^2 + 2x = 0',
+    variable: 'x',
+    claim: ALL_REALS,
+    verdict: 'refuted',
+  },
+  {
+    name: 'cubic {0, 1, 2}',
+    equation: 'x^3 - 3x^2 + 2x = 0',
+    variable: 'x',
+    claim: real([0, 1, 2], true),
+    verdict: 'proved',
+  },
+  {
+    name: 'ln(x) [NaN] (me-core-02)',
+    equation: 'ln(x) = 0',
+    variable: 'x',
+    claim: real([Number.NaN], false),
+    verdict: 'refuted',
+  },
+  {
+    name: 'tan(x) +-pi/2 (workers-08, 2.1 row 4)',
+    equation: 'tan(x) = 0',
+    variable: 'x',
+    claim: real([-Math.PI / 2, Math.PI / 2], false),
+    verdict: 'refuted',
+  },
+  {
+    name: '(x-2)(x-3) {2}',
+    equation: '(x-2)(x-3) = 0',
+    variable: 'x',
+    claim: real([2], true),
+    verdict: 'refuted',
+  },
+  {
+    name: 'x^2 = 2',
+    equation: 'x^2 = 2',
+    variable: 'x',
+    claim: real([-Math.SQRT2, Math.SQRT2], true),
+    verdict: 'proved',
+  },
+  {
+    name: 'double root (2.1 row 1)',
+    equation: 'x^3 - 4x^2 + 5x - 2 = 0',
+    variable: 'x',
+    claim: real([1.000000001379327, 2], true),
+    verdict: 'proved',
+  },
+  {
+    name: 'double root (2.1 row 2)',
+    equation: 'x^3 - 3x + 2 = 0',
+    variable: 'x',
+    claim: real([-2, 1.0000000045317594], true),
+    verdict: 'proved',
+  },
+  {
+    name: 'triple root, spec values (2.1 row 3)',
+    equation: TRIPLE,
+    variable: 'x',
+    claim: real([-4.999929508921385, -6], true),
+    verdict: 'proved',
+  },
+  {
+    name: 'triple root, tree values (2.1 row 3)',
+    equation: TRIPLE,
+    variable: 'x',
+    claim: real([-5.999999999998961, -4.999929508921385], false),
+    verdict: 'proved',
+  },
+  {
+    name: 'digits across a boundary (2.1 row 41)',
+    equation: '(x - 2.00052)^3 = 0',
+    variable: 'x',
+    claim: real([2.000496], true),
+    verdict: 'proved',
+  },
+  {
+    name: 'multiplicity 2 (2.1 row 8)',
+    equation: 'x^3 - 4x^2 + 5x - 2 = 0',
+    variable: 'x',
+    claim: withMultiplicity(2),
+    verdict: 'proved',
+  },
+  {
+    name: 'multiplicity 1 (2.1 row 8)',
+    equation: 'x^3 - 4x^2 + 5x - 2 = 0',
+    variable: 'x',
+    claim: withMultiplicity(1),
+    verdict: 'proved',
+  },
+  {
+    name: 'multiplicity 3 (2.1 row 8)',
+    equation: 'x^3 - 4x^2 + 5x - 2 = 0',
+    variable: 'x',
+    claim: withMultiplicity(3),
+    verdict: 'proved',
+  },
+  {
+    name: '2x - 2x allReals',
+    equation: '2x - 2x = 0',
+    variable: 'x',
+    claim: ALL_REALS,
+    verdict: 'proved',
+  },
+  {
+    name: 'sqrt(x)^2 = x allReals (2.1 row 7)',
+    equation: 'sqrt(x)^2 = x',
+    variable: 'x',
+    claim: ALL_REALS,
+    verdict: 'refuted',
+  },
+  {
+    name: 'rounding above the margin (2.1 row 40)',
+    equation: 'sin((x + 10^11) - 10^11) = sin(x)',
+    variable: 'x',
+    claim: ALL_REALS,
+    verdict: 'unverified',
+  },
+  {
+    name: 'x^2 + 1 {i, -i}',
+    equation: 'x^2 + 1 = 0',
+    variable: 'x',
+    claim: complexPair(1),
+    verdict: 'checked',
+  },
+  {
+    name: 'x^2 + 1e-10 solver pair (2.1 row 6)',
+    equation: 'x^2 + 1e-10 = 0',
+    variable: 'x',
+    claim: complexPair(1e-5),
+    verdict: 'checked',
+  },
+  {
+    name: 'sin(x) {0} some',
+    equation: 'sin(x) = 0',
+    variable: 'x',
+    claim: real([0], false),
+    verdict: 'checked',
+  },
+  {
+    name: 'e^x = -1 empty some',
+    equation: 'e^x = -1',
+    variable: 'x',
+    claim: real([], false),
+    verdict: 'unverified',
+  },
+  {
+    name: '1/(x - 0.005) none (2.1 row 5)',
+    equation: '1/(x - 0.005) = 0',
+    variable: 'x',
+    claim: NONE,
+    verdict: 'unverified',
+  },
+  {
+    name: 'sin(pi*x) allReals (me-core-01)',
+    equation: 'sin(pi*x) = 0',
+    variable: 'x',
+    claim: ALL_REALS,
+    verdict: 'refuted',
+  },
+  {
+    name: 'x^2 - 1 none',
+    equation: 'x^2 - 1 = 0',
+    variable: 'x',
+    claim: NONE,
+    verdict: 'refuted',
+  },
+  {
+    name: 'x^2 + 1 {i} complete',
+    equation: 'x^2 + 1 = 0',
+    variable: 'x',
+    claim: { kind: 'set', roots: [{ value: { real: 0, imag: 1 } }], complete: true },
+    verdict: 'refuted',
+  },
+  {
+    name: 'no residual floor (2.1 row 42)',
+    equation: 'exp(-x) = 0',
+    variable: 'x',
+    claim: real([30, 1000], false),
+    verdict: 'unverified',
+  },
+  {
+    name: 'zero only through underflow (2.1 row 42)',
+    equation: 'exp(-1000*x^2) + 1 = 1',
+    variable: 'x',
+    claim: real([1], false),
+    verdict: 'unverified',
+  },
+  {
+    name: 'no floor for a probe (2.1 row 42)',
+    equation: 'exp(-x-30) = 0',
+    variable: 'x',
+    claim: ALL_REALS,
+    verdict: 'unverified',
+  },
+  {
+    name: 'float divisor 0, true divisor not (2.1 row 43)',
+    equation: '1/((x + 10^-17) - x) = 0',
+    variable: 'x',
+    claim: real([1], false),
+    verdict: 'unverified',
+  },
 ];
 
-export function s1FixtureReceipts(): ReadonlyArray<{ readonly call: FixtureCall; readonly receipt: Receipt }> {
+export function s1FixtureReceipts(): ReadonlyArray<{
+  readonly call: FixtureCall;
+  readonly receipt: Receipt;
+}> {
   return S1_FIXTURE_CALLS.map((call) => ({
     call,
     receipt: verifyRoots(call.equation, call.variable, call.claim, { now: () => 0 }),
   }));
 }
 
-const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> => typeof v === 'object' && v !== null;
+const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
+  typeof v === 'object' && v !== null;
 
 export function isRootsClaim(value: unknown): value is RootsClaim {
   if (!isRecord(value)) return false;
   if (value['kind'] === 'allReals' || value['kind'] === 'none') return true;
-  return value['kind'] === 'set' && Array.isArray(value['roots']) && typeof value['complete'] === 'boolean';
+  return (
+    value['kind'] === 'set' &&
+    Array.isArray(value['roots']) &&
+    typeof value['complete'] === 'boolean'
+  );
 }
 
 const parts = (v: RootClaim['value']): { readonly re: number; readonly im: number } =>
   typeof v === 'number' ? { re: v, im: 0 } : { re: v.real, im: v.imag };
-const claimedValues = (claim: RootsClaim) => (claim.kind === 'set' ? claim.roots.map((root) => parts(root.value)) : []);
+const claimedValues = (claim: RootsClaim) =>
+  claim.kind === 'set' ? claim.roots.map((root) => parts(root.value)) : [];
 /** The finite real claims (a complex value with imag 0 counts as its real part), as Task 10 reads them. */
 const realClaims = (claim: RootsClaim): number[] =>
   claimedValues(claim)
     .filter((p) => p.im === 0 && Number.isFinite(p.re))
     .map((p) => p.re);
 /** U of Task 10 step 6: pairwise different claimed values before any merging (exact (re, im) equality). */
-const distinctClaimed = (claim: RootsClaim): number => new Set(claimedValues(claim).map((p) => `${p.re}|${p.im}`)).size;
+const distinctClaimed = (claim: RootsClaim): number =>
+  new Set(claimedValues(claim).map((p) => `${p.re}|${p.im}`)).size;
 const h = (r: number): number => 1e-9 * Math.max(1, Math.abs(r));
+const ladderTop = (r: number): number => 1e-4 * Math.max(1, Math.abs(r));
+/** True for a claim that asserts completeness: none, or a set with complete. */
+const assertsComplete = (claim: RootsClaim): boolean =>
+  claim.kind === 'none' || (claim.kind === 'set' && claim.complete);
+/**
+ * The positions a sturmCount bracket must keep clear of: every finite real claim, plus Re z of every
+ * finite non-real claim with abs(Im z) <= h(Re z) (rulings 60, 61, 69, 70).
+ */
+const claimedPositions = (claim: RootsClaim): number[] =>
+  claimedValues(claim)
+    .filter((p) => Number.isFinite(p.re) && Number.isFinite(p.im) && Math.abs(p.im) <= h(p.re))
+    .map((p) => p.re);
 
 /**
  * The functions of the parser's MathFunction union (parser/ast.ts) that jump inside their domain,
@@ -6565,13 +6767,25 @@ function continuousOver(F: ExpressionNode, variable: string, lo: number, hi: num
 }
 
 /** C2: re-evaluate a fail's witness by its route (exact, interval or structural), against the claim it refutes. */
-export function witnessReproduces(equation: string, variable: string, claim: RootsClaim, check: CheckOutcome): boolean {
+export function witnessReproduces(
+  equation: string,
+  variable: string,
+  claim: RootsClaim,
+  check: CheckOutcome,
+): boolean {
   if (check.status !== 'fail') return false;
   const w = check.witness;
   const read = readEquation(equation);
   const poly = read === null ? null : polyFromAst(read.F);
   if (w.kind === 'value') {
-    if (check.checkId === 'roots.finite') return !Number.isFinite(Number(w.actual));
+    if (check.checkId === 'roots.finite') {
+      // The claim must hold a non-finite part, and the witness must name a non-finite value.
+      const holdsNonFinite = claimedValues(claim).some(
+        (p) => !Number.isFinite(p.re) || !Number.isFinite(p.im),
+      );
+      return holdsNonFinite && !Number.isFinite(Number(w.actual));
+    }
+    if (check.checkId !== 'roots.sturmCount' || !assertsComplete(claim)) return false;
     // roots.sturmCount rule 1: re-derive D0 (the degree of the square-free part) through poly.ts,
     // never from the witness's own strings, so a wrong D0 cannot reproduce (P1, C2); `actual` must be
     // the claim's own U, so a miscounted claim cannot reproduce either.
@@ -6587,6 +6801,14 @@ export function witnessReproduces(equation: string, variable: string, claim: Roo
   if (w.kind === 'point') {
     const x = w.at[variable];
     if (x === undefined) return false;
+    if (check.checkId === 'roots.identicallyZero' || check.checkId === 'roots.allRealsProbe') {
+      if (claim.kind !== 'allReals') return false; // the witness refutes an allReals claim only
+    } else if (check.checkId === 'roots.substitute' || check.checkId === 'roots.exactIsolation') {
+      // The witness must sit at one of this claim's own finite real values.
+      if (claim.kind !== 'set' || !realClaims(claim).includes(x)) return false;
+    } else {
+      return false;
+    }
     if (check.checkId === 'roots.identicallyZero' || check.checkId === 'roots.exactIsolation') {
       const r = rationalFromNumber(x);
       return poly !== null && r !== null && polyEval(poly, { [variable]: r }).n !== 0n;
@@ -6594,20 +6816,29 @@ export function witnessReproduces(equation: string, variable: string, claim: Roo
     const ctx = { vars: { [variable]: x }, angleUnit: 'rad' as const };
     const cause = nonFiniteCause(read.F, ctx);
     if (cause === 'domain' || cause === 'pole') return w.actual === 'undefined';
-    return excludesZero(evalInterval(read.F, ctx));
+    return w.actual !== 'undefined' && excludesZero(evalInterval(read.F, ctx));
   }
   if (w.kind === 'bracket') {
+    // Both bracket routes refute a completeness claim (a none claim or a complete set).
+    if (!assertsComplete(claim)) return false;
     const reals = realClaims(claim);
     if (check.checkId === 'roots.sturmCount') {
-      // Task 10 step 6 rule 2 drops every interval within 1e-4*max(1, abs(r)) of a claimed position (controller
-      // ruling 60); reproducing needs at least one root and no real claim r in [lo - h(r), hi + h(r)].
-      if (!reals.every((r) => r < w.lo - h(r) || r > w.hi + h(r))) return false;
+      // Task 10 step 6 rule 2 (rulings 48, 60, 61, 69, 70): the producer drops an interval within its
+      // claim's width of a claimed position, h(r) or up to the ladder top 1e-4*max(1, abs(r)). This
+      // re-check uses the ladder top for every position (real claims, and the real part of a non-real
+      // claim within h of the axis), so it is at least as strict as the producer. The known cost: a
+      // ruling-69 refute inside 1e-4 of a bracketed claim would not reproduce; S1 has none.
+      const near = claimedPositions(claim).some(
+        (p) => w.lo - ladderTop(p) <= p && p <= w.hi + ladderTop(p),
+      );
+      if (near) return false;
       const dense = poly === null ? null : univariate(poly, variable);
       const lo = exactRational(w.lo);
       const hi = exactRational(w.hi);
       const seq = dense === null ? null : sturmSequence(dense, STURM_MAX_BITS);
       return seq !== null && lo !== null && hi !== null && countRealRoots(seq, lo, hi) === 1;
     }
+    if (check.checkId !== 'roots.signScan') return false;
     // Task 10 step 7 rule 2: no real claim lies in [lo - h(lo), hi + h(hi)].
     if (!reals.every((r) => r < w.lo - h(w.lo) || r > w.hi + h(w.hi))) return false;
     if (!continuousOver(read.F, variable, w.lo, w.hi)) return false;
@@ -6641,25 +6872,33 @@ describe('MUST_REFUTE, S1 rows (6.1 acceptance 3)', () => {
     ]);
   });
 
-  it.each(solveRows)('$id ($args.equation) is refuted by $decidingCheck with a reproducing witness', (row) => {
-    const equation = String(row.args['equation']);
-    const variable = String(row.args['variable']);
-    if (!isRootsClaim(row.claim)) throw new Error(`fixture ${row.id} has no roots claim`);
-    const receipt = verifyRoots(equation, variable, row.claim, { now: () => 0 });
-    expect(receipt.verdict).toBe('refuted');
-    const deciding = receipt.checks.find((c) => c.checkId === row.decidingCheck);
-    expect(deciding?.status).toBe('fail');
-    if (deciding !== undefined) expect(witnessReproduces(equation, variable, row.claim, deciding)).toBe(true);
-  });
+  it.each(solveRows)(
+    '$id ($args.equation) is refuted by $decidingCheck with a reproducing witness',
+    (row) => {
+      const equation = String(row.args['equation']);
+      const variable = String(row.args['variable']);
+      if (!isRootsClaim(row.claim)) throw new Error(`fixture ${row.id} has no roots claim`);
+      const receipt = verifyRoots(equation, variable, row.claim, { now: () => 0 });
+      expect(receipt.verdict).toBe('refuted');
+      const deciding = receipt.checks.find((c) => c.checkId === row.decidingCheck);
+      expect(deciding?.status).toBe('fail');
+      if (deciding !== undefined) {
+        expect(witnessReproduces(equation, variable, row.claim, deciding)).toBe(true);
+      }
+    },
+  );
 });
 
 describe('S1 fixture calls (C4)', () => {
-  it.each(s1FixtureReceipts().map(({ call, receipt }) => ({ name: call.name, want: call.verdict, got: receipt.verdict })))(
-    '$name gives $want',
-    ({ want, got }) => {
-      expect(got).toBe(want);
-    },
-  );
+  it.each(
+    s1FixtureReceipts().map(({ call, receipt }) => ({
+      name: call.name,
+      want: call.verdict,
+      got: receipt.verdict,
+    })),
+  )('$name gives $want', ({ want, got }) => {
+    expect(got).toBe(want);
+  });
 });
 
 describe('witnessReproduces judges a witness against the claim (C2)', () => {
@@ -6668,7 +6907,9 @@ describe('witnessReproduces judges a witness against the claim (C2)', () => {
     const claim: RootsClaim = { kind: 'set', roots: [{ value: 2 }], complete: true };
     const receipt = verifyRoots(equation, 'x', claim, { now: () => 0 });
     const fail = receipt.checks.find((c) => c.checkId === 'roots.sturmCount');
-    if (fail?.status !== 'fail' || fail.witness.kind !== 'bracket') throw new Error('expected a sturmCount bracket');
+    if (fail?.status !== 'fail' || fail.witness.kind !== 'bracket') {
+      throw new Error('expected a sturmCount bracket');
+    }
     expect(witnessReproduces(equation, 'x', claim, fail)).toBe(true);
     // (1.5, 2.5] holds exactly one root, so only the claim check rejects it: it is the claimed 2.
     const onClaim = { ...fail, witness: { ...fail.witness, lo: 1.5, hi: 2.5 } };
@@ -6676,10 +6917,14 @@ describe('witnessReproduces judges a witness against the claim (C2)', () => {
   });
 });
 
-/** A hand-made step-7 sign-scan bracket fail on `lo`, `hi`; the claim is the empty some-claim. */
-function signScanFail(lo: number, hi: number): CheckOutcome {
+/** A hand-made bracket fail of `checkId` on `lo`, `hi` (variable x). */
+function bracketFail(
+  checkId: 'roots.signScan' | 'roots.sturmCount',
+  lo: number,
+  hi: number,
+): CheckOutcome {
   return {
-    checkId: 'roots.signScan',
+    checkId,
     obligations: ['roots.complete'],
     status: 'fail',
     strength: 'exact',
@@ -6687,11 +6932,42 @@ function signScanFail(lo: number, hi: number): CheckOutcome {
     witness: { kind: 'bracket', variable: 'x', lo, hi, fLo: '0', fHi: '0' },
   };
 }
+const signScanFail = (lo: number, hi: number): CheckOutcome =>
+  bracketFail('roots.signScan', lo, hi);
+const sturmFail = (lo: number, hi: number): CheckOutcome => bracketFail('roots.sturmCount', lo, hi);
+
+/** A hand-made point fail of `checkId` at x = `at`. */
+function pointFail(
+  checkId: 'roots.substitute' | 'roots.exactIsolation' | 'roots.allRealsProbe',
+  at: number,
+  actual: string,
+): CheckOutcome {
+  return {
+    checkId,
+    obligations: ['roots.members'],
+    status: 'fail',
+    strength: 'exact',
+    params: {},
+    witness: { kind: 'point', at: { x: at }, expected: '0', actual },
+  };
+}
+
+/** The producer's own fail of `checkId` for a call; throws when there is none. */
+function producerFail(
+  equation: string,
+  claim: RootsClaim,
+  checkId: CheckOutcome['checkId'],
+): CheckOutcome {
+  const receipt = verifyRoots(equation, 'x', claim, { now: () => 0 });
+  const fail = receipt.checks.find((c) => c.checkId === checkId);
+  if (fail?.status !== 'fail') throw new Error(`no ${checkId} fail for ${equation}`);
+  return fail;
+}
 
 describe('witnessReproduces re-certifies continuity over a step-7 bracket (rulings 43, 57)', () => {
-  const none: RootsClaim = { kind: 'set', roots: [], complete: false };
+  const none: RootsClaim = { kind: 'none' };
 
-  it('a bracket across floor(x)s jump does not reproduce, a continuous one does', () => {
+  it('a bracket across floor(x) jump does not reproduce, a continuous one does', () => {
     expect(witnessReproduces('floor(x) - 0.5 = 0', 'x', none, signScanFail(0.9, 1.1))).toBe(false);
     expect(witnessReproduces('x - 0.5 = 0', 'x', none, signScanFail(0.4, 0.6))).toBe(true);
   });
@@ -6705,28 +6981,142 @@ describe('witnessReproduces re-certifies continuity over a step-7 bracket (rulin
   });
 });
 
-describe('nonFiniteCause reads a point exactly (ruling 28, 30)', () => {
-  it('tan(x) at Math.PI/2 is a rule (iv) point witness, 1/(x-3) at 3 a pole', () => {
-    const tan = verifyRoots('tan(x) = 0', 'x', {
+describe('nonFiniteCause reads a point exactly (rulings 28, 30)', () => {
+  const tanClaim: RootsClaim = { kind: 'set', roots: [{ value: Math.PI / 2 }], complete: false };
+
+  it('tan(x) at Math.PI/2 is a rule (iv) point witness, not a pole', () => {
+    const fail = producerFail('tan(x) = 0', tanClaim, 'roots.substitute');
+    expect(fail.status).toBe('fail');
+    expect(fail).toMatchObject({ witness: { kind: 'point', at: { x: Math.PI / 2 } } });
+    expect(fail).not.toMatchObject({ witness: { actual: 'undefined' } });
+    expect(witnessReproduces('tan(x) = 0', 'x', tanClaim, fail)).toBe(true);
+  });
+
+  it('1/(x-3) at 3 is a pole: the producer witness is undefined and reproduces', () => {
+    const claim: RootsClaim = { kind: 'set', roots: [{ value: 3 }], complete: false };
+    const fail = producerFail('1/(x-3) = 0', claim, 'roots.substitute');
+    expect(fail.status).toBe('fail');
+    expect(fail).toMatchObject({ witness: { kind: 'point', actual: 'undefined' } });
+    expect(witnessReproduces('1/(x-3) = 0', 'x', claim, fail)).toBe(true);
+  });
+
+  it('a point that is not structural but claims undefined does not reproduce', () => {
+    const fake = pointFail('roots.substitute', Math.PI / 2, 'undefined');
+    expect(witnessReproduces('tan(x) = 0', 'x', tanClaim, fake)).toBe(false);
+  });
+});
+
+describe('point and value witnesses are tied to the claim (fix round 1, I1)', () => {
+  const sqrt2: RootsClaim = {
+    kind: 'set',
+    roots: [{ value: -Math.SQRT2 }, { value: Math.SQRT2 }],
+    complete: true,
+  };
+
+  it('a substitute witness moved off the claimed values does not reproduce (mutation A)', () => {
+    const claim: RootsClaim = {
       kind: 'set',
-      roots: [{ value: Math.PI / 2 }],
+      roots: [{ value: -Math.PI / 2 }, { value: Math.PI / 2 }],
       complete: false,
-    });
-    const sub = tan.checks.find((c) => c.checkId === 'roots.substitute');
-    expect(sub?.status).toBe('fail');
-    if (sub?.status === 'fail' && sub.witness.kind === 'point') {
-      expect(sub.witness.actual).not.toBe('undefined');
-    }
-    const pole = verifyRoots('1/(x-3) = 0', 'x', {
+    };
+    const fail = producerFail('tan(x) = 0', claim, 'roots.substitute');
+    expect(witnessReproduces('tan(x) = 0', 'x', claim, fail)).toBe(true);
+    expect(fail).toMatchObject({ witness: { kind: 'point' } });
+    const moved = pointFail('roots.substitute', -Math.PI / 2 + 1, '1');
+    expect(witnessReproduces('tan(x) = 0', 'x', claim, moved)).toBe(false);
+  });
+
+  it('substitute and exactIsolation witnesses at 0 for x^2 = 2 {+-sqrt 2} do not reproduce', () => {
+    expect(witnessReproduces('x^2 = 2', 'x', sqrt2, pointFail('roots.substitute', 0, '-2'))).toBe(
+      false,
+    );
+    expect(
+      witnessReproduces('x^2 = 2', 'x', sqrt2, pointFail('roots.exactIsolation', 0, '-2')),
+    ).toBe(false);
+  });
+
+  it('an allRealsProbe witness reproduces against allReals only, not against a set claim', () => {
+    const allReals: RootsClaim = { kind: 'allReals' };
+    const probe = producerFail('sin(pi*x) = 0', allReals, 'roots.allRealsProbe');
+    expect(witnessReproduces('sin(pi*x) = 0', 'x', allReals, probe)).toBe(true);
+    const set: RootsClaim = { kind: 'set', roots: [{ value: 0 }], complete: false };
+    expect(witnessReproduces('sin(pi*x) = 0', 'x', set, probe)).toBe(false);
+  });
+
+  it('a roots.finite witness against an all-finite claim does not reproduce', () => {
+    const finite: RootsClaim = { kind: 'set', roots: [{ value: 1 }], complete: false };
+    const nan: RootsClaim = { kind: 'set', roots: [{ value: Number.NaN }], complete: false };
+    const fail = producerFail('ln(x) = 0', nan, 'roots.finite');
+    expect(witnessReproduces('ln(x) = 0', 'x', nan, fail)).toBe(true);
+    expect(witnessReproduces('ln(x) = 0', 'x', finite, fail)).toBe(false);
+  });
+});
+
+describe('completeness witnesses need a claim that asserts completeness (fix round 1, I2)', () => {
+  it('a sturmCount bracket against {2} with complete: false does not reproduce', () => {
+    const equation = '(x-2)*(x-3) = 0';
+    const some: RootsClaim = { kind: 'set', roots: [{ value: 2 }], complete: false };
+    const complete: RootsClaim = { kind: 'set', roots: [{ value: 2 }], complete: true };
+    expect(witnessReproduces(equation, 'x', complete, sturmFail(2.9999995, 3.0000005))).toBe(true);
+    expect(witnessReproduces(equation, 'x', some, sturmFail(2.9999995, 3.0000005))).toBe(false);
+  });
+
+  it('a signScan bracket and a sturmCount value witness are gated the same way', () => {
+    const some: RootsClaim = { kind: 'set', roots: [], complete: false };
+    expect(witnessReproduces('x - 0.5 = 0', 'x', some, signScanFail(0.4, 0.6))).toBe(false);
+    const complete: RootsClaim = { kind: 'set', roots: [{ value: 2 }], complete: true };
+    const fail = producerFail('(x-2)(x-3) = 0', complete, 'roots.sturmCount');
+    expect(witnessReproduces('(x-2)(x-3) = 0', 'x', complete, fail)).toBe(true);
+    const some2: RootsClaim = { kind: 'set', roots: [{ value: 2 }], complete: false };
+    expect(witnessReproduces('(x-2)(x-3) = 0', 'x', some2, fail)).toBe(false);
+  });
+});
+
+describe('the sturmCount claim exclusion is at least as strict as the producer (fix round 1, I3)', () => {
+  const real = (values: readonly number[]): RootsClaim => ({
+    kind: 'set',
+    roots: values.map((value) => ({ value })),
+    complete: true,
+  });
+  const triple = 'x^4 + 21x^3 + 165x^2 + 575x + 750 = 0';
+
+  it.each([
+    ['spec values', real([-4.999929508921385, -6])],
+    ['tree values', real([-5.999999999998961, -4.999929508921385])],
+  ])(
+    'triple root, %s: a bracket around -5 beside a claim within 1e-4 does not reproduce',
+    (_name, claim) => {
+      expect(witnessReproduces(triple, 'x', claim, sturmFail(-5.0000005, -4.9999995))).toBe(false);
+    },
+  );
+
+  it('spec 2.1 row 52: a bracket beside the close claims does not reproduce', () => {
+    const claim = real([1, 1.0000000001, -4.999929508921385, -5.0003]);
+    const eq = '(x-1)*(x-1.0000000001)*(x+5)^3*(x+5.0003) = 0';
+    expect(witnessReproduces(eq, 'x', claim, sturmFail(-5.0000005, -4.9999995))).toBe(false);
+    expect(witnessReproduces(eq, 'x', claim, sturmFail(0.9999995, 1.0000005))).toBe(false);
+  });
+
+  it('spec 2.1 row 53: a near-real complex claim holds its real part', () => {
+    const first: RootsClaim = {
       kind: 'set',
-      roots: [{ value: 3 }],
-      complete: false,
-    });
-    const poleSub = pole.checks.find((c) => c.checkId === 'roots.substitute');
-    expect(poleSub?.status).toBe('fail');
-    if (poleSub?.status === 'fail' && poleSub.witness.kind === 'point') {
-      expect(poleSub.witness.actual).toBe('undefined');
-    }
+      roots: [
+        { value: { real: 1, imag: 1e-20 } },
+        { value: { real: 0, imag: 1 } },
+        { value: { real: 0, imag: -1 } },
+      ],
+      complete: true,
+    };
+    const eq1 = '(x - 1)*(x^2 + 1) = 0';
+    expect(witnessReproduces(eq1, 'x', first, sturmFail(0.9999995, 1.0000005))).toBe(false);
+    const second: RootsClaim = {
+      kind: 'set',
+      roots: [{ value: { real: 1, imag: 1e-17 } }, { value: -1 }],
+      complete: true,
+    };
+    expect(witnessReproduces('x^2 - 1 = 0', 'x', second, sturmFail(0.9999995, 1.0000005))).toBe(
+      false,
+    );
   });
 });
 ```
@@ -6840,7 +7230,7 @@ describe('P9: a string constant carrying a quote and a backslash (Task 3 minor)'
 
 - [ ] **Step 4: Run.** The fixture code is complete, so these tests go green at once if Tasks 9 and 10 are right; a failure here is a verifier bug in `roots.ts` (or a wrong row), which you fix in `roots.ts` and report, never by editing a row's verdict.
   Run (Git Bash, repository root, after `source .claude/run/2026-11-16/bin/env.sh`): `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/fixtures/must-refute.test.ts packages/math-engine/src/verify/verdict.test.ts packages/math-engine/src/verify/params.test.ts`
-  Expected: PASS (exit 0), 3 files, 54 tests (must-refute.test.ts 39: 1 + 4 + 29 + 1 + 3 continuity + 1 exact point reading; verdict.test.ts 11: the 9 of Task 1 + 2; params.test.ts 4: 2 + 2 for the string constant holding a quote and a backslash). The last four fixture calls are the 2.1 rows 42 and 43 of revision rulings 30 and 31; none holds a fail, so the P1 sweep adds no witness for them.
+  Expected: PASS (exit 0), 3 files, 66 tests (must-refute.test.ts 51: 1 + 4 + 29 + 1 + 3 continuity + 3 exact point reading and pole + 10 claim-binding tests of fix round 1 (ruling 72); verdict.test.ts 11: the 9 of Task 1 + 2; params.test.ts 4: 2 + 2 for the string constant holding a quote and a backslash). The last four fixture calls are the 2.1 rows 42 and 43 of revision rulings 30 and 31; none holds a fail, so the P1 sweep adds no witness for them.
 
 - [ ] **Step 5: Verify and commit.**
   Run: `pnpm.exe exec tsc -b packages/math-engine` (the package's `typecheck` script is `tsc -b`: it checks `tsconfig.src.json`, which compiles the two fixture files, and `tsconfig.test.json`, which compiles the tests)

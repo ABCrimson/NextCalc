@@ -1,5 +1,5 @@
 /**
- * The S1 fixture calls (the 3.6.1 expected-results table and the S1 rows of the 2.1 table) and the
+ * The S1 fixture calls (a chosen subset: the S1 rows of the 3.6.1 expected-results table and of the 2.1 table) and the
  * route-by-route witness re-evaluation of C2. Shared by the cross-cutting tests.
  */
 import type { ExpressionNode } from '../../parser/ast';
@@ -296,6 +296,18 @@ const realClaims = (claim: RootsClaim): number[] =>
 const distinctClaimed = (claim: RootsClaim): number =>
   new Set(claimedValues(claim).map((p) => `${p.re}|${p.im}`)).size;
 const h = (r: number): number => 1e-9 * Math.max(1, Math.abs(r));
+const ladderTop = (r: number): number => 1e-4 * Math.max(1, Math.abs(r));
+/** True for a claim that asserts completeness: none, or a set with complete. */
+const assertsComplete = (claim: RootsClaim): boolean =>
+  claim.kind === 'none' || (claim.kind === 'set' && claim.complete);
+/**
+ * The positions a sturmCount bracket must keep clear of: every finite real claim, plus Re z of every
+ * finite non-real claim with abs(Im z) <= h(Re z) (rulings 60, 61, 69, 70).
+ */
+const claimedPositions = (claim: RootsClaim): number[] =>
+  claimedValues(claim)
+    .filter((p) => Number.isFinite(p.re) && Number.isFinite(p.im) && Math.abs(p.im) <= h(p.re))
+    .map((p) => p.re);
 
 /**
  * The functions of the parser's MathFunction union (parser/ast.ts) that jump inside their domain,
@@ -351,7 +363,14 @@ export function witnessReproduces(
   const read = readEquation(equation);
   const poly = read === null ? null : polyFromAst(read.F);
   if (w.kind === 'value') {
-    if (check.checkId === 'roots.finite') return !Number.isFinite(Number(w.actual));
+    if (check.checkId === 'roots.finite') {
+      // The claim must hold a non-finite part, and the witness must name a non-finite value.
+      const holdsNonFinite = claimedValues(claim).some(
+        (p) => !Number.isFinite(p.re) || !Number.isFinite(p.im),
+      );
+      return holdsNonFinite && !Number.isFinite(Number(w.actual));
+    }
+    if (check.checkId !== 'roots.sturmCount' || !assertsComplete(claim)) return false;
     // roots.sturmCount rule 1: re-derive D0 (the degree of the square-free part) through poly.ts,
     // never from the witness's own strings, so a wrong D0 cannot reproduce (P1, C2); `actual` must be
     // the claim's own U, so a miscounted claim cannot reproduce either.
@@ -367,6 +386,14 @@ export function witnessReproduces(
   if (w.kind === 'point') {
     const x = w.at[variable];
     if (x === undefined) return false;
+    if (check.checkId === 'roots.identicallyZero' || check.checkId === 'roots.allRealsProbe') {
+      if (claim.kind !== 'allReals') return false; // the witness refutes an allReals claim only
+    } else if (check.checkId === 'roots.substitute' || check.checkId === 'roots.exactIsolation') {
+      // The witness must sit at one of this claim's own finite real values.
+      if (claim.kind !== 'set' || !realClaims(claim).includes(x)) return false;
+    } else {
+      return false;
+    }
     if (check.checkId === 'roots.identicallyZero' || check.checkId === 'roots.exactIsolation') {
       const r = rationalFromNumber(x);
       return poly !== null && r !== null && polyEval(poly, { [variable]: r }).n !== 0n;
@@ -374,20 +401,29 @@ export function witnessReproduces(
     const ctx = { vars: { [variable]: x }, angleUnit: 'rad' as const };
     const cause = nonFiniteCause(read.F, ctx);
     if (cause === 'domain' || cause === 'pole') return w.actual === 'undefined';
-    return excludesZero(evalInterval(read.F, ctx));
+    return w.actual !== 'undefined' && excludesZero(evalInterval(read.F, ctx));
   }
   if (w.kind === 'bracket') {
+    // Both bracket routes refute a completeness claim (a none claim or a complete set).
+    if (!assertsComplete(claim)) return false;
     const reals = realClaims(claim);
     if (check.checkId === 'roots.sturmCount') {
-      // Task 10 step 6 rule 2 drops every interval within 1e-4*max(1, abs(r)) of a claimed position (controller
-      // ruling 60); reproducing needs at least one root and no real claim r in [lo - h(r), hi + h(r)].
-      if (!reals.every((r) => r < w.lo - h(r) || r > w.hi + h(r))) return false;
+      // Task 10 step 6 rule 2 (rulings 48, 60, 61, 69, 70): the producer drops an interval within its
+      // claim's width of a claimed position, h(r) or up to the ladder top 1e-4*max(1, abs(r)). This
+      // re-check uses the ladder top for every position (real claims, and the real part of a non-real
+      // claim within h of the axis), so it is at least as strict as the producer. The known cost: a
+      // ruling-69 refute inside 1e-4 of a bracketed claim would not reproduce; S1 has none.
+      const near = claimedPositions(claim).some(
+        (p) => w.lo - ladderTop(p) <= p && p <= w.hi + ladderTop(p),
+      );
+      if (near) return false;
       const dense = poly === null ? null : univariate(poly, variable);
       const lo = exactRational(w.lo);
       const hi = exactRational(w.hi);
       const seq = dense === null ? null : sturmSequence(dense, STURM_MAX_BITS);
       return seq !== null && lo !== null && hi !== null && countRealRoots(seq, lo, hi) === 1;
     }
+    if (check.checkId !== 'roots.signScan') return false;
     // Task 10 step 7 rule 2: no real claim lies in [lo - h(lo), hi + h(hi)].
     if (!reals.every((r) => r < w.lo - h(w.lo) || r > w.hi + h(w.hi))) return false;
     if (!continuousOver(read.F, variable, w.lo, w.hi)) return false;
