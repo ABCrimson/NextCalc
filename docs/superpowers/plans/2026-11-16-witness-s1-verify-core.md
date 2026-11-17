@@ -3360,7 +3360,12 @@ Rules (3.8, quoted): `polyFromAst` is "null unless the AST is a polynomial: no f
 
 ```ts
 import { describe, expect, it } from 'vitest';
-import { createOperatorNode, createSymbolNode, type ExpressionNode } from '../parser/ast';
+import {
+  createOperatorNode,
+  createSymbolNode,
+  createUnaryOperatorNode,
+  type ExpressionNode,
+} from '../parser/ast';
 import { parse } from '../parser/parser';
 import {
   findWitnessPoint,
@@ -3551,6 +3556,10 @@ describe('polyFromAst per-call budget and constant caps (fix round 2)', () => {
 
   it('returns null for a denominator over 72 bits', () => {
     expect(polyFromAst(parse('(x/7+1)^30'))).toBeNull();
+    // The upper edge: 2^-71 has a 72-bit denominator (accepted), 2^-72 a 73-bit one, 10^-22 a 74-bit one.
+    expect(polyFromAst(parse('x + 1/(2^64*2^7)'))).not.toBeNull();
+    expect(polyFromAst(parse('x + 1/(2^64*2^8)'))).toBeNull();
+    expect(polyFromAst(parse('x + 10^-22'))).toBeNull();
   });
 
   it('caps numerators at 4096 bits', () => {
@@ -3579,8 +3588,15 @@ describe('polyFromAst node cap and 72-bit denominators (fix round 3)', () => {
     expect(polyFromAst(sumOf(8000))).toBeNull();
   });
 
-  it('returns null quickly for a 4000-term sum', () => {
+  it('returns null for a 4000-term sum', () => {
     expect(polyFromAst(sumOf(4000))).toBeNull();
+    // The upper edge of the 1024-node cap: a sum of n symbols has 2n - 1 nodes, so 512 terms are 1023
+    // nodes (accepted), the negation of that sum is exactly 1024 nodes (accepted), and 513 terms are
+    // 1025 nodes (null).
+    expect(polyFromAst(sumOf(512))?.terms.size).toBe(512);
+    const negated = createUnaryOperatorNode('-', 'unaryMinus', [sumOf(512)]);
+    expect(polyFromAst(negated)?.terms.size).toBe(512);
+    expect(polyFromAst(sumOf(513))).toBeNull();
   });
 
   it('still accepts a 500-variable sum', () => {
@@ -3754,7 +3770,7 @@ export function polyNearlyEqual(a: Poly, b: Poly): boolean {
  * numerator has at most POLY_MAX_BITS bits and its denominator at most POLY_MAX_DEN_BITS bits
  * (72 admits 10^-21, so 10^-20 is a legal constant). Nodes: the AST has at most POLY_MAX_NODES nodes,
  * counted iteratively before any recursion, so a deep sum returns null instead of overflowing the
- * stack (spec 3.7: every check is bounded).
+ * stack.
  */
 const POLY_MAX_DEGREE = 64;
 const POLY_MAX_PAIRS = 8192;
@@ -3967,10 +3983,10 @@ export function polyFromAstChecked(
   ast: ExpressionNode,
 ): { readonly poly: Poly } | { readonly reason: 'not-polynomial' | 'too-large' };
 export type Dense = readonly Rational[]; // a0..an; [] or [0] is the zero polynomial
-export function sturmSequence(coeffs: Dense): readonly Dense[];   // of the square-free part, each entry primitive
+export function sturmSequence(coeffs: Dense, maxBits?: number): readonly Dense[] | null; // of the square-free part, each entry primitive; coeffs must not be the zero polynomial; null once a built coefficient exceeds maxBits (default: no cap, never null)
 export function countRealRoots(seq: readonly Dense[], lo: Rational | null, hi: Rational | null): number; // distinct roots in (lo, hi]
-export function complexHorner(coeffs: Dense, z: { readonly re: number; readonly im: number }): { readonly re: number; readonly im: number };
-export function polyGcd(a: Dense, b: Dense): Dense;               // monic; [0] when both are zero
+export function complexHorner(coeffs: Dense, z: { readonly re: number; readonly im: number }): { readonly re: number; readonly im: number }; // NaN components when the float evaluation is not finite (no pass rule may accept it)
+export function polyGcd(a: Dense, b: Dense, maxBits?: number): Dense | null; // monic; [0] when both are zero; null once a built coefficient exceeds maxBits (default: no cap, never null)
 export type ExactLimit =
   | { readonly kind: 'value'; readonly value: Rational }
   | { readonly kind: '+inf' } | { readonly kind: '-inf' } | { readonly kind: 'dne' };
@@ -3988,7 +4004,7 @@ export const STURM_MAX_DEGREE = 24;
 export const STURM_MAX_BITS = 4096;
 ```
 
-Rules (3.8, quoted): "Each Sturm remainder is made primitive (denominators cleared, then divided by the gcd of the numerators) to bound coefficient growth." Primitive scaling multiplies only by positive numbers, so signs, and hence sign variations, are kept. The sequence is built from the square-free part F / gcd(F, F′), so `x^2` counts 1 (3.8) and a root that is an interval end is counted on the half-open side: V(lo) − V(hi) counts the distinct roots in (lo, hi] (at a root c of a square-free p, V(c) equals the count just right of c). `STURM_MAX_DEGREE` and `STURM_MAX_BITS` are the 3.6.1 step-5 limits ("above degree 24 or when an intermediate coefficient exceeds 4096 bits").
+Rules (3.8, quoted): "Each Sturm remainder is made primitive (denominators cleared, then divided by the gcd of the numerators) to bound coefficient growth." Primitive scaling multiplies only by positive numbers, so signs, and hence sign variations, are kept. The sequence is built from the square-free part F / gcd(F, F′), so `x^2` counts 1 (3.8) and a root that is an interval end is counted on the half-open side: V(lo) − V(hi) counts the distinct roots in (lo, hi] (at a root c of a square-free p, V(c) equals the count just right of c). `STURM_MAX_DEGREE` and `STURM_MAX_BITS` are the 3.6.1 step-5 limits ("above degree 24 or when an intermediate coefficient exceeds 4096 bits"). The bit limit stops the work (fix round 1, controller ruling 33, spec 3.7 "every check is bounded"): `sturmSequence(coeffs, STURM_MAX_BITS)` and `polyGcd(a, b, STURM_MAX_BITS)` return null as soon as any numerator or denominator they build (each long-division coefficient, each remainder after `primitive`, the square-free gcd, every entry) exceeds the cap, so a degree-24 input with 1024-bit coefficients stops in milliseconds (the whole test, building the input and both calls, took 23 ms) instead of the 13 s (256 bits), 66 s (512 bits) and over 240 s (1024 bits) that measuring `maxCoefficientBits` after an unbounded build took. Without a cap the result is never null and is bit-identical to the unbounded build. `complexHorner` returns `{ re: NaN, im: NaN }` when a coefficient or any intermediate is not a finite double (controller ruling 32: Task 9's pass rule would otherwise read Infinity ≤ Infinity as a pass); `x^2 + 1` at 1e200 + 1e200i and `2^1100*x^2 + 2^1100` at 1 + i are the pinned repros.
 
 `polyFromAstChecked` (revision ruling 32: "A null from a size cap reads as skipped `too-large` (never `unsupported`)"; controller ruling 24 (a)) tells `polyFromAst`'s null apart: 'too-large' is exactly the five caps of spec 3.8 (degree 64, the 8192 term-pair budget, 4096 numerator bits, 72 denominator bits, 1024 nodes; an integer exponent above 64 is the degree cap) and a constant fold that `evalRational` refuses for size (an 8192-bit intermediate, or an exponent above 64); everything else is 'not-polynomial', and a part that is not a polynomial outranks a part that is too large (`x^65 + sin(x)` is 'not-polynomial'). `polyFromAst(ast)` becomes `'poly' in r ? r.poly : null` over it, unchanged in behaviour: the 23 Task 7 tests pass on the new code unchanged (run on a scratch copy on 2026-11-17, 25 passed with the two tests below: `C:/Users/alber/.claude-tmp/s1/c2/a1/poly/run-poly.log`).
 
@@ -3999,6 +4015,7 @@ import {
   complexHorner,
   countRealRoots,
   type Dense,
+  denseDerivative,
   denseDivide,
   findWitnessPoint,
   type Poly,
@@ -4013,6 +4030,7 @@ import {
   polySub,
   polyVariables,
   rationalFunctionLimit,
+  STURM_MAX_BITS,
   sturmSequence,
   univariate,
 } from './poly';
@@ -4033,8 +4051,15 @@ const R = (x: number): Rational => {
   return r;
 };
 
+/** sturmSequence without a cap cannot return null; a null here would be a test-setup error. */
+const seqOf = (c: Dense): readonly Dense[] => {
+  const seq = sturmSequence(c);
+  if (seq === null) throw new Error('sturmSequence returned null without a cap');
+  return seq;
+};
+
 describe('Sturm counts (3.8)', () => {
-  const cubic = sturmSequence(D('(x-1)*(x-2)*(x-3)'));
+  const cubic = seqOf(D('(x-1)*(x-2)*(x-3)'));
 
   it('counts the three roots of (x-1)(x-2)(x-3) per interval', () => {
     expect(countRealRoots(cubic, null, null)).toBe(3);
@@ -4050,17 +4075,17 @@ describe('Sturm counts (3.8)', () => {
   });
 
   it('counts distinct roots: x^2 counts 1, (x-1)^3*(x+2)^2 counts 2', () => {
-    expect(countRealRoots(sturmSequence(D('x^2')), null, null)).toBe(1);
-    expect(countRealRoots(sturmSequence(D('(x-1)^3*(x+2)^2')), null, null)).toBe(2);
+    expect(countRealRoots(seqOf(D('x^2')), null, null)).toBe(1);
+    expect(countRealRoots(seqOf(D('(x-1)^3*(x+2)^2')), null, null)).toBe(2);
   });
 
   it('counts no real roots of x^2 + 1 and of a nonzero constant', () => {
-    expect(countRealRoots(sturmSequence(D('x^2 + 1')), null, null)).toBe(0);
-    expect(countRealRoots(sturmSequence(D('7')), null, null)).toBe(0);
+    expect(countRealRoots(seqOf(D('x^2 + 1')), null, null)).toBe(0);
+    expect(countRealRoots(seqOf(D('7')), null, null)).toBe(0);
   });
 
   it('isolates the solver double root 1.000000001379327 at h1 = 1e-8 (3.6.1)', () => {
-    const seq = sturmSequence(D('x^3 - 4*x^2 + 5*x - 2'));
+    const seq = seqOf(D('x^3 - 4*x^2 + 5*x - 2'));
     const r = 1.000000001379327;
     expect(countRealRoots(seq, R(r - 1e-9), R(r + 1e-9))).toBe(0);
     expect(countRealRoots(seq, R(r - 1e-8), R(r + 1e-8))).toBe(1);
@@ -4086,6 +4111,50 @@ describe('gcd, division and complex Horner', () => {
   it('evaluates x^2 + 1 at i to 0', () => {
     expect(complexHorner(D('x^2 + 1'), { re: 0, im: 1 })).toEqual({ re: 0, im: 0 });
     expect(complexHorner(D('x^2 + 1'), { re: 1, im: 0 })).toEqual({ re: 2, im: 0 });
+    // Overflow (ruling 32): NaN components, so no pass rule can read the value as zero. The first
+    // repro overflows inside the evaluation (re*re - im*im = Infinity - Infinity), the second has a
+    // coefficient (2^1100) that is not a finite double.
+    const huge = complexHorner(D('x^2 + 1'), { re: 1e200, im: 1e200 });
+    expect([Number.isNaN(huge.re), Number.isNaN(huge.im)]).toEqual([true, true]);
+    const bigCoeff = complexHorner(D('(2^55)^20*x^2 + (2^55)^20'), { re: 1, im: 1 });
+    expect([Number.isNaN(bigCoeff.re), Number.isNaN(bigCoeff.im)]).toEqual([true, true]);
+  });
+});
+
+describe('the bit cap stops the work (fix round 1, I1)', () => {
+  // A deterministic 64-bit LCG over BigInt (no Math.random): 16 outputs make one 1024-bit coefficient.
+  const dense1024 = (): Dense => {
+    let state = 0x9e3779b97f4a7c15n;
+    const mask = (1n << 64n) - 1n;
+    const next = (): bigint => {
+      state = (state * 6364136223846793005n + 1442695040888963407n) & mask;
+      return state;
+    };
+    return Array.from({ length: 25 }, () => {
+      let n = 0n;
+      for (let i = 0; i < 16; i++) n = (n << 64n) | next();
+      return rat(n | (1n << 1023n)); // the top bit set: exactly 1024 bits
+    });
+  };
+
+  it('returns null from sturmSequence and polyGcd for degree 24 at 1024 bits, each under 1000 ms', () => {
+    const p = dense1024();
+    const startSturm = performance.now();
+    const seq = sturmSequence(p, STURM_MAX_BITS);
+    const sturmMs = performance.now() - startSturm;
+    const startGcd = performance.now();
+    const g = polyGcd(p, denseDerivative(p), STURM_MAX_BITS);
+    const gcdMs = performance.now() - startGcd;
+    expect([seq, g]).toEqual([null, null]);
+    expect(sturmMs).toBeLessThan(1000);
+    expect(gcdMs).toBeLessThan(1000);
+  });
+
+  it('gives the same result with and without a cap that is not reached', () => {
+    const f = D('(x-1)^2*(x-2)*(x^2+1)');
+    expect(sturmSequence(f, STURM_MAX_BITS)).toEqual(sturmSequence(f));
+    expect(polyGcd(f, denseDerivative(f), STURM_MAX_BITS)).toEqual(polyGcd(f, denseDerivative(f)));
+    expect(sturmSequence(D('x^3 - 3*x + 1'), 2)).toBeNull();
   });
 });
 
@@ -4200,9 +4269,10 @@ function failure(...parts: readonly Built[]): Built | null {
 
 /**
  * Why evalRational gives null for a variable-free subtree: 'too-large' when it refused a size (an
- * integer exponent above 64, or a numerator or denominator over 8192 bits), else 'not-polynomial'
- * (a function, a constant name such as pi, `%`, a division by zero, a non-integer exponent). It
- * descends into the first operand that does not fold, so it classifies the node whose operands fold.
+ * integer exponent of absolute value above 64, or a numerator or denominator over 8192 bits), else
+ * 'not-polynomial' (a function, a constant name such as pi, `%`, a division by zero, a non-integer
+ * exponent). It descends into the first operand that does not fold, so it classifies the node whose
+ * operands fold.
  */
 function foldReason(ast: ExpressionNode): 'not-polynomial' | 'too-large' {
   if (isUnaryOperatorNode(ast)) return foldReason(ast.args[0]);
@@ -4222,7 +4292,8 @@ function foldReason(ast: ExpressionNode): 'not-polynomial' | 'too-large' {
 /**
  * polyFromAst with the reason for a null (ruling 32, controller ruling 24): 'too-large' exactly when
  * one of the five caps above fires (degree 64, the 8192-pair budget, 4096 numerator bits, 72
- * denominator bits, 1024 nodes; an integer exponent above 64 is the degree cap) or evalRational
+ * denominator bits, 1024 nodes; an integer exponent above 64 on a base with a variable is the
+ * degree cap) or evalRational
  * refuses a constant fold for size; 'not-polynomial' otherwise. A part that is not a polynomial
  * outranks a part that is too large.
  */
@@ -4327,42 +4398,63 @@ function fromAst(ast: ExpressionNode, budget: Budget): Built {
       return NOT_POLYNOMIAL;
   }
 }
+
 ```
 
 `foldReason` and `fromAst` recurse only below the 1024-node check, so their depth is bounded. Then append to the end of the file:
 
 ```ts
+/** Dense coefficients a0..an; [] or [0] is the zero polynomial. */
 export type Dense = readonly Rational[];
 
+/** The degree above which the exact Sturm kernels do not run (spec 3.6.1 step 5). */
 export const STURM_MAX_DEGREE = 24;
+/** The bit size above which an intermediate coefficient stops the Sturm and gcd work (spec 3.6.1 step 5). */
 export const STURM_MAX_BITS = 4096;
 
 const signOf = (r: Rational): -1 | 0 | 1 => (r.n > 0n ? 1 : r.n < 0n ? -1 : 0);
 
+/** The coefficients with trailing zeros removed; [] for the zero polynomial. */
 export function denseTrim(p: Dense): readonly Rational[] {
   let n = p.length;
   while (n > 0 && (p[n - 1]?.n ?? 0n) === 0n) n--;
   return p.slice(0, n);
 }
 
+/** The degree; -1 for the zero polynomial. */
 export function denseDegree(p: Dense): number {
   return denseTrim(p).length - 1;
 }
 
+/** p(x) by exact Horner. */
 export function denseEval(p: Dense, x: Rational): Rational {
   let acc = ZERO;
   for (let i = p.length - 1; i >= 0; i--) acc = add(mul(acc, x), p[i] ?? ZERO);
   return acc;
 }
 
+/** The derivative, trimmed. */
 export function denseDerivative(p: Dense): readonly Rational[] {
   return denseTrim(p.slice(1).map((c, i) => mul(c, rat(BigInt(i + 1)))));
 }
 
-export function denseDivide(
+/** True when a numerator or a denominator of c has more than maxBits bits. */
+const over = (c: Rational, maxBits: number): boolean =>
+  bitLength(c.n) > maxBits || bitLength(c.d) > maxBits;
+
+/** True when no coefficient of p is over maxBits. */
+const fits = (p: Dense, maxBits: number): boolean => !p.some((c) => over(c, maxBits));
+
+/**
+ * Long division with a bit cap: null as soon as a produced quotient coefficient or running remainder
+ * coefficient is over maxBits, so one division cannot run away (spec 3.7: every check is bounded).
+ * Throws RangeError when b is the zero polynomial.
+ */
+function divideBounded(
   a: Dense,
   b: Dense,
-): { readonly q: readonly Rational[]; readonly r: readonly Rational[] } {
+  maxBits: number,
+): { readonly q: readonly Rational[]; readonly r: readonly Rational[] } | null {
   const divisor = denseTrim(b);
   const lead = divisor.at(-1);
   if (lead === undefined) throw new RangeError('denseDivide: division by the zero polynomial');
@@ -4372,9 +4464,12 @@ export function denseDivide(
   while (r.length > db) {
     const shift = r.length - 1 - db;
     const c = div(r[r.length - 1] ?? ZERO, lead) ?? ZERO;
+    if (over(c, maxBits)) return null;
     q[shift] = c;
     for (let i = 0; i <= db; i++) {
-      r[shift + i] = sub(r[shift + i] ?? ZERO, mul(c, divisor[i] ?? ZERO));
+      const v = sub(r[shift + i] ?? ZERO, mul(c, divisor[i] ?? ZERO));
+      if (over(v, maxBits)) return null;
+      r[shift + i] = v;
     }
     r.pop();
     while (r.length > 0 && (r[r.length - 1]?.n ?? 0n) === 0n) r.pop();
@@ -4382,8 +4477,22 @@ export function denseDivide(
   return { q: denseTrim(q), r };
 }
 
-/** Clear denominators, then divide by the gcd of the numerators: positive scaling only. */
-function primitive(p: Dense): readonly Rational[] {
+/** Exact polynomial division a = q·b + r with deg r < deg b; throws RangeError when b is zero. */
+export function denseDivide(
+  a: Dense,
+  b: Dense,
+): { readonly q: readonly Rational[]; readonly r: readonly Rational[] } {
+  const out = divideBounded(a, b, Number.POSITIVE_INFINITY);
+  // With an infinite cap `over` is never true, so null cannot occur; a throw states the invariant.
+  if (out === null) throw new RangeError('denseDivide: unreachable, the cap is infinite');
+  return out;
+}
+
+/**
+ * Clear denominators, then divide by the gcd of the numerators: positive scaling only. Null when a
+ * result coefficient is over maxBits.
+ */
+function primitive(p: Dense, maxBits: number): readonly Rational[] | null {
   const t = denseTrim(p);
   if (t.length === 0) return [];
   let l = 1n;
@@ -4391,34 +4500,72 @@ function primitive(p: Dense): readonly Rational[] {
   const ints = t.map((c) => (c.n * l) / c.d);
   let g = 0n;
   for (const v of ints) g = gcdBig(g, v);
-  return ints.map((v) => rat(v / g));
+  const out = ints.map((v) => rat(v / g));
+  return fits(out, maxBits) ? out : null;
 }
 
-export function polyGcd(a: Dense, b: Dense): Dense {
+/**
+ * Monic gcd of two univariate polynomials (dense coefficients); [0] when both are zero. Null as soon
+ * as an intermediate coefficient is over maxBits (spec 3.6.1 step 5, 3.7); with the default, infinite
+ * cap it never returns null.
+ */
+export function polyGcd(a: Dense, b: Dense, maxBits = Number.POSITIVE_INFINITY): Dense | null {
   let x = denseTrim(a);
   let y = denseTrim(b);
+  if (!fits(x, maxBits) || !fits(y, maxBits)) return null;
   while (y.length > 0) {
-    const { r } = denseDivide(x, y);
+    const division = divideBounded(x, y, maxBits);
+    if (division === null) return null;
+    const next = primitive(division.r, maxBits);
+    if (next === null) return null;
     x = y;
-    y = primitive(r);
+    y = next;
   }
   const lead = x.at(-1);
   if (lead === undefined) return [ZERO];
-  return x.map((c) => div(c, lead) ?? ZERO);
+  const monic = x.map((c) => div(c, lead) ?? ZERO);
+  return fits(monic, maxBits) ? monic : null;
 }
 
-export function sturmSequence(coeffs: Dense): readonly Dense[] {
+/**
+ * The Sturm sequence of the square-free part of coeffs, each entry primitive. Precondition: coeffs is
+ * not the zero polynomial (it has every real as a root, and the sequence [[0]] counts none); the
+ * caller handles F = 0 before. Null as soon as any coefficient built along the way (the square-free
+ * gcd, its quotient, every remainder, every entry) is over maxBits (spec 3.6.1 step 5, 3.7); with the
+ * default, infinite cap it never returns null.
+ */
+export function sturmSequence(
+  coeffs: Dense,
+  maxBits = Number.POSITIVE_INFINITY,
+): readonly Dense[] | null {
   const p = denseTrim(coeffs);
-  if (p.length <= 1) return [p.length === 0 ? [ZERO] : primitive(p)];
-  const squareFree = denseDivide(p, polyGcd(p, denseDerivative(p))).q;
-  const seq: Dense[] = [primitive(squareFree), primitive(denseDerivative(squareFree))];
+  if (!fits(p, maxBits)) return null;
+  if (p.length <= 1) {
+    const only = p.length === 0 ? [ZERO] : primitive(p, maxBits);
+    return only === null ? null : [only];
+  }
+  const g = polyGcd(p, denseDerivative(p), maxBits);
+  if (g === null) return null;
+  const squareFreeDivision = divideBounded(p, g, maxBits);
+  if (squareFreeDivision === null) return null;
+  const squareFree = squareFreeDivision.q;
+  const head = primitive(squareFree, maxBits);
+  const slope = primitive(denseDerivative(squareFree), maxBits);
+  if (head === null || slope === null) return null;
+  const seq: Dense[] = [head, slope];
   for (;;) {
     const prev = seq[seq.length - 2] ?? [];
     const last = seq[seq.length - 1] ?? [];
     if (denseDegree(last) <= 0) break;
-    const { r } = denseDivide(prev, last);
-    if (r.length === 0) break;
-    seq.push(primitive(r.map((c) => rat(-c.n, c.d))));
+    const division = divideBounded(prev, last, maxBits);
+    if (division === null) return null;
+    if (division.r.length === 0) break;
+    const next = primitive(
+      division.r.map((c) => rat(-c.n, c.d)),
+      maxBits,
+    );
+    if (next === null) return null;
+    seq.push(next);
   }
   return seq;
 }
@@ -4444,6 +4591,7 @@ function variations(seq: readonly Dense[], at: Rational | '-inf' | '+inf'): numb
   return count;
 }
 
+/** Distinct real roots in (lo, hi]; a null bound means infinity on that side. */
 export function countRealRoots(
   seq: readonly Dense[],
   lo: Rational | null,
@@ -4453,12 +4601,18 @@ export function countRealRoots(
   return variations(seq, lo ?? '-inf') - variations(seq, hi ?? '+inf');
 }
 
+/** The largest bit length over the numerators and denominators of a sequence. */
 export function maxCoefficientBits(seq: readonly Dense[]): number {
   let bits = 0;
   for (const p of seq) for (const c of p) bits = Math.max(bits, bitLength(c.n), bitLength(c.d));
   return bits;
 }
 
+/**
+ * Float Horner evaluation of the polynomial at z. NaN components when the float evaluation is not
+ * finite (a coefficient, or any intermediate real or imaginary part, is not a finite double): no pass
+ * rule may accept it (ruling 32).
+ */
 export function complexHorner(
   coeffs: Dense,
   z: { readonly re: number; readonly im: number },
@@ -4469,6 +4623,9 @@ export function complexHorner(
     const c = toNumber(coeffs[i] ?? ZERO);
     const nextRe = re * z.re - im * z.im + c;
     const nextIm = re * z.im + im * z.re;
+    if (!Number.isFinite(c) || !Number.isFinite(nextRe) || !Number.isFinite(nextIm)) {
+      return { re: Number.NaN, im: Number.NaN };
+    }
     re = nextRe;
     im = nextIm;
   }
@@ -4498,6 +4655,11 @@ function deflate(
   return { rest, order };
 }
 
+/**
+ * The exact limit of num/den (dense coefficients) at a rational point or +-infinity (3.6.3
+ * `limit.rational`): divides out (x - c)^m, then reads the remaining zero order of den per side, or
+ * compares degrees and leading coefficients at +-infinity.
+ */
 export function rationalFunctionLimit(
   num: Dense,
   den: Dense,
@@ -4540,7 +4702,7 @@ export function rationalFunctionLimit(
 
 - [ ] **Step 4: Verify and commit.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/poly.test.ts`
-  Expected: PASS (exit 0), "Tests  35 passed (35)" (23 from Task 7, 10 Sturm, gcd and limit tests, 2 `polyFromAstChecked` tests).
+  Expected: PASS (exit 0), "Tests  37 passed (37)" (23 from Task 7, 10 Sturm, gcd and limit tests, 2 `polyFromAstChecked` tests, 2 bit-cap tests; the whole `verify/` directory, run with `src/verify`, shows 7 files and 169 tests at this step).
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b`
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
@@ -4606,7 +4768,7 @@ There is no `isPolynomialEquation` (ruling 2 of the revision: `complete` is solv
 8. **Numbers** (3.6.1; revision ruling 30, controller rulings 21 and 22): h(r) = 1e-9·max(1, abs(r)). T(x), the term scale: flatten the top-level `+` and binary `−` chain of lhs and of rhs (no expansion; unary minus is not flattened), evaluate each term with `evalReal` at x and sum the absolute values. Two quantities, named apart in the code (`passTol`, `resScale`) and never interchanged:
    - the **pass tolerance** passTol(x) = `(options.tolerance ?? 1e-9)`·T(x), with no floor, governs every rule where a small residual is evidence for a pass (step 3's pass and its "exceeded" bookkeeping, step 4 rule (ii)), always together with `!underflowsAnywhere(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit })` (Step A2): a residual that is small only because an operation underflowed is no evidence;
    - the **residual scale** resScale(x) = `(options.tolerance ?? 1e-9)`·max(1, T(x)) governs every fail precondition (the 1e3 bar of steps 3 and 4 (iv), Task 10 step 7 rule 2) and every inconclusive trigger (Task 10 step 7 rules 2a and 3). Ruling 30 rewrites only the pass rule: dropping the floor from a fail precondition would newly interval-refute solver approximations near 0 that 2.1 row 3 and property (f) require never refuted (controller ruling 21).
-   - The complex Horner pass (step 4) uses 1e-9·Σ abs(aᵢ)·abs(z)ⁱ with no floor and the normal-term rule of controller ruling 22.
+   - The complex Horner pass (step 4) uses 1e-9·Σ abs(aᵢ)·abs(z)ⁱ with no floor, the normal-term rule of controller ruling 22, and a finite residual and term sum (ruling 32: a non-finite float evaluation is undecided, never a pass).
    `options.tolerance` is validated at entry (contract 2a).
 9. **The pipeline and the budget** (3.7 "Budget"). `const clock = startBudget(options.budgetMs ?? DEFAULT_BUDGET_MS, options.now ?? (() => performance.now()))` calls `now()` once at entry. The checks run in step order (1 to 7). Before each check that applies to the claim kind, if `clock.exhausted()` (one `now()` call), that check and every later applicable check is emitted as `skippedFrom(<the check with its skip params>, 'budget')`, and nothing more runs. `elapsedMs` is `clock.elapsed()` (one final `now()` call). After the pipeline and before `combineVerdict`: if any check was emitted skipped `budget`, re-emit every numeric `fail` whose obligations include an obligation of a budget-skipped `exact` check as `skippedFrom(fail, 'budget')`, so a budget skip never chooses between rule 1a's unverified and refuted (P6: a budget skip may only lower a verdict). Example: `x^2 - 2 = 0` claimed `{-1.41422, 1.41422}` complete is unverified without a budget (exactIsolation passes at j = 4, substitute fails by interval, rule 1a) and must stay unverified when the budget cuts exactIsolation; Task 12's budget test pins it. Represent the pipeline as an ordered array so Task 10 inserts steps 5 to 7 after `roots.substitute` without touching steps 1 to 4:
 
@@ -4663,7 +4825,7 @@ const ROOT_STEPS: readonly RootsStep[] = [finiteStep, identicallyZeroStep, allRe
 4. `roots.substitute` (numeric, `roots.members`; `set` only). An empty claim gives skipped `unsupported` (D). F not polynomial with any complex claim gives skipped `unsupported` (3.6.1), or `too-large` when `ctx.polyReason === 'too-large'` (ruling 32). For each claim in order, decide pass, fail or undecided:
    - a non-finite real claim or complex part is undecided (D; `roots.finite` already failed it);
    - real r: "(i) Structural: fail if F is not finite at r because of a domain error or a pole (an overflow ... leaves this claim undecided)": `nonFiniteCause` `domain` or `pole` fails (a pole is proved exactly, Step A2), `overflow` and `unresolved` leave the claim undecided (ruling 31). (ii) Pass if abs(F(r)) ≤ passTol(r) and `!underflowsAnywhere(ctx.F, { vars: { [ctx.variable]: r }, angleUnit: ctx.angleUnit })` (ruling 30: no floor, and no underflow anywhere in F's evaluation at r). "(iii) Pass if F(r − h) and F(r + h) are finite with opposite signs and abs(F) grows away from r: max(abs F(r − h), abs F(r + h)) ≤ min(abs F(r − 4h), abs F(r + 4h)). (iv) Fail if abs(F(r)) > 1e3·tol(r) and the `evalInterval` enclosure of F at r excludes 0 ... (v) Otherwise the claim is undecided", where tol(r) of (iv) is resScale(r), the residual scale with its floor of 1 (controller ruling 21) (the enclosure in (i) and (iv) is `evalInterval(ctx.F, { vars: { [ctx.variable]: r }, angleUnit: ctx.angleUnit })`). A simple root at an inexact float passes by (iii) (`sin(x) = 0` at `Math.PI`: abs(F) = T = 1.2e-16 misses (ii), the sign change passes); an even-multiplicity root at an inexact float that neither rule reaches is undecided, which C1 allows;
-   - complex z = (re, im) with polynomial F: w = `complexHorner(dense, z)`; pass if `Math.hypot(w.re, w.im)` ≤ 1e-9·Σ abs(aᵢ)·abs(z)ⁱ, with no floor (ruling 30), and every term abs(aᵢ)·abs(z)ⁱ with aᵢ ≠ 0 and i ≥ 1 is exactly 0 only when z = 0 and otherwise at least 2^−1022 (controller ruling 22: for `x^2 = 0` claimed 1e-200·i both sides underflow to 0, and 0 ≤ 0 would pass) (with `abs(z) = Math.hypot(re, im)` and abs(aᵢ) from `toNumber`); otherwise undecided.
+   - complex z = (re, im) with polynomial F: w = `complexHorner(dense, z)`; pass if `Math.hypot(w.re, w.im)` ≤ 1e-9·Σ abs(aᵢ)·abs(z)ⁱ, with no floor (ruling 30), and every term abs(aᵢ)·abs(z)ⁱ with aᵢ ≠ 0 and i ≥ 1 is exactly 0 only when z = 0 and otherwise at least 2^−1022 (controller ruling 22: for `x^2 = 0` claimed 1e-200·i both sides underflow to 0, and 0 ≤ 0 would pass) (with `abs(z) = Math.hypot(re, im)` and abs(aᵢ) from `toNumber`), and `Number.isFinite(Math.hypot(w.re, w.im))` and the term sum Σ abs(aᵢ)·abs(z)ⁱ is finite (ruling 32: `complexHorner` returns NaN components when a coefficient or an intermediate of its float evaluation is not finite, and Infinity ≤ Infinity must never pass); otherwise undecided.
    The first failing claim makes the check fail with its witness (rule 3 of 3.5); otherwise any undecided claim makes it skipped `inconclusive`; otherwise pass.
 
 - [ ] **Step 1: Failing tests.** Create `packages/math-engine/src/verify/roots.test.ts`. Every call passes `now: () => 0` (P6).
@@ -4879,13 +5041,24 @@ describe('verifyRoots: revision rulings 30 to 32', () => {
     expect(reason(r, 'roots.allRealsProbe')).toBe('inconclusive');
   });
 
-  it('passes neither rule (ii) nor complex Horner on a zero reached by underflow (ruling 30, controller ruling 22)', () => {
+  it('passes neither rule (ii) nor complex Horner on a zero reached by underflow or a non-finite evaluation (rulings 30, 32, controller ruling 22)', () => {
     const real = verifyRoots('exp(-1000*x^2) + 1 = 1', 'x', set([1], false), OPTS); // F = 0, T = 2
     expect(real.verdict).toBe('unverified');
     expect(reason(real, 'roots.substitute')).toBe('inconclusive');
     const complex = verifyRoots('x^2 = 0', 'x', set([{ real: 0, imag: 1e-200 }], false), OPTS);
     expect(complex.verdict).toBe('unverified');
     expect(reason(complex, 'roots.substitute')).toBe('inconclusive');
+    // Ruling 32: a non-finite float evaluation is never a pass. `x^2 + 1` at 1e200 + 1e200i overflows
+    // inside complexHorner (NaN components); `(2^55)^20*x^2 + (2^55)^20` (2^1100) has a coefficient
+    // that is no finite double.
+    for (const [equation, z] of [
+      ['x^2 + 1 = 0', { real: 1e200, imag: 1e200 }],
+      ['(2^55)^20*x^2 + (2^55)^20 = 0', { real: 1, imag: 1 }],
+    ] as const) {
+      const overflow = verifyRoots(equation, 'x', set([z], false), OPTS);
+      expect([equation, overflow.verdict]).toEqual([equation, 'unverified']);
+      expect(reason(overflow, 'roots.substitute')).toBe('inconclusive');
+    }
   });
 
   it('never refutes where only the float divisor is 0, and still refutes a proved pole (ruling 31, 2.1 row 43)', () => {
@@ -5005,7 +5178,7 @@ MSG
 **Shared rules for steps 5 to 7.**
 - Real claims are the finite real values in claim order; a non-finite value or part is undecided in every step (D): a step that would pass is skipped `inconclusive` instead, and a step may still fail on another claim.
 - Distinct real claims: walk the real claims in order; a claim within h(r) of an earlier distinct claim joins it (3.6.1 "Merge claims within h of each other"). Complex claims (im ≠ 0) are merged within 1e-9 by `Math.hypot` distance.
-- The exact kernels apply when `ctx.dense !== null` and F is not the zero polynomial (D: the zero polynomial gives skipped `unsupported` in steps 5 and 6, Review Focus 5). `denseDegree(dense) > STURM_MAX_DEGREE` or `maxCoefficientBits(sturmSequence(dense)) > STURM_MAX_BITS` gives skipped `too-large`. Compute the Sturm sequence once and keep it on the context. When `ctx.poly` is null because `ctx.polyReason === 'too-large'` (a `polyFromAstChecked` size cap), steps 5 and 6 are skipped `too-large` where they would read "F not univariate polynomial" as `unsupported` (revision ruling 32), and step 7 applies (`ctx.dense === null`), as for a degree above 24.
+- The exact kernels apply when `ctx.dense !== null` and F is not the zero polynomial (D: the zero polynomial gives skipped `unsupported` in steps 5 and 6, Review Focus 5). `denseDegree(dense) > STURM_MAX_DEGREE` gives skipped `too-large`, and so does `sturmSequence(dense, STURM_MAX_BITS) === null` (controller ruling 33: the kernel stops as soon as a coefficient it builds exceeds 4096 bits, so a null is a stop and never a size measured after an unbounded build; `maxCoefficientBits` is no longer the cap test). Compute the Sturm sequence once with that call and keep it on the context; the D0 gcd of step 6 and the multiplicity chain below call `polyGcd(..., STURM_MAX_BITS)` and read a null the same way (step 6 skipped `too-large`; the chain gives `multiplicity` null). Order matters: the zero-polynomial test comes first, so `sturmSequence` is never called on F = 0 (its precondition). When `ctx.poly` is null because `ctx.polyReason === 'too-large'` (a `polyFromAstChecked` size cap), steps 5 and 6 are skipped `too-large` where they would read "F not univariate polynomial" as `unsupported` (revision ruling 32), and step 7 applies (`ctx.dense === null`), as for a degree above 24.
 
 **Step 5, `roots.exactIsolation`** (exact, `roots.members`; `set` only). Skipped `unsupported` for an empty claim, any complex claim, F not univariate polynomial, or the zero polynomial; `too-large` as above. Otherwise:
 1. For each distinct real claim r in order, for j = 0..5: hⱼ = `10 ** j * 1e-9 * Math.max(1, Math.abs(r))` (this exact float expression, which the halfWidth test reproduces); lo = `rationalFromNumber(r - hⱼ)`, hi = `rationalFromNumber(r + hⱼ)`. Choose the first j whose `countRealRoots(seq, lo, hi)` is exactly 1 and whose (lo, hi] is disjoint from every bracket already chosen (disjoint: `cmp(hi, other.lo) <= 0 || cmp(lo, other.hi) >= 0`). Record it in `state.brackets` under the claim's index.
@@ -5013,21 +5186,21 @@ MSG
 3. Else, for the first claim whose j = 5 bracket counts 0: fail, witness `point` at r, expected `'0'`, actual `formatRational(denseEval(dense, rationalFromNumber(r)))` (never `'0'`: a zero at r would lie in the bracket); params add `x: formatNumber(r)`, `actual`.
 4. Else skipped `inconclusive` with `halfWidth` the largest hⱼ chosen so far, or `'0'`.
 
-**Step 6, `roots.sturmCount`** (exact, `roots.complete`; `set` with `complete: true`, or `none`). Skipped `unsupported` when F is not univariate polynomial or is the zero polynomial; `too-large` as above. Otherwise, with N = `countRealRoots(seq, null, null)` and D0 = `denseDegree(denseDivide(dense, polyGcd(dense, denseDerivative(dense))).q)`, R = the number of distinct real claims (0 for `none`), C = the number of claims after merging complex claims within 1e-9 and real claims within h (all claims), U = the number of pairwise different claimed values before any merging (exact equality of (re, im)):
+**Step 6, `roots.sturmCount`** (exact, `roots.complete`; `set` with `complete: true`, or `none`). Skipped `unsupported` when F is not univariate polynomial or is the zero polynomial; `too-large` as above. Otherwise, with N = `countRealRoots(seq, null, null)` and D0 = `denseDegree(denseDivide(dense, g).q)` with `g = polyGcd(dense, denseDerivative(dense), STURM_MAX_BITS)` (g is non-null whenever the sequence was non-null, and then the same division already ran within the cap), R = the number of distinct real claims (0 for `none`), C = the number of claims after merging complex claims within 1e-9 and real claims within h (all claims), U = the number of pairwise different claimed values before any merging (exact equality of (re, im)):
 1. If the claim contains a complex value and U < D0: fail, witness `value`, expected `String(D0)`, actual `String(U)` (3.6.1: "a root is certainly missing").
 2. If R < N: search for an unclaimed root by bisection. Let k be the least integer ≥ 0 with 2^k ≥ the Cauchy bound B = 1 + max over i < n of abs(aᵢ/aₙ) (computed exactly), and start from (−2^k, 2^k], which holds every real root (all ends are dyadic). Depth-first, left half first, skipping intervals with count 0: an interval (lo, hi] with count c = 1 and hi − lo ≤ 1e-6 is the witness interval when no real claim r lies in [lo − h(r), hi + h(r)], and is dropped when one does; every other interval with c ≥ 1 is split at its midpoint into (lo, mid] and (mid, hi]. (Dropping a wider c = 1 interval because a claim lies in it would lose a root beside a claim: for (x − 2)(x − 3) claimed {2}, the interval (2, 4] holds 3 and touches the claim 2.) If the exact F(hi) is 0 for the witness interval, replace it by (hi − w, hi + w] with w = hi − lo and re-check that its count is 1 and that it holds no claim. If both ends survive `exactRational(toNumber(end))` equal to the end (they are dyadic, so they do unless B exceeds about 2^33), fail with witness `bracket` `{ variable, lo: toNumber(lo), hi: toNumber(hi), fLo: formatRational(F(lo)), fHi: formatRational(F(hi)) }`. Any other outcome of the search gives skipped `inconclusive`.
 3. Else, if any claim is undecided: skipped `inconclusive`.
 4. Else pass when R = N and, if the claim contains a complex value, C = D0. Any other disagreement gives skipped `inconclusive` (3.6.1: "more real claims than N, which `roots.exactIsolation` judges per claim").
 Params always `{ roots: N, claims: R }` (`{ roots: 0, claims: R }` when skipped before N is known).
 
-**Step 7, `roots.signScan`** (numeric, `roots.complete`). Emitted only for `set` with `complete: true` or `none`, and only when step 6 was skipped `unsupported` because F is not univariate polynomial, or skipped `too-large` (3.6.1: "runs only when step 6 cannot"). Its `applies` is decided statically, so a budget skip never changes it: the claim kind matches and (`ctx.dense === null`, or the degree exceeds `STURM_MAX_DEGREE`, or the Sturm coefficients exceed `STURM_MAX_BITS`); when the budget runs out before step 6, step 7 is emitted as skipped `budget` exactly when it applies. Window D (3.6.1): the Cauchy bound [−B, B] for polynomial F; otherwise [−10, 10], widened to [−1.1·m, 1.1·m] when the largest claimed absolute real root m exceeds 10; `options.domain` overrides (3.7). Record the assumption `domain.window` with `{ lo: formatNumber(lo), hi: formatNumber(hi) }`.
+**Step 7, `roots.signScan`** (numeric, `roots.complete`). Emitted only for `set` with `complete: true` or `none`, and only when step 6 was skipped `unsupported` because F is not univariate polynomial, or skipped `too-large` (3.6.1: "runs only when step 6 cannot"). Its `applies` is decided statically, so a budget skip never changes it: the claim kind matches and (`ctx.dense === null`, or the degree exceeds `STURM_MAX_DEGREE`, or `sturmSequence(dense, STURM_MAX_BITS)` is null); when the budget runs out before step 6, step 7 is emitted as skipped `budget` exactly when it applies. Window D (3.6.1): the Cauchy bound [−B, B] for polynomial F; otherwise [−10, 10], widened to [−1.1·m, 1.1·m] when the largest claimed absolute real root m exceeds 10; `options.domain` overrides (3.7). Record the assumption `domain.window` with `{ lo: formatNumber(lo), hi: formatNumber(hi) }`.
 1. Evaluate F at the 2001 points xᵢ = lo + i·(hi − lo)/2000 with `ctx.f`. Fewer than `MIN_CLEAN_SAMPLES` clean values: skipped `insufficient-samples`.
 2. For each neighbour pair (a, b) of clean values with strictly opposite signs and no real claim in [a − h(a), b + h(b)]: it is certified when F calls none of `floor`, `ceil`, `round` and contains no `%` operator, abs(F(a)) > 1e3·resScale(a) and abs(F(b)) > 1e3·resScale(b) (the residual scale, never the pass tolerance: controller ruling 21), the cell enclosure `evalInterval(F, { vars: { [variable]: { lo: a, hi: b } }, angleUnit })` has finite ends, and the point enclosures at a and at b exclude 0 with opposite signs. The first certified pair fails with witness `bracket` `{ variable, lo: a, hi: b, fLo: formatNumber(F(a)), fHi: formatNumber(F(b)) }`, params add `a`, `b`. An uncertified pair is ignored when abs(F) rises toward the gap from both sides (abs F(x₍ᵢ₋₁₎) < abs F(a) and abs F(x₍ᵢ₊₂₎) < abs F(b), both clean), and otherwise marks the scan inconclusive.
 2a. A clean grid point xᵢ with abs(F(xᵢ)) ≤ resScale(xᵢ) (spec-delta 25 writes 1e-9·max(1, T(xᵢ)); they agree unless `options.tolerance` is set; an inconclusive trigger keeps the floor, controller ruling 21) and no real claim within Δ + h(xᵢ) of it (Δ = (hi − lo)/2000, the grid step) marks the scan inconclusive; it never fails. (A zero that lands exactly on a grid point gives no strictly opposite pair for rule 2 and, when F changes sign across it, no minimum without a sign change for rule 3: for `x^25 - x = 0` on [−2, 2] the point x₅₀₀ is exactly −1 with F = 0, and without this rule the scan would pass with −1 unclaimed.)
 3. For each interior i where abs F(xᵢ) ≤ both clean neighbours and the neighbours do not change sign: refine abs F by 30 golden-section steps on [xᵢ₋₁, xᵢ₊₁]; if the minimum is ≤ 1e-9·max(1, T(x*)) (the residual scale) and no real claim lies within 1e-6·max(1, abs(x*)), mark the scan inconclusive (3.6.1 (b)).
-4. If marked: skipped `inconclusive`. Else, F not polynomial: skipped `inconclusive` (3.6.1 (c): "can fail but never pass"). Else pass. Params `{ samples: cleanCount, lo, hi }`; the outcome's `samples` is the clean count.
+4. If marked: skipped `inconclusive`. Else, F not polynomial (`ctx.poly === null`, whatever `ctx.polyReason`: `too-large` only names why the polynomial was not built, and `x^(2^-70)` reads `too-large` without being a polynomial, so a decision "F is a polynomial" never reads `polyReason`): skipped `inconclusive` (3.6.1 (c): "can fail but never pass"). Else pass. Params `{ samples: cleanCount, lo, hi }`; the outcome's `samples` is the clean count.
 
-**Multiplicity and `certifiedRoots`** (3.6.1). Present when the claim is a `set` and `ctx.dense` is non-null, one entry per distinct real claim in claim order, `value` the first claim of the group (so `[]`, never undefined, for such a set with no real claim). When `roots.exactIsolation` passed for the claim's group and the receipt verdict is `proved`: `decimal` = `certifiedDecimal(bracket.lo, bracket.hi)`; otherwise `decimal` is null (3.6.1: "A root whose `decimal` is null (its receipt is not Proved) is shown as the claim gives it"; Task 1's doc comment on `decimal` states the same rule). Compute `certifiedRoots` after `combineVerdict`, since the decimal needs the verdict. The multiplicity rule needs only the step-5 bracket: when `roots.exactIsolation` passed, the certified multiplicity = 1 + the number of i ≥ 1 for which gᵢ = `polyGcd(gᵢ₋₁, denseDerivative(gᵢ₋₁))` (g₀ = dense, stopping when degree < 1) has a root in the bracket (`countRealRoots(sturmSequence(gᵢ), lo, hi) >= 1`); `multiplicity` = the claim's own multiplicity when it equals the certified value, else null. When step 5 did not pass: `decimal` and `multiplicity` are null.
+**Multiplicity and `certifiedRoots`** (3.6.1). Present when the claim is a `set` and `ctx.dense` is non-null, one entry per distinct real claim in claim order, `value` the first claim of the group (so `[]`, never undefined, for such a set with no real claim). When `roots.exactIsolation` passed for the claim's group and the receipt verdict is `proved`: `decimal` = `certifiedDecimal(bracket.lo, bracket.hi)`; otherwise `decimal` is null (3.6.1: "A root whose `decimal` is null (its receipt is not Proved) is shown as the claim gives it"; Task 1's doc comment on `decimal` states the same rule). Compute `certifiedRoots` after `combineVerdict`, since the decimal needs the verdict. The multiplicity rule needs only the step-5 bracket: when `roots.exactIsolation` passed, the certified multiplicity = 1 + the number of i ≥ 1 for which gᵢ = `polyGcd(gᵢ₋₁, denseDerivative(gᵢ₋₁), STURM_MAX_BITS)` (g₀ = dense, stopping when degree < 1) has a root in the bracket (`countRealRoots(sturmSequence(gᵢ, STURM_MAX_BITS), lo, hi) >= 1`; a null from either call makes `multiplicity` null); `multiplicity` = the claim's own multiplicity when it equals the certified value, else null. When step 5 did not pass: `decimal` and `multiplicity` are null.
 
 **`certifiedDecimal(lo, hi)`** (3.6.1 "Displayed digits"; literal code):
 
@@ -5392,6 +5565,7 @@ import {
   polyEval,
   polyFromAst,
   polyGcd,
+  STURM_MAX_BITS,
   sturmSequence,
   univariate,
 } from '../poly';
@@ -5498,7 +5672,9 @@ export function witnessReproduces(equation: string, variable: string, claim: Roo
     // the claim's own U, so a miscounted claim cannot reproduce either.
     const dense = poly === null ? null : univariate(poly, variable);
     if (dense === null) return false;
-    const d0 = denseDegree(denseDivide(dense, polyGcd(dense, denseDerivative(dense))).q);
+    const g = polyGcd(dense, denseDerivative(dense), STURM_MAX_BITS);
+    if (g === null) return false;
+    const d0 = denseDegree(denseDivide(dense, g).q);
     const u = distinctClaimed(claim);
     return w.expected === String(d0) && w.actual === String(u) && u < d0;
   }
@@ -5523,7 +5699,8 @@ export function witnessReproduces(equation: string, variable: string, claim: Roo
       const dense = poly === null ? null : univariate(poly, variable);
       const lo = exactRational(w.lo);
       const hi = exactRational(w.hi);
-      return dense !== null && lo !== null && hi !== null && countRealRoots(sturmSequence(dense), lo, hi) === 1;
+      const seq = dense === null ? null : sturmSequence(dense, STURM_MAX_BITS);
+      return seq !== null && lo !== null && hi !== null && countRealRoots(seq, lo, hi) === 1;
     }
     // Task 10 step 7 rule 2: no real claim lies in [lo - h(lo), hi + h(hi)].
     if (!reals.every((r) => r < w.lo - h(w.lo) || r > w.hi + h(w.hi))) return false;
