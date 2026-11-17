@@ -1,0 +1,229 @@
+/**
+ * Sparse multivariate polynomials with exact rational coefficients (spec 3.8). Written from the
+ * definitions; never from symbolic/* or cas/* (P2).
+ */
+import type { ExpressionNode } from '../parser/ast';
+import { isOperatorNode, isSymbolNode, isUnaryOperatorNode } from '../parser/ast';
+import { INTERP_CONSTANTS } from './interp';
+import { add, cmp, div, evalRational, mul, powInt, type Rational, rat, toNumber } from './rational';
+
+export interface Poly {
+  readonly terms: ReadonlyMap<string, Rational>;
+}
+
+const ZERO = rat(0n);
+const ONE = rat(1n);
+const byCodePoint = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+function parseKey(key: string): Map<string, number> {
+  const m = new Map<string, number>();
+  if (key === '') return m;
+  for (const part of key.split('*')) {
+    const [name = '', exp] = part.split('^');
+    m.set(name, exp === undefined ? 1 : Number(exp));
+  }
+  return m;
+}
+
+function keyOf(m: ReadonlyMap<string, number>): string {
+  return [...m.entries()]
+    .filter(([, e]) => e > 0)
+    .sort(([a], [b]) => byCodePoint(a, b))
+    .map(([v, e]) => (e === 1 ? v : `${v}^${e}`))
+    .join('*');
+}
+
+function build(entries: Iterable<readonly [string, Rational]>): Poly {
+  const terms = new Map<string, Rational>();
+  for (const [k, c] of entries) {
+    const prev = terms.get(k);
+    const sum = prev === undefined ? c : add(prev, c);
+    if (sum.n === 0n) terms.delete(k);
+    else terms.set(k, sum);
+  }
+  return { terms };
+}
+
+const polyConst = (c: Rational): Poly => build([['', c]]);
+const polyVar = (name: string): Poly => build([[name, ONE]]);
+
+export function polyAdd(a: Poly, b: Poly): Poly {
+  return build([...a.terms, ...b.terms]);
+}
+
+export function polySub(a: Poly, b: Poly): Poly {
+  return build([
+    ...a.terms,
+    ...[...b.terms].map(([k, c]): [string, Rational] => [k, rat(-c.n, c.d)]),
+  ]);
+}
+
+export function polyMul(a: Poly, b: Poly): Poly {
+  const out: Array<[string, Rational]> = [];
+  for (const [ka, ca] of a.terms) {
+    const ma = parseKey(ka);
+    for (const [kb, cb] of b.terms) {
+      const m = new Map(ma);
+      for (const [v, e] of parseKey(kb)) m.set(v, (m.get(v) ?? 0) + e);
+      out.push([keyOf(m), mul(ca, cb)]);
+    }
+  }
+  return build(out);
+}
+
+export function polyDerivative(p: Poly, variable: string): Poly {
+  const out: Array<[string, Rational]> = [];
+  for (const [k, c] of p.terms) {
+    const m = parseKey(k);
+    const e = m.get(variable) ?? 0;
+    if (e === 0) continue;
+    m.set(variable, e - 1);
+    out.push([keyOf(m), mul(c, rat(BigInt(e)))]);
+  }
+  return build(out);
+}
+
+export function polyIsZero(p: Poly): boolean {
+  return p.terms.size === 0;
+}
+
+export function polyEquals(a: Poly, b: Poly): boolean {
+  return polyIsZero(polySub(a, b));
+}
+
+export function polyVariables(p: Poly): readonly string[] {
+  const vars = new Set<string>();
+  for (const k of p.terms.keys()) for (const v of parseKey(k).keys()) vars.add(v);
+  return [...vars].sort(byCodePoint);
+}
+
+export function polyEval(p: Poly, at: Readonly<Record<string, Rational>>): Rational {
+  let sum = ZERO;
+  for (const [k, c] of p.terms) {
+    let term = c;
+    for (const [v, e] of parseKey(k)) {
+      const value = Object.hasOwn(at, v) ? at[v] : undefined;
+      if (value === undefined) throw new RangeError(`polyEval: no value for ${v}`);
+      term = mul(term, powInt(value, e) ?? ZERO);
+    }
+    sum = add(sum, term);
+  }
+  return sum;
+}
+
+export function univariate(p: Poly, variable: string): readonly Rational[] | null {
+  let degree = 0;
+  for (const k of p.terms.keys()) {
+    const m = parseKey(k);
+    for (const v of m.keys()) if (v !== variable) return null;
+    degree = Math.max(degree, m.get(variable) ?? 0);
+  }
+  const dense: Rational[] = Array.from({ length: degree + 1 }, () => ZERO);
+  for (const [k, c] of p.terms) dense[parseKey(k).get(variable) ?? 0] = c;
+  return dense;
+}
+
+export function polyNearlyEqual(a: Poly, b: Poly): boolean {
+  const keys = new Set([...a.terms.keys(), ...b.terms.keys()]);
+  for (const k of keys) {
+    const ca = a.terms.get(k) ?? ZERO;
+    const cb = b.terms.get(k) ?? ZERO;
+    if (cmp(ca, cb) === 0) continue;
+    const x = toNumber(ca);
+    const y = toNumber(cb);
+    if (!(Math.abs(x - y) <= 8 * Number.EPSILON * Math.max(Math.abs(x), Math.abs(y)))) return false;
+  }
+  return true;
+}
+
+const CONSTANT_NAMES: ReadonlySet<string> = new Set(INTERP_CONSTANTS.keys());
+
+/** The parser flattens parentheses (parser.ts convertMathJSNode), so no node wraps another. */
+function hasVariable(ast: ExpressionNode): boolean {
+  if (isSymbolNode(ast)) return !CONSTANT_NAMES.has(ast.name);
+  return (ast.args ?? []).some(hasVariable);
+}
+
+export function polyFromAst(ast: ExpressionNode): Poly | null {
+  if (!hasVariable(ast)) {
+    const c = evalRational(ast, {});
+    return c === null ? null : polyConst(c);
+  }
+  if (isSymbolNode(ast)) return polyVar(ast.name);
+  if (isUnaryOperatorNode(ast)) {
+    const inner = polyFromAst(ast.args[0]);
+    if (inner === null) return null;
+    return ast.op === '-' ? polySub(polyConst(ZERO), inner) : inner;
+  }
+  if (!isOperatorNode(ast)) return null;
+  const [leftAst, rightAst] = ast.args;
+  switch (ast.op) {
+    case '+':
+    case '-':
+    case '*': {
+      const l = polyFromAst(leftAst);
+      const r = polyFromAst(rightAst);
+      if (l === null || r === null) return null;
+      return ast.op === '+' ? polyAdd(l, r) : ast.op === '-' ? polySub(l, r) : polyMul(l, r);
+    }
+    case '/': {
+      if (hasVariable(rightAst)) return null;
+      const l = polyFromAst(leftAst);
+      const c = evalRational(rightAst, {});
+      const inv = c === null ? null : div(ONE, c);
+      return l === null || inv === null ? null : polyMul(l, polyConst(inv));
+    }
+    case '^': {
+      if (hasVariable(rightAst)) return null;
+      const e = evalRational(rightAst, {});
+      if (e === null || e.d !== 1n || e.n < 0n || e.n > 64n) return null;
+      const base = polyFromAst(leftAst);
+      if (base === null) return null;
+      let result = polyConst(ONE);
+      for (let i = 0n; i < e.n; i++) result = polyMul(result, base);
+      return result;
+    }
+    case '%':
+      return null;
+  }
+}
+
+/** All integer tuples in [-m, m]^n in lexicographic ascending order. */
+function* box(n: number, m: number): Generator<number[]> {
+  if (n === 0) {
+    yield [];
+    return;
+  }
+  for (let first = -m; first <= m; first++) {
+    for (const rest of box(n - 1, m)) yield [first, ...rest];
+  }
+}
+
+export function findWitnessPoint(
+  variables: readonly string[],
+  differs: (at: Readonly<Record<string, Rational>>) => boolean,
+): Readonly<Record<string, number>> | null {
+  const vars = [...variables].sort(byCodePoint);
+  if (vars.length > 3) return null;
+  const asRational = (coords: readonly number[]) =>
+    Object.fromEntries(vars.map((v, i) => [v, rat(BigInt(coords[i] ?? 0))]));
+  const asNumber = (coords: readonly number[]) =>
+    Object.fromEntries(vars.map((v, i) => [v, coords[i] ?? 0]));
+  if (vars.length <= 1) {
+    for (let m = 0; m <= 1_000_000; m++) {
+      for (const k of m === 0 ? [0] : [m, -m]) {
+        const coords = vars.length === 0 ? [] : [k];
+        if (differs(asRational(coords))) return asNumber(coords);
+        if (vars.length === 0) return null;
+      }
+    }
+    return null;
+  }
+  for (let m = 0; m <= 8; m++) {
+    for (const coords of box(vars.length, m)) {
+      if (Math.max(...coords.map(Math.abs)) !== m) continue;
+      if (differs(asRational(coords))) return asNumber(coords);
+    }
+  }
+  return null;
+}
