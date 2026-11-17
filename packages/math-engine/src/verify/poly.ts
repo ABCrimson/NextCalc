@@ -153,12 +153,16 @@ export function polyNearlyEqual(a: Poly, b: Poly): boolean {
  * Degree: the total degree of every intermediate (deg(l)+deg(r) before '*', deg(base)*e before '^').
  * Pairs: the term pairs |l|*|r| summed over every product of one polyFromAst call (a per-call budget,
  * checked before each product is built). Bits: a folded constant's or running coefficient's
- * numerator has at most POLY_MAX_BITS bits and its denominator at most POLY_MAX_DEN_BITS bits.
+ * numerator has at most POLY_MAX_BITS bits and its denominator at most POLY_MAX_DEN_BITS bits
+ * (72 admits 10^-21, so 10^-20 is a legal constant). Nodes: the AST has at most POLY_MAX_NODES nodes,
+ * counted iteratively before any recursion, so a deep sum returns null instead of overflowing the
+ * stack (spec 3.7: every check is bounded).
  */
 const POLY_MAX_DEGREE = 64;
 const POLY_MAX_PAIRS = 8192;
 const POLY_MAX_BITS = 4096;
-const POLY_MAX_DEN_BITS = 64;
+const POLY_MAX_DEN_BITS = 72;
+const POLY_MAX_NODES = 1024;
 
 const tooBig = (c: Rational): boolean =>
   bitLength(c.n) > POLY_MAX_BITS || bitLength(c.d) > POLY_MAX_DEN_BITS;
@@ -217,7 +221,19 @@ function hasVariable(ast: ExpressionNode): boolean {
 }
 
 export function polyFromAst(ast: ExpressionNode): Poly | null {
+  if (nodeCountExceeds(ast, POLY_MAX_NODES)) return null;
   return fromAst(ast, { pairs: 0 });
+}
+
+/** True when the AST has more than limit nodes. Explicit stack, no recursion; stops past the limit. */
+function nodeCountExceeds(ast: ExpressionNode, limit: number): boolean {
+  const stack: ExpressionNode[] = [ast];
+  let count = 0;
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    if (++count > limit) return true;
+    for (const child of node.args ?? []) stack.push(child);
+  }
+  return false;
 }
 
 function fromAst(ast: ExpressionNode, budget: Budget): Poly | null {

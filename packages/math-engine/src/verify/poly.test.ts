@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createOperatorNode, createSymbolNode, type ExpressionNode } from '../parser/ast';
 import { parse } from '../parser/parser';
 import {
   findWitnessPoint,
@@ -194,5 +195,34 @@ describe('polyFromAst per-call budget and constant caps (fix round 2)', () => {
   it('caps numerators at 4096 bits', () => {
     expect(polyFromAst(parse('(2^64)^64*x'))).toBeNull();
     expect(polyFromAst(parse('(2^64)^63*x'))).not.toBeNull();
+  });
+});
+
+describe('polyFromAst node cap and 72-bit denominators (fix round 3)', () => {
+  // Built node by node, left-deep: parse() itself overflows the stack on thousands of terms.
+  const sumOf = (n: number): ExpressionNode => {
+    let node: ExpressionNode = createSymbolNode('a0');
+    for (let i = 1; i < n; i++) {
+      node = createOperatorNode('+', 'add', [node, createSymbolNode(`a${i}`)]);
+    }
+    return node;
+  };
+
+  it('admits 10^-20 (67 bits) as a constant term', () => {
+    const p = polyFromAst(parse('x + 10^-20'));
+    expect(p).not.toBeNull();
+    expect(p?.terms.get('')).toEqual(rat(1n, 10n ** 20n));
+  });
+
+  it('returns null for an 8000-term sum without a stack overflow', () => {
+    expect(polyFromAst(sumOf(8000))).toBeNull();
+  });
+
+  it('returns null quickly for a 4000-term sum', () => {
+    expect(polyFromAst(sumOf(4000))).toBeNull();
+  });
+
+  it('still accepts a 500-variable sum', () => {
+    expect(polyFromAst(sumOf(500))?.terms.size).toBe(500);
   });
 });
