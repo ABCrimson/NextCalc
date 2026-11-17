@@ -16,7 +16,7 @@
     "format": "biome format --write .",
     "typecheck": "turbo run typecheck",
     "typecheck:root": "tsc --noEmit",
-    "clean": "turbo run clean && node -e \"require('node:fs').rmSync('node_modules',{recursive:true,force:true})\"",
+    "clean": "node scripts/clean.ts",
     "deploy:workers": "pnpm --filter './apps/workers/*' run deploy"
   },
   "devDependencies": {

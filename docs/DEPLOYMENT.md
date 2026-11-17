@@ -208,7 +208,7 @@ Redis is used for:
 | `DIRECT_DATABASE_URL` | Non-pooled Neon connection | Prisma migrations |
 | `UPSTASH_REDIS_REST_URL` | Redis REST endpoint | Rate limiting, caching |
 | `UPSTASH_REDIS_REST_TOKEN` | Redis auth token | With Redis |
-| `NEXT_PUBLIC_ENABLE_PLOT_ENGINE` | Reserved/non-functional — declared in `turbo.json` and `.env.example` but not read by any code; the plot engine is always enabled | n/a |
+| `NEXT_PUBLIC_ENABLE_PLOT_ENGINE` | Reserved/non-functional — declared in `turbo.json` and `apps/web/.env.example` but not read by any code; the plot engine is always enabled | n/a |
 
 ### Production OAuth Redirect URIs
 

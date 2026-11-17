@@ -112,7 +112,7 @@ AUTH_GITHUB_ID="xxxxx"                                # GITHUB_CLIENT_ID / GITHU
 AUTH_GITHUB_SECRET="xxxxx"                            # GITHUB_CLIENT_SECRET / GITHUB_SECRET accepted as fallbacks
 ```
 
-> NextAuth v5 reads the `AUTH_*` names first and falls back to the legacy `*_CLIENT_*` / `*_ID` / `*_SECRET` and `NEXTAUTH_SECRET` names. The `.env.example` ships the legacy `*_CLIENT_*` names, which still work.
+> NextAuth v5 reads the `AUTH_*` names first and falls back to the legacy `*_CLIENT_*` / `*_ID` / `*_SECRET` and `NEXTAUTH_SECRET` names. The `apps/web/.env.example` template ships the legacy `*_CLIENT_*` names, which still work.
 
 Generate `AUTH_SECRET`:
 ```bash

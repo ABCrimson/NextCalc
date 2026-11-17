@@ -1,9 +1,11 @@
 {
-  // Type-checks the root-level TypeScript (vitest.config.ts) for `pnpm typecheck:root`; each
-  // workspace type-checks itself through its own `typecheck` script.
+  // Type-checks the root-level TypeScript (vitest.config.ts and scripts/) for `pnpm typecheck:root`;
+  // each workspace type-checks itself through its own `typecheck` script. Node runs scripts/*.ts
+  // directly by stripping types, so `erasableSyntaxOnly` flags the syntax Node would reject.
   "extends": "@nextcalc/tsconfig/base.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": ["node"],
+    "erasableSyntaxOnly": true
   },
-  "include": ["*.ts"]
+  "include": ["*.ts", "scripts/*.ts"]
 }

@@ -61,10 +61,6 @@
       "description": "Regenerate committed GraphQL types (never a dependency of typecheck, test or build: the generated files are checked in)",
       "outputs": ["**/generated/**"]
     },
-    "clean": {
-      "description": "Remove build artifacts and caches",
-      "cache": false
-    },
     "typecheck": {
       "description": "Type-check all workspaces with tsc",
       "dependsOn": ["transit"],
@@ -72,8 +68,8 @@
       "outputs": []
     },
     "//#typecheck:root": {
-      "description": "Type-check the root-level TypeScript (vitest.config.ts)",
-      "inputs": ["*.ts", "tsconfig.json", "packages/tsconfig/*.json"],
+      "description": "Type-check the root-level TypeScript (vitest.config.ts and scripts/*.ts)",
+      "inputs": ["*.ts", "scripts/*.ts", "tsconfig.json", "packages/tsconfig/*.json"],
       "outputs": []
     }
   }

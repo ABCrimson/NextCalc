@@ -156,7 +156,7 @@ Also noted (unranked): slider play-button animation (small; prerequisite polish 
 - [x] Rate limiter wired to GraphQL SSE stream endpoint
 - [x] `next-intl` configured with 1,609 translation keys (en) across 49 page routes — 8 locales (en, ru, es, uk, de, fr, ja, zh; not all at full key parity)
 - [x] Vercel Analytics + Speed Insights
-- [x] Dependabot for dependency vulnerability scanning
+- [x] Renovate for dependency updates and vulnerability alerts (it replaced Dependabot; see `renovate.json`)
 - [x] Bookmarks store (Zustand + localStorage persistence)
 - [x] Comprehensive security audit with IDOR, JWT, and XSS fixes (March 2026)
 - [x] Performance audit: BigInt math, iterative DFS, lazy loading, stack overflow prevention

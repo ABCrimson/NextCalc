@@ -6,9 +6,9 @@
 - **pnpm** 12 (the `packageManager` field in the root `package.json` pins the exact version -- do not restate it here)
 
 > [!NOTE]
-> **Windows:** If pnpm is not in PATH, invoke it via:
+> **Windows:** If pnpm is not in PATH, invoke it via npx (Node 26 no longer bundles Corepack). Inside the repository pnpm downloads and runs the version the `packageManager` field pins (the `pmOnFail` default is `download`), so the npx-fetched copy only has to start:
 > ```bash
-> powershell.exe -ExecutionPolicy Bypass -Command "& 'C:\Program Files\nodejs\npx.cmd' --yes pnpm@latest <command>"
+> powershell.exe -ExecutionPolicy Bypass -Command "& 'C:\Program Files\nodejs\npx.cmd' --yes pnpm <command>"
 > ```
 
 ## Environment Setup
@@ -317,7 +317,7 @@ test('no a11y violations', async () => {
 
 1. Create branch: `git checkout -b feature/name`
 2. Implement with tests
-3. Run: `pnpm build && pnpm test && pnpm check && pnpm typecheck`
+3. Run what CI runs ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): `pnpm check`, `pnpm exec turbo boundaries`, `pnpm turbo run typecheck typecheck:root`, `pnpm test`, `pnpm turbo run //#coverage`, `pnpm build`, and the Playwright smoke spec (`apps/web/e2e/smoke.spec.ts`, see above)
 4. Commit and push
 
 ### Adding a shadcn/ui Component

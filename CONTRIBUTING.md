@@ -28,7 +28,7 @@ For full setup instructions (database, OAuth, environment variables), see [docs/
 ### Prerequisites
 
 - **Node.js** >= 26 (root `engines.node` `>=26.0.0`; Vercel builds on its latest 26.x; `.nvmrc`, CI and the Workers use 27.0.0-alpha.0.1.1)
-- **pnpm** 12.21.0 (the `packageManager` pin)
+- **pnpm** 12 (the `packageManager` pin in the root `package.json`; pnpm downloads and runs that version inside the repository)
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for the full command reference, project structure, and detailed code-style conventions (TypeScript strict mode, React 19.3 patterns, Biome 2.6, semantic color tokens, focus rings).
 
@@ -63,10 +63,7 @@ Example: `feat: add polar plot analysis section`
 
 2. Place tests by the rule in [DEVELOPMENT.md](DEVELOPMENT.md#where-tests-live): unit tests beside their source as `name.test.ts(x)`, cross-cutting suites in the workspace's `test/` folder, helpers in `test/{mocks,stubs}/`.
 
-3. Run the full check suite:
-   ```bash
-   pnpm build && pnpm test && pnpm check && pnpm typecheck
-   ```
+3. Run what CI runs ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): `pnpm check`, `pnpm exec turbo boundaries`, `pnpm turbo run typecheck typecheck:root`, `pnpm test`, `pnpm turbo run //#coverage`, `pnpm build`, and the Playwright smoke spec (`apps/web/e2e/smoke.spec.ts`, run as described in [DEVELOPMENT.md](DEVELOPMENT.md))
 
 4. Push your branch and open a PR against `main`
 
