@@ -53,7 +53,7 @@ FROM deps AS builder
 WORKDIR /build
 
 COPY native/ ./native/
-# Copied again after the directory: git tracks build.sh as 0644, and this COPY sets the execute bit
+# Copied again with --chmod=755 so the script is executable whatever mode the build context gives it
 COPY --chmod=755 native/build.sh ./native/build.sh
 
 RUN ./native/build.sh release

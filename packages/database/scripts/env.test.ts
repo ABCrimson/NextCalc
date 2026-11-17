@@ -66,6 +66,12 @@ describe('loadDatabaseEnv', () => {
     assert.equal(process.env[key], 'loaded');
   });
 
+  it('drops a leading byte-order mark instead of keeping it in the first key', () => {
+    const file = writeEnv('bom.env', `\uFEFF${key}=with-bom\n`);
+    loadDatabaseEnv([file]);
+    assert.equal(process.env[key], 'with-bom');
+  });
+
   it('rethrows an error that is not ENOENT', () => {
     // A directory is not a readable env file: Node 26.13 on Windows throws ERR_INVALID_ARG_TYPE for it (an error other than ENOENT).
     const folder = path.join(dir, 'folder.env');

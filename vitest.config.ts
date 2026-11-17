@@ -202,13 +202,13 @@ export default defineConfig({
       // matches, so each worker has its own glob and a weak one cannot hide behind a strong one.
       // @nextcalc/contracts has no tests and no threshold.
       thresholds: {
-        // 71.17 / 67.10 / 61.17 / 69.48 (the forum motion mock left app/)
-        'apps/web/**': { lines: 71, functions: 67, branches: 61, statements: 69 },
+        // 71.09 / 66.96 / 61.08 / 69.39 (test/wcag-contrast.ts left the measured set in S12 (test helper, outside include))
+        'apps/web/**': { lines: 71, functions: 66, branches: 61, statements: 69 },
         // 90.05 / 91.75 / 78.82 / 89.29
         'packages/graphql/**': { lines: 89, functions: 90, branches: 78, statements: 88 },
         // 91.50 / 93.74 / 81.27 / 90.23
         'packages/math-engine/**': { lines: 91, functions: 93, branches: 81, statements: 90 },
-        // 82.21 / 83.81 / 73.86 / 81.17 (dash.polyline.test.ts, a duplicate of dash.test.ts, was removed)
+        // 82.28 / 83.80 / 73.92 / 81.24 (re-measured; ±0.08 run-to-run variance)
         'packages/plot-engine/**': { lines: 82, functions: 83, branches: 73, statements: 81 },
         // 93.92 / 97.50 / 88.35 / 91.89
         'apps/workers/cas-service/**': { lines: 93, functions: 97, branches: 88, statements: 91 },
