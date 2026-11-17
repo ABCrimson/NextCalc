@@ -298,7 +298,7 @@ const invalid = createAttentionScore(1.5); // ✗ Throws error
 
 ## Accessibility
 
-Components target WCAG 2.2 AA. Automated coverage is an `axe-core` check on the ZKP commitment-cell grid (`apps/web/__tests__/accessibility/zkp-grid.a11y.test.tsx`), which renders `ZKPComputeVisualizer` and runs `axe(container)` with the default rule set (WCAG A/AA).
+Components target WCAG 2.2 AA. Automated coverage is an `axe-core` check on the ZKP commitment-cell grid (`apps/web/test/a11y/zkp-grid.a11y.test.tsx`), which renders `ZKPComputeVisualizer` and runs `axe(container)` with the default rule set (WCAG A/AA).
 
 ### Keyboard Navigation
 
@@ -340,7 +340,7 @@ Components are optimized for production use:
 Coverage for this module is:
 
 - **End-to-End**: Playwright specs drive the hub and ML pages (`apps/web/e2e/algorithms.spec.ts`, `apps/web/e2e/ml-algorithms.spec.ts`)
-- **Accessibility**: A focused `axe-core` (jest-axe) test on the ZKP grid (`apps/web/__tests__/accessibility/zkp-grid.a11y.test.tsx`)
+- **Accessibility**: A focused `axe-core` (jest-axe) test on the ZKP grid (`apps/web/test/a11y/zkp-grid.a11y.test.tsx`)
 
 ## Integration
 

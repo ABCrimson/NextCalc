@@ -71,7 +71,7 @@ apps/web/
 ├── messages/                 # {locale}.json translation files (8 locales)
 ├── public/                   # Static assets, PWA icons, manifest.json
 ├── e2e/                       # Playwright end-to-end specs
-├── __tests__/                 # Vitest unit + accessibility tests
+├── test/                      # Cross-cutting Vitest suites (a11y, contracts, i18n, integration) and helpers (setup.ts, renderWithIntl.tsx, mocks/); unit tests sit beside their source as name.test.ts(x)
 ├── codegen.ts                 # GraphQL Code Generator config
 ├── next.config.ts             # Next.js config (wraps withSerwist + withNextIntl + withSentryConfig from `@sentry/nextjs/config`)
 ├── auth.ts / auth.config.ts   # NextAuth v5 setup

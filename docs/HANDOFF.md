@@ -23,7 +23,7 @@ Graph non-functions: `x^2 + y^2 = 25`, `y > x^2`, chained bands (`1 < x < 4`), a
 ### 3. Free step-by-step for equations + limits — PR #79 (roadmap #4, phases 1–2)
 StepTrace layer emits structured, rule-tagged steps from the solver's own rewrite rules; new Limit tab in the solver (±∞, one-sided). 57 rule explanations localized in all 8 languages, with a CI test that fails if a displayed rule ever lacks translations.
 - Engine: `packages/math-engine/src/trace/step-trace.ts` (`DISPLAY_RULES`), `limitWithSteps()`
-- UI: `apps/web/components/calculator/solver-panel.tsx`; i18n under `solver.stepRules.*` / `solver.limitTab.*` / `solver.stepCategories.*`; coverage test at `apps/web/__tests__/i18n/solver-step-rules.test.ts`.
+- UI: `apps/web/components/calculator/solver-panel.tsx`; i18n under `solver.stepRules.*` / `solver.limitTab.*` / `solver.stepCategories.*`; coverage test at `apps/web/test/i18n/solver-step-rules.test.ts`.
 - **Strategic note:** steps stay 100% free — this attacks Symbolab/Wolfram Pro's paywall. Keep it free.
 
 ### 4. Practice generator + Verify Solution — PR #80 (roadmap #5, #8)

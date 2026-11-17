@@ -1,4 +1,4 @@
 {
   "extends": "@nextcalc/tsconfig/worker.json",
-  "include": ["worker-configuration.d.ts", "src/**/*"]
+  "include": ["worker-configuration.d.ts", "src/**/*", "test/**/*"]
 }

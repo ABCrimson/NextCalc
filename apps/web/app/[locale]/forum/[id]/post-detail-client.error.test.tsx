@@ -18,7 +18,7 @@ vi.mock('next-intl', () => ({
     dateTime: () => 'date',
   }),
 }));
-vi.mock('motion/react', async () => (await import('../motion-mock')).motionMock);
+vi.mock('motion/react', async () => (await import('../../../../test/mocks/motion')).motionMock);
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ children, href }: { children: never; href: string }) => <a href={href}>{children}</a>,
   useRouter: () => ({ push: vi.fn() }),

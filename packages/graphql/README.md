@@ -109,6 +109,7 @@ packages/graphql/
 │   │   └── performance-monitoring.ts  # Apollo plugins (performance monitoring, query cost and depth guard, error tracking, usage reporting)
 │   ├── server.ts              # Apollo Server setup (GraphQLContext type lives in lib/context.ts)
 │   └── index.ts               # Next.js route handler exports (createHandler factory)
+├── test/                      # Suites that test no single module (attack-surface.test.ts); unit tests sit beside their source as name.test.ts
 ├── package.json
 ├── tsconfig.json
 └── README.md
@@ -291,7 +292,7 @@ Rate limiting is Redis-backed (Upstash) with a 60-second sliding window. Fails o
 ## Testing
 
 ```bash
-# Run all tests once
+# Run all tests once (unit tests sit beside their source as name.test.ts; cross-suite tests live in test/)
 pnpm test
 
 # From the repo root: every project once with v8 coverage; fails below the

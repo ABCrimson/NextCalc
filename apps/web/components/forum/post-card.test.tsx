@@ -20,7 +20,7 @@ vi.mock('next-intl', () => ({
     relativeTime: () => 'now',
   }),
 }));
-vi.mock('motion/react', async () => (await import('@/app/[locale]/forum/motion-mock')).motionMock);
+vi.mock('motion/react', async () => (await import('@/test/mocks/motion')).motionMock);
 vi.mock('@/lib/graphql/generated', () => ({ useFragment: (_doc: unknown, v: unknown) => v }));
 vi.mock('@/lib/graphql/generated/graphql', () => ({ UserSummaryFragmentDoc: {} }));
 vi.mock('@/components/forum/upvote-button', () => ({ UpvoteButton: () => null }));

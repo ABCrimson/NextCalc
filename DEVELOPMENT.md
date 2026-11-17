@@ -241,6 +241,10 @@ Regardless of which compiler gates a given package:
 
 ## Testing
 
+### Where tests live
+
+Unit tests sit beside their source as `name.test.ts` (`.test.tsx` for components); a second suite for the same module takes a topic suffix (`name.topic.test.ts`). Suites that test no single module (accessibility, i18n, contracts, integration, Vitest end-to-end, attack surface) live in the workspace's `test/` folder, and so do test helpers (`setup.ts`, `renderWithIntl.tsx`, `test/mocks/`, `test/stubs/`). Playwright specs stay in `apps/web/e2e/`. No workspace uses `__tests__`, `__mocks__` or `__integration__` folders.
+
 ### Unit Tests (Vitest)
 
 ```typescript

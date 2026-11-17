@@ -28,7 +28,7 @@ vi.mock('next/navigation', () => ({
 const push = vi.fn();
 const back = vi.fn();
 vi.mock('@/i18n/navigation', () => ({ useRouter: () => ({ push, back }) }));
-vi.mock('motion/react', async () => (await import('@/app/[locale]/forum/motion-mock')).motionMock);
+vi.mock('motion/react', async () => (await import('@/test/mocks/motion')).motionMock);
 vi.mock('@/lib/graphql/forum-operations', () => ({ CREATE_FORUM_POST_MUTATION: {} }));
 
 import { PostForm } from './post-form';

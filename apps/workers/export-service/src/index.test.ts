@@ -12,7 +12,7 @@
  *   exercised without invoking the real KaTeX → SVG render.
  *   The mock returns a minimal but structurally valid SVG string.
  * - `@cf-wasm/resvg` is mocked so the route tests stay independent of the
- *   rasteriser (src/__tests__/png.test.ts renders with the real WASM build).
+ *   rasteriser (src/handlers/png.test.ts renders with the real WASM build).
  *   The mock's `Resvg.async()` returns an instance with an intrinsic
  *   width/height whose `.render()` yields width/height and a minimal
  *   PNG-like Uint8Array.

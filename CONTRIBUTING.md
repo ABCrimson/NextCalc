@@ -61,16 +61,18 @@ Example: `feat: add polar plot analysis section`
    git rebase origin/main
    ```
 
-2. Run the full check suite:
+2. Place tests by the rule in [DEVELOPMENT.md](DEVELOPMENT.md#where-tests-live): unit tests beside their source as `name.test.ts(x)`, cross-cutting suites in the workspace's `test/` folder, helpers in `test/{mocks,stubs}/`.
+
+3. Run the full check suite:
    ```bash
    pnpm build && pnpm test && pnpm check && pnpm typecheck
    ```
 
-3. Push your branch and open a PR against `main`
+4. Push your branch and open a PR against `main`
 
-4. Fill in the PR template — describe what changed and why
+5. Fill in the PR template — describe what changed and why
 
-5. Wait for CI to pass and request a review
+6. Wait for CI to pass and request a review
 
 ---
 

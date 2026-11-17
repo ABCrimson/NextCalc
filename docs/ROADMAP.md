@@ -27,7 +27,7 @@ Parked pending changes outside this repo's control. Each has a concrete resume c
 
 ## Competitive Feature Roadmap
 
-Filled in 2026-07-11 from the competitive analysis vs Desmos, Wolfram Alpha (incl. Pro), GeoGebra Suite, and Symbolab (accuracy half lives on as `packages/math-engine/src/__tests__/competitive-accuracy.test.ts`).
+Filled in 2026-07-11 from the competitive analysis vs Desmos, Wolfram Alpha (incl. Pro), GeoGebra Suite, and Symbolab (accuracy half lives on as `packages/math-engine/test/competitive-accuracy.test.ts`).
 
 **Where we stand:** NextCalc is already the deepest free *compute* platform in the field (WebGPU PDE/chaos/direction fields, free step-by-step CAS, collaborative worksheets — no competitor has any of these), but loses the first-impression battle on grapher table stakes: implicit curves, inequality shading, and data tables/regression are what students expect by default from the Desmos era. Step-by-step is the paywall at Symbolab (~$7/mo) and Wolfram Pro ($60+/yr) — every topic we add to *free* steps attacks their core revenue. Deliberately NOT chasing: photo OCR, dynamic geometry, Wolfram-style knowledge base (poor fit for this platform).
 

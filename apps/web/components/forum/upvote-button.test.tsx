@@ -12,7 +12,7 @@ vi.mock('next-intl', () => ({
     values ? `${key}:${JSON.stringify(values)}` : key,
   useFormatter: () => ({ number: (n: number) => String(n) }),
 }));
-vi.mock('motion/react', async () => (await import('@/app/[locale]/forum/motion-mock')).motionMock);
+vi.mock('motion/react', async () => (await import('@/test/mocks/motion')).motionMock);
 vi.mock('@/lib/auth/hooks', () => ({ useSession: () => ({ status: sessionStatus }) }));
 vi.mock('@/lib/graphql/forum-operations', () => ({ TOGGLE_UPVOTE_MUTATION: {} }));
 
