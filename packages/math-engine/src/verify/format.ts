@@ -1,3 +1,4 @@
+import { solve } from '../solver/solve';
 /**
  * Plain-text formatting for receipts (spec 3.1, P9). Own code: not formatTraceNumber, astToString or
  * astToLatex, which live behind the import fence.
