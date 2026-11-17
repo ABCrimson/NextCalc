@@ -100,6 +100,10 @@
     "./trace": {
       "types": "./src/trace/index.ts",
       "default": "./src/trace/index.ts"
+    },
+    "./verify": {
+      "types": "./src/verify/index.ts",
+      "default": "./src/verify/index.ts"
     }
   },
   "scripts": {
