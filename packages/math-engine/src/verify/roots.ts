@@ -4,11 +4,17 @@
  * it, and rootsClaimFromSolveResult is the only function that knows solve()'s output encoding. The
  * parser and the AST are the only inputs shared with the solver; the checks run in step order through
  * an ordered pipeline (ROOT_STEPS) so later steps insert after roots.substitute without touching it.
- * Nothing here throws: unreadable input, an AST over the entry cap and a bad tolerance all give a
- * receipt whose checks are skipped.
+ * Nothing here throws: unreadable input, a variable that is not a plain symbol, an AST over the entry
+ * cap, a bad tolerance and a bad probe window all give a receipt whose checks are skipped.
  */
 import type { ExpressionNode } from '../parser/ast';
-import { createConstantNode, createOperatorNode, isOperatorNode } from '../parser/ast';
+import {
+  createConstantNode,
+  createOperatorNode,
+  isFunctionNode,
+  isOperatorNode,
+  isSymbolNode,
+} from '../parser/ast';
 import {
   extractVariables,
   isRelationalExpression,
@@ -23,6 +29,7 @@ import {
   evalInterval,
   excludesZero,
   type InterpContext,
+  type Interval,
   nonFiniteCause,
   underflowsAnywhere,
 } from './interp';
@@ -143,13 +150,15 @@ function obligationsOf(claim: RootsClaim): readonly ObligationId[] {
 /**
  * The input read as solve's toZeroForm reads it (solver/solve.ts): a single `=` relation gives
  * F = lhs - rhs; text without a relation is F with rhs 0. null (never a throw) when the text is
- * unreadable: a parse error, an inequality, a chain or several relations.
+ * unreadable: empty or blank text (controller ruling 37), a parse error, an inequality, a chain or
+ * several relations.
  */
 export function readEquation(text: string): {
   readonly lhs: ExpressionNode;
   readonly rhs: ExpressionNode;
   readonly F: ExpressionNode;
 } | null {
+  if (text.trim() === '') return null;
   try {
     if (!isRelationalExpression(text)) {
       const F = parse(text);
@@ -274,18 +283,63 @@ const pointAt = (ctx: RootsContext, x: number): InterpContext => ({
 
 const tolOf = (ctx: RootsContext): number => ctx.options.tolerance ?? 1e-9;
 
+/** A given options.tolerance is shown on the checks it governs (controller ruling 37, P5). */
+const toleranceParam = (ctx: RootsContext): TraceParams =>
+  ctx.options.tolerance === undefined ? {} : { tolerance: formatNumber(ctx.options.tolerance) };
+
+const isFiniteInterval = (i: Interval): boolean => Number.isFinite(i.lo) && Number.isFinite(i.hi);
+
 /**
- * Rule (ii) and step 3's pass (revision ruling 30): abs(F(x)) within the pass tolerance
- * passTol(x) = tol * T(x), no floor, and no operation of F underflowed at x. A non-finite passTol
- * (the term sum overflowed) is no evidence: Infinity would admit every residual.
+ * Rule (ii) and step 3's pass (revision ruling 30, controller ruling 35): abs(F(x)) within the pass
+ * tolerance passTol(x) = tol * T(x), no floor; the point enclosure of F at x finite and inside
+ * [-passTol, passTol], so the true residual at the float x is within it, not only the rounded one
+ * (`2*(x + 10^20 - 10^20)` at 5000 rounds to 0); and no operation of F underflowed at x. A
+ * non-finite passTol (the term sum overflowed) is no evidence: Infinity would admit every residual.
  */
 function withinPassTol(ctx: RootsContext, v: number, x: number): boolean {
   const passTol = tolOf(ctx) * ctx.termScale(x);
+  if (!Number.isFinite(passTol) || Math.abs(v) > passTol) return false;
+  const e = evalInterval(ctx.F, pointAt(ctx, x));
   return (
-    Number.isFinite(passTol) &&
-    Math.abs(v) <= passTol &&
+    isFiniteInterval(e) &&
+    Math.max(Math.abs(e.lo), Math.abs(e.hi)) <= passTol &&
     !underflowsAnywhere(ctx.F, pointAt(ctx, x))
   );
+}
+
+/**
+ * The functions of the parser's MathFunction union (parser/ast.ts) that jump inside their domain
+ * (controller ruling 34): the step functions and the integer-domain ones. The operator `%` jumps too.
+ * A finite enclosure does not reveal their jumps (`floor(x) - 0.5` over [1 - h, 1 + h] is [-0.5, 0.5]).
+ */
+const DISCONTINUOUS_FUNCTIONS: ReadonlySet<string> = new Set([
+  'floor',
+  'ceil',
+  'round',
+  'factorial',
+  'nCr',
+  'nPr',
+]);
+
+/**
+ * The continuity certificate of a sign change over the cell [lo, hi] (controller ruling 34): F calls
+ * none of DISCONTINUOUS_FUNCTIONS and has no `%`, and every node's evalInterval enclosure with the
+ * variable bound to the cell is finite (not NaN), so every operation is defined and continuous on the
+ * cell (evalInterval gives an infinite enclosure for an argument partly outside a domain, and for a
+ * divisor or a tangent argument meeting a pole). A whole-F enclosure is not enough: atan(1/(x - 1))
+ * is bounded over a cell around 1 while 1/(x - 1) is not. Iterative over the nodes; each evalInterval
+ * call is bounded by the 1024-node entry cap.
+ */
+function continuousOver(ctx: RootsContext, lo: number, hi: number): boolean {
+  const cell: InterpContext = { vars: { [ctx.variable]: { lo, hi } }, angleUnit: ctx.angleUnit };
+  const stack: ExpressionNode[] = [ctx.F];
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    if (isFunctionNode(node) && DISCONTINUOUS_FUNCTIONS.has(node.fn)) return false;
+    if (isOperatorNode(node) && node.op === '%') return false;
+    if (!isFiniteInterval(evalInterval(node, cell))) return false;
+    stack.push(...(node.args ?? []));
+  }
+  return true;
 }
 
 /** The residual scale of every fail precondition (controller ruling 21): tol * max(1, T(x)). */
@@ -368,12 +422,13 @@ const allRealsProbeStep: RootsStep = {
   applies: (ctx) => ctx.claim.kind === 'allReals',
   skipParams: (ctx) => {
     const [lo, hi] = probeWindow(ctx);
-    return { samples: 0, lo: formatNumber(lo), hi: formatNumber(hi) };
+    return { samples: 0, lo: formatNumber(lo), hi: formatNumber(hi), ...toleranceParam(ctx) };
   },
   run(ctx) {
     const window = probeWindow(ctx);
     const lo = formatNumber(window[0]);
     const hi = formatNumber(window[1]);
+    const tolerance = toleranceParam(ctx);
     const points = probePoints(
       { variables: [ctx.variable], count: ctx.options.samples ?? DEFAULT_SAMPLES, window },
       ctx.seed,
@@ -387,7 +442,7 @@ const allRealsProbeStep: RootsStep = {
       const fail = (actual: string): CheckOutcome =>
         failed(
           allRealsProbeStep,
-          { samples: clean, lo, hi, x: formatNumber(x), actual },
+          { samples: clean, lo, hi, ...tolerance, x: formatNumber(x), actual },
           { kind: 'point', at: { [ctx.variable]: x }, expected: '0', actual },
           clean,
         );
@@ -406,7 +461,7 @@ const allRealsProbeStep: RootsStep = {
       }
       if (!withinPassTol(ctx, v, x)) exceeded = true;
     }
-    const params = { samples: clean, lo, hi };
+    const params = { samples: clean, lo, hi, ...tolerance };
     if (clean < MIN_CLEAN_SAMPLES)
       return skipped(allRealsProbeStep, params, 'insufficient-samples', clean);
     if (exceeded || containsFunction(ctx.F, NON_ANALYTIC)) {
@@ -435,7 +490,8 @@ function decideReal(ctx: RootsContext, r: number): Decision {
       : UNDECIDED;
   }
   if (withinPassTol(ctx, v, r)) return PASS; // (ii)
-  // (iii) A sign change within h on both sides, with abs(F) growing away from r.
+  // (iii) A sign change within h on both sides, with abs(F) growing away from r, over a cell
+  // [r - 4h, r + 4h] on which F is certified continuous (controller ruling 34).
   const h = 1e-9 * Math.max(1, Math.abs(r));
   const below = ctx.f(r - h);
   const above = ctx.f(r + h);
@@ -444,13 +500,22 @@ function decideReal(ctx: RootsContext, r: number): Decision {
     Number.isFinite(above) &&
     Math.sign(below) * Math.sign(above) === -1 &&
     Math.max(Math.abs(below), Math.abs(above)) <=
-      Math.min(Math.abs(ctx.f(r - 4 * h)), Math.abs(ctx.f(r + 4 * h)))
+      Math.min(Math.abs(ctx.f(r - 4 * h)), Math.abs(ctx.f(r + 4 * h))) &&
+    continuousOver(ctx, r - 4 * h, r + 4 * h)
   ) {
     return PASS;
   }
-  // (iv) Far from 0 by the residual scale, and the interval enclosure excludes 0.
+  // (iv) Far from 0 by the residual scale, the point enclosure excludes 0, and no root is near: the
+  // enclosure over [r - h, r + h] excludes 0, or is not finite (a pole within h, as at the float
+  // nearest pi/2 for tan; controller ruling 36).
   if (Math.abs(v) > 1e3 * resScale(ctx, r) && excludesZero(evalInterval(ctx.F, pointAt(ctx, r)))) {
-    return { kind: 'fail', actual: formatNumber(v) };
+    const near = evalInterval(ctx.F, {
+      vars: { [ctx.variable]: { lo: r - h, hi: r + h } },
+      angleUnit: ctx.angleUnit,
+    });
+    if (excludesZero(near) || !isFiniteInterval(near)) {
+      return { kind: 'fail', actual: formatNumber(v) };
+    }
   }
   return UNDECIDED; // (v)
 }
@@ -459,11 +524,12 @@ function decideReal(ctx: RootsContext, r: number): Decision {
 const MIN_NORMAL = 2 ** -1022;
 
 /**
- * Step 4 for a complex claim z with F polynomial: the complex Horner residual within 1e-9 times the
- * term sum (no floor, ruling 30), every nonzero term i >= 1 a normal float unless z = 0 (controller
- * ruling 22), and both the residual and the term sum finite (ruling 32).
+ * Step 4 for a complex claim z with F polynomial: the complex Horner residual within tol times the
+ * term sum (tol = options.tolerance ?? 1e-9, controller ruling 37; no floor, ruling 30), every
+ * nonzero term i >= 1 a normal float unless z = 0 (controller ruling 22), and both the residual and
+ * the term sum finite (ruling 32).
  */
-function decideComplex(dense: Dense, re: number, im: number): Decision {
+function decideComplex(dense: Dense, re: number, im: number, tol: number): Decision {
   const w = complexHorner(dense, { re, im });
   const residual = Math.hypot(w.re, w.im);
   const absZ = Math.hypot(re, im);
@@ -474,7 +540,7 @@ function decideComplex(dense: Dense, re: number, im: number): Decision {
     if (i >= 1 && absZ !== 0 && term < MIN_NORMAL) return UNDECIDED;
     termSum += term;
   }
-  return Number.isFinite(residual) && Number.isFinite(termSum) && residual <= 1e-9 * termSum
+  return Number.isFinite(residual) && Number.isFinite(termSum) && residual <= tol * termSum
     ? PASS
     : UNDECIDED;
 }
@@ -485,16 +551,16 @@ const substituteStep: RootsStep = {
   obligations: ['roots.members'],
   strength: 'numeric',
   applies: (ctx) => ctx.claim.kind === 'set',
-  skipParams: (ctx) => ({ count: claimValues(ctx.claim).length }),
+  skipParams: (ctx) => ({ count: claimValues(ctx.claim).length, ...toleranceParam(ctx) }),
   run(ctx) {
     const values = claimValues(ctx.claim);
-    const count = values.length;
-    if (count === 0) return skipped(substituteStep, { count }, 'unsupported');
+    const line = substituteStep.skipParams(ctx);
+    if (values.length === 0) return skipped(substituteStep, line, 'unsupported');
     const { dense } = ctx;
     if (dense === null && values.some(isComplexValue)) {
       return skipped(
         substituteStep,
-        { count },
+        line,
         ctx.polyReason === 'too-large' ? 'too-large' : 'unsupported',
       );
     }
@@ -506,11 +572,15 @@ const substituteStep: RootsStep = {
         continue;
       }
       const decision =
-        im === 0 ? decideReal(ctx, re) : dense === null ? UNDECIDED : decideComplex(dense, re, im);
+        im === 0
+          ? decideReal(ctx, re)
+          : dense === null
+            ? UNDECIDED
+            : decideComplex(dense, re, im, tolOf(ctx));
       if (decision.kind === 'fail') {
         return failed(
           substituteStep,
-          { count, x: formatNumber(re), actual: decision.actual },
+          { ...line, x: formatNumber(re), actual: decision.actual },
           {
             kind: 'point',
             at: { [ctx.variable]: re },
@@ -521,9 +591,7 @@ const substituteStep: RootsStep = {
       }
       if (decision.kind === 'undecided') undecided = true;
     }
-    return undecided
-      ? skipped(substituteStep, { count }, 'inconclusive')
-      : passed(substituteStep, { count });
+    return undecided ? skipped(substituteStep, line, 'inconclusive') : passed(substituteStep, line);
   },
 };
 
@@ -591,6 +659,25 @@ function inertContext(
 
 const emptyState = (): PipelineState => ({ outcomes: new Map(), brackets: new Map() });
 
+/** The variable reads back as itself: parse(variable) is a symbol of exactly that name (ruling 37). */
+function isPlainVariable(variable: string): boolean {
+  try {
+    const node = parse(variable);
+    return isSymbolNode(node) && node.name === variable;
+  } catch {
+    return false; // a ParseError: not a variable name
+  }
+}
+
+/** The largest accepted options.tolerance (controller ruling 37): a looser pass is no evidence. */
+const MAX_TOLERANCE = 1e-6;
+
+const isValidTolerance = (t: number): boolean => Number.isFinite(t) && t > 0 && t <= MAX_TOLERANCE;
+
+/** A probe window: finite ends, lo < hi and a finite width (controller ruling 37). */
+const isValidWindow = ([lo, hi]: readonly [number, number]): boolean =>
+  Number.isFinite(lo) && Number.isFinite(hi) && lo < hi && Number.isFinite(hi - lo);
+
 export function verifyRoots(
   equation: string,
   variable: string,
@@ -626,7 +713,7 @@ export function verifyRoots(
     };
   };
 
-  const read = readEquation(equation);
+  const read = isPlainVariable(variable) ? readEquation(equation) : null;
   if (read === null) {
     return unevaluated([skipped(finiteStep, { count: claimValues(claim).length }, 'unsupported')]);
   }
@@ -635,8 +722,8 @@ export function verifyRoots(
   // Entry gates (contract 2a): nothing below them evaluates F.
   const gate: SkipReason | null = nodeCountExceeds(F, MAX_NODES)
     ? 'too-large'
-    : options.tolerance !== undefined &&
-        !(Number.isFinite(options.tolerance) && options.tolerance > 0)
+    : (options.tolerance !== undefined && !isValidTolerance(options.tolerance)) ||
+        (options.domain !== undefined && !isValidWindow(options.domain))
       ? 'unsupported'
       : null;
   if (gate !== null) {

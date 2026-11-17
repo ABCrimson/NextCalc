@@ -215,6 +215,24 @@ describe('verifyRoots: Review Focus inputs', () => {
       },
     ]);
     expect(r.assumptions.map((a) => a.id)).toEqual(['domain.real']);
+    // Ruling 37 (M7, M9): a variable that is not a plain symbol, and empty input, read as a parse error.
+    for (const [equation, variable] of [
+      ['x^2 = 1', '\\theta'],
+      ['x^2 = 1', '{x}'],
+      ['', 'x'],
+      ['   ', 'x'],
+    ] as const) {
+      const bad = verifyRoots(equation, variable, set([1, -1], true), OPTS);
+      expect([equation, variable, bad.verdict, bad.readAs]).toEqual([
+        equation,
+        variable,
+        'unverified',
+        equation,
+      ]);
+      expect(bad.checks.map((c) => [c.checkId, c.status === 'skipped' && c.reason])).toEqual([
+        ['roots.finite', 'unsupported'],
+      ]);
+    }
   });
 
   it('a second free variable skips everything but roots.finite (Review Focus 1)', () => {
@@ -267,6 +285,10 @@ describe('verifyRoots: revision rulings 30 to 32', () => {
       expect([equation, overflow.verdict]).toEqual([equation, 'unverified']);
       expect(reason(overflow, 'roots.substitute')).toBe('inconclusive');
     }
+    // Ruling 37 (M4): a term sum that overflows to Infinity is no pass tolerance (F = 5 at 1).
+    const sumOverflow = verifyRoots('1.7e308*x - 1.7e308*x + 5 = 0', 'x', set([1], false), OPTS);
+    expect(sumOverflow.verdict).toBe('unverified');
+    expect(reason(sumOverflow, 'roots.substitute')).toBe('inconclusive');
   });
 
   it('never refutes where only the float divisor is 0, and still refutes a proved pole (ruling 31, 2.1 row 43)', () => {
@@ -307,8 +329,8 @@ describe('verifyRoots: revision rulings 30 to 32', () => {
     expect(reason(capped, 'roots.identicallyZero')).toBe('too-large');
   });
 
-  it('skips every check as unsupported when the tolerance is not a finite positive number (ruling 32)', () => {
-    for (const tolerance of [Number.NaN, 0, -1e-9, Number.POSITIVE_INFINITY]) {
+  it('skips every check as unsupported when the tolerance is not a finite positive number at most 1e-6, or the domain is not a finite window (rulings 32, 37)', () => {
+    for (const tolerance of [Number.NaN, 0, -1e-9, Number.POSITIVE_INFINITY, 1e-5]) {
       const r = verifyRoots('x^2 = 1', 'x', set([1, -1], true), { ...OPTS, tolerance });
       expect(r.verdict).toBe('unverified');
       expect(r.checks.every((c) => c.status === 'skipped' && c.reason === 'unsupported')).toBe(
@@ -316,11 +338,96 @@ describe('verifyRoots: revision rulings 30 to 32', () => {
       );
       expect(check(r, 'roots.finite')?.params).toEqual({ count: 2 });
     }
+    const loose = verifyRoots('x^2 = 1', 'x', set([1, -1], true), { ...OPTS, tolerance: 1e-6 });
+    expect(status(loose, 'roots.substitute')).toBe('pass');
+    // Ruling 37 (M5): a given tolerance is shown on the checks it governs.
+    expect(check(loose, 'roots.substitute')?.params).toEqual({ count: 2, tolerance: '0.000001' });
+    const probe = verifyRoots(
+      '2x - 2x = 0',
+      'x',
+      { kind: 'allReals' },
+      { ...OPTS, tolerance: 1e-6 },
+    );
+    expect(check(probe, 'roots.allRealsProbe')?.params).toEqual({
+      samples: 24,
+      lo: '-5',
+      hi: '5',
+      tolerance: '0.000001',
+    });
+    // Ruling 37 (M6): the complex pass uses the given tolerance (residual about 2e-7, term sum 2).
+    const near = set([{ real: 1e-7, imag: 1 }], false);
+    expect(reason(verifyRoots('x^2 + 1 = 0', 'x', near, OPTS), 'roots.substitute')).toBe(
+      'inconclusive',
+    );
     expect(
       status(
-        verifyRoots('x^2 = 1', 'x', set([1, -1], true), { ...OPTS, tolerance: 1e-6 }),
+        verifyRoots('x^2 + 1 = 0', 'x', near, { ...OPTS, tolerance: 1e-6 }),
         'roots.substitute',
       ),
     ).toBe('pass');
+    // Ruling 37 (M8): the probe window must be finite with lo < hi and a finite width.
+    for (const domain of [
+      [-1.7e308, 1.7e308],
+      [1, 0],
+      [Number.NaN, 1],
+      [0, Number.POSITIVE_INFINITY],
+    ] as const) {
+      const r = verifyRoots('2x - 2x = 0', 'x', { kind: 'allReals' }, { ...OPTS, domain });
+      expect([domain, r.verdict]).toEqual([domain, 'unverified']);
+      expect(r.checks.every((c) => c.status === 'skipped' && c.reason === 'unsupported')).toBe(
+        true,
+      );
+    }
+  });
+});
+
+describe('verifyRoots: rulings 34 to 36', () => {
+  it('never checks a sign change across a jump or a pole: rule (iii) needs a continuity certificate (ruling 34)', () => {
+    const justAbove1 = 1.0000000000000002;
+    for (const [equation, at] of [
+      ['floor(x) - 0.5 = 0', 1],
+      ['round(x) - 0.5 = 0', 0.5],
+      ['ceil(x) - 0.5 = 0', 0],
+      ['abs(x-1)/(x-1) = 0', justAbove1],
+      ['(x-1)/abs(x-1) = 0', justAbove1],
+      ['sqrt((x-1)^2)/(x-1) + (x-1) = 0', justAbove1],
+      ['atan(1/(x-1)) + 2*(x-1) = 0', justAbove1],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', set([at], false), OPTS);
+      expect([equation, r.verdict]).not.toEqual([equation, 'checked']);
+    }
+    // A simple root of a continuous F still passes by (iii): F = T = 1.2e-16 at the float pi.
+    expect(
+      status(verifyRoots('sin(x) = 0', 'x', set([Math.PI], false), OPTS), 'roots.substitute'),
+    ).toBe('pass');
+  });
+
+  it('never checks a residual whose point enclosure exceeds the pass tolerance (ruling 35)', () => {
+    for (const [equation, claim] of [
+      ['2*(x + 10^20 - 10^20) = 0', set([5000], false)],
+      ['sin(x + 10^20 - 10^20) = 0', set([3], false)],
+      ['sin(x + 10^20 - 10^20) = 0', { kind: 'allReals' }],
+      ['exp(x + 10^20 - 10^20) = 1', { kind: 'allReals' }],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', claim, OPTS);
+      expect([equation, r.verdict]).not.toEqual([equation, 'checked']);
+      expect([equation, r.verdict]).not.toEqual([equation, 'proved']);
+    }
+    // Ruling 29 revised: F = T = 0 in float at 1e-17 but the enclosure is wider, so (ii) no longer
+    // passes; the true root 0 lies within h and F is continuous there, so (iii) passes instead.
+    expect(
+      status(verifyRoots('ln(1 + x) = 0', 'x', set([1e-17], false), OPTS), 'roots.substitute'),
+    ).toBe('pass');
+  });
+
+  it('refutes by rule (iv) only when no root is within h, or a pole is (ruling 36)', () => {
+    // The solver's root of sin(10^10*x) = 0, 3.1e-13 from a true root: never refuted.
+    const near = verifyRoots('sin(10^10*x) = 0', 'x', set([-9.499999999227446], false), OPTS);
+    expect(near.verdict).not.toBe('refuted');
+    expect(reason(near, 'roots.substitute')).toBe('inconclusive');
+    // 1.41422 is 6e-6 from sqrt(2), far beyond h: still refuted.
+    const far = verifyRoots('x^2 = 2', 'x', set([1.41422], false), OPTS);
+    expect(far.verdict).toBe('refuted');
+    expect(status(far, 'roots.substitute')).toBe('fail');
   });
 });
