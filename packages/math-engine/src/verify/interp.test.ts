@@ -367,6 +367,36 @@ describe('piMultiplesIn (exact pole and extremum test)', () => {
 
 describe('evalInterval (3.8)', () => {
   const iv = (s: string, vars: InterpContext['vars'] = {}) => evalInterval(parse(s), rad(vars));
+  const all: readonly MathFunction[] = [
+    'sin',
+    'cos',
+    'tan',
+    'sec',
+    'csc',
+    'cot',
+    'asin',
+    'acos',
+    'atan',
+    'asec',
+    'acsc',
+    'acot',
+    'sinh',
+    'cosh',
+    'tanh',
+    'sqrt',
+    'cbrt',
+    'exp',
+    'log',
+    'ln',
+    'log10',
+    'log2',
+    'abs',
+    'ceil',
+    'floor',
+    'round',
+    'factorial',
+    'erf',
+  ];
 
   it('encloses point constants so sin(pi) contains 0', () => {
     const s = iv('sin(pi)');
@@ -419,36 +449,6 @@ describe('evalInterval (3.8)', () => {
   });
 
   it('contains the evalReal value at 2000 random ASTs', () => {
-    const all: readonly MathFunction[] = [
-      'sin',
-      'cos',
-      'tan',
-      'sec',
-      'csc',
-      'cot',
-      'asin',
-      'acos',
-      'atan',
-      'asec',
-      'acsc',
-      'acot',
-      'sinh',
-      'cosh',
-      'tanh',
-      'sqrt',
-      'cbrt',
-      'exp',
-      'log',
-      'ln',
-      'log10',
-      'log2',
-      'abs',
-      'ceil',
-      'floor',
-      'round',
-      'factorial',
-      'erf',
-    ];
     fc.assert(
       fc.property(
         astArbitrary(all, ['+', '-', '*', '/', '^', '%'], 4),
@@ -457,6 +457,25 @@ describe('evalInterval (3.8)', () => {
           const v = evalReal(ast, rad({ x }));
           if (!Number.isFinite(v)) return;
           const r = evalInterval(ast, rad({ x }));
+          expect(r.lo <= v && v <= r.hi).toBe(true);
+        },
+      ),
+      { numRuns: 2000 },
+    );
+  }, 60_000);
+
+  it('contains the evalReal value at 2000 random ASTs in DEG', () => {
+    fc.assert(
+      fc.property(
+        astArbitrary(all, ['+', '-', '*', '/', '^', '%'], 4),
+        fc.oneof(
+          fc.double({ min: -720, max: 720, noNaN: true }),
+          fc.integer({ min: -720, max: 720 }),
+        ),
+        (ast, x) => {
+          const v = evalReal(ast, deg({ x }));
+          if (!Number.isFinite(v)) return;
+          const r = evalInterval(ast, deg({ x }));
           expect(r.lo <= v && v <= r.hi).toBe(true);
         },
       ),
@@ -490,5 +509,18 @@ describe('nonFiniteCause (3.8)', () => {
     expect(cause('cot(exp(x))', -800)).toBe('overflow');
     expect(cause('x^(-2)', 0)).toBe('pole');
     expect(cause('1/(0*x)', 1)).toBe('pole');
+  });
+
+  it('reads a pole only through a finite, non-underflowed operand and a float divisor of 0 (ruling 14)', () => {
+    expect(cause('ln(1/exp(x)) + x', 710)).toBe('overflow');
+    expect(cause('1/(1/exp(x))', 800)).toBe('overflow');
+    expect(cause('ln(1/(x^2+1)^300) + 300*ln(x^2+1)', 5)).toBe('overflow');
+    expect(cause('ln(exp(x) + exp(x)) - x', -800)).toBe('overflow');
+    expect(cause('ln(exp(x) % 1) - x', -800)).toBe('overflow');
+    expect(cause('exp(1000)/(x - 0.1)', nextUp(0.1))).toBe('overflow');
+    // The genuine poles stay poles.
+    expect(cause('exp(-1/x^2)', 0)).toBe('pole');
+    expect(nonFiniteCause(parse('tan(x)'), deg({ x: 90 }))).toBe('pole');
+    expect(nonFiniteCause(parse('csc(x)'), deg({ x: 180 }))).toBe('pole');
   });
 });

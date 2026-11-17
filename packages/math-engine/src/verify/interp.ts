@@ -897,7 +897,10 @@ type Structural = 'domain' | 'pole';
 
 /** The smallest normal float; below it a float may be a non-zero value rounded toward 0. */
 const MIN_NORMAL = 2 ** -1022;
-/** Functions whose value is below MIN_NORMAL only when their argument is (f(t) ~ c*t near 0). */
+/**
+ * Functions whose value is below MIN_NORMAL only when their argument is (f(t) is 0 at 0 and tiny
+ * near it: c*t for most, t^(1/2) and t^(1/3) for sqrt and cbrt).
+ */
 const TINY_AT_TINY: ReadonlySet<string> = new Set([
   'sqrt',
   'cbrt',
@@ -912,9 +915,11 @@ const TINY_AT_TINY: ReadonlySet<string> = new Set([
 
 /**
  * True when evalReal(node) is below MIN_NORMAL only because a non-zero value underflowed: exp of a
- * finite argument, or a product, quotient or power of finite operands that are non-zero or
- * themselves underflowed. Such a node is not a zero of the true expression, so it is no pole of
- * the node above it (3.7: overflow never counts, and neither does underflow).
+ * finite argument; a product, quotient or power of finite operands that are non-zero or themselves
+ * underflowed; a sum or difference of finite operands that are each 0 or underflowed, at least one
+ * underflowed; a floored modulo of an underflowed operand by a finite non-zero divisor. Such a node
+ * is not known to be a zero of the true expression, so it is no pole of the node above it (3.7:
+ * overflow never counts, and neither does underflow).
  */
 function underflowed(node: ExpressionNode, ctx: InterpContext): boolean {
   if (!(Math.abs(evalReal(node, ctx)) < MIN_NORMAL)) return false;
@@ -926,8 +931,18 @@ function underflowed(node: ExpressionNode, ctx: InterpContext): boolean {
   if (isOperatorNode(node)) {
     const [left, right] = node.args;
     if (node.op === '*') return nonZero(left) && nonZero(right);
-    if (node.op !== '/' && node.op !== '^') return false;
+    if (node.op === '+' || node.op === '-') {
+      const operands = [left, right];
+      return (
+        operands.every((c) => {
+          const v = evalReal(c, ctx);
+          return Number.isFinite(v) && (v === 0 || underflowed(c, ctx));
+        }) && operands.some((c) => underflowed(c, ctx))
+      );
+    }
     const r = evalReal(right, ctx);
+    if (node.op === '%') return underflowed(left, ctx) && Number.isFinite(r) && r !== 0;
+    if (node.op !== '/' && node.op !== '^') return false;
     return nonZero(left) && Number.isFinite(r) && r !== 0;
   }
   if (!isFunctionNode(node)) return false;
@@ -937,21 +952,32 @@ function underflowed(node: ExpressionNode, ctx: InterpContext): boolean {
   return TINY_AT_TINY.has(node.fn) && underflowed(arg, ctx);
 }
 
-/** The structural cause a node itself adds, read from the enclosures of its arguments. */
+/**
+ * The structural cause a node itself adds, read from the enclosures of its arguments. A pole needs
+ * a finite, non-underflowed operand under the pole test, and for `/` and `%` a float divisor of
+ * exactly 0 (ruling 14): an overflowed operand (1/Inf is 0) or a divisor whose enclosure merely
+ * touches 0 is not a proven pole, so the cause falls through to overflow.
+ */
 function ownCause(ast: ExpressionNode, ctx: InterpContext): Structural | null {
+  const finite = (node: ExpressionNode): boolean => Number.isFinite(evalReal(node, ctx));
   if (isOperatorNode(ast)) {
     const [left, right] = ast.args;
     const a = evalInterval(left, ctx);
     const b = evalInterval(right, ctx);
     if (ast.op === '/' || ast.op === '%') {
-      return containsZero(b) && !underflowed(right, ctx) ? 'pole' : null;
+      return containsZero(b) &&
+        finite(right) &&
+        evalReal(right, ctx) === 0 &&
+        !underflowed(right, ctx)
+        ? 'pole'
+        : null;
     }
     if (ast.op !== '^') return null;
     if (isPoint(b) && Number.isInteger(b.lo)) {
-      return b.lo < 0 && containsZero(a) && !underflowed(left, ctx) ? 'pole' : null;
+      return b.lo < 0 && containsZero(a) && finite(left) && !underflowed(left, ctx) ? 'pole' : null;
     }
     if (a.hi < 0) return Math.ceil(b.lo) > b.hi ? 'domain' : null;
-    return containsZero(a) && b.hi < 0 && !underflowed(left, ctx) ? 'pole' : null;
+    return containsZero(a) && b.hi < 0 && finite(left) && !underflowed(left, ctx) ? 'pole' : null;
   }
   if (!isFunctionNode(ast)) return null;
   const raw = ast.args[0];
@@ -967,11 +993,11 @@ function ownCause(ast: ExpressionNode, ctx: InterpContext): Structural | null {
     case 'log10':
     case 'log2': {
       if (a.hi < 0) return 'domain';
-      if (containsZero(a)) return underflowed(raw, ctx) ? null : 'pole';
+      if (containsZero(a)) return finite(raw) && !underflowed(raw, ctx) ? 'pole' : null;
       if (second === undefined) return null;
       const base = evalInterval(second, ctx);
       if (base.hi < 0) return 'domain';
-      return containsZero(logI(base, Math.log)) ? 'pole' : null;
+      return containsZero(logI(base, Math.log)) && finite(second) ? 'pole' : null;
     }
     case 'asin':
     case 'acos':
@@ -981,10 +1007,12 @@ function ownCause(ast: ExpressionNode, ctx: InterpContext): Structural | null {
       return a.lo > -1 && a.hi < 1 ? 'domain' : null;
     case 'tan':
     case 'sec':
-      return piMultiplesIn(a.lo, a.hi, 0.5).ks.length > 0 ? 'pole' : null;
+      return finite(raw) && piMultiplesIn(a.lo, a.hi, 0.5).ks.length > 0 ? 'pole' : null;
     case 'csc':
     case 'cot':
-      return piMultiplesIn(a.lo, a.hi, 0).ks.length > 0 && !underflowed(raw, ctx) ? 'pole' : null;
+      return finite(raw) && piMultiplesIn(a.lo, a.hi, 0).ks.length > 0 && !underflowed(raw, ctx)
+        ? 'pole'
+        : null;
     case 'factorial':
       return isPoint(a) && Number.isNaN(factorial(a.lo)) ? 'domain' : null;
     case 'nCr':
