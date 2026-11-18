@@ -466,12 +466,17 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
     const details = document.querySelector('details');
     expect(details?.open).toBe(true);
     expect(details?.querySelector('s')).not.toBeNull();
-    // P7: the step list drops the FinalAnswer step, so the refuted value renders only inside the receipt.
-    expect(
-      [...document.querySelectorAll('annotation')]
-        .filter((a) => !a.closest('details'))
-        .map((a) => a.textContent),
-    ).not.toContain(String.raw`x \in \mathbb{R}`);
+    // P7: the step list drops the FinalAnswer step (the only step here), by role and name.
+    expect(screen.getByRole('list', { name: '0 solution steps' })).toBeInTheDocument();
+    // The engine's rejected output reaches the receipt, struck through (not only the summary's claim).
+    await waitFor(() => expect(details?.querySelector('p > s .math-renderer')).not.toBeNull());
+    // No raw LaTeX as text in the answer slot.
+    expect(slot.textContent).not.toContain('\\');
+    expect(slot.textContent).not.toContain('mathbb');
+    // Ruling 97: the live region names the verdict and the deciding check, without the witness value.
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe(
+      'Refuted: A check found a counterexample',
+    );
   });
 
   it('proves the correct roots of the cubic and labels the claim complete', async () => {
@@ -481,6 +486,7 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
       complete: true,
     });
     await waitFor(() => expect(screen.getByRole('status', { name: /Proved/ })).toBeInTheDocument());
+    expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(/^Proved: /);
     expect(screen.getByText('All real solutions')).toBeInTheDocument();
     expect(screen.queryByText('No verified answer')).not.toBeInTheDocument();
     const { verifyRoots } = await import('@nextcalc/math-engine/verify');
@@ -513,6 +519,55 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
     await user.click(screen.getByRole('button', { name: 'Show Steps' }));
     await waitFor(() => expect(screen.getByText('No verified answer')).toBeInTheDocument());
     expect(screen.queryByRole('status', { name: /Proved/ })).not.toBeInTheDocument();
+    // A new receipt starts from its own default: the refuted one opens (receipt identity keys the view).
+    expect(document.querySelector('details')?.open).toBe(true);
+  });
+
+  it('shows the certified decimals and only certified multiplicities (3.6.1, row 8)', async () => {
+    const user = userEvent.setup();
+    await solve('x^3 - 4*x^2 + 5*x - 2 = 0', {
+      kind: 'set',
+      // The solver states multiplicity 3 for 2; only the double root 1 is certified with its multiplicity.
+      roots: [
+        { value: 1, multiplicity: 2 },
+        { value: 2, multiplicity: 3 },
+      ],
+      complete: true,
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const copy = await screen.findByRole('button', { name: 'Copy final answer to clipboard' });
+    await user.click(copy);
+    expect(writeText).toHaveBeenCalledWith(
+      String.raw`x = 1.0000000 \; (\text{multiplicity } 2) \;,\quad x = 2.00000000`,
+    );
+  });
+
+  it('claims nothing for an empty incomplete set: no "Solutions found" label (ruling 96)', async () => {
+    await solve('e^x = -1', { kind: 'set', roots: [], complete: false });
+    await waitFor(() =>
+      expect(screen.getByRole('status', { name: /Not checked/ })).toBeInTheDocument(),
+    );
+    expect(screen.queryByText('Solutions found')).not.toBeInTheDocument();
+    expect(document.querySelector('details')?.textContent).not.toContain('Solutions found');
+  });
+
+  it('clears the answer, seal, receipt and live region when the variable changes (ruling 95)', async () => {
+    const user = userEvent.setup();
+    await solve('x^3 - 3*x^2 + 2*x = 0', {
+      kind: 'set',
+      roots: [{ value: 0 }, { value: 1 }, { value: 2 }],
+      complete: true,
+    });
+    await waitFor(() => expect(screen.getByRole('status', { name: /Proved/ })).toBeInTheDocument());
+    await user.click(screen.getByRole('combobox', { name: 'Variable to solve for' }));
+    await user.click(await screen.findByRole('option', { name: 'y' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Final answer' })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(document.querySelector('details')).toBeNull();
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('');
   });
 
   it('labels an incomplete non-polynomial answer "Solutions found" and names its check (acceptance 9, P5)', async () => {

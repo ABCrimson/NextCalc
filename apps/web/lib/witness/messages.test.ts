@@ -337,7 +337,8 @@ describe('claimMessage (controller ruling 92)', () => {
       name: 'empty set, some',
       receipt: verifyRoots('x^2 = -1', 'x', set([], false), OPTS),
       engine: 'x: none found (solutions found)',
-      mapped: 'claim.noneFound {"variable":"x"} (claim.some)',
+      // Ruling 96: an empty set claims nothing, so it carries no 'Solutions found' label.
+      mapped: 'claim.noneFound {"variable":"x"}',
     },
   ] as const;
 

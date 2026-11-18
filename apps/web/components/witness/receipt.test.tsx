@@ -159,4 +159,10 @@ describe('ReceiptView (4.2, 4.5, P7)', () => {
     const { container } = renderWithIntl(<ReceiptView receipt={refuted} />);
     for (const cls of FOCUS) expect(container.querySelector('summary')?.className).toContain(cls);
   });
+  it('lets an unbreakable witness wrap inside its line instead of widening the page (I2)', () => {
+    const { container } = renderWithIntl(<ReceiptView receipt={refuted} />);
+    const body = container.querySelector('li[data-check] > div');
+    expect(body?.className).toContain('min-w-0');
+    expect(body?.className).toContain('wrap-anywhere');
+  });
 });

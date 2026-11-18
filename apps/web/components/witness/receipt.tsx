@@ -73,7 +73,7 @@ export function ReceiptView({ receipt, rejectedOutput, defaultOpen, onWitness }:
           return (
             <li key={check.checkId} data-check={check.checkId} className="flex gap-2">
               <LineGlyph check={check} />
-              <div>
+              <div className="min-w-0 wrap-anywhere">
                 <span className="font-medium">{line.title}</span>
                 {separator}
                 <span>{line.text}</span>

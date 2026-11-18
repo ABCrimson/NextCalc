@@ -18,7 +18,7 @@ export interface VerdictSealProps {
 }
 
 const TONE: Readonly<Record<Verdict, string>> = {
-  proved: 'text-green-700 dark:text-green-400',
+  proved: 'text-green-800 dark:text-green-400',
   checked: 'text-blue-700 dark:text-blue-400',
   unverified: 'text-muted-foreground',
   refuted: 'text-red-700 dark:text-red-400',

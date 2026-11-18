@@ -9761,7 +9761,8 @@ describe('claimMessage (controller ruling 92)', () => {
       name: 'empty set, some',
       receipt: verifyRoots('x^2 = -1', 'x', set([], false), OPTS),
       engine: 'x: none found (solutions found)',
-      mapped: 'claim.noneFound {"variable":"x"} (claim.some)',
+      // Ruling 96: an empty set claims nothing, so it carries no 'Solutions found' label.
+      mapped: 'claim.noneFound {"variable":"x"}',
     },
   ] as const;
 
@@ -10198,6 +10199,8 @@ export function claimMessage(receipt: Receipt, t: WitnessTranslator): string {
     : head.endsWith(NONE_FOUND)
       ? t('claim.noneFound', { variable: variableOf(NONE_FOUND) })
       : head;
+  // Ruling 96: an empty incomplete set claims nothing, so "none found" carries no 'Solutions found'.
+  if (kind === 'some' && head.endsWith(NONE_FOUND)) return maths;
   return `${maths} (${t(`claim.${kind}`)})`;
 }
 ```
@@ -10302,7 +10305,7 @@ export interface ReceiptProps {
 export function ReceiptView(props: ReceiptProps): ReactElement;
 ```
 
-The receipt component is exported as `ReceiptView` so it does not shadow the `Receipt` type in files that use both. Spec 4.2 states and colours: seal pending shows nothing for 150 ms, then a static dotted ring (no animation, P13); proved, checked, unverified, refuted use `text-green-700 dark:text-green-400`, `text-blue-700 dark:text-blue-400`, `text-muted-foreground`, `text-red-700 dark:text-red-400` (6.1 "Out of S1": the existing `text-green-*` utilities until S2; the spec names no shade). The 700 shade is used for every hue because the repo bans `text-<hue>-500/600` for text (`apps/web/app/page-contrast.test.ts:104-107`) and requires 4.5:1: on white, green-600 is 3.22:1 (fails), green-700 4.94:1 (Tailwind 4.3.5 `theme.css:76-77`). The seal is an `<output>` (implicit role `status`, a polite live region, 4.5) whose accessible name is the word plus the summary.
+The receipt component is exported as `ReceiptView` so it does not shadow the `Receipt` type in files that use both. Spec 4.2 states and colours: seal pending shows nothing for 150 ms, then a static dotted ring (no animation, P13); proved, checked, unverified, refuted use `text-green-800 dark:text-green-400` (green-800: the word sits on the Solver panel's `bg-primary/5` Final-answer surface, where green-700 is 4.47:1; Task 17 fix round 1, controller review I1), `text-blue-700 dark:text-blue-400`, `text-muted-foreground`, `text-red-700 dark:text-red-400` (6.1 "Out of S1": the existing `text-green-*` utilities until S2; the spec names no shade). The 700 shade is used for every hue because the repo bans `text-<hue>-500/600` for text (`apps/web/app/page-contrast.test.ts:104-107`) and requires 4.5:1: on white, green-600 is 3.22:1 (fails), green-700 4.94:1 (Tailwind 4.3.5 `theme.css:76-77`). The seal is an `<output>` (implicit role `status`, a polite live region, 4.5) whose accessible name is the word plus the summary.
 
 **Fix round 1 (controller rulings 92-94, review 5692f54).** The code blocks below are the committed files. Changes against the first commit: the summary claim goes through `claimMessage` (Task 15) so no English claim word reaches another locale (ruling 92), and is struck through when the receipt is refuted (P7); the pending seal shows the dotted ring and the word `witness.verdict.pending.label` ("Checking"), which is also its accessible name (ruling 94), and a second pending waits its 150 ms again; the summary and the witness button carry the repo's focus ring (`focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`, as `components/ui/button.tsx`); the label separator comes from `witness.receipt.separator` (fr " : ", zh "：") instead of a hard-coded ": "; the seed is shown as `<code translate="no">` after the localized label `witness.receipt.seed` (now "Seed", no argument; ruling 93); words in the summary and the seal are separated by a space. `ReceiptProps.receipt` documents that callers key the component by receipt identity (React's reset-by-key idiom) because `defaultOpen` is initial only. The test brief's assertions changed accordingly: `'every real x'` is now the whole summary text `'Refuted: every real x Hide receipt'`, and `Seed: <seed>` is asserted on the `<code>` element and its paragraph. `Math.SQRT2` replaces the literal `1.4142135623730951` (biome `noApproximativeNumericConstant`).
 
@@ -10364,7 +10367,7 @@ describe('VerdictSeal fix round 1', () => {
   });
 
   it.each([
-    ['proved', 'text-green-700 dark:text-green-400'],
+    ['proved', 'text-green-800 dark:text-green-400'],
     ['checked', 'text-blue-700 dark:text-blue-400'],
     ['unverified', 'text-muted-foreground'],
     ['refuted', 'text-red-700 dark:text-red-400'],
@@ -10702,7 +10705,7 @@ export interface VerdictSealProps {
 }
 
 const TONE: Readonly<Record<Verdict, string>> = {
-  proved: 'text-green-700 dark:text-green-400',
+  proved: 'text-green-800 dark:text-green-400',
   checked: 'text-blue-700 dark:text-blue-400',
   unverified: 'text-muted-foreground',
   refuted: 'text-red-700 dark:text-red-400',
@@ -10839,7 +10842,7 @@ export function ReceiptView({ receipt, rejectedOutput, defaultOpen, onWitness }:
           return (
             <li key={check.checkId} data-check={check.checkId} className="flex gap-2">
               <LineGlyph check={check} />
-              <div>
+              <div className="min-w-0 wrap-anywhere">
                 <span className="font-medium">{line.title}</span>
                 {separator}
                 <span>{line.text}</span>
@@ -11175,6 +11178,8 @@ feat(web): verify solver roots and show the seal and receipt in equation mode
 Co-Authored-By: <trailer from your session's attribution reminder>
 MSG
 ```
+
+**Fix round 1 for Task 17 (controller rulings 95 to 98; the committed files are authoritative).** (1) `VerdictSeal` proved ink is `text-green-800 dark:text-green-400` and `verdict-seal-contrast.test.ts` measures every seal tone from `verdict-seal.tsx` against the background, the card and `bg-primary/5` over each, in both themes (4.5:1); the receipt's line body is `min-w-0 wrap-anywhere` and the panel's summary `<p>` carries `wrap-anywhere`, so an unbreakable witness wraps inside its line. (2) Ruling 95: changing the solve variable clears the solution (answer, seal, receipt, live region) as an equation edit does. (3) Ruling 96: an empty incomplete set claims nothing, so the panel sets no `claimKind` for it and `claimMessage` omits the `(Solutions found)` suffix after "none found" (spec P15: the label `some` is shown only for a non-empty incomplete set). (4) Ruling 97: the always-mounted live region reads the verdict word and the deciding check's sentence, except for a refuted receipt, where it reads `witness.verdict.refuted.summary` instead of the witness-quoting sentence; the visible receipt keeps the witness. (5) Ruling 98: the step list is the solver's own derivation, not an answer surface: spec 3.6.1's "every surface that shows roots" means the answer slot and the receipt, so the step list keeps the engine's own roots (a refuted receipt still drops the `FinalAnswer` step, P7). (6) The panel tests now assert the refuted step list by role and name (`0 solution steps`), the struck rejected output (`p > s .math-renderer`), no raw LaTeX in the refuted slot, the certified decimals and certified-only multiplicities for `x^3 - 4*x^2 + 5*x - 2 = 0` claimed `{1 (x2), 2 (x3)}` (copied `x = 1.0000000 ; (	ext{multiplicity } 2) ;,quad x = 2.00000000`), the open refuted receipt after a new solve, the live-region text (proved, refuted, cleared), the empty-set label and the variable change; each of seven mutants (steps shown, rejected output not passed, uncertified answer text, claimed multiplicity, no receipt key, empty live region, raw LaTeX slot) fails a test.
 
 - [ ] **Step 4: Coverage checkpoint** (`apps/web/**` branches are 61.08 measured against a floor of 61, a margin of 0.08). From the repository root in Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`:
   Run: `MSYS_NO_PATHCONV=1 pnpm.exe exec turbo run //#coverage`

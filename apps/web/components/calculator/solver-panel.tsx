@@ -135,7 +135,7 @@ interface RenderedSolution {
   readonly finalRaw?: string;
   /** The independent verifier's receipt for an equation's answer (Witness S1). */
   readonly receipt?: Receipt;
-  /** How the equation's claim is worded (P15); set together with `receipt`. */
+  /** How the equation's claim is worded (P15); absent for an empty incomplete set, which claims nothing. */
   readonly claimKind?: ClaimKind;
 }
 
@@ -1077,7 +1077,7 @@ function ResultsPanel({ solution, onCopyAnswer, copied }: ResultsPanelProps) {
                   verdict={receipt.verdict}
                   {...(label.points === null ? {} : { summary: label.points })}
                 />
-                <p className="text-xs text-muted-foreground">{label.summary}</p>
+                <p className="text-xs text-muted-foreground wrap-anywhere">{label.summary}</p>
               </div>
             ) : null}
           </div>
@@ -1245,6 +1245,15 @@ export function SolverPanel() {
     setInput('');
   }, []);
 
+  // Ruling 95: a receipt never describes an input the user no longer sees, so a new variable clears
+  // the answer, seal, receipt and live region exactly as an equation edit does.
+  const handleVariableChange = useCallback((newVariable: string) => {
+    latestSolveId.current += 1;
+    setVariable(newVariable);
+    setSolution(null);
+    setError(null);
+  }, []);
+
   const handleCopyAnswer = useCallback(async () => {
     if (!solution) return;
     // P7: no copy action yields a refuted value.
@@ -1407,7 +1416,10 @@ export function SolverPanel() {
           const verify = await import('@nextcalc/math-engine/verify');
           const claim: RootsClaim = verify.rootsClaimFromSolveResult(stepSolution.answer);
           receipt = verify.verifyRoots(problemInput, varName, claim, { budgetMs: 40 });
-          claimKind = verify.claimKindLabel(claim);
+          // An empty incomplete set claims nothing, so it carries no claim label (ruling 96).
+          if (!(claim.kind === 'set' && claim.roots.length === 0 && !claim.complete)) {
+            claimKind = verify.claimKindLabel(claim);
+          }
         }
 
         // Build final answer LaTeX
@@ -1478,7 +1490,17 @@ export function SolverPanel() {
   const meta = MODE_META[mode];
   const canSolve = input.trim().length > 0 && !isPending;
   const receiptLabel = solution?.receipt === undefined ? null : verdictLabel(solution.receipt, tw);
-  const liveVerdict = receiptLabel === null ? '' : `${receiptLabel.word}: ${receiptLabel.summary}`;
+  // Ruling 97: the live region reads the verdict word and the deciding check's sentence; a refuted
+  // check's sentence quotes the witness (possibly a 100-digit fraction), so it reads the generic
+  // refuted summary instead and the visible receipt keeps the witness.
+  const liveVerdict =
+    solution?.receipt === undefined || receiptLabel === null
+      ? ''
+      : `${receiptLabel.word}: ${
+          solution.receipt.verdict === 'refuted'
+            ? tw('verdict.refuted.summary')
+            : receiptLabel.summary
+        }`;
 
   // ---- Render ----
   return (
@@ -1569,7 +1591,7 @@ export function SolverPanel() {
                 {m !== 'simplify' && (
                   <div className="space-y-1.5">
                     <Label htmlFor={variableId}>Variable</Label>
-                    <Select value={variable} onValueChange={setVariable}>
+                    <Select value={variable} onValueChange={handleVariableChange}>
                       <SelectTrigger
                         id={variableId}
                         className="w-20 font-mono"

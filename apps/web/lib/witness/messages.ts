@@ -186,5 +186,7 @@ export function claimMessage(receipt: Receipt, t: WitnessTranslator): string {
     : head.endsWith(NONE_FOUND)
       ? t('claim.noneFound', { variable: variableOf(NONE_FOUND) })
       : head;
+  // Ruling 96: an empty incomplete set claims nothing, so "none found" carries no 'Solutions found'.
+  if (kind === 'some' && head.endsWith(NONE_FOUND)) return maths;
   return `${maths} (${t(`claim.${kind}`)})`;
 }
