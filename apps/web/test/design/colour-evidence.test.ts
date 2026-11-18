@@ -83,11 +83,11 @@ function tailwindColour(name: string): Oklch {
 }
 
 /**
- * Light palette text the light paper shows: a DARK_ONLY_TEXT hit whose variant chain carries no
+ * Light text the light paper shows: a DARK_ONLY_TEXT (or DARK_ONLY_OKLCH_TEXT) hit whose variant chain carries no
  * `dark:` (a `dark:` shade, alone or chained, is the dark half of a pair).
  */
-function lightOnPaper(text: string): RegExpExecArray[] {
-  return [...text.matchAll(DARK_ONLY_TEXT)].filter(
+function lightOnPaper(text: string, pattern: RegExp = DARK_ONLY_TEXT): RegExpExecArray[] {
+  return [...text.matchAll(pattern)].filter(
     (m) => (m[1] ?? '').split(':').includes('dark') === false,
   );
 }
@@ -121,11 +121,19 @@ describe('dark-only palette text becomes ink (spec 5.2, P11)', () => {
     ).toBe(0);
   });
 
+  it('the oklch matcher sees every variant chain and both notations, and spares dark:', () => {
+    const hits = (s: string): number => lightOnPaper(s, DARK_ONLY_OKLCH_TEXT).length;
+    expect(
+      hits('md:text-[oklch(0.78_0.1_1)] focus:text-[oklch(0.8_0.1_1)] text-[oklch(78%_0.1_1)]'),
+    ).toBe(3);
+    expect(hits('dark:text-[oklch(0.82_0.1_1)] text-[oklch(0.45_0.1_1)]')).toBe(0);
+  });
+
   it('no light-lightness text-[oklch(...)] literal outside the canvas islands', () => {
     const found = sourceFiles(['app', 'components'], ['.ts', '.tsx'])
       .filter((file) => CANVAS_ISLANDS.includes(file.rel) === false)
       .flatMap((file) =>
-        [...file.text.matchAll(DARK_ONLY_OKLCH_TEXT)].map(
+        lightOnPaper(file.text, DARK_ONLY_OKLCH_TEXT).map(
           (m) => `${file.rel}:${lineOf(file.text, m.index)} ${m[0]}`,
         ),
       );
@@ -229,6 +237,7 @@ describe('P11 colour is evidence', () => {
     const hits = (s: string): number => [...s.matchAll(DYNAMIC_COLOUR_CLASS)].length;
     expect(hits(`className={\`text-${hole} border-${hole} hover:ring-${hole}\`}`)).toBe(3);
     expect(hits(`className={\`p-${hole} gap-${hole} text-sm\`}`)).toBe(0);
+    expect(hits(`shadow-${hole} decoration-${hole}`)).toBe(2);
   });
 
   it('no colour class is built from a template hole outside components/witness and components/line', () => {

@@ -31,12 +31,13 @@ export const DARK_ONLY_TEXT = new RegExp(
 );
 
 /**
- * Dark-only text written as an arbitrary oklch() literal: lightness 0.56 and above reads
- * on a dark page and falls under 4.5:1 on the light paper. A bare class or a hover or
- * group-hover state counts; a `dark:` prefixed class is the dark half of a pair.
+ * Dark-only text written as an arbitrary oklch() literal: lightness 0.56 and above (decimal
+ * or percent) reads on a dark page and falls under 4.5:1 on the light paper. Like
+ * DARK_ONLY_TEXT it captures the variant chain in group 1; the test drops a hit whose chain
+ * carries `dark:` (the dark half of a pair), so a bare class and any other variant count.
  */
 export const DARK_ONLY_OKLCH_TEXT =
-  /(?<![:A-Za-z0-9_-])(?:(?:hover|group-hover):)?text-\[oklch\(0?\.(?:5[6-9]|[6-9][0-9])/g;
+  /(?<![A-Za-z0-9_-])((?:[a-z0-9-]+(?:-\[[^\]]*\])?(?:\/[a-z]+)?:)*)text-\[oklch\((?:0?\.(?:5[6-9]|[6-9][0-9]?)|(?:5[6-9]|[6-9][0-9])(?:\.[0-9]+)?%|1(?:\.0+)?[_ ])/g;
 
 /**
  * Text dimmed with an opacity modifier: muted at any alpha, ink under 60 percent and
@@ -69,7 +70,8 @@ export const VERDICT_USE =
  * A colour utility whose value comes from a template hole: Tailwind compiles it from the full
  * class written elsewhere, so `text-${verdict}` outside the allowlist would paint a verdict colour.
  */
-export const DYNAMIC_COLOUR_CLASS = /(?:text|bg|border|fill|stroke|ring|outline)-[$][{]/g;
+export const DYNAMIC_COLOUR_CLASS =
+  /(?<![A-Za-z0-9_-])(?:text|bg|border(?:-[trblxyse])?|fill|stroke|ring|ring-offset|inset-ring|outline|decoration|from|via|to|shadow|inset-shadow|drop-shadow|text-shadow|accent|caret|divide|placeholder)-[$][{]/g;
 
 export const RATCHET_FILE = path.join(WEB_ROOT, 'test', 'design', 'raw-colour-ratchet.json');
 
