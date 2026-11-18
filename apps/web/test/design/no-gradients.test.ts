@@ -59,9 +59,13 @@ describe('shadows only on overlays (spec 5.9 step 1)', () => {
     expect(hits(/hover:shadow-/g, OUTSIDE_OVERLAYS)).toEqual([]);
   });
 
-  it('no shadow-(sm|md|lg|xl|2xl) outside the five overlay files', () => {
+  // The bare `shadow` utility and shadow-2xs / shadow-xs compile to a box-shadow too (ruling 61).
+  it('no sized shadow (shadow, shadow-2xs … shadow-2xl) outside the five overlay files', () => {
     expect(
-      hits(/(?<![A-Za-z0-9_-])shadow-(?:sm|md|lg|xl|2xl)(?![A-Za-z0-9_-])/g, OUTSIDE_OVERLAYS),
+      hits(
+        /(?<![A-Za-z0-9_-])shadow(?:-(?:2xs|xs|sm|md|lg|xl|2xl))?(?![A-Za-z0-9_[-])/g,
+        OUTSIDE_OVERLAYS,
+      ),
     ).toEqual([]);
   });
 

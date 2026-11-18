@@ -1942,7 +1942,7 @@ export default function ODESolverPage() {
                     }`}
                   >
                     <span
-                      className={`inline-block size-3.5 transform rounded-full bg-white shadow transition-transform ${
+                      className={`inline-block size-3.5 transform rounded-full bg-white transition-transform ${
                         autoFitView ? 'translate-x-4' : 'translate-x-1'
                       }`}
                     />
@@ -1996,7 +1996,7 @@ export default function ODESolverPage() {
                     }`}
                   >
                     <span
-                      className={`inline-block size-3.5 transform rounded-full bg-white shadow transition-transform ${
+                      className={`inline-block size-3.5 transform rounded-full bg-white transition-transform ${
                         showDirectionField ? 'translate-x-4' : 'translate-x-1'
                       }`}
                     />
