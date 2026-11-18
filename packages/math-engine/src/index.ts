@@ -22,6 +22,7 @@
  *   @nextcalc/math-engine/chaos
  *   @nextcalc/math-engine/game-theory
  *   @nextcalc/math-engine/equivalence
+ *   @nextcalc/math-engine/verify
  *
  * The package is `sideEffects: false`, so a bundler drops every re-exported module whose
  * exports go unused. A few modules keep module-scope state (the parser's parse cache, the

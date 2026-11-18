@@ -232,7 +232,7 @@ app/[locale]/
 </details>
 
 <details>
-<summary><strong>packages/math-engine</strong> — 23 subpath export modules (key modules shown)</summary>
+<summary><strong>packages/math-engine</strong> — 24 subpath export modules (key modules shown)</summary>
 
 | Module | Description |
 |:-------|:------------|
@@ -253,6 +253,7 @@ app/[locale]/
 | `algorithms/` | Sorting, searching, shortest paths (Dijkstra, A*), PageRank, crypto, ML |
 | `equivalence/` | CAS answer-equivalence grading (`checkEquivalence`) |
 | `trace/` | StepTrace — structured step-by-step solution steps |
+| `verify/` | Witness: independent checks of engine results, with receipts (`verifyRoots`) |
 
 </details>
 

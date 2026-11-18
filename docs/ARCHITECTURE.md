@@ -99,6 +99,7 @@ Core mathematical computation library with subpath exports.
 | `content/` | Educational content | lessons, explanations |
 | `equivalence/` | CAS answer-equivalence grading | `checkEquivalence()`, `checkGradedAnswer()` |
 | `trace/` | StepTrace step-by-step emitter | `DISPLAY_RULES`, `limitWithSteps()` |
+| `verify/` | Independent checks of engine results, with receipts (Witness) | `verifyRoots()`, `combineVerdict()` |
 | `wasm/` | WASM arbitrary precision (scaffolded) | `getWASMManager()`, `getHighPrecision()` (throws in production if unbuilt; mock is tests/dev only) |
 
 **Tech:** Math.js 15.2, TypeScript 7 native, Vitest 5

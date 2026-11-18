@@ -4811,7 +4811,7 @@ const ROOT_STEPS: readonly RootsStep[] = [finiteStep, identicallyZeroStep, allRe
 |---|---|---|---|
 | `roots.finite` | `count` (claimed values; 0 for `allReals`, `none`, parse error) | `value` | `value`: expected `'a finite number'`, actual `formatNumber(v)` |
 | `roots.identicallyZero` | none | `x`, `actual` | `point` at `{ [variable]: k }`, expected `'0'`, actual `formatRational(F(k))` |
-| `roots.allRealsProbe` | `samples`, `lo`, `hi`, plus `tolerance` when the option is given | `x`, `actual` | `point`, expected `'0'`, actual `'undefined'` (structural) or `formatNumber(F(x))` |
+| `roots.allRealsProbe` | `samples`, `lo`, `hi`, `far` (the far abscissae string `'±10^1, ±10^2, ±10^3, ±10^4, ±10^6, ±10^9, ±10^12, ±10^15'`; revision ruling 37, controller ruling 87), plus `tolerance` when the option is given | `x`, `actual` | `point`, expected `'0'`, actual `'undefined'` (structural) or `formatNumber(F(x))` |
 | `roots.substitute` | `count`, plus `tolerance` when the option is given | `x`, `actual` | `point`, expected `'0'`, actual `'undefined'` or `formatNumber(F(r))` |
 | `roots.exactIsolation` (Task 10) | `count`, `halfWidth` | `x`, `actual` | `point`, expected `'0'`, actual `formatRational(F(r))` exact |
 | `roots.sturmCount` (Task 10) | `roots`, `claims` | none | `value` (expected D0, actual distinct claims) or `bracket` |
@@ -10934,7 +10934,10 @@ Anchors in today's file (line numbers drift; search for the text): `interface Re
           const verify = await import('@nextcalc/math-engine/verify');
           const claim: RootsClaim = verify.rootsClaimFromSolveResult(stepSolution.answer);
           receipt = verify.verifyRoots(problemInput, varName, claim, { budgetMs: 40 });
-          claimKind = verify.claimKindLabel(claim);
+          // An empty incomplete set claims nothing, so it carries no claim label (ruling 96).
+          if (!(claim.kind === 'set' && claim.roots.length === 0 && !claim.complete)) {
+            claimKind = verify.claimKindLabel(claim);
+          }
         }
 ```
 
@@ -11041,7 +11044,11 @@ beforeAll(async () => {
   it.each([
     [{ kind: 'allReals' }, String.raw`x \in \mathbb{R}`, '0*x = 0'],
     [{ kind: 'none' }, String.raw`\text{No solutions found}`, 'x^2 + 1 = 0'],
-    [{ kind: 'set', roots: [], complete: false }, String.raw`\text{No solutions found}`, 'x^2 + 1 = 0'],
+    [
+      { kind: 'set', roots: [], complete: false },
+      String.raw`\text{No solutions found}`,
+      'x^2 + 1 = 0',
+    ],
     [
       {
         kind: 'set',
@@ -11060,7 +11067,9 @@ beforeAll(async () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     mockSolveWithSteps.mockReturnValue(equationWith(answer));
     render(<SolverPanel />);
-    fireEvent.change(screen.getByLabelText('Solve Equation input'), { target: { value: equation } });
+    fireEvent.change(screen.getByLabelText('Solve Equation input'), {
+      target: { value: equation },
+    });
     await user.click(screen.getByRole('button', { name: 'Show Steps' }));
     const copy = await screen.findByRole('button', { name: 'Copy final answer to clipboard' });
     await act(async () => {
@@ -11100,7 +11109,9 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
       timeMs: 1,
     });
     render(<SolverPanel />);
-    fireEvent.change(screen.getByLabelText('Solve Equation input'), { target: { value: equation } });
+    fireEvent.change(screen.getByLabelText('Solve Equation input'), {
+      target: { value: equation },
+    });
     await user.click(screen.getByRole('button', { name: 'Show Steps' }));
   }
 
@@ -11117,12 +11128,17 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
     const details = document.querySelector('details');
     expect(details?.open).toBe(true);
     expect(details?.querySelector('s')).not.toBeNull();
-    // P7: the step list drops the FinalAnswer step, so the refuted value renders only inside the receipt.
-    expect(
-      [...document.querySelectorAll('annotation')]
-        .filter((a) => !a.closest('details'))
-        .map((a) => a.textContent),
-    ).not.toContain(String.raw`x \in \mathbb{R}`);
+    // P7: the step list drops the FinalAnswer step (the only step here), by role and name.
+    expect(screen.getByRole('list', { name: '0 solution steps' })).toBeInTheDocument();
+    // The engine's rejected output reaches the receipt, struck through (not only the summary's claim).
+    await waitFor(() => expect(details?.querySelector('p > s .math-renderer')).not.toBeNull());
+    // No raw LaTeX as text in the answer slot.
+    expect(slot.textContent).not.toContain('\\');
+    expect(slot.textContent).not.toContain('mathbb');
+    // Ruling 97: the live region names the verdict and the deciding check, without the witness value.
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe(
+      'Refuted: A check found a counterexample',
+    );
   });
 
   it('proves the correct roots of the cubic and labels the claim complete', async () => {
@@ -11132,6 +11148,7 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
       complete: true,
     });
     await waitFor(() => expect(screen.getByRole('status', { name: /Proved/ })).toBeInTheDocument());
+    expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(/^Proved: /);
     expect(screen.getByText('All real solutions')).toBeInTheDocument();
     expect(screen.queryByText('No verified answer')).not.toBeInTheDocument();
     const { verifyRoots } = await import('@nextcalc/math-engine/verify');
@@ -11144,6 +11161,75 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
     expect(
       screen.getByRole('button', { name: 'Copy final answer to clipboard' }),
     ).toBeInTheDocument();
+  });
+
+  it('never shows the previous receipt after a new solve', async () => {
+    const user = userEvent.setup();
+    await solve('x^3 - 3*x^2 + 2*x = 0', {
+      kind: 'set',
+      roots: [{ value: 0 }, { value: 1 }, { value: 2 }],
+      complete: true,
+    });
+    await waitFor(() => expect(screen.getByRole('status', { name: /Proved/ })).toBeInTheDocument());
+    mockSolveWithSteps.mockReturnValue({
+      problem: 'x^3 - 3*x^2 + 2*x = 0',
+      problemType: 'Equation',
+      steps: [finalStep],
+      answer: { kind: 'allReals' },
+      timeMs: 1,
+    });
+    await user.click(screen.getByRole('button', { name: 'Show Steps' }));
+    await waitFor(() => expect(screen.getByText('No verified answer')).toBeInTheDocument());
+    expect(screen.queryByRole('status', { name: /Proved/ })).not.toBeInTheDocument();
+    // A new receipt starts from its own default: the refuted one opens (receipt identity keys the view).
+    expect(document.querySelector('details')?.open).toBe(true);
+  });
+
+  it('shows the certified decimals and only certified multiplicities (3.6.1, row 8)', async () => {
+    const user = userEvent.setup();
+    await solve('x^3 - 4*x^2 + 5*x - 2 = 0', {
+      kind: 'set',
+      // The solver states multiplicity 3 for 2; only the double root 1 is certified with its multiplicity.
+      roots: [
+        { value: 1, multiplicity: 2 },
+        { value: 2, multiplicity: 3 },
+      ],
+      complete: true,
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const copy = await screen.findByRole('button', { name: 'Copy final answer to clipboard' });
+    await user.click(copy);
+    expect(writeText).toHaveBeenCalledWith(
+      String.raw`x = 1.0000000 \; (\text{multiplicity } 2) \;,\quad x = 2.00000000`,
+    );
+  });
+
+  it('claims nothing for an empty incomplete set: no "Solutions found" label (ruling 96)', async () => {
+    await solve('e^x = -1', { kind: 'set', roots: [], complete: false });
+    await waitFor(() =>
+      expect(screen.getByRole('status', { name: /Not checked/ })).toBeInTheDocument(),
+    );
+    expect(screen.queryByText('Solutions found')).not.toBeInTheDocument();
+    expect(document.querySelector('details')?.textContent).not.toContain('Solutions found');
+  });
+
+  it('clears the answer, seal, receipt and live region when the variable changes (ruling 95)', async () => {
+    const user = userEvent.setup();
+    await solve('x^3 - 3*x^2 + 2*x = 0', {
+      kind: 'set',
+      roots: [{ value: 0 }, { value: 1 }, { value: 2 }],
+      complete: true,
+    });
+    await waitFor(() => expect(screen.getByRole('status', { name: /Proved/ })).toBeInTheDocument());
+    await user.click(screen.getByRole('combobox', { name: 'Variable to solve for' }));
+    await user.click(await screen.findByRole('option', { name: 'y' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Final answer' })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(document.querySelector('details')).toBeNull();
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('');
   });
 
   it('labels an incomplete non-polynomial answer "Solutions found" and names its check (acceptance 9, P5)', async () => {
@@ -11164,7 +11250,7 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
 
 - [ ] **Step 3: Verify and commit.** All commands from the repository root in Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`.
   Run: `pnpm.exe exec vitest run --project @nextcalc/web apps/web/components/calculator apps/web/components/witness`
-  Expected: PASS (exit 0); `solver-panel.test.tsx` 15 tests (12 existing + 3 new), `solver-panel.steps.test.tsx` green, witness components 10 tests.
+  Expected: PASS (exit 0); `solver-panel.test.tsx` 19 tests (12 existing + the 3 above and the 4 that fix round 1 added, as committed), `solver-panel.steps.test.tsx` green, witness components 10 tests.
   Run: `pnpm.exe exec turbo run typecheck --filter=@nextcalc/web`
   Expected: exit 0.
   Run: `pnpm.exe exec biome check --write apps/web/components/calculator/solver-panel.tsx apps/web/components/calculator/solver-panel.test.tsx` (formats and applies safe fixes only), then `pnpm.exe exec biome ci --error-on-warnings apps/web/components/calculator/solver-panel.tsx apps/web/components/calculator/solver-panel.test.tsx`
