@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test';
 import { settleForAxe } from '../a11y-settle';
 import { AUTH_ENV_SKIP_REASON, AUTH_TAG, hasAuthEnv } from '../auth-state';
-import { message } from '../messages';
+import { localeMessage, message, messagePattern } from '../messages';
 import { en } from '../nav-locators';
 
 /** The spec's five pages (6.2); `/settings` is protected, so it runs signed in (see below). */
@@ -566,6 +566,253 @@ test.describe('S2 foundation (spec 6.2)', () => {
     const edge = (tab: Locator) => tab.evaluate((el) => getComputedStyle(el).borderBottomColor);
     const [on, off] = [await edge(active), await edge(inactive)];
     expect(on, `active ${on}, inactive ${off}`).not.toBe(off);
+  });
+
+  // Ruling 84: the browser-only checks the S2 task reviews left open.
+
+  test('/algorithms/zero-knowledge Range Proof says it is a simulation in en, de and ja (Task 13 review)', async ({
+    page,
+  }) => {
+    for (const locale of ['en', 'de', 'ja'] as const) {
+      await page.goto(`/${locale}/algorithms/zero-knowledge`);
+      // The protocol tab labels are the component's own copy, not catalogue strings.
+      await page.getByRole('tab', { name: 'Range Proof', exact: true }).click();
+      await expect(
+        page.getByText(localeMessage(locale, 'algorithms.zkpDemo.rangeSimulationNote'), {
+          exact: true,
+        }),
+        locale,
+      ).toBeVisible();
+    }
+  });
+
+  for (const locale of ['ru', 'de'] as const) {
+    test(`/${locale}/units: the feature badges fit their row at 375 px (Task 13 review)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 375, height: 800 });
+      await page.goto(`/${locale}/units`);
+      const first = page.getByText(localeMessage(locale, 'units.badge.categories'), {
+        exact: true,
+      });
+      await expect(first).toBeVisible();
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+      const row = first.locator('..');
+      const rowBox = await row.boundingBox();
+      if (!rowBox) throw new Error('the badge row has no box');
+      for (const key of ['categories', 'units', 'precision', 'accessibility']) {
+        const badge = row.getByText(localeMessage(locale, `units.badge.${key}`), { exact: true });
+        const box = await badge.boundingBox();
+        const fits =
+          box !== null &&
+          box.x >= rowBox.x - 0.5 &&
+          box.x + box.width <= rowBox.x + rowBox.width + 0.5 &&
+          (await badge.evaluate((el) => el.scrollWidth <= el.clientWidth));
+        expect(fits, `${key} ${JSON.stringify(box)} row ${JSON.stringify(rowBox)}`).toBe(true);
+      }
+      const { scroll, client } = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollWidth,
+        client: document.documentElement.clientWidth,
+      }));
+      expect(scroll, `/${locale}/units scrollWidth`).toBeLessThanOrEqual(client);
+    });
+  }
+
+  for (const scheme of SCHEMES) {
+    test(`/plot: the active mode tab is the muted fill over a 2 px ink edge, ${scheme} (Task 14 review)`, async ({
+      context,
+      page,
+      baseURL,
+    }) => {
+      await useScheme(context, page, baseURL, scheme);
+      await page.goto('/plot');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+      const list = page.getByRole('tablist').first();
+      const active = list.getByRole('tab', { selected: true });
+      const inactive = list.getByRole('tab', { selected: false }).first();
+      await expect(active).toBeVisible();
+      // toHaveCSS retries: the triggers transition their colours for 200 ms.
+      await expect(active).toHaveCSS(
+        'background-color',
+        await tokenColour(page, 'var(--color-muted)'),
+      );
+      await expect(active).toHaveCSS(
+        'border-bottom-color',
+        await tokenColour(page, 'var(--color-foreground)'),
+      );
+      await expect(active).toHaveCSS('border-bottom-width', '2px');
+      await expect(inactive).not.toHaveCSS(
+        'border-bottom-color',
+        await tokenColour(page, 'var(--color-foreground)'),
+      );
+    });
+
+    for (const { verdict, equation } of [
+      { verdict: 'proved', equation: 'x^3 - 3*x^2 + 2*x = 0' },
+      { verdict: 'refuted', equation: 'x^4 - 4*x^3 + 6*x^2 - 4*x + 1 = 0' },
+    ] as const) {
+      test(`/solver ${verdict} solve paints the seal and the receipt lines in their verdict tokens, ${scheme} (Task 15 review)`, async ({
+        context,
+        page,
+        baseURL,
+      }) => {
+        await useScheme(context, page, baseURL, scheme);
+        await page.goto('/solver');
+        await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+        const panel = page.getByRole('tabpanel');
+        await panel.getByRole('textbox').fill(equation);
+        await panel.getByRole('button', { name: message('solver.showSteps'), exact: true }).click();
+        const seal = page.getByRole('status', {
+          name: new RegExp(`^${message(`witness.verdict.${verdict}.label`)}`),
+        });
+        await expect(seal).toBeVisible({ timeout: 15_000 });
+        const tone = {
+          proved: await tokenColour(page, 'var(--color-proved)'),
+          refuted: await tokenColour(page, 'var(--color-refuted)'),
+          inkMuted: await tokenColour(page, 'var(--color-ink-muted)'),
+        };
+        expect(tone.proved).not.toBe(tone.refuted);
+        await expect(seal).toHaveCSS('color', tone[verdict]);
+        // A refuted receipt opens by default; a proved one is opened here.
+        const receipt = page.locator('details:has(li[data-check])');
+        if (verdict === 'proved') await receipt.locator('> summary').click();
+        await expect(receipt.locator('li[data-check]').first()).toBeVisible();
+        // Each line glyph's colour by its shape: pass, fail, inconclusive.
+        const glyphs = await receipt
+          .locator('li[data-check] > svg[data-glyph]')
+          .evaluateAll((els) =>
+            els.map((el) => ({
+              glyph: el.getAttribute('data-glyph'),
+              colour: getComputedStyle(el).color,
+            })),
+          );
+        const expected: Readonly<Record<string, string>> = {
+          check: tone.proved,
+          cross: tone.refuted,
+          'dotted-ring': tone.inkMuted,
+        };
+        for (const { glyph, colour } of glyphs) {
+          expect(colour, `${glyph} glyph`).toBe(
+            expected[glyph ?? ''] ?? `a known glyph, not ${glyph}`,
+          );
+        }
+        const lineGlyph = verdict === 'proved' ? 'check' : 'cross';
+        expect(
+          glyphs.some(({ glyph }) => glyph === lineGlyph),
+          `a ${lineGlyph} line`,
+        ).toBe(true);
+        if (verdict === 'refuted') {
+          // The struck output: each KaTeX base draws a 1.5 px line in the refuted ink (P7).
+          const struck = receipt.locator('p > s');
+          await expect(struck).toHaveCSS('color', tone.refuted);
+          const strike = await struck
+            .locator('.katex-base')
+            .first()
+            .evaluate((el) => {
+              const after = getComputedStyle(el, '::after');
+              return { height: after.height, background: after.backgroundColor };
+            });
+          expect(strike).toEqual({ height: '1.5px', background: tone.refuted });
+          await settleForAxe(page);
+          expect(await severeViolations(page)).toEqual([]);
+        }
+      });
+    }
+  }
+
+  for (const route of ['/practice', '/forum/new']) {
+    test(`${route} shows its text and controls at full opacity under reduced motion (Task 10 review)`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(route);
+      await expect(page.locator('#main-content')).toBeVisible();
+      // Signed out, /forum/new sends the visitor to sign-in: the page that loads is the one read.
+      if (route === '/forum/new') await expect(page).toHaveURL(/\/en\/auth\/signin\?/);
+      await settleForAxe(page);
+      // Every rendered element with its own text or a control role, painted with its own opacity
+      // times every ancestor's; a disabled control is dimmed on purpose and is left out.
+      const faded = await page.locator('#main-content').evaluate((root) => {
+        const controls =
+          'a[href], button, input, select, textarea, [role="button"], [role="tab"], [role="link"], [role="combobox"], [role="checkbox"], [role="radio"], [role="switch"]';
+        const found: string[] = [];
+        for (const el of root.querySelectorAll('*')) {
+          const hasText = Array.from(el.childNodes).some(
+            (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() !== '',
+          );
+          if (!hasText && !el.matches(controls)) continue;
+          if (el.matches(':disabled, [aria-disabled="true"]') || el.getClientRects().length === 0) {
+            continue;
+          }
+          let product = 1;
+          for (let node: Element | null = el; node; node = node.parentElement) {
+            product *= Number.parseFloat(getComputedStyle(node).opacity);
+          }
+          if (product < 1)
+            found.push(`${el.tagName} "${(el.textContent ?? '').trim().slice(0, 40)}" ${product}`);
+        }
+        return found;
+      });
+      expect(faded).toEqual([]);
+    });
+  }
+
+  for (const { route, name } of [
+    { route: '/', name: message('nav.home') },
+    { route: '/auth/signin', name: message('auth.goHome') },
+  ]) {
+    test(`the ${route === '/' ? 'nav' : 'sign-in'} logo has no glow on hover (Task 10 review)`, async ({
+      page,
+    }) => {
+      await page.goto(route);
+      const logo = page.getByRole('link', { name, exact: true }).first();
+      await expect(logo).toBeVisible();
+      await logo.hover();
+      // Polled past the hover transitions (300 ms): the link and everything inside it.
+      await expect
+        .poll(() =>
+          logo.evaluate((el) =>
+            [el, ...el.querySelectorAll('*')]
+              .map((node) => getComputedStyle(node))
+              .filter((style) => style.boxShadow !== 'none' || style.filter !== 'none')
+              .map((style) => `${style.boxShadow} | ${style.filter}`),
+          ),
+        )
+        .toEqual([]);
+    });
+  }
+
+  test('/ at 390 px: a long result scrolls inside the display, never the page (Task 16 review)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    const keypad = page.getByRole('group', { name: message('calc.keyboard'), exact: true });
+    await expect(keypad.getByRole('button').first()).toBeVisible();
+    await page.keyboard.type('2^300');
+    await page.keyboard.press('Enter');
+    const display = page.getByRole('region', { name: message('calc.display'), exact: true });
+    const result = display.getByRole('group', { name: messagePattern('calc.result') });
+    await expect(result).toBeVisible();
+    await settleForAxe(page);
+    const { scroll, client } = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      client: document.documentElement.clientWidth,
+    }));
+    expect(scroll, 'page scrollWidth').toBeLessThanOrEqual(client);
+    // Wider than its box, the result scrolls inside it to its last digit.
+    const reach = await result.evaluate((el) => {
+      const wider = el.scrollWidth > el.clientWidth;
+      el.scrollLeft = el.scrollWidth;
+      return {
+        wider,
+        overflowX: getComputedStyle(el).overflowX,
+        end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 1,
+      };
+    });
+    expect(reach).toEqual({ wider: true, overflowX: 'auto', end: true });
   });
 
   for (const locale of ['en', 'ru', 'es', 'uk', 'de', 'fr', 'ja', 'zh'] as const) {

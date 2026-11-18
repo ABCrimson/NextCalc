@@ -218,7 +218,7 @@ Paths are relative to `apps/web/`, except `DEVELOPMENT.md`, `docs/…` and `.cla
 | `test/design/raw-colour-ratchet.json` | Task 14 generates it: per-file raw-colour counts. Task 15: delete the two `components/witness/` entries (S1 lands first, so Task 14 records them: seal 6, receipt 6). | 14, 15 |
 | `scripts/codemods/ink-text.mjs` | Task 14 creates it: the dark-only-text codemod (class map: red to `text-destructive`, other hues 50-300 to `text-foreground`, 400 to `text-muted-foreground`; a dark fill to `bg-popover` on a positioned overlay, `bg-muted` in flow). Task 17 deletes it (run once, reviewed). | 14, 17 |
 | `components/witness/verdict-seal.tsx`, `components/witness/verdict-seal.test.tsx`, `components/witness/receipt.tsx`, `components/witness/receipt.test.tsx` | Created by S1: seal colours, receipt line-glyph colours and the rejected output's `STRIKE` from verdict tokens (pass `text-proved`, fail and strike `text-refuted`, skipped `text-ink-muted`; ruling 23); S1's 'tones %s' rows and strike assertion move to the tokens | 15 |
-| `e2e/visual/foundation.spec.ts` | Create: screenshots per theme, axe (with a solved /solver in both schemes, ruling 51), the /solver 360 px no-overflow check in 8 locales (WL-8), fonts, `pop` under reduced motion, Review Focus 1, 2, 4, and the gate-lane cases of the Tasks 1-11 reviews (hairline, caption and editor colours, the page-gutter edge, the mono zero, print nav and details, overlay elevation and the dropdown and select `pop`), and the cases of rulings 66 (/forum visible under reduced motion) and 70 (the display toolbar at 390 px) | 16 |
+| `e2e/visual/foundation.spec.ts` | Create: screenshots per theme, axe (with a solved /solver in both schemes, ruling 51), the /solver 360 px no-overflow check in 8 locales (WL-8), fonts, `pop` under reduced motion, Review Focus 1, 2, 4, and the gate-lane cases of the Tasks 1-11 reviews (hairline, caption and editor colours, the page-gutter edge, the mono zero, print nav and details, overlay elevation and the dropdown and select `pop`), and the cases of rulings 66 (/forum visible under reduced motion) and 70 (the display toolbar at 390 px); the S2 final fix wave adds the cases of rulings 72, 77, 78 and 81 and, for ruling 84, the open browser checks of the Task 10, 13, 14, 15 and 16 reviews | 16 |
 | `e2e/visual/foundation.spec.ts-snapshots/` | Create: 19 signed-out `-chromium-win32` baselines (the 4 `/settings` `-chromium-auth-win32` ones only with a test database) | 16 |
 | `playwright.config.ts` | `chromium-auth` `testMatch` gains `foundation` | 16 |
 | `DEVELOPMENT.md`, `docs/ARCHITECTURE.md`, `README.md`, `components/algorithms/README.md` | Docs true to the tokens, the fonts and the deleted decoration (located by the greps of Step 7) | 17 |
@@ -5226,7 +5226,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test';
 import { settleForAxe } from '../a11y-settle';
 import { AUTH_ENV_SKIP_REASON, AUTH_TAG, hasAuthEnv } from '../auth-state';
-import { message } from '../messages';
+import { localeMessage, message, messagePattern } from '../messages';
 import { en } from '../nav-locators';
 
 /** The spec's five pages (6.2); `/settings` is protected, so it runs signed in (see below). */
@@ -5791,6 +5791,253 @@ test.describe('S2 foundation (spec 6.2)', () => {
     expect(on, `active ${on}, inactive ${off}`).not.toBe(off);
   });
 
+  // Ruling 84: the browser-only checks the S2 task reviews left open.
+
+  test('/algorithms/zero-knowledge Range Proof says it is a simulation in en, de and ja (Task 13 review)', async ({
+    page,
+  }) => {
+    for (const locale of ['en', 'de', 'ja'] as const) {
+      await page.goto(`/${locale}/algorithms/zero-knowledge`);
+      // The protocol tab labels are the component's own copy, not catalogue strings.
+      await page.getByRole('tab', { name: 'Range Proof', exact: true }).click();
+      await expect(
+        page.getByText(localeMessage(locale, 'algorithms.zkpDemo.rangeSimulationNote'), {
+          exact: true,
+        }),
+        locale,
+      ).toBeVisible();
+    }
+  });
+
+  for (const locale of ['ru', 'de'] as const) {
+    test(`/${locale}/units: the feature badges fit their row at 375 px (Task 13 review)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 375, height: 800 });
+      await page.goto(`/${locale}/units`);
+      const first = page.getByText(localeMessage(locale, 'units.badge.categories'), {
+        exact: true,
+      });
+      await expect(first).toBeVisible();
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+      const row = first.locator('..');
+      const rowBox = await row.boundingBox();
+      if (!rowBox) throw new Error('the badge row has no box');
+      for (const key of ['categories', 'units', 'precision', 'accessibility']) {
+        const badge = row.getByText(localeMessage(locale, `units.badge.${key}`), { exact: true });
+        const box = await badge.boundingBox();
+        const fits =
+          box !== null &&
+          box.x >= rowBox.x - 0.5 &&
+          box.x + box.width <= rowBox.x + rowBox.width + 0.5 &&
+          (await badge.evaluate((el) => el.scrollWidth <= el.clientWidth));
+        expect(fits, `${key} ${JSON.stringify(box)} row ${JSON.stringify(rowBox)}`).toBe(true);
+      }
+      const { scroll, client } = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollWidth,
+        client: document.documentElement.clientWidth,
+      }));
+      expect(scroll, `/${locale}/units scrollWidth`).toBeLessThanOrEqual(client);
+    });
+  }
+
+  for (const scheme of SCHEMES) {
+    test(`/plot: the active mode tab is the muted fill over a 2 px ink edge, ${scheme} (Task 14 review)`, async ({
+      context,
+      page,
+      baseURL,
+    }) => {
+      await useScheme(context, page, baseURL, scheme);
+      await page.goto('/plot');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+      const list = page.getByRole('tablist').first();
+      const active = list.getByRole('tab', { selected: true });
+      const inactive = list.getByRole('tab', { selected: false }).first();
+      await expect(active).toBeVisible();
+      // toHaveCSS retries: the triggers transition their colours for 200 ms.
+      await expect(active).toHaveCSS(
+        'background-color',
+        await tokenColour(page, 'var(--color-muted)'),
+      );
+      await expect(active).toHaveCSS(
+        'border-bottom-color',
+        await tokenColour(page, 'var(--color-foreground)'),
+      );
+      await expect(active).toHaveCSS('border-bottom-width', '2px');
+      await expect(inactive).not.toHaveCSS(
+        'border-bottom-color',
+        await tokenColour(page, 'var(--color-foreground)'),
+      );
+    });
+
+    for (const { verdict, equation } of [
+      { verdict: 'proved', equation: 'x^3 - 3*x^2 + 2*x = 0' },
+      { verdict: 'refuted', equation: 'x^4 - 4*x^3 + 6*x^2 - 4*x + 1 = 0' },
+    ] as const) {
+      test(`/solver ${verdict} solve paints the seal and the receipt lines in their verdict tokens, ${scheme} (Task 15 review)`, async ({
+        context,
+        page,
+        baseURL,
+      }) => {
+        await useScheme(context, page, baseURL, scheme);
+        await page.goto('/solver');
+        await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+        const panel = page.getByRole('tabpanel');
+        await panel.getByRole('textbox').fill(equation);
+        await panel.getByRole('button', { name: message('solver.showSteps'), exact: true }).click();
+        const seal = page.getByRole('status', {
+          name: new RegExp(`^${message(`witness.verdict.${verdict}.label`)}`),
+        });
+        await expect(seal).toBeVisible({ timeout: 15_000 });
+        const tone = {
+          proved: await tokenColour(page, 'var(--color-proved)'),
+          refuted: await tokenColour(page, 'var(--color-refuted)'),
+          inkMuted: await tokenColour(page, 'var(--color-ink-muted)'),
+        };
+        expect(tone.proved).not.toBe(tone.refuted);
+        await expect(seal).toHaveCSS('color', tone[verdict]);
+        // A refuted receipt opens by default; a proved one is opened here.
+        const receipt = page.locator('details:has(li[data-check])');
+        if (verdict === 'proved') await receipt.locator('> summary').click();
+        await expect(receipt.locator('li[data-check]').first()).toBeVisible();
+        // Each line glyph's colour by its shape: pass, fail, inconclusive.
+        const glyphs = await receipt
+          .locator('li[data-check] > svg[data-glyph]')
+          .evaluateAll((els) =>
+            els.map((el) => ({
+              glyph: el.getAttribute('data-glyph'),
+              colour: getComputedStyle(el).color,
+            })),
+          );
+        const expected: Readonly<Record<string, string>> = {
+          check: tone.proved,
+          cross: tone.refuted,
+          'dotted-ring': tone.inkMuted,
+        };
+        for (const { glyph, colour } of glyphs) {
+          expect(colour, `${glyph} glyph`).toBe(
+            expected[glyph ?? ''] ?? `a known glyph, not ${glyph}`,
+          );
+        }
+        const lineGlyph = verdict === 'proved' ? 'check' : 'cross';
+        expect(
+          glyphs.some(({ glyph }) => glyph === lineGlyph),
+          `a ${lineGlyph} line`,
+        ).toBe(true);
+        if (verdict === 'refuted') {
+          // The struck output: each KaTeX base draws a 1.5 px line in the refuted ink (P7).
+          const struck = receipt.locator('p > s');
+          await expect(struck).toHaveCSS('color', tone.refuted);
+          const strike = await struck
+            .locator('.katex-base')
+            .first()
+            .evaluate((el) => {
+              const after = getComputedStyle(el, '::after');
+              return { height: after.height, background: after.backgroundColor };
+            });
+          expect(strike).toEqual({ height: '1.5px', background: tone.refuted });
+          await settleForAxe(page);
+          expect(await severeViolations(page)).toEqual([]);
+        }
+      });
+    }
+  }
+
+  for (const route of ['/practice', '/forum/new']) {
+    test(`${route} shows its text and controls at full opacity under reduced motion (Task 10 review)`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(route);
+      await expect(page.locator('#main-content')).toBeVisible();
+      // Signed out, /forum/new sends the visitor to sign-in: the page that loads is the one read.
+      if (route === '/forum/new') await expect(page).toHaveURL(/\/en\/auth\/signin\?/);
+      await settleForAxe(page);
+      // Every rendered element with its own text or a control role, painted with its own opacity
+      // times every ancestor's; a disabled control is dimmed on purpose and is left out.
+      const faded = await page.locator('#main-content').evaluate((root) => {
+        const controls =
+          'a[href], button, input, select, textarea, [role="button"], [role="tab"], [role="link"], [role="combobox"], [role="checkbox"], [role="radio"], [role="switch"]';
+        const found: string[] = [];
+        for (const el of root.querySelectorAll('*')) {
+          const hasText = Array.from(el.childNodes).some(
+            (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() !== '',
+          );
+          if (!hasText && !el.matches(controls)) continue;
+          if (el.matches(':disabled, [aria-disabled="true"]') || el.getClientRects().length === 0) {
+            continue;
+          }
+          let product = 1;
+          for (let node: Element | null = el; node; node = node.parentElement) {
+            product *= Number.parseFloat(getComputedStyle(node).opacity);
+          }
+          if (product < 1)
+            found.push(`${el.tagName} "${(el.textContent ?? '').trim().slice(0, 40)}" ${product}`);
+        }
+        return found;
+      });
+      expect(faded).toEqual([]);
+    });
+  }
+
+  for (const { route, name } of [
+    { route: '/', name: message('nav.home') },
+    { route: '/auth/signin', name: message('auth.goHome') },
+  ]) {
+    test(`the ${route === '/' ? 'nav' : 'sign-in'} logo has no glow on hover (Task 10 review)`, async ({
+      page,
+    }) => {
+      await page.goto(route);
+      const logo = page.getByRole('link', { name, exact: true }).first();
+      await expect(logo).toBeVisible();
+      await logo.hover();
+      // Polled past the hover transitions (300 ms): the link and everything inside it.
+      await expect
+        .poll(() =>
+          logo.evaluate((el) =>
+            [el, ...el.querySelectorAll('*')]
+              .map((node) => getComputedStyle(node))
+              .filter((style) => style.boxShadow !== 'none' || style.filter !== 'none')
+              .map((style) => `${style.boxShadow} | ${style.filter}`),
+          ),
+        )
+        .toEqual([]);
+    });
+  }
+
+  test('/ at 390 px: a long result scrolls inside the display, never the page (Task 16 review)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    const keypad = page.getByRole('group', { name: message('calc.keyboard'), exact: true });
+    await expect(keypad.getByRole('button').first()).toBeVisible();
+    await page.keyboard.type('2^300');
+    await page.keyboard.press('Enter');
+    const display = page.getByRole('region', { name: message('calc.display'), exact: true });
+    const result = display.getByRole('group', { name: messagePattern('calc.result') });
+    await expect(result).toBeVisible();
+    await settleForAxe(page);
+    const { scroll, client } = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      client: document.documentElement.clientWidth,
+    }));
+    expect(scroll, 'page scrollWidth').toBeLessThanOrEqual(client);
+    // Wider than its box, the result scrolls inside it to its last digit.
+    const reach = await result.evaluate((el) => {
+      const wider = el.scrollWidth > el.clientWidth;
+      el.scrollLeft = el.scrollWidth;
+      return {
+        wider,
+        overflowX: getComputedStyle(el).overflowX,
+        end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 1,
+      };
+    });
+    expect(reach).toEqual({ wider: true, overflowX: 'auto', end: true });
+  });
+
   for (const locale of ['en', 'ru', 'es', 'uk', 'de', 'fr', 'ja', 'zh'] as const) {
     test(`/${locale}/solver: no horizontal overflow at 360 px (WL-8)`, async ({ page }) => {
       await page.setViewportSize({ width: 360, height: 800 });
@@ -6318,4 +6565,4 @@ Left to the controller:
 27. The complex page's inline colours were made `light-dark()` pairs by wave C (23 pairs); its remaining 42 raw `oklch()` lines are decoration. Of the 42, Task 7 deletes 4 (gradient-text styles), Task 8 deletes 8 (inline `boxShadow` glows), Task 10 deletes 3 (backdrop orbs); 27 stay as page decoration for S3+ and Task 14's ratchet counts them.
 28. Rulings 47 and 51-53 (pre-flight after S1, 2026-11-18): WL-7 lands in Task 14 (Step 4a: the solver step badges, operation line and copy tick on ink, with a computed contrast test); WL-8 in Tasks 3 and 16 (Task 3 Step 6a: the /solver H1 shrinks and wraps; Task 16: the 360 px no-overflow case in all 8 locales); Task 16 gains the solved-state axe cases for /solver in both schemes (option A, ruling 51); Task 15 puts the strike on the refuted rejected output (`STRIKE`, S1 ruling 45 b) in the refuted token with the line glyphs. Where the two pre-flight seats gave text for the same lines, seat pf-s1's was applied (ruling 53).
 
-Follow-ups (noticed, not in this plan; Task 17 Step 9 reports the ruling-bound ones): `animate-spin` spinners remain (not on P13's list); the Button's `hover:-translate-y-0.5` lift and its kept `relative overflow-hidden group` base; applying the typography scale page by page (S3); `packages/plot-engine/src/renderers/canvas-2d.ts:345` (`10px system-ui, sans-serif`) and `webgl-3d.ts:182, 201` (`bold …px sans-serif`) hard-code canvas families and cannot import `next/font` (ruling 24: S3 gives plot-engine a font option; Task 17 Step 9 item 5); canvases paint once before Plex loads and keep the fallback until their next redraw, so S3's font warm-up (spec 5.3) should request a redraw when `document.fonts` is ready; `common.live` becomes unused after Task 9 and no test catches unused keys; the 5 canvas-island files with dark-only text (S3, with the plot surfaces); the complex page's 27 decoration lines and the home bento (S3+, S6); `-linux` baselines and the signed-in evidence (ruling 18); series-token confinement to plot surfaces (P11's second clause) has no test in S2 because the spec assigns none; the calculator keyboard's entrance stagger (`components/calculator/keyboard.tsx`, opacity 0 with a 0.3 s delay per key) is motion without a change of truth (P13) and stays until S3 applies the page-by-page pass (ruling 54). Carried from the task reviews (Waves B-D, each recorded, none fixed in S2): the `units.*` keys of `messages/uk.json` and `messages/de.json` hold 21 English values beside the two Task 13 translated, and the /ru solver panel copy is mostly English (P14, the i18n sweep of a later slice); `app/[locale]/game-theory/page.tsx` kept arbitrary `text-[oklch(...)]` player-hue literals that the raw-colour ratchet did not count (14 arbitrary `oklch()` class literals under `app` and `components` at 97e0531): the S2 final fix wave widened the ratchet to `oklch(` and `hsl(` literals and `lib/` (ruling 76) and moved the light-scheme text off them (DS-4); the density mechanism (`data-density`, the `--density` tokens, `.density-row`) ships in S2 and no product row reads the class yet: S3 applies `.density-row` to the matrix, stats and worksheet rows when it rebuilds them (ruling 82), and `e2e/density.spec.ts` measures a probe element until then; the gradient and hue fills the Task 16 baselines show (the forum New Post button, topic chips and guidelines panel, the keypad coloured keys, the plot canvas drawn black in the light scheme) wait for the S3 page sweep (ruling 67); the scroll-dependent nav state (ruling 64) is S6; the S2 final fix wave hides the floating shortcuts button below `lg`, where it covered keypad keys (ruling 78; the `?` key still opens the dialog), and S3's home rebuild decides where a touch launcher goes; /plot's plot-type tab strip scrolls inside itself on phones (ruling 77) until S3 rebuilds the plot surface; the signed-in surfaces with no browser evidence on this host (the `/settings` baselines and axe cases, the forum and worksheet-sharing controls, the six surfaces Task 14 review lists) wait on the owner test-database decision (ruling 18); `e2e/a11y-settle.ts` waits 2 s of unchanged inline styles, sized to the longest entrance start delay on a scanned route (1.6 s on /algorithms), so index-based staggers on unscanned views (QuantumSimulator, practice mode) can exceed it with long lists: recheck the window when a later slice scans such a view. Task 16's gate lane left these UNSETTLED (its report): the /solver example card's `--color-rule` border (T2-r1); canvas-page labels in Plex Mono after `document.fonts.ready` on /chaos or /fourier (T3-3); the `overlay` utility's fill at runtime (T4-2); a dev-mode pass with no hydration warnings (T5-2); the tooltip's `pop` entry and exit, and the dropdown and select unmount under reduced motion (T6-1); no undimmed edge band on the backdrops during the 180 ms scale (T6-2); menu and select item outlines under forced colours (T6-3); the hero headings of /complex, /units, /symbolic, /stats, /profile and /problems in solid serif ink with their axe contrast, and the display, history and share-result states (T7); the elevation of the shortcuts onboarding tip, the bifurcation Presets dropdown and the PWA install prompt (T8-1); the toggle-group selected segment's ink border on /fourier and /pde (T8-2); the PresetChip active and hover borders on /plot (T8-3); the bento tiles and footer below the viewport-only home screenshot (T9-2); the /solver/ode switch thumbs without a shadow (T8-r1).
+Follow-ups (noticed, not in this plan; Task 17 Step 9 reports the ruling-bound ones): `animate-spin` spinners remain (not on P13's list); the Button's `hover:-translate-y-0.5` lift and its kept `relative overflow-hidden group` base; applying the typography scale page by page (S3); `packages/plot-engine/src/renderers/canvas-2d.ts:345` (`10px system-ui, sans-serif`) and `webgl-3d.ts:182, 201` (`bold …px sans-serif`) hard-code canvas families and cannot import `next/font` (ruling 24: S3 gives plot-engine a font option; Task 17 Step 9 item 5); canvases paint once before Plex loads and keep the fallback until their next redraw, so S3's font warm-up (spec 5.3) should request a redraw when `document.fonts` is ready; `common.live` becomes unused after Task 9 and no test catches unused keys; the 5 canvas-island files with dark-only text (S3, with the plot surfaces); the complex page's 27 decoration lines and the home bento (S3+, S6); `-linux` baselines and the signed-in evidence (ruling 18); series-token confinement to plot surfaces (P11's second clause) has no test in S2 because the spec assigns none; the calculator keyboard's entrance stagger (`components/calculator/keyboard.tsx`, opacity 0 with a 0.3 s delay per key) is motion without a change of truth (P13) and stays until S3 applies the page-by-page pass (ruling 54). Carried from the task reviews (Waves B-D, each recorded, none fixed in S2): the `units.*` keys of `messages/uk.json` and `messages/de.json` hold 21 English values beside the two Task 13 translated, and the /ru solver panel copy is mostly English (P14, the i18n sweep of a later slice); `app/[locale]/game-theory/page.tsx` kept arbitrary `text-[oklch(...)]` player-hue literals that the raw-colour ratchet did not count (14 arbitrary `oklch()` class literals under `app` and `components` at 97e0531): the S2 final fix wave widened the ratchet to `oklch(` and `hsl(` literals and `lib/` (ruling 76) and moved the light-scheme text off them (DS-4); the density mechanism (`data-density`, the `--density` tokens, `.density-row`) ships in S2 and no product row reads the class yet: S3 applies `.density-row` to the matrix, stats and worksheet rows when it rebuilds them (ruling 82), and `e2e/density.spec.ts` measures a probe element until then; the gradient and hue fills the Task 16 baselines show (the forum New Post button, topic chips and guidelines panel, the keypad coloured keys, the plot canvas drawn black in the light scheme) wait for the S3 page sweep (ruling 67); the scroll-dependent nav state (ruling 64) is S6; the S2 final fix wave hides the floating shortcuts button below `lg`, where it covered keypad keys (ruling 78; the `?` key still opens the dialog), and S3's home rebuild decides where a touch launcher goes; /plot's plot-type tab strip scrolls inside itself on phones (ruling 77) until S3 rebuilds the plot surface; the signed-in surfaces with no browser evidence on this host (the `/settings` baselines and axe cases, the forum and worksheet-sharing controls, the six surfaces Task 14 review lists) wait on the owner test-database decision (ruling 18); `e2e/a11y-settle.ts` waits 2 s of unchanged inline styles, sized to the longest entrance start delay on a scanned route (1.6 s on /algorithms), so index-based staggers on unscanned views (QuantumSimulator, practice mode) can exceed it with long lists: recheck the window when a later slice scans such a view. Task 16's gate lane left these UNSETTLED (its report): the /solver example card's `--color-rule` border (T2-r1); canvas-page labels in Plex Mono after `document.fonts.ready` on /chaos or /fourier (T3-3); the `overlay` utility's fill at runtime (T4-2); a dev-mode pass with no hydration warnings (T5-2); the tooltip's `pop` entry and exit, and the dropdown and select unmount under reduced motion (T6-1); no undimmed edge band on the backdrops during the 180 ms scale (T6-2); menu and select item outlines under forced colours (T6-3); the hero headings of /complex, /units, /symbolic, /stats, /profile and /problems in solid serif ink with their axe contrast, and the display, history and share-result states (T7); the elevation of the shortcuts onboarding tip, the bifurcation Presets dropdown and the PWA install prompt (T8-1); the toggle-group selected segment's ink border on /fourier and /pde (T8-2); the PresetChip active and hover borders on /plot (T8-3); the bento tiles and footer below the viewport-only home screenshot (T9-2); the /solver/ode switch thumbs without a shadow (T8-r1). The S2 final fix wave (ruling 84) settled the other open browser checks as `foundation.spec.ts` cases (the Range Proof simulation line, the /ru and /de units badge row at 375 px, the /plot active mode tab, the proved and refuted /solver seal, receipt glyphs, struck output and refuted axe, /practice and the signed-out /forum/new landing under reduced motion, the nav and sign-in logo hover, the 2^300 result at 390 px) and recorded the rest: the pending seal renders on no route (the solver verifies synchronously and passes only a final verdict), and a forum post detail and /problems show the error boundary with the database unreachable (owner test-database decision, ruling 18); `messages/de.json` `units.badge.*` is English too (P14).
