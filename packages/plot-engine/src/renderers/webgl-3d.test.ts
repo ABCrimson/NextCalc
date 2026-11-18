@@ -381,7 +381,12 @@ describe('procedural HDR environment cubemap (plot-engine-24)', () => {
     const order: string[] = [];
     setTimeout(() => order.push('timer'), 0);
 
-    await createProceduralHDRCubeMapAsync('black-hole-merger', tiny, { sliceMs: 0 });
+    // A 2-texel face: with sliceMs 0 the generator hops once per row of each of the six
+    // faces (12 timer hops), so the ordering assertion does not wait on 192 hops of the
+    // platform's timer granularity. The cast is the same one `tiny` uses: the type admits
+    // only the production face sizes.
+    const twoTexels = 2 as unknown as CubemapResolution;
+    await createProceduralHDRCubeMapAsync('black-hole-merger', twoTexels, { sliceMs: 0 });
     order.push('done');
 
     expect(order).toEqual(['timer', 'done']);
