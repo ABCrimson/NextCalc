@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSettingsStore } from '@/lib/stores/settings-store';
@@ -59,5 +61,17 @@ describe('Display', () => {
     intl.locale = 'de';
     render(<Display expression="x" result={1234567.5} />);
     expect(screen.getByRole('status').textContent).toContain('"1.234.567,5"');
+  });
+});
+
+describe('Display tab list surface (spec 5.8: no glass)', () => {
+  it('sets no black tint, backdrop blur or white hairline on the TabsList', () => {
+    const source = readFileSync(resolve(import.meta.dirname, 'display.tsx'), 'utf8');
+    const tabsList = source.match(/<TabsList className="([^"]*)"/);
+    expect(tabsList).not.toBeNull();
+    const classes = tabsList?.[1] ?? '';
+    expect(classes).not.toContain('bg-black/');
+    expect(classes).not.toContain('backdrop-blur');
+    expect(classes).not.toContain('border-white/');
   });
 });

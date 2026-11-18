@@ -99,12 +99,13 @@ describe('custom utilities are Tailwind v4 @utility rules', () => {
   }
 
   it('takes responsive and state variants', async () => {
-    const out = await build(['md:glass', 'hover:glass-heavy', 'dark:noise', 'md:scrollbar-none']);
+    const esc = String.fromCharCode(92);
+    const out = await build(['md:overlay', 'hover:overlay', 'dark:overlay', 'md:scrollbar-none']);
     const md = out.slice(out.indexOf('@media (width >= 48rem)'));
-    expect(md).toContain('.md\\:glass {');
+    expect(md).toContain(`.md${esc}:overlay {`);
     expect(md).toContain('.md\\:scrollbar-none::-webkit-scrollbar {');
-    expect(out).toContain('.hover\\:glass-heavy:hover {');
-    expect(out).toContain('.dark\\:noise:where([data-theme=dark], [data-theme=dark] *) {');
+    expect(out).toContain(`.hover${esc}:overlay:hover {`);
+    expect(out).toContain(`.dark${esc}:overlay:where([data-theme=dark], [data-theme=dark] *) {`);
   });
 
   it('transition-smooth names its properties and uses motion tokens, never `all`', async () => {

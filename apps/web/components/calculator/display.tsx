@@ -105,7 +105,7 @@ export function Display({ expression, result, status = 'idle', mode, angle }: Di
         {/* Top bar: tab switcher on the left, share button on the right */}
         <div className="flex items-start justify-between mb-6 gap-3 min-w-0">
           <Tabs defaultValue="plain" className="flex-1 min-w-0">
-            <TabsList className="bg-black/20 backdrop-blur-md p-1.5 rounded-xl border border-white/5">
+            <TabsList className="p-1.5 rounded-xl border border-border">
               <TabsTrigger
                 value="plain"
                 className="data-[state=active]:bg-linear-to-br/oklab data-[state=active]:from-primary data-[state=active]:to-calculator-special data-[state=active]:shadow-lg data-[state=active]:shadow-primary/30 data-[state=active]:text-primary-foreground rounded-lg transition-all duration-200 font-medium text-muted-foreground hover:text-foreground px-4 py-2"
