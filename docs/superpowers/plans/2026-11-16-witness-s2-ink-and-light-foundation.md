@@ -2380,7 +2380,17 @@ import path from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './dropdown-menu';
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from './dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './select';
 import { Tabs, TabsList, TabsTrigger } from './tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip';
@@ -2430,13 +2440,27 @@ describe('overlays enter and exit through pop (spec 5.5 rule 7)', () => {
         <DropdownMenuTrigger>Open</DropdownMenuTrigger>
         <DropdownMenuContent>
           <DropdownMenuItem>Alpha</DropdownMenuItem>
+          <DropdownMenuCheckboxItem checked>Beta</DropdownMenuCheckboxItem>
+          <DropdownMenuRadioGroup value="c">
+            <DropdownMenuRadioItem value="c">Gamma</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>More</DropdownMenuSubTrigger>
+          </DropdownMenuSub>
         </DropdownMenuContent>
       </DropdownMenu>,
     );
     expectOverlay(document.querySelector('[data-slot="dropdown-menu-content"]'));
-    const item = classesOf(screen.getByRole('menuitem', { name: 'Alpha' }));
-    expect(item).toEqual(expect.arrayContaining(FOCUS_OUTLINE));
-    expect(item).not.toContain('outline-none');
+    for (const [role, name] of [
+      ['menuitem', 'Alpha'],
+      ['menuitemcheckbox', 'Beta'],
+      ['menuitemradio', 'Gamma'],
+      ['menuitem', 'More'],
+    ] as const) {
+      const classes = classesOf(screen.getByRole(role, { name }));
+      expect(classes).toEqual(expect.arrayContaining(FOCUS_OUTLINE));
+      expect(classes).not.toContain('outline-none');
+    }
   });
 
   it('select content, and options with an ink focus outline', () => {
