@@ -470,11 +470,11 @@ export function PlotExportToolbar({
             aria-haspopup="menu"
             disabled={isExporting}
             className="
-              border-border/60 bg-background/60 backdrop-blur-sm
+              border-border/60
               hover:bg-accent/80 hover:border-border
               text-foreground
               focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
-              gap-1.5
+              gap-1.5 bg-background
             "
           >
             {isExporting ? (

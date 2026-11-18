@@ -161,7 +161,7 @@ async function copyToClipboard(text: string): Promise<boolean> {
 
 /**
  * StatCard component for displaying individual statistics.
- * Uses glass-morphism treatment with semantic color tokens.
+ * An opaque paper card with a hairline border and semantic color tokens.
  */
 interface StatCardProps {
   label: string;
@@ -186,8 +186,7 @@ function StatCard({ label, value, accent, onCopy, copied }: StatCardProps) {
       className={cn(
         'group relative flex items-center justify-between p-3 rounded-xl',
         'border border-border',
-        'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60',
-        'backdrop-blur-md',
+        'bg-card',
         'hover:border-primary/30',
         'transition-all duration-300',
       )}
@@ -604,7 +603,7 @@ function SectionDivider({ className }: { className?: string }) {
 }
 
 /**
- * Glass panel wrapper for result sections.
+ * Paper panel wrapper (hairline border, accent top line) for result sections.
  */
 interface GlassPanelProps {
   children: ReactNode;
@@ -628,8 +627,7 @@ function GlassPanel({ children, className, accent = 'primary' }: GlassPanelProps
       className={cn(
         'relative rounded-xl overflow-hidden',
         'border border-border',
-        'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60',
-        'backdrop-blur-md',
+        'bg-card',
         className,
       )}
     >
@@ -1032,7 +1030,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
 
   if (!statsModule) {
     return (
-      <Card className="w-full max-w-4xl bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border-border">
+      <Card className="w-full max-w-4xl border-border bg-card">
         <CardContent className="p-8">
           {loadFailed ? (
             <Alert variant="destructive" live="assertive" className="flex items-start gap-2">
@@ -1057,8 +1055,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
     <Card
       className={cn(
         'w-full max-w-4xl',
-        'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60',
-        'backdrop-blur-md',
+        'bg-card',
         'border border-border',
         'relative overflow-hidden',
       )}

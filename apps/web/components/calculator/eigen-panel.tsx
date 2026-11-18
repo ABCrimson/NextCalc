@@ -1020,7 +1020,7 @@ export function EigenPanel() {
         <Button
           onClick={handleCompute}
           disabled={isPending}
-          className={cn('w-full sm:w-auto', isPending && 'animate-pulse')}
+          className="w-full sm:w-auto"
           aria-busy={isPending}
           aria-live="polite"
         >

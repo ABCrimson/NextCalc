@@ -105,7 +105,7 @@ function GalleryCard({
       href={{ pathname: '/worksheet', query: { id: worksheet.id } }}
       aria-label={`${openLabel}: ${worksheet.title}`}
       className={[
-        'group flex flex-col gap-3 rounded-xl border border-border/50 bg-card/50 backdrop-blur-md',
+        'group flex flex-col gap-3 rounded-xl border border-border/50 bg-card',
         'p-5 transition-all duration-200',
         'hover:border-cyan-500/40',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
@@ -172,18 +172,6 @@ export default async function GpuLabPage({ params }: PageProps) {
 
   return (
     <div className="min-h-screen relative">
-      {/* Ambient background */}
-      <div
-        className="fixed inset-0 -z-10 pointer-events-none"
-        aria-hidden="true"
-        style={{
-          background: `
-            radial-gradient(at 20% 20%, oklch(0.55 0.15 220 / 0.07) 0%, transparent 50%),
-            radial-gradient(at 80% 70%, oklch(0.55 0.20 264 / 0.05) 0%, transparent 50%)
-          `,
-        }}
-      />
-
       <div className="container mx-auto max-w-6xl px-4 py-10">
         {/* Header */}
         <header className="mb-8">
@@ -205,7 +193,7 @@ export default async function GpuLabPage({ params }: PageProps) {
 
         {/* Gallery grid */}
         {galleryItems.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-border/50 bg-card/30 backdrop-blur-md py-20 text-center">
+          <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-border/50 py-20 text-center bg-card">
             <Zap className="size-10 text-muted-foreground/30" aria-hidden="true" />
             <p className="text-sm text-muted-foreground max-w-sm">{t('empty')}</p>
           </div>

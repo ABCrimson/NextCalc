@@ -1,7 +1,8 @@
 /**
  * Text overlays on the Lorenz 3D canvas meet WCAG 2.2 AA (4.5:1 for text under
  * 18.66px bold): the canvas clears to #050912 in both themes, so every overlay
- * is measured against that colour, through its own translucent backing.
+ * is measured against that colour, through its own backing (opaque black or
+ * translucent black).
  */
 
 import { readFileSync } from 'node:fs';
@@ -47,9 +48,9 @@ describe('Lorenz canvas overlays meet 4.5:1 over the canvas', () => {
   // [overlay, classes that must appear together in the source, text, text alpha, backing alpha]
   const overlays: Array<[string, string, Rgb, number, number]> = [
     ['idle hint', 'text-white/60 font-mono bg-black/80', WHITE, 0.6, 0.8],
-    ['interaction hint', 'text-cyan-400/80 font-mono bg-black/80', CYAN_400, 0.8, 0.8],
-    ['point-count badge', 'text-white/60 font-mono bg-black/55', WHITE, 0.6, 0.55],
-    ['pipeline badge', 'text-cyan-400/70 font-mono bg-black/55', CYAN_400, 0.7, 0.55],
+    ['interaction hint', 'text-cyan-400/80 font-mono bg-black px-2', CYAN_400, 0.8, 1],
+    ['point-count badge', 'text-white/60 font-mono bg-black px-2', WHITE, 0.6, 1],
+    ['pipeline badge', 'text-cyan-400/70 font-mono bg-black px-2', CYAN_400, 0.7, 1],
     ['zoom readout', 'font-mono text-white/50 bg-black/40', WHITE, 0.5, 0.4],
   ];
 

@@ -1417,70 +1417,10 @@ export default function GraphAlgorithmsPage() {
   // -------------------------------------------------------------------------
   // RENDER
   // -------------------------------------------------------------------------
-  const glassPanel =
-    'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border';
+  const glassPanel = 'border border-border bg-card';
 
   return (
     <div className="min-h-screen py-10 px-4 relative">
-      {/* Animated background orbs */}
-      <div className="fixed inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
-        <m.div
-          className="absolute -top-32 -left-32 size-[600px] rounded-full opacity-20"
-          style={{
-            background:
-              'radial-gradient(circle at 40% 40%, oklch(0.75 0.18 160), oklch(0.55 0.14 180), transparent 70%)',
-          }}
-          {...(!prefersReducedMotion
-            ? {
-                animate: { x: [0, 40, 0], y: [0, 60, 0], scale: [1, 1.08, 1] },
-                transition: { duration: 20, repeat: Infinity, ease: 'easeInOut' },
-              }
-            : {})}
-        />
-        <m.div
-          className="absolute top-1/2 -right-40 size-[500px] rounded-full opacity-15"
-          style={{
-            background:
-              'radial-gradient(circle at 60% 50%, oklch(0.72 0.16 195), oklch(0.52 0.18 220), transparent 70%)',
-          }}
-          {...(!prefersReducedMotion
-            ? {
-                animate: { x: [0, -50, 0], y: [0, -40, 0], scale: [1, 1.1, 1] },
-                transition: { duration: 25, repeat: Infinity, ease: 'easeInOut', delay: 3 },
-              }
-            : {})}
-        />
-        <m.div
-          className="absolute -bottom-40 left-1/3 size-[550px] rounded-full opacity-15"
-          style={{
-            background:
-              'radial-gradient(circle at 50% 60%, oklch(0.68 0.20 240), oklch(0.50 0.15 260), transparent 70%)',
-          }}
-          {...(!prefersReducedMotion
-            ? {
-                animate: { x: [0, 30, 0], y: [0, -50, 0], scale: [1, 1.06, 1] },
-                transition: { duration: 22, repeat: Infinity, ease: 'easeInOut', delay: 6 },
-              }
-            : {})}
-        />
-        {/* SVG noise texture overlay */}
-        <svg
-          aria-hidden="true"
-          className="absolute inset-0 size-full opacity-[0.03]"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <filter id="graphs-noise">
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.65"
-              numOctaves="3"
-              stitchTiles="stitch"
-            />
-            <feColorMatrix type="saturate" values="0" />
-          </filter>
-          <rect width="100%" height="100%" filter="url(#graphs-noise)" />
-        </svg>
-      </div>
       <div className="container mx-auto max-w-6xl relative">
         {/* Header */}
         <m.header
@@ -2537,7 +2477,7 @@ export default function GraphAlgorithmsPage() {
               transition={{ duration: 0.35, delay: 0.1 }}
               className="mt-6"
             >
-              <Card className="bg-card/30 backdrop-blur-xl border-border/50">
+              <Card className="border-border/50 bg-card">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-lg flex items-center gap-2 text-foreground">
                     <BookOpen className="size-5 text-primary" />

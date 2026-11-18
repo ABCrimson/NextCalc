@@ -36,7 +36,6 @@ vi.mock('@/lib/auth/hooks', () => ({ useSession: () => ({ status: nav.status }) 
 vi.mock('@/lib/graphql/generated', () => ({ useFragment: (_doc: unknown, v: unknown) => v }));
 vi.mock('@/lib/graphql/generated/graphql', () => ({ UserSummaryFragmentDoc: {} }));
 vi.mock('@/lib/graphql/forum-operations', () => ({ FORUM_POSTS_QUERY: {} }));
-vi.mock('@/components/forum/forum-background', () => ({ ForumBackground: () => null }));
 vi.mock('@/components/forum/post-card', () => ({ PostCard: () => null, TagPill: () => null }));
 
 import ForumPage from './page';

@@ -211,7 +211,7 @@ function SingleComment({
                   value={replyContent}
                   onChange={(e) => setReplyContent(e.target.value)}
                   placeholder="Write a reply..."
-                  className="bg-card/50 backdrop-blur-md border-border text-sm min-h-[60px]"
+                  className="border-border text-sm min-h-[60px] bg-card"
                   rows={2}
                 />
                 <div className="flex gap-2">

@@ -114,7 +114,7 @@ export default function FourierAnalysisPage() {
 
         <div className="grid gap-6 lg:grid-cols-3">
           {/* Control Panel */}
-          <Card className="lg:col-span-1 bg-linear-to-br/oklab from-background/90 to-card/90 border-border backdrop-blur-xl">
+          <Card className="lg:col-span-1 border-border bg-card">
             <CardHeader>
               <CardTitle className="text-emerald-700 dark:text-emerald-400">
                 {t('signalGenerator')}
@@ -350,7 +350,7 @@ export default function FourierAnalysisPage() {
           {/* Visualizations */}
           <div className="lg:col-span-2 space-y-6">
             {/* Time Domain Visualization */}
-            <Card className="bg-linear-to-br/oklab from-background/90 to-card/90 border-border backdrop-blur-xl">
+            <Card className="border-border bg-card">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-cyan-700 dark:text-cyan-400">
                   <Waves className="size-5" />
@@ -379,7 +379,7 @@ export default function FourierAnalysisPage() {
 
             {/* Frequency Domain Results */}
             {frequencyData && (
-              <Card className="bg-linear-to-br/oklab from-background/90 to-card/90 border-border backdrop-blur-xl">
+              <Card className="border-border bg-card">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2 text-purple-700 dark:text-purple-400">
                     <Waves className="size-5" />

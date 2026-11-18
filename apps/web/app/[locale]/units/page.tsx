@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { localeFromParams } from '@/app/[locale]/locale-params';
 import { UnitConverter } from '@/components/calculator/unit-converter';
-import { UnitsBackground, UnitsCategories } from './units-client';
+import { UnitsCategories } from './units-client';
 
 export async function generateMetadata({
   params,
@@ -190,9 +190,6 @@ export default async function UnitsPage() {
   }));
   return (
     <div className="relative min-h-screen">
-      {/* Animated gradient background with floating orbs and noise texture */}
-      <UnitsBackground />
-
       <div className="container mx-auto max-w-4xl py-12 px-4 relative">
         {/* Page header */}
         <header className="mb-8">
@@ -244,8 +241,8 @@ export default async function UnitsPage() {
           </div>
         </header>
 
-        {/* Interactive converter — glass morphism card */}
-        <div className="backdrop-blur-md bg-card/50 border border-border rounded-2xl overflow-hidden">
+        {/* Interactive converter — ruled card */}
+        <div className="border border-border rounded-2xl overflow-hidden bg-card">
           <UnitConverter />
         </div>
 
@@ -268,7 +265,7 @@ export default async function UnitsPage() {
             {EXAMPLE_CONVERSIONS.map(({ accent, category, id }) => (
               <div
                 key={id}
-                className="p-3 rounded-xl backdrop-blur-md bg-card/50 border border-border hover:border-border/80 transition-colors duration-200"
+                className="p-3 rounded-xl border border-border hover:border-border/80 transition-colors duration-200 bg-card"
               >
                 <p className="font-mono text-sm text-foreground/80">
                   <span className={`font-semibold ${accent}`}>{t(`category.${category}`)}: </span>
@@ -288,7 +285,7 @@ export default async function UnitsPage() {
             {t('featuresTitle')}
           </h2>
           <div
-            className="group relative p-6 rounded-xl overflow-hidden border backdrop-blur-md transition-all duration-300 hover:border-indigo-400/70"
+            className="group relative p-6 rounded-xl overflow-hidden border transition-all duration-300 hover:border-indigo-400/70"
             style={{
               background:
                 'linear-gradient(135deg, light-dark(oklch(0.65 0.22 264 / 0.06), oklch(0.18 0.03 264 / 0.50)), light-dark(oklch(0.65 0.22 264 / 0.03), oklch(0.16 0.025 264 / 0.40)))',

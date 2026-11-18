@@ -230,16 +230,6 @@ export default function GameTheoryPage() {
 
   return (
     <div className="min-h-screen py-12 px-4 bg-linear-to-br/oklab from-background via-background/95 to-background">
-      {/* Background texture */}
-      <div
-        className="fixed inset-0 pointer-events-none opacity-[0.025]"
-        style={{
-          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
-          backgroundSize: '200px 200px',
-        }}
-        aria-hidden="true"
-      />
-
       <div className="container mx-auto max-w-6xl relative">
         {/* ── Header ─────────────────────────────────────────────────────── */}
         <m.header
@@ -292,7 +282,7 @@ export default function GameTheoryPage() {
             animate={{ opacity: 1, x: 0 }}
             transition={{ type: 'spring', stiffness: 260, damping: 28, delay: 0.1 }}
           >
-            <Card className="bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border h-full">
+            <Card className="border border-border h-full bg-card">
               <CardHeader className="pb-4">
                 <CardTitle className="text-foreground text-lg">{t('gameSetup')}</CardTitle>
                 <CardDescription>{t('gameSetupDesc')}</CardDescription>
@@ -373,7 +363,7 @@ export default function GameTheoryPage() {
             animate={{ opacity: 1, x: 0 }}
             transition={{ type: 'spring', stiffness: 260, damping: 28, delay: 0.15 }}
           >
-            <Card className="bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
+            <Card className="border border-border bg-card">
               <CardHeader className="pb-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
@@ -521,7 +511,7 @@ export default function GameTheoryPage() {
               className="grid gap-6 lg:grid-cols-2 mt-6"
             >
               {/* Nash Equilibria */}
-              <Card className="bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
+              <Card className="border border-border bg-card">
                 <CardHeader className="pb-3">
                   <CardTitle className="flex items-center gap-2 text-lg">
                     <div className="size-2 rounded-full bg-primary shrink-0" aria-hidden="true" />
@@ -681,7 +671,7 @@ export default function GameTheoryPage() {
               </Card>
 
               {/* Dominated Strategies */}
-              <Card className="bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
+              <Card className="border border-border bg-card">
                 <CardHeader className="pb-3">
                   <CardTitle className="flex items-center gap-2 text-lg">
                     <div
@@ -815,7 +805,6 @@ export default function GameTheoryPage() {
                   accentTo,
                   borderColor,
                   hoverBorder,
-                  'backdrop-blur-sm',
                 ].join(' ')}
               >
                 <h3 className={`text-base font-semibold mb-2 ${titleColor}`}>{title}</h3>

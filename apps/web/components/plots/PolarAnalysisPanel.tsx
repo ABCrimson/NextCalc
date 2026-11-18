@@ -581,12 +581,9 @@ export function PolarAnalysisPanel({
 
   return (
     <section
-      className={[
-        'rounded-xl overflow-hidden',
-        'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60',
-        'backdrop-blur-md border border-border',
-        className,
-      ].join(' ')}
+      className={['rounded-xl overflow-hidden', 'bg-card', 'border border-border', className].join(
+        ' ',
+      )}
       aria-label={t('panelLabel')}
     >
       {/* Header / toggle */}
@@ -627,10 +624,7 @@ export function PolarAnalysisPanel({
           >
             <div className="px-4 pb-4 space-y-4 border-t border-border/50 pt-3">
               {analyses.map((analysis, index) => (
-                <Card
-                  key={`${analysis.label}-${index}`}
-                  className="bg-card/50 backdrop-blur-sm border-border"
-                >
+                <Card key={`${analysis.label}-${index}`} className="border-border bg-card">
                   <CardContent className="p-4 space-y-3">
                     {/* Function header with color swatch */}
                     <div className="flex items-center gap-2 mb-1">

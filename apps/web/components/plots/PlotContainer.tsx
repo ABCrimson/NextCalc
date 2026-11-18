@@ -2,7 +2,7 @@
 
 /**
  * Modernized container component for plots with enhanced loading, error states, and error boundaries
- * Features: Backdrop-filter blur effects, skeleton screens, responsive layouts, glass-morphism design
+ * Features: skeleton screens, responsive layouts, ruled paper cards
  * Accessibility: ARIA roles and live regions for loading and error states
  * @module components/plots/PlotContainer
  */
@@ -89,17 +89,15 @@ function PlotSkeleton() {
       initial="hidden"
       animate="visible"
       className="
-        relative rounded-xl p-6
-        bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60
-        backdrop-blur-md border border-border
-        overflow-hidden
+        relative rounded-xl p-6 border border-border
+        overflow-hidden bg-card
       "
       role="status"
       aria-live="polite"
       aria-label={t('loadingAria')}
     >
-      {/* Animated gradient background */}
-      <div className="absolute inset-0 bg-linear-to-br/oklab from-cyan-500/5 via-purple-500/5 to-blue-500/5 animate-pulse" />
+      {/* Static gradient tint */}
+      <div className="absolute inset-0 bg-linear-to-br/oklab from-cyan-500/5 via-purple-500/5 to-blue-500/5" />
 
       <div className="relative space-y-4">
         {/* Header skeleton */}
@@ -146,16 +144,15 @@ function PlotError({ error, onRetry }: { error: string | null; onRetry?: () => v
       animate="visible"
       className="
         relative rounded-xl p-8
-        bg-linear-to-br/oklab from-red-950/40 via-red-900/30 to-red-950/40
-        backdrop-blur-md border border-red-800/50
+        bg-linear-to-br/oklab from-red-950/40 via-red-900/30 to-red-950/40 border border-red-800/50
         overflow-hidden
       "
       role="alert"
       aria-live="assertive"
       aria-atomic="true"
     >
-      {/* Subtle animated background */}
-      <div className="absolute inset-0 bg-linear-to-br/oklab from-red-500/5 to-pink-500/5 animate-pulse" />
+      {/* Subtle static gradient tint */}
+      <div className="absolute inset-0 bg-linear-to-br/oklab from-red-500/5 to-pink-500/5" />
 
       <div className="relative text-center max-w-md mx-auto">
         {/* Error icon with animation */}
@@ -241,7 +238,7 @@ class PlotErrorBoundary extends Component<
 
 /**
  * Modernized Plot Container Component
- * Implements glass-morphism design with responsive layouts and accessibility features
+ * Ruled paper card with responsive layouts and accessibility features
  */
 export function PlotContainer({
   children,
@@ -258,7 +255,7 @@ export function PlotContainer({
       animate="visible"
       className={`flex flex-col gap-4 ${className}`}
     >
-      {/* Header section with glass-morphism */}
+      {/* Header section */}
       <AnimatePresence mode="wait">
         {(title || description) && (
           <m.div
@@ -266,9 +263,7 @@ export function PlotContainer({
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3 }}
             className="
-              relative p-4 rounded-xl
-              bg-linear-to-br/oklab from-background/40 via-card/30 to-background/40
-              backdrop-blur-sm border border-border
+              relative p-4 rounded-xl border border-border bg-card
             "
           >
             {/* Subtle gradient overlay */}
@@ -324,10 +319,8 @@ export function PlotContainer({
                 <Suspense fallback={<PlotSkeleton />}>
                   <div
                     className="
-                      relative rounded-xl
-                      bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60
-                      backdrop-blur-md border border-border
-                      overflow-hidden
+                      relative rounded-xl border border-border
+                      overflow-hidden bg-card
                     "
                   >
                     {/* Subtle gradient overlay for depth */}

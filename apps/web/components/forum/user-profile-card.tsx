@@ -3,7 +3,7 @@
 /**
  * User Profile Card
  *
- * Large glass morphism card showing user profile header information.
+ * Large card showing user profile header information.
  * Displays avatar, name, role badge, bio, join date, and stats.
  */
 
@@ -58,7 +58,7 @@ export function UserProfileCard({ user }: UserProfileCardProps) {
             animate: { opacity: 1, y: 0 },
             transition: { duration: 0.4 },
           })}
-      className="rounded-2xl border border-border p-6 backdrop-blur-md bg-card/50"
+      className="rounded-2xl border border-border p-6 bg-card"
     >
       <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
         {/* Large avatar */}

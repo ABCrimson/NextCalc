@@ -1123,7 +1123,7 @@ export function BifurcationDiagramRenderer({
           type="button"
           onClick={() => setShowPresets((v) => !v)}
           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold
-            bg-black/60 backdrop-blur-sm border border-white/10 text-white/70
+            bg-black border border-white/10 text-white/70
             hover:border-white/30 hover:text-white transition-colors duration-150
             focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           aria-expanded={showPresets}
@@ -1145,7 +1145,7 @@ export function BifurcationDiagramRenderer({
               exit={{ opacity: 0, y: 8, scale: 0.97 }}
               transition={{ duration: 0.15 }}
               className="absolute bottom-full left-0 mb-2 w-64 max-h-72 overflow-y-auto rounded-xl
-                bg-black/85 backdrop-blur-md border border-white/10 shadow-overlay"
+                bg-black border border-white/10 shadow-overlay"
               role="listbox"
               aria-label={t('presets.listLabel')}
             >
@@ -1191,7 +1191,7 @@ export function BifurcationDiagramRenderer({
         type="button"
         onClick={() => setShowControls((v) => !v)}
         className="absolute bottom-14 right-3 px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold
-          bg-black/60 backdrop-blur-sm border border-white/10 text-white/70
+          bg-black border border-white/10 text-white/70
           hover:border-white/30 hover:text-white transition-colors duration-150
           focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         aria-expanded={showControls}
@@ -1208,7 +1208,7 @@ export function BifurcationDiagramRenderer({
             exit={{ opacity: 0, y: 12, scale: 0.97 }}
             transition={{ duration: 0.18 }}
             className="absolute bottom-24 right-3 w-72 rounded-xl overflow-hidden
-              bg-black/80 backdrop-blur-md border border-white/10"
+              bg-black border border-white/10"
             role="region"
             aria-label={t('controls.regionLabel')}
           >
@@ -1336,7 +1336,7 @@ export function BifurcationDiagramRenderer({
         transition={{ delay: 0.15 }}
         className={`absolute top-3 left-3 flex items-center gap-1.5 px-2.5 py-1 rounded-lg
           text-[11px] font-mono font-semibold border bg-linear-to-r/oklab ${gpuBadgeColor}
-          backdrop-blur-sm pointer-events-none`}
+          pointer-events-none`}
         aria-live="polite"
         aria-label={t('status.backendLabel', { status: gpuBadgeLabel })}
       >
@@ -1357,13 +1357,13 @@ export function BifurcationDiagramRenderer({
             exit={{ opacity: 0 }}
             transition={{ delay: 0.3 }}
             className="absolute top-10 left-3 px-2.5 py-1.5 rounded-lg pointer-events-none
-              bg-black/60 backdrop-blur-sm border border-white/10"
+              bg-black border border-white/10"
           >
             <div className="text-[10px] font-mono space-y-0.5">
               <div className="text-emerald-300">
                 {t('gpuDetail.compute', { ms: formatMs(gpuMs, 1) })}
               </div>
-              <div className="text-muted-foreground">
+              <div className="text-white/70">
                 {t('gpuDetail.points', { points: pointCountText })}
               </div>
             </div>
@@ -1382,7 +1382,7 @@ export function BifurcationDiagramRenderer({
           >
             <div
               className="flex flex-col items-center gap-3 px-6 py-4 rounded-xl
-              bg-black/70 backdrop-blur-md border border-indigo-500/30"
+              bg-black border border-indigo-500/30"
             >
               <m.div
                 animate={{ rotate: 360 }}
@@ -1391,7 +1391,7 @@ export function BifurcationDiagramRenderer({
                 aria-hidden="true"
               />
               <div className="text-sm font-semibold text-indigo-300">{t('loading.title')}</div>
-              <div className="text-xs text-muted-foreground font-mono">
+              <div className="text-xs text-white/70 font-mono">
                 {t('loading.detail', { steps: format.number(rSteps) })}
               </div>
             </div>
@@ -1408,7 +1408,7 @@ export function BifurcationDiagramRenderer({
           type="button"
           onClick={() => zoomBy(1.3)}
           className="size-8 flex items-center justify-center rounded-lg text-sm font-bold
-            bg-black/60 backdrop-blur-sm border border-white/10 text-white/80
+            bg-black border border-white/10 text-white/80
             hover:bg-white/10 hover:text-white hover:border-white/25
             focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
             transition-colors duration-150"
@@ -1429,7 +1429,7 @@ export function BifurcationDiagramRenderer({
           type="button"
           onClick={() => zoomBy(1 / 1.3)}
           className="size-8 flex items-center justify-center rounded-lg text-sm font-bold
-            bg-black/60 backdrop-blur-sm border border-white/10 text-white/80
+            bg-black border border-white/10 text-white/80
             hover:bg-white/10 hover:text-white hover:border-white/25
             focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
             transition-colors duration-150"

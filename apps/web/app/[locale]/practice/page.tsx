@@ -130,104 +130,6 @@ const STAT_CARDS: StatCardData[] = [
   },
 ];
 
-// ─── Animated Background Orbs ─────────────────────────────────────────────────
-
-function AnimatedBackground({ prefersReduced }: { prefersReduced: boolean }) {
-  return (
-    <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none" aria-hidden="true">
-      {/* Orb 1 — orange, top-left quadrant */}
-      <m.div
-        className="absolute size-[500px] rounded-full blur-3xl"
-        style={{
-          background: 'radial-gradient(circle, oklch(0.72 0.22 55 / 0.18) 0%, transparent 70%)',
-          top: '-10%',
-          left: '-5%',
-        }}
-        {...(prefersReduced
-          ? {}
-          : {
-              animate: {
-                x: [0, 40, -20, 0],
-                y: [0, -30, 20, 0],
-              },
-              transition: {
-                duration: 18,
-                repeat: Infinity,
-                ease: 'easeInOut',
-              },
-            })}
-      />
-
-      {/* Orb 2 — amber/rose, bottom-right quadrant */}
-      <m.div
-        className="absolute size-[600px] rounded-full blur-3xl"
-        style={{
-          background: 'radial-gradient(circle, oklch(0.70 0.20 25 / 0.14) 0%, transparent 70%)',
-          bottom: '-15%',
-          right: '-10%',
-        }}
-        {...(prefersReduced
-          ? {}
-          : {
-              animate: {
-                x: [0, -50, 30, 0],
-                y: [0, 40, -25, 0],
-              },
-              transition: {
-                duration: 22,
-                repeat: Infinity,
-                ease: 'easeInOut',
-                delay: 3,
-              },
-            })}
-      />
-
-      {/* Orb 3 — rose/pink, center-upper area */}
-      <m.div
-        className="absolute size-[380px] rounded-full blur-3xl"
-        style={{
-          background: 'radial-gradient(circle, oklch(0.68 0.18 0 / 0.12) 0%, transparent 70%)',
-          top: '35%',
-          left: '45%',
-        }}
-        {...(prefersReduced
-          ? {}
-          : {
-              animate: {
-                x: [0, 30, -40, 0],
-                y: [0, -20, 35, 0],
-              },
-              transition: {
-                duration: 26,
-                repeat: Infinity,
-                ease: 'easeInOut',
-                delay: 7,
-              },
-            })}
-      />
-
-      {/* SVG noise texture overlay */}
-      <svg
-        className="absolute inset-0 size-full"
-        style={{ opacity: 0.03, mixBlendMode: 'overlay' }}
-        xmlns="http://www.w3.org/2000/svg"
-        aria-hidden="true"
-      >
-        <filter id="practice-noise">
-          <feTurbulence
-            type="fractalNoise"
-            baseFrequency="0.9"
-            numOctaves={4}
-            stitchTiles="stitch"
-          />
-          <feColorMatrix type="saturate" values="0" />
-        </filter>
-        <rect width="100%" height="100%" filter="url(#practice-noise)" />
-      </svg>
-    </div>
-  );
-}
-
 // ─── Stat Card ────────────────────────────────────────────────────────────────
 
 function StatCard({ data }: { data: StatCardData }) {
@@ -242,7 +144,7 @@ function StatCard({ data }: { data: StatCardData }) {
 
   return (
     <m.div variants={cardVariants} whileHover={{ y: -3, transition: { duration: 0.2 } }}>
-      <Card className="backdrop-blur-md bg-card/50 border-border hover:border-border/80 transition-all duration-300">
+      <Card className="border-border hover:border-border/80 transition-all duration-300 bg-card">
         <CardHeader className="pb-2">
           <CardTitle className="text-lg flex items-center gap-2 font-semibold">
             {/* Icon with gradient background */}
@@ -412,7 +314,6 @@ function PracticePageInner() {
   if (drillActive) {
     return (
       <div className="relative min-h-screen">
-        <AnimatedBackground prefersReduced={prefersReduced} />
         <div className="container mx-auto py-8 px-4">
           {drillSeed && (
             <DrillMode
@@ -464,8 +365,6 @@ function PracticePageInner() {
   // ── Configuration UI ────────────────────────────────────────────────────────
   return (
     <div className="relative min-h-screen">
-      <AnimatedBackground prefersReduced={prefersReduced} />
-
       <div className="container mx-auto py-8 px-4">
         {/* Hero Section */}
         <m.div
@@ -549,7 +448,7 @@ function PracticePageInner() {
                   variants: cardVariants,
                 })}
           >
-            <Card className="backdrop-blur-md bg-card/50 border-border">
+            <Card className="border-border bg-card">
               <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-5">
                 <div className="flex items-center gap-3">
                   <span
@@ -599,7 +498,7 @@ function PracticePageInner() {
                   },
                 })}
           >
-            <Card className="backdrop-blur-md bg-card/50 border-border">
+            <Card className="border-border bg-card">
               {/* Gradient top border accent */}
               <div
                 className="h-[2px] w-full rounded-t-xl"
@@ -736,7 +635,7 @@ function PracticePageInner() {
                 </div>
 
                 {/* Session Summary */}
-                <Card className="backdrop-blur-sm bg-muted/30 border-border">
+                <Card className="bg-muted/30 border-border">
                   <CardHeader className="pb-3">
                     <CardTitle className="text-lg">{t('sessionSummary')}</CardTitle>
                   </CardHeader>

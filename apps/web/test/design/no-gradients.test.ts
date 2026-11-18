@@ -78,3 +78,76 @@ describe('shadows only on overlays (spec 5.9 step 1)', () => {
     expect(hits(/boxShadow|box-shadow/g, CODE)).toEqual([]);
   });
 });
+
+// Ruling 20: blur glass only on true overlays. Each entry is a file and the number of
+// backdrop-blur tokens it keeps: the overlay primitives, the two AlertDialog scrims
+// (fixed inset-0 z-50), the sticky top bars of /plot and /templates, and the floating
+// popovers and menus with a bg-popover fill. A new file or a changed count fails.
+const BLUR_OVERLAYS: Readonly<Record<string, number>> = {
+  'app/[locale]/graphs-full/page.tsx': 1,
+  'app/[locale]/plot/page.tsx': 1,
+  'app/[locale]/settings/page.tsx': 1,
+  'app/[locale]/templates/page.tsx': 1,
+  'app/[locale]/worksheets/worksheets-page-client.tsx': 1,
+  'components/calculator/export-menu.tsx': 1,
+  'components/layout/command-palette.tsx': 1,
+  'components/plots/PlotExportToolbar.tsx': 2,
+  'components/ui/dialog.tsx': 1,
+};
+
+describe('glow, decorative loops and glass (spec 5.1, 5.8)', () => {
+  it('no shadow-glow, animate-gradient, animate-float or animate-mesh', () => {
+    expect(hits(/shadow-glow|animate-gradient|animate-float|animate-mesh/g)).toEqual([]);
+  });
+
+  it('no inline infinite animation style', () => {
+    expect(hits(/animation:[ ]*['"`][^'"`]*infinite/g)).toEqual([]);
+  });
+
+  it('no glass utility or glass wording', () => {
+    expect(hits(/(?<![A-Za-z0-9_-])glass(?:-light|-heavy)?(?![A-Za-z0-9_-])/gi)).toEqual([]);
+  });
+
+  it('no noise utility in a class string', () => {
+    const found = FILES.flatMap((file) =>
+      stringLiterals(file.text)
+        .filter((literal) => {
+          const tokens = classTokens(literal.body);
+          return tokens.length > 1 && tokens.includes('noise');
+        })
+        .map((literal) => `${file.rel}:${lineOf(file.text, literal.start)}`),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it('ForumBackground is gone', () => {
+    expect(hits(/ForumBackground|forum-background|forum-aurora/g)).toEqual([]);
+  });
+
+  // Ruling 15: a fixed full-screen layer is allowed only as a dialog scrim, which
+  // stacks above the page (a positive z-index); a fixed layer behind it is decoration.
+  it('no fixed decorative backdrop', () => {
+    const found = FILES.flatMap((file) =>
+      stringLiterals(file.text)
+        .filter((literal) => {
+          const bases = classTokens(literal.body).map(baseOf);
+          return (
+            bases.includes('fixed') &&
+            bases.includes('inset-0') &&
+            bases.some((b) => b.startsWith('z-')) === false
+          );
+        })
+        .map((literal) => `${file.rel}:${lineOf(file.text, literal.start)}`),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it('blur glass only on the overlay allow-list (ruling 20)', () => {
+    const counts: Record<string, number> = {};
+    for (const hit of hits(/(?<![A-Za-z0-9_-])backdrop-blur(?![A-Za-z0-9_])/g)) {
+      const rel = hit.slice(0, hit.indexOf(':'));
+      counts[rel] = (counts[rel] ?? 0) + 1;
+    }
+    expect(counts).toEqual(BLUR_OVERLAYS);
+  });
+});

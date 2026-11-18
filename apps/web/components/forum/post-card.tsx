@@ -3,7 +3,7 @@
 /**
  * Forum Post Card
  *
- * Glassmorphic post card with per-post OKLCH hue derived from the post ID.
+ * Ruled post card with per-post OKLCH hue derived from the post ID.
  * Each card gets a unique color accent for visual distinction.
  * Uses the GraphQL ForumPostNode shape only.
  */
@@ -35,7 +35,7 @@ export function TagPill({ name }: { name: string }) {
     <span
       className={cn(
         'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold',
-        'bg-linear-to-r/oklab border backdrop-blur-sm',
+        'bg-linear-to-r/oklab border',
         style,
       )}
     >

@@ -29,10 +29,7 @@ export default async function TaylorSeriesPage() {
           <h2 className="text-2xl font-semibold">{t('taylorFormula')}</h2>
 
           {/* General formula card */}
-          <div
-            className="p-6 rounded-xl border border-border
-              bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md"
-          >
+          <div className="p-6 rounded-xl border border-border bg-card">
             <p className="text-sm text-muted-foreground mb-4">{t('taylorFormulaDesc')}</p>
             <div className="font-mono text-sm bg-muted/30 rounded-lg p-4 overflow-x-auto border border-border/40">
               f(x) = f(a) + f&apos;(a)(x-a) + f&apos;&apos;(a)/2! &middot; (x-a)&sup2; +
@@ -115,11 +112,7 @@ export default async function TaylorSeriesPage() {
                 convergence: 'R = ∞ (polynomial)',
               },
             ].map((item) => (
-              <div
-                key={item.name}
-                className="p-4 rounded-xl border border-border
-                  bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md"
-              >
+              <div key={item.name} className="p-4 rounded-xl border border-border bg-card">
                 <h3 className="font-semibold mb-2 font-mono text-sm" style={{ color: item.color }}>
                   {item.name}
                 </h3>

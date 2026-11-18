@@ -764,8 +764,8 @@ export function VariableSliders({ expressions, onChange, className = '' }: Varia
       transition={{ duration: 0.25 }}
       className={[
         'relative rounded-xl overflow-hidden',
-        'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60',
-        'backdrop-blur-md border border-border',
+        'bg-card',
+        'border border-border',
         className,
       ].join(' ')}
       role="region"

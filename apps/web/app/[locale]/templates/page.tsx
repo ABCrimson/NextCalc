@@ -1021,19 +1021,6 @@ export default function TemplatesPage() {
         {t('skipToContent')}
       </a>
 
-      {/* ── Ambient background ─────────────────────────────────────────────── */}
-      <div
-        className="fixed inset-0 -z-10 pointer-events-none"
-        style={{
-          background: [
-            'radial-gradient(at 10% 20%, oklch(0.62 0.18 155 / 0.06) 0%, transparent 50%)',
-            'radial-gradient(at 90% 80%, oklch(0.60 0.20 264 / 0.06) 0%, transparent 50%)',
-            'radial-gradient(at 50% 50%, oklch(0.55 0.15 300 / 0.04) 0%, transparent 60%)',
-          ].join(', '),
-        }}
-        aria-hidden="true"
-      />
-
       {/* ── Hero ──────────────────────────────────────────────────────────── */}
       <section className="relative overflow-hidden py-14 px-4">
         <div className="max-w-5xl mx-auto text-center">

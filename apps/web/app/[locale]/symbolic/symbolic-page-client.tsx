@@ -14,7 +14,7 @@ const SymbolicPanel = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="rounded-xl border bg-card p-6 space-y-6 animate-pulse">
+      <div className="rounded-xl border bg-card p-6 space-y-6">
         <div className="h-10 bg-muted rounded-lg w-full" />
         <div className="space-y-4">
           <div className="h-5 bg-muted rounded w-32" />
@@ -96,86 +96,15 @@ const EXAMPLES: readonly ExampleRow[] = [
 ] as const;
 
 // ---------------------------------------------------------------------------
-// Animated background orbs — pure CSS (compositor-thread, no JS)
+// Entrance keyframes for the header and the cards (finite, run once)
 // ---------------------------------------------------------------------------
 
-function AnimatedBackground() {
+function EntranceKeyframes() {
   return (
-    <div className="fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
-      {/* Base gradient */}
-      <div className="absolute inset-0 bg-linear-to-br/oklab from-background via-background/95 to-background" />
-
-      {/* Noise texture overlay */}
-      <svg
-        aria-hidden="true"
-        className="absolute inset-0 size-full opacity-[0.035] pointer-events-none"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <filter id="symbolic-noise">
-          <feTurbulence
-            type="fractalNoise"
-            baseFrequency="0.65"
-            numOctaves="3"
-            stitchTiles="stitch"
-          />
-          <feColorMatrix type="saturate" values="0" />
-        </filter>
-        <rect width="100%" height="100%" filter="url(#symbolic-noise)" />
-      </svg>
-
-      {/* Orb 1 - top-right: violet — CSS animation instead of Framer Motion */}
-      <div
-        className="absolute -top-40 -right-40 size-[650px] rounded-full blur-3xl animate-[symbolic-orb1_20s_ease-in-out_infinite]"
-        style={{
-          background:
-            'radial-gradient(circle, oklch(0.62 0.22 295 / 0.14) 0%, oklch(0.55 0.25 295 / 0.07) 60%, transparent 100%)',
-        }}
-      />
-
-      {/* Orb 2 - bottom-left: fuchsia */}
-      <div
-        className="absolute -bottom-48 -left-48 size-[720px] rounded-full blur-3xl animate-[symbolic-orb2_25s_ease-in-out_4s_infinite]"
-        style={{
-          background:
-            'radial-gradient(circle, oklch(0.60 0.24 330 / 0.13) 0%, oklch(0.55 0.22 330 / 0.06) 60%, transparent 100%)',
-        }}
-      />
-
-      {/* Orb 3 - center: pink accent */}
-      <div
-        className="absolute top-1/2 left-1/3 -translate-x-1/2 -translate-y-1/2 size-[480px] rounded-full blur-3xl animate-[symbolic-orb3_30s_ease-in-out_8s_infinite]"
-        style={{
-          background: 'radial-gradient(circle, oklch(0.65 0.20 355 / 0.08) 0%, transparent 70%)',
-        }}
-      />
-
-      {/* Subtle dot grid */}
-      <div
-        className="absolute inset-0"
-        style={{
-          backgroundImage:
-            'radial-gradient(circle, oklch(0.55 0.02 295 / 0.15) 1px, transparent 1px)',
-          backgroundSize: '32px 32px',
-        }}
-      />
-
-      {/* CSS keyframes — compositor-only transforms, no main thread work */}
-      <style
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: static CSS keyframes only
-        dangerouslySetInnerHTML={{
-          __html: `
-@keyframes symbolic-orb1 {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(14px, -28px) scale(1.04); }
-}
-@keyframes symbolic-orb2 {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(-18px, 32px) scale(1.06); }
-}
-@keyframes symbolic-orb3 {
-  0%, 100% { transform: translate(-50%, -50%) translate(0, 0); }
-  50% { transform: translate(-50%, -50%) translate(24px, -20px); }
-}
+    <style
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: static CSS keyframes only
+      dangerouslySetInnerHTML={{
+        __html: `
 @keyframes symbolic-fade-up {
   from { opacity: 0; transform: translateY(24px); }
   to { opacity: 1; transform: translateY(0); }
@@ -185,9 +114,8 @@ function AnimatedBackground() {
   to { opacity: 1; transform: translateY(0); }
 }
 `,
-        }}
-      />
-    </div>
+      }}
+    />
   );
 }
 
@@ -206,7 +134,7 @@ export function SymbolicPageClient() {
   const t = useTranslations('symbolic');
   return (
     <div className="relative min-h-screen">
-      <AnimatedBackground />
+      <EntranceKeyframes />
 
       <div className="container mx-auto max-w-4xl py-12 px-4 relative">
         {/* Header — CSS fade-up animation */}
@@ -285,7 +213,7 @@ export function SymbolicPageClient() {
           <div>
             <Link
               href="/symbolic/taylor"
-              className="group block p-6 rounded-xl backdrop-blur-md bg-card/50 border border-border hover:border-orange-400/60 transition-all duration-300 overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="group block p-6 rounded-xl border border-border hover:border-orange-400/60 transition-all duration-300 overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring bg-card"
             >
               {/* hover glow layer */}
               <div
@@ -332,7 +260,7 @@ export function SymbolicPageClient() {
             {FEATURE_CARDS.map((card, idx) => (
               <div
                 key={card.title}
-                className="group relative p-6 rounded-xl overflow-hidden border backdrop-blur-md bg-card/50 transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5"
+                className="group relative p-6 rounded-xl overflow-hidden border transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5 bg-card"
                 style={{
                   background: `linear-gradient(135deg, light-dark(oklch(0.65 0.20 ${card.hue} / 0.06), oklch(0.18 0.03 ${card.hue} / 0.45)), light-dark(oklch(0.65 0.20 ${card.hue} / 0.03), oklch(0.16 0.025 ${card.hue} / 0.35)))`,
                   borderColor: `oklch(0.62 0.20 ${card.hue} / 0.35)`,
@@ -415,7 +343,7 @@ export function SymbolicPageClient() {
             {EXAMPLES.map(({ hue, label, input, output }, idx) => (
               <div
                 key={input}
-                className="group relative p-4 rounded-xl border backdrop-blur-md bg-card/50 transition-all duration-200 hover:scale-[1.005]"
+                className="group relative p-4 rounded-xl border transition-all duration-200 hover:scale-[1.005] bg-card"
                 style={{
                   background: `linear-gradient(135deg, light-dark(oklch(0.65 0.18 ${hue} / 0.05), oklch(0.18 0.02 ${hue} / 0.30)), light-dark(transparent, oklch(0.14 0.015 250 / 0.55)))`,
                   borderColor: `oklch(0.62 0.18 ${hue} / 0.25)`,

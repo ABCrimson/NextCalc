@@ -179,7 +179,7 @@ function Toolbar({ titleInputId }: ToolbarProps) {
   }, [resetWorksheet]);
 
   return (
-    <header className="flex flex-col sm:flex-row items-start sm:items-center gap-3 mb-6 rounded-xl border border-border/40 bg-card/40 backdrop-blur-md px-4 py-3">
+    <header className="flex flex-col sm:flex-row items-start sm:items-center gap-3 mb-6 rounded-xl border border-border/40 px-4 py-3 bg-card">
       {/* Title */}
       <div className="flex-1 min-w-0">
         {isEditingTitle ? (
@@ -399,7 +399,7 @@ function VariablesSidebar({ cells }: { cells: readonly WorksheetCell[] }) {
 
   return (
     <aside
-      className="rounded-xl border border-border/50 bg-card/50 backdrop-blur-md overflow-hidden"
+      className="rounded-xl border border-border/50 overflow-hidden bg-card"
       aria-label="Worksheet variables"
     >
       <button

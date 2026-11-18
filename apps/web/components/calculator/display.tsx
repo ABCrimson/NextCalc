@@ -97,11 +97,7 @@ export function Display({ expression, result, status = 'idle', mode, angle }: Di
         {liveAnnouncement}
       </div>
 
-      <Card
-        className="p-6 glass-heavy noise rounded-2xl ring-1 ring-white/5"
-        role="region"
-        aria-label={t('display')}
-      >
+      <Card className="p-6 rounded-2xl" role="region" aria-label={t('display')}>
         {/* Top bar: tab switcher on the left, share button on the right */}
         <div className="flex items-start justify-between mb-6 gap-3 min-w-0">
           <Tabs defaultValue="plain" className="flex-1 min-w-0">

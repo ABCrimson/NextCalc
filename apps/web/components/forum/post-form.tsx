@@ -3,7 +3,7 @@
 /**
  * Forum Post Creation Form
  *
- * Glass morphism form for creating new forum posts.
+ * Form for creating new forum posts.
  * Uses an Apollo Client mutation (typed by the generated document) that
  * evicts every cached forumPosts list variant, so any list refetches on its
  * next mount, and redirects on success. GraphQL
@@ -105,7 +105,7 @@ export function PostForm() {
             animate: { opacity: 1, y: 0 },
             transition: { duration: 0.4 },
           })}
-      className="rounded-2xl border border-border p-6 backdrop-blur-md bg-card/50 space-y-5"
+      className="rounded-2xl border border-border p-6 space-y-5 bg-card"
     >
       <div className="space-y-2">
         <Label htmlFor="post-title" className="text-foreground">
@@ -116,7 +116,7 @@ export function PostForm() {
           placeholder="What's on your mind?"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="bg-card/50 backdrop-blur-md border-border"
+          className="border-border bg-card"
           maxLength={200}
         />
         <p className="text-[10px] text-muted-foreground text-right">{title.length}/200</p>
@@ -131,7 +131,7 @@ export function PostForm() {
           placeholder="Share your question, idea, or discovery. You can use markdown for formatting."
           value={content}
           onChange={(e) => setContent(e.target.value)}
-          className="bg-card/50 backdrop-blur-md border-border min-h-[160px]"
+          className="border-border min-h-[160px] bg-card"
           rows={6}
         />
       </div>
@@ -151,7 +151,7 @@ export function PostForm() {
                 onClick={() => toggleTag(tag.name)}
                 className={cn(
                   'px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all',
-                  'border backdrop-blur-sm bg-linear-to-r/oklab',
+                  'border bg-linear-to-r/oklab',
                   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                   getTagStyle(tag.name),
                   isSelected && 'ring-2 ring-white/20 scale-105',

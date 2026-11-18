@@ -1066,7 +1066,7 @@ export function MetaLearningPlayground({
                     </svg>
                   </div>
 
-                  {/* Statistics with glass-morphism */}
+                  {/* Statistics */}
                   <div className="grid grid-cols-3 gap-3">
                     {[
                       {

@@ -1,7 +1,6 @@
 'use client';
 
 import { Brain, Eye, Zap } from 'lucide-react';
-import { m } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
@@ -94,72 +93,6 @@ export default function MLAlgorithmsPage() {
 
   return (
     <div className="relative min-h-screen py-12 px-4">
-      {/* ── Animated background layer ── */}
-      <div className="fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
-        {/* Base gradient */}
-        <div className="absolute inset-0 bg-linear-to-br/oklab from-background via-background/95 to-background" />
-
-        {/* Noise texture overlay via SVG feTurbulence */}
-        <svg
-          aria-hidden="true"
-          className="absolute inset-0 size-full opacity-[0.025] pointer-events-none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <filter id="ml-noise">
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.65"
-              numOctaves="3"
-              stitchTiles="stitch"
-            />
-            <feColorMatrix type="saturate" values="0" />
-          </filter>
-          <rect width="100%" height="100%" filter="url(#ml-noise)" />
-        </svg>
-
-        {/* Orb 1 — top-right: blue (real-axis hue 264) */}
-        <m.div
-          className="absolute -top-32 -right-32 size-[600px] rounded-full blur-3xl"
-          style={{
-            background:
-              'radial-gradient(circle, oklch(0.65 0.22 264 / 0.14) 0%, oklch(0.55 0.27 264 / 0.07) 60%, transparent 100%)',
-          }}
-          animate={{ y: [0, -40, 0], x: [0, 20, 0] }}
-          transition={{ duration: 18, repeat: Infinity, ease: 'easeInOut' }}
-        />
-
-        {/* Orb 2 — bottom-left: purple/pink (hue 300-320) */}
-        <m.div
-          className="absolute -bottom-40 -left-40 size-[700px] rounded-full blur-3xl"
-          style={{
-            background:
-              'radial-gradient(circle, oklch(0.63 0.20 310 / 0.14) 0%, oklch(0.58 0.22 310 / 0.07) 60%, transparent 100%)',
-          }}
-          animate={{ y: [0, 50, 0], x: [0, -30, 0] }}
-          transition={{ duration: 22, repeat: Infinity, ease: 'easeInOut', delay: 3 }}
-        />
-
-        {/* Orb 3 — center: rose/pink (hue 355) */}
-        <m.div
-          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 size-[500px] rounded-full blur-3xl"
-          style={{
-            background: 'radial-gradient(circle, oklch(0.65 0.18 355 / 0.08) 0%, transparent 70%)',
-          }}
-          animate={{ scale: [1, 1.15, 1], opacity: [0.6, 1, 0.6] }}
-          transition={{ duration: 28, repeat: Infinity, ease: 'easeInOut', delay: 6 }}
-        />
-
-        {/* Subtle dot grid */}
-        <div
-          className="absolute inset-0"
-          style={{
-            backgroundImage:
-              'radial-gradient(circle, oklch(0.55 0.02 290 / 0.15) 1px, transparent 1px)',
-            backgroundSize: '32px 32px',
-          }}
-        />
-      </div>
-
       <div className="container mx-auto max-w-6xl relative">
         <header className="mb-8">
           <div className="flex items-center gap-3 mb-2 min-w-0">
@@ -194,7 +127,7 @@ export default function MLAlgorithmsPage() {
         </header>
 
         <Tabs defaultValue="simclr" className="space-y-6">
-          <TabsList className="grid w-full grid-cols-2 bg-card/50 backdrop-blur-md border border-border">
+          <TabsList className="grid w-full grid-cols-2 border border-border bg-card">
             <TabsTrigger
               value="simclr"
               className="data-[state=active]:bg-linear-to-r/oklab data-[state=active]:from-blue-500/20 data-[state=active]:to-purple-500/20 data-[state=active]:text-foreground data-[state=active]:border-blue-500/30"
@@ -215,7 +148,7 @@ export default function MLAlgorithmsPage() {
           <TabsContent value="simclr" className="space-y-6">
             <div className="grid gap-6 lg:grid-cols-2">
               {/* SimCLR Controls */}
-              <Card className="backdrop-blur-md bg-card/50 border-border">
+              <Card className="border-border bg-card">
                 <CardHeader>
                   <CardTitle className="text-blue-700 dark:text-blue-400">
                     {t('simclrParameters')}
@@ -295,7 +228,7 @@ export default function MLAlgorithmsPage() {
                   </Button>
 
                   {contrastiveResult && (
-                    <div className="p-4 bg-linear-to-br/oklab from-blue-100/60 dark:from-blue-950/40 to-purple-100/60 dark:to-purple-900/40 border border-blue-500/40 rounded-lg backdrop-blur-sm">
+                    <div className="p-4 bg-linear-to-br/oklab from-blue-100/60 dark:from-blue-950/40 to-purple-100/60 dark:to-purple-900/40 border border-blue-500/40 rounded-lg">
                       <div className="font-semibold text-blue-800 dark:text-blue-300 mb-2">
                         Loss Value
                       </div>
@@ -311,7 +244,7 @@ export default function MLAlgorithmsPage() {
               </Card>
 
               {/* SimCLR Visualization */}
-              <Card className="backdrop-blur-md bg-card/50 border-border">
+              <Card className="border-border bg-card">
                 <CardHeader>
                   <CardTitle className="text-purple-700 dark:text-purple-400">
                     Similarity Matrix
@@ -384,7 +317,7 @@ export default function MLAlgorithmsPage() {
             </div>
 
             {/* SimCLR Info */}
-            <Card className="backdrop-blur-md bg-card/50 border-border">
+            <Card className="border-border bg-card">
               <CardHeader>
                 <CardTitle className="text-foreground">About SimCLR</CardTitle>
               </CardHeader>
@@ -413,7 +346,7 @@ export default function MLAlgorithmsPage() {
           <TabsContent value="alibi" className="space-y-6">
             <div className="grid gap-6 lg:grid-cols-2">
               {/* AliBI Controls */}
-              <Card className="backdrop-blur-md bg-card/50 border-border">
+              <Card className="border-border bg-card">
                 <CardHeader>
                   <CardTitle className="text-purple-700 dark:text-purple-400">
                     {t('alibiParameters')}
@@ -475,7 +408,7 @@ export default function MLAlgorithmsPage() {
 
                   {attentionResult && (
                     <div className="space-y-3">
-                      <div className="p-4 bg-linear-to-br/oklab from-purple-100/60 dark:from-purple-950/40 to-pink-100/60 dark:to-pink-900/40 border border-purple-500/40 rounded-lg backdrop-blur-sm">
+                      <div className="p-4 bg-linear-to-br/oklab from-purple-100/60 dark:from-purple-950/40 to-pink-100/60 dark:to-pink-900/40 border border-purple-500/40 rounded-lg">
                         <div className="font-semibold text-purple-800 dark:text-purple-300 mb-2">
                           Attention Statistics
                         </div>
@@ -500,7 +433,7 @@ export default function MLAlgorithmsPage() {
               </Card>
 
               {/* AliBI Visualization */}
-              <Card className="backdrop-blur-md bg-card/50 border-border">
+              <Card className="border-border bg-card">
                 <CardHeader>
                   <CardTitle className="text-pink-700 dark:text-pink-400">
                     Attention Heatmap
@@ -571,7 +504,7 @@ export default function MLAlgorithmsPage() {
             </div>
 
             {/* AliBI Info */}
-            <Card className="backdrop-blur-md bg-card/50 border-border">
+            <Card className="border-border bg-card">
               <CardHeader>
                 <CardTitle className="text-foreground">About AliBI</CardTitle>
               </CardHeader>
@@ -613,7 +546,7 @@ export default function MLAlgorithmsPage() {
 
           <div className="grid gap-6 md:grid-cols-2">
             <div
-              className="group relative p-6 rounded-xl overflow-hidden border backdrop-blur-md transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5"
+              className="group relative p-6 rounded-xl overflow-hidden border transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5"
               style={{
                 background:
                   'linear-gradient(135deg, light-dark(oklch(0.65 0.22 264 / 0.06), oklch(0.18 0.03 264 / 0.5)), light-dark(oklch(0.65 0.22 264 / 0.03), oklch(0.16 0.025 264 / 0.4)))',
@@ -661,7 +594,7 @@ export default function MLAlgorithmsPage() {
             </div>
 
             <div
-              className="group relative p-6 rounded-xl overflow-hidden border backdrop-blur-md transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5"
+              className="group relative p-6 rounded-xl overflow-hidden border transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5"
               style={{
                 background:
                   'linear-gradient(135deg, light-dark(oklch(0.65 0.22 300 / 0.06), oklch(0.18 0.03 300 / 0.5)), light-dark(oklch(0.65 0.22 300 / 0.03), oklch(0.16 0.025 300 / 0.4)))',
@@ -708,7 +641,7 @@ export default function MLAlgorithmsPage() {
             </div>
 
             <div
-              className="group relative p-6 rounded-xl overflow-hidden border backdrop-blur-md transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5"
+              className="group relative p-6 rounded-xl overflow-hidden border transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5"
               style={{
                 background:
                   'linear-gradient(135deg, light-dark(oklch(0.65 0.22 155 / 0.06), oklch(0.18 0.03 155 / 0.5)), light-dark(oklch(0.65 0.22 155 / 0.03), oklch(0.16 0.025 155 / 0.4)))',
@@ -755,7 +688,7 @@ export default function MLAlgorithmsPage() {
             </div>
 
             <div
-              className="group relative p-6 rounded-xl overflow-hidden border backdrop-blur-md transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5"
+              className="group relative p-6 rounded-xl overflow-hidden border transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5"
               style={{
                 background:
                   'linear-gradient(135deg, light-dark(oklch(0.65 0.22 355 / 0.06), oklch(0.18 0.03 25 / 0.5)), light-dark(oklch(0.65 0.22 355 / 0.03), oklch(0.16 0.025 25 / 0.4)))',

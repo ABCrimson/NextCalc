@@ -32,7 +32,6 @@ vi.mock('@/lib/graphql/forum-operations', () => ({
   FORUM_POST_QUERY: {},
 }));
 vi.mock('@/components/forum/comment-thread', () => ({ CommentThread: () => null }));
-vi.mock('@/components/forum/forum-background', () => ({ ForumBackground: () => null }));
 vi.mock('@/components/forum/upvote-button', () => ({ UpvoteButton: () => null }));
 vi.mock('@/components/forum/post-card', () => ({ TagPill: () => null }));
 

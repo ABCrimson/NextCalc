@@ -31,69 +31,6 @@ export default async function MatrixPage() {
   const t = await getTranslations('matrix');
   return (
     <div className="relative min-h-screen">
-      {/* ─── Animated gradient background ─────────────────────────────── */}
-      <div className="fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
-        {/* Base gradient */}
-        <div className="absolute inset-0 bg-linear-to-br/oklab from-background via-background/95 to-background" />
-
-        {/* Noise texture overlay using SVG feTurbulence */}
-        <svg
-          aria-hidden="true"
-          className="absolute inset-0 size-full opacity-[0.025] pointer-events-none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <filter id="matrix-noise">
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.65"
-              numOctaves="3"
-              stitchTiles="stitch"
-            />
-            <feColorMatrix type="saturate" values="0" />
-          </filter>
-          <rect width="100%" height="100%" filter="url(#matrix-noise)" />
-        </svg>
-
-        {/* Orb 1 – top-right: blue/indigo */}
-        <div
-          className="absolute -top-32 -right-32 size-[600px] rounded-full blur-3xl"
-          style={{
-            background:
-              'radial-gradient(circle, oklch(0.65 0.22 264 / 0.14) 0%, oklch(0.55 0.27 264 / 0.07) 60%, transparent 100%)',
-            animation: 'float 20s ease-in-out infinite',
-          }}
-        />
-
-        {/* Orb 2 – bottom-left: indigo/purple */}
-        <div
-          className="absolute -bottom-40 -left-40 size-[700px] rounded-full blur-3xl"
-          style={{
-            background:
-              'radial-gradient(circle, oklch(0.60 0.22 290 / 0.12) 0%, oklch(0.55 0.24 290 / 0.06) 60%, transparent 100%)',
-            animation: 'float 26s ease-in-out infinite reverse',
-          }}
-        />
-
-        {/* Orb 3 – center: subtle violet */}
-        <div
-          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 size-[500px] rounded-full blur-3xl"
-          style={{
-            background: 'radial-gradient(circle, oklch(0.62 0.18 275 / 0.08) 0%, transparent 70%)',
-            animation: 'float 32s ease-in-out infinite 8s',
-          }}
-        />
-
-        {/* Subtle dot grid */}
-        <div
-          className="absolute inset-0"
-          style={{
-            backgroundImage:
-              'radial-gradient(circle, oklch(0.55 0.02 264 / 0.14) 1px, transparent 1px)',
-            backgroundSize: '32px 32px',
-          }}
-        />
-      </div>
-
       {/* ─── Page content ──────────────────────────────────────────────── */}
       <div className="container mx-auto max-w-6xl py-12 px-4 relative">
         {/* Header */}
@@ -129,8 +66,8 @@ export default async function MatrixPage() {
           </div>
         </header>
 
-        {/* Main matrix panel with glass morphism card wrapper */}
-        <div className="rounded-xl border border-border backdrop-blur-md bg-card/50 overflow-hidden">
+        {/* Main matrix panel in a ruled section */}
+        <div className="rounded-xl border border-border overflow-hidden bg-card">
           <MatrixPanel />
         </div>
 
@@ -148,8 +85,8 @@ export default async function MatrixPage() {
             </span>
             <span className="font-serif text-foreground">{t('eigenSection')}</span>
           </h2>
-          {/* Glass morphism wrapper for eigen panel */}
-          <div className="rounded-xl border border-border backdrop-blur-md bg-card/50 overflow-hidden">
+          {/* Ruled section for the eigen panel */}
+          <div className="rounded-xl border border-border overflow-hidden bg-card">
             <EigenPanel />
           </div>
         </section>
@@ -209,7 +146,7 @@ export default async function MatrixPage() {
             ).map(({ key, label, text, border, lines }) => (
               <div
                 key={key}
-                className={`group relative p-4 rounded-xl border transition-all duration-200 hover:scale-[1.005] backdrop-blur-md ${border}`}
+                className={`group relative p-4 rounded-xl border transition-all duration-200 hover:scale-[1.005] ${border}`}
                 style={{ background: EXAMPLE_CARD_BACKGROUND }}
               >
                 <span

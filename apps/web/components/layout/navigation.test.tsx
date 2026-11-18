@@ -114,4 +114,13 @@ describe('Navigation', () => {
     });
     expect(signOutMock).toHaveBeenCalledWith('/');
   });
+
+  it('is the one overlay surface outside the overlay primitives, with a page-gutter column (Tasks 4, 10)', () => {
+    render(<Navigation />);
+    const nav = screen.getByRole('navigation', { name: 'accessibility.mainNavigation' });
+    expect(nav).toHaveClass('sticky', 'overlay', 'border-b', 'border-border');
+    expect(nav).not.toHaveClass('glass-heavy');
+    expect(nav.querySelector(':scope > .page-gutter')).not.toBeNull();
+    expect(nav.querySelector(':scope > .container')).toBeNull();
+  });
 });

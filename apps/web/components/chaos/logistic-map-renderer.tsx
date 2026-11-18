@@ -499,7 +499,7 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
           type="button"
           onClick={() => zoomBy(1.3)}
           className="size-8 flex items-center justify-center rounded-lg text-sm font-bold
-            bg-black/60 backdrop-blur-sm border border-white/10 text-white/80
+            bg-black border border-white/10 text-white/80
             hover:bg-white/10 hover:text-white hover:border-white/25
             focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
             transition-colors duration-150"
@@ -520,7 +520,7 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
           type="button"
           onClick={() => zoomBy(1 / 1.3)}
           className="size-8 flex items-center justify-center rounded-lg text-sm font-bold
-            bg-black/60 backdrop-blur-sm border border-white/10 text-white/80
+            bg-black border border-white/10 text-white/80
             hover:bg-white/10 hover:text-white hover:border-white/25
             focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
             transition-colors duration-150"
@@ -621,7 +621,7 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
             className="absolute inset-0 flex items-center justify-center pointer-events-none"
             style={{ background: 'rgba(0,0,0,0.08)', backdropFilter: 'blur(1px)' }}
           >
-            <span className="px-3 py-1.5 rounded bg-black/60 text-foreground text-xs font-medium">
+            <span className="px-3 py-1.5 rounded bg-black text-white text-xs font-medium">
               {t('rendering')}
             </span>
           </m.div>

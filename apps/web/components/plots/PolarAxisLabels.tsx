@@ -4,13 +4,13 @@
  * Polar axis labels overlay for 2D polar plots, placed in the frame the 2D renderers draw
  * (POLAR_GRID and polarToPixel from @nextcalc/plot-engine/renderers).
  * Tick labels are plain positioned elements; only the origin marker and the two header chips
- * animate once, and the origin pulse stops under prefers-reduced-motion. The overlay is one
+ * animate once. The overlay is one
  * image whose label summarizes the radial range.
  * @module components/plots/PolarAxisLabels
  */
 
 import { POLAR_GRID, polarToPixel } from '@nextcalc/plot-engine/renderers';
-import { m, useReducedMotion } from 'motion/react';
+import { m } from 'motion/react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
@@ -106,7 +106,6 @@ export function PolarAxisLabels({
   const format = useFormatter();
   const rMax = rRange.max;
   const center = polarToPixel(0, 0, rMax, width, height);
-  const reducedMotion = useReducedMotion();
 
   // One label per drawn ring, where the ring crosses the theta = 0 ray.
   const radialTicks = useMemo(
@@ -164,22 +163,7 @@ export function PolarAxisLabels({
           top: `${center.y}px`,
           transform: 'translate(-50%, -50%)',
         }}
-      >
-        {!reducedMotion && (
-          <m.div
-            className="absolute inset-0 rounded-full bg-cyan-400/30"
-            animate={{
-              scale: [1, 1.8, 1],
-              opacity: [0.5, 0, 0.5],
-            }}
-            transition={{
-              duration: 2,
-              repeat: Number.POSITIVE_INFINITY,
-              ease: 'easeInOut',
-            }}
-          />
-        )}
-      </m.div>
+      />
 
       {radialTicks.map((tick) => (
         <div
@@ -187,9 +171,9 @@ export function PolarAxisLabels({
           data-radial-tick=""
           className="
               absolute text-xs font-mono font-medium
-              text-foreground bg-background/80 backdrop-blur-sm
+              text-foreground
               px-2 py-1 rounded-md
-              border border-cyan-500/40
+              border border-cyan-500/40 bg-background
             "
           style={{
             left: `${tick.x}px`,
@@ -208,11 +192,10 @@ export function PolarAxisLabels({
           data-angular-tick=""
           className={`
               absolute text-xs font-mono px-2 py-1 rounded-md
-              backdrop-blur-sm
               ${
                 tick.isCardinal
                   ? 'text-cyan-100 bg-linear-to-br/oklab from-cyan-900/90 to-cyan-800/90 border-2 border-cyan-400/60 font-semibold'
-                  : 'text-cyan-300/90 bg-background/80 border border-cyan-500/30 font-medium'
+                  : 'text-cyan-300/90 bg-background border border-cyan-500/30 font-medium'
               }
             `}
           style={{
@@ -231,9 +214,8 @@ export function PolarAxisLabels({
         animate="visible"
         className="
             absolute text-sm font-semibold
-            text-cyan-100 bg-linear-to-br/oklab from-background/90 to-card/90
-            backdrop-blur-md px-3 py-1.5 rounded-lg
-            border border-cyan-500/40
+            text-cyan-100 px-3 py-1.5 rounded-lg
+            border border-cyan-500/40 bg-card
           "
         style={{ left: '12px', top: '12px' }}
       >
@@ -246,9 +228,9 @@ export function PolarAxisLabels({
         animate="visible"
         className="
             absolute text-xs font-medium
-            text-foreground/80 bg-background/80 backdrop-blur-sm
+            text-foreground/80
             px-3 py-1.5 rounded-lg
-            border border-border
+            border border-border bg-background
           "
         style={{ right: '12px', top: '12px' }}
       >

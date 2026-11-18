@@ -91,7 +91,7 @@ function FeatureCard({ card }: { card: FeatureCard }) {
       variants={itemVariants}
       whileHover={{ scale: 1.025, y: -3 }}
       transition={{ duration: 0.2, ease: 'easeOut' }}
-      className="group relative p-6 rounded-xl overflow-hidden border backdrop-blur-md cursor-default"
+      className="group relative p-6 rounded-xl overflow-hidden border cursor-default"
       style={{
         background: 'var(--color-muted)',
         borderColor: 'var(--color-border)',
@@ -142,73 +142,6 @@ export function SolverPageContent() {
   const t = useTranslations('solver');
   return (
     <div className="relative min-h-screen">
-      {/* ------------------------------------------------------------------ */}
-      {/* Animated background                                                  */}
-      {/* ------------------------------------------------------------------ */}
-      <div className="fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
-        {/* Base gradient */}
-        <div className="absolute inset-0 bg-linear-to-br/oklab from-background via-background/95 to-background" />
-
-        {/* Orb 1 — emerald, top-right */}
-        <m.div
-          className="absolute -top-32 -right-32 size-[600px] rounded-full blur-3xl"
-          style={{
-            background:
-              'radial-gradient(circle, oklch(0.65 0.18 155 / 0.13) 0%, oklch(0.55 0.14 155 / 0.06) 60%, transparent 100%)',
-          }}
-          animate={{ y: [0, -20, 0], x: [0, 10, 0] }}
-          transition={{ duration: 20, repeat: Infinity, ease: 'easeInOut' }}
-        />
-
-        {/* Orb 2 — teal/cyan, bottom-left */}
-        <m.div
-          className="absolute -bottom-40 -left-40 size-[700px] rounded-full blur-3xl"
-          style={{
-            background:
-              'radial-gradient(circle, oklch(0.65 0.20 200 / 0.13) 0%, oklch(0.58 0.16 200 / 0.06) 60%, transparent 100%)',
-          }}
-          animate={{ y: [0, 25, 0], x: [0, -12, 0] }}
-          transition={{ duration: 26, repeat: Infinity, ease: 'easeInOut', delay: 4 }}
-        />
-
-        {/* Orb 3 — purple, center */}
-        <m.div
-          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 size-[500px] rounded-full blur-3xl"
-          style={{
-            background: 'radial-gradient(circle, oklch(0.60 0.14 300 / 0.07) 0%, transparent 70%)',
-          }}
-          animate={{ scale: [1, 1.1, 1], opacity: [0.7, 1, 0.7] }}
-          transition={{ duration: 32, repeat: Infinity, ease: 'easeInOut', delay: 8 }}
-        />
-
-        {/* Noise texture overlay via SVG feTurbulence */}
-        <svg
-          aria-hidden="true"
-          className="absolute inset-0 size-full opacity-[0.03] mix-blend-overlay pointer-events-none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <filter id="solver-noise">
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.9"
-              numOctaves={4}
-              stitchTiles="stitch"
-            />
-          </filter>
-          <rect width="100%" height="100%" filter="url(#solver-noise)" />
-        </svg>
-
-        {/* Subtle dot grid */}
-        <div
-          className="absolute inset-0"
-          style={{
-            backgroundImage:
-              'radial-gradient(circle, oklch(0.55 0.02 200 / 0.15) 1px, transparent 1px)',
-            backgroundSize: '32px 32px',
-          }}
-        />
-      </div>
-
       {/* ------------------------------------------------------------------ */}
       {/* Page content                                                         */}
       {/* ------------------------------------------------------------------ */}
@@ -321,7 +254,7 @@ export function SolverPageContent() {
                 variants={itemVariants}
                 whileHover={{ scale: 1.008 }}
                 transition={{ duration: 0.15 }}
-                className="group relative p-4 rounded-xl border overflow-hidden backdrop-blur-md"
+                className="group relative p-4 rounded-xl border overflow-hidden"
                 style={{ background: 'var(--color-muted)', borderColor: 'var(--color-border)' }}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -369,7 +302,7 @@ export function SolverPageContent() {
           </m.h2>
 
           <m.div
-            className="relative p-6 rounded-xl border overflow-hidden backdrop-blur-md"
+            className="relative p-6 rounded-xl border overflow-hidden"
             style={{
               background: 'var(--color-muted)',
               borderColor: 'var(--color-border)',

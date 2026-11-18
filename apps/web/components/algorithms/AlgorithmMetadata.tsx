@@ -74,12 +74,7 @@ export function AlgorithmMetadata({
   className,
 }: AlgorithmMetadataProps) {
   return (
-    <div
-      className={cn(
-        'p-4 sm:p-6 rounded-lg border border-border bg-card/50 backdrop-blur-sm',
-        className,
-      )}
-    >
+    <div className={cn('p-4 sm:p-6 rounded-lg border border-border bg-card', className)}>
       <h3 className="text-base sm:text-lg font-semibold mb-3 sm:mb-4">{labels.algorithmInfo}</h3>
 
       <dl className="space-y-3 sm:space-y-4">

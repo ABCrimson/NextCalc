@@ -211,7 +211,7 @@ export function AlgorithmPage({
 
             {/* Related algorithms */}
             {relatedAlgorithms && relatedAlgorithms.length > 0 && (
-              <div className="p-4 sm:p-6 rounded-lg border border-border bg-card/50 backdrop-blur-sm">
+              <div className="p-4 sm:p-6 rounded-lg border border-border bg-card">
                 <h3 className="text-base sm:text-lg font-semibold mb-3 sm:mb-4">
                   {t('page.relatedAlgorithms')}
                 </h3>
@@ -238,7 +238,7 @@ export function AlgorithmPage({
           <m.section
             {...enterAnim}
             transition={{ duration: 0.5, delay: 0.2 }}
-            className="p-4 sm:p-6 rounded-xl border border-border bg-card/50 backdrop-blur-sm overflow-hidden"
+            className="p-4 sm:p-6 rounded-xl border border-border overflow-hidden bg-card"
           >
             <h2 className="text-xl sm:text-2xl font-bold mb-4 sm:mb-6">
               {t('page.tryItYourself')}
@@ -251,7 +251,7 @@ export function AlgorithmPage({
             {...inViewAnim}
             viewport={{ once: true }}
             transition={{ duration: 0.5 }}
-            className="p-4 sm:p-6 rounded-lg border border-border bg-card/50 backdrop-blur-sm"
+            className="p-4 sm:p-6 rounded-lg border border-border bg-card"
           >
             <h2 className="text-xl sm:text-2xl font-bold mb-3 sm:mb-4">
               {t('page.realWorldApplications')}
@@ -275,7 +275,7 @@ export function AlgorithmPage({
               {...inViewAnim}
               viewport={{ once: true }}
               transition={{ duration: 0.5 }}
-              className="p-4 sm:p-6 rounded-lg border border-border bg-card/50 backdrop-blur-sm"
+              className="p-4 sm:p-6 rounded-lg border border-border bg-card"
             >
               <h2 className="text-xl sm:text-2xl font-bold mb-3 sm:mb-4">{t('page.references')}</h2>
               <ul className="space-y-2 sm:space-y-3">

@@ -30,22 +30,6 @@ export default async function StatsPage() {
   const t = await getTranslations('stats');
   return (
     <div className="min-h-screen bg-background relative overflow-hidden">
-      {/* Ambient mesh gradient background — matches the app-wide design language */}
-      <div
-        className="fixed inset-0 -z-10 pointer-events-none"
-        style={{
-          background: `
-            radial-gradient(at 15% 25%, oklch(0.65 0.22 264 / 0.07) 0%, transparent 55%),
-            radial-gradient(at 85% 75%, oklch(0.63 0.20 300 / 0.06) 0%, transparent 55%),
-            radial-gradient(at 50% 10%, oklch(0.65 0.18 155 / 0.05) 0%, transparent 50%),
-            radial-gradient(at 70% 40%, oklch(0.78 0.18 80 / 0.04) 0%, transparent 45%)
-          `,
-        }}
-        aria-hidden="true"
-      />
-      {/* Noise texture for depth */}
-      <div className="fixed inset-0 -z-10 noise pointer-events-none" aria-hidden="true" />
-
       <div className="container mx-auto py-10 px-4">
         <div className="max-w-4xl mx-auto space-y-8">
           {/* Page Hero */}

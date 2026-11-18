@@ -43,10 +43,8 @@ interface Point3D {
 const ABOUT_CARD =
   'group relative p-6 rounded-xl bg-card text-card-foreground border border-border hover:border-foreground/40 transition-all duration-300';
 
-/** Glass-morphism card class applied consistently across all panels. */
-const GLASS_CARD =
-  'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 ' +
-  'backdrop-blur-md border border-border ';
+/** Card class (opaque paper, hairline border) applied to every panel. */
+const GLASS_CARD = 'bg-card ' + 'border border-border ';
 
 interface BifurcationPoint {
   r: number;

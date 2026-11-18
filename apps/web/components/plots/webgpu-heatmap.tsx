@@ -874,7 +874,7 @@ export function WebGPUHeatmap({
       {/* FPS overlay (solver mode only: a static grid paints once per change) */}
       {gpuSolverEnabled && (
         <div
-          className="absolute top-2 right-2 px-3 py-1.5 rounded-lg backdrop-blur-md bg-black/40 border border-white/10 text-xs font-mono text-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+          className="absolute top-2 right-2 px-3 py-1.5 rounded-lg bg-black border border-white/10 text-xs font-mono text-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
           aria-live="polite"
           aria-atomic="true"
           suppressHydrationWarning
@@ -886,7 +886,7 @@ export function WebGPUHeatmap({
       {/* Value inspector */}
       {hovered !== null && (
         <div
-          className="absolute top-2 left-2 px-3 py-2 rounded-lg backdrop-blur-md bg-black/40 border border-white/10 text-xs font-mono text-white"
+          className="absolute top-2 left-2 px-3 py-2 rounded-lg bg-black border border-white/10 text-xs font-mono text-white"
           role="status"
           aria-live="polite"
         >
@@ -896,13 +896,13 @@ export function WebGPUHeatmap({
           </div>
           <div className="space-y-0.5">
             <div>
-              <span className="text-muted-foreground">X:</span> {format.number(hovered.x)}
+              <span className="text-white/70">X:</span> {format.number(hovered.x)}
             </div>
             <div>
-              <span className="text-muted-foreground">Y:</span> {format.number(hovered.y)}
+              <span className="text-white/70">Y:</span> {format.number(hovered.y)}
             </div>
             <div>
-              <span className="text-muted-foreground">{t('value')}</span>{' '}
+              <span className="text-white/70">{t('value')}</span>{' '}
               <span className="text-yellow-400">
                 {hovered.value === null
                   ? '…'
@@ -918,7 +918,7 @@ export function WebGPUHeatmap({
 
       {/* Low-FPS warning */}
       {gpuSolverEnabled && fps > 0 && fps < 30 && (
-        <div className="absolute bottom-2 left-2 px-3 py-1.5 rounded-lg backdrop-blur-md bg-orange-500/20 border border-orange-500/30 text-xs text-orange-300">
+        <div className="absolute bottom-2 left-2 px-3 py-1.5 rounded-lg bg-black border border-orange-500/30 text-xs text-orange-300">
           {t('lowFps')}
         </div>
       )}

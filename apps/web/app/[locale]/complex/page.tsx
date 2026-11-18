@@ -20,51 +20,6 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
   const t = await getTranslations('complex');
   return (
     <div className="relative min-h-screen">
-      {/* Animated gradient background matching other pages */}
-      <div className="fixed inset-0 -z-10 overflow-hidden">
-        {/* Base gradient */}
-        <div className="absolute inset-0 bg-linear-to-br/oklab from-background via-background/95 to-background" />
-
-        {/* Animated orb - top right: blue/indigo for real part */}
-        <div
-          className="absolute -top-32 -right-32 size-[600px] rounded-full blur-3xl"
-          style={{
-            background:
-              'radial-gradient(circle, oklch(0.65 0.22 264 / 0.12) 0%, oklch(0.55 0.27 264 / 0.06) 60%, transparent 100%)',
-            animation: 'float 18s ease-in-out infinite',
-          }}
-        />
-
-        {/* Animated orb - bottom left: purple for imaginary part */}
-        <div
-          className="absolute -bottom-40 -left-40 size-[700px] rounded-full blur-3xl"
-          style={{
-            background:
-              'radial-gradient(circle, oklch(0.63 0.20 300 / 0.12) 0%, oklch(0.58 0.22 300 / 0.06) 60%, transparent 100%)',
-            animation: 'float 22s ease-in-out infinite reverse',
-          }}
-        />
-
-        {/* Animated orb - center: emerald for magnitude */}
-        <div
-          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 size-[500px] rounded-full blur-3xl"
-          style={{
-            background: 'radial-gradient(circle, oklch(0.65 0.18 155 / 0.07) 0%, transparent 70%)',
-            animation: 'float 28s ease-in-out infinite 6s',
-          }}
-        />
-
-        {/* Subtle dot grid */}
-        <div
-          className="absolute inset-0"
-          style={{
-            backgroundImage:
-              'radial-gradient(circle, color-mix(in oklch, var(--color-muted-foreground) 15%, transparent) 1px, transparent 1px)',
-            backgroundSize: '32px 32px',
-          }}
-        />
-      </div>
-
       <div className="container mx-auto max-w-5xl py-12 px-4 relative">
         {/* Page header */}
         <header className="mb-10">

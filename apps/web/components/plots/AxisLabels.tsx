@@ -118,16 +118,14 @@ function formatTick(value: number, step: number): string {
 
 const TICK_CLASS = `
   absolute text-xs font-mono text-foreground
-  bg-background/80 backdrop-blur-sm
   px-2 py-0.5 rounded
-  border border-cyan-500/30
+  border border-cyan-500/30 bg-background
 `;
 
 const AXIS_NAME_CLASS = `
   absolute text-sm font-semibold
-  text-cyan-100 bg-linear-to-br/oklab from-background/90 to-card/90
-  backdrop-blur-md px-3 py-1.5 rounded-lg
-  border border-cyan-500/40
+  text-cyan-100 px-3 py-1.5 rounded-lg
+  border border-cyan-500/40 bg-card
 `;
 
 /**

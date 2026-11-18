@@ -607,12 +607,9 @@ export function PlotAnalysisPanel({
 
   return (
     <section
-      className={[
-        'rounded-xl overflow-hidden',
-        'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60',
-        'backdrop-blur-md border border-border',
-        className,
-      ].join(' ')}
+      className={['rounded-xl overflow-hidden', 'bg-card', 'border border-border', className].join(
+        ' ',
+      )}
       aria-label={t('panelLabel')}
     >
       {/* Header / toggle */}

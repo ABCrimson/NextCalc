@@ -70,7 +70,6 @@ vi.mock('@/components/forum/comment-thread', () => ({
     return null;
   },
 }));
-vi.mock('@/components/forum/forum-background', () => ({ ForumBackground: () => null }));
 vi.mock('@/components/forum/upvote-button', () => ({ UpvoteButton: () => null }));
 vi.mock('@/components/forum/post-card', () => ({ TagPill: () => null }));
 

@@ -10,7 +10,6 @@
 import { ArrowLeft, PenLine } from 'lucide-react';
 import { m, useReducedMotion } from 'motion/react';
 import { useTranslations } from 'next-intl';
-import { ForumBackground } from '@/components/forum/forum-background';
 import { PostForm } from '@/components/forum/post-form';
 import { Button } from '@/components/ui/button';
 import { useRouter } from '@/i18n/navigation';
@@ -22,8 +21,6 @@ export function NewPostClient() {
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-background">
-      <ForumBackground />
-
       <div className="relative z-10 py-12 px-4">
         <div className="container mx-auto max-w-2xl">
           {/* Back button */}
@@ -59,7 +56,7 @@ export function NewPostClient() {
                 })}
           >
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-linear-to-br/oklab from-indigo-500/20 to-purple-500/20 border border-indigo-500/30 backdrop-blur-sm">
+              <div className="p-2.5 rounded-xl bg-linear-to-br/oklab from-indigo-500/20 to-purple-500/20 border border-indigo-500/30">
                 <PenLine className="size-6 text-indigo-700 dark:text-indigo-400" />
               </div>
               <div>

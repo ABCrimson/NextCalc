@@ -84,115 +84,6 @@ const ctaVariants = {
   },
 } as const;
 
-// ─── Animated Background Orbs ─────────────────────────────────────────────────
-
-/**
- * Three floating orbs with OKLCH-based radial gradients.
- * Respects prefers-reduced-motion by disabling animation transforms
- * while preserving the static decorative appearance.
- */
-function AnimatedBackground({ shouldReduceMotion }: { shouldReduceMotion: boolean }) {
-  const floatVariants = {
-    animate: shouldReduceMotion
-      ? {}
-      : {
-          y: [0, -28, 0],
-          x: [0, 12, 0],
-          transition: {
-            duration: 18,
-            repeat: Infinity,
-            ease: 'easeInOut' as const,
-          },
-        },
-  };
-
-  const floatVariants2 = {
-    animate: shouldReduceMotion
-      ? {}
-      : {
-          y: [0, 22, 0],
-          x: [0, -16, 0],
-          transition: {
-            duration: 22,
-            repeat: Infinity,
-            ease: 'easeInOut' as const,
-            delay: 3,
-          },
-        },
-  };
-
-  const floatVariants3 = {
-    animate: shouldReduceMotion
-      ? {}
-      : {
-          y: [0, -18, 6, 0],
-          x: [0, 8, -6, 0],
-          transition: {
-            duration: 28,
-            repeat: Infinity,
-            ease: 'easeInOut' as const,
-            delay: 7,
-          },
-        },
-  };
-
-  return (
-    <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none" aria-hidden="true">
-      {/* Orb 1 — top-right: blue/indigo */}
-      <m.div
-        className="absolute -top-40 -right-40 size-[640px] rounded-full blur-3xl"
-        style={{
-          background:
-            'radial-gradient(circle, oklch(0.65 0.22 264 / 0.14) 0%, oklch(0.58 0.18 264 / 0.07) 55%, transparent 100%)',
-        }}
-        variants={floatVariants}
-        animate="animate"
-      />
-
-      {/* Orb 2 — bottom-left: purple/violet */}
-      <m.div
-        className="absolute -bottom-48 -left-48 size-[700px] rounded-full blur-3xl"
-        style={{
-          background:
-            'radial-gradient(circle, oklch(0.60 0.22 300 / 0.13) 0%, oklch(0.55 0.18 300 / 0.06) 55%, transparent 100%)',
-        }}
-        variants={floatVariants2}
-        animate="animate"
-      />
-
-      {/* Orb 3 — center-left: indigo accent */}
-      <m.div
-        className="absolute top-1/2 -left-24 size-[480px] rounded-full blur-3xl"
-        style={{
-          background:
-            'radial-gradient(circle, oklch(0.62 0.20 245 / 0.10) 0%, oklch(0.55 0.15 245 / 0.04) 60%, transparent 100%)',
-        }}
-        variants={floatVariants3}
-        animate="animate"
-      />
-
-      {/* SVG noise texture overlay */}
-      <svg
-        aria-hidden="true"
-        className="absolute inset-0 size-full"
-        style={{ opacity: 0.03, mixBlendMode: 'overlay' }}
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <filter id="learn-noise">
-          <feTurbulence
-            type="fractalNoise"
-            baseFrequency="0.9"
-            numOctaves={4}
-            stitchTiles="stitch"
-          />
-          <feColorMatrix type="saturate" values="0" />
-        </filter>
-        <rect width="100%" height="100%" filter="url(#learn-noise)" />
-      </svg>
-    </div>
-  );
-}
-
 // ─── Stats Card ───────────────────────────────────────────────────────────────
 
 interface StatCardProps {
@@ -204,7 +95,7 @@ interface StatCardProps {
 
 function StatCard({ icon, title, value, label }: StatCardProps) {
   return (
-    <Card className="backdrop-blur-md bg-card/50 border-border">
+    <Card className="border-border bg-card">
       <CardHeader>
         <CardTitle className="text-lg flex items-center gap-2">
           {icon}
@@ -240,7 +131,7 @@ function TopicCard({ definition, definitionCount, shouldReduceMotion }: TopicCar
   return (
     <m.div {...hoverProps} transition={{ duration: 0.2, ease: [0, 0, 0.2, 1] }}>
       <div className="block h-full rounded-xl">
-        <Card className="h-full relative overflow-hidden backdrop-blur-md bg-card/50 border-border group">
+        <Card className="h-full relative overflow-hidden border-border group bg-card">
           {/* Subtle gradient wash on hover */}
           <div
             className={`absolute inset-0 opacity-0 group-hover:opacity-8 transition-opacity duration-300 bg-linear-to-br/oklab ${color}`}
@@ -343,7 +234,6 @@ function TopicCard({ definition, definitionCount, shouldReduceMotion }: TopicCar
  *
  * Accessibility:
  * - Respects prefers-reduced-motion for all Framer Motion animations.
- * - Animated background is aria-hidden and pointer-events-none.
  * - Each topic card has one stretched title link plus the bookmark button.
  * - Topic cards use <ul>/<li> for the feature list.
  * - Focus rings on all interactive elements: focus-visible:outline-2.
@@ -363,9 +253,6 @@ export function LearnContent({ topics, definitionCounts }: LearnContentProps) {
 
   return (
     <div className="relative min-h-screen">
-      {/* Decorative animated background */}
-      <AnimatedBackground shouldReduceMotion={shouldReduceMotion} />
-
       <div className="container mx-auto py-8 px-4 relative">
         {/* ── Hero Section ── */}
         <m.div
@@ -458,7 +345,7 @@ export function LearnContent({ topics, definitionCounts }: LearnContentProps) {
           whileInView="visible"
           viewport={{ once: true, margin: '-40px' }}
         >
-          <Card className="bg-linear-to-r/oklab from-blue-500/10 to-purple-500/10 border-border backdrop-blur-md bg-card/50">
+          <Card className="bg-linear-to-r/oklab from-blue-500/10 to-purple-500/10 border-border bg-card">
             <CardContent className="pt-6">
               <h2 className="text-2xl font-bold mb-2 text-foreground">{t('readyToStart')}</h2>
               <p className="text-muted-foreground mb-4">{t('readyToStartHint')}</p>

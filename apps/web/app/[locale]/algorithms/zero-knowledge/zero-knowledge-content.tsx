@@ -7,10 +7,8 @@ import { ZKPComputeVisualizer } from '@/components/algorithms/ZKPComputeVisualiz
 import { ZKPDemo } from '@/components/algorithms/ZKPDemo';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-/** Glass-morphism card style used across NextCalc chaos/algorithm pages. */
-const GLASS_CARD =
-  'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 ' +
-  'backdrop-blur-md border border-border ';
+/** Card style (opaque paper, hairline border) shared by the chaos and algorithm pages. */
+const GLASS_CARD = 'bg-card ' + 'border border-border ';
 
 export function ZeroKnowledgeContent() {
   const t = useTranslations('algorithms.zkp');

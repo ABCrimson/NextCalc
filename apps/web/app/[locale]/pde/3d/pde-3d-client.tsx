@@ -25,7 +25,6 @@ import {
   Sparkles,
   Timer,
 } from 'lucide-react';
-import { m, useReducedMotion } from 'motion/react';
 import dynamic from 'next/dynamic';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -50,7 +49,6 @@ import {
   stepHeat3D,
 } from '@/lib/solvers/heat3d';
 import { stepWave3D } from '@/lib/solvers/wave3d';
-import { cn } from '@/lib/utils';
 
 // ---------------------------------------------------------------------------
 // Lazy-load the Three.js renderer (no SSR)
@@ -84,44 +82,6 @@ function RendererLoading() {
 // ---------------------------------------------------------------------------
 
 type EquationType = 'heat' | 'wave';
-
-// ---------------------------------------------------------------------------
-// Floating orb for atmospheric background
-// ---------------------------------------------------------------------------
-
-function FloatingOrb({
-  className,
-  gradient,
-  delay = 0,
-}: {
-  className: string;
-  gradient: string;
-  delay?: number;
-}) {
-  const prefersReduced = useReducedMotion();
-  return (
-    <m.div
-      className={cn('absolute rounded-full blur-3xl pointer-events-none', className)}
-      style={{ background: gradient }}
-      {...(prefersReduced
-        ? {}
-        : {
-            animate: {
-              x: [0, 30, -20, 0],
-              y: [0, -25, 15, 0],
-              scale: [1, 1.05, 0.95, 1],
-            },
-            transition: {
-              duration: 20,
-              repeat: Infinity,
-              ease: 'easeInOut',
-              delay,
-            },
-          })}
-      aria-hidden="true"
-    />
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Main client component
@@ -254,41 +214,6 @@ export function PDE3DClient() {
   // -------------------------------------------------------------------
   return (
     <div className="relative min-h-screen overflow-hidden bg-background">
-      {/* ---- Animated background ---- */}
-      <div className="pointer-events-none fixed inset-0" aria-hidden="true">
-        <FloatingOrb
-          className="-top-40 -right-40 size-[700px]"
-          gradient="radial-gradient(circle, oklch(0.55 0.28 280 / 0.10) 0%, oklch(0.55 0.28 280 / 0.04) 50%, transparent 100%)"
-        />
-        <FloatingOrb
-          className="-bottom-60 -left-40 size-[800px]"
-          gradient="radial-gradient(circle, oklch(0.50 0.25 240 / 0.08) 0%, oklch(0.50 0.25 240 / 0.03) 50%, transparent 100%)"
-          delay={5}
-        />
-        <FloatingOrb
-          className="top-1/3 right-1/4 size-[500px]"
-          gradient="radial-gradient(circle, oklch(0.58 0.22 200 / 0.06) 0%, transparent 70%)"
-          delay={10}
-        />
-
-        {/* Noise texture */}
-        <div
-          className="absolute inset-0 opacity-[0.025]"
-          style={{
-            backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
-          }}
-        />
-
-        {/* Dot grid */}
-        <div
-          className="absolute inset-0 opacity-[0.03]"
-          style={{
-            backgroundImage: 'radial-gradient(circle, currentColor 1px, transparent 1px)',
-            backgroundSize: '24px 24px',
-          }}
-        />
-      </div>
-
       {/* ---- Content ---- */}
       <div className="relative z-10 container mx-auto max-w-[1600px] py-8 px-4">
         {/* Header */}
@@ -306,17 +231,17 @@ export function PDE3DClient() {
           </div>
 
           <div className="flex flex-wrap gap-2 mt-3">
-            <Badge variant="outline" className="gap-1 backdrop-blur-sm bg-muted/50 border-border">
+            <Badge variant="outline" className="gap-1 bg-muted/50 border-border">
               <Box className="size-3 text-violet-700 dark:text-violet-400" aria-hidden="true" />
               {t('3d.gridCubed', { size: gridSize })}
             </Badge>
-            <Badge variant="outline" className="backdrop-blur-sm bg-muted/50 border-border">
+            <Badge variant="outline" className="bg-muted/50 border-border">
               {t('3d.stepBadge', { count: stepCount })}
             </Badge>
             {msPerStep > 0 && (
               <Badge
                 variant="outline"
-                className="gap-1 backdrop-blur-sm bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400"
+                className="gap-1 bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400"
               >
                 <Timer className="size-3" aria-hidden="true" />
                 {t('3d.msPerStep', { ms: msPerStep.toFixed(1) })}
@@ -330,7 +255,7 @@ export function PDE3DClient() {
           {/* ---- Left sidebar ---- */}
           <div className="space-y-4 order-2 md:order-1">
             {/* Equation selector */}
-            <Card className="backdrop-blur-xl bg-card/40 border-border/50">
+            <Card className="border-border/50 bg-card">
               <CardHeader className="pb-3">
                 <CardTitle id="pde3d-equation-title" className="text-sm flex items-center gap-2">
                   <Sparkles
@@ -369,7 +294,7 @@ export function PDE3DClient() {
             </Card>
 
             {/* Grid & parameter controls */}
-            <Card className="backdrop-blur-xl bg-card/40 border-border/50">
+            <Card className="border-border/50 bg-card">
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm">{t('3d.parameters')}</CardTitle>
               </CardHeader>
@@ -464,7 +389,7 @@ export function PDE3DClient() {
             </Card>
 
             {/* Render mode controls */}
-            <Card className="backdrop-blur-xl bg-card/40 border-border/50">
+            <Card className="border-border/50 bg-card">
               <CardHeader className="pb-3">
                 <CardTitle id="pde3d-visualization-title" className="text-sm">
                   {t('3d.visualization')}
@@ -599,7 +524,7 @@ export function PDE3DClient() {
             </Card>
 
             {/* Playback controls */}
-            <Card className="backdrop-blur-xl bg-card/40 border-border/50">
+            <Card className="border-border/50 bg-card">
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm">{t('3d.playback')}</CardTitle>
               </CardHeader>
@@ -607,7 +532,7 @@ export function PDE3DClient() {
                 <div className="flex gap-2">
                   <Button
                     variant="outline"
-                    className="flex-1 backdrop-blur-sm bg-muted/50 border-border/50 hover:bg-muted/70"
+                    className="flex-1 bg-muted/50 border-border/50 hover:bg-muted/70"
                     onClick={() => setPlaying(!playing)}
                   >
                     {playing ? (
@@ -625,7 +550,7 @@ export function PDE3DClient() {
                   <Button
                     variant="outline"
                     size="icon"
-                    className="backdrop-blur-sm bg-muted/50 border-border/50 hover:bg-muted/70"
+                    className="bg-muted/50 border-border/50 hover:bg-muted/70"
                     onClick={stepSimulation}
                     aria-label={t('3d.stepForward')}
                     disabled={playing}
@@ -635,7 +560,7 @@ export function PDE3DClient() {
                   <Button
                     variant="outline"
                     size="icon"
-                    className="backdrop-blur-sm bg-muted/50 border-border/50 hover:bg-muted/70"
+                    className="bg-muted/50 border-border/50 hover:bg-muted/70"
                     onClick={resetSimulation}
                     aria-label={t('3d.resetSimulation')}
                   >
@@ -653,7 +578,7 @@ export function PDE3DClient() {
 
           {/* ---- Center: 3D Canvas ---- */}
           <div className="order-1 md:order-2">
-            <Card className="backdrop-blur-xl bg-card/40 border-border/50 h-full">
+            <Card className="border-border/50 h-full bg-card">
               <CardContent className="p-2 sm:p-4 h-full min-h-[500px] sm:min-h-[600px]">
                 <PDE3DRenderer
                   scalarField={displayField}

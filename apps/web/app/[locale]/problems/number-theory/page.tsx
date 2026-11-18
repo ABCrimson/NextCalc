@@ -891,7 +891,7 @@ function RenderModeBadge({ mode }: { mode: 'WebGPU' | 'Canvas 2D' }) {
   return (
     <div className="absolute top-2 right-2 pointer-events-none z-10">
       <span
-        className={`text-xs px-1.5 py-0.5 rounded font-mono backdrop-blur-sm border ${
+        className={`text-xs px-1.5 py-0.5 rounded font-mono border ${
           mode === 'WebGPU'
             ? 'bg-violet-100/60 dark:bg-violet-900/60 border-violet-500/40 text-violet-800 dark:text-violet-300'
             : 'bg-muted/60 border-border text-muted-foreground'
@@ -2517,11 +2517,11 @@ function SievePanel() {
           <div className="flex items-center justify-between">
             <CardTitle className="text-base">Number Grid</CardTitle>
             <div className="flex gap-2 text-xs">
-              <span className="px-2 py-0.5 rounded font-mono backdrop-blur-sm border bg-violet-100/60 dark:bg-violet-900/40 border-violet-500/30 text-violet-800 dark:text-violet-300">
+              <span className="px-2 py-0.5 rounded font-mono border bg-violet-100/60 dark:bg-violet-900/40 border-violet-500/30 text-violet-800 dark:text-violet-300">
                 {renderBackend}
               </span>
               {gpuMode && webgpu && (
-                <span className="px-2 py-0.5 rounded font-mono backdrop-blur-sm border bg-cyan-100/60 dark:bg-cyan-900/40 border-cyan-500/30 text-cyan-800 dark:text-cyan-300">
+                <span className="px-2 py-0.5 rounded font-mono border bg-cyan-100/60 dark:bg-cyan-900/40 border-cyan-500/30 text-cyan-800 dark:text-cyan-300">
                   GPU Compute
                 </span>
               )}
@@ -3536,7 +3536,7 @@ export default function NumberTheoryPage() {
           {webgpu && (
             <Badge
               variant="outline"
-              className="gap-1 backdrop-blur-sm bg-violet-500/10 border-violet-500/40 text-violet-800 dark:text-violet-300 text-xs"
+              className="gap-1 bg-violet-500/10 border-violet-500/40 text-violet-800 dark:text-violet-300 text-xs"
             >
               {t('webgpuActive')}
             </Badge>

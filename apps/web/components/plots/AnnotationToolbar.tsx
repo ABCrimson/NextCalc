@@ -232,7 +232,7 @@ export function AnnotationToolbar({
             role="status"
             aria-live="polite"
           >
-            <MousePointerClick className="size-3.5 shrink-0 animate-pulse" />
+            <MousePointerClick className="size-3.5 shrink-0" />
             <span>{t(hintKey)}</span>
             <span className="ml-auto text-[10px] text-muted-foreground shrink-0">
               {t('escToCancel')}

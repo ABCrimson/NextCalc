@@ -1282,7 +1282,7 @@ function TermList({ terms, visibleTerms, variable }: TermListProps) {
 }
 
 // ---------------------------------------------------------------------------
-// Glass card wrapper that applies the glass-morphism style
+// Card wrapper: opaque paper with a hairline border
 // ---------------------------------------------------------------------------
 
 interface GlassCardProps {
@@ -1292,15 +1292,7 @@ interface GlassCardProps {
 
 function GlassCard({ children, className }: GlassCardProps) {
   return (
-    <div
-      className={cn(
-        'rounded-xl border border-border',
-        'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md',
-        className,
-      )}
-    >
-      {children}
-    </div>
+    <div className={cn('rounded-xl border border-border', 'bg-card', className)}>{children}</div>
   );
 }
 

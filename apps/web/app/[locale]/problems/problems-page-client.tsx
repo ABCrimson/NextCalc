@@ -29,7 +29,7 @@ export interface ProblemsPageClientProps {
 }
 
 // ---------------------------------------------------------------------------
-// Helper: build the three glass-pill badge descriptors from real stats
+// Helper: build the three stat badge descriptors from real stats
 // ---------------------------------------------------------------------------
 
 function buildStatBadges(labels: { problems: string; topics: string; difficulties: string }) {
@@ -80,18 +80,6 @@ export default function ProblemsPageClient({ problems, stats }: ProblemsPageClie
     ? { duration: 0.2 }
     : { duration: 0.55, ease: [0.16, 1, 0.3, 1] as [number, number, number, number] };
 
-  const orbAnimate1 = prefersReducedMotion
-    ? {}
-    : { x: [0, 80, -40, 0], y: [0, -60, 40, 0], scale: [1, 1.15, 0.95, 1] };
-
-  const orbAnimate2 = prefersReducedMotion
-    ? {}
-    : { x: [0, -60, 80, 0], y: [0, 80, -30, 0], scale: [1, 1.1, 1.2, 1] };
-
-  const orbAnimate3 = prefersReducedMotion
-    ? {}
-    : { x: [0, 40, -80, 0], y: [0, -40, 60, 0], scale: [1, 0.9, 1.1, 1] };
-
   const quickStats = buildStatBadges({
     problems: t('stats.problems', { count: stats.problems }),
     topics: t('stats.topics', { count: stats.topics }),
@@ -102,101 +90,17 @@ export default function ProblemsPageClient({ problems, stats }: ProblemsPageClie
   return (
     <div className="relative min-h-screen">
       {/* ----------------------------------------------------------------
-          Animated background layer — fixed, pointer-events-none
-      ---------------------------------------------------------------- */}
-      <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none" aria-hidden="true">
-        {/* Base dark-to-transparent gradient so orbs sit on the page bg */}
-        <div className="absolute inset-0 bg-linear-to-br/oklab from-background via-background/95 to-background" />
-
-        {/* Orb 1 — indigo, top-right quadrant */}
-        <m.div
-          className="absolute top-[-10%] right-[-5%] size-[560px] rounded-full blur-3xl"
-          style={{
-            background:
-              'radial-gradient(circle, oklch(0.55 0.27 264 / 0.18) 0%, oklch(0.55 0.27 264 / 0.04) 60%, transparent 100%)',
-          }}
-          animate={orbAnimate1}
-          transition={
-            prefersReducedMotion
-              ? {}
-              : {
-                  duration: 22,
-                  repeat: Number.POSITIVE_INFINITY,
-                  ease: 'easeInOut',
-                }
-          }
-        />
-
-        {/* Orb 2 — blue, bottom-left quadrant */}
-        <m.div
-          className="absolute bottom-[-15%] left-[-10%] size-[640px] rounded-full blur-3xl"
-          style={{
-            background:
-              'radial-gradient(circle, oklch(0.60 0.22 230 / 0.16) 0%, oklch(0.60 0.22 230 / 0.04) 60%, transparent 100%)',
-          }}
-          animate={orbAnimate2}
-          transition={
-            prefersReducedMotion
-              ? {}
-              : {
-                  duration: 28,
-                  repeat: Number.POSITIVE_INFINITY,
-                  ease: 'easeInOut',
-                }
-          }
-        />
-
-        {/* Orb 3 — cyan, center */}
-        <m.div
-          className="absolute top-[35%] left-[40%] size-[420px] rounded-full blur-3xl"
-          style={{
-            background:
-              'radial-gradient(circle, oklch(0.70 0.18 200 / 0.12) 0%, oklch(0.70 0.18 200 / 0.03) 60%, transparent 100%)',
-          }}
-          animate={orbAnimate3}
-          transition={
-            prefersReducedMotion
-              ? {}
-              : {
-                  duration: 18,
-                  repeat: Number.POSITIVE_INFINITY,
-                  ease: 'easeInOut',
-                }
-          }
-        />
-
-        {/* SVG noise texture overlay at 3% opacity */}
-        <svg
-          className="absolute inset-0 size-full"
-          style={{ opacity: 0.03, mixBlendMode: 'overlay' }}
-          xmlns="http://www.w3.org/2000/svg"
-          aria-hidden="true"
-        >
-          <filter id="problems-noise">
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.9"
-              numOctaves={4}
-              stitchTiles="stitch"
-            />
-            <feColorMatrix type="saturate" values="0" />
-          </filter>
-          <rect width="100%" height="100%" filter="url(#problems-noise)" />
-        </svg>
-      </div>
-
-      {/* ----------------------------------------------------------------
           Page content
       ---------------------------------------------------------------- */}
       <div className="container mx-auto py-10 px-4 relative">
-        {/* Hero section — glass morphism card with entrance animation */}
+        {/* Hero section — ruled card with entrance animation */}
         <m.div
           initial={heroInitial}
           animate={heroAnimate}
           transition={heroTransition}
           className="mb-10"
         >
-          <div className="backdrop-blur-md bg-card/50 border border-border rounded-2xl p-8">
+          <div className="border border-border rounded-2xl p-8 bg-card">
             {/* Heading */}
             <h1 className="text-4xl md:text-5xl font-bold mb-3 leading-tight font-serif">
               <span className="text-foreground">{t('title')}</span>
@@ -236,7 +140,7 @@ export default function ProblemsPageClient({ problems, stats }: ProblemsPageClie
           </div>
         </m.div>
 
-        {/* ProblemBrowser wrapped in a glass morphism card */}
+        {/* ProblemBrowser wrapped in a ruled card */}
         <m.div
           initial={{ opacity: 0, ...(prefersReducedMotion ? {} : { y: 32 }) }}
           animate={{ opacity: 1, ...(prefersReducedMotion ? {} : { y: 0 }) }}
@@ -250,7 +154,7 @@ export default function ProblemsPageClient({ problems, stats }: ProblemsPageClie
                 }
           }
         >
-          <div className="backdrop-blur-md bg-card/30 border border-border rounded-2xl p-6">
+          <div className="border border-border rounded-2xl p-6 bg-card">
             <ProblemBrowser
               problems={problems}
               onProblemSelect={(problem) => {

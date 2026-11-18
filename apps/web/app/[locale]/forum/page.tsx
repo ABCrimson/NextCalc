@@ -6,7 +6,7 @@
  * Main forum listing page with GraphQL-powered data. Shows real empty/error
  * states when the DB has no posts or the API is unreachable.
  *
- * Preserves the original glass morphism, OKLCH color system, and Framer Motion
+ * Keeps the ruled paper cards, OKLCH color system, and Framer Motion
  * animations.
  */
 
@@ -32,7 +32,6 @@ import {
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ForumBackground } from '@/components/forum/forum-background';
 import { type SortMode, TAGS } from '@/components/forum/forum-shared';
 import { PostCard, TagPill } from '@/components/forum/post-card';
 import { Badge } from '@/components/ui/badge';
@@ -53,7 +52,7 @@ import { cn } from '@/lib/utils';
 
 function PostSkeleton() {
   return (
-    <div className="flex gap-4 rounded-2xl border border-border p-5 backdrop-blur-md bg-card/30">
+    <div className="flex gap-4 rounded-2xl border border-border p-5 bg-card">
       <div className="flex flex-col items-center gap-2 pt-1">
         <Skeleton className="h-10 w-8 rounded-xl" />
       </div>
@@ -192,8 +191,6 @@ export default function ForumPage() {
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-background">
-      <ForumBackground />
-
       {/* Content */}
       <div className="relative z-10 py-12 px-4">
         <div className="container mx-auto max-w-5xl">
@@ -210,10 +207,10 @@ export default function ForumPage() {
           >
             <div className="flex items-center gap-4 mb-3">
               <div className="relative">
-                <div className="p-3 rounded-2xl bg-linear-to-br/oklab from-indigo-500/20 via-purple-500/20 to-pink-500/20 border border-indigo-500/30 backdrop-blur-sm">
+                <div className="p-3 rounded-2xl bg-linear-to-br/oklab from-indigo-500/20 via-purple-500/20 to-pink-500/20 border border-indigo-500/30">
                   <MessageSquare className="size-9 text-indigo-700 dark:text-indigo-400" />
                 </div>
-                <div className="absolute inset-0 rounded-2xl bg-linear-to-br/oklab from-indigo-500/10 to-pink-500/10 blur-xl animate-pulse" />
+                <div className="absolute inset-0 rounded-2xl bg-linear-to-br/oklab from-indigo-500/10 to-pink-500/10 blur-xl" />
               </div>
               <div>
                 <h1 className="text-5xl font-extrabold font-serif text-foreground tracking-tight">
@@ -227,21 +224,21 @@ export default function ForumPage() {
             <div className="flex flex-wrap gap-3 mt-5">
               <Badge
                 variant="outline"
-                className="gap-1.5 py-1 px-3 backdrop-blur-sm bg-muted/30 border-border text-foreground"
+                className="gap-1.5 py-1 px-3 bg-muted/30 border-border text-foreground"
               >
                 <MessageSquare className="size-3.5 text-indigo-700 dark:text-indigo-400" />
                 {t('discussions', { count: totalPosts })}
               </Badge>
               <Badge
                 variant="outline"
-                className="gap-1.5 py-1 px-3 backdrop-blur-sm bg-muted/30 border-border text-foreground"
+                className="gap-1.5 py-1 px-3 bg-muted/30 border-border text-foreground"
               >
                 <Users className="size-3.5 text-purple-700 dark:text-purple-400" />
                 {t('contributorsLoaded', { count: totalContributors })}
               </Badge>
               <Badge
                 variant="outline"
-                className="gap-1.5 py-1 px-3 backdrop-blur-sm bg-muted/30 border-border text-foreground"
+                className="gap-1.5 py-1 px-3 bg-muted/30 border-border text-foreground"
               >
                 <MessageSquare className="size-3.5 text-pink-700 dark:text-pink-400" />
                 {t('repliesLoaded', { count: totalComments })}
@@ -273,12 +270,12 @@ export default function ForumPage() {
                     placeholder={t('search')}
                     value={searchInput}
                     onChange={(e) => setSearchInput(e.target.value)}
-                    className="pl-9 bg-card/50 backdrop-blur-md border-border"
+                    className="pl-9 border-border bg-card"
                   />
                 </div>
 
                 {/* Sort tabs */}
-                <fieldset className="flex min-w-0 rounded-xl bg-muted/30 backdrop-blur-sm border border-border p-1 gap-1">
+                <fieldset className="flex min-w-0 rounded-xl bg-muted/30 border border-border p-1 gap-1">
                   <legend className="sr-only">{t('sortLabel')}</legend>
                   {[
                     { mode: 'hot' as const, icon: Flame, label: t('sort.hot') },
@@ -348,7 +345,7 @@ export default function ForumPage() {
 
               {/* Error state */}
               {error && !loading && (
-                <div className="rounded-2xl border border-destructive/30 p-6 bg-destructive/10 backdrop-blur-md text-center">
+                <div className="rounded-2xl border border-destructive/30 p-6 bg-destructive/10 text-center">
                   <AlertCircle className="size-10 mx-auto text-destructive mb-3" />
                   <p className="text-sm text-foreground">{t('loadError')}</p>
                   <p className="text-xs text-muted-foreground mt-1">{t('loadErrorHint')}</p>
@@ -382,7 +379,7 @@ export default function ForumPage() {
                     variant="outline"
                     onClick={handleLoadMore}
                     disabled={loadingMore}
-                    className="gap-2 backdrop-blur-md bg-card/50 border-border"
+                    className="gap-2 border-border bg-card"
                   >
                     {loadingMore ? (
                       <>
@@ -409,7 +406,7 @@ export default function ForumPage() {
                   })}
             >
               {/* Tags cloud */}
-              <Card className="backdrop-blur-md bg-card/50 border-border">
+              <Card className="border-border bg-card">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-sm flex items-center gap-2">
                     <Hash className="size-4 text-indigo-700 dark:text-indigo-400" />
@@ -427,7 +424,7 @@ export default function ForumPage() {
                         }
                         className={cn(
                           'px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all',
-                          'border backdrop-blur-sm bg-linear-to-r/oklab',
+                          'border bg-linear-to-r/oklab',
                           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                           tag.color,
                           selectedTag === tag.name && 'ring-2 ring-white/20 scale-105',
@@ -441,7 +438,7 @@ export default function ForumPage() {
               </Card>
 
               {/* Community guidelines */}
-              <Card className="backdrop-blur-md bg-linear-to-br/oklab from-indigo-100/60 dark:from-indigo-950/40 to-purple-100/60 dark:to-purple-950/40 border-indigo-500/30">
+              <Card className="bg-linear-to-br/oklab from-indigo-100/60 dark:from-indigo-950/40 to-purple-100/60 dark:to-purple-950/40 border-indigo-500/30">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-sm flex items-center gap-2 text-indigo-800 dark:text-indigo-300">
                     <Sparkles className="size-4" />
@@ -466,7 +463,7 @@ export default function ForumPage() {
               </Card>
 
               {/* Top contributors — schema gap: no resolver for this aggregation */}
-              <Card className="backdrop-blur-md bg-card/50 border-border">
+              <Card className="border-border bg-card">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-sm flex items-center gap-2">
                     <Award className="size-4 text-amber-800 dark:text-amber-400" />
@@ -482,7 +479,7 @@ export default function ForumPage() {
               </Card>
 
               {/* Quick links */}
-              <Card className="backdrop-blur-md bg-card/50 border-border">
+              <Card className="border-border bg-card">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-sm">{t('quickLinks')}</CardTitle>
                 </CardHeader>

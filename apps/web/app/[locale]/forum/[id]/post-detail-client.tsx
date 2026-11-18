@@ -24,7 +24,6 @@ import { m, useReducedMotion } from 'motion/react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { Suspense, useCallback, useState, useTransition } from 'react';
 import { CommentThread } from '@/components/forum/comment-thread';
-import { ForumBackground } from '@/components/forum/forum-background';
 import { getInitials, getPostHue, getTierFromRole } from '@/components/forum/forum-shared';
 import { TagPill } from '@/components/forum/post-card';
 import { UpvoteButton } from '@/components/forum/upvote-button';
@@ -46,7 +45,7 @@ import { cn } from '@/lib/utils';
 function DetailSkeleton() {
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-border p-6 backdrop-blur-md bg-card/30 space-y-4">
+      <div className="rounded-2xl border border-border p-6 space-y-4 bg-card">
         <Skeleton className="h-8 w-3/4" />
         <div className="flex gap-2">
           <Skeleton className="h-5 w-16 rounded-md" />
@@ -94,8 +93,6 @@ export function PostDetailClient({ id }: PostDetailClientProps) {
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-background">
-      <ForumBackground />
-
       <div className="relative z-10 py-12 px-4">
         <div className="container mx-auto max-w-3xl">
           {/* Back button */}
@@ -252,7 +249,7 @@ function PostDetailContent({ id }: PostDetailClientProps) {
     <>
       {/* Post not found: null data or a NOT_FOUND GraphQL error */}
       {postMissing && (
-        <div className="rounded-2xl border border-destructive/30 p-6 bg-destructive/10 backdrop-blur-md text-center">
+        <div className="rounded-2xl border border-destructive/30 p-6 bg-destructive/10 text-center">
           <AlertCircle className="size-10 mx-auto text-destructive mb-3" />
           <p className="text-sm text-foreground">{t('postNotFound')}</p>
           <p className="text-xs text-muted-foreground mt-1">{t('postNotFoundHint')}</p>
@@ -264,7 +261,7 @@ function PostDetailContent({ id }: PostDetailClientProps) {
 
       {/* Network or other GraphQL error */}
       {error && !post && !postMissing && (
-        <div className="rounded-2xl border border-destructive/30 p-6 bg-destructive/10 backdrop-blur-md text-center">
+        <div className="rounded-2xl border border-destructive/30 p-6 bg-destructive/10 text-center">
           <AlertCircle className="size-10 mx-auto text-destructive mb-3" />
           <p className="text-sm text-foreground">{t('postLoadError')}</p>
           <p className="text-xs text-muted-foreground mt-1">{t('loadErrorHint')}</p>
@@ -402,7 +399,7 @@ function PostDetailContent({ id }: PostDetailClientProps) {
           </article>
 
           {/* Comments section */}
-          <div className="rounded-2xl border border-border p-6 backdrop-blur-md bg-card/50 space-y-4">
+          <div className="rounded-2xl border border-border p-6 space-y-4 bg-card">
             <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
               <MessageSquare className="size-5 text-indigo-700 dark:text-indigo-400" />
               {t('commentsCount', {
@@ -442,7 +439,7 @@ function PostDetailContent({ id }: PostDetailClientProps) {
                       aria-invalid={commentFailed}
                       aria-describedby={commentFailed ? 'comment-error' : undefined}
                       placeholder={t('commentPlaceholder')}
-                      className="bg-card/50 backdrop-blur-md border-border min-h-[80px]"
+                      className="border-border min-h-[80px] bg-card"
                       rows={3}
                     />
                     {commentFailed && (

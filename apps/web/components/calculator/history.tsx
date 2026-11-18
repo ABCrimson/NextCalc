@@ -38,7 +38,7 @@ const HistoryItem = memo(function HistoryItem({
       whileHover={{ scale: 1.02, x: 4 }}
       whileTap={{ scale: 0.98 }}
       onClick={() => onSelect?.(entry)}
-      className="w-full text-left p-4 rounded-xl glass backdrop-blur-md border border-white/10 transition-all duration-300 group ring-1 ring-white/5 hover:ring-white/10"
+      className="w-full text-left p-4 rounded-xl border border-border transition-colors duration-200 group hover:border-foreground"
       aria-label={t('loadCalculation', { expression: entry.expression, result: formattedResult })}
     >
       <div className="flex items-center gap-2 mb-1">
@@ -92,7 +92,7 @@ export function History({ entries, onSelect }: HistoryProps) {
 
   return (
     <m.div {...containerVariants}>
-      <Card className="p-6 glass-heavy noise rounded-2xl ring-1 ring-white/5">
+      <Card className="p-6 rounded-2xl">
         <h3 className="text-xs font-semibold mb-4 text-muted-foreground uppercase tracking-[0.15em] flex items-center gap-2">
           <span className="w-1 h-4 bg-linear-to-b/oklab from-primary to-primary/50 rounded-full" />
           {t('historyCount', { count: deferredEntries.length })}

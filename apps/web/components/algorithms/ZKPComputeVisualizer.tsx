@@ -18,7 +18,7 @@
  * - React 19.3: no forwardRef, ref as prop, named imports only.
  * - TypeScript strict mode / `exactOptionalPropertyTypes`.
  * - Zero `any` / `as any`.
- * - Glass-morphism card style.
+ * - Opaque paper card style with a hairline border.
  * - OKLCH colour tokens via Tailwind semantic classes.
  * - Framer Motion for all animations.
  * - ARIA labels, live regions, roving-tabindex grid navigation, reduced motion.
@@ -67,9 +67,7 @@ export interface ZKPComputeVisualizerProps {
 const DEMO_P = 32452843;
 const DEMO_G = 5;
 
-const GLASS_CARD =
-  'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 ' +
-  'backdrop-blur-md border border-border ';
+const GLASS_CARD = 'bg-card ' + 'border border-border ';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 

@@ -252,7 +252,7 @@ function OnboardingTooltip({ visible, onDismiss }: OnboardingTooltipProps) {
             className={cn(
               'relative flex items-center gap-2',
               'rounded-xl border border-border/60',
-              'bg-popover/90 backdrop-blur-md',
+              'bg-popover',
               'px-3 py-2 shadow-overlay',
               'text-sm text-popover-foreground',
             )}
@@ -429,13 +429,11 @@ export function ShortcutsModal({ registerGlobalHotkey = true }: ShortcutsModalPr
               'flex items-center justify-center',
               'size-10 rounded-full',
               'border border-border/60',
-              'bg-background/90 backdrop-blur-sm',
+              'bg-background',
               'text-muted-foreground hover:text-foreground',
               'hover:border-primary/40',
               'transition-colors duration-200',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-              // Subtle pulse to draw attention on first visit when onboarding is visible
-              showOnboarding && 'animate-pulse',
             )}
           >
             <span className="font-semibold text-sm leading-none select-none" aria-hidden="true">
@@ -451,8 +449,8 @@ export function ShortcutsModal({ registerGlobalHotkey = true }: ShortcutsModalPr
           className={cn(
             // Override max-width to accommodate all three categories
             'max-w-xl w-full',
-            // Glass morphism surface consistent with the app's aesthetic
-            'bg-background/95 backdrop-blur-xl',
+            // Opaque paper surface
+            'bg-background',
             'border-border/60',
             'p-0 overflow-hidden',
           )}

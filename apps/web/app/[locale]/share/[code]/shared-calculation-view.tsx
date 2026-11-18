@@ -84,18 +84,6 @@ export function SharedCalculationView({ shared }: SharedCalculationViewProps) {
 
   return (
     <div className="min-h-screen py-12 px-4 relative overflow-hidden">
-      {/* Mesh gradient background */}
-      <div
-        className="fixed inset-0 -z-10 animate-mesh"
-        style={{
-          background: `
-            radial-gradient(at 30% 20%, oklch(0.55 0.27 264 / 0.08) 0%, transparent 50%),
-            radial-gradient(at 70% 80%, oklch(0.58 0.22 300 / 0.06) 0%, transparent 50%)
-          `,
-        }}
-      />
-      <div className="fixed inset-0 -z-10 noise pointer-events-none" />
-
       <div className="container mx-auto max-w-2xl">
         {/* Header */}
         <m.div
@@ -120,7 +108,7 @@ export function SharedCalculationView({ shared }: SharedCalculationViewProps) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.1, ease: [0.4, 0, 0.2, 1] }}
         >
-          <Card className="p-8 glass-heavy noise rounded-2xl ring-1 ring-white/5">
+          <Card className="p-8 rounded-2xl">
             {/* LaTeX display */}
             <div className="mb-6">
               <div

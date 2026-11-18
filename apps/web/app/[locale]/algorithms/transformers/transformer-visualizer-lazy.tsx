@@ -17,7 +17,7 @@ export const TransformerVisualizerLazy = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="animate-pulse space-y-4">
+      <div className="space-y-4">
         <div className="h-8 bg-muted rounded-lg w-48" />
         <div className="h-80 bg-muted rounded-xl" />
       </div>

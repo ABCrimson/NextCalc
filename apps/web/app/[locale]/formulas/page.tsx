@@ -728,7 +728,7 @@ function FormulaCard({ formula, index }: FormulaCardProps) {
 
       {/* KaTeX rendered formula */}
       <div
-        className="rounded-lg bg-background/40 backdrop-blur-sm border border-border/30 px-3 py-3 overflow-x-auto"
+        className="rounded-lg border border-border/30 px-3 py-3 overflow-x-auto bg-background"
         // Inert: the title button is the card's one control, so the focusable display
         // equation leaves the tab order and the accessibility tree.
         inert
@@ -755,7 +755,7 @@ function FormulaCard({ formula, index }: FormulaCardProps) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
-            className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm rounded-xl pointer-events-none"
+            className="absolute inset-0 flex items-center justify-center rounded-xl pointer-events-none bg-background"
             aria-live="polite"
             aria-atomic="true"
           >
@@ -859,13 +859,13 @@ export default function FormulasPage() {
           className="absolute inset-0 -z-10 pointer-events-none overflow-hidden"
           aria-hidden="true"
         >
-          <div className="absolute top-12 left-8 size-80 bg-blue-500/5 rounded-full blur-3xl animate-pulse" />
+          <div className="absolute top-12 left-8 size-80 bg-blue-500/5 rounded-full blur-3xl" />
           <div
-            className="absolute bottom-8 right-12 size-96 bg-purple-500/5 rounded-full blur-3xl animate-pulse"
+            className="absolute bottom-8 right-12 size-96 bg-purple-500/5 rounded-full blur-3xl"
             style={{ animationDelay: '1.2s' }}
           />
           <div
-            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[300px] bg-emerald-500/3 rounded-full blur-3xl animate-pulse"
+            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[300px] bg-emerald-500/3 rounded-full blur-3xl"
             style={{ animationDelay: '2.4s' }}
           />
         </div>
@@ -923,7 +923,7 @@ export default function FormulasPage() {
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
           {/* Sidebar filters */}
           <aside className="lg:col-span-1" aria-label={t('ui.filtersAria')}>
-            <div className="sticky top-24 flex flex-col gap-4 p-5 rounded-xl border border-border bg-card/50 backdrop-blur-sm">
+            <div className="sticky top-24 flex flex-col gap-4 p-5 rounded-xl border border-border bg-card">
               {/* Header */}
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-semibold">{t('ui.filters')}</h2>

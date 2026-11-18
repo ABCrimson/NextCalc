@@ -1123,7 +1123,7 @@ export function UnifiedGraphRenderer({
 
       {/* Controls Overlay */}
       <m.div
-        className="absolute top-4 right-4 flex flex-col gap-2 glass-light rounded-lg p-2"
+        className="absolute top-4 right-4 flex flex-col gap-2 rounded-lg p-2 bg-background border border-border"
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
@@ -1162,7 +1162,7 @@ export function UnifiedGraphRenderer({
 
       {/* Zoom indicator */}
       <m.div
-        className="absolute bottom-4 right-4 glass-light rounded-lg px-3 py-1.5 text-sm font-medium"
+        className="absolute bottom-4 right-4 rounded-lg px-3 py-1.5 text-sm font-medium bg-background border border-border"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 0.5 }}
@@ -1174,7 +1174,7 @@ export function UnifiedGraphRenderer({
       <AnimatePresence>
         {hoveredNode && (
           <m.div
-            className="absolute bottom-4 left-4 glass-heavy rounded-lg px-4 py-2 text-sm"
+            className="absolute bottom-4 left-4 rounded-lg px-4 py-2 text-sm bg-background border border-border"
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 10 }}

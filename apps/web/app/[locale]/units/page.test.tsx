@@ -10,7 +10,7 @@ vi.mock('next-intl/server', () => ({
   },
 }));
 vi.mock('@/components/calculator/unit-converter', () => ({ UnitConverter: () => null }));
-vi.mock('./units-client', () => ({ UnitsBackground: () => null, UnitsCategories: () => null }));
+vi.mock('./units-client', () => ({ UnitsCategories: () => null }));
 
 import UnitsPage, { generateMetadata } from './page';
 

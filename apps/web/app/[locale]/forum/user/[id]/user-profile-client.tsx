@@ -12,7 +12,6 @@ import { AlertCircle, ArrowLeft, Clock, Eye, MessageSquare, ThumbsUp } from 'luc
 import { m, useReducedMotion } from 'motion/react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { Suspense } from 'react';
-import { ForumBackground } from '@/components/forum/forum-background';
 import { getPostHue } from '@/components/forum/forum-shared';
 import { TagPill } from '@/components/forum/post-card';
 import { UserProfileCard } from '@/components/forum/user-profile-card';
@@ -29,7 +28,7 @@ import { FORUM_USER_PROFILE_QUERY } from '@/lib/graphql/forum-operations';
 function ProfileSkeleton() {
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-border p-6 backdrop-blur-md bg-card/30">
+      <div className="rounded-2xl border border-border p-6 bg-card">
         <div className="flex items-center gap-5">
           <Skeleton className="size-20 rounded-full" />
           <div className="space-y-3 flex-1">
@@ -74,7 +73,7 @@ function UserProfileContent({ id }: UserProfileClientProps) {
     <>
       {/* User not found (loaded but null) */}
       {!error && !user && (
-        <div className="rounded-2xl border border-destructive/30 p-6 bg-destructive/10 backdrop-blur-md text-center">
+        <div className="rounded-2xl border border-destructive/30 p-6 bg-destructive/10 text-center">
           <AlertCircle className="size-10 mx-auto text-destructive mb-3" />
           <p className="text-sm text-foreground">{t('userNotFound')}</p>
           <p className="text-xs text-muted-foreground mt-1">{t('userNotFoundHint')}</p>
@@ -86,7 +85,7 @@ function UserProfileContent({ id }: UserProfileClientProps) {
 
       {/* Network / GraphQL error */}
       {error && !user && (
-        <div className="rounded-2xl border border-destructive/30 p-6 bg-destructive/10 backdrop-blur-md text-center">
+        <div className="rounded-2xl border border-destructive/30 p-6 bg-destructive/10 text-center">
           <AlertCircle className="size-10 mx-auto text-destructive mb-3" />
           <p className="text-sm text-foreground">{t('userNotFound')}</p>
           <p className="text-xs text-muted-foreground mt-1">{t('userNotFoundHint')}</p>
@@ -113,7 +112,7 @@ function UserProfileContent({ id }: UserProfileClientProps) {
 
           {/* Tabs */}
           <Tabs defaultValue="posts" className="w-full">
-            <TabsList className="backdrop-blur-sm bg-muted/30 border border-border w-full justify-start">
+            <TabsList className="bg-muted/30 border border-border w-full justify-start">
               <TabsTrigger value="posts" className="gap-1.5">
                 <MessageSquare className="size-3.5" />
                 {t('postsCount', { count: user.forumPosts.length })}
@@ -200,7 +199,7 @@ function UserProfileContent({ id }: UserProfileClientProps) {
             </TabsContent>
 
             <TabsContent value="activity" className="mt-4">
-              <div className="rounded-2xl border border-border p-6 backdrop-blur-md bg-card/50 text-center">
+              <div className="rounded-2xl border border-border p-6 text-center bg-card">
                 <Clock className="size-10 mx-auto text-muted-foreground/30 mb-3" />
                 <p className="text-sm text-muted-foreground">{t('activityComingSoon')}</p>
                 <p className="text-xs text-muted-foreground mt-1">{t('activityComingSoonHint')}</p>
@@ -220,8 +219,6 @@ export function UserProfileClient({ id }: UserProfileClientProps) {
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-background">
-      <ForumBackground />
-
       <div className="relative z-10 py-12 px-4">
         <div className="container mx-auto max-w-3xl">
           {/* Back button */}

@@ -115,9 +115,7 @@ export function CategoryFilter({
   const hasActiveFilters = activeCount > 0 || searchQuery.length > 0;
 
   return (
-    <div
-      className={cn('p-6 rounded-lg border border-border bg-card/50 backdrop-blur-sm', className)}
-    >
+    <div className={cn('p-6 rounded-lg border border-border bg-card', className)}>
       {/* Header with clear button */}
       <div className="flex items-center justify-between mb-6">
         <h3 className="text-lg font-semibold">{t('filter.title')}</h3>

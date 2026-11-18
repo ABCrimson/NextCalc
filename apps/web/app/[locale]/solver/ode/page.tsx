@@ -829,7 +829,7 @@ function DirectionFieldCanvas({
       {/* Render mode badge */}
       <div className="absolute top-2 right-2 pointer-events-none">
         <span
-          className={`text-xs px-1.5 py-0.5 rounded font-mono backdrop-blur-sm border ${
+          className={`text-xs px-1.5 py-0.5 rounded font-mono border ${
             renderMode === 'WebGPU'
               ? 'bg-violet-100/60 dark:bg-violet-900/60 border-violet-500/40 text-violet-800 dark:text-violet-300'
               : 'bg-muted/60 border-border text-muted-foreground'
@@ -1062,7 +1062,7 @@ function PhasePlaneCanvas({
       />
       <div className="absolute top-2 right-2 pointer-events-none">
         <span
-          className={`text-xs px-1.5 py-0.5 rounded font-mono backdrop-blur-sm border ${
+          className={`text-xs px-1.5 py-0.5 rounded font-mono border ${
             renderMode === 'WebGPU'
               ? 'bg-violet-100/60 dark:bg-violet-900/60 border-violet-500/40 text-violet-800 dark:text-violet-300'
               : 'bg-muted/60 border-border text-muted-foreground'
@@ -1255,7 +1255,7 @@ function SolutionCurveCanvas({
       />
       <div className="absolute top-2 right-2 pointer-events-none">
         <span
-          className={`text-xs px-1.5 py-0.5 rounded font-mono backdrop-blur-sm border ${
+          className={`text-xs px-1.5 py-0.5 rounded font-mono border ${
             renderMode === 'WebGPU'
               ? 'bg-violet-100/60 dark:bg-violet-900/60 border-violet-500/40 text-violet-800 dark:text-violet-300'
               : 'bg-muted/60 border-border text-muted-foreground'
@@ -1636,23 +1636,23 @@ export default function ODESolverPage() {
             </div>
           </div>
           <div className="flex flex-wrap gap-2 mt-4">
-            <Badge variant="outline" className="gap-1 backdrop-blur-sm bg-muted/50 border-border">
+            <Badge variant="outline" className="gap-1 bg-muted/50 border-border">
               <Zap className="size-3 text-yellow-800 dark:text-yellow-400" />
               {t('ode.rk4Euler')}
             </Badge>
-            <Badge variant="outline" className="backdrop-blur-sm bg-muted/50 border-border">
+            <Badge variant="outline" className="bg-muted/50 border-border">
               {t('ode.phasePlane')}
             </Badge>
-            <Badge variant="outline" className="backdrop-blur-sm bg-muted/50 border-border">
+            <Badge variant="outline" className="bg-muted/50 border-border">
               {t('ode.directionField')}
             </Badge>
-            <Badge variant="outline" className="backdrop-blur-sm bg-muted/50 border-border">
+            <Badge variant="outline" className="bg-muted/50 border-border">
               {t('ode.csvExport')}
             </Badge>
             {supportsWebGPU && (
               <Badge
                 variant="outline"
-                className="gap-1 backdrop-blur-sm bg-violet-500/10 border-violet-500/40 text-violet-800 dark:text-violet-300"
+                className="gap-1 bg-violet-500/10 border-violet-500/40 text-violet-800 dark:text-violet-300"
               >
                 <Zap className="size-3" />
                 WebGPU
@@ -1665,7 +1665,7 @@ export default function ODESolverPage() {
           {/* CONTROL PANEL */}
           <div className="space-y-4">
             {/* Presets */}
-            <Card className="backdrop-blur-md bg-card/50 border-border">
+            <Card className="border-border bg-card">
               <CardHeader className="pb-3">
                 <CardTitle className="text-base flex items-center gap-2">
                   <Zap className="size-4 text-yellow-800 dark:text-yellow-400" />
@@ -1696,7 +1696,7 @@ export default function ODESolverPage() {
             </Card>
 
             {/* Configuration */}
-            <Card className="backdrop-blur-md bg-card/50 border-border">
+            <Card className="border-border bg-card">
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Settings className="size-4 text-blue-700 dark:text-blue-400" />
@@ -1909,7 +1909,7 @@ export default function ODESolverPage() {
                     variant="outline"
                     onClick={clearTrajectories}
                     aria-label={tCommon('clear')}
-                    className="backdrop-blur-sm bg-muted/30 border-border"
+                    className="bg-muted/30 border-border"
                   >
                     <RotateCcw className="size-4" aria-hidden="true" />
                   </Button>
@@ -1924,7 +1924,7 @@ export default function ODESolverPage() {
             </Card>
 
             {/* View domain */}
-            <Card className="backdrop-blur-md bg-card/50 border-border">
+            <Card className="border-border bg-card">
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm">View Domain</CardTitle>
               </CardHeader>
@@ -1973,7 +1973,7 @@ export default function ODESolverPage() {
             </Card>
 
             {/* Direction Field Controls */}
-            <Card className="backdrop-blur-md bg-card/50 border-border">
+            <Card className="border-border bg-card">
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm flex items-center gap-2">
                   <Layers className="size-4 text-emerald-700 dark:text-emerald-400" />
@@ -2034,7 +2034,7 @@ export default function ODESolverPage() {
 
             {/* Active trajectories legend */}
             {(trajectories.length > 0 || systemTrajectories.length > 0) && (
-              <Card className="backdrop-blur-md bg-card/50 border-border">
+              <Card className="border-border bg-card">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-sm">Active Trajectories</CardTitle>
                   <CardDescription className="text-xs">
@@ -2106,7 +2106,7 @@ export default function ODESolverPage() {
           {/* VISUALIZATION PANEL */}
           <div className="space-y-4">
             <Tabs value={activeTab} onValueChange={setActiveTab}>
-              <Card className="backdrop-blur-md bg-card/50 border-border">
+              <Card className="border-border bg-card">
                 <CardHeader className="pb-0">
                   <div className="flex items-center justify-between">
                     <CardTitle className="flex items-center gap-2">
@@ -2122,7 +2122,7 @@ export default function ODESolverPage() {
                         variant="outline"
                         size="sm"
                         onClick={handleSolve}
-                        className="text-xs backdrop-blur-sm bg-muted/50 border-border"
+                        className="text-xs bg-muted/50 border-border"
                         disabled={hasParseError}
                       >
                         <Plus className="size-3 mr-1" />
@@ -2133,7 +2133,7 @@ export default function ODESolverPage() {
                           variant="outline"
                           size="sm"
                           onClick={() => downloadCSV(csvData, `ode-solution-${Date.now()}.csv`)}
-                          className="text-xs backdrop-blur-sm bg-muted/50 border-border"
+                          className="text-xs bg-muted/50 border-border"
                         >
                           <Download className="size-3 mr-1" />
                           CSV
@@ -2248,7 +2248,7 @@ export default function ODESolverPage() {
                           variant="outline"
                           size="sm"
                           onClick={() => downloadCSV(csvData, `ode-solution-${Date.now()}.csv`)}
-                          className="w-full text-xs backdrop-blur-sm bg-muted/50 border-border"
+                          className="w-full text-xs bg-muted/50 border-border"
                         >
                           <Download className="size-4 mr-2" />
                           Download Full CSV ({currentPoints.length} rows)
@@ -2274,7 +2274,7 @@ export default function ODESolverPage() {
           </div>
 
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-            <div className="group p-5 rounded-lg bg-linear-to-br/oklab from-blue-100/60 dark:from-blue-950/40 to-blue-100/60 dark:to-blue-900/40 border border-blue-500/40 hover:border-blue-400/70 transition-all duration-300 backdrop-blur-sm">
+            <div className="group p-5 rounded-lg bg-linear-to-br/oklab from-blue-100/60 dark:from-blue-950/40 to-blue-100/60 dark:to-blue-900/40 border border-blue-500/40 hover:border-blue-400/70 transition-all duration-300">
               <h3 className="text-base font-semibold mb-2 text-blue-800 dark:text-blue-300">
                 Euler Method
               </h3>
@@ -2287,7 +2287,7 @@ export default function ODESolverPage() {
               </p>
             </div>
 
-            <div className="group p-5 rounded-lg bg-linear-to-br/oklab from-violet-100/60 dark:from-violet-950/40 to-violet-100/60 dark:to-violet-900/40 border border-violet-500/40 hover:border-violet-400/70 transition-all duration-300 backdrop-blur-sm">
+            <div className="group p-5 rounded-lg bg-linear-to-br/oklab from-violet-100/60 dark:from-violet-950/40 to-violet-100/60 dark:to-violet-900/40 border border-violet-500/40 hover:border-violet-400/70 transition-all duration-300">
               <h3 className="text-base font-semibold mb-2 text-violet-800 dark:text-violet-300">
                 Runge-Kutta 4
               </h3>
@@ -2300,7 +2300,7 @@ export default function ODESolverPage() {
               </p>
             </div>
 
-            <div className="group p-5 rounded-lg bg-linear-to-br/oklab from-emerald-100/60 dark:from-emerald-950/40 to-emerald-100/60 dark:to-emerald-900/40 border border-emerald-500/40 hover:border-emerald-400/70 transition-all duration-300 backdrop-blur-sm">
+            <div className="group p-5 rounded-lg bg-linear-to-br/oklab from-emerald-100/60 dark:from-emerald-950/40 to-emerald-100/60 dark:to-emerald-900/40 border border-emerald-500/40 hover:border-emerald-400/70 transition-all duration-300">
               <h3 className="text-base font-semibold mb-2 text-emerald-800 dark:text-emerald-300">
                 Phase Plane
               </h3>
@@ -2313,7 +2313,7 @@ export default function ODESolverPage() {
               </p>
             </div>
 
-            <div className="group p-5 rounded-lg bg-linear-to-br/oklab from-orange-100/60 dark:from-orange-950/40 to-orange-100/60 dark:to-orange-900/40 border border-orange-500/40 hover:border-orange-400/70 transition-all duration-300 backdrop-blur-sm">
+            <div className="group p-5 rounded-lg bg-linear-to-br/oklab from-orange-100/60 dark:from-orange-950/40 to-orange-100/60 dark:to-orange-900/40 border border-orange-500/40 hover:border-orange-400/70 transition-all duration-300">
               <h3 className="text-base font-semibold mb-2 text-orange-800 dark:text-orange-300">
                 Direction Field
               </h3>
@@ -2328,7 +2328,7 @@ export default function ODESolverPage() {
           </div>
 
           <div className="grid gap-6 md:grid-cols-2">
-            <div className="p-5 rounded-lg bg-linear-to-br/oklab from-background/80 to-card/80 border border-border backdrop-blur-sm">
+            <div className="p-5 rounded-lg border border-border bg-card">
               <h3 className="text-base font-semibold mb-3 text-foreground">
                 Second-Order Reduction
               </h3>
@@ -2349,7 +2349,7 @@ export default function ODESolverPage() {
               </p>
             </div>
 
-            <div className="p-5 rounded-lg bg-linear-to-br/oklab from-background/80 to-card/80 border border-border backdrop-blur-sm">
+            <div className="p-5 rounded-lg border border-border bg-card">
               <h3 className="text-base font-semibold mb-3 text-foreground">Supported Syntax</h3>
               <div className="font-mono text-xs space-y-1 text-foreground/80 bg-muted/30 p-3 rounded">
                 <div>

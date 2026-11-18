@@ -129,7 +129,7 @@ const NUMERIC_ROWS: readonly (readonly CalcButton[])[] = [
 // ---------------------------------------------------------------------------
 
 const BASE =
-  'relative overflow-hidden font-semibold transition-all duration-200 active:scale-95 hover:-translate-y-0.5 rounded-2xl backdrop-blur-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+  'relative overflow-hidden font-semibold transition-all duration-200 active:scale-95 hover:-translate-y-0.5 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 
 function getButtonStyle(kind: ButtonKind, isActiveToggle = false): string {
   switch (kind) {

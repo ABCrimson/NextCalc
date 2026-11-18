@@ -12,7 +12,7 @@ import type { AnalysisFunction } from '@/components/plots/PlotAnalysisPanel';
 const PlotAnalysisPanel = dynamic(
   () =>
     import('@/components/plots/PlotAnalysisPanel').then((m) => ({ default: m.PlotAnalysisPanel })),
-  { ssr: false, loading: () => <div className="h-64 animate-pulse bg-muted rounded-xl" /> },
+  { ssr: false, loading: () => <div className="h-64 bg-muted rounded-xl" /> },
 );
 
 import { Alert, AlertDescription } from '@/components/ui/alert';

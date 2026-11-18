@@ -6,7 +6,7 @@
  * Features:
  * - WebGL 2.0 GPU-accelerated texture rendering
  * - 60fps smooth animation with time interpolation
- * - Glass-morphism UI controls with interactive features
+ * - Opaque panels over the canvas (FPS counter, value inspector)
  * - Click to inspect exact values at any point
  * - Zoom and pan capabilities
  * - Time scrubbing with animation controls
@@ -515,27 +515,27 @@ export function WebGLHeatmap({
         role="img"
       />
 
-      {/* Glass-morphism overlay with FPS counter */}
-      <div className="absolute top-2 right-2 px-3 py-1.5 rounded-lg backdrop-blur-md bg-black/40 border border-white/10 text-xs font-mono text-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+      {/* Opaque panel with FPS counter */}
+      <div className="absolute top-2 right-2 px-3 py-1.5 rounded-lg bg-black border border-white/10 text-xs font-mono text-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
         {t('fps', { fps: format.number(fps) })}
       </div>
 
       {/* Value inspector tooltip */}
       {hoveredValue && (
-        <div className="absolute top-2 left-2 px-3 py-2 rounded-lg backdrop-blur-md bg-black/40 border border-white/10 text-xs font-mono text-white">
+        <div className="absolute top-2 left-2 px-3 py-2 rounded-lg bg-black border border-white/10 text-xs font-mono text-white">
           <div className="flex items-center gap-1 mb-1">
             <Info className="size-3 text-blue-400" />
             <span className="text-blue-400">{t('gridPosition')}</span>
           </div>
           <div className="space-y-0.5">
             <div>
-              <span className="text-muted-foreground">X:</span> {format.number(hoveredValue.x)}
+              <span className="text-white/70">X:</span> {format.number(hoveredValue.x)}
             </div>
             <div>
-              <span className="text-muted-foreground">Y:</span> {format.number(hoveredValue.y)}
+              <span className="text-white/70">Y:</span> {format.number(hoveredValue.y)}
             </div>
             <div>
-              <span className="text-muted-foreground">{t('value')}</span>{' '}
+              <span className="text-white/70">{t('value')}</span>{' '}
               <span className="text-yellow-400">
                 {format.number(hoveredValue.value, {
                   minimumFractionDigits: 4,
@@ -549,7 +549,7 @@ export function WebGLHeatmap({
 
       {/* Performance warning */}
       {fps > 0 && fps < 30 && (
-        <div className="absolute bottom-2 left-2 px-3 py-1.5 rounded-lg backdrop-blur-md bg-orange-500/20 border border-orange-500/30 text-xs text-orange-300">
+        <div className="absolute bottom-2 left-2 px-3 py-1.5 rounded-lg bg-black border border-orange-500/30 text-xs text-orange-300">
           {t('lowFps')}
         </div>
       )}

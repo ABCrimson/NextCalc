@@ -86,7 +86,6 @@ function StatusPill({ status }: StatusPillProps) {
         className={cn(
           'inline-block size-2 rounded-full',
           dot,
-          status === 'live' && 'animate-pulse',
           status === 'connecting' && 'animate-ping',
         )}
         aria-hidden="true"

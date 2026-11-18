@@ -2,7 +2,7 @@
 
 /**
  * Modernized plot examples and demonstrations
- * Features: Gradient backgrounds, animated patterns, sticky headers, glass-morphism cards
+ * Features: a sticky header and ruled paper cards
  * Accessibility: semantic landmarks and headings
  *
  * Fixes applied:
@@ -793,29 +793,6 @@ export default function PlotsExamplesPage() {
 
   return (
     <div className="relative min-h-screen">
-      {/* Animated gradient background */}
-      <div className="fixed inset-0 -z-10 overflow-hidden">
-        <div className="absolute inset-0 bg-linear-to-br/oklab from-background via-background/95 to-background" />
-        <m.div
-          className="absolute top-0 right-0 size-[500px] rounded-full bg-linear-to-br/oklab from-cyan-500/10 to-blue-500/10 blur-3xl"
-          animate={{ x: [0, 100, 0], y: [0, 50, 0], scale: [1, 1.2, 1] }}
-          transition={{ duration: 20, repeat: Number.POSITIVE_INFINITY, ease: 'easeInOut' }}
-        />
-        <m.div
-          className="absolute bottom-0 left-0 size-[600px] rounded-full bg-linear-to-br/oklab from-purple-500/10 to-pink-500/10 blur-3xl"
-          animate={{ x: [0, -100, 0], y: [0, -50, 0], scale: [1, 1.1, 1] }}
-          transition={{ duration: 25, repeat: Number.POSITIVE_INFINITY, ease: 'easeInOut' }}
-        />
-        <div
-          className="absolute inset-0 opacity-10"
-          style={{
-            backgroundImage:
-              'linear-gradient(to right, rgba(148, 163, 184, 0.1) 1px, transparent 1px), linear-gradient(to bottom, rgba(148, 163, 184, 0.1) 1px, transparent 1px)',
-            backgroundSize: '40px 40px',
-          }}
-        />
-      </div>
-
       <div className="container mx-auto py-8 px-4 relative">
         {/* Sticky header */}
         <m.div
@@ -862,7 +839,7 @@ export default function PlotsExamplesPage() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2, duration: 0.4 }}
           >
-            <TabsList className="mb-8 p-1.5 rounded-xl bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
+            <TabsList className="mb-8 p-1.5 rounded-xl border border-border bg-card">
               <TabsTrigger
                 value="2d-cartesian"
                 className="data-[state=active]:bg-linear-to-br/oklab data-[state=active]:from-cyan-900/50 data-[state=active]:to-blue-900/50 data-[state=active]:text-cyan-100 data-[state=active]:border data-[state=active]:border-cyan-500/50 transition-all duration-200"
@@ -916,7 +893,7 @@ export default function PlotsExamplesPage() {
               <div className="lg:col-span-1">
                 <div className="sticky top-24 space-y-4">
                   {/* Preset chips card */}
-                  <div className="relative p-5 rounded-xl bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
+                  <div className="relative p-5 rounded-xl border border-border bg-card">
                     <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-cyan-500/5 to-blue-500/5 pointer-events-none" />
                     <div className="relative">
                       <PresetGroup label="Cartesian Presets">
@@ -933,7 +910,7 @@ export default function PlotsExamplesPage() {
                   </div>
 
                   {/* Function input card */}
-                  <div className="relative p-5 rounded-xl bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
+                  <div className="relative p-5 rounded-xl border border-border bg-card">
                     <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-cyan-500/5 to-blue-500/5 pointer-events-none" />
                     <div className="relative">
                       <FunctionInput
@@ -1025,7 +1002,7 @@ const config = {
               <div className="lg:col-span-1">
                 <div className="sticky top-24 space-y-4">
                   {/* Preset chips card */}
-                  <div className="relative p-5 rounded-xl bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
+                  <div className="relative p-5 rounded-xl border border-border bg-card">
                     <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-purple-500/5 to-pink-500/5 pointer-events-none" />
                     <div className="relative">
                       <PresetGroup label="Polar Presets">
@@ -1042,7 +1019,7 @@ const config = {
                   </div>
 
                   {/* Function input card */}
-                  <div className="relative p-5 rounded-xl bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
+                  <div className="relative p-5 rounded-xl border border-border bg-card">
                     <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-purple-500/5 to-pink-500/5 pointer-events-none" />
                     <div className="relative">
                       <FunctionInput
@@ -1122,7 +1099,7 @@ const config = {
               {/* Sidebar */}
               <div className="lg:col-span-1 space-y-4">
                 {/* Preset chips card */}
-                <div className="relative p-5 rounded-xl bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
+                <div className="relative p-5 rounded-xl border border-border bg-card">
                   <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-green-500/5 to-teal-500/5 pointer-events-none" />
                   <div className="relative">
                     <PresetGroup label="Parametric Presets">
@@ -1140,7 +1117,7 @@ const config = {
 
                 {/* x(t) */}
                 <div className="sticky top-24 space-y-4">
-                  <div className="relative p-5 rounded-xl bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
+                  <div className="relative p-5 rounded-xl border border-border bg-card">
                     <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-green-500/5 to-teal-500/5 pointer-events-none" />
                     <div className="relative">
                       <h3 className="text-sm font-semibold text-green-800 dark:text-green-100 mb-3 flex items-center gap-2">
@@ -1160,7 +1137,7 @@ const config = {
                   </div>
 
                   {/* y(t) */}
-                  <div className="relative p-5 rounded-xl bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
+                  <div className="relative p-5 rounded-xl border border-border bg-card">
                     <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-teal-500/5 to-cyan-500/5 pointer-events-none" />
                     <div className="relative">
                       <h3 className="text-sm font-semibold text-teal-800 dark:text-teal-100 mb-3 flex items-center gap-2">
@@ -1285,7 +1262,7 @@ const config = {
               <div className="lg:col-span-1">
                 <div className="sticky top-24 space-y-4">
                   {/* Preset chips card */}
-                  <div className="relative p-5 rounded-xl bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
+                  <div className="relative p-5 rounded-xl border border-border bg-card">
                     <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-amber-500/5 to-yellow-500/5 pointer-events-none" />
                     <div className="relative">
                       <PresetGroup label={t('relation.presetsLabel')}>
@@ -1302,7 +1279,7 @@ const config = {
                   </div>
 
                   {/* Relation input card */}
-                  <div className="relative p-5 rounded-xl bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
+                  <div className="relative p-5 rounded-xl border border-border bg-card">
                     <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-amber-500/5 to-yellow-500/5 pointer-events-none" />
                     <div className="relative">
                       <RelationInput

@@ -697,7 +697,7 @@ export function Plot2D({
       )}
 
       {enableInteractions && isReady && (
-        <div className="absolute bottom-2 left-2 bg-background/90 backdrop-blur-sm p-2 rounded text-xs text-foreground/80 border border-border">
+        <div className="absolute bottom-2 left-2 p-2 rounded text-xs text-foreground/80 border border-border bg-background">
           {config.type === '2d-polar' ? t('canvasHint.polar') : t('canvasHint.cartesian')}
         </div>
       )}

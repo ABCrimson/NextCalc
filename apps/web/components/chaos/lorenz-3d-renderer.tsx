@@ -720,7 +720,7 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
           type="button"
           onClick={handleZoomIn}
           className="size-8 flex items-center justify-center rounded-lg text-sm font-bold
-            bg-black/60 backdrop-blur-sm border border-white/10 text-white/80
+            bg-black border border-white/10 text-white/80
             hover:bg-white/10 hover:text-white hover:border-white/25
             focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
             transition-colors duration-150"
@@ -741,7 +741,7 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
           type="button"
           onClick={handleZoomOut}
           className="size-8 flex items-center justify-center rounded-lg text-sm font-bold
-            bg-black/60 backdrop-blur-sm border border-white/10 text-white/80
+            bg-black border border-white/10 text-white/80
             hover:bg-white/10 hover:text-white hover:border-white/25
             focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
             transition-colors duration-150"
@@ -755,7 +755,7 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
       <div className="absolute top-3 right-3 flex flex-col gap-1 items-end">
         <label
           className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg cursor-pointer select-none
-            bg-black/60 backdrop-blur-sm border border-white/10
+            bg-black border border-white/10
             hover:border-white/25 transition-colors duration-150"
           title={t('cageToggle')}
         >
@@ -770,7 +770,7 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
         </label>
         <label
           className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg cursor-pointer select-none
-            bg-black/60 backdrop-blur-sm border border-white/10
+            bg-black border border-white/10
             hover:border-white/25 transition-colors duration-150"
           title={t('spaceToggle')}
         >
@@ -786,7 +786,7 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
         {gpuAvailable && (
           <label
             className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg cursor-pointer select-none
-              bg-black/60 backdrop-blur-sm border border-white/10
+              bg-black border border-white/10
               hover:border-white/25 transition-colors duration-150"
             title={t('particlesToggle')}
           >
@@ -803,7 +803,7 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
         {gpuParticlesEnabled && gpuAvailable && (
           <div
             className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg
-            bg-black/60 backdrop-blur-sm border border-white/10"
+            bg-black border border-white/10"
           >
             <input
               type="range"
@@ -827,17 +827,17 @@ export function Lorenz3DRenderer({ data, showCage = false }: Lorenz3DRendererPro
         className="absolute right-3 flex flex-col gap-1 items-end pointer-events-none"
         style={{ top: gpuAvailable ? '9rem' : '5.5rem' }}
       >
-        <div className="text-[10px] text-white/60 font-mono bg-black/55 backdrop-blur-sm px-2 py-1 rounded border border-white/8">
+        <div className="text-[10px] text-white/60 font-mono bg-black px-2 py-1 rounded border border-white/8">
           {t('stats', { count: data.length })}
         </div>
-        <div className="text-[10px] text-cyan-400/70 font-mono bg-black/55 backdrop-blur-sm px-2 py-1 rounded border border-white/8">
+        <div className="text-[10px] text-cyan-400/70 font-mono bg-black px-2 py-1 rounded border border-white/8">
           {t('pipeline')}
         </div>
       </div>
 
       {/* Bottom interaction hint */}
       {isInteracting && (
-        <div className="absolute bottom-3 left-3 text-[10px] text-cyan-400/80 font-mono bg-black/80 backdrop-blur-sm px-2 py-1 rounded pointer-events-none">
+        <div className="absolute bottom-3 left-3 text-[10px] text-cyan-400/80 font-mono bg-black px-2 py-1 rounded pointer-events-none">
           {t('hintInteracting')}
         </div>
       )}

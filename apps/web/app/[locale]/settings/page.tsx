@@ -237,30 +237,6 @@ export default function SettingsPage() {
 
   return (
     <div className="relative min-h-screen">
-      {/* Animated gradient background */}
-      <div className="fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
-        <div className="absolute inset-0 bg-linear-to-br/oklab from-background via-background/95 to-background" />
-        <m.div
-          className="absolute top-[-10%] right-[-5%] size-[480px] rounded-full bg-linear-to-br/oklab from-violet-500/10 to-indigo-500/10 blur-3xl"
-          animate={{ x: [0, 60, 0], y: [0, 40, 0], scale: [1, 1.15, 1] }}
-          transition={{ duration: 22, repeat: Number.POSITIVE_INFINITY, ease: 'easeInOut' }}
-        />
-        <m.div
-          className="absolute bottom-[-10%] left-[-5%] size-[560px] rounded-full bg-linear-to-br/oklab from-sky-500/10 to-cyan-500/10 blur-3xl"
-          animate={{ x: [0, -60, 0], y: [0, -40, 0], scale: [1, 1.1, 1] }}
-          transition={{ duration: 28, repeat: Number.POSITIVE_INFINITY, ease: 'easeInOut' }}
-        />
-        {/* Dot grid */}
-        <div
-          className="absolute inset-0 opacity-[0.06]"
-          style={{
-            backgroundImage:
-              'radial-gradient(circle, oklch(0.72 0.02 260 / 0.15) 1px, transparent 1px)',
-            backgroundSize: '28px 28px',
-          }}
-        />
-      </div>
-
       <div className="container mx-auto max-w-3xl px-4 py-10 relative">
         {/* Page header */}
         <m.div
@@ -286,7 +262,7 @@ export default function SettingsPage() {
           {/* Appearance */}
           {/* ------------------------------------------------------------------ */}
           <SettingsSection delay={0.14}>
-            <Card className="bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
+            <Card className="border border-border bg-card">
               <CardHeader className="pb-4">
                 <div className="flex items-center gap-2.5">
                   <div className="p-1.5 rounded-lg bg-linear-to-br/oklab from-violet-500/15 to-purple-500/15 border border-violet-500/25">
@@ -340,7 +316,7 @@ export default function SettingsPage() {
           {/* Calculator defaults */}
           {/* ------------------------------------------------------------------ */}
           <SettingsSection delay={0.2}>
-            <Card className="bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
+            <Card className="border border-border bg-card">
               <CardHeader className="pb-4">
                 <div className="flex items-center gap-2.5">
                   <div className="p-1.5 rounded-lg bg-linear-to-br/oklab from-emerald-500/15 to-teal-500/15 border border-emerald-500/25">
@@ -443,7 +419,7 @@ export default function SettingsPage() {
           {/* Data */}
           {/* ------------------------------------------------------------------ */}
           <SettingsSection delay={0.26}>
-            <Card className="bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
+            <Card className="border border-border bg-card">
               <CardHeader className="pb-4">
                 <div className="flex items-center gap-2.5">
                   <div className="p-1.5 rounded-lg bg-linear-to-br/oklab from-amber-500/15 to-orange-500/15 border border-amber-500/25">
@@ -505,7 +481,7 @@ export default function SettingsPage() {
           {/* Keyboard shortcuts */}
           {/* ------------------------------------------------------------------ */}
           <SettingsSection delay={0.32}>
-            <Card className="bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
+            <Card className="border border-border bg-card">
               <CardHeader className="pb-4">
                 <div className="flex items-center gap-2.5">
                   <div className="p-1.5 rounded-lg bg-linear-to-br/oklab from-rose-500/15 to-pink-500/15 border border-rose-500/25">

@@ -5,7 +5,7 @@
  *
  * Features:
  * - GPU-accelerated heatmap rendering at 60fps
- * - Glass-morphism UI with smooth animations
+ * - Ruled paper cards with smooth animations
  * - Interactive time scrubbing and playback controls
  * - Real-time performance monitoring
  * - Multiple initial condition presets
@@ -254,23 +254,23 @@ export default function PDESolverPage() {
             </div>
           </div>
           <div className="flex flex-wrap gap-2 mt-4">
-            <Badge variant="outline" className="gap-1 backdrop-blur-sm bg-muted/50 border-border">
+            <Badge variant="outline" className="gap-1 bg-muted/50 border-border">
               <Zap className="size-3 text-yellow-800 dark:text-yellow-400" />
               {t('webgpuAccelerated')}
             </Badge>
-            <Badge variant="outline" className="backdrop-blur-sm bg-muted/50 border-border">
+            <Badge variant="outline" className="bg-muted/50 border-border">
               {t('rendering60fps')}
             </Badge>
-            <Badge variant="outline" className="backdrop-blur-sm bg-muted/50 border-border">
+            <Badge variant="outline" className="bg-muted/50 border-border">
               {t('grid', { size: gridSize })}
             </Badge>
-            <Badge variant="outline" className="backdrop-blur-sm bg-muted/50 border-border">
+            <Badge variant="outline" className="bg-muted/50 border-border">
               {t('timeStepsCount', { count: timeSteps })}
             </Badge>
             {computeTime > 0 && (
               <Badge
                 variant="outline"
-                className="gap-1 backdrop-blur-sm bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400"
+                className="gap-1 bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400"
               >
                 <Sparkles className="size-3" />
                 {t('solvedIn', { ms: computeTime.toFixed(0) })}
@@ -282,7 +282,7 @@ export default function PDESolverPage() {
         <div className="grid gap-6 lg:grid-cols-[400px_1fr]">
           {/* Control Panel */}
           <div className="space-y-4">
-            <Card className="backdrop-blur-md bg-card/50 border-border">
+            <Card className="border-border bg-card">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <Settings className="size-5 text-blue-700 dark:text-blue-400" />
@@ -426,7 +426,7 @@ export default function PDESolverPage() {
             </Card>
 
             {/* Initial Conditions */}
-            <Card className="backdrop-blur-md bg-card/50 border-border">
+            <Card className="border-border bg-card">
               <CardHeader>
                 <CardTitle className="text-sm">{t('initialConditionPresets')}</CardTitle>
               </CardHeader>
@@ -435,7 +435,7 @@ export default function PDESolverPage() {
                   <Button
                     variant="outline"
                     onClick={() => setInitialCondition('center')}
-                    className={`justify-start text-sm h-auto py-2 backdrop-blur-sm border-border hover:bg-muted/50 ${initialCondition === 'center' ? 'bg-muted/60 ring-1 ring-primary/40' : 'bg-muted/30'}`}
+                    className={`justify-start text-sm h-auto py-2 border-border hover:bg-muted/50 ${initialCondition === 'center' ? 'bg-muted/60 ring-1 ring-primary/40' : 'bg-muted/30'}`}
                     disabled={isComputing}
                   >
                     {t('preset.centerSpot')}
@@ -443,7 +443,7 @@ export default function PDESolverPage() {
                   <Button
                     variant="outline"
                     onClick={() => setInitialCondition('line')}
-                    className={`justify-start text-sm h-auto py-2 backdrop-blur-sm border-border hover:bg-muted/50 ${initialCondition === 'line' ? 'bg-muted/60 ring-1 ring-primary/40' : 'bg-muted/30'}`}
+                    className={`justify-start text-sm h-auto py-2 border-border hover:bg-muted/50 ${initialCondition === 'line' ? 'bg-muted/60 ring-1 ring-primary/40' : 'bg-muted/30'}`}
                     disabled={isComputing}
                   >
                     {t('preset.hotLine')}
@@ -451,7 +451,7 @@ export default function PDESolverPage() {
                   <Button
                     variant="outline"
                     onClick={() => setInitialCondition('corners')}
-                    className={`justify-start text-sm h-auto py-2 backdrop-blur-sm border-border hover:bg-muted/50 ${initialCondition === 'corners' ? 'bg-muted/60 ring-1 ring-primary/40' : 'bg-muted/30'}`}
+                    className={`justify-start text-sm h-auto py-2 border-border hover:bg-muted/50 ${initialCondition === 'corners' ? 'bg-muted/60 ring-1 ring-primary/40' : 'bg-muted/30'}`}
                     disabled={isComputing}
                   >
                     {t('preset.corners')}
@@ -459,7 +459,7 @@ export default function PDESolverPage() {
                   <Button
                     variant="outline"
                     onClick={() => setInitialCondition('ring')}
-                    className={`justify-start text-sm h-auto py-2 backdrop-blur-sm border-border hover:bg-muted/50 ${initialCondition === 'ring' ? 'bg-muted/60 ring-1 ring-primary/40' : 'bg-muted/30'}`}
+                    className={`justify-start text-sm h-auto py-2 border-border hover:bg-muted/50 ${initialCondition === 'ring' ? 'bg-muted/60 ring-1 ring-primary/40' : 'bg-muted/30'}`}
                     disabled={isComputing}
                   >
                     {t('preset.ring')}
@@ -467,7 +467,7 @@ export default function PDESolverPage() {
                   <Button
                     variant="outline"
                     onClick={() => setInitialCondition('cross')}
-                    className={`justify-start text-sm h-auto py-2 backdrop-blur-sm border-border hover:bg-muted/50 ${initialCondition === 'cross' ? 'bg-muted/60 ring-1 ring-primary/40' : 'bg-muted/30'}`}
+                    className={`justify-start text-sm h-auto py-2 border-border hover:bg-muted/50 ${initialCondition === 'cross' ? 'bg-muted/60 ring-1 ring-primary/40' : 'bg-muted/30'}`}
                     disabled={isComputing}
                   >
                     {t('preset.cross')}
@@ -475,7 +475,7 @@ export default function PDESolverPage() {
                   <Button
                     variant="outline"
                     onClick={() => setInitialCondition('gaussian')}
-                    className={`justify-start text-sm h-auto py-2 backdrop-blur-sm border-border hover:bg-muted/50 ${initialCondition === 'gaussian' ? 'bg-muted/60 ring-1 ring-primary/40' : 'bg-muted/30'}`}
+                    className={`justify-start text-sm h-auto py-2 border-border hover:bg-muted/50 ${initialCondition === 'gaussian' ? 'bg-muted/60 ring-1 ring-primary/40' : 'bg-muted/30'}`}
                     disabled={isComputing}
                   >
                     {t('preset.gaussian')}
@@ -483,7 +483,7 @@ export default function PDESolverPage() {
                   <Button
                     variant="outline"
                     onClick={() => setInitialCondition('doubleGaussian')}
-                    className={`justify-start text-sm h-auto py-2 backdrop-blur-sm border-border hover:bg-muted/50 ${initialCondition === 'doubleGaussian' ? 'bg-muted/60 ring-1 ring-primary/40' : 'bg-muted/30'}`}
+                    className={`justify-start text-sm h-auto py-2 border-border hover:bg-muted/50 ${initialCondition === 'doubleGaussian' ? 'bg-muted/60 ring-1 ring-primary/40' : 'bg-muted/30'}`}
                     disabled={isComputing}
                   >
                     {t('preset.doubleGaussian')}
@@ -491,7 +491,7 @@ export default function PDESolverPage() {
                   <Button
                     variant="outline"
                     onClick={() => setInitialCondition('sawtooth')}
-                    className={`justify-start text-sm h-auto py-2 backdrop-blur-sm border-border hover:bg-muted/50 ${initialCondition === 'sawtooth' ? 'bg-muted/60 ring-1 ring-primary/40' : 'bg-muted/30'}`}
+                    className={`justify-start text-sm h-auto py-2 border-border hover:bg-muted/50 ${initialCondition === 'sawtooth' ? 'bg-muted/60 ring-1 ring-primary/40' : 'bg-muted/30'}`}
                     disabled={isComputing}
                   >
                     {t('preset.sawtooth')}
@@ -499,7 +499,7 @@ export default function PDESolverPage() {
                   <Button
                     variant="outline"
                     onClick={() => setInitialCondition('squarePulse')}
-                    className={`justify-start text-sm h-auto py-2 backdrop-blur-sm border-border hover:bg-muted/50 ${initialCondition === 'squarePulse' ? 'bg-muted/60 ring-1 ring-primary/40' : 'bg-muted/30'}`}
+                    className={`justify-start text-sm h-auto py-2 border-border hover:bg-muted/50 ${initialCondition === 'squarePulse' ? 'bg-muted/60 ring-1 ring-primary/40' : 'bg-muted/30'}`}
                     disabled={isComputing}
                   >
                     {t('preset.squarePulse')}
@@ -507,7 +507,7 @@ export default function PDESolverPage() {
                   <Button
                     variant="outline"
                     onClick={() => setInitialCondition('sinc')}
-                    className={`justify-start text-sm h-auto py-2 backdrop-blur-sm border-border hover:bg-muted/50 ${initialCondition === 'sinc' ? 'bg-muted/60 ring-1 ring-primary/40' : 'bg-muted/30'}`}
+                    className={`justify-start text-sm h-auto py-2 border-border hover:bg-muted/50 ${initialCondition === 'sinc' ? 'bg-muted/60 ring-1 ring-primary/40' : 'bg-muted/30'}`}
                     disabled={isComputing}
                   >
                     {t('preset.sincFunction')}
@@ -518,7 +518,7 @@ export default function PDESolverPage() {
           </div>
 
           {/* Visualization Panel */}
-          <Card className="backdrop-blur-md bg-card/50 border-border">
+          <Card className="border-border bg-card">
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
@@ -563,7 +563,7 @@ export default function PDESolverPage() {
                     <Button
                       onClick={toggleAnimation}
                       variant="outline"
-                      className="flex-1 backdrop-blur-sm bg-muted/50 border-border hover:bg-muted/70"
+                      className="flex-1 bg-muted/50 border-border hover:bg-muted/70"
                       disabled={isComputing}
                     >
                       {isPlaying ? (
@@ -582,7 +582,7 @@ export default function PDESolverPage() {
                       onClick={resetAnimation}
                       aria-label={t('reset')}
                       variant="outline"
-                      className="backdrop-blur-sm bg-muted/50 border-border hover:bg-muted/70"
+                      className="bg-muted/50 border-border hover:bg-muted/70"
                       disabled={isComputing}
                     >
                       <RotateCcw className="size-4" aria-hidden="true" />
@@ -607,7 +607,7 @@ export default function PDESolverPage() {
                   </div>
 
                   {/* Rendering Options */}
-                  <div className="flex items-center justify-between p-3 rounded-lg backdrop-blur-sm bg-muted/30 border border-border">
+                  <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 border border-border">
                     <Label htmlFor="smooth-rendering" className="text-sm font-medium">
                       {t('smoothInterpolation')}
                     </Label>
@@ -654,7 +654,7 @@ export default function PDESolverPage() {
           </div>
 
           <div className="grid gap-6 md:grid-cols-2">
-            <div className="group relative p-6 rounded-lg bg-linear-to-br/oklab from-orange-100/60 dark:from-orange-950/40 to-orange-100/60 dark:to-orange-900/40 border border-orange-500/40 hover:border-orange-400/70 transition-all duration-300 backdrop-blur-sm">
+            <div className="group relative p-6 rounded-lg bg-linear-to-br/oklab from-orange-100/60 dark:from-orange-950/40 to-orange-100/60 dark:to-orange-900/40 border border-orange-500/40 hover:border-orange-400/70 transition-all duration-300">
               <h3 className="text-lg font-semibold mb-2 text-orange-800 dark:text-orange-300 flex items-center gap-2">
                 <Flame className="size-5" />
                 {t('heatEquation')}
@@ -662,7 +662,7 @@ export default function PDESolverPage() {
               <p className="text-sm text-orange-800 dark:text-orange-200/80">{t('heatAbout')}</p>
             </div>
 
-            <div className="group relative p-6 rounded-lg bg-linear-to-br/oklab from-blue-100/60 dark:from-blue-950/40 to-blue-100/60 dark:to-blue-900/40 border border-blue-500/40 hover:border-blue-400/70 transition-all duration-300 backdrop-blur-sm">
+            <div className="group relative p-6 rounded-lg bg-linear-to-br/oklab from-blue-100/60 dark:from-blue-950/40 to-blue-100/60 dark:to-blue-900/40 border border-blue-500/40 hover:border-blue-400/70 transition-all duration-300">
               <h3 className="text-lg font-semibold mb-2 text-blue-800 dark:text-blue-300 flex items-center gap-2">
                 <Radio className="size-5" />
                 {t('waveEquation')}
@@ -670,7 +670,7 @@ export default function PDESolverPage() {
               <p className="text-sm text-blue-800 dark:text-blue-200/80">{t('waveAbout')}</p>
             </div>
 
-            <div className="group relative p-6 rounded-lg bg-linear-to-br/oklab from-purple-100/60 dark:from-purple-950/40 to-purple-100/60 dark:to-purple-900/40 border border-purple-500/40 hover:border-purple-400/70 transition-all duration-300 backdrop-blur-sm">
+            <div className="group relative p-6 rounded-lg bg-linear-to-br/oklab from-purple-100/60 dark:from-purple-950/40 to-purple-100/60 dark:to-purple-900/40 border border-purple-500/40 hover:border-purple-400/70 transition-all duration-300">
               <h3 className="text-lg font-semibold mb-2 text-purple-800 dark:text-purple-300">
                 {t('finiteDifference')}
               </h3>
@@ -679,7 +679,7 @@ export default function PDESolverPage() {
               </p>
             </div>
 
-            <div className="group relative p-6 rounded-lg bg-linear-to-br/oklab from-emerald-100/60 dark:from-emerald-950/40 to-emerald-100/60 dark:to-emerald-900/40 border border-emerald-500/40 hover:border-emerald-400/70 transition-all duration-300 backdrop-blur-sm">
+            <div className="group relative p-6 rounded-lg bg-linear-to-br/oklab from-emerald-100/60 dark:from-emerald-950/40 to-emerald-100/60 dark:to-emerald-900/40 border border-emerald-500/40 hover:border-emerald-400/70 transition-all duration-300">
               <h3 className="text-lg font-semibold mb-2 text-emerald-800 dark:text-emerald-300">
                 {t('applicationsTitle')}
               </h3>

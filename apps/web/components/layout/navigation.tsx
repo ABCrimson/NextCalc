@@ -129,7 +129,7 @@ function LanguageSwitcher() {
           <span className="hidden sm:inline font-medium">{LOCALE_NAMES[locale]}</span>
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-44 glass-heavy border-border/50">
+      <DropdownMenuContent align="end" className="w-44 border-border/50">
         {locales.map((loc) => (
           <DropdownMenuItem
             key={loc}
@@ -161,13 +161,10 @@ export function Navigation() {
 
   return (
     <nav
-      className="sticky top-0 z-50 w-full glass-heavy"
+      className="sticky top-0 z-50 w-full overlay border-b border-border"
       aria-label={t('accessibility.mainNavigation')}
     >
-      {/* Subtle gradient border at bottom */}
-      <div className="absolute bottom-0 left-0 right-0 h-px bg-linear-to-r/oklab from-transparent via-primary/30 to-transparent" />
-
-      <div className="container flex h-14 items-center min-w-0">
+      <div className="page-gutter flex h-14 items-center min-w-0">
         {/* Logo */}
         <div className="mr-4 flex shrink-0">
           <Link
@@ -249,7 +246,7 @@ export function Navigation() {
                 {t('nav.tools')}
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-64 glass-heavy border-border/50">
+            <DropdownMenuContent align="start" className="w-64 border-border/50">
               {toolLinks.map((link) => {
                 const Icon = link.icon;
                 const isActive = isLinkActive(link.href);
@@ -302,7 +299,7 @@ export function Navigation() {
                 {t('nav.algorithms')}
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-64 glass-heavy border-border/50">
+            <DropdownMenuContent align="start" className="w-64 border-border/50">
               <DropdownMenuItem asChild>
                 <Link
                   href="/algorithms"
@@ -394,7 +391,7 @@ export function Navigation() {
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="end"
-              className="w-56 max-h-[80vh] overflow-y-auto glass-heavy border-border/50"
+              className="w-56 max-h-[80vh] overflow-y-auto border-border/50"
             >
               {allCoreLinks.map((link) => {
                 const Icon = link.icon;
@@ -488,7 +485,7 @@ export function Navigation() {
 
           {/* Auth state */}
           {status === 'loading' ? (
-            <div className="size-7 rounded-full bg-muted animate-pulse" />
+            <div className="size-7 rounded-full bg-muted" />
           ) : status === 'authenticated' && session ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -503,7 +500,7 @@ export function Navigation() {
                   />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56 glass-heavy border-border/50">
+              <DropdownMenuContent align="end" className="w-56 border-border/50">
                 <div className="px-2 py-1.5 min-w-0 overflow-hidden">
                   <p className="text-sm font-medium truncate">{session.user.name}</p>
                   <p className="text-xs text-muted-foreground truncate">{session.user.email}</p>
