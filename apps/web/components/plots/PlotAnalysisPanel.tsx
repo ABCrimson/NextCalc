@@ -666,10 +666,7 @@ export function PlotAnalysisPanel({
                       style={{ background: analysis.color }}
                       aria-hidden="true"
                     />
-                    <span
-                      className="text-xs font-semibold font-mono"
-                      style={{ color: analysis.color }}
-                    >
+                    <span className="text-xs font-semibold font-mono text-foreground">
                       {analysis.label}
                     </span>
                   </div>
@@ -759,7 +756,7 @@ export function PlotAnalysisPanel({
                 >
                   <div className="flex items-center gap-2">
                     <Crosshair className="size-3.5 text-amber-400" />
-                    <span className="text-xs font-semibold text-amber-300">
+                    <span className="text-xs font-semibold text-foreground">
                       {t('intersections')}
                     </span>
                   </div>
@@ -776,7 +773,7 @@ export function PlotAnalysisPanel({
                           className="
                             inline-flex items-center gap-1
                             px-2 py-0.5 rounded-md text-xs font-mono
-                            bg-amber-950/40 border border-amber-500/30 text-amber-200
+                            border border-amber-500/30 text-foreground bg-muted
                           "
                           title={`${pt.labels[0]} ∩ ${pt.labels[1]}`}
                         >
@@ -800,7 +797,7 @@ export function PlotAnalysisPanel({
               )}
 
               {/* Numerical note */}
-              <p className="text-[10px] text-muted-foreground/60 border-t border-border/30 pt-2">
+              <p className="text-[10px] text-muted-foreground border-t border-border/30 pt-2">
                 {t('note')}
               </p>
             </div>

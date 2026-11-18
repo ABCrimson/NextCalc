@@ -204,7 +204,7 @@ export function AxisLabels({ viewport, width, height, xAxisConfig, yAxisConfig }
             transform: 'translateX(-50%)',
           }}
         >
-          <span className="text-cyan-300 font-medium">{tick.label}</span>
+          <span className="font-medium text-foreground">{tick.label}</span>
         </div>
       ))}
 
@@ -219,7 +219,7 @@ export function AxisLabels({ viewport, width, height, xAxisConfig, yAxisConfig }
             transform: 'translateY(-50%)',
           }}
         >
-          <span className="text-cyan-300 font-medium">{tick.label}</span>
+          <span className="font-medium text-foreground">{tick.label}</span>
         </div>
       ))}
 

@@ -18,6 +18,20 @@ function tickTexts(container: HTMLElement, axis: 'x' | 'y'): string[] {
 }
 
 describe('AxisLabels', () => {
+  // Ruling 60: the tick labels sit on the paper plot frame, so they are ink
+  // (Task 14's class map: a bare text-<hue>-300 becomes text-foreground).
+  it('writes every tick label in ink, not in a dark-only palette hue', () => {
+    const { container } = render(
+      <AxisLabels viewport={{ xMin: -5, xMax: 5, yMin: -5, yMax: 5 }} width={400} height={340} />,
+    );
+    const labels = Array.from(container.querySelectorAll('[data-tick-axis] > span'));
+    expect(labels.length).toBeGreaterThan(2);
+    for (const label of labels) {
+      expect(label).toHaveClass('font-medium', 'text-foreground');
+      expect(label.className).not.toMatch(/text-cyan-/);
+    }
+  });
+
   it('renders distinct y tick labels on a zoomed viewport', () => {
     const { container } = render(
       <AxisLabels

@@ -100,6 +100,20 @@ describe('GameTheoryPage payoff inputs', () => {
   });
 });
 
+describe('GameTheoryPage player captions', () => {
+  // Ruling 60: the P2 captions sit on the card's paper; the player hue at 80 %
+  // measured 2.75:1 there, so they take ink-muted.
+  it('writes every P2 caption in ink-muted, not in the translucent player hue', () => {
+    render(<GameTheoryPage />);
+    const captions = screen.getAllByText('player2Short');
+    expect(captions.length).toBeGreaterThanOrEqual(2);
+    for (const caption of captions) {
+      expect(caption).toHaveClass('text-muted-foreground');
+      expect(caption.className).not.toMatch(/oklch/);
+    }
+  });
+});
+
 describe('GameTheoryPage matrix size', () => {
   it('picks the size from a single-select group that cannot be emptied', async () => {
     const user = userEvent.setup();

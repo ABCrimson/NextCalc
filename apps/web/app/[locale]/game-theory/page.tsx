@@ -121,7 +121,7 @@ function MatrixCell({ row, col, drafts, invalid, isNashEquilibrium, onUpdate }: 
         />
       </div>
       <div className="flex gap-1 items-center mt-1">
-        <span className="text-[10px] font-medium text-[oklch(0.63_0.20_300)]/80 w-4 shrink-0">
+        <span className="text-[10px] font-medium text-muted-foreground w-4 shrink-0">
           {t('player2Short')}
         </span>
         <Input
@@ -437,7 +437,7 @@ export default function GameTheoryPage() {
                                   colLabels[colIdx] ?? t('columnFallback', { index: colIdx + 1 }),
                               })}
                             >
-                              <span className="text-[10px] font-semibold uppercase tracking-wider text-[oklch(0.63_0.20_300)]/80 block">
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block">
                                 {t('player2Short')}
                               </span>
                               <span className="text-xs font-medium text-foreground/70">

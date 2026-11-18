@@ -86,6 +86,35 @@ describe('PlotAnalysisPanel rendering', () => {
     expect(getByText('none detected')).toBeTruthy();
   });
 
+  // Ruling 60: series colour marks a series (the swatch), it does not set text
+  // (spec P11, 5.6); the intersection heading, chips and the numerical note are ink.
+  it('writes the function label, intersections and note in ink', () => {
+    const { container, getByText } = renderWithIntl(
+      <PlotAnalysisPanel
+        functions={[
+          { fn: parabola, color: '#2563eb', label: 'f(x)' },
+          { fn: (x) => 1 - x * x, color: '#dc2626', label: 'g(x)' },
+        ]}
+        viewport={viewport}
+      />,
+      { messages },
+    );
+    const label = getByText('f(x)', { selector: 'span' });
+    expect(label).toHaveClass('text-foreground');
+    expect(label.getAttribute('style') ?? '').not.toMatch(/color/);
+    expect(getByText('Intersections')).toHaveClass('text-foreground');
+    expect(getByText('Intersections').className).not.toMatch(/text-amber-/);
+    const chips = container.querySelectorAll('[title="f(x) ∩ g(x)"]');
+    expect(chips.length).toBeGreaterThan(0);
+    for (const chip of chips) {
+      expect(chip).toHaveClass('bg-muted', 'text-foreground');
+      expect(chip.className).not.toMatch(/bg-amber-950|text-amber-/);
+    }
+    const note = getByText('Values computed numerically.');
+    expect(note).toHaveClass('text-muted-foreground');
+    expect(note.className).not.toMatch(/text-muted-foreground[/]/);
+  });
+
   it('translates headings and the empty state through the catalogue', () => {
     const { getByLabelText, getByText } = renderWithIntl(
       <PlotAnalysisPanel
