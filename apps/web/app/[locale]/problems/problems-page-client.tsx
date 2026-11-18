@@ -52,8 +52,8 @@ function buildStatBadges(labels: { problems: string; topics: string; difficultie
  * toggleFavorite server-action hook live here.
  *
  * Accessibility:
- * - Reduced motion: MotionProvider (reducedMotion="user") switches the transforms off and
- *   the entrance fades shorten to 0.2 s.
+ * - Reduced motion: MotionProvider (reducedMotion="user") makes the transforms instant
+ *   instead of animated and the entrance fades shorten to 0.2 s.
  * - Decorative elements are aria-hidden.
  * - Landmark regions are properly labelled.
  */
