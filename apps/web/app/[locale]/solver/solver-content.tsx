@@ -99,7 +99,7 @@ function FeatureCard({ card }: { card: FeatureCard }) {
       }}
     >
       <div className="relative min-w-0">
-        {/* Accent dot + formula */}
+        {/* Marker dot (ink-muted) + formula */}
         <div className="flex items-center gap-2 mb-3">
           <div
             className="size-2 rounded-full shrink-0"
