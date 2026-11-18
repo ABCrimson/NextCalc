@@ -484,7 +484,7 @@ test.describe('S2 foundation (spec 6.2)', () => {
   });
 
   for (const width of [390, 768, 1024, 1280]) {
-    test(`/ at ${width} px: the shortcuts button covers no keypad key (ruling 78)`, async ({
+    test(`/ at ${width} px: the shortcuts button and its tip cover no keypad key (rulings 78, 85)`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
@@ -511,6 +511,24 @@ test.describe('S2 foundation (spec 6.2)', () => {
         covered.map((key) => key.name),
         `button ${JSON.stringify(button)}`,
       ).toEqual([]);
+      if (width >= 1024) {
+        // The first-visit tip mounts 1.5 s after load (settleForAxe has emulated reduced motion,
+        // so it only fades) and unmounts 6 s later; measured while mounted. A tip hidden by its
+        // breakpoint has no box and covers nothing (ruling 85).
+        const tip = page.getByRole('status', {
+          name: message('calc.shortcuts.tipLabel'),
+          exact: true,
+          includeHidden: true,
+        });
+        await expect(tip).toBeAttached();
+        if (await tip.boundingBox()) await expect.poll(() => effectiveOpacity(tip)).toBe(1);
+        const tipBox = await tip.boundingBox();
+        const underTip = tipBox ? keys.filter((key) => intersects(tipBox, key)) : [];
+        expect(
+          underTip.map((key) => key.name),
+          `tip ${JSON.stringify(tipBox)}`,
+        ).toEqual([]);
+      }
       if (width === 390) {
         // The `?` key still opens the dialog where the button is hidden.
         await page.evaluate(() => {

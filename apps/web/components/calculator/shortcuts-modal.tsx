@@ -6,7 +6,8 @@
  * Opens on `?` or `Shift+/` key press, or via the floating `?` trigger button, which shows
  * from the lg breakpoint up (below it the button would sit over keypad keys).
  * Shows all keyboard shortcuts organized by category.
- * Includes a first-visit onboarding tooltip, shown with the button, that auto-dismisses after 6 seconds.
+ * Includes a first-visit onboarding tooltip above the button, shown from the xl breakpoint up
+ * (between lg and xl it would cover keypad keys), that auto-dismisses after 6 seconds.
  *
  * Accessibility:
  *  - Dialog role with aria-labelledby / aria-describedby wired through Radix Dialog
@@ -14,7 +15,9 @@
  *  - Focus is trapped inside the dialog while open (Radix built-in)
  *  - Escape closes the dialog (Radix built-in)
  *  - Onboarding tooltip is aria-live="polite" so screen readers surface it without interruption
- *  - Respects prefers-reduced-motion via Motion's useReducedMotion hook (motion/react)
+ *  - Respects prefers-reduced-motion: the app-wide MotionConfig reducedMotion="user" switches the
+ *    button's hover and tap transforms off, and the tooltip reads useReducedMotion (motion/react)
+ *    to fade without moving
  *
  * Keyboard shortcuts handled here:
  *  - `?` or `Shift+/`  — open the dialog
@@ -243,7 +246,8 @@ function OnboardingTooltip({ visible, onDismiss }: OnboardingTooltipProps) {
           exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.95 }}
           transition={{ duration: prefersReduced ? 0.15 : 0.3, ease: [0.4, 0, 0.2, 1] }}
           className={cn(
-            'absolute bottom-full mb-2 right-0',
+            // Hidden below xl: between lg and xl it would cover keypad keys (ruling 85)
+            'absolute bottom-full mb-2 right-0 max-xl:hidden',
             'z-50 pointer-events-none',
             // Sized to its text and capped at 16rem; longer copy (ja) wraps to a second line
             'w-max max-w-[16rem]',
@@ -320,7 +324,6 @@ export function ShortcutsModal({ registerGlobalHotkey = true }: ShortcutsModalPr
   const t = useTranslations('calc.shortcuts');
   const [isOpen, setIsOpen] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
-  const prefersReduced = useReducedMotion();
 
   // Track whether the auto-dismiss timer has fired to avoid calling setState
   // after unmount.
@@ -414,7 +417,8 @@ export function ShortcutsModal({ registerGlobalHotkey = true }: ShortcutsModalPr
       {/* Floating trigger button, fixed to the bottom-right of the viewport; hidden below lg,
           where it covers keypad keys (the `?` key still opens the dialog) */}
       <div className="fixed bottom-6 right-6 z-40 max-lg:hidden">
-        {/* Onboarding tooltip above the button, its right edge on the button's, so it stays in the viewport */}
+        {/* Onboarding tooltip above the button, its right edge on the button's, so it stays in the
+            viewport; it shows from xl up, where it clears the keypad */}
         <div className="relative">
           <OnboardingTooltip visible={showOnboarding} onDismiss={dismissOnboarding} />
 
@@ -424,8 +428,8 @@ export function ShortcutsModal({ registerGlobalHotkey = true }: ShortcutsModalPr
             aria-label={t('openLabel')}
             aria-haspopup="dialog"
             aria-expanded={isOpen}
-            {...(!prefersReduced ? { whileHover: { scale: 1.08, y: -2 } } : {})}
-            {...(!prefersReduced ? { whileTap: { scale: 0.95 } } : {})}
+            whileHover={{ scale: 1.08, y: -2 }}
+            whileTap={{ scale: 0.95 }}
             transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
             className={cn(
               'flex items-center justify-center',

@@ -84,4 +84,28 @@ describe('P13 motion', () => {
     }
     expect(counts).toEqual({});
   });
+
+  // The same class in its negated spelling (ruling 86): `...(!reduce ? { whileHover: ... } : {})`.
+  // The object may nest one level of braces. `MotionConfig reducedMotion="user"` already
+  // switches transform animations off, so the prop is passed unconditionally.
+  const NEGATED = /!\w*[Rr]educ\w*\s*\?\s*\{(?:[^{}]|\{[^{}]*\})*\}\s*:\s*\{\s*\}/g;
+  const negatedHits = (text: string) => [...text.replace(/\s+/g, ' ').matchAll(NEGATED)].length;
+
+  it('the negated-spread pattern counts both live spellings and neither plain ternary', () => {
+    expect(negatedHits('{...(!prefersReduced ? { whileTap: { scale: 0.95 } } : {})}')).toBe(1);
+    expect(
+      negatedHits('{...(!shouldReduceMotion\n  ? { exit: { opacity: 0, y: 8 } }\n  : {})}'),
+    ).toBe(1);
+    expect(negatedHits('initial={reduce ? false : { opacity: 0, y: 8 }}')).toBe(0);
+    expect(negatedHits('initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 8 }}')).toBe(0);
+  });
+
+  it('no value holds motion props behind a negated reduced-motion condition', () => {
+    const counts: Record<string, number> = {};
+    for (const file of sourceFiles(['app', 'components'], ['.ts', '.tsx'])) {
+      const n = negatedHits(file.text);
+      if (n > 0) counts[file.rel] = n;
+    }
+    expect(counts).toEqual({});
+  });
 });

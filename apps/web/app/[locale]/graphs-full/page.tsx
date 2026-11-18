@@ -1660,7 +1660,7 @@ export default function GraphAlgorithmsPage() {
                           key={`${edge.from}-${edge.to}`}
                           initial={prefersReducedMotion ? false : { opacity: 0, height: 0 }}
                           animate={{ opacity: 1, height: 'auto' }}
-                          {...(!prefersReducedMotion ? { exit: { opacity: 0, height: 0 } } : {})}
+                          exit={{ opacity: 0, height: 0 }}
                           transition={{ duration: 0.18 }}
                           className="flex items-center gap-2 text-sm overflow-hidden"
                         >
@@ -2205,7 +2205,7 @@ export default function GraphAlgorithmsPage() {
               key="results"
               initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              {...(!prefersReducedMotion ? { exit: { opacity: 0, y: 8 } } : {})}
+              exit={{ opacity: 0, y: 8 }}
               transition={{ duration: 0.35 }}
               className="mt-6"
             >
@@ -2449,7 +2449,7 @@ export default function GraphAlgorithmsPage() {
               key="proof"
               initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              {...(!prefersReducedMotion ? { exit: { opacity: 0, y: 8 } } : {})}
+              exit={{ opacity: 0, y: 8 }}
               transition={{ duration: 0.35, delay: 0.1 }}
               className="mt-6"
             >
@@ -2514,7 +2514,7 @@ export default function GraphAlgorithmsPage() {
             ).map(([key, accent]) => (
               <m.div
                 key={key}
-                {...(!prefersReducedMotion ? { whileHover: { y: -2 } } : {})}
+                whileHover={{ y: -2 }}
                 transition={{ duration: 0.2 }}
                 className={`group relative p-5 rounded-xl border transition-all duration-300
                   ${accent === 'blue' ? 'bg-linear-to-br/oklab from-blue-500/8 to-blue-500/3 border-blue-500/20 hover:border-blue-500/40' : ''}
