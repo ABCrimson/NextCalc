@@ -74,12 +74,39 @@ describe('shadows only on overlays (spec 5.9 step 1)', () => {
     expect(hits(/(?<![A-Za-z0-9_-])shadow-[[]/g, OUTSIDE_OVERLAYS)).toEqual([]);
   });
 
-  // Ruling 14: inline glow and elevation shadows go too. Canvas shadowBlur, WebGL,
-  // SVG drop-shadow filters and textShadow are not boxShadow and are not matched.
-  // .css is excluded: globals.css keeps box-shadow in transition-property lists.
+  // Ruling 14: inline glow and elevation shadows go too. Canvas shadowBlur and WebGL are
+  // not CSS and are out of scope (ruling 14); SVG and CSS filter glows are not (ruling 74).
+  // .css is excluded here: globals.css keeps box-shadow in transition-property lists.
   it('no inline boxShadow or box-shadow outside the five overlay files', () => {
     const CODE = OUTSIDE_OVERLAYS.filter((file) => file.rel.endsWith('.css') === false);
     expect(hits(/boxShadow|box-shadow/g, CODE)).toEqual([]);
+  });
+
+  // Ruling 74: Tailwind 4 also ships inset-shadow-*, drop-shadow-* and text-shadow-*, and
+  // shadow-(--var) reads a shadow from a custom property.
+  it('no inset-shadow, drop-shadow or text-shadow utility and no shadow-(…) outside the five overlay files', () => {
+    expect(
+      hits(
+        /(?<![A-Za-z0-9_-])(?:inset-shadow|drop-shadow|text-shadow)(?:-|(?![A-Za-z0-9_]))|(?<![A-Za-z0-9_-])shadow-[(]/g,
+        OUTSIDE_OVERLAYS,
+      ),
+    ).toEqual([]);
+  });
+
+  it('no CSS drop-shadow() filter outside .css and the five overlay files', () => {
+    const CODE = OUTSIDE_OVERLAYS.filter((file) => file.rel.endsWith('.css') === false);
+    expect(hits(/drop-shadow[(]/g, CODE)).toEqual([]);
+  });
+
+  // A declaration has a colon; the transition-property lists in globals.css do not.
+  it('no box-shadow declaration in a .css file', () => {
+    const CSS = OUTSIDE_OVERLAYS.filter((file) => file.rel.endsWith('.css'));
+    expect(hits(/box-shadow\s*:/g, CSS)).toEqual([]);
+  });
+
+  it('no SVG blur or drop-shadow filter primitive outside .css and the five overlay files', () => {
+    const CODE = OUTSIDE_OVERLAYS.filter((file) => file.rel.endsWith('.css') === false);
+    expect(hits(/<feDropShadow|<feGaussianBlur/g, CODE)).toEqual([]);
   });
 });
 

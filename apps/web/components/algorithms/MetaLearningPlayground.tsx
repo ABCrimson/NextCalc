@@ -731,7 +731,7 @@ export function MetaLearningPlayground({
   //
   // The SVG uses a fixed logical coordinate space (SVG_W × SVG_H) with
   // preserveAspectRatio="xMidYMid meet" so the aspect ratio is always
-  // preserved and stroke widths / radii / blur filters remain isotropic.
+  // preserved and stroke widths and radii remain isotropic.
   // This avoids the blurriness caused by the old preserveAspectRatio="none"
   // which stretched the coordinate system non-uniformly.
   // ---------------------------------------------------------------------------
@@ -956,7 +956,6 @@ export function MetaLearningPlayground({
                    * scales uniformly. This ensures:
                    *   • strokeWidth is isotropic (same physical size in X and Y)
                    *   • circle radii are true circles, not ellipses
-                   *   • feGaussianBlur stdDeviation is symmetric
                    *   • no sub-pixel distortion at any container width
                    *
                    * All of this was broken with the previous preserveAspectRatio="none"
@@ -983,26 +982,6 @@ export function MetaLearningPlayground({
                           <stop offset="0%" stopColor="#6366f1" stopOpacity="0.50" />
                           <stop offset="100%" stopColor="#6366f1" stopOpacity="0.04" />
                         </linearGradient>
-                        {/*
-                         * Glow filter in user-space (userSpaceOnUse) with a
-                         * fixed-pixel stdDeviation so the blur is consistent
-                         * regardless of the viewBox-to-viewport scale.
-                         * 3 viewBox units = visually ~3px at typical sizes.
-                         */}
-                        <filter
-                          id="lineGlow"
-                          x="-20%"
-                          y="-40%"
-                          width="140%"
-                          height="180%"
-                          colorInterpolationFilters="sRGB"
-                        >
-                          <feGaussianBlur stdDeviation="3" result="blur" />
-                          <feMerge>
-                            <feMergeNode in="blur" />
-                            <feMergeNode in="SourceGraphic" />
-                          </feMerge>
-                        </filter>
                         {/* Subtle grid lines inside the chart */}
                         <line
                           id="hGridLine"
@@ -1030,7 +1009,7 @@ export function MetaLearningPlayground({
                           {/* Area fill under curve */}
                           <path d={lossChartData.areaPath} fill="url(#lossAreaGradient)" />
 
-                          {/* Glowing loss line */}
+                          {/* Loss line */}
                           <path
                             d={lossChartData.linePath}
                             fill="none"
@@ -1038,7 +1017,6 @@ export function MetaLearningPlayground({
                             strokeWidth="1.5"
                             strokeLinecap="round"
                             strokeLinejoin="round"
-                            filter="url(#lineGlow)"
                           />
 
                           {/* Data point dots */}

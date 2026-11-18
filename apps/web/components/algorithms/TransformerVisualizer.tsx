@@ -871,26 +871,6 @@ export function TransformerVisualizer({
                                 score: intensity.toFixed(3),
                               })}
                             >
-                              {/* Pulsing glow overlay for high attention: motion opacity keyframes, static under reduced motion */}
-                              {intensity > 0.68 && (
-                                <m.div
-                                  className="absolute inset-0 rounded-md pointer-events-none"
-                                  style={{
-                                    background: `radial-gradient(circle at 50% 40%, ${colors.border} 0%, transparent 68%)`,
-                                    opacity: 0.5,
-                                  }}
-                                  animate={{
-                                    opacity: prefersReducedMotion ? 0.5 : [0.35, 0.72, 0.35],
-                                  }}
-                                  transition={{
-                                    duration: 2.2,
-                                    ease: 'easeInOut',
-                                    repeat: Number.POSITIVE_INFINITY,
-                                    delay: (i + j) * 0.15,
-                                  }}
-                                  aria-hidden="true"
-                                />
-                              )}
                               <span className="relative z-10 tabular-nums">
                                 {intensity.toFixed(2)}
                               </span>

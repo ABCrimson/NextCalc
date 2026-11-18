@@ -806,15 +806,8 @@ function TaylorPlot({
         aria-label={`Taylor series approximation plot for ${preset.label}`}
         role="img"
       >
-        {/* Definitions for gradients and filters */}
+        {/* Definitions: the clip path of the plot area */}
         <defs>
-          <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="2" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
           <clipPath id={clipId}>
             <rect
               x={dims.paddingLeft}
@@ -825,7 +818,7 @@ function TaylorPlot({
           </clipPath>
         </defs>
 
-        {/* Plot background with subtle gradient */}
+        {/* Plot background */}
         <rect
           x={dims.paddingLeft}
           y={dims.paddingTop}
@@ -911,7 +904,6 @@ function TaylorPlot({
                   initial={{ opacity: 0 }}
                   animate={{ opacity }}
                   transition={{ duration: 0.4, ease: 'easeOut' }}
-                  filter={isLatest ? 'url(#glow)' : undefined}
                 />
               ) : null;
             })}
@@ -932,7 +924,6 @@ function TaylorPlot({
                 animate={{ opacity: 0.95, pathLength: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.5, ease: 'easeOut' }}
-                filter="url(#glow)"
               />
             )}
           </AnimatePresence>
@@ -947,7 +938,6 @@ function TaylorPlot({
               strokeLinecap="round"
               strokeLinejoin="round"
               opacity="0.95"
-              filter="url(#glow)"
             />
           )}
 

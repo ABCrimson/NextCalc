@@ -281,8 +281,7 @@ const DEFAULT_CONFIG: GraphRendererConfig = {
  * and compatibility issues while providing superior aesthetics for 2D graphs.
  *
  * Features:
- * - OKLCH-aligned gradient node fills with glow halos
- * - SVG filter-based bloom for nodes
+ * - OKLCH-aligned gradient node fills
  * - Animated edge arrows with proper SVG markers
  * - Drag-to-reposition nodes with force simulation
  * - Pan (drag on background) and zoom (scroll wheel) via viewBox
@@ -307,12 +306,8 @@ export function PageRankGraphRenderer({
   const uid = useId().replace(/[^A-Za-z0-9_-]/g, '');
   const ids = useMemo(
     () => ({
-      glow: `${uid}-glow`,
-      selectionGlow: `${uid}-selection-glow`,
-      edgeGlow: `${uid}-edge-glow`,
       dotGrid: `${uid}-dot-grid`,
       nodeFill: (nodeId: PageRankNodeId) => `${uid}-ng-${nodeId}`,
-      nodeHalo: (nodeId: PageRankNodeId) => `${uid}-nh-${nodeId}`,
       marker: (edgeId: string) => `${uid}-am-${edgeId}`,
     }),
     [uid],
@@ -565,40 +560,11 @@ export function PageRankGraphRenderer({
     [edges],
   );
 
-  // SVG defs (gradients, filters, markers, grid tile) change with the graph and the
+  // SVG defs (gradients, markers, grid tile) change with the graph and the
   // ranks, never with positions, so physics frames reuse them.
   const defs = useMemo(
     () => (
       <defs>
-        {/* Bloom glow filter for nodes */}
-        <filter id={ids.glow} x="-50%" y="-50%" width="200%" height="200%">
-          <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur" />
-          <feColorMatrix in="blur" type="saturate" values="2.5" result="saturated" />
-          <feMerge>
-            <feMergeNode in="saturated" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-
-        {/* Subtle glow for selected node pulse ring */}
-        <filter id={ids.selectionGlow} x="-80%" y="-80%" width="260%" height="260%">
-          <feGaussianBlur in="SourceGraphic" stdDeviation="8" result="blur" />
-          <feColorMatrix in="blur" type="saturate" values="3" result="sat" />
-          <feMerge>
-            <feMergeNode in="sat" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-
-        {/* Edge glow filter */}
-        <filter id={ids.edgeGlow} x="-20%" y="-20%" width="140%" height="140%">
-          <feGaussianBlur in="SourceGraphic" stdDeviation="2" result="blur" />
-          <feMerge>
-            <feMergeNode in="blur" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-
         {/* Node gradients */}
         {nodes.map((node) => {
           const rank = (ranks.get(node.id) as number) ?? 0;
@@ -618,25 +584,6 @@ export function PageRankGraphRenderer({
               />
               <stop offset="55%" stopColor={oklchStr(l, c, h)} />
               <stop offset="100%" stopColor={oklchStr(Math.max(l - 0.14, 0.15), c, h)} />
-            </radialGradient>
-          );
-        })}
-
-        {/* Node outer glow gradients (used for halo) */}
-        {nodes.map((node) => {
-          const rank = (ranks.get(node.id) as number) ?? 0;
-          const nr = rank / maxRank;
-          const { l, c, h } = rankToOklch(nr);
-          return (
-            <radialGradient
-              key={`nh-${node.id}`}
-              id={ids.nodeHalo(node.id)}
-              cx="50%"
-              cy="50%"
-              r="50%"
-            >
-              <stop offset="0%" stopColor={oklchStr(l + 0.1, c + 0.06, h, 0.35)} />
-              <stop offset="100%" stopColor={oklchStr(l, c, h, 0)} />
             </radialGradient>
           );
         })}
@@ -762,7 +709,6 @@ export function PageRankGraphRenderer({
                 strokeWidth="2.5"
                 strokeLinecap="round"
                 markerEnd={`url(#${ids.marker(edge.id)})`}
-                filter={`url(#${ids.edgeGlow})`}
               />
             );
           })}
@@ -803,15 +749,6 @@ export function PageRankGraphRenderer({
                 }}
                 onPointerLeave={() => setHoveredNode(null)}
               >
-                {/* Outer glow halo */}
-                <circle
-                  cx={pos.x}
-                  cy={pos.y}
-                  r={radius * 1.8}
-                  fill={`url(#${ids.nodeHalo(node.id)})`}
-                  style={{ pointerEvents: 'none' }}
-                />
-
                 {/* Selection pulse ring */}
                 {isSelected && (
                   <m.circle
@@ -821,7 +758,6 @@ export function PageRankGraphRenderer({
                     fill="none"
                     stroke={oklchStr(l + 0.25, c + 0.05, h, 0.7)}
                     strokeWidth="3"
-                    filter={`url(#${ids.selectionGlow})`}
                     initial={{ r: radius + 4, opacity: 0.9 }}
                     animate={{
                       r: [radius + 6, radius + 12, radius + 6],
@@ -844,7 +780,6 @@ export function PageRankGraphRenderer({
                   fill={`url(#${ids.nodeFill(node.id)})`}
                   stroke={oklchStr(Math.min(l + 0.28, 0.92), c * 0.9, h, isSelected ? 0.9 : 0.5)}
                   strokeWidth={isSelected ? 2.5 : 1.5}
-                  filter={`url(#${ids.glow})`}
                   style={{
                     transition: 'r 0.15s ease-out, stroke-width 0.15s ease-out',
                   }}

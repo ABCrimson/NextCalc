@@ -805,7 +805,6 @@ export default function GraphAlgorithmsPage() {
   const prefersReducedMotion = useReducedMotion();
   const gradientId = useId();
   const pathGradientId = useId();
-  const filterBlurId = useId();
 
   // Graph state
   const [nodes, setNodes] = useState<GraphNode[]>([
@@ -1828,16 +1827,6 @@ export default function GraphAlgorithmsPage() {
                         <stop offset="100%" stopColor="oklch(0.65 0.18 155)" stopOpacity="0.9" />
                       </linearGradient>
 
-                      <filter id={filterBlurId} x="-30%" y="-30%" width="160%" height="160%">
-                        <feDropShadow
-                          dx="0"
-                          dy="2"
-                          stdDeviation="3"
-                          floodColor="var(--color-primary)"
-                          floodOpacity="0.25"
-                        />
-                      </filter>
-
                       <marker
                         id={`${gradientId}-arrow`}
                         viewBox="0 0 10 10"
@@ -1928,9 +1917,6 @@ export default function GraphAlgorithmsPage() {
                               transition: prefersReducedMotion
                                 ? 'none'
                                 : 'stroke 0.25s ease, stroke-width 0.2s ease',
-                              filter: highlighted
-                                ? `drop-shadow(0 0 4px oklch(0.65 0.18 155 / 0.5))`
-                                : 'none',
                             }}
                           />
                           <rect
@@ -2119,16 +2105,7 @@ export default function GraphAlgorithmsPage() {
                                 : 1.5
                             }
                             style={{
-                              filter: sccColor
-                                ? `drop-shadow(0 0 6px ${sccColor.replace(')', ' / 0.5)')})`
-                                : state === 'visited'
-                                  ? `drop-shadow(0 0 6px oklch(0.65 0.18 155 / 0.5))`
-                                  : isDragged
-                                    ? `url(#${filterBlurId})`
-                                    : 'none',
-                              transition: prefersReducedMotion
-                                ? 'none'
-                                : 'stroke 0.2s ease, filter 0.3s ease',
+                              transition: prefersReducedMotion ? 'none' : 'stroke 0.2s ease',
                             }}
                           />
                           <text

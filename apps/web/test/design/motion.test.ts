@@ -22,20 +22,23 @@ describe('P13 motion', () => {
   });
 
   // An endless Motion loop is allowed only where it shows a live state (a running
-  // step, an active node, a computing indicator); a decorative one is not.
+  // step, an active node, a computing indicator); a decorative one is not. Each entry
+  // is a file and the number of endless repeats it keeps (ruling 74); a new file or a
+  // changed count fails.
   it('an endless Motion repeat appears only in the state-bound allowlist', () => {
-    const STATE_BOUND = [
-      'components/algorithms/PageRankGraphRenderer.tsx',
-      'components/algorithms/QuantumSimulator.tsx',
-      'components/algorithms/TransformerVisualizer.tsx',
-      'components/algorithms/ZKPComputeVisualizer.tsx',
-      'components/chaos/bifurcation-diagram-renderer.tsx',
-    ];
-    const found = sourceFiles(['app', 'components'], ['.ts', '.tsx'])
-      .filter((file) => /repeat:[ ]*(?:Infinity|Number[.]POSITIVE_INFINITY)/.test(file.text))
-      .map((file) => file.rel)
-      .sort();
-    expect(found).toEqual(STATE_BOUND);
+    const STATE_BOUND: Readonly<Record<string, number>> = {
+      'components/algorithms/PageRankGraphRenderer.tsx': 1,
+      'components/algorithms/QuantumSimulator.tsx': 1,
+      'components/algorithms/ZKPComputeVisualizer.tsx': 1,
+      'components/chaos/bifurcation-diagram-renderer.tsx': 1,
+    };
+    const pattern = /repeat:[ ]*(?:Infinity|Number[.]POSITIVE_INFINITY|Number[.]MAX_SAFE_INTEGER)/g;
+    const counts: Record<string, number> = {};
+    for (const file of sourceFiles(['app', 'components'], ['.ts', '.tsx'])) {
+      const n = [...file.text.matchAll(pattern)].length;
+      if (n > 0) counts[file.rel] = n;
+    }
+    expect(counts).toEqual(STATE_BOUND);
   });
 
   // The server renders without a reduced-motion preference, so an element sent
