@@ -5,6 +5,7 @@
 import type { ExpressionNode } from '../parser/ast';
 import { isOperatorNode, isSymbolNode, isUnaryOperatorNode } from '../parser/ast';
 import { INTERP_CONSTANTS, type Interval, nextDown, nextUp } from './interp';
+import { byCodePoint } from './probe';
 import {
   add,
   bitLength,
@@ -26,7 +27,6 @@ export interface Poly {
 
 const ZERO = rat(0n);
 const ONE = rat(1n);
-const byCodePoint = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 function parseKey(key: string): Map<string, number> {
   const m = new Map<string, number>();
@@ -284,7 +284,7 @@ export function polyFromAst(ast: ExpressionNode): Poly | null {
 }
 
 /** True when the AST has more than limit nodes. Explicit stack, no recursion; stops past the limit. */
-function nodeCountExceeds(ast: ExpressionNode, limit: number): boolean {
+export function nodeCountExceeds(ast: ExpressionNode, limit: number): boolean {
   const stack: ExpressionNode[] = [ast];
   let count = 0;
   for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
@@ -610,19 +610,13 @@ export function countRealRoots(
   return variations(seq, lo ?? '-inf') - variations(seq, hi ?? '+inf');
 }
 
-/** The largest bit length over the numerators and denominators of a sequence. */
-export function maxCoefficientBits(seq: readonly Dense[]): number {
-  let bits = 0;
-  for (const p of seq) for (const c of p) bits = Math.max(bits, bitLength(c.n), bitLength(c.d));
-  return bits;
-}
-
 /**
  * Float Horner evaluation of the polynomial at z. NaN components when the float evaluation is not
  * finite (a coefficient, or any intermediate real or imaginary part, is not a finite double; ruling
- * 32). It only refuses: step 4's pre-filter leaves a non-real claim undecided, without its exact disk,
- * when this residual is not finite or exceeds 1e-6 of the term sum (controller ruling 83); a member
- * needs its exact root disk (revision ruling 38, `diskWithin`), so a float residual grants nothing.
+ * 32). It only refuses: step 4's pre-filter (roots.ts `floatAdmits`, controller ruling 86) leaves a
+ * non-real claim undecided, without its exact disk, when this residual is not finite or exceeds the
+ * bound B(z); a member needs its exact root disk (revision ruling 38, `diskWithin`), so a float
+ * residual grants nothing.
  */
 export function complexHorner(
   coeffs: Dense,

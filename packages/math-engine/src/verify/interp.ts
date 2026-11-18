@@ -974,7 +974,7 @@ function intervalStep(
 }
 
 /** The smallest normal float; below it a float may be a non-zero value rounded toward 0. */
-const MIN_NORMAL = 2 ** -1022;
+export const MIN_NORMAL = 2 ** -1022;
 /**
  * Functions whose value is below MIN_NORMAL only when their argument is (f(t) is 0 at 0 and tiny
  * near it: c*t for most, t^(1/2) and t^(1/3) for sqrt and cbrt).

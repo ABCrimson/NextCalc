@@ -139,7 +139,8 @@ const tooBig = (r: Rational): boolean =>
 
 /**
  * Rational arithmetic only: numbers, + - * /, unary minus and plus, integer powers with abs(e) <= 64,
- * and results of at most 8192 bits (a larger numerator or denominator gives null).
+ * and results built by an operator of at most 8192 bits (a larger numerator or denominator gives
+ * null; a variable's value is returned as given).
  */
 export function evalRational(
   ast: ExpressionNode,

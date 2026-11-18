@@ -33,6 +33,7 @@ import {
   excludesZero,
   type InterpContext,
   type Interval,
+  MIN_NORMAL,
   nonFiniteCause,
   underflowsAnywhere,
 } from './interp';
@@ -53,6 +54,7 @@ import {
   findWitnessPoint,
   type Gaussian,
   hornerEnclosure,
+  nodeCountExceeds,
   type Poly,
   polyEval,
   polyFromAstChecked,
@@ -211,17 +213,6 @@ export function readEquation(text: string): {
 /** The entry cap on F (revision ruling 32; the polyFromAst node cap). */
 const MAX_NODES = 1024;
 
-/** True when the AST has more than `limit` nodes. Explicit stack, no recursion; stops past the limit. */
-function nodeCountExceeds(ast: ExpressionNode, limit: number): boolean {
-  const stack: ExpressionNode[] = [ast];
-  let count = 0;
-  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
-    if (++count > limit) return true;
-    for (const child of node.args ?? []) stack.push(child);
-  }
-  return false;
-}
-
 /** The top-level `+` and binary `-` chain of `ast` as terms (no expansion; unary minus is a term). */
 function chainTerms(ast: ExpressionNode): readonly ExpressionNode[] {
   const terms: ExpressionNode[] = [];
@@ -366,9 +357,6 @@ const tolOf = (ctx: RootsContext): number => ctx.options.tolerance ?? 1e-9;
 /** A given options.tolerance is shown on the checks it governs (controller ruling 37, P5). */
 const toleranceParam = (ctx: RootsContext): TraceParams =>
   ctx.options.tolerance === undefined ? {} : { tolerance: formatNumber(ctx.options.tolerance) };
-
-/** 2^-1022, the smallest normal double (controller rulings 22 and 38). */
-const MIN_NORMAL = 2 ** -1022;
 
 const isFiniteInterval = (i: Interval): boolean => Number.isFinite(i.lo) && Number.isFinite(i.hi);
 

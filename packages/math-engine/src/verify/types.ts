@@ -51,7 +51,7 @@ export const SKIP_REASONS = [
   'unsupported', // the method does not apply (e.g. non-polynomial input to an exact check)
   'too-large', // degree or coefficient size beyond the exact kernel's limits (3.8)
   'inconclusive', // the method ran and could neither pass nor fail
-  'unstable', // two refinements of one numeric method disagree with each other
+  'unstable', // an exact pass outranks this numeric check's fail on the same obligation (3.5 rule 1a)
 ] as const;
 export type SkipReason = (typeof SKIP_REASONS)[number];
 
@@ -112,7 +112,7 @@ interface CheckBase {
   readonly checkId: CheckId;
   readonly obligations: readonly ObligationId[]; // what a pass discharges
   readonly strength: Strength;
-  readonly params: TraceParams; // ICU arguments for witness.checks.<checkId>.line and .fail
+  readonly params: TraceParams; // ICU arguments for witness.checks.<checkId>.line, .summary and .fail
   readonly samples?: number; // clean probe count; numeric checks only
   /** Sparkline series, at most 512 [x, y] pairs; numeric checks only. */
   readonly evidence?: ReadonlyArray<readonly [number, number]>;

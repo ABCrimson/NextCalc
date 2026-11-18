@@ -21,7 +21,8 @@ export interface ProbePlan {
  */
 const MAX_PROBE_POINTS = 4000;
 
-const byCodePoint = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+/** Orders strings by code point (not by locale), so probe and polynomial variable order is stable. */
+export const byCodePoint = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 export function probePoints(
   plan: ProbePlan,
