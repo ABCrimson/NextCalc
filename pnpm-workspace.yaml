@@ -109,7 +109,7 @@ minimumReleaseAgeExclude:
   - "@turbo/linux-arm64@2.11.13"
   - "@turbo/windows-64@2.11.13"
   - "@turbo/windows-arm64@2.11.13"
-  - tailwind-merge@3.7.0-dev.2f3d59ab0242ac1086efe18189ca223c14e7e0a1
+  - tailwind-merge@3.7.0-dev.a978ad72261630bf914cb592297c760162895203
   - turbo@2.11.13
   - "@vitest/coverage-v8@5.1.1"
   - "@vitest/mocker@5.1.1"
