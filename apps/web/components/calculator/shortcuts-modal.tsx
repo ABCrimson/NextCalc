@@ -15,9 +15,9 @@
  *  - Focus is trapped inside the dialog while open (Radix built-in)
  *  - Escape closes the dialog (Radix built-in)
  *  - Onboarding tooltip is aria-live="polite" so screen readers surface it without interruption
- *  - Respects prefers-reduced-motion: the app-wide MotionConfig reducedMotion="user" switches the
- *    button's hover and tap transforms off, and the tooltip reads useReducedMotion (motion/react)
- *    to fade without moving
+ *  - Respects prefers-reduced-motion: the app-wide MotionConfig reducedMotion="user" makes the
+ *    button's hover and tap transforms instant instead of animated, and the tooltip reads
+ *    useReducedMotion (motion/react) to fade without moving
  *
  * Keyboard shortcuts handled here:
  *  - `?` or `Shift+/`  — open the dialog
