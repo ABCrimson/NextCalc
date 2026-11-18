@@ -23,8 +23,8 @@ catalog:
   rxjs: "8.0.0-alpha.14"
   three: 0.187.0
   tsx: 4.23.15
-  typescript: "7.1.0-dev.20261117.1"
-  vitest: 5.1.0
+  typescript: "7.1.0-dev.20261118.1"
+  vitest: 5.1.1
   wrangler: 4.164.0
   zod: 4.6.7
 
@@ -78,13 +78,13 @@ minimumReleaseAgeExclude:
   - "@sentry/server-utils@11.14.0"
   - "@sentry/vercel-edge@11.14.0"
   - "@testing-library/user-event@14.6.12"
-  - "@typescript/typescript-darwin-arm64@7.1.0-dev.20261117.1"
-  - "@typescript/typescript-darwin-x64@7.1.0-dev.20261117.1"
-  - "@typescript/typescript-linux-arm@7.1.0-dev.20261117.1"
-  - "@typescript/typescript-linux-arm64@7.1.0-dev.20261117.1"
-  - "@typescript/typescript-linux-x64@7.1.0-dev.20261117.1"
-  - "@typescript/typescript-win32-arm64@7.1.0-dev.20261117.1"
-  - "@typescript/typescript-win32-x64@7.1.0-dev.20261117.1"
+  - "@typescript/typescript-darwin-arm64@7.1.0-dev.20261118.1"
+  - "@typescript/typescript-darwin-x64@7.1.0-dev.20261118.1"
+  - "@typescript/typescript-linux-arm@7.1.0-dev.20261118.1"
+  - "@typescript/typescript-linux-arm64@7.1.0-dev.20261118.1"
+  - "@typescript/typescript-linux-x64@7.1.0-dev.20261118.1"
+  - "@typescript/typescript-win32-arm64@7.1.0-dev.20261118.1"
+  - "@typescript/typescript-win32-x64@7.1.0-dev.20261118.1"
   - axe-core@4.14.1-canary.e80f6b7 || 4.14.1
   - miniflare@5.20261117.0-beta
   - minimatch@11.0.9
@@ -95,7 +95,7 @@ minimumReleaseAgeExclude:
   - react-dom@19.3.0-canary-a8342585-20261117
   - react@19.3.0-canary-a8342585-20261117
   - sql-escaper@1.7.0
-  - typescript@7.1.0-dev.20261117.1
+  - typescript@7.1.0-dev.20261118.1
   - workerd@1.20261117.1
   - wrangler@4.164.0
   - graphql-subscriptions@3.1.0
@@ -110,6 +110,10 @@ minimumReleaseAgeExclude:
   - "@turbo/windows-arm64@2.11.12"
   - tailwind-merge@3.7.0-dev.b2c3f997e81848446d5227da8392548a4976ca2e
   - turbo@2.11.12
+  - "@vitest/coverage-v8@5.1.1"
+  - "@vitest/mocker@5.1.1"
+  - "@vitest/spy@5.1.1"
+  - vitest@5.1.1
 
 # Force a single React copy (deduplicate the 19.3 canary across all consumers); the pin lives in `catalog:`.
 # rxjs: force 8 for @apollo/client (its runtime is rxjs-8-compatible; the <8 peer pin is cosmetic).
