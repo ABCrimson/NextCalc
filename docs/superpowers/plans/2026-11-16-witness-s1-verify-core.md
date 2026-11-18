@@ -84,10 +84,10 @@ Every path is repository-relative. `V/` abbreviates `packages/math-engine/src/ve
 | `V/probe.test.ts` | Point layout, tolerance, cleanliness (2.1 row 9) | 4 |
 | `V/interp.ts` | `evalReal`, `evalDual`, `compileReal`, `LOG_SEMANTICS`, `INTERP_CONSTANTS`, `containsFunction`, `Interval`, `InterpContext`, `Dual` (Task 5); `evalInterval`, `nonFiniteCause`, `nextUp`, `nextDown`, `piMultiplesIn`, `excludesZero` (Task 6); the ruling-31 pole prover, `nonFiniteCause`'s `'unresolved'` and `underflowsAnywhere` (Step A2, the amendment after Task 6) | 5, 6, A2 |
 | `V/interp.test.ts` | Conventions, mathjs oracle, dual numbers, `containsFunction` (19 tests after Task 5); interval facts and containment (36 after Task 6); the prover and `underflowsAnywhere` (40 after Step A2, 43 after its fix round 1) | 5, 6, A2 |
-| `V/poly.ts` | Sparse polynomials, `univariate`, `polyNearlyEqual`, `findWitnessPoint`, `polyVariables` (Task 7); `polyFromAstChecked` (its reason for a null), `sturmSequence`, `countRealRoots`, `complexHorner`, `polyGcd`, `rationalFunctionLimit`, the dense helpers and `STURM_*` limits (Task 8) | 7, 8 |
-| `V/poly.test.ts` | Kernel tests (3.8): 23 after Task 7, 35 after Task 8, 44 after the Task 10 fix rounds (the root-disk and interval Horner kernels) | 7, 8, 10 |
+| `V/poly.ts` | Sparse polynomials, `univariate`, `polyNearlyEqual`, `findWitnessPoint`, `polyVariables` (Task 7); `polyFromAstChecked` (its reason for a null), `sturmSequence`, `countRealRoots`, `complexHorner` (read by no verdict rule since the Task 10 Step C amendment), `polyGcd`, `rationalFunctionLimit`, the dense helpers and `STURM_*` limits (Task 8) | 7, 8 |
+| `V/poly.test.ts` | Kernel tests (3.8): 23 after Task 7, 35 after Task 8, 44 after the Task 10 fix rounds (the root-disk and interval Horner kernels), 46 after its Step C amendment (the cross-multiplied disk predicates) | 7, 8, 10 |
 | `V/roots.ts` | `rootsClaimFromSolveResult`, `claimKindLabel`, `readEquation`, `verifyRoots` steps 1-4 (Task 9); steps 5-7, `certifiedRoots` and `certifiedDecimal` (Task 10) | 9, 10 |
-| `V/roots.test.ts` | The 3.6.1 expected-results table and the S1 rows of the 2.1 table (22 tests after Task 9, 43 after Task 10 as first planned; 74 after its fix rounds, the `verify/` directory 251) | 9, 10 |
+| `V/roots.test.ts` | The 3.6.1 expected-results table and the S1 rows of the 2.1 table (22 tests after Task 9, 43 after Task 10 as first planned; 74 after its fix rounds, the `verify/` directory 251; 80 after its Step C amendment, the `verify/` directory 379 with Tasks 11 to 13 landed) | 9, 10 |
 | `V/fixtures/audit-2026-11-16.ts` | `MUST_REFUTE`, S1 rows (6.1) | 11 |
 | `V/fixtures/receipts.ts` | `S1_FIXTURE_CALLS`: the 3.6.1 rows as call data shared by the cross-cutting tests | 11 |
 | `V/fixtures/must-refute.test.ts` | Every S1 `MUST_REFUTE` row is refuted by its deciding check | 11 |
@@ -4766,9 +4766,9 @@ There is no `isPolynomialEquation` (ruling 2 of the revision: `complete` is solv
 6. **Free variables** (D): `extractVariables(F)` minus `variable`. If any remain, every check except `roots.finite` is emitted as skipped `unsupported`, with its params as below. **Claim cap** (controller ruling 65): with more than `MAX_CLAIMS` = 1024 claimed values (exported), every check except `roots.finite` is emitted as skipped `too-large` (free variables still give `unsupported` first), so 130000 claims neither overflow the stack nor run unbounded; `distinctReals` groups in O(n log n) (a Fenwick tree over the claims sorted by value; only the nearest earlier distinct claim below and above is tested, which is exact because rounding is monotone), so even the skip params stay bounded.
 7. **Assumptions** (3.6 preamble), in `ASSUMPTION_IDS` order, each with params `{}` unless stated: `angle.radians` (or `angle.degrees` when `options.angleUnit === 'deg'`) when F calls `sin cos tan sec csc cot asin acos atan asec acsc acot`; `log.natural` when F calls `log`; `domain.real` always; `domain.window` with `{ lo, hi }` when `roots.signScan` ran (Task 10); `precision.float64` when a numeric check ran (status `pass` or `fail`, or skipped with `inconclusive`, `insufficient-samples` or `unstable`); `claim.some` when the claim is a `set` that is not complete.
 8. **Numbers** (3.6.1; revision ruling 30, controller rulings 21 and 22): h(r) = 1e-9·max(1, abs(r)). T(x), the term scale: flatten the top-level `+` and binary `−` chain of lhs and of rhs (no expansion; unary minus is not flattened), evaluate each term with `evalReal` at x and sum the absolute values. Two quantities, named apart in the code (`passTol`, `resScale`) and never interchanged:
-   - the **pass tolerance** passTol(x) = `(options.tolerance ?? 1e-9)`·T(x), with no floor, governs every rule where a small residual is evidence for a pass (step 3's pass and its "exceeded" bookkeeping, step 4 rule (ii)), always together with `!underflowsAnywhere(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit })` (Step A2): a residual that is small only because an operation underflowed is no evidence; passTol(x) must be finite (recorded by the Task 9 implementer: when the term sum overflows to Infinity, as in `1.7e308*x - 1.7e308*x + 5 = 0` at 1 where F = 5, abs(F) ≤ Infinity would pass a false claim); and the point enclosure E = `evalInterval(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit })` must be finite with max(abs(E.lo), abs(E.hi)) ≤ passTol(x) + 2^−1022 (controller ruling 35, which revises ledger rulings 29 and 31; the 2^−1022 slack is controller ruling 38: `evalInterval` widens an exact 0 by a few subnormal ulps, and at an exact root F = T = 0 makes passTol 0, so without the slack `x^2 = 0` at 0, `(x-1)^2 = 0` at 1, `abs(x-1) = 0` at 1, `acos(x) = 0` at 1 and `x - sin(x) = 0` at 0 would lose their pass; an exact root at a domain edge, `sqrt(x - 1) = 0` at 1, where x − 1 encloses to ±5e-324, has an enclosure that is not finite and stays Unverified; an approximate root at a float near a non-dyadic root of even multiplicity, `(x-0.1)^2 = 0` at 0.1, is Unverified, which C1 allows): E encloses the true F at the float x, so a pass certifies the true residual, not only the rounded one (`2*(x + 10^20 - 10^20) = 0` at 5000 rounds to F = 0, but its enclosure is about ±1.6e5);
+   - the **pass tolerance** passTol(x) = `(options.tolerance ?? 1e-9)`·T(x), with no floor, governs every rule where a small residual is evidence for a pass (step 3's pass and its "exceeded" bookkeeping, step 4 rule (ii)), always together with `!underflowsAnywhere(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit })` (Step A2): a residual that is small only because an operation underflowed is no evidence; passTol(x) must be finite (recorded by the Task 9 implementer: when the term sum overflows to Infinity, as in `1.7e308*x - 1.7e308*x + 5 = 0` at 1 where F = 5, abs(F) ≤ Infinity would pass a false claim); and the point enclosure E = `evalInterval(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit })` must be finite with max(abs(E.lo), abs(E.hi)) ≤ passTol(x) + 2^−1022 (controller ruling 35, which revises ledger rulings 29 and 31; the 2^−1022 slack is controller ruling 38: `evalInterval` widens an exact 0 by a few subnormal ulps, and at an exact root F = T = 0 makes passTol 0, so without the slack `x^2 = 0` at 0, `(x-1)^2 = 0` at 1, `abs(x-1) = 0` at 1, `acos(x) = 0` at 1 and `x - sin(x) = 0` at 0 would lose their pass; an exact root at a domain edge, `sqrt(x - 1) = 0` at 1, where x − 1 encloses to ±5e-324, has an enclosure that is not finite and stays Unverified; an approximate root at a float near a non-dyadic root of even multiplicity, `(x-0.1)^2 = 0` at 0.1, is Unverified, which C1 allows): E encloses the true F at the float x, so a pass certifies the true residual, not only the rounded one (`2*(x + 10^20 - 10^20) = 0` at 5000 rounds to F = 0, but its enclosure is about ±1.6e5); and E must hold 0 (`E.lo <= 0 <= E.hi`, revision ruling 36 (a), Step C amendment of Task 10: a residual certified away from 0 is no zero however small against T, as `sin(x) + 10^9 = 10^9` at 0.5, abs(F) = 0.48 within passTol = 2). `withinPassTol(ctx, v, x)` returns E when all of this holds, else null;
    - the **residual scale** resScale(x) = `(options.tolerance ?? 1e-9)`·max(1, T(x)) governs every fail precondition (the 1e3 bar of steps 3 and 4 (iv), Task 10 step 7 rule 2) and every inconclusive trigger (Task 10 step 7 rules 2a and 3). Ruling 30 rewrites only the pass rule: dropping the floor from a fail precondition would newly interval-refute solver approximations near 0 that 2.1 row 3 and property (f) require never refuted (controller ruling 21).
-   - The complex Horner pass (step 4) uses `(options.tolerance ?? 1e-9)`·Σ abs(aᵢ)·abs(z)ⁱ (controller ruling 37) with no floor, the normal-term rule of controller ruling 22, a finite residual and term sum (ruling 32: a non-finite float evaluation is undecided, never a pass), and the disk width of controller ruling 62 (step 4 below).
+   - A non-real claim (step 4) is a member only by its exact root disk (revision ruling 38, Step C amendment of Task 10): r(z) ≤ tol·max(1, abs(z)) with tol = `options.tolerance` ?? 1e-9 read by `exactRational`, compared cross-multiplied by `diskWithin`. The complex Horner pass of controller rulings 22, 32 and 37 is gone: no float residual grants a pass.
    `options.tolerance` is validated at entry (contract 2a: finite, positive, at most 1e-6).
 9. **The pipeline and the budget** (3.7 "Budget"). `const clock = startBudget(options.budgetMs ?? DEFAULT_BUDGET_MS, options.now ?? (() => performance.now()))` calls `now()` once at entry. The checks run in step order (1 to 7). Before each check that applies to the claim kind, if `clock.exhausted()` (one `now()` call), that check and every later applicable check is emitted as `skippedFrom(<the check with its skip params>, 'budget')`, and nothing more runs. `elapsedMs` is `clock.elapsed()` (one final `now()` call). After the pipeline and before `combineVerdict`: if any check was emitted skipped `budget`, re-emit every numeric `fail` or `pass` whose obligations include an obligation of a budget-skipped `exact` check as `skippedFrom(check, 'budget')`, so a budget skip never chooses between rule 1a's unverified and refuted, and never leaves a numeric pass standing where the cut exact check could have refuted (P6: a budget skip may only lower a verdict; controller ruling 63: `x^3 - 3*x^2 + 3*x - 1 = 0` claimed {1.001} some is refuted by exactIsolation, and with the budget out before step 5 its term-scale substitute pass read checked). Example: `x^2 - 2 = 0` claimed `{-1.41422, 1.41422}` complete is unverified without a budget (exactIsolation passes at j = 4, substitute fails by interval, rule 1a) and must stay unverified when the budget cuts exactIsolation; Task 12's budget test pins it. Represent the pipeline as an ordered array so Task 10 inserts steps 5 to 7 after `roots.substitute` without touching steps 1 to 4:
 
@@ -4821,12 +4821,12 @@ const ROOT_STEPS: readonly RootsStep[] = [finiteStep, identicallyZeroStep, allRe
 
 1. `roots.finite` (exact, obligation `roots.wellFormed`; every claim kind). For `set`, walk the claimed values in order (a complex value contributes both parts). Fail (structural) at the first claimed real value or complex part that is NaN or ±Infinity, with the witness of the table. Otherwise pass. `allReals` and `none` always pass with `count: 0`.
 2. `roots.identicallyZero` (exact, `roots.identity`; `allReals` only). `ctx.poly === null` gives skipped `too-large` when `ctx.polyReason === 'too-large'` (ruling 32: a size cap is never `unsupported`) and skipped `unsupported` otherwise. `polyIsZero` gives pass. Otherwise `findWitnessPoint([variable], at => polyEval(poly, at).n !== 0n)`: a point gives the fail of the table (k = 0, 1, −1, 2, −2, ...); null gives skipped `inconclusive`.
-3. `roots.allRealsProbe` (numeric, `roots.identity`; `allReals` only). Window `options.domain ?? [-5, 5]` (3.7 "Windows"), points `probePoints({ variables: [variable], count: options.samples ?? DEFAULT_SAMPLES, window }, seed, 'roots.allRealsProbe')`. For each point in order: v = f(x). If v is not finite, `nonFiniteCause(F, { vars: { [variable]: x }, angleUnit })`: `domain` or `pole` fails at once (structural; a pole is proved exactly, Step A2); `overflow` and `unresolved` drop the point. If `!isClean(v)` drop it. Else the point is clean: if abs(v) > 1e3·resScale(x) and `excludesZero(evalInterval(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit }))`, fail at once (interval route); else if the probe does not pass by the pass tolerance of contract 8 (abs(v) ≤ passTol(x) with passTol finite, the point enclosure within ±(passTol(x) + 2^−1022) (controller rulings 35 and 38), and no `underflowsAnywhere(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit })`), remember "exceeded" (that probe is no evidence for the pass, ruling 30: `exp(-x-30) = 0` has abs(F) = T at every probe; ruling 35: `sin(x + 10^20 - 10^20) = 0` rounds to F = 0 at every probe while its enclosures are wide). After the loop: fewer than `MIN_CLEAN_SAMPLES` clean points gives skipped `insufficient-samples`; "exceeded" gives skipped `inconclusive`; F calling `floor`, `ceil` or `round` gives skipped `inconclusive` (3.7 "Non-analytic functions"); otherwise pass. `samples` (outcome field and param) is the clean count.
+3. `roots.allRealsProbe` (numeric, `roots.identity`; `allReals` only). Window `options.domain ?? [-5, 5]` (3.7 "Windows"), points `probePoints({ variables: [variable], count: options.samples ?? DEFAULT_SAMPLES, window }, seed, 'roots.allRealsProbe')`. For each point in order: v = f(x). If v is not finite, `nonFiniteCause(F, { vars: { [variable]: x }, angleUnit })`: `domain` or `pole` fails at once (structural; a pole is proved exactly, Step A2); `overflow` and `unresolved` drop the point. If `!isClean(v)` drop it. Else the point is clean: if abs(v) > 1e3·resScale(x) and `excludesZero(evalInterval(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit }))`, fail at once (interval route); else if the probe does not pass by the pass tolerance of contract 8 (abs(v) ≤ passTol(x) with passTol finite, the point enclosure within ±(passTol(x) + 2^−1022) (controller rulings 35 and 38), and no `underflowsAnywhere(ctx.F, { vars: { [ctx.variable]: x }, angleUnit: ctx.angleUnit })`), remember "exceeded" (that probe is no evidence for the pass, ruling 30: `exp(-x-30) = 0` has abs(F) = T at every probe; ruling 35: `sin(x + 10^20 - 10^20) = 0` rounds to F = 0 at every probe while its enclosures are wide; revision ruling 36 (a): the enclosure must also hold 0, so `sin(x) + 10^9 - sin(x) = 10^9 + 10^-3` is exceeded at every probe; no localization for an identity probe). After the window points, the 16 far abscissae `FAR_PROBES` = ±10^k for k = 1, 2, 3, 4, 6, 9, 12, 15 (+ before −) run through the same rules (revision ruling 37, Step C amendment of Task 10: `abs(x-100) + x - 100 = 0` fails at 1000) but never count as clean samples. After the loop: fewer than `MIN_CLEAN_SAMPLES` clean points gives skipped `insufficient-samples`; "exceeded" gives skipped `inconclusive`; F calling `floor`, `ceil` or `round` gives skipped `inconclusive` (3.7 "Non-analytic functions"); otherwise pass. `samples` (outcome field and param) is the clean count of the window points; the param `far` (the string `FAR_PARAM`, '±10^1, ±10^2, ±10^3, ±10^4, ±10^6, ±10^9, ±10^12, ±10^15') follows `lo` and `hi` on every outcome of the step that ran its probes.
 4. `roots.substitute` (numeric, `roots.members`; `set` only). An empty claim gives skipped `unsupported` (D). F not polynomial with any complex claim gives skipped `unsupported` (3.6.1), or `too-large` when `ctx.polyReason === 'too-large'` (ruling 32). For each claim in order, decide pass, fail or undecided:
    - a non-finite real claim or complex part is undecided (D; `roots.finite` already failed it);
-   - real r: "(i) Structural: fail if F is not finite at r because of a domain error or a pole (an overflow ... leaves this claim undecided)": `nonFiniteCause` `domain` or `pole` fails (a pole is proved exactly, Step A2), `overflow` and `unresolved` leave the claim undecided (ruling 31). (ii) Pass if abs(F(r)) ≤ passTol(r) (finite), the point enclosure of F at r is finite and within ±(passTol(r) + 2^−1022) (controller rulings 35 and 38), and `!underflowsAnywhere(ctx.F, { vars: { [ctx.variable]: r }, angleUnit: ctx.angleUnit })` (ruling 30: no floor, and no underflow anywhere in F's evaluation at r). "(iii) Pass if F(r − h) and F(r + h) are finite with opposite signs and abs(F) grows away from r: max(abs F(r − h), abs F(r + h)) ≤ min(abs F(r − 4h), abs F(r + 4h))", the signs certified by the point enclosures (`eb = evalInterval(F)` at r − h and `ea` at r + h, pass only when `(eb.hi < 0 && ea.lo > 0) || (eb.lo > 0 && ea.hi < 0)`; controller ruling 58: `(1 - cos(x))/x^2 = 0.50001` at 0.000001007437 changes sign in floats only), and F is certified continuous on the cell X = [r − 4h, r + 4h] (controller ruling 34): F calls none of `floor`, `ceil`, `round`, `factorial`, `nCr`, `nPr` (the discontinuous members of the `MathFunction` union, `parser/ast.ts`; module constant `DISCONTINUOUS_FUNCTIONS`) and has no `%` operator, and `evalInterval` with the variable bound to X is finite (not NaN) at every node of F, and no `^` node has base and exponent enclosures that both hold 0 unless the exponent's is a single point (`lo === hi`; controller ruling 57: powI's finite corner hull hides the jump of u^v at 0^0, so `x + 0^abs(x) = 0` claimed {0} read checked and `0^x = 0.5` claimed `none` refuted; x^2 and x^0 stay certified), read from one post-order pass per cell (`evalIntervalNodes`, controller ruling 40: O(n) interval operations, so 40 claims on a 1003-node F stay bounded; a per-node `evalInterval` walk is O(n²) and took 20 s there) (an argument enclosure partly outside a domain, a divisor meeting 0 and a tangent argument meeting a pole all give an infinite enclosure). A whole-F enclosure is not enough: `floor(x) - 0.5` over a cell around 1 is [−0.5, 0.5] and `atan(1/(x-1)) + 2*(x-1)` is bounded around 1, yet both jump there and have no root. "(iv) Fail if abs(F(r)) > 1e3·tol(r) and the `evalInterval` enclosure of F at r excludes 0", and the enclosure of F with the variable bound to [r − h, r + h] excludes 0, or is unbounded while F(r − h) and F(r + h) are both finite and abs(F(r)) > max(abs(F(r − h)), abs(F(r + h))) (controller rulings 39 and 41; this is a refutation condition, not a proof of a pole: interval dependency also makes a cell enclosure unbounded, and `(x - 10000.000001)/(x^2 - 20000*x + 100000000.001) = 0` at 10000, 1e-6 from its root with a denominator that never vanishes, is undecided because F is not largest at the claim (dependency with F peaking at the claim can still refute: 2.1 accepted limitations), while the float nearest π/2 for tan has abs(F) = 1.6e16 against about 6.4e8 at both ends and is refuted; a domain edge inside the cell leaves one end undefined, and the claim is undecided, as for `sqrt(x - 1) = 0` at 1 + 1e-11, `sqrt(2 - x) = 0` at 2 − 1e-11, `sqrt(x^2 - 2) = 0` at √2 + 1e-12, `sqrt(x)*1e6 = 0` at 1e-20 and `x^(1/4) = 0` at 1e-16, each within 1e-11 of a root) (controller ruling 36: with a root within h, as the solver's −9.499999999227446 for `sin(10^10*x) = 0` 3.1e-13 from one, the claim is undecided; the non-finite branch keeps 2.1 row 4, whose cell holds tan's pole). "(v) Otherwise the claim is undecided", where tol(r) of (iv) is resScale(r), the residual scale with its floor of 1 (controller ruling 21) (the point enclosure in (i), (ii) and (iv) is `evalInterval(ctx.F, { vars: { [ctx.variable]: r }, angleUnit: ctx.angleUnit })`). A simple root at an inexact float passes by (iii) (`sin(x) = 0` at `Math.PI`: abs(F) = T = 1.2e-16 misses (ii), the certified sign change passes; `sin(x) = 0` at 0 has F = T = 0 but the point enclosure ±1e-323, wider than passTol = 0, so it too passes by (iii); `ln(1 + x) = 0` at 1e-17 likewise passes by (iii), its true root 0 lying within h); an even-multiplicity root at an inexact float that neither rule reaches is undecided, which C1 allows;
-   - complex z = (re, im) with polynomial F: w = `complexHorner(dense, z)`; pass if `Math.hypot(w.re, w.im)` ≤ `(options.tolerance ?? 1e-9)`·Σ abs(aᵢ)·abs(z)ⁱ (controller ruling 37), with no floor (ruling 30), and every term abs(aᵢ)·abs(z)ⁱ with aᵢ ≠ 0 and i ≥ 1 is exactly 0 only when z = 0 and otherwise at least 2^−1022 (controller ruling 22: for `x^2 = 0` claimed 1e-200·i both sides underflow to 0, and 0 ≤ 0 would pass) (with `abs(z) = Math.hypot(re, im)` and abs(aᵢ) from `toNumber`), and `Number.isFinite(Math.hypot(w.re, w.im))` and the term sum Σ abs(aᵢ)·abs(z)ⁱ is finite (ruling 32: `complexHorner` returns NaN components when a coefficient or an intermediate of its float evaluation is not finite, and Infinity ≤ Infinity must never pass), and (controller ruling 62) `rootDisk(G, z, STURM_MAX_BITS)` about the square-free part G = F / gcd(F, F′) (`ctx.squareFree()`, computed once per call and shared with step 6; null for the zero polynomial or a gcd over the cap) gives r² ≤ 1e-8·max(1, abs(z)²) with abs(z)² exact from the `exactRational` parts (the step-5 ladder's top relative width applied to a non-real claim: `((x-3)^2+1)^6 = 0` claimed 3.5 + i passed the term-sum tolerance with r² = 0.85); otherwise undecided, never a fail.
-   The first failing claim makes the check fail with its witness (rule 3 of 3.5); otherwise any undecided claim makes it skipped `inconclusive`; otherwise pass.
+   - real r: "(i) Structural: fail if F is not finite at r because of a domain error or a pole (an overflow ... leaves this claim undecided)": `nonFiniteCause` `domain` or `pole` fails (a pole is proved exactly, Step A2), `overflow` and `unresolved` leave the claim undecided (ruling 31). (ii) Pass if abs(F(r)) ≤ passTol(r) (finite), the point enclosure of F at r is finite and within ±(passTol(r) + 2^−1022) (controller rulings 35 and 38), and `!underflowsAnywhere(ctx.F, { vars: { [ctx.variable]: r }, angleUnit: ctx.angleUnit })` (ruling 30: no floor, and no underflow anywhere in F's evaluation at r), and (revision ruling 36, Step C amendment of Task 10) (a) the point enclosure holds 0 and (b) unless it lies within ±2^−1022 (`withinSlack`), `localized(ctx, r)`: at each of r − d and r + d, d = `ladderTop(r)` = 1e-4·max(1, abs(r)), the abscissa is a finite float and `evalInterval` of F there is finite and excludes 0, or `nonFiniteCause` gives `domain` (`tanh(x) = 1` at solve's 25.8 to 2.4e8 rounds F to 0 everywhere near, and fails (b)). A claim that fails (ii) can still pass by (iii). "(iii) Pass if F(r − h) and F(r + h) are finite with opposite signs and abs(F) grows away from r: max(abs F(r − h), abs F(r + h)) ≤ min(abs F(r − 4h), abs F(r + 4h))", the signs certified by the point enclosures (`eb = evalInterval(F)` at r − h and `ea` at r + h, pass only when `(eb.hi < 0 && ea.lo > 0) || (eb.lo > 0 && ea.hi < 0)`; controller ruling 58: `(1 - cos(x))/x^2 = 0.50001` at 0.000001007437 changes sign in floats only), and F is certified continuous on the cell X = [r − 4h, r + 4h] (controller ruling 34): F calls none of `floor`, `ceil`, `round`, `factorial`, `nCr`, `nPr` (the discontinuous members of the `MathFunction` union, `parser/ast.ts`; module constant `DISCONTINUOUS_FUNCTIONS`) and has no `%` operator, and `evalInterval` with the variable bound to X is finite (not NaN) at every node of F, and no `^` node has base and exponent enclosures that both hold 0 unless the exponent's is a single point (`lo === hi`; controller ruling 57: powI's finite corner hull hides the jump of u^v at 0^0, so `x + 0^abs(x) = 0` claimed {0} read checked and `0^x = 0.5` claimed `none` refuted; x^2 and x^0 stay certified), read from one post-order pass per cell (`evalIntervalNodes`, controller ruling 40: O(n) interval operations, so 40 claims on a 1003-node F stay bounded; a per-node `evalInterval` walk is O(n²) and took 20 s there) (an argument enclosure partly outside a domain, a divisor meeting 0 and a tangent argument meeting a pole all give an infinite enclosure). A whole-F enclosure is not enough: `floor(x) - 0.5` over a cell around 1 is [−0.5, 0.5] and `atan(1/(x-1)) + 2*(x-1)` is bounded around 1, yet both jump there and have no root. "(iv) Fail if abs(F(r)) > 1e3·tol(r) and the `evalInterval` enclosure of F at r excludes 0", and the enclosure of F with the variable bound to [r − h, r + h] excludes 0, or is unbounded while F(r − h) and F(r + h) are both finite and abs(F(r)) > max(abs(F(r − h)), abs(F(r + h))) (controller rulings 39 and 41; this is a refutation condition, not a proof of a pole: interval dependency also makes a cell enclosure unbounded, and `(x - 10000.000001)/(x^2 - 20000*x + 100000000.001) = 0` at 10000, 1e-6 from its root with a denominator that never vanishes, is undecided because F is not largest at the claim (dependency with F peaking at the claim can still refute: 2.1 accepted limitations), while the float nearest π/2 for tan has abs(F) = 1.6e16 against about 6.4e8 at both ends and is refuted; a domain edge inside the cell leaves one end undefined, and the claim is undecided, as for `sqrt(x - 1) = 0` at 1 + 1e-11, `sqrt(2 - x) = 0` at 2 − 1e-11, `sqrt(x^2 - 2) = 0` at √2 + 1e-12, `sqrt(x)*1e6 = 0` at 1e-20 and `x^(1/4) = 0` at 1e-16, each within 1e-11 of a root) (controller ruling 36: with a root within h, as the solver's −9.499999999227446 for `sin(10^10*x) = 0` 3.1e-13 from one, the claim is undecided; the non-finite branch keeps 2.1 row 4, whose cell holds tan's pole). "(v) Otherwise the claim is undecided", where tol(r) of (iv) is resScale(r), the residual scale with its floor of 1 (controller ruling 21) (the point enclosure in (i), (ii) and (iv) is `evalInterval(ctx.F, { vars: { [ctx.variable]: r }, angleUnit: ctx.angleUnit })`). A simple root at an inexact float passes by (iii) (`sin(x) = 0` at `Math.PI`: abs(F) = T = 1.2e-16 misses (ii), the certified sign change passes; `sin(x) = 0` at 0 has F = T = 0 but the point enclosure ±1e-323, wider than passTol = 0, so it too passes by (iii); `ln(1 + x) = 0` at 1e-17 likewise passes by (iii), its true root 0 lying within h); an even-multiplicity root at an inexact float that neither rule reaches is undecided, which C1 allows;
+   - complex z = (re, im) with polynomial F, since revision ruling 38 (Step C amendment of Task 10; the rest of this bullet is the superseded Task 9 rule, kept as history): `decideComplex(ctx.squareFree(), re, im, tol)` passes iff `rootDisk` gives a radius with `diskWithin(z, disk, tol², STURM_MAX_BITS)` true; `zero-derivative`, a wider disk or a null square-free part is undecided; a cap hit is undecided `too-large`. Superseded: w = `complexHorner(dense, z)`; pass if `Math.hypot(w.re, w.im)` ≤ `(options.tolerance ?? 1e-9)`·Σ abs(aᵢ)·abs(z)ⁱ (controller ruling 37), with no floor (ruling 30), and every term abs(aᵢ)·abs(z)ⁱ with aᵢ ≠ 0 and i ≥ 1 is exactly 0 only when z = 0 and otherwise at least 2^−1022 (controller ruling 22: for `x^2 = 0` claimed 1e-200·i both sides underflow to 0, and 0 ≤ 0 would pass) (with `abs(z) = Math.hypot(re, im)` and abs(aᵢ) from `toNumber`), and `Number.isFinite(Math.hypot(w.re, w.im))` and the term sum Σ abs(aᵢ)·abs(z)ⁱ is finite (ruling 32: `complexHorner` returns NaN components when a coefficient or an intermediate of its float evaluation is not finite, and Infinity ≤ Infinity must never pass), and (controller ruling 62) `rootDisk(G, z, STURM_MAX_BITS)` about the square-free part G = F / gcd(F, F′) (`ctx.squareFree()`, computed once per call and shared with step 6; null for the zero polynomial or a gcd over the cap) gives r² ≤ 1e-8·max(1, abs(z)²) with abs(z)² exact from the `exactRational` parts (the step-5 ladder's top relative width applied to a non-real claim: `((x-3)^2+1)^6 = 0` claimed 3.5 + i passed the term-sum tolerance with r² = 0.85); otherwise undecided, never a fail.
+   The first failing claim makes the check fail with its witness (rule 3 of 3.5); otherwise any undecided claim makes it skipped `inconclusive` (since the Step C amendment, `too-large` when every claim is non-real and every undecided one hit the bit cap); otherwise pass.
 
 - [ ] **Step 1: Failing tests.** Create `packages/math-engine/src/verify/roots.test.ts`. Every call passes `now: () => 0` (P6).
 
@@ -5434,7 +5434,7 @@ MSG
 3. Else, if any claim is undecided: skipped `inconclusive`.
 4. Else pass when R = N, every real group has its own step-5 bracket (`brackets.size === R`, controller ruling 46: two claims h apart around one root, as `x^2 - 4x + 3 = 0` claimed {1, 1.000000003}, count R = N = 2 while the root 3 is unclaimed) and, if the claim contains a complex value, the disk certificate below holds. Any other disagreement gives skipped `inconclusive` (3.6.1: "more real claims than N, which `roots.exactIsolation` judges per claim").
 
-**The disk certificate of rule 4** (revision ruling 33, controller rulings 52 to 54; `complexCover` in `roots.ts`, the kernels in `poly.ts`). The non-real claims are the finite claims with im ≠ 0, each part read by `exactRational` (the float's exact binary value, ledger Ruling 28), an exactly repeated (re, im) kept once (controller ruling 52). Their count must equal D0 − N, checked before any disk is built; otherwise skipped `inconclusive` (a count below may hide a disk holding two roots; a count above cannot happen). Each point z gets `rootDisk(G, z, STURM_MAX_BITS)`: r² = n²·abs(G(z))² / abs(G′(z))² with n = D0 (G′/G = Σ 1/(z − ζ), so min abs(z − ζ) ≤ n·abs(G(z))/abs(G′(z)): the closed disk holds a root of G), 0 when G(z) = 0, `zero-derivative` when G′(z) = 0 at a non-root, `too-large` as soon as a built numerator or denominator exceeds 4096 bits (controller ruling 54, checked as each value is produced). Every disk must lie within the ladder width r² ≤ 1e-8·max(1, abs(z)²) (`withinLadder`, controller ruling 62, as in step 4; otherwise skipped `inconclusive`, `too-large` when abs(z)² passes the cap), be certified off the real axis (`diskOffAxis`: Im(z)² > r², strictly) and every pair certified disjoint (`disksDisjoint`: abs(z_j − z_k)² > 2·(r_j² + r_k²), strictly, which implies abs(z_j − z_k) > r_j + r_k). Then each disk holds its own non-real root, and the D0 − N disks cover them all: pass. A zero derivative or a failed off-axis or disjointness test gives skipped `inconclusive` (an overlap does not prove two claims are one root); a cap gives skipped `too-large`; the certificate never fails. Rule 1 (U < D0, controller ruling 53), rule 2, rule 3 and their order are unchanged. All exact, on squared magnitudes (no square root, no float); no float-distance merging of complex claims remains.
+**The disk certificate of rule 4** (revision ruling 33, controller rulings 52 to 54; `complexCover` in `roots.ts`, the kernels in `poly.ts`). The non-real claims are the finite claims with im ≠ 0, each part read by `exactRational` (the float's exact binary value, ledger Ruling 28), an exactly repeated (re, im) kept once (controller ruling 52). Their count must equal D0 − N, checked before any disk is built; otherwise skipped `inconclusive` (a count below may hide a disk holding two roots; a count above cannot happen). Each point z gets `rootDisk(G, z, STURM_MAX_BITS)`: r² = n²·abs(G(z))² / abs(G′(z))² with n = D0, kept since the Step C amendment as the pair top = n²·abs(G(z))², bottom = abs(G′(z))² (`DiskRadius`) and compared cross-multiplied (G′/G = Σ 1/(z − ζ), so min abs(z − ζ) ≤ n·abs(G(z))/abs(G′(z)): the closed disk holds a root of G), 0 when G(z) = 0, `zero-derivative` when G′(z) = 0 at a non-root, `too-large` as soon as a built numerator or denominator exceeds 4096 bits (controller ruling 54, checked as each value is produced). Every disk must lie within the ladder width r² ≤ 1e-8·max(1, abs(z)²) (`diskWithin(z, disk, LADDER_TOP_SQUARED, …)` since the Step C amendment, `withinLadder` before; controller ruling 62; otherwise skipped `inconclusive`, `too-large` when abs(z)² passes the cap), be certified off the real axis (`diskOffAxis`: Im(z)² > r², strictly, as Im(z)²·bottom > top) and every pair certified disjoint (`disksDisjoint`: abs(z_j − z_k)² > 2·(r_j² + r_k²), strictly, as abs(z_j − z_k)²·bottom_j·bottom_k > 2·(top_j·bottom_k + top_k·bottom_j), which implies abs(z_j − z_k) > r_j + r_k). Then each disk holds its own non-real root, and the D0 − N disks cover them all: pass. A zero derivative or a failed off-axis or disjointness test gives skipped `inconclusive` (an overlap does not prove two claims are one root); a cap gives skipped `too-large`; the certificate never fails. Rule 1 (U < D0, controller ruling 53), rule 2, rule 3 and their order are unchanged. All exact, on squared magnitudes (no square root, no float); no float-distance merging of complex claims remains.
 Params always `{ roots: N, claims: R }` (`{ roots: 0, claims: R }` when skipped before N is known).
 
 **Step 7, `roots.signScan`** (numeric, `roots.complete`). Emitted only for `set` with `complete: true` or `none`, and only when the exact kernel cannot be built: step 6 skipped `unsupported` because F is not univariate polynomial, or `too-large` because of the degree or the Sturm sequence; not when step 6 is skipped `too-large` later by the gcd or a disk value (controller ruling 64: that only leaves `roots.complete` unverified). Its `applies` is decided statically, so a budget skip never changes it: the claim kind matches and (`ctx.dense === null`, or the degree exceeds `STURM_MAX_DEGREE`, or `sturmSequence(dense, STURM_MAX_BITS)` is null); when the budget runs out before step 6, step 7 is emitted as skipped `budget` exactly when it applies. Window D (3.6.1): the Cauchy bound [−B, B] for polynomial F; otherwise [−10, 10], widened to [−1.1·m, 1.1·m] when the largest claimed absolute real root m exceeds 10; `options.domain` overrides (3.7). Record the assumption `domain.window` with `{ lo: formatNumber(lo), hi: formatNumber(hi) }`. The window's m is a loop maximum (controller ruling 65: `Math.max(...spread)` over 130000 claims overflowed the stack).
@@ -6302,9 +6302,822 @@ describe('verifyRoots: the whole-file soundness pass (controller rulings 56 to 6
 
   Row changes of fix round 4: no spec 3.6.1 Expected row and no S1 row of 2.1 changes verdict (all re-run green); the 29 calls of Task 11's `S1_FIXTURE_CALLS` and its four `MUST_REFUTE` rows keep their verdicts (re-run in scratch); Task 13's properties (a), (b), (d), (e) and (f) re-run exhaustively over their whole ranges hold. Task 12's first budget test changes: `roots.substitute` is now skipped `budget` (ruling 63), amended there. Two reviewer rows of ruling 62 stay checked as the ruling's formula reads them: `(x - 10^6)^2 + 1 = 0` claimed {1000000.4 + i, 1000000 − i} complete (r = 0.76) and {1000050 + i} some (r = 50) both lie within 1e-4·abs(z) = 100 of a root; the test pins them and the report names them to the controller.
 
+  Step C amendment (2026-11-17, Step C1 of the S1 revision; revision rulings 36 to 38: what a Checked residual means). A residual pass has to locate a root. Rule (ii) of step 4 keeps every condition of contract 8 and adds two: (a) the point enclosure E(r) holds 0, and (b) unless E(r) lies within ±2^−1022 (with the no-underflow guard), on each side, at r ± d with d = `ladderTop(r)` = 1e-4·max(1, abs(r)), the point enclosure of F is finite and excludes 0, or `nonFiniteCause` gives `domain` there; a non-finite r ± d fails that side (revision ruling 36). A claim that fails (ii) can still pass by (iii); otherwise it is undecided; (iv) is unchanged. Step 3 applies (a) to every clean probe (no localization for an identity probe) and, after the window points, probes the 16 far abscissae ±10^k, k = 1, 2, 3, 4, 6, 9, 12, 15, under the same rules; they never count toward `MIN_CLEAN_SAMPLES`, and the param `far` names them (revision ruling 37). A non-real claim is a member only by certificate: n²·abs(G(z))² ≤ tol²·max(1, abs(z)²)·abs(G′(z))² with tol = `options.tolerance` ?? 1e-9 read as an exact rational, no quotient and no square root, every produced value capped at `STURM_MAX_BITS` (`too-large`); G′(z) = 0 at a non-root or a cap hit is undecided, and the complex Horner residual grants nothing (revision ruling 38). The 1e-4 zone of rulings 62 and 68 stays only as "near a root: not refuted, not counted as a missing root". Step 6's width, off-axis and disjointness comparisons are cross-multiplied (`DiskRadius` = {top, bottom}; ledger minor M5). M5 is not retired by this: re-derived by running, the disjointness products of `x^12 - 1 = 0` claimed complete at the cos/sin floats reach 4841 bits (n = 16: 6515; n = 19 to 24: 4161 to 9881), as the quotients did, so those rows stay skipped `too-large`; the single comparisons fit.
+
+  Code, `poly.ts` (replaces the r²-quotient `RootDisk`, `diskOffAxis` and `disksDisjoint` of fix round 3; adds `diskWithin`):
+
+```ts
+/**
+ * The squared radius of a root disk as the fraction r^2 = top / bottom, never divided out (revision
+ * ruling 38, ledger minor M5): a single comparison (diskWithin, diskOffAxis) then multiplies one part
+ * by the other side instead of building the reduced quotient. disksDisjoint still multiplies both
+ * bottoms, as many bits as the quotients took, so M5 stays open for it. bottom > 0.
+ */
+export interface DiskRadius {
+  readonly top: Rational;
+  readonly bottom: Rational;
+}
+
+/** A root disk about a point (revision ruling 33): its squared radius, or why there is none. */
+export type RootDisk =
+  | ({ readonly kind: 'radius' } & DiskRadius)
+  | { readonly kind: 'zero-derivative' }
+  | { readonly kind: 'too-large' };
+
+/** a·b, or null when the product has a numerator or denominator over maxBits bits. */
+function capped(a: Rational, b: Rational, maxBits: number): Rational | null {
+  const p = mul(a, b);
+  return over(p, maxBits) ? null : p;
+}
+
+/**
+ * A closed disk about z that holds at least one root of G, n = deg G (revision ruling 33), with
+ * r^2 = top / bottom, top = n^2·abs(G(z))^2 and bottom = abs(G'(z))^2 (revision ruling 38: the
+ * comparisons cross-multiply, so the quotient is never built). The bound: G'/G = Σ 1/(z − ζ) over the
+ * n roots ζ of G with multiplicity, so abs(G'(z)/G(z)) <= n / min abs(z − ζ), that is
+ * min abs(z − ζ) <= n·abs(G(z)) / abs(G'(z)). Exact rational arithmetic on squared magnitudes only (no
+ * square root, no float). top = 0 and bottom = 1 (r = 0) when G(z) = 0 (z is a root);
+ * `zero-derivative` when G(z) ≠ 0 and G'(z) = 0 (no bound); `too-large` as soon as a built numerator
+ * or denominator is over maxBits bits.
+ */
+export function rootDisk(g: Dense, z: Gaussian, maxBits: number): RootDisk {
+  const value = gaussianEval(g, z, maxBits);
+  if (value === null) return { kind: 'too-large' };
+  if (value.re.n === 0n && value.im.n === 0n) return { kind: 'radius', top: ZERO, bottom: ONE };
+  const slope = gaussianEval(denseDerivative(g), z, maxBits);
+  if (slope === null) return { kind: 'too-large' };
+  const n = BigInt(Math.max(0, denseDegree(g)));
+  const value2 = absSquared(value, maxBits);
+  const bottom = absSquared(slope, maxBits);
+  if (value2 === null || bottom === null) return { kind: 'too-large' };
+  if (bottom.n === 0n) return { kind: 'zero-derivative' };
+  const top = capped(rat(n * n), value2, maxBits);
+  return top === null ? { kind: 'too-large' } : { kind: 'radius', top, bottom };
+}
+
+/**
+ * True when the disk's radius is within the relative bound sqrt(scale2)·max(1, abs(z)): r^2 <=
+ * scale2·max(1, abs(z)^2), compared as top <= scale2·max(1, abs(z)^2)·bottom (revision ruling 38; no
+ * quotient, no square root). Step 4 reads scale2 = tol^2 (membership), step 6 reads 1e-8 (the step-5
+ * ladder's top relative width, controller ruling 62). Null when a built numerator or denominator is
+ * over maxBits bits.
+ */
+export function diskWithin(
+  z: Gaussian,
+  disk: DiskRadius,
+  scale2: Rational,
+  maxBits: number,
+): boolean | null {
+  const abs2 = absSquared(z, maxBits);
+  if (abs2 === null) return null;
+  const bound = capped(scale2, cmp(abs2, ONE) > 0 ? abs2 : ONE, maxBits);
+  const reach = bound === null ? null : capped(bound, disk.bottom, maxBits);
+  return reach === null ? null : cmp(disk.top, reach) <= 0;
+}
+
+/**
+ * True when the closed disk about z misses the real axis: Im(z)^2 > r^2, strictly, compared as
+ * Im(z)^2·bottom > top (revision ruling 33, cross-multiplied by revision ruling 38; a disk that touches
+ * the axis certifies nothing). Null when a built numerator or denominator is over maxBits bits.
+ */
+export function diskOffAxis(z: Gaussian, disk: DiskRadius, maxBits: number): boolean | null {
+  const im2 = capped(z.im, z.im, maxBits);
+  const height = im2 === null ? null : capped(im2, disk.bottom, maxBits);
+  return height === null ? null : cmp(height, disk.top) > 0;
+}
+
+/**
+ * True when the closed disks about a and b are certified disjoint: abs(a − b)^2 > 2·(ra^2 + rb^2),
+ * strictly (revision ruling 33), compared cross-multiplied by revision ruling 38 as
+ * abs(a − b)^2·bottom_a·bottom_b > 2·(top_a·bottom_b + top_b·bottom_a). Sufficient, as
+ * (ra + rb)^2 <= 2·(ra^2 + rb^2) gives abs(a − b) > ra + rb. Null when a built numerator or
+ * denominator is over maxBits bits.
+ */
+export function disksDisjoint(
+  a: Gaussian,
+  da: DiskRadius,
+  b: Gaussian,
+  db: DiskRadius,
+  maxBits: number,
+): boolean | null {
+  const d = { re: sub(a.re, b.re), im: sub(a.im, b.im) };
+  if (over(d.re, maxBits) || over(d.im, maxBits)) return null;
+  const gap = absSquared(d, maxBits);
+  const bottoms = capped(da.bottom, db.bottom, maxBits);
+  const left = gap === null || bottoms === null ? null : capped(gap, bottoms, maxBits);
+  const ta = capped(da.top, db.bottom, maxBits);
+  const tb = capped(db.top, da.bottom, maxBits);
+  if (left === null || ta === null || tb === null) return null;
+  const sum = add(ta, tb);
+  const reach = over(sum, maxBits) ? null : capped(rat(2n), sum, maxBits);
+  return reach === null ? null : cmp(left, reach) > 0;
+}
+```
+
+  Code, `roots.ts`: rule (ii)'s shared pass and its localization (`decideReal` (ii) now reads `const e = withinPassTol(ctx, v, r); if (e !== null && (withinSlack(e) || localized(ctx, r))) return PASS;`):
+
+```ts
+/**
+ * The shared part of rule (ii) and step 3's pass (revision ruling 30, controller ruling 35, revision
+ * ruling 36 (a)): abs(F(x)) within the pass tolerance passTol(x) = tol * T(x), no floor; the point
+ * enclosure E of F at x finite, inside [-passTol, passTol], so the true residual at the float x is
+ * within it, not only the rounded one (`2*(x + 10^20 - 10^20)` at 5000 rounds to 0), and holding 0
+ * (revision ruling 36 (a): a residual certified away from 0 is no zero, however small against the
+ * term scale: `sin(x) + 10^9 = 10^9` at 0.5); and no operation of F underflowed at x. A non-finite
+ * passTol (the term sum overflowed) is no evidence: Infinity would admit every residual. The
+ * enclosure bound has a slack of 2^-1022 (controller ruling 38): evalInterval widens an exact 0 by a
+ * few subnormal ulps, and at an exact root F = T = 0 makes passTol 0 (`x^2 = 0` at 0). Returns E when
+ * every condition holds, else null; rule (ii) adds the localization of revision ruling 36 (b).
+ */
+function withinPassTol(ctx: RootsContext, v: number, x: number): Interval | null {
+  const passTol = tolOf(ctx) * ctx.termScale(x);
+  if (!Number.isFinite(passTol) || Math.abs(v) > passTol) return null;
+  const e = evalInterval(ctx.F, pointAt(ctx, x));
+  return isFiniteInterval(e) &&
+    Math.max(Math.abs(e.lo), Math.abs(e.hi)) <= passTol + MIN_NORMAL &&
+    holdsZero(e) &&
+    !underflowsAnywhere(ctx.F, pointAt(ctx, x))
+    ? e
+    : null;
+}
+
+/**
+ * Revision ruling 36 (b), the localization of rule (ii): a pass at r locates a root only when F is
+ * certified non-zero at both r - d and r + d, d = 1e-4·max(1, abs(r)) (the step-5 ladder's top
+ * half-width): the point enclosure of F there is finite and excludes 0, or F has a certified domain
+ * error there (nonFiniteCause `domain`: a root at a domain edge). An end that is not a finite float
+ * fails. A residual that is small only against cancelling terms, or zero only because the floats
+ * cannot see F (`sin(x) + 10^20 - 10^20 = 0`, `tanh(x) = 1` at 25.8), stays small beside r too.
+ */
+function localized(ctx: RootsContext, r: number): boolean {
+  const d = ladderTop(r);
+  return [r - d, r + d].every((x) => {
+    if (!Number.isFinite(x)) return false;
+    const e = evalInterval(ctx.F, pointAt(ctx, x));
+    if (isFiniteInterval(e) && excludesZero(e)) return true;
+    return nonFiniteCause(ctx.F, pointAt(ctx, x)) === 'domain';
+  });
+}
+
+/** E lies within the exact-zero slack [-2^-1022, 2^-1022] (controller ruling 38). */
+const withinSlack = (e: Interval): boolean =>
+  Math.max(Math.abs(e.lo), Math.abs(e.hi)) <= MIN_NORMAL;
+```
+
+  Step 3 with the far abscissae:
+
+```ts
+/**
+ * Revision ruling 37: the fixed far abscissae +-10^k, k = 1, 2, 3, 4, 6, 9, 12, 15, that step 3 probes
+ * besides its seeded window points (`abs(x-100) + x - 100 = 0` holds on [-5, 5] and fails at 1000).
+ * They never count toward MIN_CLEAN_SAMPLES.
+ */
+const FAR_EXPONENTS = [1, 2, 3, 4, 6, 9, 12, 15] as const;
+const FAR_PROBES: readonly number[] = FAR_EXPONENTS.flatMap((k) => [10 ** k, -(10 ** k)]);
+
+/** The range line's name for the far probes (P5, P9: a plain string). */
+const FAR_PARAM = FAR_EXPONENTS.map((k) => `±10^${k}`).join(', ');
+
+/** Step 3: F vanishes at every clean probe point of the window and at every clean far probe. */
+const allRealsProbeStep: RootsStep = {
+  id: 'roots.allRealsProbe',
+  obligations: ['roots.identity'],
+  strength: 'numeric',
+  applies: (ctx) => ctx.claim.kind === 'allReals',
+  skipParams: (ctx) => {
+    const [lo, hi] = probeWindow(ctx);
+    return {
+      samples: 0,
+      lo: formatNumber(lo),
+      hi: formatNumber(hi),
+      far: FAR_PARAM,
+      ...toleranceParam(ctx),
+    };
+  },
+  run(ctx) {
+    const window = probeWindow(ctx);
+    const lo = formatNumber(window[0]);
+    const hi = formatNumber(window[1]);
+    const tolerance = toleranceParam(ctx);
+    const points = probePoints(
+      { variables: [ctx.variable], count: ctx.options.samples ?? DEFAULT_SAMPLES, window },
+      ctx.seed,
+      allRealsProbeStep.id,
+    );
+    let clean = 0;
+    let exceeded = false;
+    /** One probe under step 3's rules: a fail, or null after counting a clean window probe. */
+    const probe = (x: number, inWindow: boolean): CheckOutcome | null => {
+      const v = ctx.f(x);
+      const fail = (actual: string): CheckOutcome =>
+        failed(
+          allRealsProbeStep,
+          { samples: clean, lo, hi, far: FAR_PARAM, ...tolerance, x: formatNumber(x), actual },
+          { kind: 'point', at: { [ctx.variable]: x }, expected: '0', actual },
+          clean,
+        );
+      if (!Number.isFinite(v)) {
+        const cause = nonFiniteCause(ctx.F, pointAt(ctx, x));
+        // 'overflow' and 'unresolved' are non-structural: the point is dropped
+        return cause === 'domain' || cause === 'pole' ? fail('undefined') : null;
+      }
+      if (!isClean(v)) return null;
+      if (inWindow) clean++;
+      if (
+        Math.abs(v) > 1e3 * resScale(ctx, x) &&
+        excludesZero(evalInterval(ctx.F, pointAt(ctx, x)))
+      ) {
+        return fail(formatNumber(v));
+      }
+      if (withinPassTol(ctx, v, x) === null) exceeded = true;
+      return null;
+    };
+    for (const point of points) {
+      const failure = probe(point[ctx.variable] ?? Number.NaN, true);
+      if (failure !== null) return failure;
+    }
+    for (const x of FAR_PROBES) {
+      const failure = probe(x, false);
+      if (failure !== null) return failure;
+    }
+    const params = { samples: clean, lo, hi, far: FAR_PARAM, ...tolerance };
+    if (clean < MIN_CLEAN_SAMPLES)
+      return skipped(allRealsProbeStep, params, 'insufficient-samples', clean);
+    if (exceeded || containsFunction(ctx.F, NON_ANALYTIC)) {
+      return skipped(allRealsProbeStep, params, 'inconclusive', clean);
+    }
+    return passed(allRealsProbeStep, params, clean);
+  },
+};
+```
+
+  Step 4's decisions, `decideComplex` and the step's tally (`complexHorner` and `withinLadder` are no longer read; `complexHorner` stays exported for its kernel test):
+
+```ts
+type Decision =
+  | { readonly kind: 'pass' }
+  | { readonly kind: 'undecided'; readonly reason: 'inconclusive' | 'too-large' }
+  | { readonly kind: 'fail'; readonly actual: string };
+
+const PASS: Decision = { kind: 'pass' };
+const UNDECIDED: Decision = { kind: 'undecided', reason: 'inconclusive' };
+/** Undecided because an exact value passed STURM_MAX_BITS (revision ruling 38, controller ruling 54). */
+const TOO_LARGE: Decision = { kind: 'undecided', reason: 'too-large' };
+
+/** Step 4 rules (i) to (v) for a finite real claim r. */
+function decideReal(ctx: RootsContext, r: number): Decision {
+  const v = ctx.f(r);
+  if (!Number.isFinite(v)) {
+    // (i) Structural only with a domain error or a proved pole (ruling 31).
+    const cause = nonFiniteCause(ctx.F, pointAt(ctx, r));
+    return cause === 'domain' || cause === 'pole'
+      ? { kind: 'fail', actual: 'undefined' }
+      : UNDECIDED;
+  }
+  // (ii) The residual passes (withinPassTol, its enclosure holding 0: revision ruling 36 (a)) and
+  // locates a root: an enclosure within the exact-zero slack, or F certified non-zero at r +- d
+  // (revision ruling 36 (b)). A claim that misses it can still pass by (iii).
+  const e = withinPassTol(ctx, v, r);
+  if (e !== null && (withinSlack(e) || localized(ctx, r))) return PASS;
+  // (iii) A certified sign change within h on both sides (the point enclosures at r - h and r + h
+  // exclude 0 with opposite signs, controller ruling 58: a float sign change can be rounding noise),
+  // with abs(F) growing away from r, over a cell [r - 4h, r + 4h] on which F is certified continuous
+  // (controller ruling 34).
+  const h = 1e-9 * Math.max(1, Math.abs(r));
+  const below = ctx.f(r - h);
+  const above = ctx.f(r + h);
+  const eb = evalInterval(ctx.F, pointAt(ctx, r - h));
+  const ea = evalInterval(ctx.F, pointAt(ctx, r + h));
+  if (
+    Number.isFinite(below) &&
+    Number.isFinite(above) &&
+    ((eb.hi < 0 && ea.lo > 0) || (eb.lo > 0 && ea.hi < 0)) &&
+    Math.max(Math.abs(below), Math.abs(above)) <=
+      Math.min(Math.abs(ctx.f(r - 4 * h)), Math.abs(ctx.f(r + 4 * h))) &&
+    continuousOver(ctx, r - 4 * h, r + 4 * h)
+  ) {
+    return PASS;
+  }
+  // (iv) Refute when abs(F(r)) is above 1e3 times the residual scale, the point enclosure excludes
+  // 0, and the enclosure over the cell [r - h, r + h] excludes 0 (controller ruling 36) or is
+  // unbounded with F finite at both r - h and r + h and largest in absolute value at r (rulings 39
+  // and 41). An unbounded cell enclosure does not prove a pole: interval dependency overestimates
+  // too. A domain edge leaves one end undefined (`sqrt(x - 1) = 0` at 1 + 1e-11), and dependency
+  // with a root nearby leaves F smaller at r than at an end; both stay undecided. The float nearest
+  // pi/2 for tan peaks at 1.6e16 against about 6e8 at the ends and is refuted.
+  if (Math.abs(v) > 1e3 * resScale(ctx, r) && excludesZero(evalInterval(ctx.F, pointAt(ctx, r)))) {
+    const near = evalInterval(ctx.F, {
+      vars: { [ctx.variable]: { lo: r - h, hi: r + h } },
+      angleUnit: ctx.angleUnit,
+    });
+    const peaksAtClaim =
+      !isFiniteInterval(near) &&
+      Number.isFinite(below) &&
+      Number.isFinite(above) &&
+      Math.abs(v) > Math.max(Math.abs(below), Math.abs(above));
+    if (excludesZero(near) || peaksAtClaim) {
+      return { kind: 'fail', actual: formatNumber(v) };
+    }
+  }
+  return UNDECIDED; // (v)
+}
+
+/**
+ * Step 4 for a non-real claim z with F polynomial (revision ruling 38): a member only by certificate.
+ * The root disk of z about the square-free part G (rootDisk, shared with step 6) has radius
+ * r(z) <= tol·max(1, abs(z)), tol = options.tolerance ?? 1e-9 (controller ruling 37) read as its exact
+ * rational, compared cross-multiplied on squared magnitudes (diskWithin with scale2 = tol^2: no
+ * quotient, no square root, every built value capped at STURM_MAX_BITS). A float residual is no
+ * evidence: the complex Horner residual of `(x-10^6)^2 + 1` at 1000000.4 + i passed against a term
+ * sum of 4e12. A zero derivative at a non-root (`zero-derivative`), a disk wider than the radius
+ * (even inside the 1e-4 zone of a root, which only keeps a claim from being refuted or counted as a
+ * missing root) and a part with no exact reading are undecided; a value over the cap is undecided
+ * `too-large`. Never a fail.
+ */
+function decideComplex(squareFree: Dense | null, re: number, im: number, tol: number): Decision {
+  const z = { re: exactRational(re), im: exactRational(im) };
+  const t = exactRational(tol);
+  if (squareFree === null || z.re === null || z.im === null || t === null) return UNDECIDED;
+  const at = { re: z.re, im: z.im };
+  const disk = rootDisk(squareFree, at, STURM_MAX_BITS);
+  if (disk.kind === 'too-large') return TOO_LARGE;
+  if (disk.kind !== 'radius') return UNDECIDED;
+  const scale2 = mul(t, t);
+  const member = diskWithin(at, disk, scale2, STURM_MAX_BITS);
+  return member === null ? TOO_LARGE : member ? PASS : UNDECIDED;
+}
+
+/** 1e-8 = (1e-4)^2, the squared top relative half-width of the step-5 ladder. */
+const LADDER_TOP_SQUARED = rat(1n, 100_000_000n);
+
+/** Step 4: substitute each claimed root. */
+const substituteStep: RootsStep = {
+  id: 'roots.substitute',
+  obligations: ['roots.members'],
+  strength: 'numeric',
+  applies: (ctx) => ctx.claim.kind === 'set',
+  skipParams: (ctx) => ({ count: claimValues(ctx.claim).length, ...toleranceParam(ctx) }),
+  run(ctx) {
+    const values = claimValues(ctx.claim);
+    const line = substituteStep.skipParams(ctx);
+    if (values.length === 0) return skipped(substituteStep, line, 'unsupported');
+    const { dense } = ctx;
+    if (dense === null && values.some(isComplexValue)) {
+      return skipped(
+        substituteStep,
+        line,
+        ctx.polyReason === 'too-large' ? 'too-large' : 'unsupported',
+      );
+    }
+    let inconclusive = false;
+    let tooLarge = false;
+    for (const v of values) {
+      const { re, im } = asParts(v);
+      if (!Number.isFinite(re) || !Number.isFinite(im)) {
+        inconclusive = true; // roots.finite already failed it
+        continue;
+      }
+      const decision =
+        im === 0
+          ? decideReal(ctx, re)
+          : dense === null
+            ? UNDECIDED
+            : decideComplex(ctx.squareFree(), re, im, tolOf(ctx));
+      if (decision.kind === 'fail') {
+        return failed(
+          substituteStep,
+          { ...line, x: formatNumber(re), actual: decision.actual },
+          {
+            kind: 'point',
+            at: { [ctx.variable]: re },
+            expected: '0',
+            actual: decision.actual,
+          },
+        );
+      }
+      if (decision.kind === 'undecided') {
+        if (decision.reason === 'too-large') tooLarge = true;
+        else inconclusive = true;
+      }
+    }
+    // An undecided claim reads `inconclusive`. `too-large` only when every undecided claim hit the cap
+    // and every claim is non-real, so nothing here computed in floats (contract 7: precision.float64
+    // follows a check that ran).
+    if (inconclusive || (tooLarge && !values.every(isComplexValue))) {
+      return skipped(substituteStep, line, 'inconclusive');
+    }
+    return tooLarge ? skipped(substituteStep, line, 'too-large') : passed(substituteStep, line);
+  },
+};
+```
+
+  Step 6's cover with the cross-multiplied kernels:
+
+```ts
+/**
+ * Revision ruling 33: the non-real claims cover every non-real root of G (the square-free part, of
+ * degree D0, with N distinct real roots) when their root disks (rootDisk, controller ruling 54) are each
+ * certified off the real axis, are pairwise certified disjoint, and number D0 - N: each disk then holds
+ * its own non-real root, and there are D0 - N of them. `inconclusive` for a count other than D0 - N (a
+ * count below may hide a disk holding two roots; a count above cannot happen; the count is checked
+ * before any disk is built), a zero derivative, a disk wider than the step-5 ladder's top relative
+ * width (diskWithin at 1e-8 = (1e-4)^2, controller ruling 62: a far claim's disk can be certified off
+ * the axis and disjoint while it names no root to 1e-4), or a failed off-axis or disjointness test (an
+ * overlap does not prove two claims are one root); `too-large` as soon as a built value exceeds
+ * STURM_MAX_BITS. Every comparison is cross-multiplied on the disk's top and bottom (revision ruling
+ * 38, ledger minor M5: no r^2 quotient, whose bit growth lost `x^n - 1` at the cos/sin floats). Never
+ * a fail.
+ */
+function complexCover(
+  g: Dense,
+  points: readonly Gaussian[],
+  nonRealRoots: number,
+): 'certified' | 'inconclusive' | 'too-large' {
+  if (points.length !== nonRealRoots) return 'inconclusive';
+  const disks: { readonly z: Gaussian; readonly disk: DiskRadius }[] = [];
+  for (const z of points) {
+    const disk = rootDisk(g, z, STURM_MAX_BITS);
+    if (disk.kind !== 'radius') return disk.kind === 'too-large' ? 'too-large' : 'inconclusive';
+    const width = diskWithin(z, disk, LADDER_TOP_SQUARED, STURM_MAX_BITS);
+    if (width === null) return 'too-large';
+    if (!width) return 'inconclusive';
+    const off = diskOffAxis(z, disk, STURM_MAX_BITS);
+    if (off === null) return 'too-large';
+    if (!off) return 'inconclusive';
+    for (const other of disks) {
+      const apart = disksDisjoint(z, disk, other.z, other.disk, STURM_MAX_BITS);
+      if (apart === null) return 'too-large';
+      if (!apart) return 'inconclusive';
+    }
+    disks.push({ z, disk });
+  }
+  return 'certified';
+}
+```
+
+  Tests appended to `poly.test.ts` (2 tests; the fix-round-3 `rootDisk` expectations become `{ kind: 'radius', top: rat(0n), bottom: rat(1n) }` at i and `{ kind: 'radius', top: rat(36n), bottom: rat(16n) }` at 2i, and its off-axis and disjointness test passes each former r² as `r2(q)` = `{ top: q, bottom: rat(1n) }`, every truth value unchanged):
+
+```ts
+describe('cross-multiplied disk predicates (revision ruling 38, ledger minor M5)', () => {
+  const z = (re: Rational, im: Rational): Gaussian => ({ re, im });
+  const i = z(rat(0n), rat(1n));
+
+  it('admits a disk exactly at the membership radius and refuses one a 2^-60 ratio beyond it', () => {
+    // G = x^2 + 1 at 2i: top = n^2 abs(G)^2 = 4 * 9, bottom = abs(G')^2 = 16 (r^2 = 9/4, never divided).
+    const two = z(rat(0n), rat(2n));
+    const disk = rootDisk(D('x^2 + 1'), two, STURM_MAX_BITS);
+    expect(disk).toEqual({ kind: 'radius', top: rat(36n), bottom: rat(16n) });
+    if (disk.kind !== 'radius') throw new Error('x^2 + 1 has a disk about 2i');
+    // r^2 <= scale2 * max(1, abs(z)^2) read as top <= scale2 * 4 * bottom: 36 <= (9/16) * 4 * 16.
+    expect(diskWithin(two, disk, rat(9n, 16n), STURM_MAX_BITS)).toBe(true);
+    expect(diskWithin(two, disk, rat(9n * 2n ** 60n - 1n, 16n * 2n ** 60n), STURM_MAX_BITS)).toBe(
+      false,
+    );
+    // Inside the unit disk max(1, abs(z)^2) is 1: about i/2, G = 3/4 and G' = i, so r^2 = 4 * 9/16 / 1.
+    const half = z(rat(0n), rat(1n, 2n));
+    const inner = rootDisk(D('x^2 + 1'), half, STURM_MAX_BITS);
+    if (inner.kind !== 'radius') throw new Error('x^2 + 1 has a disk about i/2');
+    expect(diskWithin(half, inner, rat(9n, 4n), STURM_MAX_BITS)).toBe(true);
+    expect(diskWithin(half, inner, rat(9n * 2n ** 60n - 1n, 4n * 2n ** 60n), STURM_MAX_BITS)).toBe(
+      false,
+    );
+    // An exact root has top 0 and passes at any scale; a built value over the cap is null.
+    const root = rootDisk(D('x^2 + 1'), i, STURM_MAX_BITS);
+    if (root.kind !== 'radius') throw new Error('i is a root of x^2 + 1');
+    expect(diskWithin(i, root, rat(1n, 10n ** 30n), STURM_MAX_BITS)).toBe(true);
+    expect(diskWithin(z(rat(0n), rat(1000n)), { top: rat(1n), bottom: rat(1n) }, rat(1n), 8)).toBe(
+      null,
+    );
+  });
+
+  it('decides off-axis without the quotient top / bottom; disjointness needs the products (M5)', () => {
+    // Each part fits in 40 bits; the quotient r^2 = top / bottom needs 73-bit parts, so a 64-bit cap
+    // on r^2 lost this disk before the comparisons were cross-multiplied.
+    const disk = { top: rat(3n ** 24n, 2n ** 39n + 1n), bottom: rat(5n ** 16n, 2n ** 38n + 5n) };
+    for (const part of [disk.top.n, disk.top.d, disk.bottom.n, disk.bottom.d]) {
+      expect(bitLength(part)).toBeLessThanOrEqual(40);
+    }
+    const quotient = div(disk.top, disk.bottom);
+    expect(quotient !== null && Math.max(bitLength(quotient.n), bitLength(quotient.d))).toBe(73);
+    // r^2 = 0.925: Im(i)^2 * bottom > top, so the disk about i misses the axis, while about i/2 it
+    // reaches it. Both are decided under the 64-bit cap.
+    expect(diskOffAxis(i, disk, 64)).toBe(true);
+    expect(diskOffAxis(z(rat(0n), rat(1n, 2n)), disk, 64)).toBe(false);
+    // Disjointness multiplies two bottoms (77 bits here), as many bits as the old sum of two
+    // quotients: under 64 bits it stops (null), and with room the disks about 0 and 2 are disjoint
+    // (4 * bottom^2 > 2 * (top * bottom + top * bottom)) while those about 0 and 1 are not certified.
+    const zero = z(rat(0n), rat(0n));
+    expect(disksDisjoint(zero, disk, z(rat(2n), rat(0n)), disk, 64)).toBeNull();
+    expect(disksDisjoint(zero, disk, z(rat(2n), rat(0n)), disk, 160)).toBe(true);
+    expect(disksDisjoint(zero, disk, z(rat(1n), rat(0n)), disk, 160)).toBe(false);
+    // The same answers with no cap: the cap only stops the work, never flips an answer.
+    expect(diskOffAxis(i, disk, Number.POSITIVE_INFINITY)).toBe(true);
+    expect(disksDisjoint(zero, disk, z(rat(2n), rat(0n)), disk, Number.POSITIVE_INFINITY)).toBe(
+      true,
+    );
+  });
+});
+```
+
+  Tests appended to `roots.test.ts` (6 tests; `import { witnessReproduces } from './fixtures/receipts';` is added):
+
+```ts
+describe('verifyRoots: a Checked residual locates a root (revision rulings 36 to 38)', () => {
+  type Value = number | { real: number; imag: number };
+  const c = (real: number, imag: number): Value => ({ real, imag });
+  const ALL_REALS: RootsClaim = { kind: 'allReals' };
+
+  it('never checks a residual that is small only against cancelling terms, or zero only in floats (revision ruling 36)', () => {
+    // solve() reads tanh(x) = 1 as 17 claims from 25.8 to 2.4e8, a some set; tanh(x) < 1 for every
+    // real x, so the equation has no solution, yet F rounds to 0 at every claim.
+    const tanh = rootsClaimFromSolveResult(solve('tanh(x) = 1', 'x'));
+    expect(tanh.kind).toBe('set');
+    const rows: ReadonlyArray<readonly [string, RootsClaim]> = [
+      ['sin(x) + 10^9 = 10^9', set([0.5], false)], // abs(F) = 0.48 <= 1e-9*T = 2, enclosure away from 0
+      ['tanh(x) = 1', tanh],
+      ['x^25 - 1.000000000025 + 17500000 - 17500000 = 0', set([0.999], true)], // abs(F) = 0.025 <= 0.035
+      ['sin(x) + 10^20 - 10^20 = 0', set([0.5], false)], // F = 0 in floats at every x near the claim
+      ['sin(x) + 10^20 - 10^20 = 0', set([3], false)],
+    ];
+    for (const [equation, claim] of rows) {
+      const r = verifyRoots(equation, 'x', claim, OPTS);
+      expect([equation, r.claim, r.verdict]).toEqual([equation, r.claim, 'unverified']);
+      expect([equation, r.claim, status(r, 'roots.substitute')]).not.toEqual([
+        equation,
+        r.claim,
+        'pass',
+      ]);
+    }
+  });
+
+  it('keeps exact roots and simple float roots checked or better (revision ruling 36)', () => {
+    for (const [equation, root] of [
+      ['cos(x) = 1', 0],
+      ['x - sin(x) = 0', 0], // a triple root at 0: F = 0 and the enclosure is within the slack
+      ['x^2 = 2', Math.SQRT2],
+      ['sin(x) = 0', 0],
+      ['sin(x) = 0', Math.PI], // abs(F) = 1.2e-16 with an enclosure away from 0: rule (iii) passes it
+    ] as const) {
+      const r = verifyRoots(equation, 'x', set([root], false), OPTS);
+      expect([equation, root, status(r, 'roots.substitute')]).toEqual([equation, root, 'pass']);
+      expect([equation, root, r.verdict === 'checked' || r.verdict === 'proved']).toEqual([
+        equation,
+        root,
+        true,
+      ]);
+    }
+  });
+
+  it('passes an allReals probe only when its enclosure holds 0 (revision ruling 36)', () => {
+    // F = -10^-3 at every probe: within 1e-9*T = 2, far below the 1e3 bar, and certified non-zero.
+    const r = verifyRoots('sin(x) + 10^9 - sin(x) = 10^9 + 10^-3', 'x', ALL_REALS, OPTS);
+    expect(reason(r, 'roots.identicallyZero')).toBe('unsupported');
+    expect(reason(r, 'roots.allRealsProbe')).toBe('inconclusive');
+    expect(r.verdict).toBe('unverified');
+  });
+
+  it('probes the 16 far abscissae +-10^k besides the window, and names them (revision ruling 37)', () => {
+    const FAR = '±10^1, ±10^2, ±10^3, ±10^4, ±10^6, ±10^9, ±10^12, ±10^15';
+    // The solutions are x <= 100; every window probe lies in [-5, 5]. At 1000, F = 1800 against a
+    // 1e3 bar of 1e3 * 1e-9 * T(1000) = 0.002, and the enclosure of F excludes 0.
+    const equation = 'abs(x-100) + x - 100 = 0';
+    const r = verifyRoots(equation, 'x', ALL_REALS, OPTS);
+    expect(r.verdict).toBe('refuted');
+    expect(witness(r, 'roots.allRealsProbe')).toEqual({
+      kind: 'point',
+      at: { x: 1000 },
+      expected: '0',
+      actual: '1800',
+    });
+    const probe = check(r, 'roots.allRealsProbe');
+    expect(probe?.params).toEqual({
+      samples: 24,
+      lo: '-5',
+      hi: '5',
+      far: FAR,
+      x: '1000',
+      actual: '1800',
+    });
+    expect(probe !== undefined && witnessReproduces(equation, 'x', ALL_REALS, probe)).toBe(true);
+    // True identities keep their verdicts with the far probes.
+    const square = verifyRoots('(x+1)^2 = x^2 + 2x + 1', 'x', ALL_REALS, OPTS);
+    expect([square.verdict, status(square, 'roots.identicallyZero')]).toEqual(['proved', 'pass']);
+    expect(status(square, 'roots.allRealsProbe')).toBe('pass');
+    const pythagoras = verifyRoots('sin(x)^2 + cos(x)^2 = 1', 'x', ALL_REALS, OPTS);
+    expect([pythagoras.verdict, status(pythagoras, 'roots.allRealsProbe')]).toEqual([
+      'checked',
+      'pass',
+    ]);
+    // The far probes do not count toward the clean samples; the params name them.
+    expect(check(pythagoras, 'roots.allRealsProbe')?.params).toEqual({
+      samples: 24,
+      lo: '-5',
+      hi: '5',
+      far: FAR,
+    });
+  });
+
+  it('reads a non-real polynomial claim as a member only by its certified disk radius (revision ruling 38)', () => {
+    // The float Horner residual at 1000000.4 + i passed against a term scale of 4e12; its disk has
+    // r = 0.76, above 1e-9 * abs(z) = 0.001. Never refuted: there is no complex fail route.
+    const far = verifyRoots(
+      '(x - 10^6)^2 + 1 = 0',
+      'x',
+      set([c(1000000.4, 1), c(1000000, -1)], true),
+      OPTS,
+    );
+    expect([far.verdict, reason(far, 'roots.substitute')]).toEqual(['unverified', 'inconclusive']);
+    expect(far.checks.some((k) => k.status === 'fail')).toBe(false);
+    const unit = verifyRoots('x^2 + 1 = 0', 'x', set([c(0, 1), c(0, -1)], true), OPTS);
+    expect([unit.verdict, status(unit, 'roots.substitute')]).toEqual(['checked', 'pass']);
+    const solved = rootsClaimFromSolveResult(solve('x^2 + 10^-10 = 0', 'x'));
+    const small = verifyRoots('x^2 + 10^-10 = 0', 'x', solved, OPTS);
+    expect([small.verdict, status(small, 'roots.substitute')]).toEqual(['checked', 'pass']);
+    // 1e-6 + i is 1e-6 from the root i: inside the 1e-4 zone (its disk, r = 2e-6, certifies the
+    // count), outside the membership radius 1e-9. Undecided, so unverified, and never refuted.
+    const zone = verifyRoots('x^2 + 1 = 0', 'x', set([c(1e-6, 1), c(0, -1)], true), OPTS);
+    expect([zone.verdict, reason(zone, 'roots.substitute')]).toEqual([
+      'unverified',
+      'inconclusive',
+    ]);
+    expect(status(zone, 'roots.sturmCount')).toBe('pass');
+    expect(zone.checks.some((k) => k.status === 'fail')).toBe(false);
+  });
+
+  it('keeps x^12 - 1 complete at the cos/sin floats unverified: the cross-multiplied products still pass 4096 bits (ledger minor M5 stays open)', () => {
+    // Re-derived on 2026-11-17: each claim's membership fits (top up to 2541 bits, bottom 2336), but
+    // the disjointness products reach 4841 bits (abs(z_j - z_k)^2 * bottom_j * bottom_k), so step 6 is
+    // skipped too-large, as before the cross-multiplication. Never refuted.
+    const unity = (n: number): Value[] =>
+      Array.from({ length: n }, (_, k) =>
+        k === 0
+          ? 1
+          : n % 2 === 0 && k === n / 2
+            ? -1
+            : c(Math.cos((2 * Math.PI * k) / n), Math.sin((2 * Math.PI * k) / n)),
+      );
+    const r = verifyRoots('x^12 - 1 = 0', 'x', set(unity(12), true), OPTS);
+    expect([r.verdict, status(r, 'roots.substitute'), reason(r, 'roots.sturmCount')]).toEqual([
+      'unverified',
+      'pass',
+      'too-large',
+    ]);
+    // Where the products fit (x^11 - 1: up to 2283 bits), the same certificate reads checked.
+    const eleven = verifyRoots('x^11 - 1 = 0', 'x', set(unity(11), true), OPTS);
+    expect([eleven.verdict, status(eleven, 'roots.sturmCount')]).toEqual(['checked', 'pass']);
+  });
+});
+```
+
+  Existing tests changed by the rulings (final text): the step-3 identity row gains `far` (revision ruling 37); the ruling-30/32 test is retitled and `x^2 = 0` claimed 1e-200·i moves from unverified to checked (revision ruling 38: the exact disk of G = x has r = 1e-200; controller ruling 22's float reading no longer applies); the tolerance test's probe params gain `far`; the ruling-62 rows `(x - 10^6)^2 + 1 = 0` {1000000.4 + i, 1000000 − i} complete and {1000050 + i} some move from checked to unverified (revision ruling 38); the ruling-63 rows {1.001} and {2} now skip `roots.substitute` `inconclusive` (revision ruling 36 (a): their enclosures exclude 0), and the row `x^2 + 0.1 - 0.1 + 10^-18 = 0` {0} carries the re-emission instead (refuted without a budget).
+
+```ts
+
+  it('proves 2x - 2x = 0 claimed allReals by identicallyZero', () => {
+    const r = verifyRoots('2x - 2x = 0', 'x', { kind: 'allReals' }, OPTS);
+    expect(r.verdict).toBe('proved');
+    expect(status(r, 'roots.identicallyZero')).toBe('pass');
+    expect(status(r, 'roots.allRealsProbe')).toBe('pass');
+    // Revision ruling 37: the range line also names the far abscissae.
+    expect(check(r, 'roots.allRealsProbe')?.params).toEqual({
+      samples: 24,
+      lo: '-5',
+      hi: '5',
+      far: '±10^1, ±10^2, ±10^3, ±10^4, ±10^6, ±10^9, ±10^12, ±10^15',
+    });
+
+  it('passes rule (ii) on no zero reached by underflow, and decides a non-real claim exactly (rulings 30, 32, controller ruling 22, revision ruling 38)', () => {
+    const real = verifyRoots('exp(-1000*x^2) + 1 = 1', 'x', set([1], false), OPTS); // F = 0, T = 2
+    expect(real.verdict).toBe('unverified');
+    expect(reason(real, 'roots.substitute')).toBe('inconclusive');
+    // Revision ruling 38: no float underflows in the exact disk. About 1e-200i the disk of G = x has
+    // r = 1e-200, within 1e-9 * max(1, abs(z)), so the claim is a member (controller ruling 22 read
+    // it unverified when the float Horner value and term sum underflowed to 0).
+    const complex = verifyRoots('x^2 = 0', 'x', set([{ real: 0, imag: 1e-200 }], false), OPTS);
+    expect(complex.verdict).toBe('checked');
+    expect(status(complex, 'roots.substitute')).toBe('pass');
+    // Ruling 32 named these for overflowing float evaluations (`x^2 + 1` at 1e200 + 1e200i, and the
+    // coefficient 2^1100 of `(2^55)^20*x^2 + (2^55)^20`); revision ruling 38 reads them exactly, and
+    // each disk is far wider than 1e-9 * max(1, abs(z)) (r about 1.4e200 and 1.6), so neither passes.
+    for (const [equation, z] of [
+      ['x^2 + 1 = 0', { real: 1e200, imag: 1e200 }],
+      ['(2^55)^20*x^2 + (2^55)^20 = 0', { real: 1, imag: 1 }],
+    ] as const) {
+      const overflow = verifyRoots(equation, 'x', set([z], false), OPTS);
+      expect([equation, overflow.verdict]).toEqual([equation, 'unverified']);
+      expect(reason(overflow, 'roots.substitute')).toBe('inconclusive');
+    }
+    // Ruling 37 (M4): a term sum that overflows to Infinity is no pass tolerance (F = 5 at 1). F is
+    // exactly the constant 5, so Task 10's exact isolation finds no root near 1 and refutes.
+    const sumOverflow = verifyRoots('1.7e308*x - 1.7e308*x + 5 = 0', 'x', set([1], false), OPTS);
+    expect(reason(sumOverflow, 'roots.substitute')).toBe('inconclusive');
+    expect(sumOverflow.verdict).toBe('refuted');
+    expect(status(sumOverflow, 'roots.exactIsolation')).toBe('fail');
+  });
+
+  it('skips every check as unsupported when the tolerance is not a finite positive number at most 1e-6, or the domain is not a finite window (rulings 32, 37)', () => {
+    for (const tolerance of [Number.NaN, 0, -1e-9, Number.POSITIVE_INFINITY, 1e-5]) {
+      const r = verifyRoots('x^2 = 1', 'x', set([1, -1], true), { ...OPTS, tolerance });
+      expect(r.verdict).toBe('unverified');
+      expect(r.checks.every((c) => c.status === 'skipped' && c.reason === 'unsupported')).toBe(
+        true,
+      );
+      expect(check(r, 'roots.finite')?.params).toEqual({ count: 2 });
+    }
+    const loose = verifyRoots('x^2 = 1', 'x', set([1, -1], true), { ...OPTS, tolerance: 1e-6 });
+    expect(status(loose, 'roots.substitute')).toBe('pass');
+    // Ruling 37 (M5): a given tolerance is shown on the checks it governs.
+    expect(check(loose, 'roots.substitute')?.params).toEqual({ count: 2, tolerance: '0.000001' });
+    const probe = verifyRoots(
+      '2x - 2x = 0',
+      'x',
+      { kind: 'allReals' },
+      { ...OPTS, tolerance: 1e-6 },
+    );
+    expect(check(probe, 'roots.allRealsProbe')?.params).toEqual({
+      samples: 24,
+      lo: '-5',
+      hi: '5',
+      far: '±10^1, ±10^2, ±10^3, ±10^4, ±10^6, ±10^9, ±10^12, ±10^15',
+      tolerance: '0.000001',
+    });
+    // Ruling 37 (M6): the complex pass uses the given tolerance (revision ruling 38: the disk about
+    // 1e-7 + i has r = 2e-7, outside 1e-9 and inside 1e-6).
+    const near = set([{ real: 1e-7, imag: 1 }], false);
+    expect(reason(verifyRoots('x^2 + 1 = 0', 'x', near, OPTS), 'roots.substitute')).toBe(
+      'inconclusive',
+    );
+    expect(
+      status(
+        verifyRoots('x^2 + 1 = 0', 'x', near, { ...OPTS, tolerance: 1e-6 }),
+        'roots.substitute',
+      ),
+    ).toBe('pass');
+    // Ruling 37 (M8): the probe window must be finite with lo < hi and a finite width.
+    for (const domain of [
+      [-1.7e308, 1.7e308],
+      [1, 0],
+      [Number.NaN, 1],
+      [0, Number.POSITIVE_INFINITY],
+    ] as const) {
+      const r = verifyRoots('2x - 2x = 0', 'x', { kind: 'allReals' }, { ...OPTS, domain });
+      expect([domain, r.verdict]).toEqual([domain, 'unverified']);
+      expect(r.checks.every((c) => c.status === 'skipped' && c.reason === 'unsupported')).toBe(
+        true,
+      );
+    }
+  });
+
+  it('needs a non-real root disk within the ladder top 1e-4 relative (ruling 62)', () => {
+    // The disk of 3.5 + i about G = (x-3)^2 + 1 has r^2 = 0.85, above 1e-8 * abs(z)^2 = 1.3e-7.
+    for (const [equation, roots] of [
+      ['((x-3)^2+1)^6 = 0', [c(3.5, 1), c(3.5, -1)]],
+      ['((x-10)^2+1)^4 = 0', [c(10.5, 1), c(10, -1)]],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', set([...roots], true), OPTS);
+      expect([equation, reason(r, 'roots.substitute')]).toEqual([equation, 'inconclusive']);
+      expect([equation, reason(r, 'roots.sturmCount')]).toEqual([equation, 'inconclusive']);
+      expect([equation, r.verdict]).toEqual([equation, 'unverified']);
+    }
+    // Ruling 62's width is relative to abs(z): about 1e6 + i it is 100, and these disks are inside it
+    // (r = 0.76 about 1000000.4 + i; r = 50 about 1000050 + i), so they are near a root (not refuted,
+    // not a missing root). Revision ruling 38: membership needs r <= 1e-9 * abs(z) = 0.001, so step 4
+    // leaves both undecided and they read unverified.
+    expect(verdictOf('(x - 10^6)^2 + 1 = 0', set([c(1000000.4, 1), c(1000000, -1)], true))).toBe(
+      'unverified',
+    );
+    expect(verdictOf('(x - 10^6)^2 + 1 = 0', set([c(1000050, 1)], false))).toBe('unverified');
+  });
+
+  it('re-emits a numeric pass whose obligation lost its exact check to the budget (ruling 63)', () => {
+    expect(verdictOf('x^3 - 3*x^2 + 3*x - 1 = 0', set([1.001], false))).toBe('refuted');
+    // Revision ruling 36 (a): x^3 - 3x^2 + 3x - 1 at 1.001 (F = 1e-9 <= 1e-9 * T) and x + 10^9 at 2
+    // (F = 1 <= 2) have enclosures away from 0, so step 4 no longer passes them: skipped
+    // `inconclusive`, nothing to re-emit. x^2 + 0.1 - 0.1 + 10^-18 at 0 still passes rule (ii) (F
+    // rounds to 0, the enclosure holds 0, and F = 1e-8 at +-1e-4 is certified non-zero) while step 5
+    // refutes it (no real root), so it carries the re-emission.
+    for (const [equation, root, substitute] of [
+      ['x^3 - 3*x^2 + 3*x - 1 = 0', 1.001, 'inconclusive'],
+      ['x + 10^9 = 10^9 + 1', 2, 'inconclusive'],
+      ['x^2 + 0.1 - 0.1 + 10^-18 = 0', 0, 'budget'],
+    ] as const) {
+      let calls = 0;
+      const now = (): number => (calls++ < 3 ? 0 : 1000); // the budget runs out before step 5
+      const r = verifyRoots(equation, 'x', set([root], false), { now, budgetMs: 40 });
+      expect([equation, reason(r, 'roots.exactIsolation')]).toEqual([equation, 'budget']);
+      expect([equation, reason(r, 'roots.substitute')]).toEqual([equation, substitute]);
+      expect([equation, r.verdict]).toEqual([equation, 'unverified']);
+    }
+    expect(verdictOf('x^2 + 0.1 - 0.1 + 10^-18 = 0', set([0], false))).toBe('refuted');
+  });
+
+```
+
+  Row changes of the Step C amendment (re-run on 2026-11-17 over every `verifyRoots` call of the `verify/` suite, 3347 calls at the base 6cc9de6 against 3363 after, and over the 3.6.1 and 2.1 rows): 4 calls change verdict, all pinned above (`x^2 = 0` {1e-200·i} unverified → checked; `exp(x + 10^20 - 10^20) = 1` allReals unverified → refuted, by the far abscissa −10^6 (2.1 row 45, whose test asserts only "never checked"); the two ruling-62 rows checked → unverified). 194 calls change a check but not the verdict: `roots.substitute` pass → skipped `inconclusive` for perturbed or near-duplicate claims that were already unverified or refuted (191 in the corpus and property files, 3 in `roots.test.ts`), budget → inconclusive for the two ruling-63 rows, and inconclusive → `too-large` for `x^2 + 1 = 0` {1e-300 + i, 1.0000000001i}. Spec 3.6.1 moves `x^4 + 5x^2 + 4 = 0` {i, 1.0000000015i, 2i, −2i} (step 4 now skipped `inconclusive`; verdict unverified as before). Task 11's `S1_FIXTURE_CALLS` and `MUST_REFUTE` rows, Task 12's budget and determinism tests and Task 13's properties (a) to (f) and corpus guard keep their verdicts and counts.
+
 - [ ] **Step 4: Verify and commit.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/roots.test.ts`
-  Expected: PASS (exit 0), `Tests  74 passed (74)` (26 from Task 9, 22 here, 7 from fix round 1, 1 from fix round 2, 8 from fix round 3: 5, then 3 pinning the count, cap and zero-derivative paths, 9 from fix round 4, 1 from fix round 6); the whole `verify/` directory (`src/verify`) shows 8 files and 251 tests (fix round 3 adds 5 to `poly.test.ts`, and its pinning round adds the two exact-not-float boundary assertions to one of them; fix round 4 adds 2 to `poly.test.ts`).
+  Expected: PASS (exit 0), `Tests  80 passed (80)` since the Step C amendment (6 tests; the whole `verify/` directory then shows 16 files and 379 tests, `poly.test.ts` 46). Before it: `Tests  74 passed (74)` (26 from Task 9, 22 here, 7 from fix round 1, 1 from fix round 2, 8 from fix round 3: 5, then 3 pinning the count, cap and zero-derivative paths, 9 from fix round 4, 1 from fix round 6); the whole `verify/` directory (`src/verify`) shows 8 files and 251 tests (fix round 3 adds 5 to `poly.test.ts`, and its pinning round adds the two exact-not-float boundary assertions to one of them; fix round 4 adds 2 to `poly.test.ts`).
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b`
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome format --write packages/math-engine/src/verify/roots.ts packages/math-engine/src/verify/roots.test.ts`, then `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
@@ -9420,7 +10233,7 @@ Re-filled on 2026-11-17 for the revised plan (slices p1 to p6 after the wave C a
 |---|---|
 | 0.3 moving tree | Global Constraint 1; every task re-reads its files |
 | 6.1 acceptance 1: `verifyRoots` resolves from `apps/web` | 1 (source `exports` entry), 14 Step 4 (web typecheck; no engine build exists), 15 (glyph-coverage imports it at run time) |
-| 6.1 acceptance 2: every 3.6.1 row; the 2026-11-16 solver double and triple roots proved with 1.000000, 1.000000, −5.00; S1 rows of 2.1 | 9, 10 (`roots.test.ts`, 74 tests), 11 (`S1_FIXTURE_CALLS`, 29 calls) |
+| 6.1 acceptance 2: every 3.6.1 row; the 2026-11-16 solver double and triple roots proved with 1.000000, 1.000000, −5.00; S1 rows of 2.1 | 9, 10 (`roots.test.ts`, 80 tests after the Task 10 Step C amendment), 11 (`S1_FIXTURE_CALLS`, 29 calls) |
 | 6.1 acceptance 3: `MUST_REFUTE` rows refuted, witnesses reproduce | 11 |
 | 6.1 acceptance 4: corpus guard | 13 |
 | 6.1 acceptance 5: import fence fails on a forbidden import, demonstrated | 12 (Step 6) |
@@ -9434,6 +10247,7 @@ Re-filled on 2026-11-17 for the revised plan (slices p1 to p6 after the wave C a
 | 3.6.1 claim types and the claim adapter (`rootsClaimFromSolveResult`, replacing `rootsClaimFromSolutions` and `isPolynomialEquation`, Global Constraint 14) | 9; consumed by 13 (passes the `SolveResult` directly), 17, 18 Step 1 |
 | 3.6.1 expected-results table, 23 rows (19, plus the four rows of revision rulings 30 and 31) | 9 and 10 (`roots.test.ts`); again as call data in 11 |
 | Revision rulings 30 to 32 and controller rulings 21 to 24 (pass tolerance without a floor and without underflow; residual scale for fail and inconclusive rules; exact-proof poles and `unresolved`; size caps read `too-large`; entry gates) | Step A2 (`interp.ts`: prover, `underflowsAnywhere`), 8 (`polyFromAstChecked`), 9 (contracts 2a and 8, steps 2 to 4, six tests), 10 (shared rules, step 7 residual scale, row 41's `roots.substitute`), 11 (four fixture calls) |
+| Revision rulings 36 to 38 (a Checked residual locates a root: enclosure holds 0 and localization in step 4 (ii); far abscissae in step 3; non-real membership by the exact disk only; cross-multiplied disk comparisons, ledger minor M5 left open) | 10 (Step C amendment: `roots.ts`, `poly.ts`, 6 tests in `roots.test.ts`, 2 in `poly.test.ts`) |
 | 3.6.1 multiplicity, displayed digits, `certifiedRoots` (decimal null unless proved) | 10; displayed by 17 (`receiptRootsLatex`) |
 | 2.1 rows 1, 2, 3, 5, 6, 8, 41 | 10; row 3 also 13 (f) |
 | 2.1 rows 4, 7, 40 | 9 (row 40 also 6, the interval containment) |
