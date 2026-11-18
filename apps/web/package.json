@@ -71,7 +71,7 @@
     "@graphql-codegen/cli": "8.0.0",
     "@graphql-typed-document-node/core": "3.2.0",
     "@nextcalc/tsconfig": "workspace:*",
-    "@playwright/test": "1.66.0-alpha-2026-11-17",
+    "@playwright/test": "1.66.0-alpha-2026-11-18",
     "@tailwindcss/postcss": "4.3.5",
     "@testing-library/jest-dom": "7.0.1",
     "@testing-library/react": "16.3.3",

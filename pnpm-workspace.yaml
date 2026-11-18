@@ -61,7 +61,7 @@ minimumReleaseAgeExclude:
   - "@next/swc-win32-arm64-msvc@16.5.0-canary.54"
   - "@next/swc-win32-x64-msvc@16.5.0-canary.54"
   - "@nosecone/next@1.16.0"
-  - "@playwright/test@1.66.0-alpha-2026-11-17"
+  - "@playwright/test@1.66.0-alpha-2026-11-18"
   - "@sentry/browser-utils@11.14.0"
   - "@sentry/browser@11.14.0"
   - "@sentry/bundler-plugins@11.14.0"
@@ -90,8 +90,8 @@ minimumReleaseAgeExclude:
   - minimatch@11.0.9
   - next@16.5.0-canary.54
   - nosecone@1.16.0
-  - playwright-core@1.66.0-alpha-2026-11-17
-  - playwright@1.66.0-alpha-2026-11-17
+  - playwright-core@1.66.0-alpha-2026-11-18
+  - playwright@1.66.0-alpha-2026-11-18
   - react-dom@19.3.0-canary-a8342585-20261117
   - react@19.3.0-canary-a8342585-20261117
   - sql-escaper@1.7.0
