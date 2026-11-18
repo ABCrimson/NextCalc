@@ -854,22 +854,6 @@ export default function FormulasPage() {
       {/* Hero                                                                */}
       {/* ------------------------------------------------------------------ */}
       <section className="relative overflow-hidden py-14 px-4">
-        {/* Decorative background blobs */}
-        <div
-          className="absolute inset-0 -z-10 pointer-events-none overflow-hidden"
-          aria-hidden="true"
-        >
-          <div className="absolute top-12 left-8 size-80 bg-blue-500/5 rounded-full blur-3xl" />
-          <div
-            className="absolute bottom-8 right-12 size-96 bg-purple-500/5 rounded-full blur-3xl"
-            style={{ animationDelay: '1.2s' }}
-          />
-          <div
-            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[300px] bg-emerald-500/3 rounded-full blur-3xl"
-            style={{ animationDelay: '2.4s' }}
-          />
-        </div>
-
         <div className="max-w-7xl mx-auto text-center">
           <m.div
             initial={{ opacity: 0, y: 20 }}

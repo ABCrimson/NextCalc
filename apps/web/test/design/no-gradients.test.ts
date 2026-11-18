@@ -146,6 +146,21 @@ describe('glow, decorative loops and glass (spec 5.1, 5.8)', () => {
     expect(found).toEqual([]);
   });
 
+  it('no blurred halo: no filter blur-* utility in a class string that is absolute or fixed', () => {
+    const found = FILES.flatMap((file) =>
+      stringLiterals(file.text)
+        .filter((literal) => {
+          const bases = classTokens(literal.body).map(baseOf);
+          return (
+            (bases.includes('absolute') || bases.includes('fixed')) &&
+            bases.some((b) => /^blur-(?:sm|md|lg|xl|2xl|3xl|\[)/.test(b))
+          );
+        })
+        .map((literal) => `${file.rel}:${lineOf(file.text, literal.start)}`),
+    );
+    expect(found).toEqual([]);
+  });
+
   it('blur glass only on the overlay allow-list (ruling 20)', () => {
     const counts: Record<string, number> = {};
     for (const hit of hits(/(?<![A-Za-z0-9_-])backdrop-blur(?![A-Za-z0-9_])/g)) {

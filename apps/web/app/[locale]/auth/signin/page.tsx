@@ -184,13 +184,10 @@ function SignInContent() {
             className="group flex items-center gap-2.5 transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring rounded-md"
             aria-label={t('goHome')}
           >
-            <div className="relative">
-              <Calculator
-                className="size-8 transition-transform duration-300 group-hover:rotate-12 group-hover:scale-110"
-                aria-hidden="true"
-              />
-              <div className="absolute -inset-1.5 rounded-full bg-primary/20 blur-md opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-            </div>
+            <Calculator
+              className="size-8 transition-transform duration-300 group-hover:rotate-12 group-hover:scale-110"
+              aria-hidden="true"
+            />
             <span className="text-xl font-bold text-foreground">NextCalc Pro</span>
           </Link>
 

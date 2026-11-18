@@ -172,18 +172,15 @@ export function Navigation() {
             className="mr-6 flex items-center gap-2.5 transition-all duration-300 hover:opacity-80 group"
             aria-label={t('nav.home')}
           >
-            <div className="relative">
-              <Image
-                src="/icon.svg"
-                alt=""
-                width={28}
-                height={28}
-                className="rounded-lg transition-transform duration-300 group-hover:rotate-12 group-hover:scale-110"
-                aria-hidden="true"
-                priority
-              />
-              <div className="absolute -inset-1 bg-primary/20 rounded-full blur-md opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-            </div>
+            <Image
+              src="/icon.svg"
+              alt=""
+              width={28}
+              height={28}
+              className="rounded-lg transition-transform duration-300 group-hover:rotate-12 group-hover:scale-110"
+              aria-hidden="true"
+              priority
+            />
             <span className="hidden font-bold sm:inline-block text-foreground">NextCalc Pro</span>
           </Link>
         </div>

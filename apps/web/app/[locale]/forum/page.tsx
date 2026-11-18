@@ -201,11 +201,8 @@ export default function ForumPage() {
             transition={{ duration: 0.5 }}
           >
             <div className="flex items-center gap-4 mb-3">
-              <div className="relative">
-                <div className="p-3 rounded-2xl bg-linear-to-br/oklab from-indigo-500/20 via-purple-500/20 to-pink-500/20 border border-indigo-500/30">
-                  <MessageSquare className="size-9 text-indigo-700 dark:text-indigo-400" />
-                </div>
-                <div className="absolute inset-0 rounded-2xl bg-linear-to-br/oklab from-indigo-500/10 to-pink-500/10 blur-xl" />
+              <div className="p-3 rounded-2xl bg-linear-to-br/oklab from-indigo-500/20 via-purple-500/20 to-pink-500/20 border border-indigo-500/30">
+                <MessageSquare className="size-9 text-indigo-700 dark:text-indigo-400" />
               </div>
               <div>
                 <h1 className="text-5xl font-extrabold font-serif text-foreground tracking-tight">

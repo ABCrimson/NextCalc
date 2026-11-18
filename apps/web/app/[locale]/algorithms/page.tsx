@@ -292,15 +292,6 @@ function AlgorithmsView({ searchParams }: { searchParams: URLSearchParams }) {
     <div className="min-h-screen">
       {/* Hero Section */}
       <section className="relative overflow-hidden py-16 px-4">
-        {/* Background decorations */}
-        <div className="absolute inset-0 -z-10 overflow-hidden pointer-events-none">
-          <div className="absolute top-20 left-10 size-72 bg-blue-500/5 rounded-full blur-3xl" />
-          <div
-            className="absolute bottom-20 right-10 size-96 bg-purple-500/5 rounded-full blur-3xl"
-            style={{ animationDelay: '1s' }}
-          />
-        </div>
-
         <div className="max-w-7xl mx-auto text-center">
           <m.div
             initial={{ opacity: 0, y: 20 }}
