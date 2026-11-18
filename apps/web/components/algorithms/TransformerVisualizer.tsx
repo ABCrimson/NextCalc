@@ -75,7 +75,6 @@ function intensityToOklch(intensity: number): {
   bg: string;
   bgGrad: string;
   border: string;
-  glow: string;
 } {
   // Wide sweep from cool indigo (low attention) to hot amber (high attention)
   // Uses cubic easing to stretch the mid-range where most values cluster
@@ -91,7 +90,6 @@ function intensityToOklch(intensity: number): {
     bg: `oklch(${lightness.toFixed(3)} ${chroma.toFixed(3)} ${hue.toFixed(1)})`,
     bgGrad: `linear-gradient(135deg, oklch(${lInner.toFixed(3)} ${cInner.toFixed(3)} ${hue.toFixed(1)}) 0%, oklch(${lightness.toFixed(3)} ${chroma.toFixed(3)} ${hue.toFixed(1)}) 100%)`,
     border: `oklch(${Math.min(lightness + 0.14, 0.95).toFixed(3)} ${Math.min(chroma * 1.1, 0.32).toFixed(3)} ${hue.toFixed(1)} / ${(0.3 + intensity * 0.7).toFixed(2)})`,
-    glow: `oklch(0.55 ${Math.min(chroma * 1.2, 0.3).toFixed(3)} ${hue.toFixed(1)} / ${(intensity * 0.65).toFixed(2)})`,
   };
 }
 

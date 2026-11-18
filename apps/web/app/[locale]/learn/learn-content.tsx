@@ -3,7 +3,7 @@
 import { ArrowRight, Award, Bookmark, BookOpen, CheckCircle2, TrendingUp } from 'lucide-react';
 import { m, useReducedMotion } from 'motion/react';
 import { useTranslations } from 'next-intl';
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -229,7 +229,7 @@ interface TopicCardProps {
 
 function TopicCard({ definition, definitionCount, shouldReduceMotion }: TopicCardProps) {
   const t = useTranslations('learn');
-  const { topic, slug, color, glowColor, icon, descriptionKey } = definition;
+  const { topic, slug, color, icon, descriptionKey } = definition;
   const href = `/learn/${slug}`;
   const bookmarkId = `topic:${slug}`;
   const toggleBookmark = useBookmarksStore((s) => s.toggleBookmark);
@@ -250,10 +250,9 @@ function TopicCard({ definition, definitionCount, shouldReduceMotion }: TopicCar
           <CardHeader>
             <div className="flex items-start justify-between">
               <div className="flex flex-1 items-center gap-3 mb-2">
-                {/* Gradient icon badge with glow on hover */}
+                {/* Gradient icon badge */}
                 <div
                   className={`size-12 rounded-lg bg-linear-to-br/oklab ${color} flex items-center justify-center text-white text-2xl font-bold shrink-0`}
-                  style={shouldReduceMotion ? {} : ({ '--icon-glow': glowColor } as CSSProperties)}
                 >
                   <span aria-hidden="true">{icon}</span>
                 </div>
