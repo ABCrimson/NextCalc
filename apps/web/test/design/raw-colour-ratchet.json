@@ -85,8 +85,6 @@
   "components/profile/level-utils.ts": 22,
   "components/profile/profile-overview.tsx": 22,
   "components/ui/progress-ring.tsx": 2,
-  "components/witness/receipt.tsx": 6,
-  "components/witness/verdict-seal.tsx": 6,
   "components/worksheet/cell.tsx": 27,
   "components/worksheet/collab-bar.tsx": 18,
   "components/worksheet/share-dialog.tsx": 6,

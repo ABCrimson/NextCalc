@@ -45,6 +45,36 @@ describe('VerdictSeal (4.2, P4, P12)', () => {
     expect(container.querySelector('svg')?.getAttribute('data-glyph')).toBe('dotted-ring');
     expect(container.querySelector('[class*="animate-"]')).toBeNull();
   });
+
+  const TOKEN_CLASS: Readonly<Record<'proved' | 'checked' | 'unverified' | 'refuted', string>> = {
+    proved: 'text-proved',
+    checked: 'text-checked',
+    unverified: 'text-unverified',
+    refuted: 'text-refuted',
+  };
+  const RAW_COLOUR =
+    /(?:text|bg|border|ring|fill|stroke)-(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-[0-9]{2,3}|#[0-9a-fA-F]{3,8}|rgba?[(]/;
+
+  for (const verdict of ['proved', 'checked', 'unverified', 'refuted'] as const) {
+    it(`paints the ${verdict} seal in its verdict token only`, () => {
+      const { container } = renderWithIntl(<VerdictSeal verdict={verdict} />);
+      const html = container.innerHTML;
+      expect(html).toContain(TOKEN_CLASS[verdict]);
+      expect(html).not.toMatch(RAW_COLOUR);
+    });
+  }
+
+  it('paints the pending ring in muted ink, not a verdict colour', () => {
+    vi.useFakeTimers();
+    const { container } = renderWithIntl(<VerdictSeal verdict="pending" />);
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(container.querySelector('svg')?.getAttribute('data-glyph')).toBe('dotted-ring');
+    expect(container.innerHTML).toContain('text-ink-muted');
+    expect(container.innerHTML).not.toMatch(/(?:proved|checked|unverified|refuted)(?![A-Za-z])/);
+    expect(container.innerHTML).not.toMatch(RAW_COLOUR);
+  });
 });
 
 describe('VerdictSeal fix round 1', () => {
@@ -53,10 +83,10 @@ describe('VerdictSeal fix round 1', () => {
   });
 
   it.each([
-    ['proved', 'text-green-800 dark:text-green-400'],
-    ['checked', 'text-blue-700 dark:text-blue-400'],
-    ['unverified', 'text-muted-foreground'],
-    ['refuted', 'text-red-700 dark:text-red-400'],
+    ['proved', 'text-proved'],
+    ['checked', 'text-checked'],
+    ['unverified', 'text-unverified'],
+    ['refuted', 'text-refuted'],
   ] as const)('tones %s', (verdict, tone) => {
     renderWithIntl(<VerdictSeal verdict={verdict} />);
     expect(screen.getByRole('status').className).toContain(tone);

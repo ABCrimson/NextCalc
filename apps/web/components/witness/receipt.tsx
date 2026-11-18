@@ -24,7 +24,7 @@ import { Check, Cross, DottedRing } from './glyphs';
  * line-through of `<s>`. The colour is that of a failed line (see LineGlyph).
  */
 const STRIKE =
-  "relative text-red-700 dark:text-red-400 [&_.katex-base]:after:pointer-events-none [&_.katex-base]:after:absolute [&_.katex-base]:after:inset-x-0 [&_.katex-base]:after:top-1/2 [&_.katex-base]:after:h-[1.5px] [&_.katex-base]:after:bg-current [&_.katex-base]:after:content-['']";
+  "relative text-refuted [&_.katex-base]:after:pointer-events-none [&_.katex-base]:after:absolute [&_.katex-base]:after:inset-x-0 [&_.katex-base]:after:top-1/2 [&_.katex-base]:after:h-[1.5px] [&_.katex-base]:after:bg-current [&_.katex-base]:after:content-['']";
 
 /** The repo's focus ring (components/ui/button.tsx): 2 px --color-ring outline at 2 px offset (4.5). */
 const FOCUS_RING =
@@ -40,11 +40,9 @@ export interface ReceiptProps {
 }
 
 function LineGlyph({ check }: { readonly check: CheckOutcome }) {
-  if (check.status === 'pass')
-    return <Check className="mt-0.5 shrink-0 text-green-700 dark:text-green-400" />;
-  if (check.status === 'fail')
-    return <Cross className="mt-0.5 shrink-0 text-red-700 dark:text-red-400" />;
-  return <DottedRing className="mt-0.5 shrink-0 text-muted-foreground" />;
+  if (check.status === 'pass') return <Check className="mt-0.5 shrink-0 text-proved" />;
+  if (check.status === 'fail') return <Cross className="mt-0.5 shrink-0 text-refuted" />;
+  return <DottedRing className="mt-0.5 shrink-0 text-ink-muted" />;
 }
 
 export function ReceiptView({ receipt, rejectedOutput, defaultOpen, onWitness }: ReceiptProps) {

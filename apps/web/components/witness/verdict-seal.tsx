@@ -18,10 +18,10 @@ export interface VerdictSealProps {
 }
 
 const TONE: Readonly<Record<Verdict, string>> = {
-  proved: 'text-green-800 dark:text-green-400',
-  checked: 'text-blue-700 dark:text-blue-400',
-  unverified: 'text-muted-foreground',
-  refuted: 'text-red-700 dark:text-red-400',
+  proved: 'text-proved',
+  checked: 'text-checked',
+  unverified: 'text-unverified',
+  refuted: 'text-refuted',
 };
 
 const GLYPH = { proved: Diamond, checked: Check, unverified: DottedRing, refuted: Cross } as const;
@@ -47,7 +47,7 @@ export function VerdictSeal({ verdict, summary, size = 'md' }: VerdictSealProps)
       <output
         aria-busy="true"
         aria-label={t('verdict.pending.label')}
-        className={cn('inline-flex items-center gap-1.5 text-muted-foreground', text)}
+        className={cn('inline-flex items-center gap-1.5 text-ink-muted', text)}
       >
         <DottedRing />
         <span>{t('verdict.pending.label')}</span>

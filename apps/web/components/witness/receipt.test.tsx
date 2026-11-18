@@ -1,4 +1,4 @@
-import { verifyRoots } from '@nextcalc/math-engine/verify';
+import { type CheckOutcome, type Receipt, verifyRoots } from '@nextcalc/math-engine/verify';
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import ru from '@/messages/ru.json';
@@ -90,8 +90,7 @@ describe('ReceiptView (4.2, 4.5, P7)', () => {
     // KaTeX bases are inline-blocks, so text-decoration cannot reach them: the strike class draws a
     // 1.5 px line on every base box in the colour of a failed line (ruling 45 b).
     for (const cls of [
-      'text-red-700',
-      'dark:text-red-400',
+      'text-refuted',
       '[&_.katex-base]:after:absolute',
       '[&_.katex-base]:after:top-1/2',
       '[&_.katex-base]:after:h-[1.5px]',
@@ -175,5 +174,51 @@ describe('ReceiptView (4.2, 4.5, P7)', () => {
     const body = container.querySelector('li[data-check] > div');
     expect(body?.className).toContain('min-w-0');
     expect(body?.className).toContain('wrap-anywhere');
+  });
+
+  const GLYPH_TOKEN: Readonly<Record<string, string>> = {
+    check: 'text-proved',
+    cross: 'text-refuted',
+    'dotted-ring': 'text-ink-muted',
+  };
+  const RAW_COLOUR =
+    /(?:text|bg|border|ring|fill|stroke)-(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-[0-9]{2,3}|#[0-9a-fA-F]{3,8}|rgba?[(]/;
+  const skipped: Receipt = {
+    ...proved,
+    verdict: 'unverified',
+    checks: proved.checks.map(
+      (check): CheckOutcome => ({
+        checkId: check.checkId,
+        obligations: check.obligations,
+        strength: check.strength,
+        params: check.params,
+        status: 'skipped',
+        reason: 'budget',
+      }),
+    ),
+  };
+
+  it.each([
+    ['pass', proved, 'check'],
+    ['fail', refuted, 'cross'],
+    ['skipped', skipped, 'dotted-ring'],
+  ] as const)(
+    'paints %s line glyphs in their verdict token only (ruling 19)',
+    (_status, receipt, glyph) => {
+      const { container } = renderWithIntl(<ReceiptView receipt={receipt} />);
+      const glyphs = [...container.querySelectorAll('li[data-check] svg[data-glyph]')];
+      expect(glyphs.some((svg) => svg.getAttribute('data-glyph') === glyph)).toBe(true);
+      for (const svg of glyphs) {
+        const token = GLYPH_TOKEN[svg.getAttribute('data-glyph') ?? ''] ?? 'unmapped glyph';
+        expect(svg.getAttribute('class') ?? '').toContain(token);
+      }
+      expect(container.innerHTML).not.toMatch(RAW_COLOUR);
+    },
+  );
+
+  it('strikes the rejected output in the refuted token, not a palette red (ruling 19)', () => {
+    const { container } = renderWithIntl(<ReceiptView receipt={refuted} rejectedOutput="x ∈ ℝ" />);
+    expect(container.querySelector('details > p s')).toHaveClass('text-refuted');
+    expect(container.innerHTML).not.toMatch(RAW_COLOUR);
   });
 });
