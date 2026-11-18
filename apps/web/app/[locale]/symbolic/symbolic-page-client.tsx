@@ -215,13 +215,6 @@ export function SymbolicPageClient() {
               href="/symbolic/taylor"
               className="group block p-6 rounded-xl border border-border hover:border-orange-400/60 transition-all duration-300 overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring bg-card"
             >
-              {/* hover glow layer */}
-              <div
-                className="absolute inset-0 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
-                style={{
-                  background: 'linear-gradient(135deg, oklch(0.65 0.22 45 / 0.06), transparent)',
-                }}
-              />
               <div className="relative flex items-center justify-between gap-3 min-w-0">
                 <div className="min-w-0">
                   <h3 className="text-lg font-semibold mb-1 flex flex-wrap items-center gap-2 min-w-0">
@@ -267,21 +260,6 @@ export function SymbolicPageClient() {
                   animation: `symbolic-card-up 0.45s cubic-bezier(0.22,1,0.36,1) ${idx * 0.12}s both`,
                 }}
               >
-                {/* Hover shimmer */}
-                <div
-                  className="absolute inset-0 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
-                  style={{
-                    background: `linear-gradient(135deg, oklch(0.65 0.20 ${card.hue} / 0.07), transparent)`,
-                  }}
-                />
-                {/* Corner accent */}
-                <div
-                  className="absolute top-0 right-0 size-24 rounded-bl-full opacity-20 pointer-events-none"
-                  style={{
-                    background: `radial-gradient(circle at top right, oklch(0.65 0.20 ${card.hue} / 0.45), transparent)`,
-                  }}
-                />
-
                 <div className="relative min-w-0">
                   {/* Card header */}
                   <div className="flex items-center gap-2 mb-3">

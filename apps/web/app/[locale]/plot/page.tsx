@@ -1354,7 +1354,6 @@ const config = {
             <SurfaceEditor3D initialPreset="sinc" width={800} height={600} />
 
             <div className="relative group p-4 rounded-lg bg-linear-to-br/oklab from-background/80 to-card/80 border border-border">
-              <div className="absolute inset-0 rounded-lg bg-linear-to-br/oklab from-muted/5 to-muted/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
               <p className="text-sm text-foreground/80 relative">
                 <strong className="text-foreground">Features:</strong> 10 preset shapes (Sphere,
                 Sinc, Ripple, Saddle, Egg Carton, Monkey Saddle, Peaks, Gaussian, Torus, Helix) +
@@ -1396,7 +1395,6 @@ const config = {
             transition={{ type: 'spring', stiffness: 300, damping: 20 }}
             className="group relative p-6 rounded-xl overflow-hidden bg-linear-to-br/oklab from-blue-100/60 dark:from-blue-950/40 to-blue-100/60 dark:to-blue-900/40 border border-blue-500/40 hover:border-blue-400/70 transition-all duration-300"
           >
-            <div className="absolute inset-0 bg-linear-to-br/oklab from-blue-500/5 to-blue-600/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
             <div className="relative">
               <div className="flex items-center gap-3 mb-3">
                 <div className="p-2 rounded-lg bg-blue-500/20 border border-blue-500/40">
@@ -1425,7 +1423,6 @@ const config = {
             transition={{ type: 'spring', stiffness: 300, damping: 20 }}
             className="group relative p-6 rounded-xl overflow-hidden bg-linear-to-br/oklab from-emerald-100/60 dark:from-emerald-950/40 to-emerald-100/60 dark:to-emerald-900/40 border border-emerald-500/40 hover:border-emerald-400/70 transition-all duration-300"
           >
-            <div className="absolute inset-0 bg-linear-to-br/oklab from-emerald-500/5 to-emerald-600/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
             <div className="relative">
               <div className="flex items-center gap-3 mb-3">
                 <div className="p-2 rounded-lg bg-emerald-500/20 border border-emerald-500/40">
@@ -1454,7 +1451,6 @@ const config = {
             transition={{ type: 'spring', stiffness: 300, damping: 20 }}
             className="group relative p-6 rounded-xl overflow-hidden bg-linear-to-br/oklab from-purple-100/60 dark:from-purple-950/40 to-purple-100/60 dark:to-purple-900/40 border border-purple-500/40 hover:border-purple-400/70 transition-all duration-300"
           >
-            <div className="absolute inset-0 bg-linear-to-br/oklab from-purple-500/5 to-purple-600/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
             <div className="relative">
               <div className="flex items-center gap-3 mb-3">
                 <div className="p-2 rounded-lg bg-purple-500/20 border border-purple-500/40">

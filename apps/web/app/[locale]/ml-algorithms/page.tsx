@@ -553,19 +553,6 @@ export default function MLAlgorithmsPage() {
                 borderColor: 'oklch(0.65 0.22 264 / 0.4)',
               }}
             >
-              <div
-                className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-xl"
-                style={{
-                  background: 'linear-gradient(135deg, oklch(0.65 0.22 264 / 0.06), transparent)',
-                }}
-              />
-              <div
-                className="absolute top-0 right-0 size-24 rounded-bl-full opacity-20"
-                style={{
-                  background:
-                    'radial-gradient(circle at top right, oklch(0.65 0.22 264 / 0.4), transparent)',
-                }}
-              />
               <div className="relative">
                 <div className="flex items-center gap-2 mb-3">
                   <div
@@ -601,19 +588,6 @@ export default function MLAlgorithmsPage() {
                 borderColor: 'oklch(0.63 0.20 300 / 0.4)',
               }}
             >
-              <div
-                className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-xl"
-                style={{
-                  background: 'linear-gradient(135deg, oklch(0.63 0.20 300 / 0.06), transparent)',
-                }}
-              />
-              <div
-                className="absolute top-0 right-0 size-24 rounded-bl-full opacity-20"
-                style={{
-                  background:
-                    'radial-gradient(circle at top right, oklch(0.63 0.20 300 / 0.4), transparent)',
-                }}
-              />
               <div className="relative">
                 <div className="flex items-center gap-2 mb-3">
                   <div
@@ -648,19 +622,6 @@ export default function MLAlgorithmsPage() {
                 borderColor: 'oklch(0.65 0.18 155 / 0.4)',
               }}
             >
-              <div
-                className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-xl"
-                style={{
-                  background: 'linear-gradient(135deg, oklch(0.65 0.18 155 / 0.06), transparent)',
-                }}
-              />
-              <div
-                className="absolute top-0 right-0 size-24 rounded-bl-full opacity-20"
-                style={{
-                  background:
-                    'radial-gradient(circle at top right, oklch(0.65 0.18 155 / 0.4), transparent)',
-                }}
-              />
               <div className="relative">
                 <div className="flex items-center gap-2 mb-3">
                   <div
@@ -695,19 +656,6 @@ export default function MLAlgorithmsPage() {
                 borderColor: 'oklch(0.65 0.20 355 / 0.4)',
               }}
             >
-              <div
-                className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-xl"
-                style={{
-                  background: 'linear-gradient(135deg, oklch(0.65 0.20 355 / 0.06), transparent)',
-                }}
-              />
-              <div
-                className="absolute top-0 right-0 size-24 rounded-bl-full opacity-20"
-                style={{
-                  background:
-                    'radial-gradient(circle at top right, oklch(0.65 0.20 355 / 0.4), transparent)',
-                }}
-              />
               <div className="relative">
                 <div className="flex items-center gap-2 mb-3">
                   <div

@@ -190,6 +190,27 @@ describe('glow, decorative loops and glass (spec 5.1, 5.8)', () => {
     expect(found).toEqual([]);
   });
 
+  // Ruling 73: an absolute layer that only fades in on group hover (a hover wash) or sits
+  // in a corner as a quarter circle (a corner orb) is decoration, not a control's fill.
+  it('no decorative hover or corner layers', () => {
+    const found = FILES.flatMap((file) =>
+      stringLiterals(file.text)
+        .filter((l) => {
+          const t = classTokens(l.body);
+          const b = t.map(baseOf);
+          return (
+            b.includes('absolute') &&
+            ((b.includes('inset-0') &&
+              t.includes('opacity-0') &&
+              t.includes('group-hover:opacity-100')) ||
+              b.some((x) => /^rounded-(?:tl|tr|bl|br)-full$/.test(x)))
+          );
+        })
+        .map((l) => `${file.rel}:${lineOf(file.text, l.start)}`),
+    );
+    expect(found).toEqual([]);
+  });
+
   it('blur glass only on the overlay allow-list (ruling 20)', () => {
     const counts: Record<string, number> = {};
     for (const hit of hits(/(?<![A-Za-z0-9_-])backdrop-blur(?![A-Za-z0-9_])/g)) {

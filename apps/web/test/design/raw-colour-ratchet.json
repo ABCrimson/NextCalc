@@ -18,7 +18,7 @@
   "app/[locale]/opengraph-image.tsx": 28,
   "app/[locale]/pde/3d/pde-3d-client.tsx": 14,
   "app/[locale]/pde/page.tsx": 70,
-  "app/[locale]/plot/page.tsx": 132,
+  "app/[locale]/plot/page.tsx": 126,
   "app/[locale]/problems/number-theory/page.tsx": 92,
   "app/[locale]/profile/profile-client.tsx": 4,
   "app/[locale]/settings/page.tsx": 25,

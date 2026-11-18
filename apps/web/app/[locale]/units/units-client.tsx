@@ -62,12 +62,6 @@ export function UnitsCategories({ categoryCards }: UnitsClientProps) {
           variants={cardVariants}
           className={`group relative p-5 rounded-xl bg-linear-to-br/oklab ${card.colorClasses} border transition-all duration-300`}
         >
-          {/* Hover shimmer overlay */}
-          <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-white/5 to-white/0 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-
-          {/* Corner accent glow */}
-          <div className="absolute top-0 right-0 size-20 rounded-bl-full opacity-10 bg-linear-to-bl/oklab from-white to-transparent" />
-
           {/* Content scales on hover per requirement */}
           <div className="relative transition-transform duration-300 group-hover:scale-[1.02]">
             <h3

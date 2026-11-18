@@ -292,21 +292,6 @@ export default async function UnitsPage() {
               borderColor: 'oklch(0.55 0.20 264 / 0.40)',
             }}
           >
-            {/* Hover overlay */}
-            <div
-              className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-xl"
-              style={{
-                background: 'linear-gradient(135deg, oklch(0.65 0.22 264 / 0.06), transparent)',
-              }}
-            />
-            {/* Corner accent */}
-            <div
-              className="absolute top-0 right-0 size-28 rounded-bl-full opacity-20"
-              style={{
-                background:
-                  'radial-gradient(circle at top right, oklch(0.65 0.22 264 / 0.4), transparent)',
-              }}
-            />
             <ul className="relative space-y-2">
               {[
                 [t('feature.liveConversion'), t('feature.liveConversionDesc')],
