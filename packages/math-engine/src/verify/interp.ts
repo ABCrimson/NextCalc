@@ -592,7 +592,10 @@ export function excludesZero(i: Interval): boolean {
   return i.lo > 0 || i.hi < 0;
 }
 
-/** 0 * (+-Infinity) is 0 in interval products. */
+/**
+ * 0 * (+-Infinity) is 0 in interval products. The convention does not apply to a quotient: divI
+ * encloses a numerator and a divisor that both hold 0 to the whole line (0/0 can occur on the cell).
+ */
 const times = (a: number, b: number): number => (a === 0 || b === 0 ? 0 : a * b);
 
 function addI(a: Interval, b: Interval): Interval {
@@ -628,6 +631,9 @@ function divI(a: Interval, b: Interval): Interval {
   if (isEmpty(a) || isEmpty(b)) return EMPTY;
   if (b.lo <= 0 && b.hi >= 0 && !(b.lo === 0 || b.hi === 0)) return WHOLE;
   if (b.lo === 0 && b.hi === 0) return WHOLE;
+  // Orchestrator ruling 44: both hold 0, so 0/0 can occur on the cell and the quotient is undefined
+  // there (`0/x^2` over a cell around 0 is no finite enclosure, though 0 * [c, Infinity] is 0).
+  if (!excludesZero(a) && !excludesZero(b)) return WHOLE;
   return mulI(a, recipI(b));
 }
 

@@ -443,6 +443,20 @@ describe('evalInterval (3.8)', () => {
     expect(r.lo).toBeGreaterThan(1.6e7 * (1 - 1e-12));
   });
 
+  it('encloses 0 over a divisor touching 0 to the whole line: 0/0 can occur (ruling 44)', () => {
+    const cell = { x: { lo: -1e-9, hi: 1e-9 } };
+    for (const s of ['0/abs(x)', '0/x^2']) {
+      expect([s, iv(s, cell)]).toEqual([
+        s,
+        { lo: Number.NEGATIVE_INFINITY, hi: Number.POSITIVE_INFINITY },
+      ]);
+    }
+    const r = iv('1/abs(x)', cell);
+    expect(r.hi).toBe(Number.POSITIVE_INFINITY);
+    expect(r.lo).toBeGreaterThan(1e9 * (1 - 1e-12));
+    expect(r.lo).toBeLessThanOrEqual(1e9);
+  });
+
   it('marks domain errors empty and straddles whole', () => {
     expect(Number.isNaN(iv('sqrt(x)', { x: -2 }).lo)).toBe(true);
     expect(iv('sqrt(x)', { x: { lo: -1, hi: 1 } })).toEqual({

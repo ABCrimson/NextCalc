@@ -1540,6 +1540,32 @@ describe('verifyRoots: the step C review (controller rulings 79 to 84)', () => {
   });
 });
 
+describe('verifyRoots: the S1 final review (orchestrator rulings 40 to 44)', () => {
+  const NONE: RootsClaim = { kind: 'none' };
+
+  it('never refutes a right claim across a 0/0 hole, nor checks a wrong one (ruling 44)', () => {
+    // F equals x - c off the hole and is undefined at it: the step-7 cell over the hole holds 0/0,
+    // so it certifies no continuity and the sign change across it refutes nothing.
+    for (const [equation, claim] of [
+      ['0/x^2 + x = 0', NONE],
+      ['0/(x-1)^2 + x - 1 = 0', NONE],
+      ['0/x^2 + x = 0', set([], true)],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', claim, { budgetMs: 40, now: () => 0 });
+      expect([equation, claim.kind, r.verdict]).not.toEqual([equation, claim.kind, 'refuted']);
+    }
+    // No root at all: a sign change across the hole locates none.
+    for (const [equation, value] of [
+      ['0/abs(x) + exp(x) - 1 = 0', 7.783745890945912e-17],
+      ['0/abs(x) + x = 0', 5e-324],
+      ['0/abs(x) + x = 0', 1e-12],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', set([value], false), { budgetMs: 40, now: () => 0 });
+      expect([equation, value, r.verdict]).not.toEqual([equation, value, 'checked']);
+    }
+  });
+});
+
 describe('verifyRoots: a pre-filter that never refuses a member (controller ruling 86)', () => {
   it('admits members near the origin, whose residual is tiny against a tiny term sum', () => {
     // Each exact disk lies within the membership radius 1e-9·max(1, abs(z)); the 1e-6 term-sum
