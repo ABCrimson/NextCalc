@@ -170,8 +170,8 @@ function StatCard({ label, value, icon, accent = false, description }: StatCardP
   return (
     <Card
       className={[
-        'transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md',
-        accent ? 'border-primary/30 bg-primary/5 hover:shadow-primary/10' : 'hover:shadow-border',
+        'transition-all duration-200 hover:-translate-y-0.5',
+        accent && 'border-primary/30 bg-primary/5',
       ].join(' ')}
     >
       <CardContent className="flex items-start gap-3 p-4">
@@ -248,14 +248,14 @@ function QuickActions() {
             href={action.href}
             className={[
               'flex items-center gap-3 rounded-xl border border-border bg-linear-to-br/oklab p-4',
-              'transition-all duration-200 hover:-translate-y-0.5 hover:border-border/80 hover:shadow-md',
+              'transition-all duration-200 hover:-translate-y-0.5 hover:border-border/80',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
               action.gradient,
             ].join(' ')}
             aria-label={action.label}
           >
             <span
-              className="flex size-10 flex-shrink-0 items-center justify-center rounded-lg bg-background/70 text-xl shadow-sm"
+              className="flex size-10 flex-shrink-0 items-center justify-center rounded-lg bg-background/70 text-xl"
               aria-hidden="true"
             >
               {action.icon}

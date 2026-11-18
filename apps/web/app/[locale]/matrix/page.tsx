@@ -130,7 +130,7 @@ export default async function MatrixPage() {
         </header>
 
         {/* Main matrix panel with glass morphism card wrapper */}
-        <div className="rounded-xl border border-border backdrop-blur-md bg-card/50 shadow-lg overflow-hidden">
+        <div className="rounded-xl border border-border backdrop-blur-md bg-card/50 overflow-hidden">
           <MatrixPanel />
         </div>
 
@@ -149,7 +149,7 @@ export default async function MatrixPage() {
             <span className="font-serif text-foreground">{t('eigenSection')}</span>
           </h2>
           {/* Glass morphism wrapper for eigen panel */}
-          <div className="rounded-xl border border-border backdrop-blur-md bg-card/50 shadow-lg overflow-hidden">
+          <div className="rounded-xl border border-border backdrop-blur-md bg-card/50 overflow-hidden">
             <EigenPanel />
           </div>
         </section>

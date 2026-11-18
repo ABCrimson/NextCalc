@@ -516,13 +516,13 @@ export function WebGLHeatmap({
       />
 
       {/* Glass-morphism overlay with FPS counter */}
-      <div className="absolute top-2 right-2 px-3 py-1.5 rounded-lg backdrop-blur-md bg-black/40 border border-white/10 text-xs font-mono text-emerald-400 shadow-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+      <div className="absolute top-2 right-2 px-3 py-1.5 rounded-lg backdrop-blur-md bg-black/40 border border-white/10 text-xs font-mono text-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
         {t('fps', { fps: format.number(fps) })}
       </div>
 
       {/* Value inspector tooltip */}
       {hoveredValue && (
-        <div className="absolute top-2 left-2 px-3 py-2 rounded-lg backdrop-blur-md bg-black/40 border border-white/10 text-xs font-mono text-white shadow-lg">
+        <div className="absolute top-2 left-2 px-3 py-2 rounded-lg backdrop-blur-md bg-black/40 border border-white/10 text-xs font-mono text-white">
           <div className="flex items-center gap-1 mb-1">
             <Info className="size-3 text-blue-400" />
             <span className="text-blue-400">{t('gridPosition')}</span>
@@ -549,7 +549,7 @@ export function WebGLHeatmap({
 
       {/* Performance warning */}
       {fps > 0 && fps < 30 && (
-        <div className="absolute bottom-2 left-2 px-3 py-1.5 rounded-lg backdrop-blur-md bg-orange-500/20 border border-orange-500/30 text-xs text-orange-300 shadow-lg">
+        <div className="absolute bottom-2 left-2 px-3 py-1.5 rounded-lg backdrop-blur-md bg-orange-500/20 border border-orange-500/30 text-xs text-orange-300">
           {t('lowFps')}
         </div>
       )}

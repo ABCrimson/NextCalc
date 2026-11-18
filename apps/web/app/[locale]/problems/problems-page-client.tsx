@@ -196,13 +196,7 @@ export default function ProblemsPageClient({ problems, stats }: ProblemsPageClie
           transition={heroTransition}
           className="mb-10"
         >
-          <div
-            className="backdrop-blur-md bg-card/50 border border-border rounded-2xl p-8"
-            style={{
-              boxShadow:
-                '0 4px 32px oklch(0.55 0.27 264 / 0.08), inset 0 1px 0 oklch(1 0 0 / 0.06)',
-            }}
-          >
+          <div className="backdrop-blur-md bg-card/50 border border-border rounded-2xl p-8">
             {/* Heading */}
             <h1 className="text-4xl md:text-5xl font-bold mb-3 leading-tight font-serif">
               <span className="text-foreground">{t('title')}</span>
@@ -256,13 +250,7 @@ export default function ProblemsPageClient({ problems, stats }: ProblemsPageClie
                 }
           }
         >
-          <div
-            className="backdrop-blur-md bg-card/30 border border-border rounded-2xl p-6"
-            style={{
-              boxShadow:
-                '0 4px 24px oklch(0.55 0.27 264 / 0.06), inset 0 1px 0 oklch(1 0 0 / 0.04)',
-            }}
-          >
+          <div className="backdrop-blur-md bg-card/30 border border-border rounded-2xl p-6">
             <ProblemBrowser
               problems={problems}
               onProblemSelect={(problem) => {

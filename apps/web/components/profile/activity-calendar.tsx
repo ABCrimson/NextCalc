@@ -204,7 +204,7 @@ export function ActivityCalendar({ data }: ActivityCalendarProps) {
       {/* Tooltip */}
       {tooltip && (
         <div
-          className="pointer-events-none fixed z-50 rounded-md border border-border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-md"
+          className="pointer-events-none fixed z-50 rounded-md border border-border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-overlay"
           style={{
             left: tooltip.x,
             top: tooltip.y,

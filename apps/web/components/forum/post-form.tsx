@@ -181,7 +181,7 @@ export function PostForm() {
         <Button
           onClick={handleSubmit}
           disabled={loading}
-          className="gap-2 bg-linear-to-r/oklab from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white shadow-[0_4px_24px_oklch(0.55_0.27_264/0.3)]"
+          className="gap-2 bg-linear-to-r/oklab from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white"
         >
           {loading ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
           Publish Post

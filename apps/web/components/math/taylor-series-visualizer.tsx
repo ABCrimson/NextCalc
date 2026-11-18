@@ -1108,7 +1108,6 @@ function PresetChip({ preset, isSelected, onClick }: PresetChipProps) {
         borderWidth: '1px',
         borderStyle: 'solid' as const,
         color: preset.color,
-        boxShadow: `0 0 12px 0 ${preset.color}28`,
       }
     : {};
   return (
@@ -1124,7 +1123,7 @@ function PresetChip({ preset, isSelected, onClick }: PresetChipProps) {
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
         'font-mono select-none',
         isSelected
-          ? 'text-foreground shadow-sm'
+          ? 'text-foreground'
           : 'text-muted-foreground hover:text-foreground border border-border/60 bg-background/40 hover:bg-accent/50',
       )}
       style={selectedStyle}
@@ -1295,7 +1294,7 @@ function GlassCard({ children, className }: GlassCardProps) {
   return (
     <div
       className={cn(
-        'rounded-xl border border-border shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)]',
+        'rounded-xl border border-border',
         'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md',
         className,
       )}

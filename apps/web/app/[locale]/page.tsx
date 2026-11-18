@@ -139,7 +139,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
             <h1 className="text-6xl md:text-7xl font-bold font-serif text-foreground animate-gradient bg-[length:200%_auto] drop-shadow-[0_0_30px_oklch(0.6231_0.188_259.81_/_0.3)]">
               {t('home.hero.title')}
             </h1>
-            <div className="h-1.5 w-full bg-linear-to-r/oklab from-primary via-calculator-operator to-calculator-equals rounded-full mt-3 shadow-lg shadow-primary/50 animate-pulse" />
+            <div className="h-1.5 w-full bg-linear-to-r/oklab from-primary via-calculator-operator to-calculator-equals rounded-full mt-3 animate-pulse" />
           </div>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
             {/* <react>/<nextjs> are rich-text tags: next-intl takes a render function per tag. */}
@@ -161,7 +161,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
           <div className="flex flex-wrap items-center justify-center gap-3 mt-6 text-sm font-medium">
             <div
               style={enter(0.2)}
-              className="animate-scale-in group relative flex items-center gap-2 px-4 py-2 rounded-full bg-linear-to-r/oklab from-green-500 to-emerald-600 text-white shadow-lg shadow-green-500/40 hover:shadow-xl hover:shadow-green-500/60 transition-all duration-300 hover:scale-105 overflow-hidden"
+              className="animate-scale-in group relative flex items-center gap-2 px-4 py-2 rounded-full bg-linear-to-r/oklab from-green-500 to-emerald-600 text-white transition-all duration-300 hover:scale-105 overflow-hidden"
             >
               <div className="absolute inset-0 bg-linear-to-r/oklab from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-in-out" />
               <div className="size-2 bg-white rounded-full animate-pulse" />
@@ -169,21 +169,21 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
             </div>
             <div
               style={enter(0.3)}
-              className="animate-scale-in group relative px-4 py-2 rounded-full bg-linear-to-r/oklab from-blue-500 to-indigo-600 text-white shadow-lg shadow-blue-500/40 hover:shadow-xl hover:shadow-blue-500/60 transition-all duration-300 hover:scale-105 overflow-hidden"
+              className="animate-scale-in group relative px-4 py-2 rounded-full bg-linear-to-r/oklab from-blue-500 to-indigo-600 text-white transition-all duration-300 hover:scale-105 overflow-hidden"
             >
               <div className="absolute inset-0 bg-linear-to-r/oklab from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-in-out" />
               <span className="relative z-10">TypeScript {STACK_VERSIONS.typescript}</span>
             </div>
             <div
               style={enter(0.4)}
-              className="animate-scale-in group relative px-4 py-2 rounded-full bg-linear-to-r/oklab from-purple-500 to-pink-600 text-white shadow-lg shadow-purple-500/40 hover:shadow-xl hover:shadow-purple-500/60 transition-all duration-300 hover:scale-105 overflow-hidden"
+              className="animate-scale-in group relative px-4 py-2 rounded-full bg-linear-to-r/oklab from-purple-500 to-pink-600 text-white transition-all duration-300 hover:scale-105 overflow-hidden"
             >
               <div className="absolute inset-0 bg-linear-to-r/oklab from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-in-out" />
               <span className="relative z-10">Tailwind {STACK_VERSIONS.tailwind}</span>
             </div>
             <div
               style={enter(0.5)}
-              className="animate-scale-in group relative px-4 py-2 rounded-full bg-linear-to-r/oklab from-rose-500 to-orange-600 text-white shadow-lg shadow-rose-500/40 hover:shadow-xl hover:shadow-rose-500/60 transition-all duration-300 hover:scale-105 overflow-hidden"
+              className="animate-scale-in group relative px-4 py-2 rounded-full bg-linear-to-r/oklab from-rose-500 to-orange-600 text-white transition-all duration-300 hover:scale-105 overflow-hidden"
             >
               <div className="absolute inset-0 bg-linear-to-r/oklab from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-in-out" />
               <span className="relative z-10">Turbopack</span>
@@ -210,21 +210,13 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
                   <Link
                     href={card.href}
                     className="group relative block h-full p-6 rounded-2xl glass-heavy noise cursor-pointer
-                      transition-all duration-500 ease-out
-                      hover:shadow-[0_0_30px_var(--_glow)] hover:-translate-y-1"
+                      transition-all duration-500 ease-out hover:-translate-y-1"
                     style={
                       {
                         '--_glow': glow,
                       } as CSSProperties
                     }
                   >
-                    {/* Animated glow border on hover */}
-                    <div
-                      className="absolute inset-0 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
-                      style={{
-                        boxShadow: `inset 0 0 0 1px ${glow}, 0 0 20px ${glow}`,
-                      }}
-                    />
                     <div className="relative flex items-center gap-4">
                       <div
                         className={`p-3 rounded-xl ${card.iconBg} transition-colors duration-300`}

@@ -232,7 +232,7 @@ export default async function TopicPage({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Link
               href={`/problems?topic=${encodeURIComponent(topic)}&difficulty=1`}
-              className="p-4 border rounded-lg hover:shadow-md transition-shadow"
+              className="p-4 border border-border rounded-lg hover:bg-accent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <h3 className="font-semibold mb-2">{t('beginnerProblems')}</h3>
               <p className="text-sm text-muted-foreground">{t('beginnerProblemsHint')}</p>
@@ -240,7 +240,7 @@ export default async function TopicPage({
 
             <Link
               href={`/practice?topic=${encodeURIComponent(topic)}`}
-              className="p-4 border rounded-lg hover:shadow-md transition-shadow"
+              className="p-4 border border-border rounded-lg hover:bg-accent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <h3 className="font-semibold mb-2">{t('practiceMode')}</h3>
               <p className="text-sm text-muted-foreground">{t('practiceModeHint')}</p>
@@ -248,7 +248,7 @@ export default async function TopicPage({
 
             <Link
               href="/algorithms"
-              className="p-4 border rounded-lg hover:shadow-md transition-shadow"
+              className="p-4 border border-border rounded-lg hover:bg-accent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <h3 className="font-semibold mb-2">{t('algorithmVisualizations')}</h3>
               <p className="text-sm text-muted-foreground">{t('algorithmVisualizationsHint')}</p>

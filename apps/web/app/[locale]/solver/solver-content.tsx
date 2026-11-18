@@ -95,7 +95,6 @@ function FeatureCard({ card }: { card: FeatureCard }) {
       style={{
         background: 'var(--color-muted)',
         borderColor: 'var(--color-border)',
-        boxShadow: `0 0 20px var(--color-border)`,
       }}
     >
       <div className="relative min-w-0">
@@ -374,7 +373,6 @@ export function SolverPageContent() {
             style={{
               background: 'var(--color-muted)',
               borderColor: 'var(--color-border)',
-              boxShadow: `0 0 20px var(--color-border)`,
             }}
             initial={{ opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}

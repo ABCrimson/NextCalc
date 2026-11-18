@@ -106,8 +106,8 @@ function GalleryCard({
       aria-label={`${openLabel}: ${worksheet.title}`}
       className={[
         'group flex flex-col gap-3 rounded-xl border border-border/50 bg-card/50 backdrop-blur-md',
-        'p-5 shadow-sm transition-all duration-200',
-        'hover:border-cyan-500/40 hover:shadow-md hover:shadow-cyan-500/5',
+        'p-5 transition-all duration-200',
+        'hover:border-cyan-500/40',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
       ].join(' ')}
     >

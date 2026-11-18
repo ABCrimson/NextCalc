@@ -1498,11 +1498,7 @@ export function ComplexPanel() {
         <Tabs defaultValue="binary">
           <TabsList className="grid w-full grid-cols-3 mb-6 p-1 rounded-xl border border-border bg-muted">
             {(['binary', 'unary', 'history'] as const).map((tab) => (
-              <TabsTrigger
-                key={tab}
-                value={tab}
-                className="rounded-lg text-sm transition-all duration-200 data-[state=active]:shadow-sm"
-              >
+              <TabsTrigger key={tab} value={tab} className="rounded-lg text-sm">
                 {t(`tabs.${tab}`)}
               </TabsTrigger>
             ))}

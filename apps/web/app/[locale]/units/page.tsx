@@ -35,7 +35,7 @@ const CATEGORY_CARDS = [
     unitCount: 11,
     exampleUnits: 'nm, μm, mm, cm, m, km, in, ft, yd, mi, nmi',
     colorClasses:
-      'from-blue-100/60 dark:from-blue-950/40 to-blue-100/60 dark:to-blue-900/40 border-blue-500/40 hover:border-blue-400/70 shadow-[0_0_15px_oklch(0.6231_0.188_259.81_/_0.2)] hover:shadow-[0_0_25px_oklch(0.6231_0.188_259.81_/_0.35)]',
+      'from-blue-100/60 dark:from-blue-950/40 to-blue-100/60 dark:to-blue-900/40 border-blue-500/40 hover:border-blue-400/70',
     headingClasses: 'text-blue-800 dark:text-blue-300',
     textClasses: 'text-blue-800 dark:text-blue-200/80',
     countClasses: 'text-muted-foreground',
@@ -46,7 +46,7 @@ const CATEGORY_CARDS = [
     unitCount: 8,
     exampleUnits: 'mg, g, kg, t, oz, lb, st, ton',
     colorClasses:
-      'from-emerald-100/60 dark:from-emerald-950/40 to-emerald-100/60 dark:to-emerald-900/40 border-emerald-500/40 hover:border-emerald-400/70 shadow-[0_0_15px_oklch(0.6959_0.1491_162.48_/_0.2)] hover:shadow-[0_0_25px_oklch(0.6959_0.1491_162.48_/_0.35)]',
+      'from-emerald-100/60 dark:from-emerald-950/40 to-emerald-100/60 dark:to-emerald-900/40 border-emerald-500/40 hover:border-emerald-400/70',
     headingClasses: 'text-emerald-800 dark:text-emerald-300',
     textClasses: 'text-emerald-800 dark:text-emerald-200/80',
     countClasses: 'text-muted-foreground',
@@ -57,7 +57,7 @@ const CATEGORY_CARDS = [
     unitCount: 4,
     exampleUnits: '°C, °F, K, °R',
     colorClasses:
-      'from-rose-100/60 dark:from-rose-950/40 to-rose-100/60 dark:to-rose-900/40 border-rose-500/40 hover:border-rose-400/70 shadow-[0_0_15px_oklch(0.645_0.2154_16.44_/_0.2)] hover:shadow-[0_0_25px_oklch(0.645_0.2154_16.44_/_0.35)]',
+      'from-rose-100/60 dark:from-rose-950/40 to-rose-100/60 dark:to-rose-900/40 border-rose-500/40 hover:border-rose-400/70',
     headingClasses: 'text-rose-800 dark:text-rose-300',
     textClasses: 'text-rose-800 dark:text-rose-200/80',
     countClasses: 'text-muted-foreground',
@@ -68,7 +68,7 @@ const CATEGORY_CARDS = [
     unitCount: 9,
     exampleUnits: 'mL, L, m³, fl oz, cup, pt, qt, gal, Imp gal',
     colorClasses:
-      'from-cyan-100/60 dark:from-cyan-950/40 to-cyan-100/60 dark:to-cyan-900/40 border-cyan-500/40 hover:border-cyan-400/70 shadow-[0_0_15px_oklch(0.7148_0.1257_215.22_/_0.2)] hover:shadow-[0_0_25px_oklch(0.7148_0.1257_215.22_/_0.35)]',
+      'from-cyan-100/60 dark:from-cyan-950/40 to-cyan-100/60 dark:to-cyan-900/40 border-cyan-500/40 hover:border-cyan-400/70',
     headingClasses: 'text-cyan-800 dark:text-cyan-300',
     textClasses: 'text-cyan-800 dark:text-cyan-200/80',
     countClasses: 'text-muted-foreground',
@@ -79,7 +79,7 @@ const CATEGORY_CARDS = [
     unitCount: 10,
     exampleUnits: 'mm², cm², m², km², in², ft², yd², mi², ac, ha',
     colorClasses:
-      'from-amber-100/60 dark:from-amber-950/40 to-amber-100/60 dark:to-amber-900/40 border-amber-500/40 hover:border-amber-400/70 shadow-[0_0_15px_oklch(0.7686_0.1647_70.08_/_0.2)] hover:shadow-[0_0_25px_oklch(0.7686_0.1647_70.08_/_0.35)]',
+      'from-amber-100/60 dark:from-amber-950/40 to-amber-100/60 dark:to-amber-900/40 border-amber-500/40 hover:border-amber-400/70',
     headingClasses: 'text-amber-800 dark:text-amber-300',
     textClasses: 'text-amber-800 dark:text-amber-200/80',
     countClasses: 'text-muted-foreground',
@@ -90,7 +90,7 @@ const CATEGORY_CARDS = [
     unitCount: 6,
     exampleUnits: 'm/s, km/h, mph, kn, ft/s, Mach',
     colorClasses:
-      'from-orange-100/60 dark:from-orange-950/40 to-orange-100/60 dark:to-orange-900/40 border-orange-500/40 hover:border-orange-400/70 shadow-[0_0_15px_oklch(0.7049_0.1867_47.6_/_0.2)] hover:shadow-[0_0_25px_oklch(0.7049_0.1867_47.6_/_0.35)]',
+      'from-orange-100/60 dark:from-orange-950/40 to-orange-100/60 dark:to-orange-900/40 border-orange-500/40 hover:border-orange-400/70',
     headingClasses: 'text-orange-800 dark:text-orange-300',
     textClasses: 'text-orange-800 dark:text-orange-200/80',
     countClasses: 'text-muted-foreground',
@@ -101,7 +101,7 @@ const CATEGORY_CARDS = [
     unitCount: 8,
     exampleUnits: 'ms, s, min, h, d, wk, mo, yr',
     colorClasses:
-      'from-purple-100/60 dark:from-purple-950/40 to-purple-100/60 dark:to-purple-900/40 border-purple-500/40 hover:border-purple-400/70 shadow-[0_0_15px_oklch(0.6268_0.2325_303.9_/_0.2)] hover:shadow-[0_0_25px_oklch(0.6268_0.2325_303.9_/_0.35)]',
+      'from-purple-100/60 dark:from-purple-950/40 to-purple-100/60 dark:to-purple-900/40 border-purple-500/40 hover:border-purple-400/70',
     headingClasses: 'text-purple-800 dark:text-purple-300',
     textClasses: 'text-purple-800 dark:text-purple-200/80',
     countClasses: 'text-muted-foreground',
@@ -112,7 +112,7 @@ const CATEGORY_CARDS = [
     unitCount: 10,
     exampleUnits: 'b, B, KB, MB, GB, TB, PB, KiB, MiB, GiB',
     colorClasses:
-      'from-indigo-100/60 dark:from-indigo-950/40 to-indigo-100/60 dark:to-indigo-900/40 border-indigo-500/40 hover:border-indigo-400/70 shadow-[0_0_15px_oklch(0.5854_0.2041_277.12_/_0.2)] hover:shadow-[0_0_25px_oklch(0.5854_0.2041_277.12_/_0.35)]',
+      'from-indigo-100/60 dark:from-indigo-950/40 to-indigo-100/60 dark:to-indigo-900/40 border-indigo-500/40 hover:border-indigo-400/70',
     headingClasses: 'text-indigo-800 dark:text-indigo-300',
     textClasses: 'text-indigo-800 dark:text-indigo-200/80',
     countClasses: 'text-muted-foreground',
@@ -123,7 +123,7 @@ const CATEGORY_CARDS = [
     unitCount: 8,
     exampleUnits: 'Pa, kPa, MPa, bar, mbar, atm, psi, mmHg',
     colorClasses:
-      'from-sky-100/60 dark:from-sky-950/40 to-sky-100/60 dark:to-sky-900/40 border-sky-500/40 hover:border-sky-400/70 shadow-[0_0_15px_oklch(0.6847_0.1479_237.32_/_0.2)] hover:shadow-[0_0_25px_oklch(0.6847_0.1479_237.32_/_0.35)]',
+      'from-sky-100/60 dark:from-sky-950/40 to-sky-100/60 dark:to-sky-900/40 border-sky-500/40 hover:border-sky-400/70',
     headingClasses: 'text-sky-800 dark:text-sky-300',
     textClasses: 'text-sky-800 dark:text-sky-200/80',
     countClasses: 'text-muted-foreground',
@@ -134,7 +134,7 @@ const CATEGORY_CARDS = [
     unitCount: 9,
     exampleUnits: 'J, kJ, cal, kcal, Wh, kWh, eV, BTU, ft·lbf',
     colorClasses:
-      'from-yellow-100/60 dark:from-yellow-950/40 to-yellow-100/60 dark:to-yellow-900/40 border-yellow-500/40 hover:border-yellow-400/70 shadow-[0_0_15px_oklch(0.7952_0.1617_86.05_/_0.2)] hover:shadow-[0_0_25px_oklch(0.7952_0.1617_86.05_/_0.35)]',
+      'from-yellow-100/60 dark:from-yellow-950/40 to-yellow-100/60 dark:to-yellow-900/40 border-yellow-500/40 hover:border-yellow-400/70',
     headingClasses: 'text-yellow-800 dark:text-yellow-300',
     textClasses: 'text-yellow-800 dark:text-yellow-200/80',
     countClasses: 'text-muted-foreground',
@@ -145,7 +145,7 @@ const CATEGORY_CARDS = [
     unitCount: 6,
     exampleUnits: 'N, kN, dyn, lbf, kgf, ozf',
     colorClasses:
-      'from-red-100/60 dark:from-red-950/40 to-red-100/60 dark:to-red-900/40 border-red-500/40 hover:border-red-400/70 shadow-[0_0_15px_oklch(0.6368_0.2078_25.33_/_0.2)] hover:shadow-[0_0_25px_oklch(0.6368_0.2078_25.33_/_0.35)]',
+      'from-red-100/60 dark:from-red-950/40 to-red-100/60 dark:to-red-900/40 border-red-500/40 hover:border-red-400/70',
     headingClasses: 'text-red-800 dark:text-red-300',
     textClasses: 'text-red-800 dark:text-red-200/80',
     countClasses: 'text-muted-foreground',
@@ -156,7 +156,7 @@ const CATEGORY_CARDS = [
     unitCount: 6,
     exampleUnits: '°, rad, grad, arcmin, arcsec, rev',
     colorClasses:
-      'from-teal-100/60 dark:from-teal-950/40 to-teal-100/60 dark:to-teal-900/40 border-teal-500/40 hover:border-teal-400/70 shadow-[0_0_15px_oklch(0.7038_0.123_182.5_/_0.2)] hover:shadow-[0_0_25px_oklch(0.7038_0.123_182.5_/_0.35)]',
+      'from-teal-100/60 dark:from-teal-950/40 to-teal-100/60 dark:to-teal-900/40 border-teal-500/40 hover:border-teal-400/70',
     headingClasses: 'text-teal-800 dark:text-teal-300',
     textClasses: 'text-teal-800 dark:text-teal-200/80',
     countClasses: 'text-muted-foreground',
@@ -245,7 +245,7 @@ export default async function UnitsPage() {
         </header>
 
         {/* Interactive converter — glass morphism card */}
-        <div className="backdrop-blur-md bg-card/50 border border-border rounded-2xl overflow-hidden shadow-[0_0_30px_oklch(0.55_0.27_264_/_0.08)]">
+        <div className="backdrop-blur-md bg-card/50 border border-border rounded-2xl overflow-hidden">
           <UnitConverter />
         </div>
 
@@ -268,7 +268,7 @@ export default async function UnitsPage() {
             {EXAMPLE_CONVERSIONS.map(({ accent, category, id }) => (
               <div
                 key={id}
-                className="p-3 rounded-xl backdrop-blur-md bg-card/50 border border-border shadow-sm hover:border-border/80 transition-colors duration-200"
+                className="p-3 rounded-xl backdrop-blur-md bg-card/50 border border-border hover:border-border/80 transition-colors duration-200"
               >
                 <p className="font-mono text-sm text-foreground/80">
                   <span className={`font-semibold ${accent}`}>{t(`category.${category}`)}: </span>
@@ -293,7 +293,6 @@ export default async function UnitsPage() {
               background:
                 'linear-gradient(135deg, light-dark(oklch(0.65 0.22 264 / 0.06), oklch(0.18 0.03 264 / 0.50)), light-dark(oklch(0.65 0.22 264 / 0.03), oklch(0.16 0.025 264 / 0.40)))',
               borderColor: 'oklch(0.55 0.20 264 / 0.40)',
-              boxShadow: '0 0 15px oklch(0.55 0.27 264 / 0.15)',
             }}
           >
             {/* Hover overlay */}

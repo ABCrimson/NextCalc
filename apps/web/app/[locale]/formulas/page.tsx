@@ -999,7 +999,7 @@ export default function FormulasPage() {
                           'border transition-all duration-200',
                           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                           isActive
-                            ? 'border-foreground bg-muted text-foreground shadow-sm'
+                            ? 'border-foreground bg-muted text-foreground'
                             : 'bg-background border-border text-foreground hover:border-border/80 hover:bg-muted/30',
                         )}
                       >

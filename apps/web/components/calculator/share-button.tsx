@@ -384,7 +384,7 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
                 exit="exit"
                 transition={transition}
                 className={cn(
-                  'rounded-2xl border border-border bg-popover p-4 shadow-xl shadow-primary/10',
+                  'rounded-2xl border border-border bg-popover p-4',
                   'ring-1 ring-white/5',
                   // glass-heavy from globals.css
                   'backdrop-blur-xl',
@@ -417,7 +417,7 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
                       'flex items-center justify-center gap-2 w-full rounded-xl px-3 py-2.5',
                       'text-sm font-semibold transition-all duration-200',
                       'bg-primary text-primary-foreground',
-                      'hover:bg-primary/90 hover:shadow-lg hover:shadow-primary/25 hover:-translate-y-0.5',
+                      'hover:bg-primary/90 hover:-translate-y-0.5',
                       'active:scale-[0.98]',
                       'disabled:pointer-events-none disabled:opacity-60',
                       'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
@@ -477,7 +477,7 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
                         'flex items-center justify-center gap-2 w-full rounded-xl px-3 py-2.5',
                         'text-sm font-medium transition-all duration-200',
                         'border border-border bg-background text-foreground',
-                        'hover:bg-accent hover:border-accent-foreground/20 hover:shadow-md',
+                        'hover:bg-accent hover:border-accent-foreground/20',
                         'active:scale-[0.98]',
                         'disabled:pointer-events-none disabled:opacity-60',
                         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',

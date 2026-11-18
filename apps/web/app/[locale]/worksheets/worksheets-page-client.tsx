@@ -292,7 +292,7 @@ export function WorksheetsPageClient({ initialWorksheets, user }: WorksheetsPage
                 exit={{ opacity: 0, scale: 0.95 }}
                 transition={{ duration: 0.2 }}
               >
-                <div className="group relative rounded-2xl border border-border bg-card/80 backdrop-blur-sm p-5 hover:border-primary/30 hover:shadow-lg transition-all">
+                <div className="group relative rounded-2xl border border-border bg-card/80 backdrop-blur-sm p-5 hover:border-primary/30 transition-all">
                   <Link href={`/worksheet?id=${ws.id}`} className="block">
                     <h3 className="font-semibold text-foreground truncate group-hover:text-primary transition-colors">
                       {ws.title}

@@ -1,7 +1,6 @@
 'use client';
 
 import { type LucideIcon, Monitor, Moon, Sun } from 'lucide-react';
-import { m } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useEffectEvent } from 'react';
 import { Button } from '@/components/ui/button';
@@ -24,13 +23,6 @@ const ICONS = [
   Icon: LucideIcon;
   className: string;
 }[];
-
-/** Hover glow per preference. */
-const GLOW: Readonly<Record<ThemePreference, string>> = {
-  light: '0 0 20px rgba(251, 191, 36, 0.3)',
-  dark: '0 0 20px rgba(96, 165, 250, 0.3)',
-  system: '0 0 20px rgba(148, 163, 184, 0.3)',
-};
 
 /**
  * Theme Toggle Component
@@ -102,17 +94,6 @@ export function ThemeToggle() {
             aria-hidden="true"
           />
         ))}
-
-        {/* Glow effect on hover */}
-        <m.div
-          className="absolute inset-0 rounded-md"
-          initial={{ opacity: 0 }}
-          whileHover={{
-            opacity: 1,
-            boxShadow: GLOW[theme],
-          }}
-          transition={{ duration: 0.2 }}
-        />
       </Button>
     </>
   );

@@ -558,7 +558,7 @@ function SolutionStepCard({ step, isExpanded, onToggle }: SolutionStepCardProps)
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.3, delay: step.stepNumber * 0.05 }}
     >
-      <Card className="overflow-hidden hover:shadow-md transition-shadow">
+      <Card className="overflow-hidden">
         <button
           type="button"
           onClick={onToggle}

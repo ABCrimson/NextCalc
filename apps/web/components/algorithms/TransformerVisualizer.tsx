@@ -697,7 +697,6 @@ export function TransformerVisualizer({
                       'linear-gradient(135deg, rgba(10,10,28,0.72) 0%, rgba(18,14,42,0.72) 100%)',
                     backdropFilter: 'blur(12px)',
                     border: '1px solid rgba(100,80,200,0.20)',
-                    boxShadow: '0 8px 32px oklch(0 0 0 / 0.38)',
                   }}
                 >
                   <canvas
@@ -747,8 +746,6 @@ export function TransformerVisualizer({
                         'linear-gradient(135deg, rgba(10,8,28,0.60) 0%, rgba(18,14,42,0.60) 100%)',
                       backdropFilter: 'blur(12px)',
                       border: '1px solid rgba(90,70,180,0.18)',
-                      boxShadow:
-                        '0 8px 32px rgba(0,0,0,0.32), inset 0 1px 1px rgba(255,255,255,0.06)',
                     }}
                     aria-label={t('matrix.heatmapLabel')}
                   >
@@ -842,7 +839,7 @@ export function TransformerVisualizer({
                                 'text-[0.62rem] sm:text-[0.68rem] font-bold',
                                 'rounded-md cursor-pointer select-none overflow-hidden',
                                 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-                                'transition-[box-shadow,border-color] duration-200 ease-out',
+                                'transition-[border-color] duration-200 ease-out',
                                 isHovered && 'z-10',
                               )}
                               style={{
@@ -853,11 +850,7 @@ export function TransformerVisualizer({
                                   ? colors.bgGrad
                                   : 'oklch(0.20 0.02 260 / 0.30)',
                                 color: intensity > 0.52 ? '#ffffff' : 'oklch(0.72 0.06 260)',
-                                boxShadow: isHovered
-                                  ? `0 8px 24px ${colors.glow}, 0 0 0 2px ${colors.border}`
-                                  : intensity > 0.58
-                                    ? `0 3px 10px ${colors.glow}`
-                                    : 'none',
+                                outline: isHovered ? `2px solid ${colors.border}` : undefined,
                                 border: `1px solid ${colors.border}`,
                                 textShadow: intensity > 0.52 ? '0 1px 6px rgba(0,0,0,0.9)' : 'none',
                                 willChange: 'transform',
@@ -1152,30 +1145,29 @@ export function TransformerVisualizer({
                     'linear-gradient(135deg, rgba(10,8,28,0.55) 0%, rgba(18,14,42,0.55) 100%)',
                   backdropFilter: 'blur(12px)',
                   border: '1px solid rgba(90,70,180,0.25)',
-                  boxShadow: '0 4px 16px oklch(0 0 0 / 0.28), inset 0 1px 1px oklch(1 0 0 / 0.06)',
                 }}
               >
                 <TabsTrigger
                   value="overview"
-                  className="text-xs sm:text-sm py-2 rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=active]:shadow-md data-[state=inactive]:text-muted-foreground"
+                  className="text-xs sm:text-sm py-2 rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
                 >
                   {t('explain.tabs.overview')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="math"
-                  className="text-xs sm:text-sm py-2 rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=active]:shadow-md data-[state=inactive]:text-muted-foreground"
+                  className="text-xs sm:text-sm py-2 rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
                 >
                   {t('explain.tabs.math')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="multihead"
-                  className="text-xs sm:text-sm py-2 rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=active]:shadow-md data-[state=inactive]:text-muted-foreground"
+                  className="text-xs sm:text-sm py-2 rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
                 >
                   {t('explain.tabs.multihead')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="tips"
-                  className="text-xs sm:text-sm py-2 rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=active]:shadow-md data-[state=inactive]:text-muted-foreground"
+                  className="text-xs sm:text-sm py-2 rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
                 >
                   {t('explain.tabs.tips')}
                 </TabsTrigger>

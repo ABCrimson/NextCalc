@@ -179,7 +179,7 @@ function Toolbar({ titleInputId }: ToolbarProps) {
   }, [resetWorksheet]);
 
   return (
-    <header className="flex flex-col sm:flex-row items-start sm:items-center gap-3 mb-6 rounded-xl border border-border/40 bg-card/40 backdrop-blur-md px-4 py-3 shadow-sm">
+    <header className="flex flex-col sm:flex-row items-start sm:items-center gap-3 mb-6 rounded-xl border border-border/40 bg-card/40 backdrop-blur-md px-4 py-3">
       {/* Title */}
       <div className="flex-1 min-w-0">
         {isEditingTitle ? (
@@ -399,7 +399,7 @@ function VariablesSidebar({ cells }: { cells: readonly WorksheetCell[] }) {
 
   return (
     <aside
-      className="rounded-xl border border-border/50 bg-card/50 backdrop-blur-md overflow-hidden shadow-sm"
+      className="rounded-xl border border-border/50 bg-card/50 backdrop-blur-md overflow-hidden"
       aria-label="Worksheet variables"
     >
       <button
@@ -663,7 +663,7 @@ function AddCellFAB({ onAdd }: { onAdd: AddCellHandler }) {
               <button
                 type="button"
                 className={cn(
-                  'flex items-center gap-2 px-3 py-2 rounded-full text-sm font-medium text-white shadow-lg transition-all duration-200',
+                  'flex items-center gap-2 px-3 py-2 rounded-full text-sm font-medium text-white',
                   color,
                   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                 )}
@@ -683,7 +683,7 @@ function AddCellFAB({ onAdd }: { onAdd: AddCellHandler }) {
       <button
         type="button"
         className={cn(
-          'flex items-center justify-center size-12 rounded-full bg-primary text-primary-foreground shadow-xl',
+          'flex items-center justify-center size-12 rounded-full bg-primary text-primary-foreground',
           'hover:bg-primary/90 active:scale-95 transition-all duration-200',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
         )}

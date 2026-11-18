@@ -618,7 +618,6 @@ export default function MLAlgorithmsPage() {
                 background:
                   'linear-gradient(135deg, light-dark(oklch(0.65 0.22 264 / 0.06), oklch(0.18 0.03 264 / 0.5)), light-dark(oklch(0.65 0.22 264 / 0.03), oklch(0.16 0.025 264 / 0.4)))',
                 borderColor: 'oklch(0.65 0.22 264 / 0.4)',
-                boxShadow: '0 0 20px oklch(0.55 0.27 264 / 0.12)',
               }}
             >
               <div
@@ -640,7 +639,6 @@ export default function MLAlgorithmsPage() {
                     className="size-2 rounded-full"
                     style={{
                       background: 'oklch(0.65 0.22 264)',
-                      boxShadow: '0 0 8px oklch(0.65 0.22 264 / 0.8)',
                     }}
                   />
                   <h3
@@ -668,7 +666,6 @@ export default function MLAlgorithmsPage() {
                 background:
                   'linear-gradient(135deg, light-dark(oklch(0.65 0.22 300 / 0.06), oklch(0.18 0.03 300 / 0.5)), light-dark(oklch(0.65 0.22 300 / 0.03), oklch(0.16 0.025 300 / 0.4)))',
                 borderColor: 'oklch(0.63 0.20 300 / 0.4)',
-                boxShadow: '0 0 20px oklch(0.58 0.22 300 / 0.12)',
               }}
             >
               <div
@@ -690,7 +687,6 @@ export default function MLAlgorithmsPage() {
                     className="size-2 rounded-full"
                     style={{
                       background: 'oklch(0.63 0.20 300)',
-                      boxShadow: '0 0 8px oklch(0.63 0.20 300 / 0.8)',
                     }}
                   />
                   <h3
@@ -717,7 +713,6 @@ export default function MLAlgorithmsPage() {
                 background:
                   'linear-gradient(135deg, light-dark(oklch(0.65 0.22 155 / 0.06), oklch(0.18 0.03 155 / 0.5)), light-dark(oklch(0.65 0.22 155 / 0.03), oklch(0.16 0.025 155 / 0.4)))',
                 borderColor: 'oklch(0.65 0.18 155 / 0.4)',
-                boxShadow: '0 0 20px oklch(0.65 0.18 155 / 0.12)',
               }}
             >
               <div
@@ -739,7 +734,6 @@ export default function MLAlgorithmsPage() {
                     className="size-2 rounded-full"
                     style={{
                       background: 'oklch(0.65 0.18 155)',
-                      boxShadow: '0 0 8px oklch(0.65 0.18 155 / 0.8)',
                     }}
                   />
                   <h3
@@ -766,7 +760,6 @@ export default function MLAlgorithmsPage() {
                 background:
                   'linear-gradient(135deg, light-dark(oklch(0.65 0.22 355 / 0.06), oklch(0.18 0.03 25 / 0.5)), light-dark(oklch(0.65 0.22 355 / 0.03), oklch(0.16 0.025 25 / 0.4)))',
                 borderColor: 'oklch(0.65 0.20 355 / 0.4)',
-                boxShadow: '0 0 20px oklch(0.65 0.20 355 / 0.12)',
               }}
             >
               <div
@@ -788,7 +781,6 @@ export default function MLAlgorithmsPage() {
                     className="size-2 rounded-full"
                     style={{
                       background: 'oklch(0.65 0.20 355)',
-                      boxShadow: '0 0 8px oklch(0.65 0.20 355 / 0.8)',
                     }}
                   />
                   <h3

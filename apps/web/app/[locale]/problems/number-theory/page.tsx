@@ -3556,7 +3556,7 @@ export default function NumberTheoryPage() {
                 'flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-200',
                 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                 activeTab === id
-                  ? 'bg-primary text-primary-foreground shadow-md'
+                  ? 'bg-primary text-primary-foreground'
                   : 'bg-muted hover:bg-accent text-muted-foreground hover:text-foreground',
               )}
               aria-pressed={activeTab === id}

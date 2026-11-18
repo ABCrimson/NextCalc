@@ -120,7 +120,7 @@ export function SharedCalculationView({ shared }: SharedCalculationViewProps) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.1, ease: [0.4, 0, 0.2, 1] }}
         >
-          <Card className="p-8 glass-heavy noise rounded-2xl shadow-2xl shadow-primary/10 ring-1 ring-white/5">
+          <Card className="p-8 glass-heavy noise rounded-2xl ring-1 ring-white/5">
             {/* LaTeX display */}
             <div className="mb-6">
               <div
@@ -158,7 +158,7 @@ export function SharedCalculationView({ shared }: SharedCalculationViewProps) {
                 asChild
                 className={cn(
                   'flex-1 w-full bg-linear-to-r/oklab from-primary via-calculator-operator to-calculator-equals',
-                  'hover:opacity-90 transition-opacity shadow-lg shadow-primary/25',
+                  'hover:opacity-90 transition-opacity',
                 )}
                 size="lg"
               >

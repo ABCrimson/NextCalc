@@ -67,7 +67,6 @@ export function UserProfileCard({ user }: UserProfileCardProps) {
             'flex size-20 shrink-0 items-center justify-center rounded-full text-xl font-bold',
             'bg-linear-to-br/oklab from-indigo-500/30 via-purple-500/30 to-pink-500/30',
             'border-2 border-indigo-500/40',
-            'shadow-[0_0_24px_oklch(0.55_0.27_264/0.2)]',
           )}
         >
           {user.image ? (

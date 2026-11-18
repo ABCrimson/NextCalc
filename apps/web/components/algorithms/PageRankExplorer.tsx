@@ -654,8 +654,6 @@ export function PageRankExplorer({
                   background:
                     'linear-gradient(135deg, oklch(0.13 0.02 264) 0%, oklch(0.10 0.015 250) 100%)',
                   border: '1px solid oklch(0.28 0.04 264 / 0.6)',
-                  boxShadow:
-                    '0 0 0 1px oklch(0.55 0.27 264 / 0.08), 0 8px 32px oklch(0.10 0.02 264 / 0.5)',
                 }}
               >
                 {graph.nodes.length === 0 ? (

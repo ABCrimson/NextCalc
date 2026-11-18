@@ -177,7 +177,7 @@ export function AlgorithmPage({
             </button>
             <output
               aria-live="polite"
-              className="absolute right-0 top-full z-10 mt-2 whitespace-nowrap rounded-md bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow-md empty:sr-only"
+              className="absolute right-0 top-full z-10 mt-2 whitespace-nowrap rounded-md bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow-overlay empty:sr-only"
             >
               {shareStatus}
             </output>

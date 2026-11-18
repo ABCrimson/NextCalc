@@ -480,7 +480,7 @@ function ProblemCard({
     >
       <Card
         className={cn(
-          'cursor-pointer transition-all hover:shadow-lg hover:scale-[1.02]',
+          'cursor-pointer transition-all hover:scale-[1.02]',
           viewMode === 'list' && 'flex',
         )}
         onClick={onClick}

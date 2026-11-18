@@ -158,7 +158,7 @@ function DeleteButton({ onDelete, label }: DeleteButtonProps) {
         absolute -top-2.5 -right-2.5
         size-5 flex items-center justify-center
         rounded-full bg-red-600 border border-red-400
-        text-white shadow-md
+        text-white
         hover:bg-red-500 transition-colors duration-150
         focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
       "
@@ -436,7 +436,7 @@ export function Annotations({
                 'flex items-center gap-1',
                 'px-2 py-1 rounded-md',
                 'text-xs font-mono font-medium',
-                'border shadow-md',
+                'border',
                 'transition-all duration-150',
                 'cursor-pointer',
                 isSelected ? 'ring-2 ring-offset-1 ring-offset-background z-20' : 'z-10 hover:z-20',
@@ -452,9 +452,6 @@ export function Annotations({
                   ? color
                   : 'color-mix(in oklch, var(--color-border) 80%, transparent)',
                 color,
-                boxShadow: isSelected
-                  ? `0 0 0 2px ${color}60, 0 4px 12px rgba(0,0,0,0.4)`
-                  : '0 2px 8px rgba(0,0,0,0.3)',
               }}
               onClick={(e) => {
                 e.stopPropagation();
@@ -485,7 +482,6 @@ export function Annotations({
                 style={{
                   transform: 'translate(-50%, 200%)',
                   backgroundColor: color,
-                  boxShadow: `0 0 4px ${color}`,
                 }}
                 aria-hidden="true"
               />

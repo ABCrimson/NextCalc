@@ -188,8 +188,6 @@ function StatCard({ label, value, accent, onCopy, copied }: StatCardProps) {
         'border border-border',
         'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60',
         'backdrop-blur-md',
-        'shadow-[0_2px_8px_0_oklch(0_0_0_/_0.08)]',
-        'hover:shadow-[0_4px_16px_0_oklch(0_0_0_/_0.12)]',
         'hover:border-primary/30',
         'transition-all duration-300',
       )}
@@ -517,7 +515,7 @@ function BoxPlot({ stats, width = 400, height = 110 }: BoxPlotProps) {
       {/* Hover tooltip (rendered outside SVG for proper positioning) */}
       {hoveredStat && (
         <div
-          className="fixed bg-popover text-popover-foreground border border-border rounded-lg px-3 py-2 text-sm shadow-lg pointer-events-none z-50"
+          className="fixed bg-popover text-popover-foreground border border-border rounded-lg px-3 py-2 text-sm pointer-events-none z-50 shadow-overlay"
           style={{ left: hoveredStat.x + 12, top: hoveredStat.y - 10 }}
         >
           <span className="font-medium">{hoveredStat.label}:</span> {hoveredStat.value.toFixed(4)}
@@ -632,7 +630,6 @@ function GlassPanel({ children, className, accent = 'primary' }: GlassPanelProps
         'border border-border',
         'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60',
         'backdrop-blur-md',
-        'shadow-[0_8px_32px_0_oklch(0_0_0_/_0.10)]',
         className,
       )}
     >
@@ -1035,7 +1032,7 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
 
   if (!statsModule) {
     return (
-      <Card className="w-full max-w-4xl bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border-border shadow-[0_8px_32px_0_oklch(0_0_0_/_0.10)]">
+      <Card className="w-full max-w-4xl bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border-border">
         <CardContent className="p-8">
           {loadFailed ? (
             <Alert variant="destructive" live="assertive" className="flex items-start gap-2">
@@ -1063,7 +1060,6 @@ IQR: ${formatNumber(descriptiveStats.iqr)}
         'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60',
         'backdrop-blur-md',
         'border border-border',
-        'shadow-[0_8px_32px_0_oklch(0_0_0_/_0.10)]',
         'relative overflow-hidden',
       )}
     >

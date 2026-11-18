@@ -286,9 +286,6 @@ export function SymbolicPageClient() {
             <Link
               href="/symbolic/taylor"
               className="group block p-6 rounded-xl backdrop-blur-md bg-card/50 border border-border hover:border-orange-400/60 transition-all duration-300 overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              style={{
-                boxShadow: '0 0 15px oklch(0.65 0.22 45 / 0.15)',
-              }}
             >
               {/* hover glow layer */}
               <div
@@ -339,7 +336,6 @@ export function SymbolicPageClient() {
                 style={{
                   background: `linear-gradient(135deg, light-dark(oklch(0.65 0.20 ${card.hue} / 0.06), oklch(0.18 0.03 ${card.hue} / 0.45)), light-dark(oklch(0.65 0.20 ${card.hue} / 0.03), oklch(0.16 0.025 ${card.hue} / 0.35)))`,
                   borderColor: `oklch(0.62 0.20 ${card.hue} / 0.35)`,
-                  boxShadow: `0 0 18px oklch(0.55 0.22 ${card.hue} / 0.14)`,
                   animation: `symbolic-card-up 0.45s cubic-bezier(0.22,1,0.36,1) ${idx * 0.12}s both`,
                 }}
               >
@@ -365,7 +361,6 @@ export function SymbolicPageClient() {
                       className="size-2 rounded-full shrink-0"
                       style={{
                         background: `oklch(0.65 0.20 ${card.hue})`,
-                        boxShadow: `0 0 8px oklch(0.65 0.20 ${card.hue} / 0.80)`,
                       }}
                     />
                     <h3

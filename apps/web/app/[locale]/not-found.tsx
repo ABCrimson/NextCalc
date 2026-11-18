@@ -36,7 +36,7 @@ export default function NotFound() {
         />
       </div>
 
-      <Card className="max-w-2xl w-full p-8 md:p-12 bg-card/95 backdrop-blur-md border-border shadow-2xl">
+      <Card className="max-w-2xl w-full p-8 md:p-12 bg-card/95 backdrop-blur-md border-border">
         <div className="text-center space-y-8">
           {/* Large 404 */}
           <div className="space-y-4">

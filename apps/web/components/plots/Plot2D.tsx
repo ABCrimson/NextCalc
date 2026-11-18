@@ -603,7 +603,6 @@ export function Plot2D({
               px-3 py-2 rounded-xl
               bg-background
               border border-border
-              shadow-[0_4px_16px_oklch(0_0_0_/_0.4)]
             "
             >
               <AnnotationToolbar
@@ -619,7 +618,7 @@ export function Plot2D({
 
       <canvas
         ref={elementRef}
-        className="absolute inset-0 size-full border border-border rounded-lg shadow-[0_0_20px_oklch(0.7148_0.1257_215.22_/_0.15)]"
+        className="absolute inset-0 size-full border border-border rounded-lg"
         style={{
           width: '100%',
           height: '100%',
@@ -698,7 +697,7 @@ export function Plot2D({
       )}
 
       {enableInteractions && isReady && (
-        <div className="absolute bottom-2 left-2 bg-background/90 backdrop-blur-sm p-2 rounded shadow-lg text-xs text-foreground/80 border border-border">
+        <div className="absolute bottom-2 left-2 bg-background/90 backdrop-blur-sm p-2 rounded text-xs text-foreground/80 border border-border">
           {config.type === '2d-polar' ? t('canvasHint.polar') : t('canvasHint.cartesian')}
         </div>
       )}

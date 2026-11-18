@@ -57,7 +57,6 @@ export default async function StatsPage() {
                 style={{
                   background: 'oklch(0.65 0.22 264 / 0.10)',
                   border: '1px solid oklch(0.65 0.22 264 / 0.22)',
-                  boxShadow: '0 0 24px oklch(0.65 0.22 264 / 0.15)',
                 }}
                 aria-hidden="true"
               >

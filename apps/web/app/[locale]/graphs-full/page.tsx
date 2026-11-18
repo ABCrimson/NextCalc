@@ -773,7 +773,7 @@ function ContextMenu({ target, onDeleteNode, onDeleteEdge, onClose }: ContextMen
       exit={{ opacity: 0, scale: 0.92 }}
       transition={{ duration: 0.12 }}
       style={{ left: target.x, top: target.y }}
-      className="absolute z-50 min-w-36 rounded-lg border border-border bg-popover/95 backdrop-blur-md shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)] overflow-hidden"
+      className="absolute z-50 min-w-36 rounded-lg border border-border bg-popover/95 backdrop-blur-md overflow-hidden shadow-overlay"
     >
       <div className="px-3 py-1.5 text-xs font-medium text-muted-foreground border-b border-border">
         {target.kind === 'node'
@@ -1418,7 +1418,7 @@ export default function GraphAlgorithmsPage() {
   // RENDER
   // -------------------------------------------------------------------------
   const glassPanel =
-    'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)]';
+    'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border';
 
   return (
     <div className="min-h-screen py-10 px-4 relative">
@@ -2537,7 +2537,7 @@ export default function GraphAlgorithmsPage() {
               transition={{ duration: 0.35, delay: 0.1 }}
               className="mt-6"
             >
-              <Card className="bg-card/30 backdrop-blur-xl border-border/50 shadow-2xl">
+              <Card className="bg-card/30 backdrop-blur-xl border-border/50">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-lg flex items-center gap-2 text-foreground">
                     <BookOpen className="size-5 text-primary" />

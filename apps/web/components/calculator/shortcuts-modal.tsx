@@ -133,7 +133,7 @@ function Kbd({ children }: KbdProps) {
         'rounded-md border border-border',
         'bg-muted text-muted-foreground',
         'font-mono text-xs font-medium',
-        'shadow-[0_2px_0_0_hsl(var(--color-border)/0.8)] select-none',
+        'select-none',
       )}
     >
       {children}
@@ -253,7 +253,7 @@ function OnboardingTooltip({ visible, onDismiss }: OnboardingTooltipProps) {
               'relative flex items-center gap-2',
               'rounded-xl border border-border/60',
               'bg-popover/90 backdrop-blur-md',
-              'px-3 py-2 shadow-lg shadow-primary/10',
+              'px-3 py-2',
               'text-sm text-popover-foreground',
             )}
           >
@@ -431,8 +431,6 @@ export function ShortcutsModal({ registerGlobalHotkey = true }: ShortcutsModalPr
               'border border-border/60',
               'bg-background/90 backdrop-blur-sm',
               'text-muted-foreground hover:text-foreground',
-              'shadow-lg shadow-primary/10',
-              'hover:shadow-xl hover:shadow-primary/20',
               'hover:border-primary/40',
               'transition-colors duration-200',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
@@ -456,7 +454,6 @@ export function ShortcutsModal({ registerGlobalHotkey = true }: ShortcutsModalPr
             // Glass morphism surface consistent with the app's aesthetic
             'bg-background/95 backdrop-blur-xl',
             'border-border/60',
-            'shadow-2xl shadow-primary/10',
             'p-0 overflow-hidden',
           )}
           aria-describedby="shortcuts-dialog-desc"

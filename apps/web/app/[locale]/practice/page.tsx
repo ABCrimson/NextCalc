@@ -12,7 +12,6 @@ import { Play, Settings, Target, Timer, TrendingUp, Zap } from 'lucide-react';
 import { m, useReducedMotion } from 'motion/react';
 import { useSearchParams } from 'next/navigation';
 import { type MessageKeys, type Messages, type NestedKeyOf, useTranslations } from 'next-intl';
-import type { CSSProperties } from 'react';
 import {
   Suspense,
   startTransition,
@@ -240,24 +239,10 @@ function StatCard({ data }: { data: StatCardData }) {
   const iconBg = `oklch(0.72 ${chroma} ${hue} / 0.15)`;
   const iconBorder = `oklch(0.72 ${chroma} ${hue} / 0.25)`;
   const iconColor = `oklch(0.72 ${chroma} ${hue})`;
-  const hoverGlow = `0 0 28px oklch(0.72 ${chroma} ${hue} / 0.20)`;
 
   return (
     <m.div variants={cardVariants} whileHover={{ y: -3, transition: { duration: 0.2 } }}>
-      <Card
-        className="backdrop-blur-md bg-card/50 border-border hover:border-border/80 transition-all duration-300"
-        style={
-          {
-            '--hover-glow': hoverGlow,
-          } as CSSProperties
-        }
-        onMouseEnter={(e) => {
-          (e.currentTarget as HTMLDivElement).style.boxShadow = hoverGlow;
-        }}
-        onMouseLeave={(e) => {
-          (e.currentTarget as HTMLDivElement).style.boxShadow = '';
-        }}
-      >
+      <Card className="backdrop-blur-md bg-card/50 border-border hover:border-border/80 transition-all duration-300">
         <CardHeader className="pb-2">
           <CardTitle className="text-lg flex items-center gap-2 font-semibold">
             {/* Icon with gradient background */}
@@ -564,13 +549,7 @@ function PracticePageInner() {
                   variants: cardVariants,
                 })}
           >
-            <Card
-              className="backdrop-blur-md bg-card/50 border-border"
-              style={{
-                boxShadow:
-                  '0 0 0 1px oklch(0.65 0.22 264 / 0.10) inset, 0 8px 32px oklch(0.65 0.22 264 / 0.08)',
-              }}
-            >
+            <Card className="backdrop-blur-md bg-card/50 border-border">
               <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-5">
                 <div className="flex items-center gap-3">
                   <span
@@ -594,7 +573,6 @@ function PracticePageInner() {
                   style={{
                     background:
                       'linear-gradient(135deg, oklch(0.60 0.22 264), oklch(0.55 0.20 290))',
-                    boxShadow: '0 4px 20px oklch(0.60 0.22 264 / 0.30)',
                   }}
                 >
                   <Zap className="size-4 mr-2" aria-hidden="true" />
@@ -621,13 +599,7 @@ function PracticePageInner() {
                   },
                 })}
           >
-            <Card
-              className="backdrop-blur-md bg-card/50 border-border"
-              style={{
-                boxShadow:
-                  '0 0 0 1px oklch(0.72 0.22 55 / 0.08) inset, 0 8px 32px oklch(0.72 0.22 55 / 0.08)',
-              }}
-            >
+            <Card className="backdrop-blur-md bg-card/50 border-border">
               {/* Gradient top border accent */}
               <div
                 className="h-[2px] w-full rounded-t-xl"
@@ -764,12 +736,7 @@ function PracticePageInner() {
                 </div>
 
                 {/* Session Summary */}
-                <Card
-                  className="backdrop-blur-sm bg-muted/30 border-border"
-                  style={{
-                    boxShadow: 'inset 0 1px 0 oklch(1 0 0 / 0.05)',
-                  }}
-                >
+                <Card className="backdrop-blur-sm bg-muted/30 border-border">
                   <CardHeader className="pb-3">
                     <CardTitle className="text-lg">{t('sessionSummary')}</CardTitle>
                   </CardHeader>
@@ -822,7 +789,6 @@ function PracticePageInner() {
                     style={{
                       background:
                         'linear-gradient(135deg, oklch(0.60 0.22 55), oklch(0.58 0.20 25))',
-                      boxShadow: '0 4px 20px oklch(0.60 0.22 55 / 0.30)',
                     }}
                   >
                     <Play className="size-5 mr-2" aria-hidden="true" />

@@ -108,7 +108,7 @@ function ToolbarButton({
   const style = isDestructive
     ? 'text-foreground border-destructive/60 bg-destructive/10 hover:bg-destructive/20 hover:border-destructive [&_svg]:text-destructive'
     : isActive
-      ? 'text-foreground border-foreground bg-accent shadow-sm'
+      ? 'text-foreground border-foreground bg-accent'
       : 'text-muted-foreground border-border bg-background/50 hover:bg-background/80 hover:text-foreground hover:border-border';
 
   return (

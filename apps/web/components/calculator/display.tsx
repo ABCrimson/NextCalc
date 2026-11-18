@@ -98,7 +98,7 @@ export function Display({ expression, result, status = 'idle', mode, angle }: Di
       </div>
 
       <Card
-        className="p-6 glass-heavy noise rounded-2xl shadow-2xl shadow-primary/10 ring-1 ring-white/5 transition-all duration-300"
+        className="p-6 glass-heavy noise rounded-2xl ring-1 ring-white/5"
         role="region"
         aria-label={t('display')}
       >
@@ -108,13 +108,13 @@ export function Display({ expression, result, status = 'idle', mode, angle }: Di
             <TabsList className="p-1.5 rounded-xl border border-border">
               <TabsTrigger
                 value="plain"
-                className="data-[state=active]:bg-linear-to-br/oklab data-[state=active]:from-primary data-[state=active]:to-calculator-special data-[state=active]:shadow-lg data-[state=active]:shadow-primary/30 data-[state=active]:text-primary-foreground rounded-lg transition-all duration-200 font-medium text-muted-foreground hover:text-foreground px-4 py-2"
+                className="data-[state=active]:bg-linear-to-br/oklab data-[state=active]:from-primary data-[state=active]:to-calculator-special data-[state=active]:text-primary-foreground rounded-lg transition-all duration-200 font-medium text-muted-foreground hover:text-foreground px-4 py-2"
               >
                 {t('plain')}
               </TabsTrigger>
               <TabsTrigger
                 value="latex"
-                className="data-[state=active]:bg-linear-to-br/oklab data-[state=active]:from-primary data-[state=active]:to-calculator-special data-[state=active]:shadow-lg data-[state=active]:shadow-primary/30 data-[state=active]:text-primary-foreground rounded-lg transition-all duration-200 font-medium text-muted-foreground hover:text-foreground px-4 py-2"
+                className="data-[state=active]:bg-linear-to-br/oklab data-[state=active]:from-primary data-[state=active]:to-calculator-special data-[state=active]:text-primary-foreground rounded-lg transition-all duration-200 font-medium text-muted-foreground hover:text-foreground px-4 py-2"
               >
                 {t('latex')}
               </TabsTrigger>

@@ -294,7 +294,7 @@ export default function ForumPage() {
                         'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all',
                         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                         sortMode === mode
-                          ? 'bg-linear-to-br/oklab from-indigo-500/20 to-purple-500/20 text-foreground shadow-sm border border-indigo-500/30'
+                          ? 'bg-linear-to-br/oklab from-indigo-500/20 to-purple-500/20 text-foreground border border-indigo-500/30'
                           : 'text-muted-foreground hover:text-foreground hover:bg-muted/40',
                       )}
                     >
@@ -307,7 +307,7 @@ export default function ForumPage() {
                 {/* New Post */}
                 <Button
                   onClick={handleNewPost}
-                  className="gap-2 bg-linear-to-r/oklab from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white shadow-[0_4px_24px_oklch(0.55_0.27_264/0.3)] hover:shadow-[0_6px_32px_oklch(0.55_0.27_264/0.45)] transition-all"
+                  className="gap-2 bg-linear-to-r/oklab from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white transition-all"
                 >
                   <Plus className="size-4" />
                   {t('newPost')}

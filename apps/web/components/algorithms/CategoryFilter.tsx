@@ -172,7 +172,7 @@ export function CategoryFilter({
                   'px-3 py-2 rounded-md text-sm font-medium transition-all duration-200',
                   'border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                   isSelected
-                    ? `${category.color} text-white border-transparent shadow-md`
+                    ? `${category.color} text-white border-transparent`
                     : 'bg-background text-foreground border-border hover:border-foreground/50',
                 )}
                 aria-pressed={isSelected}
@@ -201,7 +201,7 @@ export function CategoryFilter({
                   'px-3 py-2 rounded-md text-sm font-medium transition-all duration-200',
                   'border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                   isSelected
-                    ? `${difficulty.color} text-white border-transparent shadow-md`
+                    ? `${difficulty.color} text-white border-transparent`
                     : 'bg-background text-foreground border-border hover:border-foreground/50',
                 )}
                 aria-pressed={isSelected}

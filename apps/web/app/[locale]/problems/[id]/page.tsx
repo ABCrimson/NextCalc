@@ -113,7 +113,7 @@ export default async function ProblemPage({ params }: { params: Promise<{ id: st
                   <Link
                     key={relatedProblem.href}
                     href={`/problems/${relatedProblem.href}`}
-                    className="p-4 border rounded-lg hover:shadow-md transition-shadow"
+                    className="p-4 border border-border rounded-lg hover:bg-accent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   >
                     <h3 className="font-semibold mb-2 line-clamp-2">{relatedProblem.title}</h3>
                     <div className="flex flex-wrap gap-2 mb-2">

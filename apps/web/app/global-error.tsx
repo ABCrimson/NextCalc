@@ -34,7 +34,6 @@ const STYLES = `
     border: 1px solid light-dark(oklch(0.92 0.004 286), oklch(0.274 0.006 286));
     border-radius: 0.5rem;
     padding: 2rem;
-    box-shadow: 0 10px 15px -3px oklch(0 0 0 / 0.1);
   }
   .ge-icon { display: flex; justify-content: center; margin-bottom: 1.5rem; }
   .ge-icon span {

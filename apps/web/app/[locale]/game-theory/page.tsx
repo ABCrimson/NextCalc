@@ -93,7 +93,7 @@ function MatrixCell({ row, col, drafts, invalid, isNashEquilibrium, onUpdate }: 
       className={[
         'relative rounded-lg border p-2.5 transition-all duration-200',
         isNashEquilibrium
-          ? 'bg-linear-to-br/oklab from-primary/20 via-primary/10 to-primary/5 border-primary/50 shadow-[0_0_12px_0_oklch(0.65_0.22_264_/_0.25)]'
+          ? 'bg-linear-to-br/oklab from-primary/20 via-primary/10 to-primary/5 border-primary/50'
           : 'bg-linear-to-br/oklab from-background/80 to-card/60 border-border/70 hover:border-border',
       ].join(' ')}
       aria-label={t(isNashEquilibrium ? 'cellAriaNash' : 'cellAria', position)}
@@ -102,7 +102,7 @@ function MatrixCell({ row, col, drafts, invalid, isNashEquilibrium, onUpdate }: 
         <m.div
           initial={{ opacity: 0, scale: 0.8 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="absolute -top-1.5 -right-1.5 size-3.5 bg-primary rounded-full border-2 border-background shadow-sm"
+          className="absolute -top-1.5 -right-1.5 size-3.5 bg-primary rounded-full border-2 border-background"
           aria-hidden="true"
         />
       )}
@@ -249,7 +249,7 @@ export default function GameTheoryPage() {
           transition={{ type: 'spring', stiffness: 260, damping: 28 }}
         >
           <div className="flex items-center gap-4 mb-3">
-            <div className="p-2.5 rounded-xl bg-linear-to-br/oklab from-primary/20 to-[oklch(0.63_0.20_300)]/20 border border-primary/30 shadow-[0_0_20px_0_oklch(0.55_0.27_264_/_0.2)]">
+            <div className="p-2.5 rounded-xl bg-linear-to-br/oklab from-primary/20 to-[oklch(0.63_0.20_300)]/20 border border-primary/30">
               <Brain className="size-8 text-primary" aria-hidden="true" />
             </div>
             <div>
@@ -292,7 +292,7 @@ export default function GameTheoryPage() {
             animate={{ opacity: 1, x: 0 }}
             transition={{ type: 'spring', stiffness: 260, damping: 28, delay: 0.1 }}
           >
-            <Card className="bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)] h-full">
+            <Card className="bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border h-full">
               <CardHeader className="pb-4">
                 <CardTitle className="text-foreground text-lg">{t('gameSetup')}</CardTitle>
                 <CardDescription>{t('gameSetupDesc')}</CardDescription>
@@ -357,7 +357,7 @@ export default function GameTheoryPage() {
                 {/* Analyze button */}
                 <Button
                   onClick={analyzeGame}
-                  className="w-full bg-linear-to-r/oklab from-primary to-[oklch(0.63_0.20_300)] hover:from-primary/90 hover:to-[oklch(0.63_0.20_300)]/90 text-primary-foreground shadow-[0_4px_16px_0_oklch(0.55_0.27_264_/_0.35)] hover:shadow-[0_6px_20px_0_oklch(0.55_0.27_264_/_0.45)] transition-all duration-200"
+                  className="w-full bg-linear-to-r/oklab from-primary to-[oklch(0.63_0.20_300)] hover:from-primary/90 hover:to-[oklch(0.63_0.20_300)]/90 text-primary-foreground transition-all duration-200"
                   size="lg"
                 >
                   <Target className="size-4 mr-2" aria-hidden="true" />
@@ -373,7 +373,7 @@ export default function GameTheoryPage() {
             animate={{ opacity: 1, x: 0 }}
             transition={{ type: 'spring', stiffness: 260, damping: 28, delay: 0.15 }}
           >
-            <Card className="bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)]">
+            <Card className="bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
               <CardHeader className="pb-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
@@ -521,7 +521,7 @@ export default function GameTheoryPage() {
               className="grid gap-6 lg:grid-cols-2 mt-6"
             >
               {/* Nash Equilibria */}
-              <Card className="bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)]">
+              <Card className="bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
                 <CardHeader className="pb-3">
                   <CardTitle className="flex items-center gap-2 text-lg">
                     <div className="size-2 rounded-full bg-primary shrink-0" aria-hidden="true" />
@@ -546,7 +546,7 @@ export default function GameTheoryPage() {
                           <m.div
                             key={`${eq.player1}-${eq.player2}`}
                             variants={fadeInUp}
-                            className="p-4 rounded-xl bg-linear-to-br/oklab from-primary/15 via-primary/8 to-transparent border border-primary/30 shadow-[inset_0_1px_0_0_oklch(1_0_0_/_0.08)]"
+                            className="p-4 rounded-xl bg-linear-to-br/oklab from-primary/15 via-primary/8 to-transparent border border-primary/30"
                           >
                             <div className="flex items-center justify-between mb-3">
                               <span className="text-sm font-semibold text-foreground">
@@ -681,7 +681,7 @@ export default function GameTheoryPage() {
               </Card>
 
               {/* Dominated Strategies */}
-              <Card className="bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)]">
+              <Card className="bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
                 <CardHeader className="pb-3">
                   <CardTitle className="flex items-center gap-2 text-lg">
                     <div
@@ -815,8 +815,7 @@ export default function GameTheoryPage() {
                   accentTo,
                   borderColor,
                   hoverBorder,
-                  'backdrop-blur-sm shadow-[0_4px_16px_0_oklch(0_0_0_/_0.12)]',
-                  'hover:shadow-[0_8px_24px_0_oklch(0_0_0_/_0.2)]',
+                  'backdrop-blur-sm',
                 ].join(' ')}
               >
                 <h3 className={`text-base font-semibold mb-2 ${titleColor}`}>{title}</h3>

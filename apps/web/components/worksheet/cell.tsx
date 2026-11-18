@@ -903,8 +903,7 @@ export const WorksheetCell = memo(function WorksheetCell({
   return (
     <section
       className={cn(
-        'group relative rounded-xl border bg-card text-card-foreground shadow-sm',
-        'transition-shadow duration-200 hover:shadow-md hover:shadow-primary/5',
+        'group relative rounded-xl border bg-card text-card-foreground',
         // When a remote peer is editing, override border colour via inline style below
         editingPeers.length > 0 ? 'border-transparent' : 'border-border/60 hover:border-border',
       )}

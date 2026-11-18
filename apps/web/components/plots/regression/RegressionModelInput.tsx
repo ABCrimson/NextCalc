@@ -107,7 +107,7 @@ export function RegressionModelInput({
               key={kind}
               type="button"
               onClick={() => onModelChange(buildCannedModel(kind, firstX, firstY))}
-              className="relative px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ease-out text-muted-foreground hover:text-foreground bg-background/40 hover:bg-background/70 border border-border hover:border-transparent hover:shadow-[0_0_0_1.5px_oklch(0.645_0.246_16.44_/_0.5),0_0_12px_oklch(0.645_0.246_16.44_/_0.15)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="relative px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ease-out text-muted-foreground hover:text-foreground bg-background/40 hover:bg-background/70 border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               {t(`canned.${kind}`)}
             </button>

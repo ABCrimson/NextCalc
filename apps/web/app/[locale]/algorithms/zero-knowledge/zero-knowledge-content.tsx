@@ -10,8 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 /** Glass-morphism card style used across NextCalc chaos/algorithm pages. */
 const GLASS_CARD =
   'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 ' +
-  'backdrop-blur-md border border-border ' +
-  'shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)]';
+  'backdrop-blur-md border border-border ';
 
 export function ZeroKnowledgeContent() {
   const t = useTranslations('algorithms.zkp');
@@ -44,19 +43,18 @@ export function ZeroKnowledgeContent() {
             background: 'linear-gradient(135deg, rgba(10,8,28,0.55) 0%, rgba(18,14,42,0.55) 100%)',
             backdropFilter: 'blur(12px)',
             border: '1px solid rgba(90,70,180,0.25)',
-            boxShadow: '0 4px 16px oklch(0 0 0 / 0.28), inset 0 1px 1px oklch(1 0 0 / 0.06)',
           }}
         >
           <TabsTrigger
             value="interactive"
-            className="flex items-center gap-1.5 py-2.5 text-xs sm:text-sm rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=active]:shadow-md data-[state=inactive]:text-muted-foreground"
+            className="flex items-center gap-1.5 py-2.5 text-xs sm:text-sm rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
           >
             <Shield className="size-3.5 shrink-0" aria-hidden="true" />
             {t('interactiveProtocols')}
           </TabsTrigger>
           <TabsTrigger
             value="gpu"
-            className="flex items-center gap-1.5 py-2.5 text-xs sm:text-sm rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=active]:shadow-md data-[state=inactive]:text-muted-foreground"
+            className="flex items-center gap-1.5 py-2.5 text-xs sm:text-sm rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
           >
             <Zap className="size-3.5 shrink-0" aria-hidden="true" />
             {t('gpuAcceleration')}

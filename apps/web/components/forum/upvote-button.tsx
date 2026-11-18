@@ -110,7 +110,7 @@ export function UpvoteButton({
         'flex flex-col items-center gap-0.5 px-2 py-2 rounded-xl transition-all duration-200',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
         optimistic.upvoted
-          ? 'bg-linear-to-b/oklab from-orange-500/20 to-orange-600/10 text-orange-400 shadow-[0_0_16px_oklch(0.72_0.20_60/0.25)]'
+          ? 'bg-linear-to-b/oklab from-orange-500/20 to-orange-600/10 text-orange-400'
           : 'bg-muted/30 text-muted-foreground hover:bg-muted/50 hover:text-foreground',
         !isAuthenticated && 'cursor-default opacity-80',
       )}

@@ -47,7 +47,7 @@ export default function ErrorPage({
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.3 }}
       >
-        <Card className="max-w-md p-8 bg-card/95 border-border shadow-2xl">
+        <Card className="max-w-md p-8 bg-card/95 border-border">
           <div className="text-center space-y-6">
             {/* Error Icon */}
             <div className="flex justify-center">

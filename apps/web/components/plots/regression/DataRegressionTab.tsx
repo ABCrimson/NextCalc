@@ -232,7 +232,7 @@ export function DataRegressionTab() {
       {/* Sidebar: data table + model input */}
       <div className="lg:col-span-1">
         <div className="sticky top-24 space-y-4">
-          <div className="relative p-5 rounded-xl bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)]">
+          <div className="relative p-5 rounded-xl bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
             <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-rose-500/5 to-orange-500/5 pointer-events-none" />
             <div className="relative space-y-3">
               <h3 className="text-sm font-semibold text-foreground">{t('dataTitle')}</h3>
@@ -240,7 +240,7 @@ export function DataRegressionTab() {
             </div>
           </div>
 
-          <div className="relative p-5 rounded-xl bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)]">
+          <div className="relative p-5 rounded-xl bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60 backdrop-blur-md border border-border">
             <div className="absolute inset-0 rounded-xl bg-linear-to-br/oklab from-rose-500/5 to-orange-500/5 pointer-events-none" />
             <div className="relative">
               <RegressionModelInput

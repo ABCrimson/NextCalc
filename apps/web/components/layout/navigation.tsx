@@ -161,7 +161,7 @@ export function Navigation() {
 
   return (
     <nav
-      className="sticky top-0 z-50 w-full glass-heavy shadow-sm"
+      className="sticky top-0 z-50 w-full glass-heavy"
       aria-label={t('accessibility.mainNavigation')}
     >
       {/* Subtle gradient border at bottom */}
@@ -207,7 +207,7 @@ export function Navigation() {
                 className={cn(
                   'flex shrink-0 items-center gap-1.5 px-2 py-1.5 rounded-lg transition-all duration-200 relative group whitespace-nowrap text-[13px]',
                   isActive
-                    ? 'text-primary-foreground bg-linear-to-r/oklab from-primary to-primary/80 shadow-md shadow-primary/20'
+                    ? 'text-primary-foreground bg-linear-to-r/oklab from-primary to-primary/80'
                     : 'text-muted-foreground hover:text-foreground hover:bg-accent/50',
                 )}
                 aria-label={`${label} - ${description}`}
@@ -234,7 +234,7 @@ export function Navigation() {
                   'flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all duration-200 relative group whitespace-nowrap text-[13px]',
                   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                   isToolActive
-                    ? 'text-primary-foreground bg-linear-to-r/oklab from-primary to-primary/80 shadow-md shadow-primary/20'
+                    ? 'text-primary-foreground bg-linear-to-r/oklab from-primary to-primary/80'
                     : 'text-muted-foreground hover:text-foreground hover:bg-accent/50',
                 )}
                 aria-label={t('nav.toolsMenu')}
@@ -287,7 +287,7 @@ export function Navigation() {
                   'flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all duration-200 relative group whitespace-nowrap text-[13px]',
                   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                   isAlgorithmActive
-                    ? 'text-primary-foreground bg-linear-to-r/oklab from-calculator-special to-primary shadow-md shadow-primary/20'
+                    ? 'text-primary-foreground bg-linear-to-r/oklab from-calculator-special to-primary'
                     : 'text-muted-foreground hover:text-foreground hover:bg-accent/50',
                 )}
                 aria-label={t('nav.algorithmsMenu')}
@@ -365,7 +365,7 @@ export function Navigation() {
                 className={cn(
                   'flex shrink-0 items-center gap-1.5 px-2 py-1.5 rounded-lg transition-all duration-200 relative group whitespace-nowrap text-[13px]',
                   isActive
-                    ? 'text-primary-foreground bg-linear-to-r/oklab from-primary to-primary/80 shadow-md shadow-primary/20'
+                    ? 'text-primary-foreground bg-linear-to-r/oklab from-primary to-primary/80'
                     : 'text-muted-foreground hover:text-foreground hover:bg-accent/50',
                 )}
                 aria-label={`${label} - ${description}`}

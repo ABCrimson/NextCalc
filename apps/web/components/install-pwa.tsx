@@ -170,7 +170,7 @@ export function InstallPWA() {
         }
       }}
     >
-      <div className="flex flex-col gap-3 p-4 bg-linear-to-r/oklab from-primary to-calculator-operator text-primary-foreground rounded-2xl shadow-2xl shadow-primary/30 border border-primary-foreground/10 backdrop-blur-sm motion-safe:animate-[slide-up_300ms_cubic-bezier(0.4,0,0.2,1)]">
+      <div className="flex flex-col gap-3 p-4 bg-linear-to-r/oklab from-primary to-calculator-operator text-primary-foreground rounded-2xl border border-primary-foreground/10 backdrop-blur-sm motion-safe:animate-[slide-up_300ms_cubic-bezier(0.4,0,0.2,1)]">
         {/* Header with dismiss button */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex-1">
@@ -199,7 +199,7 @@ export function InstallPWA() {
           onClick={handleInstall}
           disabled={isInstalling}
           size="lg"
-          className="w-full bg-primary-foreground text-primary hover:bg-primary-foreground/90 shadow-md font-semibold"
+          className="w-full bg-primary-foreground text-primary hover:bg-primary-foreground/90 font-semibold"
           aria-describedby="install-pwa-description"
         >
           <Download className="mr-2 size-5" aria-hidden="true" />

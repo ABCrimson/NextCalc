@@ -253,7 +253,7 @@ export function Plot3D({
     <div ref={containerRef} className={`relative size-full ${className}`}>
       <canvas
         ref={canvasRef}
-        className="absolute inset-0 size-full border border-border rounded-lg shadow-[0_0_20px_oklch(0.6268_0.2325_303.9_/_0.15)]"
+        className="absolute inset-0 size-full border border-border rounded-lg"
         style={{ width: '100%', height: '100%' }}
         aria-label={config.type === '3d-surface' && config.title ? config.title : t('ariaLabel')}
         role="img"
@@ -280,7 +280,7 @@ export function Plot3D({
       )}
 
       {enableControls && isReady && (
-        <div className="absolute bottom-2 left-2 bg-background/90 backdrop-blur-sm p-2 rounded shadow-lg text-xs text-foreground/80 border border-border">
+        <div className="absolute bottom-2 left-2 bg-background/90 backdrop-blur-sm p-2 rounded text-xs text-foreground/80 border border-border">
           <p>{t('controlsHint')}</p>
         </div>
       )}

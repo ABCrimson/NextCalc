@@ -720,7 +720,7 @@ function TemplateCard({
       initial={{ opacity: 0, y: 24 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, delay: animationDelay, ease: 'easeOut' }}
-      className="rounded-2xl border border-border bg-card overflow-hidden shadow-sm hover:shadow-md transition-shadow duration-300"
+      className="rounded-2xl border border-border bg-card overflow-hidden"
       aria-label={`${template.title} calculator`}
     >
       {/* Card header */}

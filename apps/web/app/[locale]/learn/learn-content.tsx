@@ -252,7 +252,7 @@ function TopicCard({ definition, definitionCount, shouldReduceMotion }: TopicCar
               <div className="flex flex-1 items-center gap-3 mb-2">
                 {/* Gradient icon badge with glow on hover */}
                 <div
-                  className={`size-12 rounded-lg bg-linear-to-br/oklab ${color} flex items-center justify-center text-white text-2xl font-bold shrink-0 transition-shadow duration-300`}
+                  className={`size-12 rounded-lg bg-linear-to-br/oklab ${color} flex items-center justify-center text-white text-2xl font-bold shrink-0`}
                   style={shouldReduceMotion ? {} : ({ '--icon-glow': glowColor } as CSSProperties)}
                 >
                   <span aria-hidden="true">{icon}</span>

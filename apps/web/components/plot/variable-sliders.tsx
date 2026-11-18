@@ -521,7 +521,6 @@ function SliderRow({
             '[&::-webkit-slider-thumb]:bg-linear-to-br/oklab',
             '[&::-webkit-slider-thumb]:from-cyan-400 [&::-webkit-slider-thumb]:to-blue-400',
             '[&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-cyan-300/50',
-            '[&::-webkit-slider-thumb]:shadow-[0_0_6px_oklch(0.7148_0.1257_215.22_/_0.6)]',
             '[&::-webkit-slider-thumb]:cursor-grab [&::-webkit-slider-thumb]:active:cursor-grabbing',
             '[&::-webkit-slider-thumb]:transition-transform',
             '[&::-webkit-slider-thumb]:hover:scale-125',
@@ -767,7 +766,6 @@ export function VariableSliders({ expressions, onChange, className = '' }: Varia
         'relative rounded-xl overflow-hidden',
         'bg-linear-to-br/oklab from-background/60 via-card/50 to-background/60',
         'backdrop-blur-md border border-border',
-        'shadow-[0_8px_32px_0_oklch(0_0_0_/_0.37)]',
         className,
       ].join(' ')}
       role="region"

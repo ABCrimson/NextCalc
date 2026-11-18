@@ -258,7 +258,7 @@ function DefinitionCard({
       exit={{ opacity: 0, y: -20 }}
       transition={{ duration: 0.3, delay: index * 0.03 }}
     >
-      <Card className="overflow-hidden hover:shadow-md transition-shadow">
+      <Card className="overflow-hidden">
         <CardHeader>
           <div className="flex items-start justify-between gap-4">
             <button

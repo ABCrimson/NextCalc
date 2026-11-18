@@ -121,7 +121,6 @@ const TICK_CLASS = `
   bg-background/80 backdrop-blur-sm
   px-2 py-0.5 rounded
   border border-cyan-500/30
-  shadow-[0_2px_8px_0_oklch(0.7148_0.1257_215.22_/_0.15)]
 `;
 
 const AXIS_NAME_CLASS = `
@@ -129,7 +128,6 @@ const AXIS_NAME_CLASS = `
   text-cyan-100 bg-linear-to-br/oklab from-background/90 to-card/90
   backdrop-blur-md px-3 py-1.5 rounded-lg
   border border-cyan-500/40
-  shadow-[0_4px_16px_0_oklch(0.7148_0.1257_215.22_/_0.2)]
 `;
 
 /**

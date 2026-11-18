@@ -44,3 +44,37 @@ describe('gradient text (spec 5.8, 6.2)', () => {
     expect(found).toEqual([]);
   });
 });
+
+const OVERLAY_FILES = new Set([
+  'components/ui/dialog.tsx',
+  'components/ui/dropdown-menu.tsx',
+  'components/ui/select.tsx',
+  'components/ui/tooltip.tsx',
+  'components/layout/command-palette.tsx',
+]);
+const OUTSIDE_OVERLAYS = FILES.filter((file) => OVERLAY_FILES.has(file.rel) === false);
+
+describe('shadows only on overlays (spec 5.9 step 1)', () => {
+  it('no hover:shadow- outside the five overlay files', () => {
+    expect(hits(/hover:shadow-/g, OUTSIDE_OVERLAYS)).toEqual([]);
+  });
+
+  it('no shadow-(sm|md|lg|xl|2xl) outside the five overlay files', () => {
+    expect(
+      hits(/(?<![A-Za-z0-9_-])shadow-(?:sm|md|lg|xl|2xl)(?![A-Za-z0-9_-])/g, OUTSIDE_OVERLAYS),
+    ).toEqual([]);
+  });
+
+  // Ruling 14, acceptance 3: arbitrary glows and elevations (shadow-[0_0_…], any variant).
+  it('no arbitrary shadow-[…] outside the five overlay files', () => {
+    expect(hits(/(?<![A-Za-z0-9_-])shadow-[[]/g, OUTSIDE_OVERLAYS)).toEqual([]);
+  });
+
+  // Ruling 14: inline glow and elevation shadows go too. Canvas shadowBlur, WebGL,
+  // SVG drop-shadow filters and textShadow are not boxShadow and are not matched.
+  // .css is excluded: globals.css keeps box-shadow in transition-property lists.
+  it('no inline boxShadow or box-shadow outside the five overlay files', () => {
+    const CODE = OUTSIDE_OVERLAYS.filter((file) => file.rel.endsWith('.css') === false);
+    expect(hits(/boxShadow|box-shadow/g, CODE)).toEqual([]);
+  });
+});
