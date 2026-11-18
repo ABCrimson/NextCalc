@@ -19,7 +19,8 @@
  * - TypeScript strict mode / `exactOptionalPropertyTypes`.
  * - Zero `any` / `as any`.
  * - Opaque paper card style with a hairline border.
- * - Text in ink tokens (Tailwind semantic classes); states are told apart by word and icon, not hue.
+ * - Text in ink tokens (Tailwind semantic classes). Verified and failed cells carry an icon and
+ *   every cell's aria-label names its state; the cell fills (cellColor) still differ by hue.
  * - Framer Motion for all animations.
  * - ARIA labels, live regions, roving-tabindex grid navigation, reduced motion.
  */
