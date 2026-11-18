@@ -20,9 +20,9 @@ interface FeatureCard {
 
 /**
  * Feature cards. Each card names its route by `NavHref` and takes the icon from the nav registry;
- * titles, subtitles and accents stay here. Each title is painted with its feature's `-fg` accent
- * token (4.5:1 on the card in both themes), the icon and its tint with the fill token (3:1,
- * WCAG 1.4.11); the tokens live in globals.css. The class strings are literal so Tailwind sees them.
+ * titles, subtitles and tones stay here. Titles are ink (`text-foreground`), icons ink-muted on the
+ * muted fill (`bg-muted`, `group-hover:bg-accent`) and the hover edge the hairline `--color-rule`
+ * (styles/tokens.css, spec 5.2, P11). The class strings are literal so Tailwind sees them.
  */
 const featureCards = [
   {

@@ -4,9 +4,14 @@ import type { Page } from '@playwright/test';
  * How long every inline style must stay unchanged to count as settled, in milliseconds. It must
  * outlast the longest initial Motion `delay` of an entrance under `app/` and `components/`, because
  * during that delay an element sits frozen at its `initial` opacity (often 0) and a short frame count
- * reads it as resting. The longest is 1.6 s: the /algorithms grid staggers its 17 cards by
- * `delay: index * 0.1` (`app/[locale]/algorithms/page.tsx`); the home calculator keyboard reaches
- * 0.6 s (`0.3 + rowIdx * 0.04 + colIdx * 0.015`, `components/calculator/keyboard.tsx`). Larger
+ * reads it as resting. The longest on a fixed-length list is 1.6 s: the /algorithms grid staggers
+ * its 17 cards by `delay: index * 0.1` (`app/[locale]/algorithms/page.tsx`); the home calculator
+ * keyboard reaches 0.6 s (`0.3 + rowIdx * 0.04 + colIdx * 0.015`,
+ * `components/calculator/keyboard.tsx`). Index staggers over data-sized lists
+ * (`components/problems/problem-browser.tsx` `index * 0.05`,
+ * `components/algorithms/QuantumSimulator.tsx` `gateIndex * 0.055`,
+ * `components/math/practice-mode.tsx` `0.4 + index * 0.05`) pass 2 s from the 42nd, 38th and 34th
+ * item; widen the window before an axe scan renders that many. Larger
  * literal delays (3 s to 8 s) belong to `repeat: Infinity` decorative loops, not entrances.
  */
 const STILL_WINDOW_MS = 2000;

@@ -110,7 +110,7 @@ export default async function MatrixPage() {
             </div>
 
             <div>
-              {/* Gradient heading */}
+              {/* Page heading: serif ink */}
               <h1 className="text-4xl font-bold font-serif text-foreground">{t('pageTitle')}</h1>
               <p className="text-base text-muted-foreground mt-1">{t('pageSubtitle')}</p>
             </div>
