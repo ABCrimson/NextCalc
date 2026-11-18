@@ -101,10 +101,7 @@ export function History({ entries, onSelect }: HistoryProps) {
         </h3>
 
         {/* Virtualized scroll container */}
-        <div
-          ref={parentRef}
-          className="h-56 overflow-auto pr-4 scrollbar-thin scrollbar-thumb-muted scrollbar-track-background"
-        >
+        <div ref={parentRef} className="h-56 overflow-auto pr-4">
           {/* The <ul> spacer sizes to the full virtual height so it can directly
               contain the <li> items (axe requires <ul> children to be <li>). */}
           <ul

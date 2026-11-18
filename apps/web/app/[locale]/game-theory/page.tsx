@@ -336,7 +336,7 @@ export default function GameTheoryPage() {
                     variants={staggerContainer}
                     initial="initial"
                     animate="animate"
-                    className="space-y-1.5 max-h-[420px] overflow-y-auto pr-0.5 scrollbar-thin"
+                    className="space-y-1.5 max-h-[420px] overflow-y-auto pr-0.5"
                   >
                     <AnimatePresence mode="wait">
                       {activePresets.map((preset) => (

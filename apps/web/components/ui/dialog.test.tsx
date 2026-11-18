@@ -23,7 +23,7 @@ describe('DialogContent', () => {
     expect(screen.queryByText('Close')).toBeNull();
   });
 
-  it('enters with native Tailwind transitions on content and overlay', () => {
+  it('enters through pop on content and overlay', () => {
     render(
       <Dialog open>
         <DialogContent>
@@ -34,15 +34,15 @@ describe('DialogContent', () => {
     );
     const content = document.querySelector('[data-slot="dialog-content"]');
     const overlay = document.querySelector('[data-slot="dialog-overlay"]');
-    expect(content?.className).toContain('starting:opacity-0');
+    expect(content?.className.split(' ')).toContain('pop');
     expect(content?.className).not.toMatch(TAILWIND_ANIMATE_PLUGIN_CLASS);
-    expect(overlay?.className).toContain('starting:opacity-0');
+    expect(overlay?.className.split(' ')).toContain('pop');
     expect(overlay?.className).not.toMatch(TAILWIND_ANIMATE_PLUGIN_CLASS);
   });
 });
 
 describe('overlay primitives', () => {
-  it('SelectContent uses native entry transitions', () => {
+  it('SelectContent enters through pop', () => {
     render(
       <Select open value="a">
         <SelectTrigger>trigger</SelectTrigger>
@@ -52,11 +52,11 @@ describe('overlay primitives', () => {
       </Select>,
     );
     const content = document.querySelector('[data-slot="select-content"]');
-    expect(content?.className).toContain('starting:opacity-0');
+    expect(content?.className.split(' ')).toContain('pop');
     expect(content?.className).not.toMatch(TAILWIND_ANIMATE_PLUGIN_CLASS);
   });
 
-  it('TooltipContent uses native entry transitions', () => {
+  it('TooltipContent enters through pop', () => {
     render(
       <TooltipProvider>
         <Tooltip open>
@@ -66,11 +66,11 @@ describe('overlay primitives', () => {
       </TooltipProvider>,
     );
     const content = document.querySelector('[data-slot="tooltip-content"]');
-    expect(content?.className).toContain('starting:opacity-0');
+    expect(content?.className.split(' ')).toContain('pop');
     expect(content?.className).not.toMatch(TAILWIND_ANIMATE_PLUGIN_CLASS);
   });
 
-  it('DropdownMenuContent uses native entry transitions', () => {
+  it('DropdownMenuContent enters through pop', () => {
     render(
       <DropdownMenu open>
         <DropdownMenuContent>
@@ -79,7 +79,7 @@ describe('overlay primitives', () => {
       </DropdownMenu>,
     );
     const content = document.querySelector('[data-slot="dropdown-menu-content"]');
-    expect(content?.className).toContain('starting:opacity-0');
+    expect(content?.className.split(' ')).toContain('pop');
     expect(content?.className).not.toMatch(TAILWIND_ANIMATE_PLUGIN_CLASS);
   });
 });

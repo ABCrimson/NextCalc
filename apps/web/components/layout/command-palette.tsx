@@ -63,12 +63,15 @@ function useIsApplePlatform(): boolean {
 /**
  * Item styling. `modern-cmdk` flags the highlighted item with `[data-active]`
  * and disabled items with `[data-disabled]`; we theme both via arbitrary
- * variants rather than importing the library's default stylesheet.
+ * variants rather than importing the library's default stylesheet. The
+ * highlighted item is outlined in ink (an outline survives forced colours);
+ * the accent fill is a secondary cue.
  */
 const ITEM_CLASS = cn(
   'flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer select-none',
   'text-sm text-foreground transition-colors duration-150',
   '[&[data-active]]:bg-accent/70 [&[data-active]]:text-foreground',
+  '[&[data-active]]:outline-2 [&[data-active]]:-outline-offset-2 [&[data-active]]:outline-ring',
   'data-[disabled]:opacity-40 data-[disabled]:pointer-events-none',
 );
 
@@ -198,11 +201,11 @@ export function CommandPalette({ className }: CommandPaletteProps) {
         label={t('commandPalette.title')}
         description={t('commandPalette.description')}
         loop
-        overlayClassName="fixed inset-0 z-[100] bg-background/60 backdrop-blur-sm"
+        overlayClassName="fixed inset-0 z-[100] bg-background/60 backdrop-blur-sm pop"
         className={cn(
           'fixed left-1/2 top-[15vh] z-[101] w-[92vw] max-w-xl -translate-x-1/2',
           'overflow-hidden rounded-2xl border border-border/60',
-          'bg-popover/95 backdrop-blur-xl shadow-2xl shadow-primary/10 ring-1 ring-white/5',
+          'overlay shadow-overlay pop',
         )}
       >
         {/* Search input */}
@@ -215,7 +218,7 @@ export function CommandPalette({ className }: CommandPaletteProps) {
         </div>
 
         {/* Results */}
-        <Command.List className="max-h-[55vh] overflow-y-auto overflow-x-hidden p-2 scrollbar-thin">
+        <Command.List className="max-h-[55vh] overflow-y-auto overflow-x-hidden p-2">
           <Command.Empty className="py-10 text-center text-sm text-muted-foreground">
             {t('commandPalette.empty')}
           </Command.Empty>

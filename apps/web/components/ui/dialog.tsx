@@ -43,10 +43,7 @@ function DialogOverlay({ className, ref, ...props }: DialogOverlayProps) {
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       ref={ref}
-      className={cn(
-        'fixed inset-0 z-50 bg-background/80 backdrop-blur-sm transition-opacity duration-150 ease-out starting:opacity-0 motion-reduce:transition-none',
-        className,
-      )}
+      className={cn('fixed inset-0 z-50 bg-background/80 backdrop-blur-sm pop', className)}
       {...props}
     />
   );
@@ -70,7 +67,7 @@ function DialogContent({ className, children, ref, ...props }: DialogContentProp
         data-slot="dialog-content"
         ref={ref}
         className={cn(
-          'fixed left-1/2 top-1/2 z-50 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 border bg-background p-6 shadow-lg transition-[opacity,scale] duration-150 ease-out starting:opacity-0 starting:scale-95 motion-reduce:transition-none rounded-lg',
+          'fixed left-1/2 top-1/2 z-50 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 border bg-popover p-6 shadow-overlay rounded-lg pop',
           className,
         )}
         {...props}
