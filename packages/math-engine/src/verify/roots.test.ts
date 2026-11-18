@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSeededRandom } from '../problems/templates/seeded-rng';
 import { solve } from '../solver/solve';
+import { ProblemType, solveWithSteps } from '../symbolic/step-solver';
 import { witnessReproduces } from './fixtures/receipts';
 import { sturmSequence } from './poly';
 import { cmp, rat } from './rational';
@@ -1606,6 +1607,17 @@ describe('verifyRoots: the S1 final review (orchestrator rulings 40 to 44)', () 
     }
   });
 
+  it('documents the accepted limitation of sampled allReals passes (ruling 40)', () => {
+    // Accepted limitation (2.1): a claim false only between the probes, or only by less than
+    // float64 resolution, can read Checked. tanh(x - 30)^2 is below 1 everywhere yet rounds to 1 at
+    // every probe; 10^-280*(x^2+1)^33 is positive everywhere yet absorbed by the + 1 - 1. Never a
+    // required checked: the row asserts only that neither is refuted.
+    for (const equation of ['tanh(x - 30)^2 = 1', '10^-280*(x^2+1)^33 + 1 - 1 = 0']) {
+      const r = verifyRoots(equation, 'x', ALL_REALS, OPTS);
+      expect([equation, r.verdict]).not.toEqual([equation, 'refuted']);
+    }
+  });
+
   it('asserts row 61 as it reads after ruling 41 (review U5)', () => {
     // Tight at every far abscissa and total: checked. log restricts the real domain: unverified.
     for (const [equation, verdict, line] of [
@@ -1638,6 +1650,46 @@ describe('verifyRoots: the S1 final review (orchestrator rulings 40 to 44)', () 
       const r = verifyRoots(equation, 'x', set([value], false), { budgetMs: 40, now: () => 0 });
       expect([equation, value, r.verdict]).not.toEqual([equation, value, 'checked']);
     }
+  });
+});
+
+describe('verifyRoots on the Solver panel claim, solveWithSteps(...).answer (review F2)', () => {
+  // The panel claims the step solver's answer, whose rational path states `none` and complete sets
+  // for a non-polynomial F; only roots.substitute and roots.signScan decide those. Each row also pins
+  // the claim, so a producer change fails here and the row is re-read.
+  const c = (real: number, imag: number) => ({ real, imag });
+  const S3 = 1.7320508075688772;
+  it.each([
+    { equation: '1/(x-2) = 4', kind: 'set', complete: true, values: [2.25], never: 'refuted' },
+    {
+      equation: '(x^3-8)/(x-2) = 0',
+      kind: 'set',
+      complete: true,
+      values: [c(-1, S3), c(-1, -S3)],
+      never: 'refuted',
+    },
+    // False: 1 + 5e-10 solves it.
+    { equation: '1/(x-1) = 2*10^9', kind: 'none', never: 'checked' },
+    // Right (F is x off 0, undefined at 0); holds only since ruling 44.
+    { equation: '0/x^2 + x = 0', kind: 'none', never: 'refuted' },
+  ] as const)('$equation: claim $kind, never $never', (row) => {
+    const solution = solveWithSteps(row.equation, ProblemType.Equation, { variable: 'x' });
+    expect(solution.problemType).toBe(ProblemType.Equation);
+    // Narrows the answer to SolveResult; the expect above has already failed otherwise.
+    if (solution.problemType !== ProblemType.Equation) return;
+    const claim = rootsClaimFromSolveResult(solution.answer);
+    const stated =
+      claim.kind === 'set'
+        ? {
+            kind: claim.kind,
+            complete: claim.complete,
+            values: claim.roots.map((root) => root.value),
+          }
+        : { kind: claim.kind };
+    const { equation, never, ...expected } = row;
+    expect(stated).toEqual(expected);
+    const r = verifyRoots(equation, 'x', claim, { budgetMs: 40, now: () => 0 });
+    expect(r.verdict).not.toBe(never);
   });
 });
 
