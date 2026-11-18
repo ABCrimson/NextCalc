@@ -426,3 +426,173 @@ Acceptance walk (spec 6.1), controller run 2026-11-17 at ca591d3: `vitest run --
  11 MET firsthand (local bound): roots.timing median assertion < 5 ms passed (CI unset; whole 50-sample test 29 ms); the 1024 far-claim budget test passed under 1000 ms. Vitest bench replacement stays deferred (judgment call 29).
 Open questions for the orchestrator: Ruling 78 (cos(x)=1 {0} Unverified; exact-value prover is the sound way back); Ruling 80 (localization at h instead of RR-36's 1e-4); Rulings 81/82 (identity recall cost of RR-37 far probes, route to S3/S4 identity slices); Ruling 85 (exp(-x-30)=0 allReals Refuted); plot-engine load-sensitive timeout under forced full gates.
 Fourth controller: RETURNED at ca591d3 after the ledger commit.
+
+## Final whole-branch review and closure (orchestrator: Fable main session, 2026-11-18)
+The first final review (two seats, 2026-11-17 evening) died with the session; its scratch test `packages/math-engine/src/verify/zz-final-a.test.ts` was moved out of the tree to `C:/Users/alber/.claude-tmp/s1/final-a/zz-final-a.test.ts.bak` on resume; its battery output (`final-a/out1.txt`) was handed to the new review.
+Freshness sweep at resume (2026-11-18 UTC): 96 pins, 1 behind (@playwright/test alpha 11-17 -> 11-18), 7 held.
+Final review, run wf_523367cd-004 (contract round against spec 2.1): seven read-only seats on `opus-verifier` (e-universal and e-members on Fable, e-kernels, w-integration, w-look, d-truth, q-code on Opus), each critical or important finding re-run by an independent Opus refuter. Verdicts: e-universal FAIL, e-members FAIL, w-integration FAIL, w-look FAIL, e-kernels / d-truth / q-code PASS with minors. 58 findings: 11 critical or important, all 11 survived refutation (4 confirmed, 7 corrected: two raised to critical, two lowered to minor), 47 minor. Results: `C:/Users/alber/.claude-tmp/s1/final/results.json`; seat notes in `final/<seat>/report.md`.
+Orchestrator rulings 40-49 follow verbatim (the source, `.claude/run/2026-11-16/plans/rev/revision-brief.md`, is not tracked).
+
+### Orchestrator rulings 40-49 (verbatim)
+Review run wf_523367cd-004: seven lenses, each critical or important finding re-run by an independent refuter. Results:
+`C:/Users/alber/.claude-tmp/s1/final/results.json` (look one up with `node C:/Users/alber/.claude-tmp/s1/final/show.mjs <lens> <id>`).
+40. Class ruling, sampled all-reals passes (review U3). A sampled pass stays evidence, the meaning of Checked (C1), as it
+    is for the identity, limit and quadrature checks of S3/S4; the class "false only between the stated points, or by
+    less than float64 resolution" is an ACCEPTED LIMITATION of 2.1, stated in the receipt, not a defect to chase:
+    `tanh(x - 30)^2 = 1` and `10^-280*(x^2+1)^33 + 1 - 1 = 0`, claimed all reals, read Checked and are its examples
+    (hand-built only: the solver never claims all reals for a function of the variable). The entire-fragment rule
+    floated in the review brief is withdrawn: `tanh(x - 30)^2 = 1` lies inside it. No further probe-layout patch is
+    accepted for this class; the identity slices decide saturating and large-magnitude points by an exact or symbolic
+    route (row 61 already routes there).
+41. Totality by construction (review U1, verifier side; closes `(1/x)^0 = 1`, `x/x = 1`, `tan(x)*cos(x) = sin(x)` claimed
+    all reals reading Checked). An all-reals claim asserts that F is DEFINED at every real (P3); sampling cannot see a
+    hole of measure zero, so `roots.allRealsProbe` passes only when F is total by construction, and is otherwise
+    skipped `inconclusive` (every fail path is unchanged). F is not total by construction when it has: a `/` or `%`
+    whose divisor contains the variable; a `^` whose base contains the variable unless its exponent is a constant
+    non-negative integer; or tan, sec, csc, cot, log, ln, sqrt, asin, acos (or any other function with a restricted
+    real domain) applied to a subtree that contains the variable. abs, cbrt and the other total functions do not
+    block a pass. Cost: true identities written with such nodes (`log(exp(x)) = x`, `sin(x)/cos(x) = tan(x)`,
+    `sqrt(x^2+1)^2 = x^2+1`) read Unverified; no interval-over-R positivity proof is added in S1.
+42. A variable-free F proves nothing by sampling (review U2, verifier side; row 11's shared-rounding principle). When F
+    does not contain the variable and is not decided exactly by `roots.identicallyZero`, `roots.allRealsProbe` is
+    skipped `inconclusive`: 24 evaluations of one constant are one evaluation, and a float enclosure that holds 0 does
+    not show the constant is 0 (`pi + 10^-15 = pi`, `sqrt(2)^2 = 2`, `pi = 3.141592653589793`: never checked).
+43. Producer fixes (review U1 and U2, solver side; the solver is the producer, outside `verify/`, P10 holds: no
+    signature changes). (a) `solveWithSteps` does not answer all reals when the residual as written has a domain
+    denominator, or a `^` whose base contains the variable and whose exponent is not a constant non-negative integer:
+    it answers the empty incomplete set. (b) `extractPolynomial`'s `exact` is null whenever an inexact constant took
+    part (its own documented contract), and an inexact polynomial that is 0 within rounding makes no claim: `solve`
+    and `solveWithSteps` answer the empty incomplete set, never all reals and never a multi-start list of fake roots.
+44. `divI` (review F1 of the members lens; closes a false Refuted of a right `none` claim on the panel path,
+    `0/x^2 + x = 0`, and a false Checked, `0/abs(x) + exp(x) - 1 = 0` at solve's 7.8e-17). When the numerator and the
+    divisor enclosures both hold 0 the quotient encloses to the whole line: 0/0 can occur on the cell.
+45. Web rulings. (a) A refuted receipt renders no derivation steps: every step of a refuted answer derives the rejected
+    output (P7); this replaces controller ruling 98 for the refuted case only. (b) The rejected engine output inside
+    the receipt carries a strike drawn on every KaTeX base box, in the colour the receipt already uses for a failed
+    line (no new palette class; S2 Task 15 moves receipt colours to verdict tokens). (c) A JS exponent string is
+    typeset as a power of ten wherever a root is shown; the engine's `certifiedRoots[].decimal` string is unchanged
+    and spec 3.6.1 says it may be in e-notation. (d) Check messages name the receipt's variable through a `{variable}`
+    argument merged in `messages.ts` from `receipt.input.variable`; the engine emits no new param. (e) Every ICU
+    plural branch starts with `#`. (f) A pure-imaginary root keeps its sign in the answer slot and the copied LaTeX.
+46. Ratified as the controller ruled them: 76-86 (in particular 78, 80, 81, 82, 85) and 87-100, except 98 as amended by
+    45 (a). Ruling 78's way back (an exact-value proof of F(r) = 0 for even-multiplicity roots of non-polynomial F)
+    is carried to the S4 plan as an open item, not built in S1.
+47. Carried, not fixed in S1, each with its owner: the polynomial `roots.signScan` pass line that reads like a sampled
+    scan (review U4) -> S4 receipt UI, with a `lineCertified` key; "receipt" rendered as a payment receipt in
+    ru/uk/fr/ja (WI-9) -> owner question (native review of the product term); step-badge contrast on solved states
+    (WL-7) and the /de/solver H1 overflow at 360 px (WL-8), both already on main -> S2 (Tasks 14 and 3), and S3 adds
+    a solved-state row to accessibility.spec.ts; a split of roots.ts along the spec's steps -> when S3/S4 add a
+    second user of the shared context; ledger minor M5 (disjointness products over 4096 bits for x^n - 1) -> S4.
+48. Ruling 41 extended (fresh-eyes re-review M2, hand-built only): F is also not total by construction when it has a
+    `^` whose exponent contains the variable and whose base is not a positive constant (a positive number literal, or
+    the constants e and pi): `0^(abs(x) - 0^abs(x)) = 0` is undefined at 0 (0^-1) and no probe lands there. Only
+    lowers verdicts; `2^x*2^(-x) = 1` stays checked.
+49. A step the solver shows is localized like every other: the "undecided within rounding" step of ruling 43 (b) gets a
+    rule id in `trace/step-trace.ts` RULE_IDS and text in all 8 locales (house rule 8); it appears only when the
+    polynomial has no coefficient left (the variable cancels), never for a degree-1 equation whose root overflows
+    (re-review M1).
+
+### Fix wave (run wf_2ecb4572-aec)
+Seven serial lanes on `sonnet-worker` (producer, verify-soundness and docs on Opus), then a forced gate, then three fresh-eyes re-reviews on `opus-verifier`. Commits 1adbd09..cb2bc2d (17).
+Lane bump: DONE, 1adbd09 (@playwright/test 1.66.0-alpha-2026-11-17 -> 1.66.0-alpha-2026-11-18, next channel; new exclude entries added, installed, old removed, installed again; plan lines 11, 11294 and spec line 79 updated; final sweep 96 pins, 0 behind, 7 held). Verdict moves: none. Changed assertions: none. Tests: turbo typecheck web 1 successful; e2e chromium 234 passed / 1 skipped / 0 unexpected, mobile 6 passed, error boundaries 0.
+Lane producer: DONE_WITH_CONCERNS, 73ddbee (ruling 43: step-solver.ts answers {set,[],incomplete} instead of allReals when domainDenominators(residual) is non-empty or hasRestrictedVariablePower holds; polynomial.ts `exact` is null unless every expansion term is rational; solvePolynomial gives {set,[],incomplete} for exact null with degree < 0; solveLinearWithSteps ends an empty set with an untagged step, no Newton). Verdict moves, verifyRoots on solveWithSteps' claim (budgetMs 40, now 0): U1 (1/x)^0=1, (x^(-1))^0=1, 0*x^(-1)=0, 0/(1/x)=0, (1/(x-3))^0=1, (1/(x^2-4))^0=1, (x/x)^0=1, (x-x)/(1/x)=0 and x^(-2)*0+1=1: allReals checked -> {set,[],incomplete} unverified; U2 (solve and solveWithSteps) pi+10^-15=pi, 1000*pi+10^-12=1000*pi, sqrt(2)+10^-16=sqrt(2), pi=3.141592653589793, sqrt(2)=1.4142135623730951, e=2.718281828459045 and sqrt(2)^2=2: allReals checked -> {set,[],incomplete} unverified; 0*x=0, x^0=1 and x^3-x^3=0 stay allReals proved. Changed assertions: none (rows added in solve.test.ts and step-solver.paths.test.ts). Concerns: the inexact-zero step had no rule id (ruling 49, polish); plain solve() on a non-polynomial F zero wherever defined, e.g. (1/x)^0=1, returns its 41 multi-start points as an incomplete set (open-items register); U1 and U2 share one commit (same two files). Tests: RED 4 failed | 98 passed; GREEN src/solver + src/symbolic + src/verify 37 files, 1238 passed; tsc -b exit 0.
+Lane verify-soundness: DONE, acea6d3 (ruling 44, divI: both operands not excluding zero encloses to WHOLE), 7ba6513 (ruling 41: TOTAL_FUNCTIONS, isNaturalLiteral, nodesHolding, totalByConstruction; allRealsProbe skipped inconclusive unless F is total; row 61 re-derived), 077dda4 (ruling 42: decidedExactly; a variable-free F passes the probe only when roots.identicallyZero passed or failed), 3f2bf98 (ruling 40 limitation row; F2 solveWithSteps-claim table). Verdict moves, ruling 44 F1: 0/x^2 + x = 0 (claim none, and set {} complete) refuted -> unverified; 0/(x-1)^2 + x - 1 = 0 (none) refuted -> unverified; 0/abs(x) + exp(x) - 1 = 0 {7.783745890945912e-17} some checked -> unverified; 0/abs(x) + x = 0 {5e-324} and {1e-12} some checked -> unverified. Ruling 41 allReals: (1/x)^0 = 1, (x^(-1))^0 = 1, 0/(1/x) = 0, x/x = 1, tan(x)*cos(x) - sin(x) = 0 and log(exp(x)) = x (row 61) checked -> unverified; also sin(x)/cos(x) = tan(x), sqrt(x^2+1)^2 = x^2+1, x^2/x^2 = 1 now unverified. Ruling 42 allReals: pi + 10^-15 = pi, sqrt(2)^2 = 2, pi = 3.141592653589793 checked -> unverified. Unchanged: 1/3 = 1/3 and 0*x = 0 proved; sin^2+cos^2=1, exp(x)*exp(-x)=1, abs(x)-abs(-x)=0, tanh(x-30)^2=1 and 10^-280*(x^2+1)^33+1-1=0 checked; rows 7, 45, 58, 60 refuted. Changed assertions: none (1 row in interp.test.ts, 10 in roots.test.ts). Tests: verify folder 391 -> 401 passed; tsc -b exit 0; biome ci clean on touched paths. Concern: the ^ exponent test is literal-only (x^(1+1) is not total), which only lowers verdicts.
+Lane verify-hygiene: DONE_WITH_CONCERNS, 2ed8184 (plot-engine yield test on a 2-texel face, 12 hops), 0d07463 (EK-2: NaN budget or untrustworthy clock cannot disable the budget), b892a26 (half-open step-5 bracket rows; e-notation certified decimal), 4dd1329 (DT-13: formatAst prints == for a nested relation), e442776 (true comments, maxCoefficientBits deleted, nodeCountExceeds, byCodePoint and MIN_NORMAL defined once), 398d8ae (DT-19: precision.float64 only when a float computation took part), d0f2bb3 (fence follows spec 3.2 and 3.1, scans require(), seeded runs). Verdict moves: none. Changed assertions: none. Tests: verify 401 -> 421 passed (+20 rows, vitest tests not verdicts); verify+solver 479 passed; plot-engine 641 passed; tsc -b exit 0. Concerns: DT-16 (d) messages.test.ts is a web file no lane owned; EK-2 and DT-19 touched roots.ts by the brief's assignment.
+Lane web-panel: DONE_WITH_CONCERNS, 1fa4f77 (WL-1 imaginary sign kept, WL-2 no steps when refuted, WL-4 sciToLatex on certified decimals, WL-6 receipt.separator in the live region, WL-3 e2e row, WI-7 rows). Verdict moves: none. Changed assertions: none changed; setup only, the ruleId tests in solver-panel.test.tsx type '2*x + 3 = 7' (a refuted default input no longer shows steps) and the proved live-text check tightened to an exact string. Tests: RED 4 failed; GREEN web calculator 21 files, 314 passed. Concerns: the WL-3 e2e row was RED until web-messages added the strike class; the test translator does not evaluate ICU plurals.
+Lane web-messages: DONE, ab9fd28 (WI-1 {variable} in 6 keys in 8 locales, WI-2 plural branches start with #, WL-3 strike class on the rejected output, WI-3 failUndefined, WI-4 claim.qualified and claim.inline.*, WI-5, WI-6, WI-8 infinity symbols, WI-10). Verdict moves: none. Changed assertions: messages.test.ts echo rows gain "variable":"x" and claim rows move to claim.qualified (ruling 45 d, WI-4); receipt.test.tsx '(All real solutions)' -> '(all real solutions)'; witness-keys.test.ts lineParams/failParams gain 'variable'. Tests: web lib/witness, components/witness, components/calculator, test/i18n 32 files, 580 passed; RED 13 rows; e2e chromium 41 expected, 0 unexpected. Concern: the WI-6 row passed at once (pins existing code).
+Lane docs: DONE, f08bba4 (spec records rulings 40-47 and the final-review doc fixes: rows 61-64, the ruling-40 limitation, P3 and 3.6.1 step 3, DT-01..DT-09, DT-17, EK-3) and cb2bc2d (plan Final review section; docs/README.md and README.md match the tree). Verdict moves: none. Changed assertions: none. No source file changed; one temporary probe test ran and was deleted. Concern: rows 61-64 and F2/F3/F5 verdicts were taken from handoff/docs.md as the engine lanes ran them, each checked against the matching code or test row.
+Gate after the fix wave (forced, HEAD cb2bc2d): green true; biome exit 0; turbo exit 0, Tasks: 21 successful, 21 total, Tests: worker-kit 6, cas-service 166, rate-limiter 130, database 23 pass/0 fail (node:test), plot-engine 641, export-service 195, math-engine 5167 passed + 1 expected fail (5168), graphql 718 passed + 1 expected fail (719), web 3017; //#coverage exit 0; boundaries exit 0; browser: Error boundaries: 0, chromium exit 0 expected 235, unexpected 0, flaky 0, skipped 1 (61s), Mobile Chrome exit 0 expected 6, unexpected 0, flaky 0, skipped 0 (4s); sweep: 96 pins checked, 1 behind or not exact (lucide-react 1.74.0 -> 1.75.0), 7 held; failures none (note: e2e-stop.ps1 could not load under the PowerShell execution policy; netstat showed no LISTENING socket on :3005). Logs: `C:/Users/alber/.claude-tmp/s1/c4/gate-final1/`; `.claude/run/2026-11-16/e2e/final1/`.
+Fresh-eyes re-review (b00b4d1..cb2bc2d): rr-engine, rr-web, rr-docs each PASS with minors (6 minors: M1, M2, RW-1, RW-2, RD-1, RD-2); verifier differential 1,454 inputs, 30 verdicts moved, all lowerings; producer differential 396 equations, 20 moved, each from all reals or a multi-start list to the empty incomplete set.
+
+### Polish round (commits cb2bc2d..HEAD, 6)
+Polish code lane: DONE_WITH_CONCERNS, 1 run, commits debf288 chore(deps): lucide-react 1.75.0; 28f8034 fix(solver): the undecided step is for a cancelled variable only (M1); ac40f53 fix(verify): a ^ with the variable in its exponent needs a positive constant base (ruling 48, M2); c84b520 feat(solver): the undecided and unconfirmed-root steps carry rule ids (ruling 49); 28703d1 fix(web): no step toggle on a refuted answer; WL-4 guards the checked path (RW-1, RW-2).
+ - Item 1: lucide-react 1.74.0 -> 1.75.0 resolved live (latest 1.75.0, 2026-11-18T06:17Z; dev/beta/next tags lower); exclude added, installed, old exclude removed, installed again; the installed d.ts diff between 1.74.0 and 1.75.0 adds Jacket and PaintGun, removes or renames none; no doc names 1.74.0; the sweep's other entries are HELD (prisma, rxjs, node).
+ - Item 2 (M1): step-solver.ts's Undecided branch tests poly.coefficients.length === 0 && result.kind === 'set'; row in step-solver.paths.test.ts; JSDoc updated. RED 'expected true to be false'.
+ - Item 3 (ruling 48): roots.ts gains isPositiveConstant (a positive number or bigint literal, or the symbols e and pi) and the ^ test in totalByConstruction; rows in roots.test.ts. Whole verify folder 16 files, 423 tests passed.
+ - Item 4 (ruling 49): RULE_IDS gains linear.undecided (params {variable}) and equation.rootUnconfirmed (params {root, variable}); real translations in all 8 locales, then biome format (64 added lines); engine rows assert the rule id and params. RED engine 2 failed, web solver-step-rules.test.ts 2 failed; GREEN in every locale.
+ - Item 5 (RW-1, RW-2): the Expand/Collapse toggle renders only when shownSteps.length > 0 (RED 'expected <button> to be null'); the ln(x) = ln(10^100) Checked row is green at HEAD and fails with the sciToLatex-dropped mutant ('expected x = 1e+100 to contain x = 1 \times 10^{100}'); the mutant was applied with sed, reverted with sed and never committed.
+ - Verdict moves: '0^(abs(x) - 0^abs(x)) = 0' allReals checked -> unverified (allRealsProbe pass -> skipped inconclusive), ruling 48; '0^(x^2 - 0^(x^2)) = 0' allReals checked -> unverified (same); '0^abs(x - x%1 - 7) = 0' allReals (out1 row A2, false on [7, 8)) checked -> unverified, re-derived by running; '2^x*2^(-x) = 1' allReals checked -> checked (unchanged); solveWithSteps('10^-300*x + 10^300 = 0'): the Undecided step is replaced by Isolate, the answer {set, [], incomplete} is unchanged.
+ - Changed assertions: none. Rows added: step-solver.paths.test.ts (the M1 overflow row; rule-id and params asserts in the inexact-zero row and the (x + 10^16)^2 - 10^32 + 0*abs(x) row); roots.test.ts (ruling-48 row); solver-panel.test.tsx (no-toggle assert in the WL-2 test; the new WL-4 checked-path row).
+ - Concerns: (1) the re-reviewer's M1 row looks for a step "titled 'Undecided'", but SolutionStep has no title field, so as written it passed at HEAD; the row uses s.operation === 'Undecided' and went red as expected. (2) The RW-2 row passes at HEAD because the fix is in; its red was shown against the named mutant. (3) The A2 verdict before ruling 48 (checked) comes from the re-review evidence; the house git rules forbid checkout and stash, so it was not re-run on the old code. (4) isPositiveConstant accepts only e and pi among named constants, so tau, phi, π and τ as bases with a variable exponent now read inconclusive (only lowers verdicts, no test). (5) A stale worktree at `.claude/worktrees/agent-aed7c7eb5bfdfa9d3` still pins lucide-react 1.73.0 (outside this lane's files).
+ - Per-item checks: item 1 web components 138 files passed, web typecheck ok; item 2 symbolic 19 files, 791 tests; item 3 verify 16 files, 423 tests; item 4 web i18n+calculator 27 files, 521 tests, engine symbolic+trace+solver 22 files, 863 tests; item 5 solver-panel.test.tsx 25 of 25.
+ - Closing gates on HEAD 28703d1: vitest math-engine on src/{solver,symbolic,verify,trace} 38 files, 1286 tests passed; vitest web on test/i18n, lib/witness, components/witness, components/calculator 32 files, 583 tests passed; `pnpm.exe exec tsc -b packages/math-engine` exit 0; turbo typecheck --filter=@nextcalc/web 1 successful, 0 cached; biome ci --error-on-warnings . 1271 files, exit 0.
+Polish docs lane: DONE, 1 run, da2c5ac docs(witness): spec records rulings 48 and 49; plan pins match the tree. RD-1: spec 3.6.1 'Displayed digits' e-notation clause reads 'at least d or below -6' (x - 0.0000001 = 0 claimed {1e-7} shows 1e-7; a scratch run returned proved, decimal '1e-7'; the scratch file was deleted). RD-2: plan line 11 reads 'exact pins as installed on 2026-11-18' and 'v26.13.1 on this host, as .nvmrc pins' (every other pin on that line checked against node_modules and package.json). Plan line 11 names lucide-react 1.75.0; no other tracked doc names 1.74.0 (the CHANGELOG 1.21.0 mentions are history). Spec 0.2 cites rulings 40 to 49; P3 cites 41, 42 and 48; 3.6.1 step 3 gains the ^-exponent clause (checked against isPositiveConstant and totalByConstruction); row 62 gains the two examples and adds 2^x*2^(-x) = 1 to the stay-checked list; row 63 records that solveWithSteps shows `linear.undecided` only when the variable cancels (checked against step-solver.ts:1213, the 8 locale files and step-solver.paths.test.ts:538); the plan's Final review section gains the re-review paragraph and bullets for rulings 48 and 49. Verdict moves: none (the row 62 verdicts are copied from ac40f53, as run). Changed assertions: none. Follow-ups not acted on: docs/HANDOFF.md:23 still says '57 rule explanations' (a status snapshot dated 2026-07-12); the totalByConstruction doc comment in packages/math-engine/src/verify/roots.ts (around line 636) looks wider than 100 columns (code file, outside the docs lane).
+Final gate (final2, HEAD da2c5ac): green true; biome ci exit 0; turbo exit 0, Tasks: 21 successful, 21 total, Tests: worker-kit 6, rate-limiter 130, plot-engine 641, export-service 195, cas-service 166, graphql 718 passed|1 expected fail, math-engine 5169 passed|1 expected fail, web 3020, database 23 pass/0 fail (node:test); //#coverage exit 0; turbo boundaries exit 0; browser: error boundaries 0, chromium exit 0 expected 235, unexpected 0, flaky 0, skipped 1 (57s), mobile exit 0 expected 6, unexpected 0, flaky 0, skipped 0 (3s); sweep: dep-freshness 96 pins checked, 0 behind or not exact, 7 held (prisma 8.1.0-dev.12, rxjs 8.0.0-alpha.14, node 26.13.1 x4, node >=26.0.0), no non-HELD rows; failures none. Logs: `C:/Users/alber/.claude-tmp/s1/c4/gate-final2/` (summary.txt); `.claude/run/2026-11-16/e2e/final2/`. Start: git status clean; commits cb2bc2d..HEAD are da2c5ac, 28703d1, c84b520, ac40f53, 28f8034, debf288. Server stopped, nothing listening on 3005.
+Scoped re-review (rr-polish): PASS; the reviewer could not refute that each polish item is fixed exactly as ruled and nothing else changed; the round touched 20 files, all within its brief. (1) Ruling 48: 0^(abs(x)-0^abs(x))=0, 0^(x^2-0^(x^2))=0 and 0^abs(x-x%1-7)=0 went from checked (pass) to unverified (skipped inconclusive); 2^x*2^(-x)=1, e^x*e^(-x)=1 and sin^2+cos^2=1 stay checked; pi^x=pi^x stays unverified and (-2)^x=(-2)^x stays refuted; a 2568-input differential (cb2bc2d verify against HEAD) moved 88 verdicts, every one an allReals checked to unverified with a ^ whose exponent holds x on a base that is not a positive literal, e or pi; no set or none verdict moved. (2) M1: 10^-300*x+10^300=0 now shows Isolate instead of Undecided, same answer; pi+10^-15=pi keeps Undecided, now with linear.undecided. (3) Ruling 49: both ids are in RULE_IDS and DISPLAY_RULES and render real, grammatical text with params in all 8 locales; the coverage test checks every locale. (4) The RW-1 row fails on cb2bc2d; the RW-2 row passes there by design and fails on the mutant that drops sciToLatex. (5) lucide-react 1.75.0 is an exact pin; lockfile and release-age exclude are consistent; the gate-final2 typecheck ran after HEAD and was green. (6) RD-1, RD-2, spec rows 62 and 63, section 0.2 and the plan text are true when run at HEAD. Minors left open: none.
+
+### Task checklist
+- [x] Step 0: commit 42fba0d (25/25 spec-delta entries, plan copied, docs/README.md row)
+- [x] Pre-flight patch: 72211d5
+- [x] Task 1: commits 72211d5..26689fb
+- [x] Task 2: commits 26689fb..2397446
+- [x] Task 3: commits 2397446..b857c9c
+- [x] Task 4: commits b857c9c..d75bb42
+- [x] Task 5: commits d75bb42..b0914b0
+- [x] Task 6: commits b0914b0..b116a03
+- [x] Task 7: commits b116a03..591bc8f
+- [x] Step A (A1 055359c, A2 69200a2 + 3d30bcb, fix round 5baf180 + a622404): commits 0bd1d45..a622404
+- [x] Task 8: commits a622404..a3278de
+- [x] Task 9: commits a3278de..5b7ea58
+- [x] Task 10: commits 3edca35..c0f3c75
+- [x] Step B (B1 94a4a23..48939e9, B2 6b35618..0829942): commits 4754b13..0829942
+- [x] Task 11: commits 0829942..5f4a620
+- [x] Task 12: commits 5f4a620..3cb0c10
+- [x] Task 13: commits 3cb0c10..a1af72e
+- [x] Step C (7c8b398, 33935d3, 6d0e962, 5dd5b29, 72e9766, aa6312f, b41fd5c, b38c954, a5ae8c7): commits 6cc9de6..a5ae8c7
+- [x] Task 14: commits a5ae8c7..dbc54be
+- [x] Task 15: commits dbc54be..8fe5b06
+- [x] Task 16: commits 8fe5b06..a5e7fee
+- [x] Task 17: commits a5e7fee..9453d3d
+- [x] Task 18: commits 9453d3d..0c818d1
+- [x] Task 19: 1d238b5 + ca591d3
+- [x] Final-review fix wave: commits 1adbd09..cb2bc2d (17)
+- [x] Polish round: commits debf288..da2c5ac (6: debf288, 28f8034, ac40f53, c84b520, 28703d1, da2c5ac)
+
+### Spec 6.1 exit-gate walk
+The eleven items as the fourth controller walked them (Acceptance walk above, 2026-11-17 at ca591d3), each re-labelled at the final gate (HEAD da2c5ac: turbo 21/21, math-engine 5169 + 1 expected fail, web 3020, chromium 235 expected 0 unexpected).
+ 1 MET firsthand (final gate): glyph-coverage.test.ts imports verifyRoots from web; web typecheck green.
+ 2 MET firsthand (final gate): the four roots.test.ts rows (pre-fix double roots 1.000000, triple root -5.00, closed-form (x-1)^2(x-2), acceptance-2 solve() output).
+ 3 MET firsthand (final gate): must-refute "holds the four S1 rows"; me-core-01 x2, me-core-02 and workers-08 refuted by their named checks.
+ 4 MET firsthand (final gate): corpus guard and property (a)-(f); the final review's e-members and e-universal seats attacked it and their findings are fixed above.
+ 5 MET from commits: 445cc42 demonstration, b8477f9 revert (ancestor of HEAD); the fence test passed firsthand (final gate, allowlist scan of every verify source, now spec 3.2's exported VERIFY_RUNTIME_IMPORT_ALLOWLIST).
+ 6 MET firsthand (final gate): determinism.test.ts rows.
+ 7 MET firsthand (final gate): budget.test.ts (budgetMs 0 never proved for complete/allReals/none; never pass after skip; skip never turns 1a unverified into refuted; plus the NaN-budget and clock rows of EK-2).
+ 8 MET firsthand (final gate): solver-panel "refutes an all-reals claim for the cubic: no verified answer, Refuted, no copy"; browser solver e2e and the full chromium suite (235 expected, 1 skipped); also the final review's live look (w-look seat, screenshots under `C:/Users/alber/.claude-tmp/s1/final/w-look/shots/`).
+ 9 MET firsthand (final gate): solver-panel "labels an incomplete non-polynomial answer Solutions found" and "proves the correct roots of the cubic and labels the claim complete".
+ 10 MET firsthand (final gate): witness-keys, glyph-coverage, verdict-seal and contrast tests; LOOK screenshots judged in Task 17 review (c4/t17-review/shots, shots-r1) and by the final review's w-look seat (screenshots under `C:/Users/alber/.claude-tmp/s1/final/w-look/shots/`).
+ 11 MET firsthand (final gate, local bound): roots.timing median assertion < 5 ms and the 1024 far-claim budget test ran inside the math-engine suite; the Vitest bench replacement stays deferred (judgment call 29).
+
+### Open-items register
+| severity | item | owner |
+|---|---|---|
+| important | plain `solve()` (not the panel path) answers an F that is 0 wherever it is defined but is not a polynomial, e.g. `(1/x)^0 = 1`, with its 41 multi-start start points as an incomplete set, each Checked as a member | the S3 plan (the Line's Roots view must not ship on that answer; fix in the solver first) |
+| accepted limitation (spec 2.1, ruling 40) | an all-reals claim false only between the sampled points or below float64 resolution can read Checked (hand-built claims only) | the S4 identity slice decides such points by an exact or symbolic route |
+| minor | the polynomial `roots.signScan` pass line reads like a sampled scan (U4) | S4 receipt UI |
+| minor | "receipt" is rendered as a payment receipt in ru/uk/fr/ja (WI-9) | owner decision (native review) |
+| minor | step-badge contrast on solved states (WL-7) and the /de/solver H1 overflow at 360 px (WL-8), both already on main | S2 Tasks 14 and 3; S3 adds a solved-state row to accessibility.spec.ts |
+| minor | an exact-value proof of F(r) = 0 for even-multiplicity roots of non-polynomial F (controller ruling 78: `cos(x) = 1` at 0 reads Unverified) | S4 |
+| minor | disjointness products over 4096 bits for x^n - 1, n = 12, 16, 19..24 (ledger M5) | S4 |
+| minor | a split of roots.ts (1,900+ lines) along the spec's steps | when S3/S4 add a second user of its context |
+| minor | `e2e-stop.ps1` does not load under `powershell.exe -File` (execution policy); `e2e-serve.sh stop` works | run-directory tooling, orchestrator |
+| minor (d-truth register 3) | combineVerdict ignores a fail on an obligation not in the requested list (latent) | carry S3/S4 test |
+| minor (d-truth register 4) | two-obligation numeric fail | carry S3/S4 |
+| minor (d-truth register 10) | graph.samples tails and term scale | carry S3 |
+| minor (d-truth register 12) | row 13 Infinity | carry S3 |
+| minor (d-truth register 13) | factorial dual and jump derivative | carry S3/S4 |
+| minor (d-truth register 20) | cap recall at degree 24 (accepted) | carry S5 |
+| minor (d-truth register 27) | radian-only re-check, mirrored list | carry S3 |
+| minor (d-truth register 38) | rulings 81 and 82 identity recall cost of the far probes (spec row 61) | routed S3/S4 |
+| minor (rr-polish) | none left open by the scoped re-review | next touch of that file (S2/S3 controller): no rows |
+
+Follow-ups the polish lanes named and did not act on (not register rows; the owner of each file decides): docs/HANDOFF.md:23 says '57 rule explanations' (status snapshot dated 2026-07-12); the totalByConstruction doc comment in roots.ts (around line 636) looks wider than 100 columns; the stale worktree `.claude/worktrees/agent-aed7c7eb5bfdfa9d3` pins lucide-react 1.73.0; tau, phi, π and τ as bases with a variable exponent now read inconclusive and no test covers it.
+
+### Directives
+- "continue working on this project. Super long horizon here." and "You have full authority to think outside the box and be as creative as you'd like." (2026-11-16) -> the S1 slice, commits d80c34a..HEAD.
+- "continue where you left off." (2026-11-18) -> the final review, fix wave and this closure.
+
+### REMAINING (owner-only)
+- Push, PR and merge of `modernize/2026-11-16` (nothing is pushed; the owner's explicit "land it" gates the ship).
+- The product term for "receipt" in ru/uk/fr/ja.
+- The test-database decision the `chromium-auth` Playwright project needs (revision ruling 18).
+
+The implementer STOPS here. The coordinator owns: the PR · the whole-branch review · the owner's explicit "land it" · tag · the post-tag tail.
