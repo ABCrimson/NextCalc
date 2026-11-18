@@ -264,7 +264,7 @@ function MathCellContent({ cell, cellIndex, getVariablesUpTo }: MathCellContentP
           placeholder="Enter expression, e.g. 2 + 3, x = 5, sin(pi/2)"
           className={cn(
             'font-mono text-sm resize-none overflow-hidden min-h-[2.75rem] leading-relaxed transition-colors',
-            'bg-muted/30 border-border/50 hover:border-border focus-visible:border-primary/60',
+            'focus-visible:border-ring',
           )}
           aria-label={`${cellLabel} input`}
           spellCheck={false}
@@ -423,7 +423,7 @@ function TextCellContent({ cell, cellIndex }: TextCellContentProps) {
             placeholder="Write notes in Markdown... (Escape to preview)"
             className={cn(
               'min-h-[5rem] resize-none overflow-hidden text-sm leading-relaxed transition-colors',
-              'bg-muted/20 border-border/40 hover:border-border focus-visible:border-emerald-500/60',
+              'focus-visible:border-ring',
             )}
             aria-label={`${cellLabel} — markdown editor`}
           />

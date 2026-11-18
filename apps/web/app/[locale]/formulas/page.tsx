@@ -957,7 +957,7 @@ export default function FormulasPage() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className={cn(
-                      'w-full pl-9 pr-9 py-2 rounded-lg border border-border bg-background text-sm text-foreground',
+                      'w-full pl-9 pr-9 py-2 rounded-lg border border-input bg-background text-sm text-foreground',
                       'placeholder:text-muted-foreground',
                       'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                       'transition-colors',

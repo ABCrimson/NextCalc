@@ -341,7 +341,7 @@ export default function FourierAnalysisPage() {
                   id="custom-signal"
                   placeholder="1, 2, 3, 4, 5, 4, 3, 2"
                   onBlur={(e) => handleCustomSignal(e.target.value)}
-                  className="bg-muted/50 border-border text-foreground"
+                  className="bg-muted/50 text-foreground"
                 />
               </div>
             </CardContent>

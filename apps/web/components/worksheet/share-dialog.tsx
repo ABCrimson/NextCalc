@@ -347,7 +347,7 @@ function ShareDialogContent({ onClose }: ShareDialogContentProps) {
               id={urlInputId}
               value={shareUrl}
               readOnly
-              className="h-9 text-xs font-mono text-muted-foreground bg-muted/30 border-border/50"
+              className="h-9 text-xs font-mono text-muted-foreground bg-muted/30"
               aria-label="Shareable collaboration URL — read only"
               onFocus={(e) => e.target.select()}
             />

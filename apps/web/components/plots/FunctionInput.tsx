@@ -206,7 +206,7 @@ export function FunctionInput({
                   type="color"
                   value={fn.color}
                   onChange={(e) => handleColorChange(fn.id, e.target.value)}
-                  className="size-8 rounded cursor-pointer border-2 border-border"
+                  className="size-8 rounded cursor-pointer border-2 border-input"
                   aria-label={t('functionPanel.colorLabel', { label: fn.label })}
                 />
               </div>

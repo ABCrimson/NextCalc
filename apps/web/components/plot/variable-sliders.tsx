@@ -322,7 +322,7 @@ function EditableBound({ value, label, onChange }: EditableBoundProps) {
         aria-label={label}
         className={[
           'w-14 h-5 px-1 text-[10px] font-mono text-center rounded',
-          'bg-muted border border-border text-foreground',
+          'bg-muted border border-input text-foreground',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
         ].join(' ')}
       />

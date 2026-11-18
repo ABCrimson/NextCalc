@@ -189,7 +189,7 @@ export function RelationInput({
                   type="color"
                   value={rel.color}
                   onChange={(e) => handleColorChange(rel.id, e.target.value)}
-                  className="size-8 rounded cursor-pointer border-2 border-border"
+                  className="size-8 rounded cursor-pointer border-2 border-input"
                   aria-label={t('relation.colorLabel', { label: rel.label })}
                 />
               </div>

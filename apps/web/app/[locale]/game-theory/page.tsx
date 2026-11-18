@@ -115,7 +115,7 @@ function MatrixCell({ row, col, drafts, invalid, isNashEquilibrium, onUpdate }: 
           inputMode="decimal"
           value={drafts[0]}
           onChange={(e) => onUpdate(row, col, 0, e.target.value)}
-          className="h-6 text-xs px-1.5 bg-background/60 border-border/50 focus-visible:border-primary/60"
+          className="h-6 text-xs px-1.5 bg-background/60 focus-visible:border-primary/60"
           aria-label={t('payoffInputAria', { player: 1, ...position })}
           aria-invalid={invalid[0] || undefined}
         />
@@ -129,7 +129,7 @@ function MatrixCell({ row, col, drafts, invalid, isNashEquilibrium, onUpdate }: 
           inputMode="decimal"
           value={drafts[1]}
           onChange={(e) => onUpdate(row, col, 1, e.target.value)}
-          className="h-6 text-xs px-1.5 bg-background/60 border-border/50 focus-visible:border-[oklch(0.63_0.20_300)]/60"
+          className="h-6 text-xs px-1.5 bg-background/60 focus-visible:border-[oklch(0.63_0.20_300)]/60"
           aria-label={t('payoffInputAria', { player: 2, ...position })}
           aria-invalid={invalid[1] || undefined}
         />

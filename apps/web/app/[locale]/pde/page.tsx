@@ -616,7 +616,7 @@ export default function PDESolverPage() {
                       type="checkbox"
                       checked={smoothRendering}
                       onChange={(e) => setSmoothRendering(e.target.checked)}
-                      className="size-4 rounded border-border bg-muted text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      className="size-4 rounded border-input bg-muted text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     />
                   </div>
                 </div>

@@ -116,7 +116,7 @@ export function PostForm() {
           placeholder="What's on your mind?"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="border-border bg-card"
+          className="bg-card"
           maxLength={200}
         />
         <p className="text-[10px] text-muted-foreground text-right">{title.length}/200</p>
@@ -131,7 +131,7 @@ export function PostForm() {
           placeholder="Share your question, idea, or discovery. You can use markdown for formatting."
           value={content}
           onChange={(e) => setContent(e.target.value)}
-          className="border-border min-h-[160px] bg-card"
+          className="min-h-[160px] bg-card"
           rows={6}
         />
       </div>

@@ -439,7 +439,7 @@ function PostDetailContent({ id }: PostDetailClientProps) {
                       aria-invalid={commentFailed}
                       aria-describedby={commentFailed ? 'comment-error' : undefined}
                       placeholder={t('commentPlaceholder')}
-                      className="border-border min-h-[80px] bg-card"
+                      className="min-h-[80px] bg-card"
                       rows={3}
                     />
                     {commentFailed && (

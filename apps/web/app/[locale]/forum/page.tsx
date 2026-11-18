@@ -270,7 +270,7 @@ export default function ForumPage() {
                     placeholder={t('search')}
                     value={searchInput}
                     onChange={(e) => setSearchInput(e.target.value)}
-                    className="pl-9 border-border bg-card"
+                    className="pl-9 bg-card"
                   />
                 </div>
 
