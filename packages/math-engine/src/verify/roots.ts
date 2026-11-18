@@ -12,6 +12,7 @@ import type { ExpressionNode } from '../parser/ast';
 import {
   createConstantNode,
   createOperatorNode,
+  isConstantNode,
   isFunctionNode,
   isOperatorNode,
   isSymbolNode,
@@ -581,7 +582,78 @@ const FAR_PROBES: readonly number[] = FAR_EXPONENTS.flatMap((k) => [10 ** k, -(1
 /** The range line's name for the far probes (P5, P9: a plain string). */
 const FAR_PARAM = FAR_EXPONENTS.map((k) => `±10^${k}`).join(', ');
 
-/** Step 3: F vanishes at every clean probe point of the window and at every clean far probe. */
+/**
+ * The functions of the parser's MathFunction union (parser/ast.ts) that interp.ts defines at every
+ * real (orchestrator ruling 41). Every other one has a restricted real domain (tan, sec, csc, cot,
+ * asin, acos, asec, acsc, sqrt, log, ln, log10, log2, factorial, nCr, nPr) or no real evaluation
+ * here (Si, Ci, li).
+ */
+const TOTAL_FUNCTIONS: ReadonlySet<string> = new Set([
+  'sin',
+  'cos',
+  'atan',
+  'acot',
+  'sinh',
+  'cosh',
+  'tanh',
+  'cbrt',
+  'exp',
+  'abs',
+  'ceil',
+  'floor',
+  'round',
+  'erf',
+]);
+
+/** A constant node whose value is a non-negative integer (`2`, `0`); `-1` parses as a unary minus. */
+function isNaturalLiteral(node: ExpressionNode): boolean {
+  if (!isConstantNode(node)) return false;
+  const { value } = node;
+  if (typeof value === 'bigint') return value >= 0n;
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+/** The nodes of F whose subtree holds `variable`, from one post-order pass (iterative, O(n)). */
+function nodesHolding(F: ExpressionNode, variable: string): ReadonlySet<ExpressionNode> {
+  const preorder: ExpressionNode[] = [];
+  const stack: ExpressionNode[] = [F];
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    preorder.push(node);
+    stack.push(...(node.args ?? []));
+  }
+  const holding = new Set<ExpressionNode>();
+  for (const node of preorder.toReversed()) {
+    const named = isSymbolNode(node) && node.name === variable;
+    if (named || (node.args ?? []).some((child) => holding.has(child))) holding.add(node);
+  }
+  return holding;
+}
+
+/**
+ * Orchestrator ruling 41: F is total by construction, defined at every real, when no node restricts
+ * the domain of the variable: no `/` or `%` whose divisor holds it, no `^` whose base holds it unless
+ * the exponent is a non-negative integer literal (`x^2`, `x^0`; `(x^(-1))^0` is not total), and no
+ * function outside TOTAL_FUNCTIONS on an argument that holds it. Sampling cannot see a hole of
+ * measure zero (`(1/x)^0 = 1` is undefined at 0 only, which no probe reaches), so step 3 passes only
+ * a total F. abs and cbrt do not block a pass; `log(exp(x)) = x` and `sin(x)/cos(x) = tan(x)` are
+ * true identities step 3 leaves unverified.
+ */
+function totalByConstruction(holding: ReadonlySet<ExpressionNode>): boolean {
+  for (const node of holding) {
+    if (isFunctionNode(node) && !TOTAL_FUNCTIONS.has(node.fn)) return false;
+    if (!isOperatorNode(node)) continue;
+    const [left, right] = node.args;
+    if ((node.op === '/' || node.op === '%') && holding.has(right)) return false;
+    if (node.op === '^' && holding.has(left) && !isNaturalLiteral(right)) return false;
+  }
+  return true;
+}
+
+/**
+ * Step 3: F vanishes at every clean probe point of the window and at every clean far probe. A pass
+ * needs F total by construction (orchestrator ruling 41); otherwise, with no fail, the step is
+ * skipped `inconclusive`.
+ */
 const allRealsProbeStep: RootsStep = {
   id: 'roots.allRealsProbe',
   obligations: ['roots.identity'],
@@ -650,7 +722,8 @@ const allRealsProbeStep: RootsStep = {
     const params = { samples: clean, lo, hi, far: FAR_PARAM, ...tolerance };
     if (clean < MIN_CLEAN_SAMPLES)
       return skipped(allRealsProbeStep, params, 'insufficient-samples', clean);
-    if (exceeded || containsFunction(ctx.F, NON_ANALYTIC)) {
+    const holding = nodesHolding(ctx.F, ctx.variable);
+    if (exceeded || containsFunction(ctx.F, NON_ANALYTIC) || !totalByConstruction(holding)) {
       return skipped(allRealsProbeStep, params, 'inconclusive', clean);
     }
     return passed(allRealsProbeStep, params, clean);

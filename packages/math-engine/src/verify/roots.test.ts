@@ -1541,7 +1541,62 @@ describe('verifyRoots: the step C review (controller rulings 79 to 84)', () => {
 });
 
 describe('verifyRoots: the S1 final review (orchestrator rulings 40 to 44)', () => {
+  const ALL_REALS: RootsClaim = { kind: 'allReals' };
   const NONE: RootsClaim = { kind: 'none' };
+  const probeLine = (r: Receipt) => {
+    const c = check(r, 'roots.allRealsProbe');
+    return c?.status === 'skipped' ? `skipped ${c.reason}` : c?.status;
+  };
+
+  it('passes an allReals probe only for an F total by construction (ruling 41)', () => {
+    // Each is undefined at a point no probe reaches (0, or a pole of tan): sampling cannot see it.
+    for (const equation of [
+      '(1/x)^0 = 1',
+      '(x^(-1))^0 = 1',
+      '0/(1/x) = 0',
+      'x/x = 1',
+      'tan(x)*cos(x) - sin(x) = 0',
+    ]) {
+      const r = verifyRoots(equation, 'x', ALL_REALS, OPTS);
+      expect([equation, r.verdict, probeLine(r)]).toEqual([
+        equation,
+        'unverified',
+        'skipped inconclusive',
+      ]);
+    }
+    // abs and cbrt are total: identities built from total functions still pass.
+    for (const equation of [
+      'sin(x)^2 + cos(x)^2 = 1',
+      'exp(x)*exp(-x) = 1',
+      'abs(x) - abs(-x) = 0',
+    ]) {
+      const r = verifyRoots(equation, 'x', ALL_REALS, OPTS);
+      expect([equation, r.verdict, probeLine(r)]).toEqual([equation, 'checked', 'pass']);
+    }
+    // Every fail path is unchanged: rows 7, 45, 58 and 60 stay refuted.
+    for (const equation of [
+      'sqrt(x)^2 = x',
+      'exp(x + 10^20 - 10^20) = 1',
+      'abs(x-100) + x - 100 = 0',
+      '10^9*abs(x-100) + 10^9*x - 10^11 = 0',
+      'abs(x-100)^5 + (x-100)*abs(x-100)^4 = 0',
+    ]) {
+      const r = verifyRoots(equation, 'x', ALL_REALS, OPTS);
+      expect([equation, r.verdict, probeLine(r)]).toEqual([equation, 'refuted', 'fail']);
+    }
+  });
+
+  it('asserts row 61 as it reads after ruling 41 (review U5)', () => {
+    // Tight at every far abscissa and total: checked. log restricts the real domain: unverified.
+    for (const [equation, verdict, line] of [
+      ['exp(x)*exp(-x) = 1', 'checked', 'pass'],
+      ['abs(x) - abs(-x) = 0', 'checked', 'pass'],
+      ['log(exp(x)) = x', 'unverified', 'skipped inconclusive'],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', ALL_REALS, OPTS);
+      expect([equation, r.verdict, probeLine(r)]).toEqual([equation, verdict, line]);
+    }
+  });
 
   it('never refutes a right claim across a 0/0 hole, nor checks a wrong one (ruling 44)', () => {
     // F equals x - c off the hole and is undefined at it: the step-7 cell over the hole holds 0/0,
