@@ -15,14 +15,13 @@ interface FeatureCard {
   readonly titleClass: string;
   readonly iconClass: string;
   readonly iconBg: string;
-  readonly glowColor: string;
 }
 
 /**
  * Feature cards. Each card names its route by `NavHref` and takes the icon from the nav registry;
  * titles, subtitles and tones stay here. Titles are ink (`text-foreground`), icons ink-muted on the
- * muted fill (`bg-muted`, `group-hover:bg-accent`) and the hover edge the hairline `--color-rule`
- * (styles/tokens.css, spec 5.2, P11). The class strings are literal so Tailwind sees them.
+ * muted fill (`bg-muted`, `group-hover:bg-accent`); the tiles are ruled sections with no glow
+ * (spec 5.2, P11). The class strings are literal so Tailwind sees them.
  */
 const featureCards = [
   {
@@ -32,7 +31,6 @@ const featureCards = [
     titleClass: 'text-foreground',
     iconClass: 'text-muted-foreground',
     iconBg: 'bg-muted group-hover:bg-accent',
-    glowColor: 'var(--color-rule)',
   },
   {
     href: '/symbolic',
@@ -41,7 +39,6 @@ const featureCards = [
     titleClass: 'text-foreground',
     iconClass: 'text-muted-foreground',
     iconBg: 'bg-muted group-hover:bg-accent',
-    glowColor: 'var(--color-rule)',
   },
   {
     href: '/matrix',
@@ -50,7 +47,6 @@ const featureCards = [
     titleClass: 'text-foreground',
     iconClass: 'text-muted-foreground',
     iconBg: 'bg-muted group-hover:bg-accent',
-    glowColor: 'var(--color-rule)',
   },
   {
     href: '/solver',
@@ -59,7 +55,6 @@ const featureCards = [
     titleClass: 'text-foreground',
     iconClass: 'text-muted-foreground',
     iconBg: 'bg-muted group-hover:bg-accent',
-    glowColor: 'var(--color-rule)',
   },
   {
     href: '/units',
@@ -68,7 +63,6 @@ const featureCards = [
     titleClass: 'text-foreground',
     iconClass: 'text-muted-foreground',
     iconBg: 'bg-muted group-hover:bg-accent',
-    glowColor: 'var(--color-rule)',
   },
   {
     href: '/algorithms',
@@ -77,7 +71,6 @@ const featureCards = [
     titleClass: 'text-foreground',
     iconClass: 'text-muted-foreground',
     iconBg: 'bg-muted group-hover:bg-accent',
-    glowColor: 'var(--color-rule)',
   },
   {
     href: '/complex',
@@ -86,7 +79,6 @@ const featureCards = [
     titleClass: 'text-foreground',
     iconClass: 'text-muted-foreground',
     iconBg: 'bg-muted group-hover:bg-accent',
-    glowColor: 'var(--color-rule)',
   },
 ] as const satisfies readonly FeatureCard[];
 
@@ -118,29 +110,12 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
 
   return (
     <div className="min-h-screen py-12 px-4 relative overflow-hidden">
-      {/* Mesh gradient background with animated layers */}
-      <div
-        className="fixed inset-0 -z-10 animate-mesh"
-        style={{
-          background: `
-            radial-gradient(at 20% 30%, oklch(0.55 0.27 264 / 0.08) 0%, transparent 50%),
-            radial-gradient(at 80% 70%, oklch(0.58 0.22 300 / 0.06) 0%, transparent 50%),
-            radial-gradient(at 50% 50%, oklch(0.65 0.20 155 / 0.05) 0%, transparent 50%)
-          `,
-        }}
-      />
-      {/* Noise texture overlay */}
-      <div className="fixed inset-0 -z-10 noise pointer-events-none" />
-
-      <div className="container mx-auto max-w-7xl">
+      <div className="page-gutter">
         {/* Hero Section */}
         <header className="text-center mb-12 animate-slide-up">
-          <div className="inline-block mb-4 relative">
-            <h1 className="text-6xl md:text-7xl font-bold font-serif text-foreground animate-gradient bg-[length:200%_auto] drop-shadow-[0_0_30px_oklch(0.6231_0.188_259.81_/_0.3)]">
-              {t('home.hero.title')}
-            </h1>
-            <div className="h-1.5 w-full bg-linear-to-r/oklab from-primary via-calculator-operator to-calculator-equals rounded-full mt-3 animate-pulse" />
-          </div>
+          <h1 className="text-6xl md:text-7xl font-bold font-serif text-foreground mb-4">
+            {t('home.hero.title')}
+          </h1>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
             {/* <react>/<nextjs> are rich-text tags: next-intl takes a render function per tag. */}
             {t.rich('home.hero.subtitle', {
@@ -156,39 +131,6 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
               ),
             })}
           </p>
-
-          {/* Tech Badges with staggered entrance and shimmer */}
-          <div className="flex flex-wrap items-center justify-center gap-3 mt-6 text-sm font-medium">
-            <div
-              style={enter(0.2)}
-              className="animate-scale-in group relative flex items-center gap-2 px-4 py-2 rounded-full bg-linear-to-r/oklab from-green-500 to-emerald-600 text-white transition-all duration-300 hover:scale-105 overflow-hidden"
-            >
-              <div className="absolute inset-0 bg-linear-to-r/oklab from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-in-out" />
-              <div className="size-2 bg-white rounded-full animate-pulse" />
-              <span className="relative z-10">{t('common.live')}</span>
-            </div>
-            <div
-              style={enter(0.3)}
-              className="animate-scale-in group relative px-4 py-2 rounded-full bg-linear-to-r/oklab from-blue-500 to-indigo-600 text-white transition-all duration-300 hover:scale-105 overflow-hidden"
-            >
-              <div className="absolute inset-0 bg-linear-to-r/oklab from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-in-out" />
-              <span className="relative z-10">TypeScript {STACK_VERSIONS.typescript}</span>
-            </div>
-            <div
-              style={enter(0.4)}
-              className="animate-scale-in group relative px-4 py-2 rounded-full bg-linear-to-r/oklab from-purple-500 to-pink-600 text-white transition-all duration-300 hover:scale-105 overflow-hidden"
-            >
-              <div className="absolute inset-0 bg-linear-to-r/oklab from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-in-out" />
-              <span className="relative z-10">Tailwind {STACK_VERSIONS.tailwind}</span>
-            </div>
-            <div
-              style={enter(0.5)}
-              className="animate-scale-in group relative px-4 py-2 rounded-full bg-linear-to-r/oklab from-rose-500 to-orange-600 text-white transition-all duration-300 hover:scale-105 overflow-hidden"
-            >
-              <div className="absolute inset-0 bg-linear-to-r/oklab from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-in-out" />
-              <span className="relative z-10">Turbopack</span>
-            </div>
-          </div>
         </header>
 
         <HomeCalculator />
@@ -204,18 +146,11 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 w-full max-w-5xl auto-rows-[minmax(120px,auto)]">
             {featureCards.map((card, index) => {
               const Icon = navRoute(card.href).icon;
-              const glow = `color-mix(in oklab, ${card.glowColor} 35%, transparent)`;
               return (
                 <div key={card.href} className="animate-slide-up" style={enter(0.4 + index * 0.1)}>
                   <Link
                     href={card.href}
-                    className="group relative block h-full p-6 rounded-2xl glass-heavy noise cursor-pointer
-                      transition-all duration-500 ease-out hover:-translate-y-1"
-                    style={
-                      {
-                        '--_glow': glow,
-                      } as CSSProperties
-                    }
+                    className="group relative block h-full p-6 border-t border-border cursor-pointer"
                   >
                     <div className="relative flex items-center gap-4">
                       <div
@@ -241,10 +176,13 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
           </div>
         </div>
 
-        {/* Modern minimal footer with gradient divider */}
-        <footer className="mt-16">
-          <div className="h-px w-full bg-linear-to-r/oklab from-transparent via-primary/40 to-transparent mb-6" />
+        {/* Footer: the app line and the stack versions (spec 5.7 item 7) */}
+        <footer className="mt-16 border-t border-border pt-6">
           <p className="text-center text-sm text-muted-foreground">{t('app.footer')}</p>
+          <p className="mt-2 text-center text-xs text-muted-foreground">
+            React {STACK_VERSIONS.react} · Next.js {STACK_VERSIONS.next} · TypeScript{' '}
+            {STACK_VERSIONS.typescript} · Tailwind CSS {STACK_VERSIONS.tailwind}
+          </p>
         </footer>
       </div>
 
