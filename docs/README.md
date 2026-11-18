@@ -32,4 +32,5 @@ The GitHub wiki is no longer maintained from this repository (the owner has yet 
 |:-----|:---------------|
 | [superpowers/specs/2026-11-16-witness-line-ink-design.md](./superpowers/specs/2026-11-16-witness-line-ink-design.md) | NextCalc 2.0 design spec (draft, pending the owner's read) |
 | [superpowers/plans/2026-11-16-witness-s1-verify-core.md](./superpowers/plans/2026-11-16-witness-s1-verify-core.md) | Witness S1 implementation plan (verify core and root receipts; 19 tasks) |
+| [superpowers/plans/2026-11-16-witness-s2-ink-and-light-foundation.md](./superpowers/plans/2026-11-16-witness-s2-ink-and-light-foundation.md) | Witness S2 implementation plan (the Ink & Light visual foundation; 17 tasks) |
 | [superpowers/ledgers/2026-11-16-witness-s1-verify-core.md](./superpowers/ledgers/2026-11-16-witness-s1-verify-core.md) | Witness S1 ledger (Tasks 1-19 and Steps A-C complete; the final whole-branch review, rulings 40-49, fix wave and polish round; the spec 6.1 exit-gate walk; open-items register) |
