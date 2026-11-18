@@ -32,7 +32,19 @@ test.describe('Equation Solver Page', () => {
     // The solution renders below the tabs in the same card; its final-answer callout is the last region there.
     const card = page.locator('[data-slot="card"]').filter({ has: page.getByRole('tablist') });
     const answer = card.getByRole('region').last();
-    await expect(answer).toContainText(/x\s*=\s*2(?![\d.])/);
-    await expect(answer).toContainText(/x\s*=\s*3(?![\d.])/);
+    await expect(answer).toContainText(/x\s*=\s*2(?:[.]0+)?(?![\d.])/);
+    await expect(answer).toContainText(/x\s*=\s*3(?:[.]0+)?(?![\d.])/);
+  });
+
+  test('a polynomial equation earns a Proved seal and the complete-claim label (S1)', async ({
+    page,
+  }) => {
+    const panel = page.getByRole('tabpanel');
+    await panel.getByRole('textbox').fill('x^3 - 3*x^2 + 2*x = 0');
+    await panel.getByRole('button', { name: message('solver.showSteps'), exact: true }).click();
+    await expect(
+      page.getByRole('status', { name: new RegExp(message('witness.verdict.proved.label')) }),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(message('witness.claim.complete'), { exact: true })).toBeVisible();
   });
 });
