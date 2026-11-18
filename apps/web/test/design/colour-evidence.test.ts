@@ -23,8 +23,9 @@ import {
   CANVAS_ISLANDS,
   DARK_ONLY_OKLCH_TEXT,
   DARK_ONLY_TEXT,
+  DYNAMIC_COLOUR_CLASS,
   OPACITY_DIMMED_TEXT,
-  STATE_DARK_TEXT,
+  SCAN_ROOTS,
   VERDICT_USE,
   verdictUses,
 } from './raw-colour';
@@ -81,27 +82,43 @@ function tailwindColour(name: string): Oklch {
   return parseOklch(value);
 }
 
+/**
+ * Light palette text the light paper shows: a DARK_ONLY_TEXT hit whose variant chain carries no
+ * `dark:` (a `dark:` shade, alone or chained, is the dark half of a pair).
+ */
+function lightOnPaper(text: string): RegExpExecArray[] {
+  return [...text.matchAll(DARK_ONLY_TEXT)].filter(
+    (m) => (m[1] ?? '').split(':').includes('dark') === false,
+  );
+}
+
 describe('dark-only palette text becomes ink (spec 5.2, P11)', () => {
-  it('no bare text-<hue>-50…400 outside the canvas islands', () => {
+  it('no text-<hue>-50…400, bare or under any variant but dark:, outside the canvas islands', () => {
     const found = sourceFiles(['app', 'components'], ['.ts', '.tsx'])
       .filter((file) => CANVAS_ISLANDS.includes(file.rel) === false)
       .flatMap((file) =>
-        [...file.text.matchAll(DARK_ONLY_TEXT)].map(
-          (m) => `${file.rel}:${lineOf(file.text, m.index)} ${m[0]}`,
-        ),
+        lightOnPaper(file.text).map((m) => `${file.rel}:${lineOf(file.text, m.index)} ${m[0]}`),
       );
     expect(found).toEqual([]);
   });
 
-  it('no hover, group-hover or active-tab light shade outside the canvas islands', () => {
-    const found = sourceFiles(['app', 'components'], ['.ts', '.tsx'])
-      .filter((file) => CANVAS_ISLANDS.includes(file.rel) === false)
-      .flatMap((file) =>
-        [...file.text.matchAll(STATE_DARK_TEXT)].map(
-          (m) => `${file.rel}:${lineOf(file.text, m.index)} ${m[0]}`,
-        ),
-      );
-    expect(found).toEqual([]);
+  it('the dark-only matcher sees every variant prefix and spares dark:', () => {
+    const hits = (s: string): number => lightOnPaper(s).length;
+    expect(
+      hits(
+        'md:text-blue-300 focus:text-sky-200 aria-selected:text-cyan-300 data-[state=open]:text-amber-200',
+      ),
+    ).toBe(4);
+    expect(
+      hits(
+        'text-red-400 hover:text-red-300/80 group-hover/card:text-cyan-300 data-[state=active]:text-cyan-100',
+      ),
+    ).toBe(4);
+    expect(
+      hits(
+        'dark:text-blue-300 dark:hover:text-sky-200 md:dark:text-cyan-300 text-blue-500 text-blue-4000',
+      ),
+    ).toBe(0);
   });
 
   it('no light-lightness text-[oklch(...)] literal outside the canvas islands', () => {
@@ -187,15 +204,38 @@ describe('P11 colour is evidence', () => {
       verdictUses('text-refuted dark:bg-proved-wash/50 border-x-unverified var(--color-checked)'),
     ).toBe(4);
     expect(
+      verdictUses(
+        'inset-ring-refuted drop-shadow-proved ring-offset-checked inset-shadow-unverified text-shadow-refuted',
+      ),
+    ).toBe(5);
+    expect(
       verdictUses('peer-checked:bg-primary data-[state=checked]:bg-primary aria-checked:outline-2'),
     ).toBe(0);
   });
 
   it('verdict colours are used only in components/witness and components/line', () => {
-    const found = sourceFiles(['app', 'components'], ['.ts', '.tsx', '.css'])
+    const found = sourceFiles(SCAN_ROOTS, ['.ts', '.tsx', '.css'])
       .filter((file) => ALLOWED.some((prefix) => file.rel.startsWith(prefix)) === false)
       .flatMap((file) =>
         [...file.text.matchAll(VERDICT_USE)].map(
+          (m) => `${file.rel}:${lineOf(file.text, m.index)} ${m[0]}`,
+        ),
+      );
+    expect(found).toEqual([]);
+  });
+
+  it('the dynamic colour-class matcher sees a template hole after a colour prefix', () => {
+    const hole = ['$', '{verdict}'].join('');
+    const hits = (s: string): number => [...s.matchAll(DYNAMIC_COLOUR_CLASS)].length;
+    expect(hits(`className={\`text-${hole} border-${hole} hover:ring-${hole}\`}`)).toBe(3);
+    expect(hits(`className={\`p-${hole} gap-${hole} text-sm\`}`)).toBe(0);
+  });
+
+  it('no colour class is built from a template hole outside components/witness and components/line', () => {
+    const found = sourceFiles(SCAN_ROOTS, ['.ts', '.tsx'])
+      .filter((file) => ALLOWED.some((prefix) => file.rel.startsWith(prefix)) === false)
+      .flatMap((file) =>
+        [...file.text.matchAll(DYNAMIC_COLOUR_CLASS)].map(
           (m) => `${file.rel}:${lineOf(file.text, m.index)} ${m[0]}`,
         ),
       );

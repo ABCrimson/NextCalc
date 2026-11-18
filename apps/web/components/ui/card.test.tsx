@@ -20,16 +20,19 @@ describe('Card is a hairline section (spec 5.9 step 1)', () => {
     );
   });
 
-  it('has no rounded-*, shadow-*, transition-*, duration-* or hover: class', () => {
+  it('has no rounded-*, shadow-*, transition-*, duration-* or hover: class under any variant', () => {
     const { container } = render(<Card>body</Card>);
-    const offenders = classesOf(container.firstElementChild).filter(
-      (c) =>
-        c.startsWith('rounded') ||
-        /(^|:)shadow(-|$)/.test(c) ||
-        c.startsWith('transition') ||
-        c.startsWith('duration-') ||
-        c.includes('hover:'),
-    );
+    const offenders = classesOf(container.firstElementChild).filter((c) => {
+      // The base class after the last variant: md:rounded-xl judges as rounded-xl.
+      const base = c.slice(c.lastIndexOf(':') + 1);
+      return (
+        base.startsWith('rounded') ||
+        /(^|-)shadow(-|$)/.test(base) ||
+        base.startsWith('transition') ||
+        base.startsWith('duration-') ||
+        c.includes('hover:')
+      );
+    });
     expect(offenders).toEqual([]);
   });
 

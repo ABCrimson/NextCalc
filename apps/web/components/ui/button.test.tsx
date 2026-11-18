@@ -16,7 +16,8 @@ describe('Button (spec 5.8)', () => {
     it(`variant ${variant} carries no shadow class`, () => {
       const shadows = buttonVariants({ variant })
         .split(' ')
-        .filter((c) => /(^|:)shadow(-|$)/.test(c));
+        // The base class after the last variant, so drop-shadow-sm and md:inset-shadow-xs count.
+        .filter((c) => /(^|-)shadow(-|$)/.test(c.slice(c.lastIndexOf(':') + 1)));
       expect(shadows).toEqual([]);
     });
   }

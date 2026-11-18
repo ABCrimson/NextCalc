@@ -3,32 +3,30 @@ import path from 'node:path';
 import { WEB_ROOT } from './colour-math';
 import { sourceFiles } from './scan';
 
+/** Every chromatic and grey palette of the installed `tailwindcss/theme.css` (4.3 adds mauve, olive, mist, taupe). */
 const HUES =
-  'red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone';
+  'red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe';
+
+/** The directories the colour scans read (ruling 76 adds `lib/`, whose class constants pages render). */
+export const SCAN_ROOTS: readonly string[] = ['app', 'components', 'lib'];
 
 export const PALETTE = new RegExp(
-  `(?<![A-Za-z0-9_-])(?:text|bg|border|from|via|to|ring|fill|stroke)-(?:${HUES})-[0-9]{2,3}(?![0-9])`,
+  `(?<![A-Za-z0-9_-])(?:text|bg|border(?:-[trblxyse])?|from|via|to|ring|ring-offset|inset-ring|fill|stroke|outline|divide|accent|caret|decoration|placeholder|shadow|inset-shadow|drop-shadow|text-shadow)-(?:${HUES})-[0-9]{2,3}(?![0-9])`,
   'g',
 );
 export const HEX =
   /(?<![&A-Za-z0-9_])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![0-9A-Za-z_-])/g;
 export const RGB = /(?<![A-Za-z0-9_-])rgba?[(]/g;
-
-/** Dark-only palette text: a bare (no variant prefix) light shade, written for a dark page. */
-export const DARK_ONLY_TEXT = new RegExp(
-  `(?<![:A-Za-z0-9_-])text-(?:${HUES})-(?:50|100|200|300|400)(?![0-9])`,
-  'g',
-);
+export const HSL = /(?<![A-Za-z0-9_-])(?:hsla?|hwb)[(]/g;
+export const OKLCH = /(?<![A-Za-z0-9_-])oklch[(]/g;
 
 /**
- * The same light shades as a hover, group-hover or active-tab state of a bare
- * (non-`dark:`) class: the light page shows them too. A `dark:hover:` pair is
- * the dark half of a pair, so a `:` before the variant does not count. The `.`
- * after `active` stands for the closing bracket: in a JavaScript pattern `[]]`
- * is an empty class, not a bracket.
+ * Dark-only palette text: a light shade (50 to 400) under any variant chain, captured in
+ * group 1. A chain that carries `dark:` is the dark half of a pair; the test drops those
+ * hits, so a bare shade and a `md:`, `focus:`, `hover:` or `data-[state=open]:` shade count.
  */
-export const STATE_DARK_TEXT = new RegExp(
-  `(?<![:A-Za-z0-9_-])(?:hover|group-hover(?:[/][a-z]+)?|data-[[]state=active.):text-(?:${HUES})-(?:50|100|200|300|400)(?![0-9])`,
+export const DARK_ONLY_TEXT = new RegExp(
+  `(?<![A-Za-z0-9_-])((?:[a-z0-9-]+(?:-\\[[^\\]]*\\])?(?:/[a-z]+)?:)*)text-(?:${HUES})-(?:50|100|200|300|400)(?![0-9])`,
   'g',
 );
 
@@ -65,7 +63,13 @@ export const CANVAS_ISLANDS: readonly string[] = [
 
 /** A verdict colour as a utility (any variant prefix) or as a custom property. */
 export const VERDICT_USE =
-  /(?<![A-Za-z0-9_-])(?:text|bg|border(?:-[trblxyse])?|fill|stroke|ring|outline|decoration|from|via|to|shadow|accent|caret|divide|placeholder)-(?:proved|checked|unverified|refuted)(?:-wash)?(?![A-Za-z0-9_-])|--color-(?:proved|checked|unverified|refuted)(?![A-Za-z0-9_])/g;
+  /(?<![A-Za-z0-9_-])(?:text|bg|border(?:-[trblxyse])?|fill|stroke|ring|ring-offset|inset-ring|outline|decoration|from|via|to|shadow|inset-shadow|drop-shadow|text-shadow|accent|caret|divide|placeholder)-(?:proved|checked|unverified|refuted)(?:-wash)?(?![A-Za-z0-9_-])|--color-(?:proved|checked|unverified|refuted)(?![A-Za-z0-9_])/g;
+
+/**
+ * A colour utility whose value comes from a template hole: Tailwind compiles it from the full
+ * class written elsewhere, so `text-${verdict}` outside the allowlist would paint a verdict colour.
+ */
+export const DYNAMIC_COLOUR_CLASS = /(?:text|bg|border|fill|stroke|ring|outline)-[$][{]/g;
 
 export const RATCHET_FILE = path.join(WEB_ROOT, 'test', 'design', 'raw-colour-ratchet.json');
 
@@ -74,7 +78,13 @@ function count(text: string, pattern: RegExp): number {
 }
 
 export function rawColourCount(text: string): number {
-  return count(text, PALETTE) + count(text, HEX) + count(text, RGB);
+  return (
+    count(text, PALETTE) +
+    count(text, HEX) +
+    count(text, RGB) +
+    count(text, HSL) +
+    count(text, OKLCH)
+  );
 }
 
 export function verdictUses(text: string): number {
@@ -83,9 +93,35 @@ export function verdictUses(text: string): number {
 
 export function rawColourCounts(): Record<string, number> {
   const counts: Record<string, number> = {};
-  for (const file of sourceFiles(['app', 'components'], ['.ts', '.tsx', '.css'])) {
+  for (const file of sourceFiles(SCAN_ROOTS, ['.ts', '.tsx', '.css'])) {
     const n = rawColourCount(file.text);
     if (n > 0) counts[file.rel] = n;
   }
   return counts;
+}
+
+/** Files whose measured count is above the recorded one; a file with no record counts as 0. */
+export function risenOrNew(
+  measured: Readonly<Record<string, number>>,
+  recorded: Readonly<Record<string, number>>,
+): string[] {
+  return Object.entries(measured)
+    .filter(([file, n]) => n > (recorded[file] ?? 0))
+    .map(([file, n]) => `${file}: ${n} > ${recorded[file] ?? 0}`);
+}
+
+/**
+ * The ratchet file to write for an UPDATE_RAW_COLOUR_RATCHET mode, sorted by path, or null to
+ * write nothing: `1` writes only when no count rose and no file is new, `rebase` writes the
+ * measured counts (after a pattern change), any other value writes nothing.
+ */
+export function ratchetUpdate(
+  mode: string | undefined,
+  measured: Readonly<Record<string, number>>,
+  recorded: Readonly<Record<string, number>>,
+): Record<string, number> | null {
+  if (mode !== 'rebase' && (mode !== '1' || risenOrNew(measured, recorded).length > 0)) {
+    return null;
+  }
+  return Object.fromEntries(Object.entries(measured).sort(([a], [b]) => (a < b ? -1 : 1)));
 }
