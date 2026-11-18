@@ -22,6 +22,7 @@ import { setAvatarIcon } from '@/lib/actions/profile';
 import { useUser } from '@/lib/auth/hooks';
 import { UPDATE_PROFILE_MUTATION } from '@/lib/graphql/operations';
 import { AVATAR_ICONS } from '@/lib/profile/avatar-icons';
+import { cn } from '@/lib/utils';
 import { ActivityCalendar } from './activity-calendar';
 import { LevelIcon } from './level-icon';
 import {
@@ -169,10 +170,10 @@ function StatCard({ label, value, icon, accent = false, description }: StatCardP
 
   return (
     <Card
-      className={[
+      className={cn(
         'transition-all duration-200 hover:-translate-y-0.5',
         accent && 'border-primary/30 bg-primary/5',
-      ].join(' ')}
+      )}
     >
       <CardContent className="flex items-start gap-3 p-4">
         <div

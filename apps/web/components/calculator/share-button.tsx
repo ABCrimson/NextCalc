@@ -384,7 +384,7 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
                 exit="exit"
                 transition={transition}
                 className={cn(
-                  'rounded-2xl border border-border bg-popover p-4',
+                  'rounded-2xl border border-border bg-popover p-4 shadow-overlay',
                   'ring-1 ring-white/5',
                   // glass-heavy from globals.css
                   'backdrop-blur-xl',

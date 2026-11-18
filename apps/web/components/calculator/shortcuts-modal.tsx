@@ -253,7 +253,7 @@ function OnboardingTooltip({ visible, onDismiss }: OnboardingTooltipProps) {
               'relative flex items-center gap-2',
               'rounded-xl border border-border/60',
               'bg-popover/90 backdrop-blur-md',
-              'px-3 py-2',
+              'px-3 py-2 shadow-overlay',
               'text-sm text-popover-foreground',
             )}
           >

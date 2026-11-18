@@ -1145,7 +1145,7 @@ export function BifurcationDiagramRenderer({
               exit={{ opacity: 0, y: 8, scale: 0.97 }}
               transition={{ duration: 0.15 }}
               className="absolute bottom-full left-0 mb-2 w-64 max-h-72 overflow-y-auto rounded-xl
-                bg-black/85 backdrop-blur-md border border-white/10"
+                bg-black/85 backdrop-blur-md border border-white/10 shadow-overlay"
               role="listbox"
               aria-label={t('presets.listLabel')}
             >
