@@ -109,7 +109,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
   const [t, tf] = await Promise.all([getTranslations(), getTranslations('home.feature')]);
 
   return (
-    <div className="min-h-screen py-12 px-4 relative overflow-hidden">
+    <div className="min-h-screen py-12 relative overflow-hidden">
       <div className="page-gutter">
         {/* Hero Section */}
         <header className="text-center mb-12 animate-slide-up">

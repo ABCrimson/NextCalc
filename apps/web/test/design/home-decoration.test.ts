@@ -35,6 +35,7 @@ describe('home page decoration (spec 5.8)', () => {
   it('sets the page column with page-gutter (Task 4, design-system-ux-15)', () => {
     expect(SOURCE).toContain('<div className="page-gutter">');
     expect(SOURCE).not.toContain('container mx-auto');
+    expect(SOURCE).not.toMatch(/className="min-h-screen[^"]*\bpx-4\b/);
   });
 
   it('moves the stack versions into the footer', () => {

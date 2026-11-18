@@ -3255,6 +3255,7 @@ describe('home page decoration (spec 5.8)', () => {
   it('sets the page column with page-gutter (Task 4, design-system-ux-15)', () => {
     expect(SOURCE).toContain('<div className="page-gutter">');
     expect(SOURCE).not.toContain('container mx-auto');
+    expect(SOURCE).not.toMatch(/className="min-h-screen[^"]*\bpx-4\b/);
   });
 
   it('moves the stack versions into the footer', () => {
@@ -3284,7 +3285,7 @@ Expected: FAIL (exit 1): 14 failed, 2 passed. Failing: `animate-mesh`, `animate-
 ```
 
   The product names are proper nouns and are not translated, as the deleted pills were not; if `STACK_MANIFEST_KEYS` has gained a key since 2026-11-17, add it to this line with its product name. The `common.live` message key loses its only caller; no test checks for unused keys (`test/i18n/parity.test.ts` checks key sets across locales only), so it stays in the eight message files (a follow-up for the i18n sweep).
-  5. Replace the page column wrapper `<div className="container mx-auto max-w-7xl">` with `<div className="page-gutter">` (Task 4's one page column: `max-width: var(--container-7xl)`, centred, fluid inline padding; closes design-system-ux-15 for the home page).
+  5. Replace the page column wrapper `<div className="container mx-auto max-w-7xl">` with `<div className="page-gutter">` (Task 4's one page column: `max-width: var(--container-7xl)`, centred, fluid inline padding; closes design-system-ux-15 for the home page), and delete `px-4` from the outer `min-h-screen py-12 px-4 relative overflow-hidden` wrapper: page-gutter owns the inline gutter.
 
 - [ ] **Step 4: Verify and commit.**
 
