@@ -43,9 +43,6 @@ interface Point3D {
 const ABOUT_CARD =
   'group relative p-6 rounded-xl bg-card text-card-foreground border border-border hover:border-foreground/40 transition-all duration-300';
 
-/** Card class (opaque paper, hairline border) applied to every panel. */
-const GLASS_CARD = 'bg-card ' + 'border border-border ';
-
 interface BifurcationPoint {
   r: number;
   x: number;
@@ -254,7 +251,7 @@ export default function ChaosTheoryPage() {
           <TabsContent value="lorenz" className="space-y-6">
             <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
               {/* Controls */}
-              <Card className={GLASS_CARD}>
+              <Card>
                 <CardHeader>
                   <CardTitle className="text-foreground">{t('lorenzParameters')}</CardTitle>
                   <CardDescription>{t('lorenzParametersDesc')}</CardDescription>
@@ -365,7 +362,7 @@ export default function ChaosTheoryPage() {
               </Card>
 
               {/* Visualization */}
-              <Card className={GLASS_CARD}>
+              <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2 text-foreground">
                     <Zap className="size-5 text-cyan-700 dark:text-cyan-400" />
@@ -428,7 +425,7 @@ export default function ChaosTheoryPage() {
           <TabsContent value="logistic" className="space-y-6">
             <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
               {/* Controls */}
-              <Card className={GLASS_CARD}>
+              <Card>
                 <CardHeader>
                   <CardTitle className="text-foreground">{t('logisticParams')}</CardTitle>
                   <CardDescription>x(n+1) = r · x(n) · (1 − x(n))</CardDescription>
@@ -481,7 +478,7 @@ export default function ChaosTheoryPage() {
               </Card>
 
               {/* Visualization */}
-              <Card className={GLASS_CARD}>
+              <Card>
                 <CardHeader>
                   <CardTitle className="text-foreground">{t('timeSeries')}</CardTitle>
                   <CardDescription>{t('timeSeriesDesc')}</CardDescription>
@@ -503,7 +500,7 @@ export default function ChaosTheoryPage() {
 
           {/* ── Bifurcation Diagram ── */}
           <TabsContent value="bifurcation" className="space-y-6">
-            <Card className={GLASS_CARD}>
+            <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-foreground">
                   <GitBranch className="size-5 text-emerald-700 dark:text-emerald-400" />

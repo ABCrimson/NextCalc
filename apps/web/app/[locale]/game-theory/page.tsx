@@ -282,7 +282,7 @@ export default function GameTheoryPage() {
             animate={{ opacity: 1, x: 0 }}
             transition={{ type: 'spring', stiffness: 260, damping: 28, delay: 0.1 }}
           >
-            <Card className="border border-border h-full bg-card">
+            <Card className="h-full">
               <CardHeader className="pb-4">
                 <CardTitle className="text-foreground text-lg">{t('gameSetup')}</CardTitle>
                 <CardDescription>{t('gameSetupDesc')}</CardDescription>
@@ -363,7 +363,7 @@ export default function GameTheoryPage() {
             animate={{ opacity: 1, x: 0 }}
             transition={{ type: 'spring', stiffness: 260, damping: 28, delay: 0.15 }}
           >
-            <Card className="border border-border bg-card">
+            <Card>
               <CardHeader className="pb-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
@@ -511,7 +511,7 @@ export default function GameTheoryPage() {
               className="grid gap-6 lg:grid-cols-2 mt-6"
             >
               {/* Nash Equilibria */}
-              <Card className="border border-border bg-card">
+              <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="flex items-center gap-2 text-lg">
                     <div className="size-2 rounded-full bg-primary shrink-0" aria-hidden="true" />
@@ -671,7 +671,7 @@ export default function GameTheoryPage() {
               </Card>
 
               {/* Dominated Strategies */}
-              <Card className="border border-border bg-card">
+              <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="flex items-center gap-2 text-lg">
                     <div

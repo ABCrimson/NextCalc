@@ -1417,7 +1417,6 @@ export default function GraphAlgorithmsPage() {
   // -------------------------------------------------------------------------
   // RENDER
   // -------------------------------------------------------------------------
-  const glassPanel = 'border border-border bg-card';
 
   return (
     <div className="min-h-screen py-10 px-4 relative">
@@ -1458,7 +1457,7 @@ export default function GraphAlgorithmsPage() {
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.4, delay: 0.1 }}
           >
-            <Card className={glassPanel}>
+            <Card>
               <CardHeader className="pb-4">
                 <CardTitle className="text-lg">{t('config.title')}</CardTitle>
                 <CardDescription>{t('config.description')}</CardDescription>
@@ -1703,7 +1702,7 @@ export default function GraphAlgorithmsPage() {
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.4, delay: 0.15 }}
           >
-            <Card className={glassPanel}>
+            <Card>
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between gap-3">
                   <div>
@@ -2233,7 +2232,7 @@ export default function GraphAlgorithmsPage() {
               transition={{ duration: 0.35 }}
               className="mt-6"
             >
-              <Card className={glassPanel}>
+              <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-lg text-emerald-800 dark:text-emerald-400">
                     {t('results.title')}

@@ -68,7 +68,7 @@ export interface ZKPComputeVisualizerProps {
 const DEMO_P = 32452843;
 const DEMO_G = 5;
 
-const GLASS_CARD = 'bg-card ' + 'border border-border ';
+const PANEL = 'bg-card ' + 'border border-border ';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -368,7 +368,7 @@ export function ZKPComputeVisualizer({
       aria-label="WebGPU-accelerated Zero-Knowledge Proof batch verifier"
     >
       {/* Header card */}
-      <div className={`rounded-2xl p-5 ${GLASS_CARD}`}>
+      <div className={`rounded-2xl p-5 ${PANEL}`}>
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-xl bg-indigo-500/15 border border-indigo-500/25">
@@ -441,7 +441,7 @@ export function ZKPComputeVisualizer({
       {/* Main grid + detail pane */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-6">
         {/* Commitment cell grid */}
-        <div className={`rounded-2xl p-5 ${GLASS_CARD}`}>
+        <div className={`rounded-2xl p-5 ${PANEL}`}>
           <h4 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
             <Lock className="size-4 text-muted-foreground" aria-hidden="true" />
             Commitment Cells
@@ -550,7 +550,7 @@ export function ZKPComputeVisualizer({
         <div className="space-y-4">
           {/* Progress stats */}
           <section
-            className={`rounded-2xl p-4 ${GLASS_CARD}`}
+            className={`rounded-2xl p-4 ${PANEL}`}
             aria-live="polite"
             aria-label="Verification progress"
           >
@@ -593,7 +593,7 @@ export function ZKPComputeVisualizer({
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
-                className={`rounded-2xl p-4 ${GLASS_CARD}`}
+                className={`rounded-2xl p-4 ${PANEL}`}
                 aria-label="Timing comparison"
               >
                 <h4 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
@@ -674,7 +674,7 @@ export function ZKPComputeVisualizer({
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: 10 }}
                   transition={{ duration: 0.18 }}
-                  className={`rounded-2xl p-4 ${GLASS_CARD}`}
+                  className={`rounded-2xl p-4 ${PANEL}`}
                   aria-label={`Round ${cell.index + 1} details`}
                 >
                   <h4 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
@@ -739,7 +739,7 @@ export function ZKPComputeVisualizer({
 
       {/* Educational note */}
       <div
-        className={`rounded-2xl p-4 ${GLASS_CARD} flex items-start gap-3`}
+        className={`rounded-2xl p-4 ${PANEL} flex items-start gap-3`}
         role="note"
         aria-label="Educational note about this demo"
       >

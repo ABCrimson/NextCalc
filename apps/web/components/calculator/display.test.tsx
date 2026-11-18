@@ -84,7 +84,7 @@ describe('Display toolbar row (ruling 70: the tabs and the actions never overlap
     expect(row).not.toBeNull();
     const classes = (row?.[1] ?? '').split(/\s+/);
     expect(classes).toContain('flex-wrap');
-    expect(classes.some((name) => /^gap-y-/.test(name))).toBe(true);
+    expect(classes.some((name) => /^gap-(?:y-)?\d/.test(name))).toBe(true);
   });
 
   it('keeps the tabs at least as wide as their tab list, with the panels contained', () => {

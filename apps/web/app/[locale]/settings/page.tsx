@@ -262,7 +262,7 @@ export default function SettingsPage() {
           {/* Appearance */}
           {/* ------------------------------------------------------------------ */}
           <SettingsSection delay={0.14}>
-            <Card className="border border-border bg-card">
+            <Card>
               <CardHeader className="pb-4">
                 <div className="flex items-center gap-2.5">
                   <div className="p-1.5 rounded-lg bg-linear-to-br/oklab from-violet-500/15 to-purple-500/15 border border-violet-500/25">
@@ -316,7 +316,7 @@ export default function SettingsPage() {
           {/* Calculator defaults */}
           {/* ------------------------------------------------------------------ */}
           <SettingsSection delay={0.2}>
-            <Card className="border border-border bg-card">
+            <Card>
               <CardHeader className="pb-4">
                 <div className="flex items-center gap-2.5">
                   <div className="p-1.5 rounded-lg bg-linear-to-br/oklab from-emerald-500/15 to-teal-500/15 border border-emerald-500/25">
@@ -419,7 +419,7 @@ export default function SettingsPage() {
           {/* Data */}
           {/* ------------------------------------------------------------------ */}
           <SettingsSection delay={0.26}>
-            <Card className="border border-border bg-card">
+            <Card>
               <CardHeader className="pb-4">
                 <div className="flex items-center gap-2.5">
                   <div className="p-1.5 rounded-lg bg-linear-to-br/oklab from-amber-500/15 to-orange-500/15 border border-amber-500/25">
@@ -481,7 +481,7 @@ export default function SettingsPage() {
           {/* Keyboard shortcuts */}
           {/* ------------------------------------------------------------------ */}
           <SettingsSection delay={0.32}>
-            <Card className="border border-border bg-card">
+            <Card>
               <CardHeader className="pb-4">
                 <div className="flex items-center gap-2.5">
                   <div className="p-1.5 rounded-lg bg-linear-to-br/oklab from-rose-500/15 to-pink-500/15 border border-rose-500/25">

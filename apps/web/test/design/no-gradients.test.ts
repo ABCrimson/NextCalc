@@ -182,3 +182,30 @@ describe('glow, decorative loops and glass (spec 5.1, 5.8)', () => {
     expect(counts).toEqual(BLUR_OVERLAYS);
   });
 });
+
+// Ruling 75: Card is `border-t border-border bg-transparent`, a ruled section. A call
+// site that adds a four-sided border, a radius or a shadow, or hides its classes behind
+// a constant or an inline style, restores the boxed card spec 5.1 removes.
+describe('ruled sections (spec 5.1, 5.9)', () => {
+  it('Card call sites stay ruled sections (spec 5.1, 5.9 step 1)', () => {
+    const found = FILES.flatMap((file) =>
+      [...file.text.matchAll(/<Card(?=[\s>])((?:=>|[^>])*)>/g)]
+        .filter((m) => {
+          // noUncheckedIndexedAccess types the capture as possibly undefined.
+          const tag = m[1] ?? '';
+          if (/style=\{/.test(tag) || /className=\{[A-Za-z_]\w*\}/.test(tag)) return true;
+          const cls = /className=(?:"([^"]*)"|\{cn\(\s*'([^']*)')/.exec(tag);
+          const b = classTokens(cls?.[1] ?? cls?.[2] ?? '').map(baseOf);
+          return b.some(
+            (x) =>
+              x === 'border' ||
+              x === 'border-2' ||
+              (x.startsWith('rounded-') && x !== 'rounded-none') ||
+              /^shadow/.test(x),
+          );
+        })
+        .map((m) => `${file.rel}:${lineOf(file.text, m.index)}`),
+    );
+    expect(found).toEqual([]);
+  });
+});

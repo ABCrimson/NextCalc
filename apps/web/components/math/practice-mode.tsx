@@ -348,7 +348,7 @@ export function PracticeMode({
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.3 }}
         >
-          <Card className="border-2 border-primary/50">
+          <Card>
             <CardHeader className="text-center pb-4">
               <m.div
                 initial={{ scale: 0 }}

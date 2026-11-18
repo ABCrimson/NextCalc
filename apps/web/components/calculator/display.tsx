@@ -97,12 +97,12 @@ export function Display({ expression, result, status = 'idle', mode, angle }: Di
         {liveAnnouncement}
       </div>
 
-      <Card className="p-6 rounded-2xl" role="region" aria-label={t('display')}>
+      <Card className="p-6" role="region" aria-label={t('display')}>
         {/* Top bar: tab switcher on the left, share button on the right. The row wraps, so on
             a narrow card the actions drop under the tabs instead of overlapping them: the tabs
             are never narrower than their tab list (min-w-fit), and each panel's own width is
             contained so a long result scrolls inside it rather than widening the tabs. */}
-        <div className="flex flex-wrap items-start justify-between mb-6 gap-x-3 gap-y-3 min-w-0">
+        <div className="flex flex-wrap items-start justify-between mb-6 gap-3 min-w-0">
           <Tabs defaultValue="plain" className="flex-1 min-w-fit">
             <TabsList className="p-1.5 rounded-xl border border-border">
               <TabsTrigger

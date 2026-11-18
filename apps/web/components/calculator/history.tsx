@@ -92,7 +92,7 @@ export function History({ entries, onSelect }: HistoryProps) {
 
   return (
     <m.div {...containerVariants}>
-      <Card className="p-6 rounded-2xl">
+      <Card className="p-6">
         <h3 className="text-xs font-semibold mb-4 text-muted-foreground uppercase tracking-[0.15em] flex items-center gap-2">
           <span className="w-1 h-4 bg-linear-to-b/oklab from-primary to-primary/50 rounded-full" />
           {t('historyCount', { count: deferredEntries.length })}

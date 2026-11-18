@@ -7,8 +7,8 @@ import { ZKPComputeVisualizer } from '@/components/algorithms/ZKPComputeVisualiz
 import { ZKPDemo } from '@/components/algorithms/ZKPDemo';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-/** Card style (opaque paper, hairline border) shared by the chaos and algorithm pages. */
-const GLASS_CARD = 'bg-card ' + 'border border-border ';
+/** Plain div panels (opaque paper, hairline border); the Card primitive is a ruled section instead. */
+const PANEL = 'bg-card ' + 'border border-border ';
 
 export function ZeroKnowledgeContent() {
   const t = useTranslations('algorithms.zkp');
@@ -18,7 +18,7 @@ export function ZeroKnowledgeContent() {
     <div className="space-y-6">
       {/* GPU acceleration callout */}
       <div
-        className={`${GLASS_CARD} rounded-2xl p-4 flex items-start gap-3`}
+        className={`${PANEL} rounded-2xl p-4 flex items-start gap-3`}
         role="note"
         aria-label={t('webgpuAvailable')}
       >
@@ -61,10 +61,7 @@ export function ZeroKnowledgeContent() {
 
           {/* Backend comparison info */}
           <div className="mt-6 grid sm:grid-cols-2 gap-4">
-            <section
-              className={`${GLASS_CARD} rounded-xl p-4`}
-              aria-label={t('webgpuBackendLabel')}
-            >
+            <section className={`${PANEL} rounded-xl p-4`} aria-label={t('webgpuBackendLabel')}>
               <div className="flex items-center gap-2 mb-2">
                 <Zap className="size-4 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
                 <span className="text-sm font-semibold text-foreground">{t('webgpuPrimary')}</span>
@@ -126,7 +123,7 @@ export function ZeroKnowledgeContent() {
               </ul>
             </section>
 
-            <section className={`${GLASS_CARD} rounded-xl p-4`} aria-label={t('cpuBackendLabel')}>
+            <section className={`${PANEL} rounded-xl p-4`} aria-label={t('cpuBackendLabel')}>
               <div className="flex items-center gap-2 mb-2">
                 <Cpu className="size-4 text-amber-800 dark:text-amber-400" aria-hidden="true" />
                 <span className="text-sm font-semibold text-foreground">{t('cpuFallback')}</span>

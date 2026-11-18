@@ -108,7 +108,7 @@ export function SharedCalculationView({ shared }: SharedCalculationViewProps) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.1, ease: [0.4, 0, 0.2, 1] }}
         >
-          <Card className="p-8 rounded-2xl">
+          <Card className="p-8">
             {/* LaTeX display */}
             <div className="mb-6">
               <div
