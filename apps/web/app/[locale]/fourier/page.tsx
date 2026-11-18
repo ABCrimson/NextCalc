@@ -297,35 +297,35 @@ export default function FourierAnalysisPage() {
                   <Button
                     variant="outline"
                     onClick={() => selectPreset('sine')}
-                    className="border-emerald-500/50 hover:bg-emerald-500/10 hover:text-emerald-400"
+                    className="border-emerald-500/50 hover:bg-emerald-500/10 hover:text-foreground"
                   >
                     {t('dualSine')}
                   </Button>
                   <Button
                     variant="outline"
                     onClick={() => selectPreset('square')}
-                    className="border-cyan-500/50 hover:bg-cyan-500/10 hover:text-cyan-400"
+                    className="border-cyan-500/50 hover:bg-cyan-500/10 hover:text-foreground"
                   >
                     {t('square')}
                   </Button>
                   <Button
                     variant="outline"
                     onClick={() => selectPreset('sawtooth')}
-                    className="border-indigo-500/50 hover:bg-indigo-500/10 hover:text-indigo-400"
+                    className="border-indigo-500/50 hover:bg-indigo-500/10 hover:text-foreground"
                   >
                     {t('sawtooth')}
                   </Button>
                   <Button
                     variant="outline"
                     onClick={() => selectPreset('music')}
-                    className="border-purple-500/50 hover:bg-purple-500/10 hover:text-purple-400"
+                    className="border-purple-500/50 hover:bg-purple-500/10 hover:text-foreground"
                   >
                     {t('music')}
                   </Button>
                   <Button
                     variant="outline"
                     onClick={() => selectPreset('noise')}
-                    className="col-span-2 border-pink-500/50 hover:bg-pink-500/10 hover:text-pink-400"
+                    className="col-span-2 border-pink-500/50 hover:bg-pink-500/10 hover:text-foreground"
                   >
                     {t('whiteNoise')}
                   </Button>

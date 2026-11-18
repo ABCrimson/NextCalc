@@ -676,10 +676,10 @@ export function Plot2D({
       )}
 
       {error && (
-        <div className="absolute inset-0 flex items-center justify-center bg-red-950/90 rounded-lg border border-red-800">
+        <div className="absolute inset-0 flex items-center justify-center bg-background rounded-lg border border-foreground">
           <div className="text-center p-4">
-            <p className="text-red-300 font-semibold">{t('plot2d.errorTitle')}</p>
-            <p className="text-sm text-red-400 mt-2">
+            <p className="font-semibold text-destructive">{t('plot2d.errorTitle')}</p>
+            <p className="text-sm mt-2 text-destructive">
               {error.detail ??
                 (error.phase === 'init' ? t('plot2d.initFailed') : t('plot2d.renderFailed'))}
             </p>

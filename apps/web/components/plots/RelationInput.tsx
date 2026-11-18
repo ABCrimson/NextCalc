@@ -231,8 +231,8 @@ export function RelationInput({
                   <div id={`${rel.id}-status`} className="mt-1 flex items-center gap-1 text-xs">
                     {rel.expression && rel.isValid && (
                       <>
-                        <CheckCircle2 className="size-3 text-green-400" />
-                        <span className="text-green-400">
+                        <CheckCircle2 className="size-3 text-muted-foreground" />
+                        <span className="text-muted-foreground">
                           {rel.relationCount && rel.relationCount > 1
                             ? t('relation.validChained')
                             : t('relation.validSingle')}
@@ -241,8 +241,8 @@ export function RelationInput({
                     )}
                     {rel.expression && !rel.isValid && rel.error && (
                       <>
-                        <AlertCircle className="size-3 text-red-400" />
-                        <span className="text-red-400">{rel.error}</span>
+                        <AlertCircle className="size-3 text-destructive" />
+                        <span className="text-destructive">{rel.error}</span>
                       </>
                     )}
                   </div>
@@ -253,7 +253,7 @@ export function RelationInput({
               <button
                 type="button"
                 onClick={() => handleRemove(rel.id)}
-                className="flex-shrink-0 p-1 rounded hover:bg-muted text-muted-foreground hover:text-red-400 transition-colors"
+                className="flex-shrink-0 p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
                 aria-label={t('relation.removeLabel', { label: rel.label })}
               >
                 <X className="size-4" />

@@ -11,7 +11,7 @@
  *    verifier, and cross-checks the GPU verdicts against the BigInt reference ones: on any
  *    disagreement the BigInt reference verdicts are shown and the mismatch is flagged.
  * 3. Renders a live animated grid of "commitment cells" — each cell shows its
- *    state (pending → verifying → verified / failed) with OKLCH colour tokens.
+ *    state (pending → verifying → verified / failed) with a fill per state.
  * 4. Displays a side-by-side CPU vs GPU timing comparison.
  *
  * Follows project conventions:
@@ -19,7 +19,7 @@
  * - TypeScript strict mode / `exactOptionalPropertyTypes`.
  * - Zero `any` / `as any`.
  * - Opaque paper card style with a hairline border.
- * - OKLCH colour tokens via Tailwind semantic classes.
+ * - Text in ink tokens (Tailwind semantic classes); states are told apart by word and icon, not hue.
  * - Framer Motion for all animations.
  * - ARIA labels, live regions, roving-tabindex grid navigation, reduced motion.
  */
@@ -304,11 +304,11 @@ export function ZKPComputeVisualizer({
   const cellTextColor = (state: CellState): string => {
     switch (state) {
       case 'verified':
-        return 'text-emerald-300';
+        return 'text-foreground';
       case 'failed':
-        return 'text-red-400';
+        return 'text-destructive';
       case 'verifying':
-        return 'text-indigo-300';
+        return 'text-muted-foreground';
       default:
         return 'text-muted-foreground';
     }
@@ -371,7 +371,7 @@ export function ZKPComputeVisualizer({
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-xl bg-indigo-500/15 border border-indigo-500/25">
-              <Zap className="size-5 text-indigo-400" aria-hidden="true" />
+              <Zap className="size-5 text-muted-foreground" aria-hidden="true" />
             </div>
             <div>
               <h3 className="font-bold text-lg text-foreground">GPU Batch ZKP Verification</h3>
@@ -388,8 +388,8 @@ export function ZKPComputeVisualizer({
                 className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border
                   ${
                     webGPUSupported
-                      ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                      : 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                      ? 'bg-muted border-border text-foreground'
+                      : 'border-border text-muted-foreground'
                   }`}
                 role="status"
                 aria-label={`WebGPU ${webGPUSupported ? 'available' : 'unavailable — CPU fallback'}`}
@@ -442,7 +442,7 @@ export function ZKPComputeVisualizer({
         {/* Commitment cell grid */}
         <div className={`rounded-2xl p-5 ${GLASS_CARD}`}>
           <h4 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-            <Lock className="size-4 text-indigo-400" aria-hidden="true" />
+            <Lock className="size-4 text-muted-foreground" aria-hidden="true" />
             Commitment Cells
             <span className="ml-auto text-xs text-muted-foreground font-normal">
               Click a cell to inspect
@@ -505,10 +505,10 @@ export function ZKPComputeVisualizer({
                     role="gridcell"
                   >
                     {cell.state === 'verified' && (
-                      <ShieldCheck className="size-3 text-emerald-400" aria-hidden="true" />
+                      <ShieldCheck className="size-3 text-muted-foreground" aria-hidden="true" />
                     )}
                     {cell.state === 'failed' && (
-                      <X className="size-3 text-red-400" aria-hidden="true" />
+                      <X className="size-3 text-destructive" aria-hidden="true" />
                     )}
                     {(cell.state === 'idle' || cell.state === 'verifying') && (
                       <span className={`text-[8px] ${cellTextColor(cell.state)}`}>
@@ -554,16 +554,16 @@ export function ZKPComputeVisualizer({
             aria-label="Verification progress"
           >
             <h4 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-              <BarChart2 className="size-4 text-indigo-400" aria-hidden="true" />
+              <BarChart2 className="size-4 text-muted-foreground" aria-hidden="true" />
               Progress
             </h4>
             <dl className="space-y-2">
               {(
                 [
                   { label: 'Total', value: stats.total, color: 'text-foreground' },
-                  { label: 'Verified', value: stats.verified, color: 'text-emerald-400' },
-                  { label: 'Failed', value: stats.failed, color: 'text-red-400' },
-                  { label: 'Pending', value: stats.pending, color: 'text-indigo-300' },
+                  { label: 'Verified', value: stats.verified, color: 'text-foreground' },
+                  { label: 'Failed', value: stats.failed, color: 'text-destructive' },
+                  { label: 'Pending', value: stats.pending, color: 'text-muted-foreground' },
                 ] as const
               ).map(({ label, value, color }) => (
                 <div key={label} className="flex items-center justify-between">
@@ -596,17 +596,17 @@ export function ZKPComputeVisualizer({
                 aria-label="Timing comparison"
               >
                 <h4 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-                  <Zap className="size-4 text-amber-400" aria-hidden="true" />
+                  <Zap className="size-4 text-muted-foreground" aria-hidden="true" />
                   Timing
                 </h4>
                 <dl className="space-y-2">
                   {gpuResult && (
                     <div className="flex items-center justify-between">
                       <dt className="text-xs text-muted-foreground flex items-center gap-1">
-                        <Zap className="size-3 text-emerald-400" aria-hidden="true" />
+                        <Zap className="size-3 text-muted-foreground" aria-hidden="true" />
                         GPU
                       </dt>
-                      <dd className="text-sm font-bold font-mono text-emerald-300">
+                      <dd className="text-sm font-bold font-mono text-foreground">
                         {gpuResult.elapsedMs.toFixed(2)}ms
                       </dd>
                     </div>
@@ -614,7 +614,7 @@ export function ZKPComputeVisualizer({
                   {gpuResult?.kernelMs !== undefined && (
                     <div className="flex items-center justify-between">
                       <dt className="text-xs text-muted-foreground">{t('kernelTime')}</dt>
-                      <dd className="text-sm font-bold font-mono text-emerald-300">
+                      <dd className="text-sm font-bold font-mono text-foreground">
                         {gpuResult.kernelMs.toFixed(3)}ms
                       </dd>
                     </div>
@@ -622,10 +622,10 @@ export function ZKPComputeVisualizer({
                   {cpuResult && (
                     <div className="flex items-center justify-between">
                       <dt className="text-xs text-muted-foreground flex items-center gap-1">
-                        <Cpu className="size-3 text-amber-400" aria-hidden="true" />
+                        <Cpu className="size-3 text-muted-foreground" aria-hidden="true" />
                         CPU
                       </dt>
-                      <dd className="text-sm font-bold font-mono text-amber-300">
+                      <dd className="text-sm font-bold font-mono text-foreground">
                         {cpuResult.elapsedMs.toFixed(2)}ms
                       </dd>
                     </div>
@@ -633,13 +633,13 @@ export function ZKPComputeVisualizer({
                   {stats.speedup !== null && stats.speedup > 0 && (
                     <div className="flex items-center justify-between pt-1 border-t border-border/50">
                       <dt className="text-xs text-muted-foreground">Speedup</dt>
-                      <dd className="text-sm font-bold font-mono text-cyan-300">
+                      <dd className="text-sm font-bold font-mono text-foreground">
                         {stats.speedup.toFixed(1)}x
                       </dd>
                     </div>
                   )}
                   {gpuResult === null && cpuResult !== null && (
-                    <p className="text-[11px] text-amber-400 flex items-start gap-1 mt-1">
+                    <p className="text-[11px] flex items-start gap-1 mt-1 text-muted-foreground">
                       <Info className="size-3 mt-0.5 shrink-0" aria-hidden="true" />
                       WebGPU unavailable — CPU fallback used
                     </p>
@@ -647,7 +647,10 @@ export function ZKPComputeVisualizer({
                 </dl>
                 <p className="text-[11px] text-muted-foreground mt-2">{t('timingBasis')}</p>
                 {gpuMismatches > 0 && (
-                  <p className="text-[11px] text-red-400 flex items-start gap-1 mt-2" role="alert">
+                  <p
+                    className="text-[11px] flex items-start gap-1 mt-2 text-destructive"
+                    role="alert"
+                  >
                     <Info className="size-3 mt-0.5 shrink-0" aria-hidden="true" />
                     {t('gpuMismatch', { count: gpuMismatches })}
                   </p>
@@ -674,16 +677,16 @@ export function ZKPComputeVisualizer({
                   aria-label={`Round ${cell.index + 1} details`}
                 >
                   <h4 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
-                    <Lock className="size-4 text-indigo-400" aria-hidden="true" />
+                    <Lock className="size-4 text-muted-foreground" aria-hidden="true" />
                     Round {cell.index + 1}
                     <span
                       className={`ml-auto text-[11px] font-semibold px-2 py-0.5 rounded-full border
                         ${
                           cell.state === 'verified'
-                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                            ? 'bg-muted border-border text-foreground'
                             : cell.state === 'failed'
-                              ? 'bg-red-500/15 border-red-500/40 text-red-300'
-                              : 'bg-indigo-500/15 border-indigo-500/40 text-indigo-300'
+                              ? 'bg-background border-foreground text-destructive'
+                              : 'bg-muted border-border text-muted-foreground'
                         }`}
                     >
                       {cell.state}
@@ -717,7 +720,7 @@ export function ZKPComputeVisualizer({
                     {cell.state !== 'idle' && cell.state !== 'verifying' && (
                       <p
                         className={`text-[11px] font-semibold mt-1 ${
-                          cell.state === 'verified' ? 'text-emerald-300' : 'text-red-400'
+                          cell.state === 'verified' ? 'text-foreground' : 'text-destructive'
                         }`}
                       >
                         {cell.state === 'verified'
@@ -739,7 +742,7 @@ export function ZKPComputeVisualizer({
         role="note"
         aria-label="Educational note about this demo"
       >
-        <Info className="size-4 text-indigo-400 mt-0.5 shrink-0" aria-hidden="true" />
+        <Info className="size-4 mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         <p className="text-xs text-muted-foreground leading-relaxed">
           <span className="text-foreground font-semibold">{t('gpuKernelNoteTitle')} </span>
           {t('gpuKernelNote', { count: roundCount })}

@@ -22,17 +22,17 @@ const ROLE_CONFIG: Record<string, { label: string; icon: typeof Shield; classNam
   ADMIN: {
     label: 'Admin',
     icon: Crown,
-    className: 'bg-amber-500/20 border-amber-500/40 text-amber-400',
+    className: 'bg-muted border-border text-foreground',
   },
   MODERATOR: {
     label: 'Moderator',
     icon: Shield,
-    className: 'bg-purple-500/20 border-purple-500/40 text-purple-400',
+    className: 'bg-muted border-border text-foreground',
   },
   USER: {
     label: 'Member',
     icon: User,
-    className: 'bg-blue-500/20 border-blue-500/40 text-blue-400',
+    className: 'bg-muted border-border text-foreground',
   },
 };
 
@@ -43,7 +43,7 @@ export function UserProfileCard({ user }: UserProfileCardProps) {
     ROLE_CONFIG['USER'] ?? {
       label: 'Member',
       icon: User,
-      className: 'bg-blue-500/20 border-blue-500/40 text-blue-400',
+      className: 'bg-muted border-border text-foreground',
     };
   const RoleIcon = roleConfig.icon;
 
@@ -77,7 +77,7 @@ export function UserProfileCard({ user }: UserProfileCardProps) {
               className="size-full rounded-full object-cover"
             />
           ) : (
-            <span className="text-indigo-300">{getInitials(user.name)}</span>
+            <span className="text-foreground">{getInitials(user.name)}</span>
           )}
         </div>
 

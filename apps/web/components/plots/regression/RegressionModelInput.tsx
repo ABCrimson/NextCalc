@@ -76,18 +76,18 @@ export function RegressionModelInput({
         <div className="mt-1 flex items-center gap-1 text-xs" aria-live="polite">
           {model.trim() !== '' && parseState?.ok === true && (
             <>
-              <CheckCircle2 className="size-3 text-green-400" aria-hidden="true" />
-              <span className="text-green-400 font-mono">
+              <CheckCircle2 className="size-3 text-muted-foreground" aria-hidden="true" />
+              <span className="font-mono text-muted-foreground">
                 {t('modelValid', { parameters: parseState.parameters.join(', ') })}
               </span>
             </>
           )}
           {model.trim() !== '' && parseState?.ok === false && (
             <>
-              <AlertCircle className="size-3 text-red-400" aria-hidden="true" />
-              <div className="text-red-400">
+              <AlertCircle className="size-3 text-destructive" aria-hidden="true" />
+              <div className="text-destructive">
                 {t(PARSE_ERROR_KEYS[parseState.code])}
-                <details className="mt-0.5 text-red-400/70">
+                <details className="mt-0.5 text-destructive">
                   <summary className="cursor-pointer">{t('errors.details')}</summary>
                   <span lang="en">{parseState.message}</span>
                 </details>

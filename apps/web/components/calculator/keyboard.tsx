@@ -337,7 +337,7 @@ export function Keyboard({
       {/* Memory indicator — shows stored value when memory is non-null */}
       {memory !== null && (
         <div
-          className="flex items-center gap-1.5 text-xs text-violet-400 font-mono mb-1"
+          className="flex items-center gap-1.5 text-xs font-mono mb-1 text-muted-foreground"
           role="status"
           aria-live="polite"
           aria-label={t('memoryContains', { value: memory })}

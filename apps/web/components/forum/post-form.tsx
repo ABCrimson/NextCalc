@@ -138,7 +138,7 @@ export function PostForm() {
 
       <div className="space-y-2">
         <Label className="text-foreground flex items-center gap-1.5">
-          <Hash className="size-3.5 text-indigo-400" />
+          <Hash className="size-3.5 text-muted-foreground" />
           Tags
         </Label>
         <div className="flex flex-wrap gap-2">

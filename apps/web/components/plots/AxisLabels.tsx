@@ -123,9 +123,8 @@ const TICK_CLASS = `
 `;
 
 const AXIS_NAME_CLASS = `
-  absolute text-sm font-semibold
-  text-cyan-100 px-3 py-1.5 rounded-lg
-  border border-cyan-500/40 bg-card
+  absolute text-sm font-semibold px-3 py-1.5 rounded-lg
+  border border-cyan-500/40 bg-card text-foreground
 `;
 
 /**

@@ -506,7 +506,7 @@ export function SimulationCellContent({ cell, cellIndex }: SimulationCellContent
               )}
               aria-label={`${t('play')} — ${cellLabel}`}
             >
-              <Play className="size-8 text-cyan-400/70" aria-hidden="true" />
+              <Play className="size-8 text-muted-foreground" aria-hidden="true" />
               <span className="text-sm">{t('play')}</span>
             </button>
           ))}

@@ -181,8 +181,8 @@ export function PolarAxisLabels({
             transform: 'translate(-100%, -100%)',
           }}
         >
-          <span className="text-cyan-300">r=</span>
-          <span className="text-cyan-100">{formatR(tick.value)}</span>
+          <span className="text-foreground">r=</span>
+          <span className="text-foreground">{formatR(tick.value)}</span>
         </div>
       ))}
 
@@ -194,8 +194,8 @@ export function PolarAxisLabels({
               absolute text-xs font-mono px-2 py-1 rounded-md
               ${
                 tick.isCardinal
-                  ? 'text-cyan-100 bg-linear-to-br/oklab from-cyan-900/90 to-cyan-800/90 border-2 border-cyan-400/60 font-semibold'
-                  : 'text-cyan-300/90 bg-background border border-cyan-500/30 font-medium'
+                  ? 'text-background bg-foreground border-2 border-foreground font-semibold'
+                  : 'text-foreground bg-background border border-border font-medium'
               }
             `}
           style={{
@@ -213,9 +213,8 @@ export function PolarAxisLabels({
         initial="hidden"
         animate="visible"
         className="
-            absolute text-sm font-semibold
-            text-cyan-100 px-3 py-1.5 rounded-lg
-            border border-cyan-500/40 bg-card
+            absolute text-sm font-semibold px-3 py-1.5 rounded-lg
+            border border-cyan-500/40 bg-card text-foreground
           "
         style={{ left: '12px', top: '12px' }}
       >
@@ -234,7 +233,8 @@ export function PolarAxisLabels({
           "
         style={{ right: '12px', top: '12px' }}
       >
-        <span className="text-cyan-400">r</span> ∈ [{formatR(rRange.min)}, {formatR(rRange.max)}]
+        <span className="text-muted-foreground">r</span> ∈ [{formatR(rRange.min)},{' '}
+        {formatR(rRange.max)}]
       </m.div>
     </div>
   );

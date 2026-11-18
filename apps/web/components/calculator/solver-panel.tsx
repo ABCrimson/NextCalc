@@ -98,7 +98,7 @@ function isSolverMessageKey(solverMessages: unknown, key: string): key is Solver
   return typeof node === 'string';
 }
 
-/** Category badge color mapping */
+/** Category badge classes (token fill, text and border; the word tells categories apart, WL-7) */
 type StepCategoryStyle = {
   readonly bg: string;
   readonly text: string;
@@ -146,63 +146,63 @@ interface RenderedSolution {
 /** Step category → visual style mapping */
 const CATEGORY_STYLES: Readonly<Record<string, StepCategoryStyle>> = {
   Identification: {
-    bg: 'bg-sky-500/10',
-    text: 'text-sky-700 dark:text-sky-300',
-    border: 'border-sky-500/30',
+    bg: 'bg-muted',
+    text: 'text-foreground',
+    border: 'border-border',
     label: 'Identify',
   },
   Simplification: {
-    bg: 'bg-blue-500/10',
-    text: 'text-blue-700 dark:text-blue-300',
-    border: 'border-blue-500/30',
+    bg: 'bg-muted',
+    text: 'text-foreground',
+    border: 'border-border',
     label: 'Simplify',
   },
   Differentiation: {
-    bg: 'bg-violet-500/10',
-    text: 'text-violet-700 dark:text-violet-300',
-    border: 'border-violet-500/30',
+    bg: 'bg-muted',
+    text: 'text-foreground',
+    border: 'border-border',
     label: 'Differentiate',
   },
   Integration: {
-    bg: 'bg-emerald-500/10',
-    text: 'text-emerald-700 dark:text-emerald-300',
-    border: 'border-emerald-500/30',
+    bg: 'bg-muted',
+    text: 'text-foreground',
+    border: 'border-border',
     label: 'Integrate',
   },
   Rearrangement: {
-    bg: 'bg-amber-500/10',
-    text: 'text-amber-700 dark:text-amber-300',
-    border: 'border-amber-500/30',
+    bg: 'bg-muted',
+    text: 'text-foreground',
+    border: 'border-border',
     label: 'Rearrange',
   },
   Isolation: {
-    bg: 'bg-yellow-500/10',
-    text: 'text-yellow-700 dark:text-yellow-300',
-    border: 'border-yellow-500/30',
+    bg: 'bg-muted',
+    text: 'text-foreground',
+    border: 'border-border',
     label: 'Isolate',
   },
   Factorization: {
-    bg: 'bg-pink-500/10',
-    text: 'text-pink-700 dark:text-pink-300',
-    border: 'border-pink-500/30',
+    bg: 'bg-muted',
+    text: 'text-foreground',
+    border: 'border-border',
     label: 'Factor',
   },
   Formula: {
-    bg: 'bg-indigo-500/10',
-    text: 'text-indigo-700 dark:text-indigo-300',
-    border: 'border-indigo-500/30',
+    bg: 'bg-muted',
+    text: 'text-foreground',
+    border: 'border-border',
     label: 'Formula',
   },
   Substitution: {
-    bg: 'bg-teal-500/10',
-    text: 'text-teal-700 dark:text-teal-300',
-    border: 'border-teal-500/30',
+    bg: 'bg-muted',
+    text: 'text-foreground',
+    border: 'border-border',
     label: 'Substitute',
   },
   Expansion: {
-    bg: 'bg-orange-500/10',
-    text: 'text-orange-700 dark:text-orange-300',
-    border: 'border-orange-500/30',
+    bg: 'bg-muted',
+    text: 'text-foreground',
+    border: 'border-border',
     label: 'Expand',
   },
   Identity: {
@@ -218,15 +218,15 @@ const CATEGORY_STYLES: Readonly<Record<string, StepCategoryStyle>> = {
     label: 'Answer',
   },
   Evaluation: {
-    bg: 'bg-cyan-500/10',
-    text: 'text-cyan-700 dark:text-cyan-300',
-    border: 'border-cyan-500/30',
+    bg: 'bg-muted',
+    text: 'text-foreground',
+    border: 'border-border',
     label: 'Evaluate',
   },
   Limit: {
-    bg: 'bg-fuchsia-500/10',
-    text: 'text-fuchsia-700 dark:text-fuchsia-300',
-    border: 'border-fuchsia-500/30',
+    bg: 'bg-muted',
+    text: 'text-foreground',
+    border: 'border-border',
     label: 'Limit',
   },
 } satisfies Record<string, StepCategoryStyle>;
@@ -869,7 +869,7 @@ function StepCard({ step, index, isExpanded, onToggle, isFinal }: StepCardProps)
               <div className="mt-3 rounded-md bg-muted/50 px-4 py-3 overflow-x-auto">
                 <MathRenderer expression={step.latex} displayMode={true} className="text-base" />
               </div>
-              <p className="mt-2 text-xs text-muted-foreground/70 font-mono">
+              <p className="mt-2 text-xs text-muted-foreground font-mono">
                 Operation: {step.operation}
               </p>
             </div>
@@ -1110,7 +1110,7 @@ function ResultsPanel({ solution, onCopyAnswer, copied }: ResultsPanelProps) {
                     exit={{ scale: 0.7, opacity: 0 }}
                     transition={{ duration: 0.15 }}
                   >
-                    <Check className="size-4 text-green-500" aria-hidden="true" />
+                    <Check className="size-4 text-foreground" aria-hidden="true" />
                   </m.span>
                 ) : (
                   <m.span

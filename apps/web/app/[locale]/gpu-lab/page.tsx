@@ -130,7 +130,7 @@ function GalleryCard({
 
       {/* Title + description */}
       <div className="flex-1 min-w-0">
-        <h2 className="text-base font-semibold text-foreground truncate group-hover:text-cyan-300 transition-colors">
+        <h2 className="text-base font-semibold text-foreground truncate group-hover:underline transition-colors">
           {worksheet.title}
         </h2>
         {worksheet.description && (

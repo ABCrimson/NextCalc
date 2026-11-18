@@ -248,14 +248,14 @@ export function FunctionInput({
                   <div id={`${fn.id}-status`} className="mt-1 flex items-center gap-1 text-xs">
                     {fn.expression && fn.isValid && (
                       <>
-                        <CheckCircle2 className="size-3 text-green-400" />
-                        <span className="text-green-400">{t('functionPanel.valid')}</span>
+                        <CheckCircle2 className="size-3 text-muted-foreground" />
+                        <span className="text-muted-foreground">{t('functionPanel.valid')}</span>
                       </>
                     )}
                     {fn.expression && !fn.isValid && fn.error && (
                       <>
-                        <AlertCircle className="size-3 text-red-400" />
-                        <span className="text-red-400">{fn.error}</span>
+                        <AlertCircle className="size-3 text-destructive" />
+                        <span className="text-destructive">{fn.error}</span>
                       </>
                     )}
                   </div>
@@ -266,7 +266,7 @@ export function FunctionInput({
               <button
                 type="button"
                 onClick={() => handleRemove(fn.id)}
-                className="flex-shrink-0 p-1 rounded hover:bg-muted text-muted-foreground hover:text-red-400 transition-colors"
+                className="flex-shrink-0 p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
                 aria-label={t('functionPanel.removeLabel', { label: fn.label })}
               >
                 <X className="size-4" />

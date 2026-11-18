@@ -259,7 +259,10 @@ export function CommandPalette({ className }: CommandPaletteProps) {
                   onSelect={() => runAndClose(action.run)}
                   className={ITEM_CLASS}
                 >
-                  <action.icon className="size-4 shrink-0 text-violet-400" aria-hidden="true" />
+                  <action.icon
+                    className="size-4 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
                   <span className="font-medium">{label}</span>
                   <span className="ml-auto truncate pl-3 text-xs text-muted-foreground">
                     {description}
@@ -287,7 +290,7 @@ export function CommandPalette({ className }: CommandPaletteProps) {
                 >
                   <Clock className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="truncate font-mono">{entry.expression}</span>
-                  <span className="ml-auto shrink-0 pl-3 font-mono text-xs text-emerald-400">
+                  <span className="ml-auto shrink-0 pl-3 font-mono text-xs text-muted-foreground">
                     = {entry.result}
                   </span>
                 </Command.Item>

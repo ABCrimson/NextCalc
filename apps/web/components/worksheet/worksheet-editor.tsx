@@ -119,7 +119,7 @@ function PublishButton() {
       aria-pressed={isPublished}
     >
       <Globe
-        className={cn('size-3.5', isPublished ? 'text-cyan-400' : undefined)}
+        className={cn('size-3.5', isPublished ? 'text-foreground' : undefined)}
         aria-hidden="true"
       />
       <span className="hidden sm:inline">{isPublished ? t('published') : t('publish')}</span>
@@ -414,7 +414,7 @@ function VariablesSidebar({ cells }: { cells: readonly WorksheetCell[] }) {
         aria-controls="variables-list"
       >
         <div className="flex items-center gap-2">
-          <Variable className="size-4 text-blue-400" aria-hidden="true" />
+          <Variable className="size-4 text-muted-foreground" aria-hidden="true" />
           <span>Variables</span>
           <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded-full">
             {allBindings.length}
@@ -470,25 +470,31 @@ function VariablesSidebar({ cells }: { cells: readonly WorksheetCell[] }) {
 // Empty state
 // ---------------------------------------------------------------------------
 const EMPTY_STATE_KINDS = [
-  { kind: 'math', icon: Code2, color: 'text-blue-400', label: 'label.math', add: 'add.math' },
+  {
+    kind: 'math',
+    icon: Code2,
+    color: 'text-muted-foreground',
+    label: 'label.math',
+    add: 'add.math',
+  },
   {
     kind: 'text',
     icon: AlignLeft,
-    color: 'text-emerald-400',
+    color: 'text-muted-foreground',
     label: 'label.text',
     add: 'add.text',
   },
   {
     kind: 'plot',
     icon: TrendingUp,
-    color: 'text-purple-400',
+    color: 'text-muted-foreground',
     label: 'label.plot',
     add: 'add.plot',
   },
   {
     kind: 'simulation',
     icon: Zap,
-    color: 'text-cyan-400',
+    color: 'text-muted-foreground',
     label: 'label.simulation',
     add: 'add.simulation',
   },

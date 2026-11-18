@@ -548,7 +548,7 @@ function SymmetryBadges({ symmetry, color }: { symmetry: SymmetryInfo; color: st
             'inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium',
             'border transition-colors duration-150',
             badge.active
-              ? 'bg-purple-950/50 border-purple-500/40 text-purple-200'
+              ? 'bg-muted border-border text-foreground'
               : 'bg-background/40 border-border text-muted-foreground/60',
           ].join(' ')}
           style={badge.active ? { borderLeftColor: color, borderLeftWidth: 2 } : undefined}
@@ -601,7 +601,7 @@ export function PolarAnalysisPanel({
         aria-controls={bodyId}
       >
         <div className="flex items-center gap-2">
-          <Compass className="size-4 text-purple-400" />
+          <Compass className="size-4 text-muted-foreground" />
           <span>{t('title')}</span>
         </div>
         {isOpen ? (

@@ -157,7 +157,7 @@ function UserProfileContent({ id }: UserProfileClientProps) {
                           style={{ background: `oklch(0.65 0.20 ${hue})` }}
                         />
 
-                        <h3 className="text-sm font-semibold text-foreground group-hover:text-indigo-400 transition-colors mb-2 ml-2">
+                        <h3 className="text-sm font-semibold text-foreground group-hover:underline transition-colors mb-2 ml-2">
                           {post.title}
                         </h3>
 

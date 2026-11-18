@@ -16,7 +16,7 @@ const NEXT_THEME: Readonly<Record<ThemePreference, ThemePreference>> = {
 /** One icon per preference; only the active one is shown. */
 const ICONS = [
   { value: 'light', Icon: Sun, className: 'text-amber-500' },
-  { value: 'dark', Icon: Moon, className: 'text-blue-300' },
+  { value: 'dark', Icon: Moon, className: 'text-foreground' },
   { value: 'system', Icon: Monitor, className: 'text-muted-foreground' },
 ] as const satisfies readonly {
   value: ThemePreference;

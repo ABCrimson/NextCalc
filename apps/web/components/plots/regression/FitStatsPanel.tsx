@@ -55,14 +55,14 @@ export function FitStatsPanel({ fit, showResiduals, onToggleResiduals }: FitStat
   if (!fit.ok) {
     const reasonKey = invalidModelReasonKey(fit);
     return (
-      <div role="alert" className="p-4 rounded-lg border border-red-500/40 bg-red-950/40 space-y-1">
-        <p className="text-sm font-semibold text-red-300 flex items-center gap-1.5">
+      <div role="alert" className="p-4 rounded-lg border border-foreground bg-background space-y-1">
+        <p className="text-sm font-semibold flex items-center gap-1.5 text-destructive">
           <AlertTriangle className="size-4" aria-hidden="true" />
           {t(FAILURE_KEYS[fit.status])}
         </p>
-        {reasonKey !== null && <p className="text-xs text-red-400/80">{t(reasonKey)}</p>}
+        {reasonKey !== null && <p className="text-xs text-destructive">{t(reasonKey)}</p>}
         {fit.message !== '' && (
-          <details className="text-xs text-red-400/70">
+          <details className="text-xs text-destructive">
             <summary className="cursor-pointer">{t('errors.details')}</summary>
             <span lang="en">{fit.message}</span>
           </details>
@@ -78,11 +78,17 @@ export function FitStatsPanel({ fit, showResiduals, onToggleResiduals }: FitStat
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-foreground">{t('stats.title')}</h3>
         {fit.status === 'converged' ? (
-          <Badge variant="outline" className="border-green-500/40 text-green-400 bg-green-500/10">
+          <Badge
+            variant="outline"
+            className="border-green-500/40 bg-green-500/10 text-muted-foreground"
+          >
             {t('status.converged')}
           </Badge>
         ) : (
-          <Badge variant="outline" className="border-amber-500/40 text-amber-400 bg-amber-500/10">
+          <Badge
+            variant="outline"
+            className="border-amber-500/40 bg-amber-500/10 text-muted-foreground"
+          >
             {t('status.maxIterations')}
           </Badge>
         )}
@@ -137,7 +143,7 @@ export function FitStatsPanel({ fit, showResiduals, onToggleResiduals }: FitStat
               key={warning.code + ('name' in warning ? warning.name : '')}
               className="text-xs text-muted-foreground flex items-center gap-1.5"
             >
-              <AlertTriangle className="size-3 shrink-0 text-amber-400/70" aria-hidden="true" />
+              <AlertTriangle className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
               {warningText(warning)}
             </li>
           ))}

@@ -84,7 +84,7 @@ export const LEVEL_TIERS: LevelTier[] = [
     maxLevel: 10,
     color: 'gray',
     bgClass: 'bg-zinc-500/15',
-    textClass: 'text-zinc-400',
+    textClass: 'text-foreground',
     borderClass: 'border-zinc-500/30',
   },
   {
@@ -93,7 +93,7 @@ export const LEVEL_TIERS: LevelTier[] = [
     maxLevel: 20,
     color: 'green',
     bgClass: 'bg-emerald-500/15',
-    textClass: 'text-emerald-400',
+    textClass: 'text-foreground',
     borderClass: 'border-emerald-500/30',
   },
   {
@@ -102,7 +102,7 @@ export const LEVEL_TIERS: LevelTier[] = [
     maxLevel: 30,
     color: 'blue',
     bgClass: 'bg-blue-500/15',
-    textClass: 'text-blue-400',
+    textClass: 'text-foreground',
     borderClass: 'border-blue-500/30',
   },
   {
@@ -111,7 +111,7 @@ export const LEVEL_TIERS: LevelTier[] = [
     maxLevel: 40,
     color: 'indigo',
     bgClass: 'bg-indigo-500/15',
-    textClass: 'text-indigo-400',
+    textClass: 'text-foreground',
     borderClass: 'border-indigo-500/30',
   },
   {
@@ -120,7 +120,7 @@ export const LEVEL_TIERS: LevelTier[] = [
     maxLevel: 50,
     color: 'purple',
     bgClass: 'bg-purple-500/15',
-    textClass: 'text-purple-400',
+    textClass: 'text-foreground',
     borderClass: 'border-purple-500/30',
   },
   {
@@ -129,7 +129,7 @@ export const LEVEL_TIERS: LevelTier[] = [
     maxLevel: 60,
     color: 'violet',
     bgClass: 'bg-violet-500/15',
-    textClass: 'text-violet-400',
+    textClass: 'text-foreground',
     borderClass: 'border-violet-500/30',
   },
   {
@@ -138,7 +138,7 @@ export const LEVEL_TIERS: LevelTier[] = [
     maxLevel: 70,
     color: 'amber',
     bgClass: 'bg-amber-500/15',
-    textClass: 'text-amber-400',
+    textClass: 'text-foreground',
     borderClass: 'border-amber-500/30',
   },
   {
@@ -147,7 +147,7 @@ export const LEVEL_TIERS: LevelTier[] = [
     maxLevel: 80,
     color: 'orange',
     bgClass: 'bg-orange-500/15',
-    textClass: 'text-orange-400',
+    textClass: 'text-foreground',
     borderClass: 'border-orange-500/30',
   },
   {
@@ -156,7 +156,7 @@ export const LEVEL_TIERS: LevelTier[] = [
     maxLevel: 90,
     color: 'red',
     bgClass: 'bg-red-500/15',
-    textClass: 'text-red-400',
+    textClass: 'text-foreground',
     borderClass: 'border-red-500/30',
   },
   {
@@ -165,7 +165,7 @@ export const LEVEL_TIERS: LevelTier[] = [
     maxLevel: 100,
     color: 'rainbow',
     bgClass: 'bg-fuchsia-500/15',
-    textClass: 'text-fuchsia-400',
+    textClass: 'text-foreground',
     borderClass: 'border-fuchsia-500/30',
   },
   {
@@ -174,7 +174,7 @@ export const LEVEL_TIERS: LevelTier[] = [
     maxLevel: 101,
     color: 'special',
     bgClass: 'bg-amber-400/20',
-    textClass: 'text-amber-300',
+    textClass: 'text-foreground',
     borderClass: 'border-amber-400/40',
   },
 ];

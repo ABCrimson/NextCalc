@@ -874,7 +874,7 @@ export function WebGPUHeatmap({
       {/* FPS overlay (solver mode only: a static grid paints once per change) */}
       {gpuSolverEnabled && (
         <div
-          className="absolute top-2 right-2 px-3 py-1.5 rounded-lg bg-black border border-white/10 text-xs font-mono text-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+          className="absolute top-2 right-2 px-3 py-1.5 rounded-lg border text-xs font-mono opacity-0 group-hover:opacity-100 transition-opacity duration-200 text-muted-foreground bg-popover border-border"
           aria-live="polite"
           aria-atomic="true"
           suppressHydrationWarning
@@ -886,24 +886,24 @@ export function WebGPUHeatmap({
       {/* Value inspector */}
       {hovered !== null && (
         <div
-          className="absolute top-2 left-2 px-3 py-2 rounded-lg bg-black border border-white/10 text-xs font-mono text-white"
+          className="absolute top-2 left-2 px-3 py-2 rounded-lg bg-popover border border-border text-xs font-mono text-foreground"
           role="status"
           aria-live="polite"
         >
           <div className="flex items-center gap-1 mb-1">
-            <Info className="size-3 text-blue-400" />
-            <span className="text-blue-400">{t('gridPosition')}</span>
+            <Info className="size-3 text-muted-foreground" />
+            <span className="text-muted-foreground">{t('gridPosition')}</span>
           </div>
           <div className="space-y-0.5">
             <div>
-              <span className="text-white/70">X:</span> {format.number(hovered.x)}
+              <span className="text-muted-foreground">X:</span> {format.number(hovered.x)}
             </div>
             <div>
-              <span className="text-white/70">Y:</span> {format.number(hovered.y)}
+              <span className="text-muted-foreground">Y:</span> {format.number(hovered.y)}
             </div>
             <div>
-              <span className="text-white/70">{t('value')}</span>{' '}
-              <span className="text-yellow-400">
+              <span className="text-muted-foreground">{t('value')}</span>{' '}
+              <span className="text-muted-foreground">
                 {hovered.value === null
                   ? '…'
                   : format.number(hovered.value, {
@@ -918,7 +918,7 @@ export function WebGPUHeatmap({
 
       {/* Low-FPS warning */}
       {gpuSolverEnabled && fps > 0 && fps < 30 && (
-        <div className="absolute bottom-2 left-2 px-3 py-1.5 rounded-lg bg-black border border-orange-500/30 text-xs text-orange-300">
+        <div className="absolute bottom-2 left-2 px-3 py-1.5 rounded-lg bg-popover border border-border text-xs text-foreground">
           {t('lowFps')}
         </div>
       )}

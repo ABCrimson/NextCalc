@@ -842,37 +842,37 @@ export default function PlotsExamplesPage() {
             <TabsList className="mb-8 p-1.5 rounded-xl border border-border bg-card">
               <TabsTrigger
                 value="2d-cartesian"
-                className="data-[state=active]:bg-linear-to-br/oklab data-[state=active]:from-cyan-900/50 data-[state=active]:to-blue-900/50 data-[state=active]:text-cyan-100 data-[state=active]:border data-[state=active]:border-cyan-500/50 transition-all duration-200"
+                className="data-[state=active]:bg-muted data-[state=active]:text-foreground transition-all duration-200"
               >
                 {t('tab.2dCartesian')}
               </TabsTrigger>
               <TabsTrigger
                 value="2d-polar"
-                className="data-[state=active]:bg-linear-to-br/oklab data-[state=active]:from-purple-900/50 data-[state=active]:to-pink-900/50 data-[state=active]:text-purple-100 data-[state=active]:border data-[state=active]:border-purple-500/50 transition-all duration-200"
+                className="data-[state=active]:bg-muted data-[state=active]:text-foreground transition-all duration-200"
               >
                 {t('tab.2dPolar')}
               </TabsTrigger>
               <TabsTrigger
                 value="2d-parametric"
-                className="data-[state=active]:bg-linear-to-br/oklab data-[state=active]:from-green-900/50 data-[state=active]:to-teal-900/50 data-[state=active]:text-green-100 data-[state=active]:border data-[state=active]:border-green-500/50 transition-all duration-200"
+                className="data-[state=active]:bg-muted data-[state=active]:text-foreground transition-all duration-200"
               >
                 {t('tab.2dParametric')}
               </TabsTrigger>
               <TabsTrigger
                 value="2d-relation"
-                className="data-[state=active]:bg-linear-to-br/oklab data-[state=active]:from-amber-900/50 data-[state=active]:to-yellow-900/50 data-[state=active]:text-amber-100 data-[state=active]:border data-[state=active]:border-amber-500/50 transition-all duration-200"
+                className="data-[state=active]:bg-muted data-[state=active]:text-foreground transition-all duration-200"
               >
                 {t('tab.2dRelation')}
               </TabsTrigger>
               <TabsTrigger
                 value="3d-surface"
-                className="data-[state=active]:bg-linear-to-br/oklab data-[state=active]:from-orange-900/50 data-[state=active]:to-red-900/50 data-[state=active]:text-orange-100 data-[state=active]:border data-[state=active]:border-orange-500/50 transition-all duration-200"
+                className="data-[state=active]:bg-muted data-[state=active]:text-foreground transition-all duration-200"
               >
                 {t('tab.3dSurface')}
               </TabsTrigger>
               <TabsTrigger
                 value="data-regression"
-                className="data-[state=active]:bg-linear-to-br/oklab data-[state=active]:from-rose-900/50 data-[state=active]:to-orange-900/50 data-[state=active]:text-rose-100 data-[state=active]:border data-[state=active]:border-rose-500/50 transition-all duration-200"
+                className="data-[state=active]:bg-muted data-[state=active]:text-foreground transition-all duration-200"
               >
                 {t('tab.dataRegression')}
               </TabsTrigger>

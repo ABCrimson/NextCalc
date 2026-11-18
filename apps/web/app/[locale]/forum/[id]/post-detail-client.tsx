@@ -210,7 +210,7 @@ function PostDetailContent({ id }: PostDetailClientProps) {
       </div>
       <div>
         <div className="flex items-center gap-1.5">
-          <span className="text-sm font-semibold text-foreground group-hover/author:text-indigo-400 transition-colors">
+          <span className="text-sm font-semibold text-foreground group-hover/author:underline transition-colors">
             {postAuthor?.name ?? t('anonymous')}
           </span>
           {(() => {
@@ -474,7 +474,7 @@ function PostDetailContent({ id }: PostDetailClientProps) {
                             `/auth/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`,
                           );
                         }}
-                        className="text-indigo-700 dark:text-indigo-400 hover:text-indigo-300 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        className="text-indigo-700 dark:text-indigo-400 hover:decoration-2 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                       >
                         {tAuth('signIn')}
                       </button>{' '}

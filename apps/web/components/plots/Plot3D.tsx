@@ -260,10 +260,10 @@ export function Plot3D({
       />
 
       {error && (
-        <div className="absolute inset-0 flex items-center justify-center bg-red-950/90 rounded-lg border border-red-800">
+        <div className="absolute inset-0 flex items-center justify-center bg-background rounded-lg border border-foreground">
           <div className="text-center p-4">
-            <p className="text-red-300 font-semibold">{t('errorTitle')}</p>
-            <p className="text-sm text-red-400 mt-2">
+            <p className="font-semibold text-destructive">{t('errorTitle')}</p>
+            <p className="text-sm mt-2 text-destructive">
               {error === 'init' ? t('initFailed') : t('renderFailed')}
             </p>
           </div>

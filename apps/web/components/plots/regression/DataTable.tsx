@@ -232,7 +232,7 @@ export function DataTable({ columns, rows, onChange, className }: DataTableProps
                   <button
                     type="button"
                     onClick={() => removeRow(ri)}
-                    className="p-1 rounded text-muted-foreground hover:text-red-400 hover:bg-muted transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     aria-label={`${t('removeRow')} ${ri + 1}`}
                   >
                     <X className="size-3.5" aria-hidden="true" />
@@ -256,7 +256,7 @@ export function DataTable({ columns, rows, onChange, className }: DataTableProps
       </div>
 
       {columns.some((_, i) => columnInvalid(i)) && (
-        <p className="text-xs text-red-400" role="alert">
+        <p className="text-xs text-destructive" role="alert">
           {t('invalidColumnName')}
         </p>
       )}

@@ -141,7 +141,7 @@ function CopyButton({ value, label }: CopyButtonProps) {
         'shrink-0 flex items-center justify-center size-9 rounded-md transition-colors',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
         copied
-          ? 'bg-emerald-500/15 text-emerald-400'
+          ? 'bg-muted text-foreground'
           : 'bg-muted/40 hover:bg-muted/70 text-muted-foreground hover:text-foreground',
       )}
       aria-label={copied ? 'Copied!' : label}
@@ -366,21 +366,27 @@ function ShareDialogContent({ onClose }: ShareDialogContentProps) {
           <p className="font-medium text-foreground text-sm">How collaboration works</p>
           <ul className="space-y-1.5 list-none">
             <li className="flex items-start gap-2">
-              <Radio className="size-3.5 mt-0.5 text-blue-400 shrink-0" aria-hidden="true" />
+              <Radio
+                className="size-3.5 mt-0.5 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
               <span>
                 <strong className="text-foreground font-medium">Same device:</strong> Multiple
                 browser tabs sync instantly via BroadcastChannel — works offline.
               </span>
             </li>
             <li className="flex items-start gap-2">
-              <Globe className="size-3.5 mt-0.5 text-emerald-400 shrink-0" aria-hidden="true" />
+              <Globe
+                className="size-3.5 mt-0.5 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
               <span>
                 <strong className="text-foreground font-medium">Cross-device:</strong> WebSocket
                 subscription is used when the API server is reachable.
               </span>
             </li>
             <li className="flex items-start gap-2">
-              <Wifi className="size-3.5 mt-0.5 text-amber-400 shrink-0" aria-hidden="true" />
+              <Wifi className="size-3.5 mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span>
                 <strong className="text-foreground font-medium">Conflict resolution:</strong>{' '}
                 Last-write-wins per cell using cell timestamps.

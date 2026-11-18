@@ -119,9 +119,9 @@ export function ExportMenu({ latex, className }: ExportMenuProps) {
             className="gap-2 cursor-pointer"
           >
             {activeFormat === 'pdf' ? (
-              <Loader2 className="size-4 animate-spin text-red-400" aria-hidden="true" />
+              <Loader2 className="size-4 animate-spin text-destructive" aria-hidden="true" />
             ) : (
-              <FileText className="size-4 text-red-400" aria-hidden="true" />
+              <FileText className="size-4 text-destructive" aria-hidden="true" />
             )}
             <span>{t('exportPdf')}</span>
           </DropdownMenuItem>
@@ -135,9 +135,9 @@ export function ExportMenu({ latex, className }: ExportMenuProps) {
             className="gap-2 cursor-pointer"
           >
             {activeFormat === 'png' ? (
-              <Loader2 className="size-4 animate-spin text-cyan-400" aria-hidden="true" />
+              <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
             ) : (
-              <Image className="size-4 text-cyan-400" aria-hidden="true" />
+              <Image className="size-4 text-muted-foreground" aria-hidden="true" />
             )}
             <span>{t('exportPng')}</span>
           </DropdownMenuItem>
@@ -151,9 +151,9 @@ export function ExportMenu({ latex, className }: ExportMenuProps) {
             className="gap-2 cursor-pointer"
           >
             {activeFormat === 'svg' ? (
-              <Loader2 className="size-4 animate-spin text-purple-400" aria-hidden="true" />
+              <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
             ) : (
-              <FileCode className="size-4 text-purple-400" aria-hidden="true" />
+              <FileCode className="size-4 text-muted-foreground" aria-hidden="true" />
             )}
             <span>{t('exportSvg')}</span>
           </DropdownMenuItem>

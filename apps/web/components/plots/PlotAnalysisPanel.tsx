@@ -561,7 +561,7 @@ function AsymptoteRow({
             {asymptotes.map((a, index) => (
               <span
                 key={`${a.value}-${index}`}
-                className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-mono bg-orange-950/40 border border-orange-500/30 text-orange-200"
+                className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-mono border border-orange-500/30 text-foreground bg-muted"
                 style={{ borderLeftColor: color, borderLeftWidth: 2 }}
               >
                 {formatAsymptote(a)}
@@ -627,7 +627,7 @@ export function PlotAnalysisPanel({
         aria-controls={bodyId}
       >
         <div className="flex items-center gap-2">
-          <Crosshair className="size-4 text-cyan-400" />
+          <Crosshair className="size-4 text-muted-foreground" />
           <span>{t('title')}</span>
           {!hasAnyData && (
             <span className="text-xs text-muted-foreground font-normal">{t('noPoints')}</span>
@@ -755,7 +755,7 @@ export function PlotAnalysisPanel({
                   aria-label={t('intersectionsLabel')}
                 >
                   <div className="flex items-center gap-2">
-                    <Crosshair className="size-3.5 text-amber-400" />
+                    <Crosshair className="size-3.5 text-muted-foreground" />
                     <span className="text-xs font-semibold text-foreground">
                       {t('intersections')}
                     </span>

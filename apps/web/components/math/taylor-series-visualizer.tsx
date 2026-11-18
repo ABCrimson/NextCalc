@@ -1203,10 +1203,10 @@ function ErrorPanel({ terms, visibleTerms, center, trueExprEval, xRange }: Error
                 className={cn(
                   'p-2 text-right',
                   row.error < 1e-4
-                    ? 'text-green-400'
+                    ? 'text-muted-foreground'
                     : row.error < 1e-2
-                      ? 'text-yellow-400'
-                      : 'text-red-400',
+                      ? 'text-foreground'
+                      : 'text-destructive font-semibold',
                 )}
               >
                 {row.error < 1e-10 ? '< 1e-10' : row.error.toExponential(3)}

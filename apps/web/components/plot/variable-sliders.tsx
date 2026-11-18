@@ -423,7 +423,7 @@ function SliderRow({
 
   const iconButtonClass = [
     'flex-shrink-0 size-5 flex items-center justify-center rounded',
-    'text-cyan-300 hover:text-cyan-100 hover:bg-cyan-500/20',
+    'hover:bg-cyan-500/20 text-foreground',
     'transition-colors duration-150',
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
   ].join(' ');
@@ -442,7 +442,7 @@ function SliderRow({
           'flex-shrink-0 size-6 flex items-center justify-center',
           'rounded bg-linear-to-br/oklab from-cyan-500/20 to-blue-500/20',
           'border border-cyan-500/30',
-          'text-xs font-bold font-mono text-cyan-300',
+          'text-xs font-bold font-mono text-foreground',
         ].join(' ')}
         aria-hidden="true"
       >
@@ -482,7 +482,7 @@ function SliderRow({
             aria-label={t('speed', { name, speed: anim.speed })}
             className={[
               'flex-shrink-0 h-5 min-w-7 px-1 rounded text-[10px] font-mono font-bold',
-              'text-cyan-300 hover:text-cyan-100 hover:bg-cyan-500/20',
+              'hover:bg-cyan-500/20 text-foreground',
               'transition-colors duration-150',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
             ].join(' ')}
@@ -792,12 +792,12 @@ export function VariableSliders({ expressions, onChange, className = '' }: Varia
         >
           <div className="flex items-center gap-2">
             <SlidersHorizontal
-              className="size-3.5 text-cyan-400 flex-shrink-0"
+              className="size-3.5 flex-shrink-0 text-muted-foreground"
               aria-hidden="true"
             />
             <span className="text-xs font-semibold text-foreground">{t('parameters')}</span>
             <span
-              className="inline-flex items-center justify-center h-4 min-w-4 px-1 rounded-full bg-cyan-500/20 text-cyan-300 text-[10px] font-bold"
+              className="inline-flex items-center justify-center h-4 min-w-4 px-1 rounded-full bg-cyan-500/20 text-[10px] font-bold text-foreground"
               role="img"
               aria-label={t('detected', { count: paramNames.length })}
             >

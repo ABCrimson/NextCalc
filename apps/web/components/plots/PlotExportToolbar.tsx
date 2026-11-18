@@ -508,7 +508,7 @@ export function PlotExportToolbar({
               aria-disabled={pngDisabled}
               className="gap-2"
             >
-              <Image className="size-4 text-cyan-400" aria-hidden="true" />
+              <Image className="size-4 text-muted-foreground" aria-hidden="true" />
               <span>{t('png')}</span>
               {pngDisabled && (
                 <span className="ml-auto text-xs text-muted-foreground/60">{t('pngLoading')}</span>
@@ -556,13 +556,13 @@ export function PlotExportToolbar({
 
           {/* SVG export */}
           <DropdownMenuItem onSelect={handleExportSVG} className="gap-2 cursor-pointer">
-            <FileCode className="size-4 text-purple-400" aria-hidden="true" />
+            <FileCode className="size-4 text-muted-foreground" aria-hidden="true" />
             {t('svg')}
           </DropdownMenuItem>
 
           {/* CSV export */}
           <DropdownMenuItem onSelect={handleExportCSV} className="gap-2 cursor-pointer">
-            <FileText className="size-4 text-emerald-400" aria-hidden="true" />
+            <FileText className="size-4 text-muted-foreground" aria-hidden="true" />
             {t('csv')}
           </DropdownMenuItem>
         </DropdownMenuContent>

@@ -148,7 +148,7 @@ export function PostCard({ post, index }: PostCardProps) {
               {post.isPinned && (
                 <Badge
                   variant="outline"
-                  className="gap-1 text-[10px] py-0 h-5 bg-amber-500/10 border-amber-500/30 text-amber-400"
+                  className="gap-1 text-[10px] py-0 h-5 bg-amber-500/10 border-amber-500/30 text-muted-foreground"
                 >
                   <Pin className="size-2.5" />
                   Pinned
@@ -185,7 +185,7 @@ export function PostCard({ post, index }: PostCardProps) {
           >
             <AuthorAvatar name={user.name} image={user.image} />
             <div className="min-w-0">
-              <span className="text-xs font-semibold text-foreground hover:text-indigo-400 transition-colors truncate block">
+              <span className="text-xs font-semibold text-foreground hover:underline transition-colors truncate block">
                 {user.name ?? 'Anonymous'}
               </span>
             </div>

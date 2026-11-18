@@ -112,7 +112,7 @@ function PlotSkeleton() {
           {/* Animated loader overlay */}
           <div className="absolute inset-0 flex items-center justify-center">
             <div className="text-center">
-              <Loader2 className="size-12 text-cyan-400 animate-spin mx-auto mb-3" />
+              <Loader2 className="size-12 animate-spin mx-auto mb-3 text-muted-foreground" />
               <p className="text-sm font-medium text-foreground/80">{t('rendering')}</p>
               <p className="text-xs text-muted-foreground/70 mt-1">{t('preparing')}</p>
             </div>
@@ -144,7 +144,7 @@ function PlotError({ error, onRetry }: { error: string | null; onRetry?: () => v
       animate="visible"
       className="
         relative rounded-xl p-8
-        bg-linear-to-br/oklab from-red-950/40 via-red-900/30 to-red-950/40 border border-red-800/50
+        bg-background border border-foreground
         overflow-hidden
       "
       role="alert"
@@ -160,37 +160,27 @@ function PlotError({ error, onRetry }: { error: string | null; onRetry?: () => v
           initial={{ scale: 0, rotate: -180 }}
           animate={{ scale: 1, rotate: 0 }}
           transition={{ type: 'spring', stiffness: 260, damping: 20 }}
-          className="inline-flex items-center justify-center size-16 mb-4 rounded-full bg-red-900/50 border-2 border-red-500/50"
+          className="inline-flex items-center justify-center size-16 mb-4 rounded-full bg-muted border-2 border-foreground"
         >
-          <AlertTriangle className="size-8 text-red-400" />
+          <AlertTriangle className="size-8 text-destructive" />
         </m.div>
 
         {/* Error message */}
-        <h3 className="text-xl font-semibold text-red-200 mb-2">{t('errorTitle')}</h3>
-        <p className="text-sm text-red-300/90 mb-6 leading-relaxed">
+        <h3 className="text-xl font-semibold mb-2 text-destructive">{t('errorTitle')}</h3>
+        <p className="text-sm mb-6 leading-relaxed text-destructive">
           {error ?? t('unexpectedError')}
         </p>
 
         {/* Retry button */}
         {onRetry && (
-          <Button
-            onClick={onRetry}
-            className="
-              bg-linear-to-br/oklab from-red-800/60 to-red-900/60
-              hover:from-red-700/70 hover:to-red-800/70
-              border border-red-600/50 hover:border-red-500/70
-              text-red-100 hover:text-red-50
-              focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500
-              transition-all duration-200
-            "
-          >
+          <Button onClick={onRetry} variant="outline">
             <RefreshCw className="size-4 mr-2" />
             {t('retry')}
           </Button>
         )}
 
         {/* Help text */}
-        <p className="text-xs text-red-400/70 mt-4">{t('help')}</p>
+        <p className="text-xs mt-4 text-destructive">{t('help')}</p>
       </div>
     </m.div>
   );
@@ -272,7 +262,7 @@ export function PlotContainer({
             <div className="relative">
               {title && (
                 <div className="flex items-center gap-2 mb-2">
-                  <TrendingUp className="size-5 text-cyan-400" aria-hidden="true" />
+                  <TrendingUp className="size-5 text-muted-foreground" aria-hidden="true" />
                   <h3 className="text-lg font-semibold text-foreground tracking-tight">{title}</h3>
                 </div>
               )}
