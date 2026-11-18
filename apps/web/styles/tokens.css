@@ -1,0 +1,125 @@
+@layer base {
+  :root { color-scheme: light; }
+  [data-theme='dark'] { color-scheme: dark; }
+}
+
+@theme {
+  /* surfaces and ink */
+  --color-paper:        light-dark(oklch(0.985 0.004 95), oklch(0.17 0.012 260));
+  --color-paper-raised: light-dark(oklch(1 0 0),          oklch(0.21 0.013 260)); /* overlays only */
+  --color-ink:          light-dark(oklch(0.22 0.015 260), oklch(0.93 0.008 95));
+  --color-ink-muted:    light-dark(oklch(0.48 0.012 260), oklch(0.72 0.010 95));
+  --color-rule:         light-dark(oklch(0.88 0.006 95),  oklch(0.30 0.012 260)); /* hairlines, decorative */
+  --color-field:        light-dark(oklch(0.62 0.010 260), oklch(0.52 0.012 260)); /* input boundaries, 3:1 */
+  --color-grid:         color-mix(in oklch, var(--color-ink) 7%, transparent);  /* graph paper, minor lines */
+  --color-grid-major:   color-mix(in oklch, var(--color-ink) 12%, transparent); /* every 5th line */
+  --color-link:         var(--color-ink); /* links are told from text by the underline, never by hue (5.6) */
+
+  /* verdicts: the only semantic colours in chrome */
+  --color-proved:       light-dark(oklch(0.50 0.12 160),  oklch(0.80 0.13 160));
+  --color-checked:      light-dark(oklch(0.50 0.11 235),  oklch(0.80 0.09 235));
+  --color-unverified:   light-dark(oklch(0.52 0.01 260),  oklch(0.70 0.01 260));
+  --color-refuted:      light-dark(oklch(0.53 0.19 30),   oklch(0.75 0.15 30));
+  --color-proved-wash:  color-mix(in oklch, var(--color-proved) 9%, transparent);
+  --color-refuted-wash: color-mix(in oklch, var(--color-refuted) 9%, transparent);
+
+  /* shadcn roles remapped: components/ui primitives restyle without edits, except those 5.9 step 1 names */
+  --color-background: var(--color-paper);
+  --color-foreground: var(--color-ink);
+  --color-card: var(--color-paper);
+  --color-card-foreground: var(--color-ink);
+  --color-popover: var(--color-paper-raised);
+  --color-popover-foreground: var(--color-ink);
+  --color-primary: var(--color-ink);
+  --color-primary-foreground: var(--color-paper);
+  --color-secondary: color-mix(in oklch, var(--color-ink) 6%, var(--color-paper));
+  --color-secondary-foreground: var(--color-ink);
+  --color-muted: color-mix(in oklch, var(--color-ink) 6%, var(--color-paper));
+  --color-muted-foreground: var(--color-ink-muted);
+  --color-accent: color-mix(in oklch, var(--color-ink) 8%, var(--color-paper));
+  --color-accent-foreground: var(--color-ink);
+  --color-destructive: var(--color-ink);            /* vermilion is reserved for refuted */
+  --color-destructive-foreground: var(--color-paper);
+  --color-border: var(--color-rule);
+  --color-input: var(--color-field);
+  --color-ring: var(--color-ink);
+
+  /* calculator keys: ink on paper; the equals key is the one ink-filled key */
+  --color-calculator-bg: var(--color-paper);
+  --color-calculator-display: var(--color-paper);
+  --color-calculator-button: var(--color-paper-raised);
+  --color-calculator-button-hover: var(--color-accent);
+  --color-calculator-operator: var(--color-ink);
+  --color-calculator-operator-hover: color-mix(in oklch, var(--color-ink) 88%, var(--color-paper));
+  --color-calculator-equals: var(--color-ink);
+  --color-calculator-equals-hover: color-mix(in oklch, var(--color-ink) 88%, var(--color-paper));
+  --color-calculator-special: var(--color-ink-muted);
+  --color-calculator-special-hover: var(--color-ink);
+
+  /* plot series: alternate lightness (light 0.50/0.62, dark 0.70/0.84) and a dash pattern per index (5.6);
+     plot surfaces and legends only */
+  --color-series-1: light-dark(oklch(0.50 0.14 264), oklch(0.70 0.12 264));
+  --color-series-2: light-dark(oklch(0.62 0.14 70),  oklch(0.84 0.12 70));
+  --color-series-3: light-dark(oklch(0.50 0.14 320), oklch(0.70 0.12 320));
+  --color-series-4: light-dark(oklch(0.62 0.14 190), oklch(0.84 0.12 190));
+  --color-series-5: light-dark(oklch(0.50 0.14 110), oklch(0.70 0.12 110));
+  --color-series-6: light-dark(oklch(0.62 0.14 290), oklch(0.84 0.12 290));
+  --color-series-7: light-dark(oklch(0.50 0.14 350), oklch(0.70 0.12 350));
+  --color-series-8: light-dark(oklch(0.62 0.14 220), oklch(0.84 0.12 220));
+
+  /* type: every next/font variable class is set on <html> in app/layout.tsx (5.3); the CJK classes only for ja or zh */
+  --font-cjk:   var(--font-cjk-ja, var(--font-cjk-zh, system-ui));
+  --font-sans:  var(--font-plex-sans), var(--font-stix-math), var(--font-cjk), sans-serif; /* STIX: operators in sentences (4.5) */
+  --font-serif: var(--font-source-serif), Georgia, var(--font-cjk), serif;
+  --font-mono:  var(--font-plex-mono), var(--font-plex-sans), var(--font-stix-math), ui-monospace, monospace;
+  --font-math:  var(--font-stix-math), math;
+
+  /* radii: one monotonic scale (design-system-ux-05) */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 10px;
+  --radius-2xl: 10px;
+  --radius-3xl: 10px;
+
+  /* elevation: overlays only */
+  --shadow-overlay: 0 1px 2px oklch(0 0 0 / 0.06), 0 8px 24px oklch(0 0 0 / 0.10);
+
+  /* easing (Tailwind --ease-* namespace) */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@layer base {
+  :root {
+    --line: 1.5rem;          /* 24 px baseline */
+    --grid-size: 24px;       /* graph-paper pitch */
+    --density: comfortable;  /* comfortable | compact; compact is set per page (5.4), never on <html> */
+    --dur-press: 120ms;
+    --dur-pop: 180ms;
+    --dur-panel: 280ms;
+    --dur-page: 420ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :root { --dur-press: 0ms; --dur-pop: 0ms; --dur-panel: 0ms; --dur-page: 0ms; }
+  }
+  @property --draw { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+  .graph-paper {
+    background-image:
+      linear-gradient(to right, var(--color-grid-major) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--color-grid-major) 1px, transparent 1px),
+      linear-gradient(to right, var(--color-grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--color-grid) 1px, transparent 1px);
+    background-size:
+      calc(var(--grid-size) * 5) calc(var(--grid-size) * 5),
+      calc(var(--grid-size) * 5) calc(var(--grid-size) * 5),
+      var(--grid-size) var(--grid-size),
+      var(--grid-size) var(--grid-size);
+  }
+  @media print {
+    :root, [data-theme='dark'] { color-scheme: light !important; }
+    details::details-content { content-visibility: visible; block-size: auto; }
+    .graph-paper { background-image: none; }
+    nav, [data-print='hide'] { display: none !important; }
+  }
+}
