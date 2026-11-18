@@ -1664,6 +1664,26 @@ describe('verifyRoots: the S1 final review (orchestrator rulings 40 to 44)', () 
     }
   });
 
+  it('passes no allReals probe through a ^ whose exponent holds the variable on a base not positive (ruling 48)', () => {
+    // 0^(abs(x) - 0^abs(x)) is 0^-1 at x = 0, undefined at a point no probe reaches;
+    // 0^abs(x - x%1 - 7) is 1, not 0, on [7, 8), which no probe reaches either.
+    for (const equation of [
+      '0^(abs(x) - 0^abs(x)) = 0',
+      '0^(x^2 - 0^(x^2)) = 0',
+      '0^abs(x - x%1 - 7) = 0',
+    ]) {
+      const r = verifyRoots(equation, 'x', ALL_REALS, OPTS);
+      expect([equation, r.verdict, probeLine(r)]).toEqual([
+        equation,
+        'unverified',
+        'skipped inconclusive',
+      ]);
+    }
+    // A positive constant base is total: 2^x*2^(-x) = 1 stays checked.
+    const r = verifyRoots('2^x*2^(-x) = 1', 'x', ALL_REALS, OPTS);
+    expect([r.verdict, probeLine(r)]).toEqual(['checked', 'pass']);
+  });
+
   it('documents the accepted limitation of sampled allReals passes (ruling 40)', () => {
     // Accepted limitation (2.1): a claim false only between the probes, or only by less than
     // float64 resolution, can read Checked. tanh(x - 30)^2 is below 1 everywhere yet rounds to 1 at

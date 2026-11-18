@@ -601,6 +601,15 @@ function isNaturalLiteral(node: ExpressionNode): boolean {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;
 }
 
+/** A positive number literal (`2`, `0.5`) or the parser's constant symbol e or pi (ruling 48). */
+function isPositiveConstant(node: ExpressionNode): boolean {
+  if (isSymbolNode(node)) return node.name === 'e' || node.name === 'pi';
+  if (!isConstantNode(node)) return false;
+  const { value } = node;
+  if (typeof value === 'bigint') return value > 0n;
+  return typeof value === 'number' && value > 0;
+}
+
 /** The nodes of F whose subtree holds `variable`, from one post-order pass (iterative, O(n)). */
 function nodesHolding(F: ExpressionNode, variable: string): ReadonlySet<ExpressionNode> {
   const preorder: ExpressionNode[] = [];
@@ -620,10 +629,11 @@ function nodesHolding(F: ExpressionNode, variable: string): ReadonlySet<Expressi
 /**
  * Orchestrator ruling 41: F is total by construction, defined at every real, when no node restricts
  * the domain of the variable: no `/` or `%` whose divisor holds it, no `^` whose base holds it unless
- * the exponent is a non-negative integer literal (`x^2`, `x^0`; `(x^(-1))^0` is not total), and no
- * function outside TOTAL_FUNCTIONS on an argument that holds it. Sampling cannot see a hole of
- * measure zero (`(1/x)^0 = 1` is undefined at 0 only, which no probe reaches), so step 3 passes only
- * a total F. abs and cbrt do not block a pass; `log(exp(x)) = x` and `sin(x)/cos(x) = tan(x)` are
+ * the exponent is a non-negative integer literal (`x^2`, `x^0`; `(x^(-1))^0` is not total), no `^`
+ * whose exponent holds it on a base that is not a positive constant (ruling 48: `2^x` and `e^x` are
+ * total, `0^(abs(x) - 0^abs(x))` is 0^-1 at 0), and no function outside TOTAL_FUNCTIONS on an
+ * argument that holds it. Sampling cannot see a hole of measure zero (`(1/x)^0 = 1` is undefined at
+ * 0 only, which no probe reaches), so step 3 passes only a total F. abs and cbrt do not block a pass; `log(exp(x)) = x` and `sin(x)/cos(x) = tan(x)` are
  * true identities step 3 leaves unverified.
  */
 function totalByConstruction(holding: ReadonlySet<ExpressionNode>): boolean {
@@ -633,6 +643,9 @@ function totalByConstruction(holding: ReadonlySet<ExpressionNode>): boolean {
     const [left, right] = node.args;
     if ((node.op === '/' || node.op === '%') && holding.has(right)) return false;
     if (node.op === '^' && holding.has(left) && !isNaturalLiteral(right)) return false;
+    if (node.op === '^' && holding.has(right) && !holding.has(left) && !isPositiveConstant(left)) {
+      return false;
+    }
   }
   return true;
 }
