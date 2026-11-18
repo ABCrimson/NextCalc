@@ -9033,7 +9033,8 @@ import {
   VERDICTS,
   WITNESS_KINDS,
 } from '@nextcalc/math-engine/verify';
-import { describe, expect, it } from 'vitest';
+import { createTranslator } from 'next-intl';
+import { describe, expect, it, vi } from 'vitest';
 import de from '@/messages/de.json';
 import en from '@/messages/en.json';
 import es from '@/messages/es.json';
@@ -9042,6 +9043,9 @@ import ja from '@/messages/ja.json';
 import ru from '@/messages/ru.json';
 import uk from '@/messages/uk.json';
 import zh from '@/messages/zh.json';
+
+// test/setup.ts mocks next-intl; the ICU check below needs the real createTranslator.
+vi.unmock('next-intl');
 
 const LOCALES = { en, de, es, fr, ja, ru, uk, zh } as const;
 
@@ -9070,6 +9074,8 @@ function requiredKeys(): string[] {
   for (const r of SKIP_REASONS) keys.push(`skip.${r}`);
   for (const id of ASSUMPTION_IDS) keys.push(`assumptions.${id}`);
   for (const k of WITNESS_KINDS) keys.push(`witnessKind.${k}`);
+  // Controller ruling 88: the engine's roots.finite value witness (expected 'a finite number').
+  keys.push('witnessKind.notFinite');
   keys.push('claim.complete', 'claim.completeComplex', 'claim.some', 'answer.noVerified');
   keys.push('receipt.open', 'receipt.close', 'receipt.rejectedOutput', 'receipt.seed');
   return keys;
@@ -9146,6 +9152,59 @@ describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages
       }
       for (const a of args(String(lookup(witness, `checks.${id}.fail`))))
         expect({ id, a, ok: fail.includes(a) }).toEqual({ id, a, ok: true });
+    }
+  });
+
+  it('every message formats, and plurals use exactly the CLDR categories of the locale', () => {
+    const t = createTranslator({
+      // Reason for the cast: Object.entries widens the LOCALES keys to string; they are the locales.
+      locale: locale as keyof typeof LOCALES,
+      messages,
+      namespace: 'witness',
+      onError: (error) => {
+        throw error;
+      },
+    });
+    const params = {
+      count: 3,
+      value: 'NaN',
+      x: '1',
+      actual: '2',
+      halfWidth: '1e-9',
+      samples: 2001,
+      lo: '-5',
+      hi: '5',
+      far: '±10^1',
+      a: '1',
+      b: '2',
+      roots: 2,
+      claims: 2,
+      seed: 's',
+      at: 'x = 1',
+      expected: '0',
+      variable: 'x',
+      fLo: '-1',
+      fHi: '1',
+      min: '0',
+      max: '1',
+      claim: '2',
+    };
+    const cldr = new Set(new Intl.PluralRules(locale).resolvedOptions().pluralCategories);
+    // CLDR 'many' selects only millions and compact forms in es and fr; no sample count reaches it.
+    if (locale === 'es' || locale === 'fr') cldr.delete('many');
+    for (const key of requiredKeys()) {
+      // Reason for the casts: the key is a runtime string from the id lists, and next-intl types
+      // keys and values from en.json, which a dynamic key and a shared params bag cannot satisfy.
+      expect(() => t(key as never, params as never)).not.toThrow();
+      const message = String(lookup(witness, key));
+      if (!message.includes(', plural,')) continue;
+      const categories = new Set(
+        [...message.matchAll(/(zero|one|two|few|many|other)[ ]*[{]/g)].map((m) => m[1]),
+      );
+      expect({ key, categories: [...categories].sort() }).toEqual({
+        key,
+        categories: [...cldr].sort(),
+      });
     }
   });
 });
@@ -9255,7 +9314,8 @@ describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages
     "point": "At {at}: expected {expected}, got {actual}",
     "bracket": "A root of {variable} lies between {lo} and {hi}, where the values are {fLo} and {fHi}",
     "value": "Expected {expected}, got {actual}",
-    "bound": "Over {samples} samples the values lie in [{min}, {max}], not {claim}"
+    "bound": "Over {samples} samples the values lie in [{min}, {max}], not {claim}",
+    "notFinite": "Expected a finite number, got {actual}"
   }
 }
 ```
@@ -9274,6 +9334,8 @@ describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages
 | `answer.noVerified` | Нет проверенного ответа | Немає перевіреної відповіді | Ninguna respuesta verificada | Keine verifizierte Antwort | Aucune réponse vérifiée | 検証済みの答えはありません | 没有经过验证的答案 |
 
 Controller ruling 87 (Step C: `roots.allRealsProbe` also emits `far`, a plain string naming the 16 far abscissae it probes besides the window, such as `±10^1, ±10^2, ±10^3, ±10^4, ±10^6, ±10^9, ±10^12, ±10^15`, and revision ruling 37 requires the range line to name them): every locale's `checks.roots.allRealsProbe.summary` and `.line` use `{far}` next to `{samples}`, `{lo}` and `{hi}` (translated, with `x = {far}` kept), the test lists `far` among the `roots.allRealsProbe` line params, and "states the range of every sampling check" asserts that this summary names `far`. The test count is unchanged (40). The fr title of `checks.roots.substitute` is "Substitution des valeurs": the bare French word "Substitution" is spelled exactly as the English one, and the "translated, not copied" test, which this task does not loosen, rejects a four-letter-word copy. ru and uk write sample counts as `plural` sub-messages (accusative in the summaries, locative in the lines), keeping `{lo}`, `{hi}` and `{far}` outside the branches so that the top-level ICU argument names equal en's.
+
+Review round 1 of Task 14 (fixes in the same files): the ICU test "every message formats, and plurals use exactly the CLDR categories of the locale" formats every required key with next-intl's real `createTranslator` (the file calls `vi.unmock('next-intl')`, as `real-messages.test.tsx` does) and requires each plural to use exactly the categories of `Intl.PluralRules(locale)` (es and fr without `many`), so the test count is 48 (6 per locale). Controller ruling 88: the engine's `roots.finite` value witness carries the English constant `expected: 'a finite number'` (`roots.ts`), so the namespace has one more key, `witnessKind.notFinite` (single argument `{actual}`; en "Expected a finite number, got {actual}", translated in the other 7), and Task 15 renders a value witness whose `expected` is exactly that constant through it. Wording fixes: ru signScan summary "Смена знака проверена в {samples, plural, …} на [{lo}, {hi}]", ru "64-битные числа с плавающей точкой", de "nicht behauptet", zh 核验 for every check noun and "种子：{seed}".
 
 `verdict.checked.summary` per locale: ru `{samples, plural, one {# точка} few {# точки} many {# точек} other {# точки}}`; uk `{samples, plural, one {# точка} few {# точки} many {# точок} other {# точки}}`; es `{samples, plural, one {# punto} other {# puntos}}`; de `{samples, plural, one {# Punkt} other {# Punkte}}`; fr `{samples, plural, one {# point} other {# points}}`; ja `{samples, plural, other {#点}}`; zh `{samples, plural, other {#个点}}`.
 
@@ -9627,6 +9689,9 @@ export function witnessMessage(witness: Witness, t: WitnessTranslator): string {
         fHi: witness.fHi,
       });
     case 'value':
+      // Controller ruling 88: a value witness whose expected is exactly 'a finite number' (the
+      // roots.finite constant) renders t('witnessKind.notFinite', { actual: witness.actual }); the
+      // Task 15 implementer adds that branch and a test row for it.
       return t('witnessKind.value', { expected: witness.expected, actual: witness.actual });
     case 'bound':
       return t('witnessKind.bound', { samples: witness.samples, min: witness.min, max: witness.max, claim: witness.claim });

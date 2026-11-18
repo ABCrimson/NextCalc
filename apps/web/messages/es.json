@@ -4704,7 +4704,8 @@
       "point": "En {at}: se esperaba {expected}, se obtuvo {actual}",
       "bracket": "Hay una raíz de {variable} entre {lo} y {hi}, donde los valores son {fLo} y {fHi}",
       "value": "Se esperaba {expected}, se obtuvo {actual}",
-      "bound": "En {samples} muestras los valores están en [{min}, {max}], no en {claim}"
+      "bound": "En {samples} muestras los valores están en [{min}, {max}], no en {claim}",
+      "notFinite": "Se esperaba un número finito, se obtuvo {actual}"
     }
   }
 }

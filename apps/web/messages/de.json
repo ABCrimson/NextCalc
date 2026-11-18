@@ -4631,8 +4631,8 @@
         "signScan": {
           "title": "Vorzeichenabtastung",
           "summary": "{samples} Punkte auf [{lo}, {hi}] auf Vorzeichenwechsel abgetastet",
-          "line": "Kein unbehaupteter Vorzeichenwechsel an {samples} Punkten auf [{lo}, {hi}]",
-          "fail": "Zwischen {a} und {b} liegt eine unbehauptete Nullstelle"
+          "line": "Kein nicht behaupteter Vorzeichenwechsel an {samples} Punkten auf [{lo}, {hi}]",
+          "fail": "Zwischen {a} und {b} liegt eine nicht behauptete Nullstelle"
         },
         "sturmCount": {
           "title": "Anzahl der Nullstellen",
@@ -4704,7 +4704,8 @@
       "point": "Bei {at}: erwartet {expected}, erhalten {actual}",
       "bracket": "Zwischen {lo} und {hi} liegt eine Nullstelle von {variable}, dort sind die Werte {fLo} und {fHi}",
       "value": "Erwartet {expected}, erhalten {actual}",
-      "bound": "Über {samples} Stichproben liegen die Werte in [{min}, {max}], nicht {claim}"
+      "bound": "Über {samples} Stichproben liegen die Werte in [{min}, {max}], nicht {claim}",
+      "notFinite": "Erwartet wurde eine endliche Zahl, erhalten {actual}"
     }
   }
 }

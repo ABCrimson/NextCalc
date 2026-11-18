@@ -4704,7 +4704,8 @@
       "point": "En {at} : attendu {expected}, obtenu {actual}",
       "bracket": "Une racine de {variable} se trouve entre {lo} et {hi}, où les valeurs sont {fLo} et {fHi}",
       "value": "Attendu {expected}, obtenu {actual}",
-      "bound": "Sur {samples} échantillons, les valeurs sont dans [{min}, {max}], et non {claim}"
+      "bound": "Sur {samples} échantillons, les valeurs sont dans [{min}, {max}], et non {claim}",
+      "notFinite": "Attendu : un nombre fini, obtenu {actual}"
     }
   }
 }

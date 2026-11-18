@@ -4704,7 +4704,8 @@
       "point": "At {at}: expected {expected}, got {actual}",
       "bracket": "A root of {variable} lies between {lo} and {hi}, where the values are {fLo} and {fHi}",
       "value": "Expected {expected}, got {actual}",
-      "bound": "Over {samples} samples the values lie in [{min}, {max}], not {claim}"
+      "bound": "Over {samples} samples the values lie in [{min}, {max}], not {claim}",
+      "notFinite": "Expected a finite number, got {actual}"
     }
   }
 }

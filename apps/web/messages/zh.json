@@ -4657,10 +4657,10 @@
     "skip": {
       "insufficient-samples": "可用的采样点太少",
       "domain-mismatch": "两边在不同的点上有定义",
-      "budget": "在运行此检验之前时间已用完",
-      "unsupported": "此检验不适用于该输入",
+      "budget": "在运行此核验之前时间已用完",
+      "unsupported": "此核验不适用于该输入",
       "too-large": "对精确运算而言太大",
-      "inconclusive": "该检验无法判定",
+      "inconclusive": "该核验无法判定",
       "unstable": "两种方法的结果不一致"
     },
     "assumptions": {
@@ -4677,7 +4677,7 @@
         "common": "在两边都有定义的点上比较"
       },
       "precision": {
-        "float64": "数值检验使用 64 位浮点数"
+        "float64": "数值核验使用 64 位浮点数"
       },
       "constant": {
         "integration": "相差一个积分常数"
@@ -4698,13 +4698,14 @@
       "open": "显示凭证",
       "close": "隐藏凭证",
       "rejectedOutput": "被拒绝的引擎输出",
-      "seed": "种子: {seed}"
+      "seed": "种子：{seed}"
     },
     "witnessKind": {
       "point": "在 {at} 处：期望 {expected}，得到 {actual}",
       "bracket": "{variable} 的一个根位于 {lo} 与 {hi} 之间，两端的值为 {fLo} 和 {fHi}",
       "value": "期望 {expected}，得到 {actual}",
-      "bound": "在 {samples} 个样本上，值位于 [{min}, {max}] 内，而不是 {claim}"
+      "bound": "在 {samples} 个样本上，值位于 [{min}, {max}] 内，而不是 {claim}",
+      "notFinite": "期望有限数，得到 {actual}"
     }
   }
 }

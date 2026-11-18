@@ -10,7 +10,8 @@ import {
   VERDICTS,
   WITNESS_KINDS,
 } from '@nextcalc/math-engine/verify';
-import { describe, expect, it } from 'vitest';
+import { createTranslator } from 'next-intl';
+import { describe, expect, it, vi } from 'vitest';
 import de from '@/messages/de.json';
 import en from '@/messages/en.json';
 import es from '@/messages/es.json';
@@ -19,6 +20,9 @@ import ja from '@/messages/ja.json';
 import ru from '@/messages/ru.json';
 import uk from '@/messages/uk.json';
 import zh from '@/messages/zh.json';
+
+// test/setup.ts mocks next-intl; the ICU check below needs the real createTranslator.
+vi.unmock('next-intl');
 
 const LOCALES = { en, de, es, fr, ja, ru, uk, zh } as const;
 
@@ -47,6 +51,8 @@ function requiredKeys(): string[] {
   for (const r of SKIP_REASONS) keys.push(`skip.${r}`);
   for (const id of ASSUMPTION_IDS) keys.push(`assumptions.${id}`);
   for (const k of WITNESS_KINDS) keys.push(`witnessKind.${k}`);
+  // Controller ruling 88: the engine's roots.finite value witness (expected 'a finite number').
+  keys.push('witnessKind.notFinite');
   keys.push('claim.complete', 'claim.completeComplex', 'claim.some', 'answer.noVerified');
   keys.push('receipt.open', 'receipt.close', 'receipt.rejectedOutput', 'receipt.seed');
   return keys;
@@ -123,6 +129,59 @@ describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages
       }
       for (const a of args(String(lookup(witness, `checks.${id}.fail`))))
         expect({ id, a, ok: fail.includes(a) }).toEqual({ id, a, ok: true });
+    }
+  });
+
+  it('every message formats, and plurals use exactly the CLDR categories of the locale', () => {
+    const t = createTranslator({
+      // Reason for the cast: Object.entries widens the LOCALES keys to string; they are the locales.
+      locale: locale as keyof typeof LOCALES,
+      messages,
+      namespace: 'witness',
+      onError: (error) => {
+        throw error;
+      },
+    });
+    const params = {
+      count: 3,
+      value: 'NaN',
+      x: '1',
+      actual: '2',
+      halfWidth: '1e-9',
+      samples: 2001,
+      lo: '-5',
+      hi: '5',
+      far: '±10^1',
+      a: '1',
+      b: '2',
+      roots: 2,
+      claims: 2,
+      seed: 's',
+      at: 'x = 1',
+      expected: '0',
+      variable: 'x',
+      fLo: '-1',
+      fHi: '1',
+      min: '0',
+      max: '1',
+      claim: '2',
+    };
+    const cldr = new Set(new Intl.PluralRules(locale).resolvedOptions().pluralCategories);
+    // CLDR 'many' selects only millions and compact forms in es and fr; no sample count reaches it.
+    if (locale === 'es' || locale === 'fr') cldr.delete('many');
+    for (const key of requiredKeys()) {
+      // Reason for the casts: the key is a runtime string from the id lists, and next-intl types
+      // keys and values from en.json, which a dynamic key and a shared params bag cannot satisfy.
+      expect(() => t(key as never, params as never)).not.toThrow();
+      const message = String(lookup(witness, key));
+      if (!message.includes(', plural,')) continue;
+      const categories = new Set(
+        [...message.matchAll(/(zero|one|two|few|many|other)[ ]*[{]/g)].map((m) => m[1]),
+      );
+      expect({ key, categories: [...categories].sort() }).toEqual({
+        key,
+        categories: [...cldr].sort(),
+      });
     }
   });
 });
