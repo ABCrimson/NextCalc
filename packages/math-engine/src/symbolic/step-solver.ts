@@ -397,6 +397,22 @@ function domainDenominators(expr: ExpressionNode, variable: string): ExpressionN
 }
 
 /**
+ * True when `expr` has a power whose base contains `variable` and whose exponent is not a
+ * constant non-negative integer (`x^(-1)`, `x^(1/2)`, `x^x`): such a power is undefined at some
+ * real (a pole at a zero of the base, or a negative base), as a division by the variable is.
+ */
+function hasRestrictedVariablePower(expr: ExpressionNode, variable: string): boolean {
+  return someNode(expr, (node) => {
+    if (!isOperatorNode(node) || node.op !== '^') return false;
+    const [base, exponentNode] = node.args;
+    if (!containsVariable(base, variable)) return false;
+    if (containsVariable(exponentNode, variable)) return true;
+    const exponent = evalAt(exponentNode, variable, 0);
+    return exponent === null || !Number.isInteger(exponent) || exponent < 0;
+  });
+}
+
+/**
  * Tolerance of the candidate check. A candidate `r` of the equation `f = 0` (`f` = LHS − RHS as
  * written) is checked in one of two ways.
  *
@@ -939,6 +955,17 @@ export class StepSolver {
     // (x^2/x → x): every candidate goes back into the equation as written.
     result = this.checkCandidatesInOriginal(residual, result, variable, steps);
 
+    // Every real solves the equation only when it is defined at every real: a residual as written
+    // with a domain denominator ((1/x)^0 = 1, 0/(1/x) = 0) or a restricted power of the variable
+    // (0*x^(-1) = 0) is undefined somewhere, and no path here decides where it holds.
+    if (
+      result.kind === 'allReals' &&
+      (domainDenominators(residual, variable).length > 0 ||
+        hasRestrictedVariablePower(residual, variable))
+    ) {
+      result = { kind: 'set', roots: [], complete: false };
+    }
+
     // An equation that is neither a polynomial nor a rational function as written was solved in
     // its simplified form, which may differ from it in domain or branch ((x^4)^(1/2) → x^2): no
     // answer about it is definitive, and only real candidates that survive the check are reported.
@@ -1146,7 +1173,9 @@ export class StepSolver {
   /**
    * Steps for a polynomial of degree ≤ 1, `a·x + b` with `a` and `b` from the tree. The answer
    * is {@link solvePolynomial}'s: the root −b/a (rounded once from the exact quotient), `none` or
-   * `allReals` for a constant; a constant with an inexact coefficient goes to the numerical path.
+   * `allReals` for a constant; an inexact constant that is 0 within rounding gets no answer (an
+   * empty incomplete set, with no numerical search), and any other inexact constant goes to the
+   * numerical path.
    */
   private solveLinearWithSteps(
     expr: ExpressionNode,
@@ -1176,6 +1205,24 @@ export class StepSolver {
 
     const result = solvePolynomial(poly);
     if (result === null) return this.solveNumericalWithSteps(expr, variable, steps, 'linear');
+
+    if (result.kind === 'set' && result.roots.length === 0) {
+      // An inexact constant that is 0 within rounding: float64 cannot tell 0 = 0 from 0 = b.
+      steps.push(
+        this.createStep(
+          expr,
+          expr,
+          'Undecided',
+          'The sides agree only within rounding',
+          `The variable cancels and the constant term is 0 only within the rounding of its ` +
+            `floating-point constants, so neither every value of ${variable} nor no value can be ` +
+            `established.`,
+          StepCategory.Evaluation,
+          '0 \\overset{?}{=} 0',
+        ),
+      );
+      return result;
+    }
 
     if (result.kind === 'none') {
       // Degenerate case: 0 = b. The final answer step states the outcome; a

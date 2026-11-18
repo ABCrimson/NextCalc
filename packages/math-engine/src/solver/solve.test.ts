@@ -5,9 +5,10 @@
 import { assert, describe, expect, it } from 'vitest';
 import { NodeType } from '../parser/ast';
 import { evaluate } from '../parser/evaluator';
-import { parseRelationSystem } from '../parser/parser';
+import { parse, parseRelationSystem } from '../parser/parser';
 import { createSeededRandom } from '../problems/templates/seeded-rng';
 import { TraceCollector } from '../trace/step-trace';
+import { extractPolynomial } from './polynomial';
 import { Complex, type Solution, type SolveResult, solve, solveInRange } from './solve';
 
 /** The roots of a `set` result, after checking that its completeness flag is `complete`. */
@@ -160,6 +161,29 @@ describe('solve', () => {
 
     it('reports x^3 - x^3, whose terms cancel, as all reals', () => {
       expect(solve('x^3 - x^3', 'x')).toEqual({ kind: 'allReals' });
+    });
+
+    it('makes no claim for an inexact polynomial that is 0 within rounding: pi + 10^-15 = pi', () => {
+      // Each side differs from the other (by 10^-15, or by the rounding of pi, sqrt(2)) below
+      // float64 resolution: neither all reals nor a numerical list of roots is an answer
+      for (const equation of [
+        'pi + 10^-15 = pi',
+        'sqrt(2) = 1.4142135623730951',
+        'pi = 3.141592653589793',
+      ]) {
+        expect([equation, solve(equation, 'x')]).toEqual([
+          equation,
+          { kind: 'set', roots: [], complete: false },
+        ]);
+      }
+      expect(solve('0*x = 0', 'x')).toEqual({ kind: 'allReals' });
+    });
+
+    it('reads exact as null whenever an inexact constant took part, also when it trims to 0', () => {
+      expect(extractPolynomial(parse('pi + 10^-15 - pi'), 'x')).toEqual({
+        coefficients: [],
+        exact: null,
+      });
     });
   });
 

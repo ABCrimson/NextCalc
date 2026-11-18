@@ -315,7 +315,8 @@ function toPolynomial(expansion: Expansion): Polynomial | null {
   const coefficients = trimmed.map((c) => (isRational(c) ? rationalToNumber(c) : c.value));
   // A coefficient that overflows, or a non-zero leading one that underflows to 0, has no double.
   if (!coefficients.every(Number.isFinite) || coefficients.at(-1) === 0) return null;
-  const exact = trimmed.every(isRational) ? trimmed.filter(isRational) : null;
+  // An inexact coefficient trimmed as zero still took part: the zero it rounds to is not exact.
+  const exact = expansion.every(isRational) ? trimmed.filter(isRational) : null;
   return { coefficients, exact };
 }
 

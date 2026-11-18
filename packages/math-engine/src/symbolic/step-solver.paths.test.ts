@@ -468,6 +468,63 @@ describe('solveWithSteps — classification is structural, candidates are checke
     });
   });
 
+  it('never answers all reals when the equation as written is undefined somewhere: (1/x)^0 = 1, 0*x^(-1) = 0', () => {
+    // Each residual is 0 wherever it is defined, and undefined at a pole (x = 0, 3, ±2), so
+    // allReals would be false; a variable base under a constant natural exponent stays total
+    const holes = [
+      '(1/x)^0 = 1',
+      '(x^(-1))^0 = 1',
+      '0*x^(-1) = 0',
+      '0/(1/x) = 0',
+      '(1/(x-3))^0 = 1',
+      '(1/(x^2-4))^0 = 1',
+      '(x/x)^0 = 1',
+      '(x-x)/(1/x) = 0',
+      'x^(-2)*0 + 1 = 1',
+    ];
+    for (const equation of holes) {
+      expect([equation, solveWithSteps(equation, ProblemType.Equation).answer]).toEqual([
+        equation,
+        { kind: 'set', roots: [], complete: false },
+      ]);
+    }
+    for (const equation of ['0*x = 0', 'x^0 = 1', '(x+1)^2 = x^2 + 2*x + 1']) {
+      expect([equation, solveWithSteps(equation, ProblemType.Equation).answer]).toEqual([
+        equation,
+        { kind: 'allReals' },
+      ]);
+    }
+  });
+
+  it('an inexact equation that is 0 within rounding makes no claim: pi + 10^-15 = pi', () => {
+    // pi + 10^-15 - pi is 8.9e-16 in floats and 10^-15 exactly; the coefficients carry pi in
+    // floating point, so neither all reals nor a numerical root list is an answer
+    const inexact = [
+      'pi + 10^-15 = pi',
+      'sqrt(2) = 1.4142135623730951',
+      'pi = 3.141592653589793',
+      'sqrt(2)^2 = 2',
+    ];
+    for (const equation of inexact) {
+      const solution = solveWithSteps(equation, ProblemType.Equation, { variable: 'x' });
+      expect([equation, solution.answer]).toEqual([
+        equation,
+        { kind: 'set', roots: [], complete: false },
+      ]);
+      expect([equation, solution.steps.some((s) => s.ruleId === 'numeric.newton')]).toEqual([
+        equation,
+        false,
+      ]);
+      expect(solution.steps.at(-1)?.category).toBe(StepCategory.FinalAnswer);
+    }
+    for (const equation of ['0*x = 0', 'x^3 - x^3 = 0']) {
+      expect([equation, solveWithSteps(equation, ProblemType.Equation).answer]).toEqual([
+        equation,
+        { kind: 'allReals' },
+      ]);
+    }
+  });
+
   it('an equation that is no polynomial or rational function as written gets no definitive answer', () => {
     // (x^4)^(1/2) = x^2 >= 0 never equals -1; simplify's x^2 + 1 = 0 would give the false roots ±i
     const evenRoot = solveWithSteps('(x^4)^(1/2) = -1');

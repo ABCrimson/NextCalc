@@ -452,9 +452,11 @@ function cubicRoots(poly: Polynomial): ClosedFormRoots | null {
  * Solve the polynomial equation `poly = 0` in closed form when its degree is at most 3.
  *
  * Returns null when there is no closed form here (degree above 3, a cubic whose depressed
- * coefficients overflow, or an inexact polynomial that reduces to a constant). Otherwise:
+ * coefficients overflow, or an inexact polynomial that reduces to a non-zero constant). Otherwise:
  * - degree 0 with exact coefficients: `allReals` for the zero polynomial, `none` for a non-zero
  *   constant;
+ * - an inexact polynomial that is 0 within rounding (`pi + 10^-15 - pi`): it makes no claim, an
+ *   empty incomplete `set`, since float64 cannot tell it from a non-zero constant;
  * - degree 1–3: the roots (complex ones included) from {@link quadraticRoots} and
  *   {@link cubicRoots}, each kept only when it passes the back-substitution check
  *   ({@link BACKWARD_ERROR_FACTOR}). The set is complete only when the coefficients are exact, the
@@ -470,7 +472,7 @@ export function solvePolynomial(
   const degree = poly.coefficients.length - 1;
   const emit = trace !== undefined && expr !== undefined;
   if (degree <= 0) {
-    if (poly.exact === null) return null;
+    if (poly.exact === null) return degree < 0 ? { kind: 'set', roots: [], complete: false } : null;
     const constant = poly.coefficients[0] ?? 0;
     if (emit) {
       trace.emit('linear.coefficients', expr, expr, { a: '0', b: formatTraceNumber(constant) });
@@ -790,8 +792,8 @@ function relationToZeroForm(relation: RelationalNode): ExpressionNode {
  *   `allReals` and one that reduces to 0 = b (b ≠ 0) is `none`. Polynomials of degree 1 to 3 get
  *   every root (complex included) in closed form ({@link solvePolynomial}); that set is complete
  *   when the coefficients are exact and every root passes the back-substitution check. Everything
- *   else is an incomplete `set`: the automatic numerical
- *   fallback holds every distinct real root found within ±10 of the initial guess, and
+ *   else is an incomplete `set`: an inexact polynomial that is 0 within rounding (`pi + 10^-15 =
+ *   pi`) gets an empty one and no numerical search, the automatic numerical fallback holds every distinct real root found within ±10 of the initial guess, and
  *   `method: 'numerical'` the single root Newton-Raphson reaches; the set is empty when no run
  *   converges. An equation with no derivative rule (e.g. `floor`, `!`) is an empty incomplete set.
  *
