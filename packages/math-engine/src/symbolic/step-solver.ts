@@ -1172,7 +1172,8 @@ export class StepSolver {
 
   /**
    * Steps for a polynomial of degree ≤ 1, `a·x + b` with `a` and `b` from the tree. The answer
-   * is {@link solvePolynomial}'s: the root −b/a (rounded once from the exact quotient), `none` or
+   * is {@link solvePolynomial}'s: the root −b/a (rounded once from the exact quotient; an empty
+   * incomplete set when that root fails its check, as an overflowing one does), `none` or
    * `allReals` for a constant; an inexact constant that is 0 within rounding gets no answer (an
    * empty incomplete set, with no numerical search), and any other inexact constant goes to the
    * numerical path.
@@ -1206,8 +1207,10 @@ export class StepSolver {
     const result = solvePolynomial(poly);
     if (result === null) return this.solveNumericalWithSteps(expr, variable, steps, 'linear');
 
-    if (result.kind === 'set' && result.roots.length === 0) {
-      // An inexact constant that is 0 within rounding: float64 cannot tell 0 = 0 from 0 = b.
+    if (poly.coefficients.length === 0 && result.kind === 'set') {
+      // No coefficient is left and an inexact constant took part, so the constant is 0 only
+      // within rounding: float64 cannot tell 0 = 0 from 0 = b. A degree-1 root that is no float
+      // also gives an empty set, and goes on to the isolate step below.
       steps.push(
         this.createStep(
           expr,

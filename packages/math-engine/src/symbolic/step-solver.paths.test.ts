@@ -525,6 +525,16 @@ describe('solveWithSteps — classification is structural, candidates are checke
     }
   });
 
+  it('a degree-1 equation whose root overflows is not "undecided": 10^-300*x + 10^300 = 0', () => {
+    // a = 1e-300 is not 0, so the variable does not cancel; the root 1e600 is no float, the set
+    // stays empty and incomplete, and the steps are the linear isolate path's
+    const solution = solveWithSteps('10^-300*x + 10^300 = 0', ProblemType.Equation, {
+      variable: 'x',
+    });
+    expect(solution.steps.some((s) => s.operation === 'Undecided')).toBe(false);
+    expect(solution.answer).toEqual({ kind: 'set', roots: [], complete: false });
+  });
+
   it('an equation that is no polynomial or rational function as written gets no definitive answer', () => {
     // (x^4)^(1/2) = x^2 >= 0 never equals -1; simplify's x^2 + 1 = 0 would give the false roots ±i
     const evenRoot = solveWithSteps('(x^4)^(1/2) = -1');
