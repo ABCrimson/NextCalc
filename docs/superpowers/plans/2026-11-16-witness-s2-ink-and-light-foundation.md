@@ -218,7 +218,7 @@ Paths are relative to `apps/web/`, except `DEVELOPMENT.md`, `docs/…` and `.cla
 | `test/design/raw-colour-ratchet.json` | Task 14 generates it: per-file raw-colour counts. Task 15: delete the two `components/witness/` entries (S1 lands first, so Task 14 records them: seal 6, receipt 6). | 14, 15 |
 | `scripts/codemods/ink-text.mjs` | Task 14 creates it: the dark-only-text codemod (class map: red to `text-destructive`, other hues 50-300 to `text-foreground`, 400 to `text-muted-foreground`; a dark fill to `bg-popover` on a positioned overlay, `bg-muted` in flow). Task 17 deletes it (run once, reviewed). | 14, 17 |
 | `components/witness/verdict-seal.tsx`, `components/witness/verdict-seal.test.tsx`, `components/witness/receipt.tsx`, `components/witness/receipt.test.tsx` | Created by S1: seal colours, receipt line-glyph colours and the rejected output's `STRIKE` from verdict tokens (pass `text-proved`, fail and strike `text-refuted`, skipped `text-ink-muted`; ruling 23); S1's 'tones %s' rows and strike assertion move to the tokens | 15 |
-| `e2e/visual/foundation.spec.ts` | Create: screenshots per theme, axe (with a solved /solver in both schemes, ruling 51), the /solver 360 px no-overflow check in 8 locales (WL-8), fonts, `pop` under reduced motion, Review Focus 1, 2, 4 | 16 |
+| `e2e/visual/foundation.spec.ts` | Create: screenshots per theme, axe (with a solved /solver in both schemes, ruling 51), the /solver 360 px no-overflow check in 8 locales (WL-8), fonts, `pop` under reduced motion, Review Focus 1, 2, 4, and the gate-lane cases of the Tasks 1-11 reviews (hairline, caption and editor colours, the page-gutter edge, the mono zero, print nav and details, overlay elevation and the dropdown and select `pop`), and the cases of rulings 66 (/forum visible under reduced motion) and 70 (the display toolbar at 390 px) | 16 |
 | `e2e/visual/foundation.spec.ts-snapshots/` | Create: 19 signed-out `-chromium-win32` baselines (the 4 `/settings` `-chromium-auth-win32` ones only with a test database) | 16 |
 | `playwright.config.ts` | `chromium-auth` `testMatch` gains `foundation` | 16 |
 | `DEVELOPMENT.md`, `docs/ARCHITECTURE.md`, `README.md`, `components/algorithms/README.md` | Docs true to the tokens, the fonts and the deleted decoration (located by the greps of Step 7) | 17 |
@@ -5188,6 +5188,7 @@ MSG
 **Files:**
 - Create: `apps/web/e2e/visual/foundation.spec.ts`, its baselines under `apps/web/e2e/visual/foundation.spec.ts-snapshots/`
 - Modify: `apps/web/playwright.config.ts` (one regex: the `chromium-auth` project's `testMatch` gains `foundation`, so the signed-in `/settings` cases of this suite run there)
+- Modify (ruling 70, its own commit before the suite's): `apps/web/components/calculator/display.tsx` (the toolbar row wraps with a row gap; the tabs `min-w-fit`, both panels `contain-inline-size`) and `apps/web/components/calculator/display.test.tsx` (source assertions)
 
 **Tier:** integration
 
@@ -5209,7 +5210,7 @@ Facts of the tree that shape the suite (2026-11-17):
 ```ts
 import { existsSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test';
 import { settleForAxe } from '../a11y-settle';
 import { AUTH_ENV_SKIP_REASON, AUTH_TAG, hasAuthEnv } from '../auth-state';
 import { message } from '../messages';
@@ -5323,7 +5324,11 @@ async function openPalette(page: Page): Promise<void> {
 /** Longest transition duration on the open palette surface, in ms. */
 async function paletteTransitionMs(page: Page): Promise<number> {
   await openPalette(page);
-  const surface = page.getByRole('dialog');
+  return popTransitionMs(page.getByRole('dialog'));
+}
+
+/** Longest transition duration on an open overlay surface that carries `pop`, in ms. */
+async function popTransitionMs(surface: Locator): Promise<number> {
   await expect(surface).toHaveClass(/(?:^|\s)pop(?:\s|$)/);
   return surface.evaluate((el) =>
     Math.max(
@@ -5335,6 +5340,53 @@ async function paletteTransitionMs(page: Page): Promise<number> {
         ),
     ),
   );
+}
+
+/**
+ * The computed value a CSS colour expression resolves to on this page, read from a probe
+ * element, so a rendered colour is compared with a token in the same serialisation.
+ */
+async function tokenColour(page: Page, expression: string): Promise<string> {
+  return page.evaluate((value) => {
+    const probe = document.createElement('div');
+    probe.style.color = value;
+    document.body.append(probe);
+    const resolved = getComputedStyle(probe).color;
+    probe.remove();
+    return resolved;
+  }, expression);
+}
+
+/** WCAG 2 contrast ratio of two opaque computed colours, rasterised to sRGB through a canvas. */
+async function contrastOf(page: Page, foreground: string, background: string): Promise<number> {
+  return page.evaluate(
+    ([fg, bg]) => {
+      const context = document.createElement('canvas').getContext('2d', {
+        willReadFrequently: true,
+      });
+      if (!context) throw new Error('no 2d canvas');
+      const luminance = (colour: string): number => {
+        context.fillStyle = '#010203';
+        context.fillStyle = colour;
+        if (context.fillStyle === '#010203') throw new Error(`canvas cannot parse ${colour}`);
+        context.clearRect(0, 0, 1, 1);
+        context.fillRect(0, 0, 1, 1);
+        const [r = 0, g = 0, b = 0] = context.getImageData(0, 0, 1, 1).data;
+        const linear = (channel: number): number => {
+          const c = channel / 255;
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        };
+        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+      };
+      const [high, low] = [luminance(fg), luminance(bg)].sort((x, y) => y - x);
+      return ((high ?? 0) + 0.05) / ((low ?? 0) + 0.05);
+    },
+    [foreground, background] as const,
+  );
+}
+
+async function computed(locator: Locator, property: 'borderTopColor' | 'backgroundColor') {
+  return locator.evaluate((el, key) => getComputedStyle(el)[key], property);
 }
 
 test.describe('S2 foundation (spec 6.2)', () => {
@@ -5393,7 +5445,178 @@ test.describe('S2 foundation (spec 6.2)', () => {
       await settleForAxe(page);
       expect(await severeViolations(page)).toEqual([]);
     });
+
+    test(`/solver hairlines are the rule token and the card dot ink-muted, ${scheme} (Task 2 review)`, async ({
+      context,
+      page,
+      baseURL,
+    }) => {
+      await useScheme(context, page, baseURL, scheme);
+      await page.goto('/solver');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+      await settleForAxe(page);
+      const rule = await tokenColour(page, 'var(--color-rule)');
+      const ink = await tokenColour(page, 'var(--color-ink)');
+      const main = page.locator('#main-content');
+      const hairlines = {
+        card: main.locator('div.group.border').first(),
+        badge: main.locator('div.group.border p.rounded-full.border').first(),
+        tips: main.locator('section[aria-labelledby="tips-heading"] div.border').first(),
+      };
+      for (const [name, element] of Object.entries(hairlines)) {
+        expect(await computed(element, 'borderTopColor'), name).toBe(rule);
+      }
+      expect(rule).not.toBe(ink);
+      const dot = main.locator('div.group.border div.size-2.rounded-full').first();
+      expect(await computed(dot, 'backgroundColor')).toBe(
+        await tokenColour(page, 'var(--color-ink-muted)'),
+      );
+    });
+
+    test(`/game-theory equilibrium P2 caption reads at 4.5:1 on its cell, ${scheme} (Task 10 review)`, async ({
+      context,
+      page,
+      baseURL,
+    }) => {
+      await useScheme(context, page, baseURL, scheme);
+      await page.goto('/game-theory');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+      await page.getByRole('button', { name: message('gameTheory.findNashEquilibrium') }).click();
+      const cell = page.getByLabel(/, Nash equilibrium$/).first();
+      await expect(cell).toBeVisible({ timeout: 10_000 });
+      await settleForAxe(page);
+      const caption = cell.getByText(message('gameTheory.player2Short'), { exact: true });
+      const ink = await caption.evaluate((el) => getComputedStyle(el).color);
+      const fill = await computed(cell, 'backgroundColor');
+      expect(await contrastOf(page, ink, fill)).toBeGreaterThanOrEqual(4.5);
+    });
+
+    test(`/worksheet editors draw the field boundary and an ink border on focus, ${scheme} (Task 11 review)`, async ({
+      context,
+      page,
+      baseURL,
+    }) => {
+      await useScheme(context, page, baseURL, scheme);
+      await page.goto('/worksheet');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+      await settleForAxe(page);
+      const field = await tokenColour(page, 'var(--color-field)');
+      const ring = await tokenColour(page, 'var(--color-ring)');
+      const paper = await tokenColour(page, 'var(--color-background)');
+      // The math editor at rest, then focused (a textarea matches :focus-visible on focus).
+      const math = page.getByRole('textbox', { name: / input$/ }).first();
+      await expect(math).toBeVisible();
+      await expect(math).toHaveCSS('border-top-color', field);
+      await expect(math).toHaveCSS('background-color', paper);
+      await math.focus();
+      await expect(math).toHaveCSS('border-top-color', ring);
+      // The markdown editor mounts focused and unmounts on blur (components/worksheet/cell.tsx),
+      // so it is read in its focused state; it is the same Textarea primitive as the math editor.
+      await page
+        .getByRole('toolbar', { name: 'Add cell after cell 1', exact: true })
+        .getByRole('button', { name: 'Add text cell after current cell', exact: true })
+        .click();
+      const markdown = page.getByRole('textbox', { name: / — markdown editor$/ }).first();
+      if (!(await markdown.isVisible())) {
+        await page
+          .getByRole('button', { name: / — edit$/ })
+          .first()
+          .click();
+      }
+      await expect(markdown).toBeFocused();
+      await expect(markdown).toHaveCSS('border-top-color', ring);
+      await expect(markdown).toHaveCSS('background-color', paper);
+      expect(field).not.toBe(ring);
+    });
   }
+
+  for (const width of [375, 1024, 1440]) {
+    test(`home content and nav share the page-gutter edge at ${width} px (Task 9 and 10 reviews)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      await expect(page.locator('#main-content')).toBeVisible();
+      await settleForAxe(page);
+      const edges = await page.evaluate(() => {
+        const inner = (el: Element | null): number => {
+          if (!el) return Number.NaN;
+          return (
+            el.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(el).paddingLeft)
+          );
+        };
+        return {
+          nav: inner(document.querySelector('nav .page-gutter')),
+          content: document.querySelector('#main-content header')?.getBoundingClientRect().left,
+          scroll: document.documentElement.scrollWidth,
+          client: document.documentElement.clientWidth,
+        };
+      });
+      expect(edges.content, 'hero header left edge').toBeCloseTo(edges.nav, 1);
+      expect(edges.scroll, 'no horizontal scroll').toBeLessThanOrEqual(edges.client);
+    });
+  }
+
+  test('the display toolbar keeps the format tabs and the actions apart at 390 px (ruling 70)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    const display = page.getByRole('region', { name: message('calc.display'), exact: true });
+    // Page-rooted on purpose: a `has` locator is resolved inside each candidate element.
+    const exportButton = page.getByRole('button', { name: message('calc.exportLabel') });
+    const shareButton = page.getByRole('button', {
+      name: message('calc.sharePanel.triggerLabel'),
+    });
+    await expect(display.getByRole('button', { name: message('calc.exportLabel') })).toBeVisible();
+    await settleForAxe(page);
+    const tabs = await display.getByRole('tablist').boundingBox();
+    // The action group: the innermost box that holds both the Export and the Share trigger.
+    const actions = await display
+      .locator('div')
+      .filter({ has: exportButton })
+      .filter({ has: shareButton })
+      .last()
+      .boundingBox();
+    if (!tabs || !actions) throw new Error('the tab list or the action group has no box');
+    const overlap =
+      tabs.x < actions.x + actions.width &&
+      actions.x < tabs.x + tabs.width &&
+      tabs.y < actions.y + actions.height &&
+      actions.y < tabs.y + tabs.height;
+    expect(overlap, `tabs ${JSON.stringify(tabs)} actions ${JSON.stringify(actions)}`).toBe(false);
+  });
+
+  test('/forum shows its header, filter bar and aside under reduced motion from load (ruling 66)', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/forum');
+    const parts = {
+      header: page.getByRole('heading', { level: 1, name: message('forum.title'), exact: true }),
+      filter: page.getByRole('searchbox', { name: message('forum.search'), exact: true }),
+      aside: page.getByText(message('forum.popularTopics'), { exact: true }),
+    };
+    for (const [name, part] of Object.entries(parts)) {
+      await expect(part, name).toBeVisible();
+      // The opacity the part is painted with: its own times every ancestor's. Reduced motion
+      // keeps Motion's opacity fade (MotionConfig reducedMotion="user"), so the entrance is
+      // polled to its end; before 3fbcdbb it stayed at the server's inline opacity 0.
+      await expect
+        .poll(
+          () =>
+            part.evaluate((el) => {
+              let product = 1;
+              for (let node: Element | null = el; node; node = node.parentElement) {
+                product *= Number.parseFloat(getComputedStyle(node).opacity);
+              }
+              return product;
+            }),
+          { message: name, timeout: 5_000 },
+        )
+        .toBe(1);
+    }
+  });
 
   for (const locale of ['en', 'ru', 'es', 'uk', 'de', 'fr', 'ja', 'zh'] as const) {
     test(`/${locale}/solver: no horizontal overflow at 360 px (WL-8)`, async ({ page }) => {
@@ -5454,9 +5677,18 @@ test.describe('S2 foundation (spec 6.2)', () => {
     });
   }
 
+  test('kbd sets the slashed mono zero (spec 5.3; Task 3 review)', async ({ page }) => {
+    await page.goto('/');
+    const kbd = page.locator('kbd').first();
+    await expect(kbd).toBeVisible();
+    expect(await kbd.evaluate((el) => getComputedStyle(el).fontFeatureSettings)).toContain('zero');
+  });
+
   test('overlays pop on --dur-pop (acceptance 7)', async ({ context, page, baseURL }) => {
     await useScheme(context, page, baseURL, 'light');
     expect(await paletteTransitionMs(page)).toBeCloseTo(180, 3);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
   test('overlays do not animate under reduced motion (acceptance 7)', async ({
@@ -5467,6 +5699,51 @@ test.describe('S2 foundation (spec 6.2)', () => {
     await useScheme(context, page, baseURL, 'light');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     expect(await paletteTransitionMs(page)).toBeLessThan(1);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('the share popover and the palette are elevated; the export menu pops and unmounts (Tasks 6 and 8 reviews)', async ({
+    page,
+  }) => {
+    await openPalette(page);
+    expect(
+      await page.getByRole('dialog').evaluate((el) => getComputedStyle(el).boxShadow),
+    ).not.toBe('none');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // An expression enables the Share and Export triggers (both are disabled while it is empty).
+    await page.keyboard.type('2+3');
+    await page.keyboard.press('Enter');
+    const display = page.getByRole('region', { name: message('calc.display'), exact: true });
+    await display.getByRole('button', { name: message('calc.sharePanel.triggerLabel') }).click();
+    const popover = page.getByRole('dialog');
+    await expect(popover).toBeVisible();
+    // The popover paints its shadow on the panel inside the Radix content (share-button.tsx).
+    const shadows = await popover.evaluate((el) =>
+      [el, ...el.querySelectorAll('*')]
+        .map((node) => getComputedStyle(node).boxShadow)
+        .filter((shadow) => shadow !== 'none'),
+    );
+    expect(shadows.length).toBeGreaterThan(0);
+    await page.keyboard.press('Escape');
+    await expect(popover).toHaveCount(0);
+    await display.getByRole('button', { name: message('calc.exportLabel') }).click();
+    const menu = page.getByRole('menu');
+    expect(await popTransitionMs(menu)).toBeCloseTo(180, 3);
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+  });
+
+  test('the select content pops and unmounts (Task 6 review)', async ({ page }) => {
+    await page.goto('/solver/ode');
+    const trigger = page.locator('#ode-method');
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+    const listbox = page.getByRole('listbox');
+    expect(await popTransitionMs(listbox)).toBeCloseTo(180, 3);
+    await page.keyboard.press('Escape');
+    await expect(listbox).toHaveCount(0);
   });
 
   test('the toggle beats the OS scheme (Review Focus 1)', async ({ context, page, baseURL }) => {
@@ -5496,6 +5773,42 @@ test.describe('S2 foundation (spec 6.2)', () => {
     expect(printed).not.toBe(screenDark);
   });
 
+  test('print hides the nav and opens closed details (spec 4.5; Task 1 review)', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.locator('nav').first()).toBeVisible();
+    await page.evaluate(() => {
+      const details = document.createElement('details');
+      details.id = 'print-probe';
+      const summary = document.createElement('summary');
+      summary.textContent = 'probe';
+      const paragraph = document.createElement('p');
+      paragraph.textContent = 'receipt body';
+      details.append(summary, paragraph);
+      document.body.append(details);
+    });
+    // The closed body's own box still lays out under content-visibility, so the open state is
+    // read on the details box: taller than its summary only when ::details-content shows.
+    const probe = page.locator('#print-probe');
+    const openHeight = () =>
+      probe.evaluate((el) => {
+        const summary = el.querySelector('summary');
+        if (!summary) throw new Error('probe has no summary');
+        return el.getBoundingClientRect().height - summary.getBoundingClientRect().height;
+      });
+    expect(await openHeight()).toBe(0);
+    await page.emulateMedia({ media: 'print' });
+    expect(await openHeight()).toBeGreaterThan(0);
+    const shown = await page.evaluate(
+      () =>
+        Array.from(document.querySelectorAll('nav')).filter(
+          (nav) => getComputedStyle(nav).display !== 'none',
+        ).length,
+    );
+    expect(shown).toBe(0);
+  });
+
   test('forced colours keep the item outline (Review Focus 4)', async ({
     context,
     page,
@@ -5507,11 +5820,9 @@ test.describe('S2 foundation (spec 6.2)', () => {
     await page.keyboard.type(en.nav.solver);
     const active = page.locator('[role="option"][data-active]').first();
     await expect(active).toBeVisible();
-    const outline = await active.evaluate((el) => {
-      const style = getComputedStyle(el);
-      return { style: style.outlineStyle, width: style.outlineWidth };
-    });
-    expect(outline).toEqual({ style: 'solid', width: '2px' });
+    // toHaveCSS retries: typing re-filters the list, so a one-shot read can hit a detached item.
+    await expect(active).toHaveCSS('outline-style', 'solid');
+    await expect(active).toHaveCSS('outline-width', '2px');
   });
 
   // /settings is protected (proxy.ts): it runs only in the signed-in `chromium-auth` project.
@@ -5562,18 +5873,18 @@ Run: `bash .claude/run/2026-11-16/bin/e2e-serve.sh build`
 Expected: `web build exit 0`.
 
 Run: `E2E_SKIP_BUILD=1 bash .claude/run/2026-11-16/bin/e2e-run.sh s2-foundation-red e2e/visual/foundation.spec.ts`
-Expected: `home page rendered error boundaries (expect 0): 0`, then `chromium exit 1`, then `chromium expected 23 unexpected 19 flaky 0 skipped 0 …`. The 42 signed-out cases are 16 page screenshots (4 pages × 2 schemes × 2 viewports), 8 axe scans, 2 solved /solver axe scans, 8 /solver 360 px overflow cases, 3 font cases, 2 `pop` cases and 3 Review Focus cases; the six `/settings` cases carry `@auth` and are left out of `chromium` by its `grepInvert`. The 19 unexpected are exactly the 16 page screenshots and the 3 font cases, each failing on its screenshot with "A snapshot doesn't exist at …, writing actual." (the default `updateSnapshots` mode, `'default'`: missing snapshots are created and the tests that create them fail, `playwright/types/test.d.ts:2131-2139` in 1.66.0-alpha-2026-11-18); `.claude/run/2026-11-16/e2e/s2-foundation-red/chromium-failures.txt` lists them. The run writes 19 PNGs under `apps/web/e2e/visual/foundation.spec.ts-snapshots/`, named `<page>-<scheme>-<viewport>-chromium-win32.png` for the pages `home`, `solver`, `plot`, `forum`, plus `ru-solver-light-desktop-chromium-win32.png`, `ja-home-light-desktop-chromium-win32.png` and `zh-home-light-desktop-chromium-win32.png`. The 23 axe, overflow, `pop` and Review Focus cases pass (an overflow failure is Task 3 Step 6a's; a solved-state axe failure is Task 14 Step 4a's or Task 15's). Any of those that fails is a defect in Tasks 1-15: fix it in the owning file (re-running that task's tests), never by loosening this suite. "print is light" fails if the print rule of `tokens.css` loses to the inline `style="color-scheme: dark"` that `app/layout.tsx:158` and `themeInitScript()` put on `<html>` (an inline declaration outranks any rule that is not `!important`); that is a Task 1 defect (see the cross-part note to Task 1). If axe reports a serious or critical violation, fix its cause; if the cause is outside this plan's file table, stop and report it.
+Expected: `home page rendered error boundaries (expect 0): 0`, then `chromium exit 1`, then `chromium expected 38 unexpected 19 flaky 0 skipped 0 …`. The 57 signed-out cases are 16 page screenshots (4 pages × 2 schemes × 2 viewports), 8 axe scans, 2 solved /solver axe scans, 8 /solver 360 px overflow cases, 3 font cases, 2 `pop` cases, 3 Review Focus cases, 2 cases of rulings 66 and 70 (/forum header, filter bar and aside at painted opacity 1 under reduced motion from load; the home display toolbar's tab list and Export/Share group not intersecting at 390 x 844) and 13 gate-lane cases added by Task 16 from the Tasks 1-11 reviews (orchestrator note task-16.md: the /solver hairline and dot colours and the /game-theory equilibrium caption contrast and the /worksheet editor boundaries, each in both schemes; the page-gutter edge at 375, 1024 and 1440 px; the slashed mono zero on `kbd`; print hiding the nav and opening closed details; the palette and the calculator Share popover elevated (a computed `box-shadow`), the export dropdown and the /solver/ode select content on `pop` at 180ms and unmounted after Escape); the two `pop` cases also check the palette unmounts after Escape; the six `/settings` cases carry `@auth` and are left out of `chromium` by its `grepInvert`. The 19 unexpected are exactly the 16 page screenshots and the 3 font cases, each failing on its screenshot with "A snapshot doesn't exist at …, writing actual." (the default `updateSnapshots` mode, `'default'`: missing snapshots are created and the tests that create them fail, `playwright/types/test.d.ts:2131-2139` in 1.66.0-alpha-2026-11-18); `.claude/run/2026-11-16/e2e/s2-foundation-red/chromium-failures.txt` lists them. The run writes 19 PNGs under `apps/web/e2e/visual/foundation.spec.ts-snapshots/`, named `<page>-<scheme>-<viewport>-chromium-win32.png` for the pages `home`, `solver`, `plot`, `forum`, plus `ru-solver-light-desktop-chromium-win32.png`, `ja-home-light-desktop-chromium-win32.png` and `zh-home-light-desktop-chromium-win32.png`. The 38 axe, overflow, `pop`, Review Focus, ruling and gate-lane cases pass (an overflow failure is Task 3 Step 6a's; a solved-state axe failure is Task 14 Step 4a's or Task 15's). Any of those that fails is a defect in Tasks 1-15: fix it in the owning file (re-running that task's tests), never by loosening this suite. "print is light" fails if the print rule of `tokens.css` loses to the inline `style="color-scheme: dark"` that `app/layout.tsx:158` and `themeInitScript()` put on `<html>` (an inline declaration outranks any rule that is not `!important`); that is a Task 1 defect (see the cross-part note to Task 1). If axe reports a serious or critical violation, fix its cause; if the cause is outside this plan's file table, stop and report it.
 
-- [ ] **Step 3: Baselines, reviewed by a person.**
+- [ ] **Step 3: Baselines, read by the implementer and the task reviewer (ruling 67).**
 
 Run: `E2E_SKIP_BUILD=1 bash .claude/run/2026-11-16/bin/e2e-run.sh s2-foundation-green e2e/visual/foundation.spec.ts` (the Step 2 command with a new label, no flags), twice.
-Expected: `chromium exit 0` and `chromium expected 42 unexpected 0 flaky 0 skipped 0 …` both times, against the 19 PNGs Step 2 wrote. If a page differs between runs (a relative time, a WebGL plot, a server-rendered error notice on `/forum` with the database unreachable), add a `mask: [locator]` for exactly that element to the screenshot options of that route (give `shot` an optional `mask` parameter passed as `{ ...SHOT, mask }`), delete only that baseline, run once more to rewrite it (that run fails for it, as in Step 2), then run twice more for `chromium exit 0`, and name the masked element in the commit body.
+Expected: `chromium exit 0` and `chromium expected 57 unexpected 0 flaky 0 skipped 0 …` both times, against the 19 PNGs Step 2 wrote. If a page differs between runs (a relative time, a WebGL plot, a server-rendered error notice on `/forum` with the database unreachable), add a `mask: [locator]` for exactly that element to the screenshot options of that route (give `shot` an optional `mask` parameter passed as `{ ...SHOT, mask }`), delete only that baseline, run once more to rewrite it (that run fails for it, as in Step 2), then run twice more for `chromium exit 0`, and name the masked element in the commit body.
 
 The `/settings` baselines need the signed-in project, which exists only with a seeded test database: `E2E_DATABASE=1` plus `DATABASE_URL` and `AUTH_SECRET` shared by the server and the shell (`apps/web/e2e/database.ts`, `apps/web/e2e/auth-state.ts`). This host's gate has none, and the nightly has none. Ruling 18: this step does not wait for one. If the controller provides one, start the server against it and run `pnpm.exe --filter @nextcalc/web exec playwright test e2e/visual/foundation.spec.ts --project=chromium-auth` once (Expected: exit 1, the four `settings-<scheme>-<viewport>-chromium-auth-win32.png` written, the two `/settings` axe cases passing), then twice more (Expected: exit 0, 6 passed). Without a test database, record "Task 16: /settings screenshots and signed-in axe not evidenced (chromium-auth needs the owner's test database decision; ruling 18)" in the report and go on; the `/settings` cases stay in the suite and run wherever `chromium-auth` exists. Under `CI` their `shot()` skips while no `settings-*-chromium-auth-<platform>.png` exists, as for every other page.
 
-Then stop for review: list the PNG paths in the report and do not commit them until a person has opened each one and confirmed ink on paper in both schemes, no gradient, glow, glass or orb, the Card as a hairline section, and legible Cyrillic, Greek and Han text (spec 6.2: "Baselines are reviewed by a person"). The controller relays the verdict. The baselines are `-chromium-win32` ones only (ruling 18): the Linux nightly (`.github/workflows/e2e-nightly.yml`, `ubuntu-latest`; GitHub Actions sets `CI`) skips each screenshot whose `-linux` baseline is absent and names it in the skip reason, while every other assertion of the suite still runs there. Generating and reviewing the `-linux` baselines is the follow-up Task 17 lists; this task does not produce them.
+Then read every PNG with the Read tool and write one line per image in the run's `report.md`: what is on it, and as yes or no: ink on paper in both schemes; no gradient text; no glow, halo, glass or orb; the Card as a hairline section; legible Cyrillic, Greek and Han where the page has them. Gradient and hue fills that remain (the forum's New Post button, topic chips and guidelines panel; the keypad's coloured keys) are Task 14's ratchet and the S3 page sweep's, not failures here: list each one seen. Ruling 67 replaces the wait for a person (spec 6.2: "Baselines are reviewed by a person"): the implementer's lines and the task reviewer's independent reading stand in, and the owner's review is a ship-gate item. Go on to Step 4. The baselines are `-chromium-win32` ones only (ruling 18): the Linux nightly (`.github/workflows/e2e-nightly.yml`, `ubuntu-latest`; GitHub Actions sets `CI`) skips each screenshot whose `-linux` baseline is absent and names it in the skip reason, while every other assertion of the suite still runs there. Generating and reviewing the `-linux` baselines is the follow-up Task 17 lists; this task does not produce them.
 
-- [ ] **Step 4: Verify and commit (after the review).**
+- [ ] **Step 4: Verify and commit.**
 
 Run: `E2E_SKIP_BUILD=1 bash .claude/run/2026-11-16/bin/e2e-run.sh s2-task16-full`
 Expected: `chromium exit 0` and `mobile exit 0`, with `unexpected 0` on both summary lines: the existing signed-out suite, `density.spec.ts` (Task 12) and this suite.
@@ -5596,9 +5907,10 @@ open receipt, step badges) in both schemes; /solver without horizontal
 overflow at 360 px in all eight locales; Plex Sans covering
 Cyrillic and Greek and the CJK faces covering Han; pop at 180ms and none
 under reduced motion; the toggle over the OS scheme, light print, and the
-palette outline under forced colours. Baselines are chromium-win32 only,
-reviewed by <reviewer>; under CI a platform without baselines skips its
-screenshots. The /settings cases run signed in, in chromium-auth only:
+palette outline under forced colours. Baselines are chromium-win32 only;
+under CI a platform without baselines skips its screenshots. Baselines
+read by the implementer (one line each in the run's report) and by the
+task reviewer; the owner's review is a ship-gate item (ruling 67). The /settings cases run signed in, in chromium-auth only:
 <"baselines included" if Step 3 had a test database, else "not yet
 evidenced: no test database">.
 

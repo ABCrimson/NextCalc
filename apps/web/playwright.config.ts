@@ -38,7 +38,7 @@ const signedInProjects: Project[] = [
     name: 'chromium-auth',
     use: { ...devices['Desktop Chrome'], storageState: AUTH_STORAGE_STATE },
     dependencies: ['setup'],
-    testMatch: /(worksheet|forum-new|share|settings|accessibility)\.spec\.ts$/,
+    testMatch: /(worksheet|forum-new|share|settings|accessibility|foundation)\.spec\.ts$/,
     grep: AUTH_GREP,
   },
 ];

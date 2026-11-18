@@ -1,0 +1,653 @@
+import { existsSync } from 'node:fs';
+import AxeBuilder from '@axe-core/playwright';
+import { type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test';
+import { settleForAxe } from '../a11y-settle';
+import { AUTH_ENV_SKIP_REASON, AUTH_TAG, hasAuthEnv } from '../auth-state';
+import { message } from '../messages';
+import { en } from '../nav-locators';
+
+/** The spec's five pages (6.2); `/settings` is protected, so it runs signed in (see below). */
+const SIGNED_OUT_PAGES = ['/', '/solver', '/plot', '/forum'] as const;
+const SCHEMES = ['light', 'dark'] as const;
+type Scheme = (typeof SCHEMES)[number];
+const VIEWPORTS = [
+  { name: 'desktop', width: 1280, height: 800 },
+  { name: 'mobile', width: 390, height: 844 },
+] as const;
+const SHOT = { animations: 'disabled', caret: 'hide', maxDiffPixelRatio: 0.01 } as const;
+const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+function slug(route: string): string {
+  return route === '/' ? 'home' : route.slice(1).replaceAll('/', '-');
+}
+
+/**
+ * The stored theme is the `theme` cookie (lib/theme-constants.ts): the server reads it for
+ * `data-theme` and the inline `color-scheme`, and the init script falls back to the OS scheme
+ * only without it. `os` is the emulated `prefers-color-scheme`.
+ */
+async function useScheme(
+  context: BrowserContext,
+  page: Page,
+  baseURL: string | undefined,
+  stored: Scheme,
+  os: Scheme = stored,
+): Promise<void> {
+  if (!baseURL) throw new Error('playwright.config.ts must set use.baseURL');
+  await context.addCookies([{ name: 'theme', value: stored, url: baseURL }]);
+  await page.emulateMedia({ colorScheme: os });
+}
+
+/** Paints a theme the way the toggle does (lib/theme.ts): `data-theme` and the inline `color-scheme`. */
+async function paintTheme(page: Page, theme: Scheme): Promise<void> {
+  await page.evaluate((value) => {
+    document.documentElement.setAttribute('data-theme', value);
+    document.documentElement.style.colorScheme = value;
+  }, theme);
+}
+
+/**
+ * Screenshot against a reviewed baseline. Baselines carry the platform suffix; under CI a
+ * platform with no reviewed baseline skips, naming the missing file, instead of writing one.
+ */
+async function shot(page: Page, name: string): Promise<void> {
+  const baseline = test.info().snapshotPath(name, { kind: 'screenshot' });
+  test.skip(
+    Boolean(process.env['CI']) && !existsSync(baseline),
+    `no reviewed baseline: ${baseline}`,
+  );
+  await expect(page).toHaveScreenshot(name, SHOT);
+}
+
+async function severeViolations(page: Page): Promise<string[]> {
+  const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  return results.violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map((violation) => `${violation.id} (${violation.impact}): ${violation.nodes.length} nodes`);
+}
+
+interface FaceReport {
+  readonly family: string;
+  readonly loadedFaces: number;
+  readonly check: boolean;
+}
+
+/** Loads `sample` in the first family of a next/font variable and reports what covered it. */
+async function faceFor(page: Page, variable: string, sample: string): Promise<FaceReport> {
+  return page.evaluate(
+    async ([name, text]) => {
+      const family =
+        getComputedStyle(document.documentElement)
+          .getPropertyValue(name)
+          .split(',')
+          .at(0)
+          ?.trim() ?? '';
+      if (family === '') return { family, loadedFaces: 0, check: false };
+      const font = `16px ${family}`;
+      const faces = await document.fonts.load(font, text);
+      return {
+        family,
+        loadedFaces: faces.filter((face) => face.status === 'loaded').length,
+        check: document.fonts.check(font, text),
+      };
+    },
+    [variable, sample] as const,
+  );
+}
+
+function unquote(family: string): string {
+  return family.replaceAll('"', '').replaceAll("'", '').trim();
+}
+
+async function bodyPaint(page: Page): Promise<string> {
+  return page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+}
+
+/** Opens the palette on a hydrated home page (the keypad mounts client-side). */
+async function openPalette(page: Page): Promise<void> {
+  await page.goto('/');
+  await expect(page.getByRole('group', { name: en.calc.keyboard, exact: true })).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(page.getByRole('dialog')).toBeVisible();
+}
+
+/** Longest transition duration on the open palette surface, in ms. */
+async function paletteTransitionMs(page: Page): Promise<number> {
+  await openPalette(page);
+  return popTransitionMs(page.getByRole('dialog'));
+}
+
+/** Longest transition duration on an open overlay surface that carries `pop`, in ms. */
+async function popTransitionMs(surface: Locator): Promise<number> {
+  await expect(surface).toHaveClass(/(?:^|\s)pop(?:\s|$)/);
+  return surface.evaluate((el) =>
+    Math.max(
+      ...getComputedStyle(el)
+        .transitionDuration.split(',')
+        .map((part) => part.trim())
+        .map((part) =>
+          part.endsWith('ms') ? Number.parseFloat(part) : Number.parseFloat(part) * 1000,
+        ),
+    ),
+  );
+}
+
+/**
+ * The computed value a CSS colour expression resolves to on this page, read from a probe
+ * element, so a rendered colour is compared with a token in the same serialisation.
+ */
+async function tokenColour(page: Page, expression: string): Promise<string> {
+  return page.evaluate((value) => {
+    const probe = document.createElement('div');
+    probe.style.color = value;
+    document.body.append(probe);
+    const resolved = getComputedStyle(probe).color;
+    probe.remove();
+    return resolved;
+  }, expression);
+}
+
+/** WCAG 2 contrast ratio of two opaque computed colours, rasterised to sRGB through a canvas. */
+async function contrastOf(page: Page, foreground: string, background: string): Promise<number> {
+  return page.evaluate(
+    ([fg, bg]) => {
+      const context = document.createElement('canvas').getContext('2d', {
+        willReadFrequently: true,
+      });
+      if (!context) throw new Error('no 2d canvas');
+      const luminance = (colour: string): number => {
+        context.fillStyle = '#010203';
+        context.fillStyle = colour;
+        if (context.fillStyle === '#010203') throw new Error(`canvas cannot parse ${colour}`);
+        context.clearRect(0, 0, 1, 1);
+        context.fillRect(0, 0, 1, 1);
+        const [r = 0, g = 0, b = 0] = context.getImageData(0, 0, 1, 1).data;
+        const linear = (channel: number): number => {
+          const c = channel / 255;
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        };
+        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+      };
+      const [high, low] = [luminance(fg), luminance(bg)].sort((x, y) => y - x);
+      return ((high ?? 0) + 0.05) / ((low ?? 0) + 0.05);
+    },
+    [foreground, background] as const,
+  );
+}
+
+async function computed(locator: Locator, property: 'borderTopColor' | 'backgroundColor') {
+  return locator.evaluate((el, key) => getComputedStyle(el)[key], property);
+}
+
+test.describe('S2 foundation (spec 6.2)', () => {
+  test.skip(
+    ({ browserName, isMobile }) => browserName !== 'chromium' || isMobile,
+    'baselines and font checks are chromium desktop only (spec 6.2)',
+  );
+
+  for (const scheme of SCHEMES) {
+    for (const route of SIGNED_OUT_PAGES) {
+      for (const viewport of VIEWPORTS) {
+        test(`screenshot ${route} ${scheme} ${viewport.name}`, async ({
+          context,
+          page,
+          baseURL,
+        }) => {
+          await useScheme(context, page, baseURL, scheme);
+          await page.setViewportSize({ width: viewport.width, height: viewport.height });
+          await page.goto(route);
+          await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+          await expect(page.locator('#main-content')).toBeVisible();
+          await settleForAxe(page);
+          await shot(page, `${slug(route)}-${scheme}-${viewport.name}.png`);
+        });
+      }
+
+      test(`axe ${route} ${scheme}: no serious or critical violation`, async ({
+        context,
+        page,
+        baseURL,
+      }) => {
+        await useScheme(context, page, baseURL, scheme);
+        await page.goto(route);
+        await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+        await expect(page.locator('#main-content')).toBeVisible();
+        await settleForAxe(page);
+        expect(await severeViolations(page)).toEqual([]);
+      });
+    }
+
+    test(`axe /solver solved ${scheme}: no serious or critical violation (spec 4.5, WL-7)`, async ({
+      context,
+      page,
+      baseURL,
+    }) => {
+      await useScheme(context, page, baseURL, scheme);
+      await page.goto('/solver');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+      const panel = page.getByRole('tabpanel');
+      await panel.getByRole('textbox').fill('x^3 - 3*x^2 + 2*x = 0');
+      await panel.getByRole('button', { name: message('solver.showSteps'), exact: true }).click();
+      await expect(
+        page.getByRole('status', { name: new RegExp(message('witness.verdict.proved.label')) }),
+      ).toBeVisible({ timeout: 15_000 });
+      await page.locator('details:has(li[data-check]) > summary').click();
+      await settleForAxe(page);
+      expect(await severeViolations(page)).toEqual([]);
+    });
+
+    test(`/solver hairlines are the rule token and the card dot ink-muted, ${scheme} (Task 2 review)`, async ({
+      context,
+      page,
+      baseURL,
+    }) => {
+      await useScheme(context, page, baseURL, scheme);
+      await page.goto('/solver');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+      await settleForAxe(page);
+      const rule = await tokenColour(page, 'var(--color-rule)');
+      const ink = await tokenColour(page, 'var(--color-ink)');
+      const main = page.locator('#main-content');
+      const hairlines = {
+        card: main.locator('div.group.border').first(),
+        badge: main.locator('div.group.border p.rounded-full.border').first(),
+        tips: main.locator('section[aria-labelledby="tips-heading"] div.border').first(),
+      };
+      for (const [name, element] of Object.entries(hairlines)) {
+        expect(await computed(element, 'borderTopColor'), name).toBe(rule);
+      }
+      expect(rule).not.toBe(ink);
+      const dot = main.locator('div.group.border div.size-2.rounded-full').first();
+      expect(await computed(dot, 'backgroundColor')).toBe(
+        await tokenColour(page, 'var(--color-ink-muted)'),
+      );
+    });
+
+    test(`/game-theory equilibrium P2 caption reads at 4.5:1 on its cell, ${scheme} (Task 10 review)`, async ({
+      context,
+      page,
+      baseURL,
+    }) => {
+      await useScheme(context, page, baseURL, scheme);
+      await page.goto('/game-theory');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+      await page.getByRole('button', { name: message('gameTheory.findNashEquilibrium') }).click();
+      const cell = page.getByLabel(/, Nash equilibrium$/).first();
+      await expect(cell).toBeVisible({ timeout: 10_000 });
+      await settleForAxe(page);
+      const caption = cell.getByText(message('gameTheory.player2Short'), { exact: true });
+      const ink = await caption.evaluate((el) => getComputedStyle(el).color);
+      const fill = await computed(cell, 'backgroundColor');
+      expect(await contrastOf(page, ink, fill)).toBeGreaterThanOrEqual(4.5);
+    });
+
+    test(`/worksheet editors draw the field boundary and an ink border on focus, ${scheme} (Task 11 review)`, async ({
+      context,
+      page,
+      baseURL,
+    }) => {
+      await useScheme(context, page, baseURL, scheme);
+      await page.goto('/worksheet');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+      await settleForAxe(page);
+      const field = await tokenColour(page, 'var(--color-field)');
+      const ring = await tokenColour(page, 'var(--color-ring)');
+      const paper = await tokenColour(page, 'var(--color-background)');
+      // The math editor at rest, then focused (a textarea matches :focus-visible on focus).
+      const math = page.getByRole('textbox', { name: / input$/ }).first();
+      await expect(math).toBeVisible();
+      await expect(math).toHaveCSS('border-top-color', field);
+      await expect(math).toHaveCSS('background-color', paper);
+      await math.focus();
+      await expect(math).toHaveCSS('border-top-color', ring);
+      // The markdown editor mounts focused and unmounts on blur (components/worksheet/cell.tsx),
+      // so it is read in its focused state; it is the same Textarea primitive as the math editor.
+      await page
+        .getByRole('toolbar', { name: 'Add cell after cell 1', exact: true })
+        .getByRole('button', { name: 'Add text cell after current cell', exact: true })
+        .click();
+      const markdown = page.getByRole('textbox', { name: / — markdown editor$/ }).first();
+      if (!(await markdown.isVisible())) {
+        await page
+          .getByRole('button', { name: / — edit$/ })
+          .first()
+          .click();
+      }
+      await expect(markdown).toBeFocused();
+      await expect(markdown).toHaveCSS('border-top-color', ring);
+      await expect(markdown).toHaveCSS('background-color', paper);
+      expect(field).not.toBe(ring);
+    });
+  }
+
+  for (const width of [375, 1024, 1440]) {
+    test(`home content and nav share the page-gutter edge at ${width} px (Task 9 and 10 reviews)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      await expect(page.locator('#main-content')).toBeVisible();
+      await settleForAxe(page);
+      const edges = await page.evaluate(() => {
+        const inner = (el: Element | null): number => {
+          if (!el) return Number.NaN;
+          return (
+            el.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(el).paddingLeft)
+          );
+        };
+        return {
+          nav: inner(document.querySelector('nav .page-gutter')),
+          content: document.querySelector('#main-content header')?.getBoundingClientRect().left,
+          scroll: document.documentElement.scrollWidth,
+          client: document.documentElement.clientWidth,
+        };
+      });
+      expect(edges.content, 'hero header left edge').toBeCloseTo(edges.nav, 1);
+      expect(edges.scroll, 'no horizontal scroll').toBeLessThanOrEqual(edges.client);
+    });
+  }
+
+  test('the display toolbar keeps the format tabs and the actions apart at 390 px (ruling 70)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    const display = page.getByRole('region', { name: message('calc.display'), exact: true });
+    // Page-rooted on purpose: a `has` locator is resolved inside each candidate element.
+    const exportButton = page.getByRole('button', { name: message('calc.exportLabel') });
+    const shareButton = page.getByRole('button', {
+      name: message('calc.sharePanel.triggerLabel'),
+    });
+    await expect(display.getByRole('button', { name: message('calc.exportLabel') })).toBeVisible();
+    await settleForAxe(page);
+    const tabs = await display.getByRole('tablist').boundingBox();
+    // The action group: the innermost box that holds both the Export and the Share trigger.
+    const actions = await display
+      .locator('div')
+      .filter({ has: exportButton })
+      .filter({ has: shareButton })
+      .last()
+      .boundingBox();
+    if (!tabs || !actions) throw new Error('the tab list or the action group has no box');
+    const overlap =
+      tabs.x < actions.x + actions.width &&
+      actions.x < tabs.x + tabs.width &&
+      tabs.y < actions.y + actions.height &&
+      actions.y < tabs.y + tabs.height;
+    expect(overlap, `tabs ${JSON.stringify(tabs)} actions ${JSON.stringify(actions)}`).toBe(false);
+  });
+
+  test('/forum shows its header, filter bar and aside under reduced motion from load (ruling 66)', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/forum');
+    const parts = {
+      header: page.getByRole('heading', { level: 1, name: message('forum.title'), exact: true }),
+      filter: page.getByRole('searchbox', { name: message('forum.search'), exact: true }),
+      aside: page.getByText(message('forum.popularTopics'), { exact: true }),
+    };
+    for (const [name, part] of Object.entries(parts)) {
+      await expect(part, name).toBeVisible();
+      // The opacity the part is painted with: its own times every ancestor's. Reduced motion
+      // keeps Motion's opacity fade (MotionConfig reducedMotion="user"), so the entrance is
+      // polled to its end; before 3fbcdbb it stayed at the server's inline opacity 0.
+      await expect
+        .poll(
+          () =>
+            part.evaluate((el) => {
+              let product = 1;
+              for (let node: Element | null = el; node; node = node.parentElement) {
+                product *= Number.parseFloat(getComputedStyle(node).opacity);
+              }
+              return product;
+            }),
+          { message: name, timeout: 5_000 },
+        )
+        .toBe(1);
+    }
+  });
+
+  for (const locale of ['en', 'ru', 'es', 'uk', 'de', 'fr', 'ja', 'zh'] as const) {
+    test(`/${locale}/solver: no horizontal overflow at 360 px (WL-8)`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 800 });
+      await page.goto(`/${locale}/solver`);
+      await expect(page.locator('#main-content')).toBeVisible();
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+      await settleForAxe(page);
+      const { scroll, client } = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollWidth,
+        client: document.documentElement.clientWidth,
+      }));
+      expect(scroll, `/${locale}/solver scrollWidth`).toBeLessThanOrEqual(client);
+    });
+  }
+
+  test('/ru/solver sets Cyrillic and Greek in IBM Plex Sans (acceptance 4)', async ({
+    context,
+    page,
+    baseURL,
+  }) => {
+    await useScheme(context, page, baseURL, 'light');
+    await page.goto('/ru/solver');
+    for (const sample of ['Д', 'α']) {
+      const report = await faceFor(page, '--font-plex-sans', sample);
+      expect(report.family, sample).not.toBe('');
+      expect(report.loadedFaces, sample).toBeGreaterThan(0);
+      expect(report.check, sample).toBe(true);
+    }
+    const plex = await faceFor(page, '--font-plex-sans', 'Д');
+    const bodyFirst = await page.evaluate(
+      () => getComputedStyle(document.body).fontFamily.split(',').at(0) ?? '',
+    );
+    expect(unquote(bodyFirst)).toBe(unquote(plex.family));
+    await settleForAxe(page);
+    await shot(page, 'ru-solver-light-desktop.png');
+  });
+
+  for (const { locale, variable, han } of [
+    { locale: 'ja', variable: '--font-cjk-ja', han: '漢' },
+    { locale: 'zh', variable: '--font-cjk-zh', han: '汉' },
+  ] as const) {
+    test(`/${locale} renders Han in the loaded CJK face (acceptance 12)`, async ({
+      context,
+      page,
+      baseURL,
+    }) => {
+      await useScheme(context, page, baseURL, 'light');
+      await page.goto(`/${locale}`);
+      const report = await faceFor(page, variable, han);
+      expect(report.family).not.toBe('');
+      expect(report.loadedFaces).toBeGreaterThan(0);
+      expect(report.check).toBe(true);
+      await settleForAxe(page);
+      await shot(page, `${locale}-home-light-desktop.png`);
+    });
+  }
+
+  test('kbd sets the slashed mono zero (spec 5.3; Task 3 review)', async ({ page }) => {
+    await page.goto('/');
+    const kbd = page.locator('kbd').first();
+    await expect(kbd).toBeVisible();
+    expect(await kbd.evaluate((el) => getComputedStyle(el).fontFeatureSettings)).toContain('zero');
+  });
+
+  test('overlays pop on --dur-pop (acceptance 7)', async ({ context, page, baseURL }) => {
+    await useScheme(context, page, baseURL, 'light');
+    expect(await paletteTransitionMs(page)).toBeCloseTo(180, 3);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('overlays do not animate under reduced motion (acceptance 7)', async ({
+    context,
+    page,
+    baseURL,
+  }) => {
+    await useScheme(context, page, baseURL, 'light');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    expect(await paletteTransitionMs(page)).toBeLessThan(1);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('the share popover and the palette are elevated; the export menu pops and unmounts (Tasks 6 and 8 reviews)', async ({
+    page,
+  }) => {
+    await openPalette(page);
+    expect(
+      await page.getByRole('dialog').evaluate((el) => getComputedStyle(el).boxShadow),
+    ).not.toBe('none');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // An expression enables the Share and Export triggers (both are disabled while it is empty).
+    await page.keyboard.type('2+3');
+    await page.keyboard.press('Enter');
+    const display = page.getByRole('region', { name: message('calc.display'), exact: true });
+    await display.getByRole('button', { name: message('calc.sharePanel.triggerLabel') }).click();
+    const popover = page.getByRole('dialog');
+    await expect(popover).toBeVisible();
+    // The popover paints its shadow on the panel inside the Radix content (share-button.tsx).
+    const shadows = await popover.evaluate((el) =>
+      [el, ...el.querySelectorAll('*')]
+        .map((node) => getComputedStyle(node).boxShadow)
+        .filter((shadow) => shadow !== 'none'),
+    );
+    expect(shadows.length).toBeGreaterThan(0);
+    await page.keyboard.press('Escape');
+    await expect(popover).toHaveCount(0);
+    await display.getByRole('button', { name: message('calc.exportLabel') }).click();
+    const menu = page.getByRole('menu');
+    expect(await popTransitionMs(menu)).toBeCloseTo(180, 3);
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+  });
+
+  test('the select content pops and unmounts (Task 6 review)', async ({ page }) => {
+    await page.goto('/solver/ode');
+    const trigger = page.locator('#ode-method');
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+    const listbox = page.getByRole('listbox');
+    expect(await popTransitionMs(listbox)).toBeCloseTo(180, 3);
+    await page.keyboard.press('Escape');
+    await expect(listbox).toHaveCount(0);
+  });
+
+  test('the toggle beats the OS scheme (Review Focus 1)', async ({ context, page, baseURL }) => {
+    await useScheme(context, page, baseURL, 'dark', 'light');
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    const chosenDark = await bodyPaint(page);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    const osDark = await bodyPaint(page);
+    await paintTheme(page, 'light');
+    const chosenLight = await bodyPaint(page);
+    expect(chosenDark).toBe(osDark);
+    expect(chosenDark).not.toBe(chosenLight);
+  });
+
+  test('print is light (Review Focus 2)', async ({ context, page, baseURL }) => {
+    await useScheme(context, page, baseURL, 'dark');
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    const screenDark = await bodyPaint(page);
+    await page.emulateMedia({ media: 'print' });
+    const printed = await bodyPaint(page);
+    await page.emulateMedia({ media: 'screen' });
+    await paintTheme(page, 'light');
+    const screenLight = await bodyPaint(page);
+    expect(printed).toBe(screenLight);
+    expect(printed).not.toBe(screenDark);
+  });
+
+  test('print hides the nav and opens closed details (spec 4.5; Task 1 review)', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.locator('nav').first()).toBeVisible();
+    await page.evaluate(() => {
+      const details = document.createElement('details');
+      details.id = 'print-probe';
+      const summary = document.createElement('summary');
+      summary.textContent = 'probe';
+      const paragraph = document.createElement('p');
+      paragraph.textContent = 'receipt body';
+      details.append(summary, paragraph);
+      document.body.append(details);
+    });
+    // The closed body's own box still lays out under content-visibility, so the open state is
+    // read on the details box: taller than its summary only when ::details-content shows.
+    const probe = page.locator('#print-probe');
+    const openHeight = () =>
+      probe.evaluate((el) => {
+        const summary = el.querySelector('summary');
+        if (!summary) throw new Error('probe has no summary');
+        return el.getBoundingClientRect().height - summary.getBoundingClientRect().height;
+      });
+    expect(await openHeight()).toBe(0);
+    await page.emulateMedia({ media: 'print' });
+    expect(await openHeight()).toBeGreaterThan(0);
+    const shown = await page.evaluate(
+      () =>
+        Array.from(document.querySelectorAll('nav')).filter(
+          (nav) => getComputedStyle(nav).display !== 'none',
+        ).length,
+    );
+    expect(shown).toBe(0);
+  });
+
+  test('forced colours keep the item outline (Review Focus 4)', async ({
+    context,
+    page,
+    baseURL,
+  }) => {
+    await useScheme(context, page, baseURL, 'light');
+    await page.emulateMedia({ forcedColors: 'active' });
+    await openPalette(page);
+    await page.keyboard.type(en.nav.solver);
+    const active = page.locator('[role="option"][data-active]').first();
+    await expect(active).toBeVisible();
+    // toHaveCSS retries: typing re-filters the list, so a one-shot read can hit a detached item.
+    await expect(active).toHaveCSS('outline-style', 'solid');
+    await expect(active).toHaveCSS('outline-width', '2px');
+  });
+
+  // /settings is protected (proxy.ts): it runs only in the signed-in `chromium-auth` project.
+  test.describe('/settings, signed in', { tag: AUTH_TAG }, () => {
+    test.skip(!hasAuthEnv, AUTH_ENV_SKIP_REASON);
+
+    for (const scheme of SCHEMES) {
+      for (const viewport of VIEWPORTS) {
+        test(`screenshot /settings ${scheme} ${viewport.name}`, async ({
+          context,
+          page,
+          baseURL,
+        }) => {
+          await useScheme(context, page, baseURL, scheme);
+          await page.setViewportSize({ width: viewport.width, height: viewport.height });
+          await page.goto('/settings');
+          await expect(page).toHaveURL(/\/en\/settings$/);
+          await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+          await settleForAxe(page);
+          await shot(page, `settings-${scheme}-${viewport.name}.png`);
+        });
+      }
+
+      test(`axe /settings ${scheme}: no serious or critical violation`, async ({
+        context,
+        page,
+        baseURL,
+      }) => {
+        await useScheme(context, page, baseURL, scheme);
+        await page.goto('/settings');
+        await expect(page).toHaveURL(/\/en\/settings$/);
+        await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+        await settleForAxe(page);
+        expect(await severeViolations(page)).toEqual([]);
+      });
+    }
+  });
+});
