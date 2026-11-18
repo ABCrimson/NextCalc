@@ -29,7 +29,11 @@ export async function generateMetadata({
 export default async function StatsPage() {
   const t = await getTranslations('stats');
   return (
-    <div className="min-h-screen bg-background relative overflow-hidden">
+    <div
+      className="min-h-screen bg-background relative overflow-hidden"
+      style={{ '--density': 'compact' }}
+      data-density="compact"
+    >
       <div className="container mx-auto py-10 px-4">
         <div className="max-w-4xl mx-auto space-y-8">
           {/* Page Hero */}

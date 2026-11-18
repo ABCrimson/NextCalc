@@ -30,7 +30,11 @@ const EXAMPLE_CARD_BACKGROUND = 'var(--color-card)';
 export default async function MatrixPage() {
   const t = await getTranslations('matrix');
   return (
-    <div className="relative min-h-screen">
+    <div
+      className="relative min-h-screen"
+      style={{ '--density': 'compact' }}
+      data-density="compact"
+    >
       {/* ─── Page content ──────────────────────────────────────────────── */}
       <div className="container mx-auto max-w-6xl py-12 px-4 relative">
         {/* Header */}

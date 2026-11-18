@@ -23,7 +23,12 @@ export default async function WorksheetPage({
   const { id: worksheetId } = await searchParams;
 
   return (
-    <section className="min-h-screen relative" aria-label={t('editorLabel')}>
+    <section
+      className="min-h-screen relative"
+      aria-label={t('editorLabel')}
+      style={{ '--density': 'compact' }}
+      data-density="compact"
+    >
       <WorksheetClientWrapper {...(worksheetId ? { worksheetId } : {})} />
     </section>
   );
