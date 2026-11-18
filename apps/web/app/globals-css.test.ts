@@ -58,10 +58,20 @@ describe('globals.css delete list (spec 5.8)', () => {
 });
 
 describe('motion and surface utilities (spec 5.5, 5.8)', () => {
+  // A delay would hold a backwards-filled entrance at its first keyframe (opacity 0).
+  it('the reduced-motion rule zeroes animation and transition delay (ruling 80)', async () => {
+    const css = await buildGlobalsCss([]);
+    const at = css.indexOf('animation-iteration-count: 1 !important');
+    expect(at).toBeGreaterThanOrEqual(0);
+    const rule = css.slice(css.lastIndexOf('{', at), css.indexOf('}', at));
+    expect(rule).toContain('animation-delay: 0s !important');
+    expect(rule).toContain('transition-delay: 0s !important');
+  });
+
   it('pop enters through @starting-style and exits through finite keyframes, on --dur-pop', async () => {
     const css = await buildGlobalsCss(['pop']);
     expect(css).toContain('.pop');
-    // globals.css keeps an unconditional @starting-style for .animate-enter, so count, not presence.
+    // @starting-style may also appear elsewhere, so count, not presence.
     const count = (text: string): number => text.split('@starting-style').length - 1;
     const without = await buildGlobalsCss([]);
     expect(count(css)).toBeGreaterThan(count(without));

@@ -177,8 +177,8 @@
   }
 
   /* Reduced motion: every CSS animation and transition, including inline
-     animation styles, runs once in 0.01ms, so it lands on its end state and
-     still fires animationend and transitionend. !important in this earliest
+     animation styles and their delays, runs once in 0.01ms with no delay, so
+     it lands on its end state and still fires animationend and transitionend. !important in this earliest
      layer outranks utilities (even !important ones) and inline styles without
      !important. The motion tokens of styles/tokens.css drop to 0ms as well;
      Motion's JS animations follow the same preference through MotionProvider. */
@@ -186,8 +186,10 @@
     *,
     ::before,
     ::after {
+      animation-delay: 0s !important;
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
+      transition-delay: 0s !important;
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
@@ -212,16 +214,18 @@
   }
 }
 
-/* Overlay surface (spec 5.8): the only translucency left, for the nav and
-   overlays (popovers, the command palette, dialogs). Elevation is separate:
-   add shadow-overlay, which Tailwind generates from --shadow-overlay. */
+/* Overlay surface (spec 5.8) for the nav and overlays (popovers, the command
+   palette, dialogs); the other blurred surfaces are the BLUR_OVERLAYS allow-list
+   in test/design/no-gradients.test.ts. Elevation is separate: add
+   shadow-overlay, which Tailwind generates from --shadow-overlay. */
 @utility overlay {
   background-color: color-mix(in oklch, var(--color-paper-raised) 92%, transparent);
   backdrop-filter: blur(12px);
 }
 
-/* The page column: the navigation bar and the pages share one width and one
-   fluid inline gutter, so their edges line up (design-system-ux-15). */
+/* The page column shared by the navigation bar and the home page, so their
+   edges line up; the other pages adopt it in S3 (design-system-ux-15 is closed
+   for the nav and home only). */
 @utility page-gutter {
   width: 100%;
   max-width: var(--container-7xl);
@@ -279,40 +283,6 @@
 
   .animate-slide-up {
     animation: slide-up 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  /* Fade in animation */
-  @keyframes fade-in {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
-
-  .animate-fade-in {
-    animation: fade-in 0.3s ease-in;
-  }
-
-  /* Scale in animation */
-  @keyframes scale-in {
-    from { transform: scale(0.95); opacity: 0; }
-    to { transform: scale(1); opacity: 1; }
-  }
-
-  .animate-scale-in {
-    animation: scale-in 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  /* Entry animation support */
-  @starting-style {
-    .animate-enter {
-      opacity: 0;
-      transform: translateY(8px);
-    }
-  }
-
-  .animate-enter {
-    opacity: 1;
-    transform: translateY(0);
-    transition: opacity 0.3s ease, transform 0.3s ease;
   }
 
   /* Density (spec 5.4): set per page root with style="--density: compact" and

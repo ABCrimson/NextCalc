@@ -54,11 +54,7 @@ function LiveIndicator() {
       aria-label="Collaboration is live"
       aria-live="polite"
     >
-      {/* Animated pulse dot */}
-      <span className="relative flex size-2" aria-hidden="true">
-        <span className="animate-ping motion-reduce:animate-none absolute inline-flex size-full rounded-full bg-emerald-400 opacity-75" />
-        <span className="relative inline-flex rounded-full size-2 bg-emerald-500" />
-      </span>
+      <span className="inline-flex rounded-full size-2 bg-emerald-500" aria-hidden="true" />
       Live
     </m.span>
   );

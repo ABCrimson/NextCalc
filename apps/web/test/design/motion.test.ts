@@ -10,10 +10,27 @@ describe('P13 motion', () => {
     expect(found).toEqual([]);
   });
 
-  it('no looping animation class in app/ or components/', () => {
+  // animate-ping and animate-bounce are infinite in Tailwind's theme. share-dialog.tsx
+  // pings only while its status is 'connecting', a state that ends, so it is the one
+  // allowed site; a new file or a changed count fails (ruling 80).
+  it('no looping animation class in app/ or components/ beyond the state-bound ping', () => {
     const pattern =
-      /(?<![A-Za-z0-9_-])animate-(?:pulse|gradient|mesh|float|pulse-glow)(?![A-Za-z0-9_-])/g;
-    const found = sourceFiles(['app', 'components'], ['.ts', '.tsx', '.css']).flatMap((file) =>
+      /(?<![A-Za-z0-9_-])animate-(?:pulse|ping|bounce|gradient|mesh|float|pulse-glow)(?![A-Za-z0-9_-])/g;
+    const counts: Record<string, number> = {};
+    for (const file of sourceFiles(['app', 'components'], ['.ts', '.tsx', '.css'])) {
+      const n = [...file.text.matchAll(pattern)].length;
+      if (n > 0) counts[file.rel] = n;
+    }
+    expect(counts).toEqual({ 'components/worksheet/share-dialog.tsx': 1 });
+  });
+
+  // An inline iteration count, or an animation string that holds a duration before
+  // `infinite`, loops forever without a class. Prose that only says "infinite" has no
+  // duration token before it and does not match.
+  it('no inline animationIterationCount or duration-then-infinite animation string', () => {
+    const pattern =
+      /animationIterationCount|['"`][^'"`]*[0-9.]+m?s[^'"`]*[ ]infinite\b[^'"`]*['"`]/g;
+    const found = sourceFiles(['app', 'components'], ['.ts', '.tsx']).flatMap((file) =>
       [...file.text.matchAll(pattern)].map(
         (m) => `${file.rel}:${lineOf(file.text, m.index)} ${m[0]}`,
       ),

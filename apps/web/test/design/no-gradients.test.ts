@@ -26,7 +26,11 @@ describe('gradient text (spec 5.8, 6.2)', () => {
   });
 
   it('no inline style clips a background to the text', () => {
-    expect(hits(/backgroundClip|WebkitBackgroundClip/g)).toEqual([]);
+    expect(
+      hits(
+        /backgroundClip|WebkitBackgroundClip|background-clip\s*:\s*text|\[(?:-webkit-)?background-clip:text\]/g,
+      ),
+    ).toEqual([]);
   });
 
   it('no class string combines a gradient background with text-transparent', () => {
@@ -128,6 +132,8 @@ const BLUR_OVERLAYS: Readonly<Record<string, number>> = {
   'components/ui/dialog.tsx': 1,
 };
 
+// The class predicates below read one string literal at a time: a class split across
+// literals (cn('fixed', 'inset-0')) is not seen.
 describe('glow, decorative loops and glass (spec 5.1, 5.8)', () => {
   it('no shadow-glow, animate-gradient, animate-float or animate-mesh', () => {
     expect(hits(/shadow-glow|animate-gradient|animate-float|animate-mesh/g)).toEqual([]);
@@ -158,7 +164,7 @@ describe('glow, decorative loops and glass (spec 5.1, 5.8)', () => {
   });
 
   // Ruling 15: a fixed full-screen layer is allowed only as a dialog scrim, which
-  // stacks above the page (a positive z-index); a fixed layer behind it is decoration.
+  // stacks above the page (a positive numeric z-index); a fixed layer behind it is decoration.
   it('no fixed decorative backdrop', () => {
     const found = FILES.flatMap((file) =>
       stringLiterals(file.text)
@@ -167,7 +173,7 @@ describe('glow, decorative loops and glass (spec 5.1, 5.8)', () => {
           return (
             bases.includes('fixed') &&
             bases.includes('inset-0') &&
-            bases.some((b) => b.startsWith('z-')) === false
+            bases.some((b) => /^z-(?:[1-9][0-9]*|\[[1-9][0-9]*\])$/.test(b)) === false
           );
         })
         .map((literal) => `${file.rel}:${lineOf(file.text, literal.start)}`),
@@ -182,7 +188,7 @@ describe('glow, decorative loops and glass (spec 5.1, 5.8)', () => {
           const bases = classTokens(literal.body).map(baseOf);
           return (
             (bases.includes('absolute') || bases.includes('fixed')) &&
-            bases.some((b) => /^blur-(?:sm|md|lg|xl|2xl|3xl|\[)/.test(b))
+            bases.some((b) => /^blur(?:-(?:xs|sm|md|lg|xl|2xl|3xl)|-[[]|-[(]|$)/.test(b))
           );
         })
         .map((literal) => `${file.rel}:${lineOf(file.text, literal.start)}`),

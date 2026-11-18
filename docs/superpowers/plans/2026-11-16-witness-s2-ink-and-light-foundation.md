@@ -1827,7 +1827,7 @@ MSG
   - `.density-row`: `min-block-size` 36 px, 28 px under `@container style(--density: compact)` and under a `[data-density='compact']` ancestor (spec 5.4's fallback).
   - `page-gutter` utility (wave C triage, design-system-ux-15): `width: 100%; max-width: var(--container-7xl); margin-inline: auto; padding-inline: clamp(1rem, 3vw, 2rem)`, the one page column. Task 10 replaces `navigation.tsx`'s `container flex h-14 items-center min-w-0` with `page-gutter flex h-14 items-center min-w-0`; Task 9 replaces the home page's `container mx-auto max-w-7xl` with `page-gutter`.
 
-Spec 5.8 S2 rows, located in `apps/web/app/globals.css` (691 lines) on 2026-11-17 by `grep -nE "@utility|@keyframes|@property|forum-aurora|infinite" apps/web/app/globals.css`: the "Animated Custom Properties (CSS @property)" section at lines 252-335 (`@property --gradient-angle` 255, `--glow-opacity` 261, and the twelve `@property --aurora-*` blocks 274-335; only the deleted animations read them); `@utility glass`, `glass-light`, `glass-heavy` (415-432) and `@utility noise` (457-472); inside `@layer components` (opens at 477) the keyframes `gradient`, `shimmer`, `pulse-glow`, `float`, `spin-slow`, `mesh-shift` with their `.animate-gradient`, `.animate-shimmer`, `.animate-pulse-glow`, `.animate-float`, `.animate-spin-slow`, `.animate-mesh` classes (478-517 and 549-577); the forum aurora (579-670: `.forum-aurora-1/2/3`, their `[data-theme='dark']` alpha overrides, `@keyframes aurora-drift-1/2/3` and their reduced-motion block); and `@keyframes shine-sweep` (672-676, the Button shine, Task 5). Line numbers are those of HEAD d80c34a (re-read 2026-11-17; the file is unchanged since 60ac51f, so they match 967082e); each range starts at the item's comment. Tasks 1-3 edit the file first, so locate each item by name. The same grep finds `infinite` on 10 lines today: the nine deleted animations and the reduced-motion comment at 380 that Step 2 rewrites. `.border-gradient` and `.shadow-glow-*` are already absent (`grep -cE "border-gradient|shadow-glow" apps/web/app/globals.css` prints 0); the test still pins them. `@utility heading-gradient` (444-455) is Task 2's deletion (its Step 3 item 5; its item 6 removes the heading and accent cases from `app/globals.test.ts` and gives its `block()` helper a source parameter, leaving the variants case this task's Step 2 edits), not this task's; after Task 2 the file no longer has it, and this task's test only asserts that no deleted name is emitted. Keep `scrollbar-none`, `transition-smooth`, `.animate-slide-up`, `.animate-fade-in`, `.animate-scale-in`, `.animate-enter` and their keyframes: they are finite and not on the delete list. The class call sites of the deleted utilities stay until Tasks 7-10 sweep them; a class with no rule renders unstyled and fails no test (`git grep` of the web tests and e2e specs for the deleted names finds only `app/globals.test.ts`, which Step 2 edits).
+Spec 5.8 S2 rows, located in `apps/web/app/globals.css` (691 lines) on 2026-11-17 by `grep -nE "@utility|@keyframes|@property|forum-aurora|infinite" apps/web/app/globals.css`: the "Animated Custom Properties (CSS @property)" section at lines 252-335 (`@property --gradient-angle` 255, `--glow-opacity` 261, and the twelve `@property --aurora-*` blocks 274-335; only the deleted animations read them); `@utility glass`, `glass-light`, `glass-heavy` (415-432) and `@utility noise` (457-472); inside `@layer components` (opens at 477) the keyframes `gradient`, `shimmer`, `pulse-glow`, `float`, `spin-slow`, `mesh-shift` with their `.animate-gradient`, `.animate-shimmer`, `.animate-pulse-glow`, `.animate-float`, `.animate-spin-slow`, `.animate-mesh` classes (478-517 and 549-577); the forum aurora (579-670: `.forum-aurora-1/2/3`, their `[data-theme='dark']` alpha overrides, `@keyframes aurora-drift-1/2/3` and their reduced-motion block); and `@keyframes shine-sweep` (672-676, the Button shine, Task 5). Line numbers are those of HEAD d80c34a (re-read 2026-11-17; the file is unchanged since 60ac51f, so they match 967082e); each range starts at the item's comment. Tasks 1-3 edit the file first, so locate each item by name. The same grep finds `infinite` on 10 lines today: the nine deleted animations and the reduced-motion comment at 380 that Step 2 rewrites. `.border-gradient` and `.shadow-glow-*` are already absent (`grep -cE "border-gradient|shadow-glow" apps/web/app/globals.css` prints 0); the test still pins them. `@utility heading-gradient` (444-455) is Task 2's deletion (its Step 3 item 5; its item 6 removes the heading and accent cases from `app/globals.test.ts` and gives its `block()` helper a source parameter, leaving the variants case this task's Step 2 edits), not this task's; after Task 2 the file no longer has it, and this task's test only asserts that no deleted name is emitted. Keep `scrollbar-none`, `transition-smooth` and `.animate-slide-up` with its keyframes: they are finite and not on the delete list. (`.animate-fade-in`, `.animate-scale-in`, `.animate-enter` and the `fade-in` and `scale-in` keyframes had no readers after the S2 deletions and were removed by the final-review fix wave, ruling 80.) The class call sites of the deleted utilities stay until Tasks 7-10 sweep them; a class with no rule renders unstyled and fails no test (`git grep` of the web tests and e2e specs for the deleted names finds only `app/globals.test.ts`, which Step 2 edits).
 
 - [ ] **Step 1: Failing test.** Create `apps/web/app/globals-css.test.ts`:
 
@@ -1895,7 +1895,7 @@ describe('motion and surface utilities (spec 5.5, 5.8)', () => {
   it('pop enters through @starting-style and exits through finite keyframes, on --dur-pop', async () => {
     const css = await buildGlobalsCss(['pop']);
     expect(css).toContain('.pop');
-    // globals.css keeps an unconditional @starting-style for .animate-enter, so count, not presence.
+    // @starting-style may also appear elsewhere, so count, not presence.
     const count = (text: string): number => text.split('@starting-style').length - 1;
     const without = await buildGlobalsCss([]);
     expect(count(css)).toBeGreaterThan(count(without));
@@ -1952,16 +1952,18 @@ In `apps/web/app/globals.test.ts`, the case 'takes responsive and state variants
 - [ ] **Step 3: Add the utilities.** In the "Custom Utilities" section, where the glass utilities were, add:
 
 ```css
-/* Overlay surface (spec 5.8): the only translucency left, for the nav and
-   overlays (popovers, the command palette, dialogs). Elevation is separate:
-   add shadow-overlay, which Tailwind generates from --shadow-overlay. */
+/* Overlay surface (spec 5.8) for the nav and overlays (popovers, the command
+   palette, dialogs); the other blurred surfaces are the BLUR_OVERLAYS allow-list
+   in test/design/no-gradients.test.ts. Elevation is separate: add
+   shadow-overlay, which Tailwind generates from --shadow-overlay. */
 @utility overlay {
   background-color: color-mix(in oklch, var(--color-paper-raised) 92%, transparent);
   backdrop-filter: blur(12px);
 }
 
-/* The page column: the navigation bar and the pages share one width and one
-   fluid inline gutter, so their edges line up (design-system-ux-15). */
+/* The page column shared by the navigation bar and the home page, so their
+   edges line up; the other pages adopt it in S3 (design-system-ux-15 is closed
+   for the nav and home only). */
 @utility page-gutter {
   width: 100%;
   max-width: var(--container-7xl);
@@ -3317,7 +3319,7 @@ Expected: FAIL (exit 1): 14 failed, 2 passed. Failing: `animate-mesh`, `animate-
           </p>
 ```
 
-  The product names are proper nouns and are not translated, as the deleted pills were not; if `STACK_MANIFEST_KEYS` has gained a key since 2026-11-17, add it to this line with its product name. The `common.live` message key loses its only caller; no test checks for unused keys (`test/i18n/parity.test.ts` checks key sets across locales only), so it stays in the eight message files (a follow-up for the i18n sweep).
+  The product names are proper nouns and are not translated, as the deleted pills were not; if `STACK_MANIFEST_KEYS` has gained a key since 2026-11-17, add it to this line with its product name. The `common.live` message key loses its only caller; the final-review fix wave (ruling 80) deleted it from the eight message files.
   5. Replace the page column wrapper `<div className="container mx-auto max-w-7xl">` with `<div className="page-gutter">` (Task 4's one page column: `max-width: var(--container-7xl)`, centred, fluid inline padding; closes design-system-ux-15 for the home page), and delete `px-4` from the outer `min-h-screen py-12 px-4 relative overflow-hidden` wrapper: page-gutter owns the inline gutter.
 
 - [ ] **Step 4: Verify and commit.**
@@ -3397,12 +3399,18 @@ describe('P13 motion', () => {
     expect(found).toEqual([]);
   });
 
-  it('no looping animation class in app/ or components/', () => {
-    const pattern = /(?<![A-Za-z0-9_-])animate-(?:pulse|gradient|mesh|float|pulse-glow)(?![A-Za-z0-9_-])/g;
-    const found = sourceFiles(['app', 'components'], ['.ts', '.tsx', '.css']).flatMap((file) =>
-      [...file.text.matchAll(pattern)].map((m) => `${file.rel}:${lineOf(file.text, m.index)} ${m[0]}`),
-    );
-    expect(found).toEqual([]);
+  // animate-ping and animate-bounce are infinite in Tailwind's theme. share-dialog.tsx
+  // pings only while its status is 'connecting', a state that ends, so it is the one
+  // allowed site; a new file or a changed count fails (ruling 80).
+  it('no looping animation class in app/ or components/ beyond the state-bound ping', () => {
+    const pattern =
+      /(?<![A-Za-z0-9_-])animate-(?:pulse|ping|bounce|gradient|mesh|float|pulse-glow)(?![A-Za-z0-9_-])/g;
+    const counts: Record<string, number> = {};
+    for (const file of sourceFiles(['app', 'components'], ['.ts', '.tsx', '.css'])) {
+      const n = [...file.text.matchAll(pattern)].length;
+      if (n > 0) counts[file.rel] = n;
+    }
+    expect(counts).toEqual({ 'components/worksheet/share-dialog.tsx': 1 });
   });
 
   // An endless Motion loop is allowed only where it shows a live state (a running
