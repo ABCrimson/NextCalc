@@ -53,9 +53,7 @@ const HistoryItem = memo(function HistoryItem({
       <div className="text-sm font-mono text-muted-foreground mb-2 group-hover:text-foreground transition-colors duration-200">
         {entry.expression}
       </div>
-      <div className="text-lg font-mono font-bold bg-linear-to-r/oklab from-primary to-primary/70 bg-clip-text text-transparent">
-        = {formattedResult}
-      </div>
+      <div className="text-lg font-mono font-bold text-foreground">= {formattedResult}</div>
     </m.button>
   );
 });

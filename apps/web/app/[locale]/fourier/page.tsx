@@ -93,9 +93,7 @@ export default function FourierAnalysisPage() {
             <div className="p-2 rounded-xl bg-linear-to-br/oklab from-emerald-500/20 to-purple-500/20 border border-emerald-500/30">
               <Activity className="size-8 text-emerald-700 dark:text-emerald-400" />
             </div>
-            <h1 className="text-4xl font-bold bg-linear-to-r/oklab from-emerald-400 via-cyan-400 to-purple-400 bg-clip-text text-transparent">
-              {t('title')}
-            </h1>
+            <h1 className="text-4xl font-bold text-foreground font-serif">{t('title')}</h1>
           </div>
           <p className="text-lg text-foreground/80">{t('subtitle')}</p>
           <div className="flex gap-2 mt-4 flex-wrap">

@@ -249,9 +249,7 @@ export default function PDESolverPage() {
               <Flame className="size-8 text-orange-700 dark:text-orange-400" />
             </div>
             <div>
-              <h1 className="text-4xl font-bold bg-linear-to-r/oklab from-orange-400 via-red-400 to-pink-400 bg-clip-text text-transparent">
-                {t('studioTitle')}
-              </h1>
+              <h1 className="text-4xl font-bold text-foreground font-serif">{t('studioTitle')}</h1>
               <p className="text-sm text-muted-foreground mt-1">{t('description')}</p>
             </div>
           </div>

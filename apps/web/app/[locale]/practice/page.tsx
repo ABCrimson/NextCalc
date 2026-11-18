@@ -513,10 +513,8 @@ function PracticePageInner() {
             </span>
           </div>
 
-          <h1 className="text-5xl md:text-6xl font-bold mb-4">
-            <span className="bg-linear-to-r/oklab from-orange-400 via-rose-400 to-pink-400 bg-clip-text text-transparent">
-              Practice Mode
-            </span>
+          <h1 className="text-5xl md:text-6xl font-bold mb-4 font-serif">
+            <span className="text-foreground">Practice Mode</span>
           </h1>
 
           {/* Gradient underline accent */}

@@ -216,9 +216,7 @@ export default async function UnitsPage() {
             </div>
 
             <div>
-              <h1 className="text-4xl font-bold bg-linear-to-r/oklab from-blue-400 via-cyan-400 to-emerald-400 bg-clip-text text-transparent">
-                {t('pageTitle')}
-              </h1>
+              <h1 className="text-4xl font-bold text-foreground font-serif">{t('pageTitle')}</h1>
               <p className="text-base text-muted-foreground mt-1">{t('pageSubtitle')}</p>
             </div>
           </div>

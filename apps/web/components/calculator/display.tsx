@@ -131,7 +131,7 @@ export function Display({ expression, result, status = 'idle', mode, angle }: Di
                 <m.div
                   key={String(displayResult)}
                   {...resultVariants}
-                  className="text-5xl font-bold font-mono min-h-[3.5rem] bg-linear-to-br/oklab from-sky-400 via-cyan-300 to-emerald-400 bg-clip-text text-transparent overflow-x-auto whitespace-nowrap scrollbar-none"
+                  className="text-5xl font-bold font-mono min-h-[3.5rem] overflow-x-auto whitespace-nowrap scrollbar-none text-foreground"
                   role="group"
                   aria-label={
                     displayResult !== null
@@ -159,7 +159,7 @@ export function Display({ expression, result, status = 'idle', mode, angle }: Di
                   <m.div
                     key={String(displayResult)}
                     {...resultVariants}
-                    className="text-5xl font-bold font-mono bg-linear-to-br/oklab from-sky-400 via-cyan-300 to-emerald-400 bg-clip-text text-transparent overflow-x-auto whitespace-nowrap scrollbar-none"
+                    className="text-5xl font-bold font-mono overflow-x-auto whitespace-nowrap scrollbar-none text-foreground"
                     role="group"
                     aria-label={t('result', { result: formattedResult })}
                     aria-busy={isPending}

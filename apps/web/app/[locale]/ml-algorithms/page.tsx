@@ -174,7 +174,7 @@ export default function MLAlgorithmsPage() {
             >
               <Brain className="size-8" style={{ color: 'oklch(0.75 0.20 290)' }} />
             </div>
-            <h1 className="text-4xl font-bold min-w-0 break-words bg-linear-to-r/oklab from-blue-400 via-purple-400 to-pink-400 bg-clip-text text-transparent">
+            <h1 className="text-4xl font-bold min-w-0 break-words text-foreground font-serif">
               {t('title')}
             </h1>
           </div>
@@ -606,7 +606,7 @@ export default function MLAlgorithmsPage() {
         <section className="mt-12 space-y-6" aria-labelledby="ml-innovations-heading">
           <h2
             id="ml-innovations-heading"
-            className="text-2xl font-semibold bg-linear-to-r/oklab from-blue-400 via-purple-400 to-pink-400 bg-clip-text text-transparent"
+            className="text-2xl font-semibold text-foreground font-serif"
           >
             {t('aboutTitle')}
           </h2>

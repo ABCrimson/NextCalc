@@ -204,16 +204,8 @@ export default function ProblemsPageClient({ problems, stats }: ProblemsPageClie
             }}
           >
             {/* Heading */}
-            <h1 className="text-4xl md:text-5xl font-bold mb-3 leading-tight">
-              <span
-                className="bg-clip-text text-transparent"
-                style={{
-                  backgroundImage:
-                    'linear-gradient(135deg, oklch(0.72 0.20 264) 0%, oklch(0.70 0.20 230) 50%, oklch(0.75 0.18 200) 100%)',
-                }}
-              >
-                {t('title')}
-              </span>
+            <h1 className="text-4xl md:text-5xl font-bold mb-3 leading-tight font-serif">
+              <span className="text-foreground">{t('title')}</span>
             </h1>
 
             {/* Gradient underline accent */}

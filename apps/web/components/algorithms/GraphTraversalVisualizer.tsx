@@ -120,7 +120,7 @@ export function GraphTraversalVisualizer() {
       >
         <div className="flex items-start justify-between">
           <div>
-            <h2 className="text-3xl font-bold bg-linear-to-r/oklab from-green-600 to-teal-600 bg-clip-text text-transparent">
+            <h2 className="text-3xl font-bold text-foreground font-serif">
               {t('graphTraversal.title')}
             </h2>
             <p className="text-muted-foreground mt-2">{t('graphTraversal.viz.subtitle')}</p>

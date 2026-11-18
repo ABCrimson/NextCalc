@@ -88,15 +88,7 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
             </div>
 
             <div>
-              <h1
-                className="text-4xl font-bold bg-clip-text text-transparent"
-                style={{
-                  backgroundImage:
-                    'linear-gradient(90deg, oklch(0.75 0.22 264), oklch(0.68 0.22 300), oklch(0.72 0.20 155))',
-                }}
-              >
-                {t('pageTitle')}
-              </h1>
+              <h1 className="text-4xl font-bold text-foreground font-serif">{t('pageTitle')}</h1>
               <p className="text-base text-muted-foreground mt-1">{t('pageSubtitle')}</p>
             </div>
           </div>
@@ -136,16 +128,7 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
 
         {/* Supplementary info panels */}
         <section className="mt-14 space-y-8" aria-labelledby="operations-heading">
-          <h2
-            id="operations-heading"
-            className="text-2xl font-semibold"
-            style={{
-              background: 'linear-gradient(90deg, oklch(0.85 0.015 250), oklch(0.65 0.22 264))',
-              backgroundClip: 'text',
-              WebkitBackgroundClip: 'text',
-              color: 'transparent',
-            }}
-          >
+          <h2 id="operations-heading" className="text-2xl font-semibold text-foreground font-serif">
             {t('supportedOps')}
           </h2>
 
@@ -419,13 +402,7 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
         <section className="mt-14" aria-labelledby="examples-heading">
           <h2
             id="examples-heading"
-            className="text-2xl font-semibold mb-6"
-            style={{
-              background: 'linear-gradient(90deg, oklch(0.85 0.015 250), oklch(0.65 0.22 264))',
-              backgroundClip: 'text',
-              WebkitBackgroundClip: 'text',
-              color: 'transparent',
-            }}
+            className="text-2xl font-semibold mb-6 text-foreground font-serif"
           >
             {t('exampleCalcs')}
           </h2>
@@ -499,16 +476,7 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
 
         {/* Tips section */}
         <section className="mt-14" aria-labelledby="tips-heading">
-          <h2
-            id="tips-heading"
-            className="text-2xl font-semibold mb-6"
-            style={{
-              background: 'linear-gradient(90deg, oklch(0.85 0.015 250), oklch(0.65 0.22 264))',
-              backgroundClip: 'text',
-              WebkitBackgroundClip: 'text',
-              color: 'transparent',
-            }}
-          >
+          <h2 id="tips-heading" className="text-2xl font-semibold mb-6 text-foreground font-serif">
             {t('tips')}
           </h2>
           <div

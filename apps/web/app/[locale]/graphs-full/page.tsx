@@ -1493,7 +1493,7 @@ export default function GraphAlgorithmsPage() {
             <div className="p-2 rounded-xl bg-primary/10 border border-primary/20 shrink-0">
               <Network className="size-8 text-primary" />
             </div>
-            <h1 className="text-4xl font-bold tracking-tight min-w-0 break-words bg-linear-to-r/oklab from-emerald-400 via-teal-400 to-blue-400 bg-clip-text text-transparent">
+            <h1 className="text-4xl font-bold tracking-tight min-w-0 break-words text-foreground font-serif">
               {t('title')}
             </h1>
           </div>

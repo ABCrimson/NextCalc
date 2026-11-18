@@ -298,7 +298,7 @@ export function PDE3DClient() {
               <Box className="size-7 text-violet-700 dark:text-violet-400" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="text-3xl sm:text-4xl font-bold bg-linear-to-r/oklab from-violet-400 via-blue-400 to-cyan-400 bg-clip-text text-transparent">
+              <h1 className="text-3xl sm:text-4xl font-bold text-foreground font-serif">
                 {t('3d.title')}
               </h1>
               <p className="text-sm text-muted-foreground mt-0.5">{t('3d.description')}</p>

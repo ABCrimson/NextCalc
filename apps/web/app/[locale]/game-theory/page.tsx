@@ -253,7 +253,7 @@ export default function GameTheoryPage() {
               <Brain className="size-8 text-primary" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="text-4xl font-bold bg-linear-to-r/oklab from-primary via-[oklch(0.65_0.22_200)] to-[oklch(0.63_0.20_300)] bg-clip-text text-transparent leading-tight">
+              <h1 className="text-4xl font-bold leading-tight text-foreground font-serif">
                 {t('title')}
               </h1>
               <p className="text-base text-muted-foreground mt-0.5">{t('subtitle')}</p>

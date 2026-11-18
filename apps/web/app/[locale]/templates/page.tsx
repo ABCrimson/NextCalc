@@ -1048,7 +1048,7 @@ export default function TemplatesPage() {
               {t('badge')}
             </div>
 
-            <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold mb-5 bg-linear-to-r/oklab from-emerald-400 via-blue-400 to-purple-400 bg-clip-text text-transparent">
+            <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold mb-5 text-foreground font-serif">
               {t('heroTitle')}
             </h1>
 

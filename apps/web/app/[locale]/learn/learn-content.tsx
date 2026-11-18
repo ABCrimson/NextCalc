@@ -375,10 +375,8 @@ export function LearnContent({ topics, definitionCounts }: LearnContentProps) {
           initial="hidden"
           animate="visible"
         >
-          <h1 className="text-5xl font-bold mb-4">
-            <span className="bg-linear-to-r/oklab from-blue-400 via-purple-400 to-pink-400 bg-clip-text text-transparent">
-              {t('title')}
-            </span>
+          <h1 className="text-5xl font-bold mb-4 font-serif">
+            <span className="text-foreground">{t('title')}</span>
           </h1>
           <p className="text-xl text-muted-foreground max-w-3xl mx-auto">{t('heroDescription')}</p>
         </m.div>

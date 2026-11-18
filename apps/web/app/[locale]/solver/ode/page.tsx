@@ -1631,9 +1631,7 @@ export default function ODESolverPage() {
               <Activity className="size-8 text-violet-700 dark:text-violet-400" />
             </div>
             <div>
-              <h1 className="text-4xl font-bold bg-linear-to-r/oklab from-violet-400 via-blue-400 to-cyan-400 bg-clip-text text-transparent">
-                {t('odeTitle')}
-              </h1>
+              <h1 className="text-4xl font-bold text-foreground font-serif">{t('odeTitle')}</h1>
               <p className="text-sm text-muted-foreground mt-1">{t('odeSubtitle')}</p>
             </div>
           </div>

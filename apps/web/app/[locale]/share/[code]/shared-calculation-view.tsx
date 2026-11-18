@@ -137,7 +137,7 @@ export function SharedCalculationView({ shared }: SharedCalculationViewProps) {
               <div className="text-center mb-6">
                 <div className="inline-flex items-center gap-3">
                   <span className="text-2xl text-muted-foreground">=</span>
-                  <span className="text-4xl font-bold font-mono bg-linear-to-br/oklab from-sky-400 via-cyan-300 to-emerald-400 bg-clip-text text-transparent">
+                  <span className="text-4xl font-bold font-mono text-foreground">
                     {shared.result}
                   </span>
                 </div>

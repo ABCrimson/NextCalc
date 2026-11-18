@@ -526,10 +526,8 @@ export function DrillMode({ templateId, seed, onSeedChange, onExit }: DrillModeP
     >
       {/* Header */}
       <div className="text-center space-y-2">
-        <h1 className="text-3xl font-bold">
-          <span className="bg-linear-to-r/oklab from-orange-400 via-rose-400 to-pink-400 bg-clip-text text-transparent">
-            {t('drill.title')}
-          </span>
+        <h1 className="text-3xl font-bold font-serif">
+          <span className="text-foreground">{t('drill.title')}</span>
         </h1>
         <p className="text-muted-foreground">{t('drill.description')}</p>
       </div>

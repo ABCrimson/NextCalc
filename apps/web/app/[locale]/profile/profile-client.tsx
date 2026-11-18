@@ -474,15 +474,7 @@ export function ProfileClient() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
       >
-        <h1
-          className="text-3xl font-bold sm:text-4xl"
-          style={{
-            background: 'linear-gradient(135deg, oklch(0.75 0.18 264), oklch(0.72 0.20 300))',
-            backgroundClip: 'text',
-            WebkitBackgroundClip: 'text',
-            color: 'transparent',
-          }}
-        >
+        <h1 className="text-3xl font-bold sm:text-4xl text-foreground font-serif">
           {t('myProfile')}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">{t('myProfileSubtitle')}</p>

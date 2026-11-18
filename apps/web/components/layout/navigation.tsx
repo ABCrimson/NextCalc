@@ -187,9 +187,7 @@ export function Navigation() {
               />
               <div className="absolute -inset-1 bg-primary/20 rounded-full blur-md opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
             </div>
-            <span className="hidden font-bold sm:inline-block bg-linear-to-r/oklab from-foreground via-foreground to-primary bg-clip-text text-transparent bg-[length:200%_auto] transition-all duration-500 group-hover:bg-[position:100%_50%]">
-              NextCalc Pro
-            </span>
+            <span className="hidden font-bold sm:inline-block text-foreground">NextCalc Pro</span>
           </Link>
         </div>
 

@@ -234,7 +234,7 @@ export function SymbolicPageClient() {
             </div>
 
             <div>
-              <h1 className="text-4xl font-bold bg-linear-to-r/oklab from-violet-400 via-fuchsia-400 to-pink-400 bg-clip-text text-transparent">
+              <h1 className="text-4xl font-bold text-foreground font-serif">
                 Symbolic Mathematics
               </h1>
               <p className="text-base text-muted-foreground mt-1">

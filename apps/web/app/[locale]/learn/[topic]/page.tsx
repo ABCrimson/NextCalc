@@ -142,10 +142,8 @@ export default async function TopicPage({
 
       {/* Topic Header */}
       <div className="mb-8">
-        <h1 className="text-4xl font-bold mb-2">
-          <span className="bg-linear-to-r/oklab from-blue-600 to-purple-600 bg-clip-text text-transparent">
-            {topic}
-          </span>
+        <h1 className="text-4xl font-bold mb-2 font-serif">
+          <span className="text-foreground">{topic}</span>
         </h1>
         <p className="text-lg text-muted-foreground">{t('knowledgeBase', { topic })}</p>
       </div>

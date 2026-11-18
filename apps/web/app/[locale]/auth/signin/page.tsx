@@ -191,9 +191,7 @@ function SignInContent() {
               />
               <div className="absolute -inset-1.5 rounded-full bg-primary/20 blur-md opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
             </div>
-            <span className="text-xl font-bold bg-linear-to-r/oklab from-foreground via-foreground to-primary bg-clip-text text-transparent">
-              NextCalc Pro
-            </span>
+            <span className="text-xl font-bold text-foreground">NextCalc Pro</span>
           </Link>
 
           <div className="space-y-1 text-center">

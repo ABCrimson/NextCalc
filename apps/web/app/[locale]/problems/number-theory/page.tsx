@@ -3524,10 +3524,8 @@ export default function NumberTheoryPage() {
             ℕ
           </div>
           <div>
-            <h1 className="text-4xl font-bold">
-              <span className="bg-linear-to-r/oklab from-green-500 via-emerald-500 to-teal-500 bg-clip-text text-transparent">
-                {t('title')}
-              </span>
+            <h1 className="text-4xl font-bold font-serif">
+              <span className="text-foreground">{t('title')}</span>
             </h1>
           </div>
         </div>

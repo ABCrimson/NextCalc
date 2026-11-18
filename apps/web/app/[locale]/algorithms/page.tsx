@@ -312,7 +312,7 @@ function AlgorithmsView({ searchParams }: { searchParams: URLSearchParams }) {
               <span className="text-sm font-medium">{t('interactiveLearning')}</span>
             </div>
 
-            <h1 className="text-5xl md:text-6xl font-bold mb-6 bg-linear-to-r/oklab from-blue-400 via-purple-400 to-emerald-400 bg-clip-text text-transparent">
+            <h1 className="text-5xl md:text-6xl font-bold mb-6 text-foreground font-serif">
               {t('heroTitle')}
             </h1>
 

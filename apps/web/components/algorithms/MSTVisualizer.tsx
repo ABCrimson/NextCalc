@@ -87,9 +87,7 @@ export function MSTVisualizer() {
       >
         <div className="flex items-start justify-between">
           <div>
-            <h2 className="text-3xl font-bold bg-linear-to-r/oklab from-emerald-600 to-green-600 bg-clip-text text-transparent">
-              {t('mst.title')}
-            </h2>
+            <h2 className="text-3xl font-bold text-foreground font-serif">{t('mst.title')}</h2>
             <p className="text-muted-foreground mt-2">{t('mst.viz.subtitle')}</p>
           </div>
 

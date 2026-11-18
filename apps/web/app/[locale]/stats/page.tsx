@@ -65,13 +65,7 @@ export default async function StatsPage() {
               </div>
             </div>
 
-            <h1
-              className="text-4xl md:text-5xl font-bold bg-clip-text text-transparent"
-              style={{
-                backgroundImage:
-                  'linear-gradient(135deg, oklch(0.65 0.22 264) 0%, oklch(0.63 0.20 300) 50%, oklch(0.65 0.18 155) 100%)',
-              }}
-            >
+            <h1 className="text-4xl md:text-5xl font-bold text-foreground font-serif">
               {t('pageTitle')}
             </h1>
 
