@@ -756,7 +756,10 @@ function decideComplex(squareFree: Dense | null, re: number, im: number, tol: nu
  * ruling 86). With rho = tol·max(1, abs(z)), the membership radius, a non-real z is undecided without
  * its exact disk when its float complex Horner residual abs(F(z)) exceeds
  *   B(z) = 1e3·rho·D(abs(z) + rho) + 64·2^-52·Σ abs(a_i)·abs(z)^i,  D(s) = Σ i·abs(a_i)·s^(i-1),
- * or when the residual or B is not finite. It never refuses a member: a root ζ within rho of z gives
+ * or when the residual or B is not finite. It never refuses a member, except when the float term sum or B
+ * is not finite (|z| around 1e15 or more at degree 21 and above), which refuses by design; the rounding
+ * allowance is measured (worst 2.16·2^-53 over 60,167 roots up to degree 60), not proved beyond degree
+ * about 22. A root ζ within rho of z gives
  * abs(F(z)) = abs(F(z) - F(ζ)) <= rho·max over the disk of abs(F') <= rho·D(abs(z) + rho), and the
  * factor 1e3 and the rounding term absorb the float error of computing the residual, D and B. (The
  * 1e-6·term-sum bound of ruling 83 refused members near the origin, `x^2 = 0` at 1e-9·i, because
