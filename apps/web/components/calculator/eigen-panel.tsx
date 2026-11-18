@@ -12,7 +12,7 @@
  * - 2D eigenvector arrow visualization (for 2×2 matrices)
  * - KaTeX LaTeX rendering for all math output
  * - Framer Motion animations for result reveal
- * - WCAG 2.2 AAA accessibility throughout
+ * - Keyboard operable, with labelled controls
  *
  * Keyboard navigation:
  * - Tab / Shift+Tab: move between the size radio group, cells, and buttons

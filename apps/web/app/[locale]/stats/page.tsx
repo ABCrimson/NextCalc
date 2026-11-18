@@ -23,8 +23,6 @@ export async function generateMetadata({
  * - Regression analysis (linear, polynomial, exponential)
  * - Data visualization (box plots)
  * - Prediction tools
- *
- * Fully accessible with WCAG 2.2 AAA compliance.
  */
 export default async function StatsPage() {
   const t = await getTranslations('stats');

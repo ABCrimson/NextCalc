@@ -1318,7 +1318,8 @@
     "zkpDemo": {
       "toggleSecret": "Mostrar u ocultar el secreto",
       "soundnessDemoNote": "El grupo de esta demostración es lo bastante pequeño como para atacarlo por fuerza bruta en un navegador. La probabilidad de que un probador tramposo supere una ronda aquí es de aproximadamente 1 entre 10^6.",
-      "soundnessSecurityNote": "Sin el secreto, la probabilidad de un probador tramposo por ronda es 1 dividido por el tamaño del espacio de desafíos; en esta demostración los desafíos salen de [1, 10^6], es decir, cerca de 1/10^6. Los sistemas reales usan grupos de 2048 bits o más y espacios de desafíos de 2^128 o más, basados en la dificultad del logaritmo discreto."
+      "soundnessSecurityNote": "Sin el secreto, la probabilidad de un probador tramposo por ronda es 1 dividido por el tamaño del espacio de desafíos; en esta demostración los desafíos salen de [1, 10^6], es decir, cerca de 1/10^6. Los sistemas reales usan grupos de 2048 bits o más y espacios de desafíos de 2^128 o más, basados en la dificultad del logaritmo discreto.",
+      "rangeSimulationNote": "Simulación, no conocimiento cero"
     },
     "metadata": {
       "description": "Visualizaciones interactivas de algoritmos: transformadores, pruebas de conocimiento cero, computación cuántica, algoritmos de grafos, PageRank y metaaprendizaje. Aprende explorando.",
@@ -1528,7 +1529,7 @@
       "categories": "12 Categorías",
       "units": "80+ Unidades",
       "precision": "Alta precisión",
-      "accessibility": "WCAG 2.2 AAA"
+      "accessibility": "Accesible con teclado"
     },
     "feature": {
       "liveConversion": "Conversión en vivo",
@@ -1546,7 +1547,7 @@
       "highPrecision": "Alta precisión",
       "highPrecisionDesc": "Conversiones basadas en el SI con hasta 10 cifras significativas",
       "accessible": "Accesible",
-      "accessibleDesc": "Navegación completa por teclado y soporte para lectores de pantalla (WCAG 2.2 AAA)"
+      "accessibleDesc": "Navegación completa por teclado y soporte para lectores de pantalla"
     },
     "examples": {
       "kmMiles": "1 kilómetro = 0,621 371 millas = 3 280,84 pies",

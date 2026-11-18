@@ -1318,7 +1318,8 @@
     "zkpDemo": {
       "toggleSecret": "Afficher ou masquer le secret",
       "soundnessDemoNote": "Le groupe de cette démonstration est assez petit pour être cassé par force brute dans un navigateur. La probabilité qu'un prouveur tricheur réussisse une ronde ici est d'environ 1 sur 10^6.",
-      "soundnessSecurityNote": "Sans le secret, la probabilité d'un prouveur tricheur par ronde est égale à 1 divisé par la taille de l'espace des défis ; ici les défis sont tirés dans [1, 10^6], soit environ 1/10^6. Les systèmes réels utilisent des groupes de 2048 bits ou plus et des espaces de défis de 2^128 ou plus, fondés sur la difficulté du logarithme discret."
+      "soundnessSecurityNote": "Sans le secret, la probabilité d'un prouveur tricheur par ronde est égale à 1 divisé par la taille de l'espace des défis ; ici les défis sont tirés dans [1, 10^6], soit environ 1/10^6. Les systèmes réels utilisent des groupes de 2048 bits ou plus et des espaces de défis de 2^128 ou plus, fondés sur la difficulté du logarithme discret.",
+      "rangeSimulationNote": "Simulation, pas une preuve à divulgation nulle de connaissance"
     },
     "metadata": {
       "description": "Visualisations interactives d’algorithmes : transformeurs, preuves à divulgation nulle de connaissance, calcul quantique, algorithmes de graphes, PageRank et méta-apprentissage. Apprenez en explorant.",
@@ -1528,7 +1529,7 @@
       "categories": "12 catégories",
       "units": "80+ unités",
       "precision": "Haute précision",
-      "accessibility": "WCAG 2.2 AAA"
+      "accessibility": "Accessible au clavier"
     },
     "feature": {
       "liveConversion": "Conversion en direct",
@@ -1546,7 +1547,7 @@
       "highPrecision": "Haute précision",
       "highPrecisionDesc": "Conversions basées sur le SI avec jusqu'à 10 chiffres significatifs",
       "accessible": "Accessible",
-      "accessibleDesc": "Navigation complète au clavier et support des lecteurs d'écran (WCAG 2.2 AAA)"
+      "accessibleDesc": "Navigation complète au clavier et prise en charge des lecteurs d'écran"
     },
     "examples": {
       "kmMiles": "1 kilomètre = 0,621 371 mille = 3 280,84 pieds",

@@ -4,7 +4,7 @@
  * InstallPWA Component
  *
  * A fully accessible, type-safe component that prompts users to install
- * the NextCalc Pro Progressive Web App. Follows WCAG 2.2 AAA standards.
+ * the NextCalc Pro Progressive Web App.
  *
  * Features:
  * - Detects beforeinstallprompt event

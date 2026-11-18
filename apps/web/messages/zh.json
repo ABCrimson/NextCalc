@@ -1318,7 +1318,8 @@
     "zkpDemo": {
       "toggleSecret": "显示或隐藏密钥",
       "soundnessDemoNote": "此演示中的群足够小，可在浏览器中暴力破解。作弊的证明者在这里通过一轮的概率约为 10^6 分之一。",
-      "soundnessSecurityNote": "没有秘密时，作弊证明者每轮的成功概率等于挑战空间大小的倒数；本演示的挑战取自 [1, 10^6]，因此约为 1/10^6。实际系统使用 2048 位以上的群和 2^128 以上的挑战空间，依赖离散对数问题的困难性。"
+      "soundnessSecurityNote": "没有秘密时，作弊证明者每轮的成功概率等于挑战空间大小的倒数；本演示的挑战取自 [1, 10^6]，因此约为 1/10^6。实际系统使用 2048 位以上的群和 2^128 以上的挑战空间，依赖离散对数问题的困难性。",
+      "rangeSimulationNote": "模拟演示，并非零知识证明"
     },
     "metadata": {
       "description": "交互式算法可视化，涵盖 Transformer、零知识证明、量子计算、图算法、PageRank 和元学习。在探索中学习。",
@@ -1528,7 +1529,7 @@
       "categories": "12 个类别",
       "units": "80+ 种单位",
       "precision": "高精度",
-      "accessibility": "WCAG 2.2 AAA"
+      "accessibility": "支持键盘操作"
     },
     "feature": {
       "liveConversion": "实时转换",
@@ -1546,7 +1547,7 @@
       "highPrecision": "高精度",
       "highPrecisionDesc": "基于 SI 的转换，最多 10 位有效数字",
       "accessible": "无障碍",
-      "accessibleDesc": "完整的键盘导航和屏幕阅读器支持 (WCAG 2.2 AAA)"
+      "accessibleDesc": "完整的键盘导航和屏幕阅读器支持"
     },
     "examples": {
       "kmMiles": "1 千米 = 0.621 371 英里 = 3 280.84 英尺",

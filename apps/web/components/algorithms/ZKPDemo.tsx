@@ -1379,6 +1379,7 @@ export function ZKPDemo({
           <CardDescription>
             Prove a value is in range [0, 2^n - 1] without revealing it
           </CardDescription>
+          <p className="text-xs text-muted-foreground">{t('rangeSimulationNote')}</p>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">

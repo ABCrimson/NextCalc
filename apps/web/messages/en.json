@@ -1318,7 +1318,8 @@
     "zkpDemo": {
       "toggleSecret": "Show or hide the secret",
       "soundnessDemoNote": "This demo group is small enough to brute-force in a browser. A cheating prover's chance of passing a round here is about 1 in 10^6.",
-      "soundnessSecurityNote": "Without the secret, a cheating prover's chance per round equals 1 divided by the challenge space; this demo's challenges come from [1, 10^6], so about 1/10^6. Real deployments use groups of 2048+ bits and challenge spaces of 2^128 or more, based on the hardness of the discrete logarithm problem."
+      "soundnessSecurityNote": "Without the secret, a cheating prover's chance per round equals 1 divided by the challenge space; this demo's challenges come from [1, 10^6], so about 1/10^6. Real deployments use groups of 2048+ bits and challenge spaces of 2^128 or more, based on the hardness of the discrete logarithm problem.",
+      "rangeSimulationNote": "Simulation, not zero-knowledge"
     },
     "metadata": {
       "description": "Interactive algorithm visualizations including transformers, zero-knowledge proofs, quantum computing, graph algorithms, PageRank, and meta-learning. Learn by exploring.",
@@ -1528,7 +1529,7 @@
       "categories": "12 Categories",
       "units": "80+ Units",
       "precision": "High Precision",
-      "accessibility": "WCAG 2.2 AAA"
+      "accessibility": "Keyboard accessible"
     },
     "feature": {
       "liveConversion": "Live Conversion",
@@ -1546,7 +1547,7 @@
       "highPrecision": "High Precision",
       "highPrecisionDesc": "SI-based conversions with up to 10 significant figures",
       "accessible": "Accessible",
-      "accessibleDesc": "Full keyboard navigation and screen reader support (WCAG 2.2 AAA)"
+      "accessibleDesc": "Full keyboard navigation and screen reader support"
     },
     "examples": {
       "kmMiles": "1 kilometer = 0.621 371 miles = 3 280.84 feet",

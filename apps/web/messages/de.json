@@ -1318,7 +1318,8 @@
     "zkpDemo": {
       "toggleSecret": "Geheimnis ein- oder ausblenden",
       "soundnessDemoNote": "Die Gruppe dieser Demo ist klein genug, um sie in einem Browser per Brute Force zu knacken. Die Chance eines betrügenden Beweisers, hier eine Runde zu bestehen, liegt bei etwa 1 zu 10^6.",
-      "soundnessSecurityNote": "Ohne das Geheimnis entspricht die Chance eines betrügenden Beweisers pro Runde 1 geteilt durch die Größe des Challenge-Raums; die Challenges dieser Demo stammen aus [1, 10^6], also etwa 1/10^6. Echte Systeme nutzen Gruppen ab 2048 Bit und Challenge-Räume ab 2^128, gestützt auf die Schwierigkeit des diskreten Logarithmus."
+      "soundnessSecurityNote": "Ohne das Geheimnis entspricht die Chance eines betrügenden Beweisers pro Runde 1 geteilt durch die Größe des Challenge-Raums; die Challenges dieser Demo stammen aus [1, 10^6], also etwa 1/10^6. Echte Systeme nutzen Gruppen ab 2048 Bit und Challenge-Räume ab 2^128, gestützt auf die Schwierigkeit des diskreten Logarithmus.",
+      "rangeSimulationNote": "Simulation, kein Zero-Knowledge-Beweis"
     },
     "metadata": {
       "description": "Interaktive Algorithmen-Visualisierungen: Transformer, Zero-Knowledge-Beweise, Quantencomputing, Graphalgorithmen, PageRank und Meta-Learning. Lernen durch Erkunden.",
@@ -1528,7 +1529,7 @@
       "categories": "12 Categories",
       "units": "80+ Units",
       "precision": "High Precision",
-      "accessibility": "WCAG 2.2 AAA"
+      "accessibility": "Per Tastatur bedienbar"
     },
     "feature": {
       "liveConversion": "Live Conversion",
@@ -1546,7 +1547,7 @@
       "highPrecision": "High Precision",
       "highPrecisionDesc": "SI-based conversions with up to 10 significant figures",
       "accessible": "Accessible",
-      "accessibleDesc": "Full keyboard navigation and screen reader support (WCAG 2.2 AAA)"
+      "accessibleDesc": "Vollständige Tastaturnavigation und Unterstützung für Screenreader"
     },
     "examples": {
       "kmMiles": "1 Kilometer = 0,621 371 Meilen = 3 280,84 Fuß",

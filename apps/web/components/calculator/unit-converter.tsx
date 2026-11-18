@@ -34,7 +34,7 @@ import { cn } from '@/lib/utils';
  * - Keyboard navigable (Tab, Arrow keys for category selection)
  * - Screen reader friendly with live regions
  * - Focus management for inputs
- * - WCAG 2.2 AAA compliant
+ * - Keyboard operable, with labelled controls
  *
  * Behaviour:
  * - The result is derived from the input and units during render (useMemo)

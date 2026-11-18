@@ -229,3 +229,10 @@ describe('ZKPDemo range proof slider names', () => {
     expect(screen.getByRole('slider', { name: /^Bit Length: \d+$/ })).toBeInTheDocument();
   });
 });
+
+describe('ZKPDemo range proof label (spec 5.8)', () => {
+  it('labels the range proof a simulation, not zero-knowledge', async () => {
+    await openRange();
+    expect(screen.getByText('rangeSimulationNote')).toBeInTheDocument();
+  });
+});

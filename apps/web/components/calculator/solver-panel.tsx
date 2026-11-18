@@ -1177,7 +1177,6 @@ function ResultsPanel({ solution, onCopyAnswer, copied }: ResultsPanelProps) {
  * - Math expressions are read by screen readers from the MathML that KaTeX renders
  * - Errors announced via aria-live="assertive"
  * - Loading state announced via aria-busy
- * - WCAG 2.2 AAA color contrast on all text
  *
  * Performance:
  * - Dynamic import of math-engine to avoid bloating initial bundle
