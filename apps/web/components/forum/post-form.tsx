@@ -14,7 +14,7 @@
 import { CombinedGraphQLErrors } from '@apollo/client';
 import { useMutation } from '@apollo/client/react';
 import { AlertCircle, Hash, Loader2, Send } from 'lucide-react';
-import { m, useReducedMotion } from 'motion/react';
+import { m } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { useCallback, useState } from 'react';
 import { getTagStyle, TAGS } from '@/components/forum/forum-shared';
@@ -27,7 +27,6 @@ import { CREATE_FORUM_POST_MUTATION } from '@/lib/graphql/forum-operations';
 import { cn } from '@/lib/utils';
 
 export function PostForm() {
-  const prefersReduced = useReducedMotion();
   const router = useRouter();
   const t = useTranslations('forum');
 
@@ -98,13 +97,9 @@ export function PostForm() {
 
   return (
     <m.div
-      {...(prefersReduced
-        ? {}
-        : {
-            initial: { opacity: 0, y: 20 },
-            animate: { opacity: 1, y: 0 },
-            transition: { duration: 0.4 },
-          })}
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4 }}
       className="rounded-2xl border border-border p-6 space-y-5 bg-card"
     >
       <div className="space-y-2">

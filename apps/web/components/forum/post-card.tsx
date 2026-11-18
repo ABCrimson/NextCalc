@@ -9,7 +9,7 @@
  */
 
 import { ChevronRight, Clock, Eye, Hash, MessageSquare, Pin } from 'lucide-react';
-import { type MotionStyle, m, useReducedMotion } from 'motion/react';
+import { type MotionStyle, m } from 'motion/react';
 import { useFormatter } from 'next-intl';
 import { useCallback, useState } from 'react';
 import {
@@ -87,7 +87,6 @@ interface PostCardProps {
 }
 
 export function PostCard({ post, index }: PostCardProps) {
-  const prefersReduced = useReducedMotion();
   const format = useFormatter();
   const router = useRouter();
   const hue = getPostHue(post.id);
@@ -106,14 +105,10 @@ export function PostCard({ post, index }: PostCardProps) {
   return (
     <m.article
       layout
-      {...(prefersReduced
-        ? {}
-        : {
-            initial: { opacity: 0, y: 12 },
-            animate: { opacity: 1, y: 0 },
-            exit: { opacity: 0, y: -8 },
-            transition: { delay: index * 0.04, duration: 0.35, ease: [0.25, 0.46, 0.45, 0.94] },
-          })}
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -8 }}
+      transition={{ delay: index * 0.04, duration: 0.35, ease: [0.25, 0.46, 0.45, 0.94] }}
       className="group relative flex gap-4 rounded-2xl border p-5 transition-all duration-300 cursor-pointer text-foreground bg-[oklch(0.97_0.015_var(--post-hue))] dark:bg-[oklch(0.20_0.02_var(--post-hue)/0.45)]"
       style={cardStyle}
       onClick={handleClick}

@@ -20,7 +20,7 @@ vi.mock('motion/react', () => {
   const passthrough = ({ children, className }: { children?: ReactNode; className?: string }) => (
     <div className={className}>{children}</div>
   );
-  return { m: { div: passthrough }, useReducedMotion: () => true };
+  return { m: { div: passthrough } };
 });
 vi.mock('@/lib/actions/practice', () => ({ startPracticeSession, completePracticeSession }));
 vi.mock('@/components/math/drill-mode', () => ({ DrillMode: () => null }));

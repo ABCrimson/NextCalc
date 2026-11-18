@@ -790,9 +790,8 @@ export function PageRankGraphRenderer({
                 aria-label={t('nodeLabel', { label: node.label, rank: rank.toFixed(3) })}
                 aria-pressed={isSelected}
                 onKeyDown={(event) => handleNodeKeyDown(event, node.id)}
-                {...(prefersReduced
-                  ? {}
-                  : { initial: { scale: 0, opacity: 0 }, exit: { scale: 0, opacity: 0 } })}
+                initial={{ scale: 0, opacity: 0 }}
+                exit={{ scale: 0, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 transition={
                   prefersReduced ? { duration: 0 } : { type: 'spring', stiffness: 300, damping: 22 }

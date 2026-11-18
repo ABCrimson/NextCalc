@@ -8,7 +8,7 @@
  */
 
 import { ArrowLeft, PenLine } from 'lucide-react';
-import { m, useReducedMotion } from 'motion/react';
+import { m } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { PostForm } from '@/components/forum/post-form';
 import { Button } from '@/components/ui/button';
@@ -16,7 +16,6 @@ import { useRouter } from '@/i18n/navigation';
 
 export function NewPostClient() {
   const t = useTranslations('forum');
-  const prefersReduced = useReducedMotion();
   const router = useRouter();
 
   return (
@@ -26,13 +25,9 @@ export function NewPostClient() {
           {/* Back button */}
           <m.div
             className="mb-6"
-            {...(prefersReduced
-              ? {}
-              : {
-                  initial: { opacity: 0, x: -10 },
-                  animate: { opacity: 1, x: 0 },
-                  transition: { duration: 0.3 },
-                })}
+            initial={{ opacity: 0, x: -10 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.3 }}
           >
             <Button
               variant="ghost"
@@ -47,13 +42,9 @@ export function NewPostClient() {
           {/* Header */}
           <m.div
             className="mb-6"
-            {...(prefersReduced
-              ? {}
-              : {
-                  initial: { opacity: 0, y: -10 },
-                  animate: { opacity: 1, y: 0 },
-                  transition: { delay: 0.1, duration: 0.4 },
-                })}
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1, duration: 0.4 }}
           >
             <div className="flex items-center gap-3">
               <div className="p-2.5 rounded-xl bg-linear-to-br/oklab from-indigo-500/20 to-purple-500/20 border border-indigo-500/30">

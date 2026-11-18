@@ -17,7 +17,7 @@
 
 import { useMutation } from '@apollo/client/react';
 import { ThumbsUp } from 'lucide-react';
-import { m, useReducedMotion } from 'motion/react';
+import { m } from 'motion/react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useCallback, useOptimistic, useState, useTransition } from 'react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -38,7 +38,6 @@ export function UpvoteButton({
   initialCount,
   initialUpvoted,
 }: UpvoteButtonProps) {
-  const prefersReduced = useReducedMotion();
   const format = useFormatter();
   const t = useTranslations('forum');
   const { status } = useSession();
@@ -114,7 +113,7 @@ export function UpvoteButton({
           : 'bg-muted/30 text-muted-foreground hover:bg-muted/50 hover:text-foreground',
         !isAuthenticated && 'cursor-default opacity-80',
       )}
-      {...(prefersReduced ? {} : { whileTap: { scale: 0.85 } })}
+      whileTap={{ scale: 0.85 }}
       aria-label={
         optimistic.upvoted
           ? t('removeUpvoteAria', { count: optimistic.count })
@@ -123,13 +122,9 @@ export function UpvoteButton({
       aria-disabled={!isAuthenticated}
     >
       <m.div
-        {...(prefersReduced
-          ? {}
-          : {
-              animate: optimistic.upvoted
-                ? { scale: [1, 1.3, 1], rotate: [0, -10, 0] }
-                : { scale: 1, rotate: 0 },
-            })}
+        animate={
+          optimistic.upvoted ? { scale: [1, 1.3, 1], rotate: [0, -10, 0] } : { scale: 1, rotate: 0 }
+        }
         transition={{ duration: 0.3 }}
       >
         <ThumbsUp

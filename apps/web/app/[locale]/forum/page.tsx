@@ -29,7 +29,7 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
-import { AnimatePresence, m, useReducedMotion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { type SortMode, TAGS } from '@/components/forum/forum-shared';
@@ -85,7 +85,6 @@ function PostSkeleton() {
 export default function ForumPage() {
   const t = useTranslations('forum');
   const tCommon = useTranslations('common');
-  const prefersReduced = useReducedMotion();
   const router = useRouter();
   const locale = useLocale();
   const { status: authStatus } = useSession();
@@ -197,13 +196,9 @@ export default function ForumPage() {
           {/* Hero Header */}
           <m.header
             className="mb-10"
-            {...(prefersReduced
-              ? {}
-              : {
-                  initial: { opacity: 0, y: -20 },
-                  animate: { opacity: 1, y: 0 },
-                  transition: { duration: 0.5 },
-                })}
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5 }}
           >
             <div className="flex items-center gap-4 mb-3">
               <div className="relative">
@@ -253,13 +248,9 @@ export default function ForumPage() {
               {/* Search + Sort + New Post */}
               <m.div
                 className="flex flex-col sm:flex-row gap-3"
-                {...(prefersReduced
-                  ? {}
-                  : {
-                      initial: { opacity: 0, y: 10 },
-                      animate: { opacity: 1, y: 0 },
-                      transition: { delay: 0.15, duration: 0.4 },
-                    })}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.15, duration: 0.4 }}
               >
                 {/* Search */}
                 <div className="relative flex-1">
@@ -397,13 +388,9 @@ export default function ForumPage() {
             {/* Right: Sidebar */}
             <m.aside
               className="space-y-4"
-              {...(prefersReduced
-                ? {}
-                : {
-                    initial: { opacity: 0, x: 20 },
-                    animate: { opacity: 1, x: 0 },
-                    transition: { delay: 0.3, duration: 0.4 },
-                  })}
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: 0.3, duration: 0.4 }}
             >
               {/* Tags cloud */}
               <Card className="border-border bg-card">

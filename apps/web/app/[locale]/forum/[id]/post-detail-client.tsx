@@ -20,7 +20,7 @@ import {
   Pin,
   Send,
 } from 'lucide-react';
-import { m, useReducedMotion } from 'motion/react';
+import { m } from 'motion/react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { Suspense, useCallback, useState, useTransition } from 'react';
 import { CommentThread } from '@/components/forum/comment-thread';
@@ -88,7 +88,6 @@ interface PostDetailClientProps {
 
 export function PostDetailClient({ id }: PostDetailClientProps) {
   const t = useTranslations('forum');
-  const prefersReduced = useReducedMotion();
   const router = useRouter();
 
   return (
@@ -98,13 +97,9 @@ export function PostDetailClient({ id }: PostDetailClientProps) {
           {/* Back button */}
           <m.div
             className="mb-6"
-            {...(prefersReduced
-              ? {}
-              : {
-                  initial: { opacity: 0, x: -10 },
-                  animate: { opacity: 1, x: 0 },
-                  transition: { duration: 0.3 },
-                })}
+            initial={{ opacity: 0, x: -10 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.3 }}
           >
             <Button
               variant="ghost"
@@ -130,7 +125,6 @@ function PostDetailContent({ id }: PostDetailClientProps) {
   const tAuth = useTranslations('auth');
   const tCommon = useTranslations('common');
   const format = useFormatter();
-  const prefersReduced = useReducedMotion();
   const router = useRouter();
   const locale = useLocale();
   const { status: authStatus } = useSession();
@@ -287,13 +281,9 @@ function PostDetailContent({ id }: PostDetailClientProps) {
       {post && (
         <m.div
           className="space-y-6"
-          {...(prefersReduced
-            ? {}
-            : {
-                initial: { opacity: 0, y: 20 },
-                animate: { opacity: 1, y: 0 },
-                transition: { duration: 0.4 },
-              })}
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4 }}
         >
           {/* Main post card */}
           <article

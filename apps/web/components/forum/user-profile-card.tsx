@@ -8,7 +8,7 @@
  */
 
 import { Calendar, Crown, FileText, MessageSquare, Shield, User } from 'lucide-react';
-import { m, useReducedMotion } from 'motion/react';
+import { m } from 'motion/react';
 import { useFormatter } from 'next-intl';
 import { getInitials, type UserProfileData } from '@/components/forum/forum-shared';
 import { Badge } from '@/components/ui/badge';
@@ -37,7 +37,6 @@ const ROLE_CONFIG: Record<string, { label: string; icon: typeof Shield; classNam
 };
 
 export function UserProfileCard({ user }: UserProfileCardProps) {
-  const prefersReduced = useReducedMotion();
   const format = useFormatter();
   const roleConfig = ROLE_CONFIG[user.role] ??
     ROLE_CONFIG['USER'] ?? {
@@ -51,13 +50,9 @@ export function UserProfileCard({ user }: UserProfileCardProps) {
 
   return (
     <m.div
-      {...(prefersReduced
-        ? {}
-        : {
-            initial: { opacity: 0, y: 20 },
-            animate: { opacity: 1, y: 0 },
-            transition: { duration: 0.4 },
-          })}
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4 }}
       className="rounded-2xl border border-border p-6 bg-card"
     >
       <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">

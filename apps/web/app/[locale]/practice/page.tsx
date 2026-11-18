@@ -9,7 +9,7 @@ import {
 } from '@nextcalc/math-engine/problems';
 import { randomSeedString } from '@nextcalc/math-engine/problems/templates';
 import { Play, Settings, Target, Timer, TrendingUp, Zap } from 'lucide-react';
-import { m, useReducedMotion } from 'motion/react';
+import { m } from 'motion/react';
 import { useSearchParams } from 'next/navigation';
 import { type MessageKeys, type Messages, type NestedKeyOf, useTranslations } from 'next-intl';
 import {
@@ -180,7 +180,7 @@ function StatCard({ data }: { data: StatCardData }) {
  * Accessibility:
  * - Keyboard navigation through all form controls
  * - Focus rings on all interactive elements (focus-visible)
- * - Respects prefers-reduced-motion for all animations
+ * - Reduced motion: the app-wide MotionConfig switches transform animations off
  * - Semantic form structure with associated labels
  * - Screen reader announcements via aria-live on the empty-state region
  */
@@ -205,8 +205,6 @@ function PracticePageInner() {
     FormData
   >(startPracticeSession, { success: false });
   const sessionIdRef = useRef<string | null>(null);
-
-  const prefersReduced = useReducedMotion() ?? false;
 
   // ── Infinite-drill URL state (?mode=drill&template=…&seed=…) ────────────
   const drillActive = searchParams.get('mode') === 'drill';
@@ -369,12 +367,8 @@ function PracticePageInner() {
         {/* Hero Section */}
         <m.div
           className="mb-12 text-center"
-          {...(prefersReduced
-            ? {}
-            : {
-                initial: heroVariants.hidden,
-                animate: heroVariants.visible,
-              })}
+          initial={heroVariants.hidden}
+          animate={heroVariants.visible}
         >
           {/* Badge pill */}
           <div
@@ -419,14 +413,10 @@ function PracticePageInner() {
         {/* Stats Overview */}
         <m.div
           className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-12"
-          {...(prefersReduced
-            ? {}
-            : {
-                initial: 'hidden',
-                whileInView: 'visible',
-                viewport: { once: true },
-                variants: containerVariants,
-              })}
+          initial={'hidden'}
+          whileInView={'visible'}
+          viewport={{ once: true }}
+          variants={containerVariants}
           aria-label={t('practiceStats')}
         >
           {STAT_CARDS.map((data) => (
@@ -439,14 +429,10 @@ function PracticePageInner() {
           {/* Infinite Drill entry */}
           <m.div
             className="mb-6"
-            {...(prefersReduced
-              ? {}
-              : {
-                  initial: 'hidden',
-                  whileInView: 'visible',
-                  viewport: { once: true },
-                  variants: cardVariants,
-                })}
+            initial={'hidden'}
+            whileInView={'visible'}
+            viewport={{ once: true }}
+            variants={cardVariants}
           >
             <Card className="border-border bg-card">
               <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-5">
@@ -482,21 +468,17 @@ function PracticePageInner() {
           </m.div>
 
           <m.div
-            {...(prefersReduced
-              ? {}
-              : {
-                  initial: 'hidden',
-                  whileInView: 'visible',
-                  viewport: { once: true },
-                  variants: {
-                    hidden: { opacity: 0, y: 32 },
-                    visible: {
-                      opacity: 1,
-                      y: 0,
-                      transition: { duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] },
-                    },
-                  },
-                })}
+            initial={'hidden'}
+            whileInView={'visible'}
+            viewport={{ once: true }}
+            variants={{
+              hidden: { opacity: 0, y: 32 },
+              visible: {
+                opacity: 1,
+                y: 0,
+                transition: { duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] },
+              },
+            }}
           >
             <Card className="border-border bg-card">
               {/* Gradient top border accent */}
@@ -673,13 +655,9 @@ function PracticePageInner() {
 
                 {/* Start Button */}
                 <m.div
-                  {...(prefersReduced
-                    ? {}
-                    : {
-                        whileHover: { scale: 1.01 },
-                        whileTap: { scale: 0.99 },
-                        transition: { duration: 0.15 },
-                      })}
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.99 }}
+                  transition={{ duration: 0.15 }}
                 >
                   <Button
                     onClick={handleStartPractice}

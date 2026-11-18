@@ -10,7 +10,7 @@
 
 import { useMutation } from '@apollo/client/react';
 import { ChevronDown, ChevronUp, Loader2, MessageSquare, Reply, Trash2 } from 'lucide-react';
-import { AnimatePresence, m, useReducedMotion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useCallback, useState } from 'react';
 import { type CommentNode, type CommentReply, getInitials } from '@/components/forum/forum-shared';
@@ -44,7 +44,6 @@ function SingleComment({
   currentUserId,
   onCommentAdded,
 }: SingleCommentProps) {
-  const prefersReduced = useReducedMotion();
   const format = useFormatter();
   const t = useTranslations('forum');
   const [showReplyForm, setShowReplyForm] = useState(false);
@@ -98,13 +97,9 @@ function SingleComment({
 
   return (
     <m.div
-      {...(prefersReduced
-        ? {}
-        : {
-            initial: { opacity: 0, y: 8 },
-            animate: { opacity: 1, y: 0 },
-            transition: { duration: 0.25 },
-          })}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25 }}
       className={cn('relative', isReply && 'ml-8 pl-4 border-l-2 border-border/50')}
     >
       <div className="flex gap-3 py-3">
@@ -198,13 +193,9 @@ function SingleComment({
           <AnimatePresence>
             {showReplyForm && (
               <m.div
-                {...(prefersReduced
-                  ? {}
-                  : {
-                      initial: { opacity: 0, height: 0 },
-                      animate: { opacity: 1, height: 'auto' },
-                      exit: { opacity: 0, height: 0 },
-                    })}
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
                 className="mt-3 space-y-2 overflow-hidden"
               >
                 <Textarea

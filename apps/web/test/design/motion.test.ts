@@ -37,4 +37,17 @@ describe('P13 motion', () => {
       .sort();
     expect(found).toEqual(STATE_BOUND);
   });
+
+  // The server renders without a reduced-motion preference, so an element sent
+  // with an inline `initial` style stays hidden when a reduced-motion client
+  // drops `animate` through a conditional JSX spread. `MotionConfig
+  // reducedMotion="user"` already switches transform animations off, so the
+  // props are passed unconditionally.
+  it('no motion props are spread conditionally on reduced motion', () => {
+    const pattern = /[{][.][.][.][(]\s*\w*[Rr]educ\w*\s*[?]\s*[{][}]\s*:\s*[{]/g;
+    const found = sourceFiles(['app', 'components'], ['.ts', '.tsx']).flatMap((file) =>
+      [...file.text.matchAll(pattern)].map((m) => `${file.rel}:${lineOf(file.text, m.index)}`),
+    );
+    expect(found).toEqual([]);
+  });
 });

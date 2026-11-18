@@ -9,7 +9,7 @@
 
 import { useSuspenseQuery } from '@apollo/client/react';
 import { AlertCircle, ArrowLeft, Clock, Eye, MessageSquare, ThumbsUp } from 'lucide-react';
-import { m, useReducedMotion } from 'motion/react';
+import { m } from 'motion/react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { Suspense } from 'react';
 import { getPostHue } from '@/components/forum/forum-shared';
@@ -58,7 +58,6 @@ interface UserProfileClientProps {
 function UserProfileContent({ id }: UserProfileClientProps) {
   const t = useTranslations('forum');
   const format = useFormatter();
-  const prefersReduced = useReducedMotion();
   const router = useRouter();
 
   const { data, error } = useSuspenseQuery(FORUM_USER_PROFILE_QUERY, {
@@ -99,13 +98,9 @@ function UserProfileContent({ id }: UserProfileClientProps) {
       {user && (
         <m.div
           className="space-y-6"
-          {...(prefersReduced
-            ? {}
-            : {
-                initial: { opacity: 0, y: 20 },
-                animate: { opacity: 1, y: 0 },
-                transition: { duration: 0.4 },
-              })}
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4 }}
         >
           {/* Profile card */}
           <UserProfileCard user={user} />
@@ -135,13 +130,9 @@ function UserProfileContent({ id }: UserProfileClientProps) {
                   return (
                     <m.div
                       key={post.id}
-                      {...(prefersReduced
-                        ? {}
-                        : {
-                            initial: { opacity: 0, y: 8 },
-                            animate: { opacity: 1, y: 0 },
-                            transition: { delay: i * 0.04, duration: 0.3 },
-                          })}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: i * 0.04, duration: 0.3 }}
                     >
                       <Link
                         href={`/forum/${post.id}`}
@@ -214,7 +205,6 @@ function UserProfileContent({ id }: UserProfileClientProps) {
 
 export function UserProfileClient({ id }: UserProfileClientProps) {
   const t = useTranslations('forum');
-  const prefersReduced = useReducedMotion();
   const router = useRouter();
 
   return (
@@ -224,13 +214,9 @@ export function UserProfileClient({ id }: UserProfileClientProps) {
           {/* Back button */}
           <m.div
             className="mb-6"
-            {...(prefersReduced
-              ? {}
-              : {
-                  initial: { opacity: 0, x: -10 },
-                  animate: { opacity: 1, x: 0 },
-                  transition: { duration: 0.3 },
-                })}
+            initial={{ opacity: 0, x: -10 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.3 }}
           >
             <Button
               variant="ghost"

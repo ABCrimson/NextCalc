@@ -23,7 +23,7 @@ import {
   Timer,
   XCircle,
 } from 'lucide-react';
-import { m, useReducedMotion } from 'motion/react';
+import { m } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import type { KeyboardEvent, ReactNode } from 'react';
 import {
@@ -373,7 +373,6 @@ function DrillProblemCard({ instance, template, onAnswered }: DrillProblemCardPr
  */
 export function DrillMode({ templateId, seed, onSeedChange, onExit }: DrillModeProps) {
   const t = useTranslations('practice');
-  const prefersReduced = useReducedMotion() ?? false;
 
   const [tally, setTally] = useState<DrillTally>({
     attempted: 0,
@@ -516,13 +515,9 @@ export function DrillMode({ templateId, seed, onSeedChange, onExit }: DrillModeP
   return (
     <m.div
       className="max-w-3xl mx-auto space-y-6"
-      {...(prefersReduced
-        ? {}
-        : {
-            initial: { opacity: 0, y: 16 },
-            animate: { opacity: 1, y: 0 },
-            transition: { duration: 0.3, ease: [0.25, 0.46, 0.45, 0.94] },
-          })}
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, ease: [0.25, 0.46, 0.45, 0.94] }}
     >
       {/* Header */}
       <div className="text-center space-y-2">
