@@ -904,7 +904,6 @@ export function PageRankGraphRenderer({
           right: 12,
           padding: '4px 10px',
           background: 'rgba(0,0,0,0.55)',
-          backdropFilter: 'blur(8px)',
           borderRadius: 8,
           fontSize: 11,
           color: 'rgba(255,255,255,0.7)',

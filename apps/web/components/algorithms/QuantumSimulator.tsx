@@ -609,13 +609,7 @@ export function QuantumSimulator({
         {/* ===== Visualization panel ===== */}
         <div className="lg:col-span-2 space-y-6">
           {/* State vector */}
-          <Card
-            style={{
-              background: 'linear-gradient(135deg, rgba(22,18,50,0.45), rgba(18,16,40,0.45))',
-              backdropFilter: 'blur(12px)',
-              border: '1px solid rgba(90,70,180,0.25)',
-            }}
-          >
+          <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Activity className="size-5 text-primary" />
@@ -669,13 +663,7 @@ export function QuantumSimulator({
           </Card>
 
           {/* Circuit diagram */}
-          <Card
-            style={{
-              background: 'linear-gradient(135deg, rgba(22,18,50,0.45), rgba(18,16,40,0.45))',
-              backdropFilter: 'blur(12px)',
-              border: '1px solid rgba(90,70,180,0.25)',
-            }}
-          >
+          <Card>
             <CardHeader>
               <div className="flex items-center justify-between">
                 <CardTitle>Circuit Diagram</CardTitle>
@@ -1043,42 +1031,34 @@ export function QuantumSimulator({
           </CardHeader>
           <CardContent>
             <Tabs defaultValue="basics" suppressHydrationWarning>
-              <TabsList
-                className="grid w-full grid-cols-5 h-auto p-1 rounded-xl"
-                style={{
-                  background:
-                    'linear-gradient(135deg, rgba(10,8,28,0.55) 0%, rgba(18,14,42,0.55) 100%)',
-                  backdropFilter: 'blur(12px)',
-                  border: '1px solid rgba(90,70,180,0.25)',
-                }}
-              >
+              <TabsList className="grid w-full grid-cols-5 h-auto p-1 rounded-xl">
                 <TabsTrigger
                   value="basics"
-                  className="py-2 text-xs sm:text-sm rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
+                  className="py-2 text-xs sm:text-sm data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
                 >
                   Basics
                 </TabsTrigger>
                 <TabsTrigger
                   value="gates"
-                  className="py-2 text-xs sm:text-sm rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
+                  className="py-2 text-xs sm:text-sm data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
                 >
                   Gates
                 </TabsTrigger>
                 <TabsTrigger
                   value="states"
-                  className="py-2 text-xs sm:text-sm rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
+                  className="py-2 text-xs sm:text-sm data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
                 >
                   States
                 </TabsTrigger>
                 <TabsTrigger
                   value="shor"
-                  className="py-2 text-xs sm:text-sm rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
+                  className="py-2 text-xs sm:text-sm data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
                 >
                   Shor
                 </TabsTrigger>
                 <TabsTrigger
                   value="tips"
-                  className="py-2 text-xs sm:text-sm rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
+                  className="py-2 text-xs sm:text-sm data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
                 >
                   Tips
                 </TabsTrigger>

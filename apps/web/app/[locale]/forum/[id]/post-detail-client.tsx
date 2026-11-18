@@ -287,11 +287,9 @@ function PostDetailContent({ id }: PostDetailClientProps) {
         >
           {/* Main post card */}
           <article
-            className="relative rounded-2xl border p-6 space-y-4"
+            className="relative rounded-2xl border bg-card p-6 space-y-4"
             style={{
-              background: `oklch(0.20 0.02 ${hue} / 0.45)`,
               borderColor: `oklch(0.45 0.06 ${hue} / 0.3)`,
-              backdropFilter: 'blur(16px)',
             }}
           >
             {/* Left accent */}

@@ -967,7 +967,6 @@ export function MetaLearningPlayground({
                     style={{
                       background:
                         'linear-gradient(135deg, rgba(12,10,32,0.6) 0%, rgba(20,16,50,0.6) 100%)',
-                      backdropFilter: 'blur(8px)',
                       border: '1px solid rgba(90,70,160,0.3)',
                     }}
                   >
@@ -1072,19 +1071,16 @@ export function MetaLearningPlayground({
                       {
                         label: 'Current Loss',
                         value: statistics.currentLoss.toFixed(4),
-                        hue: 264,
                         delay: 0.1,
                       },
                       {
                         label: 'Best Loss',
                         value: statistics.bestLoss.toFixed(4),
-                        hue: 155,
                         delay: 0.2,
                       },
                       {
                         label: 'Avg Loss',
                         value: statistics.avgLoss.toFixed(4),
-                        hue: 250,
                         delay: 0.3,
                       },
                     ].map((s) => (
@@ -1093,20 +1089,10 @@ export function MetaLearningPlayground({
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: s.delay }}
-                        className="p-3 rounded-lg space-y-1"
-                        style={{
-                          background: `hsl(${s.hue},40%,12%,0.5)`,
-                          backdropFilter: 'blur(8px)',
-                          border: `1px solid hsl(${s.hue},50%,30%,0.4)`,
-                        }}
+                        className="p-3 rounded-lg space-y-1 bg-muted border border-border"
                       >
                         <div className="text-xs text-muted-foreground">{s.label}</div>
-                        <div
-                          className="text-lg font-mono font-bold"
-                          style={{ color: `hsl(${s.hue},65%,68%)` }}
-                        >
-                          {s.value}
-                        </div>
+                        <div className="text-lg font-mono font-bold text-foreground">{s.value}</div>
                       </m.div>
                     ))}
                   </div>
@@ -1330,36 +1316,28 @@ export function MetaLearningPlayground({
           </CardHeader>
           <CardContent>
             <Tabs defaultValue="concept">
-              <TabsList
-                className="grid w-full grid-cols-4 h-auto p-1 rounded-xl"
-                style={{
-                  background:
-                    'linear-gradient(135deg, rgba(10,8,28,0.55) 0%, rgba(18,14,42,0.55) 100%)',
-                  backdropFilter: 'blur(12px)',
-                  border: '1px solid rgba(90,70,180,0.25)',
-                }}
-              >
+              <TabsList className="grid w-full grid-cols-4 h-auto p-1 rounded-xl">
                 <TabsTrigger
                   value="concept"
-                  className="py-2 text-xs sm:text-sm rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
+                  className="py-2 text-xs sm:text-sm data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
                 >
                   Concept
                 </TabsTrigger>
                 <TabsTrigger
                   value="algorithm"
-                  className="py-2 text-xs sm:text-sm rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
+                  className="py-2 text-xs sm:text-sm data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
                 >
                   Algorithm
                 </TabsTrigger>
                 <TabsTrigger
                   value="visualization"
-                  className="py-2 text-xs sm:text-sm rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
+                  className="py-2 text-xs sm:text-sm data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
                 >
                   Visualization
                 </TabsTrigger>
                 <TabsTrigger
                   value="tips"
-                  className="py-2 text-xs sm:text-sm rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
+                  className="py-2 text-xs sm:text-sm data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
                 >
                   Tips
                 </TabsTrigger>

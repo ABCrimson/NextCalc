@@ -1452,7 +1452,6 @@ export function BifurcationDiagramRenderer({
               left: hoveredPoint.screenX + 16,
               top: hoveredPoint.screenY - 48,
               background: 'linear-gradient(135deg,rgba(10,18,40,0.97),rgba(16,26,50,0.97))',
-              backdropFilter: 'blur(12px)',
               border: '1px solid rgba(52,211,153,0.3)',
             }}
           >
@@ -1491,7 +1490,6 @@ export function BifurcationDiagramRenderer({
             className="absolute top-3 right-14 px-3 py-1.5 text-xs font-semibold rounded-lg"
             style={{
               background: 'linear-gradient(135deg,rgba(52,211,153,0.16),rgba(129,140,248,0.16))',
-              backdropFilter: 'blur(8px)',
               border: '1px solid rgba(52,211,153,0.35)',
               color: '#34d399',
             }}
@@ -1510,7 +1508,6 @@ export function BifurcationDiagramRenderer({
         className="absolute bottom-3 left-3 px-2.5 py-1.5 rounded-lg text-[10px] font-mono pointer-events-none"
         style={{
           background: 'rgba(6,10,24,0.78)',
-          backdropFilter: 'blur(8px)',
           border: '1px solid rgba(100,116,139,0.22)',
           color: '#475569',
         }}

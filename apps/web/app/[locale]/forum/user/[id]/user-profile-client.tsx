@@ -136,11 +136,9 @@ function UserProfileContent({ id }: UserProfileClientProps) {
                     >
                       <Link
                         href={`/forum/${post.id}`}
-                        className="relative block group overflow-hidden rounded-xl border p-4 transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        className="relative block group overflow-hidden rounded-xl border bg-card p-4 transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                         style={{
-                          background: `oklch(0.20 0.02 ${hue} / 0.35)`,
                           borderColor: `oklch(0.45 0.06 ${hue} / 0.25)`,
-                          backdropFilter: 'blur(12px)',
                         }}
                       >
                         <div

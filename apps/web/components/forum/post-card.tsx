@@ -95,7 +95,6 @@ export function PostCard({ post, index }: PostCardProps) {
   const cardStyle: PostCardStyle = {
     '--post-hue': hue,
     borderColor: `oklch(0.45 0.06 ${hue} / 0.3)`,
-    backdropFilter: 'blur(16px)',
   };
 
   const handleClick = useCallback(() => {

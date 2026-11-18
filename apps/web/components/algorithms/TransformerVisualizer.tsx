@@ -693,7 +693,6 @@ export function TransformerVisualizer({
                   style={{
                     background:
                       'linear-gradient(135deg, rgba(10,10,28,0.72) 0%, rgba(18,14,42,0.72) 100%)',
-                    backdropFilter: 'blur(12px)',
                     border: '1px solid rgba(100,80,200,0.20)',
                   }}
                 >
@@ -707,7 +706,6 @@ export function TransformerVisualizer({
                     className="absolute top-2.5 right-2.5 px-2.5 py-1 text-[0.68rem] font-semibold rounded-full"
                     style={{
                       background: 'rgba(20,14,50,0.65)',
-                      backdropFilter: 'blur(6px)',
                       border: '1px solid rgba(120,90,220,0.30)',
                       color: 'oklch(0.78 0.12 270)',
                     }}
@@ -719,7 +717,6 @@ export function TransformerVisualizer({
                       className="absolute bottom-2.5 left-2.5 px-2.5 py-1 text-[0.68rem] rounded-full"
                       style={{
                         background: 'rgba(20,14,50,0.65)',
-                        backdropFilter: 'blur(6px)',
                         border: '1px solid rgba(120,90,220,0.30)',
                         color: 'oklch(0.82 0.08 300)',
                       }}
@@ -742,7 +739,6 @@ export function TransformerVisualizer({
                       gridTemplateColumns: `6rem repeat(${config.sequenceLength}, minmax(3.5rem, 4.5rem))`,
                       background:
                         'linear-gradient(135deg, rgba(10,8,28,0.60) 0%, rgba(18,14,42,0.60) 100%)',
-                      backdropFilter: 'blur(12px)',
                       border: '1px solid rgba(90,70,180,0.18)',
                     }}
                     aria-label={t('matrix.heatmapLabel')}
@@ -1136,36 +1132,28 @@ export function TransformerVisualizer({
           </CardHeader>
           <CardContent>
             <Tabs defaultValue="overview">
-              <TabsList
-                className="grid w-full grid-cols-2 sm:grid-cols-4 h-auto p-1 rounded-xl"
-                style={{
-                  background:
-                    'linear-gradient(135deg, rgba(10,8,28,0.55) 0%, rgba(18,14,42,0.55) 100%)',
-                  backdropFilter: 'blur(12px)',
-                  border: '1px solid rgba(90,70,180,0.25)',
-                }}
-              >
+              <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 h-auto p-1 rounded-xl">
                 <TabsTrigger
                   value="overview"
-                  className="text-xs sm:text-sm py-2 rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
+                  className="text-xs sm:text-sm py-2 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
                 >
                   {t('explain.tabs.overview')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="math"
-                  className="text-xs sm:text-sm py-2 rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
+                  className="text-xs sm:text-sm py-2 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
                 >
                   {t('explain.tabs.math')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="multihead"
-                  className="text-xs sm:text-sm py-2 rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
+                  className="text-xs sm:text-sm py-2 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
                 >
                   {t('explain.tabs.multihead')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="tips"
-                  className="text-xs sm:text-sm py-2 rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
+                  className="text-xs sm:text-sm py-2 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
                 >
                   {t('explain.tabs.tips')}
                 </TabsTrigger>

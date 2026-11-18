@@ -525,7 +525,6 @@ export function FrequencySpectrumRenderer({
               top: hoveredBin.screenY - 70,
               background:
                 'linear-gradient(135deg, rgba(15,23,42,0.95) 0%, rgba(30,41,59,0.95) 100%)',
-              backdropFilter: 'blur(12px)',
               border: '1px solid rgba(99,102,241,0.3)',
             }}
           >
@@ -559,7 +558,6 @@ export function FrequencySpectrumRenderer({
             style={{
               background:
                 'linear-gradient(135deg, rgba(6,182,212,0.2) 0%, rgba(99,102,241,0.2) 100%)',
-              backdropFilter: 'blur(8px)',
               border: '1px solid rgba(6,182,212,0.4)',
               color: '#06b6d4',
             }}
@@ -577,7 +575,6 @@ export function FrequencySpectrumRenderer({
         className="absolute bottom-2 left-2 px-3 py-1.5 rounded-lg text-xs font-mono"
         style={{
           background: 'linear-gradient(135deg, rgba(15,23,42,0.8) 0%, rgba(30,41,59,0.8) 100%)',
-          backdropFilter: 'blur(8px)',
           border: '1px solid rgba(100,116,139,0.3)',
           color: '#94a3b8',
         }}

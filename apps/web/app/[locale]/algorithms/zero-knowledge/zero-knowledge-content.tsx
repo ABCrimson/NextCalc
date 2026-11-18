@@ -35,24 +35,17 @@ export function ZeroKnowledgeContent() {
 
       {/* Main tabs */}
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'interactive' | 'gpu')}>
-        <TabsList
-          className="grid w-full grid-cols-2 h-auto p-1 rounded-xl"
-          style={{
-            background: 'linear-gradient(135deg, rgba(10,8,28,0.55) 0%, rgba(18,14,42,0.55) 100%)',
-            backdropFilter: 'blur(12px)',
-            border: '1px solid rgba(90,70,180,0.25)',
-          }}
-        >
+        <TabsList className="grid w-full grid-cols-2 h-auto p-1 rounded-xl">
           <TabsTrigger
             value="interactive"
-            className="flex items-center gap-1.5 py-2.5 text-xs sm:text-sm rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
+            className="flex items-center gap-1.5 py-2.5 text-xs sm:text-sm data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
           >
             <Shield className="size-3.5 shrink-0" aria-hidden="true" />
             {t('interactiveProtocols')}
           </TabsTrigger>
           <TabsTrigger
             value="gpu"
-            className="flex items-center gap-1.5 py-2.5 text-xs sm:text-sm rounded-lg data-[state=active]:bg-white/10 data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
+            className="flex items-center gap-1.5 py-2.5 text-xs sm:text-sm data-[state=active]:text-foreground data-[state=inactive]:text-muted-foreground"
           >
             <Zap className="size-3.5 shrink-0" aria-hidden="true" />
             {t('gpuAcceleration')}

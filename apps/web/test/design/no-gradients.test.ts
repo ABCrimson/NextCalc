@@ -84,7 +84,9 @@ describe('shadows only on overlays (spec 5.9 step 1)', () => {
 });
 
 // Ruling 20: blur glass only on true overlays. Each entry is a file and the number of
-// backdrop-blur tokens it keeps: the overlay primitives, the two AlertDialog scrims
+// backdrop-blur tokens it keeps; the same map also counts the inline spelling
+// (`backdropFilter`, `WebkitBackdropFilter`, `backdrop-filter` outside .css, ruling 26),
+// of which no file keeps any: the overlay primitives, the two AlertDialog scrims
 // (fixed inset-0 z-50), the sticky top bars of /plot and /templates, and the floating
 // popovers and menus with a bg-popover fill. A new file or a changed count fails.
 const BLUR_OVERLAYS: Readonly<Record<string, number>> = {
@@ -164,6 +166,16 @@ describe('glow, decorative loops and glass (spec 5.1, 5.8)', () => {
   it('blur glass only on the overlay allow-list (ruling 20)', () => {
     const counts: Record<string, number> = {};
     for (const hit of hits(/(?<![A-Za-z0-9_-])backdrop-blur(?![A-Za-z0-9_])/g)) {
+      const rel = hit.slice(0, hit.indexOf(':'));
+      counts[rel] = (counts[rel] ?? 0) + 1;
+    }
+    // Ruling 26: the inline spelling is the same glass. .css is excluded because the
+    // `overlay` utility in globals.css is where the allowed backdrop-filter lives.
+    const CODE = FILES.filter((file) => file.rel.endsWith('.css') === false);
+    for (const hit of hits(
+      /(?<![A-Za-z0-9_])(?:WebkitBackdropFilter|backdropFilter|backdrop-filter)(?![A-Za-z0-9_])/g,
+      CODE,
+    )) {
       const rel = hit.slice(0, hit.indexOf(':'));
       counts[rel] = (counts[rel] ?? 0) + 1;
     }

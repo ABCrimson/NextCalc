@@ -543,7 +543,6 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
               left: hoveredPoint.x + 16,
               top: hoveredPoint.y - 44,
               background: 'linear-gradient(135deg,rgba(12,20,44,0.96),rgba(20,30,58,0.96))',
-              backdropFilter: 'blur(12px)',
               border: '1px solid rgba(129,140,248,0.3)',
             }}
           >
@@ -577,7 +576,6 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
             className="absolute top-3 left-3 px-3 py-1.5 text-xs font-semibold rounded-lg"
             style={{
               background: 'linear-gradient(135deg,rgba(6,182,212,0.18),rgba(129,140,248,0.18))',
-              backdropFilter: 'blur(8px)',
               border: '1px solid rgba(6,182,212,0.38)',
               color: '#06b6d4',
             }}
@@ -596,7 +594,6 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
         className="absolute bottom-3 left-3 px-2.5 py-1.5 rounded-lg text-[10px] font-mono pointer-events-none"
         style={{
           background: 'rgba(8,14,32,0.75)',
-          backdropFilter: 'blur(8px)',
           border: '1px solid rgba(100,116,139,0.25)',
           color: '#64748b',
         }}
@@ -619,7 +616,7 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="absolute inset-0 flex items-center justify-center pointer-events-none"
-            style={{ background: 'rgba(0,0,0,0.08)', backdropFilter: 'blur(1px)' }}
+            style={{ background: 'rgba(0,0,0,0.08)' }}
           >
             <span className="px-3 py-1.5 rounded bg-black text-white text-xs font-medium">
               {t('rendering')}
