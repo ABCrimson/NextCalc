@@ -1539,3 +1539,22 @@ describe('verifyRoots: the step C review (controller rulings 79 to 84)', () => {
     expect(verifyRoots('x - 1 = 0', 'x', set([c(1, 0.01)], true), OPTS).verdict).toBe('refuted');
   });
 });
+
+describe('verifyRoots: a pre-filter that never refuses a member (controller ruling 86)', () => {
+  it('admits members near the origin, whose residual is tiny against a tiny term sum', () => {
+    // Each exact disk lies within the membership radius 1e-9·max(1, abs(z)); the 1e-6 term-sum
+    // filter of ruling 83 (b) refused them, while the mean-value bound admits them.
+    for (const [equation, z] of [
+      ['x^2 = 0', { real: 0, imag: 1e-9 }],
+      ['x^20 = 0', { real: 0, imag: 5e-10 }],
+      ['x^2 + 10^-12 = 0', { real: 4e-10, imag: 1e-6 }],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', set([z], false), OPTS);
+      expect([equation, r.verdict, status(r, 'roots.substitute')]).toEqual([
+        equation,
+        'checked',
+        'pass',
+      ]);
+    }
+  });
+});

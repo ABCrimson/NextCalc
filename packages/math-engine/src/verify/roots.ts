@@ -752,17 +752,31 @@ function decideComplex(squareFree: Dense | null, re: number, im: number, tol: nu
 }
 
 /**
- * Controller ruling 83 (b): a float pre-filter that can only refuse. A non-real z whose float complex
- * Horner residual exceeds 1e-6 times the term sum Σ abs(a_i)·abs(z)^i, or is not finite, is undecided
- * without its exact disk. A member, r(z) <= 1e-9·max(1, abs(z)), has a residual near deg·1e-9 of the
- * term sum, so it is never refused; if that were wrong, a member would read Unverified, never Checked.
+ * A float pre-filter that can only refuse (controller ruling 83 (b), with the bound of controller
+ * ruling 86). With rho = tol·max(1, abs(z)), the membership radius, a non-real z is undecided without
+ * its exact disk when its float complex Horner residual abs(F(z)) exceeds
+ *   B(z) = 1e3·rho·D(abs(z) + rho) + 64·2^-52·Σ abs(a_i)·abs(z)^i,  D(s) = Σ i·abs(a_i)·s^(i-1),
+ * or when the residual or B is not finite. It never refuses a member: a root ζ within rho of z gives
+ * abs(F(z)) = abs(F(z) - F(ζ)) <= rho·max over the disk of abs(F') <= rho·D(abs(z) + rho), and the
+ * factor 1e3 and the rounding term absorb the float error of computing the residual, D and B. (The
+ * 1e-6·term-sum bound of ruling 83 refused members near the origin, `x^2 = 0` at 1e-9·i, because
+ * the radius keeps an absolute floor while the term sum shrinks with abs(z).)
  */
-function floatAdmits(dense: Dense, re: number, im: number): boolean {
+function floatAdmits(dense: Dense, re: number, im: number, tol: number): boolean {
   const w = complexHorner(dense, { re, im });
   const modulus = Math.hypot(re, im);
-  const terms = dense.reduce((sum, a, i) => sum + Math.abs(toNumber(a)) * modulus ** i, 0);
+  const rho = tol * Math.max(1, modulus);
+  const reach = modulus + rho;
+  let terms = 0;
+  let slope = 0;
+  dense.forEach((a, i) => {
+    const size = Math.abs(toNumber(a));
+    terms += size * modulus ** i;
+    if (i > 0) slope += i * size * reach ** (i - 1);
+  });
+  const bound = 1e3 * rho * slope + 64 * Number.EPSILON * terms;
   const residual = Math.hypot(w.re, w.im);
-  return Number.isFinite(residual) && Number.isFinite(terms) && residual <= 1e-6 * terms;
+  return Number.isFinite(residual) && Number.isFinite(bound) && residual <= bound;
 }
 
 /** 1e-8 = (1e-4)^2, the squared top relative half-width of the step-5 ladder. */
@@ -798,7 +812,7 @@ const substituteStep: RootsStep = {
       // Controller ruling 83 (a): the exact disk of a non-real claim is the costly part (about 15 ms
       // at degree 24), so the budget clock is read before each one; an exhausted budget skips the
       // check `budget`, which only lowers the verdict (P6).
-      const admitted = im !== 0 && dense !== null && floatAdmits(dense, re, im);
+      const admitted = im !== 0 && dense !== null && floatAdmits(dense, re, im, tolOf(ctx));
       if (admitted && ctx.exhausted()) return skipped(substituteStep, line, 'budget');
       const decision =
         im === 0
