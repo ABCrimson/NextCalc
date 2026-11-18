@@ -54,9 +54,10 @@ interface DialogContentProps extends ComponentPropsWithoutRef<typeof DialogPrimi
 }
 
 /**
- * Modal content with a native Tailwind entry transition (`starting:` variant). Radix Presence
- * unmounts the content on close as soon as no CSS animation is running, so a closing transition
- * cannot play; exit motion needs `@keyframes` in `app/globals.css`.
+ * Modal content on paper-raised with the overlay shadow. It enters and exits through
+ * `@utility pop` (app/globals.css): a `@starting-style` entry transition, and on
+ * `[data-state='closed']` the finite `pop-out` keyframe animation, which keeps Radix Presence
+ * from unmounting the content until it ends. Both read --dur-pop (0ms under reduced motion).
  */
 function DialogContent({ className, children, ref, ...props }: DialogContentProps) {
   const t = useTranslations('common');
