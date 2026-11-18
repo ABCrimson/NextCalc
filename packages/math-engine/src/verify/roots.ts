@@ -36,6 +36,7 @@ import {
   underflowsAnywhere,
 } from './interp';
 import {
+  complexHorner,
   countRealRoots,
   type Dense,
   type DiskRadius,
@@ -270,6 +271,8 @@ interface RootsContext {
    * polynomial, or the gcd stopped at STURM_MAX_BITS.
    */
   readonly squareFree: () => Dense | null;
+  /** The budget clock (contract 9), read by step 4 before each exact disk (controller ruling 83). */
+  readonly exhausted: () => boolean;
 }
 
 function squareFreeOf(dense: Dense | null): Dense | null {
@@ -393,9 +396,11 @@ function withinPassTol(ctx: RootsContext, v: number, x: number): Interval | null
 }
 
 /**
- * The localization of rule (ii) (revision ruling 36 (b), refined by controller ruling 76): a pass at r
- * locates a root only through a certified sign change of a continuous F within d = 1e-4·max(1,
- * abs(r)) (the step-5 ladder's top half-width): r - d and r + d are finite floats, the point
+ * The localization of rule (ii) (revision ruling 36 (b), refined by controller rulings 76 and 80): a
+ * pass at r locates a root only through a certified sign change of a continuous F within d = h(r) =
+ * 1e-9·max(1, abs(r)), the width of rule (iii) and of a non-real claim's membership radius (the 1e-4
+ * zone only keeps a claim from being refuted: `sin(x) + 10^11 - 10^11 = 0` at 1e-5 changes sign
+ * across +-1e-4 and is no root): r - d and r + d are finite floats, the point
  * enclosures of F there are finite and exclude 0 with opposite signs, and F is certified continuous
  * on [r - d, r + d] (continuousOver, the cell certificate of rule (iii)). Same-sign sides locate
  * nothing (`x^2 + 10^-18 + 0.1*cos(x)^0 - 0.1 = 0` at 0 has a positive minimum below its enclosure
@@ -404,7 +409,7 @@ function withinPassTol(ctx: RootsContext, v: number, x: number): Interval | null
  * (`sin(x) + 10^20 - 10^20 = 0`, `tanh(x) = 1` at 25.8), stays unsigned beside r too.
  */
 function localized(ctx: RootsContext, r: number): boolean {
-  const d = ladderTop(r);
+  const d = hOf(r);
   const lo = r - d;
   const hi = r + d;
   if (!Number.isFinite(lo) || !Number.isFinite(hi)) return false;
@@ -413,6 +418,19 @@ function localized(ctx: RootsContext, r: number): boolean {
   if (!isFiniteInterval(below) || !isFiniteInterval(above)) return false;
   const signChange = (below.hi < 0 && above.lo > 0) || (below.lo > 0 && above.hi < 0);
   return signChange && continuousOver(ctx, lo, hi);
+}
+
+/**
+ * Step 3's pass at a clean probe x: withinPassTol, and the point enclosure within the absolute
+ * tolerance tol·min(1, T(x)) (controller ruling 81). An all-reals claim has no localization, so a
+ * residual small only against large cancelling terms locates nothing: `sin(x) + 10^40 - 10^40 = 0`
+ * rounds to 0 at every probe with an enclosure of about ±6e24, within 1e-9·T = 2e31. The slack of
+ * 2^-1022 is controller ruling 38's.
+ */
+function identityPass(ctx: RootsContext, v: number, x: number): boolean {
+  const e = withinPassTol(ctx, v, x);
+  const cap = tolOf(ctx) * Math.min(1, ctx.termScale(x));
+  return e !== null && Math.max(Math.abs(e.lo), Math.abs(e.hi)) <= cap + MIN_NORMAL;
 }
 
 /** E lies within the exact-zero slack [-2^-1022, 2^-1022] (controller ruling 38). */
@@ -606,15 +624,19 @@ const allRealsProbeStep: RootsStep = {
         // 'overflow' and 'unresolved' are non-structural: the point is dropped
         return cause === 'domain' || cause === 'pole' ? fail('undefined') : null;
       }
-      if (!isClean(v)) return null;
-      if (inWindow) clean++;
+      // Controller ruling 79: a certified non-zero fails at any finite magnitude, before the
+      // cleanliness drop (`10^9*abs(x-100) + 10^9*x - 10^11` is 1.8e12 at 1000); only a non-finite
+      // value is dropped. A clean window probe still counts before its fail, as it always did.
+      const cleanValue = isClean(v);
+      if (cleanValue && inWindow) clean++;
       if (
         Math.abs(v) > 1e3 * resScale(ctx, x) &&
         excludesZero(evalInterval(ctx.F, pointAt(ctx, x)))
       ) {
         return fail(formatNumber(v));
       }
-      if (withinPassTol(ctx, v, x) === null) exceeded = true;
+      if (!cleanValue) return null;
+      if (!identityPass(ctx, v, x)) exceeded = true;
       return null;
     };
     for (const point of points) {
@@ -657,8 +679,8 @@ function decideReal(ctx: RootsContext, r: number): Decision {
   }
   // (ii) The residual passes (withinPassTol, its enclosure holding 0: revision ruling 36 (a)) and
   // locates a root: an enclosure within the exact-zero slack, or a certified sign change of a
-  // continuous F across [r - d, r + d] (revision ruling 36 (b), controller ruling 76). A claim that
-  // misses it can still pass by (iii).
+  // continuous F across [r - h, r + h] (revision ruling 36 (b), controller rulings 76 and 80). A
+  // claim that misses it can still pass by (iii).
   const e = withinPassTol(ctx, v, r);
   if (e !== null && (withinSlack(e) || localized(ctx, r))) return PASS;
   // (iii) A certified sign change within h on both sides (the point enclosures at r - h and r + h
@@ -729,6 +751,20 @@ function decideComplex(squareFree: Dense | null, re: number, im: number, tol: nu
   return member === null ? TOO_LARGE : member ? PASS : UNDECIDED;
 }
 
+/**
+ * Controller ruling 83 (b): a float pre-filter that can only refuse. A non-real z whose float complex
+ * Horner residual exceeds 1e-6 times the term sum Σ abs(a_i)·abs(z)^i, or is not finite, is undecided
+ * without its exact disk. A member, r(z) <= 1e-9·max(1, abs(z)), has a residual near deg·1e-9 of the
+ * term sum, so it is never refused; if that were wrong, a member would read Unverified, never Checked.
+ */
+function floatAdmits(dense: Dense, re: number, im: number): boolean {
+  const w = complexHorner(dense, { re, im });
+  const modulus = Math.hypot(re, im);
+  const terms = dense.reduce((sum, a, i) => sum + Math.abs(toNumber(a)) * modulus ** i, 0);
+  const residual = Math.hypot(w.re, w.im);
+  return Number.isFinite(residual) && Number.isFinite(terms) && residual <= 1e-6 * terms;
+}
+
 /** 1e-8 = (1e-4)^2, the squared top relative half-width of the step-5 ladder. */
 const LADDER_TOP_SQUARED = rat(1n, 100_000_000n);
 
@@ -759,12 +795,17 @@ const substituteStep: RootsStep = {
         inconclusive = true; // roots.finite already failed it
         continue;
       }
+      // Controller ruling 83 (a): the exact disk of a non-real claim is the costly part (about 15 ms
+      // at degree 24), so the budget clock is read before each one; an exhausted budget skips the
+      // check `budget`, which only lowers the verdict (P6).
+      const admitted = im !== 0 && dense !== null && floatAdmits(dense, re, im);
+      if (admitted && ctx.exhausted()) return skipped(substituteStep, line, 'budget');
       const decision =
         im === 0
           ? decideReal(ctx, re)
-          : dense === null
-            ? UNDECIDED
-            : decideComplex(ctx.squareFree(), re, im, tolOf(ctx));
+          : admitted
+            ? decideComplex(ctx.squareFree(), re, im, tolOf(ctx))
+            : UNDECIDED;
       if (decision.kind === 'fail') {
         return failed(
           substituteStep,
@@ -1180,7 +1221,12 @@ function claimedPositions(
       const bracketed = brackets.has(ownerOf[index] ?? -1);
       return [{ at: re, width: bracketed ? hOf(re) : ladderTop(re) }];
     }
-    return Math.abs(im) <= hOf(re) ? [{ at: re, width: ladderTop(re) }] : [];
+    if (Math.abs(im) <= hOf(re)) return [{ at: re, width: ladderTop(re) }];
+    // Controller ruling 84: a claim in the 1e-4 zone of a real root, w(z) = 1e-4·max(1, abs(z)), is
+    // near it, so it is not counted as missing (revision ruling 38: "for real and non-real claims
+    // alike"). The drop test only, never a pass.
+    const w = ladderTop(Math.hypot(re, im));
+    return Math.abs(im) <= w ? [{ at: re, width: w }] : [];
   });
 }
 
@@ -1682,6 +1728,7 @@ function inertContext(
     claimText,
     exact: () => ({ kind: 'skip', reason: 'unsupported' }),
     squareFree: () => null,
+    exhausted: () => true,
   };
 }
 
@@ -1795,6 +1842,7 @@ export function verifyRoots(
     claimText,
     exact: once(() => exactKernelOf(dense, polyReason)),
     squareFree: once(() => squareFreeOf(dense)),
+    exhausted: () => clock.exhausted(),
   };
 
   const state = emptyState();

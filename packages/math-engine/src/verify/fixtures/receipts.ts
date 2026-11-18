@@ -245,11 +245,13 @@ export const S1_FIXTURE_CALLS: readonly FixtureCall[] = [
     verdict: 'unverified',
   },
   {
+    // Controller ruling 79: the far probes at -10^2 and below certify F = exp(-x-30) > 0 at any
+    // finite magnitude (exp(70) at -100), so the false allReals claim is refuted; no probe passes.
     name: 'no floor for a probe (2.1 row 42)',
     equation: 'exp(-x-30) = 0',
     variable: 'x',
     claim: ALL_REALS,
-    verdict: 'unverified',
+    verdict: 'refuted',
   },
   {
     name: 'float divisor 0, true divisor not (2.1 row 43)',
@@ -304,10 +306,15 @@ const assertsComplete = (claim: RootsClaim): boolean =>
  * The positions a sturmCount bracket must keep clear of: every finite real claim, plus Re z of every
  * finite non-real claim with abs(Im z) <= h(Re z) (rulings 60, 61, 69, 70).
  */
-const claimedPositions = (claim: RootsClaim): number[] =>
+const claimedPositions = (claim: RootsClaim): { at: number; width: number }[] =>
   claimedValues(claim)
-    .filter((p) => Number.isFinite(p.re) && Number.isFinite(p.im) && Math.abs(p.im) <= h(p.re))
-    .map((p) => p.re);
+    .filter((p) => Number.isFinite(p.re) && Number.isFinite(p.im))
+    .flatMap((p) => {
+      // The ladder top about abs(z), never narrower than about Re z: a real claim, a claim within h
+      // of the axis (ruling 61) and a non-real claim in the 1e-4 zone (controller ruling 84) alike.
+      const width = ladderTop(Math.hypot(p.re, p.im));
+      return Math.abs(p.im) <= Math.max(h(p.re), width) ? [{ at: p.re, width }] : [];
+    });
 
 /**
  * The functions of the parser's MathFunction union (parser/ast.ts) that jump inside their domain,
@@ -410,11 +417,12 @@ export function witnessReproduces(
     if (check.checkId === 'roots.sturmCount') {
       // Task 10 step 6 rule 2 (rulings 48, 60, 61, 69, 70): the producer drops an interval within its
       // claim's width of a claimed position, h(r) or up to the ladder top 1e-4*max(1, abs(r)). This
-      // re-check uses the ladder top for every position (real claims, and the real part of a non-real
-      // claim within h of the axis), so it is at least as strict as the producer. The known cost: a
+      // re-check uses the ladder top about abs(z) for every position (real claims, and the real part
+      // of a non-real claim within h of the axis or inside the 1e-4 zone, controller ruling 84), so it
+      // is at least as strict as the producer. The known cost: a
       // ruling-69 refute inside 1e-4 of a bracketed claim would not reproduce; S1 has none.
       const near = claimedPositions(claim).some(
-        (p) => w.lo - ladderTop(p) <= p && p <= w.hi + ladderTop(p),
+        (p) => w.lo - p.width <= p.at && p.at <= w.hi + p.width,
       );
       if (near) return false;
       const dense = poly === null ? null : univariate(poly, variable);

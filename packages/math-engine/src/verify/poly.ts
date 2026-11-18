@@ -620,8 +620,9 @@ export function maxCoefficientBits(seq: readonly Dense[]): number {
 /**
  * Float Horner evaluation of the polynomial at z. NaN components when the float evaluation is not
  * finite (a coefficient, or any intermediate real or imaginary part, is not a finite double; ruling
- * 32). No verdict rule reads it: a non-real claim is a member only by its exact root disk (revision
- * ruling 38, `diskWithin`), so a float residual grants nothing.
+ * 32). It only refuses: step 4's pre-filter leaves a non-real claim undecided, without its exact disk,
+ * when this residual is not finite or exceeds 1e-6 of the term sum (controller ruling 83); a member
+ * needs its exact root disk (revision ruling 38, `diskWithin`), so a float residual grants nothing.
  */
 export function complexHorner(
   coeffs: Dense,

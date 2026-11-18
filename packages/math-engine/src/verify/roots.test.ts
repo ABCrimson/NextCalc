@@ -177,7 +177,9 @@ describe('verifyRoots: the 3.6.1 rows decided by steps 1 to 4', () => {
     const r = verifyRoots('2x - 2x = 0', 'x', { kind: 'allReals' }, OPTS);
     expect(r.verdict).toBe('proved');
     expect(status(r, 'roots.identicallyZero')).toBe('pass');
-    expect(status(r, 'roots.allRealsProbe')).toBe('pass');
+    // Controller ruling 81: at 10^15 the enclosure of 2x - 2x is about ±0.5, beyond the absolute
+    // tolerance 1e-9, so the probe is no evidence; the exact step proves the claim.
+    expect(reason(r, 'roots.allRealsProbe')).toBe('inconclusive');
     // Revision ruling 37: the range line also names the far abscissae.
     expect(check(r, 'roots.allRealsProbe')?.params).toEqual({
       samples: 24,
@@ -281,11 +283,12 @@ describe('verifyRoots: revision rulings 30 to 32', () => {
     expect(reason(r, 'roots.substitute')).toBe('inconclusive');
   });
 
-  it('never checks exp(-x-30) = 0 claimed allReals (ruling 30, step 3, 2.1 row 42)', () => {
+  it('never checks exp(-x-30) = 0 claimed allReals: a far probe refutes it (ruling 30, step 3, 2.1 row 42, controller ruling 79)', () => {
     const r = verifyRoots('exp(-x-30) = 0', 'x', { kind: 'allReals' }, OPTS);
-    expect(r.verdict).toBe('unverified');
+    // Controller ruling 79: at -100, F = exp(70) is certified non-zero though above 1e12.
+    expect(r.verdict).toBe('refuted');
     expect(reason(r, 'roots.identicallyZero')).toBe('unsupported');
-    expect(reason(r, 'roots.allRealsProbe')).toBe('inconclusive');
+    expect(status(r, 'roots.allRealsProbe')).toBe('fail');
   });
 
   it('passes rule (ii) on no zero reached by underflow, and decides a non-real claim exactly (rulings 30, 32, controller ruling 22, revision ruling 38)', () => {
@@ -1344,7 +1347,8 @@ describe('verifyRoots: a Checked residual locates a root (revision rulings 36 to
     // True identities keep their verdicts with the far probes.
     const square = verifyRoots('(x+1)^2 = x^2 + 2x + 1', 'x', ALL_REALS, OPTS);
     expect([square.verdict, status(square, 'roots.identicallyZero')]).toEqual(['proved', 'pass']);
-    expect(status(square, 'roots.allRealsProbe')).toBe('pass');
+    // Controller ruling 81: the enclosures at 10^12 and 10^15 exceed the absolute tolerance.
+    expect(reason(square, 'roots.allRealsProbe')).toBe('inconclusive');
     const pythagoras = verifyRoots('sin(x)^2 + cos(x)^2 = 1', 'x', ALL_REALS, OPTS);
     expect([pythagoras.verdict, status(pythagoras, 'roots.allRealsProbe')]).toEqual([
       'checked',
@@ -1431,10 +1435,107 @@ describe('verifyRoots: localization needs a certified sign change (controller ru
     expect([r.verdict, reason(r, 'roots.substitute')]).toEqual(['unverified', 'inconclusive']);
   });
 
-  it('locates a simple root by a certified sign change where rule (iii) sees only rounding', () => {
-    // Beside 10^8 the float spacing is 1.5e-8: at 0 +- 1e-9 F rounds to 0 (rule (iii) has no sign),
-    // while at +-1e-4 F is about +-1e-4, certified with opposite signs, and F is continuous between.
+  it('leaves a simple root unverified where the floats cannot sign F within h (controller ruling 80)', () => {
+    // Beside 10^8 the float spacing is 1.5e-8: at 0 +- 1e-9 F rounds to 0, so neither rule (iii) nor
+    // the localization of rule (ii), both at h since controller ruling 80, has a sign (at +-1e-4 it
+    // had one, and read checked).
     const r = verifyRoots('sin(x) + 10^8 - 10^8 = 0', 'x', set([0], false), OPTS);
-    expect([r.verdict, status(r, 'roots.substitute')]).toEqual(['checked', 'pass']);
+    expect([r.verdict, reason(r, 'roots.substitute')]).toEqual(['unverified', 'inconclusive']);
+  });
+});
+
+describe('verifyRoots: the step C review (controller rulings 79 to 84)', () => {
+  const ALL_REALS: RootsClaim = { kind: 'allReals' };
+  const c = (real: number, imag: number) => ({ real, imag });
+
+  it('fails an allReals probe on a certified non-zero at any finite magnitude (ruling 79)', () => {
+    // At 1000 F = 1.8e12 and 9e14: above the 1e12 cleanliness bound, certified non-zero all the same.
+    for (const equation of [
+      '10^9*abs(x-100) + 10^9*x - 10^11 = 0',
+      'abs(x-100)^5 + (x-100)*abs(x-100)^4 = 0',
+    ]) {
+      const r = verifyRoots(equation, 'x', ALL_REALS, OPTS);
+      const probe = check(r, 'roots.allRealsProbe');
+      expect([equation, r.verdict, probe?.status]).toEqual([equation, 'refuted', 'fail']);
+      expect([
+        equation,
+        probe !== undefined && witnessReproduces(equation, 'x', ALL_REALS, probe),
+      ]).toEqual([equation, true]);
+    }
+  });
+
+  it('localizes rule (ii) within h, not within the 1e-4 zone (ruling 80)', () => {
+    // Each claim is certified off its root by the same F without the cancelling terms.
+    expect(verifyRoots('sin(x) = 0', 'x', set([0.00001], false), OPTS).verdict).toBe('refuted');
+    for (const [equation, root] of [
+      ['sin(x) + 10^11 - 10^11 = 0', 0.00001],
+      ['abs(x) - 1000000 + 10^17 - 10^17 = 0', 1000010],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', set([root], false), OPTS);
+      expect([equation, status(r, 'roots.substitute')]).not.toEqual([equation, 'pass']);
+      expect([equation, r.verdict]).not.toEqual([equation, 'checked']);
+    }
+  });
+
+  it('passes an allReals probe only within an absolute tolerance too (ruling 81)', () => {
+    for (const equation of ['sin(x) + 10^40 - 10^40 = 0', 'x + 10^40*cos(x)^0 - 10^40 = 0']) {
+      const r = verifyRoots(equation, 'x', ALL_REALS, OPTS);
+      expect([equation, status(r, 'roots.allRealsProbe')]).not.toEqual([equation, 'pass']);
+      expect([equation, r.verdict]).not.toEqual([equation, 'checked']);
+    }
+    expect(verifyRoots('sin(x)^2 + cos(x)^2 = 1', 'x', ALL_REALS, OPTS).verdict).toBe('checked');
+    // exp(-x-30) = 0 stays never checked; controller ruling 79 refutes it at -100 (exp(70)).
+    expect(verifyRoots('exp(-x-30) = 0', 'x', ALL_REALS, OPTS).verdict).toBe('refuted');
+  });
+
+  it('records true identities the far abscissae leave unverified (ruling 82)', () => {
+    // Interval trig is wide at 10^12 and 10^15; exp underflows at -10^3 and below.
+    for (const equation of ['sin(2*x) = 2*sin(x)*cos(x)', 'exp(x)^2 = exp(2*x)']) {
+      const r = verifyRoots(equation, 'x', ALL_REALS, OPTS);
+      expect([equation, r.verdict, reason(r, 'roots.allRealsProbe')]).toEqual([
+        equation,
+        'unverified',
+        'inconclusive',
+      ]);
+    }
+  });
+
+  it('refuses a far non-real claim by the float residual without its exact disk (ruling 83 (b))', () => {
+    // 1024 points on the unit circle, none a root of x^24 - 1: each is refused by the float
+    // pre-filter, so no exact disk is built (they took about 20 s by exact disks alone).
+    const circle = Array.from({ length: 1024 }, (_, k) =>
+      c(Math.cos(2.399963 * k + 0.1), Math.sin(2.399963 * k + 0.1)),
+    );
+    const r = verifyRoots('x^24 - 1 = 0', 'x', set(circle, false), OPTS);
+    expect([r.verdict, reason(r, 'roots.substitute')]).toEqual(['unverified', 'inconclusive']);
+    expect(verifyRoots('x^2 + 1 = 0', 'x', set([c(0, 1), c(0, -1)], true), OPTS).verdict).toBe(
+      'checked',
+    );
+  });
+
+  it('skips the non-real membership step on budget between claims (ruling 83 (a))', () => {
+    // 1024 claims at the cos/sin floats of the 24th roots of unity: each passes the float pre-filter
+    // and needs a degree-24 exact disk (about 15 ms each, 15 s in all). The clock runs out once step 4
+    // has started (readings: entry, the roots.finite gate, the roots.substitute gate, then one per
+    // claim), so step 4 stops at its first claim instead of overrunning the budget; without the
+    // per-claim reading this test runs past vitest's timeout.
+    const roots = Array.from({ length: 1024 }, (_, k) =>
+      c(Math.cos((Math.PI * (k % 24)) / 12), Math.sin((Math.PI * (k % 24)) / 12)),
+    );
+    let calls = 0;
+    const now = (): number => (calls++ < 3 ? 0 : 1000);
+    const r = verifyRoots('x^24 - 1 = 0', 'x', set(roots, false), { now, budgetMs: 40 });
+    expect([r.verdict, reason(r, 'roots.substitute')]).toEqual(['unverified', 'budget']);
+  });
+
+  it('lets a non-real claim in the 1e-4 zone of a real root cover it in the drop test (ruling 84)', () => {
+    for (const [equation, claim] of [
+      ['x - 1 = 0', [c(1, 1e-6)]],
+      ['x^2 - 2 = 0', [c(Math.SQRT2, 1e-7), -Math.SQRT2]],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', set(claim, true), OPTS);
+      expect([equation, r.verdict]).not.toEqual([equation, 'refuted']);
+    }
+    expect(verifyRoots('x - 1 = 0', 'x', set([c(1, 0.01)], true), OPTS).verdict).toBe('refuted');
   });
 });
