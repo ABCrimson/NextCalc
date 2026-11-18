@@ -663,7 +663,7 @@ function AddCellFAB({ onAdd }: { onAdd: AddCellHandler }) {
               <button
                 type="button"
                 className={cn(
-                  'flex items-center gap-2 px-3 py-2 rounded-full text-sm font-medium text-white',
+                  'flex items-center gap-2 px-3 py-2 rounded-full text-sm font-medium text-white transition-all duration-200',
                   color,
                   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                 )}
