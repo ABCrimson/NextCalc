@@ -95,11 +95,11 @@ export default async function MatrixPage() {
           </div>
         </section>
 
-        {/* Features section with staggered Framer Motion cards */}
+        {/* Features section with staggered Motion cards */}
         <section className="mt-12 space-y-6">
           <h2 className="text-2xl font-semibold font-serif text-foreground">{t('features')}</h2>
 
-          {/* Client component: staggered Framer Motion entrance animations */}
+          {/* Client component: staggered Motion entrance animations */}
           <MatrixFeatureCards />
         </section>
 

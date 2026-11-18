@@ -866,7 +866,7 @@
     "noAlgorithmsHint": "Versuchen Sie, Ihre Filter oder Suchanfrage anzupassen",
     "clearAllFilters": "Alle Filter löschen",
     "learningTitle": "Lernen durch Interaktion",
-    "learningDescription": "Jede Algorithmus-Visualisierung enthält schrittweise Erklärungen, einstellbare Parameter und Echtzeit-Feedback. Experimentieren Sie mit verschiedenen Eingaben, um ein Gespür dafür zu entwickeln, wie diese Algorithmen funktionieren. Alle Visualisierungen sind mit modernen Web-Technologien erstellt und vollständig zugänglich.",
+    "learningDescription": "Jede Algorithmus-Visualisierung enthält schrittweise Erklärungen, einstellbare Parameter und Echtzeit-Feedback. Experimentieren Sie mit verschiedenen Eingaben, um ein Gespür dafür zu entwickeln, wie diese Algorithmen funktionieren.",
     "quantumTitle": "Quantenschaltkreis-Simulation",
     "quantumDescription": "Quantenschaltkreise sind das quantenmechanische Analogon klassischer Logikschaltkreise. Sie bestehen aus Quantengattern, die auf Qubits angewendet werden.",
     "quantumBreadcrumbCategory": "Quantencomputing",

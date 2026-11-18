@@ -6,7 +6,7 @@
  * Main forum listing page with GraphQL-powered data. Shows real empty/error
  * states when the DB has no posts or the API is unreachable.
  *
- * Keeps the ruled paper cards, OKLCH color system, and Framer Motion
+ * Keeps the ruled paper cards, OKLCH color system, and Motion
  * animations.
  */
 

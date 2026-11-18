@@ -165,7 +165,7 @@ interface StepCardProps {
 }
 
 /**
- * Collapsible step card with Framer Motion expand animation.
+ * Collapsible step card with Motion expand animation.
  * Keyboard accessible: Enter/Space to toggle.
  */
 function StepCard({ step, index, isExpanded, onToggle, isFinal }: StepCardProps) {

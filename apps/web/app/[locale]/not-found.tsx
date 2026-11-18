@@ -4,13 +4,9 @@
  * Next.js 16 App Router Not Found Page
  *
  * Custom 404 page shown when a route doesn't exist.
- * Features beautiful dark theme consistent with NextCalc Pro design.
  *
  * Features:
- * - Animated 404 text
  * - Helpful navigation links
- * - Gradient accents
- * - Full accessibility support
  *
  * @see https://nextjs.org/docs/app/api-reference/file-conventions/not-found
  */

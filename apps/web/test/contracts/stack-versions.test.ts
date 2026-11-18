@@ -15,21 +15,22 @@ import { formatVersion, STACK_MANIFEST_KEYS } from '../../lib/stack-versions';
 
 const WEB_ROOT = resolve(import.meta.dirname, '../..');
 
-const pkg = JSON.parse(readFileSync(resolve(WEB_ROOT, 'package.json'), 'utf8')) as {
+// JSON.parse returns any; each read below is typed by annotating its const, never by a cast.
+const pkg: {
   dependencies: Record<string, string>;
   devDependencies: Record<string, string>;
-};
+} = JSON.parse(readFileSync(resolve(WEB_ROOT, 'package.json'), 'utf8'));
 
 const pin = (name: string): string | undefined =>
   pkg.dependencies[name] ?? pkg.devDependencies[name];
 
 /** The `version` field of the installed package's own manifest. */
-const installedVersion = (name: string): string =>
-  (
-    JSON.parse(readFileSync(resolve(WEB_ROOT, 'node_modules', name, 'package.json'), 'utf8')) as {
-      version: string;
-    }
-  ).version;
+const installedVersion = (name: string): string => {
+  const manifest: { version: string } = JSON.parse(
+    readFileSync(resolve(WEB_ROOT, 'node_modules', name, 'package.json'), 'utf8'),
+  );
+  return manifest.version;
+};
 
 describe('formatVersion', () => {
   it('keeps a stable pin verbatim, patch included', () => {
@@ -158,9 +159,9 @@ describe('no hardcoded versions in user-facing copy', () => {
     // sentence read "powered by  + " with two blank gaps.
     const dir = resolve(WEB_ROOT, 'messages');
     for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
-      const messages = JSON.parse(readFileSync(resolve(dir, file), 'utf8')) as {
-        home?: { hero?: { subtitle?: string } };
-      };
+      const messages: { home?: { hero?: { subtitle?: string } } } = JSON.parse(
+        readFileSync(resolve(dir, file), 'utf8'),
+      );
       const subtitle = messages.home?.hero?.subtitle ?? '';
       expect(subtitle, `${file} hero.subtitle must not use {react}`).not.toMatch(/\{react\}/);
       expect(subtitle, `${file} hero.subtitle must not use {nextjs}`).not.toMatch(/\{nextjs\}/);

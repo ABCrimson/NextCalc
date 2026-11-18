@@ -982,7 +982,7 @@ function CategoryTab({ category, isSelected, onClick }: CategoryTabProps) {
  * - Error panels use role="alert" / aria-live="assertive"
  * - Keyboard: Tab navigation + Enter to calculate from any field
  * - Category filter buttons use aria-pressed
- * - Respects prefers-reduced-motion via Framer Motion
+ * - Reduced motion: honoured app-wide by MotionProvider (reducedMotion="user")
  *
  * Keyboard shortcuts:
  * - Tab / Shift-Tab: move between fields

@@ -15,7 +15,7 @@
  *   imported), so no second expression parser is involved.
  * - A recomputation superseded by newer parameters is discarded.
  * - The 2D plot is rendered on an SVG element — no canvas/WebGL dependency.
- * - Framer Motion handles term-addition animation.
+ * - Motion handles term-addition animation.
  * - KaTeX rendering is delegated to the shared MathRenderer component.
  *
  * Conventions:

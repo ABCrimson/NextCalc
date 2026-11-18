@@ -97,7 +97,7 @@ export interface ProfileOverviewProps {
 // Date/number formatting uses next-intl's useFormatter() hook in each component.
 
 // ---------------------------------------------------------------------------
-// Framer Motion variants
+// Motion variants
 // ---------------------------------------------------------------------------
 
 const containerVariants = {

@@ -866,7 +866,7 @@
     "noAlgorithmsHint": "Essayez d'ajuster vos filtres ou votre requête de recherche",
     "clearAllFilters": "Effacer tous les filtres",
     "learningTitle": "Apprendre par l'interaction",
-    "learningDescription": "Chaque visualisation d'algorithme comprend des explications étape par étape, des paramètres ajustables et un retour en temps réel. Expérimentez avec différentes entrées pour développer votre intuition sur le fonctionnement de ces algorithmes. Toutes les visualisations sont conçues avec des technologies web modernes et sont entièrement accessibles.",
+    "learningDescription": "Chaque visualisation d'algorithme comprend des explications étape par étape, des paramètres ajustables et un retour en temps réel. Expérimentez avec différentes entrées pour développer votre intuition sur le fonctionnement de ces algorithmes.",
     "quantumTitle": "Simulation de circuits quantiques",
     "quantumDescription": "Les circuits quantiques sont l'analogue quantique des circuits logiques classiques. Ils consistent en des portes quantiques appliquées aux qubits, permettant des opérations qui exploitent la superposition et l'intrication. Ce simulateur vous permet de construire et de visualiser des circuits quantiques.",
     "quantumBreadcrumbCategory": "Informatique quantique",

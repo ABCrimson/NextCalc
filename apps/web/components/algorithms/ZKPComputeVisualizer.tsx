@@ -21,7 +21,7 @@
  * - Opaque paper card style with a hairline border.
  * - Text in ink tokens (Tailwind semantic classes). Verified and failed cells carry an icon and
  *   every cell's aria-label names its state; the cell fills (cellColor) still differ by hue.
- * - Framer Motion for all animations.
+ * - Motion for all animations.
  * - ARIA labels, live regions, roving-tabindex grid navigation, reduced motion.
  */
 

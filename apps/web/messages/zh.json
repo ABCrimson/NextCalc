@@ -866,7 +866,7 @@
     "noAlgorithmsHint": "请尝试调整筛选条件或搜索关键词",
     "clearAllFilters": "清除所有筛选",
     "learningTitle": "通过互动学习",
-    "learningDescription": "每个算法可视化都包含分步说明、可调参数和实时反馈。尝试不同的输入来建立对算法工作原理的直觉。所有可视化均使用现代 Web 技术构建，完全无障碍。",
+    "learningDescription": "每个算法可视化都包含分步说明、可调参数和实时反馈。尝试不同的输入来建立对算法工作原理的直觉。",
     "quantumTitle": "量子电路模拟",
     "quantumDescription": "量子电路是经典逻辑电路的量子类比。它们由应用于量子比特的量子门组成，利用叠加态和纠缠态实现运算。此模拟器允许您构建和可视化量子电路。",
     "quantumBreadcrumbCategory": "量子计算",

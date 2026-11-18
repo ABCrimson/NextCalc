@@ -18,7 +18,7 @@
  *    OS setting on mid-animation pauses every slider
  *  - Keyboard navigation (arrow keys, Home/End)
  *  - Fully ARIA-labelled range inputs for screen readers
- *  - Framer Motion entrance animation
+ *  - Motion entrance animation
  *  - Zero `any` — strict TypeScript throughout
  *
  * @module components/plot/variable-sliders

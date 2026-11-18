@@ -24,7 +24,9 @@ function installedVersion(name: string): string {
   const manifest = resolve(WEB_ROOT, 'node_modules', name, 'package.json');
   let version: unknown;
   try {
-    version = (JSON.parse(readFileSync(manifest, 'utf8')) as { version?: unknown }).version;
+    // JSON.parse returns any; the annotation types the read and the guard below narrows it.
+    const parsed: { version?: unknown } = JSON.parse(readFileSync(manifest, 'utf8'));
+    version = parsed.version;
   } catch (cause) {
     throw new Error(`stack badge: cannot read the installed ${name} manifest at ${manifest}`, {
       cause,

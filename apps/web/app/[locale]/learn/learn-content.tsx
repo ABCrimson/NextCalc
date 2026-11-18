@@ -224,10 +224,10 @@ function TopicCard({ definition, definitionCount, shouldReduceMotion }: TopicCar
  * LearnContent — client component that renders the full Learning Hub UI.
  *
  * Receives pre-fetched data from the server component to keep the page
- * statically optimizable while enabling Framer Motion animations.
+ * statically optimizable while enabling Motion animations.
  *
  * Accessibility:
- * - Respects prefers-reduced-motion for all Framer Motion animations.
+ * - Reduced motion: honoured app-wide by MotionProvider (reducedMotion="user").
  * - Each topic card has one stretched title link plus the bookmark button.
  * - Topic cards use <ul>/<li> for the feature list.
  * - Focus rings on all interactive elements: focus-visible:outline-2.

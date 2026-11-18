@@ -11,7 +11,7 @@
  * - Diagonalization P D P⁻¹ display when possible over the reals
  * - 2D eigenvector arrow visualization (for 2×2 matrices)
  * - KaTeX LaTeX rendering for all math output
- * - Framer Motion animations for result reveal
+ * - Motion animations for result reveal
  * - Keyboard operable, with labelled controls
  *
  * Keyboard navigation:
@@ -651,8 +651,8 @@ function EigenVectorVisualisation4D({
 }
 
 // ---------------------------------------------------------------------------
-// Framer Motion animation variants
-// easeOut expressed as a cubic-bezier array for strict Framer Motion Easing type
+// Motion animation variants
+// easeOut expressed as a cubic-bezier array for strict Motion Easing type
 // ---------------------------------------------------------------------------
 
 const EASE_OUT = [0, 0, 0.2, 1] as const;

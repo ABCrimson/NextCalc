@@ -3,7 +3,7 @@
 /**
  * Reusable Upvote Button
  *
- * Animated upvote button using Framer Motion and an Apollo Client mutation.
+ * Animated upvote button using Motion and an Apollo Client mutation.
  * The flip is optimistic via React's useOptimistic: the async transition keeps
  * the optimistic state alive until the mutation settles. On success the
  * server-confirmed {upvoted, upvoteCount} is written onto the normalized

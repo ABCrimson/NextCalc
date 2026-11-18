@@ -784,7 +784,7 @@ interface StepCardProps {
 }
 
 /**
- * Collapsible step card with Framer Motion expand animation.
+ * Collapsible step card with Motion expand animation.
  * Keyboard accessible: Enter/Space to toggle, arrow keys for navigation.
  */
 function StepCard({ step, index, isExpanded, onToggle, isFinal }: StepCardProps) {
@@ -1182,7 +1182,7 @@ function ResultsPanel({ solution, onCopyAnswer, copied }: ResultsPanelProps) {
  * - Dynamic import of math-engine to avoid bloating initial bundle
  * - useTransition for non-blocking computation
  * - AnimatePresence for smooth step entry/exit
- * - Respects prefers-reduced-motion via Framer Motion defaults
+ * - Reduced motion: the app-wide MotionProvider (MotionConfig reducedMotion="user") skips transform animations
  *
  * @example
  * ```tsx

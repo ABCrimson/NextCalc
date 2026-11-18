@@ -111,7 +111,7 @@ function arrowheadPath(x1: number, y1: number, x2: number, y2: number, size = 10
 }
 
 // ---------------------------------------------------------------------------
-// Framer Motion variants
+// Motion variants
 // ---------------------------------------------------------------------------
 
 const labelVariants = {

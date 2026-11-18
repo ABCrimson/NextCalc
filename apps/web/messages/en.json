@@ -866,7 +866,7 @@
     "noAlgorithmsHint": "Try adjusting your filters or search query",
     "clearAllFilters": "Clear all filters",
     "learningTitle": "Learning Through Interaction",
-    "learningDescription": "Each algorithm visualization includes step-by-step explanations, adjustable parameters, and real-time feedback. Experiment with different inputs to develop intuition for how these algorithms work. All visualizations are built with modern web technologies and are fully accessible.",
+    "learningDescription": "Each algorithm visualization includes step-by-step explanations, adjustable parameters, and real-time feedback. Experiment with different inputs to develop intuition for how these algorithms work.",
     "quantumTitle": "Quantum Circuit Simulation",
     "quantumDescription": "Quantum circuits are the quantum analog of classical logic circuits. They consist of quantum gates applied to qubits, enabling operations that leverage superposition and entanglement. This simulator lets you build and visualize quantum circuits.",
     "quantumBreadcrumbCategory": "Quantum Computing",

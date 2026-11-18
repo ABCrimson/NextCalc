@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 
 // ---------------------------------------------------------------------------
-// Dynamic import — defers ~300KB (math-engine, KaTeX, Radix, Framer Motion)
+// Dynamic import — defers ~300KB (math-engine, KaTeX, Radix, Motion)
 // ---------------------------------------------------------------------------
 
 const SymbolicPanel = dynamic(

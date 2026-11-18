@@ -25,7 +25,7 @@ interface DisplayProps {
 }
 
 // ---------------------------------------------------------------------------
-// Static Framer Motion variants (no dependencies — defined at module scope)
+// Static Motion variants (no dependencies — defined at module scope)
 // ---------------------------------------------------------------------------
 
 const containerVariants = {

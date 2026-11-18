@@ -85,7 +85,7 @@ function animationSpeedScale(speed: AnimationSpeed): number {
  * SVG-based sequence diagram for the Schnorr protocol message flow.
  *
  * Renders vertical lifelines for Prover and Verifier with three animated
- * arrows that draw themselves in sequence using Framer Motion pathLength.
+ * arrows that draw themselves in sequence using Motion pathLength.
  * Each arrow is accompanied by a step number, math notation, and a
  * colour-coded background band.
  *
@@ -165,7 +165,7 @@ function ProtocolSequenceDiagram({
   const arrowXRight = { x1: PROVER_X + INSET, x2: VERIFIER_X - INSET };
   const arrowXLeft = { x1: VERIFIER_X - INSET, x2: PROVER_X + INSET };
 
-  // Framer Motion variants — all typed as Variants to satisfy TS6 exactOptionalPropertyTypes
+  // Motion variants — all typed as Variants to satisfy exactOptionalPropertyTypes
   const pathVariants: Variants = {
     hidden: { pathLength: 0, opacity: 0 },
     visible: {

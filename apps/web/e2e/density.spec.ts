@@ -1,3 +1,8 @@
+/**
+ * Per-page density (spec 5.4). It measures a `.density-row` probe element appended inside each
+ * page root because no product row reads the class yet: S2 ships the mechanism and S3 applies
+ * `.density-row` to the matrix, stats and worksheet rows when it rebuilds them (ruling 82).
+ */
 import { expect, type Page, test } from '@playwright/test';
 import { en } from './nav-locators';
 

@@ -63,7 +63,10 @@ interface ClaimCopy {
     readonly badge: { readonly accessibility: string };
     readonly feature: { readonly accessibleDesc: string };
   };
-  readonly algorithms: { readonly zkpDemo: { readonly rangeSimulationNote: string } };
+  readonly algorithms: {
+    readonly zkpDemo: { readonly rangeSimulationNote: string };
+    readonly learningDescription: string;
+  };
 }
 
 function rawMessages(locale: Locale): string {
@@ -116,10 +119,18 @@ describe('unearned claims (spec 5.8)', () => {
       const raw = rawMessages(locale);
       expect(raw).not.toMatch(/AAA/);
       expect(raw).not.toMatch(/Bulletproofs/);
-      const parsed = JSON.parse(raw) as ClaimCopy;
+      // JSON.parse returns any; the annotation types the read without a cast.
+      const parsed: ClaimCopy = JSON.parse(raw);
       expect(parsed.units.badge.accessibility).toBe(COPY[locale].accessibility);
       expect(parsed.units.feature.accessibleDesc).toBe(COPY[locale].accessibleDesc);
       expect(parsed.algorithms.zkpDemo.rangeSimulationNote).toBe(COPY[locale].rangeSimulationNote);
+    });
+
+    it(`${locale}: the algorithms learning copy claims no blanket accessibility (SP-3)`, () => {
+      const parsed: ClaimCopy = JSON.parse(rawMessages(locale));
+      expect(parsed.algorithms.learningDescription).not.toMatch(
+        /fully accessible|полностью доступн|vollständig zugänglich|entièrement accessible|完全にアクセシブル|完全无障碍/,
+      );
     });
   }
 });
