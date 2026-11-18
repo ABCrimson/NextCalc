@@ -783,3 +783,79 @@ Counts by owner: S3 page rebuild 19 (two of them not assigned by a ruling); the 
 - Push, PR and merge of `modernize/2026-11-16`: nothing was pushed; the owner's explicit "land it" gates the ship.
 
 The implementer STOPS here. The coordinator owns: the PR · the whole-branch review · the owner's explicit 'land it' · tag · the post-tag tail.
+
+## Addendum after closure (2026-11-18): rulings 89, 102 and 104 re-home the register
+
+The closure sections above are left as written; this addendum supersedes the owners they give. The rulings are copied verbatim from the bottom of `.claude/run/2026-11-16/plans/rev/revision-brief.md`.
+
+Ruling 89: **There is no page sweep in spec 6.3; the items earlier rulings gave to "the S3 page sweep" are split by
+    surface.** Rulings 17, 67, 77, 82, 87 and 88 name "S3" as the owner of a sweep or rebuild of every page. Spec
+    6.3 scopes S3 to the Line on home, the `Math` component, the worker protocol and the plot engine's tokens and
+    dash patterns; spec 5.9 item 3 says pages are not codemodded, that "each later PR that touches a page lowers
+    that page's count to zero", and that 2.0.0 ships with the ratchet. Ruling:
+    - **S3 keeps what lies on the surfaces it edits.** `app/[locale]/page.tsx` (home) and
+      `app/[locale]/plot/page.tsx` go to a raw-colour count of zero in S3 (spec 5.9 item 3 applies to both files
+      because 6.3 changes both); /plot joins the page column, its light-scheme canvas reads the paper token, its
+      boxed panels and the 3D-surface "Features" box become ruled sections, its tick labels are not clipped (ruling
+      77), and its baselines are regenerated; plot-engine gets the font option (ruling 24); the ToggleGroup
+      forced-colours browser case (ruling 88) rides S3's first browser task.
+    - **Everything else becomes the page sweep, a work package with no slice in the spec.** Proposed as slice S7
+      after S6 (the registry of S6 gives the sweep its list of pages); whether it ships in 2.0.0 or after it is the
+      owner's decision, and until the owner decides, spec 5.9 item 3 stands (2.0.0 ships with the ratchet). It
+      holds: the gradient and hue fills outside home and /plot (forum New Post button, topic chips and guidelines
+      panel; the keypad's coloured keys and the gap between the format tabs and Export/Share on phones, both
+      inside `calculator.tsx`, which 5.7 leaves unchanged; the error boundary's button; Card fills and accent
+      stripes; PageRank's node fills); the five canvas-island files' dark-only text (rulings 17 and 21); the
+      density rows of matrix, stats and worksheet (ruling 82); the page column for solver, forum, matrix and the
+      rest (ruling 77's "every page other than home"); `units/page.tsx`'s dead hover class and its features box;
+      the unit-converter arrow's `aria-hidden`; reduced-motion and animation comments in files no slice touched;
+      the a11y-settle window for views with index-based staggers.
+    - The controller recommends S7 inside 2.0.0: the regenerated baselines show ink pages beside pages that still
+      carry hue fills, and spec 5.8 itself says a half-migrated look is worse than either state.
+    Why: a ruling cannot give a slice work its spec does not scope without saying so, and the S3 plan is written
+    from the spec. Cost if wrong: if the owner wants the sweep earlier, it is a plan of its own that depends only
+    on S2; nothing in S3 blocks it.
+
+Ruling 102: **Ruling 88 against ruling 89 on the home page's gap between the format tabs and Export/Share:** ruling 89
+    wins (it is inside `calculator.tsx`, which S3 leaves unchanged): the page sweep owns it.
+
+Ruling 104: **The two register rows the S2 closure left "not assigned by a ruling".** (a) Spec 6.2 acceptance item 7 is
+    PENDING in the S2 closure ledger: the committed reduced-motion pop case drives the command palette only; the
+    select, the menus and the tooltip have none. Owner: S3's first browser task, beside the ToggleGroup
+    forced-colours case (ruling 88): one case that opens a select, a dropdown menu and a tooltip under
+    `reducedMotion: 'reduce'` and asserts each appears and leaves with no transition. (b) The decorative-layer
+    design test cannot see a sweep written as Motion props (`initial={{ x: '-100%' }} whileHover={{ x: '100%' }}`,
+    the keypad shine that 7fa0ac1 removed by hand): owner the page sweep (ruling 89), which widens the predicate
+    when it next edits that test. Why: (a) is the last open acceptance item of S2 that needs no owner decision,
+    and S3's first browser task already carries one shared-primitive case; (b) has no live instance. Cost if
+    wrong: (a) one browser case; (b) a new Motion-prop sweep would pass the design test until the sweep slice.
+
+### Register owners after ruling 89
+One line per row the Closure section gave to "S3 page rebuild" (19 rows). The page sweep is proposed as slice S7 and "page sweep" below means that proposal: the owner decides whether it ships in 2.0.0. A row marked "not placed" keeps its old owner, "S3 page rebuild", because the rulings' text does not place it.
+- R16-4: S3 (ruling 89): /plot's content gutter, light-scheme canvas, boxed panels and clipped tick labels (ruling 89 names each).
+- Task 16 concern 1 (the gap between the format tabs and Export/Share on phones): page sweep (proposed S7; the owner decides whether it ships in 2.0.0), by ruling 102 (ruling 89 wins over ruling 88: the gap is inside `calculator.tsx`, which S3 leaves unchanged).
+- gradient and hue fills, the static washes in `plot/page.tsx`: S3 (ruling 89): `plot/page.tsx` goes to a raw-colour count of zero.
+- gradient and hue fills, the New Post button, topic chips and guidelines panel, the coloured keypad keys, ZKPComputeVisualizer's per-state fills, the game-theory player-hue fills, the complex/page.tsx section wash: page sweep (proposed S7; the owner decides whether it ships in 2.0.0) (ruling 89: forum fills and the keypad's coloured keys are named; the rest lie outside home and /plot).
+- gradient and hue fills, PlotContainer's static gradient tint, DataRegressionTab.tsx and variable-sliders.tsx: not placed: ruling 89 does not say whether these files lie on /plot (S3) or outside it (page sweep); old owner kept.
+- Card fills and stripes: page sweep (proposed S7; the owner decides whether it ships in 2.0.0) (ruling 89 names "Card fills and accent stripes").
+- units hover border: page sweep (proposed S7; the owner decides whether it ships in 2.0.0) (ruling 89 names `units/page.tsx`'s dead hover class).
+- info boxes, the plot 3D-surface "Features" box: S3 (ruling 89: it becomes a ruled section).
+- info boxes, the units features card: page sweep (proposed S7; the owner decides whether it ships in 2.0.0) (ruling 89 names the units features box).
+- PageRank fills: page sweep (proposed S7; the owner decides whether it ships in 2.0.0) (ruling 89 names PageRank's node fills).
+- error boundary button: page sweep (proposed S7; the owner decides whether it ships in 2.0.0) (ruling 89 names the error boundary's button).
+- unit-converter arrow: page sweep (proposed S7; the owner decides whether it ships in 2.0.0) (ruling 89 names the unit-converter arrow's `aria-hidden`).
+- spec line 1620: not placed: no ruling among 89, 102 and 104 names it; old owner kept.
+- reduced-motion comments: page sweep (proposed S7; the owner decides whether it ships in 2.0.0) (ruling 89: comments in files no slice touched).
+- ToggleGroup forced colours: S3 (ruling 89): rides S3's first browser task; ruling 104 (a) puts its case beside the overlay case.
+- Task 16 UNSETTLED: not placed: no ruling among 89, 102 and 104 names these seven items; old owner kept.
+- keyboard stagger: not placed: ruling 89's lists do not name the calculator keyboard's entrance stagger; old owner kept.
+- a11y-settle window: page sweep (proposed S7; the owner decides whether it ships in 2.0.0) (ruling 89 names the a11y-settle window for views with index-based staggers).
+- DS-7 density: page sweep (proposed S7; the owner decides whether it ships in 2.0.0) (ruling 89 names the density rows of matrix, stats and worksheet).
+- keypad x-sweep predicate: page sweep (proposed S7; the owner decides whether it ships in 2.0.0) (ruling 104 (b), via ruling 89).
+- overlay reduced-motion cases: S3 (ruling 104 (a)): S3's first browser task, one case for a select, a dropdown menu and a tooltip under `reducedMotion: 'reduce'`.
+- tip 1024-1279 px: S3 (ruling 89), because the row's own owner line names home, which S3 edits; ruling 89 does not name the tip itself.
+
+### Counts after ruling 89
+Counts by owner (lines; a split row counts once per line): S3 6; the page sweep (proposed S7) 12; not placed, old owner "S3 page rebuild" kept 4; the i18n sweep 3; S4 2; S6 1; the owner's test-database decision 3; the owner 4. Total 35 lines: the 32 rows of the old register, plus 2 extra lines from splitting the gradient and hue fills row into three, plus 1 from splitting the info boxes row into two.
+
+REMAINING (owner-only) gains: the decision whether the page sweep (proposed S7) ships in 2.0.0 (ruling 89; the controller recommends inside 2.0.0); ratification now covers rulings 50-104.
