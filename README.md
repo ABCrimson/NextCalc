@@ -18,7 +18,7 @@
 > [!NOTE]
 > **Current release: v1.5.2** — forum SSR now executes GraphQL in-process (no more "Post not found" streams), the admin profile renders its Architect tier, and the forum background became a compositor-only OKLCH aurora — on top of v1.5.1's hotfixes (avatars, comment upvotes, comment posting, Lorenz particles, ODE auto-fit, PDE 3D colormap) and the 2026-07 evergreen sweep. Full detail in [CHANGELOG.md](CHANGELOG.md).
 
-> **Evergreen bump (2026-11-16, unreleased):** every dependency re-pinned to its newest release on any channel, on top of the 2026-08-27 bump (63 bumps; TypeScript 7.1-dev gates **all 10 code packages**) — Next.js 16.5 canary (still `next build --webpack`: `@serwist/next` does not support Turbopack), Hono 5 RC, `@sentry/nextjs` 11, Motion 14, Vitest 5.1, Biome 2.6 (its Markdown formatter is available but stays off in `biome.json`), pnpm 12.21, Node 26.13.1 for CI and the Workers (every 27 alpha and the 28 nightly crash `next start`). `rxjs` stays at 8.0.0-alpha.14 because the RxJS 9 beta breaks `@apollo/client`.
+> **Evergreen bump (2026-11-16, unreleased):** every dependency re-pinned to its newest release on any channel, on top of the 2026-08-27 bump (63 bumps; TypeScript 7.1-dev gates **all 10 code packages**) — Next.js 16.5 canary (still `next build --webpack`: `@serwist/next` does not support Turbopack), Hono 5 RC, `@sentry/nextjs` 11, Motion 14, Vitest 5.1, Biome 2.6 (its Markdown formatter is available but stays off in `biome.json`), pnpm 12.22, Node 26.13.1 for CI and the Workers (every 27 alpha and the 28 nightly crash `next start`). `rxjs` stays at 8.0.0-alpha.14 because the RxJS 9 beta breaks `@apollo/client`.
 
 <details>
 <summary><strong>Highlights</strong></summary>

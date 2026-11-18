@@ -6584,7 +6584,7 @@ const allRealsProbeStep: RootsStep = {
 };
 ```
 
-  Step 4's decisions, `decideComplex` and the step's tally (`complexHorner` and `withinLadder` are no longer read; `complexHorner` stays exported for its kernel test):
+  Step 4's decisions, `decideComplex` and the step's tally (`withinLadder` is gone; `complexHorner` is read again by `floatAdmits`, the pre-filter of Step C fix round 3):
 
 ```ts
 type Decision =
@@ -11274,7 +11274,16 @@ Co-Authored-By: <trailer from your session's attribution reminder>
 MSG
 ```
 
-**Fix round 1 for Task 17 (controller rulings 95 to 98; the committed files are authoritative).** (1) `VerdictSeal` proved ink is `text-green-800 dark:text-green-400` and `verdict-seal-contrast.test.ts` measures every seal tone from `verdict-seal.tsx` against the background, the card and `bg-primary/5` over each, in both themes (4.5:1); the receipt's line body is `min-w-0 wrap-anywhere` and the panel's summary `<p>` carries `wrap-anywhere`, so an unbreakable witness wraps inside its line. (2) Ruling 95: changing the solve variable clears the solution (answer, seal, receipt, live region) as an equation edit does. (3) Ruling 96: an empty incomplete set claims nothing, so the panel sets no `claimKind` for it and `claimMessage` omits the `(Solutions found)` suffix after "none found" (spec P15: the label `some` is shown only for a non-empty incomplete set). (4) Ruling 97: the always-mounted live region reads the verdict word and the deciding check's sentence, except for a refuted receipt, where it reads `witness.verdict.refuted.summary` instead of the witness-quoting sentence; the visible receipt keeps the witness. (5) Ruling 98: the step list is the solver's own derivation, not an answer surface: spec 3.6.1's "every surface that shows roots" means the answer slot and the receipt, so the step list keeps the engine's own roots (a refuted receipt still drops the `FinalAnswer` step, P7). (6) The panel tests now assert the refuted step list by role and name (`0 solution steps`), the struck rejected output (`p > s .math-renderer`), no raw LaTeX in the refuted slot, the certified decimals and certified-only multiplicities for `x^3 - 4*x^2 + 5*x - 2 = 0` claimed `{1 (x2), 2 (x3)}` (copied `x = 1.0000000 \; (\text{multiplicity } 2) \;,\quad x = 2.00000000`), the open refuted receipt after a new solve, the live-region text (proved, refuted, cleared), the empty-set label and the variable change; each of seven mutants (steps shown, rejected output not passed, uncertified answer text, claimed multiplicity, no receipt key, empty live region, raw LaTeX slot) fails a test.
+**Fix round 1 for Task 17 (controller rulings 95 to 98; the committed files are authoritative).** (1) `VerdictSeal` proved ink is `text-green-800 dark:text-green-400` and `verdict-seal-contrast.test.ts` measures every seal tone from `verdict-seal.tsx` against the background, the card and `bg-primary/5` over each, in both themes (4.5:1); the receipt's line body is `min-w-0 wrap-anywhere` and the panel's summary `<p>` carries `wrap-anywhere`, so an unbreakable witness wraps inside its line. (2) Ruling 95: changing the solve variable clears the solution (answer, seal, receipt, live region) as an equation edit does. (3) Ruling 96: an empty incomplete set claims nothing, so the panel sets no `claimKind` for it and `claimMessage` omits the `(Solutions found)` suffix after "none found" (spec P15: the label `some` is shown only for a non-empty incomplete set). (4) Ruling 97: the always-mounted live region reads the verdict word and the deciding check's sentence, except for a refuted receipt, where it reads `witness.verdict.refuted.summary` instead of the witness-quoting sentence; the visible receipt keeps the witness. (5) Ruling 98: the step list is the solver's own derivation, not an answer surface: spec 3.6.1's "every surface that shows roots" means the answer slot and the receipt, so the step list keeps the engine's own roots (a refuted receipt still drops the `FinalAnswer` step, P7). (6) The panel tests now assert the refuted step list by role and name (`0 solution steps`), the struck rejected output (`p > s .math-renderer`), no raw LaTeX in the refuted slot, the certified decimals and certified-only multiplicities for `x^3 - 4*x^2 + 5*x - 2 = 0` claimed `{1 (x2), 2 (x3)}` (copied `x = 1.0000000 \; (\text{multiplicity } 2) \;,\quad x = 2.00000000`), the open refuted receipt after a new solve, the live-region text (proved, refuted, cleared), the empty-set label and the variable change; each of seven mutants (steps shown, rejected output not passed, uncertified answer text, claimed multiplicity, no receipt key, empty live region, raw LaTeX slot) fails a test. The receipt test of (1), in `apps/web/components/witness/receipt.test.tsx`:
+
+```tsx
+  it('lets an unbreakable witness wrap inside its line instead of widening the page (I2)', () => {
+    const { container } = renderWithIntl(<ReceiptView receipt={refuted} />);
+    const body = container.querySelector('li[data-check] > div');
+    expect(body?.className).toContain('min-w-0');
+    expect(body?.className).toContain('wrap-anywhere');
+  });
+```
 
 - [ ] **Step 4: Coverage checkpoint** (`apps/web/**` branches are 61.08 measured against a floor of 61, a margin of 0.08). From the repository root in Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`:
   Run: `MSYS_NO_PATHCONV=1 pnpm.exe exec turbo run //#coverage`
@@ -11453,6 +11462,21 @@ docs: list the math-engine ./verify subpath in the module indexes
 Co-Authored-By: <trailer from your session's attribution reminder>
 MSG
 ```
+
+---
+
+## Final review
+
+The S1 final whole-branch review (2026-11-18, tree at b00b4d1; seven lenses, each critical or important finding re-run by an independent refuter) ended in orchestrator rulings 40 to 47 (the run's revision brief), applied by one fix wave of lanes and recorded in the spec (0.2, 2.1 rows 61 to 64 and the accepted limitations, 3.6.1 step 3):
+
+- 40: a sampled all-reals pass stays evidence; a claim false only between the stated points, or by less than float64 resolution, is an accepted limitation of 2.1 (`tanh(x - 30)^2 = 1`, `10^-280*(x^2+1)^33 + 1 - 1 = 0`).
+- 41: `roots.allRealsProbe` passes only an F total by construction (2.1 row 62); abs and cbrt stay total.
+- 42: a variable-free F that `roots.identicallyZero` leaves open never passes `roots.allRealsProbe` (2.1 row 63).
+- 43: the producer answers the empty incomplete set for an all-reals residual with a domain denominator or a variable base under a non-natural exponent, and for an inexact polynomial that is 0 within rounding.
+- 44: `divI` encloses a quotient to the whole line when the numerator and divisor enclosures both hold 0 (2.1 row 64).
+- 45: the web rulings: (a) a refuted receipt renders no derivation steps; (b) the strike on every KaTeX base box; (c) a JS exponent string typeset as a power of ten; (d) `{variable}` merged in `messages.ts`; (e) every ICU plural branch starts with `#`; (f) a pure-imaginary root keeps its sign.
+- 46: the controller's rulings 76-86 and 87-100 are ratified, 98 as amended by 45 (a); ruling 78's way back is an open item of the S4 plan.
+- 47, carried, not fixed in S1, each with its owner: the polynomial `roots.signScan` pass line that reads like a sampled scan (S4 receipt UI, a `lineCertified` key); "receipt" read as a payment receipt in ru, uk, fr and ja (owner question); step-badge contrast on solved states and the `/de/solver` H1 overflow at 360 px (S2 Tasks 14 and 3; S3 adds a solved-state row to `accessibility.spec.ts`); a split of `roots.ts` along the spec's steps (when S3 or S4 adds a second user of the shared context); ledger minor M5 (S4).
 
 ---
 
