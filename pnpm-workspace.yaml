@@ -25,7 +25,7 @@ catalog:
   tsx: 4.23.15
   typescript: "7.1.0-dev.20261118.1"
   vitest: 5.1.1
-  wrangler: 4.164.0
+  wrangler: 4.165.0
   zod: 4.6.7
 
 catalogMode: strict
@@ -45,11 +45,11 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - fast-check@4.10.3
   - "@axe-core/playwright@4.14.1-b75ee10.0.sha-b75ee10"
-  - "@cloudflare/workerd-darwin-64@1.20261117.1"
-  - "@cloudflare/workerd-darwin-arm64@1.20261117.1"
-  - "@cloudflare/workerd-linux-64@1.20261117.1"
-  - "@cloudflare/workerd-linux-arm64@1.20261117.1"
-  - "@cloudflare/workerd-windows-64@1.20261117.1"
+  - "@cloudflare/workerd-darwin-64@1.20261118.1"
+  - "@cloudflare/workerd-darwin-arm64@1.20261118.1"
+  - "@cloudflare/workerd-linux-64@1.20261118.1"
+  - "@cloudflare/workerd-linux-arm64@1.20261118.1"
+  - "@cloudflare/workerd-windows-64@1.20261118.1"
   - "@cloudflare/workers-types@5.20261117.1"
   - "@fastify/busboy@3.2.6"
   - "@next/env@16.5.0-canary.54"
@@ -87,7 +87,7 @@ minimumReleaseAgeExclude:
   - "@typescript/typescript-win32-arm64@7.1.0-dev.20261118.1"
   - "@typescript/typescript-win32-x64@7.1.0-dev.20261118.1"
   - axe-core@4.14.1-canary.e80f6b7 || 4.14.1
-  - miniflare@5.20261117.0-beta
+  - miniflare@5.20261118.0-beta
   - minimatch@11.0.9
   - next@16.5.0-canary.54
   - nosecone@1.16.0
@@ -97,8 +97,9 @@ minimumReleaseAgeExclude:
   - react@19.3.0-canary-6ff25743-20261117
   - sql-escaper@1.7.0
   - typescript@7.1.0-dev.20261118.1
-  - workerd@1.20261117.1
-  - wrangler@4.164.0
+  - workerd@1.20261118.1
+  - wrangler@4.165.0
+  - graphql-sse@2.6.4
   - graphql-subscriptions@3.1.0
   - vite@8.4.0-beta.1
   - lucide-react@1.75.0
@@ -109,12 +110,14 @@ minimumReleaseAgeExclude:
   - "@turbo/linux-arm64@2.11.13"
   - "@turbo/windows-64@2.11.13"
   - "@turbo/windows-arm64@2.11.13"
-  - tailwind-merge@3.7.0-dev.a978ad72261630bf914cb592297c760162895203
+  - tailwind-merge@3.7.0-dev.a029133441590d36bfaed7a5b63b4d0feb6a32ff
   - turbo@2.11.13
   - "@vitest/coverage-v8@5.1.1"
   - "@vitest/mocker@5.1.1"
   - "@vitest/spy@5.1.1"
   - vitest@5.1.1
+  - "@cloudflare/kv-asset-handler@0.5.1"
+  - "@cloudflare/workers-utils@0.55.0"
 
 # Force a single React copy (deduplicate the 19.3 canary across all consumers); the pin lives in `catalog:`.
 # rxjs: force 8 for @apollo/client (its runtime is rxjs-8-compatible; the <8 peer pin is cosmetic).
