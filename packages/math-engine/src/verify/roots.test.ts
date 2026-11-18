@@ -1196,13 +1196,17 @@ describe('verifyRoots: the whole-file soundness pass (controller rulings 56 to 6
     expect(verdictOf('x^3 - 3*x^2 + 3*x - 1 = 0', set([1.001], false))).toBe('refuted');
     // Revision ruling 36 (a): x^3 - 3x^2 + 3x - 1 at 1.001 (F = 1e-9 <= 1e-9 * T) and x + 10^9 at 2
     // (F = 1 <= 2) have enclosures away from 0, so step 4 no longer passes them: skipped
-    // `inconclusive`, nothing to re-emit. x^2 + 0.1 - 0.1 + 10^-18 at 0 still passes rule (ii) (F
-    // rounds to 0, the enclosure holds 0, and F = 1e-8 at +-1e-4 is certified non-zero) while step 5
-    // refutes it (no real root), so it carries the re-emission.
+    // `inconclusive`, nothing to re-emit. Controller ruling 76: x^2 + 0.1 - 0.1 + 10^-18 at 0 (F = 1e-8
+    // at +-1e-4 on both sides, no sign change) no longer passes rule (ii) either; step 5 still refutes
+    // it. A real numeric pass now locates a root within 1e-4 relative, so the re-emission is pinned on
+    // x^2 = 2 at its float root (a certified sign change across +-1.4e-4), whose exact check lost to
+    // the budget.
+    expect(verdictOf('x^2 + 0.1 - 0.1 + 10^-18 = 0', set([0], false))).toBe('refuted');
     for (const [equation, root, substitute] of [
       ['x^3 - 3*x^2 + 3*x - 1 = 0', 1.001, 'inconclusive'],
       ['x + 10^9 = 10^9 + 1', 2, 'inconclusive'],
-      ['x^2 + 0.1 - 0.1 + 10^-18 = 0', 0, 'budget'],
+      ['x^2 + 0.1 - 0.1 + 10^-18 = 0', 0, 'inconclusive'],
+      ['x^2 = 2', Math.SQRT2, 'budget'],
     ] as const) {
       let calls = 0;
       const now = (): number => (calls++ < 3 ? 0 : 1000); // the budget runs out before step 5
@@ -1211,7 +1215,7 @@ describe('verifyRoots: the whole-file soundness pass (controller rulings 56 to 6
       expect([equation, reason(r, 'roots.substitute')]).toEqual([equation, substitute]);
       expect([equation, r.verdict]).toEqual([equation, 'unverified']);
     }
-    expect(verdictOf('x^2 + 0.1 - 0.1 + 10^-18 = 0', set([0], false))).toBe('refuted');
+    expect(verdictOf('x^2 = 2', set([Math.SQRT2], false))).toBe('proved');
   });
 
   it('skips every step after roots.finite as too-large above MAX_CLAIMS claims (ruling 65)', () => {
@@ -1282,8 +1286,15 @@ describe('verifyRoots: a Checked residual locates a root (revision rulings 36 to
   });
 
   it('keeps exact roots and simple float roots checked or better (revision ruling 36)', () => {
+    // Controller ruling 76: `cos(x) = 1` at 0 (a double root) has an enclosure [-2.2e-16, 5e-324],
+    // wider than the slack, and F < 0 on both sides of 0 +- 1e-4: no sign change, and cos(1e-9)
+    // rounds to 1, so rule (iii) has none either. It now reads unverified (recorded, not forced).
+    const even = verifyRoots('cos(x) = 1', 'x', set([0], false), OPTS);
+    expect([even.verdict, reason(even, 'roots.substitute')]).toEqual([
+      'unverified',
+      'inconclusive',
+    ]);
     for (const [equation, root] of [
-      ['cos(x) = 1', 0],
       ['x - sin(x) = 0', 0], // a triple root at 0: F = 0 and the enclosure is within the slack
       ['x^2 = 2', Math.SQRT2],
       ['sin(x) = 0', 0],
@@ -1396,5 +1407,34 @@ describe('verifyRoots: a Checked residual locates a root (revision rulings 36 to
     // Where the products fit (x^11 - 1: up to 2283 bits), the same certificate reads checked.
     const eleven = verifyRoots('x^11 - 1 = 0', 'x', set(unity(11), true), OPTS);
     expect([eleven.verdict, status(eleven, 'roots.sturmCount')]).toEqual(['checked', 'pass']);
+  });
+});
+
+describe('verifyRoots: localization needs a certified sign change (controller ruling 76)', () => {
+  it('never checks a positive minimum below the enclosure width, nor a domain-edge side', () => {
+    for (const equation of [
+      'x^2 + 10^-18 + 0.1*cos(x)^0 - 0.1 = 0',
+      'x^2 + 10^-18 + 0.1*exp(0*x) - 0.1 = 0',
+      'sin(x)^2 + 10^-18 + 0.1*cos(x)^0 - 0.1 = 0', // no real root at all
+      'sqrt(x) + 10^-18 + 0.1 - 0.1 = 0', // positive on its whole domain; the side 0 - 1e-4 is a domain error
+    ]) {
+      const r = verifyRoots(equation, 'x', set([0], false), OPTS);
+      expect([equation, status(r, 'roots.substitute')]).not.toEqual([equation, 'pass']);
+      expect([equation, r.verdict]).toEqual([equation, 'unverified']);
+    }
+  });
+
+  it('leaves a true even-multiplicity root unverified when its enclosure is wider than the slack', () => {
+    // sin(x - 1)^2 has a double root at 1; F rounds to 0 with an enclosure about 1e-16 wide and is
+    // positive on both sides, so neither (ii) nor (iii) locates it (the cost ruling 76 accepts).
+    const r = verifyRoots('sin(x - 1)^2 + 0.5 - 0.5 = 0', 'x', set([1], false), OPTS);
+    expect([r.verdict, reason(r, 'roots.substitute')]).toEqual(['unverified', 'inconclusive']);
+  });
+
+  it('locates a simple root by a certified sign change where rule (iii) sees only rounding', () => {
+    // Beside 10^8 the float spacing is 1.5e-8: at 0 +- 1e-9 F rounds to 0 (rule (iii) has no sign),
+    // while at +-1e-4 F is about +-1e-4, certified with opposite signs, and F is continuous between.
+    const r = verifyRoots('sin(x) + 10^8 - 10^8 = 0', 'x', set([0], false), OPTS);
+    expect([r.verdict, status(r, 'roots.substitute')]).toEqual(['checked', 'pass']);
   });
 });

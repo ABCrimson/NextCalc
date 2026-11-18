@@ -393,21 +393,26 @@ function withinPassTol(ctx: RootsContext, v: number, x: number): Interval | null
 }
 
 /**
- * Revision ruling 36 (b), the localization of rule (ii): a pass at r locates a root only when F is
- * certified non-zero at both r - d and r + d, d = 1e-4·max(1, abs(r)) (the step-5 ladder's top
- * half-width): the point enclosure of F there is finite and excludes 0, or F has a certified domain
- * error there (nonFiniteCause `domain`: a root at a domain edge). An end that is not a finite float
- * fails. A residual that is small only against cancelling terms, or zero only because the floats
- * cannot see F (`sin(x) + 10^20 - 10^20 = 0`, `tanh(x) = 1` at 25.8), stays small beside r too.
+ * The localization of rule (ii) (revision ruling 36 (b), refined by controller ruling 76): a pass at r
+ * locates a root only through a certified sign change of a continuous F within d = 1e-4·max(1,
+ * abs(r)) (the step-5 ladder's top half-width): r - d and r + d are finite floats, the point
+ * enclosures of F there are finite and exclude 0 with opposite signs, and F is certified continuous
+ * on [r - d, r + d] (continuousOver, the cell certificate of rule (iii)). Same-sign sides locate
+ * nothing (`x^2 + 10^-18 + 0.1*cos(x)^0 - 0.1 = 0` at 0 has a positive minimum below its enclosure
+ * width), and a domain-edge side gives no sign (`sqrt(x) + 10^-18 + 0.1 - 0.1 = 0` at 0). A residual
+ * that is small only against cancelling terms, or zero only because the floats cannot see F
+ * (`sin(x) + 10^20 - 10^20 = 0`, `tanh(x) = 1` at 25.8), stays unsigned beside r too.
  */
 function localized(ctx: RootsContext, r: number): boolean {
   const d = ladderTop(r);
-  return [r - d, r + d].every((x) => {
-    if (!Number.isFinite(x)) return false;
-    const e = evalInterval(ctx.F, pointAt(ctx, x));
-    if (isFiniteInterval(e) && excludesZero(e)) return true;
-    return nonFiniteCause(ctx.F, pointAt(ctx, x)) === 'domain';
-  });
+  const lo = r - d;
+  const hi = r + d;
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return false;
+  const below = evalInterval(ctx.F, pointAt(ctx, lo));
+  const above = evalInterval(ctx.F, pointAt(ctx, hi));
+  if (!isFiniteInterval(below) || !isFiniteInterval(above)) return false;
+  const signChange = (below.hi < 0 && above.lo > 0) || (below.lo > 0 && above.hi < 0);
+  return signChange && continuousOver(ctx, lo, hi);
 }
 
 /** E lies within the exact-zero slack [-2^-1022, 2^-1022] (controller ruling 38). */
@@ -651,8 +656,9 @@ function decideReal(ctx: RootsContext, r: number): Decision {
       : UNDECIDED;
   }
   // (ii) The residual passes (withinPassTol, its enclosure holding 0: revision ruling 36 (a)) and
-  // locates a root: an enclosure within the exact-zero slack, or F certified non-zero at r +- d
-  // (revision ruling 36 (b)). A claim that misses it can still pass by (iii).
+  // locates a root: an enclosure within the exact-zero slack, or a certified sign change of a
+  // continuous F across [r - d, r + d] (revision ruling 36 (b), controller ruling 76). A claim that
+  // misses it can still pass by (iii).
   const e = withinPassTol(ctx, v, r);
   if (e !== null && (withinSlack(e) || localized(ctx, r))) return PASS;
   // (iii) A certified sign change within h on both sides (the point enclosures at r - h and r + h
