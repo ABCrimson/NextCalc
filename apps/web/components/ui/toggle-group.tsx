@@ -37,7 +37,7 @@ function ToggleGroupItem({ className, ref, ...props }: ToggleGroupItemProps) {
       data-slot="toggle-group-item"
       ref={ref}
       className={cn(
-        'inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 border border-transparent data-[state=on]:border-foreground data-[state=on]:bg-background data-[state=on]:text-foreground',
+        'inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 border border-transparent data-[state=on]:border-foreground data-[state=on]:bg-background data-[state=on]:text-foreground forced-colors:border-[color:Canvas] forced-colors:data-[state=on]:border-[color:Highlight]',
         className,
       )}
       {...props}

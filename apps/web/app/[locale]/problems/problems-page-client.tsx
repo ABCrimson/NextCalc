@@ -48,11 +48,12 @@ function buildStatBadges(labels: { problems: string; topics: string; difficultie
  * ProblemsPageClient
  *
  * Receives pre-fetched, mapped problems and real stats from the Server
- * Component wrapper. All animated UI, framer-motion, useRouter, and the
+ * Component wrapper. All animated UI, Motion, useRouter, and the
  * toggleFavorite server-action hook live here.
  *
  * Accessibility:
- * - All animations are disabled when the user prefers reduced motion.
+ * - Reduced motion: MotionProvider (reducedMotion="user") switches the transforms off and
+ *   the entrance fades shorten to 0.2 s.
  * - Decorative elements are aria-hidden.
  * - Landmark regions are properly labelled.
  */
@@ -68,12 +69,12 @@ export default function ProblemsPageClient({ problems, stats }: ProblemsPageClie
 
   const heroInitial = {
     opacity: 0,
-    ...(prefersReducedMotion ? {} : { y: 24 }),
+    y: 24,
   };
 
   const heroAnimate = {
     opacity: 1,
-    ...(prefersReducedMotion ? {} : { y: 0 }),
+    y: 0,
   };
 
   const heroTransition = prefersReducedMotion
@@ -142,8 +143,8 @@ export default function ProblemsPageClient({ problems, stats }: ProblemsPageClie
 
         {/* ProblemBrowser wrapped in a ruled card */}
         <m.div
-          initial={{ opacity: 0, ...(prefersReducedMotion ? {} : { y: 32 }) }}
-          animate={{ opacity: 1, ...(prefersReducedMotion ? {} : { y: 0 }) }}
+          initial={{ opacity: 0, y: 32 }}
+          animate={{ opacity: 1, y: 0 }}
           transition={
             prefersReducedMotion
               ? { duration: 0.2 }

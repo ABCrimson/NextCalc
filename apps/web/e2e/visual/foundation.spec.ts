@@ -175,6 +175,28 @@ async function contrastOf(page: Page, foreground: string, background: string): P
   );
 }
 
+/** The opacity an element is painted with: its own times every ancestor's. */
+function effectiveOpacity(locator: Locator): Promise<number> {
+  return locator.evaluate((el) => {
+    let product = 1;
+    for (let node: Element | null = el; node; node = node.parentElement) {
+      product *= Number.parseFloat(getComputedStyle(node).opacity);
+    }
+    return product;
+  });
+}
+
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+function intersects(a: Box, b: Box): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
 async function computed(locator: Locator, property: 'borderTopColor' | 'backgroundColor') {
   return locator.evaluate((el, key) => getComputedStyle(el)[key], property);
 }
@@ -406,6 +428,144 @@ test.describe('S2 foundation (spec 6.2)', () => {
         )
         .toBe(1);
     }
+  });
+
+  test('/algorithms/dijkstra shows its title and visualizer under reduced motion from load (ruling 72)', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/algorithms/dijkstra');
+    const parts = {
+      title: page.getByRole('heading', { level: 1 }),
+      visualizer: page.locator('section').filter({
+        has: page.getByRole('heading', {
+          level: 2,
+          name: message('algorithms.page.tryItYourself'),
+          exact: true,
+        }),
+      }),
+    };
+    for (const [name, part] of Object.entries(parts)) {
+      await expect(part, name).toHaveCount(1);
+      // Polled: MotionConfig reducedMotion="user" keeps the opacity fade, so 1 is its end.
+      // A part whose entrance props were dropped on the client keeps the server's opacity 0.
+      await expect.poll(() => effectiveOpacity(part), { message: name, timeout: 5_000 }).toBe(1);
+    }
+  });
+
+  test('/plot: no horizontal overflow at 360 px; the plot-type tabs scroll inside themselves (ruling 77)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto('/plot');
+    await expect(page.locator('#main-content')).toBeVisible();
+    await settleForAxe(page);
+    const { scroll, client } = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      client: document.documentElement.clientWidth,
+    }));
+    expect(scroll, '/plot scrollWidth').toBeLessThanOrEqual(client);
+    // Every trigger stays reachable by keyboard: End moves focus to the last one, which the
+    // strip scrolls into its own visible box.
+    const list = page.getByRole('tablist').first();
+    await list.getByRole('tab', { selected: true }).focus();
+    await page.keyboard.press('End');
+    const last = list.getByRole('tab').last();
+    await expect(last).toBeFocused();
+    await expect
+      .poll(async () => {
+        const [strip, tab] = [await list.boundingBox(), await last.boundingBox()];
+        if (!strip || !tab) return 'no box';
+        return tab.x >= strip.x - 1 && tab.x + tab.width <= strip.x + strip.width + 1
+          ? 'inside'
+          : `tab ${JSON.stringify(tab)} strip ${JSON.stringify(strip)}`;
+      })
+      .toBe('inside');
+  });
+
+  for (const width of [390, 768, 1024, 1280]) {
+    test(`/ at ${width} px: the shortcuts button covers no keypad key (ruling 78)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      const keypad = page.getByRole('group', { name: message('calc.keyboard'), exact: true });
+      await expect(keypad.getByRole('button').first()).toBeVisible();
+      await settleForAxe(page);
+      // A hidden button has no box and covers nothing (`includeHidden` still finds it).
+      const button = await page
+        .getByRole('button', {
+          name: message('calc.shortcuts.openLabel'),
+          exact: true,
+          includeHidden: true,
+        })
+        .boundingBox();
+      const keys = await keypad.getByRole('button').evaluateAll((els) =>
+        els.map((el) => {
+          const { x, y, width: w, height: h } = el.getBoundingClientRect();
+          return { name: el.getAttribute('aria-label') ?? '', x, y, width: w, height: h };
+        }),
+      );
+      const covered = button ? keys.filter((key) => intersects(button, key)) : [];
+      expect(
+        covered.map((key) => key.name),
+        `button ${JSON.stringify(button)}`,
+      ).toEqual([]);
+      if (width === 390) {
+        // The `?` key still opens the dialog where the button is hidden.
+        await page.evaluate(() => {
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        });
+        await page.keyboard.press('?');
+        await expect(
+          page.getByRole('dialog', { name: message('calc.shortcuts.title'), exact: true }),
+        ).toBeVisible();
+      }
+    });
+  }
+
+  test('/ at 1280 px: the onboarding tip and its dismiss button lie inside the viewport (ruling 78)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    // The tip shows 1.5 s after load on a first visit and hides itself 6 s later.
+    const tip = page.getByRole('status', { name: message('calc.shortcuts.tipLabel'), exact: true });
+    await expect(tip).toBeVisible();
+    const dismiss = page.getByRole('button', {
+      name: message('calc.shortcuts.dismissTip'),
+      exact: true,
+    });
+    const inside = (box: Box | null): string => {
+      if (!box) return 'no box';
+      return box.x >= 0 && box.y >= 0 && box.x + box.width <= 1280 && box.y + box.height <= 800
+        ? 'inside'
+        : JSON.stringify(box);
+    };
+    await expect
+      .poll(async () => inside(await tip.boundingBox()), { message: 'tip' })
+      .toBe('inside');
+    await expect
+      .poll(async () => inside(await dismiss.boundingBox()), { message: 'dismiss' })
+      .toBe('inside');
+  });
+
+  test('forced colours keep the selected tab apart from the others (ruling 81)', async ({
+    context,
+    page,
+    baseURL,
+  }) => {
+    await useScheme(context, page, baseURL, 'light');
+    await page.emulateMedia({ forcedColors: 'active' });
+    await page.goto('/plot');
+    const list = page.getByRole('tablist').first();
+    const active = list.locator('[role="tab"][data-state="active"]');
+    const inactive = list.locator('[role="tab"][data-state="inactive"]').first();
+    await expect(active).toBeVisible();
+    const edge = (tab: Locator) => tab.evaluate((el) => getComputedStyle(el).borderBottomColor);
+    const [on, off] = [await edge(active), await edge(inactive)];
+    expect(on, `active ${on}, inactive ${off}`).not.toBe(off);
   });
 
   for (const locale of ['en', 'ru', 'es', 'uk', 'de', 'fr', 'ja', 'zh'] as const) {

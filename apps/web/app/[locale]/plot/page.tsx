@@ -839,7 +839,7 @@ export default function PlotsExamplesPage() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2, duration: 0.4 }}
           >
-            <TabsList className="mb-8 p-1.5 rounded-xl border border-border bg-card">
+            <TabsList className="mb-8 p-1.5 rounded-xl border border-border bg-card max-w-full overflow-x-auto justify-start">
               <TabsTrigger
                 value="2d-cartesian"
                 className="data-[state=active]:bg-muted data-[state=active]:text-foreground transition-all duration-200"

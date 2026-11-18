@@ -5398,6 +5398,28 @@ async function contrastOf(page: Page, foreground: string, background: string): P
   );
 }
 
+/** The opacity an element is painted with: its own times every ancestor's. */
+function effectiveOpacity(locator: Locator): Promise<number> {
+  return locator.evaluate((el) => {
+    let product = 1;
+    for (let node: Element | null = el; node; node = node.parentElement) {
+      product *= Number.parseFloat(getComputedStyle(node).opacity);
+    }
+    return product;
+  });
+}
+
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+function intersects(a: Box, b: Box): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
 async function computed(locator: Locator, property: 'borderTopColor' | 'backgroundColor') {
   return locator.evaluate((el, key) => getComputedStyle(el)[key], property);
 }
@@ -5629,6 +5651,144 @@ test.describe('S2 foundation (spec 6.2)', () => {
         )
         .toBe(1);
     }
+  });
+
+  test('/algorithms/dijkstra shows its title and visualizer under reduced motion from load (ruling 72)', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/algorithms/dijkstra');
+    const parts = {
+      title: page.getByRole('heading', { level: 1 }),
+      visualizer: page.locator('section').filter({
+        has: page.getByRole('heading', {
+          level: 2,
+          name: message('algorithms.page.tryItYourself'),
+          exact: true,
+        }),
+      }),
+    };
+    for (const [name, part] of Object.entries(parts)) {
+      await expect(part, name).toHaveCount(1);
+      // Polled: MotionConfig reducedMotion="user" keeps the opacity fade, so 1 is its end.
+      // A part whose entrance props were dropped on the client keeps the server's opacity 0.
+      await expect.poll(() => effectiveOpacity(part), { message: name, timeout: 5_000 }).toBe(1);
+    }
+  });
+
+  test('/plot: no horizontal overflow at 360 px; the plot-type tabs scroll inside themselves (ruling 77)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto('/plot');
+    await expect(page.locator('#main-content')).toBeVisible();
+    await settleForAxe(page);
+    const { scroll, client } = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      client: document.documentElement.clientWidth,
+    }));
+    expect(scroll, '/plot scrollWidth').toBeLessThanOrEqual(client);
+    // Every trigger stays reachable by keyboard: End moves focus to the last one, which the
+    // strip scrolls into its own visible box.
+    const list = page.getByRole('tablist').first();
+    await list.getByRole('tab', { selected: true }).focus();
+    await page.keyboard.press('End');
+    const last = list.getByRole('tab').last();
+    await expect(last).toBeFocused();
+    await expect
+      .poll(async () => {
+        const [strip, tab] = [await list.boundingBox(), await last.boundingBox()];
+        if (!strip || !tab) return 'no box';
+        return tab.x >= strip.x - 1 && tab.x + tab.width <= strip.x + strip.width + 1
+          ? 'inside'
+          : `tab ${JSON.stringify(tab)} strip ${JSON.stringify(strip)}`;
+      })
+      .toBe('inside');
+  });
+
+  for (const width of [390, 768, 1024, 1280]) {
+    test(`/ at ${width} px: the shortcuts button covers no keypad key (ruling 78)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      const keypad = page.getByRole('group', { name: message('calc.keyboard'), exact: true });
+      await expect(keypad.getByRole('button').first()).toBeVisible();
+      await settleForAxe(page);
+      // A hidden button has no box and covers nothing (`includeHidden` still finds it).
+      const button = await page
+        .getByRole('button', {
+          name: message('calc.shortcuts.openLabel'),
+          exact: true,
+          includeHidden: true,
+        })
+        .boundingBox();
+      const keys = await keypad.getByRole('button').evaluateAll((els) =>
+        els.map((el) => {
+          const { x, y, width: w, height: h } = el.getBoundingClientRect();
+          return { name: el.getAttribute('aria-label') ?? '', x, y, width: w, height: h };
+        }),
+      );
+      const covered = button ? keys.filter((key) => intersects(button, key)) : [];
+      expect(
+        covered.map((key) => key.name),
+        `button ${JSON.stringify(button)}`,
+      ).toEqual([]);
+      if (width === 390) {
+        // The `?` key still opens the dialog where the button is hidden.
+        await page.evaluate(() => {
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        });
+        await page.keyboard.press('?');
+        await expect(
+          page.getByRole('dialog', { name: message('calc.shortcuts.title'), exact: true }),
+        ).toBeVisible();
+      }
+    });
+  }
+
+  test('/ at 1280 px: the onboarding tip and its dismiss button lie inside the viewport (ruling 78)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    // The tip shows 1.5 s after load on a first visit and hides itself 6 s later.
+    const tip = page.getByRole('status', { name: message('calc.shortcuts.tipLabel'), exact: true });
+    await expect(tip).toBeVisible();
+    const dismiss = page.getByRole('button', {
+      name: message('calc.shortcuts.dismissTip'),
+      exact: true,
+    });
+    const inside = (box: Box | null): string => {
+      if (!box) return 'no box';
+      return box.x >= 0 && box.y >= 0 && box.x + box.width <= 1280 && box.y + box.height <= 800
+        ? 'inside'
+        : JSON.stringify(box);
+    };
+    await expect
+      .poll(async () => inside(await tip.boundingBox()), { message: 'tip' })
+      .toBe('inside');
+    await expect
+      .poll(async () => inside(await dismiss.boundingBox()), { message: 'dismiss' })
+      .toBe('inside');
+  });
+
+  test('forced colours keep the selected tab apart from the others (ruling 81)', async ({
+    context,
+    page,
+    baseURL,
+  }) => {
+    await useScheme(context, page, baseURL, 'light');
+    await page.emulateMedia({ forcedColors: 'active' });
+    await page.goto('/plot');
+    const list = page.getByRole('tablist').first();
+    const active = list.locator('[role="tab"][data-state="active"]');
+    const inactive = list.locator('[role="tab"][data-state="inactive"]').first();
+    await expect(active).toBeVisible();
+    const edge = (tab: Locator) => tab.evaluate((el) => getComputedStyle(el).borderBottomColor);
+    const [on, off] = [await edge(active), await edge(inactive)];
+    expect(on, `active ${on}, inactive ${off}`).not.toBe(off);
   });
 
   for (const locale of ['en', 'ru', 'es', 'uk', 'de', 'fr', 'ja', 'zh'] as const) {
@@ -6085,7 +6245,7 @@ Revised 2026-11-17 after fix wave C and the structure wave and the six revised s
 | 8. Ratchet file, one entry per file with raw colours, green | 14, 15 | `test/design/raw-colour-ratchet.test.ts`; Task 15 removes the two `components/witness/` entries (S1 lands first; ruling 19) |
 | 9. Axe zero serious or critical, five pages, both schemes | 14, 16 | `foundation.spec.ts` axe cases: `/`, `/solver`, `/plot`, `/forum` signed out, plus a solved `/solver` (seal, open receipt, step badges; WL-7, ruling 51) whose badge contrast Task 14's `solver-panel-contrast.test.ts` also computes; `/settings` only in `chromium-auth` with a test database, so on this host four of the five pages are evidenced (ruling 18; judgment call 11; Task 17 Step 9 follow-up 2) |
 | 10. Declaration grep over `globals.css` prints nothing; built-CSS pass green | 2, 17 | `contrast.test.ts` built-CSS pass; Task 17 Step 3 |
-| 11. Ink outline on highlighted items, ink underline on the active tab | 6 | `state-indicators.test.tsx`; `foundation.spec.ts` "forced colours keep the item outline (Review Focus 4)" |
+| 11. Ink outline on highlighted items, ink underline on the active tab | 6 | `state-indicators.test.tsx`; `foundation.spec.ts` "forced colours keep the item outline (Review Focus 4)" and "forced colours keep the selected tab apart from the others (ruling 81)" |
 | 12. `/ja` and `/zh` Han in the loaded CJK face | 3, 16 | `styles/fonts.test.ts`; `foundation.spec.ts` CJK cases |
 | 13. `colour-evidence.test.ts` (link chroma 0.02 or below) and `motion.test.ts` green | 10, 14 | those two tests in `test/design/`; `colour-evidence.test.ts` also forbids dark-only text (bare, or as a hover, group-hover or active-tab state) outside the 5 canvas islands and pins the class-map pairs at 4.5:1 or more (ruling 17) |
 | 14. `control-boundary.test.ts` green; editors on `--color-field` | 1, 11 | `test/design/control-boundary.test.ts`; field rows of `contrast.test.ts` (3.4967 light, 3.4599 dark in `wcag-contrast.ts`; the spec prints 3.49 and 3.47) |
@@ -6158,4 +6318,4 @@ Left to the controller:
 27. The complex page's inline colours were made `light-dark()` pairs by wave C (23 pairs); its remaining 42 raw `oklch()` lines are decoration. Of the 42, Task 7 deletes 4 (gradient-text styles), Task 8 deletes 8 (inline `boxShadow` glows), Task 10 deletes 3 (backdrop orbs); 27 stay as page decoration for S3+ and Task 14's ratchet counts them.
 28. Rulings 47 and 51-53 (pre-flight after S1, 2026-11-18): WL-7 lands in Task 14 (Step 4a: the solver step badges, operation line and copy tick on ink, with a computed contrast test); WL-8 in Tasks 3 and 16 (Task 3 Step 6a: the /solver H1 shrinks and wraps; Task 16: the 360 px no-overflow case in all 8 locales); Task 16 gains the solved-state axe cases for /solver in both schemes (option A, ruling 51); Task 15 puts the strike on the refuted rejected output (`STRIKE`, S1 ruling 45 b) in the refuted token with the line glyphs. Where the two pre-flight seats gave text for the same lines, seat pf-s1's was applied (ruling 53).
 
-Follow-ups (noticed, not in this plan; Task 17 Step 9 reports the ruling-bound ones): `animate-spin` spinners remain (not on P13's list); the Button's `hover:-translate-y-0.5` lift and its kept `relative overflow-hidden group` base; applying the typography scale page by page (S3); `packages/plot-engine/src/renderers/canvas-2d.ts:345` (`10px system-ui, sans-serif`) and `webgl-3d.ts:182, 201` (`bold …px sans-serif`) hard-code canvas families and cannot import `next/font` (ruling 24: S3 gives plot-engine a font option; Task 17 Step 9 item 5); canvases paint once before Plex loads and keep the fallback until their next redraw, so S3's font warm-up (spec 5.3) should request a redraw when `document.fonts` is ready; `common.live` becomes unused after Task 9 and no test catches unused keys; the 5 canvas-island files with dark-only text (S3, with the plot surfaces); the complex page's 27 decoration lines and the home bento (S3+, S6); `-linux` baselines and the signed-in evidence (ruling 18); series-token confinement to plot surfaces (P11's second clause) has no test in S2 because the spec assigns none; the calculator keyboard's entrance stagger (`components/calculator/keyboard.tsx`, opacity 0 with a 0.3 s delay per key) is motion without a change of truth (P13) and stays until S3 applies the page-by-page pass (ruling 54). Carried from the task reviews (Waves B-D, each recorded, none fixed in S2): the `units.*` keys of `messages/uk.json` and `messages/de.json` hold 21 English values beside the two Task 13 translated, and the /ru solver panel copy is mostly English (P14, the i18n sweep of a later slice); `app/[locale]/game-theory/page.tsx` kept arbitrary `text-[oklch(...)]` player-hue literals that the raw-colour ratchet did not count (14 arbitrary `oklch()` class literals under `app` and `components` at 97e0531): the S2 final fix wave widened the ratchet to `oklch(` and `hsl(` literals and `lib/` (ruling 76) and moved the light-scheme text off them (DS-4); the density mechanism (`data-density`, the `--density` tokens, `.density-row`) ships in S2 and no product row reads the class yet: S3 applies `.density-row` to the matrix, stats and worksheet rows when it rebuilds them (ruling 82), and `e2e/density.spec.ts` measures a probe element until then; the gradient and hue fills the Task 16 baselines show (the forum New Post button, topic chips and guidelines panel, the keypad coloured keys, the plot canvas drawn black in the light scheme) wait for the S3 page sweep (ruling 67); the scroll-dependent nav state (ruling 64) is S6; the signed-in surfaces with no browser evidence on this host (the `/settings` baselines and axe cases, the forum and worksheet-sharing controls, the six surfaces Task 14 review lists) wait on the owner test-database decision (ruling 18); `e2e/a11y-settle.ts` waits 2 s of unchanged inline styles, sized to the longest entrance start delay on a scanned route (1.6 s on /algorithms), so index-based staggers on unscanned views (QuantumSimulator, practice mode) can exceed it with long lists: recheck the window when a later slice scans such a view. Task 16's gate lane left these UNSETTLED (its report): the /solver example card's `--color-rule` border (T2-r1); canvas-page labels in Plex Mono after `document.fonts.ready` on /chaos or /fourier (T3-3); the `overlay` utility's fill at runtime (T4-2); a dev-mode pass with no hydration warnings (T5-2); the tooltip's `pop` entry and exit, and the dropdown and select unmount under reduced motion (T6-1); no undimmed edge band on the backdrops during the 180 ms scale (T6-2); menu and select item outlines under forced colours (T6-3); the hero headings of /complex, /units, /symbolic, /stats, /profile and /problems in solid serif ink with their axe contrast, and the display, history and share-result states (T7); the elevation of the shortcuts onboarding tip, the bifurcation Presets dropdown and the PWA install prompt (T8-1); the toggle-group selected segment's ink border on /fourier and /pde (T8-2); the PresetChip active and hover borders on /plot (T8-3); the bento tiles and footer below the viewport-only home screenshot (T9-2); the /solver/ode switch thumbs without a shadow (T8-r1).
+Follow-ups (noticed, not in this plan; Task 17 Step 9 reports the ruling-bound ones): `animate-spin` spinners remain (not on P13's list); the Button's `hover:-translate-y-0.5` lift and its kept `relative overflow-hidden group` base; applying the typography scale page by page (S3); `packages/plot-engine/src/renderers/canvas-2d.ts:345` (`10px system-ui, sans-serif`) and `webgl-3d.ts:182, 201` (`bold …px sans-serif`) hard-code canvas families and cannot import `next/font` (ruling 24: S3 gives plot-engine a font option; Task 17 Step 9 item 5); canvases paint once before Plex loads and keep the fallback until their next redraw, so S3's font warm-up (spec 5.3) should request a redraw when `document.fonts` is ready; `common.live` becomes unused after Task 9 and no test catches unused keys; the 5 canvas-island files with dark-only text (S3, with the plot surfaces); the complex page's 27 decoration lines and the home bento (S3+, S6); `-linux` baselines and the signed-in evidence (ruling 18); series-token confinement to plot surfaces (P11's second clause) has no test in S2 because the spec assigns none; the calculator keyboard's entrance stagger (`components/calculator/keyboard.tsx`, opacity 0 with a 0.3 s delay per key) is motion without a change of truth (P13) and stays until S3 applies the page-by-page pass (ruling 54). Carried from the task reviews (Waves B-D, each recorded, none fixed in S2): the `units.*` keys of `messages/uk.json` and `messages/de.json` hold 21 English values beside the two Task 13 translated, and the /ru solver panel copy is mostly English (P14, the i18n sweep of a later slice); `app/[locale]/game-theory/page.tsx` kept arbitrary `text-[oklch(...)]` player-hue literals that the raw-colour ratchet did not count (14 arbitrary `oklch()` class literals under `app` and `components` at 97e0531): the S2 final fix wave widened the ratchet to `oklch(` and `hsl(` literals and `lib/` (ruling 76) and moved the light-scheme text off them (DS-4); the density mechanism (`data-density`, the `--density` tokens, `.density-row`) ships in S2 and no product row reads the class yet: S3 applies `.density-row` to the matrix, stats and worksheet rows when it rebuilds them (ruling 82), and `e2e/density.spec.ts` measures a probe element until then; the gradient and hue fills the Task 16 baselines show (the forum New Post button, topic chips and guidelines panel, the keypad coloured keys, the plot canvas drawn black in the light scheme) wait for the S3 page sweep (ruling 67); the scroll-dependent nav state (ruling 64) is S6; the S2 final fix wave hides the floating shortcuts button below `lg`, where it covered keypad keys (ruling 78; the `?` key still opens the dialog), and S3's home rebuild decides where a touch launcher goes; /plot's plot-type tab strip scrolls inside itself on phones (ruling 77) until S3 rebuilds the plot surface; the signed-in surfaces with no browser evidence on this host (the `/settings` baselines and axe cases, the forum and worksheet-sharing controls, the six surfaces Task 14 review lists) wait on the owner test-database decision (ruling 18); `e2e/a11y-settle.ts` waits 2 s of unchanged inline styles, sized to the longest entrance start delay on a scanned route (1.6 s on /algorithms), so index-based staggers on unscanned views (QuantumSimulator, practice mode) can exceed it with long lists: recheck the window when a later slice scans such a view. Task 16's gate lane left these UNSETTLED (its report): the /solver example card's `--color-rule` border (T2-r1); canvas-page labels in Plex Mono after `document.fonts.ready` on /chaos or /fourier (T3-3); the `overlay` utility's fill at runtime (T4-2); a dev-mode pass with no hydration warnings (T5-2); the tooltip's `pop` entry and exit, and the dropdown and select unmount under reduced motion (T6-1); no undimmed edge band on the backdrops during the 180 ms scale (T6-2); menu and select item outlines under forced colours (T6-3); the hero headings of /complex, /units, /symbolic, /stats, /profile and /problems in solid serif ink with their axe contrast, and the display, history and share-result states (T7); the elevation of the shortcuts onboarding tip, the bifurcation Presets dropdown and the PWA install prompt (T8-1); the toggle-group selected segment's ink border on /fourier and /pde (T8-2); the PresetChip active and hover borders on /plot (T8-3); the bento tiles and footer below the viewport-only home screenshot (T9-2); the /solver/ode switch thumbs without a shadow (T8-r1).

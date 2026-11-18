@@ -3,9 +3,10 @@
 /**
  * ShortcutsModal — Keyboard Shortcuts Reference Dialog
  *
- * Opens on `?` or `Shift+/` key press, or via the floating `?` trigger button.
+ * Opens on `?` or `Shift+/` key press, or via the floating `?` trigger button, which shows
+ * from the lg breakpoint up (below it the button would sit over keypad keys).
  * Shows all keyboard shortcuts organized by category.
- * Includes a first-visit onboarding tooltip that auto-dismisses after 6 seconds.
+ * Includes a first-visit onboarding tooltip, shown with the button, that auto-dismisses after 6 seconds.
  *
  * Accessibility:
  *  - Dialog role with aria-labelledby / aria-describedby wired through Radix Dialog
@@ -242,7 +243,7 @@ function OnboardingTooltip({ visible, onDismiss }: OnboardingTooltipProps) {
           exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.95 }}
           transition={{ duration: prefersReduced ? 0.15 : 0.3, ease: [0.4, 0, 0.2, 1] }}
           className={cn(
-            'absolute bottom-full mb-2 left-1/2 -translate-x-1/2',
+            'absolute bottom-full mb-2 right-0',
             'z-50 pointer-events-none',
             // Minimum width so text never wraps on small screens
             'w-max max-w-[16rem]',
@@ -268,7 +269,7 @@ function OnboardingTooltip({ visible, onDismiss }: OnboardingTooltipProps) {
             {/* Tooltip caret */}
             <span
               aria-hidden="true"
-              className="absolute top-full left-1/2 -translate-x-1/2 -mt-px"
+              className="absolute top-full right-3.5 -mt-px"
               style={{
                 width: 0,
                 height: 0,
@@ -410,9 +411,10 @@ export function ShortcutsModal({ registerGlobalHotkey = true }: ShortcutsModalPr
   // -----------------------------------------------------------------------
   return (
     <>
-      {/* Floating trigger button — fixed to bottom-right of viewport */}
-      <div className="fixed bottom-6 right-6 z-40">
-        {/* Onboarding tooltip anchored above the button */}
+      {/* Floating trigger button, fixed to the bottom-right of the viewport; hidden below lg,
+          where it covers keypad keys (the `?` key still opens the dialog) */}
+      <div className="fixed bottom-6 right-6 z-40 max-lg:hidden">
+        {/* Onboarding tooltip above the button, its right edge on the button's, so it stays in the viewport */}
         <div className="relative">
           <OnboardingTooltip visible={showOnboarding} onDismiss={dismissOnboarding} />
 

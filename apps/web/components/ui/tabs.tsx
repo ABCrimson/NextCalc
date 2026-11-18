@@ -38,7 +38,7 @@ function TabsTrigger({ className, ref, ...props }: TabsTriggerProps) {
       data-slot="tabs-trigger"
       ref={ref}
       className={cn(
-        'inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground border-b-2 border-transparent data-[state=active]:border-foreground',
+        'inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground border-b-2 border-transparent data-[state=active]:border-foreground forced-colors:border-[color:Canvas] forced-colors:data-[state=active]:border-[color:Highlight]',
         className,
       )}
       {...props}

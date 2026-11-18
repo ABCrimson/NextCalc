@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowRight, Award, Bookmark, BookOpen, CheckCircle2, TrendingUp } from 'lucide-react';
-import { m, useReducedMotion } from 'motion/react';
+import { m } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
@@ -115,10 +115,9 @@ function StatCard({ icon, title, value, label }: StatCardProps) {
 interface TopicCardProps {
   definition: TopicDefinition;
   definitionCount: number;
-  shouldReduceMotion: boolean;
 }
 
-function TopicCard({ definition, definitionCount, shouldReduceMotion }: TopicCardProps) {
+function TopicCard({ definition, definitionCount }: TopicCardProps) {
   const t = useTranslations('learn');
   const { topic, slug, color, icon, descriptionKey } = definition;
   const href = `/learn/${slug}`;
@@ -126,10 +125,11 @@ function TopicCard({ definition, definitionCount, shouldReduceMotion }: TopicCar
   const toggleBookmark = useBookmarksStore((s) => s.toggleBookmark);
   const isBookmarked = useIsBookmarked(bookmarkId);
 
-  const hoverProps = shouldReduceMotion ? {} : { whileHover: { scale: 1.025, y: -3 } as const };
-
   return (
-    <m.div {...hoverProps} transition={{ duration: 0.2, ease: [0, 0, 0.2, 1] }}>
+    <m.div
+      whileHover={{ scale: 1.025, y: -3 }}
+      transition={{ duration: 0.2, ease: [0, 0, 0.2, 1] }}
+    >
       <div className="block h-full rounded-xl">
         <Card className="h-full relative overflow-hidden border-border group bg-card">
           <CardHeader>
@@ -240,7 +240,6 @@ function TopicCard({ definition, definitionCount, shouldReduceMotion }: TopicCar
  */
 export function LearnContent({ topics, definitionCounts }: LearnContentProps) {
   const t = useTranslations('learn');
-  const shouldReduceMotion = useReducedMotion() ?? false;
 
   const visibleTopics = TOPICS.filter((def) => topics.includes(def.topic));
   const totalDefinitions = Object.values(definitionCounts).reduce((acc, n) => acc + n, 0);
@@ -324,7 +323,6 @@ export function LearnContent({ topics, definitionCounts }: LearnContentProps) {
                 <TopicCard
                   definition={definition}
                   definitionCount={definitionCounts[definition.topic] ?? 0}
-                  shouldReduceMotion={shouldReduceMotion}
                 />
               </m.div>
             ))}

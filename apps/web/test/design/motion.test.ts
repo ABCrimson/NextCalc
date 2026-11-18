@@ -70,4 +70,18 @@ describe('P13 motion', () => {
     );
     expect(found).toEqual([]);
   });
+
+  // The same defect in a second spelling (ruling 72): a value that holds the motion
+  // props on a reduced-motion condition (`const x = reduce ? {} : { initial, animate }`,
+  // or `...(reduce ? {} : { y: 24 })` inside an object) and is spread later. The
+  // `initial={reduce ? false : {...}}` form renders `animate` on mount and is not matched.
+  it('no value holds motion props conditionally on reduced motion', () => {
+    const pattern = /[Rr]educ\w*\s*\?\s*\{\s*\}\s*:\s*\{/g;
+    const counts: Record<string, number> = {};
+    for (const file of sourceFiles(['app', 'components'], ['.ts', '.tsx'])) {
+      const n = [...file.text.replace(/\s+/g, ' ').matchAll(pattern)].length;
+      if (n > 0) counts[file.rel] = n;
+    }
+    expect(counts).toEqual({});
+  });
 });
