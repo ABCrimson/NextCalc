@@ -12,12 +12,14 @@ import {
   complexHorner,
   countRealRoots,
   type Dense,
+  type DiskRadius,
   denseDerivative,
   denseDivide,
   denseEnclosure,
   denseEval,
   diskOffAxis,
   disksDisjoint,
+  diskWithin,
   findWitnessPoint,
   type Gaussian,
   gaussianEval,
@@ -39,7 +41,16 @@ import {
   sturmSequence,
   univariate,
 } from './poly';
-import { cmp, exactRational, mul, type Rational, rat, rationalFromNumber } from './rational';
+import {
+  bitLength,
+  cmp,
+  div,
+  exactRational,
+  mul,
+  type Rational,
+  rat,
+  rationalFromNumber,
+} from './rational';
 
 const P = (s: string): Poly => {
   const p = polyFromAst(parse(s));
@@ -429,11 +440,16 @@ describe('root disks for complex completeness (revision ruling 33)', () => {
   });
 
   it("gives r^2 = n^2 abs(G(z))^2 / abs(G'(z))^2, and 0 at an exact root", () => {
-    expect(rootDisk(D('x^2 + 1'), i, STURM_MAX_BITS)).toEqual({ kind: 'radius', r2: rat(0n) });
-    // G(2i) = -3, G'(2i) = 4i: r^2 = 4 * 9 / 16; the root i lies 1 <= 3/2 away.
+    expect(rootDisk(D('x^2 + 1'), i, STURM_MAX_BITS)).toEqual({
+      kind: 'radius',
+      top: rat(0n),
+      bottom: rat(1n),
+    });
+    // G(2i) = -3, G'(2i) = 4i: r^2 = 4 * 9 / 16 as top / bottom; the root i lies 1 <= 3/2 away.
     expect(rootDisk(D('x^2 + 1'), z(rat(0n), rat(2n)), STURM_MAX_BITS)).toEqual({
       kind: 'radius',
-      r2: rat(9n, 4n),
+      top: rat(36n),
+      bottom: rat(16n),
     });
   });
 
@@ -454,24 +470,90 @@ describe('root disks for complex completeness (revision ruling 33)', () => {
   });
 
   it('certifies off-axis and disjoint disks only by strict inequalities', () => {
-    expect(diskOffAxis(i, rat(1n), STURM_MAX_BITS)).toBe(false); // Im^2 = r^2: touches the axis
-    expect(diskOffAxis(i, rat(99n, 100n), STURM_MAX_BITS)).toBe(true);
-    expect(diskOffAxis(z(rat(0n), rat(-1n)), rat(99n, 100n), STURM_MAX_BITS)).toBe(true);
+    // A squared radius q read as the disk fraction q / 1 (revision ruling 38 passes top and bottom).
+    const r2 = (q: Rational): DiskRadius => ({ top: q, bottom: rat(1n) });
+    expect(diskOffAxis(i, r2(rat(1n)), STURM_MAX_BITS)).toBe(false); // Im^2 = r^2: touches the axis
+    expect(diskOffAxis(i, r2(rat(99n, 100n)), STURM_MAX_BITS)).toBe(true);
+    expect(diskOffAxis(z(rat(0n), rat(-1n)), r2(rat(99n, 100n)), STURM_MAX_BITS)).toBe(true);
     const zero = z(rat(0n), rat(0n));
     const two = z(rat(2n), rat(0n));
     // abs(z1 - z2)^2 = 4 = 2 * (1 + 1): not certified (the disks touch).
-    expect(disksDisjoint(zero, rat(1n), two, rat(1n), STURM_MAX_BITS)).toBe(false);
-    expect(disksDisjoint(zero, rat(99n, 100n), two, rat(99n, 100n), STURM_MAX_BITS)).toBe(true);
-    // True exactly, false in floats (1 - 2^-60 rounds to 1): the predicates never use toNumber.
-    expect(diskOffAxis(i, rat(2n ** 60n - 1n, 2n ** 60n), STURM_MAX_BITS)).toBe(true);
-    expect(disksDisjoint(zero, rat(2n ** 60n - 1n, 2n ** 60n), two, rat(1n), STURM_MAX_BITS)).toBe(
+    expect(disksDisjoint(zero, r2(rat(1n)), two, r2(rat(1n)), STURM_MAX_BITS)).toBe(false);
+    expect(disksDisjoint(zero, r2(rat(99n, 100n)), two, r2(rat(99n, 100n)), STURM_MAX_BITS)).toBe(
       true,
     );
+    // True exactly, false in floats (1 - 2^-60 rounds to 1): the predicates never use toNumber.
+    expect(diskOffAxis(i, r2(rat(2n ** 60n - 1n, 2n ** 60n)), STURM_MAX_BITS)).toBe(true);
+    expect(
+      disksDisjoint(zero, r2(rat(2n ** 60n - 1n, 2n ** 60n)), two, r2(rat(1n)), STURM_MAX_BITS),
+    ).toBe(true);
     // abs(z1 - z2) = 2 > 1.4 + 0.5 = r1 + r2, yet 4 <= 2 * (1.96 + 0.25): the sufficient test declines.
-    expect(disksDisjoint(zero, rat(49n, 25n), two, rat(1n, 4n), STURM_MAX_BITS)).toBe(false);
+    expect(disksDisjoint(zero, r2(rat(49n, 25n)), two, r2(rat(1n, 4n)), STURM_MAX_BITS)).toBe(
+      false,
+    );
     // A built value over the cap: null (the caller reads too-large).
-    expect(diskOffAxis(z(rat(0n), rat(1000n)), rat(1n), 8)).toBeNull();
-    expect(disksDisjoint(zero, rat(1n), z(rat(1000n), rat(0n)), rat(1n), 8)).toBeNull();
+    expect(diskOffAxis(z(rat(0n), rat(1000n)), r2(rat(1n)), 8)).toBeNull();
+    expect(disksDisjoint(zero, r2(rat(1n)), z(rat(1000n), rat(0n)), r2(rat(1n)), 8)).toBeNull();
+  });
+});
+
+describe('cross-multiplied disk predicates (revision ruling 38, ledger minor M5)', () => {
+  const z = (re: Rational, im: Rational): Gaussian => ({ re, im });
+  const i = z(rat(0n), rat(1n));
+
+  it('admits a disk exactly at the membership radius and refuses one a 2^-60 ratio beyond it', () => {
+    // G = x^2 + 1 at 2i: top = n^2 abs(G)^2 = 4 * 9, bottom = abs(G')^2 = 16 (r^2 = 9/4, never divided).
+    const two = z(rat(0n), rat(2n));
+    const disk = rootDisk(D('x^2 + 1'), two, STURM_MAX_BITS);
+    expect(disk).toEqual({ kind: 'radius', top: rat(36n), bottom: rat(16n) });
+    if (disk.kind !== 'radius') throw new Error('x^2 + 1 has a disk about 2i');
+    // r^2 <= scale2 * max(1, abs(z)^2) read as top <= scale2 * 4 * bottom: 36 <= (9/16) * 4 * 16.
+    expect(diskWithin(two, disk, rat(9n, 16n), STURM_MAX_BITS)).toBe(true);
+    expect(diskWithin(two, disk, rat(9n * 2n ** 60n - 1n, 16n * 2n ** 60n), STURM_MAX_BITS)).toBe(
+      false,
+    );
+    // Inside the unit disk max(1, abs(z)^2) is 1: about i/2, G = 3/4 and G' = i, so r^2 = 4 * 9/16 / 1.
+    const half = z(rat(0n), rat(1n, 2n));
+    const inner = rootDisk(D('x^2 + 1'), half, STURM_MAX_BITS);
+    if (inner.kind !== 'radius') throw new Error('x^2 + 1 has a disk about i/2');
+    expect(diskWithin(half, inner, rat(9n, 4n), STURM_MAX_BITS)).toBe(true);
+    expect(diskWithin(half, inner, rat(9n * 2n ** 60n - 1n, 4n * 2n ** 60n), STURM_MAX_BITS)).toBe(
+      false,
+    );
+    // An exact root has top 0 and passes at any scale; a built value over the cap is null.
+    const root = rootDisk(D('x^2 + 1'), i, STURM_MAX_BITS);
+    if (root.kind !== 'radius') throw new Error('i is a root of x^2 + 1');
+    expect(diskWithin(i, root, rat(1n, 10n ** 30n), STURM_MAX_BITS)).toBe(true);
+    expect(diskWithin(z(rat(0n), rat(1000n)), { top: rat(1n), bottom: rat(1n) }, rat(1n), 8)).toBe(
+      null,
+    );
+  });
+
+  it('decides off-axis without the quotient top / bottom; disjointness needs the products (M5)', () => {
+    // Each part fits in 40 bits; the quotient r^2 = top / bottom needs 73-bit parts, so a 64-bit cap
+    // on r^2 lost this disk before the comparisons were cross-multiplied.
+    const disk = { top: rat(3n ** 24n, 2n ** 39n + 1n), bottom: rat(5n ** 16n, 2n ** 38n + 5n) };
+    for (const part of [disk.top.n, disk.top.d, disk.bottom.n, disk.bottom.d]) {
+      expect(bitLength(part)).toBeLessThanOrEqual(40);
+    }
+    const quotient = div(disk.top, disk.bottom);
+    expect(quotient !== null && Math.max(bitLength(quotient.n), bitLength(quotient.d))).toBe(73);
+    // r^2 = 0.925: Im(i)^2 * bottom > top, so the disk about i misses the axis, while about i/2 it
+    // reaches it. Both are decided under the 64-bit cap.
+    expect(diskOffAxis(i, disk, 64)).toBe(true);
+    expect(diskOffAxis(z(rat(0n), rat(1n, 2n)), disk, 64)).toBe(false);
+    // Disjointness multiplies two bottoms (77 bits here), as many bits as the old sum of two
+    // quotients: under 64 bits it stops (null), and with room the disks about 0 and 2 are disjoint
+    // (4 * bottom^2 > 2 * (top * bottom + top * bottom)) while those about 0 and 1 are not certified.
+    const zero = z(rat(0n), rat(0n));
+    expect(disksDisjoint(zero, disk, z(rat(2n), rat(0n)), disk, 64)).toBeNull();
+    expect(disksDisjoint(zero, disk, z(rat(2n), rat(0n)), disk, 160)).toBe(true);
+    expect(disksDisjoint(zero, disk, z(rat(1n), rat(0n)), disk, 160)).toBe(false);
+    // The same answers with no cap: the cap only stops the work, never flips an answer.
+    expect(diskOffAxis(i, disk, Number.POSITIVE_INFINITY)).toBe(true);
+    expect(disksDisjoint(zero, disk, z(rat(2n), rat(0n)), disk, Number.POSITIVE_INFINITY)).toBe(
+      true,
+    );
   });
 });
 

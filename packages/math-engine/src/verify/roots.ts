@@ -36,9 +36,9 @@ import {
   underflowsAnywhere,
 } from './interp';
 import {
-  complexHorner,
   countRealRoots,
   type Dense,
+  type DiskRadius,
   denseDegree,
   denseDerivative,
   denseDivide,
@@ -47,6 +47,7 @@ import {
   denseTrim,
   diskOffAxis,
   disksDisjoint,
+  diskWithin,
   findWitnessPoint,
   type Gaussian,
   hornerEnclosure,
@@ -64,7 +65,6 @@ import {
 import { deriveSeed, isClean, probePoints, startBudget } from './probe';
 import {
   add,
-  bitLength,
   cmp,
   div,
   exactRational,
@@ -369,24 +369,50 @@ const MIN_NORMAL = 2 ** -1022;
 const isFiniteInterval = (i: Interval): boolean => Number.isFinite(i.lo) && Number.isFinite(i.hi);
 
 /**
- * Rule (ii) and step 3's pass (revision ruling 30, controller ruling 35): abs(F(x)) within the pass
- * tolerance passTol(x) = tol * T(x), no floor; the point enclosure of F at x finite and inside
- * [-passTol, passTol], so the true residual at the float x is within it, not only the rounded one
- * (`2*(x + 10^20 - 10^20)` at 5000 rounds to 0); and no operation of F underflowed at x. A
- * non-finite passTol (the term sum overflowed) is no evidence: Infinity would admit every residual.
- * The enclosure bound has a slack of 2^-1022 (controller ruling 38): evalInterval widens an exact 0
- * by a few subnormal ulps, and at an exact root F = T = 0 makes passTol 0 (`x^2 = 0` at 0).
+ * The shared part of rule (ii) and step 3's pass (revision ruling 30, controller ruling 35, revision
+ * ruling 36 (a)): abs(F(x)) within the pass tolerance passTol(x) = tol * T(x), no floor; the point
+ * enclosure E of F at x finite, inside [-passTol, passTol], so the true residual at the float x is
+ * within it, not only the rounded one (`2*(x + 10^20 - 10^20)` at 5000 rounds to 0), and holding 0
+ * (revision ruling 36 (a): a residual certified away from 0 is no zero, however small against the
+ * term scale: `sin(x) + 10^9 = 10^9` at 0.5); and no operation of F underflowed at x. A non-finite
+ * passTol (the term sum overflowed) is no evidence: Infinity would admit every residual. The
+ * enclosure bound has a slack of 2^-1022 (controller ruling 38): evalInterval widens an exact 0 by a
+ * few subnormal ulps, and at an exact root F = T = 0 makes passTol 0 (`x^2 = 0` at 0). Returns E when
+ * every condition holds, else null; rule (ii) adds the localization of revision ruling 36 (b).
  */
-function withinPassTol(ctx: RootsContext, v: number, x: number): boolean {
+function withinPassTol(ctx: RootsContext, v: number, x: number): Interval | null {
   const passTol = tolOf(ctx) * ctx.termScale(x);
-  if (!Number.isFinite(passTol) || Math.abs(v) > passTol) return false;
+  if (!Number.isFinite(passTol) || Math.abs(v) > passTol) return null;
   const e = evalInterval(ctx.F, pointAt(ctx, x));
-  return (
-    isFiniteInterval(e) &&
+  return isFiniteInterval(e) &&
     Math.max(Math.abs(e.lo), Math.abs(e.hi)) <= passTol + MIN_NORMAL &&
+    holdsZero(e) &&
     !underflowsAnywhere(ctx.F, pointAt(ctx, x))
-  );
+    ? e
+    : null;
 }
+
+/**
+ * Revision ruling 36 (b), the localization of rule (ii): a pass at r locates a root only when F is
+ * certified non-zero at both r - d and r + d, d = 1e-4·max(1, abs(r)) (the step-5 ladder's top
+ * half-width): the point enclosure of F there is finite and excludes 0, or F has a certified domain
+ * error there (nonFiniteCause `domain`: a root at a domain edge). An end that is not a finite float
+ * fails. A residual that is small only against cancelling terms, or zero only because the floats
+ * cannot see F (`sin(x) + 10^20 - 10^20 = 0`, `tanh(x) = 1` at 25.8), stays small beside r too.
+ */
+function localized(ctx: RootsContext, r: number): boolean {
+  const d = ladderTop(r);
+  return [r - d, r + d].every((x) => {
+    if (!Number.isFinite(x)) return false;
+    const e = evalInterval(ctx.F, pointAt(ctx, x));
+    if (isFiniteInterval(e) && excludesZero(e)) return true;
+    return nonFiniteCause(ctx.F, pointAt(ctx, x)) === 'domain';
+  });
+}
+
+/** E lies within the exact-zero slack [-2^-1022, 2^-1022] (controller ruling 38). */
+const withinSlack = (e: Interval): boolean =>
+  Math.max(Math.abs(e.lo), Math.abs(e.hi)) <= MIN_NORMAL;
 
 /**
  * The functions of the parser's MathFunction union (parser/ast.ts) that jump inside their domain
@@ -521,7 +547,18 @@ const identicallyZeroStep: RootsStep = {
 /** The probe window of step 3 (3.7 "Windows"). */
 const probeWindow = (ctx: RootsContext): readonly [number, number] => ctx.options.domain ?? [-5, 5];
 
-/** Step 3: F vanishes at every clean probe point of the window. */
+/**
+ * Revision ruling 37: the fixed far abscissae +-10^k, k = 1, 2, 3, 4, 6, 9, 12, 15, that step 3 probes
+ * besides its seeded window points (`abs(x-100) + x - 100 = 0` holds on [-5, 5] and fails at 1000).
+ * They never count toward MIN_CLEAN_SAMPLES.
+ */
+const FAR_EXPONENTS = [1, 2, 3, 4, 6, 9, 12, 15] as const;
+const FAR_PROBES: readonly number[] = FAR_EXPONENTS.flatMap((k) => [10 ** k, -(10 ** k)]);
+
+/** The range line's name for the far probes (P5, P9: a plain string). */
+const FAR_PARAM = FAR_EXPONENTS.map((k) => `±10^${k}`).join(', ');
+
+/** Step 3: F vanishes at every clean probe point of the window and at every clean far probe. */
 const allRealsProbeStep: RootsStep = {
   id: 'roots.allRealsProbe',
   obligations: ['roots.identity'],
@@ -529,7 +566,13 @@ const allRealsProbeStep: RootsStep = {
   applies: (ctx) => ctx.claim.kind === 'allReals',
   skipParams: (ctx) => {
     const [lo, hi] = probeWindow(ctx);
-    return { samples: 0, lo: formatNumber(lo), hi: formatNumber(hi), ...toleranceParam(ctx) };
+    return {
+      samples: 0,
+      lo: formatNumber(lo),
+      hi: formatNumber(hi),
+      far: FAR_PARAM,
+      ...toleranceParam(ctx),
+    };
   },
   run(ctx) {
     const window = probeWindow(ctx);
@@ -543,32 +586,41 @@ const allRealsProbeStep: RootsStep = {
     );
     let clean = 0;
     let exceeded = false;
-    for (const point of points) {
-      const x = point[ctx.variable] ?? Number.NaN;
+    /** One probe under step 3's rules: a fail, or null after counting a clean window probe. */
+    const probe = (x: number, inWindow: boolean): CheckOutcome | null => {
       const v = ctx.f(x);
       const fail = (actual: string): CheckOutcome =>
         failed(
           allRealsProbeStep,
-          { samples: clean, lo, hi, ...tolerance, x: formatNumber(x), actual },
+          { samples: clean, lo, hi, far: FAR_PARAM, ...tolerance, x: formatNumber(x), actual },
           { kind: 'point', at: { [ctx.variable]: x }, expected: '0', actual },
           clean,
         );
       if (!Number.isFinite(v)) {
         const cause = nonFiniteCause(ctx.F, pointAt(ctx, x));
-        if (cause === 'domain' || cause === 'pole') return fail('undefined');
-        continue; // 'overflow' and 'unresolved' are non-structural: the point is dropped
+        // 'overflow' and 'unresolved' are non-structural: the point is dropped
+        return cause === 'domain' || cause === 'pole' ? fail('undefined') : null;
       }
-      if (!isClean(v)) continue;
-      clean++;
+      if (!isClean(v)) return null;
+      if (inWindow) clean++;
       if (
         Math.abs(v) > 1e3 * resScale(ctx, x) &&
         excludesZero(evalInterval(ctx.F, pointAt(ctx, x)))
       ) {
         return fail(formatNumber(v));
       }
-      if (!withinPassTol(ctx, v, x)) exceeded = true;
+      if (withinPassTol(ctx, v, x) === null) exceeded = true;
+      return null;
+    };
+    for (const point of points) {
+      const failure = probe(point[ctx.variable] ?? Number.NaN, true);
+      if (failure !== null) return failure;
     }
-    const params = { samples: clean, lo, hi, ...tolerance };
+    for (const x of FAR_PROBES) {
+      const failure = probe(x, false);
+      if (failure !== null) return failure;
+    }
+    const params = { samples: clean, lo, hi, far: FAR_PARAM, ...tolerance };
     if (clean < MIN_CLEAN_SAMPLES)
       return skipped(allRealsProbeStep, params, 'insufficient-samples', clean);
     if (exceeded || containsFunction(ctx.F, NON_ANALYTIC)) {
@@ -580,11 +632,13 @@ const allRealsProbeStep: RootsStep = {
 
 type Decision =
   | { readonly kind: 'pass' }
-  | { readonly kind: 'undecided' }
+  | { readonly kind: 'undecided'; readonly reason: 'inconclusive' | 'too-large' }
   | { readonly kind: 'fail'; readonly actual: string };
 
 const PASS: Decision = { kind: 'pass' };
-const UNDECIDED: Decision = { kind: 'undecided' };
+const UNDECIDED: Decision = { kind: 'undecided', reason: 'inconclusive' };
+/** Undecided because an exact value passed STURM_MAX_BITS (revision ruling 38, controller ruling 54). */
+const TOO_LARGE: Decision = { kind: 'undecided', reason: 'too-large' };
 
 /** Step 4 rules (i) to (v) for a finite real claim r. */
 function decideReal(ctx: RootsContext, r: number): Decision {
@@ -596,7 +650,11 @@ function decideReal(ctx: RootsContext, r: number): Decision {
       ? { kind: 'fail', actual: 'undefined' }
       : UNDECIDED;
   }
-  if (withinPassTol(ctx, v, r)) return PASS; // (ii)
+  // (ii) The residual passes (withinPassTol, its enclosure holding 0: revision ruling 36 (a)) and
+  // locates a root: an enclosure within the exact-zero slack, or F certified non-zero at r +- d
+  // (revision ruling 36 (b)). A claim that misses it can still pass by (iii).
+  const e = withinPassTol(ctx, v, r);
+  if (e !== null && (withinSlack(e) || localized(ctx, r))) return PASS;
   // (iii) A certified sign change within h on both sides (the point enclosures at r - h and r + h
   // exclude 0 with opposite signs, controller ruling 58: a float sign change can be rounding noise),
   // with abs(F) growing away from r, over a cell [r - 4h, r + 4h] on which F is certified continuous
@@ -641,61 +699,32 @@ function decideReal(ctx: RootsContext, r: number): Decision {
 }
 
 /**
- * Step 4 for a complex claim z with F polynomial: the complex Horner residual within tol times the
- * term sum (tol = options.tolerance ?? 1e-9, controller ruling 37; no floor, ruling 30), every
- * nonzero term i >= 1 a normal float unless z = 0 (controller ruling 22), both the residual and
- * the term sum finite (ruling 32), and the root disk of z about the square-free part G within the
- * ladder's top relative width (diskWithinLadder, controller ruling 62). A residual within the term-sum
- * tolerance is no evidence far from a root: about 10^6 the terms are 10^12. Never a fail.
+ * Step 4 for a non-real claim z with F polynomial (revision ruling 38): a member only by certificate.
+ * The root disk of z about the square-free part G (rootDisk, shared with step 6) has radius
+ * r(z) <= tol·max(1, abs(z)), tol = options.tolerance ?? 1e-9 (controller ruling 37) read as its exact
+ * rational, compared cross-multiplied on squared magnitudes (diskWithin with scale2 = tol^2: no
+ * quotient, no square root, every built value capped at STURM_MAX_BITS). A float residual is no
+ * evidence: the complex Horner residual of `(x-10^6)^2 + 1` at 1000000.4 + i passed against a term
+ * sum of 4e12. A zero derivative at a non-root (`zero-derivative`), a disk wider than the radius
+ * (even inside the 1e-4 zone of a root, which only keeps a claim from being refuted or counted as a
+ * missing root) and a part with no exact reading are undecided; a value over the cap is undecided
+ * `too-large`. Never a fail.
  */
-function decideComplex(
-  dense: Dense,
-  squareFree: Dense | null,
-  re: number,
-  im: number,
-  tol: number,
-): Decision {
-  const w = complexHorner(dense, { re, im });
-  const residual = Math.hypot(w.re, w.im);
-  const absZ = Math.hypot(re, im);
-  let termSum = 0;
-  for (const [i, a] of dense.entries()) {
-    if (a.n === 0n) continue;
-    const term = Math.abs(toNumber(a)) * absZ ** i;
-    if (i >= 1 && absZ !== 0 && term < MIN_NORMAL) return UNDECIDED;
-    termSum += term;
-  }
-  if (!(Number.isFinite(residual) && Number.isFinite(termSum) && residual <= tol * termSum)) {
-    return UNDECIDED;
-  }
+function decideComplex(squareFree: Dense | null, re: number, im: number, tol: number): Decision {
   const z = { re: exactRational(re), im: exactRational(im) };
-  if (squareFree === null || z.re === null || z.im === null) return UNDECIDED;
-  return diskWithinLadder(squareFree, { re: z.re, im: z.im }) === 'within' ? PASS : UNDECIDED;
+  const t = exactRational(tol);
+  if (squareFree === null || z.re === null || z.im === null || t === null) return UNDECIDED;
+  const at = { re: z.re, im: z.im };
+  const disk = rootDisk(squareFree, at, STURM_MAX_BITS);
+  if (disk.kind === 'too-large') return TOO_LARGE;
+  if (disk.kind !== 'radius') return UNDECIDED;
+  const scale2 = mul(t, t);
+  const member = diskWithin(at, disk, scale2, STURM_MAX_BITS);
+  return member === null ? TOO_LARGE : member ? PASS : UNDECIDED;
 }
 
 /** 1e-8 = (1e-4)^2, the squared top relative half-width of the step-5 ladder. */
 const LADDER_TOP_SQUARED = rat(1n, 100_000_000n);
-
-/**
- * Controller ruling 62: the root disk of z about the square-free part G (rootDisk) has
- * r^2 <= 1e-8·max(1, abs(z)^2), the step-5 ladder's top relative width (1e-4·max(1, abs(z)))
- * applied to a non-real claim, compared exactly on squares (abs(z)^2 is exact from the Gaussian
- * parts). `wide` for a larger radius or no radius (a zero derivative); `too-large` past
- * STURM_MAX_BITS.
- */
-function diskWithinLadder(g: Dense, z: Gaussian): 'within' | 'wide' | 'too-large' {
-  const disk = rootDisk(g, z, STURM_MAX_BITS);
-  if (disk.kind === 'too-large') return 'too-large';
-  if (disk.kind !== 'radius') return 'wide';
-  return withinLadder(z, disk.r2);
-}
-
-function withinLadder(z: Gaussian, r2: Rational): 'within' | 'wide' | 'too-large' {
-  const abs2 = add(mul(z.re, z.re), mul(z.im, z.im));
-  if (bitLength(abs2.n) > STURM_MAX_BITS || bitLength(abs2.d) > STURM_MAX_BITS) return 'too-large';
-  const scale = cmp(abs2, rat(1n)) > 0 ? abs2 : rat(1n);
-  return cmp(r2, mul(LADDER_TOP_SQUARED, scale)) <= 0 ? 'within' : 'wide';
-}
 
 /** Step 4: substitute each claimed root. */
 const substituteStep: RootsStep = {
@@ -716,11 +745,12 @@ const substituteStep: RootsStep = {
         ctx.polyReason === 'too-large' ? 'too-large' : 'unsupported',
       );
     }
-    let undecided = false;
+    let inconclusive = false;
+    let tooLarge = false;
     for (const v of values) {
       const { re, im } = asParts(v);
       if (!Number.isFinite(re) || !Number.isFinite(im)) {
-        undecided = true; // roots.finite already failed it
+        inconclusive = true; // roots.finite already failed it
         continue;
       }
       const decision =
@@ -728,7 +758,7 @@ const substituteStep: RootsStep = {
           ? decideReal(ctx, re)
           : dense === null
             ? UNDECIDED
-            : decideComplex(dense, ctx.squareFree(), re, im, tolOf(ctx));
+            : decideComplex(ctx.squareFree(), re, im, tolOf(ctx));
       if (decision.kind === 'fail') {
         return failed(
           substituteStep,
@@ -741,9 +771,18 @@ const substituteStep: RootsStep = {
           },
         );
       }
-      if (decision.kind === 'undecided') undecided = true;
+      if (decision.kind === 'undecided') {
+        if (decision.reason === 'too-large') tooLarge = true;
+        else inconclusive = true;
+      }
     }
-    return undecided ? skipped(substituteStep, line, 'inconclusive') : passed(substituteStep, line);
+    // An undecided claim reads `inconclusive`. `too-large` only when every undecided claim hit the cap
+    // and every claim is non-real, so nothing here computed in floats (contract 7: precision.float64
+    // follows a check that ran).
+    if (inconclusive || (tooLarge && !values.every(isComplexValue))) {
+      return skipped(substituteStep, line, 'inconclusive');
+    }
+    return tooLarge ? skipped(substituteStep, line, 'too-large') : passed(substituteStep, line);
   },
 };
 
@@ -884,10 +923,12 @@ function nonRealPoints(claim: RootsClaim): readonly Gaussian[] {
  * its own non-real root, and there are D0 - N of them. `inconclusive` for a count other than D0 - N (a
  * count below may hide a disk holding two roots; a count above cannot happen; the count is checked
  * before any disk is built), a zero derivative, a disk wider than the step-5 ladder's top relative
- * width (withinLadder, controller ruling 62: a far claim's disk can be certified off the axis and
- * disjoint while it names no root to 1e-4), or a failed off-axis or disjointness test (an overlap does
- * not prove two claims are one root); `too-large` as soon as a built value exceeds STURM_MAX_BITS.
- * Never a fail.
+ * width (diskWithin at 1e-8 = (1e-4)^2, controller ruling 62: a far claim's disk can be certified off
+ * the axis and disjoint while it names no root to 1e-4), or a failed off-axis or disjointness test (an
+ * overlap does not prove two claims are one root); `too-large` as soon as a built value exceeds
+ * STURM_MAX_BITS. Every comparison is cross-multiplied on the disk's top and bottom (revision ruling
+ * 38, ledger minor M5: no r^2 quotient, whose bit growth lost `x^n - 1` at the cos/sin floats). Never
+ * a fail.
  */
 function complexCover(
   g: Dense,
@@ -895,21 +936,22 @@ function complexCover(
   nonRealRoots: number,
 ): 'certified' | 'inconclusive' | 'too-large' {
   if (points.length !== nonRealRoots) return 'inconclusive';
-  const disks: { readonly z: Gaussian; readonly r2: Rational }[] = [];
+  const disks: { readonly z: Gaussian; readonly disk: DiskRadius }[] = [];
   for (const z of points) {
     const disk = rootDisk(g, z, STURM_MAX_BITS);
     if (disk.kind !== 'radius') return disk.kind === 'too-large' ? 'too-large' : 'inconclusive';
-    const width = withinLadder(z, disk.r2);
-    if (width !== 'within') return width === 'too-large' ? 'too-large' : 'inconclusive';
-    const off = diskOffAxis(z, disk.r2, STURM_MAX_BITS);
+    const width = diskWithin(z, disk, LADDER_TOP_SQUARED, STURM_MAX_BITS);
+    if (width === null) return 'too-large';
+    if (!width) return 'inconclusive';
+    const off = diskOffAxis(z, disk, STURM_MAX_BITS);
     if (off === null) return 'too-large';
     if (!off) return 'inconclusive';
     for (const other of disks) {
-      const apart = disksDisjoint(z, disk.r2, other.z, other.r2, STURM_MAX_BITS);
+      const apart = disksDisjoint(z, disk, other.z, other.disk, STURM_MAX_BITS);
       if (apart === null) return 'too-large';
       if (!apart) return 'inconclusive';
     }
-    disks.push({ z, r2: disk.r2 });
+    disks.push({ z, disk });
   }
   return 'certified';
 }

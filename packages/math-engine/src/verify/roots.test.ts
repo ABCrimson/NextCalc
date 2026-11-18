@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSeededRandom } from '../problems/templates/seeded-rng';
 import { solve } from '../solver/solve';
+import { witnessReproduces } from './fixtures/receipts';
 import { sturmSequence } from './poly';
 import { cmp, rat } from './rational';
 import {
@@ -177,7 +178,13 @@ describe('verifyRoots: the 3.6.1 rows decided by steps 1 to 4', () => {
     expect(r.verdict).toBe('proved');
     expect(status(r, 'roots.identicallyZero')).toBe('pass');
     expect(status(r, 'roots.allRealsProbe')).toBe('pass');
-    expect(check(r, 'roots.allRealsProbe')?.params).toEqual({ samples: 24, lo: '-5', hi: '5' });
+    // Revision ruling 37: the range line also names the far abscissae.
+    expect(check(r, 'roots.allRealsProbe')?.params).toEqual({
+      samples: 24,
+      lo: '-5',
+      hi: '5',
+      far: '±10^1, ±10^2, ±10^3, ±10^4, ±10^6, ±10^9, ±10^12, ±10^15',
+    });
   });
 
   it('refutes sqrt(x)^2 = x claimed allReals by the structural probe route (2.1 row 7)', () => {
@@ -281,16 +288,19 @@ describe('verifyRoots: revision rulings 30 to 32', () => {
     expect(reason(r, 'roots.allRealsProbe')).toBe('inconclusive');
   });
 
-  it('passes neither rule (ii) nor complex Horner on a zero reached by underflow or a non-finite evaluation (rulings 30, 32, controller ruling 22)', () => {
+  it('passes rule (ii) on no zero reached by underflow, and decides a non-real claim exactly (rulings 30, 32, controller ruling 22, revision ruling 38)', () => {
     const real = verifyRoots('exp(-1000*x^2) + 1 = 1', 'x', set([1], false), OPTS); // F = 0, T = 2
     expect(real.verdict).toBe('unverified');
     expect(reason(real, 'roots.substitute')).toBe('inconclusive');
+    // Revision ruling 38: no float underflows in the exact disk. About 1e-200i the disk of G = x has
+    // r = 1e-200, within 1e-9 * max(1, abs(z)), so the claim is a member (controller ruling 22 read
+    // it unverified when the float Horner value and term sum underflowed to 0).
     const complex = verifyRoots('x^2 = 0', 'x', set([{ real: 0, imag: 1e-200 }], false), OPTS);
-    expect(complex.verdict).toBe('unverified');
-    expect(reason(complex, 'roots.substitute')).toBe('inconclusive');
-    // Ruling 32: a non-finite float evaluation is never a pass. `x^2 + 1` at 1e200 + 1e200i overflows
-    // inside complexHorner (NaN components); `(2^55)^20*x^2 + (2^55)^20` (2^1100) has a coefficient
-    // that is no finite double.
+    expect(complex.verdict).toBe('checked');
+    expect(status(complex, 'roots.substitute')).toBe('pass');
+    // Ruling 32 named these for overflowing float evaluations (`x^2 + 1` at 1e200 + 1e200i, and the
+    // coefficient 2^1100 of `(2^55)^20*x^2 + (2^55)^20`); revision ruling 38 reads them exactly, and
+    // each disk is far wider than 1e-9 * max(1, abs(z)) (r about 1.4e200 and 1.6), so neither passes.
     for (const [equation, z] of [
       ['x^2 + 1 = 0', { real: 1e200, imag: 1e200 }],
       ['(2^55)^20*x^2 + (2^55)^20 = 0', { real: 1, imag: 1 }],
@@ -368,9 +378,11 @@ describe('verifyRoots: revision rulings 30 to 32', () => {
       samples: 24,
       lo: '-5',
       hi: '5',
+      far: '±10^1, ±10^2, ±10^3, ±10^4, ±10^6, ±10^9, ±10^12, ±10^15',
       tolerance: '0.000001',
     });
-    // Ruling 37 (M6): the complex pass uses the given tolerance (residual about 2e-7, term sum 2).
+    // Ruling 37 (M6): the complex pass uses the given tolerance (revision ruling 38: the disk about
+    // 1e-7 + i has r = 2e-7, outside 1e-9 and inside 1e-6).
     const near = set([{ real: 1e-7, imag: 1 }], false);
     expect(reason(verifyRoots('x^2 + 1 = 0', 'x', near, OPTS), 'roots.substitute')).toBe(
       'inconclusive',
@@ -1171,25 +1183,35 @@ describe('verifyRoots: the whole-file soundness pass (controller rulings 56 to 6
       expect([equation, r.verdict]).toEqual([equation, 'unverified']);
     }
     // Ruling 62's width is relative to abs(z): about 1e6 + i it is 100, and these disks are inside it
-    // (r = 0.76 about 1000000.4 + i; r = 50 about 1000050 + i), as a real claim 50 from a simple root
-    // at 10^6 gets a j = 5 bracket. The rule reads them checked (reported to the controller).
+    // (r = 0.76 about 1000000.4 + i; r = 50 about 1000050 + i), so they are near a root (not refuted,
+    // not a missing root). Revision ruling 38: membership needs r <= 1e-9 * abs(z) = 0.001, so step 4
+    // leaves both undecided and they read unverified.
     expect(verdictOf('(x - 10^6)^2 + 1 = 0', set([c(1000000.4, 1), c(1000000, -1)], true))).toBe(
-      'checked',
+      'unverified',
     );
-    expect(verdictOf('(x - 10^6)^2 + 1 = 0', set([c(1000050, 1)], false))).toBe('checked');
+    expect(verdictOf('(x - 10^6)^2 + 1 = 0', set([c(1000050, 1)], false))).toBe('unverified');
   });
 
   it('re-emits a numeric pass whose obligation lost its exact check to the budget (ruling 63)', () => {
     expect(verdictOf('x^3 - 3*x^2 + 3*x - 1 = 0', set([1.001], false))).toBe('refuted');
-    for (const equation of ['x^3 - 3*x^2 + 3*x - 1 = 0', 'x + 10^9 = 10^9 + 1']) {
+    // Revision ruling 36 (a): x^3 - 3x^2 + 3x - 1 at 1.001 (F = 1e-9 <= 1e-9 * T) and x + 10^9 at 2
+    // (F = 1 <= 2) have enclosures away from 0, so step 4 no longer passes them: skipped
+    // `inconclusive`, nothing to re-emit. x^2 + 0.1 - 0.1 + 10^-18 at 0 still passes rule (ii) (F
+    // rounds to 0, the enclosure holds 0, and F = 1e-8 at +-1e-4 is certified non-zero) while step 5
+    // refutes it (no real root), so it carries the re-emission.
+    for (const [equation, root, substitute] of [
+      ['x^3 - 3*x^2 + 3*x - 1 = 0', 1.001, 'inconclusive'],
+      ['x + 10^9 = 10^9 + 1', 2, 'inconclusive'],
+      ['x^2 + 0.1 - 0.1 + 10^-18 = 0', 0, 'budget'],
+    ] as const) {
       let calls = 0;
       const now = (): number => (calls++ < 3 ? 0 : 1000); // the budget runs out before step 5
-      const claim = set([equation.startsWith('x^3') ? 1.001 : 2], false);
-      const r = verifyRoots(equation, 'x', claim, { now, budgetMs: 40 });
+      const r = verifyRoots(equation, 'x', set([root], false), { now, budgetMs: 40 });
       expect([equation, reason(r, 'roots.exactIsolation')]).toEqual([equation, 'budget']);
-      expect([equation, reason(r, 'roots.substitute')]).toEqual([equation, 'budget']);
+      expect([equation, reason(r, 'roots.substitute')]).toEqual([equation, substitute]);
       expect([equation, r.verdict]).toEqual([equation, 'unverified']);
     }
+    expect(verdictOf('x^2 + 0.1 - 0.1 + 10^-18 = 0', set([0], false))).toBe('refuted');
   });
 
   it('skips every step after roots.finite as too-large above MAX_CLAIMS claims (ruling 65)', () => {
@@ -1228,5 +1250,151 @@ describe('verifyRoots: the whole-file soundness pass (controller rulings 56 to 6
     const elapsed = performance.now() - start;
     expect(r.verdict).toBe('unverified');
     expect(elapsed).toBeLessThan(3000);
+  });
+});
+
+describe('verifyRoots: a Checked residual locates a root (revision rulings 36 to 38)', () => {
+  type Value = number | { real: number; imag: number };
+  const c = (real: number, imag: number): Value => ({ real, imag });
+  const ALL_REALS: RootsClaim = { kind: 'allReals' };
+
+  it('never checks a residual that is small only against cancelling terms, or zero only in floats (revision ruling 36)', () => {
+    // solve() reads tanh(x) = 1 as 17 claims from 25.8 to 2.4e8, a some set; tanh(x) < 1 for every
+    // real x, so the equation has no solution, yet F rounds to 0 at every claim.
+    const tanh = rootsClaimFromSolveResult(solve('tanh(x) = 1', 'x'));
+    expect(tanh.kind).toBe('set');
+    const rows: ReadonlyArray<readonly [string, RootsClaim]> = [
+      ['sin(x) + 10^9 = 10^9', set([0.5], false)], // abs(F) = 0.48 <= 1e-9*T = 2, enclosure away from 0
+      ['tanh(x) = 1', tanh],
+      ['x^25 - 1.000000000025 + 17500000 - 17500000 = 0', set([0.999], true)], // abs(F) = 0.025 <= 0.035
+      ['sin(x) + 10^20 - 10^20 = 0', set([0.5], false)], // F = 0 in floats at every x near the claim
+      ['sin(x) + 10^20 - 10^20 = 0', set([3], false)],
+    ];
+    for (const [equation, claim] of rows) {
+      const r = verifyRoots(equation, 'x', claim, OPTS);
+      expect([equation, r.claim, r.verdict]).toEqual([equation, r.claim, 'unverified']);
+      expect([equation, r.claim, status(r, 'roots.substitute')]).not.toEqual([
+        equation,
+        r.claim,
+        'pass',
+      ]);
+    }
+  });
+
+  it('keeps exact roots and simple float roots checked or better (revision ruling 36)', () => {
+    for (const [equation, root] of [
+      ['cos(x) = 1', 0],
+      ['x - sin(x) = 0', 0], // a triple root at 0: F = 0 and the enclosure is within the slack
+      ['x^2 = 2', Math.SQRT2],
+      ['sin(x) = 0', 0],
+      ['sin(x) = 0', Math.PI], // abs(F) = 1.2e-16 with an enclosure away from 0: rule (iii) passes it
+    ] as const) {
+      const r = verifyRoots(equation, 'x', set([root], false), OPTS);
+      expect([equation, root, status(r, 'roots.substitute')]).toEqual([equation, root, 'pass']);
+      expect([equation, root, r.verdict === 'checked' || r.verdict === 'proved']).toEqual([
+        equation,
+        root,
+        true,
+      ]);
+    }
+  });
+
+  it('passes an allReals probe only when its enclosure holds 0 (revision ruling 36)', () => {
+    // F = -10^-3 at every probe: within 1e-9*T = 2, far below the 1e3 bar, and certified non-zero.
+    const r = verifyRoots('sin(x) + 10^9 - sin(x) = 10^9 + 10^-3', 'x', ALL_REALS, OPTS);
+    expect(reason(r, 'roots.identicallyZero')).toBe('unsupported');
+    expect(reason(r, 'roots.allRealsProbe')).toBe('inconclusive');
+    expect(r.verdict).toBe('unverified');
+  });
+
+  it('probes the 16 far abscissae +-10^k besides the window, and names them (revision ruling 37)', () => {
+    const FAR = '±10^1, ±10^2, ±10^3, ±10^4, ±10^6, ±10^9, ±10^12, ±10^15';
+    // The solutions are x <= 100; every window probe lies in [-5, 5]. At 1000, F = 1800 against a
+    // 1e3 bar of 1e3 * 1e-9 * T(1000) = 0.002, and the enclosure of F excludes 0.
+    const equation = 'abs(x-100) + x - 100 = 0';
+    const r = verifyRoots(equation, 'x', ALL_REALS, OPTS);
+    expect(r.verdict).toBe('refuted');
+    expect(witness(r, 'roots.allRealsProbe')).toEqual({
+      kind: 'point',
+      at: { x: 1000 },
+      expected: '0',
+      actual: '1800',
+    });
+    const probe = check(r, 'roots.allRealsProbe');
+    expect(probe?.params).toEqual({
+      samples: 24,
+      lo: '-5',
+      hi: '5',
+      far: FAR,
+      x: '1000',
+      actual: '1800',
+    });
+    expect(probe !== undefined && witnessReproduces(equation, 'x', ALL_REALS, probe)).toBe(true);
+    // True identities keep their verdicts with the far probes.
+    const square = verifyRoots('(x+1)^2 = x^2 + 2x + 1', 'x', ALL_REALS, OPTS);
+    expect([square.verdict, status(square, 'roots.identicallyZero')]).toEqual(['proved', 'pass']);
+    expect(status(square, 'roots.allRealsProbe')).toBe('pass');
+    const pythagoras = verifyRoots('sin(x)^2 + cos(x)^2 = 1', 'x', ALL_REALS, OPTS);
+    expect([pythagoras.verdict, status(pythagoras, 'roots.allRealsProbe')]).toEqual([
+      'checked',
+      'pass',
+    ]);
+    // The far probes do not count toward the clean samples; the params name them.
+    expect(check(pythagoras, 'roots.allRealsProbe')?.params).toEqual({
+      samples: 24,
+      lo: '-5',
+      hi: '5',
+      far: FAR,
+    });
+  });
+
+  it('reads a non-real polynomial claim as a member only by its certified disk radius (revision ruling 38)', () => {
+    // The float Horner residual at 1000000.4 + i passed against a term scale of 4e12; its disk has
+    // r = 0.76, above 1e-9 * abs(z) = 0.001. Never refuted: there is no complex fail route.
+    const far = verifyRoots(
+      '(x - 10^6)^2 + 1 = 0',
+      'x',
+      set([c(1000000.4, 1), c(1000000, -1)], true),
+      OPTS,
+    );
+    expect([far.verdict, reason(far, 'roots.substitute')]).toEqual(['unverified', 'inconclusive']);
+    expect(far.checks.some((k) => k.status === 'fail')).toBe(false);
+    const unit = verifyRoots('x^2 + 1 = 0', 'x', set([c(0, 1), c(0, -1)], true), OPTS);
+    expect([unit.verdict, status(unit, 'roots.substitute')]).toEqual(['checked', 'pass']);
+    const solved = rootsClaimFromSolveResult(solve('x^2 + 10^-10 = 0', 'x'));
+    const small = verifyRoots('x^2 + 10^-10 = 0', 'x', solved, OPTS);
+    expect([small.verdict, status(small, 'roots.substitute')]).toEqual(['checked', 'pass']);
+    // 1e-6 + i is 1e-6 from the root i: inside the 1e-4 zone (its disk, r = 2e-6, certifies the
+    // count), outside the membership radius 1e-9. Undecided, so unverified, and never refuted.
+    const zone = verifyRoots('x^2 + 1 = 0', 'x', set([c(1e-6, 1), c(0, -1)], true), OPTS);
+    expect([zone.verdict, reason(zone, 'roots.substitute')]).toEqual([
+      'unverified',
+      'inconclusive',
+    ]);
+    expect(status(zone, 'roots.sturmCount')).toBe('pass');
+    expect(zone.checks.some((k) => k.status === 'fail')).toBe(false);
+  });
+
+  it('keeps x^12 - 1 complete at the cos/sin floats unverified: the cross-multiplied products still pass 4096 bits (ledger minor M5 stays open)', () => {
+    // Re-derived on 2026-11-17: each claim's membership fits (top up to 2541 bits, bottom 2336), but
+    // the disjointness products reach 4841 bits (abs(z_j - z_k)^2 * bottom_j * bottom_k), so step 6 is
+    // skipped too-large, as before the cross-multiplication. Never refuted.
+    const unity = (n: number): Value[] =>
+      Array.from({ length: n }, (_, k) =>
+        k === 0
+          ? 1
+          : n % 2 === 0 && k === n / 2
+            ? -1
+            : c(Math.cos((2 * Math.PI * k) / n), Math.sin((2 * Math.PI * k) / n)),
+      );
+    const r = verifyRoots('x^12 - 1 = 0', 'x', set(unity(12), true), OPTS);
+    expect([r.verdict, status(r, 'roots.substitute'), reason(r, 'roots.sturmCount')]).toEqual([
+      'unverified',
+      'pass',
+      'too-large',
+    ]);
+    // Where the products fit (x^11 - 1: up to 2283 bits), the same certificate reads checked.
+    const eleven = verifyRoots('x^11 - 1 = 0', 'x', set(unity(11), true), OPTS);
+    expect([eleven.verdict, status(eleven, 'roots.sturmCount')]).toEqual(['checked', 'pass']);
   });
 });

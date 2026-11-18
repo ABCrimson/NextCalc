@@ -619,8 +619,9 @@ export function maxCoefficientBits(seq: readonly Dense[]): number {
 
 /**
  * Float Horner evaluation of the polynomial at z. NaN components when the float evaluation is not
- * finite (a coefficient, or any intermediate real or imaginary part, is not a finite double): no pass
- * rule may accept it (ruling 32).
+ * finite (a coefficient, or any intermediate real or imaginary part, is not a finite double; ruling
+ * 32). No verdict rule reads it: a non-real claim is a member only by its exact root disk (revision
+ * ruling 38, `diskWithin`), so a float residual grants nothing.
  */
 export function complexHorner(
   coeffs: Dense,
@@ -671,64 +672,110 @@ function absSquared(z: Gaussian, maxBits: number): Rational | null {
   return over(s, maxBits) ? null : s;
 }
 
+/**
+ * The squared radius of a root disk as the fraction r^2 = top / bottom, never divided out (revision
+ * ruling 38, ledger minor M5): a single comparison (diskWithin, diskOffAxis) then multiplies one part
+ * by the other side instead of building the reduced quotient. disksDisjoint still multiplies both
+ * bottoms, as many bits as the quotients took, so M5 stays open for it. bottom > 0.
+ */
+export interface DiskRadius {
+  readonly top: Rational;
+  readonly bottom: Rational;
+}
+
 /** A root disk about a point (revision ruling 33): its squared radius, or why there is none. */
 export type RootDisk =
-  | { readonly kind: 'radius'; readonly r2: Rational }
+  | ({ readonly kind: 'radius' } & DiskRadius)
   | { readonly kind: 'zero-derivative' }
   | { readonly kind: 'too-large' };
 
+/** a·b, or null when the product has a numerator or denominator over maxBits bits. */
+function capped(a: Rational, b: Rational, maxBits: number): Rational | null {
+  const p = mul(a, b);
+  return over(p, maxBits) ? null : p;
+}
+
 /**
- * The squared radius r^2 = n^2·abs(G(z))^2 / abs(G'(z))^2 of a closed disk about z that holds at least
- * one root of G, n = deg G (revision ruling 33). The bound: G'/G = Σ 1/(z − ζ) over the n roots ζ of G
- * with multiplicity, so abs(G'(z)/G(z)) <= n / min abs(z − ζ), that is min abs(z − ζ) <= n·abs(G(z)) /
- * abs(G'(z)). Exact rational arithmetic on squared magnitudes only (no square root, no float).
- * r^2 = 0 when G(z) = 0 (z is a root); `zero-derivative` when G(z) ≠ 0 and G'(z) = 0 (no bound);
- * `too-large` as soon as a built numerator or denominator is over maxBits bits.
+ * A closed disk about z that holds at least one root of G, n = deg G (revision ruling 33), with
+ * r^2 = top / bottom, top = n^2·abs(G(z))^2 and bottom = abs(G'(z))^2 (revision ruling 38: the
+ * comparisons cross-multiply, so the quotient is never built). The bound: G'/G = Σ 1/(z − ζ) over the
+ * n roots ζ of G with multiplicity, so abs(G'(z)/G(z)) <= n / min abs(z − ζ), that is
+ * min abs(z − ζ) <= n·abs(G(z)) / abs(G'(z)). Exact rational arithmetic on squared magnitudes only (no
+ * square root, no float). top = 0 and bottom = 1 (r = 0) when G(z) = 0 (z is a root);
+ * `zero-derivative` when G(z) ≠ 0 and G'(z) = 0 (no bound); `too-large` as soon as a built numerator
+ * or denominator is over maxBits bits.
  */
 export function rootDisk(g: Dense, z: Gaussian, maxBits: number): RootDisk {
   const value = gaussianEval(g, z, maxBits);
   if (value === null) return { kind: 'too-large' };
-  if (value.re.n === 0n && value.im.n === 0n) return { kind: 'radius', r2: ZERO };
+  if (value.re.n === 0n && value.im.n === 0n) return { kind: 'radius', top: ZERO, bottom: ONE };
   const slope = gaussianEval(denseDerivative(g), z, maxBits);
   if (slope === null) return { kind: 'too-large' };
   const n = BigInt(Math.max(0, denseDegree(g)));
-  const top = absSquared(value, maxBits);
+  const value2 = absSquared(value, maxBits);
   const bottom = absSquared(slope, maxBits);
-  if (top === null || bottom === null) return { kind: 'too-large' };
-  const scaled = mul(rat(n * n), top);
-  if (over(scaled, maxBits)) return { kind: 'too-large' };
-  const r2 = div(scaled, bottom); // null exactly when abs(G'(z))^2 = 0
-  if (r2 === null) return { kind: 'zero-derivative' };
-  return over(r2, maxBits) ? { kind: 'too-large' } : { kind: 'radius', r2 };
+  if (value2 === null || bottom === null) return { kind: 'too-large' };
+  if (bottom.n === 0n) return { kind: 'zero-derivative' };
+  const top = capped(rat(n * n), value2, maxBits);
+  return top === null ? { kind: 'too-large' } : { kind: 'radius', top, bottom };
 }
 
 /**
- * True when the closed disk of squared radius r2 about z misses the real axis: Im(z)^2 > r2, strictly
- * (revision ruling 33; a disk that touches the axis certifies nothing). Null when Im(z)^2 is over
- * maxBits bits.
+ * True when the disk's radius is within the relative bound sqrt(scale2)·max(1, abs(z)): r^2 <=
+ * scale2·max(1, abs(z)^2), compared as top <= scale2·max(1, abs(z)^2)·bottom (revision ruling 38; no
+ * quotient, no square root). Step 4 reads scale2 = tol^2 (membership), step 6 reads 1e-8 (the step-5
+ * ladder's top relative width, controller ruling 62). Null when a built numerator or denominator is
+ * over maxBits bits.
  */
-export function diskOffAxis(z: Gaussian, r2: Rational, maxBits: number): boolean | null {
-  const im2 = mul(z.im, z.im);
-  return over(im2, maxBits) ? null : cmp(im2, r2) > 0;
+export function diskWithin(
+  z: Gaussian,
+  disk: DiskRadius,
+  scale2: Rational,
+  maxBits: number,
+): boolean | null {
+  const abs2 = absSquared(z, maxBits);
+  if (abs2 === null) return null;
+  const bound = capped(scale2, cmp(abs2, ONE) > 0 ? abs2 : ONE, maxBits);
+  const reach = bound === null ? null : capped(bound, disk.bottom, maxBits);
+  return reach === null ? null : cmp(disk.top, reach) <= 0;
 }
 
 /**
- * True when the closed disks (a, ra2) and (b, rb2) are certified disjoint: abs(a − b)^2 > 2·(ra2 + rb2),
- * strictly (revision ruling 33). Sufficient, as (ra + rb)^2 <= 2·(ra^2 + rb^2) gives abs(a − b) > ra + rb.
- * Null when a built numerator or denominator is over maxBits bits.
+ * True when the closed disk about z misses the real axis: Im(z)^2 > r^2, strictly, compared as
+ * Im(z)^2·bottom > top (revision ruling 33, cross-multiplied by revision ruling 38; a disk that touches
+ * the axis certifies nothing). Null when a built numerator or denominator is over maxBits bits.
+ */
+export function diskOffAxis(z: Gaussian, disk: DiskRadius, maxBits: number): boolean | null {
+  const im2 = capped(z.im, z.im, maxBits);
+  const height = im2 === null ? null : capped(im2, disk.bottom, maxBits);
+  return height === null ? null : cmp(height, disk.top) > 0;
+}
+
+/**
+ * True when the closed disks about a and b are certified disjoint: abs(a − b)^2 > 2·(ra^2 + rb^2),
+ * strictly (revision ruling 33), compared cross-multiplied by revision ruling 38 as
+ * abs(a − b)^2·bottom_a·bottom_b > 2·(top_a·bottom_b + top_b·bottom_a). Sufficient, as
+ * (ra + rb)^2 <= 2·(ra^2 + rb^2) gives abs(a − b) > ra + rb. Null when a built numerator or
+ * denominator is over maxBits bits.
  */
 export function disksDisjoint(
   a: Gaussian,
-  ra2: Rational,
+  da: DiskRadius,
   b: Gaussian,
-  rb2: Rational,
+  db: DiskRadius,
   maxBits: number,
 ): boolean | null {
   const d = { re: sub(a.re, b.re), im: sub(a.im, b.im) };
   if (over(d.re, maxBits) || over(d.im, maxBits)) return null;
   const gap = absSquared(d, maxBits);
-  const reach = mul(rat(2n), add(ra2, rb2));
-  return gap === null || over(reach, maxBits) ? null : cmp(gap, reach) > 0;
+  const bottoms = capped(da.bottom, db.bottom, maxBits);
+  const left = gap === null || bottoms === null ? null : capped(gap, bottoms, maxBits);
+  const ta = capped(da.top, db.bottom, maxBits);
+  const tb = capped(db.top, da.bottom, maxBits);
+  if (left === null || ta === null || tb === null) return null;
+  const sum = add(ta, tb);
+  const reach = over(sum, maxBits) ? null : capped(rat(2n), sum, maxBits);
+  return reach === null ? null : cmp(left, reach) > 0;
 }
 
 const WHOLE_LINE: Interval = { lo: Number.NEGATIVE_INFINITY, hi: Number.POSITIVE_INFINITY };
