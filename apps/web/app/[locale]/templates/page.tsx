@@ -781,7 +781,7 @@ function TemplateCard({
                     className={[
                       'w-full rounded-md border border-input bg-background',
                       'px-2.5 py-1.5 text-sm text-foreground',
-                      'placeholder:text-muted-foreground/50',
+                      'placeholder:text-muted-foreground',
                       'transition-colors duration-150',
                       'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                       field.unit ? 'pr-10' : '',

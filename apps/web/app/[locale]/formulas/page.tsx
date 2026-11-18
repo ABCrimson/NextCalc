@@ -1070,7 +1070,7 @@ export default function FormulasPage() {
                 aria-live="polite"
               >
                 <div className="mb-4 p-4 rounded-full bg-muted/20">
-                  <Search className="size-10 text-muted-foreground/40" aria-hidden="true" />
+                  <Search className="size-10 text-muted-foreground" aria-hidden="true" />
                 </div>
                 <h3 className="text-lg font-semibold mb-2">{t('ui.emptyTitle')}</h3>
                 <p className="text-sm text-muted-foreground mb-6 max-w-xs">{t('ui.emptyBody')}</p>

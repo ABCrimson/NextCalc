@@ -488,11 +488,11 @@ export function ShareButton({ expression, result, mode, angle, className }: Shar
                 {/* Expression summary */}
                 {expression && (
                   <p className="mt-3 pt-3 border-t border-border text-xs text-muted-foreground font-mono truncate">
-                    <span className="text-foreground/50 mr-1">{t('expressionPrefix')}</span>
+                    <span className="text-muted-foreground mr-1">{t('expressionPrefix')}</span>
                     {expression}
                     {result !== undefined && (
                       <>
-                        <span className="text-foreground/40 mx-1">=</span>
+                        <span className="text-muted-foreground mx-1">=</span>
                         <span className="text-calculator-equals">{result}</span>
                       </>
                     )}

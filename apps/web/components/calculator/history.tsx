@@ -42,7 +42,7 @@ const HistoryItem = memo(function HistoryItem({
       aria-label={t('loadCalculation', { expression: entry.expression, result: formattedResult })}
     >
       <div className="flex items-center gap-2 mb-1">
-        <span className="text-xs text-muted-foreground/60 font-medium tracking-wide uppercase">
+        <span className="text-xs text-muted-foreground font-medium tracking-wide uppercase">
           {format.dateTime(new Date(entry.timestamp), {
             hour: 'numeric',
             minute: '2-digit',

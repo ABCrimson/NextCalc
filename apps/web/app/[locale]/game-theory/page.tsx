@@ -259,14 +259,14 @@ export default function GameTheoryPage() {
             </Badge>
             <Badge
               variant="outline"
-              className="border-[oklch(0.65_0.20_155)]/40 text-[oklch(0.65_0.20_155)] bg-[oklch(0.65_0.20_155)]/8 text-xs"
+              className="border-[oklch(0.65_0.20_155)]/40 text-foreground bg-[oklch(0.65_0.20_155)]/8 text-xs"
             >
               <TrendingUp className="size-3 mr-1.5" aria-hidden="true" />
               {t('dominatedStrategies')}
             </Badge>
             <Badge
               variant="outline"
-              className="border-[oklch(0.63_0.20_300)]/40 text-[oklch(0.63_0.20_300)] bg-[oklch(0.63_0.20_300)]/8 text-xs"
+              className="border-[oklch(0.63_0.20_300)]/40 text-foreground bg-[oklch(0.63_0.20_300)]/8 text-xs"
             >
               <Users className="size-3 mr-1.5" aria-hidden="true" />
               {t('twoPlayerNormalForm')}
@@ -563,7 +563,7 @@ export default function GameTheoryPage() {
                                 </div>
                               </div>
                               <div className="p-2.5 rounded-lg bg-background/50 border border-border/60">
-                                <div className="text-[10px] font-semibold uppercase tracking-wider text-[oklch(0.63_0.20_300)]/70 mb-1">
+                                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">
                                   {t('player2')}
                                 </div>
                                 <div className="text-sm font-medium text-foreground">
@@ -571,7 +571,7 @@ export default function GameTheoryPage() {
                                 </div>
                                 <div className="text-xs text-muted-foreground mt-0.5">
                                   {t('payoff')}:{' '}
-                                  <span className="font-mono text-[oklch(0.63_0.20_300)]">
+                                  <span className="font-mono text-muted-foreground">
                                     {p2Payoff}
                                   </span>
                                 </div>
@@ -614,7 +614,7 @@ export default function GameTheoryPage() {
                         </span>
                         <Badge
                           variant="outline"
-                          className="border-[oklch(0.65_0.20_155)]/40 text-[oklch(0.65_0.20_155)] bg-[oklch(0.65_0.20_155)]/10 text-xs font-mono"
+                          className="border-[oklch(0.65_0.20_155)]/40 text-foreground bg-[oklch(0.65_0.20_155)]/10 text-xs font-mono"
                         >
                           ({formatPayoff(result.mixedEquilibrium.payoffs[0])},{' '}
                           {formatPayoff(result.mixedEquilibrium.payoffs[1])})
@@ -634,7 +634,7 @@ export default function GameTheoryPage() {
                             labels: colLabels,
                             mix: result.mixedEquilibrium.player2,
                             payoff: result.mixedEquilibrium.payoffs[1],
-                            colorClass: 'text-[oklch(0.63_0.20_300)]',
+                            colorClass: 'text-foreground',
                           },
                         ].map(({ player, labels, mix, payoff, colorClass }) => (
                           <div
@@ -696,9 +696,9 @@ export default function GameTheoryPage() {
                         label: t('player2'),
                         side: 'col' as const,
                         strategies: result.dominatedStrategies.player2,
-                        colorClass: 'text-[oklch(0.63_0.20_300)]',
+                        colorClass: 'text-foreground',
                         accentStyle:
-                          'border-[oklch(0.63_0.20_300)]/30 text-[oklch(0.63_0.20_300)] bg-[oklch(0.63_0.20_300)]/8',
+                          'border-[oklch(0.63_0.20_300)]/30 text-foreground bg-[oklch(0.63_0.20_300)]/8',
                       },
                     ].map(({ label, side, strategies, colorClass, accentStyle }) => (
                       <div
@@ -772,7 +772,7 @@ export default function GameTheoryPage() {
                 accentTo: 'to-[oklch(0.63_0.20_300)]/5',
                 borderColor: 'border-[oklch(0.63_0.20_300)]/25',
                 hoverBorder: 'hover:border-[oklch(0.63_0.20_300)]/50',
-                titleColor: 'text-[oklch(0.63_0.20_300)]',
+                titleColor: 'text-foreground',
               },
               {
                 title: t('applicationsTitle'),
@@ -781,7 +781,7 @@ export default function GameTheoryPage() {
                 accentTo: 'to-[oklch(0.65_0.20_155)]/5',
                 borderColor: 'border-[oklch(0.65_0.20_155)]/25',
                 hoverBorder: 'hover:border-[oklch(0.65_0.20_155)]/50',
-                titleColor: 'text-[oklch(0.65_0.20_155)]',
+                titleColor: 'text-foreground',
               },
               {
                 title: t('dominatedStrategies'),

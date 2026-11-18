@@ -27,13 +27,6 @@ function formatTime(totalSeconds: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
-function getAccuracyColor(accuracy: number): string {
-  if (accuracy >= 90) return 'text-[oklch(0.65_0.22_145)]';
-  if (accuracy >= 70) return 'text-[oklch(0.65_0.20_200)]';
-  if (accuracy >= 50) return 'text-[oklch(0.65_0.20_60)]';
-  return 'text-[oklch(0.60_0.20_15)]';
-}
-
 export function PracticeHistoryTable({ sessions }: PracticeHistoryTableProps) {
   const format = useFormatter();
   const t = useTranslations('profile');
@@ -110,9 +103,7 @@ export function PracticeHistoryTable({ sessions }: PracticeHistoryTableProps) {
                     <td className="px-4 py-3 text-right tabular-nums text-foreground">
                       {format.number(session.score)}
                     </td>
-                    <td
-                      className={`px-4 py-3 text-right tabular-nums font-medium ${getAccuracyColor(session.accuracy)}`}
-                    >
+                    <td className="px-4 py-3 text-right tabular-nums font-medium text-foreground">
                       {session.accuracy.toFixed(1)}%
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">

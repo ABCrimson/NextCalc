@@ -273,7 +273,7 @@ export function CommentThread({
   if (topLevel.length === 0) {
     return (
       <div className="text-center py-8">
-        <MessageSquare className="size-10 mx-auto text-muted-foreground/30 mb-3" />
+        <MessageSquare className="size-10 mx-auto text-muted-foreground mb-3" />
         <p className="text-sm text-muted-foreground">
           No comments yet. Be the first to share your thoughts!
         </p>

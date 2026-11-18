@@ -1581,7 +1581,7 @@ export function TaylorSeriesVisualizer() {
           >
             <span style={{ color: selectedPreset.color }}>{selectedPreset.displayLabel}</span>{' '}
             &mdash; {selectedPreset.seriesText}
-            <span className="ml-2 text-muted-foreground/60">({selectedPreset.convergence})</span>
+            <span className="ml-2 text-muted-foreground">({selectedPreset.convergence})</span>
           </m.p>
         </AnimatePresence>
       </GlassCard>

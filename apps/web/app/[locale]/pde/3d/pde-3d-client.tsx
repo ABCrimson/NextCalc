@@ -374,7 +374,7 @@ export function PDE3DClient() {
                   >
                     <SelectTrigger
                       id="pde3d-initial-condition"
-                      className="bg-muted/50 border-border/50"
+                      className="bg-muted/50 border-input"
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -508,7 +508,7 @@ export function PDE3DClient() {
                       if (name !== undefined) setColormap(name);
                     }}
                   >
-                    <SelectTrigger id="pde3d-colormap" className="bg-muted/50 border-border/50">
+                    <SelectTrigger id="pde3d-colormap" className="bg-muted/50 border-input">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

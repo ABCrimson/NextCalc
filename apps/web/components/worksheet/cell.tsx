@@ -962,7 +962,7 @@ export const WorksheetCell = memo(function WorksheetCell({
         <div className="flex items-center gap-2.5">
           {/* Drag handle (visual only; keyboard reorder via buttons) */}
           <GripVertical
-            className="size-4 text-muted-foreground/40 cursor-grab select-none"
+            className="size-4 text-muted-foreground cursor-grab select-none"
             aria-hidden="true"
           />
           <Icon className={cn('size-3.5', meta.color)} aria-hidden="true" />

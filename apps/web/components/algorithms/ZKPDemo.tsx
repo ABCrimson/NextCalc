@@ -492,8 +492,8 @@ function ProtocolSequenceDiagram({
               className={cn(
                 'flex size-8 shrink-0 items-center justify-center rounded-full',
                 verified
-                  ? 'bg-[oklch(0.62_0.20_145/0.20)] text-[oklch(0.78_0.18_145)]'
-                  : 'bg-[oklch(0.58_0.22_25/0.20)] text-[oklch(0.78_0.18_25)]',
+                  ? 'bg-[oklch(0.62_0.20_145/0.20)] text-foreground'
+                  : 'bg-[oklch(0.58_0.22_25/0.20)] text-foreground',
               )}
             >
               {verified ? <Check className="size-4" /> : <X className="size-4" />}

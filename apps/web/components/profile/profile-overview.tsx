@@ -885,7 +885,7 @@ function HeroCard({ user, progress, level, onEditClick, onAvatarEditClick }: Her
             {user.bio ? (
               <p className="mt-1.5 max-w-prose text-sm text-muted-foreground">{user.bio}</p>
             ) : (
-              <p className="mt-1.5 text-sm italic text-muted-foreground/60">{t('noBio')}</p>
+              <p className="mt-1.5 text-sm italic text-muted-foreground">{t('noBio')}</p>
             )}
 
             <p className="mt-2 text-xs text-muted-foreground">

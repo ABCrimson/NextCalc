@@ -549,7 +549,7 @@ function SymmetryBadges({ symmetry, color }: { symmetry: SymmetryInfo; color: st
             'border transition-colors duration-150',
             badge.active
               ? 'bg-muted border-border text-foreground'
-              : 'bg-background/40 border-border text-muted-foreground/60',
+              : 'bg-background/40 border-border text-muted-foreground',
           ].join(' ')}
           style={badge.active ? { borderLeftColor: color, borderLeftWidth: 2 } : undefined}
         >
@@ -694,7 +694,7 @@ export function PolarAnalysisPanel({
               ))}
 
               {/* Numerical note */}
-              <p className="text-[10px] text-muted-foreground/60 border-t border-border/30 pt-2">
+              <p className="text-[10px] text-muted-foreground border-t border-border/30 pt-2">
                 {t('note')}
               </p>
             </div>

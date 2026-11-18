@@ -2473,7 +2473,7 @@ export default function GraphAlgorithmsPage() {
                               key={key}
                               className="text-sm text-muted-foreground font-mono leading-relaxed"
                             >
-                              <span className="text-primary/60 mr-2 select-none">{i + 1}.</span>
+                              <span className="text-primary mr-2 select-none">{i + 1}.</span>
                               {step}
                             </p>
                           ))}

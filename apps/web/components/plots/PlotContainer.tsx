@@ -114,7 +114,7 @@ function PlotSkeleton() {
             <div className="text-center">
               <Loader2 className="size-12 animate-spin mx-auto mb-3 text-muted-foreground" />
               <p className="text-sm font-medium text-foreground/80">{t('rendering')}</p>
-              <p className="text-xs text-muted-foreground/70 mt-1">{t('preparing')}</p>
+              <p className="text-xs text-muted-foreground mt-1">{t('preparing')}</p>
             </div>
           </div>
         </m.div>

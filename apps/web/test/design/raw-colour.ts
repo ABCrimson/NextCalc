@@ -33,6 +33,23 @@ export const STATE_DARK_TEXT = new RegExp(
 );
 
 /**
+ * Dark-only text written as an arbitrary oklch() literal: lightness 0.56 and above reads
+ * on a dark page and falls under 4.5:1 on the light paper. A bare class or a hover or
+ * group-hover state counts; a `dark:` prefixed class is the dark half of a pair.
+ */
+export const DARK_ONLY_OKLCH_TEXT =
+  /(?<![:A-Za-z0-9_-])(?:(?:hover|group-hover):)?text-\[oklch\(0?\.(?:5[6-9]|[6-9][0-9])/g;
+
+/**
+ * Text dimmed with an opacity modifier: muted at any alpha, ink under 60 percent and
+ * primary under 70 percent composite below 4.5:1 on the light paper. Any variant prefix
+ * matches (`dark:` and `hover:` included); `text-foreground/70` and `text-primary/70`
+ * pass and stay.
+ */
+export const OPACITY_DIMMED_TEXT =
+  /(?<![A-Za-z0-9_-])text-muted-foreground\/[0-9]+|(?<![A-Za-z0-9_-])text-foreground\/(?:[1-5][0-9]|5)(?![0-9])|(?<![A-Za-z0-9_-])text-primary\/(?:[1-6][0-9]|5)(?![0-9])/g;
+
+/**
  * Overlays on drawing surfaces that are dark in both themes (a canvas cleared to a fixed
  * dark colour, tooltips on inline dark backgrounds): their light text is correct there, so
  * it stays on the ratchet until S3 makes the plot surfaces read the theme. Task 14's

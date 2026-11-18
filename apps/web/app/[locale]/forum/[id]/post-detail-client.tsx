@@ -406,7 +406,7 @@ function PostDetailContent({ id }: PostDetailClientProps) {
 
             {post.comments.length === 0 && (
               <div className="text-center py-8">
-                <MessageSquare className="size-10 mx-auto text-muted-foreground/30 mb-3" />
+                <MessageSquare className="size-10 mx-auto text-muted-foreground mb-3" />
                 <p className="text-sm text-muted-foreground">{t('noCommentsYet')}</p>
                 <p className="text-xs text-muted-foreground mt-1">{t('beFirstComment')}</p>
               </div>

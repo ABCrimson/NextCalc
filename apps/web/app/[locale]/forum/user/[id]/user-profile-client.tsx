@@ -121,7 +121,7 @@ function UserProfileContent({ id }: UserProfileClientProps) {
             <TabsContent value="posts" className="space-y-3 mt-4">
               {user.forumPosts.length === 0 ? (
                 <div className="text-center py-12">
-                  <MessageSquare className="size-10 mx-auto text-muted-foreground/30 mb-3" />
+                  <MessageSquare className="size-10 mx-auto text-muted-foreground mb-3" />
                   <p className="text-sm text-muted-foreground">{t('noPostsYet')}</p>
                 </div>
               ) : (
@@ -189,7 +189,7 @@ function UserProfileContent({ id }: UserProfileClientProps) {
 
             <TabsContent value="activity" className="mt-4">
               <div className="rounded-2xl border border-border p-6 text-center bg-card">
-                <Clock className="size-10 mx-auto text-muted-foreground/30 mb-3" />
+                <Clock className="size-10 mx-auto text-muted-foreground mb-3" />
                 <p className="text-sm text-muted-foreground">{t('activityComingSoon')}</p>
                 <p className="text-xs text-muted-foreground mt-1">{t('activityComingSoonHint')}</p>
               </div>

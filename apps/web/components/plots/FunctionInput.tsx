@@ -279,7 +279,7 @@ export function FunctionInput({
       {functions.length === 0 && (
         <div className="text-center py-8 border border-dashed border-border rounded-lg">
           <p className="text-sm text-muted-foreground">{t('functionPanel.emptyTitle')}</p>
-          <p className="text-xs text-muted-foreground/70 mt-1">{t('functionPanel.emptyHint')}</p>
+          <p className="text-xs text-muted-foreground mt-1">{t('functionPanel.emptyHint')}</p>
         </div>
       )}
 

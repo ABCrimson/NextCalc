@@ -464,7 +464,7 @@ export function SimulationCellContent({ cell, cellIndex }: SimulationCellContent
         {cell.sim === 'lorenz' &&
           (noGpuForLorenz ? (
             <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-              <Zap className="size-8 text-muted-foreground/40" aria-hidden="true" />
+              <Zap className="size-8 text-muted-foreground" aria-hidden="true" />
               <p className="text-sm text-muted-foreground">{t('noGpu')}</p>
             </div>
           ) : lorenzData ? (

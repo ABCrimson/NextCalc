@@ -247,7 +247,7 @@ export function InteractiveSolver({
                 ref={answerInputRef}
                 value={answer}
                 onChange={(e) => setAnswer(e.target.value)}
-                className="w-full min-h-[200px] p-4 rounded-lg border bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring resize-y font-mono text-sm"
+                className="w-full min-h-[200px] p-4 rounded-lg border border-input bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring resize-y font-mono text-sm"
                 placeholder={t('answerPlaceholder')}
                 disabled={answerChecked && isCorrect}
                 aria-label={t('answerAriaLabel')}

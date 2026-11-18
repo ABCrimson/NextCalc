@@ -166,7 +166,7 @@ export function KnowledgeExplorer({
             <select
               value={selectedTopic}
               onChange={(e) => setSelectedTopic(e.target.value as MathTopic | 'all')}
-              className="px-4 py-2 rounded-md border bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="px-4 py-2 rounded-md border border-input bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               aria-label="Filter by topic"
             >
               <option value="all">All Topics</option>
@@ -182,7 +182,7 @@ export function KnowledgeExplorer({
               onChange={(e) =>
                 setSelectedDifficulty(e.target.value === 'all' ? 'all' : Number(e.target.value))
               }
-              className="px-4 py-2 rounded-md border bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="px-4 py-2 rounded-md border border-input bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               aria-label="Filter by difficulty"
             >
               <option value="all">All Levels</option>

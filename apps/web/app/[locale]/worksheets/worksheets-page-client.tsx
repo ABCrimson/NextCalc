@@ -177,7 +177,7 @@ export function WorksheetsPageClient({ initialWorksheets, user }: WorksheetsPage
           <button
             type="button"
             onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
-            className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-border bg-card text-foreground text-sm hover:bg-accent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-input bg-card text-foreground text-sm hover:bg-accent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             aria-label={t('sortDirection')}
             title={t('sortDirection')}
           >
@@ -193,7 +193,7 @@ export function WorksheetsPageClient({ initialWorksheets, user }: WorksheetsPage
             value={sortField}
             onChange={(e) => setSortField(e.target.value as SortField)}
             aria-label={t('sortBy')}
-            className="px-3 py-2.5 rounded-xl border border-border bg-card text-foreground text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="px-3 py-2.5 rounded-xl border border-input bg-card text-foreground text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             <option value="updatedAt">{t('sortUpdated')}</option>
             <option value="createdAt">{t('sortCreated')}</option>

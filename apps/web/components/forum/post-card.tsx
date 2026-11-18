@@ -148,7 +148,7 @@ export function PostCard({ post, index }: PostCardProps) {
                   Pinned
                 </Badge>
               )}
-              <h3 className="text-base font-semibold text-foreground group-hover:text-[oklch(0.78_0.14_264)] transition-colors leading-snug">
+              <h3 className="text-base font-semibold text-foreground group-hover:underline transition-colors leading-snug">
                 <Link
                   href={`/forum/${post.id}`}
                   onClick={(e) => e.stopPropagation()}
@@ -160,7 +160,7 @@ export function PostCard({ post, index }: PostCardProps) {
             </div>
             <p className="text-sm text-muted-foreground line-clamp-1">{post.content}</p>
           </div>
-          <ChevronRight className="size-5 text-muted-foreground/40 group-hover:text-muted-foreground group-hover:translate-x-0.5 transition-all shrink-0 mt-1" />
+          <ChevronRight className="size-5 text-muted-foreground group-hover:text-muted-foreground group-hover:translate-x-0.5 transition-all shrink-0 mt-1" />
         </div>
 
         {/* Tags */}

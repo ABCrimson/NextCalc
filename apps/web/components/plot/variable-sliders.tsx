@@ -862,7 +862,7 @@ export function VariableSliders({ expressions, onChange, className = '' }: Varia
                 </AnimatePresence>
 
                 {/* Hint text */}
-                <p className="text-[10px] text-muted-foreground/60 pt-0.5">{t('editRangeHint')}</p>
+                <p className="text-[10px] text-muted-foreground pt-0.5">{t('editRangeHint')}</p>
               </div>
             </m.div>
           )}

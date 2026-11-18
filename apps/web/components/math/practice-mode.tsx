@@ -601,7 +601,7 @@ export function PracticeMode({
                           void checkAnswer();
                         }
                       }}
-                      className="w-full px-4 py-3 rounded-lg border bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      className="w-full px-4 py-3 rounded-lg border border-input bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                       placeholder="Enter your answer..."
                       aria-label="Answer input"
                     />

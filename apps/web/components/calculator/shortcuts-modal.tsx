@@ -178,7 +178,7 @@ function ShortcutRow({ entry }: ShortcutRowProps) {
           <span key={key} className="flex items-center gap-1">
             {i > 0 && (
               <span
-                className="text-muted-foreground/60 text-xs font-mono select-none"
+                className="text-muted-foreground text-xs font-mono select-none"
                 aria-hidden="true"
               >
                 +
@@ -495,7 +495,7 @@ export function ShortcutsModal({ registerGlobalHotkey = true }: ShortcutsModalPr
               ))}
 
               {/* Footer hint */}
-              <p className="mt-4 text-xs text-center text-muted-foreground/70">
+              <p className="mt-4 text-xs text-center text-muted-foreground">
                 <MessageWithKey message={t('footer', { key: KEY_TOKEN })} keyLabel="?" />
               </p>
             </div>

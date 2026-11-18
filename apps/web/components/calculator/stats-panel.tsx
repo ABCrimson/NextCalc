@@ -218,7 +218,7 @@ function StatCard({ label, value, accent, onCopy, copied }: StatCardProps) {
           aria-label={t('copyStat', { label })}
         >
           {copied ? (
-            <Check className="size-4 text-[oklch(0.65_0.18_155)]" aria-hidden="true" />
+            <Check className="size-4 text-foreground" aria-hidden="true" />
           ) : (
             <Copy className="size-4 text-muted-foreground" aria-hidden="true" />
           )}

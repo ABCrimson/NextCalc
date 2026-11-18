@@ -418,7 +418,7 @@ export function Navigation() {
 
               {/* Algorithms section */}
               <div className="my-1 h-px bg-linear-to-r/oklab from-transparent via-border to-transparent" />
-              <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground/70 uppercase tracking-wider">
+              <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 {t('nav.algorithms')}
               </div>
 

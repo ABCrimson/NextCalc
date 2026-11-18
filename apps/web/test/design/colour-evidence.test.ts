@@ -21,7 +21,9 @@ import {
 } from './colour-math';
 import {
   CANVAS_ISLANDS,
+  DARK_ONLY_OKLCH_TEXT,
   DARK_ONLY_TEXT,
+  OPACITY_DIMMED_TEXT,
   STATE_DARK_TEXT,
   VERDICT_USE,
   verdictUses,
@@ -100,6 +102,37 @@ describe('dark-only palette text becomes ink (spec 5.2, P11)', () => {
         ),
       );
     expect(found).toEqual([]);
+  });
+
+  it('no light-lightness text-[oklch(...)] literal outside the canvas islands', () => {
+    const found = sourceFiles(['app', 'components'], ['.ts', '.tsx'])
+      .filter((file) => CANVAS_ISLANDS.includes(file.rel) === false)
+      .flatMap((file) =>
+        [...file.text.matchAll(DARK_ONLY_OKLCH_TEXT)].map(
+          (m) => `${file.rel}:${lineOf(file.text, m.index)} ${m[0]}`,
+        ),
+      );
+    expect(found).toEqual([]);
+  });
+
+  it('no opacity-dimmed text that composites under 4.5:1, outside the canvas islands', () => {
+    const found = sourceFiles(['app', 'components'], ['.ts', '.tsx'])
+      .filter((file) => CANVAS_ISLANDS.includes(file.rel) === false)
+      .flatMap((file) =>
+        [...file.text.matchAll(OPACITY_DIMMED_TEXT)].map(
+          (m) => `${file.rel}:${lineOf(file.text, m.index)} ${m[0]}`,
+        ),
+      );
+    expect(found).toEqual([]);
+  });
+
+  it('the opacity matcher sees every variant prefix and spares the passing alphas', () => {
+    const hits = (s: string): number => [...s.matchAll(OPACITY_DIMMED_TEXT)].length;
+    expect(hits('dark:text-muted-foreground/60 hover:text-foreground/40 text-primary/60')).toBe(3);
+    expect(hits('text-muted-foreground/90 text-foreground/5')).toBe(2);
+    expect(
+      hits('text-foreground/70 text-primary/70 text-foreground/100 text-muted-foreground'),
+    ).toBe(0);
   });
 
   const theme = readTokensTheme();

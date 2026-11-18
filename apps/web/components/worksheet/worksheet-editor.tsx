@@ -514,7 +514,7 @@ function EmptyState({ onAdd }: { onAdd: AddCellHandler }) {
       animate={{ opacity: 1, y: 0 }}
       className="flex flex-col items-center justify-center py-16 text-center"
     >
-      <BookOpen className="size-12 text-muted-foreground/30 mb-4" aria-hidden="true" />
+      <BookOpen className="size-12 text-muted-foreground mb-4" aria-hidden="true" />
       <h2 className="text-lg font-semibold mb-1 text-muted-foreground">{t('title')}</h2>
       <p className="text-sm text-muted-foreground mb-6 max-w-xs">{t('description')}</p>
       <div className="flex flex-wrap gap-3 justify-center">

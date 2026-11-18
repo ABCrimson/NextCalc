@@ -12,23 +12,20 @@ const base = {
 };
 
 describe('PracticeHistoryTable', () => {
-  it('shows a 0-100 drill accuracy as a plain percentage with the >= 70 colour', () => {
+  it('shows a 0-100 drill accuracy as a plain percentage in ink', () => {
     render(<PracticeHistoryTable sessions={[base]} />);
     const cell = screen.getByText('80.0%');
     expect(cell.textContent).not.toContain('0.8%');
     expect(screen.queryByText('8000.0%')).toBeNull();
-    expect(cell.className).toContain('text-[oklch(0.65_0.20_200)]');
+    expect(cell.className).toContain('text-foreground');
     expect(screen.getByText('120')).toBeTruthy();
   });
 
-  it.each([
-    [95, 'text-[oklch(0.65_0.22_145)]'],
-    [70, 'text-[oklch(0.65_0.20_200)]'],
-    [50, 'text-[oklch(0.65_0.20_60)]'],
-    [49.9, 'text-[oklch(0.60_0.20_15)]'],
-  ])('colours accuracy %s with %s', (accuracy, colour) => {
+  it.each([95, 70, 50, 49.9])('draws accuracy %s in ink, never an oklch literal', (accuracy) => {
     render(<PracticeHistoryTable sessions={[{ ...base, accuracy }]} />);
-    expect(screen.getByText(`${accuracy.toFixed(1)}%`).className).toContain(colour);
+    const { className } = screen.getByText(`${accuracy.toFixed(1)}%`);
+    expect(className).toContain('text-foreground');
+    expect(className).not.toContain('oklch');
   });
 
   it('renders the all-topics label for a null topic', () => {

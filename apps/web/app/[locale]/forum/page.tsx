@@ -351,7 +351,7 @@ export default function ForumPage() {
 
                   {sortedPosts.length === 0 && !loading && (
                     <div className="text-center py-16">
-                      <Search className="size-12 mx-auto text-muted-foreground/30 mb-4" />
+                      <Search className="size-12 mx-auto text-muted-foreground mb-4" />
                       <p className="text-muted-foreground">{t('noDiscussions')}</p>
                       <p className="text-xs text-muted-foreground mt-1">{t('noDiscussionsHint')}</p>
                     </div>
@@ -456,7 +456,7 @@ export default function ForumPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="flex flex-col items-center justify-center py-6 text-center">
-                    <Users className="size-8 text-muted-foreground/30 mb-2" />
+                    <Users className="size-8 text-muted-foreground mb-2" />
                     <p className="text-xs text-muted-foreground">{t('noContributorsYet')}</p>
                   </div>
                 </CardContent>

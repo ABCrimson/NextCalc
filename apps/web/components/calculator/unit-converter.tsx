@@ -1327,7 +1327,7 @@ export function UnitConverter() {
                     title={t('restoreAria', { from: item.fromLabel, to: item.toLabel })}
                   >
                     <span>{item.fromLabel}</span>
-                    <span className="mx-1.5 text-muted-foreground/50">→</span>
+                    <span className="mx-1.5 text-muted-foreground">→</span>
                     <span className="text-foreground">{item.toLabel}</span>
                   </button>
                 </li>

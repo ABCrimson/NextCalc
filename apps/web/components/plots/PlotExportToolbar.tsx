@@ -511,7 +511,7 @@ export function PlotExportToolbar({
               <Image className="size-4 text-muted-foreground" aria-hidden="true" />
               <span>{t('png')}</span>
               {pngDisabled && (
-                <span className="ml-auto text-xs text-muted-foreground/60">{t('pngLoading')}</span>
+                <span className="ml-auto text-xs text-muted-foreground">{t('pngLoading')}</span>
               )}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent

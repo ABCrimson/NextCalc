@@ -399,7 +399,7 @@ function AlgorithmsView({ searchParams }: { searchParams: URLSearchParams }) {
                 className="text-center py-16"
               >
                 <TrendingUp
-                  className="size-16 text-muted-foreground/50 mx-auto mb-4"
+                  className="size-16 text-muted-foreground mx-auto mb-4"
                   aria-hidden="true"
                 />
                 <h3 className="text-xl font-semibold mb-2">{t('noAlgorithmsFound')}</h3>

@@ -252,7 +252,7 @@ function StepCard({ step, index, isExpanded, onToggle, isFinal }: StepCardProps)
               <div className="mt-3 rounded-md bg-muted/50 px-4 py-3 overflow-x-auto">
                 <MathRenderer expression={step.latex} displayMode={true} className="text-base" />
               </div>
-              <p className="mt-2 text-xs text-muted-foreground/70 font-mono">
+              <p className="mt-2 text-xs text-muted-foreground font-mono">
                 {t('operation', { operation: step.operation })}
               </p>
             </div>

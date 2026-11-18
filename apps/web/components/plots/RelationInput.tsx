@@ -266,7 +266,7 @@ export function RelationInput({
       {relations.length === 0 && (
         <div className="text-center py-8 border border-dashed border-border rounded-lg">
           <p className="text-sm text-muted-foreground">{t('relation.emptyTitle')}</p>
-          <p className="text-xs text-muted-foreground/70 mt-1">{t('relation.emptyHint')}</p>
+          <p className="text-xs text-muted-foreground mt-1">{t('relation.emptyHint')}</p>
         </div>
       )}
 

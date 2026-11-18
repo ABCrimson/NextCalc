@@ -194,7 +194,7 @@ export default async function GpuLabPage({ params }: PageProps) {
         {/* Gallery grid */}
         {galleryItems.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-border/50 py-20 text-center bg-card">
-            <Zap className="size-10 text-muted-foreground/30" aria-hidden="true" />
+            <Zap className="size-10 text-muted-foreground" aria-hidden="true" />
             <p className="text-sm text-muted-foreground max-w-sm">{t('empty')}</p>
           </div>
         ) : (
