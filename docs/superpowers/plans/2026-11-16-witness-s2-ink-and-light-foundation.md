@@ -2101,7 +2101,7 @@ describe('Card is a hairline section (spec 5.9 step 1)', () => {
     const offenders = classesOf(container.firstElementChild).filter(
       (c) =>
         c.startsWith('rounded') ||
-        /(^|:)shadow-/.test(c) ||
+        /(^|:)shadow(-|$)/.test(c) ||
         c.startsWith('transition') ||
         c.startsWith('duration-') ||
         c.includes('hover:'),
@@ -2146,7 +2146,7 @@ describe('Button (spec 5.8)', () => {
     it(`variant ${variant} carries no shadow class`, () => {
       const shadows = buttonVariants({ variant })
         .split(' ')
-        .filter((c) => c.includes('shadow-'));
+        .filter((c) => /(^|:)shadow(-|$)/.test(c));
       expect(shadows).toEqual([]);
     });
   }
@@ -2154,17 +2154,17 @@ describe('Button (spec 5.8)', () => {
   it('asChild still renders the child element', () => {
     render(
       <Button asChild>
-        <a href="/x">Link</a>
+        <a href="/x">Open the page</a>
       </Button>,
     );
-    expect(screen.getByRole('link', { name: 'Link' })).toHaveAttribute('data-slot', 'button');
+    expect(screen.getByRole('link', { name: 'Open the page' })).toHaveAttribute('data-slot', 'button');
   });
 
   // suppressHydrationWarning is a React prop, not a DOM attribute, so the element Button returns is
   // inspected directly (Button is a plain function component with no hooks).
   it('does not suppress hydration warnings in either branch (web-components-rest-46)', () => {
     const plain = Button({ children: 'Go' });
-    const slotted = Button({ asChild: true, children: <a href="/x">Link</a> });
+    const slotted = Button({ asChild: true, children: <a href="/x">Open the page</a> });
     expect(plain.props).not.toHaveProperty('suppressHydrationWarning');
     expect(slotted.props).not.toHaveProperty('suppressHydrationWarning');
   });

@@ -16,7 +16,7 @@ describe('Button (spec 5.8)', () => {
     it(`variant ${variant} carries no shadow class`, () => {
       const shadows = buttonVariants({ variant })
         .split(' ')
-        .filter((c) => c.includes('shadow-'));
+        .filter((c) => /(^|:)shadow(-|$)/.test(c));
       expect(shadows).toEqual([]);
     });
   }

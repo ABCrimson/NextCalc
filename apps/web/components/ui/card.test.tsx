@@ -25,7 +25,7 @@ describe('Card is a hairline section (spec 5.9 step 1)', () => {
     const offenders = classesOf(container.firstElementChild).filter(
       (c) =>
         c.startsWith('rounded') ||
-        /(^|:)shadow-/.test(c) ||
+        /(^|:)shadow(-|$)/.test(c) ||
         c.startsWith('transition') ||
         c.startsWith('duration-') ||
         c.includes('hover:'),
