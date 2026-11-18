@@ -38,24 +38,6 @@ const headerVariants = {
 } as const;
 
 // ---------------------------------------------------------------------------
-// Theme accents
-// ---------------------------------------------------------------------------
-
-/** Feature accent tokens defined in globals.css (`--color-accent-<name>` and `-fg`). */
-type Accent = 'solver' | 'plot' | 'symbolic' | 'algorithms' | 'complex';
-
-/** Fill tint of a surface: the card colour with a faint accent wash, legible in both themes. */
-const tint = (accent: Accent, percent: number) =>
-  `color-mix(in oklab, var(--color-card), var(--color-accent-${accent}) ${percent}%)`;
-
-/** Border or glow colour: the accent fill token at a given opacity. */
-const edge = (accent: Accent, percent: number) =>
-  `color-mix(in oklab, var(--color-accent-${accent}) ${percent}%, transparent)`;
-
-/** Accent text colour (4.5:1 on background and card in both themes). */
-const ink = (accent: Accent) => `var(--color-accent-${accent}-fg)`;
-
-// ---------------------------------------------------------------------------
 // Feature card data
 // ---------------------------------------------------------------------------
 
@@ -63,35 +45,33 @@ interface FeatureCard {
   /** Key under `solver.page.cards`. */
   id: 'linear' | 'quadratic' | 'transcendental' | 'complex';
   formula: string;
-  accent: Accent;
 }
 
 const featureCards: readonly FeatureCard[] = [
-  { id: 'linear', formula: 'ax + b = c', accent: 'solver' },
-  { id: 'quadratic', formula: 'ax² + bx + c = 0', accent: 'symbolic' },
-  { id: 'transcendental', formula: 'f(x) = 0', accent: 'algorithms' },
-  { id: 'complex', formula: 'x = a + bi', accent: 'complex' },
+  { id: 'linear', formula: 'ax + b = c' },
+  { id: 'quadratic', formula: 'ax² + bx + c = 0' },
+  { id: 'transcendental', formula: 'f(x) = 0' },
+  { id: 'complex', formula: 'x = a + bi' },
 ];
 
 const featureBadges = [
-  { id: 'linearQuadratic', accent: 'solver' },
-  { id: 'newtonRaphson', accent: 'algorithms' },
-  { id: 'complexRoots', accent: 'symbolic' },
-  { id: 'stepByStep', accent: 'complex' },
-] as const satisfies readonly { id: string; accent: Accent }[];
+  { id: 'linearQuadratic' },
+  { id: 'newtonRaphson' },
+  { id: 'complexRoots' },
+  { id: 'stepByStep' },
+] as const satisfies readonly { id: string }[];
 
 // ---------------------------------------------------------------------------
 // Example row data
 // ---------------------------------------------------------------------------
 
 const examples = [
-  { id: 'linear', accent: 'solver', equation: '2*x + 5 = 13', solution: 'x = 4' },
-  { id: 'quadratic', accent: 'symbolic', equation: 'x^2 − 5*x + 6 = 0', solution: 'x = 2, x = 3' },
-  { id: 'complex', accent: 'complex', equation: 'x^2 + 1 = 0', solution: 'x = i, x = −i' },
-  { id: 'transcendental', accent: 'algorithms', equation: 'sin(x) − 0.5 = 0', solution: null },
+  { id: 'linear', equation: '2*x + 5 = 13', solution: 'x = 4' },
+  { id: 'quadratic', equation: 'x^2 − 5*x + 6 = 0', solution: 'x = 2, x = 3' },
+  { id: 'complex', equation: 'x^2 + 1 = 0', solution: 'x = i, x = −i' },
+  { id: 'transcendental', equation: 'sin(x) − 0.5 = 0', solution: null },
 ] as const satisfies readonly {
   id: string;
-  accent: Accent;
   equation: string;
   solution: string | null;
 }[];
@@ -104,7 +84,7 @@ const tipIds = ['format', 'variable', 'complex', 'precision'] as const;
 
 function FeatureCard({ card }: { card: FeatureCard }) {
   const t = useTranslations('solver.page.cards');
-  const { id, formula, accent } = card;
+  const { id, formula } = card;
 
   return (
     <m.div
@@ -113,9 +93,9 @@ function FeatureCard({ card }: { card: FeatureCard }) {
       transition={{ duration: 0.2, ease: 'easeOut' }}
       className="group relative p-6 rounded-xl overflow-hidden border backdrop-blur-md cursor-default"
       style={{
-        background: tint(accent, 8),
-        borderColor: edge(accent, 40),
-        boxShadow: `0 0 20px ${edge(accent, 15)}`,
+        background: 'var(--color-muted)',
+        borderColor: 'var(--color-border)',
+        boxShadow: `0 0 20px var(--color-border)`,
       }}
     >
       <div className="relative min-w-0">
@@ -123,13 +103,13 @@ function FeatureCard({ card }: { card: FeatureCard }) {
         <div className="flex items-center gap-2 mb-3">
           <div
             className="size-2 rounded-full shrink-0"
-            style={{ background: `var(--color-accent-${accent})` }}
+            style={{ background: 'var(--color-muted-foreground)' }}
             aria-hidden="true"
           />
           <div className="overflow-x-auto">
             <h3
               className="text-lg font-semibold font-mono whitespace-nowrap"
-              style={{ color: ink(accent) }}
+              style={{ color: 'var(--color-foreground)' }}
             >
               {formula}
             </h3>
@@ -140,9 +120,9 @@ function FeatureCard({ card }: { card: FeatureCard }) {
         <p
           className="text-xs font-semibold mb-2 px-2 py-0.5 rounded-full inline-block border"
           style={{
-            background: tint(accent, 14),
-            borderColor: edge(accent, 40),
-            color: ink(accent),
+            background: 'var(--color-muted)',
+            borderColor: 'var(--color-border)',
+            color: 'var(--color-foreground)',
           }}
         >
           {t(`${id}.title`)}
@@ -240,11 +220,11 @@ export function SolverPageContent() {
             {/* Icon badge */}
             <div
               className="p-3 rounded-2xl border shrink-0"
-              style={{ background: tint('solver', 15), borderColor: edge('solver', 40) }}
+              style={{ background: 'var(--color-muted)', borderColor: 'var(--color-border)' }}
             >
               <span
                 className="text-3xl font-mono leading-none select-none"
-                style={{ color: ink('solver') }}
+                style={{ color: 'var(--color-foreground)' }}
                 aria-hidden="true"
               >
                 &#x3D;
@@ -259,14 +239,14 @@ export function SolverPageContent() {
 
           {/* Feature badges */}
           <div className="flex flex-wrap gap-2 mt-4">
-            {featureBadges.map(({ id, accent }) => (
+            {featureBadges.map(({ id }) => (
               <span
                 key={id}
                 className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium border"
                 style={{
-                  background: tint(accent, 10),
-                  borderColor: edge(accent, 40),
-                  color: ink(accent),
+                  background: 'var(--color-muted)',
+                  borderColor: 'var(--color-border)',
+                  color: 'var(--color-foreground)',
                 }}
               >
                 {t(`page.badges.${id}`)}
@@ -334,20 +314,20 @@ export function SolverPageContent() {
             whileInView="visible"
             viewport={{ once: true, margin: '-40px' }}
           >
-            {examples.map(({ id, accent, equation, solution }) => (
+            {examples.map(({ id, equation, solution }) => (
               <m.div
                 key={id}
                 variants={itemVariants}
                 whileHover={{ scale: 1.008 }}
                 transition={{ duration: 0.15 }}
                 className="group relative p-4 rounded-xl border overflow-hidden backdrop-blur-md"
-                style={{ background: tint(accent, 8), borderColor: edge(accent, 30) }}
+                style={{ background: 'var(--color-muted)', borderColor: 'var(--color-border)' }}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex-1 min-w-0">
                     <span
                       className="text-xs font-semibold uppercase tracking-wider"
-                      style={{ color: ink(accent) }}
+                      style={{ color: 'var(--color-foreground)' }}
                     >
                       {t(`page.examples.${id}`)}
                     </span>
@@ -356,7 +336,10 @@ export function SolverPageContent() {
                     </p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="font-mono text-sm font-bold" style={{ color: ink(accent) }}>
+                    <p
+                      className="font-mono text-sm font-bold"
+                      style={{ color: 'var(--color-foreground)' }}
+                    >
                       {solution ??
                         t('page.examples.transcendentalSolution', {
                           method: t('page.badges.newtonRaphson'),
@@ -387,9 +370,9 @@ export function SolverPageContent() {
           <m.div
             className="relative p-6 rounded-xl border overflow-hidden backdrop-blur-md"
             style={{
-              background: tint('solver', 8),
-              borderColor: edge('solver', 30),
-              boxShadow: `0 0 20px ${edge('solver', 10)}`,
+              background: 'var(--color-muted)',
+              borderColor: 'var(--color-border)',
+              boxShadow: `0 0 20px var(--color-border)`,
             }}
             initial={{ opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -399,7 +382,9 @@ export function SolverPageContent() {
             <div className="relative space-y-3">
               {tipIds.map((id) => (
                 <p key={id} className="text-sm text-foreground">
-                  <strong style={{ color: ink('solver') }}>{t(`page.tips.${id}.title`)}:</strong>{' '}
+                  <strong style={{ color: 'var(--color-foreground)' }}>
+                    {t(`page.tips.${id}.title`)}:
+                  </strong>{' '}
                   {t(`page.tips.${id}.body`)}
                 </p>
               ))}

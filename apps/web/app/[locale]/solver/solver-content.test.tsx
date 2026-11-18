@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -32,5 +34,8 @@ describe('SolverPageContent', () => {
     expect(html).not.toMatch(/oklch\(0\.1[0-9]/);
     expect(html).not.toMatch(/oklch\(0\.85 0\.015/);
     expect(html).not.toMatch(/(?:from|via|to)-(?:emerald|teal|cyan)-400/);
+    expect(readFileSync(resolve(import.meta.dirname, 'solver-content.tsx'), 'utf8')).not.toMatch(
+      /--color-(accent|heading)-/,
+    );
   });
 });
