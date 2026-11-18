@@ -3,7 +3,7 @@
 /**
  * InstallPWA Component
  *
- * A fully accessible, type-safe component that prompts users to install
+ * A type-safe component that prompts users to install
  * the NextCalc Pro Progressive Web App.
  *
  * Features:
