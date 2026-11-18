@@ -9396,7 +9396,13 @@ export function useWitnessTranslator(): WitnessTranslator;
 ```ts
 import { verifyRoots } from '@nextcalc/math-engine/verify';
 import { describe, expect, it } from 'vitest';
-import { assumptionMessage, receiptLineMessage, verdictLabel, type WitnessTranslator, witnessMessage } from './messages';
+import {
+  assumptionMessage,
+  receiptLineMessage,
+  verdictLabel,
+  type WitnessTranslator,
+  witnessMessage,
+} from './messages';
 
 /** The values as JSON with sorted keys, so no expectation depends on the order Task 9 builds params in. */
 const sorted = (v: Readonly<Record<string, string | number>>) =>
@@ -9417,7 +9423,12 @@ describe('witness message mapping', () => {
   });
 
   it('maps a checked receipt to its deciding numeric check', () => {
-    const some = verifyRoots('sin(x) = 0', 'x', { kind: 'set', roots: [{ value: 0 }], complete: false }, OPTS);
+    const some = verifyRoots(
+      'sin(x) = 0',
+      'x',
+      { kind: 'set', roots: [{ value: 0 }], complete: false },
+      OPTS,
+    );
     expect(verdictLabel(some, t)).toEqual({
       word: 'verdict.checked.label',
       summary: 'checks.roots.substitute.summary {"count":1}',
@@ -9427,38 +9438,81 @@ describe('witness message mapping', () => {
 
   it('maps an unverified receipt to the skip reason (P4)', () => {
     const r = verifyRoots('e^x = -1', 'x', { kind: 'set', roots: [], complete: false }, OPTS);
-    expect(verdictLabel(r, t)).toEqual({ word: 'verdict.unverified.label', summary: 'skip.unsupported', points: null });
+    expect(verdictLabel(r, t)).toEqual({
+      word: 'verdict.unverified.label',
+      summary: 'skip.unsupported',
+      points: null,
+    });
   });
 
   it('maps a proved receipt to the proved summary', () => {
-    const r = verifyRoots('x^2 = 2', 'x', { kind: 'set', roots: [{ value: -1.4142135623730951 }, { value: 1.4142135623730951 }], complete: true }, OPTS);
-    expect(verdictLabel(r, t)).toEqual({ word: 'verdict.proved.label', summary: 'verdict.proved.summary', points: null });
+    const r = verifyRoots(
+      'x^2 = 2',
+      'x',
+      {
+        kind: 'set',
+        roots: [{ value: -Math.SQRT2 }, { value: Math.SQRT2 }],
+        complete: true,
+      },
+      OPTS,
+    );
+    expect(verdictLabel(r, t)).toEqual({
+      word: 'verdict.proved.label',
+      summary: 'verdict.proved.summary',
+      points: null,
+    });
   });
 
   it('maps each check status to its line, fail or skip message', () => {
-    const r = verifyRoots('ln(x) = 0', 'x', { kind: 'set', roots: [{ value: Number.NaN }], complete: false }, OPTS);
+    const r = verifyRoots(
+      'ln(x) = 0',
+      'x',
+      { kind: 'set', roots: [{ value: Number.NaN }], complete: false },
+      OPTS,
+    );
     const [finite, substitute] = r.checks;
     if (finite === undefined || substitute === undefined) throw new Error('expected two checks');
     expect(receiptLineMessage(finite, t)).toEqual({
       title: 'checks.roots.finite.title',
       text: 'checks.roots.finite.fail {"count":1,"value":"NaN"}',
     });
-    expect(receiptLineMessage(substitute, t)).toEqual({ title: 'checks.roots.substitute.title', text: 'skip.inconclusive' });
+    expect(receiptLineMessage(substitute, t)).toEqual({
+      title: 'checks.roots.substitute.title',
+      text: 'skip.inconclusive',
+    });
   });
 
   it('formats witnesses and assumptions with plain values', () => {
     expect(witnessMessage({ kind: 'point', at: { x: -1 }, expected: '0', actual: '-6' }, t)).toBe(
       'witnessKind.point {"actual":"-6","at":"x = -1","expected":"0"}',
     );
-    expect(witnessMessage({ kind: 'bracket', variable: 'x', lo: 2.5, hi: 3.5, fLo: '-0.25', fHi: '0.75' }, t)).toBe(
-      'witnessKind.bracket {"fHi":"0.75","fLo":"-0.25","hi":"3.5","lo":"2.5","variable":"x"}',
-    );
-    expect(witnessMessage({ kind: 'value', expected: 'a finite number', actual: 'NaN' }, t)).toBe(
-      'witnessKind.value {"actual":"NaN","expected":"a finite number"}',
+    expect(
+      witnessMessage(
+        { kind: 'bracket', variable: 'x', lo: 2.5, hi: 3.5, fLo: '-0.25', fHi: '0.75' },
+        t,
+      ),
+    ).toBe('witnessKind.bracket {"fHi":"0.75","fLo":"-0.25","hi":"3.5","lo":"2.5","variable":"x"}');
+    expect(witnessMessage({ kind: 'value', expected: 'zero', actual: '1' }, t)).toBe(
+      'witnessKind.value {"actual":"1","expected":"zero"}',
     );
     expect(assumptionMessage({ id: 'domain.window', params: { lo: '-10', hi: '10' } }, t)).toBe(
       'assumptions.domain.window {"hi":"10","lo":"-10"}',
     );
+  });
+
+  it('renders the engine finite-number witness through witnessKind.notFinite (controller ruling 88)', () => {
+    // The witness is built by the engine, so a change of its 'a finite number' constant breaks this row.
+    const r = verifyRoots(
+      'ln(x) = 0',
+      'x',
+      { kind: 'set', roots: [{ value: Number.NaN }], complete: false },
+      OPTS,
+    );
+    const failing = r.checks.find((c) => c.status === 'fail');
+    if (failing === undefined || failing.status !== 'fail')
+      throw new Error('expected a failing check');
+    expect(failing.witness).toEqual({ kind: 'value', expected: 'a finite number', actual: 'NaN' });
+    expect(witnessMessage(failing.witness, t)).toBe('witnessKind.notFinite {"actual":"NaN"}');
   });
 });
 ```
@@ -9516,24 +9570,83 @@ type Range = readonly [number, number];
 const r = (lo: number, hi: number = lo): Range => [lo, hi];
 
 const LATIN: readonly Range[] = [
-  r(0x0000, 0x00ff), r(0x0131), r(0x0152, 0x0153), r(0x02bb, 0x02bc), r(0x02c6), r(0x02da), r(0x02dc),
-  r(0x0304), r(0x0308), r(0x0329), r(0x2000, 0x206f), r(0x20ac), r(0x2122), r(0x2191), r(0x2193),
-  r(0x2212), r(0x2215), r(0xfeff), r(0xfffd),
+  r(0x0000, 0x00ff),
+  r(0x0131),
+  r(0x0152, 0x0153),
+  r(0x02bb, 0x02bc),
+  r(0x02c6),
+  r(0x02da),
+  r(0x02dc),
+  r(0x0304),
+  r(0x0308),
+  r(0x0329),
+  r(0x2000, 0x206f),
+  r(0x20ac),
+  r(0x2122),
+  r(0x2191),
+  r(0x2193),
+  r(0x2212),
+  r(0x2215),
+  r(0xfeff),
+  r(0xfffd),
 ];
 const LATIN_EXT: readonly Range[] = [
-  r(0x0100, 0x02ba), r(0x02bd, 0x02c5), r(0x02c7, 0x02cc), r(0x02ce, 0x02d7), r(0x02dd, 0x02ff), r(0x0304),
-  r(0x0308), r(0x0329), r(0x1d00, 0x1dbf), r(0x1e00, 0x1e9f), r(0x1ef2, 0x1eff), r(0x2020), r(0x20a0, 0x20ab),
-  r(0x20ad, 0x20c4), r(0x2113), r(0x2c60, 0x2c7f), r(0xa720, 0xa7ff),
+  r(0x0100, 0x02ba),
+  r(0x02bd, 0x02c5),
+  r(0x02c7, 0x02cc),
+  r(0x02ce, 0x02d7),
+  r(0x02dd, 0x02ff),
+  r(0x0304),
+  r(0x0308),
+  r(0x0329),
+  r(0x1d00, 0x1dbf),
+  r(0x1e00, 0x1e9f),
+  r(0x1ef2, 0x1eff),
+  r(0x2020),
+  r(0x20a0, 0x20ab),
+  r(0x20ad, 0x20c4),
+  r(0x2113),
+  r(0x2c60, 0x2c7f),
+  r(0xa720, 0xa7ff),
 ];
-const CYRILLIC: readonly Range[] = [r(0x0301), r(0x0400, 0x045f), r(0x0490, 0x0491), r(0x04b0, 0x04b1), r(0x2116)];
+const CYRILLIC: readonly Range[] = [
+  r(0x0301),
+  r(0x0400, 0x045f),
+  r(0x0490, 0x0491),
+  r(0x04b0, 0x04b1),
+  r(0x2116),
+];
 const CYRILLIC_EXT: readonly Range[] = [
-  r(0x0460, 0x052f), r(0x1c80, 0x1c8a), r(0x20b4), r(0x2de0, 0x2dff), r(0xa640, 0xa69f), r(0xfe2e, 0xfe2f),
+  r(0x0460, 0x052f),
+  r(0x1c80, 0x1c8a),
+  r(0x20b4),
+  r(0x2de0, 0x2dff),
+  r(0xa640, 0xa69f),
+  r(0xfe2e, 0xfe2f),
 ];
 const GREEK: readonly Range[] = [
-  r(0x0370, 0x0377), r(0x037a, 0x037f), r(0x0384, 0x038a), r(0x038c), r(0x038e, 0x03a1), r(0x03a3, 0x03ff),
+  r(0x0370, 0x0377),
+  r(0x037a, 0x037f),
+  r(0x0384, 0x038a),
+  r(0x038c),
+  r(0x038e, 0x03a1),
+  r(0x03a3, 0x03ff),
 ];
-const STIX: readonly Range[] = [r(0x2212), r(0x2260), r(0x2264), r(0x2265), r(0x221e), r(0x221a), r(0x2248)];
-const CJK: readonly Range[] = [r(0x3000, 0x303f), r(0x3040, 0x30ff), r(0x4e00, 0x9fff), r(0xff00, 0xffef)];
+const STIX: readonly Range[] = [
+  r(0x2212),
+  r(0x2260),
+  r(0x2264),
+  r(0x2265),
+  r(0x221e),
+  r(0x221a),
+  r(0x2248),
+];
+const CJK: readonly Range[] = [
+  r(0x3000, 0x303f),
+  r(0x3040, 0x30ff),
+  r(0x4e00, 0x9fff),
+  r(0xff00, 0xffef),
+];
 /** ◆ ✓ ◌ ✕ ∎ ⚠ must be inline SVG, never text (4.5). */
 const GLYPHS = [0x25c6, 0x2713, 0x25cc, 0x2715, 0x220e, 0x26a0];
 
@@ -9542,7 +9655,8 @@ const LOCALES = { en, de, es, fr, ja, ru, uk, zh } as const;
 
 function strings(tree: unknown, out: string[] = []): string[] {
   if (typeof tree === 'string') out.push(tree);
-  else if (typeof tree === 'object' && tree !== null) for (const v of Object.values(tree)) strings(v, out);
+  else if (typeof tree === 'object' && tree !== null)
+    for (const v of Object.values(tree)) strings(v, out);
   return out;
 }
 
@@ -9560,13 +9674,37 @@ function outside(text: string, ranges: readonly Range[]): string[] {
 const OPTS = { now: () => 0 } as const;
 const RECEIPTS: readonly Receipt[] = [
   verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', { kind: 'allReals' }, OPTS),
-  verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', { kind: 'set', roots: [{ value: 0 }, { value: 1 }, { value: 2 }], complete: true }, OPTS),
-  verifyRoots('ln(x) = 0', 'x', { kind: 'set', roots: [{ value: Number.NaN }], complete: false }, OPTS),
-  verifyRoots('tan(x) = 0', 'x', { kind: 'set', roots: [{ value: -Math.PI / 2 }, { value: Math.PI / 2 }], complete: false }, OPTS),
+  verifyRoots(
+    'x^3 - 3x^2 + 2x = 0',
+    'x',
+    { kind: 'set', roots: [{ value: 0 }, { value: 1 }, { value: 2 }], complete: true },
+    OPTS,
+  ),
+  verifyRoots(
+    'ln(x) = 0',
+    'x',
+    { kind: 'set', roots: [{ value: Number.NaN }], complete: false },
+    OPTS,
+  ),
+  verifyRoots(
+    'tan(x) = 0',
+    'x',
+    { kind: 'set', roots: [{ value: -Math.PI / 2 }, { value: Math.PI / 2 }], complete: false },
+    OPTS,
+  ),
   verifyRoots('(x-2)(x-3) = 0', 'x', { kind: 'set', roots: [{ value: 2 }], complete: true }, OPTS),
   verifyRoots('sqrt(x)^2 = x', 'x', { kind: 'allReals' }, OPTS),
   verifyRoots('1/(x - 0.005) = 0', 'x', { kind: 'none' }, OPTS),
-  verifyRoots('x^2 + 1 = 0', 'x', { kind: 'set', roots: [{ value: { real: 0, imag: 1 } }, { value: { real: 0, imag: -1 } }], complete: true }, OPTS),
+  verifyRoots(
+    'x^2 + 1 = 0',
+    'x',
+    {
+      kind: 'set',
+      roots: [{ value: { real: 0, imag: 1 } }, { value: { real: 0, imag: -1 } }],
+      complete: true,
+    },
+    OPTS,
+  ),
 ];
 
 describe.each(Object.entries(LOCALES))('glyph coverage: %s', (locale, messages) => {
@@ -9590,7 +9728,8 @@ describe('glyph coverage: receipt strings', () => {
         texts.push(...Object.values(check.params).map(String));
         if (check.status === 'fail') texts.push(...strings(check.witness));
       }
-      for (const root of receipt.certifiedRoots ?? []) if (root.decimal !== null) texts.push(root.decimal);
+      for (const root of receipt.certifiedRoots ?? [])
+        if (root.decimal !== null) texts.push(root.decimal);
     }
     expect(texts.flatMap((s) => outside(s, BASE))).toEqual([]);
   });
@@ -9609,9 +9748,10 @@ describe('glyph coverage: receipt strings', () => {
  */
 import type { Assumption, CheckOutcome, Receipt, Witness } from '@nextcalc/math-engine/verify';
 
-export interface WitnessTranslator {
-  (key: string, values?: Readonly<Record<string, string | number>>): string;
-}
+export type WitnessTranslator = (
+  key: string,
+  values?: Readonly<Record<string, string | number>>,
+) => string;
 
 export interface ReceiptLineText {
   readonly title: string;
@@ -9629,6 +9769,13 @@ type Skipped = Extract<CheckOutcome, { status: 'skipped' }>;
 const isFail = (c: CheckOutcome): c is Failed => c.status === 'fail';
 const isSkipped = (c: CheckOutcome): c is Skipped => c.status === 'skipped';
 
+/**
+ * The `expected` text of the engine's roots.finite witness (packages/math-engine/src/verify/roots.ts),
+ * an English constant that must not reach the user (controller ruling 88). messages.test.ts builds the
+ * witness with verifyRoots, so a change of the engine constant breaks the test.
+ */
+const FINITE_EXPECTED = 'a finite number';
+
 export function receiptLineMessage(check: CheckOutcome, t: WitnessTranslator): ReceiptLineText {
   const title = t(`checks.${check.checkId}.title`);
   switch (check.status) {
@@ -9643,29 +9790,42 @@ export function receiptLineMessage(check: CheckOutcome, t: WitnessTranslator): R
 
 export function verdictLabel(receipt: Receipt, t: WitnessTranslator): VerdictText {
   const word = t(`verdict.${receipt.verdict}.label`);
-  const withVerdict = (v: string) => new Set(receipt.obligations.filter((o) => o.verdict === v).map((o) => o.id));
+  const withVerdict = (v: string) =>
+    new Set(receipt.obligations.filter((o) => o.verdict === v).map((o) => o.id));
   switch (receipt.verdict) {
     case 'refuted': {
       const failing = receipt.checks.find(isFail);
-      const summary = failing ? t(`checks.${failing.checkId}.fail`, failing.params) : t('verdict.refuted.summary');
+      const summary = failing
+        ? t(`checks.${failing.checkId}.fail`, failing.params)
+        : t('verdict.refuted.summary');
       return { word, summary, points: null };
     }
     case 'checked': {
       const ids = withVerdict('checked');
       const deciding = receipt.checks.find(
-        (c) => c.status === 'pass' && c.strength === 'numeric' && c.obligations.some((o) => ids.has(o)),
+        (c) =>
+          c.status === 'pass' && c.strength === 'numeric' && c.obligations.some((o) => ids.has(o)),
       );
       if (deciding === undefined) return { word, summary: word, points: null };
       return {
         word,
         summary: t(`checks.${deciding.checkId}.summary`, deciding.params),
-        points: deciding.samples === undefined ? null : t('verdict.checked.summary', { samples: deciding.samples }),
+        points:
+          deciding.samples === undefined
+            ? null
+            : t('verdict.checked.summary', { samples: deciding.samples }),
       };
     }
     case 'unverified': {
       const ids = withVerdict('unverified');
-      const skipped = receipt.checks.filter(isSkipped).find((c) => c.obligations.some((o) => ids.has(o)));
-      return { word, summary: skipped ? t(`skip.${skipped.reason}`) : t('verdict.unverified.summary'), points: null };
+      const skipped = receipt.checks
+        .filter(isSkipped)
+        .find((c) => c.obligations.some((o) => ids.has(o)));
+      return {
+        word,
+        summary: skipped ? t(`skip.${skipped.reason}`) : t('verdict.unverified.summary'),
+        points: null,
+      };
     }
     case 'proved':
       return { word, summary: t('verdict.proved.summary'), points: null };
@@ -9689,12 +9849,16 @@ export function witnessMessage(witness: Witness, t: WitnessTranslator): string {
         fHi: witness.fHi,
       });
     case 'value':
-      // Controller ruling 88: a value witness whose expected is exactly 'a finite number' (the
-      // roots.finite constant) renders t('witnessKind.notFinite', { actual: witness.actual }); the
-      // Task 15 implementer adds that branch and a test row for it.
-      return t('witnessKind.value', { expected: witness.expected, actual: witness.actual });
+      return witness.expected === FINITE_EXPECTED
+        ? t('witnessKind.notFinite', { actual: witness.actual })
+        : t('witnessKind.value', { expected: witness.expected, actual: witness.actual });
     case 'bound':
-      return t('witnessKind.bound', { samples: witness.samples, min: witness.min, max: witness.max, claim: witness.claim });
+      return t('witnessKind.bound', {
+        samples: witness.samples,
+        min: witness.min,
+        max: witness.max,
+        claim: witness.claim,
+      });
   }
 }
 
@@ -9745,7 +9909,7 @@ export function useWitnessTranslator(): WitnessTranslator {
 
 - [ ] **Step 3: Verify and commit.** All commands from the repository root in Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`.
   Run: `pnpm.exe exec vitest run --project @nextcalc/web apps/web/lib/witness apps/web/test/i18n/glyph-coverage.test.ts`
-  Expected: PASS (exit 0), 17 tests (messages 6, translator hook 2, glyph coverage 8 + 1).
+  Expected: PASS (exit 0), 18 tests (messages 7, translator hook 2, glyph coverage 8 + 1).
   Run: `pnpm.exe exec turbo run typecheck --filter=@nextcalc/web`
   Expected: exit 0. If `tsc` rejects `t(key, values)` in the hook, read the `useTranslations` return type in `apps/web/node_modules/next-intl/dist/types/` and match the solver panel's working call `t(titleKey, params)` (solver-panel.tsx:722), whose `params` has the same `Readonly<Record<string, string | number>>` type.
   Run: `pnpm.exe exec biome check --write apps/web/lib/witness apps/web/test/i18n/glyph-coverage.test.ts` (formats and applies safe fixes only), then `pnpm.exe exec biome ci --error-on-warnings apps/web/lib/witness apps/web/test/i18n/glyph-coverage.test.ts`
