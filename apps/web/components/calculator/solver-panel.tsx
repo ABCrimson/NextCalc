@@ -1,8 +1,9 @@
 'use client';
 
 import type { ExpressionNode } from '@nextcalc/math-engine/parser';
-import type { Solution } from '@nextcalc/math-engine/solver';
+import type { Solution, SolveResult } from '@nextcalc/math-engine/solver';
 import type { StepSolution } from '@nextcalc/math-engine/symbolic';
+import type { claimKindLabel, Receipt, RootsClaim } from '@nextcalc/math-engine/verify';
 import {
   AlertCircle,
   BookOpen,
@@ -44,7 +45,11 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ReceiptView } from '@/components/witness/receipt';
+import { VerdictSeal } from '@/components/witness/verdict-seal';
 import { cn } from '@/lib/utils';
+import { verdictLabel } from '@/lib/witness/messages';
+import { useWitnessTranslator } from '@/lib/witness/use-witness-translator';
 
 // ============================================================================
 // BRANDED TYPES
@@ -114,6 +119,9 @@ interface RenderedStep {
   readonly latex: string;
 }
 
+/** The wording class of an equation's claim (P15): complete, completeComplex, some, allReals, none. */
+type ClaimKind = ReturnType<typeof claimKindLabel>;
+
 /**
  * A complete rendered solution.
  */
@@ -125,6 +133,10 @@ interface RenderedSolution {
   readonly timeMs: number;
   /** Raw parseable expression of the result — enables "Check my work" */
   readonly finalRaw?: string;
+  /** The independent verifier's receipt for an equation's answer (Witness S1). */
+  readonly receipt?: Receipt;
+  /** How the equation's claim is worded (P15); set together with `receipt`. */
+  readonly claimKind?: ClaimKind;
 }
 
 // ============================================================================
@@ -909,8 +921,18 @@ interface ResultsPanelProps {
 }
 
 function ResultsPanel({ solution, onCopyAnswer, copied }: ResultsPanelProps) {
+  const tw = useWitnessTranslator();
+  const receipt = solution.receipt;
+  const refuted = receipt?.verdict === 'refuted';
+  // P7: the step solver's last step states the answer, so a refuted answer drops it; the rejected
+  // value then appears only struck through inside the receipt.
+  const shownSteps = refuted
+    ? solution.steps.filter((s) => s.category !== 'FinalAnswer')
+    : solution.steps;
+  const label = receipt === undefined ? null : verdictLabel(receipt, tw);
+
   const [expandedSteps, setExpandedSteps] = useState<ReadonlySet<number>>(
-    new Set([solution.steps.length]), // final step open by default
+    new Set([shownSteps.length]), // final step open by default
   );
 
   const toggleStep = useCallback((stepNumber: number) => {
@@ -926,14 +948,14 @@ function ResultsPanel({ solution, onCopyAnswer, copied }: ResultsPanelProps) {
   }, []);
 
   const expandAll = useCallback(() => {
-    setExpandedSteps(new Set(solution.steps.map((s) => s.stepNumber)));
-  }, [solution.steps]);
+    setExpandedSteps(new Set(shownSteps.map((s) => s.stepNumber)));
+  }, [shownSteps]);
 
   const collapseAll = useCallback(() => {
     setExpandedSteps(new Set());
   }, []);
 
-  const allExpanded = expandedSteps.size === solution.steps.length;
+  const allExpanded = expandedSteps.size === shownSteps.length;
 
   return (
     <m.div
@@ -948,7 +970,7 @@ function ResultsPanel({ solution, onCopyAnswer, copied }: ResultsPanelProps) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-foreground">
-            Solution — {solution.steps.length} step{solution.steps.length !== 1 ? 's' : ''}
+            Solution — {shownSteps.length} step{shownSteps.length !== 1 ? 's' : ''}
           </h3>
           <p className="text-xs text-muted-foreground mt-0.5">
             Computed in {solution.timeMs.toFixed(1)} ms
@@ -978,10 +1000,10 @@ function ResultsPanel({ solution, onCopyAnswer, copied }: ResultsPanelProps) {
       </div>
 
       {/* Step list */}
-      <ol className="list-none" aria-label={`${solution.steps.length} solution steps`}>
+      <ol className="list-none" aria-label={`${shownSteps.length} solution steps`}>
         <AnimatePresence mode="popLayout">
-          {solution.steps.map((step, idx) => {
-            const isLast = idx === solution.steps.length - 1;
+          {shownSteps.map((step, idx) => {
+            const isLast = idx === shownSteps.length - 1;
             return (
               <li key={step.stepNumber}>
                 <StepCard
@@ -1031,50 +1053,87 @@ function ResultsPanel({ solution, onCopyAnswer, copied }: ResultsPanelProps) {
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">
               Final Answer
             </p>
+            {solution.claimKind === 'complete' ||
+            solution.claimKind === 'completeComplex' ||
+            solution.claimKind === 'some' ? (
+              <p className="mb-1 text-xs text-muted-foreground">
+                {tw(`claim.${solution.claimKind}`)}
+              </p>
+            ) : null}
             <div className="overflow-x-auto">
-              <MathRenderer
-                expression={solution.finalLatex}
-                displayMode={true}
-                className="text-lg"
-              />
-            </div>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onCopyAnswer}
-            aria-label="Copy final answer to clipboard"
-            className="flex-none size-8 text-muted-foreground hover:text-foreground"
-          >
-            <AnimatePresence mode="wait" initial={false}>
-              {copied ? (
-                <m.span
-                  key="check"
-                  initial={{ scale: 0.7, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  exit={{ scale: 0.7, opacity: 0 }}
-                  transition={{ duration: 0.15 }}
-                >
-                  <Check className="size-4 text-green-500" aria-hidden="true" />
-                </m.span>
+              {refuted ? (
+                <p className="text-lg font-medium">{tw('answer.noVerified')}</p>
               ) : (
-                <m.span
-                  key="copy"
-                  initial={{ scale: 0.7, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  exit={{ scale: 0.7, opacity: 0 }}
-                  transition={{ duration: 0.15 }}
-                >
-                  <Copy className="size-4" aria-hidden="true" />
-                </m.span>
+                <MathRenderer
+                  expression={solution.finalLatex}
+                  displayMode={true}
+                  className="text-lg"
+                />
               )}
-            </AnimatePresence>
-          </Button>
+            </div>
+            {receipt !== undefined && label !== null ? (
+              <div className="mt-2 space-y-1">
+                <VerdictSeal
+                  verdict={receipt.verdict}
+                  {...(label.points === null ? {} : { summary: label.points })}
+                />
+                <p className="text-xs text-muted-foreground">{label.summary}</p>
+              </div>
+            ) : null}
+          </div>
+          {refuted ? null : (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onCopyAnswer}
+              aria-label="Copy final answer to clipboard"
+              className="flex-none size-8 text-muted-foreground hover:text-foreground"
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                {copied ? (
+                  <m.span
+                    key="check"
+                    initial={{ scale: 0.7, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    exit={{ scale: 0.7, opacity: 0 }}
+                    transition={{ duration: 0.15 }}
+                  >
+                    <Check className="size-4 text-green-500" aria-hidden="true" />
+                  </m.span>
+                ) : (
+                  <m.span
+                    key="copy"
+                    initial={{ scale: 0.7, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    exit={{ scale: 0.7, opacity: 0 }}
+                    transition={{ duration: 0.15 }}
+                  >
+                    <Copy className="size-4" aria-hidden="true" />
+                  </m.span>
+                )}
+              </AnimatePresence>
+            </Button>
+          )}
         </div>
       </section>
 
+      {/* Outside the <section>, so a refuted answer slot never holds the engine's answer (P7). */}
+      {receipt === undefined ? null : (
+        <ReceiptView
+          key={receipt.seed}
+          receipt={receipt}
+          {...(refuted
+            ? {
+                rejectedOutput: (
+                  <MathRenderer expression={solution.finalLatex} displayMode={false} />
+                ),
+              }
+            : {})}
+        />
+      )}
+
       {/* "Check my work" — verify an equivalent form against the answer */}
-      {solution.finalRaw && (
+      {solution.finalRaw && !refuted && (
         <CheckWorkPanel
           canonical={solution.finalRaw}
           allowConstantOfIntegration={solution.mode === 'integral'}
@@ -1121,6 +1180,7 @@ function ResultsPanel({ solution, onCopyAnswer, copied }: ResultsPanelProps) {
  */
 export function SolverPanel() {
   const t = useTranslations('solver');
+  const tw = useWitnessTranslator();
   const solverMessages = useMessages().solver;
 
   // ---- State ----
@@ -1187,6 +1247,8 @@ export function SolverPanel() {
 
   const handleCopyAnswer = useCallback(async () => {
     if (!solution) return;
+    // P7: no copy action yields a refuted value.
+    if (solution.receipt?.verdict === 'refuted') return;
     try {
       await navigator.clipboard.writeText(solution.finalLatex);
       setCopied(true);
@@ -1337,8 +1399,22 @@ export function SolverPanel() {
           localizeStep(s, t, solverMessages, astToLatex),
         );
 
+        // The Witness (spec 4.3): an equation's answer is checked by the independent verifier,
+        // claimed exactly as solve states it (kind, and `complete` for a set).
+        let receipt: Receipt | undefined;
+        let claimKind: ClaimKind | undefined;
+        if (stepSolution.problemType === ProblemType.Equation) {
+          const verify = await import('@nextcalc/math-engine/verify');
+          const claim: RootsClaim = verify.rootsClaimFromSolveResult(stepSolution.answer);
+          receipt = verify.verifyRoots(problemInput, varName, claim, { budgetMs: 40 });
+          claimKind = verify.claimKindLabel(claim);
+        }
+
         // Build final answer LaTeX
-        const finalLatex = buildFinalLatex(stepSolution, varName, astToLatex, t('noSolutions'));
+        const finalLatex =
+          receipt !== undefined && stepSolution.problemType === ProblemType.Equation
+            ? receiptRootsLatex(stepSolution.answer, receipt, varName, t('noSolutions'))
+            : buildFinalLatex(stepSolution, varName, astToLatex, t('noSolutions'));
 
         // Raw parseable expression for the "Check my work" panel.
         // For equations the canonical must be the actual solved root — a
@@ -1378,6 +1454,8 @@ export function SolverPanel() {
           finalLatex,
           timeMs: elapsed,
           ...(finalRaw ? { finalRaw } : {}),
+          ...(receipt === undefined ? {} : { receipt }),
+          ...(claimKind === undefined ? {} : { claimKind }),
         });
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'An unexpected error occurred.';
@@ -1399,6 +1477,8 @@ export function SolverPanel() {
 
   const meta = MODE_META[mode];
   const canSolve = input.trim().length > 0 && !isPending;
+  const receiptLabel = solution?.receipt === undefined ? null : verdictLabel(solution.receipt, tw);
+  const liveVerdict = receiptLabel === null ? '' : `${receiptLabel.word}: ${receiptLabel.summary}`;
 
   // ---- Render ----
   return (
@@ -1635,6 +1715,11 @@ export function SolverPanel() {
             </m.div>
           )}
         </AnimatePresence>
+
+        {/* Always mounted: a newly mounted <output> is often not announced (spec 4.5). */}
+        <p className="sr-only" aria-live="polite">
+          {liveVerdict}
+        </p>
       </CardContent>
     </Card>
   );
@@ -1717,6 +1802,48 @@ function buildFinalLatex(
       return stepSolution.steps.at(-1)?.latex ?? '';
     default:
       return toLatex(stepSolution.answer);
+  }
+}
+
+/**
+ * Final-answer LaTeX of an equation whose answer has a receipt (spec 3.6.1): the receipt's
+ * certified real roots in claim order, each with its certified decimal (the claimed value when the
+ * decimal is null) and its multiplicity only when certified, then the complex claims without
+ * multiplicity. Without certified roots no multiplicity is shown.
+ */
+function receiptRootsLatex(
+  answer: SolveResult,
+  receipt: Receipt,
+  variable: VariableName,
+  noSolutionsText: string,
+): string {
+  switch (answer.kind) {
+    case 'allReals':
+      return `${variable} \\in \\mathbb{R}`;
+    case 'none':
+      return latexText(noSolutionsText);
+    case 'set': {
+      const plain = (sol: Solution) => `${variable} = ${solutionToLatex({ value: sol.value })}`;
+      const shown =
+        receipt.certifiedRoots === undefined
+          ? answer.roots.map(plain)
+          : [
+              ...receipt.certifiedRoots.map((entry) => {
+                const mult =
+                  entry.multiplicity !== null && entry.multiplicity > 1
+                    ? ` \\; (\\text{multiplicity } ${entry.multiplicity})`
+                    : '';
+                const value = entry.decimal ?? solutionToLatex({ value: entry.value });
+                return `${variable} = ${value}${mult}`;
+              }),
+              ...answer.roots
+                .filter((sol) => typeof sol.value !== 'number' && sol.value.imag !== 0)
+                .map(plain),
+            ];
+      return shown.length === 0 ? latexText(noSolutionsText) : shown.join(' \\;,\\quad ');
+    }
+    default:
+      return assertNever(answer);
   }
 }
 

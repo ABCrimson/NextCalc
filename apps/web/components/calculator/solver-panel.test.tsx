@@ -12,9 +12,9 @@
  * (not test-only fixtures) and `t.has()` behaves like next-intl's own
  * `resolvePath` (dot-segments walk nested objects).
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SolverPanel } from './solver-panel';
 
 vi.mock('next-intl', async (importOriginal) => {
@@ -81,6 +81,26 @@ vi.mock('@nextcalc/math-engine/symbolic', () => ({
   integrate: vi.fn(),
   astToString: vi.fn(() => ''),
 }));
+
+vi.mock('@nextcalc/math-engine/verify', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@nextcalc/math-engine/verify')>();
+  return {
+    ...actual,
+    // Ruling 8: the real verifier on an injected clock; the panel's options (budgetMs) pass through.
+    verifyRoots: vi.fn<typeof actual.verifyRoots>((equation, variable, claim, options) =>
+      actual.verifyRoots(equation, variable, claim, { ...options, now: () => 0 }),
+    ),
+  };
+});
+
+beforeAll(async () => {
+  const { verifyRoots } = await import('@nextcalc/math-engine/verify');
+  verifyRoots('x^2 - 4 = 0', 'x', {
+    kind: 'set',
+    roots: [{ value: -2 }, { value: 2 }],
+    complete: true,
+  });
+}, 30_000);
 
 describe('SolverPanel — Limit tab (StepTrace)', () => {
   beforeEach(() => {
@@ -321,6 +341,9 @@ describe('SolverPanel — async hygiene', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     const view = render(<SolverPanel />);
+    fireEvent.change(screen.getByLabelText('Solve Equation input'), {
+      target: { value: '2*x + 3 = 7' },
+    });
     await user.click(screen.getByRole('button', { name: 'Show Steps' }));
     const copy = await screen.findByRole('button', { name: 'Copy final answer to clipboard' });
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -361,9 +384,13 @@ describe('SolverPanel — equation final answer follows the SolveResult kind', (
   });
 
   it.each([
-    [{ kind: 'allReals' }, String.raw`x \in \mathbb{R}`],
-    [{ kind: 'none' }, String.raw`\text{No solutions found}`],
-    [{ kind: 'set', roots: [], complete: false }, String.raw`\text{No solutions found}`],
+    [{ kind: 'allReals' }, String.raw`x \in \mathbb{R}`, '0*x = 0'],
+    [{ kind: 'none' }, String.raw`\text{No solutions found}`, 'x^2 + 1 = 0'],
+    [
+      { kind: 'set', roots: [], complete: false },
+      String.raw`\text{No solutions found}`,
+      'x^2 + 1 = 0',
+    ],
     [
       {
         kind: 'set',
@@ -374,18 +401,126 @@ describe('SolverPanel — equation final answer follows the SolveResult kind', (
         complete: false,
       },
       String.raw`x = 1 \;,\quad x = 3`,
+      '(x - 1)*(x - 3)*sin(x) = 0',
     ],
-  ])('renders %j as %s', async (answer, expected) => {
+  ])('renders %j as %s', async (answer, expected, equation) => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     mockSolveWithSteps.mockReturnValue(equationWith(answer));
     render(<SolverPanel />);
+    fireEvent.change(screen.getByLabelText('Solve Equation input'), {
+      target: { value: equation },
+    });
     await user.click(screen.getByRole('button', { name: 'Show Steps' }));
     const copy = await screen.findByRole('button', { name: 'Copy final answer to clipboard' });
     await act(async () => {
       fireEvent.click(copy);
     });
     expect(writeText).toHaveBeenCalledWith(expected);
+  });
+});
+
+describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
+  beforeEach(() => {
+    mockSolveWithSteps.mockReset();
+    mockLimitWithSteps.mockReset();
+  });
+
+  const finalStep = {
+    stepNumber: 1,
+    description: 'Final answer',
+    explanation: 'Solved.',
+    operation: 'Final Answer',
+    category: 'FinalAnswer',
+    latex: String.raw`x \in \mathbb{R}`,
+    to: null,
+  };
+
+  async function solve(equation: string, answer: unknown) {
+    const user = userEvent.setup();
+    mockSolveWithSteps.mockReturnValue({
+      problem: equation,
+      problemType: 'Equation',
+      steps: [finalStep],
+      answer,
+      timeMs: 1,
+    });
+    render(<SolverPanel />);
+    fireEvent.change(screen.getByLabelText('Solve Equation input'), {
+      target: { value: equation },
+    });
+    await user.click(screen.getByRole('button', { name: 'Show Steps' }));
+  }
+
+  it('refutes an all-reals claim for the cubic: no verified answer, Refuted, no copy', async () => {
+    await solve('x^3 - 3*x^2 + 2*x = 0', { kind: 'allReals' });
+    await waitFor(() => expect(screen.getByText('No verified answer')).toBeInTheDocument());
+    expect(screen.getByRole('status', { name: /Refuted/ })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Copy final answer to clipboard' }),
+    ).not.toBeInTheDocument();
+    const slot = screen.getByRole('region', { name: 'Final answer' });
+    expect(slot.querySelector('.math-renderer')).toBeNull();
+    expect(within(slot).queryByText(/every real/)).not.toBeInTheDocument();
+    const details = document.querySelector('details');
+    expect(details?.open).toBe(true);
+    expect(details?.querySelector('s')).not.toBeNull();
+    // P7: the step list drops the FinalAnswer step, so the refuted value renders only inside the receipt.
+    expect(
+      [...document.querySelectorAll('annotation')]
+        .filter((a) => !a.closest('details'))
+        .map((a) => a.textContent),
+    ).not.toContain(String.raw`x \in \mathbb{R}`);
+  });
+
+  it('proves the correct roots of the cubic and labels the claim complete', async () => {
+    await solve('x^3 - 3*x^2 + 2*x = 0', {
+      kind: 'set',
+      roots: [{ value: 0 }, { value: 1 }, { value: 2 }],
+      complete: true,
+    });
+    await waitFor(() => expect(screen.getByRole('status', { name: /Proved/ })).toBeInTheDocument());
+    expect(screen.getByText('All real solutions')).toBeInTheDocument();
+    expect(screen.queryByText('No verified answer')).not.toBeInTheDocument();
+    const { verifyRoots } = await import('@nextcalc/math-engine/verify');
+    expect(vi.mocked(verifyRoots)).toHaveBeenCalledWith(
+      expect.any(String),
+      'x',
+      expect.objectContaining({ kind: 'set' }),
+      { budgetMs: 40 },
+    );
+    expect(
+      screen.getByRole('button', { name: 'Copy final answer to clipboard' }),
+    ).toBeInTheDocument();
+  });
+
+  it('never shows the previous receipt after a new solve', async () => {
+    const user = userEvent.setup();
+    await solve('x^3 - 3*x^2 + 2*x = 0', {
+      kind: 'set',
+      roots: [{ value: 0 }, { value: 1 }, { value: 2 }],
+      complete: true,
+    });
+    await waitFor(() => expect(screen.getByRole('status', { name: /Proved/ })).toBeInTheDocument());
+    mockSolveWithSteps.mockReturnValue({
+      problem: 'x^3 - 3*x^2 + 2*x = 0',
+      problemType: 'Equation',
+      steps: [finalStep],
+      answer: { kind: 'allReals' },
+      timeMs: 1,
+    });
+    await user.click(screen.getByRole('button', { name: 'Show Steps' }));
+    await waitFor(() => expect(screen.getByText('No verified answer')).toBeInTheDocument());
+    expect(screen.queryByRole('status', { name: /Proved/ })).not.toBeInTheDocument();
+  });
+
+  it('labels an incomplete non-polynomial answer "Solutions found" and names its check (acceptance 9, P5)', async () => {
+    await solve('sin(x) = 0', { kind: 'set', roots: [{ value: 0 }], complete: false });
+    await waitFor(() => expect(screen.getByText('Solutions found')).toBeInTheDocument());
+    expect(screen.getByRole('status', { name: /Checked/ })).toBeInTheDocument();
+    expect(
+      screen.getByText('Each claimed value satisfies the equation within rounding'),
+    ).toBeInTheDocument();
   });
 });
