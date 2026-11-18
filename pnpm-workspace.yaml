@@ -12,7 +12,7 @@ catalog:
   "@types/node": 26.6.6
   "@types/three": 0.187.0
   "@webgpu/types": 0.1.74
-  fast-check: 4.10.2
+  fast-check: 4.10.3
   graphql: 17.1.0
   happy-dom: 21.0.4
   hono: "5.0.0-rc.1"
@@ -43,6 +43,7 @@ allowBuilds:
   workerd: true
 
 minimumReleaseAgeExclude:
+  - fast-check@4.10.3
   - "@axe-core/playwright@4.14.1-b75ee10.0.sha-b75ee10"
   - "@cloudflare/workerd-darwin-64@1.20261117.1"
   - "@cloudflare/workerd-darwin-arm64@1.20261117.1"
@@ -102,14 +103,14 @@ minimumReleaseAgeExclude:
   - vite@8.4.0-beta.1
   - lucide-react@1.75.0
   - scheduler@0.28.0-canary-a8342585-20261117
-  - "@turbo/darwin-64@2.11.12"
-  - "@turbo/darwin-arm64@2.11.12"
-  - "@turbo/linux-64@2.11.12"
-  - "@turbo/linux-arm64@2.11.12"
-  - "@turbo/windows-64@2.11.12"
-  - "@turbo/windows-arm64@2.11.12"
+  - "@turbo/darwin-64@2.11.13"
+  - "@turbo/darwin-arm64@2.11.13"
+  - "@turbo/linux-64@2.11.13"
+  - "@turbo/linux-arm64@2.11.13"
+  - "@turbo/windows-64@2.11.13"
+  - "@turbo/windows-arm64@2.11.13"
   - tailwind-merge@3.7.0-dev.b2c3f997e81848446d5227da8392548a4976ca2e
-  - turbo@2.11.12
+  - turbo@2.11.13
   - "@vitest/coverage-v8@5.1.1"
   - "@vitest/mocker@5.1.1"
   - "@vitest/spy@5.1.1"
