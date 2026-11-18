@@ -1586,6 +1586,26 @@ describe('verifyRoots: the S1 final review (orchestrator rulings 40 to 44)', () 
     }
   });
 
+  it('passes no allReals probe on a variable-free F the exact step leaves open (ruling 42)', () => {
+    // 24 evaluations of one constant are one evaluation; an enclosure holding 0 does not show it is 0.
+    for (const equation of ['pi + 10^-15 = pi', 'sqrt(2)^2 = 2', 'pi = 3.141592653589793']) {
+      const r = verifyRoots(equation, 'x', ALL_REALS, OPTS);
+      expect([equation, r.verdict, probeLine(r)]).toEqual([
+        equation,
+        'unverified',
+        'skipped inconclusive',
+      ]);
+    }
+    for (const equation of ['1/3 = 1/3', '0*x = 0']) {
+      const r = verifyRoots(equation, 'x', ALL_REALS, OPTS);
+      expect([equation, r.verdict, status(r, 'roots.identicallyZero')]).toEqual([
+        equation,
+        'proved',
+        'pass',
+      ]);
+    }
+  });
+
   it('asserts row 61 as it reads after ruling 41 (review U5)', () => {
     // Tight at every far abscissa and total: checked. log restricts the real domain: unverified.
     for (const [equation, verdict, line] of [

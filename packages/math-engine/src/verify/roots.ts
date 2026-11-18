@@ -650,9 +650,19 @@ function totalByConstruction(holding: ReadonlySet<ExpressionNode>): boolean {
 }
 
 /**
+ * Step 2 decided the claim exactly: roots.identicallyZero passed or failed. Orchestrator ruling 42: a
+ * variable-free F it leaves open proves nothing by sampling, since every probe evaluates one constant
+ * and an enclosure that holds 0 does not show the constant is 0 (`pi + 10^-15 = pi`, `sqrt(2)^2 = 2`).
+ */
+function decidedExactly(state: PipelineState): boolean {
+  const status = state.outcomes.get('roots.identicallyZero')?.status;
+  return status === 'pass' || status === 'fail';
+}
+
+/**
  * Step 3: F vanishes at every clean probe point of the window and at every clean far probe. A pass
- * needs F total by construction (orchestrator ruling 41); otherwise, with no fail, the step is
- * skipped `inconclusive`.
+ * needs F total by construction (orchestrator ruling 41) and, for a variable-free F, step 2's exact
+ * decision (orchestrator ruling 42); otherwise, with no fail, the step is skipped `inconclusive`.
  */
 const allRealsProbeStep: RootsStep = {
   id: 'roots.allRealsProbe',
@@ -669,7 +679,7 @@ const allRealsProbeStep: RootsStep = {
       ...toleranceParam(ctx),
     };
   },
-  run(ctx) {
+  run(ctx, state) {
     const window = probeWindow(ctx);
     const lo = formatNumber(window[0]);
     const hi = formatNumber(window[1]);
@@ -723,7 +733,12 @@ const allRealsProbeStep: RootsStep = {
     if (clean < MIN_CLEAN_SAMPLES)
       return skipped(allRealsProbeStep, params, 'insufficient-samples', clean);
     const holding = nodesHolding(ctx.F, ctx.variable);
-    if (exceeded || containsFunction(ctx.F, NON_ANALYTIC) || !totalByConstruction(holding)) {
+    if (
+      exceeded ||
+      containsFunction(ctx.F, NON_ANALYTIC) ||
+      !totalByConstruction(holding) ||
+      (!holding.has(ctx.F) && !decidedExactly(state))
+    ) {
       return skipped(allRealsProbeStep, params, 'inconclusive', clean);
     }
     return passed(allRealsProbeStep, params, clean);
