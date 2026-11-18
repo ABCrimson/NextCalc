@@ -650,7 +650,7 @@ Written by the closure lane at HEAD 6a2b774 (the s2-close gate head 51154d2 plus
 - [x] Task 7: 166b6b9 `refactor(web): replace gradient text with solid ink (codemod)`; sonnet-worker, Sonnet medium; review PASS_WITH_MINORS (R7-M1, a process note); 0 fix rounds.
 - [x] Task 8: 028ed63 `refactor(web): keep shadows on overlays only (codemod)`; fix round 1 f376acb `fix(web): give the share popover, onboarding tooltip, presets dropdown and install prompt shadow-overlay; join StatCard classes through cn`, 404bfc4 `fix(web): restore the worksheet FAB menu hover transition`, 3f21a9d `fix(web): delete glow data and the icon-glow style no shadow reads any more`; second dispatch 490129a `fix(web): extend the no-shadow invariant to the bare shadow, 2xs and xs`, 792f8fd `test(web): catch a bare shadow or hover:shadow in the Button and Card tests`, ae3474d `test(web): assert the ink focus outline on the dropdown sub-trigger, checkbox and radio items`, 5847fee `fix(web): delete TopicDefinition.glowColor, which nothing reads any more`; sonnet-worker, Sonnet medium; review FAIL (1 important, 5 minor), re-reviews PASS_WITH_MINORS and PASS_WITH_MINORS (R8-N1, closed by 7ecf98d); 2 fix dispatches; rulings 61-63.
 - [x] Task 9: 5563ca1 `feat(web): strip the home hero of mesh, noise, pills, glow and pulse`; fix round a995d60 `fix(web): drop the home wrapper's px-4 so page-gutter owns the inline gutter`; sonnet-worker, Sonnet medium; review FAIL (T9-I1 important), re-review PASS; 1 fix round.
-- [x] Task 10: 1609361 `refactor(web): remove decorative loops, glass and the forum aurora`, d00ec9c `fix(web): ink for the plot tick labels, the analysis panel and the game-theory captions`; fix dispatch 1 7ecf98d `docs(web): record the scrolled-nav deferral and correct three plan and spec statements`, f35eef3 `fix(web): fill the game-theory equilibrium cell with the muted surface`; fix dispatch 2 3fbcdbb `fix(web): keep server-rendered motion elements visible under reduced motion`, a40f5a2 `fix(web): delete the blurred halos behind the page headers and logos`, b63ca79 `docs(web): drop the unearned accessibility claim from install-pwa`, ca2a558 `fix(web): read the stack badge versions from the installed packages`; implementer Opus medium (three dead dispatches, one continuation under ruling 60), fixers sonnet-worker Sonnet medium; review PASS_WITH_MINORS, fix-1 re-review (Sonnet medium) and fix-2 re-review PASS_WITH_MINORS (R10r1-1, closed by deaa7da); 2 fix dispatches; rulings 60, 64-69.
+- [x] Task 10: 1609361 `refactor(web): remove decorative loops, glass and the forum aurora`, d00ec9c `fix(web): ink for the plot tick labels, the analysis panel and the game-theory captions`; fix dispatch 1 7ecf98d `docs(web): record the scrolled-nav deferral and correct three plan and spec statements`, f35eef3 `fix(web): fill the game-theory equilibrium cell with the muted surface`; fix dispatch 2 3fbcdbb `fix(web): keep server-rendered motion elements visible under reduced motion`, a40f5a2 `fix(web): delete the blurred halos behind the page headers and logos`, b63ca79 `docs(web): drop the unearned accessibility claim from install-pwa`, ca2a558 `fix(web): read the stack badge versions from the installed packages`; implementer Opus medium (three dead dispatches, one continuation under ruling 60), fixers sonnet-worker Sonnet medium; review PASS_WITH_MINORS, fix-1 re-review PASS (Sonnet medium) and fix-2 re-review PASS_WITH_MINORS (Opus high; R10r1-1, closed by deaa7da); 2 fix dispatches; rulings 60, 64-69.
 - [x] Bump lane before Wave D: 362c5d8 `chore(deps): turbo 2.11.13, fast-check 4.10.3`; sonnet-worker, Sonnet medium.
 - [x] Task 11: d829092 `fix(web): draw text-control boundaries in the 3:1 field colour`; sonnet-worker, Sonnet medium; review PASS; 0 fix rounds.
 - [x] Task 12: d5ea5c0 `feat(web): set compact density on the matrix, stats and worksheet pages`; sonnet-worker, Sonnet medium; review PASS; 0 fix rounds.
@@ -675,8 +675,8 @@ Spec 6.2 in its order: the four lines of "Tests that prove it" (T1-T4), then acc
 - 3 No gradients, glow or decorative loops: MET firsthand (re-judged: SP-1, SP-2, DS-1, DS-5, TS-1, TS-2 and FD-1 closed by 83cb4e7, 15a4b9e, 8798a17, 6c25445, 7fa0ac1): no-gradients.test.ts '22 passed (22)'; motion.test.ts '8 passed (8)' (ping and bounce banned, STATE_BOUND per-file counts, both reduced-motion spread spellings).
 - 4 Fonts: MET gate: '/ru/solver sets Cyrillic and Greek in IBM Plex Sans (acceptance 4)' in the s2-close chromium run; built CSS with 0 Inter or JetBrains hits from Task 17's implementer and reviewer (accepted from report); firsthand support: fonts.test.ts '5 passed (5)', font-families.test.ts '2 passed (2)'.
 - 5 Dead files: MET firsthand: `ls apps/web/tailwind.config.ts apps/web/components/ui/code-block.tsx` 'No such file or directory' for both; claims-and-dead-files.test.ts '20 passed (20)' ('tailwind.config.ts and components/ui/code-block.tsx do not exist').
-- 6 Primitives, Card, shadows: MET firsthand (re-judged: ruling 75's boxed Card sites closed by f236cd5, the Card and Button filters widened by deaa7da's TS-8): card.test.tsx '3 passed (3)', button.test.tsx '9 passed (9)', no-gradients.test.ts '22 passed (22)' (sized shadows outside the five overlay files; 'Card call sites stay ruled sections'); the screenshot half of the item is T2.
-- 7 pop and reduced motion: MET gate: 'overlays pop on --dur-pop (acceptance 7)', 'overlays do not animate under reduced motion (acceptance 7)', 'the select content pops and unmounts (Task 6 review)' and 'the share popover and the palette are elevated; the export menu pops and unmounts' in the s2-close chromium run; firsthand support globals-css.test.ts '8 passed (8)'. Note: the reduced-motion case drives the command palette only; the menu and listbox unmounts under reduced motion were measured by the final review's browser seat (33 ms and 91 ms, a probe, accepted from report); the tooltip shares `@utility pop` and has no case of its own.
+- 6 Primitives, Card, shadows: MET firsthand (re-judged: ruling 75's boxed Card sites closed by f236cd5, the Card and Button filters widened by 073083b's TS-8): card.test.tsx '3 passed (3)', button.test.tsx '9 passed (9)', no-gradients.test.ts '22 passed (22)' (sized shadows outside the five overlay files; 'Card call sites stay ruled sections'); the screenshot half of the item is T2.
+- 7 pop and reduced motion: PENDING: the mechanism holds (@utility pop on --dur-pop, 0ms under reduced motion, tokens.css:104; firsthand globals-css.test.ts '8 passed (8)'); gate: the four acceptance-7 and Task 6/8 pop cases pass in the s2-close chromium run. Gap: the reduced-motion case drives the command palette only; the menu and listbox unmounts are a browser-seat probe (33 ms, 91 ms, from report); the tooltip has no pop or reduced-motion case. Owner: not assigned by a ruling (S3's first browser task proposed).
 - 8 Ratchet: MET firsthand (re-judged after ruling 76's widening, 073083b): raw-colour-ratchet.test.ts '5 passed (5)'; apps/web/test/design/raw-colour-ratchet.json holds 113 entries (`grep -c '":'`).
 - 9 Axe on the five pages: PENDING: as T3; owner the owner's test-database decision (ruling 18).
 - 10 globals.css declarations: MET firsthand: the spec's `git grep -nE ... apps/web/app/globals.css` printed nothing, exit 1; the built-CSS pass inside contrast.test.ts (106 passed).
@@ -686,7 +686,7 @@ Spec 6.2 in its order: the four lines of "Tests that prove it" (T1-T4), then acc
 - 14 Control boundary: MET firsthand (re-judged after ruling 79's AX-1, a40b39f): control-boundary.test.ts '2 passed (2)'; contrast.test.ts prints 'field boundary on paper: light 3.49, dark 3.47, floor 3'.
 - 15 Density: MET gate: density.spec.ts ('${route} renders compact rows (28 px)', '/solver renders comfortable rows (36 px)', 'compact never carries over a client-side navigation from /matrix to /solver') in the s2-close chromium run. Note: ruling 82 (DS-7): the mechanism ships and no product row reads `.density-row` yet; S3 applies it.
 - 16 Series and CVD: MET firsthand: contrast.test.ts prints 'series 4 on paper: light 3.12' and 'series 7 on paper: ... dark 6.75' (the minima) and 'smallest ΔE_OK × 100 (light): 12.30', '(dark): 12.90'.
-Walk: 17 MET, 3 PENDING (T2 screenshots: the owner's look, /settings, -linux; T3 and item 9: /settings axe signed in).
+Walk: 16 MET, 4 PENDING (T2: the owner's look, /settings, -linux; T3 and item 9: /settings axe signed in; item 7: no committed reduced-motion case for the popover, menu, select and tooltip).
 
 ### Rulings 50-88 mapped to commits
 Found by `git log -E --grep` for each ruling number over 8f9b297..HEAD and by this ledger's task and cluster lines (the spec seat's map for 50-70 above was checked against both).
@@ -706,7 +706,7 @@ Found by `git log -E --grep` for each ruling number over 8f9b297..HEAD and by th
 - 63: 5847fee.
 - 64: 7ecf98d (the scrolled-nav deferral recorded; the behaviour is S6's).
 - 65: f35eef3 (the plan row in 7ecf98d).
-- 66: 3fbcdbb.
+- 66: 3fbcdbb (the 23 spreads removed) and e4c2d2d (the /forum reduced-motion browser case).
 - 67: e4c2d2d and 1934d2b (baselines regenerated and read); the owner's look stays open (REMAINING).
 - 68: a40f5a2.
 - 69: ca2a558.
@@ -720,7 +720,7 @@ Found by `git log -E --grep` for each ruling number over 8f9b297..HEAD and by th
 - 77: daf6b77 and 1934d2b; the /plot page column is assigned to S3.
 - 78: daf6b77 and 1934d2b.
 - 79: a40b39f.
-- 80: 6c25445, deaa7da and f236cd5 (R16-3).
+- 80: 6c25445, deaa7da, 073083b (TS-6, TS-7, TS-8) and f236cd5 (R16-3).
 - 81: daf6b77 and 64c97a7 (FB-1).
 - 82: deaa7da (the Follow-ups line and the density.spec.ts header); otherwise an assignment to S3.
 - 83: no commit: a closing ruling (TS-9, DC-4, BR-4 refuted; DS-2's hover-wash part overruled by 73).
@@ -737,7 +737,7 @@ Every open line of "Open items after the fix wave" and of the close-out, dedupli
 |---|---|---|---|
 | R16-4 | minor | /plot content 16 px from the edge against the nav's page-gutter; the black light-scheme canvas, the boxed plot panels, the clipped tick labels (ruling 77) | S3 page rebuild |
 | Task 16 concern 1 | note | the home page's gap between the format tabs and Export/Share on phones; ruling 70's wrap stays until then (ruling 88) | S3 page rebuild (home) |
-| gradient and hue fills | minor | the fills the baselines show (New Post button, topic chips, guidelines panel, coloured keypad keys); PlotContainer's static gradient tint, the static washes in plot/page.tsx, DataRegressionTab.tsx and variable-sliders.tsx; ZKPComputeVisualizer's per-state fills; the complex/page.tsx section wash (rulings 67, 73) | S3 page rebuild |
+| gradient and hue fills | minor | the fills the baselines show (New Post button, topic chips, guidelines panel, coloured keypad keys); PlotContainer's static gradient tint, the static washes in plot/page.tsx, DataRegressionTab.tsx and variable-sliders.tsx; ZKPComputeVisualizer's per-state fills; the game-theory player-hue fills (a40b39f fixed only their text, DS-4); the complex/page.tsx section wash (rulings 67, 73) | S3 page rebuild |
 | Card fills and stripes | minor | Card call sites with a fill or accent stripe, not boxed (`bg-card`, `bg-muted/30`, gradients; `border-l-4 border-l-<hue>` on practice-mode and six number-theory Cards; practice-mode.tsx:552, graphs-full/page.tsx:2479) (ruling 87) | S3 page rebuild |
 | units hover border | minor | units/page.tsx `hover:border-indigo-400/70` defeated by its inline borderColor (ruling 87) | S3 page rebuild |
 | info boxes | note | the plot 3D-surface "Features" box and the units features card lost their hover feedback; both are non-interactive (ruling 87) | S3 page rebuild |
@@ -752,6 +752,7 @@ Every open line of "Open items after the fix wave" and of the close-out, dedupli
 | a11y-settle window | note | the 2 s stillness window that index-based staggers on unscanned views (QuantumSimulator, practice mode) can exceed | S3 page rebuild (the slice that first scans such a view) |
 | DS-7 density | minor | `.density-row` has no product reader; S3 applies it when it rebuilds the matrix, stats and worksheet rows (ruling 82; the owner may overrule) | S3 page rebuild |
 | keypad x-sweep predicate | note | a Motion `x` sweep on an absolute layer has no design-test predicate (close-out follow-up; the one instance went in 7fa0ac1); no ruling assigns it | not assigned by a ruling (S3 page rebuild proposed) |
+| overlay reduced-motion cases | minor | acceptance 7: only the command palette has a committed reduced-motion case; the tooltip has no pop case | not assigned by a ruling (S3 page rebuild proposed) |
 | tip 1024-1279 px | note | between 1024 and 1279 px the tip is hidden and no baseline covers that range; the close-out ran no pixel-exact diff (close-out forBrowser) | S3 page rebuild (home) |
 | R13-1 | minor | uk and de `units.*` hold English values; the /ru solver panel copy is mostly English; the assertion R13-1 proposes still needs a ruling | the i18n sweep (P14) |
 | de units badges | minor | `messages/de.json` `units.badge.*` in English (ruling 87) | the i18n sweep (P14) |
@@ -766,7 +767,7 @@ Every open line of "Open items after the fix wave" and of the close-out, dedupli
 | -linux baselines | minor | the platform-suffixed `-linux` baselines are generated on the CI runner, which needs the owner's consent to push (CI-deferred, ruling 88) | the owner (the coordinator at PR time) |
 | WI-9 | minor | "receipt" rendered as a payment receipt in ru, uk, fr and ja (S1 ledger) | the owner |
 | ratification | note | the post-hoc rulings 50-88 await the owner's ratification | the owner |
-Counts by owner: S3 page rebuild 18 (one of them not assigned by a ruling); the i18n sweep 3; S4 2; S6 1; the owner's test-database decision 3; the owner 4. Total 31.
+Counts by owner: S3 page rebuild 19 (two of them not assigned by a ruling); the i18n sweep 3; S4 2; S6 1; the owner's test-database decision 3; the owner 4. Total 32.
 
 ### Directives
 - "continue working on this project. Super long horizon here." and "You have full authority to think outside the box and be as creative as you'd like." (2026-11-16) -> the S2 slice on the same branch: plan committed (6913ee9), pre-flight (d9957a7), Tasks 1-17, the final whole-branch review, the fix wave and the close-out, 8f9b297..6a2b774.
