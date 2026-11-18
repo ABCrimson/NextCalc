@@ -568,6 +568,25 @@ test.describe('S2 foundation (spec 6.2)', () => {
     expect(on, `active ${on}, inactive ${off}`).not.toBe(off);
   });
 
+  test('forced colours keep the Switch thumb apart from its track (ruling 81)', async ({
+    context,
+    page,
+    baseURL,
+  }) => {
+    await useScheme(context, page, baseURL, 'light');
+    await page.emulateMedia({ forcedColors: 'active' });
+    await page.goto('/algorithms/transformers');
+    const root = page.getByRole('switch', {
+      name: message('algorithms.transformer.config.heatmapToggleLabel'),
+      exact: true,
+    });
+    await expect(root).toBeVisible();
+    const thumb = root.locator('[data-slot="switch-thumb"]');
+    const fill = (el: Locator) => el.evaluate((node) => getComputedStyle(node).backgroundColor);
+    const [track, knob] = [await fill(root), await fill(thumb)];
+    expect(knob, `thumb ${knob}, track ${track}`).not.toBe(track);
+  });
+
   // Ruling 84: the browser-only checks the S2 task reviews left open.
 
   test('/algorithms/zero-knowledge Range Proof says it is a simulation in en, de and ja (Task 13 review)', async ({

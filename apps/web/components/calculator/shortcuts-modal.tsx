@@ -245,7 +245,7 @@ function OnboardingTooltip({ visible, onDismiss }: OnboardingTooltipProps) {
           className={cn(
             'absolute bottom-full mb-2 right-0',
             'z-50 pointer-events-none',
-            // Minimum width so text never wraps on small screens
+            // Sized to its text and capped at 16rem; longer copy (ja) wraps to a second line
             'w-max max-w-[16rem]',
           )}
         >
