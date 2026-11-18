@@ -127,6 +127,10 @@ describe('roots properties (6.1)', () => {
             );
             if (!near) producerBugs.push(`${equation} -> ${receipt.claim}: no value near ${t}`);
           }
+        } else {
+          producerBugs.push(
+            `${equation} -> ${receipt.claim}: ${result.kind}, no value near ${r} or ${s}`,
+          );
         }
         for (const check of receipt.checks.filter((c) => c.status === 'fail')) {
           const line = `${equation} -> ${receipt.claim}: ${check.checkId}`;
