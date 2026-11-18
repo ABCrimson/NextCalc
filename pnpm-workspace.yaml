@@ -18,8 +18,8 @@ catalog:
   hono: "5.0.0-rc.1"
   katex: 0.19.1
   mathjs: 15.2.0
-  react: "19.3.0-canary-a8342585-20261117"
-  react-dom: "19.3.0-canary-a8342585-20261117"
+  react: "19.3.0-canary-6ff25743-20261117"
+  react-dom: "19.3.0-canary-6ff25743-20261117"
   rxjs: "8.0.0-alpha.14"
   three: 0.187.0
   tsx: 4.23.15
@@ -93,8 +93,8 @@ minimumReleaseAgeExclude:
   - nosecone@1.16.0
   - playwright-core@1.66.0-alpha-2026-11-18
   - playwright@1.66.0-alpha-2026-11-18
-  - react-dom@19.3.0-canary-a8342585-20261117
-  - react@19.3.0-canary-a8342585-20261117
+  - react-dom@19.3.0-canary-6ff25743-20261117
+  - react@19.3.0-canary-6ff25743-20261117
   - sql-escaper@1.7.0
   - typescript@7.1.0-dev.20261118.1
   - workerd@1.20261117.1
@@ -102,7 +102,7 @@ minimumReleaseAgeExclude:
   - graphql-subscriptions@3.1.0
   - vite@8.4.0-beta.1
   - lucide-react@1.75.0
-  - scheduler@0.28.0-canary-a8342585-20261117
+  - scheduler@0.28.0-canary-6ff25743-20261117
   - "@turbo/darwin-64@2.11.13"
   - "@turbo/darwin-arm64@2.11.13"
   - "@turbo/linux-64@2.11.13"

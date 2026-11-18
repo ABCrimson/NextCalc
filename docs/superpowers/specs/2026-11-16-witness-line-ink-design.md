@@ -55,7 +55,7 @@ Grade **A** means verified in the installed package at the file named (2026-11-1
 
 | API | Installed version | Grade | Where, or what to check |
 |---|---|---|---|
-| React `<ViewTransition>`, `addTransitionType` | react 19.3.0-canary-a8342585-20261117 | A | `node_modules/react/cjs/react.production.js` exports both |
+| React `<ViewTransition>`, `addTransitionType` | react 19.3.0-canary-6ff25743-20261117 | A | `node_modules/react/cjs/react.production.js` exports both |
 | View transitions work in the App Router with no configuration; `experimental.viewTransition` was removed in 16.3.0 | next 16.5.0-canary.54 | A | `node_modules/next/dist/docs/01-app/02-guides/view-transitions.md:50`; `.../02-guides/upgrading/version-16.md:1272` |
 | `<Link transitionTypes>` on `next/link` | next 16.5.0-canary.54 | A | `view-transitions.md:226`. Whether next-intl's `Link` from `@/i18n/navigation` forwards it: V (needed only in 2.2) |
 | `next/font/google` options `subsets`, `preload`, `axes` | next 16.5.0-canary.54 | A | `node_modules/next/dist/docs/01-app/03-api-reference/02-components/font.md:89-196` |
