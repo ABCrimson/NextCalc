@@ -143,15 +143,6 @@ export function AlgorithmCard({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
     >
-      {/* Hover overlay */}
-      <div
-        className={cn(
-          'absolute inset-0 rounded-xl opacity-0 transition-opacity duration-300',
-          `bg-linear-to-br/oklab ${styles.gradient}`,
-          !disabled && 'group-hover:opacity-100',
-        )}
-      />
-
       {/* Content */}
       <div className="relative flex flex-col h-full">
         {/* Header with icon and badges */}

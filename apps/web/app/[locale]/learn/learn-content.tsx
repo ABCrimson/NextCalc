@@ -132,12 +132,6 @@ function TopicCard({ definition, definitionCount, shouldReduceMotion }: TopicCar
     <m.div {...hoverProps} transition={{ duration: 0.2, ease: [0, 0, 0.2, 1] }}>
       <div className="block h-full rounded-xl">
         <Card className="h-full relative overflow-hidden border-border group bg-card">
-          {/* Subtle gradient wash on hover */}
-          <div
-            className={`absolute inset-0 opacity-0 group-hover:opacity-8 transition-opacity duration-300 bg-linear-to-br/oklab ${color}`}
-            aria-hidden="true"
-          />
-
           <CardHeader>
             <div className="flex items-start justify-between">
               <div className="flex flex-1 items-center gap-3 mb-2">

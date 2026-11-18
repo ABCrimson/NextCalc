@@ -312,13 +312,6 @@ export function Keyboard({
         <span className="relative z-10 leading-none py-2.5 px-1 flex items-center justify-center min-h-11">
           {faceLabel}
         </span>
-        {/* Shine sweep */}
-        <m.div
-          className="absolute inset-0 bg-linear-to-tr/oklab from-transparent via-white/10 to-transparent"
-          initial={{ x: '-100%' }}
-          whileHover={{ x: '100%' }}
-          transition={{ duration: 0.6 }}
-        />
       </m.button>
     );
   };

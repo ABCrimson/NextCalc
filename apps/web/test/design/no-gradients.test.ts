@@ -208,7 +208,7 @@ describe('glow, decorative loops and glass (spec 5.1, 5.8)', () => {
             b.includes('absolute') &&
             ((b.includes('inset-0') &&
               t.includes('opacity-0') &&
-              t.includes('group-hover:opacity-100')) ||
+              t.some((x) => /^group-hover(?:\/[A-Za-z0-9_-]+)?:opacity-(?!0$)/.test(x))) ||
               b.some((x) => /^rounded-(?:tl|tr|bl|br)-full$/.test(x)))
           );
         })
