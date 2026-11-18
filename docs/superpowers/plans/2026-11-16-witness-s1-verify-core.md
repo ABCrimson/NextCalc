@@ -87,7 +87,7 @@ Every path is repository-relative. `V/` abbreviates `packages/math-engine/src/ve
 | `V/poly.ts` | Sparse polynomials, `univariate`, `polyNearlyEqual`, `findWitnessPoint`, `polyVariables` (Task 7); `polyFromAstChecked` (its reason for a null), `sturmSequence`, `countRealRoots`, `complexHorner` (read by no verdict rule since the Task 10 Step C amendment), `polyGcd`, `rationalFunctionLimit`, the dense helpers and `STURM_*` limits (Task 8) | 7, 8 |
 | `V/poly.test.ts` | Kernel tests (3.8): 23 after Task 7, 35 after Task 8, 44 after the Task 10 fix rounds (the root-disk and interval Horner kernels), 46 after its Step C amendment (the cross-multiplied disk predicates) | 7, 8, 10 |
 | `V/roots.ts` | `rootsClaimFromSolveResult`, `claimKindLabel`, `readEquation`, `verifyRoots` steps 1-4 (Task 9); steps 5-7, `certifiedRoots` and `certifiedDecimal` (Task 10) | 9, 10 |
-| `V/roots.test.ts` | The 3.6.1 expected-results table and the S1 rows of the 2.1 table (22 tests after Task 9, 43 after Task 10 as first planned; 74 after its fix rounds, the `verify/` directory 251; 90 after its Step C amendment and fix rounds 1 and 2, the `verify/` directory 390 with Tasks 11 to 13 landed) | 9, 10 |
+| `V/roots.test.ts` | The 3.6.1 expected-results table and the S1 rows of the 2.1 table (22 tests after Task 9, 43 after Task 10 as first planned; 74 after its fix rounds, the `verify/` directory 251; 91 after its Step C amendment and fix rounds 1 to 3, the `verify/` directory 391 with Tasks 11 to 13 landed) | 9, 10 |
 | `V/fixtures/audit-2026-11-16.ts` | `MUST_REFUTE`, S1 rows (6.1) | 11 |
 | `V/fixtures/receipts.ts` | `S1_FIXTURE_CALLS`: the 3.6.1 rows as call data shared by the cross-cutting tests | 11 |
 | `V/fixtures/must-refute.test.ts` | Every S1 `MUST_REFUTE` row is refuted by its deciding check | 11 |
@@ -6705,7 +6705,7 @@ const substituteStep: RootsStep = {
       // Controller ruling 83 (a): the exact disk of a non-real claim is the costly part (about 15 ms
       // at degree 24), so the budget clock is read before each one; an exhausted budget skips the
       // check `budget`, which only lowers the verdict (P6).
-      const admitted = im !== 0 && dense !== null && floatAdmits(dense, re, im);
+      const admitted = im !== 0 && dense !== null && floatAdmits(dense, re, im, tolOf(ctx));
       if (admitted && ctx.exhausted()) return skipped(substituteStep, line, 'budget');
       const decision =
         im === 0
@@ -7284,7 +7284,7 @@ describe('verifyRoots: the step C review (controller rulings 79 to 84)', () => {
 
 ```
 
-  Step C fix round 2 (2026-11-17, the Step C2 soundness review; controller rulings 79 to 84). (79) Step 3 fails a probe, window or far, whose finite F exceeds the 1e3 bar with a point enclosure that excludes 0, before the 1e12 cleanliness drop; only a non-finite value is dropped (`10^9*abs(x-100) + 10^9*x - 10^11 = 0` allReals is refuted at 1000, and so is `exp(-x-30) = 0` allReals at −100, F = exp(70), which read unverified; `exp(abs(x-100)) - exp(100-x) = 0` and `abs(x - 10^16) + x - 10^16 = 0` stay checked as accepted limitations). (80) Rule (ii)'s localization runs at d = h(r) = 1e-9·max(1, abs(r)), not 1e-4 (`sin(x) + 10^8 - 10^8 = 0` {0} drops to unverified). (81) A clean all-reals probe also needs its enclosure within ±(tol·min(1, T(x)) + 2^−1022) (`identityPass`); true identities with large terms lose the probe's pass (`2x - 2x = 0` and `(x+1)^2 = x^2 + 2x + 1` keep proved by `roots.identicallyZero`). (82) No code change: `sin(2*x) = 2*sin(x)*cos(x)` and `exp(x)^2 = exp(2*x)` allReals are pinned unverified. (83) Step 4 reads the budget clock before each non-real claim's exact disk (`RootsContext.exhausted`) and refuses, without the disk, a claim whose float complex Horner residual is not finite or exceeds 1e-6 of the term sum (`floatAdmits`); 1024 claims of `x^24 - 1 = 0` went from 20 s to 5 ms. (84) In step 6's drop test a non-real claim with abs(Im z) ≤ w(z) = 1e-4·max(1, abs(z)) stands for Re z with width w(z); the Task 11 re-check (`claimedPositions` in `fixtures/receipts.ts`) uses the same width, so it stays at least as strict.
+  Step C fix round 2 (2026-11-17, the Step C2 soundness review; controller rulings 79 to 84). (79) Step 3 fails a probe, window or far, whose finite F exceeds the 1e3 bar with a point enclosure that excludes 0, before the 1e12 cleanliness drop; only a non-finite value is dropped (`10^9*abs(x-100) + 10^9*x - 10^11 = 0` allReals is refuted at 1000, and so is `exp(-x-30) = 0` allReals at −100, F = exp(70), which read unverified; `exp(abs(x-100)) - exp(100-x) = 0` and `abs(x - 10^16) + x - 10^16 = 0` stay checked as accepted limitations). (80) Rule (ii)'s localization runs at d = h(r) = 1e-9·max(1, abs(r)), not 1e-4 (`sin(x) + 10^8 - 10^8 = 0` {0} drops to unverified). (81) A clean all-reals probe also needs its enclosure within ±(tol·min(1, T(x)) + 2^−1022) (`identityPass`); true identities with large terms lose the probe's pass (`2x - 2x = 0` and `(x+1)^2 = x^2 + 2x + 1` keep proved by `roots.identicallyZero`). (82) No code change: `sin(2*x) = 2*sin(x)*cos(x)` and `exp(x)^2 = exp(2*x)` allReals are pinned unverified. (83) Step 4 reads the budget clock before each non-real claim's exact disk (`RootsContext.exhausted`) and refuses, without the disk, a claim whose float complex Horner residual is not finite or exceeds 1e-6 of the term sum (`floatAdmits`; fix round 3 replaces that bound by the mean-value bound of controller ruling 86); 1024 claims of `x^24 - 1 = 0` went from 20 s to 5 ms. (84) In step 6's drop test a non-real claim with abs(Im z) ≤ w(z) = 1e-4·max(1, abs(z)) stands for Re z with width w(z); the Task 11 re-check (`claimedPositions` in `fixtures/receipts.ts`) uses the same width, so it stays at least as strict.
 
 ```ts
 /**
@@ -7363,13 +7363,66 @@ const claimedPositions = (claim: RootsClaim): { at: number; width: number }[] =>
 ```
 
   Changed assertions of fix round 2: `2x - 2x = 0` and `(x+1)^2 = x^2 + 2x + 1` allReals: `roots.allRealsProbe` pass → skipped `inconclusive` (81); `exp(-x-30) = 0` allReals unverified → refuted (79), in `roots.test.ts` (two tests) and in `S1_FIXTURE_CALLS` ("no floor for a probe (2.1 row 42)"); `sin(x) + 10^8 - 10^8 = 0` {0} checked → unverified, its test retitled (80). Row changes against 5dd5b29 over every `verifyRoots` call of the `verify/` suite: 2 verdicts move (those two); 154 calls keep their verdict while a check moves (146 + 4 proved near-multiple-root claims, `roots.substitute` pass → `inconclusive`; 4 proved identities, `roots.allRealsProbe` pass → `inconclusive`). Counts: `roots.test.ts` 90, `roots.timing.test.ts` 2, the `verify/` directory 390.
+  Step C fix round 3 (2026-11-17, re-review round 2 findings N1 to N3; controller ruling 86). The pre-filter refuses only above the mean-value bound B(z) = 1e3·ρ·D(abs(z) + ρ) + 64·2^−52·(term sum), ρ = tol·max(1, abs(z)), D(s) = Σ i·abs(aᵢ)·s^(i−1) (`floatAdmits`, now taking tol), which never refuses a member; the 1e-6·term-sum bound refused members near the origin. The new `floatAdmits` and the test appended to `roots.test.ts`:
+
+```ts
+/**
+ * A float pre-filter that can only refuse (controller ruling 83 (b), with the bound of controller
+ * ruling 86). With rho = tol·max(1, abs(z)), the membership radius, a non-real z is undecided without
+ * its exact disk when its float complex Horner residual abs(F(z)) exceeds
+ *   B(z) = 1e3·rho·D(abs(z) + rho) + 64·2^-52·Σ abs(a_i)·abs(z)^i,  D(s) = Σ i·abs(a_i)·s^(i-1),
+ * or when the residual or B is not finite. It never refuses a member: a root ζ within rho of z gives
+ * abs(F(z)) = abs(F(z) - F(ζ)) <= rho·max over the disk of abs(F') <= rho·D(abs(z) + rho), and the
+ * factor 1e3 and the rounding term absorb the float error of computing the residual, D and B. (The
+ * 1e-6·term-sum bound of ruling 83 refused members near the origin, `x^2 = 0` at 1e-9·i, because
+ * the radius keeps an absolute floor while the term sum shrinks with abs(z).)
+ */
+function floatAdmits(dense: Dense, re: number, im: number, tol: number): boolean {
+  const w = complexHorner(dense, { re, im });
+  const modulus = Math.hypot(re, im);
+  const rho = tol * Math.max(1, modulus);
+  const reach = modulus + rho;
+  let terms = 0;
+  let slope = 0;
+  dense.forEach((a, i) => {
+    const size = Math.abs(toNumber(a));
+    terms += size * modulus ** i;
+    if (i > 0) slope += i * size * reach ** (i - 1);
+  });
+  const bound = 1e3 * rho * slope + 64 * Number.EPSILON * terms;
+  const residual = Math.hypot(w.re, w.im);
+  return Number.isFinite(residual) && Number.isFinite(bound) && residual <= bound;
+}
+
+describe('verifyRoots: a pre-filter that never refuses a member (controller ruling 86)', () => {
+  it('admits members near the origin, whose residual is tiny against a tiny term sum', () => {
+    // Each exact disk lies within the membership radius 1e-9·max(1, abs(z)); the 1e-6 term-sum
+    // filter of ruling 83 (b) refused them, while the mean-value bound admits them.
+    for (const [equation, z] of [
+      ['x^2 = 0', { real: 0, imag: 1e-9 }],
+      ['x^20 = 0', { real: 0, imag: 5e-10 }],
+      ['x^2 + 10^-12 = 0', { real: 4e-10, imag: 1e-6 }],
+    ] as const) {
+      const r = verifyRoots(equation, 'x', set([z], false), OPTS);
+      expect([equation, r.verdict, status(r, 'roots.substitute')]).toEqual([
+        equation,
+        'checked',
+        'pass',
+      ]);
+    }
+  });
+});
+```
+
+  No verdict of the `verify/` suite moves against aa6312f (3385 calls re-run); the three rows above move from unverified to checked; the 1024-claim cases keep their verdicts (30 to 60 ms). Recorded by ruling 81 and revision ruling 37 together: every non-polynomial identity with an unbounded term reads Unverified (re-run 2026-11-17, each `roots.allRealsProbe` skipped `inconclusive`): `sqrt(x^2) = abs(x)`, `abs(x)^2 = x^2`, `cbrt(x)^3 = x`, `sqrt(x^4) = x^2`, `cosh(x) - sinh(x) = exp(-x)`, `exp(log(x^2+1)) = x^2 + 1`, `cosh(x)^2 - sinh(x)^2 = 1`, `10^40*(sin(x)^2 + cos(x)^2 - 1) = 0` (their enclosures at the far abscissae exceed the absolute tolerance of controller ruling 81), and `sin(2*x) = 2*sin(x)*cos(x)`, `cos(x)^2 - sin(x)^2 = cos(2*x)`, `sin(x + pi) = -sin(x)`, `tan(atan(x)) = x` (interval trig is wide at 10^12 and 10^15), `exp(x)^2 = exp(2*x)`, `sqrt(exp(x)) = exp(x/2)` (exp underflows at −10^3 and below); bounded identities such as `sin(x)^2 + cos(x)^2 = 1` stay checked. Routed to the S3/S4 identity slices: their identity probes must decide large-magnitude points by an exact or symbolic route; the float far probes cannot. `exp(abs(x-100)) - exp(100-x) = 0` and `abs(x - 10^16) + x - 10^16 = 0` allReals read unverified (ruling 81 closed their false Checked). Counts: `roots.test.ts` 91, the `verify/` directory 391.
+
   Step C fix round 1 (2026-11-17, controller rulings 76 and 77). Localization needs a certified sign change of a continuous F (ruling 76, above); the domain-edge alternative is removed. Three tests are added (above). Re-run over every `verifyRoots` call of the `verify/` suite against the first round (33935d3): one verdict moves, `cos(x) = 1` {0} checked → unverified; 371 calls keep their verdict while `roots.substitute` moves from pass to skipped `inconclusive` (342 proved and 28 refuted calls whose claims are even-multiplicity or exact roots with an enclosure wider than the slack, decided by steps 5 and 6, and one budget row). Ruling 77 records that `x^2 = 0` {1e-200·i} reading checked is revision ruling 38 as written. Counts: `roots.test.ts` 83, the `verify/` directory 382.
 
   Row changes of the Step C amendment (re-run on 2026-11-17 over every `verifyRoots` call of the `verify/` suite, 3347 calls at the base 6cc9de6 against 3363 after, and over the 3.6.1 and 2.1 rows): 4 calls change verdict, all pinned above (`x^2 = 0` {1e-200·i} unverified → checked; `exp(x + 10^20 - 10^20) = 1` allReals unverified → refuted, by the far abscissa −10^6 (2.1 row 45, whose test asserts only "never checked"); the two ruling-62 rows checked → unverified). 194 calls change a check but not the verdict: `roots.substitute` pass → skipped `inconclusive` for perturbed or near-duplicate claims that were already unverified or refuted (191 in the corpus and property files, 3 in `roots.test.ts`), budget → inconclusive for the two ruling-63 rows, and inconclusive → `too-large` for `x^2 + 1 = 0` {1e-300 + i, 1.0000000001i}. Spec 3.6.1 moves `x^4 + 5x^2 + 4 = 0` {i, 1.0000000015i, 2i, −2i} (step 4 now skipped `inconclusive`; verdict unverified as before). Task 11's `S1_FIXTURE_CALLS` and `MUST_REFUTE` rows, Task 12's budget and determinism tests and Task 13's properties (a) to (f) and corpus guard keep their verdicts and counts.
 
 - [ ] **Step 4: Verify and commit.** From the repository root:
   Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/verify/roots.test.ts`
-  Expected: PASS (exit 0), `Tests  90 passed (90)` since the Step C amendment and its fix rounds 1 and 2 (6 + 3 + 7 tests; the whole `verify/` directory then shows 16 files and 390 tests, `poly.test.ts` 46, `roots.timing.test.ts` 2). Before it: `Tests  74 passed (74)` (26 from Task 9, 22 here, 7 from fix round 1, 1 from fix round 2, 8 from fix round 3: 5, then 3 pinning the count, cap and zero-derivative paths, 9 from fix round 4, 1 from fix round 6); the whole `verify/` directory (`src/verify`) shows 8 files and 251 tests (fix round 3 adds 5 to `poly.test.ts`, and its pinning round adds the two exact-not-float boundary assertions to one of them; fix round 4 adds 2 to `poly.test.ts`).
+  Expected: PASS (exit 0), `Tests  91 passed (91)` since the Step C amendment and its fix rounds 1 to 3 (6 + 3 + 7 + 1 tests; the whole `verify/` directory then shows 16 files and 391 tests, `poly.test.ts` 46, `roots.timing.test.ts` 2). Before it: `Tests  74 passed (74)` (26 from Task 9, 22 here, 7 from fix round 1, 1 from fix round 2, 8 from fix round 3: 5, then 3 pinning the count, cap and zero-derivative paths, 9 from fix round 4, 1 from fix round 6); the whole `verify/` directory (`src/verify`) shows 8 files and 251 tests (fix round 3 adds 5 to `poly.test.ts`, and its pinning round adds the two exact-not-float boundary assertions to one of them; fix round 4 adds 2 to `poly.test.ts`).
   Run: `pnpm.exe --filter @nextcalc/math-engine exec tsc -b`
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome format --write packages/math-engine/src/verify/roots.ts packages/math-engine/src/verify/roots.test.ts`, then `pnpm.exe exec biome ci --error-on-warnings packages/math-engine/src/verify`
@@ -10485,7 +10538,7 @@ Re-filled on 2026-11-17 for the revised plan (slices p1 to p6 after the wave C a
 |---|---|
 | 0.3 moving tree | Global Constraint 1; every task re-reads its files |
 | 6.1 acceptance 1: `verifyRoots` resolves from `apps/web` | 1 (source `exports` entry), 14 Step 4 (web typecheck; no engine build exists), 15 (glyph-coverage imports it at run time) |
-| 6.1 acceptance 2: every 3.6.1 row; the 2026-11-16 solver double and triple roots proved with 1.000000, 1.000000, −5.00; S1 rows of 2.1 | 9, 10 (`roots.test.ts`, 90 tests after the Task 10 Step C amendment and its fix rounds 1 and 2), 11 (`S1_FIXTURE_CALLS`, 29 calls) |
+| 6.1 acceptance 2: every 3.6.1 row; the 2026-11-16 solver double and triple roots proved with 1.000000, 1.000000, −5.00; S1 rows of 2.1 | 9, 10 (`roots.test.ts`, 91 tests after the Task 10 Step C amendment and its fix rounds 1 to 3), 11 (`S1_FIXTURE_CALLS`, 29 calls) |
 | 6.1 acceptance 3: `MUST_REFUTE` rows refuted, witnesses reproduce | 11 |
 | 6.1 acceptance 4: corpus guard | 13 |
 | 6.1 acceptance 5: import fence fails on a forbidden import, demonstrated | 12 (Step 6) |
