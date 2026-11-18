@@ -636,6 +636,37 @@ describe('verifyRoots: the 3.6.1 rows decided by steps 5 to 7', () => {
     expect(reason(r, 'roots.substitute')).toBe('inconclusive');
   });
 
+  it('brackets a claim with the half-open (r - h, r + h]: a root at r - h is outside, at r + h inside (review F3)', () => {
+    // x^3 = 0 has its root at 0, exactly r - h5 for the claim 0.0001 (h5 = 1e-4) and exactly
+    // r + h5 for -0.0001. The interval is (lo, hi], so the first claim isolates no root and is
+    // refuted, while the second is proved with a certified multiplicity of 3.
+    const right = verifyRoots(
+      'x^3 = 0',
+      'x',
+      { kind: 'set', roots: [{ value: 0.0001, multiplicity: 3 }], complete: true },
+      OPTS,
+    );
+    expect(right.verdict).toBe('refuted');
+    expect(status(right, 'roots.exactIsolation')).toBe('fail');
+    expect(right.certifiedRoots?.[0]?.decimal).toBeNull();
+
+    const left = verifyRoots(
+      'x^3 = 0',
+      'x',
+      { kind: 'set', roots: [{ value: -0.0001, multiplicity: 3 }], complete: true },
+      OPTS,
+    );
+    expect(left.verdict).toBe('proved');
+    expect(status(left, 'roots.exactIsolation')).toBe('pass');
+    expect(left.certifiedRoots?.[0]).toEqual({ value: -0.0001, decimal: '0.000', multiplicity: 3 });
+  });
+
+  it('may show a certified decimal in e-notation for a large root (review F5)', () => {
+    const r = verifyRoots('(x - 1000000000.5) = 0', 'x', set([1000000000.5], true), OPTS);
+    expect(r.verdict).toBe('proved');
+    expect(r.certifiedRoots?.[0]?.decimal).toBe('1.00000000e+9');
+  });
+
   it('shows a multiplicity only when it is certified (2.1 row 8)', () => {
     const eq = 'x^3 - 4x^2 + 5x - 2 = 0';
     const withMultiplicity = (m: number): RootsClaim => ({
