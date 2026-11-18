@@ -119,6 +119,15 @@ describe('roots properties (6.1)', () => {
           continue;
         }
         const receipt = verifyRoots(equation, 'x', result, OPTS);
+        if (result.kind === 'set') {
+          for (const t of [r, s]) {
+            const near = result.roots.some(
+              ({ value }) =>
+                typeof value === 'number' && Math.abs(value - t) <= 1e-4 * Math.max(1, Math.abs(t)),
+            );
+            if (!near) producerBugs.push(`${equation} -> ${receipt.claim}: no value near ${t}`);
+          }
+        }
         for (const check of receipt.checks.filter((c) => c.status === 'fail')) {
           const line = `${equation} -> ${receipt.claim}: ${check.checkId}`;
           if (check.checkId === 'roots.exactIsolation' || check.checkId === 'roots.substitute')

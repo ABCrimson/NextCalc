@@ -7675,6 +7675,8 @@ import { type SolveResult, solve } from '../solver/solve';
 import { type RootsClaim, verifyRoots } from './roots';
 
 const OPTS = { now: () => 0 } as const;
+/** Fixed fast-check seed (the repository's property-test convention), so every run draws the same cases. */
+const SEED = 20261116;
 
 /** Integer coefficients a0..an of the product of (x - r). */
 function expand(roots: readonly number[]): number[] {
@@ -7718,7 +7720,7 @@ describe('roots properties (6.1)', () => {
         const r = verifyRoots(equationText([a, b, c]), 'x', claimOf(distinct([a, b, c])), OPTS);
         expect(r.verdict).toBe('proved');
       }),
-      { numRuns: 500 },
+      { seed: SEED, numRuns: 500 },
     );
   }, 60_000);
 
@@ -7731,7 +7733,7 @@ describe('roots properties (6.1)', () => {
         expect(r.verdict).toBe('refuted');
         expect(r.checks.find((x) => x.checkId === 'roots.sturmCount')?.status).toBe('fail');
       }),
-      { numRuns: 300 },
+      { seed: SEED, numRuns: 300 },
     );
   }, 60_000);
 
@@ -7741,7 +7743,7 @@ describe('roots properties (6.1)', () => {
         const r = verifyRoots(`${q}*x - (${p}) = 0`, 'x', claimOf([p / q]), OPTS);
         expect(r.verdict).toBe('proved');
       }),
-      { numRuns: 300 },
+      { seed: SEED, numRuns: 300 },
     );
   }, 60_000);
 
@@ -7753,7 +7755,7 @@ describe('roots properties (6.1)', () => {
         const moved = roots.map((r, j) => (j === i ? r + 1e-3 * Math.max(1, Math.abs(r)) : r));
         expect(verifyRoots(equationText([a, b, c]), 'x', claimOf(moved), OPTS).verdict).toBe('refuted');
       }),
-      { numRuns: 300 },
+      { seed: SEED, numRuns: 300 },
     );
   }, 60_000);
 
@@ -7786,6 +7788,12 @@ describe('roots properties (6.1)', () => {
           continue;
         }
         const receipt = verifyRoots(equation, 'x', result, OPTS);
+        if (result.kind === 'set') {
+          for (const t of [r, s]) {
+            const near = result.roots.some(({ value }) => typeof value === 'number' && Math.abs(value - t) <= 1e-4 * Math.max(1, Math.abs(t)));
+            if (!near) producerBugs.push(`${equation} -> ${receipt.claim}: no value near ${t}`);
+          }
+        }
         for (const check of receipt.checks.filter((c) => c.status === 'fail')) {
           const line = `${equation} -> ${receipt.claim}: ${check.checkId}`;
           if (check.checkId === 'roots.exactIsolation' || check.checkId === 'roots.substitute') verifierBugs.push(line);
@@ -7799,7 +7807,7 @@ describe('roots properties (6.1)', () => {
 });
 ```
 
-Spec 6.1 phrases (e) and (f) over "integers r1 ≠ r2" and "r ≠ s"; this plan enumerates every pair (272 and 156 cases) instead of sampling them, which covers the same set exhaustively. Spec 6.1 also says each output is "verified as a `complete` claim"; revision ruling 7 (ruling 2 applied to the property tests) replaces that with solve's own claim: (e) and (f) verify `solve()`'s own `SolveResult` as the claim, so the tests pass it to `verifyRoots` unchanged (spec-delta entry 23 carries the matching 6.1 wording). For (e), a cubic with integer coefficients takes solve's closed form, which reports `complete: true` when every root passes its back-substitution check and `complete: false` otherwise (`solve.ts`, the doc comment of `solve`); either claim must not be refuted, and a `complete: true` claim that misses a root is refuted by `roots.sturmCount`. For (f), a quartic is not a closed-form case (degree ≤ 3 only), so solve returns its multi-start set with `complete: false`: the receipt judges each member, `roots.sturmCount` does not run, and a missing root is not a refutation (an incomplete set claims none). A thrown error, an `allReals` or `none` result, or a fail of any check other than `roots.exactIsolation` and `roots.substitute` is listed as a producer bug. If (e) fails, read each listed claim: a solver output that misses a root is a producer bug (file it with the equation and stop, per Global Constraint 5); a refutation of a correct claim is a verifier bug in `roots.ts`. Revision ruling 30 can only lower a pass (every fail precondition keeps the residual scale, controller ruling 21), so it cannot add a refutation; on the 2026-11-17 solver it changes no `roots.substitute` outcome of (e) or (f) at all: all 544 real claims of (e) and all 312 of (f) pass `roots.substitute` under both the old and the new rules (`C:/Users/alber/.claude-tmp/s1/c2/a1/census-output.txt`).
+Spec 6.1 phrases (e) and (f) over "integers r1 ≠ r2" and "r ≠ s"; this plan enumerates every pair (272 and 156 cases) instead of sampling them, which covers the same set exhaustively. Spec 6.1 also says each output is "verified as a `complete` claim"; revision ruling 7 (ruling 2 applied to the property tests) replaces that with solve's own claim: (e) and (f) verify `solve()`'s own `SolveResult` as the claim, so the tests pass it to `verifyRoots` unchanged (spec-delta entry 23 carries the matching 6.1 wording). For (e), a cubic with integer coefficients takes solve's closed form, which reports `complete: true` when every root passes its back-substitution check and `complete: false` otherwise (`solve.ts`, the doc comment of `solve`); either claim must not be refuted, and a `complete: true` claim that misses a root is refuted by `roots.sturmCount`. For (f), a quartic is not a closed-form case (degree ≤ 3 only), so solve returns its multi-start set with `complete: false`: the receipt judges each member, `roots.sturmCount` does not run, and a missing root is not a refutation (an incomplete set claims none), so (f) counts it itself (controller Ruling 74, spec 6.1): a set with no real value within 1e-4·max(1, abs(t)) of t = r or t = s is listed as a producer bug (`no value near t`). This check is not vacuous: with solve's multi-start set mutated to `.slice(1)`, (f) lists all 156 cases, and on the 2026-11-17 solver it lists none. A thrown error, an `allReals` or `none` result, or a fail of any check other than `roots.exactIsolation` and `roots.substitute` is listed as a producer bug. If (e) fails, read each listed claim: a solver output that misses a root is a producer bug (file it with the equation and stop, per Global Constraint 5); a refutation of a correct claim is a verifier bug in `roots.ts`. Revision ruling 30 can only lower a pass (every fail precondition keeps the residual scale, controller ruling 21), so it cannot add a refutation; on the 2026-11-17 solver it changes no `roots.substitute` outcome of (e) or (f) at all: all 544 real claims of (e) and all 312 of (f) pass `roots.substitute` under both the old and the new rules (`C:/Users/alber/.claude-tmp/s1/c2/a1/census-output.txt`). Properties (a) to (d) run on the fixed fast-check seed `SEED = 20261116`, the repository's property-test convention, so every run draws the same cases (Task 13 carry note 5: fixed seeds).
 
 - [ ] **Step 2: The corpus guard.** Create `packages/math-engine/src/verify/roots.corpus.test.ts`:
 
@@ -7856,7 +7864,7 @@ The first case verifies `solve()`'s own result (ruling 2), as in (e); its source
   Run: `pnpm.exe exec tsc -b packages/math-engine`
   Expected: exit 0, no output.
   Run: `pnpm.exe exec biome check --error-on-warnings packages/math-engine/src/verify`
-  Expected: exit 0, no diagnostics. If Biome reports only formatting (the draft's long `process.stdout.write` line exceeds the 100-column `lineWidth`), run `pnpm.exe exec biome check --write packages/math-engine/src/verify` and re-run the check.
+  Expected: exit 0, no diagnostics. The drafts above keep long lines, and Biome wraps every line past the 100-column `lineWidth`. In `roots.property.test.ts` that is the `expect(verifyRoots(...)).toBe('refuted')` line of (d), and in (f) the `const near = result.roots.some(...)` line, the `if (check.checkId === ...) verifierBugs.push(line)` line and the `process.stdout.write(...)` line. (f)'s 103-column `it(...)` title stays, because Biome does not break a string literal. In `roots.corpus.test.ts` it is the `.filter(...)` call, the `const claim = {...} as const` object and the `refuted.push(...)` call. If Biome reports only formatting, run `pnpm.exe exec biome check --write packages/math-engine/src/verify` and re-run the check.
 
 ```bash
 git add packages/math-engine/src/verify/roots.property.test.ts packages/math-engine/src/verify/roots.corpus.test.ts
@@ -7868,7 +7876,7 @@ MSG
 ```
 
 - [ ] **Step 5: Coverage checkpoint** (the engine's floors have thin margins: branches 81.27 measured against a floor of 81, functions 93.74 against 93; the verify core adds about 3,000 branch-dense lines). From the repository root in Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`:
-  Run: `MSYS_NO_PATHCONV=1 pnpm.exe exec turbo run //#coverage`
+  Run: `MSYS_NO_PATHCONV=1 pnpm.exe exec turbo run //#coverage --force` (`--force` bypasses Turbo's cache: without it a cache hit replays a stored log, so nothing runs and no new coverage is measured)
   Expected: exit 0, and no Vitest line `ERROR: Coverage for <metric> (<n>%) does not meet "packages/math-engine/**" threshold (<floor>%)` (floors 91 / 93 / 81 / 90 for lines / functions / branches / statements in root `vitest.config.ts`; measured 91.50 / 93.74 / 81.27 / 90.23 on 2026-11-17). If a floor is missed, read the text-reporter rows under `packages/math-engine/src/verify/` (the `text` reporter prints uncovered line numbers per file), add tests for the uncovered branches to the test file of the task that owns the source file (for example `roots.ts` branches the 43 tests of Tasks 9 and 10 leave uncovered, in `roots.test.ts` (Task 10's x^25 tests already cover `too-large` and the polynomial `roots.signScan`), `evalDual` and `evalInterval` rows the oracle does not draw in `interp.test.ts`), commit them (`test(math-engine): cover <file> branches`), and re-run. Never edit a threshold (`vitest.config.ts` is not in this plan). A floor still missed after that is BLOCKED, reported with Vitest's line.
 
 ---
