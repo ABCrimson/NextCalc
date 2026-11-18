@@ -20,7 +20,7 @@
  *
  * Conventions:
  * - React 19.3: named imports, ref as prop, no forwardRef
- * - Semantic color tokens throughout
+ * - Text and surfaces in semantic colour tokens; the plot's series, presets and centre marker keep hex colours (on the raw-colour ratchet)
  * - Zero `as any` in production code
  * - TypeScript strict mode + `exactOptionalPropertyTypes`
  */
