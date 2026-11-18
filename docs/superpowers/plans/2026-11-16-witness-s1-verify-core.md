@@ -100,7 +100,7 @@ Every path is repository-relative. `V/` abbreviates `packages/math-engine/src/ve
 | `V/roots.corpus.test.ts` | Corpus guard (6.1) | 13 |
 | `apps/web/messages/{en,ru,es,uk,de,fr,ja,zh}.json` | The top-level `witness` namespace in all 8 locales in one task (the parity tests need all 8 at once) | 14 |
 | `apps/web/test/i18n/witness-keys.test.ts` | P5 and P14 coverage for `witness.*` | 14 |
-| `apps/web/lib/witness/messages.ts` | `receiptLineMessage`, `verdictLabel`, `witnessMessage`, `assumptionMessage`, `WitnessTranslator` | 15 |
+| `apps/web/lib/witness/messages.ts` | `receiptLineMessage`, `verdictLabel`, `witnessMessage`, `assumptionMessage`, `claimMessage`, `WitnessTranslator` | 15 |
 | `apps/web/lib/witness/messages.test.ts` | Mapping tests | 15 |
 | `apps/web/lib/witness/use-witness-translator.ts` | `useWitnessTranslator(): WitnessTranslator` (runtime keys over next-intl's typed messages) | 15 |
 | `apps/web/lib/witness/use-witness-translator.test.tsx` | Hook tests | 15 |
@@ -9079,7 +9079,17 @@ function requiredKeys(): string[] {
   // Controller ruling 90: the engine's English 'undefined' (the `actual` of a domain or pole point).
   keys.push('witnessKind.undefinedValue');
   keys.push('claim.complete', 'claim.completeComplex', 'claim.some', 'answer.noVerified');
-  keys.push('receipt.open', 'receipt.close', 'receipt.rejectedOutput', 'receipt.seed');
+  // Controller ruling 92: the engine's English claim constants (verify/roots.ts claimTextOf).
+  keys.push('claim.allReals', 'claim.none', 'claim.noSolution', 'claim.noneFound');
+  // Controller ruling 94: the pending seal shows a word; VERDICTS has no 'pending'.
+  keys.push('verdict.pending.label');
+  keys.push(
+    'receipt.open',
+    'receipt.close',
+    'receipt.rejectedOutput',
+    'receipt.seed',
+    'receipt.separator',
+  );
   return keys;
 }
 
@@ -9340,6 +9350,13 @@ describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages
 | `claim.complete` | Все действительные решения | Усі дійсні корені | Todas las soluciones reales | Alle reellen Lösungen | Toutes les solutions réelles | すべての実数解 | 所有实数解 |
 | `claim.completeComplex` | Все решения, включая комплексные | Усі корені, включно з комплексними | Todas las soluciones, incluidas las complejas | Alle Lösungen, auch komplexe | Toutes les solutions, complexes comprises | 複素数解を含むすべての解 | 所有解（含复数解） |
 | `claim.some` | Найденные решения | Знайдені корені | Soluciones encontradas | Gefundene Lösungen | Solutions trouvées | 見つかった解 | 已找到的解 |
+| `claim.allReals` | любое действительное {variable} | будь-яке дійсне {variable} | todo {variable} real | jedes reelle {variable} | tout {variable} réel | すべての実数{variable} | 任意实数{variable} |
+| `claim.none` | действительных решений нет | дійсних коренів немає | ninguna solución real | keine reelle Lösung | aucune solution réelle | 実数解なし | 无实数解 |
+| `claim.noSolution` | {variable}: решений нет | {variable}: коренів немає | {variable}: sin solución | {variable}: keine Lösung | {variable} : aucune solution | {variable}: 解なし | {variable}：无解 |
+| `claim.noneFound` | {variable}: не найдено | {variable}: не знайдено | {variable}: ninguna encontrada | {variable}: keine gefunden | {variable} : aucune trouvée | {variable}: 見つかりません | {variable}：未找到 |
+| `verdict.pending.label` | Проверка | Перевірка | Comprobando | Wird geprüft | Vérification | 確認中 | 核验中 |
+| `receipt.separator` | `: ` | `: ` | `: ` | `: ` | ` : ` | `: ` | `：` |
+| `receipt.seed` | Начальное значение | Початкове значення | Semilla | Startwert | Graine | シード | 种子 |
 | `answer.noVerified` | Нет проверенного ответа | Немає перевіреної відповіді | Ninguna respuesta verificada | Keine verifizierte Antwort | Aucune réponse vérifiée | 検証済みの答えはありません | 没有经过验证的答案 |
 
 Controller ruling 87 (Step C: `roots.allRealsProbe` also emits `far`, a plain string naming the 16 far abscissae it probes besides the window, such as `±10^1, ±10^2, ±10^3, ±10^4, ±10^6, ±10^9, ±10^12, ±10^15`, and revision ruling 37 requires the range line to name them): every locale's `checks.roots.allRealsProbe.summary` and `.line` use `{far}` next to `{samples}`, `{lo}` and `{hi}` (translated, with `x = {far}` kept), the test lists `far` among the `roots.allRealsProbe` line params, and "states the range of every sampling check" asserts that this summary names `far`. The test count is unchanged (40). The fr title of `checks.roots.substitute` is "Substitution des valeurs": the bare French word "Substitution" is spelled exactly as the English one, and the "translated, not copied" test, which this task does not loosen, rejects a four-letter-word copy. ru and uk write sample counts as `plural` sub-messages (accusative in the summaries, locative in the lines), keeping `{lo}`, `{hi}` and `{far}` outside the branches so that the top-level ICU argument names equal en's.
@@ -9395,6 +9412,7 @@ export function receiptLineMessage(check: CheckOutcome, t: WitnessTranslator): R
 export function verdictLabel(receipt: Receipt, t: WitnessTranslator): VerdictText;
 export function witnessMessage(witness: Witness, t: WitnessTranslator): string;
 export function assumptionMessage(assumption: Assumption, t: WitnessTranslator): string;
+export function claimMessage(receipt: Receipt, t: WitnessTranslator): string; // fix round 1, ruling 92
 // use-witness-translator.ts
 export function useWitnessTranslator(): WitnessTranslator;
 ```
@@ -9410,6 +9428,7 @@ import { describe, expect, it, vi } from 'vitest';
 import ru from '@/messages/ru.json';
 import {
   assumptionMessage,
+  claimMessage,
   receiptLineMessage,
   verdictLabel,
   type WitnessTranslator,
@@ -9686,6 +9705,82 @@ describe('witness message mapping', () => {
     expect(
       witnessMessage({ kind: 'point', at: { x: 1 }, expected: '0', actual: 'undefined' }, t),
     ).toBe('witnessKind.point {"actual":"witnessKind.undefinedValue","at":"x = 1","expected":"0"}');
+  });
+});
+
+describe('claimMessage (controller ruling 92)', () => {
+  const set = (roots: readonly number[], complete: boolean) =>
+    ({ kind: 'set', roots: roots.map((value) => ({ value })), complete }) as const;
+  const rows = [
+    {
+      name: 'set, complete',
+      receipt: verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', set([0, 1], true), OPTS),
+      engine: 'x = 0, 1 (all real solutions)',
+      mapped: 'x = 0, 1 (claim.complete)',
+    },
+    {
+      name: 'set, some',
+      receipt: verifyRoots('sin(x) = 0', 'x', set([0], false), OPTS),
+      engine: 'x = 0 (solutions found)',
+      mapped: 'x = 0 (claim.some)',
+    },
+    {
+      name: 'set, complete, complex values',
+      receipt: verifyRoots(
+        'x^2 + 1 = 0',
+        'x',
+        {
+          kind: 'set',
+          roots: [{ value: { real: 0, imag: -1 } }, { value: { real: 0, imag: 1 } }],
+          complete: true,
+        },
+        OPTS,
+      ),
+      engine: 'x = -1i, 1i (all solutions, complex included)',
+      mapped: 'x = -1i, 1i (claim.completeComplex)',
+    },
+    {
+      name: 'all reals',
+      receipt: verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', { kind: 'allReals' }, OPTS),
+      engine: 'every real x',
+      mapped: 'claim.allReals {"variable":"x"}',
+    },
+    {
+      name: 'none',
+      receipt: verifyRoots('x^2 = -1', 'x', { kind: 'none' }, OPTS),
+      engine: 'no real solution',
+      mapped: 'claim.none',
+    },
+    {
+      name: 'empty set, complete',
+      receipt: verifyRoots('x^2 = -1', 'x', set([], true), OPTS),
+      engine: 'x: no solution (all real solutions)',
+      mapped: 'claim.noSolution {"variable":"x"} (claim.complete)',
+    },
+    {
+      name: 'empty set, some',
+      receipt: verifyRoots('x^2 = -1', 'x', set([], false), OPTS),
+      engine: 'x: none found (solutions found)',
+      mapped: 'claim.noneFound {"variable":"x"} (claim.some)',
+    },
+  ] as const;
+
+  it.each(rows)('pins the engine wording and maps it: $name', ({ receipt, engine, mapped }) => {
+    // A change of the engine's claimTextOf constants breaks this row.
+    expect(receipt.claim).toBe(engine);
+    expect(claimMessage(receipt, t)).toBe(mapped);
+  });
+
+  it('leaves an unrecognised claim unchanged', () => {
+    const r = verifyRoots('x^2 = -1', 'x', { kind: 'none' }, OPTS);
+    expect(claimMessage({ ...r, claim: 'something else' }, t)).toBe('something else');
+  });
+
+  it('puts no English claim word into ru', () => {
+    for (const { receipt } of rows) {
+      expect(claimMessage(receipt, tRu).replace(/[xi]/g, '')).not.toMatch(/[A-Za-z]/);
+    }
+    expect(claimMessage(rows[3].receipt, tRu)).toBe('любое действительное x');
   });
 });
 ```
@@ -10068,6 +10163,42 @@ export function witnessMessage(witness: Witness, t: WitnessTranslator): string {
 
 export function assumptionMessage(assumption: Assumption, t: WitnessTranslator): string {
   return t(`assumptions.${assumption.id}`, assumption.params);
+}
+
+/**
+ * The English constants claimTextOf (packages/math-engine/src/verify/roots.ts) puts in `Receipt.claim`
+ * (controller ruling 92), which must not reach the user. The maths between them ("x = 0, 1") is
+ * notation and stays as it is. messages.test.ts builds one receipt per claim form with verifyRoots,
+ * so a change of the engine's wording breaks the test.
+ */
+const EVERY_REAL = 'every real ';
+const NO_REAL_SOLUTION = 'no real solution';
+const NO_SOLUTION = ': no solution';
+const NONE_FOUND = ': none found';
+const CLAIM_SUFFIXES = [
+  [' (all real solutions)', 'complete'],
+  [' (all solutions, complex included)', 'completeComplex'],
+  [' (solutions found)', 'some'],
+] as const;
+
+/** `receipt.claim` with the engine's English wording replaced by witness.claim.* messages. */
+export function claimMessage(receipt: Receipt, t: WitnessTranslator): string {
+  const text = receipt.claim;
+  if (text.startsWith(EVERY_REAL)) {
+    return t('claim.allReals', { variable: text.slice(EVERY_REAL.length) });
+  }
+  if (text === NO_REAL_SOLUTION) return t('claim.none');
+  const found = CLAIM_SUFFIXES.find(([suffix]) => text.endsWith(suffix));
+  if (found === undefined) return text;
+  const [suffix, kind] = found;
+  const head = text.slice(0, -suffix.length);
+  const variableOf = (marker: string) => head.slice(0, -marker.length);
+  const maths = head.endsWith(NO_SOLUTION)
+    ? t('claim.noSolution', { variable: variableOf(NO_SOLUTION) })
+    : head.endsWith(NONE_FOUND)
+      ? t('claim.noneFound', { variable: variableOf(NONE_FOUND) })
+      : head;
+  return `${maths} (${t(`claim.${kind}`)})`;
 }
 ```
 
@@ -10778,6 +10909,8 @@ MSG
 **Interfaces:**
 - Consumes: `rootsClaimFromSolveResult`, `verifyRoots`, `claimKindLabel` and the types `Receipt`, `RootsClaim` from `@nextcalc/math-engine/verify` (Tasks 1, 9, 10), the functions loaded with a dynamic `import()` inside the existing `startTransition` callback, as the panel already loads `@nextcalc/math-engine/symbolic` (`solver-panel.tsx:1227`); `VerifyOptions.budgetMs` and `VerifyOptions.now` (Task 1; the panel passes `budgetMs: 40` and leaves `now` to the default real clock, the test injects `now: () => 0`, ruling 8); the type `SolveResult` from `@nextcalc/math-engine/solver` (`packages/math-engine/src/solver/solve.ts:79`, re-exported by `solver/index.ts`; the panel already imports `Solution` from there at `solver-panel.tsx:4`); `VerdictSeal`, `ReceiptView` (Task 16); `verdictLabel` from `@/lib/witness/messages` and `useWitnessTranslator` from `@/lib/witness/use-witness-translator` (Task 15); the `witness` namespace (Task 14).
 - Produces: nothing consumed by later plans (S4 moves this verification to the worker and replaces the receipt UI).
+
+Key the receipt view by receipt identity (`key={receipt.seed}`) and keep the seal's green word off `muted/30` surfaces (Task 16 review).
 
 Anchors in today's file (line numbers drift; search for the text): `interface RenderedSolution` (:120), `function solutionToLatex(sol: Solution)` (:346; it prints a number or a `Complex`, there is no string branch), `function ResultsPanel` (:911) with the "Final answer" `<section aria-label="Final answer">` (:1025-1074) and its copy button (:1042), the `CheckWorkPanel` block (:1077-1082), `handleCopyAnswer` (:1188), `handleSolve` (:1210-1387) with `buildProblemInput(validated, mode, varName)` (:1330), `solveWithSteps` (:1331), `buildFinalLatex(...)` (:1341), the `finalRaw` block (:1352-1370) and `setSolution` for the equation, simplify and derivative modes (:1374), `function latexText` (:1676), `function buildFinalLatex` (:1685), `function assertNever` (:1723).
 
