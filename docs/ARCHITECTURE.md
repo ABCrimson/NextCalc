@@ -265,7 +265,7 @@ Fonts come from `apps/web/styles/fonts.ts` (IBM Plex Sans, IBM Plex Mono, Source
 1. **CSS Custom Properties** -- OKLCH color tokens in `styles/tokens.css`, imported by `globals.css` (which keeps the topic tokens, `pop`, `page-gutter` and the density rows)
 2. **Tailwind 4** -- CSS-first config via `@theme` directive (no `tailwind.config.ts` for colors)
 3. **Semantic Tokens** -- `bg-background`, `text-foreground`, `border-border` etc.
-4. **Overlays** -- `@utility overlay` (raised paper with a backdrop blur) on the scrolled nav and overlays only, `shadow-overlay`, entry through `pop`
+4. **Overlays** -- `@utility overlay` (raised paper with a backdrop blur) on the sticky nav and the command palette only, `shadow-overlay`, entry through `pop`
 5. **Modern CSS** -- nesting, `@property`, `color-mix()`, `@starting-style`, `interpolate-size`
 
 ### Component Library

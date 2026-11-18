@@ -35,8 +35,8 @@ export const STATE_DARK_TEXT = new RegExp(
 /**
  * Overlays on drawing surfaces that are dark in both themes (a canvas cleared to a fixed
  * dark colour, tooltips on inline dark backgrounds): their light text is correct there, so
- * it stays on the ratchet until S3 makes the plot surfaces read the theme. The codemod
- * `scripts/codemods/ink-text.mjs` skips the same list.
+ * it stays on the ratchet until S3 makes the plot surfaces read the theme. Task 14's
+ * run-once ink-text codemod (deleted in Task 17) skipped the same list.
  */
 export const CANVAS_ISLANDS: readonly string[] = [
   'components/chaos/bifurcation-diagram-renderer.tsx',
