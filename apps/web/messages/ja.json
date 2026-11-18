@@ -4580,5 +4580,131 @@
         "3": "π rad = 180°"
       }
     }
+  },
+  "witness": {
+    "verdict": {
+      "proved": {
+        "label": "証明済み",
+        "summary": "厳密な計算で証明されました"
+      },
+      "checked": {
+        "label": "確認済み",
+        "summary": "{samples, plural, other {#点}}"
+      },
+      "unverified": {
+        "label": "未確認",
+        "summary": "検査ではこの答えを判定できませんでした"
+      },
+      "refuted": {
+        "label": "反証済み",
+        "summary": "検査で反例が見つかりました"
+      }
+    },
+    "obligations": {
+      "roots": {
+        "wellFormed": "主張された値は数である",
+        "members": "主張された各値は解である",
+        "complete": "欠けている解はない",
+        "identity": "すべての実数が解である"
+      }
+    },
+    "checks": {
+      "roots": {
+        "finite": {
+          "title": "有限の値",
+          "summary": "主張された各値は有限の数です",
+          "line": "確認した主張値の数: {count}",
+          "fail": "主張された値が{value}で、有限の数ではありません"
+        },
+        "substitute": {
+          "title": "代入",
+          "summary": "主張された各値は丸め誤差の範囲で方程式を満たします",
+          "line": "主張された{count}個の値を代入しました",
+          "fail": "x = {x}では方程式の値が{actual}で、0ではありません"
+        },
+        "exactIsolation": {
+          "title": "厳密な分離",
+          "summary": "主張された各値には、{halfWidth}以内にちょうど1つの真の根があります",
+          "line": "主張された{count}個の値のそれぞれに、{halfWidth}以内にちょうど1つの根があります",
+          "fail": "x = {x}の近くに根はありません。そこでの方程式の値は{actual}です"
+        },
+        "signScan": {
+          "title": "符号の走査",
+          "summary": "[{lo}, {hi}]上の{samples}点で符号の変化を走査しました",
+          "line": "[{lo}, {hi}]上の{samples}点で、主張されていない符号変化はありません",
+          "fail": "{a}と{b}の間に、主張されていない根があります"
+        },
+        "sturmCount": {
+          "title": "根の個数",
+          "summary": "シュトゥルム列は実根を{roots}個と数えます",
+          "line": "シュトゥルム列は実根を{roots}個と数えます。答えに挙げられているのは{claims}個です",
+          "fail": "シュトゥルム列は実根を{roots}個と数えますが、答えに挙げられているのは{claims}個です"
+        },
+        "allRealsProbe": {
+          "title": "すべての実数",
+          "summary": "[{lo}, {hi}]上の{samples}点と x = {far} で確認しました",
+          "line": "方程式は[{lo}, {hi}]上の{samples}点と x = {far} で成り立ちます",
+          "fail": "x = {x}では差が{actual}で、0ではありません"
+        },
+        "identicallyZero": {
+          "title": "厳密な恒等式",
+          "summary": "厳密な多項式演算により、方程式は0 = 0に簡約されます",
+          "line": "方程式は厳密に0 = 0に簡約されます",
+          "fail": "x = {x}では両辺が{actual}だけ異なります"
+        }
+      }
+    },
+    "skip": {
+      "insufficient-samples": "使える標本点が少なすぎます",
+      "domain-mismatch": "両辺の定義される点が異なります",
+      "budget": "この検査が実行される前に時間切れになりました",
+      "unsupported": "この検査はこの入力には適用できません",
+      "too-large": "厳密な演算には大きすぎます",
+      "inconclusive": "検査では判定できませんでした",
+      "unstable": "2つの方法の結果が食い違いました"
+    },
+    "assumptions": {
+      "angle": {
+        "radians": "角度はラジアン",
+        "degrees": "角度は度"
+      },
+      "log": {
+        "natural": "logは自然対数を意味します"
+      },
+      "domain": {
+        "real": "実数のみ",
+        "window": "[{lo}, {hi}]で探索しました",
+        "common": "両辺が定義される点で比較しました"
+      },
+      "precision": {
+        "float64": "数値検査は64ビット浮動小数点を使います"
+      },
+      "constant": {
+        "integration": "積分定数を除いて等しい"
+      },
+      "claim": {
+        "some": "答えは見つかった解の一覧であり、すべてとは限りません"
+      }
+    },
+    "claim": {
+      "complete": "すべての実数解",
+      "completeComplex": "複素数解を含むすべての解",
+      "some": "見つかった解"
+    },
+    "answer": {
+      "noVerified": "検証済みの答えはありません"
+    },
+    "receipt": {
+      "open": "レシートを表示",
+      "close": "レシートを隠す",
+      "rejectedOutput": "却下されたエンジンの出力",
+      "seed": "シード: {seed}"
+    },
+    "witnessKind": {
+      "point": "{at}では、期待値は{expected}でしたが、{actual}でした",
+      "bracket": "{variable}の根が{lo}と{hi}の間にあり、そこでの値は{fLo}と{fHi}です",
+      "value": "期待値は{expected}でしたが、{actual}でした",
+      "bound": "{samples}個の標本で、値は[{min}, {max}]の範囲にあり、{claim}ではありません"
+    }
   }
 }

@@ -4580,5 +4580,131 @@
         "3": "π rad = 180°"
       }
     }
+  },
+  "witness": {
+    "verdict": {
+      "proved": {
+        "label": "Demostrado",
+        "summary": "Demostrado mediante cálculo exacto"
+      },
+      "checked": {
+        "label": "Comprobado",
+        "summary": "{samples, plural, one {# punto} other {# puntos}}"
+      },
+      "unverified": {
+        "label": "No comprobado",
+        "summary": "Las comprobaciones no pudieron decidir esta respuesta"
+      },
+      "refuted": {
+        "label": "Refutado",
+        "summary": "Una comprobación encontró un contraejemplo"
+      }
+    },
+    "obligations": {
+      "roots": {
+        "wellFormed": "Los valores afirmados son números",
+        "members": "Cada valor afirmado es una solución",
+        "complete": "No falta ninguna solución",
+        "identity": "Todo número real es una solución"
+      }
+    },
+    "checks": {
+      "roots": {
+        "finite": {
+          "title": "Valores finitos",
+          "summary": "Cada valor afirmado es un número finito",
+          "line": "Valores afirmados comprobados: {count}",
+          "fail": "Un valor afirmado es {value}, no un número finito"
+        },
+        "substitute": {
+          "title": "Sustitución",
+          "summary": "Cada valor afirmado satisface la ecuación salvo error de redondeo",
+          "line": "Se sustituyeron {count} valores afirmados",
+          "fail": "En x = {x} la ecuación da {actual}, no 0"
+        },
+        "exactIsolation": {
+          "title": "Aislamiento exacto",
+          "summary": "Cada valor afirmado tiene exactamente una raíz verdadera a menos de {halfWidth}",
+          "line": "Cada uno de los {count} valores afirmados tiene exactamente una raíz a menos de {halfWidth}",
+          "fail": "No hay ninguna raíz cerca de x = {x}; la ecuación allí da {actual}"
+        },
+        "signScan": {
+          "title": "Barrido de signo",
+          "summary": "Se exploraron {samples} puntos en [{lo}, {hi}] en busca de cambios de signo",
+          "line": "Ningún cambio de signo no declarado en {samples} puntos de [{lo}, {hi}]",
+          "fail": "Hay una raíz no declarada entre {a} y {b}"
+        },
+        "sturmCount": {
+          "title": "Número de raíces",
+          "summary": "Una sucesión de Sturm cuenta {roots} raíces reales",
+          "line": "Una sucesión de Sturm cuenta {roots} raíces reales; la respuesta enumera {claims}",
+          "fail": "Una sucesión de Sturm cuenta {roots} raíces reales, pero la respuesta enumera {claims}"
+        },
+        "allRealsProbe": {
+          "title": "Todos los números reales",
+          "summary": "Comprobado en {samples} puntos de [{lo}, {hi}] y en x = {far}",
+          "line": "La ecuación se cumple en {samples} puntos de [{lo}, {hi}] y en x = {far}",
+          "fail": "En x = {x} la diferencia es {actual}, no 0"
+        },
+        "identicallyZero": {
+          "title": "Identidad exacta",
+          "summary": "La aritmética polinómica exacta reduce la ecuación a 0 = 0",
+          "line": "La ecuación se reduce exactamente a 0 = 0",
+          "fail": "En x = {x} los dos lados difieren en {actual}"
+        }
+      }
+    },
+    "skip": {
+      "insufficient-samples": "Muy pocos puntos de muestra utilizables",
+      "domain-mismatch": "Los dos lados están definidos en puntos distintos",
+      "budget": "Se agotó el tiempo antes de ejecutar esta comprobación",
+      "unsupported": "Esta comprobación no se aplica a esta entrada",
+      "too-large": "Demasiado grande para la aritmética exacta",
+      "inconclusive": "La comprobación no pudo decidir",
+      "unstable": "Dos métodos discreparon"
+    },
+    "assumptions": {
+      "angle": {
+        "radians": "Ángulos en radianes",
+        "degrees": "Ángulos en grados"
+      },
+      "log": {
+        "natural": "log significa el logaritmo natural"
+      },
+      "domain": {
+        "real": "Solo números reales",
+        "window": "Búsqueda en [{lo}, {hi}]",
+        "common": "Comparado donde ambos lados están definidos"
+      },
+      "precision": {
+        "float64": "Las comprobaciones numéricas usan coma flotante de 64 bits"
+      },
+      "constant": {
+        "integration": "Iguales salvo una constante de integración"
+      },
+      "claim": {
+        "some": "La respuesta enumera soluciones halladas, no necesariamente todas"
+      }
+    },
+    "claim": {
+      "complete": "Todas las soluciones reales",
+      "completeComplex": "Todas las soluciones, incluidas las complejas",
+      "some": "Soluciones encontradas"
+    },
+    "answer": {
+      "noVerified": "Ninguna respuesta verificada"
+    },
+    "receipt": {
+      "open": "Mostrar comprobante",
+      "close": "Ocultar comprobante",
+      "rejectedOutput": "Salida rechazada del motor",
+      "seed": "Semilla: {seed}"
+    },
+    "witnessKind": {
+      "point": "En {at}: se esperaba {expected}, se obtuvo {actual}",
+      "bracket": "Hay una raíz de {variable} entre {lo} y {hi}, donde los valores son {fLo} y {fHi}",
+      "value": "Se esperaba {expected}, se obtuvo {actual}",
+      "bound": "En {samples} muestras los valores están en [{min}, {max}], no en {claim}"
+    }
   }
 }

@@ -4580,5 +4580,131 @@
         "3": "π rad = 180°"
       }
     }
+  },
+  "witness": {
+    "verdict": {
+      "proved": {
+        "label": "Bewiesen",
+        "summary": "Durch exakte Berechnung bewiesen"
+      },
+      "checked": {
+        "label": "Geprüft",
+        "summary": "{samples, plural, one {# Punkt} other {# Punkte}}"
+      },
+      "unverified": {
+        "label": "Nicht geprüft",
+        "summary": "Die Prüfungen konnten diese Antwort nicht entscheiden"
+      },
+      "refuted": {
+        "label": "Widerlegt",
+        "summary": "Eine Prüfung fand ein Gegenbeispiel"
+      }
+    },
+    "obligations": {
+      "roots": {
+        "wellFormed": "Die behaupteten Werte sind Zahlen",
+        "members": "Jeder behauptete Wert ist eine Lösung",
+        "complete": "Keine Lösung fehlt",
+        "identity": "Jede reelle Zahl ist eine Lösung"
+      }
+    },
+    "checks": {
+      "roots": {
+        "finite": {
+          "title": "Endliche Werte",
+          "summary": "Jeder behauptete Wert ist eine endliche Zahl",
+          "line": "Geprüfte behauptete Werte: {count}",
+          "fail": "Ein behaupteter Wert ist {value}, keine endliche Zahl"
+        },
+        "substitute": {
+          "title": "Einsetzen",
+          "summary": "Jeder behauptete Wert erfüllt die Gleichung im Rahmen der Rundung",
+          "line": "{count} behauptete Werte eingesetzt",
+          "fail": "Bei x = {x} ergibt die Gleichung {actual}, nicht 0"
+        },
+        "exactIsolation": {
+          "title": "Exakte Isolierung",
+          "summary": "Jeder behauptete Wert hat genau eine echte Nullstelle innerhalb von {halfWidth}",
+          "line": "Jeder der {count} behaupteten Werte hat genau eine Nullstelle innerhalb von {halfWidth}",
+          "fail": "In der Nähe von x = {x} liegt keine Nullstelle; die Gleichung ergibt dort {actual}"
+        },
+        "signScan": {
+          "title": "Vorzeichenabtastung",
+          "summary": "{samples} Punkte auf [{lo}, {hi}] auf Vorzeichenwechsel abgetastet",
+          "line": "Kein unbehaupteter Vorzeichenwechsel an {samples} Punkten auf [{lo}, {hi}]",
+          "fail": "Zwischen {a} und {b} liegt eine unbehauptete Nullstelle"
+        },
+        "sturmCount": {
+          "title": "Anzahl der Nullstellen",
+          "summary": "Eine Sturmsche Kette zählt {roots} reelle Nullstellen",
+          "line": "Eine Sturmsche Kette zählt {roots} reelle Nullstellen; die Antwort nennt {claims}",
+          "fail": "Eine Sturmsche Kette zählt {roots} reelle Nullstellen, die Antwort nennt aber {claims}"
+        },
+        "allRealsProbe": {
+          "title": "Alle reellen Zahlen",
+          "summary": "An {samples} Punkten auf [{lo}, {hi}] und bei x = {far} geprüft",
+          "line": "Die Gleichung gilt an {samples} Punkten auf [{lo}, {hi}] und bei x = {far}",
+          "fail": "Bei x = {x} beträgt die Differenz {actual}, nicht 0"
+        },
+        "identicallyZero": {
+          "title": "Exakte Identität",
+          "summary": "Exakte Polynomarithmetik reduziert die Gleichung auf 0 = 0",
+          "line": "Die Gleichung reduziert sich exakt auf 0 = 0",
+          "fail": "Bei x = {x} unterscheiden sich beide Seiten um {actual}"
+        }
+      }
+    },
+    "skip": {
+      "insufficient-samples": "Zu wenige brauchbare Stichprobenpunkte",
+      "domain-mismatch": "Die beiden Seiten sind an verschiedenen Punkten definiert",
+      "budget": "Die Zeit war abgelaufen, bevor diese Prüfung lief",
+      "unsupported": "Diese Prüfung gilt nicht für diese Eingabe",
+      "too-large": "Zu groß für exakte Arithmetik",
+      "inconclusive": "Die Prüfung konnte nicht entscheiden",
+      "unstable": "Zwei Verfahren waren uneins"
+    },
+    "assumptions": {
+      "angle": {
+        "radians": "Winkel im Bogenmaß",
+        "degrees": "Winkel in Grad"
+      },
+      "log": {
+        "natural": "log bedeutet den natürlichen Logarithmus"
+      },
+      "domain": {
+        "real": "Nur reelle Zahlen",
+        "window": "Gesucht auf [{lo}, {hi}]",
+        "common": "Verglichen dort, wo beide Seiten definiert sind"
+      },
+      "precision": {
+        "float64": "Numerische Prüfungen verwenden 64-Bit-Gleitkommazahlen"
+      },
+      "constant": {
+        "integration": "Gleich bis auf eine Integrationskonstante"
+      },
+      "claim": {
+        "some": "Die Antwort nennt gefundene Lösungen, nicht unbedingt alle"
+      }
+    },
+    "claim": {
+      "complete": "Alle reellen Lösungen",
+      "completeComplex": "Alle Lösungen, auch komplexe",
+      "some": "Gefundene Lösungen"
+    },
+    "answer": {
+      "noVerified": "Keine verifizierte Antwort"
+    },
+    "receipt": {
+      "open": "Beleg anzeigen",
+      "close": "Beleg ausblenden",
+      "rejectedOutput": "Abgelehnte Ausgabe der Engine",
+      "seed": "Startwert: {seed}"
+    },
+    "witnessKind": {
+      "point": "Bei {at}: erwartet {expected}, erhalten {actual}",
+      "bracket": "Zwischen {lo} und {hi} liegt eine Nullstelle von {variable}, dort sind die Werte {fLo} und {fHi}",
+      "value": "Erwartet {expected}, erhalten {actual}",
+      "bound": "Über {samples} Stichproben liegen die Werte in [{min}, {max}], nicht {claim}"
+    }
   }
 }

@@ -4580,5 +4580,131 @@
         "3": "π rad = 180°"
       }
     }
+  },
+  "witness": {
+    "verdict": {
+      "proved": {
+        "label": "Démontré",
+        "summary": "Démontré par calcul exact"
+      },
+      "checked": {
+        "label": "Vérifié",
+        "summary": "{samples, plural, one {# point} other {# points}}"
+      },
+      "unverified": {
+        "label": "Non vérifié",
+        "summary": "Les vérifications n’ont pas pu trancher pour cette réponse"
+      },
+      "refuted": {
+        "label": "Réfuté",
+        "summary": "Une vérification a trouvé un contre-exemple"
+      }
+    },
+    "obligations": {
+      "roots": {
+        "wellFormed": "Les valeurs annoncées sont des nombres",
+        "members": "Chaque valeur annoncée est une solution",
+        "complete": "Aucune solution ne manque",
+        "identity": "Tout nombre réel est une solution"
+      }
+    },
+    "checks": {
+      "roots": {
+        "finite": {
+          "title": "Valeurs finies",
+          "summary": "Chaque valeur annoncée est un nombre fini",
+          "line": "Valeurs annoncées vérifiées : {count}",
+          "fail": "Une valeur annoncée vaut {value}, ce n’est pas un nombre fini"
+        },
+        "substitute": {
+          "title": "Substitution des valeurs",
+          "summary": "Chaque valeur annoncée satisfait l’équation aux arrondis près",
+          "line": "{count} valeurs annoncées substituées",
+          "fail": "En x = {x}, l’équation donne {actual}, et non 0"
+        },
+        "exactIsolation": {
+          "title": "Isolation exacte",
+          "summary": "Chaque valeur annoncée a exactement une vraie racine à moins de {halfWidth}",
+          "line": "Chacune des {count} valeurs annoncées a exactement une racine à moins de {halfWidth}",
+          "fail": "Aucune racine près de x = {x} ; l’équation y donne {actual}"
+        },
+        "signScan": {
+          "title": "Balayage des signes",
+          "summary": "{samples} points balayés sur [{lo}, {hi}] pour détecter un changement de signe",
+          "line": "Aucun changement de signe non annoncé en {samples} points sur [{lo}, {hi}]",
+          "fail": "Une racine non annoncée se trouve entre {a} et {b}"
+        },
+        "sturmCount": {
+          "title": "Nombre de racines",
+          "summary": "Une suite de Sturm compte {roots} racines réelles",
+          "line": "Une suite de Sturm compte {roots} racines réelles ; la réponse en liste {claims}",
+          "fail": "Une suite de Sturm compte {roots} racines réelles, mais la réponse en liste {claims}"
+        },
+        "allRealsProbe": {
+          "title": "Tous les nombres réels",
+          "summary": "Vérifié en {samples} points sur [{lo}, {hi}] et en x = {far}",
+          "line": "L’équation est vérifiée en {samples} points sur [{lo}, {hi}] et en x = {far}",
+          "fail": "En x = {x}, la différence vaut {actual}, et non 0"
+        },
+        "identicallyZero": {
+          "title": "Identité exacte",
+          "summary": "L’arithmétique polynomiale exacte ramène l’équation à 0 = 0",
+          "line": "L’équation se ramène exactement à 0 = 0",
+          "fail": "En x = {x}, les deux membres diffèrent de {actual}"
+        }
+      }
+    },
+    "skip": {
+      "insufficient-samples": "Trop peu de points d’échantillon exploitables",
+      "domain-mismatch": "Les deux membres sont définis en des points différents",
+      "budget": "Temps écoulé avant l’exécution de cette vérification",
+      "unsupported": "Cette vérification ne s’applique pas à cette entrée",
+      "too-large": "Trop grand pour l’arithmétique exacte",
+      "inconclusive": "La vérification n’a pas pu trancher",
+      "unstable": "Deux méthodes ne concordaient pas"
+    },
+    "assumptions": {
+      "angle": {
+        "radians": "Angles en radians",
+        "degrees": "Angles en degrés"
+      },
+      "log": {
+        "natural": "log désigne le logarithme népérien"
+      },
+      "domain": {
+        "real": "Nombres réels uniquement",
+        "window": "Recherche sur [{lo}, {hi}]",
+        "common": "Comparé là où les deux membres sont définis"
+      },
+      "precision": {
+        "float64": "Les vérifications numériques utilisent des flottants 64 bits"
+      },
+      "constant": {
+        "integration": "Égaux à une constante d’intégration près"
+      },
+      "claim": {
+        "some": "La réponse liste des solutions trouvées, pas forcément toutes"
+      }
+    },
+    "claim": {
+      "complete": "Toutes les solutions réelles",
+      "completeComplex": "Toutes les solutions, complexes comprises",
+      "some": "Solutions trouvées"
+    },
+    "answer": {
+      "noVerified": "Aucune réponse vérifiée"
+    },
+    "receipt": {
+      "open": "Afficher le reçu",
+      "close": "Masquer le reçu",
+      "rejectedOutput": "Sortie rejetée du moteur",
+      "seed": "Graine : {seed}"
+    },
+    "witnessKind": {
+      "point": "En {at} : attendu {expected}, obtenu {actual}",
+      "bracket": "Une racine de {variable} se trouve entre {lo} et {hi}, où les valeurs sont {fLo} et {fHi}",
+      "value": "Attendu {expected}, obtenu {actual}",
+      "bound": "Sur {samples} échantillons, les valeurs sont dans [{min}, {max}], et non {claim}"
+    }
   }
 }

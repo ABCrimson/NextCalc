@@ -9065,7 +9065,8 @@ function requiredKeys(): string[] {
   const keys: string[] = [];
   for (const v of VERDICTS) keys.push(`verdict.${v}.label`, `verdict.${v}.summary`);
   for (const id of OBLIGATION_IDS) keys.push(`obligations.${id}`);
-  for (const id of CHECK_IDS) for (const part of ['title', 'summary', 'line', 'fail']) keys.push(`checks.${id}.${part}`);
+  for (const id of CHECK_IDS)
+    for (const part of ['title', 'summary', 'line', 'fail']) keys.push(`checks.${id}.${part}`);
   for (const r of SKIP_REASONS) keys.push(`skip.${r}`);
   for (const id of ASSUMPTION_IDS) keys.push(`assumptions.${id}`);
   for (const k of WITNESS_KINDS) keys.push(`witnessKind.${k}`);
@@ -9106,18 +9107,22 @@ describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages
     for (const id of SAMPLING_CHECKS) {
       const summary = String(lookup(witness, `checks.${id}.summary`));
       expect(args(summary)).toEqual(expect.arrayContaining(['samples', 'lo', 'hi']));
+      // Controller ruling 87: the allRealsProbe range line also names the far probes it checked.
+      if (id === 'roots.allRealsProbe') expect(args(summary)).toContain('far');
     }
   });
 
   it('names x and actual in roots.substitute.fail (4.4)', () => {
-    expect(args(String(lookup(witness, 'checks.roots.substitute.fail')))).toEqual(expect.arrayContaining(['x', 'actual']));
+    expect(args(String(lookup(witness, 'checks.roots.substitute.fail')))).toEqual(
+      expect.arrayContaining(['x', 'actual']),
+    );
   });
 
   it('uses only the params a check emits (Task 9 params table)', () => {
     const lineParams: Readonly<Record<string, readonly string[]>> = {
       'roots.finite': ['count'],
       'roots.identicallyZero': [],
-      'roots.allRealsProbe': ['samples', 'lo', 'hi'],
+      'roots.allRealsProbe': ['samples', 'lo', 'hi', 'far'],
       'roots.substitute': ['count'],
       'roots.exactIsolation': ['count', 'halfWidth'],
       'roots.sturmCount': ['roots', 'claims'],
@@ -9136,9 +9141,11 @@ describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages
       const line = lineParams[id] ?? [];
       const fail = [...line, ...(failParams[id] ?? [])];
       for (const part of ['summary', 'line']) {
-        for (const a of args(String(lookup(witness, `checks.${id}.${part}`)))) expect({ id, part, a, ok: line.includes(a) }).toEqual({ id, part, a, ok: true });
+        for (const a of args(String(lookup(witness, `checks.${id}.${part}`))))
+          expect({ id, part, a, ok: line.includes(a) }).toEqual({ id, part, a, ok: true });
       }
-      for (const a of args(String(lookup(witness, `checks.${id}.fail`)))) expect({ id, a, ok: fail.includes(a) }).toEqual({ id, a, ok: true });
+      for (const a of args(String(lookup(witness, `checks.${id}.fail`))))
+        expect({ id, a, ok: fail.includes(a) }).toEqual({ id, a, ok: true });
     }
   });
 });
@@ -9199,8 +9206,8 @@ describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages
       },
       "allRealsProbe": {
         "title": "All real numbers",
-        "summary": "Checked at {samples} points on [{lo}, {hi}]",
-        "line": "The equation holds at {samples} points on [{lo}, {hi}]",
+        "summary": "Checked at {samples} points on [{lo}, {hi}] and at x = {far}",
+        "line": "The equation holds at {samples} points on [{lo}, {hi}] and at x = {far}",
         "fail": "At x = {x} the difference is {actual}, not 0"
       },
       "identicallyZero": {
@@ -9265,6 +9272,8 @@ describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages
 | `claim.completeComplex` | Все решения, включая комплексные | Усі корені, включно з комплексними | Todas las soluciones, incluidas las complejas | Alle Lösungen, auch komplexe | Toutes les solutions, complexes comprises | 複素数解を含むすべての解 | 所有解（含复数解） |
 | `claim.some` | Найденные решения | Знайдені корені | Soluciones encontradas | Gefundene Lösungen | Solutions trouvées | 見つかった解 | 已找到的解 |
 | `answer.noVerified` | Нет проверенного ответа | Немає перевіреної відповіді | Ninguna respuesta verificada | Keine verifizierte Antwort | Aucune réponse vérifiée | 検証済みの答えはありません | 没有经过验证的答案 |
+
+Controller ruling 87 (Step C: `roots.allRealsProbe` also emits `far`, a plain string naming the 16 far abscissae it probes besides the window, such as `±10^1, ±10^2, ±10^3, ±10^4, ±10^6, ±10^9, ±10^12, ±10^15`, and revision ruling 37 requires the range line to name them): every locale's `checks.roots.allRealsProbe.summary` and `.line` use `{far}` next to `{samples}`, `{lo}` and `{hi}` (translated, with `x = {far}` kept), the test lists `far` among the `roots.allRealsProbe` line params, and "states the range of every sampling check" asserts that this summary names `far`. The test count is unchanged (40). The fr title of `checks.roots.substitute` is "Substitution des valeurs": the bare French word "Substitution" is spelled exactly as the English one, and the "translated, not copied" test, which this task does not loosen, rejects a four-letter-word copy. ru and uk write sample counts as `plural` sub-messages (accusative in the summaries, locative in the lines), keeping `{lo}`, `{hi}` and `{far}` outside the branches so that the top-level ICU argument names equal en's.
 
 `verdict.checked.summary` per locale: ru `{samples, plural, one {# точка} few {# точки} many {# точек} other {# точки}}`; uk `{samples, plural, one {# точка} few {# точки} many {# точок} other {# точки}}`; es `{samples, plural, one {# punto} other {# puntos}}`; de `{samples, plural, one {# Punkt} other {# Punkte}}`; fr `{samples, plural, one {# point} other {# points}}`; ja `{samples, plural, other {#点}}`; zh `{samples, plural, other {#个点}}`.
 
