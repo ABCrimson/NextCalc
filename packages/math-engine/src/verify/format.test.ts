@@ -61,6 +61,26 @@ describe('formatAst nested relations', () => {
   });
 });
 
+describe('formatAst a relation nested in an operand (review DT-13)', () => {
+  it.each([
+    ['(x == 1) + 2', '(x == 1) + 2'],
+    ['sin(x == 1)', 'sin(x == 1)'],
+    ['-(x == 1)', '-(x == 1)'],
+  ])('prints == below the top level for %s and the text parses back', (input, expected) => {
+    const ast = parse(input);
+    const printed = formatAst(ast);
+    expect(printed).toBe(expected);
+    expect(parse(printed)).toEqual(ast);
+  });
+
+  it('keeps = for the root relation only', () => {
+    const [relation] = parseRelationSystem('(x == 1) + 2 = 3');
+    if (relation === undefined) throw new Error('no relation');
+    expect(formatAst(relation)).toBe('(x == 1) + 2 = 3');
+    expect(parseRelationSystem(formatAst(relation))).toEqual([relation]);
+  });
+});
+
 describe('formatNumber and formatRational (P9)', () => {
   it('prints plain shortest decimals', () => {
     expect(formatNumber(-0)).toBe('0');

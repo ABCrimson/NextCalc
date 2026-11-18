@@ -37,9 +37,19 @@ function precedence(node: ExpressionNode): number {
   return ATOM_PRECEDENCE;
 }
 
-const wrap = (ast: ExpressionNode): string => `(${formatAst(ast)})`;
+/**
+ * `parse()` reads `==` as equality and rejects `=`, while the relation-system reader takes both,
+ * so only the root relation prints `=`; a relation nested in an operand, a function argument or
+ * another relation prints `==` and the printed text parses back.
+ */
+const wrap = (ast: ExpressionNode): string => `(${print(ast, false)})`;
 
 export function formatAst(node: ExpressionNode): string {
+  return print(node, true);
+}
+
+function print(node: ExpressionNode, root: boolean): string {
+  const nested = (n: ExpressionNode): string => print(n, false);
   if (isConstantNode(node)) {
     if (typeof node.value === 'number') return formatNumber(node.value);
     // A mathjs string literal parses back to the same string constant; bare text would not.
@@ -48,23 +58,24 @@ export function formatAst(node: ExpressionNode): string {
   if (isSymbolNode(node)) return node.name;
   if (isUnaryOperatorNode(node)) {
     const [arg] = node.args;
-    return `${node.op}${precedence(arg) <= UNARY_PRECEDENCE ? wrap(arg) : formatAst(arg)}`;
+    return `${node.op}${precedence(arg) <= UNARY_PRECEDENCE ? wrap(arg) : nested(arg)}`;
   }
   if (isOperatorNode(node)) {
     const [left, right] = node.args;
     const p = BINARY_PRECEDENCE[node.op];
     const pl = precedence(left);
     const pr = precedence(right);
-    const l = pl < p || (node.op === '^' && pl === p) ? wrap(left) : formatAst(left);
-    const r = pr < p || (node.op !== '^' && pr === p) ? wrap(right) : formatAst(right);
+    const l = pl < p || (node.op === '^' && pl === p) ? wrap(left) : nested(left);
+    const r = pr < p || (node.op !== '^' && pr === p) ? wrap(right) : nested(right);
     const symbol = node.op === '+' || node.op === '-' || node.op === '%' ? ` ${node.op} ` : node.op;
     return `${l}${symbol}${r}`;
   }
-  if (isFunctionNode(node)) return `${node.fn}(${node.args.map(formatAst).join(', ')})`;
+  if (isFunctionNode(node)) return `${node.fn}(${node.args.map(nested).join(', ')})`;
   if (isRelationalNode(node)) {
     const [left, right] = node.args;
-    const side = (n: ExpressionNode): string => (isRelationalNode(n) ? wrap(n) : formatAst(n));
-    return `${side(left)} ${node.op} ${side(right)}`;
+    const side = (n: ExpressionNode): string => (isRelationalNode(n) ? wrap(n) : nested(n));
+    const op = node.op === '=' && !root ? '==' : node.op;
+    return `${side(left)} ${op} ${side(right)}`;
   }
   return '';
 }
