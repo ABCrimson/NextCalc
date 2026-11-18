@@ -24,7 +24,7 @@
     "@nextcalc/tsconfig": "workspace:*",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "5.1.0",
-    "turbo": "2.11.12-canary.4",
+    "turbo": "2.11.12",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },

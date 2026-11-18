@@ -51,15 +51,15 @@ minimumReleaseAgeExclude:
   - "@cloudflare/workerd-windows-64@1.20261117.1"
   - "@cloudflare/workers-types@5.20261117.1"
   - "@fastify/busboy@3.2.6"
-  - "@next/env@16.5.0-canary.53"
-  - "@next/swc-darwin-arm64@16.5.0-canary.53"
-  - "@next/swc-darwin-x64@16.5.0-canary.53"
-  - "@next/swc-linux-arm64-gnu@16.5.0-canary.53"
-  - "@next/swc-linux-arm64-musl@16.5.0-canary.53"
-  - "@next/swc-linux-x64-gnu@16.5.0-canary.53"
-  - "@next/swc-linux-x64-musl@16.5.0-canary.53"
-  - "@next/swc-win32-arm64-msvc@16.5.0-canary.53"
-  - "@next/swc-win32-x64-msvc@16.5.0-canary.53"
+  - "@next/env@16.5.0-canary.54"
+  - "@next/swc-darwin-arm64@16.5.0-canary.54"
+  - "@next/swc-darwin-x64@16.5.0-canary.54"
+  - "@next/swc-linux-arm64-gnu@16.5.0-canary.54"
+  - "@next/swc-linux-arm64-musl@16.5.0-canary.54"
+  - "@next/swc-linux-x64-gnu@16.5.0-canary.54"
+  - "@next/swc-linux-x64-musl@16.5.0-canary.54"
+  - "@next/swc-win32-arm64-msvc@16.5.0-canary.54"
+  - "@next/swc-win32-x64-msvc@16.5.0-canary.54"
   - "@nosecone/next@1.16.0"
   - "@playwright/test@1.66.0-alpha-2026-11-17"
   - "@sentry/browser-utils@11.14.0"
@@ -88,7 +88,7 @@ minimumReleaseAgeExclude:
   - axe-core@4.14.1-canary.e80f6b7 || 4.14.1
   - miniflare@5.20261117.0-beta
   - minimatch@11.0.9
-  - next@16.5.0-canary.53
+  - next@16.5.0-canary.54
   - nosecone@1.16.0
   - playwright-core@1.66.0-alpha-2026-11-17
   - playwright@1.66.0-alpha-2026-11-17
@@ -102,14 +102,14 @@ minimumReleaseAgeExclude:
   - vite@8.4.0-beta.1
   - lucide-react@1.74.0
   - scheduler@0.28.0-canary-a8342585-20261117
-  - "@turbo/darwin-64@2.11.12-canary.4"
-  - "@turbo/darwin-arm64@2.11.12-canary.4"
-  - "@turbo/linux-64@2.11.12-canary.4"
-  - "@turbo/linux-arm64@2.11.12-canary.4"
-  - "@turbo/windows-64@2.11.12-canary.4"
-  - "@turbo/windows-arm64@2.11.12-canary.4"
-  - tailwind-merge@3.7.0-dev.edad9f1ff1d9ed27a8b1df4b0af6e7104e60d2b3
-  - turbo@2.11.12-canary.4
+  - "@turbo/darwin-64@2.11.12"
+  - "@turbo/darwin-arm64@2.11.12"
+  - "@turbo/linux-64@2.11.12"
+  - "@turbo/linux-arm64@2.11.12"
+  - "@turbo/windows-64@2.11.12"
+  - "@turbo/windows-arm64@2.11.12"
+  - tailwind-merge@3.7.0-dev.b2c3f997e81848446d5227da8392548a4976ca2e
+  - turbo@2.11.12
 
 # Force a single React copy (deduplicate the 19.3 canary across all consumers); the pin lives in `catalog:`.
 # rxjs: force 8 for @apollo/client (its runtime is rxjs-8-compatible; the <8 peer pin is cosmetic).
