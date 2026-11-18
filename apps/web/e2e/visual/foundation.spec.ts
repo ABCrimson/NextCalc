@@ -521,6 +521,10 @@ test.describe('S2 foundation (spec 6.2)', () => {
     await display.getByRole('button', { name: message('calc.exportLabel') }).click();
     const menu = page.getByRole('menu');
     expect(await popTransitionMs(menu)).toBeCloseTo(180, 3);
+    await page.keyboard.press('ArrowDown');
+    const item = menu.locator('[role="menuitem"]:focus');
+    await expect(item).toHaveCSS('outline-style', 'solid');
+    await expect(item).toHaveCSS('outline-width', '2px');
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
   });
@@ -532,6 +536,10 @@ test.describe('S2 foundation (spec 6.2)', () => {
     await trigger.click();
     const listbox = page.getByRole('listbox');
     expect(await popTransitionMs(listbox)).toBeCloseTo(180, 3);
+    await page.keyboard.press('ArrowDown');
+    const option = listbox.locator('[role="option"]:focus');
+    await expect(option).toHaveCSS('outline-style', 'solid');
+    await expect(option).toHaveCSS('outline-width', '2px');
     await page.keyboard.press('Escape');
     await expect(listbox).toHaveCount(0);
   });
