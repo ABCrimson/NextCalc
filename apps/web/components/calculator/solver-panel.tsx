@@ -987,25 +987,27 @@ function ResultsPanel({ solution, onCopyAnswer, copied }: ResultsPanelProps) {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={allExpanded ? collapseAll : expandAll}
-            className="text-xs h-7"
-            aria-label={allExpanded ? 'Collapse all steps' : 'Expand all steps'}
-          >
-            {allExpanded ? (
-              <>
-                <ChevronUp className="size-3 mr-1" aria-hidden="true" />
-                Collapse all
-              </>
-            ) : (
-              <>
-                <ChevronDown className="size-3 mr-1" aria-hidden="true" />
-                Expand all
-              </>
-            )}
-          </Button>
+          {shownSteps.length > 0 ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={allExpanded ? collapseAll : expandAll}
+              className="text-xs h-7"
+              aria-label={allExpanded ? 'Collapse all steps' : 'Expand all steps'}
+            >
+              {allExpanded ? (
+                <>
+                  <ChevronUp className="size-3 mr-1" aria-hidden="true" />
+                  Collapse all
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="size-3 mr-1" aria-hidden="true" />
+                  Expand all
+                </>
+              )}
+            </Button>
+          ) : null}
         </div>
       </div>
 

@@ -655,6 +655,8 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
       expect(screen.getByRole('status', { name: /Refuted/ })).toBeInTheDocument(),
     );
     expect(screen.getByRole('list', { name: '0 solution steps' })).toBeInTheDocument();
+    // No step to expand or collapse, so no toggle (RW-1).
+    expect(screen.queryByRole('button', { name: /^(Expand|Collapse) all steps$/ })).toBeNull();
     const details = document.querySelector('details');
     const outside = [...document.querySelectorAll('*')].filter(
       (el) =>
@@ -684,6 +686,17 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
     expect(tex).toContain(String.raw`\times 10^{99}`);
     expect(tex).not.toMatch(/\de[+-]?\d/);
     expect(slot.textContent).not.toMatch(/\de[+-]?\d/);
+  });
+
+  it('typesets an exponent-form root of a checked answer as a power of ten (WL-4)', async () => {
+    await solve('ln(x) = ln(10^100)', { kind: 'set', roots: [{ value: 1e100 }], complete: false });
+    await waitFor(() =>
+      expect(screen.getByRole('status', { name: /Checked/ })).toBeInTheDocument(),
+    );
+    const tex =
+      screen.getByRole('region', { name: 'Final answer' }).querySelector('annotation')
+        ?.textContent ?? '';
+    expect(tex).toContain(String.raw`x = 1 \times 10^{100}`);
   });
 
   it('joins the live-region verdict and sentence with the localized separator (WL-6)', async () => {
