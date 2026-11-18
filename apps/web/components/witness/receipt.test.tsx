@@ -1,6 +1,7 @@
 import { verifyRoots } from '@nextcalc/math-engine/verify';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import ru from '@/messages/ru.json';
 import { renderWithIntl } from '@/test/renderWithIntl';
 import { ReceiptView } from './receipt';
 
@@ -10,6 +11,12 @@ const OPTS = { now: () => 0 } as const;
 const GLYPH_CHARS = [0x25c6, 0x2713, 0x25cc, 0x2715, 0x220e, 0x26a0].map((cp) =>
   String.fromCodePoint(cp),
 );
+const GLYPH_OF = { pass: 'check', fail: 'cross', skipped: 'dotted-ring' } as const;
+const FOCUS = [
+  'focus-visible:outline-2',
+  'focus-visible:outline-offset-2',
+  'focus-visible:outline-ring',
+];
 
 describe('ReceiptView (4.2, 4.5, P7)', () => {
   const refuted = verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', { kind: 'allReals' }, OPTS);
@@ -23,6 +30,17 @@ describe('ReceiptView (4.2, 4.5, P7)', () => {
     },
     OPTS,
   );
+  // A zero budget skips every check that reads the clock: the receipt is unverified (P4).
+  const unverified = verifyRoots(
+    'x^3 - 3x^2 + 2x = 0',
+    'x',
+    {
+      kind: 'set',
+      roots: [{ value: 0 }, { value: 1 }, { value: 2 }],
+      complete: true,
+    },
+    { ...OPTS, budgetMs: 0 },
+  );
 
   it('opens a refuted receipt by default and shows the witness values', () => {
     const { container } = renderWithIntl(<ReceiptView receipt={refuted} />);
@@ -31,16 +49,43 @@ describe('ReceiptView (4.2, 4.5, P7)', () => {
     expect(screen.getByText('At x = -1: expected 0, got -6')).toBeInTheDocument();
   });
 
-  it('names the verdict and the claim in the summary', () => {
+  it('names the verdict and the localized claim in the summary, claim struck when refuted (P7)', () => {
     const { container } = renderWithIntl(<ReceiptView receipt={refuted} />);
     const summary = container.querySelector('summary');
-    expect(summary?.textContent).toContain('Refuted');
-    expect(summary?.textContent).toContain('every real x');
+    expect(summary?.textContent).toBe('Refuted: every real x Hide receipt');
+    expect(summary?.querySelector('s')?.textContent).toBe('every real x');
+  });
+
+  it('does not strike the claim of a proved receipt', () => {
+    const { container } = renderWithIntl(<ReceiptView receipt={proved} />);
+    const summary = container.querySelector('summary');
+    expect(summary?.querySelector('s')).toBeNull();
+    expect(summary?.textContent).toBe(
+      'Proved: x = -1.4142135623730951, 1.4142135623730951 (All real solutions) Show receipt',
+    );
+  });
+
+  it('keeps the words of the summary apart in its accessible name (M4)', () => {
+    const { container } = renderWithIntl(<ReceiptView receipt={refuted} />);
+    const summary = container.querySelector('summary');
+    // jsdom's name computation spaces inline elements itself, so the exact text is pinned above (textContent).
+    expect(summary).toHaveAccessibleName(/^Refuted ?: every real x Hide receipt$/);
+    expect(summary?.textContent).toContain('x Hide');
+  });
+
+  it('renders no English claim word in ru', () => {
+    const { container } = renderWithIntl(<ReceiptView receipt={refuted} />, {
+      locale: 'ru',
+      messages: ru,
+    });
+    const summary = container.querySelector('summary');
+    expect(summary?.textContent).toContain('любое действительное x');
+    expect(summary?.textContent).not.toMatch(/every|real/);
   });
 
   it('strikes the rejected engine output through, inside the receipt only', () => {
     const { container } = renderWithIntl(<ReceiptView receipt={refuted} rejectedOutput="x ∈ ℝ" />);
-    const struck = container.querySelector('details s');
+    const struck = container.querySelector('details > p s');
     expect(struck?.textContent).toBe('x ∈ ℝ');
     expect(screen.getByText(/Rejected engine output/)).toBeInTheDocument();
   });
@@ -52,6 +97,66 @@ describe('ReceiptView (4.2, 4.5, P7)', () => {
     expect(items.length).toBe(proved.checks.length);
     for (const li of items) expect(li.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
     for (const ch of GLYPH_CHARS) expect((container.textContent ?? '').includes(ch)).toBe(false);
-    expect(screen.getByText(`Seed: ${proved.seed}`)).toBeInTheDocument();
+  });
+
+  it('shows the seed as a code identifier after a localized label (ruling 93)', () => {
+    const { container } = renderWithIntl(<ReceiptView receipt={proved} />);
+    const code = container.querySelector('code');
+    expect(code?.textContent).toBe(proved.seed);
+    expect(code?.getAttribute('translate')).toBe('no');
+    expect(code?.parentElement?.textContent).toBe(`Seed: ${proved.seed}`);
+  });
+
+  it('uses the cross for a failed line, the tick for a passed one, the ring for a skipped one', () => {
+    for (const receipt of [refuted, proved, unverified]) {
+      const { container, unmount } = renderWithIntl(<ReceiptView receipt={receipt} />);
+      for (const check of receipt.checks) {
+        const li = container.querySelector(`li[data-check="${check.checkId}"]`);
+        expect(li?.querySelector('svg')?.getAttribute('data-glyph')).toBe(GLYPH_OF[check.status]);
+      }
+      unmount();
+    }
+    expect(refuted.checks.some((c) => c.status === 'fail')).toBe(true);
+    expect(unverified.checks.length).toBeGreaterThan(0);
+    expect(unverified.checks.every((c) => c.status === 'skipped')).toBe(true);
+  });
+
+  it('shows each line title and sentence with the catalogue separator', () => {
+    const { container } = renderWithIntl(<ReceiptView receipt={refuted} />);
+    const li = container.querySelector('li[data-check="roots.identicallyZero"]');
+    expect(li?.textContent).toContain('Exact identity: At x = -1 the two sides differ by -6');
+  });
+
+  it('renders every assumption', () => {
+    expect(proved.assumptions.length).toBeGreaterThan(0);
+    const { container } = renderWithIntl(<ReceiptView receipt={proved} defaultOpen />);
+    const items = container.querySelectorAll('ul:not(:has(li[data-check])) > li');
+    expect(items.length).toBe(proved.assumptions.length);
+    for (const li of items) expect((li.textContent ?? '').trim()).not.toBe('');
+  });
+
+  it('honours defaultOpen in both directions', () => {
+    const closed = renderWithIntl(<ReceiptView receipt={refuted} defaultOpen={false} />);
+    expect(closed.container.querySelector('details')?.open).toBe(false);
+    closed.unmount();
+    const open = renderWithIntl(<ReceiptView receipt={proved} defaultOpen />);
+    expect(open.container.querySelector('details')?.open).toBe(true);
+  });
+
+  it('renders a point witness as a button that calls onWitness, and as text without it', () => {
+    const onWitness = vi.fn();
+    const withHandler = renderWithIntl(<ReceiptView receipt={refuted} onWitness={onWitness} />);
+    const button = screen.getByRole('button', { name: 'At x = -1: expected 0, got -6' });
+    for (const cls of FOCUS) expect(button.className).toContain(cls);
+    fireEvent.click(button);
+    expect(onWitness).toHaveBeenCalledWith({ x: -1 });
+    withHandler.unmount();
+    renderWithIntl(<ReceiptView receipt={refuted} />);
+    expect(screen.queryByRole('button', { name: /expected 0/ })).toBeNull();
+  });
+
+  it('gives the summary a visible focus ring (4.5)', () => {
+    const { container } = renderWithIntl(<ReceiptView receipt={refuted} />);
+    for (const cls of FOCUS) expect(container.querySelector('summary')?.className).toContain(cls);
   });
 });

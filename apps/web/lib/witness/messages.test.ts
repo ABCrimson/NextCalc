@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import ru from '@/messages/ru.json';
 import {
   assumptionMessage,
+  claimMessage,
   receiptLineMessage,
   verdictLabel,
   type WitnessTranslator,
@@ -280,5 +281,81 @@ describe('witness message mapping', () => {
     expect(
       witnessMessage({ kind: 'point', at: { x: 1 }, expected: '0', actual: 'undefined' }, t),
     ).toBe('witnessKind.point {"actual":"witnessKind.undefinedValue","at":"x = 1","expected":"0"}');
+  });
+});
+
+describe('claimMessage (controller ruling 92)', () => {
+  const set = (roots: readonly number[], complete: boolean) =>
+    ({ kind: 'set', roots: roots.map((value) => ({ value })), complete }) as const;
+  const rows = [
+    {
+      name: 'set, complete',
+      receipt: verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', set([0, 1], true), OPTS),
+      engine: 'x = 0, 1 (all real solutions)',
+      mapped: 'x = 0, 1 (claim.complete)',
+    },
+    {
+      name: 'set, some',
+      receipt: verifyRoots('sin(x) = 0', 'x', set([0], false), OPTS),
+      engine: 'x = 0 (solutions found)',
+      mapped: 'x = 0 (claim.some)',
+    },
+    {
+      name: 'set, complete, complex values',
+      receipt: verifyRoots(
+        'x^2 + 1 = 0',
+        'x',
+        {
+          kind: 'set',
+          roots: [{ value: { real: 0, imag: -1 } }, { value: { real: 0, imag: 1 } }],
+          complete: true,
+        },
+        OPTS,
+      ),
+      engine: 'x = -1i, 1i (all solutions, complex included)',
+      mapped: 'x = -1i, 1i (claim.completeComplex)',
+    },
+    {
+      name: 'all reals',
+      receipt: verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', { kind: 'allReals' }, OPTS),
+      engine: 'every real x',
+      mapped: 'claim.allReals {"variable":"x"}',
+    },
+    {
+      name: 'none',
+      receipt: verifyRoots('x^2 = -1', 'x', { kind: 'none' }, OPTS),
+      engine: 'no real solution',
+      mapped: 'claim.none',
+    },
+    {
+      name: 'empty set, complete',
+      receipt: verifyRoots('x^2 = -1', 'x', set([], true), OPTS),
+      engine: 'x: no solution (all real solutions)',
+      mapped: 'claim.noSolution {"variable":"x"} (claim.complete)',
+    },
+    {
+      name: 'empty set, some',
+      receipt: verifyRoots('x^2 = -1', 'x', set([], false), OPTS),
+      engine: 'x: none found (solutions found)',
+      mapped: 'claim.noneFound {"variable":"x"} (claim.some)',
+    },
+  ] as const;
+
+  it.each(rows)('pins the engine wording and maps it: $name', ({ receipt, engine, mapped }) => {
+    // A change of the engine's claimTextOf constants breaks this row.
+    expect(receipt.claim).toBe(engine);
+    expect(claimMessage(receipt, t)).toBe(mapped);
+  });
+
+  it('leaves an unrecognised claim unchanged', () => {
+    const r = verifyRoots('x^2 = -1', 'x', { kind: 'none' }, OPTS);
+    expect(claimMessage({ ...r, claim: 'something else' }, t)).toBe('something else');
+  });
+
+  it('puts no English claim word into ru', () => {
+    for (const { receipt } of rows) {
+      expect(claimMessage(receipt, tRu).replace(/[xi]/g, '')).not.toMatch(/[A-Za-z]/);
+    }
+    expect(claimMessage(rows[3].receipt, tRu)).toBe('любое действительное x');
   });
 });

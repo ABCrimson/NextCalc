@@ -4598,6 +4598,9 @@
       "refuted": {
         "label": "Réfuté",
         "summary": "Une vérification a trouvé un contre-exemple"
+      },
+      "pending": {
+        "label": "Vérification"
       }
     },
     "obligations": {
@@ -4689,7 +4692,11 @@
     "claim": {
       "complete": "Toutes les solutions réelles",
       "completeComplex": "Toutes les solutions, complexes comprises",
-      "some": "Solutions trouvées"
+      "some": "Solutions trouvées",
+      "allReals": "tout {variable} réel",
+      "none": "aucune solution réelle",
+      "noSolution": "{variable} : aucune solution",
+      "noneFound": "{variable} : aucune trouvée"
     },
     "answer": {
       "noVerified": "Aucune réponse vérifiée"
@@ -4698,7 +4705,8 @@
       "open": "Afficher le reçu",
       "close": "Masquer le reçu",
       "rejectedOutput": "Sortie rejetée du moteur",
-      "seed": "Graine : {seed}"
+      "seed": "Graine",
+      "separator": " : "
     },
     "witnessKind": {
       "point": "En {at} : attendu {expected}, obtenu {actual}",

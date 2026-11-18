@@ -46,3 +46,56 @@ describe('VerdictSeal (4.2, P4, P12)', () => {
     expect(container.querySelector('[class*="animate-"]')).toBeNull();
   });
 });
+
+describe('VerdictSeal fix round 1', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['proved', 'text-green-700 dark:text-green-400'],
+    ['checked', 'text-blue-700 dark:text-blue-400'],
+    ['unverified', 'text-muted-foreground'],
+    ['refuted', 'text-red-700 dark:text-red-400'],
+  ] as const)('tones %s', (verdict, tone) => {
+    renderWithIntl(<VerdictSeal verdict={verdict} />);
+    expect(screen.getByRole('status').className).toContain(tone);
+  });
+
+  it('shows the pending word beside the ring and names the status with it (ruling 94)', () => {
+    vi.useFakeTimers();
+    renderWithIntl(<VerdictSeal verdict="pending" />);
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    const status = screen.getByRole('status');
+    expect(status).toHaveAccessibleName('Checking');
+    expect(status.textContent).toBe('Checking');
+    expect(status.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('shows nothing again for 150 ms on a second pending (M1)', () => {
+    vi.useFakeTimers();
+    const { container, rerender } = renderWithIntl(<VerdictSeal verdict="pending" />);
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(container.querySelector('svg')).not.toBeNull();
+    rerender(<VerdictSeal verdict="proved" />);
+    rerender(<VerdictSeal verdict="pending" />);
+    expect(container.querySelector('svg')).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(149);
+    });
+    expect(container.querySelector('svg')).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(container.querySelector('svg')).not.toBeNull();
+  });
+
+  it('keeps the word and the summary apart in the text (M4)', () => {
+    const { container } = renderWithIntl(<VerdictSeal verdict="checked" summary="24 points" />);
+    expect(container.textContent).toBe('Checked · 24 points');
+  });
+});

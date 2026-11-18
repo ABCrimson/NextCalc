@@ -4598,6 +4598,9 @@
       "refuted": {
         "label": "已反驳",
         "summary": "有一项核验发现了反例"
+      },
+      "pending": {
+        "label": "核验中"
       }
     },
     "obligations": {
@@ -4689,7 +4692,11 @@
     "claim": {
       "complete": "所有实数解",
       "completeComplex": "所有解（含复数解）",
-      "some": "已找到的解"
+      "some": "已找到的解",
+      "allReals": "任意实数{variable}",
+      "none": "无实数解",
+      "noSolution": "{variable}：无解",
+      "noneFound": "{variable}：未找到"
     },
     "answer": {
       "noVerified": "没有经过验证的答案"
@@ -4698,7 +4705,8 @@
       "open": "显示凭证",
       "close": "隐藏凭证",
       "rejectedOutput": "被拒绝的引擎输出",
-      "seed": "种子：{seed}"
+      "seed": "种子",
+      "separator": "："
     },
     "witnessKind": {
       "point": "在 {at} 处：期望 {expected}，得到 {actual}",

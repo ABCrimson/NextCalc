@@ -4598,6 +4598,9 @@
       "refuted": {
         "label": "反証済み",
         "summary": "検査で反例が見つかりました"
+      },
+      "pending": {
+        "label": "確認中"
       }
     },
     "obligations": {
@@ -4689,7 +4692,11 @@
     "claim": {
       "complete": "すべての実数解",
       "completeComplex": "複素数解を含むすべての解",
-      "some": "見つかった解"
+      "some": "見つかった解",
+      "allReals": "すべての実数{variable}",
+      "none": "実数解なし",
+      "noSolution": "{variable}: 解なし",
+      "noneFound": "{variable}: 見つかりません"
     },
     "answer": {
       "noVerified": "検証済みの答えはありません"
@@ -4698,7 +4705,8 @@
       "open": "レシートを表示",
       "close": "レシートを隠す",
       "rejectedOutput": "却下されたエンジンの出力",
-      "seed": "シード: {seed}"
+      "seed": "シード",
+      "separator": ": "
     },
     "witnessKind": {
       "point": "{at}では、期待値は{expected}でしたが、{actual}でした",

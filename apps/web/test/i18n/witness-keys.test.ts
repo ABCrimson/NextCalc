@@ -56,7 +56,17 @@ function requiredKeys(): string[] {
   // Controller ruling 90: the engine's English 'undefined' (the `actual` of a domain or pole point).
   keys.push('witnessKind.undefinedValue');
   keys.push('claim.complete', 'claim.completeComplex', 'claim.some', 'answer.noVerified');
-  keys.push('receipt.open', 'receipt.close', 'receipt.rejectedOutput', 'receipt.seed');
+  // Controller ruling 92: the engine's English claim constants (verify/roots.ts claimTextOf).
+  keys.push('claim.allReals', 'claim.none', 'claim.noSolution', 'claim.noneFound');
+  // Controller ruling 94: the pending seal shows a word; VERDICTS has no 'pending'.
+  keys.push('verdict.pending.label');
+  keys.push(
+    'receipt.open',
+    'receipt.close',
+    'receipt.rejectedOutput',
+    'receipt.seed',
+    'receipt.separator',
+  );
   return keys;
 }
 

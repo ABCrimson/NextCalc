@@ -1226,7 +1226,7 @@ Paths are under `apps/web/`. Client components unless marked RSC. Union-typed pr
 | Path | Slice | Props | States |
 |---|---|---|---|
 | `components/witness/glyphs.tsx` | S1 | exports `Diamond`, `Check`, `DottedRing`, `Cross` and `Tombstone`; each takes `className?: string` | 1em inline SVG boxes, `aria-hidden`, stroke or fill `currentColor` (4.5) |
-| `components/witness/verdict-seal.tsx` | S1 functional, S4 drawn | `verdict`: a `Verdict` or `'pending'`; `summary?: string`; `size?`: `'sm'` or `'md'` | pending (nothing for 150 ms, then a static dotted ring), proved, checked, unverified, refuted |
+| `components/witness/verdict-seal.tsx` | S1 functional, S4 drawn | `verdict`: a `Verdict` or `'pending'`; `summary?: string`; `size?`: `'sm'` or `'md'` | pending (nothing for 150 ms, then a static dotted ring and the word `witness.verdict.pending.label`, "Checking"), proved, checked, unverified, refuted |
 | `components/witness/receipt.tsx` | S1 list, S4 full | `receipt: Receipt`; `rejectedOutput?: ReactNode` (the engine output a refutation rejected, rendered struck through inside the receipt only); `defaultOpen?: boolean`; `onWitness?: (at) => void` | collapsed, open; a refuted receipt opens by default |
 | `components/witness/receipt-line.tsx` | S4 | `check: CheckOutcome`; `variable?: string` | pass, fail, skipped |
 | `components/witness/witness-chip.tsx` | S4 | `witness: Witness`; `onSelect?: (at) => void` | idle, focused |
@@ -1310,7 +1310,7 @@ Every key below exists, non-empty, in `apps/web/messages/{en,ru,es,uk,de,fr,ja,z
 
 | Namespace | Keys | Slice | Coverage test |
 |---|---|---|---|
-| `witness` | `verdict.<verdict>.{label,summary}`; `obligations.<obligationId>`; `checks.<checkId>.{title,summary,line,fail}`, plus `checks.limit.sequences.lineZero` (S4); `skip.<reason>`; `assumptions.<assumptionId>`; `claim.{complete,completeComplex,some}`; `answer.noVerified`; `receipt.{open,close,rejectedOutput,seed}`; `witnessKind.<kind>` | S1; S3 and S4 add ids | `test/i18n/witness-keys.test.ts`, driven by the runtime lists `VERDICTS`, `WITNESS_KINDS`, `CHECK_IDS`, `OBLIGATION_IDS`, `SKIP_REASONS`, `ASSUMPTION_IDS` from `@nextcalc/math-engine/verify`, in the pattern of `solver-step-rules.test.ts` |
+| `witness` | `verdict.<verdict>.{label,summary}`; `obligations.<obligationId>`; `checks.<checkId>.{title,summary,line,fail}`, plus `checks.limit.sequences.lineZero` (S4); `skip.<reason>`; `assumptions.<assumptionId>`; `claim.{complete,completeComplex,some,allReals,none,noSolution,noneFound}` (the receipt summary shows the claim's maths as notation and its words through these keys); `answer.noVerified`; `receipt.{open,close,rejectedOutput,seed,separator}` (the seed is shown as code after the localized label); `verdict.pending.label`; `witnessKind.<kind>` | S1; S3 and S4 add ids | `test/i18n/witness-keys.test.ts`, driven by the runtime lists `VERDICTS`, `WITNESS_KINDS`, `CHECK_IDS`, `OBLIGATION_IDS`, `SKIP_REASONS`, `ASSUMPTION_IDS` from `@nextcalc/math-engine/verify`, in the pattern of `solver-step-rules.test.ts` |
 | `line` | `input.{label,placeholder}`; `example`; `readAs`; `rewrites.<reason>`; `views.<viewId>.title`; `withheld.{summary,<reason>,report}`; `errors.<code>`; `unsupported.<reason>`; `tryChips.<n>.label`; `status.{checking,settled}`; `angle.{rad,deg}` | S3 | `test/i18n/line-keys.test.ts`, driven by the runtime lists `VIEW_IDS`, `LINE_ERROR_CODES`, `REWRITE_REASONS` and `UNSUPPORTED_REASONS` exported from `@nextcalc/math-engine/intent` (TypeScript union types cannot be iterated, hence the `as const` arrays) |
 | `trust` | page title and intro, table headers, `operation.<operation>`, `status.{proved,checked,knownRefuted}`, generated-at line, report link | S5 | `test/i18n/trust-keys.test.ts` |
 | `siteIndex` | the index heading and one title per registry group | S6 | the S6 registry test |
@@ -1534,7 +1534,7 @@ Chromium is not exempt: it passes only on this same-engine comparison, never by 
 Tokens: `--ease-out` (`cubic-bezier(0.2, 0.8, 0.2, 1)`), `--dur-press` 120 ms, `--dur-pop` 180 ms, `--dur-panel` 280 ms, `--dur-page` 420 ms; all 0 ms under `prefers-reduced-motion: reduce`. Rules:
 
 1. **Motion happens only when the truth of something changes.** Nothing loops; nothing floats; nothing counts up. A changing number swaps in place.
-2. **The seal resolves.** Nothing for the first 150 ms of checking; then a static dotted ring (never a spinner); when the verdict arrives the seal's stroke draws over `--dur-panel` through the registered `--draw` property driving `stroke-dashoffset`.
+2. **The seal resolves.** Nothing for the first 150 ms of checking; then a static dotted ring with the word "Checking" (never a spinner); when the verdict arrives the seal's stroke draws over `--dur-panel` through the registered `--draw` property driving `stroke-dashoffset`.
 3. **Refuted.** In panels, a 1.5 px vermilion line draws left to right across the rejected output inside the receipt (`scale` on x, `--dur-pop`) and the receipt opens. No shake: a refutation is information.
 4. **A view enters when its result lands:** `@starting-style { opacity: 0; translate: 0 4px }` over `--dur-pop`.
 5. **The graph draws its stroke once** over `--dur-panel` when a new function first appears (the plot engine's own reveal where it exists; otherwise none). Slider-driven redraws do not animate (2.2).
@@ -1818,7 +1818,7 @@ export interface ReceiptState {
 export function useReceipt(request: VerifyRequest | null): ReceiptState;
 ```
 
-The panel renders its result as soon as the producer returns; the seal shows `pending` (150 ms of nothing, then the dotted ring) until the receipt arrives. A `status: 'error'` renders the "Not checked" seal with `witness.skip.unsupported` and never blocks the answer. When the worker is unavailable, `ComputeManager.verify` uses the main-thread fallback the fix wave adds (web-lib-config-11); before that lands, S4 keeps S1's main-thread call for the equation mode and uses it for the new modes too.
+The panel renders its result as soon as the producer returns; the seal shows `pending` (150 ms of nothing, then the dotted ring and the word "Checking") until the receipt arrives. A `status: 'error'` renders the "Not checked" seal with `witness.skip.unsupported` and never blocks the answer. When the worker is unavailable, `ComputeManager.verify` uses the main-thread fallback the fix wave adds (web-lib-config-11); before that lands, S4 keeps S1's main-thread call for the equation mode and uses it for the new modes too.
 
 **Panel wiring.** Re-read both panels first; line numbers move.
 

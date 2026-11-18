@@ -9223,7 +9223,8 @@ describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages
     "proved": { "label": "Proved", "summary": "Proved by exact computation" },
     "checked": { "label": "Checked", "summary": "{samples, plural, one {# point} other {# points}}" },
     "unverified": { "label": "Not checked", "summary": "The checks could not decide this answer" },
-    "refuted": { "label": "Refuted", "summary": "A check found a counterexample" }
+    "refuted": { "label": "Refuted", "summary": "A check found a counterexample" },
+    "pending": { "label": "Checking" }
   },
   "obligations": {
     "roots": {
@@ -9303,14 +9304,19 @@ describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages
   "claim": {
     "complete": "All real solutions",
     "completeComplex": "All solutions, complex included",
-    "some": "Solutions found"
+    "some": "Solutions found",
+    "allReals": "every real {variable}",
+    "none": "no real solution",
+    "noSolution": "{variable}: no solution",
+    "noneFound": "{variable}: none found"
   },
   "answer": { "noVerified": "No verified answer" },
   "receipt": {
     "open": "Show receipt",
     "close": "Hide receipt",
     "rejectedOutput": "Rejected engine output",
-    "seed": "Seed: {seed}"
+    "seed": "Seed",
+    "separator": ": "
   },
   "witnessKind": {
     "point": "At {at}: expected {expected}, got {actual}",
@@ -10122,6 +10128,9 @@ Co-Authored-By: <trailer from your session's attribution reminder>
 MSG
 ```
 
+
+**Fix round 1 for Task 16 (controller rulings 92-94).** `messages.ts` also exports `claimMessage(receipt, t)`, which maps the engine's English claim constants of `claimTextOf` (`every real <v>`, `no real solution`, `<v>: no solution`, `<v>: none found` and the three suffixes `(all real solutions)`, `(all solutions, complex included)`, `(solutions found)`) to `claim.allReals`, `claim.none`, `claim.noSolution`, `claim.noneFound` and the existing `claim.complete|completeComplex|some`, leaving the maths as notation; `messages.test.ts` pins each form with a `verifyRoots` row. The witness namespace gained `claim.{allReals,none,noSolution,noneFound}`, `verdict.pending.label`, `receipt.separator`, and `receipt.seed` lost its `{seed}` argument (now the label only); `witness-keys.test.ts` requires them in all 8 locales.
+
 ---
 
 ## Task 16: Glyphs, the functional seal and the S1 receipt
@@ -10164,6 +10173,8 @@ export function ReceiptView(props: ReceiptProps): ReactElement;
 
 The receipt component is exported as `ReceiptView` so it does not shadow the `Receipt` type in files that use both. Spec 4.2 states and colours: seal pending shows nothing for 150 ms, then a static dotted ring (no animation, P13); proved, checked, unverified, refuted use `text-green-700 dark:text-green-400`, `text-blue-700 dark:text-blue-400`, `text-muted-foreground`, `text-red-700 dark:text-red-400` (6.1 "Out of S1": the existing `text-green-*` utilities until S2; the spec names no shade). The 700 shade is used for every hue because the repo bans `text-<hue>-500/600` for text (`apps/web/app/page-contrast.test.ts:104-107`) and requires 4.5:1: on white, green-600 is 3.22:1 (fails), green-700 4.94:1 (Tailwind 4.3.5 `theme.css:76-77`). The seal is an `<output>` (implicit role `status`, a polite live region, 4.5) whose accessible name is the word plus the summary.
 
+**Fix round 1 (controller rulings 92-94, review 5692f54).** The code blocks below are the committed files. Changes against the first commit: the summary claim goes through `claimMessage` (Task 15) so no English claim word reaches another locale (ruling 92), and is struck through when the receipt is refuted (P7); the pending seal shows the dotted ring and the word `witness.verdict.pending.label` ("Checking"), which is also its accessible name (ruling 94), and a second pending waits its 150 ms again; the summary and the witness button carry the repo's focus ring (`focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`, as `components/ui/button.tsx`); the label separator comes from `witness.receipt.separator` (fr " : ", zh "：") instead of a hard-coded ": "; the seed is shown as `<code translate="no">` after the localized label `witness.receipt.seed` (now "Seed", no argument; ruling 93); words in the summary and the seal are separated by a space. `ReceiptProps.receipt` documents that callers key the component by receipt identity (React's reset-by-key idiom) because `defaultOpen` is initial only. The test brief's assertions changed accordingly: `'every real x'` is now the whole summary text `'Refuted: every real x Hide receipt'`, and `Seed: <seed>` is asserted on the `<code>` element and its paragraph. `Math.SQRT2` replaces the literal `1.4142135623730951` (biome `noApproximativeNumericConstant`).
+
 - [ ] **Step 1: Failing tests.** Create `apps/web/components/witness/verdict-seal.test.tsx`:
 
 ```tsx
@@ -10174,7 +10185,9 @@ import { VerdictSeal } from './verdict-seal';
 
 vi.unmock('next-intl');
 
-const GLYPH_CHARS = [0x25c6, 0x2713, 0x25cc, 0x2715, 0x220e, 0x26a0].map((cp) => String.fromCodePoint(cp));
+const GLYPH_CHARS = [0x25c6, 0x2713, 0x25cc, 0x2715, 0x220e, 0x26a0].map((cp) =>
+  String.fromCodePoint(cp),
+);
 
 describe('VerdictSeal (4.2, P4, P12)', () => {
   afterEach(() => {
@@ -10213,29 +10226,107 @@ describe('VerdictSeal (4.2, P4, P12)', () => {
     expect(container.querySelector('[class*="animate-"]')).toBeNull();
   });
 });
+
+describe('VerdictSeal fix round 1', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['proved', 'text-green-700 dark:text-green-400'],
+    ['checked', 'text-blue-700 dark:text-blue-400'],
+    ['unverified', 'text-muted-foreground'],
+    ['refuted', 'text-red-700 dark:text-red-400'],
+  ] as const)('tones %s', (verdict, tone) => {
+    renderWithIntl(<VerdictSeal verdict={verdict} />);
+    expect(screen.getByRole('status').className).toContain(tone);
+  });
+
+  it('shows the pending word beside the ring and names the status with it (ruling 94)', () => {
+    vi.useFakeTimers();
+    renderWithIntl(<VerdictSeal verdict="pending" />);
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    const status = screen.getByRole('status');
+    expect(status).toHaveAccessibleName('Checking');
+    expect(status.textContent).toBe('Checking');
+    expect(status.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('shows nothing again for 150 ms on a second pending (M1)', () => {
+    vi.useFakeTimers();
+    const { container, rerender } = renderWithIntl(<VerdictSeal verdict="pending" />);
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(container.querySelector('svg')).not.toBeNull();
+    rerender(<VerdictSeal verdict="proved" />);
+    rerender(<VerdictSeal verdict="pending" />);
+    expect(container.querySelector('svg')).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(149);
+    });
+    expect(container.querySelector('svg')).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(container.querySelector('svg')).not.toBeNull();
+  });
+
+  it('keeps the word and the summary apart in the text (M4)', () => {
+    const { container } = renderWithIntl(<VerdictSeal verdict="checked" summary="24 points" />);
+    expect(container.textContent).toBe('Checked · 24 points');
+  });
+});
 ```
 
 Create `apps/web/components/witness/receipt.test.tsx`:
 
 ```tsx
 import { verifyRoots } from '@nextcalc/math-engine/verify';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import ru from '@/messages/ru.json';
 import { renderWithIntl } from '@/test/renderWithIntl';
 import { ReceiptView } from './receipt';
 
 vi.unmock('next-intl');
 
 const OPTS = { now: () => 0 } as const;
-const GLYPH_CHARS = [0x25c6, 0x2713, 0x25cc, 0x2715, 0x220e, 0x26a0].map((cp) => String.fromCodePoint(cp));
+const GLYPH_CHARS = [0x25c6, 0x2713, 0x25cc, 0x2715, 0x220e, 0x26a0].map((cp) =>
+  String.fromCodePoint(cp),
+);
+const GLYPH_OF = { pass: 'check', fail: 'cross', skipped: 'dotted-ring' } as const;
+const FOCUS = [
+  'focus-visible:outline-2',
+  'focus-visible:outline-offset-2',
+  'focus-visible:outline-ring',
+];
 
 describe('ReceiptView (4.2, 4.5, P7)', () => {
   const refuted = verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', { kind: 'allReals' }, OPTS);
-  const proved = verifyRoots('x^2 = 2', 'x', {
-    kind: 'set',
-    roots: [{ value: -1.4142135623730951 }, { value: 1.4142135623730951 }],
-    complete: true,
-  }, OPTS);
+  const proved = verifyRoots(
+    'x^2 = 2',
+    'x',
+    {
+      kind: 'set',
+      roots: [{ value: -Math.SQRT2 }, { value: Math.SQRT2 }],
+      complete: true,
+    },
+    OPTS,
+  );
+  // A zero budget skips every check that reads the clock: the receipt is unverified (P4).
+  const unverified = verifyRoots(
+    'x^3 - 3x^2 + 2x = 0',
+    'x',
+    {
+      kind: 'set',
+      roots: [{ value: 0 }, { value: 1 }, { value: 2 }],
+      complete: true,
+    },
+    { ...OPTS, budgetMs: 0 },
+  );
 
   it('opens a refuted receipt by default and shows the witness values', () => {
     const { container } = renderWithIntl(<ReceiptView receipt={refuted} />);
@@ -10244,16 +10335,43 @@ describe('ReceiptView (4.2, 4.5, P7)', () => {
     expect(screen.getByText('At x = -1: expected 0, got -6')).toBeInTheDocument();
   });
 
-  it('names the verdict and the claim in the summary', () => {
+  it('names the verdict and the localized claim in the summary, claim struck when refuted (P7)', () => {
     const { container } = renderWithIntl(<ReceiptView receipt={refuted} />);
     const summary = container.querySelector('summary');
-    expect(summary?.textContent).toContain('Refuted');
-    expect(summary?.textContent).toContain('every real x');
+    expect(summary?.textContent).toBe('Refuted: every real x Hide receipt');
+    expect(summary?.querySelector('s')?.textContent).toBe('every real x');
+  });
+
+  it('does not strike the claim of a proved receipt', () => {
+    const { container } = renderWithIntl(<ReceiptView receipt={proved} />);
+    const summary = container.querySelector('summary');
+    expect(summary?.querySelector('s')).toBeNull();
+    expect(summary?.textContent).toBe(
+      'Proved: x = -1.4142135623730951, 1.4142135623730951 (All real solutions) Show receipt',
+    );
+  });
+
+  it('keeps the words of the summary apart in its accessible name (M4)', () => {
+    const { container } = renderWithIntl(<ReceiptView receipt={refuted} />);
+    const summary = container.querySelector('summary');
+    // jsdom's name computation spaces inline elements itself, so the exact text is pinned above (textContent).
+    expect(summary).toHaveAccessibleName(/^Refuted ?: every real x Hide receipt$/);
+    expect(summary?.textContent).toContain('x Hide');
+  });
+
+  it('renders no English claim word in ru', () => {
+    const { container } = renderWithIntl(<ReceiptView receipt={refuted} />, {
+      locale: 'ru',
+      messages: ru,
+    });
+    const summary = container.querySelector('summary');
+    expect(summary?.textContent).toContain('любое действительное x');
+    expect(summary?.textContent).not.toMatch(/every|real/);
   });
 
   it('strikes the rejected engine output through, inside the receipt only', () => {
     const { container } = renderWithIntl(<ReceiptView receipt={refuted} rejectedOutput="x ∈ ℝ" />);
-    const struck = container.querySelector('details s');
+    const struck = container.querySelector('details > p s');
     expect(struck?.textContent).toBe('x ∈ ℝ');
     expect(screen.getByText(/Rejected engine output/)).toBeInTheDocument();
   });
@@ -10265,7 +10383,67 @@ describe('ReceiptView (4.2, 4.5, P7)', () => {
     expect(items.length).toBe(proved.checks.length);
     for (const li of items) expect(li.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
     for (const ch of GLYPH_CHARS) expect((container.textContent ?? '').includes(ch)).toBe(false);
-    expect(screen.getByText(`Seed: ${proved.seed}`)).toBeInTheDocument();
+  });
+
+  it('shows the seed as a code identifier after a localized label (ruling 93)', () => {
+    const { container } = renderWithIntl(<ReceiptView receipt={proved} />);
+    const code = container.querySelector('code');
+    expect(code?.textContent).toBe(proved.seed);
+    expect(code?.getAttribute('translate')).toBe('no');
+    expect(code?.parentElement?.textContent).toBe(`Seed: ${proved.seed}`);
+  });
+
+  it('uses the cross for a failed line, the tick for a passed one, the ring for a skipped one', () => {
+    for (const receipt of [refuted, proved, unverified]) {
+      const { container, unmount } = renderWithIntl(<ReceiptView receipt={receipt} />);
+      for (const check of receipt.checks) {
+        const li = container.querySelector(`li[data-check="${check.checkId}"]`);
+        expect(li?.querySelector('svg')?.getAttribute('data-glyph')).toBe(GLYPH_OF[check.status]);
+      }
+      unmount();
+    }
+    expect(refuted.checks.some((c) => c.status === 'fail')).toBe(true);
+    expect(unverified.checks.length).toBeGreaterThan(0);
+    expect(unverified.checks.every((c) => c.status === 'skipped')).toBe(true);
+  });
+
+  it('shows each line title and sentence with the catalogue separator', () => {
+    const { container } = renderWithIntl(<ReceiptView receipt={refuted} />);
+    const li = container.querySelector('li[data-check="roots.identicallyZero"]');
+    expect(li?.textContent).toContain('Exact identity: At x = -1 the two sides differ by -6');
+  });
+
+  it('renders every assumption', () => {
+    expect(proved.assumptions.length).toBeGreaterThan(0);
+    const { container } = renderWithIntl(<ReceiptView receipt={proved} defaultOpen />);
+    const items = container.querySelectorAll('ul:not(:has(li[data-check])) > li');
+    expect(items.length).toBe(proved.assumptions.length);
+    for (const li of items) expect((li.textContent ?? '').trim()).not.toBe('');
+  });
+
+  it('honours defaultOpen in both directions', () => {
+    const closed = renderWithIntl(<ReceiptView receipt={refuted} defaultOpen={false} />);
+    expect(closed.container.querySelector('details')?.open).toBe(false);
+    closed.unmount();
+    const open = renderWithIntl(<ReceiptView receipt={proved} defaultOpen />);
+    expect(open.container.querySelector('details')?.open).toBe(true);
+  });
+
+  it('renders a point witness as a button that calls onWitness, and as text without it', () => {
+    const onWitness = vi.fn();
+    const withHandler = renderWithIntl(<ReceiptView receipt={refuted} onWitness={onWitness} />);
+    const button = screen.getByRole('button', { name: 'At x = -1: expected 0, got -6' });
+    for (const cls of FOCUS) expect(button.className).toContain(cls);
+    fireEvent.click(button);
+    expect(onWitness).toHaveBeenCalledWith({ x: -1 });
+    withHandler.unmount();
+    renderWithIntl(<ReceiptView receipt={refuted} />);
+    expect(screen.queryByRole('button', { name: /expected 0/ })).toBeNull();
+  });
+
+  it('gives the summary a visible focus ring (4.5)', () => {
+    const { container } = renderWithIntl(<ReceiptView receipt={refuted} />);
+    for (const cls of FOCUS) expect(container.querySelector('summary')?.className).toContain(cls);
   });
 });
 ```
@@ -10286,7 +10464,11 @@ export interface GlyphProps {
   readonly className?: string | undefined;
 }
 
-function Glyph({ name, className, children }: GlyphProps & { readonly name: string; readonly children: ReactNode }) {
+function Glyph({
+  name,
+  className,
+  children,
+}: GlyphProps & { readonly name: string; readonly children: ReactNode }) {
   return (
     <svg
       viewBox="0 0 16 16"
@@ -10313,7 +10495,14 @@ export function Diamond({ className }: GlyphProps) {
 export function Check({ className }: GlyphProps) {
   return (
     <Glyph name="check" className={className}>
-      <path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d="M3 8.5 6.5 12 13 4.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </Glyph>
   );
 }
@@ -10321,7 +10510,15 @@ export function Check({ className }: GlyphProps) {
 export function DottedRing({ className }: GlyphProps) {
   return (
     <Glyph name="dotted-ring" className={className}>
-      <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="1.5 2" />
+      <circle
+        cx="8"
+        cy="8"
+        r="5.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeDasharray="1.5 2"
+      />
     </Glyph>
   );
 }
@@ -10329,7 +10526,13 @@ export function DottedRing({ className }: GlyphProps) {
 export function Cross({ className }: GlyphProps) {
   return (
     <Glyph name="cross" className={className}>
-      <path d="M4 4 12 12M12 4 4 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      <path
+        d="M4 4 12 12M12 4 4 12"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
     </Glyph>
   );
 }
@@ -10352,7 +10555,8 @@ export function Tombstone({ className }: GlyphProps) {
 
 /**
  * Functional verdict seal (S1; the drawn seal arrives in S4): an inline-SVG glyph and the verdict
- * word, never colour alone (P12). Pending shows nothing for 150 ms, then a static dotted ring.
+ * word, never colour alone (P12). Pending shows nothing for 150 ms, then a static dotted ring and
+ * the word "Checking" (controller ruling 94).
  */
 import type { Verdict } from '@nextcalc/math-engine/verify';
 import { useEffect, useState } from 'react';
@@ -10381,17 +10585,25 @@ export function VerdictSeal({ verdict, summary, size = 'md' }: VerdictSealProps)
 
   useEffect(() => {
     if (verdict !== 'pending') return;
-    setShowPending(false);
     const timer = setTimeout(() => setShowPending(true), 150);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      // A later pending starts its 150 ms again instead of showing the ring at once.
+      setShowPending(false);
+    };
   }, [verdict]);
 
   const text = size === 'sm' ? 'text-xs' : 'text-sm';
   if (verdict === 'pending') {
     if (!showPending) return null;
     return (
-      <output aria-busy="true" className={cn('inline-flex items-center gap-1.5 text-muted-foreground', text)}>
+      <output
+        aria-busy="true"
+        aria-label={t('verdict.pending.label')}
+        className={cn('inline-flex items-center gap-1.5 text-muted-foreground', text)}
+      >
         <DottedRing />
+        <span>{t('verdict.pending.label')}</span>
       </output>
     );
   }
@@ -10399,10 +10611,18 @@ export function VerdictSeal({ verdict, summary, size = 'md' }: VerdictSealProps)
   const label = summary === undefined ? word : `${word} · ${summary}`;
   const Glyph = GLYPH[verdict];
   return (
-    <output aria-label={label} className={cn('inline-flex items-center gap-1.5 font-medium', TONE[verdict], text)}>
+    <output
+      aria-label={label}
+      className={cn('inline-flex items-center gap-1.5 font-medium', TONE[verdict], text)}
+    >
       <Glyph />
       <span>{word}</span>
-      {summary === undefined ? null : <span className="font-normal text-muted-foreground">· {summary}</span>}
+      {summary === undefined ? null : (
+        <>
+          {' '}
+          <span className="font-normal text-muted-foreground">· {summary}</span>
+        </>
+      )}
     </output>
   );
 }
@@ -10417,30 +10637,46 @@ export function VerdictSeal({ verdict, summary, size = 'md' }: VerdictSealProps)
 
 /**
  * S1 receipt (spec 4.2, 4.5): a <details> whose <summary> names the verdict and the claim. A refuted
- * receipt opens by default; the engine output it rejected appears only here, struck through (P7).
+ * receipt opens by default; the engine output it rejected appears only here, struck through (P7),
+ * and so does the refuted claim in the summary.
  */
 import type { CheckOutcome, Receipt } from '@nextcalc/math-engine/verify';
 import { type ReactNode, useState } from 'react';
-import { assumptionMessage, receiptLineMessage, witnessMessage } from '@/lib/witness/messages';
+import {
+  assumptionMessage,
+  claimMessage,
+  receiptLineMessage,
+  witnessMessage,
+} from '@/lib/witness/messages';
 import { useWitnessTranslator } from '@/lib/witness/use-witness-translator';
 import { Check, Cross, DottedRing } from './glyphs';
 
+/** The repo's focus ring (components/ui/button.tsx): 2 px --color-ring outline at 2 px offset (4.5). */
+const FOCUS_RING =
+  'rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+
 export interface ReceiptProps {
+  /** The open state is initial only: callers key the component by receipt identity (React's reset-by-key idiom). */
   readonly receipt: Receipt;
   readonly rejectedOutput?: ReactNode;
+  /** Initial open state; default: open when the receipt is refuted. */
   readonly defaultOpen?: boolean;
   readonly onWitness?: (at: Readonly<Record<string, number>>) => void;
 }
 
 function LineGlyph({ check }: { readonly check: CheckOutcome }) {
-  if (check.status === 'pass') return <Check className="mt-0.5 shrink-0 text-green-700 dark:text-green-400" />;
-  if (check.status === 'fail') return <Cross className="mt-0.5 shrink-0 text-red-700 dark:text-red-400" />;
+  if (check.status === 'pass')
+    return <Check className="mt-0.5 shrink-0 text-green-700 dark:text-green-400" />;
+  if (check.status === 'fail')
+    return <Cross className="mt-0.5 shrink-0 text-red-700 dark:text-red-400" />;
   return <DottedRing className="mt-0.5 shrink-0 text-muted-foreground" />;
 }
 
 export function ReceiptView({ receipt, rejectedOutput, defaultOpen, onWitness }: ReceiptProps) {
   const t = useWitnessTranslator();
   const [open, setOpen] = useState(defaultOpen ?? receipt.verdict === 'refuted');
+  const separator = t('receipt.separator');
+  const claim = claimMessage(receipt, t);
 
   return (
     <details
@@ -10448,14 +10684,21 @@ export function ReceiptView({ receipt, rejectedOutput, defaultOpen, onWitness }:
       onToggle={(event) => setOpen(event.currentTarget.open)}
       className="rounded-lg border border-border bg-muted/30 p-3 text-sm"
     >
-      <summary className="cursor-pointer select-none">
+      <summary className={`cursor-pointer select-none ${FOCUS_RING}`}>
         <span className="font-medium">{t(`verdict.${receipt.verdict}.label`)}</span>
-        <span className="text-muted-foreground">: {receipt.claim}</span>
-        <span className="ml-2 text-xs text-muted-foreground">{open ? t('receipt.close') : t('receipt.open')}</span>
+        <span className="text-muted-foreground">
+          {separator}
+          {receipt.verdict === 'refuted' ? <s>{claim}</s> : claim}
+        </span>{' '}
+        <span className="ml-2 text-xs text-muted-foreground">
+          {open ? t('receipt.close') : t('receipt.open')}
+        </span>
       </summary>
       {rejectedOutput === undefined ? null : (
         <p className="mt-2">
-          {t('receipt.rejectedOutput')}: <s>{rejectedOutput}</s>
+          {t('receipt.rejectedOutput')}
+          {separator}
+          <s>{rejectedOutput}</s>
         </p>
       )}
       <ul className="mt-2 space-y-1.5">
@@ -10466,9 +10709,15 @@ export function ReceiptView({ receipt, rejectedOutput, defaultOpen, onWitness }:
             <li key={check.checkId} data-check={check.checkId} className="flex gap-2">
               <LineGlyph check={check} />
               <div>
-                <span className="font-medium">{line.title}</span>: <span>{line.text}</span>
+                <span className="font-medium">{line.title}</span>
+                {separator}
+                <span>{line.text}</span>
                 {witness === null ? null : witness.kind === 'point' && onWitness ? (
-                  <button type="button" className="block underline" onClick={() => onWitness(witness.at)}>
+                  <button
+                    type="button"
+                    className={`block underline ${FOCUS_RING}`}
+                    onClick={() => onWitness(witness.at)}
+                  >
                     {witnessMessage(witness, t)}
                   </button>
                 ) : (
@@ -10484,7 +10733,14 @@ export function ReceiptView({ receipt, rejectedOutput, defaultOpen, onWitness }:
           <li key={a.id}>{assumptionMessage(a, t)}</li>
         ))}
       </ul>
-      <p className="mt-1 text-xs text-muted-foreground">{t('receipt.seed', { seed: receipt.seed })}</p>
+      <p className="mt-1 text-xs text-muted-foreground">
+        {t('receipt.seed')}
+        {separator}
+        {/* The seed is the engine's reproduction key, an identifier and not prose (ruling 93). */}
+        <code translate="no" className="font-mono">
+          {receipt.seed}
+        </code>
+      </p>
     </details>
   );
 }
@@ -10492,7 +10748,7 @@ export function ReceiptView({ receipt, rejectedOutput, defaultOpen, onWitness }:
 
 - [ ] **Step 5: Verify and commit.** All commands from the repository root in Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`.
   Run: `pnpm.exe exec vitest run --project @nextcalc/web apps/web/components/witness`
-  Expected: PASS (exit 0), 10 tests (seal 6, receipt 4).
+  Expected: PASS (exit 0), 27 tests (seal 13, receipt 14) after fix round 1 (the first commit had 10: seal 6, receipt 4).
   Run: `pnpm.exe exec turbo run typecheck --filter=@nextcalc/web`
   Expected: exit 0.
   Run: `pnpm.exe exec biome check --write apps/web/components/witness` (formats and applies safe fixes only), then `pnpm.exe exec biome ci --error-on-warnings apps/web/components/witness`

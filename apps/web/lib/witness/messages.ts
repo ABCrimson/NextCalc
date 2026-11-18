@@ -152,3 +152,39 @@ export function witnessMessage(witness: Witness, t: WitnessTranslator): string {
 export function assumptionMessage(assumption: Assumption, t: WitnessTranslator): string {
   return t(`assumptions.${assumption.id}`, assumption.params);
 }
+
+/**
+ * The English constants claimTextOf (packages/math-engine/src/verify/roots.ts) puts in `Receipt.claim`
+ * (controller ruling 92), which must not reach the user. The maths between them ("x = 0, 1") is
+ * notation and stays as it is. messages.test.ts builds one receipt per claim form with verifyRoots,
+ * so a change of the engine's wording breaks the test.
+ */
+const EVERY_REAL = 'every real ';
+const NO_REAL_SOLUTION = 'no real solution';
+const NO_SOLUTION = ': no solution';
+const NONE_FOUND = ': none found';
+const CLAIM_SUFFIXES = [
+  [' (all real solutions)', 'complete'],
+  [' (all solutions, complex included)', 'completeComplex'],
+  [' (solutions found)', 'some'],
+] as const;
+
+/** `receipt.claim` with the engine's English wording replaced by witness.claim.* messages. */
+export function claimMessage(receipt: Receipt, t: WitnessTranslator): string {
+  const text = receipt.claim;
+  if (text.startsWith(EVERY_REAL)) {
+    return t('claim.allReals', { variable: text.slice(EVERY_REAL.length) });
+  }
+  if (text === NO_REAL_SOLUTION) return t('claim.none');
+  const found = CLAIM_SUFFIXES.find(([suffix]) => text.endsWith(suffix));
+  if (found === undefined) return text;
+  const [suffix, kind] = found;
+  const head = text.slice(0, -suffix.length);
+  const variableOf = (marker: string) => head.slice(0, -marker.length);
+  const maths = head.endsWith(NO_SOLUTION)
+    ? t('claim.noSolution', { variable: variableOf(NO_SOLUTION) })
+    : head.endsWith(NONE_FOUND)
+      ? t('claim.noneFound', { variable: variableOf(NONE_FOUND) })
+      : head;
+  return `${maths} (${t(`claim.${kind}`)})`;
+}

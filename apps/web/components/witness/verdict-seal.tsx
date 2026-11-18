@@ -2,7 +2,8 @@
 
 /**
  * Functional verdict seal (S1; the drawn seal arrives in S4): an inline-SVG glyph and the verdict
- * word, never colour alone (P12). Pending shows nothing for 150 ms, then a static dotted ring.
+ * word, never colour alone (P12). Pending shows nothing for 150 ms, then a static dotted ring and
+ * the word "Checking" (controller ruling 94).
  */
 import type { Verdict } from '@nextcalc/math-engine/verify';
 import { useEffect, useState } from 'react';
@@ -31,9 +32,12 @@ export function VerdictSeal({ verdict, summary, size = 'md' }: VerdictSealProps)
 
   useEffect(() => {
     if (verdict !== 'pending') return;
-    setShowPending(false);
     const timer = setTimeout(() => setShowPending(true), 150);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      // A later pending starts its 150 ms again instead of showing the ring at once.
+      setShowPending(false);
+    };
   }, [verdict]);
 
   const text = size === 'sm' ? 'text-xs' : 'text-sm';
@@ -42,9 +46,11 @@ export function VerdictSeal({ verdict, summary, size = 'md' }: VerdictSealProps)
     return (
       <output
         aria-busy="true"
+        aria-label={t('verdict.pending.label')}
         className={cn('inline-flex items-center gap-1.5 text-muted-foreground', text)}
       >
         <DottedRing />
+        <span>{t('verdict.pending.label')}</span>
       </output>
     );
   }
@@ -59,7 +65,10 @@ export function VerdictSeal({ verdict, summary, size = 'md' }: VerdictSealProps)
       <Glyph />
       <span>{word}</span>
       {summary === undefined ? null : (
-        <span className="font-normal text-muted-foreground">· {summary}</span>
+        <>
+          {' '}
+          <span className="font-normal text-muted-foreground">· {summary}</span>
+        </>
       )}
     </output>
   );
