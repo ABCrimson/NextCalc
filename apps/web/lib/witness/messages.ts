@@ -32,13 +32,34 @@ const isSkipped = (c: CheckOutcome): c is Skipped => c.status === 'skipped';
  */
 const FINITE_EXPECTED = 'a finite number';
 
+/**
+ * The `actual` text of a point the expression is not defined at (roots.ts, roots.allRealsProbe and
+ * roots.substitute), the sibling English constant of FINITE_EXPECTED (controller ruling 90).
+ * messages.test.ts builds receipts with verifyRoots that carry it.
+ */
+const UNDEFINED_ACTUAL = 'undefined';
+
+/** The one place an `actual` string reaches a message: the engine's English literal becomes a key. */
+function actualText(actual: string, t: WitnessTranslator): string {
+  return actual === UNDEFINED_ACTUAL ? t('witnessKind.undefinedValue') : actual;
+}
+
+/** A fail line's params with `actual` localized (Ruling 90); every other param is passed as it is. */
+function failParams(
+  params: Readonly<Record<string, string | number>>,
+  t: WitnessTranslator,
+): Readonly<Record<string, string | number>> {
+  const actual = params['actual'];
+  return typeof actual === 'string' ? { ...params, actual: actualText(actual, t) } : params;
+}
+
 export function receiptLineMessage(check: CheckOutcome, t: WitnessTranslator): ReceiptLineText {
   const title = t(`checks.${check.checkId}.title`);
   switch (check.status) {
     case 'pass':
       return { title, text: t(`checks.${check.checkId}.line`, check.params) };
     case 'fail':
-      return { title, text: t(`checks.${check.checkId}.fail`, check.params) };
+      return { title, text: t(`checks.${check.checkId}.fail`, failParams(check.params, t)) };
     case 'skipped':
       return { title, text: t(`skip.${check.reason}`) };
   }
@@ -52,7 +73,7 @@ export function verdictLabel(receipt: Receipt, t: WitnessTranslator): VerdictTex
     case 'refuted': {
       const failing = receipt.checks.find(isFail);
       const summary = failing
-        ? t(`checks.${failing.checkId}.fail`, failing.params)
+        ? t(`checks.${failing.checkId}.fail`, failParams(failing.params, t))
         : t('verdict.refuted.summary');
       return { word, summary, points: null };
     }
@@ -74,9 +95,12 @@ export function verdictLabel(receipt: Receipt, t: WitnessTranslator): VerdictTex
     }
     case 'unverified': {
       const ids = withVerdict('unverified');
-      const skipped = receipt.checks
+      const covering = receipt.checks
         .filter(isSkipped)
-        .find((c) => c.obligations.some((o) => ids.has(o)));
+        .filter((c) => c.obligations.some((o) => ids.has(o)));
+      // Controller ruling 89 (P4): name the reason a check that applied could not decide; 'unsupported'
+      // only when no covering check applied, since an exact check that never applied says nothing.
+      const skipped = covering.find((c) => c.reason !== 'unsupported') ?? covering[0];
       return {
         word,
         summary: skipped ? t(`skip.${skipped.reason}`) : t('verdict.unverified.summary'),
@@ -94,7 +118,11 @@ export function witnessMessage(witness: Witness, t: WitnessTranslator): string {
       const at = Object.entries(witness.at)
         .map(([name, value]) => `${name} = ${String(value)}`)
         .join(', ');
-      return t('witnessKind.point', { at, expected: witness.expected, actual: witness.actual });
+      return t('witnessKind.point', {
+        at,
+        expected: witness.expected,
+        actual: actualText(witness.actual, t),
+      });
     }
     case 'bracket':
       return t('witnessKind.bracket', {
@@ -106,8 +134,11 @@ export function witnessMessage(witness: Witness, t: WitnessTranslator): string {
       });
     case 'value':
       return witness.expected === FINITE_EXPECTED
-        ? t('witnessKind.notFinite', { actual: witness.actual })
-        : t('witnessKind.value', { expected: witness.expected, actual: witness.actual });
+        ? t('witnessKind.notFinite', { actual: actualText(witness.actual, t) })
+        : t('witnessKind.value', {
+            expected: witness.expected,
+            actual: actualText(witness.actual, t),
+          });
     case 'bound':
       return t('witnessKind.bound', {
         samples: witness.samples,

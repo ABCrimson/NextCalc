@@ -4705,7 +4705,8 @@
       "bracket": "Корень {variable} лежит между {lo} и {hi}, где значения равны {fLo} и {fHi}",
       "value": "Ожидалось {expected}, получено {actual}",
       "bound": "Значения лежат в [{min}, {max}], а не {claim} (точек в выборке: {samples})",
-      "notFinite": "Ожидалось конечное число, получено {actual}"
+      "notFinite": "Ожидалось конечное число, получено {actual}",
+      "undefinedValue": "не определено"
     }
   }
 }

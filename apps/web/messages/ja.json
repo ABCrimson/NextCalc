@@ -4705,7 +4705,8 @@
       "bracket": "{variable}の根が{lo}と{hi}の間にあり、そこでの値は{fLo}と{fHi}です",
       "value": "期待値は{expected}でしたが、{actual}でした",
       "bound": "{samples}個の標本で、値は[{min}, {max}]の範囲にあり、{claim}ではありません",
-      "notFinite": "期待値は有限の数でしたが、{actual}でした"
+      "notFinite": "期待値は有限の数でしたが、{actual}でした",
+      "undefinedValue": "未定義"
     }
   }
 }

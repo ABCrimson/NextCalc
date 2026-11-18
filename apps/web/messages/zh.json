@@ -4705,7 +4705,8 @@
       "bracket": "{variable} 的一个根位于 {lo} 与 {hi} 之间，两端的值为 {fLo} 和 {fHi}",
       "value": "期望 {expected}，得到 {actual}",
       "bound": "在 {samples} 个样本上，值位于 [{min}, {max}] 内，而不是 {claim}",
-      "notFinite": "期望有限数，得到 {actual}"
+      "notFinite": "期望有限数，得到 {actual}",
+      "undefinedValue": "未定义"
     }
   }
 }

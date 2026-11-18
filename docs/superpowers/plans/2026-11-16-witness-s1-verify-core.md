@@ -9076,6 +9076,8 @@ function requiredKeys(): string[] {
   for (const k of WITNESS_KINDS) keys.push(`witnessKind.${k}`);
   // Controller ruling 88: the engine's roots.finite value witness (expected 'a finite number').
   keys.push('witnessKind.notFinite');
+  // Controller ruling 90: the engine's English 'undefined' (the `actual` of a domain or pole point).
+  keys.push('witnessKind.undefinedValue');
   keys.push('claim.complete', 'claim.completeComplex', 'claim.some', 'answer.noVerified');
   keys.push('receipt.open', 'receipt.close', 'receipt.rejectedOutput', 'receipt.seed');
   return keys;
@@ -9315,7 +9317,8 @@ describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages
     "bracket": "A root of {variable} lies between {lo} and {hi}, where the values are {fLo} and {fHi}",
     "value": "Expected {expected}, got {actual}",
     "bound": "Over {samples} samples the values lie in [{min}, {max}], not {claim}",
-    "notFinite": "Expected a finite number, got {actual}"
+    "notFinite": "Expected a finite number, got {actual}",
+    "undefinedValue": "undefined"
   }
 }
 ```
@@ -9335,7 +9338,7 @@ describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages
 
 Controller ruling 87 (Step C: `roots.allRealsProbe` also emits `far`, a plain string naming the 16 far abscissae it probes besides the window, such as `±10^1, ±10^2, ±10^3, ±10^4, ±10^6, ±10^9, ±10^12, ±10^15`, and revision ruling 37 requires the range line to name them): every locale's `checks.roots.allRealsProbe.summary` and `.line` use `{far}` next to `{samples}`, `{lo}` and `{hi}` (translated, with `x = {far}` kept), the test lists `far` among the `roots.allRealsProbe` line params, and "states the range of every sampling check" asserts that this summary names `far`. The test count is unchanged (40). The fr title of `checks.roots.substitute` is "Substitution des valeurs": the bare French word "Substitution" is spelled exactly as the English one, and the "translated, not copied" test, which this task does not loosen, rejects a four-letter-word copy. ru and uk write sample counts as `plural` sub-messages (accusative in the summaries, locative in the lines), keeping `{lo}`, `{hi}` and `{far}` outside the branches so that the top-level ICU argument names equal en's.
 
-Review round 1 of Task 14 (fixes in the same files): the ICU test "every message formats, and plurals use exactly the CLDR categories of the locale" formats every required key with next-intl's real `createTranslator` (the file calls `vi.unmock('next-intl')`, as `real-messages.test.tsx` does) and requires each plural to use exactly the categories of `Intl.PluralRules(locale)` (es and fr without `many`), so the test count is 48 (6 per locale). Controller ruling 88: the engine's `roots.finite` value witness carries the English constant `expected: 'a finite number'` (`roots.ts`), so the namespace has one more key, `witnessKind.notFinite` (single argument `{actual}`; en "Expected a finite number, got {actual}", translated in the other 7), and Task 15 renders a value witness whose `expected` is exactly that constant through it. Wording fixes: ru signScan summary "Смена знака проверена в {samples, plural, …} на [{lo}, {hi}]", ru "64-битные числа с плавающей точкой", de "nicht behauptet", zh 核验 for every check noun and "种子：{seed}".
+Review round 1 of Task 14 (fixes in the same files): the ICU test "every message formats, and plurals use exactly the CLDR categories of the locale" formats every required key with next-intl's real `createTranslator` (the file calls `vi.unmock('next-intl')`, as `real-messages.test.tsx` does) and requires each plural to use exactly the categories of `Intl.PluralRules(locale)` (es and fr without `many`), so the test count is 48 (6 per locale). Controller ruling 88: the engine's `roots.finite` value witness carries the English constant `expected: 'a finite number'` (`roots.ts`), so the namespace has one more key, `witnessKind.notFinite` (single argument `{actual}`; en "Expected a finite number, got {actual}", translated in the other 7), and Task 15 renders a value witness whose `expected` is exactly that constant through it. Task 15 fix round 1 (controller ruling 90): the engine also emits the English literal `actual: 'undefined'` (roots.allRealsProbe and roots.substitute fail params, and point witnesses), so the namespace has one more key, `witnessKind.undefinedValue` (no ICU argument; en "undefined", de "nicht definiert", es "no definido", fr "non défini", ja "未定義", ru "не определено", uk "не визначено", zh "未定义"), which Task 15 substitutes for an `actual` exactly equal to `'undefined'`; the required-keys list of `witness-keys.test.ts` includes it. Wording fixes: ru signScan summary "Смена знака проверена в {samples, plural, …} на [{lo}, {hi}]", ru "64-битные числа с плавающей точкой", de "nicht behauptet", zh 核验 for every check noun and "种子：{seed}".
 
 `verdict.checked.summary` per locale: ru `{samples, plural, one {# точка} few {# точки} many {# точек} other {# точки}}`; uk `{samples, plural, one {# точка} few {# точки} many {# точок} other {# точки}}`; es `{samples, plural, one {# punto} other {# puntos}}`; de `{samples, plural, one {# Punkt} other {# Punkte}}`; fr `{samples, plural, one {# point} other {# points}}`; ja `{samples, plural, other {#点}}`; zh `{samples, plural, other {#个点}}`.
 
@@ -9372,9 +9375,10 @@ MSG
 - Produces (used by Task 16 components, Task 17 and Plan 3 Line views):
 
 ```ts
-export interface WitnessTranslator {
-  (key: string, values?: Readonly<Record<string, string | number>>): string;
-}
+export type WitnessTranslator = (
+  key: string,
+  values?: Readonly<Record<string, string | number>>,
+) => string;
 export interface ReceiptLineText { readonly title: string; readonly text: string }
 export interface VerdictText {
   readonly word: string;            // witness.verdict.<v>.label
@@ -9389,13 +9393,15 @@ export function assumptionMessage(assumption: Assumption, t: WitnessTranslator):
 export function useWitnessTranslator(): WitnessTranslator;
 ```
 
-`apps/web/global.d.ts` types next-intl's `Messages` from `messages/en.json`, so `useTranslations('witness')` accepts only the literal keys of the en catalogue and cannot be passed where a `(key: string) => string` is expected. The receipt keys are built at runtime from engine ids (`checks.${checkId}.line`), so `useWitnessTranslator` adapts the typed translator the way `solver-panel.tsx` does for `solver.stepRules` (`isSolverMessageKey`, solver-panel.tsx:85): each runtime key is narrowed against the loaded `witness` catalogue before it reaches `t`, and an unknown key comes back as itself, as next-intl renders a missing message. The pure mapping functions take the structural `WitnessTranslator`, so their tests need no provider. Deciding check (P5): for `refuted`, the first `fail`; for `checked`, the first numeric `pass` covering an obligation whose verdict is `checked`; for `unverified`, the first `skipped` check covering an `unverified` obligation, whose skip reason is the summary (P4: "Not checked" with the skip reason).
+`apps/web/global.d.ts` types next-intl's `Messages` from `messages/en.json`, so `useTranslations('witness')` accepts only the literal keys of the en catalogue and cannot be passed where a `(key: string) => string` is expected. The receipt keys are built at runtime from engine ids (`checks.${checkId}.line`), so `useWitnessTranslator` adapts the typed translator the way `solver-panel.tsx` does for `solver.stepRules` (`isSolverMessageKey`, solver-panel.tsx:85): each runtime key is narrowed against the loaded `witness` catalogue before it reaches `t`, and an unknown key comes back as itself, as next-intl renders a missing message. The pure mapping functions take the structural `WitnessTranslator`, so their tests need no provider. Deciding check (P5): for `refuted`, the first `fail`; for `checked`, the first numeric `pass` covering an obligation whose verdict is `checked`; for `unverified` (controller ruling 89), the first `skipped` check covering an `unverified` obligation whose reason is not `unsupported`, falling back to the first such skipped check when all are `unsupported`, and its skip reason is the summary (P4: "Not checked" with the skip reason of the check that applied, never of an exact check that did not apply: for `e^x = 2` the Sturm count is `unsupported` and the sign scan is `inconclusive`). Controller ruling 90: an `actual` exactly equal to the engine literal `'undefined'` renders as `t('witnessKind.undefinedValue')`, in fail-line params, the refuted summary and point and value witnesses, through one helper.
 
 - [ ] **Step 1: Failing tests.** Create `apps/web/lib/witness/messages.test.ts`:
 
 ```ts
-import { verifyRoots } from '@nextcalc/math-engine/verify';
-import { describe, expect, it } from 'vitest';
+import { type Receipt, verifyRoots } from '@nextcalc/math-engine/verify';
+import { createTranslator } from 'next-intl';
+import { describe, expect, it, vi } from 'vitest';
+import ru from '@/messages/ru.json';
 import {
   assumptionMessage,
   receiptLineMessage,
@@ -9411,6 +9417,21 @@ const sorted = (v: Readonly<Record<string, string | number>>) =>
 const t: WitnessTranslator = (key, values) =>
   values === undefined ? key : `${key} ${sorted(values)}`;
 const OPTS = { now: () => 0 } as const;
+
+// test/setup.ts mocks next-intl; the ru rows below need the real createTranslator.
+vi.unmock('next-intl');
+/** The real ru catalogue as a WitnessTranslator; a missing key or ICU argument throws. */
+const tRu: WitnessTranslator = (key, values) =>
+  createTranslator({
+    locale: 'ru',
+    messages: ru,
+    namespace: 'witness',
+    onError: (error) => {
+      throw error;
+    },
+    // Reason for the casts: the key is a runtime string and the values a shared bag; next-intl types
+    // both from en.json, which a WitnessTranslator argument cannot satisfy.
+  })(key as never, values as never);
 
 describe('witness message mapping', () => {
   it('maps a refuted receipt to its failing check', () => {
@@ -9513,6 +9534,152 @@ describe('witness message mapping', () => {
       throw new Error('expected a failing check');
     expect(failing.witness).toEqual({ kind: 'value', expected: 'a finite number', actual: 'NaN' });
     expect(witnessMessage(failing.witness, t)).toBe('witnessKind.notFinite {"actual":"NaN"}');
+  });
+
+  it('names the reason a check that applied could not decide, not an exact check that never applied (Ruling 89)', () => {
+    // e^x = 2 with {ln 2} complete: sturmCount is unsupported, signScan ran and was inconclusive.
+    const solved = verifyRoots(
+      'e^x = 2',
+      'x',
+      { kind: 'set', roots: [{ value: Math.LN2 }], complete: true },
+      OPTS,
+    );
+    expect(verdictLabel(solved, t)).toEqual({
+      word: 'verdict.unverified.label',
+      summary: 'skip.inconclusive',
+      points: null,
+    });
+    const none = verifyRoots('1/(x - 0.005) = 0', 'x', { kind: 'none' }, OPTS);
+    expect(verdictLabel(none, t)).toEqual({
+      word: 'verdict.unverified.label',
+      summary: 'skip.inconclusive',
+      points: null,
+    });
+    const identity = verifyRoots('sin(2*x) = 2*sin(x)*cos(x)', 'x', { kind: 'allReals' }, OPTS);
+    expect(verdictLabel(identity, t).summary).not.toBe('skip.unsupported');
+  });
+
+  it('maps an allReals checked receipt to its sampling summary, far and points (P5)', () => {
+    const r = verifyRoots('sin(x)^2 + cos(x)^2 = 1', 'x', { kind: 'allReals' }, OPTS);
+    expect(verdictLabel(r, t)).toEqual({
+      word: 'verdict.checked.label',
+      summary:
+        'checks.roots.allRealsProbe.summary {"far":"±10^1, ±10^2, ±10^3, ±10^4, ±10^6, ±10^9, ±10^12, ±10^15","hi":"5","lo":"-5","samples":24}',
+      points: 'verdict.checked.summary {"samples":24}',
+    });
+  });
+
+  it('decides by the obligation filter and strength, not by check order', () => {
+    const base = verifyRoots(
+      'x^2 + 1 = 0',
+      'x',
+      { kind: 'set', roots: [{ value: { real: 0, imag: 1 } }], complete: false },
+      OPTS,
+    );
+    const [first] = base.checks;
+    if (first === undefined) throw new Error('expected a check');
+    const receipt: Receipt = {
+      ...base,
+      verdict: 'checked',
+      obligations: [
+        { id: 'roots.members', verdict: 'proved' },
+        { id: 'roots.complete', verdict: 'checked' },
+      ],
+      checks: [
+        // A numeric pass on a proved obligation comes first: the obligation filter skips it.
+        {
+          ...first,
+          status: 'pass',
+          checkId: 'roots.substitute',
+          strength: 'numeric',
+          obligations: ['roots.members'],
+          params: { count: 1 },
+          samples: 5,
+        },
+        // An exact pass on the checked obligation: the strength filter skips it.
+        {
+          ...first,
+          status: 'pass',
+          checkId: 'roots.exactIsolation',
+          strength: 'exact',
+          obligations: ['roots.complete'],
+          params: { roots: 1 },
+        },
+        {
+          ...first,
+          status: 'pass',
+          checkId: 'roots.signScan',
+          strength: 'numeric',
+          obligations: ['roots.complete'],
+          params: { samples: 2001, lo: '-5', hi: '5' },
+          samples: 2001,
+        },
+      ],
+    };
+    expect(verdictLabel(receipt, t)).toEqual({
+      word: 'verdict.checked.label',
+      summary: 'checks.roots.signScan.summary {"hi":"5","lo":"-5","samples":2001}',
+      points: 'verdict.checked.summary {"samples":2001}',
+    });
+    // The unverified rule filters by obligation too: a skipped check on a proved obligation is no reason.
+    const unverified: Receipt = {
+      ...receipt,
+      verdict: 'unverified',
+      obligations: [
+        { id: 'roots.members', verdict: 'proved' },
+        { id: 'roots.complete', verdict: 'unverified' },
+      ],
+      checks: [
+        {
+          ...first,
+          status: 'skipped',
+          checkId: 'roots.substitute',
+          obligations: ['roots.members'],
+          reason: 'budget',
+        },
+        {
+          ...first,
+          status: 'skipped',
+          checkId: 'roots.signScan',
+          obligations: ['roots.complete'],
+          reason: 'inconclusive',
+        },
+      ],
+    };
+    expect(verdictLabel(unverified, t).summary).toBe('skip.inconclusive');
+  });
+
+  it('never shows the engine English literal "undefined" in another locale (Ruling 90)', () => {
+    const everywhere = (r: Receipt) => {
+      const texts = [verdictLabel(r, tRu).summary];
+      for (const c of r.checks) {
+        texts.push(receiptLineMessage(c, tRu).text);
+        if (c.status === 'fail') texts.push(witnessMessage(c.witness, tRu));
+      }
+      return texts.join('\n');
+    };
+    const sqrt = verifyRoots('sqrt(x)^2 = x', 'x', { kind: 'allReals' }, OPTS);
+    const tan = verifyRoots(
+      'tan(x) = 0',
+      'x',
+      { kind: 'set', roots: [{ value: Math.PI / 2 }], complete: false },
+      OPTS,
+    );
+    const ln = verifyRoots(
+      'ln(x) = 0',
+      'x',
+      { kind: 'set', roots: [{ value: -1 }], complete: false },
+      OPTS,
+    );
+    for (const r of [sqrt, tan, ln]) {
+      expect(r.checks.some((c) => c.status === 'fail')).toBe(true);
+      expect(everywhere(r)).not.toContain('undefined');
+    }
+    expect(everywhere(sqrt)).toContain('не определено');
+    // en keeps the word, through the key.
+    expect(
+      witnessMessage({ kind: 'point', at: { x: 1 }, expected: '0', actual: 'undefined' }, t),
+    ).toBe('witnessKind.point {"actual":"witnessKind.undefinedValue","at":"x = 1","expected":"0"}');
   });
 });
 ```
@@ -9776,13 +9943,34 @@ const isSkipped = (c: CheckOutcome): c is Skipped => c.status === 'skipped';
  */
 const FINITE_EXPECTED = 'a finite number';
 
+/**
+ * The `actual` text of a point the expression is not defined at (roots.ts, roots.allRealsProbe and
+ * roots.substitute), the sibling English constant of FINITE_EXPECTED (controller ruling 90).
+ * messages.test.ts builds receipts with verifyRoots that carry it.
+ */
+const UNDEFINED_ACTUAL = 'undefined';
+
+/** The one place an `actual` string reaches a message: the engine's English literal becomes a key. */
+function actualText(actual: string, t: WitnessTranslator): string {
+  return actual === UNDEFINED_ACTUAL ? t('witnessKind.undefinedValue') : actual;
+}
+
+/** A fail line's params with `actual` localized (Ruling 90); every other param is passed as it is. */
+function failParams(
+  params: Readonly<Record<string, string | number>>,
+  t: WitnessTranslator,
+): Readonly<Record<string, string | number>> {
+  const actual = params['actual'];
+  return typeof actual === 'string' ? { ...params, actual: actualText(actual, t) } : params;
+}
+
 export function receiptLineMessage(check: CheckOutcome, t: WitnessTranslator): ReceiptLineText {
   const title = t(`checks.${check.checkId}.title`);
   switch (check.status) {
     case 'pass':
       return { title, text: t(`checks.${check.checkId}.line`, check.params) };
     case 'fail':
-      return { title, text: t(`checks.${check.checkId}.fail`, check.params) };
+      return { title, text: t(`checks.${check.checkId}.fail`, failParams(check.params, t)) };
     case 'skipped':
       return { title, text: t(`skip.${check.reason}`) };
   }
@@ -9796,7 +9984,7 @@ export function verdictLabel(receipt: Receipt, t: WitnessTranslator): VerdictTex
     case 'refuted': {
       const failing = receipt.checks.find(isFail);
       const summary = failing
-        ? t(`checks.${failing.checkId}.fail`, failing.params)
+        ? t(`checks.${failing.checkId}.fail`, failParams(failing.params, t))
         : t('verdict.refuted.summary');
       return { word, summary, points: null };
     }
@@ -9818,9 +10006,12 @@ export function verdictLabel(receipt: Receipt, t: WitnessTranslator): VerdictTex
     }
     case 'unverified': {
       const ids = withVerdict('unverified');
-      const skipped = receipt.checks
+      const covering = receipt.checks
         .filter(isSkipped)
-        .find((c) => c.obligations.some((o) => ids.has(o)));
+        .filter((c) => c.obligations.some((o) => ids.has(o)));
+      // Controller ruling 89 (P4): name the reason a check that applied could not decide; 'unsupported'
+      // only when no covering check applied, since an exact check that never applied says nothing.
+      const skipped = covering.find((c) => c.reason !== 'unsupported') ?? covering[0];
       return {
         word,
         summary: skipped ? t(`skip.${skipped.reason}`) : t('verdict.unverified.summary'),
@@ -9838,7 +10029,11 @@ export function witnessMessage(witness: Witness, t: WitnessTranslator): string {
       const at = Object.entries(witness.at)
         .map(([name, value]) => `${name} = ${String(value)}`)
         .join(', ');
-      return t('witnessKind.point', { at, expected: witness.expected, actual: witness.actual });
+      return t('witnessKind.point', {
+        at,
+        expected: witness.expected,
+        actual: actualText(witness.actual, t),
+      });
     }
     case 'bracket':
       return t('witnessKind.bracket', {
@@ -9850,8 +10045,11 @@ export function witnessMessage(witness: Witness, t: WitnessTranslator): string {
       });
     case 'value':
       return witness.expected === FINITE_EXPECTED
-        ? t('witnessKind.notFinite', { actual: witness.actual })
-        : t('witnessKind.value', { expected: witness.expected, actual: witness.actual });
+        ? t('witnessKind.notFinite', { actual: actualText(witness.actual, t) })
+        : t('witnessKind.value', {
+            expected: witness.expected,
+            actual: actualText(witness.actual, t),
+          });
     case 'bound':
       return t('witnessKind.bound', {
         samples: witness.samples,
@@ -9909,7 +10107,7 @@ export function useWitnessTranslator(): WitnessTranslator {
 
 - [ ] **Step 3: Verify and commit.** All commands from the repository root in Git Bash, after `source .claude/run/2026-11-16/bin/env.sh`.
   Run: `pnpm.exe exec vitest run --project @nextcalc/web apps/web/lib/witness apps/web/test/i18n/glyph-coverage.test.ts`
-  Expected: PASS (exit 0), 18 tests (messages 7, translator hook 2, glyph coverage 8 + 1).
+  Expected: PASS (exit 0), 22 tests (messages 11, translator hook 2, glyph coverage 8 + 1).
   Run: `pnpm.exe exec turbo run typecheck --filter=@nextcalc/web`
   Expected: exit 0. If `tsc` rejects `t(key, values)` in the hook, read the `useTranslations` return type in `apps/web/node_modules/next-intl/dist/types/` and match the solver panel's working call `t(titleKey, params)` (solver-panel.tsx:722), whose `params` has the same `Readonly<Record<string, string | number>>` type.
   Run: `pnpm.exe exec biome check --write apps/web/lib/witness apps/web/test/i18n/glyph-coverage.test.ts` (formats and applies safe fixes only), then `pnpm.exe exec biome ci --error-on-warnings apps/web/lib/witness apps/web/test/i18n/glyph-coverage.test.ts`

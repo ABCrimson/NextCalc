@@ -4705,7 +4705,8 @@
       "bracket": "Zwischen {lo} und {hi} liegt eine Nullstelle von {variable}, dort sind die Werte {fLo} und {fHi}",
       "value": "Erwartet {expected}, erhalten {actual}",
       "bound": "Über {samples} Stichproben liegen die Werte in [{min}, {max}], nicht {claim}",
-      "notFinite": "Erwartet wurde eine endliche Zahl, erhalten {actual}"
+      "notFinite": "Erwartet wurde eine endliche Zahl, erhalten {actual}",
+      "undefinedValue": "nicht definiert"
     }
   }
 }

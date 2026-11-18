@@ -53,6 +53,8 @@ function requiredKeys(): string[] {
   for (const k of WITNESS_KINDS) keys.push(`witnessKind.${k}`);
   // Controller ruling 88: the engine's roots.finite value witness (expected 'a finite number').
   keys.push('witnessKind.notFinite');
+  // Controller ruling 90: the engine's English 'undefined' (the `actual` of a domain or pole point).
+  keys.push('witnessKind.undefinedValue');
   keys.push('claim.complete', 'claim.completeComplex', 'claim.some', 'answer.noVerified');
   keys.push('receipt.open', 'receipt.close', 'receipt.rejectedOutput', 'receipt.seed');
   return keys;
