@@ -129,6 +129,21 @@ describe('verifyRoots: the receipt envelope', () => {
     const log = verifyRoots('log(x) = 0', 'x', set([1], false), OPTS);
     expect(log.assumptions.map((a) => a.id)).toContain('log.natural');
   });
+
+  it('records precision.float64 only when a float computation took part (review DT-19)', () => {
+    const i = { real: 0, imag: 1 };
+    const minusI = { real: 0, imag: -1 };
+    // Decided by the exact root disk alone: no float check decided anything.
+    const exact = verifyRoots('x^2 + 1 = 0', 'x', set([i, minusI], true), OPTS);
+    expect(exact.verdict).toBe('checked');
+    expect(exact.assumptions.map((a) => a.id)).toEqual(['domain.real']);
+    // One real claim is evaluated in floats.
+    const real = verifyRoots('x^2 - 4 = 0', 'x', set([2, -2], true), OPTS);
+    expect(real.assumptions.map((a) => a.id)).toContain('precision.float64');
+    // A non-real claim the float pre-filter refuses is a float decision.
+    const refused = verifyRoots('x^2 + 1 = 0', 'x', set([{ real: 0, imag: 1.5 }], false), OPTS);
+    expect(refused.assumptions.map((a) => a.id)).toContain('precision.float64');
+  });
 });
 
 describe('verifyRoots: the 3.6.1 rows decided by steps 1 to 4', () => {
@@ -410,6 +425,17 @@ describe('verifyRoots: revision rulings 30 to 32', () => {
         true,
       );
     }
+  });
+});
+
+describe('verifyRoots: the % discontinuity guard (review q-code F8)', () => {
+  it('refuses the continuity certificate of a sign change when F has a %', () => {
+    // x % 1 jumps at every integer and the interval of the cell stays finite, so only the `%`
+    // guard of hasDiscontinuity keeps the certified sign change at 0.5 from reading Checked
+    // (without the guard this claim passes roots.substitute).
+    const r = verifyRoots('x % 1 - 0.5 = 0', 'x', set([0.5], false), OPTS);
+    expect(r.verdict).toBe('unverified');
+    expect(reason(r, 'roots.substitute')).toBe('inconclusive');
   });
 });
 

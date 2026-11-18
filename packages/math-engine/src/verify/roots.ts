@@ -1771,7 +1771,8 @@ const ran = (c: CheckOutcome): boolean =>
 
 /**
  * Contract 7: the assumptions of a computed receipt, in ASSUMPTION_IDS order. `domain.window`
- * records step 7's window D (`window()`, its `{ lo, hi }`) when roots.signScan ran.
+ * records step 7's window D (`window()`, its `{ lo, hi }`) when roots.signScan ran;
+ * `precision.float64` records a numeric check that computed in floats.
  */
 function assumptionsOf(
   F: ExpressionNode,
@@ -1788,7 +1789,15 @@ function assumptionsOf(
   if (checks.some((c) => c.checkId === 'roots.signScan' && ran(c))) {
     present.set('domain.window', window());
   }
-  if (checks.some((c) => c.strength === 'numeric' && ran(c))) present.set('precision.float64', {});
+  // roots.substitute passing over non-real claims only was decided by the exact root disk (the float
+  // pre-filter only refuses), so it records no float computation; any other numeric check that ran does.
+  const exactDiskOnly = (c: CheckOutcome): boolean =>
+    c.checkId === 'roots.substitute' &&
+    c.status === 'pass' &&
+    claimValues(claim).every(isComplexValue);
+  if (checks.some((c) => c.strength === 'numeric' && ran(c) && !exactDiskOnly(c))) {
+    present.set('precision.float64', {});
+  }
   if (claim.kind === 'set' && !claim.complete) present.set('claim.some', {});
   return ASSUMPTION_IDS.flatMap((id) => {
     const params = present.get(id);
