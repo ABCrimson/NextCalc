@@ -162,11 +162,14 @@ export interface VerifyOptions {
   readonly domain?: readonly [number, number];
   /** Override the scaled tolerance (`approxEqual`) of numeric comparisons. Per-check defaults in 3.7. */
   readonly tolerance?: number;
-  /** Wall-clock budget for the whole call, in ms. Default DEFAULT_BUDGET_MS. */
+  /** Wall-clock budget for the whole call, in ms. Default DEFAULT_BUDGET_MS (also for NaN). */
   readonly budgetMs?: number;
   /** Must equal the angle unit the producer used. Default 'rad'. */
   readonly angleUnit?: AngleUnit;
-  /** Clock injection for tests. Default performance.now. Never sent to the worker (4.1). */
+  /**
+   * Clock injection for tests. Default performance.now. Never sent to the worker (4.1). A reading
+   * that is not finite or runs backwards exhausts the budget (3.7).
+   */
   readonly now?: () => number;
 }
 

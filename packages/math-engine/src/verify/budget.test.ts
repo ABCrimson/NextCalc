@@ -90,4 +90,48 @@ describe('budget (3.7, P8)', () => {
       'unverified',
     );
   });
+
+  describe('a budget or clock that cannot be trusted (review EK-2)', () => {
+    const budgetSkipsAfterFinite = (r: ReturnType<typeof verifyRoots>): void => {
+      expect(r.checks[0]?.checkId).toBe('roots.finite');
+      expect(r.checks.slice(1).every((c) => c.status === 'skipped' && c.reason === 'budget')).toBe(
+        true,
+      );
+      expect(Number.isFinite(r.elapsedMs)).toBe(true);
+      expect(r.verdict).toBe('unverified');
+    };
+
+    it('a NaN budgetMs reads as the default budget, not as no budget', () => {
+      const clock = steppingClock();
+      const r = verifyRoots(CUBIC, 'x', COMPLETE, { now: clock.now, budgetMs: Number.NaN });
+      // The default (40 ms) on the 10 ms stepping clock: entry 0, steps at 10, 20, 30, end at 40.
+      expect(
+        r.checks.map((c) => [c.checkId, c.status === 'skipped' ? c.reason : c.status]),
+      ).toEqual(
+        verifyRoots(CUBIC, 'x', COMPLETE, { now: steppingClock().now }).checks.map((c) => [
+          c.checkId,
+          c.status === 'skipped' ? c.reason : c.status,
+        ]),
+      );
+      expect(Number.isFinite(r.elapsedMs)).toBe(true);
+    });
+
+    it('a now() that returns NaN exhausts the budget and keeps elapsedMs finite', () => {
+      budgetSkipsAfterFinite(verifyRoots(CUBIC, 'x', COMPLETE, { now: () => Number.NaN }));
+    });
+
+    it('a now() that returns Infinity exhausts the budget and keeps elapsedMs finite', () => {
+      const readings = [0, Number.POSITIVE_INFINITY];
+      let i = 0;
+      const r = verifyRoots(CUBIC, 'x', COMPLETE, {
+        now: () => readings[Math.min(i++, readings.length - 1)] ?? 0,
+      });
+      budgetSkipsAfterFinite(r);
+    });
+
+    it('a clock that runs backwards exhausts the budget and keeps elapsedMs finite', () => {
+      let t = 100;
+      budgetSkipsAfterFinite(verifyRoots(CUBIC, 'x', COMPLETE, { now: () => (t -= 10) }));
+    });
+  });
 });

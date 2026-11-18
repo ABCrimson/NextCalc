@@ -1871,8 +1871,10 @@ export function verifyRoots(
   claim: RootsClaim,
   options: VerifyOptions = {},
 ): Receipt {
+  // A NaN budgetMs would never be reached (every comparison with NaN is false): it reads as the default.
+  const { budgetMs = DEFAULT_BUDGET_MS } = options;
   const clock = startBudget(
-    options.budgetMs ?? DEFAULT_BUDGET_MS,
+    Number.isNaN(budgetMs) ? DEFAULT_BUDGET_MS : budgetMs,
     options.now ?? (() => performance.now()),
   );
   const claimText = claimTextOf(claim, variable);

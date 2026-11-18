@@ -70,15 +70,25 @@ export interface BudgetClock {
   elapsed(): number;
 }
 
+/**
+ * The latency budget of spec 3.7. A reading that is not finite, or that is earlier than the
+ * entry reading, counts as an exhausted budget (a clock that cannot be trusted never grants more
+ * time), and `elapsed()` reports 0 for such a reading, so `elapsedMs` is always a finite
+ * non-negative number.
+ */
 export function startBudget(budgetMs: number, now: () => number): BudgetClock {
   const start = now();
   let spent = false; // latched: once the budget is hit, it stays hit (spec 3.7)
   return {
     exhausted: () => {
-      const hit = now() - start >= budgetMs; // read once per call, even when already latched
-      spent ||= hit;
+      const t = now(); // read once per call, even when already latched
+      spent ||=
+        !Number.isFinite(start) || !Number.isFinite(t) || t < start || t - start >= budgetMs;
       return spent;
     },
-    elapsed: () => now() - start,
+    elapsed: () => {
+      const spentMs = now() - start;
+      return Number.isFinite(spentMs) && spentMs >= 0 ? spentMs : 0;
+    },
   };
 }
