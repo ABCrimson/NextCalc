@@ -63,6 +63,7 @@ describe('next/font faces (spec 5.3)', () => {
       weight: '400',
       display: 'swap',
       variable: '--font-stix-math',
+      adjustFontFallback: false,
     });
     expect(calls.get('IBM_Plex_Sans_JP')).toEqual({
       weight: ['400', '500', '600'],

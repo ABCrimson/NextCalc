@@ -1414,7 +1414,12 @@ describe('next/font faces (spec 5.3)', () => {
       variable: '--font-source-serif',
       display: 'swap',
     });
-    expect(calls.get('STIX_Two_Math')).toEqual({ weight: '400', display: 'swap', variable: '--font-stix-math' });
+    expect(calls.get('STIX_Two_Math')).toEqual({
+      weight: '400',
+      display: 'swap',
+      variable: '--font-stix-math',
+      adjustFontFallback: false,
+    });
     expect(calls.get('IBM_Plex_Sans_JP')).toEqual({
       weight: ['400', '500', '600'],
       preload: false,
@@ -1529,8 +1534,17 @@ export const sourceSerif = Source_Serif_4({
   display: 'swap',
 });
 
-/** Weight 400 only and no subsets: the weight is required and next/font turns preload off itself. */
-export const stixMath = STIX_Two_Math({ weight: '400', display: 'swap', variable: '--font-stix-math' });
+/**
+ * Weight 400 only and no subsets: the weight is required and next/font turns preload off itself.
+ * next/font has no precalculated fallback metrics for STIX Two Math, so the metric-matched
+ * fallback is off (left on, every build logs "Failed to find font override values").
+ */
+export const stixMath = STIX_Two_Math({
+  weight: '400',
+  display: 'swap',
+  variable: '--font-stix-math',
+  adjustFontFallback: false,
+});
 
 /** Static font, so `weight` is required (spec 0.4). */
 export const plexSansJp = IBM_Plex_Sans_JP({
