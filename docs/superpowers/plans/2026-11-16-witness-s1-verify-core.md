@@ -4995,8 +4995,16 @@ describe('verifyRoots: the 3.6.1 rows decided by steps 1 to 4', () => {
     const r = verifyRoots('2x - 2x = 0', 'x', { kind: 'allReals' }, OPTS);
     expect(r.verdict).toBe('proved');
     expect(status(r, 'roots.identicallyZero')).toBe('pass');
-    expect(status(r, 'roots.allRealsProbe')).toBe('pass');
-    expect(check(r, 'roots.allRealsProbe')?.params).toEqual({ samples: 24, lo: '-5', hi: '5' });
+    // Controller ruling 81: at 10^15 the enclosure of 2x - 2x is about ±0.5, beyond the absolute
+    // tolerance 1e-9, so the probe is no evidence; the exact step proves the claim.
+    expect(reason(r, 'roots.allRealsProbe')).toBe('inconclusive');
+    // Revision ruling 37: the range line also names the far abscissae.
+    expect(check(r, 'roots.allRealsProbe')?.params).toEqual({
+      samples: 24,
+      lo: '-5',
+      hi: '5',
+      far: '±10^1, ±10^2, ±10^3, ±10^4, ±10^6, ±10^9, ±10^12, ±10^15',
+    });
   });
 
   it('refutes sqrt(x)^2 = x claimed allReals by the structural probe route (2.1 row 7)', () => {
@@ -5187,6 +5195,7 @@ describe('verifyRoots: revision rulings 30 to 32', () => {
       samples: 24,
       lo: '-5',
       hi: '5',
+      far: '±10^1, ±10^2, ±10^3, ±10^4, ±10^6, ±10^9, ±10^12, ±10^15',
       tolerance: '0.000001',
     });
     // Ruling 37 (M6): the complex pass uses the given tolerance (residual about 2e-7, term sum 2).

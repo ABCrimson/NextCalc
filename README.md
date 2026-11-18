@@ -174,7 +174,7 @@ NextCalc/
 │       ├── export-service/    #   LaTeX to PDF/PNG/SVG export
 │       └── rate-limiter/      #   API rate limiting via Durable Object
 ├── packages/
-│   ├── math-engine/           # Core math library (23 subpath modules)
+│   ├── math-engine/           # Core math library (24 subpath modules)
 │   ├── plot-engine/           # GPU visualization engine
 │   ├── database/              # Prisma 8 shared package
 │   ├── graphql/               # GraphQL library (Apollo Server 5.5), mounted by web at /api/graphql
