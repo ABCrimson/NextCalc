@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { s1FixtureReceipts } from './fixtures/receipts';
 import { verifyRoots } from './roots';
 
-const BACKSLASH = String.fromCharCode(92);
+const BACKSLASH = '\\';
 const FORBIDDEN = [BACKSLASH, '{', '}'];
 
 function strings(receipt: ReturnType<typeof s1FixtureReceipts>[number]['receipt']): string[] {
@@ -51,9 +51,9 @@ describe('P9: params and witness fields are plain values', () => {
 });
 
 describe('P9: a string constant carrying a quote and a backslash (Task 3 minor)', () => {
-  // The equation text is: x + "a\"b\c" = 0 (a string constant holding a, a quote, b, a backslash, c).
-  const BS = String.fromCharCode(92);
-  const equation = `x + "a${BS}"b${BS}${BS}c" = 0`;
+  // The equation text is: x + "a\"b\\c" = 0 (a string constant holding a, a quote, b, a backslash, c).
+  const BS = BACKSLASH;
+  const equation = String.raw`x + "a\"b\\c" = 0`;
   const receipt = verifyRoots(
     equation,
     'x',

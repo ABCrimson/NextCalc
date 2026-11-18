@@ -84,6 +84,9 @@ function astArbitrary(
   return tree.node;
 }
 
+/** Every property run is seeded, so interp.ts branch coverage does not change from run to run. */
+const SEED = 20261116;
+
 describe('evalReal conventions (3.8)', () => {
   it('pins the engine conventions', () => {
     expect(at('acot(-1)')).toBeCloseTo((3 * Math.PI) / 4, 15);
@@ -266,7 +269,7 @@ describe('evalReal conventions (3.8)', () => {
           }
         },
       ),
-      { numRuns: 2000 },
+      { seed: SEED, numRuns: 2000 },
     );
   }, 60_000);
 });
@@ -337,7 +340,7 @@ describe('evalDual (3.8)', () => {
           expect(relClose(d, central, 1e-5)).toBe(true);
         },
       ),
-      { numRuns: 500 },
+      { seed: SEED, numRuns: 500 },
     );
   });
 });
@@ -495,7 +498,7 @@ describe('evalInterval (3.8)', () => {
           expect(r.lo <= v && v <= r.hi).toBe(true);
         },
       ),
-      { numRuns: 2000 },
+      { seed: SEED, numRuns: 2000 },
     );
   }, 60_000);
 
@@ -514,7 +517,7 @@ describe('evalInterval (3.8)', () => {
           expect(r.lo <= v && v <= r.hi).toBe(true);
         },
       ),
-      { numRuns: 2000 },
+      { seed: SEED, numRuns: 2000 },
     );
   }, 60_000);
 
@@ -535,7 +538,7 @@ describe('evalInterval (3.8)', () => {
           }
         },
       ),
-      { numRuns: 2000 },
+      { seed: SEED, numRuns: 2000 },
     );
   }, 60_000);
 });
@@ -869,7 +872,7 @@ describe('nonFiniteCause and underflowsAnywhere (Step A2, revision rulings 30 an
           expect(hasTrueSingularity(f, floatQ(x), ctx.angleUnit)).toBe(true);
         },
       ),
-      { numRuns: 3000 },
+      { seed: SEED, numRuns: 3000 },
     );
     // The property is not vacuous: every route proved some pole, and some candidates stayed open.
     for (const wrap of WRAPS) expect([wrap, poles.get(wrap) ?? 0]).not.toEqual([wrap, 0]);
@@ -921,4 +924,19 @@ describe('nonFiniteCause and underflowsAnywhere (Step A2, revision rulings 30 an
     );
     expect(underflowsAnywhere(parse('x*0 + 1e-300'), rad({ x: 2 }))).toBe(false);
   });
+});
+
+describe('evalDual in degree mode (review q-code F8)', () => {
+  it.each(['sin', 'cos', 'tan', 'sec', 'csc', 'cot'])(
+    '%s(x) at 30 degrees has the derivative of its own degree values',
+    (fn) => {
+      const ast = parse(`${fn}(x)`);
+      const dual = evalDual(ast, deg({ x: 30 }), 'x');
+      const h = 1e-4;
+      const central =
+        (evalReal(ast, deg({ x: 30 + h })) - evalReal(ast, deg({ x: 30 - h }))) / (2 * h);
+      expect(dual.v).toBe(evalReal(ast, deg({ x: 30 })));
+      expect(relClose(dual.d, central, 1e-7)).toBe(true);
+    },
+  );
 });

@@ -90,14 +90,18 @@ describe('roots properties (6.1)', () => {
     );
   }, 60_000);
 
-  it('(e) solve() on every (x - r1)^2 (x - r2) with r1 != r2 in [-8, 8] is never refuted', () => {
+  it('(e) solve() on every (x - r1)^2 (x - r2) with r1 != r2 in [-8, 8] is complete and never refuted', () => {
     const refuted: string[] = [];
     for (let r1 = -8; r1 <= 8; r1++) {
       for (let r2 = -8; r2 <= 8; r2++) {
         if (r1 === r2) continue;
         const equation = equationText([r1, r1, r2]);
         // Rulings 2 and 7: the claim is solve()'s own SolveResult (its kind and complete).
-        const receipt = verifyRoots(equation, 'x', solve(equation, 'x'), OPTS);
+        const answer = solve(equation, 'x');
+        // A cubic with real integer roots has a closed form: an incomplete answer is a producer
+        // regression the verifier would not see as a refutation.
+        if (answer.kind === 'set' && !answer.complete) refuted.push(`${equation} -> incomplete`);
+        const receipt = verifyRoots(equation, 'x', answer, OPTS);
         if (receipt.verdict === 'refuted') refuted.push(`${equation} -> ${receipt.claim}`);
       }
     }
@@ -141,9 +145,7 @@ describe('roots properties (6.1)', () => {
       }
     }
     if (producerBugs.length > 0)
-      process.stdout.write(
-        `producer bugs (file each one):${String.fromCharCode(10)}${producerBugs.join(String.fromCharCode(10))}${String.fromCharCode(10)}`,
-      );
+      process.stdout.write(`producer bugs (file each one):\n${producerBugs.join('\n')}\n`);
     expect(verifierBugs).toEqual([]);
   }, 60_000);
 });
