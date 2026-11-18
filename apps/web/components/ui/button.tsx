@@ -8,14 +8,13 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default:
-          'bg-primary text-primary-foreground hover:bg-primary/90 hover:shadow-lg hover:shadow-primary/25 hover:-translate-y-0.5',
+        default: 'bg-primary text-primary-foreground hover:bg-primary/90 hover:-translate-y-0.5',
         destructive:
-          'bg-destructive text-destructive-foreground hover:bg-destructive/90 hover:shadow-lg hover:shadow-destructive/25 hover:-translate-y-0.5',
+          'bg-destructive text-destructive-foreground hover:bg-destructive/90 hover:-translate-y-0.5',
         outline:
-          'border border-input bg-background hover:bg-accent hover:text-accent-foreground hover:border-accent-foreground/20 hover:shadow-md',
-        secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80 hover:shadow-md',
-        ghost: 'hover:bg-accent hover:text-accent-foreground hover:shadow-sm',
+          'border border-input bg-background hover:bg-accent hover:text-accent-foreground hover:border-accent-foreground/20',
+        secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
+        ghost: 'hover:bg-accent hover:text-accent-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
@@ -46,7 +45,6 @@ function Button({ className, variant, size, asChild = false, ref, ...props }: Bu
         data-slot="button"
         className={cn(buttonVariants({ variant, size, className }))}
         ref={ref}
-        suppressHydrationWarning
         {...props}
       />
     );
@@ -56,14 +54,9 @@ function Button({ className, variant, size, asChild = false, ref, ...props }: Bu
       data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
       ref={ref}
-      suppressHydrationWarning
       {...props}
     >
       {props.children}
-      <span
-        className="absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-700 bg-linear-to-r/oklab from-transparent via-white/10 to-transparent pointer-events-none"
-        aria-hidden="true"
-      />
     </button>
   );
 }

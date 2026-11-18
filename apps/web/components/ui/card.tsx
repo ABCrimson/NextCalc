@@ -10,10 +10,7 @@ function Card({ className, ref, ...props }: CardProps) {
     <div
       data-slot="card"
       ref={ref}
-      className={cn(
-        'rounded-xl border bg-card text-card-foreground shadow-sm transition-all duration-300 hover:shadow-lg hover:shadow-primary/5',
-        className,
-      )}
+      className={cn('border-t border-border bg-transparent text-card-foreground', className)}
       {...props}
     />
   );
@@ -28,7 +25,7 @@ function CardHeader({ className, ref, ...props }: CardHeaderProps) {
     <div
       data-slot="card-header"
       ref={ref}
-      className={cn('flex flex-col space-y-1.5 p-6', className)}
+      className={cn('flex flex-col gap-1 py-4', className)}
       {...props}
     />
   );
@@ -69,9 +66,7 @@ interface CardContentProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 function CardContent({ className, ref, ...props }: CardContentProps) {
-  return (
-    <div data-slot="card-content" ref={ref} className={cn('p-6 pt-0', className)} {...props} />
-  );
+  return <div data-slot="card-content" ref={ref} className={cn('pb-4', className)} {...props} />;
 }
 
 interface CardFooterProps extends HTMLAttributes<HTMLDivElement> {
@@ -83,7 +78,7 @@ function CardFooter({ className, ref, ...props }: CardFooterProps) {
     <div
       data-slot="card-footer"
       ref={ref}
-      className={cn('flex items-center p-6 pt-0', className)}
+      className={cn('flex items-center pb-4', className)}
       {...props}
     />
   );
