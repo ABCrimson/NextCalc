@@ -277,16 +277,15 @@ function deriveViewport(
 const FALLBACK_BACKGROUND = '#0a0a0f';
 
 /**
- * The active theme's background colour (`--color-background` on <html>) as
- * sRGB hex. The token is authored in oklch(); a 2D canvas paints it to one
- * pixel and reads it back, so SVG files stay portable to tools without
- * CSS Color 4 support.
+ * The active theme's page background as sRGB hex. The body paints
+ * var(--color-background), whose light-dark() value a 2D canvas rejects, so
+ * this reads the body's computed colour (light-dark() resolved, an oklch()
+ * value), paints it to one pixel and reads it back: SVG files stay portable
+ * to tools without CSS Color 4 support.
  */
 function themeBackground(): string {
   if (typeof document === 'undefined') return FALLBACK_BACKGROUND;
-  const token = getComputedStyle(document.documentElement)
-    .getPropertyValue('--color-background')
-    .trim();
+  const token = getComputedStyle(document.body).backgroundColor.trim();
   if (!token) return FALLBACK_BACKGROUND;
   const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   if (!ctx) return FALLBACK_BACKGROUND;

@@ -87,7 +87,7 @@ describe('Settings page structure and strings', () => {
     useCalculatorStore.setState((s) => ({ state: { ...s.state, history: [] } }));
   });
 
-  it('nests no <main>, takes its strings from settings.* and uses the heading-gradient H1', () => {
+  it('nests no <main>, takes its strings from settings.* and uses the serif ink H1', () => {
     useCalculatorStore.setState((s) => ({
       state: {
         ...s.state,
@@ -109,7 +109,7 @@ describe('Settings page structure and strings', () => {
     expect(container.querySelector('dl')).toHaveAttribute('aria-label', '«shortcuts»');
 
     const h1 = screen.getByRole('heading', { level: 1 });
-    expect(h1).toHaveClass('heading-gradient');
+    expect(h1).toHaveClass('font-serif', 'text-foreground');
     expect(h1.className).not.toMatch(/from-violet-|via-indigo-|to-sky-|bg-clip-text/);
   });
 });

@@ -35,10 +35,10 @@ export interface Oklch {
   readonly h: number;
 }
 
-/** Page background of each theme, equal to `--color-background` in `globals.css`. */
+/** Page background of each theme: the two light-dark() branches of --color-paper in styles/tokens.css (--color-background aliases it). */
 export const THEME_BACKGROUND: Readonly<Record<ThemeName, Oklch>> = {
-  light: { l: 0.98, c: 0.005, h: 250 },
-  dark: { l: 0.16, c: 0.02, h: 250 },
+  light: { l: 0.985, c: 0.004, h: 95 },
+  dark: { l: 0.17, c: 0.012, h: 260 },
 };
 
 function encodeSrgb(linear: number): number {

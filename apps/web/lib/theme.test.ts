@@ -11,7 +11,7 @@ import {
   themeInitScript,
 } from './theme-constants';
 
-const css = readFileSync(join(__dirname, '..', 'app', 'globals.css'), 'utf8');
+const css = readFileSync(join(__dirname, '..', 'styles', 'tokens.css'), 'utf8');
 
 describe('module boundary', () => {
   // Server Components and metadata routes (app/manifest.ts, app/layout.tsx)
@@ -29,16 +29,6 @@ describe('module boundary', () => {
   });
 });
 
-/** `--color-background` of the first block that follows `anchor`. */
-function backgroundAfter(anchor: string): [number, number, number] {
-  const from = css.indexOf(anchor);
-  const m = /--color-background:\s*oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\)/.exec(
-    css.slice(from),
-  );
-  if (!m) throw new Error(`no --color-background after ${anchor}`);
-  return [Number(m[1]), Number(m[2]), Number(m[3])];
-}
-
 describe('oklchToHex', () => {
   it('maps the gamut corners and sRGB red to their published values', () => {
     expect(oklchToHex({ l: 1, c: 0, h: 0 })).toBe('#ffffff');
@@ -53,15 +43,23 @@ describe('oklchToHex', () => {
 });
 
 describe('theme-color', () => {
-  it('uses the --color-background tokens of globals.css', () => {
-    const light = backgroundAfter('@theme {');
-    const dark = backgroundAfter("[data-theme='dark'] {");
-    expect([THEME_BACKGROUND.light.l, THEME_BACKGROUND.light.c, THEME_BACKGROUND.light.h]).toEqual(
-      light,
-    );
-    expect([THEME_BACKGROUND.dark.l, THEME_BACKGROUND.dark.c, THEME_BACKGROUND.dark.h]).toEqual(
-      dark,
-    );
+  it('uses the --color-paper branches of styles/tokens.css', () => {
+    const m =
+      /--color-paper:[ ]*light-dark[(]oklch[(]([0-9.]+) ([0-9.]+) ([0-9.]+)[)], *oklch[(]([0-9.]+) ([0-9.]+) ([0-9.]+)[)][)]/.exec(
+        css,
+      );
+    if (!m) throw new Error('no --color-paper in styles/tokens.css');
+    const [, ll, lc, lh, dl, dc, dh] = m.map(Number);
+    expect([THEME_BACKGROUND.light.l, THEME_BACKGROUND.light.c, THEME_BACKGROUND.light.h]).toEqual([
+      ll,
+      lc,
+      lh,
+    ]);
+    expect([THEME_BACKGROUND.dark.l, THEME_BACKGROUND.dark.c, THEME_BACKGROUND.dark.h]).toEqual([
+      dl,
+      dc,
+      dh,
+    ]);
   });
 
   it('derives both hex values from those tokens', () => {

@@ -102,13 +102,13 @@ function ToolbarButton({
     'disabled:opacity-40 disabled:pointer-events-none',
   ];
 
-  // Theme tokens keep each state legible in both themes: the destructive label
-  // is foreground text beside a destructive icon, the active state uses the
-  // plot accent.
+  // Theme tokens keep each state legible in both themes: the destructive label is
+  // foreground text beside a destructive icon; the active tool is ink on the accent
+  // fill with an ink border.
   const style = isDestructive
     ? 'text-foreground border-destructive/60 bg-destructive/10 hover:bg-destructive/20 hover:border-destructive [&_svg]:text-destructive'
     : isActive
-      ? 'text-accent-plot-fg border-accent-plot/70 bg-accent-plot/10 shadow-sm shadow-accent-plot/25'
+      ? 'text-foreground border-foreground bg-accent shadow-sm'
       : 'text-muted-foreground border-border bg-background/50 hover:bg-background/80 hover:text-foreground hover:border-border';
 
   return (
@@ -226,8 +226,8 @@ export function AnnotationToolbar({
             exit="exit"
             className="
               flex items-center gap-2 px-3 py-1.5 rounded-md overflow-hidden
-              text-xs text-accent-plot-fg
-              bg-accent-plot/10 border border-accent-plot/30
+              text-xs text-foreground
+              bg-accent border border-border
             "
             role="status"
             aria-live="polite"

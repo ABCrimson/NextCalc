@@ -108,13 +108,13 @@ export function Display({ expression, result, status = 'idle', mode, angle }: Di
             <TabsList className="bg-black/20 backdrop-blur-md p-1.5 rounded-xl border border-white/5">
               <TabsTrigger
                 value="plain"
-                className="data-[state=active]:bg-linear-to-br/oklab data-[state=active]:from-primary data-[state=active]:to-calculator-special data-[state=active]:shadow-lg data-[state=active]:shadow-primary/30 data-[state=active]:text-white rounded-lg transition-all duration-200 font-medium text-muted-foreground hover:text-foreground px-4 py-2"
+                className="data-[state=active]:bg-linear-to-br/oklab data-[state=active]:from-primary data-[state=active]:to-calculator-special data-[state=active]:shadow-lg data-[state=active]:shadow-primary/30 data-[state=active]:text-primary-foreground rounded-lg transition-all duration-200 font-medium text-muted-foreground hover:text-foreground px-4 py-2"
               >
                 {t('plain')}
               </TabsTrigger>
               <TabsTrigger
                 value="latex"
-                className="data-[state=active]:bg-linear-to-br/oklab data-[state=active]:from-primary data-[state=active]:to-calculator-special data-[state=active]:shadow-lg data-[state=active]:shadow-primary/30 data-[state=active]:text-white rounded-lg transition-all duration-200 font-medium text-muted-foreground hover:text-foreground px-4 py-2"
+                className="data-[state=active]:bg-linear-to-br/oklab data-[state=active]:from-primary data-[state=active]:to-calculator-special data-[state=active]:shadow-lg data-[state=active]:shadow-primary/30 data-[state=active]:text-primary-foreground rounded-lg transition-all duration-200 font-medium text-muted-foreground hover:text-foreground px-4 py-2"
               >
                 {t('latex')}
               </TabsTrigger>

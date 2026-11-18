@@ -78,13 +78,15 @@ async function chooseExport(item: string) {
   await user.click(await screen.findByRole('menuitem', { name: new RegExp(item) }));
 }
 
-// globals.css defines the token in oklch(); jsdom has no canvas, so the 2D
-// context stub returns the sRGB pixel a browser paints for that colour.
-const THEME_TOKEN = 'oklch(0.98 0.005 250)';
+// In the browser the body background computes to an oklch() colour (light-dark()
+// resolved from --color-paper). happy-dom 21 drops oklch() from inline styles, so the
+// test sets the rgb() a browser paints for it; happy-dom has no 2D canvas, so the
+// context stub returns that pixel.
+const BODY_BACKGROUND = 'rgb(250, 250, 252)';
 const THEME_HEX = '#fafafc';
 
 beforeEach(() => {
-  document.documentElement.style.setProperty('--color-background', THEME_TOKEN);
+  document.body.style.backgroundColor = BODY_BACKGROUND;
   // getContext is overloaded per context id and the spy types only the last
   // overload, so the 2D stub is cast.
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
@@ -95,7 +97,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  document.documentElement.style.removeProperty('--color-background');
+  document.body.style.removeProperty('background-color');
   vi.clearAllMocks();
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -121,7 +123,7 @@ describe('PlotExportToolbar', () => {
     expect(options.backgroundColor).not.toContain('oklch');
   });
 
-  it('exports PNG through the renderer with the theme background token', async () => {
+  it('exports PNG through the renderer with the theme page background', async () => {
     const canvas = document.createElement('canvas');
     canvas.width = 640;
     canvas.height = 480;

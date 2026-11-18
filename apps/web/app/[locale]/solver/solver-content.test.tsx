@@ -24,9 +24,9 @@ describe('SolverPageContent', () => {
   it('uses the theme tokens, not dark-only literals, for headings and cards', () => {
     const { container } = render(<SolverPageContent />);
     const h1 = screen.getByRole('heading', { level: 1 });
-    expect(h1.className).toContain('heading-gradient');
+    expect(h1.className).toContain('font-serif');
     for (const h2 of screen.getAllByRole('heading', { level: 2 })) {
-      expect(h2.className).toContain('heading-gradient');
+      expect(h2.className).toContain('font-serif');
     }
     const html = container.innerHTML;
     expect(html).not.toMatch(/oklch\(0\.1[0-9]/);

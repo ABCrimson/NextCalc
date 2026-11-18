@@ -277,7 +277,7 @@ export function SymbolicPageClient() {
 
         {/* Features section */}
         <section className="mt-14 space-y-6" aria-labelledby="features-heading">
-          <h2 id="features-heading" className="text-2xl font-semibold heading-gradient">
+          <h2 id="features-heading" className="text-2xl font-semibold font-serif text-foreground">
             Features
           </h2>
 
@@ -409,7 +409,10 @@ export function SymbolicPageClient() {
 
         {/* Example Usage section */}
         <section className="mt-14" aria-labelledby="examples-heading">
-          <h2 id="examples-heading" className="text-2xl font-semibold mb-6 heading-gradient">
+          <h2
+            id="examples-heading"
+            className="text-2xl font-semibold mb-6 font-serif text-foreground"
+          >
             Example Usage
           </h2>
 

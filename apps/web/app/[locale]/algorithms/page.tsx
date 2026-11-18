@@ -321,19 +321,19 @@ function AlgorithmsView({ searchParams }: { searchParams: URLSearchParams }) {
             </p>
 
             <div className="flex flex-wrap items-center justify-center gap-4 text-sm">
-              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-accent-plot/10 text-accent-plot-fg border border-accent-plot/20">
+              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-muted text-foreground border border-border">
                 <Brain className="size-4" aria-hidden="true" />
                 <span>{t('category.machineLearning')}</span>
               </div>
-              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-accent-symbolic/10 text-accent-symbolic-fg border border-accent-symbolic/20">
+              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-muted text-foreground border border-border">
                 <Shield className="size-4" aria-hidden="true" />
                 <span>{t('category.cryptography')}</span>
               </div>
-              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-accent-solver/10 text-accent-solver-fg border border-accent-solver/20">
+              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-muted text-foreground border border-border">
                 <Atom className="size-4" aria-hidden="true" />
                 <span>{t('category.quantumComputing')}</span>
               </div>
-              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-accent-units/10 text-accent-units-fg border border-accent-units/20">
+              <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-muted text-foreground border border-border">
                 <Network className="size-4" aria-hidden="true" />
                 <span>{t('category.graphTheory')}</span>
               </div>

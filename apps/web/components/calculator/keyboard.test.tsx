@@ -7,6 +7,8 @@
  * see. The description from the `calc` messages follows the face.
  */
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import en from '@/messages/en.json';
@@ -90,5 +92,14 @@ describe('Keyboard accessible names', () => {
 
     expect(screen.getByRole('button', { name: `ln, ${ru.calc.ln}` })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: ru.calc.keyboard })).toBeInTheDocument();
+  });
+});
+
+describe('Keyboard key colours (spec 5.2: the primary, destructive and calculator fills are ink)', () => {
+  it('puts no white text on a key filled with an ink token', () => {
+    const source = readFileSync(resolve(import.meta.dirname, 'keyboard.tsx'), 'utf8');
+    expect(source).not.toMatch(
+      /(?:from|bg)-(?:calculator-(?:equals|operator|special)|destructive)\b[^`]*\btext-white\b/,
+    );
   });
 });

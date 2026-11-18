@@ -252,7 +252,7 @@ export function SolverPageContent() {
             </div>
 
             <div>
-              <h1 className="text-4xl font-bold heading-gradient">{t('title')}</h1>
+              <h1 className="text-4xl font-bold font-serif text-foreground">{t('title')}</h1>
               <p className="text-base text-muted-foreground mt-1">{t('page.subtitle')}</p>
             </div>
           </div>
@@ -290,7 +290,7 @@ export function SolverPageContent() {
         <section className="mt-14" aria-labelledby="equation-types-heading">
           <m.h2
             id="equation-types-heading"
-            className="text-2xl font-semibold mb-6 heading-gradient"
+            className="text-2xl font-semibold mb-6 font-serif text-foreground"
             initial={{ opacity: 0, x: -12 }}
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true }}
@@ -318,7 +318,7 @@ export function SolverPageContent() {
         <section className="mt-14" aria-labelledby="examples-heading">
           <m.h2
             id="examples-heading"
-            className="text-2xl font-semibold mb-6 heading-gradient"
+            className="text-2xl font-semibold mb-6 font-serif text-foreground"
             initial={{ opacity: 0, x: -12 }}
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true }}
@@ -375,7 +375,7 @@ export function SolverPageContent() {
         <section className="mt-14" aria-labelledby="tips-heading">
           <m.h2
             id="tips-heading"
-            className="text-2xl font-semibold mb-6 heading-gradient"
+            className="text-2xl font-semibold mb-6 font-serif text-foreground"
             initial={{ opacity: 0, x: -12 }}
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true }}

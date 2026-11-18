@@ -841,29 +841,22 @@ export default function PlotsExamplesPage() {
                   <div className="p-2 rounded-lg bg-linear-to-br/oklab from-cyan-500/20 to-blue-500/20 border border-cyan-500/30">
                     <Layers className="size-6 text-cyan-700 dark:text-cyan-400" />
                   </div>
-                  <h1 className="text-3xl font-bold heading-gradient">{t('pageTitle')}</h1>
+                  <h1 className="text-3xl font-bold font-serif text-foreground">
+                    {t('pageTitle')}
+                  </h1>
                 </div>
                 <p className="text-muted-foreground text-sm md:text-base ml-14">{t('subtitle')}</p>
               </div>
               <div className="flex flex-wrap gap-2 ml-14 md:ml-0">
-                <Badge
-                  variant="outline"
-                  className="border-accent-algorithms/30 text-accent-algorithms-fg bg-accent-algorithms/10"
-                >
+                <Badge variant="outline" className="border-border text-foreground bg-muted">
                   <Zap className="size-3 mr-1" />
                   {t('badge.fps')}
                 </Badge>
-                <Badge
-                  variant="outline"
-                  className="border-accent-symbolic/30 text-accent-symbolic-fg bg-accent-symbolic/10"
-                >
+                <Badge variant="outline" className="border-border text-foreground bg-muted">
                   <Activity className="size-3 mr-1" />
                   {t('badge.interactive')}
                 </Badge>
-                <Badge
-                  variant="outline"
-                  className="border-accent-plot/30 text-accent-plot-fg bg-accent-plot/10"
-                >
+                <Badge variant="outline" className="border-border text-foreground bg-muted">
                   <Maximize2 className="size-3 mr-1" />
                   {t('badge.responsive')}
                 </Badge>

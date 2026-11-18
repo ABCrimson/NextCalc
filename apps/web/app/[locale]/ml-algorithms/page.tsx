@@ -180,23 +180,14 @@ export default function MLAlgorithmsPage() {
           </div>
           <p className="text-lg text-muted-foreground">{t('subtitle')}</p>
           <div className="flex flex-wrap gap-2 mt-4">
-            <Badge
-              variant="outline"
-              className="border-accent-plot/50 text-accent-plot-fg bg-accent-plot/10"
-            >
+            <Badge variant="outline" className="border-border text-foreground bg-muted">
               <Zap className="size-3 mr-1" />
               {t('simclr')}
             </Badge>
-            <Badge
-              variant="outline"
-              className="border-accent-symbolic/50 text-accent-symbolic-fg bg-accent-symbolic/10"
-            >
+            <Badge variant="outline" className="border-border text-foreground bg-muted">
               {t('alibiAttention')}
             </Badge>
-            <Badge
-              variant="outline"
-              className="border-accent-complex/50 text-accent-complex-fg bg-accent-complex/10"
-            >
+            <Badge variant="outline" className="border-border text-foreground bg-muted">
               {t('selfSupervised')}
             </Badge>
           </div>

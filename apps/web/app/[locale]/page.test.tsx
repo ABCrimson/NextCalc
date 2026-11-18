@@ -68,12 +68,12 @@ describe('Home page (server component)', () => {
   it('paints the hero heading and card titles with the theme tokens, not raw palette steps', async () => {
     const { container } = render(await Home({ params: Promise.resolve({ locale: 'en' }) }));
     const h1 = screen.getByRole('heading', { level: 1 });
-    expect(h1).toHaveClass('heading-gradient');
+    expect(h1).toHaveClass('font-serif', 'text-foreground');
     expect(container.innerHTML).not.toMatch(
       /\btext-(?:blue|purple|emerald|rose|amber|cyan|violet)-300\b/,
     );
-    expect(screen.getByText('home.feature.plotFunctions')).toHaveClass('text-accent-plot-fg');
-    expect(screen.getByText('home.feature.unitConverter')).toHaveClass('text-accent-units-fg');
+    expect(screen.getByText('home.feature.plotFunctions')).toHaveClass('text-foreground');
+    expect(screen.getByText('home.feature.unitConverter')).toHaveClass('text-foreground');
   });
 
   it('404s an unknown locale segment', async () => {

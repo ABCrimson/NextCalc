@@ -38,7 +38,7 @@ describe('MatrixPage', () => {
   it('uses theme tokens for headings and example cards', async () => {
     const { container } = render(await MatrixPage());
     for (const h of screen.getAllByRole('heading')) {
-      expect(h.matches('.heading-gradient') || h.querySelector('.heading-gradient')).toBeTruthy();
+      expect(h.matches('.font-serif') || h.querySelector('.font-serif')).toBeTruthy();
     }
     const html = container.innerHTML;
     expect(html).not.toMatch(/oklch\(0\.1[0-9]/);

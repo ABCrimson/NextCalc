@@ -134,16 +134,16 @@ const BASE =
 function getButtonStyle(kind: ButtonKind, isActiveToggle = false): string {
   switch (kind) {
     case 'equals':
-      return `${BASE} bg-linear-to-br/oklab from-calculator-equals to-calculator-equals/80 hover:from-calculator-equals-hover hover:to-calculator-equals-hover/80 text-white shadow-lg shadow-calculator-equals/30 hover:shadow-xl hover:shadow-calculator-equals/50 ring-1 ring-white/10`;
+      return `${BASE} bg-linear-to-br/oklab from-calculator-equals to-calculator-equals/80 hover:from-calculator-equals-hover hover:to-calculator-equals-hover/80 text-primary-foreground shadow-lg shadow-calculator-equals/30 hover:shadow-xl hover:shadow-calculator-equals/50 ring-1 ring-white/10`;
 
     case 'operator':
-      return `${BASE} bg-linear-to-br/oklab from-calculator-operator to-calculator-operator/80 hover:from-calculator-operator-hover hover:to-calculator-operator-hover/80 text-white shadow-lg shadow-calculator-operator/30 hover:shadow-xl hover:shadow-calculator-operator/50 ring-1 ring-white/10`;
+      return `${BASE} bg-linear-to-br/oklab from-calculator-operator to-calculator-operator/80 hover:from-calculator-operator-hover hover:to-calculator-operator-hover/80 text-primary-foreground shadow-lg shadow-calculator-operator/30 hover:shadow-xl hover:shadow-calculator-operator/50 ring-1 ring-white/10`;
 
     case 'clear':
-      return `${BASE} bg-linear-to-br/oklab from-destructive to-destructive/80 hover:from-destructive/90 hover:to-destructive/70 text-white shadow-lg shadow-destructive/30 hover:shadow-xl hover:shadow-destructive/50 ring-1 ring-white/10`;
+      return `${BASE} bg-linear-to-br/oklab from-destructive to-destructive/80 hover:from-destructive/90 hover:to-destructive/70 text-primary-foreground shadow-lg shadow-destructive/30 hover:shadow-xl hover:shadow-destructive/50 ring-1 ring-white/10`;
 
     case 'scientific':
-      return `${BASE} bg-linear-to-br/oklab from-calculator-special to-calculator-special/80 hover:from-calculator-special-hover hover:to-calculator-special-hover/80 text-white shadow-md shadow-calculator-special/20 hover:shadow-lg hover:shadow-calculator-special/40 ring-1 ring-white/10`;
+      return `${BASE} bg-calculator-special hover:bg-calculator-special-hover text-primary-foreground shadow-md shadow-calculator-special/20 hover:shadow-lg hover:shadow-calculator-special/40 ring-1 ring-white/10`;
 
     case 'memory':
       return `${BASE} bg-linear-to-br/oklab from-violet-600 to-violet-600/80 hover:from-violet-500 hover:to-violet-500/80 text-white shadow-md shadow-violet-600/20 hover:shadow-lg hover:shadow-violet-600/40 ring-1 ring-white/10`;

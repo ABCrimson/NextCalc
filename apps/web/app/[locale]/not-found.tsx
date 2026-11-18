@@ -40,7 +40,9 @@ export default function NotFound() {
         <div className="text-center space-y-8">
           {/* Large 404 */}
           <div className="space-y-4">
-            <h1 className="text-9xl font-bold heading-gradient">{t('error.notFound.code')}</h1>
+            <h1 className="text-9xl font-bold font-serif text-foreground">
+              {t('error.notFound.code')}
+            </h1>
             <div className="h-1 w-32 mx-auto bg-linear-to-r/oklab from-primary via-calculator-operator to-calculator-equals rounded-full" />
           </div>
 

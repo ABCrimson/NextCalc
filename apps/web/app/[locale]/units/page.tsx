@@ -253,7 +253,7 @@ export default async function UnitsPage() {
 
         {/* Category grid */}
         <section className="mt-14 space-y-6" aria-labelledby="categories-heading">
-          <h2 id="categories-heading" className="text-2xl font-semibold heading-gradient">
+          <h2 id="categories-heading" className="text-2xl font-semibold font-serif text-foreground">
             {t('supportedCategories')}
           </h2>
 
@@ -263,7 +263,7 @@ export default async function UnitsPage() {
 
         {/* Example conversions */}
         <section className="mt-14 space-y-4" aria-labelledby="examples-heading">
-          <h2 id="examples-heading" className="text-2xl font-semibold heading-gradient">
+          <h2 id="examples-heading" className="text-2xl font-semibold font-serif text-foreground">
             {t('exampleConversions')}
           </h2>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -283,7 +283,10 @@ export default async function UnitsPage() {
 
         {/* Features */}
         <section className="mt-14" aria-labelledby="features-heading">
-          <h2 id="features-heading" className="text-2xl font-semibold mb-6 heading-gradient">
+          <h2
+            id="features-heading"
+            className="text-2xl font-semibold mb-6 font-serif text-foreground"
+          >
             {t('featuresTitle')}
           </h2>
           <div

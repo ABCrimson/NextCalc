@@ -170,14 +170,14 @@ export function InstallPWA() {
         }
       }}
     >
-      <div className="flex flex-col gap-3 p-4 bg-linear-to-r/oklab from-primary to-calculator-operator text-white rounded-2xl shadow-2xl shadow-primary/30 border border-white/10 backdrop-blur-sm motion-safe:animate-[slide-up_300ms_cubic-bezier(0.4,0,0.2,1)]">
+      <div className="flex flex-col gap-3 p-4 bg-linear-to-r/oklab from-primary to-calculator-operator text-primary-foreground rounded-2xl shadow-2xl shadow-primary/30 border border-primary-foreground/10 backdrop-blur-sm motion-safe:animate-[slide-up_300ms_cubic-bezier(0.4,0,0.2,1)]">
         {/* Header with dismiss button */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex-1">
             <h2 id="install-pwa-title" className="text-lg font-semibold mb-1">
               {t('installTitle')}
             </h2>
-            <p id="install-pwa-description" className="text-sm text-white/90">
+            <p id="install-pwa-description" className="text-sm text-primary-foreground/90">
               {t('installDescription')}
             </p>
           </div>
@@ -186,7 +186,7 @@ export function InstallPWA() {
             variant="ghost"
             size="icon"
             onClick={handleDismiss}
-            className="size-8 text-white hover:bg-white/20 rounded-full flex-shrink-0"
+            className="size-8 text-primary-foreground hover:bg-primary-foreground/20 rounded-full flex-shrink-0"
             aria-label={t('dismissLabel')}
             title={t('dismissTitle')}
           >
@@ -199,7 +199,7 @@ export function InstallPWA() {
           onClick={handleInstall}
           disabled={isInstalling}
           size="lg"
-          className="w-full bg-white text-primary hover:bg-white/90 shadow-md font-semibold"
+          className="w-full bg-primary-foreground text-primary hover:bg-primary-foreground/90 shadow-md font-semibold"
           aria-describedby="install-pwa-description"
         >
           <Download className="mr-2 size-5" aria-hidden="true" />
@@ -207,17 +207,17 @@ export function InstallPWA() {
         </Button>
 
         {/* Benefits list */}
-        <ul className="text-xs text-white/80 space-y-1 mt-1">
+        <ul className="text-xs text-primary-foreground/80 space-y-1 mt-1">
           <li className="flex items-center gap-2">
-            <span className="size-1 bg-white/60 rounded-full" aria-hidden="true" />
+            <span className="size-1 bg-primary-foreground/60 rounded-full" aria-hidden="true" />
             <span>{t('benefitOffline')}</span>
           </li>
           <li className="flex items-center gap-2">
-            <span className="size-1 bg-white/60 rounded-full" aria-hidden="true" />
+            <span className="size-1 bg-primary-foreground/60 rounded-full" aria-hidden="true" />
             <span>{t('benefitFast')}</span>
           </li>
           <li className="flex items-center gap-2">
-            <span className="size-1 bg-white/60 rounded-full" aria-hidden="true" />
+            <span className="size-1 bg-primary-foreground/60 rounded-full" aria-hidden="true" />
             <span>{t('benefitHome')}</span>
           </li>
         </ul>

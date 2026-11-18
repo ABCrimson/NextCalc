@@ -106,19 +106,19 @@ export default async function ComplexPage({ params }: { params: Promise<{ locale
             {[
               {
                 label: t('badge.rectPolar'),
-                tone: 'bg-accent-plot/10 border-accent-plot/35 text-accent-plot-fg',
+                tone: 'bg-muted border-border text-foreground',
               },
               {
                 label: t('badge.argand'),
-                tone: 'bg-accent-symbolic/10 border-accent-symbolic/35 text-accent-symbolic-fg',
+                tone: 'bg-muted border-border text-foreground',
               },
               {
                 label: t('badge.latex'),
-                tone: 'bg-accent-solver/10 border-accent-solver/35 text-accent-solver-fg',
+                tone: 'bg-muted border-border text-foreground',
               },
               {
                 label: t('badge.history'),
-                tone: 'bg-accent-units/10 border-accent-units/35 text-accent-units-fg',
+                tone: 'bg-muted border-border text-foreground',
               },
             ].map(({ label, tone }) => (
               <span

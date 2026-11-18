@@ -277,7 +277,7 @@ export default function SettingsPage() {
                 aria-hidden="true"
               />
             </div>
-            <h1 className="text-3xl font-bold heading-gradient">{t('title')}</h1>
+            <h1 className="text-3xl font-bold font-serif text-foreground">{t('title')}</h1>
           </div>
           <p className="text-muted-foreground text-sm ml-[52px]">{t('subtitle')}</p>
         </m.div>

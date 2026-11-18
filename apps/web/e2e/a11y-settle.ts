@@ -1,7 +1,15 @@
 import type { Page } from '@playwright/test';
 
-/** Consecutive animation frames with no inline-style change that count as settled. */
-const STILL_FRAMES = 15;
+/**
+ * How long every inline style must stay unchanged to count as settled, in milliseconds. It must
+ * outlast the longest initial Motion `delay` of an entrance under `app/` and `components/`, because
+ * during that delay an element sits frozen at its `initial` opacity (often 0) and a short frame count
+ * reads it as resting. The longest is 1.6 s: the /algorithms grid staggers its 17 cards by
+ * `delay: index * 0.1` (`app/[locale]/algorithms/page.tsx`); the home calculator keyboard reaches
+ * 0.6 s (`0.3 + rowIdx * 0.04 + colIdx * 0.015`, `components/calculator/keyboard.tsx`). Larger
+ * literal delays (3 s to 8 s) belong to `repeat: Infinity` decorative loops, not entrances.
+ */
+const STILL_WINDOW_MS = 2000;
 /** Upper bound on the inline-style stability wait, in milliseconds. */
 const SETTLE_CAP_MS = 5000;
 
@@ -9,15 +17,15 @@ const SETTLE_CAP_MS = 5000;
  * Brings the page to its resting state before an axe scan, so colour contrast is measured on
  * resting colours rather than on partial-opacity blends mid-entrance: reduced motion emulated,
  * fonts loaded, every `whileInView` entrance triggered by one scroll pass, every finite Web
- * Animation finished, and every inline style unchanged for {@link STILL_FRAMES} consecutive frames,
- * capped at {@link SETTLE_CAP_MS} ms. Motion writes its opacity frames into inline styles and, under
+ * Animation finished, and every inline style unchanged for {@link STILL_WINDOW_MS} ms, capped at
+ * {@link SETTLE_CAP_MS} ms. Motion writes its opacity frames into inline styles and, under
  * `MotionConfig reducedMotion="user"`, still runs opacity fades, which `document.getAnimations()`
- * does not list; the inline-style wait covers them.
+ * does not list; the inline-style wait covers them, including the delay before they start.
  */
 export async function settleForAxe(page: Page): Promise<void> {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(
-    async ({ stillFrames, capMs }) => {
+    async ({ windowMs, capMs }) => {
       const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       await document.fonts.ready;
       for (
@@ -40,14 +48,16 @@ export async function settleForAxe(page: Page): Promise<void> {
         Array.from(document.querySelectorAll('[style]'), (e) => e.getAttribute('style')).join('|');
       const start = performance.now();
       let last = snapshot();
-      let still = 0;
-      while (still < stillFrames && performance.now() - start < capMs) {
+      let lastChange = start;
+      while (performance.now() - lastChange < windowMs && performance.now() - start < capMs) {
         await frame();
         const now = snapshot();
-        still = now === last ? still + 1 : 0;
-        last = now;
+        if (now !== last) {
+          lastChange = performance.now();
+          last = now;
+        }
       }
     },
-    { stillFrames: STILL_FRAMES, capMs: SETTLE_CAP_MS },
+    { windowMs: STILL_WINDOW_MS, capMs: SETTLE_CAP_MS },
   );
 }

@@ -219,7 +219,7 @@ function SingleComment({
                     size="sm"
                     onClick={handleSubmitReply}
                     disabled={!replyContent.trim() || submitting}
-                    className="gap-1 bg-linear-to-r/oklab from-primary to-calculator-special hover:from-primary/90 hover:to-calculator-special/90 text-white"
+                    className="gap-1 bg-linear-to-r/oklab from-primary to-calculator-special hover:from-primary/90 hover:to-calculator-special/90 text-primary-foreground"
                   >
                     {submitting ? (
                       <Loader2 className="size-3 animate-spin" />

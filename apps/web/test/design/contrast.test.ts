@@ -23,6 +23,7 @@ import {
   simulate,
   toGamma,
 } from './colour-math';
+import { buildGlobalsCss, declarationsOutsideLayer } from './tailwind-build';
 
 const theme = readTokensTheme();
 const token = (name: string): string => `--color-${name}`;
@@ -228,4 +229,34 @@ describe('plot series under colour-vision deficiency (spec 5.2, 5.6)', () => {
       console.log(`smallest ΔE_OK × 100 (${SCHEME_NAME[scheme]}): ${smallest.toFixed(2)}`);
     });
   }
+});
+
+describe('built CSS (spec 5.2 second pass; spec 6.2 probes)', () => {
+  const colourProperties = new Set([...theme.keys()].filter((name) => name.startsWith('--color-')));
+
+  it('probe (a): @theme in the imported tokens.css emits utilities (bg-paper)', async () => {
+    const css = await buildGlobalsCss(['bg-paper']);
+    expect(css).toContain('.bg-paper');
+    expect(css).toContain('var(--color-paper)');
+  });
+
+  it('probe (b): light-dark() reaches the built theme intact', async () => {
+    const css = await buildGlobalsCss(['bg-paper']);
+    expect(css).toMatch(
+      /--color-paper:[ ]*light-dark[(]oklch[(]0[.]985 0[.]004 95[)], *oklch[(]0[.]17 0[.]012 260[)][)]/,
+    );
+  });
+
+  it('probe (c): an opacity modifier on a light-dark() token mixes over the variable (bg-ink/50)', async () => {
+    const css = await buildGlobalsCss(['bg-ink/50', 'bg-primary/90', 'border-border/50']);
+    expect(css).toContain('color-mix(');
+    expect(css).toContain('var(--color-ink)');
+    expect(css).toContain('var(--color-primary)');
+    expect(css).toContain('var(--color-border)');
+  });
+
+  it('no colour property that tokens.css defines is declared outside @layer theme (acceptance 10)', async () => {
+    const css = await buildGlobalsCss([]);
+    expect(declarationsOutsideLayer(css, 'theme', colourProperties)).toEqual([]);
+  });
 });

@@ -216,7 +216,7 @@ export default function ForumPage() {
                 <div className="absolute inset-0 rounded-2xl bg-linear-to-br/oklab from-indigo-500/10 to-pink-500/10 blur-xl animate-pulse" />
               </div>
               <div>
-                <h1 className="text-5xl font-extrabold heading-gradient tracking-tight">
+                <h1 className="text-5xl font-extrabold font-serif text-foreground tracking-tight">
                   {t('title')}
                 </h1>
                 <p className="text-muted-foreground mt-1">{t('subtitle')}</p>

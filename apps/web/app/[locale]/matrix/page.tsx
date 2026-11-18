@@ -16,17 +16,16 @@ export async function generateMetadata({
   return { title: t('title'), description: t('description') };
 }
 
-/** Accent token per feature badge: static class names so Tailwind generates them. */
+/** Badge tone per feature (ink on the muted fill): static class names so Tailwind generates them. */
 const BADGE_ACCENTS = {
-  lu: 'border-accent-matrix/40 bg-accent-matrix/10 text-accent-matrix-fg',
-  eigen: 'border-accent-symbolic/40 bg-accent-symbolic/10 text-accent-symbolic-fg',
-  gaussJordan: 'border-accent-solver/40 bg-accent-solver/10 text-accent-solver-fg',
-  complex: 'border-accent-complex/40 bg-accent-complex/10 text-accent-complex-fg',
+  lu: 'border-border bg-muted text-foreground',
+  eigen: 'border-border bg-muted text-foreground',
+  gaussJordan: 'border-border bg-muted text-foreground',
+  complex: 'border-border bg-muted text-foreground',
 } as const;
 
-/** Card surface: the theme card colour with a faint matrix-accent tint, readable in both themes. */
-const EXAMPLE_CARD_BACKGROUND =
-  'color-mix(in oklab, var(--color-card), var(--color-accent-matrix) 8%)';
+/** Card surface: the theme card colour (paper). */
+const EXAMPLE_CARD_BACKGROUND = 'var(--color-card)';
 
 export default async function MatrixPage() {
   const t = await getTranslations('matrix');
@@ -101,9 +100,9 @@ export default async function MatrixPage() {
         <header className="mb-10">
           <div className="flex items-center gap-4 mb-3">
             {/* Icon badge */}
-            <div className="p-3 rounded-2xl border border-accent-matrix/40 bg-accent-matrix/15 shrink-0">
+            <div className="p-3 rounded-2xl border border-border bg-muted shrink-0">
               <span
-                className="text-3xl font-mono font-bold leading-none select-none text-accent-matrix-fg"
+                className="text-3xl font-mono font-bold leading-none select-none text-foreground"
                 aria-hidden="true"
               >
                 M
@@ -112,7 +111,7 @@ export default async function MatrixPage() {
 
             <div>
               {/* Gradient heading */}
-              <h1 className="text-4xl font-bold heading-gradient">{t('pageTitle')}</h1>
+              <h1 className="text-4xl font-bold font-serif text-foreground">{t('pageTitle')}</h1>
               <p className="text-base text-muted-foreground mt-1">{t('pageSubtitle')}</p>
             </div>
           </div>
@@ -142,12 +141,12 @@ export default async function MatrixPage() {
             className="text-2xl font-semibold mb-4 flex items-center gap-2"
           >
             <span
-              className="inline-flex items-center justify-center size-8 rounded-lg bg-accent-matrix text-white text-sm font-bold"
+              className="inline-flex items-center justify-center size-8 rounded-lg bg-foreground text-background text-sm font-bold"
               aria-hidden="true"
             >
               λ
             </span>
-            <span className="heading-gradient">{t('eigenSection')}</span>
+            <span className="font-serif text-foreground">{t('eigenSection')}</span>
           </h2>
           {/* Glass morphism wrapper for eigen panel */}
           <div className="rounded-xl border border-border backdrop-blur-md bg-card/50 shadow-lg overflow-hidden">
@@ -157,7 +156,7 @@ export default async function MatrixPage() {
 
         {/* Features section with staggered Framer Motion cards */}
         <section className="mt-12 space-y-6">
-          <h2 className="text-2xl font-semibold heading-gradient">{t('features')}</h2>
+          <h2 className="text-2xl font-semibold font-serif text-foreground">{t('features')}</h2>
 
           {/* Client component: staggered Framer Motion entrance animations */}
           <MatrixFeatureCards />
@@ -165,7 +164,10 @@ export default async function MatrixPage() {
 
         {/* Example Usage section */}
         <section className="mt-12" aria-labelledby="examples-heading">
-          <h2 id="examples-heading" className="text-2xl font-semibold mb-6 heading-gradient">
+          <h2
+            id="examples-heading"
+            className="text-2xl font-semibold mb-6 font-serif text-foreground"
+          >
             {t('exampleUsage')}
           </h2>
 
@@ -175,8 +177,8 @@ export default async function MatrixPage() {
                 {
                   key: 'multiplication',
                   label: t('exampleLabels.multiplication'),
-                  text: 'text-accent-symbolic-fg',
-                  border: 'border-accent-symbolic/30',
+                  text: 'text-foreground',
+                  border: 'border-border',
                   lines: [
                     { prefix: `${t('matrixA')}:`, value: '[[1, 2], [3, 4]]' },
                     { prefix: `${t('matrixB')}:`, value: '[[5, 6], [7, 8]]' },
@@ -186,8 +188,8 @@ export default async function MatrixPage() {
                 {
                   key: 'determinant',
                   label: t('determinant'),
-                  text: 'text-accent-solver-fg',
-                  border: 'border-accent-solver/30',
+                  text: 'text-foreground',
+                  border: 'border-border',
                   lines: [
                     { prefix: `${t('matrixA')}:`, value: '[[1, 2], [3, 4]]' },
                     { prefix: 'det(A):', value: '-2' },
@@ -196,8 +198,8 @@ export default async function MatrixPage() {
                 {
                   key: 'inverse',
                   label: t('exampleLabels.inverse'),
-                  text: 'text-accent-complex-fg',
-                  border: 'border-accent-complex/30',
+                  text: 'text-foreground',
+                  border: 'border-border',
                   lines: [
                     { prefix: `${t('matrixA')}:`, value: '[[1, 2], [3, 4]]' },
                     { prefix: 'A⁻¹:', value: '[[-2, 1], [1.5, -0.5]]' },

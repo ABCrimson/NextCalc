@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readTokensTheme, resolveToken } from '@/test/design/colour-math';
 import {
   chipContrast,
   composite,
@@ -42,10 +43,13 @@ function declarations(css: string, opener: string): Map<string, Oklch> {
   return out;
 }
 
-const globals = read('globals.css');
 const palette = declarations(read('../node_modules/tailwindcss/theme.css'), '@theme');
-const lightTokens = declarations(globals, '@theme {');
-const darkTokens = new Map([...lightTokens, ...declarations(globals, "[data-theme='dark'] {")]);
+const tokenTheme = readTokensTheme();
+/** Page and card surfaces are both `--color-paper` (styles/tokens.css): its light and dark branch. */
+const paper = (scheme: 0 | 1): Oklch => resolveToken('--color-paper', scheme, tokenTheme).colour;
+
+/** Upper bound of the dark tinted panels (the former dark card colour); see the dark loop's comment. */
+const DARK_PANEL_BOUND: Oklch = [0.2, 0.015, 250];
 
 function get(map: Map<string, Oklch>, name: string): Oklch {
   const value = map.get(name);
@@ -54,8 +58,8 @@ function get(map: Map<string, Oklch>, name: string): Oklch {
 }
 
 const THEMES = {
-  light: { surfaces: ['background', 'card'].map((n) => get(lightTokens, n)) },
-  dark: { surfaces: ['background', 'card'].map((n) => get(darkTokens, n)) },
+  light: { surfaces: [paper(0)] },
+  dark: { surfaces: [paper(1), DARK_PANEL_BOUND] },
 } as const;
 
 /** Text at `alpha` over `surface`, measured against that surface. */
@@ -279,9 +283,7 @@ describe('inline light-dark() hue inks', () => {
     for (const surface of THEMES.light.surfaces) {
       expect(chipContrast(light, tint, alpha, surface)).toBeGreaterThanOrEqual(4.5);
     }
-    // Dark-theme cards and panels lay a translucent hue tint no lighter than oklch(0.18) over the
-    // page (oklch(0.16)); the card token oklch(0.20) is lighter than any of them, so the page and
-    // the card bound every dark surface the text sits on.
+    // Dark cards and panels lay a translucent hue tint over paper (oklch(0.17), styles/tokens.css); laid over paper instead of the old oklch(0.16) page it composes no lighter than oklch(0.19), so paper and DARK_PANEL_BOUND (oklch(0.20)) bound every dark surface the text sits on.
     for (const surface of THEMES.dark.surfaces) {
       expect(chipContrast(dark, tint, alpha, surface)).toBeGreaterThanOrEqual(4.5);
     }
@@ -330,8 +332,7 @@ describe('chaos canvas frames', () => {
 });
 
 describe('muted text keeps the full muted-foreground token', () => {
-  // muted-foreground is 4.5:1 only at full strength (globals.test.ts); at /70 it measured
-  // 3.02:1 light and 3.59:1 dark. Decorative icons may still fade it.
+  // muted-foreground is 4.5:1 only at full strength (test/design/contrast.test.ts); at /70 over paper it measures 3.20:1 light and 4.32:1 dark (test/wcag-contrast.ts). Decorative icons may still fade it.
   it.each([
     '[locale]/error.tsx',
     '[locale]/forum/page.tsx',
