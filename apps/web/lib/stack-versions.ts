@@ -1,19 +1,21 @@
 /**
- * Homepage tech-badge versions, derived from this package's manifest.
+ * Homepage tech-badge versions, derived from the installed packages.
  *
  * WHY THIS EXISTS: the hero badges used to be hardcoded JSX literals
  * ("TypeScript 6.0", "Tailwind 4.3.2"). Nothing in the gate can catch a stale
  * string — typecheck, lint and the full test suite all pass regardless of what
  * a <span> says — so they silently drifted a full major version behind the
- * lockfile and shipped that to production. The raw pins are now injected at
- * build time from package.json by next.config.ts and formatted here, so the
- * marketing copy cannot diverge from what actually ships.
+ * lockfile and shipped that to production. The installed versions (the `version`
+ * of each package's own package.json, never the manifest specifier, which is
+ * `catalog:` for the pnpm catalog) are now injected at build time by
+ * next.config.ts through lib/stack-env.ts and formatted here, so the marketing
+ * copy cannot diverge from what actually ships.
  *
  * NEVER hardcode a dependency version in a component. `stack-versions.test.ts`
  * fails the build if a version literal reappears in the homepage source.
  */
 
-/** Raw pins injected by next.config.ts; inlined as string literals at build time. */
+/** Raw installed versions injected by next.config.ts; inlined as string literals at build time. */
 const RAW = {
   typescript: process.env['NEXT_PUBLIC_STACK_TYPESCRIPT'],
   tailwind: process.env['NEXT_PUBLIC_STACK_TAILWIND'],
@@ -22,9 +24,9 @@ const RAW = {
 } as const;
 
 /**
- * Render an exact npm pin as display copy.
+ * Render an exact installed version as display copy.
  *
- * Stable releases keep their full `major.minor.patch`; prerelease pins collapse
+ * Stable releases keep their full `major.minor.patch`; prerelease versions collapse
  * to `major.minor-<channel>` so a badge stays readable without ever pretending
  * a canary is a stable release.
  *
@@ -39,7 +41,7 @@ export function formatVersion(raw: string | undefined): string {
 
   const [, major, minor, prerelease] = match;
   if (!prerelease) {
-    // Stable: show the pin verbatim (patch included).
+    // Stable: show the version verbatim (patch included).
     return raw.trim();
   }
   // Prerelease: first alphabetic token is the channel (dev, canary, rc, beta…).

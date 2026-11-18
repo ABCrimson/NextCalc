@@ -23,6 +23,14 @@ const pkg = JSON.parse(readFileSync(resolve(WEB_ROOT, 'package.json'), 'utf8')) 
 const pin = (name: string): string | undefined =>
   pkg.dependencies[name] ?? pkg.devDependencies[name];
 
+/** The `version` field of the installed package's own manifest. */
+const installedVersion = (name: string): string =>
+  (
+    JSON.parse(readFileSync(resolve(WEB_ROOT, 'node_modules', name, 'package.json'), 'utf8')) as {
+      version: string;
+    }
+  ).version;
+
 describe('formatVersion', () => {
   it('keeps a stable pin verbatim, patch included', () => {
     expect(formatVersion('4.3.3')).toBe('4.3.3');
@@ -63,9 +71,23 @@ describe('badge wiring', () => {
     }
   });
 
-  it('injects each badge from its documented manifest key', () => {
+  it('injects each badge from the installed version of its documented manifest key', () => {
     for (const [badge, manifestKey] of Object.entries(STACK_MANIFEST_KEYS)) {
-      expect(stackEnv[envName(badge)], `${badge} env value`).toBe(pin(manifestKey));
+      // The manifest holds either the exact version or a `catalog:` specifier
+      // (the versions then live in pnpm-workspace.yaml); the badge never shows
+      // the specifier, only the installed package's own version.
+      const specifier = pin(manifestKey);
+      expect(
+        specifier === installedVersion(manifestKey) || specifier?.startsWith('catalog:'),
+        `${manifestKey} specifier ${specifier}`,
+      ).toBe(true);
+      expect(stackEnv[envName(badge)], `${badge} env value`).toBe(installedVersion(manifestKey));
+    }
+  });
+
+  it('every badge value is a version, never a specifier such as catalog:', () => {
+    for (const [name, value] of Object.entries(stackEnv)) {
+      expect(value, name).toMatch(/^\d+\.\d+\.\d+/);
     }
   });
 
@@ -84,7 +106,7 @@ describe('badge wiring', () => {
       const fresh = await import('../../lib/stack-versions');
       for (const [badge, manifestKey] of Object.entries(STACK_MANIFEST_KEYS)) {
         expect(fresh.STACK_VERSIONS[badge as keyof typeof fresh.STACK_VERSIONS]).toBe(
-          formatVersion(pin(manifestKey)),
+          formatVersion(installedVersion(manifestKey)),
         );
       }
     } finally {

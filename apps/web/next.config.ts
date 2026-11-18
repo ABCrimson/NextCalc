@@ -21,8 +21,9 @@ import { stackEnv } from './lib/stack-env';
 const nextConfig: NextConfig = {
   reactStrictMode: true,
 
-  // Build-time constants inlined as string literals (see lib/stack-env.ts);
-  // formatted for display by lib/stack-versions.ts.
+  // Build-time constants inlined as string literals (see lib/stack-env.ts):
+  // the installed versions of typescript, tailwindcss, react and next, read from
+  // their own package.json; formatted for display by lib/stack-versions.ts.
   env: { ...stackEnv },
 
   // React Compiler — automatic memoization (stable top-level option in 16.3).
