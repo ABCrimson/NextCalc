@@ -93,7 +93,7 @@ function MatrixCell({ row, col, drafts, invalid, isNashEquilibrium, onUpdate }: 
       className={[
         'relative rounded-lg border p-2.5 transition-all duration-200',
         isNashEquilibrium
-          ? 'bg-linear-to-br/oklab from-primary/20 via-primary/10 to-primary/5 border-primary/50'
+          ? 'bg-muted border-primary/50'
           : 'bg-linear-to-br/oklab from-background/80 to-card/60 border-border/70 hover:border-border',
       ].join(' ')}
       aria-label={t(isNashEquilibrium ? 'cellAriaNash' : 'cellAria', position)}

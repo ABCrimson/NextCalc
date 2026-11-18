@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
@@ -111,6 +113,21 @@ describe('GameTheoryPage player captions', () => {
       expect(caption).toHaveClass('text-muted-foreground');
       expect(caption.className).not.toMatch(/oklch/);
     }
+  });
+});
+
+describe('GameTheoryPage equilibrium cell', () => {
+  // Ruling 65: the P2 caption is ink-muted (4.5:1 on a flat surface); a gradient
+  // fill leaves it at 4.11:1 under its darkest corner, so the cell takes the flat
+  // muted surface, on which ink-muted is pinned (contrast.test.ts, 'ink-muted on
+  // muted surface (ink 6 %)').
+  it('fills the equilibrium cell with bg-muted and no gradient', () => {
+    const source = readFileSync(resolve(import.meta.dirname, 'page.tsx'), 'utf8');
+    const branch = source.match(/isNashEquilibrium\s*\?\s*'([^']*)'/);
+    expect(branch).not.toBeNull();
+    const classes = (branch?.[1] ?? '').split(' ');
+    expect(classes).toContain('bg-muted');
+    expect(classes.some((token) => token.startsWith('bg-linear-to'))).toBe(false);
   });
 });
 
