@@ -98,9 +98,12 @@ export function Display({ expression, result, status = 'idle', mode, angle }: Di
       </div>
 
       <Card className="p-6 rounded-2xl" role="region" aria-label={t('display')}>
-        {/* Top bar: tab switcher on the left, share button on the right */}
-        <div className="flex items-start justify-between mb-6 gap-3 min-w-0">
-          <Tabs defaultValue="plain" className="flex-1 min-w-0">
+        {/* Top bar: tab switcher on the left, share button on the right. The row wraps, so on
+            a narrow card the actions drop under the tabs instead of overlapping them: the tabs
+            are never narrower than their tab list (min-w-fit), and each panel's own width is
+            contained so a long result scrolls inside it rather than widening the tabs. */}
+        <div className="flex flex-wrap items-start justify-between mb-6 gap-x-3 gap-y-3 min-w-0">
+          <Tabs defaultValue="plain" className="flex-1 min-w-fit">
             <TabsList className="p-1.5 rounded-xl border border-border">
               <TabsTrigger
                 value="plain"
@@ -116,7 +119,7 @@ export function Display({ expression, result, status = 'idle', mode, angle }: Di
               </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="plain">
+            <TabsContent value="plain" className="contain-inline-size">
               <m.div {...contentVariants} className="text-right space-y-3 min-w-0">
                 <fieldset
                   className="m-0 min-w-0 border-0 p-0 text-base text-muted-foreground font-mono min-h-[1.75rem] tracking-wider overflow-x-auto whitespace-nowrap scrollbar-none"
@@ -141,7 +144,7 @@ export function Display({ expression, result, status = 'idle', mode, angle }: Di
               </m.div>
             </TabsContent>
 
-            <TabsContent value="latex">
+            <TabsContent value="latex" className="contain-inline-size">
               <m.div {...contentVariants} className="text-right space-y-3 min-w-0">
                 {expression && (
                   <fieldset
@@ -167,7 +170,8 @@ export function Display({ expression, result, status = 'idle', mode, angle }: Di
             </TabsContent>
           </Tabs>
 
-          {/* Share + Export buttons — floated to the top-right of the display card.
+          {/* Share + Export buttons — at the top-right of the display card, or on their own
+              line under the tabs when the row wraps.
               exactOptionalPropertyTypes: use conditional spread so we never
               pass `undefined` to an optional prop typed without `undefined`. */}
           <div className="flex-shrink-0 self-start flex items-center gap-1">

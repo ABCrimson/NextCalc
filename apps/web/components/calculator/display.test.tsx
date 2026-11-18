@@ -75,3 +75,23 @@ describe('Display tab list surface (spec 5.8: no glass)', () => {
     expect(classes).not.toContain('border-white/');
   });
 });
+
+describe('Display toolbar row (ruling 70: the tabs and the actions never overlap)', () => {
+  const source = readFileSync(resolve(import.meta.dirname, 'display.tsx'), 'utf8');
+
+  it('wraps the row, with a row gap, so the actions drop under the tabs', () => {
+    const row = source.match(/<div className="([^"]*justify-between[^"]*)">\s*<Tabs /);
+    expect(row).not.toBeNull();
+    const classes = (row?.[1] ?? '').split(/\s+/);
+    expect(classes).toContain('flex-wrap');
+    expect(classes.some((name) => /^gap-y-/.test(name))).toBe(true);
+  });
+
+  it('keeps the tabs at least as wide as their tab list, with the panels contained', () => {
+    const tabs = source.match(/<Tabs defaultValue="plain" className="([^"]*)"/);
+    expect(tabs?.[1]?.split(/\s+/)).toContain('min-w-fit');
+    const panels = [...source.matchAll(/<TabsContent value="[a-z]+" className="([^"]*)"/g)];
+    expect(panels).toHaveLength(2);
+    for (const panel of panels) expect(panel[1]?.split(/\s+/)).toContain('contain-inline-size');
+  });
+});
