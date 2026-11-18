@@ -38,4 +38,12 @@ describe('SolverPageContent', () => {
       /--color-(accent|heading)-/,
     );
   });
+
+  it('lets the H1 shrink and wrap at 360 px instead of widening the page (WL-8)', () => {
+    render(<SolverPageContent />);
+    const h1 = screen.getByRole('heading', { level: 1 });
+    for (const cls of ['text-3xl', 'sm:text-4xl', 'wrap-break-word']) expect(h1).toHaveClass(cls);
+    expect(h1).not.toHaveClass('text-4xl');
+    expect(h1.parentElement).toHaveClass('min-w-0');
+  });
 });

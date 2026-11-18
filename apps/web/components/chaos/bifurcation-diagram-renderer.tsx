@@ -13,6 +13,7 @@ import {
   useState,
 } from 'react';
 import { useCanvasSize } from '@/components/plots/use-canvas-size';
+import { plexMono, plexSans } from '@/styles/fonts';
 import {
   BIFURCATION_DEFAULTS,
   type BifurcationGPUParams,
@@ -752,7 +753,7 @@ export function BifurcationDiagramRenderer({
       ctx.stroke();
       ctx.globalAlpha = 1;
       ctx.fillStyle = '#475569';
-      ctx.font = '10px ui-monospace, monospace';
+      ctx.font = `10px ${plexMono.style.fontFamily}`;
       ctx.textAlign = 'right';
       ctx.fillText(tick(val), m.left - 8, y + 3.5);
     }
@@ -768,7 +769,7 @@ export function BifurcationDiagramRenderer({
       ctx.stroke();
       ctx.globalAlpha = 1;
       ctx.fillStyle = '#475569';
-      ctx.font = '10px ui-monospace, monospace';
+      ctx.font = `10px ${plexMono.style.fontFamily}`;
       ctx.textAlign = 'center';
       ctx.fillText(tick(rVal), x, m.top + plotH + 18);
     }
@@ -874,7 +875,7 @@ export function BifurcationDiagramRenderer({
     xAxisGrad.addColorStop(0.5, '#38bdf8');
     xAxisGrad.addColorStop(1, '#a78bfa');
     ctx.fillStyle = xAxisGrad;
-    ctx.font = 'bold 13px ui-sans-serif, sans-serif';
+    ctx.font = `bold 13px ${plexSans.style.fontFamily}`;
     ctx.textAlign = 'center';
     ctx.fillText(t(`axis.${meta.rAxisKey}`), m.left + plotW / 2, H - 12);
     ctx.translate(16, m.top + plotH / 2);
@@ -890,7 +891,7 @@ export function BifurcationDiagramRenderer({
     titleGrad.addColorStop(0.5, '#c4b5fd');
     titleGrad.addColorStop(1, '#a5b4fc');
     ctx.fillStyle = titleGrad;
-    ctx.font = 'bold 16px ui-sans-serif, sans-serif';
+    ctx.font = `bold 16px ${plexSans.style.fontFamily}`;
     ctx.textAlign = 'center';
     ctx.shadowBlur = 8;
     ctx.shadowColor = 'rgba(129,140,248,0.7)';
@@ -919,7 +920,7 @@ export function BifurcationDiagramRenderer({
     ctx.lineWidth = 1;
     ctx.strokeRect(bx, by, bw, bh);
     ctx.fillStyle = '#06b6d4';
-    ctx.font = 'bold 10px ui-monospace, monospace';
+    ctx.font = `bold 10px ${plexMono.style.fontFamily}`;
     ctx.textAlign = 'center';
     ctx.fillText(
       t('canvas.badge', { points: format.number(visibleCount), ms: elapsedText }),

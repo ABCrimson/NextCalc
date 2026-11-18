@@ -7,6 +7,7 @@ import { APP_URL } from './[locale]/seo';
 
 const cookieValue = vi.hoisted(() => ({ theme: undefined as string | undefined }));
 const cspValue = vi.hoisted(() => ({ csp: "script-src 'self' 'nonce-abc'" }));
+const localeValue = vi.hoisted(() => ({ locale: 'en' }));
 
 vi.mock('next/headers', () => ({
   headers: async () => new Headers({ 'content-security-policy': cspValue.csp }),
@@ -15,14 +16,11 @@ vi.mock('next/headers', () => ({
       name === 'theme' && cookieValue.theme ? { value: cookieValue.theme } : undefined,
   }),
 }));
-vi.mock('next/font/google', () => ({
-  Inter: () => ({ variable: 'inter' }),
-  JetBrains_Mono: () => ({ variable: 'mono' }),
-}));
-vi.mock('next-intl/server', () => ({ getLocale: async () => 'en' }));
+vi.mock('next-intl/server', () => ({ getLocale: async () => localeValue.locale }));
 vi.mock('@vercel/analytics/next', () => ({ Analytics: () => null }));
 vi.mock('@vercel/speed-insights/next', () => ({ SpeedInsights: () => null }));
 
+import { fontVariableClasses } from '@/styles/fonts';
 import RootLayout, { generateViewport, metadata } from './layout';
 
 describe('generateViewport', () => {
@@ -99,4 +97,21 @@ describe('root layout metadata', () => {
     expect(metadata.manifest).toBeUndefined();
     expect(readFileSync(join(__dirname, 'layout.tsx'), 'utf8')).not.toContain('/manifest.json');
   });
+});
+
+describe('root layout fonts (spec 5.3)', () => {
+  beforeEach(() => {
+    cookieValue.theme = undefined;
+    localeValue.locale = 'en';
+  });
+
+  it.each(['en', 'ja', 'zh', 'de'])(
+    'puts every next/font variable class on <html> and none on <body> (%s)',
+    async (locale) => {
+      localeValue.locale = locale;
+      const html = renderToStaticMarkup(await RootLayout({ children: null }));
+      expect(html).toMatch(new RegExp(`<html[^>]*class="${fontVariableClasses(locale)}"`));
+      expect(html).toContain('<body class="antialiased">');
+    },
+  );
 });

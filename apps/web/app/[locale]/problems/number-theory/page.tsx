@@ -28,6 +28,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { DisplayMath, MathRenderer } from '@/components/ui/math-renderer';
 import { cn } from '@/lib/utils';
+import { plexMono } from '@/styles/fonts';
 import { useSupportsWebGPU } from '../../use-supports-webgpu';
 
 // =============================================================================
@@ -1190,7 +1191,7 @@ function FactorTreeCanvas({ root }: { root: FactorNode }) {
 
       const label = String(node.value);
       c.fillStyle = '#ffffff';
-      c.font = `bold ${label.length > 4 ? 10 : 13}px monospace`;
+      c.font = `bold ${label.length > 4 ? 10 : 13}px ${plexMono.style.fontFamily}`;
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.fillText(label.length > 8 ? '…' : label, node.x, node.y);
@@ -2000,7 +2001,7 @@ function SieveCanvas({ cells, limit, currentPrime }: SieveCanvasProps) {
       // Only draw text if cells are large enough
       if (cellSize >= 14) {
         ctx.fillStyle = state === 1 || state === 3 ? '#ffffff' : '#64748b';
-        ctx.font = `${cellSize >= 20 ? 11 : 8}px monospace`;
+        ctx.font = `${cellSize >= 20 ? 11 : 8}px ${plexMono.style.fontFamily}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(String(n), x + cellSize / 2, y + cellSize / 2);
@@ -2922,7 +2923,7 @@ function FibonacciCanvas({ terms }: { terms: bigint[] }) {
       if (terms.length <= 20 && barW > 18) {
         const label = String(terms[i]);
         ctx.fillStyle = '#94a3b8';
-        ctx.font = '9px monospace';
+        ctx.font = `9px ${plexMono.style.fontFamily}`;
         ctx.textAlign = 'center';
         ctx.fillText(label.length > 6 ? '' : label, x + barW / 2, H - 4);
       }
@@ -3299,12 +3300,12 @@ function CollatzCanvas({ seq }: { seq: bigint[] }) {
     ctx.fill();
 
     ctx.fillStyle = '#ef4444';
-    ctx.font = '11px monospace';
+    ctx.font = `11px ${plexMono.style.fontFamily}`;
     ctx.textAlign = 'center';
     ctx.fillText(String(maxVal), px, py - 8);
 
     ctx.fillStyle = '#94a3b8';
-    ctx.font = '10px monospace';
+    ctx.font = `10px ${plexMono.style.fontFamily}`;
     ctx.textAlign = 'left';
     ctx.fillText(`n=${String(seq[0])}`, pad + 2, H - pad - 4);
     ctx.textAlign = 'right';

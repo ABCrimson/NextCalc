@@ -9,6 +9,7 @@
 
 import { act, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { plexSans } from '@/styles/fonts';
 import type { GraphEdge, GraphNode } from './UnifiedGraphRenderer';
 
 const reducedMotion = { value: false };
@@ -476,5 +477,45 @@ describe('UnifiedGraphRenderer frontier nodes', () => {
       flushFrames(5);
     });
     expect(setLineDash).not.toHaveBeenCalled();
+  });
+});
+
+describe('UnifiedGraphRenderer label font (ruling 13)', () => {
+  it('sets every canvas font in the loaded Plex Sans family, never Inter', () => {
+    const family = plexSans.style.fontFamily;
+    const fonts: string[] = [];
+    const ctx = makeContextStub();
+    let current = '';
+    Object.defineProperty(ctx, 'font', {
+      get: () => current,
+      set: (value: string) => {
+        current = value;
+        fonts.push(value);
+      },
+    });
+    getContextSpy.mockImplementation((kind: string) => (kind === '2d' ? ctx : null));
+    render(
+      <UnifiedGraphRenderer
+        nodes={[
+          { id: 'A', label: 'A', x: 100, y: 100, badge: '(3)', distance: 2 },
+          { id: 'B', label: 'B', x: 300, y: 100 },
+        ]}
+        edges={IDLE_EDGES}
+        config={{ enablePhysics: false, showEdgeWeights: true, nodeRadius: 24 }}
+        showParticles={false}
+      />,
+    );
+    act(() => {
+      flushFrames(5);
+    });
+    expect(fonts.filter((font) => !font.endsWith(` ${family}`))).toEqual([]);
+    expect(fonts).toEqual(
+      expect.arrayContaining([
+        `12px ${family}`,
+        `bold 14px ${family}`,
+        `bold 11px ${family}`,
+        `10px ${family}`,
+      ]),
+    );
   });
 });

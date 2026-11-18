@@ -49,6 +49,7 @@ import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { FieldEquationType } from '@/lib/simulation/direction-field';
+import { plexMono } from '@/styles/fonts';
 import { useSupportsWebGPU } from '../../use-supports-webgpu';
 import { type ODEGPUResources, useODEGPU } from './ode-gpu';
 
@@ -1154,7 +1155,7 @@ function SolutionCurveCanvas({
     }
 
     ctx.fillStyle = 'oklch(0.6 0.05 240)';
-    ctx.font = '11px monospace';
+    ctx.font = `11px ${plexMono.style.fontFamily}`;
     for (let i = 0; i <= steps; i++) {
       const xVal = xMin + (i / steps) * (xMax - xMin);
       ctx.fillText(xVal.toFixed(1), (i / steps) * SIZE_W + 2, SIZE_H - 4);

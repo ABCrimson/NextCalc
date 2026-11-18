@@ -383,7 +383,7 @@ export function Annotations({
                       textAnchor="middle"
                       dominantBaseline="auto"
                       fontSize="11"
-                      fontFamily="ui-monospace, monospace"
+                      className="font-mono"
                       fill={color}
                       stroke="var(--color-background)"
                       strokeWidth={3}

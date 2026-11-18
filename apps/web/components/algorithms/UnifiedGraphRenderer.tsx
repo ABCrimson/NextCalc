@@ -35,6 +35,7 @@ import {
 } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { plexSans } from '@/styles/fonts';
 
 // ============================================================================
 // Particle System Types
@@ -543,7 +544,7 @@ export function UnifiedGraphRenderer({
       if (showEdgeWeights && edge.weight !== undefined) {
         const midX = (sx + tx) / 2;
         const midY = (sy + ty) / 2;
-        ctx.font = '12px Inter, sans-serif';
+        ctx.font = `12px ${plexSans.style.fontFamily}`;
         ctx.fillStyle = COLORS.label.background;
         ctx.strokeStyle = COLORS.label.border;
         ctx.lineWidth = 1;
@@ -590,7 +591,7 @@ export function UnifiedGraphRenderer({
       ctx.shadowBlur = 0;
 
       if (showLabels) {
-        ctx.font = 'bold 14px Inter, sans-serif';
+        ctx.font = `bold 14px ${plexSans.style.fontFamily}`;
         ctx.fillStyle = COLORS.label.text;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -598,13 +599,13 @@ export function UnifiedGraphRenderer({
         // Secondary lines stack below the node; fillText does not break lines.
         let lineY = y + radius + 12;
         if (node.badge !== undefined) {
-          ctx.font = 'bold 11px Inter, sans-serif';
+          ctx.font = `bold 11px ${plexSans.style.fontFamily}`;
           ctx.fillStyle = COLORS.label.text;
           ctx.fillText(node.badge, x, lineY);
           lineY += 13;
         }
         if (node.distance !== undefined) {
-          ctx.font = '10px Inter, sans-serif';
+          ctx.font = `10px ${plexSans.style.fontFamily}`;
           ctx.fillStyle = COLORS.label.text;
           ctx.fillText(`d:${node.distance.toFixed(1)}`, x, lineY);
         }

@@ -1,7 +1,6 @@
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import type { Metadata, Viewport } from 'next';
-import { Inter, JetBrains_Mono } from 'next/font/google';
 import { cookies, headers } from 'next/headers';
 import { getLocale } from 'next-intl/server';
 import type { ReactNode } from 'react';
@@ -12,20 +11,9 @@ import {
   themeColorSyncScript,
   themeInitScript,
 } from '@/lib/theme-constants';
+import { fontVariableClasses } from '@/styles/fonts';
 import { APP_URL, TITLE_TEMPLATE } from './[locale]/seo';
 import './globals.css';
-
-const inter = Inter({
-  subsets: ['latin'],
-  variable: '--font-sans',
-  display: 'swap',
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  variable: '--font-mono',
-  display: 'swap',
-});
 
 // Version strings come from STACK_VERSIONS (derived from package.json at build time).
 // They are user-facing via search results and social cards, so a hardcoded literal here
@@ -134,7 +122,8 @@ export async function generateViewport(): Promise<Viewport> {
  * `color-scheme` on <html>, preventing a flash of the wrong theme. A `system`
  * preference (the cookie is absent or `system`) is resolved by the inline
  * theme-init script from `prefers-color-scheme` before first paint. The web
- * app manifest link comes from `app/manifest.ts`.
+ * app manifest link comes from `app/manifest.ts`. Every next/font variable class goes on <html>
+ * (spec 5.3), so the --font-* tokens resolve at :root; the CJK class is added only for ja or zh.
  */
 export default async function RootLayout({
   children,
@@ -154,6 +143,7 @@ export default async function RootLayout({
   return (
     <html
       lang={locale}
+      className={fontVariableClasses(locale)}
       suppressHydrationWarning
       {...(serverTheme ? { 'data-theme': serverTheme, style: { colorScheme: serverTheme } } : {})}
     >
@@ -174,10 +164,7 @@ export default async function RootLayout({
           dangerouslySetInnerHTML={{ __html: themeColorSyncScript() }}
         />
       </head>
-      <body
-        className={`${inter.variable} ${jetbrainsMono.variable} antialiased`}
-        suppressHydrationWarning
-      >
+      <body className="antialiased" suppressHydrationWarning>
         {children}
         <Analytics />
         <SpeedInsights />

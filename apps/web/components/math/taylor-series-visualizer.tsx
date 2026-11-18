@@ -989,7 +989,7 @@ function TaylorPlot({
                   textAnchor="middle"
                   fontSize="10"
                   fill="oklch(0.55 0.015 250)"
-                  fontFamily="ui-monospace, monospace"
+                  className="font-mono"
                 >
                   {t % 1 === 0 ? t : t.toFixed(1)}
                 </text>
@@ -1018,7 +1018,7 @@ function TaylorPlot({
                   textAnchor="end"
                   fontSize="10"
                   fill="oklch(0.55 0.015 250)"
-                  fontFamily="ui-monospace, monospace"
+                  className="font-mono"
                 >
                   {t % 1 === 0 ? t : t.toFixed(1)}
                 </text>
@@ -1033,7 +1033,7 @@ function TaylorPlot({
           textAnchor="middle"
           fontSize="11"
           fill="oklch(0.50 0.015 250)"
-          fontFamily="ui-monospace, monospace"
+          className="font-mono"
           fontStyle="italic"
         >
           x
@@ -1044,7 +1044,7 @@ function TaylorPlot({
           textAnchor="middle"
           fontSize="11"
           fill="oklch(0.50 0.015 250)"
-          fontFamily="ui-monospace, monospace"
+          className="font-mono"
           fontStyle="italic"
           transform={`rotate(-90, 12, ${(dims.paddingTop + dims.height - dims.paddingBottom) / 2})`}
         >
@@ -1078,13 +1078,7 @@ function TaylorPlot({
                 ) : (
                   <line x1="8" y1={yOff} x2="30" y2={yOff} stroke={item.color} strokeWidth="2.5" />
                 )}
-                <text
-                  x="36"
-                  y={yOff + 4}
-                  fontSize="10.5"
-                  fill={item.color}
-                  fontFamily="ui-monospace, monospace"
-                >
+                <text x="36" y={yOff + 4} fontSize="10.5" fill={item.color} className="font-mono">
                   {item.label}
                 </text>
               </g>

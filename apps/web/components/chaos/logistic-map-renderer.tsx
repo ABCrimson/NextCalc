@@ -14,6 +14,7 @@ import {
   useTransition,
 } from 'react';
 import { useCanvasSize } from '@/components/plots/use-canvas-size';
+import { plexMono, plexSans } from '@/styles/fonts';
 
 interface LogisticMapRendererProps {
   data: number[];
@@ -175,7 +176,7 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
       ctx.stroke();
       ctx.globalAlpha = 1;
       ctx.fillStyle = '#64748b';
-      ctx.font = '10px ui-monospace, monospace';
+      ctx.font = `10px ${plexMono.style.fontFamily}`;
       ctx.textAlign = 'right';
       ctx.fillText(
         format.number(val, { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
@@ -198,7 +199,7 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
       if (minSpacing >= 36 || i === 0 || i === NUM_V) {
         ctx.globalAlpha = 1;
         ctx.fillStyle = '#64748b';
-        ctx.font = '10px ui-monospace, monospace';
+        ctx.font = `10px ${plexMono.style.fontFamily}`;
         ctx.textAlign = 'center';
         ctx.fillText(format.number(idx), x, m.top + plotH + 16);
       }
@@ -328,14 +329,14 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
     ctx.shadowBlur = 5;
     ctx.shadowColor = 'rgba(129,140,248,0.5)';
     ctx.fillStyle = '#a5b4fc';
-    ctx.font = 'bold 13px ui-sans-serif, sans-serif';
+    ctx.font = `bold 13px ${plexSans.style.fontFamily}`;
     ctx.textAlign = 'center';
     ctx.fillText(t('axisIteration'), m.left + plotW / 2, H - 10);
     ctx.translate(14, m.top + plotH / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#a5b4fc';
-    ctx.font = 'bold 13px ui-sans-serif, sans-serif';
+    ctx.font = `bold 13px ${plexSans.style.fontFamily}`;
     ctx.fillText(title, 0, 0);
     ctx.restore();
 
@@ -345,7 +346,7 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
     titleGrad.addColorStop(0.5, '#c084fc');
     titleGrad.addColorStop(1, '#818cf8');
     ctx.fillStyle = titleGrad;
-    ctx.font = 'bold 15px ui-sans-serif, sans-serif';
+    ctx.font = `bold 15px ${plexSans.style.fontFamily}`;
     ctx.textAlign = 'center';
     ctx.shadowBlur = 8;
     ctx.shadowColor = 'rgba(129,140,248,0.7)';
@@ -364,7 +365,7 @@ export function LogisticMapRenderer({ data, title = 'x(n)' }: LogisticMapRendere
       ctx.lineWidth = 1;
       ctx.strokeRect(bx, by, bw, bh);
       ctx.fillStyle = '#06b6d4';
-      ctx.font = 'bold 10px ui-monospace, monospace';
+      ctx.font = `bold 10px ${plexMono.style.fontFamily}`;
       ctx.textAlign = 'center';
       ctx.fillText(t('zoomBadge', { zoom: zoomText(zoom) }), bx + bw / 2, by + 14);
       ctx.restore();

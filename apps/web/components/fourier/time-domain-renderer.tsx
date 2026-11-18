@@ -11,6 +11,7 @@ import {
   useState,
 } from 'react';
 import { useCanvasSize } from '@/components/plots/use-canvas-size';
+import { plexMono, plexSans } from '@/styles/fonts';
 
 interface TimeDomainRendererProps {
   signal: number[];
@@ -161,7 +162,7 @@ export function TimeDomainRenderer({ signal, sampleRate = 1 }: TimeDomainRendere
         const value = signalStats.max - (i / numHLines) * signalStats.range;
         ctx.globalAlpha = 1;
         ctx.fillStyle = '#94a3b8';
-        ctx.font = 'bold 11px ui-monospace, monospace';
+        ctx.font = `bold 11px ${plexMono.style.fontFamily}`;
         ctx.textAlign = 'right';
         ctx.shadowBlur = 4;
         ctx.shadowColor = 'rgba(0,0,0,0.8)';
@@ -185,7 +186,7 @@ export function TimeDomainRenderer({ signal, sampleRate = 1 }: TimeDomainRendere
       ctx.stroke();
       ctx.globalAlpha = 1;
       ctx.fillStyle = '#94a3b8';
-      ctx.font = 'bold 11px ui-monospace, monospace';
+      ctx.font = `bold 11px ${plexMono.style.fontFamily}`;
       ctx.textAlign = 'center';
       ctx.shadowBlur = 4;
       ctx.shadowColor = 'rgba(0,0,0,0.8)';
@@ -317,7 +318,7 @@ export function TimeDomainRenderer({ signal, sampleRate = 1 }: TimeDomainRendere
     xLabelGradient.addColorStop(0.5, '#06b6d4');
     xLabelGradient.addColorStop(1, '#8b5cf6');
     ctx.fillStyle = xLabelGradient;
-    ctx.font = 'bold 14px ui-sans-serif, sans-serif';
+    ctx.font = `bold 14px ${plexSans.style.fontFamily}`;
     ctx.textAlign = 'center';
     ctx.shadowBlur = 6;
     ctx.shadowColor = 'rgba(99,102,241,0.6)';
@@ -333,7 +334,7 @@ export function TimeDomainRenderer({ signal, sampleRate = 1 }: TimeDomainRendere
     titleGradient.addColorStop(0.5, '#c4b5fd');
     titleGradient.addColorStop(1, '#a5b4fc');
     ctx.fillStyle = titleGradient;
-    ctx.font = 'bold 16px ui-sans-serif, sans-serif';
+    ctx.font = `bold 16px ${plexSans.style.fontFamily}`;
     ctx.textAlign = 'center';
     ctx.shadowBlur = 8;
     ctx.shadowColor = 'rgba(99,102,241,0.8)';
@@ -352,7 +353,7 @@ export function TimeDomainRenderer({ signal, sampleRate = 1 }: TimeDomainRendere
     ctx.lineWidth = 1;
     ctx.strokeRect(badgeX, badgeY, badgeW, badgeH);
     ctx.fillStyle = '#06b6d4';
-    ctx.font = 'bold 10px ui-monospace, monospace';
+    ctx.font = `bold 10px ${plexMono.style.fontFamily}`;
     ctx.textAlign = 'center';
     ctx.fillText(
       `${signal.length.toLocaleString()} samples • ${frameTime.toFixed(1)}ms • ${(1000 / frameTime).toFixed(0)} fps`,

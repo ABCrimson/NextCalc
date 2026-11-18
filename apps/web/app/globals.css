@@ -15,6 +15,11 @@
   /* Motion: duration of the transition-smooth utility (its curve is --ease-in-out) */
   --duration-smooth: 300ms;
 
+  /* Slashed zero wherever Plex Mono sets code or numbers (spec 5.3). Tailwind
+     applies this sub-key in preflight's code, kbd, samp and pre rule and in the
+     font-mono utility; --font-mono itself lives in styles/tokens.css. */
+  --font-mono--font-feature-settings: 'zero';
+
   /* ============================================
      Topic category colors — semantic oklch tokens for ui/topic-tag.tsx.
      Light values are the exact oklch of the prior Tailwind palette steps
@@ -225,6 +230,29 @@
     color: var(--color-foreground);
     font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
     min-height: 100dvh;
+  }
+
+  /* Ink & Light type (spec 5.3): Source Serif 4 headings, balanced headings,
+     pretty prose for long German and Russian lines, and maths in STIX Two Math.
+     The slashed mono zero is the --font-mono--font-feature-settings sub-key in @theme. */
+  h1 {
+    font-family: var(--font-serif);
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p,
+  li,
+  .receipt-line {
+    text-wrap: pretty;
+  }
+
+  math {
+    font-family: var(--font-math);
   }
 
   /* Modern selection styling */

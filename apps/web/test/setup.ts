@@ -358,3 +358,26 @@ vi.mock('motion/react', async () => {
     useSpring: (value: any) => value,
   };
 });
+
+// next/font/google is compiled away by Next's SWC transform (its runtime module is empty), so
+// every web test that reaches styles/fonts.ts gets these loaders. style.fontFamily has the shape
+// next/font emits: the family, then its metric-matched fallback. styles/fonts.test.ts replaces
+// this mock with its own to record the loader options.
+vi.mock('next/font/google', () => {
+  const loader = (name: string) => () => {
+    const family = name.replaceAll('_', ' ');
+    return {
+      className: `class-${name}`,
+      variable: `variable-${name}`,
+      style: { fontFamily: `'${family}', '${family} Fallback'` },
+    };
+  };
+  return {
+    IBM_Plex_Sans: loader('IBM_Plex_Sans'),
+    IBM_Plex_Mono: loader('IBM_Plex_Mono'),
+    Source_Serif_4: loader('Source_Serif_4'),
+    STIX_Two_Math: loader('STIX_Two_Math'),
+    IBM_Plex_Sans_JP: loader('IBM_Plex_Sans_JP'),
+    Noto_Sans_SC: loader('Noto_Sans_SC'),
+  };
+});

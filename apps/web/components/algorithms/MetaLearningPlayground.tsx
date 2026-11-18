@@ -24,6 +24,7 @@ import { Separator } from '@/components/ui/separator';
 import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
+import { plexMono, plexSans } from '@/styles/fonts';
 import { ANIMATION_DURATIONS, type AnimationSpeed, type MAMLState, type MAMLTask } from './types';
 
 /**
@@ -663,7 +664,7 @@ export function MetaLearningPlayground({
     // Axis labels — scale font size inversely with zoom for consistent size.
     const labelFontSize = 11 / zoom;
     ctx.fillStyle = 'rgba(130, 110, 200, 0.80)';
-    ctx.font = `bold ${labelFontSize}px ui-monospace, monospace`;
+    ctx.font = `bold ${labelFontSize}px ${plexMono.style.fontFamily}`;
     ctx.textAlign = 'center';
     ctx.fillText('x', W / 2, H - 6 / zoom);
     ctx.save();
@@ -680,7 +681,7 @@ export function MetaLearningPlayground({
     const legRowGap = 16;
     const legFontSize = 10 / zoom;
 
-    ctx.font = `${legFontSize}px system-ui, sans-serif`;
+    ctx.font = `${legFontSize}px ${plexSans.style.fontFamily}`;
     ctx.textAlign = 'left';
 
     // Meta-model swatch

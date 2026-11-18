@@ -231,8 +231,10 @@ export function SolverPageContent() {
               </span>
             </div>
 
-            <div>
-              <h1 className="text-4xl font-bold font-serif text-foreground">{t('title')}</h1>
+            <div className="min-w-0">
+              <h1 className="text-3xl sm:text-4xl font-bold font-serif text-foreground wrap-break-word">
+                {t('title')}
+              </h1>
               <p className="text-base text-muted-foreground mt-1">{t('page.subtitle')}</p>
             </div>
           </div>

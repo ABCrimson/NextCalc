@@ -228,7 +228,7 @@ function EigenVectorVisualisation2D({
           y={y2 - 6}
           fontSize={11}
           fill="var(--color-foreground)"
-          fontFamily="monospace"
+          className="font-mono"
           aria-hidden="true"
           tabIndex={-1}
         >
@@ -354,7 +354,7 @@ function EigenVectorVisualisation3D({
           y={ey}
           fontSize={9}
           fill={color}
-          fontFamily="monospace"
+          className="font-mono"
           aria-hidden="true"
           tabIndex={-1}
         >
@@ -401,7 +401,7 @@ function EigenVectorVisualisation3D({
           y={ey - 4}
           fontSize={10}
           fill="var(--color-foreground)"
-          fontFamily="monospace"
+          className="font-mono"
           aria-hidden="true"
           tabIndex={-1}
         >
@@ -537,7 +537,7 @@ function EigenVectorVisualisation4D({
           y={ey - 4}
           fontSize={10}
           fill="var(--color-foreground)"
-          fontFamily="monospace"
+          className="font-mono"
           aria-hidden="true"
           tabIndex={-1}
         >

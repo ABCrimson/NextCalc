@@ -898,6 +898,7 @@ export function PageRankGraphRenderer({
 
       {/* Zoom indicator */}
       <div
+        className="font-mono"
         style={{
           position: 'absolute',
           bottom: 12,
@@ -908,7 +909,6 @@ export function PageRankGraphRenderer({
           borderRadius: 8,
           fontSize: 11,
           color: 'rgba(255,255,255,0.7)',
-          fontFamily: 'monospace',
           userSelect: 'none',
         }}
       >

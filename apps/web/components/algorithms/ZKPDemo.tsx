@@ -434,9 +434,8 @@ function ProtocolSequenceDiagram({
                     x={midX}
                     y={mathY}
                     textAnchor="middle"
-                    fontFamily="'Courier New', monospace"
                     fontSize={10}
-                    className="fill-foreground"
+                    className="fill-foreground font-mono"
                     variants={labelVariants}
                     custom={prefersReduced ? 0 : 0.45 + i * 0.1}
                   >

@@ -16,6 +16,7 @@ import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
+import { plexSans } from '@/styles/fonts';
 import { computeAttentionHeads, fitTokens, PAD_TOKEN } from './transformer-attention';
 import {
   ANIMATION_DURATIONS,
@@ -261,7 +262,7 @@ export function TransformerVisualizer({
     const leftX = displayW * 0.2;
     const rightX = displayW * 0.8;
 
-    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.font = `bold 11px ${plexSans.style.fontFamily}`;
     ctx.textBaseline = 'middle';
 
     for (let i = 0; i < seqLen; i++) {
@@ -457,7 +458,7 @@ export function TransformerVisualizer({
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
-    ctx.font = 'bold 11px system-ui';
+    ctx.font = `bold 11px ${plexSans.style.fontFamily}`;
     ctx.textAlign = 'center';
 
     tokens.forEach((token, i) => {
@@ -505,7 +506,7 @@ export function TransformerVisualizer({
         }
 
         ctx.fillStyle = intensity > 0.52 ? '#ffffff' : `hsl(${hue}, 30%, 72%)`;
-        ctx.font = `bold ${intensity > 0.5 ? 10 : 9}px system-ui`;
+        ctx.font = `bold ${intensity > 0.5 ? 10 : 9}px ${plexSans.style.fontFamily}`;
         ctx.textAlign = 'center';
         ctx.shadowBlur = intensity > 0.5 ? 4 : 0;
         ctx.shadowColor = 'rgba(0,0,0,0.85)';
