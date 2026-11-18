@@ -250,29 +250,28 @@ The Cloudflare rate-limiter Worker compares SHA-256 digests of the presented and
 
 ### OKLCH Color Architecture
 
-Colors are defined in `apps/web/app/globals.css` using the OKLCH color space (P3 gamut, perceptually uniform):
+Colors are defined in `apps/web/styles/tokens.css` as `light-dark()` OKLCH pairs (perceptually uniform); the shadcn roles are remapped to ink and paper:
 
 ```css
-@theme {
-  --color-background: oklch(1 0 0);
-  --color-foreground: oklch(0.145 0 0);
-  --color-primary: oklch(0.205 0.006 286.029);
-  /* ... */
-}
+--color-paper: light-dark(oklch(0.985 0.004 95), oklch(0.17 0.012 260));
+--color-ink: light-dark(oklch(0.22 0.015 260), oklch(0.93 0.008 95));
+--color-background: var(--color-paper);
 ```
+
+Fonts come from `apps/web/styles/fonts.ts` (IBM Plex Sans, IBM Plex Mono, Source Serif 4, STIX Two Math, IBM Plex Sans JP and Noto Sans SC for `ja` and `zh`). Colour is evidence: raw palette utilities are frozen per file by `apps/web/test/design/raw-colour-ratchet.json`.
 
 ### Design System Layers
 
-1. **CSS Custom Properties** -- OKLCH color tokens in `globals.css`
+1. **CSS Custom Properties** -- OKLCH color tokens in `styles/tokens.css`, imported by `globals.css` (which keeps the topic tokens, `pop`, `page-gutter` and the density rows)
 2. **Tailwind 4** -- CSS-first config via `@theme` directive (no `tailwind.config.ts` for colors)
 3. **Semantic Tokens** -- `bg-background`, `text-foreground`, `border-border` etc.
-4. **Glass Morphism** -- `oklch()` + `backdrop-filter` + SVG noise texture
+4. **Overlays** -- `@utility overlay` (raised paper with a backdrop blur) on the scrolled nav and overlays only, `shadow-overlay`, entry through `pop`
 5. **Modern CSS** -- nesting, `@property`, `color-mix()`, `@starting-style`, `interpolate-size`
 
 ### Component Library
 
 - **shadcn/ui** -- CLI-installed components (not npm package), stored in `apps/web/components/ui/`
-- **Radix UI** -- Unified `radix-ui@1.7` package (replaces individual `@radix-ui/*` packages)
+- **Radix UI** -- Unified `radix-ui` package (the pin lives in `apps/web/package.json`) (replaces individual `@radix-ui/*` packages)
 - **Motion** (`motion/react`) -- Layout animations, `prefers-reduced-motion` support
 
 ### Favicon & PWA Icons

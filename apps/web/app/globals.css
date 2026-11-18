@@ -9,8 +9,8 @@
    silently track prefers-color-scheme, decoupled from the in-app toggle. */
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
-/* Topic-tag colours (learning content only, spec 5.2) and the transition-smooth duration.
-   Every other token lives in styles/tokens.css. */
+/* Topic-tag colours (learning content only, spec 5.2), the transition-smooth duration and the
+   slashed-zero sub-key of --font-mono. Every other token lives in styles/tokens.css. */
 @theme {
   /* Motion: duration of the transition-smooth utility (its curve is --ease-in-out) */
   --duration-smooth: 300ms;
@@ -268,7 +268,7 @@
 }
 
 /* ============================================
-   Component Layer - Animations
+   Component Layer - Animations and density rows
    ============================================ */
 @layer components {
   /* Slide up animation */

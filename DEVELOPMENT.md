@@ -230,12 +230,14 @@ Regardless of which compiler gates a given package:
 
 ### Styling (OKLCH + Tailwind 4)
 
-- OKLCH color system (P3 gamut, perceptually uniform) defined in `apps/web/app/globals.css`
+- Colour tokens are defined in `apps/web/styles/tokens.css` as `light-dark()` OKLCH pairs (perceptually uniform), with the shadcn roles remapped to ink and paper; `apps/web/app/globals.css` imports it and keeps the topic tokens, `pop`, `overlay`, `page-gutter` and the density rows
+- Fonts come from `apps/web/styles/fonts.ts`: IBM Plex Sans, IBM Plex Mono, Source Serif 4, STIX Two Math, and IBM Plex Sans JP and Noto Sans SC for `ja` and `zh`
 - Semantic color tokens: `text-foreground`, `bg-background`, `border-border`, `text-muted-foreground` -- never use `gray-*` or `slate-*` directly
 - CSS variables store full `oklch()` values, referenced with `var(--color-*)` (not wrapped in `hsl()`)
+- Shadows only on overlays (`shadow-overlay`); overlays enter through `pop`
+- Colour is evidence: raw palette utilities are frozen per file by `apps/web/test/design/raw-colour-ratchet.json`
 - Focus rings: `focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`
 - Canvas renderers use dynamic HSL for programmatic color -- this is acceptable
-- `text-white` on gradient backgrounds is intentional contrast
 
 ### Radix UI (Unified Package)
 

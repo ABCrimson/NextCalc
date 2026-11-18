@@ -430,10 +430,8 @@ Components use Tailwind CSS and respect the application theme:
 // Custom styling
 <TransformerVisualizer className="my-custom-class" />
 
-// With custom theme colors (globals.css)
-@theme {
-  --color-primary: oklch(0.62 0.22 230); /* Custom primary color */
-}
+// Semantic utilities follow the theme tokens (styles/tokens.css)
+<TransformerVisualizer className="border border-border text-foreground" />
 ```
 
 ## Dependencies

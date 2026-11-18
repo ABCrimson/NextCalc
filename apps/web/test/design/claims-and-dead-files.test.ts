@@ -83,6 +83,21 @@ describe('dead files (acceptance 5)', () => {
     );
     expect(found).toEqual([]);
   });
+
+  it('the run-once S2 codemods are deleted (spec 6.2 codemod rules)', () => {
+    for (const script of [
+      'class-tokens',
+      'remove-gradient-text',
+      'remove-shadows',
+      'remove-decor-classes',
+      'remove-content-blur',
+      'ink-text',
+    ]) {
+      expect(existsSync(path.join(WEB_ROOT, 'scripts', 'codemods', `${script}.mjs`)), script).toBe(
+        false,
+      );
+    }
+  });
 });
 
 describe('unearned claims (spec 5.8)', () => {
