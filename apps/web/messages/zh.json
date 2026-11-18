@@ -1839,6 +1839,10 @@
         "rootRejected": {
           "title": "舍弃未通过检验的根",
           "detail": "将 {variable} = {root} 代入原方程后两边不相等，因此它不是解。"
+        },
+        "rootUnconfirmed": {
+          "title": "将根保留为未确认",
+          "detail": "将 {variable} = {root} 代入原方程后无法判定两边是否相等：计算的舍入误差大于需要检测的差值，因此不将其列为解。"
         }
       },
       "linear": {
@@ -1861,6 +1865,10 @@
         "allReals": {
           "title": "判定所有实数皆为解",
           "detail": "两个系数都为零,因此任何实数都满足该方程。"
+        },
+        "undecided": {
+          "title": "将方程判定为无法确定",
+          "detail": "变量相消，而常数项仅在其浮点常数的舍入误差范围内为 0，因此既不能确定 {variable} 的所有值都是解，也不能确定没有解。"
         }
       },
       "quadratic": {

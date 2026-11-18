@@ -1048,6 +1048,10 @@ export class StepSolver {
                 `difference it would have to detect, so the value is not reported as a solution.`,
               StepCategory.Evaluation,
               `${variable} \\overset{?}{=} ${root}`,
+              {
+                ruleId: 'equation.rootUnconfirmed',
+                params: { root: rootParam, variable },
+              },
             )
           : verdict === 'excluded'
             ? this.createStep(
@@ -1222,6 +1226,7 @@ export class StepSolver {
             `established.`,
           StepCategory.Evaluation,
           '0 \\overset{?}{=} 0',
+          { ruleId: 'linear.undecided', params: { variable } },
         ),
       );
       return result;

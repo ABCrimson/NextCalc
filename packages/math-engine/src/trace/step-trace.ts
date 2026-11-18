@@ -43,6 +43,7 @@ export const RULE_IDS = [
   'linear.divide',
   'linear.noSolution',
   'linear.allReals',
+  'linear.undecided',
   // — quadratic equations —
   'quadratic.coefficients',
   'quadratic.factor',
@@ -74,6 +75,7 @@ export const RULE_IDS = [
   // — candidate roots checked in the original equation —
   'equation.rootExcluded',
   'equation.rootRejected',
+  'equation.rootUnconfirmed',
   // — final answers —
   'answer.single',
   'answer.multiple',

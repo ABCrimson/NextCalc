@@ -1839,6 +1839,10 @@
         "rootRejected": {
           "title": "Rejeter une racine qui ne passe pas la vérification",
           "detail": "En substituant {variable} = {root} dans l’équation initiale, les deux membres diffèrent : ce n’est donc pas une solution."
+        },
+        "rootUnconfirmed": {
+          "title": "Laisser une racine non confirmée",
+          "detail": "En substituant {variable} = {root} dans l’équation initiale, on ne peut pas décider si les deux membres sont égaux : l’erreur d’arrondi du calcul dépasse l’écart qu’il faudrait détecter, donc la valeur n’est pas donnée comme solution."
         }
       },
       "linear": {
@@ -1861,6 +1865,10 @@
         "allReals": {
           "title": "Signaler que tous les réels sont solutions",
           "detail": "Les deux coefficients sont nuls, donc tout nombre réel satisfait l'équation."
+        },
+        "undecided": {
+          "title": "Laisser l’équation indécise",
+          "detail": "La variable s’élimine et le terme constant n’est nul qu’à l’arrondi près de ses constantes en virgule flottante : on ne peut établir ni que toute valeur de {variable} est solution, ni qu’aucune ne l’est."
         }
       },
       "quadratic": {

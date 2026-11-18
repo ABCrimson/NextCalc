@@ -441,6 +441,10 @@ describe('solveWithSteps — classification is structural, candidates are checke
     const solution = solveWithSteps('(x + 10^16)^2 - 10^32 + 0*abs(x) = 0');
     const unconfirmed = solution.steps.filter((s) => s.operation === 'Unconfirmed root');
     expect(unconfirmed.map((s) => s.description)).toEqual(['x = 0 cannot be confirmed']);
+    // localized like every shown step (ruling 49)
+    expect(unconfirmed.map((s) => [s.ruleId, s.params])).toEqual([
+      ['equation.rootUnconfirmed', { root: '0', variable: 'x' }],
+    ]);
     expect(solution.answer).toEqual({
       kind: 'set',
       roots: [{ value: -2e16, multiplicity: 1 }],
@@ -516,6 +520,12 @@ describe('solveWithSteps — classification is structural, candidates are checke
         false,
       ]);
       expect(solution.steps.at(-1)?.category).toBe(StepCategory.FinalAnswer);
+      // the undecided step is localized like every shown step (ruling 49)
+      const undecided = solution.steps.filter((s) => s.operation === 'Undecided');
+      expect([equation, undecided.map((s) => [s.ruleId, s.params])]).toEqual([
+        equation,
+        [['linear.undecided', { variable: 'x' }]],
+      ]);
     }
     for (const equation of ['0*x = 0', 'x^3 - x^3 = 0']) {
       expect([equation, solveWithSteps(equation, ProblemType.Equation).answer]).toEqual([

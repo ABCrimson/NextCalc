@@ -1839,6 +1839,10 @@
         "rootRejected": {
           "title": "Descartar una raíz que no supera la comprobación",
           "detail": "Al sustituir {variable} = {root} en la ecuación original, los dos miembros no son iguales, así que no es una solución."
+        },
+        "rootUnconfirmed": {
+          "title": "Dejar una raíz sin confirmar",
+          "detail": "Al sustituir {variable} = {root} en la ecuación original no se puede decidir si los dos miembros son iguales: el error de redondeo del cálculo es mayor que la diferencia que tendría que detectar, así que no se presenta como solución."
         }
       },
       "linear": {
@@ -1861,6 +1865,10 @@
         "allReals": {
           "title": "Indicar que todos los reales son solución",
           "detail": "Ambos coeficientes se reducen a cero, así que cualquier número real satisface la ecuación."
+        },
+        "undecided": {
+          "title": "Dejar la ecuación sin decidir",
+          "detail": "La variable se cancela y el término constante es 0 solo dentro del redondeo de sus constantes de coma flotante, así que no se puede establecer ni que todo valor de {variable} sea solución ni que ninguno lo sea."
         }
       },
       "quadratic": {

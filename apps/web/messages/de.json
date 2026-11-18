@@ -1839,6 +1839,10 @@
         "rootRejected": {
           "title": "Eine Wurzel verwerfen, die die Probe nicht besteht",
           "detail": "Setzt man {variable} = {root} in die ursprüngliche Gleichung ein, sind beide Seiten ungleich, also ist es keine Lösung."
+        },
+        "rootUnconfirmed": {
+          "title": "Eine Wurzel unbestätigt lassen",
+          "detail": "Setzt man {variable} = {root} in die ursprüngliche Gleichung ein, lässt sich nicht entscheiden, ob beide Seiten gleich sind: Der Rundungsfehler der Auswertung ist größer als der Unterschied, den sie erkennen müsste, daher wird der Wert nicht als Lösung angegeben."
         }
       },
       "linear": {
@@ -1861,6 +1865,10 @@
         "allReals": {
           "title": "Alle reellen Zahlen als Lösung feststellen",
           "detail": "Beide Koeffizienten sind null, sodass jede reelle Zahl die Gleichung erfüllt."
+        },
+        "undecided": {
+          "title": "Die Gleichung unentschieden lassen",
+          "detail": "Die Variable hebt sich auf, und das konstante Glied ist nur innerhalb der Rundung seiner Gleitkommakonstanten 0, sodass sich weder feststellen lässt, dass jeder Wert von {variable} die Gleichung erfüllt, noch dass keiner es tut."
         }
       },
       "quadratic": {

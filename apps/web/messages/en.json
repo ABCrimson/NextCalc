@@ -1839,6 +1839,10 @@
         "rootRejected": {
           "title": "Reject a root that fails the check",
           "detail": "Substituting {variable} = {root} into the original equation leaves the two sides unequal, so it is not a solution."
+        },
+        "rootUnconfirmed": {
+          "title": "Leave a root unconfirmed",
+          "detail": "Substituting {variable} = {root} into the original equation cannot decide whether the two sides are equal: the rounding error of the evaluation is larger than the difference it would have to detect, so it is not reported as a solution."
         }
       },
       "linear": {
@@ -1861,6 +1865,10 @@
         "allReals": {
           "title": "Report all reals as solutions",
           "detail": "Both coefficients reduce to zero, so every real number satisfies the equation."
+        },
+        "undecided": {
+          "title": "Leave the equation undecided",
+          "detail": "The variable cancels and the constant term is 0 only within the rounding of its floating-point constants, so neither every value of {variable} nor no value can be established."
         }
       },
       "quadratic": {
