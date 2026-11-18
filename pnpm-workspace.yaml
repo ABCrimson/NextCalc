@@ -100,7 +100,7 @@ minimumReleaseAgeExclude:
   - wrangler@4.164.0
   - graphql-subscriptions@3.1.0
   - vite@8.4.0-beta.1
-  - lucide-react@1.74.0
+  - lucide-react@1.75.0
   - scheduler@0.28.0-canary-a8342585-20261117
   - "@turbo/darwin-64@2.11.12"
   - "@turbo/darwin-arm64@2.11.12"
