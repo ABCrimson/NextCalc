@@ -354,21 +354,33 @@ function toAstShape(node: unknown): AstNodeShape | null {
   return n;
 }
 
+/**
+ * Typeset every JS exponent string in `s` as a power of ten: `1.5e+99` reads as `1.5 \times 10^{99}`,
+ * never as the Euler constant (`e` is a math-italic variable in LaTeX, `+` a spaced operator).
+ */
+const sciToLatex = (s: string): string =>
+  s.replace(
+    /(\d)e([+-]?)(\d+)/gi,
+    (_, d: string, sign: string, n: string) => `${d} \\times 10^{${sign === '-' ? '-' : ''}${n}}`,
+  );
+
+/** Trim trailing zeros of a fixed-point decimal; an exponent form (|v| >= 1e21) is left whole. */
+const trimZeros = (s: string): string => (s.includes('e') ? s : s.replace(/\.?0+$/, ''));
+
 /** Format one root of a solver root set as a LaTeX string */
 function solutionToLatex(sol: Solution): string {
   const v = sol.value;
   if (typeof v === 'number') {
     // Round-trip: trim trailing zeros
-    return v.toFixed(10).replace(/\.?0+$/, '');
+    return sciToLatex(trimZeros(v.toFixed(10)));
   }
-  const r = v.real.toFixed(6).replace(/\.?0+$/, '');
-  const absI = Math.abs(v.imag)
-    .toFixed(6)
-    .replace(/\.?0+$/, '');
-  if (v.imag === 0) return r;
-  if (v.real === 0) return `${absI}i`;
+  const r = trimZeros(v.real.toFixed(6));
+  const absI = trimZeros(Math.abs(v.imag).toFixed(6));
+  if (v.imag === 0) return sciToLatex(r);
+  // A pure-imaginary root keeps its sign: `-1i` is not `1i` (P15).
+  if (v.real === 0) return sciToLatex(`${v.imag < 0 ? '-' : ''}${absI}i`);
   const sign = v.imag > 0 ? '+' : '-';
-  return `${r} ${sign} ${absI}i`;
+  return sciToLatex(`${r} ${sign} ${absI}i`);
 }
 
 /** Validate an expression string is non-empty */
@@ -924,11 +936,9 @@ function ResultsPanel({ solution, onCopyAnswer, copied }: ResultsPanelProps) {
   const tw = useWitnessTranslator();
   const receipt = solution.receipt;
   const refuted = receipt?.verdict === 'refuted';
-  // P7: the step solver's last step states the answer, so a refuted answer drops it; the rejected
-  // value then appears only struck through inside the receipt.
-  const shownSteps = refuted
-    ? solution.steps.filter((s) => s.category !== 'FinalAnswer')
-    : solution.steps;
+  // P7: every step of a refuted answer derives the rejected output, so none is shown; the rejected
+  // value appears only struck through inside the receipt.
+  const shownSteps = refuted ? [] : solution.steps;
   const label = receipt === undefined ? null : verdictLabel(receipt, tw);
 
   const [expandedSteps, setExpandedSteps] = useState<ReadonlySet<number>>(
@@ -1496,7 +1506,7 @@ export function SolverPanel() {
   const liveVerdict =
     solution?.receipt === undefined || receiptLabel === null
       ? ''
-      : `${receiptLabel.word}: ${
+      : `${receiptLabel.word}${tw('receipt.separator')}${
           solution.receipt.verdict === 'refuted'
             ? tw('verdict.refuted.summary')
             : receiptLabel.summary
@@ -1855,7 +1865,10 @@ function receiptRootsLatex(
                   entry.multiplicity !== null && entry.multiplicity > 1
                     ? ` \\; (\\text{multiplicity } ${entry.multiplicity})`
                     : '';
-                const value = entry.decimal ?? solutionToLatex({ value: entry.value });
+                const value =
+                  entry.decimal === null
+                    ? solutionToLatex({ value: entry.value })
+                    : sciToLatex(entry.decimal);
                 return `${variable} = ${value}${mult}`;
               }),
               ...answer.roots

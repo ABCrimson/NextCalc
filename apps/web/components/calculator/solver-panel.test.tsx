@@ -17,6 +17,14 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SolverPanel } from './solver-panel';
 
+// KaTeX checks document.compatMode once, at module load, and refuses to render in quirks mode,
+// which is what happy-dom reports; a real page with a doctype is in standards mode, and the real
+// MathML makes the answer slot's TeX annotation readable.
+Object.defineProperty(document, 'compatMode', { value: 'CSS1Compat', configurable: true });
+
+/** Lets one test swap the witness catalogue's separator, as a locale other than en does. */
+const catalogue = vi.hoisted(() => ({ separator: undefined as string | undefined }));
+
 vi.mock('next-intl', async (importOriginal) => {
   const actual = await importOriginal<typeof import('next-intl')>();
   const messages = (await import('../../messages/en.json')).default as Record<string, unknown>;
@@ -40,6 +48,9 @@ vi.mock('next-intl', async (importOriginal) => {
   function makeTranslator(namespace: string) {
     const root = resolveDotPath(messages, namespace) ?? {};
     const t = (key: string, values?: Record<string, string | number>) => {
+      if (key === 'receipt.separator' && catalogue.separator !== undefined) {
+        return catalogue.separator;
+      }
       const node = resolveDotPath(root, key);
       return typeof node === 'string' ? interpolate(node, values) : key;
     };
@@ -225,6 +236,10 @@ describe('SolverPanel — ruleId localization (localizeStep)', () => {
     });
 
     render(<SolverPanel />);
+    // The mocked answer is right for this equation, so the receipt is not refuted and its steps show.
+    fireEvent.change(screen.getByLabelText('Solve Equation input'), {
+      target: { value: '2*x + 3 = 7' },
+    });
     // Default mode is "equation"; the Solve button is named by its visible
     // "Show Steps" text and described by `${meta.label}: ${input}`.
     const solveButton = screen.getByRole('button', { name: 'Show Steps' });
@@ -265,6 +280,10 @@ describe('SolverPanel — ruleId localization (localizeStep)', () => {
     });
 
     render(<SolverPanel />);
+    // The mocked answer is right for this equation, so the receipt is not refuted and its steps show.
+    fireEvent.change(screen.getByLabelText('Solve Equation input'), {
+      target: { value: '2*x + 3 = 7' },
+    });
     await user.click(screen.getByRole('button', { name: 'Show Steps' }));
 
     await waitFor(() => {
@@ -437,12 +456,12 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
     to: null,
   };
 
-  async function solve(equation: string, answer: unknown) {
+  async function solve(equation: string, answer: unknown, steps: readonly unknown[] = [finalStep]) {
     const user = userEvent.setup();
     mockSolveWithSteps.mockReturnValue({
       problem: equation,
       problemType: 'Equation',
-      steps: [finalStep],
+      steps,
       answer,
       timeMs: 1,
     });
@@ -473,6 +492,10 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
     // No raw LaTeX as text in the answer slot.
     expect(slot.textContent).not.toContain('\\');
     expect(slot.textContent).not.toContain('mathbb');
+    // The refuted summary line wraps anywhere, so a 100-digit witness cannot widen the card (N2).
+    expect(within(slot).getByText('At x = -1 the two sides differ by -6').className).toContain(
+      'wrap-anywhere',
+    );
     // Ruling 97: the live region names the verdict and the deciding check, without the witness value.
     expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe(
       'Refuted: A check found a counterexample',
@@ -486,7 +509,10 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
       complete: true,
     });
     await waitFor(() => expect(screen.getByRole('status', { name: /Proved/ })).toBeInTheDocument());
-    expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(/^Proved: /);
+    // Ruling 97, strict: the verdict word, the localized separator, the deciding check's sentence.
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe(
+      'Proved: Proved by exact computation',
+    );
     expect(screen.getByText('All real solutions')).toBeInTheDocument();
     expect(screen.queryByText('No verified answer')).not.toBeInTheDocument();
     const { verifyRoots } = await import('@nextcalc/math-engine/verify');
@@ -577,5 +603,113 @@ describe('SolverPanel — root receipts (S1, P4, P5, P7, P15)', () => {
     expect(
       screen.getByText('Each claimed value satisfies the equation within rounding'),
     ).toBeInTheDocument();
+  });
+
+  it('keeps the sign of a pure-imaginary root in the answer slot (WL-1, P15)', async () => {
+    await solve('x^2 + 1 = 0', {
+      kind: 'set',
+      roots: [{ value: { real: 0, imag: 1 } }, { value: { real: 0, imag: -1 } }],
+      complete: true,
+    });
+    await waitFor(() =>
+      expect(screen.getByRole('status', { name: /Checked/ })).toBeInTheDocument(),
+    );
+    // P15: the complete-complex label is shown beside the seal.
+    expect(screen.getByText('All solutions, complex included')).toBeInTheDocument();
+    const slot = screen.getByRole('region', { name: 'Final answer' });
+    const tex = slot.querySelector('annotation')?.textContent ?? '';
+    expect(tex).toContain(String.raw`x = 1i \;,\quad x = -1i`);
+  });
+
+  it('shows no derivation step of a refuted answer (WL-2, ruling 45 a, P7)', async () => {
+    await solve(
+      'x^4 - 4*x^3 + 6*x^2 - 4*x + 1 = 0',
+      {
+        kind: 'set',
+        roots: [{ value: 0.999886960110829 }, { value: 1 }, { value: 1.0001219921556208 }],
+        complete: false,
+      },
+      [
+        {
+          stepNumber: 1,
+          description: 'Apply Newton-Raphson iteration',
+          explanation: 'Iterate.',
+          operation: 'Formula',
+          category: 'Formula',
+          latex: String.raw`x_{n+1} = x_n - \frac{f(x_n)}{f'(x_n)}`,
+          to: null,
+        },
+        {
+          stepNumber: 2,
+          description: 'Converge to a solution',
+          explanation: 'The iteration converged.',
+          operation: 'Evaluation',
+          category: 'Evaluate',
+          latex: String.raw`x = 0.999887, \quad x = 1, \quad x = 1.000122`,
+          to: null,
+        },
+        { ...finalStep, stepNumber: 3, latex: String.raw`x = 0.999887, \quad x = 1` },
+      ],
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('status', { name: /Refuted/ })).toBeInTheDocument(),
+    );
+    expect(screen.getByRole('list', { name: '0 solution steps' })).toBeInTheDocument();
+    const details = document.querySelector('details');
+    const outside = [...document.querySelectorAll('*')].filter(
+      (el) =>
+        details?.contains(el) !== true &&
+        el.tagName !== 'BODY' &&
+        el.tagName !== 'HTML' &&
+        (el.textContent ?? '').includes('0.999887') &&
+        el.children.length === 0,
+    );
+    expect(outside).toEqual([]);
+    expect(
+      [...document.querySelectorAll('annotation')].filter(
+        (a) => details?.contains(a) !== true && (a.textContent ?? '').includes('0.999887'),
+      ),
+    ).toEqual([]);
+  });
+
+  it('typesets an exponent-form root as a power of ten (WL-4, ruling 45 c)', async () => {
+    await solve(`x - ${'1234567890'.repeat(10)} = 0`, {
+      kind: 'set',
+      roots: [{ value: 1.2345678901234567e99 }],
+      complete: true,
+    });
+    await waitFor(() => expect(screen.getByRole('status', { name: /Proved/ })).toBeInTheDocument());
+    const slot = screen.getByRole('region', { name: 'Final answer' });
+    const tex = slot.querySelector('annotation')?.textContent ?? '';
+    expect(tex).toContain(String.raw`\times 10^{99}`);
+    expect(tex).not.toMatch(/\de[+-]?\d/);
+    expect(slot.textContent).not.toMatch(/\de[+-]?\d/);
+  });
+
+  it('joins the live-region verdict and sentence with the localized separator (WL-6)', async () => {
+    catalogue.separator = '　：';
+    try {
+      await solve('x^3 - 3*x^2 + 2*x = 0', {
+        kind: 'set',
+        roots: [{ value: 0 }, { value: 1 }, { value: 2 }],
+        complete: true,
+      });
+      await waitFor(() =>
+        expect(screen.getByRole('status', { name: /Proved/ })).toBeInTheDocument(),
+      );
+      expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe(
+        'Proved　：Proved by exact computation',
+      );
+    } finally {
+      catalogue.separator = undefined;
+    }
+  });
+
+  it('names the point count of a sampled all-reals pass in the seal (P5)', async () => {
+    await solve('sin(x)^2 + cos(x)^2 = 1', { kind: 'allReals' });
+    // The test translator does not evaluate ICU plurals, so the suffix reads as its template.
+    await waitFor(() =>
+      expect(screen.getByRole('status', { name: /^Checked · .*# points/ })).toBeInTheDocument(),
+    );
   });
 });
