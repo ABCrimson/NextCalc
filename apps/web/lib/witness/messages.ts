@@ -39,27 +39,69 @@ const FINITE_EXPECTED = 'a finite number';
  */
 const UNDEFINED_ACTUAL = 'undefined';
 
-/** The one place an `actual` string reaches a message: the engine's English literal becomes a key. */
+/**
+ * The engine writes an infinite float as the JS literals `Infinity` and `-Infinity` (WI-8); a message
+ * shows the symbols. `NaN` stays: it is IEEE notation and reads the same in every locale.
+ */
+const INFINITY_SYMBOLS: Readonly<Record<string, string>> = { Infinity: '∞', '-Infinity': '−∞' };
+
+/** The checks whose fail line has a sentence of its own for a point the expression is not defined at (WI-3). */
+const UNDEFINED_FAIL_CHECKS: ReadonlySet<string> = new Set([
+  'roots.substitute',
+  'roots.allRealsProbe',
+]);
+
+/** The variable a receipt solves for (`Receipt.input.variable`, roots.ts); x when a hand-built receipt has none. */
+export const receiptVariable = (receipt: Receipt): string =>
+  String(receipt.input['variable'] ?? 'x');
+
+/** The one place an `actual` string reaches a message: the engine's English literals become keys and symbols. */
 function actualText(actual: string, t: WitnessTranslator): string {
-  return actual === UNDEFINED_ACTUAL ? t('witnessKind.undefinedValue') : actual;
+  return actual === UNDEFINED_ACTUAL
+    ? t('witnessKind.undefinedValue')
+    : (INFINITY_SYMBOLS[actual] ?? actual);
 }
 
-/** A fail line's params with `actual` localized (Ruling 90); every other param is passed as it is. */
+/**
+ * A fail line's params with `actual` localized (Ruling 90) and an infinite `value` or `actual` written
+ * as its symbol (WI-8); every other param is passed as it is.
+ */
 function failParams(
   params: Readonly<Record<string, string | number>>,
   t: WitnessTranslator,
 ): Readonly<Record<string, string | number>> {
   const actual = params['actual'];
-  return typeof actual === 'string' ? { ...params, actual: actualText(actual, t) } : params;
+  const value = params['value'];
+  return {
+    ...params,
+    ...(typeof actual === 'string' ? { actual: actualText(actual, t) } : {}),
+    ...(typeof value === 'string' ? { value: INFINITY_SYMBOLS[value] ?? value } : {}),
+  };
 }
 
-export function receiptLineMessage(check: CheckOutcome, t: WitnessTranslator): ReceiptLineText {
+/** The message of a failed check: its `failUndefined` sentence when the point was undefined (WI-3), else `fail`. */
+function failMessage(check: Failed, variable: string, t: WitnessTranslator): string {
+  const params = { ...failParams(check.params, t), variable };
+  return check.params['actual'] === UNDEFINED_ACTUAL && UNDEFINED_FAIL_CHECKS.has(check.checkId)
+    ? t(`checks.${check.checkId}.failUndefined`, params)
+    : t(`checks.${check.checkId}.fail`, params);
+}
+
+/**
+ * The title and sentence of one receipt line. `variable` names the variable of the equation in the
+ * messages that quote a point (`Receipt.input.variable`; the engine emits no such param, ruling 45 d).
+ */
+export function receiptLineMessage(
+  check: CheckOutcome,
+  t: WitnessTranslator,
+  variable = 'x',
+): ReceiptLineText {
   const title = t(`checks.${check.checkId}.title`);
   switch (check.status) {
     case 'pass':
-      return { title, text: t(`checks.${check.checkId}.line`, check.params) };
+      return { title, text: t(`checks.${check.checkId}.line`, { ...check.params, variable }) };
     case 'fail':
-      return { title, text: t(`checks.${check.checkId}.fail`, failParams(check.params, t)) };
+      return { title, text: failMessage(check, variable, t) };
     case 'skipped':
       return { title, text: t(`skip.${check.reason}`) };
   }
@@ -67,14 +109,13 @@ export function receiptLineMessage(check: CheckOutcome, t: WitnessTranslator): R
 
 export function verdictLabel(receipt: Receipt, t: WitnessTranslator): VerdictText {
   const word = t(`verdict.${receipt.verdict}.label`);
+  const variable = receiptVariable(receipt);
   const withVerdict = (v: string) =>
     new Set(receipt.obligations.filter((o) => o.verdict === v).map((o) => o.id));
   switch (receipt.verdict) {
     case 'refuted': {
       const failing = receipt.checks.find(isFail);
-      const summary = failing
-        ? t(`checks.${failing.checkId}.fail`, failParams(failing.params, t))
-        : t('verdict.refuted.summary');
+      const summary = failing ? failMessage(failing, variable, t) : t('verdict.refuted.summary');
       return { word, summary, points: null };
     }
     case 'checked': {
@@ -86,7 +127,7 @@ export function verdictLabel(receipt: Receipt, t: WitnessTranslator): VerdictTex
       if (deciding === undefined) return { word, summary: word, points: null };
       return {
         word,
-        summary: t(`checks.${deciding.checkId}.summary`, deciding.params),
+        summary: t(`checks.${deciding.checkId}.summary`, { ...deciding.params, variable }),
         points:
           deciding.samples === undefined
             ? null
@@ -180,13 +221,13 @@ export function claimMessage(receipt: Receipt, t: WitnessTranslator): string {
   if (found === undefined) return text;
   const [suffix, kind] = found;
   const head = text.slice(0, -suffix.length);
-  const variableOf = (marker: string) => head.slice(0, -marker.length);
+  const variableBefore = (marker: string) => head.slice(0, -marker.length);
   const maths = head.endsWith(NO_SOLUTION)
-    ? t('claim.noSolution', { variable: variableOf(NO_SOLUTION) })
+    ? t('claim.noSolution', { variable: variableBefore(NO_SOLUTION) })
     : head.endsWith(NONE_FOUND)
-      ? t('claim.noneFound', { variable: variableOf(NONE_FOUND) })
+      ? t('claim.noneFound', { variable: variableBefore(NONE_FOUND) })
       : head;
   // Ruling 96: an empty incomplete set claims nothing, so "none found" carries no 'Solutions found'.
   if (kind === 'some' && head.endsWith(NONE_FOUND)) return maths;
-  return `${maths} (${t(`claim.${kind}`)})`;
+  return t('claim.qualified', { maths, kind: t(`claim.inline.${kind}`) });
 }

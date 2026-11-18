@@ -1,7 +1,9 @@
 import { type Receipt, verifyRoots } from '@nextcalc/math-engine/verify';
 import { createTranslator } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
+import en from '@/messages/en.json';
 import ru from '@/messages/ru.json';
+import zh from '@/messages/zh.json';
 import {
   assumptionMessage,
   claimMessage,
@@ -21,25 +23,30 @@ const OPTS = { now: () => 0 } as const;
 
 // test/setup.ts mocks next-intl; the ru rows below need the real createTranslator.
 vi.unmock('next-intl');
-/** The real ru catalogue as a WitnessTranslator; a missing key or ICU argument throws. */
-const tRu: WitnessTranslator = (key, values) =>
-  createTranslator({
-    locale: 'ru',
-    messages: ru,
-    namespace: 'witness',
-    onError: (error) => {
-      throw error;
-    },
-    // Reason for the casts: the key is a runtime string and the values a shared bag; next-intl types
-    // both from en.json, which a WitnessTranslator argument cannot satisfy.
-  })(key as never, values as never);
+/** A real catalogue as a WitnessTranslator; a missing key or ICU argument throws. */
+const realTranslator =
+  (locale: 'en' | 'ru' | 'zh', messages: typeof en | typeof ru | typeof zh): WitnessTranslator =>
+  (key, values) =>
+    createTranslator({
+      locale,
+      messages,
+      namespace: 'witness',
+      onError: (error) => {
+        throw error;
+      },
+      // Reason for the casts: the key is a runtime string and the values a shared bag; next-intl types
+      // both from en.json, which a WitnessTranslator argument cannot satisfy.
+    })(key as never, values as never);
+const tEn = realTranslator('en', en);
+const tRu = realTranslator('ru', ru);
+const tZh = realTranslator('zh', zh);
 
 describe('witness message mapping', () => {
   it('maps a refuted receipt to its failing check', () => {
     const r = verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', { kind: 'allReals' }, OPTS);
     expect(verdictLabel(r, t)).toEqual({
       word: 'verdict.refuted.label',
-      summary: 'checks.roots.identicallyZero.fail {"actual":"-6","x":"-1"}',
+      summary: 'checks.roots.identicallyZero.fail {"actual":"-6","variable":"x","x":"-1"}',
       points: null,
     });
   });
@@ -53,7 +60,7 @@ describe('witness message mapping', () => {
     );
     expect(verdictLabel(some, t)).toEqual({
       word: 'verdict.checked.label',
-      summary: 'checks.roots.substitute.summary {"count":1}',
+      summary: 'checks.roots.substitute.summary {"count":1,"variable":"x"}',
       points: null,
     });
   });
@@ -96,7 +103,7 @@ describe('witness message mapping', () => {
     if (finite === undefined || substitute === undefined) throw new Error('expected two checks');
     expect(receiptLineMessage(finite, t)).toEqual({
       title: 'checks.roots.finite.title',
-      text: 'checks.roots.finite.fail {"count":1,"value":"NaN"}',
+      text: 'checks.roots.finite.fail {"count":1,"value":"NaN","variable":"x"}',
     });
     expect(receiptLineMessage(substitute, t)).toEqual({
       title: 'checks.roots.substitute.title',
@@ -156,6 +163,19 @@ describe('witness message mapping', () => {
       summary: 'skip.inconclusive',
       points: null,
     });
+    // Ruling 89 takes the FIRST covering skip that is not 'unsupported' (sturmCount too-large, then
+    // signScan inconclusive), so a last-wins mutant gives 'inconclusive' here.
+    const big = verifyRoots(
+      'x^70 - 2 = 0',
+      'x',
+      {
+        kind: 'set',
+        roots: [{ value: -(2 ** (1 / 70)) }, { value: 2 ** (1 / 70) }],
+        complete: true,
+      },
+      OPTS,
+    );
+    expect(verdictLabel(big, t).summary).toBe('skip.too-large');
     const identity = verifyRoots('sin(2*x) = 2*sin(x)*cos(x)', 'x', { kind: 'allReals' }, OPTS);
     expect(verdictLabel(identity, t).summary).not.toBe('skip.unsupported');
   });
@@ -165,7 +185,7 @@ describe('witness message mapping', () => {
     expect(verdictLabel(r, t)).toEqual({
       word: 'verdict.checked.label',
       summary:
-        'checks.roots.allRealsProbe.summary {"far":"±10^1, ±10^2, ±10^3, ±10^4, ±10^6, ±10^9, ±10^12, ±10^15","hi":"5","lo":"-5","samples":24}',
+        'checks.roots.allRealsProbe.summary {"far":"±10^1, ±10^2, ±10^3, ±10^4, ±10^6, ±10^9, ±10^12, ±10^15","hi":"5","lo":"-5","samples":24,"variable":"x"}',
       points: 'verdict.checked.summary {"samples":24}',
     });
   });
@@ -219,7 +239,7 @@ describe('witness message mapping', () => {
     };
     expect(verdictLabel(receipt, t)).toEqual({
       word: 'verdict.checked.label',
-      summary: 'checks.roots.signScan.summary {"hi":"5","lo":"-5","samples":2001}',
+      summary: 'checks.roots.signScan.summary {"hi":"5","lo":"-5","samples":2001,"variable":"x"}',
       points: 'verdict.checked.summary {"samples":2001}',
     });
     // The unverified rule filters by obligation too: a skipped check on a proved obligation is no reason.
@@ -284,6 +304,88 @@ describe('witness message mapping', () => {
   });
 });
 
+describe('the receipt names its own variable (ruling 45 d, WI-1)', () => {
+  const y4 = verifyRoots(
+    'y^2 = 9',
+    'y',
+    { kind: 'set', roots: [{ value: 4 }], complete: false },
+    OPTS,
+  );
+
+  it('passes the variable of receipt.input to the refuted summary', () => {
+    expect(verdictLabel(y4, t).summary).toBe(
+      'checks.roots.substitute.fail {"actual":"7","count":1,"variable":"y","x":"4"}',
+    );
+    expect(verdictLabel(y4, tRu).summary).toContain('y = 4');
+    expect(verdictLabel(y4, tRu).summary).not.toContain('x = 4');
+  });
+
+  it('passes it to a receipt line, defaulting to x', () => {
+    const failing = y4.checks.find((c) => c.status === 'fail');
+    if (failing === undefined) throw new Error('expected a failing check');
+    expect(receiptLineMessage(failing, t, 'y').text).toBe(
+      'checks.roots.substitute.fail {"actual":"7","count":1,"variable":"y","x":"4"}',
+    );
+    expect(receiptLineMessage(failing, t).text).toContain('"variable":"x"');
+  });
+});
+
+describe('plural count messages (WI-2)', () => {
+  it('reads one root and one value in the singular', () => {
+    const params = { count: 1, roots: 1, claims: 1, halfWidth: '2e-9' };
+    expect(tEn('checks.roots.sturmCount.line', params)).toBe(
+      'A Sturm sequence counts 1 real root; the answer lists 1',
+    );
+    expect(tEn('checks.roots.substitute.line', params)).toBe('Substituted 1 claimed value');
+    expect(tEn('checks.roots.exactIsolation.line', params)).toBe(
+      '1 claimed value has exactly one root within 2e-9',
+    );
+    expect(tEn('checks.roots.substitute.line', { ...params, count: 2 })).toBe(
+      'Substituted 2 claimed values',
+    );
+  });
+});
+
+describe('a point the equation is not defined at (WI-3)', () => {
+  const ln = verifyRoots(
+    'ln(x) = 0',
+    'x',
+    { kind: 'set', roots: [{ value: -1 }], complete: false },
+    OPTS,
+  );
+  const sqrt = verifyRoots('sqrt(x)^2 = x', 'x', { kind: 'allReals' }, OPTS);
+
+  it('has a sentence of its own in the substitute and allRealsProbe fail lines', () => {
+    expect(verdictLabel(ln, t).summary).toBe(
+      'checks.roots.substitute.failUndefined {"actual":"witnessKind.undefinedValue","count":1,"variable":"x","x":"-1"}',
+    );
+    expect(verdictLabel(sqrt, t).summary).toMatch(/^checks\.roots\.allRealsProbe\.failUndefined /);
+    expect(verdictLabel(ln, tRu).summary).toBe('При x = -1 уравнение не определено');
+    expect(verdictLabel(sqrt, tZh).summary).toMatch(/无定义$/);
+  });
+});
+
+describe('infinite values (WI-8)', () => {
+  const inf = (value: number) =>
+    verifyRoots('ln(x) = 0', 'x', { kind: 'set', roots: [{ value }], complete: false }, OPTS);
+
+  it('writes the engine literals Infinity and -Infinity as the symbols, and keeps NaN', () => {
+    const plus = inf(Number.POSITIVE_INFINITY);
+    const minus = inf(Number.NEGATIVE_INFINITY);
+    expect(verdictLabel(plus, t).summary).toBe(
+      'checks.roots.finite.fail {"count":1,"value":"∞","variable":"x"}',
+    );
+    expect(verdictLabel(minus, t).summary).toContain('"value":"−∞"');
+    for (const r of [plus, minus]) {
+      const failing = r.checks.find((c) => c.status === 'fail');
+      if (failing === undefined || failing.status !== 'fail') throw new Error('expected a failure');
+      expect(witnessMessage(failing.witness, tRu)).toMatch(/[∞]/);
+      expect(witnessMessage(failing.witness, tRu)).not.toContain('Infinity');
+      expect(verdictLabel(r, tRu).summary).not.toContain('Infinity');
+    }
+  });
+});
+
 describe('claimMessage (controller ruling 92)', () => {
   const set = (roots: readonly number[], complete: boolean) =>
     ({ kind: 'set', roots: roots.map((value) => ({ value })), complete }) as const;
@@ -292,13 +394,13 @@ describe('claimMessage (controller ruling 92)', () => {
       name: 'set, complete',
       receipt: verifyRoots('x^3 - 3x^2 + 2x = 0', 'x', set([0, 1], true), OPTS),
       engine: 'x = 0, 1 (all real solutions)',
-      mapped: 'x = 0, 1 (claim.complete)',
+      mapped: 'claim.qualified {"kind":"claim.inline.complete","maths":"x = 0, 1"}',
     },
     {
       name: 'set, some',
       receipt: verifyRoots('sin(x) = 0', 'x', set([0], false), OPTS),
       engine: 'x = 0 (solutions found)',
-      mapped: 'x = 0 (claim.some)',
+      mapped: 'claim.qualified {"kind":"claim.inline.some","maths":"x = 0"}',
     },
     {
       name: 'set, complete, complex values',
@@ -313,7 +415,7 @@ describe('claimMessage (controller ruling 92)', () => {
         OPTS,
       ),
       engine: 'x = -1i, 1i (all solutions, complex included)',
-      mapped: 'x = -1i, 1i (claim.completeComplex)',
+      mapped: 'claim.qualified {"kind":"claim.inline.completeComplex","maths":"x = -1i, 1i"}',
     },
     {
       name: 'all reals',
@@ -331,7 +433,8 @@ describe('claimMessage (controller ruling 92)', () => {
       name: 'empty set, complete',
       receipt: verifyRoots('x^2 = -1', 'x', set([], true), OPTS),
       engine: 'x: no solution (all real solutions)',
-      mapped: 'claim.noSolution {"variable":"x"} (claim.complete)',
+      mapped:
+        'claim.qualified {"kind":"claim.inline.complete","maths":"claim.noSolution {\\"variable\\":\\"x\\"}"}',
     },
     {
       name: 'empty set, some',
@@ -358,5 +461,11 @@ describe('claimMessage (controller ruling 92)', () => {
       expect(claimMessage(receipt, tRu).replace(/[xi]/g, '')).not.toMatch(/[A-Za-z]/);
     }
     expect(claimMessage(rows[3].receipt, tRu)).toBe('любое действительное x');
+  });
+
+  it('writes the kind in lower case inside the locale parentheses (WI-4)', () => {
+    expect(claimMessage(rows[0].receipt, tEn)).toBe('x = 0, 1 (all real solutions)');
+    expect(claimMessage(rows[0].receipt, tRu)).toBe('x = 0, 1 (все действительные решения)');
+    expect(claimMessage(rows[2].receipt, tZh)).toBe('x = -1i, 1i（所有解，含复数解）');
   });
 });

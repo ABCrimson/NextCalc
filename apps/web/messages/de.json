@@ -4622,14 +4622,15 @@
         "substitute": {
           "title": "Einsetzen",
           "summary": "Jeder behauptete Wert erfüllt die Gleichung im Rahmen der Rundung",
-          "line": "{count} behauptete Werte eingesetzt",
-          "fail": "Bei x = {x} ergibt die Gleichung {actual}, nicht 0"
+          "line": "{count, plural, one {# behaupteter Wert eingesetzt} other {# behauptete Werte eingesetzt}}",
+          "fail": "Bei {variable} = {x} ergibt die Gleichung {actual}, nicht 0",
+          "failUndefined": "Bei {variable} = {x} ist die Gleichung nicht definiert"
         },
         "exactIsolation": {
           "title": "Exakte Isolierung",
           "summary": "Jeder behauptete Wert hat genau eine echte Nullstelle innerhalb von {halfWidth}",
-          "line": "Jeder der {count} behaupteten Werte hat genau eine Nullstelle innerhalb von {halfWidth}",
-          "fail": "In der Nähe von x = {x} liegt keine Nullstelle; die Gleichung ergibt dort {actual}"
+          "line": "{count, plural, one {# behaupteter Wert hat} other {# behauptete Werte haben je}} genau eine Nullstelle innerhalb von {halfWidth}",
+          "fail": "In der Nähe von {variable} = {x} liegt keine Nullstelle; die Gleichung ergibt dort {actual}"
         },
         "signScan": {
           "title": "Vorzeichenabtastung",
@@ -4639,21 +4640,22 @@
         },
         "sturmCount": {
           "title": "Anzahl der Nullstellen",
-          "summary": "Eine Sturmsche Kette zählt {roots} reelle Nullstellen",
-          "line": "Eine Sturmsche Kette zählt {roots} reelle Nullstellen; die Antwort nennt {claims}",
-          "fail": "Eine Sturmsche Kette zählt {roots} reelle Nullstellen, die Antwort nennt aber {claims}"
+          "summary": "Eine Sturmsche Kette zählt {roots, plural, one {# reelle Nullstelle} other {# reelle Nullstellen}}",
+          "line": "Eine Sturmsche Kette zählt {roots, plural, one {# reelle Nullstelle} other {# reelle Nullstellen}}; die Antwort nennt {claims}",
+          "fail": "Eine Sturmsche Kette zählt {roots, plural, one {# reelle Nullstelle} other {# reelle Nullstellen}}, die Antwort nennt aber {claims}"
         },
         "allRealsProbe": {
           "title": "Alle reellen Zahlen",
-          "summary": "An {samples} Punkten auf [{lo}, {hi}] und bei x = {far} geprüft",
-          "line": "Die Gleichung gilt an {samples} Punkten auf [{lo}, {hi}] und bei x = {far}",
-          "fail": "Bei x = {x} beträgt die Differenz {actual}, nicht 0"
+          "summary": "An {samples} Punkten auf [{lo}, {hi}] und bei {variable} = {far} geprüft",
+          "line": "Die Gleichung gilt an {samples} Punkten auf [{lo}, {hi}] und bei {variable} = {far}",
+          "fail": "Bei {variable} = {x} beträgt die Differenz {actual}, nicht 0",
+          "failUndefined": "Bei {variable} = {x} ist die Differenz nicht definiert"
         },
         "identicallyZero": {
           "title": "Exakte Identität",
           "summary": "Exakte Polynomarithmetik reduziert die Gleichung auf 0 = 0",
           "line": "Die Gleichung reduziert sich exakt auf 0 = 0",
-          "fail": "Bei x = {x} unterscheiden sich beide Seiten um {actual}"
+          "fail": "Bei {variable} = {x} unterscheiden sich beide Seiten um {actual}"
         }
       }
     },
@@ -4696,7 +4698,13 @@
       "allReals": "jedes reelle {variable}",
       "none": "keine reelle Lösung",
       "noSolution": "{variable}: keine Lösung",
-      "noneFound": "{variable}: keine gefunden"
+      "noneFound": "{variable}: keine gefunden",
+      "qualified": "{maths} ({kind})",
+      "inline": {
+        "complete": "alle reellen Lösungen",
+        "completeComplex": "alle Lösungen, auch komplexe",
+        "some": "gefundene Lösungen"
+      }
     },
     "answer": {
       "noVerified": "Keine verifizierte Antwort"

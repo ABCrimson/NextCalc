@@ -11,10 +11,20 @@ import {
   assumptionMessage,
   claimMessage,
   receiptLineMessage,
+  receiptVariable,
   witnessMessage,
 } from '@/lib/witness/messages';
 import { useWitnessTranslator } from '@/lib/witness/use-witness-translator';
 import { Check, Cross, DottedRing } from './glyphs';
+
+/**
+ * The strike of the rejected engine output (P7, ruling 45 b). KaTeX lays its bases out as inline-blocks,
+ * which text-decoration does not reach, so each `.katex-base` (already position: relative in katex.css)
+ * draws a 1.5 px line across its middle, which survives a wrapped line; plain text keeps the native
+ * line-through of `<s>`. The colour is that of a failed line (see LineGlyph).
+ */
+const STRIKE =
+  "relative text-red-700 dark:text-red-400 [&_.katex-base]:after:pointer-events-none [&_.katex-base]:after:absolute [&_.katex-base]:after:inset-x-0 [&_.katex-base]:after:top-1/2 [&_.katex-base]:after:h-[1.5px] [&_.katex-base]:after:bg-current [&_.katex-base]:after:content-['']";
 
 /** The repo's focus ring (components/ui/button.tsx): 2 px --color-ring outline at 2 px offset (4.5). */
 const FOCUS_RING =
@@ -42,6 +52,7 @@ export function ReceiptView({ receipt, rejectedOutput, defaultOpen, onWitness }:
   const [open, setOpen] = useState(defaultOpen ?? receipt.verdict === 'refuted');
   const separator = t('receipt.separator');
   const claim = claimMessage(receipt, t);
+  const variable = receiptVariable(receipt);
 
   return (
     <details
@@ -63,12 +74,12 @@ export function ReceiptView({ receipt, rejectedOutput, defaultOpen, onWitness }:
         <p className="mt-2">
           {t('receipt.rejectedOutput')}
           {separator}
-          <s>{rejectedOutput}</s>
+          <s className={STRIKE}>{rejectedOutput}</s>
         </p>
       )}
       <ul className="mt-2 space-y-1.5">
         {receipt.checks.map((check) => {
-          const line = receiptLineMessage(check, t);
+          const line = receiptLineMessage(check, t, variable);
           const witness = check.status === 'fail' ? check.witness : null;
           return (
             <li key={check.checkId} data-check={check.checkId} className="flex gap-2">

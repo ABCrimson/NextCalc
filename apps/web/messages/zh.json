@@ -4623,13 +4623,14 @@
           "title": "代入",
           "summary": "每个声称的值在舍入误差范围内满足方程",
           "line": "已代入 {count} 个声称的值",
-          "fail": "在 x = {x} 处，方程的值为 {actual}，而不是 0"
+          "fail": "在 {variable} = {x} 处，方程的值为 {actual}，而不是 0",
+          "failUndefined": "在 {variable} = {x} 处，方程无定义"
         },
         "exactIsolation": {
           "title": "精确隔离",
           "summary": "每个声称的值在 {halfWidth} 范围内恰有一个真实的根",
           "line": "{count} 个声称的值中，每个在 {halfWidth} 范围内都恰有一个根",
-          "fail": "x = {x} 附近没有根；方程在该处的值为 {actual}"
+          "fail": "{variable} = {x} 附近没有根；方程在该处的值为 {actual}"
         },
         "signScan": {
           "title": "符号扫描",
@@ -4645,15 +4646,16 @@
         },
         "allRealsProbe": {
           "title": "所有实数",
-          "summary": "已在 [{lo}, {hi}] 上的 {samples} 个点以及 x = {far} 处核验",
-          "line": "方程在 [{lo}, {hi}] 上的 {samples} 个点以及 x = {far} 处成立",
-          "fail": "在 x = {x} 处，差为 {actual}，而不是 0"
+          "summary": "已在 [{lo}, {hi}] 上的 {samples} 个点以及 {variable} = {far} 处核验",
+          "line": "方程在 [{lo}, {hi}] 上的 {samples} 个点以及 {variable} = {far} 处成立",
+          "fail": "在 {variable} = {x} 处，差为 {actual}，而不是 0",
+          "failUndefined": "在 {variable} = {x} 处，差无定义"
         },
         "identicallyZero": {
           "title": "精确恒等",
           "summary": "精确的多项式运算将方程化简为 0 = 0",
           "line": "方程精确地化简为 0 = 0",
-          "fail": "在 x = {x} 处，两边相差 {actual}"
+          "fail": "在 {variable} = {x} 处，两边相差 {actual}"
         }
       }
     },
@@ -4696,7 +4698,13 @@
       "allReals": "任意实数{variable}",
       "none": "无实数解",
       "noSolution": "{variable}：无解",
-      "noneFound": "{variable}：未找到"
+      "noneFound": "{variable}：未找到",
+      "qualified": "{maths}（{kind}）",
+      "inline": {
+        "complete": "所有实数解",
+        "completeComplex": "所有解，含复数解",
+        "some": "已找到的解"
+      }
     },
     "answer": {
       "noVerified": "没有经过验证的答案"

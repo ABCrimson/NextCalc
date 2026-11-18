@@ -4623,13 +4623,14 @@
           "title": "Підстановка",
           "summary": "Кожне заявлене значення задовольняє рівняння з точністю до округлення",
           "line": "Підставлено заявлених значень: {count}",
-          "fail": "За x = {x} рівняння дає {actual}, а не 0"
+          "fail": "За {variable} = {x} рівняння дає {actual}, а не 0",
+          "failUndefined": "За {variable} = {x} рівняння не визначене"
         },
         "exactIsolation": {
           "title": "Точна ізоляція",
           "summary": "Кожне заявлене значення має рівно один справжній корінь у межах {halfWidth}",
           "line": "Для кожного із заявлених значень (усього {count}) є рівно один корінь у межах {halfWidth}",
-          "fail": "Поблизу x = {x} кореня немає; рівняння там дає {actual}"
+          "fail": "Поблизу {variable} = {x} кореня немає; рівняння там дає {actual}"
         },
         "signScan": {
           "title": "Сканування знака",
@@ -4645,15 +4646,16 @@
         },
         "allRealsProbe": {
           "title": "Усі дійсні числа",
-          "summary": "Перевірено у {samples, plural, one {# точці} few {# точках} many {# точках} other {# точках}} на [{lo}, {hi}] і за x = {far}",
-          "line": "Рівняння виконується у {samples, plural, one {# точці} few {# точках} many {# точках} other {# точках}} на [{lo}, {hi}] і за x = {far}",
-          "fail": "За x = {x} різниця дорівнює {actual}, а не 0"
+          "summary": "Перевірено у {samples, plural, one {# точці} few {# точках} many {# точках} other {# точках}} на [{lo}, {hi}] і за {variable} = {far}",
+          "line": "Рівняння виконується у {samples, plural, one {# точці} few {# точках} many {# точках} other {# точках}} на [{lo}, {hi}] і за {variable} = {far}",
+          "fail": "За {variable} = {x} різниця дорівнює {actual}, а не 0",
+          "failUndefined": "За {variable} = {x} різниця не визначена"
         },
         "identicallyZero": {
           "title": "Точна тотожність",
           "summary": "Точна поліноміальна арифметика зводить рівняння до 0 = 0",
           "line": "Рівняння точно зводиться до 0 = 0",
-          "fail": "За x = {x} дві частини відрізняються на {actual}"
+          "fail": "За {variable} = {x} дві частини відрізняються на {actual}"
         }
       }
     },
@@ -4696,7 +4698,13 @@
       "allReals": "будь-яке дійсне {variable}",
       "none": "дійсних коренів немає",
       "noSolution": "{variable}: коренів немає",
-      "noneFound": "{variable}: не знайдено"
+      "noneFound": "{variable}: не знайдено",
+      "qualified": "{maths} ({kind})",
+      "inline": {
+        "complete": "усі дійсні корені",
+        "completeComplex": "усі корені, включно з комплексними",
+        "some": "знайдені корені"
+      }
     },
     "answer": {
       "noVerified": "Немає перевіреної відповіді"

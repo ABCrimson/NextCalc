@@ -29,6 +29,12 @@ const LOCALES = { en, de, es, fr, ja, ru, uk, zh } as const;
 /** The sampling checks of P5 that S1 ships; S3 and S4 append theirs. */
 const SAMPLING_CHECKS: readonly string[] = ['roots.allRealsProbe', 'roots.signScan'];
 
+/** The checks whose fail line has a sentence for a point the expression is not defined at (WI-3). */
+const UNDEFINED_FAIL_KEYS = [
+  'checks.roots.substitute.failUndefined',
+  'checks.roots.allRealsProbe.failUndefined',
+] as const;
+
 function lookup(root: unknown, dotted: string): unknown {
   return dotted.split('.').reduce<unknown>((node, segment) => {
     if (typeof node === 'object' && node !== null && Object.hasOwn(node, segment)) {
@@ -58,6 +64,15 @@ function requiredKeys(): string[] {
   keys.push('claim.complete', 'claim.completeComplex', 'claim.some', 'answer.noVerified');
   // Controller ruling 92: the engine's English claim constants (verify/roots.ts claimTextOf).
   keys.push('claim.allReals', 'claim.none', 'claim.noSolution', 'claim.noneFound');
+  // The claim qualified inside the summary: lower-case kind words in the locale's own parentheses (WI-4).
+  keys.push(
+    'claim.qualified',
+    'claim.inline.complete',
+    'claim.inline.completeComplex',
+    'claim.inline.some',
+  );
+  // A point the equation is not defined at reads as a sentence of its own (WI-3).
+  keys.push(...UNDEFINED_FAIL_KEYS);
   // Controller ruling 94: the pending seal shows a word; VERDICTS has no 'pending'.
   keys.push('verdict.pending.label');
   keys.push(
@@ -83,7 +98,11 @@ describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages
 
   it('is translated, not copied, and has no ASCII apostrophe (P14)', () => {
     /** Keys whose correct translation is spelled exactly as in English. */
-    const SAME_OK = new Set(['fr:verdict.checked.summary']);
+    const SAME_OK = new Set([
+      'fr:verdict.checked.summary',
+      // A structural template, '{maths} ({kind})', identical wherever the parentheses are ASCII.
+      ...['ru', 'uk', 'es', 'de', 'fr'].map((l) => `${l}:claim.qualified`),
+    ]);
     const enWitness = lookup(en, 'witness');
     const copied = requiredKeys().filter((key) => {
       const value = String(lookup(witness, key));
@@ -107,17 +126,57 @@ describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages
     }
   });
 
-  it('names x and actual in roots.substitute.fail (4.4)', () => {
+  it('names the variable, x and actual in roots.substitute.fail (4.4)', () => {
     expect(args(String(lookup(witness, 'checks.roots.substitute.fail')))).toEqual(
-      expect.arrayContaining(['x', 'actual']),
+      expect.arrayContaining(['variable', 'x', 'actual']),
     );
+  });
+
+  it('never hard-codes the variable x in a check message (WI-1)', () => {
+    const hardCoded = CHECK_IDS.flatMap((id) =>
+      ['summary', 'line', 'fail'].map((part) => `checks.${id}.${part}`),
+    )
+      .concat(UNDEFINED_FAIL_KEYS)
+      .filter((key) => /(^|[^A-Za-z{])x = [{]/.test(String(lookup(witness, key))));
+    expect(hardCoded).toEqual([]);
+  });
+
+  it('gives the undefined-point sentences exactly the arguments variable and x (WI-3)', () => {
+    for (const key of UNDEFINED_FAIL_KEYS)
+      expect([...new Set(args(String(lookup(witness, key))))].sort()).toEqual(['variable', 'x']);
+  });
+
+  it('pins the arguments of every witnessKind message (WI-5)', () => {
+    const want: Readonly<Record<string, readonly string[]>> = {
+      point: ['actual', 'at', 'expected'],
+      bracket: ['fHi', 'fLo', 'hi', 'lo', 'variable'],
+      value: ['actual', 'expected'],
+      bound: ['claim', 'max', 'min', 'samples'],
+      notFinite: ['actual'],
+      undefinedValue: [],
+    };
+    for (const [kind, names] of Object.entries(want))
+      expect({
+        kind,
+        args: [...new Set(args(String(lookup(witness, `witnessKind.${kind}`))))].sort(),
+      }).toEqual({ kind, args: names });
+  });
+
+  it('starts every plural branch with # so the argument scan reads no word as an argument (WI-2)', () => {
+    const bad: string[] = [];
+    for (const key of requiredKeys()) {
+      const message = String(lookup(witness, key));
+      for (const m of message.matchAll(/(?:zero|one|two|few|many|other)[ ]*[{]([^}]{0,1})/g))
+        if (m[1] !== '#') bad.push(key);
+    }
+    expect(bad).toEqual([]);
   });
 
   it('uses only the params a check emits (Task 9 params table)', () => {
     const lineParams: Readonly<Record<string, readonly string[]>> = {
       'roots.finite': ['count'],
       'roots.identicallyZero': [],
-      'roots.allRealsProbe': ['samples', 'lo', 'hi', 'far'],
+      'roots.allRealsProbe': ['samples', 'lo', 'hi', 'far', 'variable'],
       'roots.substitute': ['count'],
       'roots.exactIsolation': ['count', 'halfWidth'],
       'roots.sturmCount': ['roots', 'claims'],
@@ -125,10 +184,10 @@ describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages
     };
     const failParams: Readonly<Record<string, readonly string[]>> = {
       'roots.finite': ['value'],
-      'roots.identicallyZero': ['x', 'actual'],
-      'roots.allRealsProbe': ['x', 'actual'],
-      'roots.substitute': ['x', 'actual'],
-      'roots.exactIsolation': ['x', 'actual'],
+      'roots.identicallyZero': ['x', 'actual', 'variable'],
+      'roots.allRealsProbe': ['x', 'actual', 'variable'],
+      'roots.substitute': ['x', 'actual', 'variable'],
+      'roots.exactIsolation': ['x', 'actual', 'variable'],
       'roots.sturmCount': [],
       'roots.signScan': ['a', 'b'],
     };
@@ -177,6 +236,8 @@ describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages
       min: '0',
       max: '1',
       claim: '2',
+      maths: 'x = 1',
+      kind: 'k',
     };
     const cldr = new Set(new Intl.PluralRules(locale).resolvedOptions().pluralCategories);
     // CLDR 'many' selects only millions and compact forms in es and fr; no sample count reaches it.

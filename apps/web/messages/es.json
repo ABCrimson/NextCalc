@@ -4622,14 +4622,15 @@
         "substitute": {
           "title": "Sustitución",
           "summary": "Cada valor afirmado satisface la ecuación salvo error de redondeo",
-          "line": "Se sustituyeron {count} valores afirmados",
-          "fail": "En x = {x} la ecuación da {actual}, no 0"
+          "line": "{count, plural, one {# valor afirmado sustituido} other {# valores afirmados sustituidos}}",
+          "fail": "En {variable} = {x} la ecuación da {actual}, no 0",
+          "failUndefined": "En {variable} = {x} la ecuación no está definida"
         },
         "exactIsolation": {
           "title": "Aislamiento exacto",
           "summary": "Cada valor afirmado tiene exactamente una raíz verdadera a menos de {halfWidth}",
-          "line": "Cada uno de los {count} valores afirmados tiene exactamente una raíz a menos de {halfWidth}",
-          "fail": "No hay ninguna raíz cerca de x = {x}; la ecuación allí da {actual}"
+          "line": "{count, plural, one {# valor afirmado tiene} other {# valores afirmados tienen cada uno}} exactamente una raíz a menos de {halfWidth}",
+          "fail": "No hay ninguna raíz cerca de {variable} = {x}; la ecuación allí da {actual}"
         },
         "signScan": {
           "title": "Barrido de signo",
@@ -4639,21 +4640,22 @@
         },
         "sturmCount": {
           "title": "Número de raíces",
-          "summary": "Una sucesión de Sturm cuenta {roots} raíces reales",
-          "line": "Una sucesión de Sturm cuenta {roots} raíces reales; la respuesta enumera {claims}",
-          "fail": "Una sucesión de Sturm cuenta {roots} raíces reales, pero la respuesta enumera {claims}"
+          "summary": "Una sucesión de Sturm cuenta {roots, plural, one {# raíz real} other {# raíces reales}}",
+          "line": "Una sucesión de Sturm cuenta {roots, plural, one {# raíz real} other {# raíces reales}}; la respuesta enumera {claims}",
+          "fail": "Una sucesión de Sturm cuenta {roots, plural, one {# raíz real} other {# raíces reales}}, pero la respuesta enumera {claims}"
         },
         "allRealsProbe": {
           "title": "Todos los números reales",
-          "summary": "Comprobado en {samples} puntos de [{lo}, {hi}] y en x = {far}",
-          "line": "La ecuación se cumple en {samples} puntos de [{lo}, {hi}] y en x = {far}",
-          "fail": "En x = {x} la diferencia es {actual}, no 0"
+          "summary": "Comprobado en {samples} puntos de [{lo}, {hi}] y en {variable} = {far}",
+          "line": "La ecuación se cumple en {samples} puntos de [{lo}, {hi}] y en {variable} = {far}",
+          "fail": "En {variable} = {x} la diferencia es {actual}, no 0",
+          "failUndefined": "En {variable} = {x} la diferencia no está definida"
         },
         "identicallyZero": {
           "title": "Identidad exacta",
           "summary": "La aritmética polinómica exacta reduce la ecuación a 0 = 0",
           "line": "La ecuación se reduce exactamente a 0 = 0",
-          "fail": "En x = {x} los dos lados difieren en {actual}"
+          "fail": "En {variable} = {x} los dos lados difieren en {actual}"
         }
       }
     },
@@ -4696,7 +4698,13 @@
       "allReals": "todo {variable} real",
       "none": "ninguna solución real",
       "noSolution": "{variable}: sin solución",
-      "noneFound": "{variable}: ninguna encontrada"
+      "noneFound": "{variable}: ninguna encontrada",
+      "qualified": "{maths} ({kind})",
+      "inline": {
+        "complete": "todas las soluciones reales",
+        "completeComplex": "todas las soluciones, incluidas las complejas",
+        "some": "soluciones encontradas"
+      }
     },
     "answer": {
       "noVerified": "Ninguna respuesta verificada"

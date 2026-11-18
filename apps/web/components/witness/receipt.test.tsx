@@ -61,7 +61,7 @@ describe('ReceiptView (4.2, 4.5, P7)', () => {
     const summary = container.querySelector('summary');
     expect(summary?.querySelector('s')).toBeNull();
     expect(summary?.textContent).toBe(
-      'Proved: x = -1.4142135623730951, 1.4142135623730951 (All real solutions) Show receipt',
+      'Proved: x = -1.4142135623730951, 1.4142135623730951 (all real solutions) Show receipt',
     );
   });
 
@@ -87,6 +87,17 @@ describe('ReceiptView (4.2, 4.5, P7)', () => {
     const { container } = renderWithIntl(<ReceiptView receipt={refuted} rejectedOutput="x ∈ ℝ" />);
     const struck = container.querySelector('details > p s');
     expect(struck?.textContent).toBe('x ∈ ℝ');
+    // KaTeX bases are inline-blocks, so text-decoration cannot reach them: the strike class draws a
+    // 1.5 px line on every base box in the colour of a failed line (ruling 45 b).
+    for (const cls of [
+      'text-red-700',
+      'dark:text-red-400',
+      '[&_.katex-base]:after:absolute',
+      '[&_.katex-base]:after:top-1/2',
+      '[&_.katex-base]:after:h-[1.5px]',
+      '[&_.katex-base]:after:bg-current',
+    ])
+      expect(struck).toHaveClass(cls);
     expect(screen.getByText(/Rejected engine output/)).toBeInTheDocument();
   });
 

@@ -4622,14 +4622,15 @@
         "substitute": {
           "title": "Substitution",
           "summary": "Each claimed value satisfies the equation within rounding",
-          "line": "Substituted {count} claimed values",
-          "fail": "At x = {x} the equation gives {actual}, not 0"
+          "line": "Substituted {count, plural, one {# claimed value} other {# claimed values}}",
+          "fail": "At {variable} = {x} the equation gives {actual}, not 0",
+          "failUndefined": "At {variable} = {x} the equation is not defined"
         },
         "exactIsolation": {
           "title": "Exact isolation",
           "summary": "Each claimed value has exactly one true root within {halfWidth}",
-          "line": "Each of {count} claimed values has exactly one root within {halfWidth}",
-          "fail": "No root lies near x = {x}; the equation there gives {actual}"
+          "line": "{count, plural, one {# claimed value has} other {# claimed values each have}} exactly one root within {halfWidth}",
+          "fail": "No root lies near {variable} = {x}; the equation there gives {actual}"
         },
         "signScan": {
           "title": "Sign scan",
@@ -4639,21 +4640,22 @@
         },
         "sturmCount": {
           "title": "Root count",
-          "summary": "A Sturm sequence counts {roots} real roots",
-          "line": "A Sturm sequence counts {roots} real roots; the answer lists {claims}",
-          "fail": "A Sturm sequence counts {roots} real roots, but the answer lists {claims}"
+          "summary": "A Sturm sequence counts {roots, plural, one {# real root} other {# real roots}}",
+          "line": "A Sturm sequence counts {roots, plural, one {# real root} other {# real roots}}; the answer lists {claims}",
+          "fail": "A Sturm sequence counts {roots, plural, one {# real root} other {# real roots}}, but the answer lists {claims}"
         },
         "allRealsProbe": {
           "title": "All real numbers",
-          "summary": "Checked at {samples} points on [{lo}, {hi}] and at x = {far}",
-          "line": "The equation holds at {samples} points on [{lo}, {hi}] and at x = {far}",
-          "fail": "At x = {x} the difference is {actual}, not 0"
+          "summary": "Checked at {samples} points on [{lo}, {hi}] and at {variable} = {far}",
+          "line": "The equation holds at {samples} points on [{lo}, {hi}] and at {variable} = {far}",
+          "fail": "At {variable} = {x} the difference is {actual}, not 0",
+          "failUndefined": "At {variable} = {x} the difference is not defined"
         },
         "identicallyZero": {
           "title": "Exact identity",
           "summary": "Exact polynomial arithmetic reduces the equation to 0 = 0",
           "line": "The equation reduces exactly to 0 = 0",
-          "fail": "At x = {x} the two sides differ by {actual}"
+          "fail": "At {variable} = {x} the two sides differ by {actual}"
         }
       }
     },
@@ -4696,7 +4698,13 @@
       "allReals": "every real {variable}",
       "none": "no real solution",
       "noSolution": "{variable}: no solution",
-      "noneFound": "{variable}: none found"
+      "noneFound": "{variable}: none found",
+      "qualified": "{maths} ({kind})",
+      "inline": {
+        "complete": "all real solutions",
+        "completeComplex": "all solutions, complex included",
+        "some": "solutions found"
+      }
     },
     "answer": {
       "noVerified": "No verified answer"

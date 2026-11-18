@@ -2,7 +2,8 @@
  * useTranslations('witness') as a WitnessTranslator. global.d.ts types next-intl's keys against
  * messages/en.json, and receipt keys are built at runtime from engine ids, so each key is narrowed
  * against the loaded witness catalogue first (as solver-panel.tsx does for solver.stepRules); an
- * unknown key comes back unchanged, as next-intl renders a missing message.
+ * unknown key comes back unchanged and unreported (next-intl itself would render `witness.<key>` and
+ * report it through onError).
  */
 import {
   type MessageKeys,

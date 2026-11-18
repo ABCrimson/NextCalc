@@ -4622,14 +4622,15 @@
         "substitute": {
           "title": "Substitution des valeurs",
           "summary": "Chaque valeur annoncée satisfait l’équation aux arrondis près",
-          "line": "{count} valeurs annoncées substituées",
-          "fail": "En x = {x}, l’équation donne {actual}, et non 0"
+          "line": "{count, plural, one {# valeur annoncée substituée} other {# valeurs annoncées substituées}}",
+          "fail": "En {variable} = {x}, l’équation donne {actual}, et non 0",
+          "failUndefined": "En {variable} = {x}, l’équation n’est pas définie"
         },
         "exactIsolation": {
           "title": "Isolation exacte",
           "summary": "Chaque valeur annoncée a exactement une vraie racine à moins de {halfWidth}",
-          "line": "Chacune des {count} valeurs annoncées a exactement une racine à moins de {halfWidth}",
-          "fail": "Aucune racine près de x = {x} ; l’équation y donne {actual}"
+          "line": "{count, plural, one {# valeur annoncée a} other {# valeurs annoncées ont chacune}} exactement une racine à moins de {halfWidth}",
+          "fail": "Aucune racine près de {variable} = {x} ; l’équation y donne {actual}"
         },
         "signScan": {
           "title": "Balayage des signes",
@@ -4639,21 +4640,22 @@
         },
         "sturmCount": {
           "title": "Nombre de racines",
-          "summary": "Une suite de Sturm compte {roots} racines réelles",
-          "line": "Une suite de Sturm compte {roots} racines réelles ; la réponse en liste {claims}",
-          "fail": "Une suite de Sturm compte {roots} racines réelles, mais la réponse en liste {claims}"
+          "summary": "Une suite de Sturm compte {roots, plural, one {# racine réelle} other {# racines réelles}}",
+          "line": "Une suite de Sturm compte {roots, plural, one {# racine réelle} other {# racines réelles}} ; la réponse en liste {claims}",
+          "fail": "Une suite de Sturm compte {roots, plural, one {# racine réelle} other {# racines réelles}}, mais la réponse en liste {claims}"
         },
         "allRealsProbe": {
           "title": "Tous les nombres réels",
-          "summary": "Vérifié en {samples} points sur [{lo}, {hi}] et en x = {far}",
-          "line": "L’équation est vérifiée en {samples} points sur [{lo}, {hi}] et en x = {far}",
-          "fail": "En x = {x}, la différence vaut {actual}, et non 0"
+          "summary": "Vérifié en {samples} points sur [{lo}, {hi}] et en {variable} = {far}",
+          "line": "L’équation est vérifiée en {samples} points sur [{lo}, {hi}] et en {variable} = {far}",
+          "fail": "En {variable} = {x}, la différence vaut {actual}, et non 0",
+          "failUndefined": "En {variable} = {x}, la différence n’est pas définie"
         },
         "identicallyZero": {
           "title": "Identité exacte",
           "summary": "L’arithmétique polynomiale exacte ramène l’équation à 0 = 0",
           "line": "L’équation se ramène exactement à 0 = 0",
-          "fail": "En x = {x}, les deux membres diffèrent de {actual}"
+          "fail": "En {variable} = {x}, les deux membres diffèrent de {actual}"
         }
       }
     },
@@ -4696,7 +4698,13 @@
       "allReals": "tout {variable} réel",
       "none": "aucune solution réelle",
       "noSolution": "{variable} : aucune solution",
-      "noneFound": "{variable} : aucune trouvée"
+      "noneFound": "{variable} : aucune trouvée",
+      "qualified": "{maths} ({kind})",
+      "inline": {
+        "complete": "toutes les solutions réelles",
+        "completeComplex": "toutes les solutions, complexes comprises",
+        "some": "solutions trouvées"
+      }
     },
     "answer": {
       "noVerified": "Aucune réponse vérifiée"

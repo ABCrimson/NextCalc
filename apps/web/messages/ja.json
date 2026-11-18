@@ -4623,13 +4623,14 @@
           "title": "代入",
           "summary": "主張された各値は丸め誤差の範囲で方程式を満たします",
           "line": "主張された{count}個の値を代入しました",
-          "fail": "x = {x}では方程式の値が{actual}で、0ではありません"
+          "fail": "{variable} = {x}では方程式の値が{actual}で、0ではありません",
+          "failUndefined": "{variable} = {x}では方程式が定義されていません"
         },
         "exactIsolation": {
           "title": "厳密な分離",
           "summary": "主張された各値には、{halfWidth}以内にちょうど1つの真の根があります",
           "line": "主張された{count}個の値のそれぞれに、{halfWidth}以内にちょうど1つの根があります",
-          "fail": "x = {x}の近くに根はありません。そこでの方程式の値は{actual}です"
+          "fail": "{variable} = {x}の近くに根はありません。そこでの方程式の値は{actual}です"
         },
         "signScan": {
           "title": "符号の走査",
@@ -4645,15 +4646,16 @@
         },
         "allRealsProbe": {
           "title": "すべての実数",
-          "summary": "[{lo}, {hi}]上の{samples}点と x = {far} で確認しました",
-          "line": "方程式は[{lo}, {hi}]上の{samples}点と x = {far} で成り立ちます",
-          "fail": "x = {x}では差が{actual}で、0ではありません"
+          "summary": "[{lo}, {hi}]上の{samples}点と {variable} = {far} で確認しました",
+          "line": "方程式は[{lo}, {hi}]上の{samples}点と {variable} = {far} で成り立ちます",
+          "fail": "{variable} = {x}では差が{actual}で、0ではありません",
+          "failUndefined": "{variable} = {x}では差が定義されていません"
         },
         "identicallyZero": {
           "title": "厳密な恒等式",
           "summary": "厳密な多項式演算により、方程式は0 = 0に簡約されます",
           "line": "方程式は厳密に0 = 0に簡約されます",
-          "fail": "x = {x}では両辺が{actual}だけ異なります"
+          "fail": "{variable} = {x}では両辺が{actual}だけ異なります"
         }
       }
     },
@@ -4696,7 +4698,13 @@
       "allReals": "すべての実数{variable}",
       "none": "実数解なし",
       "noSolution": "{variable}: 解なし",
-      "noneFound": "{variable}: 見つかりません"
+      "noneFound": "{variable}: 見つかりません",
+      "qualified": "{maths}（{kind}）",
+      "inline": {
+        "complete": "すべての実数解",
+        "completeComplex": "複素数解を含むすべての解",
+        "some": "見つかった解"
+      }
     },
     "answer": {
       "noVerified": "検証済みの答えはありません"
