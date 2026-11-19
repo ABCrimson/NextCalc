@@ -4617,6 +4617,15 @@
         "members": "Cada valor afirmado es una solución",
         "complete": "No falta ninguna solución",
         "identity": "Todo número real es una solución"
+      },
+      "value": {
+        "equals": "El valor es correcto"
+      },
+      "graph": {
+        "samples": "La curva dibujada coincide con la expresión"
+      },
+      "derivative": {
+        "equals": "La derivada es correcta"
       }
     },
     "checks": {
@@ -4664,6 +4673,54 @@
           "summary": "La aritmética polinómica exacta reduce la ecuación a 0 = 0",
           "line": "La ecuación se reduce exactamente a 0 = 0",
           "fail": "En {variable} = {x} los dos lados difieren en {actual}"
+        }
+      },
+      "value": {
+        "exactRational": {
+          "title": "Aritmética exacta",
+          "summary": "Evaluado exactamente con aritmética racional",
+          "line": "Valor exacto {exact}",
+          "fail": "El valor exacto es {actual}, no {claimed}"
+        },
+        "specialAngle": {
+          "title": "Ángulo conocido",
+          "summary": "Comparado con el valor exacto en un ángulo conocido",
+          "line": "Valor exacto {exact}",
+          "fail": "El valor exacto es {actual}, no {claimed}"
+        },
+        "dualEvaluation": {
+          "title": "Evaluación por intervalos",
+          "summary": "Reevaluado con aritmética de intervalos con redondeo hacia fuera",
+          "line": "El valor está en [{lo}, {hi}]",
+          "fail": "El valor está en [{lo}, {hi}], que excluye {claimed}"
+        }
+      },
+      "graph": {
+        "samples": {
+          "title": "Muestras de la curva",
+          "summary": "Curva comparada con una evaluación independiente en {samples} puntos de [{lo}, {hi}]",
+          "line": "La curva coincide en {samples} puntos de [{lo}, {hi}]",
+          "fail": "En {variable} = {x} la curva muestra {claimed}; la expresión vale {actual}"
+        },
+        "relationSigns": {
+          "title": "Signos de la región",
+          "summary": "Lado sombreado comparado en {samples} puntos con x en [{lo}, {hi}] e y en [{ylo}, {yhi}]",
+          "line": "El lado sombreado coincide en {samples} puntos con x en [{lo}, {hi}] e y en [{ylo}, {yhi}]",
+          "fail": "En ({x}, {y}) el lado sombreado es incorrecto"
+        }
+      },
+      "derivative": {
+        "polynomialIdentity": {
+          "title": "Coeficientes exactos",
+          "summary": "Coeficientes del polinomio comparados exactamente",
+          "line": "Los coeficientes coinciden exactamente",
+          "fail": "En {variable} = {x} la derivada es {actual}, no {claimed}"
+        },
+        "dualNumber": {
+          "title": "Números duales",
+          "summary": "Comparado con derivadas por números duales en {samples} puntos de [{lo}, {hi}]",
+          "line": "La derivada coincide en {samples} puntos de [{lo}, {hi}]",
+          "fail": "La derivada no coincide en {variable} = {x}"
         }
       }
     },

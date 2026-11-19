@@ -4617,6 +4617,15 @@
         "members": "主張された各値は解である",
         "complete": "欠けている解はない",
         "identity": "すべての実数が解である"
+      },
+      "value": {
+        "equals": "値は正しい"
+      },
+      "graph": {
+        "samples": "描かれた曲線は式と一致する"
+      },
+      "derivative": {
+        "equals": "導関数は正しい"
       }
     },
     "checks": {
@@ -4664,6 +4673,54 @@
           "summary": "厳密な多項式演算により、方程式は0 = 0に簡約されます",
           "line": "方程式は厳密に0 = 0に簡約されます",
           "fail": "{variable} = {x}では両辺が{actual}だけ異なります"
+        }
+      },
+      "value": {
+        "exactRational": {
+          "title": "厳密な算術",
+          "summary": "有理数演算で厳密に評価しました",
+          "line": "厳密値 {exact}",
+          "fail": "厳密値は{actual}で、{claimed}ではありません"
+        },
+        "specialAngle": {
+          "title": "既知の角度",
+          "summary": "既知の角度での厳密値と比較しました",
+          "line": "厳密値 {exact}",
+          "fail": "厳密値は{actual}で、{claimed}ではありません"
+        },
+        "dualEvaluation": {
+          "title": "区間評価",
+          "summary": "外向き丸めの区間演算で再評価しました",
+          "line": "値は[{lo}, {hi}]に含まれます",
+          "fail": "値は[{lo}, {hi}]に含まれ、{claimed}はその外にあります"
+        }
+      },
+      "graph": {
+        "samples": {
+          "title": "曲線の標本",
+          "summary": "[{lo}, {hi}]上の{samples}点で、曲線を独立した評価と比較しました",
+          "line": "曲線は[{lo}, {hi}]上の{samples}点で一致します",
+          "fail": "{variable} = {x}では曲線は{claimed}を示しますが、式の値は{actual}です"
+        },
+        "relationSigns": {
+          "title": "領域の符号",
+          "summary": "xが[{lo}, {hi}]、yが[{ylo}, {yhi}]の範囲の{samples}点で、塗られた側を比較しました",
+          "line": "塗られた側は、xが[{lo}, {hi}]、yが[{ylo}, {yhi}]の範囲の{samples}点で一致します",
+          "fail": "({x}, {y})では塗られた側が誤っています"
+        }
+      },
+      "derivative": {
+        "polynomialIdentity": {
+          "title": "厳密な係数",
+          "summary": "多項式の係数を厳密に比較しました",
+          "line": "係数は厳密に一致します",
+          "fail": "{variable} = {x}では導関数は{actual}で、{claimed}ではありません"
+        },
+        "dualNumber": {
+          "title": "二重数",
+          "summary": "[{lo}, {hi}]上の{samples}点で、二重数による導関数と比較しました",
+          "line": "導関数は[{lo}, {hi}]上の{samples}点で一致します",
+          "fail": "{variable} = {x}で導関数が一致しません"
         }
       }
     },

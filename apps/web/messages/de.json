@@ -4617,6 +4617,15 @@
         "members": "Jeder behauptete Wert ist eine Lösung",
         "complete": "Keine Lösung fehlt",
         "identity": "Jede reelle Zahl ist eine Lösung"
+      },
+      "value": {
+        "equals": "Der Wert ist korrekt"
+      },
+      "graph": {
+        "samples": "Die gezeichnete Kurve stimmt mit dem Ausdruck überein"
+      },
+      "derivative": {
+        "equals": "Die Ableitung ist korrekt"
       }
     },
     "checks": {
@@ -4664,6 +4673,54 @@
           "summary": "Exakte Polynomarithmetik reduziert die Gleichung auf 0 = 0",
           "line": "Die Gleichung reduziert sich exakt auf 0 = 0",
           "fail": "Bei {variable} = {x} unterscheiden sich beide Seiten um {actual}"
+        }
+      },
+      "value": {
+        "exactRational": {
+          "title": "Exakte Arithmetik",
+          "summary": "Exakt in rationaler Arithmetik ausgewertet",
+          "line": "Exakter Wert {exact}",
+          "fail": "Der exakte Wert ist {actual}, nicht {claimed}"
+        },
+        "specialAngle": {
+          "title": "Bekannter Winkel",
+          "summary": "Mit dem exakten Wert bei einem bekannten Winkel verglichen",
+          "line": "Exakter Wert {exact}",
+          "fail": "Der exakte Wert ist {actual}, nicht {claimed}"
+        },
+        "dualEvaluation": {
+          "title": "Intervallauswertung",
+          "summary": "Mit nach außen gerundeter Intervallarithmetik neu ausgewertet",
+          "line": "Der Wert liegt in [{lo}, {hi}]",
+          "fail": "Der Wert liegt in [{lo}, {hi}], das {claimed} ausschließt"
+        }
+      },
+      "graph": {
+        "samples": {
+          "title": "Kurvenstichproben",
+          "summary": "Die Kurve an {samples} Punkten auf [{lo}, {hi}] mit einer unabhängigen Auswertung verglichen",
+          "line": "Die Kurve stimmt an {samples} Punkten auf [{lo}, {hi}] überein",
+          "fail": "Bei {variable} = {x} zeigt die Kurve {claimed}; der Ausdruck ist {actual}"
+        },
+        "relationSigns": {
+          "title": "Vorzeichen der Bereiche",
+          "summary": "Die schattierte Seite an {samples} Punkten mit x in [{lo}, {hi}] und y in [{ylo}, {yhi}] verglichen",
+          "line": "Die schattierte Seite stimmt an {samples} Punkten mit x in [{lo}, {hi}] und y in [{ylo}, {yhi}] überein",
+          "fail": "Bei ({x}, {y}) ist die schattierte Seite falsch"
+        }
+      },
+      "derivative": {
+        "polynomialIdentity": {
+          "title": "Exakte Koeffizienten",
+          "summary": "Die Polynomkoeffizienten exakt verglichen",
+          "line": "Die Koeffizienten stimmen exakt überein",
+          "fail": "Bei {variable} = {x} ist die Ableitung {actual}, nicht {claimed}"
+        },
+        "dualNumber": {
+          "title": "Duale Zahlen",
+          "summary": "Mit Ableitungen aus dualen Zahlen an {samples} Punkten auf [{lo}, {hi}] verglichen",
+          "line": "Die Ableitung stimmt an {samples} Punkten auf [{lo}, {hi}] überein",
+          "fail": "Die Ableitung weicht bei {variable} = {x} ab"
         }
       }
     },

@@ -4617,6 +4617,15 @@
         "members": "Each claimed value is a solution",
         "complete": "No solution is missing",
         "identity": "Every real number is a solution"
+      },
+      "value": {
+        "equals": "The value is correct"
+      },
+      "graph": {
+        "samples": "The drawn curve matches the expression"
+      },
+      "derivative": {
+        "equals": "The derivative is correct"
       }
     },
     "checks": {
@@ -4664,6 +4673,54 @@
           "summary": "Exact polynomial arithmetic reduces the equation to 0 = 0",
           "line": "The equation reduces exactly to 0 = 0",
           "fail": "At {variable} = {x} the two sides differ by {actual}"
+        }
+      },
+      "value": {
+        "exactRational": {
+          "title": "Exact arithmetic",
+          "summary": "Evaluated exactly in rational arithmetic",
+          "line": "Exact value {exact}",
+          "fail": "The exact value is {actual}, not {claimed}"
+        },
+        "specialAngle": {
+          "title": "Known angle",
+          "summary": "Compared with the exact value at a known angle",
+          "line": "Exact value {exact}",
+          "fail": "The exact value is {actual}, not {claimed}"
+        },
+        "dualEvaluation": {
+          "title": "Interval evaluation",
+          "summary": "Re-evaluated with outward-rounded interval arithmetic",
+          "line": "The value lies in [{lo}, {hi}]",
+          "fail": "The value lies in [{lo}, {hi}], which excludes {claimed}"
+        }
+      },
+      "graph": {
+        "samples": {
+          "title": "Curve samples",
+          "summary": "Compared the curve with an independent evaluation at {samples} points on [{lo}, {hi}]",
+          "line": "The curve agrees at {samples} points on [{lo}, {hi}]",
+          "fail": "At {variable} = {x} the curve shows {claimed}; the expression is {actual}"
+        },
+        "relationSigns": {
+          "title": "Region signs",
+          "summary": "Compared the shaded side at {samples} points with x in [{lo}, {hi}] and y in [{ylo}, {yhi}]",
+          "line": "The shaded side agrees at {samples} points with x in [{lo}, {hi}] and y in [{ylo}, {yhi}]",
+          "fail": "At ({x}, {y}) the shaded side is wrong"
+        }
+      },
+      "derivative": {
+        "polynomialIdentity": {
+          "title": "Exact coefficients",
+          "summary": "Compared the polynomial coefficients exactly",
+          "line": "The coefficients match exactly",
+          "fail": "At {variable} = {x} the derivative is {actual}, not {claimed}"
+        },
+        "dualNumber": {
+          "title": "Dual numbers",
+          "summary": "Compared with dual-number derivatives at {samples} points on [{lo}, {hi}]",
+          "line": "The derivative agrees at {samples} points on [{lo}, {hi}]",
+          "fail": "The derivative disagrees at {variable} = {x}"
         }
       }
     },

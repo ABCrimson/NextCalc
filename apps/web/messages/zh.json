@@ -4617,6 +4617,15 @@
         "members": "每个声称的值都是解",
         "complete": "没有遗漏的解",
         "identity": "每个实数都是解"
+      },
+      "value": {
+        "equals": "数值正确"
+      },
+      "graph": {
+        "samples": "所画曲线与表达式一致"
+      },
+      "derivative": {
+        "equals": "导数正确"
       }
     },
     "checks": {
@@ -4664,6 +4673,54 @@
           "summary": "精确的多项式运算将方程化简为 0 = 0",
           "line": "方程精确地化简为 0 = 0",
           "fail": "在 {variable} = {x} 处，两边相差 {actual}"
+        }
+      },
+      "value": {
+        "exactRational": {
+          "title": "精确算术",
+          "summary": "已用有理数算术精确求值",
+          "line": "精确值 {exact}",
+          "fail": "精确值为 {actual}，而不是 {claimed}"
+        },
+        "specialAngle": {
+          "title": "已知角",
+          "summary": "已与已知角处的精确值比较",
+          "line": "精确值 {exact}",
+          "fail": "精确值为 {actual}，而不是 {claimed}"
+        },
+        "dualEvaluation": {
+          "title": "区间求值",
+          "summary": "已用向外舍入的区间算术重新求值",
+          "line": "该值位于 [{lo}, {hi}] 内",
+          "fail": "该值位于 [{lo}, {hi}] 内，而该区间不包含 {claimed}"
+        }
+      },
+      "graph": {
+        "samples": {
+          "title": "曲线采样",
+          "summary": "已在 [{lo}, {hi}] 上的 {samples} 个点将曲线与独立求值比较",
+          "line": "曲线在 [{lo}, {hi}] 上的 {samples} 个点处一致",
+          "fail": "在 {variable} = {x} 处，曲线显示 {claimed}；表达式的值为 {actual}"
+        },
+        "relationSigns": {
+          "title": "区域符号",
+          "summary": "已在 x 属于 [{lo}, {hi}]、y 属于 [{ylo}, {yhi}] 的 {samples} 个点比较阴影一侧",
+          "line": "阴影一侧在 x 属于 [{lo}, {hi}]、y 属于 [{ylo}, {yhi}] 的 {samples} 个点处一致",
+          "fail": "在 ({x}, {y}) 处，阴影一侧有误"
+        }
+      },
+      "derivative": {
+        "polynomialIdentity": {
+          "title": "精确系数",
+          "summary": "已精确比较多项式系数",
+          "line": "系数精确一致",
+          "fail": "在 {variable} = {x} 处，导数为 {actual}，而不是 {claimed}"
+        },
+        "dualNumber": {
+          "title": "对偶数",
+          "summary": "已在 [{lo}, {hi}] 上的 {samples} 个点与对偶数导数比较",
+          "line": "导数在 [{lo}, {hi}] 上的 {samples} 个点处一致",
+          "fail": "导数在 {variable} = {x} 处不一致"
         }
       }
     },

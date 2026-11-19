@@ -14,8 +14,8 @@ import {
   type Witness,
 } from './types';
 
-describe('verify/types (spec 3.4, S1 ids only)', () => {
-  it('lists exactly the S1 ids', () => {
+describe('verify/types (spec 3.4, S1 and S3 ids)', () => {
+  it('lists exactly the S1 and S3 ids', () => {
     expect(VERDICTS).toEqual(['proved', 'checked', 'unverified', 'refuted']);
     expect(OPERATIONS).toEqual([
       'solve',
@@ -33,6 +33,9 @@ describe('verify/types (spec 3.4, S1 ids only)', () => {
       'roots.members',
       'roots.complete',
       'roots.identity',
+      'value.equals',
+      'graph.samples',
+      'derivative.equals',
     ]);
     expect(CHECK_IDS).toEqual([
       'roots.finite',
@@ -42,6 +45,13 @@ describe('verify/types (spec 3.4, S1 ids only)', () => {
       'roots.sturmCount',
       'roots.allRealsProbe',
       'roots.identicallyZero',
+      'value.exactRational',
+      'value.specialAngle',
+      'value.dualEvaluation',
+      'graph.samples',
+      'graph.relationSigns',
+      'derivative.polynomialIdentity',
+      'derivative.dualNumber',
     ]);
     expect(SKIP_REASONS).toEqual([
       'insufficient-samples',

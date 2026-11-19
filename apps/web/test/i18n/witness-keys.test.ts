@@ -26,8 +26,14 @@ vi.unmock('next-intl');
 
 const LOCALES = { en, de, es, fr, ja, ru, uk, zh } as const;
 
-/** The sampling checks of P5 that S1 ships; S3 and S4 append theirs. */
-const SAMPLING_CHECKS: readonly string[] = ['roots.allRealsProbe', 'roots.signScan'];
+/** The sampling checks of P5 that S1 and S3 ship; S4 appends its own. */
+const SAMPLING_CHECKS: readonly string[] = [
+  'roots.allRealsProbe',
+  'roots.signScan',
+  'graph.samples',
+  'graph.relationSigns',
+  'derivative.dualNumber',
+];
 
 /** The checks whose fail line has a sentence for a point the expression is not defined at (WI-3). */
 const UNDEFINED_FAIL_KEYS = [
@@ -181,6 +187,14 @@ describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages
       'roots.exactIsolation': ['count', 'halfWidth'],
       'roots.sturmCount': ['roots', 'claims'],
       'roots.signScan': ['samples', 'lo', 'hi'],
+      // S3 (the Task 2 params table; spec 3.6.2)
+      'value.exactRational': ['exact'],
+      'value.specialAngle': ['exact'],
+      'value.dualEvaluation': ['lo', 'hi'],
+      'graph.samples': ['samples', 'lo', 'hi'],
+      'graph.relationSigns': ['samples', 'lo', 'hi', 'ylo', 'yhi'],
+      'derivative.polynomialIdentity': [],
+      'derivative.dualNumber': ['samples', 'lo', 'hi'],
     };
     const failParams: Readonly<Record<string, readonly string[]>> = {
       'roots.finite': ['value'],
@@ -190,6 +204,14 @@ describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages
       'roots.exactIsolation': ['x', 'actual', 'variable'],
       'roots.sturmCount': [],
       'roots.signScan': ['a', 'b'],
+      // S3: a value check writes the exact value it computed into `actual` (localized by actualText).
+      'value.exactRational': ['actual', 'claimed'],
+      'value.specialAngle': ['actual', 'claimed'],
+      'value.dualEvaluation': ['claimed'],
+      'graph.samples': ['x', 'actual', 'claimed', 'variable'],
+      'graph.relationSigns': ['x', 'y'],
+      'derivative.polynomialIdentity': ['x', 'actual', 'claimed', 'variable'],
+      'derivative.dualNumber': ['x', 'variable'],
     };
     for (const id of CHECK_IDS) {
       const line = lineParams[id] ?? [];
@@ -238,6 +260,12 @@ describe.each(Object.entries(LOCALES))('witness messages: %s', (locale, messages
       claim: '2',
       maths: 'x = 1',
       kind: 'k',
+      // S3: the value checks' exact and claimed values; graph.relationSigns' y and its y window.
+      exact: '7/2 = 3.5',
+      claimed: '3.6',
+      y: '2',
+      ylo: '-5',
+      yhi: '5',
     };
     const cldr = new Set(new Intl.PluralRules(locale).resolvedOptions().pluralCategories);
     // CLDR 'many' selects only millions and compact forms in es and fr; no sample count reaches it.

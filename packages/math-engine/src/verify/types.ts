@@ -29,6 +29,10 @@ export const OBLIGATION_IDS = [
   'roots.members',
   'roots.complete',
   'roots.identity',
+  // S3
+  'value.equals',
+  'graph.samples',
+  'derivative.equals',
 ] as const;
 export type ObligationId = (typeof OBLIGATION_IDS)[number];
 
@@ -41,6 +45,14 @@ export const CHECK_IDS = [
   'roots.sturmCount',
   'roots.allRealsProbe',
   'roots.identicallyZero',
+  // S3
+  'value.exactRational',
+  'value.specialAngle',
+  'value.dualEvaluation',
+  'graph.samples',
+  'graph.relationSigns',
+  'derivative.polynomialIdentity',
+  'derivative.dualNumber',
 ] as const;
 export type CheckId = (typeof CHECK_IDS)[number];
 

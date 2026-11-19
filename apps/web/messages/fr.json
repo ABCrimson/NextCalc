@@ -4617,6 +4617,15 @@
         "members": "Chaque valeur annoncée est une solution",
         "complete": "Aucune solution ne manque",
         "identity": "Tout nombre réel est une solution"
+      },
+      "value": {
+        "equals": "La valeur est correcte"
+      },
+      "graph": {
+        "samples": "La courbe tracée correspond à l’expression"
+      },
+      "derivative": {
+        "equals": "La dérivée est correcte"
       }
     },
     "checks": {
@@ -4664,6 +4673,54 @@
           "summary": "L’arithmétique polynomiale exacte ramène l’équation à 0 = 0",
           "line": "L’équation se ramène exactement à 0 = 0",
           "fail": "En {variable} = {x}, les deux membres diffèrent de {actual}"
+        }
+      },
+      "value": {
+        "exactRational": {
+          "title": "Arithmétique exacte",
+          "summary": "Évalué exactement en arithmétique rationnelle",
+          "line": "Valeur exacte {exact}",
+          "fail": "La valeur exacte est {actual}, et non {claimed}"
+        },
+        "specialAngle": {
+          "title": "Angle remarquable",
+          "summary": "Comparé à la valeur exacte en un angle remarquable",
+          "line": "Valeur exacte {exact}",
+          "fail": "La valeur exacte est {actual}, et non {claimed}"
+        },
+        "dualEvaluation": {
+          "title": "Évaluation par intervalles",
+          "summary": "Réévalué en arithmétique d’intervalles à arrondi extérieur",
+          "line": "La valeur est dans [{lo}, {hi}]",
+          "fail": "La valeur est dans [{lo}, {hi}], qui exclut {claimed}"
+        }
+      },
+      "graph": {
+        "samples": {
+          "title": "Échantillons de la courbe",
+          "summary": "Courbe comparée à une évaluation indépendante en {samples} points sur [{lo}, {hi}]",
+          "line": "La courbe concorde en {samples} points sur [{lo}, {hi}]",
+          "fail": "En {variable} = {x}, la courbe affiche {claimed} ; l’expression vaut {actual}"
+        },
+        "relationSigns": {
+          "title": "Signes de la région",
+          "summary": "Côté ombré comparé en {samples} points avec x dans [{lo}, {hi}] et y dans [{ylo}, {yhi}]",
+          "line": "Le côté ombré concorde en {samples} points avec x dans [{lo}, {hi}] et y dans [{ylo}, {yhi}]",
+          "fail": "En ({x}, {y}), le côté ombré est erroné"
+        }
+      },
+      "derivative": {
+        "polynomialIdentity": {
+          "title": "Coefficients exacts",
+          "summary": "Coefficients du polynôme comparés exactement",
+          "line": "Les coefficients concordent exactement",
+          "fail": "En {variable} = {x}, la dérivée vaut {actual}, et non {claimed}"
+        },
+        "dualNumber": {
+          "title": "Nombres duaux",
+          "summary": "Comparé aux dérivées par nombres duaux en {samples} points sur [{lo}, {hi}]",
+          "line": "La dérivée concorde en {samples} points sur [{lo}, {hi}]",
+          "fail": "La dérivée diffère en {variable} = {x}"
         }
       }
     },
