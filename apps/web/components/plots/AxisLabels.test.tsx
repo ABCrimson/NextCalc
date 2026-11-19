@@ -158,7 +158,7 @@ describe('AxisLabels', () => {
   // plot frame would cut it in half.
   it('anchors the first and last ticks inside the overlay', () => {
     const { container } = render(
-      <AxisLabels viewport={{ xMin: 0, xMax: 10, yMin: 0, yMax: 10 }} width={400} height={340} />,
+      <AxisLabels viewport={{ xMin: 0, xMax: 10, yMin: 2, yMax: 12 }} width={400} height={340} />,
     );
     const transformOf = (axis: 'x' | 'y', text: string): string => {
       const tick = Array.from(
@@ -171,10 +171,10 @@ describe('AxisLabels', () => {
     expect(transformOf('x', '0')).toBe('translateX(0)');
     expect(transformOf('x', '4')).toBe('translateX(-50%)');
     expect(transformOf('x', '10')).toBe('translateX(-100%)');
-    // Step 2 on 340 px: y 10 at the top (0 px), y 0 at the bottom (340 px).
-    expect(transformOf('y', '10')).toBe('translateY(0)');
+    // Step 2 on 340 px: y 12 at the top (0 px), y 2 at the bottom (340 px); the origin is off screen, so no y tick is dropped.
+    expect(transformOf('y', '12')).toBe('translateY(0)');
     expect(transformOf('y', '4')).toBe('translateY(-50%)');
-    expect(transformOf('y', '0')).toBe('translateY(-100%)');
+    expect(transformOf('y', '2')).toBe('translateY(-100%)');
     expect(container.innerHTML).not.toMatch(/cyan-/);
   });
 
@@ -265,6 +265,68 @@ describe('AxisLabels', () => {
       for (const tick of ticks) {
         expect(px(name.style.left)).toBeGreaterThanOrEqual(px(tick.style.left) + widest);
       }
+    });
+  });
+
+  // Ruling 144 b: the origin is labelled once. When both axis lines lie in the viewport, the x axis's "0" labels
+  // the origin and the y axis drops its own tick at 0 (it sat between the root rings at x = 0 and x = 1 and read
+  // as "00"); with only one axis line in view, nothing changes.
+  describe('the origin label', () => {
+    const zeroTicks = (container: HTMLElement): string[] =>
+      Array.from(container.querySelectorAll<HTMLElement>('[data-tick-axis]'))
+        .filter((el) => el.textContent === '0')
+        .map((el) => el.getAttribute('data-tick-axis') ?? '');
+
+    it('labels the origin once, with the x tick, and keeps every other y tick', () => {
+      const { container } = render(
+        <AxisLabels viewport={{ xMin: -5, xMax: 5, yMin: -5, yMax: 5 }} width={400} height={340} />,
+      );
+      expect(zeroTicks(container)).toEqual(['x']);
+      expect(tickTexts(container, 'x')).toEqual(['-4', '-2', '0', '2', '4']);
+      expect(tickTexts(container, 'y')).toEqual(['-4', '-2', '2', '4']);
+    });
+
+    it('labels the origin once when it sits on the viewport edge', () => {
+      // -0 is a viewport bound the plot can hold after a pan; 0 <= -0 and -0 <= 0 both hold.
+      const { container } = render(
+        <AxisLabels
+          viewport={{ xMin: -0, xMax: 10, yMin: 0, yMax: 10 }}
+          width={400}
+          height={340}
+        />,
+      );
+      expect(zeroTicks(container)).toEqual(['x']);
+      expect(tickTexts(container, 'y')).toEqual(['2', '4', '6', '8', '10']);
+    });
+
+    it('keeps the y 0 when the y axis line is off screen (0 outside the x range)', () => {
+      const { container } = render(
+        <AxisLabels viewport={{ xMin: 1, xMax: 11, yMin: -5, yMax: 5 }} width={400} height={340} />,
+      );
+      expect(zeroTicks(container)).toEqual(['y']);
+      expect(tickTexts(container, 'y')).toEqual(['-4', '-2', '0', '2', '4']);
+    });
+
+    it('is unchanged when 0 is inside the x range but outside the y range', () => {
+      const { container } = render(
+        <AxisLabels viewport={{ xMin: -5, xMax: 5, yMin: 1, yMax: 11 }} width={400} height={340} />,
+      );
+      expect(zeroTicks(container)).toEqual(['x']);
+      expect(tickTexts(container, 'y')).toEqual(['2', '4', '6', '8', '10']);
+    });
+
+    it('keys on the tick value, so a formatter that does not print "0" still drops the y tick', () => {
+      const { container } = render(
+        <AxisLabels
+          viewport={{ xMin: -5, xMax: 5, yMin: -5, yMax: 5 }}
+          width={400}
+          height={340}
+          xAxisConfig={{ label: 'x', ticks: { format: (v) => (v === 0 ? 'O' : String(v)) } }}
+          yAxisConfig={{ label: 'y', ticks: { format: (v) => (v === 0 ? 'O' : String(v)) } }}
+        />,
+      );
+      expect(tickTexts(container, 'x')).toContain('O');
+      expect(tickTexts(container, 'y')).toEqual(['-4', '-2', '2', '4']);
     });
   });
 });

@@ -22963,12 +22963,12 @@ describe('Canvas2DRenderer edge tick labels (ruling 77)', () => {
   // plot frame would cut it in half.
   it('anchors the first and last ticks inside the overlay', () => {
     const { container } = render(
-      <AxisLabels viewport={{ xMin: 0, xMax: 10, yMin: 0, yMax: 10 }} width={400} height={340} />,
+      <AxisLabels viewport={{ xMin: 0, xMax: 10, yMin: 2, yMax: 12 }} width={400} height={340} />,
     );
     const transformOf = (axis: 'x' | 'y', text: string): string => {
-      const tick = Array.from(container.querySelectorAll<HTMLElement>(`[data-tick-axis="${axis}"]`)).find(
-        (el) => el.textContent === text,
-      );
+      const tick = Array.from(
+        container.querySelectorAll<HTMLElement>(`[data-tick-axis="${axis}"]`),
+      ).find((el) => el.textContent === text);
       expect(tick, `${axis} ${text}`).toBeDefined();
       return tick?.style.transform ?? '';
     };
@@ -22976,10 +22976,10 @@ describe('Canvas2DRenderer edge tick labels (ruling 77)', () => {
     expect(transformOf('x', '0')).toBe('translateX(0)');
     expect(transformOf('x', '4')).toBe('translateX(-50%)');
     expect(transformOf('x', '10')).toBe('translateX(-100%)');
-    // Step 2 on 340 px: y 10 at the top (0 px), y 0 at the bottom (340 px).
-    expect(transformOf('y', '10')).toBe('translateY(0)');
+    // Step 2 on 340 px: y 12 at the top (0 px), y 2 at the bottom (340 px); the origin is off screen, so no y tick is dropped.
+    expect(transformOf('y', '12')).toBe('translateY(0)');
     expect(transformOf('y', '4')).toBe('translateY(-50%)');
-    expect(transformOf('y', '0')).toBe('translateY(-100%)');
+    expect(transformOf('y', '2')).toBe('translateY(-100%)');
     expect(container.innerHTML).not.toMatch(/cyan-/);
   });
 ```
@@ -23113,6 +23113,74 @@ describe('Canvas2DRenderer edge tick labels (ruling 77)', () => {
       expect(classes).toContain('[-webkit-text-stroke:3px_var(--color-background)]');
       expect(classes).toContain('forced-colors:[-webkit-text-stroke:0]');
     }
+  });
+```
+
+     Ruling 144 b (lane D2-origin) adds five cases in a describe `the origin label`, placed last in the file, after the `axis names` describe,
+     inside `describe('AxisLabels', ...)`; the case above moves its viewport to `yMin: 2, yMax: 12` (y 12 at the
+     top, y 2 at the bottom) because the origin at its corner now loses the y `0` tick:
+
+```tsx
+  // Ruling 144 b: the origin is labelled once. When both axis lines lie in the viewport, the x axis's "0" labels
+  // the origin and the y axis drops its own tick at 0 (it sat between the root rings at x = 0 and x = 1 and read
+  // as "00"); with only one axis line in view, nothing changes.
+  describe('the origin label', () => {
+    const zeroTicks = (container: HTMLElement): string[] =>
+      Array.from(container.querySelectorAll<HTMLElement>('[data-tick-axis]'))
+        .filter((el) => el.textContent === '0')
+        .map((el) => el.getAttribute('data-tick-axis') ?? '');
+
+    it('labels the origin once, with the x tick, and keeps every other y tick', () => {
+      const { container } = render(
+        <AxisLabels viewport={{ xMin: -5, xMax: 5, yMin: -5, yMax: 5 }} width={400} height={340} />,
+      );
+      expect(zeroTicks(container)).toEqual(['x']);
+      expect(tickTexts(container, 'x')).toEqual(['-4', '-2', '0', '2', '4']);
+      expect(tickTexts(container, 'y')).toEqual(['-4', '-2', '2', '4']);
+    });
+
+    it('labels the origin once when it sits on the viewport edge', () => {
+      // -0 is a viewport bound the plot can hold after a pan; 0 <= -0 and -0 <= 0 both hold.
+      const { container } = render(
+        <AxisLabels
+          viewport={{ xMin: -0, xMax: 10, yMin: 0, yMax: 10 }}
+          width={400}
+          height={340}
+        />,
+      );
+      expect(zeroTicks(container)).toEqual(['x']);
+      expect(tickTexts(container, 'y')).toEqual(['2', '4', '6', '8', '10']);
+    });
+
+    it('keeps the y 0 when the y axis line is off screen (0 outside the x range)', () => {
+      const { container } = render(
+        <AxisLabels viewport={{ xMin: 1, xMax: 11, yMin: -5, yMax: 5 }} width={400} height={340} />,
+      );
+      expect(zeroTicks(container)).toEqual(['y']);
+      expect(tickTexts(container, 'y')).toEqual(['-4', '-2', '0', '2', '4']);
+    });
+
+    it('is unchanged when 0 is inside the x range but outside the y range', () => {
+      const { container } = render(
+        <AxisLabels viewport={{ xMin: -5, xMax: 5, yMin: 1, yMax: 11 }} width={400} height={340} />,
+      );
+      expect(zeroTicks(container)).toEqual(['x']);
+      expect(tickTexts(container, 'y')).toEqual(['2', '4', '6', '8', '10']);
+    });
+
+    it('keys on the tick value, so a formatter that does not print "0" still drops the y tick', () => {
+      const { container } = render(
+        <AxisLabels
+          viewport={{ xMin: -5, xMax: 5, yMin: -5, yMax: 5 }}
+          width={400}
+          height={340}
+          xAxisConfig={{ label: 'x', ticks: { format: (v) => (v === 0 ? 'O' : String(v)) } }}
+          yAxisConfig={{ label: 'y', ticks: { format: (v) => (v === 0 ? 'O' : String(v)) } }}
+        />,
+      );
+      expect(tickTexts(container, 'x')).toContain('O');
+      expect(tickTexts(container, 'y')).toEqual(['-4', '-2', '2', '4']);
+    });
   });
 ```
 
@@ -23324,6 +23392,8 @@ const AXIS_NAME_CLASS = `
  * The axis names never share a tick row or column: the x name sits above the x tick row at the
  * right edge (below it when the axis runs along the top edge), and the y name starts to the right of
  * the widest y tick.
+ * The origin is labelled once: with both axis lines in view the x tick at 0 labels it and the y axis has no
+ * tick at 0.
  * A label has no background box: the curve and the grid run whole behind it, and each glyph carries a
  * paper-coloured halo (see `HALO_CLASS`) that keeps it legible where a line crosses it.
 ```
@@ -23339,6 +23409,17 @@ const TICK_PAD_PX = 8;
      and above `const summary` add
 
 ```ts
+  // The origin is labelled once: when both axis lines lie in the viewport and an x tick sits at 0, the x axis's
+  // label names the origin and the y axis drops its own tick at 0, which would sit beside the markers at x = 0
+  // and x = 1 and read as "00". With only one axis line in view, or no x tick at 0, every y tick stays.
+  const originInView =
+    viewport.xMin <= 0 && viewport.xMax >= 0 && viewport.yMin <= 0 && viewport.yMax >= 0;
+  const originLabelledByX = originInView && xTicks.some((tick) => tick.value === 0);
+  const shownYTicks = useMemo(
+    () => (originLabelledByX ? yTicks.filter((tick) => tick.value !== 0) : yTicks),
+    [originLabelledByX, yTicks],
+  );
+
   // The x ticks are 20 px high from xTickTop; the 28 px name sits 2 px above that row, or 2 px below it when the
   // row starts less than 30 px from the top edge (the axis less than 26 px from it), so it never shares the tick row.
   const xTickTop = Math.min(xAxisY + 4, height - 20);
@@ -23349,11 +23430,11 @@ const TICK_PAD_PX = 8;
   const yTickLeft = Math.max(yAxisX + 4, 4);
   const yNameLeft =
     yTickLeft +
-    Math.max(0, ...yTicks.map((tick) => tick.label.length * TICK_CHAR_PX + TICK_PAD_PX)) +
+    Math.max(0, ...shownYTicks.map((tick) => tick.label.length * TICK_CHAR_PX + TICK_PAD_PX)) +
     4;
 ```
 
-     The x tick `style` takes `top: `${xTickTop}px``; the y tick `style` takes `left: `${yTickLeft}px``; the y name `style` takes `left: `${yNameLeft}px`` (its
+     The y ticks are rendered from `shownYTicks` (ruling 144 b, lane D2-origin), not `yTicks`. The x tick `style` takes `top: `${xTickTop}px``; the y tick `style` takes `left: `${yTickLeft}px``; the y name `style` takes `left: `${yNameLeft}px`` (its
      `top: '10px'` stays). The x name `style` becomes
 
 ```tsx
@@ -23518,7 +23599,7 @@ const TICK_PAD_PX = 8;
   - summary: `biome exit 0` / `turbo exit 0` / `coverage exit 0` / `boundaries exit 0`;
   - biome: `Checked <Task 25's count + 0> files in …. No fixes applied.`;
   - turbo: `Tasks:    21 successful, 21 total`; web `Test Files` + 0 and `Tests` - 5 (all passed): plus AxisLabels
-    1 (four more web cases since review finding R26-1, lane D1-minors: +4 web and +4 coverage; 1 more web case since ruling 143, lane D2-halo: +1 web and +1 coverage), PlotContainer 2, presets 1; minus the 9 generated `text pair ... meets 4.5:1 in both themes` cases that
+    1 (four more web cases since review finding R26-1, lane D1-minors: +4 web and +4 coverage; 1 more web case since ruling 143, lane D2-halo: +1 web and +1 coverage; and 5 more since ruling 144, lane D2-origin: +5 web and +5 coverage), PlotContainer 2, presets 1; minus the 9 generated `text pair ... meets 4.5:1 in both themes` cases that
     `page-contrast.test.ts` (:86 lists `[locale]/plot/page.tsx` in `FIXED_FILES`; :119-125 and :136 make one
     `it.each` case per distinct `text-<hue>-N dark:text-<hue>-M[/A]` pair) generates for the page's 9 pairs, all
     removed by Step 6.2, 6.4 and 6.5: cyan 700/400, green 800/100, teal 800/100, blue 800/300, blue 800/200/80,

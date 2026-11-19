@@ -9,6 +9,8 @@
  * The axis names never share a tick row or column: the x name sits above the x tick row at the
  * right edge (below it when the axis runs along the top edge), and the y name starts to the right of
  * the widest y tick.
+ * The origin is labelled once: with both axis lines in view the x tick at 0 labels it and the y axis has no
+ * tick at 0.
  * A label has no background box: the curve and the grid run whole behind it, and each glyph carries a
  * paper-coloured halo (see `HALO_CLASS`) that keeps it legible where a line crosses it.
  * @module components/plots/AxisLabels
@@ -206,6 +208,17 @@ export function AxisLabels({ viewport, width, height, xAxisConfig, yAxisConfig }
     return 0; // Left of viewport
   }, [viewport.xMin, viewport.xMax, width]);
 
+  // The origin is labelled once: when both axis lines lie in the viewport and an x tick sits at 0, the x axis's
+  // label names the origin and the y axis drops its own tick at 0, which would sit beside the markers at x = 0
+  // and x = 1 and read as "00". With only one axis line in view, or no x tick at 0, every y tick stays.
+  const originInView =
+    viewport.xMin <= 0 && viewport.xMax >= 0 && viewport.yMin <= 0 && viewport.yMax >= 0;
+  const originLabelledByX = originInView && xTicks.some((tick) => tick.value === 0);
+  const shownYTicks = useMemo(
+    () => (originLabelledByX ? yTicks.filter((tick) => tick.value !== 0) : yTicks),
+    [originLabelledByX, yTicks],
+  );
+
   // The x ticks are 20 px high from xTickTop; the 28 px name sits 2 px above that row, or 2 px below it when the
   // row starts less than 30 px from the top edge (the axis less than 26 px from it), so it never shares the tick row.
   const xTickTop = Math.min(xAxisY + 4, height - 20);
@@ -216,7 +229,7 @@ export function AxisLabels({ viewport, width, height, xAxisConfig, yAxisConfig }
   const yTickLeft = Math.max(yAxisX + 4, 4);
   const yNameLeft =
     yTickLeft +
-    Math.max(0, ...yTicks.map((tick) => tick.label.length * TICK_CHAR_PX + TICK_PAD_PX)) +
+    Math.max(0, ...shownYTicks.map((tick) => tick.label.length * TICK_CHAR_PX + TICK_PAD_PX)) +
     4;
 
   const summary = t('axisSummary.cartesian', {
@@ -248,7 +261,7 @@ export function AxisLabels({ viewport, width, height, xAxisConfig, yAxisConfig }
         </div>
       ))}
 
-      {yTicks.map((tick) => (
+      {shownYTicks.map((tick) => (
         <div
           key={`y-${tick.value}`}
           data-tick-axis="y"
