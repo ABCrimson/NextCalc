@@ -137,7 +137,7 @@ const resolvedSpecs = new WeakMap<PlotThemeSpec, ResolvedPlotTheme>();
 /**
  * Resolves the theme colours a backend draws a config with.
  *
- * @param config Any 2D plot config; only its optional `theme` is read
+ * @param config Any plot config (a 3D config is read for its font families); only its optional `theme` is read
  * @param theme Theme to resolve; defaults to `config.theme`, then `'dark'`
  */
 export function resolveTheme(

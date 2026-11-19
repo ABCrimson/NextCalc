@@ -490,7 +490,7 @@ export class WebGL3DRenderer implements IRenderer {
   // Lighting
   private directionalLight: THREE.DirectionalLight | null = null;
 
-  // Instance-level axis label texture cache (disposed with the renderer)
+  // Instance-level axis label texture cache (disposed with the renderer, and when the label family changes)
   private axisLabelTextureCache = new Map<string, THREE.CanvasTexture>();
   /** Family the axis labels are drawn in; a render whose theme names another redraws them (ruling 24). */
   private labelFamily = DEFAULT_PLOT_FONTS.sans;
