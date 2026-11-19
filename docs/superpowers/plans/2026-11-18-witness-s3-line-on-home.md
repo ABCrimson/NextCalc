@@ -29,7 +29,7 @@ MathML parity test, the performance gate, screenshots and baselines (ruling 100)
 catalog and the package manifests; re-read them where they live at execution, never from this line):** Node 26.13.1 (`.nvmrc`);
 pnpm 12.22.0 (`packageManager`); turbo 2.11.13; @biomejs/biome 2.6.8; TypeScript 7.1.0-dev.20261118.1 (catalog);
 react and react-dom 19.3.0-canary-6ff25743-20261117 (catalog); next 16.5.0-canary.54; next-intl 4.15.1; vitest and
-@vitest/coverage-v8 5.1.1; happy-dom 21.0.4; @playwright/test 1.66.0-alpha-2026-11-18; @axe-core/playwright
+@vitest/coverage-v8 5.1.1; happy-dom 21.0.4; @playwright/test 1.66.0-alpha-2026-11-19; @axe-core/playwright
 4.14.1-b75ee10.0.sha-b75ee10; fast-check 4.10.3 (math-engine and plot-engine devDependency); katex 0.19.1 (ships its
 own `types/katex.d.ts`); mathjs 15.2.0; tailwindcss 4.3.5; tailwind-merge 3.7.0-dev.a029133441590d36bfaed7a5b63b4d0feb6a32ff;
 motion 14.14.0; three 0.187.0 (graphql-sse 2.6.4 and wrangler 4.165.0, the other two pins de8101e's commits moved,
