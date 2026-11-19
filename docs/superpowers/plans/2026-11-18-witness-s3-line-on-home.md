@@ -22484,7 +22484,7 @@ vi.mock('@/lib/plot/plot-theme', () => ({ usePlotTheme: () => THEME }));
     expect(swatch).toHaveValue('#ff8800');
 
     fireEvent.change(swatch, { target: { value: '#00aa55' } });
-    const row = (onChange.mock.calls.at(-1)?.[0] as FunctionDefinition[])[0];
+    const row = ((onChange.mock.calls.at(-1)?.[0] ?? []) as FunctionDefinition[])[0];
     expect(row).toMatchObject({ series: 3, color: '#00aa55' });
   });
 
@@ -22499,7 +22499,7 @@ vi.mock('@/lib/plot/plot-theme', () => ({ usePlotTheme: () => THEME }));
     );
     await user.click(screen.getByRole('button', { name: 'functionPanel.addButton' }));
 
-    const added = (onChange.mock.calls.at(-1)?.[0] as FunctionDefinition[])[2];
+    const added = ((onChange.mock.calls.at(-1)?.[0] ?? []) as FunctionDefinition[])[2];
     expect(added?.series).toBe(2);
     expect(added !== undefined && 'color' in added).toBe(false);
     expect(nextSeries([1, 2, 3, 4, 5, 6, 7, 8].map((series) => ({ series })))).toBe(1);
