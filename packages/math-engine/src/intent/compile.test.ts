@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import { ParseError } from '../parser/parser';
 import { compileFunction1D } from './compile';
 
@@ -29,6 +29,8 @@ describe('compileFunction1D (3.9)', () => {
     expect(compileFunction1D('a*x', 'x', RAD)(1)).toBeNaN();
     expect(compileFunction1D('Si(x)', 'x', RAD)(1)).toBeNaN();
     expect(compileFunction1D('sqrt(x)', 'x', RAD)(-1)).toBeNaN();
+    // evaluate succeeds here with a string: the mathjs constant `true` becomes the string constant 'true'.
+    expect(compileFunction1D('true', 'x', RAD)(1)).toBeNaN();
     for (const x of [Number.NaN, Number.POSITIVE_INFINITY, -1e308, 0]) {
       expect(() => compileFunction1D('ln(x) / (x - 1)', 'x', RAD)(x)).not.toThrow();
     }
@@ -41,8 +43,8 @@ describe('compileFunction1D (3.9)', () => {
     } catch (error) {
       caught = error;
     }
-    expect(caught).toBeInstanceOf(Error);
-    expect((caught as Error).message).toBe('compileFunction1D: cannot parse "2+"');
-    expect((caught as Error).cause).toBeInstanceOf(ParseError);
+    assert.instanceOf(caught, Error);
+    expect(caught.message).toBe('compileFunction1D: cannot parse "2+"');
+    expect(caught.cause).toBeInstanceOf(ParseError);
   });
 });
