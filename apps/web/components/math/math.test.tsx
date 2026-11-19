@@ -48,6 +48,19 @@ describe('MathTex (spec 5.3, 4.5)', () => {
   });
 
   it.each([
+    String.raw`\text{<img src=x onerror=alert(1)>}`,
+    String.raw`\href{javascript:alert(1)}{x}`,
+    String.raw`\includegraphics{x.png}`,
+  ])(
+    'typesets hostile TeX that parses as escaped text with trust off: %s (design-system-ux-01)',
+    (tex) => {
+      const { container } = render(<MathTex tex={tex} />);
+      expect(container.querySelector('math')).not.toBeNull();
+      expect(container.querySelector('img, script, [onerror], [href]')).toBeNull();
+    },
+  );
+
+  it.each([
     ['\\cancel{x}', CANCEL],
     ['a cases block', CASES],
   ])('routes %s through htmlAndMathml: KaTeX HTML with its MathML layer', (_name, tex) => {

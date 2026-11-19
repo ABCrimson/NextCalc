@@ -9,7 +9,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { TRY_CHIP_INPUTS } from '@/lib/line/messages';
 import { type ComputeManager, getComputeManager } from '@/lib/workers/compute-manager';
-import type { LineEvent, LineRunHandle } from '@/lib/workers/line-protocol';
+import { isLineEvent, type LineEvent, type LineRunHandle } from '@/lib/workers/line-protocol';
 import { LINE_DEBOUNCE_MS, useLine } from './use-line';
 
 // The view registry is empty until Task 14: the K6b fallback runs one fake checked view.
@@ -367,6 +367,39 @@ describe('useLine with a fake compute manager', () => {
       views: [],
       withheld: [],
     });
+  });
+
+  it('stays pending while a newer input waits, through the current run’s classified, done and timeout (E12)', async () => {
+    const { result } = renderLine();
+    act(() => result.current.setInput('2+'));
+    await advance(LINE_DEBOUNCE_MS);
+    const a = fake.runs[1]!;
+    act(() => result.current.setInput('2+3'));
+    expect(result.current.state.status).toBe('pending');
+    // The classified guard matters only for an error or unsupported intent: a number intent keeps state.status anyway.
+    a.emit(classified(a.runId, { kind: 'error', code: 'unexpected-end', at: 2 }));
+    expect(result.current.state.status).toBe('pending');
+    a.emit({ type: 'line.done', runId: a.runId, elapsedMs: 3 });
+    expect(result.current.state.status).toBe('pending');
+    await act(async () => {
+      a.finish('timeout');
+    });
+    expect(result.current.state.status).toBe('pending');
+    await advance(LINE_DEBOUNCE_MS);
+    expect(result.current.state).toMatchObject({ status: 'running', runId: 3 });
+  });
+
+  it('keeps the state when the current run posts an event type the reducer does not know', () => {
+    const { result } = renderLine();
+    const example = fake.runs[0]!;
+    example.emit(classified(1, NUMBER));
+    const before = result.current.state;
+    // isLineEvent admits any 'line.' type (line-protocol.ts), so a message from a mismatched worker build
+    // reaches the reducer as a LineEvent.
+    const bogus: unknown = { type: 'line.bogus', runId: example.runId };
+    if (!isLineEvent(bogus)) throw new Error('isLineEvent no longer admits an unknown line.* type');
+    expect(() => example.emit(bogus)).not.toThrow();
+    expect(result.current.state).toBe(before);
   });
 
   it('cancels the current run and the pending debounce on unmount', async () => {

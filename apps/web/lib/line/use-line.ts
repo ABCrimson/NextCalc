@@ -2,7 +2,8 @@
  * useLine: the Line's state (spec 4.2, 4.3). It debounces input (80 ms), holds runs back during an IME
  * composition that the textarea reports through compositionProps (ruling 108 g; the hook adds no DOM
  * listener), starts every run through the compute manager (the Line's only way to
- * the worker), cancels the previous run, drops events of any run that is not current, and runs the example
+ * the worker), cancels the previous run, drops events of any run that is not current (and any event type it
+ * does not know), and runs the example
  * of the empty home screen on mount. Performance marks: line:input:<n> per input event, line:run:<runId> at
  * dispatch, line:first-view:<runId> after the render that first shows a view of that run.
  */
@@ -130,6 +131,9 @@ function reduce(model: Model, action: Action): Model {
           return state.status === 'running'
             ? { ...model, state: { ...state, status: 'settled' } }
             : model;
+        default:
+          // Unreachable for the closed union, but isLineEvent admits any 'line.' type at runtime.
+          return model;
       }
     }
   }

@@ -247,7 +247,7 @@ describe('ComputeManager: the Line protocol (spec 4.1, ruling 97)', () => {
       args: { expression: '2+3', claimed: 5 },
       options: { budgetMs: 40 },
     });
-    const badRejection = expect(bad).rejects.toThrow('unsupported operation: evaluate');
+    const badRejection = expect(bad).rejects.toThrow('verify args.claimed must be a number');
     await vi.advanceTimersByTimeAsync(0);
     const [solveMessage, evaluateMessage] = worker.posted as Array<Record<string, unknown>>;
     expect(solveMessage).toEqual({
@@ -267,7 +267,7 @@ describe('ComputeManager: the Line protocol (spec 4.1, ruling 97)', () => {
     worker.emit({
       type: 'verify.error',
       id: evaluateMessage?.['id'],
-      error: 'unsupported operation: evaluate',
+      error: 'verify args.claimed must be a number',
     });
     worker.emit({ type: 'verify.result', id: solveMessage?.['id'], receipt: fakes.receipt });
     await expect(ok).resolves.toBe(fakes.receipt);
