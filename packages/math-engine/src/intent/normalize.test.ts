@@ -33,6 +33,7 @@ describe('normalizeLineInput (3.9.1)', () => {
     ['2π', '2pi', [rw('π', 'pi', 1, 'glyph')]],
     ['2π r', '2pi r', [rw('π', 'pi', 1, 'glyph')]],
     ['πr', 'pi r', [rw('π', 'pi', 0, 'glyph')]],
+    ['π𝑥', 'pi 𝑥', [rw('π', 'pi', 0, 'glyph')]],
     ['√2', 'sqrt(2)', [rw('√2', 'sqrt(2)', 0, 'glyph')]],
     ['√(x+1)', 'sqrt(x+1)', [rw('√', 'sqrt', 0, 'glyph')]],
     ['x²−1', 'x^2-1', [rw('²', '^2', 1, 'glyph'), rw('−', '-', 2, 'glyph')]],

@@ -7384,6 +7384,7 @@ describe('normalizeLineInput (3.9.1)', () => {
     ['2π', '2pi', [rw('π', 'pi', 1, 'glyph')]],
     ['2π r', '2pi r', [rw('π', 'pi', 1, 'glyph')]],
     ['πr', 'pi r', [rw('π', 'pi', 0, 'glyph')]],
+    ['π𝑥', 'pi 𝑥', [rw('π', 'pi', 0, 'glyph')]],
     ['√2', 'sqrt(2)', [rw('√2', 'sqrt(2)', 0, 'glyph')]],
     ['√(x+1)', 'sqrt(x+1)', [rw('√', 'sqrt', 0, 'glyph')]],
     ['x²−1', 'x^2-1', [rw('²', '^2', 1, 'glyph'), rw('−', '-', 2, 'glyph')]],
@@ -7617,7 +7618,8 @@ function glyphs(input: Mark[], rewrites: Rewrite[]): Mark[] {
       rewrites.push({ from: glyph, to: simple, at, reason: 'glyph' });
     } else if (glyph === 'π') {
       // `π(x+1)` is a product, as N5 reads a one-letter symbol before `(` (`pi(` would be a call).
-      const trail = WORD.test(text[i + 1] ?? '') ? ' ' : text[i + 1] === '(' ? '*' : '';
+      const next = text.slice(i + 1).match(/^./u)?.[0] ?? ''; // the whole code point: `π𝑥` is `pi 𝑥`
+      const trail = WORD.test(next) ? ' ' : next === '(' ? '*' : '';
       marks = splice(marks, i, i + 1, `${lead}pi${trail}`, at);
       rewrites.push({ from: 'π', to: 'pi', at, reason: 'glyph' });
     } else {
@@ -7701,8 +7703,9 @@ function implicitMultiply(input: Mark[], rewrites: Rewrite[]): Mark[] {
 /**
  * normalizeLineInput plus the source map classify.ts uses to report a parse error's position in the raw
  * input (spec 3.9.2 step 8: "mapped back through the rewrites"). `rawIndex[i]` is the raw index of text
- * index i; an inserted unit maps to its rewrite's `at`; `rawIndex[text.length]` is one past the last
- * non-space raw character.
+ * index i; an inserted unit maps to its rewrite's `at`, except the `)` that N4 or `√` closes after an
+ * atom, which maps to the atom's last raw index; `rawIndex[text.length]` is one past the last non-space
+ * raw character.
  */
 export function normalizeLineInputMapped(raw: string): NormalizedLine {
   const rewrites: Rewrite[] = [];
@@ -7729,8 +7732,8 @@ then `sin(pi)`, and `sin sin 30` wraps only the second call. Every rule's output
 (property (c) of Task 7 pins idempotence over 2000 generated inputs). No `parse` call is made here.
 
 Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/intent/normalize.test.ts`
-Expected: PASS (exit 0), `Test Files  1 passed (1)`, `Tests  44 passed (44)`. Run in scratch at de8101e on this
-text with Tasks 7 and 8 as printed (vitest 5.1.1): the five intent files gave `Tests  99 passed (99)`, normalize 44.
+Expected: PASS (exit 0), `Test Files  1 passed (1)`, `Tests  45 passed (45)`. Run in scratch at de8101e on this
+text with Tasks 7 and 8 as printed (vitest 5.1.1): the five intent files gave `Tests  100 passed (100)`, normalize 45.
 
 - [ ] **Step 4: Verify and commit.**
 
@@ -7746,12 +7749,12 @@ Expected: exit 0 (`tsc -b` over `tsconfig.src.json` and `tsconfig.test.json`).
 Run: `bash .claude/run/2026-11-16/bin/gate-force.sh s3-t06`
 Expected, `summary.txt`: `biome exit 0` / `turbo exit 0` / `coverage exit 0` / `boundaries exit 0`, with these result
 lines in the logs. Counts are deltas (ruling 119): "previous" is the count Task 5's report gives for that line, and N
-is this task's two new files, one test file and 44 tests:
+is this task's two new files, one test file and 45 tests:
 - Lint: `Checked <previous + 2> files in …. No fixes applied.`
 - Types, tests, build: `Tasks:    21 successful, 21 total`; math-engine `Test Files  <previous + 1> passed`,
-  `Tests  <previous + 44> passed | 1 expected fail` (the `it.fails` of me-core-17 stays the one expected fail); web
+  `Tests  <previous + 45> passed | 1 expected fail` (the `it.fails` of me-core-17 stays the one expected fail); web
   and plot-engine unchanged (+ 0).
-- Coverage: `Test Files  <previous + 1> passed`, `Tests  <previous + 44> passed | 2 expected fail`; the math-engine
+- Coverage: `Test Files  <previous + 1> passed`, `Tests  <previous + 45> passed | 2 expected fail`; the math-engine
   thresholds 91/93/81/90 hold (the new module is covered by its own tests).
 - Boundaries: `Checked <previous + 2> files in 11 packages, no issues found`.
 
@@ -8538,7 +8541,7 @@ C-4, C-5, C-7 in Task 6): `Tests  45 passed (45)`, and the four properties at te
 seeds 20261116, 1, 42, 777, 31337 and 2026118. Under seed 20261116 the invariant's draws reached
 `unknown-function` with a position 72 times, `unexpected-token` 181, `unexpected-end` 89, `unbalanced-parens` 25,
 `generic` 885 (48 of them at `null`). Re-run at de8101e after fix round 2 (Cr-1 in Task 6, `√sin 30`): the five
-intent files of Tasks 6-8 as printed gave `Tests  99 passed (99)` (this task's 45 among them), and the four
+intent files of Tasks 6-8 as printed gave `Tests  100 passed (100)` (this task's 45 among them), and the four
 properties at ten times their `numRuns` passed under seeds 1, 7, 1234, 99999, 20261118 and 314159; under seed
 20261116 (the printed `numRuns`) the invariant's draws now reach `unknown-function` with a position 73 times and
 `unexpected-end` 88, the other counts unchanged (`unexpected-token` 181, `unbalanced-parens` 25, `generic` 885, 48
@@ -8974,7 +8977,7 @@ Expected: PASS (exit 0), `Test Files  7 passed (7)`, `Tests  118 passed (118)`: 
 4, views 6); with Tasks 6 and 7 the intent directory holds 5 files and 99 tests (normalize 44, classify 41,
 classify.property 4, compile 4, views 6); the two `test/` files pass unedited (19 tests: `Tests  19 passed (19)`
 measured on them at de8101e). Run in scratch on 2026-11-18 at de8101e against the printed text of Tasks 6-8
-(after fix round 2, the `rounded` field of ruling 117 included): the five intent files gave `Tests  99 passed (99)`,
+(after fix round 2, the `rounded` field of ruling 117 included): the five intent files gave `Tests  100 passed (100)`,
 compile 4 and views 6.
 
 - [ ] **Step 4: Verify and commit.**

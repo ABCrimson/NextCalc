@@ -177,7 +177,8 @@ function glyphs(input: Mark[], rewrites: Rewrite[]): Mark[] {
       rewrites.push({ from: glyph, to: simple, at, reason: 'glyph' });
     } else if (glyph === 'π') {
       // `π(x+1)` is a product, as N5 reads a one-letter symbol before `(` (`pi(` would be a call).
-      const trail = WORD.test(text[i + 1] ?? '') ? ' ' : text[i + 1] === '(' ? '*' : '';
+      const next = text.slice(i + 1).match(/^./u)?.[0] ?? ''; // the whole code point: `π𝑥` is `pi 𝑥`
+      const trail = WORD.test(next) ? ' ' : next === '(' ? '*' : '';
       marks = splice(marks, i, i + 1, `${lead}pi${trail}`, at);
       rewrites.push({ from: 'π', to: 'pi', at, reason: 'glyph' });
     } else {
@@ -279,8 +280,9 @@ function implicitMultiply(input: Mark[], rewrites: Rewrite[]): Mark[] {
 /**
  * normalizeLineInput plus the source map classify.ts uses to report a parse error's position in the raw
  * input (spec 3.9.2 step 8: "mapped back through the rewrites"). `rawIndex[i]` is the raw index of text
- * index i; an inserted unit maps to its rewrite's `at`; `rawIndex[text.length]` is one past the last
- * non-space raw character.
+ * index i; an inserted unit maps to its rewrite's `at`, except the `)` that N4 or `√` closes after an
+ * atom, which maps to the atom's last raw index; `rawIndex[text.length]` is one past the last non-space
+ * raw character.
  */
 export function normalizeLineInputMapped(raw: string): NormalizedLine {
   const rewrites: Rewrite[] = [];
