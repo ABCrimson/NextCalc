@@ -5,6 +5,7 @@
  */
 export { verifyEvaluation } from './evaluation';
 export { formatAst } from './format';
+export { verifyGraphSamples, verifyRelationSamples } from './graph';
 export type { RootClaim, RootsClaim } from './roots';
 export { claimKindLabel, rootsClaimFromSolveResult, verifyRoots } from './roots';
 export type {
