@@ -305,8 +305,8 @@ export const S3_FIXTURE_CALLS: ReadonlyArray<readonly [string, () => Receipt]> =
   ['derivative x^3 - 3*x^2', () => verifyDerivative('x^3 - 3*x^2', '3*x^2 - 6*x', 'x', O)],
   ['derivative sin(x)^2', () => verifyDerivative('sin(x)^2', '2*sin(x)*cos(x)', 'x', O)],
   ['derivative ln(x)', () => verifyDerivative('ln(x)', '1/x', 'x', O)],
-  ['derivative sqrt(x)', () => verifyDerivative('sqrt(x)', '1/(2*sqrt(x))', 'x', O)],
-  ['derivative ln(x)*x', () => verifyDerivative('ln(x)*x', 'ln(x) + 1', 'x', O)],
+  ['derivative ln(x + 2)', () => verifyDerivative('ln(x + 2)', '1/(x + 2)', 'x', O)],
+  ['derivative sqrt(3 - x)', () => verifyDerivative('sqrt(3 - x)', '-1/(2*sqrt(3 - x))', 'x', O)],
   ['derivative sin(x) claimed -cos(x)', () => verifyDerivative('sin(x)', '-cos(x)', 'x', O)],
 ];
 
