@@ -1022,8 +1022,12 @@ describe('emitted viewports are snapshots', () => {
   // Every way the controller moves the viewport: each emitted viewport must
   // keep its values when the controller moves again afterwards.
   const moves: [string, () => void][] = [
-    ['an arrow key', () => press('ArrowLeft')],
-    ['a zoom key', () => press('+')],
+    ['ArrowLeft', () => press('ArrowLeft')],
+    ['ArrowRight', () => press('ArrowRight')],
+    ['ArrowUp', () => press('ArrowUp')],
+    ['ArrowDown', () => press('ArrowDown')],
+    ['the zoom-in key', () => press('+')],
+    ['the zoom-out key', () => press('-')],
     [
       'a drag',
       () => {
@@ -1071,8 +1075,10 @@ describe('emitted viewports are snapshots', () => {
       expect(emitted.length).toBeGreaterThan(0);
       const kept = emitted.map((viewport) => ({ ...viewport }));
 
-      press('ArrowDown');
-      press('-');
+      // Pans left and zooms in: each follow-up moves the live viewport, so a
+      // listener that kept the live object would see it change.
+      press('ArrowLeft');
+      press('+');
 
       expect(emitted).toEqual(kept);
     },
