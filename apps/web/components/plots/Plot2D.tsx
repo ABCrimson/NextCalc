@@ -9,6 +9,8 @@
  * it resets only when the seed `config.viewport` changes by value.
  * Polar plots support wheel zoom through rRange scaling.
  * Annotations (text labels and arrows) render as an HTML overlay with a toolbar.
+ * Colours come from the Ink & Light tokens (usePlotTheme): a config with no theme is drawn in the
+ * token theme and redrawn when the scheme flips; each series gets its index's dash.
  * The renderer owns the canvas backing store: the component sizes the CSS box
  * and passes CSS pixels plus the device pixel ratio to `renderer.resize`.
  * When a backend spends the canvas (takes its context, then fails), the
@@ -17,7 +19,7 @@
  * @module components/plots/Plot2D
  */
 
-import { polarViewport } from '@nextcalc/plot-engine';
+import { LINE_WIDTHS, type PlotThemeSpec, polarViewport, seriesDash } from '@nextcalc/plot-engine';
 import { Plot2DController } from '@nextcalc/plot-engine/controls';
 import { createAndInitBest2DRenderer } from '@nextcalc/plot-engine/renderers';
 import type {
@@ -25,14 +27,58 @@ import type {
   IRenderer,
   Plot2DPolarConfig,
   PlotConfig,
+  PlotStyle,
 } from '@nextcalc/plot-engine/types';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import { usePlotTheme } from '@/lib/plot/plot-theme';
 import { type Annotation, Annotations, type Viewport } from './Annotations';
 import { type AnnotationMode, AnnotationToolbar } from './AnnotationToolbar';
 import { AxisLabels } from './AxisLabels';
 import { isEditableTarget } from './is-editable-target';
 import { PolarAxisLabels } from './PolarAxisLabels';
+
+/** The line a series draws: its own, else the token colour of its index; always a dash (spec 5.6). */
+function seriesStyle(
+  style: Partial<PlotStyle> | undefined,
+  index: number,
+  theme: PlotThemeSpec | null,
+): Partial<PlotStyle> | undefined {
+  const line = style?.line;
+  if (line !== undefined) {
+    return line.dash === undefined
+      ? { ...style, line: { ...line, dash: seriesDash(index) } }
+      : style;
+  }
+  if (theme === null) return style;
+  const color = theme.series[index % theme.series.length];
+  if (color === undefined) return style;
+  return { ...style, line: { width: LINE_WIDTHS.curve, color, dash: seriesDash(index) } };
+}
+
+function withSeriesStyle<F extends { readonly style?: Partial<PlotStyle> }>(
+  fn: F,
+  index: number,
+  theme: PlotThemeSpec | null,
+): F {
+  const style = seriesStyle(fn.style, index, theme);
+  return style === undefined || style === fn.style ? fn : { ...fn, style };
+}
+
+/** The config the renderer draws: the token theme unless the caller chose one, and series dashes. */
+function withPlotTheme(cfg: PlotConfig, theme: PlotThemeSpec | null): PlotConfig {
+  const themed = cfg.theme === undefined && theme !== null ? { ...cfg, theme } : cfg;
+  switch (themed.type) {
+    case '2d-cartesian':
+      return { ...themed, functions: themed.functions.map((f, i) => withSeriesStyle(f, i, theme)) };
+    case '2d-polar':
+      return { ...themed, functions: themed.functions.map((f, i) => withSeriesStyle(f, i, theme)) };
+    case '2d-parametric':
+      return { ...themed, functions: themed.functions.map((f, i) => withSeriesStyle(f, i, theme)) };
+    default:
+      return themed;
+  }
+}
 
 export interface Plot2DProps {
   config: PlotConfig;
@@ -137,6 +183,9 @@ export function Plot2D({
 
   const configRef = useRef(config);
   configRef.current = config;
+  const plotTheme = usePlotTheme();
+  const plotThemeRef = useRef(plotTheme);
+  plotThemeRef.current = plotTheme;
 
   // The seed is the viewport / rRange the config carries. Live state resets
   // only when the seed changes by value, so a rebuilt `config` (slider moves,
@@ -269,7 +318,7 @@ export function Plot2D({
 
   // The config to draw: the latest config with the live viewport / rRange.
   const buildRenderConfig = useCallback((): PlotConfig => {
-    const cfg = configRef.current;
+    const cfg = withPlotTheme(configRef.current, plotThemeRef.current);
     if (cfg.type === '2d-polar') return { ...cfg, rRange: liveRRangeRef.current };
     if (cfg.type === '2d-cartesian' || cfg.type === '2d-parametric' || cfg.type === '2d-relation') {
       return { ...cfg, viewport: liveViewportRef.current };
@@ -372,13 +421,14 @@ export function Plot2D({
       if (currentMode === 'placing-label') {
         const newId = `${instanceId}-ann-${++annotationIdCounter.current}`;
         const defaultText = `(${mx.toFixed(2)}, ${my.toFixed(2)})`;
+        const labelColour = plotThemeRef.current?.series[0];
         const newAnnotation: Annotation = {
           kind: 'text',
           id: newId,
           x: mx,
           y: my,
           text: defaultText,
-          color: '#06b6d4',
+          ...(labelColour === undefined ? {} : { color: labelColour }),
         };
         setAnnotations((prev) => [...prev, newAnnotation]);
         setSelectedAnnotationId(newId);
@@ -400,6 +450,7 @@ export function Plot2D({
           return;
         }
         const newId = `${instanceId}-ann-${++annotationIdCounter.current}`;
+        const arrowColour = plotThemeRef.current?.series[1];
         const newAnnotation: Annotation = {
           kind: 'arrow',
           id: newId,
@@ -407,7 +458,7 @@ export function Plot2D({
           y1: tail.y,
           x2: mx,
           y2: my,
-          color: '#a78bfa',
+          ...(arrowColour === undefined ? {} : { color: arrowColour }),
         };
         setAnnotations((prev) => [...prev, newAnnotation]);
         setSelectedAnnotationId(newId);
@@ -500,11 +551,11 @@ export function Plot2D({
   }, [isReady, enableInteractions, config.type, renderNow]);
 
   // Render when the renderer becomes ready or the config changes.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `config` is the trigger; the frame callback reads the latest config through configRef.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `config` and `plotTheme` are the triggers; the frame callback reads the latest of both through configRef and plotThemeRef.
   useEffect(() => {
     if (!isReady) return;
     scheduleRender();
-  }, [isReady, config, scheduleRender]);
+  }, [isReady, config, plotTheme, scheduleRender]);
 
   // Track the container size with a ResizeObserver.
   useEffect(() => {
@@ -690,7 +741,7 @@ export function Plot2D({
       {!isReady && !error && (
         <div className="absolute inset-0 flex items-center justify-center bg-background/90 rounded-lg border border-border">
           <div className="text-center">
-            <div className="animate-spin rounded-full size-8 border-b-2 border-cyan-400 mx-auto" />
+            <div className="animate-spin rounded-full size-8 border-b-2 border-muted-foreground mx-auto" />
             <p className="text-sm text-foreground/80 mt-2">{t('plot2d.initializing')}</p>
           </div>
         </div>

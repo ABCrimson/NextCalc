@@ -79,7 +79,6 @@
   "components/plots/Annotations.tsx": 6,
   "components/plots/AxisLabels.tsx": 2,
   "components/plots/FunctionInput.tsx": 10,
-  "components/plots/Plot2D.tsx": 3,
   "components/plots/Plot3D.tsx": 1,
   "components/plots/PlotAnalysisPanel.tsx": 2,
   "components/plots/PlotContainer.tsx": 9,
