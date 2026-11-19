@@ -2,10 +2,10 @@ import type { Page } from '@playwright/test';
 
 /**
  * The canvas ink census shared by the browser specs that assert a plot canvas is drawn, not blank:
- * the reduced-motion `/plot` cases of `visual/foundation.spec.ts` and the R10 case of
- * `line.spec.ts`. A spec takes the canvas's screenshot with {@link CANVAS_ONLY} and passes it to
- * {@link inkedFraction}; a bare `canvas.screenshot()` counts the DOM laid over the canvas box and
- * the canvas border, which read as ink on a blank canvas.
+ * the reduced-motion `/plot` cases of `visual/foundation.spec.ts` and, once the plan's Task 28
+ * adds it, the R10 case of `line.spec.ts`. A spec takes the canvas's screenshot with
+ * {@link CANVAS_ONLY} and passes it to {@link inkedFraction}; a bare `canvas.screenshot()` counts
+ * the DOM laid over the canvas box and the canvas border, which read as ink on a blank canvas.
  */
 
 /**
