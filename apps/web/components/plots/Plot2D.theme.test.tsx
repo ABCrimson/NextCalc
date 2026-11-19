@@ -2,7 +2,8 @@
 import type { Plot2DCartesianConfig } from '@nextcalc/plot-engine';
 import { seriesDash } from '@nextcalc/plot-engine';
 import type { IRenderer } from '@nextcalc/plot-engine/types';
-import { act, render, waitFor } from '@testing-library/react';
+import { createAndInitBest2DRenderer } from '@nextcalc/plot-engine/renderers';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PLOT_TOKENS } from '@/lib/plot/plot-theme';
 import { Plot2D } from './Plot2D';
@@ -132,6 +133,13 @@ describe('Plot2D with the token theme (ruling 98, acceptance 9)', () => {
       expect(lastConfig().theme).toMatchObject({ scheme: 'dark', paper: PAPER.dark }),
     );
     expect(lastConfig().functions[1]?.style?.line?.color).toBe(seriesColour(2, 'dark'));
+  });
+
+  it('shows the initializing text as a static box, with no looping spinner (spec 5.5 rule 1)', () => {
+    vi.mocked(createAndInitBest2DRenderer).mockImplementationOnce(() => new Promise(() => {}));
+    const { container } = render(<Plot2D config={config()} />);
+    expect(screen.getByText(/initializ/i)).toBeTruthy();
+    expect(container.querySelector('.animate-spin')).toBeNull();
   });
 
   it('keeps an explicit config theme and an explicit dash', async () => {

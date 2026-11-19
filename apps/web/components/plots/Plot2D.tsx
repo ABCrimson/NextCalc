@@ -741,8 +741,7 @@ export function Plot2D({
       {!isReady && !error && (
         <div className="absolute inset-0 flex items-center justify-center bg-background/90 rounded-lg border border-border">
           <div className="text-center">
-            <div className="animate-spin rounded-full size-8 border-b-2 border-muted-foreground mx-auto" />
-            <p className="text-sm text-foreground/80 mt-2">{t('plot2d.initializing')}</p>
+            <p className="text-sm text-foreground/80">{t('plot2d.initializing')}</p>
           </div>
         </div>
       )}
