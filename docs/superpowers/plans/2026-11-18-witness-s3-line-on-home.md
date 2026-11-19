@@ -22126,14 +22126,17 @@ the tooltip half of S2 acceptance item 7 stays pending on the owner's test-datab
 
   "Leaves with no transition" is asserted as: the open surface's entry `transition-duration` is 0 ms
   (`popTransitionMs`), its exit animation reads `--dur-pop`, which computes to `0ms` on the surface, and it is gone
-  after Escape. A computed `--dur-pop` is the duration the closing `pop-out` animation runs, so the exit is instant
-  without racing a timeout against Radix Presence.
+  after Escape. A computed `--dur-pop` is the duration the closing `pop-out` animation is declared with; under reduced motion the
+  global rule runs it in 0.01 ms, so the exit is instant without racing a timeout against Radix Presence.
 
 - [ ] **Step 2: Write the cases.** In `apps/web/e2e/visual/foundation.spec.ts` add `import { DB_TAG } from
   '../database';` to the imports, add this private helper after `popTransitionMs`:
 
 ```ts
-/** The duration the closing `pop-out` animation of a `pop` surface runs, in ms (globals.css: var(--dur-pop)). */
+/**
+ * The `--dur-pop` a `pop` surface computes, in ms: the duration its closing `pop-out` animation
+ * is declared with (globals.css). Under reduced motion the global rule still runs it in INSTANT_MS.
+ */
 async function popExitMs(surface: Locator): Promise<number> {
   await expect(surface).toHaveClass(/(?:^|\s)pop(?:\s|$)/);
   return surface.evaluate((el) => {

@@ -135,7 +135,10 @@ async function popTransitionMs(surface: Locator): Promise<number> {
   );
 }
 
-/** The duration the closing `pop-out` animation of a `pop` surface runs, in ms (globals.css: var(--dur-pop)). */
+/**
+ * The `--dur-pop` a `pop` surface computes, in ms: the duration its closing `pop-out` animation
+ * is declared with (globals.css). Under reduced motion the global rule still runs it in INSTANT_MS.
+ */
 async function popExitMs(surface: Locator): Promise<number> {
   await expect(surface).toHaveClass(/(?:^|\s)pop(?:\s|$)/);
   return surface.evaluate((el) => {
