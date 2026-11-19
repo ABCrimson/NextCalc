@@ -23111,6 +23111,7 @@ describe('Canvas2DRenderer edge tick labels (ruling 77)', () => {
       expect(classes.filter((c) => c.startsWith('bg-') && c !== 'bg-transparent')).toEqual([]);
       expect(classes).toContain('[paint-order:stroke_fill]');
       expect(classes).toContain('[-webkit-text-stroke:3px_var(--color-background)]');
+      expect(classes).toContain('forced-colors:[-webkit-text-stroke:0]');
     }
   });
 ```
@@ -23290,8 +23291,11 @@ function edgeShift(position: number, size: number): '0' | '-50%' | '-100%' {
  * carries a paper-coloured halo instead: a 3 px glyph stroke painted under the fill (`paint-order`),
  * so the fill covers the stroke's inner half, the ink is not thinned and 1.5 px of paper shows around it.
  * Both properties inherit, so the label's span takes them from its box.
+ * Under forced colours the stroke is dropped (`forced-colors:[-webkit-text-stroke:0]`): the browser paints
+ * the label in system colours on its own backplate, and a paper stroke there smears the glyphs.
  */
-const HALO_CLASS = '[paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--color-background)]';
+const HALO_CLASS =
+  '[paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--color-background)] forced-colors:[-webkit-text-stroke:0]';
 
 const TICK_CLASS = `
   absolute text-xs font-mono text-foreground

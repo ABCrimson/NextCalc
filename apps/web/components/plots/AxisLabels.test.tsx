@@ -56,6 +56,7 @@ describe('AxisLabels', () => {
       expect(classes.filter((c) => c.startsWith('bg-') && c !== 'bg-transparent')).toEqual([]);
       expect(classes).toContain('[paint-order:stroke_fill]');
       expect(classes).toContain('[-webkit-text-stroke:3px_var(--color-background)]');
+      expect(classes).toContain('forced-colors:[-webkit-text-stroke:0]');
     }
   });
 
