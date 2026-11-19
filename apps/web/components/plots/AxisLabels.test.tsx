@@ -299,6 +299,18 @@ describe('AxisLabels', () => {
       expect(tickTexts(container, 'y')).toEqual(['2', '4', '6', '8', '10']);
     });
 
+    it('labels the origin once when a bound sits a float epsilon outside it', () => {
+      // Five ArrowUp pans from the /plot default leave yMin at 2.22e-16: the y generator still renders its 0.
+      const { container } = render(
+        <AxisLabels
+          viewport={{ xMin: -2 * Math.PI, xMax: 2 * Math.PI, yMin: 2.220446049250313e-16, yMax: 3 }}
+          width={400}
+          height={340}
+        />,
+      );
+      expect(zeroTicks(container)).toEqual(['x']);
+    });
+
     it('keeps the y 0 when the y axis line is off screen (0 outside the x range)', () => {
       const { container } = render(
         <AxisLabels viewport={{ xMin: 1, xMax: 11, yMin: -5, yMax: 5 }} width={400} height={340} />,

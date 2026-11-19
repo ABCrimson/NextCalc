@@ -23116,14 +23116,14 @@ describe('Canvas2DRenderer edge tick labels (ruling 77)', () => {
   });
 ```
 
-     Ruling 144 b (lane D2-origin) adds five cases in a describe `the origin label`, placed last in the file, after the `axis names` describe,
+     Ruling 144 b (lane D2-origin) adds six cases in a describe `the origin label`, placed last in the file, after the `axis names` describe,
      inside `describe('AxisLabels', ...)`; the case above moves its viewport to `yMin: 2, yMax: 12` (y 12 at the
      top, y 2 at the bottom) because the origin at its corner now loses the y `0` tick:
 
 ```tsx
-  // Ruling 144 b: the origin is labelled once. When both axis lines lie in the viewport, the x axis's "0" labels
+  // Ruling 144 b: the origin is labelled once. When both axes render a tick at 0, the x axis's "0" labels
   // the origin and the y axis drops its own tick at 0 (it sat between the root rings at x = 0 and x = 1 and read
-  // as "00"); with only one axis line in view, nothing changes.
+  // as "00"); with no tick at 0 on either axis, nothing changes.
   describe('the origin label', () => {
     const zeroTicks = (container: HTMLElement): string[] =>
       Array.from(container.querySelectorAll<HTMLElement>('[data-tick-axis]'))
@@ -23150,6 +23150,18 @@ describe('Canvas2DRenderer edge tick labels (ruling 77)', () => {
       );
       expect(zeroTicks(container)).toEqual(['x']);
       expect(tickTexts(container, 'y')).toEqual(['2', '4', '6', '8', '10']);
+    });
+
+    it('labels the origin once when a bound sits a float epsilon outside it', () => {
+      // Five ArrowUp pans from the /plot default leave yMin at 2.22e-16: the y generator still renders its 0.
+      const { container } = render(
+        <AxisLabels
+          viewport={{ xMin: -2 * Math.PI, xMax: 2 * Math.PI, yMin: 2.220446049250313e-16, yMax: 3 }}
+          width={400}
+          height={340}
+        />,
+      );
+      expect(zeroTicks(container)).toEqual(['x']);
     });
 
     it('keeps the y 0 when the y axis line is off screen (0 outside the x range)', () => {
@@ -23392,7 +23404,7 @@ const AXIS_NAME_CLASS = `
  * The axis names never share a tick row or column: the x name sits above the x tick row at the
  * right edge (below it when the axis runs along the top edge), and the y name starts to the right of
  * the widest y tick.
- * The origin is labelled once: with both axis lines in view the x tick at 0 labels it and the y axis has no
+ * The origin is labelled once: when both axes render a tick at 0, the x tick labels it and the y axis drops its
  * tick at 0.
  * A label has no background box: the curve and the grid run whole behind it, and each glyph carries a
  * paper-coloured halo (see `HALO_CLASS`) that keeps it legible where a line crosses it.
@@ -23409,12 +23421,11 @@ const TICK_PAD_PX = 8;
      and above `const summary` add
 
 ```ts
-  // The origin is labelled once: when both axis lines lie in the viewport and an x tick sits at 0, the x axis's
-  // label names the origin and the y axis drops its own tick at 0, which would sit beside the markers at x = 0
-  // and x = 1 and read as "00". With only one axis line in view, or no x tick at 0, every y tick stays.
-  const originInView =
-    viewport.xMin <= 0 && viewport.xMax >= 0 && viewport.yMin <= 0 && viewport.yMax >= 0;
-  const originLabelledByX = originInView && xTicks.some((tick) => tick.value === 0);
+  // The origin is labelled once: when both axes render a tick at 0 (the tick generator includes 0 up to 1e-10 of a
+  // step outside a bound), the x axis's label names the origin and the y axis drops its own tick at 0, which would
+  // sit beside the markers at x = 0 and x = 1 and read as "00". With no tick at 0 on either axis, every y tick stays.
+  const originLabelledByX =
+    xTicks.some((tick) => tick.value === 0) && yTicks.some((tick) => tick.value === 0);
   const shownYTicks = useMemo(
     () => (originLabelledByX ? yTicks.filter((tick) => tick.value !== 0) : yTicks),
     [originLabelledByX, yTicks],
@@ -23599,7 +23610,7 @@ const TICK_PAD_PX = 8;
   - summary: `biome exit 0` / `turbo exit 0` / `coverage exit 0` / `boundaries exit 0`;
   - biome: `Checked <Task 25's count + 0> files in …. No fixes applied.`;
   - turbo: `Tasks:    21 successful, 21 total`; web `Test Files` + 0 and `Tests` - 5 (all passed): plus AxisLabels
-    1 (four more web cases since review finding R26-1, lane D1-minors: +4 web and +4 coverage; 1 more web case since ruling 143, lane D2-halo: +1 web and +1 coverage; and 5 more since ruling 144, lane D2-origin: +5 web and +5 coverage), PlotContainer 2, presets 1; minus the 9 generated `text pair ... meets 4.5:1 in both themes` cases that
+    1 (four more web cases since review finding R26-1, lane D1-minors: +4 web and +4 coverage; 1 more web case since ruling 143, lane D2-halo: +1 web and +1 coverage; and 6 more since ruling 144, lane D2-origin: +6 web and +6 coverage), PlotContainer 2, presets 1; minus the 9 generated `text pair ... meets 4.5:1 in both themes` cases that
     `page-contrast.test.ts` (:86 lists `[locale]/plot/page.tsx` in `FIXED_FILES`; :119-125 and :136 make one
     `it.each` case per distinct `text-<hue>-N dark:text-<hue>-M[/A]` pair) generates for the page's 9 pairs, all
     removed by Step 6.2, 6.4 and 6.5: cyan 700/400, green 800/100, teal 800/100, blue 800/300, blue 800/200/80,
