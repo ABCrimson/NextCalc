@@ -174,7 +174,7 @@ NextCalc/
 │       ├── export-service/    #   LaTeX to PDF/PNG/SVG export
 │       └── rate-limiter/      #   API rate limiting via Durable Object
 ├── packages/
-│   ├── math-engine/           # Core math library (24 subpath modules)
+│   ├── math-engine/           # Core math library (25 subpath modules)
 │   ├── plot-engine/           # GPU visualization engine
 │   ├── database/              # Prisma 8 shared package
 │   ├── graphql/               # GraphQL library (Apollo Server 5.5), mounted by web at /api/graphql
@@ -189,12 +189,10 @@ NextCalc/
 
 ```
 app/[locale]/
-├── algorithms/           # Algorithm hub + 10 sub-pages
+├── algorithms/           # Algorithm hub + 9 sub-pages
 │   ├── astar/            #   A* pathfinding
-│   ├── crypto/           #   Cryptography (ZKP, differential privacy)
 │   ├── dijkstra/         #   Dijkstra's shortest path
 │   ├── graph-traversal/  #   BFS / DFS
-│   ├── graphs/           #   Graph theory intro
 │   ├── meta-learning/    #   MAML playground
 │   ├── mst/              #   Minimum spanning tree
 │   ├── pagerank/         #   PageRank with 3D spheres
@@ -232,7 +230,7 @@ app/[locale]/
 </details>
 
 <details>
-<summary><strong>packages/math-engine</strong> — 24 subpath export modules (key modules shown)</summary>
+<summary><strong>packages/math-engine</strong> — 25 subpath export modules (key modules shown)</summary>
 
 | Module | Description |
 |:-------|:------------|

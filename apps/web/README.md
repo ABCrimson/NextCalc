@@ -22,7 +22,7 @@ The main product surface: a Next.js 16 App Router frontend serving the scientifi
 apps/web/
 ├── app/
 │   ├── [locale]/            # All page routes, under the locale segment
-│   │   ├── algorithms/      #   Algorithm hub + 10 sub-pages (A*, Dijkstra, ZKP, quantum, ...)
+│   │   ├── algorithms/      #   Algorithm hub + 9 sub-pages (A*, Dijkstra, ZKP, quantum, ...)
 │   │   ├── auth/signin/     #   OAuth sign-in
 │   │   ├── chaos/           #   Lorenz attractor + bifurcation (WebGPU)
 │   │   ├── complex/         #   Complex number operations
@@ -47,9 +47,10 @@ apps/web/
 │   │   ├── worksheet(s)/    #   Jupyter-like worksheets
 │   │   ├── layout.tsx       #   Locale-scoped root layout
 │   │   ├── page.tsx         #   Calculator home page (/)
-│   │   ├── error.tsx / global-error.tsx / not-found.tsx / loading.tsx
+│   │   ├── error.tsx / not-found.tsx / loading.tsx
 │   │   └── ~offline/        #   Serwist offline fallback route
 │   ├── api/graphql/         # Apollo Server route handler (injects real NextAuth via createHandler)
+│   ├── global-error.tsx     # Root error boundary, outside the locale segment
 │   └── globals.css          # imports styles/tokens.css; utilities and base layer
 ├── styles/                  # tokens.css (light-dark() OKLCH tokens), fonts.ts (next/font families)
 ├── components/
@@ -67,7 +68,7 @@ apps/web/
 │   ├── solvers/               # Client-side solver glue over @nextcalc/math-engine
 │   ├── workers/                # Web Worker scripts
 │   ├── cms/ monitoring/ validations/
-│   └── redis.ts, prisma.ts, latex.ts, share.ts, export-client.ts, utils.ts
+│   └── latex.ts, share.ts, export-client.ts, utils.ts
 ├── i18n/                    # next-intl routing, request config, navigation helpers
 ├── messages/                 # {locale}.json translation files (8 locales)
 ├── public/                   # Static assets, PWA icons, manifest.json
@@ -102,7 +103,7 @@ Chrome 123+, Edge 123+, Firefox 129+ and Safari 17.5+, declared as the `browsers
 
 ## Internationalization
 
-8 locales via `next-intl`: `en` (source of truth), `ru`, `es`, `uk`, `de`, `fr`, `ja`, `zh`. Routing lives in `i18n/routing.ts` (`defineRouting`), request-scoped message loading in `i18n/request.ts`, and locale detection/redirect in `proxy.ts`. Translation keys are not at full parity across all locales -- see [docs/reference/i18n.md](../../docs/reference/i18n.md) for the current per-locale key counts.
+8 locales via `next-intl`: `en` (source of truth), `ru`, `es`, `uk`, `de`, `fr`, `ja`, `zh`. Routing lives in `i18n/routing.ts` (`defineRouting`), request-scoped message loading in `i18n/request.ts`, and locale detection/redirect in `proxy.ts`. All 8 locales carry the same 3,706 keys as `en` -- see [docs/reference/i18n.md](../../docs/reference/i18n.md) for the per-locale key counts.
 
 ## GraphQL Codegen
 
