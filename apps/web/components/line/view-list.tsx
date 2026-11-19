@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * The Line's views (spec 4.2, 4.3 Order): each shown view in arrival order, entering when its
- * result lands (spec 5.5 rule 4). P7's second fence behind the worker's: a view is drawn only when
+ * The Line's views (spec 4.2, 4.3 Order): each shown view in arrival order, its title above its
+ * body, entering when its result lands (spec 5.5 rule 4). P7's second fence behind the worker's: a view is drawn only when
  * its receipt is proved or checked, its verdict agrees, and it was not withheld.
  * @module components/line/view-list
  */
@@ -12,6 +12,8 @@ import type { Verdict } from '@nextcalc/math-engine/verify';
 import type { ReactElement } from 'react';
 import { useLineTranslator } from '@/lib/line/messages';
 import type { Withheld } from '@/lib/line/use-line';
+import { GraphView } from './views/graph-view';
+import { ValueView } from './views/value-view';
 
 export interface ViewListProps {
   readonly views: readonly ViewResult[];
@@ -27,6 +29,18 @@ export function isShownView(view: ViewResult, withheld: readonly Withheld[]): bo
     view.verdict === view.receipt.verdict &&
     !withheld.some((item) => item.id === view.id)
   );
+}
+
+/** The body of a shown view; ids whose component has not landed (roots T21, derivative T23) draw only their title. */
+function ViewBody({ view }: { readonly view: ViewResult }): ReactElement | null {
+  switch (view.id) {
+    case 'value':
+      return <ValueView view={view} />;
+    case 'graph':
+      return <GraphView view={view} markers={[]} />;
+    default:
+      return null;
+  }
 }
 
 export function ViewList({ views, withheld }: ViewListProps): ReactElement | null {
@@ -45,6 +59,7 @@ export function ViewList({ views, withheld }: ViewListProps): ReactElement | nul
           <h2 className="text-sm text-muted-foreground [font-variant-caps:all-small-caps]">
             {t(`views.${view.id}.title`)}
           </h2>
+          <ViewBody view={view} />
         </li>
       ))}
     </ol>
