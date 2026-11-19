@@ -8041,6 +8041,7 @@ describe('classifyInput: procedure details (3.9.2)', () => {
     expect(classifyInput('[1\n2]').intent).toEqual({ kind: 'unsupported', reason: 'multiline' });
     expect(classifyInput('20 min').intent).toEqual({ kind: 'unsupported', reason: 'units' });
     expect(classifyInput('5 ft in m').intent).toEqual({ kind: 'unsupported', reason: 'units' });
+    expect(classifyInput('2e3 km').intent).toEqual({ kind: 'unsupported', reason: 'units' });
     expect(classifyInput('2 m').intent).toEqual({ kind: 'function', text: '2 m', variable: 'm', params: [] });
     expect(classifyInput('log10 min').intent.kind).not.toBe('unsupported');
   });
@@ -8263,7 +8264,7 @@ const UNIT_WORDS = [
   'mol', 'degC', 'degF', '°C', '°F',
 ] as const;
 const NUMBER_THEN_UNIT = new RegExp(
-  `(?<![\\p{L}\\p{N}_.])(?:\\d+(?:\\.\\d+)?|\\.\\d+) ?(?:${[...UNIT_WORDS].sort((a, b) => b.length - a.length).join('|')})(?![\\p{L}\\p{N}_(])`,
+  `(?<![\\p{L}\\p{N}_.])(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)? ?(?:${[...UNIT_WORDS].sort((a, b) => b.length - a.length).join('|')})(?![\\p{L}\\p{N}_(])`,
   'u',
 );
 const CONVERSION_WORD = /[\p{L}\p{N}_)]\s+(?:to|in)\s+[\p{L}\p{N}_(]/u;

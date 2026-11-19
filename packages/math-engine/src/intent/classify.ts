@@ -141,7 +141,7 @@ const UNIT_WORDS = [
   '°F',
 ] as const;
 const NUMBER_THEN_UNIT = new RegExp(
-  `(?<![\\p{L}\\p{N}_.])(?:\\d+(?:\\.\\d+)?|\\.\\d+) ?(?:${[...UNIT_WORDS].sort((a, b) => b.length - a.length).join('|')})(?![\\p{L}\\p{N}_(])`,
+  `(?<![\\p{L}\\p{N}_.])(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)? ?(?:${[...UNIT_WORDS].sort((a, b) => b.length - a.length).join('|')})(?![\\p{L}\\p{N}_(])`,
   'u',
 );
 const CONVERSION_WORD = /[\p{L}\p{N}_)]\s+(?:to|in)\s+[\p{L}\p{N}_(]/u;

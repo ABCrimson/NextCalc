@@ -334,6 +334,7 @@ describe('classifyInput: procedure details (3.9.2)', () => {
     expect(classifyInput('[1\n2]').intent).toEqual({ kind: 'unsupported', reason: 'multiline' });
     expect(classifyInput('20 min').intent).toEqual({ kind: 'unsupported', reason: 'units' });
     expect(classifyInput('5 ft in m').intent).toEqual({ kind: 'unsupported', reason: 'units' });
+    expect(classifyInput('2e3 km').intent).toEqual({ kind: 'unsupported', reason: 'units' });
     expect(classifyInput('2 m').intent).toEqual({
       kind: 'function',
       text: '2 m',
