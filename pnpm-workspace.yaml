@@ -44,6 +44,7 @@ allowBuilds:
 
 minimumReleaseAgeExclude:
   - fast-check@4.10.3
+  - next-intl@4.15.2
   - "@axe-core/playwright@4.14.2-018a230.0.sha-018a230"
   - "@cloudflare/workerd-darwin-64@1.20261118.1"
   - "@cloudflare/workerd-darwin-arm64@1.20261118.1"
@@ -121,6 +122,8 @@ minimumReleaseAgeExclude:
   - vitest@5.1.1
   - "@cloudflare/kv-asset-handler@0.5.1"
   - "@cloudflare/workers-utils@0.55.0"
+  - "@eloqnt/extractor@0.1.0"
+  - "@eloqnt/messages@0.1.0"
 
 # Force a single React copy (deduplicate the 19.3 canary across all consumers); the pin lives in `catalog:`.
 # rxjs: force 8 for @apollo/client (its runtime is rxjs-8-compatible; the <8 peer pin is cosmetic).
