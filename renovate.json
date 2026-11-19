@@ -12,15 +12,12 @@
       "followTag": "canary"
     },
     {
-      "matchPackageNames": [
-        "typescript",
-        "@playwright/test",
-        "axe-core",
-        "@axe-core/playwright",
-        "radix-ui",
-        "hono"
-      ],
+      "matchPackageNames": ["typescript", "@playwright/test", "axe-core", "radix-ui", "hono"],
       "followTag": "next"
+    },
+    {
+      "matchPackageNames": ["@axe-core/playwright"],
+      "followTag": "rc"
     },
     {
       "matchPackageNames": ["@vercel/analytics", "next-auth", "vite"],
