@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test';
 import { settleForAxe } from '../a11y-settle';
 import { AUTH_ENV_SKIP_REASON, AUTH_TAG, hasAuthEnv } from '../auth-state';
+import { DB_TAG } from '../database';
 import { localeMessage, message, messagePattern } from '../messages';
 import { en } from '../nav-locators';
 
@@ -16,6 +17,8 @@ const VIEWPORTS = [
 ] as const;
 const SHOT = { animations: 'disabled', caret: 'hide', maxDiffPixelRatio: 0.01 } as const;
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+/** Reduced motion runs every transition once in 0.01 ms, so it lands on its end state (globals.css, the reduced-motion rule). */
+const INSTANT_MS = 0.01;
 
 function slug(route: string): string {
   return route === '/' ? 'home' : route.slice(1).replaceAll('/', '-');
@@ -130,6 +133,15 @@ async function popTransitionMs(surface: Locator): Promise<number> {
         ),
     ),
   );
+}
+
+/** The duration the closing `pop-out` animation of a `pop` surface runs, in ms (globals.css: var(--dur-pop)). */
+async function popExitMs(surface: Locator): Promise<number> {
+  await expect(surface).toHaveClass(/(?:^|\s)pop(?:\s|$)/);
+  return surface.evaluate((el) => {
+    const value = getComputedStyle(el).getPropertyValue('--dur-pop').trim();
+    return value.endsWith('ms') ? Number.parseFloat(value) : Number.parseFloat(value) * 1000;
+  });
 }
 
 /**
@@ -603,6 +615,76 @@ test.describe('S2 foundation (spec 6.2)', () => {
     const fill = (el: Locator) => el.evaluate((node) => getComputedStyle(node).backgroundColor);
     const [track, knob] = [await fill(root), await fill(thumb)];
     expect(knob, `thumb ${knob}, track ${track}`).not.toBe(track);
+  });
+
+  test('forced colours keep the pressed ToggleGroup item apart from the others (carry A5, ruling 89)', async ({
+    context,
+    page,
+    baseURL,
+  }) => {
+    await useScheme(context, page, baseURL, 'light');
+    await page.emulateMedia({ forcedColors: 'active' });
+    await page.goto('/fourier');
+    const group = page.locator('[aria-labelledby="fourier-algorithm-label"]');
+    const pressed = group.locator('[data-state="on"]');
+    const unpressed = group.locator('[data-state="off"]').first();
+    await expect(pressed).toBeVisible();
+    await expect(unpressed).toBeVisible();
+    const edge = (item: Locator) => item.evaluate((el) => getComputedStyle(el).borderTopColor);
+    const [on, off] = [await edge(pressed), await edge(unpressed)];
+    expect(on, `pressed ${on}, unpressed ${off}`).not.toBe(off);
+    expect(on).toBe(await tokenColour(page, 'Highlight'));
+  });
+
+  test('under reduced motion the select and the menu appear and leave with no transition (ruling 104 a)', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/solver/ode');
+    await page.locator('#ode-method').click();
+    const listbox = page.getByRole('listbox');
+    await expect(listbox).toBeVisible();
+    expect(await popTransitionMs(listbox)).toBeLessThanOrEqual(INSTANT_MS);
+    expect(await popExitMs(listbox)).toBe(0);
+    await page.keyboard.press('Escape');
+    await expect(listbox).toHaveCount(0);
+
+    await page.goto('/');
+    await expect(page.getByRole('group', { name: en.calc.keyboard, exact: true })).toBeVisible();
+    await page.keyboard.type('2+3');
+    await page.keyboard.press('Enter');
+    const display = page.getByRole('region', { name: message('calc.display'), exact: true });
+    await display.getByRole('button', { name: message('calc.exportLabel') }).click();
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    expect(await popTransitionMs(menu)).toBeLessThanOrEqual(INSTANT_MS);
+    expect(await popExitMs(menu)).toBe(0);
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+  });
+
+  test('under reduced motion the tooltip appears and leaves with no transition (ruling 104 a)', {
+    tag: DB_TAG,
+  }, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/forum');
+    const post = page
+      .locator('a[href^="/en/forum/"]:not([href$="/new"]):not([href*="/user/"])')
+      .first();
+    await expect(post).toBeVisible();
+    await post.click();
+    await expect(page).toHaveURL(/\/en\/forum\/.+/);
+    // Signed out, the upvote button carries the one TooltipContent in the tree (upvote-button.tsx).
+    const trigger = page.getByRole('button', { name: messagePattern('forum.upvoteAria') }).first();
+    await trigger.focus();
+    const tip = page.getByRole('tooltip');
+    await expect(tip).toBeVisible();
+    await expect(tip).toHaveText(message('forum.signInToUpvote'));
+    // role="tooltip" sits on the `pop` content itself (radix tooltip with no aria-label: upvote-button.tsx).
+    expect(await popTransitionMs(tip)).toBeLessThanOrEqual(INSTANT_MS);
+    expect(await popExitMs(tip)).toBe(0);
+    await page.keyboard.press('Escape');
+    await expect(tip).toHaveCount(0);
   });
 
   // Ruling 84: the browser-only checks the S2 task reviews left open.
