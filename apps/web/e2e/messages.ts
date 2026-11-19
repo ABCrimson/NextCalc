@@ -67,3 +67,8 @@ export function messagePattern(path: string, values: Values = {}): RegExp {
     .join('');
   return new RegExp(`^${body}$`);
 }
+
+/** The English message at `line.<key>` (the Line's namespace, spec 4.4), `{name}` placeholders filled. */
+export function lineText(key: string, values: Values = {}): string {
+  return message(`line.${key}`, values);
+}
