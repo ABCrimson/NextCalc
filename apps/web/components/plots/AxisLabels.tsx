@@ -6,6 +6,8 @@
  * replaying any entrance animation. The tick step always derives from the current viewport
  * range, so labels rescale correctly after pan and zoom. The overlay is exposed to assistive
  * technology as one image whose label summarizes the visible x and y ranges.
+ * The axis names never share a tick row or column: the x name sits above the x tick row at the
+ * right edge, and the y name starts to the right of the widest y tick.
  * @module components/plots/AxisLabels
  */
 
@@ -131,6 +133,10 @@ const TICK_CLASS = `
   px-1 py-0.5 bg-background
 `;
 
+/** A tick's width is its text (font-mono, text-xs: 12 px at 0.6 em a character) plus px-1 on both sides. */
+const TICK_CHAR_PX = 7.2;
+const TICK_PAD_PX = 8;
+
 const AXIS_NAME_CLASS = `
   absolute text-sm font-semibold px-2 py-1 bg-background text-foreground
 `;
@@ -186,6 +192,14 @@ export function AxisLabels({ viewport, width, height, xAxisConfig, yAxisConfig }
     return 0; // Left of viewport
   }, [viewport.xMin, viewport.xMax, width]);
 
+  // The y ticks fill the column at the axis from their top row, so the name starts to the right of the
+  // widest tick box (text plus px-1 on both sides) instead of covering the top tick.
+  const yTickLeft = Math.max(yAxisX + 4, 4);
+  const yNameLeft =
+    yTickLeft +
+    Math.max(0, ...yTicks.map((tick) => tick.label.length * TICK_CHAR_PX + TICK_PAD_PX)) +
+    4;
+
   const summary = t('axisSummary.cartesian', {
     xMin: formatBound(viewport.xMin),
     xMax: formatBound(viewport.xMax),
@@ -221,7 +235,7 @@ export function AxisLabels({ viewport, width, height, xAxisConfig, yAxisConfig }
           data-tick-axis="y"
           className={TICK_CLASS}
           style={{
-            left: `${Math.max(yAxisX + 4, 4)}px`,
+            left: `${yTickLeft}px`,
             top: `${tick.position}px`,
             transform: `translateY(${edgeShift(tick.position, height)})`,
           }}
@@ -234,8 +248,9 @@ export function AxisLabels({ viewport, width, height, xAxisConfig, yAxisConfig }
         <div
           className={AXIS_NAME_CLASS}
           style={{
-            left: `${width - 50}px`,
-            top: `${Math.min(xAxisY + 4, height - 45)}px`,
+            left: `${width - 4}px`,
+            top: `${Math.max(Math.min(xAxisY, height - 20) - 30, 0)}px`,
+            transform: 'translateX(-100%)',
           }}
         >
           <span className="tracking-wide">{xAxisConfig.label}</span>
@@ -246,7 +261,7 @@ export function AxisLabels({ viewport, width, height, xAxisConfig, yAxisConfig }
         <div
           className={AXIS_NAME_CLASS}
           style={{
-            left: `${Math.max(yAxisX + 4, 4)}px`,
+            left: `${yNameLeft}px`,
             top: '10px',
           }}
         >

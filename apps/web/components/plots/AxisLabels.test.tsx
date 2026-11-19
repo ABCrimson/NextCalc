@@ -5,6 +5,7 @@
  * a range summary instead of per-tick labels.
  */
 
+import type { AxisConfig } from '@nextcalc/plot-engine';
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AxisLabels } from './AxisLabels';
@@ -148,5 +149,84 @@ describe('AxisLabels', () => {
     expect(transformOf('y', '4')).toBe('translateY(-50%)');
     expect(transformOf('y', '0')).toBe('translateY(-100%)');
     expect(container.innerHTML).not.toMatch(/cyan-/);
+  });
+
+  // Review finding R26-1: the axis names sat on the tick rows and covered the last x tick and the top
+  // y tick. The jsdom box has no layout, so the boxes come from the style arithmetic and the classes:
+  // a tick is text-xs (16 px line) plus py-0.5 (4 px) = 20 px high and px-1 (8 px) wider than its
+  // text, which is font-mono at 0.6 em = 7.2 px a character at 12 px; an axis name is text-sm
+  // (20 px line) plus py-1 (8 px) = 28 px high.
+  describe('axis names', () => {
+    const TICK_HEIGHT = 20;
+    const NAME_HEIGHT = 28;
+    const nameOf = (container: HTMLElement, text: string): HTMLElement => {
+      const span = Array.from(container.querySelectorAll('span.tracking-wide')).find(
+        (el) => el.textContent === text,
+      );
+      const box = span?.parentElement;
+      if (!box) throw new Error(`axis name ${text} not rendered`);
+      return box;
+    };
+    const px = (value: string): number => Number.parseFloat(value);
+    // Only `label` is read by the component, so the full AxisConfig is not built (cast, stated here).
+    const names = {
+      xAxisConfig: { label: 'x' } as AxisConfig,
+      yAxisConfig: { label: 'y' } as AxisConfig,
+    };
+
+    it('puts the x name above the tick row, anchored at the right edge', () => {
+      const { container } = render(
+        <AxisLabels
+          viewport={{ xMin: 0, xMax: 10, yMin: -5, yMax: 5 }}
+          width={400}
+          height={340}
+          {...names}
+        />,
+      );
+      const name = nameOf(container, 'x');
+      const tickTops = Array.from(
+        container.querySelectorAll<HTMLElement>('[data-tick-axis="x"]'),
+      ).map((el) => el.style.top);
+      expect(new Set(tickTops).size).toBe(1);
+      expect(name.style.top).not.toBe(tickTops[0]);
+      expect(name.style.transform).toBe('translateX(-100%)');
+      // The box ends above the tick row, so it cannot reach a tick.
+      expect(px(name.style.top)).toBeGreaterThanOrEqual(0);
+      expect(px(name.style.top) + NAME_HEIGHT).toBeLessThanOrEqual(px(tickTops[0] ?? ''));
+    });
+
+    it('keeps the x name above the tick row when the axis rides the bottom edge', () => {
+      const { container } = render(
+        <AxisLabels
+          viewport={{ xMin: 0, xMax: 10, yMin: 1, yMax: 11 }}
+          width={400}
+          height={340}
+          {...names}
+        />,
+      );
+      const name = nameOf(container, 'x');
+      const tick = container.querySelector<HTMLElement>('[data-tick-axis="x"]');
+      expect(px(name.style.top) + NAME_HEIGHT).toBeLessThanOrEqual(px(tick?.style.top ?? ''));
+      expect(px(tick?.style.top ?? '') + TICK_HEIGHT).toBeLessThanOrEqual(340);
+    });
+
+    it('starts the y name to the right of the widest y tick, so it never covers a y tick', () => {
+      const { container } = render(
+        <AxisLabels
+          viewport={{ xMin: -5, xMax: 5, yMin: 0, yMax: 1000 }}
+          width={400}
+          height={340}
+          {...names}
+        />,
+      );
+      const name = nameOf(container, 'y');
+      const ticks = Array.from(container.querySelectorAll<HTMLElement>('[data-tick-axis="y"]'));
+      // The top tick sits at 0 px and spans 0..20 px, where the name's box (top 10 px) lies.
+      expect(ticks.map((el) => el.textContent)).toContain('1000');
+      const widest = Math.max(...ticks.map((el) => (el.textContent ?? '').length * 7.2 + 8));
+      for (const tick of ticks) {
+        expect(px(name.style.left)).toBeGreaterThanOrEqual(px(tick.style.left) + widest);
+      }
+    });
   });
 });
