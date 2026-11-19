@@ -14462,7 +14462,7 @@ literal, so its input changes and its expectation does not: replace
 (the claim `roots: [{ value: 1.2345678901234567e99 }]`, `complete: true`, the Proved wait and the three typesetting
 assertions stay). A literal with more digits than its float holds stays pinned Unverified in the engine by the
 roots case above (`x = 10000000000000001` and its siblings, 17 digits) and by the `literalsAreExact` table and
-properties of `entry.test.ts` (decimals of up to 20 and 25 digits); no engine case feeds a 100-digit literal.
+properties of `entry.test.ts` (decimals of up to 40 digits, 20 before and 20 after the point, and of up to 25 digits); no engine case feeds a 100-digit literal.
 
 Run: `pnpm.exe exec vitest run --project @nextcalc/web components/calculator/solver-panel.test.tsx`
 Expected: PASS, the case reads Proved; no count moves (no case is added).
