@@ -280,7 +280,7 @@ describe('literalsAreExact (rulings 110 a, 112, 113 and 115)', () => {
     const operator = fc.constantFrom(
       ...[' + ', '-', '*', '/', '^', '(', ')', '!', '%', '.', './', '.*', '.^', ','],
       ...[':', '?', '==', '<', '[', ']', '{', '}', ';', "'", ' mod '],
-      ...[' ', '', '\t', ' ', '\r', '\n', ' # '],
+      ...[' ', '', '\t', '\u00A0', '\r', '\n', ' # '],
     );
     // A name glued to a sign and a decimal: a scan that ends the name early reads the sign and the
     // decimal as the exponent of a 0 (`é0e+10000000000000001`), so the decimal goes unread.

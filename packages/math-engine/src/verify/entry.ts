@@ -66,7 +66,7 @@ export function startVerifierBudget(options: VerifyOptions): BudgetClock {
  * `x0e`, `+` and a literal the float cannot hold).
  */
 const NAME_OR_LITERAL =
-  /(?:[A-Za-z_$À-ʯͰ-Ͽ℀-⅏]|\uD835[\uDC00-\uDFFF])(?:[\w$À-ʯͰ-Ͽ℀-⅏]|\uD835[\uDC00-\uDFFF])*|((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)/g;
+  /(?:[A-Za-z_$\u00C0-\u02AF\u0370-\u03FF\u2100-\u214F]|\uD835[\uDC00-\uDFFF])(?:[\w$\u00C0-\u02AF\u0370-\u03FF\u2100-\u214F]|\uD835[\uDC00-\uDFFF])*|((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)/g;
 
 /** The prefix of a radix literal (`0b`, `0o`, `0x`, either case) at the start of a word. */
 const RADIX_PREFIX = /\b0[bBoOxX]/;
