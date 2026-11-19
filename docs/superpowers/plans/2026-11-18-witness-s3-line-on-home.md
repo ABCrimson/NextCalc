@@ -613,8 +613,8 @@ table is not edited by S3; a task that finds it must edit one stops and reports.
 | ME/verify/fixtures/audit-2026-11-16.ts | Change | MUST_REFUTE rows web-components-calculator-01 and -02 | 14 |
 | ME/verify/graph.ts | Add | `verifyGraphSamples`, `verifyRelationSamples`; each returns `inexactLiteralsReceipt` when `literalsAreExact` is false on its expression or relation (rulings 111, 115); `graph.samples` meets contract G1 (a sample counts only where the expression's enclosure has two finite ends and is tight, and the plotted value lies within the band `W = FAIL_FACTOR * tol * max(1, |lo|, |hi|)` of it, ruling 122, seat S4's patch; the term scale T never widens a pass: the spec's pass test at tol, `approxEqual(c, r, tol, scale)`, stays as a further condition, ruling 124), `graph.relationSigns` contract G2 (a sign counts only where the two sides' enclosures are disjoint in the agreed order) (rulings 116, 120, 122, 124) | 15 |
 | ME/verify/graph.test.ts | Add | check rules of spec:646-647, the flipped-sign relation row; a literal the float cannot hold, and one name-then-exponent input, read Unverified (rulings 111, 115); the localization cases of contracts G1 and G2 (`sin(x + 10^20 - 10^20)` plotted as 0, `exp(x + 10^20 - 10^20)` plotted as 1, `y > sin(x + 10^20 - 10^20)` shading y > 0: not Checked, rulings 116, 120); the band case of ruling 122 (`10^7*x - 10^7*x` plotted as `0.01*x`: not Checked) | 15 |
-| W/lib/plot/plot-theme.ts | Add | `readPlotTheme`, `usePlotTheme` (the one token probe) | 17, lane D1-blank |
-| W/lib/plot/plot-theme.test.ts | Add | probe and re-resolution | 17, lanes D1-blank and D2-pre |
+| W/lib/plot/plot-theme.ts | Add | `readPlotTheme`, `usePlotTheme` (the one token probe) | 17, lane D1-blank; lane D2-forced (ruling 144) |
+| W/lib/plot/plot-theme.test.ts | Add | probe and re-resolution | 17, lanes D1-blank and D2-pre; lane D2-forced (ruling 144) |
 | W/components/plots/PlotLegend.tsx | Add | legend with inline SVG swatches drawing the dash | 17 |
 | W/components/plots/PlotLegend.test.tsx | Add | swatch dash equals `SERIES_DASHES` | 17 |
 | W/components/plots/Plot2D.tsx | Change | `theme` from `usePlotTheme`, series dash; no `legend` prop (ruling 109 a); raw colour to zero | 17 |
@@ -659,7 +659,7 @@ table is not edited by S3; a task that finds it must edit one stops and reports.
 | W/test/design/home-decoration.test.ts | Change | pins re-pointed to the new markup | 27 |
 | W/e2e/calculator.spec.ts | Change | `openCalculator` opens the disclosure; keys typed with focus inside | 27 |
 | W/e2e/navigation.spec.ts | Change | home assertions on the new layout | 27 |
-| W/e2e/visual/foundation.spec.ts | Change | ToggleGroup forced-colours case and the two ruling 104 (a) cases, select and menu together, the tooltip alone tagged `DB_TAG` (24, ruling 108 l); home and keypad cases, the case "the share popover and the palette are elevated; the export menu pops and unmounts (Tasks 6 and 8 reviews)" and the hydration wait of the `openPalette` helper re-pointed (27); typed-input screenshots and the /plot `PresetChip` case for T8-3 (31, ruling 108 n) | 24, 27, 31, lanes D1-blank and D2-pre |
+| W/e2e/visual/foundation.spec.ts | Change | ToggleGroup forced-colours case and the two ruling 104 (a) cases, select and menu together, the tooltip alone tagged `DB_TAG` (24, ruling 108 l); home and keypad cases, the case "the share popover and the palette are elevated; the export menu pops and unmounts (Tasks 6 and 8 reviews)" and the hydration wait of the `openPalette` helper re-pointed (27); typed-input screenshots and the /plot `PresetChip` case for T8-3 (31, ruling 108 n) | 24, 27, 31, lanes D1-blank and D2-pre; lane D2-forced (ruling 144) |
 | W/e2e/share.spec.ts | Change | the share case opens the Keypad disclosure and focuses a keypad key before typing (E19); runs only in `chromium-auth` with a test database (`playwright.config.ts:38-42`) | 27 |
 | W/e2e/line.spec.ts | Add | the 6.3 E2E rows, acceptance 1, 2, 6, 7, 12, the status-region row, R10 (WebGPU Graph view not blank) and R13 (the Line grows) cases | 28 |
 | W/e2e/messages.ts | Change | `lineText` helper reading `line.*` from `messages/en.json` | 28 |
@@ -16508,17 +16508,22 @@ and every colour string is built by `rgbaToString`. Test files are not scanned (
   section 9 (H1 `resolveTheme` name clash: this task imports neither `resolveTheme`; H5 `color-mix` read through the
   probe; H11 the renderer mock's call shape `(canvas, options)` is unchanged). No dependency or config edit.
 
-- [ ] **Step 2: Failing tests.** Create `apps/web/lib/plot/plot-theme.test.ts`:
+- [ ] **Step 2: Failing tests.** Create `apps/web/lib/plot/plot-theme.test.ts` (the `SYSTEM` table, the
+  `stubDeclaredStyle` and `stubForcedColours` helpers and the two forced-colours cases were added after Task 17
+  landed, by lane D2-forced, ruling 144 a):
 
 ```ts
-/** The one token probe of ruling 98 (E15): tokens to the rgb form, re-resolved on scheme change. */
+/**
+ * The one token probe of ruling 98 (E15): tokens to the rgb form, re-resolved on scheme change;
+ * under forced colours the system colours of ruling 144 a, re-resolved when forced colours change.
+ */
 import { parseColor, rgbaToString } from '@nextcalc/plot-engine';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { plexMono, plexSans } from '@/styles/fonts';
-import { PLOT_TOKENS, readPlotTheme, usePlotTheme } from './plot-theme';
+import { FORCED_COLORS_QUERY, PLOT_TOKENS, readPlotTheme, usePlotTheme } from './plot-theme';
 
 const FONTS = { sans: 'Plex Sans, sans-serif', mono: 'Plex Mono, monospace' };
 
@@ -16531,6 +16536,84 @@ function stubComputed(colourOf: (token: string, scheme: string) => string) {
     const scheme = document.documentElement.getAttribute('data-theme') ?? 'light';
     return { color: colourOf(token, scheme) } as CSSStyleDeclaration;
   });
+}
+
+/** A system colour the stubbed getComputedStyle hands back for a keyword set as the probe's colour. */
+const SYSTEM: Readonly<Record<string, string>> = {
+  Canvas: 'rgb(255, 255, 255)',
+  CanvasText: 'rgb(0, 0, 0)',
+  GrayText: 'rgb(109, 109, 109)',
+  LinkText: 'rgb(0, 0, 238)',
+};
+
+/**
+ * happy-dom drops a system colour keyword set as `color` (it parses none), so the forced-colours
+ * cases give every element a plain style record that keeps the colour the probe was asked for, and
+ * a getComputedStyle that answers from it: a token's own colour, else the keyword's system colour.
+ */
+function stubDeclaredStyle(tokenColour: (token: string) => string | undefined) {
+  const declared: string[] = [];
+  const styles = new WeakMap<HTMLElement, Record<string, string>>();
+  const record = (element: HTMLElement): Record<string, string> => {
+    const style = styles.get(element) ?? {};
+    styles.set(element, style);
+    return style;
+  };
+  vi.spyOn(HTMLElement.prototype, 'style', 'get').mockImplementation(function (this: HTMLElement) {
+    const style = record(this);
+    // A Proxy that records each colour assigned; readPlotTheme only assigns and reads plain
+    // properties, so the record stands in for a CSSStyleDeclaration (the cast says so).
+    return new Proxy(style, {
+      set(target, key, value) {
+        if (typeof key === 'string' && typeof value === 'string') {
+          target[key] = value;
+          if (key === 'color') declared.push(value);
+        }
+        return true;
+      },
+    }) as unknown as CSSStyleDeclaration;
+  });
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
+    if (!(element instanceof HTMLElement)) throw new Error('readPlotTheme probes an HTMLElement');
+    const colour = record(element)['color'] ?? '';
+    const token = /var\((--[a-z0-9-]+)\)/.exec(colour)?.[1];
+    const resolved = token === undefined ? SYSTEM[colour] : tokenColour(token);
+    // The stub hands back only the one property readPlotTheme reads.
+    return { color: resolved ?? 'rgb(1, 2, 3)' } as CSSStyleDeclaration;
+  });
+  return declared;
+}
+
+/**
+ * matchMedia as test/setup.ts mocks it, except that `(forced-colors: active)` matches while
+ * `forced()` is true; `fire()` runs the change listeners added for that query.
+ */
+function stubForcedColours(forced: () => boolean) {
+  const changes = new Set<EventListenerOrEventListenerObject>();
+  vi.mocked(window.matchMedia).mockImplementation((query: string) => ({
+    matches: query === FORCED_COLORS_QUERY && forced(),
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: (_type: string, listener: EventListenerOrEventListenerObject) => {
+      if (query === FORCED_COLORS_QUERY) changes.add(listener);
+    },
+    removeEventListener: (_type: string, listener: EventListenerOrEventListenerObject) => {
+      changes.delete(listener);
+    },
+    dispatchEvent: vi.fn(() => true),
+  }));
+  return {
+    listening: () => changes.size,
+    fire: () => {
+      const event = new Event('change');
+      for (const listener of changes) {
+        if (typeof listener === 'function') listener(event);
+        else listener.handleEvent(event);
+      }
+    },
+  };
 }
 
 beforeEach(() => {
@@ -16611,6 +16694,42 @@ describe('readPlotTheme', () => {
     document.documentElement.setAttribute('data-theme', 'dark');
     expect(readPlotTheme(document.body, FONTS).scheme).toBe('dark');
   });
+
+  it('asks the probe for the system colours, not the tokens, under forced colours (ruling 144 a)', () => {
+    // Under forced colours the browser forces the probe's `color` to CanvasText, so every token,
+    // the paper included, would read as one colour and the canvas would be drawn blank.
+    stubForcedColours(() => true);
+    const declared = stubDeclaredStyle(() => 'rgb(1, 2, 3)');
+    const theme = readPlotTheme(document.body, FONTS);
+    expect(declared).toEqual([
+      'Canvas',
+      'GrayText',
+      'GrayText',
+      'CanvasText',
+      'CanvasText',
+      ...Array<string>(4).fill('CanvasText'),
+      ...Array<string>(4).fill('LinkText'),
+    ]);
+    expect(theme.paper).toBe('rgb(255, 255, 255)');
+    expect(theme.grid).toBe('rgb(109, 109, 109)');
+    expect(theme.gridMajor).toBe('rgb(109, 109, 109)');
+    expect(theme.axisInk).toBe('rgb(0, 0, 0)');
+    expect(theme.labelInk).toBe('rgb(0, 0, 0)');
+    expect(theme.series).toEqual([
+      ...Array<string>(4).fill('rgb(0, 0, 0)'),
+      ...Array<string>(4).fill('rgb(0, 0, 238)'),
+    ]);
+    // The series that share a dash pattern (spec 5.6: 1/8, 2/7, 3/6, 4/5) differ in colour.
+    for (const [a, b] of [
+      [0, 7],
+      [1, 6],
+      [2, 5],
+      [3, 4],
+    ] as const) {
+      expect(theme.series[a]).not.toBe(theme.series[b]);
+    }
+    expect(theme.fonts).toBe(FONTS);
+  });
 });
 
 describe('usePlotTheme', () => {
@@ -16674,6 +16793,24 @@ describe('usePlotTheme', () => {
     await waitFor(() => expect(spy.mock.calls.length).toBeGreaterThan(reads));
     expect(result.current).toBe(first);
     unmount();
+  });
+
+  it('re-resolves when (forced-colors: active) starts and stops matching, without a reload', async () => {
+    let forced = false;
+    const media = stubForcedColours(() => forced);
+    stubDeclaredStyle((token) => (token === PLOT_TOKENS.paper ? 'rgb(250, 250, 248)' : undefined));
+    const { result, unmount } = renderHook(() => usePlotTheme());
+    await waitFor(() => expect(result.current?.paper).toBe('rgb(250, 250, 248)'));
+    expect(media.listening()).toBe(1);
+    forced = true;
+    act(() => media.fire());
+    await waitFor(() => expect(result.current?.paper).toBe('rgb(255, 255, 255)'));
+    expect(result.current?.series[4]).toBe('rgb(0, 0, 238)');
+    forced = false;
+    act(() => media.fire());
+    await waitFor(() => expect(result.current?.paper).toBe('rgb(250, 250, 248)'));
+    unmount();
+    expect(media.listening()).toBe(0);
   });
 });
 ```
@@ -16940,7 +17077,10 @@ to include 'lib/plot/plot-theme.ts'`.
 - [ ] **Step 3: Implement the probe helper.** Create `apps/web/lib/plot/plot-theme.ts` (no `rgb(`, `rgba(`,
   `oklch(` or hex anywhere in it, comments included). The probe's `transitionProperty = 'none'` line and its
   comment were added after Task 17 landed, by lane D1-blank (ruling 139): without it every token after the
-  paper read as the paper under prefers-reduced-motion, and the plots drew blank:
+  paper read as the paper under prefers-reduced-motion, and the plots drew blank. The forced-colours branch
+  (`FORCED_COLORS_QUERY`, `FORCED_PLOT_COLOURS`, `forcedSeries`, the forced query's listener in `watch`) and its
+  comments were added by lane D2-forced (ruling 144 a): under forced colours the browser forces the probe's `color`
+  to CanvasText, so every token, the paper included, read as that one colour and the canvas drew blank:
 
 ```ts
 'use client';
@@ -16952,8 +17092,13 @@ to include 'lib/plot/plot-theme.ts'`.
  * transitions and read back through getComputedStyle, then normalised to the rgb/rgba form by the
  * engine's own parseColor and rgbaToString; a colour parseColor cannot read is painted on a 1x1
  * canvas and read back.
- * `usePlotTheme` re-resolves when lib/theme.ts paints a new scheme, when the OS scheme changes and
- * once the web fonts have loaded, so a canvas follows the toggle without a reload (acceptance 9).
+ * Under forced colours (a contrast theme) the browser forces the probe's `color` to CanvasText, so
+ * every token would read as that one colour; the probe is then asked for the visitor's system
+ * colours instead (ruling 144 a): paper Canvas, axis and label ink CanvasText, grid GrayText,
+ * series 1 to 4 CanvasText and 5 to 8 LinkText, each with its own dash.
+ * `usePlotTheme` re-resolves when lib/theme.ts paints a new scheme, when the OS scheme changes,
+ * when forced colours start or stop, and once the web fonts have loaded, so a canvas follows the
+ * toggle without a reload (acceptance 9).
  * @module lib/plot/plot-theme
  */
 
@@ -16986,6 +17131,24 @@ export const PLOT_TOKENS = {
   ],
 } as const;
 
+/** Matches while the visitor's contrast theme forces the page's colours. */
+export const FORCED_COLORS_QUERY = '(forced-colors: active)';
+
+/** The system colours a plot is drawn in under forced colours (ruling 144 a). */
+const FORCED_PLOT_COLOURS = {
+  paper: 'Canvas',
+  grid: 'GrayText',
+  gridMajor: 'GrayText',
+  axisInk: 'CanvasText',
+  labelInk: 'CanvasText',
+} as const;
+
+/**
+ * Series 1 to 4 (index 0 to 3) take CanvasText and 5 to 8 LinkText under forced colours, so the
+ * series that share a dash pattern (spec 5.6: 1/8, 2/7, 3/6, 4/5) differ in colour here too.
+ */
+const forcedSeries = (index: number): string => (index < 4 ? 'CanvasText' : 'LinkText');
+
 /** The attribute `paint()` in lib/theme.ts writes on the root element. */
 const SCHEME_ATTRIBUTE = 'data-theme';
 /** A fallback no real colour equals: parseColor returns a copy of it for a string it cannot read. */
@@ -17005,10 +17168,11 @@ function viaCanvas(colour: string, doc: Document): string | null {
   return rgbaToString({ r: r / 255, g: g / 255, b: b / 255, a: a / 255 });
 }
 
-function resolveToken(probe: HTMLElement, token: string): string {
+/** Reads a CSS colour (a `var()` of a token, or a system colour keyword) through the probe. */
+function resolveColour(probe: HTMLElement, colour: string): string {
   const view = probe.ownerDocument.defaultView;
   if (view === null) return NEUTRAL;
-  probe.style.color = `var(${token})`;
+  probe.style.color = colour;
   const computed = view.getComputedStyle(probe).color;
   const rgba = parseColor(computed, UNREAD);
   if (!Number.isNaN(rgba.r)) return rgbaToString(rgba);
@@ -17030,15 +17194,18 @@ export function readPlotTheme(element: Element, fonts: PlotFonts): PlotThemeSpec
   probe.style.transitionProperty = 'none';
   element.append(probe);
   try {
-    const read = (token: string): string => resolveToken(probe, token);
+    const forced = doc.defaultView?.matchMedia(FORCED_COLORS_QUERY).matches === true;
+    // Under forced colours each token's place is taken by its system colour keyword.
+    const read = (token: string, keyword: string): string =>
+      resolveColour(probe, forced ? keyword : `var(${token})`);
     return {
       scheme: doc.documentElement.getAttribute(SCHEME_ATTRIBUTE) === 'dark' ? 'dark' : 'light',
-      paper: read(PLOT_TOKENS.paper),
-      grid: read(PLOT_TOKENS.grid),
-      gridMajor: read(PLOT_TOKENS.gridMajor),
-      axisInk: read(PLOT_TOKENS.axisInk),
-      labelInk: read(PLOT_TOKENS.labelInk),
-      series: PLOT_TOKENS.series.map(read),
+      paper: read(PLOT_TOKENS.paper, FORCED_PLOT_COLOURS.paper),
+      grid: read(PLOT_TOKENS.grid, FORCED_PLOT_COLOURS.grid),
+      gridMajor: read(PLOT_TOKENS.gridMajor, FORCED_PLOT_COLOURS.gridMajor),
+      axisInk: read(PLOT_TOKENS.axisInk, FORCED_PLOT_COLOURS.axisInk),
+      labelInk: read(PLOT_TOKENS.labelInk, FORCED_PLOT_COLOURS.labelInk),
+      series: PLOT_TOKENS.series.map((token, index) => read(token, forcedSeries(index))),
       fonts,
     };
   } finally {
@@ -17076,6 +17243,8 @@ function watch(): () => void {
   });
   const media = window.matchMedia(DARK_QUERY);
   media.addEventListener('change', onScheme);
+  const forcedMedia = window.matchMedia(FORCED_COLORS_QUERY);
+  forcedMedia.addEventListener('change', onScheme);
   let live = true;
   // Labels are measured in the loaded family only after the web fonts settle (carry A4).
   if (typeof document.fonts !== 'undefined' && document.fonts.status !== 'loaded') {
@@ -17087,6 +17256,7 @@ function watch(): () => void {
     live = false;
     observer.disconnect();
     media.removeEventListener('change', onScheme);
+    forcedMedia.removeEventListener('change', onScheme);
   };
 }
 
@@ -17109,7 +17279,7 @@ function subscribe(onChange: () => void): () => void {
 const getSnapshot = (): PlotThemeSpec | null => snapshot;
 const getServerSnapshot = (): null => null;
 
-/** The token theme; null before mount, re-resolved when the scheme changes (E15). */
+/** The token theme; null before mount, re-resolved when the scheme or forced colours change (E15). */
 export function usePlotTheme(): PlotThemeSpec | null {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }
@@ -17290,7 +17460,7 @@ function withPlotTheme(cfg: PlotConfig, theme: PlotThemeSpec | null): PlotConfig
 - [ ] **Step 7: Verify and commit.**
 
 Run: `pnpm.exe exec vitest run --project @nextcalc/web lib/plot components/plots test/design`
-Expected: PASS (exit 0). The 15 new tests pass (`plot-theme.test.ts` 7, 8 on a replay of the printed block since lane D1-blank's case, commit 81b2d9e, so a replay prints 16; `PlotLegend.test.tsx` 2,
+Expected: PASS (exit 0). The 15 new tests pass (`plot-theme.test.ts` 7, 8 on a replay of the printed block since lane D1-blank's case, commit 81b2d9e, and 10 since lane D2-forced's two forced-colours cases (ruling 144 a), so a replay prints 18; `PlotLegend.test.tsx` 2,
 `Plot2D.theme.test.tsx` 4, `series-tokens.test.ts` 2; the design suite includes
 `raw-colour-ratchet.test.ts`, which now measures `Plot2D.tsx` at 0 with no key, and `font-families`,
 `colour-evidence`, `no-gradients`, `claims-and-dead-files`), and every existing `components/plots` test passes
@@ -17313,7 +17483,7 @@ that landed before this one in the run's order, Task 16 in the frame's order):
 - Lint: `Checked <previous + 6> files in …. No fixes applied.`, exit 0 (N = 6: the six created files; the
   ratchet JSON and `Plot2D.tsx` are edits).
 - Types, tests, build: `Tasks:    21 successful, 21 total` (unchanged); web `Test Files  <previous + 4> passed
-  (<previous + 4>)`, `Tests  <previous + 15> passed (<previous + 15>)` (N = 4 files, 15 tests: 7 + 2 + 4 + 2; one more case since lane D1-blank, commit 81b2d9e: +1 web and +1 coverage);
+  (<previous + 4>)`, `Tests  <previous + 15> passed (<previous + 15>)` (N = 4 files, 15 tests: 7 + 2 + 4 + 2; one more case since lane D1-blank, commit 81b2d9e: +1 web and +1 coverage; two more since lane D2-forced, ruling 144 a: +2 web and +2 coverage);
   math-engine + 0 and plot-engine + 0 (this task adds no test there).
 - Coverage: `Test Files  <previous + 4> passed (<previous + 4>)`, `Tests  <previous + 15> passed | 2 expected fail
   (<previous + 15 + 2>)`; the glob thresholds (`vitest.config.ts:231-239`, web 71/66/61/69) are enforced by the
@@ -22285,7 +22455,7 @@ imported at :7: the keypad mounts client-side, and keys typed before hydration a
 
 Run: `bash .claude/run/2026-11-16/bin/e2e-run.sh t24 e2e/visual/foundation.spec.ts --grep-invert "screenshot /plot "`
 Expected: the result line `chromium expected X unexpected 0 flaky 0 skipped W duration Ns`, where X is the file's
-previous expected count + 2 − 4 and W is unchanged (`e2e-run.sh` points `DATABASE_URL` at an unreachable host and
+previous expected count + 2 − 4 (a replay since lane D2-forced, ruling 144 a, counts 4 more: its `/` and `/plot` forced-colours canvas cases, light and dark) and W is unchanged (`e2e-run.sh` points `DATABASE_URL` at an unreachable host and
 leaves `E2E_DATABASE` unset, so `playwright.config.ts:24` puts `DB_GREP` in the signed-out projects' `grepInvert`
 and the `DB_TAG` case is filtered out of the run, not counted as skipped), the 4 being exactly the four
 `screenshot /plot {light,dark} {desktop,mobile}` cases left out by `--grep-invert` (stale baselines, I4). Report the
