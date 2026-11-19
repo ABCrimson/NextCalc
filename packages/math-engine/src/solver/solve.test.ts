@@ -337,6 +337,69 @@ describe('solve', () => {
     });
   });
 
+  describe('an F that vanishes wherever it is defined (S1 register, ruling 96)', () => {
+    // Each is 0 at every start of the scan where it is defined and undefined at a hole: the search used to
+    // answer its 42 start points as roots.
+    const VANISHING = ['(1/x)^0 = 1', '(x^(-1))^0 = 1', '0/(1/x) = 0'];
+    const FAMILY = ['x/x = 1', '(x-1)/(x-1) = 1', 'tan(x)*cos(x) = sin(x)'];
+
+    it('answers the register item and its siblings with the empty incomplete set', () => {
+      for (const equation of VANISHING) {
+        expect(solve(equation, 'x'), equation).toEqual({ kind: 'set', roots: [], complete: false });
+      }
+    });
+
+    it('answers x/x = 1, (x-1)/(x-1) = 1 and tan(x)*cos(x) = sin(x) the same way, from any initial guess', () => {
+      for (const equation of FAMILY) {
+        for (const initialGuess of [0, 3, -7.25]) {
+          expect(
+            solve(equation, 'x', { initialGuess }),
+            `${equation} from ${initialGuess}`,
+          ).toEqual({
+            kind: 'set',
+            roots: [],
+            complete: false,
+          });
+        }
+      }
+    });
+
+    it('runs no Newton search for them, so the trace holds no converged step', () => {
+      const trace = new TraceCollector();
+      solve('(1/x)^0 = 1', 'x', { trace });
+      expect(trace.steps.map((s) => s.ruleId)).toEqual([]);
+    });
+
+    it('keeps 0*x = 0 and x^0 = 1 as all reals: their F is a polynomial, defined everywhere', () => {
+      expect(solve('0*x = 0', 'x')).toEqual({ kind: 'allReals' });
+      expect(solve('x^0 = 1', 'x')).toEqual({ kind: 'allReals' });
+    });
+
+    it('keeps the roots of an F that is 0 only on the rational scan grid, and of its family', () => {
+      const cases = [
+        ['sin(10*pi*x) = 0', 43],
+        ['sin(20*pi*x) = 0', 43],
+        ['sin(4*pi*x) = 0', 41],
+        ['cos(pi*x) = 0', 20],
+      ] as const;
+      for (const [equation, count] of cases) {
+        const result = solve(equation, 'x');
+        expect(result.kind === 'set' ? result.roots.length : -1, equation).toBe(count);
+      }
+    });
+
+    it('keeps the root of an F defined only at it', () => {
+      expect(setRoots(solve('sqrt(-x^2) = 0', 'x'), false)).toEqual([
+        { value: 0, multiplicity: 1 },
+      ]);
+    });
+
+    it('leaves the forced numerical method alone: one Newton run, whose point is a true member', () => {
+      const roots = setRoots(solve('(1/x)^0 = 1', 'x', { method: 'numerical' }), false);
+      expect(roots).toEqual([{ value: 1, multiplicity: 1 }]);
+    });
+  });
+
   describe('solveInRange', () => {
     it('returns no roots instead of throwing when the equation has no derivative rule', () => {
       expect(solveInRange('floor(x) - 0.5', 'x', 0, 3, 3)).toEqual([]);

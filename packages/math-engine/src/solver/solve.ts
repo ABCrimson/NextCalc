@@ -581,6 +581,52 @@ const SCAN_HALF_WIDTH = 10;
 const SCAN_STEP = 0.5;
 
 /**
+ * |F| at or below this at every defined probe means F vanishes on the whole scan: each start would
+ * be its own "root" (Newton stops at once where F is 0).
+ */
+const VANISHING_RESIDUAL = 1e-12;
+
+/** The starts of the multi-start search: the nudged initial guess, then a grid over ±10 of it. */
+function multiStartPoints(initialGuess: number): number[] {
+  const starts: number[] = GUESS_NUDGES.map((nudge) => initialGuess + nudge);
+  for (let offset = -SCAN_HALF_WIDTH; offset <= SCAN_HALF_WIDTH; offset += SCAN_STEP) {
+    starts.push(initialGuess + offset);
+  }
+  return starts;
+}
+
+/**
+ * An irrational shift (SCAN_STEP times the golden-ratio conjugate, about 0.309): each start is also
+ * probed off the scan's rational grid.
+ */
+const OFF_GRID_SHIFT = (SCAN_STEP * (Math.sqrt(5) - 1)) / 2;
+
+/**
+ * True when F is defined at one off-grid probe or more and within {@link VANISHING_RESIDUAL} of 0
+ * at every probe where it is defined; the probes are each start and the start moved by
+ * {@link OFF_GRID_SHIFT}, so an F that is 0 only on the rational grid (`sin(10*pi*x)`) keeps its
+ * search, and so does an F defined only at grid points that are its roots (`sqrt(-x^2)`). Such an
+ * F (`(1/x)^0 - 1`, `x/x - 1`) is 0 wherever it is defined: its solutions are the reals minus its
+ * holes, which no list of roots states.
+ */
+function vanishesOnScan(
+  expr: ExpressionNode,
+  variable: string,
+  starts: readonly number[],
+): boolean {
+  let definedOffGrid = 0;
+  for (const start of starts) {
+    for (const x of [start, start + OFF_GRID_SHIFT]) {
+      const fx = evaluateAt(expr, variable, x);
+      if (!Number.isFinite(fx)) continue;
+      if (Math.abs(fx) > VANISHING_RESIDUAL) return false;
+      if (x !== start) definedOffGrid += 1;
+    }
+  }
+  return definedOffGrid > 0;
+}
+
+/**
  * One Newton-Raphson run from `x0`: x_{n+1} = x_n - f(x_n)/f'(x_n).
  * Returns the root and the iteration count, or `null` when an iterate leaves the domain, the
  * derivative vanishes away from a root, the residual at the limit is not small, or the run
@@ -663,14 +709,15 @@ function solveNumerical(
 }
 
 /**
- * Automatic numerical fallback: Newton-Raphson from the nudged initial guesses and from a grid
- * of starts over [initialGuess - 10, initialGuess + 10], returning every distinct real root found
- * (roots within a relative 1e-4 are merged), sorted ascending; empty when no start converges.
+ * Automatic numerical fallback: Newton-Raphson from each of `starts` ({@link multiStartPoints}),
+ * returning every distinct real root found (roots within a relative 1e-4 are merged), sorted
+ * ascending; empty when no start converges.
  */
 function solveMultiStart(
   expr: ExpressionNode,
   variable: string,
   initialGuess: number,
+  starts: readonly number[],
   trace?: TraceCollector,
   tolerance = 1e-10,
   maxIterations = 100,
@@ -682,11 +729,6 @@ function solveMultiStart(
   if (derivative === null) {
     trace?.emit('numeric.failed', expr, expr);
     return [];
-  }
-
-  const starts: number[] = GUESS_NUDGES.map((nudge) => initialGuess + nudge);
-  for (let offset = -SCAN_HALF_WIDTH; offset <= SCAN_HALF_WIDTH; offset += SCAN_STEP) {
-    starts.push(initialGuess + offset);
   }
 
   const roots: number[] = [];
@@ -793,9 +835,14 @@ function relationToZeroForm(relation: RelationalNode): ExpressionNode {
  *   every root (complex included) in closed form ({@link solvePolynomial}); that set is complete
  *   when the coefficients are exact and every root passes the back-substitution check. Everything
  *   else is an incomplete `set`: an inexact polynomial that is 0 within rounding (`pi + 10^-15 =
- *   pi`) gets an empty one and no numerical search, the automatic numerical fallback holds every distinct real root found within ±10 of the initial guess, and
- *   `method: 'numerical'` the single root Newton-Raphson reaches; the set is empty when no run
- *   converges. An equation with no derivative rule (e.g. `floor`, `!`) is an empty incomplete set.
+ *   pi`) gets an empty one and no numerical search; so does an F within 1e-12 of 0 at every point
+ *   of the search grid, and of the grid moved off its rational points, where it is defined
+ *   (`(1/x)^0 = 1`, `x/x = 1`: 0 wherever it is defined, so no list of roots states its
+ *   solutions; an F whose size is below 1e-12 on the whole grid is answered the same way); the
+ *   automatic numerical fallback holds every distinct real root found within ±10 of the initial
+ *   guess, and `method: 'numerical'` the single root Newton-Raphson reaches; the set is empty when
+ *   no run converges. An equation with no derivative rule (e.g. `floor`, `!`) is an empty
+ *   incomplete set.
  *
  * @example
  * solve("x^2 - 4", "x") // { kind: 'set', roots: [{ value: 2 }, { value: -2 }], complete: true }
@@ -817,9 +864,12 @@ export function solve(
     const closedForm = poly === null ? null : solvePolynomial(poly, trace, expr);
     if (closedForm !== null) return closedForm;
 
+    const starts = multiStartPoints(initialGuess);
+    // An F that is 0 at every defined start makes each start a "root"; it gets no claim (S1 register).
+    if (vanishesOnScan(expr, variable, starts)) return { kind: 'set', roots: [], complete: false };
     return {
       kind: 'set',
-      roots: solveMultiStart(expr, variable, initialGuess, trace),
+      roots: solveMultiStart(expr, variable, initialGuess, starts, trace),
       complete: false,
     };
   }
