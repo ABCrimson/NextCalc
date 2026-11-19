@@ -8973,8 +8973,8 @@ Neither doc gains a code block, so `test/docs-snippets.test.ts` is unaffected (i
 entry and needs none).
 
 Run: `pnpm.exe exec vitest run --project @nextcalc/math-engine packages/math-engine/src/intent packages/math-engine/test/docs-snippets.test.ts packages/math-engine/test/root-exports.test.ts`
-Expected: PASS (exit 0), `Test Files  7 passed (7)`, `Tests  118 passed (118)`: the two new files give 10 (compile
-4, views 6); with Tasks 6 and 7 the intent directory holds 5 files and 99 tests (normalize 44, classify 41,
+Expected: PASS (exit 0), `Test Files  7 passed (7)`, `Tests  119 passed (119)`: the two new files give 10 (compile
+4, views 6); with Tasks 6 and 7 the intent directory holds 5 files and 100 tests (normalize 45, classify 41,
 classify.property 4, compile 4, views 6); the two `test/` files pass unedited (19 tests: `Tests  19 passed (19)`
 measured on them at de8101e). Run in scratch on 2026-11-18 at de8101e against the printed text of Tasks 6-8
 (after fix round 2, the `rounded` field of ruling 117 included): the five intent files gave `Tests  100 passed (100)`,
