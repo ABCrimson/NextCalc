@@ -24,6 +24,14 @@ import {
   parseRelationSystem,
 } from '../parser/parser';
 import type { TraceParams } from '../trace/step-trace'; // type-only, allowed by the import fence (P2)
+import {
+  isPlainVariable,
+  isValidTolerance,
+  isValidWindow,
+  startVerifierBudget,
+  toleranceOf,
+  toleranceParam,
+} from './entry';
 import { formatAst, formatNumber, formatRational } from './format';
 import {
   compileReal,
@@ -37,6 +45,7 @@ import {
   nonFiniteCause,
   underflowsAnywhere,
 } from './interp';
+import { failed, passed, ran, reemitAfterBudget, skipped } from './outcome';
 import {
   complexHorner,
   countRealRoots,
@@ -66,7 +75,7 @@ import {
   sturmSequence,
   univariate,
 } from './poly';
-import { deriveSeed, isClean, probePoints, startBudget } from './probe';
+import { deriveSeed, isClean, probePoints } from './probe';
 import {
   add,
   cmp,
@@ -79,14 +88,12 @@ import {
   sub,
   toNumber,
 } from './rational';
+import { baseAssumptions, chainTerms, NON_ANALYTIC_FUNCTIONS, toAssumptions } from './scope';
 import {
   type AngleUnit,
-  ASSUMPTION_IDS,
   type Assumption,
-  type AssumptionId,
   type CheckId,
   type CheckOutcome,
-  DEFAULT_BUDGET_MS,
   DEFAULT_SAMPLES,
   MIN_CLEAN_SAMPLES,
   type ObligationId,
@@ -94,9 +101,8 @@ import {
   type SkipReason,
   type Strength,
   type VerifyOptions,
-  type Witness,
 } from './types';
-import { combineVerdict, skippedFrom } from './verdict';
+import { combineVerdict } from './verdict';
 
 export interface RootClaim {
   /** Structurally compatible with `Solution` from solver/solve.ts:64 (its `Complex` class has real and imag). */
@@ -213,34 +219,6 @@ export function readEquation(text: string): {
 /** The entry cap on F (revision ruling 32; the polyFromAst node cap). */
 const MAX_NODES = 1024;
 
-/** The top-level `+` and binary `-` chain of `ast` as terms (no expansion; unary minus is a term). */
-function chainTerms(ast: ExpressionNode): readonly ExpressionNode[] {
-  const terms: ExpressionNode[] = [];
-  const stack: ExpressionNode[] = [ast];
-  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
-    if (isOperatorNode(node) && (node.op === '+' || node.op === '-')) stack.push(...node.args);
-    else terms.push(node);
-  }
-  return terms;
-}
-
-const TRIG: ReadonlySet<string> = new Set([
-  'sin',
-  'cos',
-  'tan',
-  'sec',
-  'csc',
-  'cot',
-  'asin',
-  'acos',
-  'atan',
-  'asec',
-  'acsc',
-  'acot',
-]);
-const LOG: ReadonlySet<string> = new Set(['log']);
-const NON_ANALYTIC: ReadonlySet<string> = new Set(['floor', 'ceil', 'round']);
-
 interface RootsContext {
   readonly F: ExpressionNode;
   readonly variable: string;
@@ -320,43 +298,10 @@ interface RootsStep {
   readonly run: (ctx: RootsContext, state: PipelineState) => CheckOutcome;
 }
 
-const base = (step: RootsStep, params: TraceParams, samples?: number) => ({
-  checkId: step.id,
-  obligations: step.obligations,
-  strength: step.strength,
-  params,
-  ...(samples === undefined ? {} : { samples }),
-});
-
-const passed = (step: RootsStep, params: TraceParams, samples?: number): CheckOutcome => ({
-  ...base(step, params, samples),
-  status: 'pass',
-});
-
-const failed = (
-  step: RootsStep,
-  params: TraceParams,
-  witness: Witness,
-  samples?: number,
-): CheckOutcome => ({ ...base(step, params, samples), status: 'fail', witness });
-
-const skipped = (
-  step: RootsStep,
-  params: TraceParams,
-  reason: SkipReason,
-  samples?: number,
-): CheckOutcome => ({ ...base(step, params, samples), status: 'skipped', reason });
-
 const pointAt = (ctx: RootsContext, x: number): InterpContext => ({
   vars: { [ctx.variable]: x },
   angleUnit: ctx.angleUnit,
 });
-
-const tolOf = (ctx: RootsContext): number => ctx.options.tolerance ?? 1e-9;
-
-/** A given options.tolerance is shown on the checks it governs (controller ruling 37, P5). */
-const toleranceParam = (ctx: RootsContext): TraceParams =>
-  ctx.options.tolerance === undefined ? {} : { tolerance: formatNumber(ctx.options.tolerance) };
 
 const isFiniteInterval = (i: Interval): boolean => Number.isFinite(i.lo) && Number.isFinite(i.hi);
 
@@ -373,7 +318,7 @@ const isFiniteInterval = (i: Interval): boolean => Number.isFinite(i.lo) && Numb
  * every condition holds, else null; rule (ii) adds the localization of revision ruling 36 (b).
  */
 function withinPassTol(ctx: RootsContext, v: number, x: number): Interval | null {
-  const passTol = tolOf(ctx) * ctx.termScale(x);
+  const passTol = toleranceOf(ctx.options) * ctx.termScale(x);
   if (!Number.isFinite(passTol) || Math.abs(v) > passTol) return null;
   const e = evalInterval(ctx.F, pointAt(ctx, x));
   return isFiniteInterval(e) &&
@@ -418,7 +363,7 @@ function localized(ctx: RootsContext, r: number): boolean {
  */
 function identityPass(ctx: RootsContext, v: number, x: number): boolean {
   const e = withinPassTol(ctx, v, x);
-  const cap = tolOf(ctx) * Math.min(1, ctx.termScale(x));
+  const cap = toleranceOf(ctx.options) * Math.min(1, ctx.termScale(x));
   return e !== null && Math.max(Math.abs(e.lo), Math.abs(e.hi)) <= cap + MIN_NORMAL;
 }
 
@@ -489,7 +434,7 @@ function hasDiscontinuity(F: ExpressionNode): boolean {
 
 /** The residual scale of every fail precondition (controller ruling 21): tol * max(1, T(x)). */
 const resScale = (ctx: RootsContext, x: number): number =>
-  tolOf(ctx) * Math.max(1, ctx.termScale(x));
+  toleranceOf(ctx.options) * Math.max(1, ctx.termScale(x));
 
 /** Step 1: every claimed value (both parts of a complex one) is a finite number. */
 const finiteStep: RootsStep = {
@@ -677,14 +622,14 @@ const allRealsProbeStep: RootsStep = {
       lo: formatNumber(lo),
       hi: formatNumber(hi),
       far: FAR_PARAM,
-      ...toleranceParam(ctx),
+      ...toleranceParam(ctx.options),
     };
   },
   run(ctx, state) {
     const window = probeWindow(ctx);
     const lo = formatNumber(window[0]);
     const hi = formatNumber(window[1]);
-    const tolerance = toleranceParam(ctx);
+    const tolerance = toleranceParam(ctx.options);
     const points = probePoints(
       { variables: [ctx.variable], count: ctx.options.samples ?? DEFAULT_SAMPLES, window },
       ctx.seed,
@@ -736,7 +681,7 @@ const allRealsProbeStep: RootsStep = {
     const holding = nodesHolding(ctx.F, ctx.variable);
     if (
       exceeded ||
-      containsFunction(ctx.F, NON_ANALYTIC) ||
+      containsFunction(ctx.F, NON_ANALYTIC_FUNCTIONS) ||
       !totalByConstruction(holding) ||
       (!holding.has(ctx.F) && !decidedExactly(state))
     ) {
@@ -880,7 +825,7 @@ const substituteStep: RootsStep = {
   obligations: ['roots.members'],
   strength: 'numeric',
   applies: (ctx) => ctx.claim.kind === 'set',
-  skipParams: (ctx) => ({ count: claimValues(ctx.claim).length, ...toleranceParam(ctx) }),
+  skipParams: (ctx) => ({ count: claimValues(ctx.claim).length, ...toleranceParam(ctx.options) }),
   run(ctx) {
     const values = claimValues(ctx.claim);
     const line = substituteStep.skipParams(ctx);
@@ -904,13 +849,14 @@ const substituteStep: RootsStep = {
       // Controller ruling 83 (a): the exact disk of a non-real claim is the costly part (about 15 ms
       // at degree 24), so the budget clock is read before each one; an exhausted budget skips the
       // check `budget`, which only lowers the verdict (P6).
-      const admitted = im !== 0 && dense !== null && floatAdmits(dense, re, im, tolOf(ctx));
+      const admitted =
+        im !== 0 && dense !== null && floatAdmits(dense, re, im, toleranceOf(ctx.options));
       if (admitted && ctx.exhausted()) return skipped(substituteStep, line, 'budget');
       const decision =
         im === 0
           ? decideReal(ctx, re)
           : admitted
-            ? decideComplex(ctx.squareFree(), re, im, tolOf(ctx))
+            ? decideComplex(ctx.squareFree(), re, im, toleranceOf(ctx.options))
             : UNDECIDED;
       if (decision.kind === 'fail') {
         return failed(
@@ -1771,21 +1717,10 @@ function certifiedRootsOf(
   });
 }
 
-/** The skip reasons that mean a numeric check computed with float64 (contract 7). */
-const RAN_REASONS: ReadonlySet<SkipReason> = new Set([
-  'inconclusive',
-  'insufficient-samples',
-  'unstable',
-]);
-
-/** A check that computed: it passed, failed, or was skipped for a reason reached by computing. */
-const ran = (c: CheckOutcome): boolean =>
-  c.status === 'pass' || c.status === 'fail' || RAN_REASONS.has(c.reason);
-
 /**
- * Contract 7: the assumptions of a computed receipt, in ASSUMPTION_IDS order. `domain.window`
- * records step 7's window D (`window()`, its `{ lo, hi }`) when roots.signScan ran;
- * `precision.float64` records a numeric check that computed in floats.
+ * Contract 7: the assumptions of a computed receipt, in ASSUMPTION_IDS order: baseAssumptions plus
+ * roots' own. `domain.window` records step 7's window D (`window()`, its `{ lo, hi }`) when
+ * roots.signScan ran; `claim.some` records an incomplete set.
  */
 function assumptionsOf(
   F: ExpressionNode,
@@ -1794,28 +1729,22 @@ function assumptionsOf(
   checks: readonly CheckOutcome[],
   window: () => TraceParams,
 ): readonly Assumption[] {
-  const present = new Map<AssumptionId, TraceParams>([['domain.real', {}]]);
-  if (containsFunction(F, TRIG)) {
-    present.set(options.angleUnit === 'deg' ? 'angle.degrees' : 'angle.radians', {});
-  }
-  if (containsFunction(F, LOG)) present.set('log.natural', {});
-  if (checks.some((c) => c.checkId === 'roots.signScan' && ran(c))) {
-    present.set('domain.window', window());
-  }
   // roots.substitute passing over non-real claims only was decided by the exact root disk (the float
   // pre-filter only refuses), so it records no float computation; any other numeric check that ran does.
   const exactDiskOnly = (c: CheckOutcome): boolean =>
     c.checkId === 'roots.substitute' &&
     c.status === 'pass' &&
     claimValues(claim).every(isComplexValue);
-  if (checks.some((c) => c.strength === 'numeric' && ran(c) && !exactDiskOnly(c))) {
-    present.set('precision.float64', {});
+  const present = baseAssumptions(
+    F,
+    options.angleUnit ?? 'rad',
+    checks.filter((c) => !exactDiskOnly(c)),
+  );
+  if (checks.some((c) => c.checkId === 'roots.signScan' && ran(c))) {
+    present.set('domain.window', window());
   }
   if (claim.kind === 'set' && !claim.complete) present.set('claim.some', {});
-  return ASSUMPTION_IDS.flatMap((id) => {
-    const params = present.get(id);
-    return params === undefined ? [] : [{ id, params }];
-  });
+  return toAssumptions(present);
 }
 
 /** A context for deciding which checks apply without evaluating F (contract 2a): poly and dense null. */
@@ -1849,16 +1778,6 @@ function inertContext(
 
 const emptyState = (): PipelineState => ({ outcomes: new Map(), brackets: new Map() });
 
-/** The variable reads back as itself: parse(variable) is a symbol of exactly that name (ruling 37). */
-function isPlainVariable(variable: string): boolean {
-  try {
-    const node = parse(variable);
-    return isSymbolNode(node) && node.name === variable;
-  } catch {
-    return false; // a ParseError: not a variable name
-  }
-}
-
 /**
  * The most claimed values verifyRoots checks (controller ruling 65; spec 3.7): above it every step
  * after roots.finite is skipped `too-large`, so the receipt is never stronger than unverified and every
@@ -1866,27 +1785,13 @@ function isPlainVariable(variable: string): boolean {
  */
 export const MAX_CLAIMS = 1024;
 
-/** The largest accepted options.tolerance (controller ruling 37): a looser pass is no evidence. */
-const MAX_TOLERANCE = 1e-6;
-
-const isValidTolerance = (t: number): boolean => Number.isFinite(t) && t > 0 && t <= MAX_TOLERANCE;
-
-/** A probe window: finite ends, lo < hi and a finite width (controller ruling 37). */
-const isValidWindow = ([lo, hi]: readonly [number, number]): boolean =>
-  Number.isFinite(lo) && Number.isFinite(hi) && lo < hi && Number.isFinite(hi - lo);
-
 export function verifyRoots(
   equation: string,
   variable: string,
   claim: RootsClaim,
   options: VerifyOptions = {},
 ): Receipt {
-  // A NaN budgetMs would never be reached (every comparison with NaN is false): it reads as the default.
-  const { budgetMs = DEFAULT_BUDGET_MS } = options;
-  const clock = startBudget(
-    Number.isNaN(budgetMs) ? DEFAULT_BUDGET_MS : budgetMs,
-    options.now ?? (() => performance.now()),
-  );
+  const clock = startVerifierBudget(options);
   const claimText = claimTextOf(claim, variable);
   const obligations = obligationsOf(claim);
   const envelope: Pick<Receipt, 'v' | 'operation' | 'input' | 'claim'> = {
@@ -1983,21 +1888,8 @@ export function verifyRoots(
     checks.push(outcome);
   }
 
-  // P6: a budget skip may only lower a verdict. A numeric check on an obligation of a budget-skipped
-  // exact check is re-emitted as skipped `budget`: a fail, because combineVerdict rule 1a could not
-  // weigh it against the exact check, and a pass (controller ruling 63), because the exact check could
-  // have refuted the obligation (x^3 - 3x^2 + 3x - 1 = 0 claimed {1.001} passes step 4 by the term
-  // scale and is refuted by step 5).
-  const cut = new Set<ObligationId>(
-    checks
-      .filter((c) => c.status === 'skipped' && c.reason === 'budget' && c.strength === 'exact')
-      .flatMap((c) => c.obligations),
-  );
-  const settled = checks.map((c) =>
-    c.status !== 'skipped' && c.strength === 'numeric' && c.obligations.some((id) => cut.has(id))
-      ? skippedFrom(c, 'budget')
-      : c,
-  );
+  // P6: a budget skip may only lower a verdict (reemitAfterBudget).
+  const settled = reemitAfterBudget(checks);
 
   const combined = combineVerdict(settled, obligations);
   // After combineVerdict: a certified decimal needs the verdict (3.6.1).
