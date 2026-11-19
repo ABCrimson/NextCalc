@@ -16999,7 +16999,7 @@ describe('Plot2D with the token theme (ruling 98, acceptance 9)', () => {
 
   it('re-renders in the new scheme when the <html> attribute flips', async () => {
     render(<Plot2D config={config()} />);
-    await waitFor(() => expect(lastConfig()?.theme).toMatchObject({ paper: PAPER.light }));
+    await waitFor(() => expect(lastConfig().theme).toMatchObject({ paper: PAPER.light }));
     act(() => {
       document.documentElement.setAttribute('data-theme', 'dark');
     });
@@ -17031,7 +17031,7 @@ describe('Plot2D with the token theme (ruling 98, acceptance 9)', () => {
       value: { ready, status: 'loading' },
     });
     render(<Plot2D config={config()} />);
-    await waitFor(() => expect(lastConfig()?.theme).toMatchObject({ paper: PAPER.light }));
+    await waitFor(() => expect(lastConfig().theme).toMatchObject({ paper: PAPER.light }));
     await act(async () => {
       await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
     });

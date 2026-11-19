@@ -132,7 +132,9 @@ function reduce(model: Model, action: Action): Model {
             ? { ...model, state: { ...state, status: 'settled' } }
             : model;
         default:
-          // Unreachable for the closed union, but isLineEvent admits any 'line.' type at runtime.
+          // A member of the union without a case above is a type error here; at run time isLineEvent
+          // still admits any 'line.' type, so the arm returns the model unchanged.
+          event satisfies never;
           return model;
       }
     }
