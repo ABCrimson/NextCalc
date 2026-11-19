@@ -27081,7 +27081,7 @@ to 31 reports raise with the owner each report gives, and records the stop-and-r
   Unverified where S1 showed Proved. Owner: owner (ratify rulings 111 to 115, 131).
 - Register row 5 (ruling 133 c): `verify/interp.ts` `degSinCos` rounds its quadrant with plain `Math.round`, a 1 ulp
   odd-symmetry break at the ties (both values within 1 ulp of the truth); the final review kept it a note (ruling
-  153 e). Owner: S3 final review (ruling 133 c), then the next engine plan.
+  153 e). Owner: the next engine plan (the S3 final review kept it a note; rulings 133 c and 153 e).
 - Register row 6 (ruling 133 d): `apps/web/components/calculator/complex-panel.tsx` converts degrees with no
   quadrant reduction (cos of 90 degrees is 6.1e-17); pre-existing. Owner: the next engine plan.
 - Register row 7 (ruling 133 f): the lockfile carries Playwright 1.61.1 through the optional `next` peer inside
@@ -27093,7 +27093,7 @@ to 31 reports raise with the owner each report gives, and records the stop-and-r
 - Register row 21 (ruling 146 f): the plot engine's `theme.arrow` (`webgl-2d.ts`, `webgpu-2d.ts`) comes from the scheme
   base and not from the forced-colours theme; not visible on / or /plot. Owner: next plot plan.
 - Register row 22 (ruling 146 f): in firefox's forced-colours emulation the site header strip read blank white once;
-  it did not reproduce in three layouts (ruling 152 c). Owner: lane D2-settle looks first, then the page sweep.
+  it did not reproduce in three layouts (ruling 152 c). Owner: the page sweep (lane D2-settle looked; ruling 152 c).
 - Register row 23 (ruling 146 f): a custom Windows contrast palette cannot be emulated (Playwright offers only
   forced colours active or none); the forced-colours graph was checked on the two emulated palettes only. Owner:
   owner-physical, a look at / and /plot under a Windows contrast theme.
