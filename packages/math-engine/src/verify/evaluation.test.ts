@@ -234,6 +234,21 @@ describe('verifyEvaluation: value.specialAngle (spec:644)', () => {
     },
   );
 
+  // Final review A-3 (ruling 153): a NaN claim at a pole states no value, yet the pole branch fails every
+  // claim; the Line's value view never shows NaN, and this pins today's verdict, not a new rule.
+  it('tan(90) in deg claimed NaN is refuted by value.specialAngle (expected undefined, actual NaN)', () => {
+    const r = verifyEvaluation('tan(90)', Number.NaN, DEG);
+    expect(r.verdict).toBe('refuted');
+    expect(r.checks.map((c) => [c.checkId, c.status === 'skipped' ? c.reason : c.status])).toEqual([
+      ['value.exactRational', 'unsupported'],
+      ['value.specialAngle', 'fail'],
+      ['value.dualEvaluation', 'inconclusive'],
+    ]);
+    expect(check(r, 'value.specialAngle')).toMatchObject({
+      witness: { kind: 'value', expected: 'undefined', actual: 'NaN' },
+    });
+  });
+
   it('a DEG claim far from the table value fails, and its witness reproduces by interval (d-truth 27)', () => {
     const fail = expectReproducingFail('sin(30)', -0.9880316240928618, DEG, 'value.specialAngle');
     expect(fail).toMatchObject({
