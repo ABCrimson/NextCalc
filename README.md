@@ -35,7 +35,7 @@
 <h3 align="center">Scientific Calculator &amp; Mathematical Visualization Platform</h3>
 
 <p align="center">
-  49 pages &middot; 8 languages &middot; GPU-accelerated WebGL / WebGPU &middot; Edge computing
+  48 pages &middot; 8 languages &middot; GPU-accelerated WebGL / WebGPU &middot; Edge computing
 </p>
 
 <p align="center">
@@ -88,7 +88,7 @@ Interactive demos for Transformers, Zero-Knowledge Proofs, Quantum Computing, Pa
 <td width="33%" valign="top">
 
 **8 Languages**
-Full i18n with 1,500+ keys per locale (1,609 in `en`): English, Russian, Spanish, Ukrainian, German, French, Japanese, Chinese.
+Full i18n with 3,706 keys per locale: English, Russian, Spanish, Ukrainian, German, French, Japanese, Chinese.
 
 </td>
 </tr>
@@ -185,7 +185,7 @@ NextCalc/
 ```
 
 <details>
-<summary><strong>apps/web</strong> — 49 page routes</summary>
+<summary><strong>apps/web</strong> — 48 page routes</summary>
 
 ```
 app/[locale]/

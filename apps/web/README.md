@@ -1,6 +1,6 @@
 # NextCalc Pro Web
 
-The main product surface: a Next.js 16 App Router frontend serving the scientific calculator, 2D/3D plotting, symbolic math, algorithm visualizations, forum, and learning platform -- 49 page routes across 8 locales.
+The main product surface: a Next.js 16 App Router frontend serving the scientific calculator, 2D/3D plotting, symbolic math, algorithm visualizations, forum, and learning platform -- 48 page routes across 8 locales.
 
 ## Tech Stack
 

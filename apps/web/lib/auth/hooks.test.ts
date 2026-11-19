@@ -14,7 +14,7 @@ vi.mock('next-auth/react', () => ({
 // fails to resolve from node_modules under Vitest), so getPathname mirrors its
 // behaviour for this app's routing (localePrefix 'always'; a string href is
 // prefixed as is, an object's query is serialised with URLSearchParams, as
-// next-intl 4.15.2 shared/createSharedNavigationFns.js and utils.js do).
+// next-intl 4.15.3 navigation/shared/createSharedNavigationFns.js and utils.js do).
 vi.mock('@/i18n/navigation', () => ({
   getPathname: ({
     href,

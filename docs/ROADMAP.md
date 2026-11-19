@@ -8,7 +8,7 @@ Parked pending changes outside this repo's control. Each has a concrete resume c
 
 | Item | Blocked on | Resume condition |
 |:-----|:-----------|:------------------|
-| **`cacheComponents` (Next.js 16 Partial Prerendering)** ⟂ **next-intl** | The upstream blocker is lifted: [next-intl issue #1493](https://github.com/amannn/next-intl/issues/1493) ("Support for cacheComponents") closed as completed on 2026-08-04, and installed next-intl 4.15.2 marks `requestLocale` in `getRequestConfig` as `@deprecated` in favour of `next/root-params`. The app has **not** migrated: `cacheComponents` isn't a config flip here, it's a real per-page migration (an earlier attempt was made and reverted) | Pending work, not an upstream wait: migrate the request-locale access to `next/root-params` per next-intl's guide, then enable `cacheComponents` page by page |
+| **`cacheComponents` (Next.js 16 Partial Prerendering)** ⟂ **next-intl** | The upstream blocker is lifted: [next-intl issue #1493](https://github.com/amannn/next-intl/issues/1493) ("Support for cacheComponents") closed as completed on 2026-08-04, and installed next-intl 4.15.3 marks `requestLocale` in `getRequestConfig` as `@deprecated` in favour of `next/root-params`. The app has **not** migrated: `cacheComponents` isn't a config flip here, it's a real per-page migration (an earlier attempt was made and reverted) | Pending work, not an upstream wait: migrate the request-locale access to `next/root-params` per next-intl's guide, then enable `cacheComponents` page by page |
 | **graphql 17 peer support** | Mostly resolved upstream: `graphql-sse` 2.6.4 accepts `>=0.11 <=17` and `graphql-subscriptions` 3.1.0 accepts `^17.0.0`. Still excluding 17: `@apollo/server` 5.5.2 (peer `^16.11.0`). This repo forces `graphql@17` via the `overrides.graphql` entry in `pnpm-workspace.yaml`, not a fork; the API suite (718 passed, 1 expected fail) and the build are green on it | `@apollo/server` ships a `graphql@17` peer range (the `graphql-ws` PR [#672](https://github.com/enisdenjo/graphql-ws/pull/672) and `graphql-subscriptions` parts are done) |
 
 > **Resolved 2026-08-27:** the former **TypeScript 7 unification** blocker (for `@nextcalc/web` and `@nextcalc/plot-engine`) cleared upstream — TS 7.1-dev shipped its JS API and the TSL type-expansion hang was fixed — and both packages migrated. The native compiler now gates all 10 packages; see [DEVELOPMENT.md](../DEVELOPMENT.md#typescript).
@@ -20,7 +20,7 @@ Parked pending changes outside this repo's control. Each has a concrete resume c
 ## Other Open Items
 
 - [ ] Verify Cloudflare R2 bucket provisioning + S3 secrets for export-service (`apps/workers/export-service/wrangler.jsonc` still carries a create-buckets TODO)
-- [ ] Complete i18n key parity — locales are not all at full parity with `en` (see [docs/reference/i18n.md](./reference/i18n.md) for current counts)
+- [x] i18n key parity -- all 8 locales carry the same 3,706 keys as `en` (see [docs/reference/i18n.md](./reference/i18n.md) for current counts)
 - [ ] Upstream: `modern-xlsx` ships without its wasm-bindgen JS glue and fails to import/bundle — XLSX export stays deferred until a working release lands
 - [ ] Upstream: `modern-pdf-lib` ships no `.wasm` binaries in its published dist (`initWasm` always falls back to pure-JS, which still produces valid PDFs) — expose `.wasm` so consumers can pass `pngWasm`/`deflateWasm`
 - [ ] serwist PWA offline-nav fallback — service-worker registration and precaching are verified, but the offline-navigation fallback still needs a smoke test against the deployed site (local `next start` + `git restore public/sw.js` desyncs the precache manifest, so this isn't verifiable headlessly)
@@ -154,7 +154,7 @@ Also noted (unranked): slider play-button animation (small; prerequisite polish 
 - [x] Real Sentry capture (`@sentry/nextjs`) — manual error capture, breadcrumbs, error boundaries, and `onRequestError` wired via `instrumentation.ts` / `instrumentation-client.ts` (the old client/server stub configs were folded in; activate by setting a DSN)
 - [x] Content Security Policy (CSP) headers -- Nosecone with nonces, HSTS, permissions policy
 - [x] Rate limiter wired to GraphQL SSE stream endpoint
-- [x] `next-intl` configured with 1,609 translation keys (en) across 49 page routes — 8 locales (en, ru, es, uk, de, fr, ja, zh; not all at full key parity)
+- [x] `next-intl` configured with 3,706 translation keys (en) in 50 namespaces across 48 page routes -- 8 locales (en, ru, es, uk, de, fr, ja, zh), all at full key parity
 - [x] Vercel Analytics + Speed Insights
 - [x] Renovate for dependency updates and vulnerability alerts (it replaced Dependabot; see `renovate.json`)
 - [x] Bookmarks store (Zustand + localStorage persistence)
@@ -213,7 +213,7 @@ Also noted (unranked): slider play-button animation (small; prerequisite polish 
 
 ### Phase 3: Testing & Quality
 
-- [x] Playwright E2E tests -- 27 spec files covering calculator, navigation, plots, accessibility, forum, solver, stats, units, matrix, symbolic, mobile, settings
+- [x] Playwright E2E tests -- 39 spec files covering calculator, navigation, plots, accessibility, forum, solver, stats, units, matrix, symbolic, mobile, settings
 - [x] Expand math-engine tests for untested modules -- 296 new tests across 5 modules
 
 ### Phase 4: Deployment
