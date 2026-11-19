@@ -21984,6 +21984,13 @@ describe('DerivativeView (spec 3.9.3 derivative row, 1162, acceptance 5)', () =>
     expect(ids).toEqual(['graph', 'roots', 'derivative']);
     expect(container.querySelector('[data-view-id="derivative"] [data-derivative]')).not.toBeNull();
   });
+
+  it('pairs a Checked derivative seal with its sample count (P5, P12)', () => {
+    const view = run(DERIVATIVE_VIEW, 'sin(x)^2');
+    expect(view.verdict).toBe('checked');
+    const { container } = renderWithIntl(<DerivativeView view={view} />);
+    expect(container.textContent).toMatch(/· \d+ points/);
+  });
 });
 ```
 
@@ -22042,7 +22049,7 @@ with `` /** The body of a shown view, by id; `exact` and `check` (S4) draw only 
 no colour class (P11, `colour-evidence`).
 
 Run: `pnpm.exe exec vitest run --project @nextcalc/web apps/web/components/line apps/web/test/design`
-Expected: PASS: the three new cases green beside the cases of Tasks 18, 19 and 21; the design tests unchanged.
+Expected: PASS: the four new cases green beside the cases of Tasks 18, 19 and 21; the design tests unchanged.
 
 - [ ] **Step 8: Verify and commit 23b.**
 
@@ -22059,7 +22066,7 @@ beside `summary.txt`):
 - `summary.txt`: `biome exit 0` / `turbo exit 0` / `coverage exit 0` / `boundaries exit 0`;
 - `biome.log`: `Checked <previous + 1> files in …. No fixes applied.` (the new `derivative-view.tsx`);
 - `turbo.log`: `Tasks:    21 successful, 21 total`; math-engine + 0; `@nextcalc/web:test:  Test Files  <previous +
-  0> passed`, `Tests  <previous + 3> passed` (the three new cases of `views.test.tsx`); plot-engine + 0;
+  0> passed`, `Tests  <previous + 3> passed` (the three new cases of `views.test.tsx`; the fourth case came in fix round R23-1 at b886f6b: web and coverage +1 at gate t23fix1); plot-engine + 0;
 - `coverage.log`: `Test Files  <previous + 0> passed`, `Tests  <previous + 3> passed | 2 expected fail`; `coverage
   exit 0`, no `ERROR: Coverage` line in the log;
 - `boundaries.log`: `Checked <previous + 1> files in 11 packages, no issues found`.
