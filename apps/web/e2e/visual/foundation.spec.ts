@@ -63,6 +63,16 @@ async function shot(page: Page, name: string): Promise<void> {
   await expect(page).toHaveScreenshot(name, SHOT);
 }
 
+/** `shot` for one element, with the same CI skip when no reviewed baseline exists. */
+async function shotOf(target: Locator, name: string): Promise<void> {
+  const baseline = test.info().snapshotPath(name, { kind: 'screenshot' });
+  test.skip(
+    Boolean(process.env['CI']) && !existsSync(baseline),
+    `no reviewed baseline: ${baseline}`,
+  );
+  await expect(target).toHaveScreenshot(name, SHOT);
+}
+
 async function severeViolations(page: Page): Promise<string[]> {
   const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   return results.violations
@@ -297,6 +307,9 @@ test.describe('S2 foundation (spec 6.2)', () => {
           await settleForAxe(page);
           await shot(page, `${slug(route)}-${scheme}-${viewport.name}.png`);
           if (route === '/') {
+            const roots = page.getByTestId('line-views').locator('li[data-view-id="roots"]');
+            await expect(roots).toHaveAttribute('data-verdict', 'proved');
+            await shotOf(roots, `home-roots-${scheme}-${viewport.name}.png`);
             const fullPage = test
               .info()
               .outputPath(`${slug(route)}-${scheme}-${viewport.name}-full-page.png`);
@@ -501,6 +514,9 @@ test.describe('S2 foundation (spec 6.2)', () => {
         await expect(line).toHaveAttribute('data-line-status', 'settled', { timeout: 20_000 });
         await settleForAxe(page);
         await shot(page, `home-typed-${scheme}-${viewport.name}.png`);
+        const roots = page.getByTestId('line-views').locator('li[data-view-id="roots"]');
+        await expect(roots).toHaveAttribute('data-verdict', 'proved');
+        await shotOf(roots, `home-typed-roots-${scheme}-${viewport.name}.png`);
       });
     }
   }
