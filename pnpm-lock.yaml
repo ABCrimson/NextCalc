@@ -369,8 +369,8 @@ importers:
         version: 5.1.0(@types/react@19.3.0)(immer@11.2.10)(react@19.3.0-canary-6ff25743-20261117)
     devDependencies:
       '@axe-core/playwright':
-        specifier: 4.14.1-b75ee10.0.sha-b75ee10
-        version: 4.14.1-b75ee10.0.sha-b75ee10(playwright-core@1.66.0-alpha-2026-11-19)
+        specifier: 4.14.2-018a230.0.sha-018a230
+        version: 4.14.2-018a230.0.sha-018a230(playwright-core@1.66.0-alpha-2026-11-19)
       '@graphql-codegen/cli':
         specifier: 8.0.0
         version: 8.0.0(@parcel/watcher@2.5.6)(@types/node@26.6.6)(crossws@0.3.5)(graphql@17.1.0)(typescript@7.1.0-dev.20261119.1)
@@ -893,8 +893,8 @@ packages:
     peerDependencies:
       '@prisma/client': '>=2.26.0 || >=3 || >=4 || >=5 || >=6'
 
-  '@axe-core/playwright@4.14.1-b75ee10.0.sha-b75ee10':
-    resolution: {integrity: sha512-j8xcHVdnqBThj0t0O8ASxqt678WSrjmDDBUMhlJpmjF+9w4m/dyVteIY4nlZeB7w40y0QqwF+UHrjzXKUl7wDw==}
+  '@axe-core/playwright@4.14.2-018a230.0.sha-018a230':
+    resolution: {integrity: sha512-xIeTWw0XLQtlPSNO7HiTXRdsKn9mJKmkh4hhuiievW+HA8qRzwtRkzcsDeJ2WHQnXk2yJR7jp8v+cu97zHq21w==}
     engines: {node: '>=22.12.0'}
     peerDependencies:
       playwright-core: '>= 1.0.0'
@@ -9694,7 +9694,7 @@ snapshots:
       - '@simplewebauthn/server'
       - nodemailer
 
-  '@axe-core/playwright@4.14.1-b75ee10.0.sha-b75ee10(playwright-core@1.66.0-alpha-2026-11-19)':
+  '@axe-core/playwright@4.14.2-018a230.0.sha-018a230(playwright-core@1.66.0-alpha-2026-11-19)':
     dependencies:
       axe-core: 4.14.1
       playwright-core: 1.66.0-alpha-2026-11-19

@@ -67,7 +67,7 @@
     "zustand": "5.1.0"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.1-b75ee10.0.sha-b75ee10",
+    "@axe-core/playwright": "4.14.2-018a230.0.sha-018a230",
     "@graphql-codegen/cli": "8.0.0",
     "@graphql-typed-document-node/core": "3.2.0",
     "@nextcalc/tsconfig": "workspace:*",

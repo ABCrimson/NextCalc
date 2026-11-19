@@ -44,7 +44,7 @@ allowBuilds:
 
 minimumReleaseAgeExclude:
   - fast-check@4.10.3
-  - "@axe-core/playwright@4.14.1-b75ee10.0.sha-b75ee10"
+  - "@axe-core/playwright@4.14.2-018a230.0.sha-018a230"
   - "@cloudflare/workerd-darwin-64@1.20261118.1"
   - "@cloudflare/workerd-darwin-arm64@1.20261118.1"
   - "@cloudflare/workerd-linux-64@1.20261118.1"
