@@ -69,7 +69,8 @@ beforeEach(() => {
   renderMock.mockClear();
   document.documentElement.setAttribute('data-theme', 'light');
   vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
-    const token = /var\((--[a-z0-9-]+)\)/.exec((element as HTMLElement).style.color)?.[1] ?? '';
+    if (!(element instanceof HTMLElement)) throw new Error('readPlotTheme probes an HTMLElement');
+    const token = /var\((--[a-z0-9-]+)\)/.exec(element.style.color)?.[1] ?? '';
     const scheme =
       document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
     const n = token.startsWith('--color-series-') ? Number(token.slice(-1)) : 0;
