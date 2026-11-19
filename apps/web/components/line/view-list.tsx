@@ -12,6 +12,7 @@ import type { Verdict } from '@nextcalc/math-engine/verify';
 import type { ReactElement } from 'react';
 import { useLineTranslator } from '@/lib/line/messages';
 import type { Withheld } from '@/lib/line/use-line';
+import { DerivativeView } from './views/derivative-view';
 import { GraphView } from './views/graph-view';
 import { RootsView } from './views/roots-view';
 import { ValueView } from './views/value-view';
@@ -48,10 +49,7 @@ export function graphMarkers(views: readonly ViewResult[]): readonly number[] {
     .sort((a, b) => a - b);
 }
 
-/**
- * The body of a shown view, by id; an id whose component has not landed (derivative, T23) draws
- * only its title.
- */
+/** The body of a shown view, by id; `exact` and `check` (S4) draw only their title. */
 function ViewBody({
   view,
   markers,
@@ -66,6 +64,8 @@ function ViewBody({
       return <GraphView view={view} markers={markers} />;
     case 'roots':
       return <RootsView view={view} />;
+    case 'derivative':
+      return <DerivativeView view={view} />;
     default:
       return null;
   }

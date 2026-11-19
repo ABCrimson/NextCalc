@@ -1,7 +1,8 @@
-/** The Value, Graph and Roots views (spec 4.2, 4.5) and ViewList's mapping. Plot2D and the plot theme are mocked. */
+/** The Value, Graph, Roots and Derivative views (spec 4.2, 4.5) and ViewList's mapping. Plot2D and the plot theme are mocked. */
 import {
   classifyInput,
   compileFunction1D,
+  DERIVATIVE_VIEW,
   GRAPH_VIEW,
   ROOTS_VIEW,
   type ViewResult,
@@ -17,6 +18,7 @@ import { usePlotTheme } from '@/lib/plot/plot-theme';
 import en from '@/messages/en.json';
 import { renderWithIntl } from '@/test/renderWithIntl';
 import { graphMarkers, ViewList } from '../view-list';
+import { DerivativeView } from './derivative-view';
 import { GRAPH_TABLE_ROWS, GraphView, graphYRange } from './graph-view';
 import { RootsView } from './roots-view';
 import { ValueView } from './value-view';
@@ -358,5 +360,39 @@ describe('RootsView and the graph markers (spec 4.2, 1252, acceptance 7)', () =>
     expect(markers.some((m) => Math.abs(m - Math.PI) < 1e-12)).toBe(true);
     expect(graphMarkers([viewOf(ROOTS_VIEW, 'x^2 = -1')])).toEqual([]);
     expect(graphMarkers([])).toEqual([]);
+  });
+});
+
+describe('DerivativeView (spec 3.9.3 derivative row, 1162, acceptance 5)', () => {
+  const CTX = { angleUnit: 'rad', softDeadlineAt: Number.POSITIVE_INFINITY, now: () => 0 } as const;
+  const run = (spec: typeof DERIVATIVE_VIEW, input: string) => {
+    const view = spec.run(classifyInput(input).intent, CTX);
+    if (view === null) throw new Error(`${spec.id} gave no view for ${input}`);
+    return view;
+  };
+
+  it('shows the verified claim as MathTex of its LaTeX beside the seal', () => {
+    const view = run(DERIVATIVE_VIEW, 'x^3 - 3x^2 + 2x');
+    const { container } = renderWithIntl(<DerivativeView view={view} />);
+    const node = container.querySelector('[data-derivative]');
+    expect(node?.getAttribute('data-plain')).toBe('(((3 * (x)^(2)) - (6 * x)) + 2)');
+    expect(node?.querySelector('math')).not.toBeNull();
+    expect(screen.getAllByText('Proved').length).toBeGreaterThan(0);
+  });
+
+  it('renders nothing for a view that is not a derivative view', () => {
+    const { container } = renderWithIntl(<DerivativeView view={run(ROOTS_VIEW, 'x^2 - 4')} />);
+    expect(container.querySelector('[data-derivative]')).toBeNull();
+  });
+
+  it('ViewList renders graph, roots and derivative in rank order for the example (acceptance 5)', () => {
+    const input = 'x^3 - 3x^2 + 2x';
+    const views = [GRAPH_VIEW, ROOTS_VIEW, DERIVATIVE_VIEW].map((spec) => run(spec, input));
+    const { container } = renderWithIntl(<ViewList views={views} withheld={[]} />);
+    const ids = [...container.querySelectorAll('[data-testid="line-views"] > li')].map((li) =>
+      li.getAttribute('data-view-id'),
+    );
+    expect(ids).toEqual(['graph', 'roots', 'derivative']);
+    expect(container.querySelector('[data-view-id="derivative"] [data-derivative]')).not.toBeNull();
   });
 });
