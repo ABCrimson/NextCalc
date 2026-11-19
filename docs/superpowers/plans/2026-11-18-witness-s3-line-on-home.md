@@ -1075,8 +1075,8 @@ export type ViewId = (typeof VIEW_IDS)[number];
 export interface SerializedStep {
   readonly ruleId: TraceRuleId;
   readonly params: TraceParams;
-  readonly beforeLatex: string;   // astToLatex(step.before)
-  readonly afterLatex: string;    // astToLatex(step.after)
+  readonly beforeLatex: string;   // astToLatexExact(step.before)
+  readonly afterLatex: string;    // astToLatexExact(step.after)
 }
 
 export type GraphSpec =
@@ -8848,8 +8848,8 @@ export type ViewId = (typeof VIEW_IDS)[number];
 export interface SerializedStep {
   readonly ruleId: TraceRuleId;
   readonly params: TraceParams;
-  readonly beforeLatex: string;   // astToLatex(step.before)
-  readonly afterLatex: string;    // astToLatex(step.after)
+  readonly beforeLatex: string;   // astToLatexExact(step.before)
+  readonly afterLatex: string;    // astToLatexExact(step.after)
 }
 
 export type GraphSpec =
