@@ -280,7 +280,8 @@ test.describe('the Line on home (spec 6.3)', () => {
       await expect(canvas).toBeVisible(RUN_TIMEOUT);
       // Visible on the mount frame; the renderer initializes asynchronously before its first draw
       // (Plot2D.tsx:282-286), so the screenshot is polled until it holds ink or the timeout ends.
-      // CANVAS_ONLY hides the DOM laid over the canvas and its border, which read as ink on a blank canvas.
+      // CANVAS_ONLY hides the DOM laid over the canvas and its border, which read as ink on a blank canvas,
+      // and turns transitions off: without reduced motion a transition on `visibility` keeps painting.
       await expect
         .poll(
           async () => inkedFraction(page, await canvas.screenshot({ style: CANVAS_ONLY })),

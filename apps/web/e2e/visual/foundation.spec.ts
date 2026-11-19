@@ -227,14 +227,6 @@ async function computed(locator: Locator, property: 'borderTopColor' | 'backgrou
 }
 
 /**
- * {@link CANVAS_ONLY} with every transition off. Outside reduced motion the /plot annotation
- * toolbar's buttons transition `all`, so the injected `visibility: hidden` runs as a transition and
- * they still paint while the screenshot is taken: on the blank forced-colours canvas they measured
- * 0.013, above the threshold, where the canvas alone measured 0.002.
- */
-const FORCED_CANVAS_ONLY = `${CANVAS_ONLY} * { transition: none !important; }`;
-
-/**
  * The share of a canvas screenshot's pixels that differ by more than 24 in a channel from the
  * screenshot's most common colour. The forced-colours cases measure ink this way, not with
  * `inkedFraction`, whose paper reference is the first pixel: the canvas's rounded corner leaves
@@ -354,6 +346,8 @@ test.describe('S2 foundation (spec 6.2)', () => {
       expect(new Set(values).size).toBe(2);
       // The renderer draws into the last canvas of the plot (a spent one keeps its place before it).
       const canvas = page.locator('#main-content canvas').last();
+      // CANVAS_ONLY hides the DOM laid over the canvas and its border, which read as ink on a blank
+      // canvas, and turns transitions off, so nothing keeps painting through the hiding.
       await expect
         .poll(async () => inkedFraction(page, await canvas.screenshot({ style: CANVAS_ONLY })))
         .toBeGreaterThan(0.005);
@@ -373,9 +367,12 @@ test.describe('S2 foundation (spec 6.2)', () => {
         await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
         // The renderer draws into the last canvas of the plot (a spent one keeps its place before it).
         const canvas = page.locator('#main-content canvas').last();
+        // No reduced motion here: CANVAS_ONLY turns transitions off, without which the /plot
+        // annotation toolbar's buttons keep painting through the hiding transition (on the blank
+        // forced-colours canvas they measured 0.013, above the threshold, the canvas alone 0.002).
         await expect
           .poll(async () =>
-            inkAgainstMostCommon(page, await canvas.screenshot({ style: FORCED_CANVAS_ONLY })),
+            inkAgainstMostCommon(page, await canvas.screenshot({ style: CANVAS_ONLY })),
           )
           .toBeGreaterThan(0.005);
       });
