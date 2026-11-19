@@ -1026,7 +1026,7 @@ export type Intent =
 export interface Classification {
   readonly intent: Intent;
   readonly rewrites: readonly Rewrite[];
-  readonly readAs: string;              // astToLatex of the parsed input, or '' for empty and error
+  readonly readAs: string;              // astToLatex of the parsed input, or '' for empty, error and unsupported
 }
 export function classifyInput(raw: string): Classification;
 ```
@@ -8246,7 +8246,7 @@ export type Intent =
 export interface Classification {
   readonly intent: Intent;
   readonly rewrites: readonly Rewrite[];
-  readonly readAs: string;              // astToLatex of the parsed input, or '' for empty and error
+  readonly readAs: string;              // astToLatex of the parsed input, or '' for empty, error and unsupported
 }
 
 /** Step 1: longer raw input is unsupported `too-long`. */
